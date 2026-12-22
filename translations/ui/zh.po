@@ -38570,6 +38570,217 @@ msgctxt "menu"
 msgid "Edit"
 msgstr ""
 
+#: crates/ui-egui/src/table_edit.rs:434
+msgid "0: 32 mm"
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:506
+msgid "0: as wide as its cells need"
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:527
+msgid "Add column:"
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:528
+msgid "Add column…"
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:525
+msgid "All columns are shown."
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:443
+msgid "All types"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:6367
+msgid "Annotation Symbol: click in a plan, a section or a drafting view to place the family and type in the Options Bar"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:6417
+msgid "Callout made: its mark opens `{}`; open it by double-clicking the mark"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8376
+msgid "Click in a drafting view to place the front elevation of the door or window chosen in the Options Bar."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8481
+msgid "Click where the annotation symbol goes; the Options Bar names its family and type."
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:475
+msgid "Columns after the elevation:"
+msgstr ""
+
+#: crates/core/src/commands.rs:2069
+#: crates/ui-egui/src/lib.rs:2798
+#: crates/ui-egui/src/lib.rs:6567
+#: crates/ui-egui/src/properties.rs:3544
+#: crates/ui-egui/src/properties.rs:3550
+msgid "Drafting View"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:6395
+msgid "Drafting View `{}` made: draw in it, and place it on a sheet"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3564
+msgid "Drafting View:"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:6565
+msgid "Drafting View: a drawing of the project's own, in its own 2D coordinates, showing no model; draw in it, place it on a sheet, and replace it with a callout once the model has the detail"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:5045
+msgid "Drafting View: {}"
+msgstr ""
+
+#: crates/ui-egui/src/browser.rs:1621
+msgid "Drafting Views"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:2748
+#: crates/ui-egui/src/properties.rs:2756
+#: crates/ui-egui/src/properties.rs:5208
+msgid "Edit Graphic Schedule…"
+msgstr ""
+
+#: crates/core/src/commands.rs:17630
+#: crates/core/src/commands.rs:17655
+#: crates/core/src/commands.rs:17658
+#: crates/core/src/table.rs:500
+msgid "Graphic"
+msgstr ""
+
+#: crates/core/src/commands.rs:1720
+msgid "Graphic Legend"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:4009
+#: crates/ui-egui/src/lib.rs:8304
+#: crates/ui-egui/src/paper.rs:274
+msgid "Graphic Legend is placed in a drafting view: open one from the Project Browser."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:6327
+msgid "Graphic Legend: click in a drafting view to place the front elevation of the door or window in the Options Bar"
+msgstr ""
+
+#: crates/core/src/commands.rs:1707
+#: crates/core/src/commands.rs:17761
+#: crates/ui-egui/src/browser.rs:1462
+#: crates/ui-egui/src/table_edit.rs:383
+msgid "Graphic Schedule"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:6308
+msgid "Graphic Schedule created in the Project Browser: drag it onto a sheet."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:5042
+msgid "Graphic Schedule: {}"
+msgstr ""
+
+#: crates/ui-egui/src/browser.rs:1645
+msgid "Graphic Schedules"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:6598
+msgid "Graphic Schedule…"
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:432
+msgid "Graphic column width:"
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:437
+msgid "Graphic heading:"
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:500
+msgid "Heading:"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7877
+msgid "No annotation families: make one in the Family Editor, of category Annotation."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8055
+#: crates/ui-egui/src/table_edit.rs:470
+msgid "No door or window types in the project."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3568
+msgid "No drafting views yet."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7938
+msgid "No drafting views yet: make one with View > Create > Drafting View."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4089
+msgid "Parameters you can insert in braces {}:"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:6406
+msgid "Pick the drafting view the callout refers to"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2707
+msgid "Place Annotation Symbol"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2693
+msgid "Place Graphic Legend"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7925
+msgid "Reference a drafting view"
+msgstr ""
+
+#: crates/core/src/commands.rs:2081
+msgid "Replace View"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3543
+msgid "Shows:"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3583
+msgid "There are no drafting views: make one with View > Create > Drafting View first."
+msgstr ""
+
+#: crates/ui-egui/src/drafting.rs:122
+msgid "This tool needs a plan, a section or the 3D view: open one to use it."
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:452
+msgid "{} of {} types selected"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:340
+msgctxt "category"
+msgid "Drafting View"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:402
+msgctxt "category"
+msgid "Graphic Legend"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:340
+msgctxt "category-plural"
+msgid "Drafting Views"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:402
+msgctxt "category-plural"
+msgid "Graphic Legends"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0.75 英寸 (19.05 mm) 装订边距"

@@ -24,7 +24,7 @@ use crate::massing;
 use crate::memory;
 use crate::model::{
     Annotation, Axonometric, CEILING_HEIGHT, CadImport, Ceiling, CeilingType, Column, ColumnType, Component, DEFAULT_HEIGHT, DetailView,
-    DimKind, Dimension, Dimension3D, Element, End, Extrusion, Face, Facing, Flips, Floor, FloorType, FramingMember, FramingRule,
+    DimKind, Dimension, Dimension3D, DraftingView, Element, End, Extrusion, Face, Facing, Flips, Floor, FloorType, FramingMember, FramingRule,
     FramingSystem, Grid, Guid, HostRef, Hosted, Id, Key, Landing, Layer, LeaderKind, Level, Line, Location, MAX_COORD, MAX_JOINS,
     MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, MemberSection, Model, Note, Oblique, Opening, OpeningType, Orient, PARAMETER_CATEGORIES,
     ParameterKind, Pattern, PatternLayer, Perspective, PlanView, PliesAxis, PointCloud, ProjectParameter, PropertyLine, Railing,
@@ -36,7 +36,7 @@ use crate::paint;
 use crate::phasing;
 use crate::rebar;
 use crate::sketch::{self, SketchLine};
-use crate::table::{Cell, Column as TableColumn, Merge, Table as TableAnnotation, TableKind, TableStyle};
+use crate::table::{Cell, Column as TableColumn, Graphic, Merge, Table as TableAnnotation, TableKind, TableStyle};
 use crate::texture::{self, Kind, Picture, Texture};
 use crate::units::Units;
 use crate::walls::{self, Axis, Face as WallFace, stacked};
@@ -2527,6 +2527,33 @@ pub static ALL: &[Command] = &[
         legend_note,
     ),
     edit(
+        "graphic_schedule",
+        ui_msg!("Graphic Schedule"),
+        &[],
+        "{id?, name?, category?: door | window, types?: [name], columns?: [heading | {heading, width?, align?}], \
+         graphic_heading?, graphic_width?, title?, width?, style?, merges?} a Graphic Schedule of door or window types in the \
+         Project Browser (a schedule view, not placed on a sheet): each type's front elevation is drawn from its family's \
+         forms (a project type's clear opening rectangle), then the columns asked for (Type, Family, Width, Height, Sill, \
+         Operation; default Type, Width, Height). `types` names types or [Family: Type] where names repeat; none of `types`, \
+         every type of the category. Place it on a sheet with `place {sheet, view: id, at}` as any schedule; `sheet`, `view` \
+         and `at` are refused here. Returns {id, kind: graphicschedule, name, category, size, rows, types, graphic}",
+        graphic_schedule,
+    ),
+    edit(
+        "graphic_legend",
+        ui_msg!("Graphic Legend"),
+        &[],
+        "{id?, view, at: [x, y], category?: door | window, type?: name, title?, title_font?} one door's or one window's front \
+         elevation in a drafting view, at its actual size in the view's millimetres (not a table): the family's forms in the \
+         front view (a project type's clear opening rectangle), drawn about `at`, the middle of the opening's bottom (the \
+         family's origin); `type` names a type or [Family: Type] where names repeat, else the category's default family type. \
+         `title` is lettered below it when given, with `{{FamilyName}}`, `{{FamilyType}}` and other parameters expanded, in \
+         `title_font` (a font name; empty, BIMCraft Lettering). `view` must be a drafting view from `drafting_view`; place the \
+         view on a sheet with `place`. Returns {id, kind: graphiclegend, view, category, family, type, at, title, title_font, \
+         bounds}",
+        graphic_legend,
+    ),
+    edit(
         "note_block",
         ui_msg!("Note Block"),
         &[],
@@ -2915,13 +2942,41 @@ pub static ALL: &[Command] = &[
         "detail_view",
         ui_msg!("Callout"),
         &[],
-        "{parent: a plan's, section's or elevation's name or id, region: [[x, y], [x, y]], scale?: 1–50, name?, number?} a \
-         callout: a fragment of its parent drawn larger, at 1 : `scale` (5 by default), cropped to `region` (in the \
-         parent's coordinates: its south-west and north-east corners in a plan, its distance along the line and its heights in \
-         a section or an elevation), with a callout on the parent that opens it. Its annotation (lines, regions, text, \
-         dimensions) is in the parent's coordinates, so it follows the model and stays put when `modify` moves the region. \
-         `number` is its mark on the callout (`У-03`; made in order when not given), and its name follows it",
+        "{id?, parent: a plan's, section's or elevation's name or id, region: [[x, y], [x, y]], scale?: 1–50, name?, \
+         number?, drafting?: a drafting view's name or id | null} a callout: a fragment of its parent drawn larger, at 1 : \
+         `scale` (5 by default), cropped to `region` (in the parent's coordinates: its south-west and north-east corners in a \
+         plan, its distance along the line and its heights in a section or an elevation), with a callout on the parent that \
+         opens it. Its annotation (lines, regions, text, dimensions) is in the parent's coordinates, so it follows the model \
+         and stays put when `modify` moves the region. `number` is its mark on the callout (`У-03`; made in order when not \
+         given), and its name follows it. With `drafting`, it is a reference callout instead: its mark opens that drafting view \
+         and it draws no fragment of its own; its name is the view's, its `number` and its scale are its own (the view may be at \
+         any scale). With `id` it changes the \
+         callout there: `drafting` (null, a callout of its fragment again), `number`, `name` (a callout's), `scale` and \
+         `region`",
         detail_view,
+    ),
+    edit(
+        "drafting_view",
+        ui_msg!("Drafting View"),
+        &[],
+        "{id?, name?, scale?: 1–100000, crop?: [[x, y], [x, y]] | null, number?} a drafting view: drawing of the project's own, in \
+         its own 2D coordinates (mm at 1 : 1), showing no model. With `id`, changes it: `name`, `scale`, `crop` (null, \
+         everything drawn with a margin) and `number`. Its annotation (`detail_line`, `filled_region`, `text`, `dimension`, \
+         `repeating_detail`, `detail_group`) names it in `view` and is in its coordinates; it goes on a sheet with `place` and \
+         prints with it. `duplicate_view` copies it and its annotation; `replace_view` puts a callout in its place on a sheet; \
+         `detail_view {parent, region, drafting}` makes a mark that opens it",
+        drafting_view,
+    ),
+    edit(
+        "replace_view",
+        ui_msg!("Replace View"),
+        &[],
+        "{sheet?, view, with, delete_source?} Revit's Replace View on Sheet: the viewport of `view` on `sheet` (its only sheet \
+         when not given) shows `with` instead, keeping its place, turn, scale policy and detail number. The replaced view stays \
+         in the project, unplaced, with its annotation, unless `delete_source` and it is on no other sheet and no reference \
+         callout opens it. One undo step; a `warning` says when the two views' paper sizes part or the new one reaches past \
+         the paper",
+        replace_view,
     ),
     edit(
         "crop",
@@ -7334,6 +7389,19 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("region".into(), json!(v.region));
             extra.insert("scale".into(), json!(v.scale));
             extra.insert("mark".into(), json!(v.mark));
+            if let Some(t) = v.target {
+                extra.insert("target".into(), json!(t));
+                let target = m.elements.id(t);
+                extra.insert("target_id".into(), json!(target));
+                let name = target.and_then(|t| m.view_name(t));
+                extra.insert("target_name".into(), json!(name));
+                // Its name is the view's it opens.
+                extra.insert("name".into(), json!(name));
+            }
+        }
+        Element::DraftingView(v) => {
+            extra.insert("kind".into(), json!("drafting"));
+            extra.insert("crop".into(), json!(v.crop));
         }
         Element::Tag(t) => {
             extra.insert("text".into(), json!(m.tag_text_with(t, rooms)));
@@ -7428,6 +7496,15 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("size".into(), json!([w, h]));
             extra.insert("columns".into(), json!(sh.headings));
             extra.insert("rows".into(), json!(sh.rows));
+            if let Some(g) = t.graphic {
+                extra.insert("graphic".into(), json!(g.name()));
+            }
+        }
+        Element::GraphicLegend(g) => {
+            extra.insert("kind".into(), json!("graphiclegend"));
+            if let Some([lo, hi]) = crate::table::graphic_legend_bounds(m, g) {
+                extra.insert("bounds".into(), json!([[lo.0, lo.1], [hi.0, hi.1]]));
+            }
         }
         Element::NorthArrow(_) => {
             extra.insert("level".into(), json!(m.level_of(e)));
@@ -7603,6 +7680,17 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("points".into(), json!(t.points.len()));
             extra.insert("triangles".into(), json!(t.triangles.len()));
             extra.insert("breaklines".into(), json!(t.breaklines.len()));
+        }
+        Element::Schedule(sc) if sc.graphic.is_some() => {
+            let g = sc.graphic.as_ref().map(|g| g.table()).unwrap_or_default();
+            let shown = crate::table::shown(m, &g);
+            let (w, h) = crate::table::size(m, &g);
+            extra.insert("kind".into(), json!("graphicschedule"));
+            extra.insert("graphic".into(), json!("elevation"));
+            extra.insert("size".into(), json!([w, h]));
+            extra.insert("columns".into(), json!(shown.headings));
+            extra.insert("rows".into(), json!(shown.rows));
+            extra.insert("types".into(), json!(g.types));
         }
         Element::Grid(_)
         | Element::RefPlane(_)
@@ -9102,7 +9190,10 @@ fn render_view(s: &mut Session, p: &Value) -> R {
     }
     // A detail view, by name or id: a fragment of a plan, a section or an elevation.
     let callout = m.elements.iter().find_map(|(id, e)| match e {
-        Element::DetailView(v) if view.and_then(Value::as_str) == Some(v.name.as_str()) || view.and_then(Value::as_u64) == Some(*id) => {
+        Element::DetailView(v)
+            if v.target.is_none()
+                && (view.and_then(Value::as_str) == Some(v.name.as_str()) || view.and_then(Value::as_u64) == Some(*id)) =>
+        {
             Some((*id, v.name.clone()))
         }
         _ => None,
@@ -9131,6 +9222,35 @@ fn render_view(s: &mut Session, p: &Value) -> R {
                 png_reply(c, p, png, with_notes(json!({"width": w, "height": h, "view": name, "kind": kind}), &notes))
             }
         };
+    }
+    // A drafting view, by name or id: its annotation alone, fitted at its scale.
+    let drafting = m.elements.iter().find_map(|(id, e)| match e {
+        Element::DraftingView(v) if view.and_then(Value::as_str) == Some(v.name.as_str()) || view.and_then(Value::as_u64) == Some(*id) => {
+            Some((*id, v.name.clone()))
+        }
+        _ => None,
+    });
+    if let Some((id, name)) = drafting {
+        let fitted = render::drafting_fit(m, id, w3, h3);
+        let d = render::drafting(m, id, fitted);
+        let info = with_notes(json!({"width": d.view.width, "height": d.view.height, "view": name, "kind": "drafting view"}), &d.notes);
+        return png_reply(c, p, render::png(&d).map_err(|e| bad(c, e))?, info);
+    }
+    // A reference callout draws the view it opens, which has a drawing of its own.
+    let reference = m.elements.iter().find_map(|(id, e)| match e {
+        Element::DetailView(v)
+            if v.target.is_some()
+                && (view.and_then(Value::as_str) == Some(v.name.as_str()) || view.and_then(Value::as_u64) == Some(*id)) =>
+        {
+            v.target.and_then(|t| m.elements.id(t)).map(|t| (t, m.view_name(t).unwrap_or_default().to_string()))
+        }
+        _ => None,
+    });
+    if let Some((id, name)) = reference {
+        let fitted = render::drafting_fit(m, id, w3, h3);
+        let d = render::drafting(m, id, fitted);
+        let info = with_notes(json!({"width": d.view.width, "height": d.view.height, "view": name, "kind": "drafting view"}), &d.notes);
+        return png_reply(c, p, render::png(&d).map_err(|e| bad(c, e))?, info);
     }
     // A sheet, by number, name or id, unless a level is called that.
     let level = match view {
@@ -19352,6 +19472,9 @@ fn dimension(s: &mut Session, p: &Value) -> R {
             // A detail of a plan is a plan of its own: its annotation is in the detail.
             let level = m.plan_level(id).map(|l| m.guid(l)).ok_or_else(|| bad(c, "a detail of a plan needs its parent plan"))?;
             (level, Some(m.guid(id)))
+        } else if matches!(m.elements.get(id), Some(Element::DraftingView(_))) {
+            // A drafting view is its own 2D sheet: its dimension is in its coordinates, anchored to the view as a section's is.
+            (m.guid(id), Some(m.guid(id)))
         } else {
             plan_param(c, m, &json!({"level":id}), "level")?
         }
@@ -19421,6 +19544,30 @@ fn dimension_refs(
         return Err(bad(c, format!("`refs` has more than {MAX_POINTS} references")));
     }
     let mut refs: Vec<Reference> = Vec::new();
+    // A drafting view shows no model: its dimension measures its own detail lines, or points in its coordinates.
+    if view.is_some_and(|v| matches!(m.elements.get(v), Some(Element::DraftingView(_)))) {
+        let own = view.unwrap_or_default();
+        return given
+            .iter()
+            .map(|v| {
+                let r: Reference = serde_json::from_value(v.clone())
+                    .map_err(|_| bad(c, "a drafting view's dimension needs explicit {id, face?, point?} references"))?;
+                let r = resolved_reference(m, r);
+                if r.point.is_none() {
+                    match m.elements.get(r.id) {
+                        Some(Element::DetailLine(l)) if m.same(l.view, own) => {}
+                        _ => {
+                            return Err(bad(
+                                c,
+                                "a drafting view's dimension measures its own detail lines, or points in its coordinates: it shows no model",
+                            ));
+                        }
+                    }
+                }
+                Ok(r)
+            })
+            .collect();
+    }
     if view.is_some_and(|v| m.section_geometry(v).is_some()) {
         return given
             .iter()
@@ -20132,7 +20279,17 @@ fn place_symbol(s: &mut Session, p: &Value, detail: bool) -> R {
     let (view, sheet_number) = match (sheet, view) {
         (Some(sh), None) => (sh, Some(m.sheet(sh).map_or_else(String::new, |s| s.number.clone()))),
         (None, Some(v)) => {
-            if !matches!(m.elements.get(v), Some(Element::Level(_) | Element::PlanView(_) | Element::Section(_) | Element::Elevation(_))) {
+            if !matches!(
+                m.elements.get(v),
+                Some(
+                    Element::Level(_)
+                        | Element::PlanView(_)
+                        | Element::Section(_)
+                        | Element::Elevation(_)
+                        | Element::DetailView(_)
+                        | Element::DraftingView(_)
+                )
+            ) {
                 return Err(bad(c, "`view` is a sheet, a plan, a ceiling plan, a section, an elevation or a detail view"));
             }
             (v, None)
@@ -20377,6 +20534,10 @@ fn table_note(s: &mut Session, p: &Value) -> R {
     if t.rows.is_empty() {
         t.rows = vec![vec![Cell::literal(""); t.columns.len()]];
     }
+    if t.kind == TableKind::GraphicSchedule {
+        t.graphic = Some(Graphic::Elevation);
+        t.rows = crate::table::graphic_schedule_rows(m, &t);
+    }
     crate::table::check(m, &t).map_err(|e| bad(c, e))?;
     let (w, h) = crate::table::size(m, &t);
     let id = match edit_id {
@@ -20488,6 +20649,332 @@ fn legend_note(s: &mut Session, p: &Value) -> R {
     Ok(json!({"id": id, "kind": "legend", "size": [w, h]}))
 }
 
+/// The drafting view `what` lives in: `view` is required and must name an `Element::DraftingView`; `sheet` isn't accepted.
+fn drafting_view_host(c: &str, m: &Model, p: &Value, what: &str) -> Result<Guid, String> {
+    if p.get("sheet").is_some_and(|v| !absent(Some(v))) {
+        return Err(bad(c, format!("a {what} goes in a drafting view: give `view`, not `sheet`")));
+    }
+    if absent(p.get("view")) {
+        return Err(bad(c, format!("`view` is required: a {what} goes in a drafting view (make one with `drafting_view` first)")));
+    }
+    let view = view_param(c, m, p, false)?;
+    if !matches!(m.elements.get(view), Some(Element::DraftingView(_))) {
+        let name = m.view_name(view).unwrap_or_default();
+        return Err(bad(c, format!("`{name}` isn't a drafting view: a {what} goes in a drafting view")));
+    }
+    Ok(m.guid(view))
+}
+
+fn graphic_legend_view(c: &str, m: &Model, p: &Value) -> Result<Guid, String> {
+    drafting_view_host(c, m, p, "graphic legend")
+}
+
+/// Apply a `graphic_schedule` command's fields to `spec`, our graphic schedule content.
+fn graphic_schedule_apply(c: &str, m: &Model, p: &Value, spec: &mut crate::table::GraphicSchedule, new: bool) -> Result<(), String> {
+    if let Some(cat) = string(c, p, "category")? {
+        spec.category = category(&cat);
+    }
+    if new && spec.category.trim().is_empty() {
+        return Err(bad(c, "`category` is required: a graphic schedule shows doors or windows"));
+    }
+    if let Some(types) = p.get("types").filter(|v| !absent(Some(v))) {
+        spec.types = serde_json::from_value(types.clone()).map_err(|e| bad(c, format!("`types`: {e}")))?;
+    }
+    let existing_graphic = spec
+        .columns
+        .first()
+        .cloned()
+        .unwrap_or_else(|| TableColumn { heading: m.language.word(msg!("Graphic")).to_string(), ..TableColumn::default() });
+    let existing_data: Vec<TableColumn> = spec.columns.iter().skip(1).cloned().collect();
+    let mut data = if let Some(cols) = table_columns(c, p)? {
+        cols
+    } else if new && existing_data.is_empty() {
+        ["Type", "Width", "Height"].iter().map(|h| TableColumn { heading: (*h).to_string(), ..TableColumn::default() }).collect()
+    } else {
+        existing_data
+    };
+    for col in &mut data {
+        let key = crate::table::graphic_schedule_column(&col.heading, m.language).ok_or_else(|| {
+            bad(
+                c,
+                format!(
+                    "`{}` isn't a graphic schedule column; there are: {}",
+                    col.heading,
+                    crate::table::GRAPHIC_SCHEDULE_COLUMNS.join(", ")
+                ),
+            )
+        })?;
+        col.heading = key.to_string();
+    }
+    let mut graphic_col = existing_graphic;
+    if let Some(h) = string(c, p, "graphic_heading")? {
+        let h = h.trim();
+        graphic_col.heading = if h.is_empty() { m.language.word(msg!("Graphic")).to_string() } else { h.to_string() };
+    }
+    if graphic_col.heading.trim().is_empty() {
+        graphic_col.heading = m.language.word(msg!("Graphic")).to_string();
+    }
+    if let Some(w) = num(c, p, "graphic_width")? {
+        graphic_col.width = w;
+    }
+    spec.columns = vec![graphic_col];
+    spec.columns.extend(data);
+    if let Some(title) = string(c, p, "title")? {
+        spec.title = title;
+    }
+    if let Some(width) = num(c, p, "width")? {
+        spec.width = width;
+    }
+    if let Some(style) = table_style(c, p)? {
+        spec.style = style;
+    }
+    if let Some(merges) = table_merges(c, p)? {
+        spec.merges = merges;
+    }
+    spec.category = category(&spec.category);
+    Ok(())
+}
+
+fn graphic_schedule(s: &mut Session, p: &Value) -> R {
+    let c = "graphic_schedule";
+    only(
+        c,
+        p,
+        &[
+            "id",
+            "name",
+            "category",
+            "types",
+            "columns",
+            "title",
+            "width",
+            "style",
+            "merges",
+            "graphic",
+            "graphic_heading",
+            "graphic_width",
+            "sheet",
+            "view",
+            "at",
+        ],
+    )?;
+    if p.get("view").is_some_and(|v| !absent(Some(v)))
+        || p.get("sheet").is_some_and(|v| !absent(Some(v)))
+        || p.get("at").is_some_and(|v| !absent(Some(v)))
+    {
+        return Err(bad(
+            c,
+            "a graphic schedule is a schedule view in the Project Browser: make it without `sheet`/`view`/`at`, then place it with `place {sheet, view}`",
+        ));
+    }
+    if let Some(v) = p.get("graphic").filter(|v| !absent(Some(v)))
+        && v.as_str().is_none_or(|g| !g.eq_ignore_ascii_case("elevation"))
+    {
+        return Err(bad(c, format!("`graphic` is elevation, not {v}")));
+    }
+    let m = &s.model;
+    let edit_id = p.get("id").filter(|v| !absent(Some(v))).map(|v| element_id(c, m, v)).transpose()?;
+    let edited = match edit_id {
+        Some(id) => match m.elements.get(id) {
+            Some(Element::Schedule(sc)) if sc.graphic.is_some() => Some((
+                sc.name.clone(),
+                sc.graphic.clone().unwrap_or_else(|| crate::table::GraphicSchedule {
+                    category: sc.of.clone(),
+                    types: Vec::new(),
+                    columns: Vec::new(),
+                    style: Default::default(),
+                    title: String::new(),
+                    width: 0.0,
+                    merges: Vec::new(),
+                }),
+            )),
+            Some(Element::Schedule(sc)) => {
+                return Err(bad(c, format!("{} is the schedule `{}`, not a graphic schedule", id, sc.name)));
+            }
+            Some(Element::Table(t)) if t.kind == TableKind::GraphicSchedule => {
+                Some((String::new(), crate::table::GraphicSchedule::from_table(t)))
+            }
+            Some(Element::Table(t)) => return Err(bad(c, format!("{id} is a {}, not a graphic schedule", t.kind.name()))),
+            Some(e) => return Err(bad(c, format!("{id} is a {}, not a graphic schedule", e.category()))),
+            None => return Err(bad(c, format!("there's no element {id}"))),
+        },
+        None => None,
+    };
+    let new = edited.is_none();
+    let mut spec = match &edited {
+        Some((_, g)) => g.clone(),
+        None => crate::table::GraphicSchedule {
+            category: String::new(),
+            types: Vec::new(),
+            columns: Vec::new(),
+            style: Default::default(),
+            title: String::new(),
+            width: 0.0,
+            merges: Vec::new(),
+        },
+    };
+    graphic_schedule_apply(c, m, p, &mut spec, new)?;
+    let cat_word = if spec.category == "window" { msg!("Window") } else { msg!("Door") };
+    let default_name = format!("{} {}", m.language.word(cat_word), m.language.word(msg!("Graphic Schedule")));
+    let name = string(c, p, "name")?.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
+    if new && spec.title.trim().is_empty() {
+        spec.title = default_name.clone();
+    }
+    let new_name = name.clone().or_else(|| new.then(|| default_name.clone())).unwrap_or_default();
+    if matches!(spec.category.as_str(), "door" | "window") {
+        crate::table::select_opening_types(m, &spec.category, &spec.types).map_err(|e| bad(c, e))?;
+    }
+    crate::table::check_graphic_schedule(m, &spec).map_err(|e| bad(c, e))?;
+    let t = spec.table();
+    let (w, h) = crate::table::size(m, &t);
+    let shown = crate::table::shown(m, &t);
+    let types: Vec<String> = if matches!(spec.category.as_str(), "door" | "window") {
+        crate::table::select_opening_types(m, &spec.category, &spec.types)
+            .map(|v| v.into_iter().map(|e| e.label).collect())
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let legacy_rows = crate::table::graphic_schedule_rows(m, &spec.table());
+    let id = match edit_id {
+        Some(id) => {
+            match s.model_mut().elements.get_mut(id) {
+                Some(Element::Schedule(sc)) => {
+                    if let Some(n) = name {
+                        sc.name = n;
+                    }
+                    sc.of = spec.category.clone();
+                    sc.graphic = Some(spec.clone());
+                }
+                Some(Element::Table(t)) => {
+                    let (view, at) = (t.view, t.at);
+                    let mut nt = spec.table();
+                    nt.view = view;
+                    nt.at = at;
+                    nt.rows = legacy_rows;
+                    *t = nt;
+                }
+                _ => return Err(bad(c, format!("there's no graphic schedule {id}"))),
+            }
+            id
+        }
+        None => s.model_mut().insert(Element::Schedule(crate::model::Schedule {
+            name: new_name.clone(),
+            of: spec.category.clone(),
+            graphic: Some(spec.clone()),
+            ..Default::default()
+        })),
+    };
+    let name = match s.model.elements.get(id) {
+        Some(Element::Schedule(sc)) => sc.name.clone(),
+        _ => new_name,
+    };
+    Ok(json!({
+        "id": id,
+        "kind": "graphicschedule",
+        "name": name,
+        "category": spec.category,
+        "size": [w, h],
+        "rows": shown.rows,
+        "types": types,
+        "graphic": "elevation"
+    }))
+}
+
+fn graphic_legend(s: &mut Session, p: &Value) -> R {
+    let c = "graphic_legend";
+    only(c, p, &["id", "sheet", "view", "at", "category", "type", "title", "title_font"])?;
+    let m = &s.model;
+    let edit_id = p.get("id").filter(|v| !absent(Some(v))).map(|v| element_id(c, m, v)).transpose()?;
+    let existing = match edit_id {
+        Some(id) => match m.elements.get(id) {
+            Some(Element::GraphicLegend(g)) => Some(g.clone()),
+            Some(e) => return Err(bad(c, format!("{id} is a {}, not a graphic legend", e.category()))),
+            None => return Err(bad(c, format!("there's no element {id}"))),
+        },
+        None => None,
+    };
+    let mut g = match &existing {
+        Some(g) => g.clone(),
+        None => {
+            let view = graphic_legend_view(c, m, p)?;
+            let at = point_req(c, p, "at")?;
+            let cat = string(c, p, "category")?.unwrap_or_else(|| "door".into());
+            crate::table::GraphicLegend {
+                view,
+                at,
+                category: category(&cat),
+                family: None,
+                type_name: String::new(),
+                title: String::new(),
+                title_font: String::new(),
+            }
+        }
+    };
+    if let Some(at) = point_opt(c, p, "at")? {
+        g.at = at;
+    }
+    if let Some(cat) = string(c, p, "category")? {
+        g.category = category(&cat);
+    }
+    if !matches!(g.category.as_str(), "door" | "window") {
+        let why = if g.category.trim().is_empty() {
+            "`category` is required: door or window".to_string()
+        } else {
+            format!("`category` is door or window, not `{}`", g.category)
+        };
+        return Err(bad(c, why));
+    }
+    if p.get("view").is_some_and(|v| !absent(Some(v))) || p.get("sheet").is_some_and(|v| !absent(Some(v))) {
+        g.view = graphic_legend_view(c, m, p)?;
+    }
+    if let Some(title) = string(c, p, "title")? {
+        g.title = title;
+    }
+    if let Some(font) = string(c, p, "title_font")? {
+        g.title_font = font;
+    }
+    let kept = existing.is_some() && p.get("type").is_none() && p.get("category").is_none();
+    let entry = if kept {
+        crate::table::opening_type_entry(m, &g.category, g.family.as_deref(), &g.type_name)
+            .ok_or_else(|| bad(c, format!("its type `{}` isn't a {} type any more; give `type`", g.type_name, g.category)))?
+    } else if let Some(ty) = string(c, p, "type")?.filter(|s| !s.trim().is_empty()) {
+        let mut found = crate::table::select_opening_types(m, &g.category, &[ty]).map_err(|e| bad(c, e))?;
+        found.pop().ok_or_else(|| bad(c, "`type` names no type"))?
+    } else {
+        let label = crate::table::default_graphic_legend_type(m, &g.category)
+            .ok_or_else(|| bad(c, format!("there are no {} types to show", g.category)))?;
+        let mut found = crate::table::select_opening_types(m, &g.category, &[label]).map_err(|e| bad(c, e))?;
+        found.pop().ok_or_else(|| bad(c, "`type` names no type"))?
+    };
+    g.category = entry.category.clone();
+    g.family = entry.family;
+    g.type_name = entry.type_name;
+    crate::table::check_graphic_legend(m, &g).map_err(|e| bad(c, e))?;
+    let bounds = crate::table::graphic_legend_bounds(m, &g)
+        .ok_or_else(|| bad(c, format!("the {} type `{}` has no elevation to draw", g.category, g.type_name)))?;
+    let view_name = m.elements.id(g.view).and_then(|id| m.view_name(id)).unwrap_or_default().to_string();
+    let id = match edit_id {
+        Some(id) => {
+            s.model_mut().elements.insert(id, Element::GraphicLegend(g.clone()));
+            id
+        }
+        None => s.model_mut().insert(Element::GraphicLegend(g.clone())),
+    };
+    Ok(json!({
+        "id": id,
+        "kind": "graphiclegend",
+        "view": view_name,
+        "category": g.category,
+        "family": g.family,
+        "type": g.type_name,
+        "at": [g.at.0, g.at.1],
+        "title": g.title,
+        "title_font": g.title_font,
+        "bounds": [[bounds[0].0, bounds[0].1], [bounds[1].0, bounds[1].1]]
+    }))
+}
+
 fn note_block(s: &mut Session, p: &Value) -> R {
     let c = "note_block";
     only(c, p, &["id", "sheet", "view", "at", "width", "items", "title", "style", "columns", "rows"])?;
@@ -20533,7 +21020,17 @@ fn refresh_table(s: &mut Session, p: &Value) -> R {
     only(c, p, &["id", "ids"])?;
     let ids = ids_param(c, &s.model, p)?;
     let mut kept: Vec<(Id, TableAnnotation)> = Vec::new();
+    let mut out = Vec::new();
     for id in ids {
+        if let Some(Element::Schedule(sc)) = s.model.elements.get(id)
+            && let Some(g) = &sc.graphic
+        {
+            let t = g.table();
+            let (w, h) = crate::table::size(&s.model, &t);
+            let shown = crate::table::shown(&s.model, &t);
+            out.push(json!({"id": id, "kind": "graphicschedule", "columns": shown.headings, "rows": shown.rows, "size": [w, h]}));
+            continue;
+        }
         let Some(Element::Table(t)) = s.model.elements.get(id) else {
             return Err(bad(c, format!("{id} isn't a table")));
         };
@@ -20541,7 +21038,6 @@ fn refresh_table(s: &mut Session, p: &Value) -> R {
         crate::table::refresh(&s.model, &mut t).map_err(|e| bad(c, e))?;
         kept.push((id, t));
     }
-    let mut out = Vec::new();
     for (id, t) in kept {
         let (w, h) = crate::table::size(&s.model, &t);
         let shown = crate::table::shown(&s.model, &t);
@@ -24495,10 +24991,86 @@ fn elevation(s: &mut Session, p: &Value) -> R {
     }
 }
 
+/// The drafting view `v` names, by name or id, for a reference callout.
+fn drafting_view_by(c: &str, m: &Model, v: &Value) -> Result<Id, String> {
+    let found = match v {
+        Value::String(n) if Guid::parse(n).is_none() => m.view_named(n),
+        other => serde_json::from_value::<Guid>(other.clone()).ok().and_then(|g| m.elements.id(g)),
+    };
+    found
+        .filter(|id| matches!(m.elements.get(*id), Some(Element::DraftingView(_))))
+        .ok_or_else(|| bad(c, "`drafting` names no drafting view (make one with `drafting_view` first)"))
+}
+
 fn detail_view(s: &mut Session, p: &Value) -> R {
     let c = "detail_view";
-    only(c, p, &["parent", "view", "region", "scale", "name", "number"])?;
+    only(c, p, &["id", "parent", "view", "region", "scale", "name", "number", "drafting"])?;
     let m = &s.model;
+    // With an id, it changes the callout there: which view it refers to, its name, number and region.
+    if let Some(g) = id_opt(c, p, "id")? {
+        let Some(id) = m.elements.id(g) else { return Err(bad(c, format!("no element {g}"))) };
+        let Some(Element::DetailView(old)) = m.elements.get(id) else {
+            return Err(bad(c, format!("{id} isn't a callout")));
+        };
+        let mut v = old.clone();
+        let target = match p.get("drafting") {
+            None => old.target.and_then(|t| m.elements.id(t)),
+            Some(Value::Null) => None,
+            Some(other) => Some(drafting_view_by(c, m, other)?),
+        };
+        match target {
+            Some(t) => {
+                let Some(Element::DraftingView(dv)) = m.elements.get(t) else {
+                    return Err(bad(c, "`drafting` names no drafting view"));
+                };
+                // Its name is the view's; its scale stays its own (a reference callout draws no fragment), so a drafting view
+                // at 1 : 100 is no reason to refuse the link.
+                v.name = dv.name.clone();
+                v.target = Some(m.guid(t));
+                if !absent(p.get("name")) {
+                    return Err(bad(c, "a callout that refers to a drafting view takes its name from it: give `number` alone"));
+                }
+                if !absent(p.get("scale")) {
+                    return Err(bad(c, "a callout that refers to a drafting view keeps its own scale: give `number` alone"));
+                }
+            }
+            None => {
+                v.target = None;
+                // A callout of its fragment is 1 : 1 to 1 : 50: a scale a reference callout was left at is brought back into it.
+                if !(v.scale.is_finite() && (1.0..=50.0).contains(&v.scale)) {
+                    v.scale = 5.0;
+                }
+                if let Some(n) = string(c, p, "name")? {
+                    v.name = n;
+                }
+                // Back to a callout of its fragment, its name is its own: another view (the drafting view it opened among them)
+                // may still have it. Any other view, not just the first `view_named` finds: that may be this callout itself.
+                let taken = m.views().into_iter().any(|other| other != id && m.view_name(other) == Some(v.name.as_str()));
+                if taken {
+                    v.name = m.free_view_name(&v.name, true);
+                }
+                if let Some(n) = p.get("scale").filter(|v| !v.is_null()) {
+                    match n.as_f64() {
+                        Some(s) if (1.0..=50.0).contains(&s) => v.scale = s,
+                        _ => return Err(bad(c, format!("`scale` is 1 to 50, the n of 1 : n, not {n}"))),
+                    }
+                }
+            }
+        }
+        if let Some(n) = string(c, p, "number")? {
+            v.number = n.trim().to_string();
+        }
+        if !absent(p.get("region")) {
+            match points(c, p, "region")?.as_slice() {
+                [a, b] if a.0 < b.0 - TOL && a.1 < b.1 - TOL => v.region = [micron(*a), micron(*b)],
+                _ => return Err(bad(c, "`region` is two corners, [[x, y], [x, y]], its south-west or bottom-left one first")),
+            }
+        }
+        let (name, number, target) = (v.name.clone(), v.number.clone(), v.target);
+        s.model_mut().elements.insert(id, Element::DetailView(v));
+        let target = target.and_then(|t| s.model.elements.id(t));
+        return Ok(json!({"id": id, "name": name, "number": number, "target": target}));
+    }
     // `parent` names the view it is a fragment of; `view` is taken too, as other commands name a view.
     let parent = match p.get("parent") {
         v if absent(v) => view_param(c, m, p, false)?,
@@ -24538,6 +25110,49 @@ fn detail_view(s: &mut Session, p: &Value) -> R {
             ));
         }
     }
+    // A reference callout: a mark that opens a drafting view, with no drawing of its own (Revit's Reference Other View).
+    if let Some(drafting) = p.get("drafting").filter(|v| !v.is_null()) {
+        for k in ["scale", "name"] {
+            if !absent(p.get(k)) {
+                return Err(bad(
+                    c,
+                    "a callout that refers to a drafting view takes its name from it and keeps its own scale: give `parent`, `region`, `number` and `drafting` alone",
+                ));
+            }
+        }
+        let target = drafting_view_by(c, m, drafting)?;
+        let Element::DraftingView(dv) = m.elements.get(target).ok_or_else(|| bad(c, "the drafting view is gone"))? else {
+            return Err(bad(c, "`drafting` names no drafting view"));
+        };
+        let (name, scale) = (dv.name.clone(), 5.0);
+        // Its number is the callout's own, as a callout's is; made in order when not given.
+        let number = match string(c, p, "number")? {
+            Some(n) => n.trim().to_string(),
+            None => {
+                let taken: BTreeSet<&str> = m
+                    .elements
+                    .values()
+                    .filter_map(|e| match e {
+                        Element::DetailView(v) => Some(v.number.as_str()),
+                        _ => None,
+                    })
+                    .collect();
+                (1..).map(|n| format!("D-{n:02}")).find(|n| !taken.contains(n.as_str())).unwrap_or_default()
+            }
+        };
+        let (parent_guid, target_guid) = (m.guid(parent), m.guid(target));
+        let id = s.model_mut().insert(Element::DetailView(DetailView {
+            name: name.clone(),
+            parent: parent_guid,
+            region,
+            scale,
+            number: number.clone(),
+            mark: None,
+            target: Some(target_guid),
+            graphics: Graphics::default(),
+        }));
+        return Ok(json!({"id": id, "name": name, "number": number, "target": target, "target_name": name, "scale": scale}));
+    }
     let scale = match p.get("scale") {
         v if absent(v) => 5.0,
         Some(v) => match v.as_f64() {
@@ -24574,9 +25189,88 @@ fn detail_view(s: &mut Session, p: &Value) -> R {
         scale,
         number,
         mark: None,
+        target: None,
         graphics: Graphics::default(),
     }));
     Ok(json!({"id": id, "name": name, "scale": scale, "parent": parent}))
+}
+
+/// `drafting_view`: drawing of the project's own, in its own 2D coordinates, showing no model (see the catalog entry).
+fn drafting_view(s: &mut Session, p: &Value) -> R {
+    let c = "drafting_view";
+    only(c, p, &["id", "name", "scale", "crop", "number"])?;
+    let m = &s.model;
+    let scale = match p.get("scale").filter(|v| !v.is_null()) {
+        None => None,
+        Some(v) => match v.as_f64() {
+            Some(n) if n.is_finite() && crate::graphics::SCALES.contains(&n) => Some(n),
+            _ => {
+                return Err(bad(c, format!("`scale` is 1 to {}, the n of 1 : n, not {v}", crate::graphics::SCALES.end())));
+            }
+        },
+    };
+    let crop = match p.get("crop") {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(_) => match points(c, p, "crop")?.as_slice() {
+            [a, b] if a.0 < b.0 - TOL && a.1 < b.1 - TOL => Some(Some([micron(*a), micron(*b)])),
+            _ => return Err(bad(c, "`crop` is two corners, [[x, y], [x, y]], its south-west or bottom-left one first")),
+        },
+    };
+    // With an id, it changes the view there.
+    if let Some(g) = id_opt(c, p, "id")? {
+        let Some(id) = m.elements.id(g) else { return Err(bad(c, format!("no element {g}"))) };
+        let Some(Element::DraftingView(old)) = m.elements.get(id) else {
+            return Err(bad(c, format!("{id} isn't a drafting view")));
+        };
+        let was = old.scale;
+        let mut v = serde_json::to_value(old).map_err(|e| bad(c, e))?;
+        if let Some(n) = string(c, p, "name")? {
+            v["name"] = json!(n);
+        }
+        if let Some(n) = string(c, p, "number")? {
+            v["number"] = json!(n);
+        }
+        if let Some(n) = scale {
+            v["scale"] = json!(n);
+        }
+        if let Some(crop) = crop {
+            v["crop"] = json!(crop);
+        }
+        let v: DraftingView = serde_json::from_value(v).map_err(|e| bad(c, format!("{e}")))?;
+        s.model_mut().elements.insert(id, Element::DraftingView(v.clone()));
+        if (was - v.scale).abs() > 1e-9 && sheet::follows_scale(&s.model, id, v.scale) {
+            sheet::follow_scale(s.model_mut(), id, v.scale);
+        }
+        return Ok(json!({"id": id, "name": v.name, "scale": v.scale, "crop": v.crop, "number": v.number}));
+    }
+    let name = match string(c, p, "name")? {
+        Some(n) => n,
+        None => m.free_view_name(m.language.word(msg!("Drafting")), true),
+    };
+    let number = match string(c, p, "number")? {
+        Some(n) => n.trim().to_string(),
+        None => {
+            let taken: BTreeSet<&str> = m
+                .elements
+                .values()
+                .filter_map(|e| match e {
+                    Element::DraftingView(v) => Some(v.number.as_str()),
+                    _ => None,
+                })
+                .collect();
+            (1..).map(|n| format!("DR-{n:02}")).find(|n| !taken.contains(n.as_str())).unwrap_or_default()
+        }
+    };
+    let id = s.model_mut().insert(Element::DraftingView(DraftingView {
+        name: name.clone(),
+        scale: scale.unwrap_or(1.0),
+        crop: crop.unwrap_or(None),
+        number: number.clone(),
+        graphics: Graphics::default(),
+    }));
+    let scale = scale.unwrap_or(1.0);
+    Ok(json!({"id": id, "name": name, "scale": scale, "crop": crop.unwrap_or(None), "number": number}))
 }
 
 /// The box round `pts`, whose first point is `first`.
@@ -24615,6 +25309,19 @@ fn crop(s: &mut Session, p: &Value) -> R {
                 s.model_mut().elements.get_mut(view)
             {
                 *slot = crop;
+            }
+            Ok(json!({"view": view, "crop": crop}))
+        }
+        // A drafting view's crop is its own rectangle, in its own coordinates; none, everything it draws.
+        Some(Element::DraftingView(v)) => {
+            let mut v = v.clone();
+            v.crop = match region {
+                Some(r) => r,
+                None => render::drafting_extent(m, view),
+            };
+            let crop = v.crop;
+            if let Some(Element::DraftingView(slot)) = s.model_mut().elements.get_mut(view) {
+                *slot = v;
             }
             Ok(json!({"view": view, "crop": crop}))
         }
@@ -24679,7 +25386,14 @@ fn view_line(m: &mut Model, view: Id, v: Section, shift: f64) {
 fn scaled_view(c: &str, m: &Model, p: &Value) -> Result<Id, String> {
     let view = view_param(c, m, p, false)?;
     match m.elements.get(view) {
-        Some(Element::Level(_) | Element::PlanView(_) | Element::Section(_) | Element::Elevation(_) | Element::DetailView(_)) => Ok(view),
+        Some(
+            Element::Level(_)
+            | Element::PlanView(_)
+            | Element::Section(_)
+            | Element::Elevation(_)
+            | Element::DetailView(_)
+            | Element::DraftingView(_),
+        ) => Ok(view),
         _ => Err(bad(c, format!("{} isn't a plan, a section, an elevation or a detail; only those have one", view_title(m, view)))),
     }
 }
@@ -24786,6 +25500,47 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
         new.name = name.clone();
         let id = s.model_mut().insert(Element::Elevation(new));
         return Ok(json!({"id": id, "name": name, "annotations": 0}));
+    }
+    if let Some(Element::DraftingView(dv)) = m.elements.get(view) {
+        if mode == "dependent" {
+            return Err(bad(c, "a drafting view has no dependent copy: duplicate it, with its annotation"));
+        }
+        let mut new = dv.clone();
+        new.name = name.clone();
+        let taken: BTreeSet<&str> = m
+            .elements
+            .values()
+            .filter_map(|e| match e {
+                Element::DraftingView(v) => Some(v.number.as_str()),
+                _ => None,
+            })
+            .collect();
+        new.number = (1..).map(|n| format!("DR-{n:02}")).find(|n| !taken.contains(n.as_str())).unwrap_or_default();
+        let source = m.guid(view);
+        let notes: Vec<Element> = m.elements.values().filter(|e| m.annotation_plan(e) == Some(source)).cloned().collect();
+        let m = s.model_mut();
+        let id = m.insert(Element::DraftingView(new));
+        let guid = m.guid(id);
+        let copied = notes.len();
+        for mut e in notes {
+            match &mut e {
+                Element::Dimension(d) => d.view = Some(guid),
+                Element::Tag(t) => t.view = Some(guid),
+                Element::Text(n) => n.view = guid,
+                Element::NorthArrow(n) => n.view = guid,
+                Element::Spot(sp) => sp.view = guid,
+                Element::DetailLine(l) => l.view = guid,
+                Element::FilledRegion(r) => r.view = guid,
+                Element::DetailGroup(g) => g.view = guid,
+                Element::RepeatingDetail(r) => r.view = guid,
+                Element::Annotation(a) => a.view = guid,
+                Element::Table(t) => t.view = guid,
+                Element::GraphicLegend(g) => g.view = guid,
+                _ => {}
+            }
+            m.insert(e);
+        }
+        return Ok(json!({"id": id, "name": name, "annotations": copied}));
     }
     let Some(level) = m.plan_level(view).map(|l| m.guid(l)) else {
         return Err(bad(
@@ -24975,6 +25730,14 @@ fn view_scale(s: &mut Session, p: &Value) -> R {
                 return Err(bad(c, format!("a detail's scale is 1 to 50, not 1 : {scale}")));
             }
             if let Some(Element::DetailView(v)) = s.model_mut().elements.get_mut(view) {
+                v.scale = scale;
+            }
+        } else if matches!(s.model.elements.get(view), Some(Element::DraftingView(_))) {
+            // A drafting view's too, and its own coordinates never change with it: any scale the project offers.
+            if !(scale.is_finite() && graphics::SCALES.contains(&scale)) {
+                return Err(bad(c, format!("a drafting view's scale is 1 to {}, not 1 : {scale}", graphics::SCALES.end())));
+            }
+            if let Some(Element::DraftingView(v)) = s.model_mut().elements.get_mut(view) {
                 v.scale = scale;
             }
         } else {
@@ -25527,6 +26290,19 @@ fn place(s: &mut Session, p: &Value) -> R {
             .ok_or_else(|| bad(c, format!("`view`: {v} is not a plan, a section, an elevation, a schedule or a 3D view")))?,
         None => return Err(bad(c, "`view`, a level's, section's, elevation's, schedule's or 3D view's name or id, is required")),
     };
+    // A reference callout has no drawing of its own: the view it opens goes on the sheet.
+    if let Some(Element::DetailView(v)) = s.model.elements.get(view)
+        && let Some(t) = v.target
+    {
+        return Err(bad(
+            c,
+            format!(
+                "{} is a reference callout: it has no drawing of its own; place {} instead",
+                s.model.view_name(view).unwrap_or_default(),
+                view_title(&s.model, t)
+            ),
+        ));
+    }
     if !sheet::has_view_title(&s.model, view) && LEGACY_VIEWPORT_TITLE_FIELDS.iter().any(|k| p.get(*k).is_some()) {
         return Err(bad(c, "a schedule's title is its first row; it has no viewport title"));
     }
@@ -25641,6 +26417,134 @@ pub(crate) fn title_text_param(c: &str, v: Option<&Value>) -> Result<String, Str
         }
         Some(v) => Err(bad(c, format!("`title_text` is a line of text, got {v}"))),
     }
+}
+
+/// A view named by `key`, by its name or id; a reference callout is refused, having no drawing of its own.
+fn view_by(c: &str, m: &Model, p: &Value, key: &str) -> Result<Id, String> {
+    let found = match p.get(key) {
+        Some(Value::String(n)) if Guid::parse(n).is_none() => m.view_named(n).ok_or_else(|| bad(c, format!("no view named `{n}`")))?,
+        Some(v) => serde_json::from_value::<Guid>(v.clone())
+            .ok()
+            .and_then(|g| m.elements.id(g))
+            .filter(|id| m.view_name(*id).is_some())
+            .ok_or_else(|| bad(c, format!("`{key}`: {v} is not a view")))?,
+        None => return Err(bad(c, format!("`{key}`, a view's name or id, is required"))),
+    };
+    if let Some(Element::DetailView(v)) = m.elements.get(found)
+        && v.target.is_some()
+    {
+        return Err(bad(
+            c,
+            format!("{} is a reference callout: it has no drawing of its own, place the view it opens", view_title(m, found)),
+        ));
+    }
+    Ok(found)
+}
+
+/// The next detail number free on sheet `sheet`.
+fn next_detail_number(m: &Model, sheet: Guid) -> u64 {
+    let taken: BTreeSet<u64> = m
+        .on_sheet(sheet)
+        .into_iter()
+        .filter_map(|id| match m.elements.get(id) {
+            Some(Element::Viewport(v)) if v.sheet == sheet => v.detail_number,
+            _ => None,
+        })
+        .collect();
+    (1..).find(|n| !taken.contains(n)).unwrap_or(1)
+}
+
+fn replace_view(s: &mut Session, p: &Value) -> R {
+    let c = "replace_view";
+    only(c, p, &["sheet", "view", "with", "delete_source"])?;
+    let m = &s.model;
+    let from = view_by(c, m, p, "view")?;
+    let with = view_by(c, m, p, "with")?;
+    if from == with {
+        return Err(bad(c, "a view can't replace itself"));
+    }
+    let sheet = match p.get("sheet").filter(|v| !v.is_null()) {
+        Some(Value::Null) => None,
+        Some(Value::String(n)) => Some(m.sheet_numbered(n).ok_or_else(|| bad(c, format!("no sheet numbered `{n}`")))?),
+        Some(v) => Some(v.as_u64().filter(|id| m.sheet(*id).is_some()).ok_or_else(|| bad(c, format!("`sheet`: {v} is not a sheet")))?),
+        None => None,
+    };
+    let placements: Vec<(Id, Guid)> = m
+        .lookup()
+        .referrers(&m.guid(from))
+        .filter_map(|id| match m.elements.get(id) {
+            Some(Element::Viewport(v)) if m.same(v.view, from) => Some((id, v.sheet)),
+            _ => None,
+        })
+        .collect();
+    let (port, sheet_guid) = match (sheet, placements.as_slice()) {
+        (Some(sheet), _) => {
+            let g = m.guid(sheet);
+            placements
+                .iter()
+                .find(|(_, on)| *on == g)
+                .copied()
+                .ok_or_else(|| bad(c, format!("{} isn't on that sheet", view_title(m, from))))?
+        }
+        (None, [(port, sheet)]) => (*port, *sheet),
+        (None, []) => return Err(bad(c, format!("{} isn't on a sheet: place it first", view_title(m, from)))),
+        (None, _) => return Err(bad(c, "the view is on more than one sheet: give `sheet`")),
+    };
+    if m.on_sheet(sheet_guid)
+        .into_iter()
+        .any(|id| matches!(m.elements.get(id), Some(Element::Viewport(v)) if v.sheet == sheet_guid && m.same(v.view, with)))
+    {
+        return Err(bad(c, format!("{} is already on that sheet", view_title(m, with))));
+    }
+    let Some(Element::Viewport(vp)) = m.elements.get(port) else {
+        return Err(bad(c, "the sheet's viewport is gone"));
+    };
+    let (at, angle, follow, number) = (vp.at, vp.angle, vp.follow_scale, vp.detail_number);
+    let old_scale = vp.scale;
+    let scale = if follow { graphics::scale_of(m, with) } else { old_scale };
+    let number = match m.elements.get(with) {
+        Some(Element::Section(_)) => number.or_else(|| Some(next_detail_number(m, sheet_guid))),
+        _ => number,
+    };
+    let warning = {
+        let old = sheet::size(m, from, old_scale);
+        let new = sheet::size(m, with, scale);
+        let size = match (old, new) {
+            (Some(a), Some(b)) if a.0 > 0.0 && a.1 > 0.0 => {
+                let ratio = ((b.0 / a.0).max(a.0 / b.0)).max((b.1 / a.1).max(a.1 / b.1));
+                (ratio > 2.0).then(|| format!("the views' paper sizes differ {ratio:.1} times: check that it still fits the layout"))
+            }
+            _ => None,
+        };
+        size.or_else(|| sheet::off_paper(m, sheet_guid, with, scale, at, angle, number))
+    };
+    let sheet_number = m.sheet(sheet_guid).map(|s| s.number.clone()).unwrap_or_default();
+    let from_name = view_title(m, from).to_string();
+    let to_name = view_title(m, with).to_string();
+    let mut vp = vp.clone();
+    (vp.view, vp.scale, vp.detail_number) = (m.guid(with), scale, number);
+    s.model_mut().elements.insert(port, Element::Viewport(vp));
+    // The replaced view stays in the project, unless it is to go and nothing else holds it.
+    let mut deleted = false;
+    if flag(c, p, "delete_source")? {
+        let opened =
+            s.model.lookup().referrers(&s.model.guid(from)).any(
+                |id| matches!(s.model.elements.get(id), Some(Element::DetailView(v)) if v.target.is_some_and(|t| s.model.same(t, from))),
+            );
+        if opened {
+            return Err(bad(c, "a reference callout opens the replaced view: delete that callout first, or leave `delete_source` off"));
+        }
+        delete_ids(s, &[from])?;
+        deleted = true;
+    }
+    let mut out = json!({
+        "sheet": sheet_number, "from": from, "from_name": from_name, "to": with, "to_name": to_name,
+        "at": at, "scale": scale, "angle": angle, "deleted": deleted,
+    });
+    if let Some(w) = warning {
+        out["warning"] = json!(w);
+    }
+    Ok(out)
 }
 
 /// A pattern a material shows, as `v` names it: one drawn in code, or one of the project's fill patterns.
@@ -30228,7 +31132,7 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
     match &mut e {
         Element::Level(_) => return Err(bad(c, format!("level {id} has no place in plan; change its elevation, or add a level"))),
         Element::Sheet(_) => return Err(bad(c, format!("sheet {id} has no place in plan; move the views on it"))),
-        Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_) | Element::PlanView(_) => {
+        Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_) | Element::PlanView(_) | Element::DraftingView(_) => {
             return Err(bad(c, format!("{category} {id} has no place in plan; move its viewport on its sheet")));
         }
         // A callout moves with its fragment: its boundary, its mark and the region its view shows, together.
@@ -30305,6 +31209,7 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             a.mirrored ^= mo.mirror;
         }
         Element::Table(t) => t.at = f(t.at),
+        Element::GraphicLegend(g) => g.at = f(g.at),
         Element::Spot(sp) => {
             sp.at = f(sp.at);
             sp.end = sp.end.map(f);
@@ -34184,14 +35089,16 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
                 // A shared nested instance's element goes with its host.
                 Some(Element::Nested(n)) => gone.contains(&n.host),
                 Some(Element::PlanView(v)) => gone.contains(&v.level) || v.parent.is_some_and(|p| gone.contains(&p)),
-                // A detail goes with its parent, as its callout does with it.
-                Some(Element::DetailView(v)) => gone.contains(&v.parent),
+                // A detail goes with its parent, as its callout does with it; a reference callout with the view it opens.
+                Some(Element::DetailView(v)) => gone.contains(&v.parent) || v.target.is_some_and(|t| gone.contains(&t)),
                 Some(Element::Tag(t)) => gone.contains(&t.host) || t.view.is_some_and(|v| gone.contains(&v)),
                 Some(Element::Dimension(d)) => d.view.is_some_and(|v| gone.contains(&v)),
                 Some(Element::Dimension3D(d)) => gone.contains(&d.view),
                 Some(Element::Viewport(v)) => gone.contains(&v.sheet) || gone.contains(&v.view),
                 Some(Element::Text(n)) => gone.contains(&n.view),
                 Some(Element::Annotation(a)) => gone.contains(&a.view),
+                Some(Element::Table(t)) => gone.contains(&t.view),
+                Some(Element::GraphicLegend(g)) => gone.contains(&g.view),
                 Some(Element::NorthArrow(n)) => gone.contains(&n.view),
                 Some(Element::DetailLine(l)) => gone.contains(&l.view),
                 Some(Element::FilledRegion(r)) => gone.contains(&r.view),
@@ -34291,7 +35198,7 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
     // well as graphics overrides, without mutably visiting every model element.
     let views: BTreeSet<Id> = lookup
         .levels()
-        .chain(["planview", "section", "elevation", "detail", "view3d"].into_iter().flat_map(|cat| lookup.rare(cat)))
+        .chain(["planview", "section", "elevation", "detail", "drafting", "view3d"].into_iter().flat_map(|cat| lookup.rare(cat)))
         .filter(|id| !gone.contains(&m.guid(*id)))
         .filter(|id| {
             let e = m.elements.get(*id);
@@ -34434,8 +35341,8 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
                         Element::FramingSystem(sys) => sys.host.is_some_and(|h| gone.contains(&h)),
                         // A plan view goes with its level and its parent; what is annotated in a view goes with it.
                         Element::PlanView(v) => gone.contains(&v.level) || v.parent.is_some_and(|p| gone.contains(&p)),
-                        // A detail goes with its parent.
-                        Element::DetailView(v) => gone.contains(&v.parent),
+                        // A detail goes with its parent; a reference callout with the view it opens.
+                        Element::DetailView(v) => gone.contains(&v.parent) || v.target.is_some_and(|t| gone.contains(&t)),
                         Element::Tag(t) => gone.contains(&t.host) || t.view.is_some_and(|v| gone.contains(&v)),
                         Element::Dimension(d) => d.view.is_some_and(|v| gone.contains(&v)),
                         Element::Dimension3D(d) => gone.contains(&d.view),
@@ -34443,6 +35350,8 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
                         // Notes and spot elevations go with their view, spots with what they read.
                         Element::Text(n) => gone.contains(&n.view),
                         Element::Annotation(a) => gone.contains(&a.view),
+                        Element::Table(t) => gone.contains(&t.view),
+                        Element::GraphicLegend(g) => gone.contains(&g.view),
                         Element::NorthArrow(n) => gone.contains(&n.view),
                         Element::DetailLine(l) => gone.contains(&l.view),
                         Element::FilledRegion(r) => gone.contains(&r.view),

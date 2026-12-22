@@ -1852,6 +1852,31 @@ msgstr "ÉCHELLE"
 msgid "SCALE AS INDICATED"
 msgstr "ÉCHELLE INDIQUÉE"
 
+#: crates/core/src/commands.rs:17760
+#: crates/core/src/table.rs:1046
+msgid "Door"
+msgstr ""
+
+#: crates/core/src/commands.rs:21821
+msgid "Drafting"
+msgstr ""
+
+#: crates/core/src/commands.rs:17630
+#: crates/core/src/commands.rs:17655
+#: crates/core/src/commands.rs:17658
+#: crates/core/src/table.rs:500
+msgid "Graphic"
+msgstr ""
+
+#: crates/core/src/commands.rs:17761
+msgid "Graphic Schedule"
+msgstr ""
+
+#: crates/core/src/commands.rs:17760
+#: crates/core/src/table.rs:1046
+msgid "Window"
+msgstr ""
+
 #: crates/core/src/loads.rs:83
 #~ msgid "bath"
 #~ msgstr "salle de bain"

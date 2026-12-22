@@ -132,6 +132,7 @@ pub fn kind_of(_m: &Model, e: &Element) -> Result<Kind, String> {
         | E::View3D(_)
         | E::PlanView(_)
         | E::DetailView(_)
+        | E::DraftingView(_)
         | E::PanelSchedule(_)
         | E::RebarDetail(_) => Err("a view, a sheet or what places a view is no group's".into()),
         E::Link(_) | E::PointCloud(_) | E::CadImport(_) | E::Image(_) => {
@@ -140,6 +141,7 @@ pub fn kind_of(_m: &Model, e: &Element) -> Result<Kind, String> {
         E::Toposolid(_) => Err("a toposolid is the site's ground, placed on its own, not in a group".into()),
         E::Circuit(_) => Err("a circuit has no place: group its devices".into()),
         E::FramingSystem(_) => Err("a framing system has no place: group its members".into()),
+        E::GraphicLegend(_) => Err("a graphic legend is placed on its own in a drafting view, not in a group".into()),
         E::ProjectInfo(_) => Err("the project's information is no group's".into()),
         E::Nested(_) => Err("a shared nested instance is part of its host: group the host".into()),
     }

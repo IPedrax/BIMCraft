@@ -476,7 +476,11 @@ pub enum RowKind {
     Section,
     /// A callout, of the view `parent` is.
     Callout,
+    /// A drawing of the project's own.
+    Drafting,
     Schedule,
+    /// A schedule of door or window types with their elevations.
+    GraphicSchedule,
     PanelSchedule,
     RebarDetail,
     Sheet,
@@ -490,6 +494,8 @@ pub enum Opens {
     Ceiling(Id),
     /// A section, an elevation, or a callout of one.
     Section(Id),
+    /// A drafting view, or a reference callout's.
+    Drafting(Id),
     /// A 3D view; none, the default `{3D}` before it is an element.
     View3D(Option<Id>),
     /// One of the schedules every project has, before it is the project's own, by category.
@@ -620,13 +626,35 @@ fn view_rows(m: &Model) -> Vec<Row> {
         .filter_map(|id| {
             let Some(Element::DetailView(v)) = m.elements.get(id) else { return None };
             let parent = m.elements.id(v.parent)?;
-            Some((m.view_name(parent).unwrap_or_default().to_string(), v.name.clone(), id, parent))
+            // A reference callout is named by the drafting view it opens.
+            let name = v.target.and_then(|t| m.view_name(t)).unwrap_or(v.name.as_str()).to_string();
+            Some((m.view_name(parent).unwrap_or_default().to_string(), name, id, parent))
         })
         .collect();
     details.sort();
     for (_, name, id, parent) in details {
-        let opens = if m.plan_level(id).is_some() { Opens::Plan(id) } else { Opens::Section(id) };
+        let target = match m.elements.get(id) {
+            Some(Element::DetailView(v)) => v.target.and_then(|t| m.elements.id(t)),
+            _ => None,
+        };
+        let opens = match target {
+            Some(drafting) => Opens::Drafting(drafting),
+            None if m.plan_level(id).is_some() => Opens::Plan(id),
+            None => Opens::Section(id),
+        };
         out.push(Row { parent: Some(parent), ..row(Item::View(m.guid(id)), Vec::new(), opens, RowKind::Callout, &name, id) });
+    }
+    let mut drawings: Vec<(String, Id)> = m
+        .rare("drafting")
+        .into_iter()
+        .filter_map(|id| match m.elements.get(id) {
+            Some(Element::DraftingView(v)) => Some((v.name.clone(), id)),
+            _ => None,
+        })
+        .collect();
+    drawings.sort();
+    for (name, id) in drawings {
+        out.push(row(Item::View(m.guid(id)), Vec::new(), Opens::Drafting(id), RowKind::Drafting, &name, id));
     }
     out
 }
@@ -652,7 +680,8 @@ fn schedule_rows(m: &Model) -> Vec<Row> {
             && !sc.standard
             && crate::schedule::builtin(Some(&sc.name), None).is_none()
         {
-            own.push((sc.name.clone(), id, RowKind::Schedule));
+            let kind = if sc.graphic.is_some() { RowKind::GraphicSchedule } else { RowKind::Schedule };
+            own.push((sc.name.clone(), id, kind));
         }
     }
     for id in lookup.rare("panelschedule") {
@@ -667,8 +696,9 @@ fn schedule_rows(m: &Model) -> Vec<Row> {
     }
     let rank = |k: RowKind| match k {
         RowKind::Schedule => 0,
-        RowKind::PanelSchedule => 1,
-        _ => 2,
+        RowKind::GraphicSchedule => 1,
+        RowKind::PanelSchedule => 2,
+        _ => 3,
     };
     own.sort_by(|a, b| rank(a.2).cmp(&rank(b.2)).then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase())));
     out.extend(own.into_iter().map(|(name, id, kind)| Row {
@@ -693,7 +723,8 @@ pub fn tree_of(m: &Model, id: Id) -> Option<Tree> {
         | Element::Section(_)
         | Element::Elevation(_)
         | Element::View3D(_)
-        | Element::DetailView(_) => Some(Tree::Views),
+        | Element::DetailView(_)
+        | Element::DraftingView(_) => Some(Tree::Views),
         _ => None,
     }
 }
@@ -753,6 +784,8 @@ fn keys(m: &Model, row: &Row, by: &GroupBy) -> Vec<GroupKey> {
                 let parent = row.parent.and_then(|p| m.view_name(p)).unwrap_or_default().to_string();
                 vec![word(ui_msg!("Callouts"), 5.0), value(parent, 0.0)]
             }
+            RowKind::Drafting => vec![word(ui_msg!("Drafting Views"), 6.0)],
+            RowKind::GraphicSchedule => vec![word(ui_msg!("Graphic Schedules"), 0.5)],
             RowKind::PanelSchedule => vec![word(ui_msg!("Panel Schedules"), 1.0)],
             RowKind::RebarDetail => vec![word(ui_msg!("Reinforcement Details"), 2.0)],
             RowKind::Schedule | RowKind::Sheet => Vec::new(),
@@ -766,7 +799,7 @@ fn keys(m: &Model, row: &Row, by: &GroupBy) -> Vec<GroupKey> {
                 .unwrap_or_default()
         }
         Field::Scale => match (row.kind, row.element) {
-            (RowKind::Schedule | RowKind::PanelSchedule | RowKind::Sheet, _) | (_, None) => Vec::new(),
+            (RowKind::Schedule | RowKind::GraphicSchedule | RowKind::PanelSchedule | RowKind::Sheet, _) | (_, None) => Vec::new(),
             (_, Some(id)) => {
                 let n = crate::graphics::scale_of(m, id);
                 vec![value(m.units.scale(n), n)]

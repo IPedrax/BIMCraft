@@ -216,6 +216,7 @@ impl BrowserSel {
             BrowserSel::View(Pick::View(Sheet::Plan(id)))
             | BrowserSel::View(Pick::View(Sheet::Ceiling(id)))
             | BrowserSel::View(Pick::View(Sheet::Section(id)))
+            | BrowserSel::View(Pick::View(Sheet::Drafting(id)))
             | BrowserSel::View(Pick::View(Sheet::Paper(id)))
             | BrowserSel::View(Pick::View(Sheet::Table(id))) => Some(BrowserDelete::Element(*id)),
             BrowserSel::View(Pick::View3D(Some(id))) => Some(BrowserDelete::Element(*id)),
@@ -1118,7 +1119,10 @@ impl BimApp {
                 self.browser_anchor = Some(s);
                 self.sync_browser_picked();
             }
-            *act = Some(node.act.clone());
+            match self.graphic_schedule_of(&node.act) {
+                Some(id) => self.open_table_editor(id),
+                None => *act = Some(node.act.clone()),
+            }
         } else if row_clicked {
             *click = Some(node.rename.clone());
             // The row's own click is the focus, whatever the palette's rect measured last frame.
@@ -1138,8 +1142,12 @@ impl BimApp {
                     }
                     self.sync_browser_picked();
                 }
-                // A view or a sheet is picked by a click and opened by a double click.
-                if !view_row {
+                // A view or a sheet is picked by a click and opened by a double click; a Graphic Schedule switches Properties
+                // to itself on the click, so its view opens and the selection is let go.
+                if let Some(id) = self.graphic_schedule_of(&node.act) {
+                    self.selection.clear();
+                    self.open_sheet(Sheet::Table(id));
+                } else if !view_row {
                     *act = Some(node.act.clone());
                 }
             }
@@ -1343,7 +1351,7 @@ impl BimApp {
         let m = &self.session.model;
         let gone = match self.sheet {
             Sheet::Plan(id) | Sheet::Ceiling(id) => m.level(id).is_none() && m.elements.get(id).is_none(),
-            Sheet::Section(id) | Sheet::Table(id) => m.elements.get(id).is_none(),
+            Sheet::Section(id) | Sheet::Drafting(id) | Sheet::Table(id) => m.elements.get(id).is_none(),
             Sheet::Paper(id) => m.sheet(id).is_none(),
             Sheet::View3D | Sheet::Schedule(_) | Sheet::Family(..) => false,
         };
@@ -1737,6 +1745,12 @@ impl BimApp {
         out
     }
 
+    /// The Graphic Schedule a row's click would open, which opens in its own way.
+    fn graphic_schedule_of(&self, act: &Act) -> Option<Id> {
+        let Act::Open(Sheet::Table(id)) = act else { return None };
+        matches!(self.session.model.elements.get(*id), Some(Element::Schedule(sc)) if sc.graphic.is_some()).then_some(*id)
+    }
+
     fn view_leaf(&self, name: &str, sheet: Sheet) -> Node {
         // A schedule may be dragged to a sheet; a panel schedule or a reinforcement detail is not one.
         let m = &self.session.model;
@@ -1764,12 +1778,14 @@ impl BimApp {
                     Some(Element::Sheet(_)) => Sheet::Paper(host),
                     Some(Element::Level(_) | Element::PlanView(_)) if m.plan_level(host).is_some() => Sheet::Plan(host),
                     Some(Element::Section(_) | Element::Elevation(_)) => Sheet::Section(host),
+                    Some(Element::DraftingView(_)) => Sheet::Drafting(host),
                     _ => return None,
                 };
                 let kind = match tb.kind {
                     bimcraft_core::table::TableKind::Table => t("TextTable"),
                     bimcraft_core::table::TableKind::Legend => t("Legend"),
                     bimcraft_core::table::TableKind::Notes => t("Note Block"),
+                    bimcraft_core::table::TableKind::GraphicSchedule => t("Graphic Schedule"),
                 };
                 let title = if tb.title.trim().is_empty() { kind.to_string() } else { format!("{kind}: {}", tb.title) };
                 Some((id, title, sheet))
@@ -1865,6 +1881,12 @@ impl BimApp {
                 self.view_leaf(&r.name, Sheet::Section(id)).renamed(Ren::View(id)).with_menu(menu)
             }
             (_, Opens::Plan(id)) => self.view_leaf(&r.name, Sheet::Plan(id)).renamed(Ren::View(id)),
+            (RowKind::Drafting, Opens::Drafting(id)) => {
+                let menu = vec![(msg!("Duplicate"), Act::Duplicate(id, "duplicate"))];
+                self.view_leaf(&r.name, Sheet::Drafting(id)).renamed(Ren::View(id)).with_menu(menu)
+            }
+            // A reference callout opens the drafting view it names, and is renamed as the callout it is.
+            (_, Opens::Drafting(id)) => self.view_leaf(&r.name, Sheet::Drafting(id)).renamed(Ren::View(r.element.unwrap_or(id))),
             (_, Opens::Section(id)) => self.view_leaf(&r.name, Sheet::Section(id)).renamed(Ren::View(id)),
             (_, Opens::Builtin(cat)) => {
                 let name = match r.element {
@@ -1888,7 +1910,8 @@ impl BimApp {
             RowKind::Elevation => Some(Icon::Elevation),
             RowKind::Section => Some(Icon::Section),
             RowKind::Callout => Some(Icon::DetailView),
-            RowKind::Schedule | RowKind::PanelSchedule => Some(Icon::Schedule),
+            RowKind::Drafting => Some(Icon::DraftingView),
+            RowKind::Schedule | RowKind::GraphicSchedule | RowKind::PanelSchedule => Some(Icon::Schedule),
             RowKind::RebarDetail => Some(Icon::Rebar),
             RowKind::Sheet => None,
         };
@@ -1911,6 +1934,7 @@ impl BimApp {
             Element::PlanView(_) => (Act::Open(Sheet::Plan(id)), Icon::Plan),
             Element::Section(_) => (Act::Open(Sheet::Section(id)), Icon::Section),
             Element::Elevation(_) => (Act::Open(Sheet::Section(id)), Icon::Elevation),
+            Element::DraftingView(_) => (Act::Open(Sheet::Drafting(id)), Icon::DraftingView),
             Element::DetailView(_) if m.plan_level(id).is_some() => (Act::Open(Sheet::Plan(id)), Icon::DetailView),
             Element::DetailView(_) => (Act::Open(Sheet::Section(id)), Icon::DetailView),
             Element::View3D(_) => (Act::Open3D(Some(id)), Icon::View3D),
