@@ -113,6 +113,27 @@ fn a_roof_given_an_overhang_over_picked_lines_keeps_it_out_from_the_face_as_its_
 }
 
 #[test]
+fn an_overhang_goes_out_from_the_roof_on_a_drawn_line_and_on_an_inside_face_too() {
+    // Three walls picked, the east on its inside face, and the north edge drawn: 600 of overhang moves all four out.
+    let mut s = Session::new();
+    let w = house(&mut s);
+    let sketch = json!([
+        {"start": [-100, -100], "end": [7900, -100], "picked": {"wall": w[0], "face": "exterior-finish"}},
+        {"start": [7900, -100], "end": [7900, 6100], "picked": {"wall": w[1], "face": "interior-finish"}},
+        {"start": [7900, 6100], "end": [-100, 6100]},
+        {"start": [-100, 6100], "end": [-100, -100], "picked": {"wall": w[3], "face": "exterior-finish"}},
+    ]);
+    let id = run(&mut s, "roof", json!({"sketch": sketch, "slope": 30, "overhang": 600}))["id"].as_u64().unwrap_or_default();
+    let r = roof_of(&s, id);
+    let b = crate::geom::ring_box(&r.boundary, 0.0);
+    assert!(b.iter().zip([-700.0, -700.0, 8500.0, 6700.0]).all(|(a, b)| (a - b).abs() < 1e-6), "{b:?}");
+    assert_eq!(r.sketch.iter().filter(|l| l.picked.is_some()).count(), 3);
+    run(&mut s, "move", json!({"ids": [w[1]], "by": [300, 0]}));
+    let b = crate::geom::ring_box(&roof_of(&s, id).boundary, 0.0);
+    assert!((b[2] - 8800.0).abs() < 1e-6 && (b[3] - 6700.0).abs() < 1e-6, "{b:?}");
+}
+
+#[test]
 fn a_roof_pasted_without_its_walls_lets_them_go_and_one_pasted_with_them_follows_the_copies() {
     let mut s = Session::new();
     let w = house(&mut s);

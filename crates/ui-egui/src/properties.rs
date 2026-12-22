@@ -627,6 +627,12 @@ fn rows(category: &str) -> &'static [Row] {
             ("Constraints", "offset", "Base Offset", Length),
             ("Constraints", "extrusion.from", msg!("Extrusion Start"), LengthIf),
             ("Constraints", "extrusion.to", msg!("Extrusion End"), LengthIf),
+            (
+                "Constraints",
+                "rafter_or_truss",
+                msg!("Rafter or Truss"),
+                Choice(&[("", "None"), ("rafter", msg!("Rafter")), ("truss", msg!("Truss"))]),
+            ),
             ("Structural", "framing", "Framing", Framing),
             (
                 "Construction",
@@ -4122,7 +4128,8 @@ impl BimApp {
                             if let Some(j) = combo(ui, (id, key), name.id, t(now), &options)
                                 && let Some((k, _)) = names.iter().find(|(_, n)| t(n) == j)
                             {
-                                change = Some((key, Ok(json!(k))));
+                                // A choice without a value is the setting left out.
+                                change = Some((key, Ok(if k.is_empty() { Value::Null } else { json!(k) })));
                             }
                         }
                         // A floor's or a roof's framing (a wall's is its type's, in Type Properties).
