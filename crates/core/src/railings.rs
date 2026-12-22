@@ -1782,6 +1782,38 @@ mod tests {
     }
 
     #[test]
+    fn a_curved_railing_s_path_is_redrawn_by_its_arcs_not_by_its_facets() {
+        use crate::curves::Curve;
+        let mut s = Session::new();
+        let mut curves = |stair: serde_json::Value| {
+            let st = run(&mut s, "stair", stair)["id"].clone();
+            let id = run(&mut s, "railing", json!({"host": st, "side": "left"}))["ids"][0].as_u64().unwrap();
+            let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+            (crate::stairs::railing_curves(&s.model, rl), crate::stairs::railing_plan(&s.model, rl))
+        };
+        let swept = |c: &Curve| match c {
+            Curve::Poly { arcs, .. } => arcs.iter().sum::<f64>(),
+            _ => panic!("{c:?}"),
+        };
+        // An arc flight: one arc, along the plan's own points.
+        let (arc, plan) = curves(json!({"start": [8000, 0], "width": 1000, "path": [{"to": [8000, 3000], "arc": 120}]}));
+        assert!(arc.len() == 1 && swept(&arc[0]) > 100.0 && plan.len() > 40, "{arc:?}, {} points", plan.len());
+        let fine = arc[0].points();
+        for p in &plan {
+            let off = fine.windows(2).map(|w| crate::geom::dist_to_segment(*p, w[0], w[1])).fold(f64::MAX, f64::min);
+            assert!(off < 5.0, "{p:?} is {off} off");
+        }
+        // A spiral: arcs of half a turn at most, end to end from its first point to its last.
+        let (round, plan) = curves(json!({"start": [0, 0], "angle": 90, "width": 1000, "spiral": {"radius": 1200}}));
+        assert!(round.len() <= 3 && round.iter().all(|c| swept(c).abs() < 181.0 && swept(c) != 0.0), "{round:?}");
+        assert!(round[0].points()[0].dist(plan[0]) < 1e-6);
+        assert!(round[round.len() - 1].points().last().unwrap().dist(plan[plan.len() - 1]) < 1e-6);
+        // A straight stair and one turning a corner: lines, as before.
+        let (straight, _) = curves(json!({"start": [20000, 0], "end": [24000, 0], "width": 1000}));
+        assert!(straight.len() == 1 && swept(&straight[0]) == 0.0, "{straight:?}");
+    }
+
+    #[test]
     fn a_rail_is_one_sweep_mitred_at_its_corners() {
         let (tris, caps) = sweep(&[[0.0, 0.0, 1000.0], [1000.0, 0.0, 1000.0], [1000.0, 1000.0, 1000.0]], &rectangle(40.0, 40.0));
         assert_eq!((tris.len(), caps), (2 * 4 + 2 * 4 * 2, 8));
