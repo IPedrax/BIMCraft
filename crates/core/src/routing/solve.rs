@@ -102,6 +102,8 @@ pub(crate) struct Arm {
     pub level: Guid,
     pub imported: bool,
     pub join: bool,
+    /// Its end at the joint.
+    pub here: P3,
     /// Its far end, where the next joint is.
     pub other: P3,
     /// The system it belongs to, by name.
@@ -169,6 +171,7 @@ fn arm_of(m: &Model, id: Id, at_end: bool) -> Option<Arm> {
         level: r.level,
         imported: r.imported.is_some(),
         join: r.join,
+        here,
         other,
         system: m.run_system(e.category(), r).to_string(),
     })
@@ -226,6 +229,10 @@ pub(crate) fn sites(m: &Model, at: P3, ports: &Ports, index: &crate::walls::Inde
     }
     for s in out.values_mut() {
         s.arms.sort_by_key(|a| (a.guid, a.at_end));
+        // Ends join a tolerance apart: the joint stands at one of them, the same whichever it was come to by.
+        if let Some(a) = s.arms.first() {
+            s.at = a.here;
+        }
         s.hosts.sort_by_key(|h| h.guid);
     }
     out.into_values().filter(|s| !s.arms.is_empty()).collect()
@@ -1245,7 +1252,7 @@ fn follow_moved(m: &mut Model, before: &Model, ids: &BTreeSet<Id>, out: &mut Rep
                 };
                 match step {
                     None => step = Some(d),
-                    Some(s) if dist(s, d) <= 1e-9 => {}
+                    Some(s) if dist(s, d) <= TOL => {}
                     Some(_) => {
                         all = false;
                         break;
