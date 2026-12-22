@@ -327,6 +327,42 @@ fn irrigation_check_dialog_selects_a_zone() {
 }
 
 #[test]
+fn irrigation_check_brings_the_view_to_what_it_shows() {
+    let mut h = two_zones();
+    // The plan left somewhere else, close in.
+    let far = |h: &mut Harness<BimApp>| {
+        let level = h.state().session.model.levels()[0].0;
+        h.state_mut().canvas.show(level, P2(90_000.0, 90_000.0), P2(91_000.0, 91_000.0));
+        h.run();
+    };
+    let seen = |h: &Harness<BimApp>, p: P2| h.state().canvas.rect.contains(h.state().screen(p));
+    far(&mut h);
+    assert!(!seen(&h, P2(2000.0, 3000.0)));
+    press(&mut h, "Irrigation Check");
+    press(&mut h, "Beds");
+    assert!(seen(&h, P2(2000.0, 1700.0)) && seen(&h, P2(2000.0, 3000.0)), "its valve and its sprinkler are on screen");
+    // Show, beside a warning.
+    far(&mut h);
+    press(&mut h, "Irrigation");
+    press(&mut h, "Irrigation Check");
+    let at = h.get_all_by_label("Show").next().expect("a warning to show").rect().center();
+    click_at(&mut h, at);
+    assert!(!h.state().selection.is_empty());
+    let first = h.state().selection[0];
+    let m = std::sync::Arc::clone(&h.state().session.model);
+    let [lo, hi] = bimcraft_core::inquiry::around(&m, &[first]).unwrap();
+    assert!(seen(&h, P2((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0)));
+    // In the 3D view the camera goes there, looking as it did.
+    shortcut(&mut h, "3D");
+    let was = h.state().orbit.camera.unwrap();
+    h.state_mut().go_to(vec![first]);
+    h.run();
+    let now = h.state().orbit.camera.unwrap();
+    assert!((was.azimuth, was.elevation) == (now.azimuth, now.elevation) && now.scale > was.scale, "{now:?}");
+    assert!((now.target[0] - (lo[0] + hi[0]) / 2.0).abs() < 1.0);
+}
+
+#[test]
 fn the_zone_schedule_opens_from_the_check_and_is_made_once() {
     let mut h = two_zones();
     for _ in 0..2 {

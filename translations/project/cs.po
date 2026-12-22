@@ -47,7 +47,7 @@ msgstr "Šířka područky"
 msgid "Aspect"
 msgstr ""
 
-#: crates/core/src/irrigation/starters.rs:119
+#: crates/core/src/irrigation/starters.rs:133
 msgid "Backflow Preventer"
 msgstr ""
 
@@ -147,7 +147,7 @@ msgstr ""
 msgid "Cable Tray Vertical Outside Bend"
 msgstr ""
 
-#: crates/core/src/commands.rs:9835
+#: crates/core/src/commands.rs:9838
 msgid "Camera"
 msgstr "Kamera"
 
@@ -269,11 +269,11 @@ msgstr ""
 msgid "Copper"
 msgstr "Měď"
 
-#: crates/core/src/commands.rs:3659
+#: crates/core/src/commands.rs:3662
 msgid "Copy"
 msgstr "Kopie"
 
-#: crates/core/src/commands.rs:3668
+#: crates/core/src/commands.rs:3671
 msgid "Copy to Clipboard"
 msgstr ""
 
@@ -301,7 +301,7 @@ msgstr ""
 msgid "Cut and Fill"
 msgstr ""
 
-#: crates/core/src/commands.rs:3678
+#: crates/core/src/commands.rs:3681
 msgid "Cut to Clipboard"
 msgstr ""
 
@@ -345,7 +345,7 @@ msgstr ""
 msgid "Density"
 msgstr ""
 
-#: crates/core/src/commands.rs:23005
+#: crates/core/src/commands.rs:23008
 msgid "Dependent"
 msgstr "Závislý"
 
@@ -369,7 +369,7 @@ msgid "Desk"
 msgstr "Pracovní stůl"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:22798
+#: crates/core/src/commands.rs:22801
 msgid "Detail"
 msgstr ""
 
@@ -463,9 +463,9 @@ msgstr "Elektroinstalace – osvětlení"
 msgid "Electrical Power"
 msgstr "Elektroinstalace – napájení"
 
-#: crates/core/src/commands.rs:22637
-#: crates/core/src/commands.rs:22665
-#: crates/core/src/commands.rs:29128
+#: crates/core/src/commands.rs:22640
+#: crates/core/src/commands.rs:22668
+#: crates/core/src/commands.rs:29148
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Pohled"
@@ -728,7 +728,7 @@ msgstr ""
 msgid "Irrigation End Cap"
 msgstr ""
 
-#: crates/core/src/irrigation/starters.rs:146
+#: crates/core/src/irrigation/starters.rs:160
 msgid "Irrigation Pump"
 msgstr ""
 
@@ -765,7 +765,7 @@ msgstr "Šířka nohy"
 msgid "Length"
 msgstr "Délka"
 
-#: crates/core/src/commands.rs:12992
+#: crates/core/src/commands.rs:12995
 #: crates/core/src/model.rs:7453
 #: crates/core/src/takeoff.rs:314
 msgid "Level"
@@ -811,7 +811,7 @@ msgstr ""
 msgid "Mains"
 msgstr ""
 
-#: crates/core/src/irrigation/starters.rs:146
+#: crates/core/src/irrigation/starters.rs:160
 msgid "Mains Tap"
 msgstr ""
 
@@ -827,7 +827,7 @@ msgstr "Označení"
 msgid "Masking"
 msgstr "Maskovací"
 
-#: crates/core/src/commands.rs:16539
+#: crates/core/src/commands.rs:16542
 #: crates/core/src/schedule.rs:994
 msgid "Mass"
 msgstr "Objem"
@@ -837,7 +837,7 @@ msgid "Mass (kg)"
 msgstr ""
 
 #: crates/core/src/irrigation/colours.rs:163
-#: crates/core/src/irrigation/starters.rs:118
+#: crates/core/src/irrigation/starters.rs:132
 #: crates/core/src/schedule.rs:258
 msgid "Master Valve"
 msgstr ""
@@ -871,8 +871,8 @@ msgstr "Střední čáry"
 msgid "Membrane"
 msgstr "Hydroizolační fólie"
 
-#: crates/core/src/commands.rs:6721
-#: crates/core/src/commands.rs:27207
+#: crates/core/src/commands.rs:6724
+#: crates/core/src/commands.rs:27210
 #: crates/core/src/curtain.rs:135
 #: crates/core/src/family.rs:4724
 #: crates/core/src/model.rs:9692
@@ -985,8 +985,8 @@ msgid "Overhead Lines"
 msgstr "Promítnuté horní obrysy"
 
 #: crates/core/src/fixtures.rs:217
-#: crates/core/src/irrigation/starters.rs:75
-#: crates/core/src/irrigation/starters.rs:174
+#: crates/core/src/irrigation/starters.rs:80
+#: crates/core/src/irrigation/starters.rs:188
 #: crates/core/src/routing/starters.rs:670
 #: crates/core/src/routing/starters.rs:703
 #: crates/core/src/routing/starters.rs:832
@@ -1007,7 +1007,7 @@ msgstr ""
 msgid "Part"
 msgstr ""
 
-#: crates/core/src/commands.rs:3686
+#: crates/core/src/commands.rs:3689
 msgid "Paste"
 msgstr ""
 
@@ -1109,7 +1109,7 @@ msgstr "Plocha v půdorysu"
 msgid "Plant Family"
 msgstr ""
 
-#: crates/core/src/commands.rs:8637
+#: crates/core/src/commands.rs:8640
 msgid "Plant List"
 msgstr ""
 
@@ -1154,8 +1154,8 @@ msgstr ""
 msgid "Profile"
 msgstr ""
 
-#: crates/core/src/commands.rs:7194
-#: crates/core/src/commands.rs:7229
+#: crates/core/src/commands.rs:7197
+#: crates/core/src/commands.rs:7232
 #: crates/core/src/engine.rs:1612
 #: crates/core/src/title_starters.rs:35
 #: crates/core/src/title_starters.rs:55
@@ -1167,11 +1167,11 @@ msgstr "Projekt"
 msgid "Project no."
 msgstr ""
 
-#: crates/core/src/commands.rs:14423
+#: crates/core/src/commands.rs:14426
 msgid "Property Line"
 msgstr ""
 
-#: crates/core/src/irrigation/starters.rs:121
+#: crates/core/src/irrigation/starters.rs:135
 msgid "Quick Coupler"
 msgstr ""
 
@@ -1288,7 +1288,7 @@ msgstr ""
 msgid "Roof tiles"
 msgstr "Střešní tašky"
 
-#: crates/core/src/commands.rs:17951
+#: crates/core/src/commands.rs:17954
 msgid "Room"
 msgstr "Místnost"
 
@@ -1374,8 +1374,8 @@ msgstr "Potěr"
 msgid "Seat Height"
 msgstr "Výška sedáku"
 
-#: crates/core/src/commands.rs:22525
-#: crates/core/src/commands.rs:29127
+#: crates/core/src/commands.rs:22528
+#: crates/core/src/commands.rs:29147
 #: crates/core/src/schedule.rs:972
 #: crates/core/src/schedule.rs:991
 msgid "Section"
@@ -1634,7 +1634,7 @@ msgstr "Dřevo"
 msgid "Title"
 msgstr ""
 
-#: crates/core/src/commands.rs:14506
+#: crates/core/src/commands.rs:14509
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -1686,7 +1686,7 @@ msgstr "Neohraničená výška"
 msgid "Unclassified"
 msgstr ""
 
-#: crates/core/src/commands.rs:23378
+#: crates/core/src/commands.rs:23381
 msgid "Unnamed"
 msgstr "Nepojmenovaný"
 
@@ -1703,7 +1703,7 @@ msgstr ""
 msgid "Valve"
 msgstr ""
 
-#: crates/core/src/irrigation/starters.rs:120
+#: crates/core/src/irrigation/starters.rs:134
 #: crates/core/src/schedule.rs:257
 msgid "Valve Box"
 msgstr ""
@@ -1818,12 +1818,13 @@ msgstr ""
 msgid "Yes"
 msgstr "Ano"
 
+#: crates/core/src/irrigation/boxes.rs:175
 #: crates/core/src/irrigation/colours.rs:46
 #: crates/core/src/schedule.rs:253
 msgid "Zone"
 msgstr ""
 
-#: crates/core/src/irrigation/starters.rs:117
+#: crates/core/src/irrigation/starters.rs:131
 msgid "Zone Valve"
 msgstr ""
 

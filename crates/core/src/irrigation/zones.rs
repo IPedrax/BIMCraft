@@ -147,8 +147,12 @@ pub fn source(m: &Model, id: Id) -> Option<Source> {
     is_source(f).then(|| Source { id, flow_l_min: x(FLOW), pressure_kpa: x(SUPPLY) })
 }
 
-/// Whether point `p` is in component `c`'s outline in plan.
+/// Whether point `p` is in valve box `c` in plan: within its length and width, lid on or off, or, for one of a family without
+/// those, in its outline.
 fn inside(m: &Model, c: &Component, p: P2) -> bool {
+    if let Some(frame) = super::boxes::Frame::of(m, c) {
+        return frame.holds(p);
+    }
     m.component_pieces(c).iter().any(|piece| geom::contains(&piece.outline, p))
 }
 

@@ -1,5 +1,6 @@
 //! Irrigation Check, on the Irrigation tab: a row for each zone, with what it needs of its source and how long it waters a week
-//! (`irrigation_check` and `irrigation_schedule`), and what is wrong. A zone clicked is selected in the view, and Zone Schedule
+//! (`irrigation_check` and `irrigation_schedule`), and what is wrong. A zone clicked, or Show beside a warning, selects what it is about and brings
+//! the view to it, and Zone Schedule
 //! makes the schedule of the same ([irrigation](../../../../docs/areas/irrigation.md#the-desktop)).
 
 use bimcraft_core::model::Id;
@@ -156,7 +157,7 @@ impl BimApp {
                             }
                             ui.end_row();
                             for row in &b.rows {
-                                if ui.link(&row.zone).on_hover_text(t("Select this zone in the view")).clicked() {
+                                if ui.link(&row.zone).on_hover_text(t("Select this zone and go to it in the view")).clicked() {
                                     zone = row.valve;
                                 }
                                 ui.label(row.sprinklers.to_string());
@@ -186,7 +187,7 @@ impl BimApp {
                     ScrollArea::vertical().id_salt("irrigation-faults").max_height(180.0).show(ui, |ui| {
                         for (i, s) in b.said.iter().enumerate() {
                             ui.horizontal_wrapped(|ui| {
-                                let tip = tf("Select what warning {} is about", &[&(i + 1).to_string()]);
+                                let tip = tf("Select what warning {} is about and go to it", &[&(i + 1).to_string()]);
                                 if !s.ids.is_empty() && ui.small_button(t("Show")).on_hover_text(tip).clicked() {
                                     show = Some(s.ids.clone());
                                 }
@@ -210,7 +211,7 @@ impl BimApp {
         });
         if let Some(ids) = show.or_else(|| zone.map(|v| self.zone_elements(v))) {
             self.site.irrigation_check = None;
-            self.selection = ids;
+            self.go_to(ids);
         } else if schedule {
             self.site.irrigation_check = None;
             self.zone_schedule();

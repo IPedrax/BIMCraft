@@ -18,7 +18,7 @@ pub const APART: f64 = 1500.0;
 const SQUARE: f64 = 1000.0;
 
 /// Whether connectors of family `f` are joined to the pipe they stand over: a valve water goes through sits in its pipe instead.
-fn stands(f: &Family) -> bool {
+pub(crate) fn stands(f: &Family) -> bool {
     match f.category {
         Category::IrrigationSprinkler => true,
         Category::IrrigationValve => !super::zones::goes_through(f),

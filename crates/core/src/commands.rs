@@ -2093,13 +2093,16 @@ pub static ALL: &[Command] = &[
         "valve",
         ui_msg!("Irrigation Valve"),
         &["VI"],
-        "{at: [x,y], kind?: zone_valve|master_valve|valve_box|quick_coupler|backflow, zone?: name, size?, family?, type?, depth?: mm, \
+        "{at: [x,y], kind?: zone_valve|master_valve|valve_box|quick_coupler|backflow, zone?: name, zones?: count|[name, …], size?, family?, type?, depth?: mm, \
          angle?, reversed?, level?, host?} an irrigation valve placed (a component of category irrigationvalve), by default a zone \
          valve. On an irrigation pipe, one with an inlet and an outlet parts it (`parted`: the two pipes), takes its size, and lets \
          water through the way its source sends it, or the way the pipe was drawn; `reversed` turns it round. Elsewhere it stands \
          on the toposolid or floor under it, at `angle`, its connectors `depth` (300) under that: the instance parameter \
-         `Pipe Depth`, which one on a pipe takes from its pipe. A zone valve's `zone` names what it feeds. Zone valves standing in a valve box take their water from the box's \
-         inlet. Zones are worked out, never stored: `irrigation_check`",
+         `Pipe Depth`, which one on a pipe takes from its pipe. A zone valve's `zone` names what it feeds. A valve_box with `zones` gets a zone valve for each, \
+         a count named the next free Zone 1, 2…, in slots numbered from its inlet (`valves`: their ids), and is of the smallest type \
+         that holds them unless `type` says; draw each zone's pipe from its valve's outlet (`element`'s connectors). A zone valve \
+         placed in a box takes the nearest free slot. A box moved, copied, turned, resized or deleted takes its valves along, which \
+         take their water from its inlet. Zones are worked out, never stored: `irrigation_check`",
         crate::irrigation::commands::valve,
     ),
     other(
@@ -27509,6 +27512,18 @@ fn frozen(m: &Model, e: &Element, obj: &mut serde_json::Map<String, Value>) {
 }
 
 fn modify(s: &mut Session, p: &Value) -> R {
+    // A valve box changed keeps the valves in it in their slots.
+    let boxes = ids_param("modify", &s.model, p).map(|ids| crate::irrigation::boxes::before(&s.model, &ids)).unwrap_or_default();
+    let out = modify_elements(s, p)?;
+    for was in &boxes {
+        for change in crate::irrigation::boxes::reseat(&s.model, was) {
+            modify_elements(s, &change)?;
+        }
+    }
+    Ok(out)
+}
+
+fn modify_elements(s: &mut Session, p: &Value) -> R {
     let c = "modify";
     // A path's own (`path`): laid over what it has, and its outline worked out again from its centreline; the rest of
     // what is asked goes on as any change does.
@@ -28563,6 +28578,10 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
             }
         }
     }
+    // A valve box carries the valves standing in it.
+    if end.is_none() {
+        ids = crate::irrigation::boxes::with_valves(m, &ids);
+    }
     let ids = ids.as_slice();
     let sides: Vec<(Id, Element)> = if end.is_none() && mo.mirror {
         on_sides.iter().filter_map(|id| Some((*id, side_mirrored(m, m.elements.get(*id)?)?))).collect()
@@ -29043,7 +29062,8 @@ fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
     }
     // A shared nested instance (T6b) is worked out again for a copy of its host, its tags staying with the original: alone, it
     // isn't copied.
-    let ids = with_hosts_carried(m, ids);
+    // A valve box brings the valves standing in it.
+    let ids = crate::irrigation::boxes::with_valves(m, &with_hosts_carried(m, ids));
     nested_apart(c, m, &ids, "copy")?;
     let tags_nested =
         |id: &Id| matches!(m.elements.get(id), Some(Element::Tag(t)) if matches!(m.elements.get(t.host), Some(Element::Nested(_))));
@@ -29175,6 +29195,7 @@ fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
         hosts.insert(m.guid(from), m.guid(id));
         made.push(id);
     }
+    crate::irrigation::boxes::renamed(m, &made);
     // Copied walls attached to roofs or floors copied with them attach to the copies, and are cut by the copies of the
     // components that cut them (Cut Geometry, T23).
     for id in &made {
@@ -29983,7 +30004,8 @@ fn move_elements(s: &mut Session, p: &Value) -> R {
         let taken = if end.is_none() { crate::groups::with_members(&s.model, &ids_rest) } else { ids_rest.clone() };
         relocate(c, s, &taken, &Motion { map: &|q| q + by, slide: Some(by), mirror: false }, end)?;
     }
-    lift(c, s, &ids_rest, dz)?;
+    let raised = crate::irrigation::boxes::with_valves(&s.model, &ids_rest);
+    lift(c, s, &raised, dz)?;
     for l in levels {
         if let Some(Element::Level(level)) = s.model_mut().elements.get_mut(l) {
             level.elevation += dz;
@@ -31194,15 +31216,16 @@ fn delete(s: &mut Session, p: &Value) -> R {
     result
 }
 
-/// `delete`'s params with the members of the groups among them added, when there are any.
+/// `delete`'s params with the members of the groups and the valves of the valve boxes among them added, when there are any.
 fn with_members_param(s: &Session, p: &Value) -> Result<Option<Value>, String> {
     let m = &s.model;
     let Ok(ids) = ids_param("delete", m, p) else { return Ok(None) };
-    if crate::groups::commands::instances_in(m, &ids).is_empty() {
+    let all = crate::irrigation::boxes::with_valves(m, &ids);
+    if all.len() == ids.len() && crate::groups::commands::instances_in(m, &ids).is_empty() {
         return Ok(None);
     }
     let mut q = p.clone();
-    q["ids"] = json!(crate::groups::with_members(m, &ids));
+    q["ids"] = json!(crate::groups::with_members(m, &all));
     if let Some(o) = q.as_object_mut() {
         o.remove("id");
     }

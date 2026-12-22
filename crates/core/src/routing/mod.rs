@@ -17,6 +17,7 @@ pub mod exchange;
 pub mod fitting;
 pub mod graph;
 pub mod layout;
+pub mod offered;
 pub mod ports;
 pub mod preference;
 pub mod settings;

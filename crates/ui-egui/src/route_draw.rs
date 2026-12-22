@@ -12,6 +12,7 @@ use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, Id, Model, TOL};
 use bimcraft_core::render::View;
 use bimcraft_core::routing::draw::{self, Caught, Near, Upright};
+use bimcraft_core::routing::offered::{self, Offered};
 use bimcraft_core::routing::{Carrier, Size, tools};
 use bimcraft_core::runs_of;
 use bimcraft_core::view3d::{Camera, P3};
@@ -39,6 +40,11 @@ pub(crate) struct RunFrom {
     caught: bool,
     /// That one's size, which Inherit Size takes.
     size: Option<Size>,
+    /// Whether the run and those chained on it stay at its height, or its depth under the ground, whatever the boxes say, until
+    /// one is typed: drawn out of a connector.
+    stay: bool,
+    /// Whether it is where the run before it ended.
+    chained: bool,
 }
 
 /// What the Options Bar says of the next run, with where it starts.
@@ -64,15 +70,26 @@ impl Draft {
     fn following(&self, m: &Model, level: Id, a: P2, b: P2) -> Option<(Value, P3)> {
         let depth = self.follow.filter(|_| a.dist(b) > TOL)?;
         let host = bimcraft_core::irrigation::follow::host_at(m, a)?;
-        // Started on another pipe, it goes on at that one's depth, so the two meet.
-        let on = self.from.as_ref().filter(|f| f.caught).and_then(|f| bimcraft_core::irrigation::follow::depth_of(m, host, f.at));
-        let depth = on.unwrap_or(depth);
+        // Started on another pipe or a connector, it goes on at that one's depth, so the two meet, and a chain from there; ended on
+        // one that a pipe must meet where it is, at that one's, where its start leaves it free.
+        let under = |p: P3| bimcraft_core::irrigation::follow::depth_of(m, host, p);
+        let start = self.from.as_ref().filter(|f| f.caught || f.stay).map(|f| f.at);
+        let bound = start.filter(|p| offered::exact(m, *p) || self.from.as_ref().is_some_and(|f| f.chained)).and_then(under);
+        let end = || self.met(m, level, b, start.map_or(0.0, |p| p[2])).and_then(under);
+        let depth = bound.or_else(end).or_else(|| start.and_then(under)).unwrap_or(depth);
         let mut p = self.params.clone();
         p["points"] = json!([[a.0, a.1], [b.0, b.1]]);
         p["level"] = json!(level);
         p["follow"] = json!({"host": m.guid(host).to_string(), "depth": depth});
         let end = runs_of(m, &p, self.category).ok().and_then(|made| Some(m.run_geom(made.last()?)?.b)).unwrap_or([b.0, b.1, 0.0]);
         Some((p, end))
+    }
+
+    /// Where an irrigation pipe ended at `b` of `level`'s plan must be to meet the connector or the pipe's end there, the one
+    /// nearest height `z`; none where there is none, or what is there only stands over its pipe.
+    fn met(&self, m: &Model, level: Id, b: P2, z: f64) -> Option<P3> {
+        let at = [b.0, b.1, draw::height_at(m, level, b, Carrier::Pipe, z)?];
+        (self.category == bimcraft_core::irrigation::PIPE && offered::exact(m, at)).then_some(at)
     }
 
     /// The command's parameters for the runs through `points`, and where they end: along the ground, or as they are.
@@ -139,7 +156,7 @@ fn mark(p: &Painter, m: &Model, at: Pos2, caught: Option<Caught>) {
 /// The run tool in the 3D view: what it draws, and the plane it draws on. Read before the view's own state is borrowed.
 pub(crate) struct InSpace {
     draft: Draft,
-    carrier: Carrier,
+    pub(crate) carrier: Carrier,
     /// The active work plane moved by the offset, its normal the way the offset goes.
     frame: Frame,
     angle: f64,
@@ -155,6 +172,7 @@ pub(crate) struct Landed {
 impl InSpace {
     /// Where pixel `at` of `cam` lands (`ppp` pixels a point): over the start itself, on its place in the plane; on what of the
     /// carrier `shown` shows there; else on the plane, at the angles and steps a plan draws in.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn land(
         &self,
         m: &Model,
@@ -163,6 +181,7 @@ impl InSpace {
         ppp: f64,
         square: bool,
         shown: &dyn Fn(Id) -> bool,
+        marked: Option<Caught>,
     ) -> Option<Landed> {
         let project = |p: P3| {
             let (x, y, z) = cam.project(p);
@@ -175,12 +194,15 @@ impl InSpace {
         {
             return Some(Landed { at: foot, caught: None });
         }
+        // The start is where it is; an end stays on the plane.
+        let place = |c: Caught| Landed { at: if foot.is_some() { self.frame.nearest(c.at) } else { c.at }, caught: Some(c) };
+        if let Some(c) = marked {
+            return Some(place(c));
+        }
         let reach = Near { point: SNAP * ppp, line: f64::from(PICK) * ppp };
         let of = |id: Id| shown(id) && draw::of_carrier(m, id, self.carrier);
         if let Some(c) = draw::centre_near(m, &of, &project, at, reach) {
-            // The start is where it is; an end stays on the plane.
-            let at = if foot.is_some() { self.frame.nearest(c.at) } else { c.at };
-            return Some(Landed { at, caught: Some(c) });
+            return Some(place(c));
         }
         let q = draw::on_frame(cam, at, &self.frame)?;
         let from = foot.map(|f| self.frame.coordinates(f));
@@ -220,9 +242,21 @@ impl BimApp {
         let z = m.units.parse(&self.beam_offset).ok_or_else(|| tf("{}: `{}` is not a height", &[command(category), &self.beam_offset]))?;
         let offset = draw::centre(m, category, &name, size, self.run_justify, z);
         let slope = if category == "pipe" { self.routing.slope_typed()?.unwrap_or(0.0) } else { 0.0 };
-        let held = from.as_ref().is_some_and(|f| f.typed == self.beam_offset && (!f.caught || self.routing.inherit_elevation));
+        let held =
+            from.as_ref().is_some_and(|f| f.typed == self.heights(category) && (!f.caught || f.stay || self.routing.inherit_elevation));
+        // A depth typed since is what is asked for.
+        let from = from.map(|f| RunFrom { stay: f.stay && f.typed == self.heights(category), ..f });
         let follow = if category == bimcraft_core::irrigation::PIPE { self.irrigation_depth(m)? } else { None };
         Ok(Draft { category, params, offset, slope, from, held, follow })
+    }
+
+    /// What the Options Bar says of how high a run of `category` lies, as typed: its offset, and an irrigation pipe's depth.
+    fn heights(&self, category: &str) -> String {
+        if category == bimcraft_core::irrigation::PIPE {
+            format!("{} {}", self.beam_offset, self.site.irrigation.depth)
+        } else {
+            self.beam_offset.clone()
+        }
     }
 
     /// Where the run under way of `category` whose tool starts at `start` began, where it was picked in the window.
@@ -250,9 +284,13 @@ impl BimApp {
             category,
             mark: p,
             at: [p.0, p.1, there.unwrap_or(z)],
-            typed: self.beam_offset.clone(),
+            typed: self.heights(category),
             caught: there.is_some(),
             size,
+            // From a connector at or under its level, an irrigation pipe goes on where that is.
+            stay: category == bimcraft_core::irrigation::PIPE
+                && there.is_some_and(|z| z <= base + TOL && self.on_connector(m, [p.0, p.1, z])),
+            chained: false,
         })
     }
 
@@ -266,6 +304,11 @@ impl BimApp {
         }
         let Some(from) = &d.from else { return Ok(None) };
         let said = m.elevation(m.guid(level)) + d.offset;
+        // On a level with no ground: to the height of the connector it ends on, from there where its start is free.
+        if let Some(end) = d.met(m, level, b, from.at[2]).filter(|e| (e[2] - said).abs() > TOL && a.dist(b) > TOL) {
+            let start = if from.caught || from.chained { from.at } else { [a.0, a.1, end[2]] };
+            return Ok(draw::path(start, end, draw::UP, 0.0).map(|points| (d.along(level, &points), end)));
+        }
         let z = if d.held { from.at[2] } else { said };
         if (from.at[2] - z).abs() <= TOL && (z - said).abs() <= TOL {
             if a.dist(b) <= TOL {
@@ -295,6 +338,28 @@ impl BimApp {
         }
     }
 
+    /// Whether a component's connector is at `at`.
+    fn on_connector(&self, m: &Model, at: P3) -> bool {
+        m.ports().near(at).iter().any(|p| matches!(p.end, bimcraft_core::routing::ports::End::Connector(_)))
+    }
+
+    /// A run of `category` begun at connector `o`, whose place the view has at `mark`: at its height, in its size. An irrigation
+    /// pipe out of one over its level (a pump's) goes down to its own.
+    pub(crate) fn begin_from(&mut self, category: &'static str, o: &Offered, mark: P2) {
+        let m = Arc::clone(&self.session.model);
+        let name = self.types.get(category).cloned().or_else(|| m.default_type(category).map(String::from)).unwrap_or_default();
+        if let Some(size) = o.size.filter(|s| tools::sizes(&m, category, &name).contains(s)) {
+            self.routing.size.insert(category, size);
+        }
+        let ground = match m.elements.get(o.id) {
+            Some(Element::Component(c)) => m.elevation(c.level),
+            _ => 0.0,
+        };
+        let stay = category != bimcraft_core::irrigation::PIPE || o.at[2] <= ground + TOL || offered::exact(&m, o.at);
+        let typed = self.heights(category);
+        self.begin_run(RunFrom { category, mark, at: o.at, typed, caught: true, size: o.size, stay, chained: false });
+    }
+
     fn begin_run(&mut self, from: RunFrom) {
         self.tool = Tool::Run(from.category, Some(from.mark));
         self.routing.from = Some(from);
@@ -309,8 +374,9 @@ impl BimApp {
             self.run("tag", json!({"ids": made["ids"], "level": level}));
         }
         if self.chain {
-            let typed = self.beam_offset.clone();
-            self.begin_run(RunFrom { category, mark, at: end, typed, caught: false, size });
+            let typed = self.heights(category);
+            let stay = self.routing.from.as_ref().is_some_and(|f| f.stay && f.typed == typed);
+            self.begin_run(RunFrom { category, mark, at: end, typed, caught: false, size, stay, chained: true });
         } else {
             self.tool = Tool::Run(category, None);
             self.routing.from = None;
@@ -344,7 +410,16 @@ impl BimApp {
             None => {
                 let at = caught.map_or_else(|| view.point(q, 0.0), |c| c.at);
                 let size = caught.and_then(|c| draw::size_at(&m, c.id, c.at, carrier));
-                self.begin_run(RunFrom { category, mark: q, at, typed: self.beam_offset.clone(), caught: caught.is_some(), size });
+                self.begin_run(RunFrom {
+                    category,
+                    mark: q,
+                    at,
+                    typed: self.heights(category),
+                    caught: caught.is_some(),
+                    size,
+                    stay: false,
+                    chained: false,
+                });
                 Ok(())
             }
             Some(a) => self.section_next(&m, category, &view, a, q).map(|next| {
@@ -377,7 +452,8 @@ impl BimApp {
         let Some(upright) = Upright::of(&m, id) else { return false };
         let reach = Near { point: SNAP / view.scale, line: f64::from(PICK) / view.scale };
         let raw = local.map(|q| view.mm(q));
-        let caught = raw.and_then(|q| upright.centre_near(&m, carrier, q, reach));
+        let on_mark = local.and_then(|(x, y)| crate::connectors::marked(&self.routing, &self.tool, rect.min + vec2(x, y), carrier));
+        let caught = on_mark.or_else(|| raw.and_then(|q| upright.centre_near(&m, carrier, q, reach)));
         // What it lends a point here is its centre, never its sides.
         let lends = hovered.filter(|h| !draw::of_carrier(&m, *h, carrier));
         let from: Vec<P2> = start.into_iter().collect();
@@ -449,8 +525,8 @@ impl BimApp {
         if route.draft.from.is_none() {
             let size = l.caught.and_then(|c| draw::size_at(&m, c.id, c.at, route.carrier));
             let mark = P2(l.at[0], l.at[1]);
-            let typed = self.beam_offset.clone();
-            self.begin_run(RunFrom { category, mark, at: l.at, typed, caught: l.caught.is_some(), size });
+            let typed = self.heights(category);
+            self.begin_run(RunFrom { category, mark, at: l.at, typed, caught: l.caught.is_some(), size, stay: false, chained: false });
         } else if let Some((params, end)) = route.next(&m, l.at) {
             self.make_runs(category, params, P2(end[0], end[1]), end, None);
         }

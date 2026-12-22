@@ -29,12 +29,25 @@ pub(crate) struct IrrigationOptions {
     pub(crate) zone: String,
     /// Whether a new valve takes the size of the pipe it goes on, not the type picked.
     pub(crate) as_pipe: bool,
+    /// How many zone valves a new valve box gets, and whether it is of the smallest type that holds them, not the one picked.
+    pub(crate) valves: usize,
+    pub(crate) fit_box: bool,
 }
 
 impl Default for IrrigationOptions {
     fn default() -> Self {
         let none = String::new;
-        IrrigationOptions { follow: true, depth: "300".into(), radius: none(), arc: none(), start: none(), zone: none(), as_pipe: true }
+        IrrigationOptions {
+            follow: true,
+            depth: "300".into(),
+            radius: none(),
+            arc: none(),
+            start: none(),
+            zone: none(),
+            as_pipe: true,
+            valves: 3,
+            fit_box: true,
+        }
     }
 }
 
@@ -233,15 +246,33 @@ impl BimApp {
             self.place_valve(n);
             return;
         }
-        let as_pipe = t("As Its Pipe").to_string();
-        let now = if through && self.site.irrigation.as_pipe { as_pipe.clone() } else { ty };
-        let names: Vec<String> = through.then(|| as_pipe.clone()).into_iter().chain(types).collect();
+        // The first of the sizes: a valve's its pipe's, a box's the smallest that holds the valves it gets.
+        let holds = bimcraft_core::irrigation::commands::holds(&self.session.model, &family, &ty);
+        let own = match holds {
+            Some(_) => Some((t("To Hold Its Valves").to_string(), self.site.irrigation.fit_box)),
+            None => through.then(|| (t("As Its Pipe").to_string(), self.site.irrigation.as_pipe)),
+        };
+        let now = own.as_ref().filter(|(_, on)| *on).map_or(ty, |(n, _)| n.clone());
+        let names: Vec<String> = own.iter().map(|(n, _)| n.clone()).chain(types).collect();
         let l = ui.label(t("Size:"));
-        if let Some(n) = list(ui, "irrigation-valve-size", l.id, 110.0, &now, &names) {
-            self.site.irrigation.as_pipe = n == as_pipe;
-            if n != as_pipe {
+        if let Some(n) = list(ui, "irrigation-valve-size", l.id, 130.0, &now, &names) {
+            let first = own.is_some_and(|(own, _)| own == n);
+            if holds.is_some() {
+                self.site.irrigation.fit_box = first;
+            } else {
+                self.site.irrigation.as_pipe = first;
+            }
+            if !first {
                 self.component = Some((family, n));
             }
+        }
+        if let Some((most, of_type)) = holds {
+            let most = if self.site.irrigation.fit_box { most } else { of_type };
+            let l = ui.label(t("Valves:"));
+            self.site.irrigation.valves = self.site.irrigation.valves.min(most);
+            ui.add(egui::DragValue::new(&mut self.site.irrigation.valves).range(0..=most))
+                .labelled_by(l.id)
+                .on_hover_text(t("How many zone valves stand in the box, each with an outlet of its own to draw its zone's pipe from"));
         }
         if zoned {
             let l = ui.label(t("Zone:"));
@@ -268,8 +299,12 @@ impl BimApp {
                 out[key] = v.clone();
             }
         }
-        if !(through && o.as_pipe) {
+        let boxed = family.kind.as_deref() == Some("valve_box");
+        if !(through && o.as_pipe || boxed && o.fit_box) {
             out["type"] = params["type"].clone();
+        }
+        if boxed {
+            out["zones"] = json!(o.valves);
         }
         if zoned && !o.zone.trim().is_empty() {
             out["zone"] = json!(o.zone.trim());
@@ -281,6 +316,14 @@ impl BimApp {
                 return None;
             };
             out["depth"] = json!(d);
+        }
+        // Over a valve box it takes a slot, turned and as deep as the box says.
+        let at = params["at"].as_array().and_then(|a| Some(P2(a.first()?.as_f64()?, a.get(1)?.as_f64()?)));
+        if zoned
+            && at.is_some_and(|q| bimcraft_core::irrigation::boxes::over(&self.session.model, q).is_some())
+            && let Some(o) = out.as_object_mut()
+        {
+            o.retain(|k, _| !matches!(k.as_str(), "angle" | "depth" | "level" | "host"));
         }
         Some(out)
     }

@@ -145,11 +145,14 @@ A plan draws a head, and a valve, by its kind at a size on paper (`irrigation/sy
 | `impact` | a circle crossed |
 | `bubbler` | a square with a dot |
 | `drip_emitter` | a dot |
-| `zone_valve` | a bow tie in a circle |
-| `master_valve` | a bow tie in a square, one half solid |
-| `valve_box` | a rectangle with its diagonals |
+| `zone_valve` | a bow tie in a circle, a stub at its inlet and an arrow out at its outlet |
+| `master_valve` | a bow tie in a square, one half solid, with the same stub and arrow |
+| `valve_box` | its own rectangle with its numbered slots, a valve in each ([valve boxes](#valve-boxes)) |
 | `quick_coupler` | a triangle |
-| `backflow` | a rectangle with an arrow the way the water goes |
+| `backflow` | a rectangle with an arrow the way the water goes, a stub on each side |
+
+A valve's symbol is larger on paper than the valve, so its connectors lie inside it. A pipe tool over the symbol lands on the
+connector of the side it is on (`symbol::connector_under`, through `snap`), which is what the stubs are for.
 
 There is no one standard: cities and makers each print their own legend. What the kinds have in common was read from
 [Vancouver's park standard drawings](https://vancouver.ca/files/cov/park-development-standard-drawings-9-00-irrigation.pdf),
@@ -187,6 +190,21 @@ until the elements, types, codes or families change).
   inlet to outlet alone; what no source reaches is walked from its valves, so a zone drawn before its source has its heads.
 - **What a pipe carries** (`element_json`'s `sprinklers`, `flow_l_min`, `zone`): in a zone, all the heads and drip lines after it.
   Before the valves, the greatest zone's after it, since zones water one at a time.
+
+### Valve boxes
+
+A valve box holds zone valves in a row of slots, numbered from 1 (`irrigation/boxes.rs`: `Frame`). The valves are components of
+their own, each with its zone, its size and its outlet; which box and slot one is in is worked out from where it stands, never stored.
+
+- **`valve {kind: "valve_box", zones: 3}`** places the box with that many, called the next free `Zone 1`, `Zone 2`…; `zones` also takes
+  the names. Unless `type` says, the box is the smallest type that holds them; more than a named type's `Valves` is refused.
+- **A zone valve placed in a box** takes the nearest free slot, turned and as deep as the box says; a full box refuses it.
+- **The box takes its valves along**: moved, turned, copied, pasted, resized or deleted. Resized, they are seated anew in the new type's slots,
+  and a type too small for them is refused. A copy's zones get names of their own.
+- **Loops.** Every valve is fed by the box's inlet; each zone's pipe is drawn from its own numbered outlet.
+- **In plan** the box is drawn at its true size with its slots where they are readable on paper, each in its zone's colour. At smaller
+  scales it is one symbol, larger than the box, and the valves in it draw nothing.
+- **In 3D** it is walls, a manifold and a lid; the yes/no parameter `Lid`, off, shows the valves inside. A project made before keeps the box family it has.
 
 **`irrigation_check`** (`irrigation/check.rs`) gives each zone's heads, drip line, flow and what its source gives, `max_sprinklers` (how
 many of its heads, at their mean flow, the source can run at once), its fastest pipe and its worst head's pressure. Its faults: `over_source_flow`,
@@ -252,10 +270,12 @@ the heads water in the view on screen.
 
 The **Zones** panel: **Water Source**, a list of the pumps and taps, placed with the Component tool; **Irrigation Valve** (VI), the
 Component tool placing a valve through `valve`, its Options Bar the family, **Size** (As Its Pipe unless one is picked), **Zone** and
-**Depth**; **Irrigation Colors**, what the view on screen is coloured by, and its **Colors Legend**, placed by a click; and **Irrigation Check**
+**Depth**, for a valve box **Valves**, how many it gets (Size, To Hold Its Valves unless one is picked); **Irrigation Colors**, what the view on screen is coloured by, and its **Colors Legend**, placed by a click; and **Irrigation Check**
 (`site/irrigation_check.rs`), a row for each zone with its sprinklers, its flow and what its source gives, its run time a week (in cycles, once a
-soil is picked) and whether it passes, and the warnings under them. A zone clicked is selected in the view, its valve, sprinklers and
-pipes; Show selects what a warning is about; **Zone Schedule** opens the project's schedule of its zones, made the first time.
+soil is picked) and whether it passes, and the warnings under them. A zone clicked is selected, its valve, sprinklers and
+pipes, and Show selects what a warning is about; both bring the view there: the plan or the 3D view on screen, from any other view the plan of
+its level (`BimApp::go_to`). A valve selected shows its connectors, to draw its pipes from
+([routing](routing.md#connectors-of-a-component)); **Zone Schedule** opens the project's schedule of its zones, made the first time.
 
 Properties lists **Depth Below Ground** (blank: at its offsets, which freezes it), and a drip line's rate and flow. An
 irrigation pipe has no slope arrow.
@@ -265,6 +285,7 @@ fittings, plan, scene, boxes) to the same made whole; `ui-egui/src/tests/irrigat
 
 ## Not yet
 
+- A sprinkler assigned to a valve without a pipe: a zone is what the pipes join.
 - Grips on a sprinkler's arc, and a legend of the irrigation symbols.
 - The swing joints under heads, drawn and counted; what valves and fittings lose of the pressure.
 - A controller's programs: start times, and which zones water on which days.

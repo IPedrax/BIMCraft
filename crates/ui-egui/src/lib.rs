@@ -28,6 +28,7 @@ mod clipboard;
 mod clouds;
 mod codes;
 mod colour;
+mod connectors;
 mod context;
 mod contour;
 pub mod control;

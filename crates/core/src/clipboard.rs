@@ -232,7 +232,8 @@ fn into_view(e: &mut Element, view: Guid, frame: &Frame) {
 fn taken(m: &Model, ids: &[Id]) -> Result<(BTreeSet<Id>, Vec<String>), String> {
     let mut take = BTreeSet::new();
     let mut left_out = Vec::new();
-    for &id in ids {
+    // A valve box brings the valves standing in it.
+    for id in crate::irrigation::boxes::with_valves(m, ids) {
         let e = m.elements.get(id).ok_or_else(|| format!("no element {id}"))?;
         // A tag on a shared nested instance names an element no file holds: it stays.
         if let Element::Tag(t) = e
@@ -851,6 +852,7 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
     let made = crate::insert::insert(to, &src, &ids)?;
     let pasted: Vec<Id> = ids.iter().filter_map(|id| made.ids.get(id).copied()).collect();
     renumber(to, &pasted);
+    crate::irrigation::boxes::renamed(to, &pasted);
     left_out.extend(made.left_out);
     Ok(Pasted { ids: pasted, left_out })
 }
