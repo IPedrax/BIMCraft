@@ -756,8 +756,8 @@ msgstr ""
 msgid "Mounting Height"
 msgstr "Montagehöhe"
 
+#: crates/core/src/areas.rs:432
 #: crates/core/src/render.rs:6400
-#: crates/core/src/render.rs:6647
 msgid "NOT ENCLOSED"
 msgstr "NICHT UMSCHLOSSEN"
 
@@ -777,7 +777,7 @@ msgstr ""
 msgid "New Construction"
 msgstr "Neubau"
 
-#: crates/core/src/schedule.rs:3107
+#: crates/core/src/schedule.rs:3132
 msgid "No"
 msgstr "Nein"
 
@@ -1308,7 +1308,7 @@ msgstr ""
 msgid "Toposurface"
 msgstr ""
 
-#: crates/core/src/schedule.rs:2900
+#: crates/core/src/schedule.rs:2913
 #: crates/core/src/takeoff.rs:326
 msgid "Total"
 msgstr "Gesamt"
@@ -1475,7 +1475,7 @@ msgstr "Arbeitsplatte"
 msgid "Years to Maturity"
 msgstr ""
 
-#: crates/core/src/schedule.rs:3107
+#: crates/core/src/schedule.rs:3132
 msgid "Yes"
 msgstr "Ja"
 

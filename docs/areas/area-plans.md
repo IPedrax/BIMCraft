@@ -67,6 +67,10 @@ Areas are a schedule category (`area`: Name, Type, Level, Area, Perimeter, Area 
 of everything (a porch is not added to what is lived in), the totals on a grey ground. It uses two things any schedule can: a sort field's `footer`,
 which ends each run of its value in a row of totals, and `grand_total: false`.
 
+An area whose loop is open has no number, so neither has any total it would be in: its row in the Area Summary and the totals
+under it say NOT ENCLOSED as the plan does, not the sum of the rest. A second area in a loop counts nothing and is left out.
+To find it, open the area plans: the area that says NOT ENCLOSED has no fill, and its loop is missing a line.
+
 ## Not yet
 
 A tag is refused on an area until it has its own. A schedule saved as CSV or a workbook writes m², as every schedule does.

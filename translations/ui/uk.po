@@ -16717,8 +16717,8 @@ msgstr "Мої пресети"
 msgid "N/S"
 msgstr "N/S"
 
+#: crates/core/src/areas.rs:432
 #: crates/core/src/render.rs:6400
-#: crates/core/src/render.rs:6647
 msgid "NOT ENCLOSED"
 msgstr "НЕ ОГОРОДЖЕНО"
 
@@ -17123,7 +17123,7 @@ msgstr "Наступна ширина прогону"
 msgid "Next Unclassified"
 msgstr "Далі Некласифіковано"
 
-#: crates/core/src/schedule.rs:3107
+#: crates/core/src/schedule.rs:3132
 #: crates/ui-egui/src/properties.rs:1629
 #: crates/ui-rune/src/props/panel.rs:460
 msgid "No"
@@ -29399,7 +29399,7 @@ msgstr ""
 msgid "Toposurface: kept as it came"
 msgstr ""
 
-#: crates/core/src/schedule.rs:2900
+#: crates/core/src/schedule.rs:2913
 #: crates/core/src/takeoff.rs:326
 #: crates/ui-rune/src/sched.rs:192
 msgid "Total"
@@ -31826,7 +31826,7 @@ msgstr ""
 msgid "Years to Maturity"
 msgstr ""
 
-#: crates/core/src/schedule.rs:3107
+#: crates/core/src/schedule.rs:3132
 #: crates/ui-egui/src/properties.rs:1628
 #: crates/ui-rune/src/discipline/codecheck.rs:520
 msgid "Yes"
@@ -33370,9 +33370,9 @@ msgstr "{} (планований)"
 msgid "{} (primary)"
 msgstr "{} (приміський)"
 
-#: crates/core/src/schedule.rs:2982
-#: crates/core/src/schedule.rs:2983
-#: crates/core/src/schedule.rs:3022
+#: crates/core/src/schedule.rs:3007
+#: crates/core/src/schedule.rs:3008
+#: crates/core/src/schedule.rs:3047
 #: crates/ui-egui/src/chain.rs:73
 #: crates/ui-egui/src/steel.rs:338
 #: crates/ui-rune/src/discipline/quantities.rs:282
