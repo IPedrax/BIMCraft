@@ -297,7 +297,7 @@ fn notched(run: &Run, t: &StairType, at: &Flight, deep: f64) -> Vec<(f64, f64)> 
 /// What of stair `st`'s type its treads don't have, in words: the winders and the curved flights of one open at a side end flush
 /// there. None where every tread is as the type says.
 pub fn left_out(m: &Model, st: &Stair) -> Option<String> {
-    let t = m.types.stair.get(&st.type_name).filter(|t| t.nosing_return > 0.0 && made(t, st))?;
+    m.types.stair.get(&st.type_name).filter(|t| t.nosing_return > 0.0 && made(t, st))?;
     let n = super::stair(m, st).pads.iter().filter(|p| p.tread).count();
     (n > 0).then(|| {
         format!("{n} of its treads wind or curve and end flush at the open side: a nosing is returned (`nosing_return`) on straight flights only")

@@ -1577,20 +1577,24 @@ pub fn parts_near(m: &Model, rl: &Railing, p: P2, reach: f64) -> Vec<PartAt> {
     out
 }
 
-/// A prism's skin as triangles: its sides and its two ends, fanned.
+/// A prism's skin as triangles, turned out: its sides and its two ends, by ears (fanned where its ring has none).
 pub(crate) fn prism_tris(ring: &[P2], bottom: &Plane, top: &Plane) -> Vec<[P3; 3]> {
     let lo: Vec<P3> = ring.iter().map(|q| [q.0, q.1, bottom.at(*q)]).collect();
     let hi: Vec<P3> = ring.iter().map(|q| [q.0, q.1, top.at(*q)]).collect();
     let n = ring.len();
+    let mut ears = crate::geom::triangulate(ring);
+    if ears.len() + 2 != n {
+        ears = (1..n.saturating_sub(1)).map(|k| [0, k, k + 1]).collect();
+    }
     let mut out = Vec::with_capacity(4 * n);
     for k in 0..n {
         let j = (k + 1) % n;
         out.push([lo[k], lo[j], hi[j]]);
         out.push([lo[k], hi[j], hi[k]]);
     }
-    for k in 1..n.saturating_sub(1) {
-        out.push([lo[0], lo[k], lo[k + 1]]);
-        out.push([hi[0], hi[k], hi[k + 1]]);
+    for [a, b, c] in ears {
+        out.push([lo[a], lo[c], lo[b]]);
+        out.push([hi[a], hi[b], hi[c]]);
     }
     out
 }
