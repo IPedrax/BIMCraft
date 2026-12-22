@@ -9116,6 +9116,8 @@ impl BimApp {
             }
             // A paste follows the cursor in these views as in a plan; a section's level lines are picked.
             (Sheet::Section(_) | Sheet::Paper(_), Tool::Paste) | (Sheet::Section(_), Tool::PickLevel) => {}
+            // These go on a sheet: their prompts follow.
+            (Sheet::Paper(_), Tool::Table | Tool::Legend | Tool::NoteBlock) => {}
             // Modify | Wall Sweeps' tools work where a sweep shows: their prompts follow.
             (Sheet::View3D, Tool::SweepReturns { .. } | Tool::SweepWalls { .. } | Tool::FasciaSegments { .. }) => {}
             (Sheet::Section(_), Tool::SweepReturns { .. } | Tool::SweepWalls { .. } | Tool::FasciaSegments { .. }) => {

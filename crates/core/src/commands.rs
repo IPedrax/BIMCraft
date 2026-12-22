@@ -2380,8 +2380,10 @@ pub static ALL: &[Command] = &[
         ui_msg!("Legend"),
         &[],
         "{id?, sheet?, view?, at: [x, y], category, types?: [name], columns?: [heading | {heading, width?, align?}], \
-         title?, width?, style?} a legend of a category's types: a sample beside each name, then the columns asked for \
-         (Type, Thickness, Width, Height, Size, Material). None of `types`, every type of the category. Or {view, at, \
+         title?, width?, style?} a legend of a category's types: a sample beside each name (a filled region's patterns in their \
+         colours, a wall's, floor's, roof's or ceiling's layers as cut), then the columns asked for \
+         (Type, Thickness, Width, Height, Size, Material; none asked for, Type, and Thickness where the types have one). None of \
+         `types`, every type of the category. Or {view, at, \
          kind: surface_analysis, sheet?, title?, style?}: a legend of the view's analysis colours (`graphics`' \
          `surface_analysis`), a row for each band with its colour beside it, headed Elevation, Slope, Aspect or Cut and \
          Fill; placed in the view, or on `sheet`; it lists the bands again when the view's analysis changes",
@@ -19209,10 +19211,10 @@ fn legend_note(s: &mut Session, p: &Value) -> R {
             view: table_view(c, m, p)?,
             at: point_req(c, p, "at")?,
             kind: TableKind::Legend,
-            columns: vec![
-                TableColumn { heading: "Type".into(), ..TableColumn::default() },
-                TableColumn { heading: "Thickness".into(), ..TableColumn::default() },
-            ],
+            columns: std::iter::once("Type")
+                .chain(string(c, p, "category")?.is_some_and(|k| crate::table::has_thickness(&k)).then_some("Thickness"))
+                .map(|heading| TableColumn { heading: heading.into(), ..TableColumn::default() })
+                .collect(),
             ..TableAnnotation::default()
         },
     };
