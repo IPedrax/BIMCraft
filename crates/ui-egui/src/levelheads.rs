@@ -218,7 +218,12 @@ impl BimApp {
             }
             if let Some(mut h) = held {
                 if let Some(q) = now {
-                    h.jog = dragged(h.jog, point, q, end, out, mark.mm);
+                    let to = dragged(h.jog, point, q, end, out, mark.mm);
+                    // The line drawn this frame is the jog before it moved.
+                    if to != h.jog {
+                        h.jog = to;
+                        ui.request_repaint();
+                    }
                 }
                 self.canvas.level_jog = Some(h);
                 if r.drag_stopped() {

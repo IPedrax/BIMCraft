@@ -1509,8 +1509,12 @@ still reading left to right (`PaperMark::flipped` for an annotation family).
 A jog is a step in the line, in millimetres on paper so it holds at any scale: the line leaves its height `bend` in from its end,
 reaches the head's `knee` in, `up` higher or lower, and runs level to the head. **Only the head moves: the level stays where it is
 and a jogged head still reads its true height.** `start_jog` picks the least that clears the other heads at that end, in the
-levels' order where it can; nothing jogs by itself. The view's framing makes room for the heads it shows (`HeadRoom`), and where
-that changes the box of a view on a sheet, `sheet::keep_still` moves its viewport so the drawing and its title stay put on paper.
+levels' order where it can. Several levels asked at once are placed together (`spread`): the heads that overlap spread evenly
+about their middle, always in their levels' order, whatever order they were named in; a head jogged already or of a level not
+named stays, and the rest fit round it. Nothing jogs by itself. The view's framing makes room for the heads it shows
+(`HeadRoom`), and where that changes the box of a view on a sheet, whatever changed it (a head, a type, a rename, a level
+deleted), the engine moves its viewport after the command (`sheet::keep_still`) so the drawing and its title stay put on paper.
+The title staying where it is, a head jogged down at the left can land on it: drag either one clear.
 The 3D view's level heads are not reached: they stay at the far edges' right end, with no jogs.
 
 In the desktop (`levelheads.rs`) a level selected with Modify has, at each end, a tick box past its head for this view only, a
