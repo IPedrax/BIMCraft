@@ -500,3 +500,50 @@ fn a_neighbour_of_a_locked_wall_moved_leaves_the_soffit_right() {
     assert_eq!(crate::soffit::locks_kept(&s.model, &so.sketch, &so.locks), so.locks, "every locked line lies on its host");
     assert!(crate::soffit::followed(&s.model, &so.sketch, &so.locks).is_none(), "a keep of it would move nothing");
 }
+
+/// A locked wall flipped keeps the soffit on the side it was on, and the soffit follows that side when the wall moves after.
+#[test]
+fn a_flipped_wall_keeps_its_soffit_on_the_same_side() {
+    let (mut s, walls, roof) = house();
+    let id = id_of(&run(&mut s, "soffit", json!({"loops": [roof_loop(roof), wall_loop(&walls, "exterior-finish")], "offset": 2800})));
+    let before = soffit(&s.model, id).clone();
+    let south = walls[3];
+    let face = |s: &Session| {
+        let host = s.model.guid(south);
+        soffit(&s.model, id).locks.iter().find(|k| k.host == host).and_then(|k| k.face.clone())
+    };
+    assert_eq!(face(&s).as_deref(), Some("exterior-finish"));
+    run(&mut s, "flip", json!({"ids": [south]}));
+    let flipped = soffit(&s.model, id).clone();
+    assert_eq!((&flipped.boundary, &flipped.openings, &flipped.sketch), (&before.boundary, &before.openings, &before.sketch));
+    assert_eq!(flipped.locks.len(), before.locks.len());
+    assert_eq!(face(&s).as_deref(), Some("interior-finish"), "the face now on that side");
+    let edge = |s: &Session| soffit(&s.model, id).openings[0].iter().map(|p| p.1).fold(f64::INFINITY, f64::min);
+    let y = edge(&s);
+    run(&mut s, "move", json!({"ids": [south], "by": [0, -150]}));
+    assert!((edge(&s) - (y - 150.0)).abs() < 0.01, "moved with the wall: {y} to {}", edge(&s));
+    // Flipped back, it is still where the wall's outer side is.
+    run(&mut s, "flip", json!({"ids": [south]}));
+    assert!((edge(&s) - (y - 150.0)).abs() < 0.01);
+    assert_eq!(face(&s).as_deref(), Some("exterior-finish"));
+}
+
+/// Without `offset`, a soffit picked on a roof hangs at the underside of the first eave picked, from its own level; one given
+/// is kept, and one picked on no eave stays at the level.
+#[test]
+fn a_soffit_starts_at_the_picked_eaves_underside() {
+    let (mut s, walls, roof) = house();
+    let eave = match s.model.elements.get(roof) {
+        Some(Element::Roof(r)) => s.model.roof_eave_height(r),
+        _ => f64::NAN,
+    };
+    assert!(eave > 1000.0, "well over the ground: {eave}");
+    let loops = json!([roof_loop(roof), wall_loop(&walls, "exterior-finish")]);
+    let id = id_of(&run(&mut s, "soffit", json!({"loops": loops})));
+    let so = soffit(&s.model, id);
+    assert!((s.model.elevation(so.level) + so.offset - eave).abs() < 1e-6, "{} for {eave}", so.offset);
+    let id = id_of(&run(&mut s, "soffit", json!({"loops": loops, "offset": 0})));
+    assert_eq!(soffit(&s.model, id).offset, 0.0);
+    let id = id_of(&run(&mut s, "soffit", json!({"loops": [wall_loop(&walls, "exterior-finish")]})));
+    assert_eq!(soffit(&s.model, id).offset, 0.0);
+}

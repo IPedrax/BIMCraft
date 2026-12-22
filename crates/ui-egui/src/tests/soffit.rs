@@ -214,6 +214,132 @@ fn a_soffits_sketch_lines_show_padlocks_that_a_click_opens_and_shuts() {
     assert_eq!(made[0].locks.iter().map(|k| (k.line, k.edge.is_some())).collect::<Vec<_>>(), vec![(2, true)], "{:?}", made[0].locks);
 }
 
+/// One eave's soffit takes no trims and no typed height: the eave, the edges at its ends and the wall, and the wall's line runs
+/// on to both edges, which are cut there; the Options Bar has the eave's underside from the first pick.
+#[test]
+fn one_eaves_soffit_closes_itself_and_starts_at_the_eaves_underside() {
+    for order in [[0, 1, 2, 3], [3, 0, 1, 2], [1, 3, 2, 0]] {
+        let mut h = app(HOUSE);
+        soffit_tool(&mut h);
+        for k in order {
+            press(&mut h, if k == 3 { "Pick Walls" } else { "Pick Roof Edges" });
+            click(&mut h, [P2(4000.0, -600.0), P2(8600.0, 3000.0), P2(-600.0, 3000.0), P2(4000.0, -20.0)][k]);
+        }
+        assert_eq!(h.state().soffit_offset, "3000", "the eave's underside, shown");
+        press(&mut h, "Finish Edit Mode");
+        let made = soffits(&h);
+        assert_eq!(made.len(), 1, "{order:?}: {}", h.state().status.text);
+        assert_eq!(made[0].offset, 3000.0);
+        let north = made[0].boundary.iter().map(|p| p.1).fold(f64::NEG_INFINITY, f64::max);
+        assert!(north < 1.0 && made[0].boundary.len() == 4, "the strip in front of the wall: {:?}", made[0].boundary);
+        assert_eq!(made[0].locks.len(), 4, "every line still locked: {:?}", made[0].locks);
+    }
+}
+
+/// A height typed before or after picking is kept; the next soffit starts at its own eave again.
+#[test]
+fn a_soffits_typed_height_is_kept_and_only_for_its_own_sketch() {
+    let mut h = app(HOUSE);
+    soffit_tool(&mut h);
+    press(&mut h, "Pick Roof Edges");
+    click(&mut h, P2(4000.0, -600.0));
+    type_into(&mut h, "Height Offset From Level:", "2750");
+    click(&mut h, P2(8600.0, 3000.0));
+    assert_eq!(h.state().soffit_offset, "2750");
+    click(&mut h, P2(4000.0, 6600.0));
+    click(&mut h, P2(-600.0, 3000.0));
+    press(&mut h, "Finish Edit Mode");
+    assert_eq!(soffits(&h).iter().map(|so| so.offset).collect::<Vec<_>>(), [2750.0], "{}", h.state().status.text);
+    soffit_tool(&mut h);
+    press(&mut h, "Pick Roof Edges");
+    click(&mut h, P2(4000.0, -600.0));
+    assert_eq!(h.state().soffit_offset, "3000");
+}
+
+/// The height an eave gave is not the next soffit's: a sketch begun after it starts at the level again.
+#[test]
+fn a_new_soffit_does_not_keep_the_last_ones_eave_height() {
+    let mut h = app(HOUSE);
+    soffit_tool(&mut h);
+    press(&mut h, "Pick Roof Edges");
+    click(&mut h, P2(4000.0, -600.0));
+    assert_eq!(h.state().soffit_offset, "3000");
+    h.state_mut().cancel_sketch();
+    h.run();
+    soffit_tool(&mut h);
+    assert_eq!(h.state().soffit_offset, "0");
+    press(&mut h, "Pick Walls");
+    for p in [P2(4000.0, -20.0), P2(8020.0, 3000.0), P2(4000.0, 6020.0), P2(-20.0, 3000.0)] {
+        click(&mut h, p);
+    }
+    press(&mut h, "Finish Edit Mode");
+    assert_eq!(soffits(&h).iter().map(|so| so.offset).collect::<Vec<_>>(), [0.0], "{}", h.state().status.text);
+}
+
+/// Eaves at two heights: the first picked has the soffit's height, and picking the other says so.
+#[test]
+fn an_eave_at_another_height_says_the_first_one_has_the_soffit() {
+    let mut h = app(r#"roof {"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]], "slope": 30, "level": "Level 1", "offset": 3000}
+roof {"boundary": [[6000, 0], [10000, 0], [10000, 4000], [6000, 4000]], "slope": 30, "level": "Level 1", "offset": 2500}"#);
+    soffit_tool(&mut h);
+    press(&mut h, "Pick Roof Edges");
+    click(&mut h, P2(2000.0, 0.0));
+    assert_eq!(h.state().status.text, "");
+    click(&mut h, P2(8000.0, 0.0));
+    let said = h.state().status.clone();
+    assert!(!said.error && said.text.contains("2500") && said.text.contains("3000"), "{said:?}");
+    assert_eq!(h.state().soffit_offset, "3000");
+}
+
+/// Started in the 3D view, the tool says in the box over the view where it sketches; choosing another tool takes it away.
+#[test]
+fn roof_soffit_in_the_3d_view_says_to_open_a_plan() {
+    let mut h = app(HOUSE);
+    h.state_mut().open_sheet(Sheet::View3D);
+    h.run();
+    soffit_tool(&mut h);
+    assert!(h.state().status.text.contains("floor plan") && h.state().status.error, "{:?}", h.state().status);
+    h.get_by_label("Dismiss");
+    h.state_mut().set_tool(Tool::Modify);
+    h.run();
+    assert_eq!(h.state().status.text, "");
+}
+
+/// What Finish found wrong goes away with the Undo that takes back the line it was about.
+#[test]
+fn undo_in_a_sketch_takes_the_error_away() {
+    let mut h = app(HOUSE);
+    soffit_tool(&mut h);
+    press(&mut h, "Pick Roof Edges");
+    click(&mut h, P2(4000.0, -600.0));
+    press(&mut h, "Finish Edit Mode");
+    assert!(h.state().status.error, "one line closes nothing");
+    h.state_mut().unsketch();
+    h.run();
+    assert_eq!(h.state().status.text, "");
+}
+
+/// A value Properties refused leaves no error behind an Undo, from the keyboard or the button.
+#[test]
+fn undo_takes_away_what_properties_refused() {
+    for keys in [true, false] {
+        let mut h = app(HOUSE);
+        let made = h.state_mut().run("soffit", json!({"boundary": [[0, -600], [8000, -600], [8000, 0], [0, 0]], "offset": 2800}));
+        h.state_mut().selection = made.iter().filter_map(|v| v["id"].as_u64()).collect();
+        h.run();
+        type_into(&mut h, "Slope", "7' 3\"");
+        key(&mut h, Key::Enter);
+        assert!(h.state().status.error, "refused");
+        if keys {
+            h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+            h.run();
+        } else {
+            press(&mut h, "Undo");
+        }
+        assert_eq!(h.state().status.text, "", "keys {keys}");
+    }
+}
+
 /// Screenshots of Roof: Soffit's sketch for a look (not a check), in Rev and BIMCraft, light and dark and Dark UI with a Light
 /// Canvas: `BIMCRAFT_SHOTS=/dir cargo test -p bimcraft-ui-egui soffit_shots -- --ignored`.
 #[test]
@@ -302,5 +428,46 @@ fn soffit_shots() {
         h.run();
         let shot = h.render().unwrap();
         let _ = shot.save(std::path::Path::new(&folder).join(format!("soffit-3d-{name}.png")));
+    }
+}
+
+/// Screenshots of one eave's soffit, in feet and inches: the four picks closing the strip with the eave's height in the Options
+/// Bar, the soffit made in 3D, and the box the tool answers with there. `soffit_shots` says how.
+#[test]
+#[ignore]
+fn one_eave_soffit_shots() {
+    use crate::style::Profile;
+    let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
+    for (name, profile, dark) in [("rev-light", Profile::Rev, false), ("bimcraft-dark", Profile::BimCraft, true)] {
+        let mut h = super::software::drawn(HOUSE, profile, dark, false);
+        h.state_mut().run("units", json!({"length": "ft-in"}));
+        h.run();
+        let save = |h: &mut Harness<BimApp>, what: &str| {
+            let _ = h.render().unwrap().save(std::path::Path::new(&folder).join(format!("one-eave-{what}-{name}.png")));
+        };
+        soffit_tool(&mut h);
+        h.state_mut().tool = Tool::SketchPickRoof;
+        h.run();
+        for p in [P2(4000.0, -600.0), P2(8600.0, 3000.0), P2(-600.0, 3000.0)] {
+            click(&mut h, p);
+        }
+        h.state_mut().tool = Tool::SketchPick;
+        h.run();
+        click(&mut h, P2(4000.0, -20.0));
+        hover_plan(&mut h, P2(4000.0, 2000.0));
+        save(&mut h, "plan");
+        h.state_mut().finish_sketch();
+        h.run();
+        press(&mut h, "Default 3D View");
+        for _ in 0..4 {
+            h.run();
+        }
+        if let Some(cam) = h.state().orbit.camera {
+            h.state_mut().orbit.camera = Some(bimcraft_core::view3d::Camera { elevation: -12.0, ..cam });
+        }
+        h.run();
+        save(&mut h, "3d");
+        soffit_tool(&mut h);
+        save(&mut h, "refused");
     }
 }
