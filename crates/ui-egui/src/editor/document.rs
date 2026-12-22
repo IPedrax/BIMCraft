@@ -127,6 +127,7 @@ pub(super) struct Draft {
     options: super::options::OptionsText,
     /// Its nested families and their instances (T6a).
     nested: Vec<bimcraft_core::family::NestedFamily>,
+    images: BTreeMap<String, bimcraft_core::texture::Picture>,
     nested_instances: Vec<bimcraft_core::family::NestedInstance>,
     /// Its own text types: made, changed and renamed in Text Type Properties.
     text_types: BTreeMap<String, bimcraft_core::text::TextType>,
@@ -159,6 +160,7 @@ impl Draft {
             dimensions: ed.dimensions.clone(),
             options: ed.options.clone(),
             nested: ed.nested.clone(),
+            images: ed.images.clone(),
             nested_instances: ed.nested_instances.clone(),
             text_types: ed.text_types.clone(),
             profile: ed.profile.clone(),
@@ -189,6 +191,7 @@ impl Draft {
         ed.dimensions = self.dimensions;
         ed.options = self.options;
         ed.nested = self.nested;
+        ed.images = self.images;
         ed.nested_instances = self.nested_instances;
         ed.text_types = self.text_types;
         ed.profile = self.profile;
