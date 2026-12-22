@@ -2363,6 +2363,11 @@ const FASCIA_TIP: &str =
 const FOOTPRINT_TOOL: &str = msg!("Roof by Footprint");
 const EXTRUSION_TOOL: &str = msg!("Roof by Extrusion");
 
+/// What Join Roofs and Unjoin Roofs ask for with none or several roofs selected.
+const ONE_ROOF: &str = msg!("Select one roof: the one that runs into another");
+/// Why a roof others run into can't be joined itself.
+const HAS_JOINED: &str = msg!("Another roof runs into the selected one, so it can't run into a third. Unjoin that one first.");
+
 impl BimApp {
     pub fn new(session: Session) -> BimApp {
         let first = Sheet::Plan(session.model.levels().first().map_or(0, |(id, _)| *id));
@@ -4589,8 +4594,10 @@ impl BimApp {
                 return;
             }
         }
-        if tool == Tool::JoinRoofs && self.selected_roof().is_none() {
-            self.status = Status { text: t("Select the one roof that runs into another first.").into(), error: true, folders: Vec::new() };
+        if tool == Tool::JoinRoofs
+            && let Some(text) = self.join_refused()
+        {
+            self.status = Status { text, error: true, folders: Vec::new() };
             return;
         }
         if tool == Tool::Attach && self.selected_attachable().is_empty() {
@@ -4754,7 +4761,7 @@ impl BimApp {
                 Why::NotARoof => t("There is no roof there to run into. Click the main roof."),
                 Why::Itself => t("That is the selected roof itself. Click the roof it runs into."),
                 Why::HostJoined => t("That roof runs into another one already. Click the main roof instead."),
-                Why::HasJoined => t("Another roof runs into the selected one, so it can't run into a third. Unjoin that one first."),
+                Why::HasJoined => t(HAS_JOINED),
                 Why::Apart => t("The selected roof isn't over that one anywhere. Move it, or edit its footprint, so they overlap in plan."),
             };
             self.status = Status { text: text.to_string(), error: true, folders: Vec::new() };
@@ -4770,19 +4777,35 @@ impl BimApp {
 
     /// Unjoin Roofs: the selected roof is whole again.
     pub(crate) fn unjoin_roof(&mut self) {
-        let Some(roof) = self.selected_roof().filter(|id| self.roof_joined(*id)) else {
-            self.status = Status { text: t("Select one roof that is joined to another first.").into(), error: true, folders: Vec::new() };
+        if let Some(text) = self.unjoin_refused() {
+            self.status = Status { text, error: true, folders: Vec::new() };
             return;
-        };
+        }
+        let Some(roof) = self.selected_roof() else { return };
         if self.run("modify", json!({"id": roof, "join": null})).is_some() {
             self.tool = Tool::Modify;
             self.status = Status { text: t("Unjoined: the roof is whole again.").into(), error: false, folders: Vec::new() };
         }
     }
 
-    /// Whether roof `id` runs into another.
-    fn roof_joined(&self, id: Id) -> bool {
-        matches!(self.session.model.elements.get(id), Some(Element::Roof(r)) if r.join.is_some())
+    /// Why Join Roofs can't start with what is selected, for its greyed button's tip and the status line.
+    pub(crate) fn join_refused(&self) -> Option<String> {
+        let Some(roof) = self.selected_roof() else { return Some(t(ONE_ROOF).to_string()) };
+        (!self.session.model.roofs_joined_to(roof).is_empty()).then(|| t(HAS_JOINED).to_string())
+    }
+
+    /// Why Unjoin Roofs has nothing to do with what is selected. A roof others run into is joined too, to the eye: it names them.
+    pub(crate) fn unjoin_refused(&self) -> Option<String> {
+        let Some(roof) = self.selected_roof() else { return Some(t(ONE_ROOF).to_string()) };
+        let m = &self.session.model;
+        if matches!(m.elements.get(roof), Some(Element::Roof(r)) if r.join.is_some()) {
+            return None;
+        }
+        Some(match m.roofs_joined_to(roof).as_slice() {
+            [] => t("This roof isn't joined to another").to_string(),
+            [one] => tf("{} runs into this one: select that roof to unjoin it", &[&canvas::named(m, *one)]),
+            all => tf("{} roofs run into this one: select one of them to unjoin it", &[&all.len().to_string()]),
+        })
     }
 
     /// The roof selected, when one roof is all that is.
@@ -8230,20 +8253,17 @@ impl BimApp {
         let roofs = !self.selection.is_empty()
             && self.selection.iter().all(|id| matches!(self.session.model.elements.get(*id), Some(Element::Roof(_))));
         if roofs && matches!(self.tool, Tool::Modify | Tool::JoinRoofs) && self.fascia_sel.is_none() {
-            let one = self.selected_roof();
-            let joined = one.is_some_and(|id| self.roof_joined(id));
+            let (join, unjoin) = (self.join_refused(), self.unjoin_refused());
             panel(ui, msg!("Modify Roof"), |ui| {
-                let several = msg!("Select one roof: the one that runs into another");
                 let tip = msg!("Join Roofs: click the roof this one runs into; it ends where it meets that roof's top");
                 let on = self.tool == Tool::JoinRoofs;
-                let r = ui.add_enabled_ui(one.is_some(), |ui| big_button(ui, Icon::JoinRoofs, msg!("Join Roofs"), on, tip)).inner;
-                if r.on_disabled_hover_text(t(several)).clicked() {
+                let r = ui.add_enabled_ui(join.is_none(), |ui| big_button(ui, Icon::JoinRoofs, msg!("Join Roofs"), on, tip)).inner;
+                if r.on_disabled_hover_text(join.as_deref().unwrap_or_default()).clicked() {
                     self.set_tool(Tool::JoinRoofs);
                 }
                 let tip = msg!("Unjoin Roofs: the roof is whole again, no longer ending at the other's top");
-                let r = ui.add_enabled_ui(joined, |ui| big_button(ui, Icon::UnjoinRoofs, msg!("Unjoin Roofs"), false, tip)).inner;
-                let why = if one.is_some() { msg!("This roof isn't joined to another") } else { several };
-                if r.on_disabled_hover_text(t(why)).clicked() {
+                let r = ui.add_enabled_ui(unjoin.is_none(), |ui| big_button(ui, Icon::UnjoinRoofs, msg!("Unjoin Roofs"), false, tip)).inner;
+                if r.on_disabled_hover_text(unjoin.as_deref().unwrap_or_default()).clicked() {
                     self.unjoin_roof();
                 }
             });

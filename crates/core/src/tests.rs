@@ -5681,6 +5681,40 @@ fn roofs_slope_round_a_courtyard_up_to_a_ring_of_ridges() {
 }
 
 #[test]
+fn a_section_a_hair_off_a_ridge_cuts_the_roof_once() {
+    // How many cut shapes of `id` the section from `a` to `b` draws.
+    let count = |s: &mut Session, id: u64, a: [f64; 2], b: [f64; 2]| {
+        let sec = run(s, "section", json!({"start": a, "end": b, "depth": 1}))["id"].as_u64().unwrap();
+        let d = crate::render::section(&s.model, sec, crate::render::section_fit(&s.model, sec, 1600, 1200));
+        d.owners.iter().zip(&d.parts).filter(|(o, p)| **o == Some(id) && **p == crate::render::Part::Cut).count()
+    };
+    // Square to the axes, and turned, where arithmetic leaves the line through the ridge's ends a hair inside one slope.
+    for turn in [0f64, 27.0, 45.0, 63.0] {
+        let (sin, cos) = turn.to_radians().sin_cos();
+        let at = |x: f64, y: f64| [x * cos - y * sin, x * sin + y * cos];
+        let mut s = Session::new();
+        let outline = [at(0.0, 0.0), at(10000.0, 0.0), at(10000.0, 8000.0), at(0.0, 8000.0)];
+        let roof =
+            run(&mut s, "roof", json!({"level": 100001, "boundary": outline, "slope": 30, "gables": [1, 3]}))["id"].as_u64().unwrap();
+        let beside = count(&mut s, roof, at(-1000.0, 4010.0), at(11000.0, 4010.0));
+        assert!(beside > 0);
+        for (from, to) in [(0.0, 0.0), (0.0005, 0.0005), (-0.0005, -0.0005), (1e-7, 1e-7), (-0.0005, 0.0005)] {
+            let cut = count(&mut s, roof, at(-1000.0, 4000.0 + from), at(11000.0, 4000.0 + to));
+            // One that weaves across is cut in two halves end to end, one from each slope.
+            assert_eq!(cut, beside + usize::from(from != to), "turned {turn}, off the ridge by {from} and {to}");
+        }
+    }
+    // A window's jamb is such a seam of its wall: a section right on it cuts the wall as one through the window does.
+    let mut s = Session::new();
+    let wall = run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0]]}))["ids"][0].as_u64().unwrap();
+    let window = run(&mut s, "window", json!({"wall": wall, "offset": 3000}))["id"].as_u64().unwrap();
+    let jamb = 3000.0 - element(&mut s, window)["width"].as_f64().unwrap() / 2.0;
+    let through = count(&mut s, wall, [3000.0, -1000.0], [3000.0, 1000.0]);
+    assert!(through > 0);
+    assert_eq!(count(&mut s, wall, [jamb, -1000.0], [jamb, 1000.0]), through);
+}
+
+#[test]
 fn a_roof_says_which_roofs_it_can_run_into() {
     use crate::model::RoofJoinRefusal as Why;
     let mut s = Session::new();

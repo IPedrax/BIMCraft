@@ -10694,6 +10694,7 @@ impl Model {
     }
 
     /// Why roof `id` can't run into roof `host` (its `join`: it ends where it meets that one's top), if it can't.
+    /// `Apart` is advice for a front end: `modify` takes a `join` of two roofs that don't overlap yet.
     pub fn roof_join_refusal(&self, id: Id, host: Id) -> Option<RoofJoinRefusal> {
         let (Some(Element::Roof(r)), Some(Element::Roof(h))) = (self.elements.get(id), self.elements.get(host)) else {
             return Some(RoofJoinRefusal::NotARoof);
@@ -10704,14 +10705,19 @@ impl Model {
         if h.join.is_some() {
             return Some(RoofJoinRefusal::HostJoined);
         }
-        let me = self.guid(id);
-        if self.elements.iter().any(|(_, e)| matches!(e, Element::Roof(o) if o.join == Some(me))) {
+        if !self.roofs_joined_to(id).is_empty() {
             return Some(RoofJoinRefusal::HasJoined);
         }
         let hosts = walls::convex_pieces(&self.roof_outline(h));
         let over =
             walls::convex_pieces(&self.roof_outline(r)).into_iter().any(|a| hosts.iter().any(|b| walls::split(a.clone(), b).0.is_some()));
         (!over).then_some(RoofJoinRefusal::Apart)
+    }
+
+    /// The roofs that run into roof `id`.
+    pub fn roofs_joined_to(&self, id: Id) -> Vec<Id> {
+        let host = self.guid(id);
+        self.elements.iter().filter(|(_, e)| matches!(e, Element::Roof(o) if o.join == Some(host))).map(|(id, _)| *id).collect()
     }
 
     /// The roof under plan point `p`, highest first, that roof `id` can run into, of those a plan of `level` shows.
