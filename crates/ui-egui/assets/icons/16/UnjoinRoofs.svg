@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>UnjoinRoofs</title>
+<g transform="translate(-0.39 -0.39) scale(0.6989)">
+<g fill="none" stroke="#353535" stroke-width="2.03" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 3H21V21H12Z" fill="none"/>
+<path d="M17 3V21" fill="none"/>
+<path d="M3 8H9V16H3Z" fill="none"/>
+<path d="M3 12H9" fill="none"/>
+</g>
+</g>
+</svg>

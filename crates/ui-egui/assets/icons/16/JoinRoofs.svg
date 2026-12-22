@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>JoinRoofs</title>
+<g transform="translate(-0.39 -0.39) scale(0.6989)">
+<g fill="none" stroke="#353535" stroke-width="2.03" stroke-linecap="round" stroke-linejoin="round">
+<path d="M10 3H21V21H10V16H3V8H10Z" fill="none"/>
+<path d="M10 8L13.5 12L10 16" fill="none"/>
+<path d="M3 12H13.5" fill="none"/>
+<path d="M17 3V21" fill="none"/>
+</g>
+</g>
+</svg>

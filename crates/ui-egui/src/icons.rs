@@ -88,6 +88,8 @@ icon_names! {
     JoinGeometry,
     SwitchJoinOrder,
     UnjoinGeometry,
+    JoinRoofs,
+    UnjoinRoofs,
     Dimension,
     Tag,
     TagAll,
@@ -858,6 +860,21 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
                 g.line(&[(9.0, 10.0), (15.0, 10.0)]);
                 g.line(&[(9.0, 16.0), (15.0, 16.0)]);
             }
+        }
+        Icon::JoinRoofs => {
+            // In plan, a lower gable running into the slope of a larger roof: one outline, its eaves turning into valleys that
+            // meet at the end of its ridge.
+            g.closed(&[(10.0, 3.0), (21.0, 3.0), (21.0, 21.0), (10.0, 21.0), (10.0, 16.0), (3.0, 16.0), (3.0, 8.0), (10.0, 8.0)]);
+            g.line(&[(10.0, 8.0), (13.5, 12.0), (10.0, 16.0)]);
+            g.line(&[(3.0, 12.0), (13.5, 12.0)]);
+            g.line(&[(17.0, 3.0), (17.0, 21.0)]);
+        }
+        Icon::UnjoinRoofs => {
+            // The same two roofs apart, each whole.
+            g.closed(&[(12.0, 3.0), (21.0, 3.0), (21.0, 21.0), (12.0, 21.0)]);
+            g.line(&[(17.0, 3.0), (17.0, 21.0)]);
+            g.closed(&[(3.0, 8.0), (9.0, 8.0), (9.0, 16.0), (3.0, 16.0)]);
+            g.line(&[(3.0, 12.0), (9.0, 12.0)]);
         }
         Icon::Split => {
             // Two separated segments with a narrow cut mark.

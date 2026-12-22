@@ -2478,6 +2478,8 @@ impl BimApp {
         let (modify, demolish, selection) = (self.tool == Tool::Modify, self.tool == Tool::Demolish, self.selection.clone());
         let (paint, unpaint) = (self.tool == Tool::Paint, self.tool == Tool::Unpaint);
         let attaching = self.tool == Tool::Attach;
+        // Join Roofs: the roof selected, which runs into the one clicked.
+        let joining = if self.tool == Tool::JoinRoofs { self.selected_roof() } else { None };
         // Excavate picks what digs the ground in the 3D view as in a plan.
         let digging = match &self.tool {
             Tool::Excavate(ground, _) => Some(*ground),
@@ -2979,7 +2981,7 @@ impl BimApp {
             .and_then(|at| point_at(at).next().or_else(|| dim_at(at)));
         let hovered = hover
             .filter(|_| {
-                (modify || demolish || paint || unpaint || attaching || trimming || digging.is_some())
+                (modify || demolish || paint || unpaint || attaching || joining.is_some() || trimming || digging.is_some())
                     && o.drag.is_none()
                     && o.hot_grip.is_none()
                     && o.hot_handle.is_none()
@@ -2989,6 +2991,7 @@ impl BimApp {
             .and_then(|at| pick(&o.picker, at))
             .map(|h| h.id)
             .filter(|id| !attaching || attach_target(&model, *id))
+            .filter(|id| joining.is_none_or(|roof| model.roof_join_refusal(roof, *id).is_none()))
             .filter(|id| {
                 digging.is_none_or(|ground| bimcraft_core::site::excavate::refusal(&model, ground, model.guid(ground), *id).is_none())
             })
@@ -3799,6 +3802,7 @@ impl BimApp {
             },
             Some(_) if dimming || measuring || specifying || pasting => {}
             Some(Some(id)) if attaching && attach_target(&model, id) => self.attach_to(id),
+            Some(on) if joining.is_some() => self.join_roof_to(on),
             Some(Some(id)) if digging.is_some() => self.excavate_pick(id),
             Some(_) if digging.is_some() => {}
             Some(Some(id)) if trimming && model.wall(id).is_some() => {
