@@ -45719,3 +45719,19 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:9300
 #~ msgid "Pick a wall face, centre line or end, a door, a window, a grid, or an endpoint to measure from."
 #~ msgstr "Elija una cara, eje o extremo de muro, una puerta, una ventana, una rejilla o un extremo desde donde medir."
+
+#: crates/ui-egui/src/materials.rs:888
+msgid "Mass per m² (kg/m²)"
+msgstr ""
+
+#: crates/core/src/schedule.rs:911
+msgid "Material Density"
+msgstr ""
+
+#: crates/core/src/schedule.rs:912
+msgid "Material Grade"
+msgstr ""
+
+#: crates/ui-egui/src/materials.rs:884
+msgid "Physical"
+msgstr ""

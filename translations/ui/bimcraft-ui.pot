@@ -35756,3 +35756,19 @@ msgstr ""
 #: crates/core/src/dims.rs:505
 msgid "Wall faces"
 msgstr ""
+
+#: crates/ui-egui/src/materials.rs:888
+msgid "Mass per m² (kg/m²)"
+msgstr ""
+
+#: crates/core/src/schedule.rs:911
+msgid "Material Density"
+msgstr ""
+
+#: crates/core/src/schedule.rs:912
+msgid "Material Grade"
+msgstr ""
+
+#: crates/ui-egui/src/materials.rs:884
+msgid "Physical"
+msgstr ""
