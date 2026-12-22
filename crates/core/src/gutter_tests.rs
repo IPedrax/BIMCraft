@@ -666,3 +666,157 @@ fn a_gutter_travels_with_its_edge_when_its_roof_is_moved_turned_or_mirrored() {
     let pts = on(rect, 3, "mirror", json!({"axis": [[3000, 0], [3000, 1000]]}));
     assert!(pts.iter().all(|q| q[0] >= 6000.0 - 1e-6), "mirrored, the west eave's gutter is on the east: {pts:?}");
 }
+
+/// A profile family `name` (type `T`) of straight lines round `points`, and a gutter type of it, named as it.
+fn open_profile(s: &mut Session, name: &str, points: &[(f64, f64)]) {
+    let lines: Vec<Value> = (0..points.len())
+        .map(|i| (points[i], points[(i + 1) % points.len()]))
+        .map(|(a, b)| json!({"start": [a.0, a.1], "end": [b.0, b.1]}))
+        .collect();
+    run(s, "family", json!({"name": name, "category": "profile", "types": {"T": {}}, "profile": lines}));
+    run(s, "type", json!({"category": "gutter", "name": name, "profile": name, "profile_type": "T"}));
+}
+
+/// An open trough 100 wide by 80 deep, 5 thick, its back standing 40 over its front lip: the metal's area is 5·(120 + 90 + 80),
+/// and the trough's, up to the lip, 90 by 75.
+const TROUGH: [(f64, f64); 8] =
+    [(0.0, 0.0), (0.0, -120.0), (100.0, -120.0), (100.0, -40.0), (95.0, -40.0), (95.0, -115.0), (5.0, -115.0), (5.0, 0.0)];
+const METAL: f64 = 5.0 * (120.0 + 90.0 + 80.0);
+const HOLLOW: f64 = 90.0 * 75.0;
+
+#[test]
+fn a_gutters_free_ends_are_closed_by_end_caps_and_its_mitred_ends_are_not() {
+    let (mut s, id) = hip();
+    open_profile(&mut s, "Trough", &TROUGH);
+    let cap = HOLLOW * crate::gutter::CAP;
+    let close = |a: f64, b: f64| assert!((a - b).abs() < 1.0, "{a} against {b}");
+    // One eave: both ends free, each closed from the trough's bottom to its front lip, inside the run.
+    let r = run(&mut s, "gutter", json!({"roof": id, "edges": [0], "type": "Trough"}));
+    assert_eq!(r["length"], json!(4000.0), "a cap adds nothing to its length");
+    let tris = all(&s.model, id);
+    close(volume(&tris), METAL * 4000.0 + 2.0 * cap);
+    assert!(tris.iter().flatten().all(|q| q[0] >= -1e-6 && q[0] <= 4000.0 + 1e-6), "inside the run");
+    let z = eave(&s.model, id);
+    assert!(has(&tris, [crate::gutter::CAP, -5.0, z - 40.0]), "up to the front lip, no higher");
+    // All round, every corner mitred: the metal carried round, and no cap. Its walls stand out 0 to 5 and 95 to 100, its
+    // bottom 0 to 100.
+    run(&mut s, "gutter_modify", json!({"roof": id, "gutter": 0, "edges": [0, 1, 2, 3]}));
+    let ring = |a: f64, b: f64| (4000.0 + 2.0 * b).powi(2) - (4000.0 + 2.0 * a).powi(2);
+    let round = ring(0.0, 5.0) * 115.0 + ring(95.0, 100.0) * 75.0 + ring(0.0, 100.0) * 5.0;
+    close(volume(&all(&s.model, id)), round);
+    // Two eaves: the corner between them is mitred, and the two ends away from it are capped. Each run is one quarter of the
+    // round with one mitre's end cut back square.
+    run(&mut s, "gutter_modify", json!({"roof": id, "gutter": 0, "edges": [0, 1]}));
+    let past = |a: f64, b: f64, h: f64| (b * b - a * a) / 2.0 * h;
+    let mitre = past(0.0, 5.0, 115.0) + past(95.0, 100.0, 75.0) + past(0.0, 100.0, 5.0);
+    close(volume(&all(&s.model, id)), 2.0 * (METAL * 4000.0 + mitre + cap));
+}
+
+/// The area each end cap closes of a gutter of the open profile `points` along one eave: what the gutter holds past its metal.
+fn capped_area(points: &[(f64, f64)], more: Value) -> f64 {
+    let (mut s, id) = hip();
+    open_profile(&mut s, "Open", points);
+    let mut p = more;
+    (p["roof"], p["edges"], p["type"]) = (json!(id), json!([0]), json!("Open"));
+    run(&mut s, "gutter", p);
+    let metal = crate::geom::area(&points.iter().map(|p| crate::geom::P2(p.0, p.1)).collect::<Vec<_>>()).abs();
+    (volume(&all(&s.model, id)) - metal * 4000.0) / 2.0 / crate::gutter::CAP
+}
+
+#[test]
+fn an_end_cap_fills_what_holds_water_only() {
+    // An ogee-like front, hollowed outside: the hollow under the lip isn't filled. The trough is, either way it is flipped.
+    let ogee = [
+        (0.0, 0.0),
+        (0.0, -100.0),
+        (60.0, -100.0),
+        (60.0, -60.0),
+        (100.0, -30.0),
+        (100.0, 0.0),
+        (95.0, 0.0),
+        (95.0, -27.0),
+        (55.0, -57.0),
+        (55.0, -95.0),
+        (5.0, -95.0),
+        (5.0, 0.0),
+    ];
+    // The inside: 50 by 38 under the slope, the slope's trapezium, 90 by 27 over it.
+    let inside = 50.0 * 38.0 + (50.0 + 90.0) / 2.0 * 30.0 + 90.0 * 27.0;
+    for (more, want) in [(json!({}), inside), (json!({"flip": true}), inside), (json!({"upside_down": true}), 0.0)] {
+        let got = capped_area(&ogee, more.clone());
+        assert!((got - want).abs() < 0.5, "{more}: {got} against {want}");
+    }
+}
+
+#[test]
+fn an_end_cap_reaches_the_lower_lip_whatever_the_profiles_back_lip_or_turn() {
+    let near = |a: f64, b: f64| assert!((a - b).abs() < 0.5 + b * 1e-6, "{a} against {b}");
+    // A half round of radius 50 inside and 52 outside, in 5 degree steps, its back flange standing 150 over the front lip.
+    let arc = |r: f64, k: usize| (52.0 + r * (k as f64 * 5.0).to_radians().cos(), -(r * (k as f64 * 5.0).to_radians().sin()));
+    let mut half: Vec<(f64, f64)> = vec![(0.0, 150.0)];
+    half.extend((0..=36).rev().map(|k| arc(52.0, k)));
+    half.extend((0..=36).map(|k| arc(50.0, k)));
+    half.push((2.0, 150.0));
+    let bowl = 36.0 * 0.5 * 50.0 * 50.0 * 5f64.to_radians().sin();
+    near(capped_area(&half, json!({})), bowl);
+    // A lip hemmed inwards: the cap goes round under the hem, to its top.
+    let hemmed = [
+        (0.0, 0.0),
+        (0.0, -100.0),
+        (100.0, -100.0),
+        (100.0, -20.0),
+        (85.0, -20.0),
+        (85.0, -25.0),
+        (95.0, -25.0),
+        (95.0, -95.0),
+        (5.0, -95.0),
+        (5.0, 0.0),
+    ];
+    near(capped_area(&hemmed, json!({})), 90.0 * 70.0 + 80.0 * 5.0);
+    // Turned 10 degrees, the level stays level: less water than upright, over its lower lip none.
+    let turned = capped_area(&TROUGH, json!({"angle": -10}));
+    assert!(turned > 0.5 * HOLLOW && turned < HOLLOW, "{turned}");
+    // A solid crown with a small groove in its top, and a trough with no back: nothing holds water.
+    let crown = [(0.0, 0.0), (0.0, -100.0), (60.0, -100.0), (100.0, 0.0), (60.0, 0.0), (58.0, -6.0), (50.0, -6.0), (48.0, 0.0)];
+    near(capped_area(&crown, json!({})), 0.0);
+    let backless = [(0.0, -100.0), (100.0, -100.0), (100.0, 0.0), (95.0, 0.0), (95.0, -95.0), (0.0, -95.0)];
+    near(capped_area(&backless, json!({})), 0.0);
+}
+
+#[test]
+fn a_very_short_gutters_caps_take_half_of_it_each_at_most() {
+    let mut s = Session::new();
+    profiles(&mut s);
+    open_profile(&mut s, "Trough", &TROUGH);
+    let id = run(&mut s, "roof", json!({"boundary": [[0, 0], [3, 0], [3, 4000], [0, 4000]], "slope": 0}))["id"].as_u64().unwrap() as Id;
+    run(&mut s, "gutter", json!({"roof": id, "edges": [0], "type": "Trough"}));
+    let v = volume(&all(&s.model, id));
+    assert!((v - (METAL + HOLLOW) * 3.0).abs() < 1.0, "{v}");
+}
+
+#[test]
+fn a_new_project_has_half_round_and_k_style_gutters_ready_to_hang() {
+    use crate::language::Language;
+    const INCH: f64 = 25.4;
+    // Each type's width and height over all.
+    let sizes =
+        [("Half Round 5 in", 5.48, 2.75), ("Half Round 6 in", 6.48, 3.25), ("K-Style 5 in", 5.0, 3.8125), ("K-Style 6 in", 6.0, 5.0)];
+    for language in Language::ALL {
+        let mut s = Session::new();
+        s.reset(Model::new_in("x", language), None);
+        assert_eq!(s.model.types.gutter.keys().map(String::as_str).collect::<Vec<_>>(), sizes.map(|(n, ..)| n), "5 in half round first");
+        for (name, width, height) in sizes {
+            let id =
+                run(&mut s, "roof", json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]], "slope": 30}))["id"].as_u64().unwrap();
+            run(&mut s, "gutter", json!({"roof": id, "edges": [0], "type": name}));
+            let (tris, z) = (all(&s.model, id as Id), eave(&s.model, id as Id));
+            let reach = |f: &dyn Fn(P3) -> f64| tris.iter().flatten().map(|q| f(*q)).fold(f64::MIN, f64::max);
+            let (out, down) = (reach(&|q| -q[1]) / INCH, reach(&|q| z - q[2]) / INCH);
+            assert!((out - width).abs() < 0.02 && (down - height).abs() < 0.01, "{language:?} {name}: {out} by {down}");
+            assert!(reach(&|q| q[1]) < 1e-6 && reach(&|q| q[2] - z) < 1e-6, "{name} hangs from the top of its back");
+            // Its ends are closed: near each, the trough's middle is behind a plate.
+            let middle = |x: f64| tris.iter().flatten().any(|q| (q[0] - x).abs() < 1e-6);
+            assert!(middle(crate::gutter::CAP) && middle(4000.0 - crate::gutter::CAP), "{name}: an end cap at each end");
+        }
+    }
+}

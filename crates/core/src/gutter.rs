@@ -13,7 +13,10 @@
 //! The profile's origin sits on that edge, +x out from the roof and +y up. Two gutter runs mitre where their ends meet when
 //! they are the same gutter (the same gutter type, host, flips, angle and offsets) and their origins are at the
 //! same place (x, y and z). They may be runs of one gutter, of two on one roof, or of gutters on two roofs. A gutter never
-//! mitres with a fascia or a wall sweep. There is no switch for it: anything else is cut square to the run.
+//! mitres with a fascia or a wall sweep. There is no switch for it: anything else is cut square to the run, and closed by an
+//! end cap: a plate across the trough, what the profile holds water in, up to its lower lip ([`trough`]).
+
+pub(crate) mod starters;
 
 use serde::{Deserialize, Serialize};
 
@@ -27,6 +30,11 @@ use crate::walls::sweeps::{Built, across};
 pub const MAX_GUTTERS: usize = 64;
 /// The most triangles a roof's gutters make together, as many as a family may have: past it, the gutters after are left out.
 pub const MAX_GUTTER_TRIANGLES: usize = crate::family::MAX_TRIANGLES;
+
+/// How thick an end cap is drawn, in mm, inside the end of the run it closes: a sheet, which adds nothing to its length.
+pub const CAP: f64 = 2.0;
+/// The least of its profile's height a trough is deep: less is a groove of the profile's, not a trough.
+const TROUGH_SHARE: f64 = 0.125;
 
 /// The horizontal edge a gutter hangs on along an eave: the roof's edge at its underside or at its top, or an edge (a
 /// corner of the outline) of the fascia that runs there.
@@ -241,7 +249,67 @@ fn meeting(mine: &[Run], all: &Everyone<'_>, g: &Gutter, (at, d): (P2, P2), out:
     })
 }
 
-/// Gutter `g` of roof `r`, worked out: one piece for each run, its ends mitred where the same gutter meets them, else square.
+/// The trough of a gutter's profile as it is `placed` (its +y up): what water would fill in it, up to the lower of its two
+/// lips, counter-clockwise. The largest where the profile has several. None where it holds none that is a fair share of the
+/// profile's height ([`TROUGH_SHARE`]): a profile drawn solid, even with a groove in its top, turned over or open at the back.
+///
+/// From each low point of an outline the water rises until it spills over the lower of the highest points either way along the
+/// outline, before the outline goes down past that low point again.
+fn trough(placed: &[Region]) -> Option<Vec<P2>> {
+    let ys = || placed.iter().flat_map(|r| r.outer.iter().map(|q| q.1));
+    let height = ys().fold(f64::MIN, f64::max) - ys().fold(f64::MAX, f64::min);
+    let mut best: Option<(f64, Vec<P2>)> = None;
+    for region in placed {
+        let mut ring = region.outer.clone();
+        if crate::geom::area(&ring) < 0.0 {
+            ring.reverse();
+        }
+        let n = ring.len();
+        for (i, low) in ring.iter().enumerate() {
+            // The outline from its low point round to it again, forwards and backwards.
+            let ways = [true, false].map(|on| (1..n).map(move |k| if on { (i + k) % n } else { (i + n - k) % n }));
+            let [ahead, back] = ways.map(|w| w.filter_map(|k| ring.get(k).copied()).collect::<Vec<P2>>());
+            if [&ahead, &back].iter().any(|w| w.first().is_none_or(|q| q.1 < low.1 - 1e-9)) {
+                continue;
+            }
+            let rise = |way: &[P2]| way.iter().take_while(|q| q.1 >= low.1 - 1e-9).fold(low.1, |t, q| t.max(q.1));
+            let level = rise(&ahead).min(rise(&back));
+            if level - low.1 < TROUGH_SHARE * height {
+                continue;
+            }
+            let mut pool = shore(*low, &back, level);
+            pool.reverse();
+            pool.push(*low);
+            pool.extend(shore(*low, &ahead, level));
+            // The outline goes counter-clockwise round the metal, so clockwise round the water in it.
+            let size = -crate::geom::area(&pool);
+            if size > TOL && best.as_ref().is_none_or(|(s, _)| size > *s) {
+                pool.reverse();
+                best = Some((size, pool));
+            }
+        }
+    }
+    best.map(|(_, pool)| pool)
+}
+
+/// The outline along `way` from `low` up to where it first reaches `level`, that point included.
+fn shore(low: P2, way: &[P2], level: f64) -> Vec<P2> {
+    let mut out = Vec::new();
+    let mut from = low;
+    for q in way {
+        if q.1 >= level - 1e-9 {
+            let t = if q.1 - from.1 > 1e-9 { ((level - from.1) / (q.1 - from.1)).clamp(0.0, 1.0) } else { 1.0 };
+            out.push(from + (*q - from) * t);
+            break;
+        }
+        out.push(*q);
+        from = *q;
+    }
+    out
+}
+
+/// Gutter `g` of roof `r`, worked out: one piece for each run, its ends mitred where the same gutter meets them, else square
+/// and closed by an end cap.
 fn mesh(m: &Model, all: &Everyone<'_>, r: &Roof, g: &Gutter) -> Result<Vec<Built>, String> {
     let t = m.types.gutter.get(&g.type_name).ok_or("no gutter type")?;
     let fam = m.families.get(&t.profile).ok_or("no profile")?;
@@ -268,13 +336,27 @@ fn mesh(m: &Model, all: &Everyone<'_>, r: &Roof, g: &Gutter) -> Result<Vec<Built
             |xa: P2, xb: P2| crate::family::forms::sweep_run(&placed, (at(run.a), flat(xa)), (at(run.b), flat(xb)), [0.0, 0.0, 1.0]);
         // A mitre that can't be swept (a run met at too sharp a turn) leaves that run cut square, not the whole gutter unbuilt.
         let (mut xa, mut xb) = (across(before.unwrap_or(d), d), across(d, after.unwrap_or(d)));
-        let tris = match sweep(xa, xb) {
+        let mut free = (before.is_none(), after.is_none());
+        let mut tris = match sweep(xa, xb) {
             Ok(t) => t,
             Err(_) => {
+                free = (true, true);
                 (xa, xb) = (across(d, d), across(d, d));
                 sweep(xa, xb)?
             }
         };
+        if (free.0 || free.1)
+            && let Some(outer) = trough(&placed)
+        {
+            let plate = [Region { outer, holes: Vec::new() }];
+            let x = flat(across(d, d));
+            let thick = d * CAP.min(run.a.dist(run.b) / 2.0);
+            for (closes, from, to) in [(free.0, run.a, run.a + thick), (free.1, run.b - thick, run.b)] {
+                if closes {
+                    tris.extend(crate::family::forms::sweep_run(&plate, (at(from), x), (at(to), x), [0.0, 0.0, 1.0])?);
+                }
+            }
+        }
         let mut footprint = vec![run.a + xa * lo, run.b + xb * lo, run.b + xb * hi, run.a + xa * hi];
         if crate::geom::area(&footprint) < 0.0 {
             footprint.reverse();
