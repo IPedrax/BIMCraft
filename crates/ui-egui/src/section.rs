@@ -286,6 +286,10 @@ impl BimApp {
     pub(crate) fn section_view(&mut self, ui: &mut Ui, id: Id) {
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::CLICK | Sense::DRAG);
         let model = self.view_model();
+        let upright = bimcraft_core::routing::draw::Upright::of(&model, id);
+        if let Some(u) = &upright {
+            self.press_connector(ui, &response, &|q| u.seen(q));
+        }
         let ground = color(render::PAPER);
         // Under a background grid or an underlay drawn behind, the picture's paper is clear.
         let grid_background = self.background_grid().shown() || crate::underlay::Layer::behind(&model, id);
@@ -727,6 +731,14 @@ impl BimApp {
         self.cut.image = held;
         p.extend(boxed);
         p.extend(datum);
+        if let Some(u) = &upright {
+            let screen = |q| {
+                let (x, y) = view.px(u.seen(q));
+                Some(rect.min + egui::vec2(x, y))
+            };
+            let marks = self.connector_marks(ui, &model, hovered, &screen);
+            crate::connectors::paint(&p, &marks, ui.input(|i| i.pointer.latest_pos()));
+        }
         let clicked = self.clicked_at(&response).filter(|_| !picking).map(|at| (at.x - rect.min.x, at.y - rect.min.y));
         if let Some(plane) = profile {
             self.sketch3d(ui, &response, &p, plane, clicked.map(|q| rect.min + egui::vec2(q.0, q.1)), None, tab);

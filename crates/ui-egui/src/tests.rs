@@ -7531,6 +7531,7 @@ mod clipboard;
 mod clouds;
 mod codes;
 mod component_paint;
+mod connectors;
 mod contour;
 mod control;
 mod coordinates;

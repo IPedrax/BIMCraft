@@ -52,6 +52,12 @@ pub(crate) struct RoutingUi {
     open: RefCell<Option<(usize, Id, Vec<P2>)>>,
     /// Where the run under way began (`route_draw.rs`).
     pub(crate) from: Option<crate::route_draw::RunFrom>,
+    /// The connectors last shown on a component (`connectors.rs`).
+    pub(crate) offered: crate::connectors::Kept,
+    /// Their marks on screen.
+    pub(crate) laid: crate::connectors::Laid,
+    /// The type a connector gave its tool, by run category: another picked by hand stays.
+    pub(crate) given: BTreeMap<&'static str, String>,
     pub(crate) prefs: Option<PrefsDialog>,
     /// Generate Layout's panel, while it is open.
     pub(crate) layout: Option<crate::generate_layout::LayoutTab>,

@@ -6,6 +6,7 @@
 //!
 //! The area: `docs/areas/irrigation.md`.
 
+pub mod boxes;
 pub mod check;
 pub mod colours;
 pub mod commands;
