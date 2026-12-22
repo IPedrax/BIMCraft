@@ -18,6 +18,8 @@ use crate::model::{Element, Model, Roof, TOL};
 use crate::view3d::P3;
 use crate::walls::sweeps::{Built, across};
 
+pub(crate) mod starters;
+
 /// How many fascias one roof holds.
 pub const MAX_FASCIAS: usize = 64;
 /// The most triangles a roof's fascias make together, as many as a family may have: past it, the fascias after are left out.
