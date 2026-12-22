@@ -784,11 +784,10 @@ after a new spacing a tag stays on the nth joist, wherever that now stands. A ca
 is moved, rotated, mirrored, scaled or copied with it, and a line that crosses none of the members reads `?`. Each tag reads
 the host's framing from the model's derived cache, so a plan works a floor's framing out once, however many tags it has. `Model::check` holds that the host is a wall, floor or roof, a tag has a member or a
 span and not both, a label only as `Mark` on a member's tag (it reads the member's mark, `?` without one, and the `tag` reply warns of a member
-that has none yet), `attach` and
-`rotate` only on a member's tag, and a span's ends are finite, in range and apart. On the desktop, Annotate > Tag has
+that has none yet), `attach` only on a member's tag, `orientation` never on a callout, and a span's ends are finite, in range and apart. On the desktop, Annotate > Tag has
 **Framing Callout** (two clicks across a framed host, or the same spot twice for the whole field) and **Framing Tag** (a click
 on a member). A member's tag takes `attach` (start, middle or end of the member, Revit's Tag Location; the start is the
-end its `s` starts from) and `rotate` (its lettering along the member, read upright, Revit's Rotate with Component), and
+end its `s` starts from) and any tag's `orientation`, `model` being along the member (`Model::tag_along`, Revit's Rotate with Component), and
 `tag {category: framing, roles?, ids?}` tags every member of the plan's framed floors and roofs (or of the hosts named) not
 tagged in it yet, as Revit's Beam Annotations, at most 4096 at once. The members' plan lines go by kind, each under Framing
 Lines ([views and graphics](views-and-graphics.md)). Not yet: trusses.
