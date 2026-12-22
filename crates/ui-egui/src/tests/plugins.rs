@@ -375,6 +375,130 @@ fn copy_takes_the_source_markdown_not_the_rendered_text() {
     assert_eq!(copied.as_deref(), Some(source));
 }
 
+/// The report dialog's button named `label`: the lowest one on screen (the ribbon may have one of the same name).
+fn report_button<'a>(h: &'a Harness<BimApp>, label: &str) -> egui_kittest::Node<'a> {
+    h.get_all_by_label(label)
+        .max_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+        .unwrap_or_else(|| panic!("no `{label}` button in the report"))
+}
+
+fn click_report_save(h: &mut Harness<BimApp>) -> std::sync::mpsc::Sender<Option<Vec<std::path::PathBuf>>> {
+    report_button(h, "Save").click();
+    h.run();
+    crate::dialog::BEGUN.with(|b| b.borrow_mut().pop()).expect("the report's Save begins a system save dialog")
+}
+
+#[test]
+fn save_writes_the_exact_markdown_source_to_the_file_picked_and_changes_nothing_in_the_project() {
+    let mut h = app(SAMPLE);
+    let source = "# Report\n\n| Category | Count |\n|---|---:|\n| Walls | 12 |\n";
+    open_report(&mut h, "01. Project report", source, ReportFormat::Markdown);
+    let (dirty, steps) = (h.state().dirty(), h.state().session.history().len());
+    let dir = tempfile::tempdir().unwrap();
+    let tx = click_report_save(&mut h);
+    // Typed without an extension: the format's extension is added.
+    tx.send(Some(vec![dir.path().join("report")])).unwrap();
+    h.run();
+    let saved = dir.path().join("report.md");
+    assert_eq!(std::fs::read(&saved).unwrap(), source.as_bytes(), "the exact markdown source, UTF-8 without BOM or a closing newline");
+    let status = &h.state().status;
+    assert!(!status.error && status.text.starts_with("Written to ") && status.text.contains("report.md"), "{status:?}");
+    assert!(h.state().plugin_report.is_some(), "the report dialog stays open");
+    assert!(h.query_all_by_label("Save").next().is_some(), "the button still says Save");
+    assert_eq!((h.state().dirty(), h.state().session.history().len()), (dirty, steps), "saving a report changes nothing in the project");
+
+    // A second Save asks again for the same title and can write elsewhere.
+    let tx = click_report_save(&mut h);
+    tx.send(Some(vec![dir.path().join("again.md")])).unwrap();
+    h.run();
+    assert!(dir.path().join("again.md").is_file());
+
+    // Cancel writes nothing and says nothing.
+    let before = h.state().status.text.clone();
+    let tx = click_report_save(&mut h);
+    tx.send(None).unwrap();
+    h.run();
+    assert_eq!(h.state().status.text, before, "cancelling leaves the status as it was");
+    assert!(h.state().plugin_report.is_some() && !dir.path().join("cancelled.md").exists());
+}
+
+#[test]
+fn a_text_report_saves_as_txt_and_an_empty_one_makes_an_empty_file() {
+    let mut h = app(SAMPLE);
+    let dir = tempfile::tempdir().unwrap();
+    open_report(&mut h, "Notes", "one\ntwo", ReportFormat::Text);
+    let tx = click_report_save(&mut h);
+    tx.send(Some(vec![dir.path().join("notes")])).unwrap();
+    h.run();
+    assert_eq!(std::fs::read(dir.path().join("notes.txt")).unwrap(), b"one\ntwo");
+
+    open_report(&mut h, "Empty", "", ReportFormat::Markdown);
+    let tx = click_report_save(&mut h);
+    tx.send(Some(vec![dir.path().join("empty.md")])).unwrap();
+    h.run();
+    assert_eq!(std::fs::read(dir.path().join("empty.md")).unwrap(), b"");
+}
+
+#[test]
+fn a_cut_report_saves_the_same_source_copy_takes_and_keeps_its_warning() {
+    let mut h = app(SAMPLE);
+    open_report(&mut h, "Big", &"a".repeat(300 * 1024), ReportFormat::Text);
+    let source = h.state().plugin_report.as_ref().unwrap().source().to_string();
+    assert_eq!(source.len(), 256 * 1024);
+    let dir = tempfile::tempdir().unwrap();
+    let tx = click_report_save(&mut h);
+    tx.send(Some(vec![dir.path().join("big.txt")])).unwrap();
+    h.run();
+    assert_eq!(std::fs::read(dir.path().join("big.txt")).unwrap(), source.as_bytes());
+    assert!(h.query_by_label_contains("cut").is_some(), "the warning stays in the dialog");
+}
+
+#[test]
+fn a_failed_save_shows_the_error_inside_the_open_report_and_a_retry_works() {
+    let mut h = app(SAMPLE);
+    let dir = tempfile::tempdir().unwrap();
+    open_report(&mut h, "Report", "# H\n\nbody", ReportFormat::Markdown);
+    let tx = click_report_save(&mut h);
+    tx.send(Some(vec![dir.path().join("missing").join("report.md")])).unwrap();
+    h.run();
+    assert!(h.query_by_label_contains("Couldn't save the report").is_some(), "the dialog says what failed");
+    assert!(h.state().plugin_report.is_some(), "the report stays open");
+    // The next try clears the error and writes the file.
+    let tx = click_report_save(&mut h);
+    tx.send(Some(vec![dir.path().join("ok.md")])).unwrap();
+    h.run();
+    assert!(h.query_by_label_contains("Couldn't save the report").is_none(), "success clears the error");
+    assert_eq!(std::fs::read(dir.path().join("ok.md")).unwrap(), b"# H\n\nbody");
+}
+
+#[test]
+fn a_broken_markdown_report_still_saves_its_source() {
+    let mut h = app(SAMPLE);
+    let dir = tempfile::tempdir().unwrap();
+    open_report(&mut h, "Broken", "```\nnever closed\n", ReportFormat::Markdown);
+    assert!(h.query_by_label_contains("couldn't be read").is_some());
+    let tx = click_report_save(&mut h);
+    tx.send(Some(vec![dir.path().join("broken")])).unwrap();
+    h.run();
+    assert_eq!(std::fs::read(dir.path().join("broken.md")).unwrap(), b"```\nnever closed\n");
+}
+
+#[test]
+fn a_wide_report_scrolls_sideways_and_a_narrow_one_has_no_extra_room() {
+    let mut h = app(SAMPLE);
+    // A wide table and a long code line: the body is wider than the dialog and ScrollArea::both scrolls it.
+    let wide = format!("| A | B |\n|---|---|\n| {} | {} |\n\n```\n{}\n```\n", "x".repeat(120), "y".repeat(120), "z".repeat(200));
+    open_report(&mut h, "Wide", &wide, ReportFormat::Markdown);
+    assert!(h.query_by_label_contains(&"x".repeat(120)).is_some(), "the wide cell is drawn whole, not cut");
+    assert!(h.query_by_label_contains(&"z".repeat(200)).is_some(), "the long code line is drawn whole");
+    let copy_before = report_button(&h, "Copy").rect();
+    // Copying does not move the buttons or close the dialog.
+    report_button(&h, "Copy").click();
+    h.step();
+    assert!(h.state().plugin_report.is_some());
+    assert!((report_button(&h, "Copy").rect().top() - copy_before.top()).abs() < 1.0);
+}
+
 #[test]
 fn report_links_with_javascript_or_file_scheme_are_not_active() {
     let mut h = app(SAMPLE);

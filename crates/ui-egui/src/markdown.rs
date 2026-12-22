@@ -12,8 +12,7 @@
 //! can fall back to plain text with a warning.
 
 use egui::{
-    Align, Color32, FontId, Frame, Label, Layout, Margin, OpenUrl, Rangef, RichText, ScrollArea, Sense, Stroke, TextStyle, TextWrapMode,
-    Ui, vec2,
+    Align, Color32, FontId, Frame, Label, Layout, Margin, OpenUrl, Rangef, RichText, Sense, Stroke, TextStyle, TextWrapMode, Ui, vec2,
 };
 
 use crate::style::pal;
@@ -664,23 +663,22 @@ pub(crate) fn active_link(url: &str) -> bool {
             || url.as_bytes().get(..7).is_some_and(|p| p.eq_ignore_ascii_case(b"http://")))
 }
 
-/// Draws a parsed report's blocks. The window's `popup::body` owns the vertical scroll: this draws no vertical
-/// [`ScrollArea`] of its own, and only a table or a code block may scroll sideways.
+/// Draws a parsed report's blocks. The window's `popup::body_salted_xy` owns the vertical and horizontal scroll: this
+/// draws no [`ScrollArea`] of its own, and a wide table or code line widens the body for that scroll to reach.
 pub(crate) fn show(ui: &mut Ui, document: &Document) {
-    let mut nth = 0_u64;
-    show_blocks(ui, &document.blocks, &mut nth);
+    show_blocks(ui, &document.blocks);
 }
 
-fn show_blocks(ui: &mut Ui, blocks: &[Block], nth: &mut u64) {
+fn show_blocks(ui: &mut Ui, blocks: &[Block]) {
     for (i, block) in blocks.iter().enumerate() {
         if i > 0 {
             ui.add_space(6.0);
         }
-        show_block(ui, block, nth);
+        show_block(ui, block);
     }
 }
 
-fn show_block(ui: &mut Ui, block: &Block, nth: &mut u64) {
+fn show_block(ui: &mut Ui, block: &Block) {
     match block {
         Block::Heading { level, spans } => {
             let size = match level {
@@ -695,13 +693,13 @@ fn show_block(ui: &mut Ui, block: &Block, nth: &mut u64) {
         }
         Block::Paragraph(spans) => inline_ui(ui, spans, None, false, 0.0, true),
         Block::List(list) => show_list(ui, list),
-        Block::Code(code) => show_code(ui, code, nth),
-        Block::Quote(blocks) => show_quote(ui, blocks, nth),
+        Block::Code(code) => show_code(ui, code),
+        Block::Quote(blocks) => show_quote(ui, blocks),
         Block::Rule => {
             ui.add_space(2.0);
             ui.add(egui::Separator::default().spacing(6.0));
         }
-        Block::Table(table) => show_table(ui, table, nth),
+        Block::Table(table) => show_table(ui, table),
     }
 }
 
@@ -717,67 +715,61 @@ fn show_list(ui: &mut Ui, list: &List) {
     }
 }
 
-fn show_code(ui: &mut Ui, code: &str, nth: &mut u64) {
+fn show_code(ui: &mut Ui, code: &str) {
     Frame::new().fill(pal().bar).corner_radius(4.0).inner_margin(Margin::symmetric(8, 6)).show(ui, |ui| {
         ui.set_min_width(ui.available_width());
-        ScrollArea::horizontal().id_salt(("plugin-report-code", *nth)).auto_shrink([false, true]).show(ui, |ui| {
-            let height = ui.text_style_height(&TextStyle::Monospace);
-            for line in code.split('\n') {
-                if line.is_empty() {
-                    ui.add_space(height);
-                } else {
-                    ui.add(Label::new(RichText::new(line).monospace()).selectable(true).wrap_mode(TextWrapMode::Extend));
-                }
+        let height = ui.text_style_height(&TextStyle::Monospace);
+        for line in code.split('\n') {
+            if line.is_empty() {
+                ui.add_space(height);
+            } else {
+                ui.add(Label::new(RichText::new(line).monospace()).selectable(true).wrap_mode(TextWrapMode::Extend));
             }
-        });
+        }
     });
-    *nth = nth.wrapping_add(1);
 }
 
-fn show_quote(ui: &mut Ui, blocks: &[Block], nth: &mut u64) {
+fn show_quote(ui: &mut Ui, blocks: &[Block]) {
     let frame = Frame::new()
         .fill(pal().bar)
         .inner_margin(Margin { left: 12, right: 8, top: 4, bottom: 4 })
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
-            show_blocks(ui, blocks, nth);
+            show_blocks(ui, blocks);
         })
         .response
         .rect;
     ui.painter().vline(frame.left() + 1.5, Rangef::new(frame.top() + 2.0, frame.bottom() - 2.0), Stroke::new(3.0, pal().border));
 }
 
-fn show_table(ui: &mut Ui, table: &Table, nth: &mut u64) {
+fn show_table(ui: &mut Ui, table: &Table) {
     let widths = table_widths(ui, table);
     let total: f32 = widths.iter().sum();
-    ScrollArea::horizontal().id_salt(("plugin-report-table", *nth)).auto_shrink([true, true]).show(ui, |ui| {
-        let left = ui.cursor().left();
-        let top = ui.cursor().top();
-        Frame::new().fill(pal().bar).inner_margin(Margin::symmetric(0, 4)).show(ui, |ui| {
-            ui.set_width(total);
-            table_row(ui, &widths, &table.aligns, &table.header, true);
-        });
+    let left = ui.cursor().left();
+    let top = ui.cursor().top();
+    Frame::new().fill(pal().bar).inner_margin(Margin::symmetric(0, 4)).show(ui, |ui| {
+        ui.set_width(total);
+        table_row(ui, &widths, &table.aligns, &table.header, true);
+    });
+    let y = ui.cursor().top();
+    ui.painter().hline(Rangef::new(left, left + total), y, Stroke::new(1.0, pal().border));
+    for row in &table.rows {
+        ui.add_space(2.0);
+        table_row(ui, &widths, &table.aligns, row, false);
+        ui.add_space(2.0);
         let y = ui.cursor().top();
         ui.painter().hline(Rangef::new(left, left + total), y, Stroke::new(1.0, pal().border));
-        for row in &table.rows {
-            ui.add_space(2.0);
-            table_row(ui, &widths, &table.aligns, row, false);
-            ui.add_space(2.0);
-            let y = ui.cursor().top();
-            ui.painter().hline(Rangef::new(left, left + total), y, Stroke::new(1.0, pal().border));
+    }
+    let bottom = ui.cursor().top().max(top + 1.0);
+    let mut x = left;
+    for (i, width) in widths.iter().enumerate() {
+        if i > 0 {
+            ui.painter().vline(x, Rangef::new(top, bottom), Stroke::new(1.0, pal().border));
         }
-        let bottom = ui.cursor().top().max(top + 1.0);
-        let mut x = left;
-        for (i, width) in widths.iter().enumerate() {
-            if i > 0 {
-                ui.painter().vline(x, Rangef::new(top, bottom), Stroke::new(1.0, pal().border));
-            }
-            x += *width;
-        }
-        ui.painter().vline(left, Rangef::new(top, bottom), Stroke::new(1.0, pal().border));
-        ui.painter().vline(left + total, Rangef::new(top, bottom), Stroke::new(1.0, pal().border));
-    });
-    *nth = nth.wrapping_add(1);
+        x += *width;
+    }
+    ui.painter().vline(left, Rangef::new(top, bottom), Stroke::new(1.0, pal().border));
+    ui.painter().vline(left + total, Rangef::new(top, bottom), Stroke::new(1.0, pal().border));
 }
 
 fn table_row(ui: &mut Ui, widths: &[f32], aligns: &[Column], cells: &[Vec<Span>], head: bool) {

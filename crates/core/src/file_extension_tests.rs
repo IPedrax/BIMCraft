@@ -55,6 +55,23 @@ fn a_project_saves_as_bimc_and_the_names_say_what_each_extension_is() {
 }
 
 #[test]
+fn a_report_name_is_cleaned_from_the_title_and_gets_the_formats_extension() {
+    assert_eq!(files::report_name("01. Project report", "md"), "01. Project report.md");
+    assert_eq!(files::report_name("A/B: *?", "md"), "A-B- --.md");
+    assert_eq!(files::report_name("A/B\\C", "txt"), "A-B-C.txt");
+    assert_eq!(files::report_name("", "md"), "report.md");
+    assert_eq!(files::report_name("...", "md"), "report.md");
+    assert_eq!(files::report_name(" \t ", "md"), "report.md");
+    assert_eq!(files::report_name("/\\:*?\"<>|", "md"), "report.md");
+    assert_eq!(files::report_name("  spaced. ", "md"), "spaced.md");
+    assert_eq!(files::report_name("a\u{1}b", "md"), "a-b.md");
+    let long = "я".repeat(200);
+    let name = files::report_name(&long, "md");
+    assert_eq!(name.chars().filter(|c| *c == 'я').count(), 80, "{name}");
+    assert!(name.ends_with(".md"));
+}
+
+#[test]
 fn the_commands_say_bimc_and_still_name_the_old_extension() {
     let params = |id: &str| crate::commands::ALL.iter().find(|c| c.id == id).map(|c| c.params).unwrap();
     for id in ["open", "insert", "link", "save"] {
