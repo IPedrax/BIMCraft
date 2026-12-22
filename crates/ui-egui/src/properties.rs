@@ -4327,10 +4327,10 @@ impl BimApp {
         if let Some(name) = edit_framing {
             self.type_dialog = Some(TypeDialog::new(model, "framing", name, ids.to_vec(), self.show_units));
         }
-        if let Some(name) = frame_with {
-            if !self.refuse_unframed(ids) {
-                self.run("frame", json!({"ids": ids, "type": name}));
-            }
+        if let Some(name) = frame_with
+            && !self.refuse_unframed(ids)
+        {
+            self.run("frame", json!({"ids": ids, "type": name}));
         }
         // A view's crop: on to all it shows, or off.
         if let (Some(on), &[view]) = (crop, ids) {
