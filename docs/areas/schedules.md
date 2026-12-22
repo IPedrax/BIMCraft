@@ -9,7 +9,8 @@ A project parameter (`Model::parameters`) is a value each element of its categor
 a component's `params` hold its family's instance values too, so a parameter for components can't take a family
 parameter's name, nor any category's own field's (`schedule::own_field`). A schedule's fields are its category's own
 (`OWN` in `schedule.rs`, read from `element_json`), the project parameters for it and, for components, doors and windows, the
-parameters of their families, or calculated: a formula over the row's others, read as the family formula engine reads (lengths in mm, areas in
+parameters of their families (an element's own family's first, so `parameter` and `parameter_import` make no new one for doors
+or windows under a name one of their families uses, unless it is that shared parameter), or calculated: a formula over the row's others, read as the family formula engine reads (lengths in mm, areas in
 m²), a field with no value leaving it with none (an unset yes or no is no). Filters compare numbers as the schedule shows
 them, so two that show the same are equal. The seven schedules every project has (`schedule::VIEWS`) aren't elements
 until changed or placed (`schedule::standard`), and a schedule named as one of them, in any language or case, is that one; renaming a parameter renames it in schedules and in the formulas naming it. The last of them is the sheet list (`of: "sheet"`), the project's sheets by their numbers, a category
@@ -26,8 +27,12 @@ this opens and reads as it did; no new project parameter of the name is made for
 A type's Type Mark (`type_mark.rs`), W1 for every wall of one build-up, is a text project parameter of the types, under one
 GUID in every project. Every category with types has the field from the start; the parameter itself is made when a type is
 first given a mark (`type_parameter {category, type, values: {"Type Mark": "W1"}}`, or its row in Type Properties), so a
-project that uses none holds nothing for it. It can be renamed or deleted as any parameter can. A project that made its own
-Type Mark keeps that one, and a component family with a Type Mark of its own reads that.
+project that uses none holds nothing for it. It can be renamed or deleted as any parameter can; renamed, a command that names
+`Type Mark` still means it (`type_mark::read`), unless the project has another parameter of that name. A project that made its
+own Type Mark keeps that one, under the GUID it was made with, and a component family with a Type Mark of its own reads that.
+
+A ramp's Slope is a percentage in its schedule and, with nothing over it to say so, `8.33%` in a tag, `1 : 12` where the
+project is in feet and inches, or degrees where its units say slopes are (`schedule::field_text_with`).
 
 A wall sweep schedule (`of: "wallsweep"`) has one row per sweep with a measurable run. It lists Wall, Profile,
 Type, Level, Length and Volume by default. Id identifies the sweep itself. Selecting the row selects its wall.

@@ -8621,6 +8621,7 @@ fn with_notes(mut reply: Value, notes: &[String]) -> Value {
 
 fn schedule(s: &mut Session, p: &Value) -> R {
     let c = "schedule";
+    let p = &*crate::type_mark::read(&s.model, p);
     // A steel template is this same call, a schedule of bars, with its fields, filters and sort filled in where the call gives none.
     let template = choice(c, p, "template", &["steel_list", "steel_summary", "materials_summary", "plant_list"], "")?;
     if template == "materials_summary" {
@@ -18769,6 +18770,7 @@ fn dimension_edit(s: &mut Session, p: &Value, g: Guid) -> R {
 
 fn tag(s: &mut Session, p: &Value) -> R {
     let c = "tag";
+    let p = &*crate::type_mark::read(&s.model, p);
     only(c, p, &["ids", "id", "label", "level", "ceiling", "category", "offset", "leader", "orientation"])?;
     let m = &s.model;
     let offset = point_opt(c, p, "offset")?;
@@ -24540,6 +24542,7 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
         return Ok(json!({"deleted": name}));
     }
     // Doors and windows have a Head Height of their own: a project parameter of the name stays, but none is made anew.
+    let was = m.parameters.get(&name).map(|p| (name.clone(), p.categories.clone()));
     let own_head: Vec<&str> =
         ["door", "window"].into_iter().filter(|k| crate::schedule::head_height(m, k, crate::schedule::HEAD_HEIGHT)).collect();
     let mut param: ProjectParameter = m.parameters.get(&name).cloned().unwrap_or_default();
@@ -24718,6 +24721,12 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
         && let Some(k) = own_head.iter().find(|k| param.categories.iter().any(|c| c == *k))
     {
         return Err(bad(c, format!("{k}s have a `{name}` of their own; name it otherwise")));
+    }
+    // What a door's or a window's family says is what it reads: a project's own of the name would never hold a value there.
+    if !was.is_some_and(|(n, categories)| n == name && param.categories.iter().all(|c| categories.contains(c)))
+        && let Some(f) = crate::parameters::opening_family_clash(m, &name, &param)
+    {
+        return Err(bad(c, format!("family `{f}` already has a parameter called `{name}`; name it otherwise")));
     }
     m.parameters.insert(name.clone(), param.clone());
     reply["name"] = json!(name);
@@ -27807,6 +27816,7 @@ fn heads_at(s: &mut Session, p: &Value, head: f64) -> R {
 
 fn modify(s: &mut Session, p: &Value) -> R {
     let c = "modify";
+    let p = &*crate::type_mark::read(&s.model, p);
     // A path's own (`path`): laid over what it has, and its outline worked out again from its centreline; the rest of
     // what is asked goes on as any change does.
     // (A railing's `path` is its own line, and a stair's: only a toposolid's is this.)
