@@ -28,6 +28,9 @@ pub const MAX_TYPES: usize = 512;
 /// The most area lines a set has on one level.
 pub const MAX_LINES: usize = 5_000;
 
+/// The farthest a line runs on to meet another, and the longest step between two walls' faces that is closed, mm.
+const MAX_STEP: f64 = 1_500.0;
+
 /// The face a set's lines take from a wall, unless a command says another: the outside of its studs.
 const OUTSIDE_OF_STUDS: Face = Face::ExteriorCore;
 
@@ -684,6 +687,212 @@ pub(crate) fn same_line(a: &Curve, b: &Curve) -> bool {
         }
 }
 
+/// Whether area line `l` is on the face it was taken from, or none where it is no wall's.
+pub(crate) fn on_wall(m: &Model, l: &AreaLine) -> Option<bool> {
+    let p = l.picked?;
+    let Some(w) = m.wall(p.wall) else { return Some(false) };
+    let (axis, off) = (Axis::of(w), line_off(m, w, p.face, p.offset));
+    Some([l.curve.start(), l.curve.middle(), l.curve.end()].into_iter().all(|q| (axis.project(q).1 - off).abs() <= TOL))
+}
+
+/// What to say of the lines of `set` (on `level`, or on every one) that are off the walls they were taken from: their areas
+/// are what they were before the walls moved. None where there are none.
+pub(crate) fn off_walls(m: &Model, level: Option<Guid>, set: &str) -> Option<String> {
+    let look = m.lookup();
+    let off = |id: &Id| {
+        matches!(m.elements.get(*id), Some(Element::AreaLine(l))
+            if l.set == set && level.is_none_or(|x| l.level == x) && on_wall(m, l) == Some(false))
+    };
+    let ids: Vec<String> = look.rare("arealine").filter(off).map(|id| id.to_string()).collect();
+    let shown = ids.iter().take(10).cloned().collect::<Vec<_>>().join(", ");
+    let more = if ids.len() > 10 { ", …" } else { "" };
+    (!ids.is_empty()).then(|| {
+        format!(
+            "{} area line(s) of `{set}` are off the walls they were taken from, so their areas are out of date ({shown}{more}): \
+             take those walls again with `area_line`",
+            ids.len()
+        )
+    })
+}
+
+/// What taking lines from walls does to the lines there already.
+#[derive(Default)]
+pub(crate) struct Retaken {
+    /// The lines there is none of yet.
+    pub new: Vec<Taken>,
+    /// Those there already, each with the curve and the wall it has now.
+    pub kept: Vec<(Id, Curve, Option<Picked>)>,
+    /// Those another takes the place of, and the joints their moving left behind.
+    pub gone: Vec<Id>,
+    /// How many of the lines given were there already, where they are.
+    pub there: usize,
+}
+
+/// A stretch of a wall's face being taken: how far along the wall it starts and ends, where, its curve while it is the one
+/// given, and the lines there it stands for.
+struct Stretch {
+    lo: (f64, P2),
+    hi: (f64, P2),
+    curve: Option<Curve>,
+    was: Vec<Id>,
+}
+
+/// `made`, lines taken from walls or drawn, against those of `set` on `level`: a wall has one line on a stretch of a face, so
+/// one that is there is brought to where the wall is now. `exterior`, that `made` is the building's outline: a line that goes
+/// on along its wall past the outline, between two areas inside, still does.
+pub(crate) fn retake(m: &Model, level: Guid, set: &str, made: Vec<Taken>, exterior: bool) -> Retaken {
+    let before: Vec<(Id, &AreaLine)> = lines(m, level, set).collect();
+    let same_face = |a: &Picked, b: &Picked| a.wall == b.wall && a.face == b.face && (a.offset - b.offset).abs() <= 1e-6;
+    let mut out = Retaken::default();
+    // Those already dealt with, with what became of each.
+    let mut done: BTreeSet<Id> = BTreeSet::new();
+    let mut faces: Vec<(Picked, Vec<Curve>)> = Vec::new();
+    let mut loose: Vec<Taken> = Vec::new();
+    for t in made {
+        let Some(p) = t.picked else {
+            loose.push(t);
+            continue;
+        };
+        match faces.iter_mut().find(|(q, _)| same_face(q, &p)) {
+            Some((_, curves)) => curves.push(t.curve),
+            None => faces.push((p, vec![t.curve])),
+        }
+    }
+    let mut old_ends: Vec<P2> = Vec::new();
+    for (p, curves) in faces {
+        let had: Vec<&(Id, &AreaLine)> = before.iter().filter(|(_, l)| l.picked.is_some_and(|q| same_face(&q, &p))).collect();
+        let Some(w) = m.wall(p.wall).filter(|_| !had.is_empty()) else {
+            loose.extend(curves.into_iter().map(|curve| Taken { curve, picked: Some(p) }));
+            continue;
+        };
+        let (axis, off) = (Axis::of(w), line_off(m, w, p.face, p.offset));
+        let straight = axis.centre().is_none();
+        // How far along the wall a point is; past its ends too, along a straight one.
+        let along = |q: P2| if straight { (q - w.start).dot((w.end - w.start).unit()) } else { axis.project(q).0 };
+        let span = |c: &Curve| {
+            let (a, b) = ((along(c.start()), c.start()), (along(c.end()), c.end()));
+            if a.0 <= b.0 { (a, b) } else { (b, a) }
+        };
+        let whole = m.elements.id(p.wall).and_then(|id| walls::face_line(m, id, p.face, p.offset)).map(|c| span(&c));
+        let (first, last) = whole.map_or((0.0, axis.length()), |(a, b)| (a.0, b.0));
+        // What is less than this past the outline's corner is the wall's own thickness there.
+        let reach = 2.0 * m.thickness(w).abs() + TOL;
+        let place = |s: f64| (s, geom::micron(axis.at(s, off)));
+        let mut stretches: Vec<Stretch> = curves
+            .into_iter()
+            .map(|c| {
+                let (lo, hi) = span(&c);
+                Stretch { lo, hi, curve: Some(c), was: Vec::new() }
+            })
+            .collect();
+        for (id, l) in had {
+            let on = on_wall(m, l) == Some(true);
+            let (a, b) = span(&l.curve);
+            let (from, to) = (a.0.clamp(first, last.max(first)), b.0.clamp(first, last.max(first)));
+            let touched: Vec<usize> =
+                (0..stretches.len()).filter(|k| stretches.get(*k).is_some_and(|s| to.min(s.hi.0) - from.max(s.lo.0) > TOL)).collect();
+            let Some((&at, rest)) = touched.split_first() else {
+                // Of another part of the wall: it only goes where the wall went.
+                if !on && to - from > TOL {
+                    stretches.push(Stretch { lo: place(from), hi: place(to), curve: None, was: vec![*id] });
+                }
+                continue;
+            };
+            // It runs over all of them, so they are one.
+            for k in rest.iter().rev() {
+                let other = stretches.remove(*k);
+                let Some(s) = stretches.get_mut(at) else { continue };
+                if other.lo.0 < s.lo.0 {
+                    s.lo = other.lo;
+                }
+                if other.hi.0 > s.hi.0 {
+                    s.hi = other.hi;
+                }
+                s.curve = None;
+                s.was.extend(other.was);
+            }
+            let Some(s) = stretches.get_mut(at) else { continue };
+            s.was.push(*id);
+            if exterior {
+                if s.lo.0 - from > reach {
+                    (s.lo, s.curve) = (place(from), None);
+                }
+                if to - s.hi.0 > reach {
+                    (s.hi, s.curve) = (place(to), None);
+                }
+            } else if on {
+                // Run on to the line it meets, as it was left.
+                if a.0 < s.lo.0 && s.lo.0 - a.0 <= reach {
+                    (s.lo, s.curve) = (a, None);
+                }
+                if b.0 > s.hi.0 && b.0 - s.hi.0 <= reach {
+                    (s.hi, s.curve) = (b, None);
+                }
+            }
+        }
+        for s in stretches {
+            let curve = match s.curve {
+                Some(c) => c,
+                None if straight => Curve::line(s.lo.1, s.hi.1),
+                None => Curve::arc_through(s.lo.1, s.hi.1, axis.at((s.lo.0 + s.hi.0) / 2.0, off)),
+            };
+            let Some((&id, others)) = s.was.split_first() else {
+                loose.push(Taken { curve, picked: Some(p) });
+                continue;
+            };
+            done.extend(&s.was);
+            out.gone.extend(others);
+            let was = before.iter().find(|(x, _)| *x == id).map(|(_, l)| &l.curve);
+            if let Some(was) = was.filter(|c| same_line(c, &curve)) {
+                out.there += 1;
+                out.kept.push((id, was.clone(), Some(p)));
+            } else {
+                old_ends.extend(was.into_iter().flat_map(|c| [c.start(), c.end()]));
+                out.kept.push((id, curve, Some(p)));
+            }
+        }
+    }
+    // The lines no wall was taken again for, less the joints that closed a step where it no longer is.
+    let mut left: Vec<&(Id, &AreaLine)> = before.iter().filter(|(id, _)| !done.contains(id)).collect();
+    if !old_ends.is_empty() {
+        let at = |ends: &[P2], q: P2| ends.iter().any(|e| e.dist(q) <= TOL);
+        let ends: Vec<P2> = before.iter().filter(|(_, l)| l.picked.is_some()).flat_map(|(_, l)| [l.curve.start(), l.curve.end()]).collect();
+        let segs: Vec<(P2, P2)> = out
+            .kept
+            .iter()
+            .map(|(_, c, _)| c)
+            .chain(loose.iter().map(|t| &t.curve))
+            .chain(left.iter().filter(|(_, l)| l.picked.is_some()).map(|(_, l)| &l.curve))
+            .flat_map(segments)
+            .collect();
+        let held = |q: P2| segs.iter().any(|(c, d)| geom::dist_to_segment(q, *c, *d) <= TOL);
+        left.retain(|(id, l)| {
+            let (a, b) = (l.curve.start(), l.curve.end());
+            let joint = l.picked.is_none() && segments(&l.curve).len() == 1 && a.dist(b) <= MAX_STEP && at(&ends, a) && at(&ends, b);
+            let stale = joint && (at(&old_ends, a) || at(&old_ends, b)) && !(held(a) && held(b));
+            if stale {
+                out.gone.push(*id);
+            }
+            !stale
+        });
+    }
+    // The rest: what is there already is not drawn again, and is its wall's where it was no other's.
+    for t in loose {
+        if let Some((id, l)) = left.iter().find(|(_, l)| same_line(&l.curve, &t.curve)) {
+            out.there += 1;
+            let free = l.picked.is_none_or(|q| t.picked.is_some_and(|p| p.wall == q.wall));
+            if free && t.picked.is_some() && !out.kept.iter().any(|(k, ..)| k == id) {
+                out.kept.push((*id, l.curve.clone(), t.picked));
+            }
+        } else if out.kept.iter().map(|(_, c, _)| c).chain(out.new.iter().map(|n| &n.curve)).any(|c| same_line(c, &t.curve)) {
+            out.there += 1;
+        } else {
+            out.new.push(t);
+        }
+    }
+    out
+}
+
 /// What makes the lines of a set that were taken from walls close their loops.
 #[derive(Default)]
 pub(crate) struct Met {
@@ -705,7 +914,7 @@ pub(crate) fn met(m: &Model, level: Guid, set: &str, new: &BTreeSet<Id>) -> Met 
     let thickest = |l: &AreaLine| l.picked.and_then(|p| m.wall(p.wall)).map_or(0.0, |w| m.thickness(w).abs());
     // As far as a thick wall is across, twice over, and no farther than any wall is.
     let widest = all.iter().map(|(_, l)| thickest(l)).filter(|t| t.is_finite()).fold(0.0, f64::max);
-    let reach = (2.0 * widest + TOL).min(1500.0);
+    let reach = (2.0 * widest + TOL).min(MAX_STEP);
     // Each line, its stretches and whether it is one a wall gave, straight.
     type Now = (Id, Vec<(P2, P2)>, bool);
     let mut now: Vec<Now> = all

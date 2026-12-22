@@ -497,4 +497,177 @@ mod tests {
         assert!(read.area_types.contains_key("Wohnfläche"), "{:?}", read.area_types.keys());
         assert_eq!(read.area_types.len(), 6);
     }
+
+    fn line(s: &mut Session, id: Id) -> Value {
+        let all = run(s, "elements", json!({"category": "arealine"}));
+        let found = all["elements"].as_array().and_then(|a| a.iter().find(|e| e["id"] == json!(id)));
+        found.cloned().unwrap_or_else(|| panic!("no area line {id} in {all}"))
+    }
+
+    /// How many area lines there are.
+    fn lines_of(s: &Session) -> usize {
+        s.model.elements.iter().filter(|(_, e)| matches!(e, Element::AreaLine(_))).count()
+    }
+
+    /// The walls of [`house`], lines round it and an area in them.
+    fn measured(s: &mut Session) -> (Vec<Id>, Id) {
+        let walls = house(s);
+        run(s, "area_line", json!({"level": "Level 1", "walls": "exterior"}));
+        let a = id_of(&run(s, "area", json!({"level": "Level 1", "point": [2000, 2000], "name": "MAIN", "type": "Livable"})));
+        (walls, a)
+    }
+
+    #[test]
+    fn a_wall_taken_twice_has_one_line() {
+        let mut s = Session::new();
+        let (_, a) = measured(&mut s);
+        let was = m2(&get(&mut s, a));
+        let inside = ids_of(&run(&mut s, "wall", json!({"points": [[5000, 0], [5000, 8000]], "type": "Framed"})))[0];
+        run(&mut s, "area_line", json!({"level": "Level 1", "walls": [inside]}));
+        let (count, half) = (lines_of(&s), m2(&get(&mut s, a)));
+        assert!(half < was * 0.6, "{half} of {was}");
+        let again = run(&mut s, "area_line", json!({"level": "Level 1", "walls": [inside]}));
+        assert_eq!((again["ids"].clone(), again["already_there"].clone()), (json!([]), json!(1)), "{again}");
+        let again = run(&mut s, "area_line", json!({"level": "Level 1", "walls": "exterior"}));
+        assert_eq!((again["ids"].clone(), again["already_there"].clone()), (json!([]), json!(4)), "{again}");
+        assert!(again.get("refreshed").is_none() && again.get("removed").is_none(), "{again}");
+        assert_eq!(lines_of(&s), count);
+        near(m2(&get(&mut s, a)), half);
+    }
+
+    #[test]
+    fn a_wall_that_moved_warns_and_taking_the_walls_again_brings_the_area_up_to_date() {
+        for (by, grown) in [([0, 1000], 1000.0), ([0, -1500], -1500.0), ([0, 60], 60.0)] {
+            let mut s = Session::new();
+            let (walls, a) = measured(&mut s);
+            let (count, was) = (lines_of(&s), get(&mut s, a));
+            // The wall across the top, whichever it is.
+            let top = *walls
+                .iter()
+                .max_by(|a, b| {
+                    let y = |id: &Id| s.model.wall(*id).map_or(0.0, |w| w.start.1 + w.end.1);
+                    y(a).total_cmp(&y(b))
+                })
+                .unwrap();
+            run(&mut s, "move", json!({"ids": [top], "by": by}));
+            near(m2(&get(&mut s, a)), m2(&was));
+            let tied = s
+                .model
+                .elements
+                .iter()
+                .find(|(_, e)| matches!(e, Element::AreaLine(l) if l.picked.is_some_and(|p| s.model.elements.id(p.wall) == Some(top))));
+            let tied = *tied.unwrap().0;
+            assert_eq!(line(&mut s, tied)["on_wall"], json!(false), "{by:?}");
+            let plan = run(&mut s, "area_plan", json!({"level": "Level 1"}));
+            assert!(plan["warnings"].to_string().contains("off the walls"), "{plan}");
+            let sum = run(&mut s, "schedule", json!({"template": "area_summary"}));
+            assert!(sum["warnings"].to_string().contains("off the walls"), "{sum}");
+
+            let again = run(&mut s, "area_line", json!({"level": "Level 1", "walls": "exterior"}));
+            assert_eq!(again["ids"], json!([]), "{by:?} {again}");
+            assert!(ids_in(&again["refreshed"]).contains(&tied), "{by:?} {again}");
+            assert_eq!(lines_of(&s), count, "{by:?} {again}");
+            assert_eq!(line(&mut s, tied)["on_wall"], json!(true));
+            let now = get(&mut s, a);
+            let wide = (m2(&now) - m2(&was)) / (grown / 1000.0);
+            assert!((wide - 10.0).abs() < 0.3, "{by:?}: {} to {}", m2(&was), m2(&now));
+            // No line runs past the corners: round the loop is as long as the lines together.
+            let long: f64 =
+                s.model.elements.values().filter_map(|e| if let Element::AreaLine(l) = e { Some(l.curve.length()) } else { None }).sum();
+            assert!((long / 1000.0 - now["perimeter_m"].as_f64().unwrap()).abs() < 0.05, "{by:?}: {long} {now}");
+        }
+    }
+
+    #[test]
+    fn a_wall_between_house_and_garage_keeps_its_whole_line_when_the_outline_is_taken_again() {
+        let mut s = Session::new();
+        let (walls, a) = measured(&mut s);
+        // A shallower garage on the house's east side: the house's east wall is outside for part of its length.
+        for (from, to) in [([10000, 0], [16000, 0]), ([16000, 0], [16000, 5000]), ([16000, 5000], [10000, 5000])] {
+            run(&mut s, "wall", json!({"points": [from, to], "type": "Framed"}));
+        }
+        run(&mut s, "area_line", json!({"level": "Level 1", "walls": "exterior"}));
+        let g = id_of(&run(&mut s, "area", json!({"level": "Level 1", "point": [14000, 2000], "name": "GARAGE", "type": "Garage"})));
+        let (house_was, garage_was) = (m2(&get(&mut s, a)), get(&mut s, g));
+        assert_eq!(garage_was["enclosed"], json!(true), "{garage_was}");
+        let count = lines_of(&s);
+        let again = run(&mut s, "area_line", json!({"level": "Level 1", "walls": "exterior"}));
+        assert_eq!((again["ids"].clone(), lines_of(&s)), (json!([]), count), "{again}");
+        near(m2(&get(&mut s, a)), house_was);
+        near(m2(&get(&mut s, g)), m2(&garage_was));
+        // Moved, the wall between them moves the line for both, and what one gains the other loses.
+        let east = *walls
+            .iter()
+            .max_by(|a, b| {
+                let x = |id: &Id| s.model.wall(*id).map_or(0.0, |w| w.start.0 + w.end.0);
+                x(a).total_cmp(&x(b))
+            })
+            .unwrap();
+        run(&mut s, "area_line", json!({"level": "Level 1", "walls": [east]}));
+        assert_eq!(lines_of(&s), count, "the east wall's line is there already");
+        run(&mut s, "move", json!({"ids": [east], "by": [600, 0]}));
+        let again = run(&mut s, "area_line", json!({"level": "Level 1", "walls": "exterior"}));
+        assert_eq!((again["ids"].clone(), lines_of(&s)), (json!([]), count), "{again}");
+        let (house, garage) = (m2(&get(&mut s, a)), m2(&get(&mut s, g)));
+        assert!((house - house_was - 0.6 * DEEP).abs() < 0.1, "{house_was} to {house}");
+        assert!((m2(&garage_was) - garage - 0.6 * 5.0).abs() < 0.2, "{garage_was} to {garage}");
+    }
+
+    #[test]
+    fn a_round_walls_line_and_one_whose_type_changed_go_where_the_wall_is() {
+        let mut s = Session::new();
+        framed(&mut s);
+        for w in [[[0, 0], [6000, 0]], [[6000, 0], [6000, 5000]], [[0, 5000], [0, 0]]] {
+            run(&mut s, "wall", json!({"points": w, "type": "Framed"}));
+        }
+        let round = ids_of(&run(&mut s, "wall", json!({"points": [[6000, 5000], [0, 5000]], "arcs": [90], "type": "Framed"})))[0];
+        run(&mut s, "area_line", json!({"level": "Level 1", "walls": "exterior"}));
+        let a = id_of(&run(&mut s, "area", json!({"level": "Level 1", "point": [2000, 2000], "name": "MAIN", "type": "Livable"})));
+        let (count, was) = (lines_of(&s), m2(&get(&mut s, a)));
+        run(
+            &mut s,
+            "type",
+            json!({"category": "wall", "name": "Thick", "like": "Framed", "layers": [
+            {"function": "finish", "thickness": 10}, {"function": "structure", "thickness": 400}, {"function": "finish", "thickness": 13}]}),
+        );
+        run(&mut s, "modify", json!({"id": round, "type": "Thick"}));
+        let again = run(&mut s, "area_line", json!({"level": "Level 1", "walls": "exterior"}));
+        assert_eq!((again["ids"].clone(), lines_of(&s)), (json!([]), count), "{again}");
+        let now = m2(&get(&mut s, a));
+        assert!(now > was + 0.8 && now < was + 1.6, "{was} to {now}");
+        let all = run(&mut s, "elements", json!({"category": "arealine"}));
+        assert!(all["elements"].as_array().unwrap().iter().all(|l| l["on_wall"] != json!(false)), "{all}");
+    }
+
+    #[test]
+    fn an_area_line_shortened_along_its_wall_is_still_the_walls() {
+        let mut s = Session::new();
+        measured(&mut s);
+        let id = s.model.elements.iter().find(|(_, e)| matches!(e, Element::AreaLine(_))).map(|(id, _)| *id).unwrap();
+        let Some(Element::AreaLine(l)) = s.model.elements.get(id).cloned() else { panic!() };
+        let mid = l.curve.middle();
+        run(&mut s, "modify", json!({"id": id, "end": [mid.0, mid.1]}));
+        assert_eq!(line(&mut s, id)["on_wall"], json!(true));
+        run(&mut s, "modify", json!({"id": id, "end": [mid.0 + 700.0, mid.1 + 700.0]}));
+        assert!(line(&mut s, id).get("on_wall").is_none());
+    }
+
+    #[test]
+    fn a_type_of_another_set_and_a_tag_are_refused_and_a_wall_deleted_says_what_let_go() {
+        let mut s = Session::new();
+        let (walls, a) = measured(&mut s);
+        let e = fails(&mut s, "modify", json!({"id": a, "type": "Rentable"}));
+        assert!(e.contains("of area set `Rentable`, not `Gross Building`"), "{e}");
+        run(&mut s, "modify", json!({"id": a, "type": "Porch"}));
+        let e = fails(&mut s, "tag", json!({"ids": [a]}));
+        assert!(e.contains("takes no tag"), "{e}");
+        let e = fails(&mut s, "area_line", json!({"level": "Level 1", "points": [[0, 0], [0, 0]]}));
+        assert!(e.contains("no line to draw"), "{e}");
+        let gone = run(&mut s, "delete", json!({"ids": [walls[0]]}));
+        assert!(gone["warnings"].to_string().contains("1 area line"), "{gone}");
+    }
+
+    fn ids_in(v: &Value) -> Vec<Id> {
+        v.as_array().into_iter().flatten().map(|x| x.as_u64().unwrap() as Id).collect()
+    }
 }
