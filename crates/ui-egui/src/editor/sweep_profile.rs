@@ -65,7 +65,8 @@ fn label(family: &str, type_name: &str) -> String {
     format!("{family} : {type_name}")
 }
 
-/// Whether two profiles are the same but for the ids their parts were given.
+/// Whether two profiles are the same but for the ids their parts were given and how their numbers are written (a script's 20,
+/// the editor's 20.0).
 fn same(a: &Family, b: &Family) -> bool {
     fn bare(v: &mut Value) {
         match v {
@@ -76,6 +77,7 @@ fn same(a: &Family, b: &Family) -> bool {
                 o.values_mut().for_each(bare);
             }
             Value::Array(a) => a.iter_mut().for_each(bare),
+            Value::Number(n) => *v = n.as_f64().into(),
             _ => {}
         }
     }
@@ -86,6 +88,10 @@ fn same(a: &Family, b: &Family) -> bool {
     };
     a == b || plain(a) == plain(b)
 }
+
+/// The family's profile and the project's of its name as last compared, and whether they are the [`same`]: the lists ask on
+/// every frame.
+pub(crate) type Compared = std::cell::RefCell<BTreeMap<String, (Family, Family, bool)>>;
 
 /// `f`'s types, if it is a profile that has been drawn.
 fn types<'a>(name: &'a str, f: &'a Family) -> impl Iterator<Item = (String, String)> + 'a {
@@ -115,11 +121,24 @@ impl FamilyEditor {
                 .iter()
                 .filter(|(name, f)| f.is_profile() && name.as_str() != here)
                 .filter_map(|(name, f)| match nested::find(&self.nested, name) {
-                    Some(n) if same(&n.family, f) => None,
+                    Some(n) if self.same_profile(name, &n.family, f) => None,
                     n => Some((name, f, n.is_some())),
                 })
                 .flat_map(|(name, f, replaces)| types(name, f).map(move |(name, ty)| (name, ty, replaces)))
                 .collect(),
+        }
+    }
+
+    /// Whether profile `name`, the family's own `here`, is the `project`'s; compared again only once either has changed.
+    fn same_profile(&self, name: &str, here: &Family, project: &Family) -> bool {
+        let mut compared = self.compared.borrow_mut();
+        match compared.get(name) {
+            Some((a, b, answer)) if a == here && b == project => *answer,
+            _ => {
+                let answer = same(here, project);
+                compared.insert(name.to_string(), (here.clone(), project.clone(), answer));
+                answer
+            }
         }
     }
 
@@ -383,7 +402,8 @@ pub(super) fn list(ui: &mut Ui, (salt, width): (&str, f32), now: Option<&Profile
     });
     match name {
         Name::Label(id) => {
-            c.response.labelled_by(id);
+            // Cut to the palette's width, its name in full.
+            c.response.labelled_by(id).on_hover_text(&shown);
         }
         Name::Own(tip) => {
             let enabled = ui.is_enabled();
@@ -392,7 +412,8 @@ pub(super) fn list(ui: &mut Ui, (salt, width): (&str, f32), now: Option<&Profile
                 info.current_text_value = Some(shown.clone());
                 info
             });
-            c.response.on_hover_text(tip).on_disabled_hover_text(tip);
+            let full = if now.is_some() { format!("{shown}\n{tip}") } else { tip.to_string() };
+            c.response.on_hover_text(full).on_disabled_hover_text(tip);
         }
     }
     picked
