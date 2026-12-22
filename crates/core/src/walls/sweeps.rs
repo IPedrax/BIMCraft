@@ -721,7 +721,7 @@ fn vertical(m: &Model, w: &Wall, s: &WallSweep, regions: &[Region], path: Run, c
     let mut holes: Vec<(f64, f64)> = cuts
         .holes
         .iter()
-        .filter(|o| !o.voided)
+        .filter(|o| o.voided.is_none())
         .map(|o| o.hole)
         .filter(|h| origin_crosses(h.s0.min(h.s1), h.s0.max(h.s1), s.along, (s.along + wide0, s.along + wide1), false))
         .map(|h| (h.bottom, h.top))
@@ -790,14 +790,15 @@ pub(super) fn pieces(m: &Model, w: &Wall, path: Run, (origin, span): (f64, (f64,
         .iter()
         .filter_map(|o| {
             if !o.door {
-                return (!o.voided).then_some(o.hole);
+                return o.voided.is_none().then_some(o.hole);
             }
             // A door stops a baseboard whatever its sill: its hole counts down to the floor it opens onto (the highest level
             // at or under its bottom, never under the wall's foot), so one high in a tall wall leaves the floors below alone.
-            // A door with voids of its own keeps that strip under its sill; the voids cut the rest.
+            // A door with voids of its own keeps that strip up to where they begin, over its sill or a threshold; they cut
+            // the rest. It laps them by a hair, so no origin falls between the two.
             let h = o.hole;
             let floor = levels.iter().copied().filter(|z| *z <= h.bottom + OPENING_EDGE).fold(foot, f64::max);
-            Some(super::Hole { bottom: h.bottom.min(floor), top: if o.voided { h.bottom } else { h.top }, ..h })
+            Some(super::Hole { bottom: h.bottom.min(floor), top: o.voided.map_or(h.top, |from| from + 3.0 * OPENING_EDGE), ..h })
         })
         .filter(|h| origin_crosses(h.bottom, h.top, origin, span, true))
         .map(|h| {
