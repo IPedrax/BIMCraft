@@ -92,7 +92,11 @@ enum Contour {
 impl BimApp {
     /// Begin a contour from nothing (or, for a Framing System, on the one it redraws): Boundary Line at once.
     pub(crate) fn begin_contour(&mut self, target: ContourTarget) {
+        // A height an eave gave was that soffit's own; one typed is kept for the next.
         self.soffit_typed = false;
+        if self.soffit_eave.take().is_some() {
+            self.soffit_offset = self.session.model.units.length(0.0);
+        }
         self.start_sketch(Of::Contour(ContourDraft::new(target)), Vec::new());
     }
 
@@ -234,7 +238,15 @@ impl BimApp {
         let hosts: Vec<_> = sk.lines.iter().filter_map(|l| sk.hosts.get(&l.guid).cloned()).collect();
         let m = &self.session.model;
         if let Some(z) = bimcraft_core::soffit::eave_offset(m, m.guid(level), &hosts) {
-            self.soffit_offset = m.units.length(z);
+            let shown = m.units.length(z);
+            // Eaves at two heights: the first has it, and the one just picked says so.
+            if let Some(other) = hosts.last().and_then(|k| bimcraft_core::soffit::eave_offset(m, m.guid(level), std::slice::from_ref(k)))
+                && (other - z).abs() > 1.0
+            {
+                let text = tf("This eave is at {}; the soffit stays at the first eave picked, {}.", &[&m.units.length(other), &shown]);
+                self.status = Status { text, error: false, folders: Vec::new() };
+            }
+            self.soffit_offset = shown;
             self.soffit_eave = Some(z);
         }
     }
