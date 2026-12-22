@@ -3372,7 +3372,7 @@ impl BimApp {
         // What the pointer is over and what a click picks, in the picture on screen: the connectors' symbols first.
         let marks = ed.connector_marks();
         let pickable_marks =
-            (!ed.selecting.pins).then(|| marks.iter().cloned().filter(|m| !ed.is_pinned(Picked::Connector(m.index))).collect::<Vec<_>>());
+            (!ed.selecting.pins).then(|| marks.iter().filter(|m| !ed.is_pinned(Picked::Connector(m.index))).cloned().collect::<Vec<_>>());
         let pick_connector = |p| super::connector_marks::pick(pickable_marks.as_deref().unwrap_or(&marks), &project, p);
         // A Modify tool in hand: a click is a point of its, on the work plane, and selects nothing.
         let mut tool_click = None;

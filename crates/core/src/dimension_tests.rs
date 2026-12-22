@@ -161,7 +161,7 @@ fn a_narrow_dimension_moves_its_number_past_the_outer_witness_line() {
     let wide = id_of(&run(&mut s, "dimension", json!({"refs": [{"id": a}, {"id": c}], "at": [1500, -500]})));
     // Where the number stands along the dimension line, mm from its `at`: past the outer witness line when it doesn't fit.
     let along = |s: &Session, id: Id| {
-        let Some(Element::Dimension(d)) = s.model.elements.get(id) else { panic!("no dimension {id}") };
+        let Some(crate::model::Element::Dimension(d)) = s.model.elements.get(id) else { panic!("no dimension {id}") };
         let (n, _) = s.model.crossings(d);
         crate::render::dimension_text_places(&s.model, d).first().map(|p| (p.at - d.at).dot(n))
     };
