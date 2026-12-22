@@ -1192,3 +1192,27 @@ fn a_baseboard_always_stops_at_a_door_whatever_its_sill_and_a_window_keeps_the_o
     assert!(!at(&mut s, h.bottom - 200.0), "under the window's sill: runs on over it");
     assert!(at(&mut s, h.bottom + 100.0), "through the window: stopped");
 }
+
+#[test]
+fn a_door_high_in_a_tall_wall_counts_down_only_to_its_own_floor() {
+    let mut s = Session::new();
+    band(&mut s);
+    // A new project's levels stand at 0 and 3000.
+    assert!(s.model.levels().iter().any(|(_, l)| (l.elevation - 3000.0).abs() < 1e-6));
+    let w = run(&mut s, "wall", json!({"points": [[0, 0], [5000, 0]], "height": 6000}))["ids"][0].as_u64().unwrap() as Id;
+    let door = run(&mut s, "door", json!({"wall": w, "offset": 2500, "sill": 3000}))["id"].as_u64().unwrap();
+    let h = hole_of(&s, w, door);
+    assert!((h.bottom - 3000.0).abs() < 1e-6, "{}", h.bottom);
+    let count = |s: &mut Session, height: f64| {
+        run(s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "height": height}));
+        let n = crate::walls::sweeps::built(&s.model, w, None).len();
+        run(s, "wall_sweep_remove", json!({"wall": w, "sweep": 0}));
+        n
+    };
+    // A water table at 300 and the lower floor's baseboard stay whole under the upper door.
+    assert_eq!(count(&mut s, 300.0), 1, "the water table");
+    assert_eq!(count(&mut s, 0.0), 1, "the lower floor's baseboard");
+    // The upper floor's baseboard stops at it.
+    assert_eq!(count(&mut s, 3000.0), 2, "the upper floor's baseboard");
+    assert_eq!(count(&mut s, 3020.0), 2, "a baseboard just over the upper floor");
+}

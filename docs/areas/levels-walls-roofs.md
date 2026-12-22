@@ -123,7 +123,8 @@ through stops it, as Revit's Cut by Inserts: the sweep is built as a piece each 
 rest of the profile (a hanging piece, a second loop) crosses the hole (`sweeps::origin_crosses`). The origin must run more
 than `sweeps::OPENING_EDGE` (0.15 mm) inside the hole: set on its head, or a rounding error under it, the sweep runs on
 whole. On the bottom edge it is cut when the profile stands up into the hole from there. A door's hole counts down to the
-foot of the wall, whatever the door's sill, so a baseboard always stops at a door. A free end, one at the wall's start or end that
+floor it opens onto (the highest level at or under its bottom, never under the wall's foot), whatever the door's sill, so a
+baseboard always stops at a door, and a door high in a tall wall leaves the sweeps of the floors under it whole. A free end, one at the wall's start or end that
 mitres with no other sweep, or a jamb, may return into the wall instead, as Revit's Modify Returns (`WallSweep::returns`,
 `wall_sweep_returns`): the run stops short by the profile's depth (its greatest x) and a wedge of no length, mitred at 45°,
 turns the profile back to the face, so the return stays within the end. A return turns in at its angle (`SweepReturns::angles`, 90° unless set; `angle` on `wall_sweep_returns` sets the ends
