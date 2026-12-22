@@ -62,8 +62,9 @@ impl BimApp {
             return;
         }
         let cam = self.orbit.camera;
+        let type_name = self.gutter_type().unwrap_or_else(|| FIRST_TYPE.into());
         self.orbit.gutter = at.zip(cam).and_then(|(at, cam)| {
-            let (roof, edge, on, corner) = gutter::host_at(base, &cam, at, REACH, &|_| true)?;
+            let (roof, edge, on, corner) = gutter::host_for(base, &cam, at, REACH, &|_| true, &type_name, self.gutter_current)?;
             self.gutter_aim(base, roof, edge, on, corner)
         });
         if self.orbit.gutter.as_ref().map(|a| a.line) != self.orbit.gutter_fresh {

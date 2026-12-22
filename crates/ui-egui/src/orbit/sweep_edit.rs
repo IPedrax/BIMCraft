@@ -513,24 +513,69 @@ impl BimApp {
     }
 }
 
-/// A sweep's triangles laid over the picture in `tint`, as one mesh: only those wholly on screen or near it (a corner behind the
-/// eye projects far off, or not at all), and no more than a wall's sweeps may make, so the overlay stays a small draw.
+/// How many times [`paint_tris`] halves a triangle that runs out of the picture, and the most pieces it draws in all.
+const HALVINGS: u8 = 14;
+const MAX_PIECES: usize = 4 * sweeps::MAX_SWEEP_TRIANGLES;
+/// The most pieces it looks at of one triangle.
+const MAX_LOOKS: usize = 512;
+
+/// A sweep's triangles laid over the picture in `tint`, as one mesh: only what is on screen or near it (a corner behind the
+/// eye projects far off, or not at all), and no more than a wall's sweeps may make, so the overlay stays a small draw. A
+/// triangle as long as its eave, seen close, runs far out of the picture: it is halved until the pieces in it are found.
 pub(super) fn paint_tris(p: &egui::Painter, tris: &[[P3; 3]], screen: &dyn Fn(P3) -> Pos2, tint: Color32) {
     let near = p.clip_rect().expand(p.clip_rect().size().max_elem().max(1.0) * 4.0);
     let mut mesh = egui::Mesh::default();
+    let mut left: Vec<([P3; 3], u8)> = Vec::new();
     for t in tris.iter().take(sweeps::MAX_SWEEP_TRIANGLES) {
-        let q = t.map(screen);
-        if q.iter().all(|v| v.is_finite() && near.contains(*v)) {
-            let base = mesh.vertices.len() as u32;
-            for v in q {
-                mesh.colored_vertex(v, tint);
+        left.push((*t, 0));
+        let mut looks = 0;
+        while let Some((t, halved)) = left.pop().filter(|_| looks < MAX_LOOKS) {
+            looks += 1;
+            let q = t.map(screen);
+            let finite = q.iter().all(|v| v.is_finite());
+            if finite && q.iter().all(|v| near.contains(*v)) {
+                if mesh.vertices.len() / 3 >= MAX_PIECES {
+                    break;
+                }
+                let base = mesh.vertices.len() as u32;
+                for v in q {
+                    mesh.colored_vertex(v, tint);
+                }
+                mesh.add_triangle(base, base + 1, base + 2);
+                continue;
             }
-            mesh.add_triangle(base, base + 1, base + 2);
+            // Wholly behind the eye, or to one side of the picture: nothing of it shows.
+            let beside = q.iter().all(|v| !v.is_finite())
+                || finite
+                    && (q.iter().all(|v| v.x < near.left())
+                        || q.iter().all(|v| v.x > near.right())
+                        || q.iter().all(|v| v.y < near.top())
+                        || q.iter().all(|v| v.y > near.bottom()));
+            if halved < HALVINGS && !beside {
+                left.extend(halves(t).map(|half| (half, halved + 1)));
+            }
         }
+        left.clear();
     }
     if !mesh.is_empty() {
         p.add(egui::Shape::mesh(mesh));
     }
+}
+
+/// Triangle `t` cut in two across the middle of its longest side.
+fn halves(t: [P3; 3]) -> [[P3; 3]; 2] {
+    let side = |a: P3, b: P3| (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f64>();
+    let [a, b, c] = t;
+    let (ab, bc, ca) = (side(a, b), side(b, c), side(c, a));
+    let (a, b, c) = if ab >= bc && ab >= ca {
+        (a, b, c)
+    } else if bc >= ca {
+        (b, c, a)
+    } else {
+        (c, a, b)
+    };
+    let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, (a[2] + b[2]) / 2.0];
+    [[a, mid, c], [mid, b, c]]
 }
 
 /// What the Wall Sweeps palette shows for a profile family's type: Revit's "Family : Type".
@@ -672,5 +717,26 @@ impl BimApp {
             }
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_triangle_running_far_out_of_the_picture_is_painted_where_it_crosses_it() {
+        // An eave seen close: 100 px high and a million long, with the picture somewhere along it.
+        let tris = [[[-300_000.0, 0.0, 0.0], [700_000.0, 0.0, 0.0], [700_000.0, 100.0, 0.0]]];
+        let ctx = egui::Context::default();
+        let picture = egui::Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0));
+        let mut out = ctx.run_ui(egui::RawInput { screen_rect: Some(picture), ..Default::default() }, |ui| {
+            let p = ui.ctx().layer_painter(egui::LayerId::background());
+            paint_tris(&p, &tris, &|q| Pos2::new(q[0] as f32, q[1] as f32 + 300.0), Color32::RED);
+        });
+        out.textures_delta.clear();
+        let drawn = out.shapes.iter().fold(egui::Rect::NOTHING, |r, s| r.union(s.shape.visual_bounding_rect()));
+        assert!(drawn.left() <= 0.0 && drawn.right() >= 800.0, "across the picture: {drawn:?}");
+        assert!(drawn.width() < 20_000.0 && drawn.top() >= 299.0 && drawn.bottom() <= 401.0, "and not far past it: {drawn:?}");
     }
 }
