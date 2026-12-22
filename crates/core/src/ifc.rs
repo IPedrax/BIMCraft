@@ -125,6 +125,11 @@ const RAILING_PART: u64 = 104;
 const RAILING_PARTS: u64 = 105;
 const RAILING_PART_MATERIALS: u64 = 106;
 const JOINS: u64 = 107;
+/// A routed run's end or a component's connector (`routing::exchange`), the ports nested in each product, and each pair
+/// of them joined.
+const PORT: u64 = 111;
+const PORT_NESTS: u64 = 112;
+const PORT_JOINS: u64 = 113;
 
 /// Site footprint metadata in curve order: Names, Guids and Levels (native GUIDs).
 pub const PROPERTY_LINES: &str = "BIMCraft_PropertyLines";
@@ -548,6 +553,46 @@ pub fn expand(text: &str) -> Option<u128> {
 }
 
 /// A GUID's 128 bits folded to 64, to seed what an element writes beside itself.
+/// The model's ports written into `w` (`routing::exchange`): each an `IfcDistributionPort` placed over its owner's storey,
+/// its z axis the way out of its owner, nested in its owner's product; two joined an `IfcRelConnectsPorts`. A port whose owner
+/// was not written (`products`) is left out, and so is a pair with one.
+fn ports(w: &mut Step, m: &Model, products: &BTreeMap<Id, u64>, storeys: &BTreeMap<Guid, (u64, u64)>) {
+    use crate::routing::exchange;
+    let ports = exchange::ports(m);
+    let key = |p: &exchange::Port| (p.owner << 16) ^ (p.index as u64 & 0xffff);
+    let mut ents: Vec<Option<u64>> = Vec::with_capacity(ports.len());
+    let mut nested: BTreeMap<Id, Vec<u64>> = BTreeMap::new();
+    for p in &ports {
+        let (true, Some(&(_, storey))) = (products.contains_key(&p.owner), storeys.get(&p.level)) else {
+            ents.push(None);
+            continue;
+        };
+        // Any x square to the way out.
+        let across = if p.out[2].abs() < 0.9 { [0.0, 0.0, 1.0] } else { [1.0, 0.0, 0.0] };
+        let x = crate::view3d::unit(crate::view3d::cross(across, p.out));
+        let at = w.place_tilted(storey, (p.at[0], p.at[1], p.at[2] - m.elevation(p.level)), p.out, x);
+        let ent = w.add(format!(
+            "IFCDISTRIBUTIONPORT({},$,'Port {}',$,$,#{at},$,{},{},{})",
+            w.guid(PORT, key(p)),
+            p.index + 1,
+            exchange::ifc_flow(p.flow),
+            exchange::ifc_port_type(p.carrier),
+            exchange::ifc_system(p.domain.as_deref())
+        ));
+        nested.entry(p.owner).or_default().push(ent);
+        ents.push(Some(ent));
+    }
+    for (owner, list) in &nested {
+        let Some(product) = products.get(owner) else { continue };
+        w.add(format!("IFCRELNESTS({},$,$,$,#{product},({}))", w.guid(PORT_NESTS, *owner), refs(list)));
+    }
+    for (i, j) in exchange::joined(&ports) {
+        let (Some(Some(a)), Some(Some(b))) = (ents.get(i), ents.get(j)) else { continue };
+        let pair = key(&ports[i]).wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ key(&ports[j]);
+        w.add(format!("IFCRELCONNECTSPORTS({},$,$,$,#{a},#{b},$)", w.guid(PORT_JOINS, pair)));
+    }
+}
+
 fn fold(g: Guid) -> u64 {
     let v = g.as_u128();
     (v >> 64) as u64 ^ v as u64
@@ -3338,6 +3383,9 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         let system = w.add(format!("IFCSYSTEM({},$,{},$,$)", w.guid(SYSTEMS, key), s(name)));
         w.add(format!("IFCRELASSIGNSTOGROUP({},$,$,$,({}),$,#{system})", w.guid(SYSTEM_MEMBERS, key), refs(members)));
     }
+    // Each routed run's ends and each component's connectors of a carrier are ports nested in their product, and two that meet
+    // are joined (`routing::exchange`): IFC4's IfcDistributionPort, IfcRelNests and IfcRelConnectsPorts.
+    ports(&mut w, m, &products, &storeys);
     // A distribution system is an IfcDistributionSystem, electrical, its boards assigned to it and the building it serves.
     let mut distribution_entity: BTreeMap<&str, u64> = BTreeMap::new();
     for (name, members) in &distribution {

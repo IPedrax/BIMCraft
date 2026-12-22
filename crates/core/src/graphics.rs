@@ -231,6 +231,21 @@ pub const SUBCATEGORIES: &[Sub] = &[
     Sub { key: "railingpanel", parent: "railing", name: ui_msg!("Panels"), off: false },
     // A sloped pipe's arrow down its fall and its slope in per cent (Revit's Spot Slope on a drain), in plans.
     Sub { key: "pipeslope", parent: "pipe", name: ui_msg!("Slope Arrows"), off: false },
+    // A pipe's, duct's, cable tray's or conduit's centre line in plan where it draws both sides, hidden unless a view shows
+    // it; the mark of one standing up or down where it leaves the plan (`routing::display`); and a fitting's single-line
+    // symbol where its runs are drawn as one line.
+    Sub { key: "pipecenterline", parent: "pipe", name: ui_msg!("Center Line"), off: true },
+    Sub { key: "piperisedrop", parent: "pipe", name: ui_msg!("Rise / Drop"), off: false },
+    Sub { key: "ductcenterline", parent: "duct", name: ui_msg!("Center Line"), off: true },
+    Sub { key: "ductrisedrop", parent: "duct", name: ui_msg!("Rise / Drop"), off: false },
+    Sub { key: "cabletraycenterline", parent: "cabletray", name: ui_msg!("Center Line"), off: true },
+    Sub { key: "cabletrayrisedrop", parent: "cabletray", name: ui_msg!("Rise / Drop"), off: false },
+    Sub { key: "conduitcenterline", parent: "conduit", name: ui_msg!("Center Line"), off: true },
+    Sub { key: "conduitrisedrop", parent: "conduit", name: ui_msg!("Rise / Drop"), off: false },
+    Sub { key: "pipefittingsymbol", parent: "pipefitting", name: ui_msg!("Single-Line Symbols"), off: false },
+    Sub { key: "ductfittingsymbol", parent: "ductfitting", name: ui_msg!("Single-Line Symbols"), off: false },
+    Sub { key: "cabletrayfittingsymbol", parent: "cabletrayfitting", name: ui_msg!("Single-Line Symbols"), off: false },
+    Sub { key: "conduitfittingsymbol", parent: "conduitfitting", name: ui_msg!("Single-Line Symbols"), off: false },
     Sub { key: "curtainpanel", parent: "wall", name: ui_msg!("Curtain Panels"), off: false },
     Sub { key: "mullion", parent: "wall", name: ui_msg!("Mullions"), off: false },
 ];
@@ -801,6 +816,10 @@ pub struct Graphics {
     /// Where stormwater runs on the ground, drawn in this view: arrows down the slope, valleys, low points.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flow: Option<crate::site::flow::Shown>,
+    /// How it draws a pipe, duct, tray or conduit passing under another in plan: broken (none: so), dashed or drawn
+    /// through (Revit's Show Hidden Lines for MEP).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mep_hidden: Option<crate::routing::display::Hidden>,
 }
 
 /// Which north a plan has up, as Revit's view Orientation: Project North (the model's y), or True North (the active

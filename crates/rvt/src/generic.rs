@@ -878,7 +878,9 @@ fn boxes(
                 panel: None,
                 void_cuts: Vec::new(),
                 face_paint: Vec::new(),
-                fitting: None,
+                // A Revit fitting comes in as one placed by hand (its connectors not read): the solver leaves it and its joints
+                // alone, and schedules list it with its carrier's fittings.
+                fitting: kind.fitting_of().map(|_| bimcraft_core::routing::FittingOf::default()),
             })
         })();
         match built {

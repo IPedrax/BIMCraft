@@ -127,6 +127,12 @@ The core caches what it works out from the model and keeps the whole computation
   `routing/slope.rs` a pipe's fall, the least-slope check and `slope`'s re-grading; `routing/sizing.rs` a system's pipes as a
   tree from its start, sized by `water_size`, `drain_size`, `vent_size` and `storm_size` given `system`, and `apply`.
   `commands/pipe_layer.rs`: `slope` and those commands' system mode.
+- Drawing and exchange ([routing](../../docs/areas/routing.md#in-plan-one-line-or-two-rises-and-drops-crossings)):
+  `routing/display.rs` single or double line by detail level, rise and drop (`leaves`), the project's `routing_settings`
+  (`Model::routing_settings`) and where a lower run breaks (`split`, `band`, `crossing`), drawn by `render::routed_runs`;
+  `routing/exchange.rs` the model's ports and which are joined, written by `ifc::ports` and read back into a fitting's `joins`
+  by `import.rs`; `routing::fitting::described` a fitting's Part, Size, Angle, System and Carrier for schedules (by carrier:
+  `pipefitting`…). `commands/routing_display.rs`: `routing_settings`.
 - `rooms.rs`: rooms' boundaries, each level's found once for the model, its plan kept with `derived`. `shared.rs`: copy-on-write
   geometry definitions and allocation identities.
 - `ids/revisions.rs`: runtime revision columns. `bounds.rs`: byte-budgeted conservative primitive bounds. `family/bounds.rs`:

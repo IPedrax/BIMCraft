@@ -8,7 +8,9 @@
 //! The area: `docs/areas/routing.md`.
 
 pub mod contract;
+pub mod display;
 pub mod dwv;
+pub mod exchange;
 pub mod fitting;
 pub mod graph;
 pub mod ports;
@@ -21,6 +23,10 @@ pub mod starters;
 
 #[cfg(test)]
 mod contract_tests;
+#[cfg(test)]
+mod display_tests;
+#[cfg(test)]
+mod exchange_tests;
 #[cfg(test)]
 mod pipe_layer_tests;
 #[cfg(test)]

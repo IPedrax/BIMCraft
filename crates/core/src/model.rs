@@ -6430,6 +6430,9 @@ pub struct Model {
     /// its panel schedule on top of each circuit's own; a classification with none counts whole.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub demand_factors: BTreeMap<String, f64>,
+    /// How its plans mark a run rising or dropping and break one passing under another (`routing_settings`).
+    #[serde(default, skip_serializing_if = "crate::routing::display::RoutingSettings::is_default")]
+    pub routing_settings: crate::routing::display::RoutingSettings,
     /// Where it stands in the world: its Project Base Point, its Survey Point and its locations.
     #[serde(default, skip_serializing_if = "crate::coordinates::Coordinates::is_default")]
     pub coordinates: crate::coordinates::Coordinates,
@@ -7043,6 +7046,7 @@ impl Model {
             georeference: None,
             spatial_guids: Default::default(),
             demand_factors: BTreeMap::new(),
+            routing_settings: Default::default(),
             coordinates: crate::coordinates::Coordinates::named(language.word(crate::coordinates::INTERNAL)),
             elements: Elements::new(),
             library: crate::library::Library::default(),
@@ -13693,6 +13697,7 @@ impl Model {
         // the elements.
         crate::electrical::check_circuits(self)?;
         crate::electrical::check_demand_factors(self)?;
+        self.routing_settings.check()?;
         // A section's or an elevation's number is unique among its kind, so a change to either is held to all of them; the
         // pass reads numbers only, not the whole model.
         if changed.iter().any(|id| {
@@ -15992,6 +15997,7 @@ impl Model {
             spatial_guids,
             pinned,
             demand_factors,
+            routing_settings,
             coordinates,
             classification,
             elements: _,
@@ -16062,6 +16068,7 @@ impl Model {
             && *spatial_guids == o.spatial_guids
             && *pinned == o.pinned
             && *demand_factors == o.demand_factors
+            && *routing_settings == o.routing_settings
             && *coordinates == o.coordinates
             && *classification == o.classification
             && *library == o.library

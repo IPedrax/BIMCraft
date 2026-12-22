@@ -363,3 +363,83 @@ Each replies `pipes`, a row for each (its id, what it carries, the size found), 
 pipe's `size` where its type's preference lists it (`applied`; `not_applied` with why: a type without a routing preference
 is its own size); the solver's step after the command resizes the fittings, and one undo takes both back. The sizing
 commands are undoable for that, and change nothing without `apply`.
+
+## In plan: one line or two, rises and drops, crossings
+
+How pipes, ducts, cable trays and conduits read in plan (R-5, `routing/display.rs`, drawn by `render::routed_runs`):
+
+| | Coarse | Medium | Fine |
+|---|---|---|---|
+| Pipe, conduit | one line (its centre) | one line | both sides |
+| Duct, cable tray | one line | both sides | both sides |
+
+- **One line** is the run's centre line cut back to its fittings; **both sides** its outline, as before. Dashed over the cut
+  plane. A routed run is drawn by the plan's own pass, apart from the walls' and beams' seen and overhead outlines; one
+  the cut plane passes through and draws double is filled with the cut outlines.
+- **Fittings.** A fitting whose runs are one line draws its single-line symbol (an elbow's arc, a tee's ticked centre lines,
+  a transition's triangle, a cap's bar), in its category's subcategory Single-Line Symbols (`pipefittingsymbol`,
+  `ductfittingsymbol`, `cabletrayfittingsymbol`, `conduitfittingsymbol`), and none of its body; where they are both sides, its
+  body's outline and no symbol. The built-ins' symbols' visibility by detail level is the same table.
+- **Centre lines.** Where a run draws both sides, its centre line is in its subcategory Center Line (`pipecenterline` and so
+  on), hidden unless a view shows it.
+- **Rise and drop.** A standing run whose foot is in the plan (from the view depth to the cut) and which goes up through the
+  cut **rises**; one whose top is in the plan and which goes down past the view depth **drops**
+  (`display::leaves`). The project's Rise/Drop setting (`routing_settings {rise_drop}`) draws a round run's circle with a dot
+  where it rises and a cross where it drops, a rectangular one's box with one diagonal or two (`standard`), the circle or
+  box alone (`outline`), or nothing (`none`), in the run's subcategory Rise / Drop (`piperisedrop`…). A mark is never smaller
+  than `symbol` mm on paper (2.5). One passing through both ways, or standing wholly in the plan, is drawn as it is: its
+  outline, or at one line a circle of the symbol's size.
+- **Crossings.** Where one run passes under another in plan (their lines cross away from their ends, the lower's centre more
+  than a millimetre under the upper's), the lower one is broken either side of the upper one's outline (its line where it is
+  one line) by the project's `routing_settings {gap}`, 1.5 mm on paper. A view's `graphics {mep_hidden}` makes it dashed
+  there (`dashed`) or drawn through (`none`); `gap` is the default, as Revit's MEP disciplines show hidden lines. The runs that
+  may pass over are every routed run the plan sees, swept by their plan boxes, so a plan of thousands of pipes compares
+  only those that overlap.
+- **Sections** cut a fitting as any family form (every fitting category is cut) and a run at its cut ends: the 3D solids
+  sections are made of are cut back already (R-4).
+
+`routing_settings` is stored on the model (`Model::routing_settings`, left out of a file while it is the default); an older
+build that doesn't know it lists it as left out and draws the defaults. A view's `mep_hidden` is its graphics', likewise.
+
+A ladder tray's rungs at Fine are left for later.
+
+## Schedules of runs and fittings
+
+- A pipe's, duct's, tray's or conduit's **Length** is its cut length, between the connectors of the fittings at its ends
+  (`element_json`'s `length`); **Centre Line Length** is its line from joint to joint, what Length was before R-4. `Width`,
+  `Depth` and `Diameter` are its own size's section (`Model::run_section`), no longer its type's.
+- **Fittings are scheduled by carrier**, `pipefitting`, `ductfitting`, `cabletrayfitting` and `conduitfitting`, as Revit
+  schedules Pipe Fittings apart from Duct Fittings: the components of that fitting category, by their family's. One schedule
+  per carrier keeps each one's fields and filters its own, and the categories are the ones Visibility/Graphics and Object
+  Styles already name. Their fields (`routing::fitting::described`, also in `element_json`):
+  - **Part**, Elbow, Tee, Wye, Cross, Transition, Union, Cap or Tap, in the project's language;
+  - **Size**, each connector's run's nominal size in order, once where all are one: `50 mm`, `400x200`, `75–50 mm`;
+  - **Angle**, degrees, where its contract has an angle parameter;
+  - **System**, of the first run it joins that has one; and **Carrier**.
+- `quantities` counts concrete members only; a pipe's length is its schedule's.
+
+## Exchange: ports
+
+**IFC out** (`routing/exchange.rs`, written by `ifc::ports`). Each routed run's two ends, where it is drawn (cut back to its
+fittings), and each component's connector of a carrier are an `IfcDistributionPort`, placed over its owner's storey with
+its z axis the way out of its owner, nested in its product with one `IfcRelNests` each:
+- `FlowDirection`: a run's start is a SINK and its end a SOURCE (the drawing's way, a drain's downhill); a connector's from its
+  `flow`;
+- `PredefinedType`: PIPE, DUCT, or CABLECARRIER for a tray's or a conduit's (IFC4's `IfcDistributionPortTypeEnum` has
+  CABLECARRIER for the carriers, CABLE for the cables);
+- `SystemType`: from what it carries, its run's system's classification or its connector's domain (cold DOMESTICCOLDWATER,
+  waste SEWAGE, supply air VENTILATION, power ELECTRICAL…; `exchange::ifc_system`).
+
+Two ports of one carrier and of different products within a millimetre are joined by one `IfcRelConnectsPorts`: a fitting's
+connector and its run's cut end, two runs at a mitre, a fixture's connector and the run that ends on it. Fittings carry their
+part's predefined type (R-2).
+
+**IFC in** (`import.rs`). The ports each product nests (`IfcRelNests`, or IFC2x3's `IfcRelConnectsPortToElement`) and the
+pairs the file joins are read. A fitting read (a component of a fitting category) gets `fitting` with `auto` false: the
+solver leaves it and its joints alone; its `joins` are, port by port, the run its partner port is of. Its family, where it has
+no connectors, takes one at each port of its first fitting, in the family's axes, so the network and the graph see it. A
+fitting of a known class is still read as its shape; matching it to a built-in family whose take-off fits its ports is left
+for later.
+
+**Revit** (`crates/rvt`): pipe, duct, tray and conduit fittings come in as their categories with `fitting` (`auto` false) and
+their shape, their connectors not read.

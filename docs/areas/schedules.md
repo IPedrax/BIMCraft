@@ -65,6 +65,13 @@ activates the schedule and picks the row. Ctrl adds, Shift removes, as on the ca
 ground, outside its table, drops the pick as Escape does, and the Properties palette shows the schedule again. A schedule
 placed on a sheet is a picture and is opened by a double click, as before.
 
+## Pipes, ducts, trays and conduits, and their fittings
+
+A routed run's **Length** is its cut length, between the connectors of the fittings at its ends, since fittings are placed at
+joints (routing R-4); **Centre Line Length** is its line from joint to joint, what Length was before. Fittings are scheduled
+by carrier (`pipefitting`, `ductfitting`, `cabletrayfitting`, `conduitfitting`) with their Part, Size, Angle, System and
+Carrier: [routing](routing.md#schedules-of-runs-and-fittings).
+
 ## The same numbers as Revit
 
 `crosscheck.rs` holds the numbers schedules show against Revit's ([tools/revit-crosscheck](../../tools/revit-crosscheck/README.md)):
