@@ -96,6 +96,57 @@ fn hint(ui: &mut Ui, text: &str) {
     ui.add(egui::Label::new(RichText::new(t(text)).small().color(pal().muted)).wrap());
 }
 
+/// How a railing's balusters are spaced: one choice, for what the type holds as `per_tread` and `single`, which never go
+/// together.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum SpaceBy {
+    Distance,
+    PerTread,
+    One,
+}
+
+/// What balusters are given when they are first spaced per tread, or by a distance they have none of, mm.
+const PER_TREAD: u32 = 2;
+const SPACING: f64 = 120.0;
+
+impl SpaceBy {
+    fn of(p: &PostPart) -> SpaceBy {
+        match p {
+            _ if p.single => SpaceBy::One,
+            _ if p.per_tread > 0 => SpaceBy::PerTread,
+            _ => SpaceBy::Distance,
+        }
+    }
+
+    fn set(self, p: &mut PostPart) {
+        p.single = self == SpaceBy::One;
+        p.per_tread = if self == SpaceBy::PerTread { p.per_tread.max(PER_TREAD) } else { 0 };
+        if self != SpaceBy::One && p.spacing <= 0.0 {
+            p.spacing = SPACING;
+        }
+    }
+
+    fn all() -> [(SpaceBy, String); 3] {
+        [
+            (SpaceBy::Distance, t(msg!("Distance")).to_string()),
+            (SpaceBy::PerTread, t(msg!("Number per tread")).to_string()),
+            (SpaceBy::One, t(msg!("One in each bay")).to_string()),
+        ]
+    }
+
+    fn about(self) -> &'static str {
+        match self {
+            SpaceBy::Distance => msg!(
+                "Balusters fill each bay, from one post to the next. Spread evenly keeps them no more than this far apart. The other choices keep them exactly this far apart from the start, the centre or the end of the bay, moved by the pattern offset."
+            ),
+            SpaceBy::PerTread => msg!(
+                "Every tread has this many balusters, evenly along the flight. On landings and level runs they are spread evenly, no more than the space between apart."
+            ),
+            SpaceBy::One => msg!("Places a single baluster in each bay. Add several, each with its own place, to build a pattern."),
+        }
+    }
+}
+
 impl RailingEditor {
     pub(crate) fn new(m: &Model, name: &str) -> Option<RailingEditor> {
         let t = m.types.railing.get(name)?;
@@ -379,6 +430,10 @@ impl RailingEditor {
                     if post || !another_post {
                         row(ui, msg!("Kind"), |ui| pick(ui, "post-kind", &mut q.kind, &kinds));
                     }
+                    // A post is no row of balusters: neither way of spacing one is a post's.
+                    if q.kind == PostKind::Post {
+                        (q.per_tread, q.single) = (0, false);
+                    }
                 });
                 hint(ui, msg!("A post always stands on the floor or the stair. A baluster can also stand on a rail."));
                 section(ui, msg!("Shape"), |ui| {
@@ -404,13 +459,13 @@ impl RailingEditor {
                     );
                 }
                 if q.kind == PostKind::Post {
-                    let others: Vec<(Option<RailProfile>, String)> = std::iter::once((None, t("As the others").to_string()))
+                    let others: Vec<(Option<RailProfile>, String)> = std::iter::once((None, t("Same as posts").to_string()))
                         .chain(uprights.iter().filter(|((_, f), _)| f.is_some()).map(|((_, f), label)| (f.clone(), label.clone())))
                         .collect();
                     if others.len() > 1 {
-                        section(ui, msg!("Shape at the ends"), |ui| {
-                            row(ui, msg!("At the start"), |ui| pick(ui, "post-start", &mut q.start_family, &others));
-                            row(ui, msg!("At the end"), |ui| pick(ui, "post-end", &mut q.end_family, &others));
+                        section(ui, msg!("Newels"), |ui| {
+                            row(ui, msg!("Start newel"), |ui| pick(ui, "post-start", &mut q.start_family, &others));
+                            row(ui, msg!("End newel"), |ui| pick(ui, "post-end", &mut q.end_family, &others));
                         });
                     }
                 } else {
@@ -433,10 +488,20 @@ impl RailingEditor {
                 });
                 hint(ui, msg!("Up to a rail means up to the bottom of that rail. Plus offsets move up, minus offsets move down."));
                 section(ui, msg!("Spacing"), |ui| {
+                    let by = SpaceBy::of(q);
                     if !post {
-                        row(ui, msg!("Only one in each bay"), |ui| {
-                            ui.checkbox(&mut q.single, "");
+                        let mut now = by;
+                        row(ui, msg!("Space by"), |ui| pick(ui, "baluster-space-by", &mut now, &SpaceBy::all()));
+                        if now != by {
+                            now.set(q);
+                        }
+                    }
+                    let by = SpaceBy::of(q);
+                    if !post && by == SpaceBy::PerTread {
+                        row(ui, msg!("Balusters per tread"), |ui| {
+                            ui.add(DragValue::new(&mut q.per_tread).range(1..=bimcraft_core::railings::MAX_PER_TREAD));
                         });
+                    } else if !post {
                         let places = [
                             (Placing::Spread, t("Spread evenly").to_string()),
                             (Placing::Start, t("From the start").to_string()),
@@ -448,15 +513,14 @@ impl RailingEditor {
                             row(ui, msg!("Pattern offset"), |ui| length(ui, &mut q.shift, units));
                         }
                     }
-                    let label = if post { msg!("Most space between") } else { msg!("Space between") };
-                    if post || !q.single {
+                    let label = match by {
+                        _ if post => Some(msg!("Most space between")),
+                        SpaceBy::Distance => Some(msg!("Space between")),
+                        SpaceBy::PerTread => Some(msg!("Space between on landings")),
+                        SpaceBy::One => None,
+                    };
+                    if let Some(label) = label {
                         row(ui, label, |ui| length(ui, &mut q.spacing, units));
-                    }
-                    if !post && !q.single {
-                        row(ui, msg!("On each tread"), |ui| {
-                            let about = t("So many balusters on every tread, evenly along the flight. 0 to space them there as elsewhere.");
-                            ui.add(DragValue::new(&mut q.per_tread).range(0..=bimcraft_core::railings::MAX_PER_TREAD)).on_hover_text(about);
-                        });
                     }
                     if post {
                         let mut ends = !q.skip_ends;
@@ -496,12 +560,7 @@ impl RailingEditor {
                         ),
                     );
                 } else {
-                    hint(
-                        ui,
-                        msg!(
-                            "Balusters fill the space between the posts. Spread evenly keeps them no more than this far apart. The other choices keep them exactly this far apart, starting from the start, the centre or the end of each bay, moved by the pattern offset. Only one in each bay places a single baluster, so you can build your own pattern from several."
-                        ),
-                    );
+                    hint(ui, SpaceBy::of(q).about());
                 }
                 section(ui, msg!("Material"), |ui| {
                     row(ui, msg!("Material"), |ui| pick(ui, "post-material", &mut q.material, &materials));
