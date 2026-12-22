@@ -1215,6 +1215,23 @@ impl Step {
             let item = self.add(format!("IFCSTYLEDITEM($,(#{style}),$)"));
             let rep = self.add(format!("IFCSTYLEDREPRESENTATION(#{},'Style','Material',(#{item}))", self.context));
             self.add(format!("IFCMATERIALDEFINITIONREPRESENTATION($,$,(#{rep}),#{id})"));
+            if self.schema != Schema::Ifc2x3 {
+                if x.density > 0.0 {
+                    let prop = self.add(format!("IFCPROPERTYSINGLEVALUE('MassDensity',$,IFCMASSDENSITYMEASURE({}),$)", real(x.density)));
+                    self.add(format!("IFCMATERIALPROPERTIES('Pset_MaterialCommon',$,(#{prop}),#{id})"));
+                }
+                let mut custom = Vec::new();
+                if let Some(grade) = x.grade.as_deref().filter(|g| !g.is_empty()) {
+                    custom.push(self.add(format!("IFCPROPERTYSINGLEVALUE('Grade',$,IFCLABEL({}),$)", s(grade))));
+                }
+                if x.mass_per_m2 > 0.0 {
+                    custom.push(self.add(format!("IFCPROPERTYSINGLEVALUE('MassPerArea',$,IFCREAL({}),$)", real(x.mass_per_m2))));
+                }
+                if !custom.is_empty() {
+                    let list = custom.iter().map(|p| format!("#{p}")).collect::<Vec<_>>().join(",");
+                    self.add(format!("IFCMATERIALPROPERTIES('BIMCraft_Material',$,({list}),#{id})"));
+                }
+            }
             style
         });
         self.materials.insert(name.to_string(), (id, style));
