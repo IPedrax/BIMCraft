@@ -8,7 +8,7 @@ use bimcraft_i18n::msg;
 
 use egui::text::{CCursor, CCursorRange, LayoutJob, TextFormat};
 use egui::{
-    Align, Button, CollapsingHeader, Key, Layout, Rect, Role, Sense, Stroke, StrokeKind, TextEdit, TextStyle, Ui, WidgetInfo, vec2,
+    Align, Button, CollapsingHeader, Context, Key, Layout, Rect, Role, Sense, Stroke, StrokeKind, TextEdit, TextStyle, Ui, WidgetInfo, vec2,
 };
 
 use bimcraft_core::model::{Element, Id, MAX_TEXT, Model};
@@ -324,6 +324,14 @@ struct Node {
     rename: Option<Ren>,
 }
 
+/// A pickable row the browser drew in its last frame, in display order: what the arrow keys move over and Enter opens.
+#[derive(Clone, Debug)]
+pub(crate) struct VisibleRow {
+    sel: BrowserSel,
+    act: Act,
+    rename: Option<Ren>,
+}
+
 /// Whether `node` or any of its descendants is labelled `label`: the path a family reveal opens.
 fn holds(node: &Node, label: &str) -> bool {
     node.label == label || node.kids.iter().any(|k| holds(k, label))
@@ -585,6 +593,7 @@ impl BimApp {
     /// The tree: what the tab keeps to, as far as it matches the search.
     fn browser(&mut self, ui: &mut Ui) {
         let tree = self.browser_tree();
+        self.browser_rows.clear();
         let words = words(&self.browser_find);
         // A target that undo, a delete or closing the project took away is no longer picked or edited.
         if self.browser_ren.as_ref().is_some_and(|r| !self.ren_exists(r)) {
@@ -612,6 +621,7 @@ impl BimApp {
                 self.browser_anchor = None;
                 self.browser_ren = None;
             }
+            self.browser_scroll = false;
             return;
         }
         let mut act = None;
@@ -647,95 +657,8 @@ impl BimApp {
             self.browser_reveal = None;
         }
         self.browser_fold = None;
-        match act {
-            Some(Act::Rename(ren)) => self.begin_browser_rename(Some(ren)),
-            Some(Act::Open(sheet)) => self.open_sheet(sheet),
-            Some(Act::Open3D(id)) => self.open_3d(id),
-            Some(Act::Choose(sel, shift, ctrl)) => {
-                let mut order = Vec::new();
-                for node in &shown {
-                    node.sels(&words, &mut order);
-                }
-                let at = |s: &BrowserSel| order.iter().position(|o| o == s);
-                match (shift, self.browser_anchor.as_ref().and_then(at), at(&sel)) {
-                    (true, Some(a), Some(b)) => {
-                        let run = order[a.min(b)..=a.max(b)].to_vec();
-                        if ctrl {
-                            for s in run {
-                                if !self.browser_sel.contains(&s) {
-                                    self.browser_sel.push(s);
-                                }
-                            }
-                        } else {
-                            self.browser_sel = run;
-                        }
-                    }
-                    _ => {
-                        // Ctrl adds the view the window shows first, as the one picked before it.
-                        if matches!(sel, BrowserSel::View(_))
-                            && self.browser_sel.is_empty()
-                            && let Some(open) = order.iter().find(|s| matches!(s, BrowserSel::View(Pick::View(sh)) if *sh == self.sheet))
-                        {
-                            self.browser_sel.push(open.clone());
-                        }
-                        if let Some(i) = self.browser_sel.iter().position(|s| *s == sel) {
-                            self.browser_sel.remove(i);
-                        } else {
-                            self.browser_sel.push(sel.clone());
-                        }
-                        self.browser_anchor = Some(sel);
-                    }
-                }
-                self.sync_browser_picked();
-            }
-            Some(Act::NewSet(picks)) => {
-                let mut views: Vec<Id> = Vec::new();
-                for id in picks.into_iter().filter_map(Pick::element) {
-                    if !views.contains(&id) {
-                        views.push(id);
-                    }
-                }
-                if views.is_empty() {
-                    self.status = crate::Status { text: t("None of these can be printed yet.").into(), error: true, folders: Vec::new() };
-                } else {
-                    self.name_set = Some(crate::printsets::NameSet { name: self.free_set_name(), views, error: None });
-                }
-            }
-            Some(Act::Fold(open)) => self.browser_fold = Some(open),
-            Some(Act::StartingView(pick)) => self.make_starting_view(pick),
-            Some(Act::Publisher) => self.open_publisher(),
-            Some(Act::Place(family, ty)) => {
-                self.component = Some((family, ty));
-                self.set_tool(Tool::Component);
-            }
-            Some(Act::Duplicate(view, mode)) => self.duplicate_view_of(view, mode),
-            Some(Act::Underlay(source)) => self.show_as_underlay(source),
-            Some(Act::DeleteSel) => self.browser_delete(),
-            Some(Act::Do(command, params)) => {
-                self.run(command, params);
-            }
-            Some(Act::Pick(category, name)) => {
-                self.types.insert(category, name);
-            }
-            Some(Act::Select(id)) => self.selection = vec![id],
-            Some(Act::EditFraming(id)) => {
-                self.selection = vec![id];
-                self.open_framing_system();
-            }
-            Some(Act::PlaceFraming(id)) => {
-                self.selection = vec![id];
-                self.open_framing_members();
-            }
-            Some(Act::EditType(category, name)) => {
-                self.type_dialog =
-                    Some(crate::properties::TypeDialog::new(&self.session.model, category, name, Vec::new(), self.show_units));
-            }
-            Some(Act::NewType(category)) => self.new_type(category),
-            Some(Act::SelectInstances(params, scope)) => self.select_instances(params, scope),
-            Some(Act::FindIndex(cloud)) => self.find_cloud_index(ui.ctx(), cloud),
-            Some(Act::DeleteIndex(cloud)) => self.index_delete = Some(cloud),
-            Some(Act::RebuildIndex(cloud)) => self.rebuild_cloud_index(cloud),
-            _ => {}
+        if let Some(act) = act {
+            self.run_browser_act(act, ui.ctx());
         }
         if empty {
             self.browser_sel.clear();
@@ -756,6 +679,11 @@ impl BimApp {
     ) {
         let left: Vec<String> = words.iter().filter(|w| spans(&node.label, w).is_none()).cloned().collect();
         let sel = node.sel.clone();
+        if node.act != Act::Group
+            && let Some(sel) = &sel
+        {
+            self.browser_rows.push(VisibleRow { sel: sel.clone(), act: node.act.clone(), rename: node.rename.clone() });
+        }
         // A view opens on a double click: its row is filled by the pick alone, while the view on screen is underlined,
         // so a picked view and the open one never look alike.
         let view_row = node.pick().is_some();
@@ -765,6 +693,7 @@ impl BimApp {
             None => node.on,
         };
         let text = marked(ui, &node.label, words, view_row && node.on && !on);
+        let scroll_to = self.browser_scroll && sel.as_ref().is_some_and(|s| self.browser_sel.contains(s));
         // Its right-click menu: Rename, Delete (when the row can be deleted), its own items, a print set of what is picked (or
         // of what it holds), and folding.
         let menu = |ui: &mut Ui, act: &mut Option<Act>, picks: Vec<Pick>, delete_label: Option<&'static str>| {
@@ -949,6 +878,9 @@ impl BimApp {
                 None => Vec::new(),
             };
             let delete = node.delete.as_ref().map(|_| sel.as_ref().map_or(msg!("Delete"), BrowserSel::delete_label));
+            if scroll_to {
+                r.scroll_to_me(Some(Align::Center));
+            }
             r.context_menu(|ui| menu(ui, act, picks, delete));
             return;
         }
@@ -996,6 +928,165 @@ impl BimApp {
         let mut picks = Vec::new();
         node.picks(words, &mut picks);
         shown.header_response.context_menu(|ui| menu(ui, act, picks, None));
+    }
+
+    /// Does what a row's action does, from a click, a double click or Enter on the picked row.
+    fn run_browser_act(&mut self, act: Act, ctx: &Context) {
+        let shown: Vec<Node> = self.browser_tree();
+        let words = words(&self.browser_find);
+        let shown: Vec<&Node> = shown.iter().filter(|n| n.shows(&words)).collect();
+        match act {
+            Act::Rename(ren) => self.begin_browser_rename(Some(ren)),
+            Act::Open(sheet) => self.open_sheet(sheet),
+            Act::Open3D(id) => self.open_3d(id),
+            Act::Choose(sel, shift, ctrl) => {
+                let mut order = Vec::new();
+                for node in &shown {
+                    node.sels(&words, &mut order);
+                }
+                let at = |s: &BrowserSel| order.iter().position(|o| o == s);
+                match (shift, self.browser_anchor.as_ref().and_then(at), at(&sel)) {
+                    (true, Some(a), Some(b)) => {
+                        let run = order[a.min(b)..=a.max(b)].to_vec();
+                        if ctrl {
+                            for s in run {
+                                if !self.browser_sel.contains(&s) {
+                                    self.browser_sel.push(s);
+                                }
+                            }
+                        } else {
+                            self.browser_sel = run;
+                        }
+                    }
+                    _ => {
+                        // Ctrl adds the view the window shows first, as the one picked before it.
+                        if matches!(sel, BrowserSel::View(_))
+                            && self.browser_sel.is_empty()
+                            && let Some(open) = order.iter().find(|s| matches!(s, BrowserSel::View(Pick::View(sh)) if *sh == self.sheet))
+                        {
+                            self.browser_sel.push(open.clone());
+                        }
+                        if let Some(i) = self.browser_sel.iter().position(|s| *s == sel) {
+                            self.browser_sel.remove(i);
+                        } else {
+                            self.browser_sel.push(sel.clone());
+                        }
+                        self.browser_anchor = Some(sel);
+                    }
+                }
+                self.sync_browser_picked();
+            }
+            Act::NewSet(picks) => {
+                let mut views: Vec<Id> = Vec::new();
+                for id in picks.into_iter().filter_map(Pick::element) {
+                    if !views.contains(&id) {
+                        views.push(id);
+                    }
+                }
+                if views.is_empty() {
+                    self.status = crate::Status { text: t("None of these can be printed yet.").into(), error: true, folders: Vec::new() };
+                } else {
+                    self.name_set = Some(crate::printsets::NameSet { name: self.free_set_name(), views, error: None });
+                }
+            }
+            Act::Fold(open) => self.browser_fold = Some(open),
+            Act::StartingView(pick) => self.make_starting_view(pick),
+            Act::Publisher => self.open_publisher(),
+            Act::Place(family, ty) => {
+                self.component = Some((family, ty));
+                self.set_tool(Tool::Component);
+            }
+            Act::Duplicate(view, mode) => self.duplicate_view_of(view, mode),
+            Act::Underlay(source) => self.show_as_underlay(source),
+            Act::DeleteSel => self.browser_delete(),
+            Act::Do(command, params) => {
+                self.run(command, params);
+            }
+            Act::Pick(category, name) => {
+                self.types.insert(category, name);
+            }
+            Act::Select(id) => self.selection = vec![id],
+            Act::EditFraming(id) => {
+                self.selection = vec![id];
+                self.open_framing_system();
+            }
+            Act::PlaceFraming(id) => {
+                self.selection = vec![id];
+                self.open_framing_members();
+            }
+            Act::EditType(category, name) => {
+                self.type_dialog =
+                    Some(crate::properties::TypeDialog::new(&self.session.model, category, name, Vec::new(), self.show_units));
+            }
+            Act::NewType(category) => self.new_type(category),
+            Act::SelectInstances(params, scope) => self.select_instances(params, scope),
+            Act::FindIndex(cloud) => self.find_cloud_index(ctx, cloud),
+            Act::DeleteIndex(cloud) => self.index_delete = Some(cloud),
+            Act::RebuildIndex(cloud) => self.rebuild_cloud_index(cloud),
+            _ => {}
+        }
+    }
+
+    /// The visible pickable row that is the browser's active selection: the anchor when it shows, else the last picked.
+    fn active_browser_row(&self) -> Option<usize> {
+        let here = |sel: &BrowserSel| self.browser_rows.iter().position(|row| &row.sel == sel);
+        self.browser_anchor
+            .as_ref()
+            .filter(|sel| self.browser_sel.contains(sel))
+            .and_then(here)
+            .or_else(|| self.browser_sel.last().and_then(here))
+    }
+
+    /// Picks the visible row at `at` alone, as a plain click does, and scrolls it into view.
+    fn select_browser_row(&mut self, at: usize) -> bool {
+        let Some(row) = self.browser_rows.get(at).cloned() else { return false };
+        let view_row = matches!(row.sel, BrowserSel::View(_));
+        self.browser_sel = vec![row.sel.clone()];
+        self.browser_anchor = Some(row.sel);
+        self.browser_ren = row.rename;
+        if view_row {
+            self.selection.clear();
+        }
+        self.sync_browser_picked();
+        self.browser_focus = true;
+        self.browser_reveal = None;
+        self.browser_scroll = true;
+        true
+    }
+
+    /// Moves the browser's cursor by `delta` visible rows: ArrowDown/ArrowUp. A view is not opened.
+    pub(crate) fn browser_step(&mut self, delta: isize) -> bool {
+        let Some(last) = self.browser_rows.len().checked_sub(1) else { return false };
+        let next = match self.active_browser_row() {
+            Some(i) => (i as isize + delta).clamp(0, last as isize) as usize,
+            None if delta < 0 => last,
+            None => 0,
+        };
+        self.select_browser_row(next);
+        true
+    }
+
+    /// Moves the browser's cursor to the first or last visible row: Home/End.
+    pub(crate) fn browser_edge(&mut self, last: bool) -> bool {
+        let Some(end) = self.browser_rows.len().checked_sub(1) else { return false };
+        self.select_browser_row(if last { end } else { 0 });
+        true
+    }
+
+    /// Whether the browser has a visible picked row for Enter to open.
+    pub(crate) fn browser_has_selection(&self) -> bool {
+        self.active_browser_row().is_some()
+    }
+
+    /// Opens the picked browser row as a double click does, through its own action. False when no visible row is picked.
+    pub(crate) fn browser_open_selected(&mut self, ctx: &Context) -> bool {
+        let Some(at) = self.active_browser_row() else { return false };
+        let row = self.browser_rows[at].clone();
+        self.browser_ren = row.rename;
+        self.browser_reveal = None;
+        self.browser_fold = None;
+        self.run_browser_act(row.act, ctx);
+        true
     }
 
     /// Delete what the browser's picked rows hold: their elements in one `delete`, their types through `delete_type`, all as

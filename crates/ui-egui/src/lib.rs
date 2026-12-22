@@ -1660,6 +1660,8 @@ pub struct BimApp {
     browser_anchor: Option<browser::BrowserSel>,
     /// Whether the last click was in the Project Browser, which takes Delete for the rows it picks, and F2.
     browser_focus: bool,
+    /// The pickable rows the browser drew last, in display order, for the arrow keys and Enter.
+    browser_rows: Vec<browser::VisibleRow>,
     /// Where the Project Browser's palette was drawn, last frame, to tell its clicks from the window's.
     browser_rect: Rect,
     /// The row F2 renames (the last one clicked), and the name being edited on it.
@@ -2809,6 +2811,7 @@ impl BimApp {
             browser_sel: Vec::new(),
             browser_anchor: None,
             browser_focus: false,
+            browser_rows: Vec::new(),
             browser_rect: Rect::ZERO,
             browser_ren: None,
             browser_edit: None,
@@ -3821,6 +3824,53 @@ impl BimApp {
             self.typed.clear();
             self.global_shortcuts(ctx, &events);
             return;
+        }
+        // The Project Browser's rows keep the arrows, Home, End and Enter while it has the focus. A field, a rename, an
+        // open dialog (handled above) or a manual tool keeps its keys; Enter opens only when the tool is Modify.
+        if self.browser_focus && !ctx.text_edit_focused() && self.browser_edit.is_none() {
+            let rows = !self.browser_rows.is_empty();
+            if rows {
+                let mut down = 0;
+                while pressed(Modifiers::NONE, Key::ArrowDown) {
+                    down += 1;
+                }
+                if down > 0 {
+                    for _ in 0..down {
+                        self.browser_step(1);
+                    }
+                    return;
+                }
+                let mut up = 0;
+                while pressed(Modifiers::NONE, Key::ArrowUp) {
+                    up += 1;
+                }
+                if up > 0 {
+                    for _ in 0..up {
+                        self.browser_step(-1);
+                    }
+                    return;
+                }
+                if pressed(Modifiers::NONE, Key::Home) {
+                    while pressed(Modifiers::NONE, Key::Home) {}
+                    self.browser_edge(false);
+                    return;
+                }
+                if pressed(Modifiers::NONE, Key::End) {
+                    while pressed(Modifiers::NONE, Key::End) {}
+                    self.browser_edge(true);
+                    return;
+                }
+            }
+            let can_open = self.tool == Tool::Modify
+                && self.sketch.is_none()
+                && self.dimension_refs_edit.is_none()
+                && !self.picking_pattern_lines()
+                && self.roof_edge_edit.is_none()
+                && self.browser_has_selection();
+            if can_open && pressed(Modifiers::NONE, Key::Enter) {
+                self.browser_open_selected(ctx);
+                return;
+            }
         }
         // Chords first: an exact match, on the physical key, so Ctrl+D and Ctrl+Shift+D are two
         // different bindings and a Russian layout still gives Ctrl+D. Ctrl is never part of a sequence:

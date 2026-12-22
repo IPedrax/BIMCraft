@@ -1,6 +1,6 @@
 //! The Project Browser driven as a person drives it, headless: its tabs, the search, Ctrl and Shift on a row, the right click.
 
-use rune::{Env, Mods, PhysicalInput, Runtime, TextEdit};
+use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, Runtime, TextEdit};
 
 use crate::app::App;
 use crate::ui::view;
@@ -109,4 +109,79 @@ fn ctrl_on_a_row_picks_views_together_and_opens_none_and_a_right_click_opens_the
     assert!(rt.state.views.menu.is_none() && rt.find("browser-menu-menu").is_none(), "the item closed the menu");
     let ViewKind::Plan(copy) = rt.state.view else { panic!("the copy opened: {:?}", rt.state.view) };
     assert!(copy != a && copy != b, "a new plan view of the level, opened");
+}
+
+fn key_window() -> Runtime<App> {
+    let mut rt = window();
+    rt.on_key = Some(crate::ui::on_key);
+    rt
+}
+
+fn press(rt: &mut Runtime<App>, key: Key) {
+    rt.key(KeyEvent { key, mods: Mods::default() });
+    for _ in 0..3 {
+        rt.frame(0.3);
+    }
+}
+
+fn sheet_rows(rt: &Runtime<App>) -> Vec<(ViewKind, String)> {
+    rt.state
+        .views
+        .groups
+        .iter()
+        .find(|g| g.label == "Sheets (all)")
+        .map(|g| g.entries.iter().map(|e| (e.kind, e.key.clone())).collect())
+        .unwrap_or_default()
+}
+
+#[test]
+fn arrows_move_the_cursor_over_visible_rows_and_enter_opens_the_cursor_row() {
+    let mut rt = key_window();
+    let sheets = sheet_rows(&rt);
+    assert!(sheets.len() >= 3, "the sample has several sheets");
+    tap(&mut rt, "tab-sheets");
+    tap(&mut rt, &sheets[0].1);
+    assert_eq!(rt.state.view, sheets[0].0);
+    assert!(rt.state.browser_focused());
+    assert_eq!(rt.state.views.cursor.as_deref(), Some(sheets[0].1.as_str()), "the clicked row is the cursor");
+    press(&mut rt, Key::Down);
+    assert_eq!(rt.state.views.cursor.as_deref(), Some(sheets[1].1.as_str()));
+    assert_eq!(rt.state.view, sheets[0].0, "moving the cursor opens nothing");
+    assert_eq!(rt.state.views.picked, vec![sheets[1].0]);
+    press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.view, sheets[1].0, "Enter opens the row under the cursor");
+    press(&mut rt, Key::End);
+    assert_eq!(rt.state.views.cursor.as_deref(), Some(sheets[2].1.as_str()));
+    press(&mut rt, Key::Home);
+    assert_eq!(rt.state.views.cursor.as_deref(), Some(sheets[0].1.as_str()));
+}
+
+#[test]
+fn enter_in_the_search_field_is_not_the_browsers() {
+    let mut rt = key_window();
+    let sheets = sheet_rows(&rt);
+    tap(&mut rt, "tab-sheets");
+    tap(&mut rt, &sheets[0].1);
+    press(&mut rt, Key::Down);
+    assert_eq!(rt.state.views.cursor.as_deref(), Some(sheets[1].1.as_str()));
+    tap(&mut rt, "browser-find");
+    press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.view, sheets[0].0, "the search field's Enter does not open the cursor row");
+}
+
+#[test]
+fn a_manual_tool_keeps_enter_instead_of_the_browser() {
+    let mut rt = key_window();
+    let sheets = sheet_rows(&rt);
+    tap(&mut rt, "tab-sheets");
+    tap(&mut rt, &sheets[0].1);
+    press(&mut rt, Key::Down);
+    assert_eq!(rt.state.views.cursor.as_deref(), Some(sheets[1].1.as_str()));
+    rt.update(|s, _| s.set_tool("wall"));
+    for _ in 0..3 {
+        rt.frame(0.3);
+    }
+    press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.view, sheets[0].0, "the tool's Enter does not open the browser row");
+    assert_eq!(rt.state.tool, Some("wall"));
 }

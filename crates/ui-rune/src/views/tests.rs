@@ -282,3 +282,24 @@ fn views_are_picked_together_as_a_list_does_and_folding_all_goes_through_every_g
     v.fold_all(false);
     assert!(v.folded.is_empty());
 }
+
+#[test]
+fn visible_rows_follow_the_tab_search_and_folds() {
+    let app = App::sample();
+    let mut v = Views::default();
+    v.rebuild(&app.session.model, ViewKind::Nothing);
+    let rows = v.visible_rows("");
+    let floor_key = group(&v.groups, "Floor Plans").entries[0].key.clone();
+    let family = group(&v.groups, "Families").entries[0].clone();
+    assert!(!rows.is_empty());
+    assert!(rows.iter().any(|e| e.key == floor_key), "an open group's rows show");
+    assert!(rows.iter().all(|e| e.key != family.key), "Families starts folded and its rows are left out");
+    v.toggle("Floor Plans");
+    assert!(v.visible_rows("").iter().all(|e| e.key != floor_key), "a folded group's rows are left out");
+    let found = v.visible_rows(&family.label);
+    assert!(found.iter().any(|e| e.key == family.key), "a search opens a folded group that has a matching row");
+    assert!(v.visible_rows("no such view name").is_empty(), "a search with no match leaves no row");
+    v.set_tab(Tab::Sheets);
+    let sheets = v.visible_rows("");
+    assert!(!sheets.is_empty() && sheets.iter().all(|e| matches!(e.kind, ViewKind::Sheet(_))), "the Sheets tab lists only sheets");
+}
