@@ -311,7 +311,7 @@ fn axonometric_and_camera_commands() {
     let mut newer = serde_json::to_value(&*s.model).unwrap();
     newer["format"] = json!(FORMAT + 1);
     let e = Model::read(&newer.to_string()).unwrap_err();
-    assert!(e.contains("saved by a newer BIMCraft") && e.contains("reads up to 24"), "{e}");
+    assert!(e.contains("saved by a newer BIMCraft") && e.contains(&format!("reads up to {FORMAT}")), "{e}");
 }
 
 #[test]
