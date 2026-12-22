@@ -208,6 +208,8 @@ fn label(value: &str, at: [f64; 2]) -> Symbol {
             text_type: None,
             valign: VAlign::Middle,
             wrap: None,
+            angle: None,
+            parts: Vec::new(),
         }),
         ..Symbol::default()
     }

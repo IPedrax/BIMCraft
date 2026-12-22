@@ -12757,6 +12757,8 @@ impl Model {
             && s.depth.is_none_or(|far| past <= far + TOL)
             && s.crop.is_none_or(|[lo, hi]| (lo - TOL..=hi + TOL).contains(&z))
             && crate::graphics::Look::of(self, view).shows(id)
+    }
+
     /// The way a Model tag's lettering lies in the model, degrees: a framing tag's member's direction in plan, else its
     /// host's ([`Model::tag_direction`]). None where that runs no way (a stud, a room).
     pub fn tag_along(&self, t: &Tag) -> Option<f64> {
