@@ -242,6 +242,8 @@ pub fn curb(s: &mut Session, p: &Value) -> Result<Value, String> {
                 end,
                 offset: z0,
                 end_offset: ((z1 - z0).abs() > 0.01).then_some(z1),
+                start_extension: 0.0,
+                end_extension: 0.0,
                 justify: Justify::Top,
                 join: true,
                 system: String::new(),
