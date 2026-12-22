@@ -39086,6 +39086,54 @@ msgstr ""
 msgid "Repeat [{}]"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:5779
+msgid "3D Wall End Drag"
+msgstr ""
+
+#: crates/ui-egui/src/orbit.rs:2982
+msgid "Aligned to wall"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3451
+msgid "Allows connections at both ends of this wall. Connected walls can move together when dragged."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5781
+msgid "Length step"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:237
+msgid "No site location is set. Pick on Map or enter a box of degrees to see available systems."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5784
+msgid "Rounds the wall length during a free drag. Set to zero to keep the free length."
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:242
+msgid "Sets Manage > Location to this area's centre using the chosen system:"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5790
+msgid "The gap to a nearby wall face. Set to zero to turn off clearance guides."
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:102
+msgid "The project's site has no place on Earth yet: give it a map system and its latitude and longitude in Manage > Location first."
+msgstr "El emplazamiento del proyecto aún no tiene lugar en la Tierra: dele un sistema de mapa y su latitud y longitud en Gestionar > Ubicación primero."
+
+#: crates/ui-egui/src/properties.rs:5787
+msgid "Wall clearance"
+msgstr ""
+
+#: crates/ui-egui/src/orbit.rs:2981
+msgid "Wall clearance {}"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:403
+msgid "{} are not over the terrain: they stand at the level"
+msgstr "{} no están sobre el terreno: quedan en la planta"
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 pulg (19,05 mm) margen de encuadernación"

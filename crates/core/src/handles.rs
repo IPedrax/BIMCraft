@@ -4,6 +4,8 @@
 //! command, and how the element would stand meanwhile are here, for any front end; a top or a base attached to a roof or a floor
 //! follows that and has no arrow. Heights land on a level within reach ([`settled`]).
 
+pub mod wall_drag;
+
 use serde_json::{Value, json};
 
 use crate::geom::P2;

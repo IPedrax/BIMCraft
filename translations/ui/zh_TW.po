@@ -1847,10 +1847,10 @@ msgstr ""
 msgid "All, or names with commas"
 msgstr ""
 
-#: crates/ui-egui/src/context.rs:134
+#: crates/ui-egui/src/context.rs:128
 #: crates/ui-rune/src/messages.rs:22
 msgid "Allow Join"
-msgstr ""
+msgstr "允許接合"
 
 #: crates/ui-egui/src/settings.rs:1201
 #: crates/ui-rune/src/ui/control.rs:76
@@ -8881,10 +8881,10 @@ msgstr ""
 msgid "Disabled"
 msgstr ""
 
-#: crates/ui-egui/src/context.rs:133
+#: crates/ui-egui/src/context.rs:127
 #: crates/ui-rune/src/messages.rs:111
 msgid "Disallow Join"
-msgstr ""
+msgstr "禁止接合"
 
 #: crates/ui-egui/src/autosave.rs:360
 #: crates/ui-egui/src/classification.rs:775
@@ -39084,6 +39084,54 @@ msgstr ""
 
 #: crates/ui-egui/src/context.rs:216
 msgid "Repeat [{}]"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5779
+msgid "3D Wall End Drag"
+msgstr "三維牆端拖曳"
+
+#: crates/ui-egui/src/orbit.rs:2982
+msgid "Aligned to wall"
+msgstr "已與鄰牆對齊"
+
+#: crates/ui-egui/src/properties.rs:3451
+msgid "Allows connections at both ends of this wall. Connected walls can move together when dragged."
+msgstr "允許這面牆的兩端形成接合。拖曳時，已接合的牆可以一起移動。"
+
+#: crates/ui-egui/src/properties.rs:5781
+msgid "Length step"
+msgstr "長度間距"
+
+#: crates/ui-egui/src/site/mod.rs:237
+msgid "No site location is set. Pick on Map or enter a box of degrees to see available systems."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5784
+msgid "Rounds the wall length during a free drag. Set to zero to keep the free length."
+msgstr "自由拖曳時依間距取整牆長。設為 0 時保留自由拖曳的長度。"
+
+#: crates/ui-egui/src/site/mod.rs:242
+msgid "Sets Manage > Location to this area's centre using the chosen system:"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5790
+msgid "The gap to a nearby wall face. Set to zero to turn off clearance guides."
+msgstr "到鄰牆表面的淨距。設為 0 時關閉淨距引導。"
+
+#: crates/ui-egui/src/site/mod.rs:102
+msgid "The project's site has no place on Earth yet: give it a map system and its latitude and longitude in Manage > Location first."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5787
+msgid "Wall clearance"
+msgstr "牆體淨距"
+
+#: crates/ui-egui/src/orbit.rs:2981
+msgid "Wall clearance {}"
+msgstr "牆體淨距 {}"
+
+#: crates/ui-egui/src/site/mod.rs:403
+msgid "{} are not over the terrain: they stand at the level"
 msgstr ""
 
 #: crates/ui-egui/src/standards.rs:138
