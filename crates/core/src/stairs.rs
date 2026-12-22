@@ -2000,6 +2000,33 @@ impl Shape {
             Shape::Mesh { tris, .. } => tris.clone(),
         }
     }
+
+    /// The edges its faces meet at with a corner (more than 20 degrees), each once: not those a flat face is cut into
+    /// triangles by, nor those between the facets of a round one.
+    pub fn creases(&self) -> Vec<[crate::view3d::P3; 2]> {
+        use std::collections::BTreeMap;
+        type Key = [i64; 3];
+        let key = |p: &crate::view3d::P3| -> Key { [0, 1, 2].map(|i| (p[i] * 100.0).round() as i64) };
+        let mut edges: BTreeMap<(Key, Key), ([crate::view3d::P3; 2], Vec<[f64; 3]>)> = BTreeMap::new();
+        for [a, b, c] in self.tris() {
+            let (u, v) = ([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]);
+            let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+            let len = n.iter().map(|k| k * k).sum::<f64>().sqrt();
+            if len < 1e-9 {
+                continue;
+            }
+            for (p, q) in [(a, b), (b, c), (c, a)] {
+                let (kp, kq) = (key(&p), key(&q));
+                let at = if kp <= kq { (kp, kq) } else { (kq, kp) };
+                edges.entry(at).or_insert_with(|| ([p, q], Vec::new())).1.push(n.map(|k| k / len));
+            }
+        }
+        let corner = |ns: &[[f64; 3]]| match ns {
+            [n, o] => n[0] * o[0] + n[1] * o[1] + n[2] * o[2] < 20.0_f64.to_radians().cos(),
+            _ => true,
+        };
+        edges.into_values().filter(|(_, ns)| corner(ns)).map(|(e, _)| e).collect()
+    }
 }
 
 /// Every solid of a stair as its type builds it, its structure's and the finishes over it (of kind `Finishes`): the one list
