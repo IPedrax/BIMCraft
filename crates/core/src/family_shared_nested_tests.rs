@@ -83,7 +83,7 @@ fn a_shared_nested_instance_is_an_element_turned_and_mirrored_with_its_host() {
     let (lo, hi) = ys.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), y| (a.min(*y), b.max(*y)));
     assert!((lo - 100.0).abs() < 1e-6 && (hi - 160.0).abs() < 1e-6, "{lo} to {hi}");
     // Its element is in the selection's words: a component of family Handle.
-    let json = crate::commands::element_json(&s.model, *id);
+    let json = crate::element_json(&s.model, *id);
     assert_eq!((json["category"].as_str(), json["family"].as_str()), (Some("nested"), Some("Handle")));
     // Mirrored across y = 0, the host takes it along: (4950, -100), its axes left-handed. The same element, by its GUID.
     let guid = s.model.guid(*id);
@@ -677,7 +677,7 @@ fn a_shared_nested_element_goes_only_with_its_host_and_reads_its_hosts_values() 
     let (mut s, host) = cabinet(true);
     let (id, _) = nested(&s.model)[0].clone();
     // W is a tenth of the cabinet's 600, not the handle's own 40.
-    assert_eq!(crate::commands::element_json(&s.model, id)["values"]["W"], json!(60.0));
+    assert_eq!(crate::element_json(&s.model, id)["values"]["W"], json!(60.0));
     let ifc = crate::ifc::export(&s.model);
     assert!(ifc.lines().any(|l| l.contains("'Handle:Lever'") && !l.starts_with("IFCBUILDINGELEMENTPROXY")), "its family's class");
     for (cmd, p) in [

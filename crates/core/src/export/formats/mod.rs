@@ -2,6 +2,7 @@
 //! lines. A format not written yet is [`Planned`], listed so the dialog can show it and an export to it says so.
 
 pub(crate) mod coordination;
+#[cfg(feature = "pdf")]
 mod document;
 mod line;
 mod mesh;
@@ -16,21 +17,32 @@ use super::{Family, Format, Options, Out, Prepared, Status, Takes};
 use crate::render::{Drawing, Prim, Rgb};
 
 pub use coordination::Bcf;
+#[cfg(feature = "pdf")]
 pub use document::Pdf;
 pub use line::Dxf;
 pub use mesh::{Obj, Stl};
 pub use model::{Glb, Ifc};
-pub use picture::{Jpeg, Jxl, Png, Svg};
-pub use table::{Csv, Ods, Xlsx};
+#[cfg(feature = "jpegxl")]
+pub use picture::Jxl;
+pub use picture::{Jpeg, Png, Svg};
+#[cfg(feature = "xlsx")]
+pub use table::Ods;
+pub use table::{Csv, Xlsx};
 
 /// Every format the core writes or plans to, in the order the dialog lists them.
 pub fn builtin() -> Vec<Arc<dyn Format>> {
     vec![
+        #[cfg(feature = "pdf")]
         Arc::new(Pdf),
+        #[cfg(not(feature = "pdf"))]
+        Arc::new(Planned { id: "pdf", label: "PDF", extension: "pdf", family: Family::Document, takes: &[Takes::Drawing] }),
         Arc::new(Svg),
         Arc::new(Png),
         Arc::new(Jpeg),
+        #[cfg(feature = "jpegxl")]
         Arc::new(Jxl),
+        #[cfg(not(feature = "jpegxl"))]
+        Arc::new(Planned { id: "jxl", label: "JPEG XL", extension: "jxl", family: Family::Raster, takes: &[Takes::Drawing] }),
         Arc::new(Dxf),
         // Written by an app that has the DWG bridge; the core can't.
         Arc::new(Planned { id: "dwg", label: "DWG", extension: "dwg", family: Family::Line, takes: &[Takes::Drawing] }),
@@ -44,7 +56,10 @@ pub fn builtin() -> Vec<Arc<dyn Format>> {
         Arc::new(Planned { id: "u3d", label: "U3D", extension: "u3d", family: Family::Model, takes: &[Takes::Model] }),
         Arc::new(Csv),
         Arc::new(Xlsx),
+        #[cfg(feature = "xlsx")]
         Arc::new(Ods),
+        #[cfg(not(feature = "xlsx"))]
+        Arc::new(Planned { id: "ods", label: "ODS", extension: "ods", family: Family::Schedule, takes: &[Takes::Table] }),
         Arc::new(Bcf),
         Arc::new(coordination::Bcf3),
     ]

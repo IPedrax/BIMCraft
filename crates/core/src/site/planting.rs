@@ -491,7 +491,7 @@ fn baked(s: &mut Session, c: &str, id: Option<Id>, area: PlantingArea) -> Result
     }
     let first = area.mix.first().map_or("", |x| x.type_name.as_str());
     let wanted = if area.name.is_empty() { format!("Planting – {first}") } else { area.name.clone() };
-    let name = crate::groups::commands::free_model_name(&s.model, &wanted);
-    let g = crate::groups::commands::create_group(s, &json!({"ids": ids, "name": name, "level": area.level}))?;
+    let name = crate::commands::groups::free_model_name(&s.model, &wanted);
+    let g = crate::commands::groups::create_group(s, &json!({"ids": ids, "name": name, "level": area.level}))?;
     Ok(json!({"baked": true, "ids": ids, "count": ids.len(), "group": g["id"], "group_name": name}))
 }

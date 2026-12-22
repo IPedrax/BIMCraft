@@ -11,7 +11,7 @@ msgstr "ПО УКАЗАНИЮ"
 msgid "Address"
 msgstr "Адрес"
 
-#: crates/core/src/schedule.rs:1346
+#: crates/core/src/schedule.rs:1347
 msgid "Age"
 msgstr ""
 
@@ -24,13 +24,13 @@ msgstr "Молниеприёмник"
 msgid "Approved by"
 msgstr "Утвердил"
 
-#: crates/core/src/schedule.rs:882
-#: crates/core/src/schedule.rs:943
+#: crates/core/src/schedule.rs:883
+#: crates/core/src/schedule.rs:944
 #: crates/core/src/takeoff.rs:322
 msgid "Area"
 msgstr "Площадь"
 
-#: crates/core/src/family.rs:4499
+#: crates/core/src/family.rs:4554
 msgid "Arm Width"
 msgstr "Ширина подлокотника"
 
@@ -38,15 +38,15 @@ msgstr "Ширина подлокотника"
 msgid "Aspect"
 msgstr ""
 
-#: crates/core/src/model.rs:7252
+#: crates/core/src/model.rs:7267
 msgid "Bark"
 msgstr ""
 
-#: crates/core/src/family.rs:4543
+#: crates/core/src/family.rs:4598
 msgid "Base Cabinet"
 msgstr "Напольный шкаф"
 
-#: crates/core/src/family.rs:4597
+#: crates/core/src/family.rs:4652
 msgid "Bathtub"
 msgstr "Ванна"
 
@@ -54,19 +54,19 @@ msgstr "Ванна"
 msgid "Beam"
 msgstr "Балка"
 
-#: crates/core/src/family.rs:4484
+#: crates/core/src/family.rs:4539
 msgid "Bed"
 msgstr "Кровать"
 
-#: crates/core/src/schedule.rs:1369
+#: crates/core/src/schedule.rs:1370
 msgid "Bloom Months"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1341
+#: crates/core/src/schedule.rs:1342
 msgid "Botanical Name"
 msgstr ""
 
-#: crates/core/src/model.rs:7233
+#: crates/core/src/model.rs:7248
 msgid "Brick"
 msgstr "Кирпич"
 
@@ -74,15 +74,15 @@ msgstr "Кирпич"
 msgid "Brick 225 x 75"
 msgstr "Кирпич 225 × 75"
 
-#: crates/core/src/commands.rs:10040
+#: crates/core/src/commands.rs:9121
 msgid "Camera"
 msgstr "Камера"
 
-#: crates/core/src/family.rs:4787
+#: crates/core/src/family.rs:4842
 msgid "Casement Window"
 msgstr "Створчатое окно"
 
-#: crates/core/src/schedule.rs:934
+#: crates/core/src/schedule.rs:935
 #: crates/core/src/takeoff.rs:317
 msgid "Category"
 msgstr "Категория"
@@ -91,7 +91,7 @@ msgstr "Категория"
 msgid "Ceiling Luminaire"
 msgstr "Потолочный светильник"
 
-#: crates/core/src/render.rs:6721
+#: crates/core/src/render.rs:6727
 msgid "Ceiling Plan"
 msgstr "План потолка"
 
@@ -103,11 +103,11 @@ msgstr "Центр"
 msgid "Centre Lines"
 msgstr "Осевые линии"
 
-#: crates/core/src/model.rs:7241
+#: crates/core/src/model.rs:7256
 msgid "Ceramic tile"
 msgstr "Керамическая плитка"
 
-#: crates/core/src/family.rs:4469
+#: crates/core/src/family.rs:4524
 msgid "Chair"
 msgstr "Стул"
 
@@ -133,7 +133,7 @@ msgstr "Заказчик"
 msgid "Column"
 msgstr "Колонна"
 
-#: crates/core/src/schedule.rs:1342
+#: crates/core/src/schedule.rs:1343
 msgid "Common Name"
 msgstr ""
 
@@ -141,11 +141,11 @@ msgstr ""
 msgid "Comparative"
 msgstr "Сравнение"
 
-#: crates/core/src/family.rs:4408
+#: crates/core/src/family.rs:4463
 msgid "Concrete"
 msgstr "Бетон"
 
-#: crates/core/src/model.rs:7235
+#: crates/core/src/model.rs:7250
 msgid "Concrete block"
 msgstr "Бетонный блок"
 
@@ -154,19 +154,19 @@ msgstr "Бетонный блок"
 msgid "Connected Load (VA)"
 msgstr "Подключённая мощность (В·А)"
 
-#: crates/core/src/model.rs:7249
+#: crates/core/src/model.rs:7264
 msgid "Copper"
 msgstr "Медь"
 
-#: crates/core/src/commands.rs:3729
+#: crates/core/src/commands.rs:3745
 msgid "Copy"
 msgstr "Копия"
 
-#: crates/core/src/commands.rs:3738
+#: crates/core/src/commands.rs:3754
 msgid "Copy to Clipboard"
 msgstr "Копировать в буфер обмена"
 
-#: crates/core/src/schedule.rs:898
+#: crates/core/src/schedule.rs:899
 msgid "Count"
 msgstr "Количество"
 
@@ -178,11 +178,11 @@ msgstr "Автор"
 msgid "Crosshatch"
 msgstr "Перекрёстная штриховка"
 
-#: crates/core/src/schedule.rs:1084
+#: crates/core/src/schedule.rs:1085
 msgid "Curb Length"
 msgstr ""
 
-#: crates/core/src/schedule.rs:913
+#: crates/core/src/schedule.rs:914
 msgid "Cut"
 msgstr ""
 
@@ -190,12 +190,12 @@ msgstr ""
 msgid "Cut and Fill"
 msgstr ""
 
-#: crates/core/src/commands.rs:3748
+#: crates/core/src/commands.rs:3764
 msgid "Cut to Clipboard"
 msgstr "Вырезать в буфер обмена"
 
-#: crates/core/src/render.rs:8712
-#: crates/core/src/render.rs:9228
+#: crates/core/src/render.rs:8718
+#: crates/core/src/render.rs:9234
 msgid "DN"
 msgstr "ВНИЗ"
 
@@ -211,7 +211,7 @@ msgstr "Штрихпунктир"
 msgid "Data Outlet"
 msgstr "Информационная розетка"
 
-#: crates/core/src/schedule.rs:1374
+#: crates/core/src/schedule.rs:1375
 msgid "Database Source"
 msgstr ""
 
@@ -230,15 +230,15 @@ msgstr "Основная надпись по умолчанию"
 msgid "Demand Factor"
 msgstr "Коэффициент спроса"
 
-#: crates/core/src/schedule.rs:1378
+#: crates/core/src/schedule.rs:1379
 msgid "Density"
 msgstr ""
 
-#: crates/core/src/commands.rs:23227
+#: crates/core/src/commands.rs:22289
 msgid "Dependent"
 msgstr "Зависимый"
 
-#: crates/core/src/family.rs:4406
+#: crates/core/src/family.rs:4461
 msgid "Depth"
 msgstr "Глубина"
 
@@ -247,12 +247,12 @@ msgstr "Глубина"
 msgid "Description"
 msgstr "Описание"
 
-#: crates/core/src/family.rs:4515
+#: crates/core/src/family.rs:4570
 msgid "Desk"
 msgstr "Письменный стол"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:23020
+#: crates/core/src/commands.rs:22082
 msgid "Detail"
 msgstr "Узел"
 
@@ -280,7 +280,7 @@ msgstr "Распределительный щит"
 msgid "Distribution System"
 msgstr "Система распределения"
 
-#: crates/core/src/schedule.rs:788
+#: crates/core/src/schedule.rs:789
 msgid "Door Schedule"
 msgstr "Спецификация дверей"
 
@@ -288,15 +288,15 @@ msgstr "Спецификация дверей"
 msgid "Dot"
 msgstr "Точка"
 
-#: crates/core/src/family.rs:4694
+#: crates/core/src/family.rs:4749
 msgid "Double Door"
 msgstr "Двустворчатая дверь"
 
-#: crates/core/src/model.rs:5899
+#: crates/core/src/model.rs:5908
 msgid "Double Sliding"
 msgstr "Двустворчатая раздвижная"
 
-#: crates/core/src/model.rs:5897
+#: crates/core/src/model.rs:5906
 msgid "Double Swing"
 msgstr "Двустворчатая распашная"
 
@@ -309,7 +309,7 @@ msgstr "Разработал"
 msgid "Earthing Electrode"
 msgstr "Заземлитель"
 
-#: crates/core/src/model.rs:3555
+#: crates/core/src/model.rs:3564
 msgid "East"
 msgstr "Восток"
 
@@ -329,9 +329,9 @@ msgstr "Электроосвещение"
 msgid "Electrical Power"
 msgstr "Силовое электрооборудование"
 
-#: crates/core/src/commands.rs:22859
-#: crates/core/src/commands.rs:22887
-#: crates/core/src/commands.rs:29390
+#: crates/core/src/commands.rs:21921
+#: crates/core/src/commands.rs:21949
+#: crates/core/src/commands.rs:27871
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Фасад"
@@ -349,23 +349,23 @@ msgstr "Расчётная мощность (В·А)"
 msgid "Existing"
 msgstr "Существующие"
 
-#: crates/core/src/family.rs:4408
+#: crates/core/src/family.rs:4463
 msgid "Fabric"
 msgstr "Ткань"
 
-#: crates/core/src/schedule.rs:880
+#: crates/core/src/schedule.rs:881
 msgid "Family"
 msgstr "Семейство"
 
-#: crates/core/src/schedule.rs:914
+#: crates/core/src/schedule.rs:915
 msgid "Fill"
 msgstr ""
 
-#: crates/core/src/model.rs:5901
+#: crates/core/src/model.rs:5910
 msgid "Fixed"
 msgstr "Неподвижный"
 
-#: crates/core/src/family.rs:4762
+#: crates/core/src/family.rs:4817
 msgid "Fixed Window"
 msgstr "Глухое окно"
 
@@ -377,23 +377,23 @@ msgstr "Перекрытие"
 msgid "Floor Drain"
 msgstr "Трап"
 
-#: crates/core/src/schedule.rs:791
+#: crates/core/src/schedule.rs:792
 msgid "Floor Schedule"
 msgstr "Спецификация перекрытий"
 
-#: crates/core/src/schedule.rs:1368
+#: crates/core/src/schedule.rs:1369
 msgid "Flower Colour"
 msgstr ""
 
-#: crates/core/src/model.rs:5900
+#: crates/core/src/model.rs:5909
 msgid "Folding"
 msgstr "Складная"
 
-#: crates/core/src/model.rs:7251
+#: crates/core/src/model.rs:7266
 msgid "Foliage"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1367
+#: crates/core/src/schedule.rs:1368
 msgid "Foliage Colour"
 msgstr ""
 
@@ -401,23 +401,23 @@ msgstr ""
 msgid "Footing"
 msgstr "Фундамент"
 
-#: crates/core/src/schedule.rs:917
+#: crates/core/src/schedule.rs:918
 msgid "Formwork Area"
 msgstr "Площадь опалубки"
 
-#: crates/core/src/family.rs:4634
+#: crates/core/src/family.rs:4689
 msgid "Frame Depth"
 msgstr "Глубина рамы"
 
-#: crates/core/src/family.rs:4636
+#: crates/core/src/family.rs:4691
 msgid "Frame Material"
 msgstr "Материал рамы"
 
-#: crates/core/src/family.rs:4634
+#: crates/core/src/family.rs:4689
 msgid "Frame Width"
 msgstr "Ширина рамы"
 
-#: crates/core/src/schedule.rs:1482
+#: crates/core/src/schedule.rs:1483
 msgid "Framing Type"
 msgstr "Тип каркаса"
 
@@ -429,20 +429,20 @@ msgstr "Назначение"
 msgid "Gate Valve"
 msgstr "Задвижка"
 
-#: crates/core/src/family.rs:4636
-#: crates/core/src/model.rs:5564
+#: crates/core/src/family.rs:4691
+#: crates/core/src/model.rs:5573
 #: crates/core/src/view3d.rs:3306
 msgid "Glass"
 msgstr "Стекло"
 
 #: crates/core/src/fills.rs:401
-#: crates/core/src/model.rs:7275
-#: crates/core/src/model.rs:7404
+#: crates/core/src/model.rs:7290
+#: crates/core/src/model.rs:7419
 msgid "Grass"
 msgstr "Трава"
 
-#: crates/core/src/model.rs:7277
-#: crates/core/src/model.rs:7405
+#: crates/core/src/model.rs:7292
+#: crates/core/src/model.rs:7420
 msgid "Gravel"
 msgstr "Гравий"
 
@@ -495,22 +495,22 @@ msgstr "Ось — ISO 128"
 msgid "Grid - ISO Dash Dot"
 msgstr "Ось — штрихпунктир ISO"
 
-#: crates/core/src/schedule.rs:1461
+#: crates/core/src/schedule.rs:1462
 msgid "Gross Floor Area"
 msgstr "Общая площадь этажей"
 
-#: crates/core/src/schedule.rs:1357
+#: crates/core/src/schedule.rs:1358
 msgid "Growth Rate"
 msgstr ""
 
-#: crates/core/src/model.rs:7240
-#: crates/core/src/model.rs:7367
-#: crates/core/src/model.rs:7369
-#: crates/core/src/model.rs:7380
+#: crates/core/src/model.rs:7255
+#: crates/core/src/model.rs:7382
+#: crates/core/src/model.rs:7384
+#: crates/core/src/model.rs:7395
 msgid "Gypsum board"
 msgstr "Гипсокартон"
 
-#: crates/core/src/schedule.rs:1352
+#: crates/core/src/schedule.rs:1353
 msgid "Habit"
 msgstr ""
 
@@ -518,15 +518,15 @@ msgstr ""
 msgid "Hairline"
 msgstr "Тончайшая линия"
 
-#: crates/core/src/schedule.rs:1362
+#: crates/core/src/schedule.rs:1363
 msgid "Hardiness Zones"
 msgstr ""
 
-#: crates/core/src/family.rs:4477
+#: crates/core/src/family.rs:4532
 msgid "Headboard Height"
 msgstr "Высота изголовья"
 
-#: crates/core/src/family.rs:345
+#: crates/core/src/family.rs:400
 msgid "Height"
 msgstr "Высота"
 
@@ -542,18 +542,18 @@ msgstr "Невидимые линии"
 msgid "Horizontal"
 msgstr "Горизонтально"
 
-#: crates/core/src/schedule.rs:1221
-#: crates/core/src/schedule.rs:1480
-#: crates/core/src/schedule.rs:1499
+#: crates/core/src/schedule.rs:1222
+#: crates/core/src/schedule.rs:1481
+#: crates/core/src/schedule.rs:1500
 msgid "Host"
 msgstr "Основа"
 
-#: crates/core/src/schedule.rs:1224
+#: crates/core/src/schedule.rs:1225
 msgid "Host Mark"
 msgstr "Марка основы"
 
-#: crates/core/src/schedule.rs:1481
-#: crates/core/src/schedule.rs:1500
+#: crates/core/src/schedule.rs:1482
+#: crates/core/src/schedule.rs:1501
 msgid "Host Type"
 msgstr "Тип основы"
 
@@ -561,7 +561,7 @@ msgstr "Тип основы"
 msgid "Inspection Box"
 msgstr "Смотровой колодец"
 
-#: crates/core/src/import.rs:2269
+#: crates/core/src/import.rs:2270
 msgid "Insulation"
 msgstr "Изоляция"
 
@@ -569,12 +569,12 @@ msgstr "Изоляция"
 msgid "Internal"
 msgstr "Внутренний"
 
-#: crates/core/src/schedule.rs:1373
+#: crates/core/src/schedule.rs:1374
 msgid "Invasive In"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1488
-#: crates/core/src/schedule.rs:1507
+#: crates/core/src/schedule.rs:1489
+#: crates/core/src/schedule.rs:1508
 msgid "Key"
 msgstr "Ключ"
 
@@ -582,37 +582,37 @@ msgstr "Ключ"
 msgid "Kitchen Sink"
 msgstr "Кухонная мойка"
 
-#: crates/core/src/family.rs:4636
+#: crates/core/src/family.rs:4691
 msgid "Leaf Material"
 msgstr "Материал полотна"
 
-#: crates/core/src/schedule.rs:1353
+#: crates/core/src/schedule.rs:1354
 msgid "Leaf Retention"
 msgstr ""
 
-#: crates/core/src/family.rs:4634
+#: crates/core/src/family.rs:4689
 msgid "Leaf Thickness"
 msgstr "Толщина полотна"
 
-#: crates/core/src/family.rs:4407
+#: crates/core/src/family.rs:4462
 msgid "Leg Width"
 msgstr "Ширина ножки"
 
-#: crates/core/src/family.rs:4406
+#: crates/core/src/family.rs:4461
 msgid "Length"
 msgstr "Длина"
 
-#: crates/core/src/commands.rs:13163
-#: crates/core/src/model.rs:7554
+#: crates/core/src/commands.rs:12244
+#: crates/core/src/model.rs:7569
 #: crates/core/src/takeoff.rs:314
 msgid "Level"
 msgstr "Уровень"
 
-#: crates/core/src/schedule.rs:792
+#: crates/core/src/schedule.rs:793
 msgid "Level Schedule"
 msgstr "Ведомость уровней"
 
-#: crates/core/src/schedule.rs:1364
+#: crates/core/src/schedule.rs:1365
 msgid "Light"
 msgstr ""
 
@@ -641,7 +641,7 @@ msgstr "Расположение"
 msgid "Long Dash"
 msgstr "Длинный штрих"
 
-#: crates/core/src/model.rs:7297
+#: crates/core/src/model.rs:7312
 msgid "MDF"
 msgstr "МДФ"
 
@@ -649,11 +649,11 @@ msgstr "МДФ"
 msgid "Mains"
 msgstr "Ввод"
 
-#: crates/core/src/model.rs:7308
+#: crates/core/src/model.rs:7323
 msgid "Marble"
 msgstr "Мрамор"
 
-#: crates/core/src/model.rs:2751
+#: crates/core/src/model.rs:2760
 msgid "Mark"
 msgstr "Марка"
 
@@ -661,8 +661,8 @@ msgstr "Марка"
 msgid "Masking"
 msgstr "Маскировка"
 
-#: crates/core/src/commands.rs:16796
-#: crates/core/src/schedule.rs:1506
+#: crates/core/src/commands.rs:15904
+#: crates/core/src/schedule.rs:1507
 msgid "Mass"
 msgstr "Масса"
 
@@ -670,7 +670,7 @@ msgstr "Масса"
 msgid "Mass (kg)"
 msgstr "Масса (кг)"
 
-#: crates/core/src/schedule.rs:945
+#: crates/core/src/schedule.rs:946
 #: crates/core/src/takeoff.rs:319
 msgid "Material"
 msgstr "Материал"
@@ -683,11 +683,11 @@ msgstr "Ведомость материалов"
 msgid "Materials Summary"
 msgstr "Сводка материалов"
 
-#: crates/core/src/schedule.rs:1354
+#: crates/core/src/schedule.rs:1355
 msgid "Mature Height"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1355
+#: crates/core/src/schedule.rs:1356
 msgid "Mature Spread"
 msgstr ""
 
@@ -695,28 +695,28 @@ msgstr ""
 msgid "Medium Lines"
 msgstr "Средние линии"
 
-#: crates/core/src/import.rs:2272
+#: crates/core/src/import.rs:2273
 msgid "Membrane"
 msgstr "Мембрана"
 
-#: crates/core/src/commands.rs:6667
-#: crates/core/src/commands.rs:27473
+#: crates/core/src/commands.rs:26399
 #: crates/core/src/curtain.rs:319
-#: crates/core/src/family.rs:4636
-#: crates/core/src/model.rs:9862
+#: crates/core/src/family.rs:4691
+#: crates/core/src/model.rs:9877
+#: crates/core/src/model_json.rs:501
 #: crates/core/src/quantities.rs:112
 msgid "Metal"
 msgstr "Металл"
 
-#: crates/core/src/schedule.rs:1363
+#: crates/core/src/schedule.rs:1364
 msgid "Minimum Temperature"
 msgstr ""
 
-#: crates/core/src/commands.rs:3711
+#: crates/core/src/commands.rs:3727
 msgid "Modify Fascia"
 msgstr "Изменить лобовую доску"
 
-#: crates/core/src/commands.rs:3645
+#: crates/core/src/commands.rs:3661
 msgid "Modify Returns"
 msgstr ""
 
@@ -724,19 +724,19 @@ msgstr ""
 msgid "Mounting Height"
 msgstr "Высота установки"
 
-#: crates/core/src/render.rs:6372
+#: crates/core/src/render.rs:6378
 msgid "NOT ENCLOSED"
 msgstr "НЕ ЗАМКНУТО"
 
-#: crates/core/src/model.rs:2752
+#: crates/core/src/model.rs:2761
 msgid "Name"
 msgstr "Имя"
 
-#: crates/core/src/schedule.rs:1371
+#: crates/core/src/schedule.rs:1372
 msgid "Native Regions"
 msgstr ""
 
-#: crates/core/src/schedule.rs:915
+#: crates/core/src/schedule.rs:916
 msgid "Net Cut/Fill"
 msgstr ""
 
@@ -744,7 +744,7 @@ msgstr ""
 msgid "New Construction"
 msgstr "Новое строительство"
 
-#: crates/core/src/schedule.rs:2976
+#: crates/core/src/schedule.rs:2977
 msgid "No"
 msgstr "Нет"
 
@@ -753,7 +753,7 @@ msgstr "Нет"
 msgid "No Clip"
 msgstr ""
 
-#: crates/core/src/model.rs:3553
+#: crates/core/src/model.rs:3562
 msgid "North"
 msgstr "Север"
 
@@ -761,29 +761,29 @@ msgstr "Север"
 msgid "Note"
 msgstr "Примечание"
 
-#: crates/core/src/schedule.rs:967
+#: crates/core/src/schedule.rs:968
 msgid "Number"
 msgstr "Номер"
 
-#: crates/core/src/model.rs:7296
-#: crates/core/src/model.rs:7378
+#: crates/core/src/model.rs:7311
+#: crates/core/src/model.rs:7393
 msgid "OSB"
 msgstr "ОСП"
 
-#: crates/core/src/schedule.rs:892
+#: crates/core/src/schedule.rs:893
 msgid "Offset"
 msgstr "Смещение"
 
-#: crates/core/src/family.rs:349
-#: crates/core/src/schedule.rs:884
+#: crates/core/src/family.rs:404
+#: crates/core/src/schedule.rs:885
 msgid "Opening Area"
 msgstr "Площадь проёма"
 
-#: crates/core/src/schedule.rs:883
+#: crates/core/src/schedule.rs:884
 msgid "Openings Area"
 msgstr "Площадь проёмов"
 
-#: crates/core/src/schedule.rs:894
+#: crates/core/src/schedule.rs:895
 msgid "Operation"
 msgstr "Открывание"
 
@@ -813,7 +813,7 @@ msgstr "Страница"
 msgid "Panel"
 msgstr "Щит"
 
-#: crates/core/src/commands.rs:3756
+#: crates/core/src/commands.rs:3772
 msgid "Paste"
 msgstr "Вставить"
 
@@ -825,17 +825,17 @@ msgstr "Патч-панель"
 msgid "Path"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1083
+#: crates/core/src/schedule.rs:1084
 msgid "Path Length"
 msgstr ""
 
-#: crates/core/src/model.rs:7286
-#: crates/core/src/model.rs:7396
+#: crates/core/src/model.rs:7301
+#: crates/core/src/model.rs:7411
 msgid "Paving"
 msgstr "Мощение"
 
-#: crates/core/src/schedule.rs:962
-#: crates/core/src/schedule.rs:971
+#: crates/core/src/schedule.rs:963
+#: crates/core/src/schedule.rs:972
 msgid "Perimeter"
 msgstr "Периметр"
 
@@ -847,27 +847,27 @@ msgstr "Стадия"
 msgid "Phases"
 msgstr "Стадии"
 
-#: crates/core/src/framing.rs:1494
-#: crates/core/src/model.rs:7295
-#: crates/core/src/model.rs:7361
-#: crates/core/src/model.rs:7368
-#: crates/core/src/model.rs:7379
+#: crates/core/src/framing.rs:1479
+#: crates/core/src/model.rs:7310
+#: crates/core/src/model.rs:7376
+#: crates/core/src/model.rs:7383
+#: crates/core/src/model.rs:7394
 msgid "Pine"
 msgstr "Сосна"
 
-#: crates/core/src/schedule.rs:885
+#: crates/core/src/schedule.rs:886
 msgid "Plan Area"
 msgstr "Площадь в плане"
 
-#: crates/core/src/schedule.rs:1351
+#: crates/core/src/schedule.rs:1352
 msgid "Plant Family"
 msgstr ""
 
-#: crates/core/src/commands.rs:8634
+#: crates/core/src/commands.rs:7715
 msgid "Plant List"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1347
+#: crates/core/src/schedule.rs:1348
 msgid "Planted Height"
 msgstr ""
 
@@ -875,7 +875,7 @@ msgstr ""
 msgid "Plaster"
 msgstr "Штукатурка"
 
-#: crates/core/src/schedule.rs:1090
+#: crates/core/src/schedule.rs:1091
 msgid "Points"
 msgstr ""
 
@@ -884,7 +884,7 @@ msgstr ""
 msgid "Poles"
 msgstr "Полюса"
 
-#: crates/core/src/family.rs:4408
+#: crates/core/src/family.rs:4463
 msgid "Porcelain"
 msgstr "Фарфор"
 
@@ -892,12 +892,12 @@ msgstr "Фарфор"
 msgid "Portrait"
 msgstr "Книжная"
 
-#: crates/core/src/schedule.rs:903
+#: crates/core/src/schedule.rs:904
 msgid "Profile"
 msgstr "Профиль"
 
-#: crates/core/src/commands.rs:7151
-#: crates/core/src/commands.rs:7186
+#: crates/core/src/commands.rs:6233
+#: crates/core/src/commands.rs:6268
 #: crates/core/src/engine.rs:1608
 #: crates/core/src/title_starters.rs:35
 #: crates/core/src/title_starters.rs:55
@@ -909,23 +909,23 @@ msgstr "Проект"
 msgid "Project no."
 msgstr "Номер проекта"
 
-#: crates/core/src/commands.rs:14593
+#: crates/core/src/commands.rs:13706
 msgid "Property Line"
 msgstr "Граница участка"
 
-#: crates/core/src/render.rs:6372
+#: crates/core/src/render.rs:6378
 msgid "REDUNDANT"
 msgstr "ИЗБЫТОЧНОЕ"
 
-#: crates/core/src/family.rs:215
+#: crates/core/src/family.rs:270
 msgid "Rack"
 msgstr "Стойка"
 
-#: crates/core/src/schedule.rs:919
+#: crates/core/src/schedule.rs:920
 msgid "Rebar Ratio"
 msgstr "Коэффициент армирования"
 
-#: crates/core/src/schedule.rs:918
+#: crates/core/src/schedule.rs:919
 msgid "Rebar Weight"
 msgstr "Масса арматуры"
 
@@ -933,11 +933,11 @@ msgstr "Масса арматуры"
 msgid "Recessed Luminaire"
 msgstr "Встраиваемый светильник"
 
-#: crates/core/src/commands.rs:3721
+#: crates/core/src/commands.rs:3737
 msgid "Remove Fascia"
 msgstr "Удалить лобовую доску"
 
-#: crates/core/src/commands.rs:3680
+#: crates/core/src/commands.rs:3696
 msgid "Remove Wall Sweep"
 msgstr ""
 
@@ -947,44 +947,44 @@ msgstr ""
 msgid "Rev."
 msgstr "Изм."
 
-#: crates/core/src/schedule.rs:1422
+#: crates/core/src/schedule.rs:1423
 msgid "Riser Height"
 msgstr "Высота подступенка"
 
-#: crates/core/src/schedule.rs:1421
+#: crates/core/src/schedule.rs:1422
 msgid "Risers"
 msgstr "Подступенки"
 
-#: crates/core/src/schedule.rs:1483
-#: crates/core/src/schedule.rs:1502
+#: crates/core/src/schedule.rs:1484
+#: crates/core/src/schedule.rs:1503
 msgid "Role"
 msgstr "Роль"
 
-#: crates/core/src/model.rs:5903
+#: crates/core/src/model.rs:5912
 msgid "Roller"
 msgstr "Рулонная"
 
-#: crates/core/src/model.rs:7242
+#: crates/core/src/model.rs:7257
 msgid "Roof tiles"
 msgstr "Черепица"
 
-#: crates/core/src/commands.rs:3689
+#: crates/core/src/commands.rs:3705
 msgid "Roof: Fascia"
 msgstr "Крыша: лобовая доска"
 
-#: crates/core/src/commands.rs:18230
+#: crates/core/src/commands.rs:17338
 msgid "Room"
 msgstr "Помещение"
 
-#: crates/core/src/schedule.rs:910
+#: crates/core/src/schedule.rs:911
 msgid "Room Name"
 msgstr "Имя помещения"
 
-#: crates/core/src/schedule.rs:909
+#: crates/core/src/schedule.rs:910
 msgid "Room Number"
 msgstr "Номер помещения"
 
-#: crates/core/src/schedule.rs:787
+#: crates/core/src/schedule.rs:788
 msgid "Room Schedule"
 msgstr "Экспликация помещений"
 
@@ -1002,46 +1002,46 @@ msgstr "Масштаб"
 msgid "Scope Box"
 msgstr "Область видимости"
 
-#: crates/core/src/model.rs:7238
+#: crates/core/src/model.rs:7253
 msgid "Screed"
 msgstr "Стяжка"
 
-#: crates/core/src/family.rs:4407
+#: crates/core/src/family.rs:4462
 msgid "Seat Height"
 msgstr "Высота сиденья"
 
-#: crates/core/src/commands.rs:22747
-#: crates/core/src/commands.rs:29389
-#: crates/core/src/schedule.rs:1484
-#: crates/core/src/schedule.rs:1503
+#: crates/core/src/commands.rs:21809
+#: crates/core/src/commands.rs:27870
+#: crates/core/src/schedule.rs:1485
+#: crates/core/src/schedule.rs:1504
 msgid "Section"
 msgstr "Разрез"
 
-#: crates/core/src/schedule.rs:904
+#: crates/core/src/schedule.rs:905
 msgid "Section Area"
 msgstr "Площадь сечения"
 
-#: crates/core/src/model.rs:5902
+#: crates/core/src/model.rs:5911
 msgid "Sectional"
 msgstr "Секционная"
 
-#: crates/core/src/schedule.rs:1225
+#: crates/core/src/schedule.rs:1226
 msgid "Shape"
 msgstr "Форма"
 
-#: crates/core/src/schedule.rs:1377
+#: crates/core/src/schedule.rs:1378
 msgid "Share"
 msgstr ""
 
-#: crates/core/src/schedule.rs:921
+#: crates/core/src/schedule.rs:922
 msgid "Shared East"
 msgstr "Общая координата востока"
 
-#: crates/core/src/schedule.rs:923
+#: crates/core/src/schedule.rs:924
 msgid "Shared Elevation"
 msgstr "Общая высотная отметка"
 
-#: crates/core/src/schedule.rs:922
+#: crates/core/src/schedule.rs:923
 msgid "Shared North"
 msgstr "Общая координата севера"
 
@@ -1054,7 +1054,7 @@ msgstr "Лист"
 msgid "Sheet Height"
 msgstr "Высота листа"
 
-#: crates/core/src/schedule.rs:793
+#: crates/core/src/schedule.rs:794
 msgid "Sheet List"
 msgstr "Ведомость листов"
 
@@ -1102,41 +1102,41 @@ msgstr "Показать предыдущие и новые"
 msgid "Shower"
 msgstr "Душ"
 
-#: crates/core/src/schedule.rs:1344
+#: crates/core/src/schedule.rs:1345
 msgid "Shown Height"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1345
+#: crates/core/src/schedule.rs:1346
 msgid "Shown Spread"
 msgstr ""
 
-#: crates/core/src/model.rs:7300
-#: crates/core/src/model.rs:7366
-#: crates/core/src/model.rs:7376
+#: crates/core/src/model.rs:7315
+#: crates/core/src/model.rs:7381
+#: crates/core/src/model.rs:7391
 msgid "Siding"
 msgstr "Обшивка"
 
-#: crates/core/src/schedule.rs:993
+#: crates/core/src/schedule.rs:994
 msgid "Sill"
 msgstr "Подоконник"
 
-#: crates/core/src/family.rs:4672
+#: crates/core/src/family.rs:4727
 msgid "Single Door"
 msgstr "Одностворчатая дверь"
 
-#: crates/core/src/model.rs:5898
+#: crates/core/src/model.rs:5907
 msgid "Sliding"
 msgstr "Раздвижная"
 
-#: crates/core/src/family.rs:4721
+#: crates/core/src/family.rs:4776
 msgid "Sliding Door"
 msgstr "Раздвижная дверь"
 
-#: crates/core/src/family.rs:4818
+#: crates/core/src/family.rs:4873
 msgid "Sliding Window"
 msgstr "Раздвижное окно"
 
-#: crates/core/src/schedule.rs:1099
+#: crates/core/src/schedule.rs:1100
 #: crates/core/src/site/colours.rs:52
 msgid "Slope"
 msgstr "Уклон"
@@ -1146,15 +1146,15 @@ msgstr "Уклон"
 msgid "Slot"
 msgstr "Гнездо"
 
-#: crates/core/src/family.rs:4501
+#: crates/core/src/family.rs:4556
 msgid "Sofa"
 msgstr "Диван"
 
-#: crates/core/src/schedule.rs:1365
+#: crates/core/src/schedule.rs:1366
 msgid "Soil"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1366
+#: crates/core/src/schedule.rs:1367
 msgid "Soil pH"
 msgstr ""
 
@@ -1166,11 +1166,11 @@ msgstr "Сплошной чёрный"
 msgid "Solid fill"
 msgstr "Сплошная заливка"
 
-#: crates/core/src/schedule.rs:1090
+#: crates/core/src/schedule.rs:1091
 msgid "Source"
 msgstr ""
 
-#: crates/core/src/model.rs:3554
+#: crates/core/src/model.rs:3563
 msgid "South"
 msgstr "Юг"
 
@@ -1190,7 +1190,7 @@ msgstr "Ведомость стали"
 msgid "Steel Summary"
 msgstr "Сводка по стали"
 
-#: crates/core/src/schedule.rs:1486
+#: crates/core/src/schedule.rs:1487
 msgid "Stock Length"
 msgstr "Длина заготовки"
 
@@ -1198,7 +1198,7 @@ msgstr "Длина заготовки"
 msgid "Sub-division"
 msgstr ""
 
-#: crates/core/src/model.rs:5896
+#: crates/core/src/model.rs:5905
 msgid "Swing"
 msgstr "Распашная"
 
@@ -1206,7 +1206,7 @@ msgstr "Распашная"
 msgid "Switch"
 msgstr "Выключатель"
 
-#: crates/core/src/family.rs:4448
+#: crates/core/src/family.rs:4503
 msgid "Table"
 msgstr "Стол"
 
@@ -1218,7 +1218,7 @@ msgstr "Тройник"
 msgid "Terrace"
 msgstr ""
 
-#: crates/core/src/family.rs:4407
+#: crates/core/src/family.rs:4462
 #: crates/core/src/takeoff.rs:320
 msgid "Thickness"
 msgstr "Толщина"
@@ -1235,7 +1235,7 @@ msgstr "Трёхфазная розетка"
 msgid "Tile 300"
 msgstr "Плитка 300"
 
-#: crates/core/src/family.rs:4408
+#: crates/core/src/family.rs:4463
 msgid "Timber"
 msgstr "Древесина"
 
@@ -1244,7 +1244,7 @@ msgstr "Древесина"
 msgid "Title"
 msgstr "Заголовок"
 
-#: crates/core/src/commands.rs:14676
+#: crates/core/src/commands.rs:13789
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -1264,11 +1264,11 @@ msgstr "Итого"
 msgid "Total Length"
 msgstr "Общая длина"
 
-#: crates/core/src/schedule.rs:1372
+#: crates/core/src/schedule.rs:1373
 msgid "Toxic to Pets"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1423
+#: crates/core/src/schedule.rs:1424
 msgid "Tread"
 msgstr "Проступь"
 
@@ -1277,17 +1277,17 @@ msgstr "Проступь"
 msgid "Trip"
 msgstr "Расцепитель"
 
-#: crates/core/src/model.rs:2753
+#: crates/core/src/model.rs:2762
 #: crates/core/src/takeoff.rs:318
 msgid "Type"
 msgstr "Тип"
 
-#: crates/core/src/render.rs:8712
-#: crates/core/src/render.rs:9228
+#: crates/core/src/render.rs:8718
+#: crates/core/src/render.rs:9234
 msgid "UP"
 msgstr "ВВЕРХ"
 
-#: crates/core/src/schedule.rs:973
+#: crates/core/src/schedule.rs:974
 msgid "Unbounded Height"
 msgstr "Неограниченная высота"
 
@@ -1295,11 +1295,11 @@ msgstr "Неограниченная высота"
 msgid "Unclassified"
 msgstr "Без классификации"
 
-#: crates/core/src/commands.rs:23600
+#: crates/core/src/commands.rs:22662
 msgid "Unnamed"
 msgstr "Без имени"
 
-#: crates/core/src/schedule.rs:1370
+#: crates/core/src/schedule.rs:1371
 msgid "Uses"
 msgstr ""
 
@@ -1320,8 +1320,8 @@ msgstr "Телефонная розетка"
 msgid "Voltage"
 msgstr "Напряжение"
 
-#: crates/core/src/schedule.rs:911
-#: crates/core/src/schedule.rs:1505
+#: crates/core/src/schedule.rs:912
+#: crates/core/src/schedule.rs:1506
 msgid "Volume"
 msgstr "Объём"
 
@@ -1329,35 +1329,35 @@ msgstr "Объём"
 msgid "Volume (m³)"
 msgstr "Объём (м³)"
 
-#: crates/core/src/family.rs:4557
+#: crates/core/src/family.rs:4612
 msgid "WC"
 msgstr "Унитаз"
 
-#: crates/core/src/commands.rs:625
+#: crates/core/src/commands.rs:641
 msgid "Wall"
 msgstr "Стена"
 
-#: crates/core/src/schedule.rs:790
+#: crates/core/src/schedule.rs:791
 msgid "Wall Schedule"
 msgstr "Спецификация стен"
 
-#: crates/core/src/commands.rs:3626
+#: crates/core/src/commands.rs:3642
 msgid "Wall Sweep"
 msgstr ""
 
-#: crates/core/src/commands.rs:3658
+#: crates/core/src/commands.rs:3674
 msgid "Wall Sweep Ends"
 msgstr ""
 
-#: crates/core/src/commands.rs:3667
+#: crates/core/src/commands.rs:3683
 msgid "Wall Sweep Properties"
 msgstr ""
 
-#: crates/core/src/family.rs:4529
+#: crates/core/src/family.rs:4584
 msgid "Wardrobe"
 msgstr "Платяной шкаф"
 
-#: crates/core/src/family.rs:4576
+#: crates/core/src/family.rs:4631
 msgid "Washbasin"
 msgstr "Умывальник"
 
@@ -1365,32 +1365,32 @@ msgstr "Умывальник"
 msgid "Waste (%)"
 msgstr "Отходы (%)"
 
-#: crates/core/src/model.rs:7293
+#: crates/core/src/model.rs:7308
 msgid "Water"
 msgstr "Вода"
 
-#: crates/core/src/schedule.rs:1358
+#: crates/core/src/schedule.rs:1359
 msgid "Water Need"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1361
+#: crates/core/src/schedule.rs:1362
 msgid "Water Need Total"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1359
+#: crates/core/src/schedule.rs:1360
 msgid "Water per Week"
 msgstr ""
 
-#: crates/core/src/schedule.rs:906
-#: crates/core/src/schedule.rs:1220
+#: crates/core/src/schedule.rs:907
+#: crates/core/src/schedule.rs:1221
 msgid "Weight"
 msgstr "Масса"
 
-#: crates/core/src/schedule.rs:905
+#: crates/core/src/schedule.rs:906
 msgid "Weight per Metre"
 msgstr "Масса погонного метра"
 
-#: crates/core/src/model.rs:3556
+#: crates/core/src/model.rs:3565
 msgid "West"
 msgstr "Запад"
 
@@ -1398,27 +1398,27 @@ msgstr "Запад"
 msgid "Wide Lines"
 msgstr "Толстые линии"
 
-#: crates/core/src/family.rs:344
+#: crates/core/src/family.rs:399
 msgid "Width"
 msgstr "Ширина"
 
-#: crates/core/src/schedule.rs:789
+#: crates/core/src/schedule.rs:790
 msgid "Window Schedule"
 msgstr "Спецификация окон"
 
-#: crates/core/src/model.rs:7284
+#: crates/core/src/model.rs:7299
 msgid "Wood"
 msgstr "Дерево"
 
-#: crates/core/src/family.rs:4541
+#: crates/core/src/family.rs:4596
 msgid "Worktop"
 msgstr "Столешница"
 
-#: crates/core/src/schedule.rs:1356
+#: crates/core/src/schedule.rs:1357
 msgid "Years to Maturity"
 msgstr ""
 
-#: crates/core/src/schedule.rs:2976
+#: crates/core/src/schedule.rs:2977
 msgid "Yes"
 msgstr "Да"
 

@@ -12,10 +12,10 @@ use std::sync::Arc;
 
 pub mod manage;
 
-use crate::commands::{Motion, transformed};
 use crate::geom::P2;
 use crate::ids::{Guid, Id, LINKED};
 use crate::model::{Element, Model};
+use crate::motion::{Motion, transformed};
 
 /// How close two levels' elevations must be, mm, for a link's level to stand on this project's.
 const SAME_LEVEL: f64 = 1.0;

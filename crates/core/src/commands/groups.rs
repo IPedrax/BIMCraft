@@ -7,10 +7,10 @@ use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 
-use super::{Instance, Kind, ModelGroup, Placement, Slot, instance, types, types_mut};
-use crate::commands::{bad, degrees, element_id, flag, ids_param, level_param, name_param, num, only, point_opt, string, view_param};
+use super::{bad, degrees, element_id, flag, ids_param, level_param, name_param, num, only, point_opt, string, view_param};
 use crate::engine::Session;
-use crate::geom::P2;
+
+use crate::groups::{Kind, ModelGroup, Placement, Slot, instance, types, types_mut};
 use crate::ids::{Guid, Id};
 use crate::library::Kind as LibKind;
 use crate::model::{DetailGroup, Element, Model};
@@ -39,12 +39,6 @@ pub struct GroupEdit {
     pub deleted: Vec<Guid>,
 }
 
-/// The name a new type of `kind` takes: `want`, or `base 1`, `base 2`… the first free.
-fn free_name(m: &Model, kind: Kind, base: &str) -> String {
-    let have = types(m, kind);
-    (1..).map(|k| format!("{base} {k}")).find(|n| !have.contains_key(n)).unwrap_or_default()
-}
-
 /// A model group type's name no type has yet: `base` itself, then `base 2`, `base 3`….
 pub(crate) fn free_model_name(m: &Model, base: &str) -> String {
     let have = types(m, Kind::Model);
@@ -52,35 +46,6 @@ pub(crate) fn free_model_name(m: &Model, base: &str) -> String {
         return base.to_string();
     }
     (2..).map(|k| format!("{base} {k}")).find(|n| !have.contains_key(n)).unwrap_or_default()
-}
-
-/// Instance `id` taken away, its members left as plain elements.
-pub(crate) fn unplace(m: &mut Model, id: Id) {
-    if let Some(g) = m.elements.guid(id) {
-        m.pinned.remove(&g);
-    }
-    m.elements.remove(id);
-}
-
-/// Instance `id` made a type of its own, as it now stands: what Create New Type does with a group a command changed.
-pub(crate) fn own_type(m: &mut Model, id: Id) -> Result<(), String> {
-    let Some(inst) = m.elements.get(id).and_then(instance) else { return Ok(()) };
-    let (kind, on, p, old) = (inst.kind, inst.on, inst.placement, inst.type_name.to_string());
-    let ids: Vec<Id> = inst.members.iter().filter(|s| !s.excluded).filter_map(|s| m.elements.id(s.element)).collect();
-    if ids.is_empty() {
-        unplace(m, id);
-        return Ok(());
-    }
-    // Members of its own: a type's parts are its own.
-    let (t, levels, slots) = super::type_of(m, &ids, kind, on, p).map_err(|e| format!("{} {id}: {e}", kind.category()))?;
-    let name = free_name(m, kind, &old);
-    types_mut(m, kind).insert(name.clone(), t);
-    match m.elements.get_mut(id) {
-        Some(Element::ModelGroup(g)) => (g.type_name, g.members, g.levels) = (name, slots, levels),
-        Some(Element::DetailGroup(g)) => (g.type_name, g.members) = (name, slots),
-        _ => {}
-    }
-    Ok(())
 }
 
 /// Create Group (GP): elements `ids`, all model elements or all of one view's annotation, made a group type `name` (Group 1,
@@ -108,7 +73,7 @@ pub(crate) fn create_group(s: &mut Session, p: &Value) -> R {
                     ));
                 }
             };
-            let keep = super::split(m, &given).of(kind).to_vec();
+            let keep = crate::groups::split(m, &given).of(kind).to_vec();
             if keep.is_empty() {
                 return Err(bad(c, format!("there's no {} element among `ids` that a group may hold", kind.name())));
             }
@@ -116,22 +81,25 @@ pub(crate) fn create_group(s: &mut Session, p: &Value) -> R {
             (keep, rest)
         }
     };
-    if let Some(id) = ids.iter().find(|id| super::group_of(m, **id).is_some()) {
+    if let Some(id) = ids.iter().find(|id| crate::groups::group_of(m, **id).is_some()) {
         return Err(bad(
             c,
-            format!("{id} is already in group {}: ungroup that, or exclude it from it, first", super::group_of(m, *id).unwrap_or_default()),
+            format!(
+                "{id} is already in group {}: ungroup that, or exclude it from it, first",
+                crate::groups::group_of(m, *id).unwrap_or_default()
+            ),
         ));
     }
-    let kind = super::kind_of_all(m, &ids).map_err(|e| bad(c, e))?;
+    let kind = crate::groups::kind_of_all(m, &ids).map_err(|e| bad(c, e))?;
     // What a member points at is grouped with it, before anything else is asked of them.
     let view = match kind {
         Kind::Detail => m.elements.get(ids[0]).and_then(|e| m.annotation_plan(e)),
         Kind::Model => None,
     };
-    super::outside(m, &ids, kind, view).map_err(|e| bad(c, e))?;
+    crate::groups::outside(m, &ids, kind, view).map_err(|e| bad(c, e))?;
     let origin = match point_opt(c, p, "origin")? {
         Some(o) => o,
-        None => super::middle(m, &ids).ok_or_else(|| bad(c, "the elements have no place in plan to make an origin of"))?,
+        None => crate::groups::middle(m, &ids).ok_or_else(|| bad(c, "the elements have no place in plan to make an origin of"))?,
     };
     let on = match kind {
         Kind::Detail => {
@@ -144,10 +112,10 @@ pub(crate) fn create_group(s: &mut Session, p: &Value) -> R {
     let name = match name_param(c, p, "name")? {
         Some(n) if types(m, kind).contains_key(&n) => return Err(bad(c, format!("there's already a {} group `{n}`", kind.name()))),
         Some(n) => n,
-        None => free_name(m, kind, if kind == Kind::Model { "Model Group" } else { "Group" }),
+        None => crate::groups::free_name(m, kind, if kind == Kind::Model { "Model Group" } else { "Group" }),
     };
     let placement = Placement { at: origin, angle: 0.0, mirrored: false };
-    let (t, levels, slots) = super::type_of(m, &ids, kind, on, placement).map_err(|e| bad(c, e))?;
+    let (t, levels, slots) = crate::groups::type_of(m, &ids, kind, on, placement).map_err(|e| bad(c, e))?;
     let element = match kind {
         Kind::Model => Element::ModelGroup(ModelGroup {
             level: on,
@@ -177,7 +145,7 @@ pub(crate) fn create_group(s: &mut Session, p: &Value) -> R {
 fn lowest_level(m: &Model, ids: &[Id]) -> Option<Guid> {
     let named: BTreeSet<Guid> =
         ids.iter().filter_map(|id| m.elements.get(*id)).flat_map(Element::refs).filter(|g| m.level(*g).is_some()).collect();
-    super::storeys(m).into_iter().find(|g| named.contains(g))
+    crate::groups::storeys(m).into_iter().find(|g| named.contains(g))
 }
 
 /// The group `id` of `m` names, by id or GUID: an instance, or an error saying what it is.
@@ -192,12 +160,12 @@ fn group_param(c: &str, m: &Model, v: &Value) -> Result<Id, String> {
 
 /// A placed instance's members, made: its slots filled from its type.
 fn fill(c: &str, s: &mut Session, id: Id) -> Result<Vec<Id>, String> {
-    let gone = super::regenerate(s.model_mut(), id).map_err(|e| bad(c, e))?;
+    let gone = crate::groups::regenerate(s.model_mut(), id).map_err(|e| bad(c, e))?;
     let ids: Vec<Id> = gone.iter().filter_map(|g| s.model.elements.id(*g)).collect();
     if !ids.is_empty() {
         crate::commands::delete_ids(s, &ids)?;
     }
-    Ok(super::members(&s.model, id))
+    Ok(crate::groups::members(&s.model, id))
 }
 
 /// The placement `p` gives: `at`, `angle` and `mirrored`.
@@ -242,8 +210,8 @@ pub(crate) fn model_group(s: &mut Session, p: &Value) -> R {
     let levels: Vec<Guid> = match p.get("levels") {
         None | Some(Value::Null) => vec![level_param(c, m, p, "level")?],
         Some(Value::Array(a)) if a.is_empty() => return Err(bad(c, "`levels` names at least one level")),
-        Some(Value::Array(a)) if a.len() > super::MAX_INSTANCES => {
-            return Err(bad(c, format!("`levels` names {} levels; one command places at most {}", a.len(), super::MAX_INSTANCES)));
+        Some(Value::Array(a)) if a.len() > crate::groups::MAX_INSTANCES => {
+            return Err(bad(c, format!("`levels` names {} levels; one command places at most {}", a.len(), crate::groups::MAX_INSTANCES)));
         }
         Some(Value::Array(a)) => {
             let mut out = Vec::new();
@@ -290,11 +258,11 @@ pub(crate) fn ungroup(s: &mut Session, p: &Value) -> R {
     let mut out = Vec::new();
     for &id in &ids {
         group_param(c, m, &json!(id))?;
-        out.extend(super::members(m, id));
+        out.extend(crate::groups::members(m, id));
     }
     let m = s.model_mut();
     for id in ids {
-        unplace(m, id);
+        crate::groups::unplace(m, id);
     }
     Ok(json!({"ids": out}))
 }
@@ -374,7 +342,7 @@ pub(crate) fn exclude_member(s: &mut Session, p: &Value) -> R {
     let ids = ids_param(c, m, p)?;
     let mut groups: BTreeSet<Id> = BTreeSet::new();
     for &id in &ids {
-        let g = super::group_of(m, id)
+        let g = crate::groups::group_of(m, id)
             .ok_or_else(|| bad(c, format!("{} {id} isn't in a group", m.elements.get(id).map_or("element", Element::category))))?;
         if Some(m.guid(g)) == s.editing_group() {
             return Err(bad(c, format!("group {g} is in Edit Group: remove {id} from it there, or finish first")));
@@ -394,7 +362,7 @@ pub(crate) fn exclude_member(s: &mut Session, p: &Value) -> R {
             .map(|i| i.members.iter().filter(|x| !x.excluded && s.model.elements.id(x.element).is_none()).map(|x| x.element).collect())
             .unwrap_or_default();
         excluded.extend(went.iter().filter_map(|e| before.elements.id(*e)));
-        if let Some(slots) = s.model_mut().elements.get_mut(g).and_then(super::slots_mut) {
+        if let Some(slots) = s.model_mut().elements.get_mut(g).and_then(crate::groups::slots_mut) {
             for slot in slots.iter_mut().filter(|x| went.contains(&x.element)) {
                 (slot.element, slot.excluded) = (Guid::default(), true);
             }
@@ -411,7 +379,7 @@ pub(crate) fn restore_excluded(s: &mut Session, p: &Value) -> R {
     let mut restored = 0;
     for &id in &ids {
         group_param(c, &s.model, &json!(id))?;
-        if let Some(slots) = s.model_mut().elements.get_mut(id).and_then(super::slots_mut) {
+        if let Some(slots) = s.model_mut().elements.get_mut(id).and_then(crate::groups::slots_mut) {
             for slot in slots.iter_mut().filter(|s| s.excluded) {
                 (slot.excluded, slot.element) = (false, Guid::default());
                 restored += 1;
@@ -440,7 +408,7 @@ pub(crate) fn edit_group(s: &mut Session, p: &Value) -> R {
         removed: Vec::new(),
         deleted: Vec::new(),
     }));
-    Ok(json!({"editing": id, "members": super::members(&s.model, id)}))
+    Ok(json!({"editing": id, "members": crate::groups::members(&s.model, id)}))
 }
 
 /// The group in Edit Group, as an instance id, or an error.
@@ -459,7 +427,7 @@ pub(crate) fn add_to_group(s: &mut Session, p: &Value) -> R {
     let Some(inst) = m.elements.get(group).and_then(instance) else { return Err(bad(c, "the group in Edit Group is gone")) };
     for &id in &ids {
         let e = m.elements.get(id).ok_or_else(|| bad(c, format!("no element {id}")))?;
-        let k = super::kind_of(e).map_err(|why| bad(c, format!("{} {id} can't be grouped: {why}", e.category())))?;
+        let k = crate::groups::kind_of(e).map_err(|why| bad(c, format!("{} {id} can't be grouped: {why}", e.category())))?;
         if k != inst.kind {
             return Err(bad(c, format!("{} {id} can't join a {} group", e.category(), inst.kind.name())));
         }
@@ -467,7 +435,7 @@ pub(crate) fn add_to_group(s: &mut Session, p: &Value) -> R {
             return Err(bad(c, format!("{} {id} is in another view than the group", e.category())));
         }
         let removed = s.group_edit.as_ref().is_some_and(|ed| ed.removed.contains(&m.guid(id)));
-        match super::group_of(m, id) {
+        match crate::groups::group_of(m, id) {
             // A member removed in this edit comes back.
             Some(g) if g == group && removed => {}
             Some(g) if g == group => return Err(bad(c, format!("{} {id} is a member of this group already", e.category()))),
@@ -557,7 +525,7 @@ pub(crate) fn finish_group(s: &mut Session, p: &Value) -> R {
     for g in &ed.added {
         if let Some(id) = m.elements.id(*g)
             && !ids.contains(&id)
-            && super::group_of(m, id).is_none_or(|o| o == group)
+            && crate::groups::group_of(m, id).is_none_or(|o| o == group)
         {
             ids.push(id);
         }
@@ -568,12 +536,12 @@ pub(crate) fn finish_group(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, "the group would hold nothing: ungroup it, or cancel the edit"));
     }
     let (mut t, mut levels, mut slots) = if ids.is_empty() {
-        (super::GroupType { members: Vec::new(), levels: old.levels.clone() }, inst.levels.to_vec(), Vec::new())
+        (crate::groups::GroupType { members: Vec::new(), levels: old.levels.clone() }, inst.levels.to_vec(), Vec::new())
     } else {
-        super::type_keeping(m, &ids, kind, on, pl, &keep).map_err(|e| bad(c, e))?
+        crate::groups::type_keeping(m, &ids, kind, on, pl, &keep).map_err(|e| bad(c, e))?
     };
     if !excluded.is_empty() {
-        let old_members: BTreeMap<Guid, &super::Member> = old.members.iter().map(|x| (x.guid, x)).collect();
+        let old_members: BTreeMap<Guid, &crate::groups::Member> = old.members.iter().map(|x| (x.guid, x)).collect();
         let excluded_members: BTreeSet<Guid> = excluded.iter().map(|s| s.member).collect();
         let wanted: BTreeSet<Guid> = t.members.iter().map(|x| x.guid).chain(excluded_members.iter().copied()).collect();
         for x in &mut t.members {
@@ -584,7 +552,7 @@ pub(crate) fn finish_group(s: &mut Session, p: &Value) -> R {
         for slot in &excluded {
             let Some(&x) = old_members.get(&slot.member) else { continue };
             let mut x = x.clone();
-            super::retain_relations(&mut x.element, |g| wanted.contains(g));
+            crate::groups::retain_relations(&mut x.element, |g| wanted.contains(g));
             // Its level tokens, the old type's, made the new one's.
             if kind == Kind::Model {
                 let mut swap: BTreeMap<Guid, Guid> = BTreeMap::new();
@@ -593,13 +561,13 @@ pub(crate) fn finish_group(s: &mut Session, p: &Value) -> R {
                         Some(at) => at,
                         None => {
                             levels.push(*g);
-                            t.levels.push(old.levels.get(k).copied().unwrap_or(super::Storey { above: 0, height: 0.0 }));
+                            t.levels.push(old.levels.get(k).copied().unwrap_or(crate::groups::Storey { above: 0, height: 0.0 }));
                             levels.len() - 1
                         }
                     };
-                    swap.insert(super::level_token(k), super::level_token(at));
+                    swap.insert(crate::groups::level_token(k), crate::groups::level_token(at));
                 }
-                x.element = super::swapped(x.element, &swap);
+                x.element = crate::groups::swapped(x.element, &swap);
             }
             t.members.push(x);
             slots.push(*slot);
@@ -619,7 +587,7 @@ pub(crate) fn finish_group(s: &mut Session, p: &Value) -> R {
     for id in &others {
         fill(c, s, *id)?;
     }
-    Ok(json!({"finished": group, "members": super::members(&s.model, group), "removed": removed, "updated": others}))
+    Ok(json!({"finished": group, "members": crate::groups::members(&s.model, group), "removed": removed, "updated": others}))
 }
 
 /// Cancel (Edit Group): the project as it was when the edit began, the steps since forgotten.
@@ -652,61 +620,4 @@ pub(crate) fn resolve_group(s: &mut Session, p: &Value) -> R {
     let result = s.execute(&command, &params);
     s.group_fix = was;
     result
-}
-
-/// The instances among `ids` (by id), for the commands that take a group with its members.
-pub(crate) fn instances_in(m: &Model, ids: &[Id]) -> Vec<Id> {
-    ids.iter().copied().filter(|id| m.elements.get(*id).and_then(instance).is_some()).collect()
-}
-
-/// A placed instance that is a copy: its members left for the copy to place anew.
-pub(crate) fn as_copy(e: &mut Element) {
-    if let Some(slots) = super::slots_mut(e) {
-        for s in slots.iter_mut().filter(|s| !s.excluded) {
-            s.element = Guid::default();
-        }
-    }
-}
-
-/// Instance `to`, just made a copy of `from`: its members placed now rather than by `groups::keep`, each taking its original's
-/// values of the parameters that vary by group instance, as a copy of one of Revit's groups does. Nothing to do when none
-/// varies.
-pub(crate) fn copy_own(m: &mut Model, from: Guid, to: Guid) -> Result<(), String> {
-    let vary = super::varying(m);
-    let (Some(a), Some(b)) = (m.elements.id(from), m.elements.id(to)) else { return Ok(()) };
-    if vary.is_empty() {
-        return Ok(());
-    }
-    super::regenerate(m, b)?;
-    let slots = |id: Id| -> BTreeMap<Guid, Guid> {
-        m.elements
-            .get(id)
-            .and_then(instance)
-            .map(|i| i.members.iter().filter(|s| !s.excluded).map(|s| (s.member, s.element)).collect())
-            .unwrap_or_default()
-    };
-    let (theirs, ours) = (slots(a), slots(b));
-    // Each copy's member, and its original's values (none where it had none).
-    type Values = Vec<(String, Option<Value>)>;
-    let mut set: Vec<(Guid, Values)> = Vec::new();
-    for (member, was) in theirs {
-        let (Some(&now), Some(e)) = (ours.get(&member), m.elements.id(was).and_then(|i| m.elements.get(i))) else { continue };
-        let values = vary.iter().map(|n| (n.clone(), e.params().and_then(|p| p.get(n)).cloned())).collect();
-        set.push((now, values));
-    }
-    for (g, values) in set {
-        let Some(params) = m.elements.id(g).and_then(|i| m.elements.get_mut(i)).and_then(Element::params_mut) else { continue };
-        for (n, v) in values {
-            match v {
-                Some(v) => params.insert(n, v),
-                None => params.remove(&n),
-            };
-        }
-    }
-    Ok(())
-}
-
-/// The instance `inst`'s origin, for what shows and snaps to it.
-pub fn origin(inst: &Instance) -> P2 {
-    inst.placement.at
 }

@@ -594,7 +594,7 @@ pub fn legend_rows(m: &Model, category: &str, types: &[String], columns: &[Colum
 /// What type `name` of `category` says of `field`.
 fn type_value(m: &Model, category: &str, name: &str, field: &str) -> String {
     let field = field.to_lowercase();
-    let cat = crate::commands::category(category);
+    let cat = crate::categories::category(category);
     let length = |v: f64| m.units.length_to(v, m.decimals);
     if field.contains("name") || field.contains("type") {
         return name.to_string();

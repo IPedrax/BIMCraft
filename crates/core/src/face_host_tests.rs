@@ -257,7 +257,7 @@ fn makemut_mirror_without_copy_keeps_unrelated_chunks_and_carries_the_wall_depen
     let centres = id_of(&run(&mut s, "dimension", json!({"refs": [{"id": wall}, {"id": far}], "at": [-500, 0]})));
     let before = s.model.clone();
     let steps = s.history().len();
-    let lengths = crate::commands::element_json(&before, witnesses)["values"].clone();
+    let lengths = crate::element_json(&before, witnesses)["values"].clone();
 
     let result = run(&mut s, "mirror", json!({"ids": [wall], "axis": [[0, -1000], [8000, -1000]], "copy": false}));
     let after = s.model.clone();
@@ -269,11 +269,11 @@ fn makemut_mirror_without_copy_keeps_unrelated_chunks_and_carries_the_wall_depen
     assert_eq!((opening.offset, opening.flip_hand), (6000., true));
     assert!(near(point(&s, lamp), [3000., -2100., 1200.]));
     assert!(component(&s, lamp).mirrored);
-    let d = crate::commands::element_json(&after, witnesses);
+    let d = crate::element_json(&after, witnesses);
     assert_eq!(d["refs"][0]["face"], "end");
     assert_eq!(d["refs"][2]["face"], "start");
     assert_eq!(d["values"], lengths);
-    assert_eq!(crate::commands::element_json(&after, centres)["values"], json!([7000.0]));
+    assert_eq!(crate::element_json(&after, centres)["values"], json!([7000.0]));
 
     run(&mut s, "undo", json!({}));
     assert_eq!(s.model.to_json().unwrap(), before.to_json().unwrap());

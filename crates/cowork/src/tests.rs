@@ -643,7 +643,10 @@ fn a_big_message_comes_in_the_background_and_whole() {
     let until = Instant::now() + Duration::from_secs(20);
     while !seen.iter().any(|m: &Value| m["op"] == "delta") {
         assert!(Instant::now() < until, "{:?}", seen.iter().map(|m| m["op"].clone()).collect::<Vec<_>>());
-        if let Some(GuestEvent::Message(m)) = guest.wait_event(Duration::from_millis(50)) {
+        // A presence takes a place in the writer's queue only when there is room: while the big message fills it, the
+        // presence is dropped, so one is offered every turn until one goes past it (a window's next move marks it again).
+        assert!(host.send(peer, &json!({"op": "presence", "n": 1})));
+        if let Some(GuestEvent::Message(m)) = guest.wait_event(Duration::from_millis(1)) {
             seen.push(m);
         }
     }
