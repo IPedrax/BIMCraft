@@ -266,20 +266,20 @@ fn a_schedule_of_steel_lists_each_sections_weight_per_metre_and_its_total_weight
 }
 
 #[test]
-fn a_concrete_t_has_its_section_area_but_no_weight_of_steel() {
+fn a_concrete_t_has_its_section_area_and_the_weight_of_its_concrete() {
     let mut s = Session::new();
     let t = json!({"category": "beam", "name": "T", "shape": "T", "width": 1500, "depth": 1000, "web": 400, "flange": 500,
                    "material": "Concrete"});
     run(&mut s, "type", t);
     let id = made(&mut s, "beam", json!({"points": [[0, 0], [6000, 0]], "type": "T"}));
-    // The library has no density for concrete, so it has no weight; a schedule shows the 0 a beam of no section shows.
+    // A material's density weighs a profiled member of it, concrete as well as steel (#985): the schedule shows what the beam holds.
     let j = element_json(&s.model, id);
-    assert!(j["section_area_cm2"].as_f64().is_some_and(|a| a > 0.0) && j.get("weight_kg_m").is_none(), "{j}");
+    assert!(j["section_area_cm2"].as_f64().is_some_and(|a| a > 0.0) && j["weight_kg_m"].as_f64().is_some_and(|w| w > 0.0), "{j}");
     let r =
         run(&mut s, "schedule", json!({"name": "T", "category": "beam", "fields": ["Type", "Section Area", "Weight per Metre", "Weight"]}));
     let row = &r["rows"][0];
     assert_eq!(row[0], "T");
-    assert_eq!((row[2].as_f64(), row[3].as_f64()), (Some(0.0), Some(0.0)), "{row}");
+    assert_eq!((row[2].as_f64(), row[3].as_f64()), (j["weight_kg_m"].as_f64(), j["weight_kg"].as_f64()), "{row}");
 }
 
 #[test]

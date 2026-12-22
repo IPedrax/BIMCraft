@@ -781,7 +781,7 @@ mod tests {
         assert_eq!(bimcraft_core::element_json(&s.model, vp2)["title_margin"], json!(4.0));
 
         // Rename: the viewports and the library entry follow.
-        let entry = s.model.library.id(&bimcraft_core::library::Kind::ViewportType, "Detail").clone();
+        let entry = s.model.library.id(&bimcraft_core::library::Kind::ViewportType, "Detail");
         assert!(entry.is_some(), "a viewport type is a library entry");
         s.execute("viewport_type", &json!({"name":"Detail", "rename":"Detail A"})).unwrap();
         assert_eq!(viewport(&s, id).type_name, "Detail A");

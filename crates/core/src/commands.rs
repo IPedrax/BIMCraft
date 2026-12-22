@@ -21574,8 +21574,8 @@ pub(crate) fn chain(s: &mut Session, p: &Value, category: &str) -> R {
     Ok(json!({"ids": ids}))
 }
 
-/// A profiled member's take-off for its JSON (and so its schedule): its section's name, its area (cm²) and, when it is
-/// `steel`, its weight per metre (kg/m) and its weight (kg) over `length` mm.
+/// A profiled member's take-off for its JSON (and so its schedule): its section's name, its area (cm²) and, when its
+/// material's `density` is known (steel's when it has none named), its weight per metre (kg/m) and its weight (kg) over `length` mm.
 fn profile_take_off(
     extra: &mut Map<String, Value>,
     p: &crate::model::Profile,

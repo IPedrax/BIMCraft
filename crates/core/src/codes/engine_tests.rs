@@ -2204,12 +2204,12 @@ fn a_utility_s_entrance_is_found_by_its_id_or_a_member_s_and_its_unit_demand_by_
 }
 
 #[test]
-fn a_format_29_file_that_changed_cold_water_s_pipes_opens_without_them() {
-    // Cold Water's pipes, roughness and fittings are its pipe segment's since FORMAT 30: an older file's changes to them
-    // are left behind, and the rest of its changes kept.
+fn a_file_that_changed_cold_water_s_pipes_opens_without_them() {
+    // Cold Water's pipes, roughness and fittings are its pipe segment's (22 also): an older file's changes to them are left
+    // behind, and the rest of its changes kept.
     let s = Session::new();
     let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
-    file["format"] = json!(29);
+    file["format"] = json!(22);
     file["codes"]["plumbing"]["changes"] = json!({
         "cold_water": {"pipes": [{"dn": 20, "inner": 17}], "roughness": 0.01, "fittings": ["elbow90"], "max_speed": 2.5},
         "fixtures": {"wc": {"weight": 0.3}}});

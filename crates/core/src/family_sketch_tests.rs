@@ -83,9 +83,10 @@ fn built(m: &Model) -> BTreeMap<String, Value> {
         }
     }
     let ifc = crate::ifc::export(m);
-    let geometry: Vec<&str> = ifc
+    let geometry: Vec<String> = ifc
         .lines()
         .filter(|l| l.contains("IFCCARTESIANPOINTLIST3D") || l.contains("FACESET") || l.contains("IFCINDEXEDPOLYGONALFACE"))
+        .map(unnumbered)
         .collect();
     out.insert("ifc".into(), json!(geometry));
     out
@@ -115,8 +116,28 @@ fn alike(a: &Value, b: &Value, at: &str) -> Result<(), String> {
     }
 }
 
+/// An IFC line with its entity numbers (`#46`) taken out: they move whenever the writer adds an entity before it (a material's
+/// properties), and what this checks is the geometry.
+fn unnumbered(l: &str) -> String {
+    let mut out = String::with_capacity(l.len());
+    let mut it = l.chars().peekable();
+    while let Some(c) = it.next() {
+        out.push(c);
+        if c == '#' {
+            while it.next_if(char::is_ascii_digit).is_some() {}
+        }
+    }
+    out
+}
+
 fn golden() -> Value {
-    serde_json::from_str(include_str!("../testdata/family_profiles.golden.json")).unwrap()
+    let mut g: Value = serde_json::from_str(include_str!("../testdata/family_profiles.golden.json")).unwrap();
+    if let Some(Value::Array(lines)) = g.get_mut("ifc") {
+        for l in lines {
+            *l = json!(unnumbered(l.as_str().unwrap_or_default()));
+        }
+    }
+    g
 }
 
 /// The legacy project as a file of 17 holds it: its forms as profiles, circles and axes.

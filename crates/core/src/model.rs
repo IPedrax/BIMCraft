@@ -8742,7 +8742,7 @@ impl Model {
         }
     }
 
-    /// Cold Water's pipes, roughness and fittings, which a project could change before FORMAT 30, are its pipe segment's
+    /// Cold Water's pipes, roughness and fittings, which a project could change before Routing (22 also), are its pipe segment's
     /// now (Pipe Segments): taken out of the project's changes and its own codes, so Cold Water reads as it does now.
     fn cold_water_from_29(&mut self) {
         const MOVED: [&str; 4] = ["pipes", "roughness", "fittings", "equivalent_lengths"];
