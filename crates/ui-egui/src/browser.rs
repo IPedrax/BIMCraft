@@ -15,7 +15,7 @@ use bimcraft_core::model::{Element, Id, MAX_TEXT, Model};
 use bimcraft_core::schedule;
 
 use crate::icons::{self, Icon};
-use crate::lang::{t, tf};
+use crate::lang::{t, tc, tf};
 use crate::style::pal;
 use crate::{BimApp, SCHEDULES, Sheet, Tool, icon_button};
 
@@ -2136,7 +2136,7 @@ fn sheet_element_label(e: &Element) -> Option<String> {
         if name.trim().is_empty() { kind.to_string() } else { tf("{}: {}", &[kind, name.trim()]) }
     };
     Some(match e {
-        Element::Text(n) => titled(t("Text Note"), &note_snippet(&n.text)),
+        Element::Text(n) => titled(tc("category", "Text Note"), &note_snippet(&n.text)),
         Element::Annotation(a) => {
             let name = if a.type_name.trim().is_empty() { a.family.as_str() } else { a.type_name.as_str() };
             titled(t("Annotation"), name)

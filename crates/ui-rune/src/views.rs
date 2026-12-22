@@ -590,7 +590,7 @@ fn element_label(e: &Element) -> Option<String> {
         if name.trim().is_empty() { kind.to_string() } else { tf("{}: {}", &[kind, name.trim()]) }
     };
     Some(match e {
-        Element::Text(n) => titled(t("Text Note"), &snippet(&n.text)),
+        Element::Text(n) => titled(tc("category", "Text Note"), &snippet(&n.text)),
         Element::Annotation(a) => {
             let name = if a.type_name.trim().is_empty() { a.family.as_str() } else { a.type_name.as_str() };
             titled(t("Annotation"), name)
