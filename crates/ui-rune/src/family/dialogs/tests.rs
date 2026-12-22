@@ -168,6 +168,20 @@ fn family_types_preserve_multiline_whitespace_and_exact_currency() {
 }
 
 #[test]
+fn a_types_note_cleared_goes_back_to_the_familys() {
+    let mut app = with(
+        r#"{"name":"Details","category":"generic","types":{"A":{"Notes":"Own note"}},"parameters":[
+            {"name":"Notes","kind":"multilinetext","value":"Family note"}
+        ],"forms":[{"profile":[[0,0],[1000,0],[1000,500],[0,500]],"to":500}]}"#,
+        "Details",
+    );
+    open(&mut app, Kind::Types);
+    type_into(&mut app, "Parameter Value Notes", "");
+    assert!(!press(&mut app, "ok", 0));
+    assert_eq!(draft(&app).types["A"].get("Notes"), None, "the type inherits the family's note again");
+}
+
+#[test]
 fn family_types_pick_embedded_images_and_carry_them_into_the_project() {
     let png = include_bytes!("../../../../../assets/app-icon/hicolor/16x16/apps/io.github.ipedrax.bimcraft.png");
     let picture = bimcraft_core::texture::Picture::import("Photo.png", png).expect("the embedded picture");

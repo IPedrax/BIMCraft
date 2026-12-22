@@ -531,6 +531,24 @@ fn a_group_type_keeps_an_unplaced_members_instance_picture() {
 }
 
 #[test]
+fn a_schedule_and_a_tag_show_a_price_as_a_number_and_a_picture_by_its_name() {
+    let mut s = Session::new();
+    cabinet(&mut s);
+    let png = tiny_skia::Pixmap::new(3, 3).unwrap().encode_png().unwrap();
+    let picture = crate::texture::Picture::import("front.png", &png).unwrap();
+    for parameter in [json!({"name":"Price","kind":"currency","instance":true}), json!({"name":"Photo","kind":"image","instance":true})] {
+        run(&mut s, "family", json!({"name":"Cabinet","parameter":parameter}));
+    }
+    let a = place(&mut s, "Small", json!({"Price":"12.5","Photo":picture}));
+    place(&mut s, "Small", json!({"Price":"-0.25"}));
+    let r = run(&mut s, "schedule", json!({"name":"Prices","category":"component","fields":["Price","Photo"]}));
+    let rows = r["rows"].as_array().unwrap();
+    assert!(rows.contains(&json!([12.5, "front.png"])), "{r}");
+    assert!(rows.iter().any(|row| row[0] == json!(-0.25)), "{r}");
+    assert_eq!(crate::schedule::field_text(&s.model, a, "Photo").as_deref(), Some("front.png"));
+}
+
+#[test]
 fn an_oversize_family_picture_table_is_refused_before_decoding_pixels() {
     let mut s = Session::new();
     let entries: serde_json::Map<String, Value> = (0..=crate::texture::MAX_IMAGES).map(|i| (i.to_string(), Value::Null)).collect();

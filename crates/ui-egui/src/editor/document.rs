@@ -2880,6 +2880,8 @@ impl BimApp {
         if dialog == DocDialog::Types {
             // Name and Parameter Properties, over Family Types.
             super::types_dialog::over(ctx, ed, &base);
+            let browse = ed.types_dialog.picture_browse();
+            self.browse_picture(ctx, browse);
         }
         // A formula that doesn't read is refused, as Revit's Family Types refuses it, with T9's words; Cancel still goes back.
         if (ok || apply)

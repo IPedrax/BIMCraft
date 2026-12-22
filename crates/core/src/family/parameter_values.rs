@@ -18,6 +18,11 @@ impl Currency {
         let invalid = || "currency needs a signed decimal amount within the four-place range".to_string();
         let digits = s.strip_prefix(['-', '+']).unwrap_or(s);
         let (whole, fraction) = digits.split_once('.').unwrap_or((digits, ""));
+        // `.5` is half, and leading zeros say nothing.
+        let whole = match whole.trim_start_matches('0') {
+            "" if !whole.is_empty() || !fraction.is_empty() => "0",
+            w => w,
+        };
         if whole.is_empty()
             || whole.len() > 16
             || (!round && fraction.len() > 4)
@@ -96,8 +101,8 @@ pub fn multiline(s: &str) -> Result<String, String> {
         return Err(format!("multiline text holds up to {max} characters"));
     }
     let lf = s.replace("\r\n", "\n").replace('\r', "\n");
-    if lf.chars().count() > max || lf.chars().any(|c| c != '\n' && c.is_control()) {
-        return Err(format!("multiline text holds up to {max} characters, with line breaks"));
+    if lf.chars().count() > max || lf.chars().any(|c| c != '\n' && c != '\t' && c.is_control()) {
+        return Err(format!("multiline text holds up to {max} characters, with line breaks and tabs"));
     }
     Ok(lf)
 }
@@ -289,12 +294,23 @@ mod tests {
         for s in ["-922337203685477.5808", "922337203685477.5807", "900719925474.0991"] {
             assert_eq!(Currency::parse(s).unwrap().to_string(), s);
         }
-        for bad in ["922337203685477.5808", "-922337203685477.5809", "1.00001", "NaN", "1e3"] {
+        for (typed, read) in
+            [(".5", "0.5000"), ("-.25", "-0.2500"), ("007.1", "7.1000"), ("0000000000000000012", "12.0000"), ("0", "0.0000")]
+        {
+            assert_eq!(Currency::parse(typed).unwrap().to_string(), read, "{typed}");
+        }
+        for bad in ["922337203685477.5808", "-922337203685477.5809", "1.00001", "NaN", "1e3", ".", "-", "", "1..2"] {
             assert!(Currency::parse(bad).is_err(), "{bad}");
         }
         for (x, shown) in [(0.00015, "0.0002"), (-0.00015, "-0.0002"), (-0.12344, "-0.1234"), (0.00004999, "0.0000")] {
             assert_eq!(Currency::rounded(x).unwrap().to_string(), shown);
         }
+    }
+
+    #[test]
+    fn multiline_text_keeps_tabs_and_refuses_other_control_characters() {
+        assert_eq!(super::multiline("a\tb\r\nc").unwrap(), "a\tb\nc");
+        assert!(super::multiline("a\u{1}b").is_err());
     }
 
     #[test]

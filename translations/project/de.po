@@ -743,7 +743,7 @@ msgstr ""
 msgid "New Construction"
 msgstr "Neubau"
 
-#: crates/core/src/schedule.rs:2982
+#: crates/core/src/schedule.rs:2989
 msgid "No"
 msgstr "Nein"
 
@@ -1417,7 +1417,7 @@ msgstr "Arbeitsplatte"
 msgid "Years to Maturity"
 msgstr ""
 
-#: crates/core/src/schedule.rs:2982
+#: crates/core/src/schedule.rs:2989
 msgid "Yes"
 msgstr "Ja"
 

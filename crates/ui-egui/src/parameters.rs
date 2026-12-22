@@ -966,6 +966,8 @@ impl BimApp {
                 None => d.review = Some(review),
             }
         }
+        let browse = d.pictures.take_browse();
+        self.browse_picture(ctx, browse);
         if !(close || r.should_close()) {
             self.parameter_manager = Some(d);
         }

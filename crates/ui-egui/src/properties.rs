@@ -4978,6 +4978,8 @@ impl BimApp {
                             result.map(|selection| selection.picture.as_ref().map_or_else(|| selection.value(), |pic| json!(pic))),
                         ));
                     }
+                    let browse = self.property_picture.take_browse();
+                    self.browse_picture(ui.ctx(), browse);
                 }
                 Holds::MultilineText => {
                     if let Some(typed) = self.family_note(ui, owner, &p.name, val.as_str().unwrap_or_default(), name.id) {
@@ -6690,6 +6692,8 @@ impl BimApp {
                 self.run("modify", json!({"ids": d.elements, "type": d.name}));
             }
         }
+        let browse = d.pictures.take_browse();
+        self.browse_picture(ctx, browse);
         if !(ok || cancel || r.should_close()) {
             self.family_dialog = Some(d);
         }

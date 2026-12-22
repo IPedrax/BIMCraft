@@ -12,6 +12,8 @@ type Answer = Result<Picture, String>;
 #[derive(Default)]
 pub(crate) struct Picker {
     pending: Option<(egui::Id, u64, Receiver<Answer>)>,
+    /// Browse… pressed this frame: where the file the app's own dialog gives goes, once the frame has ended.
+    browse: Option<SyncSender<Answer>>,
 }
 
 impl Picker {
@@ -19,6 +21,11 @@ impl Picker {
         let (send, receive) = sync_channel(1);
         self.pending = Some((row, frame, receive));
         send
+    }
+
+    /// The request Browse… made this frame, for [`crate::BimApp::browse_picture`] to ask for its file.
+    pub(crate) fn take_browse(&mut self) -> Option<SyncSender<Answer>> {
+        self.browse.take()
     }
 
     /// A row hidden for a complete frame has lost its editing intent, even if the same row later returns.
@@ -42,6 +49,18 @@ impl Picker {
         };
         self.pending = None;
         answer
+    }
+}
+
+impl crate::BimApp {
+    /// Asks for a PNG or JPEG through the app's own file dialog, for the picture selector whose Browse… made `browse`.
+    pub(crate) fn browse_picture(&mut self, ctx: &egui::Context, browse: Option<SyncSender<Answer>>) {
+        let Some(send) = browse else { return };
+        let dialog = rfd::AsyncFileDialog::new().add_filter(t("Pictures").to_string(), &["png", "jpg", "jpeg"]);
+        self.ask_file(ctx, dialog, false, move |_, path| {
+            // A selector closed or replaced meanwhile has dropped its end: the file is not taken.
+            let _ = send.send(load(&path));
+        });
     }
 }
 
@@ -113,16 +132,7 @@ pub(crate) fn pick(
                     }
                 }
                 if ui.button(t("Browse…")).clicked() {
-                    let send = picker.begin(id, frame);
-                    let ctx = ui.ctx().clone();
-                    let filter = t("Pictures").to_string();
-                    std::thread::spawn(move || {
-                        if let Some(path) = rfd::FileDialog::new().add_filter(filter, &["png", "jpg", "jpeg"]).pick_file()
-                            && send.send(load(&path)).is_ok()
-                        {
-                            ctx.request_repaint();
-                        }
-                    });
+                    picker.browse = Some(picker.begin(id, frame));
                 }
             });
         r.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, ui.is_enabled(), label));

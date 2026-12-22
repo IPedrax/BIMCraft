@@ -360,6 +360,8 @@ impl Types {
             if value_changed && p.formula.is_none() && p.kind != Kind::FamilyType {
                 let read = text_value(p.kind, value, &p.name)?;
                 if !p.instance && !p.reporting && ty.is_some() {
+                    // A type's note cleared goes back to the family's, as any other blank value does.
+                    let read = read.filter(|_| !(p.kind == Kind::MultilineText && value.is_empty()));
                     own.insert(p.name.clone(), read.unwrap_or(Value::Null));
                 } else {
                     p.value = read.unwrap_or_else(|| default_value(p.kind));

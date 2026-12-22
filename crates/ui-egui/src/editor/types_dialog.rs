@@ -42,6 +42,13 @@ pub(crate) struct TypesDialog {
     refused: Option<(super::document::Draft, String)>,
 }
 
+impl TypesDialog {
+    /// The picture Browse… of its table asked for this frame, for the app's file dialog.
+    pub(super) fn picture_browse(&mut self) -> Option<std::sync::mpsc::SyncSender<Result<bimcraft_core::texture::Picture, String>>> {
+        self.pictures.take_browse()
+    }
+}
+
 /// The Name dialog, for New Type (a copy of the type shown) or Rename Type.
 struct Naming {
     rename: bool,
