@@ -347,8 +347,7 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 22 also: a tag may lie vertical or along what it names (`Tag.orientation`, issue 873). An earlier build of 22 refuses a tag
 /// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
 /// 22 also: a floor's and a roof's framing members may carry marks (`Floor::framing_edits`, `Roof::framing_edits`, mark-only
-/// `MemberEdit`s), and a framing tag may say where on its member it points and whether it turns with it (`Tag::attach`,
-/// `Tag::rotate`). A build that reads up to 21 refuses a file of 22 as newer; an earlier reader of 22 lists these fields as
+/// `MemberEdit`s), and a framing tag may say where on its member it points (`Tag::attach`). A build that reads up to 21 refuses a file of 22 as newer; an earlier reader of 22 lists these fields as
 /// left out and loses them on save. A file of 21 holds none of them, and `Model::migrate` has no step for them.
 /// 22 also: a framing type may name its members' `species` and `grade`, and a header rule its `size`. A build that reads up
 /// to 21 refuses a file of 22 as newer; an earlier reader of 22 refuses a framing type with them (its fields are strict) where
@@ -2743,9 +2742,6 @@ pub struct Tag {
     /// Where along its member a framing tag points (Revit's Tag Location: Start, Middle, End).
     #[serde(default, skip_serializing_if = "Attach::is_middle")]
     pub attach: Attach,
-    /// A framing tag's lettering lies along its member, read upright (Revit's Rotate with Component); else level.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub rotate: bool,
     /// How its lettering lies (Revit's Orientation): level or upright in its view, or along what it names.
     #[serde(default, skip_serializing_if = "TagOrientation::is_horizontal")]
     pub orientation: TagOrientation,
@@ -2768,7 +2764,7 @@ impl Attach {
 }
 
 /// How a tag's lettering lies: level in its view (the default), upright in it, or along what it names in the model (its host's
-/// direction, Revit's Model and Rotate with Component). Whichever, it reads from the bottom or the right, never upside down.
+/// direction, or a framing tag's member's: Revit's Model and Rotate with Component). Whichever, it reads from the bottom or the right, never upside down.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TagOrientation {
@@ -11731,6 +11727,16 @@ impl Model {
         }
     }
 
+    /// The way a Model tag's lettering lies in the model, degrees: a framing tag's member's direction in plan, else its
+    /// host's ([`Model::tag_direction`]). None where that runs no way (a stud, a room).
+    pub fn tag_along(&self, t: &Tag) -> Option<f64> {
+        let Some(key) = &t.member else { return self.tag_direction(t.host) };
+        let f = crate::framing::tags::framing(self, self.elements.id(t.host)?)?;
+        let [a, b] = crate::framing::tags::member_axis(&f, crate::framing::tags::member(&f, key)?);
+        let v = b - a;
+        (v.0.hypot(v.1) > 1e-9).then(|| v.1.atan2(v.0).to_degrees()).filter(|a| a.is_finite())
+    }
+
     /// The way element `host` runs in plan, degrees counter-clockwise from east, for a tag that lies along it: a door's or a
     /// window's wall at the opening, a wall's line at its middle, a run's from its start to its end, a column's or a
     /// component's own angle. None for what has no direction (a room, a floor).
@@ -16494,8 +16500,10 @@ impl Model {
                             "{who}: a framing tag reads its member's section, or with `label: Mark` its mark; a callout takes no `label`"
                         ));
                     }
-                    if t.member.is_none() && (t.rotate || !t.attach.is_middle()) {
-                        return Err(format!("{who}: `attach` and `rotate` place a framing tag on its member; a callout lies on its line"));
+                    if t.member.is_none() && (!t.orientation.is_horizontal() || !t.attach.is_middle()) {
+                        return Err(format!(
+                            "{who}: `attach` and `orientation` place a framing tag on its member; a callout lies on its line"
+                        ));
                     }
                     if let Some(key) = &t.member
                         && (key.trim().is_empty() || key.chars().count() > MAX_TEXT)
@@ -16511,8 +16519,8 @@ impl Model {
                             return Err(format!("{who}: its line has no length; give two points apart"));
                         }
                     }
-                } else if t.rotate || !t.attach.is_middle() {
-                    return Err(format!("{who}: `attach` and `rotate` place a framing tag on its member (`member`)"));
+                } else if !t.attach.is_middle() {
+                    return Err(format!("{who}: `attach` places a framing tag on its member (`member`)"));
                 } else if !matches!(host, Element::Door(_) | Element::Window(_)) && self.anchor(t.host).is_none() {
                     // A door or window whose wall is gone is the wall's to complain of; anything else needs a place in a plan.
                     return Err(format!(
