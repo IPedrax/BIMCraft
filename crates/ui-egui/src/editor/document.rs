@@ -849,7 +849,7 @@ impl BimApp {
                     // A family loaded into this one placed (T6a): in a plan or an elevation, on the view's work plane.
                     let tip =
                         msg!("Component (CM): an instance of a family loaded into this one, placed by a click in a plan or an elevation");
-                    let can = !adaptive && !ed.nested.is_empty();
+                    let can = !adaptive && ed.placeable().next().is_some();
                     if ui.add_enabled_ui(can, |ui| big_button(ui, Icon::Component, "Component", ed.placing.is_some(), tip)).inner.clicked()
                     {
                         ed.component_tool();

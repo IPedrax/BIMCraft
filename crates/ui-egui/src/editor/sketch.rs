@@ -151,6 +151,13 @@ pub(crate) struct FormSketch {
     /// A fill symbol's rings sketched rather than a form (Annotate > Filled Region, on Ref. Level in a plan): the symbol
     /// they are of, none a new one.
     pub(crate) region: Option<Option<usize>>,
+    /// The profile family a Sweep takes its profile from (`sweep_profile.rs`); none, the profile drawn (<By Sketch>), whose
+    /// lines wait while one is picked.
+    pub(crate) profile: Option<super::sweep_profile::Picked>,
+    /// That profile's outline, as last worked out.
+    pub(super) outline: Option<super::sweep_profile::Outline>,
+    /// The project's profiles copied into the family for it before Finish (Edit Profile): out again unless it uses them.
+    pub(super) taken: Vec<String>,
 }
 
 /// A Sweep's or a Swept Blend's Sketch Path or Edit Profile, open: the part it draws, its lines as it began (what its
@@ -160,14 +167,6 @@ pub(crate) struct Nested {
     pub(crate) part: Part,
     before: Snap,
     floor: usize,
-}
-
-/// Where a sweep's profile is drawn, before the profile itself: a profile sketched (<By Sketch>) or, once profile
-/// families come, one loaded. Only the sketch is made today.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum ProfileSource {
-    #[default]
-    Sketch,
 }
 
 /// A step of a sketch's own history: what a change while sketching may change, together.
@@ -180,6 +179,7 @@ struct Snap {
     changed: Vec<FamilyDimension>,
     params: Vec<ParamText>,
     driven: Vec<(Guid, Curve, Curve)>,
+    profile: Option<super::sweep_profile::Picked>,
 }
 
 /// The most steps a sketch's history keeps.
@@ -243,6 +243,7 @@ impl FormSketch {
             changed: self.changed.clone(),
             params: self.params.clone(),
             driven: self.driven.clone(),
+            profile: self.profile.clone(),
         }
     }
 
@@ -280,10 +281,11 @@ impl FormSketch {
 
     /// The sketch put back as `was` holds it: its lines (every part's), dimensions, locks and parameters together.
     fn restore(&mut self, was: Snap) {
-        let Snap { mut lines, locks, unlocked, dims, changed, params, driven } = was.clone();
+        let Snap { mut lines, locks, unlocked, dims, changed, params, driven, profile } = was.clone();
         self.sketch.lines = std::mem::take(&mut lines[self.part as usize]);
         self.parts = lines;
         (self.locks, self.unlocked, self.dims, self.changed, self.params, self.driven) = (locks, unlocked, dims, changed, params, driven);
+        self.profile = profile;
         self.seen = Some(was);
         self.sketch.changed();
         self.offer = None;
@@ -773,7 +775,8 @@ impl FamilyEditor {
         let Some(s) = self.sketch.as_ref() else { return Vec::new() };
         let mut out = Vec::new();
         for p in [Part::Main, Part::Top, Part::Profile, Part::End] {
-            if p == s.part || s.parts[p as usize].is_empty() {
+            // A profile drawn waits unseen while a profile family is picked in its place.
+            if p == s.part || s.parts[p as usize].is_empty() || (p == Part::Profile && s.profile.is_some()) {
                 continue;
             }
             if let Some(f) = self.part_frame(s, p) {
@@ -847,6 +850,8 @@ impl FamilyEditor {
             (s.from, s.to, s.material) = (from, to, material);
             s.shown = shown;
             s.twist = f.twist;
+            s.profile =
+                f.sweep.as_ref().and_then(|w| w.family.clone()).map(|used| super::sweep_profile::Picked { used, from_project: None });
             // Its sketch is on screen; its top and profiles wait.
             for (slot, lines) in s.parts.iter_mut().zip(parts).skip(1) {
                 *slot = lines;
@@ -924,6 +929,9 @@ impl FamilyEditor {
             pasting: None,
             nested: None,
             region: None,
+            profile: None,
+            outline: None,
+            taken: Vec::new(),
         }));
         self.let_everything_go();
         self.views.drawing = None;
@@ -959,11 +967,13 @@ impl FamilyEditor {
     /// sketching; the draft as it was.
     pub(crate) fn cancel_form_sketch(&mut self) {
         // The form it was of, selected again; or the region symbol.
+        let taken = self.sketch.as_mut().map(|s| std::mem::take(&mut s.taken)).unwrap_or_default();
         match self.sketch.take().map(|s| (s.index, s.region)) {
             Some((_, Some(Some(i)))) => self.select_symbol(i),
             Some((Some(i), None)) => self.select_only_form(i),
             _ => {}
         }
+        self.drop_taken(&taken);
         self.views.aligning = None;
         self.views.dimensioning = None;
         self.views.witnessing = None;
@@ -1082,19 +1092,11 @@ impl FamilyEditor {
     /// as one chain and its profiles closed), then the form made of them all.
     fn finish_f6(&mut self, units: bimcraft_core::units::Units) -> Result<(), String> {
         // A Sweep of a profile family (`sweep.family`) has no profile lines of its own to check: the family is its profile.
-        let of_family = self.sketch.as_ref().is_some_and(|s| {
-            s.kind == FormKind::Sweep
-                && s.part_lines(Part::Profile).is_empty()
-                && s.index
-                    .and_then(|i| self.forms.get(i))
-                    .and_then(|f| f.form().ok())
-                    .is_some_and(|f| f.sweep.as_ref().is_some_and(|w| w.family.is_some()))
-        });
         let Some(s) = self.sketch.as_mut() else { return Ok(()) };
         let kind = s.kind;
         let parts: Vec<Part> = match kind {
             FormKind::Blend => vec![Part::Main, Part::Top],
-            FormKind::Sweep if of_family => vec![Part::Main],
+            FormKind::Sweep if s.profile.is_some() => vec![Part::Main],
             FormKind::Sweep => vec![Part::Main, Part::Profile],
             _ => vec![Part::Main, Part::Profile, Part::End],
         };
@@ -1197,11 +1199,12 @@ impl FamilyEditor {
             let mut keep = |old: &[FormLine], k: usize| fs::kept(old, &s.shown[k], drawn[k].clone(), &mut num);
             let sketch = keep(&before.sketch, 0);
             let top = if kind == FormKind::Blend { keep(&before.top, 1) } else { Vec::new() };
+            // A profile family's sweep has no lines of its own: those drawn before it was picked go.
+            let family = s.profile.as_ref().filter(|_| kind == FormKind::Sweep).map(|p| p.used.clone());
             let sweep = kind.swept().then(|| Swept {
-                profile: keep(&was.profile, 2),
+                profile: if family.is_some() { Vec::new() } else { keep(&was.profile, 2) },
                 end: if kind == FormKind::SweptBlend { keep(&was.end, 3) } else { Vec::new() },
-                // A profile family's sweep keeps it: its profile isn't drawn here.
-                family: if kind == FormKind::Sweep { was.family.clone() } else { None },
+                family,
             });
             let (from, to) =
                 if kind == FormKind::Blend { (text_expr(&s.from), text_expr(&s.to)) } else { (Expr::Number(0.0), Expr::Number(0.0)) };
@@ -1252,9 +1255,12 @@ impl FamilyEditor {
         let kept_dims = std::mem::replace(&mut self.dimensions, dims);
         let kept_params = self.params.len();
         self.params.extend(made_params);
+        // The project's profile picked for it, copied in with it.
+        let (kept_nested, picked) = (self.nested.clone(), self.sketch.as_ref().and_then(|s| s.profile.clone()));
+        let taken = self.take_picked();
         // Each type built with it: what is wrong with this form refuses it (another form's fault is the draft's, as before);
         // so do constraints a type can't hold with it.
-        let built = self.family().and_then(|f| {
+        let built = taken.and_then(|()| self.family()).and_then(|f| {
             let mine = format!("form {}:", at + 1);
             for name in f.types.keys() {
                 let values = f.values(name, &BTreeMap::new())?;
@@ -1273,12 +1279,17 @@ impl FamilyEditor {
             self.forms = kept;
             self.dimensions = kept_dims;
             self.params.truncate(kept_params);
+            self.nested = kept_nested;
+            if let Some(s) = self.sketch.as_mut() {
+                s.profile = picked;
+            }
             return Err(e);
         }
         self.views.aligning = None;
         self.views.dimensioning = None;
         self.views.witnessing = None;
-        self.sketch = None;
+        let taken = self.sketch.take().map(|s| s.taken).unwrap_or_default();
+        self.drop_taken(&taken);
         self.select_only_form(at);
         Ok(())
     }
@@ -1326,12 +1337,16 @@ impl FamilyEditor {
                 painter.add(egui::Shape::line(pts, Stroke::new(1.5, GHOST)));
             }
         }
+        let picked = self.picked_outline();
         for f in self.profile_planes() {
             let at = |q: P2| {
                 let (x, y) = view.px(in_view(st, which, &f, q));
                 Some(pane.min + vec2(x, y))
             };
-            mark_profile_plane(painter, &at, view.scale);
+            match &picked {
+                Some((_, shape)) => paint_picked(painter, &at, shape),
+                None => mark_profile_plane(painter, &at, view.scale),
+            }
         }
         let pick = |p: Pos2| -> Result<Picked, String> {
             let missed = || t("Pick a reference plane, a reference line or a form's edge in the view.").to_string();
@@ -1388,10 +1403,14 @@ impl FamilyEditor {
             }
         }
         // A sweep's profile planes marked, about a few points across, as the view is scaled where they are.
+        let picked = self.picked_outline();
         for f in self.profile_planes() {
             let at = |q: P2| shown(f.point(q, 0.0)).map(|p| Pos2::new(p.0 as f32, p.1 as f32));
             let scale = at(P2(0.0, 0.0)).zip(at(P2(100.0, 0.0))).map_or(0.1, |(a, b)| f64::from(a.distance(b)) / 100.0);
-            mark_profile_plane(painter, &at, scale);
+            match &picked {
+                Some((_, shape)) => paint_picked(painter, &at, shape),
+                None => mark_profile_plane(painter, &at, scale),
+            }
         }
         // The reference lines and planes, drawn over the picture while sketching, so they can be seen and picked.
         let family = self.family().ok();
@@ -1922,20 +1941,38 @@ pub(crate) fn options_bar(ui: &mut Ui, ed: &mut FamilyEditor, units: bimcraft_co
     }
 }
 
+/// The red a sweep's path is marked in where its profile's plane crosses it.
+const MARK: Color32 = Color32::from_rgb(220, 40, 40);
+
 /// A sweep's profile plane marked where it crosses the path, `at` putting its points on screen and `scale` the
 /// points a millimetre there makes: a dot, and the plane's two axes a few points either way of it, so a view that sees it
 /// edge-on shows where it stands and one that sees it flat a cross.
 fn mark_profile_plane(painter: &egui::Painter, at: &dyn Fn(P2) -> Option<Pos2>, scale: f64) {
-    const RED: Color32 = Color32::from_rgb(220, 40, 40);
     let reach = 40.0 / scale.max(1e-9);
-    let stroke = Stroke::new(1.5, RED);
+    let stroke = Stroke::new(1.5, MARK);
     for (a, b) in [(P2(-reach, 0.0), P2(reach, 0.0)), (P2(0.0, -reach), P2(0.0, reach))] {
         if let (Some(p), Some(q)) = (at(a), at(b)) {
             painter.line_segment([p, q], stroke);
         }
     }
     if let Some(c) = at(P2(0.0, 0.0)) {
-        painter.circle_filled(c, 4.0, RED);
+        painter.circle_filled(c, 4.0, MARK);
+    }
+}
+
+/// The profile family picked for a sweep drawn on its plane, in the colour of what a click would make, so which way it faces
+/// is seen before Finish; in place of the plane's own mark, whose axes would lie over a small one.
+fn paint_picked(painter: &egui::Painter, at: &dyn Fn(P2) -> Option<Pos2>, (loops, origin): &(Vec<Vec<P2>>, P2)) {
+    // Where the path crosses the plane a dot, the profile's origin ringed.
+    if let Some(c) = at(P2(0.0, 0.0)) {
+        painter.circle_filled(c, 3.0, MARK);
+    }
+    if let Some(c) = at(*origin) {
+        painter.circle_stroke(c, 7.0, Stroke::new(1.5, crate::style::canvas_pal().accent));
+    }
+    for ring in loops {
+        let pts: Vec<Pos2> = ring.iter().filter_map(|q| at(*q)).collect();
+        painter.add(egui::Shape::line(pts, Stroke::new(1.5, crate::style::canvas_pal().accent)));
     }
 }
 
@@ -2006,7 +2043,7 @@ impl BimApp {
         let mut part = None;
         let mut twist = 0;
         if let Some(s) = ed.sketch.as_ref() {
-            let (kind, on) = (s.kind, s.part);
+            let (kind, on, picked, turned) = (s.kind, s.part, s.profile.is_some(), s.twist);
             match kind {
                 FormKind::Blend => ribbon::panel(ui, msg!("Blend"), |ui| {
                     let (label, tip, to) = if on == Part::Top {
@@ -2036,7 +2073,13 @@ impl BimApp {
                                 &[(
                                     Part::Profile,
                                     msg!("Edit Profile"),
-                                    msg!("Edit Profile: sketch the profile on its plane, square to the path at its first line's middle"),
+                                    if picked {
+                                        msg!(
+                                            "Edit Profile: open the profile picked over this family; its Load into Family loads it back here"
+                                        )
+                                    } else {
+                                        msg!("Edit Profile: sketch the profile on its plane, square to the path at its first line's middle")
+                                    },
                                 )]
                             } else {
                                 &[
@@ -2053,14 +2096,7 @@ impl BimApp {
                                     part = Some(*p);
                                 }
                             }
-                            // Revit's Select Profile: a sketched profile; profile families are not here yet (F6c).
-                            let source = ProfileSource::Sketch;
-                            let shown = match source {
-                                ProfileSource::Sketch => t("<By Sketch>"),
-                            };
-                            ui.add_enabled_ui(false, |ui| {
-                                ComboBox::from_id_salt("sweep-profile").selected_text(shown).width(110.0).show_ui(ui, |_| {});
-                            });
+                            self.select_profile(ui, ed, kind == FormKind::Sweep);
                         });
                     })
                 }
@@ -2077,7 +2113,7 @@ impl BimApp {
                         if crate::stacked_button(ui, Icon::Rotate, msg!("Twist Right"), false, tip).clicked() {
                             twist = -1;
                         }
-                        ui.label(tf("Twist: {}", &[&s.twist.to_string()]));
+                        ui.label(tf("Twist: {}", &[&turned.to_string()]));
                     });
                 });
             }
@@ -2085,7 +2121,14 @@ impl BimApp {
         if let Some(p) = part {
             // A sweep's part opens a mode of its own; a Blend's base and top are put on screen.
             let swept = ed.sketch.as_ref().is_some_and(|s| s.kind.swept());
-            match if swept { ed.enter_part(p, twist == i32::MIN) } else { ed.show_part(p) } {
+            let edits = p == Part::Profile && ed.sketch.as_ref().is_some_and(|s| s.profile.is_some());
+            match if edits {
+                ed.edit_picked()
+            } else if swept {
+                ed.enter_part(p, twist == i32::MIN)
+            } else {
+                ed.show_part(p)
+            } {
                 Ok(()) => self.status = Status::default(),
                 Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
             }
@@ -2238,8 +2281,16 @@ impl BimApp {
     /// Finish or Cancel Edit Mode clicked: of Sketch Path or Edit Profile where one is open, else of the form.
     fn sketch_mode_done(&mut self, ed: &mut FamilyEditor, finish: bool, cancel: bool, units: bimcraft_core::units::Units) {
         if finish {
+            // Lines drawn for a profile a family then took the place of go with Finish: said, once.
+            let replaced = ed.sketch.as_ref().filter(|s| s.parent() && !s.part_lines(Part::Profile).is_empty());
+            let replaced = replaced.and_then(|s| s.profile.as_ref()).map(|p| p.used.family.clone());
             match ed.finish_form_sketch(units) {
-                Ok(()) => self.status = Status::default(),
+                Ok(()) => {
+                    self.status = Status::default();
+                    if let Some(by) = replaced {
+                        self.status.text = tf("The sketched profile was replaced by {}: Undo brings it back.", &[&by]);
+                    }
+                }
                 Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
             }
         }
@@ -2312,6 +2363,8 @@ impl BimApp {
                 }
             });
         }
+        self.picked_properties(ui, ed);
+        let Some(s) = ed.sketch.as_mut() else { return };
         document::group(ui, msg!("Materials and Finishes"), |ui| {
             let l = ui.label(t("Material"));
             let shown = if s.material.is_empty() { t("(none)").to_string() } else { s.material.clone() };
