@@ -22,6 +22,15 @@ const REACH: f64 = 10.0;
 /// How near a pick must be to a fascia, mm, to be on it.
 const ON_FASCIA: f64 = 5.0;
 
+/// The fascia of roof `hovered` under the pointer, where the pointer is on that roof now: what Modify lights and a click takes.
+pub(super) fn hovered(m: &Model, hovered: Option<Id>, h: &sweep_edit::Hover) -> Option<(Id, usize)> {
+    let (id, q) = h.under?;
+    if hovered != Some(id) {
+        return None;
+    }
+    fascia::which(m, id, q, ON_FASCIA).map(|i| (id, i))
+}
+
 /// What a click of Add/Remove Segments on eave `edge` of roof `roof` would run for its fascia `n`: the eave taken off it
 /// where it runs on it (the fascia gone with its last), else added. The line lit is the fascia's own, its top or bottom.
 fn segment_aim(base: &Model, roof: Id, n: usize, edge: usize) -> Option<FasciaAim> {
@@ -219,20 +228,24 @@ impl BimApp {
         lit
     }
 
-    /// The fascia picked tinted as the selection is, over its roof, which isn't.
+    /// The fascia under the pointer tinted in the hover's colour, and the one picked as the selection is, each over its roof,
+    /// which isn't.
     pub(crate) fn paint_fascia_selected(&self, p: &egui::Painter, screen: &dyn Fn(P3) -> Pos2) {
-        let Some((roof, n)) = self.fascia_lit_alone() else { return };
+        let picked = self.fascia_lit_alone();
+        if let Some(hot) = self.orbit.sweep_edit.hot.filter(|h| Some(*h) != picked) {
+            self.paint_fascia_over(p, screen, hot, canvas_pal().hover);
+        }
+        if let Some(picked) = picked {
+            self.paint_fascia_over(p, screen, picked, pal().accent);
+        }
+    }
+
+    fn paint_fascia_over(&self, p: &egui::Painter, screen: &dyn Fn(P3) -> Pos2, (roof, n): (Id, usize), ink: Color32) {
         let m = &self.session.model;
         let Some(Element::Roof(r)) = m.elements.get(roof) else { return };
         let Some(f) = r.fascias.get(n) else { return };
-        let accent = pal().accent;
-        let tint = Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 150);
-        for t in bimcraft_core::fascia::preview(m, roof, f) {
-            let q = t.map(screen);
-            if q.iter().all(|v| v.is_finite()) {
-                p.add(egui::Shape::convex_polygon(q.to_vec(), tint, Stroke::NONE));
-            }
-        }
+        let tint = Color32::from_rgba_unmultiplied(ink.r(), ink.g(), ink.b(), 150);
+        sweep_edit::paint_tris(p, &fascia::preview(m, roof, f), screen, tint);
     }
 
     /// The eave's line under the cursor lit along the whole eave, as Revit lights what a click would pick: in the
@@ -292,7 +305,13 @@ impl BimApp {
     /// and not the roof; else none is. A wall sweep picked first keeps it.
     pub(super) fn fascia_pick_up(&mut self, base: &Model, picked: &[Id]) {
         self.fascia_sel = match (picked, self.orbit.sweep_edit.under) {
-            ([id], Some((under, q))) if *id == under && self.selection == [*id] && self.sweep_sel.is_none() => {
+            // Tab went on past the fascia to its roof: the roof is what's picked.
+            ([id], Some((under, q)))
+                if *id == under
+                    && self.selection == [*id]
+                    && self.sweep_sel.is_none()
+                    && self.orbit.sweep_edit.passed.is_none_or(|(past, _)| past != *id) =>
+            {
                 fascia::which(base, *id, q, ON_FASCIA).map(|i| (*id, i))
             }
             _ => None,
