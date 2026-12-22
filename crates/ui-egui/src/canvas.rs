@@ -3824,7 +3824,7 @@ impl BimApp {
         // The handles are no crop region's: they say what they are, and a drag what it sets.
         let over = |q: Pos2| annotation_crop::grips(&was).iter().any(|g| at(*g).distance(q) <= 8.0);
         if modify && self.canvas.crop_drag.is_none() && response.hover_pos().is_some_and(over) {
-            response.clone().on_hover_text(t("Annotation crop: notes, tags and dimensions out to here show. Drag to change."));
+            response.clone().on_hover_text_at_pointer(t("Annotation crop: notes, tags and dimensions out to here show. Drag to change."));
         }
         if held.is_some() && response.drag_stopped() {
             self.canvas.crop_drag = None;

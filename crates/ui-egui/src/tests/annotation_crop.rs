@@ -119,6 +119,15 @@ fn a_note_placed_where_it_hides_is_said_to_be_hidden() {
     };
     assert_eq!(write([1000.0, -1000.0]), "");
     assert!(write([1000.0, -9000.0]).contains("annotation crop hides"));
+    // Written on the canvas and finished by the click that opens the next one: the news outlasts that note's own line.
+    let s = h.state_mut();
+    s.start_note(100000, P2(1000.0, -9000.0));
+    s.note_edit.as_mut().unwrap().note.text = "Far".into();
+    s.start_note(100000, P2(1000.0, 1000.0));
+    assert!(s.status.text.contains("annotation crop hides"), "{}", s.status.text);
+    s.note_edit.as_mut().unwrap().note.text = "Near".into();
+    s.start_note(100000, P2(2000.0, 1000.0));
+    assert!(s.status.text.contains("Type the note"), "{}", s.status.text);
 }
 
 /// The drag a section takes: its top margin, over a crop region of the storey's heights.

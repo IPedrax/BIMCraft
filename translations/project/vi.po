@@ -3,7 +3,7 @@
 msgid ""
 msgstr "Project-Id-Version: BIMCraft\nLanguage: vi\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\n"
 
-#: crates/core/src/sheet.rs:1854
+#: crates/core/src/sheet.rs:1857
 msgid "AS INDICATED"
 msgstr "NHƯ GHI CHÚ"
 
@@ -616,8 +616,8 @@ msgstr "Bảng thống kê tầng"
 msgid "Light"
 msgstr ""
 
-#: crates/core/src/sheet.rs:403
-#: crates/core/src/sheet.rs:417
+#: crates/core/src/sheet.rs:406
+#: crates/core/src/sheet.rs:420
 msgid "Line"
 msgstr ""
 
@@ -748,8 +748,8 @@ msgstr "Xây mới"
 msgid "No"
 msgstr "Không"
 
-#: crates/core/src/sheet.rs:404
-#: crates/core/src/sheet.rs:418
+#: crates/core/src/sheet.rs:407
+#: crates/core/src/sheet.rs:421
 msgid "No Clip"
 msgstr ""
 

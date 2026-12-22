@@ -1349,7 +1349,7 @@ view takes of the paper is the frame and the margins that something stands in (`
 so an empty margin neither keeps a view off a sheet it fits nor moves its title: automatic placement, the check that it fits, the
 title's place under it and the outline of a dragged viewport (`corners`) go by that. So a title drops by the whole bottom
 margin when the first thing is placed in it, and comes back when the last one goes. Turned off, the view takes the paper as far
-as its annotation reaches and 10 mm, so its title and an exported picture clear it; a section never set takes none, as before. A view drawn on paper of its own (an
+as its annotation reaches and 10 mm, at most 100 mm a side, so its title and an exported picture clear it; a section never set takes none, as before. A view drawn on paper of its own (an
 exported PNG, PDF or DXF) grows by the margins (`framing_alone`), as does Zoom to Fit. The outline and its handles belong to the
 window and never print. A handle dragged shows its margin on paper, to half a millimetre or a sixteenth of an inch, and
 annotation placed or moved where the view hides it is said in the status line (`annotation_crop::hides`).
