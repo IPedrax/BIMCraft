@@ -228,6 +228,9 @@ mod glue_tests;
 pub mod graphics;
 pub mod grids;
 pub mod groups;
+pub mod gutter;
+#[cfg(test)]
+mod gutter_tests;
 pub mod handles;
 #[cfg(test)]
 mod hardscape_tests;
@@ -420,6 +423,9 @@ mod site_tests;
 pub mod skeleton;
 pub mod sketch;
 pub mod snap;
+pub mod soffit;
+#[cfg(test)]
+mod soffit_tests;
 #[cfg(test)]
 mod spot_coordinate_tests;
 pub mod spots;
