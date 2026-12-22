@@ -457,6 +457,7 @@ mod underlay_tests;
 pub mod units;
 #[cfg(test)]
 mod units_tests;
+mod used_by;
 #[cfg(test)]
 mod vertical_tools_tests;
 pub mod view3d;
@@ -488,6 +489,8 @@ pub use commands::{
 
 #[cfg(test)]
 mod connector_tests;
+#[cfg(test)]
+mod delete_type_tests;
 #[cfg(test)]
 mod detail_tests;
 #[cfg(test)]
