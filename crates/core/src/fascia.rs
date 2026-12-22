@@ -603,10 +603,11 @@ pub(crate) fn check(m: &Model, r: &Roof, who: &str) -> Result<(), String> {
         }
         if !m.types.fascia.contains_key(&f.type_name) {
             let names: Vec<&str> = m.types.fascia.keys().map(String::as_str).collect();
+            let there = if names.is_empty() { "the project has none".to_string() } else { format!("there are: {}", names.join(", ")) };
             return Err(format!(
-                "{what}: there's no fascia type `{}` (there are: {}); make one with `type {{category: fascia, name, profile, profile_type}}`",
-                f.type_name,
-                names.join(", ")
+                "{what}: there's no fascia type `{}` ({there}); make one with `type {{category: fascia, name, profile, profile_type}}`, \
+                 or `fascia_starters` for plain boards",
+                f.type_name
             ));
         }
     }

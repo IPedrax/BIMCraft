@@ -191,7 +191,7 @@ Vertical Axis) and across x when `upside_down` (Flip About Horizontal Axis), and
 out to its mitres (`fascia::length`, Revit's Length). So a cornice drawn under its origin hangs under the deck and the deck
 and its finish run over it, as when a roof type is the deck with its finish on top and the roof's lines are drawn to the
 exterior face of stud. Only level eaves take one: a gable's upright edge is a rake, and a roof by extrusion or a shaped flat
-roof has none yet (`fascia::not_an_eave`). `fascia {roof, type, edges?, …}` adds one (every level eave when `edges` is left
+roof has none yet (`fascia::not_an_eave`). `fascia {roof, type?, edges?, …}` adds one, of the project's first type when `type` is left out (every level eave when `edges` is left
 out), `fascia_modify` changes its edges (Revit's Add/Remove Segments), type, offsets, `at`, flips, angle or mark, and
 `fascia_remove` takes it off; each is a part of its roof (`HasPart`, listed as "fascia") named by its index, its id or its
 GUID. An eave takes the same fascia once (another type, or the same at another offset, is another fascia). After every
