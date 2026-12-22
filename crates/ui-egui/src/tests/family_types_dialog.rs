@@ -232,6 +232,37 @@ fn a_parameter_renamed_in_edit_parameter_loads_into_the_project_renamed() {
 }
 
 #[test]
+fn a_currency_parameter_added_with_no_value_loads_into_the_project() {
+    let mut h = opened();
+    press(&mut h, "New Parameter");
+    type_into(&mut h, "Name:", "Price");
+    pick(&mut h, Role::ComboBox, "Type of Parameter:");
+    // The kinds list is longer than its popup: scrolled to, as a user would.
+    h.get_by_label("Currency").scroll_to_me();
+    h.run();
+    press(&mut h, "Currency");
+    assert_eq!(h.get_by_role_and_label(Role::ComboBox, "Type of Parameter:").value().as_deref(), Some("Currency"));
+    ok_over(&mut h);
+    let price = draft(&h).parameters.iter().find(|p| p.name == "Price").cloned().unwrap();
+    assert_eq!(price.kind, bimcraft_core::family::Kind::Currency);
+    assert_eq!(price.value, Value::Null, "a price left blank holds none");
+    press(&mut h, "OK");
+    press(&mut h, "Load into Project");
+    if h.query_by_label("Family Already Exists").is_some() {
+        press(&mut h, "Overwrite the existing version and its parameter values");
+    }
+    let m = &h.state().session.model;
+    let f = &m.families["Cabinet"];
+    assert!(
+        f.parameters.iter().any(|p| p.name == "Price" && p.kind == bimcraft_core::family::Kind::Currency),
+        "{:?}",
+        h.state().status.text
+    );
+    let values = f.values("A", &Default::default()).unwrap();
+    assert_eq!(serde_json::to_value(&values["Price"]).unwrap(), "0.0000");
+}
+
+#[test]
 fn move_up_and_sort_order_a_groups_rows_and_the_family_keeps_the_order() {
     let mut h = opened();
     press(&mut h, "Depth");

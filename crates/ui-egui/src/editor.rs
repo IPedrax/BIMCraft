@@ -432,7 +432,8 @@ impl ParamText {
     fn parameter(&self) -> Result<Parameter, String> {
         let value = text_value(self.kind, &self.value, &self.name)?.unwrap_or(match self.kind {
             Holds::Material | Holds::Text | Holds::Url => json!(""),
-            Holds::FamilyType => Value::Null,
+            // A price left blank is none, which reads as zero; a picture left blank is none.
+            Holds::FamilyType | Holds::Currency | Holds::Image => Value::Null,
             Holds::YesNo => json!(false),
             _ => json!(0.0),
         });
