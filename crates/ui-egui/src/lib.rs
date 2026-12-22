@@ -2366,6 +2366,10 @@ pub(crate) const ANNOTATION_CROP_TIP: &str = msg!(
     "Annotation Crop: show only the notes, tags and dimensions in the crop region and the margins round it; off, the crop cuts the model alone"
 );
 
+/// Said when annotation was placed where the view hides it.
+pub(crate) const ANNOTATION_HIDDEN: &str =
+    msg!("This view's annotation crop hides what you placed: drag its round handles out, or turn Annotation Crop off.");
+
 /// What an annotation crop's margin is, on its rows in Properties.
 pub(crate) const ANNOTATION_MARGIN_TIP: &str =
     msg!("Annotation margin: how far past this side of the crop region notes still show, measured on paper, whatever the view's scale");
@@ -2888,9 +2892,7 @@ impl BimApp {
             Ok(v) => {
                 self.status = Status::default();
                 if self.annotation_hidden(id, &params, &v) {
-                    let text =
-                        t("This view's annotation crop hides what you placed: drag its round handles out, or turn Annotation Crop off.");
-                    self.status = Status { text: text.into(), error: false, folders: Vec::new() };
+                    self.status = Status { text: t(ANNOTATION_HIDDEN).into(), error: false, folders: Vec::new() };
                 }
                 Some(v)
             }

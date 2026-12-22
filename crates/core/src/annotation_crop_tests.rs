@@ -303,6 +303,9 @@ fn off_a_view_takes_the_paper_its_annotation_reaches() {
     note(&mut s, PLAN, [2000.0, -4200.0]);
     assert!((was - title(&s) - 38.0).abs() < 1e-6, "{was} {}", title(&s));
     assert_eq!(height(&s) - high, 190);
+    // One far out takes 100 mm and no more: the title stays on the sheet.
+    note(&mut s, PLAN, [2000.0, -60000.0]);
+    assert!((was - title(&s) - 88.0).abs() < 1e-6, "{was} {}", title(&s));
     // A section never set is left as it was; turned off by hand, it makes the room too.
     let sec = id(&run(&mut s, "section", json!({"start": [-1000, 3000], "end": [9000, 3000]})));
     run(&mut s, "scale", json!({"view": sec, "scale": 100}));
