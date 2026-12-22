@@ -38780,3 +38780,15 @@ msgstr ""
 msgctxt "category-plural"
 msgid "Graphic Legends"
 msgstr ""
+
+#: crates/core/src/commands.rs:2944
+msgid "Capabilities"
+msgstr ""
+
+#: crates/core/src/commands.rs:644
+msgid "Glazing"
+msgstr ""
+
+#: crates/core/src/commands.rs:2932
+msgid "Schema"
+msgstr ""

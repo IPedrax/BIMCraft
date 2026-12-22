@@ -94,7 +94,7 @@ One line per module: what it owns. Read its file and the named write-ups in `doc
 
 `crates/core` (`bimcraft-core`; its own notes: [crates/core/CLAUDE.md](crates/core/CLAUDE.md)):
 
-- `commands.rs`: every command (`ALL`): what the CLI, scripts and MCP run. `engine.rs`: `Session`, which runs them (rollback, undo). `bridge.rs`: the control port's protocol, which the window and `mcp --connect` share. `cowork.rs`: what Co-Work needs of the engine: the deltas that keep a guest's copy the host's model, a guest's command on the host, each person undoing their own edits ([Co-Work](docs/areas/cowork.md)).
+- `commands.rs`: every command (`ALL`), with `catalog/` search and evals, `schema.rs` field tables and `capabilities.rs`: what the CLI, scripts and MCP run. `engine.rs`: `Session`, which runs them (rollback, undo). `bridge.rs`: the control port's protocol, which the window and `mcp --connect` share. `cowork.rs`: what Co-Work needs of the engine: the deltas that keep a guest's copy the host's model, a guest's command on the host, each person undoing their own edits ([Co-Work](docs/areas/cowork.md)).
 - `central.rs`, `central/borrowing.rs` ([worksharing](docs/worksharing-agents.md)).
 - `model.rs`: the model: elements, types, `Model::check` and the queries on it. `ids.rs`: element ids and GUIDs. `library.rs`: types, materials and families as entries with ids and GUIDs.
 - `rehost.rs`: [opening rehosting](docs/areas/families.md).

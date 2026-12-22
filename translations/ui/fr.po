@@ -38781,6 +38781,18 @@ msgctxt "category-plural"
 msgid "Graphic Legends"
 msgstr ""
 
+#: crates/core/src/commands.rs:2944
+msgid "Capabilities"
+msgstr ""
+
+#: crates/core/src/commands.rs:644
+msgid "Glazing"
+msgstr ""
+
+#: crates/core/src/commands.rs:2932
+msgid "Schema"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "Marge de reliure de 0,75 po (19,05 mm)"

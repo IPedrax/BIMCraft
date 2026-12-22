@@ -62,12 +62,38 @@ mod writer;
 type R = Result<Value, String>;
 
 const fn edit(id: &'static str, label: &'static str, aliases: &'static [&'static str], params: &'static str, run: Run) -> Command {
-    Command { id, label, aliases, params, run, undoable: true, menu: None, files: Files::None }
+    Command {
+        id,
+        label,
+        aliases,
+        params,
+        run,
+        undoable: true,
+        menu: None,
+        files: Files::None,
+        keywords: &[],
+        phrases: &[],
+        see_also: &[],
+        since: "1.0",
+    }
 }
 
 /// A command that is no undo step: it only reads, or replaces the whole project.
 const fn other(id: &'static str, label: &'static str, params: &'static str, run: Run) -> Command {
-    Command { id, label, aliases: &[], params, run, undoable: false, menu: None, files: Files::None }
+    Command {
+        id,
+        label,
+        aliases: &[],
+        params,
+        run,
+        undoable: false,
+        menu: None,
+        files: Files::None,
+        keywords: &[],
+        phrases: &[],
+        see_also: &[],
+        since: "1.0",
+    }
 }
 
 /// An [`edit`] that touches the disk.
@@ -79,12 +105,25 @@ const fn edit_files(
     run: Run,
     files: Files,
 ) -> Command {
-    Command { id, label, aliases, params, run, undoable: true, menu: None, files }
+    Command { id, label, aliases, params, run, undoable: true, menu: None, files, keywords: &[], phrases: &[], see_also: &[], since: "1.0" }
 }
 
 /// An [`other`] that touches the disk.
 const fn other_files(id: &'static str, label: &'static str, params: &'static str, run: Run, files: Files) -> Command {
-    Command { id, label, aliases: &[], params, run, undoable: false, menu: None, files }
+    Command {
+        id,
+        label,
+        aliases: &[],
+        params,
+        run,
+        undoable: false,
+        menu: None,
+        files,
+        keywords: &[],
+        phrases: &[],
+        see_also: &[],
+        since: "1.0",
+    }
 }
 
 pub static ALL: &[Command] = &[
@@ -100,14 +139,22 @@ pub static ALL: &[Command] = &[
         ui_msg!("Capture Adaptive Context"),
         "{sources:[{id,host:{type:frame,point}|{type:face|edge|vertex,...}}]} ordered project references captured as full world frames, with persistent source identities; a snapshot, not a live constraint",
         adaptive_capture,
-    ),
+    )
+    .keywords(&["adaptive", "capture", "context", "frames", "points", "family"])
+    .phrases(&["capture adaptive context", "adaptive points context"])
+    .see_also(&["adaptive_place", "adaptive_move", "adaptive_evaluate", "family"])
+    .since("1.0"),
     edit(
         "adaptive_place",
         ui_msg!("Place Adaptive Instances"),
         &[],
         "{family,type?,placements:[{adaptive:{frames,context?,bindings?},at?:[x,y],level?,angle?,offset?,params?}]} batch placement, up to 1000 instances, in one undo step. The frames are the project's (as adaptive_capture gives them): each instance builds on them wherever it stands, holding them in its own axes; `at` defaults to the first frame's point",
         adaptive_place,
-    ),
+    )
+    .keywords(&["adaptive", "place", "family", "component", "points", "frames"])
+    .phrases(&["place adaptive component", "adaptive family instances", "adaptive points"])
+    .see_also(&["adaptive_capture", "adaptive_move", "adaptive_evaluate", "family", "component"])
+    .since("1.0"),
     edit(
         "adaptive_move",
         ui_msg!("Move Adaptive Point"),
@@ -115,13 +162,21 @@ pub static ALL: &[Command] = &[
         "{id, number, to: [x,y,z]} adaptive point `number` of adaptive component `id` moved to project point `to`, its axes kept: \
          what dragging its grip does",
         adaptive_move,
-    ),
+    )
+    .keywords(&["adaptive", "move", "point", "family", "component", "grip"])
+    .phrases(&["move adaptive point", "drag adaptive point"])
+    .see_also(&["adaptive_capture", "adaptive_place", "adaptive_evaluate", "family"])
+    .since("1.0"),
     other(
         "adaptive_evaluate",
         ui_msg!("Evaluate Adaptive Placement"),
         "{id} evaluate an adaptive component, returning exact local placement, ordered dependencies, valid geometry and diagnostics for replay",
         adaptive_evaluate,
-    ),
+    )
+    .keywords(&["adaptive", "evaluate", "family", "component", "placement", "geometry"])
+    .phrases(&["evaluate adaptive placement", "check adaptive component"])
+    .see_also(&["adaptive_capture", "adaptive_place", "adaptive_move", "family"])
+    .since("1.0"),
     other_files(
         "new",
         ui_msg!("New"),
@@ -671,6 +726,50 @@ pub static ALL: &[Command] = &[
     )
     .menu("Architecture > Wall"),
     edit(
+        "glazing",
+        ui_msg!("Glazing"),
+        &[],
+        "{points: [[x,y],…], closed?, type?, level?, top_level?, top_offset?, height?, base_offset?, arc?, slant?, location?, \
+         attach_top?, attach_base?, room_bounding?, profile?, sketch?} a glazed curtain wall, e.g. a glazed gable 8400 × 2941 \
+         from floor to ridge with a 5 × 2 grid: `glazing {points: [[0,0],[8400,0]], height: 2941, profile: [[[0,0],[8400,0],[4200,2941]]]}`. \
+         It uses the project's curtain wall type (Curtain Wall by default) or the `type` given; `profile` or `sketch` sets a \
+         non-rectangular outline and its holes as `edit_profile` does. Other fields are `wall`'s",
+        glazing,
+    )
+    .keywords(&["glazing", "vitrage", "curtain", "gable", "fronton", "glazed", "glass", "profile", "outline"])
+    .phrases(&["glazed gable", "glaze a gable", "glazed fronton", "curtain wall gable", "glazing"])
+    .see_also(&["edit_profile", "wall", "curtain_part", "curtain_grid", "curtain_segment", "curtain_panel_wall", "type"])
+    .since("1.0"),
+    edit(
+        "opening",
+        ui_msg!("Opening"),
+        &[],
+        "{id, profile | sketch | reset} cuts a non-rectangular opening or hole in a wall, e.g. to cut a triangular opening in a \
+         wall: `opening {id: 100006, profile: [[[0,0],[8000,0],[8000,4000],[0,4000]], [[2000,500],[6000,500],[4000,3000]]]}`. Same \
+         geometry, limits and errors as `edit_profile`: loops of [along, up] mm from the wall's start and base; `sketch` solves \
+         lines into them; `reset` brings the rectangle back",
+        opening_cmd,
+    )
+    .keywords(&["opening", "hole", "cut", "void", "aperture", "window", "door", "profile", "piercing"])
+    .phrases(&["cut a triangular opening in a wall", "cut an opening", "triangular opening in a wall", "opening in a wall", "hole in a wall"])
+    .see_also(&["edit_profile", "shaft", "door", "window", "edit_boundary"])
+    .since("1.0"),
+    edit(
+        "edit_profile",
+        ui_msg!("Edit Profile"),
+        &[],
+        "{id, profile | sketch | reset} the wall's shape in elevation: its outline and any holes, loops of [along, up] mm from its \
+         start and its base; `sketch` solves lines into them; `reset` brings the rectangle back. The wall must be straight, upright \
+         and, until ТЗ-082, unattached; a curtain wall may be attached. Example: a triangular gable 8400 × 2941 attached to a \
+         roof: `edit_profile {id: 100006, profile: [[[0,0],[8400,0],[4200,2941]]]}`",
+        edit_profile,
+    )
+    .menu("Modify | Walls")
+    .keywords(&["profile", "contour", "outline", "opening", "hole", "cut", "elevation", "shape", "glazing", "vitrage", "gable", "fronton", "void"])
+    .phrases(&["wall profile", "triangular gable", "glazed gable", "cut a triangular opening", "profile wall"])
+    .see_also(&["modify", "wall", "curtain_part", "opening", "glazing"])
+    .since("1.0"),
+    edit(
         "door",
         ui_msg!("Door"),
         &["DR"],
@@ -757,7 +856,11 @@ pub static ALL: &[Command] = &[
          mm, or up to `top_level`, open there through `openings` (holes inside it, apart)",
         shaft,
     )
-    .menu("Architecture > Shaft"),
+    .menu("Architecture > Shaft")
+    .keywords(&["shaft", "void", "opening", "hole", "penetration", "cut", "stair"])
+    .phrases(&["void through floors", "shaft opening", "opening through floors"])
+    .see_also(&["opening", "edit_profile", "stair_opening", "floor", "roof"])
+    .since("1.0"),
     edit(
         "edit_boundary",
         ui_msg!("Edit Boundary"),
@@ -798,9 +901,14 @@ pub static ALL: &[Command] = &[
          there; a line's end that is no point and no corner becomes a point at the height the top has there. Sent back with \
          its `id`, a point or a line keeps it. A shaped floor has no slope arrow, a shaped roof no `slope`. Without `points` or `lines`, gives the \
          shape: its points and lines with their ids, its corners at their heights, how many planes (`faces`) and its top's \
-         lowest and highest (`top`, mm above zero)",
+         lowest and highest (`top`, mm above zero). For example, slope a flat roof to a drain: `edit_shape {id: 100006, \
+         points: [{at: [4000,3000], z: -30}]}` or `falls {id: 100006, drains: [[4000,3000]], fall: 1.5}`",
         edit_shape,
-    ),
+    )
+    .keywords(&["shape", "slope", "drain", "falls", "ridge", "valley", "split", "point", "top", "floor", "roof", "subelement"])
+    .phrases(&["slope to a drain", "shape a floor", "edit floor shape", "roof slope to drain", "shape editing"])
+    .see_also(&["falls", "add_point", "add_split_line", "reset_shape", "floor", "roof"])
+    .since("1.0"),
     edit(
         "add_point",
         ui_msg!("Add Point"),
@@ -810,7 +918,11 @@ pub static ALL: &[Command] = &[
          elevation); with neither, at the height the top has there now. Within a millimetre of a point it has, sets that \
          one's height",
         add_point,
-    ),
+    )
+    .keywords(&["shape", "point", "add", "height", "slope", "drain"])
+    .phrases(&["add a point", "add a point to a shaped floor"])
+    .see_also(&["edit_shape", "add_split_line", "reset_shape", "falls"])
+    .since("1.0"),
     edit(
         "add_split_line",
         ui_msg!("Add Split Line"),
@@ -818,14 +930,22 @@ pub static ALL: &[Command] = &[
         "{id, a: [x,y], b: [x,y]} a line a floor's or flat roof's top folds along; an end that is no point of its shape and no corner of its \
          outline or an opening becomes a point, at the height the top has there now",
         add_split_line,
-    ),
+    )
+    .keywords(&["shape", "line", "split", "fold", "ridge", "valley", "slope"])
+    .phrases(&["add a split line", "split line on a floor"])
+    .see_also(&["edit_shape", "add_point", "reset_shape", "falls"])
+    .since("1.0"),
     edit(
         "reset_shape",
         ui_msg!("Reset Shape"),
         &[],
         "{id} takes a floor's or roof's points and split lines all off: it's flat at its offset again",
         reset_shape,
-    ),
+    )
+    .keywords(&["shape", "reset", "flat", "clear", "floor", "roof"])
+    .phrases(&["reset shape", "reset a shaped floor"])
+    .see_also(&["edit_shape", "add_point", "add_split_line", "falls"])
+    .since("1.0"),
     edit(
         "falls",
         ui_msg!("Falls"),
@@ -837,9 +957,14 @@ pub static ALL: &[Command] = &[
          the drain's cone, where it can't see straight), and each drain goes down as far as `fall` takes its farthest corner. \
          Its shape is given anew (points and split lines, as `edit_shape` would); the reply gives each drain's depth, how many \
          planes (`faces`) and its top's lowest and highest. Refused, saying why and where: a corner a drain can reach only \
-         over the outline or a ridge, or a plane that can't fall as asked to a drain",
+         over the outline or a ridge, or a plane that can't fall as asked to a drain. Example: slope a flat roof 1.5 % to a \
+         drain at its centre: `falls {id: 100006, drains: [[4000,3000]], fall: 1.5}`",
         falls,
-    ),
+    )
+    .keywords(&["shape", "slope", "drain", "falls", "ridge", "valley", "roof", "floor"])
+    .phrases(&["slope to a drain", "roof falls to drains", "drain slope"])
+    .see_also(&["edit_shape", "add_point", "add_split_line", "reset_shape", "roof", "floor"])
+    .since("1.0"),
     edit(
         "mass",
         ui_msg!("Mass"),
@@ -887,7 +1012,11 @@ pub static ALL: &[Command] = &[
          attached top or base: column its ring (0 the outline, then each hole), row the edge from the ring's first point. \
          `curtain_parts` lists where they are. Returns the edit's `id`",
         curtain_part,
-    ),
+    )
+    .keywords(&["curtain", "part", "panel", "mullion", "glazing", "vitrage", "type"])
+    .phrases(&["curtain wall panel", "curtain wall mullion", "replace panel type"])
+    .see_also(&["curtain_parts", "curtain_grid", "curtain_segment", "curtain_panel_wall", "glazing"])
+    .since("1.0"),
     edit(
         "curtain_grid",
         ui_msg!("Curtain Grid"),
@@ -897,7 +1026,11 @@ pub static ALL: &[Command] = &[
          `curtain_parts` lists it, to `at`. A grid added or moved is `manual`, and stays when the pattern changes, which moves all the \
          `auto` ones. `reset` takes a manual grid off: one moved goes back to its pattern's place. Returns its `line`, `id` and `guid`",
         curtain_grid,
-    ),
+    )
+    .keywords(&["curtain", "grid", "line", "mullion", "glazing", "vitrage"])
+    .phrases(&["curtain wall grid", "add grid line", "move curtain grid"])
+    .see_also(&["curtain_parts", "curtain_part", "curtain_segment", "glazing"])
+    .since("1.0"),
     edit(
         "curtain_segment",
         ui_msg!("Add/Remove Segments"),
@@ -908,14 +1041,22 @@ pub static ALL: &[Command] = &[
          rectangle, and what's left inside one goes too; a border can't go, nor a line beside a wall standing in a cell. `restore` puts \
          back the whole line through the merged panel, leaving two. Returns the wall's `removed`",
         curtain_segment,
-    ),
+    )
+    .keywords(&["curtain", "segment", "merge", "remove", "mullion", "grid", "glazing", "vitrage"])
+    .phrases(&["remove curtain segment", "merge panels", "add remove segments"])
+    .see_also(&["curtain_grid", "curtain_parts", "curtain_part", "glazing"])
+    .since("1.0"),
     other(
         "curtain_parts",
         ui_msg!("Curtain Parts"),
         "{wall} a curtain wall's parts (part, column, row, type, size, centre, turn), its `grids` (way, line, at, kind: auto|manual), \
          its `edits`, the `walls` in its cells and the segments `removed` from its grid lines",
         curtain_parts,
-    ),
+    )
+    .keywords(&["curtain", "parts", "list", "panel", "mullion", "grid", "glazing", "vitrage"])
+    .phrases(&["list curtain parts", "curtain wall parts", "inspect curtain wall"])
+    .see_also(&["curtain_part", "curtain_grid", "curtain_segment", "glazing"])
+    .since("1.0"),
     edit(
         "curtain_panel_wall",
         ui_msg!("Replace Panel with Wall"),
@@ -924,7 +1065,11 @@ pub static ALL: &[Command] = &[
          fitted to its cell (a merged panel's whole, named by any of its cells), joins nothing and bounds no room; delete it to have the panel back. If its cell goes from the \
          wall it goes too, with a `warning`, and the command is refused if it holds anything. Returns its `id`",
         curtain_panel_wall,
-    ),
+    )
+    .keywords(&["curtain", "panel", "wall", "replace", "glazing", "vitrage"])
+    .phrases(&["replace panel with wall", "curtain wall panel wall"])
+    .see_also(&["curtain_part", "curtain_parts", "wall", "glazing"])
+    .since("1.0"),
     edit(
         "curtain_panel_restore",
         ui_msg!("Restore Panel"),
@@ -1773,6 +1918,10 @@ pub static ALL: &[Command] = &[
         undoable: false,
         menu: None,
         files: Files::Conditional,
+        keywords: &[],
+        phrases: &[],
+        see_also: &[],
+        since: "1.0",
     },
     Command {
         id: "cut_plan",
@@ -1790,6 +1939,10 @@ pub static ALL: &[Command] = &[
         undoable: false,
         menu: None,
         files: Files::Conditional,
+        keywords: &[],
+        phrases: &[],
+        see_also: &[],
+        since: "1.0",
     },
     Command {
         id: "quantities",
@@ -1809,6 +1962,10 @@ pub static ALL: &[Command] = &[
                  count, volume_m3, formwork_m2, rebar_kg, rebar_ratio, formwork_ratio), levels (the same per level, with its id), total and \
                  notes. `schedule` with `template` \"materials_summary\" makes the same, without `by`, as a schedule in the project",
         run: quantities::quantities,
+        keywords: &[],
+        phrases: &[],
+        see_also: &[],
+        since: "1.0",
         undoable: false,
         menu: None,
         files: Files::Conditional,
@@ -3808,7 +3965,9 @@ pub static ALL: &[Command] = &[
         "{id | ids: [id,…], …fields} change fields as `elements` shows them, of one element or several; `level` and `top_level` may be names. \
          `join: false` on a wall or a run turns off its joins: its ends stay square and it neither stretches with its neighbours nor pulls \
          them (Revit's Disallow Join). A wall given another `location` keeps that line where it is and moves across it; with \
-         `keep: body` it stays where it is and its line moves across it instead. \
+         `keep: body` it stays where it is and its line moves across it instead. A wall's `profile` sets its shape in elevation \
+         (outline and holes, loops of [along, up] mm; `profile: []` brings the rectangle back; see `edit_profile`); \
+         `schema {category: \"wall\"}` lists every writable field of a wall with its constraint and example. \
          A filled region's, a floor's or a toposolid's model pattern is set by `pattern_origin` [x, y], plan mm, where its lines start, and \
          `pattern_angle`, degrees counter-clockwise (both shown by `elements`); to put a pattern line of one on a reference \
          line, Model::align_pattern gives the `pattern_origin` that does. A sheet's `orientation` is landscape or portrait: \
@@ -3831,6 +3990,29 @@ pub static ALL: &[Command] = &[
          family, and `title_format` edits the standard title's own formatting",
         modify,
     ),
+    other(
+        "schema",
+        ui_msg!("Schema"),
+        "{category? | command?} the fields a category of element takes in `modify`, with kinds, constraints and examples (`category`), \
+         or one command's parameters, example and `see_also` (`command`); without either, lists the categories and commands that \
+         have a schema. Changes nothing",
+        schema,
+    )
+    .keywords(&["schema", "fields", "writable", "definition", "constraint"])
+    .phrases(&["what fields can I edit", "schema of wall", "fields of a command"])
+    .see_also(&["modify", "edit_profile", "capabilities"])
+    .since("1.0"),
+    other(
+        "capabilities",
+        ui_msg!("Capabilities"),
+        "{topic?} the capability index: questions in task words, the commands that answer them and the docs that explain them; \
+         filter by `topic` such as profile, glazing, opening, shape-editing or curtain-walls. Changes nothing",
+        capabilities,
+    )
+    .keywords(&["capabilities", "features", "possibilities", "index", "topics"])
+    .phrases(&["what can the program do", "how do I find a feature", "capability index"])
+    .see_also(&["schema", "inspect", "elements"])
+    .since("1.0"),
     edit(
         "match_properties",
         ui_msg!("Match Properties"),
@@ -4460,6 +4642,10 @@ pub static ALL: &[Command] = &[
         undoable: false,
         menu: None,
         files: Files::None,
+        keywords: &[],
+        phrases: &[],
+        see_also: &[],
+        since: "1.0",
     },
     other(
         "add_to_group",
@@ -5433,6 +5619,10 @@ pub static ALL: &[Command] = &[
         undoable: false,
         menu: None,
         files: Files::None,
+        keywords: &[],
+        phrases: &[],
+        see_also: &[],
+        since: "1.0",
     },
     edit(
         "circuit",
@@ -7088,7 +7278,20 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("height".into(), json!(hundredth(m.top_z(w) - m.base_z(w))));
             extra.insert("thickness".into(), json!(m.thickness(w)));
             // Whether its type is a curtain wall's, worked out for agents and plugins: read, never saved, never modified.
-            extra.insert("curtain_wall".into(), json!(m.types.wall.get(&w.type_name).is_some_and(|t| t.curtain.is_some())));
+            let curtain_wall = m.types.wall.get(&w.type_name).is_some_and(|t| t.curtain.is_some());
+            extra.insert("curtain_wall".into(), json!(curtain_wall));
+            // Always shown, null when unset, so reading an element tells that the field can be given.
+            if w.profile.is_empty() {
+                extra.insert("profile".into(), Value::Null);
+            }
+            if w.curtain.is_none() {
+                extra.insert("curtain".into(), Value::Null);
+            }
+            if curtain_wall {
+                extra.insert("host".into(), w.panel_of.map_or(Value::Null, |p| json!(p.host)));
+                extra.insert("opening".into(), Value::Null);
+                extra.insert("panes".into(), Value::Null);
+            }
             if let Some(r) = axis.radius() {
                 extra.insert("radius".into(), json!(hundredth(r)));
             }
@@ -30636,6 +30839,161 @@ fn modify_viewport_title(s: &mut Session, p: &Value, fields: &serde_json::Map<St
     }
 }
 
+/// Edit Profile: the wall's outline and holes in elevation, from loops or a solved sketch, or reset to its rectangle.
+fn edit_profile(s: &mut Session, p: &Value) -> R {
+    edit_profile_impl("edit_profile", s, p)
+}
+
+/// Opening: cuts a non-rectangular opening in a wall, using the same wall profile as Edit Profile.
+fn opening_cmd(s: &mut Session, p: &Value) -> R {
+    edit_profile_impl("opening", s, p)
+}
+
+fn edit_profile_impl(c: &str, s: &mut Session, p: &Value) -> R {
+    let m = &s.model;
+    let id_val = p.get("id").filter(|v| !absent(Some(v))).ok_or_else(|| bad(c, "`id`, the wall by id or GUID, is required"))?;
+    let id = element_id(c, m, id_val)?;
+    if !matches!(m.elements.get(id), Some(Element::Wall(_))) {
+        let what = m.elements.get(id).map_or("not an element", Element::category);
+        return Err(bad(c, format!("element {id} is a {what}, not a wall; `{c}` edits a wall's outline and holes")));
+    }
+    let reset = flag(c, p, "reset")?;
+    let profile = shaped::<Vec<Vec<P2>>>(c, p, "profile", "a list of loops [[[along, up], …], …]")?;
+    let has_sketch = !absent(p.get("sketch"));
+    let given = usize::from(profile.is_some()) + usize::from(has_sketch) + usize::from(reset);
+    if given == 0 {
+        return Err(bad(c, "give `profile`, `sketch` or `reset: true`"));
+    }
+    if given > 1 {
+        return Err(bad(c, "give one of `profile`, `sketch` or `reset`, not several"));
+    }
+    let rings: Vec<Vec<P2>> = if reset {
+        Vec::new()
+    } else if let Some(rings) = profile {
+        rings
+    } else {
+        let lines = sketch_param(c, p, "sketch", &[])?.unwrap_or_default();
+        let region = sketch::solve_one(&lines).map_err(|e| {
+            bad(c, format!("the sketch doesn't close into one outline with its holes: {}", sketch::say(&e, &sketch::namer(&lines))))
+        })?;
+        let mut rings = Vec::with_capacity(1 + region.holes.len());
+        rings.push(region.outer);
+        rings.extend(region.holes);
+        rings
+    };
+    let mut fields = Map::new();
+    fields.insert("id".into(), json!(id));
+    fields.insert("profile".into(), json!(rings));
+    modify(s, &Value::Object(fields))
+}
+
+/// Glazing: a curtain wall by the project's curtain wall type (Curtain Wall by default), optionally with a profile or sketch.
+fn glazing(s: &mut Session, p: &Value) -> R {
+    let c = "glazing";
+    let default_type = {
+        let m = &s.model;
+        if m.types.wall.contains_key(crate::curtain::CURTAIN_WALL) {
+            Some(crate::curtain::CURTAIN_WALL.to_string())
+        } else {
+            m.types.wall.iter().find(|(_, t)| t.curtain.is_some()).map(|(n, _)| n.clone())
+        }
+    };
+    let type_name = match string(c, p, "type")? {
+        Some(t) => t,
+        None => default_type
+            .ok_or_else(|| bad(c, "the project has no curtain wall type; make one with `type {category: \"wall\", curtain: …}` first"))?,
+    };
+    let mut wp = p.clone();
+    if let Some(o) = wp.as_object_mut() {
+        o.remove("profile");
+        o.remove("sketch");
+        o.remove("reset");
+        o.insert("type".into(), json!(type_name));
+    }
+    let reply = wall(s, &wp).map_err(|e| match e.strip_prefix("wall: ") {
+        Some(rest) => bad(c, rest),
+        None => e,
+    })?;
+    let wants_profile = ["profile", "sketch", "reset"].iter().any(|k| !absent(p.get(*k)));
+    if !wants_profile {
+        return Ok(reply);
+    }
+    let ids: Vec<Id> = reply.get("ids").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_u64).collect();
+    if ids.len() != 1 {
+        return Err(bad(c, "a glazed profile needs one wall segment: give `points` with two points"));
+    }
+    let mut ep = Map::new();
+    ep.insert("id".into(), json!(ids[0]));
+    for k in ["profile", "sketch", "reset"] {
+        if let Some(v) = p.get(k).filter(|v| !absent(Some(v))) {
+            ep.insert(k.into(), v.clone());
+        }
+    }
+    let edited = edit_profile_impl(c, s, &Value::Object(ep))?;
+    let mut out = reply;
+    out["profile"] = edited.get("profile").cloned().unwrap_or(Value::Null);
+    Ok(out)
+}
+
+/// Schema: fields of a category, or one command's parameters and example; without either, what has a schema.
+fn schema(s: &mut Session, p: &Value) -> R {
+    let _ = s;
+    let c = "schema";
+    let cat = string(c, p, "category")?;
+    let cmd = string(c, p, "command")?;
+    match (cat, cmd) {
+        (Some(_), Some(_)) => Err(bad(c, "give `category` or `command`, not both")),
+        (Some(cat), None) => crate::schema::category_json(&cat).ok_or_else(|| {
+            bad(c, format!("unknown category `{cat}`; the categories with a schema are: {}", crate::schema::category_names().join(", ")))
+        }),
+        (None, Some(cmd)) => crate::schema::command_json(&cmd).ok_or_else(|| {
+            bad(c, format!("no command `{cmd}` with a schema; those with one are: {}", crate::schema::command_schema_ids().join(", ")))
+        }),
+        (None, None) => Ok(crate::schema::index_json()),
+    }
+}
+
+/// Capabilities: the capability index, optionally filtered by topic.
+fn capabilities(s: &mut Session, p: &Value) -> R {
+    let _ = s;
+    let c = "capabilities";
+    let topic = string(c, p, "topic")?;
+    let rows = crate::capabilities::rows_json(topic.as_deref());
+    if let Some(t) = topic.as_deref()
+        && rows.as_array().is_none_or(Vec::is_empty)
+    {
+        return Err(bad(c, format!("unknown topic `{t}`; the topics are: {}", crate::capabilities::topics().join(", "))));
+    }
+    Ok(rows)
+}
+
+/// A `modify` error that names an unknown field, with the `schema` hint and a "did you mean" when a field is close.
+fn unknown_field_name(message: &str) -> Option<&str> {
+    let rest = message.split("unknown field `").nth(1)?;
+    rest.split('`').next()
+}
+
+fn modify_error(c: &str, id: Id, e: &Element, err: &serde_json::Error) -> String {
+    let message = err.to_string();
+    let Some(field) = unknown_field_name(&message) else {
+        return bad(c, format!("element {id}: {message}"));
+    };
+    let category = e.category();
+    let mut text = format!("element {id}: {message}");
+    if let Some(cat) = crate::schema::category(category) {
+        let known = cat.fields.iter().map(|f| f.name);
+        if let Some(near) = crate::catalog::nearest(field, known, 2)
+            && near != field
+        {
+            text.push_str(&format!("; did you mean `{near}`?"));
+        }
+        text.push_str(&format!("; schema {{category: \"{}\"}} lists every writable field; see also edit_profile", cat.name));
+    } else {
+        text.push_str("; schema lists the categories with field tables; see also edit_profile");
+    }
+    bad(c, text)
+}
+
 fn modify(s: &mut Session, p: &Value) -> R {
     let c = "modify";
     // A path's own (`path`): laid over what it has, and its outline worked out again from its centreline; the rest of
@@ -30827,7 +31185,7 @@ fn modify(s: &mut Session, p: &Value) -> R {
                 }
             }
         }
-        let mut e2 = serde_json::from_value::<Element>(v).map_err(|e| bad(c, format!("element {id}: {e}")))?;
+        let mut e2 = serde_json::from_value::<Element>(v).map_err(|err| modify_error(c, id, e, &err))?;
         // A run put on another type is of that type's system, where it has one and the command names none; and the system it
         // is told is its own only where it isn't its type's.
         let of = e2.category();

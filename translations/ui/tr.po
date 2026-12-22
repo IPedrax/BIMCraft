@@ -38513,6 +38513,18 @@ msgctxt "category-plural"
 msgid "Graphic Legends"
 msgstr ""
 
+#: crates/core/src/commands.rs:2944
+msgid "Capabilities"
+msgstr ""
+
+#: crates/core/src/commands.rs:644
+msgid "Glazing"
+msgstr ""
+
+#: crates/core/src/commands.rs:2932
+msgid "Schema"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:6378
 #~ msgid "A new sheet, with a title block"
 #~ msgstr "Antetli yeni bir pafta"

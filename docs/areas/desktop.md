@@ -311,7 +311,10 @@ leaves the model as it was. Invalid geometry leaves the draft and reference inta
 
 A sketch line picked alone in Modify has a small palette over a plan at its middle (`BimApp::edge_palette`, both profiles): Add
 Vertex (which no panel offers while sketching), Split Element, Offset and Trim/Extend to Corner, each starting its tool. Edit Profile
-and a sketch in the 3D view have none: the ribbon has the same tools. The sketch's contextual ribbon includes Align, Trim/Extend to Corner, Trim/Extend Single/Multiple Elements, Split and
+and a sketch in the 3D view have none: the ribbon has the same tools. To find Edit Profile in the interface, select one straight,
+upright wall (a curtain wall may be attached), open the Modify tab and its Modify | Walls contextual tab: the Mode panel has Edit
+Profile and, once the wall is shaped, Reset Profile. The command catalog names the same menu (`edit_profile`, menu `Modify | Walls`);
+`schema {category: "wall"}` and `capabilities {topic: "profile"}` describe it for agents. The sketch's contextual ribbon includes Align, Trim/Extend to Corner, Trim/Extend Single/Multiple Elements, Split and
 Offset. Trim highlights sketch candidates and keeps its first pick lit; its prompt says which line to pick and to click
 the part to keep. A failed trim leaves that first pick available for another target; a successful edit clears the error.
 Multiple Trim keeps the boundary across successive target edits while that indexed line is unchanged, and drops it if

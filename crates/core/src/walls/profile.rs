@@ -211,4 +211,90 @@ mod tests {
         let e = c.execute("modify", &serde_json::json!({"id": 100002, "profile": [[[0, 0], [6000, 0], [6000, 3000], [0, 3000]]]}));
         assert!(e.is_err());
     }
+
+    #[test]
+    fn edit_profile_command_sets_a_triangular_gable_and_resets() {
+        let mut s = Session::new();
+        let made = s.execute("wall", &serde_json::json!({"points": [[0, 0], [8400, 0]], "height": 2941})).unwrap_or_else(|e| panic!("{e}"));
+        let id = made["ids"][0].as_u64().unwrap_or(0);
+        s.execute("edit_profile", &serde_json::json!({"id": id, "profile": [[[0, 0], [8400, 0], [4200, 2941]]]}))
+            .unwrap_or_else(|e| panic!("{e}"));
+        let w = s.model.wall(id).unwrap_or_else(|| panic!("no wall"));
+        assert_eq!(w.profile.len(), 1);
+        assert_eq!(top_at(w, 4200.0).map(f64::round), Some(2941.0));
+        // `opening` uses the same profile: a second loop is a triangular hole.
+        s.execute(
+            "opening",
+            &serde_json::json!({"id": id, "profile": [[[0, 0], [8400, 0], [4200, 2941]], [[3000, 500], [5400, 500], [4200, 2000]]]}),
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(s.model.wall(id).map_or(0, |w| w.profile.len()), 2);
+        s.execute("edit_profile", &serde_json::json!({"id": id, "reset": true})).unwrap_or_else(|e| panic!("{e}"));
+        assert!(s.model.wall(id).is_some_and(|w| w.profile.is_empty()));
+    }
+
+    #[test]
+    fn edit_profile_accepts_sketch_lines_for_the_outline_and_a_hole() {
+        let mut s = session(r#"wall {"points": [[0, 0], [8000, 0]], "height": 4000}"#);
+        let lines = serde_json::json!([
+            [[0, 0], [8000, 0]],
+            [[8000, 0], [8000, 4000]],
+            [[8000, 4000], [0, 4000]],
+            [[0, 4000], [0, 0]],
+            [[2000, 1000], [4000, 1000]],
+            [[4000, 1000], [3000, 3000]],
+            [[3000, 3000], [2000, 1000]]
+        ]);
+        s.execute("edit_profile", &serde_json::json!({"id": 100002, "sketch": lines})).unwrap_or_else(|e| panic!("{e}"));
+        let w = s.model.wall(100002).unwrap_or_else(|| panic!("no wall"));
+        assert_eq!(w.profile.len(), 2);
+        assert_eq!(w.profile[1].len(), 3);
+    }
+
+    #[test]
+    fn edit_profile_refuses_curved_slanted_and_attached_walls_with_words() {
+        let mut curved = session(r#"wall {"points": [[0, 0], [8400, 0]], "height": 2941, "arc": 90}"#);
+        let profile = serde_json::json!([[[0, 0], [8400, 0], [4200, 2941]]]);
+        let e = curved.execute("edit_profile", &serde_json::json!({"id": 100002, "profile": profile.clone()})).err().unwrap_or_default();
+        assert!(e.contains("curved") && e.contains("shape can't be edited"), "{e}");
+        let mut slanted = session(r#"wall {"points": [[0, 0], [8400, 0]], "height": 2941, "slant": 10}"#);
+        let e = slanted.execute("edit_profile", &serde_json::json!({"id": 100002, "profile": profile.clone()})).err().unwrap_or_default();
+        assert!(e.contains("slanted") && e.contains("shape can't be edited"), "{e}");
+        let mut attached = Session::new();
+        let floor = attached
+            .execute("floor", &serde_json::json!({"boundary": [[-1000, -1000], [9000, -1000], [9000, 1000], [-1000, 1000]]}))
+            .unwrap_or_else(|e| panic!("{e}"))["id"]
+            .as_u64()
+            .unwrap_or(0);
+        let made = attached
+            .execute("wall", &serde_json::json!({"points": [[0, 0], [8400, 0]], "height": 2941, "attach_base": floor}))
+            .unwrap_or_else(|e| panic!("{e}"));
+        let id = made["ids"][0].as_u64().unwrap_or(0);
+        let e = attached.execute("edit_profile", &serde_json::json!({"id": id, "profile": profile})).err().unwrap_or_default();
+        assert!(e.contains("attached") && e.contains("ТЗ-082"), "{e}");
+    }
+
+    #[test]
+    fn glazing_makes_a_curtain_wall_with_a_gable_profile() {
+        let mut s = Session::new();
+        let r = s
+            .execute(
+                "glazing",
+                &serde_json::json!({"points": [[0, 0], [8400, 0]], "height": 2941, "profile": [[[0, 0], [8400, 0], [4200, 2941]]]}),
+            )
+            .unwrap_or_else(|e| panic!("{e}"));
+        let id = r["ids"][0].as_u64().unwrap_or(0);
+        let w = s.model.wall(id).unwrap_or_else(|| panic!("no wall"));
+        assert!(s.model.types.wall.get(&w.type_name).is_some_and(|t| t.curtain.is_some()), "{}", w.type_name);
+        assert_eq!(w.profile.len(), 1);
+    }
+
+    #[test]
+    fn elements_shows_profile_null_for_a_wall_without_one() {
+        let mut s = session(r#"wall {"points": [[0, 0], [6000, 0]], "height": 3000}"#);
+        let list = s.execute("elements", &serde_json::json!({"category": "wall"})).unwrap_or_else(|e| panic!("{e}"));
+        let wall = &list["elements"][0];
+        assert_eq!(wall["profile"], serde_json::json!(null));
+        assert_eq!(wall["curtain"], serde_json::json!(null));
+    }
 }

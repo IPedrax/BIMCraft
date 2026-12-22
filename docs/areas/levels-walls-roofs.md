@@ -91,7 +91,13 @@ in the wall all the way up. In an upright wall the two are the same.
 
 A straight, upright, unattached wall can have its shape in elevation edited (Revit's Edit Profile): `profile` holds loops of
 `[along, up]` mm from its start and its base, the first its outline and the others holes, which `modify {id, profile}` sets and
-`profile: []` resets. `Model::check` keeps the outline running from its start to its end and standing on its base, so it still joins
+`profile: []` resets. The catalog command is `edit_profile {id, profile | sketch | reset}`; `opening` cuts a non-rectangular
+opening in a wall with the same profile, and `glazing` makes a curtain wall, optionally with one. `schema {category: "wall"}`
+lists every writable field with its constraint and example, and `capabilities {topic: "profile"}` points at them. A glazed
+triangular gable 8400 × 2941 from floor to ridge: `glazing {"points": [[0,0],[8400,0]], "height": 2941, "profile":
+[[[0,0],[8400,0],[4200,2941]]]}`; the same `profile` set with `edit_profile` shapes an existing wall, and a second loop inside
+it cuts a hole. An ordinary attached wall's profile is refused until ТЗ-082; a curtain wall may stay attached.
+`Model::check` keeps the outline running from its start to its end and standing on its base, so it still joins
 at its ends and its doors' sills are measured as before, and not crossing itself. `walls/profile.rs` cuts the wall at each corner of
 the profile; between two cuts each stretch it covers is a prism from one edge's plane to another's, less its openings
 (`profile::stack`), so 3D, sections and IFC take it as they take any wall, and a plan cuts it only where the profile reaches the cut

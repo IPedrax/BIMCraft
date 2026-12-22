@@ -7,6 +7,7 @@
 use std::io::{BufRead, Write};
 
 use bimcraft_core::bridge::{self, Lifecycle, Request};
+use bimcraft_core::catalog::filter_catalog;
 use bimcraft_core::engine::Session;
 use bimcraft_plugin::Plugins;
 use bimcraft_pyaddins::{Store, run};
@@ -272,40 +273,42 @@ fn with_more(mut answer: Value, more: &str) -> Value {
     answer
 }
 
-/// What `list_commands` answers. The commands whose id, label or shortcut `filter` is part of, with their parameters; of them
-/// the one whose id it is, alone; with no `filter`, or one that matches more than [`MAX_DETAILED`], their headings: one
-/// command a line ([`HEADING`]). With `details`, every one it matches with its parameters.
-fn list_commands(catalog: &Value, filter: &str, details: bool) -> Value {
-    let part = filter.to_ascii_lowercase();
-    let has = |v: &Value| v.as_str().is_some_and(|t| t.to_ascii_lowercase().contains(&part));
-    let matches = |c: &&Value| has(&c["id"]) || has(&c["label"]) || c["aliases"].as_array().is_some_and(|a| a.iter().any(has));
-    let found: Vec<&Value> = catalog.as_array().into_iter().flatten().filter(matches).collect();
-    if details {
-        return text(&json!(found));
+/// What `list_commands` answers. The catalog search finds commands by id, label, menu, shortcut, keywords, phrases, `see_also`
+/// and, with `docs`, parameter text; a command's id as `filter` gives that command alone; with no `filter`, or more than [`MAX_DETAILED`] matches, headings come one a line
+/// ([`HEADING`]). `brief` keeps only id, label and menu; `details` gives every match whole with its parameters.
+fn list_commands(catalog: &Value, filter: &str, details: bool, docs: bool, brief: bool) -> Value {
+    let found = filter_catalog(catalog, filter, docs, brief);
+    let rows: Vec<Value> = found.as_array().cloned().unwrap_or_default();
+    if brief || details {
+        return text(&found);
     }
-    if let Some(one) = found.iter().find(|c| c["id"].as_str().is_some_and(|id| id.eq_ignore_ascii_case(filter))) {
+    let count = rows.len();
+    let id = filter.trim();
+    if let Some(one) = rows.iter().find(|c| c["id"].as_str().is_some_and(|i| i.eq_ignore_ascii_case(id))) {
         let one = text(&json!([one]));
-        return match found.len() - 1 {
+        return match count - 1 {
             0 => one,
             n => with_more(one, &format!("`{filter}` is a command's id: it comes alone; `details: true` gives the {n} others that match.")),
         };
     }
-    if !filter.is_empty() && found.len() <= MAX_DETAILED {
-        return text(&json!(found));
+    if !filter.trim().is_empty() && count <= MAX_DETAILED {
+        return text(&found);
     }
-    let heading = |c: &&Value| {
+    let heading = |c: &Value| {
         let kept = HEADING.iter().filter_map(|key| Some((key.to_string(), c.get(*key)?.clone())));
         Value::Object(kept.collect()).to_string()
     };
-    let headings: Vec<String> = found.iter().map(heading).collect();
-    let what = match filter {
-        "" => format!("{} commands,", found.len()),
-        _ => format!("{} commands match `{filter}`, and more than {MAX_DETAILED} come", found.len()),
+    let headings: Vec<String> = rows.iter().map(heading).collect();
+    let what = match filter.trim() {
+        "" => format!("{count} commands,"),
+        _ => format!("{count} commands match `{filter}`, and more than {MAX_DETAILED} come"),
     };
     let listed = json!({"content": [{"type": "text", "text": format!("[\n{}\n]", headings.join(",\n"))}]});
     with_more(
         listed,
-        &format!("{what} without their parameters: a command's id as `filter` gives its own, `details: true` gives them all (long)."),
+        &format!(
+            "{what} without their parameters: `filter` with a command's id gives its parameters, `details: true` gives them all (long), `brief: true` gives only id, label and menu."
+        ),
     )
 }
 
@@ -440,8 +443,12 @@ fn core_tools() -> Value {
             With `dry_run`, tried all or nothing and taken back: the reply lists what it would make, change and remove (`made`, `changed`, `removed`, by id and category), \
             whether it would change anything else (`other_changes`) and the model's `warnings` after it, and nothing of it stays. A central dry run may read the same validated inputs as a real script. Other dry runs refuse file paths. All dry runs refuse a line that would save, undo, redo or replace the project, and a `favorite` other than `list`, which would use the user's favorites file.",
          "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}, "atomic": {"type": "boolean"}, "dry_run": {"type": "boolean"}}, "required": ["text"]}},
-        {"name": "list_commands", "description": "Every command with its id, label, Revit-style shortcut and the menu it sits in (`menu`, null when the interface has no place for it). With `filter` the parameters (`params`) too: a command's id gives that command alone; part of an id, label or shortcut gives each one it matches, and more than 40 come without `params`. `details`: true gives every match with its `params`, very long without a filter.",
-         "inputSchema": {"type": "object", "properties": {"filter": {"type": "string"}, "details": {"type": "boolean"}}}},
+        {"name": "list_commands", "description": "Every command with its id, label, Revit-style shortcut, parameters and the menu it sits in (`menu`, null when the interface has no place for it). `filter` matches part of an id, label, menu, shortcut, keyword (in English or the project's language) or a command it points to (`see_also`); `docs: true` also matches its parameter text. A command's id as `filter` gives that command alone. An empty list means no command says those words — check `capabilities` for what the program can do. With no filter, or more than 40 matches, headings (id, label, aliases, menu) come one a line; `details: true` gives every match with its `params` (long), `brief: true` keeps only id, label and menu.",
+         "inputSchema": {"type": "object", "properties": {"filter": {"type": "string"}, "docs": {"type": "boolean"}, "brief": {"type": "boolean"}, "details": {"type": "boolean"}}}},
+        {"name": "schema", "description": "What fields a category of element accepts in `modify`, with kinds, constraints and examples (`category`), or one command's parameters, example, `since` and `see_also` (`command`); without either, lists the categories and commands that have a schema. Changes nothing.",
+         "inputSchema": {"type": "object", "properties": {"category": {"type": "string"}, "command": {"type": "string"}}}},
+        {"name": "capabilities", "description": "The capability index: questions in task words (such as how to cut a triangular opening or glaze a gable), the commands that answer them and the docs that explain them; `topic` filters it. Changes nothing.",
+         "inputSchema": {"type": "object", "properties": {"topic": {"type": "string"}}}},
         {"name": "inspect_model", "description": "The model at a glance: levels, element counts, warnings (such as rooms no longer enclosed), undo history and settings, and how many types, materials, families and other library entries it has, with their names. `part` gives one part of it whole, by its name in the answer (\"types\", \"materials\", \"families\", \"wire_types\"…), or \"all\" of it, which is long.",
          "inputSchema": {"type": "object", "properties": {"part": {"type": "string"}}}},
         {"name": "query_elements", "description": "Elements with their six-digit `id` and their `guid` (never changes), fields and derived values (wall length and height, room area_m2 and enclosed, door position `at`); what an element points at (level, host, view) is a GUID, and commands take an element by id or GUID. Filter by category and level, and by a field of the category's schedule (`Type`, `Mark`, a project parameter) with the value it holds: text in any case, a number (millimetres, m² for an area), true or false, or \"\" for none; `field` without `value` finds those holding any. `host` is an element (id or GUID) whose hosted elements to list: the doors and windows in a wall, a component on a face or a reference plane, the bars in a beam, column, footing or floor, a railing along a stair or a ramp. `room` is a room (id or GUID) whose components to list, those its volume holds. Use bounds [[min x,y,z],[max x,y,z]] in internal mm to keep elements with intersecting 3D bounds. Page with limit and offset.",
@@ -649,9 +656,13 @@ impl Server {
             }
             "list_commands" => {
                 let details = flag_arg(name, &args, "details")?;
+                let docs = flag_arg(name, &args, "docs")?;
+                let brief = flag_arg(name, &args, "brief")?;
                 let all = b.catalog().map_err(|e| (INVALID_PARAMS, e))?;
-                return Ok(list_commands(&all, args["filter"].as_str().unwrap_or_default(), details));
+                return Ok(list_commands(&all, args["filter"].as_str().unwrap_or_default(), details, docs, brief));
             }
+            "schema" => b.execute("schema", &args),
+            "capabilities" => b.execute("capabilities", &args),
             "inspect_model" => {
                 let part = text_arg(name, &args, "part")?;
                 let answer = b.execute("inspect", &json!({})).and_then(|model| inspect_model(model, part.as_deref()));
@@ -1064,8 +1075,37 @@ def main(count: Annotated[int, bc.Range(1, 20)], length: bc.Length = 4000):
         let catalog = json!([{"id": "plugin:a:run", "label": "Run", "aliases": ["RN"], "menu": null, "params": "{}", "plugin": "a", "inputSchema": {"type": "object"}}]);
         let first = |answer: Value| serde_json::from_str::<Value>(answer["content"][0]["text"].as_str().unwrap()).unwrap();
         let heading = json!([{"id": "plugin:a:run", "label": "Run", "aliases": ["RN"], "menu": null, "plugin": "a"}]);
-        assert_eq!(first(list_commands(&catalog, "", false)), heading);
-        assert_eq!(first(list_commands(&catalog, "run", false)), catalog);
+        assert_eq!(first(list_commands(&catalog, "", false, false, false)), heading);
+        assert_eq!(first(list_commands(&catalog, "run", false, false, false)), catalog);
+        assert_eq!(first(list_commands(&catalog, "", false, false, true)), json!([{"id": "plugin:a:run", "label": "Run", "menu": null}]));
+    }
+
+    #[test]
+    fn list_commands_searches_by_meaning_with_docs_brief_schema_and_capabilities() {
+        let mut s = Server::new();
+        let ids = |s: &mut Server, args: Value| -> Vec<String> {
+            tool(s, "list_commands", args)
+                .as_array()
+                .map(|a| a.iter().filter_map(|c| c["id"].as_str().map(str::to_string)).collect())
+                .unwrap_or_default()
+        };
+        assert!(ids(&mut s, json!({"filter": "profile"})).contains(&"edit_profile".to_string()));
+        assert!(ids(&mut s, json!({"filter": "профиль"})).contains(&"edit_profile".to_string()));
+        assert!(ids(&mut s, json!({"filter": "треугольный фронтон"})).contains(&"edit_profile".to_string()));
+        let docs = ids(&mut s, json!({"filter": "profile", "docs": true}));
+        assert!(docs.contains(&"edit_profile".to_string()) && docs.contains(&"modify".to_string()), "{docs:?}");
+        let brief = tool(&mut s, "list_commands", json!({"filter": "profile", "brief": true}));
+        let entries = brief.as_array().unwrap();
+        assert!(!entries.is_empty() && entries.iter().all(|c| c.get("params").is_none() && c.get("keywords").is_none()), "{brief}");
+        let wall = tool(&mut s, "schema", json!({"category": "wall"}));
+        assert!(wall["fields"].as_array().unwrap().iter().any(|f| f["name"] == "profile" && f["example"].is_array()), "{wall}");
+        let cmd = tool(&mut s, "schema", json!({"command": "edit_profile"}));
+        assert!(cmd["parameters"].as_array().unwrap().iter().any(|p| p["name"] == "sketch"), "{cmd}");
+        let caps = tool(&mut s, "capabilities", json!({"topic": "profile"}));
+        assert!(
+            caps.as_array().unwrap().iter().any(|r| r["commands"].as_array().is_some_and(|a| a.contains(&json!("edit_profile")))),
+            "{caps}"
+        );
     }
 
     #[test]

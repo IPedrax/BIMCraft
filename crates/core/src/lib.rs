@@ -36,7 +36,9 @@ pub mod cad;
 mod cad_tests;
 #[cfg(test)]
 mod camera_view_tests;
+pub mod capabilities;
 mod carrier_fill;
+pub mod catalog;
 #[cfg(test)]
 mod ceiling_plan_tests;
 pub mod central;
@@ -436,6 +438,7 @@ mod scale_tests;
 #[cfg(test)]
 mod scene_memory_tests;
 pub mod schedule;
+pub mod schema;
 pub mod scope_box;
 #[cfg(test)]
 mod scope_box_tests;
