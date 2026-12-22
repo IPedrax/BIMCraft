@@ -235,9 +235,12 @@ fn an_l_with_plate_offsets_has_a_face_for_each_edge_and_no_line_across_one() {
     assert!((covered - 90.0e6).abs() < 10.0, "the footprint, once over: {covered}");
     // Framed, it warns of no slope ending in the open, as the same roof on one height doesn't.
     run(&mut s, "type", json!({"category": "framing", "name": "Rafters", "spacing": 600}));
+    let layers = json!([{"function": "substrate", "thickness": 18}, {"function": "structure", "material": "Timber", "thickness": 235}]);
+    run(&mut s, "type", json!({"category": "roof", "name": "2x10", "layers": layers}));
+    run(&mut s, "modify", json!({"id": id, "type": "2x10"}));
     run(&mut s, "frame", json!({"id": id, "type": "Rafters"}));
     let said = run(&mut s, "framing", json!({"id": id}));
-    let plain = run(&mut s, "roof", l(json!({})))["id"].as_u64().unwrap();
+    let plain = run(&mut s, "roof", l(json!({"type": "2x10"})))["id"].as_u64().unwrap();
     run(&mut s, "frame", json!({"id": plain, "type": "Rafters"}));
     let plainly = run(&mut s, "framing", json!({"id": plain}));
     let warned = |v: &Value| v["warnings"].as_array().map_or(0, Vec::len);
