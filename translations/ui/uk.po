@@ -2618,6 +2618,10 @@ msgstr "Параметр асоційованого сімейства: {}"
 msgid "Associated Level"
 msgstr "Асоційований рівень"
 
+#: crates/ui-egui/src/orbit/reveals.rs:206
+msgid "At cursor"
+msgstr ""
+
 #: crates/ui-egui/src/background.rs:310
 msgid "At elevation 0 and below the view shows one colour, its edge following the camera as it turns"
 msgstr "На висоті 0 і нижче зображення показує один колір, його край слідує за камерою, коли вона повертається"
@@ -32397,10 +32401,6 @@ msgstr "привид"
 msgid "at"
 msgstr "на"
 
-#: crates/ui-egui/src/orbit/reveals.rs:206
-msgid "at the cursor"
-msgstr ""
-
 #: crates/ui-egui/src/codes.rs:780
 msgid "bedroom, dormitório"
 msgstr "спальня, гуртожиток"
@@ -35977,4 +35977,7 @@ msgstr "Верх"
 #~ msgstr ""
 #: crates/ui-egui/src/orbit/sweep_edit.rs:456
 #~ msgid "Return Options"
+#~ msgstr ""
+#: crates/ui-egui/src/orbit/reveals.rs:206
+#~ msgid "at the cursor"
 #~ msgstr ""

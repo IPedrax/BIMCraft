@@ -2618,6 +2618,10 @@ msgstr "Aile Parametresini İlişkilendir: {}"
 msgid "Associated Level"
 msgstr "İlişkili Kat"
 
+#: crates/ui-egui/src/orbit/reveals.rs:206
+msgid "At cursor"
+msgstr ""
+
 #: crates/ui-egui/src/background.rs:310
 msgid "At elevation 0 and below the view shows one colour, its edge following the camera as it turns"
 msgstr "0 kotunda ve altında görünüm tek bir renk gösterir; kenarı kamera döndükçe onu izler"
@@ -32397,10 +32401,6 @@ msgstr "varsayım"
 msgid "at"
 msgstr "konum"
 
-#: crates/ui-egui/src/orbit/reveals.rs:206
-msgid "at the cursor"
-msgstr ""
-
 #: crates/ui-egui/src/codes.rs:780
 msgid "bedroom, dormitório"
 msgstr "yatak odası, bedroom"
@@ -38232,4 +38232,7 @@ msgstr "Üst"
 #~ msgstr ""
 #: crates/ui-egui/src/orbit/sweep_edit.rs:456
 #~ msgid "Return Options"
+#~ msgstr ""
+#: crates/ui-egui/src/orbit/reveals.rs:206
+#~ msgid "at the cursor"
 #~ msgstr ""
