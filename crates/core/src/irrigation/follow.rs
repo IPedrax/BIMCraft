@@ -212,6 +212,16 @@ pub fn check(m: &Model, who: &str, category: &str, r: &Run) -> Result<(), String
     Ok(())
 }
 
+/// Whether `e` is a run that follows the ground.
+pub fn follows(e: &Element) -> bool {
+    e.run().is_some_and(|r| r.follow.is_some())
+}
+
+/// Whether `c` is a fitting of a run that follows the ground.
+pub fn fits(m: &Model, c: &crate::model::Component) -> bool {
+    c.fitting.as_ref().is_some_and(|f| f.joins.iter().flatten().any(|g| m.elements.get(*g).is_some_and(follows)))
+}
+
 /// How far apart two points in space are, mm.
 fn dist3(a: [f64; 3], b: [f64; 3]) -> f64 {
     ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2) + (b[2] - a[2]).powi(2)).sqrt()

@@ -13,13 +13,18 @@
  "sources": {
   "drip_lines.rows": "Makers' practice for inline drip tubing: emitters of 2 L/h every 300 mm on 16 mm tubing (6.7 L/h a metre), and every 500 mm on 20 mm (4 L/h a metre), at about 100 kPa. Unchecked against a document.",
   "sprinkler_heads.rows": "Texas A&M (2021): spray 5 to 16 ft at 15 to 30 psi, up to 4 gpm, 1.0 to 1.6 in/h; small rotors 15 to 30 ft at 25 to 55 psi, up to 6 gpm; medium rotors 30 to 50 ft at 25 to 65 psi, up to 10 gpm; large rotors over 50 ft at 50 to 120 psi, 10 to 40 gpm and more; rotors 0.25 to 0.75 in/h, turning 0 to 360 degrees; impact heads 20 to 150 ft, 40 to 360 degrees, 0.1 to 1.5 in/h; on-line emitters 0.5 to 24 gallons an hour at 10 to 50 psi. In mm and rounded; each pressure and rate is one inside its range. The large rotor and the impact head stop at 100 ft, where the guide's guns begin. The impact head's pressure (345 kPa) and the emitters' wetted radius (300 mm) are practice, unchecked. Bubblers: about 2 gpm by the University of Arizona, half that for the smaller, 1 to 3 ft across as makers space them; their pressure practice, unchecked.",
-  "irrigation_limits.max_velocity_m_s": "Texas A&M (2021): mains and laterals designed not to exceed 5 ft/s for PVC pipe (1.52 m/s), rounded down.",
+  "irrigation_water.eto_mm_week": "Practice: 4 mm a day, a mild growing season's. Unchecked against a document, and the climate's to say: set the project's own from its weather service.",
+    "irrigation_water.lawn": "University of California ANR, Center for Landscape and Urban Horticulture, turfgrass crop coefficients (ucanr.edu), adapted from ANSI/ASABE S623: 0.8 for cool-season lawns; 0.6 for warm-season ones.",
+    "irrigation_water.plants": "University of California, A Guide to Estimating Irrigation Water Needs of Landscape Plantings (WUCOLS III): species factors very low under 0.1, low 0.1 to 0.3, moderate 0.4 to 0.6, high 0.7 to 0.9. Each is the middle of its range. Aquatic plants, 1.0: open water, practice, unchecked.",
+    "irrigation_water.soils": "University of California ANR, citing the Soil Conservation Service (1984): the most to apply on slopes up to 5 %, in/h: coarse sandy soil 1.5 to 2.0, light sandy soil 0.75 to 1.0, silt loam 0.3 to 0.5, clay loam or clay 0.15. The lower of each, in mm.",
+    "irrigation_limits.max_velocity_m_s": "Texas A&M (2021): mains and laterals designed not to exceed 5 ft/s for PVC pipe (1.52 m/s), rounded down.",
   "irrigation_symbols": "Drafting practice: symbols a plan reads at its scale, about 2.5 to 4 mm on paper. No standard found sets their size or their shapes; public plans agree that a legend says what each is, and that a pop-up head is drawn as the quarter, half or full circle it waters. The shapes are BIMCraft's own."
  },
  "kinds": {
   "drip_lines": "practice",
   "sprinkler_heads": "practice",
-  "irrigation_limits": "practice",
+  "irrigation_water": "practice",
+    "irrigation_limits": "practice",
   "irrigation_symbols": "practice"
  },
  "sections": {
@@ -217,7 +222,13 @@
     }
    ]
   },
-  "irrigation_limits": {
+  "irrigation_water": {
+      "eto_mm_week": 28,
+      "lawn": 0.8,
+      "plants": {"very_low": 0.05, "low": 0.2, "moderate": 0.5, "high": 0.8, "aquatic": 1.0},
+      "soils": {"coarse_sandy": 38, "light_sandy": 19, "silt_loam": 7.6, "clay_loam": 3.8, "clay": 3.8}
+    },
+    "irrigation_limits": {
    "max_velocity_m_s": 1.5
   },
   "irrigation_symbols": {

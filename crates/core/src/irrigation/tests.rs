@@ -350,6 +350,20 @@ fn a_pipe_under_flat_ground_shows_in_the_plan_though_it_lies_under_its_view_dept
 }
 
 #[test]
+fn a_fitting_in_the_ground_shows_in_the_plan_with_its_pipes() {
+    let mut s = plain();
+    let topo = run(&mut s, "toposolid", json!({"boundary": [[0, 0], [10000, 0], [10000, 10000], [0, 10000]]}))["id"].as_u64().unwrap();
+    let follow = json!({"host": guid(&s, topo), "depth": 900});
+    run(&mut s, "irrigation_pipe", json!({"points": [[1000, 5000], [9000, 5000]], "follow": follow}));
+    run(&mut s, "irrigation_pipe", json!({"points": [[5000, 5000], [5000, 9000]], "follow": follow}));
+    let tee = fittings(&s);
+    assert_eq!(tee.len(), 1);
+    for detail in ["medium", "fine"] {
+        assert!(!in_plan(&mut s, tee[0], detail).is_empty(), "{detail}");
+    }
+}
+
+#[test]
 fn a_drip_line_is_one_dotted_line_of_its_own_subcategory_in_plan() {
     let mut s = plain();
     let drip =
@@ -1387,4 +1401,161 @@ fn colours_by_valve_size_and_flow_and_their_legend() {
     assert!(
         refused(&mut bare, "legend", json!({"view": view, "at": [0, 0], "kind": "irrigation_colors"})).contains("no irrigation colours")
     );
+}
+
+// Schedules and run times.
+
+/// The rows of a schedule of `category` with `fields`, as `{field: value}`.
+fn scheduled(s: &Session, category: &str, fields: &[&str]) -> Vec<Value> {
+    let fields = fields.iter().map(|n| crate::schedule::Field { name: n.to_string(), ..Default::default() }).collect::<Vec<_>>();
+    let sc = crate::model::Schedule { of: category.into(), fields: fields.clone(), ..Default::default() };
+    let t = crate::schedule::table(&s.model, &sc).expect("a table");
+    let row = |r: &Vec<Value>| Value::Object(fields.iter().map(|f| f.name.clone()).zip(r.iter().cloned()).collect());
+    t.rows.iter().map(row).collect()
+}
+
+fn n(v: &Value) -> f64 {
+    v.as_f64().unwrap_or_else(|| panic!("a number, not {v}"))
+}
+
+/// The ground a zone of one spray of a 2 m throw wets, m², and the rate it gives there, mm an hour.
+const ROUND: f64 = std::f64::consts::PI * 4.0;
+const RATE: f64 = SPRAY * 60.0 / ROUND;
+
+#[test]
+fn the_zone_schedule_lists_each_valves_heads_and_flow() {
+    let (mut s, pump) = garden(100.0, 9000.0);
+    let (v1, h1) = lateral(&mut s, 3000.0, 3, "Lawn");
+    let (v2, _) = lateral(&mut s, 6000.0, 1, "Beds");
+    let rows =
+        scheduled(&s, "irrigationzone", &["Zone", "Valve", "Sprinklers", "Drip Length", "Flow", "Area", "Precipitation Rate", "Source"]);
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    let (beds, lawn) = (&rows[0], &rows[1]);
+    assert_eq!((&beds["Zone"], n(&beds["Valve"]), n(&beds["Sprinklers"])), (&json!("Beds"), v2 as f64, 1.0));
+    assert_eq!((&lawn["Zone"], n(&lawn["Valve"]), n(&lawn["Sprinklers"])), (&json!("Lawn"), v1 as f64, 3.0));
+    assert!((n(&lawn["Flow"]) - 3.0 * SPRAY).abs() < 0.02 && n(&lawn["Source"]) == pump as f64, "{lawn}");
+    assert!((n(&beds["Area"]) - ROUND).abs() < 0.15 && (n(&beds["Precipitation Rate"]) - RATE).abs() < 0.2, "{beds}");
+    // Three throws of 2 m, 2 m apart, wet less than three rounds: the ground counts once where they overlap.
+    assert!(n(&lawn["Area"]) > 1.5 * ROUND && n(&lawn["Area"]) < 2.5 * ROUND, "{lawn}");
+    // The sprinklers and the valves have schedules of their own.
+    let heads = scheduled(&s, "irrigationsprinkler", &["Id", "Zone", "Radius", "Arc", "Flow", "Count"]);
+    assert_eq!(heads.len(), 4);
+    let first = heads.iter().find(|r| n(&r["Id"]) == h1[0] as f64).expect("the first head");
+    assert_eq!((&first["Zone"], n(&first["Radius"]), n(&first["Arc"]), n(&first["Count"])), (&json!("Lawn"), 2000.0, 360.0, 1.0));
+    let valves = scheduled(&s, "irrigationvalve", &["Id", "Zone", "Sprinklers", "Master Valve"]);
+    assert_eq!(valves.len(), 2);
+    assert!(valves.iter().any(|r| r["Zone"] == json!("Lawn") && n(&r["Sprinklers"]) == 3.0 && r["Master Valve"].is_null()), "{valves:?}");
+    // A pipe says its zone and how many sprinklers it feeds.
+    let pipes = scheduled(&s, "irrigationpipe", &["Zone", "Sprinklers", "Flow"]);
+    assert!(pipes.iter().any(|r| r["Zone"] == json!("Beds") && n(&r["Sprinklers"]) == 1.0), "{pipes:?}");
+    // And the command makes one, its columns the fields it shows unless told.
+    let r = run(&mut s, "schedule", json!({"category": "irrigationzone", "name": "Zones"}));
+    assert_eq!(r["rows"].as_array().map(Vec::len), Some(2), "{r}");
+}
+
+#[test]
+fn runtime_is_water_need_over_precipitation() {
+    let (mut s, _) = garden(100.0, 9000.0);
+    lateral(&mut s, 3000.0, 1, "Lawn");
+    let r = run(&mut s, "irrigation_schedule", json!({"weekly_mm": 21, "days_per_week": 3}));
+    let z = zone_of(&r, "Lawn").clone();
+    let minutes = 21.0 / RATE * 60.0;
+    assert_eq!((&z["need_by"], &z["need_mm_week"]), (&json!("given"), &json!(21.0)));
+    assert!((n(&z["minutes_week"]) - minutes).abs() < minutes * 0.02, "{z}");
+    assert!((n(&z["minutes_day"]) - minutes / 3.0).abs() < 1.0, "{z}");
+    assert!((n(&z["litres_week"]) - 21.0 * ROUND).abs() < 5.0, "a millimetre on a square metre is a litre: {z}");
+    assert!(z["cycles"].is_null(), "no soil, no cycles: {z}");
+    // Nothing planted there: a lawn's share of the climate's evapotranspiration, the code's or the one asked for.
+    let r = run(&mut s, "irrigation_schedule", json!({"eto_mm_week": 40}));
+    let z = zone_of(&r, "Lawn");
+    assert_eq!((&z["need_by"], n(&z["need_mm_week"])), (&json!("lawn"), 32.0), "{z}");
+}
+
+#[test]
+fn a_soil_slower_than_the_sprinklers_breaks_the_watering_into_cycles() {
+    let (mut s, _) = garden(100.0, 9000.0);
+    lateral(&mut s, 3000.0, 1, "Lawn");
+    let cycles = |s: &mut Session, soil: &str| {
+        let r = run(s, "irrigation_schedule", json!({"weekly_mm": 20, "days_per_week": 2, "soil": soil}));
+        let z = zone_of(&r, "Lawn").clone();
+        (n(&z["cycles"]["a_day"]), n(&z["cycles"]["minutes_each"]), n(&z["minutes_day"]), n(&r["intake_mm_h"]))
+    };
+    let (a_day, each, day, intake) = cycles(&mut s, "clay");
+    assert!(a_day > 1.0 && (a_day * each - day).abs() < 0.1 * a_day, "{a_day} x {each} is {day}");
+    assert!(RATE * each / 60.0 <= intake + 0.05, "each gives what clay takes in in an hour: {each} min");
+    let (a_day, each, day, _) = cycles(&mut s, "coarse_sandy");
+    assert!(a_day == 1.0 && (each - day).abs() < 0.11, "sand takes it at once");
+    let e = refused(&mut s, "irrigation_schedule", json!({"soil": "moon dust"}));
+    assert!(e.contains("clay") && e.contains("moon dust"), "{e}");
+    for p in [
+        json!({"weekly_mm": -1}),
+        json!({"weekly_mm": 1e9}),
+        json!({"days_per_week": 0}),
+        json!({"days_per_week": 2.5}),
+        json!({"zone": "none"}),
+    ] {
+        refused(&mut s, "irrigation_schedule", p);
+    }
+}
+
+#[test]
+fn plants_in_a_zone_set_its_water_need() {
+    let (mut s, _) = garden(100.0, 9000.0);
+    lateral(&mut s, 3000.0, 1, "Beds");
+    lateral(&mut s, 8000.0, 1, "Lawn");
+    run(
+        &mut s,
+        "plant_database",
+        json!({"name": "Ours", "add": {"botanical": "Rosa nostra", "habit": "shrub", "mature_height": [1000, 1500], "water_need": "low"}}),
+    );
+    run(
+        &mut s,
+        "plant_database",
+        json!({"name": "Ours", "add": {"botanical": "Rosa sitiens", "habit": "shrub", "mature_height": [1000, 1500], "water_mm_week": 40}}),
+    );
+    let mix: Vec<Value> = [("Rosa nostra", 75), ("Rosa sitiens", 25)]
+        .iter()
+        .map(|(plant, share)| {
+            let r = run(&mut s, "plant", json!({"plant": plant}));
+            json!({"family": r["family"], "type": r["type"], "share": share})
+        })
+        .collect();
+    run(&mut s, "planting_area", json!({"boundary": [[2000, 1000], [4000, 1000], [4000, 3000], [2000, 3000]], "density": 4, "mix": mix}));
+    let r = run(&mut s, "irrigation_schedule", json!({"eto_mm_week": 30}));
+    // Three quarters at a low need's 0.2 of the evapotranspiration, one at its own 40 mm.
+    let z = zone_of(&r, "Beds");
+    assert_eq!(
+        (&z["need_by"], n(&z["need_mm_week"]), &z["plants"]),
+        (&json!("plants"), 0.75 * 0.2 * 30.0 + 0.25 * 40.0, &json!(16)),
+        "{z}"
+    );
+    assert_eq!(zone_of(&r, "Lawn")["need_by"], json!("lawn"));
+    // The schedule says the same at the code's evapotranspiration, and follows the code.
+    let need = |s: &Session| n(&scheduled(s, "irrigationzone", &["Zone", "Water per Week"])[0]["Water per Week"]);
+    assert!((need(&s) - (0.75 * 0.2 * 28.0 + 10.0)).abs() < 0.06, "{}", need(&s));
+}
+
+#[test]
+fn drip_lines_water_the_bed_they_run_through_and_say_when_there_is_none() {
+    let (mut s, _) = garden(100.0, 9000.0);
+    run(&mut s, "irrigation_pipe", json!({"points": [[3000, 0], [3000, 1000]], "offset": 0, "size": 20}));
+    run(&mut s, "irrigation_pipe", json!({"points": [[3000, 1000], [3000, 9000]], "offset": 0, "type": "Drip Line 20 mm"}));
+    run(&mut s, "valve", json!({"at": [3000, 500], "zone": "Drip"}));
+    let r = run(&mut s, "irrigation_schedule", json!({"weekly_mm": 20}));
+    let z = zone_of(&r, "Drip");
+    assert!(z["minutes_week"].is_null() && z["why"].as_str().is_some_and(|w| w.contains("planting area")), "{z}");
+    assert!(scheduled(&s, "irrigationzone", &["Run Time per Week"])[0]["Run Time per Week"].is_null(), "blank, not none");
+    let entry = json!({"botanical": "Rosa nostra", "habit": "shrub", "mature_height": [1000, 1500]});
+    run(&mut s, "plant_database", json!({"name": "Ours", "add": entry}));
+    let made = run(&mut s, "plant", json!({"plant": "Rosa nostra"}));
+    let plant = json!({"family": made["family"], "type": made["type"]});
+    run(
+        &mut s,
+        "planting_area",
+        json!({"boundary": [[2000, 1000], [4000, 1000], [4000, 9000], [2000, 9000]], "density": 1, "plant": plant}),
+    );
+    let r = run(&mut s, "irrigation_schedule", json!({"weekly_mm": 20}));
+    let z = zone_of(&r, "Drip");
+    // 32 L an hour over 16 m²: 2 mm an hour.
+    assert!((n(&z["area_m2"]) - 16.0).abs() < 0.2 && (n(&z["minutes_week"]) - 600.0).abs() < 15.0, "{z}");
 }

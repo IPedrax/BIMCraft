@@ -418,3 +418,45 @@ pub fn irrigation_size(s: &mut Session, p: &Value) -> R {
     }
     Ok(json!({"max_velocity_m_s": limit, "pipes": rows, "changes": changes.len(), "applied": apply}))
 }
+
+/// `irrigation_schedule {weekly_mm?, eto_mm_week?, soil?, days_per_week?, zone?}`: how long each zone waters a week.
+pub fn irrigation_schedule(s: &mut Session, p: &Value) -> R {
+    use super::runtime::{Asked, WaterNeeds, runtimes};
+    let c = "irrigation_schedule";
+    only(c, p, &["weekly_mm", "eto_mm_week", "soil", "days_per_week", "zone"])?;
+    let m = &s.model;
+    let needs = m.rules::<WaterNeeds>();
+    let depth = |key: &str| match num(c, p, key)? {
+        Some(x) if !x.is_finite() || !(0.0..=200.0).contains(&x) => Err(bad(c, format!("`{key}` is 0 to 200 mm a week, not {x}"))),
+        x => Ok(x),
+    };
+    let soil = string(c, p, "soil")?;
+    let intake = match &soil {
+        None => None,
+        Some(k) => Some(*needs.soils.get(k).ok_or_else(|| {
+            let names: Vec<&str> = needs.soils.keys().map(String::as_str).collect();
+            bad(c, format!("`soil` is one of {}, not `{k}`", names.join(", ")))
+        })?),
+    };
+    let days = num(c, p, "days_per_week")?.unwrap_or(7.0);
+    if !(1.0..=7.0).contains(&days) || days.fract() != 0.0 {
+        return Err(bad(c, format!("`days_per_week` is 1 to 7, whole, not {days}")));
+    }
+    let asked = Asked { weekly_mm: depth("weekly_mm")?, eto_mm_week: depth("eto_mm_week")?, intake, days: days as u32 };
+    let w = m.irrigation().map_err(|e| bad(c, e))?;
+    let mut zones = w.zones.clone();
+    if let Some(n) = string(c, p, "zone")? {
+        zones.retain(|z| z.name == n);
+        if zones.is_empty() {
+            return Err(bad(c, format!("there is no zone `{n}`")));
+        }
+    }
+    let times = runtimes(m, &zones, &asked);
+    let sum = |of: fn(&super::runtime::Runtime) -> Option<f64>| times.iter().filter_map(of).sum::<f64>().round();
+    Ok(json!({
+        "eto_mm_week": asked.eto_mm_week.unwrap_or(needs.eto_mm_week), "days_per_week": asked.days, "soil": soil, "intake_mm_h": intake,
+        "zones": zones.iter().zip(&times).map(|(z, t)| t.json(&z.name, asked.days)).collect::<Vec<_>>(),
+        "minutes_week": sum(|t| t.minutes_week), "litres_week": sum(|t| t.litres_week),
+        "not_counted": "rain, and what sprinklers lose to wind and to watering unevenly"
+    }))
+}

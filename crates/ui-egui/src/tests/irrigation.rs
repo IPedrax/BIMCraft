@@ -287,6 +287,59 @@ fn a_water_source_is_placed_with_the_component_tool() {
     assert_eq!(sources, 1, "{}", h.state().status.text);
 }
 
+/// Two zones off one pump that gives 5 L/min: Beds, one sprinkler, and Lawn, three, which is too many.
+fn two_zones() -> Harness<'static, BimApp> {
+    let mut h = wide(GROUND);
+    let app = h.state_mut();
+    let given = json!({"Available Flow": 5, "Available Pressure": 400});
+    app.run("component", json!({"family": "Irrigation Pump", "type": "DN 50", "at": [-200, 1000], "offset": -140, "params": given}));
+    app.run("irrigation_pipe", json!({"points": [[0, 1000], [7000, 1000]], "offset": 0, "size": 50}));
+    for (x, n, zone) in [(2000, 1, "Beds"), (6000, 3, "Lawn")] {
+        app.run("irrigation_pipe", json!({"points": [[x, 1000], [x, 1000 + 2000 * n]], "offset": 0, "size": 32}));
+        for k in 1..=n {
+            let at = [x, 1000 + 2000 * k];
+            app.run("sprinkler", json!({"at": at, "radius": 2000, "offset": 150, "host": {"level": "Level 1"}}));
+        }
+        app.run("valve", json!({"at": [x, 1700], "zone": zone}));
+    }
+    h.run();
+    press(&mut h, "Irrigation");
+    h
+}
+
+#[test]
+fn irrigation_check_dialog_selects_a_zone() {
+    let mut h = two_zones();
+    press(&mut h, "Irrigation Check");
+    let text = painted_text(&h);
+    assert!(text.iter().any(|t| t == "Beds") && text.iter().any(|t| t == "Fails") && text.iter().any(|t| t == "OK"), "{text:?}");
+    // A soil slower than the sprinklers breaks the watering up.
+    assert!(!text.iter().any(|t| t.contains("min a day")), "{text:?}");
+    choose(&mut h, "Soil:", "Clay");
+    type_role(&mut h, Role::SpinButton, "Days a week:", "1");
+    let text = painted_text(&h);
+    assert!(text.iter().any(|t| t.contains("min a day")), "{text:?}");
+    press(&mut h, "Beds");
+    assert!(h.query_by_label("Zone Schedule").is_none(), "the box closes on what it selects");
+    let m = &h.state().session.model;
+    let picked: Vec<_> = h.state().selection.iter().map(|id| bimcraft_core::element_json(m, *id)).collect();
+    assert!(picked.len() >= 3 && picked.iter().all(|e| e["zone"] == json!("Beds")), "{picked:?}");
+}
+
+#[test]
+fn the_zone_schedule_opens_from_the_check_and_is_made_once() {
+    let mut h = two_zones();
+    for _ in 0..2 {
+        press(&mut h, "Irrigation");
+        press(&mut h, "Irrigation Check");
+        press(&mut h, "Zone Schedule");
+        assert!(matches!(h.state().sheet, Sheet::Table(_)), "{}", h.state().status.text);
+    }
+    assert_eq!(ids(&h, "schedule").len(), 1);
+    let text = painted_text(&h);
+    assert!(text.iter().any(|t| t == "Lawn") && text.iter().any(|t| t.contains("Precipitation Rate")), "{text:?}");
+}
+
 /// A garden in the window with the Valve tool in hand, coloured by zone, in the three looks, to look at: run with
 /// `BIMCRAFT_IRRIGATION_UI_DUMP` a folder.
 #[test]
@@ -311,5 +364,7 @@ fn the_irrigation_tab_in_three_looks() {
         press(&mut h, "Irrigation");
         h.run();
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("irrigation-{name}.png"))).unwrap();
+        press(&mut h, "Irrigation Check");
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("irrigation-check-{name}.png"))).unwrap();
     }
 }

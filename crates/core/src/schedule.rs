@@ -249,6 +249,13 @@ const FITTING: &[Own] = &[
     PHASE_DEMOLISHED,
     DESIGN_OPTION,
 ];
+/// What an irrigation element is in, by its zone's name.
+const ZONE: Own = (msg!("Zone"), Kind::Text, From::Key("zone"));
+const SPRINKLERS: Own = (msg!("Sprinklers"), Kind::Number, From::Key("sprinklers"));
+const FLOW: Own = (msg!("Flow"), Kind::Number, From::Key("flow_l_min"));
+const PRECIPITATION: Own = (msg!("Precipitation Rate"), Kind::Number, From::Key("precip_mm_h"));
+const VALVE_BOX: Own = (msg!("Valve Box"), Kind::Number, From::Key("box"));
+const MASTER_VALVE: Own = (msg!("Master Valve"), Kind::Number, From::Key("master"));
 const THICKNESS: Own = ("Thickness", Kind::Length, From::Key("thickness"));
 const DEPTH: Own = ("Depth", Kind::Length, From::Key("depth"));
 const SYSTEM: Own = (ui_msg!("System"), Kind::Text, From::Key("system"));
@@ -640,10 +647,77 @@ const OWN: &[(&str, usize, &[Own])] = &[
             CENTRE_LINE_LENGTH,
             (msg!("Depth"), Kind::Length, From::Key("follow_depth")),
             (msg!("Drip Rate"), Kind::Number, From::Key("drip_l_h_per_m")),
-            (msg!("Flow"), Kind::Number, From::Key("flow_l_min")),
+            FLOW,
+            SPRINKLERS,
+            ZONE,
             PHASE_CREATED,
             PHASE_DEMOLISHED,
             DESIGN_OPTION,
+        ],
+    ),
+    // Sprinklers and irrigation valves: components of their categories, with what the zones say of them (`crate::irrigation::zones`).
+    (
+        "irrigationsprinkler",
+        9,
+        &[
+            ID,
+            FAMILY,
+            TYPE,
+            ZONE,
+            (msg!("Radius"), Kind::Length, From::Key("radius")),
+            (msg!("Arc"), Kind::Number, From::Key("arc")),
+            FLOW,
+            PRECIPITATION,
+            COUNT,
+            (msg!("Pressure"), Kind::Number, From::Key("pressure_kpa")),
+            LEVEL,
+            ("Host", Kind::Number, From::Ref("host_element")),
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+        ],
+    ),
+    (
+        "irrigationvalve",
+        9,
+        &[
+            ID,
+            FAMILY,
+            TYPE,
+            ZONE,
+            VALVE_BOX,
+            MASTER_VALVE,
+            SPRINKLERS,
+            FLOW,
+            COUNT,
+            LEVEL,
+            ("Host", Kind::Number, From::Ref("host_element")),
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+        ],
+    ),
+    // A row for each irrigation zone, its valve's (`crate::irrigation::runtime::rows`): what it feeds, wets, needs and how long it runs.
+    (
+        "irrigationzone",
+        9,
+        &[
+            ZONE,
+            (msg!("Valve"), Kind::Number, From::Key("valve")),
+            SPRINKLERS,
+            (msg!("Drip Length"), Kind::Length, From::Key("drip_mm")),
+            FLOW,
+            AREA,
+            PRECIPITATION,
+            (msg!("Water per Week"), Kind::Number, From::Key("need_mm_week")),
+            (msg!("Run Time per Week"), Kind::Number, From::Key("minutes_week")),
+            (msg!("Water Need Total"), Kind::Number, From::Key("litres_week")),
+            VALVE_BOX,
+            MASTER_VALVE,
+            (msg!("Source"), Kind::Number, From::Key("source")),
+            (msg!("Plants"), Kind::Number, From::Key("plants")),
+            LEVEL,
+            COUNT,
         ],
     ),
     (
@@ -958,7 +1032,12 @@ pub fn all_categories() -> Vec<&'static str> {
 pub fn built() -> Vec<&'static str> {
     categories()
         .into_iter()
-        .filter(|c| !matches!(*c, "room" | "level" | "mass" | "massfloor" | "framingmember" | "propertyline" | "planting" | "sheet"))
+        .filter(|c| {
+            !matches!(
+                *c,
+                "room" | "level" | "mass" | "massfloor" | "framingmember" | "propertyline" | "planting" | "irrigationzone" | "sheet"
+            )
+        })
         .collect()
 }
 
@@ -1353,6 +1432,8 @@ impl Row<'_> {
                     Some(v) => v.clone(),
                     None => Value::Null,
                 },
+                // What the irrigation can't work out is blank, not none of it.
+                From::Key(k) if cat.starts_with("irrigation") && j.get(k).is_none_or(Value::is_null) => Value::Null,
                 From::Key(k) => serde_json::json!(number(j.get(k))),
                 From::Ref(k) => {
                     let to = j.get(k).and_then(|g| serde_json::from_value::<crate::model::Guid>(g.clone()).ok());
@@ -1487,7 +1568,8 @@ fn fine(x: f64) -> f64 {
 }
 
 /// The schedule categories of fittings: components, each of its family's category.
-const FITTING_CATEGORIES: [&str; 4] = ["pipefitting", "ductfitting", "cabletrayfitting", "conduitfitting"];
+const FITTING_CATEGORIES: [&str; 6] =
+    ["pipefitting", "ductfitting", "cabletrayfitting", "conduitfitting", "irrigationsprinkler", "irrigationvalve"];
 
 /// What schedule `sc` of category `cat` has a row for, each with its JSON: an element of the category, or of the categories
 /// a multi-category one lists. Of mass floors, a mass at each level it crosses, with its floor area there, its perimeter
@@ -1511,6 +1593,9 @@ fn sources<'a>(m: &'a Model, sc: &Schedule, cat: &str) -> Vec<(Id, &'a Element, 
     }
     if cat == "planting" {
         return crate::plants::schedule::rows(m);
+    }
+    if cat == "irrigationzone" {
+        return crate::irrigation::runtime::rows(m);
     }
     if FITTING_CATEGORIES.contains(&cat) {
         let rooms = Rooms::new(m);

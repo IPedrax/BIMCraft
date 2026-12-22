@@ -2114,6 +2114,18 @@ pub static ALL: &[Command] = &[
          Before the valves a pipe carries its greatest zone, since zones water one at a time",
         crate::irrigation::commands::irrigation_check,
     ),
+    other(
+        "irrigation_schedule",
+        ui_msg!("Irrigation Run Times"),
+        "{weekly_mm?, eto_mm_week?, soil?: coarse_sandy|light_sandy|silt_loam|clay_loam|clay, days_per_week?: 1..7 (7), zone?: name} how \
+         long each zone waters: `need_mm_week`, what the plants it wets need (their own Water per Week, else their Water Need's share of \
+         the evapotranspiration `eto_mm_week`, weighed by the ground they take; with none, a lawn's; or `weekly_mm` for all), over \
+         `precip_mm_h`, its flow over the ground it wets (its throws, once where they overlap, and the planting areas its drip lines run \
+         through): `minutes_week`, `minutes_day`, `litres_week`. With `soil`, `cycles`: how a day's watering is broken so that the soil \
+         takes it in. The shares, the soils and the default evapotranspiration are the plumbing code's irrigation_water. Rain and \
+         uneven watering are not counted. A schedule of category `irrigationzone` lists the same by zone",
+        crate::irrigation::commands::irrigation_schedule,
+    ),
     edit(
         "irrigation_size",
         ui_msg!("Size Irrigation Pipes"),
