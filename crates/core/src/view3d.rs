@@ -2687,6 +2687,39 @@ fn solids_in(m: &Model, elements: &[(Id, &Element)], index: Option<&walls::Index
     solids_in_with(m, elements, index, &mut crate::component_geometry::Components::new(m))
 }
 
+/// Element `id`'s solids as rings in plan, each from one height to another: auto-routing's obstacles (`routing::astar`). A
+/// box, slab or prism keeps its outline; a form's triangles their box.
+pub(crate) fn plan_shapes(m: &Model, id: Id, e: &Element) -> Vec<(Vec<P2>, f64, f64)> {
+    let span = |ps: &[P3]| ps.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p[2]), b.max(p[2])));
+    solids_in(m, &[(id, e)], None)
+        .iter()
+        .filter_map(|s| {
+            let corners = s.corners();
+            let (lo, hi) = span(&corners);
+            let ring: Vec<P2> = match s {
+                Solid::Prism { ring, .. } => ring.clone(),
+                Solid::Slab { face, .. } => face.iter().map(|p| P2(p[0], p[1])).collect(),
+                Solid::Box { .. } => corners.iter().step_by(2).map(|p| P2(p[0], p[1])).collect::<Vec<_>>(),
+                Solid::Mesh { .. } => {
+                    let (mut a, mut b) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+                    for p in &corners {
+                        a = [a[0].min(p[0]), a[1].min(p[1])];
+                        b = [b[0].max(p[0]), b[1].max(p[1])];
+                    }
+                    vec![P2(a[0], a[1]), P2(b[0], a[1]), P2(b[0], b[1]), P2(a[0], b[1])]
+                }
+            };
+            let ring = match s {
+                // A box's four plan corners in order round it.
+                Solid::Box { .. } if ring.len() == 4 => vec![ring[0], ring[1], ring[3], ring[2]],
+                _ => ring,
+            };
+            (ring.len() >= 3 && lo.is_finite() && hi.is_finite() && ring.iter().all(|p| p.0.is_finite() && p.1.is_finite()))
+                .then_some((ring, lo, hi))
+        })
+        .collect()
+}
+
 /// [`solids_in`], its families' geometry from `components`.
 fn solids_in_with(
     m: &Model,

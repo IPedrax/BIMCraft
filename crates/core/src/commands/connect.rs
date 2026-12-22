@@ -87,6 +87,7 @@ pub(super) fn connect(s: &mut Session, p: &Value) -> R {
     if pts.len() < 2 {
         return Err(bad(C, format!("the connector already stands on run {target}")));
     }
+    let level = c.level;
     // Its size: as asked, else the connector's where the run's type lists it, else the run's.
     let ts = m.types.runs.get(carrier.category()).and_then(|ts| ts.get(&run.type_name));
     let Some(t) = ts else { return Err(bad(C, format!("no {} type `{}`", carrier.category(), run.type_name))) };
@@ -102,6 +103,11 @@ pub(super) fn connect(s: &mut Session, p: &Value) -> R {
             Some(sz)
         }
     };
+    // Round what stands in the way where `route` finds a way; straight where it finds none.
+    if let Some(routed) = super::route::connect_path(s, (comp, at, dir, level), target, &run, size, carrier) {
+        pts = routed;
+    }
+    let m = &s.model;
     let base = m.elevation(run.level);
     let made: Vec<Element> = pts
         .windows(2)

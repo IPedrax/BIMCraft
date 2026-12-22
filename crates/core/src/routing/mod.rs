@@ -7,12 +7,14 @@
 //!
 //! The area: `docs/areas/routing.md`.
 
+pub mod astar;
 pub mod contract;
 pub mod display;
 pub mod dwv;
 pub mod exchange;
 pub mod fitting;
 pub mod graph;
+pub mod layout;
 pub mod ports;
 pub mod preference;
 pub mod settings;
@@ -30,6 +32,8 @@ mod display_tests;
 mod exchange_tests;
 #[cfg(test)]
 mod pipe_layer_tests;
+#[cfg(test)]
+mod route_tests;
 #[cfg(test)]
 mod solver_tests;
 #[cfg(test)]

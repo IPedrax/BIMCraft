@@ -70,6 +70,7 @@ mod viewrange;
 pub use gpu::{features_for, limits_for, points_drawn_by};
 mod asset_manager;
 mod coordination;
+mod generate_layout;
 mod graphics;
 mod gridtypes;
 mod groups;
@@ -7757,6 +7758,7 @@ impl BimApp {
             });
         }
         self.curtain_grid_panel(ui);
+        self.generate_layout_panel(ui);
         self.routing_panel(ui);
         // Walls selected: Revit's Modify Wall panel.
         let walls = self.selected_walls();

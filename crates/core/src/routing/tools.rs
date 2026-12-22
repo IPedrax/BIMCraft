@@ -173,3 +173,58 @@ pub fn inherited(m: &Model, level: Id, p: P2, carrier: Carrier) -> Option<(f64, 
     };
     Some((port.at[2] - base, size))
 }
+
+/// Generate Layout's solutions for `params` (`generate_layout`'s, without `apply`) on `m`, without changing it: each
+/// solution's polylines, its main first. The command's own error where it would be refused.
+pub fn layouts(m: &Arc<Model>, params: &Value) -> Result<Vec<Vec<Vec<crate::view3d::P3>>>, String> {
+    let mut p = params.clone();
+    if let Some(o) = p.as_object_mut() {
+        o.remove("apply");
+    }
+    let mut s = Session::new();
+    s.model = Arc::clone(m);
+    let reply = s.execute("generate_layout", &p)?;
+    let point = |v: &Value| -> Option<crate::view3d::P3> {
+        let a = v.as_array()?;
+        Some([a.first()?.as_f64()?, a.get(1)?.as_f64()?, a.get(2)?.as_f64()?])
+    };
+    Ok(reply["solutions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|sol| {
+            sol["segments"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|line| line.as_array().into_iter().flatten().filter_map(point).collect())
+                .collect()
+        })
+        .collect())
+}
+
+/// The run type of `carrier` a tool starts with for connectors carrying `domain` (`waste`, `supply_air`…): the first whose
+/// routing preference has a rule for that domain; for what drains (a domain the plumbing code gives a least slope), else
+/// the first with drainage rules (by the direction of flow, a sanitary tee where a branch drops); else the first with a
+/// routing preference that has none of those, else the first with one, else the first.
+pub fn type_for(m: &Model, carrier: Carrier, domain: Option<&str>) -> Option<String> {
+    let types = m.types.runs.get(carrier.category())?;
+    let rules = |t: &crate::model::RunType| -> Vec<super::When> {
+        t.routing
+            .as_ref()
+            .map(|p| p.groups().iter().flat_map(|(_, r)| r.iter().filter_map(|x| x.when.clone())).collect())
+            .unwrap_or_default()
+    };
+    let drains = carrier == Carrier::Pipe
+        && domain.is_some_and(|d| [40.0, 100.0, 150.0].iter().any(|dn| m.rules::<super::dwv::PipeSlopes>().least(d, *dn).is_some()));
+    let named = |t: &crate::model::RunType| domain.is_some_and(|d| rules(t).iter().any(|w| w.domain.iter().any(|x| x == d)));
+    let dwv = |t: &crate::model::RunType| rules(t).iter().any(|w| w.from.is_some() || w.to.is_some());
+    types
+        .iter()
+        .find(|(_, t)| named(t))
+        .or_else(|| types.iter().find(|(_, t)| drains && dwv(t)))
+        .or_else(|| types.iter().find(|(_, t)| t.routing.is_some() && !drains && rules(t).is_empty()))
+        .or_else(|| types.iter().find(|(_, t)| t.routing.is_some()))
+        .or_else(|| types.iter().next())
+        .map(|(n, _)| n.clone())
+}

@@ -50,6 +50,8 @@ pub(crate) struct RoutingUi {
     /// The last open ends found: of which model and level.
     open: RefCell<Option<(usize, Id, Vec<P2>)>>,
     pub(crate) prefs: Option<PrefsDialog>,
+    /// Generate Layout's panel, while it is open.
+    pub(crate) layout: Option<crate::generate_layout::LayoutTab>,
 }
 
 /// The parts a group of a routing preference holds.
@@ -401,10 +403,11 @@ impl BimApp {
     /// Revit's Modify | Pipes (and Ducts, Cable Trays, Conduits) panel for the selection: Connect Into from a fixture,
     /// Cap Open Ends, Reapply Type, Change Slope, Routing Preferences and Show Disconnects.
     pub(crate) fn routing_panel(&mut self, ui: &mut Ui) {
-        if self.tool != Tool::Modify && !matches!(self.tool, Tool::ConnectInto(_)) {
+        if self.tool != Tool::Modify && !matches!(self.tool, Tool::ConnectInto(_)) || self.routing.layout.is_some() {
             return;
         }
         let runs = self.selected_routed();
+        let layout = self.selected_layout_ids();
         let fixture = self.selected_connectable();
         let fittings: Vec<Id> = self
             .selection
@@ -412,7 +415,7 @@ impl BimApp {
             .copied()
             .filter(|id| matches!(self.session.model.elements.get(*id), Some(Element::Component(c)) if c.fitting.is_some()))
             .collect();
-        if runs.is_empty() && fixture.is_none() && fittings.is_empty() {
+        if runs.is_empty() && fixture.is_none() && fittings.is_empty() && layout.is_empty() {
             return;
         }
         // It yields its room first, so a narrow ribbon keeps the Modify panel's tools (Rotate, Move…) in sight.
@@ -423,6 +426,9 @@ impl BimApp {
                 if big_button(ui, Icon::Connector, "Connect Into", matches!(self.tool, Tool::ConnectInto(_)), tip).clicked() {
                     self.set_tool(Tool::ConnectInto(from));
                 }
+            }
+            if !layout.is_empty() {
+                self.generate_layout_button(ui, &layout);
             }
             if !runs.is_empty() {
                 let ids: Vec<Id> = runs.iter().map(|(id, _)| *id).collect();

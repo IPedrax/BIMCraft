@@ -254,6 +254,53 @@ pipe {"points": [[500, 500], [5000, 500]], "type": "PVC Sewer", "size": 100}"#);
 }
 
 #[test]
+fn generate_layout_offers_solutions_in_turn_and_finish_builds_the_one_shown() {
+    // Wide, as Revit's own tab would be: a narrow ribbon folds the panel under its name.
+    let mut h = wide(
+        r#"component {"family": "Washbasin", "at": [1000, 1500]}
+component {"family": "Washbasin", "at": [2500, 1500]}
+component {"family": "Washbasin", "at": [4000, 1500]}"#,
+    );
+    let m = std::sync::Arc::clone(&h.state().session.model);
+    let basins: Vec<Id> =
+        m.elements.iter().filter(|(_, e)| matches!(e, Element::Component(c) if c.family == "Washbasin")).map(|(id, _)| *id).collect();
+    h.state_mut().selection = basins.clone();
+    h.run();
+    let tab = h.state().context().expect("Modify | Plumbing Fixtures");
+    press(&mut h, &tab);
+    press(&mut h, "Generate Layout");
+    let open = |h: &Harness<BimApp>| h.state().routing.layout.as_ref().map(|l| (l.solution, l.index));
+    assert_eq!(open(&h), Some(("network", 0)), "it opens on the network solutions");
+    // Its system and type are what the first connector carries: a washbasin's cold water first.
+    let domain = {
+        let Some(Element::Component(c)) = m.elements.get(basins[0]) else { panic!() };
+        m.component_connectors(c).iter().find_map(|(v, ..)| v.kind.carrier().map(|_| v.domain.map(|d| d.word())))
+    }
+    .flatten();
+    let want = bimcraft_core::routing::tools::type_for(&m, bimcraft_core::routing::Carrier::Pipe, domain);
+    assert_eq!(h.state().routing.layout.as_ref().map(|l| l.type_name.clone()), want);
+    assert!(h.query_by_label_contains("Solution 1 of").is_some(), "it says which solution is shown");
+    press(&mut h, "Next");
+    assert_eq!(open(&h), Some(("network", 1)));
+    press(&mut h, "Previous");
+    assert_eq!(open(&h), Some(("network", 0)));
+    press(&mut h, "Perimeter");
+    assert_eq!(open(&h), Some(("perimeter", 0)));
+    press(&mut h, "Finish");
+    assert!(h.state().routing.layout.is_none(), "closed: {}", h.state().status.text);
+    let pipes = h.state().session.model.elements.values().filter(|e| e.category() == "pipe").count();
+    assert!(pipes >= 4, "the perimeter and a branch for each washbasin: {pipes}");
+    // Cancel builds nothing.
+    h.state_mut().selection = basins;
+    h.run();
+    let before = std::sync::Arc::clone(&h.state().session.model);
+    press(&mut h, "Generate Layout");
+    press(&mut h, "Cancel");
+    assert!(h.state().routing.layout.is_none());
+    assert!(std::sync::Arc::ptr_eq(&before, &h.state().session.model), "nothing built");
+}
+
+#[test]
 fn show_disconnects_marks_an_open_end() {
     let mut h = app(r#"pipe {"points": [[1000, 1000], [4000, 1000]], "type": "PVC Water", "size": 50}"#);
     let level = h.state().plan_key().unwrap();
@@ -367,4 +414,33 @@ fn duct_settings_opens_the_building_codes_mechanical_tab_at_the_duct_segments_an
     h.run();
     press(&mut h, "Duct");
     assert_eq!(h.state().tool, Tool::Run("duct", None));
+}
+
+/// Generate Layout's panel in the three looks, the solution shown over the plan, when `BIMCRAFT_ROUTING_DUMP` names a folder.
+#[test]
+fn generate_layout_in_three_looks() {
+    let Ok(folder) = std::env::var("BIMCRAFT_ROUTING_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap_or_else(|e| panic!("{e}"));
+    let script = r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
+component {"family": "Washbasin", "at": [1500, 4500]}
+component {"family": "Washbasin", "at": [3500, 4500]}
+component {"family": "WC", "at": [5500, 4500]}"#;
+    for (name, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui-light-canvas", true, true)] {
+        let mut h = wide(script);
+        h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+        h.state_mut().light_canvas = light_canvas;
+        h.set_size(vec2(1600., 1000.));
+        let ids: Vec<Id> =
+            h.state().session.model.elements.iter().filter(|(_, e)| matches!(e, Element::Component(_))).map(|(id, _)| *id).collect();
+        h.state_mut().selection = ids;
+        h.run();
+        let tab = h.state().context().unwrap_or_default();
+        press(&mut h, &tab);
+        press(&mut h, "Generate Layout");
+        press(&mut h, "Perimeter");
+        h.state_mut().routing.layout.as_mut().unwrap_or_else(|| panic!("open")).settings = true;
+        h.run();
+        let picture = h.render().unwrap_or_else(|e| panic!("{e}"));
+        picture.save(std::path::Path::new(&folder).join(format!("layout-{name}.png"))).unwrap_or_else(|e| panic!("{e}"));
+    }
 }
