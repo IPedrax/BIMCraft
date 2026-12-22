@@ -118,6 +118,7 @@ pub(super) fn connect(s: &mut Session, p: &Value) -> R {
                 carrier.category(),
                 Run {
                     size,
+                    roll: 0.0,
                     imported: None,
                     type_name: run.type_name.clone(),
                     level: run.level,

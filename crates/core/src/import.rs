@@ -3886,6 +3886,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             .unwrap_or_default();
         let run = Run {
             size: None,
+            roll: 0.0,
             imported: None,
             type_name,
             level,

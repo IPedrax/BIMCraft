@@ -9220,6 +9220,31 @@ fn routed_runs(
             let pts = part.iter().map(|p| d.view.px(*p)).collect();
             d.stroke(pts, BY_CATEGORY, INK, if dashed { dash.clone() } else { None }, false);
         }
+        // A conduit bent in the run draws its half of each bend: its centre line, or both its sides.
+        if matches!(e, Element::Conduit(_)) {
+            for b in crate::routing::carriers::bends(m, id).into_iter().flatten() {
+                let arc: Vec<P2> = b.half_arc(8).iter().map(|q| P2(q[0], q[1])).collect();
+                let lines: Vec<Vec<P2>> = if run.double {
+                    let side = |k: f64| -> Vec<P2> {
+                        (0..arc.len())
+                            .map(|i| {
+                                let (p, q) = (arc[i.saturating_sub(1)], arc[(i + 1).min(arc.len() - 1)]);
+                                let t = q - p;
+                                let n = if t.length() > 1e-9 { t.perp() * (1.0 / t.length()) } else { P2(0.0, 0.0) };
+                                arc[i] + n * (k * run.half)
+                            })
+                            .collect()
+                    };
+                    vec![side(1.0), side(-1.0)]
+                } else {
+                    vec![arc]
+                };
+                for line in lines {
+                    let pts = line.iter().map(|p| d.view.px(*p)).collect();
+                    d.stroke(pts, BY_CATEGORY, INK, if run.over { dash.clone() } else { None }, false);
+                }
+            }
+        }
         // Its centre line, where it draws both sides and the view shows the subcategory.
         let centre = format!("{}centerline", carrier.category());
         if let Some(sub) = crate::graphics::sub(&centre).map(|s| s.key).filter(|k| run.double && !at.graphics.hides(k)) {

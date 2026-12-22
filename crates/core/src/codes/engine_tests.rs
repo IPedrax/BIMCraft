@@ -381,14 +381,17 @@ fn code_rules_says_each_rule_s_value_layer_source_and_kind() {
     assert_eq!(headroom["from"], json!({"layer": "base", "code": "nbr-9050"}));
     assert_eq!(headroom["kind"], "forgiving");
     let r = run(&mut s, "code_rules", json!({"discipline": "mechanical"}));
-    // The mechanical code's sections are references, but for routing's duct segments and systems, which commands read.
+    // The mechanical code's sections are references, but for routing's duct segments and systems and its duct fittings,
+    // which commands read.
     let sections = r["sections"].as_array().unwrap();
     assert!(
         sections
             .iter()
             .filter(|x| !crate::codes::is_catalog(Discipline::Mechanical, x["section"].as_str().unwrap_or("")))
+            .filter(|x| x["section"] != "duct_fittings")
             .all(|x| x["reference"] == true)
     );
+    assert!(sections.iter().any(|x| x["section"] == "duct_fittings" && x["reference"] == false));
     assert!(sections.iter().any(|x| x["section"] == "duct_segments" && x["reference"] == false));
     assert!(s.execute("code_rules", &json!({"section": "nothing"})).is_err());
 }

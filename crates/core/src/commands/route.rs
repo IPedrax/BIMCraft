@@ -176,6 +176,7 @@ fn kind(c: &str, m: &Model, p: &Value, ends: &[&End], carrier: Carrier) -> Resul
     };
     let probe = Run {
         size,
+        roll: 0.0,
         imported: None,
         type_name: type_name.clone(),
         level: crate::ids::Guid::default(),
@@ -350,6 +351,7 @@ pub(crate) fn build_runs(m: &Model, k: &Kind, level: crate::ids::Guid, pts: &[P3
                 k.carrier.category(),
                 Run {
                     size: k.size,
+                    roll: 0.0,
                     imported: None,
                     type_name: k.type_name.clone(),
                     level,

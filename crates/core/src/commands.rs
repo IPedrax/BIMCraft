@@ -2057,12 +2057,14 @@ pub static ALL: &[Command] = &[
         "duct",
         ui_msg!("Duct"),
         &["DU"],
-        "{points: [[x,y],…], closed?, type?, level?, offset?, end_offset?, justify?: top|centre|bottom, system?, size?} a duct for each \
+        "{points: [[x,y],…], closed?, type?, level?, offset?, end_offset?, justify?: top|centre|bottom, system?, size?, roll?} a duct for each \
          segment of the points: its section the type's (category duct: `width` across by `depth` deep, or round, `width` the \
          diameter), its `justify` line (centre by default) `offset` mm over the level at its start (0: at the level) and \
          `end_offset` at its end (the same: level), for a single segment; the same point twice and two heights make one stand \
          upright. `system` names the system it belongs to (\"Supply air\", \"Exhaust\"). \
-         `size` is a nominal size or {width, depth} its type's routing preference's segments list",
+         `size` is a nominal size or {width, depth} its type's routing preference's segments list. `roll` (0, 90, 180 or 270 \
+         degrees about its axis) turns a rectangular duct on its side: at 90 its width stands where its depth was, and its \
+         fittings turn with it",
         duct,
     ),
     edit(
@@ -2078,9 +2080,10 @@ pub static ALL: &[Command] = &[
         "cable_tray",
         ui_msg!("Cable Tray"),
         &["CT"],
-        "{points: [[x,y],…], closed?, type?, level?, offset?, end_offset?, justify?: top|centre|bottom, system?, size?} a cable tray (eletrocalha) \
+        "{points: [[x,y],…], closed?, type?, level?, offset?, end_offset?, justify?: top|centre|bottom, system?, size?, roll?} a cable tray (eletrocalha) \
          for each segment of the points, as `pipe` lays them: its section the type's `width` across by `depth` deep, \
-         or `size` {width, depth}, one its type's routing preference's segments list",
+         or `size` {width, depth}, one its type's routing preference's segments list; `roll` (0, 90, 180 or 270) turns it on its \
+         side, as a duct's",
         cable_tray,
     ),
     edit(
@@ -5375,7 +5378,7 @@ pub static ALL: &[Command] = &[
     other(
         "carrier_fill",
         ui_msg!("Check Measured Carrier Fill"),
-        "{id:conduit or cable tray id|GUID, profile:nbr5410_2004|ru_sp76_2016_max_fill, areas:[mm²,…], inside_diameter?:mm, enclosure?:blind_box|lidded_box, inside_width?:mm, inside_depth?:mm} check maximum fill from the type's clear_section or from explicit measurements. Give one positive area including the insulation and sheath per cable or conductor. NBR takes a round conduit. SP 76 takes a rectangular box with an enclosure. The result includes count, capacity and whether it fits",
+        "{id:conduit or cable tray id|GUID, profile:nbr5410_2004|ru_sp76_2016_max_fill, areas:[mm²,…], inside_diameter?:mm, enclosure?:blind_box|lidded_box, inside_width?:mm, inside_depth?:mm} check maximum fill from the type's clear_section, or from explicit measurements, or else from the run's own section (a conduit's inside diameter its segment lists for its size, a tray's width and depth with an enclosure given). Give one positive area including the insulation and sheath per cable or conductor. NBR takes a round conduit. SP 76 takes a rectangular box with an enclosure. The result includes count, capacity and whether it fits",
         carrier::carrier_fill,
     ),
     other_files(
@@ -6563,6 +6566,10 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
                     extra.insert("centre_line_length".into(), json!(hundredth(g.length())));
                 }
                 extra.insert("axis".into(), json!([g.a, g.b].map(|p| p.map(hundredth))));
+                // A duct's or a tray's turn about its axis (`Run::roll`), which Properties edits.
+                if matches!(e, Element::Duct(_) | Element::CableTray(_)) {
+                    extra.insert("roll".into(), json!(e.run().map_or(0.0, |r| r.roll)));
+                }
                 if let Some(pr) = &t.profile {
                     // shortcut: a beam of no material is weighed as steel too, until materials carry a density.
                     let steel = t.material.is_empty() || t.material == m.language.word("Metal");
@@ -11943,6 +11950,7 @@ fn network(s: &mut Session, p: &Value) -> R {
     let joint = |j: &Joint| match j {
         Joint::RunEnd { run: id, end } => json!({run: id, "end": if *end { "end" } else { "start" }}),
         Joint::RunSide { run: id } => json!({run: id, "along": true}),
+        Joint::OnTray { tray } => json!({"cabletray": tray, "on_top": true}),
         Joint::Connector { element, index, domain, shape, size, width, depth } => {
             let mut o = json!({"component": element, "connector": index, "domain": domain});
             match shape {
@@ -20929,6 +20937,13 @@ pub fn runs_of(m: &Model, p: &Value, category: &str) -> Result<Vec<Element>, Str
             .map_err(|_| bad(c, format!("`justify` is top, centre or bottom, not `{n}`")))?,
     };
     let system = string(c, p, "system")?.unwrap_or_default();
+    let roll = num(c, p, "roll")?.unwrap_or(0.0);
+    if roll != 0.0 {
+        if !matches!(category, "duct" | "cabletray") {
+            return Err(bad(c, format!("a {category} takes no `roll`: only a duct or a cable tray is turned on its side")));
+        }
+        crate::routing::carriers::check_roll(roll).map_err(|e| bad(c, e))?;
+    }
     let size = match p.get("size") {
         v if absent(v) => None,
         Some(v) => {
@@ -20975,6 +20990,7 @@ pub fn runs_of(m: &Model, p: &Value, category: &str) -> Result<Vec<Element>, Str
                         join: true,
                         system: system.clone(),
                         params: Default::default(),
+                        roll,
                     },
                 )
             }

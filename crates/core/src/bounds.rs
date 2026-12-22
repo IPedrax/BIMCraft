@@ -336,6 +336,7 @@ mod tests {
                             id,
                             Element::Pipe(Run {
                                 size: None,
+                                roll: 0.0,
                                 imported: None,
                                 type_name: "Probe".into(),
                                 level,

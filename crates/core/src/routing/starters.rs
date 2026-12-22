@@ -48,6 +48,14 @@ impl Sec {
         }
     }
 
+    /// Its two sides as formulas: a round one's diameter twice, a rectangular one's width and depth.
+    fn sides(&self) -> (String, String) {
+        match self {
+            Sec::Round { d, .. } => (format!("({d})"), format!("({d})")),
+            Sec::Rect { w, h, .. } => (format!("({w})"), format!("({h})")),
+        }
+    }
+
     /// A connector of `kind` with this section, at `at`, facing `direction`.
     fn connector(&self, kind: &str, at: [String; 3], direction: [String; 3]) -> Value {
         let (at, direction) = (exprs(at), exprs(direction));
@@ -403,30 +411,54 @@ fn combination_wye(kit: &Kit, main: &Sec, branch: &Sec, angle: &str, types: Valu
     kit.family("wye", parameters, types, forms, symbols, connectors, routing)
 }
 
-/// A transition from `from` (at −x) to `to` (at +x): a blend between their sections.
-fn transition(kit: &Kit, from: &Sec, to: &Sec, types: Value) -> Value {
+/// A transition from `from` (at −x) to `to` (at +x): a blend between their sections. With `side`, the parameter of the
+/// steepest its sides may slope from the axis (a duct's, set from the mechanical code), the blend is as long as that slope
+/// asks of the widest change, with a collar past each end.
+fn transition(kit: &Kit, from: &Sec, to: &Sec, types: Value, side: Option<&str>) -> Value {
     let (ga, gb) = ((kit.grow)(&from.across()), (kit.grow)(&to.across()));
-    let l = format!("(max({}, {}) * 0.5 + {})", from.across(), to.across(), (kit.collar)(&from.across()));
+    let collar = (kit.collar)(&from.across());
+    let (half, l) = match side {
+        Some(a) => {
+            let ((fw, fd), (tw, td)) = (from.sides(), to.sides());
+            let half = format!("max(max(abs({fw} - {tw}), abs({fd} - {td})) / 4 / tan({a}), 5)");
+            (half.clone(), format!("({half} + {collar})"))
+        }
+        None => {
+            let l = format!("(max({}, {}) * 0.5 + {collar})", from.across(), to.across());
+            (l.clone(), l)
+        }
+    };
     let neg = format!("-{l}");
-    let forms = vec![json!({"plane": "yz", "sketch": from.outline(&ga, false), "top": to.outline(&gb, false), "from": neg, "to": l})];
+    let mut forms = vec![
+        json!({"plane": "yz", "sketch": from.outline(&ga, false), "top": to.outline(&gb, false), "from": format!("-{half}"), "to": half}),
+    ];
+    if side.is_some() {
+        forms.push(along_x(from, &ga, &neg, &format!("-{half}")));
+        forms.push(along_x(to, &gb, &half, &l));
+    }
     let connectors = vec![
         from.connector(kit.connector, [neg.clone(), zero(), zero()], [s("-1"), zero(), zero()]),
         to.connector(kit.connector, [l.clone(), zero(), zero()], [s("1"), zero(), zero()]),
     ];
     // Its single line, and the little triangle that says it narrows.
-    let (half, side) = (format!("{l} / 2"), format!("{} / 4", from.across()));
+    let (mid, width) = (format!("{l} / 2"), format!("{} / 4", from.across()));
     let symbols = vec![
         kit.line(vec![[neg.clone(), zero()], [l.clone(), zero()]]),
         kit.line(vec![
-            [format!("-{half}"), side.clone()],
-            [half.clone(), zero()],
-            [format!("-{half}"), format!("-{side}")],
-            [format!("-{half}"), side],
+            [format!("-{mid}"), width.clone()],
+            [mid.clone(), zero()],
+            [format!("-{mid}"), format!("-{width}")],
+            [format!("-{mid}"), width],
         ]),
     ];
     let mut parameters = from.parameters();
     parameters.extend(to.parameters());
-    let routing = json!({"carrier": kit.carrier, "part": "transition", "sizes": [from.names(), to.names()]});
+    let mut routing = json!({"carrier": kit.carrier, "part": "transition", "sizes": [from.names(), to.names()]});
+    if let Some(a) = side {
+        let most = crate::codes::library_rules::<super::carriers::DuctFittings>().transition_angle;
+        parameters.push(json!({"name": a, "kind": "angle", "instance": true, "value": if most > 0.0 { most } else { 30.0 }}));
+        routing["side_angle"] = json!(a);
+    }
     kit.family("transition", parameters, types, forms, symbols, connectors, routing)
 }
 
@@ -460,16 +492,29 @@ fn cap(kit: &Kit, sec: &Sec, types: Value) -> Value {
 }
 
 /// A tap: a branch of `sec` cut into a run's side, its origin on that side, a collar up +y and a flange (`flange` mm
-/// past it, a side, and `thick` thick) against the run.
-fn tap(kit: &Kit, sec: &Sec, flange: &str, thick: &str, types: Value) -> Value {
+/// past it, a side, and `thick` thick) against the run. With `host`, the parameter of the round run's diameter it is cut
+/// into, a round tap has no flat flange: its collar reaches down to the run's circle, so its base lies on it.
+fn tap(kit: &Kit, sec: &Sec, flange: &str, thick: &str, types: Value, host: Option<&str>) -> Value {
     let g = (kit.grow)(&sec.across());
     let l = format!("({} + 25)", (kit.collar)(&sec.across()));
-    let forms = vec![along_y(sec, &g, "0", &l), along_y(sec, flange, "0", thick)];
     let connectors = vec![sec.connector(kit.connector, [zero(), l.clone(), zero()], [zero(), s("1"), zero()])];
     let tick = format!("{} / 2 + {flange}", sec.across());
-    let symbols = vec![kit.line(vec![[zero(), zero()], [zero(), l]]), kit.line(vec![[format!("-({tick})"), zero()], [tick, zero()]])];
-    let routing = json!({"carrier": kit.carrier, "part": "tap", "sizes": [sec.names()]});
-    kit.family("tap", sec.parameters(), types, forms, symbols, connectors, routing)
+    let symbols =
+        vec![kit.line(vec![[zero(), zero()], [zero(), l.clone()]]), kit.line(vec![[format!("-({tick})"), zero()], [tick, zero()]])];
+    let mut parameters = sec.parameters();
+    let mut routing = json!({"carrier": kit.carrier, "part": "tap", "sizes": [sec.names()]});
+    let forms = match (host, sec) {
+        (Some(m), Sec::Round { d, .. }) => {
+            // How far the main's circle falls away under the collar's edge, from the top of the main.
+            let (r, t) = (format!("(max({m}, {d}) / 2)"), format!("(({d}) / 2)"));
+            let sag = format!("({r} - sqrt({r} * {r} - {t} * {t}))");
+            parameters.push(length(m, 400.0));
+            routing["host"] = json!([m]);
+            vec![along_y(sec, &g, &format!("-{sag}"), &l)]
+        }
+        _ => vec![along_y(sec, &g, "0", &l), along_y(sec, flange, "0", thick)],
+    };
+    kit.family("tap", parameters, types, forms, symbols, connectors, routing)
 }
 
 /// The built-in fittings, as family definitions by name, in `language`.
@@ -503,12 +548,12 @@ pub fn library(language: Language) -> Vec<(String, Value)> {
     out.push((w(msg!("Pipe Sanitary Tee")), sanitary_tee(&pipe, &main, &branch, standard())));
     out.push((w(msg!("Pipe Combination Wye")), combination_wye(&pipe, &main, &branch, &angle, standard())));
     out.push((w(msg!("Pipe Cross")), junction(&pipe, &main, &branch, standard(), true)));
-    out.push((w(msg!("Pipe Reducer")), transition(&pipe, &main, &Sec::Round { d: nd2, value: 40.0 }, standard())));
+    out.push((w(msg!("Pipe Reducer")), transition(&pipe, &main, &Sec::Round { d: nd2, value: 40.0 }, standard(), None)));
     out.push((w(msg!("Pipe Coupling")), union(&pipe, &main, standard())));
     out.push((w(msg!("Pipe Cap")), cap(&pipe, &main, standard())));
     out.push((
         w(msg!("Pipe Saddle Tap")),
-        tap(&pipe, &Sec::Round { d: nd.clone(), value: 25.0 }, &format!("{nd} * 0.4 + 10"), "15", standard()),
+        tap(&pipe, &Sec::Round { d: nd.clone(), value: 25.0 }, &format!("{nd} * 0.4 + 10"), "15", standard(), None),
     ));
 
     // Ducts, round and rectangular: galvanised sheet, its body its duct's size, a collar past each joint.
@@ -531,35 +576,44 @@ pub fn library(language: Language) -> Vec<(String, Value)> {
     out.push((w(msg!("Round Duct Tee")), junction(&duct, &round, &round_branch, standard(), false)));
     out.push((w(msg!("Round Duct Wye")), wye(&duct, &round, &round_branch, &angle, standard())));
     out.push((w(msg!("Round Duct Cross")), junction(&duct, &round, &round_branch, standard(), true)));
-    out.push((w(msg!("Round Duct Reducer")), transition(&duct, &round, &Sec::Round { d: d2, value: 160.0 }, standard())));
+    let side = w(msg!("Side Angle"));
+    out.push((w(msg!("Round Duct Reducer")), transition(&duct, &round, &Sec::Round { d: d2, value: 160.0 }, standard(), Some(&side))));
     out.push((w(msg!("Round Duct Cap")), cap(&duct, &round, standard())));
-    out.push((w(msg!("Round Duct Tap")), tap(&duct, &Sec::Round { d: d.clone(), value: 150.0 }, "25", "3", standard())));
+    let main_d = w(msg!("Main Diameter"));
+    out.push((w(msg!("Round Duct Tap")), tap(&duct, &Sec::Round { d: d.clone(), value: 150.0 }, "25", "3", standard(), Some(&main_d))));
 
     let (width, depth) = (w("Width"), w("Depth"));
     let (bw, bh) = (w(msg!("Branch Width")), w(msg!("Branch Depth")));
     let (w2, h2) = (w(msg!("Width 2")), w(msg!("Depth 2")));
     let rect = Sec::Rect { w: width.clone(), h: depth.clone(), values: [400.0, 200.0] };
     let rect_branch = Sec::Rect { w: bw, h: bh, values: [300.0, 200.0] };
-    let ratios = json!({"1.0 W": {&ratio: 1.0}, "1.5 W": {&ratio: 1.5}});
+    // A radius elbow's types, one for each ratio the mechanical code tries (`mechanical.duct_fittings`).
+    let duct_code = crate::codes::library_rules::<super::carriers::DuctFittings>();
+    let mut ratios = serde_json::Map::new();
+    for r in &duct_code.elbow_ratios {
+        ratios.insert(super::carriers::ratio_name(*r), json!({&ratio: r}));
+    }
+    let first = duct_code.elbow_ratios.first().copied().unwrap_or(1.0);
+    let ratios = if ratios.is_empty() { standard() } else { Value::Object(ratios) };
     out.push((
         w(msg!("Rectangular Duct Elbow")),
-        elbow(&duct, &rect, &angle, &format!("{ratio} * {width}"), vec![ratio_of(1.0)], ratios, None, Bend::Level),
+        elbow(&duct, &rect, &angle, &format!("{ratio} * {width}"), vec![ratio_of(first)], ratios, None, Bend::Level),
     ));
-    out.push((w(msg!("Rectangular Duct Mitred Elbow")), mitred(&duct, &rect, &angle, standard())));
+    out.push((w(msg!("Rectangular Duct Square Throat Elbow")), square_throat(&duct, &rect, &angle, standard())));
     out.push((w(msg!("Rectangular Duct Tee")), junction(&duct, &rect, &rect_branch, standard(), false)));
     out.push((w(msg!("Rectangular Duct Cross")), junction(&duct, &rect, &rect_branch, standard(), true)));
     out.push((
         w(msg!("Rectangular Duct Transition")),
-        transition(&duct, &rect, &Sec::Rect { w: w2, h: h2, values: [300.0, 200.0] }, standard()),
+        transition(&duct, &rect, &Sec::Rect { w: w2, h: h2, values: [300.0, 200.0] }, standard(), Some(&side)),
     ));
     out.push((
         w(msg!("Rectangular to Round Transition")),
-        transition(&duct, &rect, &Sec::Round { d: w(msg!("Diameter 2")), value: 250.0 }, standard()),
+        transition(&duct, &rect, &Sec::Round { d: w(msg!("Diameter 2")), value: 250.0 }, standard(), Some(&side)),
     ));
     out.push((w(msg!("Rectangular Duct Cap")), cap(&duct, &rect, standard())));
     out.push((
         w(msg!("Rectangular Duct Tap")),
-        tap(&duct, &Sec::Rect { w: width.clone(), h: depth.clone(), values: [300.0, 150.0] }, "25", "3", standard()),
+        tap(&duct, &Sec::Rect { w: width.clone(), h: depth.clone(), values: [300.0, 150.0] }, "25", "3", standard(), None),
     ));
 
     // Cable trays: their body their tray's section, the bends' radius their type's.
@@ -574,12 +628,16 @@ pub fn library(language: Language) -> Vec<(String, Value)> {
     };
     let tray_sec = Sec::Rect { w: width.clone(), h: depth.clone(), values: [300.0, 100.0] };
     let tray_branch = Sec::Rect { w: w(msg!("Branch Width")), h: w(msg!("Branch Depth")), values: [300.0, 100.0] };
+    // Its bends' types, one for each radius the electrical code gives (`electrical.cable_tray_bends`).
+    let tray_radii = crate::codes::library_rules::<super::carriers::CableTrayBends>().radii.clone();
     let radii = || {
-        json!({
-            "R300": {&radius: 300}, "R600": {&radius: 600}, "R900": {&radius: 900}
-        })
+        let mut o = serde_json::Map::new();
+        for r in &tray_radii {
+            o.insert(format!("R{r}"), json!({&radius: r}));
+        }
+        if o.is_empty() { standard() } else { Value::Object(o) }
     };
-    let radius_parameter = || json!({"name": radius, "value": 300});
+    let radius_parameter = || json!({"name": radius, "value": tray_radii.first().copied().unwrap_or(300.0)});
     for (name, bend) in [
         (msg!("Cable Tray Horizontal Bend"), Bend::Level),
         (msg!("Cable Tray Vertical Inside Bend"), Bend::Up),
@@ -591,7 +649,7 @@ pub fn library(language: Language) -> Vec<(String, Value)> {
     out.push((w(msg!("Cable Tray Cross")), junction(&tray, &tray_sec, &tray_branch, standard(), true)));
     out.push((
         w(msg!("Cable Tray Reducer")),
-        transition(&tray, &tray_sec, &Sec::Rect { w: w(msg!("Width 2")), h: w(msg!("Depth 2")), values: [200.0, 100.0] }, standard()),
+        transition(&tray, &tray_sec, &Sec::Rect { w: w(msg!("Width 2")), h: w(msg!("Depth 2")), values: [200.0, 100.0] }, standard(), None),
     ));
 
     // Conduits: a PVC elbow bent on a radius of several diameters, and the coupling that joins two lengths.
@@ -605,25 +663,48 @@ pub fn library(language: Language) -> Vec<(String, Value)> {
         single_at_medium: true,
     };
     let conduit_sec = Sec::Round { d: nd.clone(), value: 25.0 };
-    out.push((
-        w(msg!("Conduit Elbow")),
-        elbow(&conduit, &conduit_sec, &angle, &format!("{ratio} * {nd}"), vec![ratio_of(6.0)], standard(), None, Bend::Level),
-    ));
+    out.push((w(msg!("Conduit Elbow")), conduit_elbow(&conduit, &conduit_sec, &angle, &radius, standard())));
     out.push((w(msg!("Conduit Coupling")), union(&conduit, &conduit_sec, standard())));
     out
 }
 
-/// A rectangular duct's mitred elbow: two straights meeting at the joint's point, mitred where they meet (Revit's
-/// square-throat elbow, without its vanes).
-fn mitred(kit: &Kit, sec: &Sec, angle: &str, types: Value) -> Value {
+/// A conduit's elbow: bent on `radius`, an instance parameter the solver sets to the electrical code's least bend radius
+/// for the conduit's size (`electrical.conduit_bends`).
+fn conduit_elbow(kit: &Kit, sec: &Sec, angle: &str, radius: &str, types: Value) -> Value {
+    let least = crate::codes::library_rules::<super::carriers::ConduitBends>().rows.first().map_or(100.0, |r| r.radius);
+    let parameter = json!({"name": radius, "instance": true, "value": least});
+    let mut v = elbow(kit, sec, angle, radius, vec![parameter], types, None, Bend::Level);
+    v["routing"]["radius"] = json!(radius);
+    v
+}
+
+/// A rectangular duct's square-throat elbow: two straights meeting at the joint's point, mitred where they meet, with
+/// turning vanes along the mitre (three blades, each turning by the elbow's angle).
+fn square_throat(kit: &Kit, sec: &Sec, angle: &str, types: Value) -> Value {
     let l = format!("({} / 2 * tan(({angle}) / 2) + {})", sec.across(), (kit.collar)(&sec.across()));
     let (c, sn) = (format!("cos({angle})"), format!("sin({angle})"));
     let neg = format!("-{l}");
     let out = [format!("{l} * {c}"), format!("{l} * {sn}")];
-    let forms = vec![json!({
+    let mut forms = vec![json!({
         "sketch": [{"start": [&neg, 0], "end": [0, 0]}, {"start": [0, 0], "end": out}],
         "sweep": {"profile": sec.outline("0", false)}
     })];
+    // The vanes: along the mitre, whose line runs (−sin(A/2), cos(A/2)) through the origin across the duct's width,
+    // each an arc of a sixth of the width turning by the angle, a blade 1.5 mm thick and as deep as the duct.
+    let (w, h) = sec.sides();
+    let reach = format!("({w} / 2 / cos(({angle}) / 2))");
+    let chord = format!("({w} / 6 * tan(({angle}) / 2))");
+    for f in ["-0.5", "0", "0.5"] {
+        let (mx, my) = (format!("(-({f}) * {reach} * sin(({angle}) / 2))"), format!("(({f}) * {reach} * cos(({angle}) / 2))"));
+        forms.push(json!({
+            "sketch": [{
+                "start": [format!("{mx} - {chord}"), my.clone()],
+                "end": [format!("{mx} + {chord} * {c}"), format!("{my} + {chord} * {sn}")],
+                "turn": angle
+            }],
+            "sweep": {"profile": rectangle("0.75", &format!("{h} / 2"))}
+        }));
+    }
     let connectors = vec![
         sec.connector(kit.connector, [neg.clone(), zero(), zero()], [s("-1"), zero(), zero()]),
         sec.connector(kit.connector, [out[0].clone(), out[1].clone(), zero()], [c.clone(), sn.clone(), zero()]),
@@ -660,13 +741,37 @@ fn sewer(p: &mut super::RoutingPreference, segments: &std::collections::BTreeMap
         p.segments = ranges;
     }
     let rule = |name: &str, when: Option<When>| FittingRule { family: w(name), when, ..Default::default() };
-    let drop = When { domain: Vec::new(), from: Some(Horizontal), to: Some(Vertical) };
+    let drop = When { domain: Vec::new(), from: Some(Horizontal), to: Some(Vertical), fits: false };
     p.junction = vec![
         rule(msg!("Pipe Wye"), None),
         rule(msg!("Pipe Sanitary Tee"), Some(drop)),
         rule(msg!("Pipe Combination Wye"), None),
         rule(msg!("Pipe Tee"), None),
     ];
+}
+
+/// A rectangular duct's elbows as the mechanical code orders them (`mechanical.duct_fittings`): a radius elbow of each ratio
+/// it tries, in order, each only where it fits, then the square throat with vanes, which takes off least. A ratio the
+/// elbow family has no type for is passed over.
+fn elbows_by_code(p: &mut super::RoutingPreference, m: &crate::model::Model, w: &dyn Fn(&str) -> String) {
+    use super::{FittingRule, When};
+    let (radius, square) = (w(msg!("Rectangular Duct Elbow")), w(msg!("Rectangular Duct Square Throat Elbow")));
+    let Some(family) = m.families.get(&radius) else { return };
+    let mut rules: Vec<FittingRule> = m
+        .rules::<super::carriers::DuctFittings>()
+        .elbow_ratios
+        .iter()
+        .map(|r| super::carriers::ratio_name(*r))
+        .filter(|t| family.types.contains_key(t))
+        .map(|t| FittingRule {
+            family: radius.clone(),
+            type_name: Some(t),
+            when: Some(When { fits: true, ..Default::default() }),
+            ..Default::default()
+        })
+        .collect();
+    rules.push(FittingRule { family: square, ..Default::default() });
+    p.elbow = rules;
 }
 
 /// The run types a new project starts with whose routing preferences name the built-in fittings: for each, its category,
@@ -725,7 +830,7 @@ pub fn run_types(m: &crate::model::Model, language: Language) -> Vec<(&'static s
             elbow: &["Round Duct Elbow"],
             junction: &["Round Duct Tee", "Round Duct Wye"],
             cross: &["Round Duct Cross"],
-            transition: &["Round Duct Reducer"],
+            transition: &["Round Duct Reducer", "Rectangular to Round Transition"],
             union: &[],
             cap: &["Round Duct Cap"],
             tap: &["Round Duct Tap"],
@@ -735,7 +840,7 @@ pub fn run_types(m: &crate::model::Model, language: Language) -> Vec<(&'static s
             name: "Rectangular Duct",
             segment: "Galvanised Steel Rectangular",
             material: "Metal",
-            elbow: &["Rectangular Duct Elbow", "Rectangular Duct Mitred Elbow"],
+            elbow: &["Rectangular Duct Elbow", "Rectangular Duct Square Throat Elbow"],
             junction: &["Rectangular Duct Tee"],
             cross: &["Rectangular Duct Cross"],
             transition: &["Rectangular Duct Transition", "Rectangular to Round Transition"],
@@ -794,10 +899,14 @@ pub fn run_types(m: &crate::model::Model, language: Language) -> Vec<(&'static s
             tap: rules(st.tap),
             preferred_junction: Default::default(),
             angles: Vec::new(),
+            bend_in_run: false,
         };
         let mut routing = routing;
         if st.name == "PVC Sewer" {
             sewer(&mut routing, &segments, &w);
+        }
+        if st.name == "Rectangular Duct" {
+            elbows_by_code(&mut routing, m, &w);
         }
         // Only a preference that holds with the project's families and codes.
         if routing.check(st.category, &segments, m).is_err() {

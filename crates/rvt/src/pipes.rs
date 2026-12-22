@@ -117,6 +117,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
             let end = micron(mm(b[2]) - mm(elevation));
             Ok(Run {
                 size: None,
+                roll: 0.0,
                 imported: None,
                 type_name,
                 level,

@@ -42,12 +42,22 @@
      80
     ]
    }
+  },
+  "duct_fittings": {
+   "elbow_ratios": [
+    1.5,
+    1.0
+   ],
+   "transition_angle": 30
   }
  },
  "sources": {
-  "duct_systems": "Common practice: the systems ductwork is usually drawn in"
+  "duct_systems": "Common practice: the systems ductwork is usually drawn in",
+  "duct_fittings.elbow_ratios": "SMACNA practice as owners' ductwork standards cite it: rectangular radius elbows with a centre-line radius of 1.5 times the duct's width first, 1.0 where that doesn't fit, and a square-throat elbow with turning vanes where neither does (Northwestern University design guidelines, 23 31 14 Ductwork, https://www.northwestern.edu/facilities/docs/construction/design_guidelines/23_hvac/NU_23%203114%20-%20DUCTWORK.pdf; U.S. Department of Veterans Affairs standard detail SD233100-01). Unchecked against the documents.",
+  "duct_fittings.transition_angle": "SMACNA practice: a transition's side slopes at 30° from the duct's axis at most, as owners' ductwork standards ask after SMACNA's HVAC Duct Construction Standards. Unchecked against the documents."
  },
  "kinds": {
-  "duct_systems": "practice"
+  "duct_systems": "practice",
+  "duct_fittings": "practice"
  }
 }

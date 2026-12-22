@@ -114,6 +114,15 @@ pub fn open_ends(m: &Model, carrier: Option<Carrier>, level: Option<Id>) -> Vec<
         taken[i] = true;
         taken[j] = true;
     }
+    // A conduit's end on a cable tray's top is carried on by the tray (WP19), and one bent in the run joins the next.
+    for (i, p) in all.iter().enumerate() {
+        if p.carrier == Carrier::Conduit && !taken[i] && m.elements.get(p.owner).and_then(super::preference::routed).is_some() {
+            let reach = m.elements.get(p.owner).and_then(|e| m.run_geom(e)).map_or(0.0, |g| g.width / 2.0);
+            // A bend in the run joins its two conduits' ends where their straights stop.
+            let bent = super::carriers::bends(m, p.owner).get(p.index).is_some_and(Option::is_some);
+            taken[i] = bent || super::carriers::landing(m, p.at, reach).is_some();
+        }
+    }
     let level = level.map(|l| m.guid(l));
     let on = |p: &Port| level.is_none_or(|l| p.level == l) && carrier.is_none_or(|c| p.carrier == c);
     let routed: BTreeSet<Carrier> =

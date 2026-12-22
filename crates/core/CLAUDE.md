@@ -133,6 +133,9 @@ The core caches what it works out from the model and keeps the whole computation
   `routing/dwv.rs` the plumbing code's fittings by direction (`fittings_by_orientation`) and least slopes (`pipe_slopes`);
   `routing/slope.rs` a pipe's fall, the least-slope check and `slope`'s re-grading; `routing/sizing.rs` a system's pipes as a
   tree from its start, sized by `water_size`, `drain_size`, `vent_size` and `storm_size` given `system`, and `apply`.
+- The duct, tray and conduit layers ([routing](../../docs/areas/routing.md#ducts-trays-and-conduits)): `routing/carriers.rs`
+  the codes' duct fittings (elbow ratios, transition angle), tray bend radii and conduit bend radii, a run's roll, a conduit
+  landing on a tray (`landing`) and a conduit bent in the run (`bends`).
   `commands/pipe_layer.rs`: `slope` and those commands' system mode.
 - Drawing and exchange ([routing](../../docs/areas/routing.md#in-plan-one-line-or-two-rises-and-drops-crossings)):
   `routing/display.rs` single or double line by detail level, rise and drop (`leaves`), the project's `routing_settings`
