@@ -10678,6 +10678,10 @@ impl Model {
     /// it (`Roof::plate_offsets`). What a fascia or a gutter on that eave hangs from.
     /// An edge left upright (a gable) has no eave and takes no plate offset: its value is the datum, as its faces are built.
     pub fn eave_height(&self, r: &Roof, edge: usize) -> f64 {
+        // Every eave at the datum: nothing to work out.
+        if r.rafter_or_truss.is_none() && r.plate_offsets.iter().all(|d| *d == 0.0) {
+            return self.roof_eave_height(r);
+        }
         let built = self.roof_footprint_skeleton(r).ok().and_then(|f| f.numbers.iter().position(|k| *k == edge).map(|j| f.plates[j]));
         self.roof_eave_height(r) + built.unwrap_or_else(|| r.plate_offsets.get(edge).copied().unwrap_or(0.0))
     }
