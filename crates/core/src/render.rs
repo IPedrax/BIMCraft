@@ -10530,7 +10530,7 @@ fn tag(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms) {
 }
 
 /// How far a tag's lettering is turned on its view, degrees counter-clockwise: none when it is Horizontal, a right angle when
-/// Vertical, and for Model its host's direction ([`Model::tag_direction`]; level in the model without one), as the view turns
+/// Vertical, and for Model its member's or host's direction ([`Model::tag_along`]; level in the model without one), as the view turns
 /// the model. Read from the bottom or the
 /// right, it is never upside down ([`upright`]).
 pub fn tag_turn(m: &Model, t: &Tag, view_angle: f64) -> f64 {
@@ -10538,7 +10538,7 @@ pub fn tag_turn(m: &Model, t: &Tag, view_angle: f64) -> f64 {
         TagOrientation::Horizontal => 0.0,
         TagOrientation::Vertical => 90.0,
         TagOrientation::Model => {
-            let along = m.tag_direction(t.host).unwrap_or(0.0);
+            let along = m.tag_along(t).unwrap_or(0.0);
             along + if view_angle.is_finite() { view_angle } else { 0.0 }
         }
     };
@@ -10555,12 +10555,6 @@ fn tag_at(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, anch
     let text = m.tag_text_with(t, rooms);
     let (x, y) = d.view.px(head);
     let from = d.prims.len();
-    // Rotate with Component: a framing tag's lettering along its member, upright.
-    if let Some(angle) = t.rotate.then(|| framing_tag_angle(d, m, t)).flatten() {
-        d.text_turned(&text, (x, y), 10.0, angle, INK);
-        d.grow(from, (x, y));
-        return;
-    }
     let (w, h) = ((font::width(&text, 10.0) / 2.0 + 5.0).max(8.0), 8.0);
     let local = if matches!(m.elements.get(t.host), Some(Element::Window(_))) {
         vec![(-w - 4.0, 0.0), (-w, -h), (w, -h), (w + 4.0, 0.0), (w, h), (-w, h)]
@@ -10577,14 +10571,6 @@ fn tag_at(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, anch
     }
     d.text_turned(&text, (x, y), 10.0, -(turn.to_radians() as f32), INK);
     d.grow(from, (x, y));
-}
-
-/// The angle a framing tag's lettering lies at along its member on screen (radians, clockwise), turned to read upright.
-fn framing_tag_angle(d: &Drawing, m: &Model, t: &Tag) -> Option<f32> {
-    let f = crate::framing::tags::framing(m, m.elements.id(t.host)?)?;
-    let [a, b] = crate::framing::tags::member_axis(&f, crate::framing::tags::member(&f, t.member.as_deref()?)?);
-    let (pa, pb) = (d.view.px(a), d.view.px(b));
-    Some(upright_px((pb.1 - pa.1).atan2(pb.0 - pa.0)))
 }
 
 /// Angle `a` (radians) turned a half turn where it would read upside down: from the left, or from below.
