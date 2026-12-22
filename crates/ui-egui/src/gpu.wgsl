@@ -150,7 +150,8 @@ fn skin_color(id: u32, world: vec3<f32>, n: vec3<f32>, frame: vec4<f32>) -> vec3
     var across = vec3<f32>(1.0, 0.0, 0.0);
     var up = vec3<f32>(0.0, 1.0, 0.0);
     var p = world + g.origin.xyz;
-    if n.z > PAVED {
+    // A frame with no turn at all (sine and cosine both 0) is no ground's: a roof's or a wall's runs along its own face.
+    if n.z > PAVED && (frame.z != 0.0 || frame.w != 0.0) {
         across = vec3<f32>(frame.w, frame.z, 0.0);
         up = vec3<f32>(-frame.z, frame.w, 0.0);
         p = vec3<f32>(p.x - frame.x, p.y - frame.y, p.z);
