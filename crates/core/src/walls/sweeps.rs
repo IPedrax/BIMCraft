@@ -12,6 +12,7 @@
 pub(crate) mod cuts;
 mod path;
 pub(crate) mod quantity;
+mod voids;
 
 pub(super) use path::{Run, run};
 use serde::{Deserialize, Serialize};
@@ -722,14 +723,33 @@ fn vertical(
     } else {
         super::profile::heights_at(w, s.along + (wide0 + wide1) / 2.0).into_iter().map(|(lo, hi)| (base + lo, base + hi)).collect()
     };
-    let holes: Vec<(f64, f64)> = super::openings_of(m, id, index)
+    let mut voids: Vec<Vec<[P3; 3]>> = Vec::new();
+    let mut holes: Vec<(f64, f64)> = super::openings_of(m, id, index)
         .filter_map(|e| match e {
-            Element::Door(o) | Element::Window(o) => super::hole(m, w, e, o),
+            Element::Door(o) | Element::Window(o) => {
+                let own = m.opening_voids(e);
+                if own.is_empty() {
+                    super::hole(m, w, e, o)
+                } else {
+                    voids.extend(own);
+                    None
+                }
+            }
             _ => None,
         })
         .filter(|h| origin_crosses(h.s0.min(h.s1), h.s0.max(h.s1), s.along, (s.along + wide0, s.along + wide1), false))
         .map(|h| (h.bottom, h.top))
         .collect();
+    voids.extend(m.hosted_voids(id).into_iter().flat_map(|(_, v)| v));
+    if !voids.is_empty() {
+        // Up the face just inside it, a hair either side of the origin line: a void cuts where it holds both.
+        let up = |along: f64| -> Vec<(f64, P3)> {
+            let p = path.at(path.station(axis.at(along, 0.0))) - out * voids::INSET;
+            vec![(z0, [p.0, p.1, z0]), (z1, [p.0, p.1, z1])]
+        };
+        let (before, after) = (up(s.along - OPENING_EDGE), up(s.along + OPENING_EDGE));
+        holes.extend(voids::cut_by(&voids, &before, Some(after.as_slice())));
+    }
     for (lo, hi) in holes {
         spans = spans.into_iter().flat_map(|(p, q)| [(p, q.min(lo)), (p.max(hi), q)]).filter(|(p, q)| q - p > TOL).collect();
     }
@@ -780,16 +800,31 @@ pub(super) fn pieces(m: &Model, id: Id, w: &Wall, path: Run, (origin, span): (f6
     let length = path.length();
     let foot = m.base_z(w);
     let levels: Vec<f64> = m.levels().into_iter().map(|(_, l)| l.elevation).collect();
+    // The wall's real voids: those of its doors' and windows' families, each of which then leaves its rectangle to them, and
+    // those of what is hosted on its faces or cuts it.
+    let mut voids: Vec<Vec<[P3; 3]>> = Vec::new();
     let mut gaps: Vec<(f64, f64)> = super::openings_of(m, id, index)
-        .filter_map(|e| match e {
-            // A door stops a baseboard whatever its sill: its hole counts down to the floor it opens onto (the highest level
-            // at or under its bottom, never under the wall's foot), so one high in a tall wall leaves the floors below alone.
-            Element::Door(o) => super::hole(m, w, e, o).map(|h| {
-                let floor = levels.iter().copied().filter(|z| *z <= h.bottom + OPENING_EDGE).fold(foot, f64::max);
-                super::Hole { bottom: h.bottom.min(floor), ..h }
-            }),
-            Element::Window(o) => super::hole(m, w, e, o),
-            _ => None,
+        .filter_map(|e| {
+            let (Element::Door(o) | Element::Window(o)) = e else { return None };
+            let h = super::hole(m, w, e, o)?;
+            let own = m.opening_voids(e);
+            let voided = !own.is_empty();
+            voids.extend(own);
+            match e {
+                // A door stops a baseboard whatever its sill: its hole counts down to the floor it opens onto (the highest
+                // level at or under its bottom, never under the wall's foot), so one high in a tall wall leaves the floors
+                // below alone. A door with voids of its own keeps that strip under its sill; the voids cut the rest.
+                Element::Door(_) => {
+                    let floor = levels.iter().copied().filter(|z| *z <= h.bottom + OPENING_EDGE).fold(foot, f64::max);
+                    let bottom = h.bottom.min(floor);
+                    if voided {
+                        (h.bottom - bottom > TOL).then_some(super::Hole { bottom, top: h.bottom, ..h })
+                    } else {
+                        Some(super::Hole { bottom, ..h })
+                    }
+                }
+                _ => (!voided).then_some(h),
+            }
         })
         .filter(|h| origin_crosses(h.bottom, h.top, origin, span, true))
         .map(|h| {
@@ -798,6 +833,24 @@ pub(super) fn pieces(m: &Model, id: Id, w: &Wall, path: Run, (origin, span): (f6
         })
         .filter(|(u, v)| v - u > TOL)
         .collect();
+    voids.extend(m.hosted_voids(id).into_iter().flat_map(|(_, v)| v));
+    if !voids.is_empty() {
+        // The origin line just inside the face, a hair over and under the origin: a void cuts where it holds the line over,
+        // and the line under too unless the profile reaches up into it (the edge rule of `origin_crosses`).
+        let line = |z: f64| -> Vec<(f64, P3)> {
+            path.stations(0.0, length)
+                .into_iter()
+                .map(|t| {
+                    let p = path.at(t) - right(path.tangent(t)) * voids::INSET;
+                    (t, [p.0, p.1, z])
+                })
+                .collect()
+        };
+        let (over, under) = (line(origin + OPENING_EDGE), line(origin - OPENING_EDGE));
+        let reaches_up = span.1 > origin + TOL;
+        let cut = voids::cut_by(&voids, &over, (!reaches_up).then_some(under.as_slice()));
+        gaps.extend(cut.into_iter().map(|(u, v)| (u.max(0.0), v.min(length))).filter(|(u, v)| v - u > TOL));
+    }
     // An edited profile: where the wall doesn't cover the sweep's whole height, a gap as an opening's.
     if !w.profile.is_empty() {
         let base = m.base_z(w);
