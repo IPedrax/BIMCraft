@@ -7761,6 +7761,7 @@ mod reinforce;
 mod renovation;
 mod revit;
 mod ribbon_fit;
+mod ribbon_tabs;
 mod rooms;
 mod run_script_shortcut;
 mod scale;

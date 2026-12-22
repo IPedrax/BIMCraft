@@ -917,6 +917,8 @@ pub struct BimApp {
     /// while folded); where its tabs end.
     ribbon_min: bool,
     ribbon_peek: bool,
+    /// How far the ribbon's tab row is scrolled right when its tabs do not fit, in points: ephemeral window state, never saved.
+    ribbon_scroll: f32,
     /// What High Contrast Point Clouds fills a view's scans with: the user's (Settings > Graphics), crimson at first.
     scan_contrast: [u8; 3],
     /// What the caches of scans' indexes may take, MB (none: a share of what's free), and how many of their points the 3D view
@@ -2254,6 +2256,84 @@ fn self_close(ui: &mut Ui, v: &TabVis, r: &Response, events: &mut TabEvents) {
     }
 }
 
+/// One tab in the ribbon's row, as the row measures and draws it.
+struct RibbonTabItem {
+    tab: Tab,
+    /// What the tab's pill reads: a built-in tab's English key (translated by `ribbon_tab_button`), a plugin's manifest name
+    /// or the contextual tab's live title.
+    label: String,
+    /// What the hidden-tabs menu lists: built-ins translated as their pills, a plugin's manifest name as it is.
+    menu_label: String,
+    width: f32,
+    contextual: bool,
+}
+
+/// The width of a ribbon tab's pill, matching `ribbon_tab_button`: its label's width plus the pill's padding.
+fn ribbon_tab_width(ui: &Ui, label: &str, active: bool) -> f32 {
+    let font = if active { style::semibold(13.0) } else { FontId::proportional(13.0) };
+    ui.painter().layout_no_wrap(t(label).to_string(), font, pal().text).size().x + 16.0
+}
+
+/// The labels of the ribbon tab row's scroll chevrons.
+const SCROLL_TABS_LEFT: &str = msg!("Scroll tabs left");
+const SCROLL_TABS_RIGHT: &str = msg!("Scroll tabs right");
+
+/// A chevron button at the ribbon tab row's edge, named for screen readers and tests; dimmed and inert at its end.
+fn ribbon_scroll_button(ui: &mut Ui, left: bool, label: &str, enabled: bool) -> Response {
+    let label = t(label);
+    let (rect, r) = ui.allocate_exact_size(vec2(22.0, 24.0), if enabled { Sense::click() } else { Sense::hover() });
+    r.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, label));
+    let (ink, hover) = style::icon_inks();
+    if enabled && r.hovered() {
+        ui.painter().rect_filled(rect, 6.0, hover);
+    }
+    if r.has_focus() {
+        ui.painter().rect_stroke(rect, 6.0, style::focus_ring(), StrokeKind::Inside);
+    }
+    let ink = if enabled { ink } else { ink.gamma_multiply(0.4) };
+    let c = rect.center();
+    let pts = if left {
+        [pos2(c.x + 2.5, c.y - 5.0), pos2(c.x - 2.5, c.y), pos2(c.x + 2.5, c.y + 5.0)]
+    } else {
+        [pos2(c.x - 2.5, c.y - 5.0), pos2(c.x + 2.5, c.y), pos2(c.x - 2.5, c.y + 5.0)]
+    };
+    let stroke = Stroke::new(1.6, ink);
+    ui.painter().line_segment([pts[0], pts[1]], stroke);
+    ui.painter().line_segment([pts[1], pts[2]], stroke);
+    r.on_hover_text(label)
+}
+
+/// The ribbon's `•••` button and its menu of tabs that do not fit the visible row, in row order; a click chooses one.
+/// Its visible text is `•••`, while its accessible name and tooltip are `Hidden tabs` (not `•••`, so it is never mistaken
+/// for the view tab row's own `•••`).
+fn ribbon_hidden_tabs_menu(ui: &mut Ui, hidden: &[(Tab, String)]) -> Option<Tab> {
+    let label = t("Hidden tabs");
+    let shown = "•••";
+    let font = FontId::proportional(13.0);
+    let width = ui.painter().layout_no_wrap(shown.to_string(), font.clone(), pal().text).size().x + 24.0;
+    let (rect, r) = ui.allocate_exact_size(vec2(width, 24.0), Sense::click());
+    r.widget_info(|| WidgetInfo::labeled(Role::Button, true, label));
+    let (fill, ink) = if r.hovered() { (pal().hover_fill, pal().text) } else { (Color32::TRANSPARENT, pal().text) };
+    let p = ui.painter();
+    let radius = CornerRadius::same(6);
+    p.rect(rect, radius, fill, Stroke::NONE, StrokeKind::Inside);
+    if r.has_focus() {
+        p.rect_stroke(rect, radius, style::focus_ring(), StrokeKind::Inside);
+    }
+    p.text(rect.center(), Align2::CENTER_CENTER, shown, font, ink);
+    let r = r.on_hover_text(label);
+    let mut picked = None;
+    egui::Popup::menu(&r).show(|ui| {
+        for (tab, name) in hidden {
+            if ui.button(name.as_str()).clicked() {
+                picked = Some(*tab);
+                ui.close();
+            }
+        }
+    });
+    picked
+}
+
 /// The fake `•••` tab at the row's end: its menu lists the hidden tabs by name; a click brings one forward.
 fn draw_fake_tab(ui: &mut Ui, hidden: &[(projects::OpenTab, String)], events: &mut TabEvents) {
     let r = tab_button_tinted(ui, "•••", false, false, Sense::click(), (0.0, 0.0), None, 24.0);
@@ -2400,6 +2480,7 @@ impl BimApp {
             pointer: Pos2::ZERO,
             grab: egui::Vec2::ZERO,
             ribbon_min: false,
+            ribbon_scroll: 0.0,
             compact: false,
             profile: style::Profile::default(),
             scheme: style::Scheme::default(),
@@ -6230,8 +6311,9 @@ impl BimApp {
         Frame::new().inner_margin(Margin::symmetric(6, 5)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                // The tabs, scrolling sideways (with the wheel) in a window too narrow for them; the fold button at the end.
-                let room = ui.available_width() - 32.0;
+                let spacing = ui.spacing().item_spacing.x;
+                let avail = ui.available_width();
+                let row_top = ui.cursor().min;
                 // The tab that has just been picked (or a contextual tab that has just come) is brought into view: the row
                 // scrolls in a window too narrow for it, and its last tabs are out of sight.
                 let seen = UiId::unique("ribbon-tab-seen");
@@ -6242,38 +6324,194 @@ impl BimApp {
                 let came = changed && ui.ctx().data(|d| d.get_temp::<(u64, Option<String>)>(seen)).is_none_or(|(_, c)| c != context);
                 ui.ctx().data_mut(|d| d.insert_temp(seen, now));
                 let plugin_tabs: Vec<String> = self.plugin_tabs.iter().map(|p| self.plugin_tab_name(p)).collect();
-                ScrollArea::horizontal()
+                // Every tab of the row, measured as the pills draw them (built-ins, then plugins, then the contextual one).
+                let mut items: Vec<RibbonTabItem> = Vec::with_capacity(TABS.len() + plugin_tabs.len() + 1);
+                for (tab, label, _) in TABS {
+                    let active = self.tab == tab;
+                    items.push(RibbonTabItem {
+                        tab,
+                        label: label.to_string(),
+                        menu_label: t(label).to_string(),
+                        width: ribbon_tab_width(ui, label, active),
+                        contextual: false,
+                    });
+                }
+                for (i, label) in plugin_tabs.into_iter().enumerate() {
+                    let tab = Tab::Plugin(i);
+                    let active = self.tab == tab;
+                    items.push(RibbonTabItem {
+                        tab,
+                        label: label.clone(),
+                        // A plugin's own tab name is its manifest's data, never translated in the hidden-tabs list.
+                        menu_label: label.clone(),
+                        width: ribbon_tab_width(ui, &label, active),
+                        contextual: false,
+                    });
+                }
+                if let Some(name) = context {
+                    let active = self.tab == Tab::Context;
+                    items.push(RibbonTabItem {
+                        tab: Tab::Context,
+                        menu_label: name.clone(),
+                        width: ribbon_tab_width(ui, &name, active),
+                        label: name,
+                        contextual: true,
+                    });
+                }
+                let mut starts = Vec::with_capacity(items.len());
+                let mut ends = Vec::with_capacity(items.len());
+                let mut content_width = 0.0;
+                for (i, item) in items.iter().enumerate() {
+                    if i > 0 {
+                        content_width += 2.0;
+                    }
+                    starts.push(content_width);
+                    content_width += item.width;
+                    ends.push(content_width);
+                }
+                // Room the right-hand controls take: the fold button, Done while Edit Tools is on, and the overflow
+                // controls when the tabs do not fit.
+                let fold_w = 26.0;
+                let done_w = if self.editing_tools {
+                    let font = egui::TextStyle::Button.resolve(ui.style());
+                    let text_w = ui.painter().layout_no_wrap(t("Done").to_string(), font, pal().text).size().x;
+                    text_w + ui.spacing().button_padding.x * 2.0
+                } else {
+                    0.0
+                };
+                let mut right_children_w = fold_w;
+                if self.editing_tools {
+                    right_children_w += spacing + done_w;
+                }
+                let base_tabs_room = (avail - spacing - right_children_w).max(0.0);
+                let overflow = content_width > base_tabs_room + 0.5;
+                let arrow_w = 22.0;
+                let menu_w = ui.painter().layout_no_wrap("•••".to_string(), FontId::proportional(13.0), pal().text).size().x + 24.0;
+                if overflow {
+                    right_children_w += spacing + menu_w + spacing + arrow_w;
+                }
+                let left_w = if overflow { arrow_w + spacing } else { 0.0 };
+                let tabs_room = (avail - left_w - spacing - right_children_w).max(0.0);
+                let max_offset = (content_width - tabs_room).max(0.0);
+                let mut offset = if overflow { self.ribbon_scroll.clamp(0.0, max_offset) } else { 0.0 };
+                let scroll_left = row_top.x + left_w;
+                let scroll_rect = Rect::from_min_size(pos2(scroll_left, row_top.y), vec2(tabs_room, 24.0));
+                // A layout change (window resized, a plugin's tab added, a language or theme changed) keeps the active
+                // tab in view; when the tabs fit again the offset is reset to zero above.
+                let layout_key = (tabs_room, content_width, items.len());
+                let layout_seen = UiId::unique("ribbon-tabs-layout");
+                let relaid = ui.ctx().data(|d| d.get_temp::<(f32, f32, usize)>(layout_seen)) != Some(layout_key);
+                ui.ctx().data_mut(|d| d.insert_temp(layout_seen, layout_key));
+                let ensure_visible = |offset: &mut f32, i: usize| {
+                    if !overflow || i >= starts.len() {
+                        return;
+                    }
+                    let (start, end) = (starts[i], ends[i]);
+                    if start < *offset - 0.5 {
+                        *offset = start;
+                    } else if end > *offset + tabs_room + 0.5 {
+                        *offset = if end - start > tabs_room { start } else { end - tabs_room };
+                    }
+                    *offset = offset.clamp(0.0, max_offset);
+                };
+                if changed || relaid {
+                    if let Some(i) = items.iter().position(|it| it.tab == self.tab) {
+                        ensure_visible(&mut offset, i);
+                    }
+                }
+                if came {
+                    if let Some(i) = items.iter().position(|it| it.tab == Tab::Context) {
+                        ensure_visible(&mut offset, i);
+                    }
+                }
+                // The wheel over an overflowing row scrolls it sideways: vertical wheel down to the right, Shift+wheel and a
+                // horizontal trackpad as they come, consumed so the view under the ribbon does not also move.
+                let wheel_rect = if overflow {
+                    Rect::from_min_max(
+                        pos2(row_top.x, row_top.y),
+                        pos2(scroll_left + tabs_room + spacing + menu_w + spacing + arrow_w, row_top.y + 24.0),
+                    )
+                } else {
+                    scroll_rect
+                };
+                if overflow && ui.is_enabled() && ui.ctx().pointer_hover_pos().is_some_and(|p| wheel_rect.contains(p)) {
+                    let delta = ui.input(|i| i.smooth_scroll_delta);
+                    let before = offset;
+                    if delta != egui::Vec2::ZERO {
+                        offset = (offset - (delta.x + delta.y)).clamp(0.0, max_offset);
+                    }
+                    ui.input_mut(|i| i.smooth_scroll_delta = egui::Vec2::ZERO);
+                    if (offset - before).abs() > 0.01 {
+                        ui.ctx().request_repaint();
+                    }
+                }
+                if overflow {
+                    let left_active = offset > 0.5;
+                    if ribbon_scroll_button(ui, true, SCROLL_TABS_LEFT, left_active).clicked() {
+                        // One hidden tab to the left, whole if it fits the row, else most of the row's width.
+                        if let Some(i) = (0..items.len()).rev().find(|&i| starts[i] < offset - 0.5) {
+                            let target = if items[i].width > tabs_room { (offset - tabs_room * 0.8).max(0.0) } else { starts[i] };
+                            offset = target.clamp(0.0, max_offset);
+                            ui.ctx().request_repaint();
+                        }
+                    }
+                }
+                let mut focused = None;
+                let tab_before = self.tab;
+                let out = ScrollArea::horizontal()
                     .id_salt("ribbon-tabs")
-                    .max_width(room)
+                    .max_width(tabs_room)
                     .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                    .scroll_source(egui::scroll_area::ScrollSource::NONE)
+                    .horizontal_scroll_offset(offset)
+                    .animated(false)
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 2.0;
-                            for (tab, label, _) in TABS {
-                                let r = ribbon_tab_button(ui, label, self.tab == tab, false);
-                                if changed && self.tab == tab {
-                                    r.scroll_to_me(None);
+                            for (i, item) in items.iter().enumerate() {
+                                let r = ribbon_tab_button(ui, &item.label, self.tab == item.tab, item.contextual);
+                                if r.has_focus() {
+                                    focused = Some(i);
                                 }
-                                self.ribbon_tab(&r, tab);
-                            }
-                            // The plugins' tabs come after BIMCraft's, each as its manifest declared it.
-                            for (i, label) in plugin_tabs.iter().enumerate() {
-                                let tab = Tab::Plugin(i);
-                                let r = ribbon_tab_button(ui, label, self.tab == tab, false);
-                                if changed && self.tab == tab {
-                                    r.scroll_to_me(None);
-                                }
-                                self.ribbon_tab(&r, tab);
-                            }
-                            if let Some(name) = context {
-                                let r = ribbon_tab_button(ui, &name, self.tab == Tab::Context, true);
-                                if (changed && self.tab == Tab::Context) || came {
-                                    r.scroll_to_me(None);
-                                }
-                                self.ribbon_tab(&r, Tab::Context);
+                                self.ribbon_tab(&r, item.tab);
                             }
                         });
                     });
+                let shown_offset = out.state.clamped_offset().x;
+                let mut next_offset = shown_offset;
+                // A tab picked in this row (a click or Enter/Space on a focused pill) is brought into view next frame too.
+                if self.tab != tab_before {
+                    if let Some(i) = items.iter().position(|it| it.tab == self.tab) {
+                        let mut moved = shown_offset;
+                        ensure_visible(&mut moved, i);
+                        if (moved - shown_offset).abs() > 0.01 {
+                            next_offset = moved;
+                        }
+                    }
+                    ui.ctx().request_repaint();
+                }
+                // A tab reached by Tab/Shift+Tab is brought into view as it takes the keyboard focus.
+                if let Some(i) = focused {
+                    let mut moved = shown_offset;
+                    ensure_visible(&mut moved, i);
+                    if (moved - shown_offset).abs() > 0.01 {
+                        next_offset = moved;
+                        ui.ctx().request_repaint();
+                    }
+                }
+                let hidden: Vec<(Tab, String)> = if overflow {
+                    items
+                        .iter()
+                        .enumerate()
+                        .filter(|(i, _)| starts[*i] < shown_offset - 0.5 || ends[*i] > shown_offset + tabs_room + 0.5)
+                        .map(|(_, it)| (it.tab, it.menu_label.clone()))
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                let right_active = overflow && shown_offset < max_offset - 0.5;
+                let mut right_clicked = false;
+                let mut menu_pick = None;
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let (icon, label) = if self.ribbon_min {
                         (Icon::Expand, msg!("Expand the Ribbon"))
@@ -6289,7 +6527,44 @@ impl BimApp {
                     {
                         self.edit_tools(false);
                     }
+                    if overflow {
+                        if let Some(tab) = ribbon_hidden_tabs_menu(ui, &hidden) {
+                            menu_pick = Some(tab);
+                        }
+                        if ribbon_scroll_button(ui, false, SCROLL_TABS_RIGHT, right_active).clicked() {
+                            right_clicked = true;
+                        }
+                    }
                 });
+                if right_clicked {
+                    // One hidden tab to the right, whole if it fits the row, else most of the row's width.
+                    if let Some(i) = (0..items.len()).find(|&i| ends[i] > shown_offset + tabs_room + 0.5) {
+                        let target = if items[i].width > tabs_room {
+                            (shown_offset + tabs_room * 0.8).min(max_offset)
+                        } else {
+                            (ends[i] - tabs_room).max(0.0)
+                        };
+                        next_offset = target.clamp(0.0, max_offset);
+                        ui.ctx().request_repaint();
+                    }
+                }
+                if let Some(tab) = menu_pick {
+                    let same = self.tab == tab;
+                    self.ribbon_peek = self.ribbon_min && !(self.ribbon_peek && same);
+                    self.tab = tab;
+                    if let Some(i) = items.iter().position(|it| it.tab == tab) {
+                        let mut moved = shown_offset;
+                        ensure_visible(&mut moved, i);
+                        next_offset = moved;
+                    }
+                    // The click in the hidden-tabs menu is on a popup under the ribbon, not on the view: let the folded
+                    // ribbon's peek stay open for this release rather than close on the same click that chose the tab.
+                    if self.ribbon_min {
+                        ui.ctx().data_mut(|d| d.insert_temp(UiId::unique("ribbon-peek-menu"), true));
+                    }
+                    ui.ctx().request_repaint();
+                }
+                self.ribbon_scroll = if overflow { next_offset.clamp(0.0, max_offset) } else { 0.0 };
             });
         });
         let base = ui.min_rect();
@@ -6327,11 +6602,12 @@ impl BimApp {
             .fixed_pos(self.ribbon_bottom)
             .show(ctx, |ui| frame.show(ui, |ui| self.ribbon_panels(ui)).response.rect);
         let rect = shown.inner;
+        let from_hidden_menu = ctx.data_mut(|d| d.remove_temp::<bool>(UiId::unique("ribbon-peek-menu"))).unwrap_or(false);
         let (released, at) = ctx.input(|i| (i.pointer.primary_released(), i.pointer.interact_pos()));
         let inside = at.is_some_and(|p| rect.contains(p));
         let on_tabs = at.is_some_and(|p| p.y < rect.top());
         // A tool picked, a button done (one that opens a menu keeps it open), or a click elsewhere.
-        if self.tool != tool || (released && !Popup::is_any_open(ctx) && (inside || !on_tabs)) {
+        if self.tool != tool || (released && !from_hidden_menu && !Popup::is_any_open(ctx) && (inside || !on_tabs)) {
             self.ribbon_peek = false;
         }
     }
