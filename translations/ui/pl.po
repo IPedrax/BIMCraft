@@ -28889,6 +28889,10 @@ msgstr "Tych drzwi nie można odwrócić, ponieważ nie mają kierunku otwierani
 msgid "This door has no swing to flip. Click a wall to place it."
 msgstr "Tych drzwi nie można odwrócić, ponieważ nie mają kierunku otwierania. Kliknij ścianę, aby je umieścić."
 
+#: crates/ui-egui/src/contour.rs:246
+msgid "This eave is at {}; the soffit stays at the first eave picked, {}."
+msgstr ""
+
 #: crates/ui-egui/src/editor/shape_handles.rs:113
 #: crates/ui-rune/src/family/handles/shape.rs:75
 msgid "This edge is locked: unlock it to drag it."
@@ -32470,7 +32474,7 @@ msgstr ""
 msgid "callout: `{}` is not a scale from 1 to 50"
 msgstr "detal: `{}` nie jest skalą od 1 do 50"
 
-#: crates/ui-egui/src/contour.rs:215
+#: crates/ui-egui/src/contour.rs:219
 msgid "ceiling: `{}` is not a height"
 msgstr "sufit: `{}` nie jest wysokością"
 
@@ -32987,7 +32991,7 @@ msgstr "wymaganie"
 msgid "roof: `{}` is not a slope"
 msgstr "dach: `{}` nie jest nachyleniem"
 
-#: crates/ui-egui/src/contour.rs:563
+#: crates/ui-egui/src/contour.rs:575
 msgid "roof: the slope `{}` and the overhang `{}` must be numbers"
 msgstr "dach: nachylenie `{}` i wysunięcie `{}` muszą być liczbami"
 
@@ -33097,8 +33101,8 @@ msgstr "najpierw wybierz element do przeskalowania"
 msgid "sets all five tabs"
 msgstr "ustawia wszystkie pięć kart"
 
-#: crates/ui-egui/src/contour.rs:301
-#: crates/ui-egui/src/contour.rs:341
+#: crates/ui-egui/src/contour.rs:313
+#: crates/ui-egui/src/contour.rs:353
 msgid "shaft: {}"
 msgstr "szyb: {}"
 
@@ -33107,7 +33111,7 @@ msgstr "szyb: {}"
 msgid "slope arrow: `{}` is not a slope"
 msgstr "strzałka nachylenia: `{}` nie jest nachyleniem"
 
-#: crates/ui-egui/src/contour.rs:250
+#: crates/ui-egui/src/contour.rs:262
 msgid "soffit: `{}` is not a height"
 msgstr ""
 

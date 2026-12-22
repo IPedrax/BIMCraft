@@ -28889,6 +28889,10 @@ msgstr "Для этой двери нельзя изменить сторону 
 msgid "This door has no swing to flip. Click a wall to place it."
 msgstr "У этой двери нет направления открывания. Укажите место на стене."
 
+#: crates/ui-egui/src/contour.rs:246
+msgid "This eave is at {}; the soffit stays at the first eave picked, {}."
+msgstr ""
+
 #: crates/ui-egui/src/editor/shape_handles.rs:113
 #: crates/ui-rune/src/family/handles/shape.rs:75
 msgid "This edge is locked: unlock it to drag it."
@@ -32470,7 +32474,7 @@ msgstr "по каждой стене"
 msgid "callout: `{}` is not a scale from 1 to 50"
 msgstr "Недопустимый масштаб фрагмента «{}». Введите число от 1 до 50"
 
-#: crates/ui-egui/src/contour.rs:215
+#: crates/ui-egui/src/contour.rs:219
 msgid "ceiling: `{}` is not a height"
 msgstr "Недопустимая высота потолка «{}»"
 
@@ -32987,7 +32991,7 @@ msgstr "требование"
 msgid "roof: `{}` is not a slope"
 msgstr "Недопустимый уклон крыши «{}»"
 
-#: crates/ui-egui/src/contour.rs:563
+#: crates/ui-egui/src/contour.rs:575
 msgid "roof: the slope `{}` and the overhang `{}` must be numbers"
 msgstr "Введите числовые значения уклона «{}» и свеса «{}» крыши"
 
@@ -33097,8 +33101,8 @@ msgstr "сначала выберите объекты для масштабир
 msgid "sets all five tabs"
 msgstr "задаёт все пять вкладок"
 
-#: crates/ui-egui/src/contour.rs:301
-#: crates/ui-egui/src/contour.rs:341
+#: crates/ui-egui/src/contour.rs:313
+#: crates/ui-egui/src/contour.rs:353
 msgid "shaft: {}"
 msgstr "Шахта: {}"
 
@@ -33107,7 +33111,7 @@ msgstr "Шахта: {}"
 msgid "slope arrow: `{}` is not a slope"
 msgstr "Недопустимый уклон стрелки «{}»"
 
-#: crates/ui-egui/src/contour.rs:250
+#: crates/ui-egui/src/contour.rs:262
 msgid "soffit: `{}` is not a height"
 msgstr ""
 

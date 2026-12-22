@@ -256,6 +256,41 @@ fn a_soffits_typed_height_is_kept_and_only_for_its_own_sketch() {
     assert_eq!(h.state().soffit_offset, "3000");
 }
 
+/// The height an eave gave is not the next soffit's: a sketch begun after it starts at the level again.
+#[test]
+fn a_new_soffit_does_not_keep_the_last_ones_eave_height() {
+    let mut h = app(HOUSE);
+    soffit_tool(&mut h);
+    press(&mut h, "Pick Roof Edges");
+    click(&mut h, P2(4000.0, -600.0));
+    assert_eq!(h.state().soffit_offset, "3000");
+    h.state_mut().cancel_sketch();
+    h.run();
+    soffit_tool(&mut h);
+    assert_eq!(h.state().soffit_offset, "0");
+    press(&mut h, "Pick Walls");
+    for p in [P2(4000.0, -20.0), P2(8020.0, 3000.0), P2(4000.0, 6020.0), P2(-20.0, 3000.0)] {
+        click(&mut h, p);
+    }
+    press(&mut h, "Finish Edit Mode");
+    assert_eq!(soffits(&h).iter().map(|so| so.offset).collect::<Vec<_>>(), [0.0], "{}", h.state().status.text);
+}
+
+/// Eaves at two heights: the first picked has the soffit's height, and picking the other says so.
+#[test]
+fn an_eave_at_another_height_says_the_first_one_has_the_soffit() {
+    let mut h = app(r#"roof {"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]], "slope": 30, "level": "Level 1", "offset": 3000}
+roof {"boundary": [[6000, 0], [10000, 0], [10000, 4000], [6000, 4000]], "slope": 30, "level": "Level 1", "offset": 2500}"#);
+    soffit_tool(&mut h);
+    press(&mut h, "Pick Roof Edges");
+    click(&mut h, P2(2000.0, 0.0));
+    assert_eq!(h.state().status.text, "");
+    click(&mut h, P2(8000.0, 0.0));
+    let said = h.state().status.clone();
+    assert!(!said.error && said.text.contains("2500") && said.text.contains("3000"), "{said:?}");
+    assert_eq!(h.state().soffit_offset, "3000");
+}
+
 /// Started in the 3D view, the tool says in the box over the view where it sketches; choosing another tool takes it away.
 #[test]
 fn roof_soffit_in_the_3d_view_says_to_open_a_plan() {
