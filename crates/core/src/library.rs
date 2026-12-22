@@ -96,6 +96,8 @@ pub enum Kind {
     Plant,
     /// A classification table loaded into the project.
     Classification,
+    /// A browser organization scheme: how the Project Browser groups views, sheets or schedules.
+    BrowserScheme,
 }
 
 impl Kind {
@@ -146,6 +148,7 @@ impl Kind {
             Kind::PlantDatabase => "plant database".into(),
             Kind::Plant => "plant".into(),
             Kind::Classification => "classification table".into(),
+            Kind::BrowserScheme => ui_msg!("browser organization").into(),
         }
     }
 
@@ -194,6 +197,7 @@ impl Kind {
             "publish-set" => Kind::PublishSet,
             "plant-database" => Kind::PlantDatabase,
             "plant" => Kind::Plant,
+            "browser-scheme" => Kind::BrowserScheme,
             _ => Kind::Type(s.strip_prefix("type:")?.to_string()),
         })
     }
@@ -246,6 +250,7 @@ impl fmt::Display for Kind {
             Kind::PlantDatabase => f.write_str("plant-database"),
             Kind::Plant => f.write_str("plant"),
             Kind::Classification => f.write_str("classification"),
+            Kind::BrowserScheme => f.write_str("browser-scheme"),
         }
     }
 }
@@ -1003,6 +1008,7 @@ impl Model {
         let plants: Vec<String> =
             self.plant_databases.iter().flat_map(|d| d.entries.iter().map(move |e| format!("{}: {}", d.name, e.botanical))).collect();
         add(Kind::Plant, &mut plants.iter());
+        add(Kind::BrowserScheme, &mut self.browser_schemes.keys());
         out
     }
 
@@ -1145,6 +1151,10 @@ impl Model {
             add(&mut out, "member", "model group", n, g.members.iter().map(|x| (x.id, x.guid)));
             owner_end(PartOwner::ModelGroup, out.len());
         }
+        for tree in crate::browser::Tree::ALL {
+            add(&mut out, "folder", "project browser", tree.key(), self.browser.folders(tree).into_iter().map(|x| (x.id, x.guid)));
+        }
+        owner_end(PartOwner::Browser, out.len());
         // An element's sketch lines, then a floor's or a roof's shape's points and split lines, the element named by its GUID,
         // which never changes.
         for (id, e) in self.elements.iter() {
@@ -1497,6 +1507,7 @@ impl Model {
         for g in self.detail_groups.values_mut().chain(self.model_groups.values_mut()) {
             g.members.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
         }
+        self.browser.folders_mut(&mut |x| (x.id, x.guid) = (0, Guid::default()));
         for e in self.elements.values_mut() {
             if let crate::model::Element::Wall(w) = e {
                 if let Some(c) = &mut w.curtain {
@@ -1900,6 +1911,11 @@ impl Model {
             f(&Kind::Dictionary, d);
         }
         self.classification.lib_refs_mut(f);
+        for tree in crate::browser::Tree::ALL {
+            if let Some(scheme) = self.browser.branch_mut(tree).scheme.as_mut() {
+                f(&Kind::BrowserScheme, scheme);
+            }
+        }
         let t = &mut *self.types;
         let layers = t
             .wall
@@ -2208,6 +2224,7 @@ enum PartOwner {
     Family,
     DetailGroup,
     ModelGroup,
+    Browser,
     Element(Id),
 }
 
@@ -2236,6 +2253,7 @@ impl PartOwner {
                     give(&mut member.id, &mut member.guid);
                 }
             }
+            Self::Browser => m.browser.folders_mut(&mut |x| give(&mut x.id, &mut x.guid)),
             Self::Element(id) => element_parts_mut(m.elements.get_mut(id)?, &mut give),
         }
         debug_assert_eq!(index, assigned.len());

@@ -38337,6 +38337,239 @@ msgstr ""
 msgid "{} (by paper size)"
 msgstr ""
 
+#: crates/ui-egui/src/browser_org.rs:240
+msgid "0 groups by the whole value."
+msgstr ""
+
+#: crates/ui-egui/src/shortcuts.rs:539
+msgid "3D Axonometry"
+msgstr ""
+
+#: crates/ui-egui/src/shortcuts.rs:538
+msgid "3D Perspective"
+msgstr ""
+
+#: crates/ui-egui/src/browser_org.rs:191
+msgid "A scheme of its own, grouped as the one in force is to begin with."
+msgstr ""
+
+#: crates/ui-egui/src/browser_org.rs:249
+msgid "Add a Level"
+msgstr ""
+
+#: crates/core/src/commands.rs:1240
+msgid "Browser Folder"
+msgstr ""
+
+#: crates/core/src/commands.rs:1215
+#: crates/ui-egui/src/browser_org.rs:106
+msgid "Browser Organization"
+msgstr ""
+
+#: crates/core/src/commands.rs:1228
+msgid "Browser Organization Scheme"
+msgstr ""
+
+#: crates/ui-egui/src/browser.rs:2132
+msgid "Browser Organization…"
+msgstr ""
+
+#: crates/ui-egui/src/browser_org.rs:110
+msgid "By parameters"
+msgstr ""
+
+#: crates/ui-egui/src/archicad.rs:379
+msgid "Create a section or elevation first."
+msgstr ""
+
+#: crates/ui-egui/src/archicad.rs:380
+msgid "Create a sheet first."
+msgstr ""
+
+#: crates/ui-egui/src/browser_org.rs:49
+msgid "Default (by type)"
+msgstr ""
+
+#: crates/ui-egui/src/browser_org.rs:48
+msgid "Default (one list)"
+msgstr ""
+
+#: crates/ui-egui/src/archicad.rs:65
+#: crates/ui-egui/src/archicad.rs:288
+msgid "Design"
+msgstr ""
+
+#: crates/ui-egui/src/archicad.rs:252
+msgid "Drag a rectangle to select elements in the plan"
+msgstr ""
+
+#: crates/ui-egui/src/browser_org.rs:111
+msgid "Each tree grouped by a scheme of its own, as Revit does."
+msgstr ""
+
+#: crates/ui-egui/src/shortcuts.rs:543
+msgid "Element Settings"
+msgstr ""
+
+#: crates/ui-egui/src/browser_org.rs:237
+msgid "First characters"
+msgstr ""
+
+#: crates/ui-egui/src/browser_org.rs:114
+msgid "Folders you make, nest and drag views, sheets and schedules into, as Archicad does."
+msgstr ""
+
+#: crates/ui-egui/src/shortcuts.rs:537
+msgid "Go Down One Story"
+msgstr ""
+
+#: crates/ui-egui/src/shortcuts.rs:536
+msgid "Go Up One Story"
+msgstr ""
+
+#: crates/ui-egui/src/browser_org.rs:228
+msgid "Group by"
+msgstr ""
+
+#: crates/ui-egui/src/browser_org.rs:214
+msgid "Grouped by type, as the browser always has."
+msgstr ""
+
+#: crates/ui-egui/src/archicad.rs:101
+msgid "Help"
+msgstr ""
+
+#: crates/ui-egui/src/browser_org.rs:108
+msgid "How the Project Browser organizes views, sheets and schedules."
+msgstr ""
+
+#: crates/ui-egui/src/shortcuts.rs:533
+msgid "Last 3D View"
+msgstr ""
+
+#: crates/ui-egui/src/shortcuts.rs:532
+msgid "Last Floor Plan"
+msgstr ""
+
+#: crates/ui-egui/src/shortcuts.rs:534
+msgid "Last Section"
+msgstr ""
+
+#: crates/ui-egui/src/shortcuts.rs:535
+msgid "Last Sheet"
+msgstr ""
+
+#: crates/ui-egui/src/browser_org.rs:112
+msgid "Manual folders"
+msgstr ""
+
+#: crates/ui-egui/src/archicad.rs:220
+msgid "Marquee"
+msgstr ""
+
+#: crates/ui-egui/src/shortcuts.rs:541
+msgid "Mirror About Line"
+msgstr ""
+
+#: crates/ui-egui/src/shortcuts.rs:542
+msgid "Mirror a Copy"
+msgstr ""
+
+#: crates/core/src/commands.rs:1251
+msgid "Move to Folder"
+msgstr ""
+
+#: crates/ui-egui/src/browser.rs:982
+#: crates/ui-egui/src/browser_org.rs:73
+msgid "New Folder"
+msgstr ""
+
+#: crates/ui-egui/src/browser.rs:922
+msgid "Open or close {}"
+msgstr ""
+
+#: crates/ui-egui/src/archicad.rs:67
+msgid "Options"
+msgstr ""
+
+#: crates/ui-egui/src/browser_org.rs:123
+msgid "Organizing by parameters takes every folder away: the organization is reset to the default."
+msgstr ""
+
+#: crates/ui-egui/src/archicad.rs:220
+msgid "Pointer"
+msgstr ""
+
+#: crates/ui-egui/src/browser_org.rs:241
+msgid "Remove the Level"
+msgstr ""
+
+#: crates/ui-egui/src/shortcuts.rs:540
+msgid "Rotate a Copy"
+msgstr ""
+
+#: crates/ui-egui/src/browser_org.rs:181
+msgid "Scheme"
+msgstr ""
+
+#: crates/ui-egui/src/browser.rs:640
+msgid "Search Project Map…"
+msgstr ""
+
+#: crates/core/src/browser.rs:140
+msgid "Sheet Size"
+msgstr ""
+
+#: crates/ui-egui/src/browser_org.rs:213
+msgid "Sheets are listed by number."
+msgstr ""
+
+#: crates/ui-egui/src/browser.rs:1603
+msgid "Stories"
+msgstr ""
+
+#: crates/ui-egui/src/browser_org.rs:129
+msgid "The groups below become folders, to rename, nest and fill by dragging. New views go at the top."
+msgstr ""
+
+#: crates/ui-egui/src/browser_org.rs:228
+msgid "Then by"
+msgstr ""
+
+#: crates/ui-egui/src/settings.rs:760
+msgid "Toolbox on the left, Navigator above Properties on the right"
+msgstr ""
+
+#: crates/ui-egui/src/settings.rs:779
+msgid "Toolbox, Info Box and Navigator. Unmodified default shortcuts follow this profile."
+msgstr ""
+
+#: crates/ui-egui/src/browser.rs:881
+msgid "Views on {}"
+msgstr ""
+
+#: crates/core/src/library.rs:143
+msgid "browser organization"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:3152
+msgid "open a sheet to drop a view or a schedule on it"
+msgstr ""
+
+#: crates/ui-egui/src/browser_org.rs:196
+msgid "{} scheme"
+msgstr ""
+
+#: crates/ui-egui/src/archicad.rs:66
+msgctxt "menu"
+msgid "Document"
+msgstr ""
+
+#: crates/ui-egui/src/archicad.rs:63
+msgctxt "menu"
+msgid "Edit"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0.75 英吋 (19.05 mm) 裝訂邊距"

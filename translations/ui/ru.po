@@ -37237,6 +37237,434 @@ msgctxt "side"
 msgid "Top"
 msgstr "Верх"
 
+#: crates/ui-egui/src/browser_org.rs:240
+msgid "0 groups by the whole value."
+msgstr "Укажите 0, чтобы группировать по полному значению."
+
+#: crates/ui-egui/src/shortcuts.rs:539
+msgid "3D Axonometry"
+msgstr "Аксонометрия"
+
+#: crates/ui-egui/src/shortcuts.rs:538
+msgid "3D Perspective"
+msgstr "Перспектива"
+
+#: crates/ui-egui/src/editor/sketch.rs:1049
+msgid "A filled region takes up to {} loops of up to {} points each: draw fewer, or with fewer arcs."
+msgstr "В области заливки допускается до {} контуров, в каждом до {} точек. Уменьшите число контуров или дуг."
+
+#: crates/ui-egui/src/browser_org.rs:191
+msgid "A scheme of its own, grouped as the one in force is to begin with."
+msgstr "Создать схему на основе текущей группировки."
+
+#: crates/ui-egui/src/editor/document.rs:758
+msgid "A title block is two-dimensional: draw it with Symbolic Line, Text, Label and Filled Region."
+msgstr "Основная надпись двумерна. Используйте условные линии, текст, метки и области заливки."
+
+#: crates/ui-egui/src/browser_org.rs:249
+msgid "Add a Level"
+msgstr "Добавить уровень"
+
+#: crates/core/src/title_starters.rs:76
+msgid "Address"
+msgstr "Адрес"
+
+#: crates/ui-egui/src/editor/document.rs:760
+msgid "An annotation family is two-dimensional: draw it with Symbolic Line, Text and Filled Region."
+msgstr "Семейство аннотаций двумерно. Используйте условные линии, текст и области заливки."
+
+#: crates/ui-egui/src/lib.rs:6720
+msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, halftone, and the Asset Manager"
+msgstr "Настройки аннотаций, толщины, стилей и образцов линий, штриховок и полутонов. Доступ к диспетчеру ресурсов"
+
+#: crates/core/src/title_starters.rs:45
+#: crates/core/src/title_starters.rs:126
+msgid "Approved by"
+msgstr "Утвердил"
+
+#: crates/ui-egui/src/editor/document.rs:869
+#: crates/ui-egui/src/editor/document.rs:911
+msgid "Arc"
+msgstr "Дуга"
+
+#: crates/ui-egui/src/editor/document.rs:868
+msgid "Arc: click its start and its end, then a point the arc passes through"
+msgstr "Укажите начало и конец дуги, затем точку на ней"
+
+#: crates/ui-egui/src/editor/views.rs:1108
+msgid "Arc: click the third point off the line through the first two"
+msgstr "Дуга: укажите третью точку вне прямой, проходящей через первые две точки"
+
+#: crates/ui-egui/src/notes.rs:614
+msgid "Border Line Weight"
+msgstr "Толщина линии рамки"
+
+#: crates/core/src/commands.rs:1240
+msgid "Browser Folder"
+msgstr "Папка диспетчера проекта"
+
+#: crates/core/src/commands.rs:1215
+#: crates/ui-egui/src/browser_org.rs:106
+msgid "Browser Organization"
+msgstr "Организация диспетчера проекта"
+
+#: crates/core/src/commands.rs:1228
+msgid "Browser Organization Scheme"
+msgstr "Схема организации диспетчера проекта"
+
+#: crates/ui-egui/src/browser.rs:2132
+msgid "Browser Organization…"
+msgstr "Организация диспетчера проекта…"
+
+#: crates/ui-egui/src/browser_org.rs:110
+msgid "By parameters"
+msgstr "По параметрам"
+
+#: crates/core/src/title_starters.rs:65
+#: crates/core/src/title_starters.rs:85
+#: crates/core/src/title_starters.rs:126
+msgid "Checked by"
+msgstr "Проверил"
+
+#: crates/core/src/title_starters.rs:35
+#: crates/core/src/title_starters.rs:57
+#: crates/core/src/title_starters.rs:75
+msgid "Client"
+msgstr "Заказчик"
+
+#: crates/ui-egui/src/archicad.rs:379
+msgid "Create a section or elevation first."
+msgstr "Сначала создайте разрез или фасад."
+
+#: crates/ui-egui/src/archicad.rs:380
+msgid "Create a sheet first."
+msgstr "Сначала создайте лист."
+
+#: crates/core/src/title_starters.rs:44
+msgid "Created by"
+msgstr "Автор"
+
+#: crates/ui-egui/src/properties.rs:3745
+msgid "Custom ({} × {} mm)"
+msgstr "Пользовательский ({} × {} мм)"
+
+#: crates/ui-egui/src/properties.rs:3741
+msgid "Custom…"
+msgstr "Задать…"
+
+#: crates/ui-egui/src/browser_org.rs:49
+msgid "Default (by type)"
+msgstr "По умолчанию (по типу)"
+
+#: crates/ui-egui/src/browser_org.rs:48
+msgid "Default (one list)"
+msgstr "По умолчанию (единый список)"
+
+#: crates/core/src/family/title_block.rs:276
+#: crates/ui-egui/src/select_title_block.rs:62
+msgid "Default Title Block"
+msgstr "Основная надпись по умолчанию"
+
+#: crates/ui-egui/src/archicad.rs:65
+#: crates/ui-egui/src/archicad.rs:288
+msgid "Design"
+msgstr "Конструирование"
+
+#: crates/ui-egui/src/archicad.rs:252
+msgid "Drag a rectangle to select elements in the plan"
+msgstr "Обведите элементы на плане прямоугольной рамкой"
+
+#: crates/core/src/title_starters.rs:64
+#: crates/core/src/title_starters.rs:84
+msgid "Drawn by"
+msgstr "Разработал"
+
+#: crates/ui-egui/src/browser_org.rs:111
+msgid "Each tree grouped by a scheme of its own, as Revit does."
+msgstr "Для каждого дерева задаётся своя схема группировки, как в Revit."
+
+#: crates/ui-egui/src/shortcuts.rs:543
+msgid "Element Settings"
+msgstr "Параметры элемента"
+
+#: crates/ui-egui/src/editor.rs:1600
+msgid "Fill Type"
+msgstr "Тип заливки"
+
+#: crates/ui-egui/src/editor/document.rs:889
+msgid "Filled Region: click its ring's corners, then its first corner again or Enter"
+msgstr "Область заливки. Укажите вершины контура и щёлкните первую точку или нажмите Enter."
+
+#: crates/ui-egui/src/browser_org.rs:237
+msgid "First characters"
+msgstr "Первые символы"
+
+#: crates/ui-egui/src/browser_org.rs:114
+msgid "Folders you make, nest and drag views, sheets and schedules into, as Archicad does."
+msgstr "Создавайте папки, вкладывайте их друг в друга и перетаскивайте в них виды, листы и спецификации, как в Archicad."
+
+#: crates/ui-egui/src/shortcuts.rs:537
+msgid "Go Down One Story"
+msgstr "На этаж ниже"
+
+#: crates/ui-egui/src/shortcuts.rs:536
+msgid "Go Up One Story"
+msgstr "На этаж выше"
+
+#: crates/ui-egui/src/browser_org.rs:228
+msgid "Group by"
+msgstr "Группировать по"
+
+#: crates/ui-egui/src/browser_org.rs:214
+msgid "Grouped by type, as the browser always has."
+msgstr "Стандартная группировка по типу."
+
+#: crates/ui-egui/src/archicad.rs:101
+msgid "Help"
+msgstr "Помощь"
+
+#: crates/ui-egui/src/browser_org.rs:108
+msgid "How the Project Browser organizes views, sheets and schedules."
+msgstr "Настройка группировки видов, листов и спецификаций в диспетчере проекта."
+
+#: crates/ui-egui/src/shortcuts.rs:533
+msgid "Last 3D View"
+msgstr "Последний 3D-вид"
+
+#: crates/ui-egui/src/shortcuts.rs:532
+msgid "Last Floor Plan"
+msgstr "Последний план этажа"
+
+#: crates/ui-egui/src/shortcuts.rs:534
+msgid "Last Section"
+msgstr "Последний разрез"
+
+#: crates/ui-egui/src/shortcuts.rs:535
+msgid "Last Sheet"
+msgstr "Последний лист"
+
+#: crates/ui-egui/src/notes.rs:617
+msgid "Leader/Border Offset"
+msgstr "Отступ выноски/рамки"
+
+#: crates/ui-egui/src/editor/document.rs:864
+msgid "Line: click its points in the plan; Enter or a double-click closes it"
+msgstr "Линия. Укажите точки на плане. Enter или двойной щелчок замыкает контур."
+
+#: crates/ui-egui/src/browser_org.rs:112
+msgid "Manual folders"
+msgstr "Папки вручную"
+
+#: crates/ui-egui/src/archicad.rs:220
+msgid "Marquee"
+msgstr "Бегущая рамка"
+
+#: crates/ui-egui/src/editor/document.rs:898
+msgid "Masking Region: a filled region that hides the model under it"
+msgstr "Область заливки, скрывающая модель под ней"
+
+#: crates/ui-egui/src/shortcuts.rs:541
+msgid "Mirror About Line"
+msgstr "Зеркально отразить относительно оси"
+
+#: crates/ui-egui/src/shortcuts.rs:542
+msgid "Mirror a Copy"
+msgstr "Зеркально отразить копию"
+
+#: crates/core/src/commands.rs:1251
+msgid "Move to Folder"
+msgstr "Переместить в папку"
+
+#: crates/ui-egui/src/browser.rs:982
+#: crates/ui-egui/src/browser_org.rs:73
+msgid "New Folder"
+msgstr "Новая папка"
+
+#: crates/ui-egui/src/editor/options.rs:137
+msgid "On: 1 × 1 at 1:100 becomes 100 × 100 in the model. Off: it stays 1 × 1 in the model."
+msgstr "При включении размер 1 × 1 в масштабе 1:100 соответствует 100 × 100 в модели. При отключении он остаётся 1 × 1."
+
+#: crates/ui-egui/src/lib.rs:6047
+msgid "Open a plan to sketch a property line in."
+msgstr "Откройте план для построения границы участка."
+
+#: crates/ui-egui/src/browser.rs:922
+msgid "Open or close {}"
+msgstr "Развернуть или свернуть «{}»"
+
+#: crates/ui-egui/src/archicad.rs:67
+msgid "Options"
+msgstr "Параметры"
+
+#: crates/core/src/title_starters.rs:36
+msgid "Organization"
+msgstr "Организация"
+
+#: crates/ui-egui/src/browser_org.rs:123
+msgid "Organizing by parameters takes every folder away: the organization is reset to the default."
+msgstr "При переходе к группировке по параметрам все папки будут удалены, а группировка вернётся к настройкам по умолчанию."
+
+#: crates/ui-egui/src/lib.rs:8247
+msgid "Pick a wall face, centre line or end, a door, a window, a grid, or an endpoint to measure from."
+msgstr "Для начала измерения выберите грань, ось или торец стены, дверь, окно, координационную ось или конечную точку."
+
+#: crates/ui-egui/src/archicad.rs:220
+msgid "Pointer"
+msgstr "Указатель"
+
+#: crates/core/src/title_starters.rs:56
+msgid "Project no."
+msgstr "Номер проекта"
+
+#: crates/ui-egui/src/browser_org.rs:241
+msgid "Remove the Level"
+msgstr "Удалить уровень"
+
+#: crates/ui-egui/src/curtain.rs:672
+msgid "Replace with Wall"
+msgstr "Заменить стеной"
+
+#: crates/core/src/title_starters.rs:43
+#: crates/core/src/title_starters.rs:67
+#: crates/core/src/title_starters.rs:83
+msgid "Rev."
+msgstr "Изм."
+
+#: crates/ui-egui/src/shortcuts.rs:540
+msgid "Rotate a Copy"
+msgstr "Повернуть копию"
+
+#: crates/ui-egui/src/browser_org.rs:181
+msgid "Scheme"
+msgstr "Схема"
+
+#: crates/ui-egui/src/browser.rs:640
+msgid "Search Project Map…"
+msgstr "Поиск по карте проекта…"
+
+#: crates/ui-egui/src/properties.rs:4876
+msgid "Select Title Block…"
+msgstr "Выбрать основную надпись…"
+
+#: crates/ui-egui/src/properties.rs:4880
+msgid "Select the title block: its own parameters and Edit Family"
+msgstr "Выбрать основную надпись для доступа к её параметрам и команде «Изменить семейство»"
+
+#: crates/ui-egui/src/select_title_block.rs:57
+msgid "Select titleblocks:"
+msgstr "Выберите основные надписи:"
+
+#: crates/core/src/browser.rs:140
+msgid "Sheet Size"
+msgstr "Формат листа"
+
+#: crates/core/src/title_starters.rs:68
+msgid "Sheet no."
+msgstr "Номер листа"
+
+#: crates/core/src/title_starters.rs:60
+msgid "Sheet title"
+msgstr "Название листа"
+
+#: crates/ui-egui/src/browser_org.rs:213
+msgid "Sheets are listed by number."
+msgstr "Листы упорядочены по номеру."
+
+#: crates/ui-egui/src/notes.rs:615
+msgid "Show Border"
+msgstr "Показать рамку"
+
+#: crates/ui-egui/src/properties.rs:3767
+#: crates/ui-egui/src/properties.rs:3784
+msgid "Size is {} to {} mm"
+msgstr "Размер от {} до {} мм"
+
+#: crates/ui-egui/src/browser.rs:1603
+msgid "Stories"
+msgstr "Этажи"
+
+#: crates/ui-egui/src/editor.rs:1604
+msgid "Symbol Fill Type"
+msgstr "Тип заливки обозначения"
+
+#: crates/ui-egui/src/editor.rs:1729
+msgid "Symbol Wrap Width"
+msgstr "Ширина переноса текста обозначения"
+
+#: crates/ui-egui/src/editor/document.rs:908
+msgid "Symbolic Line: a line or an arc the family's plans draw, not part of its forms (a door's swing)"
+msgstr "Линия или дуга на плане семейства, например дуга открывания двери. В геометрию формы не входит"
+
+#: crates/ui-egui/src/standards.rs:674
+msgid "The built-in title box"
+msgstr "Встроенная основная надпись"
+
+#: crates/core/src/codes.rs:653
+msgid "The flow method, the maximum speed, the minimum pressure at a fixture, and the equivalent lengths of pipes and fittings."
+msgstr "Метод расчёта расхода, предельная скорость, минимальное давление у прибора и эквивалентные длины труб и фитингов."
+
+#: crates/ui-egui/src/browser_org.rs:129
+msgid "The groups below become folders, to rename, nest and fill by dragging. New views go at the top."
+msgstr "Группы ниже станут папками. Их можно переименовывать, вкладывать друг в друга и наполнять перетаскиванием. Новые виды появятся в корне дерева."
+
+#: crates/ui-egui/src/editor/edit_label.rs:328
+msgid "The project has no parameters: make them in Manage > Project Parameters."
+msgstr "В проекте нет параметров. Создайте их в меню «Управление → Параметры проекта»."
+
+#: crates/ui-egui/src/browser_org.rs:228
+msgid "Then by"
+msgstr "Затем по"
+
+#: crates/ui-egui/src/settings.rs:760
+msgid "Toolbox on the left, Navigator above Properties on the right"
+msgstr "Панель инструментов слева, Навигатор над палитрой свойств справа"
+
+#: crates/ui-egui/src/settings.rs:779
+msgid "Toolbox, Info Box and Navigator. Unmodified default shortcuts follow this profile."
+msgstr "Панель инструментов, информационное табло и Навигатор. Если вы не меняли стандартные сочетания клавиш, включатся сочетания Archicad."
+
+#: crates/ui-egui/src/editor/document.rs:1084
+msgid "Trim/Extend to Corner works on a sketch's lines: edit a form's sketch (double-click the form) first."
+msgstr "Команда работает с линиями эскиза. Дважды щёлкните по форме для редактирования её эскиза."
+
+#: crates/ui-egui/src/browser.rs:881
+msgid "Views on {}"
+msgstr "Виды на листе «{}»"
+
+#: crates/ui-egui/src/editor/document.rs:787
+msgid "Void Forms: a void extrusion, blend, revolve, sweep or swept blend, sketched as a solid one is, which cuts the solids before it"
+msgstr "Полые формы вырезают объём из ранее созданных тел. Используйте выдавливание, переход, вращение, сдвиг или переход по траектории так же, как для тел"
+
+#: crates/ui-egui/src/editor.rs:1728
+msgid "Wrap Width"
+msgstr "Ширина переноса текста"
+
+#: crates/core/src/library.rs:143
+msgid "browser organization"
+msgstr "организация диспетчера проекта"
+
+#: crates/ui-egui/src/lib.rs:3152
+msgid "open a sheet to drop a view or a schedule on it"
+msgstr "откройте лист, чтобы перетащить на него вид или спецификацию"
+
+#: crates/ui-egui/src/browser_org.rs:196
+msgid "{} scheme"
+msgstr "Схема «{}»"
+
+#: crates/ui-egui/src/editor/modify.rs:609
+msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
+msgstr "Команда «{}» работает с линиями эскиза. Дважды щёлкните по форме для редактирования эскиза."
+
+#: crates/ui-egui/src/archicad.rs:66
+msgctxt "menu"
+msgid "Document"
+msgstr "Документ"
+
+#: crates/ui-egui/src/archicad.rs:63
+msgctxt "menu"
+msgid "Edit"
+msgstr "Редактор"
+
 #: crates/ui-egui/src/notes.rs:614
 #~ msgid "Border Line Weight"
 #~ msgstr "Толщина линии рамки"

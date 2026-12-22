@@ -118,6 +118,7 @@ pub struct Settings {
     pub language: Lang,
     pub ribbon_minimized: bool,
     pub docking: Docking,
+    pub other_dock: Option<Docking>,
     pub autosave_minutes: u32,
     /// Draw the 3D view on the graphics card, when there is one.
     pub gpu_3d: bool,
@@ -245,6 +246,9 @@ impl Settings {
         settings["select_by_face"] = Value::Bool(self.select_by_face);
         settings["drag_on_selection"] = Value::Bool(self.drag_on_selection);
         settings["select_pinned"] = Value::Bool(self.select_pinned);
+        if let Some(other) = &self.other_dock {
+            settings["alternate_palettes"] = other.to_json(&Palette::known());
+        }
         settings
     }
 
@@ -279,8 +283,13 @@ impl Settings {
             presets: if v["presets"].is_array() { presets_from_json(&v["presets"]) } else { base.presets },
             language: v["language"].as_str().and_then(Lang::from_code).unwrap_or(base.language),
             ribbon_minimized: v["ribbon_minimized"].as_bool().unwrap_or(base.ribbon_minimized),
+            other_dock: v["alternate_palettes"]
+                .is_object()
+                .then(|| Docking::from_json(&v["alternate_palettes"], Policy::Live, &Palette::known())),
             docking: if v["palettes"].is_object() {
                 Docking::from_json(&v["palettes"], Policy::Live, &Palette::known())
+            } else if v["profile"] == "archicad" {
+                Docking::archicad()
             } else {
                 base.docking
             },
@@ -312,7 +321,11 @@ impl Settings {
             view_name: v["view_name"].as_bool().unwrap_or(base.view_name),
             orbit_modifier: v["orbit_modifier"].as_str().and_then(crate::orbit::OrbitModifier::from_key).unwrap_or(base.orbit_modifier),
             show_units: v["show_units"].as_bool().unwrap_or(base.show_units),
-            shortcuts: shortcuts_from(&v["shortcuts"], base.shortcuts),
+            shortcuts: if v["profile"] == "archicad" && !v["shortcuts"].is_object() {
+                crate::shortcuts::Config::defaults(crate::shortcuts::Profile::Archicad)
+            } else {
+                shortcuts_from(&v["shortcuts"], base.shortcuts)
+            },
             system_title_bar: v["system_title_bar"].as_bool().unwrap_or(base.system_title_bar),
             agents_listen: v["agents"]["listen"].as_bool().unwrap_or(base.agents_listen),
             agents_port: v["agents"]["port"].as_u64().and_then(|p| u16::try_from(p).ok()).unwrap_or(base.agents_port),
@@ -564,6 +577,7 @@ impl BimApp {
         (self.show_origin, self.show_view_name) = (kept.origin_marker, kept.view_name);
         self.orbit_modifier = kept.orbit_modifier;
         self.show_units = kept.show_units;
+        self.ac.other_dock = kept.other_dock.clone();
         self.shortcuts = crate::shortcuts::Shortcuts::from_config(&kept.shortcuts);
         self.shortcut_presets = kept.shortcuts.presets.clone();
         self.active_shortcut_preset = kept.shortcuts.active_preset.clone();
@@ -621,6 +635,7 @@ impl BimApp {
             language: self.lang,
             ribbon_minimized: self.ribbon_min,
             docking: self.docking.clone(),
+            other_dock: self.ac.other_dock.clone(),
             autosave_minutes: self.autosave.interval_minutes,
             gpu_3d: self.card.wanted,
             frame_limit: self.frame_limit,
@@ -761,6 +776,7 @@ impl BimApp {
                 msg!("The tools on the left, the Inspector over the Navigator on the right, every panel and tool shown again, as at first"),
                 Docking::default(),
             ),
+            Profile::Archicad => (msg!("Toolbox on the left, Navigator above Properties on the right"), Docking::archicad()),
             Profile::Rev => {
                 (msg!("Properties over the Project Browser on the left, every panel and tool shown again, as at first"), Docking::revit())
             }
@@ -779,8 +795,11 @@ impl BimApp {
             for (profile, tip) in [
                 (Profile::BimCraft, msg!("BIMCraft's own: the tools in a palette, the Inspector and the Navigator on the right")),
                 (Profile::Rev, msg!("The ribbon over the view, Properties and the Project Browser on the left")),
+                (Profile::Archicad, msg!("Toolbox, Info Box and Navigator. Unmodified default shortcuts follow this profile.")),
             ] {
-                ui.radio_value(&mut self.profile, profile, profile.name()).on_hover_text(t(tip));
+                if ui.radio(self.profile == profile, profile.name()).on_hover_text(t(tip)).clicked() {
+                    self.change_profile(profile);
+                }
             }
         });
         heading(ui, msg!("Presets"));

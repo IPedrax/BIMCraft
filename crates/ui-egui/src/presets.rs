@@ -154,6 +154,7 @@ impl Preset {
         self.docking = match profile {
             Profile::BimCraft => Docking::default(),
             Profile::Rev => Docking::revit(),
+            Profile::Archicad => Docking::archicad(),
         };
         self.panels_hidden.clear();
         self.hidden.clear();
@@ -208,7 +209,7 @@ impl BimApp {
     /// the scale and the layout.
     pub(crate) fn apply_preset(&mut self, p: &Preset) {
         if let Some(profile) = p.profile {
-            self.profile = profile;
+            self.change_profile(profile);
         }
         self.docking = p.docking.clone();
         self.panels_hidden = p.panels_hidden.clone();
