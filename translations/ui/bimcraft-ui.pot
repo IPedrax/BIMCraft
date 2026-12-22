@@ -12608,7 +12608,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:8703
 #: crates/ui-egui/src/materials.rs:48
 #: crates/ui-egui/src/orbit/sweep_edit.rs:451
-#: crates/ui-egui/src/orbit/sweeps.rs:167
+#: crates/ui-egui/src/orbit/sweeps.rs:161
 #: crates/ui-rune/src/discipline/curtain.rs:79
 msgid "Horizontal"
 msgstr ""
@@ -14995,7 +14995,7 @@ msgstr ""
 msgid "Load into Project: the project takes the family as it is here, and the family stays open"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweeps.rs:122
+#: crates/ui-egui/src/orbit/sweeps.rs:116
 msgid "Load or make a profile family first (Family Editor, category Profile)."
 msgstr ""
 
@@ -20302,7 +20302,7 @@ msgstr ""
 msgid "Placement {} - {}"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweeps.rs:166
+#: crates/ui-egui/src/orbit/sweeps.rs:160
 msgid "Placement:"
 msgstr ""
 
@@ -20610,7 +20610,7 @@ msgid "Point to a wall or a line: the offset goes to the cursor's side. Click to
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:9088
-#: crates/ui-egui/src/orbit/sweeps.rs:130
+#: crates/ui-egui/src/orbit/sweeps.rs:124
 msgid "Point to a wall: the sweep follows the cursor on the face it is on, halftone. Click to place it; Esc ends."
 msgstr ""
 
@@ -20971,7 +20971,7 @@ msgstr ""
 msgid "Profile 2: sketch the profile at the path's end, square to it"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweeps.rs:152
+#: crates/ui-egui/src/orbit/sweeps.rs:146
 msgid "Profile:"
 msgstr ""
 
@@ -30447,7 +30447,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:8704
 #: crates/ui-egui/src/materials.rs:49
 #: crates/ui-egui/src/orbit/sweep_edit.rs:455
-#: crates/ui-egui/src/orbit/sweeps.rs:170
+#: crates/ui-egui/src/orbit/sweeps.rs:164
 #: crates/ui-rune/src/discipline/curtain.rs:78
 msgid "Vertical"
 msgstr ""
@@ -32705,7 +32705,7 @@ msgstr ""
 msgid "none for this code"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweeps.rs:153
+#: crates/ui-egui/src/orbit/sweeps.rs:147
 msgid "none in the project"
 msgstr ""
 
