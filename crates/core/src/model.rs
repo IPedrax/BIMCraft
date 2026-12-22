@@ -16135,7 +16135,7 @@ impl Model {
                         ) => {}
                         Some(other) => {
                             return Err(format!(
-                                "{who}: {} {} is no host for bars; a beam, a column, a footing or a floor is",
+                                "{who}: {} {} is no host for bars; a beam, a column, a footing, a strip footing or a floor is",
                                 other.category(),
                                 self.shown(h)
                             ));

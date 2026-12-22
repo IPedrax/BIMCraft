@@ -39134,6 +39134,34 @@ msgstr ""
 msgid "{} are not over the terrain: they stand at the level"
 msgstr "{} staan niet op het terrein: ze staan op het niveau"
 
+#: crates/ui-egui/src/reinforce.rs:175
+#: crates/ui-rune/src/messages.rs:35
+msgid "Arm (diameters)"
+msgstr ""
+
+#: crates/ui-egui/src/reinforce.rs:161
+msgid "Bars across"
+msgstr ""
+
+#: crates/ui-egui/src/reinforce.rs:168
+msgid "Bars along"
+msgstr ""
+
+#: crates/ui-egui/src/reinforce.rs:175
+#: crates/ui-rune/src/messages.rs:95
+msgid "Corners"
+msgstr ""
+
+#: crates/ui-egui/src/reinforce.rs:446
+#: crates/ui-rune/src/discipline/reinforce.rs:267
+msgid "Select a beam, a column, a footing, a strip footing or a floor to reinforce first."
+msgstr ""
+
+#: crates/ui-egui/src/reinforce.rs:454
+#: crates/ui-rune/src/discipline/reinforce.rs:271
+msgid "Select elements of one kind: all beams, all columns, all footings, all strip footings or all floors."
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 in (19,05 mm) bindmarge"

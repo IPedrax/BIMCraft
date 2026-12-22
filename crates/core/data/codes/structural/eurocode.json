@@ -229,6 +229,9 @@
     "spacing_thickness": 3.0,
     "spacing_max": 400.0
    },
+   "footing": {
+    "bar_dia_min": 8.0
+   },
    "bond": {
     "surface": {
      "ribbed": 2.25
@@ -312,6 +315,8 @@
     "column_ratio": "9.5.2",
     "column_stirrup": "9.5.3",
     "floor": "9.3.1.1",
+    "footing": "9.8.2.1",
+    "footing_anchorage": "9.8.2.2",
     "spacing": "8.2",
     "anchorage": "8.4.4",
     "lap": "8.7.3",
@@ -344,6 +349,10 @@
   "concrete.floor": {
    "doc": "en1992",
    "item": "9.3.1.1"
+  },
+  "concrete.footing": {
+   "doc": "en1992",
+   "item": "9.8.2.1 (1): the main bars of a footing under columns or walls anchored by 8.4 and 8.5, φmin = 8 mm (recommended); 9.8.2.2 (anchorage from the soil's pressure) needs loads and isn't a number here"
   },
   "concrete.items": "The clause each check cites in its notes",
   "concrete.bond": {

@@ -1,4 +1,4 @@
-//! Structure > Reinforce (RF) as a discipline dialog: arms the selected beam, column, footing or floor by the `reinforce` command. The engineer types how
+//! Structure > Reinforce (RF) as a discipline dialog: arms the selected beam, column, footing, strip footing or floor by the `reinforce` command. The engineer types how
 //! many bars, how thick and how far apart; the dialog builds the command's parameters from the fields that are filled and the command
 //! checks them, so a refusal is the command's words, said inside the dialog. Presets save and load the fields for a kind of host. The groups
 //! of fields for each kind are the removed egui dialog's, kept here as data.
@@ -135,6 +135,18 @@ const FOOTING: &[Group] = &[
     },
     Group { name: "Ends turned up", fields: &[field("mesh.hook", "Hook", Read::Length)] },
 ];
+const STRIP_FOOTING: &[Group] = &[
+    Group {
+        name: "Bars across",
+        fields: &[field("transverse.diameter", "Diameter", Read::Diameter), field("transverse.spacing", "Spacing", Read::Length)],
+    },
+    Group {
+        name: "Bars along",
+        fields: &[field("longitudinal.diameter", "Diameter", Read::Diameter), field("longitudinal.spacing", "Spacing", Read::Length)],
+    },
+    Group { name: "Ends turned up", fields: &[field("hook", "Hook", Read::Length)] },
+    Group { name: "Corners", fields: &[field("corner_arm.diameters", "Arm (diameters)", Read::Number)] },
+];
 const FLOOR: &[Group] = &[
     Group { name: "Bottom ends turned up", fields: &[field("bottom.hook", "Hook", Read::Length)] },
     Group { name: "Top ends turned down", fields: &[field("top.hook", "Hook", Read::Length)] },
@@ -174,6 +186,7 @@ enum Form {
     Column,
     RoundColumn,
     Footing,
+    StripFooting,
     Floor,
 }
 
@@ -184,6 +197,7 @@ impl Form {
             Element::Column(_) | Element::StructuralColumn(_) if m.column_type(e).is_some_and(|t| t.round) => Some(Form::RoundColumn),
             Element::Column(_) | Element::StructuralColumn(_) => Some(Form::Column),
             Element::Footing(_) => Some(Form::Footing),
+            Element::StripFooting(_) => Some(Form::StripFooting),
             Element::Floor(_) => Some(Form::Floor),
             _ => None,
         }
@@ -195,6 +209,7 @@ impl Form {
             Form::Beam => "beam",
             Form::Column | Form::RoundColumn => "column",
             Form::Footing => "footing",
+            Form::StripFooting => "strip_footing",
             Form::Floor => "floor",
         }
     }
@@ -205,6 +220,7 @@ impl Form {
             Form::Column => COLUMN,
             Form::RoundColumn => ROUND_COLUMN,
             Form::Footing => FOOTING,
+            Form::StripFooting => STRIP_FOOTING,
             Form::Floor => FLOOR,
         }
     }
@@ -248,10 +264,12 @@ impl Reinforce {
         let picked: Vec<(Id, &'static str, Form)> =
             selection.iter().filter_map(|id| m.elements.get(*id).and_then(|e| Form::of(m, e).map(|f| (*id, e.category(), f)))).collect();
         let Some(&(_, category, form)) = picked.first().filter(|_| picked.len() == selection.len()) else {
-            return Err(t("Select a beam, a column, a footing or a floor to reinforce first.").to_string());
+            return Err(t("Select a beam, a column, a footing, a strip footing or a floor to reinforce first.").to_string());
         };
         if picked.iter().any(|(_, _, f)| *f != form) {
-            return Err(t("Select elements of one kind: all beams, all columns, all footings or all floors.").to_string());
+            return Err(
+                t("Select elements of one kind: all beams, all columns, all footings, all strip footings or all floors.").to_string()
+            );
         }
         let guids: std::collections::BTreeSet<_> = picked.iter().map(|(id, _, _)| m.guid(*id)).collect();
         let made = m
