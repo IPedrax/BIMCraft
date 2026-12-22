@@ -3,8 +3,9 @@
 //! is followed through each void's closed mesh; where the line is inside, the void cuts the sweep. A void on the wall's
 //! other face never reaches the line, so it leaves the sweep whole.
 
-use super::{Element, Id, Index, Model, Wall};
+use super::{Element, Id, Index, Model, P2, Wall};
 use crate::view3d::P3;
+use crate::walls::Axis;
 
 /// How far inside the face the origin line is followed, mm: a void that stops at the face still cuts, one that stops short
 /// of it (a niche on the other face) doesn't.
@@ -28,19 +29,35 @@ pub(in crate::walls) struct Cuts {
 pub(super) struct Opened {
     pub(super) hole: super::super::Hole,
     pub(super) door: bool,
-    /// Its family's own voids cut the wall in place of the hole's rectangle.
-    pub(super) voided: bool,
+    /// Where its family's own voids, which cut the wall in place of the hole's rectangle, begin over its middle: none where it
+    /// has no voids. A door's may start over its bottom, a threshold left under them.
+    pub(super) voided: Option<f64>,
 }
 
 impl Cuts {
     pub(in crate::walls) fn of(m: &Model, id: Id, w: &Wall, index: Option<&Index>) -> Self {
+        let axis = Axis::of(w);
         let mut voids = Vec::new();
         let mut holes = Vec::new();
         for e in super::super::openings_of(m, id, index) {
             let (Element::Door(o) | Element::Window(o)) = e else { continue };
             let Some(hole) = super::super::hole(m, w, e, o) else { continue };
             let own = m.opening_voids(e);
-            holes.push(Opened { hole, door: matches!(e, Element::Door(_)), voided: !own.is_empty() });
+            let voided = (!own.is_empty()).then(|| {
+                let s = (hole.s0 + hole.s1) / 2.0;
+                let (mid, u) = (axis.at(s, 0.0), axis.tangent(s));
+                own.iter()
+                    .filter(|v| {
+                        let along = |q: &P3| (P2(q[0], q[1]) - mid).dot(u);
+                        v.iter().flatten().any(|q| along(q) < 0.0) && v.iter().flatten().any(|q| along(q) > 0.0)
+                    })
+                    .flatten()
+                    .flatten()
+                    .map(|q| q[2])
+                    .fold(None, |lo: Option<f64>, z| Some(lo.map_or(z, |lo| lo.min(z))))
+                    .unwrap_or(hole.bottom)
+            });
+            holes.push(Opened { hole, door: matches!(e, Element::Door(_)), voided });
             voids.extend(own);
         }
         voids.extend(m.hosted_voids(id).into_iter().flat_map(|(_, v)| v));

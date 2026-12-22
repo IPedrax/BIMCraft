@@ -1315,25 +1315,43 @@ fn a_void_cut_into_the_wall_with_cut_geometry_cuts_its_sweep() {
     assert!(gaps_at(&mut s, w, 1600.0, "interior").is_empty(), "over the void");
 }
 
-#[test]
-fn a_door_with_its_own_void_still_stops_a_baseboard_under_its_raised_sill() {
-    let (mut s, w) = one_wall();
+/// A door family 900 wide whose own void starts `from` over its bottom, with a threshold under it.
+fn voided_door(s: &mut Session, name: &str, from: f64) {
     run(
-        &mut s,
+        s,
         "family",
-        json!({"name": "Voided Door", "category": "door", "types": {"A": {}},
+        json!({"name": name, "category": "door", "types": {"A": {}},
         "parameters": [{"name": "Width", "value": 900}, {"name": "Height", "value": 2100}],
         "forms": [
-            {"void": true, "plane": "xz", "profile": [[-450, 0], [450, 0], [450, 2100], [-450, 2100]], "from": -200, "to": 200},
+            {"void": true, "plane": "xz", "profile": [[-450, from], [450, from], [450, 2100], [-450, 2100]], "from": -200, "to": 200},
             {"profile": [[-450, -20], [450, -20], [450, 20], [-450, 20]], "from": 0, "to": 40, "material": ""}
         ]}),
     );
-    run(&mut s, "door", json!({"wall": w, "offset": 2500, "sill": 150, "family": "Voided Door"}));
-    for height in [0.0, 1000.0] {
-        let g = gaps_at(&mut s, w, height, "exterior");
-        assert!(g.len() == 1 && (g[0].0 - 2050.0).abs() < 2.0 && (g[0].1 - 2950.0).abs() < 2.0, "at {height}: {g:?}");
+}
+
+#[test]
+fn a_door_with_its_own_void_still_stops_a_baseboard_under_a_raised_sill_or_a_raised_void() {
+    for (sill, from) in [(150, 0.0), (0, 20.0), (0, 180.0), (150, 60.0)] {
+        let (mut s, w) = one_wall();
+        voided_door(&mut s, "Voided Door", from);
+        run(&mut s, "door", json!({"wall": w, "offset": 2500, "sill": sill, "family": "Voided Door"}));
+        for height in [0.0, 10.0, 100.0, 1000.0] {
+            let g = gaps_at(&mut s, w, height, "exterior");
+            let whole = g.len() == 1 && (g[0].0 - 2050.0).abs() < 2.0 && (g[0].1 - 2950.0).abs() < 2.0;
+            assert!(whole, "sill {sill}, void from {from}, at {height}: {g:?}");
+        }
+        assert!(gaps_at(&mut s, w, 2400.0, "exterior").is_empty(), "over its head");
+        // One hanging from its origin right where the void begins falls between neither.
+        let begins = f64::from(sill) + from;
+        if begins > 0.0 {
+            slab_profile(&mut s, "Hung", -10.0, 0.0);
+            for height in [begins - 0.1, begins, begins + 0.1] {
+                run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Hung", "type": "A", "height": height}));
+                assert_eq!(gaps_along_x(&s, w).len(), 1, "sill {sill}, void from {from}, hung at {height}");
+                run(&mut s, "wall_sweep_remove", json!({"wall": w, "sweep": 0}));
+            }
+        }
     }
-    assert!(gaps_at(&mut s, w, 2400.0, "exterior").is_empty(), "over its head");
 }
 
 #[test]
