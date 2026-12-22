@@ -227,7 +227,8 @@ fn every_family_builds_as_it_did_with_the_lists_empty() {
                     *tris = crate::csg::subtract(tris, void, &mut cuts).unwrap();
                 }
             }
-            let got = f.pieces(&values).map(|p| p.into_iter().map(|p| p.tris).collect::<Vec<_>>());
+            // By subtraction: a through-void drilled into a profile meshes its own way, tested in `family/drill_tests.rs`.
+            let got = crate::family::with_drill_budget(0, || f.pieces(&values)).map(|p| p.into_iter().map(|p| p.tris).collect::<Vec<_>>());
             let want: Vec<_> = want.into_iter().map(|(_, t)| t).filter(|t| !t.is_empty()).collect();
             assert_eq!(got.as_ref().ok(), Some(&want), "{name}: type {t}");
         }
