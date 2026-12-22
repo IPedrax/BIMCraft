@@ -30,7 +30,7 @@ msgstr "Goedgekeurd door"
 msgid "Area"
 msgstr "Oppervlakte"
 
-#: crates/core/src/commands/areas.rs:409
+#: crates/core/src/commands/areas.rs:456
 msgid "Area Plan"
 msgstr "Oppervlakteplan"
 
@@ -38,7 +38,7 @@ msgstr "Oppervlakteplan"
 msgid "Area Set"
 msgstr "Oppervlakteset"
 
-#: crates/core/src/commands/areas.rs:450
+#: crates/core/src/commands/areas.rs:497
 msgid "Area Summary"
 msgstr "Oppervlakteoverzicht"
 
