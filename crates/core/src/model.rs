@@ -274,6 +274,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 21 also: a component family's symbol may be a `fill` (filled solid or with a fill `pattern`), and any symbol may draw in a
 /// `color` of its own; a build that reads up to 20 would leave `color` out as a field it doesn't know, drawing the symbol in
 /// the element's colour, and refuse a component's fill. A file of 20 needs no step: it holds neither.
+/// 21 also: a family may define subcategories of its own (`subcategories`), merged into the project's (`subcategories`), and
+/// carry line patterns of its own (`line_patterns`), which its subcategories name; an object style may hold a `color` and a
+/// `pattern`, one of the project's line patterns by name. These fields default to empty or absent in a file of 20.
 /// 22: a sheet's title block is a title block family placed on it (an `annotation` of a family of the `title_block`
 /// category, at the paper's origin), and its paper that family type's; a sheet may hold values of project parameters
 /// (`params`), which may be for sheets and title blocks. The project's own title blocks (`title_blocks`), their project
@@ -6513,6 +6516,10 @@ pub struct Model {
     /// has set apart from what a project starts with ([`Model::object_style`]).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub object_styles: BTreeMap<String, crate::styles::ObjectStyle>,
+    /// The subcategories its families brought, each of a family's category (Lighting Fixtures > Lens): merged in when a
+    /// family is loaded or reloaded ([`Model::merge_subcategories`]), their styles among [`Model::object_styles`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub subcategories: Vec<crate::subcategory::Subcategory>,
     /// Its line patterns, by name: graphic segments along a centerline, mm on paper.
     #[serde(default = "lines::default_patterns")]
     pub line_patterns: BTreeMap<String, LinePattern>,
@@ -7000,7 +7007,10 @@ impl Model {
         }
         if object_styles {
             for (category, style) in &definition.object_styles {
-                self.object_styles.insert(category.clone(), *style);
+                // A line pattern the project hasn't got by name is drawn solid.
+                let mut style = style.clone();
+                style.pattern = style.pattern.filter(|p| self.line_patterns.contains_key(p));
+                self.object_styles.insert(category.clone(), style);
             }
         }
         // Under a built-in standard a family of the project's with a different definition is kept, and the heading that
@@ -7193,6 +7203,7 @@ impl Model {
             stair_rules: None,
             building_codes: Vec::new(),
             object_styles: BTreeMap::new(),
+            subcategories: Vec::new(),
             line_patterns: lines::patterns(language),
             line_styles: lines::styles(language),
             fill_patterns: fills::patterns(language),
@@ -7835,14 +7846,14 @@ impl Model {
     }
 
     /// Component `c`'s plan marks in the model: its family's symbols in its own axes, mirrored if it is, turned and moved to
-    /// where it stands, each with the colour its symbol gives it (none, the component's). A label is lettered upright in the
+    /// where it stands. Each mark keeps its symbol's subcategory and colour when given. A label is lettered upright in the
     /// family's axes, so it turns (and mirrors) with the component.
-    pub fn component_marks(&self, c: &Component) -> Vec<(crate::family::Mark, Option<[u8; 3]>)> {
+    pub fn component_marks(&self, c: &Component) -> Vec<crate::family::Tagged> {
         self.component_marks_at(c, None)
     }
 
     /// [`Model::component_marks`] that a plan at detail level `detail` draws ([`crate::family::Family::marks_in`]).
-    pub fn component_marks_in(&self, c: &Component, detail: crate::graphics::Detail) -> Vec<(crate::family::Mark, Option<[u8; 3]>)> {
+    pub fn component_marks_in(&self, c: &Component, detail: crate::graphics::Detail) -> Vec<crate::family::Tagged> {
         self.component_marks_at(c, Some(detail))
     }
 
@@ -7870,11 +7881,11 @@ impl Model {
         Some(marks.into_iter().map(|(k, sub, color)| (k.map(place), sub, color)).collect())
     }
 
-    fn component_marks_at(&self, c: &Component, detail: Option<crate::graphics::Detail>) -> Vec<(crate::family::Mark, Option<[u8; 3]>)> {
+    fn component_marks_at(&self, c: &Component, detail: Option<crate::graphics::Detail>) -> Vec<crate::family::Tagged> {
         let Some(f) = self.families.get(&c.family) else { return Vec::new() };
         // A plant's symbol is drawn in code: here with no GUID to vary it by, which reaches as far.
         if let Some(marks) = self.plant_marks(c, Guid::default()) {
-            return marks.into_iter().map(|(k, _, color)| (k, color)).collect();
+            return marks;
         }
         // Its own symbols, and those of the nested instances standing upright on its level planes.
         if f.symbols.is_empty() && f.nested_instances.is_empty() {
@@ -7901,7 +7912,7 @@ impl Model {
             let p = placed.place([q.0 + by.0, flip * (q.1 + by.1), 0.0]);
             P2(p[0], p[1])
         };
-        marks.iter().map(|(k, _, color)| (k.map(place), *color)).collect()
+        marks.iter().map(|(k, sub, color)| (k.map(place), *sub, *color)).collect()
     }
 
     /// Where component `c`'s plan symbols have their origin, when its Symbol Offset ([`crate::family::SYMBOL_OFFSET_X`]) moves
@@ -8766,7 +8777,7 @@ impl Model {
         // A file from before grid types holds none of the grid line patterns either: those its starter types draw in are
         // added. Its `grid_types` are filled from the starter set on reading, so it is the format that tells it apart. One
         // of the same name stays as it is.
-        if self.format < FORMAT {
+        if self.format < 21 {
             for (name, pattern) in crate::lines::grid_patterns(self.language) {
                 self.line_patterns.entry(name).or_insert(pattern);
             }
@@ -13369,6 +13380,14 @@ impl Model {
                 t.line_pattern = None;
             }
         }
+        for (n, st) in &mut self.object_styles {
+            if let Some(p) = &st.pattern
+                && !self.line_patterns.contains_key(p)
+            {
+                warnings.push(format!("object style `{n}`: line pattern `{p}` was replaced with {}", lines::SOLID));
+                st.pattern = None;
+            }
+        }
         warnings
     }
 
@@ -13499,9 +13518,12 @@ impl Model {
             }
         }
         self.codes.check()?;
+        self.check_subcategories()?;
         for (c, style) in &self.object_styles {
-            crate::styles::known_standard(c)?;
-            style.check(c)?;
+            if self.subcategory(c).is_none() {
+                crate::styles::known_standard(c)?;
+            }
+            style.check(c, &self.line_patterns)?;
         }
         for (n, p) in &self.line_patterns {
             if n.eq_ignore_ascii_case(lines::SOLID) {
@@ -16507,6 +16529,7 @@ impl Model {
             stair_rules: _,
             building_codes: _,
             object_styles,
+            subcategories,
             line_patterns,
             line_styles,
             fill_patterns,
@@ -16579,6 +16602,7 @@ impl Model {
             && *adopt_dimension_types == o.adopt_dimension_types
             && *codes == o.codes
             && *object_styles == o.object_styles
+            && *subcategories == o.subcategories
             && *line_patterns == o.line_patterns
             && *line_styles == o.line_styles
             && *fill_patterns == o.fill_patterns
