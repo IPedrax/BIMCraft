@@ -1061,6 +1061,8 @@ const OWN: &[(&str, usize, &[Own])] = &[
     ("mullion", 3, &[TYPE, LENGTH, HOST_WALL, COUNT]),
     // A roof's fascias (Revit's Roofs > Fascias), a row each.
     ("fascia", 4, &[TYPE, LENGTH, MARK, ("Roof", Kind::Number, From::Key("roof")), LEVEL, COUNT]),
+    // A roof's gutters (Revit's Roofs > Gutters), a row each.
+    ("gutter", 4, &[TYPE, LENGTH, MARK, ("Roof", Kind::Number, From::Key("roof")), LEVEL, COUNT]),
     (
         "floor",
         5,
@@ -1133,6 +1135,11 @@ const OWN: &[(&str, usize, &[Own])] = &[
             PHASE_DEMOLISHED,
             DESIGN_OPTION,
         ],
+    ),
+    (
+        "soffit",
+        5,
+        &[ID, TYPE, LEVEL, OFFSET, AREA, THICKNESS, OPENINGS_AREA, VOLUME, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION],
     ),
     (
         "toposolid",
@@ -1686,7 +1693,17 @@ pub fn built() -> Vec<&'static str> {
         .filter(|c| {
             !matches!(
                 *c,
-                "room" | "level" | "mass" | "massfloor" | "framingmember" | "wallsweep" | "fascia" | "propertyline" | "planting" | "sheet"
+                "room"
+                    | "level"
+                    | "mass"
+                    | "massfloor"
+                    | "framingmember"
+                    | "wallsweep"
+                    | "fascia"
+                    | "gutter"
+                    | "propertyline"
+                    | "planting"
+                    | "sheet"
             )
         })
         .collect()
@@ -1853,8 +1870,10 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
         return Err(format!("it lists {} categories; a schedule lists up to {MAX_FIELDS}", sc.categories.len()));
     }
     if !sc.categories.is_empty() {
-        let there: Vec<&str> =
-            categories().into_iter().filter(|c| !matches!(*c, "massfloor" | "framingmember" | "wallsweep" | "fascia" | "sheet")).collect();
+        let there: Vec<&str> = categories()
+            .into_iter()
+            .filter(|c| !matches!(*c, "massfloor" | "framingmember" | "wallsweep" | "fascia" | "gutter" | "sheet"))
+            .collect();
         if let Some(c) = sc.categories.iter().find(|c| !there.contains(&category(c).as_str())) {
             return Err(format!("`{c}` isn't a category a multi-category schedule lists; there are: {}", there.join(", ")));
         }
@@ -2557,6 +2576,7 @@ impl Row<'_> {
             "floor" | "hardscape" => m.types.floor.get(ty).map(|t| &t.layers),
             "roof" => m.types.roof.get(ty).map(|t| &t.layers),
             "ceiling" => m.types.ceiling.get(ty).map(|t| &t.layers),
+            "soffit" => m.types.soffit.get(ty).map(|t| &t.layers),
             "toposolid" => m.types.toposolid.get(ty).map(|t| &t.layers),
             _ => None,
         };
@@ -2605,6 +2625,9 @@ fn sources<'a>(m: &'a Model, sc: &Schedule, cat: &str) -> Vec<(Id, &'a Element, 
     }
     if cat == "fascia" {
         return fascias(m);
+    }
+    if cat == "gutter" {
+        return gutters(m);
     }
     if cat == "wallsweep" {
         return wall_sweeps(m);
@@ -2665,6 +2688,22 @@ fn fascias(m: &Model) -> Vec<(Id, &Element, Value)> {
         for (n, f) in r.fascias.iter().enumerate() {
             let json = serde_json::json!({
                 "id": f.id, "type": f.type_name, "length": crate::fascia::length(m, id, n), "mark": f.mark, "roof": id,
+                "level": r.level,
+            });
+            out.push((id, e, json));
+        }
+    }
+    out
+}
+
+/// A row for each gutter of the project's roofs: its type, length along its eaves, mark and roof.
+fn gutters(m: &Model) -> Vec<(Id, &Element, Value)> {
+    let mut out = Vec::new();
+    for id in m.rare("roof") {
+        let Some(e @ Element::Roof(r)) = m.elements.get(id) else { continue };
+        for (n, g) in r.gutters.iter().enumerate() {
+            let json = serde_json::json!({
+                "id": g.id, "type": g.type_name, "length": crate::gutter::length(m, id, n), "mark": g.mark, "roof": id,
                 "level": r.level,
             });
             out.push((id, e, json));

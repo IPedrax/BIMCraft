@@ -22,6 +22,7 @@ fn the_tools_palette_lists_roof_by_face_with_the_roofs_other_kinds() {
     let top = |h: &Harness<BimApp>, l: &str| h.get_by_label(l).rect().top();
     assert!(top(&h, "Roof by Extrusion") < top(&h, "Roof by Face"));
     assert!(top(&h, "Roof by Face") < top(&h, "Roof: Fascia"));
+    assert!(top(&h, "Roof: Fascia") < top(&h, "Roof: Gutter"), "Gutter after Fascia");
     press(&mut h, "Roof by Face");
     assert!(h.state().status.text.contains("mass"), "{}", h.state().status.text);
 }

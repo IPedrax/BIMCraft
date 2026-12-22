@@ -1844,6 +1844,18 @@ msgstr "Başlık"
 msgid "Width 2"
 msgstr ""
 
+#: crates/core/src/commands.rs:3777
+msgid "Modify Gutter"
+msgstr ""
+
+#: crates/core/src/commands.rs:3788
+msgid "Remove Gutter"
+msgstr ""
+
+#: crates/core/src/commands.rs:3753
+msgid "Roof: Gutter"
+msgstr ""
+
 #: crates/core/src/title_starters.rs:76
 #~ msgid "Address"
 #~ msgstr "Adres"

@@ -5307,7 +5307,7 @@ fn every_schedule_category_starts_with_a_capital_in_every_interface_language() {
 #[test]
 fn the_core_category_list_keeps_the_models_order_and_keys() {
     let categories = bimcraft_core::schedule::categories();
-    assert_eq!(categories.len(), 46, "with Fascias and the routed categories");
+    assert_eq!(categories.len(), 48, "with Fascias, Gutters, Soffits, Wall Sweeps and the routed categories");
     assert!(categories.contains(&"wallsweep"));
     assert_eq!(categories.first().copied(), Some("propertyline"));
     assert_eq!(&categories[..4], ["propertyline", "room", "door", "window"]);
@@ -7927,6 +7927,7 @@ mod gpu;
 mod graphics;
 mod groups;
 mod guides;
+mod gutter;
 mod hardscape;
 mod inspector;
 mod korean;
@@ -7991,6 +7992,7 @@ mod sketch;
 mod sketch3d;
 mod sketch_modify;
 mod smallest;
+mod soffit;
 mod software;
 mod spacemouse;
 mod spots;
@@ -8114,6 +8116,7 @@ fn show_mass_hides_and_shows_the_masses_in_the_view_on_screen() {
 }
 
 mod roof_menu;
+mod sketch_ribbon;
 mod structure;
 mod sweep_edit;
 

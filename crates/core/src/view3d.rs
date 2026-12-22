@@ -1998,12 +1998,13 @@ fn wall_solids(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<Solid> {
     body
 }
 
-/// Roof `id`'s fascias ([`crate::fascia`]), each run a mesh of the roof's, in its material's colour (none, the roof's); a
+/// Roof `id`'s fascias and gutters ([`crate::fascia`], [`crate::gutter`]), each run a mesh of the roof's, in its material's colour (none, the roof's); a
 /// section cuts them as it cuts any mesh.
 fn fascia_solids(m: &Model, id: Id) -> Vec<Solid> {
-    crate::fascia::built(m, id)
-        .into_iter()
-        .map(|b| {
+    let fascias = crate::fascia::built(m, id).into_iter().map(|b| (b, crate::family::visibility::FASCIA));
+    fascias
+        .chain(crate::gutter::built(m, id).into_iter().map(|b| (b, crate::family::visibility::GUTTER)))
+        .map(|(b, vis)| {
             let color = m.materials.get(&b.material).map_or(ROOF, |x| Rgb(x.color[0], x.color[1], x.color[2]));
             Solid::Mesh {
                 owner: id,
@@ -2014,7 +2015,7 @@ fn fascia_solids(m: &Model, id: Id) -> Vec<Solid> {
                 shared: false,
                 cut: true,
                 tris: b.tris,
-                vis: crate::family::visibility::FASCIA,
+                vis,
                 part: 0,
                 flat_top: false,
                 details: None,
@@ -2772,6 +2773,12 @@ fn slab_solids(m: &Model, id: Id, e: &Element) -> Vec<Solid> {
                 });
             }
         }
+        // A roof soffit: its type's thickness under its top, level or along its slope.
+        Element::Soffit(so) => {
+            for (face, rise) in m.soffit_slabs(so) {
+                slabs(&mut out, m, id, CEILING, face, rise, slab_tex(m, "soffit", &so.type_name));
+            }
+        }
         Element::Ceiling(c) => {
             for (face, rise) in m.ceiling_slabs(c) {
                 slabs(&mut out, m, id, CEILING, face, rise, slab_tex(m, "ceiling", &c.type_name));
@@ -3292,7 +3299,7 @@ fn solids_in_with(
                 out.extend(fascia_solids(m, id));
             }
             Element::Ceiling(_) => out.extend(host_slab_solids(m, id, e, index)),
-            Element::Toposolid(_) => out.extend(host_slab_solids(m, id, e, index)),
+            Element::Toposolid(_) | Element::Soffit(_) => out.extend(host_slab_solids(m, id, e, index)),
             Element::Toposurface(_) => out.extend(slab_solids(m, id, e)),
             Element::Column(_) | Element::StructuralColumn(_) | Element::Footing(_) => {
                 let color = if matches!(e, Element::Column(_)) { WALL } else { STRUCTURE };

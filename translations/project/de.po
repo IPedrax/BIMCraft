@@ -1876,6 +1876,18 @@ msgstr ""
 msgid "Window"
 msgstr ""
 
+#: crates/core/src/commands.rs:3777
+msgid "Modify Gutter"
+msgstr ""
+
+#: crates/core/src/commands.rs:3788
+msgid "Remove Gutter"
+msgstr ""
+
+#: crates/core/src/commands.rs:3753
+msgid "Roof: Gutter"
+msgstr ""
+
 #: crates/core/src/loads.rs:83
 #~ msgid "bath"
 #~ msgstr "bath"

@@ -1648,19 +1648,24 @@ fn dimension_line(p: &Painter, a: Pos2, b: Pos2, n: Vec2, off: f32) -> Pos2 {
 /// A padlock at `at` in `ink`: locked, its body filled and its shackle shut; open, its body hollow and its shackle swung up and
 /// out about the foot it keeps on the body, so it can't be read as locked.
 fn padlock(p: &Painter, at: Pos2, locked: bool, ink: Color32) {
-    let body = Rect::from_center_size(at + vec2(0.0, 3.0), vec2(10.0, 8.0));
-    p.rect_filled(body, 1.5, if locked { ink } else { pal().surface });
-    p.rect_stroke(body, 1.5, Stroke::new(1.5, ink), StrokeKind::Middle);
+    padlock_sized(p, at, locked, ink, 1.0);
+}
+
+/// [`padlock`] at `s` times its size, 10 px wide at 1.
+fn padlock_sized(p: &Painter, at: Pos2, locked: bool, ink: Color32, s: f32) {
+    let body = Rect::from_center_size(at + vec2(0.0, 3.0 * s), vec2(10.0 * s, 8.0 * s));
+    p.rect_filled(body, 1.5 * s, if locked { ink } else { canvas_pal().surface });
+    p.rect_stroke(body, 1.5 * s, Stroke::new(1.5, ink), StrokeKind::Middle);
     let top = body.top();
     let mut shackle: Vec<Pos2> = (0..=8)
         .map(|k| {
             let t = std::f32::consts::PI * k as f32 / 8.0;
-            pos2(body.center().x - 3.0 * t.cos(), top - 4.0 * t.sin())
+            pos2(body.center().x - 3.0 * s * t.cos(), top - 4.0 * s * t.sin())
         })
         .collect();
     if !locked {
         // An open shackle, swung up and out about the foot it keeps on the body: clearly not shut.
-        let pivot = pos2(body.center().x - 3.0, top);
+        let pivot = pos2(body.center().x - 3.0 * s, top);
         let turn = -0.7_f32;
         for pt in &mut shackle {
             let d = *pt - pivot;
@@ -3570,7 +3575,7 @@ impl BimApp {
             };
             let shift = ui.input(|i| i.modifiers.shift);
             // The snapped cursor is for a grip being dragged and for what a sketch tool shows; Modify's idle frames need none.
-            let wanted = sk.drag.is_some() || matches!(self.tool, Tool::SketchLine(_) | Tool::SketchPick);
+            let wanted = sk.drag.is_some() || matches!(self.tool, Tool::SketchLine(_) | Tool::SketchPick | Tool::SketchPickRoof);
             let cursor = local.filter(|_| wanted).map(|q| self.snap(&model, level, &view, q, from, shift).at);
             // The walls picked for Walls' Outline, under the sketch's lines: the contour must stay over a wall's face.
             if self.outline_pending {
@@ -3583,6 +3588,30 @@ impl BimApp {
             }
             let chain = sk.chain_members();
             sk.paint(&p, |q| pos(rect.min, view.px(q)), over, cursor, &self.sketch_lit(), &chain);
+            // A soffit's padlocks, as Revit's sketch shows them on the lines it could lock, and what those lines lie along,
+            // dashed in the pre-selection colour.
+            for [a, b] in self.soffit_references() {
+                let (a, b) = (pos(rect.min, view.px(a)), pos(rect.min, view.px(b)));
+                p.extend(Shape::dashed_line(&[a, b], Stroke::new(1.5, canvas_pal().hover), 8.0, 5.0));
+            }
+            // Each on a disc of the paper so lines under it don't run through it, 16 px: shut filled in the pre-selection
+            // colour, open outlined in the muted ink, in the accent under the pointer, which says what a click does.
+            for k in self.soffit_padlocks() {
+                let r = ui.interact(
+                    Rect::from_center_size(k.at, vec2(22.0, 22.0)),
+                    ui.scope_id().with(("soffit padlock", k.line)),
+                    Sense::hover(),
+                );
+                p.circle_filled(k.at, 10.0, canvas_pal().surface);
+                let ink = match (r.hovered(), k.shut) {
+                    (true, _) => canvas_pal().accent,
+                    (false, true) => canvas_pal().hover,
+                    (false, false) => canvas_pal().muted,
+                };
+                padlock_sized(&p, k.at, k.shut, ink, 1.6);
+                let what = if k.roof { t("the roof edge") } else { t("the wall face") };
+                r.on_hover_text(if k.shut { tf("Locked to {}: click to unlock", &[what]) } else { tf("Click to lock to {}", &[what]) });
+            }
             if let (Some(q), Some(c)) = (local, cursor) {
                 self.sketch_preview(&p, &view, rect.min, q, c, hovered);
             }
@@ -4246,6 +4275,13 @@ impl BimApp {
             }
             return;
         }
+        // A soffit sketch's padlock clicked: opened or shut, nothing drawn.
+        if matches!(self.tool, Tool::Modify | Tool::SketchLine(_) | Tool::SketchPick | Tool::SketchPickRoof)
+            && self.sketch.is_some()
+            && self.padlock_click(self.canvas.screen(v.mm(at)))
+        {
+            return;
+        }
         // Walls' Outline's panel is open: its clicks pick walls before this (`canvas.rs`), so nothing reaches the tool.
         // A drafting view is its own 2D sheet: what is dimensioned there names the view, not a level.
         let drafting = matches!(m.elements.get(key), Some(Element::DraftingView(_)));
@@ -4261,6 +4297,13 @@ impl BimApp {
             Tool::Fascia => {
                 self.status = Status {
                     text: t("Roof: Fascia places in a 3D view: open one and click a roof's eave.").into(),
+                    error: true,
+                    folders: Vec::new(),
+                };
+            }
+            Tool::Gutter => {
+                self.status = Status {
+                    text: t("Roof: Gutter places in a 3D view: open one and click a roof's eave.").into(),
                     error: true,
                     folders: Vec::new(),
                 };
@@ -4284,7 +4327,7 @@ impl BimApp {
                 let p = self.snap(m, level, v, at, &[], false).at;
                 self.sketch_modify(p, v.mm(at), f64::from(PICK) / v.scale);
             }
-            Tool::Modify | Tool::SketchLine(_) | Tool::SketchPick if self.sketch.is_some() => {
+            Tool::Modify | Tool::SketchLine(_) | Tool::SketchPick | Tool::SketchPickRoof if self.sketch.is_some() => {
                 let from = match &self.tool {
                     Tool::SketchLine(chain) if self.shape() == draw::Shape::Line => chain.clone(),
                     Tool::SketchLine(chain) if chain.len() < 2 => chain.clone(),
@@ -4294,7 +4337,7 @@ impl BimApp {
                 self.sketch_click(m, p, v.mm(at), f64::from(PICK) / v.scale, hovered, mods);
             }
             // A sketch tool with the sketch gone: nothing to draw into.
-            Tool::SketchLine(_) | Tool::SketchPick => self.tool = Tool::Modify,
+            Tool::SketchLine(_) | Tool::SketchPick | Tool::SketchPickRoof => self.tool = Tool::Modify,
             Tool::CurtainGrid { .. } | Tool::CurtainSegment { .. } => {}
             // A click on the stair already selected, one drawn along a line, picks the flight or landing under it.
             Tool::Modify
@@ -5070,6 +5113,7 @@ impl BimApp {
             // The floor, ceiling and shaft tools open a contour from nothing; nothing is made until Finish Edit Mode.
             Tool::Floor => self.begin_contour(crate::contour::ContourTarget::Floor { level }),
             Tool::Ceiling => self.begin_contour(crate::contour::ContourTarget::Ceiling { level }),
+            Tool::Soffit => self.begin_contour(crate::contour::ContourTarget::Soffit { level }),
             Tool::Shaft(_) => self.begin_contour(crate::contour::ContourTarget::Shaft { level }),
             // A custom fill pattern's tile: two opposite corners, the pattern made of the lines picked on the second.
             &Tool::PatternCorner(first) => {
@@ -5117,6 +5161,27 @@ impl BimApp {
             }
             // The selected floor's slope arrow, from its tail to its head; then Modify, the floor
             // still selected.
+            // A soffit's sketch: the arrow goes into the sketch, which Finish sends; Boundary Line again after it.
+            &Tool::SlopeArrow(tail) if self.sketching_soffit() => {
+                let p = self.snap_point(m, level, v, at, tail.as_slice(), mods.shift);
+                match tail {
+                    None => self.tool = Tool::SlopeArrow(Some(p)),
+                    Some(a) if a.dist(p) > TOL => {
+                        if number(&self.floor_slope).is_none_or(|s| !s.is_finite()) {
+                            self.status = Status {
+                                text: tf("slope arrow: `{}` is not a slope", &[&self.floor_slope]),
+                                error: true,
+                                folders: Vec::new(),
+                            };
+                        } else if let Some(sk) = &mut self.sketch {
+                            sk.arrow = Some([a, p]);
+                            self.status = Status::default();
+                            self.tool = Tool::SketchLine(Vec::new());
+                        }
+                    }
+                    Some(_) => {}
+                }
+            }
             &Tool::SlopeArrow(tail) => {
                 let p = self.snap_point(m, level, v, at, tail.as_slice(), mods.shift);
                 match (tail, self.selected_floor(), number(&self.floor_slope)) {
@@ -7376,7 +7441,7 @@ impl BimApp {
             Tool::Wall(chain) | Tool::Railing(chain) | Tool::Mass(chain) | Tool::DetailLine(chain) | Tool::SketchLine(chain) => {
                 chain.as_slice()
             }
-            Tool::SketchPick => &[],
+            Tool::SketchPick | Tool::SketchPickRoof => &[],
             // What a click would paste, its middle at the cursor.
             Tool::Paste => {
                 if let (Some(ps), Some(frame)) = (&self.pasting, bimcraft_core::clipboard::Frame::of(m, key)) {

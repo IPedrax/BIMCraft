@@ -153,6 +153,25 @@ fn edge_runs(m: &Model, r: &Roof) -> Vec<Option<(P2, P2)>> {
         .chain(r.courtyards.iter().map(|c| (c, false)))
         .flat_map(|(ring, outer)| std::iter::repeat_n((crate::geom::area(ring) < 0.0) == outer, ring.len()));
     m.eave_extents(r).into_iter().zip(turned).map(|(run, turned)| run.map(|(a, b)| if turned { (b, a) } else { (a, b) })).collect()
+    }
+
+/// Edge `k` of roof `r`'s footprint the way a fascia runs along it: the roof on its left, so the profile's +x (out from the
+/// roof) is to its right.
+pub(crate) fn edge_run(r: &Roof, k: usize) -> Option<(P2, P2)> {
+    let mut first = 0;
+    for (ring, outer) in std::iter::once((&r.boundary, true)).chain(r.courtyards.iter().map(|c| (c, false))) {
+        let n = ring.len();
+        if k < first + n {
+            let i = k - first;
+            let (a, b) = (*ring.get(i)?, *ring.get((i + 1) % n)?);
+            // The roof is inside its boundary and outside its courtyards: on the left of a boundary turning
+            // counter-clockwise and of a courtyard turning clockwise.
+            let turned = (crate::geom::area(ring) < 0.0) == outer;
+            return Some(if turned { (b, a) } else { (a, b) });
+        }
+        first += n;
+    }
+    None
 }
 
 /// Where on a roof's eave the profile of a fascia (or anything else hung along it) has its origin, before its own offsets.
@@ -315,6 +334,29 @@ fn mesh(m: &Model, r: &Roof, f: &Fascia) -> Result<Vec<Built>, String> {
         out.push(Built { tris, material: t.material.clone(), footprint, arc: None, bottom: run.on.z + bottom, top: run.on.z + top });
     }
     Ok(out)
+}
+
+/// The corners of the first of roof `r`'s fascias that runs along its level eave `k`, if one does: each point of its
+/// placed profile's outlines (offsets, angle and flips taken, as it is built), as how far out from the roof's edge it stands and how high. Each is
+/// a horizontal edge of the fascia along the eave, which a gutter can hang on ([`crate::gutter`]).
+pub(crate) fn corners(m: &Model, r: &Roof, k: usize) -> Vec<(f64, f64)> {
+    if not_an_eave(m, r, k).is_some() {
+        return Vec::new();
+    }
+    r.fascias
+        .iter()
+        .filter(|f| f.edges.contains(&k))
+        .find_map(|f| {
+            let t = m.types.fascia.get(&f.type_name)?;
+            let fam = m.families.get(&t.profile)?;
+            let regions = fam.profile_regions(&t.profile_type, &Default::default()).ok()?;
+            let (angle, flip) = (f.angle + if f.upside_down { 180.0 } else { 0.0 }, f.flip != f.upside_down);
+            let regions = crate::family::profile::placed(regions, P2(f.horizontal, f.vertical), angle, flip);
+            let z = origin_z(m, r, k, f);
+            let out: Vec<(f64, f64)> = regions.iter().flat_map(|g| g.outer.iter()).map(|q| (q.0, z + q.1)).collect();
+            (!out.is_empty() && out.iter().all(|q| q.0.is_finite() && q.1.is_finite())).then_some(out)
+        })
+        .unwrap_or_default()
 }
 
 /// How long fascia `n` of roof `id` is (Revit's Length): its origin's path, along each run it builds, out to its mitres.

@@ -28,10 +28,11 @@ mod fill_tests;
 /// The categories a plan, a section or a 3D view draws, and so may hide and override: those of the
 /// model, then those of the annotation. A family component is of its family's category (see [`COMPONENTS`]); `component`, which
 /// names them all, is no row of its own (see [`COMPONENT`]).
-pub const MODEL: [&str; 58] = [
+pub const MODEL: [&str; 59] = [
     "wall",
     "floor",
     "ceiling",
+    "soffit",
     "shaft",
     "mass",
     "toposolid",
@@ -214,6 +215,7 @@ pub const SUBCATEGORIES: &[Sub] = &[
     Sub { key: "plantingtrunk", parent: "planting", name: ui_msg!("Trunk"), off: false },
     Sub { key: "plantinglabel", parent: "planting", name: ui_msg!("Plant Labels"), off: false },
     Sub { key: "rooffascia", parent: "roof", name: ui_msg!("Fascias"), off: false },
+    Sub { key: "roofgutter", parent: "roof", name: ui_msg!("Gutters"), off: false },
     // The three origins, as Revit's Site has them: hidden unless a view shows them.
     Sub { key: "internalorigin", parent: "site", name: ui_msg!("Internal Origin"), off: true },
     Sub { key: "projectbasepoint", parent: "site", name: ui_msg!("Project Base Point"), off: true },
@@ -1459,6 +1461,8 @@ pub struct Look {
     fascias_hidden: bool,
     /// The view's phase index and filter, used to determine which openings are filled.
     phase: Option<(usize, Option<crate::phasing::PhaseFilter>)>,
+    /// Roofs > Gutters hidden: no roof's gutters drawn.
+    gutters_hidden: bool,
 }
 
 /// The bits of the stair parts graphics `g` hides; with none, those off unless shown.
@@ -1628,6 +1632,9 @@ impl Look {
         if crate::family::visibility::layer(vis).is_some_and(|f| self.hides_layer(f)) {
             return false;
         }
+        if crate::family::visibility::gutter(vis) {
+            return !self.gutters_hidden;
+        }
         if crate::family::visibility::fascia(vis) {
             return !self.fascias_hidden;
         }
@@ -1669,6 +1676,11 @@ impl Look {
     /// Whether it hides roofs' fascias: Roofs > Fascias hidden.
     pub fn fascias_hidden(&self) -> bool {
         self.fascias_hidden
+    }
+
+    /// Whether it hides roofs' gutters: Roofs > Gutters hidden.
+    pub fn gutters_hidden(&self) -> bool {
+        self.gutters_hidden
     }
 
     /// Whether it draws a framed roof's structure layer in place of its members: Roofs > Framing hidden.
@@ -1751,6 +1763,7 @@ impl Look {
             unframed_roofs: g.hides("roofframing"),
             hidden_subs: Arc::new(SUBCATEGORIES.iter().map(|s| s.key).filter(|k| g.hides(k)).collect()),
             fascias_hidden: g.hides("rooffascia"),
+            gutters_hidden: g.hides("roofgutter"),
             ..Look::default()
         };
         look.parts = CURTAIN_PARTS.map(|c| g.categories.get(c).cloned().unwrap_or_default());

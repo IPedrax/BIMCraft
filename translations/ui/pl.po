@@ -38852,6 +38852,224 @@ msgstr ""
 msgid "{} parameters"
 msgstr ""
 
+#: crates/ui-egui/src/draw.rs:367
+msgid "Boundary Line: sketch the soffit's outline, and any openings in it"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/gutters.rs:120
+msgid "Click a fascia's edge or a roof's level eave to hang the gutter on it."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9258
+msgid "Click in the plan to sketch the soffit's boundary."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9516
+msgid "Click its head: the soffit rises toward it at the Options Bar's slope. Esc cancels."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9513
+msgid "Click the slope arrow's tail: where the soffit's underside stays at its height offset."
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:3531
+msgid "Click to lock to {}"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:2361
+msgid "Create Roof"
+msgstr ""
+
+#: crates/ui-egui/src/contour.rs:48
+msgid "Create Soffit Boundary"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:2346
+msgid "Define Slope"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:2345
+msgid "Define Slope: the lines picked next slope the roof up from their walls; off, their edge is a gable's"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5418
+msgid "Edit Type…"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:2363
+msgid "Extend Into Wall"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:2362
+msgid "Extend Into Wall: the line runs on the wall's core face, not its finish face, and the offset is from there"
+msgstr ""
+
+#: crates/core/src/graphics.rs:202
+msgid "Gutters"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:2233
+msgid "Height Offset From Level:"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9257
+msgid "In a 3D view, click a fascia or a roof's level eave to hang a gutter along it."
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:3531
+msgid "Locked to {}: click to unlock"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/gutters.rs:112
+msgid "Make a gutter type first: load a profile family (category Profile), then a gutter type of it."
+msgstr ""
+
+#: crates/core/src/commands.rs:3777
+msgid "Modify Gutter"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5371
+msgid "Parameters you can put in braces (for example {View Name}), with this view's values:"
+msgstr ""
+
+#: crates/ui-egui/src/draw.rs:464
+msgid "Pick Roof Edges"
+msgstr ""
+
+#: crates/ui-egui/src/draw.rs:463
+msgid "Pick Roof Edges: a boundary line along each roof edge clicked, locked to it"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:1482
+msgid "Pick Roof Edges: click on a roof's edge."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9540
+msgid "Pick Roof Edges: point to a roof's edge, it lights along its length; click to put a line on it."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:2653
+msgid "Pick the type's Profile"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:3074
+msgid "Place Gutter"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9171
+msgid "Point to a roof's eave edge or a fascia's edge: it lights where the gutter will hang. Click to add it, click one that has it to take it off; Esc ends."
+msgstr ""
+
+#: crates/core/src/commands.rs:3788
+msgid "Remove Gutter"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/gutters.rs:146
+msgid "Restart Gutter"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/gutters.rs:145
+msgid "Restart Gutter: the next click starts a new gutter, rather than going on with the last one"
+msgstr ""
+
+#: crates/core/src/commands.rs:3753
+#: crates/ui-egui/src/lib.rs:2397
+msgid "Roof: Gutter"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:4215
+msgid "Roof: Gutter places in a 3D view: open one and click a roof's eave."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9174
+msgid "Roof: Gutter works in 3D views: open one from the Project Browser."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2399
+msgid "Roof: Gutter: in a 3D view, click a roof's eave edge or a fascia's edge to hang a profile on it; corners mitre"
+msgstr ""
+
+#: crates/core/src/commands.rs:1081
+#: crates/ui-egui/src/lib.rs:2400
+msgid "Roof: Soffit"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9176
+msgid "Roof: Soffit sketches in a floor plan or a ceiling plan: open one from the Project Browser."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2402
+msgid "Roof: Soffit: sketch the soffit under the eaves in a plan, picking the roof's edges and the walls' faces; its lines follow them"
+msgstr ""
+
+#: crates/ui-egui/src/contour.rs:190
+msgid "Roof: its lines have different overhangs, so its base height is at its edges, not at the walls."
+msgstr ""
+
+#: crates/ui-egui/src/draw.rs:407
+msgid "Scroll the Draw gallery down"
+msgstr ""
+
+#: crates/ui-egui/src/draw.rs:407
+msgid "Scroll the Draw gallery up"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:2361
+msgid "Set Offset"
+msgstr ""
+
+#: crates/ui-egui/src/draw.rs:372
+msgid "Slope Arrow: click its tail, then its head; the soffit rises toward it at the Options Bar's slope"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:1490
+msgid "That roof edge has its line already."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5398
+msgid "Title Text Type"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1548
+msgid "`{}` is not a number from {} to {}"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1520
+msgid "`{}` is not a pen from 0 to {}"
+msgstr ""
+
+#: crates/ui-egui/src/contour.rs:244
+msgid "soffit: `{}` is not a height"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:3530
+msgid "the roof edge"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:3530
+msgid "the wall face"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:346
+msgctxt "category"
+msgid "Gutter"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:371
+msgctxt "category"
+msgid "Roof Soffit"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:346
+msgctxt "category-plural"
+msgid "Gutters"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:371
+msgctxt "category-plural"
+msgid "Roof Soffits"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "margines wiązania 0,75 in (19,05 mm)"

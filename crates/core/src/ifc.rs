@@ -1856,7 +1856,7 @@ fn common_pset(e: &Element) -> Option<&'static str> {
         Element::Wall(_) => "Pset_WallCommon",
         Element::Floor(_) => "Pset_SlabCommon",
         Element::Roof(_) => "Pset_RoofCommon",
-        Element::Ceiling(_) => "Pset_CoveringCommon",
+        Element::Ceiling(_) | Element::Soffit(_) => "Pset_CoveringCommon",
         Element::Door(_) => "Pset_DoorCommon",
         Element::Window(_) => "Pset_WindowCommon",
         Element::Column(_) | Element::StructuralColumn(_) => "Pset_ColumnCommon",
@@ -2555,6 +2555,34 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     ("Width", "LENGTH", m.types.ceiling.get(&c.type_name).map_or(0.0, |t| t.thickness)),
                     ("GrossArea", "AREA", geom::area(&c.boundary).abs() / 1e6),
                     ("NetArea", "AREA", net / 1e6),
+                ];
+                w.quantities(ent, "Qto_CoveringBaseQuantities", &values, id);
+            }
+            // A soffit is the eave's ceiling outside: a covering, as a ceiling is, its slabs under its top, sloped or level.
+            Element::Soffit(so) => {
+                let Some(&(_, storey)) = storeys.get(&so.level) else { continue };
+                let at = w.place(Some(storey), (0.0, 0.0, 0.0), None);
+                let slabs = m.soffit_slabs(so);
+                let faces: Vec<Vec<P3>> = slabs.iter().map(|(face, _)| face.clone()).collect();
+                let rise = slabs.first().map_or(0.0, |(_, rise)| *rise);
+                let shape = w.breps(&faces, m.elevation(so.level), rise);
+                let ent = w.add(format!(
+                    "IFCCOVERING({},$,{},$,{},#{at},#{shape},'{id}',.USERDEFINED.)",
+                    w.guid(ELEMENT, id),
+                    s(&so.type_name),
+                    s("Soffit")
+                ));
+                contained.entry(so.level).or_default().push(ent);
+                products.insert(id, ent);
+                hosts.insert(id, (ent, at, m.elevation(so.level)));
+                let values = [
+                    ("Width", "LENGTH", m.soffit_thickness(so)),
+                    ("GrossArea", "AREA", geom::area(&so.boundary).abs() / 1e6),
+                    (
+                        "NetArea",
+                        "AREA",
+                        (geom::area(&so.boundary).abs() - so.openings.iter().map(|o| geom::area(o).abs()).sum::<f64>()) / 1e6,
+                    ),
                 ];
                 w.quantities(ent, "Qto_CoveringBaseQuantities", &values, id);
             }
@@ -3598,6 +3626,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             ),
             Some(Element::Roof(r)) => ("roof", r.type_name.as_str(), String::new()),
             Some(Element::Ceiling(c)) => ("ceiling", c.type_name.as_str(), String::new()),
+            Some(Element::Soffit(so)) => ("soffit", so.type_name.as_str(), String::new()),
             _ => continue,
         };
         if !m.type_layers(cat, name).is_empty() {

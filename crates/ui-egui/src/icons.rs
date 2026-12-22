@@ -38,6 +38,8 @@ icon_names! {
     CurtainWall,
     WallSweep,
     Fascia,
+    Gutter,
+    Soffit,
     SweepHorizontal,
     SweepVertical,
     SweepRestart,
@@ -176,6 +178,10 @@ icon_names! {
     ToposolidPoints,
     Subdivide,
     SlopeArrow,
+    ExtendIntoWall,
+    DefineSlope,
+    PickWalls,
+    PickRoofEdges,
     ModifySubElements,
     AddPoint,
     AddRemovePoint,
@@ -1746,6 +1752,34 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.line(&[(5.0, 11.0), (15.0, 6.0)]);
             g.line(&[(11.5, 5.0), (15.0, 6.0), (13.7, 9.4)]);
         }
+        Icon::ExtendIntoWall => {
+            // A wall's core between a finish on each side, and an arrow run in through the near finish to the core's face.
+            g.closed(&[(10.5, 4.0), (21.5, 4.0), (21.5, 20.0), (10.5, 20.0)]);
+            g.line(&[(13.0, 4.0), (13.0, 20.0)]);
+            g.line(&[(19.0, 4.0), (19.0, 20.0)]);
+            g.line(&[(2.5, 12.0), (13.0, 12.0)]);
+            g.line(&[(9.5, 8.5), (13.0, 12.0), (9.5, 15.5)]);
+        }
+        Icon::DefineSlope => {
+            // A slope, and its angle.
+            g.closed(&[(3.0, 19.0), (21.0, 19.0), (21.0, 8.0)]);
+            g.line(&[(9.5, 19.0), (9.3, 17.2), (8.6, 15.6)]);
+        }
+        Icon::PickWalls => {
+            // A wall, and the pointer that picks it.
+            g.closed(&[(3.0, 3.5), (21.0, 3.5), (21.0, 8.5), (3.0, 8.5)]);
+            if !compact {
+                g.line(&[(7.0, 8.5), (9.5, 3.5)]);
+                g.line(&[(17.0, 8.5), (19.5, 3.5)]);
+            }
+            g.closed(&[(9.0, 10.0), (9.0, 20.5), (11.8, 17.7), (13.6, 21.0), (15.4, 20.1), (13.7, 16.8), (17.5, 16.8)]);
+        }
+        Icon::PickRoofEdges => {
+            // A roof's outline, one edge of it, and the pointer that picks it.
+            g.closed(&[(4.0, 3.5), (16.0, 3.5), (16.0, 15.5), (4.0, 15.5)]);
+            g.line(&[(5.2, 3.5), (5.2, 15.5)]);
+            g.closed(&[(13.0, 11.0), (13.0, 21.5), (15.8, 18.7), (17.6, 22.0), (19.4, 21.1), (17.7, 17.8), (21.5, 17.8)]);
+        }
         Icon::ModifySubElements => {
             // A slab's folded top, a pointer on its point.
             g.line(&[(3.0, 9.0), (12.0, 13.0), (21.0, 9.0)]);
@@ -2569,6 +2603,22 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
                 g.line(&[(4.0, 15.0), (4.0, 21.0)]);
                 g.line(&[(4.0, 15.0), (13.0, 15.0)]);
             }
+        }
+        Icon::Gutter => {
+            // A roof's eave in section: the deck sloping down to its edge, a fascia board under its end, and the gutter's
+            // trough hung off the board's face.
+            g.closed(&[(6.0, 9.0), (20.0, 3.0), (20.0, 5.5), (6.0, 11.5)]);
+            g.closed(&[(6.0, 11.5), (8.5, 11.5), (8.5, 17.0), (6.0, 17.0)]);
+            g.line(&[(6.0, 12.5), (6.0, 18.0), (2.0, 18.0), (2.0, 13.5)]);
+        }
+        Icon::Soffit => {
+            // A roof's eave in section: the deck sloping down to its edge, the fascia under its end, and the soffit run back
+            // from the fascia to the wall.
+            g.closed(&[(2.0, 7.0), (19.0, 2.0), (19.0, 4.5), (2.0, 9.5)]);
+            g.closed(&[(17.0, 4.8), (20.0, 4.8), (20.0, 14.0), (17.0, 14.0)]);
+            g.closed(&[(6.0, 11.0), (17.0, 11.0), (17.0, 13.0), (6.0, 13.0)]);
+            g.line(&[(4.0, 9.0), (4.0, 22.0)]);
+            g.line(&[(6.0, 9.0), (6.0, 22.0)]);
         }
         Icon::SweepHorizontal => {
             // A wall's face, a sweep run across it.

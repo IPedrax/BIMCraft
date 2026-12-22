@@ -6357,25 +6357,29 @@ pub(crate) fn plan_raw(
     // plane, in projection, but where what is cut covers them.
     d.stage(stage::SLANT);
     for (&id, e) in all().filter(|_| !up).filter(|(id, _)| shown(**id)) {
-        // A roof's fascias ([`crate::fascia`]), as a wall's sweeps: cut, or seen from above down to the view depth.
+        // A roof's fascias and gutters ([`crate::fascia`], [`crate::gutter`]), as a wall's sweeps: cut, or seen from above down to the view depth.
         if let Element::Roof(_) = e {
-            // Roofs > Fascias hidden: none drawn.
-            if resolved.hides("rooffascia") {
-                continue;
-            }
             d.drawing(Some(id));
-            d.sub(Some("rooffascia"));
-            for b in crate::fascia::built(m, id) {
-                if b.top <= range.depth - TOL || b.bottom > range.cut {
+            // Each in its subcategory of Roofs (Fascias, Gutters), none drawn where it is hidden.
+            type Builds = fn(&Model, Id) -> Vec<walls::sweeps::Built>;
+            let parts: [(&'static str, Builds); 2] = [("rooffascia", crate::fascia::built), ("roofgutter", crate::gutter::built)];
+            for (sub, built) in parts {
+                if resolved.hides(sub) {
                     continue;
                 }
-                d.owner = Some(id);
-                if b.bottom < range.cut && b.top > range.cut {
-                    for ring in crate::family::views::plan_cut_outlines(&b.tris, range.cut) {
-                        d.line(&ring, Pen::CUT, INK, true);
+                d.sub(Some(sub));
+                for b in built(m, id) {
+                    if b.top <= range.depth - TOL || b.bottom > range.cut {
+                        continue;
                     }
-                } else {
-                    d.line(&b.footprint, BY_CATEGORY, INK, true);
+                    d.owner = Some(id);
+                    if b.bottom < range.cut && b.top > range.cut {
+                        for ring in crate::family::views::plan_cut_outlines(&b.tris, range.cut) {
+                            d.line(&ring, Pen::CUT, INK, true);
+                        }
+                    } else {
+                        d.line(&b.footprint, BY_CATEGORY, INK, true);
+                    }
                 }
             }
             d.sub(None);
@@ -6865,7 +6869,36 @@ pub(crate) fn plan_raw(
                     ceiling(&mut d, m, id, c, look.no_fill(id, false), Some(&omitted));
                 }
             }
+            // A roof soffit over the cut plane, under the view range's top: its outline, seen from below.
+            Element::Soffit(so) if up => {
+                let (lo, hi) = soffit_span(m, so);
+                if range.cut < hi && lo <= range.top {
+                    d.drawing(Some(id));
+                    d.owner = Some(id);
+                    for ring in std::iter::once(&so.boundary).chain(&so.openings) {
+                        d.line(ring, BY_CATEGORY, INK, true);
+                    }
+                }
+            }
             _ if up => {}
+            // A roof soffit: cut, its outline in the cut pen; under the cut, down to the view depth, its outline seen.
+            Element::Soffit(so) => {
+                let (lo, hi) = soffit_span(m, so);
+                let pen = if lo < range.cut && range.cut < hi {
+                    Some(Pen::CUT)
+                } else if hi <= range.cut && hi > range.depth {
+                    Some(BY_CATEGORY)
+                } else {
+                    None
+                };
+                if let Some(pen) = pen {
+                    d.drawing(Some(id));
+                    d.owner = Some(id);
+                    for ring in std::iter::once(&so.boundary).chain(&so.openings) {
+                        d.line(ring, pen, INK, true);
+                    }
+                }
+            }
             // A mass the plane passes through: its outline, dashed.
             Element::Mass(ms) if m.mass_cut_by(ms, range.cut) => {
                 d.dashed(&m.mass_outline(ms, range.cut), BY_CATEGORY_OWN_COLOUR, MASS, true)
@@ -7243,6 +7276,13 @@ fn opening_over(d: &mut Drawing, m: &Model, e: &Element, o: &Opening, w: &Wall, 
     }
     d.line(&axis.points(h.s0, h.s1, (ext + int) / 2.0), BY_CATEGORY, INK, false);
     d.part(part);
+}
+
+/// How low a soffit's underside and how high its top reach, mm.
+fn soffit_span(m: &Model, so: &crate::soffit::Soffit) -> (f64, f64) {
+    m.soffit_slabs(so).iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (face, rise)| {
+        face.iter().fold((lo, hi), |(lo, hi), q| (lo.min(q[2]), hi.max(q[2] + rise)))
+    })
 }
 
 /// Whether a plan of range `r` sees toposolid `t` of another level from above: none, where it doesn't; else whether it is in

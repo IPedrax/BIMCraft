@@ -444,6 +444,7 @@ const NOT_EDITED_AT_RANDOM: &[&str] = &[
     "structuralframing",
     "table",
     "toposolid",
+    "soffit",
     "toposurface",
     "viewport",
     "wire",

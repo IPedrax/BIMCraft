@@ -1552,6 +1552,18 @@ msgstr "Название листа"
 msgid "Title"
 msgstr "Заголовок"
 
+#: crates/core/src/commands.rs:3777
+msgid "Modify Gutter"
+msgstr "Изменить водосточный желоб"
+
+#: crates/core/src/commands.rs:3788
+msgid "Remove Gutter"
+msgstr "Удалить водосточный желоб"
+
+#: crates/core/src/commands.rs:3753
+msgid "Roof: Gutter"
+msgstr "Крыша: водосточный желоб"
+
 #: crates/core/src/title_starters.rs:76
 #~ msgid "Address"
 #~ msgstr "Адрес"
