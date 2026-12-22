@@ -23,6 +23,12 @@ parameter, a family parameter or a schedule's calculated field that has the name
 this opens and reads as it did; no new project parameter of the name is made for doors or windows (`parameter`,
 `parameter_import`). A family's own Head Height and the worked-out one share a schedule's column: each element shows its own.
 
+A type's Type Mark (`type_mark.rs`), W1 for every wall of one build-up, is a text project parameter of the types, under one
+GUID in every project. Every category with types has the field from the start; the parameter itself is made when a type is
+first given a mark (`type_parameter {category, type, values: {"Type Mark": "W1"}}`, or its row in Type Properties), so a
+project that uses none holds nothing for it. It can be renamed or deleted as any parameter can. A project that made its own
+Type Mark keeps that one, and a component family with a Type Mark of its own reads that.
+
 A wall sweep schedule (`of: "wallsweep"`) has one row per sweep with a measurable run. It lists Wall, Profile,
 Type, Level, Length and Volume by default. Id identifies the sweep itself. Selecting the row selects its wall.
 Length follows the placed profile's area centroid between the stops, including any offset and excluding interruptions
