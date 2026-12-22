@@ -677,8 +677,8 @@ pub struct StandardDefinition {
     /// level and spot types may draw.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub annotation_families: BTreeMap<String, crate::family::Family>,
-    /// Read from a project of FORMAT 22 or older only, and never written: the title block of the kind before title block
-    /// families it owned. A standard owns no title block now: a sheet's is a loaded family's (FORMAT 23).
+    /// Read from a project from before title block families only, and never written: the title block of the kind before title block
+    /// families it owned. A standard owns no title block now: a sheet's is a loaded family's (FORMAT 22).
     #[serde(default, skip_serializing)]
     pub title_block_name: Option<serde_json::Value>,
     #[serde(default, skip_serializing)]
