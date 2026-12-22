@@ -3688,10 +3688,11 @@ pub static ALL: &[Command] = &[
         "fascia",
         msg!("Roof: Fascia"),
         &[],
-        "{roof: id, type, edges?: [edge, …], horizontal?, vertical?, at?: bottom|top, flip?, upside_down?, angle?, mark?} \
+        "{roof: id, type?, edges?: [edge, …], horizontal?, vertical?, at?: bottom|top, flip?, upside_down?, angle?, mark?} \
          runs a fascia along a roof's level eaves, as Revit's Roof: Fascia. `type` is a fascia type (`type {category: fascia, \
          name, profile, profile_type, material?}`: a profile family's type, `family {category: profile}`, and the fascias' \
-         material, else the roof's look), as Revit's type holds the profile and material. `edges` are numbered as `gables` \
+         material, else the roof's look), as Revit's type holds the profile and material; left out, the project's first (a new \
+         project's 1x6; `fascia_starters` where it has none). `edges` are numbered as `gables` \
          numbers them (edge i from point i to the next, the courtyards' after the boundary's), every level eave when left out; \
          a gable's upright edge is a rake, refused; an eave takes the same fascia once. The numbers follow the footprint when \
          a command changes it. Its origin sits on the roof's outer edge at the underside of its build-up (`at: top`, at its \
@@ -30404,7 +30405,16 @@ fn fascia(s: &mut Session, p: &Value) -> R {
     let f = crate::fascia::Fascia {
         id: 0,
         guid: Guid::default(),
-        type_name: string(c, p, "type")?.ok_or_else(|| bad(c, "`type`, a fascia type's name (`type {category: fascia}`), is required"))?,
+        type_name: match string(c, p, "type")? {
+            Some(name) => name,
+            None => s.model.default_type("fascia").map(String::from).ok_or_else(|| {
+                bad(
+                    c,
+                    "the project has no fascia type; make one with `type {category: fascia, name, profile, profile_type}`, \
+                     or `fascia_starters` for plain boards",
+                )
+            })?,
+        },
         edges: edges.clone(),
         horizontal: num(c, p, "horizontal")?.unwrap_or(0.0),
         vertical: num(c, p, "vertical")?.unwrap_or(0.0),
