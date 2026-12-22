@@ -1447,7 +1447,8 @@ fn plan_filter<'a>(
                 // Its plan symbols are annotation of its level, whatever height its forms reach.
                 bottom < r.cut && top > r.depth
                     || over_cut(m, e, r, bottom)
-                    || c.level == level && m.families.get(&c.family).is_some_and(|f| !f.symbols.is_empty())
+                    || c.level == level
+                        && m.families.get(&c.family).is_some_and(|f| !f.symbols.is_empty() || crate::irrigation::symbol::draws(f))
                     || m.component_model_lines(c, None, true).iter().any(|(ends, _)| model_line_in_plan(*ends, r))
             }
             Element::Room(x) => x.level == level,
@@ -5776,6 +5777,9 @@ pub(crate) fn plan_raw(
             if let Some(plant) = m.plant_marks(c, m.guid(id)) {
                 let style = m.families.get(&c.family).and_then(|f| crate::plants::generic::line_style(f, &c.type_name));
                 plant_marks(&mut d, m, plant, style, &|s| resolved.hides(s), false);
+            } else if let Some(shown) = crate::irrigation::symbol::of_component(m, c, crate::graphics::scale_of(m, key)) {
+                // An irrigation head's or valve's symbol, at its size on this plan's paper, a head's throw and coverage apart.
+                plant_marks(&mut d, m, shown, None, &|s| resolved.hides(s), false);
             } else if let Some((_, category)) = fitting {
                 // A fitting's symbol in its category's Single-Line Symbols, which a view hides apart from its body.
                 let sub = crate::graphics::SUBCATEGORIES.iter().find(|s| s.parent == category && s.key.ends_with("symbol")).map(|s| s.key);

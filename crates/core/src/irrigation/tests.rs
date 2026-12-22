@@ -3,6 +3,7 @@
 use serde_json::{Value, json};
 
 use crate::engine::Session;
+use crate::geom::P2;
 use crate::model::{Element, Id};
 
 fn run(s: &mut Session, id: &str, p: Value) -> Value {
@@ -604,4 +605,310 @@ fn random_edits_of_a_garden_leave_every_cache_as_made_whole() {
         }
         assert!(done > 15, "seed {seed}: only {done} edits went through");
     }
+}
+
+// Sprinklers.
+
+/// A sprinkler placed with `sprinkler`, and its element.
+fn head(s: &mut Session, p: Value) -> (Id, Value) {
+    let id = run(s, "sprinkler", p)["id"].as_u64().unwrap();
+    (id, json_of(s, id))
+}
+
+#[test]
+fn a_sprinkler_stands_on_the_ground_and_follows_it() {
+    let mut s = Session::new();
+    let topo = ridge(&mut s);
+    let (id, e) = head(&mut s, json!({"at": [3000, 1500]}));
+    let z = |s: &Session| {
+        let Some(Element::Component(c)) = s.model.elements.get(id) else { panic!() };
+        s.model.elevation(c.level) + c.offset
+    };
+    assert!((z(&s) - ground(3000.0)).abs() < 1e-6, "{e}");
+    run(&mut s, "modify", json!({"id": topo, "offset": 700}));
+    assert!((z(&s) - ground(3000.0) - 700.0).abs() < 1e-6);
+}
+
+#[test]
+fn a_sprinkler_on_a_floor_stands_on_its_top() {
+    let mut s = Session::new();
+    run(&mut s, "floor", json!({"boundary": [[0, 0], [9000, 0], [9000, 9000], [0, 9000]], "offset": 250}));
+    let (id, _) = head(&mut s, json!({"at": [3000, 3000], "kind": "rotor"}));
+    let Some(Element::Component(c)) = s.model.elements.get(id) else { panic!() };
+    assert!((c.offset - 250.0).abs() < 1e-6 && c.host.is_some(), "{c:?}");
+    // On the level alone when that is asked for, and where nothing lies under it.
+    let (id, _) = head(&mut s, json!({"at": [3000, 3000], "host": {"level": "Level 1"}}));
+    assert!(matches!(s.model.elements.get(id), Some(Element::Component(c)) if c.host.is_none() && c.offset == 0.0));
+    let (id, _) = head(&mut s, json!({"at": [30000, 3000]}));
+    assert!(matches!(s.model.elements.get(id), Some(Element::Component(c)) if c.host.is_none()));
+}
+
+#[test]
+fn a_heads_flow_is_interpolated_from_its_type() {
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Spray Sprinkler", "types": {"Mine": {
+            "Minimum Radius": 1000, "Maximum Radius": 3000, "Flow at Minimum Radius": 2, "Flow at Maximum Radius": 10}}}),
+    );
+    let flow = |s: &mut Session, p: Value| {
+        let mut q = json!({"at": [0, 0], "type": "Mine"});
+        q.as_object_mut().unwrap().extend(p.as_object().unwrap().clone());
+        head(s, q).1["flow_l_min"].as_f64().unwrap()
+    };
+    assert!((flow(&mut s, json!({})) - 10.0).abs() < 1e-3);
+    assert!((flow(&mut s, json!({"arc": 90})) - 2.5).abs() < 1e-3, "in proportion to its arc");
+    // By the square of its throw: (2² - 1²) / (3² - 1²) of the way.
+    assert!((flow(&mut s, json!({"radius": 2000})) - 5.0).abs() < 1e-3);
+    assert!((flow(&mut s, json!({"radius": 2000, "flow": 7.5})) - 7.5).abs() < 1e-3, "its own nozzle's");
+}
+
+#[test]
+fn starter_heads_give_water_at_their_codes_rate_whatever_their_arc() {
+    let mut s = Session::new();
+    for (kind, rate) in [("spray", 33.0), ("rotor", 12.7), ("impact", 10.0)] {
+        for arc in [90, 180, 360] {
+            let (_, e) = head(&mut s, json!({"at": [0, 0], "kind": kind, "arc": arc}));
+            assert!((e["precip_mm_h"].as_f64().unwrap() - rate).abs() < 0.02 * rate, "{kind} {arc}: {e}");
+        }
+    }
+    // Every row of the code is a type, and each stands as it starts.
+    for row in &crate::codes::library_rules::<super::Heads>().rows {
+        let (_, e) = head(&mut s, json!({"at": [0, 0], "family": row.family, "type": row.name}));
+        assert_eq!(e["kind"], json!(row.kind), "{e}");
+        assert!((e["flow_l_min"].as_f64().unwrap() - row.full_flow(row.radius_mm[1])).abs() < 1e-2, "{e}");
+    }
+}
+
+#[test]
+fn an_arc_or_a_throw_outside_the_types_range_is_refused_naming_it() {
+    let mut s = Session::new();
+    for (p, says) in [
+        (json!({"at": [0, 0], "arc": 20}), "`Arc` is 45 to 360 degrees"),
+        (json!({"at": [0, 0], "radius": 9000}), "`Radius` is 1500 to 4900 mm"),
+        (json!({"at": [0, 0], "kind": "bubbler", "arc": 90}), "`Arc` is 360 to 360"),
+        (json!({"at": [0, 0], "flow": -1}), "`Nozzle Flow` is 0 to"),
+        (json!({"at": [0, 0], "kind": "hose"}), "`kind` is one of"),
+        (json!({"at": [0, 0], "type": "Nothing"}), "no such sprinkler"),
+        (json!({}), "`at`"),
+    ] {
+        let e = s.execute("sprinkler", &p).unwrap_err();
+        assert!(e.contains(says), "{p}: {e}");
+    }
+    let (id, _) = head(&mut s, json!({"at": [0, 0]}));
+    let e = s.execute("modify", &json!({"id": id, "params": {"Arc": 30}})).unwrap_err();
+    assert!(e.contains("`Arc` is 45 to 360 degrees"), "{e}");
+}
+
+/// Sprays of throw `r` at each corner of a square `side` wide, each watering the quarter inside it.
+fn corners(s: &mut Session, side: f64, r: f64) {
+    for (x, y, from) in [(0.0, 0.0, 0), (side, 0.0, 90), (side, side, 180), (0.0, side, 270)] {
+        head(s, json!({"at": [x, y], "radius": r, "arc": 90, "start_angle": from}));
+    }
+}
+
+fn square(side: f64) -> Value {
+    json!([[0, 0], [side, 0], [side, side], [0, side]])
+}
+
+#[test]
+fn coverage_finds_a_gap_between_heads_too_far_apart() {
+    let mut s = Session::new();
+    corners(&mut s, 4000.0, 2000.0);
+    let r = run(&mut s, "coverage", json!({"boundary": square(4000.0)}));
+    // Four quarter circles leave the star in the middle dry: 16 - 4π m².
+    let dry = 16.0 - 4.0 * std::f64::consts::PI;
+    assert!((r["area_m2"].as_f64().unwrap() - 16.0).abs() < 1e-6, "{r}");
+    assert!((r["covered_m2"].as_f64().unwrap() - (16.0 - dry)).abs() < 0.15, "{r}");
+    let gaps = r["gaps"].as_array().unwrap();
+    assert_eq!(gaps.len(), 1, "{r}");
+    assert!((gaps[0]["area_m2"].as_f64().unwrap() - dry).abs() < 0.15, "{r}");
+    let near = |v: &Value| (v.as_f64().unwrap() - 2000.0).abs() < 100.0;
+    assert!(near(&gaps[0]["at"][0]) && near(&gaps[0]["at"][1]), "{r}");
+    assert_eq!(r["head_to_head"], json!(false));
+    assert_eq!(r["short"].as_array().unwrap().len(), 4);
+}
+
+#[test]
+fn head_to_head_holds_when_each_throw_reaches_its_neighbours() {
+    let mut s = Session::new();
+    corners(&mut s, 4000.0, 4000.0);
+    let r = run(&mut s, "coverage", json!({"boundary": square(4000.0)}));
+    assert_eq!(r["head_to_head"], json!(true), "{r}");
+    assert_eq!(r["gaps"], json!([]));
+    assert!((r["covered_percent"].as_f64().unwrap() - 100.0).abs() < 1e-6, "{r}");
+}
+
+#[test]
+fn precipitation_rate_is_flow_over_area() {
+    let mut s = Session::new();
+    corners(&mut s, 4000.0, 4000.0);
+    let r = run(&mut s, "coverage", json!({"boundary": square(4000.0)}));
+    let (flow, rate) = (r["flow_l_min"].as_f64().unwrap(), r["precip_mm_h"].as_f64().unwrap());
+    assert!((rate - flow * 60.0 / 16.0).abs() < 0.05, "{r}");
+    // Head to head on a square, the rate the type says.
+    assert!((rate - 33.0).abs() < 0.3, "{r}");
+}
+
+#[test]
+fn coverage_reads_the_ground_the_heads_stand_on_and_its_holes() {
+    let mut s = Session::new();
+    let f = run(
+        &mut s,
+        "floor",
+        json!({"boundary": square(6000.0), "openings": [[[2000, 2000], [4000, 2000], [4000, 4000], [2000, 4000]]]}),
+    )["id"]
+        .clone();
+    corners(&mut s, 6000.0, 4900.0);
+    let r = run(&mut s, "coverage", json!({}));
+    assert!((r["area_m2"].as_f64().unwrap() - 32.0).abs() < 1e-6, "{r}");
+    assert_eq!(run(&mut s, "coverage", json!({"on": f})), r);
+    for (p, says) in [
+        (json!({"on": f, "boundary": square(1.0)}), "not both"),
+        (json!({"ids": [f]}), "no sprinkler"),
+        (json!({"on": 100000}), "to water"),
+    ] {
+        let e = s.execute("coverage", &p).unwrap_err();
+        assert!(e.contains(says), "{p}: {e}");
+    }
+    assert!(Session::new().execute("coverage", &json!({})).is_err());
+}
+
+/// The ink of a plan 1 : 100 of level 1, 100 px a metre about the origin, at (x, y) m.
+fn plan_pixels(s: &mut Session) -> impl Fn(f64, f64) -> bool + use<> {
+    let level = s.model.levels()[0].0;
+    let view = crate::render::View { cx: 0.0, cy: 0.0, scale: 0.1, width: 1000, height: 1000, angle: 0.0 };
+    let data = crate::render::rgba(&crate::render::draw(&s.model, level, view), None).unwrap();
+    move |x: f64, y: f64| {
+        let (px, py) = ((500.0 + x * 100.0) as i64, (500.0 - y * 100.0) as i64);
+        // Any ink within two pixels.
+        (-2..=2).any(|dx| {
+            (-2..=2).any(|dy| {
+                let i = ((py + dy) * 1000 + px + dx) as usize * 4;
+                data[i..i + 3].iter().any(|c| *c < 200)
+            })
+        })
+    }
+}
+
+#[test]
+fn a_part_circle_spray_draws_its_sector() {
+    let mut s = Session::new();
+    head(&mut s, json!({"at": [0, 0], "radius": 4000, "arc": 90, "start_angle": 90}));
+    let ink = plan_pixels(&mut s);
+    let r = 4.0 * 0.5f64.sqrt();
+    assert!(ink(-r, r), "its arc, north west");
+    assert!(ink(0.0, 2.0) && ink(-2.0, 0.0), "its two edges");
+    assert!(!ink(r, r) && !ink(-r, -r) && !ink(r, -r) && !ink(2.0, 0.0), "and nothing elsewhere");
+    assert!(!ink(-1.6, 1.0), "its coverage is hidden");
+    run(&mut s, "graphics", json!({"view": "Level 1", "show": ["irrigationcoverage"]}));
+    let ink = plan_pixels(&mut s);
+    let hatched = |sx: f64, sy: f64| (20..120).filter(|k| ink(sx * 0.02 * f64::from(*k), sy * 1.0)).count();
+    assert!((10..90).contains(&hatched(-1.0, 1.0)), "hatched where it wets: {}", hatched(-1.0, 1.0));
+    assert_eq!(hatched(1.0, 1.0), 0, "and only there");
+    run(&mut s, "graphics", json!({"view": "Level 1", "hide": ["irrigationthrow", "irrigationcoverage"]}));
+    let ink = plan_pixels(&mut s);
+    assert!(!ink(-r, r) && ink(0.0, 0.0), "its symbol alone");
+}
+
+#[test]
+fn each_irrigation_kind_draws_its_own_symbol() {
+    use super::symbol::{HEADS, VALVES, marks};
+    let mut seen: Vec<(String, String)> = Vec::new();
+    for kind in HEADS.iter().chain(&VALVES) {
+        let drawn = format!("{:?}", marks(kind, 100.0, 0.0, std::f64::consts::TAU));
+        assert!(drawn != "[]", "{kind} has a symbol");
+        assert!(seen.iter().all(|(_, d)| *d != drawn), "{kind}'s is its own");
+        seen.push((kind.to_string(), drawn));
+    }
+    // The same size on paper at any scale.
+    let mut s = Session::new();
+    let (id, _) = head(&mut s, json!({"at": [0, 0], "kind": "rotor"}));
+    let Some(Element::Component(c)) = s.model.elements.get(id).cloned() else { panic!() };
+    let across = |n: f64| {
+        let marks = super::symbol::of_component(&s.model, &c, n).unwrap();
+        let points = marks.iter().filter(|(_, sub, _)| sub.is_none()).flat_map(|(m, ..)| match m {
+            crate::family::Mark::Line(p) => p.clone(),
+            _ => Vec::new(),
+        });
+        points.map(|p| p.0).fold(0.0, f64::max) * 2.0
+    };
+    assert!((across(100.0) - 250.0).abs() < 1e-6 && (across(500.0) - 1250.0).abs() < 1e-6);
+}
+
+#[test]
+fn a_mirrored_heads_arc_runs_the_other_way() {
+    let mut s = Session::new();
+    let ty = "Spray 1.5-4.9 m";
+    let p = json!({"family": "Spray Sprinkler", "type": ty, "at": [0, 0], "angle": 90, "mirrored": true, "params": {"Arc": 90, "Start Angle": 0}});
+    let id = run(&mut s, "component", p)["id"].as_u64().unwrap();
+    let Some(Element::Component(c)) = s.model.elements.get(id) else { panic!() };
+    let sector = super::Sector::of(&s.model, c).unwrap();
+    // From north (its x) clockwise to east.
+    assert!(sector.covers(P2(1000.0, 1000.0)) && !sector.covers(P2(-1000.0, 1000.0)), "{sector:?}");
+}
+
+#[test]
+fn a_pipe_joins_a_sprinkler_from_below_and_the_network_reaches_it() {
+    let mut s = Session::new();
+    let (id, _) = head(&mut s, json!({"at": [0, 0]}));
+    let Some(Element::Component(c)) = s.model.elements.get(id).cloned() else { panic!() };
+    let port = s.model.ports().of(id).first().map(|p| p.at).expect("it has a pipe connector");
+    assert!((port[2] - (c.offset - 150.0)).abs() < 1e-6, "at the bottom of its body: {port:?}");
+    run(&mut s, "irrigation_pipe", json!({"points": [[0, 0], [0, 0]], "offset": port[2], "end_offset": port[2] - 300.0, "size": 20}));
+    let n = run(&mut s, "network", json!({}));
+    let text = n.to_string();
+    assert!(text.contains(&id.to_string()), "{text}");
+}
+
+/// A plan drawn again after each edit is the plan drawn whole (the draw holds itself to that), its view off the heads and on
+/// a part of their throws, so a throw that reaches it from outside is never lost or left behind.
+#[test]
+fn random_edits_of_sprinklers_leave_the_plan_as_made_whole() {
+    use crate::oracle_tests::Dice;
+    for seed in [5u64, 12, 23, 31] {
+        let mut s = plain();
+        let topo = ridge(&mut s);
+        let level = s.model.levels()[0].0;
+        run(&mut s, "graphics", json!({"view": level, "show": ["irrigationcoverage"]}));
+        let view = crate::render::View { cx: 6500.0, cy: 5200.0, scale: 0.2, width: 500, height: 500, angle: 0.0 };
+        let mut dice = Dice(seed);
+        let (mut kept, mut done) = (None, 0);
+        for step in 0..40 {
+            let is = |e: &Element| matches!(e, Element::Component(_));
+            let heads: Vec<Id> = s.model.elements.iter().filter(|(_, e)| is(e)).map(|(id, _)| *id).collect();
+            let one = heads.get(dice.below(heads.len())).copied();
+            let at = json!([500 + 500 * dice.below(19), 500 + 500 * dice.below(19)]);
+            let (radius, arc, start) = (1500 + 500 * dice.below(7), 45 * (1 + dice.below(8)), 45 * dice.below(8));
+            let (cmd, p) = match (dice.below(8), one) {
+                (0, _) => ("modify", json!({"id": topo, "offset": 100 * dice.below(5)})),
+                (1, Some(id)) => ("move", json!({"ids": [id], "by": [500, -500]})),
+                (2, Some(id)) => ("delete", json!({"ids": [id]})),
+                (3 | 4, Some(id)) => ("modify", json!({"id": id, "params": {"Arc": arc, "Radius": radius, "Start Angle": start}})),
+                _ => ("sprinkler", json!({"at": at, "radius": radius, "arc": arc, "start_angle": start})),
+            };
+            let before = std::sync::Arc::clone(&s.model);
+            if s.execute(cmd, &p).is_err() {
+                assert!(s.model == before, "seed {seed}, step {step}: a refused {cmd} changes nothing");
+                continue;
+            }
+            done += 1;
+            let (_, now) = crate::render::draw_near_kept(&s.model, level, view, false, kept.take());
+            kept = Some(now);
+        }
+        assert!(done > 25, "seed {seed}: only {done} edits went through");
+    }
+}
+
+#[test]
+fn a_throw_shows_in_a_plan_zoomed_in_off_its_head() {
+    let mut s = Session::new();
+    head(&mut s, json!({"at": [0, 0], "kind": "rotor", "radius": 9000}));
+    let level = s.model.levels()[0].0;
+    // Two metres about the throw's east end, the head 8 m out of sight.
+    let view = crate::render::View { cx: 9000.0, cy: 0.0, scale: 0.1, width: 200, height: 200, angle: 0.0 };
+    let data = crate::render::rgba(&crate::render::draw(&s.model, level, view), None).unwrap();
+    let dark = data.chunks(4).filter(|p| p[..3].iter().any(|c| *c < 200)).count();
+    assert!(dark > 100, "its arc crosses the window: {dark}");
 }

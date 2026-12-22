@@ -315,7 +315,7 @@ pub struct Shown {
 }
 
 /// A number parameter `name` of `c` as its family resolves it: the component's, its type's, the family's own.
-fn number(f: &Family, c: &Component, name: &str) -> Option<f64> {
+pub(crate) fn number(f: &Family, c: &Component, name: &str) -> Option<f64> {
     let p = f.parameters.iter().find(|p| p.name == name)?;
     let typed = || f.types.get(&c.type_name).and_then(|t| t.get(name));
     let own = if p.instance { c.params.get(name) } else { None };

@@ -2,7 +2,7 @@
 
 Irrigation, on a tab of its own beside Site, built on [routing](routing.md): pipes laid under the ground, drip lines that give water along
 their length, sprinklers and valves. Its plan, in four steps, is I-1 to I-4: this page grows with each. What is here
-is I-1, the categories and the pipes.
+is I-1, the categories and the pipes, and I-2, the sprinklers.
 
 ## The categories
 
@@ -14,8 +14,8 @@ is I-1, the categories and the pipes.
   `IRRIGATION`.
 - **Irrigation Sprinkler** (`irrigationsprinkler`, `family::Category::IrrigationSprinkler`): its kinds are `spray`,
   `rotor`, `impact`, `bubbler` and `drip_emitter`. IFC4 has no irrigation head: it writes one as an `IfcFlowTerminal` (a
-  class with no predefined type) of the object type `IrrigationSprinkler`, which reads back as one. Its families and
-  their arc and radius come in I-2.
+  class with no predefined type) of the object type `IrrigationSprinkler`, which reads back as one. Its families, their
+  arc and radius: [Sprinklers](#sprinklers).
 - **Irrigation Valve** (`irrigationvalve`, `family::Category::IrrigationValve`): kinds `zone_valve` (ISOLATING),
   `master_valve` (SAFETYCUTOFF), `valve_box` (USERDEFINED), `quick_coupler` (DRAWOFFCOCK) and `backflow` (DOUBLECHECK),
   written as `IfcValve` of the object type `IrrigationValve`, so it reads back apart from a pipe accessory. A network goes
@@ -36,7 +36,7 @@ A new project has, in the irrigation pipe category ([`routing::starters::run_typ
 The irrigation fittings are BIMCraft's own drawings in `routing/starters.rs`, keeping the fitting contract: **Insert
 Elbow** (short radius, ratio 1.0), **Insert Tee**, **Irrigation End Cap** and **Irrigation Saddle Tap**. **Swing Joint
 Riser** keeps no contract, so the solver never places one: it goes from a lateral's side up to a sprinkler, its `Offset`
-and `Rise` instance lengths (I-2 sets sprinklers on it).
+and `Rise` instance lengths.
 
 ## Following the ground
 
@@ -99,6 +99,66 @@ segment and size, its emitters' flow and spacing, their pressure), never numbers
 flow over their spacing (`DripLine::rate`). They are makers' practice, unchecked against a document. A project makes its
 own with `type {category: irrigationpipe, name, width, round: true, drip: {flow_l_h_per_m}}`.
 
+## Sprinklers
+
+A sprinkler is a component of an Irrigation Sprinkler family with a `Radius` and an `Arc` (`irrigation/head.rs`, which looks
+its parameters up by their English names, as a plant's are).
+
+- **Its instance parameters**: `Radius` (mm; 0 is its type's greatest), `Arc` (degrees), `Start Angle` (degrees
+  counter-clockwise from the component's x; the arc goes on counter-clockwise, and a mirrored one's runs the other way),
+  `Nozzle Flow` (L/min; 0 takes the type's) and `Popup Height`.
+- **Its type parameters**: `Minimum Radius` and `Maximum Radius`, `Minimum Arc` and `Maximum Arc`, `Flow at Minimum Radius` and
+  `Flow at Maximum Radius` (a full circle's), `Operating Pressure` and `Connection Size`.
+- **Its flow** (`Head::flow_l_min`) goes by the square of its throw between the type's two flows, and in proportion to its arc,
+  so heads of one type give water at one rate whatever they are set to. `element_json` has `kind`, `radius`, `arc`,
+  `start_angle`, `flow_l_min`, `precip_mm_h` (its flow over what it wets) and `pressure_kpa`.
+- **Checked** (`head::check_component`, from `Model::check`): a throw or an arc outside the type's range is refused, naming it.
+
+The starter families (`irrigation/starters.rs`) are Spray Sprinkler, Rotor Sprinkler, Impact Sprinkler, Bubbler and Drip
+Emitter, with a type for each row of the irrigation code's `sprinkler_heads`, whose notes say where its numbers are from; no
+maker's table is copied. Each is work plane-based, its body in the ground and its nozzle over it, and takes one irrigation
+pipe at the bottom of the body.
+
+`sprinkler {at, kind?, family?, type?, radius?, arc?, start_angle?, flow?, popup?, host?}` (SK) places one. It stands on the top
+of the toposolid or the floor under it ([hosting](families.md#where-the-code-lives)) and follows it when that is edited; where
+nothing lies under it, it stands on the level.
+
+### Coverage
+
+`coverage {on? | boundary?, ids?}` (`irrigation/coverage.rs`) says how well heads water a toposolid, a floor, a planting area or
+a boundary: the area covered, the dry patches (a point in each and its area), whether each head's throw reaches another (head to
+head), and the water over the whole, mm an hour. It is read on a grid of at most 40,000 points, no finer than 50 mm, which the
+reply gives as `read_every_mm`; a patch of under four points is left out. A throw is a flat sector: slopes, wind and walls in
+its way are not counted.
+
+### Symbols
+
+A plan draws a head, and a valve, by its kind at a size on paper (`irrigation/symbol.rs`; the sizes are the irrigation code's
+`irrigation_symbols`), unless its family has symbols of its own. The shapes are BIMCraft's own:
+
+| Kind | Symbol |
+|---|---|
+| `spray` | the part of a circle it waters, with a dot at the head |
+| `rotor` | a circle with a solid arrowhead, the way its arc faces |
+| `impact` | a circle crossed |
+| `bubbler` | a square with a dot |
+| `drip_emitter` | a dot |
+| `zone_valve` | a bow tie in a circle |
+| `master_valve` | a bow tie in a square, one half solid |
+| `valve_box` | a rectangle with its diagonals |
+| `quick_coupler` | a triangle |
+| `backflow` | a rectangle with an arrow the way the water goes |
+
+There is no one standard: cities and makers each print their own legend. What the kinds have in common was read from
+[Vancouver's park standard drawings](https://vancouver.ca/files/cov/park-development-standard-drawings-9-00-irrigation.pdf),
+[San Diego's standard drawings](https://www.sandiego.gov/sites/default/files/legacy/publicworks/pdf/edocref/stddraw06/06irrigation.pdf),
+[Caltrans's plans manual](https://dot.ca.gov/-/media/dot-media/programs/design/documents/cadd/ppm-text-ch2-sect2-22-a11y.pdf) and
+[Rain Bird's note on irrigation plans](https://rainbird.com/sites/default/files/media/documents/2018-08/SpecNews_IrrigationDesignTip_IrrigationPlan.pdf).
+
+A head's throw is drawn to scale round its symbol in the subcategory **Throw** (`irrigationthrow`), and a hatch over what it
+wets in **Coverage** (`irrigationcoverage`), hidden unless a view shows it. All heads' hatches lie on one lattice, so where two
+overlap they darken.
+
 ## The desktop
 
 The Irrigation tab holds **Irrigation Pipe** (IP; `site/irrigation.rs`). Its Options Bar adds **Follow Ground** (on by
@@ -108,6 +168,11 @@ Options Bar are a pipe's. It follows the ground in every view it is drawn in: a 
 view (`Draft::following`), by the plan line of the points clicked; two points straight over one another make a riser, at
 the heights drawn. One started on another pipe goes on at that pipe's depth, whatever the Depth box says, so they meet.
 
+**Sprinkler** (SK) is the Component tool placing a head, its list holding every sprinkler type of the project. Its Options Bar has
+the type, **Radius** (blank: the type's greatest), **Arc** (blank: the full circle) and **Start Angle**; Space turns the arc a
+quarter turn. In a plan it stands on what is under the click, in the 3D view on the face clicked. **Show Coverage** hatches what
+the heads water in the view on screen.
+
 Properties lists **Depth Below Ground** (blank: at its offsets, which freezes it), and a drip line's rate and flow. An
 irrigation pipe has no slope arrow.
 
@@ -116,7 +181,7 @@ fittings, plan, scene, boxes) to the same made whole; `ui-egui/src/tests/irrigat
 
 ## Not yet
 
-- I-2: sprinkler families, head types, hosting on a toposolid or a floor, coverage, the irrigation symbols.
+- Grips on a sprinkler's arc, and a legend of the irrigation symbols.
 - I-3: sources (a pump's or a mains tap's connector), zone and master valves, valve boxes, zones, each line's count of
   sprinklers and its flow, the checks, sizing, colour coding.
 - I-4: the sprinkler, valve and zone schedules, run times from the plants' water need, the Check dialog.

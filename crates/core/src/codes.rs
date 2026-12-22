@@ -731,6 +731,22 @@ pub fn sections() -> &'static [SectionDef] {
             ),
             s(
                 Plumbing,
+                "sprinkler_heads",
+                ui_msg!("Sprinkler Heads"),
+                ui_msg!("The classes of sprinkler new projects' sprinkler types are made from: throw, arc, pressure, and the water they give."),
+                &["sprinkler", "coverage"],
+                check_as::<crate::irrigation::Heads>,
+            ),
+            s(
+                Plumbing,
+                "irrigation_symbols",
+                ui_msg!("Irrigation Symbols"),
+                ui_msg!("How large on paper a plan draws the symbols of sprinklers and valves."),
+                &["sprinkler"],
+                check_as::<crate::irrigation::symbol::SymbolSizes>,
+            ),
+            s(
+                Plumbing,
                 "pipe_slopes",
                 ui_msg!("Least Pipe Slopes"),
                 ui_msg!("How steeply a horizontal drain falls at the least, by what it carries and its size."),

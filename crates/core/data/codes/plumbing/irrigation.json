@@ -1,18 +1,24 @@
 {
  "code": "irrigation",
  "discipline": "plumbing",
- "name": "Irrigation (drip lines; practice)",
+ "name": "Irrigation (heads, drip lines, symbols; practice)",
  "region": "International",
  "references": [
-  "Makers' practice for inline drip tubing: pressure-compensating emitters of about 2 L/h every 300 to 500 mm, rated near 100 kPa, as drip irrigation guides of extension services describe them"
+  "Makers' practice for inline drip tubing: pressure-compensating emitters of about 2 L/h every 300 to 500 mm, rated near 100 kPa, as drip irrigation guides of extension services describe them",
+  "Texas A&M AgriLife Extension, Efficient Irrigation System Design, 2021 (irrigation.tamu.edu): typical throw, pressure and flow of sprinkler types, precipitation rates by type, spacing head to head, spray patterns of 45 to 360 degrees, 5 ft/s as the most in PVC pipe",
+  "University of Arizona Cooperative Extension, bubbler irrigation (cales.arizona.edu): bubblers of about 2 gallons a minute"
  ],
- "note": "What irrigation is drawn with that no national code sets: the drip lines a new project's drip line types are made from, each a pipe size of a segment (`pipe_segments`) with emitters of a flow and a spacing, so a metre of it gives the emitters' flow over their spacing. Practice, unchecked against a document: a project changes them, or makes its own drip line types with `type {category: irrigationpipe, drip}`.",
+ "note": "What irrigation is drawn with that no national code sets: the drip lines a new project's drip line types are made from, each a pipe size of a segment (`pipe_segments`) with emitters of a flow and a spacing, so a metre of it gives the emitters' flow over their spacing. Practice, unchecked against a document: a project changes them, or makes its own drip line types with `type {category: irrigationpipe, drip}`. `sprinkler_heads` are what the starter sprinkler families' types are made from: generic classes of head, no maker's: how far each throws, its arcs, its pressure, and either the precipitation rate it gives set head to head (its flow follows from it: the rate over the square of its throw, in proportion to its arc) or one flow at any throw. `irrigation_symbols` are how large on paper a plan draws the symbols of heads and valves.",
  "documents": {},
  "sources": {
-  "drip_lines.rows": "Makers' practice for inline drip tubing: emitters of 2 L/h every 300 mm on 16 mm tubing (6.7 L/h a metre), and every 500 mm on 20 mm (4 L/h a metre), at about 100 kPa. Unchecked against a document."
+  "drip_lines.rows": "Makers' practice for inline drip tubing: emitters of 2 L/h every 300 mm on 16 mm tubing (6.7 L/h a metre), and every 500 mm on 20 mm (4 L/h a metre), at about 100 kPa. Unchecked against a document.",
+  "sprinkler_heads.rows": "Texas A&M (2021): spray 5 to 16 ft at 15 to 30 psi, up to 4 gpm, 1.0 to 1.6 in/h; small rotors 15 to 30 ft at 25 to 55 psi, up to 6 gpm; medium rotors 30 to 50 ft at 25 to 65 psi, up to 10 gpm; large rotors over 50 ft at 50 to 120 psi, 10 to 40 gpm and more; rotors 0.25 to 0.75 in/h, turning 0 to 360 degrees; impact heads 20 to 150 ft, 40 to 360 degrees, 0.1 to 1.5 in/h; on-line emitters 0.5 to 24 gallons an hour at 10 to 50 psi. In mm and rounded; each pressure and rate is one inside its range. The large rotor and the impact head stop at 100 ft, where the guide's guns begin. The impact head's pressure (345 kPa) and the emitters' wetted radius (300 mm) are practice, unchecked. Bubblers: about 2 gpm by the University of Arizona, half that for the smaller, 1 to 3 ft across as makers space them; their pressure practice, unchecked.",
+  "irrigation_symbols": "Drafting practice: symbols a plan reads at its scale, about 2.5 to 4 mm on paper. No standard found sets their size or their shapes; public plans agree that a legend says what each is, and that a pop-up head is drawn as the quarter, half or full circle it waters. The shapes are BIMCraft's own."
  },
  "kinds": {
-  "drip_lines": "practice"
+  "drip_lines": "practice",
+  "sprinkler_heads": "practice",
+  "irrigation_symbols": "practice"
  },
  "sections": {
   "drip_lines": {
@@ -34,6 +40,185 @@
      "pressure_kpa": 100
     }
    ]
+  },
+  "sprinkler_heads": {
+   "rows": [
+    {
+     "family": "Spray Sprinkler",
+     "name": "Spray 1.5-4.9 m",
+     "kind": "spray",
+     "radius_mm": [
+      1500,
+      4900
+     ],
+     "arc_deg": [
+      45,
+      360
+     ],
+     "pressure_kpa": 207,
+     "precip_mm_h": 33.0,
+     "popup_mm": 100,
+     "dn": 20
+    },
+    {
+     "family": "Rotor Sprinkler",
+     "name": "Rotor 4.6-9.1 m",
+     "kind": "rotor",
+     "radius_mm": [
+      4600,
+      9100
+     ],
+     "arc_deg": [
+      1,
+      360
+     ],
+     "pressure_kpa": 275,
+     "precip_mm_h": 12.7,
+     "popup_mm": 100,
+     "dn": 20
+    },
+    {
+     "family": "Rotor Sprinkler",
+     "name": "Rotor 9.1-15.2 m",
+     "kind": "rotor",
+     "radius_mm": [
+      9100,
+      15200
+     ],
+     "arc_deg": [
+      1,
+      360
+     ],
+     "pressure_kpa": 310,
+     "precip_mm_h": 9.5,
+     "popup_mm": 100,
+     "dn": 25
+    },
+    {
+     "family": "Rotor Sprinkler",
+     "name": "Rotor 15.2-30.5 m",
+     "kind": "rotor",
+     "radius_mm": [
+      15200,
+      30500
+     ],
+     "arc_deg": [
+      1,
+      360
+     ],
+     "pressure_kpa": 550,
+     "precip_mm_h": 9.5,
+     "popup_mm": 100,
+     "dn": 32
+    },
+    {
+     "family": "Impact Sprinkler",
+     "name": "Impact 6.1-30.5 m",
+     "kind": "impact",
+     "radius_mm": [
+      6100,
+      30500
+     ],
+     "arc_deg": [
+      40,
+      360
+     ],
+     "pressure_kpa": 345,
+     "precip_mm_h": 10.0,
+     "popup_mm": 300,
+     "dn": 25
+    },
+    {
+     "family": "Bubbler",
+     "name": "Bubbler 3.8 L/min",
+     "kind": "bubbler",
+     "radius_mm": [
+      300,
+      900
+     ],
+     "arc_deg": [
+      360,
+      360
+     ],
+     "pressure_kpa": 140,
+     "flow_l_min": 3.8,
+     "popup_mm": 50,
+     "dn": 20
+    },
+    {
+     "family": "Bubbler",
+     "name": "Bubbler 7.6 L/min",
+     "kind": "bubbler",
+     "radius_mm": [
+      300,
+      900
+     ],
+     "arc_deg": [
+      360,
+      360
+     ],
+     "pressure_kpa": 140,
+     "flow_l_min": 7.6,
+     "popup_mm": 50,
+     "dn": 20
+    },
+    {
+     "family": "Drip Emitter",
+     "name": "Emitter 2 L/h",
+     "kind": "drip_emitter",
+     "radius_mm": [
+      300,
+      300
+     ],
+     "arc_deg": [
+      360,
+      360
+     ],
+     "pressure_kpa": 100,
+     "flow_l_min": 0.03333,
+     "popup_mm": 30,
+     "dn": 16
+    },
+    {
+     "family": "Drip Emitter",
+     "name": "Emitter 4 L/h",
+     "kind": "drip_emitter",
+     "radius_mm": [
+      300,
+      300
+     ],
+     "arc_deg": [
+      360,
+      360
+     ],
+     "pressure_kpa": 100,
+     "flow_l_min": 0.06667,
+     "popup_mm": 30,
+     "dn": 16
+    },
+    {
+     "family": "Drip Emitter",
+     "name": "Emitter 8 L/h",
+     "kind": "drip_emitter",
+     "radius_mm": [
+      300,
+      300
+     ],
+     "arc_deg": [
+      360,
+      360
+     ],
+     "pressure_kpa": 100,
+     "flow_l_min": 0.13333,
+     "popup_mm": 30,
+     "dn": 16
+    }
+   ]
+  },
+  "irrigation_symbols": {
+   "head_mm": 2.5,
+   "valve_mm": 4.0,
+   "hatch_mm": 2.0
   }
  }
 }
