@@ -1087,12 +1087,22 @@ fn an_opening_cuts_a_sweep_only_where_its_origin_runs_through_it() {
     assert_eq!(pieces.len(), 2, "a piece each side of the door");
     assert!(!pieces.iter().flat_map(|b| b.tris.iter().flatten()).any(|p| p[0] > h.s0 + 1e-6 && p[0] < h.s1 - 1e-6));
     run(&mut s, "wall_sweep_remove", json!({"wall": w, "sweep": 0}));
-    // An origin on the head: cut when the profile hangs into the door from it, never when it stands up from it.
-    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Drop", "type": "A", "height": h.top}));
-    assert_eq!(crate::walls::sweeps::built(&s.model, w, None).len(), 2);
-    run(&mut s, "wall_sweep_remove", json!({"wall": w, "sweep": 0}));
-    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "height": h.top}));
-    assert_eq!(crate::walls::sweeps::built(&s.model, w, None).len(), 1);
+    // An origin on the head, or 0.099 mm under it, runs on whole even with the profile hanging into the door; 0.198 mm under
+    // it, it is cut.
+    let count = |s: &mut Session, profile: &str, kind: &str, height: f64| {
+        run(s, "wall_sweep", json!({"walls": [w], "profile": profile, "type": kind, "height": height}));
+        let n = crate::walls::sweeps::built(&s.model, w, None).len();
+        run(s, "wall_sweep_remove", json!({"wall": w, "sweep": 0}));
+        n
+    };
+    assert_eq!(count(&mut s, "Drop", "A", h.top), 1, "on the head");
+    assert_eq!(count(&mut s, "Drop", "A", h.top - 0.099), 1, "0.099 mm under the head");
+    assert_eq!(count(&mut s, "Drop", "A", h.top - 0.198), 2, "0.198 mm under the head");
+    assert_eq!(count(&mut s, "Band", "Small", h.top), 1, "standing on the head");
+    // A baseboard's origin on the floor, the door's bottom edge, with the profile standing up into the door: cut.
+    assert_eq!(count(&mut s, "Band", "Small", h.bottom), 2, "a baseboard at the door");
+    // Hanging down from the floor line, nothing of it in the door: whole.
+    assert_eq!(count(&mut s, "Drop", "A", h.bottom), 1, "hanging under the door's bottom edge");
 }
 
 #[test]
@@ -1135,7 +1145,50 @@ fn a_vertical_sweep_is_cut_where_its_origin_line_crosses_a_door() {
     run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "vertical": true, "along": h.s0 - 50.0}));
     assert!(corners(&s.model, w).iter().any(|p| p[2].abs() < 1e-6), "down to the base");
     run(&mut s, "wall_sweep_remove", json!({"wall": w, "sweep": 0}));
+    // Its origin on the jamb, or 0.099 mm inside it, runs base to top, as at a head; 0.198 mm inside, it stands over the head only.
+    for (along, whole) in [(h.s0, true), (h.s0 + 0.099, true), (h.s0 + 0.198, false)] {
+        run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "vertical": true, "along": along}));
+        assert_eq!(corners(&s.model, w).iter().any(|p| p[2].abs() < 1e-6), whole, "along {along}");
+        run(&mut s, "wall_sweep_remove", json!({"wall": w, "sweep": 0}));
+    }
     // Its origin 50 inside the jamb: only over the head.
     run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "vertical": true, "along": h.s0 + 50.0}));
     assert!(corners(&s.model, w).iter().all(|p| p[2] >= h.top - 1e-6));
+}
+
+#[test]
+fn a_baseboard_always_stops_at_a_door_whatever_its_sill_and_a_window_keeps_the_origin_rule() {
+    let (mut s, w) = one_wall();
+    let flush = run(&mut s, "door", json!({"wall": w, "offset": 1200}))["id"].as_u64().unwrap();
+    let raised = run(&mut s, "door", json!({"wall": w, "offset": 3500, "sill": 150}))["id"].as_u64().unwrap();
+    let (f, r) = (hole_of(&s, w, flush), hole_of(&s, w, raised));
+    assert!(f.bottom.abs() < 1e-6 && (r.bottom - 150.0).abs() < 1e-6, "{} {}", f.bottom, r.bottom);
+    let gaps = |s: &Session| -> Vec<(f64, f64)> {
+        let b = crate::walls::sweeps::built(&s.model, w, None);
+        let mut xs: Vec<(f64, f64)> =
+            b.iter().map(|p| p.tris.iter().flatten().fold((f64::MAX, f64::MIN), |(lo, hi), q| (lo.min(q[0]), hi.max(q[0])))).collect();
+        xs.sort_by(|a, b| a.0.total_cmp(&b.0));
+        xs.windows(2).map(|p| (p[0].1, p[1].0)).filter(|(a, b)| b - a > 1.0).collect()
+    };
+    // At the floor, 20 mm over it, and under the raised door's sill: stopped at both doors, jamb to jamb.
+    for height in [0.0, 20.0, 100.0] {
+        run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "height": height}));
+        let g = gaps(&s);
+        assert_eq!(g.len(), 2, "at {height}: {g:?}");
+        for ((a, b), h) in g.iter().zip([f, r]) {
+            assert!((a - h.s0).abs() < 1e-6 && (b - h.s1).abs() < 1e-6, "at {height}: {a}..{b} against {}..{}", h.s0, h.s1);
+        }
+        run(&mut s, "wall_sweep_remove", json!({"wall": w, "sweep": 0}));
+    }
+    // A window keeps the origin rule: a band under its sill runs on, one through it stops.
+    let window = run(&mut s, "window", json!({"wall": w, "offset": 2300, "sill": 900}))["id"].as_u64().unwrap();
+    let h = hole_of(&s, w, window);
+    let at = |s: &mut Session, height: f64| {
+        run(s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "height": height}));
+        let g = gaps(s);
+        run(s, "wall_sweep_remove", json!({"wall": w, "sweep": 0}));
+        g.iter().any(|(a, b)| (a - h.s0).abs() < 1e-6 && (b - h.s1).abs() < 1e-6)
+    };
+    assert!(!at(&mut s, h.bottom - 200.0), "under the window's sill: runs on over it");
+    assert!(at(&mut s, h.bottom + 100.0), "through the window: stopped");
 }
