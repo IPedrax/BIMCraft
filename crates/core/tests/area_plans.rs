@@ -7,7 +7,7 @@ mod tests {
     use serde_json::{Value, json};
 
     fn run(s: &mut Session, id: &str, p: Value) -> Value {
-        s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
+        s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {}: {e}", p.to_string().chars().take(300).collect::<String>()))
     }
 
     fn fails(s: &mut Session, id: &str, p: Value) -> String {
@@ -189,7 +189,7 @@ mod tests {
     fn summed(s: &mut Session) {
         run(s, "units", json!({"length": "ft-in"}));
         let ft = 304.8;
-        // 100.4, 100.4 and 50.4 sq ft of livable; 20.4 of garage, in two halves of one name spelled two ways.
+        // 100.4, 100.4 and 50.4 sq ft of livable; two garages of 10.3, of one name spelled two ways.
         for (k, (name, kind, sf)) in [
             ("MAIN LEVEL", "Livable", 100.4),
             ("UPPER LEVEL", "Livable", 100.4),
@@ -207,7 +207,7 @@ mod tests {
     }
 
     #[test]
-    fn the_area_summary_rounds_each_name_and_its_totals_add_the_rounded_rows() {
+    fn the_area_summary_adds_areas_as_their_labels_read_and_its_totals_add_its_rows() {
         let mut s = Session::new();
         summed(&mut s);
         let made = run(&mut s, "schedule", json!({"template": "area_summary"}));
@@ -223,8 +223,8 @@ mod tests {
             ("REC.", 50.0),
             ("UPPER LEVEL", 100.0),
             ("Total Livable", 250.0),
-            ("GARAGE", 21.0),
-            ("Total Other", 21.0),
+            ("GARAGE", 20.0),
+            ("Total Other", 20.0),
         ];
         assert_eq!(rows.iter().map(|r| r.0.as_str()).collect::<Vec<_>>(), want.map(|w| w.0), "{made}");
         assert_eq!(made["footers"], json!([3, 5]));
@@ -404,5 +404,97 @@ mod tests {
         let svg = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{e}"));
         let fill = svg.lines().find(|l| l.to_lowercase().contains("#cde1f2")).unwrap_or_else(|| panic!("no fill"));
         assert!(fill.matches('M').count() > 1, "its fill is drawn round the void: {fill}");
+    }
+
+    #[test]
+    fn the_table_and_the_labels_write_one_unit() {
+        use bimcraft_core::schedule::{self, TextCase, UnitShow};
+        let mut s = Session::new();
+        summed(&mut s);
+        let made = run(&mut s, "schedule", json!({"template": "area_summary"}));
+        let Some(Element::Schedule(sc)) = s.model.elements.get(id_of(&made)) else { panic!("no schedule") };
+        let table = schedule::table(&s.model, sc).unwrap_or_else(|e| panic!("{e}"));
+        let heading = schedule::heading_shown(s.model.units, &s.model.display, UnitShow::Heading, TextCase::AsTyped, &table.columns[1]);
+        assert_eq!(heading, "Area (SF)");
+    }
+
+    #[test]
+    fn a_line_left_open_stays_so_when_others_are_drawn_or_taken_elsewhere() {
+        let mut s = Session::new();
+        framed(&mut s);
+        let wall = |s: &mut Session, p: Value| ids_of(&run(s, "wall", json!({"points": p, "type": "Framed"})));
+        let one = wall(&mut s, json!([[0, 0], [5000, 0]]));
+        let first = ids_of(&run(&mut s, "area_line", json!({"walls": one})));
+        let was = s.model.elements.get(first[0]).cloned();
+        // A line drawn just past its end, and a wall's far away.
+        let drawn = run(&mut s, "area_line", json!({"points": [[5100, -1000], [5100, 1000]]}));
+        assert_eq!((ids_of(&drawn).len(), &drawn["extended"]), (1, &Value::Null));
+        let far = wall(&mut s, json!([[0, 30_000], [5000, 30_000]]));
+        run(&mut s, "area_line", json!({"walls": far}));
+        assert_eq!(s.model.elements.get(first[0]).cloned(), was);
+        // A wall's line it ends just short of is met, and the reply says so.
+        let near = wall(&mut s, json!([[5150, -2000], [5150, 2000]]));
+        let met = run(&mut s, "area_line", json!({"walls": near}));
+        assert_eq!(met["extended"], json!([first[0]]), "{met}");
+    }
+
+    #[test]
+    fn a_wall_cut_or_deleted_lets_its_lines_go_and_a_guests_copy_follows() {
+        let mut s = Session::new();
+        let walls = house(&mut s);
+        let lines = ids_of(&run(&mut s, "area_line", json!({"walls": "exterior"})));
+        let free =
+            |m: &Model| lines.iter().filter(|l| matches!(m.elements.get(**l), Some(Element::AreaLine(l)) if l.picked.is_none())).count();
+        let before = s.model.clone();
+        run(&mut s, "cut_to_clipboard", json!({"ids": [walls[0]]}));
+        assert_eq!(free(&s.model), 1);
+        run(&mut s, "delete", json!({"ids": [walls[1], walls[2]]}));
+        assert_eq!(free(&s.model), 3);
+        let delta = bimcraft_core::cowork::delta(&before, &s.model).unwrap_or_else(|e| panic!("{e}"));
+        let copy = bimcraft_core::cowork::apply(&before, &delta).unwrap_or_else(|e| panic!("{e}"));
+        assert!(copy == *s.model);
+        assert_eq!(free(&copy), 3);
+    }
+
+    #[test]
+    fn lines_pasted_with_their_wall_are_the_pasted_walls_and_without_it_no_walls() {
+        let mut s = Session::new();
+        let walls = house(&mut s);
+        let lines = ids_of(&run(&mut s, "area_line", json!({"walls": "exterior"})));
+        let all: Vec<Id> = walls.iter().chain(&lines).copied().collect();
+        for (ids, kept) in [(all, true), (lines.clone(), false)] {
+            let clip = run(&mut s, "copy_to_clipboard", json!({"ids": ids}))["clipboard"].clone();
+            for mut into in [s.model.clone(), Session::new().model.clone()].map(|m| {
+                let mut t = Session::new();
+                t.reset((*m).clone(), None);
+                t
+            }) {
+                let old: Vec<Id> = into.model.elements.keys().copied().collect();
+                run(&mut into, "paste", json!({"clipboard": clip, "view": "Level 1", "by": [40_000, 0]}));
+                let new: Vec<_> = into.model.elements.iter().filter(|(id, _)| !old.contains(id)).collect();
+                let of: Vec<_> = new.iter().filter_map(|(_, e)| if let Element::AreaLine(l) = e { Some(l.picked) } else { None }).collect();
+                assert_eq!(of.len(), 4);
+                for p in of {
+                    let wall = p.and_then(|p| into.model.elements.id(p.wall));
+                    assert_eq!(wall.is_some_and(|w| new.iter().any(|(id, _)| **id == w)), kept, "{p:?}");
+                    assert!(kept || p.is_none());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_file_from_before_areas_has_the_starters_in_its_own_language() {
+        let mut s = Session::new();
+        run(&mut s, "language", json!({"code": "de"}));
+        let mut old = serde_json::to_value(&*s.model).unwrap_or_else(|e| panic!("{e}"));
+        old["format"] = json!(22);
+        if let Some(o) = old.as_object_mut() {
+            o.remove("area_sets");
+            o.remove("area_types");
+        }
+        let (read, _) = Model::read(&old.to_string()).unwrap_or_else(|e| panic!("{e}"));
+        assert!(read.area_types.contains_key("Wohnfläche"), "{:?}", read.area_types.keys());
+        assert_eq!(read.area_types.len(), 6);
     }
 }

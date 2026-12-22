@@ -1700,7 +1700,9 @@ pub static ALL: &[Command] = &[
          inside), on the side `side` is on, or `flip`ped to the other. `face` is exterior-core (the outside of the studs), \
          exterior-finish, centre, interior-core or interior-finish, the set's own unless given, `offset` mm out from it. A wall type \
          with no structural layer is measured at its finish, with a warning. A line there already is not made again \
-         (`already_there`), and a wall's line that stops just short of another is run on to meet it. Returns ids, set and warnings",
+         (`already_there`), a wall's line that stops just short of another is run on to meet it, and a step between two walls' \
+         faces is closed by a short line of no wall. Returns ids, set, warnings, `extended` (lines there before that ran on to \
+         meet these) and `joints` (the short lines, among the ids)",
         areas::area_line,
     ),
     edit(
@@ -4861,8 +4863,8 @@ pub static ALL: &[Command] = &[
          schedule of beams, columns, structural columns, footings, strip footings and floors, by level and category, with their count, \
          volume, formwork area and rebar weight, each totalled, as `quantities` works them out; it cannot split by a project parameter, \
          which `quantities` with `by` does. `template` \"area_summary\" lists the areas of area set `set` (the one sheets read unless \
-         told another), a row for each name with its area rounded to the whole square foot (the hundredth of a square metre) and a \
-         total for each group, which adds the rows as they read. A sort field with `footer: true` ends each run of its value in a row \
+         told another), a row for each name and a total for each group, which add areas each rounded to the whole square foot (the \
+         hundredth of a square metre), as their labels read. A sort field with `footer: true` ends each run of its value in a row \
          of totals; `grand_total: false` leaves the totals row out",
         schedule,
         Files::Write,

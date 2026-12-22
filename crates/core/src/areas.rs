@@ -5,8 +5,8 @@
 //! round its point, less the islands inside, found as rooms' are ([`geom::faces`]) but among the area lines alone, never walls. An
 //! [`AreaType`] says which set an area is in, the colour it is filled with and the group it is totalled in; an area's name is free.
 //!
-//! What is shown of an area is rounded in one place ([`rounded`], [`total`]): each name's areas are added and rounded, and a
-//! total adds the rounded numbers, so a printed column adds up.
+//! What is shown of an area is rounded in one place ([`rounded`], [`total`]): each area is rounded, and a name's row and every
+//! total add the rounded numbers, so a printed column adds up.
 
 use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
@@ -403,22 +403,24 @@ pub fn rounded(m: &Model, mm2: f64) -> f64 {
     m.display.options(crate::units::Quantity::Area).round_value(shown) / per
 }
 
-/// The total of `parts`, each an area's name and what it covers in mm²: the areas of a name, in any case, are added and
-/// rounded, and the rounded numbers are added.
-pub fn total<'s>(m: &Model, parts: impl IntoIterator<Item = (&'s str, f64)>) -> f64 {
-    let mut names: BTreeMap<String, f64> = BTreeMap::new();
-    for (name, mm2) in parts {
-        *names.entry(name.trim().to_lowercase()).or_default() += mm2;
-    }
-    names.values().map(|x| rounded(m, *x)).sum()
+/// The total of `parts`, what each area covers in mm²: each is rounded as its label reads, and the rounded numbers are added.
+pub fn total(m: &Model, parts: impl IntoIterator<Item = f64>) -> f64 {
+    parts.into_iter().map(|x| rounded(m, x)).sum()
+}
+
+/// The word an area's unit is written as: the project's own symbol for areas, else SF for square feet, else the unit's.
+pub fn unit(m: &Model) -> String {
+    let own = m.display.options(crate::units::Quantity::Area).symbol.as_deref().filter(|s| !s.trim().is_empty());
+    let unit = m.area(0.0).1;
+    own.unwrap_or(if unit == "ft²" { "SF" } else { unit }).to_string()
 }
 
 /// An area as a plan's label writes it, rounded: `2,471 SF`, `229.56 m²`.
 pub fn shown(m: &Model, mm2: f64) -> String {
     let options = m.display.options(crate::units::Quantity::Area);
-    let (value, unit) = m.area(rounded(m, mm2));
+    let value = m.area(rounded(m, mm2)).0;
     let number = m.display.decimal_style.apply(format!("{value:.*}", usize::from(places(m))), true);
-    options.with_unit(number, if unit == "ft²" { "SF" } else { unit })
+    options.with_unit(number, &unit(m))
 }
 
 // ---------- lines from walls ----------
@@ -693,8 +695,12 @@ pub(crate) struct Met {
 
 /// The straight lines taken from walls, of `set` on `level`, that stop just short of another line there, run on to meet it: a
 /// wall that butts into another ends at its face, not at its studs. One that comes level with another's end without touching it,
-/// their walls' faces being out of line, is joined to it across the step.
-pub(crate) fn met(m: &Model, level: Guid, set: &str) -> Met {
+/// their walls' faces being out of line, is joined to it across the step. Only the lines in `new` look for a line to meet, and an
+/// older one for a line in `new`: what stood open before stays as it was left.
+pub(crate) fn met(m: &Model, level: Guid, set: &str, new: &BTreeSet<Id>) -> Met {
+    if new.is_empty() {
+        return Met::default();
+    }
     let all: Vec<(Id, &AreaLine)> = lines(m, level, set).collect();
     let thickest = |l: &AreaLine| l.picked.and_then(|p| m.wall(p.wall)).map_or(0.0, |w| m.thickness(w).abs());
     // As far as a thick wall is across, twice over, and no farther than any wall is.
@@ -722,8 +728,14 @@ pub(crate) fn met(m: &Model, level: Guid, set: &str) -> Met {
             if others().chain(joints.iter().copied()).any(|(c, d)| geom::dist_to_segment(end, c, d) <= TOL) {
                 continue;
             }
+            let fresh = new.contains(&id);
             // The nearest line it can run on to; failing that, the nearest whose end it comes level with.
-            let hit = others()
+            let meets = now
+                .iter()
+                .enumerate()
+                .filter(|(j, (o, ..))| *j != i && (fresh || new.contains(o)))
+                .flat_map(|(_, (_, s, _))| s.iter().copied());
+            let hit = meets
                 .filter(|(c, d)| way.cross((*d - *c).unit()).abs() > 0.02)
                 .filter_map(|(c, d)| Some((geom::line_intersection(a, b, c, d)?, c, d)))
                 .filter(|(x, c, d)| {

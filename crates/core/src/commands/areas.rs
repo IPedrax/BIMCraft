@@ -140,20 +140,37 @@ pub(super) fn area_line(s: &mut Session, p: &Value) -> R {
     }
     let skipped = given - new.len();
     let m = s.model_mut();
+    // The lines walls gave, which run on to meet the others.
+    let mut from_walls: BTreeSet<Id> = BTreeSet::new();
     let mut ids: Vec<Id> = new
         .into_iter()
-        .map(|t| m.insert(Element::AreaLine(AreaLine { level, set: set.clone(), curve: t.curve, picked: t.picked })))
+        .map(|t| {
+            let picked = t.picked;
+            let id = m.insert(Element::AreaLine(AreaLine { level, set: set.clone(), curve: t.curve, picked }));
+            if picked.is_some() {
+                from_walls.insert(id);
+            }
+            id
+        })
         .collect();
-    let met = areas::met(m, level, &set);
+    let met = areas::met(m, level, &set, &from_walls);
+    // What it did to lines that were there already, and the joints it added, for who asked to know.
+    let moved: Vec<Id> = met.moved.iter().map(|(id, _)| *id).filter(|id| !ids.contains(id)).collect();
     for (id, curve) in met.moved {
         if let Some(Element::AreaLine(l)) = m.elements.get_mut(id) {
             l.curve = curve;
         }
     }
-    for curve in met.joints {
-        ids.push(m.insert(Element::AreaLine(AreaLine { level, set: set.clone(), curve, picked: None })));
-    }
+    let line = |curve| Element::AreaLine(AreaLine { level, set: set.clone(), curve, picked: None });
+    let joints: Vec<Id> = met.joints.into_iter().map(|curve| m.insert(line(curve))).collect();
+    ids.extend(&joints);
     let mut out = json!({"ids": ids, "set": set, "warnings": warnings});
+    if !moved.is_empty() {
+        out["extended"] = json!(moved);
+    }
+    if !joints.is_empty() {
+        out["joints"] = json!(joints);
+    }
     if skipped > 0 {
         out["already_there"] = json!(skipped);
     }
