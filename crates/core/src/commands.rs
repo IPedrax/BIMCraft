@@ -18791,7 +18791,27 @@ fn dimension_edit(s: &mut Session, p: &Value, g: Guid) -> R {
 
 fn tag(s: &mut Session, p: &Value) -> R {
     let c = "tag";
-    only(c, p, &["ids", "id", "label", "level", "ceiling", "category", "offset", "leader", "orientation"])?;
+    only(
+        c,
+        p,
+        &[
+            "ids",
+            "id",
+            "label",
+            "level",
+            "ceiling",
+            "category",
+            "offset",
+            "leader",
+            "orientation",
+            "member",
+            "span",
+            "slope",
+            "attach",
+            "rotate",
+            "roles",
+        ],
+    )?;
     let m = &s.model;
     let offset = point_opt(c, p, "offset")?;
     let leader = flag(c, p, "leader")?;
