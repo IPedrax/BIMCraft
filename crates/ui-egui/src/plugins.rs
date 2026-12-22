@@ -568,6 +568,7 @@ impl BimApp {
                 });
             });
         });
+        let file_dialog_open = self.dialog.is_some();
         if copy {
             ctx.copy_text(report.source().to_string());
             // The button says it was pressed in the next frame, which nothing else asks for.
@@ -576,7 +577,8 @@ impl BimApp {
         if let Some(report) = self.plugin_report.as_mut() {
             report.copied |= copy;
         }
-        if close || r.should_close() {
+        // With a system dialog in front (Save), Escape is the system dialog's and leaves the report open.
+        if close || (!file_dialog_open && r.should_close()) {
             self.plugin_report = None;
         }
     }

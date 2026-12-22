@@ -1326,6 +1326,10 @@ pub struct BimApp {
     project_tab: project_tab::Cycle,
     /// What a window handed over that `pace` kept back for the frames after the one it came in.
     held: Vec<Event>,
+    /// The previous frame's egui time, for stretching egui's click limit to the frame cadence on slow frames.
+    last_frame_time: Option<f64>,
+    /// Whether this frame's raw input carries pointer or keyboard events, so the pacer skips its software budget wait.
+    frame_input: bool,
     /// The Keyboard Shortcuts dialog is open (KS); the Manage tab drops its Project Units menu open
     /// the next time it shows (UN).
     show_shortcuts: bool,
@@ -2623,6 +2627,8 @@ impl BimApp {
             face_cycle: false,
             project_tab: Default::default(),
             held: Vec::new(),
+            last_frame_time: None,
+            frame_input: false,
             show_shortcuts: false,
             shortcuts: shortcuts::Shortcuts::default(),
             shortcuts_dialog: shortcuts::ShortcutsDialog::default(),
@@ -3210,6 +3216,23 @@ impl BimApp {
         let ctx = ui.ctx().clone();
         self.card.watch_window(&ctx);
         self.in_frame = true;
+        // On a slow frame (a software renderer's pass can take about a second) a click's press and release may land in frames
+        // further apart than egui's 0.8 s click limit: stretch that limit to the frame cadence with room for a slow frame.
+        if ctx.current_pass_index() == 0 {
+            let now = ctx.input(|i| i.time);
+            if now.is_finite() && self.last_frame_time != Some(now) {
+                let gap = match self.last_frame_time {
+                    Some(last) if now > last && (now - last).is_finite() => {
+                        std::time::Duration::from_secs_f64((now - last).clamp(0.0, 60.0))
+                    }
+                    _ => std::time::Duration::ZERO,
+                };
+                self.last_frame_time = Some(now);
+                let cost = self.frames.as_ref().and_then(pacing::Pacer::cost);
+                let duration = pacing::click_duration(gap, cost);
+                ctx.options_mut(|o| o.input_options.max_click_duration = duration);
+            }
+        }
         // What `pace` held is for the next frame, which a window with nothing new to say won't run.
         if !self.held.is_empty() {
             ctx.request_repaint();
@@ -3692,6 +3715,9 @@ impl BimApp {
             || self.new_project_popup
             || self.plugins_dialog
             || self.plugin_form_open.is_some()
+            // The report's and the update prompt's dialogs take Escape themselves: a slow frame or a field doesn't lose it.
+            || self.plugin_report.is_some()
+            || self.plugin_update_prompt.is_some()
             || self.find.is_some()
             || self.new_schedule.is_some()
             || self.show_shortcuts
@@ -10216,20 +10242,70 @@ impl BimApp {
 }
 
 impl BimApp {
-    /// Cut a window's `events` for one frame after the first button press or release, and hold the
-    /// rest, in order, for the frames after (true while any is held). egui takes where a click was,
-    /// and what lay under it, from the pointer's last position in the frame, and counts two clicks in
-    /// a frame as one: a hand that moves on between one frame and the next, as in fast drawing,
-    /// would click somewhere else, or once.
+    /// Cut a window's `events` for one frame after the first complete click, and hold the rest, in order, for the frames
+    /// after (true while any is held). egui takes where a click was, and what lay under it, from the pointer's last position
+    /// in the frame, and counts two clicks in a frame as one: a hand that moves on between one frame and the next, as in
+    /// fast drawing, would click somewhere else, or once. A press and its release within egui's click distance stay in one
+    /// frame, so a slow frame doesn't time the click past egui's click limit; a move past that distance (a drag or a flick)
+    /// still splits them at the press.
     pub(crate) fn pace(&mut self, events: &mut Vec<Event>) -> bool {
         let mut all = std::mem::take(&mut self.held);
         all.append(events);
-        if let Some(cut) = all.iter().position(|e| matches!(e, Event::PointerButton { .. })) {
+        if let Some(cut) = pace_cut(&all) {
             self.held = all.split_off(cut + 1);
         }
         *events = all;
         !self.held.is_empty()
     }
+}
+
+/// Where a frame's `events` stop: after the first complete click (a press and its release, with no movement past egui's
+/// click distance and no other button in between), else after the first pointer button event. The events after the cut wait
+/// for the next frame, so the click's widget is read at the button and two clicks never share a frame.
+fn pace_cut(events: &[Event]) -> Option<usize> {
+    let max_dist = egui::InputOptions::default().max_click_dist;
+    for (i, event) in events.iter().enumerate() {
+        let Event::PointerButton { pos, button, pressed: true, .. } = event else {
+            if matches!(event, Event::PointerButton { .. }) {
+                return Some(i);
+            }
+            continue;
+        };
+        for (j, next) in events.iter().enumerate().skip(i + 1) {
+            match next {
+                Event::PointerMoved(at) if at.distance(*pos) > max_dist => return Some(i),
+                Event::PointerButton { pos: up, button: up_button, pressed: false, .. } if up_button == button => {
+                    return Some(if up.distance(*pos) > max_dist { i } else { j });
+                }
+                Event::PointerButton { .. } => return Some(i),
+                _ => {}
+            }
+        }
+        return Some(i);
+    }
+    None
+}
+
+/// Whether an event is pointer, keyboard or clipboard input: a frame with one skips the pacer's software budget wait.
+fn is_input_event(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::PointerMoved(_)
+            | Event::PointerButton { .. }
+            | Event::PointerGone
+            | Event::Key { .. }
+            | Event::Text(_)
+            | Event::MouseWheel { .. }
+            | Event::Zoom(_)
+            | Event::Rotate(_)
+            | Event::Ime(_)
+            | Event::Touch { .. }
+            | Event::Copy
+            | Event::Cut
+            | Event::Paste(_)
+            | Event::PasteImage(_)
+            | Event::MiddleClickPaste { .. }
+    )
 }
 
 impl BimApp {
@@ -10250,14 +10326,16 @@ impl BimApp {
     }
 
     /// Where the window paces its own frames: the surface for its adapter, set once (`pacing::surface_for`), and the wait that keeps
-    /// frames from coming closer than the monitor's refresh, the user's limit and, on a software adapter, the frames' cost. Only a
-    /// frame's first pass waits: a sizing pass egui asks for comes at once.
+    /// frames from coming closer than the monitor's refresh, the user's limit and, on a software adapter, the frames' work. Only a
+    /// frame's first pass waits: a sizing pass egui asks for comes at once, and a frame with pointer or keyboard input skips the
+    /// software budget wait so input isn't delayed.
     fn pace_frame(&mut self, ctx: &Context, host: &mut dyn Host) {
         let limit = self.frame_limit;
-        let Some(pacer) = self.frames.as_mut() else { return };
         if ctx.current_pass_index() > 0 {
             return;
         }
+        let input = std::mem::take(&mut self.frame_input);
+        let Some(pacer) = self.frames.as_mut() else { return };
         if !pacer.configured {
             let (software, monitor) = (pacer.software, pacer.monitor);
             host.configure_surface(&mut |backend, config| pacing::surface_for(backend, software, monitor, config));
@@ -10267,9 +10345,15 @@ impl BimApp {
         if !pacer.active() {
             return;
         }
+        // The host counts the previous frame's total time, the pacer's wait included: leave the wait out, so the running
+        // average is the frame's own work and the wait never feeds back into the next frame's budget.
+        if let Some(cpu) = host.cpu_usage().filter(|cpu| cpu.is_finite()) {
+            let waited = pacer.slept.0.as_secs_f32();
+            pacer.took(std::time::Duration::from_secs_f32((cpu - waited).max(0.0)));
+        }
         let now = std::time::Instant::now();
         let monitor = if pacer.monitor { pacer.every(now, || host.refresh_millihertz()) } else { std::time::Duration::ZERO };
-        let every = pacer.every_for(now, monitor);
+        let every = pacer.every_for(monitor, input);
         let wait = pacer.wait(now, every);
         if !wait.is_zero() {
             std::thread::sleep(wait);
@@ -10337,8 +10421,11 @@ impl BimApp {
         if let Some(bench) = self.bench.as_mut() {
             bench.input(raw);
         }
+        self.frame_input = false;
         self.pace(&mut raw.events);
         raw.events.append(&mut self.forwarded);
+        // Input isn't kept waiting for a slow software frame's rest.
+        self.frame_input = raw.events.iter().any(is_input_event);
         // Flying, the pointer is hidden (and on X11, which can't lock it, still roams the window): a click would act on
         // whatever it happens to be over.
         if self.orbit.fly.is_some() {
