@@ -192,10 +192,8 @@ fn a_thin_return_a_cover_and_no_stringer_still_make_closed_treads() {
         let steps: usize = l.runs.iter().map(|r| r.risers as usize - 1).sum();
         let mut on = 0;
         for x in solids(&s, id) {
-            if let Shape::Mesh { tris, .. } = &x.shape {
-                closed(tris);
-                on += usize::from(x.kind == K::Runs);
-            }
+            assert!(closed(&x.shape.tris()) > 0.0, "{with}: {x:?}");
+            on += usize::from(x.kind == K::Runs && matches!(x.shape, Shape::Mesh { .. }));
         }
         assert_eq!(on, steps, "{with}: a tread on every step");
     }
