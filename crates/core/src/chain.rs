@@ -358,6 +358,71 @@ fn walk<K: Copy + Ord, P: ChainPoint>(
     out
 }
 
+/// How near two walls' ends lie for [`wall_chain`] to take them as joined, in mm.
+pub const WALL_CHAIN_JOIN: f64 = 1.0;
+
+/// The most walls one [`wall_chain`] holds.
+pub const WALL_CHAIN_MAX: usize = 512;
+
+/// The lines joined end to end with `seed`, at any angle, in order along the chain, each with whether the chain runs from
+/// its start to its end (each line is its key, start and end). The walk stops at an end where three or more lines meet
+/// (`join_tol` apart at most), goes round once when the lines close a loop, and holds at most `cap` lines. Empty when
+/// `seed` names no line.
+pub fn end_to_end<K: Copy + PartialEq>(lines: &[(K, P2, P2)], seed: K, join_tol: f64, cap: usize) -> Vec<(K, bool)> {
+    let Some(&(_, start, end)) = lines.iter().find(|(k, _, _)| *k == seed) else { return Vec::new() };
+    if cap == 0 {
+        return Vec::new();
+    }
+    let at_end = |at: P2, except: K| -> Vec<(K, P2, P2)> {
+        lines.iter().copied().filter(|(k, a, b)| *k != except && (a.dist(at) <= join_tol || b.dist(at) <= join_tol)).collect()
+    };
+    let mut chain: Vec<(K, bool)> = vec![(seed, true)];
+    let mut closed = false;
+    // Forward from the seed's end: each next line is run from the end that touches.
+    let (mut cur, mut at) = (seed, end);
+    while chain.len() < cap {
+        let [(k, a, b)] = at_end(at, cur)[..] else { break };
+        if k == seed {
+            closed = true;
+            break;
+        }
+        if chain.iter().any(|(c, _)| *c == k) {
+            break;
+        }
+        let forward = a.dist(at) <= join_tol;
+        chain.push((k, forward));
+        (cur, at) = (k, if forward { b } else { a });
+    }
+    // Back from the seed's start, unless the lines closed: each line before it is run towards the end that touches.
+    let (mut cur, mut at) = (seed, start);
+    while !closed && chain.len() < cap {
+        let [(k, a, b)] = at_end(at, cur)[..] else { break };
+        if chain.iter().any(|(c, _)| *c == k) {
+            break;
+        }
+        let forward = b.dist(at) <= join_tol;
+        chain.insert(0, (k, forward));
+        (cur, at) = (k, if forward { a } else { b });
+    }
+    chain
+}
+
+/// Pick Walls' Tab, as Revit's "Chain of walls or lines": [`end_to_end`] over the walls on `seed`'s level.
+pub fn wall_chain(m: &crate::model::Model, seed: crate::model::Id) -> Vec<(crate::model::Id, bool)> {
+    let Some(first) = m.wall(seed) else { return Vec::new() };
+    let walls: Vec<(crate::model::Id, P2, P2)> = m
+        .elements
+        .iter()
+        .filter_map(|(id, e)| match e {
+            crate::model::Element::Wall(w) if w.level == first.level && w.start.is_finite() && w.end.is_finite() => {
+                Some((*id, w.start, w.end))
+            }
+            _ => None,
+        })
+        .collect();
+    end_to_end(&walls, seed, WALL_CHAIN_JOIN, WALL_CHAIN_MAX)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -491,5 +556,58 @@ mod tests {
         // at one point are still one chain here, so the adapter must keep them apart (this test documents the contract).
         let lines = [line(1, P2(0.0, 0.0), P2(100.0, 0.0)), line(2, P2(100.0, 0.0), P2(200.0, 0.0))];
         assert_eq!(tangent_chain(&lines, 0, CHAIN_JOIN_TOL, CHAIN_ANGLE_TOL, CHAIN_MAX).members.len(), 2);
+    }
+
+    /// The ids a wall command made.
+    fn walls(s: &mut crate::engine::Session, p: serde_json::Value) -> Vec<crate::model::Id> {
+        let r = s.execute("wall", &p).unwrap_or_else(|e| panic!("{e}"));
+        r["ids"].as_array().map(|a| a.iter().filter_map(|v| v.as_u64()).collect()).unwrap_or_default()
+    }
+
+    #[test]
+    fn a_wall_chain_goes_round_a_closed_room_once_each_wall_run_the_same_way() {
+        let mut s = crate::engine::Session::new();
+        let ids = walls(&mut s, serde_json::json!({"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "closed": true}));
+        let chain = wall_chain(&s.model, ids[2]);
+        assert_eq!(chain.len(), 4, "{chain:?}");
+        let mut got: Vec<_> = chain.iter().map(|(id, _)| *id).collect();
+        got.sort_unstable();
+        let mut want = ids.clone();
+        want.sort_unstable();
+        assert_eq!(got, want);
+        assert!(chain.iter().all(|(_, forward)| *forward), "drawn round one way, each runs start to end: {chain:?}");
+    }
+
+    #[test]
+    fn a_wall_chain_stops_at_a_t_and_runs_walls_drawn_backwards_the_other_way() {
+        let mut s = crate::engine::Session::new();
+        let a = walls(&mut s, serde_json::json!({"points": [[0, 0], [4000, 0]]}));
+        let b = walls(&mut s, serde_json::json!({"points": [[8000, 0], [4000, 0]]}));
+        let c = walls(&mut s, serde_json::json!({"points": [[8000, 0], [8000, 3000]]}));
+        let chain = wall_chain(&s.model, a[0]);
+        assert_eq!(chain, vec![(a[0], true), (b[0], false), (c[0], true)], "b is run end to start");
+        // A wall standing on the middle joint makes it a T: the walk stops there from either side.
+        let t = walls(&mut s, serde_json::json!({"points": [[4000, 0], [4000, 3000]]}));
+        assert_eq!(wall_chain(&s.model, a[0]), vec![(a[0], true)]);
+        assert_eq!(wall_chain(&s.model, c[0]), vec![(b[0], false), (c[0], true)]);
+        assert_eq!(wall_chain(&s.model, t[0]), vec![(t[0], true)]);
+    }
+
+    #[test]
+    fn a_wall_chain_leaves_out_walls_on_another_level() {
+        let mut s = crate::engine::Session::new();
+        let a = walls(&mut s, serde_json::json!({"points": [[0, 0], [4000, 0]]}));
+        walls(&mut s, serde_json::json!({"points": [[4000, 0], [4000, 3000]], "level": 100001}));
+        assert_eq!(wall_chain(&s.model, a[0]), vec![(a[0], true)]);
+    }
+
+    #[test]
+    fn a_chain_end_to_end_stops_at_the_cap() {
+        let lines: Vec<(u32, P2, P2)> =
+            (0..600u32).map(|i| (i, P2(f64::from(i) * 100.0, 0.0), P2(f64::from(i + 1) * 100.0, 0.0))).collect();
+        let chain = end_to_end(&lines, 0, 1.0, WALL_CHAIN_MAX);
+        assert_eq!(chain.len(), WALL_CHAIN_MAX);
+        assert_eq!(end_to_end(&lines, 0, 1.0, 10).len(), 10);
+        assert!(end_to_end(&lines, 9999, 1.0, 10).is_empty(), "no such line, no chain");
     }
 }

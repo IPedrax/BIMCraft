@@ -1116,3 +1116,78 @@ fn the_site_tabs_property_line_sketches_the_sites_boundary_and_finish_makes_it()
         .collect();
     assert_eq!(lines, [4], "one property line of four corners");
 }
+
+/// Each picked line's ends, for checking they stay on one side of the walls.
+fn inside_core(ls: &[SketchLine]) -> bool {
+    ls.iter().all(|l| {
+        [l.start(), l.end()].iter().all(|q| (50.0 - 1e-6..=7950.0 + 1e-6).contains(&q.0) && (50.0 - 1e-6..=5950.0 + 1e-6).contains(&q.1))
+    })
+}
+
+#[test]
+fn tab_in_pick_walls_lights_the_chain_of_walls_and_a_click_takes_every_one_as_revits() {
+    let mut h = app(&core_box());
+    press(&mut h, "Floor");
+    press(&mut h, "Pick Walls");
+    let at = h.state().screen(P2(4000.0, 50.0));
+    h.hover_at(at);
+    h.run();
+    key(&mut h, Key::Tab);
+    assert!(h.state().status.text.contains("Chain of walls"), "{}", h.state().status.text);
+    assert_eq!(h.state().sketch.as_ref().map_or(0, |s| s.pick_chain.len()), 4, "the four walls round the room light");
+    click(&mut h, P2(4000.0, 50.0));
+    let ls = lines(&h);
+    assert_eq!(ls.len(), 4, "one line on every wall of the chain: {ls:?}");
+    assert!(inside_core(&ls), "all on the core face of the side clicked, inside the room: {ls:?}");
+    for l in &ls {
+        for q in [l.start(), l.end()] {
+            assert!(
+                ls.iter().any(|other| other != l && (other.start().dist(q) < 1e-6 || other.end().dist(q) < 1e-6)),
+                "joined at the corners: {ls:?}"
+            );
+        }
+    }
+    assert!(h.state().sketch.as_ref().is_some_and(|s| s.pick_chain.is_empty()), "the chain is let go once taken");
+    press(&mut h, "Finish Edit Mode");
+    assert_eq!(ids(&h, "floor").len(), 1, "{}", h.state().status.text);
+}
+
+#[test]
+fn a_second_tab_in_pick_walls_goes_back_to_the_one_wall_and_moving_off_lets_the_chain_go() {
+    let mut h = app(&core_l());
+    press(&mut h, "Floor");
+    press(&mut h, "Pick Walls");
+    let at = h.state().screen(P2(4000.0, 50.0));
+    h.hover_at(at);
+    h.run();
+    key(&mut h, Key::Tab);
+    assert_eq!(h.state().sketch.as_ref().map_or(0, |s| s.pick_chain.len()), 6, "the L's six walls");
+    key(&mut h, Key::Tab);
+    assert!(h.state().sketch.as_ref().is_some_and(|s| s.pick_chain.is_empty()), "a second Tab: the wall alone");
+    key(&mut h, Key::Tab);
+    assert_eq!(h.state().sketch.as_ref().map_or(0, |s| s.pick_chain.len()), 6);
+    h.hover_at(h.state().screen(P2(2000.0, 2000.0)));
+    h.run();
+    assert!(h.state().sketch.as_ref().is_some_and(|s| s.pick_chain.is_empty()), "off the walls the chain goes");
+    click(&mut h, P2(4000.0, 50.0));
+    assert_eq!(lines(&h).len(), 1, "a plain click still takes one wall");
+}
+
+#[test]
+fn a_chain_picked_from_outside_puts_every_line_on_the_outer_core_face() {
+    let mut h = app(&core_box());
+    press(&mut h, "Floor");
+    press(&mut h, "Pick Walls");
+    h.hover_at(h.state().screen(P2(8050.0, 3000.0)));
+    h.run();
+    key(&mut h, Key::Tab);
+    click(&mut h, P2(8050.0, 3000.0));
+    let ls = lines(&h);
+    assert_eq!(ls.len(), 4, "{ls:?}");
+    assert!(
+        ls.iter()
+            .all(|l| [l.start(), l.end()].iter().all(|q| ((q.0 + 50.0).abs() < 1e-6 || (q.0 - 8050.0).abs() < 1e-6)
+                && ((q.1 + 50.0).abs() < 1e-6 || (q.1 - 6050.0).abs() < 1e-6))),
+        "every line on the outer core face, ends at its corners: {ls:?}"
+    );
+}

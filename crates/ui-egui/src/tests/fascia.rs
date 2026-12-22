@@ -168,7 +168,7 @@ fn roofs_drop_down_lists_the_roofs_kinds_then_what_hangs_on_their_eaves_as_revit
     // before it and Gutter after it where those tools are built). Wide, so Roof stands on the ribbon.
     let mut h = wide(ROOF);
     open_roof_drop_down(&mut h);
-    let rows = ["Roof by Footprint", "Roof by Extrusion", "Roof by Face", "Roof: Fascia"];
+    let rows = ["Roof by Footprint", "Roof by Extrusion", "Roof by Face", "Roof: Fascia", "Roof: Gutter"];
     let tops: Vec<f32> = rows
         .iter()
         .map(|l| h.get_all_by_label(l).map(|n| n.rect().top()).max_by(f32::total_cmp).unwrap_or_else(|| panic!("{l}")))
@@ -308,6 +308,15 @@ fn a_click_on_a_fascia_selects_it_with_its_properties_flips_and_add_remove_segme
     for label in ["Add/Remove Segments", "Flip About Horizontal Axis", "Flip About Vertical Axis", "Vertical Profile Offset", "Length"] {
         assert!(h.query_by_label(label).is_some(), "{label}");
     }
+    // Its rows stand under group headers, as a wall sweep's and a soffit's do.
+    for group in ["Constraints", "Dimensions", "Identity Data"] {
+        assert!(h.query_by_label(group).is_some(), "{group}");
+    }
+    // Its Length printed with its unit, as a soffit's rows are.
+    let m = &h.state().session.model;
+    let length = m.units.with_unit(bimcraft_core::fascia::length(m, id, 0));
+    assert!(length.ends_with("mm") || length.contains('\'') || length.contains('"'), "{length}");
+    assert!(h.query_by_label(&length).is_some(), "{length}");
     // None of its roof's tools or Properties: Modify | Fascias is the fascia's.
     for label in ["Gable Edge", "Edit Boundary", "Edit roof pitches"] {
         assert!(h.query_by_label(label).is_none(), "{label}");
@@ -335,4 +344,54 @@ fn a_click_on_a_fascia_selects_it_with_its_properties_flips_and_add_remove_segme
     key(&mut h, Key::Delete);
     assert!(the_roof(&h).1.fascias.is_empty());
     assert!(h.state().session.model.elements.get(id).is_some(), "the roof kept");
+}
+
+/// A pixel of the 3D view with nothing of the model under it: just inside the view's left edge, half way down.
+fn sky(h: &Harness<BimApp>) -> Pos2 {
+    h.state().view_rect.left_center() + egui::vec2(12.0, 0.0)
+}
+
+#[test]
+fn a_click_on_white_space_finishes_place_fascia_and_goes_back_to_modify_as_revits() {
+    let mut h = app(ROOF);
+    press(&mut h, "Default 3D View");
+    h.state_mut().set_tool(Tool::Fascia);
+    h.run();
+    let (_, r) = the_roof(&h);
+    let z = h.state().session.model.roof_eave_height(&r);
+    let at = hover(&mut h, [4000.0, 0.0, z]);
+    click_at(&mut h, at);
+    let undo = h.state().session.history().len();
+    let empty = sky(&h);
+    for _ in 0..3 {
+        h.hover_at(empty);
+        h.run();
+    }
+    assert!(h.state().fascia_lit().is_none(), "nothing lit over white space");
+    click_at(&mut h, empty);
+    assert_eq!(h.state().tool, Tool::Modify, "the tool is finished");
+    assert!(h.state().status.text.is_empty(), "with no error: {:?}", h.state().status.text);
+    assert_eq!(h.state().session.history().len(), undo, "and nothing changed");
+}
+
+#[test]
+fn the_first_esc_ends_the_fascia_and_keeps_the_tool_the_second_goes_back_to_modify() {
+    let mut h = app(ROOF);
+    press(&mut h, "Default 3D View");
+    h.state_mut().set_tool(Tool::Fascia);
+    h.run();
+    let (_, r) = the_roof(&h);
+    let z = h.state().session.model.roof_eave_height(&r);
+    let at = hover(&mut h, [4000.0, 0.0, z]);
+    click_at(&mut h, at);
+    key(&mut h, Key::Escape);
+    assert_eq!(h.state().tool, Tool::Fascia, "the tool stays on");
+    // The next eave starts a fascia of its own, as after Restart Fascia.
+    let at = hover(&mut h, [8000.0, 3000.0, z]);
+    click_at(&mut h, at);
+    let f = the_roof(&h).1.fascias;
+    assert_eq!(f.iter().map(|f| f.edges.clone()).collect::<Vec<_>>(), vec![vec![0], vec![1]], "two fascias");
+    key(&mut h, Key::Escape);
+    key(&mut h, Key::Escape);
+    assert_eq!(h.state().tool, Tool::Modify);
 }

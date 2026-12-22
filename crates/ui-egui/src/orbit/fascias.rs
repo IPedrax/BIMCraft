@@ -176,9 +176,9 @@ impl BimApp {
             };
             return;
         }
+        // A click on white space finishes placing, as Revit's: the fascia ends and the tool goes back to Modify.
         let Some(aim) = self.orbit.fascia.take() else {
-            self.status =
-                Status { text: t("Click a roof's level eave to run the fascia along it.").into(), error: true, folders: Vec::new() };
+            self.finish_placing();
             return;
         };
         let _ = (aim.edge, aim.at);
@@ -313,32 +313,46 @@ impl BimApp {
                 }
             });
         });
-        ui.separator();
         let units = m.units;
         // The key each row edits, its label, the text it shows, and how what is typed reads.
         let length = |s: &str| units.parse(s).map(|v| json!(v));
         let angle = |s: &str| s.trim().trim_end_matches('°').trim().parse::<f64>().ok().filter(|v| v.is_finite()).map(|v| json!(v));
         let mark = |s: &str| Some(json!(s.trim()));
         type Read<'a> = &'a dyn Fn(&str) -> Option<Value>;
-        let rows: [(&str, &str, String, Read); 4] = [
-            ("vertical", msg!("Vertical Profile Offset"), units.length(f.vertical), &length),
-            ("horizontal", msg!("Horizontal Profile Offset"), units.length(f.horizontal), &length),
-            ("angle", msg!("Angle"), format!("{}°", f.angle), &angle),
-            ("mark", msg!("Mark"), f.mark.clone(), &mark),
+        // Under group headers, as a wall sweep's and a soffit's: where it hangs, how long it runs, what it is called.
+        type Row<'a> = (&'a str, &'a str, String, Read<'a>);
+        let groups: [(&str, &[Row]); 2] = [
+            (
+                msg!("Constraints"),
+                &[
+                    ("vertical", msg!("Vertical Profile Offset"), units.with_unit(f.vertical), &length),
+                    ("horizontal", msg!("Horizontal Profile Offset"), units.with_unit(f.horizontal), &length),
+                    ("angle", msg!("Angle"), format!("{}°", f.angle), &angle),
+                ],
+            ),
+            (msg!("Identity Data"), &[("mark", msg!("Mark"), f.mark.clone(), &mark)]),
         ];
         let mut change = None;
-        egui::Grid::new(("fascia-properties", roof, n)).num_columns(2).show(ui, |ui| {
-            for (key, label, current, read) in rows {
-                let l = ui.label(t(label));
-                if let Some(typed) = self.field(ui, roof, &format!("fascia-{n}-{key}"), current, l.id, "") {
-                    change = Some((key, read(&typed), typed));
-                }
-                ui.end_row();
+        for (i, (group, rows)) in groups.into_iter().enumerate() {
+            if i == 1 {
+                crate::properties::group_header(ui, t("Dimensions"), true);
+                crate::properties::grid(ui, ("fascia-dimensions", roof, n), |ui| {
+                    ui.label(t("Length"));
+                    ui.label(units.with_unit(fascia::length(&m, roof, n)));
+                    ui.end_row();
+                });
             }
-            ui.label(t("Length"));
-            ui.label(units.length(fascia::length(&m, roof, n)));
-            ui.end_row();
-        });
+            crate::properties::group_header(ui, t(group), true);
+            crate::properties::grid(ui, ("fascia-properties", roof, n, i), |ui| {
+                for (key, label, current, read) in rows {
+                    let l = ui.label(t(label));
+                    if let Some(typed) = self.field(ui, roof, &format!("fascia-{n}-{key}"), current.clone(), l.id, "") {
+                        change = Some((*key, read(&typed), typed));
+                    }
+                    ui.end_row();
+                }
+            });
+        }
         match change {
             Some((key, Some(v), _)) => self.fascia_set(roof, n, key, v),
             Some((_, None, typed)) => {
