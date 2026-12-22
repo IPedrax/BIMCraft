@@ -213,3 +213,57 @@ fn two_edges_in_line_at_different_heights_are_refused_by_name() {
             "plate_offsets": [300, 300, 0, 0, 0]}),
     );
 }
+
+#[test]
+fn an_l_with_plate_offsets_has_a_face_for_each_edge_and_no_line_across_one() {
+    // Two wings at two heights: the footprint isn't convex, and each slope is still one face, drawn and framed whole.
+    let mut s = Session::default();
+    let l = |extra: Value| {
+        let mut p = json!({"boundary": [[0, 0], [12000, 0], [12000, 5000], [5000, 5000], [5000, 11000], [0, 11000]],
+                           "slope": 33.69, "gables": [1, 4]});
+        if let (Some(p), Some(extra)) = (p.as_object_mut(), extra.as_object()) {
+            p.extend(extra.clone());
+        }
+        p
+    };
+    let id = run(&mut s, "roof", l(json!({"plate_offsets": [450, 0, 450, 0, 0, 0]})))["id"].as_u64().unwrap();
+    let faces = s.model.roof_faces_by_edge(roof_of(&s, id)).unwrap();
+    let mut edges: Vec<usize> = faces.iter().filter(|(_, (l, _))| geom::area(&l[0]).abs() > 1.0).map(|(k, _)| *k).collect();
+    edges.sort_unstable();
+    assert_eq!(edges, [0, 2, 3, 5], "one face for each eave: {faces:?}");
+    let covered: f64 = faces.iter().map(|(_, (l, _))| geom::area(&l[0]).abs()).sum();
+    assert!((covered - 90.0e6).abs() < 10.0, "the footprint, once over: {covered}");
+    // Framed, it warns of no slope ending in the open, as the same roof on one height doesn't.
+    run(&mut s, "type", json!({"category": "framing", "name": "Rafters", "spacing": 600}));
+    run(&mut s, "frame", json!({"id": id, "type": "Rafters"}));
+    let said = run(&mut s, "framing", json!({"id": id}));
+    let plain = run(&mut s, "roof", l(json!({})))["id"].as_u64().unwrap();
+    run(&mut s, "frame", json!({"id": plain, "type": "Rafters"}));
+    let plainly = run(&mut s, "framing", json!({"id": plain}));
+    let warned = |v: &Value| v["warnings"].as_array().map_or(0, Vec::len);
+    assert!(warned(&said) <= warned(&plainly), "{said}\n{plainly}");
+}
+
+#[test]
+fn a_fascia_hangs_from_its_own_raised_eave_under_every_rafter_cut() {
+    let mut s = Session::default();
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Board", "category": "profile", "types": {"Std": {}},
+               "profile": [{"start": [0, 0], "end": [0, -200]}, {"start": [0, -200], "end": [40, -200]},
+                           {"start": [40, -200], "end": [40, 0]}, {"start": [40, 0], "end": [0, 0]}]}),
+    );
+    run(&mut s, "type", json!({"category": "fascia", "name": "Board", "profile": "Board", "profile_type": "Std"}));
+    let id = hipped(&mut s, json!({"plate_offsets": [450, 0, 0, 0]}));
+    run(&mut s, "fascia", json!({"roof": id, "type": "Board"}));
+    let line = |s: &Session, k: usize| crate::fascia::eave_line(&s.model, id, k, crate::fascia::FasciaAt::Bottom).unwrap()[0][2];
+    let datum = s.model.roof_eave_height(roof_of(&s, id));
+    assert!(near(line(&s, 0), datum + 450.0) && near(line(&s, 1), datum), "{} {}", line(&s, 0), line(&s, 1));
+    // Built there: the south board's top at the raised eave's underside.
+    let highest = crate::fascia::built(&s.model, id).iter().map(|b| b.top).fold(f64::MIN, f64::max);
+    assert!(near(highest, datum + 450.0), "{highest}");
+    // Under a two cut, still 450 over the others.
+    run(&mut s, "modify", json!({"id": id, "rafter_cut": "two_cut_plumb", "fascia_depth": 60}));
+    assert!(near(line(&s, 0) - line(&s, 1), 450.0));
+}

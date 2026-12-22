@@ -10557,11 +10557,17 @@ impl Model {
                         if !moved {
                             return vec![(Some(edge), (loops, plane))];
                         }
-                        solid(&loops, &[])
+                        // Cut to the footprint piece by piece, and those pieces joined into the face again: no line lies between
+                        // them.
+                        let pieces: Vec<Vec<P2>> = solid(&loops, &[])
                             .into_iter()
                             .flat_map(|part| footprint.iter().filter_map(move |piece| walls::split(part.clone(), piece).0))
                             .filter(|p| p.len() >= 3 && geom::area(p).abs() > 1.0)
-                            .map(|p| (Some(edge), (vec![p], plane)))
+                            .collect();
+                        geom::joined(&pieces)
+                            .unwrap_or_else(|| pieces.into_iter().map(|p| vec![p]).collect())
+                            .into_iter()
+                            .map(|loops| (Some(edge), (loops, plane)))
                             .collect()
                     })
                     .collect()
