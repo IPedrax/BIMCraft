@@ -243,6 +243,13 @@ impl Line {
         Some((a + (b - a) * k, za + (zb - za) * k, (b - a).unit()))
     }
 
+    /// Where a corner of it, if one is `s` along, is with the line moved `d` to its left: where a rail that far aside turns.
+    fn aside(&self, s: f64, d: f64) -> Option<P2> {
+        let i = self.at.iter().position(|a| (a - s).abs() < 1e-6)?;
+        let round = self.pts.get(i.checked_sub(1)?..=i + 1)?;
+        crate::stairs::offset(round, d).get(1).map(|(p, _)| *p)
+    }
+
     /// How far along its ends and its corners are, where it turns in plan by [`CORNER`] or more (less, it curves).
     fn stations(&self) -> Vec<f64> {
         let mut out = vec![0.0];
@@ -275,7 +282,8 @@ fn inside(a: f64, b: f64, spacing: f64) -> Vec<f64> {
 /// first's face over the riser's, at the tread's lower end, the rest as far apart as the tread is deep over their number, so
 /// a flight's are evenly apart from tread to tread. None too near a post in `posts` (its place, and how far a baluster's
 /// middle is from it at least). Off the treads, at most their spacing apart between the last of them and the posts (the
-/// line's ends, without posts).
+/// line's ends, without posts); beside a post it is the opening that counts, its face as near as a baluster's would be, so a
+/// wide newel has no baluster crowded against it.
 fn on_treads(b: &PostPart, stretches: &[Stretch], posts: &[(f64, f64)], length: f64, along: f64) -> Vec<f64> {
     let mut out: Vec<f64> = Vec::new();
     for (i, x) in stretches.iter().enumerate().filter(|(_, x)| x.step()) {
@@ -298,20 +306,22 @@ fn on_treads(b: &PostPart, stretches: &[Stretch], posts: &[(f64, f64)], length: 
         out.extend(places.filter(|s| (x.from - 1e-6..=x.to + 1e-6).contains(s)));
     }
     out.retain(|s| posts.iter().all(|(p, clear)| (p - s).abs() >= clear - 1e-6));
-    let mut held: Vec<f64> = out.iter().copied().chain(posts.iter().map(|p| p.0)).collect();
+    // Each one's place, and how far in from it a baluster would stand whose face is a post's.
+    let mut held: Vec<(f64, f64)> =
+        out.iter().map(|s| (*s, 0.0)).chain(posts.iter().map(|(s, clear)| (*s, (clear - along).max(0.0)))).collect();
     if posts.is_empty() {
         // The ends of the line, where it isn't on a tread there.
         let on = |s: f64| stretches.iter().any(|x| x.step() && (x.from - 1.0..=x.to + 1.0).contains(&s));
         let ends: Vec<f64> = [0.0, length].into_iter().filter(|s| !on(*s)).collect();
         out.extend(&ends);
-        held.extend(ends);
+        held.extend(ends.into_iter().map(|s| (s, 0.0)));
     }
-    held.sort_by(f64::total_cmp);
+    held.sort_by(|a, b| a.0.total_cmp(&b.0));
     for w in held.windows(2) {
-        let &[s0, s1] = w else { continue };
+        let &[(s0, in0), (s1, in1)] = w else { continue };
         // A gap that reaches off the treads.
         if stretches.is_empty() || stretches.iter().any(|x| !x.step() && x.to.min(s1) - x.from.max(s0) > 1.0) {
-            out.extend(inside(s0, s1, b.spacing));
+            out.extend(inside(s0 + in0, s1 - in1, b.spacing));
         }
     }
     out.sort_by(f64::total_cmp);
@@ -676,7 +686,7 @@ pub fn build(
         if let Some(c) = counted.get_mut(pi) {
             *c += 1;
         }
-        let c = at + u.perp() * p.offset;
+        let c = line.aside(s, p.offset).unwrap_or(at + u.perp() * p.offset);
         // A family's upright stands where the line is lowest under it and goes up to where it is highest over it, so on a
         // slope neither end leaves a gap: what is over is inside the rail.
         let family = uprights::family_at(p, s, line.length());
@@ -833,7 +843,9 @@ fn post_places(p: &PostPart, depth: f64, line: &Line, stations: &[f64], stretche
                 let corner = stations.iter().copied().find(|c| *c > x.from && *c < x.to);
                 fixed.push(corner.unwrap_or((x.from + x.to) / 2.0));
             } else {
-                fixed.extend([x.from + half, x.to - half]);
+                // A corner that near has the post: it stands under the rail's own turn.
+                let corner = |s: f64| stations.iter().any(|c| *c > 1e-6 && *c < len - 1e-6 && (c - s).abs() < depth.max(1.0));
+                fixed.extend([x.from + half, x.to - half].into_iter().filter(|s| !corner(*s)));
             }
         }
     }
