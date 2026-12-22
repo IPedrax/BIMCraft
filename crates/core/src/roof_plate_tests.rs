@@ -365,3 +365,26 @@ fn a_raised_eaves_fascia_stops_where_the_slope_beside_it_reaches_the_edge() {
     let [a, b] = crate::fascia::eave_line(&s.model, id, 0, crate::fascia::FasciaAt::Bottom).unwrap();
     assert!(a[0].abs() < 1e-6 && (b[0] - 12000.0).abs() < 1e-6);
 }
+
+#[test]
+fn a_roof_joined_to_one_with_plate_offsets_keeps_a_face_for_each_of_its_edges() {
+    // The host's slopes aren't convex, so it is cut in pieces to be joined to: none of their sides is a line on the other.
+    let mut s = Session::default();
+    let host = an_l(&mut s, json!({"plate_offsets": [450, 0, 450, 0, 0, 0]}));
+    let small = json!({"boundary": [[3000, 1000], [8000, 1000], [8000, 7000], [3000, 7000]], "slope": 10, "gables": [0, 2],
+                       "offset": 1500, "join": host});
+    let id = run(&mut s, "roof", small)["id"].as_u64().unwrap();
+    let r = roof_of(&s, id);
+    let faces = s.model.roof_faces_by_edge(r).unwrap();
+    // Two pieces of one face never share a side.
+    for (i, (e, (a, _))) in faces.iter().enumerate() {
+        for (f, (b, _)) in faces.iter().skip(i + 1).filter(|(f, _)| f == e) {
+            for (p, q) in geom::ring_edges(&a[0]) {
+                let mid = (p + q) * 0.5;
+                let shared = geom::ring_edges(&b[0]).any(|(u, v)| geom::dist_to_segment(mid, u, v) < 0.01);
+                assert!(!shared, "edge {e}'s face and edge {f}'s share the side {p:?} to {q:?}: {faces:?}");
+            }
+        }
+    }
+    assert!(!faces.is_empty());
+}
