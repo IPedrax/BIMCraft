@@ -1743,6 +1743,45 @@ mod tests {
     }
 
     #[test]
+    fn a_rail_round_a_circular_or_curved_stair_is_one_fine_smooth_curve_at_its_own_radius() {
+        // Each rail turns at most a few degrees a facet along its own curve, and is one closed piece: no ends inside it,
+        // where the 3D view would draw a line across the rail.
+        let mut s = Session::new();
+        run(
+            &mut s,
+            "type",
+            json!({"category": "railing", "name": "C", "rails": [{"name": "Top", "width": 60, "depth": 30, "height": 900}]}),
+        );
+        for stair in [
+            json!({"start": [0, 0], "angle": 90, "width": 1000, "spiral": {"radius": 1200}}),
+            json!({"start": [8000, 0], "width": 1000, "path": [{"to": [8000, 3000], "arc": 120}]}),
+        ] {
+            let st = run(&mut s, "stair", stair.clone())["id"].clone();
+            for side in ["left", "right"] {
+                let id = run(&mut s, "railing", json!({"host": st, "side": side, "type": "C"}))["ids"][0].as_u64().unwrap();
+                let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+                let all = parts(&s.model, rl);
+                let Some(Piece::Sweep { path, profile, .. }) = all.iter().find(|p| p.at.kind == RailingPartKind::Rail).map(|p| &p.piece)
+                else {
+                    panic!("a swept rail")
+                };
+                let ways: Vec<(f64, f64)> = path
+                    .windows(2)
+                    .map(|w| (w[1][0] - w[0][0], w[1][1] - w[0][1]))
+                    .filter(|d| d.0.hypot(d.1) > 1e-6)
+                    .map(|d| (d.0 / d.0.hypot(d.1), d.1 / d.0.hypot(d.1)))
+                    .collect();
+                let worst =
+                    ways.windows(2).map(|w| (w[0].0 * w[1].0 + w[0].1 * w[1].1).clamp(-1.0, 1.0).acos().to_degrees()).fold(0.0, f64::max);
+                assert!(worst <= 3.0, "{stair} {side}: a facet turns {worst:.1}°");
+                let (tris, caps) = sweep(path, profile);
+                assert!(caps <= 2 * profile.len(), "{stair} {side}: its two ends only, {caps} triangles closing it");
+                assert!(!tris.is_empty());
+            }
+        }
+    }
+
+    #[test]
     fn a_rail_is_one_sweep_mitred_at_its_corners() {
         let (tris, caps) = sweep(&[[0.0, 0.0, 1000.0], [1000.0, 0.0, 1000.0], [1000.0, 1000.0, 1000.0]], &rectangle(40.0, 40.0));
         assert_eq!((tris.len(), caps), (2 * 4 + 2 * 4 * 2, 8));
