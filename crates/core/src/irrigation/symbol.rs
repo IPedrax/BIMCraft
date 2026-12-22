@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 
 use super::boxes::{self, Frame};
 use super::head::Sector;
-use crate::derived::Group;
 use crate::family::{Align, Category, Family, Mark, Tagged};
 use crate::geom::P2;
 use crate::ids::Key;
@@ -20,10 +19,8 @@ pub const THROW: &str = "irrigationthrow";
 pub const COVERAGE: &str = "irrigationcoverage";
 /// How far from its middle the stub on each side of a valve's symbol ends, in halves of its size: where its pipes join.
 const STUB: f64 = 1.6;
-/// How far past a valve box's side the stubs of its inlet and its outlets end, in halves of its width.
-const BOX_STUB: f64 = 0.35;
-/// The narrowest slot of a valve box a plan draws, in sizes of a valve's symbol: under it the box is one symbol.
-const SLOT: f64 = 0.25;
+/// What a plan letters by a valve box's symbol that is larger than the box.
+pub const NOT_TO_SCALE: &str = bimcraft_i18n::msg!("Not to scale");
 /// The most lines one head's hatch has.
 const MAX_HATCH: usize = 200;
 
@@ -179,35 +176,133 @@ pub fn marks(kind: &str, size: f64, way: f64, arc: f64) -> Vec<Mark> {
     shapes.iter().map(|m| m.map(turn)).collect()
 }
 
-/// Whether a plan at 1 : `n` draws box `frame`'s slots, each large enough to read.
-fn slots_show(frame: &Frame, sizes: &SymbolSizes, n: f64) -> bool {
-    frame.slots > 0 && frame.pitch() >= sizes.valve_mm * n * SLOT - 1e-6
+/// A valve box's symbol in a plan at 1 : `n`: its box `b` with a column for each valve, or pair back to back, no narrower than
+/// [`COLUMN`] and no smaller than the box is, so every valve reads whatever the box's own size. In the box's axes, mm of the model.
+struct Sign {
+    b: Frame,
+    /// A valve's symbol, mm.
+    v: f64,
+    pitch: f64,
+    /// Half its length; how far it reaches to the first outlets' side and to the other.
+    half: f64,
+    up: f64,
+    down: f64,
 }
 
-/// A valve box with valves in its slots, at its own size where it stands: its sides, the stub of its inlet and the manifold down
-/// its middle.
-fn box_marks(b: &Frame) -> Vec<Mark> {
-    let P2(l, w) = b.half;
-    let end = b.slot(b.slots);
-    vec![Mark::Line(closed(vec![P2(-l, -w), P2(l, -w), P2(l, w), P2(-l, w)])), Mark::Line(vec![P2(-l - w * BOX_STUB, 0.0), P2(end, 0.0)])]
+impl Sign {
+    fn of(b: Frame, sizes: &SymbolSizes, n: f64) -> Sign {
+        let v = sizes.valve_mm * n;
+        let pitch = b.pitch().max(v * COLUMN);
+        let half = b.half.0.max(pitch * b.columns() as f64 / 2.0);
+        let up = b.half.1.max(v * DEEP);
+        Sign { b, v, pitch, half, up, down: if b.branching { up } else { b.half.1.max(v * BACK) } }
+    }
+
+    /// Where valve `number`'s column is along the symbol.
+    fn x(&self, number: usize) -> f64 {
+        (self.b.place(number).0 as f64 + 0.5 - self.b.columns() as f64 / 2.0) * self.pitch
+    }
+
+    /// Whether it is drawn larger than the box is.
+    fn larger(&self) -> bool {
+        self.half > self.b.half.0 + 1e-6 || self.up > self.b.half.1 + 1e-6 || self.down > self.b.half.1 + 1e-6
+    }
+
+    /// Where the pipe of valve `number` leaves it: over the outlet as the box is built.
+    fn outlet(&self, number: usize) -> P2 {
+        P2(self.b.along_at(number), if self.b.place(number).1 { self.up } else { -self.up })
+    }
+
+    /// Where the line of valve `number` is along the symbol, `off` from the manifold, and how far the next one's is from it there:
+    /// its column's, then nearer and nearer its outlet's.
+    fn line(&self, number: usize, off: f64) -> (f64, f64) {
+        let from = self.v * TOP;
+        let t = if self.up > from { ((off - from) / (self.up - from)).clamp(0.0, 1.0) } else { 0.0 };
+        let (x, out) = (self.x(number), self.outlet(number).0);
+        (x + (out - x) * t, self.pitch + (self.b.pitch() - self.pitch) * t)
+    }
+
+    /// The box, opaque over the pipes in it: its sides, its inlet's stub and the manifold to its last valve, and, drawn larger than
+    /// it is, that it is not to scale.
+    fn body(&self, m: &Model) -> Vec<Tagged> {
+        let (l, v) = (self.half, self.v);
+        let ring = vec![P2(-l, -self.down), P2(l, -self.down), P2(l, self.up), P2(-l, self.up)];
+        let crate::render::Rgb(r, g, b) = crate::render::PAPER;
+        let mut out = vec![(filled(ring.clone()), None, Some([r, g, b])), (Mark::Line(closed(ring)), None, None)];
+        out.push((Mark::Line(vec![P2(-l - v * 0.35, 0.0), P2(self.x(self.b.count), 0.0)]), None, None));
+        if self.larger() {
+            // Past the end across from the inlet, clear of the outlets; the lettering itself stays level.
+            let w = self.b.along;
+            let (align, off) = match w.0 {
+                x if x > 0.5 => (Align::Left, 0.3),
+                x if x < -0.5 => (Align::Right, 0.3),
+                _ => (Align::Center, 0.5),
+            };
+            let text = m.language.word(NOT_TO_SCALE).to_string();
+            out.push((Mark::Label { at: P2(l + v * off, 0.0), height: v * 0.32, text, align }, None, None));
+        }
+        out
+    }
+
+    /// Valve `number`: up from the manifold, its number, its bow tie and an arrowhead, then to where its pipe leaves the box.
+    fn valve(&self, number: usize) -> Vec<Mark> {
+        let (x, v) = (self.x(number), self.v);
+        let side = if self.b.place(number).1 { 1.0 } else { -1.0 };
+        let at = |dx: f64, y: f64| P2(x + dx * v, side * y * v);
+        let (low, high, wide) = (0.5, 1.0, 0.15);
+        vec![
+            Mark::Line(vec![at(0.0, 0.0), at(0.0, low)]),
+            Mark::Label { at: at(0.26, 0.26), height: v * 0.3, text: number.to_string(), align: Align::Center },
+            Mark::Line(closed(vec![at(-wide, low), at(wide, high), at(-wide, high), at(wide, low)])),
+            arrow(at(0.0, TOP), P2(0.0, side), v * 0.22, v * 0.11),
+            Mark::Line(vec![at(0.0, TOP), self.outlet(number)]),
+        ]
+    }
 }
 
-/// The valve in slot `number` of box `b`: its number, its bow tie up from the manifold, and its outlet's stub out of the box.
-fn slot_marks(b: &Frame, number: usize, at: P2) -> Vec<Mark> {
-    let (x, w, pitch) = (b.slot(number), b.half.1, b.pitch());
-    let r = (pitch * 0.38).min(w * 0.3);
-    let y = b.local(at).1.clamp(r, (w - r).max(r));
-    let wide = r * 0.6;
-    let tie = closed(vec![P2(x - wide, y - r), P2(x + wide, y + r), P2(x - wide, y + r), P2(x + wide, y - r)]);
-    let tip = P2(x, w * (1.0 + BOX_STUB));
-    let long = w * BOX_STUB * 0.6;
-    vec![
-        Mark::Line(vec![P2(x, 0.0), P2(x, y - r)]),
-        Mark::Line(tie),
-        Mark::Line(vec![P2(x, y + r), P2(x, tip.1 - long)]),
-        arrow(tip, P2(0.0, 1.0), long, (pitch * 0.2).min(long * 0.6)),
-        Mark::Label { at: P2(x, -w * 0.5), height: (pitch * 0.55).min(w * 0.6), text: number.to_string(), align: Align::Center },
-    ]
+/// The least width of a column of a valve box's symbol, how deep it is from its manifold to its outlets' side, and to a side
+/// without any, in sizes of a valve's symbol.
+const COLUMN: f64 = 0.95;
+const DEEP: f64 = 1.6;
+/// How far a valve's arrowhead reaches from the manifold, in sizes of its symbol.
+const TOP: f64 = 1.22;
+const BACK: f64 = 0.3;
+
+/// Whether component `c` is drawn as part of a valve box's symbol, over the pipes: a box with valves (`Some(false)`), or a valve
+/// in one (`Some(true)`).
+pub(crate) fn in_a_box(m: &Model, c: &Component) -> Option<bool> {
+    if c.in_box.is_some() {
+        return Some(true);
+    }
+    let f = m.families.get(&c.family).filter(|f| draws(f) && f.kind.as_deref() == Some("valve_box"))?;
+    (f.symbols.is_empty() && Frame::of(m, c)?.count > 0).then_some(false)
+}
+
+/// The valve box whose symbol in plan `view`, at 1 : `n`, is under `q`, the first by id: a symbol may be larger than its box.
+pub fn box_under(m: &Model, view: impl Key, n: f64, q: P2) -> Option<Id> {
+    let level = m.guid(m.plan_level(view)?);
+    let sizes = m.rules::<SymbolSizes>();
+    let on = |(id, b): (Id, Frame)| {
+        let Some(Element::Component(c)) = m.elements.get(id) else { return None };
+        let (p, sign) = (b.local(q), Sign::of(b, &sizes, n));
+        let on = p.0.abs() <= sign.half && (-sign.down..=sign.up).contains(&p.1);
+        (c.level == level && on).then_some(id)
+    };
+    boxes::boxes(m).into_iter().find_map(on)
+}
+
+/// Where a plan at 1 : `n` shows connector `index` of component `id`, where that isn't where it is: a valve box's inlet and its
+/// valves' outlets, at the edge of its symbol.
+pub fn shown_at(m: &Model, id: Id, index: usize, n: f64) -> Option<P2> {
+    let Some(Element::Component(c)) = m.elements.get(id) else { return None };
+    let flow = m.component_connectors(c).get(index).map(|(k, ..)| k.flow)?;
+    let sizes = m.rules::<SymbolSizes>();
+    if let Some((seat, b)) = boxes::seated(m, c) {
+        let sign = Sign::of(b, &sizes, n);
+        return (flow == crate::family::Flow::Out).then(|| b.model(sign.outlet(seat.number)));
+    }
+    let b = Frame::of(m, c).filter(|b| b.count > 0)?;
+    Some(b.model(P2(-Sign::of(b, &sizes, n).half, 0.0)))
 }
 
 /// What a plan at 1 : `n` draws of component `c` (its symbol, and a head's throw and coverage, each in its subcategory); none
@@ -221,13 +316,19 @@ pub fn of_component(m: &Model, c: &Component, n: f64) -> Option<Vec<Tagged>> {
     let sizes = m.rules::<SymbolSizes>();
     let kind = f.kind.as_deref().unwrap_or_default();
     let mut out: Vec<Tagged> = Vec::new();
-    let of = |b: &Frame, marks: Vec<Mark>| Some(marks.into_iter().map(|k| (k.map(|p| b.model(p)), None, None)).collect());
-    // In its slot of a box; where a slot is too small to read, the box alone is drawn, for all of them.
+    // In a box, its column of the box's symbol.
     if let Some((seat, b)) = boxes::seated(m, c) {
-        return if slots_show(&b, &sizes, n) { of(&b, slot_marks(&b, seat.number, c.at)) } else { Some(Vec::new()) };
+        let marks = Sign::of(b, &sizes, n).valve(seat.number);
+        return Some(marks.into_iter().map(|k| (k.map(|p| b.model(p)), None, None)).collect());
     }
-    if let Some(b) = Frame::of(m, c).filter(|b| slots_show(b, &sizes, n) && occupied(m, b)) {
-        return of(&b, box_marks(&b));
+    if let Some(b) = Frame::of(m, c).filter(|b| b.count > 0) {
+        let sign = Sign::of(b, &sizes, n);
+        let mut marks = sign.body(m);
+        // Its valves draw themselves; of a box being placed, which has none yet, it draws those it will have.
+        if boxes::empty(m, c) {
+            marks.extend((1..=b.count).flat_map(|k| sign.valve(k)).map(|k| (k, None, None)));
+        }
+        return Some(marks.into_iter().map(|(k, sub, ink)| (k.map(|p| b.model(p)), sub, ink)).collect());
     }
     let sector = Sector::of(m, c);
     let at = P2(placed.insertion[0], placed.insertion[1]);
@@ -242,11 +343,6 @@ pub fn of_component(m: &Model, c: &Component, n: f64) -> Option<Vec<Tagged>> {
     }
     out.extend(marks(kind, size, way, arc).into_iter().map(|k| (k.map(|p| p + at), None, None)));
     Some(out)
-}
-
-/// Whether a valve stands in a slot of box `b`.
-fn occupied(m: &Model, b: &Frame) -> bool {
-    boxes::boxes(m).iter().filter(|(_, f)| f == b).any(|(id, _)| boxes::valves_in(m, *id).iter().any(|v| boxes::seat(m, *v).is_some()))
 }
 
 /// A connector found under a point of a plan by the symbol drawn there.
@@ -265,25 +361,21 @@ pub struct Under {
 pub fn connector_under(m: &Model, view: impl Key, n: f64, q: P2, shown: &dyn Fn(Id) -> bool) -> Option<Under> {
     let level = m.guid(m.plan_level(view)?);
     let sizes = m.rules::<SymbolSizes>();
-    let lookup = m.lookup();
-    let is = |name: &str| m.families.get(name).is_some_and(draws);
     let mut best: Option<(bool, f64, Under)> = None;
-    for (g, _) in lookup.groups().filter(|(g, _)| matches!(g, Group::Component { family, .. } if is(family))) {
-        for id in lookup.group_between(g, f64::NAN, f64::NAN) {
-            let Some(Element::Component(c)) = m.elements.get(id) else { continue };
-            if c.level != level || !shown(id) || !m.component_placement(c).upright {
-                continue;
-            }
-            let Some((seat, far, way)) = hit(m, c, &sizes, n, q) else { continue };
-            // The one on the side `q` is on: whose way out is most `q`'s from the middle.
-            let made = m.component_connectors(c).into_iter().enumerate();
-            let facing = |dir: Option<P3>| dir.map_or(0.0, |d| P2(d[0], d[1]).dot(way));
-            let side = made.filter_map(|(i, (k, at, dir))| Some((facing(dir), i, k.name, at?)));
-            let Some((_, index, name, at)) = side.max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1))) else { continue };
-            // A valve in its slot before the box round it, then the nearest.
-            if best.as_ref().is_none_or(|(s, f, _)| (seat, -far) > (*s, -*f)) {
-                best = Some((seat, far, Under { id, index, name, at }));
-            }
+    for id in boxes::components(m, draws) {
+        let Some(Element::Component(c)) = m.elements.get(id) else { continue };
+        if c.level != level || !shown(id) || !m.component_placement(c).upright {
+            continue;
+        }
+        let Some((seat, far, way)) = hit(m, c, &sizes, n, q) else { continue };
+        // The one on the side `q` is on: whose way out is most `q`'s from the middle.
+        let made = m.component_connectors(c).into_iter().enumerate();
+        let facing = |dir: Option<P3>| dir.map_or(0.0, |d| P2(d[0], d[1]).dot(way));
+        let side = made.filter_map(|(i, (k, at, dir))| Some((facing(dir), i, k.name, at?)));
+        let Some((_, index, name, at)) = side.max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1))) else { continue };
+        // A valve in its slot before the box round it, then the nearest.
+        if best.as_ref().is_none_or(|(s, f, _)| (seat, -far) > (*s, -*f)) {
+            best = Some((seat, far, Under { id, index, name, at }));
         }
     }
     best.map(|(.., u)| u)
@@ -298,19 +390,24 @@ fn hit(m: &Model, c: &Component, sizes: &SymbolSizes, n: f64, q: P2) -> Option<(
         return (d.length() <= sizes.head_mm * n / 2.0).then_some((false, d.length(), d));
     }
     if let Some((seat, b)) = boxes::seated(m, c) {
-        let p = b.local(q);
-        let on = slots_show(&b, sizes, n)
-            && (p.0 - b.slot(seat.number)).abs() <= b.pitch() / 2.0
-            && (0.0..=b.half.1 * (1.0 + BOX_STUB * 1.2)).contains(&p.1);
+        let (p, sign, (_, first)) = (b.local(q), Sign::of(b, sizes, n), b.place(seat.number));
+        let off = if first { p.1 } else { -p.1 };
+        let (x, gap) = sign.line(seat.number, off);
+        let on = (p.0 - x).abs() <= gap / 2.0 && (0.0..=sign.up * 1.1).contains(&off);
         // Its inlet is the manifold's: a pipe goes on its outlet.
-        return on.then_some((true, d.length(), b.across));
+        return on.then_some((true, d.length(), if first { b.across } else { b.across * -1.0 }));
+    }
+    if let Some(b) = Frame::of(m, c).filter(|b| b.count > 0) {
+        let (p, sign) = (b.local(q), Sign::of(b, sizes, n));
+        let on = p.0.abs() <= sign.half + sign.v * 0.4 && (-sign.down..=sign.up).contains(&p.1);
+        return on.then_some((false, d.length(), d));
     }
     let r = sizes.valve_mm * n / 2.0;
     let turned = c.angle.to_radians();
     let u = P2(turned.cos(), turned.sin());
     let p = P2(d.dot(u), d.dot(P2(-u.1, u.0)));
     let (long, wide) = match Frame::of(m, c) {
-        Some(b) => (b.half.0.max(r) + b.half.1 * BOX_STUB * 1.2, b.half.1.max(r * 0.7)),
+        Some(b) => (b.half.0.max(r), b.half.1.max(r * 0.7)),
         None if f.kind.as_deref().is_some_and(|k| THROUGH.contains(&k)) => (r * STUB, r),
         None => (r, r),
     };

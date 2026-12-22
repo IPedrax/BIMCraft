@@ -736,7 +736,7 @@ impl BimApp {
                 let (x, y) = view.px(u.seen(q));
                 Some(rect.min + egui::vec2(x, y))
             };
-            let marks = self.connector_marks(ui, &model, hovered, &screen);
+            let marks = self.connector_marks(ui, &model, hovered, None, &screen);
             crate::connectors::paint(&p, &marks, ui.input(|i| i.pointer.latest_pos()));
         }
         let clicked = self.clicked_at(&response).filter(|_| !picking).map(|at| (at.x - rect.min.x, at.y - rect.min.y));

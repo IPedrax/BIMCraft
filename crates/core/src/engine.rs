@@ -1008,6 +1008,10 @@ impl Session {
                             cmd.id
                         );
                     }
+                    // A valve box has the valves it asks for, each in its place, whatever moved, resized or recounted it.
+                    if !REPLACES.contains(&cmd.id) {
+                        crate::irrigation::boxes::keep(self, &before)?;
+                    }
                     // A group moved is placed again from its type; one changed from inside is a conflict.
                     // What it placed has parts and members of types to give ids.
                     if crate::groups::keep(self, &before, first_new)? && !self.model.library_in_step() {

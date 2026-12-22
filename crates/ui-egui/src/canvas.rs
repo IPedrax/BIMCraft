@@ -3120,7 +3120,8 @@ impl BimApp {
         } else {
             hovered
         };
-        let connectors = self.connector_marks(ui, &model, over.filter(|_| !writing), &on_plan);
+        let connectors =
+            self.connector_marks(ui, &model, over.filter(|_| !writing), Some(bimcraft_core::graphics::scale_of(&model, key)), &on_plan);
         let crop = self.crop_grips(ui, &response, rect, &view, key);
         let callout = self.callout_grips(ui, &response, rect, &view, key);
         let dragged = self.sketch_drag(ui, &response, rect, &view, level);
@@ -7712,10 +7713,11 @@ impl BimApp {
                     && let Some((family, type_name)) = self.placing()
                 {
                     let at = self.found(sc, q, &[], false);
-                    // A zone valve over a valve box, in the slot it would take.
+                    // A zone valve over a valve box, or its symbol, in the place it would take there.
                     let typed = (!self.site.irrigation.as_pipe).then_some(type_name.as_str());
-                    let slot = bimcraft_core::irrigation::commands::slot_at(m, &family, typed, at);
+                    let slot = bimcraft_core::irrigation::commands::slot_at(m, &family, typed, at, self.box_symbol(at));
                     let (type_name, at, angle) = slot.unwrap_or((type_name, at, self.component_angle));
+                    let params = self.box_params(&family);
                     let c = Component {
                         tilt: None,
                         adaptive: None,
@@ -7726,12 +7728,13 @@ impl BimApp {
                         angle,
                         offset: 0.0,
                         mirrored: false,
-                        params: Default::default(),
+                        params,
                         host: None,
                         panel: None,
                         void_cuts: Vec::new(),
                         face_paint: Vec::new(),
                         fitting: None,
+                        in_box: None,
                     };
                     let e = Element::Component(c);
                     sketched(&e);

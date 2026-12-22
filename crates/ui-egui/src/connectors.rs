@@ -50,14 +50,16 @@ pub(crate) type Kept = std::cell::RefCell<Option<(usize, Id, Arc<Vec<Offered>>)>
 pub(crate) type Laid = std::cell::RefCell<Option<(Id, Vec<Mark>)>>;
 
 /// `all`'s marks through `screen`: each off its connector along the way it faces (up the screen, where that is toward the eye),
-/// those that would lie on each other moved apart, side by side.
-pub(crate) fn lay(all: &[Offered], screen: Screen) -> Vec<Mark> {
+/// those that would lie on each other moved apart, side by side. `shown` is where a view shows one that isn't where it is, as a
+/// valve box's symbol does.
+pub(crate) fn lay(all: &[Offered], shown: &dyn Fn(&Offered) -> Option<P2>, screen: Screen) -> Vec<Mark> {
     let mut out: Vec<Mark> = all
         .iter()
         .filter_map(|o| {
-            let from = screen(o.at).filter(|p| p.is_finite())?;
-            let to = screen(std::array::from_fn(|i| o.at[i] + o.dir[i] * 100.0)).filter(|p| p.is_finite());
-            let across = screen([o.at[0] + 100.0, o.at[1], o.at[2]]).zip(screen([o.at[0], o.at[1] + 100.0, o.at[2]]));
+            let at = shown(o).map_or(o.at, |p| [p.0, p.1, o.at[2]]);
+            let from = screen(at).filter(|p| p.is_finite())?;
+            let to = screen(std::array::from_fn(|i| at[i] + o.dir[i] * 100.0)).filter(|p| p.is_finite());
+            let across = screen([at[0] + 100.0, at[1], at[2]]).zip(screen([at[0], at[1] + 100.0, at[2]]));
             // Shorter than a fifth of what the same length is across the view, it faces the eye.
             let least = across.map_or(1e-3, |(a, b)| (a.distance(from).max(b.distance(from)) * 0.2).max(1e-3));
             let d = to.map(|p| p - from).filter(|d| d.length() > least);
@@ -223,11 +225,13 @@ impl BimApp {
 
     /// The marks this frame shows through `screen`, `hovered` being what the pointer is over: kept for the next press or click.
     /// With the pointer gone from the component to one of its marks, they stay.
-    pub(crate) fn connector_marks(&self, ui: &Ui, m: &Arc<Model>, hovered: Option<Id>, screen: Screen) -> Vec<Mark> {
+    /// `plan`: the scale of the plan they are in, whose symbols say where they show.
+    pub(crate) fn connector_marks(&self, ui: &Ui, m: &Arc<Model>, hovered: Option<Id>, plan: Option<f64>, screen: Screen) -> Vec<Mark> {
         let pointer = ui.input(|i| i.pointer.latest_pos());
         let stays = self.routing.laid.borrow().as_ref().filter(|(_, l)| pointer.is_some_and(|at| hit(l, at).is_some())).map(|(id, _)| *id);
         let of = if self.passive { None } else { self.offering(m, stays.or(hovered)) };
-        let made = of.map(|id| (id, lay(&self.offers(m, id), screen)));
+        let shown = |o: &Offered| bimcraft_core::irrigation::symbol::shown_at(m, o.id, o.index, plan?);
+        let made = of.map(|id| (id, lay(&self.offers(m, id), &shown, screen)));
         let marks = made.as_ref().map(|(_, l)| l.clone()).unwrap_or_default();
         *self.routing.laid.borrow_mut() = made;
         marks

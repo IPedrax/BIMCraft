@@ -90,7 +90,8 @@ pub(crate) fn create_group(s: &mut Session, p: &Value) -> R {
     let c = "create_group";
     only(c, p, &["ids", "name", "origin", "level", "only"])?;
     let m = &s.model;
-    let given = ids_param(c, m, p)?;
+    // A valve box's valves with it: they are in no other's.
+    let given = crate::irrigation::boxes::with_valves(m, &ids_param(c, m, p)?);
     if given.is_empty() {
         return Err(bad(c, "`ids`: the elements to group"));
     }

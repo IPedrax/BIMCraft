@@ -2094,15 +2094,19 @@ pub static ALL: &[Command] = &[
         ui_msg!("Irrigation Valve"),
         &["VI"],
         "{at: [x,y], kind?: zone_valve|master_valve|valve_box|quick_coupler|backflow, zone?: name, zones?: count|[name, …], size?, family?, type?, depth?: mm, \
-         angle?, reversed?, level?, host?} an irrigation valve placed (a component of category irrigationvalve), by default a zone \
+         box?: id, branching?, box_depth?: mm, angle?, reversed?, level?, host?} an irrigation valve placed (a component of category irrigationvalve), by default a zone \
          valve. On an irrigation pipe, one with an inlet and an outlet parts it (`parted`: the two pipes), takes its size, and lets \
          water through the way its source sends it, or the way the pipe was drawn; `reversed` turns it round. Elsewhere it stands \
          on the toposolid or floor under it, at `angle`, its connectors `depth` (300) under that: the instance parameter \
-         `Pipe Depth`, which one on a pipe takes from its pipe. A zone valve's `zone` names what it feeds. A valve_box with `zones` gets a zone valve for each, \
-         a count named the next free Zone 1, 2…, in slots numbered from its inlet (`valves`: their ids), and is of the smallest type \
-         that holds them unless `type` says; draw each zone's pipe from its valve's outlet (`element`'s connectors). A zone valve \
-         placed in a box takes the nearest free slot. A box moved, copied, turned, resized or deleted takes its valves along, which \
-         take their water from its inlet. Zones are worked out, never stored: `irrigation_check`",
+         `Pipe Depth`, which one on a pipe takes from its pipe. A zone valve's `zone` names what it feeds. A valve_box gets a zone valve for each \
+         of `zones` (0 to 100; without it, as many as its family says), a count named the next free Zone 1, 2…, numbered from its \
+         inlet (`valves`: their ids): in a row, or with `branching` in pairs out of both long sides. It is of the smallest type they \
+         fit in unless `type` says; where they don't fit they are made all the same, and `warnings` say what is short. `box_depth` is \
+         how deep the box is (150 under its pipes). Its instance parameters `Valves`, `Branching` and `Box Depth` change it later \
+         (`modify` with `params`): `Valves` adds valves or deletes the last. Draw each zone's pipe from its valve's outlet \
+         (`element`'s connectors). A zone valve placed in a box, or with `box`, is its next. A box moved, copied, turned, resized or \
+         deleted takes its valves along, which take their water from its inlet. A plan draws a box large enough to read its valves, \
+         and says when that is not to scale. Zones are worked out, never stored: `irrigation_check`",
         crate::irrigation::commands::valve,
     ),
     other(
@@ -2111,9 +2115,9 @@ pub static ALL: &[Command] = &[
         "{zone?: name} the irrigation as it is joined: `sources` (components with a pipe connector whose flow is out, of irrigation or \
          cold water, with `Available Flow` L/min and `Available Pressure` kPa), `zones` (each zone valve's sprinklers, drip lines, \
          flow, what its source gives, `max_sprinklers` the source can run at once, the fastest pipe, the worst head's pressure), \
-         `masters` (each master valve's zones), `boxes` (each valve box's valves) and `faults`: over_source_flow, no_source, \
+         `masters` (each master valve's zones), `boxes` (each valve box's valves and whether they fit) and `faults`: over_source_flow, no_source, \
          empty_zone, mixed_heads, low_pressure, too_fast, unconnected, no_valve, master_feeds_sprinklers, zones_joined, backwards, \
-         box_full. Pressure is Hazen-Williams' in the pipes and the height climbed; what valves and fittings lose is not counted. \
+         box_tight. Pressure is Hazen-Williams' in the pipes and the height climbed; what valves and fittings lose is not counted. \
          Before the valves a pipe carries its greatest zone, since zones water one at a time",
         crate::irrigation::commands::irrigation_check,
     ),
@@ -13824,6 +13828,7 @@ fn import_mesh(s: &mut Session, p: &Value) -> R {
             void_cuts: Vec::new(),
             face_paint: Vec::new(),
             fitting: None,
+            in_box: None,
         }));
         families.push(name);
         components.push(id);
@@ -27512,18 +27517,6 @@ fn frozen(m: &Model, e: &Element, obj: &mut serde_json::Map<String, Value>) {
 }
 
 fn modify(s: &mut Session, p: &Value) -> R {
-    // A valve box changed keeps the valves in it in their slots.
-    let boxes = ids_param("modify", &s.model, p).map(|ids| crate::irrigation::boxes::before(&s.model, &ids)).unwrap_or_default();
-    let out = modify_elements(s, p)?;
-    for was in &boxes {
-        for change in crate::irrigation::boxes::reseat(&s.model, was) {
-            modify_elements(s, &change)?;
-        }
-    }
-    Ok(out)
-}
-
-fn modify_elements(s: &mut Session, p: &Value) -> R {
     let c = "modify";
     // A path's own (`path`): laid over what it has, and its outline worked out again from its centreline; the rest of
     // what is asked goes on as any change does.
@@ -29223,6 +29216,10 @@ fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
             if f.joins.iter().all(Option::is_none) {
                 cp.fitting = None;
             }
+        }
+        // A valve copied with its box is in the copy; copied alone, in none till it stands in one.
+        if let Some(Element::Component(cp)) = m.elements.get_mut(id) {
+            cp.in_box = cp.in_box.and_then(|b| hosts.get(&b.of).map(|of| crate::irrigation::boxes::InBox { of: *of, ..b }));
         }
         let ties = match m.elements.get_mut(id) {
             Some(Element::Wall(w)) => vec![&mut w.attach_top, &mut w.attach_base],

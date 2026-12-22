@@ -919,6 +919,7 @@ fn fit(m: &Model, site: &Site, family: &str, type_name: &str, role: &FittingRole
             void_cuts: Vec::new(),
             face_paint: Vec::new(),
             fitting: None,
+            in_box: None,
         };
         // Its family's zero at the joint, wherever its insertion point is.
         let o = super::fitting::origin(m, &draft);
@@ -988,6 +989,7 @@ fn component(p: &Placed, old: Option<&Component>) -> Component {
         void_cuts: Vec::new(),
         face_paint: Vec::new(),
         fitting: None,
+        in_box: None,
     });
     if !same_family {
         c.face_paint.clear();
@@ -1142,7 +1144,7 @@ pub(crate) fn split(m: &mut Model, id: Id, at: P3) -> Option<Id> {
 }
 
 /// Moves run `rid`'s end that stands at `old` to `new`, its height with it; whether it had one there.
-fn move_end(m: &mut Model, rid: Id, old: P3, new: P3) -> bool {
+pub(crate) fn move_end(m: &mut Model, rid: Id, old: P3, new: P3) -> bool {
     let Some(e) = m.elements.get(rid).cloned() else { return false };
     let Some(geom) = m.run_geom(&e) else { return false };
     let mut e2 = e;
