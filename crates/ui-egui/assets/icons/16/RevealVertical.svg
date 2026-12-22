@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>RevealVertical</title>
+<g transform="translate(0.56 0.56) scale(0.6200)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4 4 L9 4 L9 8 L15 8 L15 4 L20 4 L20 20 L4 20 Z" fill="none"/>
+<path d="M9 8 L9 20" fill="none"/>
+<path d="M15 8 L15 20" fill="none"/>
+</g>
+</g>
+</svg>

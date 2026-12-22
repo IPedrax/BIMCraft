@@ -221,14 +221,16 @@ impl BimApp {
         let now = self.reveal_profile();
         let label = |(f, ty): &(String, String)| format!("{f} : {ty}");
         let l = ui.label(t("Profile:"));
-        let c = ComboBox::from_id_salt("reveal-profile").selected_text(label(&now)).width(160.0).show_ui(ui, |ui| {
+        let c = ComboBox::from_id_salt("reveal-profile").selected_text(label(&now)).width(160.0).truncate().show_ui(ui, |ui| {
+            // Real profiles have long names: the list is as wide as they are, and the button says its own in full.
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
             for one in &all {
                 if ui.selectable_label(*one == now, label(one)).clicked() {
                     self.reveal.pick = Some(one.clone());
                 }
             }
         });
-        c.response.labelled_by(l.id);
+        c.response.labelled_by(l.id).on_hover_text(label(&now));
         if self.reveal.vertical {
             return;
         }
@@ -257,20 +259,29 @@ impl BimApp {
         }
         crate::ribbon::panel(ui, msg!("Placement"), |ui| {
             let tip = msg!("Horizontal: the groove runs along the wall at the cursor's height");
-            if crate::big_button(ui, Icon::SweepHorizontal, msg!("Horizontal"), !self.reveal.vertical, tip).clicked() {
+            if crate::big_button(ui, Icon::WallReveal, msg!("Horizontal"), !self.reveal.vertical, tip).clicked() {
                 self.reveal.vertical = false;
             }
             let tip = msg!("Vertical: the groove runs up the wall from its base to its top where the cursor is");
-            if crate::big_button(ui, Icon::SweepVertical, msg!("Vertical"), self.reveal.vertical, tip).clicked() {
+            if crate::big_button(ui, Icon::RevealVertical, msg!("Vertical"), self.reveal.vertical, tip).clicked() {
                 (self.reveal.vertical, self.reveal.lock) = (true, None);
             }
             let tip = msg!(
                 "Restart Wall Reveal: the next click starts a new groove at the cursor's height, rather than going on at the last one's"
             );
-            if crate::big_button(ui, Icon::SweepRestart, msg!("Restart Wall Reveal"), false, tip).clicked() {
+            if crate::big_button(ui, Icon::RevealRestart, msg!("Restart Wall Reveal"), false, tip).clicked() {
                 self.reveal.lock = None;
             }
         });
+    }
+
+    /// What the status bar calls the reveal under the pointer, or the one selected while the pointer is on nothing else.
+    pub(crate) fn reveal_label(&self) -> Option<String> {
+        let m = &self.session.model;
+        let alone = || self.reveal.sel.filter(|_| self.project_tab.label(m).is_none());
+        let (id, i) = self.reveal.hot.or_else(alone)?;
+        let r = m.wall(id)?.reveals.get(i)?;
+        Some(tf("Wall Reveal · {} : {}, in Wall {}", &[&r.profile, &r.type_name, &id.to_string()]))
     }
 
     /// The selected reveal's Properties, laid out as a wall sweep's; each change one `wall_reveal_set`. False while none is.
