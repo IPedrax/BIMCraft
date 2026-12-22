@@ -4174,6 +4174,13 @@ impl BimApp {
                     folders: Vec::new(),
                 };
             }
+            Tool::Downspout => {
+                self.status = Status {
+                    text: t("Roof: Downspout places in a 3D view: open one and click a gutter.").into(),
+                    error: true,
+                    folders: Vec::new(),
+                };
+            }
             Tool::Gutter => {
                 self.status = Status {
                     text: t("Roof: Gutter places in a 3D view: open one and click a roof's eave.").into(),

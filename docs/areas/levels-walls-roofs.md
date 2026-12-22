@@ -269,8 +269,27 @@ a fascia, lights along its whole length in the pre-selection colour, as Fascia's
 picks the gutter type and Edit Type sets its Profile and Material (Gutter Type Properties); the Options Bar has nothing of
 its own, as Revit's. The first click starts a gutter of that type on that edge and the clicks after add their eaves to it,
 until Restart Gutter (the Placement panel); a click on an eave that a gutter of that type and edge has already lights it in
-the error colour and takes it off. Left out: downspouts (to be sized by `storm_size`), end caps, gutters on model lines,
-soffits and sloped edges, a placed gutter picked on its own (its Properties), and IFC.
+the error colour and takes it off. Each end that isn't mitred is closed by an end cap, a 2 mm plate inside the end of the run
+(`gutter::CAP`) across what the placed profile holds water in (`gutter::trough`: filled up to the lower lip, only the largest
+trough, and only where it is a fair share of the profile's height), so a profile drawn solid, or upside down, has none. There
+is no setting for it. A new project has four gutter types in copper (`gutter/starters.rs`): Half Round 5 in, the first and so
+the tool's default, Half Round 6 in, K-Style 5 in and K-Style 6 in. Left out: gutters on model lines, soffits and sloped
+edges, a placed gutter picked on its own (its Properties), and IFC.
+
+Downspouts (`downspout.rs`) are elements of their own, `Element::Downspout`, hosted on a roof by its GUID: `downspout {roof,
+at, type?, wall?, level?, offset?, mark?}`. One keeps the place on the eave (`at`), its wall and its foot's level and offset;
+`downspout::shape` works out the rest whenever it is drawn: out of the lowest of the gutter's trough (`gutter::outlet`), down
+clear of the gutter and of the fascia behind it, back through two 60° elbows to 25 mm off the wall's face, down it, and out
+at the foot, whose mouth (`Shape::foot`) is the one point a drain could take on later. The wall is the one standing farthest
+out behind the gutter, so the pipe clears a lower wall that stands proud; with none it runs straight down. After every command
+`downspout::keep` carries it with its eave at its distance from the nearer end, slides one that was moved along the gutter
+nearest, finds its wall again where its own is gone, and deletes it where its gutter is; the reply lists what happened in
+`downspouts`, `{id, note}`. It goes with its roof when that is deleted, and stays out of groups. Its type (`types.downspout`)
+is round or rectangular, a size and a material; a new project has Round 3 in. It draws in 3D, sections and plans, is a
+category of its own with a schedule (type, level, length, mark), and exports as an IfcPipeSegment. In the desktop, Roof:
+Downspout follows Gutter under Roof (`orbit/downspouts.rs`): in a 3D view the line it will run down lights where the cursor
+is on a gutter, and a click places it. Left out: hangers and straps, conductor heads, any sizing or slope check, drains
+beyond the foot, and trim or sweeps on the wall in its way.
 
 At a square corner of two compound walls, one core runs through and the other stops on it (`walls/compound.rs`). It takes
 two walls and nothing else joined there, ending at the same point square to each other, straight, on their centre lines,

@@ -257,6 +257,8 @@ pub enum Tool {
     /// Roof: Gutter: a click on a horizontal edge of a roof's eave or of a fascia hangs the profile along it, the edge lit
     /// as a strip before; a click on one that has it takes it off (`orbit/gutters.rs`).
     Gutter,
+    /// Roof: Downspout: a click on a roof's gutter runs a pipe from it down to the ground (`orbit/downspouts.rs`).
+    Downspout,
     /// Modify Returns on wall `wall`'s sweep `sweep`: a click returns the end under the cutter, or cuts it straight (`orbit/sweep_edit.rs`).
     SweepReturns {
         wall: Id,
@@ -2366,6 +2368,9 @@ const FASCIA_TIP: &str =
 const GUTTER_TOOL: &str = msg!("Roof: Gutter");
 const GUTTER_TIP: &str =
     msg!("Roof: Gutter: in a 3D view, click a roof's eave edge or a fascia's edge to hang a profile on it; corners mitre");
+const DOWNSPOUT_TOOL: &str = msg!("Roof: Downspout");
+const DOWNSPOUT_TIP: &str =
+    msg!("Roof: Downspout: in a 3D view, click a gutter to run a pipe from it back to the wall and down to the ground");
 const FOOTPRINT_TOOL: &str = msg!("Roof by Footprint");
 const EXTRUSION_TOOL: &str = msg!("Roof by Extrusion");
 
@@ -3032,6 +3037,7 @@ impl BimApp {
             Tool::Window => Some(msg!("Place Window")),
             Tool::WallSweep => Some(msg!("Place Wall Sweep")),
             Tool::Fascia => Some(msg!("Place Fascia")),
+            Tool::Downspout => Some(msg!("Place Downspout")),
             Tool::Gutter => Some(msg!("Place Gutter")),
             Tool::SweepReturns { .. } | Tool::SweepWalls { .. } => Some(msg!("Wall Sweeps")),
             Tool::FasciaSegments { .. } => Some(msg!("Fascias")),
@@ -6636,6 +6642,7 @@ impl BimApp {
                     || *label == SWEEP_TOOL
                     || *label == FASCIA_TOOL
                     || *label == GUTTER_TOOL
+                    || *label == DOWNSPOUT_TOOL
                     || *label == EXTRUSION_TOOL)
                     && !ribbon::listing()
                 {
@@ -6771,7 +6778,11 @@ impl BimApp {
             }
             // As Revit's: the roofs' kinds, a rule, then what hangs on a roof's eaves (Soffit, Fascia, Gutter).
             ui.separator();
-            for (icon, label, tip) in [(Icon::Fascia, FASCIA_TOOL, FASCIA_TIP), (Icon::Gutter, GUTTER_TOOL, GUTTER_TIP)] {
+            for (icon, label, tip) in [
+                (Icon::Fascia, FASCIA_TOOL, FASCIA_TIP),
+                (Icon::Gutter, GUTTER_TOOL, GUTTER_TIP),
+                (Icon::Downspout, DOWNSPOUT_TOOL, DOWNSPOUT_TIP),
+            ] {
                 if menu_row(ui, icon, label, tip).clicked() {
                     picked = Some(label);
                 }
@@ -6783,6 +6794,7 @@ impl BimApp {
             Some(BY_FACE_TOOL) => self.by_mass("roof_by_face"),
             Some(FASCIA_TOOL) => self.set_tool(Tool::Fascia),
             Some(GUTTER_TOOL) => self.set_tool(Tool::Gutter),
+            Some(DOWNSPOUT_TOOL) => self.set_tool(Tool::Downspout),
             _ => {}
         }
         on_name
@@ -6890,6 +6902,7 @@ impl BimApp {
                 ),
                 (Icon::Fascia, FASCIA_TOOL, FASCIA_TIP, Tool::Fascia),
                 (Icon::Gutter, GUTTER_TOOL, GUTTER_TIP, Tool::Gutter),
+                (Icon::Downspout, DOWNSPOUT_TOOL, DOWNSPOUT_TIP, Tool::Downspout),
                 (Icon::Floor, "Floor", msg!("Floor: click inside the walls to floor them"), Tool::Floor),
                 (Icon::Ceiling, "Ceiling", msg!("Ceiling: click inside a room for a ceiling out to its walls"), Tool::Ceiling),
             ],
@@ -9117,6 +9130,12 @@ impl BimApp {
                     "Point to a roof's eave edge or a fascia's edge: it lights where the gutter will hang. Click to add it, click one that has it to take it off; Esc ends."
                 );
             }
+            (Sheet::View3D, Tool::Downspout) => {
+                return msg!("Point to a gutter: the line its downspout will run down lights. Click to place it; Esc ends.");
+            }
+            (Sheet::Section(_), Tool::Downspout) => {
+                return msg!("Roof: Downspout works in 3D views: open one from the Project Browser.");
+            }
             (Sheet::Section(_), Tool::Gutter) => return msg!("Roof: Gutter works in 3D views: open one from the Project Browser."),
             (Sheet::View3D, Tool::Door | Tool::Window) => {
                 return msg!("Point at a wall: the opening shows where a click puts it. Space flips it; Esc stops.");
@@ -9197,6 +9216,7 @@ impl BimApp {
                 msg!("In a 3D view, point to a wall: the sweep follows the cursor's height on the face it is on. Click to place it.")
             }
             Tool::Fascia => msg!("In a 3D view, click a roof's level eaves to run a fascia along them."),
+            Tool::Downspout => msg!("In a 3D view, click a gutter to run a downspout from it."),
             Tool::Gutter => msg!("In a 3D view, click a fascia or a roof's level eave to hang a gutter along it."),
             Tool::Room => msg!("Click inside walls to place a room; the outline shows the room you'd get."),
             Tool::RoomSeparator(None) => msg!("Click the separation line's start."),

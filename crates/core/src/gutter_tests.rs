@@ -800,7 +800,7 @@ fn a_new_project_has_half_round_and_k_style_gutters_ready_to_hang() {
     const INCH: f64 = 25.4;
     // Each type's width and height over all.
     let sizes =
-        [("Half Round 5 in", 5.48, 2.75), ("Half Round 6 in", 6.48, 3.25), ("K-Style 5 in", 5.0, 3.8125), ("K-Style 6 in", 6.0, 5.0)];
+        [("Half Round 5 in", 5.44, 2.75), ("Half Round 6 in", 6.45, 3.25), ("K-Style 5 in", 5.0, 3.8125), ("K-Style 6 in", 6.0, 5.0)];
     for language in Language::ALL {
         let mut s = Session::new();
         s.reset(Model::new_in("x", language), None);

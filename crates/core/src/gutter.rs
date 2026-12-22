@@ -314,8 +314,7 @@ fn mesh(m: &Model, all: &Everyone<'_>, r: &Roof, g: &Gutter) -> Result<Vec<Built
     let t = m.types.gutter.get(&g.type_name).ok_or("no gutter type")?;
     let fam = m.families.get(&t.profile).ok_or("no profile")?;
     let regions: Vec<Region> = fam.profile_regions(&t.profile_type, &Default::default())?;
-    // Upside down is mirrored across its x axis: turned half round and mirrored across its y, as a fascia is.
-    let (angle, flip) = (g.angle + if g.upside_down { 180.0 } else { 0.0 }, g.flip != g.upside_down);
+    let (angle, flip) = turned(g);
     let mut out = Vec::new();
     let mine = runs(m, r, g);
     for run in &mine {
@@ -364,6 +363,55 @@ fn mesh(m: &Model, all: &Everyone<'_>, r: &Roof, g: &Gutter) -> Result<Vec<Built
         out.push(Built { tris, material: t.material.clone(), footprint, bottom: run.z + bottom, top: run.z + top, arc: None });
     }
     Ok(out)
+}
+
+/// Where the gutter of roof `r` nearest `at` in plan (along eave `edge`, when given) lets its water out there: the middle of the
+/// lowest of its trough, or of its underside where it holds none.
+pub(crate) fn outlet(m: &Model, r: &Roof, at: P2, edge: Option<usize>) -> Option<crate::downspout::Outlet> {
+    let mut best: Option<(f64, &Gutter, usize, Run)> = None;
+    for g in &r.gutters {
+        for &k in g.edges.iter().filter(|k| edge.is_none_or(|e| e == **k)) {
+            if crate::fascia::not_an_eave(m, r, k).is_some() {
+                continue;
+            }
+            let Some((a, b)) = crate::fascia::edge_run(r, k).filter(|(a, b)| a.dist(*b) > TOL) else { continue };
+            let gap = crate::geom::dist_to_segment(at, a, b);
+            if best.as_ref().is_none_or(|(near, ..)| gap < near - TOL) {
+                let (out, z) = origin(m, r, k, g.on, g.corner);
+                best = Some((gap, g, k, Run { a, b, out, z }));
+            }
+        }
+    }
+    let (_, g, k, run) = best?;
+    let t = m.types.gutter.get(&g.type_name)?;
+    let regions = m.families.get(&t.profile)?.profile_regions(&t.profile_type, &Default::default()).ok()?;
+    let (angle, flip) = turned(g);
+    let placed = crate::family::profile::placed(regions, P2(run.out + g.horizontal, g.vertical), angle, flip);
+    let under = placed.iter().flat_map(|x| x.outer.iter().copied()).collect::<Vec<P2>>();
+    let lowest = |ring: &[P2]| {
+        let low = ring.iter().map(|q| q.1).fold(f64::MAX, f64::min);
+        let flat = ring.iter().filter(|q| q.1 <= low + 1.0).map(|q| q.0);
+        let (x0, x1) = flat.fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(x), b.max(x)));
+        (low < f64::MAX).then_some(P2((x0 + x1) / 2.0, low))
+    };
+    let base = lowest(&under)?;
+    let water = trough(&placed).as_deref().and_then(lowest).unwrap_or(base);
+    let fascia = crate::fascia::corners(m, r, k).iter().map(|c| c.1).fold(f64::MAX, f64::min);
+    let (d, len) = ((run.b - run.a).unit(), run.a.dist(run.b));
+    Some(crate::downspout::Outlet {
+        edge: k,
+        ends: [run.a, run.b],
+        at: run.a + d * (at - run.a).dot(d).clamp(0.0, len),
+        out: water.0,
+        z: run.z + water.1,
+        bottom: (run.z + base.1).min(fascia),
+    })
+}
+
+/// How gutter `g`'s profile is turned and whether it is mirrored: upside down is mirrored across its x axis, which is turned
+/// half round and mirrored across its y, as a fascia is.
+fn turned(g: &Gutter) -> (f64, bool) {
+    (g.angle + if g.upside_down { 180.0 } else { 0.0 }, g.flip != g.upside_down)
 }
 
 /// Roof `id`'s gutters worked out ([`Built`], a piece for each run): those that can't be built left out, and those past
