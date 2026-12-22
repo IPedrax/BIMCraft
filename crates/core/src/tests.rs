@@ -5681,6 +5681,30 @@ fn roofs_slope_round_a_courtyard_up_to_a_ring_of_ridges() {
 }
 
 #[test]
+fn a_roof_says_which_roofs_it_can_run_into() {
+    use crate::model::RoofJoinRefusal as Why;
+    let mut s = Session::new();
+    let mut roof = |x: i64, y: i64, w: i64, h: i64| {
+        let b = json!([[x, y], [x + w, y], [x + w, y + h], [x, y + h]]);
+        run(&mut s, "roof", json!({"level": 100001, "boundary": b, "slope": 30}))["id"].as_u64().unwrap()
+    };
+    let (main, small, other, far) =
+        (roof(0, 0, 10000, 8000), roof(4000, -1000, 2000, 4000), roof(7000, -1000, 2000, 4000), roof(20000, 0, 3000, 3000));
+    assert_eq!(s.model.roof_join_refusal(small, main), None);
+    assert_eq!(s.model.roof_join_refusal(small, small), Some(Why::Itself));
+    assert_eq!(s.model.roof_join_refusal(small, far), Some(Why::Apart));
+    // In plan, the roof under the point that it can run into: never itself.
+    assert_eq!(s.model.roof_to_join_at(100001, P2(5000.0, 1000.0), small), Some(main));
+    run(&mut s, "modify", json!({"id": small, "join": main}));
+    assert_eq!(s.model.roof_join_refusal(main, other), Some(Why::HasJoined));
+    assert_eq!(s.model.roof_join_refusal(other, small), Some(Why::HostJoined));
+    assert_eq!(s.model.roof_join_refusal(small, main), None, "joined, it may be joined again");
+    // What it says is what the command does.
+    assert!(s.execute("modify", &json!({"id": main, "join": other})).is_err());
+    assert!(s.execute("modify", &json!({"id": other, "join": small})).is_err());
+}
+
+#[test]
 fn a_section_right_on_a_ridge_cuts_the_roof_there() {
     let mut s = Session::new();
     let main = run(

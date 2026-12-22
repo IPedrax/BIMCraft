@@ -3413,6 +3413,21 @@ impl Element {
     }
 }
 
+/// Why one roof can't run into another ([`Model::roof_join_refusal`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RoofJoinRefusal {
+    /// One of the two isn't a roof.
+    NotARoof,
+    /// The two are one roof.
+    Itself,
+    /// The other runs into a third roof.
+    HostJoined,
+    /// Another roof runs into this one.
+    HasJoined,
+    /// One is nowhere over the other in plan.
+    Apart,
+}
+
 impl Roof {
     /// Why it can't take a shape: only a flat roof by footprint, joining none, has its top folded by points and split
     /// lines. None when it can.
@@ -10676,6 +10691,38 @@ impl Model {
         let above = self.level_above(level);
         let shown = |id: &Id| matches!(self.elements.get(id), Some(Element::Roof(r)) if self.same(r.level, level) || above.is_some_and(|a| self.same(r.level, a)));
         crate::view3d::tops_at(self, p).into_iter().filter(|(id, _)| shown(id)).max_by(|a, b| a.1.total_cmp(&b.1)).map(|(id, _)| id)
+    }
+
+    /// Why roof `id` can't run into roof `host` (its `join`: it ends where it meets that one's top), if it can't.
+    pub fn roof_join_refusal(&self, id: Id, host: Id) -> Option<RoofJoinRefusal> {
+        let (Some(Element::Roof(r)), Some(Element::Roof(h))) = (self.elements.get(id), self.elements.get(host)) else {
+            return Some(RoofJoinRefusal::NotARoof);
+        };
+        if id == host {
+            return Some(RoofJoinRefusal::Itself);
+        }
+        if h.join.is_some() {
+            return Some(RoofJoinRefusal::HostJoined);
+        }
+        let me = self.guid(id);
+        if self.elements.iter().any(|(_, e)| matches!(e, Element::Roof(o) if o.join == Some(me))) {
+            return Some(RoofJoinRefusal::HasJoined);
+        }
+        let hosts = walls::convex_pieces(&self.roof_outline(h));
+        let over =
+            walls::convex_pieces(&self.roof_outline(r)).into_iter().any(|a| hosts.iter().any(|b| walls::split(a.clone(), b).0.is_some()));
+        (!over).then_some(RoofJoinRefusal::Apart)
+    }
+
+    /// The roof under plan point `p`, highest first, that roof `id` can run into, of those a plan of `level` shows.
+    pub fn roof_to_join_at(&self, level: impl Key, p: P2, id: Id) -> Option<Id> {
+        let above = self.level_above(level);
+        let shown = |id: &Id| matches!(self.elements.get(id), Some(Element::Roof(r)) if self.same(r.level, level) || above.is_some_and(|a| self.same(r.level, a)));
+        crate::view3d::tops_at(self, p)
+            .into_iter()
+            .filter(|(host, _)| shown(host) && self.roof_join_refusal(id, *host).is_none())
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(id, _)| id)
     }
 
     /// The footprint edge nearest `p`, within `within` mm, of the roofs a plan of `level` shows:

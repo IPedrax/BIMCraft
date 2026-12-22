@@ -2949,6 +2949,8 @@ impl BimApp {
             self.drawing.armed = true;
             self.drawing.selected = true;
         }
+        // Join Roofs: the roof selected, which runs into the one clicked.
+        let joining = if self.tool == Tool::JoinRoofs { self.selected_roof() } else { None };
         let c = &mut self.canvas;
         // How near the cursor a dimension's reference line must be, mm.
         let near = 2.0 * f64::from(PICK) / view.scale;
@@ -3047,6 +3049,13 @@ impl BimApp {
                 Tool::Attach => {
                     d.pick_all(q, PICK).into_iter().find(|id| matches!(model.elements.get(id), Some(Element::Roof(_) | Element::Floor(_))))
                 }
+                // A roof the selected one can run into, by its edge or anywhere over it.
+                Tool::JoinRoofs => joining.and_then(|roof| {
+                    d.pick_all(q, PICK)
+                        .into_iter()
+                        .find(|id| model.roof_join_refusal(roof, *id).is_none())
+                        .or_else(|| model.roof_to_join_at(level, view.mm(q), roof))
+                }),
                 // What can dig the ground: anything else under the cursor is passed over.
                 Tool::Excavate(ground, _) => {
                     let host = model.guid(*ground);
@@ -4689,6 +4698,11 @@ impl BimApp {
                 if let Some(id) = hovered {
                     self.attach_to(id);
                 }
+            }
+            // The selected roof, into the one clicked; one it can't run into says why.
+            Tool::JoinRoofs => {
+                let there = hovered.or_else(|| m.roof_at(level, v.mm(at)));
+                self.join_roof_to(there);
             }
             Tool::Excavate(..) => {
                 if let Some(id) = hovered {
@@ -8381,7 +8395,7 @@ mod scan_plan_tests {
 }
 
 /// Element `id` as the window names it: what it is, then its id ("Wall 100002").
-fn named(m: &Model, id: Id) -> String {
+pub(crate) fn named(m: &Model, id: Id) -> String {
     match m.elements.get(id) {
         Some(e) => format!("{} {id}", crate::lang::category(e.category(), false)),
         None => id.to_string(),

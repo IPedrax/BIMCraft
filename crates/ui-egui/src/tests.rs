@@ -7715,6 +7715,7 @@ mod groups;
 mod guides;
 mod hardscape;
 mod inspector;
+mod join_roofs;
 mod korean;
 mod labels;
 mod landscape;
