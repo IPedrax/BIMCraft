@@ -132,6 +132,8 @@ pub(super) fn connect(s: &mut Session, p: &Value) -> R {
                     join: true,
                     system: run.system.clone(),
                     params: Default::default(),
+                    start_extension: 0.0,
+                    end_extension: 0.0,
                 },
             )
         })
