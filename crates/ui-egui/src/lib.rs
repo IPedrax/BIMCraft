@@ -3721,6 +3721,8 @@ impl BimApp {
             || self.plugins_dialog
             || self.plugin_form_open.is_some()
             || self.plugin_settings_open.is_some()
+            // The plugin's modal dialog takes Escape before the window's shortcuts do: they consume it otherwise.
+            || self.plugin_dialog.is_some()
             || self.find.is_some()
             || self.new_schedule.is_some()
             || self.show_shortcuts

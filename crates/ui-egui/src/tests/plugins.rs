@@ -318,11 +318,37 @@ fn apply_dialog(h: &mut Harness<'static, BimApp>, dialog: serde_json::Value) {
     h.run();
 }
 
+/// A window with one loaded ABI 5 plugin that needs no built fixture: a tiny WAT module that describes a `summary`
+/// function and answers the same JSON to every call, under a minimal manifest.
+fn window_with_wat_plugin(dir: &Path) -> Harness<'static, BimApp> {
+    let plugin = dir.join("sample");
+    std::fs::create_dir_all(&plugin).unwrap();
+    let manifest = json!({"id": "sample", "version": "0.1.0", "name": "Sample", "abi": 5, "module": "plugin.wasm"});
+    std::fs::write(plugin.join("plugin.json"), serde_json::to_string_pretty(&manifest).unwrap()).unwrap();
+    let described = r#"{"settings":null,"panels":[],"functions":[{"id":"summary","label":"Area Summary"}]}"#;
+    let data = described.replace('"', "\\\"");
+    let module = wat::parse_str(format!(
+        r#"(module
+             (memory (export "memory") 1)
+             (data (i32.const 16) "{data}")
+             (func (export "bimcraft_alloc") (param i32) (result i32) (i32.const 1024))
+             (func (export "bimcraft_run") (param i32 i32 i32 i32) (result i64)
+               (i64.or (i64.shl (i64.const 16) (i64.const 32)) (i64.const {len}))))"#,
+        len = described.len()
+    ))
+    .unwrap();
+    let plugins = Plugins::load_from_with_module(Some(dir), module);
+    assert!(plugins.plugins.first().is_some_and(|p| p.status.is_loaded()), "{:?}", plugins.plugins.first().map(|p| &p.status));
+    let mut h = app(SAMPLE);
+    h.state_mut().use_plugins(plugins);
+    h.run();
+    h
+}
+
 #[test]
 fn a_toned_dialog_link_opens_only_on_the_link_click_and_closes_the_window() {
     let dir = tempfile::tempdir().unwrap();
-    folder(dir.path());
-    let Some(mut h) = window_with_plugins(dir.path()) else { return };
+    let mut h = window_with_wat_plugin(dir.path());
     let url = "https://bimcraft-scripts.pages.dev/pricing";
     let dialog = json!({
         "title": "Free monthly runs used up",
@@ -363,8 +389,7 @@ fn close_and_escape_close_a_dialog_with_a_link_without_opening_it() {
         })
     };
     let dir = tempfile::tempdir().unwrap();
-    folder(dir.path());
-    let Some(mut h) = window_with_plugins(dir.path()) else { return };
+    let mut h = window_with_wat_plugin(dir.path());
     apply_dialog(&mut h, notice());
     press(&mut h, "Close");
     assert!(h.state().plugin_dialog.is_none());
@@ -372,8 +397,7 @@ fn close_and_escape_close_a_dialog_with_a_link_without_opening_it() {
 
     // Escape, in a window of its own: no click has moved the focus or the pointer before it.
     let dir = tempfile::tempdir().unwrap();
-    folder(dir.path());
-    let Some(mut h) = window_with_plugins(dir.path()) else { return };
+    let mut h = window_with_wat_plugin(dir.path());
     apply_dialog(&mut h, notice());
     key(&mut h, Key::Escape);
     assert!(h.state().plugin_dialog.is_none());
@@ -383,8 +407,7 @@ fn close_and_escape_close_a_dialog_with_a_link_without_opening_it() {
 #[test]
 fn dialog_tones_show_their_own_label_and_old_dialogs_keep_their_list() {
     let dir = tempfile::tempdir().unwrap();
-    folder(dir.path());
-    let Some(mut h) = window_with_plugins(dir.path()) else { return };
+    let mut h = window_with_wat_plugin(dir.path());
     for (tone, label) in [("warning", "Warning"), ("error", "Error"), ("success", "Success")] {
         apply_dialog(&mut h, json!({"title": "Notice", "message": "Tone body", "tone": tone, "rows": []}));
         assert!(h.query_by_label("Tone body").is_some());
@@ -412,8 +435,7 @@ fn dialog_tones_show_their_own_label_and_old_dialogs_keep_their_list() {
 #[test]
 fn a_broken_dialog_link_is_refused_and_logged_without_opening_a_window() {
     let dir = tempfile::tempdir().unwrap();
-    folder(dir.path());
-    let Some(mut h) = window_with_plugins(dir.path()) else { return };
+    let mut h = window_with_wat_plugin(dir.path());
     apply_dialog(&mut h, json!({"title": "Bad link", "message": "not shown", "rows": [], "link": {"url": "javascript:alert(1)"}}));
     assert!(h.state().plugin_dialog.is_none(), "a refused dialog opens no window");
     assert!(h.query_by_label("not shown").is_none());
