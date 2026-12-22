@@ -422,7 +422,7 @@ impl BimApp {
             Target::Detail => matches!(self.tool, Tool::DetailLine(_)),
         };
         let mut picked = None;
-                let arrowing = soffit && matches!(self.tool, Tool::SlopeArrow(_));
+        let arrowing = soffit && matches!(self.tool, Tool::SlopeArrow(_));
         let palette = crate::ribbon::in_palette();
         let gallery = target == Target::Sketch && !profile && !curtain && !crate::ribbon::listing();
         panel(ui, msg!("Draw"), |ui| {

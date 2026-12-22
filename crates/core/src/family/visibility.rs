@@ -205,10 +205,10 @@ pub fn insulation(bits: u32) -> Option<&'static str> {
     })
 }
 
-    /// Whether a piece packed as `bits` is a roof's gutter's.
-    pub fn gutter(bits: u32) -> bool {
-        bits & (SET | crate::phasing::openings::INFILL | GUTTER) == GUTTER
-    }
+/// Whether a piece packed as `bits` is a roof's gutter's.
+pub fn gutter(bits: u32) -> bool {
+    bits & (SET | crate::phasing::openings::INFILL | GUTTER) == GUTTER
+}
 
 /// A roof's gutter's piece ([`crate::gutter`]): a sweep that Roofs > Gutters shows and hides. It holds [`FASCIA`]'s bits
 /// too, so it is asked about first.

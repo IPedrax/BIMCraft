@@ -418,6 +418,7 @@ impl Model {
             shape: Default::default(),
             framing: None,
             framing_angle: None,
+            framing_edits: Vec::new(),
             params: BTreeMap::new(),
             joined_by: Vec::new(),
             void_cuts: Vec::new(),

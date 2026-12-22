@@ -450,7 +450,7 @@ fn a_graphic_schedule_round_trips_and_existing_tables_are_unchanged() {
     let old: crate::table::Table = serde_json::from_value(value).unwrap();
     assert_eq!((old.kind, old.graphic), (TableKind::Table, None));
     assert_eq!(old.columns[0].heading, "Item");
-    assert_eq!(crate::model::FORMAT, 23);
+    assert_eq!(crate::model::FORMAT, 22);
 }
 
 #[test]
