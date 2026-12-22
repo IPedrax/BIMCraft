@@ -321,7 +321,16 @@ impl Scene {
                 continue;
             }
             let mut tris = Vec::new();
-            section_object(m, *id, ranges.get(id).cloned().unwrap_or(0..0), solids, look, &mut components, &mut tris);
+            section_object(
+                m,
+                *id,
+                ranges.get(id).cloned().unwrap_or(0..0),
+                solids,
+                look,
+                look.shafts_not_cutting(),
+                &mut components,
+                &mut tris,
+            );
             ray.owner(*id, tris.into_iter());
         }
         ray.strokes(&strokes_of(m));

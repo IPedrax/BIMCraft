@@ -3271,6 +3271,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 pattern_angle: 0.0,
                 joined_by: Vec::new(),
                 void_cuts: Vec::new(),
+                shaft_exclusions: Vec::new(),
+                compositions: Vec::new(),
             };
             // What doesn't fold into planes, or folds into others (a step, which a shape can't make), comes in as before: by
             // its largest face turned up.
@@ -3346,6 +3348,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             pattern_angle: 0.0,
             joined_by: Vec::new(),
             void_cuts: Vec::new(),
+            shaft_exclusions: Vec::new(),
+            compositions: Vec::new(),
         };
         let fid = m.insert(Element::Floor(floor));
         from.insert(fid, who(id));
@@ -3634,6 +3638,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             height: (height * 1000.0).round() / 1000.0,
             base_offset,
             sketch: Vec::new(),
+            params: Default::default(),
         }));
         from.insert(sid, who(id));
         origin.entry(id).or_insert(sid);

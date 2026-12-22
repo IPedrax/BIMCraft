@@ -467,6 +467,8 @@ fn made(r: &Room, part: Part, ty: &str, offset: f64, boundary: Vec<P2>, openings
             params,
             joined_by: Vec::new(),
             void_cuts: Vec::new(),
+            shaft_exclusions: Vec::new(),
+            compositions: Vec::new(),
         }),
         Part::Ceiling => Element::Ceiling(Ceiling {
             imported: None,

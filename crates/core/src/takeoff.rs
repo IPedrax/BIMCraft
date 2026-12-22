@@ -404,7 +404,7 @@ pub fn check(m: &Model, t: &Takeoff) -> Result<(), String> {
 fn layers_of<'a>(m: &'a Model, e: &'a Element) -> Option<(&'static str, &'a str, &'a [Layer])> {
     match e {
         Element::Wall(w) => m.types.wall.get(&w.type_name).map(|t| ("wall", w.type_name.as_str(), &t.layers[..])),
-        Element::Floor(f) => m.types.floor.get(&f.type_name).map(|t| ("floor", f.type_name.as_str(), &t.layers[..])),
+        Element::Floor(f) => m.types.floor.get(&f.type_name).map(|_| ("floor", f.type_name.as_str(), m.floor_layers_at(f, None))), // no view: the last phase's composition
         Element::Roof(r) => m.types.roof.get(&r.type_name).map(|t| ("roof", r.type_name.as_str(), &t.layers[..])),
         Element::Ceiling(c) => m.types.ceiling.get(&c.type_name).map(|t| ("ceiling", c.type_name.as_str(), &t.layers[..])),
         _ => None,
@@ -545,6 +545,12 @@ pub fn eval(m: &Model, t: &Takeoff) -> Result<Eval, String> {
         }
         let area_m2 = area.net / 1e6;
         for layer in layers {
+            // A floor layer marked demolished in the last phase's composition is work coming
+            // down, not material standing: it is not counted here, and its recorded state is
+            // what distinguishes demolition from a modelling correction.
+            if layer.demolished {
+                continue;
+            }
             if layer.material.trim().is_empty() {
                 warnings.insert(format!("{id}: a layer of {cat} type `{type_name}` has no material (`layer_without_material`)"));
                 continue;

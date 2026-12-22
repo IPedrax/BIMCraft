@@ -2589,6 +2589,9 @@ pub struct PreparationStats {
 pub struct SectionWork {
     /// Elements and geometry-definition identities; stale work is rebuilt even after a library-only edit.
     of: GeometryKey,
+    /// `None` is the complete model; `Some(view)` is geometry prepared after that
+    /// view's phase omissions and host-opening consequences have been applied.
+    phase_view: Option<Id>,
     solids: view3d::PreparedSolids,
     ranges: std::collections::HashMap<Id, std::ops::Range<usize>>,
     placed: Vec<(Id, Vec<[f64; 3]>)>,
@@ -2626,6 +2629,7 @@ impl SectionWork {
         }
         SectionWork {
             of: GeometryKey::of(m),
+            phase_view: None,
             solids,
             ranges,
             placed,
@@ -2645,6 +2649,25 @@ impl SectionWork {
     pub fn new_cancellable(m: &Model, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Self> {
         let (solids, placed, boxes) = view3d::solids_and_extremes_cancellable(m, cancelled)?;
         Self::assembled_cancellable(m, view3d::PreparedSolids::Owned(solids), placed, boxes, cancelled)
+    }
+
+    /// Prepare section geometry using the phase and phase filter of `view`.
+    pub fn new_for_view(m: &Model, view: impl Key) -> Self {
+        Self::new_for_view_cancellable(m, view, &|| false).unwrap_or_else(|| Self::new(m))
+    }
+
+    /// Cancellable phase-aware section preparation. A view-specific work is never
+    /// interchangeable with the full-model work or with another view's work.
+    pub fn new_for_view_cancellable(m: &Model, view: impl Key, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Self> {
+        let view = m.elements.id(view)?;
+        let (solids, placed, boxes) = view3d::solids_and_extremes_for_view_cancellable(m, view, cancelled)?;
+        let mut work = Self::assembled_cancellable(m, view3d::PreparedSolids::Owned(solids), placed, boxes, cancelled)?;
+        work.phase_view = Some(view);
+        (!cancelled()).then_some(work)
+    }
+
+    fn is_for_view(&self, m: &Model, view: impl Key) -> bool {
+        self.is_of(m) && self.phase_view == m.elements.id(view)
     }
 
     /// Opt-in envelope preparation. Exact extrema are resolved only when a fitting
@@ -2707,6 +2730,7 @@ impl SectionWork {
         }
         Some(SectionWork {
             of: GeometryKey::of(m),
+            phase_view: None,
             solids,
             ranges,
             placed,
@@ -2910,7 +2934,7 @@ pub fn crop_region(m: &Model, id: impl Key) -> Option<[P2; 2]> {
 /// The heights section or elevation `id` would crop to: all of the model's, as far as its grids
 /// reach past them.
 pub(crate) fn section_heights(m: &Model, id: impl Key) -> [f64; 2] {
-    let (lo, hi) = heights(m, &SectionWork::new(m), &Look::of(m, id), &|| false).unwrap_or((0.0, 3000.0));
+    let (lo, hi) = heights(m, &SectionWork::new_for_view(m, id), &Look::of(m, id), &|| false).unwrap_or((0.0, 3000.0));
     [lo - GRID_PAST, hi + GRID_PAST]
 }
 
@@ -2949,7 +2973,7 @@ fn span(m: &Model, w: &SectionWork, v: &Section, look: &Look, cancelled: &(dyn F
 pub fn level_ends(m: &Model, level: impl Key, view: impl Key) -> Option<(f64, f64)> {
     let v = m.section_geometry(view)?;
     let look = Look::of(m, view);
-    let w = SectionWork::new(m);
+    let w = SectionWork::new_for_view(m, view);
     let (first, last) = span(m, &w, &v, &look, &|| false)?;
     let level = m.elements.id(level)?;
     let (_, a, b) = level_spans(m, &w, &v, &look, &|| false)?.into_iter().find(|(id, ..)| *id == level)?;
@@ -3034,8 +3058,8 @@ pub fn section_fit_cancellable(
     if cancelled() {
         return None;
     }
-    if !work.is_of(m) {
-        let fresh = SectionWork::new_cancellable(m, cancelled)?;
+    if !work.is_for_view(m, id) {
+        let fresh = SectionWork::new_for_view_cancellable(m, id, cancelled)?;
         return section_fit_cancellable(m, &fresh, id, width, height, cancelled);
     }
     if m.section_geometry(id).is_none() {
@@ -3050,6 +3074,13 @@ pub fn section_fit_cancellable(
 /// laid out at: from its start to its end, past its lowest and highest heights, with room past the end for the widest
 /// level name.
 pub(crate) fn section_extent(m: &Model, w: &SectionWork, id: impl Key, scale: f64, k: f32) -> Option<[P2; 2]> {
+    let fresh;
+    let w = if w.is_for_view(m, id) {
+        w
+    } else {
+        fresh = SectionWork::new_for_view(m, id);
+        &fresh
+    };
     let [lo, hi] = section_bare(m, w, id, &|| false)?;
     Some([lo, P2(hi.0 + f64::from(k * level_names(m, id)) / scale, hi.1)])
 }
@@ -3171,6 +3202,10 @@ pub fn section_needs_fine_cancellable(
     view: View,
     cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Option<bool> {
+    if !work.is_for_view(m, id) {
+        let fresh = SectionWork::new_for_view_cancellable(m, id, cancelled)?;
+        return section_needs_fine_cancellable(m, &fresh, id, view, cancelled);
+    }
     let Some(fine) = section_fine_of(m, id, view) else { return Some(false) };
     let look = Look::of(m, id);
     let mut components = crate::component_geometry::Components::for_section(m, Some(fine));
@@ -3198,8 +3233,9 @@ pub fn section_pick_all(m: &Model, work: &SectionWork, id: Id, pixels: View, at:
 /// [`section_pick_all`] for a high-density picture of a section drawn through `view`.
 pub fn section_pick_all_of(m: &Model, work: &SectionWork, id: Id, view: View, pixels: View, at: (f64, f64)) -> Vec<view3d::PickCandidate> {
     let Some((cam, clip)) = section_camera(m, id, pixels) else { return Vec::new() };
-    if !work.is_of(m) {
-        return Vec::new();
+    if !work.is_for_view(m, id) {
+        let fresh = SectionWork::new_for_view(m, id);
+        return section_pick_all_of(m, &fresh, id, view, pixels, at);
     }
     let solids = (&work.solids, &work.ranges, &work.placed[..], &work.boxes[..]);
     Scene::section_pick_all(m, solids, (&cam, &clip, section_fine_of(m, id, view)), &Look::of(m, id), at)
@@ -3297,10 +3333,10 @@ pub fn section_picture_and_over_with(
     tints: &[(Id, Rgb)],
 ) -> (Option<Image>, Drawing) {
     let fresh;
-    let w = if work.is_of(m) {
+    let w = if work.is_for_view(m, id) {
         work
     } else {
-        fresh = SectionWork::new(m);
+        fresh = SectionWork::new_for_view(m, id);
         &fresh
     };
     let picture = section_picture_of_in(m, w, id, view, pixels, tints);
@@ -3310,7 +3346,7 @@ pub fn section_picture_and_over_with(
 
 /// A section picture using work retained with the supplied model snapshot.
 pub fn section_picture_with(m: &Model, work: &SectionWork, id: Id, view: View, tints: &[(Id, Rgb)]) -> Option<Image> {
-    if work.is_of(m) { section_picture_in(m, work, id, view, tints) } else { section_picture(m, id, view, tints) }
+    if work.is_for_view(m, id) { section_picture_in(m, work, id, view, tints) } else { section_picture(m, id, view, tints) }
 }
 
 /// What a section's picture was made of, kept to make the same picture again after an edit from it: the triangles of its scene,
@@ -3367,9 +3403,10 @@ pub fn section_picture_kept_of_cancellable(
     if cancelled() {
         return None;
     }
-    if !work.is_of(m) {
+    if !work.is_for_view(m, id) {
+        let fresh = SectionWork::new_for_view_cancellable(m, id, cancelled)?;
         return Some((
-            section_picture_of_cancellable(m, work, id, view, pixels, tints, cancelled)?,
+            section_picture_of_cancellable(m, &fresh, id, view, pixels, tints, cancelled)?,
             SectionKept { tris: Vec::new(), id, view, pixels, refined: false, generation: 0, again: false },
         ));
     }
@@ -3478,8 +3515,8 @@ pub fn section_card_cancellable(m: &Model, work: &SectionWork, id: Id, cancelled
     if cancelled() || m.clouds.values().any(|c| c.indexed().is_some()) {
         return None;
     }
-    if !work.is_of(m) {
-        let fresh = SectionWork::new_cancellable(m, cancelled)?;
+    if !work.is_for_view(m, id) {
+        let fresh = SectionWork::new_for_view_cancellable(m, id, cancelled)?;
         return section_card_cancellable(m, &fresh, id, cancelled);
     }
     let fit = section_fit_cancellable(m, work, id, CARD_FIT, CARD_FIT, cancelled)?;
@@ -3534,8 +3571,8 @@ pub fn section_picture_of_cancellable(
     if cancelled() {
         return None;
     }
-    if !work.is_of(m) {
-        let fresh = SectionWork::new_cancellable(m, cancelled)?;
+    if !work.is_for_view(m, id) {
+        let fresh = SectionWork::new_for_view_cancellable(m, id, cancelled)?;
         return section_picture_of_cancellable(m, &fresh, id, view, pixels, tints, cancelled);
     }
     let fine = section_fine_of(m, id, view);
@@ -3557,6 +3594,10 @@ pub(crate) fn section_picture_in(m: &Model, w: &SectionWork, id: impl Key, view:
 }
 
 fn section_picture_of_in(m: &Model, w: &SectionWork, id: impl Key, view: View, pixels: View, tints: &[(Id, Rgb)]) -> Option<Image> {
+    if !w.is_for_view(m, id) {
+        let fresh = SectionWork::new_for_view(m, id);
+        return section_picture_of_in(m, &fresh, id, view, pixels, tints);
+    }
     let fine = section_fine_of(m, id, view);
     let (cam, clip) = section_camera(m, id, pixels)?;
     let look = Look::of(m, id);
@@ -3580,19 +3621,19 @@ fn section_picture_of_in(m: &Model, w: &SectionWork, id: impl Key, view: View, p
 /// the solids, in poché; its levels, named past its end; the grids it crosses; its notes and spot
 /// elevations; and its name. Cropped, only what lies between its crop's heights.
 pub fn section(m: &Model, id: impl Key, view: View) -> Drawing {
-    section_in(m, &SectionWork::new(m), id, view, annotation(m, id, view), scale_of(m, id), None)
+    section_in(m, &SectionWork::new_for_view(m, id), id, view, annotation(m, id, view), scale_of(m, id), None)
 }
 
 /// [`section`], over `picture`, which [`section_image`] drew (at `view`'s size or a multiple of it): what its regions keep of
 /// the picture's ink comes from there, instead of from a picture drawn again, which costs as much as the picture does.
 pub fn section_over(m: &Model, id: impl Key, view: View, picture: &Image) -> Drawing {
-    section_in(m, &SectionWork::new(m), id, view, annotation(m, id, view), scale_of(m, id), Some(picture))
+    section_in(m, &SectionWork::new_for_view(m, id), id, view, annotation(m, id, view), scale_of(m, id), Some(picture))
 }
 
 /// Section or elevation `id` as `section` draws it, its annotation `k` times the size it is laid out at: a sheet's, at
 /// paper size. Its pens are the line weights' at the scale `k` and `view` make, a viewport's.
 pub fn section_at(m: &Model, id: impl Key, view: View, k: f32) -> Drawing {
-    section_in(m, &SectionWork::new(m), id, view, k, f64::from(k) * sheet::DENSITY / view.scale, None)
+    section_in(m, &SectionWork::new_for_view(m, id), id, view, k, f64::from(k) * sheet::DENSITY / view.scale, None)
 }
 
 /// [`section_at`], over `picture` as [`section_over`] is.
@@ -3602,6 +3643,13 @@ pub fn section_at_over(m: &Model, id: impl Key, view: View, k: f32, picture: &Im
 
 /// [`section_at_over`], of `w`'s solids and points.
 pub(crate) fn section_at_over_in(m: &Model, w: &SectionWork, id: impl Key, view: View, k: f32, picture: &Image) -> Drawing {
+    let fresh;
+    let w = if w.is_for_view(m, id) {
+        w
+    } else {
+        fresh = SectionWork::new_for_view(m, id);
+        &fresh
+    };
     section_in(m, w, id, view, k, f64::from(k) * sheet::DENSITY / view.scale, Some(picture))
 }
 
@@ -3616,8 +3664,8 @@ pub struct SectionOverlay {
 
 impl SectionOverlay {
     pub fn new(m: &Model, work: &SectionWork, id: Id, view: View) -> Self {
-        if !work.is_of(m) {
-            return Self::new(m, &SectionWork::new(m), id, view);
+        if !work.is_for_view(m, id) {
+            return Self::new(m, &SectionWork::new_for_view(m, id), id, view);
         }
         Self {
             id,
@@ -3632,8 +3680,8 @@ impl SectionOverlay {
     }
 
     pub fn new_cancellable(m: &Model, work: &SectionWork, id: Id, view: View, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Self> {
-        if !work.is_of(m) {
-            let fresh = SectionWork::new_cancellable(m, cancelled)?;
+        if !work.is_for_view(m, id) {
+            let fresh = SectionWork::new_for_view_cancellable(m, id, cancelled)?;
             return Self::new_cancellable(m, &fresh, id, view, cancelled);
         }
         let base = section_base_cancellable(m, work, id, view, annotation(m, id, view), scale_of(m, id), cancelled)?;
@@ -3704,6 +3752,10 @@ fn shown_interfaces<'a>(geometry: &'a walls::LayerGeometry, layers: &'a [Layer],
 }
 
 fn section_in(m: &Model, work: &SectionWork, id: impl Key, view: View, k: f32, n: f64, picture: Option<&Image>) -> Drawing {
+    if !work.is_for_view(m, id) {
+        let fresh = SectionWork::new_for_view(m, id);
+        return section_in(m, &fresh, id, view, k, n, picture);
+    }
     let mut d = section_base(m, work, id, view, k, n);
     let Some(id) = m.elements.id(id) else { return d };
     if let Some(image) = picture {
@@ -3792,7 +3844,7 @@ fn section_base_cancellable(
     let split: Vec<view3d::Solid> = near
         .iter()
         .filter(|s| hides_layers_of(m, &look, s.owner()))
-        .flat_map(|s| view3d::layered_with(m, (*s).clone()))
+        .flat_map(|s| view3d::layered_with_at(m, (*s).clone(), look.phase()))
         .map(|(s, _)| s)
         .collect();
     let near: Vec<&view3d::Solid> = near.into_iter().filter(|s| !hides_layers_of(m, &look, s.owner())).chain(split.iter()).collect();
@@ -3944,7 +3996,20 @@ fn section_base_cancellable(
         }
         d.fill(&rings, color);
     }
-    for (owner, rings) in &cuts {
+    // In order of the cut's top, as the layer bands below: where two floors lie coincident in
+    // the cut, the higher top shows and is picked, not the later id.
+    let mut poche: Vec<(&Id, &Vec<Vec<P2>>)> = cuts.iter().collect();
+    poche.sort_by(|a, b| {
+        let span = |rings: &Vec<Vec<P2>>| {
+            rings.iter().flatten().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), q| (lo.min(q.1), hi.max(q.1)))
+        };
+        let (a_lo, a_hi) = span(a.1);
+        let (b_lo, b_hi) = span(b.1);
+        // Same top: the deeper cut last, so a finish laid within the plain floor's depth
+        // (top held, layer added below it) still shows its interface over the plain band.
+        a_hi.total_cmp(&b_hi).then(b_lo.total_cmp(&a_lo)).then(a.0.cmp(b.0))
+    });
+    for (owner, rings) in poche {
         if cancelled() {
             return None;
         }
@@ -4095,23 +4160,44 @@ fn section_base_cancellable(
         }
     }
     // Each layer of a compound floor, roof or ceiling it cuts: its material's cut pattern, a thin
-    // line between each two, parallel to its faces.
+    // line between each two, parallel to its faces. In order of the cut's top, lowest first: where
+    // two floors lie coincident in the cut — an existing floor whose composition gains a finish in
+    // this phase under a plain floor made in it, say — the higher top is the surface that shows,
+    // so its bands draw last and a pick there takes it, instead of whichever element's id is later
+    // covering the finish's interface and being selected in its place.
     let coarse = d.detail == Detail::Coarse;
-    for (&owner, rings) in cuts.iter().filter(|_| !coarse) {
+    let mut banded: Vec<(&Id, &Vec<Vec<P2>>)> = cuts.iter().filter(|_| !coarse).collect();
+    banded.sort_by(|a, b| {
+        let span = |rings: &Vec<Vec<P2>>| {
+            rings.iter().flatten().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), q| (lo.min(q.1), hi.max(q.1)))
+        };
+        let (a_lo, a_hi) = span(a.1);
+        let (b_lo, b_hi) = span(b.1);
+        // Same top: the deeper cut last, so a finish laid within the plain floor's depth
+        // (top held, layer added below it) still shows its interface over the plain band.
+        a_hi.total_cmp(&b_hi).then(b_lo.total_cmp(&a_lo)).then(a.0.cmp(b.0))
+    });
+    for (&owner, rings) in banded {
         if cancelled() {
             return None;
         }
         // A framed floor's: its members in their material, and its other pieces' layers where they lie.
         if let Some(Element::Floor(f)) = m.elements.get(owner)
-            && m.floor_framing(f).is_some()
-            && let Some((k, _)) = crate::framing::floor::framed(m, f)
+            && m.floor_framing_at(f, look.phase()).is_some()
+            && let Some((k, _)) = crate::framing::floor::framed_at(m, f, look.phase())
         {
-            let layers = m.type_layers("floor", &f.type_name);
-            let z = crate::framing::floor::heights(m, f);
+            let layers = m.floor_layers_at(f, look.phase());
+            let z = crate::framing::floor::heights_at(m, f, look.phase());
             let members = joists.get(&owner).map_or(&[][..], Vec::as_slice);
             d.owner = Some(owner);
             for r in rings {
-                let Some([a0, b0, _, _]) = quad(r) else { continue };
+                // A real floor's cut ring is seldom a quad — walls and foundations joining it
+                // step its outline — and giving up on it left a framed floor with no layer
+                // bands at all in section: a new finish in the view's phase never showed.
+                // Such a ring is banded by height, each layer clipped between its levels.
+                let quad_ring = quad(r);
+                let (x_lo, x_hi) = r.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), q| (lo.min(q.0), hi.max(q.0)));
+                let [a0, b0] = quad_ring.map_or([P2(x_lo, 0.0), P2(x_hi, 0.0)], |[a0, b0, _, _]| [a0, b0]);
                 let joist = members.contains(r);
                 let (lo, hi) = r.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), q| (lo.min(q.1), hi.max(q.1)));
                 // A thin line along a member's top where layers lie over it, as between two layers.
@@ -4127,7 +4213,7 @@ fn section_base_cancellable(
                         continue;
                     }
                     let own;
-                    let layer = match crate::framing::floor::material(m, f).filter(|_| joist) {
+                    let layer = match crate::framing::floor::material_at(m, f, look.phase()).filter(|_| joist) {
                         Some(material) => {
                             own = Layer { material: material.to_string(), ..layer.clone() };
                             &own
@@ -4136,11 +4222,28 @@ fn section_base_cancellable(
                     };
                     let (x0, x1) = (a0.0, b0.0);
                     let room = (z1 - z0).min(x1 - x0) * d.view.scale;
-                    cut_layer(&mut d, m, layer, &[P2(x0, z0), P2(x1, z0), P2(x1, z1), P2(x0, z1)], P2(1.0, 0.0), room);
+                    if quad_ring.is_some() {
+                        cut_layer(&mut d, m, layer, &[P2(x0, z0), P2(x1, z0), P2(x1, z1), P2(x0, z1)], P2(1.0, 0.0), room);
+                        joined.add(owner, &layer.material, &[P2(x0, z0), P2(x1, z0), P2(x1, z1), P2(x0, z1)]);
+                    } else {
+                        let part = geom::clip(&geom::clip(r, |q| q.1 - z0), |q| z1 - q.1);
+                        if part.len() >= 3 {
+                            cut_layer(&mut d, m, layer, &part, P2(1.0, 0.0), room);
+                            joined.add(owner, &layer.material, &part);
+                        }
+                    }
                     // A thin line over each layer under the piece's top.
                     if !joist && z1 < hi - 1e-6 {
                         d.part(Part::Pattern);
-                        d.line(&[P2(x0, z1), P2(x1, z1)], Pen::PROJECTION, INK, false);
+                        if quad_ring.is_some() {
+                            d.line(&[P2(x0, z1), P2(x1, z1)], Pen::PROJECTION, INK, false);
+                        } else {
+                            for (cx0, cx1) in view3d::crossings(r, P2(0.0, z1), P2(1.0, 0.0)) {
+                                if cx1 - cx0 > 1e-6 {
+                                    d.line(&[P2(cx0, z1), P2(cx1, z1)], Pen::PROJECTION, INK, false);
+                                }
+                            }
+                        }
                         d.part(Part::Cut);
                     }
                 }
@@ -4226,7 +4329,7 @@ fn section_base_cancellable(
             continue;
         }
         let layers = match m.elements.get(owner) {
-            Some(Element::Floor(f)) => m.type_layers("floor", &f.type_name),
+            Some(Element::Floor(f)) => m.floor_layers_at(f, look.phase()),
             Some(Element::Roof(r)) => m.type_layers("roof", &r.type_name),
             Some(Element::Ceiling(c)) => m.type_layers("ceiling", &c.type_name),
             _ => continue,
@@ -4237,14 +4340,47 @@ fn section_base_cancellable(
         }
         // A shaped floor's or roof's over a level underside: the layers above its variable one from the top, those below it
         // from the bottom, the variable one between; any other's in proportion to their thicknesses.
-        let variable = m.variable_under(owner);
+        let variable = m.variable_under_at(owner, look.phase());
         let fascias = trims.get(&owner).map_or(&[][..], Vec::as_slice);
         d.owner = Some(owner);
         for r in rings {
             if fascias.contains(r) {
                 continue;
             }
-            let Some([a0, b0, b1, a1]) = quad(r) else { continue };
+            // A real floor's cut ring is seldom a quad: walls and foundations joining it step
+            // its outline, and `quad` then gave up, so no layer band was drawn at all — a new
+            // finish laid in the view's phase never showed in section. Such a ring is banded
+            // by height instead: each layer clipped between its levels across the ring.
+            let Some([a0, b0, b1, a1]) = quad(r) else {
+                let (zlo, zhi) = r.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), q| (lo.min(q.1), hi.max(q.1)));
+                if zhi - zlo <= 1e-6 {
+                    continue;
+                }
+                let bounds = crate::model::Variable::bounds(variable, layers, zhi - zlo);
+                for (k, layer) in layers.iter().enumerate() {
+                    let (Some(&down_top), Some(&down_bottom)) = (bounds.get(k), bounds.get(k + 1)) else { continue };
+                    let (top, bottom) = (zhi - down_top, zhi - down_bottom);
+                    if top - bottom <= 1e-6 {
+                        continue;
+                    }
+                    let part = geom::clip(&geom::clip(r, |q| q.1 - bottom), |q| top - q.1);
+                    if part.len() >= 3 {
+                        let room = (top - bottom) * d.view.scale;
+                        cut_layer(&mut d, m, layer, &part, P2(1.0, 0.0), room);
+                        joined.add(owner, &layer.material, &part);
+                    }
+                    if k > 0 {
+                        d.part(Part::Pattern);
+                        for (x0, x1) in view3d::crossings(r, P2(0.0, top), P2(1.0, 0.0)) {
+                            if x1 - x0 > 1e-6 {
+                                d.line(&[P2(x0, top), P2(x1, top)], Pen::PROJECTION, INK, false);
+                            }
+                        }
+                        d.part(Part::Cut);
+                    }
+                }
+                continue;
+            };
             // Where each layer starts down from the top at each end.
             let down = |top: P2, bottom: P2| {
                 let depth = top.1 - bottom.1;
@@ -4269,8 +4405,48 @@ fn section_base_cancellable(
             }
         }
     }
+    // A layer demolished in this view's phase: the band it occupied, in the demolished
+    // override, as a demolished element's cut is. It stands where it lay, over or under the
+    // composition that replaced it.
+    if let Some(style) = look.demolished().map(|o| &o.cut).filter(|s| !s.is_empty()) {
+        let color = style.color.map_or(INK, |[r, g, b]| Rgb(r, g, b));
+        let pen = style.weight.unwrap_or(Pen::CUT);
+        for (&owner, rings) in &cuts {
+            let Some(Element::Floor(f)) = m.elements.get(owner) else { continue };
+            let gone = m.floor_demolished_layers_at(f, look.phase());
+            if gone.is_empty() {
+                continue;
+            }
+            d.owner = Some(owner);
+            d.part(Part::Cut);
+            for ring in rings {
+                let (x0, x1) = ring.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), q| (lo.min(q.0), hi.max(q.0)));
+                if x1 - x0 <= 1e-6 {
+                    continue;
+                }
+                for (layer, top) in &gone {
+                    let z1 = m.elevation(f.level) + top;
+                    let z0 = z1 - layer.thickness.max(0.0) / f.slope.to_radians().cos();
+                    let band = [P2(x0, z0), P2(x1, z0), P2(x1, z1), P2(x0, z1)];
+                    // Washed in the override's colour, as in plan: the band's outline alone
+                    // coincides with the cut edges and reads as nothing.
+                    let wash = Rgb(
+                        ((u16::from(color.0) + 3 * u16::from(PAPER.0)) / 4) as u8,
+                        ((u16::from(color.1) + 3 * u16::from(PAPER.1)) / 4) as u8,
+                        ((u16::from(color.2) + 3 * u16::from(PAPER.2)) / 4) as u8,
+                    );
+                    d.fill(&[band.to_vec()], wash);
+                    if style.dash.is_some() {
+                        d.dashed(&band, pen, color, true);
+                    } else {
+                        d.line(&band, pen, color, true);
+                    }
+                }
+            }
+        }
+    }
     if !pairs.is_empty() {
-        joins::seams(&mut d, m, &pairs, &cuts, &joined);
+        joins::seams(&mut d, m, &pairs, &cuts, &joined, look.phase());
     }
     for (mid, e) in lookup.rare("mass").filter(|id| look.shows(*id)).filter_map(|id| Some((id, m.elements.get(id)?))) {
         if cancelled() {
@@ -4770,7 +4946,7 @@ pub fn section_png(m: &Model, id: impl Key, view: View) -> Result<Vec<u8>, Strin
 
 /// [`section_png`], and what its drawing could not draw as asked ([`Drawing::notes`]).
 pub fn section_png_noted(m: &Model, id: impl Key, view: View) -> Result<(Vec<u8>, Vec<String>), String> {
-    let w = SectionWork::new(m);
+    let w = SectionWork::new_for_view(m, id);
     let image = section_picture_in(m, &w, id, view, &[]).ok_or_else(|| format!("{id} is not a section or an elevation"))?;
     let size = tiny_skia::IntSize::from_wh(image.width, image.height).ok_or("the image size is out of range")?;
     let drawing = section_in(m, &w, id, view, annotation(m, id, view), scale_of(m, id), Some(&image));
@@ -5553,6 +5729,7 @@ pub(crate) fn plan_raw(
     let level = m.plan_level(key).map_or(key, |l| m.guid(l));
     let graphics = crate::graphics::graphics_of(m, key).map_or_else(Default::default, |g| g.resolved(m).into_owned());
     let omitted = crate::graphics::omitted_by_phase(m, &graphics);
+    let shafts_not_cutting = crate::graphics::shafts_not_cutting(m, &graphics);
     let index = match (m.derived.made(&m.elements), omitted.is_empty()) {
         (Some(_), true) if among => None,
         (None, _) | (_, false) => Some(walls::Index::new_omitting(m, Some(&omitted))),
@@ -5633,7 +5810,7 @@ pub(crate) fn plan_raw(
                 if !look.no_fill(id, false) && analysed.is_none() {
                     let rise = m.toposolid_thickness(t);
                     for (ring, plane) in m.toposolid_faces(t) {
-                        for piece in m.less_shafts(&plane.lift(&ring), rise).0 {
+                        for piece in m.less_shafts_omitting(&plane.lift(&ring), rise, Some(&shafts_not_cutting)).0 {
                             let replaced =
                                 override_patterns(&mut d, m, std::slice::from_ref(&piece), false, (t.pattern_origin, t.pattern_angle));
                             if !replaced
@@ -5807,7 +5984,7 @@ pub(crate) fn plan_raw(
     for (&id, e) in all().filter(|_| !up).filter(|(id, _)| shown(**id)) {
         let Element::Floor(f) = e else { continue };
         d.drawing(Some(id));
-        let top = m.floor_top(f);
+        let top = m.floor_top_at(f, look.phase());
         let (lo, hi) = f.boundary.iter().map(|q| top.at(*q)).fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)));
         // Paving on the ground shows with the ground, which a plan draws whole however high or low it lies.
         let on_ground = f.hardscape.as_ref().is_some_and(|h| h.ground.is_some());
@@ -5819,12 +5996,12 @@ pub(crate) fn plan_raw(
         }
         d.owner = Some(id);
         // Surface overrides also work on an unpatterned material and at coarse detail.
-        let material = m.type_layers("floor", &f.type_name).first().and_then(|l| m.materials.get(&l.material));
+        let material = m.floor_layers_at(f, look.phase()).first().and_then(|l| m.materials.get(&l.material));
         // The holes the voids of what is on its faces cut it with, where they are just under its top (T16b).
         let cut_by = slab_holes(m, id, crate::hosting::FaceRole::Top, Some(&omitted));
         if !look.no_fill(id, false) {
-            for (face, rise) in m.floor_slabs(f) {
-                for piece in less_holes(m.less_shafts(&face, rise).0, &cut_by) {
+            for (face, rise) in m.floor_slabs_at(f, look.phase()) {
+                for piece in less_holes(m.less_shafts_excluding(&face, rise, Some(&shafts_not_cutting), &f.shaft_exclusions).0, &cut_by) {
                     let replaced = override_patterns(&mut d, m, std::slice::from_ref(&piece), false, (f.pattern_origin, f.pattern_angle));
                     if !replaced
                         && d.detail == Detail::Fine
@@ -5838,18 +6015,48 @@ pub(crate) fn plan_raw(
         for ring in std::iter::once(&f.boundary).chain(&f.openings).chain(&cut_by) {
             d.line(ring, BY_CATEGORY, FAINT, true);
         }
+        // A layer demolished in this view's phase: marked over the floor's whole face in the
+        // demolished override, as a demolished element is. The outline alone was invisible in a
+        // real plan — it lies under the walls round the floor, drawn after it — so the face
+        // itself is washed and hatched in the override's colour. By category it would look as
+        // the floor already does, so only an override that says something draws it.
+        if let Some(style) = look.demolished().map(|o| &o.projection).filter(|s| !s.is_empty())
+            && !m.floor_demolished_layers_at(f, look.phase()).is_empty()
+        {
+            let color = style.color.map_or(INK, |[r, g, b]| Rgb(r, g, b));
+            let pen = style.weight.unwrap_or(Pen::PROJECTION);
+            let wash = Rgb(
+                ((u16::from(color.0) + 3 * u16::from(PAPER.0)) / 4) as u8,
+                ((u16::from(color.1) + 3 * u16::from(PAPER.1)) / 4) as u8,
+                ((u16::from(color.2) + 3 * u16::from(PAPER.2)) / 4) as u8,
+            );
+            for (face, rise) in m.floor_slabs_at(f, look.phase()) {
+                for piece in less_holes(m.less_shafts_excluding(&face, rise, Some(&shafts_not_cutting), &f.shaft_exclusions).0, &cut_by) {
+                    d.fill(std::slice::from_ref(&piece), wash);
+                    hatch(&mut d, &piece, Pattern::Diagonal, P2(1.0, 0.0), color, 250.0, P2(0.0, 0.0));
+                }
+            }
+            for ring in std::iter::once(&f.boundary).chain(&f.openings) {
+                if style.dash.is_some() {
+                    d.dashed(ring, pen, color, true);
+                } else {
+                    d.line(ring, pen, color, true);
+                }
+            }
+        }
         // A shaped one's creases: the edges of each of its planes, as thin as its outline.
         if !f.shape.is_empty() {
-            for (loops, _) in m.shape_planes(f).unwrap_or_default() {
+            for (loops, _) in m.shape_planes_at(f, look.phase()).unwrap_or_default() {
                 for ring in &loops {
                     d.line(ring, BY_CATEGORY, FAINT, true);
                 }
             }
         }
-        holes(&mut d, m, &m.floor_slabs(f));
+        holes(&mut d, m, &m.floor_slabs_at(f, look.phase()), Some(&shafts_not_cutting), Some(&omitted), &f.shaft_exclusions);
+        d.drawing(Some(id));
         if joist_lines
-            && m.floor_framing(f).is_some()
-            && let Ok(Some(framing)) = crate::framing::floor::floor(m, id)
+            && m.floor_framing_at(f, look.phase()).is_some()
+            && let Ok(Some(framing)) = crate::framing::floor::floor_at(m, id, look.phase())
         {
             d.sub(Some("floorframingline"));
             for member in &framing.members {
@@ -6414,7 +6621,7 @@ pub(crate) fn plan_raw(
             Element::Ceiling(c) if up => {
                 let z = m.elevation(c.level) + c.offset;
                 if range.cut < z && z <= range.top {
-                    ceiling(&mut d, m, id, c, look.no_fill(id, false), Some(&omitted));
+                    ceiling(&mut d, m, id, c, look.no_fill(id, false), Some(&omitted), Some(&shafts_not_cutting));
                 }
             }
             _ if up => {}
@@ -7218,16 +7425,35 @@ fn less_holes(pieces: Vec<Vec<P2>>, holes: &[Vec<P2>]) -> Vec<Vec<P2>> {
     holes.iter().fold(pieces, |left, hole| walls::minus(&left, hole))
 }
 
-fn holes(d: &mut Drawing, m: &Model, slabs: &[(Vec<[f64; 3]>, f64)]) {
-    let cut: std::collections::BTreeSet<Id> = slabs.iter().flat_map(|(face, rise)| m.less_shafts(face, *rise).1).collect();
+fn holes(
+    d: &mut Drawing,
+    m: &Model,
+    slabs: &[(Vec<[f64; 3]>, f64)],
+    shafts_not_cutting: Option<&std::collections::BTreeSet<Id>>,
+    omitted: Option<&std::collections::BTreeSet<Id>>,
+    excluded: &[crate::ids::Guid],
+) {
+    let cut: std::collections::BTreeSet<Id> = slabs
+        .iter()
+        .flat_map(|(face, rise)| m.less_shafts_excluding(face, *rise, shafts_not_cutting, excluded).1)
+        .filter(|id| !omitted.is_some_and(|ids| ids.contains(id)))
+        .collect();
+    // Keep the surrounding floor/ceiling's attribution for the geometry drawn after these outlines.
+    // The phase override is applied by Look::dress to `owner`, not to the redraw `drawer`; both must
+    // therefore identify the shaft while its cut boundary is emitted.
+    let (owner, drawer) = (d.owner, d.drawer);
     for id in cut {
         if let Some(Element::Shaft(sh)) = m.elements.get(id) {
-            d.line(&sh.boundary, Pen::PROJECTION, FAINT, true);
+            d.own(Some(id));
+            d.drawing(Some(id));
+            d.line(&sh.boundary, BY_CATEGORY, FAINT, true);
             for hole in &sh.openings {
-                d.line(hole, Pen::PROJECTION, FAINT, true);
+                d.line(hole, BY_CATEGORY, FAINT, true);
             }
         }
     }
+    d.own(owner);
+    d.drawing(drawer);
 }
 
 /// A slope arrow from `tail` up to `head`, and its slope beside its middle.
@@ -7815,7 +8041,15 @@ fn hatching(d: &mut Drawing, ring: &[P2], pattern: Pattern, u: P2, color: Rgb, g
 
 /// A ceiling in its reflected ceiling plan: its outline and its openings', the holes shafts cut in
 /// it, and with a grid, its tiles: lines through its middle, a tile apart, stopping at the holes.
-fn ceiling(d: &mut Drawing, m: &Model, id: Id, c: &Ceiling, no_fill: bool, omitted: Option<&std::collections::BTreeSet<Id>>) {
+fn ceiling(
+    d: &mut Drawing,
+    m: &Model,
+    id: Id,
+    c: &Ceiling,
+    no_fill: bool,
+    omitted: Option<&std::collections::BTreeSet<Id>>,
+    shafts_not_cutting: Option<&std::collections::BTreeSet<Id>>,
+) {
     let slabs = m.ceiling_slabs(c);
     // Its bottom layer's surface pattern, or the view's foreground and background.
     let material = m.type_layers("ceiling", &c.type_name).last().and_then(|l| m.materials.get(&l.material));
@@ -7823,7 +8057,7 @@ fn ceiling(d: &mut Drawing, m: &Model, id: Id, c: &Ceiling, no_fill: bool, omitt
     let cut_by = slab_holes(m, id, crate::hosting::FaceRole::Bottom, omitted);
     if !no_fill {
         for (face, rise) in &slabs {
-            for piece in less_holes(m.less_shafts(face, *rise).0, &cut_by) {
+            for piece in less_holes(m.less_shafts_excluding(face, *rise, shafts_not_cutting, &[]).0, &cut_by) {
                 let replaced = override_patterns(d, m, std::slice::from_ref(&piece), false, (P2(0.0, 0.0), 0.0));
                 if !replaced && let Some(x) = material {
                     material_surface(d, m, x, &piece, INK, (P2(0.0, 0.0), 0.0));
@@ -7834,7 +8068,8 @@ fn ceiling(d: &mut Drawing, m: &Model, id: Id, c: &Ceiling, no_fill: bool, omitt
     for ring in std::iter::once(&c.boundary).chain(&c.openings).chain(&cut_by) {
         d.line(ring, BY_CATEGORY, INK, true);
     }
-    holes(d, m, &slabs);
+    holes(d, m, &slabs, shafts_not_cutting, omitted, &[]);
+    d.drawing(Some(id));
     if no_fill || pattern_style(d, false).is_some_and(|s| s.foreground.is_some()) {
         return;
     }
@@ -7843,7 +8078,10 @@ fn ceiling(d: &mut Drawing, m: &Model, id: Id, c: &Ceiling, no_fill: bool, omitt
     if t.grid <= 0.0 || (hi.0 - lo.0).max(hi.1 - lo.1) / t.grid > 2000.0 {
         return;
     }
-    let pieces: Vec<Vec<P2>> = slabs.iter().flat_map(|(face, rise)| less_holes(m.less_shafts(face, *rise).0, &cut_by)).collect();
+    let pieces: Vec<Vec<P2>> = slabs
+        .iter()
+        .flat_map(|(face, rise)| less_holes(m.less_shafts_excluding(face, *rise, shafts_not_cutting, &[]).0, &cut_by))
+        .collect();
     let mid = (lo + hi) * 0.5;
     for (u, across, (a, b)) in
         [(P2(0.0, 1.0), P2(1.0, 0.0), (lo.0 - mid.0, hi.0 - mid.0)), (P2(1.0, 0.0), P2(0.0, 1.0), (lo.1 - mid.1, hi.1 - mid.1))]

@@ -434,6 +434,7 @@ pub(crate) fn holds_phase(m: &Model, session: Option<&str>, name: &str) -> bool 
         || !holders(m, DEMOLISHED, name).is_empty()
         || (m.phases.first().map(String::as_str) == Some(name)
             && m.elements.values().any(|e| e.params().is_some() && value(m, e, CREATED).is_none()))
+        || m.elements.values().any(|e| matches!(e, Element::Floor(f) if f.compositions.iter().any(|c| c.phase == name)))
         || m.elements.values().any(|e| crate::graphics::graphics_of_element(e).is_some_and(|g| g.phase.as_deref() == Some(name)))
         || m.view_templates.values().any(|t| t.graphics.phase.as_deref() == Some(name))
 }
@@ -457,6 +458,19 @@ pub(crate) fn move_phase(m: &mut Model, from: &str, to: Option<&str>) {
     for t in m.view_templates.values_mut() {
         if t.graphics.phase.as_deref() == Some(from) {
             t.graphics.phase = Some(to.into());
+        }
+    }
+    // A floor's composition snapshots follow their phase; one landing on a phase that already
+    // has a snapshot replaces it, as it was the build-up in force from `from` on.
+    for e in m.elements.values_mut() {
+        let Element::Floor(f) = e else { continue };
+        if f.compositions.iter().any(|c| c.phase == from) {
+            f.compositions.retain(|c| c.phase != to);
+            for c in f.compositions.iter_mut().filter(|c| c.phase == from) {
+                c.phase = to.into();
+            }
+            let phases = m.phases.clone();
+            f.compositions.sort_by_key(|c| phases.iter().position(|p| p == &c.phase).unwrap_or(usize::MAX));
         }
     }
     rename_in_rules(m, CREATED, from, to);
@@ -594,6 +608,94 @@ mod tests {
     fn shown(s: &Session, walls: &[u64]) -> Vec<bool> {
         let d = plan(s, 100000);
         walls.iter().map(|w| !owned(&d, *w).is_empty()).collect()
+    }
+
+    #[test]
+    fn shafts_cut_only_from_creation_through_their_demolition_phase() {
+        let mut s = Session::new();
+        let face = [[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0], [1000.0, 1000.0, 0.0], [0.0, 1000.0, 0.0]];
+        let area = |pieces: &[Vec<P2>]| pieces.iter().map(|r| crate::geom::area(r).abs()).sum::<f64>();
+        let shaft =
+            run(&mut s, "shaft", json!({"boundary": [[250, 250], [750, 250], [750, 750], [250, 750]], "level": "Level 1", "height": 3000}))
+                ["id"]
+                .as_u64()
+                .unwrap();
+        let before = area(&s.model.less_shafts(&face, 200.0).0);
+        assert!((before - 750_000.0).abs() < 1.0, "the existing shaft cuts its 500 x 500 opening: {before}");
+
+        // The shaft remains a cutter in its demolition phase, then stops cutting in later phases.
+        run(&mut s, "modify", json!({"id": shaft, "params": {"Phase Demolished": "New Construction"}}));
+        let complete = crate::graphics::Graphics {
+            phase: Some("New Construction".into()),
+            phase_filter: Some("Show Complete".into()),
+            ..Default::default()
+        };
+        assert!(crate::graphics::omitted_by_phase(&s.model, &complete).contains(&shaft));
+        let hidden_demolition = crate::graphics::shafts_not_cutting(&s.model, &complete);
+        assert!(hidden_demolition.contains(&shaft), "a phase filter that hides demolition must also remove its cut");
+        assert!((area(&s.model.less_shafts_omitting(&face, 200.0, Some(&hidden_demolition)).0) - 1_000_000.0).abs() < 1.0);
+        let demolition_view = crate::graphics::Graphics {
+            phase: Some("New Construction".into()),
+            phase_filter: Some("Show Previous + Demolished".into()),
+            ..Default::default()
+        };
+        let shown_demolition = crate::graphics::shafts_not_cutting(&s.model, &demolition_view);
+        assert!(!shown_demolition.contains(&shaft), "a displayed demolition must retain its cut for the demolition view");
+        assert!((area(&s.model.less_shafts_omitting(&face, 200.0, Some(&shown_demolition)).0) - before).abs() < 1.0);
+        run(&mut s, "phase", json!({"name": "Renovation"}));
+        let renovated = crate::graphics::Graphics { phase: Some("Renovation".into()), ..Default::default() };
+        let no_longer_cutting = crate::graphics::shafts_not_cutting(&s.model, &renovated);
+        assert!(no_longer_cutting.contains(&shaft), "a demolished shaft must stop cutting after its demolition phase");
+        assert!((area(&s.model.less_shafts_omitting(&face, 200.0, Some(&no_longer_cutting)).0) - 1_000_000.0).abs() < 1.0);
+
+        // A shaft created during New Construction is not a cutter in an Existing view, but is in
+        // its creation phase. The phase stamp is supplied by the ordinary session mechanism.
+        run(&mut s, "phase", json!({"now": "New Construction"}));
+        let new_shaft =
+            run(&mut s, "shaft", json!({"boundary": [[100, 100], [200, 100], [200, 200], [100, 200]], "level": "Level 1", "height": 3000}))
+                ["id"]
+                .as_u64()
+                .unwrap();
+        assert_eq!(params(&s, new_shaft), json!({"Phase Created": "New Construction"}));
+        let existing = crate::graphics::Graphics { phase: Some("Existing".into()), ..Default::default() };
+        let not_created = crate::graphics::shafts_not_cutting(&s.model, &existing);
+        assert!(not_created.contains(&new_shaft));
+        let small_face = [[50.0, 50.0, 0.0], [250.0, 50.0, 0.0], [250.0, 250.0, 0.0], [50.0, 250.0, 0.0]];
+        assert!((area(&s.model.less_shafts_omitting(&small_face, 200.0, Some(&not_created)).0) - 40_000.0).abs() < 1.0);
+        let renovation = crate::graphics::Graphics { phase: Some("New Construction".into()), ..Default::default() };
+        let active = crate::graphics::shafts_not_cutting(&s.model, &renovation);
+        assert!(!active.contains(&new_shaft));
+        assert!((area(&s.model.less_shafts_omitting(&small_face, 200.0, Some(&active)).0) - 30_000.0).abs() < 1.0);
+    }
+
+    #[test]
+    fn closing_a_shaft_keeps_the_opening_in_demolition_phase_and_restores_the_floor_afterward() {
+        let mut s = Session::new();
+        let floor = run(&mut s, "floor", json!({"boundary": [[0, 0], [1000, 0], [1000, 1000], [0, 1000]], "level": "Level 1"}))["id"]
+            .as_u64()
+            .unwrap();
+        let shaft = run(&mut s, "shaft", json!({"boundary": [[250, 250], [750, 250], [750, 750], [250, 750]], "floor": floor}))["id"]
+            .as_u64()
+            .unwrap();
+        run(&mut s, "phase", json!({"now": "New Construction"}));
+        let result = run(&mut s, "close_shaft", json!({"id": shaft}));
+        assert_eq!(result["closed"].as_bool(), Some(true));
+        assert_eq!(result["shaft"].as_u64(), Some(shaft));
+        assert_eq!(params(&s, shaft), json!({"Phase Demolished": "New Construction"}));
+        assert_eq!(s.model.rare("floor").len(), 1, "closing a shaft must not create a duplicate floor patch");
+        let face = [[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0], [1000.0, 1000.0, 0.0], [0.0, 1000.0, 0.0]];
+        let area = |pieces: &[Vec<P2>]| pieces.iter().map(|r| crate::geom::area(r).abs()).sum::<f64>();
+        let demolition = crate::graphics::Graphics { phase: Some("New Construction".into()), ..Default::default() };
+        let during_demolition = crate::graphics::shafts_not_cutting(&s.model, &demolition);
+        assert!(!during_demolition.contains(&shaft));
+        assert!((area(&s.model.less_shafts_omitting(&face, 200.0, Some(&during_demolition)).0) - 750_000.0).abs() < 1.0);
+        run(&mut s, "phase", json!({"name": "Renovation", "now": "Renovation"}));
+        let renovation = crate::graphics::Graphics { phase: Some("Renovation".into()), ..Default::default() };
+        let after_closure = crate::graphics::shafts_not_cutting(&s.model, &renovation);
+        assert!(after_closure.contains(&shaft));
+        assert!((area(&s.model.less_shafts_omitting(&face, 200.0, Some(&after_closure)).0) - 1_000_000.0).abs() < 1.0);
+        assert_eq!(s.phase.as_deref(), Some("Renovation"));
+        assert!(s.demolish.is_none());
     }
 
     #[test]
@@ -1450,5 +1552,244 @@ mod tests {
         assert_eq!(r["renamed"], json!({"Design Option": "Design Option Parameter"}));
         assert!(t.model.parameters.contains_key("Design Option Parameter") && !t.model.parameters.contains_key("Design Option"));
         assert_eq!(params(&t, walls[0]), json!({"Design Option Parameter": "Brick facade"}), "its value went with it");
+    }
+
+    /// A floor whose build-up the project defines phase by phase: concrete existing, ceramic laid over it in the
+    /// renovation (the top rises by the finish), then the ceramic demolished back to concrete (the top falls).
+    #[test]
+    fn a_floors_composition_and_top_are_defined_phase_by_phase() {
+        let mut s = Session::new();
+        run(&mut s, "phase", json!({"name": "Renovation"}));
+        run(&mut s, "phase", json!({"name": "After"}));
+        let floor = run(&mut s, "floor", json!({"boundary": [[0, 0], [4000, 0], [4000, 3000], [0, 3000]], "level": "Level 1"}))["id"]
+            .as_u64()
+            .unwrap();
+        let plain = run(&mut s, "floor", json!({"boundary": [[5000, 0], [9000, 0], [9000, 3000], [5000, 3000]], "level": "Level 1"}))["id"]
+            .as_u64()
+            .unwrap();
+        let concrete = json!([{"function": "structure", "material": "Concrete", "thickness": 150}]);
+        let ceramic = json!([
+            {"function": "finish", "material": "Ceramic tile", "thickness": 15},
+            {"function": "structure", "material": "Concrete", "thickness": 150}
+        ]);
+        run(&mut s, "floor_composition", json!({"id": floor, "phase": "Existing", "layers": concrete, "top_offset": 0}));
+        let r = run(&mut s, "floor_composition", json!({"id": floor, "phase": "Renovation", "layers": ceramic, "top_offset": 15}));
+        assert_eq!(r["top_offset"], json!(15.0));
+        assert_eq!(r["top_offset_inherited"], json!(false));
+        run(&mut s, "floor_composition", json!({"id": floor, "phase": "After", "layers": concrete, "top_offset": 0}));
+
+        let floor_of = |s: &Session| match s.model.elements.get(floor) {
+            Some(Element::Floor(f)) => f.clone(),
+            _ => unreachable!(),
+        };
+        let f = floor_of(&s);
+        let mats = |s: &Session, f: &crate::model::Floor, phase: &str| {
+            s.model.floor_layers_at(f, Some(phase)).iter().map(|l| l.material.as_str()).collect::<Vec<_>>()
+        };
+        assert_eq!(mats(&s, &f, "Existing"), ["Concrete"]);
+        assert_eq!(mats(&s, &f, "New Construction"), ["Concrete"], "a phase with no snapshot keeps the one in force");
+        assert_eq!(mats(&s, &f, "Renovation"), ["Ceramic tile", "Concrete"]);
+        assert_eq!(mats(&s, &f, "After"), ["Concrete"], "the demolished finish is gone");
+        let top = |s: &Session, f: &crate::model::Floor, phase: &str| s.model.floor_top_at(f, Some(phase)).z - s.model.elevation(f.level);
+        assert_eq!((top(&s, &f, "Existing"), top(&s, &f, "Renovation"), top(&s, &f, "After")), (0.0, 15.0, 0.0));
+        assert_eq!(s.model.floor_depth_at(&f, Some("Renovation")), 165.0);
+        assert_eq!(s.model.floor_depth_at(&f, Some("After")), 150.0);
+
+        // Editing a later phase leaves the earlier one as it was.
+        run(&mut s, "floor_composition", json!({"id": floor, "phase": "After", "layers": ceramic, "top_offset": 20}));
+        let f = floor_of(&s);
+        assert_eq!(mats(&s, &f, "Renovation"), ["Ceramic tile", "Concrete"]);
+        assert_eq!(top(&s, &f, "Renovation"), 15.0);
+        run(&mut s, "floor_composition", json!({"id": floor, "phase": "After", "layers": concrete, "top_offset": 0}));
+
+        // A floor with no snapshot is its type's, in every phase.
+        let Some(Element::Floor(p)) = s.model.elements.get(plain) else { unreachable!() };
+        assert_eq!(s.model.floor_layers_at(p, Some("Existing")), s.model.type_layers("floor", &p.type_name));
+        assert_eq!(s.model.floor_top_at(p, Some("Renovation")).z, s.model.floor_top(p).z);
+
+        // Two 3D views in different phases build different geometry for the same floor: the renovation's
+        // top stands 15 mm over the existing one's.
+        let top_of = |s: &Session| {
+            crate::view3d::solids_cancellable_for_view(&s.model, s.model.default_3d(), &|| false)
+                .unwrap()
+                .iter()
+                .filter(|solid| solid.owner() == floor)
+                .flat_map(|solid| solid.corners())
+                .map(|p| p[2])
+                .fold(f64::NEG_INFINITY, f64::max)
+        };
+        run(&mut s, "graphics", json!({"view": "{3D}", "phase": "Existing"}));
+        let existing_top = top_of(&s);
+        run(&mut s, "graphics", json!({"view": "{3D}", "phase": "Renovation"}));
+        assert_eq!(top_of(&s) - existing_top, 15.0, "each view builds the floor of its own phase");
+
+        // Renaming a phase carries its snapshots; deleting one into another moves them.
+        run(&mut s, "phase", json!({"name": "Renovation", "rename": "Refurbishment"}));
+        let f = floor_of(&s);
+        assert!(f.compositions.iter().any(|c| c.phase == "Refurbishment" && c.top_offset == Some(15.0)));
+        assert!(!f.compositions.iter().any(|c| c.phase == "Renovation"));
+
+        // Saved and read back, the snapshots and their tops stand.
+        let path = std::env::temp_dir().join(format!("bimcraft-floor-phase-{}.bimcraft", std::process::id()));
+        run(&mut s, "save", json!({"path": path.to_str().unwrap()}));
+        let mut t = Session::new();
+        run(&mut t, "open", json!({"path": path.to_str().unwrap()}));
+        let _ = std::fs::remove_file(&path);
+        let Some(Element::Floor(back)) = t.model.elements.get(floor) else { unreachable!() };
+        assert_eq!(back.compositions, floor_of(&s).compositions);
+        assert_eq!(t.model.floor_top_at(back, Some("Refurbishment")).z - t.model.elevation(back.level), 15.0);
+    }
+
+    /// Demolition of a floor layer is explicit: in the Demolition phase the finish stays in
+    /// the build-up marked demolished, and the demolition plan marks it red, as a demolished
+    /// element; the New Construction composition no longer carries it and nothing is marked.
+    /// A layer only added over an existing floor needs no mark and no intermediate phase.
+    #[test]
+    fn a_floor_layer_marked_demolished_is_shown_red_in_that_phase_only() {
+        let mut s = Session::new();
+        run(&mut s, "phase", json!({"name": "Demolition", "before": "New Construction"}));
+        let floor = run(&mut s, "floor", json!({"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "level": "Level 1"}))["id"]
+            .as_u64()
+            .unwrap();
+        let ceramic = json!([
+            {"function": "finish", "material": "Ceramic tile", "thickness": 15},
+            {"function": "structure", "material": "Concrete", "thickness": 185}
+        ]);
+        let marked_ceramic = json!([
+            {"function": "finish", "material": "Ceramic tile", "thickness": 15, "demolished": true},
+            {"function": "structure", "material": "Concrete", "thickness": 185}
+        ]);
+        // The real case this was debugged from: a 10 mm brick finish over 200 mm of
+        // concrete, top inherited, in a section filtered Show Previous + New.
+        let bricks = json!([
+            {"function": "finish", "material": "Brick", "thickness": 10},
+            {"function": "structure", "material": "Concrete", "thickness": 200}
+        ]);
+        run(&mut s, "floor_composition", json!({"id": floor, "phase": "Existing", "layers": ceramic, "top_offset": 0}));
+        run(&mut s, "floor_composition", json!({"id": floor, "phase": "Demolition", "layers": marked_ceramic, "top_offset": 0}));
+        run(&mut s, "floor_composition", json!({"id": floor, "phase": "New Construction", "layers": bricks}));
+        let red = Rgb(200, 40, 30);
+        let marked = |s: &Session| lines(&plan(s, 100000), floor).iter().any(|l| l.1 == red && l.2.is_some());
+        run(&mut s, "graphics", json!({"view": 100000, "phase": "Existing", "phase_filter": "Show Previous + Demolished"}));
+        assert!(!marked(&s), "the existing plan shows the finish standing");
+        run(&mut s, "graphics", json!({"view": 100000, "phase": "Demolition"}));
+        assert!(marked(&s), "the demolition plan marks the layer marked demolished");
+        // The mark covers the floor's face, not only its outline: in a real plan the outline
+        // lies under the walls round the floor and reads as nothing.
+        let wash = Rgb(241, 201, 198);
+        assert!(
+            owned(&plan(&s, 100000), floor).iter().any(|p| matches!(p, crate::render::Prim::Fill { color, .. } if *color == wash)),
+            "the demolition plan washes the floor's face in the demolished colour"
+        );
+        // In 3D only the marked layer takes the demolished override, as a solid at its own
+        // thickness and level over the rest of the floor standing: the ceramic's triangles
+        // (the top 15 mm) are red and seen through, the concrete's below are neither. The
+        // floor itself is not painted as demolished work.
+        let look = crate::graphics::Look::of(&s.model, 100000);
+        assert_ne!(look.edge(floor, PAPER), red, "the floor itself is not demolished work");
+        run(&mut s, "graphics", json!({"view": "{3D}", "phase": "Demolition", "phase_filter": "Show Previous + Demolished"}));
+        let scene = crate::view3d::Scene::new_for_view(&s.model, s.model.default_3d());
+        let look = crate::graphics::Look::of_3d(&s.model);
+        let facets: Vec<_> = scene.facets(&look).filter(|f| f.owner == floor).collect();
+        let top = facets.iter().map(|f| f.corners.iter().map(|q| q[2]).fold(f64::NEG_INFINITY, f64::max)).fold(f64::NEG_INFINITY, f64::max);
+        let marked: Vec<_> = facets.iter().filter(|f| f.color == red).collect();
+        assert!(!marked.is_empty(), "the marked layer is red in 3D");
+        assert!(
+            marked.iter().all(|f| f.corners.iter().all(|q| q[2] >= top - 15.0 - 1e-6)),
+            "only the marked layer is red, not the whole floor: {:?}",
+            marked.iter().flat_map(|f| f.corners.map(|q| q[2])).collect::<Vec<_>>()
+        );
+        assert!(
+            facets.iter().any(|f| f.color != red && f.corners.iter().any(|q| q[2] < top - 15.0 - 1e-6)),
+            "the concrete below stands unmarked"
+        );
+        run(&mut s, "graphics", json!({"view": 100000, "phase": "New Construction"}));
+        assert!(!marked(&s), "after the demolition nothing is marked");
+
+        // Bricks laid in New Construction: a section of that phase cuts them with the floor,
+        // a layer interface standing between the bricks and the concrete.
+        let section = run(&mut s, "section", json!({"start": [-1000, 3000], "end": [9000, 3000]}))["id"].as_u64().unwrap();
+        run(&mut s, "graphics", json!({"view": section, "phase": "New Construction", "phase_filter": "Show Previous + New"}));
+        let view = crate::render::section_fit(&s.model, section, 1200, 800);
+        let d = crate::render::section(&s.model, section, view);
+        let heights: std::collections::BTreeSet<i64> = d
+            .paint_prims()
+            .filter(|(i, _)| d.owners[*i] == Some(floor))
+            .flat_map(|(_, p)| match p {
+                crate::render::Prim::Line { pts, .. } => pts.iter().map(|q| (q.1 * 10.0).round() as i64).collect::<Vec<_>>(),
+                _ => Vec::new(),
+            })
+            .collect();
+        assert!(heights.len() >= 3, "the cut floor stands at its top, the bricks' underside and its bottom: {heights:?}");
+
+        // Addition only: a new layer over an existing floor, no demolition anywhere. The new
+        // phase's snapshot just carries the extra layer; nothing is marked in any phase, and
+        // a section of the new phase cuts the added layer with the floor.
+        let added =
+            run(&mut s, "floor", json!({"boundary": [[10000, 0], [18000, 0], [18000, 6000], [10000, 6000]], "level": "Level 1"}))["id"]
+                .as_u64()
+                .unwrap();
+        let concrete = json!([{"function": "structure", "material": "Concrete", "thickness": 185}]);
+        run(&mut s, "floor_composition", json!({"id": added, "phase": "Existing", "layers": concrete, "top_offset": 0}));
+        run(&mut s, "floor_composition", json!({"id": added, "phase": "New Construction", "layers": ceramic, "top_offset": 15}));
+        for phase in ["Existing", "Demolition", "New Construction"] {
+            run(&mut s, "graphics", json!({"view": 100000, "phase": phase}));
+            assert!(!lines(&plan(&s, 100000), added).iter().any(|l| l.1 == red), "an added layer is never marked demolished ({phase})");
+        }
+        let section = run(&mut s, "section", json!({"start": [9000, 3000], "end": [19000, 3000]}))["id"].as_u64().unwrap();
+        run(&mut s, "graphics", json!({"view": section, "phase": "New Construction", "phase_filter": "Show Complete"}));
+        let view = crate::render::section_fit(&s.model, section, 1200, 800);
+        let d = crate::render::section(&s.model, section, view);
+        let heights: std::collections::BTreeSet<i64> = d
+            .paint_prims()
+            .filter(|(i, _)| d.owners[*i] == Some(added))
+            .flat_map(|(_, p)| match p {
+                crate::render::Prim::Line { pts, .. } => pts.iter().map(|q| (q.1 * 10.0).round() as i64).collect::<Vec<_>>(),
+                _ => Vec::new(),
+            })
+            .collect();
+        assert!(heights.len() >= 3, "the added ceramic is cut with the floor in section: {heights:?}");
+    }
+
+    #[test]
+    fn a_coincident_plain_floor_does_not_cover_an_existing_floors_new_finish_in_section() {
+        // Fabio's backyard, 22/12/2026: one floor in the place as he models it, identified
+        // correctly in an Existing section, but a New Construction section selected a later
+        // plain floor lying coincident in the cut and showed only concrete. Element ids never
+        // change and `floor_composition` makes no element, so the later id is another element
+        // in the cut; drawn in id order its bands covered the existing floor's new finish and
+        // a pick took it. The higher cut top is the surface that shows: its bands draw last.
+        let mut s = Session::new();
+        let boundary = json!([[0, 0], [8000, 0], [8000, 6000], [0, 6000]]);
+        let existing = run(&mut s, "floor", json!({"boundary": boundary, "level": "Level 1"}))["id"].as_u64().unwrap();
+        let bricks = json!([
+            {"function": "finish", "material": "Brick", "thickness": 10},
+            {"function": "structure", "material": "Concrete", "thickness": 200}
+        ]);
+        // As in his file: no top offset, so the finish lies within the plain floor's depth
+        // and only the deeper cut drawing last lets its interface show.
+        run(&mut s, "floor_composition", json!({"id": existing, "phase": "New Construction", "layers": bricks}));
+        let plain = run(&mut s, "floor", json!({"boundary": boundary, "level": "Level 1"}))["id"].as_u64().unwrap();
+        run(&mut s, "modify", json!({"id": plain, "params": {"Phase Created": "New Construction"}}));
+        assert!(plain > existing, "the plain floor is the later element, as in the report");
+        let section = run(&mut s, "section", json!({"start": [-1000, 3000], "end": [9000, 3000]}))["id"].as_u64().unwrap();
+        run(&mut s, "graphics", json!({"view": section, "phase": "New Construction", "phase_filter": "Show Previous + New"}));
+        let view = crate::render::section_fit(&s.model, section, 1200, 800);
+        let d = crate::render::section(&s.model, section, view);
+        // The existing floor's bands are drawn after the plain floor's, so the brick interface
+        // stands over the plain concrete instead of under it.
+        let last = |owner: u64| d.paint_prims().filter(|(i, _)| d.owners[*i] == Some(owner)).map(|(i, _)| i).max();
+        assert!(last(existing) > last(plain), "the higher cut top draws last: existing {:?}, plain {:?}", last(existing), last(plain));
+        // And a pick in the cut takes the floor whose finish shows.
+        let at = d
+            .paint_prims()
+            .filter(|(i, _)| d.owners[*i] == Some(existing))
+            .find_map(|(_, p)| match p {
+                crate::render::Prim::Fill { rings, .. } => rings.first().and_then(|r| r.first()).copied(),
+                _ => None,
+            })
+            .expect("the existing floor is cut");
+        let inside = (at.0 + 20.0, at.1 + 2.0);
+        assert_eq!(d.pick(inside, 4.0), Some(existing), "the pick takes the floor with the bricks");
     }
 }

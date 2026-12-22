@@ -387,7 +387,14 @@ impl Kept for SectionWork {
     }
 
     fn make(&self, m: &Model, elements: &[(Id, &Element)], index: &crate::walls::Index) -> HashMap<Id, Entry> {
-        view3d::element_solids(m, elements, index).into_iter().map(|(id, (solids, points))| (id, Entry { solids, points })).collect()
+        let own = self.phase_view.and_then(|view| crate::graphics::graphics_of(m, view));
+        let shafts_not_cutting = own.map(|g| crate::graphics::shafts_not_cutting(m, g));
+        // A floor's composition is the phase the section shows, as in the work it updates.
+        let phase = own.and_then(|g| crate::graphics::phase_of(m, g));
+        view3d::element_solids_omitting(m, elements, index, shafts_not_cutting.as_ref(), phase)
+            .into_iter()
+            .map(|(id, (solids, points))| (id, Entry { solids, points }))
+            .collect()
     }
 
     fn differs(&self, id: Id, made: Option<&Entry>) -> bool {

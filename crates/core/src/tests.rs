@@ -7527,14 +7527,9 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 23 is
     // this release's, and what is past it, up to 32, is refused as any newer file is.
     use crate::model::{FORMAT, Model};
-    // 22 is title block families' (a sheet's title block a family placed on it). Text types' letter spacing, a viewport
-    // title's own fields and oblique parallel 3D views are 22's too: a file of 21 opens as it is, without them.
-    // Russian as a project language (`ru`) is 22's too.
-    // Ukrainian as a project language (`uk`) is 22's too.
-    // Curtain walls' panel openings and a type's typical panel are 22's too.
-    // The Site tab's toposolids (sub-divisions, contour labels, holes, excavation, grading, paths, curbs, terraces),
-    // toposurfaces, exterior floors, a view's stormwater flow, planting and plant databases are 22's too.
-    assert_eq!(FORMAT, 22);
+    // 22 is title block families, text type letter spacing, viewport titles, oblique 3D views, languages,
+    // curtain panel openings and the Site tab. 23 adds historic shaft exclusions on floor patches.
+    assert_eq!(FORMAT, 23);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

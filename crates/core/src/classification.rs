@@ -1261,7 +1261,12 @@ fn host_of(m: &Model, e: &Element) -> Option<String> {
 fn materials_of(m: &Model, e: &Element) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     if let Some((_, name)) = parameters::type_entry(e) {
-        for l in m.type_layers(e.category(), &name) {
+        // A floor's materials are its last phase's composition's, where it has one.
+        let layers = match e {
+            Element::Floor(f) => m.floor_layers_at(f, None),
+            _ => m.type_layers(e.category(), &name),
+        };
+        for l in layers {
             if !l.material.is_empty() && !out.contains(&l.material) {
                 out.push(l.material.clone());
             }
