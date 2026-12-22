@@ -168,8 +168,8 @@ fn the_export_preview_shows_the_3d_viewport_of_a_sheet() {
     wait_for_preview(&mut h);
     let loaded = preview_pictures(&h, &pictures);
     let (id, image) = loaded.last().expect("the preview uploaded the sheet's picture");
-    assert!(image.size[0] > 0 && image.size[1] > 0);
-    assert!(image.pixels.iter().any(|p| p.a() == 255 && (p.r() < 250 || p.g() < 250 || p.b() < 250)), "the 3D view has drawn pixels");
+    assert!(image.resolution()[0] > 0 && image.resolution()[1] > 0);
+    assert!(image.pixels().iter().any(|p| p.a() == 255 && (p.r() < 250 || p.g() < 250 || p.b() < 250)), "the 3D view has drawn pixels");
     let meshes = preview_meshes(&h, *id);
     assert!(!meshes.is_empty(), "the preview draws the picture with its texture");
     assert!(meshes.iter().all(|(r, tint)| r.width() > 0.0 && r.height() > 0.0 && *tint == egui::Color32::WHITE));
@@ -209,7 +209,7 @@ fn the_export_preview_keeps_pictures_between_frames_and_reloads_them_for_the_set
     pick(&mut h, Role::RadioButton, "Greyscale");
     let grey = preview_pictures(&h, &pictures).last().cloned().expect("the grey picture was uploaded");
     assert_ne!(grey.0, first.0, "the colour texture was replaced");
-    assert!(grey.1.pixels.iter().all(|p| p.r() == p.g() && p.g() == p.b()), "every grey pixel has r == g == b");
+    assert!(grey.1.pixels().iter().all(|p| p.r() == p.g() && p.g() == p.b()), "every grey pixel has r == g == b");
     assert!(preview_meshes(&h, first.0).is_empty(), "the old texture is no longer drawn");
     assert!(!preview_meshes(&h, grey.0).is_empty());
     // A model change rebuilds the drawing and uploads the new picture.
@@ -221,7 +221,7 @@ fn the_export_preview_keeps_pictures_between_frames_and_reloads_them_for_the_set
     wait_for_preview(&mut h);
     let changed = preview_pictures(&h, &pictures).last().cloned().expect("the changed picture was uploaded");
     assert_ne!(changed.0, grey.0, "model changes reload the texture");
-    assert!(changed.1.size != grey.1.size || changed.1.pixels != grey.1.pixels, "the picture follows the edited model");
+    assert!(changed.1.resolution() != grey.1.resolution() || changed.1.pixels() != grey.1.pixels(), "the picture follows the edited model");
     assert!(!preview_meshes(&h, changed.0).is_empty());
     // Closing the dialog releases the textures.
     h.state_mut().export_dialog = None;
