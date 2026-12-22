@@ -266,7 +266,8 @@ fn round(pts: &[P3], corner: f64, bend: f64, thick: f64) -> Vec<P3> {
 
 /// Each stretch of `path` (repeated points left out) as `profile` stands at its two ends: its section level across (to its
 /// left) while the stretch is not upright, carried on unturned up an upright one (a gooseneck's rise), and cut at each
-/// bend on the plane halving it, so the stretch is a straight prism whose faces are flat and whose edges run along it.
+/// bend on the plane halving it, so the stretch is a straight prism whose faces are flat and whose edges run along it; where
+/// the two sections at a bend differ by a hair (a curve climbing), they are one there, halfway between.
 pub(crate) fn stretches(path: &[P3], profile: &[(f64, f64)]) -> Vec<(Vec<P3>, Vec<P3>)> {
     let mut pts: Vec<P3> = Vec::with_capacity(path.len());
     for p in path {
@@ -299,13 +300,32 @@ pub(crate) fn stretches(path: &[P3], profile: &[(f64, f64)]) -> Vec<(Vec<P3>, Ve
             .collect()
     };
     let halving = |a: Option<&(P3, P3, P3)>, b: Option<&(P3, P3, P3)>| Some(unit(add(a?.0, b?.0)));
-    (0..frames.len())
+    let mut parts: Vec<(Vec<P3>, Vec<P3>)> = (0..frames.len())
         .filter_map(|j| {
             let (&f, &p, &q) = (frames.get(j)?, pts.get(j)?, pts.get(j + 1)?);
             let before = j.checked_sub(1).and_then(|i| frames.get(i));
             Some((ring(p, f, halving(before, Some(&f))), ring(q, f, halving(Some(&f), frames.get(j + 1)))))
         })
-        .collect()
+        .collect();
+    // Where a bend turns a little in plan while the stretch climbs (a curve's facets, up a circular stair), each stretch's
+    // section tilts its own way and the two differ by a hair on the plane: they are made one, the points halfway, so the
+    // rail is one surface there with no seam, as a curve is. A real corner, whose sections differ by more than a tenth of
+    // the section's size, keeps both.
+    let size = profile.iter().map(|&(a, b)| a.abs().max(b.abs())).fold(0.0, f64::max) * 2.0;
+    for j in 1..parts.len() {
+        let (Some((_, end)), Some((start, _))) = (parts.get(j - 1), parts.get(j)) else { continue };
+        let gap = end.iter().zip(start).map(|(p, q)| length(sub(*p, *q))).fold(0.0, f64::max);
+        if gap > 0.0 && gap <= size * 0.1 {
+            let shared: Vec<P3> = end.iter().zip(start).map(|(p, q)| mul(add(*p, *q), 0.5)).collect();
+            if let Some(e) = parts.get_mut(j - 1) {
+                e.1.clone_from(&shared);
+            }
+            if let Some(s) = parts.get_mut(j) {
+                s.0 = shared;
+            }
+        }
+    }
+    parts
 }
 
 /// `profile` swept along `path`: a closed mesh of triangles turned out, its ends' first, and how many they are. The
@@ -382,6 +402,36 @@ mod tests {
         assert_eq!(caps, 8);
         assert_eq!(tris.len(), 8 + 3 * 8);
         assert!(tris.iter().flatten().all(|p| p[1].abs() <= 20.0 + 1e-9), "never rolls sideways");
+    }
+
+    #[test]
+    fn a_rail_up_a_curve_is_one_smooth_piece_with_no_seams_at_its_facets() {
+        // A helix, as a circular stair's rail: each bend turns a little in plan and the slope stays. The two sections at a
+        // bend differ by a hair (each tilted on its own stretch), so they are made one there: no ends closed inside the
+        // rail and every side shared by the stretches either side, so the 3D view draws it as one surface.
+        let path: Vec<P3> = (0..=40)
+            .map(|i| {
+                let a = f64::from(i) * 6f64.to_radians();
+                [1200.0 * a.cos(), 1200.0 * a.sin(), f64::from(i) * 75.0]
+            })
+            .collect();
+        let profile = rectangle(60.0, 30.0);
+        let (tris, caps) = sweep(&path, &profile);
+        assert_eq!(caps, 8, "its two ends only, each a fan of four");
+        let key = |p: &P3| p.map(|x| (x * 1e6).round() as i64);
+        let mut edges = std::collections::BTreeMap::new();
+        for t in &tris {
+            for k in 0..3 {
+                let (a, b) = (key(&t[k]), key(&t[(k + 1) % 3]));
+                *edges.entry(if a < b { (a, b) } else { (b, a) }).or_insert(0) += 1;
+            }
+        }
+        assert!(edges.values().all(|&c| c == 2), "every edge two triangles'");
+        // Each section where two stretches meet still the profile's size: none squashed by being shared.
+        for (a, _) in stretches(&path, &profile).iter().skip(1) {
+            let across = length(sub(a[3], a[0]));
+            assert!((across - 60.0).abs() < 0.5, "{across}");
+        }
     }
 
     #[test]
