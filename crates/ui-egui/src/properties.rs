@@ -995,8 +995,13 @@ pub(crate) fn roof_pitch(input: &str) -> Option<f64> {
     (0.0..=bimcraft_core::model::MAX_SLOPE).contains(&degrees).then_some(degrees)
 }
 
-/// Match angle fields' degree suffix without rounding a stored pitch on its way back to an edit.
-pub(crate) fn roof_pitch_text(pitch: f64) -> String {
+/// A pitch as a roof's fields show it: `8:12` in an imperial project where it is a whole one, to a quarter of an inch in 12;
+/// else in degrees, not rounded, so a stored pitch comes back from an edit as it was.
+pub(crate) fn roof_pitch_text(pitch: f64, units: Units) -> String {
+    let rise = (pitch.to_radians().tan() * 48.0).round() / 4.0;
+    if units.imperial() && rise > 0.0 && (rise.atan2(12.0).to_degrees() - pitch).abs() < 1e-9 {
+        return format!("{rise}:12");
+    }
     format!("{pitch}°")
 }
 
@@ -1344,7 +1349,7 @@ fn shown(kind: Kind, v: &Value, f: &Format) -> String {
             let number = format!("{:.*}", f.places(q), f.round_for(q, degrees));
             f.render(q, number, &format!("{:.*}", f.places(q), 0.0), unit)
         }),
-        RoofPitch => each(&roof_pitch_text),
+        RoofPitch => each(&|x| roof_pitch_text(x, f.units)),
         Slope => each(&|x| {
             let q = bimcraft_core::units::Quantity::Slope;
             let (value, unit) = f.display.slope(x);
@@ -3497,7 +3502,7 @@ impl BimApp {
         let current = if mixed_pitch {
             t("Varies").to_string()
         } else if slope > 0.0 {
-            roof_pitch_text(slope)
+            roof_pitch_text(slope, self.session.model.units)
         } else {
             String::new()
         };
@@ -4107,6 +4112,14 @@ impl BimApp {
                             if let Some(j) = combo(ui, (id, key), name.id, t(now), &options)
                                 && let Some((k, _)) = names.iter().find(|(_, n)| t(n) == j)
                             {
+                                // A two cut chosen for a roof with no Fascia Depth yet starts with one, not at a knife edge.
+                                if key == "rafter_cut"
+                                    && *k != "plumb"
+                                    && let Some(Element::Roof(r)) = model.elements.get(id)
+                                    && r.fascia_depth == 0.0
+                                {
+                                    also = Some(("fascia_depth", json!(bimcraft_core::fascia::first_depth(model, r))));
+                                }
                                 change = Some((key, Ok(json!(k))));
                             }
                         }
@@ -4174,7 +4187,7 @@ impl BimApp {
                                 .and_then(|p| p.common)
                                 .filter(|p| pitches.iter().all(|s| s.common.is_some_and(|s| (s - *p).abs() < 1e-9)));
                             let current = if pitches.len() == ids.len() {
-                                common.map_or_else(|| t("Varies").to_string(), roof_pitch_text)
+                                common.map_or_else(|| t("Varies").to_string(), |p| roof_pitch_text(p, units))
                             } else {
                                 shown(kind, val, &f)
                             };

@@ -192,6 +192,21 @@ pub(crate) fn eave_origin(m: &Model, r: &Roof, k: usize, at: FasciaAt) -> EaveOr
     }
 }
 
+/// The Fascia Depth a roof's eave starts with when a two cut is first chosen for it: as deep as the first fascia it has, else
+/// half its thickness, to 10 mm (1/2" in an imperial project), never past its thickness. So the cut shows a face to fasten to,
+/// not a knife edge.
+pub fn first_depth(m: &Model, r: &Roof) -> f64 {
+    let thick = m.types.roof.get(&r.type_name).map_or(0.0, |t| t.thickness);
+    let board = r.fascias.iter().find_map(|f| {
+        let t = m.types.fascia.get(&f.type_name)?;
+        let regions = m.families.get(&t.profile)?.profile_regions(&t.profile_type, &Default::default()).ok()?;
+        let (lo, hi) = regions.iter().flat_map(|g| g.outer.iter()).fold((f64::MAX, f64::MIN), |(lo, hi), q| (lo.min(q.1), hi.max(q.1)));
+        (hi - lo > TOL && (hi - lo).is_finite()).then_some(hi - lo)
+    });
+    let step = if m.units.imperial() { 12.7 } else { 10.0 };
+    board.unwrap_or_else(|| ((thick / 2.0 / step).round() * step).max(step)).min(thick)
+}
+
 /// One straight run of a fascia: the edge it runs along from `a` to `b`, and where on that eave its origin is. The run stays
 /// on the footprint's edge, so its corners mitre as a plumb eave's; its profile stands in from it.
 #[derive(Clone, Copy)]

@@ -4894,7 +4894,12 @@ impl BimApp {
             }
             // On the roof's slope under the cursor, as the Options Bar says.
             Tool::Dormer => {
-                match (hovered, m.units.parse(&self.dormer_width), m.units.parse(&self.dormer_height), number(&self.roof_slope)) {
+                match (
+                    hovered,
+                    m.units.parse(&self.dormer_width),
+                    m.units.parse(&self.dormer_height),
+                    crate::properties::roof_pitch(&self.roof_slope),
+                ) {
                     (None, ..) => {}
                     (Some(host), Some(width), Some(height), Some(slope)) => {
                         let at = point(round(v.mm(at)));
@@ -5050,7 +5055,9 @@ impl BimApp {
     /// middle (or a shed's, to its end), swept across to the third.
     pub(crate) fn extrusion_roof(&self, m: &Model, level: Id, pts: &[P2]) -> Result<Roof, String> {
         let (Some(&a), Some(&b), Some(&c)) = (pts.first(), pts.get(1), pts.get(2)) else { return Err(t("click its line's end").into()) };
-        let slope = number(&self.roof_slope).filter(|s| *s > 0.0).ok_or_else(|| tf("roof: `{}` is not a slope", &[&self.roof_slope]))?;
+        let slope = crate::properties::roof_pitch(&self.roof_slope)
+            .filter(|s| *s > 0.0)
+            .ok_or_else(|| tf("roof: `{}` is not a slope", &[&self.roof_slope]))?;
         let (len, tan) = (a.dist(b), slope.to_radians().tan());
         let profile = if self.roof_shed {
             vec![P2(0.0, 0.0), P2(len, len * tan)]
