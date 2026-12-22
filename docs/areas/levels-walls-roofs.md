@@ -475,8 +475,10 @@ cuts up to its top, so a depth past the thickness cuts no more than all of it. `
 whose layers run parallel: framing, a framed roof's section layers and `roof_slabs` (IFC still writes plumb eaves) read it.
 The 3D view, quantities and what attaches under the roof read the cut prisms. A cut piece keeps its layers: the 3D view
 (`layers_of`, through `slope_under`) and a section band it by the layers of the uncut slab it came from, parallel to the
-slope's underside, so the structure stands on the level cut and the finish and substrate keep their thickness. Fascias and gutters hang from the eave's
-edges: with a two cut their origin moves with the cut (Revit fails fascias on a roof switched to Two Cut - Plumb).
+slope's underside, so the structure stands on the level cut and the finish and substrate keep their thickness. A fascia hangs from the
+eave as it is cut (`fascia::eave_origin`, which anything else along an eave reads too): its bottom origin at the foot of the
+plumb face, or of the square face with its profile turned square to the slope; its top origin at the eave's top. So a roof
+switched to a two cut takes its fascias with it, where Revit fails them on Two Cut - Plumb.
 
 Over the walls (`floor_outline`, which `roof_footprint` grows by the overhang), a loop of them standing free inside the outer
 ones, joined to none of them and with no room in it, is a courtyard, open through the floor and the roof; one joined to them,
