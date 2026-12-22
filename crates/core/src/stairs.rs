@@ -201,6 +201,10 @@ fn corners(line: &[P2], from: f64, to: f64) -> Vec<P2> {
     out
 }
 
+/// The most a walk line round a curve (an arc flight, a spiral) turns between two of its points, in degrees: what follows it,
+/// a railing above all, is a curve this fine.
+const WALK_STEP: f64 = 2.0;
+
 /// Winders in a turn, and treads of each flight they are balanced over, at most: `Model::check` refuses more, and a command
 /// lays a stair out before the check, so a count past it is cut here rather than laid out (u32::MAX winders once asked for
 /// 100 GB).
@@ -798,6 +802,14 @@ fn pathed(st: &Stair, n: u32, each: f64, base: f64, goings: Goings) -> Layout {
                     let ring = vec![across(d0, h), across(mid, h), across(d1, h), across(d1, -h), across(mid, -h), across(d0, -h)];
                     out.pads.push(Pad { ring: ccw(ring), z: z + f64::from(k) * each, tread: true });
                     out.nosings.push(nosing(d0, z + f64::from(k) * each));
+                    // The walk line round the arc, a point every [`WALK_STEP`] degrees at most, so what follows it (a
+                    // railing) is a fine curve, not a chord a tread long.
+                    let turn = p.dir(d0).dot(p.dir(d1)).clamp(-1.0, 1.0).acos().to_degrees();
+                    let parts = ((turn / WALK_STEP).ceil() as u32).clamp(1, 36);
+                    for i in 1..parts {
+                        let f = f64::from(i) / f64::from(parts);
+                        out.walk.push((p.at(d0 + (d1 - d0) * f) + moved, z + (f64::from(k) - 1.0 + f) * each));
+                    }
                     out.walk.push((p.at(d1) + moved, z + f64::from(k) * each));
                     out.winders += 1;
                     since += 1;
@@ -1071,7 +1083,8 @@ fn spiral(st: &Stair, sp: crate::model::Spiral, n: u32, each: f64, base: f64) ->
             rise: each,
         });
     }
-    let points = (treads * parts).max(1);
+    // The walk line a point every [`WALK_STEP`] degrees at most, so a railing round it is a fine curve.
+    let points = (treads * ((step.to_degrees() / WALK_STEP).ceil() as u32).clamp(1, 360)).clamp(1, 20_000);
     out.walk = (0..=points)
         .map(|i| {
             let f = f64::from(i) / f64::from(points);
