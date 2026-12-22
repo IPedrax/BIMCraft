@@ -981,6 +981,20 @@ pub(crate) fn on_screen(width: f32, k: f32, thin: bool) -> f32 {
     if thin { 1.0 } else { (width * k).max(1.0) }
 }
 
+/// The member of framed host `hovered` at plan point `q`, within a few pixels at `scale`: its host, the host's framing and its
+/// key. What the Framing Tag tool lights and tags.
+fn framing_member_at(
+    m: &Model,
+    hovered: Option<Id>,
+    q: P2,
+    scale: f64,
+) -> Option<(Id, std::sync::Arc<bimcraft_core::framing::Framing>, String)> {
+    let id = hovered?;
+    let f = bimcraft_core::framing::tags::framing(m, id)?;
+    let key = bimcraft_core::framing::tags::member_at(&f, q, 8.0 / scale)?;
+    Some((id, f, key))
+}
+
 /// The display list, with the selected and hovered elements in the accent colours, but for what `at` leaves out; with
 /// `thin`, every line one pixel wide. Its pictures are `pictures`, in order.
 pub(crate) fn paint(p: &Painter, at: Place, d: &Drawing, selected: &[Id], hovered: Option<Id>, thin: bool, pictures: &[TextureId]) {
@@ -3037,6 +3051,11 @@ impl BimApp {
                     .spot_host(level, view.mm(q))
                     .filter(|id| matches!(model.elements.get(*id), Some(Element::Floor(_) | Element::Roof(_)))),
                 Tool::Tag => d.pick(q, PICK).filter(|id| model.anchor(*id).is_some()),
+                // A framed host, the one the callout started on once it has.
+                Tool::FramingCallout(Some((host, _))) => Some(*host),
+                Tool::FramingCallout(None) | Tool::FramingTag => {
+                    d.pick_all(q, PICK).into_iter().find(|id| bimcraft_core::framing::tags::framing(&model, *id).is_some())
+                }
                 // A linked model's element (its link gives the coordinates) or a CAD drawing.
                 Tool::Acquire => d
                     .pick_all(q, PICK)
@@ -3331,7 +3350,7 @@ impl BimApp {
             draw::Picked::Sketch(_) => None,
         }));
         let sketch_trim = self.sketch.is_some() && matches!(self.tool, Tool::Trim(_) | Tool::TrimTo { .. });
-        let painted_hover = if matches!(self.tool, Tool::Align(_)) || sketch_trim {
+        let painted_hover = if matches!(self.tool, Tool::Align(_) | Tool::FramingTag) || sketch_trim {
             None
         } else {
             crate::curtain::tinted_hover(&model, &self.selection, hovered)
@@ -4675,6 +4694,30 @@ impl BimApp {
             Tool::Acquire => {
                 if let Some(id) = hovered {
                     self.acquire_from(id);
+                }
+            }
+            &Tool::FramingCallout(start) => {
+                let p = round(v.mm(at));
+                match start {
+                    None => {
+                        if let Some(id) = hovered {
+                            self.tool = Tool::FramingCallout(Some((id, p)));
+                        }
+                    }
+                    Some((host, a)) => {
+                        // The same spot again (within a few pixels): across the field, as the command lays it.
+                        let span = if a.dist(p) * v.scale < 6.0 { json!(true) } else { json!([point(a), point(p)]) };
+                        self.run("tag", json!({"ids": [host], "level": key, "span": span}));
+                        self.tool = Tool::FramingCallout(None);
+                    }
+                }
+            }
+            Tool::FramingTag => {
+                if let Some((id, _, key_of)) = framing_member_at(m, hovered, v.mm(at), v.scale) {
+                    self.run("tag", json!({"ids": [id], "level": key, "member": key_of, "leader": self.tag_leader}));
+                } else {
+                    let text = t("No framing member here: click on a joist, rafter, stud or beam.").into();
+                    self.status = Status { text, error: false, folders: Vec::new() };
                 }
             }
             Tool::Tag => {
@@ -7495,6 +7538,28 @@ impl BimApp {
                 }
                 return;
             }
+            // The callout a second click would make, and what it would read.
+            &Tool::FramingCallout(Some((host, a))) => {
+                let b = round(v.mm(q));
+                if a.dist(b) * v.scale >= 6.0
+                    && let Some(f) = bimcraft_core::framing::tags::framing(m, host)
+                {
+                    p.line_segment([sc.screen(a), sc.screen(b)], stroke);
+                    label(cursor, bimcraft_core::framing::tags::callout_text(m, &f, [a, b]));
+                }
+                return;
+            }
+            // The member a click would tag, and what its tag would read.
+            Tool::FramingTag => {
+                if let Some((_, f, key)) = framing_member_at(m, hovered, v.mm(q), v.scale)
+                    && let Some(member) = bimcraft_core::framing::tags::member(&f, &key)
+                {
+                    let ring = f.ring(member).into_iter().map(|c| sc.screen(c)).collect();
+                    p.add(Shape::closed_line(ring, Stroke::new(3.0, canvas_pal().hover)));
+                    label(cursor, bimcraft_core::framing::tags::member_text(m, &f, member));
+                }
+                return;
+            }
             Tool::Align(reference) => {
                 if let Some((a, b)) = reference {
                     // The reference, drawn on past its ends.
@@ -7583,6 +7648,9 @@ impl BimApp {
                         offset: m.tag_offset(id),
                         leader: self.tag_leader,
                         label,
+                        member: None,
+                        span: None,
+                        attach: Default::default(),
                         orientation: self.tag_orientation,
                     }));
                 }

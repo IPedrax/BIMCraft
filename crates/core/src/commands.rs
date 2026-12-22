@@ -2618,7 +2618,7 @@ pub static ALL: &[Command] = &[
         "tag",
         ui_msg!("Tag by Category"),
         &["TG"],
-        "{ids?: [id,…], label?, level?, ceiling?, category?, offset?: [dx, dy], leader?, orientation?} tags elements with a field of theirs: a door's or \
+        "{ids?: [id,…], label?, level?, ceiling?, category?, offset?: [dx, dy], leader?, orientation?, member?, span?, slope?, attach?, roles?} tags elements with a field of theirs: a door's or \
          window's mark, a room's name, else the type, or `label`, any field its category's schedule has (`Height`, `Area`, a \
          project parameter); doors, windows, walls, columns, components, floors, ceilings, roofs, toposolids, rooms, runs and stairs. `offset` \
          mm from the point it names (beside the wall for a door or window, else up and right); without ids, every door and window \
@@ -2627,7 +2627,17 @@ pub static ALL: &[Command] = &[
          `horizontal` (the default) or `vertical` in the view, whichever way the view is turned, or `model`, along what it \
          names as it turns (a door's or window's wall, a wall's or a run's line, a column's or component's angle; what has no \
          direction, a room or a floor, reads level, and the reply's `warnings` say so); it reads from the bottom or the right, \
-         never upside down. `modify` changes it",
+         never upside down. `modify` changes it. On one framed wall, floor or \
+         roof, `member` (a key `framing` lists) tags that member with its section, the framing type's `size` where it is as the \
+         field's members are (Revit's structural framing tag), and `span` ([[x, y], [x, y]], or true for one across the middle \
+         of the field; on a roof, of `slope`) is a framing callout: a line across the joists or rafters with a half arrow at each \
+         end, reading the section of the members it crosses and the type's spacing (`2x10 RAFTERS @ 16\" O.C.`), as Revit's \
+         beam system span tag. Both are worked out whenever drawn; a member the framing no longer has leaves its tag pointing \
+         at nothing until it is back. A member's tag takes `label: \"Mark\"` (the mark `framing_member` gave it), `attach` \
+         (start, middle or end of the member, Revit's Tag Location) and `orientation`, `model` being along the member; a callout \
+         lies along its line and takes no `orientation`. \
+         `category: \"framing\"` without `member` tags every member (of `roles`, as `framing` names them) of the framed floors \
+         and roofs the plan shows, or of the hosts `ids` names, that has no tag in the plan yet, as Revit's Beam Annotations",
         tag,
     ),
     edit(
@@ -4655,8 +4665,10 @@ pub static ALL: &[Command] = &[
         "framing_member",
         ui_msg!("Framing Member"),
         &[],
-        "{id, key | keys, section?, plies?, exclude?, reset?} a framed wall's members edited one by one (`framing` lists their \
-         keys): `section` [thickness, depth] mm gives one ply another size and `plies` another number of plies; `exclude: true` \
+        "{id, key | keys, section?, plies?, exclude?, mark?, reset?} a framed wall's, floor's or roof's members edited one by one \
+         (`framing` lists their keys): `mark` gives a member its mark on a framing plan (`G1`, as a Revit beam's Mark; null or \
+         \"\" takes it away), which a framing tag with `label: Mark` reads; a floor's or a roof's members take only a mark so far. \
+         On a wall, `section` [thickness, depth] mm gives one ply another size and `plies` another number of plies; `exclude: true` \
          leaves the member out, `exclude: false` takes it back; `reset: true` drops its edits. A member keeps its place: an \
          upright one stays centred where it stood, along the wall and across it; a lying one stays centred across the wall, on \
          what it lies on (a top plate and a sill under what they lie under); nothing round it moves, and one that comes out \
@@ -6819,11 +6831,17 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         Element::Tag(t) => {
             extra.insert("text".into(), json!(m.tag_text_with(t, rooms)));
             extra.insert("level".into(), json!(m.level_of(e)));
-            extra.insert("at".into(), json!(m.anchor(t.host).map(|a| a + t.offset)));
-            // The way its lettering lies, and a Model tag's turn in the model: its own, else its host's direction.
+            extra.insert("at".into(), json!(m.tag_anchor(t).map(|a| a + t.offset)));
+            if let Some(key) = &t.member {
+                extra.insert("member".into(), json!(key));
+            }
+            if let Some(span) = t.span {
+                extra.insert("span".into(), json!(span));
+            }
+            // The way its lettering lies, and a Model tag's turn in the model: its member's direction, else its host's.
             extra.insert("orientation".into(), json!(t.orientation));
             if t.orientation == TagOrientation::Model {
-                extra.insert("turn".into(), json!(m.tag_direction(t.host).map(hundredth)));
+                extra.insert("turn".into(), json!(m.tag_along(t).map(hundredth)));
             }
         }
         // Areas less the openings and shafts through them.
@@ -16693,6 +16711,7 @@ fn floor(s: &mut Session, p: &Value) -> R {
         shape: Default::default(),
         framing: None,
         framing_angle: None,
+        framing_edits: Vec::new(),
         pattern_origin: P2(0.0, 0.0),
         pattern_angle: 0.0,
         joined_by: Vec::new(),
@@ -18096,6 +18115,7 @@ fn building_shell(s: &mut Session, p: &Value) -> R {
                 params: Default::default(),
                 shape: Default::default(),
                 framing: None,
+                framing_edits: Vec::new(),
                 imported: None,
                 void_cuts: Vec::new(),
                 joined_by: Vec::new(),
@@ -18766,7 +18786,26 @@ fn dimension_edit(s: &mut Session, p: &Value, g: Guid) -> R {
 
 fn tag(s: &mut Session, p: &Value) -> R {
     let c = "tag";
-    only(c, p, &["ids", "id", "label", "level", "ceiling", "category", "offset", "leader", "orientation"])?;
+    only(
+        c,
+        p,
+        &[
+            "ids",
+            "id",
+            "label",
+            "level",
+            "ceiling",
+            "category",
+            "offset",
+            "leader",
+            "orientation",
+            "member",
+            "span",
+            "slope",
+            "attach",
+            "roles",
+        ],
+    )?;
     let m = &s.model;
     let offset = point_opt(c, p, "offset")?;
     let leader = flag(c, p, "leader")?;
@@ -18778,6 +18817,27 @@ fn tag(s: &mut Session, p: &Value) -> R {
     };
     let (level, view) = annotation_plan_param(c, m, p, "level")?;
     let ceiling = ceiling_param(c, m, p, view.unwrap_or(level))?;
+    if !absent(p.get("member")) || !absent(p.get("span")) {
+        let t = framing_tag(c, m, p, view, ceiling, offset, leader, orientation)?;
+        let mut warnings = unmarked(m, std::slice::from_ref(&t));
+        warnings.extend(upright_members(m, std::slice::from_ref(&t)));
+        let id = s.model_mut().insert(Element::Tag(t));
+        return Ok(json!({"ids": [id], "warnings": warnings}));
+    }
+    if !absent(p.get("slope")) {
+        return Err(bad(c, "`slope` picks a roof's slope for a framing callout: give it with `span`"));
+    }
+    if string(c, p, "category")?.is_some_and(|k| category(&k) == "structuralframing" || k.trim().eq_ignore_ascii_case("framing")) {
+        let tags = framing_tag_all(c, m, p, level, view, ceiling, offset, leader, orientation)?;
+        let mut warnings = unmarked(m, &tags);
+        warnings.extend(upright_members(m, &tags));
+        let m = s.model_mut();
+        let ids: Vec<Id> = tags.into_iter().map(|t| m.insert(Element::Tag(t))).collect();
+        return Ok(json!({"ids": ids, "warnings": warnings}));
+    }
+    if !absent(p.get("attach")) || !absent(p.get("roles")) {
+        return Err(bad(c, "`attach` and `roles` are a framing tag's: give `member`, or `category: framing` to tag many"));
+    }
     let hosts = if absent(p.get("ids")) && absent(p.get("id")) {
         // Tag All: the plan's doors and windows, or its `category`, that have no tag in it.
         let of = string(c, p, "category")?.map(|s| category(&s));
@@ -18820,6 +18880,9 @@ fn tag(s: &mut Session, p: &Value) -> R {
             offset: offset.unwrap_or_else(|| m.tag_offset(host)),
             leader,
             label: label.clone(),
+            member: None,
+            span: None,
+            attach: crate::model::Attach::Middle,
             orientation,
         })
         .collect();
@@ -18842,6 +18905,217 @@ fn tag(s: &mut Session, p: &Value) -> R {
         if shown.len() == 1 { "its" } else { "their" },
         shown.join(", ")
     )]}))
+}
+
+/// A framing tag on one member of a framed wall, floor or roof (`member`, its key), or a framing callout across its field
+/// (`span`: a line, or true for one across the middle of the field; on a roof, of `slope`), as Revit's structural framing tag
+/// and beam system span tag.
+#[allow(clippy::too_many_arguments)]
+fn framing_tag(
+    c: &str,
+    m: &Model,
+    p: &Value,
+    view: Option<Guid>,
+    ceiling: bool,
+    offset: Option<P2>,
+    leader: bool,
+    orientation: TagOrientation,
+) -> Result<Tag, String> {
+    // A member's tag reads its section, or its mark with `label: Mark` (Revit's framing tag showing the beam's Mark).
+    let label = string(c, p, "label")?.filter(|l| !l.trim().is_empty());
+    match label.as_deref() {
+        None => {}
+        Some("Mark") if absent(p.get("span")) => {}
+        Some(_) => {
+            return Err(bad(c, "a framing tag reads its member's section, or with `label: Mark` its mark; a callout takes no `label`"));
+        }
+    }
+    if !absent(p.get("member")) && !absent(p.get("span")) {
+        return Err(bad(c, "`member` tags one member and `span` calls out a field: give one"));
+    }
+    let hosts = ids_param(c, m, p)?;
+    let [host] = hosts.as_slice() else { return Err(bad(c, "a framing tag or callout names one framed wall, floor or roof")) };
+    let host = *host;
+    let Some(f) = crate::framing::tags::framing(m, host) else {
+        return Err(bad(c, format!("{} isn't framed: frame it first (`frame`), then tag its members", m.shown(host))));
+    };
+    let slope = match num(c, p, "slope")? {
+        None => None,
+        Some(n) if n.fract() == 0.0 && (0.0..=1.0e6).contains(&n) && crate::framing::tags::has_slope(&f, n as usize) => Some(n as usize),
+        Some(n) => {
+            return Err(bad(
+                c,
+                format!("`slope` {n} isn't one of {}'s framed slopes (`framing` lists them in its keys, face/<n>/…)", m.shown(host)),
+            ));
+        }
+    };
+    let member = string(c, p, "member")?;
+    if let Some(key) = &member
+        && crate::framing::tags::member(&f, key).is_none()
+    {
+        return Err(bad(c, format!("{} has no member `{key}`; `framing` lists its members' keys", m.shown(host))));
+    }
+    let span = match p.get("span") {
+        v if absent(v) => None,
+        Some(Value::Bool(true)) => Some(
+            crate::framing::tags::default_span(&f, slope)
+                .ok_or_else(|| bad(c, format!("{} has no field of members to call out", m.shown(host))))?,
+        ),
+        Some(Value::Array(_)) => match points(c, p, "span")?.as_slice() {
+            [a, b] if a.dist(*b) >= 1.0 => Some([*a, *b]),
+            _ => return Err(bad(c, "`span` is a line [[x, y], [x, y]] of two points apart, or true for one across the field")),
+        },
+        Some(v) => return Err(bad(c, format!("`span` is a line [[x, y], [x, y]], or true for one across the field, not {v}"))),
+        None => None,
+    };
+    let offset = match (offset, span) {
+        (_, Some(_)) => P2(0.0, 0.0),
+        (Some(o), None) => o,
+        (None, None) => P2(400.0, 400.0),
+    };
+    let attach = framing_tag_attach(c, p)?;
+    if span.is_some() && (!absent(p.get("orientation")) || !attach.is_middle()) {
+        return Err(bad(c, "`attach` and `orientation` place a member's tag (`member`); a callout lies on its line"));
+    }
+    Ok(Tag { host: m.guid(host), view, ceiling, offset, leader: leader && span.is_none(), label, member, span, attach, orientation })
+}
+
+/// A warning for the mark-labelled framing tags in `tags` whose member has no mark yet, so they read `?` (the first 16).
+fn unmarked(m: &Model, tags: &[Tag]) -> Vec<String> {
+    let bare: Vec<String> = tags
+        .iter()
+        .filter(|t| t.label.as_deref() == Some("Mark"))
+        .filter_map(|t| {
+            let (id, key) = (m.elements.id(t.host)?, t.member.as_deref()?);
+            crate::framing::edit::of(m, id, key).and_then(|e| e.mark.as_ref()).is_none().then(|| format!("{}'s `{key}`", m.shown(id)))
+        })
+        .collect();
+    match bare.len() {
+        0 => Vec::new(),
+        n => vec![format!(
+            "{n} member{} {} no mark yet, so {} `?`: give one with `framing_member {{id, key, mark}}` ({}{})",
+            if n == 1 { "" } else { "s" },
+            if n == 1 { "has" } else { "have" },
+            if n == 1 { "its tag reads" } else { "their tags read" },
+            bare.iter().take(16).cloned().collect::<Vec<_>>().join(", "),
+            if n > 16 { ", …" } else { "" }
+        )],
+    }
+}
+
+/// A warning for the Model tags in `tags` whose member runs no way in plan (a stud, a post), so they read level.
+fn upright_members(m: &Model, tags: &[Tag]) -> Option<String> {
+    let n = tags.iter().filter(|t| t.orientation == TagOrientation::Model && t.member.is_some() && m.tag_along(t).is_none()).count();
+    (n > 0).then(|| {
+        format!(
+            "{n} member{} upright, with no direction in plan to lie along, so {} read{} level",
+            if n == 1 { " stands" } else { "s stand" },
+            if n == 1 { "its Model tag" } else { "their Model tags" },
+            if n == 1 { "s" } else { "" },
+        )
+    })
+}
+
+/// A framing tag's `attach`: the start, middle or end of its member.
+fn framing_tag_attach(c: &str, p: &Value) -> Result<crate::model::Attach, String> {
+    Ok(match string(c, p, "attach")?.as_deref().map(str::trim) {
+        None | Some("middle") => crate::model::Attach::Middle,
+        Some("start") => crate::model::Attach::Start,
+        Some("end") => crate::model::Attach::End,
+        Some(a) => return Err(bad(c, format!("`attach` is start, middle or end of the member, not `{a}`"))),
+    })
+}
+
+/// The most framing tags one `tag {category: framing}` places.
+const MAX_FRAMING_TAGS: usize = 4096;
+
+/// Tag every member (of `roles`, when given) of the framed floors and roofs the plan shows on its level, or of the framed
+/// walls, floors and roofs `ids` names, that has no tag in the plan yet, as Revit's Beam Annotations tags the beams in view.
+#[allow(clippy::too_many_arguments)]
+fn framing_tag_all(
+    c: &str,
+    m: &Model,
+    p: &Value,
+    level: Guid,
+    view: Option<Guid>,
+    ceiling: bool,
+    offset: Option<P2>,
+    leader: bool,
+    orientation: TagOrientation,
+) -> Result<Vec<Tag>, String> {
+    let label = string(c, p, "label")?.filter(|l| !l.trim().is_empty());
+    if label.as_deref().is_some_and(|l| l != "Mark") {
+        return Err(bad(c, "a framing tag reads its member's section, or with `label: Mark` its mark"));
+    }
+    let roles: Option<Vec<crate::framing::Role>> = match p.get("roles") {
+        v if absent(v) => None,
+        Some(Value::Array(rs)) if !rs.is_empty() && rs.len() <= crate::framing::Role::ALL.len() => Some(
+            rs.iter()
+                .map(|r| {
+                    r.as_str().and_then(crate::framing::Role::parse).ok_or_else(|| {
+                        let names: Vec<&str> = crate::framing::Role::ALL.iter().map(|r| r.name()).collect();
+                        bad(c, format!("`roles` are members' roles: {}", names.join(", ")))
+                    })
+                })
+                .collect::<Result<_, _>>()?,
+        ),
+        _ => return Err(bad(c, "`roles` is a list of members' roles, as `framing` lists them (joist, header, …)")),
+    };
+    let attach = framing_tag_attach(c, p)?;
+    let plan = view.unwrap_or(level);
+    let hosts: Vec<Id> = if absent(p.get("ids")) && absent(p.get("id")) {
+        let look = Look::of(m, level);
+        m.elements
+            .iter()
+            .filter(|(id, e)| matches!(e, Element::Floor(_) | Element::Roof(_)) && m.level_of(e) == Some(level) && look.shows(**id))
+            .map(|(id, _)| *id)
+            .filter(|id| crate::framing::tags::framing(m, *id).is_some())
+            .collect()
+    } else {
+        let ids = ids_param(c, m, p)?;
+        if let Some(id) = ids.iter().find(|id| crate::framing::tags::framing(m, **id).is_none()) {
+            return Err(bad(c, format!("{} isn't framed: frame it first (`frame`), then tag its members", m.shown(*id))));
+        }
+        ids
+    };
+    // What the plan's framing tags already name, host and member.
+    let tagged: BTreeSet<(Guid, &str)> = m
+        .elements
+        .values()
+        .filter_map(|e| match e {
+            Element::Tag(t) if m.annotation_in(e, plan, ceiling) => t.member.as_deref().map(|k| (t.host, k)),
+            _ => None,
+        })
+        .collect();
+    let mut tags = Vec::new();
+    for host in hosts {
+        let Some(f) = crate::framing::tags::framing(m, host) else { continue };
+        let guid = m.guid(host);
+        for mem in f.members.iter().filter(|x| roles.as_ref().is_none_or(|r| r.contains(&x.role))) {
+            if tagged.contains(&(guid, mem.key.as_str())) {
+                continue;
+            }
+            if tags.len() == MAX_FRAMING_TAGS {
+                return Err(bad(c, format!("more than {MAX_FRAMING_TAGS} members to tag: name the hosts (`ids`) or `roles`")));
+            }
+            tags.push(Tag {
+                host: guid,
+                view,
+                ceiling,
+                offset: offset.unwrap_or(P2(400.0, 400.0)),
+                leader,
+                label: label.clone(),
+                member: Some(mem.key.clone()),
+                span: None,
+                attach,
+                orientation,
+            });
+        }
+    }
+    if tags.is_empty() {
+        return Err(bad(c, format!("nothing to tag: {} shows no framed member without a tag", level_name(m, level))));
+    }
+    Ok(tags)
 }
 
 fn text_note(s: &mut Session, p: &Value) -> R {
@@ -21903,6 +22177,7 @@ fn roof(s: &mut Session, p: &Value) -> R {
         joined_by: Vec::new(),
         void_cuts: Vec::new(),
         framing: None,
+        framing_edits: Vec::new(),
     };
     // Its sketch lines' slopes are its edges', unless it is given `slopes`.
     if absent(p.get("slopes")) {
@@ -22049,6 +22324,7 @@ fn dormer(s: &mut Session, p: &Value) -> R {
         joined_by: Vec::new(),
         void_cuts: Vec::new(),
         framing: None,
+        framing_edits: Vec::new(),
     }));
     let roof_guid = model.guid(roof);
     let wall = |start: P2, end: P2| {
@@ -28498,6 +28774,9 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
                 fl.boundary.reverse();
             }
             fl.arrow = fl.arrow.map(|a| a.map(f));
+            // Its joists turn with it, as a Revit beam system's direction does; unset, they follow the outline anyway.
+            // The points' micron rounding would leave a few millionths of a degree off: kept to a ten-thousandth.
+            fl.framing_angle = fl.framing_angle.map(|a| (turned(f, fl.pattern_origin, a).1 * 1e4).round() / 1e4);
             (fl.pattern_origin, fl.pattern_angle) = turned(f, fl.pattern_origin, fl.pattern_angle);
             // Its shape's points and lines go with it, each at its height.
             fl.shape.points.iter_mut().for_each(|x| x.at = f(x.at));
@@ -28577,8 +28856,13 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
                 }
             }
         }
-        // A tag's place hangs on its door or window's: see `relocate` and `duplicate`.
-        Element::Tag(_) => {}
+        // A tag's place hangs on its door or window's: see `relocate` and `duplicate`. A framing callout's line is its own,
+        // in plan, and goes as its points do.
+        Element::Tag(t) => {
+            if let Some(span) = &mut t.span {
+                *span = span.map(|q| micron(f(q)));
+            }
+        }
         // A circuit has no place: it follows its board and its devices.
         Element::Circuit(_) => {}
         Element::Section(v) | Element::Elevation(v) => {
@@ -28660,7 +28944,7 @@ fn turned(f: &dyn Fn(P2) -> P2, at: P2, angle: f64) -> (P2, f64) {
 fn tag_heads(m: &Model, ids: &[Id], mo: &Motion) -> Vec<(Id, P2)> {
     ids.iter()
         .filter_map(|id| match m.elements.get(id) {
-            Some(Element::Tag(t)) => Some((*id, (mo.map)(m.anchor(t.host)? + t.offset))),
+            Some(Element::Tag(t)) => Some((*id, (mo.map)(m.tag_anchor(t)? + t.offset))),
             _ => None,
         })
         .collect()
@@ -28669,9 +28953,17 @@ fn tag_heads(m: &Model, ids: &[Id], mo: &Motion) -> Vec<(Id, P2)> {
 /// Tag `id`, its head put at `head` whatever its door or window did.
 fn place_tag(m: &mut Model, id: Id, head: P2) {
     let Some(Element::Tag(t)) = m.elements.get(id) else { return };
-    let Some(a) = m.anchor(t.host) else { return };
+    let Some(a) = m.tag_anchor(t) else { return };
     if let Some(Element::Tag(t)) = m.elements.get_mut(id) {
-        t.offset = micron(head - a);
+        // A framing callout stands on its own line: the line goes where its middle is put.
+        match &mut t.span {
+            Some([p, q]) => {
+                let by = head - (*p + *q) * 0.5;
+                *p = micron(*p + by);
+                *q = micron(*q + by);
+            }
+            None => t.offset = micron(head - a),
+        }
     }
 }
 
@@ -29287,6 +29579,24 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
                 for (index, mirrored) in changes {
                     d.refs[index] = mirrored;
                 }
+            }
+        }
+    }
+    // A framing callout goes with its floor, roof or wall taken whole, as a tag does: its line stands across their members.
+    if end.is_none() {
+        let callouts: Vec<Id> = m
+            .elements
+            .iter()
+            .filter_map(|(id, e)| match e {
+                Element::Tag(t) if t.span.is_some() && moving_guids.contains(&t.host) && !moving.contains(id) => Some(*id),
+                _ => None,
+            })
+            .collect();
+        for id in callouts {
+            if let Some(Element::Tag(t)) = m.elements.get_mut(id)
+                && let Some(span) = &mut t.span
+            {
+                *span = span.map(|q| micron(f(q)));
             }
         }
     }
