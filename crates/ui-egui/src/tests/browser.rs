@@ -46,11 +46,11 @@ fn the_tabs_keep_the_browser_to_one_kind_and_legends_list_their_own() {
     press(&mut h, "List Families");
     assert_eq!(h.state().browser_tab, crate::browser::Tab::Families);
     assert!(h.query_by_label("Views (all)").is_none() && h.query_by_label("Schedules/Quantities (all)").is_none());
-    // The family is at the top, its group's title gone, and its types under it.
-    h.get_by_label("Table").click_accesskit();
-    h.run();
-    h.get_by_label("2000 x 1000").click_accesskit();
-    h.run();
+    // The families are listed under their categories: the table under Furniture, its type under the table.
+    for label in ["Furniture", "Table", "2000 x 1000"] {
+        h.get_by_label(label).click_accesskit();
+        h.run();
+    }
     assert_eq!(h.state().tool, Tool::Component);
     press(&mut h, "List Views");
     assert!(h.query_by_label("Floor Plans").is_some() && h.query_by_label("Table").is_none());
@@ -277,11 +277,17 @@ fn the_families_categories_are_listed_alphabetically_by_their_names() {
         .collect();
     headers.sort_by(|a, b| a.0.total_cmp(&b.0));
     let names: Vec<String> = headers.into_iter().map(|(_, l)| l).collect();
-    // The system's categories come first, then the component families, each group by the name shown, case aside; the
-    // Properties palette's buttons share the column, so look at the names the families list is known to hold.
+    // Every group is a category, the system's and the families' alike, listed by the name shown, case aside; their
+    // families are inside them, not at the top. The Properties palette's buttons share the column, so look at the names
+    // the families list is known to hold.
     let system = ["Beams", "Ceilings", "Columns", "Doors", "Floors", "Roofs", "Stairs", "Walls"];
     let shown: Vec<&str> = names.iter().map(String::as_str).filter(|n| system.contains(n)).collect();
     assert_eq!(shown, system, "{names:?}");
+    let categories = ["Casework", "Furniture", "Lighting Fixtures", "Pipe Accessories", "Pipe Fittings", "Plumbing Fixtures"];
+    let shown: Vec<&str> = names.iter().map(String::as_str).filter(|n| categories.contains(n)).collect();
+    assert_eq!(shown, categories, "{names:?}");
     let at = |name: &str| names.iter().position(|n| n == name);
-    assert!(matches!((at("Washbasin"), at("WC")), (Some(a), Some(b)) if a < b), "case aside: {names:?}");
+    for family in ["Washbasin", "WC", "Table", "Chair", "Single Door", "Casement Window"] {
+        assert!(at(family).is_none(), "{family} is inside its category, not at the top level: {names:?}");
+    }
 }

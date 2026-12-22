@@ -4479,9 +4479,9 @@ fn the_component_tool_places_a_familys_type_that_space_turns() {
         (field(&h, c[0], "family"), field(&h, c[0], "type"), field(&h, c[0], "angle"), field(&h, c[0], "at")),
         (json!("Bed"), json!("900 x 2000"), json!(90.0), json!([4000.0, 3000.0]))
     );
-    // The Project Browser's families: a type of one, picked, is the one the tool places.
+    // The Project Browser's families: a type of one under its category, picked, is the one the tool places.
     key(&mut h, Key::Escape);
-    for label in ["Families", "Table", "2000 x 1000"] {
+    for label in ["Families", "Furniture", "Table", "2000 x 1000"] {
         h.get_by_label(label).click_accesskit();
         h.run();
     }
@@ -7672,6 +7672,7 @@ mod assistant;
 mod autosave;
 mod browser;
 mod browser_delete;
+mod browser_edit_family;
 mod cad;
 mod camera_marks;
 mod camera_views;

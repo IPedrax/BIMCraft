@@ -193,7 +193,7 @@ msgid "3D Models"
 msgstr ""
 
 #: crates/core/src/shortcuts.rs:19
-#: crates/ui-egui/src/browser.rs:1463
+#: crates/ui-egui/src/browser.rs:1497
 #: crates/ui-egui/src/lib.rs:7207
 #: crates/ui-egui/src/properties.rs:3659
 #: crates/ui-rune/src/views.rs:364
@@ -210,7 +210,7 @@ msgid "3D View: {}"
 msgstr "Vista 3D: {}"
 
 #: crates/core/src/orient.rs:43
-#: crates/ui-egui/src/browser.rs:1567
+#: crates/ui-egui/src/browser.rs:1601
 #: crates/ui-egui/src/editor/document.rs:1738
 #: crates/ui-egui/src/properties.rs:3192
 #: crates/ui-rune/src/views.rs:526
@@ -644,11 +644,11 @@ msgstr ""
 msgid "A name"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1281
+#: crates/ui-egui/src/browser.rs:1315
 msgid "A name can't be empty."
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1276
+#: crates/ui-egui/src/browser.rs:1310
 msgid "A name is at most {} characters."
 msgstr ""
 
@@ -840,7 +840,7 @@ msgstr ""
 msgid "A section's width is above zero."
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:774
+#: crates/ui-egui/src/browser.rs:808
 msgid "A sheet's number changes in Properties."
 msgstr ""
 
@@ -1748,7 +1748,7 @@ msgstr "Guide di allineamento disattivate"
 msgid "Alignment guides on"
 msgstr "Guide di allineamento attive"
 
-#: crates/ui-egui/src/browser.rs:43
+#: crates/ui-egui/src/browser.rs:46
 #: crates/ui-egui/src/cad.rs:105
 #: crates/ui-egui/src/export/mod.rs:867
 #: crates/ui-egui/src/phasing.rs:72
@@ -2811,9 +2811,10 @@ msgstr ""
 msgid "BIMCraft couldn't start"
 msgstr "Impossibile avviare BIMCraft"
 
-#: crates/ui-egui/src/editor.rs:2054
-#: crates/ui-egui/src/editor.rs:2264
-#: crates/ui-egui/src/editor.rs:2288
+#: crates/ui-egui/src/editor.rs:2036
+#: crates/ui-egui/src/editor.rs:2083
+#: crates/ui-egui/src/editor.rs:2293
+#: crates/ui-egui/src/editor.rs:2317
 #: crates/ui-egui/src/select_title_block.rs:91
 #: crates/ui-egui/src/sketch.rs:1661
 #: crates/ui-rune/src/ui/family/tools.rs:25
@@ -3781,7 +3782,7 @@ msgstr ""
 msgid "Callout: click two opposite corners of a fragment on a plan, a section or an elevation; a larger view of it is made at the Options Bar's scale, and its callout and boundary stay on this view"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1633
+#: crates/ui-egui/src/browser.rs:1667
 #: crates/ui-egui/src/properties.rs:3170
 #: crates/ui-egui/src/properties.rs:3178
 #: crates/ui-egui/src/properties.rs:3187
@@ -3843,7 +3844,7 @@ msgstr "Camera: clicca dove sta il punto di vista, poi ciò che guarda: una vist
 #: crates/ui-egui/src/editor/visibility.rs:108
 #: crates/ui-egui/src/editor/work_plane.rs:253
 #: crates/ui-egui/src/editor/work_plane.rs:313
-#: crates/ui-egui/src/editor.rs:2104
+#: crates/ui-egui/src/editor.rs:2133
 #: crates/ui-egui/src/export/mod.rs:379
 #: crates/ui-egui/src/filter.rs:125
 #: crates/ui-egui/src/finishes.rs:155
@@ -4138,7 +4139,7 @@ msgid "Category name search:"
 msgstr "Cerca nome categoria:"
 
 #: crates/ui-egui/src/editor/types_dialog.rs:666
-#: crates/ui-egui/src/editor.rs:2090
+#: crates/ui-egui/src/editor.rs:2119
 #: crates/ui-egui/src/properties.rs:7068
 #: crates/ui-egui/src/table_edit.rs:329
 #: crates/ui-rune/src/family/dialogs/param.rs:207
@@ -4185,7 +4186,7 @@ msgid "Ceiling Plan: {}"
 msgstr "Pianta dei controsoffitti: {}"
 
 #: crates/core/src/orient.rs:40
-#: crates/ui-egui/src/browser.rs:1566
+#: crates/ui-egui/src/browser.rs:1600
 #: crates/ui-egui/src/editor/document.rs:1737
 #: crates/ui-egui/src/properties.rs:3180
 #: crates/ui-egui/src/properties.rs:3181
@@ -4739,7 +4740,7 @@ msgstr "Cancella sostituzioni"
 msgid "Clear Recent Files"
 msgstr "Cancella file recenti"
 
-#: crates/ui-egui/src/browser.rs:569
+#: crates/ui-egui/src/browser.rs:597
 msgid "Clear the Search"
 msgstr "Cancella la ricerca"
 
@@ -6017,7 +6018,7 @@ msgstr "Acqua fredda"
 msgid "Collaborate"
 msgstr "Collabora"
 
-#: crates/ui-egui/src/browser.rs:826
+#: crates/ui-egui/src/browser.rs:860
 #: crates/ui-rune/src/messages.rs:86
 msgid "Collapse All"
 msgstr "Comprimi tutto"
@@ -6137,7 +6138,7 @@ msgstr "Unisci al precedente"
 msgid "Combine: what was made, taken down and shown in this phase goes to the neighbouring one, and this one goes"
 msgstr "Unisci: ciò che è stato creato, demolito e mostrato in questa fase passa a quella vicina, e questa viene eliminata"
 
-#: crates/ui-egui/src/browser.rs:544
+#: crates/ui-egui/src/browser.rs:572
 #: crates/ui-egui/src/settings.rs:1221
 msgid "Coming in a later version"
 msgstr "In arrivo in una versione successiva"
@@ -6763,7 +6764,7 @@ msgstr "Faccia del nucleo: interna"
 msgid "Corner"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1851
+#: crates/ui-egui/src/browser.rs:1916
 #: crates/ui-egui/src/curtain.rs:449
 #: crates/ui-egui/src/curtain.rs:658
 #: crates/ui-rune/src/discipline/curtain.rs:470
@@ -7064,11 +7065,11 @@ msgstr ""
 msgid "Create Print Set"
 msgstr "Crea set di stampa"
 
-#: crates/ui-egui/src/browser.rs:807
+#: crates/ui-egui/src/browser.rs:841
 msgid "Create Print Set of {}…"
 msgstr "Crea set di stampa di {}…"
 
-#: crates/ui-egui/src/browser.rs:809
+#: crates/ui-egui/src/browser.rs:843
 #: crates/ui-rune/src/messages.rs:95
 msgid "Create Print Set…"
 msgstr "Crea set di stampa…"
@@ -7753,8 +7754,8 @@ msgstr ""
 #: crates/core/src/commands.rs:3903
 #: crates/core/src/shortcuts.rs:118
 #: crates/ui-egui/src/adaptive_editor.rs:813
-#: crates/ui-egui/src/browser.rs:230
-#: crates/ui-egui/src/browser.rs:951
+#: crates/ui-egui/src/browser.rs:233
+#: crates/ui-egui/src/browser.rs:985
 #: crates/ui-egui/src/clouds.rs:188
 #: crates/ui-egui/src/codes.rs:1039
 #: crates/ui-egui/src/coordinates.rs:648
@@ -7768,9 +7769,9 @@ msgstr ""
 #: crates/ui-egui/src/fillpatterns.rs:398
 #: crates/ui-egui/src/fillpatterns.rs:581
 #: crates/ui-egui/src/graphics.rs:592
-#: crates/ui-egui/src/linestyles/creator.rs:182
 #: crates/ui-egui/src/linestyles.rs:211
 #: crates/ui-egui/src/linestyles.rs:246
+#: crates/ui-egui/src/linestyles/creator.rs:182
 #: crates/ui-egui/src/lineweights.rs:57
 #: crates/ui-egui/src/materials.rs:377
 #: crates/ui-egui/src/phasing.rs:728
@@ -7835,7 +7836,7 @@ msgstr "Elimina segmento di quota"
 msgid "Delete Dimension(s)"
 msgstr "Elimina quota/e"
 
-#: crates/ui-egui/src/browser.rs:1823
+#: crates/ui-egui/src/browser.rs:1857
 msgid "Delete Family"
 msgstr ""
 
@@ -7847,7 +7848,7 @@ msgstr "Elimina cartella"
 msgid "Delete Index"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1787
+#: crates/ui-egui/src/browser.rs:1821
 msgid "Delete Index…"
 msgstr ""
 
@@ -7887,7 +7888,7 @@ msgid "Delete Them Too"
 msgstr "Eliminali anche"
 
 #: crates/core/src/commands.rs:4215
-#: crates/ui-egui/src/browser.rs:229
+#: crates/ui-egui/src/browser.rs:232
 #: crates/ui-egui/src/editor/types_dialog.rs:254
 #: crates/ui-rune/src/family/dialogs/types.rs:246
 msgid "Delete Type"
@@ -7973,7 +7974,7 @@ msgstr "Elimina {}"
 msgid "Deleted database {}."
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1052
+#: crates/ui-egui/src/browser.rs:1086
 msgid "Deleted {} items"
 msgstr ""
 
@@ -8965,8 +8966,8 @@ msgstr "Con la lunghezza del muro definita, l'ultimo segmento della griglia dise
 msgid "Dummy Script"
 msgstr "Script di prova"
 
-#: crates/ui-egui/src/browser.rs:1529
-#: crates/ui-egui/src/browser.rs:1598
+#: crates/ui-egui/src/browser.rs:1563
+#: crates/ui-egui/src/browser.rs:1632
 #: crates/ui-egui/src/materials.rs:372
 #: crates/ui-egui/src/publisher.rs:621
 #: crates/ui-egui/src/railingtype.rs:271
@@ -9002,7 +9003,7 @@ msgstr "Duplica vista (DP): una nuova pianta di questo piano con le sue annotazi
 msgid "Duplicate View: open a plan first"
 msgstr "Duplica vista: apri prima una pianta"
 
-#: crates/ui-egui/src/browser.rs:1531
+#: crates/ui-egui/src/browser.rs:1565
 #: crates/ui-rune/src/messages.rs:116
 msgid "Duplicate as Dependent"
 msgstr "Duplica come dipendente"
@@ -9011,7 +9012,7 @@ msgstr "Duplica come dipendente"
 msgid "Duplicate standard"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1530
+#: crates/ui-egui/src/browser.rs:1564
 #: crates/ui-rune/src/messages.rs:117
 msgid "Duplicate with Detailing"
 msgstr "Duplica con dettagli"
@@ -9195,8 +9196,8 @@ msgstr ""
 msgid "Edge {}"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1679
-#: crates/ui-egui/src/browser.rs:1681
+#: crates/ui-egui/src/browser.rs:1713
+#: crates/ui-egui/src/browser.rs:1715
 #: crates/ui-egui/src/linestyles.rs:243
 #: crates/ui-egui/src/parameters.rs:1976
 #: crates/ui-egui/src/presets.rs:328
@@ -9279,6 +9280,7 @@ msgstr "Modifica estrusione"
 msgid "Edit Extrusion: sketch its profile again"
 msgstr "Modifica estrusione: ridisegna il profilo"
 
+#: crates/ui-egui/src/browser.rs:1872
 #: crates/ui-egui/src/editor/nested.rs:373
 #: crates/ui-egui/src/editor/nested.rs:397
 #: crates/ui-egui/src/sketch.rs:1670
@@ -9456,8 +9458,8 @@ msgid "Edit Top: sketch the blend's top, at its Second End"
 msgstr "Modifica sommità: disegna la sommità dell'unione, al suo secondo estremo"
 
 #: crates/core/src/commands.rs:2835
-#: crates/ui-egui/src/browser.rs:1685
-#: crates/ui-egui/src/browser.rs:1861
+#: crates/ui-egui/src/browser.rs:1719
+#: crates/ui-egui/src/browser.rs:1926
 #: crates/ui-egui/src/editor/text_types.rs:157
 #: crates/ui-egui/src/orbit/fascias.rs:311
 #: crates/ui-egui/src/orbit/sweep_edit.rs:570
@@ -9719,7 +9721,7 @@ msgstr "Prospetto: {}"
 msgid "Elevations"
 msgstr "Prospetti"
 
-#: crates/ui-egui/src/browser.rs:1590
+#: crates/ui-egui/src/browser.rs:1624
 #: crates/ui-rune/src/views.rs:527
 msgid "Elevations (Building Elevation)"
 msgstr "Prospetti (prospetto dell'edificio)"
@@ -10073,7 +10075,7 @@ msgstr "Esci"
 msgid "Exit Full Screen {}"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:822
+#: crates/ui-egui/src/browser.rs:856
 #: crates/ui-rune/src/messages.rs:136
 msgid "Expand All"
 msgstr "Espandi tutto"
@@ -10322,7 +10324,7 @@ msgstr ""
 msgid "Falls"
 msgstr "Pendenze"
 
-#: crates/ui-egui/src/browser.rs:1893
+#: crates/ui-egui/src/browser.rs:1942
 #: crates/ui-egui/src/editor/nested.rs:389
 #: crates/ui-egui/src/parameters.rs:851
 #: crates/ui-egui/src/start.rs:408
@@ -10762,7 +10764,7 @@ msgstr "Cerca di nuovo"
 msgid "Find All"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1784
+#: crates/ui-egui/src/browser.rs:1818
 msgid "Find Index…"
 msgstr ""
 
@@ -11201,7 +11203,7 @@ msgid "Floor Plan: {}"
 msgstr "Pianta: {}"
 
 #: crates/core/src/orient.rs:39
-#: crates/ui-egui/src/browser.rs:1565
+#: crates/ui-egui/src/browser.rs:1599
 #: crates/ui-egui/src/editor/document.rs:1733
 #: crates/ui-egui/src/editor/document.rs:1736
 #: crates/ui-egui/src/properties.rs:3172
@@ -11613,7 +11615,7 @@ msgid "Framing Rule"
 msgstr ""
 
 #: crates/core/src/commands.rs:4582
-#: crates/ui-egui/src/browser.rs:1703
+#: crates/ui-egui/src/browser.rs:1737
 #: crates/ui-egui/src/framing_ui.rs:563
 #: crates/ui-egui/src/structure.rs:165
 #: crates/ui-rune/src/discipline/framing_system.rs:227
@@ -11630,7 +11632,7 @@ msgstr ""
 msgid "Framing System: draw a new system's contour in sketch mode (Finish then opens its dialog), or change the selected one"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1729
+#: crates/ui-egui/src/browser.rs:1763
 msgid "Framing Systems"
 msgstr ""
 
@@ -11677,7 +11679,7 @@ msgstr ""
 msgid "Free Axonometric"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1727
+#: crates/ui-egui/src/browser.rs:1761
 msgid "Free Framing Members"
 msgstr ""
 
@@ -11838,13 +11840,13 @@ msgstr ""
 msgid "Generic"
 msgstr "Generico"
 
-#: crates/ui-egui/src/browser.rs:1892
+#: crates/ui-egui/src/browser.rs:1977
 #: crates/ui-egui/src/editor.rs:1418
 #: crates/ui-egui/src/editor.rs:1445
 msgid "Generic Annotation"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1851
+#: crates/ui-egui/src/browser.rs:1916
 msgid "Generic Panel"
 msgstr "Pannello generico"
 
@@ -14368,7 +14370,7 @@ msgid "Leg Width"
 msgstr "Larghezza gamba"
 
 #: crates/core/src/commands.rs:2380
-#: crates/ui-egui/src/browser.rs:1505
+#: crates/ui-egui/src/browser.rs:1539
 #: crates/ui-egui/src/table_edit.rs:303
 msgid "Legend"
 msgstr ""
@@ -14377,8 +14379,8 @@ msgstr ""
 msgid "Legend: click a sheet to list a category's types with a sample beside each"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:48
-#: crates/ui-egui/src/browser.rs:1514
+#: crates/ui-egui/src/browser.rs:51
+#: crates/ui-egui/src/browser.rs:1548
 msgid "Legends"
 msgstr "Legende"
 
@@ -14830,7 +14832,7 @@ msgstr "Vista 3D collegata: la vista 3D accanto a questa pianta, tagliata al suo
 msgid "Linked File"
 msgstr "File collegato"
 
-#: crates/ui-egui/src/browser.rs:1748
+#: crates/ui-egui/src/browser.rs:1782
 #: crates/ui-rune/src/views.rs:538
 msgid "Linked Models"
 msgstr "Modelli collegati"
@@ -14847,7 +14849,7 @@ msgstr ""
 msgid "List"
 msgstr "Elenco"
 
-#: crates/ui-egui/src/browser.rs:515
+#: crates/ui-egui/src/browser.rs:543
 msgid "List {}"
 msgstr "Elenca {}"
 
@@ -15349,7 +15351,7 @@ msgstr "Rendi manuale"
 msgid "Make Primary"
 msgstr "Rendi principale"
 
-#: crates/ui-egui/src/browser.rs:784
+#: crates/ui-egui/src/browser.rs:818
 msgid "Make Starting View"
 msgstr ""
 
@@ -16874,8 +16876,8 @@ msgid "New Distribution System"
 msgstr "Nuovo sistema di distribuzione"
 
 #: crates/ui-egui/src/editor.rs:1158
-#: crates/ui-egui/src/editor.rs:2024
-#: crates/ui-egui/src/editor.rs:2087
+#: crates/ui-egui/src/editor.rs:2053
+#: crates/ui-egui/src/editor.rs:2116
 #: crates/ui-egui/src/start.rs:410
 #: crates/ui-rune/src/finder.rs:87
 #: crates/ui-rune/src/ui/start.rs:66
@@ -16958,7 +16960,7 @@ msgstr ""
 msgid "New Style"
 msgstr "Nuovo stile"
 
-#: crates/ui-egui/src/browser.rs:1846
+#: crates/ui-egui/src/browser.rs:1908
 #: crates/ui-egui/src/editor/types_dialog.rs:247
 #: crates/ui-rune/src/family/dialogs/types.rs:244
 msgid "New Type"
@@ -17022,7 +17024,7 @@ msgstr "Nuova linea {}"
 msgid "New lists the first {} of these; move one up to list it. A template is a .bimt file: Save As > Template… makes one."
 msgstr "Nuovo elenca i primi {}; spostane uno in alto per elencarlo. Un modello è un file .bimt: Salva con nome > Modello… ne crea uno."
 
-#: crates/ui-egui/src/browser.rs:1147
+#: crates/ui-egui/src/browser.rs:1181
 #: crates/ui-egui/src/printsets.rs:141
 #: crates/ui-egui/src/publisher.rs:610
 #: crates/ui-egui/src/shortcuts.rs:3232
@@ -17426,7 +17428,7 @@ msgstr "Nessuno"
 msgid "None of the chosen codes has this section yet."
 msgstr "Nessuna delle normative scelte ha ancora questa sezione."
 
-#: crates/ui-egui/src/browser.rs:699
+#: crates/ui-egui/src/browser.rs:729
 #: crates/ui-rune/src/app/browser.rs:148
 msgid "None of these can be printed yet."
 msgstr "Nessuno di questi si può ancora stampare."
@@ -17608,7 +17610,7 @@ msgid "Note"
 msgstr "Nota"
 
 #: crates/core/src/commands.rs:2392
-#: crates/ui-egui/src/browser.rs:1506
+#: crates/ui-egui/src/browser.rs:1540
 #: crates/ui-egui/src/table_edit.rs:304
 msgid "Note Block"
 msgstr ""
@@ -17655,7 +17657,7 @@ msgstr ""
 msgid "Nothing has that ID or GUID: {}"
 msgstr "Nessun elemento ha questo ID o GUID: {}"
 
-#: crates/ui-egui/src/browser.rs:607
+#: crates/ui-egui/src/browser.rs:635
 msgid "Nothing here yet."
 msgstr "Ancora niente qui."
 
@@ -17695,7 +17697,7 @@ msgstr "Non è selezionato niente."
 msgid "Nothing is unused."
 msgstr "Niente di inutilizzato."
 
-#: crates/ui-egui/src/browser.rs:607
+#: crates/ui-egui/src/browser.rs:635
 #: crates/ui-egui/src/editor/document.rs:3007
 #: crates/ui-egui/src/editor/types_dialog.rs:303
 #: crates/ui-rune/src/family/dialogs/category.rs:264
@@ -17853,7 +17855,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/view_graphics.rs:521
 #: crates/ui-egui/src/editor/visibility.rs:109
 #: crates/ui-egui/src/editor/work_plane.rs:254
-#: crates/ui-egui/src/editor.rs:2105
+#: crates/ui-egui/src/editor.rs:2134
 #: crates/ui-egui/src/export/mod.rs:388
 #: crates/ui-egui/src/filter.rs:126
 #: crates/ui-egui/src/framing_ui.rs:584
@@ -18838,7 +18840,7 @@ msgstr "Schema del quadro: la tabella dei carichi del quadro di distribuzione se
 msgid "Panel Schedule: {}"
 msgstr "Schema del quadro: {}"
 
-#: crates/ui-egui/src/browser.rs:1660
+#: crates/ui-egui/src/browser.rs:1694
 #: crates/ui-rune/src/views.rs:531
 msgid "Panel Schedules"
 msgstr "Schemi dei quadri"
@@ -20111,7 +20113,7 @@ msgstr "Inserisci piano"
 msgid "Place Lighting Fixture"
 msgstr "Inserisci apparecchio illuminante"
 
-#: crates/ui-egui/src/browser.rs:1687
+#: crates/ui-egui/src/browser.rs:1721
 #: crates/ui-egui/src/structure.rs:179
 #: crates/ui-rune/src/discipline/framing_system.rs:266
 #: crates/ui-rune/src/props/panel.rs:400
@@ -20545,7 +20547,7 @@ msgstr ""
 msgid "Point Cloud: laser scans (PTS, XYZ, PLY, LAS, LAZ or E57) brought into the project, one file or a survey's stations as one scan, drawn in the 3D view, plans and sections and snapped to"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1794
+#: crates/ui-egui/src/browser.rs:1828
 #: crates/ui-egui/src/display.rs:88
 #: crates/ui-egui/src/manage_links.rs:21
 #: crates/ui-rune/src/messages.rs:289
@@ -20896,7 +20898,7 @@ msgstr ""
 msgid "Print"
 msgstr "Stampa"
 
-#: crates/ui-egui/src/browser.rs:1409
+#: crates/ui-egui/src/browser.rs:1443
 #: crates/ui-rune/src/app/browser.rs:152
 msgid "Print Set {}"
 msgstr "Set di stampa {}"
@@ -20975,6 +20977,7 @@ msgstr "Profilo 2: disegna il profilo alla fine del percorso, perpendicolare ad 
 msgid "Profile:"
 msgstr ""
 
+#: crates/ui-egui/src/browser.rs:1978
 #: crates/ui-egui/src/editor.rs:1447
 msgid "Profiles"
 msgstr ""
@@ -21236,7 +21239,7 @@ msgstr "Pubblicazione"
 msgid "Publisher key: {}"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:817
+#: crates/ui-egui/src/browser.rs:851
 #: crates/ui-egui/src/lib.rs:6569
 msgid "Publisher…"
 msgstr "Pubblicazione…"
@@ -21678,7 +21681,7 @@ msgstr "Percentuale d'armatura"
 msgid "Rebar Weight"
 msgstr "Peso delle armature"
 
-#: crates/ui-egui/src/browser.rs:1786
+#: crates/ui-egui/src/browser.rs:1820
 msgid "Rebuild Index"
 msgstr ""
 
@@ -21753,7 +21756,7 @@ msgstr "Rettangolo"
 msgid "Rectangle: four lines between two opposite corners"
 msgstr "Rettangolo: quattro linee tra due angoli opposti"
 
-#: crates/ui-egui/src/browser.rs:1851
+#: crates/ui-egui/src/browser.rs:1916
 msgid "Rectangular Mullion"
 msgstr "Montante rettangolare"
 
@@ -21973,7 +21976,7 @@ msgstr "Armature"
 msgid "Reinforcement Detail"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1666
+#: crates/ui-egui/src/browser.rs:1700
 #: crates/ui-rune/src/views.rs:532
 msgid "Reinforcement Details"
 msgstr ""
@@ -22000,7 +22003,7 @@ msgid "Relative"
 msgstr ""
 
 #: crates/core/src/shortcuts.rs:89
-#: crates/ui-egui/src/browser.rs:1741
+#: crates/ui-egui/src/browser.rs:1775
 #: crates/ui-egui/src/manage_links.rs:174
 #: crates/ui-rune/src/discipline/linkset.rs:145
 #: crates/ui-rune/src/discipline/pyaddins.rs:645
@@ -22011,7 +22014,7 @@ msgstr "Ricarica"
 msgid "Reload 3D Model"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1748
+#: crates/ui-egui/src/browser.rs:1782
 msgid "Reload All"
 msgstr "Ricarica tutto"
 
@@ -22033,7 +22036,7 @@ msgstr ""
 msgid "Reload Image"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1785
+#: crates/ui-egui/src/browser.rs:1819
 msgid "Reload Index"
 msgstr ""
 
@@ -22248,7 +22251,7 @@ msgid "Removing: click members to take them out"
 msgstr "Rimozione: clicca i membri per toglierli"
 
 #: crates/core/src/commands.rs:4201
-#: crates/ui-egui/src/browser.rs:772
+#: crates/ui-egui/src/browser.rs:806
 #: crates/ui-egui/src/parameters.rs:1019
 #: crates/ui-egui/src/phasing.rs:695
 #: crates/ui-egui/src/printsets.rs:147
@@ -23371,6 +23374,7 @@ msgstr "Salva dizionario"
 msgid "Save Family"
 msgstr "Salva famiglia"
 
+#: crates/ui-egui/src/browser.rs:1873
 #: crates/ui-egui/src/lib.rs:6541
 msgid "Save Family As…"
 msgstr "Salva famiglia con nome…"
@@ -23474,7 +23478,7 @@ msgstr "Chat salvate"
 msgid "Saved the template {}; New lists it."
 msgstr "Modello {} salvato; Nuovo lo elenca."
 
-#: crates/ui-egui/src/editor.rs:2315
+#: crates/ui-egui/src/editor.rs:2344
 msgid "Saved {} to your Favorites"
 msgstr "{} salvato nei preferiti"
 
@@ -23644,7 +23648,7 @@ msgstr "Campi dell'abaco (in ordine):"
 msgid "Schedules"
 msgstr "Abachi"
 
-#: crates/ui-egui/src/browser.rs:1668
+#: crates/ui-egui/src/browser.rs:1702
 #: crates/ui-rune/src/views.rs:530
 msgid "Schedules/Quantities (all)"
 msgstr "Abachi/Quantità (tutti)"
@@ -23743,7 +23747,7 @@ msgstr "Cerca parametri"
 msgid "Search scripts…"
 msgstr "Cerca script…"
 
-#: crates/ui-egui/src/browser.rs:579
+#: crates/ui-egui/src/browser.rs:607
 msgid "Search the Project Browser"
 msgstr "Cerca nel Browser di progetto"
 
@@ -23753,7 +23757,7 @@ msgstr "Cerca nel Browser di progetto"
 msgid "Search:"
 msgstr "Cerca:"
 
-#: crates/ui-egui/src/browser.rs:572
+#: crates/ui-egui/src/browser.rs:600
 #: crates/ui-egui/src/editor/document.rs:2938
 #: crates/ui-egui/src/editor/types_dialog.rs:213
 #: crates/ui-egui/src/printsets.rs:169
@@ -23847,7 +23851,7 @@ msgstr "Sezionale"
 msgid "Sections"
 msgstr "Sezioni"
 
-#: crates/ui-egui/src/browser.rs:1590
+#: crates/ui-egui/src/browser.rs:1624
 #: crates/ui-rune/src/views.rs:528
 msgid "Sections (Building Section)"
 msgstr "Sezioni (sezione dell'edificio)"
@@ -23941,7 +23945,7 @@ msgstr "Seleziona tutto"
 
 #: crates/core/src/commands.rs:5451
 #: crates/core/src/shortcuts.rs:36
-#: crates/ui-egui/src/browser.rs:1824
+#: crates/ui-egui/src/browser.rs:1858
 #: crates/ui-egui/src/context.rs:26
 #: crates/ui-egui/src/context.rs:113
 msgid "Select All Instances"
@@ -24031,7 +24035,7 @@ msgstr ""
 msgid "Select an element first to match its properties"
 msgstr "Seleziona prima un elemento di cui copiare le proprietà"
 
-#: crates/ui-egui/src/browser.rs:1242
+#: crates/ui-egui/src/browser.rs:1276
 msgid "Select an item in the Project Browser to rename."
 msgstr ""
 
@@ -24533,14 +24537,14 @@ msgstr "Tavola n."
 msgid "Sheet title"
 msgstr "Titolo della tavola"
 
-#: crates/ui-egui/src/browser.rs:46
+#: crates/ui-egui/src/browser.rs:49
 #: crates/ui-egui/src/printsets.rs:197
 #: crates/ui-egui/src/properties.rs:3190
 #: crates/ui-rune/src/views.rs:85
 msgid "Sheets"
 msgstr "Layout"
 
-#: crates/ui-egui/src/browser.rs:1426
+#: crates/ui-egui/src/browser.rs:1460
 #: crates/ui-rune/src/views.rs:533
 msgid "Sheets (all)"
 msgstr "Layout (tutti)"
@@ -24681,8 +24685,8 @@ msgstr ""
 msgid "Show another view under this one"
 msgstr "Mostra un'altra vista sotto questa"
 
-#: crates/ui-egui/src/browser.rs:1534
-#: crates/ui-egui/src/browser.rs:1601
+#: crates/ui-egui/src/browser.rs:1568
+#: crates/ui-egui/src/browser.rs:1635
 #: crates/ui-rune/src/messages.rs:332
 msgid "Show as Underlay"
 msgstr "Mostra come vista sottostante"
@@ -24847,7 +24851,7 @@ msgid "Silhouettes"
 msgstr "Contorni"
 
 #: crates/core/src/schedule.rs:993
-#: crates/ui-egui/src/editor.rs:2373
+#: crates/ui-egui/src/editor.rs:2402
 #: crates/ui-egui/src/framing_diagram.rs:40
 #: crates/ui-egui/src/framing_diagram.rs:212
 #: crates/ui-egui/src/framing_members.rs:95
@@ -27001,7 +27005,7 @@ msgid "Text: click where plain text goes, then type it in Properties"
 msgstr ""
 
 #: crates/core/src/commands.rs:2369
-#: crates/ui-egui/src/browser.rs:1504
+#: crates/ui-egui/src/browser.rs:1538
 #: crates/ui-egui/src/table_edit.rs:302
 msgid "TextTable"
 msgstr ""
@@ -28791,7 +28795,7 @@ msgstr "Questo formato non ha impostazioni."
 msgid "This is a help file to read. Use .bks, .txt or .json to import."
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1248
+#: crates/ui-egui/src/browser.rs:1282
 msgid "This item can't be renamed."
 msgstr ""
 
@@ -30615,13 +30619,13 @@ msgstr "Set di viste/layout"
 msgid "Viewer"
 msgstr "Visualizzatore"
 
-#: crates/ui-egui/src/browser.rs:44
+#: crates/ui-egui/src/browser.rs:47
 #: crates/ui-egui/src/printsets.rs:198
 #: crates/ui-rune/src/views.rs:83
 msgid "Views"
 msgstr "Viste"
 
-#: crates/ui-egui/src/browser.rs:1638
+#: crates/ui-egui/src/browser.rs:1672
 #: crates/ui-egui/src/editor/document.rs:1722
 msgid "Views (all)"
 msgstr "Viste (tutte)"
@@ -33264,11 +33268,11 @@ msgstr "{} (HR ripristina)"
 msgid "{} (experimental)"
 msgstr "{} (sperimentale)"
 
-#: crates/ui-egui/src/browser.rs:1776
+#: crates/ui-egui/src/browser.rs:1810
 msgid "{} (index missing)"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1775
+#: crates/ui-egui/src/browser.rs:1809
 msgid "{} (index on host)"
 msgstr ""
 
@@ -33290,7 +33294,7 @@ msgstr "{} (modello collegato)"
 msgid "{} (not found)"
 msgstr "{} (non trovato)"
 
-#: crates/ui-egui/src/browser.rs:1740
+#: crates/ui-egui/src/browser.rs:1774
 #: crates/ui-rune/src/views.rs:509
 msgid "{} (not loaded)"
 msgstr "{} (non caricato)"
