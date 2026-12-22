@@ -9118,7 +9118,7 @@ impl BimApp {
             }
             (Sheet::View3D | Sheet::Section(_), Tool::WallReveal) => {
                 return msg!(
-                    "Point to a wall: the strip a click cuts lights on its face. Click to cut it, or off the walls to finish; Esc ends."
+                    "Point to a wall: the groove lights up where a click would cut it. Click off the walls or press Esc to finish."
                 );
             }
             (Sheet::View3D, Tool::Fascia) => {
@@ -9544,7 +9544,7 @@ impl BimApp {
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     let candidate =
                         (self.tool == Tool::Modify && matches!(self.sheet, Sheet::View3D | Sheet::Section(_)) && !self.canvas.chain_active)
-                            .then(|| self.project_tab.label(&self.session.model))
+                            .then(|| self.reveal_label().or_else(|| self.project_tab.label(&self.session.model)))
                             .flatten();
                     let text = candidate.as_deref().unwrap_or_else(|| t(self.prompt()));
                     ui.add(egui::Label::new(RichText::new(text).color(pal().muted)).truncate());

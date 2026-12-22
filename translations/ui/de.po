@@ -2617,7 +2617,7 @@ msgstr ""
 msgid "Associated Level"
 msgstr "Zugeordnetes Geschoss"
 
-#: crates/ui-egui/src/orbit/reveals.rs:237
+#: crates/ui-egui/src/orbit/reveals.rs:239
 msgid "At cursor"
 msgstr ""
 
@@ -6155,7 +6155,7 @@ msgid "Commands, one a line (id {json params}; # starts a comment):"
 msgstr "Befehle, einer pro Zeile (id {JSON-Parameter}; # beginnt einen Kommentar):"
 
 #: crates/core/src/materials.rs:25
-#: crates/ui-egui/src/orbit/reveals.rs:348
+#: crates/ui-egui/src/orbit/reveals.rs:359
 #: crates/ui-egui/src/orbit/sweep_edit.rs:618
 msgid "Comments"
 msgstr ""
@@ -6387,7 +6387,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/pivot.rs:326
 #: crates/ui-egui/src/editor/sketch.rs:2302
 #: crates/ui-egui/src/editor.rs:1644
-#: crates/ui-egui/src/orbit/reveals.rs:311
+#: crates/ui-egui/src/orbit/reveals.rs:322
 #: crates/ui-egui/src/orbit/sweep_edit.rs:597
 #: crates/ui-egui/src/properties.rs:213
 #: crates/ui-egui/src/properties.rs:833
@@ -8411,7 +8411,7 @@ msgstr ""
 #: crates/core/src/family.rs:461
 #: crates/ui-egui/src/editor/sketch_dims.rs:461
 #: crates/ui-egui/src/lang.rs:37
-#: crates/ui-egui/src/orbit/reveals.rs:343
+#: crates/ui-egui/src/orbit/reveals.rs:354
 #: crates/ui-egui/src/orbit/sweep_edit.rs:608
 #: crates/ui-egui/src/properties.rs:831
 msgid "Dimensions"
@@ -8541,7 +8541,7 @@ msgstr "Lösen: nur eine Arbeitsebene auf einer Referenzebene folgt dieser; dies
 msgid "Dissociate: the work plane left where its reference plane is now, no longer following it"
 msgstr "Lösen: die Arbeitsebene bleibt, wo ihre Referenzebene jetzt ist, und folgt ihr nicht mehr"
 
-#: crates/ui-egui/src/orbit/reveals.rs:315
+#: crates/ui-egui/src/orbit/reveals.rs:326
 #: crates/ui-egui/src/orbit/sweep_edit.rs:603
 msgid "Distance Along Wall"
 msgstr ""
@@ -9471,7 +9471,7 @@ msgstr "Oberseite bearbeiten: die Oberseite der Verschmelzung an ihrem zweiten E
 #: crates/ui-egui/src/browser.rs:1861
 #: crates/ui-egui/src/editor/text_types.rs:157
 #: crates/ui-egui/src/orbit/fascias.rs:311
-#: crates/ui-egui/src/orbit/reveals.rs:299
+#: crates/ui-egui/src/orbit/reveals.rs:310
 #: crates/ui-egui/src/orbit/sweep_edit.rs:570
 #: crates/ui-egui/src/properties.rs:3053
 #: crates/ui-rune/src/ui/properties/selector.rs:90
@@ -9804,7 +9804,7 @@ msgstr "Versatz Endgeschoss"
 msgid "End Marker"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/reveals.rs:320
+#: crates/ui-egui/src/orbit/reveals.rs:331
 #: crates/ui-egui/src/properties.rs:391
 msgid "End Offset"
 msgstr ""
@@ -10250,7 +10250,7 @@ msgstr ""
 msgid "Extents"
 msgstr "Ausdehnung"
 
-#: crates/ui-egui/src/orbit/reveals.rs:336
+#: crates/ui-egui/src/orbit/reveals.rs:347
 #: crates/ui-egui/src/orbit/sweep_edit.rs:640
 #: crates/ui-egui/src/properties.rs:283
 msgid "Exterior"
@@ -10316,7 +10316,7 @@ msgstr ""
 msgid "Fabric"
 msgstr "Gewebe"
 
-#: crates/ui-egui/src/orbit/reveals.rs:335
+#: crates/ui-egui/src/orbit/reveals.rs:346
 #: crates/ui-egui/src/orbit/sweep_edit.rs:639
 msgid "Face"
 msgstr ""
@@ -12469,7 +12469,7 @@ msgstr ""
 
 #: crates/ui-egui/src/lib.rs:1690
 #: crates/ui-egui/src/lib.rs:8676
-#: crates/ui-egui/src/orbit/reveals.rs:236
+#: crates/ui-egui/src/orbit/reveals.rs:238
 msgid "Height:"
 msgstr "Höhe:"
 
@@ -12623,7 +12623,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:8698
 #: crates/ui-egui/src/lib.rs:8731
 #: crates/ui-egui/src/materials.rs:48
-#: crates/ui-egui/src/orbit/reveals.rs:260
+#: crates/ui-egui/src/orbit/reveals.rs:262
 #: crates/ui-egui/src/orbit/sweep_edit.rs:451
 #: crates/ui-egui/src/orbit/sweeps.rs:167
 #: crates/ui-rune/src/discipline/curtain.rs:79
@@ -12657,7 +12657,7 @@ msgstr ""
 msgid "Horizontal writes the text across; Vertical turns it a quarter turn counter-clockwise, reading bottom to top."
 msgstr ""
 
-#: crates/ui-egui/src/orbit/reveals.rs:259
+#: crates/ui-egui/src/orbit/reveals.rs:261
 msgid "Horizontal: the groove runs along the wall at the cursor's height"
 msgstr ""
 
@@ -12992,7 +12992,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/extrusion.rs:268
 #: crates/ui-egui/src/editor/sketch.rs:2328
 #: crates/ui-egui/src/materials.rs:804
-#: crates/ui-egui/src/orbit/reveals.rs:346
+#: crates/ui-egui/src/orbit/reveals.rs:357
 #: crates/ui-egui/src/orbit/sweep_edit.rs:616
 #: crates/ui-egui/src/projectinfo.rs:114
 #: crates/ui-egui/src/properties.rs:239
@@ -13540,7 +13540,7 @@ msgstr ""
 msgid "Interface scale"
 msgstr "Oberflächenskalierung"
 
-#: crates/ui-egui/src/orbit/reveals.rs:336
+#: crates/ui-egui/src/orbit/reveals.rs:347
 #: crates/ui-egui/src/orbit/sweep_edit.rs:640
 msgid "Interior"
 msgstr ""
@@ -14429,7 +14429,7 @@ msgstr "AI-Schlüssel verleihen?"
 #: crates/ui-egui/src/linestyles/creator.rs:148
 #: crates/ui-egui/src/materials.rs:835
 #: crates/ui-egui/src/orbit/fascias.rs:338
-#: crates/ui-egui/src/orbit/reveals.rs:345
+#: crates/ui-egui/src/orbit/reveals.rs:356
 #: crates/ui-egui/src/orbit/sweep_edit.rs:615
 #: crates/ui-egui/src/parameters.rs:31
 #: crates/ui-egui/src/parameters.rs:45
@@ -14520,7 +14520,7 @@ msgstr ""
 #: crates/core/src/commands.rs:382
 #: crates/core/src/takeoff.rs:314
 #: crates/ui-egui/src/lib.rs:8816
-#: crates/ui-egui/src/orbit/reveals.rs:313
+#: crates/ui-egui/src/orbit/reveals.rs:324
 #: crates/ui-egui/src/orbit/sweep_edit.rs:601
 #: crates/ui-egui/src/orbit/tools3d.rs:128
 #: crates/ui-egui/src/shape.rs:101
@@ -15510,7 +15510,7 @@ msgstr ""
 #: crates/core/src/materials.rs:21
 #: crates/core/src/model.rs:2756
 #: crates/ui-egui/src/orbit/fascias.rs:327
-#: crates/ui-egui/src/orbit/reveals.rs:348
+#: crates/ui-egui/src/orbit/reveals.rs:359
 #: crates/ui-egui/src/orbit/sweep_edit.rs:618
 #: crates/ui-egui/src/steel.rs:188
 msgid "Mark"
@@ -18078,7 +18078,7 @@ msgstr "Versatz"
 msgid "Offset (OF): pick a wall or a line; a copy goes to the cursor's side"
 msgstr "Versatz (OF): eine Wand oder Linie wählen; eine Kopie entsteht auf der Cursorseite"
 
-#: crates/ui-egui/src/orbit/reveals.rs:318
+#: crates/ui-egui/src/orbit/reveals.rs:329
 #: crates/ui-egui/src/orbit/sweep_edit.rs:605
 msgid "Offset From Level"
 msgstr ""
@@ -20317,7 +20317,7 @@ msgstr ""
 
 #: crates/ui-egui/src/export/mod.rs:839
 #: crates/ui-egui/src/orbit/fascias.rs:276
-#: crates/ui-egui/src/orbit/reveals.rs:258
+#: crates/ui-egui/src/orbit/reveals.rs:260
 #: crates/ui-egui/src/orbit/sweep_edit.rs:449
 msgid "Placement"
 msgstr ""
@@ -20647,7 +20647,7 @@ msgid "Point to a wall or a line: the offset goes to the cursor's side. Click to
 msgstr "Auf eine Wand oder Linie zeigen: der Versatz geht zur Cursorseite. Zum Platzieren klicken."
 
 #: crates/ui-egui/src/lib.rs:9121
-msgid "Point to a wall: the strip a click cuts lights on its face. Click to cut it, or off the walls to finish; Esc ends."
+msgid "Point to a wall: the groove lights up where a click would cut it. Click off the walls or press Esc to finish."
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:9117
@@ -22621,11 +22621,11 @@ msgstr ""
 msgid "Restart Fascia: the next click starts a new fascia, rather than going on with the last one"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/reveals.rs:270
+#: crates/ui-egui/src/orbit/reveals.rs:272
 msgid "Restart Wall Reveal"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/reveals.rs:268
+#: crates/ui-egui/src/orbit/reveals.rs:270
 msgid "Restart Wall Reveal: the next click starts a new groove at the cursor's height, rather than going on at the last one's"
 msgstr ""
 
@@ -25845,7 +25845,7 @@ msgstr "Versatz Startgeschoss"
 msgid "Start Marker"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/reveals.rs:319
+#: crates/ui-egui/src/orbit/reveals.rs:330
 #: crates/ui-egui/src/properties.rs:390
 msgid "Start Offset"
 msgstr ""
@@ -30505,7 +30505,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:8699
 #: crates/ui-egui/src/lib.rs:8732
 #: crates/ui-egui/src/materials.rs:49
-#: crates/ui-egui/src/orbit/reveals.rs:264
+#: crates/ui-egui/src/orbit/reveals.rs:266
 #: crates/ui-egui/src/orbit/sweep_edit.rs:455
 #: crates/ui-egui/src/orbit/sweeps.rs:170
 #: crates/ui-rune/src/discipline/curtain.rs:78
@@ -30556,7 +30556,7 @@ msgstr ""
 msgid "Vertical turns this column's heading on its side. Use schedule setting follows the Heading orientation in Appearance."
 msgstr ""
 
-#: crates/ui-egui/src/orbit/reveals.rs:263
+#: crates/ui-egui/src/orbit/reveals.rs:265
 msgid "Vertical: the groove runs up the wall from its base to its top where the cursor is"
 msgstr ""
 
@@ -31020,7 +31020,7 @@ msgid "Wall Openings"
 msgstr ""
 
 #: crates/core/src/commands.rs:3690
-#: crates/ui-egui/src/orbit/reveals.rs:290
+#: crates/ui-egui/src/orbit/reveals.rs:301
 msgid "Wall Reveal"
 msgstr ""
 
@@ -31028,11 +31028,15 @@ msgstr ""
 msgid "Wall Reveal Properties"
 msgstr ""
 
+#: crates/ui-egui/src/orbit/reveals.rs:284
+msgid "Wall Reveal · {} : {}, in Wall {}"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:3095
 msgid "Wall Reveals"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/reveals.rs:296
+#: crates/ui-egui/src/orbit/reveals.rs:307
 msgid "Wall Reveals ({})"
 msgstr ""
 
@@ -32049,8 +32053,8 @@ msgstr "`{}` ist keine Höhe"
 #: crates/ui-egui/src/framing_ui.rs:727
 #: crates/ui-egui/src/framing_ui.rs:742
 #: crates/ui-egui/src/framing_ui.rs:743
-#: crates/ui-egui/src/orbit/reveals.rs:246
-#: crates/ui-egui/src/orbit/reveals.rs:329
+#: crates/ui-egui/src/orbit/reveals.rs:248
+#: crates/ui-egui/src/orbit/reveals.rs:340
 #: crates/ui-egui/src/orbit/sweep_edit.rs:592
 #: crates/ui-egui/src/properties.rs:1175
 #: crates/ui-egui/src/properties.rs:1350
@@ -45790,4 +45794,7 @@ msgstr "Oben"
 #~ msgstr ""
 #: crates/ui-egui/src/orbit/reveals.rs:206
 #~ msgid "at the cursor"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:9121
+#~ msgid "Point to a wall: the strip a click cuts lights on its face. Click to cut it, or off the walls to finish; Esc ends."
 #~ msgstr ""

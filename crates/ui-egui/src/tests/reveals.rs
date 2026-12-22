@@ -110,6 +110,8 @@ fn a_groove_lights_and_is_picked_ahead_of_its_wall_and_delete_takes_it_alone() {
     assert!(!h.state().lit_in_3d().contains(&front), "the groove lights, not its wall");
     assert_eq!(h.state().context().as_deref(), Some("Modify | Wall Reveals"));
     let _ = h.get_by_label("Offset From Level");
+    let said = h.state().reveal_label().unwrap();
+    assert!(said.starts_with("Wall Reveal") && said.ends_with(&format!("in Wall {front}")), "{said}");
     // Off the groove the wall alone is picked.
     click_on(&mut h, front, 4000.0, 2200.0);
     assert_eq!((h.state().selection.clone(), h.state().reveal.sel), (vec![front], None));
