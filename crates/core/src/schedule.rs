@@ -21,6 +21,7 @@ use crate::language::Language;
 use crate::model::{Element, Id, MAX_COORD, MAX_TEXT, Model, ParameterKind, Schedule};
 use crate::phasing;
 use crate::rooms::Rooms;
+use crate::type_mark::TYPE_MARK;
 use crate::units::Units;
 
 /// What a field holds, and so how a schedule shows it and a formula reads it: text, a number, a
@@ -1599,10 +1600,10 @@ fn families<'a>(m: &'a Model, cat: &'a str) -> impl Iterator<Item = &'a family::
 }
 
 /// Whether a calculated field of a schedule of `cat` can't be called `name`, a field of the category. What a door's or a
-/// window's families say, and its head height, give way to a calculated field of the name: a family is brought into a project
+/// window's families say, its head height and a type mark no type has yet give way to a calculated field of the name: a family is brought into a project
 /// after its schedules are made.
 fn taken(m: &Model, cat: &str, name: &str) -> bool {
-    !matches!(cat, "door" | "window")
+    !(matches!(cat, "door" | "window") || crate::type_mark::unset(m, cat, name))
         || own_field(cat, name)
         || m.parameters.get(name).is_some_and(|p| p.categories.iter().any(|c| c == cat))
 }
@@ -1648,6 +1649,9 @@ pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
     }
     if head_height(m, cat, HEAD_HEIGHT) {
         add(HEAD_HEIGHT, Kind::Length);
+    }
+    if crate::type_mark::unset(m, cat, TYPE_MARK) {
+        add(TYPE_MARK, Kind::Text);
     }
     out
 }
