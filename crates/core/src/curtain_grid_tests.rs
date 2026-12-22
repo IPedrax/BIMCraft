@@ -1284,3 +1284,18 @@ fn a_grid_line_picked_shows_only_the_stretches_still_on_it() {
     assert_eq!((rings[0][0][2], rings[0][2][2]), (0.0, 1000.0));
     assert_eq!((rings[1][0][2], rings[1][2][2]), (2000.0, 3000.0));
 }
+
+#[test]
+fn a_grid_line_by_hand_stays_where_it_is_as_trim_extend_moves_the_walls_start() {
+    let mut s = Session::new();
+    facade(&mut s, json!({"columns": {"segments": [1000, 1000]}}));
+    let id = one_wall(&mut s, 8000.0);
+    run(&mut s, "curtain_grid", json!({"wall": id, "way": "vertical", "at": 6500}));
+    let start = wall_of(&s, id).start;
+    let across = json!({"points": [[start.0 + 5000.0, start.1 - 500.0], [start.0 + 5000.0, start.1 + 500.0]]});
+    let to = run(&mut s, "wall", across)["ids"][0].as_u64().unwrap();
+    run(&mut s, "trim_extend", json!({"boundary": to, "ids": [id], "keep": [[start.0 + 7000.0, start.1]]}));
+    assert_eq!(wall_of(&s, id).start, P2(start.0 + 5000.0, start.1));
+    let l = layout_of(&s, id);
+    assert!(l.columns.iter().any(|c| c.manual && (c.from - 1500.0).abs() < 1e-6), "{:?}", lines(&l.columns));
+}

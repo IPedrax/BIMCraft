@@ -333,6 +333,19 @@ fn trim_extend_and_offset_work_on_detail_lines_as_on_walls() {
     assert_eq!(curve(&h, *ids(&h, "line").last().unwrap_or(&0)), Curve::line(P2(1000.0, 1250.0), P2(3000.0, 1250.0)));
 }
 
+/// The steps of a report: a small box drawn in the corner of a big one, whose bottom wall is then trimmed to the small one's.
+#[test]
+fn trim_extend_single_element_trims_a_wall_to_the_wall_picked_first() {
+    let mut h = app(&format!("{BOX}\nwall {{\"points\": [[0, 1500], [1500, 1500], [1500, 0]]}}"));
+    let bottom = ids(&h, "wall")[0];
+    topmost(&mut h, "Modify");
+    press(&mut h, "Trim/Extend Single Element");
+    click(&mut h, P2(1500.0, 800.0));
+    click(&mut h, P2(5000.0, 0.0));
+    let w = h.state().session.model.wall(bottom).cloned().unwrap();
+    assert_eq!((w.start, w.end), (P2(1500.0, 0.0), P2(8000.0, 0.0)), "{}", h.state().status.text);
+}
+
 #[test]
 fn modify_tools_change_the_sketch_lines_while_sketching() {
     let mut h = app(BOX);
