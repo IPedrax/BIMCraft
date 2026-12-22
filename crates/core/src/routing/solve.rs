@@ -1194,8 +1194,17 @@ fn follow_moved(m: &mut Model, before: &Model, ids: &BTreeSet<Id>, out: &mut Rep
         }
     }
     // Runs the command moved: the runs their fittings joined them to, still where they were, follow; then a fitting whose
-    // runs all moved off its joint by one step goes with them.
+    // runs all moved off its joint by one step goes with them. An end whose place a run the command made has taken didn't
+    // move: its run was parted (a valve put in it), and the joint there is the new run's.
     let look = before.lookup();
+    let made: Vec<P3> = ids
+        .iter()
+        .filter(|id| before.elements.get(**id).is_none())
+        .filter_map(|id| m.elements.get(*id).filter(|e| routed(e).is_some()))
+        .filter_map(|e| m.run_geom(e))
+        .flat_map(|g| [g.a, g.b])
+        .collect();
+    let taken = |old: P3| made.iter().any(|p| dist(*p, old) <= TOL);
     for &id in ids {
         let (Some(was), Some(now)) = (before.elements.get(id), m.elements.get(id)) else { continue };
         if routed(was).is_none() {
@@ -1204,7 +1213,7 @@ fn follow_moved(m: &mut Model, before: &Model, ids: &BTreeSet<Id>, out: &mut Rep
         let (Some(a), Some(b)) = (before.run_geom(was), m.run_geom(now)) else { continue };
         let Some(guid) = before.elements.guid(id) else { continue };
         for (old, new) in [(a.a, b.a), (a.b, b.b)] {
-            if dist(old, new) <= TOL {
+            if dist(old, new) <= TOL || taken(old) {
                 continue;
             }
             for f in look.referrers(&guid) {
@@ -1235,6 +1244,9 @@ fn follow_moved(m: &mut Model, before: &Model, ids: &BTreeSet<Id>, out: &mut Rep
             let Some(Element::Component(c)) = before.elements.get(f) else { continue };
             let Some(fit) = c.fitting.as_ref().filter(|x| x.auto) else { continue };
             let old = node_of(before, c);
+            if taken(old) {
+                continue;
+            }
             // Where each run's end at the joint went: one step for all, or the fitting stays.
             let mut step: Option<P3> = None;
             let mut all = true;

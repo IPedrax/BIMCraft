@@ -43,6 +43,10 @@ msgstr "Largeur accoudoir"
 msgid "Aspect"
 msgstr ""
 
+#: crates/core/src/irrigation/starters.rs:119
+msgid "Backflow Preventer"
+msgstr ""
+
 #: crates/core/src/model.rs:7142
 msgid "Bark"
 msgstr ""
@@ -95,7 +99,7 @@ msgstr "Brique"
 msgid "Brick 225 x 75"
 msgstr "Brique 225 x 75"
 
-#: crates/core/src/irrigation/starters.rs:18
+#: crates/core/src/irrigation/starters.rs:20
 msgid "Bubbler"
 msgstr ""
 
@@ -139,7 +143,7 @@ msgstr ""
 msgid "Cable Tray Vertical Outside Bend"
 msgstr ""
 
-#: crates/core/src/commands.rs:9764
+#: crates/core/src/commands.rs:9823
 msgid "Camera"
 msgstr "Caméra"
 
@@ -261,11 +265,11 @@ msgstr ""
 msgid "Copper"
 msgstr "Cuivre"
 
-#: crates/core/src/commands.rs:3612
+#: crates/core/src/commands.rs:3647
 msgid "Copy"
 msgstr "Copie"
 
-#: crates/core/src/commands.rs:3621
+#: crates/core/src/commands.rs:3656
 msgid "Copy to Clipboard"
 msgstr ""
 
@@ -293,7 +297,7 @@ msgstr ""
 msgid "Cut and Fill"
 msgstr ""
 
-#: crates/core/src/commands.rs:3631
+#: crates/core/src/commands.rs:3666
 msgid "Cut to Clipboard"
 msgstr ""
 
@@ -337,7 +341,7 @@ msgstr ""
 msgid "Density"
 msgstr ""
 
-#: crates/core/src/commands.rs:22926
+#: crates/core/src/commands.rs:22993
 msgid "Dependent"
 msgstr "Dépendant"
 
@@ -361,7 +365,7 @@ msgid "Desk"
 msgstr "Bureau"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:22719
+#: crates/core/src/commands.rs:22786
 msgid "Detail"
 msgstr ""
 
@@ -419,7 +423,7 @@ msgstr "Double battante"
 msgid "Drawn by"
 msgstr ""
 
-#: crates/core/src/irrigation/starters.rs:18
+#: crates/core/src/irrigation/starters.rs:20
 msgid "Drip Emitter"
 msgstr ""
 
@@ -439,21 +443,21 @@ msgstr "Est"
 msgid "Elbow 90"
 msgstr "Coude 90"
 
-#: crates/core/src/graphics.rs:1259
+#: crates/core/src/graphics.rs:1263
 msgid "Electrical Ceiling"
 msgstr "Plafond électrique"
 
-#: crates/core/src/graphics.rs:1258
+#: crates/core/src/graphics.rs:1262
 msgid "Electrical Lighting"
 msgstr "Éclairage électrique"
 
-#: crates/core/src/graphics.rs:1257
+#: crates/core/src/graphics.rs:1261
 msgid "Electrical Power"
 msgstr "Alimentation électrique"
 
-#: crates/core/src/commands.rs:22558
-#: crates/core/src/commands.rs:22586
-#: crates/core/src/commands.rs:29049
+#: crates/core/src/commands.rs:22625
+#: crates/core/src/commands.rs:22653
+#: crates/core/src/commands.rs:29116
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Élévation"
@@ -503,6 +507,7 @@ msgstr "Siphon de sol"
 msgid "Floor Schedule"
 msgstr "Nomenclature des sols"
 
+#: crates/core/src/irrigation/colours.rs:49
 #: crates/core/src/schedule.rs:643
 msgid "Flow"
 msgstr ""
@@ -683,7 +688,7 @@ msgstr ""
 msgid "Host Type"
 msgstr ""
 
-#: crates/core/src/irrigation/starters.rs:18
+#: crates/core/src/irrigation/starters.rs:20
 msgid "Impact Sprinkler"
 msgstr ""
 
@@ -713,6 +718,10 @@ msgstr ""
 
 #: crates/core/src/routing/starters.rs:715
 msgid "Irrigation End Cap"
+msgstr ""
+
+#: crates/core/src/irrigation/starters.rs:146
+msgid "Irrigation Pump"
 msgstr ""
 
 #: crates/core/src/routing/starters.rs:717
@@ -748,7 +757,7 @@ msgstr "Largeur du pied"
 msgid "Length"
 msgstr "Longueur"
 
-#: crates/core/src/commands.rs:12921
+#: crates/core/src/commands.rs:12980
 #: crates/core/src/model.rs:7453
 #: crates/core/src/takeoff.rs:314
 msgid "Level"
@@ -794,6 +803,10 @@ msgstr ""
 msgid "Mains"
 msgstr ""
 
+#: crates/core/src/irrigation/starters.rs:146
+msgid "Mains Tap"
+msgstr ""
+
 #: crates/core/src/model.rs:7198
 msgid "Marble"
 msgstr ""
@@ -806,13 +819,18 @@ msgstr "Repère"
 msgid "Masking"
 msgstr "Masque"
 
-#: crates/core/src/commands.rs:16468
+#: crates/core/src/commands.rs:16527
 #: crates/core/src/schedule.rs:920
 msgid "Mass"
 msgstr "Volume"
 
 #: crates/core/src/takeoff.rs:324
 msgid "Mass (kg)"
+msgstr ""
+
+#: crates/core/src/irrigation/colours.rs:163
+#: crates/core/src/irrigation/starters.rs:118
+msgid "Master Valve"
 msgstr ""
 
 #: crates/core/src/schedule.rs:308
@@ -844,8 +862,8 @@ msgstr "Lignes moyennes"
 msgid "Membrane"
 msgstr "Membrane"
 
-#: crates/core/src/commands.rs:6667
-#: crates/core/src/commands.rs:27128
+#: crates/core/src/commands.rs:6709
+#: crates/core/src/commands.rs:27195
 #: crates/core/src/curtain.rs:135
 #: crates/core/src/family.rs:4724
 #: crates/core/src/model.rs:9692
@@ -884,6 +902,22 @@ msgstr "Nouvelle construction"
 #: crates/core/src/schedule.rs:1832
 msgid "No"
 msgstr "Non"
+
+#: crates/core/src/irrigation/colours.rs:105
+msgid "No flow"
+msgstr ""
+
+#: crates/core/src/irrigation/colours.rs:104
+msgid "No size"
+msgstr ""
+
+#: crates/core/src/irrigation/colours.rs:103
+msgid "No valve"
+msgstr ""
+
+#: crates/core/src/irrigation/colours.rs:102
+msgid "No zone"
+msgstr ""
 
 #: crates/core/src/routing/starters.rs:676
 msgid "Nominal Diameter"
@@ -942,7 +976,8 @@ msgid "Overhead Lines"
 msgstr "Lignes aériennes"
 
 #: crates/core/src/fixtures.rs:217
-#: crates/core/src/irrigation/starters.rs:54
+#: crates/core/src/irrigation/starters.rs:75
+#: crates/core/src/irrigation/starters.rs:174
 #: crates/core/src/routing/starters.rs:670
 #: crates/core/src/routing/starters.rs:703
 #: crates/core/src/routing/starters.rs:832
@@ -963,7 +998,7 @@ msgstr ""
 msgid "Part"
 msgstr ""
 
-#: crates/core/src/commands.rs:3639
+#: crates/core/src/commands.rs:3674
 msgid "Paste"
 msgstr ""
 
@@ -1065,7 +1100,7 @@ msgstr "Surface en plan"
 msgid "Plant Family"
 msgstr ""
 
-#: crates/core/src/commands.rs:8583
+#: crates/core/src/commands.rs:8625
 msgid "Plant List"
 msgstr ""
 
@@ -1098,8 +1133,8 @@ msgstr ""
 msgid "Profile"
 msgstr ""
 
-#: crates/core/src/commands.rs:7140
-#: crates/core/src/commands.rs:7175
+#: crates/core/src/commands.rs:7182
+#: crates/core/src/commands.rs:7217
 #: crates/core/src/engine.rs:1612
 #: crates/core/src/title_starters.rs:35
 #: crates/core/src/title_starters.rs:55
@@ -1111,8 +1146,12 @@ msgstr "Projet"
 msgid "Project no."
 msgstr ""
 
-#: crates/core/src/commands.rs:14352
+#: crates/core/src/commands.rs:14411
 msgid "Property Line"
+msgstr ""
+
+#: crates/core/src/irrigation/starters.rs:121
+msgid "Quick Coupler"
 msgstr ""
 
 #: crates/core/src/render.rs:6194
@@ -1227,7 +1266,7 @@ msgstr ""
 msgid "Roof tiles"
 msgstr "Tuiles"
 
-#: crates/core/src/commands.rs:17880
+#: crates/core/src/commands.rs:17939
 msgid "Room"
 msgstr "Pièce"
 
@@ -1243,7 +1282,7 @@ msgstr ""
 msgid "Room Schedule"
 msgstr "Nomenclature des pièces"
 
-#: crates/core/src/irrigation/starters.rs:18
+#: crates/core/src/irrigation/starters.rs:20
 msgid "Rotor Sprinkler"
 msgstr ""
 
@@ -1309,8 +1348,8 @@ msgstr "Chape"
 msgid "Seat Height"
 msgstr "Hauteur assise"
 
-#: crates/core/src/commands.rs:22446
-#: crates/core/src/commands.rs:29048
+#: crates/core/src/commands.rs:22513
+#: crates/core/src/commands.rs:29115
 #: crates/core/src/schedule.rs:898
 #: crates/core/src/schedule.rs:917
 msgid "Section"
@@ -1427,6 +1466,7 @@ msgstr "Allège"
 msgid "Single Door"
 msgstr "Porte simple"
 
+#: crates/core/src/irrigation/colours.rs:48
 #: crates/core/src/schedule.rs:243
 msgid "Size"
 msgstr ""
@@ -1489,7 +1529,7 @@ msgstr ""
 msgid "Spare"
 msgstr ""
 
-#: crates/core/src/irrigation/starters.rs:18
+#: crates/core/src/irrigation/starters.rs:20
 msgid "Spray Sprinkler"
 msgstr ""
 
@@ -1563,7 +1603,7 @@ msgstr "Bois"
 msgid "Title"
 msgstr ""
 
-#: crates/core/src/commands.rs:14435
+#: crates/core/src/commands.rs:14494
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -1615,7 +1655,7 @@ msgstr "Hauteur non délimitée"
 msgid "Unclassified"
 msgstr ""
 
-#: crates/core/src/commands.rs:23299
+#: crates/core/src/commands.rs:23366
 msgid "Unnamed"
 msgstr "Sans nom"
 
@@ -1625,6 +1665,14 @@ msgstr ""
 
 #: crates/core/src/panel_schedule.rs:272
 msgid "VA"
+msgstr ""
+
+#: crates/core/src/irrigation/colours.rs:47
+msgid "Valve"
+msgstr ""
+
+#: crates/core/src/irrigation/starters.rs:120
+msgid "Valve Box"
 msgstr ""
 
 #: crates/core/src/fills.rs:416
@@ -1734,6 +1782,14 @@ msgstr ""
 #: crates/core/src/schedule.rs:1832
 msgid "Yes"
 msgstr "Oui"
+
+#: crates/core/src/irrigation/colours.rs:46
+msgid "Zone"
+msgstr ""
+
+#: crates/core/src/irrigation/starters.rs:117
+msgid "Zone Valve"
+msgstr ""
 
 #: crates/core/src/sheet/detail.rs:361
 msgid "spatial"

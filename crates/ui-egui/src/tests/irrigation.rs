@@ -218,3 +218,98 @@ fn every_ribbon_tab_stays_in_sight_beside_a_contextual_one_at_the_windows_usual_
         assert!(r.min.x >= 0.0 && r.max.x <= 1280.0 - 32.0, "{label}: {r:?}");
     }
 }
+
+/// The irrigation valves there are, as `element_json` tells them.
+fn valves(h: &Harness<BimApp>) -> Vec<serde_json::Value> {
+    let m = &h.state().session.model;
+    let is = |e: &Element| matches!(e, Element::Component(c) if m.families.get(&c.family).is_some_and(|f| f.category == bimcraft_core::family::Category::IrrigationValve));
+    m.elements.iter().filter(|(_, e)| is(e)).map(|(id, _)| bimcraft_core::element_json(m, *id)).collect()
+}
+
+#[test]
+fn the_valve_tool_puts_a_zone_valve_in_the_pipe_clicked_with_its_zones_name_and_the_pipes_size() {
+    let mut h = following();
+    let host = ids(&h, "toposolid")[0];
+    h.state_mut().run("irrigation_pipe", json!({"points": [[0, 1000], [5000, 1000]], "size": 50, "follow": {"host": host, "depth": 450}}));
+    press(&mut h, "Irrigation");
+    shortcut(&mut h, "VI");
+    assert!(h.state().placing_valve(), "the tool is on: {}", h.state().status.text);
+    // The Options Bar is one row.
+    let rows = ["Valve:", "Zone:", "Depth:"].map(|l| h.get_by_label(l).rect().center().y);
+    assert!(rows.iter().all(|y| (y - rows[0]).abs() < 4.0), "{rows:?}");
+    type_into(&mut h, "Zone:", "Front lawn");
+    click(&mut h, P2(2000.0, 1000.0));
+    let placed = valves(&h);
+    assert_eq!(placed.len(), 1, "{}", h.state().status.text);
+    let e = &placed[0];
+    assert_eq!((&e["zone"], &e["type"], &e["params"]["Pipe Depth"]), (&json!("Front lawn"), &json!("DN 50"), &json!(450.0)), "{e}");
+    assert_eq!(ids(&h, "irrigationpipe").len(), 2, "the pipe is parted");
+    // Off a pipe, it lies as deep as the Options Bar says.
+    type_into(&mut h, "Depth:", "600");
+    click(&mut h, P2(3000.0, 5000.0));
+    let placed = valves(&h);
+    assert_eq!((placed.len(), &placed[1]["params"]["Pipe Depth"]), (2, &json!(600.0)), "{}", h.state().status.text);
+}
+
+#[test]
+fn irrigation_colors_paint_the_view_by_zone_and_place_their_legend() {
+    let mut h = wide(GROUND);
+    h.state_mut().run("irrigation_pipe", json!({"points": [[0, 1000], [5000, 1000]], "size": 50}));
+    h.state_mut().run("valve", json!({"at": [1000, 1000], "zone": "A"}));
+    press(&mut h, "Irrigation");
+    let by = |h: &Harness<BimApp>| plan_graphics(h, h.state().annotation_view().expect("a plan")).irrigation_colors;
+    press(&mut h, "Irrigation Colors");
+    press(&mut h, "By Zone");
+    assert_eq!(by(&h), Some(bimcraft_core::irrigation::colours::By::Zone), "{}", h.state().status.text);
+    press(&mut h, "Irrigation Colors");
+    press(&mut h, "Colors Legend");
+    assert_eq!(h.state().tool, Tool::IrrigationLegend);
+    click(&mut h, P2(1000.0, 6000.0));
+    assert_eq!(ids(&h, "table").len(), 1, "{}", h.state().status.text);
+    assert_eq!(h.state().tool, Tool::Modify);
+    // The legend is selected, on a tab of its own.
+    press(&mut h, "Irrigation");
+    press(&mut h, "Irrigation Colors");
+    press(&mut h, "By System");
+    assert_eq!(by(&h), None);
+}
+
+#[test]
+fn a_water_source_is_placed_with_the_component_tool() {
+    let mut h = wide(GROUND);
+    press(&mut h, "Irrigation");
+    press(&mut h, "Water Source");
+    press(&mut h, "Irrigation Pump: DN 50");
+    assert_eq!((h.state().tool.clone(), h.state().placing().map(|p| p.0)), (Tool::Component, Some("Irrigation Pump".into())));
+    click(&mut h, P2(3000.0, 1000.0));
+    let m = &h.state().session.model;
+    let sources = m.elements.keys().filter(|id| bimcraft_core::irrigation::zones::source(m, **id).is_some()).count();
+    assert_eq!(sources, 1, "{}", h.state().status.text);
+}
+
+/// A garden in the window with the Valve tool in hand, coloured by zone, in the three looks, to look at: run with
+/// `BIMCRAFT_IRRIGATION_UI_DUMP` a folder.
+#[test]
+fn the_irrigation_tab_in_three_looks() {
+    let Ok(folder) = std::env::var("BIMCRAFT_IRRIGATION_UI_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (name, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui-light-canvas", true, true)] {
+        let mut h = following();
+        h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+        h.state_mut().light_canvas = light_canvas;
+        h.set_size(vec2(1600.0, 1000.0));
+        let host = ids(&h, "toposolid")[0];
+        let follow = json!({"host": host, "depth": 300});
+        for (y, zone) in [(1000.0, "Front lawn"), (4000.0, "Beds")] {
+            h.state_mut().run("irrigation_pipe", json!({"points": [[0, y], [6000, y]], "size": 32, "follow": follow}));
+            h.state_mut().run("valve", json!({"at": [1000, y], "zone": zone}));
+            h.state_mut().run("sprinkler", json!({"at": [4000, y], "radius": 2000}));
+        }
+        let view = h.state().annotation_view().unwrap();
+        h.state_mut().run("graphics", json!({"view": view, "irrigation_colors": "zone"}));
+        shortcut(&mut h, "VI");
+        press(&mut h, "Irrigation");
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("irrigation-{name}.png"))).unwrap();
+    }
+}

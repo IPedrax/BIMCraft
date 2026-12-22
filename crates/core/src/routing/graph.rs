@@ -186,6 +186,8 @@ pub fn graph(m: &Model, carrier: Carrier, system: Option<&str>, level: Option<Gu
     let mut courses: HashMap<Id, Vec<[f64; 3]>> = HashMap::new();
     let mut points: Vec<([f64; 3], Joint)> = Vec::new();
     let mut through: Vec<Vec<usize>> = Vec::new();
+    // A sprinkler or a source over an irrigation pipe is joined to it by a swing joint: it counts as standing at its foot.
+    let feet = if carrier == Carrier::Pipe { crate::irrigation::stands::feet(m) } else { HashMap::new() };
     for (id, e) in m.elements.iter() {
         let id = *id;
         if let Some((of, r)) = super::preference::routed(e) {
@@ -220,7 +222,7 @@ pub fn graph(m: &Model, carrier: Carrier, system: Option<&str>, level: Option<Gu
                 if k.kind.carrier() != Some(carrier) {
                     continue;
                 }
-                let Some(mut at) = at else { continue };
+                let Some(mut at) = feet.get(&(id, index)).copied().or(at) else { continue };
                 if joins.is_some_and(|j| j.get(index).is_some_and(Option::is_some)) {
                     if anchored {
                         continue;

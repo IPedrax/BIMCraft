@@ -1,4 +1,5 @@
-//! The starter sprinkler families, a type for each head of the irrigation code (`plumbing.sprinkler_heads`): a body in the ground, its
+//! The starter irrigation families. The valves and sources first need no numbers but their pipes' sizes: a zone valve, a master
+//! valve, a backflow preventer, a valve box, a quick coupler, a pump and a mains tap. The sprinklers are a type for each head of the irrigation code (`plumbing.sprinkler_heads`): a body in the ground, its
 //! top flush with what it stands on, and its nozzle up by `Popup Height`. They stand on a toposolid, a floor or a level, and
 //! take a pipe at the bottom of the body. Their plan symbols are [`super::symbol`]'s.
 
@@ -6,6 +7,7 @@ use bimcraft_i18n::msg;
 use serde_json::{Map, Value, json};
 
 use super::head::{self, HeadRow, Heads};
+use super::zones;
 use crate::language::Language;
 
 /// How deep the body of a head goes for each mm its nozzle rises, and how much more, mm: room for the riser it hides.
@@ -23,7 +25,125 @@ pub fn library(language: Language) -> Vec<(String, Value)> {
             None => families.push((&row.family, vec![row])),
         }
     }
-    families.into_iter().map(|(name, rows)| (language.word(name).to_string(), family(&rows, language))).collect()
+    let mut out: Vec<(String, Value)> =
+        families.into_iter().map(|(name, rows)| (language.word(name).to_string(), family(&rows, language))).collect();
+    out.extend(valves(language));
+    out.extend(sources(language));
+    out
+}
+
+fn number(name: &str, instance: bool, value: f64) -> Value {
+    json!({"name": name, "kind": "number", "instance": instance, "value": value})
+}
+
+fn length(name: &str, value: f64) -> Value {
+    json!({"name": name, "kind": "length", "value": value})
+}
+
+/// A plain number as a number, anything else as a formula: as the Family Editor writes them, so that loading one back changes
+/// nothing.
+fn expr(x: &str) -> Value {
+    x.parse::<f64>().map_or_else(|_| json!(x), |n| json!(n))
+}
+
+fn body(x: [&str; 2], y: [&str; 2], z: [&str; 2]) -> Value {
+    let ([x0, x1], [y0, y1], [from, to]) = (x.map(expr), y.map(expr), z.map(expr));
+    json!({"profile": [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], "from": from, "to": to, "material": "Material"})
+}
+
+fn post(r: &str, from: &str, to: &str) -> Value {
+    json!({"circle": {"centre": [0, 0], "radius": r}, "from": expr(from), "to": expr(to), "material": "Material"})
+}
+
+fn pipe(name: &str, flow: &str, at: [&str; 3], direction: [i32; 3]) -> Value {
+    json!({"name": name, "kind": "pipe", "domain": "irrigation", "flow": flow, "at": at.map(expr), "direction": direction, "size": CONNECTION})
+}
+
+/// The nominal sizes the valves and sources come in: those of the irrigation pipes they stand on.
+const SIZES: [u32; 6] = [20, 25, 32, 40, 50, 63];
+
+fn sizes() -> Value {
+    Value::Object(SIZES.iter().map(|dn| (format!("DN {dn}"), json!({CONNECTION: dn}))).collect())
+}
+
+/// How far under the ground it stands on a valve's pipe lies, mm: the instance parameter every valve has.
+pub const PIPE_DEPTH: &str = "Pipe Depth";
+
+/// The valves, each standing on the ground with its body `Pipe Depth` straight under it, so on a slope it stays on its pipe:
+/// water goes through from its inlet, on the side its x comes from, to its outlet. A valve box's lid is flush with the ground.
+fn valves(language: Language) -> Vec<(String, Value)> {
+    let (c, material) = (CONNECTION, json!({"name": "Material", "kind": "material", "value": language.word("PVC")}));
+    let depth = json!({"name": PIPE_DEPTH, "kind": "length", "instance": true, "value": 300.0});
+    let axis = format!("-({PIPE_DEPTH})");
+    let up = |by: f64| format!("{c} * {by} - {PIPE_DEPTH}");
+    let (hub, back, r, left) = (format!("{c} * 2"), format!("-({c} * 2)"), format!("{c} * 0.7"), format!("-({c} * 0.7)"));
+    let through = |kind: &str, own: Vec<Value>, top: f64| {
+        let mut parameters = own;
+        parameters.extend([length(c, 25.0), depth.clone(), material.clone()]);
+        json!({
+            "category": "irrigationvalve", "kind": kind, "work_plane_based": true, "parameters": parameters, "types": sizes(),
+            "forms": [body([&back, &hub], [&left, &r], [&up(-0.7), &up(0.7)]), post(&format!("{c} * 1.2"), &up(0.7), &up(top))],
+            "connectors": [pipe("Inlet", "in", [&back, "0", &axis], [-1, 0, 0]), pipe("Outlet", "out", [&hub, "0", &axis], [1, 0, 0])]
+        })
+    };
+    let zone = json!({"name": zones::ZONE, "kind": "text", "instance": true, "value": ""});
+    let boxes = json!({
+        "250 x 250": {"Length": 250, "Width": 250, zones::CAPACITY: 1},
+        "430 x 300": {"Length": 430, "Width": 300, zones::CAPACITY: 3},
+        "630 x 400": {"Length": 630, "Width": 400, zones::CAPACITY: 6},
+        "1000 x 500": {"Length": 1000, "Width": 500, zones::CAPACITY: 10}
+    });
+    let floor = format!("-({PIPE_DEPTH} + 150)");
+    let valve_box = json!({
+        "category": "irrigationvalve", "kind": "valve_box", "work_plane_based": true,
+        "parameters": [length("Length", 430.0), length("Width", 300.0), number(zones::CAPACITY, false, 3.0), length(c, 32.0), depth.clone(),
+                       material.clone()],
+        "types": boxes,
+        "forms": [
+            body(["-Length / 2", "Length / 2"], ["-Width / 2", "Width / 2"], [&floor, "0"]),
+            {"profile": [["-Length / 2 + 15", "-Width / 2 + 15"], ["Length / 2 - 15", "-Width / 2 + 15"],
+                         ["Length / 2 - 15", "Width / 2 - 15"], ["-Length / 2 + 15", "Width / 2 - 15"]],
+             "from": floor, "to": -25, "void": true}
+        ],
+        "connectors": [pipe("Inlet", "in", ["-Length / 2", "0", &axis], [-1, 0, 0])]
+    });
+    let coupler = json!({
+        "category": "irrigationvalve", "kind": "quick_coupler", "work_plane_based": true,
+        "parameters": [length(c, 25.0), depth.clone(), material.clone()], "types": sizes(),
+        "forms": [post(&r, &axis, "0"), post(&format!("{c} * 1.5"), "-40", "0")],
+        "connectors": [pipe("Inlet", "in", ["0", "0", &axis], [0, 0, -1])]
+    });
+    vec![
+        (language.word(msg!("Zone Valve")).to_string(), through("zone_valve", vec![zone], 3.0)),
+        (language.word(msg!("Master Valve")).to_string(), through("master_valve", Vec::new(), 4.0)),
+        (language.word(msg!("Backflow Preventer")).to_string(), through("backflow", Vec::new(), 2.0)),
+        (language.word(msg!("Valve Box")).to_string(), valve_box),
+        (language.word(msg!("Quick Coupler")).to_string(), coupler),
+    ]
+}
+
+/// The sources: a pump and a mains tap, what each gives its own to say. The pump goes to IFC as a pump.
+fn sources(language: Language) -> Vec<(String, Value)> {
+    let c = CONNECTION;
+    let gives = |material: &str| {
+        json!([
+            number(zones::FLOW, true, 0.0),
+            number(zones::SUPPLY, true, 0.0),
+            length(c, 32.0),
+            {"name": "Material", "kind": "material", "value": language.word(material)}
+        ])
+    };
+    let pump = json!({
+        "category": "generic", "ifc": {"class": "IFCPUMP"}, "parameters": gives("Metal"), "types": sizes(),
+        "forms": [body(["-200", "200"], ["-125", "125"], ["0", "40"]), body(["-180", "100"], ["-90", "90"], ["40", "240"])],
+        "connectors": [pipe("Outlet", "out", ["200", "0", "140"], [1, 0, 0])]
+    });
+    let tap = json!({
+        "category": "pipeaccessory", "parameters": gives("Metal"), "types": sizes(),
+        "forms": [post(&format!("{c} * 1.5"), "0", &format!("{c} * 4"))],
+        "connectors": [pipe("Outlet", "out", ["0", "0", "0"], [0, 0, -1])]
+    });
+    vec![(language.word(msg!("Irrigation Pump")).to_string(), pump), (language.word(msg!("Mains Tap")).to_string(), tap)]
 }
 
 fn family(rows: &[&HeadRow], language: Language) -> Value {

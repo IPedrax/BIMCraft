@@ -1,12 +1,15 @@
 //! The Irrigation tab: the Irrigation Pipe tool (IP) and its Options Bar's Follow Ground and Depth, which lay a pipe under the
 //! toposolid it is drawn over, and the Sprinkler tool (SK), the Component tool placing a head with the Radius, Arc and Start
-//! Angle of its Options Bar ([irrigation](../../../../docs/areas/irrigation.md#the-desktop)).
+//! Angle of its Options Bar, the Valve tool (VI), the same with a zone's name, a depth and a size, the sources, and the colours a
+//! view draws its irrigation in ([irrigation](../../../../docs/areas/irrigation.md#the-desktop)).
 
 use bimcraft_core::codes::Discipline;
 use bimcraft_core::family::Category;
+use bimcraft_core::geom::P2;
 use bimcraft_core::graphics::graphics_of;
-use bimcraft_core::irrigation::{head, symbol};
-use bimcraft_core::model::Model;
+use bimcraft_core::irrigation::colours::By;
+use bimcraft_core::irrigation::{head, symbol, zones};
+use bimcraft_core::model::{Id, Model};
 use bimcraft_i18n::msg;
 use egui::{TextEdit, Ui};
 use serde_json::{Value, json};
@@ -22,12 +25,32 @@ pub(crate) struct IrrigationOptions {
     pub(crate) radius: String,
     pub(crate) arc: String,
     pub(crate) start: String,
+    /// What a new zone valve's zone is called, as typed.
+    pub(crate) zone: String,
+    /// Whether a new valve takes the size of the pipe it goes on, not the type picked.
+    pub(crate) as_pipe: bool,
 }
 
 impl Default for IrrigationOptions {
     fn default() -> Self {
-        IrrigationOptions { follow: true, depth: "300".into(), radius: String::new(), arc: String::new(), start: String::new() }
+        let none = String::new;
+        IrrigationOptions { follow: true, depth: "300".into(), radius: none(), arc: none(), start: none(), zone: none(), as_pipe: true }
     }
+}
+
+/// A list `width` points wide, labelled by `label`, of `names` with `now` picked: the name picked in it. An Options Bar's stays one
+/// row high, which a list as wide as its panel wouldn't.
+fn list(ui: &mut Ui, id: &str, label: egui::Id, width: f32, now: &str, names: &[String]) -> Option<String> {
+    let mut picked = None;
+    let r = egui::ComboBox::from_id_salt(id).selected_text(now).width(width).show_ui(ui, |ui| {
+        for n in names {
+            if ui.selectable_label(n == now, n).clicked() {
+                picked = Some(n.clone());
+            }
+        }
+    });
+    r.response.labelled_by(label);
+    picked
 }
 
 impl BimApp {
@@ -61,6 +84,202 @@ impl BimApp {
             self.sprinkler_button(ui);
             self.coverage_button(ui);
         });
+        panel(ui, msg!("Zones"), |ui| {
+            self.source_button(ui);
+            self.valve_button(ui);
+            self.irrigation_colors_button(ui);
+        });
+    }
+
+    /// Water Source: the pumps and the taps of the project, to place as components are.
+    fn source_button(&mut self, ui: &mut Ui) {
+        let tip = msg!(
+            "Water Source: a pump or a mains tap that feeds the irrigation, placed with the Component tool. Its Available Flow and Available Pressure, in Properties, are what the zones are checked against"
+        );
+        let r = big_button(ui, Icon::Equipment, "Water Source", false, tip);
+        let mut picked = None;
+        ribbon::choices(ui, &r, false, |ui| {
+            egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                for (family, ty) in self.types_of(zones::is_source) {
+                    if ui.button(format!("{family}: {ty}")).clicked() {
+                        picked = Some((family, ty));
+                    }
+                }
+            });
+        });
+        if let Some(picked) = picked {
+            self.set_tool(Tool::Component);
+            self.component = Some(picked);
+        }
+    }
+
+    /// The Valve tool, and under it each of the project's irrigation valves.
+    fn valve_button(&mut self, ui: &mut Ui) {
+        let tip = msg!(
+            "Irrigation Valve (VI): click an irrigation pipe to put a valve in it, or the ground for a valve box or a quick coupler. A zone valve's zone is what its water reaches; name it on the Options Bar"
+        );
+        let r = big_button(ui, Icon::Accessory, "Irrigation Valve", self.placing_valve(), tip);
+        let mut picked = None;
+        ribbon::choices(ui, &r, false, |ui| {
+            for family in self.valve_families() {
+                if ui.button(&family).clicked() {
+                    picked = Some(family);
+                }
+            }
+        });
+        if let Some(family) = picked {
+            self.place_valve(family);
+        }
+    }
+
+    /// Irrigation Colors: what the view on screen colours its irrigation by, and the legend of it.
+    fn irrigation_colors_button(&mut self, ui: &mut Ui) {
+        let tip = msg!(
+            "Irrigation Colors: draws this view's pipes, sprinklers and valves in a color for each zone, valve, size or step of flow, and places the legend that says which is which"
+        );
+        let view = self.annotation_view();
+        let now = view.and_then(|v| graphics_of(&self.session.model, v)).and_then(|g| g.irrigation_colors);
+        let r = ui.add_enabled_ui(view.is_some(), |ui| big_button(ui, Icon::Paint, "Irrigation Colors", now.is_some(), tip)).inner;
+        let r = r.on_disabled_hover_text(t("Open a plan first"));
+        let (mut picked, mut legend) = (None, false);
+        ribbon::choices(ui, &r, false, |ui| {
+            let by = |by: Option<By>| match by {
+                None => t("By System"),
+                Some(By::Zone) => t("By Zone"),
+                Some(By::Valve) => t("By Valve"),
+                Some(By::Size) => t("By Size"),
+                Some(By::Flow) => t("By Flow"),
+            };
+            for each in std::iter::once(None).chain(By::ALL.into_iter().map(Some)) {
+                if ui.selectable_label(now == each, by(each)).clicked() {
+                    picked = Some(each);
+                }
+            }
+            ui.separator();
+            let why = t("Color the irrigation first");
+            legend = ui.add_enabled(now.is_some(), egui::Button::new(t("Colors Legend"))).on_disabled_hover_text(why).clicked();
+        });
+        if let (Some(by), Some(view)) = (picked, view) {
+            self.run("graphics", json!({"view": view, "irrigation_colors": by}));
+        }
+        if legend {
+            self.set_tool(Tool::IrrigationLegend);
+        }
+    }
+
+    /// The Colors Legend's click: the legend, its top left there.
+    pub(crate) fn irrigation_legend_click(&mut self, view: Id, p: P2) {
+        self.tool = Tool::Modify;
+        if let Some(made) = self.run("legend", json!({"view": view, "at": [p.0, p.1], "kind": bimcraft_core::irrigation::colours::LEGEND}))
+        {
+            self.selection = made["id"].as_u64().into_iter().collect();
+        }
+    }
+
+    /// The families of irrigation valves, by name.
+    fn valve_families(&self) -> Vec<String> {
+        let valves = self.session.model.families.iter().filter(|(_, f)| f.category == Category::IrrigationValve);
+        valves.map(|(n, _)| n.clone()).collect()
+    }
+
+    /// Whether what the Component tool places is an irrigation valve.
+    pub(crate) fn placing_valve(&self) -> bool {
+        let valve = |f: &String| self.session.model.families.get(f).is_some_and(|f| f.category == Category::IrrigationValve);
+        self.tool == Tool::Component && self.placing().is_some_and(|(f, _)| valve(&f))
+    }
+
+    fn place_valve(&mut self, family: String) {
+        let Some(ty) = self.session.model.families.get(&family).and_then(|f| f.types.keys().next().cloned()) else { return };
+        self.set_tool(Tool::Component);
+        self.component = Some((family, ty));
+        self.site.irrigation.as_pipe = true;
+    }
+
+    /// The Valve tool: the valve placed last, else a zone valve.
+    pub(crate) fn start_valve(&mut self) {
+        let m = &self.session.model;
+        let is = |f: &str, kind: Option<&str>| {
+            m.families.get(f).is_some_and(|x| x.category == Category::IrrigationValve && (kind.is_none() || x.kind.as_deref() == kind))
+        };
+        let last = self.component.as_ref().map(|(f, _)| f.clone()).filter(|f| is(f, None));
+        let families = self.valve_families();
+        match last.or_else(|| families.iter().find(|f| is(f, Some("zone_valve"))).cloned()).or_else(|| families.first().cloned()) {
+            Some(family) => self.place_valve(family),
+            None => {
+                let text = t("The project has no irrigation valve family: load one first.").into();
+                self.status = Status { text, error: true, folders: Vec::new() };
+            }
+        }
+    }
+
+    /// The Options Bar while a valve is placed: which, its size, its zone and how deep its pipe lies where it goes on none.
+    pub(crate) fn valve_options(&mut self, ui: &mut Ui) {
+        let Some((family, ty)) = self.placing() else { return };
+        let Some(f) = self.session.model.families.get(&family) else { return };
+        let (zoned, through) = (f.kind.as_deref() == Some("zone_valve"), zones::goes_through(f));
+        let types: Vec<String> = f.types.keys().cloned().collect();
+        let families = self.valve_families();
+        let l = ui.label(t("Valve:"));
+        if let Some(n) = list(ui, "irrigation-valve", l.id, 170.0, &family, &families) {
+            self.place_valve(n);
+            return;
+        }
+        let as_pipe = t("As Its Pipe").to_string();
+        let now = if through && self.site.irrigation.as_pipe { as_pipe.clone() } else { ty };
+        let names: Vec<String> = through.then(|| as_pipe.clone()).into_iter().chain(types).collect();
+        let l = ui.label(t("Size:"));
+        if let Some(n) = list(ui, "irrigation-valve-size", l.id, 110.0, &now, &names) {
+            self.site.irrigation.as_pipe = n == as_pipe;
+            if n != as_pipe {
+                self.component = Some((family, n));
+            }
+        }
+        if zoned {
+            let l = ui.label(t("Zone:"));
+            ui.add(TextEdit::singleline(&mut self.site.irrigation.zone).desired_width(90.0))
+                .labelled_by(l.id)
+                .on_hover_text(t("What the zone it feeds is called. Blank names it by the valve"));
+        }
+        let hint = self.session.model.units.name();
+        let l = ui.label(t("Depth:"));
+        ui.add(TextEdit::singleline(&mut self.site.irrigation.depth).desired_width(56.0).hint_text(hint))
+            .labelled_by(l.id)
+            .on_hover_text(t("How deep its pipe lies. On a pipe, the pipe's own depth is taken"));
+    }
+
+    /// `component`'s `params` as `valve`'s, with what the Options Bar says. None, with the status saying so, where a box can't be
+    /// read.
+    pub(crate) fn valve_params(&mut self, params: Value) -> Option<Value> {
+        let family = params["family"].as_str().and_then(|f| self.session.model.families.get(f))?;
+        let (zoned, through) = (family.kind.as_deref() == Some("zone_valve"), zones::goes_through(family));
+        let o = &self.site.irrigation;
+        let mut out = json!({"family": params["family"], "at": params["at"], "angle": params["angle"]});
+        for key in ["level", "host"] {
+            if let Some(v) = params.get(key) {
+                out[key] = v.clone();
+            }
+        }
+        if !(through && o.as_pipe) {
+            out["type"] = params["type"].clone();
+        }
+        if zoned && !o.zone.trim().is_empty() {
+            out["zone"] = json!(o.zone.trim());
+        }
+        let text = o.depth.trim();
+        if !text.is_empty() {
+            let Some(d) = self.session.model.units.parse(text) else {
+                self.status = Status { text: tf("Depth: `{}` is not a length", &[text]), error: true, folders: Vec::new() };
+                return None;
+            };
+            out["depth"] = json!(d);
+        }
+        Some(out)
+    }
+
+    /// The project's types of the families `is` picks, by family.
+    fn types_of(&self, is: impl Fn(&bimcraft_core::family::Family) -> bool) -> Vec<(String, String)> {
+        let families = self.session.model.families.iter().filter(|(_, f)| is(f));
+        families.flat_map(|(n, f)| f.types.keys().map(move |ty| (n.clone(), ty.clone()))).collect()
     }
 
     /// The Sprinkler tool, and under it every sprinkler type of the project to place.
@@ -102,8 +321,7 @@ impl BimApp {
 
     /// The project's sprinkler types, by family.
     fn sprinkler_types(&self) -> Vec<(String, String)> {
-        let heads = self.session.model.families.iter().filter(|(_, f)| f.category == Category::IrrigationSprinkler);
-        heads.flat_map(|(n, f)| f.types.keys().map(move |ty| (n.clone(), ty.clone()))).collect()
+        self.types_of(|f| f.category == Category::IrrigationSprinkler)
     }
 
     /// Whether what the Component tool places is a sprinkler.

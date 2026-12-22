@@ -105,7 +105,9 @@ fn fingerprints() -> Vec<(String, String, u64, f64)> {
     // them.
     use crate::family::Category::{IrrigationSprinkler, IrrigationValve, Planting};
     let before = |name: &str, f: &Family| {
-        !matches!(f.category, Planting | IrrigationSprinkler | IrrigationValve) && f.routing.is_none() && name != "Swing Joint Riser"
+        !matches!(f.category, Planting | IrrigationSprinkler | IrrigationValve)
+            && f.routing.is_none()
+            && !["Swing Joint Riser", "Irrigation Pump", "Mains Tap"].contains(&name)
     };
     for (name, f) in crate::family::library(crate::language::Language::English).into_iter().filter(|(n, f)| before(n, f)) {
         for t in f.types.keys() {

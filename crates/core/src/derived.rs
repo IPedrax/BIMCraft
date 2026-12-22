@@ -704,6 +704,9 @@ pub struct Derived {
     /// The ports of its carriers ([`crate::routing::ports::Ports`]), with the token and version of the elements and the
     /// types and codes they were found with: what routing asks after every edit.
     ports: Mutex<Option<KeptPorts>>,
+    /// The irrigation's zones and what its pipes carry ([`crate::irrigation::zones::Water`]), with what they were found with: every
+    /// row of a pipes' schedule asks for them.
+    water: Mutex<Option<KeptWater>>,
     /// The ports of the model this was copied from, taken to bring up to date when this one's are first asked for.
     parent_ports: Mutex<Option<KeptPorts>>,
     /// The box round every solid ([`crate::model::Model::model_box`]), with what it was made of: making every solid again for it
@@ -794,6 +797,14 @@ type KeptGround = (Vec<(Id, crate::ids::Revision)>, Arc<crate::site::ground::Gro
 type KeptShafts = (u64, u64, Arc<Vec<ShaftReach>>);
 type KeptFlows = (u64, u64, HashMap<u64, Arc<crate::site::flow::Net>>);
 type KeptIndex = (u64, u64, crate::shared::Identity<crate::model::Types>, Arc<crate::walls::Index>);
+type KeptWater = (
+    u64,
+    u64,
+    crate::shared::Identity<crate::model::Types>,
+    crate::shared::Identity<crate::codes::Codes>,
+    crate::shared::Identity<Families>,
+    Arc<crate::irrigation::zones::Water>,
+);
 type KeptPorts = (
     u64,
     u64,
@@ -916,6 +927,34 @@ impl Derived {
         };
         *now = Some((token, version, types.identity(), Arc::clone(&made)));
         made
+    }
+
+    /// The irrigation of `elements` with `types`, `codes` and `families`, kept until any of them changes, or made by `make`.
+    pub(crate) fn irrigation(
+        &self,
+        elements: &Elements,
+        (types, codes, families): (
+            &crate::shared::Shared<crate::model::Types>,
+            &crate::shared::Shared<crate::codes::Codes>,
+            &crate::shared::Shared<Families>,
+        ),
+        make: impl FnOnce() -> Result<crate::irrigation::zones::Water, String>,
+    ) -> Result<Arc<crate::irrigation::zones::Water>, String> {
+        let (token, version) = elements.state();
+        if let Ok(now) = self.water.lock()
+            && let Some((t, v, ty, co, fa, water)) = now.as_ref()
+            && (*t, *v) == (token, version)
+            && ty.is_of(types)
+            && co.is_of(codes)
+            && fa.is_of(families)
+        {
+            return Ok(Arc::clone(water));
+        }
+        let made = Arc::new(make()?);
+        if let Ok(mut now) = self.water.lock() {
+            *now = Some((token, version, types.identity(), codes.identity(), families.identity(), Arc::clone(&made)));
+        }
+        Ok(made)
     }
 
     /// The ports of the carriers of `elements` with `types`, `codes` and `families` (whose connectors a fitting's ports
@@ -1169,6 +1208,9 @@ impl Derived {
         if let Ok(mut framing) = self.framing.lock() {
             *framing = None;
         }
+        if let Ok(mut water) = self.water.lock() {
+            *water = None;
+        }
     }
 
     /// The pieces of component shape `key` in its own axes, of families `families`: kept, or made by `make` and kept.
@@ -1372,6 +1414,7 @@ impl Clone for Derived {
     /// were cloned from the elements this lookup is of, as they were then.
     fn clone(&self) -> Derived {
         Derived {
+            water: Mutex::new(None),
             now: Mutex::new(None),
             parent: self.current(),
             shafts: Mutex::new(None),
