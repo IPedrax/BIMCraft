@@ -548,6 +548,8 @@ const UI_ACTIONS: &[(&str, &str, Category, ActionKind, &str)] = &[
     ("ui.edit.mirror", msg!("Mirror About Line"), Category::Edit, ActionKind::Tool, "Mirror About Line"),
     ("ui.edit.mirror_copy", msg!("Mirror a Copy"), Category::Edit, ActionKind::Tool, "Mirror a Copy"),
     ("ui.edit.element_settings", msg!("Element Settings"), Category::Edit, ActionKind::Dialog, "Element Settings"),
+    #[cfg(model_provider)]
+    (WALL_FACE, crate::PROVIDER_TITLE, Category::View, ActionKind::Immediate, crate::PROVIDER_TITLE),
     ("ui.view.home", "Home", Category::View, ActionKind::Immediate, "Home"),
     ("ui.view.zoom_fit", "Zoom to Fit", Category::View, ActionKind::Immediate, "Zoom to Fit"),
     ("ui.view.thin_lines", "Thin Lines", Category::View, ActionKind::Immediate, "Thin Lines"),
@@ -590,9 +592,13 @@ const UI_ACTIONS: &[(&str, &str, Category, ActionKind, &str)] = &[
     ("ui.snap.reset", "Turn Snap Override Off", Category::Snaps, ActionKind::Immediate, "Turn Snap Override Off"),
 ];
 
+const WALL_FACE: &str = "ui.view.wall_face";
+
 /// The chords the BIMCraft profile starts with. The two-letter sequences come from the desktop's
 /// own table and the commands' aliases.
 const DEFAULT_CHORDS: &[(&str, &[&str])] = &[
+    #[cfg(model_provider)]
+    (WALL_FACE, &["F4"]),
     ("cmd.save", &["Ctrl+S"]),
     ("ui.file.save_as", &["Ctrl+Shift+S"]),
     ("cmd.open", &["Ctrl+O"]),
@@ -1712,7 +1718,7 @@ impl Shortcuts {
     pub fn defaults(profile: Profile) -> Shortcuts {
         let chords: &[(&str, &[&str])] = match profile {
             Profile::BimCraft | Profile::Archicad => DEFAULT_CHORDS,
-            Profile::Revit => &DEFAULT_CHORDS[..10],
+            Profile::Revit => &DEFAULT_CHORDS[..10 + cfg!(model_provider) as usize],
             Profile::Empty | Profile::Custom => &[],
         };
         let mut s = Shortcuts {
@@ -1953,6 +1959,7 @@ impl Shortcuts {
                 .iter()
                 .filter(|(_, keys)| !keys.is_empty())
                 .map(|(id, keys)| (id.to_string(), keys.iter().map(|b| display_binding(*b)).collect()))
+                .chain((cfg!(model_provider) && self.bindings(WALL_FACE).is_empty()).then(|| (WALL_FACE.to_owned(), Vec::new())))
                 .collect(),
             active_preset: None,
             presets: Vec::new(),
@@ -1977,6 +1984,13 @@ impl Shortcuts {
                 }
                 let _ = s.add_binding(action, b, false);
             }
+        }
+        // Old profiles predate this command. An explicit empty binding means the user removed it.
+        if cfg!(model_provider)
+            && !matches!(config.profile, Profile::Custom | Profile::Empty)
+            && !config.bindings.iter().any(|(id, _)| id == WALL_FACE)
+        {
+            let _ = s.add_binding(WALL_FACE, Binding::Chord(KeyChord::new(Key::F4, false, false, false, false)), false);
         }
         s
     }
@@ -2007,7 +2021,7 @@ pub fn defaults_for_action(profile: Profile, id: &str) -> Vec<Binding> {
     let chord_sets: &[&[(&str, &[&str])]] = match profile {
         Profile::BimCraft => &[DEFAULT_CHORDS],
         Profile::Archicad => &[],
-        Profile::Revit => &[&DEFAULT_CHORDS[..10]],
+        Profile::Revit => &[&DEFAULT_CHORDS[..10 + cfg!(model_provider) as usize]],
         Profile::Empty | Profile::Custom => &[],
     };
     for set in chord_sets {
@@ -3014,6 +3028,8 @@ impl BimApp {
         match action {
             "Modify" => self.set_tool(Tool::Modify),
             "3D View" => self.open_3d(None),
+            #[cfg(model_provider)]
+            crate::PROVIDER_TITLE => self.provider_view(),
             "Wall" => self.set_tool(Tool::Wall(Vec::new())),
             "Door" => self.set_tool(Tool::Door),
             "Window" => self.set_tool(Tool::Window),
@@ -4229,6 +4245,21 @@ mod tests {
         s.add_binding(&copy_id, parse_binding("Ctrl+D").unwrap(), true).unwrap();
         assert_eq!(s.bindings(&move_id).len(), 1);
         assert_eq!(s.binding_owner(parse_binding("Ctrl+D").unwrap()), Some(&copy_id));
+    }
+
+    #[cfg(model_provider)]
+    #[test]
+    fn wall_face_migrates_an_unused_f4_and_respects_assigned_or_removed_bindings() {
+        let f4 = parse_binding("F4").unwrap();
+        let mut old = Config::defaults(Profile::BimCraft);
+        old.bindings.retain(|(id, _)| id != WALL_FACE);
+        let mut keys = Shortcuts::from_config(&old);
+        assert_eq!(keys.bindings(WALL_FACE), &[f4]);
+        keys.remove_binding(WALL_FACE, f4);
+        let saved = Config::from_json(&keys.to_config().to_json(), &old);
+        assert!(Shortcuts::from_config(&saved).bindings(WALL_FACE).is_empty());
+        old.bindings.push(("ui.view.home".into(), vec!["F4".into()]));
+        assert!(Shortcuts::from_config(&old).bindings(WALL_FACE).is_empty());
     }
 
     #[test]

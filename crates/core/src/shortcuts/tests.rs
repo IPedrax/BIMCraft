@@ -7,7 +7,7 @@ fn a_code_is_two_letters_or_digits_and_every_label_is_named() {
         assert!(code.len() == 2 && code.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()), "{code}");
         assert!(!label.is_empty(), "{code}");
     }
-    for c in ALL {
+    for c in engine::commands() {
         for alias in c.aliases {
             assert!(alias.len() == 2 && alias.chars().all(|c| c.is_ascii_alphanumeric()), "{} has {alias}", c.id);
         }
@@ -23,7 +23,7 @@ fn a_code_names_one_action_and_the_first_claimant_has_it() {
     seen.dedup();
     assert_eq!(seen.len(), n, "a code is in the table once");
     // Every alias of every command is a code of the table: the command that comes first has it when two share one.
-    for c in ALL {
+    for c in engine::commands() {
         for alias in c.aliases {
             assert!(target(alias).is_some(), "{alias} of {} is a shortcut", c.id);
         }

@@ -553,3 +553,6 @@ fn the_python_dialog_sets_an_editor_and_offers_the_skill_for_agents() {
     press(&mut h, "OK");
     assert_eq!(store.setting("editor").as_deref(), Some("kate"));
 }
+
+#[cfg(model_provider)]
+include!(concat!(env!("BIMCRAFT_PROVIDER_ROOT"), "/tests_pyaddins.rs"));

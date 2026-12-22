@@ -28,6 +28,8 @@ use crate::model::{Element, Function, Guid, Id, MAX_COORD, Model, TOL, Wall};
 use crate::walls::{self, Axis, Plane, Prism};
 
 pub mod edit;
+#[cfg(model_provider)]
+include!(concat!(env!("BIMCRAFT_PROVIDER_ROOT"), "/model.rs"));
 pub mod floor;
 pub mod roof;
 pub mod tags;
@@ -110,8 +112,12 @@ impl Header {
 /// A framing type: how a wall is framed (all mm). Every field has its default, so a type named alone is 2x4 framing 16
 /// inches on centre for a bearing wall.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields, default)]
+#[cfg_attr(not(model_provider), serde(deny_unknown_fields))]
+#[serde(default)]
 pub struct FramingType {
+    #[cfg(model_provider)]
+    #[serde(flatten)]
+    pub provider: RuleData,
     /// The grid's stud centres apart: 406.4 (16"), 609.6 (24").
     pub spacing: f64,
     pub layout: Layout,
@@ -177,6 +183,8 @@ pub struct FramingType {
 impl Default for FramingType {
     fn default() -> Self {
         FramingType {
+            #[cfg(model_provider)]
+            provider: Default::default(),
             spacing: 406.4,
             layout: Layout::Start,
             thickness: 38.0,
@@ -865,6 +873,9 @@ fn end(m: &Model, id: Id, w: &Wall, k: usize, across: [f64; 2], at_end: bool) ->
         if !tee && square {
             if let [x, y] = crossings(o, &band, mid)[..] {
                 let (near, far) = near_far(x, y);
+                #[cfg(model_provider)]
+                let through = provider::through(m, id, w, *other, o).unwrap_or_else(|| m.guid(id) < m.guid(*other));
+                #[cfg(not(model_provider))]
                 let through = m.guid(id) < m.guid(*other);
                 return if through {
                     End { at: far, through, inside: Some(near), lap: if lap { near } else { far } }
@@ -949,6 +960,8 @@ pub(crate) fn wall_with_openings(m: &Model, id: Id, include: impl Fn(&Element) -
         && let Some((_, layer)) = structure(m, w)
     {
         edit::apply(f, &w.framing_edits, layer);
+        #[cfg(model_provider)]
+        provider::finish_wall(f, &w.framing_edits);
     }
     Ok(f)
 }
@@ -1282,8 +1295,16 @@ fn layout(m: &Model, id: Id, include: impl Fn(&Element) -> bool) -> Result<Optio
 
     // Backing each side of a wall that butts into this one's side; the grid stands no stud between the two.
     let mut backed: Vec<[f64; 2]> = Vec::new();
+    #[cfg(model_provider)]
+    if provider::layout(t) {
+        provider::backing(m, id, w, t, across, [a, b], &roughs, &floor, &ceiling, members, &mut full, &mut taken, &mut backed, warnings);
+    }
     if t.tee == Tee::Studs {
         for (other, [p0, p1], _) in tees(m, id, w, mid) {
+            #[cfg(model_provider)]
+            if provider::layout(t) && m.wall(other).is_some_and(|peer| provider::joint(m, w, peer)) {
+                continue;
+            }
             let mut any = false;
             for (j, c) in [(0, p0 - th / 2.0), (1, p1 + th / 2.0)] {
                 let inside = c >= a + th / 2.0 - EPS && c <= b - th / 2.0 + EPS;
@@ -1314,6 +1335,10 @@ fn layout(m: &Model, id: Id, include: impl Fn(&Element) -> bool) -> Result<Optio
     };
     let mut grid: Vec<(i64, f64)> = stations.filter(|(_, c)| *c >= a + th / 2.0 - EPS && *c <= b - th / 2.0 + EPS).collect();
     grid.sort_by(|x, y| x.1.total_cmp(&y.1));
+    #[cfg(model_provider)]
+    let (placed, reserved) =
+        provider::positions(w, section, across, [a, b], &roughs, &between_backing, &floor, &ceiling, members, &mut full, warnings);
+
     for (i, c) in grid {
         if let Some(FramedOpening { rough: r, header, flat: [top_flat, bottom_flat], .. }) =
             framed.iter().find(|o| c > o.span[0] - th / 2.0 && c < o.span[1] + th / 2.0)
@@ -1337,6 +1362,10 @@ fn layout(m: &Model, id: Id, include: impl Fn(&Element) -> bool) -> Result<Optio
             }
             continue;
         }
+        #[cfg(model_provider)]
+        if placed.contains_key(&i) || reserved.iter().any(|s| c + th / 2.0 > s[0] + EPS && c - th / 2.0 < s[1] - EPS) {
+            continue;
+        }
         if !in_rough(c) && !between_backing(c) && clear(&taken, c) {
             stud(members, &mut full, &mut taken, format!("stud/{i}"), c);
         }
@@ -1347,8 +1376,20 @@ fn layout(m: &Model, id: Id, include: impl Fn(&Element) -> bool) -> Result<Optio
     for (row, h) in t.blocking.iter().enumerate() {
         let (z0, z1) = (own_base + h - th / 2.0, own_base + h + th / 2.0);
         for pair in full.windows(2) {
-            let [(l, key), (r, _)] = pair else { continue };
-            let (s0, s1) = (l + th / 2.0, r - th / 2.0);
+            let [(l, key), (r, next)] = pair else { continue };
+            #[cfg(not(model_provider))]
+            let half = |_: &str| th / 2.0;
+            #[cfg(model_provider)]
+            let half = |key: &str| {
+                if provider::layout(t) && provider::backing_width(key) {
+                    members.iter().find(|m| m.key == key).map_or(th / 2.0, |m| (m.s[1] - m.s[0]) / 2.0)
+                } else if let Some((e, _)) = edit::provider_station_index(key).and_then(|i| placed.get(&i)) {
+                    e.section.unwrap_or(section)[0] * f64::from(e.plies.unwrap_or(1)) / 2.0
+                } else {
+                    th / 2.0
+                }
+            };
+            let (s0, s1) = (l + half(key), r - half(next));
             // None in a bay narrower than a stud is thick: a sliver no one could nail.
             if s1 - s0 < th - EPS || roughs.iter().any(|o| s0 < o.right && s1 > o.left) {
                 continue;
@@ -1407,6 +1448,10 @@ fn layout(m: &Model, id: Id, include: impl Fn(&Element) -> bool) -> Result<Optio
         }
     }
     members.splice(0..0, spliced_plates);
+    #[cfg(model_provider)]
+    if provider::layout(t) {
+        provider::decompose(&mut out);
+    }
     Ok(Some(out))
 }
 
@@ -1551,11 +1596,15 @@ pub fn preset(m: &Model, name: &str) -> Option<FramingType> {
         DEFAULT_TYPE => Some(FramingType::american(pine)),
         EXTERIOR_TYPE => Some(FramingType::exterior(pine)),
         EUROPEAN_TYPE => Some(FramingType::european(pine)),
+        #[cfg(model_provider)]
+        _ => provider::preset(name, pine),
+        #[cfg(not(model_provider))]
         _ => None,
     }
 }
 
 /// The names of the framing types a new project starts with.
+#[cfg(not(model_provider))]
 pub const PRESETS: [&str; 3] = [DEFAULT_TYPE, EXTERIOR_TYPE, EUROPEAN_TYPE];
 
 /// `frame`: walls (their types: every wall of each), floors and roofs given a framing type, the project's default one (made, if it has none) unless `type`
@@ -1668,7 +1717,15 @@ pub(crate) fn unframe(s: &mut Session, p: &Value) -> Result<Value, String> {
 /// `framing`: a framed host's members and its cut list.
 pub(crate) fn query(s: &mut Session, p: &Value) -> Result<Value, String> {
     let c = "framing";
-    crate::commands::only(c, p, &["id"])?;
+    #[cfg(model_provider)]
+    crate::commands::only(c, p, &["id", "include_plies", "production"])?;
+    #[cfg(not(model_provider))]
+    crate::commands::only(c, p, &["id", "include_plies"])?;
+    let include_plies = match p.get("include_plies") {
+        None => false,
+        Some(Value::Bool(value)) => *value,
+        Some(_) => return Err(bad(c, "`include_plies` must be a boolean")),
+    };
     let m = &s.model;
     let ids = hosts_of(c, m, p)?;
     let [id] = ids[..] else { return Err(bad(c, "`id`, one wall, floor or roof, is required")) };
@@ -1684,6 +1741,27 @@ pub(crate) fn query(s: &mut Session, p: &Value) -> Result<Value, String> {
         "origin": [f.origin.0, f.origin.1], "x_axis": [f.x_axis.0, f.x_axis.1], "depth_axis": [f.depth_axis().0, f.depth_axis().1],
         "members": f.members.iter().map(|m| member_json(&f, m)).collect::<Vec<_>>(), "cut_list": cuts, "warnings": f.warnings,
     });
+    if include_plies {
+        // Use the same physical pieces as the views. A ply has no element identity of its own.
+        let mut pieces = Vec::new();
+        for member in &f.members {
+            for (index, ply) in edit::plies(member).into_iter().enumerate() {
+                let mut row = member_json(&f, &ply);
+                row["ply"] = json!(index);
+                row["corners"] = json!(edit::corners(&f, &ply).map(|p| p.map(mm)));
+                pieces.push(row);
+            }
+        }
+        out["pieces"] = Value::Array(pieces);
+    }
+    #[cfg(model_provider)]
+    if let Some(value) = p.get("production") {
+        match value.as_bool() {
+            Some(true) => out["production"] = provider::report(m, id, &f)?,
+            Some(false) => {}
+            None => return Err(bad(c, "production must be a boolean")),
+        }
+    }
     if let Some(edits) = edit::edits_of(m, id).filter(|e| !e.is_empty()) {
         out["edits"] = serde_json::to_value(edits).unwrap_or(Value::Null);
     }

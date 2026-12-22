@@ -135,6 +135,8 @@ One line per module: what it owns. Read its file and the named write-ups in `doc
 
 Plugins: [notes](crates/plugin/CLAUDE.md), [sdk](crates/plugin-sdk/CLAUDE.md), [area](docs/areas/plugins.md), one `unsafe`.
 
+[Model extension points](docs/areas/model-providers.md), including build-time providers.
+
 PyAddins, the user's scripts: [notes](crates/pyaddins/CLAUDE.md), [area](docs/areas/pyaddins.md); no project code.
 
 `crates/ui-egui` (`bimcraft-ui-egui`, a thin shell over the core; notes: [crates/ui-egui/CLAUDE.md](crates/ui-egui/CLAUDE.md); areas: [the desktop](docs/areas/desktop.md), [shortcuts](docs/areas/shortcuts.md)):

@@ -2973,7 +2973,8 @@ impl BimApp {
                 self.selection = vec![id];
             }
         } else if let Some((id, list)) = members {
-            self.framing_member = crate::framing_members::next_member(self.framing_member.as_ref(), id, &list);
+            self.framing_member =
+                self.pyaddins.pick_member(self.framing_member.as_ref(), id, &list, face || ui.input(|i| i.modifiers.shift));
             if self.framing_member.is_some() {
                 self.selection = vec![id];
             }
@@ -3543,7 +3544,10 @@ impl BimApp {
                 let list = crate::framing_members::in_plan(&model, id, q, cut, f64::from(PICK) / view.scale);
                 crate::framing_members::next_member(self.framing_member.as_ref(), id, &list)
             });
-        for (member, picked) in [(self.framing_aim.clone(), false), (self.framing_member.clone(), true)] {
+        for (member, picked) in [(self.framing_aim.clone(), false), (self.framing_member.clone(), true)]
+            .into_iter()
+            .chain(self.pyaddins.other_members(&self.framing_member).map(|p| (Some(p), true)))
+        {
             if let Some((id, k)) = member
                 && let Some(ring) = crate::framing_members::plan_ring(&model, id, &k, cut)
             {
@@ -6052,6 +6056,12 @@ impl BimApp {
         }
         let copy = matches!(self.tool, Tool::Copy(_));
         let again = if copy { Tool::Copy(Some(from)) } else { Tool::Move(Some(from)) };
+        #[cfg(model_provider)]
+        if !copy && self.framing_member.is_some() {
+            self.tool = again;
+            self.move_framing_member(to - from);
+            return;
+        }
         if from.dist(to) <= TOL {
             self.tool = again;
             return;
@@ -6090,7 +6100,13 @@ impl BimApp {
         // numbers were for this point, so Enter takes them.
         let (len, ang) = (self.typed_texts().0.to_string(), self.typed_texts().1.to_string());
         let points = self.points().cloned().unwrap_or_default();
-        let end = self.typed_end(&points, at);
+        let mut end = self.typed_end(&points, at);
+        if let Tool::Move(Some(base)) = self.tool
+            && let Some(axis) = self.member_move_axis()
+            && let Some(distance) = self.session.model.units.parse(&len)
+        {
+            end = base + axis * (distance * (at - base).dot(axis).signum());
+        }
         self.clear_typed();
         if !len.is_empty() && self.session.model.units.parse(&len).is_none_or(|l| !(l.is_finite() && l > 0.0 && l <= MAX_COORD)) {
             self.status = Status { text: tf("`{}` is not a length", &[&len]), error: true, folders: Vec::new() };
@@ -8373,7 +8389,18 @@ impl BimApp {
             self.shape_dimensions(sc, chain, next);
             return;
         }
-        if let Tool::Move(Some(base)) | Tool::Copy(Some(base)) = &self.tool {
+        if let Tool::Move(Some(base)) = self.tool
+            && let Some((id, key)) = &self.framing_member
+            && let Some(axis) = self.member_move_axis()
+        {
+            let delta = axis * (next - base).dot(axis);
+            if let Some((frame, x)) = crate::framing_members::member(&self.session.model, *id, key) {
+                let [a, b] = x.s;
+                let [l, r] = x.across;
+                let ring = [(a, l), (a, r), (b, r), (b, l)].map(|(s, t)| sc.screen(frame.at(s, t) + delta));
+                crate::framing_members::mark_ring(sc.p, ring.to_vec(), true);
+            }
+        } else if let Tool::Move(Some(base)) | Tool::Copy(Some(base)) = &self.tool {
             let delta = sc.screen(next) - sc.screen(*base);
             ghost(&|pt| pt + delta);
         }

@@ -24,6 +24,8 @@ pub(crate) fn pitch_hint(units: bimcraft_core::units::Units) -> &'static str {
 fn name_at(line: &[Pos2; 2]) -> Pos2 {
     line[0].lerp(line[1], 0.5) + vec2(0.0, -12.0)
 }
+#[cfg(model_provider)]
+include!(concat!(env!("BIMCRAFT_PROVIDER_ROOT"), "/planes.rs"));
 
 struct Edge {
     rings: Vec<Vec<[f64; 3]>>,
@@ -42,6 +44,8 @@ pub(crate) struct RoofEdgeEdit {
     plates: Vec<f64>,
     plates_before: Vec<f64>,
     error: Option<String>,
+    #[cfg(model_provider)]
+    provider: PlaneState,
 }
 
 impl RoofEdgeEdit {
@@ -70,6 +74,8 @@ impl RoofEdgeEdit {
         let mut plates = r.plate_offsets.clone();
         plates.resize(r.edges().count(), 0.0);
         let default = r.slope;
+        #[cfg(model_provider)]
+        let provider = plane_state(&before, r, &slopes, &mut edges)?;
         Ok(Self {
             before,
             id,
@@ -81,6 +87,8 @@ impl RoofEdgeEdit {
             plates,
             default,
             error: None,
+            #[cfg(model_provider)]
+            provider,
         })
     }
 
@@ -101,15 +109,23 @@ impl RoofEdgeEdit {
         if let Some((i, _)) = named {
             return Some(*i);
         }
-        self.edges
+        let rim = self
+            .edges
             .iter()
             .flat_map(|(i, edge)| edge.eaves.iter().map(|line| (*i, crate::sketch3d::to_segment(at, project(line[0]), project(line[1])))))
             .filter(|(_, distance)| *distance <= crate::canvas::PICK)
             .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(i, _)| i)
+            .map(|(i, _)| i);
+        #[cfg(model_provider)]
+        if rim.is_none() && self.has_plane_tools() {
+            return self.plane_hit(at, project);
+        }
+        rim
     }
 
     pub(crate) fn paint(&self, p: &Painter, project: impl Fn([f64; 3]) -> Pos2, hover: Option<Pos2>) {
+        #[cfg(model_provider)]
+        self.plane_prepare(p);
         let aimed = hover.and_then(|at| self.hit(at, &project));
         let ink = canvas_pal();
         for (i, edge) in &self.edges {
@@ -134,6 +150,9 @@ impl RoofEdgeEdit {
             }
             if let Some(line) = edge.eaves.first() {
                 let at = name_at(&line.map(&project));
+                #[cfg(model_provider)]
+                let label = self.plane_label(i);
+                #[cfg(not(model_provider))]
                 let label = tf("Edge {}", &[&(i + 1).to_string()]);
                 let font = FontId::proportional(13.0);
                 let galley = p.layout_no_wrap(label.clone(), font.clone(), color);
@@ -142,6 +161,8 @@ impl RoofEdgeEdit {
                 p.text(at, Align2::CENTER_CENTER, label, font, color);
             }
         }
+        #[cfg(model_provider)]
+        self.plane_preview(p, project);
     }
 }
 
@@ -153,8 +174,19 @@ impl BimApp {
         if r.extrusion.is_some() || r.slope == 0.0 || self.sketch.is_some() {
             return false;
         }
-        ui.label(t("Whole roof selected"));
-        if !ui.button(t("Edit roof pitches")).clicked() {
+        #[cfg(model_provider)]
+        if self.framing_member.is_some() {
+            return false;
+        }
+        let standard = |ui: &mut Ui| {
+            ui.label(t("Whole roof selected"));
+            ui.button(t("Edit roof pitches"))
+        };
+        #[cfg(model_provider)]
+        let launch = if r.params.contains_key(PLANE_FIELD) { ui.button(PLANE_EDIT) } else { standard(ui) };
+        #[cfg(not(model_provider))]
+        let launch = standard(ui);
+        if !launch.clicked() {
             return false;
         }
         match RoofEdgeEdit::new(Arc::clone(&self.session.model), id) {
@@ -223,14 +255,26 @@ impl BimApp {
     pub(crate) fn roof_edge_properties(&mut self, ui: &mut Ui) {
         self.check_roof_edge_edit();
         let Some(mut edit) = self.roof_edge_edit.take() else { return };
-        ui.heading(tf("Roof edges: {} selected", &[&edit.picked.len().to_string()]));
-        ui.label(t("Click an eave to select its outlined plane. Ctrl/Command-click toggles edges; Shift-click removes."));
+        #[cfg(model_provider)]
+        let custom = edit.has_plane_tools();
+        #[cfg(not(model_provider))]
+        let custom = false;
+        #[cfg(model_provider)]
+        if custom {
+            edit.plane_controls(ui);
+        }
+        if !custom {
+            ui.heading(tf("Roof edges: {} selected", &[&edit.picked.len().to_string()]));
+            ui.label(t("Click an eave to select its outlined plane. Ctrl/Command-click toggles edges; Shift-click removes."));
+        }
         ui.separator();
         let model = Arc::clone(&edit.before);
         let mut row = None;
         // The fields and the buttons hold their places over the table, whatever is picked and however many edges it lists.
         {
             let none = edit.picked.is_empty();
+            #[cfg(model_provider)]
+            let none = none || (custom && !edit.can_pitch());
             let effective = |i: &usize| edit.slopes.get(*i).copied().filter(|s| *s > 0.0).unwrap_or(edit.default);
             let first = edit.picked.first().map(effective).unwrap_or(edit.default);
             let mixed = edit.picked.iter().any(|i| (effective(i) - first).abs() > 1e-9);
@@ -256,7 +300,10 @@ impl BimApp {
                 if none {
                     ui.disable();
                 }
-                let label = ui.label(t("Selected pitch"));
+                let label = t("Selected pitch");
+                #[cfg(model_provider)]
+                let label = if custom { PLANE_PITCH } else { label };
+                let label = ui.label(label);
                 typed = self.field(ui, edit.id, "roof-edge-pitch", current, label.id, t("Degrees, 6:12 or 50%"));
                 ui.end_row();
                 let label = ui.label(t("Selected plate offset"));
@@ -290,8 +337,17 @@ impl BimApp {
                     None => edit.error = Some(t("Enter degrees from 0 to 75, or a positive pitch such as 6:12 or 50%.").into()),
                 }
             }
+            #[cfg(model_provider)]
+            if custom {
+                ui.small(PLANE_HELP);
+            }
         }
         let pending = edit.pending();
+        #[cfg(model_provider)]
+        if custom {
+            self.plane_apply(ui, edit, &pending);
+            return;
+        }
         if !pending.is_empty() {
             let edges = pending.iter().map(|i| (i + 1).to_string()).collect::<Vec<_>>().join(", ");
             ui.label(tf("Pending pitch edits: edges {}", &[&edges]));

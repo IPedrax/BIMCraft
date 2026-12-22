@@ -769,6 +769,8 @@ pub struct Derived {
     /// shared by the model's copies, as the shapes are, so a sweep's every piece, end and extent, and every redraw, reads its
     /// profile once.
     profiles: Arc<Mutex<KeptProfiles>>,
+    #[cfg(model_provider)]
+    pub(crate) provider: ProviderCache,
 }
 
 /// A shaped top's triangulation in plan, or why it has none, shared by whoever asks.
@@ -824,6 +826,9 @@ type KeptBox = (
     crate::shared::Identity<BTreeMap<String, crate::model::Material>>,
     Option<([f64; 3], [f64; 3])>,
 );
+
+#[cfg(model_provider)]
+include!(concat!(env!("BIMCRAFT_PROVIDER_ROOT"), "/cache.rs"));
 
 type KeptShafts = (u64, u64, Arc<Vec<ShaftReach>>);
 type KeptFlows = (u64, u64, HashMap<u64, Arc<crate::site::flow::Net>>);
@@ -1293,6 +1298,8 @@ impl Derived {
         if let Ok(mut looks) = self.looks.lock() {
             looks.clear();
         }
+        #[cfg(model_provider)]
+        self.provider.forget();
         if let Ok(mut framing) = self.framing.lock() {
             *framing = None;
         }
@@ -1506,6 +1513,8 @@ impl Clone for Derived {
             roof_bounds: Mutex::new(None),
             wall_heights: Mutex::new(None),
             profiles: Arc::clone(&self.profiles),
+            #[cfg(model_provider)]
+            provider: Default::default(),
         }
     }
 }

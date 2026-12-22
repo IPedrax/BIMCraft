@@ -262,6 +262,10 @@ impl BimApp {
                         match (self.facing_now(), self.orbit.base3) {
                             (Some(_), Some(b)) => {
                                 let by = [q[0] - b[0], q[1] - b[1], q[2] - b[2]].map(|v| v.round() + 0.0);
+                                #[cfg(model_provider)]
+                                if !copy && self.move_framing_member(P2(by[0], by[1])) {
+                                    return;
+                                }
                                 if by.iter().all(|v| v.abs() <= TOL) {
                                     return;
                                 }

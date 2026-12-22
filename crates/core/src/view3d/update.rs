@@ -224,6 +224,8 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
     let mut made: HashMap<Id, K::Of> = HashMap::new();
     // What is to be made next: what the edit touched, then what touches what came out otherwise.
     let mut pending: BTreeSet<Id> = changed.clone();
+    #[cfg(model_provider)]
+    provider_invalidations(before, after, &changed, &mut pending);
     // What came out otherwise in the round before, whose pointers either way are made in this one.
     let mut moved: Vec<Id> = Vec::new();
     for _ in 0..ROUNDS {
@@ -1213,3 +1215,6 @@ fn update_speed() {
         scene = up;
     }
 }
+
+#[cfg(model_provider)]
+include!(concat!(env!("BIMCRAFT_PROVIDER_ROOT"), "/dependencies.rs"));

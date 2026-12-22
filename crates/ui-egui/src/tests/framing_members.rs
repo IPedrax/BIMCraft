@@ -374,3 +374,5 @@ fn a_framing_types_size_species_grade_and_each_headers_size_are_typed_in_type_pr
     assert_eq!(h.state().session.model.types.framing[name].species, None, "{}", h.state().status.text);
     assert_eq!(h.state().session.model.types.framing[name].grade.as_deref(), Some("No.2"));
 }
+#[cfg(model_provider)]
+include!(concat!(env!("BIMCRAFT_PROVIDER_ROOT"), "/tests_framing_members.rs"));

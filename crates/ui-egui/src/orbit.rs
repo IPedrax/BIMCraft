@@ -3049,6 +3049,8 @@ impl BimApp {
         let cycling = modify && sketch_z.is_none() && self.roof_edge_edit.is_none() && !picking && !self.passive;
         let pending = o.pending_tab.take().filter(|(at, _)| Some(*at) == hover);
         let reverse = pending.map_or(back || shift, |(_, reverse)| reverse);
+        // Shift+Tab adds the member the cycle stops on to those picked, where a provider takes more than one.
+        let add_member = reverse;
         let mut tabbed = (hooked || back || tab || pending.is_some()) && !self.passive && hover.is_some();
         let current_picker = if let (Some(mesh), Some(_)) = (&mesh, &self.card.gpu) {
             match &o.picker {
@@ -3137,7 +3139,7 @@ impl BimApp {
             let list = crate::framing_members::on_ray(&model, id, cam.point_at(px(at), 0.0), cam.point_at(px(at), 1000.0));
             if !list.is_empty() {
                 member_tabbed = true;
-                self.framing_member = crate::framing_members::next_member(self.framing_member.as_ref(), id, &list);
+                self.framing_member = self.pyaddins.pick_member(self.framing_member.as_ref(), id, &list, add_member);
                 finished_parts = self.framing_member.is_none();
                 if self.framing_member.is_some() {
                     self.selection = vec![id];
@@ -3488,7 +3490,10 @@ impl BimApp {
                 let list = crate::framing_members::on_ray(&model, id, cam.point_at(px(at), 0.0), cam.point_at(px(at), 1000.0));
                 crate::framing_members::next_member(self.framing_member.as_ref(), id, &list)
             });
-        for (member, picked) in [(self.framing_aim.clone(), false), (self.framing_member.clone(), true)] {
+        for (member, picked) in [(self.framing_aim.clone(), false), (self.framing_member.clone(), true)]
+            .into_iter()
+            .chain(self.pyaddins.other_members(&self.framing_member).map(|p| (Some(p), true)))
+        {
             if let Some((id, k)) = member {
                 let edges: Vec<[egui::Pos2; 2]> =
                     crate::framing_members::edges(&model, id, &k).into_iter().map(|[a, b]| [screen(a), screen(b)]).collect();
