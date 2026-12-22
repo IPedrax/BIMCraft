@@ -7,7 +7,8 @@ is in the root `CLAUDE.md`; the write-ups by area are in `docs/areas/`, which th
 ## Where a change goes
 
 - **A feature is a command** (a new one, or a parameter of one): an id after Revit's tool name, a Revit-style shortcut, a params doc
-  written for agents, a JSON `run`, in `commands.rs` (`ALL`). Its test drives it through `Session::execute`, as the CLI, scripts
+  written for agents, a JSON `run`, in `commands.rs` (`ALL`), beside which are its search and
+  evals (`catalog/`), field tables (`schema.rs`) and `capabilities.rs`. Its test drives it through `Session::execute`, as the CLI, scripts
   and MCP do. A command that makes an element returns what it made; one that changes the project goes through `Session::model_mut`.
 - **A rule on the model** is a check in `Model::check` (`model.rs`), with an error that says what to fix. The engine rolls back
   when it fails, so a command never needs its own undo. Several commands that are one action go in `Session::transaction`: all or

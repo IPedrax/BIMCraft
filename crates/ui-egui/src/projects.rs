@@ -317,6 +317,7 @@ impl BimApp {
                         let name = if m.level(key).is_some() { m.ceiling_view_name(key) } else { m.view_name(key) };
                         tf("Ceiling Plan: {}", &[name.unwrap_or("Ceiling Plan")])
                     }
+                    Sheet::Drafting(key) => m.view_name(key).map_or_else(|| "Drafting View".into(), String::from),
                     Sheet::View3D => p.active_3d.and_then(|id| m.view_name(id).map(String::from)).unwrap_or_else(|| "{3D}".into()),
                     Sheet::Section(id) => m.view_name(id).map_or_else(|| "Section".into(), String::from),
                     Sheet::Paper(id) => m.sheet(id).map_or_else(|| "Sheet".into(), |s| format!("{} - {}", s.number, s.name)),

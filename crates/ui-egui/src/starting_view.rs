@@ -44,7 +44,8 @@ impl BimApp {
             Pick::View(Sheet::Paper(id)) => drawn_params(&self.canvas, "sheet", id),
             Pick::View(Sheet::Table(id)) => drawn_params(&self.canvas, "table", id),
             Pick::View(Sheet::Schedule(cat)) => json!({"kind": "schedule", "category": cat}),
-            Pick::View(Sheet::Family(..) | Sheet::View3D) => return,
+            // A family editor's view and a drafting view can't be a starting view.
+            Pick::View(Sheet::Family(..) | Sheet::View3D | Sheet::Drafting(_)) => return,
             Pick::View3D(id) => {
                 let mut params = json!({"kind": "3d"});
                 if let Some(id) = id {

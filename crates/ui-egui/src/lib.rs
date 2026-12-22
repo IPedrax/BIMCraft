@@ -75,8 +75,8 @@ pub use gpu::{features_for, limits_for, points_drawn_by};
 mod array;
 mod asset_manager;
 mod coordination;
-mod generate_layout;
 mod drafting;
+mod generate_layout;
 mod graphics;
 mod gridtypes;
 mod groups;
@@ -5767,7 +5767,13 @@ impl BimApp {
             .chain(made)
             .chain(graphics)
             .chain(boards);
-        plans.chain(cuts).chain(drafts).chain(others).filter(|(_, _, name)| !placed.contains(name)).map(|(v, label, _)| (v, label)).collect()
+        plans
+            .chain(cuts)
+            .chain(drafts)
+            .chain(others)
+            .filter(|(_, _, name)| !placed.contains(name))
+            .map(|(v, label, _)| (v, label))
+            .collect()
     }
 
     /// The project's schedules other than those every project has: their ids and names, by name.
@@ -7011,9 +7017,7 @@ impl BimApp {
     fn model_tool(&mut self, ui: &mut Ui, icon: Icon, label: &str, tip: &str, tool: &Tool) {
         // In the panel's list and the palette only: the ribbon has no width to spare for it, and the Wall tool's Type
         // Selector offers the same types.
-        if (label == CURTAIN_TOOL || label == SWEEP_TOOL || label == FASCIA_TOOL || label == EXTRUSION_TOOL)
-            && !ribbon::listing()
-        {
+        if (label == CURTAIN_TOOL || label == SWEEP_TOOL || label == FASCIA_TOOL || label == EXTRUSION_TOOL) && !ribbon::listing() {
             return;
         }
         // Wall and Curtain Wall are one tool, told apart by the type it draws.
@@ -7046,10 +7050,7 @@ impl BimApp {
             self.set_tool(tool.clone());
         }
         // Roof by Face has no drop-down to stand in where the tools are rows: it follows Roof by Extrusion there.
-        if label == EXTRUSION_TOOL
-            && ribbon::listing()
-            && small_button(ui, Icon::RoofByFace, BY_FACE_TOOL, false, BY_FACE_TIP).clicked()
-        {
+        if label == EXTRUSION_TOOL && ribbon::listing() && small_button(ui, Icon::RoofByFace, BY_FACE_TOOL, false, BY_FACE_TIP).clicked() {
             self.by_mass("roof_by_face");
         }
     }
@@ -7363,8 +7364,8 @@ impl BimApp {
                 Tool::Measure(None),
             )],
         );
-            // A tag reads a model element, which a drafting view has none of.
-            ui.add_enabled_ui(!matches!(self.sheet, Sheet::Drafting(_)), |ui| {
+        // A tag reads a model element, which a drafting view has none of.
+        ui.add_enabled_ui(!matches!(self.sheet, Sheet::Drafting(_)), |ui| {
         panel(ui, "Tag", |ui| {
             let tip =
                 msg!("Tag by Category (TG): click an element to tag it with its type, a door's or window's mark, or the field in Label");
@@ -7425,7 +7426,11 @@ impl BimApp {
         {
             let name = made["name"].as_str().unwrap_or_default().to_string();
             self.open_sheet(Sheet::Drafting(id));
-            self.status = Status { text: tf("Drafting View `{}` made: draw in it, and place it on a sheet", &[&name]), error: false };
+            self.status = Status {
+                text: tf("Drafting View `{}` made: draw in it, and place it on a sheet", &[&name]),
+                error: false,
+                folders: Vec::new(),
+            };
         }
     }
 
@@ -7436,7 +7441,7 @@ impl BimApp {
         if self.drawing.detail_reference {
             let target = self.drawing.detail_target.trim().to_string();
             if target.is_empty() {
-                self.status = Status { text: t("Pick the drafting view the callout refers to").into(), error: true };
+                self.status = Status { text: t("Pick the drafting view the callout refers to").into(), error: true, folders: Vec::new() };
                 return false;
             }
             let mut p = json!({"parent": parent, "region": [[lo.0, lo.1], [hi.0, hi.1]], "drafting": target});
@@ -7449,6 +7454,7 @@ impl BimApp {
                     self.status = Status {
                         text: tf("Callout made: its mark opens `{}`; open it by double-clicking the mark", &[&name]),
                         error: false,
+                        folders: Vec::new(),
                     };
                     true
                 }
@@ -8920,16 +8926,15 @@ impl BimApp {
                 Tool::ToposolidPoints { .. } => {
                     let l = ui.label(t("Elevation:"));
                     let hint = self.session.model.units.name();
-                    ui.add(TextEdit::singleline(&mut self.site.points_elevation).desired_width(64.0).hint_text(hint))
-                        .labelled_by(l.id);
-                    ui.checkbox(&mut self.site.points_absolute, t("Absolute Elevation")).on_hover_text(t(
-                        "Count the elevation from the project's zero instead of the plan's level",
-                    ));
+                    ui.add(TextEdit::singleline(&mut self.site.points_elevation).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
+                    ui.checkbox(&mut self.site.points_absolute, t("Absolute Elevation"))
+                        .on_hover_text(t("Count the elevation from the project's zero instead of the plan's level"));
                     ui.separator();
                     ui.radio_value(&mut self.site.points_concave, false, t("Hull"))
                         .on_hover_text(t("The outline round the points is their convex hull"));
-                    ui.radio_value(&mut self.site.points_concave, true, t("Concave"))
-                        .on_hover_text(t("The outline follows hollows in the points, its edges no longer than 3 times their usual spacing"));
+                    ui.radio_value(&mut self.site.points_concave, true, t("Concave")).on_hover_text(t(
+                        "The outline follows hollows in the points, its edges no longer than 3 times their usual spacing",
+                    ));
                 }
                 // Grade Between Points: the slope it grades at, when one is typed.
                 Tool::Grade(..) | Tool::InterpolatePoint(..) => self.surface_options(ui),
@@ -8938,11 +8943,9 @@ impl BimApp {
                 Tool::AddRemovePoint => {
                     let l = ui.label(t("Elevation:"));
                     let hint = self.session.model.units.name();
-                    ui.add(TextEdit::singleline(&mut self.site.points_elevation).desired_width(64.0).hint_text(hint))
-                        .labelled_by(l.id);
-                    ui.checkbox(&mut self.site.points_absolute, t("Absolute Elevation")).on_hover_text(t(
-                        "Count the elevation from the project's zero instead of the element's level",
-                    ));
+                    ui.add(TextEdit::singleline(&mut self.site.points_elevation).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
+                    ui.checkbox(&mut self.site.points_absolute, t("Absolute Elevation"))
+                        .on_hover_text(t("Count the elevation from the project's zero instead of the element's level"));
                 }
                 Tool::ModifySubElements => {
                     let l = ui.label(t("Elevation:"));
@@ -9064,7 +9067,12 @@ impl BimApp {
                 }
                 Tool::Roof => {
                     let l = ui.label(t("Slope:"));
-                    ui.add(TextEdit::singleline(&mut self.roof_slope).desired_width(48.0).hint_text(crate::roof_edges::pitch_hint(self.session.model.units))).labelled_by(l.id);
+                    ui.add(
+                        TextEdit::singleline(&mut self.roof_slope)
+                            .desired_width(48.0)
+                            .hint_text(crate::roof_edges::pitch_hint(self.session.model.units)),
+                    )
+                    .labelled_by(l.id);
                     let l = ui.label(t("Overhang:"));
                     let hint = self.session.model.units.name();
                     ui.add(TextEdit::singleline(&mut self.roof_overhang).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
@@ -9072,7 +9080,12 @@ impl BimApp {
                 }
                 Tool::ExtrusionRoof(_) => {
                     let l = ui.label(t("Slope:"));
-                    ui.add(TextEdit::singleline(&mut self.roof_slope).desired_width(48.0).hint_text(crate::roof_edges::pitch_hint(self.session.model.units))).labelled_by(l.id);
+                    ui.add(
+                        TextEdit::singleline(&mut self.roof_slope)
+                            .desired_width(48.0)
+                            .hint_text(crate::roof_edges::pitch_hint(self.session.model.units)),
+                    )
+                    .labelled_by(l.id);
                     ui.checkbox(&mut self.roof_shed, t("Shed"));
                 }
                 Tool::Dormer => {
@@ -9082,7 +9095,12 @@ impl BimApp {
                     let l = ui.label(t("Height:"));
                     ui.add(TextEdit::singleline(&mut self.dormer_height).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
                     let l = ui.label(t("Slope:"));
-                    ui.add(TextEdit::singleline(&mut self.roof_slope).desired_width(48.0).hint_text(crate::roof_edges::pitch_hint(self.session.model.units))).labelled_by(l.id);
+                    ui.add(
+                        TextEdit::singleline(&mut self.roof_slope)
+                            .desired_width(48.0)
+                            .hint_text(crate::roof_edges::pitch_hint(self.session.model.units)),
+                    )
+                    .labelled_by(l.id);
                     ui.checkbox(&mut self.dormer_window, t("Window"));
                 }
                 Tool::Level => self.level_options(ui),
@@ -9112,39 +9130,30 @@ impl BimApp {
                         if !families.iter().any(|(n, _)| *n == self.drawing.annotation_family) {
                             self.drawing.annotation_family = families[0].0.clone();
                         }
-                        let types = families
-                            .iter()
-                            .find(|(n, _)| *n == self.drawing.annotation_family)
-                            .map(|(_, t)| t.clone())
-                            .unwrap_or_default();
+                        let types =
+                            families.iter().find(|(n, _)| *n == self.drawing.annotation_family).map(|(_, t)| t.clone()).unwrap_or_default();
                         if !types.contains(&self.drawing.annotation_type) {
                             self.drawing.annotation_type = types.first().cloned().unwrap_or_default();
                         }
                         let label = ui.label(t("Family:"));
                         let shown = self.drawing.annotation_family.clone();
-                        let r = egui::ComboBox::from_id_salt("annotation-family")
-                            .selected_text(shown)
-                            .width(180.0)
-                            .show_ui(ui, |ui| {
-                                for (name, _) in &families {
-                                    if ui.selectable_label(&self.drawing.annotation_family == name, name).clicked() {
-                                        self.drawing.annotation_family = name.clone();
-                                    }
+                        let r = egui::ComboBox::from_id_salt("annotation-family").selected_text(shown).width(180.0).show_ui(ui, |ui| {
+                            for (name, _) in &families {
+                                if ui.selectable_label(&self.drawing.annotation_family == name, name).clicked() {
+                                    self.drawing.annotation_family = name.clone();
                                 }
-                            });
+                            }
+                        });
                         r.response.labelled_by(label.id);
                         let label = ui.label(t("Type:"));
                         let shown = self.drawing.annotation_type.clone();
-                        let r = egui::ComboBox::from_id_salt("annotation-type")
-                            .selected_text(shown)
-                            .width(140.0)
-                            .show_ui(ui, |ui| {
-                                for name in &types {
-                                    if ui.selectable_label(&self.drawing.annotation_type == name, name).clicked() {
-                                        self.drawing.annotation_type = name.clone();
-                                    }
+                        let r = egui::ComboBox::from_id_salt("annotation-type").selected_text(shown).width(140.0).show_ui(ui, |ui| {
+                            for name in &types {
+                                if ui.selectable_label(&self.drawing.annotation_type == name, name).clicked() {
+                                    self.drawing.annotation_type = name.clone();
                                 }
-                            });
+                            }
+                        });
                         r.response.labelled_by(label.id);
                     }
                 }
@@ -9157,13 +9166,15 @@ impl BimApp {
                     ];
                     let shown = names.iter().find(|(o, _)| *o == self.tag_orientation).map_or("", |(_, n)| *n);
                     let l = ui.label(t("Orientation:"));
-                    egui::ComboBox::from_id_salt("tag-orientation").selected_text(t(shown)).show_ui(ui, |ui| {
-                        for (o, n) in names {
-                            ui.selectable_value(&mut self.tag_orientation, o, t(n));
-                        }
-                    })
-                    .response
-                    .labelled_by(l.id);
+                    egui::ComboBox::from_id_salt("tag-orientation")
+                        .selected_text(t(shown))
+                        .show_ui(ui, |ui| {
+                            for (o, n) in names {
+                                ui.selectable_value(&mut self.tag_orientation, o, t(n));
+                            }
+                        })
+                        .response
+                        .labelled_by(l.id);
                     // Each setting apart from the next, as the Dimension tool's Prefer and Place.
                     ui.separator();
                     ui.checkbox(&mut self.tag_leader, t("Leader"));
@@ -9192,16 +9203,13 @@ impl BimApp {
                                 self.drawing.detail_target = views[0].clone();
                             }
                             let shown = self.drawing.detail_target.clone();
-                            egui::ComboBox::from_id_salt("callout-drafting")
-                                .selected_text(shown)
-                                .width(200.0)
-                                .show_ui(ui, |ui| {
-                                    for name in &views {
-                                        if ui.selectable_label(&self.drawing.detail_target == name, name).clicked() {
-                                            self.drawing.detail_target = name.clone();
-                                        }
+                            egui::ComboBox::from_id_salt("callout-drafting").selected_text(shown).width(200.0).show_ui(ui, |ui| {
+                                for name in &views {
+                                    if ui.selectable_label(&self.drawing.detail_target == name, name).clicked() {
+                                        self.drawing.detail_target = name.clone();
                                     }
-                                });
+                                }
+                            });
                         }
                         // The callout's number is its own, even when its name is the drafting view's.
                         let l = ui.label(t("Number:"));
@@ -10677,7 +10685,7 @@ impl BimApp {
         let mut cleared = false;
         Frame::new().fill(pal().surface).inner_margin(16.0).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
-            let ground = ui.interact(ui.max_rect(), ui.id().with(("graphic-schedule-ground", id)), Sense::click());
+            let ground = ui.interact(ui.max_rect(), ui.scope_id().with(("graphic-schedule-ground", id)), Sense::click());
             ui.label(RichText::new(&sc.name).heading());
             ui.add_space(8.0);
             ScrollArea::both().show(ui, |ui| {

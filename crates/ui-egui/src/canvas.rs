@@ -4271,12 +4271,12 @@ impl BimApp {
             }
             Tool::FasciaSegments { .. } => {
                 self.status = Status { text: t("Add/Remove Segments works in a 3D view.").into(), error: true, folders: Vec::new() };
-                }
+            }
             Tool::GraphicLegend => {
                 self.status = Status {
                     text: crate::lang::t("Graphic Legend is placed in a drafting view: open one from the Project Browser.").into(),
                     error: true,
-                        folders: Vec::new(),
+                    folders: Vec::new(),
                 };
             }
             &Tool::Vertex { delete } if self.sketch.is_some() => self.vertex_click(None, v.mm(at), f64::from(PICK) / v.scale, delete),
@@ -4810,8 +4810,8 @@ impl BimApp {
                 } else {
                     let text = t("No framing member here: click on a joist, rafter, stud or beam.").into();
                     self.status = Status { text, error: false, folders: Vec::new() };
-                    }
                 }
+            }
             Tool::Annotation => {
                 if let Some((family, ty)) = self.annotation_choice() {
                     let p = self.snap_point(m, level, v, at, &[], mods.shift);
@@ -8039,6 +8039,8 @@ impl BimApp {
                         at,
                         angle: 0.0,
                         mirrored: false,
+                        order: 0,
+                        end: None,
                         params: Default::default(),
                     }));
                 }

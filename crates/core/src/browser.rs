@@ -119,7 +119,7 @@ pub enum Field {
     Size,
     /// A sheet's title block.
     TitleBlock,
-    /// A sheet's value of a title block field, by the field's name.
+    /// A sheet's value of a parameter its title block letters (a built-in one or a project parameter), by name.
     Field(String),
 }
 
@@ -838,9 +838,16 @@ fn keys(m: &Model, row: &Row, by: &GroupBy) -> Vec<GroupKey> {
             RowKind::Sheet => sheet_value(m, row, |s| s.name.clone()),
             _ => vec![value(row.name.clone(), 0.0)],
         },
-        Field::Size => sheet_value(m, row, |s| s.size.clone()),
-        Field::TitleBlock => sheet_value(m, row, |s| s.title_block.clone()),
-        Field::Field(f) => sheet_value(m, row, |s| s.fields.get(f).cloned().unwrap_or_default()),
+        // Its paper and its title block are its sheet type's.
+        Field::Size => {
+            let paper = row.element.and_then(|id| m.sheet_paper(id));
+            paper.map(|p| vec![value(crate::sheet::paper_size_name(p), 0.0)]).unwrap_or_default()
+        }
+        Field::TitleBlock => {
+            let block = row.element.and_then(|id| m.sheet_type(id)).and_then(|(_, t)| t.title_block.as_ref());
+            block.map(|b| vec![value(b.to_string(), 0.0)]).unwrap_or_default()
+        }
+        Field::Field(f) => sheet_value(m, row, |s| said_of(s, f)),
     };
     out.retain(|k| !k.label.trim().is_empty());
     if by.chars > 0 {
@@ -854,6 +861,14 @@ fn keys(m: &Model, row: &Row, by: &GroupBy) -> Vec<GroupKey> {
 
 fn sheet_value(m: &Model, row: &Row, f: impl Fn(&crate::model::Sheet) -> String) -> Vec<GroupKey> {
     row.element.and_then(|id| m.sheet(id)).map(|s| vec![GroupKey { label: f(s), translate: false, rank: 0.0 }]).unwrap_or_default()
+}
+
+/// What sheet `s` says of parameter `name`: a built-in one as typed, or its value of a project parameter.
+fn said_of(s: &crate::model::Sheet, name: &str) -> String {
+    match crate::model::SHEET_FIELDS.iter().find(|(n, _)| *n == name) {
+        Some((_, key)) => s.field(key).unwrap_or_default().to_string(),
+        None => s.params.get(name).map(|v| v.as_str().map_or_else(|| v.to_string(), str::to_string)).unwrap_or_default(),
+    }
 }
 
 fn capitalized(s: &str) -> String {

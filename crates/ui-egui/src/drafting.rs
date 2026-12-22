@@ -66,7 +66,7 @@ impl BimApp {
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::CLICK | Sense::DRAG);
         let model = self.view_model();
         if !matches!(model.elements.get(id), Some(Element::DraftingView(_))) {
-            self.status = Status { text: "This view isn't a drafting view.".into(), error: true };
+            self.status = Status { text: "This view isn't a drafting view.".into(), error: true, folders: Vec::new() };
             return;
         }
         let fit = |w, h| render::drafting_fit(&model, id, w, h);
@@ -121,6 +121,7 @@ impl BimApp {
                 self.status = Status {
                     text: crate::lang::t("This tool needs a plan, a section or the 3D view: open one to use it.").into(),
                     error: true,
+                    folders: Vec::new(),
                 };
             } else if matches!(self.tool, Tool::Table) {
                 self.place_table_in_view(id, mm, TableKind::Table);

@@ -3175,20 +3175,20 @@ impl BimApp {
         self.held_by_others(ui);
         let (filter, ids, rows) = match subject {
             Subject::Element(id) => match model.elements.get(id) {
-                    Some(e) => {
-                        let rows: &[Row] = match e {
-                            // A reference callout has no name of its own: its number, parent and region.
-                            Element::DetailView(v) if v.target.is_some() => DETAIL_REFERENCE,
-                            _ if camera_view => &[],
-                            Element::Toposolid(t) if t.host.is_some() => SUBDIVISION,
-                            _ => rows(e.category()),
-                        };
-                        let named = match e {
-                            Element::Annotation(_) => lang::category(shown_category(&model, e), true),
-                            _ => lang::element_category(&model, id, true),
-                        };
-                        (format!("{named} (1)"), vec![id], rows)
-                    }
+                Some(e) => {
+                    let rows: &[Row] = match e {
+                        // A reference callout has no name of its own: its number, parent and region.
+                        Element::DetailView(v) if v.target.is_some() => DETAIL_REFERENCE,
+                        _ if camera_view => &[],
+                        Element::Toposolid(t) if t.host.is_some() => SUBDIVISION,
+                        _ => rows(e.category()),
+                    };
+                    let named = match e {
+                        Element::Annotation(_) => lang::category(shown_category(&model, e), true),
+                        _ => lang::element_category(&model, id, true),
+                    };
+                    (format!("{named} (1)"), vec![id], rows)
+                }
                 None => return,
             },
             Subject::Elements(category) => {
@@ -4100,8 +4100,11 @@ impl BimApp {
             }
         });
         if missing {
-            self.status =
-                Status { text: t("There are no drafting views: make one with View > Create > Drafting View first.").into(), error: true };
+            self.status = Status {
+                text: t("There are no drafting views: make one with View > Create > Drafting View first.").into(),
+                error: true,
+                folders: Vec::new(),
+            };
         }
         if let Some(drafting) = set {
             self.run("detail_view", json!({"id": id, "drafting": drafting}));
@@ -7292,7 +7295,11 @@ impl BimApp {
         if let Some(id) = made.and_then(|r| r["id"].as_u64()) {
             self.open_sheet(Sheet::Table(id));
             self.tool = Tool::Modify;
-            self.status = Status { text: t("Graphic Schedule created in the Project Browser: drag it onto a sheet.").into(), error: false };
+            self.status = Status {
+                text: t("Graphic Schedule created in the Project Browser: drag it onto a sheet.").into(),
+                error: false,
+                folders: Vec::new(),
+            };
         }
     }
 

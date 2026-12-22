@@ -96,14 +96,24 @@ impl BimApp {
         let Some(mut d) = self.browser_org.take() else { return };
         let fields: Vec<String> = {
             let m = &self.session.model;
-            let mut f: Vec<String> = m.sheets().into_iter().filter_map(|id| m.sheet(id)).flat_map(|s| s.fields.keys().cloned()).collect();
+            // The built-in parameters a sheet has a value of, its number and name aside, and its project parameters.
+            let mut f: Vec<String> = (m.sheets().into_iter().filter_map(|id| m.sheet(id)))
+                .flat_map(|s| {
+                    let built_in = bimcraft_core::model::SHEET_FIELDS.iter();
+                    built_in
+                        .filter(|(_, k)| !matches!(*k, "number" | "name") && s.field(k).is_some_and(|v| !v.is_empty()))
+                        .map(|(n, _)| n.to_string())
+                        .chain(s.params.keys().cloned())
+                })
+                .collect();
             f.sort();
             f.dedup();
             f
         };
         let (mut ok, mut cancel) = (false, false);
-        let r =
-            Modal::new(egui::Id::unique("browser-organization"), t("Browser Organization")).width(520.0).min_height(240.0).show(ctx, |ui| {
+        let r = Modal::new(egui::Id::unique("browser-organization"), t("Browser Organization")).width(520.0).min_height(240.0).show(
+            ctx,
+            |ui| {
                 crate::popup::body(ui, |ui| {
                     ui.label(t("How the Project Browser organizes views, sheets and schedules."));
                     ui.add_space(6.0);
@@ -146,7 +156,8 @@ impl BimApp {
                         ok |= ui.button(t("OK")).clicked();
                     });
                 });
-            });
+            },
+        );
         if ok {
             let commands = d.commands(&self.session.model);
             if commands.is_empty() {
