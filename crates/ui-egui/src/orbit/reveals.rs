@@ -111,12 +111,10 @@ impl BimApp {
         // With this wall one of several selected, every one of them that stands on the same base.
         let mut on = vec![id];
         if !vertical && self.selection.contains(&id) {
-            on.extend(
-                self.selection
-                    .iter()
-                    .copied()
-                    .filter(|o| *o != id && base.wall(*o).is_some_and(|o| o.slant == 0.0 && (base.base_z(o) - base_z).abs() <= TOL)),
-            );
+            let takes = |w: &bimcraft_core::model::Wall| {
+                w.slant == 0.0 && bimcraft_core::curtain::pattern(base, w).is_none() && (base.base_z(w) - base_z).abs() <= TOL
+            };
+            on.extend(self.selection.iter().copied().filter(|o| *o != id && base.wall(*o).is_some_and(takes)));
         }
         let mut params = json!({"walls": on, "face": if exterior { "exterior" } else { "interior" }});
         if base.families.contains_key(&profile) {

@@ -376,8 +376,8 @@ fn reveal_timing() {
         f();
         println!("{what}: {:.1} ms", t.elapsed().as_secs_f64() * 1000.0);
     };
-    time("straight wall, no grooves", &mut || drop(volume(&s.model, straight)));
-    time("curved wall, no grooves", &mut || drop(volume(&s.model, round)));
+    time("straight wall, no grooves", &mut || assert!(volume(&s.model, straight) > 0.0));
+    time("curved wall, no grooves", &mut || assert!(volume(&s.model, round) > 0.0));
     for (wall, n) in [(straight, 12), (round, 8)] {
         for k in 0..n {
             time(&format!("wall {wall}, placing groove {k}"), &mut || {
@@ -385,8 +385,8 @@ fn reveal_timing() {
             });
         }
     }
-    time("straight wall, 12 grooves", &mut || drop(volume(&s.model, straight)));
-    time("curved wall, 8 grooves", &mut || drop(volume(&s.model, round)));
+    time("straight wall, 12 grooves", &mut || assert!(volume(&s.model, straight) > 0.0));
+    time("curved wall, 8 grooves", &mut || assert!(volume(&s.model, round) > 0.0));
     let cut = run(&mut s, "section", json!({"start": [4500, -3000], "end": [4500, 12000]}))["id"].as_u64().unwrap() as Id;
     let view = crate::render::View { angle: 0.0, cx: 7500.0, cy: 1500.0, scale: 0.1, width: 1600, height: 800 };
     time("a section through both", &mut || drop(crate::render::section(&s.model, cut, view)));
