@@ -19621,10 +19621,6 @@ msgstr "Selecione uma linha reta do esboço: ela se move até a referência."
 msgid "Pick a straight sketch line, a wall or a grid to mirror the picked lines across."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:9303
-msgid "Pick a wall face, centre line or end, a door, a window, a grid, or an endpoint to measure from."
-msgstr "Escolha uma face, eixo ou extremidade de parede, uma porta, uma janela, uma grade ou uma extremidade a partir da qual medir."
-
 #: crates/ui-egui/src/lib.rs:9226
 msgid "Pick a wall or grid to mirror across."
 msgstr "Selecione uma parede ou um eixo como espelho."
@@ -35733,6 +35729,34 @@ msgctxt "side"
 msgid "Top"
 msgstr "Superior"
 
+#: crates/core/src/dims.rs:506
+msgid "Center of core"
+msgstr ""
+
+#: crates/core/src/dims.rs:507
+msgid "Faces of core"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9326
+msgid "Pick a wall line (Tab cycles its lines), a door, a window, a grid or an endpoint to measure from."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8707
+msgid "Prefer:"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8720
+msgid "The line of a wall a click anywhere over it measures to. Tab steps to its other lines: its faces, its core's and its layers'."
+msgstr ""
+
+#: crates/core/src/dims.rs:504
+msgid "Wall centerlines"
+msgstr ""
+
+#: crates/core/src/dims.rs:505
+msgid "Wall faces"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 pol (19,05 mm) margem de fixação"
@@ -45692,3 +45716,6 @@ msgstr "Superior"
 #: crates/ui-egui/src/orbit/sweep_edit.rs:456
 #~ msgid "Return Options"
 #~ msgstr ""
+#: crates/ui-egui/src/lib.rs:9300
+#~ msgid "Pick a wall face, centre line or end, a door, a window, a grid, or an endpoint to measure from."
+#~ msgstr "Escolha uma face, eixo ou extremidade de parede, uma porta, uma janela, uma grade ou uma extremidade a partir da qual medir."

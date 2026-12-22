@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Weak};
 
 use bimcraft_core::alignment::{AlignmentAxis, AlignmentResult};
+use bimcraft_core::dims::Prefer;
 use bimcraft_core::geom::{self, P2, micron};
 use bimcraft_core::model::{
     Clearance, Column, Component, DEFAULT_HEIGHT, DimKind, Dimension, Element, Extrusion, Face, Floor, Id, Landing, Line, MAX_COORD, Mass,
@@ -2030,21 +2031,27 @@ pub(crate) fn box_shapes(rect: Rect, from: (f32, f32), q: (f32, f32)) -> Vec<Sha
     }
 }
 
-/// What the Dimension tool takes of element `id` at `p`, after `refs`: an end of one of its lines within `near` mm (a wall's
-/// end or corner, a line's or a grid's end, a jamb's), as Archicad and Revit snap to them, else one of its lines parallel
-/// to the first line picked.
-fn dimension_pick(m: &Model, refs: &[Reference], id: Id, p: P2, near: f64) -> Option<Reference> {
+/// The reference of element `id` a click at `p` adds to a dimension after `refs`: an end or a corner within `near` mm; else a
+/// line right under the pointer (within an eighth of that, a pixel and a half); else, over a wall, its line `prefer` names
+/// (Revit's Prefer, whose other lines Tab reaches); else the nearest line within `near`.
+fn dimension_pick(m: &Model, refs: &[Reference], id: Id, p: P2, near: f64, prefer: Prefer) -> Option<Reference> {
     if let Some((r, _)) = m.endpoint_at(id, p).filter(|(_, d)| *d <= near) {
         return Some(r);
     }
-    reference_for(m, DimKind::Aligned, refs.iter().find(|r| r.point.is_none()), id, p, near)
+    let first = refs.iter().find(|r| r.point.is_none());
+    let line = first.and_then(|r| m.reference_line(r).ok());
+    reference_for(m, DimKind::Aligned, first, id, p, near / 8.0)
+        .or_else(|| bimcraft_core::dims::preferred(m, id, p, prefer, |l| line.is_none_or(|(a, b)| geom::parallel(a, b, l.0, l.1))))
+        .or_else(|| reference_for(m, DimKind::Aligned, first, id, p, near))
 }
 
-/// The references of element `id` a dimension after `refs` may take at `p`, nearest first, apart from those it has already:
-/// its corners and ends, and its lines parallel to the first line picked. What Tab steps through as the pointer is over an
-/// element, so the one a click would take is seen before it is.
-fn dimension_references(m: &Model, refs: &[Reference], id: Id, p: P2, near: f64) -> Vec<Reference> {
+/// The references of element `id` a dimension after `refs` may take at `p`, apart from those it has already: what Tab steps
+/// through as the pointer is over an element, the one a click would take first, so it is seen before it is. Then its
+/// corners and ends within `near` mm and its lines parallel to the first line picked, nearest first: within `near` of the
+/// pointer, or of a wall, every line across it, its core's faces and its layers' lines among them.
+fn dimension_references(m: &Model, refs: &[Reference], id: Id, p: P2, near: f64, prefer: Prefer) -> Vec<Reference> {
     let first = refs.iter().find(|r| r.point.is_none()).and_then(|r| m.reference_line(r).ok());
+    let wall = m.wall(id).is_some();
     let mut out: Vec<(f64, Reference)> = Vec::new();
     for (r, q) in m.reference_points(id) {
         if refs.contains(&r) {
@@ -2065,12 +2072,18 @@ fn dimension_references(m: &Model, refs: &[Reference], id: Id, p: P2, near: f64)
             continue;
         }
         let d = geom::dist_to_segment(p, l.0, l.1);
-        if d <= near {
+        let along = wall && !matches!(r.face, Face::Start | Face::End);
+        if d <= near || along {
             out.push((d, r));
         }
     }
     out.sort_by(|a, b| a.0.total_cmp(&b.0));
-    out.into_iter().map(|(_, r)| r).collect()
+    let mut found: Vec<Reference> = out.into_iter().map(|(_, r)| r).collect();
+    if let Some(pick) = dimension_pick(m, refs, id, p, near, prefer).filter(|r| !refs.contains(r)) {
+        found.retain(|r| *r != pick);
+        found.insert(0, pick);
+    }
+    found
 }
 
 /// Of element `id`'s lines that a dimension of `kind` can take after `first` (for an aligned one,
@@ -2749,11 +2762,12 @@ impl BimApp {
             local.and_then(|q| d.pick_all(q, PICK).into_iter().find(|id| !matches!(model.elements.get(*id), Some(Element::Dimension(_)))));
         let reference_context: Option<(Id, Vec<Reference>)> = match (local, reference_refs, element_under) {
             (Some(q), Some(refs), Some(id)) => {
-                let candidates = dimension_references(&model, &refs, id, view.mm(q), 2.0 * f64::from(PICK) / view.scale);
+                let candidates = dimension_references(&model, &refs, id, view.mm(q), 2.0 * f64::from(PICK) / view.scale, self.dim_prefer);
                 (!candidates.is_empty()).then_some((id, candidates))
             }
             _ => None,
         };
+        self.dimension_reference_preview = reference_context.as_ref().and_then(|(id, c)| c.first().map(|r| (*id, *r)));
         if self
             .dimension_reference_hover
             .as_ref()
@@ -2959,6 +2973,7 @@ impl BimApp {
         // Walls' Outline open: with Ctrl the wall under the pointer is what a click picks for it; without it the
         // sketch's lines are picked as Modify picks them.
         let outline_walls = self.outline_pending && (mods.ctrl || mods.command);
+        let dim_prefer = self.dim_prefer;
         let under_at = |q: (f32, f32)| {
             if outline_walls {
                 return d.pick_all(q, PICK).into_iter().find(|id| model.wall(*id).is_some());
@@ -3012,9 +3027,10 @@ impl BimApp {
                 // Something to measure to: with a line parallel to the first one picked, or for an angle,
                 // one across it.
                 // A link's walls too, as Revit measures into a link: the command keeps the link and the wall's GUID there.
-                Tool::Dimension(_, refs) => {
-                    d.pick_all_measured(q, PICK).into_iter().find(|id| dimension_pick(&model, refs, *id, view.mm(q), near).is_some())
-                }
+                Tool::Dimension(_, refs) => d
+                    .pick_all_measured(q, PICK)
+                    .into_iter()
+                    .find(|id| dimension_pick(&model, refs, *id, view.mm(q), near, dim_prefer).is_some()),
                 Tool::Angular(refs) if refs.len() < 2 => d
                     .pick_all(q, PICK)
                     .into_iter()
@@ -3331,7 +3347,9 @@ impl BimApp {
             draw::Picked::Sketch(_) => None,
         }));
         let sketch_trim = self.sketch.is_some() && matches!(self.tool, Tool::Trim(_) | Tool::TrimTo { .. });
-        let painted_hover = if matches!(self.tool, Tool::Align(_)) || sketch_trim {
+        // Picking a dimension's references, the line a click takes is lit, not the element round it.
+        let dimensioning = matches!(self.tool, Tool::Dimension(..)) || self.dimension_refs_edit.is_some();
+        let painted_hover = if matches!(self.tool, Tool::Align(_)) || sketch_trim || dimensioning {
             None
         } else {
             crate::curtain::tinted_hover(&model, &self.selection, hovered)
@@ -4548,11 +4566,9 @@ impl BimApp {
             // its mode says.
             Tool::Dimension(mode, refs) => {
                 let (mode, mut refs) = (*mode, refs.clone());
-                let picked = self
-                    .dimension_reference_hover
-                    .filter(|(id, _)| Some(*id) == hovered)
-                    .map(|(_, r)| r)
-                    .or_else(|| hovered.and_then(|id| dimension_pick(m, &refs, id, v.mm(at), 2.0 * f64::from(PICK) / v.scale)));
+                let picked = self.dimension_reference_hover.filter(|(id, _)| Some(*id) == hovered).map(|(_, r)| r).or_else(|| {
+                    hovered.and_then(|id| dimension_pick(m, &refs, id, v.mm(at), 2.0 * f64::from(PICK) / v.scale, self.dim_prefer))
+                });
                 self.dimension_reference_hover = None;
                 match picked {
                     Some(r) => {
@@ -6606,13 +6622,18 @@ impl BimApp {
 
     /// The reference Tab picked on the element under the cursor, drawn over the plan: a line brightened, or a corner ringed.
     fn dimension_reference_highlight(&self, ui: &Ui, m: &Model, v: &View, rect: Rect) {
-        let Some((_, r)) = self.dimension_reference_hover else { return };
+        // The one Tab reached in the accent; else the one a click would take, in the hover colour.
+        let (r, ink) = match (self.dimension_reference_hover, self.dimension_reference_preview) {
+            (Some((_, r)), _) => (r, pal().accent),
+            (None, Some((_, r))) => (r, pal().hover),
+            (None, None) => return,
+        };
         let Ok((a, b)) = m.reference_geometry(&r) else { return };
         let p = ui.painter_at(rect);
         if a.dist(b) > 1e-9 {
-            p.line_segment([pos(rect.min, v.px(a)), pos(rect.min, v.px(b))], Stroke::new(3.5, pal().accent));
+            p.line_segment([pos(rect.min, v.px(a)), pos(rect.min, v.px(b))], Stroke::new(3.5, ink));
         } else {
-            p.circle_stroke(pos(rect.min, v.px(a)), 6.0, Stroke::new(2.0, pal().accent));
+            p.circle_stroke(pos(rect.min, v.px(a)), 6.0, Stroke::new(2.0, ink));
         }
     }
 
@@ -6681,7 +6702,7 @@ impl BimApp {
             .dimension_reference_hover
             .filter(|(id, _)| Some(*id) == hovered)
             .map(|(_, r)| r)
-            .or_else(|| hovered.and_then(|id| dimension_pick(m, &edit.refs, id, q, 2.0 * f64::from(PICK) / v.scale)));
+            .or_else(|| hovered.and_then(|id| dimension_pick(m, &edit.refs, id, q, 2.0 * f64::from(PICK) / v.scale, self.dim_prefer)));
         self.dimension_reference_hover = None;
         if let Some(r) = picked {
             if let Some(i) = edit.refs.iter().position(|x| *x == r) {
@@ -7541,11 +7562,9 @@ impl BimApp {
             }
             // The references and endpoints picked, the one under the cursor, else the dimension a click places.
             Tool::Dimension(mode, refs) => {
-                let candidate = self
-                    .dimension_reference_hover
-                    .filter(|(id, _)| Some(*id) == hovered)
-                    .map(|(_, r)| r)
-                    .or_else(|| hovered.and_then(|id| dimension_pick(m, refs, id, v.mm(q), 2.0 * f64::from(PICK) / v.scale)));
+                let candidate = self.dimension_reference_hover.filter(|(id, _)| Some(*id) == hovered).map(|(_, r)| r).or_else(|| {
+                    hovered.and_then(|id| dimension_pick(m, refs, id, v.mm(q), 2.0 * f64::from(PICK) / v.scale, self.dim_prefer))
+                });
                 for r in refs.iter().chain(&candidate) {
                     match (r.point, m.reference_geometry(r)) {
                         (Some(_), Ok((a, _))) => {

@@ -1002,6 +1002,8 @@ impl Session {
                 if cmd.undoable {
                     crate::elevation::keep(self, &before, verified);
                 }
+                // A dimension to a wall layer the command took away loses it, as Revit drops it, and the reply warns.
+                let layer_notes = if cmd.undoable { crate::dims::drop_lost_layers(self, &before) } else { Vec::new() };
                 // Locked and equal dimensions moved what they measure to as the command moved it.
                 if cmd.undoable {
                     // A roof's fascias keep to its eaves where the command changed its footprint: by where they lie where it
@@ -1099,7 +1101,7 @@ impl Session {
                         checked
                     })
                     .and_then(|()| crate::cowork::leased(self, &before))
-                    .map(|()| crate::paint::say_dropped(crate::curtain::warn_of_lost(v, &lost), dropped))
+                    .map(|()| crate::paint::say_dropped(warn(crate::curtain::warn_of_lost(v, &lost), &layer_notes), dropped))
             });
         match result {
             Err(e) => {
@@ -2552,4 +2554,17 @@ mod named_tests {
         // Any other command's fields of those names take a GUID as the entry's name, as they did before classification.
         assert_eq!(named(&s.model, "title_block", &p), Some(json!({"assign": [{"target": name}], "key": name, "type": name})));
     }
+}
+
+/// Reply `v` with `notes` added to its `warning`, after any it has.
+fn warn(mut v: Value, notes: &[String]) -> Value {
+    if let (false, Some(o)) = (notes.is_empty(), v.as_object_mut()) {
+        let says = notes.join("; ");
+        let warning = match o.get("warning").and_then(Value::as_str) {
+            Some(was) => format!("{was}; {says}"),
+            None => says,
+        };
+        o.insert("warning".into(), warning.into());
+    }
+    v
 }
