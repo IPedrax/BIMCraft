@@ -72,6 +72,163 @@ fn ctrl_p_opens_the_export_dialog_on_the_plan_and_export_writes_the_pdf_on_a_thr
     assert_eq!(h.state().export_dialog.as_ref().unwrap().options.page.scale, bimcraft_core::export::page::Scale::Fit);
 }
 
+const SHEET_3D: &str = r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
+sheet {"number": "A101", "name": "3D Sheet"}
+place {"sheet": "A101", "view": "{3D}", "at": [100, 100], "scale": 100}"#;
+
+/// The textures the app uploaded, kept whole so the preview's pictures can be read back.
+#[derive(Clone, Default)]
+struct PreviewPictures(Arc<std::sync::Mutex<Vec<(egui::TextureId, egui::ColorImage)>>>);
+
+impl egui_kittest::TestRenderer for PreviewPictures {
+    fn handle_delta(&mut self, delta: &mut egui::TexturesDelta) {
+        let mut kept = self.0.lock().unwrap();
+        for (id, deltas) in &delta.set {
+            for d in deltas.iter().filter(|d| d.pos.is_none()) {
+                let egui::ImageData::Color(image) = &d.image;
+                kept.push((*id, (**image).clone()));
+            }
+        }
+        delta.clear();
+    }
+
+    fn render(&mut self, _: &egui::Context, _: &egui::FullOutput) -> Result<image::RgbaImage, String> {
+        Err("this renderer only keeps pictures".into())
+    }
+}
+
+fn export_harness(script: &str) -> (Harness<'static, BimApp>, PreviewPictures) {
+    let mut s = Session::new();
+    s.script(script).unwrap();
+    s.mark_saved();
+    let mut app = BimApp::new(s);
+    (app.profile, app.docking) = (crate::style::Profile::Rev, crate::dock::Docking::revit());
+    let pictures = PreviewPictures::default();
+    let mut h = Harness::builder()
+        .with_size([1280.0, 800.0])
+        .with_max_steps(32)
+        .with_step_dt(0.25)
+        .renderer(pictures.clone())
+        .build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
+    h.run();
+    (h, pictures)
+}
+
+/// The uploaded preview textures still owned by the app, named `"export preview picture"`.
+fn preview_pictures(h: &Harness<BimApp>, pictures: &PreviewPictures) -> Vec<(egui::TextureId, egui::ColorImage)> {
+    let manager = h.ctx.tex_manager();
+    let read = manager.read();
+    pictures
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(id, _)| read.meta(*id).is_some_and(|m| m.name == "export preview picture"))
+        .cloned()
+        .collect()
+}
+
+/// The preview's textured meshes using `texture`, as their screen rectangle and first vertex's tint.
+fn preview_meshes(h: &Harness<BimApp>, texture: egui::TextureId) -> Vec<(egui::Rect, egui::Color32)> {
+    fn walk(shape: &egui::Shape, texture: egui::TextureId, out: &mut Vec<(egui::Rect, egui::Color32)>) {
+        match shape {
+            egui::Shape::Mesh(m) if m.texture_id == texture && !m.vertices.is_empty() => {
+                let rect = egui::Rect::from_points(&m.vertices.iter().map(|v| v.pos).collect::<Vec<_>>());
+                out.push((rect, m.vertices[0].color));
+            }
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, texture, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for clipped in &h.output().shapes {
+        walk(&clipped.shape, texture, &mut out);
+    }
+    out
+}
+
+fn wait_for_preview(h: &mut Harness<BimApp>) {
+    let start = std::time::Instant::now();
+    while !h.state().export_dialog.as_ref().is_some_and(|d| d.preview_ready()) {
+        assert!(start.elapsed() < Duration::from_secs(120), "the preview never came: {}", h.state().status.text);
+        h.step();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    h.run();
+}
+
+#[test]
+fn the_export_preview_shows_the_3d_viewport_of_a_sheet() {
+    let (mut h, pictures) = export_harness(SHEET_3D);
+    let sheet = h.state().session.model.sheets()[0];
+    h.state_mut().open_sheet(Sheet::Paper(sheet));
+    h.run();
+    h.state_mut().open_export(Some("pdf"));
+    h.step();
+    wait_for_preview(&mut h);
+    let loaded = preview_pictures(&h, &pictures);
+    let (id, image) = loaded.last().expect("the preview uploaded the sheet's picture");
+    assert!(image.size[0] > 0 && image.size[1] > 0);
+    assert!(image.pixels.iter().any(|p| p.a() == 255 && (p.r() < 250 || p.g() < 250 || p.b() < 250)), "the 3D view has drawn pixels");
+    let meshes = preview_meshes(&h, *id);
+    assert!(!meshes.is_empty(), "the preview draws the picture with its texture");
+    assert!(meshes.iter().all(|(r, tint)| r.width() > 0.0 && r.height() > 0.0 && *tint == egui::Color32::WHITE));
+}
+
+#[test]
+fn the_export_preview_shows_a_standalone_3d_view_as_a_picture() {
+    let (mut h, pictures) = export_harness(BOX);
+    h.state_mut().open_sheet(Sheet::View3D);
+    h.run();
+    h.state_mut().open_export(Some("pdf"));
+    assert!(h.state().export_dialog.is_some(), "the standalone 3D view opens the export dialog");
+    h.step();
+    wait_for_preview(&mut h);
+    let loaded = preview_pictures(&h, &pictures);
+    let (id, _) = loaded.last().expect("the preview uploaded the 3D view's picture");
+    assert!(!preview_meshes(&h, *id).is_empty());
+}
+
+#[test]
+fn the_export_preview_keeps_pictures_between_frames_and_reloads_them_for_the_setup() {
+    let (mut h, pictures) = export_harness(SHEET_3D);
+    let sheet = h.state().session.model.sheets()[0];
+    h.state_mut().open_sheet(Sheet::Paper(sheet));
+    h.run();
+    h.state_mut().open_export(Some("pdf"));
+    h.step();
+    wait_for_preview(&mut h);
+    let first = preview_pictures(&h, &pictures).last().cloned().expect("the picture was uploaded");
+    let uploads = pictures.0.lock().unwrap().len();
+    for _ in 0..5 {
+        h.step();
+    }
+    assert_eq!(pictures.0.lock().unwrap().len(), uploads, "an unchanged preview uploads no texture again");
+    assert!(!preview_meshes(&h, first.0).is_empty());
+    // Greyscale reloads the picture from the styled drawing.
+    pick(&mut h, Role::RadioButton, "Greyscale");
+    let grey = preview_pictures(&h, &pictures).last().cloned().expect("the grey picture was uploaded");
+    assert_ne!(grey.0, first.0, "the colour texture was replaced");
+    assert!(grey.1.pixels.iter().all(|p| p.r() == p.g() && p.g() == p.b()), "every grey pixel has r == g == b");
+    assert!(preview_meshes(&h, first.0).is_empty(), "the old texture is no longer drawn");
+    assert!(!preview_meshes(&h, grey.0).is_empty());
+    // A model change rebuilds the drawing and uploads the new picture.
+    h.state_mut()
+        .session
+        .execute("wall", &json!({"points": [[-12000,-12000],[-4000,-12000],[-4000,-4000],[-12000,-4000]], "closed": true}))
+        .unwrap();
+    h.step();
+    wait_for_preview(&mut h);
+    let changed = preview_pictures(&h, &pictures).last().cloned().expect("the changed picture was uploaded");
+    assert_ne!(changed.0, grey.0, "model changes reload the texture");
+    assert!(changed.1.size != grey.1.size || changed.1.pixels != grey.1.pixels, "the picture follows the edited model");
+    assert!(!preview_meshes(&h, changed.0).is_empty());
+    // Closing the dialog releases the textures.
+    h.state_mut().export_dialog = None;
+    h.run();
+    assert!(preview_pictures(&h, &pictures).is_empty(), "the textures are released with the dialog");
+}
+
 #[test]
 fn a_cancelled_export_writes_nothing_more_and_says_so() {
     let mut h = app(SAMPLE);

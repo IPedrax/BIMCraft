@@ -36408,3 +36408,31 @@ msgstr ""
 #: crates/ui-egui/src/editor/cad_dialog.rs:85
 msgid "{} has nothing to bring in"
 msgstr ""
+
+#: crates/ui-egui/src/lib.rs:6675
+msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, halftone, and the Asset Manager"
+msgstr ""
+
+#: crates/ui-egui/src/notes.rs:614
+msgid "Border Line Weight"
+msgstr ""
+
+#: crates/ui-egui/src/notes.rs:617
+msgid "Leader/Border Offset"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:6002
+msgid "Open a plan to sketch a property line in."
+msgstr ""
+
+#: crates/ui-egui/src/curtain.rs:672
+msgid "Replace with Wall"
+msgstr ""
+
+#: crates/ui-egui/src/notes.rs:615
+msgid "Show Border"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:787
+msgid "Void Forms: a void extrusion, blend, revolve, sweep or swept blend, sketched as a solid one is, which cuts the solids before it"
+msgstr ""

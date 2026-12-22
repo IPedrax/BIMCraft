@@ -103,6 +103,9 @@ struct Printers {
 /// What the preview shows: the drawing as the setup has it (its region, colours and lines), made for that setup.
 type Shown = Result<(Arc<Paged>, Option<Arc<Drawing>>), String>;
 
+/// What the preview was styled by: region, colour mode, hairlines.
+type PreviewKey = (Option<[f64; 4]>, Colour, bool);
+
 /// The drawing the preview lays out: made on a thread for a source, and kept while the source and the project are the same.
 #[derive(Default)]
 struct Preview {
@@ -112,6 +115,8 @@ struct Preview {
     made: Option<Result<Arc<Paged>, String>>,
     /// The drawing cut to the region and in the colours and lines of the setup, for that region, colour and hairlines.
     shown: Option<(Option<[f64; 4]>, Colour, bool, Shown)>,
+    /// The pictures of the drawing currently shown, uploaded once for its `PreviewKey`.
+    pictures: Option<(PreviewKey, Vec<egui::TextureHandle>)>,
 }
 
 /// What a format can be given of `source` (of `kind`): the source itself, the whole project (a model format, from a view that
@@ -1051,6 +1056,7 @@ impl Preview {
             self.of = Some(of);
             self.made = None;
             self.shown = None;
+            self.pictures = None;
             let (send, answer) = channel();
             let (m, repaint) = (Arc::clone(m), ctx.clone());
             let spawned = std::thread::Builder::new().name("export-preview".into()).spawn(move || {
@@ -1074,11 +1080,15 @@ impl Preview {
             match answer.try_recv() {
                 Ok(made) => {
                     self.made = Some(made.map(Arc::new));
+                    self.shown = None;
+                    self.pictures = None;
                     self.answer = None;
                 }
                 Err(TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(100)),
                 Err(TryRecvError::Disconnected) => {
                     self.made = Some(Err("the preview stopped".to_string()));
+                    self.shown = None;
+                    self.pictures = None;
                     self.answer = None;
                 }
             }
@@ -1092,21 +1102,22 @@ impl Preview {
             _ => return None,
         };
         let want = (setup.region, setup.colour, setup.hairlines);
-        match &self.shown {
-            Some((r, c, h, shown)) if (*r, *c, *h) == want => Some(shown.clone()),
-            _ => {
-                let paged = match setup.region {
-                    Some(r) => made.cropped(r).map(Arc::new),
-                    None => Ok(made),
-                };
-                let shown = paged.map(|paged| {
-                    let styled = export::formats::styled(&paged.drawing, setup).map(Arc::new);
-                    (paged, styled)
-                });
-                self.shown = Some((want.0, want.1, want.2, shown.clone()));
-                Some(shown)
-            }
+        if let Some((r, c, h, shown)) = &self.shown
+            && (*r, *c, *h) == want
+        {
+            return Some(shown.clone());
         }
+        self.pictures = None;
+        let paged = match setup.region {
+            Some(r) => made.cropped(r).map(Arc::new),
+            None => Ok(made),
+        };
+        let shown = paged.map(|paged| {
+            let styled = export::formats::styled(&paged.drawing, setup).map(Arc::new);
+            (paged, styled)
+        });
+        self.shown = Some((want.0, want.1, want.2, shown.clone()));
+        Some(shown)
     }
 
     /// How the drawing as `setup` has it lies on its pages; none before it is drawn.
@@ -1138,6 +1149,16 @@ impl Preview {
         let whole = vec2(w * s * cols + gap * (cols - 1.0), h * s * rows + gap * (rows - 1.0));
         let top_left = room.center() - whole / 2.0;
         let drawing = styled.as_deref().unwrap_or(&paged.drawing);
+        let key: PreviewKey = (setup.region, setup.colour, setup.hairlines);
+        let pictures: Vec<egui::TextureId> = match &self.pictures {
+            Some((k, textures)) if *k == key => textures.iter().map(egui::TextureHandle::id).collect(),
+            _ => {
+                let loaded = crate::canvas::load_pictures(ui.ctx(), drawing, "export preview picture", egui::TextureOptions::LINEAR);
+                let ids = loaded.iter().map(egui::TextureHandle::id).collect();
+                self.pictures = Some((key, loaded));
+                ids
+            }
+        };
         let page_at = |c: u32, r: u32| -> Pos2 { top_left + vec2(c as f32 * (w * s + gap), r as f32 * (h * s + gap)) };
         for r in 0..layout.rows {
             for c in 0..layout.cols {
@@ -1155,7 +1176,7 @@ impl Preview {
             });
             let origin = corner + vec2(place.at.0 as f32, place.at.1 as f32) * s;
             let at = Place { origin, k: place.k as f32 * s, paper: true, hide: None };
-            crate::canvas::paint(&painter.with_clip_rect(clip), at, drawing, &[], None, setup.hairlines, &[]);
+            crate::canvas::paint(&painter.with_clip_rect(clip), at, drawing, &[], None, setup.hairlines, &pictures);
             if layout.margin > 0.0 {
                 painter.rect_stroke(clip, 0.0, Stroke::new(0.5, pal().accent.gamma_multiply(0.5)), StrokeKind::Outside);
             }
