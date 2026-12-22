@@ -600,6 +600,17 @@ pub(crate) fn material_of(m: &Model, id: Id) -> Option<&str> {
     }
 }
 
+/// The type of wall, floor or roof `id` where it has no structure layer for members to stand in, which framing it needs.
+pub fn unframeable_type(m: &Model, id: Id) -> Option<&str> {
+    let (category, name) = match m.elements.get(id)? {
+        Element::Wall(w) => ("wall", &w.type_name),
+        Element::Floor(f) => ("floor", &f.type_name),
+        Element::Roof(r) => ("roof", &r.type_name),
+        _ => return None,
+    };
+    framed_layer(m.type_layers(category, name)).is_none().then_some(name)
+}
+
 /// A framing type's own rules, which `Model::check` asks of each.
 pub(crate) fn check_type(m: &Model, name: &str, t: &FramingType) -> Result<(), String> {
     let who = format!("framing type `{name}`");

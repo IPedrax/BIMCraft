@@ -431,19 +431,20 @@ the existing `gables` list and clear automatic `gable` when explicit choices are
 the effective choice, including automatic gables. These line properties are command/draft data only, not new saved fields.
 A selected pitched footprint roof also offers **Edit roof pitches** in Properties. `roof_edges.rs` keeps a transient
 selection of source-edge indices and a draft `slopes` array. Numbered physical eaves are picked in plan or 3D;
-selected eaves and their plane perimeters are outlined, with a count and a single Selected pitch field. Ctrl/Command
+selected eaves and their plane perimeters are outlined, with a count, a Selected pitch field and a Selected plate offset field (in the project's units). Ctrl/Command
 adds/removes an edge and Shift removes one. Pending edits remain listed when selection changes. Apply sends one
-existing `modify {id, slopes}`; Cancel/Escape discards the draft. Default slope and shared underside eave datum are
+existing `modify` with the `slopes` and `plate_offsets` that changed; Cancel/Escape discards the draft. Default slope and shared underside eave datum are
 unchanged, though plane thickness, intersections and attached geometry still follow their normal rules. The drawing
 updates on Apply. Undo/Redo waits until Apply/Cancel; changing tools, leaving plan/3D, external selection or a changed
-model ends the draft. This mode edits pitches only; Defines Slope and boundary geometry remain in Edit Boundary.
+model ends the draft. This mode edits pitches and plate offsets only; Defines Slope and boundary geometry remain in Edit Boundary.
 `Model::roof_faces_by_edge` carries each source edge through winding normalization and joined-face clipping; dropping
 those indices produces the existing `roof_faces` geometry. Gables, flat and extrusion roofs supply no selectable sloping
 footprint face. The mode outlines source face perimeters, not opening/shaft cutouts, and overlays them through other
 geometry for explicit selection. It does not offer ridge/valley dragging or face-interior picking.
 
-The selected roof's Slope field and its sketch-line Slope field accept degrees, positive rise:run / rise/run
-(`6:12`, `6/12`, `1/2`), or positive percentages (`50%`, `12.5%`), storing and displaying degrees.
+The roof tools' Slope box, the selected roof's Slope field and its sketch-line Slope field accept degrees, positive rise:run / rise/run
+(`6:12`, `6/12`, `1/2`), or positive percentages (`50%`, `12.5%`), storing degrees. They
+display degrees, or `8:12` in an imperial project where the pitch is exactly that, to a quarter in 12 (`roof_pitch_text`).
 Percentage means 100 × rise/run: `50%` equals `6:12`, and `100%` equals 45°. The existing 75° limit still applies.
 Blank (or bare zero) inherits only on an edge; bare zero on
 the roof makes it flat. A pitched roof still needs at least one slope-defining edge: Finish refuses an all-upright
@@ -463,8 +464,9 @@ signed delta in mm; `allow_eave_change: true` explicitly accepts it. The choice 
 combined with a separate `slopes` array. Inherited-only roofs retain direct overall editing. No stored datum or file-format
 change is introduced; the existing eave/overhang semantics are preserved and made explicit before the edit.
 **Rafter Cut and Fascia Depth.** In the desktop both are rows of a roof's Properties under Construction, as Revit has them: Rafter Cut a
-drop-down (Plumb Cut, Two Cut - Plumb, Two Cut - Square), Fascia Depth typed, and grey on a plumb cut, which has none. A two cut keeps the depth the roof
-has, 0 included (a knife-edge eave), as Revit does. As Revit's, a footprint roof's `rafter_cut` says how its eaves end (`RafterCut`, format
+drop-down (Plumb Cut, Two Cut - Plumb, Two Cut - Square), Fascia Depth typed, and grey on a plumb cut, which has none. Choosing a two
+cut there for a roof whose depth is 0 starts it at `fascia::first_depth`: its fascia's height, else half its thickness. A two cut keeps the depth the roof
+has, and a typed or commanded 0 is a knife-edge eave. As Revit's, a footprint roof's `rafter_cut` says how its eaves end (`RafterCut`, format
 22): `plumb`, the default, a face standing plumb the roof's whole thickness; `two_cut_plumb`, a plumb face `fascia_depth` mm
 tall down from the eave's top, then a level cut in to the underside; `two_cut_square`, a face square to the slope
 `fascia_depth` mm deep, then a level cut in from its foot. Each sloping edge is cut, courtyards' too, never a gable. The
