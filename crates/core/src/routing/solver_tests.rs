@@ -467,6 +467,16 @@ fn deleting_the_run_a_stale_fitting_names_takes_the_fitting_with_it() {
 }
 
 #[test]
+fn an_elbow_between_ends_a_hair_apart_goes_with_them_when_one_is_raised() {
+    let mut s = Session::new();
+    pipes(&mut s, json!([[0, 0], [3000, 0]]), 50.0);
+    let up = pipes(&mut s, json!([[3000.0004, 0], [3000.0004, 2000]]), 50.0)[0];
+    let elbow = fittings(&s)[0].0;
+    run(&mut s, "modify", json!({"id": up, "offset": 900}));
+    assert_eq!(fittings(&s).iter().map(|f| f.0).collect::<Vec<_>>(), [elbow], "the same elbow, and none left behind");
+}
+
+#[test]
 fn reapply_takes_a_changed_preference_but_keeps_a_type_chosen_by_hand() {
     let mut s = Session::new();
     pipes(&mut s, json!([[0, 0], [3000, 0], [3000, 2000]]), 50.0);
