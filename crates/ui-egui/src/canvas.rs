@@ -495,7 +495,8 @@ pub struct Canvas {
     pub(crate) chain_index: usize,
     pub(crate) chain_active: bool,
     chain_view: Option<Id>,
-    /// A crop region's grip being dragged: the view, and which edge (see [`grips`]).
+    /// A crop region's grip being dragged: the view, and which edge (see [`grips`]); from [`ANNOTATION_EDGES`] up, its
+    /// annotation crop's.
     crop_drag: Option<(Id, usize)>,
     /// A callout's boundary grip being dragged: the callout, and which edge.
     callout_drag: Option<(Id, usize)>,
@@ -1588,6 +1589,9 @@ pub(crate) fn alignment_shapes(
 /// Revit's magenta for an alignment guide, and the blue of the square that marks its source: the classic look.
 pub(crate) const CLASSIC_GUIDE: Color32 = Color32::from_rgb(255, 0, 255);
 pub(crate) const CLASSIC_ANCHOR: Color32 = Color32::from_rgb(0, 160, 255);
+
+/// Where the sides of a view's annotation crop start among the edges a crop region's drag may hold.
+const ANNOTATION_EDGES: usize = 4;
 
 impl BimApp {
     /// The view's name in the bottom left corner of the canvas `rect`, over the view control bar where that floats over the corner.
@@ -3071,7 +3075,11 @@ impl BimApp {
 
         // While a note is written here, the pointer is its editor's.
         let writing = self.writing_in(key);
-        let crop = self.crop_grips(ui, &response, rect, &view, key);
+        let mut crop = self.crop_grips(ui, &response, rect, &view, key);
+        // A ceiling plan isn't cropped, nor is its annotation.
+        if !matches!(self.sheet, Sheet::Ceiling(_)) {
+            crop.extend(self.annotation_grips(ui, &response, rect, &view, key));
+        }
         let callout = self.callout_grips(ui, &response, rect, &view, key);
         let dragged = self.sketch_drag(ui, &response, rect, &view, level);
         self.canvas.found.set(None);
@@ -3747,7 +3755,7 @@ impl BimApp {
         {
             self.canvas.crop_drag = Some((id, k));
         }
-        let held = self.canvas.crop_drag.filter(|(v, _)| *v == id).map(|(_, k)| k);
+        let held = self.canvas.crop_drag.filter(|(v, k)| *v == id && *k < ANNOTATION_EDGES).map(|(_, k)| k);
         let now = ui.input(|i| i.pointer.latest_pos()).map(|q| view.mm((q.x - rect.min.x, q.y - rect.min.y)));
         let shown = match (held, now) {
             (Some(k), Some(p)) => geom::move_edge(region, k, round(p)),
@@ -3773,6 +3781,66 @@ impl BimApp {
                 let r = Rect::from_center_size(at(g), vec2(9.0, 9.0));
                 shapes.push(Shape::rect_filled(r, 1.0, pal().surface));
                 shapes.push(Shape::rect_stroke(r, 1.0, Stroke::new(1.5, pal().accent), StrokeKind::Middle));
+            }
+        }
+        shapes
+    }
+
+    /// View `id`'s annotation crop over it, while it is on and its crop region shows: a dashed outline, and with Modify, a grip on
+    /// each side, which a drag sets that side's margin with. What to paint over the view.
+    pub(crate) fn annotation_grips(&mut self, ui: &Ui, response: &Response, rect: Rect, view: &View, id: Id) -> Vec<Shape> {
+        use bimcraft_core::annotation_crop;
+        let m = Arc::clone(&self.session.model);
+        let visible = match m.elements.get(id) {
+            Some(Element::Level(l)) => l.crop_visible,
+            Some(Element::PlanView(v)) => v.crop_visible,
+            Some(Element::Section(v) | Element::Elevation(v)) => v.crop_visible,
+            _ => true,
+        };
+        let Some((own, was)) = annotation_crop::of(&m, id).filter(|a| a.on && visible).zip(annotation_crop::region(&m, id)) else {
+            self.canvas.crop_drag = self.canvas.crop_drag.filter(|(_, k)| *k < ANNOTATION_EDGES);
+            return Vec::new();
+        };
+        // A callout of a section is seen from its region's start; its annotation is placed along its parent's line.
+        let offset = match m.elements.get(id) {
+            Some(Element::DetailView(v)) if m.plan_level(id).is_none() => P2(v.region[0].0, 0.0),
+            _ => P2(0.0, 0.0),
+        };
+        let at = |p: P2| pos(rect.min, view.px(p - offset));
+        let modify = self.tool == Tool::Modify;
+        if modify
+            && self.canvas.crop_drag.is_none()
+            && self.canvas.callout_drag.is_none()
+            && self.canvas.callout_mark_drag.is_none()
+            && response.drag_started_by(PointerButton::Primary)
+            && let Some(o) = ui.input(|i| i.pointer.press_origin())
+            && let Some(k) = annotation_crop::grips(&was).iter().position(|g| at(*g).distance(o) <= 8.0)
+        {
+            self.canvas.crop_drag = Some((id, ANNOTATION_EDGES + k));
+        }
+        let held = self.canvas.crop_drag.filter(|(v, _)| *v == id).and_then(|(_, k)| k.checked_sub(ANNOTATION_EDGES));
+        let now = ui.input(|i| i.pointer.latest_pos()).map(|q| view.mm((q.x - rect.min.x, q.y - rect.min.y)) + offset);
+        let next = held.zip(now).and_then(|(k, p)| annotation_crop::dragged(&m, id, k, p)).unwrap_or(own);
+        if held.is_some() && response.drag_stopped() {
+            self.canvas.crop_drag = None;
+            if !self.canvas.quick() && next != own {
+                self.run(
+                    "annotation_crop",
+                    json!({"view": id, "left": next.left, "bottom": next.bottom, "right": next.right, "top": next.top}),
+                );
+            }
+        }
+        let shown = annotation_crop::region_with(&m, id, next).unwrap_or(was);
+        let mut ring = shown.corners().map(at).to_vec();
+        ring.extend(ring.first().copied());
+        let stroke = Stroke::new(1.0, if held.is_some() { pal().accent } else { canvas_pal().muted });
+        let mut shapes = Shape::dashed_line(&ring, stroke, 6.0, 4.0);
+        if modify {
+            for g in annotation_crop::grips(&shown) {
+                shapes.push(
+                    egui::epaint::CircleShape { center: at(g), radius: 4.5, fill: pal().surface, stroke: Stroke::new(1.5, pal().accent) }
+                        .into(),
+                );
             }
         }
         shapes
@@ -7311,6 +7379,7 @@ impl BimApp {
                     depth: None,
                     crop: None,
                     crop_visible: true,
+                    annotation_crop: None,
                     reference: None,
                     mark: None,
                     graphics: Default::default(),
@@ -7338,6 +7407,7 @@ impl BimApp {
                         depth: None,
                         crop: None,
                         crop_visible: true,
+                        annotation_crop: None,
                         reference,
                         mark: None,
                         graphics: Default::default(),

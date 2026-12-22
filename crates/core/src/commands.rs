@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 
+use crate::annotation_crop::{self, AnnotationCrop};
 use crate::cad::{Cad, Colors};
 use crate::cloud::{self, Cloud};
 use crate::engine::{Command, Files, Run, Session, same_file};
@@ -2735,11 +2736,25 @@ pub static ALL: &[Command] = &[
         "crop",
         ui_msg!("Crop View"),
         &[],
-        "{view, region?: [[x, y], [x, y]] | null} crops a level's plan to the region's south-west and north-east corners \
+        "{view, region?: [[x, y], [x, y]] | null, annotation?: false | margin} crops a level's plan to the region's south-west and north-east corners \
          (plan mm), or a section or an elevation to its bottom left and top right (along its line from its start, and up: \
          its line then runs between them, and the notes in it stay put); null uncrops it; without a region, it crops to \
-         what the view shows now",
+         what the view shows now. The first crop of a plan turns its `annotation_crop` on with 25 mm of paper (1\" in feet \
+         and inches) round the region, so the notes and dimensions there stay; `annotation` gives another margin, or false for \
+         the crop to leave annotation alone",
         crop,
+    ),
+    edit(
+        "annotation_crop",
+        ui_msg!("Annotation Crop"),
+        &[],
+        "{view, on?, margin?, left?, bottom?, right?, top?} what of a cropped plan's, section's, elevation's or callout's \
+         annotation shows, apart from `crop`, which cuts the model: on, the dimensions, tags, notes, symbols, tables and spot \
+         elevations placed in the crop region or the margins round it, each whole; off, all of them. The margins are mm on paper \
+         past the crop region's sides (`margin` all four), 0 to 300, so they hold as the scale changes. What isn't given stays. \
+         A plan cropped for the first time starts on, with 25 mm (1\" in feet and inches); a section starts off. Returns \
+         {view, annotation_crop, region}, `region` the box it keeps, in the crop region's terms",
+        annotation_crop,
     ),
     edit(
         "duplicate_view",
@@ -6319,6 +6334,10 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
     | Element::Elevation(Section { crop_visible, .. }) = e
     {
         extra.insert("crop_visible".into(), json!(crop_visible));
+    }
+    // Its annotation crop as it stands, which a file leaves out until it is set.
+    if let Some(a) = annotation_crop::of(m, id) {
+        extra.insert("annotation_crop".into(), json!(a));
     }
     // Room Bounding, which a file leaves out while it is on.
     if let Element::Wall(Wall { room_bounding, .. })
@@ -22777,6 +22796,7 @@ fn section(s: &mut Session, p: &Value) -> R {
         depth,
         crop: None,
         crop_visible: true,
+        annotation_crop: None,
         reference: None,
         mark: None,
         graphics: Graphics::default(),
@@ -22870,6 +22890,7 @@ fn elevation(s: &mut Session, p: &Value) -> R {
             depth,
             crop: None,
             crop_visible: true,
+            annotation_crop: None,
             reference: Some([line.0, line.1]),
             mark: None,
             graphics: Graphics::default(),
@@ -22925,6 +22946,7 @@ fn elevation(s: &mut Session, p: &Value) -> R {
                 depth,
                 crop: None,
                 crop_visible: true,
+                annotation_crop: None,
                 reference: None,
                 mark: None,
                 graphics: Graphics::default(),
@@ -23020,6 +23042,8 @@ fn detail_view(s: &mut Session, p: &Value) -> R {
         (None, true) => m.language.word(msg!("Detail")).to_string(),
     };
     let parent_guid = m.guid(parent);
+    // A detail of a plan starts with room round it for its notes; one of a section shows them all.
+    let first = m.plan_level(parent).is_some().then(|| AnnotationCrop::even(true, annotation_crop::first_margin(m.units)));
     let id = s.model_mut().insert(Element::DetailView(DetailView {
         name: name.clone(),
         parent: parent_guid,
@@ -23028,6 +23052,7 @@ fn detail_view(s: &mut Session, p: &Value) -> R {
         number,
         mark: None,
         graphics: Graphics::default(),
+        annotation_crop: first,
     }));
     Ok(json!({"id": id, "name": name, "scale": scale, "parent": parent}))
 }
@@ -23042,6 +23067,25 @@ fn crop(s: &mut Session, p: &Value) -> R {
     let c = "crop";
     let m = &s.model;
     let view = view_param(c, m, p, true)?;
+    // Its annotation crop on the same call: off, or on with a margin all round.
+    let annotation = match p.get("annotation") {
+        None => None,
+        Some(Value::Bool(false)) => Some(None),
+        Some(_) => match num(c, p, "annotation")? {
+            Some(margin) => {
+                AnnotationCrop::even(true, margin).check(&view_title(m, view)).map_err(|e| bad(c, e))?;
+                Some(Some(margin))
+            }
+            None => return Err(bad(c, "`annotation` is false, or a margin in mm on paper")),
+        },
+    };
+    let annotation = annotation.map(|a| match a {
+        Some(margin) => AnnotationCrop::even(true, margin),
+        None => AnnotationCrop {
+            on: false,
+            ..annotation_crop::held(m, view).unwrap_or(AnnotationCrop::even(false, annotation_crop::first_margin(m.units)))
+        },
+    });
     // Some(corners), or Some(None) to uncrop; none: to what the view shows now.
     let region = match p.get("region") {
         None => None,
@@ -23064,12 +23108,18 @@ fn crop(s: &mut Session, p: &Value) -> R {
                     Some([micron(lo - P2(1000.0, 1000.0)), micron(hi + P2(1000.0, 1000.0))])
                 }
             };
-            if let Some(Element::Level(Level { crop: slot, .. }) | Element::PlanView(PlanView { crop: slot, .. })) =
-                s.model_mut().elements.get_mut(view)
+            let units = m.units;
+            if let Some(
+                Element::Level(Level { crop: slot, annotation_crop, .. }) | Element::PlanView(PlanView { crop: slot, annotation_crop, .. }),
+            ) = s.model_mut().elements.get_mut(view)
             {
+                if annotation.is_some() {
+                    *annotation_crop = annotation;
+                }
+                annotation_crop::start(annotation_crop, *slot, crop, units);
                 *slot = crop;
             }
-            Ok(json!({"view": view, "crop": crop}))
+            Ok(json!({"view": view, "crop": crop, "annotation_crop": annotation_crop::of(&s.model, view)}))
         }
         Some(Element::Section(v) | Element::Elevation(v)) => {
             let mut v = v.clone();
@@ -23097,11 +23147,46 @@ fn crop(s: &mut Session, p: &Value) -> R {
             {
                 v.mark = Some(micron(crate::elevation::mark(old)));
             }
+            if annotation.is_some() {
+                v.annotation_crop = annotation;
+            }
             view_line(s.model_mut(), view, v, shift);
-            Ok(json!({"view": view, "crop": crop}))
+            Ok(json!({"view": view, "crop": crop, "annotation_crop": annotation_crop::of(&s.model, view)}))
         }
         _ => Err(bad(c, format!("{} isn't a plan, a section or an elevation; only those crop", view_title(m, view)))),
     }
+}
+
+fn annotation_crop(s: &mut Session, p: &Value) -> R {
+    let c = "annotation_crop";
+    only(c, p, &["view", "level", "on", "margin", "left", "bottom", "right", "top"])?;
+    let m = &s.model;
+    let view = view_param(c, m, p, false)?;
+    let Some(mut a) = annotation_crop::of(m, view) else {
+        return Err(bad(c, format!("{} isn't a plan, a section, an elevation or a callout; only those have one", view_title(m, view))));
+    };
+    if let Some(on) = optional_flag(c, p, "on")? {
+        a.on = on;
+    }
+    if let Some(margin) = num(c, p, "margin")? {
+        (a.left, a.bottom, a.right, a.top) = (margin, margin, margin, margin);
+    }
+    for (key, side) in [("left", &mut a.left), ("bottom", &mut a.bottom), ("right", &mut a.right), ("top", &mut a.top)] {
+        if let Some(v) = num(c, p, key)? {
+            *side = v;
+        }
+    }
+    a.check(&view_title(m, view)).map_err(|e| bad(c, e))?;
+    if let Some(slot) = s.model_mut().elements.get_mut(view).and_then(annotation_crop::slot) {
+        *slot = Some(a);
+    }
+    let m = &s.model;
+    let region = annotation_crop::region(m, view).map(|r| [r.lo, r.hi]);
+    let mut out = json!({"view": view, "annotation_crop": a, "region": region});
+    if region.is_none() {
+        out["note"] = json!("the view isn't cropped, so all its annotation shows; `crop` it for this to have an effect");
+    }
+    Ok(out)
 }
 
 /// Section or elevation `view` becomes `v`, its start having moved `shift` mm along its line: what's noted in the view
@@ -23265,6 +23350,8 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
         view_range: if dependent { Default::default() } else { view_range },
         crop: m.crop_of(view),
         crop_visible: true,
+        // As the source shows it, whatever kind of plan that is.
+        annotation_crop: crate::annotation_crop::held(m, view),
         graphics: if dependent { Graphics::default() } else { graphics },
         parent: dependent.then_some(source),
         section_box: section_box && !dependent,
@@ -27642,6 +27729,7 @@ const PLACED_BY: &[&str] = &[
     "boundary",
     "sketch",
     "crop",
+    "annotation_crop",
     "region",
     "view",
     "sheet",
@@ -27867,6 +27955,12 @@ fn modify(s: &mut Session, p: &Value) -> R {
         }
         let mut v = serde_json::to_value(e).map_err(|e| bad(c, e))?;
         let obj = v.as_object_mut().ok_or_else(|| bad(c, format!("element {id} can't be edited")))?;
+        // Part of an annotation crop given: the rest of it as it stands, set or not.
+        if fields.get("annotation_crop").is_some_and(Value::is_object)
+            && let Some(a) = annotation_crop::of(m, id)
+        {
+            obj.insert("annotation_crop".into(), json!(a));
+        }
         for (k, val) in fields {
             let val = match k.as_str() {
                 "id" | "ids" | "roof_slope_mode" | "allow_eave_change" => continue,
@@ -31806,6 +31900,7 @@ fn rename(s: &mut Session, p: &Value) -> R {
                     view_range: l.view_range,
                     crop: l.crop,
                     crop_visible: l.crop_visible,
+                    annotation_crop: l.annotation_crop,
                     graphics: l.graphics.clone(),
                     parent: Some(level_guid),
                     section_box: l.section_box,

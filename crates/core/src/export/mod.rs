@@ -494,7 +494,7 @@ pub fn prepare(project: &Arc<Model>, m: &Arc<Model>, id: Option<Id>, takes: Take
             let n = if n.is_finite() && n > 0.0 { n } else { 100.0 };
             let drawing = crate::sheet::draw_view(m, id, n).ok_or_else(|| format!("{title} has nothing to draw"))?;
             let world = match kind {
-                Kind::Plan | Kind::Section | Kind::Elevation => crate::sheet::framing(m, id, n),
+                Kind::Plan | Kind::Section | Kind::Elevation => crate::sheet::framing_alone(m, id, n),
                 _ => None,
             };
             let drawn = drawing.owners.clone();

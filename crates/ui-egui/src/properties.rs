@@ -55,6 +55,8 @@ enum Kind {
     Point,
     /// `[x, y]` on paper, in mm.
     PaperPoint,
+    /// A length on paper, held in mm: in inches in a project of feet and inches.
+    Paper,
     /// A mass's top outline: corners as `x, y`, parted by `;`, or blank for none.
     Outline,
     Flag,
@@ -173,11 +175,18 @@ fn relevant(e: &Value, key: &str) -> bool {
         // A datum's offsets are from its scope box's boundary: none without one.
         // (A beam's and a run's offsets of the same names are from their levels.)
         (_, "start_offset" | "end_offset") if matches!(e["category"].as_str(), Some("grid" | "level")) => !e["scope_box"].is_null(),
+        // An annotation crop is of a cropped view.
+        (_, k) if k.starts_with("annotation_crop.") => crops(e),
         // An oblique parallel view is not turned by azimuth/elevation: it has its own oblique angle and scale instead.
         (_, "azimuth" | "elevation") => e["oblique"].is_null(),
         (_, "oblique_angle" | "oblique_scale") => !e["oblique"].is_null(),
         _ => true,
     }
+}
+
+/// Whether view `e` (as its JSON has it) is cropped: by a crop region of its own, by the section box, or as a callout always is.
+fn crops(e: &Value) -> bool {
+    e["category"] == "detail" || !e["crop"].is_null() || e["section_box"] == true
 }
 
 /// `{key: val}` for `modify`, nested through the dots: modify merges into fields that are objects.
@@ -642,6 +651,11 @@ fn rows(category: &str) -> &'static [Row] {
             ("Identity Data", "number", "Number", Text),
             (msg!("Extents"), "crop", "Crop View", Crop),
             ("Extents", "crop_visible", msg!("Crop Region Visible"), Flag),
+            ("Extents", "annotation_crop.on", msg!("Annotation Crop"), Flag),
+            ("Extents", "annotation_crop.left", msg!("Annotation Margin Left"), Paper),
+            ("Extents", "annotation_crop.right", msg!("Annotation Margin Right"), Paper),
+            ("Extents", "annotation_crop.bottom", msg!("Annotation Margin Bottom"), Paper),
+            ("Extents", "annotation_crop.top", msg!("Annotation Margin Top"), Paper),
             ("Extents", "near", msg!("Near Clip Offset"), Limit(msg!("Line"))),
             ("Extents", "depth", msg!("Far Clip Offset"), Limit(msg!("No Clip"))),
             ("Extents", "scope_box", "Scope Box", ScopeBox),
@@ -653,6 +667,11 @@ fn rows(category: &str) -> &'static [Row] {
             ("Identity Data", "number", "Number", Text),
             ("Identity Data", "parent", msg!("Parent View"), ViewName),
             ("Extents", "region", msg!("Region"), Shown),
+            ("Extents", "annotation_crop.on", "Annotation Crop", Flag),
+            ("Extents", "annotation_crop.left", "Annotation Margin Left", Paper),
+            ("Extents", "annotation_crop.right", "Annotation Margin Right", Paper),
+            ("Extents", "annotation_crop.bottom", "Annotation Margin Bottom", Paper),
+            ("Extents", "annotation_crop.top", "Annotation Margin Top", Paper),
         ],
         "pointcloud" => &[
             ("Constraints", "level", "Level", Level),
@@ -716,6 +735,11 @@ const PLAN: &[Row] = &[
     ("Extents", "elevation", msg!("Level Elevation"), Length),
     ("Extents", "crop", "Crop View", Crop),
     ("Extents", "crop_visible", "Crop Region Visible", Flag),
+    ("Extents", "annotation_crop.on", "Annotation Crop", Flag),
+    ("Extents", "annotation_crop.left", "Annotation Margin Left", Paper),
+    ("Extents", "annotation_crop.right", "Annotation Margin Right", Paper),
+    ("Extents", "annotation_crop.bottom", "Annotation Margin Bottom", Paper),
+    ("Extents", "annotation_crop.top", "Annotation Margin Top", Paper),
     ("Extents", "view_scope_box", "Scope Box", ScopeBox),
     ("Extents", "section_box", "Section Box", Flag),
     ("Extents", "view_range", msg!("View Range"), Range),
@@ -727,6 +751,11 @@ const PLAN_VIEW: &[Row] = &[
     ("Extents", "level", "Associated Level", LevelName),
     ("Extents", "crop", "Crop View", Crop),
     ("Extents", "crop_visible", "Crop Region Visible", Flag),
+    ("Extents", "annotation_crop.on", "Annotation Crop", Flag),
+    ("Extents", "annotation_crop.left", "Annotation Margin Left", Paper),
+    ("Extents", "annotation_crop.right", "Annotation Margin Right", Paper),
+    ("Extents", "annotation_crop.bottom", "Annotation Margin Bottom", Paper),
+    ("Extents", "annotation_crop.top", "Annotation Margin Top", Paper),
     ("Extents", "scope_box", "Scope Box", ScopeBox),
     ("Extents", "section_box", "Section Box", Flag),
     ("Extents", "view_range", "View Range", Range),
@@ -739,6 +768,11 @@ const PLAN_DEPENDENT: &[Row] = &[
     ("Extents", "parent", msg!("Parent View"), ViewName),
     ("Extents", "crop", "Crop View", Crop),
     ("Extents", "crop_visible", "Crop Region Visible", Flag),
+    ("Extents", "annotation_crop.on", "Annotation Crop", Flag),
+    ("Extents", "annotation_crop.left", "Annotation Margin Left", Paper),
+    ("Extents", "annotation_crop.right", "Annotation Margin Right", Paper),
+    ("Extents", "annotation_crop.bottom", "Annotation Margin Bottom", Paper),
+    ("Extents", "annotation_crop.top", "Annotation Margin Top", Paper),
     ("Extents", "scope_box", "Scope Box", ScopeBox),
 ];
 
@@ -1268,6 +1302,27 @@ pub(crate) fn length_text(m: &Model, mm: f64, show_units: bool) -> String {
     shown(Length, &json!(mm), &Format::of(m, show_units))
 }
 
+/// A length of `mm` on paper: `1.25"`, or `25 mm`.
+fn paper_text(units: Units, mm: f64) -> String {
+    let (n, unit) = if units.imperial() { (mm / 25.4, "\"") } else { (mm, " mm") };
+    // Four places hold a 32nd of an inch closer than a drag or a printer does.
+    format!("{}{unit}", (n * 1e4).round() / 1e4 + 0.0)
+}
+
+/// What was typed for a length on paper, in mm: a bare number (or a fraction) is inches in a project of feet and inches, else
+/// mm; a unit typed with it is taken as the project's lengths take it.
+fn paper_parsed(typed: &str, units: Units) -> Option<f64> {
+    let s = typed.trim();
+    if !units.imperial() {
+        return s.trim_end_matches("mm").trim().parse().ok().or_else(|| units.parse(s));
+    }
+    let inches = s.trim_end_matches('"').trim();
+    inches.parse::<f64>().ok().map(|n| n * 25.4).or_else(|| {
+        let bare = inches.chars().all(|c| c.is_ascii_digit() || matches!(c, ' ' | '/' | '.' | '-'));
+        units.parse(&if bare { format!("{inches}\"") } else { s.to_string() })
+    })
+}
+
 fn shown(kind: Kind, v: &Value, f: &Format) -> String {
     let each = |g: &dyn Fn(f64) -> String| match v {
         Value::Array(a) => a.iter().filter_map(Value::as_f64).map(g).collect::<Vec<_>>().join(", "),
@@ -1291,6 +1346,7 @@ fn shown(kind: Kind, v: &Value, f: &Format) -> String {
             _ => String::new(),
         },
         Length | LengthIf | Height | Limit(_) | Point => each(&length),
+        Paper => each(&|x| paper_text(f.units, x)),
         LengthShown => each(&read_length),
         MetresShown => each(&|x| read_length(x * 1000.0)),
         AreaShown => each(&|x| {
@@ -1353,6 +1409,7 @@ fn parse(kind: Kind, s: &str, units: Units) -> Result<Value, String> {
         RoofPitch => roof_pitch(s).map(|x| json!(x)).ok_or_else(|| t("Degrees or pitch (6:12, 6/12 or 50%)").to_string()),
         Angle => angle_parsed(s),
         Length | LengthIf | Height => length(s).map(|x| json!(x)),
+        Paper => paper_parsed(s, units).map(|x| json!(x)).ok_or_else(|| tf("`{}` is not a length", &[s.trim()])),
         Limit(_) if s.trim().is_empty() => Ok(Value::Null),
         Limit(_) => length(s).map(|x| json!(x)),
         NumberOr(_) if s.trim().is_empty() => Ok(Value::Null),
@@ -3857,6 +3914,7 @@ impl BimApp {
                     // A row whose name doesn't say all it does: what it means, on hover.
                     let name = match model.elements.get(id) {
                         Some(Element::ModelGroup(_)) if key == "flexible" => name.on_hover_text(t(crate::groups::FLEXIBLE_TIP)),
+                        _ if key == "annotation_crop.on" => name.on_hover_text(t(crate::ANNOTATION_CROP_TIP)),
                         _ => name,
                     };
                     match kind {
@@ -3884,6 +3942,10 @@ impl BimApp {
                         Shown => {
                             let said = text(val);
                             ui.label(RichText::new(t(&said)).color(pal().muted));
+                        }
+                        // Kept while the annotation crop is off, and not in use.
+                        Paper if v["annotation_crop.on"] == false => {
+                            ui.label(RichText::new(shown(Paper, val, &f)).color(pal().muted));
                         }
                         // An angle's degrees; else lengths.
                         Values if v["kind"] == "angular" => {
@@ -4236,7 +4298,7 @@ impl BimApp {
                                 }
                             });
                         }
-                        Text | Number | Angle | Slope | Length | LengthIf | Point | PaperPoint | Outline | Height | Limit(_)
+                        Text | Number | Angle | Slope | Length | LengthIf | Point | PaperPoint | Paper | Outline | Height | Limit(_)
                         | NumberOr(_) => {
                             // Blank across a selection may be values that differ, not nothing.
                             let hint = match kind {

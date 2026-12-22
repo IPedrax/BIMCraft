@@ -2361,6 +2361,11 @@ const FASCIA_TIP: &str =
 const FOOTPRINT_TOOL: &str = msg!("Roof by Footprint");
 const EXTRUSION_TOOL: &str = msg!("Roof by Extrusion");
 
+/// What Annotation Crop does, on its button and its row in Properties.
+pub(crate) const ANNOTATION_CROP_TIP: &str = msg!(
+    "Annotation Crop: show only the notes, tags and dimensions in the crop region and the margins round it; off, the crop cuts the model alone"
+);
+
 impl BimApp {
     pub fn new(session: Session) -> BimApp {
         let first = Sheet::Plan(session.model.levels().first().map_or(0, |(id, _)| *id));
@@ -7196,6 +7201,18 @@ impl BimApp {
                 Some(Element::Section(v) | Element::Elevation(v)) => v.crop.is_some(),
                 _ => false,
             });
+            // Its annotation's own, a cropped view's (a callout always is): third in the column beside Crop View, so the tab is no wider
+            // than a word.
+            let noted = view
+                .filter(|id| bimcraft_core::annotation_crop::region(&self.session.model, *id).is_some())
+                .and_then(|id| Some((id, bimcraft_core::annotation_crop::of(&self.session.model, id)?)));
+            let on = noted.is_some_and(|(_, a)| a.on);
+            let button = |ui: &mut Ui| small_button(ui, Icon::AnnotationCrop, "Annotation Crop", on, ANNOTATION_CROP_TIP);
+            if ui.add_enabled_ui(noted.is_some(), button).inner.clicked()
+                && let Some((id, _)) = noted
+            {
+                self.run("annotation_crop", json!({"view": id, "on": !on}));
+            }
             let tip = msg!("Crop View: show only the crop region; drag its edges by their grips");
             if ui.add_enabled_ui(view.is_some(), |ui| big_button(ui, Icon::Crop, "Crop View", cropped, tip)).inner.clicked()
                 && let Some(id) = view

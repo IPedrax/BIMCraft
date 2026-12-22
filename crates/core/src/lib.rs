@@ -7,6 +7,9 @@ pub mod align;
 #[cfg(test)]
 mod align_tests;
 pub mod alignment;
+pub mod annotation_crop;
+#[cfg(test)]
+mod annotation_crop_tests;
 pub mod assets;
 #[cfg(test)]
 mod assets_tests;
