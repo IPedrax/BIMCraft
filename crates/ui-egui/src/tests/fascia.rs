@@ -120,6 +120,36 @@ fn fascia_lights_the_roofs_top_or_bottom_edge_nearest_the_cursor_and_hangs_from_
 }
 
 #[test]
+fn fascias_clicked_on_neighbouring_eaves_of_a_thick_roof_meet_at_the_corner() {
+    // A roof thick enough that its two lines are well apart on screen: a click near the next eave's other line went to it, a
+    // second fascia at another height that missed the first at the corner.
+    let thick = r#"type {"category": "roof", "name": "Thick", "layers": [{"function": "structure", "thickness": 250, "material": "Wood"}]}
+modify {"id": ROOF_ID, "type": "Thick"}"#;
+    let mut h = app(ROOF);
+    let (id, _) = the_roof(&h);
+    for line in thick.replace("ROOF_ID", &id.to_string()).lines() {
+        let (cmd, params) = line.split_once(' ').unwrap();
+        h.state_mut().run(cmd, serde_json::from_str(params).unwrap()).unwrap_or_else(|| panic!("{line}"));
+    }
+    press(&mut h, "Default 3D View");
+    cornice_tool(&mut h);
+    h.run();
+    let (_, r) = the_roof(&h);
+    let z = h.state().session.model.roof_eave_height(&r);
+    let top = z + 250.0 / 30f64.to_radians().cos();
+    let at = hover(&mut h, [4000.0, 0.0, top]);
+    click_at(&mut h, at);
+    let (low, high) = (h.state().screen3([8000.0, 3000.0, z]), h.state().screen3([8000.0, 3000.0, top]));
+    assert!(low.y - high.y > 14.0 && low.y - high.y < 30.0, "{low:?} {high:?}");
+    let at = low - vec2(0.0, 6.0);
+    h.hover_at(at);
+    h.run();
+    click_at(&mut h, at);
+    let f = the_roof(&h).1.fascias;
+    assert_eq!(f.iter().map(|f| (f.at, f.edges.clone())).collect::<Vec<_>>(), vec![(FasciaAt::Top, vec![0, 1])]);
+}
+
+#[test]
 fn fascia_places_the_type_the_type_selector_picks_and_edit_type_sets_its_profile_and_material() {
     // As Revit: the fascia type holds the profile and the material; the Type Selector picks it, and the Options Bar has no
     // profile of its own.

@@ -230,7 +230,8 @@ Options Bar then has Add 1x6 and 1x8 (`fascia_starters`), the first click makes 
 Type makes one to open. The Type Selector and a placed fascia's Type also list the loaded profiles no fascia type carries,
 under New type from a loaded profile; one picked makes its type, named `Family : Type`. The first click starts a
 fascia of that type on that line and the clicks after it add their eaves to it on that roof, until Restart Fascia (the
-Placement panel, as Revit's) starts another; a click on an eave that a fascia of that type has already lights it in the
+Placement panel, as Revit's) starts another. So that neighbouring eaves meet at the corner, the tool keeps to the line that
+fascia is on, and starts on the underside, unless the cursor is right on the other line (`fascia::eave_for`); a click on an eave that a fascia of that type has already lights it in the
 error colour and takes it off. Revit's help says a restarted fascia doesn't mitre with others; in Revit 2027 it does when
 its type and origin match, and BIMCraft follows Revit as tested. In Modify, a click on a fascia selects it with its roof
 (`fascia::which`, the fascia whose triangles the pick lies within 5 mm of), as Revit's Modify | Fascias: the fascia is lit
