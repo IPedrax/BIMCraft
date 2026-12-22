@@ -175,7 +175,7 @@ fn a_plan_and_a_section_at_the_same_scale_chord_alike_and_share_their_builds() {
     let view = View { angle: 0.0, scale, cx: 3000.0 + R - 50.0, cy: 1000.0, width: 600, height: 1600 };
     // Cut from its mesh, as a piece with no exact solid is: the same fineness as the plan's.
     let section_chords = || chords_per_turn(&edges(&render::section(&s.model, across, view), &view, down), P2(3000.0, 1000.0));
-    let in_section = crate::component_geometry::meshed(&section_chords);
+    let in_section = crate::component_geometry::meshed(section_chords);
     assert!(in_plan > 32, "finer than the default in plan: {in_plan}");
     assert_eq!(in_section, in_plan, "chords a turn in the section and in the plan");
     // Cut from its recipe, its circle drawn within a quarter pixel: finer still.
