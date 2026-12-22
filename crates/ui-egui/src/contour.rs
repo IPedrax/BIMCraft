@@ -92,6 +92,7 @@ enum Contour {
 impl BimApp {
     /// Begin a contour from nothing (or, for a Framing System, on the one it redraws): Boundary Line at once.
     pub(crate) fn begin_contour(&mut self, target: ContourTarget) {
+        self.soffit_typed = false;
         self.start_sketch(Of::Contour(ContourDraft::new(target)), Vec::new());
     }
 
@@ -225,8 +226,24 @@ impl BimApp {
         Some(([[a.0, a.1], [b.0, b.1]], slope))
     }
 
+    /// A roof's edge picked for a new soffit: its Height Offset From Level starts at the underside of the first eave picked,
+    /// unless one was typed in this sketch.
+    pub(crate) fn soffit_to_eave(&mut self) {
+        let Some(sk) = self.sketch.as_ref().filter(|_| !self.soffit_typed) else { return };
+        let Of::Contour(ContourDraft { target: ContourTarget::Soffit { level }, .. }) = sk.of else { return };
+        let hosts: Vec<_> = sk.lines.iter().filter_map(|l| sk.hosts.get(&l.guid).cloned()).collect();
+        let m = &self.session.model;
+        if let Some(z) = bimcraft_core::soffit::eave_offset(m, m.guid(level), &hosts) {
+            self.soffit_offset = m.units.length(z);
+            self.soffit_eave = Some(z);
+        }
+    }
+
     /// A soffit's Height Offset From Level, as its Options Bar has it; none, and the status says why, when it isn't a length.
     fn soffit_height(&mut self) -> Option<f64> {
+        if let Some(z) = self.soffit_eave {
+            return Some(z);
+        }
         let text = self.soffit_offset.trim();
         let parsed = if text.is_empty() { Some(0.0) } else { self.session.model.units.parse(text) };
         if parsed.is_none() {

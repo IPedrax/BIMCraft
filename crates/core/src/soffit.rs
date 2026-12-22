@@ -626,6 +626,15 @@ pub fn lines_of_loops(m: &Model, loops: &[Vec<Pick>], id_of: &dyn Fn(&serde_json
     Ok((out, picked, hosts))
 }
 
+/// The Height Offset From Level, from `level`, a soffit picked on `hosts` starts at: the underside of the roof at the first of
+/// them that is a level eave, so the soffit hangs at the roof and not at the level. None without one (only walls or rakes).
+pub fn eave_offset(m: &Model, level: Guid, hosts: &[Lock]) -> Option<f64> {
+    hosts.iter().find_map(|k| {
+        let Some(Element::Roof(r)) = m.elements.id(k.host).and_then(|id| m.elements.get(id)) else { return None };
+        crate::fascia::not_an_eave(m, r, k.edge?).is_none().then(|| m.roof_eave_height(r) - m.elevation(level))
+    })
+}
+
 /// The roof edge nearest plan point `p`, within `within` mm: the roof, the edge's number (as `Roof::edges` numbers them) and its
 /// line. What Pick Roof Edges lights and picks; any edge of the footprint, an eave or a rake, as Revit's does.
 pub fn roof_edge_near(m: &Model, p: P2, within: f64) -> Option<(Id, usize, [P2; 2])> {

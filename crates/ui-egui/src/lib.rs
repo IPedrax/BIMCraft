@@ -1132,6 +1132,10 @@ pub struct BimApp {
     ceiling_height: String,
     /// A soffit's Height Offset From Level, as typed in its Options Bar while its boundary is sketched.
     soffit_offset: String,
+    /// Whether that height was typed in this sketch, which then keeps it; else the first eave picked sets it, to its underside,
+    /// held to the millimetre here as the Options Bar shows it rounded.
+    soffit_typed: bool,
+    soffit_eave: Option<f64>,
     floor_slope: String,
     /// Add Point's elevation: above the floor's top as it would be without its shape, or with `shape_absolute`, above its
     /// level; empty, the top's height where it's clicked.
@@ -2376,6 +2380,8 @@ const GUTTER_TOOL: &str = msg!("Roof: Gutter");
 const GUTTER_TIP: &str =
     msg!("Roof: Gutter: in a 3D view, click a roof's eave edge or a fascia's edge to hang a profile on it; corners mitre");
 const SOFFIT_TOOL: &str = msg!("Roof: Soffit");
+/// Said in the box over the view, as other refusals are, not only in the status bar, when the tool starts where it can't sketch.
+const SOFFIT_IN_PLAN: &str = msg!("Roof: Soffit sketches in a floor plan or a ceiling plan: open one from the Project Browser.");
 const SOFFIT_TIP: &str =
     msg!("Roof: Soffit: sketch the soffit under the eaves in a plan, picking the roof's edges and the walls' faces; its lines follow them");
 const FOOTPRINT_TOOL: &str = msg!("Roof by Footprint");
@@ -2537,6 +2543,8 @@ impl BimApp {
             slope_unit: SlopeUnit::Percent,
             ceiling_height: units.length(CEILING_HEIGHT),
             soffit_offset: units.length(0.0),
+            soffit_typed: false,
+            soffit_eave: None,
             floor_slope: "5".into(),
             shape_z: String::new(),
             shape_base: crate::shape::Base::default(),
@@ -4532,6 +4540,9 @@ impl BimApp {
 
     pub(crate) fn set_tool(&mut self, mut tool: Tool) {
         self.project_tab.clear();
+        if self.status.text == t(SOFFIT_IN_PLAN) {
+            self.status = Status::default();
+        }
         if tool == Tool::NorthArrow && self.plan_key().is_none() {
             self.status = Status { text: t("Open a plan to place a north arrow").into(), error: true, folders: Vec::new() };
             return;
@@ -4698,6 +4709,9 @@ impl BimApp {
             };
             self.begin_contour(target);
             return;
+        }
+        if self.tool == Tool::Soffit && self.sketch.is_none() {
+            self.status = Status { text: t(SOFFIT_IN_PLAN).into(), error: true, folders: Vec::new() };
         }
         // In the 3D view the tools that sketch an outline sketch it on the work plane at once.
         if self.sheet == Sheet::View3D
@@ -9141,9 +9155,7 @@ impl BimApp {
                 );
             }
             (Sheet::Section(_), Tool::Gutter) => return msg!("Roof: Gutter works in 3D views: open one from the Project Browser."),
-            (Sheet::View3D | Sheet::Section(_), Tool::Soffit) => {
-                return msg!("Roof: Soffit sketches in a floor plan or a ceiling plan: open one from the Project Browser.");
-            }
+            (Sheet::View3D | Sheet::Section(_), Tool::Soffit) => return SOFFIT_IN_PLAN,
             (Sheet::View3D, Tool::Door | Tool::Window) => {
                 return msg!("Point at a wall: the opening shows where a click puts it. Space flips it; Esc stops.");
             }

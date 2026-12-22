@@ -527,3 +527,23 @@ fn a_flipped_wall_keeps_its_soffit_on_the_same_side() {
     assert!((edge(&s) - (y - 150.0)).abs() < 0.01);
     assert_eq!(face(&s).as_deref(), Some("exterior-finish"));
 }
+
+/// Without `offset`, a soffit picked on a roof hangs at the underside of the first eave picked, from its own level; one given
+/// is kept, and one picked on no eave stays at the level.
+#[test]
+fn a_soffit_starts_at_the_picked_eaves_underside() {
+    let (mut s, walls, roof) = house();
+    let eave = match s.model.elements.get(roof) {
+        Some(Element::Roof(r)) => s.model.roof_eave_height(r),
+        _ => f64::NAN,
+    };
+    assert!(eave > 1000.0, "well over the ground: {eave}");
+    let loops = json!([roof_loop(roof), wall_loop(&walls, "exterior-finish")]);
+    let id = id_of(&run(&mut s, "soffit", json!({"loops": loops})));
+    let so = soffit(&s.model, id);
+    assert!((s.model.elevation(so.level) + so.offset - eave).abs() < 1e-6, "{} for {eave}", so.offset);
+    let id = id_of(&run(&mut s, "soffit", json!({"loops": loops, "offset": 0})));
+    assert_eq!(soffit(&s.model, id).offset, 0.0);
+    let id = id_of(&run(&mut s, "soffit", json!({"loops": [wall_loop(&walls, "exterior-finish")]})));
+    assert_eq!(soffit(&s.model, id).offset, 0.0);
+}
