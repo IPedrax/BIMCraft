@@ -159,11 +159,11 @@ fn a_narrow_dimension_moves_its_number_past_the_outer_witness_line() {
     assert_eq!(narrow["auto_text_outside"], json!(true));
     let narrow = id_of(&narrow);
     let wide = id_of(&run(&mut s, "dimension", json!({"refs": [{"id": a}, {"id": c}], "at": [1500, -500]})));
-    // Where the number stands along the dimension line, mm from its `at`: past the outer witness line when it doesn't fit.
+    // Where the number stands along the dimension line, mm east: the references are the lines at x = 0, 350 and 3000, and
+    // the number is past the outer witness line when it doesn't fit.
     let along = |s: &Session, id: Id| {
         let Some(crate::model::Element::Dimension(d)) = s.model.elements.get(id) else { panic!("no dimension {id}") };
-        let (n, _) = s.model.crossings(d);
-        crate::render::dimension_text_places(&s.model, d).first().map(|p| (p.at - d.at).dot(n))
+        crate::render::dimension_text_places(&s.model, d).first().map(|p| p.at.0)
     };
     let narrow_s = along(&s, narrow).unwrap_or(f64::MIN);
     assert!(narrow_s > 350.0, "the narrow number is past the outer witness line: {narrow_s}");
