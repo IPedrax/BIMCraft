@@ -306,7 +306,8 @@ impl Views {
                     continue;
                 }
                 let left = find::remaining(&e.label, &group_left);
-                if !e.expanded && words.is_empty() {
+                let open = e.expanded || (!words.is_empty() && !left.is_empty());
+                if !open {
                     continue;
                 }
                 let shown = e.children.iter().filter(|c| left.is_empty() || find::entry_shows(c, &left));

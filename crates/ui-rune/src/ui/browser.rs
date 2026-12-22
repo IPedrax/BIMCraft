@@ -143,7 +143,7 @@ fn entry_tree(
         out.push(entry(e, base + depth as f32 * 16.0, lit(e), th, None));
         return;
     }
-    let open = e.expanded || searching;
+    let open = e.expanded || (searching && !own_left.is_empty());
     let kind = e.kind;
     let glyph = if open { "\u{25be}" } else { "\u{25b8}" };
     let marker = row()
@@ -156,6 +156,7 @@ fn entry_tree(
         .px(3.0)
         .center_y()
         .radius(4.0)
+        .fill(Color::TRANSPARENT)
         .child(text(glyph.to_string()).font(type_::LABEL).color(th.text_secondary))
         .on_press(move |s: &mut App| s.views.toggle_sheet(kind));
     let pad = if depth == 0 { 4.0 } else { base + depth as f32 * 16.0 };

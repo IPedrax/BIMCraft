@@ -133,6 +133,23 @@ fn a_sheet_row_expands_with_its_marker_and_nested_rows_open_views_kept_open_for_
     let plan = entry.children.iter().find(|c| matches!(c.kind, ViewKind::Plan(_))).cloned().expect("a plan on the sheet");
     let other = entry.children.iter().find(|c| c.pick == Pick::Open && c.kind != plan.kind).cloned().expect("another view on the sheet");
     assert!(rt.find(&plan.key).is_none(), "a sheet starts collapsed");
+    // Fold the groups above the sheets so the sheet's marker is on screen in the list.
+    for label in [
+        "Floor Plans",
+        "Ceiling Plans",
+        "3D Views",
+        "Elevations (Building Elevation)",
+        "Sections (Building Section)",
+        "Callouts",
+        "Schedules/Quantities (all)",
+    ] {
+        if !rt.state.views.folded.contains(label) {
+            rt.update(|s, _| s.views.toggle(label));
+        }
+    }
+    for _ in 0..3 {
+        rt.frame(0.3);
+    }
 
     let before = rt.state.view;
     tap(&mut rt, &toggle);

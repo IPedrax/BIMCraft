@@ -295,7 +295,14 @@ fn a_sheet_lists_its_views_schedules_and_2d_elements_with_keys_in_order() {
         .expect("a table on the sheet");
     app.session.execute("text", &json!({"view": "A101", "text": "Not for construction", "at": [20, 20]})).expect("a note");
     app.session
-        .execute("filled_region", &json!({"view": "A101", "type": "Solid Black", "sketch": [[[20, 20], [40, 20], [40, 40], [20, 40]]]}))
+        .execute(
+            "filled_region",
+            &json!({
+                "view": "A101",
+                "type": "Solid Black",
+                "sketch": [[[20, 20], [40, 20]], [[40, 20], [40, 40]], [[40, 40], [20, 40]], [[20, 40], [20, 20]]]
+            }),
+        )
         .expect("a filled region");
     app.session.execute("detail_line", &json!({"view": "A101", "start": [20, 20], "end": [40, 20]})).expect("a detail line");
     let m = &app.session.model;

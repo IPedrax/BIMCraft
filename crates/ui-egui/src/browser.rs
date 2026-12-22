@@ -847,7 +847,8 @@ impl BimApp {
                 Act::Open(Sheet::Paper(id)) => Some(id),
                 _ => None,
             };
-            let open = sheet.is_some_and(|id| self.browser_sheets_open.contains(&id) || !self.browser_find.trim().is_empty());
+            let open = sheet
+                .is_some_and(|id| self.browser_sheets_open.contains(&id) || (!self.browser_find.trim().is_empty() && !left.is_empty()));
             let mut toggle = false;
             let r = if sheet.is_some() {
                 let mut widget = None;
