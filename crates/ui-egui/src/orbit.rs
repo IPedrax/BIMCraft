@@ -3006,6 +3006,7 @@ impl BimApp {
         let pending = o.pending_tab.take().filter(|(at, _)| Some(*at) == hover);
         let reverse = pending.map_or(back || shift, |(_, reverse)| reverse);
         let mut tabbed = (hooked || back || tab || pending.is_some()) && !self.passive && hover.is_some();
+        tabbed = tabbed && !(modify && self.reveal.tab());
         let current_picker = if let (Some(mesh), Some(_)) = (&mesh, &self.card.gpu) {
             match &o.picker {
                 Some(Picker::Mesh(m, _, cut, cap)) => {
@@ -3205,7 +3206,9 @@ impl BimApp {
             hover_lit.retain(|id| *id != wall);
         }
         // A reveal under the pointer lights the same way, its strip in place of its wall (`reveals.rs`).
-        if let Some(wall) = self.reveal.light(hovered, modify && hot_sweep.is_none(), tabbed) {
+        if !self.passive
+            && let Some(wall) = self.reveal.light(hovered, modify && hot_sweep.is_none())
+        {
             hover_lit.retain(|id| *id != wall);
         }
         for id in self.canvas.chain_members() {

@@ -457,6 +457,7 @@ impl BimApp {
                 }
             });
         }
+        let tab = tab && !(modifying && self.reveal.tab());
         let nested = |host| render::section_nested(&model, id, source, host);
         let candidates = |front| {
             let (Some(at), Some((view, pixels))) = (local.map(unproject), shown_view) else { return (vec![front], Vec::new()) };
@@ -534,7 +535,17 @@ impl BimApp {
         let hovered = self.canvas.chain_seed().or_else(|| if modifying { self.project_tab.current() } else { hovered });
         // A selected group lights its members, and a curtain wall selected stays as it is drawn, for the part Tab picks to be
         // seen on it; a group under the pointer lights its members, as a click would take it; in Edit Group the rest is greyed.
-        let lit = crate::curtain::tinted_selection(&model, &self.lit_selection());
+        let mut lit = crate::curtain::tinted_selection(&model, &self.lit_selection());
+        // A wall's reveal picked, or under the pointer in Modify, is lit alone, in its wall's place (`orbit/reveals.rs`).
+        let mut reveal_walls = vec![self.reveal.sel.map(|(wall, _)| wall)];
+        lit.retain(|id| !reveal_walls.contains(&Some(*id)));
+        if modifying {
+            let ray = local.zip(render::section_camera(&model, id, view)).map(|(q, (cam, _))| {
+                let at = (f64::from(q.0), f64::from(q.1));
+                (cam.point_at(at, 0.0), cam.point_at(at, -1000.0))
+            });
+            reveal_walls.push(self.reveal_light_ray(&model, hovered, ray, f64::from(PICK) / view.scale));
+        }
         let scope = self.session.group_scope();
         let mut hover_lit = match self.tool {
             Tool::Modify => crate::groups::hover_lit(&model, hovered, scope.as_ref(), self.group_pick()),
@@ -545,7 +556,8 @@ impl BimApp {
                 hover_lit.push(id);
             }
         }
-        let lit_hover = crate::curtain::tinted_hover(&model, &self.selection, hovered);
+        hover_lit.retain(|id| !reveal_walls.contains(&Some(*id)));
+        let lit_hover = crate::curtain::tinted_hover(&model, &self.selection, hovered.filter(|id| !reveal_walls.contains(&Some(*id))));
         let mut tints: Vec<(Id, Rgb)> = lit
             .iter()
             .map(|id| (*id, rgb(canvas_pal().accent)))
@@ -629,7 +641,7 @@ impl BimApp {
                 rect.min + egui::vec2(x as f32, y as f32)
             };
             // Wall: Sweep: the sweep a click would add to the face under the cursor, halftone.
-            if matches!(self.tool, Tool::WallSweep | Tool::WallReveal) {
+            if matches!(self.tool, Tool::WallSweep | Tool::WallReveal) && !self.passive {
                 let ray = local.map(|q| {
                     let at = (f64::from(q.0), f64::from(q.1));
                     // Depth grows toward the eye: into the view is less of it.
@@ -644,13 +656,13 @@ impl BimApp {
                 };
                 if self.tool == Tool::WallReveal {
                     self.reveal_hover_ray(&model, ray, crate::canvas::SNAP / view.scale, &shown);
-                    self.paint_reveal(&p, &screen);
                 } else {
                     self.sweep_hover_ray(&model, ray, &shown);
                     self.hold_sweep_height(&model);
                     self.paint_sweep(&p, &screen);
                 }
             }
+            self.paint_reveal(&p, &screen);
             // A curtain wall selected shows by its outline, and the part Tab has picked, and the one it would go to, on it.
             if self.curtain_part.is_none() {
                 for w in self.selection.iter().filter_map(|i| model.wall(*i).filter(|_| crate::curtain::is_curtain(&model, *i))) {
@@ -846,7 +858,8 @@ impl BimApp {
                 } else {
                     self.group_picks(&self.session.model, &chain, true)
                 };
-                self.pick_up(found, click_modifiers(ui));
+                self.pick_up(found.clone(), click_modifiers(ui));
+                self.reveal_pick_up(&found);
                 self.canvas.chain_clear();
             }
             (Some(q), Tool::Demolish) => {

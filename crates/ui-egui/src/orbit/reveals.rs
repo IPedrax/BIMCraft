@@ -46,17 +46,27 @@ pub(crate) struct RevealUi {
 
 impl RevealUi {
     /// Modify's reveal under the pointer, where the pointer is on wall `hovered`: what lights in the wall's place and a click
-    /// takes. Tab (`tabbed`) goes on to the wall.
-    pub(super) fn light(&mut self, hovered: Option<Id>, modify: bool, tabbed: bool) -> Option<Id> {
+    /// takes, till Tab goes on to the wall ([`Self::tab`]).
+    pub(super) fn light(&mut self, hovered: Option<Id>, modify: bool) -> Option<Id> {
         let on = self.under.filter(|(id, _)| modify && hovered == Some(*id));
-        if tabbed && on.is_some() {
-            self.passed = on;
-        }
         if self.passed != on {
             self.passed = None;
         }
         self.hot = on.filter(|_| self.passed.is_none());
         self.hot.map(|(id, _)| id)
+    }
+
+    /// Tab was pressed: with a reveal lit it goes on to its wall, before anything else there. Whether it did.
+    pub(crate) fn tab(&mut self) -> bool {
+        let lit = self.hot.take();
+        self.passed = lit.or(self.passed);
+        lit.is_some()
+    }
+
+    /// The tool ended, or began again: the next run starts at the cursor's height, whatever this one held or was typed.
+    pub(crate) fn finish(&mut self) {
+        (self.aim, self.lock, self.height) = (None, None, None);
+        self.height_text.clear();
     }
 }
 
@@ -73,6 +83,10 @@ impl BimApp {
 
     /// The tool's look, and Modify's, at what is under pixel `at` of the 3D view showing `base`.
     pub(super) fn reveal_hover(&mut self, base: &Model, at: Option<(f64, f64)>) {
+        // Another pane has the pointer: what it found stands.
+        if self.passive {
+            return;
+        }
         let hit = at.filter(|_| matches!(self.tool, Tool::WallReveal | Tool::Modify)).and_then(|at| {
             let cam = self.orbit.camera?;
             let scene = self.orbit.scene.as_ref().map(|(_, s)| s.as_ref());
@@ -87,7 +101,6 @@ impl BimApp {
             .filter(|_| self.tool == Tool::Modify)
             .and_then(|(h, tol, _)| Some((h.id, reveals::which(base, h.id, h.at, *tol)?)));
         if self.tool != Tool::WallReveal {
-            (self.reveal.aim, self.reveal.lock) = (None, None);
             return;
         }
         self.reveal.aim = hit.and_then(|(h, _, reach)| {
@@ -101,6 +114,17 @@ impl BimApp {
     pub(crate) fn reveal_hover_ray(&mut self, base: &Model, ray: Option<(P3, P3)>, reach: f64, shown: &dyn Fn(Id) -> bool) {
         let hit = ray.and_then(|(a, b)| sweeps::wall_on_ray(base, a, b, shown));
         self.reveal.aim = hit.and_then(|(id, at, exterior)| self.reveal_aim_on(base, id, at, exterior, reach));
+    }
+
+    /// Modify in a section or an elevation, the pointer on wall `hovered`: the reveal the ray from `a` through `b` meets on it,
+    /// within `tol` mm, lights in the wall's place, whose id this gives.
+    pub(crate) fn reveal_light_ray(&mut self, base: &Model, hovered: Option<Id>, ray: Option<(P3, P3)>, tol: f64) -> Option<Id> {
+        let wall = hovered.filter(|id| base.wall(*id).is_some_and(|w| !w.reveals.is_empty()));
+        self.reveal.under = wall.zip(ray).and_then(|(wall, (a, b))| {
+            let (id, at, _) = sweeps::wall_on_ray(base, a, b, &|w| w == wall)?;
+            Some((id, reveals::which(base, id, at, tol)?))
+        });
+        self.reveal.light(hovered, true)
     }
 
     /// What a click at `at` on wall `id`'s exterior or interior face would cut, where a snap's pixels are `reach` mm.
@@ -160,13 +184,15 @@ impl BimApp {
         let tint = |c: Color32| Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), 170);
         let pal = crate::style::canvas_pal();
         if let Some(aim) = &self.reveal.aim {
-            paint_strip(p, &aim.strip, screen, tint(pal.hover));
+            paint_strip(p, &aim.strip, screen, tint(pal.hover), pal.panel);
             let at = screen(aim.at);
-            if at.is_finite() && !aim.strip.is_empty() {
-                let text = p.layout_no_wrap(aim.label.clone(), egui::FontId::proportional(12.0), pal.text);
+            // Where a click can't cut, the height still says which one was held or typed.
+            if at.is_finite() {
+                let ink = if aim.strip.is_empty() { pal.muted } else { pal.text };
+                let text = p.layout_no_wrap(aim.label.clone(), egui::FontId::proportional(12.0), ink);
                 let place = egui::Rect::from_min_size(at + egui::vec2(18.0, 14.0), text.size()).expand2(egui::vec2(5.0, 3.0));
                 p.rect_filled(place, 4.0, pal.panel);
-                p.galley(place.min + egui::vec2(5.0, 3.0), text, pal.text);
+                p.galley(place.min + egui::vec2(5.0, 3.0), text, ink);
             }
         }
         let m = &self.session.model;
@@ -176,7 +202,7 @@ impl BimApp {
                 && let Some(r) = m.wall(id).and_then(|w| w.reveals.get(i))
                 && let Some(reach) = reveals::reach_of(m, &r.profile, &r.type_name)
             {
-                paint_strip(p, &reveals::strip(m, id, r, reach), screen, tint(color));
+                paint_strip(p, &reveals::strip(m, id, r, reach), screen, tint(color), pal.panel);
             }
         }
     }
@@ -201,7 +227,7 @@ impl BimApp {
     }
 
     /// A Modify click picked `picked`: the reveal under the pointer is selected with its wall, else none is.
-    pub(super) fn reveal_pick_up(&mut self, picked: &[Id]) {
+    pub(crate) fn reveal_pick_up(&mut self, picked: &[Id]) {
         let free = self.reveal.passed.is_none() && self.sweep_sel.is_none();
         self.reveal.sel = self.reveal.under.filter(|(id, _)| free && picked == [*id] && self.selection == [*id]);
     }
@@ -236,7 +262,8 @@ impl BimApp {
         }
         ui.separator();
         let l = ui.label(t("Height:"));
-        let edit = egui::TextEdit::singleline(&mut self.reveal.height_text).desired_width(80.0).hint_text(t("At cursor"));
+        let hint = if self.reveal.lock.is_some() { t("As the last") } else { t("At cursor") };
+        let edit = egui::TextEdit::singleline(&mut self.reveal.height_text).desired_width(80.0).hint_text(hint);
         let r = ui.add(edit).labelled_by(l.id);
         if r.changed() {
             self.reveal.height = model.units.parse(&self.reveal.height_text);
@@ -270,7 +297,7 @@ impl BimApp {
                 "Restart Wall Reveal: the next click starts a new groove at the cursor's height, rather than going on at the last one's"
             );
             if crate::big_button(ui, Icon::RevealRestart, msg!("Restart Wall Reveal"), false, tip).clicked() {
-                self.reveal.lock = None;
+                self.reveal.finish();
             }
         });
     }
@@ -386,10 +413,12 @@ impl BimApp {
     }
 }
 
-/// A strip laid over the picture in `tint`: only the triangles on screen or near it.
-fn paint_strip(p: &egui::Painter, tris: &[[P3; 3]], screen: &dyn Fn(P3) -> Pos2, tint: Color32) {
+/// A strip laid over the picture in `tint`, edged in `halo` so that it shows on a wall lit as selected too: only the
+/// triangles on screen or near it.
+fn paint_strip(p: &egui::Painter, tris: &[[P3; 3]], screen: &dyn Fn(P3) -> Pos2, tint: Color32, halo: Color32) {
     let near = p.clip_rect().expand(p.clip_rect().size().max_elem().max(1.0) * 4.0);
     let mut mesh = egui::Mesh::default();
+    let mut edges = Vec::new();
     // A strip narrower than a line is still seen: its two long edges are drawn as lines too.
     for t in tris.iter().take(sweeps::MAX_SWEEP_TRIANGLES) {
         let q = t.map(screen);
@@ -400,10 +429,16 @@ fn paint_strip(p: &egui::Painter, tris: &[[P3; 3]], screen: &dyn Fn(P3) -> Pos2,
             }
             mesh.add_triangle(base, base + 1, base + 2);
             let long = if q[0].distance(q[1]) >= q[1].distance(q[2]) { [q[0], q[1]] } else { [q[1], q[2]] };
-            p.line_segment(long, Stroke::new(1.5, tint));
+            edges.push(long);
         }
+    }
+    for edge in &edges {
+        p.line_segment(*edge, Stroke::new(5.0, halo));
     }
     if !mesh.is_empty() {
         p.add(egui::Shape::mesh(mesh));
+    }
+    for edge in edges {
+        p.line_segment(edge, Stroke::new(1.5, tint));
     }
 }
