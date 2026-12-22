@@ -505,7 +505,13 @@ impl BimApp {
             member_tabbed
         };
         let mut chain_tabbed = false;
-        if tab && !member_tabbed && !on_parts && modifying && !self.project_tab.advancing_owners() && (!detail_under.is_empty() || !other_under.is_empty()) {
+        if tab
+            && !member_tabbed
+            && !on_parts
+            && modifying
+            && !self.project_tab.advancing_owners()
+            && (!detail_under.is_empty() || !other_under.is_empty())
+        {
             let shift = back || ui.input(|i| i.modifiers.shift);
             if self.canvas.chain_wraps(shift) && shown_pixels.is_some() && self.project_tab.has_alternates(candidates) {
                 self.canvas.chain_clear();
