@@ -89,6 +89,68 @@ fn the_members_take_the_framing_types_material_and_the_structure_layer_is_never_
     assert!(drawn.iter().any(|x| x.color() != Rgb(200, 30, 30)), "the plaster each side still is");
 }
 
+#[test]
+fn a_future_door_in_an_exposed_stud_wall_preserves_its_existing_stud_and_open_bay() {
+    let mut s = Session::new();
+    let w = cabin(&mut s, false);
+    let members = |s: &Session| {
+        let look = Look::of_3d(&s.model);
+        crate::view3d::shaded(&s.model)
+            .into_iter()
+            .filter(|solid| {
+                solid.owner() == w && crate::family::visibility::framing(solid.vis()) == Some(true) && look.forms_show(solid.vis(), false)
+            })
+            .flat_map(|solid| solid.triangles())
+            .collect::<Vec<_>>()
+    };
+    let ordinary_members = members(&s);
+    assert!(!ordinary_members.is_empty());
+    let (stud, bay) = (2.0 * STUD, 2.5 * STUD);
+    run(&mut s, "detail", json!({"view": "Level 1", "detail": "fine"}));
+    let before = plan_ink(&mut s);
+    let rect = |x: f64| ([x - 10.0, -30.0], [x + 10.0, 30.0]);
+    let (stud_lo, stud_hi) = rect(stud);
+    let (bay_lo, bay_hi) = rect(bay);
+    let stud_ink = before(stud_lo, stud_hi);
+    assert!(stud_ink > 0);
+    assert_eq!(before(bay_lo, bay_hi), 0);
+
+    s.phase = Some("New Construction".into());
+    run(&mut s, "door", json!({"wall": w, "offset": 950}));
+    s.phase = None;
+    for view in ["Level 1", "{3D}"] {
+        run(&mut s, "graphics", json!({"view": view, "phase": "Existing"}));
+    }
+    let ink = plan_ink(&mut s);
+    assert_eq!(ink(stud_lo, stud_hi), stud_ink, "the plan preserves the original stud");
+    assert_eq!(ink(bay_lo, bay_hi), 0, "the plan preserves the open bay");
+    assert_eq!(members(&s), ordinary_members, "the 3D view preserves the complete original member layout");
+    let at = seen(&s);
+    assert_eq!(at(stud, 1200.0), Some(w), "the original stud crosses the future opening");
+    assert_eq!(at(bay, 1200.0), None, "the infill leaves the framing bay open");
+    run(&mut s, "graphics", json!({"view": "{3D}", "phase": "New Construction", "phase_filter": "Show Previous + Demolished"}));
+    assert_eq!(members(&s), ordinary_members, "the filter excludes the new opening from framing");
+    run(&mut s, "graphics", json!({"view": "{3D}", "phase": "New Construction", "phase_filter": "Show Previous + New"}));
+    assert_ne!(members(&s), ordinary_members, "the visible door changes the member layout");
+}
+
+#[test]
+fn three_distinct_opening_lifetimes_show_the_structural_layer_in_3d() {
+    let mut s = Session::new();
+    let w = cabin(&mut s, false);
+    assert_eq!(seen(&s)(GAP, 1200.0), None);
+    for phase in ["Fit-out", "Later"] {
+        run(&mut s, "phase", json!({"name": phase}));
+    }
+    for (phase, offset) in [("New Construction", 950), ("Fit-out", 3100), ("Later", 5400)] {
+        s.phase = Some(phase.into());
+        run(&mut s, "door", json!({"wall": w, "offset": offset}));
+    }
+    s.phase = None;
+    run(&mut s, "graphics", json!({"view": "{3D}", "phase": "Existing"}));
+    assert_eq!(seen(&s)(GAP, 1200.0), Some(w));
+}
+
 /// The section box's caps that cover plan point (x, y) on its top face at `z`, and their colours.
 fn capped(s: &Session, x: f64, y: f64, z: f64) -> Vec<Rgb> {
     let look = Look::of_3d(&s.model);
@@ -437,6 +499,22 @@ fn walls_layers_of_a_function_hidden_leave_the_wall_drawn_as_its_others_in_3d_se
     assert_eq!(ink(plaster_box.0, plaster_box.1), 0, "Walls > Finish hidden: no plaster in plan");
     let stud = stud_box(STUD);
     assert!(ink(stud.0, stud.1) > 100, "the stud, cut: {}", ink(stud.0, stud.1));
+}
+
+#[test]
+fn a_demolition_infill_respects_hidden_wall_layers_in_plan() {
+    let mut s = Session::new();
+    let w = first(&run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]], "type": "Exterior - 300mm", "height": 2700})));
+    let door = first(&run(&mut s, "door", json!({"wall": w, "offset": 800})));
+    run(&mut s, "modify", json!({"id": door, "params": {"Phase Demolished": "New Construction"}}));
+    let graphics = |hide| json!({"view": "Level 1", "phase": "New Construction", "phase_filter": "Show Previous + New", "hide": hide});
+    run(&mut s, "graphics", graphics(Vec::<&str>::new()));
+    let brick = ([790.0, 90.0], [810.0, 110.0]);
+    assert!(plan_ink(&mut s)(brick.0, brick.1) > 0, "the infill reaches the finish when visible");
+    run(&mut s, "graphics", graphics(vec!["wallfinish"]));
+    let ink = plan_ink(&mut s);
+    assert_eq!(ink(brick.0, brick.1), 0, "the infill leaves the hidden finish clear");
+    assert!(ink([790.0, -80.0], [810.0, -60.0]) > 0, "the infill still closes the visible core");
 }
 
 #[test]

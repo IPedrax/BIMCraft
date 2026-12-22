@@ -5855,16 +5855,17 @@ pub(crate) mod stage {
     pub(crate) const HOLE: u16 = 15;
     pub(crate) const CURTAIN_CUT: u16 = 16;
     pub(crate) const LAYER: u16 = 17;
-    pub(crate) const OPENING: u16 = 18;
-    pub(crate) const PROJECTION: u16 = 19;
-    pub(crate) const PROPERTY: u16 = 20;
+    pub(crate) const INFILL: u16 = 18;
+    pub(crate) const OPENING: u16 = 19;
+    pub(crate) const PROJECTION: u16 = 20;
+    pub(crate) const PROPERTY: u16 = 21;
     /// Pictures in front of the model.
-    pub(crate) const FRONT: u16 = 21;
+    pub(crate) const FRONT: u16 = 22;
     /// The first pass over the model's layer ([`super::Drawing::model_under_regions`]).
-    pub(crate) const REGION: u16 = 22;
+    pub(crate) const REGION: u16 = 23;
     /// Site's origins: of no element a pass draws for.
-    pub(crate) const ORIGIN: u16 = 23;
-    pub(crate) const ANNOTATION: u16 = 24;
+    pub(crate) const ORIGIN: u16 = 24;
+    pub(crate) const ANNOTATION: u16 = 25;
 }
 
 /// What a plan's draw makes before it is finished ([`plan_finish`]): its primitives, each of its pass and the element that pass
@@ -6341,8 +6342,9 @@ pub(crate) fn plan_raw(
         let ink = INK;
         d.line(&o, BY_CATEGORY, ink, true);
         // A door or window rising past a wall's top notches it: the notch's sides, seen from above.
-        if matches!(m.elements.get(id), Some(Element::Wall(_))) {
-            for side in walls::notches(m, id) {
+        // Draw the notch only if the opening is present in this view.
+        if let Some(wall @ Element::Wall(_)) = m.elements.get(id) {
+            for side in walls::notches_of(m, id, |e| !look.fills(m, e, wall)) {
                 d.line(&side, BY_CATEGORY, ink, false);
             }
         }
@@ -6619,7 +6621,14 @@ pub(crate) fn plan_raw(
         // show one hatch, running on through their corners.
         let along = P2(1.0, 0.0);
         // A framed wall's structure layer is its members: those the cut plane passes through, and nothing between them.
-        let framing = m.wall_framing(w).filter(|_| !look.unframed()).and_then(|_| crate::framing::wall(m, id).ok().flatten());
+        let framing = m.wall_framing(w).filter(|_| !look.unframed()).and_then(|_| {
+            let include = |opening: &Element| !look.fills(m, opening, e);
+            if look.phase_at().is_some() && walls::openings_of(m, id, index).any(|opening| !include(opening)) {
+                crate::framing::wall_with_openings(m, id, include).ok().flatten().map(std::sync::Arc::new)
+            } else {
+                crate::framing::wall(m, id).ok().flatten()
+            }
+        });
         let framed = framing.as_ref().and_then(|_| crate::framing::structure(m, w)).map(|(k, _)| k);
         for (k, layer) in layers.iter().enumerate() {
             let rings = walls::profile::clip(w, range.cut - m.own_base(w), &geometry.band(k));
@@ -6660,18 +6669,55 @@ pub(crate) fn plan_raw(
     }
     // What the view's Visibility/Graphics says, as its template has it: the subcategories it hides.
     let graphics = crate::graphics::graphics_of(m, key).map_or_else(Default::default, |g| g.resolved(m).into_owned());
+    d.stage(stage::INFILL);
+    if let Some(at) = look.phase_at() {
+        for (&id, wall) in all() {
+            if let Element::Wall(w) = wall
+                && shown(id)
+                && m.spans(w, range.cut)
+                && walls::openings_of(m, id, index)
+                    .any(|opening| look.fills(m, opening, wall) && crate::phasing::openings::lifetime(m, opening).1 == Some(at))
+            {
+                d.drawing(Some(id));
+                d.owner = None;
+                let mut outlines = Vec::new();
+                let solids = view3d::infills(m, id, index);
+                let solids = if hides_layers_of(m, &look, id) {
+                    solids.into_iter().flat_map(|solid| view3d::layered_with(m, solid).into_iter().map(|(solid, _)| solid)).collect()
+                } else {
+                    solids
+                };
+                for solid in solids {
+                    let Some((first, second)) = crate::phasing::openings::infill_of(solid.vis()) else { continue };
+                    if (first.1 == Some(at) || second.is_some_and(|life| life.1 == Some(at))) && look.forms_show(solid.vis(), true) {
+                        let rings = crate::family::views::plan_cut(&solid.triangles(), range.cut);
+                        let rings = outside_columns(rings, &columns);
+                        d.fill(&rings, POCHE);
+                        outlines.extend(rings.into_iter().map(|ring| (id, ring)));
+                    }
+                }
+                for (_, runs) in cut_edges(&outlines, 1.0 / d.view.scale, &|_| true) {
+                    for run in runs {
+                        d.line(&run, Pen::HEAVY, INK, false);
+                    }
+                }
+            }
+        }
+    }
     d.stage(stage::OPENING);
     for (&id, e) in all() {
         d.drawing(Some(id));
         // The opening is the wall's: with neither the wall nor the opening shown, there is nothing to leave a gap in.
         if let Element::Door(o) | Element::Window(o) = e
             && !omitted.contains(&id)
-            && let Some(w) = m.wall(o.host)
+            && let Some(host) = m.elements.id(o.host)
+            && let Some(wall @ Element::Wall(w)) = m.elements.get(host)
             && m.spans(w, range.cut)
-            && (shown(id) || m.elements.id(o.host).is_some_and(shown))
+            && (shown(id) || shown(host))
+            && !look.fills(m, e, wall)
         {
             d.owner = Some(id);
-            let paint_gap = m.elements.id(o.host).is_none_or(|id| !look.no_fill(id, true));
+            let paint_gap = !look.no_fill(host, true);
             opening(&mut d, m, e, o, w, range.cut, (range.depth, range.cut), shown(id), &|sub| graphics.hides(sub), paint_gap);
             if shown(id) && !up {
                 opening_over(&mut d, m, e, o, w, &range);
@@ -8772,7 +8818,10 @@ fn outline_gaps(
         let (host, wall, voids) = match e {
             Element::Door(o) | Element::Window(o) => {
                 let Some(host) = m.elements.id(o.host).filter(|id| look.no_fill(*id, true)) else { continue };
-                let Some(w) = m.wall(o.host).filter(|w| m.spans(w, cut)) else { continue };
+                let Some(wall @ Element::Wall(w)) = m.elements.get(host) else { continue };
+                if !m.spans(w, cut) || look.fills(m, e, wall) {
+                    continue;
+                }
                 let Some(h) = m.opening_hole(e, cut) else { continue };
                 let voids = if o.family.is_some() { m.opening_voids(e) } else { Vec::new() };
                 if voids.is_empty() {

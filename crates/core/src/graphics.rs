@@ -1457,6 +1457,8 @@ pub struct Look {
     hidden_subs: Arc<BTreeSet<&'static str>>,
     /// Roofs > Fascias hidden: no roof's fascias drawn.
     fascias_hidden: bool,
+    /// The view's phase index and filter, used to determine which openings are filled.
+    phase: Option<(usize, Option<crate::phasing::PhaseFilter>)>,
 }
 
 /// The bits of the stair parts graphics `g` hides; with none, those off unless shown.
@@ -1619,14 +1621,22 @@ impl Look {
     /// Whether it draws a triangle or a solid whose Visibility Settings are packed as `vis`
     /// ([`crate::family::visibility::packed`]): in projection, or (`cut`) as a section's poché.
     pub fn forms_show(&self, vis: u32, cut: bool) -> bool {
+        if crate::phasing::openings::is_framing_layout(vis) {
+            let phase = self.phase.as_ref().map(|(at, filter)| (*at, filter.as_ref()));
+            return !self.unframed && crate::phasing::openings::layout_shown(vis, phase);
+        }
         if crate::family::visibility::layer(vis).is_some_and(|f| self.hides_layer(f)) {
             return false;
         }
-        if vis & crate::family::visibility::FASCIA == crate::family::visibility::FASCIA {
+        if crate::family::visibility::fascia(vis) {
             return !self.fascias_hidden;
-            }
+        }
         if let Some(sub) = crate::family::visibility::insulation(vis) {
             return !self.hidden_subs.contains(sub);
+        }
+        if let Some(lives) = crate::phasing::openings::infill_of(vis) {
+            return self.phase.as_ref().is_some_and(|(at, filter)| crate::phasing::openings::fills(lives, *at, filter.as_ref()))
+                && crate::family::visibility::framing(vis).is_none_or(|member| member != self.unframed);
         }
         match crate::family::visibility::framing(vis) {
             Some(member) if vis & crate::family::visibility::FLOOR != 0 => member != self.unframed_floors,
@@ -1664,6 +1674,18 @@ impl Look {
     /// Whether it draws a framed roof's structure layer in place of its members: Roofs > Framing hidden.
     pub fn unframed_roofs(&self) -> bool {
         self.unframed_roofs
+    }
+
+    /// The index of the phase shown by this view, when phase visibility is evaluated.
+    pub(crate) fn phase_at(&self) -> Option<usize> {
+        self.phase.as_ref().map(|(at, _)| *at)
+    }
+
+    /// Whether this view fills the opening because the door or window is absent or hidden by the phase filter.
+    pub(crate) fn fills(&self, m: &Model, e: &Element, wall: &Element) -> bool {
+        self.phase.as_ref().is_some_and(|(at, filter)| {
+            crate::phasing::openings::apart(m, e, wall).is_some_and(|life| crate::phasing::openings::filled(life, *at, filter.as_ref()))
+        })
     }
 
     /// How a 3D view draws its edges and shadows: its Graphic Display Options.
@@ -1749,6 +1771,7 @@ impl Look {
             return look;
         }
         let each = Each::of(m, &g);
+        look.phase = Some((each.at, each.filter.cloned()));
         let (mut hidden, mut paint, mut sub_paint, mut plain) = (BTreeSet::new(), BTreeMap::new(), BTreeMap::new(), BTreeSet::new());
         let mut into = Into { hidden: &mut hidden, paint: &mut paint, sub_paint: &mut sub_paint, plain: &mut plain };
         for (&id, e) in &m.elements {
@@ -1775,6 +1798,7 @@ impl Look {
         }
         let each = Each::of(m, &g);
         let mut look = self.clone();
+        look.phase = Some((each.at, each.filter.cloned()));
         let (hidden, paint, sub_paint, plain) = (
             Arc::make_mut(&mut look.hidden),
             Arc::make_mut(&mut look.paint),
