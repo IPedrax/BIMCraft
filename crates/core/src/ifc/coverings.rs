@@ -1,4 +1,4 @@
-//! A profile carried along a host (a wall's sweeps; after them a roof's fascias) as IFC products: each sweep one product of
+//! A profile carried along a host (a wall's sweeps, a roof's fascias) as IFC products: each sweep one product of
 //! its own, never part of its host's body, as Revit writes a wall sweep. By default an `IfcCovering` (a wall sweep's MOLDING,
 //! which IFC4 added; a fascia USERDEFINED, as IFC has no value for one), covering its host: through `IfcRelCoversBldgElements`
 //! in IFC4 and IFC2x3, and through `IfcRelAggregates` in IFC4.3, which deprecates the covers relation. A profile family's
@@ -14,30 +14,38 @@ use crate::model::{Guid, Id, Model};
 use crate::view3d::P3;
 use crate::walls::sweeps::Built;
 
-/// What a covering of a sweep is when its profile says nothing: IFC4's predefined type.
+/// What a covering of a sweep is when its profile says nothing: IFC4's predefined type, or one of the user's (USERDEFINED,
+/// with this as its object type).
 #[derive(Clone, Copy)]
 pub(crate) enum Kind {
     Predefined(&'static str),
+    User(&'static str),
 }
 
 /// A value of a sweep's own set.
 pub(crate) enum Value {
     Label(String),
     Length(f64),
+    /// Degrees.
+    Angle(f64),
     Bool(bool),
 }
 
-/// A sweep along a host as the writer takes it: its GUID, its pieces (in the model), the profile family and type it carries,
-/// the covering it is by default, its own set's name and values, and its tag.
+/// A sweep along a host as the writer takes it: its GUID, its pieces (in the model), the name of its type (a wall sweep's
+/// `Profile : Type`, a fascia's fascia type), the profile family and type it carries, the covering it is by default, its own
+/// set's name and values, its tag, and its length where the element reports one (a fascia's Length); without it the length
+/// is its volume over its section's area.
 pub(crate) struct Swept<'a> {
     pub(crate) guid: Guid,
     pub(crate) pieces: Vec<Built>,
+    pub(crate) label: String,
     pub(crate) profile: &'a str,
     pub(crate) type_name: &'a str,
     pub(crate) kind: Kind,
     pub(crate) set: &'static str,
     pub(crate) values: Vec<(&'static str, Value)>,
     pub(crate) tag: String,
+    pub(crate) length: Option<f64>,
 }
 
 /// What a closed set of triangles holds, mm³.
@@ -80,7 +88,7 @@ impl Step {
             let shape = self.tessellated(&items);
             let at = self.place(Some(storey), (0.0, 0.0, 0.0), None);
             let family = m.families.get(sw.profile);
-            let label = format!("{} : {}", sw.profile, sw.type_name);
+            let label = sw.label.clone();
             let name = s(&label);
             let (class, kind, object) = match family.filter(|f| f.remembered().is_some()) {
                 Some(f) => {
@@ -89,6 +97,7 @@ impl Step {
                 }
                 None => match sw.kind {
                     Kind::Predefined(p) => ("IFCCOVERING".to_string(), format!(".{p}."), None),
+                    Kind::User(o) => ("IFCCOVERING".to_string(), ".USERDEFINED.".to_string(), Some(s(o))),
                 },
             };
             let schema = classes::class(&class);
@@ -131,19 +140,23 @@ impl Step {
                 let value = match v {
                     Value::Label(t) => format!("IFCLABEL({})", s(t)),
                     Value::Length(x) => format!("IFCLENGTHMEASURE({})", real(*x)),
+                    Value::Angle(x) => format!("IFCPLANEANGLEMEASURE({})", real(x.to_radians())),
                     Value::Bool(b) => format!("IFCBOOLEAN({})", if *b { ".T." } else { ".F." }),
                 };
                 own.push(self.add(format!("IFCPROPERTYSINGLEVALUE({},$,{value},$)", s(n))));
             }
             self.define(ent, sw.set, &own, (COVERING_OWN, COVERING_OWN_DEFINES), key);
-            // Its section's area and what it holds; its length is the one over the other, along the section's middle.
+            // Its section's area and what it holds; its length is the element's own, else the one over the other, along the
+            // section's middle.
             let area: f64 = family
                 .and_then(|f| f.profile_regions(sw.type_name, &Default::default()).ok())
                 .map_or(0.0, |r| r.iter().map(|g| g.area().abs()).sum());
             let mut values = vec![("NetVolume", "VOLUME", held.abs() / 1e9)];
             if area > 0.0 {
                 values.insert(0, ("CrossSectionArea", "AREA", area / 1e6));
-                values.insert(0, ("Length", "LENGTH", held.abs() / area));
+                values.insert(0, ("Length", "LENGTH", sw.length.unwrap_or(held.abs() / area)));
+            } else if let Some(l) = sw.length {
+                values.insert(0, ("Length", "LENGTH", l));
             }
             self.quantities(ent, "BIMCraft_CoveringQuantities", &values, key);
             if is_covering {
