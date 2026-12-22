@@ -1399,12 +1399,14 @@ pub fn graphics_of(m: &Model, view: impl Key) -> Option<&Graphics> {
 }
 
 /// Elements absent from a view's phase or phase filter. Geometry uses this set as well as the look:
-/// a hidden opening must not keep cutting its host wall.
+/// what a view leaves out must not join or cut what it shows. A door or window is never among them: it stays in its
+/// wall's geometry, and where the view leaves it out its opening is filled ([`crate::phasing::openings`]).
 pub(crate) fn omitted_by_phase(m: &Model, own: &Graphics) -> BTreeSet<Id> {
     let g = own.resolved(m);
     let each = Each::of(m, &g);
     m.elements
         .iter()
+        .filter(|(_, e)| !matches!(e, Element::Door(_) | Element::Window(_)))
         .filter_map(|(&id, e)| match crate::phasing::status(m, e, each.at) {
             None if e.params().is_some() => Some(id),
             Some(status) if each.filter.is_some_and(|filter| filter.of(status) == crate::phasing::Presentation::NotDisplayed) => Some(id),
