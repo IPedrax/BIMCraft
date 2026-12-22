@@ -36437,6 +36437,10 @@ msgstr "Mostrar borde"
 msgid "Void Forms: a void extrusion, blend, revolve, sweep or swept blend, sketched as a solid one is, which cuts the solids before it"
 msgstr "Formas vacías: una extrusión, un fundido, una revolución, un barrido o un fundido de barrido vacíos, dibujados como uno sólido, que cortan los sólidos anteriores"
 
+#: crates/ui-egui/src/objectstyles.rs:32
+msgid "Rows with Delete are this family's own subcategories: they change the family, and are added to the project's when it is loaded."
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 pulg (19,05 mm) margen de encuadernación"

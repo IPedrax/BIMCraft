@@ -36437,6 +36437,10 @@ msgstr "Kenarlığı Göster"
 msgid "Void Forms: a void extrusion, blend, revolve, sweep or swept blend, sketched as a solid one is, which cuts the solids before it"
 msgstr "Boşluk Formları: katı bir form gibi çizilen; kendinden önceki katı formları kesen bir boşluk ekstrüzyonu, karışımı, döndürmesi, süpürmesi veya süpürmeli karışımı"
 
+#: crates/ui-egui/src/objectstyles.rs:32
+msgid "Rows with Delete are this family's own subcategories: they change the family, and are added to the project's when it is loaded."
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:6378
 #~ msgid "A new sheet, with a title block"
 #~ msgstr "Antetli yeni bir pafta"

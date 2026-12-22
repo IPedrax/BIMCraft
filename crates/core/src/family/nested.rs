@@ -608,6 +608,7 @@ impl Family {
                 paint: piece.paint,
                 form: piece.form,
                 path: std::iter::once(self.nested_instances[i].guid).chain(piece.path).collect(),
+                sub: piece.sub,
             });
         }
         Ok(out)

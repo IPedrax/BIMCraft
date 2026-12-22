@@ -656,6 +656,8 @@ pub(crate) struct FamilyEditor {
     /// Associate Family Parameter, open on a row of Properties its "=" was pressed on.
     pub(crate) associating: Option<crate::adaptive_editor::Associating>,
     symbols: Vec<SymbolText>,
+    /// The subcategories it defines (#472), edited in its Object Styles (Manage): its symbols may be drawn in them.
+    pub(crate) subcategories: Vec<bimcraft_core::subcategory::FamilySubcategory>,
     /// Its connectors (#269), placed from Create > Connectors, listed in the Project Browser and typed in Properties.
     connectors: Vec<connectors::ConnectorText>,
     /// Its reference planes and lines, as the family has them: the editor has no tab for them yet, and keeps them as they are.
@@ -902,6 +904,7 @@ impl FamilyEditor {
             preview_params: BTreeMap::new(),
             associating: None,
             symbols: f.symbols.iter().map(SymbolText::of).collect(),
+            subcategories: f.subcategories.clone(),
             connectors: f.connectors.iter().map(connectors::ConnectorText::of).collect(),
             planes: f.planes.clone(),
             lines: f.lines.clone(),
@@ -1166,6 +1169,9 @@ impl FamilyEditor {
         if category == Category::Window {
             sill_plane(&mut family);
         }
+        // Its template's line patterns, as a project starts with them in English: [`BimApp::new_family`] names them in the
+        // project's language.
+        family.line_patterns = bimcraft_core::lines::family_patterns(bimcraft_core::language::Language::English);
         let mut editor = FamilyEditor::of(t("New Family"), &family);
         editor.original = None;
         if category.is_paper() {
@@ -1173,6 +1179,32 @@ impl FamilyEditor {
             editor.views.show(Some(bimcraft_core::family::views::Which::Plan));
         }
         editor
+    }
+
+    /// Its own subcategories as Object Styles left them (`rows`, each with the name it had): a symbol or a form drawn in one
+    /// renamed is drawn in it by its new name, one drawn in one deleted goes back to its category.
+    pub(crate) fn set_subcategories(&mut self, rows: &[crate::objectstyles::OwnRow]) {
+        // What one drawn in `name` is drawn in now: none, its category, where its subcategory went.
+        let follow = |name: &str| -> Option<String> {
+            let row = rows.iter().find(|r| r.was.as_deref().is_some_and(|w| w.trim().eq_ignore_ascii_case(name.trim())));
+            row.map(|r| r.sub.name.trim().to_string())
+        };
+        let own = |name: &str| self.subcategories.iter().any(|s| s.name.trim().eq_ignore_ascii_case(name.trim()));
+        for y in &mut self.symbols {
+            if y.subcategory.is_empty() || !own(&y.subcategory) {
+                continue;
+            }
+            y.subcategory = follow(&y.subcategory).unwrap_or_default();
+        }
+        for f in &mut self.forms {
+            if let Some(name) = f.original.subcategory.as_deref().filter(|n| own(n)) {
+                f.original.subcategory = follow(name);
+            }
+        }
+        self.subcategories = rows
+            .iter()
+            .map(|r| bimcraft_core::subcategory::FamilySubcategory { name: r.sub.name.trim().to_string(), ..r.sub.clone() })
+            .collect();
     }
 
     /// The family as typed, or the first thing that isn't what it should be.
@@ -1207,6 +1239,7 @@ impl FamilyEditor {
             types,
             forms,
             symbols,
+            subcategories: self.subcategories.clone(),
             operation,
             connectors: self.connectors.iter().map(connectors::ConnectorText::connector).collect(),
             adaptive: self.adaptive.clone(),
@@ -1251,7 +1284,8 @@ impl FamilyEditor {
         if let Some(map) = p.as_object_mut() {
             Family::options_from_fields(map);
             map.insert("options".into(), family.options_json());
-            // Said even when it has none, so a text type taken away goes from the family too.
+            // Said even when it has none, so a subcategory or type taken away goes from the family too.
+            map.insert("subcategories".into(), json!(family.subcategories));
             map.insert("text_types".into(), json!(family.text_types));
             map.insert("line_styles".into(), json!(family.line_styles));
             map.insert("line_patterns".into(), json!(family.line_patterns));
@@ -1666,8 +1700,11 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
     let mut open_visibility = false;
     let mut open_label = false;
     let label = ed.is_label(i);
-    // The subcategories a symbol may be drawn in: its family's category's (a door's and a window's Opening).
-    let subs: Vec<&'static str> = bimcraft_core::graphics::subcategories(ed.category.graphics_category()).map(|s| s.name).collect();
+    // The subcategories a symbol may be drawn in: the category's built-ins and the family's own.
+    let subs: Vec<(&str, &str)> = bimcraft_core::graphics::subcategories(ed.category.graphics_category())
+        .map(|s| (s.name, t(s.name)))
+        .chain(ed.subcategories.iter().map(|s| (s.name.as_str(), s.name.as_str())))
+        .collect();
     let annotation = ed.category.is_paper();
     let typed = ed.typed_text(i);
     let Some(y) = ed.symbols.get_mut(i) else { return };
@@ -1851,11 +1888,17 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
         // Drawn in a subcategory a view hides or restyles apart (a door's swing in Doors > Opening), or the category.
         if !subs.is_empty() || !y.subcategory.is_empty() {
             ui.label(t("Subcategory"));
-            let shown = if y.subcategory.is_empty() { t("None").to_string() } else { t(&y.subcategory).to_string() };
+            let shown = if y.subcategory.is_empty() {
+                t("None")
+            } else {
+                subs.iter()
+                    .find(|(name, _)| name.eq_ignore_ascii_case(y.subcategory.trim()))
+                    .map_or(y.subcategory.as_str(), |(_, shown)| *shown)
+            };
             let c = ComboBox::from_id_salt(("fe-symbol-sub", i)).selected_text(shown).width(w).truncate().show_ui(ui, |ui| {
                 ui.selectable_value(&mut y.subcategory, String::new(), t("None"));
-                for name in &subs {
-                    ui.selectable_value(&mut y.subcategory, name.to_string(), t(name));
+                for (name, label) in &subs {
+                    ui.selectable_value(&mut y.subcategory, name.to_string(), *label);
                 }
             });
             c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, format!("{} {n}", t("Symbol Subcategory"))));
@@ -2059,6 +2102,7 @@ impl BimApp {
             editor = FamilyEditor::of(t("New Family"), &f);
             editor.original = None;
         }
+        editor.styles.line_patterns = bimcraft_core::lines::family_patterns(self.session.model.language);
         editor.name = self.next_family_name();
         self.open_family_document(editor, None);
     }
@@ -2260,8 +2304,14 @@ impl BimApp {
         let model = Arc::clone(&self.session.model);
         match m {
             Manage::ObjectStyles => {
-                self.object_styles_dialog =
-                    Some(crate::objectstyles::ObjectStylesDialog::for_family(&model, ed.category.graphics_category()));
+                let doc = self.active_doc();
+                self.object_styles_dialog = Some(crate::objectstyles::ObjectStylesDialog::for_family(
+                    &model,
+                    ed.category.graphics_category(),
+                    doc,
+                    &ed.subcategories,
+                    &ed.styles.line_patterns,
+                ));
             }
             Manage::Materials => {
                 let mut d = crate::materials::MaterialsDialog::new(&model, self.favorites_path.as_ref());
@@ -2702,6 +2752,23 @@ mod tests {
         let p = FamilyEditor::of("Table", &was).command(&s.model).unwrap();
         s.execute("family", &p).unwrap();
         assert_eq!(s.model.families["Table"].options_json(), options);
+    }
+
+    #[test]
+    fn the_editor_removes_the_last_subcategory_when_it_saves() {
+        let mut s = Session::new();
+        s.execute(
+            "family",
+            &json!({"name": "Lamp", "category": "lighting", "types": {"T": {}}, "subcategories": [{"name": "Lens"}],
+                "symbols": [{"line": [[0, 0], [100, 0]], "subcategory": "Lens"}]}),
+        )
+        .unwrap();
+        let mut ed = FamilyEditor::of("Lamp", &s.model.families["Lamp"]);
+        ed.set_subcategories(&[]);
+        let p = ed.command(&s.model).unwrap();
+        s.execute("family", &p).unwrap();
+        assert!(s.model.families["Lamp"].subcategories.is_empty());
+        assert_eq!(s.model.families["Lamp"].symbols[0].subcategory, None);
     }
 
     #[test]

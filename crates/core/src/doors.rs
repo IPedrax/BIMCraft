@@ -53,6 +53,7 @@ pub(crate) fn pieces(operation: Operation, width: f64, height: f64, face: f64, m
                 paint: Vec::new(),
                 form: crate::ids::Guid::default(),
                 path: Vec::new(),
+                sub: None,
             })
         })
         .collect()

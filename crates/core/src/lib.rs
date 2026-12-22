@@ -133,6 +133,8 @@ mod family_face_tests;
 #[cfg(test)]
 mod family_fineness_tests;
 #[cfg(test)]
+mod family_form_subcategory_tests;
+#[cfg(test)]
 mod family_label_tests;
 #[cfg(test)]
 mod family_model_line_view_tests;
@@ -166,6 +168,8 @@ mod family_sketch_lock_tests;
 mod family_sketch_tests;
 #[cfg(test)]
 mod family_style_tests;
+#[cfg(test)]
+mod family_subcategory_tests;
 #[cfg(test)]
 mod family_text_type_tests;
 #[cfg(test)]
@@ -453,6 +457,7 @@ mod starting_view_tests;
 pub mod step;
 pub mod storm;
 pub mod styles;
+pub mod subcategory;
 #[cfg(test)]
 mod symbol_region_tests;
 pub mod symbol_set;
