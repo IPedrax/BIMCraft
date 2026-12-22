@@ -145,7 +145,7 @@ fn sweep_ends(m: &Model, id: Id, w: &Wall, i_sweep: usize, s: &WallSweep) -> Vec
     };
     let (first, last) = (offset(kind_a).max(0.0), length - offset(kind_b).max(0.0));
     let mut out = Vec::new();
-    for (t0, t1) in sweeps::pieces(m, id, w, run, (z, (z + bottom, z + top)), None) {
+    for (t0, t1) in sweeps::pieces(m, w, run, (z, (z + bottom, z + top)), &sweeps::Cuts::of(m, id, w, None)) {
         let (t0, t1) = (t0.max(first), t1.min(last));
         if t1 - t0 <= TOL {
             continue;

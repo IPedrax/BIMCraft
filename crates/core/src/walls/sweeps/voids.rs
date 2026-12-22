@@ -3,16 +3,50 @@
 //! is followed through each void's closed mesh; where the line is inside, the void cuts the sweep. A void on the wall's
 //! other face never reaches the line, so it leaves the sweep whole.
 
+use super::{Element, Id, Index, Model, Wall};
 use crate::view3d::P3;
 
 /// How far inside the face the origin line is followed, mm: a void that stops at the face still cuts, one that stops short
 /// of it (a niche on the other face) doesn't.
 pub(super) const INSET: f64 = 1.0;
 
-/// The most triangles of voids one sweep is followed through: past this the rest are left to their rectangles' rule.
+/// The most triangles of voids one sweep is followed through, so a hostile file can't stall a drawing: the voids past it leave
+/// the sweep whole.
 const MAX_VOID_TRIANGLES: usize = 200_000;
 
 type Tri = [P3; 3];
+
+/// What cuts a wall's sweeps, worked out once for all of them: a family's voids cost more to make than to follow a line through.
+pub(in crate::walls) struct Cuts {
+    /// Its doors' and windows' holes.
+    pub(super) holes: Vec<Opened>,
+    /// Its real voids: those of its doors' and windows' families, and those of what is hosted on its faces or cuts it.
+    pub(super) voids: Vec<Vec<Tri>>,
+}
+
+/// A door's or window's hole in a wall.
+pub(super) struct Opened {
+    pub(super) hole: super::super::Hole,
+    pub(super) door: bool,
+    /// Its family's own voids cut the wall in place of the hole's rectangle.
+    pub(super) voided: bool,
+}
+
+impl Cuts {
+    pub(in crate::walls) fn of(m: &Model, id: Id, w: &Wall, index: Option<&Index>) -> Self {
+        let mut voids = Vec::new();
+        let mut holes = Vec::new();
+        for e in super::super::openings_of(m, id, index) {
+            let (Element::Door(o) | Element::Window(o)) = e else { continue };
+            let Some(hole) = super::super::hole(m, w, e, o) else { continue };
+            let own = m.opening_voids(e);
+            holes.push(Opened { hole, door: matches!(e, Element::Door(_)), voided: !own.is_empty() });
+            voids.extend(own);
+        }
+        voids.extend(m.hosted_voids(id).into_iter().flat_map(|(_, v)| v));
+        Cuts { holes, voids }
+    }
+}
 
 fn sub(a: P3, b: P3) -> P3 {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
@@ -76,6 +110,10 @@ pub(super) fn inside_along(line: &[(f64, P3)], tris: &[Tri]) -> Vec<(f64, f64)> 
     let mut cuts = vec![first.0, last.0];
     for pair in line.windows(2) {
         let &[(s0, p0), (s1, p1)] = pair else { continue };
+        // A curved wall's line is many short pieces, and most of them are nowhere near the void.
+        if (0..3).any(|k| p0[k].max(p1[k]) < lo[k] - 1e-6 || p0[k].min(p1[k]) > hi[k] + 1e-6) {
+            continue;
+        }
         let d = sub(p1, p0);
         cuts.extend(tris.iter().filter_map(|t| meets(p0, d, t)).filter(|t| (0.0..=1.0).contains(t)).map(|t| s0 + (s1 - s0) * t));
     }
