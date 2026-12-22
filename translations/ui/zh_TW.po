@@ -36105,6 +36105,10 @@ msgstr ""
 msgid "`{}` is not a pen from 0 to {}"
 msgstr ""
 
+#: crates/ui-egui/src/railingtype.rs:328
+msgid "A profile shapes the rail: its origin at the rail's height on the rail's line, drawn as if looking along the railing."
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0.75 英吋 (19.05 mm) 裝訂邊距"

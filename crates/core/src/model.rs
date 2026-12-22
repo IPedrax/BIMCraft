@@ -341,6 +341,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 22 also: a mullion type may be shaped by a profile family (`MullionProfile::Family`, `{kind: "family", family, type}`). A
 /// build that reads up to 21 refuses a file of 22 as newer, and an earlier build of 22 lists such a type as left out (and its
 /// walls' mullions with it). A file of 21 needs no step: its mullions are all rectangles.
+/// 22 also: a railing type's rail may be shaped by a profile family (`RailPart.profile`, `{family, type}`). A build that
+/// reads up to 21 refuses a file of 22 as newer, and an earlier build of 22 lists such a type as left out (and its railings
+/// with it). A file of 21 needs no step: its rails are all rectangles and circles.
 /// 22 also: a family's form may be made by its code (`Form::code`, Model by Code: `family::code`), its shapes worked out
 /// from the family's parameters whenever it is built. A build that reads up to 21 refuses a file of 22 as newer, and an earlier
 /// build of 22 would leave the code out and refuse the form, which then has nothing to make it of; a file of 21 holds none,
@@ -5687,14 +5690,22 @@ pub enum PartShape {
 }
 
 /// A rail along a railing: `name`d, so posts and balusters can stand on it or go up to it; its section `width` across
-/// and `depth` high (a circle's diameter is its width); its top `height` over what the railing runs along, `offset` mm
-/// to the left of the railing's line, going along it; of `material` ("" for the railing's grey).
+/// and `depth` high (a circle's diameter is its width), or a profile family's (`profile`); its top `height` over what the
+/// railing runs along, `offset` mm to the left of the railing's line, going along it; of `material` ("" for the railing's
+/// grey).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RailPart {
     pub name: String,
     #[serde(default)]
     pub shape: PartShape,
+    /// A profile family's type shaping it, as Revit's rail Profile does, in place of `shape`, `width` and `depth`: the
+    /// profile's origin at the rail's `height` on the rail's line, its x across (to the left of the railing's line), its y
+    /// up, so a profile drawn hanging from its origin (as Revit's are) has its top at `height`; how wide and deep the outline
+    /// reaches are the rail's width and depth.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<RailProfile>,
+    #[serde(default)]
     pub width: f64,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub depth: f64,
@@ -5716,6 +5727,15 @@ pub struct RailPart {
     /// Its values of the project's type parameters for rails (`railingrail`), by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
+}
+
+/// The profile family a rail is shaped by, and its type of it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RailProfile {
+    pub family: String,
+    #[serde(rename = "type")]
+    pub type_name: String,
 }
 
 /// How a railing's line goes from a landing up to a flight that starts a riser above it (or down from one): climbing to

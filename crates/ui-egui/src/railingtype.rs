@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{
-    Element, Id, Model, PanelPart, ParameterKind, PartAt, PartShape, Placing, PostKind, PostPart, RailPart, RailingPartKind, RailingType,
-    Scope, Transition,
+    Element, Id, Model, PanelPart, ParameterKind, PartAt, PartShape, Placing, PostKind, PostPart, RailPart, RailProfile, RailingPartKind,
+    RailingType, Scope, Transition,
 };
 use bimcraft_core::railings::{self, Piece, Which};
 use bimcraft_core::units::Units;
@@ -286,6 +286,12 @@ impl RailingEditor {
         let materials: Vec<(String, String)> =
             std::iter::once((String::new(), none.clone())).chain(m.materials.keys().map(|k| (k.clone(), k.clone()))).collect();
         let shapes = [(PartShape::Rectangle, t("Rectangle").to_string()), (PartShape::Circle, t("Circle").to_string())];
+        // A rail's profile: none (its own shape), or each type of each profile family the project has, as Revit lists them.
+        let profiles: Vec<(Option<RailProfile>, String)> = std::iter::once((None, none.clone()))
+            .chain(m.families.iter().filter(|(_, f)| f.is_profile()).flat_map(|(name, f)| {
+                f.types.keys().map(move |ty| (Some(RailProfile { family: name.clone(), type_name: ty.clone() }), format!("{name} : {ty}")))
+            }))
+            .collect();
         let names: Vec<String> = self.rails.iter().map(|r| r.name.clone()).collect();
         let refs = |first: &str| -> Vec<(Option<String>, String)> {
             std::iter::once((None, t(first).to_string())).chain(names.iter().map(|n| (Some(n.clone()), n.clone()))).collect()
@@ -305,13 +311,24 @@ impl RailingEditor {
                 });
                 hint(ui, msg!("Posts and balusters can go up to a rail by its name."));
                 section(ui, msg!("Shape"), |ui| {
-                    row(ui, msg!("Shape"), |ui| pick(ui, "rail-shape", &mut r.shape, &shapes));
-                    let round = r.shape == PartShape::Circle;
-                    row(ui, if round { msg!("Diameter") } else { msg!("Width") }, |ui| length(ui, &mut r.width, units));
-                    if !round {
-                        row(ui, msg!("Height of the bar"), |ui| length(ui, &mut r.depth, units));
+                    row(ui, msg!("Profile"), |ui| pick(ui, "rail-profile", &mut r.profile, &profiles));
+                    if r.profile.is_none() {
+                        row(ui, msg!("Shape"), |ui| pick(ui, "rail-shape", &mut r.shape, &shapes));
+                        let round = r.shape == PartShape::Circle;
+                        row(ui, if round { msg!("Diameter") } else { msg!("Width") }, |ui| length(ui, &mut r.width, units));
+                        if !round {
+                            row(ui, msg!("Height of the bar"), |ui| length(ui, &mut r.depth, units));
+                        }
                     }
                 });
+                if r.profile.is_some() {
+                    hint(
+                        ui,
+                        msg!(
+                            "A profile shapes the rail: its origin at the rail's height on the rail's line, drawn as if looking along the railing."
+                        ),
+                    );
+                }
                 section(ui, msg!("Position"), |ui| {
                     row(ui, msg!("Height of its top"), |ui| length(ui, &mut r.height, units));
                     row(ui, msg!("Side offset"), |ui| length(ui, &mut r.offset, units));
@@ -498,10 +515,10 @@ impl RailingEditor {
         let p = ui.painter_at(rect);
         p.rect_filled(rect, 0.0, crate::canvas::color(bimcraft_core::render::PAPER));
         p.rect_stroke(rect, 0.0, Stroke::new(1.0, pal().border), egui::StrokeKind::Inside);
-        let t = self.draft();
+        let (t, sections) = railings::profiled(m, &self.draft());
         let along = sample_length(&self.posts);
-        let pieces = railings::build(&t, vec![(P2(0.0, 0.0), 0.0), (P2(along, 0.0), 0.0)], &railings::Ground::none(), false);
-        let top = railings::height(&t).max(100.0);
+        let pieces = railings::build(&t, &sections, vec![(P2(0.0, 0.0), 0.0), (P2(along, 0.0), 0.0)], &railings::Ground::none(), false);
+        let top = railings::built_height(m, &self.draft()).max(100.0);
         let across = 400.0;
         let room = Rect::from_min_max(rect.min + vec2(24.0, 30.0), rect.max - vec2(24.0, 30.0));
         let k = ((room.width() as f64 - 40.0) / (along + across)).min(room.height() as f64 / (top * 1.1));
@@ -547,13 +564,33 @@ impl RailingEditor {
             };
             draw(Rect::from_min_max(pos2(ex(s0), z(z1)), pos2(ex(s1), z(z0))), part.which, false);
         }
-        for (i, r) in self.rails.iter().enumerate() {
+        let mut shaped: Vec<(Rect, Which)> = Vec::new();
+        for (i, r) in t.rails.iter().enumerate() {
             let d = railings::rail_depth(r);
-            let rc =
-                Rect::from_min_max(pos2(sx(r.offset + r.width / 2.0), z(r.height)), pos2(sx(r.offset - r.width / 2.0), z(r.height - d)));
-            draw(rc, Which::Rail(i), r.shape == PartShape::Circle);
+            let middle = r.offset + sections.get(i).and_then(Option::as_ref).map_or(0.0, |s| s.across);
+            let rc = Rect::from_min_max(pos2(sx(middle + r.width / 2.0), z(r.height)), pos2(sx(middle - r.width / 2.0), z(r.height - d)));
+            match sections.get(i).and_then(Option::as_ref) {
+                // A profile's outlines as it is drawn, looking along the railing (its left on the cut's left).
+                Some(sec) => {
+                    let colour = self.colour(m, Which::Rail(i));
+                    for ring in &sec.rings {
+                        let pts: Vec<egui::Pos2> = ring.iter().map(|&(a, b)| pos2(sx(middle + a), z(r.height - d / 2.0 + b))).collect();
+                        let plan: Vec<P2> = ring.iter().map(|&(a, b)| P2(a, b)).collect();
+                        let mut mesh = egui::Mesh::default();
+                        for q in &pts {
+                            mesh.colored_vertex(*q, colour);
+                        }
+                        for [a, b, c] in bimcraft_core::geom::triangulate(&plan) {
+                            mesh.add_triangle(a as u32, b as u32, c as u32);
+                        }
+                        p.add(egui::Shape::mesh(mesh));
+                    }
+                    shaped.push((rc.expand(2.0), Which::Rail(i)));
+                }
+                None => draw(rc, Which::Rail(i), r.shape == PartShape::Circle),
+            }
         }
-        let rail_named = |n: &Option<String>| n.as_ref().and_then(|n| self.rails.iter().find(|r| &r.name == n));
+        let rail_named = |n: &Option<String>| n.as_ref().and_then(|n| t.rails.iter().find(|r| &r.name == n));
         for (i, q) in self.posts.iter().enumerate() {
             let bottom = match (q.kind, rail_named(&q.bottom)) {
                 (PostKind::Baluster, Some(r)) => r.height + q.bottom_offset,
@@ -569,10 +606,11 @@ impl RailingEditor {
                 Rect::from_min_max(pos2(sx(pn.offset + pn.thickness / 2.0), z(up)), pos2(sx(pn.offset - pn.thickness / 2.0), z(pn.bottom)));
             draw(rc, Which::Panel, false);
         }
+        hits.extend(shaped);
         p.text(
             pos2(rect.left() + 10.0, rect.top() + 8.0),
             egui::Align2::LEFT_TOP,
-            tf("Railing height: {}", &[&m.length(railings::height(&t))]),
+            tf("Railing height: {}", &[&m.length(railings::built_height(m, &self.draft()))]),
             egui::FontId::proportional(12.0),
             canvas_pal().text,
         );

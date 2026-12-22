@@ -36104,3 +36104,7 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:1509
 msgid "`{}` is not a pen from 0 to {}"
 msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:328
+msgid "A profile shapes the rail: its origin at the rail's height on the rail's line, drawn as if looking along the railing."
+msgstr ""
