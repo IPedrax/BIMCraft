@@ -233,6 +233,8 @@ mod framing_tag_tests;
 mod framing_tests;
 pub mod geo;
 #[cfg(test)]
+mod geo_bench;
+#[cfg(test)]
 mod geo_site_tests;
 #[cfg(test)]
 mod geo_tests;
