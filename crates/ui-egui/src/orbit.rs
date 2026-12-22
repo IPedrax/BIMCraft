@@ -2964,7 +2964,15 @@ impl BimApp {
             let edge = view3d::box_at(&model, &cam, &look3, (x, y), reach)
                 .filter(|(_, z)| surface(picker, &cam, at).is_none_or(|s| cam.project(s.at).2 <= z + cam.slack(1.5, *z)));
             edge.map(|(id, _)| Hit { id, face: "" })
-                .or_else(|| picker.as_ref().and_then(|p| p.at(&cam, x, y)))
+                .or_else(|| {
+                    // A model line or an edge near the pointer is picked as in a plan, unless what the pixel shows hides it.
+                    let hit = picker.as_ref().and_then(|p| p.at(&cam, x, y));
+                    let under = hit.as_ref().map(|h| (h.id, surface(picker, &cam, at).map_or(f64::INFINITY, |s| cam.project(s.at).2)));
+                    match scene.line_at(&cam, (x, y), reach, &look3, under).map(|c| c.owner) {
+                        Some(id) if hit.as_ref().is_none_or(|h| h.id != id) => Some(Hit { id, face: "" }),
+                        _ => hit,
+                    }
+                })
                 // The scene before an edit is drawn while the model's own is made: what the edit removed isn't picked.
                 .filter(|hit| model.elements.contains_key(hit.id))
         };
@@ -3146,7 +3154,9 @@ impl BimApp {
         let candidates = |front| {
             let Some(at) = hover else { return (vec![front], Vec::new()) };
             let pixel = px(at);
-            let overlay = point_at(at).chain(dims3d::pick_all(&marks, pixel, reach)).collect();
+            // The lines and edges near the pointer that it sees, nearest first, before what lies along its ray.
+            let near = scene.pointer_candidates(&cam, pixel, reach, &look3).into_iter().map(|c| c.owner);
+            let overlay = point_at(at).chain(dims3d::pick_all(&marks, pixel, reach)).chain(near).collect();
             let detail = view3d::scan_detail(&model, &cam, &look3, o.nodes_most(mesh.is_some()), false);
             let caps = shown_caps.map(|p| p.caps().as_ref());
             let tints = o.shown.as_ref().map(|s| s.2.as_slice()).unwrap_or_default();

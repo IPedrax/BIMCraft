@@ -37,19 +37,30 @@ struct Ray<'a> {
     look: &'a Look,
     boxed: Option<Boxed>,
     at: P2,
+    /// How far, in pixels, a line or an edge may pass from the pointer and still be under it: none in a section, whose lines
+    /// are its picture's.
+    reach: Option<f64>,
     project: Projector,
     hits: BTreeMap<Id, PickCandidate>,
 }
 
 impl<'a> Ray<'a> {
-    fn new(camera: &'a Camera, section: Option<&'a Clip>, look: &'a Look, (x, y): (f64, f64)) -> Self {
+    fn new(camera: &'a Camera, section: Option<&'a Clip>, look: &'a Look, (x, y): (f64, f64), reach: Option<f64>) -> Self {
         let boxed = look.section_box().filter(|_| section.is_none()).map(|b| Boxed::new(camera, b));
-        Self { camera, section, look, boxed, at: P2(x.floor() + 0.5, y.floor() + 0.5), project: camera.projector(), hits: BTreeMap::new() }
+        let at = P2(x.floor() + 0.5, y.floor() + 0.5);
+        Self { camera, section, look, boxed, at, reach, project: camera.projector(), hits: BTreeMap::new() }
     }
 
     fn may_hit(&self, bounds: &[P3; 2]) -> bool {
         let P2(x, y) = self.at;
-        Tiles::screen(&self.project, bounds).is_none_or(|[x0, x1, y0, y1, ..]| x >= x0 - 3. && x <= x1 + 3. && y >= y0 - 3. && y <= y1 + 3.)
+        let m = self.reach.map_or(3., |r| r.max(3.));
+        Tiles::screen(&self.project, bounds).is_none_or(|[x0, x1, y0, y1, ..]| x >= x0 - m && x <= x1 + m && y >= y0 - m && y <= y1 + m)
+    }
+
+    /// How near the camera the nearest of `lines` within the reach is, at its point nearest the pointer.
+    fn reached(&self, lines: &[([P2; 2], f64)]) -> Option<f64> {
+        let reach = self.reach?;
+        lines.iter().filter(|([a, b], _)| geom::dist_to_segment(self.at, *a, *b) <= reach).map(|(_, z)| *z).max_by(f64::total_cmp)
     }
 
     fn contains(&self, x: f64, y: f64, depth: f64) -> bool {
@@ -138,7 +149,7 @@ impl<'a> Ray<'a> {
         let shown = |t: &Tri| t.seen_in(look);
         let mut depth =
             if wire { None } else { triangles.clone().filter(shown).filter_map(|t| self.face_depth(&t.p)).max_by(f64::total_cmp) };
-        if depth.is_none() && !wire {
+        if depth.is_none() && !wire && self.reach.is_none() {
             return;
         }
         // Restrict edge extraction to this actual occurrence so coincident outlines keep both identities.
@@ -148,6 +159,9 @@ impl<'a> Ray<'a> {
         let lines: Vec<_> = part.edges().iter().filter_map(|(_, seg)| self.line(*seg)).collect();
         if wire {
             depth = lines.iter().filter(|(line, _)| self.wire_hit(*line)).map(|(_, z)| *z).max_by(f64::total_cmp);
+        } else if depth.is_none() {
+            // Beside its faces, an edge of it within the reach.
+            depth = self.reached(&lines);
         }
         if let Some(z) = depth {
             self.add(id, z, lines.into_iter().map(|(line, _)| line).collect());
@@ -173,7 +187,8 @@ impl<'a> Ray<'a> {
                     a.2 + (b.2 - a.2) * t
                 })
             } else {
-                self.sampled_line_depth((a, b), 1)
+                let t = geom::param_on_segment(self.at, edge[0], edge[1]);
+                self.reached(&[(edge, a.2 + (b.2 - a.2) * t)]).or_else(|| self.sampled_line_depth((a, b), 1))
             };
             if let Some(z) = depth {
                 self.add(stroke.owner, z, vec![edge]);
@@ -223,7 +238,100 @@ impl<'a> Ray<'a> {
     }
 }
 
+/// What kind of thing a [`PointerCandidate`] is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[non_exhaustive]
+pub enum PointerKind {
+    /// A model line: a family's, or a toposolid's.
+    Line,
+    /// An element's edge.
+    Edge,
+}
+
+/// Something thin near the pointer that the camera sees ([`Scene::pointer_candidates`]): whose it is, which part of it, how far
+/// from the pointer it passes and how near the camera it is there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PointerCandidate {
+    pub owner: Id,
+    /// A part of the owner picked apart from it (none for its lines and edges, which pick the owner whole).
+    pub part: Option<u32>,
+    pub kind: PointerKind,
+    /// How far from the pointer it passes, in pixels.
+    pub off: f64,
+    /// How near the camera it is at its point nearest the pointer, as the camera's projection gives depth.
+    pub depth: f64,
+}
+
+impl PointerCandidate {
+    /// What tells candidates apart: the owner and the part of it, so two parts of one owner stay two.
+    pub fn key(&self) -> (Id, Option<u32>) {
+        (self.owner, self.part)
+    }
+}
+
 impl Scene {
+    /// What a click at pixel `at` takes of the [`pointer_candidates`](Self::pointer_candidates) within `reach` pixels: as a plan
+    /// picks a line near the pointer, so what is thin needn't be hit on its pixel. `under` is what the picture shows at the
+    /// pixel itself, and how near the camera (infinitely near for what has no surface there, a level's mark or a line on its
+    /// pixel, which then stays picked): a line on that or in front of it wins over it, an edge only in front of it and of
+    /// another owner (an edge where two faces meet is not taken from the face under the pointer). Nothing in a wireframe,
+    /// which picks its lines its own way.
+    pub fn line_at(&self, cam: &Camera, at: (f64, f64), reach: f64, look: &Look, under: Option<(Id, f64)>) -> Option<PointerCandidate> {
+        if look.style() == VisualStyle::Wireframe || under.is_some_and(|(_, z)| z == f64::INFINITY) {
+            return None;
+        }
+        self.pointer_candidates(cam, at, reach, look).into_iter().find(|c| {
+            under.is_none_or(|(id, z)| {
+                let slack = cam.slack(1.5, z);
+                match c.kind {
+                    PointerKind::Edge => c.owner != id && c.depth > z + slack,
+                    PointerKind::Line => c.depth + slack >= z,
+                }
+            })
+        })
+    }
+
+    /// The thin things `look` shows within `reach` pixels of pixel `at` where the camera sees them (nothing nearer the camera
+    /// hides them): the model lines and the elements' edges, nearest the pixel first, of as near the nearer the camera. What
+    /// click, hover and Tab take near the pointer; another kind joins them by adding its own before the sort. Every one is
+    /// listed: a caller that wants each once keeps the first of each [`key`](PointerCandidate::key).
+    pub fn pointer_candidates(&self, cam: &Camera, at: (f64, f64), reach: f64, look: &Look) -> Vec<PointerCandidate> {
+        if look.style() == VisualStyle::Wireframe {
+            return Vec::new();
+        }
+        let k = cam.projector();
+        let pointer = P2(at.0, at.1);
+        let seen = |(x, y, z): (f64, f64, f64)| self.unhidden((cam, &k), (x, y), look, z + 1.0 + 2.0 / cam.scale.max(1e-9), false);
+        let line = |owner, off, depth| PointerCandidate { owner, part: None, kind: PointerKind::Line, off, depth };
+        let mut near: Vec<PointerCandidate> = self
+            .strokes
+            .iter()
+            .filter(|s| {
+                look.shows(s.owner)
+                    && !crate::link::is_linked(s.owner)
+                    && look.forms_show(s.vis, false)
+                    && look.line_edge(s.owner, s.sub, EDGE).is_some()
+            })
+            .filter_map(|s| {
+                let (a, b) = projected_stroke(cam, look.section_box(), None, s.ends)?;
+                let (p, q) = (P2(a.0, a.1), P2(b.0, b.1));
+                let off = geom::dist_to_segment(pointer, p, q);
+                let t = geom::param_on_segment(pointer, p, q);
+                let on = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, a.2 + (b.2 - a.2) * t);
+                (off <= reach && seen(on)).then(|| line(s.owner, off, on.2))
+            })
+            .collect();
+        let faces = self.seen_near(cam, at, reach, look, false);
+        let edges = self.edges_seen(cam, at, reach, &faces, false);
+        near.extend(self.edges_among(cam, at, reach, look, &edges, false).filter_map(|(i, _, p)| {
+            let (x, y, z) = k.at(p);
+            let owner = self.tris.get(i)?.owner;
+            Some(PointerCandidate { owner, part: None, kind: PointerKind::Edge, off: (x - at.0).hypot(y - at.1), depth: z })
+        }));
+        near.sort_by(|a, b| a.off.total_cmp(&b.off).then(b.depth.total_cmp(&a.depth)));
+        near
+    }
+
     /// On Tab, resolve each distinct owner intersecting this pixel through the displayed 3D camera, nearest first.
     #[allow(clippy::too_many_arguments)]
     pub fn pick_all(
@@ -239,7 +347,7 @@ impl Scene {
         if !(at.0 >= 0. && at.1 >= 0. && at.0 < f64::from(cam.width) && at.1 < f64::from(cam.height)) {
             return Vec::new();
         }
-        let mut ray = Ray::new(cam, None, look, at);
+        let mut ray = Ray::new(cam, None, look, at, Some(reach));
         for span in &self.spans {
             if ray.may_hit(&span.bounds) {
                 ray.owner(span.id, span.at.clone().filter_map(|i| self.tris.get(i)));
@@ -255,9 +363,7 @@ impl Scene {
                 continue;
             }
             let lines: Vec<_> = lines.iter().filter_map(|line| ray.line(*line)).collect();
-            let z =
-                lines.iter().filter(|([a, b], _)| geom::dist_to_segment(ray.at, *a, *b) <= reach).map(|(_, z)| *z).max_by(f64::total_cmp);
-            if let Some(z) = z {
+            if let Some(z) = ray.reached(&lines) {
                 ray.add(*id, z, lines.into_iter().map(|(line, _)| line).collect());
             }
         }
@@ -311,7 +417,7 @@ impl Scene {
         if !(at.0 >= 0. && at.1 >= 0. && at.0 < f64::from(cam.width) && at.1 < f64::from(cam.height)) {
             return Vec::new();
         }
-        let mut ray = Ray::new(cam, Some(clip), look, at);
+        let mut ray = Ray::new(cam, Some(clip), look, at, None);
         let mut components = crate::component_geometry::Components::for_section(m, fine);
         for ((id, _), bounds) in placed.iter().zip(boxes) {
             if !look.shows(*id) || matches!(m.elements.get(*id), Some(Element::Mass(_))) {
@@ -354,6 +460,152 @@ mod tests {
         )
         .unwrap();
         s.execute("component", &json!({"family": "Stroke", "at": [2500, 1400]})).unwrap()["id"].as_u64().unwrap()
+    }
+
+    /// A component whose family is one model line, `name`'s, at height `z`, 1 m long along x about the component's point.
+    fn line_at_height(s: &mut Session, name: &str, z: f64) -> Id {
+        s.execute(
+            "family",
+            &json!({
+                "name": name, "category": "generic", "types": {"A": {}},
+                "model_lines": [{
+                    "start": [-500, 0, z], "end": [500, 0, z],
+                    "host": {"plane": crate::family::CENTER_FRONT_BACK.to_string()},
+                }],
+            }),
+        )
+        .unwrap();
+        s.execute("component", &json!({"family": name, "at": [2500, 1400]})).unwrap()["id"].as_u64().unwrap()
+    }
+
+    /// Looking north at the model lines, a tenth of a pixel to the millimetre.
+    fn north() -> Camera {
+        Camera {
+            azimuth: -90.,
+            elevation: 0.,
+            scale: 0.1,
+            target: [2500., 1400., 1400.],
+            width: 400,
+            height: 320,
+            lens: None,
+            oblique: None,
+        }
+    }
+
+    /// What a click at `at` takes in the processor's picture of `scene`: a line near it, else what the pixel shows.
+    fn click(scene: &Scene, cam: &Camera, look: &Look, at: (f64, f64)) -> Option<Id> {
+        let image = scene.render_in(cam, &[], look);
+        let hit = image.pick(at.0, at.1);
+        let under = hit.map(|id| (id, scene.surface_in(&image, cam, at).map_or(f64::INFINITY, |s| cam.project(s.at).2)));
+        scene.line_at(cam, at, 6., look, under).map(|c| c.owner).or(hit)
+    }
+
+    #[test]
+    fn a_model_line_is_picked_within_the_reach_of_the_pointer_and_not_beyond_it() {
+        let mut s = Session::new();
+        let line = line_at_height(&mut s, "Stroke", 1400.);
+        let scene = Scene::new(&s.model);
+        let cam = north();
+        let look = Look::of_3d(&s.model);
+        let (x, y, _) = cam.project([2500., 1400., 1400.]);
+        assert_eq!(click(&scene, &cam, &look, (x, y + 4.)), Some(line));
+        assert_eq!(click(&scene, &cam, &look, (x - 30., y - 4.)), Some(line));
+        assert_eq!(click(&scene, &cam, &look, (x, y + 10.)), None);
+        assert_eq!(scene.line_at(&cam, (x, y + 4.), 2., &look, None), None, "within the reach given only");
+        let near = scene.pointer_candidates(&cam, (x, y + 4.), 6., &look);
+        assert_eq!(near.iter().map(|c| (c.key(), c.kind)).collect::<Vec<_>>(), [((line, None), PointerKind::Line)]);
+        assert!((near[0].off - 4.).abs() < 0.6, "{} px off", near[0].off);
+    }
+
+    #[test]
+    fn of_two_model_lines_near_the_pointer_the_nearer_on_screen_is_picked() {
+        let mut s = Session::new();
+        let low = line_at_height(&mut s, "Low", 1400.);
+        // Six pixels above it on the screen.
+        let high = line_at_height(&mut s, "High", 1460.);
+        let scene = Scene::new(&s.model);
+        let cam = north();
+        let look = Look::of_3d(&s.model);
+        let (x, y, _) = cam.project([2500., 1400., 1400.]);
+        assert_eq!(click(&scene, &cam, &look, (x, y - 2.)), Some(low));
+        assert_eq!(click(&scene, &cam, &look, (x, y - 4.)), Some(high));
+        let ids: Vec<_> = scene.pointer_candidates(&cam, (x, y - 2.), 6., &look).into_iter().map(|c| c.owner).collect();
+        assert_eq!(ids, [low, high]);
+    }
+
+    #[test]
+    fn a_model_line_near_the_pointer_wins_over_the_wall_behind_it_but_not_through_the_wall_in_front() {
+        let mut s = Session::new();
+        let line = line_at_height(&mut s, "Stroke", 1400.);
+        let behind = s.execute("wall", &json!({"points": [[0, 3000], [5000, 3000]]})).unwrap()["ids"][0].as_u64().unwrap();
+        let cam = north();
+        let (x, y, _) = cam.project([2500., 1400., 1400.]);
+        let scene = Scene::new(&s.model);
+        let look = Look::of_3d(&s.model);
+        assert_eq!(scene.render_in(&cam, &[], &look).pick(x, y + 4.), Some(behind));
+        assert_eq!(click(&scene, &cam, &look, (x, y + 4.)), Some(line));
+        assert_eq!(click(&scene, &cam, &look, (x, y + 10.)), Some(behind));
+
+        let front = s.execute("wall", &json!({"points": [[0, 200], [5000, 200]]})).unwrap()["ids"][0].as_u64().unwrap();
+        let scene = Scene::new(&s.model);
+        let look = Look::of_3d(&s.model);
+        assert_eq!(click(&scene, &cam, &look, (x, y + 4.)), Some(front));
+        assert_eq!(scene.line_at(&cam, (x, y + 4.), 6., &look, None), None, "hidden by the wall in front of it");
+    }
+
+    #[test]
+    fn an_edge_near_the_pointer_picks_its_element_beside_it_but_not_over_another_face_it_meets() {
+        let mut s = Session::new();
+        let wall = s.execute("wall", &json!({"points": [[0, 200], [2500, 200]]})).unwrap()["ids"][0].as_u64().unwrap();
+        let scene = Scene::new(&s.model);
+        let cam = north();
+        let look = Look::of_3d(&s.model);
+        let (x, y, _) = cam.project([2500., 200., 1400.]);
+        assert_eq!(scene.render_in(&cam, &[], &look).pick(x + 3., y), None);
+        assert_eq!(click(&scene, &cam, &look, (x + 3., y)), Some(wall));
+        assert_eq!(click(&scene, &cam, &look, (x + 10., y)), None);
+
+        // A wall meeting it end to end, flush: on its face by the joint, it's what is picked.
+        let next = s.execute("wall", &json!({"points": [[2500, 200], [5000, 200]]})).unwrap()["ids"][0].as_u64().unwrap();
+        let scene = Scene::new(&s.model);
+        let look = Look::of_3d(&s.model);
+        assert_eq!(click(&scene, &cam, &look, (x + 3., y)), Some(next));
+        assert_eq!(click(&scene, &cam, &look, (x - 3., y)), Some(wall));
+    }
+
+    #[test]
+    fn tab_reaches_a_model_line_near_the_pointer() {
+        let mut s = Session::new();
+        let line = line_at_height(&mut s, "Stroke", 1400.);
+        let behind = s.execute("wall", &json!({"points": [[1000, 3000], [4500, 3000]]})).unwrap()["ids"][0].as_u64().unwrap();
+        let scene = Scene::new(&s.model);
+        let cam = north();
+        let look = Look::of_3d(&s.model);
+        let (x, y, _) = cam.project([2500., 1400., 1400.]);
+        let tab = |at| scene.pick_all(&cam, at, &look, None, &[], 6., &Detail::default()).into_iter().map(|c| c.id).collect::<Vec<_>>();
+        assert_eq!(tab((x, y + 4.)), [line, behind]);
+        assert_eq!(tab((x, y + 10.)), [behind]);
+        // Beside a wall's end, its edge.
+        let (ex, ey, _) = cam.project([1000., 3000., 1400.]);
+        assert_eq!(tab((ex - 3., ey)), [behind]);
+        assert!(tab((ex - 10., ey)).is_empty());
+    }
+
+    #[test]
+    fn a_sections_picture_picks_a_line_near_the_pointer_where_it_shows_nothing() {
+        let mut s = Session::new();
+        let line = line_at_height(&mut s, "Stroke", 1400.);
+        let section =
+            s.execute("section", &json!({"start": [0, -400], "end": [5000, -400], "depth": 3200})).unwrap()["id"].as_u64().unwrap();
+        let view = View { width: 400, height: 320, cx: 2500., cy: 1400., scale: 0.1, angle: 0. };
+        let image = crate::render::section_picture(&s.model, section, view, &[]).unwrap();
+        let (x, _) = view.px(P2(2500., 1400.));
+        let x = f64::from(x);
+        let y = (0..320).map(f64::from).find(|&y| image.pick(x, y + 0.5) == Some(line)).expect("the line is drawn") + 0.5;
+        assert_eq!(image.pick(x, y + 4.), None);
+        assert_eq!(image.pick_within(x, y + 4., 6.), Some(line));
+        assert_eq!(image.pick_within(x, y - 4., 6.), Some(line));
+        assert_eq!(image.pick_within(x, y + 10., 6.), None);
     }
 
     #[test]
