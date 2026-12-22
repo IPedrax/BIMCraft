@@ -7561,8 +7561,8 @@ msgstr "Silindir"
 msgid "Cyrillic Upper"
 msgstr "Kiril Büyük Harf"
 
-#: crates/core/src/render.rs:8950
-#: crates/core/src/render.rs:9466
+#: crates/core/src/render.rs:8962
+#: crates/core/src/render.rs:9478
 msgid "DN"
 msgstr "İN"
 
@@ -8061,7 +8061,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:23427
+#: crates/core/src/commands.rs:23433
 msgid "Dependent"
 msgstr "Bağımlı"
 
@@ -8167,7 +8167,7 @@ msgstr "Üst/Alt Ayır"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr "Üst/Alt Ayır: duvar ve kolonların üst ve alt uçları yeniden kendilerine ait olur"
 
-#: crates/core/src/commands.rs:23220
+#: crates/core/src/commands.rs:23226
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -16735,7 +16735,7 @@ msgstr "Ön ayarlarım"
 msgid "N/S"
 msgstr "K/G"
 
-#: crates/core/src/render.rs:6579
+#: crates/core/src/render.rs:6591
 msgid "NOT ENCLOSED"
 msgstr "KAPALI DEĞİL"
 
@@ -19351,7 +19351,7 @@ msgstr "Yıkıldığı Evre"
 msgid "Phase Filter"
 msgstr "Evre Filtresi"
 
-#: crates/core/src/ifc.rs:3765
+#: crates/core/src/ifc.rs:3766
 msgid "Phase Filters"
 msgstr "Evre Filtreleri"
 
@@ -21407,7 +21407,7 @@ msgstr "Sorgu"
 msgid "Query used"
 msgstr "Kullanılan sorgu"
 
-#: crates/core/src/render.rs:6579
+#: crates/core/src/render.rs:6591
 msgid "REDUNDANT"
 msgstr "YİNELENEN"
 
@@ -29926,8 +29926,8 @@ msgstr "Virgülle ayrılmış tipler (boş: tümü):"
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:8950
-#: crates/core/src/render.rs:9466
+#: crates/core/src/render.rs:8962
+#: crates/core/src/render.rs:9478
 msgid "UP"
 msgstr "ÇIK"
 
@@ -30224,7 +30224,7 @@ msgstr "Kilidi Aç"
 msgid "Unlock alignment"
 msgstr "Hizalama kilidini aç"
 
-#: crates/core/src/commands.rs:23800
+#: crates/core/src/commands.rs:23806
 msgid "Unnamed"
 msgstr "Adsız"
 

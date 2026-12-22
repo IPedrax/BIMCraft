@@ -7560,8 +7560,8 @@ msgstr "Válec"
 msgid "Cyrillic Upper"
 msgstr ""
 
-#: crates/core/src/render.rs:8950
-#: crates/core/src/render.rs:9466
+#: crates/core/src/render.rs:8962
+#: crates/core/src/render.rs:9478
 msgid "DN"
 msgstr "DOLŮ"
 
@@ -8060,7 +8060,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:23427
+#: crates/core/src/commands.rs:23433
 msgid "Dependent"
 msgstr "Závislý"
 
@@ -8166,7 +8166,7 @@ msgstr "Odpojit horní část / základnu"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:23220
+#: crates/core/src/commands.rs:23226
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -16734,7 +16734,7 @@ msgstr ""
 msgid "N/S"
 msgstr ""
 
-#: crates/core/src/render.rs:6579
+#: crates/core/src/render.rs:6591
 msgid "NOT ENCLOSED"
 msgstr "NEUZAVŘENÝ OBVOD"
 
@@ -19350,7 +19350,7 @@ msgstr "Fáze demolice"
 msgid "Phase Filter"
 msgstr "Filtr fází"
 
-#: crates/core/src/ifc.rs:3765
+#: crates/core/src/ifc.rs:3766
 msgid "Phase Filters"
 msgstr "Filtry fází"
 
@@ -21406,7 +21406,7 @@ msgstr ""
 msgid "Query used"
 msgstr ""
 
-#: crates/core/src/render.rs:6579
+#: crates/core/src/render.rs:6591
 msgid "REDUNDANT"
 msgstr "NADBYTEČNÁ"
 
@@ -29925,8 +29925,8 @@ msgstr ""
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:8950
-#: crates/core/src/render.rs:9466
+#: crates/core/src/render.rs:8962
+#: crates/core/src/render.rs:9478
 msgid "UP"
 msgstr "NAHORU"
 
@@ -30223,7 +30223,7 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr "Odemknout zarovnání"
 
-#: crates/core/src/commands.rs:23800
+#: crates/core/src/commands.rs:23806
 msgid "Unnamed"
 msgstr "Nepojmenovaný"
 

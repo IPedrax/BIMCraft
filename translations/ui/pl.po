@@ -7561,8 +7561,8 @@ msgstr "Walec"
 msgid "Cyrillic Upper"
 msgstr "Wielkie litery cyrylicy"
 
-#: crates/core/src/render.rs:8950
-#: crates/core/src/render.rs:9466
+#: crates/core/src/render.rs:8962
+#: crates/core/src/render.rs:9478
 msgid "DN"
 msgstr "DN"
 
@@ -8061,7 +8061,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:23427
+#: crates/core/src/commands.rs:23433
 msgid "Dependent"
 msgstr "Zależny"
 
@@ -8167,7 +8167,7 @@ msgstr "Odłącz górę/podstawę"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr "Odłącz górę/podstawę: przywróć niezależność górnych i dolnych końców ścian oraz słupów"
 
-#: crates/core/src/commands.rs:23220
+#: crates/core/src/commands.rs:23226
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -16735,7 +16735,7 @@ msgstr "Moje ustawienia wstępne"
 msgid "N/S"
 msgstr "Północ/południe"
 
-#: crates/core/src/render.rs:6579
+#: crates/core/src/render.rs:6591
 msgid "NOT ENCLOSED"
 msgstr "NIEZAMKNIĘTE"
 
@@ -19351,7 +19351,7 @@ msgstr "Wyburzono w fazie"
 msgid "Phase Filter"
 msgstr "Filtr faz"
 
-#: crates/core/src/ifc.rs:3765
+#: crates/core/src/ifc.rs:3766
 msgid "Phase Filters"
 msgstr "Filtry faz"
 
@@ -21407,7 +21407,7 @@ msgstr "Zapytanie"
 msgid "Query used"
 msgstr "Użyto zapytania"
 
-#: crates/core/src/render.rs:6579
+#: crates/core/src/render.rs:6591
 msgid "REDUNDANT"
 msgstr "NADMIAROWE"
 
@@ -29926,8 +29926,8 @@ msgstr "Typy oddzielone przecinkami (puste: wszystkie):"
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:8950
-#: crates/core/src/render.rs:9466
+#: crates/core/src/render.rs:8962
+#: crates/core/src/render.rs:9478
 msgid "UP"
 msgstr "GÓRA"
 
@@ -30224,7 +30224,7 @@ msgstr "Odblokuj"
 msgid "Unlock alignment"
 msgstr "Odblokuj wyrównanie"
 
-#: crates/core/src/commands.rs:23800
+#: crates/core/src/commands.rs:23806
 msgid "Unnamed"
 msgstr "Bez nazwy"
 

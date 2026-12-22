@@ -1580,7 +1580,7 @@ mod tests {
 
         let floor_of = |s: &Session| match s.model.elements.get(floor) {
             Some(Element::Floor(f)) => f.clone(),
-            _ => unreachable!(),
+            _ => panic!("floor"),
         };
         let f = floor_of(&s);
         let mats = |s: &Session, f: &crate::model::Floor, phase: &str| {
@@ -1603,7 +1603,7 @@ mod tests {
         run(&mut s, "floor_composition", json!({"id": floor, "phase": "After", "layers": concrete, "top_offset": 0}));
 
         // A floor with no snapshot is its type's, in every phase.
-        let Some(Element::Floor(p)) = s.model.elements.get(plain) else { unreachable!() };
+        let Some(Element::Floor(p)) = s.model.elements.get(plain) else { panic!("floor") };
         assert_eq!(s.model.floor_layers_at(p, Some("Existing")), s.model.type_layers("floor", &p.type_name));
         assert_eq!(s.model.floor_top_at(p, Some("Renovation")).z, s.model.floor_top(p).z);
 
@@ -1635,7 +1635,7 @@ mod tests {
         let mut t = Session::new();
         run(&mut t, "open", json!({"path": path.to_str().unwrap()}));
         let _ = std::fs::remove_file(&path);
-        let Some(Element::Floor(back)) = t.model.elements.get(floor) else { unreachable!() };
+        let Some(Element::Floor(back)) = t.model.elements.get(floor) else { panic!("floor") };
         assert_eq!(back.compositions, floor_of(&s).compositions);
         assert_eq!(t.model.floor_top_at(back, Some("Refurbishment")).z - t.model.elevation(back.level), 15.0);
     }

@@ -3403,13 +3403,25 @@ pub fn section_picture_kept_of_cancellable(
     if cancelled() {
         return None;
     }
-    if !work.is_for_view(m, id) {
-        let fresh = SectionWork::new_for_view_cancellable(m, id, cancelled)?;
-        return Some((
-            section_picture_of_cancellable(m, &fresh, id, view, pixels, tints, cancelled)?,
-            SectionKept { tris: Vec::new(), id, view, pixels, refined: false, generation: 0, again: false },
-        ));
-    }
+    // The work callers keep is the whole model's, brought up to date by each edit; the
+    // picture is of this view's phase, so its solids are the view's. Making the view's
+    // work here must not throw the kept picture away: the edit the kept work was brought
+    // up to date by, and its generation, carry over, so the scene is still made again
+    // from the one before where the edit allows it.
+    let fresh;
+    let work = if work.is_for_view(m, id) {
+        work
+    } else {
+        fresh = {
+            let mut fresh = SectionWork::new_for_view_cancellable(m, id, cancelled)?;
+            if work.is_of(m) {
+                fresh.generation = work.generation;
+                fresh.edit = work.edit.clone();
+            }
+            fresh
+        };
+        &fresh
+    };
     let kept = kept.filter(|k| k.id == id && k.view == view && k.pixels == pixels);
     let refined = match &kept {
         Some(k) if k.generation == work.generation => k.refined,
@@ -7438,14 +7450,15 @@ fn holes(
         .flat_map(|(face, rise)| m.less_shafts_excluding(face, *rise, shafts_not_cutting, excluded).1)
         .filter(|id| !omitted.is_some_and(|ids| ids.contains(id)))
         .collect();
-    // Keep the surrounding floor/ceiling's attribution for the geometry drawn after these outlines.
-    // The phase override is applied by Look::dress to `owner`, not to the redraw `drawer`; both must
-    // therefore identify the shaft while its cut boundary is emitted.
-    let (owner, drawer) = (d.owner, d.drawer);
+    // The phase override is applied by Look::dress to `owner`, so the shaft owns its cut
+    // boundary while it is emitted. The redraw `drawer` stays the surrounding floor or
+    // ceiling, though: a plan drawn again splices primitives in (pass, drawer) order, and
+    // a shaft's lower id in the middle of its host's pass would leave the whole draw
+    // unsorted, so no plan with a shaft through a ceiling could ever be drawn again.
+    let owner = d.owner;
     for id in cut {
         if let Some(Element::Shaft(sh)) = m.elements.get(id) {
             d.own(Some(id));
-            d.drawing(Some(id));
             d.line(&sh.boundary, BY_CATEGORY, FAINT, true);
             for hole in &sh.openings {
                 d.line(hole, BY_CATEGORY, FAINT, true);
@@ -7453,7 +7466,6 @@ fn holes(
         }
     }
     d.own(owner);
-    d.drawing(drawer);
 }
 
 /// A slope arrow from `tail` up to `head`, and its slope beside its middle.

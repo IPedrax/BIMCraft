@@ -22,6 +22,7 @@ pub(crate) struct Entry {
 }
 
 /// An edit a work was brought up to date by: from which of its states, what it made again and each one's box before and after.
+#[derive(Clone)]
 pub(crate) struct Edit {
     pub(crate) from: u64,
     pub(crate) made: BTreeSet<Id>,
