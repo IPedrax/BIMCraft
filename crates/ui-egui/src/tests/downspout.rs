@@ -37,6 +37,10 @@ fn downspout_lights_its_line_on_the_gutter_under_the_cursor_and_a_click_places_i
     let made = ids(&h, "downspout");
     assert_eq!(made.len(), 1, "{}", h.state().status.text);
     assert_eq!(h.state().tool, Tool::Downspout, "it goes on placing");
+    // Again on the same spot, as a double-click does: not a second pipe in the first.
+    click_at(&mut h, at);
+    assert_eq!(ids(&h, "downspout").len(), 1);
+    assert!(h.state().status.text.contains("already there"), "{}", h.state().status.text);
     // Off every gutter, a click makes nothing and says what to click.
     h.hover_at(at + vec2(0.0, 150.0));
     h.run();
@@ -94,6 +98,13 @@ fn downspout_shots() {
             h.run();
         }
         let _ = h.render().unwrap().save(std::path::Path::new(&folder).join(format!("downspout-{name}.png")));
+        // One selected, its Properties beside it.
+        h.state_mut().set_tool(Tool::Modify);
+        h.state_mut().selection = vec![ids(&h, "downspout")[1]];
+        h.hover_at(pos2(2.0, 2.0));
+        h.run();
+        let _ = h.render().unwrap().save(std::path::Path::new(&folder).join(format!("downspout-picked-{name}.png")));
+        h.state_mut().selection.clear();
         // Close by the corner, the gutter's shape, its mitre and the elbows.
         if let Some(cam) = h.state().orbit.camera {
             h.state_mut().orbit.camera =

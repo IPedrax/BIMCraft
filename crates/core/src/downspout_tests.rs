@@ -176,6 +176,47 @@ fn a_downspout_goes_with_its_gutter_and_runs_straight_when_its_wall_is_deleted()
 }
 
 #[test]
+fn a_downspout_copied_with_its_house_is_on_the_copy() {
+    let (mut s, walls, roof) = house();
+    let id = id_of(&run(&mut s, "downspout", json!({"roof": roof, "at": [2000, -500]})));
+    let mut all = walls.clone();
+    all.extend([roof, id]);
+    let on_the_copy = |s: &mut Session, command: &str, p: Value, at: P2| {
+        let r = run(s, command, p);
+        let made: Vec<Id> = r["ids"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap() as Id).collect();
+        let find = |s: &Session, f: &dyn Fn(&Element) -> bool| *made.iter().find(|id| s.model.elements.get(**id).is_some_and(f)).unwrap();
+        let copy = find(s, &|e| matches!(e, Element::Downspout(_)));
+        let its_roof = find(s, &|e| matches!(e, Element::Roof(_)));
+        assert_eq!(spout(s, copy).roof, s.model.guid(its_roof), "{command}");
+        let wall = s.model.elements.id(spout(s, copy).wall.expect("its wall")).unwrap();
+        assert!(made.contains(&wall), "{command}: the copy's wall, not the original's");
+        assert_eq!(spout(s, copy).at, at, "{command}");
+        assert!(r.get("downspouts").is_none(), "{r}");
+    };
+    on_the_copy(&mut s, "copy", json!({"ids": all, "by": [20000, 0]}), P2(22000.0, -500.0));
+    let mirrored = json!({"ids": all, "axis": [[0, -10000], [1000, -10000]], "copy": true});
+    on_the_copy(&mut s, "mirror", mirrored, P2(2000.0, -19500.0));
+    assert_eq!(spout(&s, id).at, P2(2000.0, -500.0));
+}
+
+#[test]
+fn a_pinned_downspout_stays_when_its_gutter_goes_and_the_others_go() {
+    let (mut s, _, roof) = house();
+    let pinned = id_of(&run(&mut s, "downspout", json!({"roof": roof, "at": [2000, -500]})));
+    let free = id_of(&run(&mut s, "downspout", json!({"roof": roof, "at": [6000, -500]})));
+    run(&mut s, "pin", json!({"ids": [pinned]}));
+    let r = run(&mut s, "gutter_remove", json!({"roof": roof, "gutter": 0}));
+    assert!(s.model.elements.get(pinned).is_some() && s.model.elements.get(free).is_none(), "{r}");
+    let notes = r["downspouts"].as_array().unwrap();
+    assert_eq!(notes.len(), 2, "{r}");
+    let of = |id: Id| notes.iter().find(|n| n["id"] == json!(id)).unwrap()["note"].as_str().unwrap().to_string();
+    assert!(of(pinned).contains("pinned") && of(free).starts_with("deleted"), "{r}");
+    // Its gutter back, it drains it again.
+    run(&mut s, "gutter", json!({"roof": roof, "type": "Half Round 5 in"}));
+    assert!(shape(&s, pinned).length() > 3000.0);
+}
+
+#[test]
 fn a_downspouts_type_is_round_or_rectangular_with_its_size_and_material() {
     let (mut s, _, roof) = house();
     run(&mut s, "type", json!({"category": "downspout", "name": "Box", "width": 100, "depth": 75, "material": "Concrete"}));
@@ -195,6 +236,11 @@ fn a_downspout_is_refused_where_it_cant_be() {
     assert!(err(&mut s, "downspout", json!({"roof": roof})).contains("`at`"));
     assert!(err(&mut s, "downspout", json!({"roof": walls[0], "at": [0, 0]})).contains("roof"));
     assert!(err(&mut s, "downspout", json!({"roof": roof, "at": [2000, -500], "offset": 2900})).contains("foot"));
+    // Where one is already, less than their width along.
+    run(&mut s, "downspout", json!({"roof": roof, "at": [5000, -500]}));
+    assert!(err(&mut s, "downspout", json!({"roof": roof, "at": [5000, -500]})).contains("already there"));
+    assert!(err(&mut s, "downspout", json!({"roof": roof, "at": [5070, -500]})).contains("already there"));
+    run(&mut s, "downspout", json!({"roof": roof, "at": [5080, -500]}));
     run(&mut s, "gutter_remove", json!({"roof": roof, "gutter": 0}));
     assert!(err(&mut s, "downspout", json!({"roof": roof, "at": [2000, -500]})).contains("gutter"));
 }
@@ -235,6 +281,16 @@ fn the_downspout_tool_picks_the_place_on_the_gutter_under_the_cursor() {
         assert!(found.dist(at) < 60.0, "{lens:?}: {found:?}");
         assert!(crate::downspout::pick(&s.model, &cam, (px.0, px.1 + 200.0), 14.0, &|_| true).is_none());
     }
+    // At the corner: a little along one eave or the other, not on the point both share.
+    let cam = crate::view3d::Scene::new(&s.model).fit(-60.0, 20.0, 1200, 800);
+    let end = crate::downspout::preview(&s.model, roof, P2(8500.0, -500.0), "Round 3 in").unwrap()[0];
+    let px = cam.project(end);
+    let (_, found) = crate::downspout::pick(&s.model, &cam, (px.0, px.1), 14.0, &|_| true).expect("a gutter picked");
+    assert!(found.dist(P2(8500.0, -500.0)) > 49.0, "{found:?}");
+    // A project from before downspouts has no type yet: the line is the one its first will have.
+    let mut old = (*s.model).clone();
+    old.types.downspout.clear();
+    assert_eq!(crate::downspout::preview(&old, roof, at, crate::downspout::DEFAULT_TYPE).unwrap(), line);
     run(&mut s, "gutter_remove", json!({"roof": roof, "gutter": 0}));
     assert!(crate::downspout::preview(&s.model, roof, at, "Round 3 in").is_err());
 }

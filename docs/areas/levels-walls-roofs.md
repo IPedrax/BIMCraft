@@ -284,7 +284,9 @@ at the foot, whose mouth (`Shape::foot`) is the one point a drain could take on 
 out behind the gutter, so the pipe clears a lower wall that stands proud; with none it runs straight down. After every command
 `downspout::keep` carries it with its eave at its distance from the nearer end, slides one that was moved along the gutter
 nearest, finds its wall again where its own is gone, and deletes it where its gutter is; the reply lists what happened in
-`downspouts`, `{id, note}`. It goes with its roof when that is deleted, and stays out of groups. Its type (`types.downspout`)
+`downspouts`, `{id, note}`; a pinned one stays, not drawn, until its eave has a gutter again. Copied with its house it is on
+the copy's roof and wall; two can't be placed within a pipe's width of each other. On a slanted wall it drops plumb. It goes
+with its roof when that is deleted, and stays out of groups. Its type (`types.downspout`)
 is round or rectangular, a size and a material; a new project has Round 3 in. It draws in 3D, sections and plans, is a
 category of its own with a schedule (type, level, length, mark), and exports as an IfcPipeSegment. In the desktop, Roof:
 Downspout follows Gutter under Roof (`orbit/downspouts.rs`): in a 3D view the line it will run down lights where the cursor

@@ -29589,6 +29589,11 @@ fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
         for at in ties {
             *at = at.map(|a| hosts.get(&a).copied().unwrap_or(a));
         }
+        // A downspout copied with its roof or its wall is on their copies; copied alone, on the roof it was on.
+        if let Some(Element::Downspout(d)) = m.elements.get_mut(id) {
+            d.roof = hosts.get(&d.roof).copied().unwrap_or(d.roof);
+            d.wall = d.wall.map(|w| hosts.get(&w).copied().unwrap_or(w));
+        }
     }
     for (from, mut e) in notes {
         match &mut e {

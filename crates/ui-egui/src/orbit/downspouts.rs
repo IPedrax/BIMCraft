@@ -35,10 +35,8 @@ impl BimApp {
         let Some((roof, at)) = at.zip(self.orbit.camera).and_then(|(at, cam)| downspout::pick(base, &cam, at, REACH, &|_| true)) else {
             return;
         };
-        let line = match self.downspout_type() {
-            Some(name) => downspout::preview(base, roof, at, &name),
-            None => Ok(Vec::new()),
-        };
+        let name = self.downspout_type().unwrap_or_else(|| downspout::DEFAULT_TYPE.to_string());
+        let line = downspout::preview(base, roof, at, &name);
         self.orbit.downspout = Some(DownspoutAim { roof, at, line });
     }
 
