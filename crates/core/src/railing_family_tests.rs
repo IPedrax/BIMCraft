@@ -426,6 +426,47 @@ fn a_post_takes_the_place_of_the_balusters_it_would_touch() {
     assert!(at.windows(2).all(|w| w[1] - w[0] < going), "{at:?}");
 }
 
+/// A stair of two flights turning back round a 300 mm well, its landing in three pieces.
+fn round_a_well() -> Value {
+    json!({"start": [0, 0], "height": 3000, "path": [{"to": [2240, 0]}, {"to": [2740, 0], "landing": true},
+        {"to": [2740, -1300], "landing": true}, {"to": [2240, -1300], "landing": true}, {"to": [-300, -1300]}]})
+}
+
+#[test]
+fn no_baluster_is_crowded_against_a_newel_at_a_landing_and_the_newels_stand_under_the_rail_s_corners() {
+    let mut s = Session::new();
+    let posts = json!([{"name": "Newel", "kind": "post", "width": 90, "spacing": 0, "offset": 31, "top": "Top"},
+        {"name": "B", "kind": "baluster", "width": 20, "spacing": 120, "per_tread": 3, "offset": 31, "top": "Top"}]);
+    let rails = json!([{"name": "Top", "width": 60, "depth": 40, "height": 900, "offset": 31}]);
+    run(&mut s, "type", json!({"category": "railing", "name": "P", "rails": rails, "posts": posts}));
+    let st = run(&mut s, "stair", round_a_well())["id"].clone();
+    for flip in [false, true] {
+        let (id, _) = railing(&mut s, json!({"host": st, "side": "right", "type": "P", "flip": flip}));
+        let all = parts(&s, id);
+        let mids = |kind: RailingPartKind| -> Vec<P2> {
+            let of = all.iter().filter(|p| p.at.kind == kind);
+            of.filter_map(|p| if let Piece::Prism(ring, ..) = &p.piece { Some(crate::geom::centroid(ring)) } else { None }).collect()
+        };
+        let (newels, balusters) = (mids(RailingPartKind::Post), mids(RailingPartKind::Baluster));
+        let path = all.iter().find_map(|p| if let Piece::Sweep { path, .. } = &p.piece { Some(path.clone()) } else { None }).unwrap();
+        // The rail turns twice, round the well, over a newel each time.
+        let turns: Vec<P2> = path
+            .windows(3)
+            .map(|w| (P2(w[1][0], w[1][1]), P2(w[1][0] - w[0][0], w[1][1] - w[0][1]), P2(w[2][0] - w[1][0], w[2][1] - w[1][1])))
+            .filter(|(_, u, v)| u.unit().dot(v.unit()) < 0.5)
+            .map(|(p, ..)| p)
+            .collect();
+        assert_eq!(turns.len(), 2, "{path:?}");
+        for t in turns {
+            assert!(newels.iter().any(|n| n.dist(t) < 0.1), "flip {flip}: no newel under {t:?}: {newels:?}");
+            // Half the newel, half the baluster and a finger's room at least.
+            for b in &balusters {
+                assert!(b.dist(t) > 45.0 + 10.0 + 25.0, "flip {flip}: {b:?} is against the newel at {t:?}");
+            }
+        }
+    }
+}
+
 #[test]
 fn a_set_number_on_each_tread_is_refused_where_it_means_nothing() {
     let mut s = Session::new();
