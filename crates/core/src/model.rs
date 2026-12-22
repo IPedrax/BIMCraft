@@ -346,6 +346,14 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// uncut and without its plants, and lose them on save; a file of 21 holds none of them and needs no step.
 /// 22 also: a tag may lie vertical or along what it names (`Tag.orientation`, issue 873). An earlier build of 22 refuses a tag
 /// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
+/// 22 also: a floor's and a roof's framing members may carry marks (`Floor::framing_edits`, `Roof::framing_edits`, mark-only
+/// `MemberEdit`s), and a framing tag may say where on its member it points (`Tag::attach`). A build that reads up to 21 refuses a file of 22 as newer; an earlier reader of 22 lists these fields as
+/// left out and loses them on save. A file of 21 holds none of them, and `Model::migrate` has no step for them.
+/// 22 also: a framing type may name its members' `species` and `grade`, and a header rule its `size`. A build that reads up
+/// to 21 refuses a file of 22 as newer; an earlier reader of 22 refuses a framing type with them (its fields are strict) where
+/// it reads the type, or lists them as left out. A file of 21 holds none of them, and needs no step.
+/// 22 also: a roof may hold its `rafter_cut` (Revit's Rafter Cut: `two_cut_plumb` or `two_cut_square`) and its
+/// `fascia_depth`. An earlier reader of 22 leaves them out (`lenient.rs`), building plumb eaves; a file of 21 holds none.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -1204,6 +1212,9 @@ pub struct Floor {
     /// The way its joists run, degrees from +x; none, square to its outline's longest edge (spanning the short way).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub framing_angle: Option<f64>,
+    /// Its framing members edited by hand ([`crate::framing::edit`]): each by its key, given a mark.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub framing_edits: Vec<crate::framing::edit::MemberEdit>,
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
@@ -2722,13 +2733,40 @@ pub struct Tag {
     /// none for the category's usual one (`Tag::usual`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    /// A framing tag (Revit's structural framing tag): the member of its host's framing it names, by its lasting key
+    /// (`framing`'s `key`), its section read from it ([`crate::framing::tags`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub member: Option<String>,
+    /// A framing callout (Revit's beam system span tag): the line it is drawn on across its host's field of joists or rafters,
+    /// from and to, in plan; it reads the members it crosses and the framing type's spacing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub span: Option<[P2; 2]>,
+    /// Where along its member a framing tag points (Revit's Tag Location: Start, Middle, End).
+    #[serde(default, skip_serializing_if = "Attach::is_middle")]
+    pub attach: Attach,
     /// How its lettering lies (Revit's Orientation): level or upright in its view, or along what it names.
     #[serde(default, skip_serializing_if = "TagOrientation::is_horizontal")]
     pub orientation: TagOrientation,
 }
 
+/// Where along its member a framing tag points: its start (the end its key's field starts from), its middle or its end.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Attach {
+    Start,
+    #[default]
+    Middle,
+    End,
+}
+
+impl Attach {
+    pub fn is_middle(&self) -> bool {
+        *self == Attach::Middle
+    }
+}
+
 /// How a tag's lettering lies: level in its view (the default), upright in it, or along what it names in the model (its host's
-/// direction, Revit's Model and Rotate with Component). Whichever, it reads from the bottom or the right, never upside down.
+/// direction, or a framing tag's member's: Revit's Model and Rotate with Component). Whichever, it reads from the bottom or the right, never upside down.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TagOrientation {
@@ -3348,6 +3386,16 @@ pub struct Roof {
     /// ([`crate::framing::roof`]); none, it isn't framed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub framing: Option<String>,
+    /// Its framing members edited by hand ([`crate::framing::edit`]): each by its key, given a mark.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub framing_edits: Vec<crate::framing::edit::MemberEdit>,
+    /// How its eaves end, as Revit's Rafter Cut ([`RafterCut`]): plumb (the default) or a two cut.
+    #[serde(default, skip_serializing_if = "RafterCut::is_plumb")]
+    pub rafter_cut: RafterCut,
+    /// Revit's Fascia Depth, mm: a two cut's face, measured plumb (Two Cut - Plumb) or square to the slope (Two Cut -
+    /// Square). Kept as typed; built as at most the roof's thickness that way. A plumb cut keeps it, unused.
+    #[serde(default, skip_serializing_if = "is_zero_mm")]
+    pub fascia_depth: f64,
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
@@ -3411,6 +3459,28 @@ impl Element {
             _ => None,
         }
     }
+}
+
+/// How a roof by footprint's eaves end, as Revit's Rafter Cut: `Plumb`, a face standing plumb the roof's whole thickness;
+/// `TwoCutPlumb`, a plumb face `fascia_depth` tall from the eave's top, then level in under it to the underside;
+/// `TwoCutSquare`, a face square to the slope `fascia_depth` deep, then level in from its foot.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RafterCut {
+    #[default]
+    Plumb,
+    TwoCutPlumb,
+    TwoCutSquare,
+}
+
+impl RafterCut {
+    pub fn is_plumb(&self) -> bool {
+        *self == RafterCut::Plumb
+    }
+}
+
+fn is_zero_mm(x: &f64) -> bool {
+    *x == 0.0
 }
 
 impl Roof {
@@ -10313,6 +10383,7 @@ impl Model {
             shape: r.shape.clone(),
             framing: None,
             framing_angle: None,
+            framing_edits: Vec::new(),
             params: BTreeMap::new(),
             joined_by: Vec::new(),
             void_cuts: Vec::new(),
@@ -10341,6 +10412,7 @@ impl Model {
             shape: t.shape.clone(),
             framing: None,
             framing_angle: None,
+            framing_edits: Vec::new(),
             params: BTreeMap::new(),
             joined_by: Vec::new(),
             void_cuts: Vec::new(),
@@ -10700,7 +10772,7 @@ impl Model {
 
     /// A roof's slabs: each piece's underside in space, and how far its top lies over it (at most, over a level underside).
     pub fn roof_slabs(&self, r: &Roof) -> Vec<(Vec<[f64; 3]>, f64)> {
-        self.roof_prisms(r)
+        self.roof_layer_prisms(r)
             .into_iter()
             .map(|(ring, bottom, top)| {
                 let rise = ring.iter().map(|q| top.at(*q) - bottom.at(*q)).fold(0.0, f64::max);
@@ -10709,8 +10781,9 @@ impl Model {
             .collect()
     }
 
-    /// A roof's slabs as prisms: each of its pieces (`roof_pieces`) in plan, from its underside's plane up to its top's,
-    /// `roof_rise` over it; a shaped one's underside level at its base under a variable layer (`roof_under`).
+    /// A roof's slabs as prisms, as built: [`Model::roof_layer_prisms`], their eaves ended as its Rafter Cut says
+    /// ([`RafterCut`]). Where a two cut takes from a slope, the piece there is split, each part from the highest of the
+    /// slope's underside and the cut's planes up to its top.
     pub fn roof_prisms(&self, r: &Roof) -> Vec<(Vec<P2>, walls::Plane, walls::Plane)> {
         self.roof_prisms_under(r, self.roof_tops(r))
     }
@@ -10724,6 +10797,84 @@ impl Model {
     ) -> Vec<(Vec<P2>, walls::Plane, walls::Plane)> {
         #[cfg(test)]
         ROOF_PRISMS.with(|n| n.set(n.get() + 1));
+        let pieces = self.roof_layer_prisms_under(r, tops);
+        let cuts = self.roof_eave_cuts(r);
+        if cuts.is_empty() {
+            return pieces;
+        }
+        let same = |a: &walls::Plane, b: &walls::Plane| (a.z - b.z).abs() < 1e-6 && (a.g - b.g).length() < 1e-9;
+        let mut out = Vec::new();
+        for (ring, bottom, top) in pieces {
+            let planes: Vec<walls::Plane> =
+                std::iter::once(bottom).chain(cuts.iter().filter(|(p, _)| same(p, &bottom)).flat_map(|(_, c)| c.iter().copied())).collect();
+            if planes.len() == 1 {
+                out.push((ring, bottom, top));
+                continue;
+            }
+            for (i, x) in planes.iter().enumerate() {
+                let part = planes
+                    .iter()
+                    .enumerate()
+                    .filter(|(j, _)| *j != i)
+                    .fold(ring.clone(), |part, (_, y)| geom::clip(&part, |q| x.at(q) - y.at(q)));
+                if part.len() >= 3 && geom::area(&part).abs() > 1.0 {
+                    out.push((part, *x, top));
+                }
+            }
+        }
+        out
+    }
+
+    /// The planes a two cut ends each eave of roof `r` with, by the underside of the slope it rises from: Two Cut - Plumb's
+    /// level cut `fascia_depth` under the eave's top; Two Cut - Square's face square to the slope through the eave's top
+    /// and its level cut from that face's foot, `fascia_depth` down it. What lies under the highest of them and the
+    /// underside is cut away, so a depth past the roof's thickness cuts no more than all of it. None for a plumb cut.
+    fn roof_eave_cuts(&self, r: &Roof) -> Vec<(walls::Plane, Vec<walls::Plane>)> {
+        if r.rafter_cut.is_plumb() || r.extrusion.is_some() || r.slope == 0.0 || self.roof_under(r).is_some() {
+            return Vec::new();
+        }
+        let Ok(faces) = self.roof_faces_by_edge(r) else { return Vec::new() };
+        let edges: Vec<(P2, P2)> = r.edges().collect();
+        let d = r.fascia_depth;
+        faces
+            .into_iter()
+            .filter_map(|(i, (_, p))| {
+                let &(a, _) = edges.get(i)?;
+                let g = p.g.length();
+                if g <= 1e-9 {
+                    return None;
+                }
+                // The eave's top: the underside at the eave, the roof's plumb thickness up.
+                let eave = p.at(a) + self.roof_rise(r, &p);
+                let flat = walls::Plane::flat;
+                let cuts = match r.rafter_cut {
+                    RafterCut::TwoCutPlumb => vec![flat(eave - d)],
+                    RafterCut::TwoCutSquare => {
+                        let (sin, cos) = g.atan().sin_cos();
+                        // Falling inward from the eave's top as the slope rises, square to it.
+                        let fall = p.g * (-cos / (sin * g));
+                        vec![walls::Plane { z: eave - fall.dot(a), g: fall }, flat(eave - d * cos)]
+                    }
+                    RafterCut::Plumb => return None,
+                };
+                Some((p, cuts))
+            })
+            .collect()
+    }
+
+    /// A roof's slabs as prisms, its layers running parallel through each: each of its pieces (`roof_pieces`) in plan,
+    /// from its underside's plane up to its top's, `roof_rise` over it; a shaped one's underside level at its base under
+    /// a variable layer (`roof_under`), under the roof's top where its slopes are mitred (`roof_tops`). Its eaves end plumb whatever its Rafter Cut: [`Model::roof_prisms`] is it as built.
+    pub fn roof_layer_prisms(&self, r: &Roof) -> Vec<(Vec<P2>, walls::Plane, walls::Plane)> {
+        self.roof_layer_prisms_under(r, self.roof_tops(r))
+    }
+
+    /// [`Model::roof_layer_prisms`] under `tops`.
+    pub(crate) fn roof_layer_prisms_under(
+        &self,
+        r: &Roof,
+        tops: Option<Vec<(Vec<P2>, walls::Plane)>>,
+    ) -> Vec<(Vec<P2>, walls::Plane, walls::Plane)> {
         let under = self.roof_under(r).map(|(p, _)| p);
         let tops: Vec<_> = tops.unwrap_or_default().into_iter().map(|(p, top)| (geom::ring_box(&p, 1e-6), p, top)).collect();
         let mut out = Vec::new();
@@ -11686,6 +11837,16 @@ impl Model {
         }
     }
 
+    /// The way a Model tag's lettering lies in the model, degrees: a framing tag's member's direction in plan, else its
+    /// host's ([`Model::tag_direction`]). None where that runs no way (a stud, a room).
+    pub fn tag_along(&self, t: &Tag) -> Option<f64> {
+        let Some(key) = &t.member else { return self.tag_direction(t.host) };
+        let f = crate::framing::tags::framing(self, self.elements.id(t.host)?)?;
+        let [a, b] = crate::framing::tags::member_axis(&f, crate::framing::tags::member(&f, key)?);
+        let v = b - a;
+        (v.0.hypot(v.1) > 1e-9).then(|| v.1.atan2(v.0).to_degrees()).filter(|a| a.is_finite())
+    }
+
     /// The way element `host` runs in plan, degrees counter-clockwise from east, for a tag that lies along it: a door's or a
     /// window's wall at the opening, a wall's line at its middle, a run's from its start to its end, a column's or a
     /// component's own angle. None for what has no direction (a room, a floor).
@@ -11733,8 +11894,54 @@ impl Model {
         self.tag_text_with(t, &crate::rooms::Rooms::new(self))
     }
 
+    /// What a floor's or a roof's framing edits must be: as a wall's, and a mark only, since their members aren't yet resized
+    /// or left out one by one.
+    /// A roof's Rafter Cut and Fascia Depth: a depth finite, 0 to `MAX_COORD` (0 ends a two cut's eave in a knife edge, as
+    /// Revit 2027 draws it); a two cut only on a roof by footprint (an extruded one's ends are its profile's).
+    fn check_rafter_cut(r: &Roof) -> Result<(), String> {
+        let d = r.fascia_depth;
+        if !(d.is_finite() && (0.0..=MAX_COORD).contains(&d)) {
+            return Err(format!("`fascia_depth` must be 0 to {MAX_COORD} mm, not {d}"));
+        }
+        if r.rafter_cut != RafterCut::Plumb && r.extrusion.is_some() {
+            return Err("an extruded roof's ends are its profile's: `rafter_cut` is a roof by footprint's".into());
+        }
+        Ok(())
+    }
+
+    fn check_marks_only(edits: &[crate::framing::edit::MemberEdit]) -> Result<(), String> {
+        crate::framing::edit::check(edits)?;
+        if edits.iter().any(|x| x.section.is_some() || x.plies.is_some() || x.excluded) {
+            return Err("its framing members take a mark only, not yet another size or being left out".into());
+        }
+        Ok(())
+    }
+
+    /// Where tag `t` points: at its member for a framing tag (none while the host's framing hasn't it), the middle of its line
+    /// for a framing callout, else at its host ([`Model::anchor`]).
+    pub fn tag_anchor(&self, t: &Tag) -> Option<P2> {
+        if let Some([a, b]) = t.span {
+            return Some((a + b) * 0.5);
+        }
+        let Some(key) = &t.member else { return self.anchor(t.host) };
+        let f = crate::framing::tags::framing(self, self.elements.id(t.host)?)?;
+        crate::framing::tags::member(&f, key).map(|mem| crate::framing::tags::member_point_at(&f, mem, t.attach))
+    }
+
     /// [`Model::tag_text`], a room's boundary found among `rooms`.
     pub fn tag_text_with(&self, t: &Tag, rooms: &crate::rooms::Rooms) -> String {
+        if t.member.is_some() || t.span.is_some() {
+            let framing = self.elements.id(t.host).and_then(|id| crate::framing::tags::framing(self, id));
+            let text = framing.and_then(|f| match (&t.member, t.span) {
+                (_, Some(span)) => Some(crate::framing::tags::callout_text(self, &f, span)),
+                // Its mark, with `label: Mark`, while its member is there and has one.
+                (Some(key), None) if t.label.as_deref() == Some("Mark") => crate::framing::tags::member(&f, key)
+                    .and_then(|_| crate::framing::edit::of(self, self.elements.id(t.host)?, key)?.mark.clone()),
+                (Some(key), None) => crate::framing::tags::member(&f, key).map(|mem| crate::framing::tags::member_text(self, &f, mem)),
+                (None, None) => None,
+            });
+            return text.unwrap_or_else(|| "?".into());
+        }
         let field = t.label.clone().or_else(|| self.elements.get(t.host).map(|e| Tag::usual(e.category()).to_string()));
         field
             .and_then(|f| crate::schedule::field_text_with(self, t.host, &f, rooms))
@@ -14803,6 +15010,7 @@ impl Model {
                 crate::framing::edit::check(&w.framing_edits).map_err(|e| format!("{who}: {e}"))?;
             }
             Element::Floor(f) => {
+                Self::check_marks_only(&f.framing_edits).map_err(|e| format!("{who}: {e}"))?;
                 point(&format!("{who} pattern origin"), f.pattern_origin)?;
                 coord(&format!("{who} pattern angle"), f.pattern_angle)?;
                 let of = known(&who, &f.type_name, &self.types.floor)?;
@@ -16058,6 +16266,8 @@ impl Model {
                 crate::railings::check_edits(self, &who, rl)?;
             }
             Element::Roof(r) => {
+                Self::check_marks_only(&r.framing_edits).map_err(|e| format!("{who}: {e}"))?;
+                Self::check_rafter_cut(r).map_err(|e| format!("{who}: {e}"))?;
                 known(&who, &r.type_name, &self.types.roof)?;
                 level_ok(r.level)?;
                 crate::fascia::check(self, r, &who)?;
@@ -16397,15 +16607,53 @@ impl Model {
                         return Err(format!("{who}: view {} isn't a plan view of its host's level, or a detail of one", self.shown(v)));
                     }
                 }
-                // A door or window whose wall is gone is the wall's to complain of; anything else needs a place in a plan.
-                if !matches!(host, Element::Door(_) | Element::Window(_)) && self.anchor(t.host).is_none() {
+                if t.member.is_some() || t.span.is_some() {
+                    if !matches!(host, Element::Wall(_) | Element::Floor(_) | Element::Roof(_)) {
+                        return Err(format!(
+                            "{who}: a framing tag or callout names a framed wall, floor or roof, not {} {}",
+                            host.category(),
+                            t.host
+                        ));
+                    }
+                    if t.member.is_some() && t.span.is_some() {
+                        return Err(format!("{who}: a tag names one member or calls out a field on a line, not both"));
+                    }
+                    // A member's tag reads its section, or its mark with `label: Mark`; a callout reads its field.
+                    if t.label.as_deref().is_some_and(|l| t.span.is_some() || l != "Mark") {
+                        return Err(format!(
+                            "{who}: a framing tag reads its member's section, or with `label: Mark` its mark; a callout takes no `label`"
+                        ));
+                    }
+                    if t.member.is_none() && (!t.orientation.is_horizontal() || !t.attach.is_middle()) {
+                        return Err(format!(
+                            "{who}: `attach` and `orientation` place a framing tag on its member; a callout lies on its line"
+                        ));
+                    }
+                    if let Some(key) = &t.member
+                        && (key.trim().is_empty() || key.chars().count() > MAX_TEXT)
+                    {
+                        return Err(format!("{who}: its member's key has 1 to {MAX_TEXT} characters"));
+                    }
+                    if let Some([a, b]) = t.span {
+                        let fine = |p: P2| p.0.is_finite() && p.1.is_finite() && p.0.abs() <= MAX_COORD && p.1.abs() <= MAX_COORD;
+                        if !(fine(a) && fine(b)) {
+                            return Err(format!("{who}: its line's ends are finite and within {MAX_COORD} mm"));
+                        }
+                        if a.dist(b) < 1.0 {
+                            return Err(format!("{who}: its line has no length; give two points apart"));
+                        }
+                    }
+                } else if !t.attach.is_middle() {
+                    return Err(format!("{who}: `attach` places a framing tag on its member (`member`)"));
+                } else if !matches!(host, Element::Door(_) | Element::Window(_)) && self.anchor(t.host).is_none() {
+                    // A door or window whose wall is gone is the wall's to complain of; anything else needs a place in a plan.
                     return Err(format!(
                         "{who}: tags name what has a place in a plan (doors, windows, walls, columns, floors, rooms and the like), not {} {}",
                         host.category(),
                         t.host
                     ));
                 }
-                if let Some(label) = &t.label {
+                if let Some(label) = t.label.as_ref().filter(|_| t.member.is_none()) {
                     let cat = host.category();
                     let fields = crate::schedule::fields(self, cat);
                     if !fields.iter().any(|(name, _)| name == label) {
