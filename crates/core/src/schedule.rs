@@ -1577,7 +1577,7 @@ pub fn own_field(cat: &str, name: &str) -> bool {
 pub const HEAD_HEIGHT: &str = msg!("Head Height");
 
 /// Whether `name` is a door's or a window's head height, and not a project parameter of the name.
-fn head_height(m: &Model, cat: &str, name: &str) -> bool {
+pub(crate) fn head_height(m: &Model, cat: &str, name: &str) -> bool {
     matches!(cat, "door" | "window")
         && name == HEAD_HEIGHT
         && !m.parameters.get(name).is_some_and(|p| p.categories.iter().any(|c| c == cat))

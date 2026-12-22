@@ -640,7 +640,8 @@ pub fn plan(m: &Model, rows: &[Definition], choices: &Choices) -> Vec<Planned> {
             one.notes.push(format!("elements already use `{}` for something else: rename it in the file", one.here));
         }
         if one.status != "conflict"
-            && let Some(c) = one.categories.iter().find(|c| crate::schedule::own_field(c, &one.here))
+            && let Some(c) =
+                one.categories.iter().find(|c| crate::schedule::own_field(c, &one.here) || crate::schedule::head_height(m, c, &one.here))
         {
             let note = format!("{c}s already have their own `{}`: rename it in the file", one.here);
             one.status = "conflict";
