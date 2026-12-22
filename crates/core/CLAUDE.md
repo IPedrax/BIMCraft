@@ -122,6 +122,9 @@ The core caches what it works out from the model and keeps the whole computation
   `routing/fitting.rs`: `Component::fitting` (`FittingOf`: the run each connector joins, `auto`, `kept_type`) and the cut
   ends a run is drawn, scheduled and exported between (`fitting::cuts`, `drawn`, `cut_length`), found through the lookup's
   referrers ([routing](../../docs/areas/routing.md#the-solver)). `commands/fittings.rs`: `fittings`, `fitting`, `cap_open_ends`.
+- `routing/tools.rs`: what a front end draws with: a draw tool's preview (its command run on a copy), a fitting's `+`/`−`
+  grips, the open ends Show Disconnects marks, a type's sizes and what a start point inherits. `commands/connect.rs`:
+  `connect`, Revit's Connect Into ([routing](../../docs/areas/routing.md#the-desktop-drawing-with-fittings)).
 - The pipe layer ([routing](../../docs/areas/routing.md#the-pipe-layer-slope-drainage-fittings-and-sizing-on-the-model)):
   `routing/dwv.rs` the plumbing code's fittings by direction (`fittings_by_orientation`) and least slopes (`pipe_slopes`);
   `routing/slope.rs` a pipe's fall, the least-slope check and `slope`'s re-grading; `routing/sizing.rs` a system's pipes as a

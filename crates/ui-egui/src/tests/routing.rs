@@ -139,3 +139,150 @@ fn codes_window_gallery() {
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("plumbing-pipe_segments-{look}-edited.png"))).unwrap();
     }
 }
+
+/// The fittings of the model: id, family.
+fn fitting_ids(h: &Harness<BimApp>) -> Vec<(bimcraft_core::model::Id, String)> {
+    h.state()
+        .session
+        .model
+        .elements
+        .iter()
+        .filter_map(|(id, e)| match e {
+            Element::Component(c) if c.fitting.is_some() => Some((*id, c.family.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+fn part(h: &Harness<BimApp>, family: &str) -> bimcraft_core::routing::Part {
+    h.state().session.model.families[family].routing.as_ref().unwrap().part
+}
+
+#[test]
+fn drawing_an_l_shows_the_elbow_before_the_second_click_and_places_it_after() {
+    let mut h = app(r#"pipe {"points": [[0, 0], [3000, 0]], "type": "PVC Water", "size": 50}"#);
+    h.state_mut().types.insert("pipe", "PVC Water".into());
+    // From the pipe's end, at its height and size, as Revit's Inherit Elevation and Inherit Size take them.
+    h.state_mut().routing.inherit_elevation = true;
+    h.state_mut().routing.inherit_size = true;
+    shortcut(&mut h, "PI");
+    click(&mut h, P2(3000.0, 0.0));
+    assert!(fitting_ids(&h).is_empty(), "nothing placed yet");
+    // The second point under the pointer: the elbow is drawn before the click…
+    let level = h.state().plan_key().unwrap();
+    let shown = h.state().routing_preview("pipe", level, P2(3000.0, 0.0), P2(3000.0, 2000.0));
+    hover(&mut h, P2(3000.0, 2000.0));
+    assert_eq!(shown.len(), 1, "the elbow the click would place");
+    let Element::Component(c) = &shown[0] else { panic!("a fitting") };
+    assert_eq!(part(&h, &c.family), bimcraft_core::routing::Part::Elbow);
+    // …and the click places it, where it was shown.
+    click(&mut h, P2(3000.0, 2000.0));
+    let placed = fitting_ids(&h);
+    assert_eq!(placed.len(), 1, "{placed:?}");
+    assert_eq!(placed[0].1, c.family);
+    let Some(Element::Component(p)) = h.state().session.model.elements.get(placed[0].0) else { panic!() };
+    assert!(p.at.dist(c.at) < 1.0, "where the preview had it");
+}
+
+#[test]
+fn a_plus_grip_turns_an_elbow_into_a_tee() {
+    let mut h = app(r#"pipe {"points": [[0, 0], [3000, 0], [3000, 2000]], "type": "PVC Water", "size": 50}"#);
+    let (elbow, family) = fitting_ids(&h)[0].clone();
+    assert_eq!(part(&h, &family), bimcraft_core::routing::Part::Elbow);
+    h.state_mut().selection = vec![elbow];
+    h.run();
+    let (_, grips) = h.state().fitting_grips().expect("a selected elbow has grips");
+    let g = grips.iter().find(|g| g.upgrade).copied().expect("a +");
+    let (a, b) = (h.state().screen(g.at), h.state().screen(g.at + g.toward * 1000.0));
+    let pos = a + (b - a).normalized() * crate::routing::GRIP_REACH;
+    h.hover_at(pos);
+    h.run();
+    for pressed in [true, false] {
+        h.event(Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+    }
+    h.run();
+    let (_, now) = fitting_ids(&h).into_iter().find(|(id, _)| *id == elbow).expect("the same fitting");
+    assert_eq!(part(&h, &now), bimcraft_core::routing::Part::Tee);
+}
+
+#[test]
+fn routing_preferences_dialog_moves_a_rule_up_and_the_next_joint_takes_it() {
+    let mut h = app(BOX);
+    let m = std::sync::Arc::clone(&h.state().session.model);
+    let pref = m.types.runs["duct"]["Rectangular Duct"].routing.clone().unwrap();
+    let (first, second) = (pref.elbow[0].family.clone(), pref.elbow[1].family.clone());
+    h.state_mut().open_routing_preferences("duct", "Rectangular Duct");
+    h.run();
+    assert!(h.query_by_label("Routing Preferences: Rectangular Duct").is_some());
+    // The second elbow picked and moved to the top.
+    h.state_mut().routing.prefs.as_mut().unwrap().row = Some(1);
+    h.run();
+    press(&mut h, "Move Up");
+    press(&mut h, "OK");
+    assert!(h.state().routing.prefs.is_none(), "closed");
+    let elbow = &h.state().session.model.types.runs["duct"]["Rectangular Duct"].routing.as_ref().unwrap().elbow;
+    assert_eq!((elbow[0].family.as_str(), elbow[1].family.as_str()), (second.as_str(), first.as_str()));
+    // The next turn of a duct of the type takes it.
+    h.state_mut().run(
+        "duct",
+        json!({"points": [[1000, 1000], [4000, 1000], [4000, 4000]], "type": "Rectangular Duct", "size": {"width": 400, "depth": 200}}),
+    );
+    let placed = fitting_ids(&h);
+    assert_eq!(placed.len(), 1, "{placed:?}");
+    assert_eq!(placed[0].1, second);
+}
+
+#[test]
+fn connect_into_joins_a_washbasins_waste_to_the_drain() {
+    let mut h = app(r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
+component {"family": "Washbasin", "at": [2000, 1500]}
+pipe {"points": [[500, 500], [5000, 500]], "type": "PVC Sewer", "size": 100}"#);
+    let m = std::sync::Arc::clone(&h.state().session.model);
+    let basin = m.elements.iter().find(|(_, e)| matches!(e, Element::Component(c) if c.family == "Washbasin")).map(|(id, _)| *id).unwrap();
+    h.state_mut().selection = vec![basin];
+    h.run();
+    let tab = h.state().context().expect("Modify | Plumbing Fixtures");
+    press(&mut h, &tab);
+    press(&mut h, "Connect Into");
+    assert_eq!(h.state().tool, Tool::ConnectInto(basin));
+    click(&mut h, P2(3500.0, 500.0));
+    assert_eq!(h.state().tool, Tool::Modify, "done: {}", h.state().status.text);
+    let parts: Vec<_> = fitting_ids(&h).iter().map(|(_, f)| part(&h, f)).collect();
+    assert!(parts.iter().any(|p| matches!(p, bimcraft_core::routing::Part::Tee | bimcraft_core::routing::Part::Wye)), "{parts:?}");
+    let pipes = h.state().session.model.elements.iter().filter(|(_, e)| e.category() == "pipe").count();
+    assert!(pipes >= 3, "the branch and the drain split at its tee: {pipes}");
+}
+
+#[test]
+fn show_disconnects_marks_an_open_end() {
+    let mut h = app(r#"pipe {"points": [[1000, 1000], [4000, 1000]], "type": "PVC Water", "size": 50}"#);
+    let level = h.state().plan_key().unwrap();
+    press(&mut h, "Plumbing");
+    press(&mut h, "Show Disconnects");
+    assert!(h.state().routing.show_disconnects);
+    let marks = h.state().disconnect_marks(level);
+    assert_eq!(marks.len(), 2, "{marks:?}");
+    assert!(marks.iter().any(|q| q.dist(P2(1000.0, 1000.0)) < 1.0));
+    assert!(marks.iter().any(|q| q.dist(P2(4000.0, 1000.0)) < 1.0));
+    press(&mut h, "Show Disconnects");
+    assert!(!h.state().routing.show_disconnects, "off again");
+}
+
+#[test]
+fn the_pipe_tools_options_bar_lists_its_types_sizes_and_draws_at_the_one_picked() {
+    let mut h = app(BOX);
+    h.state_mut().types.insert("pipe", "PVC Water".into());
+    shortcut(&mut h, "PI");
+    assert!(h.query_by_label("Size:").is_some() && h.query_by_label("Inherit Elevation").is_some());
+    let sizes = bimcraft_core::routing::tools::sizes(&h.state().session.model, "pipe", "PVC Water");
+    assert!(sizes.len() > 3, "{sizes:?}");
+    h.state_mut().routing.size.insert("pipe", sizes[2]);
+    h.state_mut().routing.slope = "2".into();
+    click(&mut h, P2(1000.0, 1000.0));
+    click(&mut h, P2(4000.0, 1000.0));
+    let m = &h.state().session.model;
+    let (_, e) = m.elements.iter().find(|(_, e)| e.category() == "pipe").expect("a pipe");
+    let r = e.run().unwrap();
+    assert_eq!(r.size, Some(sizes[2]));
+    assert!(r.end_offset.is_some_and(|z| (z - (r.offset - 60.0)).abs() < 1e-6), "2 % over 3 m: {:?} {:?}", r.offset, r.end_offset);
+}

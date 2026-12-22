@@ -5154,6 +5154,7 @@ impl BimApp {
         };
         let mut edit_railing = false;
         let mut contour_display = false;
+        let mut routing_prefs = false;
         let r = Modal::new(UiId::new("type-properties"), title).width(crate::typeprops::WIDTH + side).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 let family = tf("System Family: {}", &[&lang::category(d.category, true)]);
@@ -5218,6 +5219,15 @@ impl BimApp {
                     if let Some(stair) = &mut d.stair {
                         stair.show(tb, &model, &mut d.fields);
                         return;
+                    }
+                    // A pipe's, a duct's, a tray's or a conduit's type: its segments and fittings, Revit's Routing Preferences.
+                    if bimcraft_core::routing::Carrier::of(d.category).is_some() {
+                        tb.group(msg!("Segments and Fittings"));
+                        tb.row(t(msg!("Routing Preferences")), |ui, _| {
+                            if wide_button(ui, t("Edit…")).clicked() {
+                                routing_prefs = true;
+                            }
+                        });
                     }
                     for g in groups {
                         tb.group(g);
@@ -5394,6 +5404,10 @@ impl BimApp {
         if edit_railing {
             let name = d.name.clone();
             self.open_railing_editor(&name);
+        }
+        if routing_prefs {
+            let name = d.name.clone();
+            self.open_routing_preferences(d.category, &name);
         }
         if contour_display {
             let name = d.name.clone();

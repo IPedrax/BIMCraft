@@ -20,6 +20,7 @@ pub mod sizing;
 pub mod slope;
 pub mod solve;
 pub mod starters;
+pub mod tools;
 
 #[cfg(test)]
 mod contract_tests;
@@ -35,6 +36,8 @@ mod solver_tests;
 mod starter_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tools_tests;
 
 use serde::{Deserialize, Serialize};
 

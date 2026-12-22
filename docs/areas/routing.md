@@ -443,3 +443,44 @@ for later.
 
 **Revit** (`crates/rvt`): pipe, duct, tray and conduit fittings come in as their categories with `fitting` (`auto` false) and
 their shape, their connectors not read.
+
+## The desktop: drawing with fittings
+
+What a front end draws with is the core's (`routing/tools.rs`); the window (`crates/ui-egui/src/routing.rs`) only shows it
+and runs commands (R-6).
+
+- **The preview.** `tools::preview(model, command, params)` runs the draw tool's next command, with the solver step after
+  it, on a copy of the model (a session of its own, sharing what it doesn't change) and returns the runs and fittings that
+  differ, with the step's warnings. So the elbow drawn before the second click is the elbow the click places: the same
+  command, the same solver. The window keeps the last preview for its model and its parameters, so a still pointer costs
+  nothing; it never looks over the whole model for warnings (only the step's own).
+- **The Options Bar** of Pipe (PI), Duct, Cable Tray (CT) and Conduit (CN) adds, after Justification and Offset:
+  - **Size**, the sizes the type's routing preference lists (`tools::sizes`, at most 400; none for a type that is one size);
+  - **Slope**, a pipe's fall in per cent (`pipe {slope}`);
+  - **Inherit Elevation** and **Inherit Size**, which take the height (as the centre's, justified Centre) and the size of the
+    run end or connector the first point lands on (`tools::inherited`);
+  - **Tag on Placement**, which tags the runs a click makes (`tag {ids}`).
+- **Connector snaps.** A component's connectors of a carrier are snap points of their own kind (`snap::Kind::Connector`,
+  a ring with a cross), ranked with the ends, under the endpoint switch.
+- **Grips.** A fitting selected alone shows Revit's `+` and `−` (`tools::grips`): an elbow's `+` on the outside of its bend, a
+  tee's `+` across from its branch and its `−` on the branch's side while a connector is open, a cross's `−` while one is.
+  A click runs `fitting {id, upgrade | downgrade}`.
+- **Show Disconnects** (Plumbing tab, and the Routing panel of a selection) marks each open end in the plan:
+  `tools::open_ends`, ports no other port of the carrier meets, counting a fixture's connector only where its carrier has runs
+  on the level.
+- **The Routing panel** of Modify | Pipes (Ducts, Cable Trays, Conduits): Cap Open Ends (`cap_open_ends {ids}`), Reapply
+  Type (`fittings {ids, reapply}`), Change Slope with the slope typed under it (`slope {ids, percent}`), Routing Preferences
+  for one run's type, Show Disconnects; and, for a component with a connector of a carrier, **Connect Into**: click a run
+  and `connect` joins the connector into it.
+- **Routing Preferences** (Type Properties > Segments and Fittings > Routing Preferences, or the panel): a tab for the
+  segments and for each group of fittings, a row each in order of priority (pick a row's number, then Move Up, Move Down or
+  Remove Row; Add Row takes the first family that keeps the contract for the group), each row's family, type and size range,
+  and the Preferred Junction Type. OK runs `type {category, name, routing}`, so the model checks it as any command.
+- **`connect`** (Connect Into) joins a component's connector into a run with new runs of the run's type, system and level:
+  down (or up) and along onto its side where the connector faces up or down, along and then down where it faces sideways,
+  landing where the run is nearest, a fitting's room from its ends. The solver fits the bend and the branch. It goes
+  straight; `route` (R-8) goes round obstacles.
+
+Left for later: drawing a chain's change of size or height as a transition or a rise in one go, the flip grip and a size
+label on a selected fitting, a Generate Layout tab (R-8), and the rise of a branch when Connect Into's run lies higher than
+the connector (it is drawn, and the solver joins what its rules allow).
