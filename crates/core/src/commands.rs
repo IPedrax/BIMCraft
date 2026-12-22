@@ -24207,6 +24207,7 @@ fn material(s: &mut Session, p: &Value) -> R {
             m.library.renamed(&LibKind::Material, &name, &to);
             m.layers_mut().filter(|l| l.material == name).for_each(|l| l.material.clone_from(&to));
             m.rename_material_in_families(&name, &to);
+            m.types.fascia.values_mut().filter(|t| t.material == name).for_each(|t| t.material.clone_from(&to));
             to
         }
         None => name,
