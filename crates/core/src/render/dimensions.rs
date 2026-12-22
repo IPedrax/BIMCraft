@@ -133,270 +133,18 @@ impl Ink {
         d.part = part;
     }
 
-    /// A number `spot`'s place, with the dimension's text above and below it and a leader line from its segment's centre
-    /// when it stands far from it.
-    fn draw_spot(&self, d: &mut Drawing, (above, below): &(String, String), label: &str, spot: &Spot) {
-        if spot.leader {
-            self.leader(d, spot);
-        }
-        self.letter(d, label, spot.at, spot.along);
-        self.letter(d, above, spot.above, spot.along);
-        self.letter(d, below, spot.below, spot.along);
+    /// A number `label` beside the line at `at` running along `along`, on its `up` side, with the dimension's text above
+    /// and below it: what reads the way the type's read convention says.
+    fn label(&self, d: &mut Drawing, (above, below): &(String, String), label: &str, at: P2, along: P2, up: P2) {
+        let (size, off) = (self.t.text_size * self.mm, self.t.text_offset * self.mm);
+        // A line running up the page reads from its foot, or with up then right from its head.
+        let along = if self.t.read == Read::UpThenRight && along.1.abs() > along.0.abs() { along * -1.0 } else { along };
+        let mid = at + up * (off + size / 2.0);
+        self.letter(d, label, mid, along);
+        let step = up * (size * 1.5);
+        self.letter(d, above, mid + step, along);
+        self.letter(d, below, at - up * (off + size / 2.0), along);
     }
-
-    /// A leader line from `spot.anchor` to the edge of the number's box nearest it.
-    fn leader(&self, d: &mut Drawing, spot: &Spot) {
-        let dir = spot.anchor - spot.at;
-        if dir.length() <= 1e-9 {
-            return;
-        }
-        let (hx, hy) = (spot.width / 2.0, spot.height / 2.0);
-        let a = dir.dot(spot.along).abs();
-        let b = dir.dot(spot.up).abs();
-        let mut t = 1.0_f64;
-        if a > 1e-9 {
-            t = t.min(hx / a);
-        }
-        if b > 1e-9 {
-            t = t.min(hy / b);
-        }
-        let end = spot.at + dir * t.clamp(0.0, 1.0);
-        self.line(d, &[spot.anchor, end]);
-    }
-}
-
-/// A dimension's number as laid out in its view's plane, model mm: where its centre is drawn, where its leader starts
-/// (its segment's centre on the dimension line), the centre its manual offset is measured from, its size, and whether
-/// it draws a leader line.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct DimensionLabel {
-    pub at: P2,
-    pub anchor: P2,
-    pub base: P2,
-    pub size: [f64; 2],
-    pub leader: bool,
-}
-
-/// One number's place, with its lettering's places above and below and the directions it runs along and stands up.
-#[derive(Clone, Copy, Debug)]
-struct Spot {
-    at: P2,
-    above: P2,
-    below: P2,
-    anchor: P2,
-    base: P2,
-    along: P2,
-    up: P2,
-    width: f64,
-    height: f64,
-    leader: bool,
-}
-
-/// `text`'s width, model mm, in the type's lettering.
-fn label_width(t: &DimensionType, text: &str, mm: f64) -> f64 {
-    if text.is_empty() {
-        return 0.0;
-    }
-    let tt = t.lettering();
-    let layout = crate::text::layout(&tt, text, &crate::text::styles(&tt, text, false, &[]));
-    layout.width * mm
-}
-
-/// The width, model mm, of the widest of a number, what goes above it and what goes below it.
-fn widest(t: &DimensionType, label: &str, above: &str, below: &str, mm: f64) -> f64 {
-    label_width(t, label, mm).max(label_width(t, above, mm)).max(label_width(t, below, mm))
-}
-
-/// The distance from a segment's centre at which its number draws a leader, model mm.
-fn leader_distance(t: &DimensionType, mm: f64) -> f64 {
-    (t.text_offset + t.text_size * 1.5) * mm
-}
-
-/// The direction a number runs on screen, as `letter` reads it: a line running up the page reads from its foot, or with
-/// up then right from its head.
-fn reading_along(t: &DimensionType, along: P2) -> P2 {
-    if t.read == Read::UpThenRight && along.1.abs() > along.0.abs() { along * -1.0 } else { along }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn spot(
-    t: &DimensionType,
-    mm: f64,
-    label: &str,
-    above: &str,
-    below: &str,
-    anchor: P2,
-    natural: P2,
-    auto_center: P2,
-    along: P2,
-    up: P2,
-    manual: Option<[f64; 2]>,
-) -> Spot {
-    let size = t.text_size * mm;
-    let off = t.text_offset * mm;
-    let at = match manual {
-        Some([x, y]) => natural + P2(x, y),
-        None => auto_center,
-    };
-    let width = widest(t, label, above, below, mm);
-    Spot {
-        at,
-        above: at + up * (size * 1.5),
-        below: at - up * (off + size),
-        anchor,
-        base: natural,
-        along: reading_along(t, along),
-        up,
-        width,
-        height: size,
-        leader: (at - anchor).length() > leader_distance(t, mm),
-    }
-}
-
-/// Every number of dimension `d`, in the order `Model::dimension_labels` gives them, as it is laid out at `mm` model
-/// millimetres to a paper millimetre.
-fn label_spots(m: &Model, d: &Dimension, t: &DimensionType, mm: f64) -> Vec<Spot> {
-    let labels = m.dimension_labels(d);
-    let size = t.text_size * mm;
-    let off = t.text_offset * mm;
-    let mut out = Vec::new();
-    match d.kind {
-        DimKind::Aligned | DimKind::Linear => {
-            let (n, cross) = m.crossings(d);
-            if cross.is_empty() {
-                return out;
-            }
-            let u = n.perp();
-            let on = |s: f64, w: f64| d.at + n * s + u * w;
-            let mean = cross.iter().map(|(s, (a, b))| ((*a + *b) * 0.5 - on(*s, 0.0)).dot(u)).sum::<f64>() / cross.len() as f64;
-            let away = if mean > 0.0 { -1.0 } else { 1.0 };
-            let spacing = t.baseline_spacing * mm * away;
-            match t.string {
-                DimString::Continuous => {
-                    // Where the labels that do not fit stand past the two outer witness lines, each further out than the last.
-                    let (mut left, mut right) = (0.0, 0.0);
-                    let (first, last) = (cross.first().map_or(0.0, |c| c.0), cross.last().map_or(0.0, |c| c.0));
-                    let gap = t.tick_size.max(1.0) * mm;
-                    for (i, (pair, label)) in cross.windows(2).zip(&labels).enumerate() {
-                        let [(s0, _), (s1, _)] = pair else { continue };
-                        let (above, below) = m.dimension_extra(d, i);
-                        let width = widest(t, label, &above, &below, mm);
-                        let span = s1 - s0;
-                        let mid = (s0 + s1) / 2.0;
-                        let s = if d.auto_text_outside && width > span {
-                            // The outer witness line nearest the segment: the right one on a tie, so a lone narrow number goes
-                            // east (or north) of its witness line.
-                            if (last - mid) <= (mid - first) {
-                                let s = last + gap + right + width / 2.0;
-                                right += width + gap;
-                                s
-                            } else {
-                                let s = first - gap - left - width / 2.0;
-                                left += width + gap;
-                                s
-                            }
-                        } else {
-                            mid
-                        };
-                        let anchor = on(mid, 0.0);
-                        let natural = anchor + u * (off + size / 2.0);
-                        let auto_center = on(s, 0.0) + u * (off + size / 2.0);
-                        out.push(spot(t, mm, label, &above, &below, anchor, natural, auto_center, n, u, d.text_offset(i)));
-                    }
-                }
-                DimString::Baseline => {
-                    let lines: Vec<(f64, usize, usize)> = (1..cross.len()).map(|i| ((i - 1) as f64 * spacing, 0, i)).collect();
-                    let gap = t.tick_size.max(1.0) * mm;
-                    for (k, (&(w, i, j), label)) in lines.iter().zip(&labels).enumerate() {
-                        let (Some(&(s0, _)), Some(&(s1, _))) = (cross.get(i), cross.get(j)) else { continue };
-                        let prev = cross.get(j.saturating_sub(1)).map_or(s0, |c| c.0);
-                        let (above, below) = m.dimension_extra(d, k);
-                        let width = widest(t, label, &above, &below, mm);
-                        let span = s1 - prev;
-                        let mid = (prev + s1) / 2.0;
-                        let s = if d.auto_text_outside && width > span { s1 + gap + width / 2.0 } else { mid };
-                        let anchor = on(mid, w);
-                        let natural = anchor + u * (off + size / 2.0);
-                        let auto_center = on(s, w) + u * (off + size / 2.0);
-                        out.push(spot(t, mm, label, &above, &below, anchor, natural, auto_center, n, u, d.text_offset(k)));
-                    }
-                }
-                DimString::Ordinate => {
-                    for (i, (&(s, _), label)) in cross.iter().zip(&labels).enumerate() {
-                        let (above, below) = m.dimension_extra(d, i);
-                        let anchor = on(s, 0.0);
-                        let natural = anchor + u * (off + size / 2.0);
-                        out.push(spot(t, mm, label, &above, &below, anchor, natural, natural, n, u, d.text_offset(i)));
-                    }
-                }
-            }
-        }
-        DimKind::Angular => {
-            let Some((o, from, sweep)) = m.angle_sector(d) else { return out };
-            let r = d.at.dist(o);
-            if r <= 0.0 {
-                return out;
-            }
-            let ray = |a: f64| P2(a.cos(), a.sin());
-            let mid = ray(from + sweep / 2.0);
-            let along = if mid.perp().0 < 0.0 { mid.perp() * -1.0 } else { mid.perp() };
-            let up = if mid.dot(along.perp()) >= 0.0 { along.perp() } else { along.perp() * -1.0 };
-            if let Some(label) = labels.first() {
-                let (above, below) = m.dimension_extra(d, 0);
-                let anchor = o + mid * r;
-                let natural = anchor + up * (off + size / 2.0);
-                out.push(spot(t, mm, label, &above, &below, anchor, natural, natural, along, up, d.text_offset(0)));
-            }
-        }
-        DimKind::Radial | DimKind::Diameter => {
-            let Some(Ok((c, r))) = d.refs.first().map(|x| m.reference_arc(x)) else { return out };
-            let u = if d.at.dist(c) > 0.0 { (d.at - c).unit() } else { P2(1.0, 0.0) };
-            let end = if d.at.dist(c) > r { d.at } else { c + u * r };
-            let along = if u.0 < -1e-9 { u * -1.0 } else { u };
-            let up = along.perp();
-            if let Some(label) = labels.first() {
-                let (above, below) = m.dimension_extra(d, 0);
-                let wide = label_width(t, label, mm);
-                let natural = end + u * (wide / 2.0 + off);
-                out.push(spot(t, mm, label, &above, &below, natural, natural, natural, along, up, d.text_offset(0)));
-            }
-        }
-        DimKind::ArcLength => {
-            let Ok((o, _radius, from, sweep)) = m.arc_span(d) else { return out };
-            let r = d.at.dist(o);
-            if r <= 0.0 {
-                return out;
-            }
-            let ray = |a: f64| P2(a.cos(), a.sin());
-            let mid = ray(from + sweep / 2.0);
-            let along = if mid.perp().0 < 0.0 { mid.perp() * -1.0 } else { mid.perp() };
-            let up = if mid.dot(along.perp()) >= 0.0 { along.perp() } else { along.perp() * -1.0 };
-            if let Some(label) = labels.first() {
-                let (above, below) = m.dimension_extra(d, 0);
-                let anchor = o + mid * r;
-                let natural = anchor + up * (off + size / 2.0);
-                out.push(spot(t, mm, label, &above, &below, anchor, natural, natural, along, up, d.text_offset(0)));
-            }
-        }
-    }
-    out
-}
-
-/// Where dimension `d`'s numbers stand in its view's plane, model mm, as [`render`](crate::render) lays them out.
-pub(crate) fn label_places(m: &Model, d: &Dimension) -> Vec<DimensionLabel> {
-    let t = m.dimension_type(d);
-    let mm = crate::graphics::scale_of(m, d.view.unwrap_or(d.level));
-    label_spots(m, d, &t, mm)
-        .into_iter()
-        .map(|s| DimensionLabel { at: s.at, anchor: s.anchor, base: s.base, size: [s.width, s.height], leader: s.leader })
-        .collect()
-}
-
-/// The distance from a segment's centre at which its number draws a leader, model mm.
-pub(crate) fn leader_distance_for(m: &Model, d: &Dimension) -> f64 {
-    let t = m.dimension_type(d);
-    let mm = crate::graphics::scale_of(m, d.view.unwrap_or(d.level));
-    leader_distance(&t, mm)
 }
 
 /// An aligned or linear dimension: its line through `at` (a baseline string's lines stacked out from it), a witness line
@@ -445,9 +193,25 @@ fn aligned(d: &mut Drawing, m: &Model, dim: &Dimension, ink: &Ink) {
             ink.tick(d, on(s, lw), u, &toward);
         }
     }
-    let spots = label_spots(m, dim, &ink.t, ink.mm);
-    for (i, (label, spot)) in labels.iter().zip(&spots).enumerate() {
-        ink.draw_spot(d, &m.dimension_extra(dim, i), label, spot);
+    match ink.t.string {
+        DimString::Continuous => {
+            for (i, (pair, label)) in cross.windows(2).zip(&labels).enumerate() {
+                let [(s0, _), (s1, _)] = pair else { continue };
+                ink.label(d, &m.dimension_extra(dim, i), label, on((s0 + s1) / 2.0, 0.0), n, u);
+            }
+        }
+        DimString::Baseline => {
+            for (k, (&(w, i, j), label)) in lines.iter().zip(&labels).enumerate() {
+                let (Some(&(s0, _)), Some(&(s1, _))) = (cross.get(i), cross.get(j)) else { continue };
+                let prev = cross.get(j.saturating_sub(1)).map_or(s0, |c| c.0);
+                ink.label(d, &m.dimension_extra(dim, k), label, on((prev + s1) / 2.0, w), n, u);
+            }
+        }
+        DimString::Ordinate => {
+            for (i, (&(s, _), label)) in cross.iter().zip(&labels).enumerate() {
+                ink.label(d, &m.dimension_extra(dim, i), label, on(s, 0.0), n, u);
+            }
+        }
     }
 }
 
@@ -474,8 +238,12 @@ fn angular(d: &mut Drawing, m: &Model, dim: &Dimension, ink: &Ink) {
         ink.witness(d, o + u * r, u, -r, reach - r);
         ink.tick(d, o + u * r, u, &[u.perp() * toward]);
     }
-    for (i, (label, spot)) in m.dimension_labels(dim).iter().zip(&label_spots(m, dim, &ink.t, ink.mm)).enumerate() {
-        ink.draw_spot(d, &m.dimension_extra(dim, i), label, spot);
+    let mid = ray(from + sweep / 2.0);
+    if let Some(label) = m.dimension_labels(dim).first() {
+        // Read along the arc's middle, outside it.
+        let along = if mid.perp().0 < 0.0 { mid.perp() * -1.0 } else { mid.perp() };
+        let up = if mid.dot(along.perp()) >= 0.0 { along.perp() } else { along.perp() * -1.0 };
+        ink.label(d, &m.dimension_extra(dim, 0), label, o + mid * r, along, up);
     }
 }
 
@@ -499,8 +267,14 @@ fn radial(d: &mut Drawing, m: &Model, dim: &Dimension, ink: &Ink, across: bool) 
             ink.line(d, &[c - k, c + k]);
         }
     }
-    for (i, (label, spot)) in m.dimension_labels(dim).iter().zip(&label_spots(m, dim, &ink.t, ink.mm)).enumerate() {
-        ink.draw_spot(d, &m.dimension_extra(dim, i), label, spot);
+    if let Some(label) = m.dimension_labels(dim).first() {
+        let along = if u.0 < -1e-9 { u * -1.0 } else { u };
+        let up = along.perp();
+        // Past its end, along it.
+        let tt = ink.t.lettering();
+        let wide = crate::text::layout(&tt, label, &crate::text::styles(&tt, label, false, &[])).width * ink.mm;
+        let at = end + u * (wide / 2.0 + ink.t.text_offset * ink.mm) - up * (ink.t.text_offset * ink.mm + ink.t.text_size * ink.mm / 2.0);
+        ink.label(d, &m.dimension_extra(dim, 0), label, at, along, up);
     }
 }
 
@@ -522,7 +296,10 @@ fn arc_length(d: &mut Drawing, m: &Model, dim: &Dimension, ink: &Ink) {
         ink.witness(d, o + u * r, u, radius - r, radius - r);
         ink.tick(d, o + u * r, u, &[u.perp() * toward]);
     }
-    for (i, (label, spot)) in m.dimension_labels(dim).iter().zip(&label_spots(m, dim, &ink.t, ink.mm)).enumerate() {
-        ink.draw_spot(d, &m.dimension_extra(dim, i), label, spot);
+    let mid = ray(from + sweep / 2.0);
+    if let Some(label) = m.dimension_labels(dim).first() {
+        let along = if mid.perp().0 < 0.0 { mid.perp() * -1.0 } else { mid.perp() };
+        let up = if mid.dot(along.perp()) >= 0.0 { along.perp() } else { along.perp() * -1.0 };
+        ink.label(d, &m.dimension_extra(dim, 0), label, o + mid * r, along, up);
     }
 }

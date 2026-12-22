@@ -157,31 +157,6 @@ fn a_double_click_on_a_dimension_s_number_opens_dimension_text_for_that_segment(
 }
 
 #[test]
-fn dragging_a_dimension_number_moves_it_and_a_far_one_draws_a_leader() {
-    let script = format!("{BOX}\ndimension {{\"refs\": [[100, 3000], [7900, 3000]], \"at\": [4000, -1000]}}");
-    let mut h = app_at(&script, 0.05);
-    let id = ids(&h, "dimension")[0];
-    let place = |h: &Harness<BimApp>| {
-        let m = &h.state().session.model;
-        let d = dimension(h, id);
-        bimcraft_core::render::dimension_text_places(m, &d).into_iter().next().expect("the number's place")
-    };
-    let start = place(&h).at;
-    assert!(!place(&h).leader, "on its line it has no leader");
-    // A drag from the number itself, before it is selected: it selects the dimension and moves its number.
-    drag(&mut h, start, start + P2(0.0, 1500.0));
-    let off = dimension(&h, id).text_offset(0).expect("the number moved");
-    assert!(off[0].abs() < 1.0 && (off[1] - 1500.0).abs() < 20.0, "{off:?}");
-    assert_eq!(h.state().selection, [id]);
-    assert!(place(&h).leader, "a far number draws a leader");
-    // Now selected, dragging its number widget moves it again.
-    let at = place(&h).at;
-    drag(&mut h, at, at + P2(500.0, 0.0));
-    let off = dimension(&h, id).text_offset(0).expect("moved again");
-    assert!((off[0] - 500.0).abs() < 20.0 && (off[1] - 1500.0).abs() < 20.0, "{off:?}");
-}
-
-#[test]
 fn a_selected_dimension_shows_padlocks_and_eq_which_lock_its_segments_and_make_them_equal() {
     let script = format!(
         "{BOX}\ngrid {{\"start\": [1000, -2000], \"end\": [1000, 8000]}}\ndimension {{\"refs\": [[0, 3000], [1000, 3000], [8000, 3000]], \"at\": [4000, -1000]}}"

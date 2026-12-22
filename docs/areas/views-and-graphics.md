@@ -1273,15 +1273,7 @@ draws nothing of it): the window shows each locked segment's shut padlock whethe
 lock's padlock beside where its lines meet, which a click unlocks (deletes). Format 15 holds them; 14 would read one as a dimension of
 nothing.
 `render/dimensions.rs` draws them all as the type says (`Ink`: its lines, ticks and witness lines, and its numbers laid out by `crate::text`
-over the paper where the background is opaque). A number wider than the segment between its witness lines moves past the outer witness
-line of the dimension string (the nearest one, the right on a tie; further out if another narrow number is already there), on paper
-millimetres, as a narrow dimension at its scale needs; a number that fits stays between its witness lines. `auto_text_outside` (true by
-default, the `dimension` command and Properties' Move Narrow Text Outside) turns that off per dimension, keeping every number between its
-witness lines as before. Any number may also be dragged to a place of its own in a plan or a section/elevation: grab it with
-Modify and drag it, and `dimension_text {id, segment, offset: [dx, dy]}` puts it there by command (model mm in the view's plane from its natural place;
-`offset: null` clears it). `SegmentText::offset` keeps it; a number farther than `text_offset + 1.5 * text_size` paper mm from its
-segment's centre on the dimension line draws a leader line from that centre to the number's edge, as Revit's moved dimension text does,
-and the core's `render::dimension_text_places` gives the front end where each number stands for its overlay and drag.
+over the paper where the background is opaque).
 
 A 3D view has dimensions of its own (`Element::Dimension3D`, the `dimension_3d` command; `dims3d.rs`), as Revit's aligned dimension in a 3D
 view: two references (`Ref3`), each a point of the model or a point on an edge (its two ends with it), and a point its line passes through,
@@ -1466,11 +1458,6 @@ far clip is on (`depth`, Properties' Far Clip Offset), the line it sees as far a
 them, dashed. `elevation::grips` says what can be held: a round grip at each end of the line only while the view is
 cropped (uncropped the line moves and doesn't stretch, since the view then shows everything along it), and a pair of arrows in
 the middle of the far clip line.
-
-A view's label in plan (a section's head text and sheet reference, an elevation's name behind its mark) moves by `label_offset`
-mm on paper, x right and y up: `section` and `elevation` take it, `modify` and Properties' Label Offset change it, and a view
-without one draws as before. The plan's extent includes the shifted label, so a sheet frames and places the view with it whole;
-an elevation mark's box (`elevation_mark_box`) does too.
 
 Each part moves through `move` with the part as its `end` (`elevation::Part`, worked out by `elevation::dragged`, which the
 desktop also draws its preview from): `start` and `end` go along the line and no shorter than `SHORTEST` (what is noted in

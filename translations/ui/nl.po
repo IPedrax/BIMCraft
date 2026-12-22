@@ -14247,10 +14247,6 @@ msgstr ""
 msgid "Label Contours: draw a line across the selected toposolid's contours; each one it crosses reads its elevation"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:649
-msgid "Label Offset"
-msgstr ""
-
 #: crates/ui-egui/src/editor/edit_label.rs:447
 msgid "Label Parameters"
 msgstr ""
@@ -16677,10 +16673,6 @@ msgstr "Adaptief punt verplaatsen"
 #: crates/ui-rune/src/ui/family/panel/browser.rs:64
 msgid "Move Down"
 msgstr "Omlaag verplaatsen"
-
-#: crates/ui-egui/src/properties.rs:411
-msgid "Move Narrow Text Outside"
-msgstr ""
 
 #: crates/ui-egui/src/underlay.rs:243
 msgid "Move Underlay: click a point to move it from (Esc to stop)"
