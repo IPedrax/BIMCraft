@@ -153,7 +153,7 @@ fn edge_runs(m: &Model, r: &Roof) -> Vec<Option<(P2, P2)>> {
         .chain(r.courtyards.iter().map(|c| (c, false)))
         .flat_map(|(ring, outer)| std::iter::repeat_n((crate::geom::area(ring) < 0.0) == outer, ring.len()));
     m.eave_extents(r).into_iter().zip(turned).map(|(run, turned)| run.map(|(a, b)| if turned { (b, a) } else { (a, b) })).collect()
-    }
+}
 
 /// Edge `k` of roof `r`'s footprint the way a fascia runs along it: the roof on its left, so the profile's +x (out from the
 /// roof) is to its right.
@@ -352,8 +352,10 @@ pub(crate) fn corners(m: &Model, r: &Roof, k: usize) -> Vec<(f64, f64)> {
             let regions = fam.profile_regions(&t.profile_type, &Default::default()).ok()?;
             let (angle, flip) = (f.angle + if f.upside_down { 180.0 } else { 0.0 }, f.flip != f.upside_down);
             let regions = crate::family::profile::placed(regions, P2(f.horizontal, f.vertical), angle, flip);
-            let z = origin_z(m, r, k, f);
-            let out: Vec<(f64, f64)> = regions.iter().flat_map(|g| g.outer.iter()).map(|q| (q.0, z + q.1)).collect();
+            // On its eave as it is built: in from the edge and turned square to the slope where the eave's cut is.
+            let on = eave_origin(m, r, k, f.at);
+            let regions = crate::family::profile::placed(regions, P2(-on.inward, 0.0), -on.tilt, false);
+            let out: Vec<(f64, f64)> = regions.iter().flat_map(|g| g.outer.iter()).map(|q| (q.0, on.z + q.1)).collect();
             (!out.is_empty() && out.iter().all(|q| q.0.is_finite() && q.1.is_finite())).then_some(out)
         })
         .unwrap_or_default()

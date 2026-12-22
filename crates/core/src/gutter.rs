@@ -17,6 +17,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::fascia::FasciaAt;
 use crate::geom::{P2, Region};
 use crate::ids::Id;
 use crate::model::{Element, Model, Roof, TOL};
@@ -139,14 +140,14 @@ fn origin(m: &Model, r: &Roof, k: usize, on: GutterOn, corner: Option<usize>) ->
 /// [`origin`], with the corners of the fascia along eave `k` worked out already (`all`, [`crate::fascia::corners`]): what
 /// the Gutter tool's hover asks of every corner of an eave, which works the fascia's profile out once for them all.
 fn origin_among(m: &Model, r: &Roof, k: usize, on: GutterOn, corner: Option<usize>, all: &[(f64, f64)]) -> (f64, f64) {
-    let eave = m.roof_eave_height(r);
+    // The underside or the top of the roof at its eave, as its Rafter Cut ends it: out from the footprint's edge, and how high.
+    let plain = |at| {
+        let on = crate::fascia::eave_origin(m, r, k, at);
+        (-on.inward, on.z)
+    };
     match on {
-        GutterOn::Bottom => (0.0, eave),
-        GutterOn::Top => {
-            let thickness = m.types.roof.get(&r.type_name).map_or(0.0, |t| t.thickness);
-            let slope = if r.slope == 0.0 { 0.0 } else { r.edge_slopes().get(k).copied().unwrap_or(r.slope) };
-            (0.0, eave + thickness / slope.to_radians().cos().max(1e-6))
-        }
+        GutterOn::Bottom => plain(FasciaAt::Bottom),
+        GutterOn::Top => plain(FasciaAt::Top),
         GutterOn::Fascia => {
             let outer = || {
                 all.iter().copied().fold(None, |b: Option<(f64, f64)>, q| match b {
@@ -154,7 +155,7 @@ fn origin_among(m: &Model, r: &Roof, k: usize, on: GutterOn, corner: Option<usiz
                     _ => Some(q),
                 })
             };
-            corner.and_then(|c| all.get(c).copied()).or_else(outer).unwrap_or((0.0, eave))
+            corner.and_then(|c| all.get(c).copied()).or_else(outer).unwrap_or_else(|| plain(FasciaAt::Bottom))
         }
     }
 }
