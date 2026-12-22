@@ -157,3 +157,101 @@ pub(crate) fn check(m: &Model, who: &str, c: &Component, f: &crate::family::Fami
     }
     Ok(())
 }
+
+/// A nominal size as a schedule writes it: `50` for a round one, `400x200` for a rectangular one.
+fn size_text(s: &super::Size) -> String {
+    let n = |x: f64| format!("{}", (x * 100.0).round() / 100.0 + 0.0);
+    match s {
+        super::Size::Round { dn } => n(*dn),
+        super::Size::Rect { width, depth } => format!("{}x{}", n(*width), n(*depth)),
+    }
+}
+
+/// What a schedule and a tag say of fitting `c` (WP13): its `part` and its `carrier` (in the project's language), its
+/// `size` ("50 mm", "400x200", "50–40 mm" for a reducer: each connector's run's nominal size in order, once where all are
+/// one), its `angle` (degrees, where its contract has one) and the `system` of the first run it joins that has one. None
+/// for a component that is no fitting: one whose family has no fitting contract and which names no runs.
+pub fn described(m: &Model, c: &Component) -> Option<serde_json::Map<String, serde_json::Value>> {
+    use serde_json::json;
+    let f = m.families.get(&c.family)?;
+    let role = f.routing.as_ref();
+    if role.is_none() && c.fitting.is_none() {
+        return None;
+    }
+    let mut out = serde_json::Map::new();
+    let capital = |w: &str| {
+        let mut ch = w.chars();
+        ch.next().map(|first| first.to_uppercase().collect::<String>() + ch.as_str()).unwrap_or_default()
+    };
+    let carrier = role.map(|r| r.carrier).or_else(|| f.category.fitting_of());
+    if let Some(r) = role {
+        out.insert("part".into(), json!(m.language.word(&capital(r.part.word()))));
+    }
+    if let Some(cr) = carrier {
+        let noun = cr.noun().split(' ').map(capital).collect::<Vec<_>>().join(" ");
+        out.insert("carrier".into(), json!(m.language.word(&noun)));
+    }
+    let values = m.component_values(f, c).ok();
+    let number = |name: &str| match values.as_ref().and_then(|v| v.get(name)) {
+        Some(crate::family::Val::Number(x)) if x.is_finite() => Some(*x),
+        _ => None,
+    };
+    if let Some(a) = role.and_then(|r| r.angle.as_deref()).and_then(number) {
+        out.insert("angle".into(), json!((a * 100.0).round() / 100.0 + 0.0));
+    }
+    // Each connector's run's size: its own where it has one, else its section's; where it joins none, the contract's
+    // size parameters' values.
+    let runs: Vec<Option<&Element>> = c
+        .fitting
+        .as_ref()
+        .map(|fit| fit.joins.iter().map(|g| g.and_then(|g| m.elements.id(g)).and_then(|id| m.elements.get(id))).collect())
+        .unwrap_or_default();
+    let mut sizes: Vec<(String, bool)> = Vec::new();
+    for (k, e) in runs.iter().enumerate() {
+        let from_run = e.and_then(|e| {
+            let (r, g) = (e.run()?, m.run_geom(e)?);
+            Some(match r.size {
+                Some(s) => (size_text(&s), matches!(s, super::Size::Round { .. })),
+                None if g.round => (size_text(&super::Size::Round { dn: g.width }), true),
+                None => (size_text(&super::Size::Rect { width: g.width, depth: g.depth }), false),
+            })
+        });
+        let from_contract = || {
+            let ps = role?.sizes.get(k)?;
+            let xs: Vec<f64> = ps.iter().filter_map(|p| number(p)).collect();
+            match xs.as_slice() {
+                [d] => Some((size_text(&super::Size::Round { dn: *d }), true)),
+                [w, d] => Some((size_text(&super::Size::Rect { width: *w, depth: *d }), false)),
+                _ => None,
+            }
+        };
+        if let Some(s) = from_run.or_else(from_contract) {
+            sizes.push(s);
+        }
+    }
+    if runs.is_empty() {
+        for k in 0..role.map_or(0, |r| r.sizes.len()) {
+            let ps = role.and_then(|r| r.sizes.get(k)).cloned().unwrap_or_default();
+            let xs: Vec<f64> = ps.iter().filter_map(|p| number(p)).collect();
+            match xs.as_slice() {
+                [d] => sizes.push((size_text(&super::Size::Round { dn: *d }), true)),
+                [w, d] => sizes.push((size_text(&super::Size::Rect { width: *w, depth: *d }), false)),
+                _ => {}
+            }
+        }
+    }
+    if !sizes.is_empty() {
+        let round = sizes.iter().all(|(_, r)| *r);
+        let text = if sizes.iter().all(|(s, _)| *s == sizes[0].0) {
+            sizes[0].0.clone()
+        } else {
+            sizes.iter().map(|(s, _)| s.as_str()).collect::<Vec<_>>().join("–")
+        };
+        out.insert("size".into(), json!(if round { format!("{text} mm") } else { text }));
+    }
+    let system = runs.iter().flatten().filter_map(|e| e.run()).map(|r| r.system.as_str()).find(|s| !s.is_empty());
+    if let Some(sys) = system {
+        out.insert("system".into(), json!(sys));
+    }
+    Some(out)
+}

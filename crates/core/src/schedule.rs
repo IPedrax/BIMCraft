@@ -228,6 +228,24 @@ const PLAN_AREA: Own = (msg!("Plan Area"), Kind::Area, From::Key("plan_area_m2")
 const WIDTH: Own = ("Width", Kind::Length, From::Key("width"));
 const HEIGHT: Own = ("Height", Kind::Length, From::Key("height"));
 const LENGTH: Own = ("Length", Kind::Length, From::Key("length"));
+/// A pipe's, duct's, tray's or conduit's line from joint to joint, where `Length` is between its fittings' connectors.
+const CENTRE_LINE_LENGTH: Own = (msg!("Centre Line Length"), Kind::Length, From::Key("centre_line_length"));
+/// A fitting's (`routing::fitting::described`): its part, its size, its angle and its carrier.
+const FITTING: &[Own] = &[
+    ID,
+    FAMILY,
+    TYPE,
+    LEVEL,
+    (msg!("Part"), Kind::Text, From::Key("part")),
+    (msg!("Size"), Kind::Text, From::Key("size")),
+    (msg!("Angle"), Kind::Number, From::Key("angle")),
+    SYSTEM,
+    (msg!("Carrier"), Kind::Text, From::Key("carrier")),
+    COUNT,
+    PHASE_CREATED,
+    PHASE_DEMOLISHED,
+    DESIGN_OPTION,
+];
 const THICKNESS: Own = ("Thickness", Kind::Length, From::Key("thickness"));
 const DEPTH: Own = ("Depth", Kind::Length, From::Key("depth"));
 const SYSTEM: Own = (ui_msg!("System"), Kind::Text, From::Key("system"));
@@ -596,6 +614,7 @@ const OWN: &[(&str, usize, &[Own])] = &[
             LENGTH,
             ("Diameter", Kind::Length, From::Key("width")),
             COUNT,
+            CENTRE_LINE_LENGTH,
             PHASE_CREATED,
             PHASE_DEMOLISHED,
             DESIGN_OPTION,
@@ -612,13 +631,28 @@ const OWN: &[(&str, usize, &[Own])] = &[
             LENGTH,
             ("Diameter", Kind::Length, From::Key("width")),
             COUNT,
+            CENTRE_LINE_LENGTH,
             PHASE_CREATED,
             PHASE_DEMOLISHED,
             DESIGN_OPTION,
         ],
     ),
-    ("cabletray", 7, &[ID, TYPE, LEVEL, SYSTEM, LENGTH, WIDTH, DEPTH, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION]),
-    ("duct", 7, &[ID, TYPE, LEVEL, SYSTEM, LENGTH, WIDTH, DEPTH, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION]),
+    (
+        "cabletray",
+        7,
+        &[ID, TYPE, LEVEL, SYSTEM, LENGTH, WIDTH, DEPTH, COUNT, CENTRE_LINE_LENGTH, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION],
+    ),
+    (
+        "duct",
+        7,
+        &[ID, TYPE, LEVEL, SYSTEM, LENGTH, WIDTH, DEPTH, COUNT, CENTRE_LINE_LENGTH, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION],
+    ),
+    // The fittings of each carrier, as Revit schedules Pipe Fittings apart from Duct Fittings: components of the carrier's
+    // fitting category, by their family's.
+    ("pipefitting", 9, FITTING),
+    ("ductfitting", 9, FITTING),
+    ("cabletrayfitting", 9, FITTING),
+    ("conduitfitting", 9, FITTING),
     (
         "cable",
         6,
@@ -1411,6 +1445,9 @@ fn fine(x: f64) -> f64 {
     if r.is_finite() { r } else { x }
 }
 
+/// The schedule categories of fittings: components, each of its family's category.
+const FITTING_CATEGORIES: [&str; 4] = ["pipefitting", "ductfitting", "cabletrayfitting", "conduitfitting"];
+
 /// What schedule `sc` of category `cat` has a row for, each with its JSON: an element of the category, or of the categories
 /// a multi-category one lists. Of mass floors, a mass at each level it crosses, with its floor area there, its perimeter
 /// and the volume up to the next such level or its top.
@@ -1433,6 +1470,15 @@ fn sources<'a>(m: &'a Model, sc: &Schedule, cat: &str) -> Vec<(Id, &'a Element, 
     }
     if cat == "planting" {
         return crate::plants::schedule::rows(m);
+    }
+    if FITTING_CATEGORIES.contains(&cat) {
+        let rooms = Rooms::new(m);
+        return m
+            .elements
+            .iter()
+            .filter(|(_, e)| m.family_of(e).is_some_and(|f| f.category.graphics_category() == cat))
+            .map(|(id, e)| (*id, e, element_json_with(m, *id, &rooms)))
+            .collect();
     }
     if cat != "massfloor" {
         let rooms = Rooms::new(m);

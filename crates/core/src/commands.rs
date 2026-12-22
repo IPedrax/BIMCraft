@@ -51,6 +51,7 @@ mod join_geometry;
 mod pipe_layer;
 mod quantities;
 mod rebar_detail;
+mod routing_display;
 mod work_plane;
 mod writer;
 
@@ -4581,7 +4582,9 @@ pub static ALL: &[Command] = &[
          the bands in force, and `legend {view, at, kind: surface_analysis}` lists them), flow?: {arrows?, valleys?, sinks?, spacing?} | null (where stormwater runs, \
          drawn in a plan as `flow` works it out: an arrow down the slope at each point of a grid `spacing` mm apart, 10 mm on the view's paper \
          without one; the valleys, a heavier line; the sinks, a circle with a cross and the area of the water that stands there; in the \
-         subcategories Flow Arrows, Valleys and Sinks of toposolids, which a view may hide or restyle), reset?: true} what a view hides and how it draws the rest, as Revit's Visibility/Graphics does; with \
+         subcategories Flow Arrows, Valleys and Sinks of toposolids, which a view may hide or restyle), mep_hidden?: gap|dashed|none | null \
+         (a plan's pipe, duct, cable tray or conduit passing under another: broken either side of the upper one by \
+         `routing_settings`' gap, the default; dashed there; or drawn through), reset?: true} what a view hides and how it draws the rest, as Revit's Visibility/Graphics does; with \
          none of those, the view's settings as they are. A category hidden (walls, floors, rooms, grids, dimensions, levels…, \
          in any case, singular or plural) leaves all its elements out of that view, and `hide_elements` the elements given. \
          `hide_groups` and `show_groups` take group instance ids and expand each group into its participants, setting or \
@@ -4994,6 +4997,19 @@ pub static ALL: &[Command] = &[
          their fittings again. It replies `graded`, the pipes `from` doesn't reach (`not_reached`), and `warnings` for a pipe \
          that falls under the plumbing code's least slope (Least Pipe Slopes, by what its system carries and its size)",
         pipe_layer::slope,
+    ),
+    edit(
+        "routing_settings",
+        ui_msg!("Routing Settings"),
+        &[],
+        "{rise_drop?: standard|outline|none, gap?, symbol?, reset?: true} the project's display of pipes, ducts, cable trays \
+         and conduits in plan (Revit's MEP Settings): `rise_drop` how a standing run is marked where it leaves the plan (standard: \
+         a round run's circle with a dot where it rises up through the cut and a cross where it drops below the view depth, a \
+         rectangular one's box with one diagonal or two; outline: the circle or the box alone; none: no mark); `gap` how far a \
+         lower run stops short of an upper one's side where they cross, mm on paper (1.5 unless set; a view's `graphics \
+         {mep_hidden}` says whether it breaks, is dashed or is drawn through); `symbol` the least size a rise or drop mark is \
+         drawn at, mm on paper (2.5). Paper sizes are 0.1 to 20. With none, the settings as they are; it replies them",
+        routing_display::routing_settings,
     ),
     other(
         "network",
@@ -6449,6 +6465,10 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             if !cs.is_empty() {
                 extra.insert("connectors".into(), Value::Array(cs.iter().map(connector_json).collect()));
             }
+            // A fitting's part, size, angle, system and carrier, as its schedule lists them (`routing::fitting::described`).
+            if let Some(said) = crate::routing::fitting::described(m, cp) {
+                extra.extend(said);
+            }
             let base = m.elevation(cp.level) + cp.offset;
             let top = m.component_pieces(cp).iter().map(|p| p.top).fold(base, f64::max);
             extra.insert("height".into(), json!(hundredth(top - base)));
@@ -6477,14 +6497,15 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         // Its section, how long it runs along its axis, and the heights of its centre line's ends.
         crate::model::run_arm!(_) => {
             if let (Some(t), Some(g)) = (m.run_type(e), m.run_geom(e)) {
-                extra.insert("width".into(), json!(t.width));
-                extra.insert("depth".into(), json!(t.depth));
-                extra.insert("round".into(), json!(t.round));
+                // Its section: its own size's where it has one (`Model::run_section`), else its type's.
+                extra.insert("width".into(), json!(g.width));
+                extra.insert("depth".into(), json!(g.depth));
+                extra.insert("round".into(), json!(g.round));
                 // A routed run's length is between the connectors of the fittings at its ends; its centre line's runs to
-                // the joints' points (`routing::fitting`).
+                // the joints' points (`routing::fitting`), which a pipe's, duct's, tray's and conduit's schedule lists too.
                 let cut = crate::routing::fitting::cut_length(m, id).unwrap_or_else(|| g.length());
                 extra.insert("length".into(), json!(hundredth(cut)));
-                if (cut - g.length()).abs() > 1e-9 {
+                if (cut - g.length()).abs() > 1e-9 || crate::routing::preference::routed(e).is_some() {
                     extra.insert("centre_line_length".into(), json!(hundredth(g.length())));
                 }
                 extra.insert("axis".into(), json!([g.a, g.b].map(|p| p.map(hundredth))));
@@ -8791,8 +8812,18 @@ fn merged_override(c: &str, what: &str, from: Option<&Override>, patch: &Value) 
 /// categories' and its filters' alone.
 fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: bool, view: Option<Id>) -> Result<(), String> {
     let given = |k: &str| !absent(p.get(k));
-    let views_own =
-        ["hide_elements", "show_elements", "hide_groups", "show_groups", "elements", "layers", "orientation", "surface_analysis", "flow"];
+    let views_own = [
+        "hide_elements",
+        "show_elements",
+        "hide_groups",
+        "show_groups",
+        "elements",
+        "layers",
+        "orientation",
+        "surface_analysis",
+        "flow",
+        "mep_hidden",
+    ];
     if of_template && let Some(k) = views_own.iter().find(|k| given(k)).or(p.get("template").map(|_| &"template")) {
         return Err(bad(c, format!("`{k}` is a view's own; a template holds categories, filters, a phase and design options")));
     }
@@ -8826,6 +8857,16 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
     }
     if flag(c, p, "reset")? {
         *g = Graphics::default();
+    }
+    // How a run passing under another is drawn in plan: null, the default (broken).
+    match p.get("mep_hidden") {
+        None => {}
+        Some(Value::Null) => g.mep_hidden = None,
+        Some(v) => {
+            let h: crate::routing::display::Hidden = serde_json::from_value(v.clone())
+                .map_err(|_| bad(c, "`mep_hidden` is gap, dashed or none (or null for the default, gap)"))?;
+            g.mep_hidden = (h != crate::routing::display::Hidden::Gap).then_some(h);
+        }
     }
     // Where stormwater runs: given whole, or null for none.
     match p.get("flow") {
@@ -9119,6 +9160,7 @@ fn view_graphics(s: &mut Session, p: &Value) -> R {
     reply["controlled"] = json!(controlled);
     reply["surface_analysis"] = g.surface_analysis.as_ref().map_or(Value::Null, |a| crate::site::colours::told(m, a));
     reply["flow"] = json!(g.flow);
+    reply["mep_hidden"] = json!(g.mep_hidden.unwrap_or_default());
     // A legend of its bands in the view lists them as they are now.
     if g.surface_analysis != was.surface_analysis
         && let Some(v) = view
