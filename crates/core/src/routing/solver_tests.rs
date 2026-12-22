@@ -383,7 +383,7 @@ fn opening_an_old_project_places_no_fittings() {
     let mut v = serde_json::to_value(&*s.model).unwrap();
     let elbow = fittings(&s)[0].0;
     v["elements"].as_object_mut().unwrap().remove(&elbow.to_string());
-    v["format"] = json!(32);
+    v["format"] = json!(crate::model::FORMAT);
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("old.json");
     std::fs::write(&path, v.to_string()).unwrap();
