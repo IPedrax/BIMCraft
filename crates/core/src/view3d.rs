@@ -1338,6 +1338,52 @@ pub(crate) fn crossings(ring: &[P2], p: P2, u: P2) -> Vec<(f64, f64)> {
     cross.as_chunks::<2>().0.iter().map(|[s0, s1]| (*s0, *s1)).collect()
 }
 
+/// What the plane up the line from `p` along unit `u`, `len` long, cuts of one element's `solids` where it runs along the face
+/// two of them share, one to each side of it: a gable roof cut right on its ridge. Neither is crossed there
+/// ([`Solid::cuts`] gives nothing), but the plane is inside the element: rings (along, up), over what both pieces have there.
+pub(crate) fn seam_cuts(solids: &[&Solid], p: P2, u: P2, len: f64) -> Vec<Vec<P2>> {
+    // The stretches of the line on an upright side of a piece, by which side of the line the piece lies.
+    let (mut left, mut right) = (Vec::new(), Vec::new());
+    for s in solids {
+        let ring = match s {
+            Solid::Slab { face, .. } => plan(face),
+            Solid::Prism { ring, .. } => ring.clone(),
+            Solid::Box { .. } | Solid::Mesh { .. } => continue,
+        };
+        let turn = geom::area(&ring).signum();
+        for (a, b) in geom::ring_edges(&ring) {
+            if u.cross(a - p).abs() > SEAM || u.cross(b - p).abs() > SEAM {
+                continue;
+            }
+            let (from, to) = ((a - p).dot(u), (b - p).dot(u));
+            // A counter-clockwise ring has its inside to the left of each edge.
+            let side = if (to - from) * turn > 0.0 { &mut left } else { &mut right };
+            side.push((*s, from.min(to).max(0.0), from.max(to).min(len)));
+        }
+    }
+    let mut out = Vec::new();
+    for (one, a0, a1) in &left {
+        for (other, b0, b1) in &right {
+            let (from, to) = (a0.max(*b0), a1.min(*b1));
+            if to - from <= SEAM {
+                continue;
+            }
+            let both = |x: f64| {
+                let ((lo, hi), (lo2, hi2)) = (one.z_at(p + u * x), other.z_at(p + u * x));
+                (lo.max(lo2), hi.min(hi2))
+            };
+            let ((lo0, hi0), (lo1, hi1)) = (both(from), both(to));
+            if hi0 - lo0 > SEAM && hi1 - lo1 > SEAM {
+                out.push(vec![P2(from, lo0), P2(to, lo1), P2(to, hi1), P2(from, hi0)]);
+            }
+        }
+    }
+    out
+}
+
+/// How near a line an edge lies to run along it, mm: well over what working out a ridge leaves, well under anything drawn.
+const SEAM: f64 = 1e-3;
+
 /// The slabs `face`, and what lies `rise` over it, make: less the shafts through it, each piece of
 /// it on the face's plane.
 fn slabs(out: &mut Vec<Solid>, m: &Model, owner: Id, color: Rgb, face: Vec<P3>, rise: f64, tex: u32) {
