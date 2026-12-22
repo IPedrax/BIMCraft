@@ -45592,3 +45592,15 @@ msgstr ""
 #: crates/ui-egui/src/materials.rs:884
 msgid "Physical"
 msgstr ""
+
+#: crates/core/src/lines.rs:169
+msgid "Diamond"
+msgstr ""
+
+#: crates/ui-egui/src/linestyles.rs:186
+msgid "End Cap"
+msgstr ""
+
+#: crates/ui-egui/src/linestyles.rs:213
+msgid "{}: End Cap"
+msgstr ""

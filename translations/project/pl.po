@@ -74,6 +74,10 @@ msgstr "Cegła"
 msgid "Brick 225 x 75"
 msgstr "Cegła 225 × 75"
 
+#: crates/core/src/lines.rs:168
+msgid "Butt"
+msgstr ""
+
 #: crates/core/src/commands.rs:10040
 msgid "Camera"
 msgstr "Kamera"
@@ -91,15 +95,15 @@ msgstr "Kategoria"
 msgid "Ceiling Luminaire"
 msgstr "Oprawa sufitowa"
 
-#: crates/core/src/render.rs:6721
+#: crates/core/src/render.rs:6797
 msgid "Ceiling Plan"
 msgstr "Rzut sufitów"
 
-#: crates/core/src/lines.rs:183
+#: crates/core/src/lines.rs:223
 msgid "Centre"
 msgstr "Oś"
 
-#: crates/core/src/lines.rs:229
+#: crates/core/src/lines.rs:269
 msgid "Centre Lines"
 msgstr "Linie osiowe"
 
@@ -194,16 +198,16 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr "Wytnij do schowka"
 
-#: crates/core/src/render.rs:8712
-#: crates/core/src/render.rs:9228
+#: crates/core/src/render.rs:8788
+#: crates/core/src/render.rs:9304
 msgid "DN"
 msgstr "W DÓŁ"
 
-#: crates/core/src/lines.rs:178
+#: crates/core/src/lines.rs:218
 msgid "Dash"
 msgstr "Kreska"
 
-#: crates/core/src/lines.rs:181
+#: crates/core/src/lines.rs:221
 msgid "Dash Dot"
 msgstr "Kreska-kropka"
 
@@ -272,6 +276,10 @@ msgstr "Ukośnie w górę"
 msgid "Diameter"
 msgstr "Średnica"
 
+#: crates/core/src/lines.rs:169
+msgid "Diamond"
+msgstr ""
+
 #: crates/core/src/fixtures.rs:298
 msgid "Distribution Board"
 msgstr "Rozdzielnica"
@@ -284,7 +292,7 @@ msgstr "System dystrybucyjny"
 msgid "Door Schedule"
 msgstr "Zestawienie drzwi"
 
-#: crates/core/src/lines.rs:180
+#: crates/core/src/lines.rs:220
 msgid "Dot"
 msgstr "Kropkowana"
 
@@ -447,7 +455,7 @@ msgid "Gravel"
 msgstr "Żwir"
 
 #: crates/core/src/grids.rs:29
-#: crates/core/src/lines.rs:199
+#: crates/core/src/lines.rs:239
 msgid "Grid - ASME Chain"
 msgstr "Siatka – ASME, łańcuchowa"
 
@@ -460,7 +468,7 @@ msgid "Grid - Architectural"
 msgstr "Siatka – architektoniczna"
 
 #: crates/core/src/grids.rs:30
-#: crates/core/src/lines.rs:200
+#: crates/core/src/lines.rs:240
 msgid "Grid - Architectural Chain"
 msgstr "Siatka – architektoniczna, łańcuchowa"
 
@@ -469,7 +477,7 @@ msgid "Grid - Compact"
 msgstr "Siatka – kompaktowa"
 
 #: crates/core/src/grids.rs:31
-#: crates/core/src/lines.rs:201
+#: crates/core/src/lines.rs:241
 msgid "Grid - Compact Dash Dot"
 msgstr "Siatka – kompaktowa, kreska-kropka"
 
@@ -482,7 +490,7 @@ msgid "Grid - DIN 1356"
 msgstr "Siatka – DIN 1356"
 
 #: crates/core/src/grids.rs:28
-#: crates/core/src/lines.rs:198
+#: crates/core/src/lines.rs:238
 msgid "Grid - DIN Dash Dot"
 msgstr "Siatka – DIN, kreska-kropka"
 
@@ -491,7 +499,7 @@ msgid "Grid - ISO 128"
 msgstr "Siatka – ISO 128"
 
 #: crates/core/src/grids.rs:27
-#: crates/core/src/lines.rs:197
+#: crates/core/src/lines.rs:237
 msgid "Grid - ISO Dash Dot"
 msgstr "Siatka – ISO, kreska-kropka"
 
@@ -514,7 +522,7 @@ msgstr "Płyta gipsowo-kartonowa"
 msgid "Habit"
 msgstr ""
 
-#: crates/core/src/lines.rs:224
+#: crates/core/src/lines.rs:264
 msgid "Hairline"
 msgstr "Linia bardzo cienka"
 
@@ -530,11 +538,11 @@ msgstr "Wysokość zagłówka"
 msgid "Height"
 msgstr "Wysokość"
 
-#: crates/core/src/lines.rs:182
+#: crates/core/src/lines.rs:222
 msgid "Hidden"
 msgstr "Ukryta"
 
-#: crates/core/src/lines.rs:216
+#: crates/core/src/lines.rs:256
 msgid "Hidden Lines"
 msgstr "Linie ukryte"
 
@@ -637,7 +645,7 @@ msgstr "Podsumowanie obciążeń według faz"
 msgid "Location"
 msgstr "Lokalizacja"
 
-#: crates/core/src/lines.rs:179
+#: crates/core/src/lines.rs:219
 msgid "Long Dash"
 msgstr "Długa kreska"
 
@@ -691,7 +699,7 @@ msgstr ""
 msgid "Mature Spread"
 msgstr ""
 
-#: crates/core/src/lines.rs:215
+#: crates/core/src/lines.rs:255
 msgid "Medium Lines"
 msgstr "Linie średnie"
 
@@ -724,7 +732,7 @@ msgstr ""
 msgid "Mounting Height"
 msgstr "Wysokość montażu"
 
-#: crates/core/src/render.rs:6372
+#: crates/core/src/render.rs:6448
 msgid "NOT ENCLOSED"
 msgstr "NIEZAMKNIĘTY OBSZAR"
 
@@ -795,7 +803,7 @@ msgstr "Organizacja"
 msgid "Outlet"
 msgstr "Gniazdo"
 
-#: crates/core/src/lines.rs:230
+#: crates/core/src/lines.rs:270
 msgid "Overhead Lines"
 msgstr "Linie elementów powyżej"
 
@@ -913,7 +921,7 @@ msgstr "Nr projektu"
 msgid "Property Line"
 msgstr "Linia graniczna działki"
 
-#: crates/core/src/render.rs:6372
+#: crates/core/src/render.rs:6448
 msgid "REDUNDANT"
 msgstr "NADMIAROWE"
 
@@ -987,6 +995,10 @@ msgstr "Numer pomieszczenia"
 #: crates/core/src/schedule.rs:787
 msgid "Room Schedule"
 msgstr "Zestawienie pomieszczeń"
+
+#: crates/core/src/lines.rs:166
+msgid "Round"
+msgstr ""
 
 #: crates/core/src/fills.rs:418
 msgid "Sand"
@@ -1182,6 +1194,10 @@ msgstr "Przestrzeń"
 msgid "Spare"
 msgstr "Rezerwowy"
 
+#: crates/core/src/lines.rs:167
+msgid "Square"
+msgstr ""
+
 #: crates/core/src/steel.rs:544
 msgid "Steel List"
 msgstr "Lista stali"
@@ -1223,7 +1239,7 @@ msgstr ""
 msgid "Thickness"
 msgstr "Grubość"
 
-#: crates/core/src/lines.rs:213
+#: crates/core/src/lines.rs:253
 msgid "Thin Lines"
 msgstr "Cienkie linie"
 
@@ -1282,8 +1298,8 @@ msgstr "Prąd wyzwalania"
 msgid "Type"
 msgstr "Typ"
 
-#: crates/core/src/render.rs:8712
-#: crates/core/src/render.rs:9228
+#: crates/core/src/render.rs:8788
+#: crates/core/src/render.rs:9304
 msgid "UP"
 msgstr "W GÓRĘ"
 
@@ -1394,7 +1410,7 @@ msgstr "Masa na metr"
 msgid "West"
 msgstr "Zachód"
 
-#: crates/core/src/lines.rs:227
+#: crates/core/src/lines.rs:267
 msgid "Wide Lines"
 msgstr "Grube linie"
 

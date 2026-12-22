@@ -74,6 +74,10 @@ msgstr "Baksteen"
 msgid "Brick 225 x 75"
 msgstr "Baksteen 225 x 75"
 
+#: crates/core/src/lines.rs:168
+msgid "Butt"
+msgstr ""
+
 #: crates/core/src/commands.rs:10040
 msgid "Camera"
 msgstr "Camera"
@@ -91,15 +95,15 @@ msgstr "Categorie"
 msgid "Ceiling Luminaire"
 msgstr "Plafondarmatuur"
 
-#: crates/core/src/render.rs:6721
+#: crates/core/src/render.rs:6797
 msgid "Ceiling Plan"
 msgstr "Plafondplattegrond"
 
-#: crates/core/src/lines.rs:183
+#: crates/core/src/lines.rs:223
 msgid "Centre"
 msgstr "Hartlijn"
 
-#: crates/core/src/lines.rs:229
+#: crates/core/src/lines.rs:269
 msgid "Centre Lines"
 msgstr "Hartlijnen"
 
@@ -194,16 +198,16 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr "Knippen naar klembord"
 
-#: crates/core/src/render.rs:8712
-#: crates/core/src/render.rs:9228
+#: crates/core/src/render.rs:8788
+#: crates/core/src/render.rs:9304
 msgid "DN"
 msgstr "DN"
 
-#: crates/core/src/lines.rs:178
+#: crates/core/src/lines.rs:218
 msgid "Dash"
 msgstr "Streep"
 
-#: crates/core/src/lines.rs:181
+#: crates/core/src/lines.rs:221
 msgid "Dash Dot"
 msgstr "Streep-punt"
 
@@ -272,6 +276,10 @@ msgstr "Diagonaal omhoog"
 msgid "Diameter"
 msgstr "Diameter"
 
+#: crates/core/src/lines.rs:169
+msgid "Diamond"
+msgstr ""
+
 #: crates/core/src/fixtures.rs:298
 msgid "Distribution Board"
 msgstr "Verdeelinrichting"
@@ -284,7 +292,7 @@ msgstr "Verdeelsysteem"
 msgid "Door Schedule"
 msgstr "Deurenstaat"
 
-#: crates/core/src/lines.rs:180
+#: crates/core/src/lines.rs:220
 msgid "Dot"
 msgstr "Punt"
 
@@ -447,7 +455,7 @@ msgid "Gravel"
 msgstr "Grind"
 
 #: crates/core/src/grids.rs:29
-#: crates/core/src/lines.rs:199
+#: crates/core/src/lines.rs:239
 msgid "Grid - ASME Chain"
 msgstr "Stramien - ASME ketting"
 
@@ -460,7 +468,7 @@ msgid "Grid - Architectural"
 msgstr "Stramien - architectonisch"
 
 #: crates/core/src/grids.rs:30
-#: crates/core/src/lines.rs:200
+#: crates/core/src/lines.rs:240
 msgid "Grid - Architectural Chain"
 msgstr "Stramien - architectonische ketting"
 
@@ -469,7 +477,7 @@ msgid "Grid - Compact"
 msgstr "Stramien - compact"
 
 #: crates/core/src/grids.rs:31
-#: crates/core/src/lines.rs:201
+#: crates/core/src/lines.rs:241
 msgid "Grid - Compact Dash Dot"
 msgstr "Stramien - compact streep-punt"
 
@@ -482,7 +490,7 @@ msgid "Grid - DIN 1356"
 msgstr "Stramien - DIN 1356"
 
 #: crates/core/src/grids.rs:28
-#: crates/core/src/lines.rs:198
+#: crates/core/src/lines.rs:238
 msgid "Grid - DIN Dash Dot"
 msgstr "Stramien - DIN streep-punt"
 
@@ -491,7 +499,7 @@ msgid "Grid - ISO 128"
 msgstr "Stramien - ISO 128"
 
 #: crates/core/src/grids.rs:27
-#: crates/core/src/lines.rs:197
+#: crates/core/src/lines.rs:237
 msgid "Grid - ISO Dash Dot"
 msgstr "Stramien - ISO streep-punt"
 
@@ -514,7 +522,7 @@ msgstr "Gipsplaat"
 msgid "Habit"
 msgstr ""
 
-#: crates/core/src/lines.rs:224
+#: crates/core/src/lines.rs:264
 msgid "Hairline"
 msgstr "Haarlijn"
 
@@ -530,11 +538,11 @@ msgstr "Hoogte hoofdeinde"
 msgid "Height"
 msgstr "Hoogte"
 
-#: crates/core/src/lines.rs:182
+#: crates/core/src/lines.rs:222
 msgid "Hidden"
 msgstr "Verborgen"
 
-#: crates/core/src/lines.rs:216
+#: crates/core/src/lines.rs:256
 msgid "Hidden Lines"
 msgstr "Verborgen lijnen"
 
@@ -637,7 +645,7 @@ msgstr "Belastingsoverzicht per fase"
 msgid "Location"
 msgstr "Locatie"
 
-#: crates/core/src/lines.rs:179
+#: crates/core/src/lines.rs:219
 msgid "Long Dash"
 msgstr "Lange streep"
 
@@ -691,7 +699,7 @@ msgstr ""
 msgid "Mature Spread"
 msgstr ""
 
-#: crates/core/src/lines.rs:215
+#: crates/core/src/lines.rs:255
 msgid "Medium Lines"
 msgstr "Middeldikke lijnen"
 
@@ -724,7 +732,7 @@ msgstr ""
 msgid "Mounting Height"
 msgstr "Montagehoogte"
 
-#: crates/core/src/render.rs:6372
+#: crates/core/src/render.rs:6448
 msgid "NOT ENCLOSED"
 msgstr "NIET OMSLOTEN"
 
@@ -795,7 +803,7 @@ msgstr "Organisatie"
 msgid "Outlet"
 msgstr "Contactdoos"
 
-#: crates/core/src/lines.rs:230
+#: crates/core/src/lines.rs:270
 msgid "Overhead Lines"
 msgstr "Bovenliggende lijnen"
 
@@ -913,7 +921,7 @@ msgstr "Projectnr."
 msgid "Property Line"
 msgstr "Perceelgrens"
 
-#: crates/core/src/render.rs:6372
+#: crates/core/src/render.rs:6448
 msgid "REDUNDANT"
 msgstr "OVERBODIG"
 
@@ -987,6 +995,10 @@ msgstr "Ruimtenummer"
 #: crates/core/src/schedule.rs:787
 msgid "Room Schedule"
 msgstr "Ruimtestaat"
+
+#: crates/core/src/lines.rs:166
+msgid "Round"
+msgstr ""
 
 #: crates/core/src/fills.rs:418
 msgid "Sand"
@@ -1182,6 +1194,10 @@ msgstr "Ruimte"
 msgid "Spare"
 msgstr "Reserve"
 
+#: crates/core/src/lines.rs:167
+msgid "Square"
+msgstr ""
+
 #: crates/core/src/steel.rs:544
 msgid "Steel List"
 msgstr "Staallijst"
@@ -1223,7 +1239,7 @@ msgstr ""
 msgid "Thickness"
 msgstr "Dikte"
 
-#: crates/core/src/lines.rs:213
+#: crates/core/src/lines.rs:253
 msgid "Thin Lines"
 msgstr "Dunne lijnen"
 
@@ -1282,8 +1298,8 @@ msgstr "Afschakelstroom"
 msgid "Type"
 msgstr "Type"
 
-#: crates/core/src/render.rs:8712
-#: crates/core/src/render.rs:9228
+#: crates/core/src/render.rs:8788
+#: crates/core/src/render.rs:9304
 msgid "UP"
 msgstr "OMHOOG"
 
@@ -1394,7 +1410,7 @@ msgstr "Gewicht per meter"
 msgid "West"
 msgstr "West"
 
-#: crates/core/src/lines.rs:227
+#: crates/core/src/lines.rs:267
 msgid "Wide Lines"
 msgstr "Brede lijnen"
 

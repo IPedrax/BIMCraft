@@ -128,6 +128,7 @@ impl Drawing {
             d.owners.push(self.owners.get(i).copied().flatten());
             d.parts.push(self.parts.get(i).copied().unwrap_or_default());
             d.pens.push(self.pens.get(i).copied().flatten());
+            d.caps.push(self.cap(i));
             from.push(i);
         };
         for (i, p) in self.prims.iter().enumerate() {

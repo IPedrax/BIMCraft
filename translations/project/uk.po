@@ -74,6 +74,10 @@ msgstr "Цегла"
 msgid "Brick 225 x 75"
 msgstr "Цегла 225 x 75"
 
+#: crates/core/src/lines.rs:168
+msgid "Butt"
+msgstr ""
+
 #: crates/core/src/commands.rs:10040
 msgid "Camera"
 msgstr "Камера"
@@ -91,15 +95,15 @@ msgstr "Категорія"
 msgid "Ceiling Luminaire"
 msgstr "Стельовий світильник"
 
-#: crates/core/src/render.rs:6721
+#: crates/core/src/render.rs:6797
 msgid "Ceiling Plan"
 msgstr "План стелі"
 
-#: crates/core/src/lines.rs:183
+#: crates/core/src/lines.rs:223
 msgid "Centre"
 msgstr "Центр"
 
-#: crates/core/src/lines.rs:229
+#: crates/core/src/lines.rs:269
 msgid "Centre Lines"
 msgstr "Осьові лінії"
 
@@ -194,16 +198,16 @@ msgstr "Виїмка й насип"
 msgid "Cut to Clipboard"
 msgstr "Вирізати в буфер обміну"
 
-#: crates/core/src/render.rs:8712
-#: crates/core/src/render.rs:9228
+#: crates/core/src/render.rs:8788
+#: crates/core/src/render.rs:9304
 msgid "DN"
 msgstr "ВНИЗ"
 
-#: crates/core/src/lines.rs:178
+#: crates/core/src/lines.rs:218
 msgid "Dash"
 msgstr "Штрих"
 
-#: crates/core/src/lines.rs:181
+#: crates/core/src/lines.rs:221
 msgid "Dash Dot"
 msgstr "Штрих-крапка"
 
@@ -272,6 +276,10 @@ msgstr "Діагональ вгору"
 msgid "Diameter"
 msgstr "Діаметр"
 
+#: crates/core/src/lines.rs:169
+msgid "Diamond"
+msgstr ""
+
 #: crates/core/src/fixtures.rs:298
 msgid "Distribution Board"
 msgstr "Розподільний щит"
@@ -284,7 +292,7 @@ msgstr "Система розподілу"
 msgid "Door Schedule"
 msgstr "Відомість дверей"
 
-#: crates/core/src/lines.rs:180
+#: crates/core/src/lines.rs:220
 msgid "Dot"
 msgstr "Крапка"
 
@@ -447,7 +455,7 @@ msgid "Gravel"
 msgstr "Гравій"
 
 #: crates/core/src/grids.rs:29
-#: crates/core/src/lines.rs:199
+#: crates/core/src/lines.rs:239
 msgid "Grid - ASME Chain"
 msgstr "Сітка - ASME ланцюгова"
 
@@ -460,7 +468,7 @@ msgid "Grid - Architectural"
 msgstr "Сітка - архітектурна"
 
 #: crates/core/src/grids.rs:30
-#: crates/core/src/lines.rs:200
+#: crates/core/src/lines.rs:240
 msgid "Grid - Architectural Chain"
 msgstr "Сітка - архітектурна ланцюгова"
 
@@ -469,7 +477,7 @@ msgid "Grid - Compact"
 msgstr "Сітка - компактна"
 
 #: crates/core/src/grids.rs:31
-#: crates/core/src/lines.rs:201
+#: crates/core/src/lines.rs:241
 msgid "Grid - Compact Dash Dot"
 msgstr "Сітка - компактна штрих-крапка"
 
@@ -482,7 +490,7 @@ msgid "Grid - DIN 1356"
 msgstr "Сітка - DIN 1356"
 
 #: crates/core/src/grids.rs:28
-#: crates/core/src/lines.rs:198
+#: crates/core/src/lines.rs:238
 msgid "Grid - DIN Dash Dot"
 msgstr "Сітка - DIN штрих-крапка"
 
@@ -491,7 +499,7 @@ msgid "Grid - ISO 128"
 msgstr "Сітка - ISO 128"
 
 #: crates/core/src/grids.rs:27
-#: crates/core/src/lines.rs:197
+#: crates/core/src/lines.rs:237
 msgid "Grid - ISO Dash Dot"
 msgstr "Сітка - ISO штрих-крапка"
 
@@ -514,7 +522,7 @@ msgstr "Гіпсокартон"
 msgid "Habit"
 msgstr "Форма росту"
 
-#: crates/core/src/lines.rs:224
+#: crates/core/src/lines.rs:264
 msgid "Hairline"
 msgstr "Надтонка"
 
@@ -530,11 +538,11 @@ msgstr "Висота узголівʼя"
 msgid "Height"
 msgstr "Висота"
 
-#: crates/core/src/lines.rs:182
+#: crates/core/src/lines.rs:222
 msgid "Hidden"
 msgstr "Прихована"
 
-#: crates/core/src/lines.rs:216
+#: crates/core/src/lines.rs:256
 msgid "Hidden Lines"
 msgstr "Приховані лінії"
 
@@ -637,7 +645,7 @@ msgstr "Зведення навантажень за стадією"
 msgid "Location"
 msgstr "Розташування"
 
-#: crates/core/src/lines.rs:179
+#: crates/core/src/lines.rs:219
 msgid "Long Dash"
 msgstr "Довгий штрих"
 
@@ -691,7 +699,7 @@ msgstr "Висота дорослої рослини"
 msgid "Mature Spread"
 msgstr "Ширина крони дорослої рослини"
 
-#: crates/core/src/lines.rs:215
+#: crates/core/src/lines.rs:255
 msgid "Medium Lines"
 msgstr "Середні лінії"
 
@@ -724,7 +732,7 @@ msgstr "Змінити повернення"
 msgid "Mounting Height"
 msgstr "Висота монтажу"
 
-#: crates/core/src/render.rs:6372
+#: crates/core/src/render.rs:6448
 msgid "NOT ENCLOSED"
 msgstr "НЕ ОГОРОДЖЕНО"
 
@@ -795,7 +803,7 @@ msgstr "Організація"
 msgid "Outlet"
 msgstr "Розетка"
 
-#: crates/core/src/lines.rs:230
+#: crates/core/src/lines.rs:270
 msgid "Overhead Lines"
 msgstr "Повітряні лінії"
 
@@ -913,7 +921,7 @@ msgstr "Номер проєкту"
 msgid "Property Line"
 msgstr "Межа ділянки"
 
-#: crates/core/src/render.rs:6372
+#: crates/core/src/render.rs:6448
 msgid "REDUNDANT"
 msgstr "НАДЛИШКОВИЙ"
 
@@ -987,6 +995,10 @@ msgstr "Номер приміщення"
 #: crates/core/src/schedule.rs:787
 msgid "Room Schedule"
 msgstr "Відомість приміщень"
+
+#: crates/core/src/lines.rs:166
+msgid "Round"
+msgstr ""
 
 #: crates/core/src/fills.rs:418
 msgid "Sand"
@@ -1182,6 +1194,10 @@ msgstr "Простір"
 msgid "Spare"
 msgstr "Резерв"
 
+#: crates/core/src/lines.rs:167
+msgid "Square"
+msgstr ""
+
 #: crates/core/src/steel.rs:544
 msgid "Steel List"
 msgstr "Відомість сталі"
@@ -1223,7 +1239,7 @@ msgstr "Тераса"
 msgid "Thickness"
 msgstr "Товщина"
 
-#: crates/core/src/lines.rs:213
+#: crates/core/src/lines.rs:253
 msgid "Thin Lines"
 msgstr "Тонкі лінії"
 
@@ -1282,8 +1298,8 @@ msgstr "Розчеплення"
 msgid "Type"
 msgstr "Тип"
 
-#: crates/core/src/render.rs:8712
-#: crates/core/src/render.rs:9228
+#: crates/core/src/render.rs:8788
+#: crates/core/src/render.rs:9304
 msgid "UP"
 msgstr "ВГОРУ"
 
@@ -1394,7 +1410,7 @@ msgstr "Вага на метр"
 msgid "West"
 msgstr "Захід"
 
-#: crates/core/src/lines.rs:227
+#: crates/core/src/lines.rs:267
 msgid "Wide Lines"
 msgstr "Широкі лінії"
 
