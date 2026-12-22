@@ -2,6 +2,7 @@
 //! (Straight Cut or Return), the end it would change marked under the cutter; and Place Wall Sweep's Restart Wall Sweep.
 use super::*;
 use bimcraft_core::walls::sweep_ends::{self, EndKind};
+use bimcraft_core::walls::{self, Axis};
 
 /// Two walls 8 m long east, 3 m apart, and a 100 by 200 profile "Band"; [`swept`] runs it 1 m up the first's south face, its
 /// interior, which the default 3D view looks at.
@@ -11,7 +12,11 @@ family {"name": "Band", "category": "profile", "types": {"Small": {}}, "profile"
 
 /// The app on [`SWEPT`] with the band on the first wall, in the 3D view: the app and the two walls.
 fn swept() -> (Harness<'static, BimApp>, Id, Id) {
-    let mut h = app(SWEPT);
+    swept_in(app(SWEPT))
+}
+
+/// [`swept`] in harness `h` on [`SWEPT`]: in another profile or window.
+fn swept_in(mut h: Harness<'static, BimApp>) -> (Harness<'static, BimApp>, Id, Id) {
     let walls = ids(&h, "wall");
     let (front, back) = (walls[0], walls[1]);
     let r = h
@@ -217,6 +222,88 @@ fn a_selected_sweeps_end_grip_dragged_along_the_wall_cuts_it_back_from_the_walls
 }
 
 #[test]
+fn curved_wall_sweep_places_in_3d_and_its_grip_and_return_follow_the_curve() {
+    let script = SWEPT.replacen("\"height\": 3000", "\"height\": 3000, \"arc\": 120", 1);
+    let mut h = app(&script);
+    press(&mut h, "Default 3D View");
+    let id = ids(&h, "wall")[0];
+    let (axis, face) = {
+        let m = &h.state().session.model;
+        let w = m.wall(id).unwrap();
+        (Axis::of(w), walls::faces(m, w).1)
+    };
+    let at = |s, depth, z| {
+        let p = axis.at(s, face - depth);
+        [p.0, p.1, z]
+    };
+    h.state_mut().set_tool(Tool::WallSweep);
+    h.run();
+    let q = hover(&mut h, at(axis.length() / 2.0, 0.0, 1200.0));
+    let ghost = h.state().sweep_ghost().expect("a curved sweep preview");
+    assert!(ghost.len() > 20, "the preview follows the arc");
+    click_at(&mut h, q);
+    let sweep = &h.state().session.model.wall(id).unwrap().sweeps[0];
+    assert_eq!(sweep.face, bimcraft_core::walls::sweeps::SweepFace::Interior);
+    let height = sweep.height;
+    h.state_mut().set_tool(Tool::Modify);
+    h.run();
+    let q = hover(&mut h, at(axis.length() / 2.0, 100.0, height + 100.0));
+    click_at(&mut h, q);
+    assert_eq!(h.state().sweep_selected(), Some((id, 0)));
+
+    let s_to = axis.length() / 3.0;
+    let from = h.state().screen3(at(0.0, 0.0, height));
+    let to = h.state().screen3(at(s_to, 0.0, height));
+    drag_screen(&mut h, from, to, PointerButton::Primary);
+    let sweep = &h.state().session.model.wall(id).unwrap().sweeps[0];
+    let expected = s_to * (1.0 - face / axis.radius().unwrap());
+    assert!((sweep.start_offset - expected).abs() < 60.0, "offset along the finish arc: {}", sweep.start_offset);
+    assert_eq!(sweep.end_offset, 0.0);
+
+    press(&mut h, "Modify Returns");
+    let q = hover(&mut h, at(s_to + 250.0, 100.0, height + 100.0));
+    assert_eq!(h.state().sweep_end_hot().map(|end| end.kind), Some(EndKind::Start));
+    click_at(&mut h, q);
+    assert!(h.state().session.model.wall(id).unwrap().sweeps[0].returns.start);
+}
+
+#[test]
+fn curved_wall_vertical_sweep_places_at_the_axis_station_in_section() {
+    let curved = SWEPT.replacen("\"height\": 3000", "\"height\": 3000, \"arc\": 120", 1);
+    let script = format!("{curved}\nsection {{\"start\": [-1000, -4000], \"end\": [9000, -4000]}}");
+    let mut h = app(&script);
+    let id = ids(&h, "wall")[0];
+    let view = {
+        let m = &h.state().session.model;
+        m.elements.iter().find_map(|(id, e)| matches!(e, Element::Section(_)).then_some(*id)).unwrap()
+    };
+    h.state_mut().open_sheet(Sheet::Section(view));
+    h.state_mut().set_tool(Tool::WallSweep);
+    h.state_mut().sweep_vertical = true;
+    h.run();
+    let (at, along) = {
+        let m = &h.state().session.model;
+        let w = m.wall(id).unwrap();
+        let axis = Axis::of(w);
+        let along = axis.length() * 0.73;
+        let p = axis.at(along, walls::faces(m, w).1);
+        let shown = h.state().canvas.view(view).unwrap();
+        let (cam, _) = bimcraft_core::render::section_camera(m, view, shown).unwrap();
+        let (x, y, _) = cam.project([p.0, p.1, 1400.0]);
+        (h.state().canvas.rect.min + egui::vec2(x as f32, y as f32), along)
+    };
+    for _ in 0..3 {
+        h.hover_at(at);
+        h.run();
+    }
+    assert!(h.state().sweep_ghost().is_some_and(|ghost| !ghost.is_empty()));
+    click_at(&mut h, at);
+    let sweep = &h.state().session.model.wall(id).unwrap().sweeps[0];
+    assert!(sweep.vertical && (sweep.along - along).abs() < 50.0, "{sweep:?}");
+    assert_eq!(sweep.face, bimcraft_core::walls::sweeps::SweepFace::Interior);
+}
+
+#[test]
 fn modify_returns_sends_the_angle_typed() {
     let (mut h, front, _) = swept();
     pick_band(&mut h, front);
@@ -375,4 +462,96 @@ fn sweep_looks() {
             save(&mut h, "5-finding-it");
         }
     }
+}
+
+#[test]
+fn a_selected_sweeps_properties_are_its_own_and_change_it() {
+    let (mut h, front, _) = swept();
+    pick_band(&mut h, front);
+    // Revit's Wall Sweeps palette, not the wall's.
+    let _ = h.get_by_label("Wall Sweeps (1)");
+    assert!(h.query_by_label("Base Constraint").is_none(), "not the wall's rows");
+    let _ = text_field(&h, "Offset From Wall");
+    // Laid out as Revit's: Wall Sweep over its type, its wall's Level, its Length, Identity Data and its wall's phases.
+    let _ = h.get_by_role_and_label(Role::ComboBox, "Type Selector");
+    for row in ["Level", "Length", "Comments", "Mark", "Phase Created", "Phase Demolished", "Edit Type"] {
+        assert!(h.query_by_label(row).is_some(), "{row}");
+    }
+    type_role(&mut h, Role::TextInput, "Mark", "WS-1");
+    assert_eq!(h.state().session.model.wall(front).map(|w| w.sweeps[0].mark.clone()).as_deref(), Some("WS-1"));
+    let undo = h.state().session.history().len();
+    type_role(&mut h, Role::TextInput, "Offset From Level", "1500");
+    let w = h.state().session.model.wall(front).cloned().expect("the wall");
+    assert_eq!(w.sweeps[0].height, 1500.0);
+    assert_eq!(h.state().session.history().len(), undo + 1, "one wall_sweep_set");
+    assert_eq!(h.state().sweep_selected(), Some((front, 0)), "still selected");
+    // Flip and the other face, each a click.
+    // Further down the palette, which scrolls.
+    h.get_by_role_and_label(Role::CheckBox, "Flip").scroll_to_me();
+    h.run();
+    h.get_by_role_and_label(Role::CheckBox, "Flip").click();
+    h.run();
+    assert!(h.state().session.model.wall(front).is_some_and(|w| w.sweeps[0].flip));
+    // One the wall can't hold is refused, said in the corner, and the sweep stays.
+    h.get_by_role_and_label(Role::TextInput, "Offset From Level").scroll_to_me();
+    h.run();
+    type_role(&mut h, Role::TextInput, "Offset From Level", "9000");
+    assert!(h.state().status.error, "{}", h.state().status.text);
+    assert_eq!(h.state().session.model.wall(front).map(|w| w.sweeps[0].height), Some(1500.0));
+}
+
+#[test]
+fn return_options_stand_in_the_options_bar_whole_in_a_short_window_and_the_house_goes_under_it() {
+    for (profile, size) in [("BIMCraft", egui::vec2(1280.0, 560.0)), ("Rev", egui::vec2(1280.0, 560.0))] {
+        let h = if profile == "Rev" { app(SWEPT) } else { bimcraft(SWEPT) };
+        let (mut h, front, _) = swept_in(h);
+        h.set_size(size);
+        h.run();
+        pick_band(&mut h, front);
+        // Down the Tools palette, which scrolls in a short window.
+        h.get_by_label("Modify Returns").scroll_to_me();
+        h.run();
+        press(&mut h, "Modify Returns");
+        assert!(matches!(h.state().tool, Tool::SweepReturns { .. }), "{profile}: {:?}", h.state().tool);
+        let bar = h.state().options_rect;
+        assert!(bar.is_positive(), "{profile}: an Options Bar");
+        let angle = text_field(&h, "Angle:").rect();
+        assert!(bar.contains_rect(angle), "{profile}: the Angle in the Options Bar, {angle:?} in {bar:?}");
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+        assert!(screen.contains_rect(angle), "{profile}: on screen");
+        let straight = h.get_by_role_and_label(Role::RadioButton, "Straight Cut").rect();
+        assert!(bar.contains_rect(straight), "{profile}: Straight Cut beside it");
+        // Wall: Sweep's long bar never runs over the house.
+        h.key_press(egui::Key::Escape);
+        h.run();
+        h.state_mut().set_tool(Tool::WallSweep);
+        h.run();
+        let view = h.state().orbit.rect;
+        let house = crate::orbit::Orbit::house_rect(view, h.state().nav_corner(view));
+        let bar = h.state().options_rect;
+        assert!(house.is_none_or(|r| !r.intersects(bar)), "{profile}: {house:?} clear of {bar:?}");
+    }
+}
+
+#[test]
+fn hovering_a_sweep_lights_the_sweep_alone_and_tab_goes_on_to_its_wall() {
+    let (mut h, front, _) = swept();
+    let q = on_band(&h, front, 4000.0);
+    hover(&mut h, q);
+    assert_eq!(h.state().sweep_hot(), Some((front, 0)), "the band under the pointer");
+    let hover_tint = crate::orbit::rgb(crate::style::canvas_pal().hover);
+    assert!(!h.state().orbit.tints_shown().contains(&(front, hover_tint)), "not the whole wall");
+    // Tab: the wall, whole, as Revit's; a click then takes the wall, not the band.
+    key(&mut h, egui::Key::Tab);
+    hover(&mut h, q);
+    assert_eq!(h.state().sweep_hot(), None);
+    assert!(h.state().orbit.tints_shown().contains(&(front, hover_tint)), "the wall lit");
+    let at = h.state().screen3(q);
+    click_at(&mut h, at);
+    assert_eq!(h.state().selection, vec![front]);
+    assert_eq!(h.state().sweep_selected(), None, "the wall, not its band");
+    // Off the band, on the wall, the wall lights as before.
+    let wall = [2000.0, on_band(&h, front, 0.0)[1], 2500.0];
+    hover(&mut h, wall);
+    assert_eq!(h.state().sweep_hot(), None);
 }

@@ -22,6 +22,7 @@ use crate::view3d::{P3, add, cross, dot, mul};
 pub mod annotation;
 mod bounds;
 pub mod clipboard;
+pub mod code;
 pub mod constraints;
 pub mod cutting;
 pub mod faces;
@@ -49,6 +50,9 @@ pub mod visibility;
 use kernel::{FormKernel, MeshKernel};
 pub(crate) use validate::check_family_edits;
 
+pub mod fineness;
+pub use fineness::Fineness;
+
 pub use constraints::{
     DimKind, DimRef, DimView, Extent, FamilyDimension, MAX_DIMENSIONS, MAX_SWING, Pivot, PivotAt, PivotFrom, PivotMark, PivotPoint,
     Pivoted, Spot, Unsat,
@@ -58,6 +62,7 @@ pub use nested::{Keep, NestedFamily, NestedInstance};
 pub use options::{MAX_OMNICLASS, OPTION_KEYS, OmniClass};
 pub use origin::PlacedOrigin;
 pub use paint::unread_paint;
+pub use profile::PROFILE_SKETCH;
 pub use visibility::Visibility;
 
 /// A resolved model line and its project subcategory.
@@ -119,6 +124,11 @@ pub enum Category {
     PatchPanel,
     /// A rack.
     Rack,
+    /// A plant: a tree, a shrub, a bed of perennials. Its types' parameters are a plant's, from the plant database
+    /// ([`crate::plants`]).
+    Planting,
+    /// What stands on a site and is no building: a bench, a bollard, a bin, a boulder.
+    Site,
     Door,
     Window,
     /// A two-dimensional annotation family: lines, fills, text and labels in millimetres, placed on a sheet or a flat
@@ -146,7 +156,7 @@ pub enum Space {
 impl Category {
     /// The categories a component may be of (a door's or a window's family is placed in a wall), in the order an import reads
     /// them.
-    pub const PLACED: [Category; 17] = [
+    pub const PLACED: [Category; 19] = [
         Category::Furniture,
         Category::Plumbing,
         Category::Drain,
@@ -164,6 +174,8 @@ impl Category {
         Category::VoiceOutlet,
         Category::PatchPanel,
         Category::Rack,
+        Category::Planting,
+        Category::Site,
     ];
 
     /// Whether a section cuts a family of it, poché where its plane passes through a form: what is built into the
@@ -205,6 +217,10 @@ impl Category {
             Category::Earthing => ("IFCBUILDINGELEMENTPROXY", ".USERDEFINED.", Some("EarthingRod")),
             Category::InspectionBox => ("IFCBUILDINGELEMENTPROXY", ".USERDEFINED.", Some("InspectionBox")),
             Category::Lighting => ("IFCLIGHTFIXTURE", OPEN, None),
+            // IFC4 has no planting among a geographic element's types (IFC4.3 has VEGETATION): user-defined, of an object
+            // type a reader can filter on. What stands on a site is furniture of no listed kind.
+            Category::Planting => ("IFCGEOGRAPHICELEMENT", ".USERDEFINED.", Some("Planting")),
+            Category::Site => ("IFCFURNITURE", OPEN, None),
             Category::Generic | Category::Door | Category::Window => ("IFCBUILDINGELEMENTPROXY", OPEN, None),
             // Annotation is no product and never reaches IFC; the empty class says so where a caller asks.
             Category::Annotation | Category::TitleBlock | Category::Profile => ("", "", None),
@@ -997,6 +1013,9 @@ pub struct Symbol {
     pub id: crate::ids::Id,
     #[serde(default, skip_serializing_if = "crate::ids::Guid::is_nil")]
     pub guid: crate::ids::Guid,
+    /// Pin keeps this part in place. Copies start unpinned.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pinned: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub line: Vec<[Expr; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1116,6 +1135,9 @@ pub struct Connector {
     pub id: crate::ids::Id,
     #[serde(default, skip_serializing_if = "crate::ids::Guid::is_nil")]
     pub guid: crate::ids::Guid,
+    /// Pin keeps this part in place. Copies start unpinned.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pinned: bool,
     /// What it's called in its family (`Waste`, `Cold water`), for people; none is fine.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
@@ -1202,6 +1224,9 @@ pub struct Form {
     pub id: crate::ids::Id,
     #[serde(default, skip_serializing_if = "crate::ids::Guid::is_nil")]
     pub guid: crate::ids::Guid,
+    /// Pin keeps this part in place. Copies start unpinned.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pinned: bool,
     /// The plane its profile is drawn on, in that plane's axes, and swept along its normal from `from` to `to`
     /// (Revit's Extrusion Start and End); a revolve turns in it. Ref. Level unless said.
     #[serde(default)]
@@ -1225,6 +1250,10 @@ pub struct Form {
     /// Shared, so an undo step's copy of the model doesn't copy it.
     #[serde(default, skip_serializing_if = "no_mesh")]
     pub mesh: Arc<Vec<[P3; 3]>>,
+    /// Model by Code ([`code`]): a script that makes its shape from the family's parameters, in the family's own axes, in place
+    /// of a sketch or a mesh. Its solids (each its own material, else this form's), or its one or two surfaces.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub code: String,
     /// A Blend's top (F6): lines in its host plane's axes, at `to` along its normal; its `sketch` is then its base, at `from`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub top: Vec<sketch::FormLine>,
@@ -1321,6 +1350,8 @@ struct FormIn {
     #[serde(default)]
     guid: crate::ids::Guid,
     #[serde(default)]
+    pinned: bool,
+    #[serde(default)]
     host: Option<PlaneRef>,
     #[serde(default)]
     plane: Option<Plane>,
@@ -1344,6 +1375,8 @@ struct FormIn {
     visible: Option<Expr>,
     #[serde(default)]
     mesh: Arc<Vec<[P3; 3]>>,
+    #[serde(default)]
+    code: String,
     #[serde(default)]
     top: Vec<sketch::FormLine>,
     #[serde(default)]
@@ -1398,6 +1431,7 @@ impl TryFrom<FormIn> for Form {
         Ok(Form {
             id: f.id,
             guid: f.guid,
+            pinned: f.pinned,
             host,
             sketch: lines,
             from,
@@ -1406,6 +1440,7 @@ impl TryFrom<FormIn> for Form {
             material: f.material,
             visible: f.visible,
             mesh: f.mesh,
+            code: f.code,
             top: f.top,
             sweep: f.sweep,
             twist: f.twist,
@@ -1450,6 +1485,10 @@ pub struct Family {
     pub parameters: Vec<Parameter>,
     #[serde(default)]
     pub types: BTreeMap<String, BTreeMap<String, Value>>,
+    /// A planting family's types' plants, by the type's name: the plant of the database each is, or the values typed
+    /// for one that is in none ([`crate::plants::TypePlant`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub plants: BTreeMap<String, crate::plants::TypePlant>,
     /// Its reference planes: its three datums first ([`datums`], pinned), then its own. A family read without the datums
     /// gets them.
     #[serde(default = "datums", deserialize_with = "planes::with_datums")]
@@ -1560,6 +1599,7 @@ impl Default for Family {
             ifc: None,
             parameters: Vec::new(),
             types: BTreeMap::new(),
+            plants: BTreeMap::new(),
             planes: datums(),
             lines: Vec::new(),
             model_lines: Vec::new(),
@@ -1733,6 +1773,36 @@ pub struct Piece {
     /// The nested instances it is part of, by their GUIDs from the family's down to its own, shared or not (`nested`
     /// is the shared ones' part of it); empty for the family's own forms. What a project's face paint names it by.
     pub path: Vec<crate::ids::Guid>,
+}
+
+impl Piece {
+    /// `other` taken into it, as one piece: its triangles, its faces (each key once), its heights, its outline seen from
+    /// above the hull of both. What a form whose code makes several solids is where one piece is asked for.
+    pub(crate) fn absorb(&mut self, other: Piece) {
+        let mut tags = Vec::with_capacity(other.keys.len());
+        for key in other.keys {
+            let at = self.keys.iter().position(|k| *k == key).unwrap_or_else(|| {
+                self.keys.push(key);
+                self.keys.len() - 1
+            });
+            tags.push(at as u32);
+        }
+        let tagged = self.faces.len() == self.tris.len() && other.faces.len() == other.tris.len();
+        if tagged {
+            self.faces.extend(other.faces.iter().map(|f| tags.get(*f as usize).copied().unwrap_or_default()));
+        } else {
+            self.faces.clear();
+            self.keys.clear();
+        }
+        self.tris.extend(other.tris);
+        self.caps = self.tris.len();
+        self.bottom = self.bottom.min(other.bottom);
+        self.top = self.top.max(other.top);
+        let points: Vec<P2> = self.outline.iter().chain(&other.outline).copied().collect();
+        self.outline = crate::geom::hull(points);
+        self.holes.clear();
+        self.round = false;
+    }
 }
 
 /// Where one form lies before any void cuts it: its box in the family's own axes (x along a
@@ -2493,7 +2563,13 @@ impl Family {
             }
         }
         self.profile.iter_mut().flat_map(sketch::FormLine::exprs_mut).for_each(&mut expr);
+        // A form's code reads it by name (`p.Old`, `p["Old"]`): the names it has now, to read the code's by.
+        let names: Vec<String> = self.parameters.iter().map(|p| p.name.clone()).collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
         for form in &mut self.forms {
+            if !form.code.is_empty() {
+                form.code = code::renamed(&form.code, old, new, &names);
+            }
             form.all_lines_mut().flat_map(sketch::FormLine::exprs_mut).for_each(&mut expr);
             form.sweep.iter_mut().flat_map(|s| s.family.iter_mut()).flat_map(profile::ProfileUse::exprs_mut).for_each(&mut expr);
             [&mut form.from, &mut form.to].into_iter().for_each(&mut expr);
@@ -2774,9 +2850,10 @@ impl Family {
         (class.into(), kind.unwrap_or(predefined).into(), object.map(Cow::Borrowed))
     }
 
-    /// The IFC class it remembers, where it is a generic family: what its components go out as.
+    /// The IFC class it remembers, where it is a generic family: what its components go out as; or a profile family's
+    /// Export to IFC As: what the sweeps of it go out as.
     pub fn remembered(&self) -> Option<&IfcClass> {
-        self.ifc.as_ref().filter(|_| self.category == Category::Generic)
+        self.ifc.as_ref().filter(|_| matches!(self.category, Category::Generic | Category::Profile))
     }
 
     /// Whether it's sound: its parameters named once each, so formulas can say them, and holding
@@ -2947,9 +3024,10 @@ impl Family {
         self.check_choices()?;
         for (i, form) in self.forms.iter().enumerate() {
             let who = format!("form {}", i + 1);
-            let ways = usize::from(form.boundary().next().is_some()) + usize::from(!form.mesh.is_empty());
+            let ways =
+                usize::from(form.boundary().next().is_some()) + usize::from(!form.mesh.is_empty()) + usize::from(!form.code.is_empty());
             if ways != 1 {
-                return Err(format!("{who}: it takes a `sketch` (or its `profile` or `circle`) or a `mesh`, one of them"));
+                return Err(format!("{who}: it takes a `sketch` (or its `profile` or `circle`), a `mesh` or `code`, one of them"));
             }
             if form.cuts.is_some() && !form.void {
                 return Err(format!("{who}: `cuts` says what a void cuts; a solid form cuts nothing, so leave it out"));
@@ -2961,7 +3039,7 @@ impl Family {
                 return Err(format!("{who}: its sketch has {} lines, more than {}", form.sketch.len(), sketch::MAX_SKETCH));
             }
             forms::check_kind(form).map_err(|e| format!("{who}: {e}"))?;
-            if form.mesh.is_empty() {
+            if form.mesh.is_empty() && form.code.is_empty() {
                 self.frame(&form.host).map_err(|e| format!("{who}: its host: {e}"))?;
             }
             if !self.parameters.iter().any(|p| p.name == form.material && p.kind == Kind::Material) {
@@ -3117,6 +3195,12 @@ impl Family {
                         }
                     };
                     pieces.shrink_to_fit();
+                    // What a form's code names its shapes' materials by is the library's, as a form's own is.
+                    for piece in pieces.iter().filter(|p| p.nested.is_empty() && !p.form.is_nil()) {
+                        if let Some(i) = self.forms.iter().position(|f| f.guid == piece.form && !f.code.is_empty()) {
+                            material_ok(&format!("form {}: its code", i + 1), &piece.material)?;
+                        }
+                    }
                     Ok(pieces)
                 })
                 .map_err(|e| format!("type `{t}`: {e}"))?;
@@ -3306,6 +3390,14 @@ impl Family {
     /// Its visible forms' solids, sized by `values`, less what its voids cut.
     pub fn pieces(&self, values: &BTreeMap<String, Val>) -> Result<Vec<Piece>, String> {
         self.pieces_at(values, None)
+    }
+
+    /// Build [`Family::pieces`] at the requested tolerance, retrying at the default tolerance on a build error.
+    pub fn pieces_fine(&self, values: &BTreeMap<String, Val>, fineness: Fineness) -> Result<Vec<Piece>, String> {
+        match fineness.scoped(|| self.pieces(values)) {
+            Err(_) if fineness != Fineness::DEFAULT => Fineness::DEFAULT.scoped(|| self.pieces(values)),
+            built => built,
+        }
     }
 
     pub fn pieces_at(&self, values: &BTreeMap<String, Val>, placement: Option<&crate::adaptive::Placement>) -> Result<Vec<Piece>, String> {
@@ -3540,26 +3632,30 @@ impl Family {
             } else if form.cutting_only {
                 continue;
             }
-            let Some(solid) = kernel.form(self, form, values, read).map_err(|e| format!("form {}: {e}", i + 1))? else {
+            let built = kernel.form(self, form, values, read).map_err(|e| format!("form {}: {e}", i + 1))?;
+            if built.is_empty() {
                 continue;
-            };
+            }
             if !form.void {
                 if named {
-                    cutters.insert(i, kernel.solid_cutter(form, &solid));
+                    cutters.insert(i, built.iter().map(|solid| kernel.solid_cutter(form, solid)).collect::<Vec<_>>());
                 }
                 if !form.cutting_only {
-                    solids.push((i, solid));
+                    solids.extend(built.into_iter().map(|solid| (i, solid)));
                 }
             } else if form.cuts().forms() {
                 voids.push((i, solids.len()));
-                cutters.insert(i, kernel.cutter(form, solid));
+                cutters.insert(i, built.into_iter().map(|solid| kernel.cutter(form, solid)).collect());
             }
         }
         // Apply implicit void cuts first in the original order, honoring any explicit exemptions.
         for (i, before) in voids {
+            let Some(by) = cutters.get(&i) else { continue };
             for (target, solid) in &mut solids[..before] {
                 if !self.forms[*target].uncut_by.contains(&self.forms[i].guid) {
-                    kernel.cut(solid, &cutters[&i], cuts).map_err(|e| format!("form {}: {e}", i + 1))?;
+                    for cutter in by {
+                        kernel.cut(solid, cutter, cuts).map_err(|e| format!("form {}: {e}", i + 1))?;
+                    }
                 }
             }
         }
@@ -3572,7 +3668,7 @@ impl Family {
                 if i == *target || (self.forms[i].void && i > *target) || !used.insert(i) {
                     continue;
                 }
-                if let Some(cutter) = cutters.get(&i) {
+                for cutter in cutters.get(&i).into_iter().flatten() {
                     kernel.cut(solid, cutter, cuts).map_err(|e| format!("form {}: {e}", i + 1))?;
                 }
             }
@@ -3589,32 +3685,44 @@ impl Family {
     }
 
     /// Form `i`'s own solid, sized by `values`, before any void cuts it: `None` where its `visible`
-    /// says it isn't there. `read`, its formulas as read already.
+    /// says it isn't there. `read`, its formulas as read already. A form whose code makes several solids is them together,
+    /// as one piece of the first one's material.
     pub(crate) fn solid<'a>(
         &'a self,
         i: usize,
         values: &BTreeMap<String, Val>,
         read: &mut HashMap<&'a str, Result<Node, String>>,
     ) -> Result<Option<Piece>, String> {
-        MeshKernel.form(self, &self.forms[i], values, read)
+        let Some(form) = self.forms.get(i) else { return Ok(None) };
+        let mut pieces = MeshKernel.form(self, form, values, read)?.into_iter();
+        let Some(mut first) = pieces.next() else { return Ok(None) };
+        for p in pieces {
+            first.absorb(p);
+        }
+        Ok(Some(first))
     }
 
+    /// Form `form`'s solids, sized by `values`, before any void cuts them: one, or a form's code's several; none where its
+    /// `visible` says it isn't there.
     fn mesh_form<'a>(
         &'a self,
         form: &'a Form,
         values: &BTreeMap<String, Val>,
         read: &mut HashMap<&'a str, Result<Node, String>>,
-    ) -> Result<Option<Piece>, String> {
+    ) -> Result<Vec<Piece>, String> {
         let mut num = |e: &'a Expr| number(e, values, read);
         if let Some(v) = &form.visible
             && num(v)? == 0.0
         {
-            return Ok(None);
+            return Ok(Vec::new());
         }
         let material = match values.get(&form.material) {
             Some(Val::Text(m)) => m.clone(),
             _ => form.material.clone(),
         };
+        if !form.code.is_empty() {
+            return self.code_pieces(form, values, material);
+        }
         let piece = if !form.mesh.is_empty() {
             mesh(&form.mesh, material)?
         } else if form.kind() != forms::FormKind::Extrusion && form.kind() != forms::FormKind::Revolve {
@@ -3718,7 +3826,51 @@ impl Family {
         let mut piece = Piece { vis: form.visibility, form: form.guid, ..piece };
         // It names only the faces it has: a full turn's ends, say, out.
         faces::prune(&mut piece.faces, &mut piece.keys);
-        Ok(Some(piece))
+        Ok(vec![piece])
+    }
+
+    /// What form `i`'s code makes over `values` (a type's or a component's, worked out), and the material each of its shapes
+    /// is of: the one it names (a material parameter's name read as its value), else the form's own.
+    pub fn run_code(&self, i: usize, values: &BTreeMap<String, Val>) -> Result<(code::Made, Vec<String>), String> {
+        let form = self.forms.get(i).ok_or_else(|| format!("it has no form {}", i + 1))?;
+        if form.code.is_empty() {
+            return Err(format!("form {} isn't a Model by Code form", i + 1));
+        }
+        let own = match values.get(&form.material) {
+            Some(Val::Text(m)) => m.clone(),
+            _ => form.material.clone(),
+        };
+        self.code_made(form, values, &own)
+    }
+
+    /// [`Family::run_code`] of `form`, `own` its material worked out.
+    fn code_made(&self, form: &Form, values: &BTreeMap<String, Val>, own: &str) -> Result<(code::Made, Vec<String>), String> {
+        let made = code::run(&form.code, code::inputs(&self.parameters, values))?;
+        let named = |m: &String| match values.get(m) {
+            Some(Val::Text(v)) if self.parameters.iter().any(|p| p.name == *m && p.kind == Kind::Material) => v.clone(),
+            _ => m.clone(),
+        };
+        let materials = made.bodies.iter().map(|b| b.material.as_ref().map(named).unwrap_or_else(|| own.to_string())).collect();
+        Ok((made, materials))
+    }
+
+    /// What form `form`'s code makes over `values`: each solid a piece of the material it names (a material parameter's name
+    /// read as its value), else `material`, the form's; a void's solids joined into one, which cuts as one.
+    fn code_pieces(&self, form: &Form, values: &BTreeMap<String, Val>, material: String) -> Result<Vec<Piece>, String> {
+        let (made, materials) = self.code_made(form, values, &material)?;
+        if made.surfaces && form.void {
+            return Err("a void cuts with solids: its code makes surfaces".into());
+        }
+        let mut bodies: Vec<(Vec<[P3; 3]>, String)> = made.bodies.into_iter().map(|b| b.tris).zip(materials).collect();
+        if form.void && bodies.len() > 1 {
+            let mut meter = csg::Meter::default();
+            let mut all = Vec::new();
+            for (tris, _) in bodies.drain(..) {
+                all = if all.is_empty() { tris } else { csg::union(&all, &tris, &mut meter)? };
+            }
+            bodies = vec![(all, material)];
+        }
+        bodies.into_iter().map(|(tris, m)| Ok(Piece { vis: form.visibility, form: form.guid, ..mesh(&tris, m)? })).collect()
     }
 
     /// Where each of its forms lies, sized by `values`, before any void cuts it: its place in
@@ -4145,7 +4297,7 @@ fn revolve(
     let w = cross(u, n);
     let turn = to - from;
     let full = turn > 360.0 - 1e-9;
-    let steps = (turn / 360.0 * SEGMENTS as f64 - 1e-9).ceil().max(1.0) as usize;
+    let steps = fineness::steps(turn, most.max(-least));
     let angle = |k: usize| (from + turn * (if full { k % steps } else { k }) as f64 / steps as f64).to_radians().sin_cos();
     let at = |c: P2, k: usize| -> P3 {
         let (t, r) = reach_of(c);
@@ -4465,6 +4617,7 @@ pub fn library(language: crate::language::Language) -> BTreeMap<String, Family> 
     ));
     families.extend(hosted_library(language));
     families.extend(crate::fixtures::library(language));
+    families.extend(crate::plants::generic::library(language));
     families.into_iter().filter_map(|(name, v)| serde_json::from_value(v).ok().map(|f| (name, f))).collect()
 }
 
@@ -4520,7 +4673,7 @@ fn hosted_library(language: crate::language::Language) -> Vec<(String, Value)> {
         json!({
             "category": "door",
             "operation": "swing",
-            "parameters": [size(width, 900.0), size(height, 2100.0), size(&frame, 50.0), size(&leaf, 40.0), material(&frame_mat, &timber), material(&leaf_mat, &timber)],
+            "parameters": [size(width, 900.0), size(height, 2100.0), size(sill, 0.0), size(&frame, 50.0), size(&leaf, 40.0), material(&frame_mat, &timber), material(&leaf_mat, &timber)],
             "types": sizes(&[("900 x 2100", 900.0, 2100.0), ("800 x 2100", 800.0, 2100.0), ("1000 x 2100", 1000.0, 2100.0)]),
             "forms": forms,
             "symbols": [
@@ -4542,7 +4695,7 @@ fn hosted_library(language: crate::language::Language) -> Vec<(String, Value)> {
         json!({
             "category": "door",
             "operation": "double-swing",
-            "parameters": [size(width, 1500.0), size(height, 2100.0), size(&frame, 50.0), size(&leaf, 40.0), material(&frame_mat, &timber), material(&leaf_mat, &timber)],
+            "parameters": [size(width, 1500.0), size(height, 2100.0), size(sill, 0.0), size(&frame, 50.0), size(&leaf, 40.0), material(&frame_mat, &timber), material(&leaf_mat, &timber)],
             "types": sizes(&[("1500 x 2100", 1500.0, 2100.0), ("1200 x 2100", 1200.0, 2100.0), ("1800 x 2100", 1800.0, 2100.0)]),
             "forms": forms,
             "symbols": [
@@ -4569,7 +4722,7 @@ fn hosted_library(language: crate::language::Language) -> Vec<(String, Value)> {
         json!({
             "category": "door",
             "operation": "sliding",
-            "parameters": [size(width, 2000.0), size(height, 2100.0), size(&frame, 50.0), size(&leaf, 40.0), material(&frame_mat, &metal), material(&leaf_mat, &glass)],
+            "parameters": [size(width, 2000.0), size(height, 2100.0), size(sill, 0.0), size(&frame, 50.0), size(&leaf, 40.0), material(&frame_mat, &metal), material(&leaf_mat, &glass)],
             "types": sizes(&[("2000 x 2100", 2000.0, 2100.0), ("1500 x 2100", 1500.0, 2100.0), ("2400 x 2100", 2400.0, 2100.0)]),
             "forms": forms,
             "symbols": [

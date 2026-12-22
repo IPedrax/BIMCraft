@@ -86,7 +86,7 @@ impl Model {
         if !f.nested.iter().any(|n| n.family.shared) {
             return (Vec::new(), Vec::new());
         }
-        let Ok(values) = f.values(&c.type_name, &c.params) else { return all() };
+        let Ok(values) = self.component_values(f, c) else { return all() };
         let (shared, failed) = f.shared_instances_whole(&values);
         let placed = self.component_placement(c);
         let flip = |p: P3| [p[0], if c.mirrored { -p[1] } else { p[1] }, p[2]];
@@ -281,6 +281,15 @@ impl Model {
     /// where it can't be seen) sees it: the outline round each of its own solids' corners. What a section, an elevation and
     /// the 3D view pick it by after its host, and outline it with, as a plan does by `render::NestedPick`.
     pub fn nested_seen(&self, host: Id, project: &dyn Fn(P3) -> Option<(f32, f32)>) -> Vec<crate::render::NestedPick> {
+        self.nested_seen_with(host, project, |c| self.component_pieces(c))
+    }
+
+    pub(crate) fn nested_seen_with(
+        &self,
+        host: Id,
+        project: &dyn Fn(P3) -> Option<(f32, f32)>,
+        pieces: impl FnOnce(&crate::model::Component) -> Vec<Piece>,
+    ) -> Vec<crate::render::NestedPick> {
         let Some(guid) = self.elements.guid(host) else { return Vec::new() };
         let Some(Element::Component(c)) = self.elements.get(host) else { return Vec::new() };
         if !self.families.get(&c.family).is_some_and(|f| f.nested.iter().any(|n| n.family.shared)) {
@@ -290,7 +299,7 @@ impl Model {
         if shared.is_empty() {
             return Vec::new();
         }
-        let pieces = self.component_pieces(c);
+        let pieces = pieces(c);
         shared
             .into_iter()
             .filter_map(|(id, path)| {
@@ -336,7 +345,7 @@ impl Model {
     pub fn nested_definition(&self, n: &NestedElement) -> Option<(&crate::family::Family, BTreeMap<String, crate::family::Val>)> {
         let c = self.nested_host(n)?;
         let f = self.families.get(&c.family)?;
-        let values = f.values(&c.type_name, &c.params).ok()?;
+        let values = self.component_values(f, c).ok()?;
         f.nested_values(&n.path, &values)
     }
 

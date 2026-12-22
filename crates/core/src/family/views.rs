@@ -262,8 +262,9 @@ pub fn stage(mut m: Model, family: &Family, values: &BTreeMap<String, Val>, show
     }
     let mut elevations = Vec::new();
     // A drawing on paper (an annotation family, a title block) has no sides to look at: no elevations, and no marks of them
-    // to frame its plan round.
-    for side in Side::ALL.into_iter().filter(|_| !family.is_paper()) {
+    // to frame its plan round. Nor has a profile, a flat cross-section drawn in its plan alone, as Revit's Profile template is
+    // (the plan framed round it, and its planes' names one size on screen, however small it is).
+    for side in Side::ALL.into_iter().filter(|_| !family.is_paper() && !family.is_profile()) {
         let (l, r) = (side.looking(), side.right());
         let corners = [P2(room.0[0], room.0[1]), P2(room.1[0], room.0[1]), P2(room.1[0], room.1[1]), P2(room.0[0], room.1[1])];
         let back = corners.iter().map(|c| c.dot(l)).fold(f64::INFINITY, f64::min) - OUTSIDE;
@@ -1200,6 +1201,7 @@ mod tests {
         f.planes.push(crate::family::RefPlane {
             id: 0,
             guid: Guid::new(),
+            pinned: false,
             name: "Edge".into(),
             start: [-400.0, -2000.0, 0.0],
             end: [-400.0, 2000.0, 0.0],
@@ -2055,6 +2057,7 @@ mod tests {
         let plane = |name: &str, start: [f64; 3], end: [f64; 3], up: [f64; 3]| crate::family::RefPlane {
             id: 0,
             guid: Guid::new(),
+            pinned: false,
             name: name.into(),
             start,
             end,
