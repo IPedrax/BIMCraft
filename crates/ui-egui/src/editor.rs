@@ -1313,6 +1313,7 @@ impl FamilyEditor {
             }
             // A label's part that says nothing shows its Sample Value here, as Revit's Family Editor does.
             scratch.samples = true;
+            stand_alone(&mut scratch);
             m.families.insert(name.to_string(), scratch);
             // A material the project hasn't, a plain stand-in, so the family is still drawn and can be mended (#608).
             m.adopt_materials();
@@ -1362,6 +1363,14 @@ pub(super) fn missing_materials(base: &Model, f: &Family) -> Option<String> {
             &[&missing.join(", ")],
         )
     })
+}
+
+/// A baluster or a newel, which a project stands only in a railing, as the generic model its document's scratch project places
+/// on its own; any other family as it is.
+pub(super) fn stand_alone(f: &mut Family) {
+    if f.category == Category::Baluster {
+        f.category = Category::Generic;
+    }
 }
 
 /// `place`, the `component` command's parameters putting family `f`'s axes' zero at its `at` and `offset` (none: its Default
@@ -2577,7 +2586,7 @@ mod tests {
     #[test]
     fn a_new_family_is_one_that_builds_and_the_commands_params_rename_and_drop_types() {
         let m = Model::new("x");
-        for category in [Category::Furniture, Category::Door, Category::Window] {
+        for category in [Category::Furniture, Category::Door, Category::Window, Category::Baluster] {
             let ed = FamilyEditor::blank(category);
             let family = ed.family().unwrap();
             assert!(family.check(&|name| m.materials.contains_key(name)).is_ok(), "{category:?}");
