@@ -2047,10 +2047,11 @@ pub static ALL: &[Command] = &[
         "beam",
         ui_msg!("Beam"),
         &["BM"],
-        "{points: [[x,y],…], closed?, type?, level?, offset?, end_offset?, justify?: top|centre|bottom, system?} a beam for each \
+        "{points: [[x,y],…], closed?, type?, level?, offset?, end_offset?, start_extension?, end_extension?, justify?: top|centre|bottom, system?} a beam for each \
          segment of the points: its section the type's (category beam: `width` across, `depth` deep, or round), its `justify` \
          line (top by default) `offset` mm over the level at its start (0: at the level, so it hangs below) and `end_offset` at \
-         its end (the same: level), for a single segment; `system` names the system it belongs to. It slopes up to 75°",
+         its end (the same: level), for a single segment; `start_extension` and `end_extension` (mm, signed) extend or cut back \
+         each physical end from its trimmed cap while leaving the analytical line unchanged; `system` names the system it belongs to. It slopes up to 75°",
         beam,
     ),
     edit(
@@ -21420,6 +21421,16 @@ pub fn runs_of(m: &Model, p: &Value, category: &str) -> Result<Vec<Element>, Str
     if end_offset.is_some() && pts.len() != 2 {
         return Err(bad(c, "`end_offset` is the height of one run's end: give 2 points"));
     }
+    let start_ext_opt = num(c, p, "start_extension")?;
+    let end_ext_opt = num(c, p, "end_extension")?;
+    if (start_ext_opt.is_some() || end_ext_opt.is_some()) && category != "beam" {
+        return Err(bad(c, "`start_extension` and `end_extension` apply only to beams"));
+    }
+    if (start_ext_opt.is_some() || end_ext_opt.is_some()) && pts.len() != 2 {
+        return Err(bad(c, "`start_extension` and `end_extension` apply to one beam's ends: give 2 points"));
+    }
+    let start_extension = start_ext_opt.unwrap_or(0.0);
+    let end_extension = end_ext_opt.unwrap_or(0.0);
     let justify = match string(c, p, "justify")? {
         None => crate::runs::default_justify(category),
         Some(n) => serde_json::from_value(Value::String(n.to_lowercase()))
@@ -21438,6 +21449,8 @@ pub fn runs_of(m: &Model, p: &Value, category: &str) -> Result<Vec<Element>, Str
                     end: *b,
                     offset,
                     end_offset,
+                    start_extension,
+                    end_extension,
                     justify,
                     join: true,
                     system: system.clone(),
@@ -27650,6 +27663,8 @@ const PLACED_BY: &[&str] = &[
     "pattern_origin",
     "pattern_angle",
     "join",
+    "start_extension",
+    "end_extension",
     "attach_top",
     "attach_base",
     "base_offset",
