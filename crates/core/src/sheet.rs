@@ -166,6 +166,57 @@ pub fn follow_scale(m: &mut Model, view: impl Key, scale: f64) {
     }
 }
 
+/// The sections and elevations (and their callouts) on sheets, each once, with the viewports each is on.
+fn placed_sections(m: &Model) -> BTreeMap<Guid, Vec<Id>> {
+    let mut out: BTreeMap<Guid, Vec<Id>> = BTreeMap::new();
+    for id in m.lookup().rare("viewport") {
+        if let Some(Element::Viewport(vp)) = m.elements.get(id)
+            && m.section_geometry(vp.view).is_some()
+        {
+            out.entry(vp.view).or_default().push(id);
+        }
+    }
+    out
+}
+
+/// Where the model stood in its views on sheets, in `before`, kept in `m`, whose level heads (a view's, or a level type's)
+/// have changed: a viewport stands by the middle of its frame, which has room for the heads, so it moves by half of what the
+/// room at one side gained over the other, and its title, which hangs from the frame's corner, moves back by as much.
+pub(crate) fn keep_still(before: &Model, m: &mut Model) {
+    let mut moved: Vec<(Id, P2, P2)> = Vec::new();
+    for (view, viewports) in placed_sections(m) {
+        let rooms = [render::HeadRoom::of(before, view), render::HeadRoom::of(m, view)];
+        if rooms[0] == rooms[1] {
+            continue;
+        }
+        // Only a jog reaches past the view's heights, and only then is it worth the model's solids to find them.
+        let heights = if rooms.iter().any(render::HeadRoom::jogs) {
+            render::section_span_heights(m, &render::SectionWork::new(m), view).unwrap_or_default()
+        } else {
+            (0.0, 0.0)
+        };
+        for id in viewports {
+            let Some(Element::Viewport(vp)) = m.elements.get(id) else { continue };
+            let bare = [P2(0.0, heights.0), P2(0.0, heights.1)];
+            let [was, now] = [&rooms[0], &rooms[1]].map(|room| room.round(bare, vp.scale / DENSITY).map(|p| p * (1.0 / vp.scale)));
+            let by = (now[0] + now[1] - was[0] - was[1]) * 0.5;
+            let grown = (now[1] - now[0] - (was[1] - was[0])) * 0.5;
+            let (sin, cos) = crate::render::sin_cos_degrees(vp.angle);
+            let (sin, cos) = (f64::from(sin), f64::from(cos));
+            let by = P2(by.0 * cos - by.1 * sin, by.0 * sin + by.1 * cos);
+            // How far the turned frame's left and bottom go out from its middle.
+            let out = P2(grown.0 * cos.abs() + grown.1 * sin.abs(), grown.0 * sin.abs() + grown.1 * cos.abs());
+            moved.push((id, by, out - by));
+        }
+    }
+    let tidy = |p: P2| crate::commands::micron(p);
+    for (id, by, title) in moved {
+        if let Some(Element::Viewport(vp)) = m.elements.get_mut(id) {
+            (vp.at, vp.title_offset) = (tidy(vp.at + by), tidy(vp.title_offset + title));
+        }
+    }
+}
+
 /// A placed view's scale when none is given: its own, or, for an unscaled 3D view, the finest
 /// offered project scale from the default up at which [`spot`] finds it and its title a place in the
 /// sheet's room, clear of the views there and the title block (or in the title block's drawing

@@ -3101,6 +3101,7 @@ impl BimApp {
                 let titled = ids.iter().all(|id| model.title_block_on(*id).is_some());
                 let rows: Vec<Row> = rows.iter().copied().filter(|r| !(titled && matches!(r.3, PaperSize | PaperOrientation))).collect();
                 self.parameters(ui, &model, &ids, &rows);
+                self.level_head_rows(ui, &model, &ids);
                 if let Subject::Element(id) = subject {
                     self.stair_turns(ui, &model, id);
                     self.stair_flights(ui, &model, id);
