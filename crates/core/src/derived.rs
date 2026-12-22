@@ -780,6 +780,8 @@ struct KeptShapes {
     pieces: HashMap<crate::component_geometry::Key, Arc<crate::component_geometry::DefaultShape>>,
     /// Each shape's model lines in its own axes ([`Derived::model_lines`]).
     model_lines: HashMap<crate::component_geometry::Key, Arc<Vec<crate::family::ModelLinePart>>>,
+    /// Each shape's exact solids in its family's axes ([`Derived::exact`]).
+    exact: HashMap<crate::component_geometry::Key, Arc<crate::component_geometry::ExactShape>>,
     bytes: usize,
 }
 
@@ -1267,6 +1269,7 @@ impl Derived {
             if kept.bytes + bytes > SHAPES_BYTES {
                 kept.pieces.clear();
                 kept.model_lines.clear();
+                kept.exact.clear();
                 kept.bytes = 0;
             }
             if bytes <= SHAPES_BYTES {
@@ -1351,10 +1354,45 @@ impl Derived {
             if kept.bytes + bytes > SHAPES_BYTES {
                 kept.pieces.clear();
                 kept.model_lines.clear();
+                kept.exact.clear();
                 kept.bytes = 0;
             }
             kept.bytes += bytes;
             kept.model_lines.insert(key.clone(), Arc::clone(&made));
+        }
+        made
+    }
+
+    /// The exact solids of shape `key` in its family's axes ([`crate::component_geometry::ExactShape`]), of families
+    /// `families`: kept with the shapes' pieces, or made by `make` and kept. What a section cuts exactly.
+    pub(crate) fn exact(
+        &self,
+        families: &crate::shared::Shared<BTreeMap<String, crate::family::Family>>,
+        key: &crate::component_geometry::Key,
+        make: impl FnOnce() -> crate::component_geometry::ExactShape,
+    ) -> Arc<crate::component_geometry::ExactShape> {
+        if let Ok(kept) = self.shapes.lock()
+            && kept.families.as_ref().is_some_and(|f| f.is_of(families))
+            && let Some(shape) = kept.exact.get(key)
+        {
+            return Arc::clone(shape);
+        }
+        let made = Arc::new(make());
+        if let Ok(mut kept) = self.shapes.lock() {
+            if !kept.families.as_ref().is_some_and(|f| f.is_of(families)) {
+                *kept = KeptShapes { families: Some(families.identity()), ..KeptShapes::default() };
+            }
+            let bytes = made.bytes();
+            if kept.bytes + bytes > SHAPES_BYTES {
+                kept.pieces.clear();
+                kept.model_lines.clear();
+                kept.exact.clear();
+                kept.bytes = 0;
+            }
+            if bytes <= SHAPES_BYTES {
+                kept.bytes += bytes;
+                kept.exact.insert(key.clone(), Arc::clone(&made));
+            }
         }
         made
     }

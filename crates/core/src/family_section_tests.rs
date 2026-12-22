@@ -118,3 +118,130 @@ fn a_section_through_a_family_window_cuts_its_frame() {
     let cut = d.prims.iter().zip(&d.owners).any(|(p, o)| *o == Some(window) && matches!(p, Prim::Fill { .. }));
     assert!(cut, "the window's forms are cut where the line passes through them");
 }
+
+/// The rings element `id` fills in section `sec` drawn through `view`, mm.
+fn fills(s: &Session, sec: Id, id: Id, view: render::View) -> Vec<Vec<P2>> {
+    let d = render::section(&s.model, sec, view);
+    d.prims
+        .iter()
+        .zip(&d.owners)
+        .filter(|(_, o)| **o == Some(id))
+        .flat_map(|(p, _)| match p {
+            Prim::Fill { rings, .. } => rings.iter().map(|r| r.iter().map(|q| view.mm(*q)).collect()).collect(),
+            _ => Vec::new(),
+        })
+        .collect()
+}
+
+/// The middle of the box round `rings`, and half its width and its height.
+fn middle(rings: &[Vec<P2>]) -> (P2, P2) {
+    let (lo, hi) =
+        rings.iter().flatten().fold((P2(f64::INFINITY, f64::INFINITY), P2(f64::NEG_INFINITY, f64::NEG_INFINITY)), |(lo, hi), q| {
+            (P2(lo.0.min(q.0), lo.1.min(q.1)), P2(hi.0.max(q.0), hi.1.max(q.1)))
+        });
+    ((lo + hi) * 0.5, (hi - lo) * 0.5)
+}
+
+/// A generic model of `forms`, named `name`, and a copy of it at the origin.
+fn generic(s: &mut Session, name: &str, forms: Value) -> Id {
+    run(s, "family", json!({"name": name, "category": "generic", "types": {"A": {}}, "forms": forms}));
+    id_of(run(s, "component", json!({"family": name, "at": [0, 0]})))
+}
+
+#[test]
+fn a_section_cuts_a_round_form_from_its_recipe_its_circle_within_a_quarter_pixel() {
+    let mut s = Session::new();
+    // A pipe of radius 150 lying along the family's x, 2 m long.
+    let pipe = json!([{"host": {"plane": crate::family::CENTER_LEFT_RIGHT}, "sketch": [{"centre": [0, 500], "radius": 150}],
+                       "from": -1000, "to": 1000}]);
+    let id = generic(&mut s, "Pipe", pipe);
+    // Across it, square to it: a circle.
+    let sec = id_of(run(&mut s, "section", json!({"start": [300, -1000], "end": [300, 1000]})));
+    let fit = render::section_fit(&s.model, sec, 800, 600);
+    let rings = fills(&s, sec, id, fit);
+    let (c, half) = middle(&rings);
+    let view = render::View { scale: fit.scale * 8.0, cx: c.0, cy: c.1, ..fit };
+    let rings = fills(&s, sec, id, view);
+    let (c, half) = (middle(&rings).0, half);
+    assert!((half.0 - 150.0).abs() < 2.0 && (half.1 - 150.0).abs() < 2.0, "{half:?}");
+    // Every corner on the circle, every side within a quarter pixel of it: the mesh's 32 chords a turn would stray 1.4 mm.
+    let sag = 0.25 / view.scale;
+    let ring = rings.iter().max_by_key(|r| r.len()).unwrap();
+    assert!(ring.len() as f64 >= std::f64::consts::PI / (1.0 - sag / 150.0).acos() - 1.0, "{} corners", ring.len());
+    for (a, b) in crate::geom::ring_edges(ring) {
+        let (r, mid) = (a.dist(c), ((a + b) * 0.5).dist(c));
+        assert!((r - 150.0).abs() < 1e-3 && mid > 150.0 - sag - 1e-3, "a corner {r} out, a side's middle {mid}");
+    }
+    // Drawn from its mesh, the same cut has corners on the circle too, but its sides stray further than a quarter pixel.
+    let meshed = crate::component_geometry::meshed(|| fills(&s, sec, id, view));
+    let ring = meshed.iter().max_by_key(|r| r.len()).unwrap();
+    let worst = crate::geom::ring_edges(ring).map(|(a, b)| 150.0 - ((a + b) * 0.5).dist(c)).fold(0.0, f64::max);
+    assert!(worst > sag, "{worst} vs {sag}");
+}
+
+#[test]
+fn a_form_with_no_exact_solid_is_cut_from_its_mesh_as_before() {
+    let mut s = Session::new();
+    // A Blend, square to round: no exact solid. And beside it, a box cut by a Blend void, which has none either.
+    let blend = json!([{"sketch": [{"start": [0, 0], "end": [600, 0]}, {"start": [600, 0], "end": [600, 600]},
+                                   {"start": [600, 600], "end": [0, 600]}, {"start": [0, 600], "end": [0, 0]}],
+                        "top": [{"centre": [300, 300], "radius": 200}], "from": 0, "to": 900},
+                       {"profile": [[1000, 0], [1600, 0], [1600, 600], [1000, 600]], "to": 900},
+                       {"void": true, "sketch": [{"start": [1100, 100], "end": [1500, 100]}, {"start": [1500, 100], "end": [1500, 500]},
+                                                 {"start": [1500, 500], "end": [1100, 500]}, {"start": [1100, 500], "end": [1100, 100]}],
+                        "top": [{"centre": [1300, 300], "radius": 100}], "from": 400, "to": 1000}]);
+    let id = generic(&mut s, "Blended", blend);
+    let sec = id_of(run(&mut s, "section", json!({"start": [-500, 310], "end": [2000, 310]})));
+    let view = render::section_fit(&s.model, sec, 800, 600);
+    let rings = fills(&s, sec, id, view);
+    assert!(!rings.is_empty());
+    assert_eq!(rings, crate::component_geometry::meshed(|| fills(&s, sec, id, view)));
+}
+
+/// The cut lines component `id` draws in its family's plan of level `level` through `view`, mm.
+fn plan_cut_lines(s: &Session, level: Id, id: Id, view: render::View) -> Vec<Vec<P2>> {
+    let d = render::family_plan(&s.model, level, view, None);
+    (0..d.prims.len())
+        .filter(|i| d.owners[*i] == Some(id) && d.parts[*i] == render::Part::Cut)
+        .filter_map(|i| match &d.prims[i] {
+            Prim::Line { pts, .. } => Some(pts.iter().map(|q| view.mm(*q)).collect()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_family_plan_cuts_a_round_form_from_its_recipe_and_a_bite_taken_of_it_as_what_is_left() {
+    let mut s = Session::new();
+    // A column of radius 200, 2 m tall, a bite out of one side from 1 m up.
+    let column = json!([{"sketch": [{"centre": [0, 0], "radius": 200}], "from": 0, "to": 2000},
+                        {"void": true, "profile": [[100, -50], [300, -50], [300, 50], [100, 50]], "from": 1000, "to": 2100}]);
+    let id = generic(&mut s, "Column", column);
+    let level = s.model.elements.iter().find_map(|(id, e)| matches!(e, crate::model::Element::Level(_)).then_some(*id)).unwrap();
+    let view = render::View { scale: 2.0, cx: 0.0, cy: 0.0, width: 1000, height: 1000, angle: 0.0 };
+    let sag = 0.25 / view.scale;
+    let lines = plan_cut_lines(&s, level, id, view);
+    assert!(!lines.is_empty(), "the plane at the cut height cuts it");
+    // Round where the bite isn't: each corner and each side's middle within a quarter pixel inside the circle. (Where the
+    // bite's sides, carried on, split the circle's sides, a corner falls on a side rather than on the circle.)
+    let mut round = 0;
+    for line in &lines {
+        for w in line.windows(2) {
+            let (a, b) = (w[0], w[1]);
+            if a.0 > 100.0 - 1e-3 && b.0 > 100.0 - 1e-3 {
+                continue;
+            }
+            for q in [a, (a + b) * 0.5] {
+                let r = q.dist(P2(0.0, 0.0));
+                assert!(r < 200.0 + 1e-3 && r > 200.0 - sag - 1e-3, "{q:?} is {r} out");
+            }
+            round += 1;
+        }
+    }
+    // Two thirds of the circle lie west of x = 100.
+    assert!(round as f64 >= 0.9 * 2.0 / 3.0 * std::f64::consts::PI / (1.0 - sag / 200.0).acos(), "{round} sides");
+    // The bite's sides are drawn, and nothing across where it took the circle away.
+    let near = |q: P2| lines.iter().flat_map(|l| l.windows(2)).any(|w| crate::geom::dist_to_segment(q, w[0], w[1]) < 0.5);
+    assert!(near(P2(150.0, 50.0)) && near(P2(150.0, -50.0)) && near(P2(100.0, 0.0)), "the bite's sides");
+    assert!(!near(P2(200.0, 0.0)), "the circle where the bite took it");
+}

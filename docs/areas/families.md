@@ -12,7 +12,13 @@ door, window, casework, generic, equipment, rack, pipe fittings and accessories)
 through them (`view3d::slice`: each triangle crossed, the crossings joined by place into loops, since `csg` leaves an edge split on
 one side and not the other, and a loop inside another a hole); furniture, fixtures, devices and light fittings it shows beyond
 the line and never cuts, as Revit does. The section's work holds no component's triangles: it makes those of a component it
-cuts when the line's plane crosses its box, as it does a round run's. The
+cuts when the line's plane crosses its box, as it does a round run's. An extrusion or a revolve with an exact solid
+([IFC exchange](ifc-exchange.md#family-forms-from-their-recipe)) is cut from its recipe instead, where the cut is lines and circles (`family::exact_cut`): an extrusion square to its run (its
+profile) or along it (rectangles cap to cap), a revolve square to its axis (rings, or parts of rings) or through it (its profile,
+turned); its cuts by other forms cut by the same plane and taken away. The arcs are drawn within a quarter pixel of the view's
+scale, as a wall sweep's along an arc are. Any other piece, a plane at an angle to an extrusion or beside a revolve's axis, one on
+a face or along an edge, and a component a project void cuts, is sliced from its mesh as before, piece by piece
+(`Components::exact_cuts`, `render::component_section_cuts`). The
 3D view takes a form's triangles that share an edge and turn under 20° there as one curved surface, so a curve draws no
 edge between its facets (`view3d::facets`) and shades smoothly across them, each corner lit by the angle-weighted mean of
 its own surface's normals there, so a crease keeps its step (`corner_normals`); IFC writes each form as a closed face set,
@@ -906,7 +912,9 @@ the project gets no element and no step from a view, and the family only the pla
 the one at which, fitted, its annotation and pens are their size on paper, so names read as on a sheet and grow when it is
 zoomed (the wheel; the middle button moves it). The plan is `render::draw` with, over it, each component's forms seen from above
 at any height and, where a form crosses the level's cut plane (1200), its outline there in the cut pen (`render::family_plan`,
-`plan_cut`, the section's slicing turned on its side); a project's plans never cut a component. The ceiling plan is the project's.
+`plan_cut`, the section's slicing turned on its side; from the form's recipe where a section's cut would be, its arcs arcs, a bite
+taken of it by another form drawn as the edge of what is left); a project's plans never cut a component. The ceiling plan is the
+project's.
 An elevation is a section's picture and drawing (`section_picture`, `section_over`): forms seen, Ref. Level a level with its name.
 The window paints each view's drawing as vectors, as it paints a project's plan (`Staged::draw_lines`, `canvas::paint`; egui
 tessellates it and draws it on the card where there is one), an elevation's hidden-line picture under its lines as a section's

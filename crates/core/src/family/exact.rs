@@ -352,19 +352,24 @@ impl Edge {
 }
 
 /// `l` reversed: the same sides, the other way round.
-fn reversed(l: &Loop) -> Loop {
+pub(super) fn reversed(l: &Loop) -> Loop {
     let n = l.len();
     (0..n).rev().map(|i| Edge { start: l[(i + 1) % n].start, mid: l[i].mid }).collect()
 }
 
 /// `l` as a polyline, its arcs within [`SAG`]: what containment is checked on.
 fn drawn(l: &Loop) -> Vec<P2> {
+    flattened(l, SAG)
+}
+
+/// `l` as a polyline, its arcs within `sag` mm, their corners on them: what a drawing draws it with.
+pub(crate) fn flattened(l: &Loop, sag: f64) -> Vec<P2> {
     let mut out = Vec::new();
     for (i, e) in l.iter().enumerate() {
         out.push(e.start);
         let end = l[(i + 1) % l.len()].start;
         if let Some((c, r, a0, sweep)) = e.arc(end) {
-            let step = if r > SAG { 2.0 * (1.0 - SAG / r).acos() } else { PI };
+            let step = if r > sag { 2.0 * (1.0 - sag / r).acos() } else { PI };
             let k = ((sweep.abs() / step).ceil() as usize).clamp(1, 4096);
             out.extend((1..k).map(|j| a0 + sweep * j as f64 / k as f64).map(|t| c + P2(t.cos(), t.sin()) * r));
         }
