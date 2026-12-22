@@ -910,8 +910,14 @@ undo snapshot: the command's label and the elements it made and took away, by ca
 or Delete Door (else the label). A click runs `undo` or `redo` with `count`.
 
 Several projects and family documents can be open at once, in any order: `projects.rs` keeps each background project's session, view tabs, selection, undo history and autosave as an `OpenProject`, all sharing the window's one row of view tabs (`BimApp::tabs`, each tab remembering its owning project or family; a new, opened or sample project adds its tab rather than replacing the one in front, and family documents stay open across switches). A family's Load into Project asks which open project takes it when several are open. The row is always a single line: when tabs don't fit, a `•••` tab at the end lists the hidden tabs by name. Right-clicking a tab offers the Group Tabs checkbox: grouped, a project's tabs sit next to each other (reordered when grouping turns on) and new tabs open within their project's group; ungrouped, new tabs open last. In the floating layout each group is its own little card; in the compact layout groups are separated by a wider gap. Settings > User Interface > Tabs (`tabcolors.rs`) has the Enable colored tabs switch, the Group Tabs checkbox (also on a tab's right-click menu) and Tab Colors…, which opens the properties window of up to ten colours (Tab 1 Color, Tab 2 Color, …), each with its own switch; while on, the tabs of open projects and families are tinted in opening order with the colours turned on, and the choice is kept in `settings.json`. An untouched blank first project gives way to the first project opened or started, and closing a project's last tab closes the project (the last one goes back to the start page). Tabs. Ribbon and view tabs are pills (`tab_button_with`): the open one in the accent's soft tint, a contextual one solid green
-when open and tinted green when not. A view's × is part of its tab (`tab_button_with`'s `room`). The ribbon's tab row scrolls
-sideways with the wheel in a window too narrow for it.
+when open and tinted green when not. A view's × is part of its tab (`tab_button_with`'s `room`). The ribbon's tab row stays one
+line: when the tabs do not fit, chevrons at the row's edges scroll it by one tab (`‹`/`›`, from the left edge and before the
+fold button, inactive at the end they point to), a `•••` button before the fold button lists the tabs not wholly in view in row
+order, and the wheel over the row scrolls sideways (vertical wheel right/left, Shift+wheel and horizontal trackpads as they
+come, consumed so the view below stays put). The active tab is scrolled minimally into view on any choice, shortcut,
+contextual tab, plugin tab or resize, and a tab reached with Tab/Shift+Tab is brought into view and activated with Enter/Space.
+When every tab fits, there are no chevrons, no `•••`, no extra gap and no scroll offset; its position is ephemeral window state,
+never kept in settings or the project.
 
 The look. `style.rs` holds the tokens: the palettes, light and dark, with a dark app bar; the
 card frame (`style::card`: 8 px corners, a hairline border and a soft shadow, standing `GAP` off the edges it's told to); IBM Plex Sans
@@ -969,8 +975,9 @@ macOS keeps its own.
 
 The least a window can be is `window::MIN_SIZE`, 900 by 560 points (`main` gives it as the window's minimum), and nothing runs under, over or
 past anything else there (`tests/smallest.rs`, in the window's real geometry): the app bar's title sits between the quick access and the
-caption buttons, in the window's middle if it fits there and cut short with an ellipsis if not; the ribbon's tab row scrolls, and a tab just
-picked (a contextual tab comes last of all) is scrolled into view; the Options Bar wraps to a second line, and a view's navigation bar
+caption buttons, in the window's middle if it fits there and cut short with an ellipsis if not; the ribbon's tab row scrolls with
+its overflow chevrons, hidden-tabs `•••` menu and wheel, the fold button stays in reach at its right, and a tab just picked (a
+contextual tab comes last of all) is scrolled minimally into view; the Options Bar wraps to a second line, and a view's navigation bar
 steps under it where a drop-down (which doesn't wrap) still reaches over it (`BimApp::nav_corner`); and a stack of palettes standing over another leaves it `dock::LAST_MIN`, so its last card never runs under the status bar,
 even when the window was brought down from a taller one. Nothing is fitted to a size below that: the window is asked not to go there.
 
