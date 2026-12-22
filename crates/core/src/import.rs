@@ -1360,15 +1360,25 @@ impl<'a> Reader<'a> {
                     prism(out, ring.collect(), along);
                 }
             }
-            // What a clipping cuts away doesn't change what the element is.
+            // A union is both; a difference its first less its second, where both are closed solids the cut can take
+            // (`shapes::cut`); else, and for an intersection, its first: what a clipping cuts away doesn't change what the
+            // element is.
             "IFCBOOLEANCLIPPINGRESULT" | "IFCBOOLEANRESULT" => {
-                if let Some(first) = reference(a(1)) {
-                    self.faces(first, depth + 1, out);
+                let mut first = Vec::new();
+                if let Some(id) = reference(a(1)) {
+                    self.faces(id, depth + 1, &mut first);
                 }
-                if enumeration(a(0)) == Some("UNION")
-                    && let Some(second) = reference(a(2))
+                let op = enumeration(a(0));
+                let mut second = Vec::new();
+                if matches!(op, Some("UNION" | "DIFFERENCE"))
+                    && let Some(id) = reference(a(2))
                 {
-                    self.faces(second, depth + 1, out);
+                    self.faces(id, depth + 1, &mut second);
+                }
+                match op {
+                    Some("UNION") => out.extend(first.into_iter().chain(second)),
+                    Some("DIFFERENCE") if !second.is_empty() => out.extend(shapes::cut(&first, &second).unwrap_or(first)),
+                    _ => out.extend(first),
                 }
             }
             "IFCFACETEDBREP" | "IFCFACETEDBREPWITHVOIDS" | "IFCCSGSOLID" => {

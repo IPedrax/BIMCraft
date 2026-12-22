@@ -47,11 +47,15 @@ difference then held by an `IfcCsgSolid`. A component falls back to face sets wh
 a Swept Blend, Model by Code, a mesh, a nested family's or an adaptive family's, is cut by one of those, or has a profile
 the solver's loops don't map back onto its lines; and when any copy of its family type is mirrored: the import knows a
 mirrored copy of a type by its triangles, mirrored, to the bit, which the triangles it makes of an exact solid on a
-mirrored plane miss in their last bits, so every copy of such a type is written as face sets and comes back one type. Doors, windows, curtain panels and openings are written as before. IFC2x3 is written as
-before. `ifc::exact::faceted` runs an export with face sets only, which the tests compare against.
+mirrored plane miss in their last bits, so every copy of such a type is written as face sets and comes back one type.
+Doors, windows, curtain panels and openings are written as before. IFC2x3 is written as before. `ifc::exact::faceted`
+runs an export with face sets only, which the tests compare against.
 
-The import reads these solids back (an extrusion's arcs as arcs), but keeps only the first operand of a difference.
+The import reads these solids back (an extrusion's arcs as arcs) and cuts a difference's second operand from its first
+(`import/shapes.rs`, `cut`) where both are closed solids within what `csg` cuts; else it keeps the first, as it does for a
+clipping.
 
+## Terrain
 
 A toposolid and a toposurface are written as `IfcGeographicElement` with `PredefinedType` `.TERRAIN.` and the object
 type `TERRAIN` (`ifc::TERRAIN`): a toposolid a closed `IfcFacetedBrep` in its level's storey, a toposurface an open
