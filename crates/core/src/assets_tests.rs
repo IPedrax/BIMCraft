@@ -240,3 +240,47 @@ fn an_asset_is_deleted_unless_something_uses_it() {
     run(&mut s, "undo", json!({}));
     assert!(s.model.line_patterns.contains_key("Fence"), "undo brings them back");
 }
+
+#[test]
+fn assets_brief_omits_used_by_and_surfaces_material_physical_properties() {
+    let mut s = Session::new();
+    run(&mut s, "material", json!({"name": "Structural Concrete", "color": [180, 180, 180], "density": 2500.0}));
+    run(&mut s, "material", json!({"name": "Gypsum Board", "color": [230, 230, 230], "mass_per_m2": 10.5}));
+    run(&mut s, "material", json!({"name": "Plain Finish", "color": [200, 200, 200]}));
+    // Attach a custom parameter (e.g. structural grade) to Structural Concrete.
+    if let Some(m) = std::sync::Arc::make_mut(&mut s.model).materials.get_mut("Structural Concrete") {
+        m.parameters.insert("grade".into(), json!("C30/37"));
+    }
+
+    // Brief mode omits `used_by` while keeping `uses` and surfacing non-zero physical properties + parameters.
+    let brief = run(&mut s, "assets", json!({"kind": "materials", "brief": true}));
+    let rows = brief["materials"].as_array().unwrap();
+    let conc = rows.iter().find(|r| r["name"] == "Structural Concrete").unwrap();
+    assert!(conc.get("used_by").is_none(), "brief mode must omit used_by: {conc}");
+    assert_eq!(conc["uses"], 0);
+    assert_eq!(conc["density"], 2500.0);
+    assert!(conc.get("mass_per_m2").is_none(), "zero mass_per_m2 should be omitted: {conc}");
+    assert_eq!(conc["parameters"]["grade"], "C30/37");
+
+    let gyp = rows.iter().find(|r| r["name"] == "Gypsum Board").unwrap();
+    assert!(gyp.get("used_by").is_none());
+    assert!(gyp.get("density").is_none());
+    assert_eq!(gyp["mass_per_m2"], 10.5);
+    assert!(gyp.get("parameters").is_none());
+
+    let plain = rows.iter().find(|r| r["name"] == "Plain Finish").unwrap();
+    assert!(plain.get("density").is_none());
+    assert!(plain.get("mass_per_m2").is_none());
+    assert!(plain.get("parameters").is_none());
+
+    // Default (brief: false) preserves `used_by` and also surfaces physical properties.
+    let full = run(&mut s, "assets", json!({"kind": "materials"}));
+    let full_conc = full["materials"].as_array().unwrap().iter().find(|r| r["name"] == "Structural Concrete").unwrap();
+    assert!(full_conc["used_by"].is_array(), "full mode must include used_by: {full_conc}");
+    assert_eq!(full_conc["density"], 2500.0);
+    assert_eq!(full_conc["parameters"]["grade"], "C30/37");
+
+    // Unknown parameters are rejected cleanly.
+    let err = s.execute("assets", &json!({"kind": "materials", "bogus": true})).unwrap_err();
+    assert!(err.contains("bogus"), "{err}");
+}
