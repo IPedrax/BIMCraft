@@ -24,7 +24,34 @@ The command-level save/open regressions are `crates/core/tests/ifc_grids.rs`. CI
 axes in `ci/ifc-coverage.txt`, a lone-axis annotation and an all-parallel grid with IfcOpenShell 0.8.5 and EXPRESS rules,
 then builds every represented product's shape (`ci/validate_ifc.py`). This adds no native file fields or migration.
 
-## Terrain
+## Family forms from their recipe
+
+IFC4 and IFC4.3 write a component's forms from their recipe where every piece of it has an exact solid
+(`family::exact`, `ifc/exact.rs`), and as closed face sets otherwise, as before. `ExactKernel` builds the triangles exactly
+as `MeshKernel` does (bit for bit) and carries beside each piece:
+
+- an Extrusion as an `IfcExtrudedAreaSolid`, a Revolve as an `IfcRevolvedAreaSolid` (its axis an `IfcAxis1Placement` in
+  the profile's plane, its angle in radians, its placement the sketch plane turned to its `from`);
+- a profile of lines, arcs and circles as an `IfcArbitraryClosedProfileDef` (an `IfcArbitraryProfileDefWithVoids` with
+  holes): a loop of lines an `IfcPolyline`, one with arcs an `IfcCompositeCurve` of polylines and `IfcTrimmedCurve`s on an
+  `IfcCircle`, trimmed by parameter, a clockwise arc with `SenseAgreement` false, a whole circle two halves. The arcs are
+  found again from the loops the sketch solver returns: each chord is matched to the sketch line it was cut from, and the
+  chords of one arc are joined back into it;
+- a void through an extrusion along it (both ends at or past its caps, its loop inside the outline and clear of it and of
+  the other holes by more than `TOL`) as a hole of the profile; any other cut by an exact form (a void part way or at an
+  angle, a revolved void, Cut Geometry, Join) as an `IfcBooleanResult` `.DIFFERENCE.`, in the order the build cuts. A cut
+  that takes nothing away from the triangles is left out.
+
+The body's representation type is `SweptSolid` when nothing is cut, `CSG` when every solid is, else `SolidModel`, each
+difference then held by an `IfcCsgSolid`. A component falls back to face sets when any of its pieces is a Blend, a Sweep,
+a Swept Blend, Model by Code, a mesh, a nested family's or an adaptive family's, is cut by one of those, or has a profile
+the solver's loops don't map back onto its lines; and when any copy of its family type is mirrored: the import knows a
+mirrored copy of a type by its triangles, mirrored, to the bit, which the triangles it makes of an exact solid on a
+mirrored plane miss in their last bits, so every copy of such a type is written as face sets and comes back one type. Doors, windows, curtain panels and openings are written as before. IFC2x3 is written as
+before. `ifc::exact::faceted` runs an export with face sets only, which the tests compare against.
+
+The import reads these solids back (an extrusion's arcs as arcs), but keeps only the first operand of a difference.
+
 
 A toposolid and a toposurface are written as `IfcGeographicElement` with `PredefinedType` `.TERRAIN.` and the object
 type `TERRAIN` (`ifc::TERRAIN`): a toposolid a closed `IfcFacetedBrep` in its level's storey, a toposurface an open

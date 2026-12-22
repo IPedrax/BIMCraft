@@ -16,7 +16,8 @@ cuts when the line's plane crosses its box, as it does a round run's. The
 3D view takes a form's triangles that share an edge and turn under 20° there as one curved surface, so a curve draws no
 edge between its facets (`view3d::facets`) and shades smoothly across them, each corner lit by the angle-weighted mean of
 its own surface's normals there, so a crease keeps its step (`corner_normals`); IFC writes each form as a closed face set,
-triangles turned out, and reads one family per family name the file gives.
+triangles turned out (IFC4 and IFC4.3 write a component's extrusions and revolves exactly from their recipe, see
+[IFC exchange](ifc-exchange.md#family-forms-from-their-recipe)), and reads one family per family name the file gives.
 
 A form is swept, or with an `axis` turned about it (`family::revolve`: `from` to `to` degrees, 32 steps to a turn, the profile to
 one side of the axis); a `void` cuts the solid forms listed before it by default (`csg::subtract`: convex polygons in binary space

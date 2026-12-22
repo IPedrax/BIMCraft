@@ -119,3 +119,8 @@ type {"category":"roof","name":"2x10 Framed","layers":[{"function":"substrate","
 @rafted = roof {"boundary":[[0,40000],[8000,40000],[8000,46000],[0,46000]],"gables":[1,3],"slope":30,"type":"2x10 Framed","level":100000,"offset":2400,"overhang":0,"openings":[[[1000,41000],[2000,41000],[2000,42200],[1000,42200]]]}
 beam {"points":[[0,41500],[8000,41500]],"type":"3-2x10","level":100000,"offset":3266.03}
 frame {"id":"@rafted"}
+# A family's forms written exactly in IFC4: a slot with round ends swept up, a hole right through it (a hole in its profile),
+# a void part way (a difference), and a ring turned about an axis; once as drawn and once mirrored (as triangles).
+family {"name": "Exact Panel", "category": "generic", "parameters": [{"name": "H", "value": 300}], "types": {"A": {}}, "forms": [{"sketch": [{"start": [0, -100], "end": [400, -100]}, {"start": [400, -100], "end": [400, 100], "turn": 180}, {"start": [400, 100], "end": [0, 100]}, {"start": [0, 100], "end": [0, -100], "turn": 180}], "from": 0, "to": "H", "material": "Timber"}, {"sketch": [{"centre": [100, 0], "radius": 40}], "from": -10, "to": "H + 10", "void": true}, {"sketch": [{"centre": [300, 0], "radius": 40}], "from": 10, "to": "H + 10", "void": true}, {"sketch": [{"start": [500, 0], "end": [600, 0]}, {"start": [600, 0], "end": [600, 200], "turn": 40}, {"start": [600, 200], "end": [500, 200]}, {"start": [500, 200], "end": [500, 0]}, {"start": [450, 0], "end": [450, 1], "axis": true}], "from": 30, "to": 300}]}
+component {"family": "Exact Panel", "at": [90000, 0], "angle": 30}
+component {"family": "Exact Panel", "at": [92000, 0], "mirrored": true}
