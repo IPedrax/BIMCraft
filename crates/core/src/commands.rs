@@ -2901,7 +2901,7 @@ pub static ALL: &[Command] = &[
         "material",
         ui_msg!("Materials"),
         &[],
-        "{name, color?: \"#rrggbb\" | [r, g, b], transparency?: 0-100, cut?, cut_color?, cut_background?, cut_background_color?, surface?, \
+        "{name, color?: \"#rrggbb\" | [r, g, b], transparency?: 0-100, density?: 0-30000 | null, mass_per_m2?: 0-1000 | null, grade?: text | null, cut?, cut_color?, cut_background?, cut_background_color?, surface?, \
          surface_color?, surface_background?, surface_background_color?, texture?: {kind?, size?: [w, h], angle?, offset?: [x, y], path?, \
          image?} | null, cut_image?: {size?, angle?, offset?, path?, image?} | null, surface_image?: (the same) | null, \
          parameters?: {name: value | null}, rename?, duplicate?: new name, delete?: true} a material of the project's \
@@ -5869,16 +5869,41 @@ fn runs(extra: &mut Map<String, Value>, l: &stairs::Layout) {
     extra.insert("runs".into(), json!(runs));
 }
 
-/// A planar element's areas and volume as agents read them: `area_m2` (net), `openings_area_m2`,
-/// `plan_area_m2` where it has a plan, and `volume_m3` (net).
+/// A planar element's areas, volume, and self-weight as agents read them: `area_m2` (net), `openings_area_m2`,
+/// `plan_area_m2` where it has a plan, `volume_m3` (net), and `weight_kg` when its type's layers carry densities.
 fn planar_quantities(m: &Model, id: Id, extra: &mut Map<String, Value>) {
     let Some(q) = m.quantities(id) else { return };
+    let area_m2 = q.areas.net / 1e6;
     extra.insert("area_m2".into(), json!(m2(q.areas.net)));
     extra.insert("openings_area_m2".into(), json!(m2(q.areas.openings)));
     if let Some(plan) = q.plan {
         extra.insert("plan_area_m2".into(), json!(m2(plan)));
     }
     extra.insert("volume_m3".into(), json!((q.volume / 1e6).round() / 1e3));
+    let layers = m.elements.get(id).and_then(|e| match e {
+        Element::Wall(w) => m.types.wall.get(&w.type_name).map(|t| t.layers.as_slice()),
+        Element::Floor(f) => m.types.floor.get(&f.type_name).map(|t| t.layers.as_slice()),
+        Element::Roof(r) => m.types.roof.get(&r.type_name).map(|t| t.layers.as_slice()),
+        Element::Ceiling(c) => m.types.ceiling.get(&c.type_name).map(|t| t.layers.as_slice()),
+        _ => None,
+    });
+    if let Some(layers) = layers {
+        let mut total_kg = 0.0;
+        let mut weighed = false;
+        for layer in layers {
+            let Some(mat) = m.materials.get(&layer.material) else { continue };
+            if mat.mass_per_m2 > 0.0 {
+                total_kg += area_m2 * mat.mass_per_m2;
+                weighed = true;
+            } else if mat.density > 0.0 {
+                total_kg += area_m2 * (layer.thickness / 1000.0) * mat.density;
+                weighed = true;
+            }
+        }
+        if weighed {
+            extra.insert("weight_kg".into(), json!(hundredth(total_kg)));
+        }
+    }
 }
 
 pub(crate) fn hundredth(x: f64) -> f64 {
@@ -6663,9 +6688,16 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
                 extra.insert("length".into(), json!(hundredth(g.length())));
                 extra.insert("axis".into(), json!([g.a, g.b].map(|p| p.map(hundredth))));
                 if let Some(pr) = &t.profile {
-                    // shortcut: a beam of no material is weighed as steel too, until materials carry a density.
-                    let steel = t.material.is_empty() || t.material == m.language.word("Metal");
-                    steel_take_off(&mut extra, pr, (t.width, t.depth), g.length(), steel);
+                    let mat_density = m.materials.get(&t.material).map(|mat| mat.density).filter(|&d| d > 0.0);
+                    let density = mat_density.or_else(|| {
+                        (t.material.is_empty() || t.material == m.language.word("Metal")).then_some(crate::profiles::STEEL_DENSITY)
+                    });
+                    profile_take_off(&mut extra, pr, (t.width, t.depth), g.length(), density);
+                } else if let Some(mat) = m.materials.get(&t.material).filter(|mat| mat.density > 0.0) {
+                    let area = if t.round { std::f64::consts::PI * (t.width / 2.0).powi(2) } else { t.width * t.depth };
+                    let per_metre = area * 1e-6 * mat.density;
+                    extra.insert("weight_kg_m".into(), json!(hundredth(per_metre)));
+                    extra.insert("weight_kg".into(), json!(hundredth(per_metre * g.length() / 1000.0)));
                 }
             }
         }
@@ -21338,7 +21370,13 @@ pub(crate) fn chain(s: &mut Session, p: &Value, category: &str) -> R {
 
 /// A profiled member's take-off for its JSON (and so its schedule): its section's name, its area (cm²) and, when it is
 /// `steel`, its weight per metre (kg/m) and its weight (kg) over `length` mm.
-fn steel_take_off(extra: &mut Map<String, Value>, p: &crate::model::Profile, (width, depth): (f64, f64), length: f64, steel: bool) {
+fn profile_take_off(
+    extra: &mut Map<String, Value>,
+    p: &crate::model::Profile,
+    (width, depth): (f64, f64),
+    length: f64,
+    density: Option<f64>,
+) {
     let name = if p.name.is_empty() {
         let size = |x: f64| format!("{}", hundredth(x));
         format!("{} {} x {}", p.shape.word(), size(depth), size(width))
@@ -21346,13 +21384,17 @@ fn steel_take_off(extra: &mut Map<String, Value>, p: &crate::model::Profile, (wi
         p.name.clone()
     };
     let area = p.area(width, depth);
-    let per_metre = area * 1e-6 * crate::profiles::STEEL_DENSITY;
     extra.insert("profile".into(), json!(name));
     extra.insert("section_area_cm2".into(), json!(hundredth(area / 100.0)));
-    if steel {
+    if let Some(density) = density.filter(|&d| d > 0.0) {
+        let per_metre = area * 1e-6 * density;
         extra.insert("weight_kg_m".into(), json!(hundredth(per_metre)));
         extra.insert("weight_kg".into(), json!(hundredth(per_metre * length / 1000.0)));
     }
+}
+
+fn steel_take_off(extra: &mut Map<String, Value>, p: &crate::model::Profile, (width, depth): (f64, f64), length: f64, steel: bool) {
+    profile_take_off(extra, p, (width, depth), length, steel.then_some(crate::profiles::STEEL_DENSITY));
 }
 
 /// A structural column's or a beam's `type` that the project hasn't got and the catalogue has (`IPE 300`): made, under the
@@ -24057,6 +24099,7 @@ fn material(s: &mut Session, p: &Value) -> R {
             "transparency",
             "density",
             "mass_per_m2",
+            "grade",
             "cut",
             "cut_color",
             "cut_background",
@@ -24141,12 +24184,31 @@ fn material(s: &mut Session, p: &Value) -> R {
     for (key, slot, max) in
         [("density", &mut mat.density, crate::takeoff::MAX_DENSITY), ("mass_per_m2", &mut mat.mass_per_m2, crate::takeoff::MAX_MASS_PER_M2)]
     {
-        if let Some(v) = p.get(key).filter(|v| !v.is_null()) {
-            *slot = v
-                .as_f64()
-                .filter(|x| x.is_finite() && (0.0..=max).contains(x))
-                .ok_or_else(|| bad(c, format!("`{key}` is a number from 0 to {max}, not {v}")))?;
+        match p.get(key) {
+            None => {}
+            Some(Value::Null) => *slot = 0.0,
+            Some(v) => {
+                *slot = v
+                    .as_f64()
+                    .filter(|x| x.is_finite() && (0.0..=max).contains(x))
+                    .ok_or_else(|| bad(c, format!("`{key}` is a number from 0 to {max}, not {v}")))?;
+            }
         }
+    }
+    match p.get("grade") {
+        None => {}
+        Some(Value::Null) => mat.grade = None,
+        Some(Value::String(g)) => {
+            let g = g.trim();
+            if g.is_empty() {
+                mat.grade = None;
+            } else if g.chars().count() > crate::model::MAX_TEXT {
+                return Err(bad(c, format!("`grade` is longer than {} characters", crate::model::MAX_TEXT)));
+            } else {
+                mat.grade = Some(g.to_string());
+            }
+        }
+        Some(v) => return Err(bad(c, format!("`grade` is text or null, not {v}"))),
     }
     // A pattern drawn in code by its name, or one of the project's fill patterns.
     for (key, slot, fill) in [("cut", &mut mat.cut, &mut mat.cut_pattern), ("surface", &mut mat.surface, &mut mat.surface_pattern)] {
