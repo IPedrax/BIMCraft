@@ -143,6 +143,7 @@ icon_names! {
     Diameter,
     ArcLength,
     Crop,
+    AnnotationCrop,
     Units,
     Line,
     ReferenceLine,
@@ -1365,6 +1366,13 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
         Icon::Crop => {
             g.line(&[(7.0, 3.0), (7.0, 17.0), (21.0, 17.0)]);
             g.line(&[(3.0, 7.0), (17.0, 7.0), (17.0, 21.0)]);
+        }
+        Icon::AnnotationCrop => {
+            // The crop's two corners, and a letter with room round it between them.
+            g.line(&[(4.0, 9.0), (4.0, 4.0), (9.0, 4.0)]);
+            g.line(&[(20.0, 15.0), (20.0, 20.0), (15.0, 20.0)]);
+            g.line(&[(8.0, 17.0), (12.0, 7.0), (16.0, 17.0)]);
+            g.line(&[(9.6, 13.0), (14.4, 13.0)]);
         }
         Icon::Units => {
             // A rectangular unit rule with alternating graduations.

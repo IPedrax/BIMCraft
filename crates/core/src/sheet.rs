@@ -94,6 +94,46 @@ fn framing_in(m: &Model, work: &Work, view: impl Key, scale: f64) -> Option<View
     Some(View { angle, scale: k, cx: c.0, cy: c.1, width: side(hi.0 - lo.0), height: side(hi.1 - lo.1) })
 }
 
+/// How far past its frame, mm of paper, view `view` at 1 : `scale` runs on each side (left, bottom, right, top) where its
+/// annotation crop is on: what its margins take past the room the frame leaves round the crop region.
+fn past_frame(m: &Model, view: impl Key, scale: f64) -> [f64; 4] {
+    let view = m.guid(view);
+    let (Some(a), Some(_)) = (crate::annotation_crop::of(m, view).filter(|a| a.on), crate::annotation_crop::region(m, view)) else {
+        return [0.0; 4];
+    };
+    // A section's frame leaves room for its datums over and under its crop region.
+    let datums = if m.section_geometry(view).is_some() { render::GRID_PAST / scale } else { 0.0 };
+    let [left, bottom, right, top] = a.margins().map(|v| v * graphics::scale_of(m, view) / scale);
+    [left - ROOM, bottom - ROOM - datums, right - ROOM, top - ROOM - datums].map(|v| v.max(0.0))
+}
+
+/// [`past_frame`] of the margins something stands in: the paper round its frame the view takes. An empty margin takes none, so
+/// it neither keeps a view off a sheet it fits nor moves its title.
+fn past_used(m: &Model, view: impl Key, scale: f64) -> [f64; 4] {
+    let view = m.guid(view);
+    let past = past_frame(m, view, scale);
+    if past == [0.0; 4] {
+        return past;
+    }
+    let used = crate::annotation_crop::used(m, view);
+    std::array::from_fn(|k| if used[k] { past[k] } else { 0.0 })
+}
+
+/// [`framing`] of a view on paper of its own, which has nothing round it for its annotation to run onto: grown by what its
+/// annotation crop keeps past its frame.
+pub(crate) fn framing_alone(m: &Model, view: impl Key, scale: f64) -> Option<View> {
+    let view = m.guid(view);
+    let v = framing(m, view, scale)?;
+    let [left, bottom, right, top] = past_frame(m, view, scale).map(|x| x * DENSITY);
+    if [left, bottom, right, top] == [0.0; 4] {
+        return Some(v);
+    }
+    let middle = v.px(P2(v.cx, v.cy));
+    let c = v.mm((middle.0 + ((right - left) / 2.0) as f32, middle.1 + ((bottom - top) / 2.0) as f32));
+    let side = |now: u32, more: f64| (f64::from(now) + more).ceil().clamp(1.0, f64::from(u32::MAX)) as u32;
+    Some(View { cx: c.0, cy: c.1, width: side(v.width, left + right), height: side(v.height, bottom + top), ..v })
+}
+
 /// `p` turned `angle` degrees counter-clockwise about the origin.
 fn turn(p: P2, angle: f64) -> P2 {
     let (sin, cos) = angle.to_radians().sin_cos();
@@ -194,15 +234,16 @@ pub fn frame(m: &Model, id: impl Key) -> Option<(View, (f32, f32))> {
 }
 
 /// Viewport `id`'s four corners on its paper, mm, turned about its `at` as it is: top left, top right,
-/// bottom right, bottom left of the plain frame. None when it isn't a viewport or its view can't be framed.
+/// bottom right, bottom left of the plain frame, with the annotation its margins keep past it. None when it isn't a viewport or its view can't be framed.
 pub fn corners(m: &Model, id: impl Key) -> Option<[P2; 4]> {
     let Some(Element::Viewport(vp)) = m.elements.get(id) else { return None };
     let P2(w, h) = size(m, vp.view, vp.scale)?;
     let (sin, cos) = crate::render::sin_cos_degrees(vp.angle);
     let (sin, cos) = (f64::from(sin), f64::from(cos));
     let at = |(x, y): (f64, f64)| P2(vp.at.0 + x * cos - y * sin, vp.at.1 + x * sin + y * cos);
-    let (w, h) = (w / 2.0, h / 2.0);
-    Some([at((-w, h)), at((w, h)), at((w, -h)), at((-w, -h))])
+    let [left, bottom, right, top] = past_used(m, vp.view, vp.scale);
+    let (west, south, east, north) = (-w / 2.0 - left, -h / 2.0 - bottom, w / 2.0 + right, h / 2.0 + top);
+    Some([at((west, north)), at((east, north)), at((east, south)), at((west, south))])
 }
 
 /// [`frame`], a section's of `work`.
@@ -318,6 +359,7 @@ fn title_parameter_list(m: &Model, view: impl Key, scale: f64, angle: f64, detai
             push("Computation Height", m.field(l.computation_height));
             push("Crop View", title_yes_no(m, l.crop.is_some()));
             push("Crop Region Visible", title_yes_no(m, l.crop_visible));
+            push("Annotation Crop", title_yes_no(m, crate::annotation_crop::of(m, view).is_some_and(|a| a.on)));
         }
         Element::PlanView(p) => {
             let level = m.elements.id(p.level).and_then(|id| match m.elements.get(id) {
@@ -332,6 +374,7 @@ fn title_parameter_list(m: &Model, view: impl Key, scale: f64, angle: f64, detai
             }
             push("Crop View", title_yes_no(m, p.crop.is_some()));
             push("Crop Region Visible", title_yes_no(m, p.crop_visible));
+            push("Annotation Crop", title_yes_no(m, crate::annotation_crop::of(m, view).is_some_and(|a| a.on)));
             push("Section Box", title_yes_no(m, p.section_box));
         }
         Element::Section(s) => {
@@ -346,6 +389,7 @@ fn title_parameter_list(m: &Model, view: impl Key, scale: f64, angle: f64, detai
             push("Far Clip Offset", s.depth.map_or_else(|| m.language.word("No Clip").to_string(), |x| m.field(x)));
             push("Crop View", title_yes_no(m, s.crop.is_some()));
             push("Crop Region Visible", title_yes_no(m, s.crop_visible));
+            push("Annotation Crop", title_yes_no(m, crate::annotation_crop::of(m, view).is_some_and(|a| a.on)));
         }
         Element::Elevation(s) => {
             if let Some(n) = s.number.as_ref().filter(|n| !n.trim().is_empty()) {
@@ -359,6 +403,7 @@ fn title_parameter_list(m: &Model, view: impl Key, scale: f64, angle: f64, detai
             push("Far Clip Offset", s.depth.map_or_else(|| m.language.word("No Clip").to_string(), |x| m.field(x)));
             push("Crop View", title_yes_no(m, s.crop.is_some()));
             push("Crop Region Visible", title_yes_no(m, s.crop_visible));
+            push("Annotation Crop", title_yes_no(m, crate::annotation_crop::of(m, view).is_some_and(|a| a.on)));
         }
         Element::DetailView(d) => {
             if !d.number.trim().is_empty() {
@@ -489,7 +534,9 @@ fn title_plan(
     let (s, c) = (f64::from(s).abs(), f64::from(c).abs());
     let (across, up) = (w / 2.0 * c + h / 2.0 * s, w / 2.0 * s + h / 2.0 * c);
     let left = at.0 - across;
-    let bottom = at.1 - up;
+    // Under the annotation that runs past the frame on the side that lies at the bottom.
+    let past = past_used(m, view, scale);
+    let bottom = at.1 + turned_box(P2(w, h), past, angle)[1].min(-up);
     let x = left + style.margin + style.offset.0;
     let y0 = bottom + style.offset.1;
     let name = title_text_resolved(m, view, scale, angle, detail_number, &style.text);
@@ -566,15 +613,26 @@ pub fn title_bounds(m: &Model, viewport: impl Key) -> Option<[P2; 2]> {
     title_plan(m, vp.view, vp.scale, vp.angle, vp.at, vp.detail_number, &TitleStyle::of(vp)).map(|p| p.bounds)
 }
 
-/// The complete view and title on paper: left, bottom, right and top relative to the view's centre. `angle` is the
+/// The box round a frame `size` across and up with `past` of it on each side (left, bottom, right, top), all turned `angle`
+/// degrees about the frame's middle: left, bottom, right and top from there.
+fn turned_box(size: P2, past: [f64; 4], angle: f64) -> [f64; 4] {
+    let [left, bottom, right, top] = past;
+    let (x, y) = ([-size.0 / 2.0 - left, size.0 / 2.0 + right], [-size.1 / 2.0 - bottom, size.1 / 2.0 + top]);
+    let (sin, cos) = crate::render::sin_cos_degrees(angle);
+    let (sin, cos) = (f64::from(sin), f64::from(cos));
+    let mut b = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+    for (x, y) in [(x[0], y[0]), (x[1], y[0]), (x[1], y[1]), (x[0], y[1])] {
+        let (px, py) = (x * cos - y * sin, x * sin + y * cos);
+        b = [b[0].min(px), b[1].min(py), b[2].max(px), b[3].max(py)];
+    }
+    b
+}
+
+/// The complete view, the annotation its margins keep past its frame and its title on paper: left, bottom, right and top relative to the view's centre. `angle` is the
 /// viewport's turn, counter-clockwise about its centre; `title` is how its title is set.
 fn footprint(m: &Model, view: impl Key, scale: f64, angle: f64, detail_number: Option<u64>, title: &TitleStyle) -> Option<[f64; 4]> {
     let P2(w, h) = size(m, view, scale)?;
-    let (s, c) = crate::render::sin_cos_degrees(angle);
-    let (s, c) = (f64::from(s).abs(), f64::from(c).abs());
-    let (w2, h2) = (w / 2.0, h / 2.0);
-    let (across, up) = (w2 * c + h2 * s, w2 * s + h2 * c);
-    let mut b = [-across, -up, across, up];
+    let mut b = turned_box(P2(w, h), past_used(m, view, scale), angle);
     if let Some(plan) = title_plan(m, view, scale, angle, P2(0.0, 0.0), detail_number, title) {
         b = [b[0].min(plan.bounds[0].0), b[1].min(plan.bounds[0].1), b[2].max(plan.bounds[1].0), b[3].max(plan.bounds[1].1)];
     }
@@ -1896,7 +1954,7 @@ fn view_into(
 /// what it shows and its pictures; no title. None when it is no view a sheet holds, or one with nothing to frame.
 pub fn draw_view(m: &Model, id: impl Key, scale: f64) -> Option<Drawing> {
     let work = Work::new();
-    let view = framing_in(m, &work, id, scale)?;
+    let view = framing_alone(m, id, scale)?;
     let guid = m.guid(id);
     let (w, h) = (f64::from(view.width), f64::from(view.height));
     let mut d = Drawing::new(View {

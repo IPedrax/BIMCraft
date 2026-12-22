@@ -319,7 +319,8 @@ impl BimApp {
         let Some((view, local)) = self.canvas.navigate(ui, &response, rect, id, fit) else { return };
         // Where the pointer is on the section's drawing, for the others in a Co-Work session.
         self.cowork_seen.pointer = local.map(|q| (id, view.mm(q)));
-        let crop = self.crop_grips(ui, &response, rect, &view, id);
+        let mut crop = self.crop_grips(ui, &response, rect, &view, id);
+        crop.extend(self.annotation_grips(ui, &response, rect, &view, id));
         let callout = self.callout_grips(ui, &response, rect, &view, id);
         let level_ends = self
             .cut

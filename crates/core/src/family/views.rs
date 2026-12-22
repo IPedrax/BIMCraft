@@ -281,6 +281,7 @@ pub fn stage(mut m: Model, family: &Family, values: &BTreeMap<String, Val>, show
             depth: None,
             crop: None,
             crop_visible: true,
+            annotation_crop: None,
             reference: None,
             mark: None,
             graphics: crate::graphics::Graphics::default(),

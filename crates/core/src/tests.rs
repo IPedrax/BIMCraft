@@ -3175,6 +3175,11 @@ fn hostile_params_never_panic_or_break_the_model() {
         ("select_instances", json!({"category":"wall", "type":"Generic - 200mm", "within":[100000]})),
         ("select_instances", json!({"ids":[100000], "within":"invalid"})),
         ("select_instances", json!({"family":[], "type":true})),
+        // Annotation crops, on a plan it crops and one it doesn't, with margins past what a view may have.
+        ("crop", json!({"view": 100000, "region": [[0, 0], [1000, 1000]]})),
+        ("annotation_crop", json!({"view": 100000, "on": true, "margin": 25})),
+        ("annotation_crop", json!({"view": 100000, "left": 1e300, "top": -1, "right": null, "bottom": "x"})),
+        ("modify", json!({"id": 100000, "annotation_crop": {"on": 1, "left": [], "far": 3}})),
         // Elevation label types, with their real keys, and the labels that name them.
         ("spot_elevation_type", json!({"name":"Metres 3", "units":"m", "decimals":3, "symbol":"triangle", "font":"Arial"})),
         ("level_type", json!({"name":"GB/T 50001", "units":"m", "decimals":3, "show_name":true, "symbol":"triangle"})),
