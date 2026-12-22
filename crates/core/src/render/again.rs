@@ -704,4 +704,34 @@ mod tests {
         let (_, kept) = super::super::draw_near_kept(&s.model, level, moved, false, Some(kept));
         assert!(!kept.again);
     }
+
+    /// A framed wall's studs are drawn after every wall's layers: an edit away from the wall keeps them, and one that draws the
+    /// wall again draws them once.
+    #[test]
+    fn framed_walls_keep_their_studs_when_a_plan_is_drawn_again() {
+        let mut s = Session::new();
+        s.script(
+            r#"wall {"points": [[0, 0], [6000, 0], [6000, 4000], [0, 4000]], "closed": true, "type": "Timber Frame - 134mm"}
+            window {"at": [3000, 0]}
+            door {"at": [6000, 2000]}"#,
+        )
+        .unwrap();
+        let walls = of_kind(&s, "wall");
+        for wall in walls {
+            s.execute("frame", &json!({"id": wall, "type": crate::framing::DEFAULT_TYPE})).unwrap();
+        }
+        let level = s.model.levels().into_iter().next().unwrap().0;
+        let view = plan_fit(&s.model, level, 900, 600, false);
+        let studs = |d: &Drawing| d.subs.iter().filter(|s| s.is_some()).count();
+        assert!(studs(&draw_near(&s.model, level, view)) > 0, "the plan draws no studs to lose");
+        let (window, door) = (of_kind(&s, "window")[0], of_kind(&s, "door")[0]);
+        let list = [
+            ("tag", json!({"ids": [window]})),
+            ("tag", json!({"ids": [door]})),
+            ("undo", json!({})),
+            ("text", json!({"at": [3000, 2000], "text": "Kitchen"})),
+            ("move", json!({"ids": [window], "by": [400, 0]})),
+        ];
+        assert!(edits(&mut s, level, view, false, &list) > 0, "every edit drew the whole plan");
+    }
 }
