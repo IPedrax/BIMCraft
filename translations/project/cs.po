@@ -331,7 +331,7 @@ msgstr "Elektroinstalace – napájení"
 
 #: crates/core/src/commands.rs:23167
 #: crates/core/src/commands.rs:23195
-#: crates/core/src/commands.rs:29729
+#: crates/core/src/commands.rs:29730
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Pohled"
@@ -700,7 +700,7 @@ msgid "Membrane"
 msgstr "Hydroizolační fólie"
 
 #: crates/core/src/commands.rs:6735
-#: crates/core/src/commands.rs:27804
+#: crates/core/src/commands.rs:27805
 #: crates/core/src/curtain.rs:319
 #: crates/core/src/family.rs:4636
 #: crates/core/src/model.rs:9890
@@ -1023,7 +1023,7 @@ msgid "Seat Height"
 msgstr "Výška sedáku"
 
 #: crates/core/src/commands.rs:23055
-#: crates/core/src/commands.rs:29728
+#: crates/core/src/commands.rs:29729
 #: crates/core/src/schedule.rs:1491
 #: crates/core/src/schedule.rs:1510
 msgid "Section"

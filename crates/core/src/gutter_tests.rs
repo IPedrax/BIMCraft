@@ -666,3 +666,17 @@ fn a_gutter_travels_with_its_edge_when_its_roof_is_moved_turned_or_mirrored() {
     let pts = on(rect, 3, "mirror", json!({"axis": [[3000, 0], [3000, 1000]]}));
     assert!(pts.iter().all(|q| q[0] >= 6000.0 - 1e-6), "mirrored, the west eave's gutter is on the east: {pts:?}");
 }
+
+#[test]
+fn a_material_renamed_is_renamed_on_the_gutter_types_made_of_it() {
+    let (mut s, id) = hip();
+    run(&mut s, "material", json!({"name": "Concrete", "duplicate": "Zinc"}));
+    run(&mut s, "type", json!({"category": "gutter", "name": "K5", "material": "Zinc"}));
+    run(&mut s, "gutter", json!({"roof": id, "type": "K5"}));
+    run(&mut s, "material", json!({"name": "Zinc", "rename": "Weathered Zinc"}));
+    assert_eq!(s.model.types.gutter["K5"].material, "Weathered Zinc");
+    assert_eq!(s.model.types.gutter["K5 Concrete"].material, "Concrete", "the others kept");
+    // The gutter on the roof is drawn in it, by its new name.
+    let built = crate::gutter::built(&s.model, id);
+    assert!(built.len() == 4 && built.iter().all(|b| b.material == "Weathered Zinc"));
+}
