@@ -268,19 +268,25 @@ impl BimApp {
         self.central = Some(Box::new(Project { copy, folder, author, steps: Vec::new() }));
         // Crash recovery stays local, as for an untitled standalone project.
         self.autosave_document();
-        self.status = Status { text: t("Central model opened. Save publishes your changes.").to_string(), error: false, folders: Vec::new() };
+        self.status =
+            Status { text: t("Central model opened. Save publishes your changes.").to_string(), error: false, folders: Vec::new() };
     }
 
     pub(crate) fn central_file_warning(&mut self) {
         self.status = Status {
             text: t("Use Leave Central in Co-Work before switching projects or saving a separate file.").to_string(),
-            error: true, folders: Vec::new()
+            error: true,
+            folders: Vec::new(),
         };
     }
 
     pub(crate) fn save_central(&mut self) -> bool {
         if self.sketch.is_some() || self.roof_edge_edit.is_some() {
-            self.status = Status { text: t("Finish or cancel the current edit before saving the central model.").to_string(), error: true, folders: Vec::new() };
+            self.status = Status {
+                text: t("Finish or cancel the current edit before saving the central model.").to_string(),
+                error: true,
+                folders: Vec::new(),
+            };
             return false;
         }
         let Some(project) = &mut self.central else { return false };
@@ -352,7 +358,8 @@ impl BimApp {
         }
         self.central = None;
         self.session.read_only = None;
-        self.status = Status { text: t("You left the central model. Save to keep a separate file.").to_string(), error: false, folders: Vec::new() };
+        self.status =
+            Status { text: t("You left the central model. Save to keep a separate file.").to_string(), error: false, folders: Vec::new() };
         true
     }
 

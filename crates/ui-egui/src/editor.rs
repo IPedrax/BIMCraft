@@ -1266,7 +1266,7 @@ impl FamilyEditor {
             .iter()
             .map(|r| bimcraft_core::subcategory::FamilySubcategory { name: r.sub.name.trim().to_string(), ..r.sub.clone() })
             .collect();
-        }
+    }
 
     /// A new detail item's document: a Generic Annotation with Scale with View off, so its millimetres are the model's. A
     /// point-based one has a foot square to draw against, as big as the thing it shows; a line-based one (`line_based`) an
@@ -2350,32 +2350,32 @@ impl BimApp {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.label(t("Category:"));
-                    // A Generic Annotation drawn at the model's size is a detail item, which has two templates of its own, as
-                    // Revit's Detail Item and Detail Item line based: placed by a point or by two.
-                    let templates: Vec<(Template, String)> = CATEGORIES
-                        .into_iter()
-                        .flat_map(|c| {
-                            let details = c.is_annotation().then_some([
-                                (Template::DetailItem { line_based: false }, t("Detail Items").to_string()),
-                                (Template::DetailItem { line_based: true }, t("Detail Item line based").to_string()),
-                            ]);
-                            std::iter::once((Template::Of(c), category_label(c))).chain(details.into_iter().flatten())
-                        })
-                        .collect();
-                    // Two columns, read down the first and then the second, so the whole list shows without scrolling.
-                    let rows = templates.len().div_ceil(2);
-                    egui::Grid::new("new-family-categories").num_columns(2).min_col_width(210.0).show(ui, |ui| {
-                        for r in 0..rows {
-                            for (template, label) in [templates.get(r), templates.get(r + rows)].into_iter().flatten() {
-                                let row = ui.selectable_label(picked == *template, label.as_str());
-                                if row.clicked() {
-                                    picked = *template;
-                                }
-                                if row.double_clicked() {
-                                    ok = true;
-                                }
+                // A Generic Annotation drawn at the model's size is a detail item, which has two templates of its own, as
+                // Revit's Detail Item and Detail Item line based: placed by a point or by two.
+                let templates: Vec<(Template, String)> = CATEGORIES
+                    .into_iter()
+                    .flat_map(|c| {
+                        let details = c.is_annotation().then_some([
+                            (Template::DetailItem { line_based: false }, t("Detail Items").to_string()),
+                            (Template::DetailItem { line_based: true }, t("Detail Item line based").to_string()),
+                        ]);
+                        std::iter::once((Template::Of(c), category_label(c))).chain(details.into_iter().flatten())
+                    })
+                    .collect();
+                // Two columns, read down the first and then the second, so the whole list shows without scrolling.
+                let rows = templates.len().div_ceil(2);
+                egui::Grid::new("new-family-categories").num_columns(2).min_col_width(210.0).show(ui, |ui| {
+                    for r in 0..rows {
+                        for (template, label) in [templates.get(r), templates.get(r + rows)].into_iter().flatten() {
+                            let row = ui.selectable_label(picked == *template, label.as_str());
+                            if row.clicked() {
+                                picked = *template;
                             }
-                            ui.end_row();
+                            if row.double_clicked() {
+                                ok = true;
+                            }
+                        }
+                        ui.end_row();
                     }
                 });
                 // Profiles go on to their templates, under the categories: Profile alone is blank.

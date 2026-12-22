@@ -3315,8 +3315,7 @@ pub(crate) fn work_planes(d: &bimcraft_core::adaptive::Definition, planes: bimcr
 fn profile_detail_panel(ui: &mut Ui, ed: &mut FamilyEditor) {
     ribbon::panel(ui, msg!("Detail"), |ui| {
         let symbolic = profile_subcategory(ui);
-        let drawing =
-            if symbolic { ed.drawing_lines() } else { ed.sketching() };
+        let drawing = if symbolic { ed.drawing_lines() } else { ed.sketching() };
         let tip = msg!("Line: draw lines in the plan, in the Subcategory beside it: profile lines, or symbolic profile lines");
         if big_button(ui, Icon::Line, msg!("Line"), drawing, tip).clicked() {
             ed.profile_line(symbolic);

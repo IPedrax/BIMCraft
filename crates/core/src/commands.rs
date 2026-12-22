@@ -29,8 +29,8 @@ use crate::model::{
     MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, MemberSection, Model, Note, Oblique, Opening, OpeningType, Orient, PARAMETER_CATEGORIES,
     ParameterKind, Pattern, PatternLayer, Perspective, PlanView, PliesAxis, PointCloud, ProjectParameter, PropertyLine, Railing,
     RailingType, Ramp, Rebar, Ref3, Reference, Roof, RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section,
-    SectionBox, Shaft, Sheet, Side, Spot, Stair, SystemKind, TOL, Tag, TagOrientation, TitleAlign, Toposolid, Unbound,
-    View3D, Viewport, Wall, WallArea, WallType, heading,
+    SectionBox, Shaft, Sheet, Side, Spot, Stair, SystemKind, TOL, Tag, TagOrientation, TitleAlign, Toposolid, Unbound, View3D, Viewport,
+    Wall, WallArea, WallType, heading,
 };
 use crate::paint;
 use crate::phasing;

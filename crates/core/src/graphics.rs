@@ -942,9 +942,9 @@ impl Graphics {
             Some(o) => o.hidden || (off_unless_shown(c) && !o.shown),
             None => off_unless_shown(c),
         };
-            own || parent_of(c).is_some_and(|p| self.hides(p))
-                || framing_line_group(c).is_some_and(|g| self.hides(g))
-                || (COMPONENTS.contains(&c) && self.hides(COMPONENT))
+        own || parent_of(c).is_some_and(|p| self.hides(p))
+            || framing_line_group(c).is_some_and(|g| self.hides(g))
+            || (COMPONENTS.contains(&c) && self.hides(COMPONENT))
     }
 
     /// These with `component` split into the family categories it names: each takes its own override laid over it, and
@@ -2072,11 +2072,10 @@ impl<'a> Each<'a> {
         // A family's is held by a key that lives as long as a built-in one's, as a drawing tags its lines with it: made
         // only for one this view has a row of. A framing line by kind goes over its Framing Lines' row, as that goes over
         // the category's.
-        let built_in = subcategories(cat)
-            .map(|s| (s.key, g.categories.get(s.key), framing_line_group(s.key).and_then(|k| g.categories.get(k))));
-        let theirs = m
-            .subcategories_of(cat)
-            .filter_map(|(k, _)| g.categories.get(&k).map(|row| (crate::subcategory::intern(&k), Some(row), None)));
+        let built_in =
+            subcategories(cat).map(|s| (s.key, g.categories.get(s.key), framing_line_group(s.key).and_then(|k| g.categories.get(k))));
+        let theirs =
+            m.subcategories_of(cat).filter_map(|(k, _)| g.categories.get(&k).map(|row| (crate::subcategory::intern(&k), Some(row), None)));
         for (key, row, group) in built_in.chain(theirs) {
             if row.is_none() && group.is_none() {
                 continue;

@@ -173,7 +173,7 @@ pub(crate) fn rows(ui: &mut Ui, o: &mut OptionsText, category: Category, units: 
         text(ui, salt, OMNICLASS_NUMBER, &mut o.omniclass_number, w, Some("23.30.20.17"));
         text(ui, salt, OMNICLASS_TITLE, &mut o.omniclass_title, w, None);
         return;
-        }
+    }
     // A detail item's template decides it (File > New > Family > Detail Item line based), shown and never changed here.
     if category.is_annotation() && !o.scale_with_view {
         let mut line = o.line_based;

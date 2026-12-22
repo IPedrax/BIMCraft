@@ -4879,9 +4879,9 @@ impl BimApp {
             };
             match p.kind {
                 // What a formula works out, or a reporting parameter reads: shown, not typed.
-                    _ if p.formula.is_some() || p.reporting || (line_based && p.name == bimcraft_core::family::options::LENGTH) => {
-                        let text = if p.kind == Holds::FamilyType { choice_said(&val) } else { shown(kind, &val, fmt) };
-                        ui.label(RichText::new(text).color(pal().muted));
+                _ if p.formula.is_some() || p.reporting || (line_based && p.name == bimcraft_core::family::options::LENGTH) => {
+                    let text = if p.kind == Holds::FamilyType { choice_said(&val) } else { shown(kind, &val, fmt) };
+                    ui.label(RichText::new(text).color(pal().muted));
                 }
                 Holds::FamilyType => {
                     let choices = family.choices(p.of.unwrap_or_default());
@@ -6035,10 +6035,10 @@ pub(crate) struct FamilyDialog {
     pub(crate) error: Option<String>,
     /// The type's values of the project's type parameters, as typed.
     project: Vec<TypeValue>,
-        /// A planting type's plant values that are typed, not its database's: each key, its text as shown, and as typed.
-        plant_typed: Vec<(&'static str, String, String)>,
-        /// Each family type parameter's value as the dialog opened (T24): one OK leaves as it was isn't sent.
-        opened: BTreeMap<String, String>,
+    /// A planting type's plant values that are typed, not its database's: each key, its text as shown, and as typed.
+    plant_typed: Vec<(&'static str, String, String)>,
+    /// Each family type parameter's value as the dialog opened (T24): one OK leaves as it was isn't sent.
+    opened: BTreeMap<String, String>,
 }
 
 impl FamilyDialog {
@@ -6090,18 +6090,18 @@ impl FamilyDialog {
         let guid = m.library.guid(&LibKind::FamilyType, &format!("{family}: {name}"));
         let own = |n: &str| m.families.get(&family).is_some_and(|f| f.parameters.iter().any(|q| q.name == n));
         let project = type_values(m, category, guid, show_units).into_iter().filter(|v| !own(&v.name)).collect();
-            // A plant's values the type types: all of them with no plant, else those its plant's database leaves empty.
-            let plant_typed = m
-                .families
-                .get(&family)
-                .and_then(|f| bimcraft_core::plants::params::parameters(m, f, &name))
-                .unwrap_or_default()
-                .into_iter()
-                .filter(|p| !p.linked && !matches!(p.key, "plant" | "source"))
-                .map(|p| (p.key, plant_value(&p.value), plant_value(&p.value)))
-                .collect();
-            let opened = fields.iter().filter(|f| f.1 == Holds::FamilyType).map(|f| (f.0.clone(), f.2.clone())).collect();
-            FamilyDialog { family, name, show_units, elements, fields, naming: Naming::None, error: None, project, plant_typed, opened }
+        // A plant's values the type types: all of them with no plant, else those its plant's database leaves empty.
+        let plant_typed = m
+            .families
+            .get(&family)
+            .and_then(|f| bimcraft_core::plants::params::parameters(m, f, &name))
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|p| !p.linked && !matches!(p.key, "plant" | "source"))
+            .map(|p| (p.key, plant_value(&p.value), plant_value(&p.value)))
+            .collect();
+        let opened = fields.iter().filter(|f| f.1 == Holds::FamilyType).map(|f| (f.0.clone(), f.2.clone())).collect();
+        FamilyDialog { family, name, show_units, elements, fields, naming: Naming::None, error: None, project, plant_typed, opened }
     }
 
     /// The dialog showing type `name` as the model has it now.
@@ -8926,7 +8926,7 @@ fn combined_field(all: &[Arc<Value>], key: &str, kind: Kind) -> Value {
     let one = field_of(first, key, kind);
     let shared = all.iter().skip(1).all(|e| field_of(e, key, kind) == one);
     if shared { one } else { Value::Null }
-    }
+}
 
 /// The category a selected element is counted under: a detail item's is Detail Items, as Revit's, though it is an annotation
 /// symbol to the model; another's, its parameters' category.

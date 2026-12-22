@@ -60,19 +60,15 @@ impl<'a, 'r> Profiles<'a, 'r> {
 
     /// Every void that can reach the body must pass through it and leave an independent hole.
     /// Returning None keeps the original meshes for the ordered subtraction pass.
-    pub(super) fn mesh<'c>(
-        &mut self,
-        i: usize,
-        body: &[[P3; 3]],
-        cutters: impl Iterator<Item = (usize, &'c MeshCutter)>,
-    ) -> Option<Mesh> {
+    pub(super) fn mesh<'c>(&mut self, i: usize, body: &[[P3; 3]], cutters: impl Iterator<Item = (usize, &'c MeshCutter)>) -> Option<Mesh> {
         if self.checks == 0 || !plain(self.family.forms.get(i)?) || body.len() > csg::MAX_TRIANGLES {
             return None;
         }
         self.spend(body.len())?;
         let bounds = csg::bounds(body);
-        let mut cutters =
-            cutters.filter(|(_, cutter)| cutter.mesh.tris.len() > csg::MAX_TRIANGLES || !csg::bounds_miss(bounds, cutter.bounds)).peekable();
+        let mut cutters = cutters
+            .filter(|(_, cutter)| cutter.mesh.tris.len() > csg::MAX_TRIANGLES || !csg::bounds_miss(bounds, cutter.bounds))
+            .peekable();
         cutters.peek()?;
         let body = self.profile(i)?;
         let mut regions = body.regions.clone();

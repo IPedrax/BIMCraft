@@ -303,8 +303,8 @@ pub fn subtract_tagged(
             return Err(format!("{what} has {n} triangles; it can't have more than {MAX_TRIANGLES} to cut"));
         }
     }
-        if bounds_miss(bounds(solid), bounds(void)) {
-            return Ok((solid.to_vec(), (0..solid.len()).map(|i| solid_tags.get(i).copied().unwrap_or_default()).collect()));
+    if bounds_miss(bounds(solid), bounds(void)) {
+        return Ok((solid.to_vec(), (0..solid.len()).map(|i| solid_tags.get(i).copied().unwrap_or_default()).collect()));
     }
     let (mut a, mut b) = (Bsp::of(solid, solid_tags, meter)?, Bsp::of(void, void_tags, meter)?);
     a.invert();
