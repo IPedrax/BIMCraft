@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::elevation_types::{ElevationLettering, LevelSymbol, LevelType};
 use crate::ids::{Guid, Key};
-use crate::model::{Element, Level, Model};
+use crate::model::{Element, Id, Level, Model};
 
 /// The farthest in from the end of the line a jog starts, mm on paper.
 pub const MAX_ALONG: f64 = 300.0;
@@ -216,34 +216,53 @@ pub(crate) fn reach(m: &Model, l: &Level, t: &LevelType, scale: f64) -> (f64, f6
     (above.max(if name { text } else { 0.0 }), below.max(text))
 }
 
+/// A head standing at one end of the levels' lines in a view, mm on paper.
+struct Head {
+    id: Id,
+    guid: Guid,
+    /// Its level's height, and how far its jog takes it from there; none where it has no jog.
+    z: f64,
+    up: Option<f64>,
+    above: f64,
+    below: f64,
+}
+
+/// The heads at `end` in `view`, the lowest level's first, `heads` being what the view says.
+fn standing(m: &Model, view: impl Key, end: End, heads: &LevelHeads) -> Vec<Head> {
+    let Some(v) = m.section_geometry(view) else { return Vec::new() };
+    let look = crate::graphics::Look::of(m, view);
+    let scale = crate::graphics::scale_of(m, view);
+    let mut all: Vec<Head> = m
+        .levels()
+        .into_iter()
+        .filter(|(id, l)| look.shows(*id) && v.crop.is_none_or(|[lo, hi]| (lo..=hi).contains(&l.elevation)))
+        .filter_map(|(id, l)| {
+            let (t, guid) = (m.level_type(l), m.guid(id));
+            let ends = heads.get(&guid).copied().unwrap_or_default();
+            let (above, below) = reach(m, l, &t, scale);
+            ends.shows(&t, end).then(|| Head { id, guid, z: l.elevation / scale, up: ends.jog(&t, end).map(|j| j.up), above, below })
+        })
+        .collect();
+    all.sort_by(|a, b| a.z.total_cmp(&b.z).then(a.id.cmp(&b.id)));
+    all
+}
+
 /// Where the head of level `level` at `end` of its line in `view` may not stand, for each other head there: whether that is of
 /// a level over it, and the least and the greatest height over its own line, mm on paper, at which the two would touch.
 fn others(m: &Model, view: impl Key, level: impl Key, end: End, heads: &LevelHeads) -> Option<Vec<(bool, f64, f64)>> {
-    let v = m.section_geometry(view)?;
-    let level = m.elements.id(level)?;
-    let look = crate::graphics::Look::of(m, view);
+    let (level, l) = (m.elements.id(level)?, m.level(level)?);
     let scale = crate::graphics::scale_of(m, view);
-    let l = m.level(level)?;
     let (above, below) = reach(m, l, &m.level_type(l), scale);
-    let mut taken = Vec::new();
-    for (id, other) in m.levels() {
-        if id == level || !look.shows(id) || v.crop.is_some_and(|[lo, hi]| !(lo..=hi).contains(&other.elevation)) {
-            continue;
-        }
-        let t = m.level_type(other);
-        let ends = heads.get(&m.guid(id)).copied().unwrap_or_default();
-        if !ends.shows(&t, end) {
-            continue;
-        }
-        let at = (other.elevation - l.elevation) / scale + ends.jog(&t, end).map_or(0.0, |j| j.up);
-        let (over, under) = reach(m, other, &t, scale);
-        taken.push((other.elevation > l.elevation, at - under - above - CLEAR, at + over + below + CLEAR));
-    }
-    Some(taken)
+    let z = l.elevation / scale;
+    let taken = standing(m, view, end, heads).into_iter().filter(|o| o.id != level).map(|o| {
+        let at = o.z - z + o.up.unwrap_or(0.0);
+        (o.z > z, at - o.below - above - CLEAR, at + o.above + below + CLEAR)
+    });
+    Some(taken.collect())
 }
 
 /// Whether `end` of level `level`'s line in `view` has a head that another level's prints on, `heads` being what the view says.
-pub fn overlaps(m: &Model, view: impl Key, level: impl Key, end: End, heads: &LevelHeads) -> bool {
+fn overlaps(m: &Model, view: impl Key, level: impl Key, end: End, heads: &LevelHeads) -> bool {
     let Some(l) = m.level(level) else { return false };
     let up = heads.get(&m.guid(level)).and_then(|ends| ends.jog(&m.level_type(l), end)).map_or(0.0, |j| j.up);
     others(m, view, level, end, heads).is_some_and(|all| all.iter().any(|&(_, lo, hi)| up > lo + 1e-6 && up < hi - 1e-6))
@@ -267,8 +286,73 @@ pub fn start_jog(m: &Model, view: impl Key, level: impl Key, end: End, heads: &L
     tries.extend(past);
     let up = tries.iter().find(|up| ordered(**up)).or_else(|| tries.iter().find(|up| free(**up))).copied().unwrap_or(own);
     // Rounded out, to a tenth of a millimetre.
-    let up = ((up.abs() * 10.0 - 1e-6).ceil() / 10.0).clamp(0.1, MAX_UP).copysign(up);
-    Some(Jog { bend: KNEE + up.abs(), knee: KNEE, up })
+    Some(new_jog(((up.abs() * 10.0 - 1e-6).ceil() / 10.0).clamp(0.1, MAX_UP).copysign(up)))
+}
+
+/// A new jog that takes a head `up`, at 45 degrees on paper.
+fn new_jog(up: f64) -> Jog {
+    Jog { bend: KNEE + up.abs(), knee: KNEE, up }
+}
+
+/// Jogs at `end` in `view` for those of `levels` whose heads print on another's, placed together: the heads stay in their
+/// levels' order, whichever order `levels` names them in, so no line crosses another. Those that overlap spread evenly about
+/// their middle, and a spread that meets the next joins it. A head jogged already, and one of a level not named, stays where
+/// it is; between two such with no room for the rest in order, each goes where there is some, as [`start_jog`] finds it.
+pub fn spread(m: &Model, view: impl Key, levels: &[Id], end: End, heads: &mut LevelHeads) {
+    let all = standing(m, view, end, heads);
+    let free = |h: &Head| h.up.is_none() && levels.contains(&h.id);
+    // How far apart a head and the next one up stand: a little over what is clear, so that rounding leaves it.
+    let pitch = |low: &Head, high: &Head| low.above + high.below + CLEAR + 0.1;
+    let at = |h: &Head| h.z + h.up.unwrap_or(0.0);
+    let (mut set, mut tight): (Vec<(Guid, f64)>, Vec<&Head>) = (Vec::new(), Vec::new());
+    let mut from = 0;
+    while from < all.len() {
+        let len = all[from..].iter().take_while(|h| free(h)).count();
+        let Some((run, first)) = all.get(from..from + len).and_then(|run| Some((run, run.first()?))) else {
+            from += 1;
+            continue;
+        };
+        // Each head's height less the pitches under it: in order and clear when these never fall.
+        let mut under = vec![0.0];
+        for w in run.windows(2) {
+            under.push(under[under.len() - 1] + pitch(&w[0], &w[1]));
+        }
+        let height = under[under.len() - 1];
+        let last = &run[run.len() - 1];
+        let lo = all[..from].iter().filter(|h| !free(h)).map(|h| at(h) + pitch(h, first)).fold(f64::NEG_INFINITY, f64::max);
+        let hi = all[from + len..].iter().filter(|h| !free(h)).map(|h| at(h) - pitch(last, h) - height).fold(f64::INFINITY, f64::min);
+        from += len;
+        if lo > hi {
+            tight.extend(run);
+            continue;
+        }
+        // The groups, each by how many heads it has and the sum of their heights: one that meets the group under it joins it.
+        let mut groups: Vec<(usize, f64)> = Vec::new();
+        for (h, under) in run.iter().zip(&under) {
+            let mut group = (1, h.z - under);
+            while let Some(&(n, sum)) = groups.last()
+                && sum / n as f64 >= group.1 / group.0 as f64
+            {
+                group = (group.0 + n, group.1 + sum);
+                groups.pop();
+            }
+            groups.push(group);
+        }
+        let middles = groups.iter().flat_map(|&(n, sum)| std::iter::repeat_n(sum / n as f64, n));
+        set.extend(run.iter().zip(&under).zip(middles).map(|((h, under), middle)| (h.guid, middle.clamp(lo, hi) + under - h.z)));
+    }
+    for (guid, up) in set {
+        let up = ((up * 10.0).round() / 10.0).clamp(-MAX_UP, MAX_UP);
+        if up != 0.0 {
+            heads.entry(guid).or_default().end_mut(end).jog = Some(new_jog(up));
+        }
+    }
+    for h in tight {
+        if overlaps(m, view, h.guid, end, heads) {
+            let jog = start_jog(m, view, h.guid, end, heads);
+            heads.entry(h.guid).or_default().end_mut(end).jog = jog;
+        }
+    }
 }
 
 /// What view `view` says of level `level`'s ends: nothing, where it leaves both to the level's type.

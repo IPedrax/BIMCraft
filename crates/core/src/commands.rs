@@ -20324,12 +20324,7 @@ fn level_type(s: &mut Session, p: &Value) -> R {
     };
     t.check(&name).map_err(|e| bad(c, e))?;
     if m.level_types.get(&name) != Some(&t) {
-        let before = m.level_types.get(&name).is_some_and(|was| was.heads != t.heads).then(|| m.clone());
         m.level_types.insert(name.clone(), t.clone());
-        // Heads at other ends leave the drawings where they were on their sheets.
-        if let Some(before) = before {
-            sheet::keep_still(&before, m);
-        }
     }
     m.standard_level_type_changed(&name, Some(&t));
     let owned = m.standard_definition().level_heads.contains_key(&name);
@@ -20402,7 +20397,7 @@ fn level_head(s: &mut Session, p: &Value) -> R {
     }
     let was = m.elements.get(view).and_then(level_heads::of_element).cloned().unwrap_or_default();
     let mut heads = was.clone();
-    // Several asked for a jog at once: those whose heads print on another's, one after the other.
+    // Several asked for a jog at once are placed together, after what else is asked of them.
     let several = levels.len() > 1;
     for &level in &levels {
         let Some(l) = m.level(level) else { continue };
@@ -20419,10 +20414,7 @@ fn level_head(s: &mut Session, p: &Value) -> R {
                 v if absent(v) => {}
                 Some(Value::Bool(false)) => e.jog = None,
                 Some(Value::Bool(true)) => {
-                    if e.jog.is_none()
-                        && e.on.unwrap_or(t.heads.has(end))
-                        && (!several || level_heads::overlaps(m, view, level, end, &so_far))
-                    {
+                    if !several && e.jog.is_none() && e.on.unwrap_or(t.heads.has(end)) {
                         e.jog = level_heads::start_jog(m, view, level, end, &so_far);
                     }
                 }
@@ -20444,15 +20436,17 @@ fn level_head(s: &mut Session, p: &Value) -> R {
             }
         }
     }
+    if several && p.get("jog") == Some(&Value::Bool(true)) {
+        for &end in ends {
+            level_heads::spread(m, view, &levels, end, &mut heads);
+        }
+    }
     heads.retain(|_, ends| !ends.is_default());
     level_heads::check(m, &heads).map_err(|e| bad(c, e))?;
-    if heads != was {
-        let before = s.model.clone();
-        let m = s.model_mut();
-        if let Some(slot) = m.elements.get_mut(view).and_then(level_heads::of_element_mut) {
-            *slot = heads.clone();
-        }
-        sheet::keep_still(&before, m);
+    if heads != was
+        && let Some(slot) = s.model_mut().elements.get_mut(view).and_then(level_heads::of_element_mut)
+    {
+        *slot = heads.clone();
     }
     let m = &s.model;
     let said: Vec<Value> = levels

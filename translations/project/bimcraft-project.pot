@@ -3,7 +3,7 @@
 msgid ""
 msgstr "Project-Id-Version: BIMCraft\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\n"
 
-#: crates/core/src/sheet.rs:1832
+#: crates/core/src/sheet.rs:1895
 msgid "AS INDICATED"
 msgstr ""
 
@@ -234,7 +234,7 @@ msgstr ""
 msgid "Density"
 msgstr ""
 
-#: crates/core/src/commands.rs:23382
+#: crates/core/src/commands.rs:23376
 msgid "Dependent"
 msgstr ""
 
@@ -252,7 +252,7 @@ msgid "Desk"
 msgstr ""
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:23174
+#: crates/core/src/commands.rs:23168
 msgid "Detail"
 msgstr ""
 
@@ -329,9 +329,9 @@ msgstr ""
 msgid "Electrical Power"
 msgstr ""
 
-#: crates/core/src/commands.rs:23011
-#: crates/core/src/commands.rs:23040
-#: crates/core/src/commands.rs:29545
+#: crates/core/src/commands.rs:23005
+#: crates/core/src/commands.rs:23034
+#: crates/core/src/commands.rs:29539
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr ""
@@ -616,8 +616,8 @@ msgstr ""
 msgid "Light"
 msgstr ""
 
-#: crates/core/src/sheet.rs:396
-#: crates/core/src/sheet.rs:409
+#: crates/core/src/sheet.rs:459
+#: crates/core/src/sheet.rs:472
 msgid "Line"
 msgstr ""
 
@@ -700,7 +700,7 @@ msgid "Membrane"
 msgstr ""
 
 #: crates/core/src/commands.rs:6682
-#: crates/core/src/commands.rs:27628
+#: crates/core/src/commands.rs:27622
 #: crates/core/src/curtain.rs:319
 #: crates/core/src/family.rs:4636
 #: crates/core/src/model.rs:9884
@@ -748,8 +748,8 @@ msgstr ""
 msgid "No"
 msgstr ""
 
-#: crates/core/src/sheet.rs:397
-#: crates/core/src/sheet.rs:410
+#: crates/core/src/sheet.rs:460
+#: crates/core/src/sheet.rs:473
 msgid "No Clip"
 msgstr ""
 
@@ -898,7 +898,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:7166
 #: crates/core/src/commands.rs:7201
-#: crates/core/src/engine.rs:1608
+#: crates/core/src/engine.rs:1623
 #: crates/core/src/title_starters.rs:35
 #: crates/core/src/title_starters.rs:55
 #: crates/core/src/title_starters.rs:75
@@ -1010,8 +1010,8 @@ msgstr ""
 msgid "Seat Height"
 msgstr ""
 
-#: crates/core/src/commands.rs:22898
-#: crates/core/src/commands.rs:29544
+#: crates/core/src/commands.rs:22892
+#: crates/core/src/commands.rs:29538
 #: crates/core/src/schedule.rs:1484
 #: crates/core/src/schedule.rs:1503
 msgid "Section"
@@ -1295,7 +1295,7 @@ msgstr ""
 msgid "Unclassified"
 msgstr ""
 
-#: crates/core/src/commands.rs:23755
+#: crates/core/src/commands.rs:23749
 msgid "Unnamed"
 msgstr ""
 

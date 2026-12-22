@@ -220,6 +220,60 @@ mod tests {
         assert!(boxes.windows(2).all(|w| w[0][1].1 < w[1][0].1), "{boxes:?}");
     }
 
+    /// How high the heads at the right of `levels` stand in the view, up, their boxes' top and bottom.
+    fn heads_up(m: &Model, view: Id, levels: &[Id]) -> Vec<(f32, f32)> {
+        let (d, _) = drawn(m, view);
+        levels.iter().map(|l| level(&d, *l).1[1].unwrap()).map(|[top, bottom]| (-top.1, -bottom.1)).collect()
+    }
+
+    #[test]
+    fn several_jogged_at_once_stand_in_their_levels_order() {
+        for heights in [vec![2700, 2800, 2900, 3000], vec![2700, 2900, 3000], vec![2700, 2720, 3000, 3020, 5000], vec![2800, 2800, 3300]] {
+            let mut h = house();
+            run(&mut h.s, "delete", json!({"ids": [h.levels[2]]}));
+            run(&mut h.s, "modify", json!({"ids": [h.levels[1]], "elevation": 9000}));
+            let levels: Vec<Id> = heights.iter().map(|z| run(&mut h.s, "level", json!({"elevation": z}))["id"].as_u64().unwrap()).collect();
+            let mut said = Vec::new();
+            let start = h.s.model.clone();
+            for turn in 0..levels.len() * 2 {
+                let mut asked = levels.clone();
+                asked.rotate_left(turn % levels.len());
+                if turn >= levels.len() {
+                    asked.reverse();
+                }
+                h.s.model = start.clone();
+                run(&mut h.s, "level_head", json!({"view": h.section, "levels": asked, "jog": true}));
+                let up = heads_up(&h.s.model, h.section, &levels);
+                assert!(up.windows(2).all(|w| w[0].0 < w[1].1), "{heights:?} asked as {asked:?}: {up:?}");
+                said.push(level_heads::of_element(&h.s.model.elements[&h.section]).unwrap().clone());
+            }
+            assert!(said.windows(2).all(|w| w[0] == w[1]), "{heights:?}: the same whatever the order: {said:?}");
+        }
+    }
+
+    #[test]
+    fn heads_not_named_or_jogged_already_stay_and_the_rest_fit_round_them() {
+        let mut h = house();
+        let [_, plate, upper] = h.levels;
+        let mut add = |z: i32| run(&mut h.s, "level", json!({"elevation": z}))["id"].as_u64().unwrap();
+        let (low, high) = (add(2900), add(3300));
+        run(&mut h.s, "level_head", json!({"view": h.section, "levels": [upper], "end": "right", "jog": {"up": 6}}));
+        let was = heads_up(&h.s.model, h.section, &[plate, upper]);
+        run(&mut h.s, "level_head", json!({"view": h.section, "levels": [high, upper, low], "end": "right", "jog": true}));
+        assert_eq!(heads_up(&h.s.model, h.section, &[plate, upper]).len(), was.len());
+        let own = |l: Id| level_heads::ends_of(&h.s.model, h.section, l).end(End::Right).jog.map(|j| j.up);
+        assert_eq!((own(plate), own(upper)), (None, Some(6.0)));
+        let up = heads_up(&h.s.model, h.section, &[low, plate, upper, high]);
+        assert!(up.windows(2).all(|w| w[0].0 < w[1].1), "{up:?}");
+        // No room between two that stay: clear all the same, wherever there is some.
+        let between = run(&mut h.s, "level", json!({"elevation": 3100}))["id"].as_u64().unwrap();
+        let below = run(&mut h.s, "level", json!({"elevation": 0}))["id"].as_u64().unwrap();
+        run(&mut h.s, "level_head", json!({"view": h.section, "levels": [below, between], "end": "right", "jog": true}));
+        let mut up = heads_up(&h.s.model, h.section, &[low, plate, between, upper, high]);
+        up.sort_by(|a, b| a.0.total_cmp(&b.0));
+        assert!(up.windows(2).all(|w| w[0].0 < w[1].1), "{up:?}");
+    }
+
     #[test]
     fn a_long_jog_on_a_short_line_stays_on_it() {
         let mut h = house();
@@ -322,6 +376,39 @@ mod tests {
                 let there = p["on"].is_null() && p["jog"] == json!(false) || p["heads"] == json!("right");
                 assert_eq!(near(vp.at, was.at) && near(vp.title_offset, was.title_offset), there, "{angle}°, {p}: {vp:?}");
             }
+        }
+    }
+
+    #[test]
+    fn whatever_changes_the_heads_the_drawing_stays_where_it_is_on_a_sheet() {
+        for angle in [0, 90] {
+            let mut h = house();
+            let [first, plate, upper] = h.levels;
+            // The walls reach past every level, so that only its head goes with one deleted.
+            run(&mut h.s, "wall", json!({"points": [[0, 3000], [2000, 3000]], "height": 5000}));
+            run(&mut h.s, "level_type", json!({"name": "Both Ends", "like": "Level Head", "heads": "both"}));
+            run(&mut h.s, "level_head", json!({"view": h.section, "levels": [upper], "end": "right", "jog": {"up": 80, "bend": 90}}));
+            run(&mut h.s, "sheet", json!({"number": "A1", "name": "Sections", "size": "A1", "title_block": "none"}));
+            run(&mut h.s, "place", json!({"sheet": "A1", "view": h.section, "at": [400, 300], "angle": angle}));
+            let id = *h.s.model.elements.iter().find(|(_, e)| matches!(e, Element::Viewport(_))).unwrap().0;
+            let (model, title, mut was) = on_paper(&h.s, id);
+            let near = |a: P2, b: P2| (a.0 - b.0).abs() < 0.25 && (a.1 - b.1).abs() < 0.25;
+            for (command, p) in [
+                ("modify", json!({"ids": [first, plate], "type": "Both Ends"})),
+                ("modify", json!({"ids": [plate], "name": "The plate of the upper floor's outer walls"})),
+                ("delete", json!({"ids": [upper]})),
+                ("undo", json!({})),
+            ] {
+                run(&mut h.s, command, p.clone());
+                let (m, t, vp) = on_paper(&h.s, id);
+                assert!(near(m, model), "{angle}°, {command} {p}: the model went from {model:?} to {m:?}");
+                assert!(near(t, title), "{angle}°, {command} {p}: the title went from {title:?} to {t:?}");
+                assert!(!near(vp.at, was.at), "{angle}°, {command} {p}: its frame has another room");
+                was = vp;
+            }
+            // Moved by hand, it is where it was put.
+            run(&mut h.s, "modify", json!({"ids": [id], "at": [420, 310]}));
+            assert_eq!(on_paper(&h.s, id).2.at, P2(420.0, 310.0));
         }
     }
 

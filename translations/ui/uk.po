@@ -980,7 +980,7 @@ msgstr "Ключ API"
 msgid "API key:"
 msgstr "Ключ API:"
 
-#: crates/core/src/sheet.rs:1832
+#: crates/core/src/sheet.rs:1895
 msgid "AS INDICATED"
 msgstr "ЯК ПОКАЗАНО"
 
@@ -8053,7 +8053,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr "Щільність: `{}` не кг/м³"
 
-#: crates/core/src/commands.rs:23382
+#: crates/core/src/commands.rs:23376
 msgid "Dependent"
 msgstr "Залежний"
 
@@ -8159,7 +8159,7 @@ msgstr "Відʼєднайте верх/основу"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr "Відʼєднайте верх/основу: вершини та основи стін і колон знову належать"
 
-#: crates/core/src/commands.rs:23174
+#: crates/core/src/commands.rs:23168
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -8785,7 +8785,7 @@ msgstr "Перетягніть обличчя, щоб перемістити т�
 msgid "Drag a selected form's arrows to move its sides and ends; click a form, a nested instance, a reference plane, a reference line or a dimension to select it, Ctrl to add, Shift to take away; drag from nothing to box."
 msgstr "Перетягніть стрілки вибраної форми, щоб перемістити її сторони та кінці; клацніть форму, вкладений екземпляр, опорну площину, опорну лінію або розмір, щоб вибрати їх, Ctrl, щоб додати, Shift, щоб видалити; перетягнути з нічого в ящик."
 
-#: crates/ui-egui/src/levelheads.rs:234
+#: crates/ui-egui/src/levelheads.rs:239
 msgid "Drag along the line to move where the jog starts."
 msgstr ""
 
@@ -8793,7 +8793,7 @@ msgstr ""
 msgid "Drag to change the order"
 msgstr "Перетягніть, щоб змінити порядок"
 
-#: crates/ui-egui/src/levelheads.rs:235
+#: crates/ui-egui/src/levelheads.rs:240
 msgid "Drag to move the jog and its head. Back level with the line, the jog is taken away."
 msgstr ""
 
@@ -12424,7 +12424,7 @@ msgstr "Запас"
 msgid "Heads"
 msgstr ""
 
-#: crates/ui-egui/src/levelheads.rs:273
+#: crates/ui-egui/src/levelheads.rs:278
 msgid "Heads in This View"
 msgstr ""
 
@@ -14376,7 +14376,7 @@ msgstr "Залиште параметр файлу."
 msgid "Left"
 msgstr "Ліворуч"
 
-#: crates/ui-egui/src/levelheads.rs:288
+#: crates/ui-egui/src/levelheads.rs:293
 msgid "Left Head"
 msgstr ""
 
@@ -22829,7 +22829,7 @@ msgstr "Конькова дошка"
 msgid "Right"
 msgstr "Права"
 
-#: crates/ui-egui/src/levelheads.rs:289
+#: crates/ui-egui/src/levelheads.rs:294
 msgid "Right Head"
 msgstr ""
 
@@ -30204,7 +30204,7 @@ msgstr "Розблокувати"
 msgid "Unlock alignment"
 msgstr "Розблокування"
 
-#: crates/core/src/commands.rs:23755
+#: crates/core/src/commands.rs:23749
 msgid "Unnamed"
 msgstr "Без назви"
 
