@@ -1,0 +1,369 @@
+//! Wall: Reveal: a groove cut along a wall's face by a profile. In a 3D view, a section or an elevation the face under the
+//! cursor shows the strip a click would cut, at the cursor's height (or the height typed in the Options Bar), and a click
+//! cuts it (one `wall_reveal`); with walls selected first, a click on one of them cuts them all. A groove has no body of its
+//! own, so in Modify its whole strip lights when the pointer is on it or within the usual pixels of an edge, ahead of its
+//! wall; a click then selects it, with its own Properties, and Delete takes it off, never the wall.
+
+use super::*;
+use bimcraft_core::walls::sweeps::reveals::{self, WallReveal};
+use bimcraft_core::walls::sweeps::{self, SweepFace};
+use bimcraft_core::walls::{self, Axis};
+use egui::ComboBox;
+use serde_json::Value;
+
+/// The reveal a click would cut: what `wall_reveal` would be given, the walls it names, its strip on each, and its origin's
+/// height in the model (none for a vertical one).
+pub(crate) struct RevealAim {
+    pub(crate) params: Value,
+    strip: Vec<[P3; 3]>,
+    z: Option<f64>,
+}
+
+/// What the Wall: Reveal tool and the reveal picked remember.
+#[derive(Default)]
+pub(crate) struct RevealUi {
+    /// The profile family and type picked in the Options Bar; none, the project's starter groove.
+    pick: Option<(String, String)>,
+    vertical: bool,
+    /// The height typed in the Options Bar, as typed and in mm over each wall's base; none, the cursor's.
+    height_text: String,
+    height: Option<f64>,
+    /// The height in the model of the last one placed, which the next ones keep until Restart, so their corners meet.
+    lock: Option<f64>,
+    aim: Option<RevealAim>,
+    /// The reveal selected: its wall (the selection) and its index in the wall's reveals.
+    pub(crate) sel: Option<(Id, usize)>,
+    /// The one under the pointer in Modify, and the one Tab went on from, to its wall.
+    pub(super) hot: Option<(Id, usize)>,
+    pub(super) passed: Option<(Id, usize)>,
+    under: Option<(Id, usize)>,
+}
+
+impl RevealUi {
+    /// Modify's reveal under the pointer, where the pointer is on wall `hovered`: what lights in the wall's place and a click
+    /// takes. Tab (`tabbed`) goes on to the wall.
+    pub(super) fn light(&mut self, hovered: Option<Id>, modify: bool, tabbed: bool) -> Option<Id> {
+        let on = self.under.filter(|(id, _)| modify && hovered == Some(*id));
+        if tabbed && on.is_some() {
+            self.passed = on;
+        }
+        if self.passed != on {
+            self.passed = None;
+        }
+        self.hot = on.filter(|_| self.passed.is_none());
+        self.hot.map(|(id, _)| id)
+    }
+}
+
+impl BimApp {
+    /// The profile and type Wall: Reveal cuts: the one picked while the project has it, else the starter groove.
+    fn reveal_profile(&self) -> (String, String) {
+        let m = &self.session.model;
+        let has = |(f, t): &&(String, String)| m.families.get(f).is_some_and(|x| x.is_profile() && x.types.contains_key(t));
+        self.reveal.pick.as_ref().filter(has).cloned().unwrap_or_else(|| {
+            let (f, t, _) = reveals::starter(m);
+            (f, t.to_string())
+        })
+    }
+
+    /// The tool's look, and Modify's, at what is under pixel `at` of the 3D view showing `base`.
+    pub(super) fn reveal_hover(&mut self, base: &Model, at: Option<(f64, f64)>) {
+        let hit = at.filter(|_| matches!(self.tool, Tool::WallReveal | Tool::Modify)).and_then(|at| {
+            let cam = self.orbit.camera?;
+            let scene = self.orbit.scene.as_ref().map(|(_, s)| s.as_ref());
+            let hit = self.orbit.picker.as_ref()?.surface(scene, &cam, at)?;
+            // The usual pixels' reach, in mm where the pointer is.
+            let (a, b) = (cam.project(hit.at), cam.project([hit.at[0], hit.at[1], hit.at[2] + 100.0]));
+            let px = f64::hypot(b.0 - a.0, b.1 - a.1) / 100.0;
+            Some((hit, if px > 1e-6 { (f64::from(crate::canvas::PICK) / px).min(500.0) } else { 0.0 }))
+        });
+        self.reveal.under =
+            hit.as_ref().filter(|_| self.tool == Tool::Modify).and_then(|(h, tol)| Some((h.id, reveals::which(base, h.id, h.at, *tol)?)));
+        if self.tool != Tool::WallReveal {
+            (self.reveal.aim, self.reveal.lock) = (None, None);
+            return;
+        }
+        self.reveal.aim = hit.and_then(|(h, _)| {
+            let w = base.wall(h.id)?;
+            let exterior = Axis::of(w).project(P2(h.at[0], h.at[1])).1 >= walls::centre(base, w);
+            self.reveal_aim_on(base, h.id, h.at, exterior)
+        });
+    }
+
+    /// The tool in a section or an elevation: the face the ray from `a` through `b` meets first.
+    pub(crate) fn reveal_hover_ray(&mut self, base: &Model, ray: Option<(P3, P3)>, shown: &dyn Fn(Id) -> bool) {
+        let hit = ray.and_then(|(a, b)| sweeps::wall_on_ray(base, a, b, shown));
+        self.reveal.aim = hit.and_then(|(id, at, exterior)| self.reveal_aim_on(base, id, at, exterior));
+    }
+
+    /// What a click at `at` on wall `id`'s exterior or interior face would cut.
+    fn reveal_aim_on(&self, base: &Model, id: Id, at: P3, exterior: bool) -> Option<RevealAim> {
+        let w = base.wall(id)?;
+        if w.slant != 0.0 || bimcraft_core::curtain::pattern(base, w).is_some() {
+            return None;
+        }
+        let (profile, type_name) = self.reveal_profile();
+        let axis = Axis::of(w);
+        let along = axis.project(P2(at[0], at[1])).0.round().clamp(0.0, axis.length());
+        let base_z = base.base_z(w);
+        let vertical = self.reveal.vertical;
+        let height = self.reveal.height.unwrap_or_else(|| (self.reveal.lock.unwrap_or(at[2]) - base_z).round());
+        // With this wall one of several selected, every one of them that stands on the same base.
+        let mut on = vec![id];
+        if !vertical && self.selection.contains(&id) {
+            on.extend(
+                self.selection
+                    .iter()
+                    .copied()
+                    .filter(|o| *o != id && base.wall(*o).is_some_and(|o| o.slant == 0.0 && (base.base_z(o) - base_z).abs() <= TOL)),
+            );
+        }
+        let mut params = json!({"walls": on, "face": if exterior { "exterior" } else { "interior" }});
+        if base.families.contains_key(&profile) {
+            (params["profile"], params["type"]) = (json!(profile), json!(type_name));
+        }
+        if vertical {
+            (params["vertical"], params["along"]) = (json!(true), json!(along));
+        } else {
+            params["height"] = json!(height);
+        }
+        let reveal = WallReveal {
+            face: if exterior { SweepFace::Exterior } else { SweepFace::Interior },
+            height: if vertical { 0.0 } else { height },
+            vertical,
+            along: if vertical { along } else { 0.0 },
+            ..WallReveal::named(&profile, &type_name)
+        };
+        let reach = reveals::reach_of(base, &profile, &type_name);
+        let strip = reach.map_or_else(Vec::new, |r| on.iter().flat_map(|o| reveals::strip(base, *o, &reveal, r)).collect());
+        Some(RevealAim { params, strip, z: (!vertical).then_some(base_z + height) })
+    }
+
+    /// The strip a click would cut, or the one under the pointer and the one selected, over the picture.
+    pub(crate) fn paint_reveal(&self, p: &egui::Painter, screen: &dyn Fn(P3) -> Pos2) {
+        let tint = |c: Color32| Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), 170);
+        let pal = crate::style::canvas_pal();
+        if let Some(aim) = &self.reveal.aim {
+            paint_strip(p, &aim.strip, screen, tint(pal.hover));
+        }
+        let m = &self.session.model;
+        let lit = [(self.reveal.hot.filter(|h| Some(*h) != self.reveal.sel), pal.hover), (self.reveal.sel, pal.accent)];
+        for (which, color) in lit {
+            if let Some((id, i)) = which
+                && let Some(r) = m.wall(id).and_then(|w| w.reveals.get(i))
+                && let Some(reach) = reveals::reach_of(m, &r.profile, &r.type_name)
+            {
+                paint_strip(p, &reveals::strip(m, id, r, reach), screen, tint(color));
+            }
+        }
+    }
+
+    /// A click of Wall: Reveal: the groove aimed at, cut. Off every wall the tool ends.
+    pub(crate) fn place_reveal(&mut self) {
+        let Some(aim) = self.reveal.aim.take() else {
+            self.set_tool(Tool::Modify);
+            return;
+        };
+        let before = self.session.history().len();
+        self.run("wall_reveal", aim.params);
+        if self.session.history().len() > before {
+            self.reveal.lock = aim.z.or(self.reveal.lock);
+        }
+    }
+
+    /// A Modify click picked `picked`: the reveal under the pointer is selected with its wall, else none is.
+    pub(super) fn reveal_pick_up(&mut self, picked: &[Id]) {
+        let free = self.reveal.passed.is_none() && self.sweep_sel.is_none();
+        self.reveal.sel = self.reveal.under.filter(|(id, _)| free && picked == [*id] && self.selection == [*id]);
+    }
+
+    /// Wall: Reveal's Options Bar: its profile and type, the starter groove first, and the height.
+    pub(crate) fn reveal_options(&mut self, ui: &mut Ui) {
+        let model = Arc::clone(&self.session.model);
+        let (f, ty, _) = reveals::starter(&model);
+        let mut all = vec![(f, ty.to_string())];
+        for (f, types) in sweeps::profiles(&model) {
+            for ty in types {
+                if !all.contains(&(f.clone(), ty.clone())) {
+                    all.push((f.clone(), ty));
+                }
+            }
+        }
+        let now = self.reveal_profile();
+        let label = |(f, ty): &(String, String)| format!("{f} : {ty}");
+        let l = ui.label(t("Profile:"));
+        let c = ComboBox::from_id_salt("reveal-profile").selected_text(label(&now)).width(160.0).show_ui(ui, |ui| {
+            for one in &all {
+                if ui.selectable_label(*one == now, label(one)).clicked() {
+                    self.reveal.pick = Some(one.clone());
+                }
+            }
+        });
+        c.response.labelled_by(l.id);
+        if self.reveal.vertical {
+            return;
+        }
+        ui.separator();
+        let l = ui.label(t("Height:"));
+        let edit = egui::TextEdit::singleline(&mut self.reveal.height_text).desired_width(72.0).hint_text(t("at the cursor"));
+        let r = ui.add(edit).labelled_by(l.id);
+        if r.changed() {
+            self.reveal.height = model.units.parse(&self.reveal.height_text);
+        }
+        if r.lost_focus() && !self.reveal.height_text.trim().is_empty() {
+            match self.reveal.height {
+                Some(mm) => self.reveal.height_text = model.with_unit(mm),
+                None => {
+                    let text = tf("`{}` is not a length", &[self.reveal.height_text.trim()]);
+                    self.status = Status { text, error: true, folders: Vec::new() };
+                }
+            }
+        }
+    }
+
+    /// Place Wall Reveal's Placement panel: Horizontal, Vertical and Restart Wall Reveal.
+    pub(crate) fn reveal_panels(&mut self, ui: &mut Ui) {
+        if self.tool != Tool::WallReveal {
+            return;
+        }
+        crate::ribbon::panel(ui, msg!("Placement"), |ui| {
+            let tip = msg!("Horizontal: the groove runs along the wall at the cursor's height");
+            if crate::big_button(ui, Icon::SweepHorizontal, msg!("Horizontal"), !self.reveal.vertical, tip).clicked() {
+                self.reveal.vertical = false;
+            }
+            let tip = msg!("Vertical: the groove runs up the wall from its base to its top where the cursor is");
+            if crate::big_button(ui, Icon::SweepVertical, msg!("Vertical"), self.reveal.vertical, tip).clicked() {
+                (self.reveal.vertical, self.reveal.lock) = (true, None);
+            }
+            let tip = msg!(
+                "Restart Wall Reveal: the next click starts a new groove at the cursor's height, rather than going on at the last one's"
+            );
+            if crate::big_button(ui, Icon::SweepRestart, msg!("Restart Wall Reveal"), false, tip).clicked() {
+                self.reveal.lock = None;
+            }
+        });
+    }
+
+    /// The selected reveal's Properties, laid out as a wall sweep's; each change one `wall_reveal_set`. False while none is.
+    pub(crate) fn reveal_properties(&mut self, ui: &mut Ui) -> bool {
+        let Some((wall, n)) = self.reveal.sel else { return false };
+        let model = Arc::clone(&self.session.model);
+        let Some(w) = model.wall(wall) else { return false };
+        let Some(r) = w.reveals.get(n) else { return false };
+        let show_units = self.show_units;
+        let length_text = |mm: f64| crate::properties::length_text(&model, mm, show_units);
+        let mut change: Option<Value> = None;
+        let label = |f: &str, ty: &str| format!("{f} : {ty}");
+        let profiles: Vec<(String, String)> =
+            sweeps::profiles(&model).into_iter().flat_map(|(f, types)| types.into_iter().map(move |ty| (f.clone(), ty))).collect();
+        let options: Vec<String> = profiles.iter().map(|(f, ty)| label(f, ty)).collect();
+        let now = label(&r.profile, &r.type_name);
+        if let Some(picked) = crate::properties::selector_card(ui, Icon::WallReveal, t("Wall Reveal"), &now, &options)
+            && let Some((f, ty)) = profiles.iter().find(|(f, ty)| label(f, ty) == picked)
+        {
+            change = Some(json!({"profile": f, "type": ty}));
+        }
+        ui.horizontal(|ui| {
+            ui.label(tf("Wall Reveals ({})", &["1"]));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                // Its type is its profile family's: Edit Type edits that.
+                if ui.button(t("Edit Type")).clicked() {
+                    let (f, ty) = (r.profile.clone(), r.type_name.clone());
+                    self.family_dialog = Some(crate::properties::FamilyDialog::new(&model, f, ty, Vec::new(), show_units));
+                }
+            });
+        });
+        ui.add_space(4.0);
+        let read_only = |ui: &mut Ui, name: &str, value: String| {
+            let label = ui.label(name);
+            ui.add_enabled(false, egui::TextEdit::singleline(&mut value.clone()).desired_width(f32::INFINITY)).labelled_by(label.id);
+            ui.end_row();
+        };
+        crate::properties::group_header(ui, t("Constraints"), true);
+        crate::properties::grid(ui, ("reveal-constraints", wall, n), |ui| {
+            read_only(ui, t("Level"), model.level(w.level).map(|l| l.name.clone()).unwrap_or_default());
+            let rows: &[(&str, &str, f64)] = if r.vertical {
+                &[("along", t("Distance Along Wall"), r.along)]
+            } else {
+                &[
+                    ("height", t("Offset From Level"), r.height),
+                    ("start_offset", t("Start Offset"), r.start_offset),
+                    ("end_offset", t("End Offset"), r.end_offset),
+                ]
+            };
+            for (key, name, value) in rows {
+                let label = ui.label(*name);
+                if let Some(typed) = self.field(ui, wall, &format!("reveal-{n}-{key}"), length_text(*value), label.id, "") {
+                    match model.units.parse(&typed) {
+                        Some(v) => change = Some(json!({*key: v})),
+                        None => {
+                            self.status = Status { text: tf("`{}` is not a length", &[typed.trim()]), error: true, folders: Vec::new() }
+                        }
+                    }
+                }
+                ui.end_row();
+            }
+            let label = ui.label(t("Face"));
+            let faces = [t("Exterior").to_string(), t("Interior").to_string()];
+            let now = if r.face == SweepFace::Exterior { &faces[0] } else { &faces[1] };
+            if let Some(picked) = crate::properties::combo(ui, (wall, "reveal-face"), label.id, now, &faces) {
+                change = Some(json!({"face": if picked == faces[0] { "exterior" } else { "interior" }}));
+            }
+            ui.end_row();
+        });
+        crate::properties::group_header(ui, t("Dimensions"), true);
+        let length = reveals::length(&model, wall, r).unwrap_or(0.0);
+        crate::properties::grid(ui, ("reveal-dimensions", wall, n), |ui| read_only(ui, t("Length"), length_text(length)));
+        crate::properties::group_header(ui, t("Identity Data"), true);
+        crate::properties::grid(ui, ("reveal-identity", wall, n), |ui| {
+            for (key, name, value) in [("comments", t("Comments"), &r.comments), ("mark", t("Mark"), &r.mark)] {
+                let label = ui.label(name);
+                if let Some(typed) = self.field(ui, wall, &format!("reveal-{n}-{key}"), value.clone(), label.id, "") {
+                    change = Some(json!({key: typed}));
+                }
+                ui.end_row();
+            }
+        });
+        if let Some(Value::Object(mut p)) = change {
+            p.insert("wall".into(), json!(wall));
+            p.insert("reveal".into(), json!(n));
+            self.run("wall_reveal_set", Value::Object(p));
+            // The same one stays selected: its index doesn't move.
+            self.reveal.sel = Some((wall, n));
+        }
+        true
+    }
+
+    /// The strip a click would cut now, the reveal lit under the pointer and the height typed, for the tests.
+    #[cfg(test)]
+    pub(crate) fn reveal_strip(&self) -> usize {
+        self.reveal.aim.as_ref().map_or(0, |a| a.strip.len())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn reveal_lit(&self) -> Option<(Id, usize)> {
+        self.reveal.hot
+    }
+}
+
+/// A strip laid over the picture in `tint`: only the triangles on screen or near it.
+fn paint_strip(p: &egui::Painter, tris: &[[P3; 3]], screen: &dyn Fn(P3) -> Pos2, tint: Color32) {
+    let near = p.clip_rect().expand(p.clip_rect().size().max_elem().max(1.0) * 4.0);
+    let mut mesh = egui::Mesh::default();
+    // A strip narrower than a line is still seen: its two long edges are drawn as lines too.
+    for t in tris.iter().take(sweeps::MAX_SWEEP_TRIANGLES) {
+        let q = t.map(screen);
+        if q.iter().all(|v| v.is_finite() && near.contains(*v)) {
+            let base = mesh.vertices.len() as u32;
+            for v in q {
+                mesh.colored_vertex(v, tint);
+            }
+            mesh.add_triangle(base, base + 1, base + 2);
+            let long = if q[0].distance(q[1]) >= q[1].distance(q[2]) { [q[0], q[1]] } else { [q[1], q[2]] };
+            p.line_segment(long, Stroke::new(1.5, tint));
+        }
+    }
+    if !mesh.is_empty() {
+        p.add(egui::Shape::mesh(mesh));
+    }
+}

@@ -162,7 +162,7 @@ library hasn't, numbers past the model and more than `MAX_SWEEPS`. A wall's swee
 sweeps after it in a file that holds more. A profile family is never placed as a component (`Model::check`; the desktop's
 Component tool and its type selector leave profiles out). A wall's sweeps name their profile family and material as library names (`Element::lib_refs_mut`),
 so a rename follows. The [wall sweep schedule](schedules.md) reports developed length and nominal volume.
-Selecting returns jamb by jamb, continuing through openings, reveals and sweeps on slanted walls remain open.
+Selecting returns jamb by jamb, continuing through openings and sweeps on slanted walls remain open.
 In IFC each sweep, on a straight or a curved wall, is a product of its own covering its wall ([IFC exchange](ifc-exchange.md#wall-sweeps)).
 The desktop's Wall: Sweep tool in the Build panel places
 one in a 3D view (`orbit/sweeps.rs`): the wall under the cursor shows the sweep a click adds, halftone, at the cursor's
@@ -182,6 +182,31 @@ goes back to the sweep selected. A selected sweep's ends at the wall's start and
 `wall_sweep_extent`, shortening or lengthening it, its return going with it; dragged past the other end it goes on past
 it, as in Revit, and the sweep runs between the two, but the two ends never meet in one point (within 1.6 mm). Delete with
 a sweep picked takes that sweep off, never the wall (`wall_sweep_remove`). While a sweep is in hand the Properties palette is its own, laid out as Revit's for a Wall Sweep (`sweep_properties`): the type selector (Wall Sweep over its "Family : Type"), Wall Sweeps (1) and Edit Type (its profile family's type), then Constraints (Offset From Wall, its wall's Level read only, Offset From Level or Distance Along Wall of a vertical one), Dimensions (Length, read only), Identity Data (Comments and Mark, `WallSweep::comments` and `mark`), Phasing (its wall's phases, read only) and Other (Face, Flip, Material, By Wall the wall's look); each change is one `wall_sweep_set`. In Modify the sweep under the pointer lights alone, over its wall, as Revit preselects it (`sweep_edit::hovered_sweep`); Tab goes on to the wall, and a click then takes the wall. In the 3D view the house and the navigation bar go under the Options Bar where it reaches over the house (`nav_corner`).
+
+Upright walls also carry reveals, the grooves of a joint, a rustication line or a drip (`walls/sweeps/reveals.rs`). `Wall::reveals`
+holds each as `{profile, type, face?, height | vertical + along, start_offset?, end_offset?, comments?, mark?}`: the same profile
+families as sweeps, turned the other way, so what a sweep would stand out from the face (the profile's +x) a reveal presses into
+the wall. What a profile has at -x cuts nothing, and one that doesn't reach its origin's line is refused, since it would be a
+hollow nobody sees. `wall_reveal {walls, …}` cuts the same one in each wall named; with no `profile` it makes and uses the
+starter family "Reveal" (`reveals::starter`: 3/4" square in a project in feet and inches, 20 mm in others), so the first click
+works in an empty project. `wall_reveal_set` changes one and `wall_reveal_remove` fills it in.
+The same reveal on two walls meeting at the same height mitres at the corner, inside and out; an end that joins nothing runs out
+through the wall's end, and a corner the next wall's reveal doesn't meet is cut square. Openings need no rule: the door has
+already taken the wall away, and the groove goes on past it. A vertical reveal runs from the wall's base to its top, an attached
+top included. A reveal never stops a sweep: trim is set over a joint, so `sweeps::voids` doesn't read reveals. Curved walls take
+them; slanted and curtain walls don't.
+Reveals cut the wall's solid (`view3d::wall_solids`) after its openings' and niches' voids and in a step of their own, so a groove
+that can't be cut costs the wall nothing else. The command refuses one that takes nothing from the wall, and one that would cut it
+in two with a reveal on its other face (`reveals::through`). A wall changed after is never refused for its grooves: one that no
+longer fits stays in the model uncut, and `check` warns of it (`reveals::warnings`). A section cuts what the solid is; a plan
+shows only the vertical ones, at Medium and Fine (`render::plan_reveals`), since one along the wall would cut its outline or not
+by a hair of the view's height. Each is a part of its wall ("wall reveal") with an id and a GUID, and Flip, Mirror, Split and
+Scale carry it as they carry sweeps. Quantities stay the wall's nominal ones. In IFC each is a recess
+([IFC exchange](ifc-exchange.md#wall-reveals)). Reveals that belong to a wall type, and an object style of their own, remain open.
+The desktop's Wall: Reveal (`orbit/reveals.rs`) shows the strip a click would cut on the face under the cursor, in a 3D view, a
+section or an elevation, and cuts it at one click; with several walls selected, standing on one base, it cuts them all at once.
+The Options Bar has the profile and a typed Height; Horizontal, Vertical and Restart Wall Reveal are on the ribbon. A groove in
+Modify lights and is picked ahead of its wall (Tab goes on to the wall), with its own Properties, and Delete takes it alone.
 
 A roof by footprint can carry fascias along its level eaves (Revit's Roof: Fascia; `fascia.rs`). As in Revit, a fascia is of
 a fascia type (`types.fascia`, `fascia::FasciaType`: `type {category: fascia, name, profile, profile_type, material?}`), which

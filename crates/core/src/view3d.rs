@@ -1721,6 +1721,32 @@ fn imported_color(e: &Element) -> Rgb {
 }
 
 fn wall_solids(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<Solid> {
+    let body = match wall_body(m, id, index) {
+        Ok(body) => body,
+        Err(lofted) => return lofted,
+    };
+    // Its reveals last, by themselves: grooves that can't be cut are left out, and the wall keeps its openings and niches.
+    let body = grooved(m, id, &body, index).unwrap_or(body);
+    let mut out = framed(m, id, body);
+    out.extend(sweep_solids(m, id, index));
+    out
+}
+
+/// Wall solids `body` with wall `id`'s reveals cut out of them; none where it has none that can be cut, or the cut fails.
+fn grooved(m: &Model, id: Id, body: &[Solid], index: Option<&walls::Index>) -> Option<Vec<Solid>> {
+    let grooves = walls::sweeps::reveals::meshes(m, id, index);
+    if grooves.is_empty() { None } else { cut_by_voids(m, id, WALL, body.to_vec(), &grooves) }
+}
+
+/// Whether cutting wall `id`'s reveals fails, so that it is drawn without them ([`wall_solids`]).
+pub(crate) fn grooves_fail(m: &Model, id: Id, index: &walls::Index) -> bool {
+    !walls::sweeps::reveals::meshes(m, id, Some(index)).is_empty()
+        && wall_body(m, id, Some(index)).is_ok_and(|body| grooved(m, id, &body, Some(index)).is_none())
+}
+
+/// Wall `id`'s own solids with its openings, niches and joins cut out, before its reveals and its framing; as an error those of
+/// a wall that leans, or meets one that does, whole as they are drawn.
+fn wall_body(m: &Model, id: Id, index: Option<&walls::Index>) -> Result<Vec<Solid>, Vec<Solid>> {
     let prism = |p: walls::Prism| Solid::Prism {
         owner: id,
         color: WALL,
@@ -1759,17 +1785,14 @@ fn wall_solids(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<Solid> {
     if walls::slant::lofted(m, id, index) {
         let solids = leaning(true);
         let solids = if voids.is_empty() { solids } else { cut_by_voids(m, id, WALL, solids, &voids).unwrap_or_else(|| leaning(false)) };
-        return solids.into_iter().map(|s| shared_faces(m, s)).collect();
+        return Err(solids.into_iter().map(|s| shared_faces(m, s)).collect());
     }
     let prisms = walls::prisms_in(m, id, true, index).into_iter().map(prism).collect();
-    let body = if voids.is_empty() {
+    Ok(if voids.is_empty() {
         prisms
     } else {
         cut_by_voids(m, id, WALL, prisms, &voids).unwrap_or_else(|| walls::prisms_rect_in(m, id, index).into_iter().map(prism).collect())
-    };
-    let mut out = framed(m, id, body);
-    out.extend(sweep_solids(m, id, index));
-    out
+    })
 }
 
 /// Roof `id`'s fascias ([`crate::fascia`]), each run a mesh of the roof's, in its material's colour (none, the roof's); a
@@ -2190,6 +2213,18 @@ fn mesh_volume(tris: &[[P3; 3]]) -> f64 {
         .abs()
 }
 
+/// The volume of what wall `id` is drawn as, mm³, its sweeps left out.
+#[cfg(test)]
+pub(crate) fn wall_volume(m: &Model, id: Id) -> f64 {
+    let own = wall_solids(m, id, None);
+    let mesh = |s: &Solid| {
+        let mut made = Vec::new();
+        s.tris(&mut made);
+        mesh_volume(&made.into_iter().map(|t| t.p).collect::<Vec<_>>())
+    };
+    own.iter().filter(|s| !matches!(s, Solid::Mesh { vis, .. } if *vis & crate::family::visibility::SWEEP != 0)).map(mesh).sum()
+}
+
 /// Whether an outward-facing, closed tool removes any material from one outward-facing product mesh.
 pub(crate) fn removes_material(mesh: &[[P3; 3]], tool: &[[P3; 3]], meter: &mut crate::csg::Meter) -> bool {
     boxes_overlap(mesh, tool) && crate::csg::subtract(mesh, tool, meter).is_ok_and(|left| mesh_volume(mesh) - mesh_volume(&left) > 1e-6)
@@ -2200,7 +2235,9 @@ pub(crate) fn takes_from_target(m: &Model, id: Id, voids: &[Vec<[P3; 3]>]) -> Re
     let index = m.wall_index();
     let own = own_meshes(m, id, Some(&index));
     let mut existing = if m.wall(id).is_some() {
-        walls::host_voids_in(m, id, Some(&index))
+        let mut voids = walls::host_voids_in(m, id, Some(&index));
+        voids.extend(walls::sweeps::reveals::meshes(m, id, Some(&index)));
+        voids
     } else {
         m.hosted_voids(id).into_iter().flat_map(|(_, v)| v).collect()
     };

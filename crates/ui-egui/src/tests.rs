@@ -7897,6 +7897,7 @@ fn show_mass_hides_and_shows_the_masses_in_the_view_on_screen() {
     assert!(h.state().status.error, "{}", h.state().status.text);
 }
 
+mod reveals;
 mod roof_menu;
 mod structure;
 mod sweep_edit;

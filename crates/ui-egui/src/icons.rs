@@ -35,6 +35,7 @@ icon_names! {
     Wall,
     CurtainWall,
     WallSweep,
+    WallReveal,
     Fascia,
     SweepHorizontal,
     SweepVertical,
@@ -2455,6 +2456,12 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.closed(&[(5.0, 4.0), (20.0, 4.0), (20.0, 20.0), (5.0, 20.0)]);
             g.closed(&[(5.0, 10.0), (20.0, 10.0), (20.0, 14.0), (5.0, 14.0)]);
             g.closed(&[(5.0, 10.0), (3.0, 10.0), (2.0, 11.0), (3.0, 12.0), (2.5, 13.0), (3.0, 14.0), (5.0, 14.0)]);
+        }
+        Icon::WallReveal => {
+            // A wall's face with a groove cut across it, notched into its end.
+            g.closed(&[(4.0, 4.0), (20.0, 4.0), (20.0, 20.0), (4.0, 20.0), (4.0, 14.0), (7.0, 14.0), (7.0, 10.0), (4.0, 10.0)]);
+            g.line(&[(7.0, 10.0), (20.0, 10.0)]);
+            g.line(&[(7.0, 14.0), (20.0, 14.0)]);
         }
         Icon::Fascia => {
             // A roof's eave in section: the deck sloping down to its edge, and a moulding hung under its end.

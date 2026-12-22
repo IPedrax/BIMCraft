@@ -251,6 +251,8 @@ pub enum Tool {
     Window,
     /// Wall: Sweep: the sweep a click adds to the wall under the cursor, at its height, shown halftone before (`orbit/sweeps.rs`).
     WallSweep,
+    /// Wall: Reveal: the groove a click cuts in the wall under the cursor, at its height (`orbit/reveals.rs`).
+    WallReveal,
     /// Roof: Fascia: a click on a line of a roof's level eave (its underside or its top, as Revit's), lit before,
     /// runs the profile along it; a click on one that has it takes it off (`orbit/fascias.rs`).
     Fascia,
@@ -1567,6 +1569,8 @@ pub struct BimApp {
     sweep_angle_text: String,
     /// Wall: Sweep's height in the model, held from the last sweep placed until Restart Wall Sweep.
     sweep_lock: Option<f64>,
+    /// Wall: Reveal, and the reveal picked (`orbit/reveals.rs`).
+    pub(crate) reveal: orbit::RevealUi,
     /// An adaptive component's points clicked so far, in the project, before the last one places it.
     pub(crate) adaptive_clicks: Vec<[f64; 3]>,
     /// An adaptive instance's grip being dragged in a plan: the instance, and its point's number.
@@ -2353,6 +2357,9 @@ const CURTAIN_TOOL: &str = msg!("Curtain Wall");
 /// Wall: Sweep, which Revit keeps under the Wall button: in the Build panel's list and the palette, where the ribbon has no
 /// width to spare for it.
 const SWEEP_TOOL: &str = msg!("Wall: Sweep");
+const REVEAL_TOOL: &str = msg!("Wall: Reveal");
+const REVEAL_TIP: &str =
+    msg!("Wall: Reveal: in a 3D view, a section or an elevation, click a wall to cut a groove along it with a profile");
 const BY_FACE_TOOL: &str = msg!("Roof by Face");
 const BY_FACE_TIP: &str = msg!("Roof by Face (RB): a roof on the selected masses' top faces");
 const FASCIA_TOOL: &str = msg!("Roof: Fascia");
@@ -2768,6 +2775,7 @@ impl BimApp {
             sweep_return: Default::default(),
             sweep_angle_text: "90.00°".into(),
             sweep_lock: None,
+            reveal: Default::default(),
             adaptive_clicks: Vec::new(),
             adaptive_grip: None,
             placement_plane: None,
@@ -3022,6 +3030,7 @@ impl BimApp {
             Tool::Door => Some(msg!("Place Door")),
             Tool::Window => Some(msg!("Place Window")),
             Tool::WallSweep => Some(msg!("Place Wall Sweep")),
+            Tool::WallReveal => Some(msg!("Place Wall Reveal")),
             Tool::Fascia => Some(msg!("Place Fascia")),
             Tool::SweepReturns { .. } | Tool::SweepWalls { .. } => Some(msg!("Wall Sweeps")),
             Tool::FasciaSegments { .. } => Some(msg!("Fascias")),
@@ -3081,6 +3090,9 @@ impl BimApp {
         }
         if self.sweep_sel.is_some() && self.tool == Tool::Modify {
             return Some(format!("{} | {}", t("Modify"), t("Wall Sweeps")));
+        }
+        if self.reveal.sel.is_some() && self.tool == Tool::Modify {
+            return Some(format!("{} | {}", t("Modify"), t("Wall Reveals")));
         }
         if self.fascia_sel.is_some() && self.tool == Tool::Modify {
             return Some(format!("{} | {}", t("Modify"), t("Fascias")));
@@ -3568,6 +3580,7 @@ impl BimApp {
         }
         // A sweep picked stays while its wall is alone selected and the sweep is still there.
         self.sweep_sel = self.sweep_sel.filter(|(id, i)| selected == [*id] && m.wall(*id).is_some_and(|w| *i < w.sweeps.len()));
+        self.reveal.sel = self.reveal.sel.filter(|(id, i)| selected == [*id] && m.wall(*id).is_some_and(|w| *i < w.reveals.len()));
         // A fascia picked stays while its roof is alone selected and the fascia is still there.
         let has_fascia = |id: Id, i: usize| matches!(m.elements.get(id), Some(Element::Roof(r)) if i < r.fascias.len());
         self.fascia_sel = self.fascia_sel.filter(|(id, i)| selected == [*id] && has_fascia(*id, *i));
@@ -4630,7 +4643,9 @@ impl BimApp {
         );
         let digging = matches!(tool, Tool::Excavate(..));
         if tool != Tool::Modify && tool != Tool::Attach && tool != Tool::GableEdge && !shaping && !edits && !placing_grid && !digging {
-            self.selection.clear();
+            // Walls selected stay for Wall: Reveal, whose click on one of them cuts them all.
+            let m = &self.session.model;
+            self.selection.retain(|id| tool == Tool::WallReveal && m.wall(*id).is_some());
         }
         if tool != Tool::Modify && !picks {
             self.raise_context();
@@ -5298,6 +5313,11 @@ impl BimApp {
         // With a wall sweep picked (Modify | Wall Sweeps), that sweep, and never the wall.
         if let Some((wall, sweep)) = self.sweep_sel.take() {
             self.run("wall_sweep_remove", json!({"wall": wall, "sweep": sweep}));
+            return;
+        }
+        // With a wall reveal picked, that reveal, and never the wall.
+        if let Some((wall, reveal)) = self.reveal.sel.take() {
+            self.run("wall_reveal_remove", json!({"wall": wall, "reveal": reveal}));
             return;
         }
         // With a fascia picked (Modify | Fascias), that fascia, and never the roof.
@@ -6622,7 +6642,11 @@ impl BimApp {
             for (icon, label, tip, tool) in tools {
                 // In the panel's list and the palette only: the ribbon has no width to spare for it, and the Wall tool's Type
                 // Selector offers the same types.
-                if (*label == CURTAIN_TOOL || *label == SWEEP_TOOL || *label == FASCIA_TOOL || *label == EXTRUSION_TOOL)
+                if (*label == CURTAIN_TOOL
+                    || *label == SWEEP_TOOL
+                    || *label == REVEAL_TOOL
+                    || *label == FASCIA_TOOL
+                    || *label == EXTRUSION_TOOL)
                     && !ribbon::listing()
                 {
                     continue;
@@ -6667,8 +6691,8 @@ impl BimApp {
         });
     }
 
-    /// Wall's drop-down on the ribbon: a caret by its name, which a click on the name opens. Its rows are Wall, Curtain Wall and
-    /// Wall: Sweep, each the tool. True when the click was the drop-down's, not the tool's.
+    /// Wall's drop-down on the ribbon: a caret by its name, which a click on the name opens. Its rows are Wall, Curtain Wall,
+    /// Wall: Sweep and Wall: Reveal, each the tool. True when the click was the drop-down's, not the tool's.
     fn wall_drop_down(&mut self, ui: &mut Ui, r: &Response) -> bool {
         let caret = egui::pos2(r.rect.right() - 7.0, r.rect.bottom() - 9.0);
         let ink = if r.hovered() { pal().accent } else { pal().muted };
@@ -6695,6 +6719,7 @@ impl BimApp {
                     SWEEP_TOOL,
                     msg!("Wall: Sweep: in a 3D view, a section or an elevation, click a wall to run a profile along it at the cursor's height"),
                 ),
+                (Icon::WallReveal, REVEAL_TOOL, REVEAL_TIP),
             ] {
                 if menu_row(ui, icon, label, tip).clicked() {
                     picked = Some(label);
@@ -6703,6 +6728,7 @@ impl BimApp {
         });
         match picked {
             Some(SWEEP_TOOL) => self.set_tool(Tool::WallSweep),
+            Some(REVEAL_TOOL) => self.set_tool(Tool::WallReveal),
             Some(label) => {
                 let m = &self.session.model;
                 let curtain = label == CURTAIN_TOOL;
@@ -6858,6 +6884,7 @@ impl BimApp {
                     msg!("Wall: Sweep: in a 3D view, a section or an elevation, click a wall to run a profile along it at the cursor's height"),
                     Tool::WallSweep,
                 ),
+                (Icon::WallReveal, REVEAL_TOOL, REVEAL_TIP, Tool::WallReveal),
                 (Icon::Door, "Door", msg!("Door (DR): click a wall"), Tool::Door),
                 (Icon::Window, "Window", msg!("Window (WN): click a wall"), Tool::Window),
                 (Icon::Column, "Column", msg!("Column (CL): click where it stands"), Tool::Column),
@@ -8093,12 +8120,13 @@ impl BimApp {
         }
         self.curtain_grid_panel(ui);
         self.sweep_panels(ui);
+        self.reveal_panels(ui);
         self.fascia_panels(ui);
         // Walls selected: Revit's Modify Wall panel.
         let walls = self.selected_walls();
         let attachable = self.selected_attachable();
         // A sweep picked is what's selected, as in Revit, not its wall: Modify | Wall Sweeps has no wall's panels.
-        let sweep = self.sweep_sel.is_some() || self.fascia_sel.is_some();
+        let sweep = self.sweep_sel.is_some() || self.reveal.sel.is_some() || self.fascia_sel.is_some();
         if !attachable.is_empty() && matches!(self.tool, Tool::Modify | Tool::Attach) && !sweep {
             let title = if walls.is_empty() { msg!("Modify Column") } else { msg!("Modify Wall") };
             // With one wall's Mode panel beside it, it makes room first, keeping Flip: a narrow ribbon lists Attach and Detach
@@ -8731,6 +8759,7 @@ impl BimApp {
                     }
                 }
                 Tool::WallSweep => self.sweep_options(ui),
+                Tool::WallReveal => self.reveal_options(ui),
                 Tool::Offset => self.offset_options(ui),
                 Tool::Component => self.component_options(ui),
                 _ => {}
@@ -9087,6 +9116,11 @@ impl BimApp {
             (Sheet::View3D | Sheet::Section(_), Tool::WallSweep) => {
                 return msg!("Point to a wall: the sweep follows the cursor on the face it is on, halftone. Click to place it; Esc ends.");
             }
+            (Sheet::View3D | Sheet::Section(_), Tool::WallReveal) => {
+                return msg!(
+                    "Point to a wall: the strip a click cuts lights on its face. Click to cut it, or off the walls to finish; Esc ends."
+                );
+            }
             (Sheet::View3D, Tool::Fascia) => {
                 return msg!(
                     "Point to a roof's eave: the edge nearest the cursor lights (its underside or its top). Click to hang a fascia from it, click one that has it to take it off; Esc ends."
@@ -9171,6 +9205,7 @@ impl BimApp {
             Tool::WallSweep => {
                 msg!("In a 3D view, point to a wall: the sweep follows the cursor's height on the face it is on. Click to place it.")
             }
+            Tool::WallReveal => msg!("In a 3D view, a section or an elevation, click a wall to cut a groove along it."),
             Tool::Fascia => msg!("In a 3D view, click a roof's level eaves to run a fascia along them."),
             Tool::Room => msg!("Click inside walls to place a room; the outline shows the room you'd get."),
             Tool::RoomSeparator(None) => msg!("Click the separation line's start."),
