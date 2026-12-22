@@ -492,7 +492,8 @@ impl Views {
     /// Only an explicit Zoom to Fit needs this comparison. The cached room may still include a temporarily hidden
     /// host or describe the family before a drag. Use the same visible geometry as the new fit.
     pub(super) fn at_fit(&mut self, which: Which) -> Option<bool> {
-        let c = self.cache.as_mut().filter(|c| c.which == which)?;
+        // Fitting changes the staged model for a moment, so it needs the picture to itself, as it has between frames.
+        let c = Arc::get_mut(self.cache.as_mut().filter(|c| c.which == which)?)?;
         Some(c.view == c.staged.fitted(which, c.view.width, c.view.height))
     }
 

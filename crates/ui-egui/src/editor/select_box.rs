@@ -651,8 +651,11 @@ impl Scene<'_> {
                 use bimcraft_core::family::annotation::PaperMark;
                 let near = match &mark {
                     PaperMark::Line { pts, .. } => pts.windows(2).any(|w| bimcraft_core::geom::dist_to_segment(q, w[0], w[1]) <= reach),
-                    PaperMark::Fill { rings, .. } => {
-                        rings.iter().any(|ring| bimcraft_core::geom::contains(ring, q) || ring.iter().any(|p| p.dist(q) <= reach))
+                    // A region is picked inside it or on its boundary, as `symbol_at` picks it.
+                    PaperMark::Fill { shape, .. } => {
+                        use bimcraft_core::geom::contains;
+                        shape.regions.iter().any(|r| contains(&r.outer, q) && !r.holes.iter().any(|h| contains(h, q)))
+                            || shape.lines.iter().any(|l| l.curve.dist(q) <= reach)
                     }
                     PaperMark::Dot { centre, radius } => centre.dist(q) <= radius + reach,
                     PaperMark::Label { .. } => bimcraft_core::render::annotation_label_corners(&self.staged.model, self.family, &mark)
