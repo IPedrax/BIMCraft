@@ -427,6 +427,7 @@ const TOOL_COMMANDS: &[&str] = &[
     "footing",
     "beam",
     "pipe",
+    "irrigation_pipe",
     "duct",
     "conduit",
     "cable_tray",
@@ -617,6 +618,7 @@ const EXTRA_SEQUENCES: &[(&str, &str)] = &[
     ("FW", "Wall Footing"),
     ("BM", "Beam"),
     ("PI", "Pipe"),
+    ("IP", "Irrigation Pipe"),
     ("CN", "Conduit"),
     ("CT", "Cable Tray"),
     ("DC", "Down Conductor"),
@@ -847,6 +849,7 @@ fn command_category(id: &str, menu: Option<&str>) -> Category {
         | "library"
         | "shared_parameters" => Category::Manage,
         "pipe"
+        | "irrigation_pipe"
         | "duct"
         | "conduit"
         | "cable_tray"
@@ -3082,6 +3085,7 @@ impl BimApp {
             "Match Properties" => self.match_properties(),
             "Beam" => self.set_tool(Tool::Run("beam", None)),
             "Pipe" => self.set_tool(Tool::Run("pipe", None)),
+            "Irrigation Pipe" => self.set_tool(Tool::Run("irrigationpipe", None)),
             "Duct" => self.set_tool(Tool::Run("duct", None)),
             "Conduit" => self.set_tool(Tool::Run("conduit", None)),
             "Cable Tray" => self.set_tool(Tool::Run("cabletray", None)),

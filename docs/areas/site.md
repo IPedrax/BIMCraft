@@ -522,6 +522,10 @@ Properties show a sub-division's Level Top, Path Length and Curb Length.
 Not yet: a hardscape's cross slope and crown (a sub-division path has them), dropped kerbs on curb elements, arcs and
 splines in a centreline other than as the sketch facets them, and a Terrace tool in the window.
 
+## Irrigation
+
+Irrigation pipes that follow the ground at a depth, drip lines, sprinklers and valves: [irrigation](irrigation.md).
+
 ## Stormwater
 
 Where rain runs on the ground is worked out, never stored (`site/flow.rs`; the commands in `site/stormwater.rs`).

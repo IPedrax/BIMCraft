@@ -237,6 +237,7 @@ pub mod imported;
 mod imported_shape_tests;
 pub mod inquiry;
 pub mod insert;
+pub mod irrigation;
 #[cfg(test)]
 mod join_cleanup_tests;
 #[cfg(test)]

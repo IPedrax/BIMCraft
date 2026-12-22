@@ -723,6 +723,14 @@ pub fn sections() -> &'static [SectionDef] {
             ),
             s(
                 Plumbing,
+                "drip_lines",
+                ui_msg!("Drip Lines"),
+                ui_msg!("The drip lines new projects' drip line types are made from: a pipe size, its emitters' flow and spacing."),
+                &["irrigation_pipe", "type"],
+                check_as::<crate::irrigation::DripLines>,
+            ),
+            s(
+                Plumbing,
                 "pipe_slopes",
                 ui_msg!("Least Pipe Slopes"),
                 ui_msg!("How steeply a horizontal drain falls at the least, by what it carries and its size."),

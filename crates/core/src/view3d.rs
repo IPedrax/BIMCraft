@@ -2748,6 +2748,20 @@ fn routed_solids(
         let duct = if carrier == crate::routing::Carrier::Duct { crate::family::visibility::DUCT } else { 0 };
         (i.thickness, crate::family::visibility::INSULATION | duct, insulation_skin(m, &i.material))
     });
+    // Following the ground: along every stretch of its line, cut back to its fittings.
+    if let Some(path) = crate::irrigation::follow::path(m, id, e) {
+        let k = shape::bore(m, e, g.width);
+        for (k, vis) in [(k, shape::fine()), (0.0, shape::solid(carrier))] {
+            let (tris, caps) = shape::tube_along(&path, g.width, k);
+            out.push(mesh(tris, caps, true, vis, own));
+        }
+        if let Some((t, vis, paint)) = insulation {
+            let shell = g.width + 2.0 * t;
+            let (tris, caps) = shape::tube_along(&path, shell, g.width / shell);
+            out.push(mesh(tris, caps, true, vis, paint));
+        }
+        return;
+    }
     if g.round {
         let ends = [false, true].map(|at_end| crate::runs::end_cuts(m, id, at_end, g, index).unwrap_or_default());
         let k = shape::bore(m, e, g.width);

@@ -237,6 +237,8 @@ pub fn curb(s: &mut Session, p: &Value) -> Result<Value, String> {
                 size: None,
                 roll: 0.0,
                 slope_arrow: true,
+                follow: None,
+                drip: None,
                 imported: None,
                 type_name: type_name.clone(),
                 level: h.level,

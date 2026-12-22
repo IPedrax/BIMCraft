@@ -40,7 +40,7 @@ pub fn element(category: &str, v: &Value) -> Vec<String> {
         "section" => Section, "elevation" => Section, "sheet" => Sheet, "viewport" => Viewport, "column" => Column,
         "structuralcolumn" => Column, "footing" => Column, "beam" => Run, "stripfooting" => Run, "pipe" => Run, "duct" => Run,
         "conduit" => Run, "cabletray" => Run, "wire" => Run, "downconductor" => Run, "groundconductor" => Run,
-        "cable" => Run, "curb" => Run, "rebar" => Rebar, "component" => Component, "nested" => crate::nested_elements::NestedElement, "stair" => Stair, "ramp" => Ramp, "railing" => Railing, "roof" => Roof,
+        "cable" => Run, "curb" => Run, "irrigationpipe" => Run, "rebar" => Rebar, "component" => Component, "nested" => crate::nested_elements::NestedElement, "stair" => Stair, "ramp" => Ramp, "railing" => Railing, "roof" => Roof,
         "text" => Note, "table" => crate::table::Table, "line" => DetailLine, "region" => FilledRegion, "detailgroup" => DetailGroup, "modelgroup" => ModelGroup, "repeatingdetail" => RepeatingDetail, "spot" => Spot, "schedule" => Schedule, "view3d" => View3D,
         "annotation" => Annotation,
         "planview" => PlanView, "detail" => DetailView, "link" => Link, "pointcloud" => PointCloud, "cadimport" => CadImport, "image" => PlacedImage, "northarrow" => NorthArrow, "scopebox" => crate::scope_box::ScopeBox,

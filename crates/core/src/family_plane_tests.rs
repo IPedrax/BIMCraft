@@ -101,10 +101,13 @@ fn fingerprint(f: &Family, values: &BTreeMap<String, crate::family::Val>) -> (u6
 /// Every starter family's types (fixtures and openings with them), each with its fingerprint.
 fn fingerprints() -> Vec<(String, String, u64, f64)> {
     let mut out = Vec::new();
-    // The generic plant families and the built-in fittings came after reference planes: they have no fingerprint from before
+    // The generic plant families, the built-in fittings and irrigation's came after reference planes: they have no fingerprint from before
     // them.
-    let before = |f: &Family| f.category != crate::family::Category::Planting && f.routing.is_none();
-    for (name, f) in crate::family::library(crate::language::Language::English).into_iter().filter(|(_, f)| before(f)) {
+    use crate::family::Category::{IrrigationSprinkler, IrrigationValve, Planting};
+    let before = |name: &str, f: &Family| {
+        !matches!(f.category, Planting | IrrigationSprinkler | IrrigationValve) && f.routing.is_none() && name != "Swing Joint Riser"
+    };
+    for (name, f) in crate::family::library(crate::language::Language::English).into_iter().filter(|(n, f)| before(n, f)) {
         for t in f.types.keys() {
             let values = f.values(t, &BTreeMap::new()).unwrap_or_default();
             let (h, v) = fingerprint(&f, &values);

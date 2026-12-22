@@ -260,8 +260,9 @@ fn boxes_of(m: &Model, raw: &Raw, only: Option<&HashSet<Id>>) -> BTreeMap<Id, [f
 /// `kept` drawn again for `m`, with the boxes of what it looks at; none where it must be drawn whole.
 fn again(m: &Arc<Model>, kept: PlanKept) -> Option<(Raw, BTreeMap<Id, [f64; 4]>)> {
     let PlanKept { model: before, how, raw: mut old, mut boxes, .. } = kept;
-    let changed = match m.changed_since(&before) {
-        crate::ids::Changed::Ids(ids) => ids,
+    let changed: BTreeSet<Id> = match m.changed_since(&before) {
+        // With the pipes that follow ground the edit touched, which moved with it.
+        crate::ids::Changed::Ids(ids) => ids.iter().copied().chain(crate::irrigation::follow::followers(m, &ids)).collect(),
         crate::ids::Changed::All => return None,
     };
     if changed.is_empty() {

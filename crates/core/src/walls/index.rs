@@ -138,6 +138,8 @@ impl Index {
         let mut ids = ids.clone();
         // A wall attached to a roof, a floor or another wall has the heights they give it: any edit may change them.
         ids.extend(index.attached.iter().copied());
+        // A pipe that follows the ground has its ground's heights.
+        ids.extend(crate::irrigation::follow::followers(m, &ids));
         for id in ids {
             index.take(id);
             if let Some(e) = m.elements.get(id) {
@@ -223,7 +225,7 @@ impl Index {
             }
             crate::model::run_arm!(_) => {
                 let Some(g) = m.run_geom(e) else { return };
-                let (lo, hi) = g.z_span();
+                let (lo, hi) = heights(m, e, &g);
                 // Its body's box, grown by its half width (and twice the tolerance, as a wall's is), so that a run
                 // ending on its middle reaches that tile.
                 let grow = g.width / 2.0 + 2.0 * TOL;
@@ -442,7 +444,7 @@ impl<'a> RunsNear<'a> {
             .all(|v| v.is_finite() && v.abs() < 1e12)
             .then(|| ((tile(b[0]), tile(b[1])), (tile(b[2]), tile(b[3]))))
             .filter(|((a, b), (c, d))| (c - a + 1).saturating_mul(d - b + 1) <= MAX_TILES);
-        Some((g.z_span(), tiles))
+        Some((heights(self.m, e, &g), tiles))
     }
 
     /// [`Index::runs_near`].
@@ -481,6 +483,13 @@ impl<'a> RunsNear<'a> {
             .map(|(id, _)| id)
             .collect()
     }
+}
+
+/// The heights run `e`'s body spans, bottom and top: along the ground where it follows it, over a ridge between its ends.
+fn heights(m: &Model, e: &Element, g: &crate::runs::Geom) -> (f64, f64) {
+    let (lo, hi) = g.z_span();
+    let line = e.run().and_then(|r| crate::irrigation::follow::line(m, r)).unwrap_or_default();
+    line.iter().fold((lo, hi), |(lo, hi), p| (lo.min(p[2] - g.width), hi.max(p[2] + g.width)))
 }
 
 /// The plan box a wall's body lies in, grown by twice the tolerance: [x0, y0, x1, y1]. An arc's whole circle's.

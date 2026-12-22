@@ -38,6 +38,8 @@ pub const IFC: &[(&str, &str, &str)] = &[
     ("cable", "IFCCABLESEGMENT", ".CABLESEGMENT."),
     // IFC4 has no kerb (IFC4.3's IfcKerb): a curb is a member of a type of its own, which a file of BIMCraft's says.
     ("curb", "IFCMEMBER", ".USERDEFINED."),
+    // An irrigation pipe is a pipe segment of a type of its own, which its object type says.
+    ("irrigationpipe", "IFCPIPESEGMENT", ".USERDEFINED."),
 ];
 
 /// The IFC class and predefined type a run of `category` is written as.
@@ -96,6 +98,10 @@ impl Geom {
         let base = m.elevation(r.level);
         let (z0, z1) = (base + r.offset, base + r.end_offset.unwrap_or(r.offset));
         let sec = m.run_section(r, t);
+        // Following the ground, its ends stand under it by its depth, whatever its offsets say.
+        if let Some([z0, z1]) = r.follow.as_ref().and_then(|_| crate::irrigation::follow::ends(m, r)) {
+            return Geom { a: [r.start.0, r.start.1, z0], b: [r.end.0, r.end.1, z1], width: sec.width, depth: sec.depth, round: sec.round };
+        }
         let g = Geom { a: [r.start.0, r.start.1, z0], b: [r.end.0, r.end.1, z1], width: sec.width, depth: sec.depth, round: sec.round };
         // Upright, it has no top or bottom to be the line.
         let shift = match r.justify {
@@ -723,6 +729,8 @@ mod tests {
             size: None,
             roll: 0.0,
             slope_arrow: true,
+            follow: None,
+            drip: None,
             imported: None,
             type_name: "t".into(),
             level,
@@ -748,6 +756,7 @@ mod tests {
             clear_section: None,
             system: String::new(),
             insulation: None,
+            drip: None,
             lift: 0.0,
         }
     }
@@ -834,6 +843,7 @@ mod tests {
             system: String::new(),
             insulation: None,
             lift: 0.0,
+            drip: None,
         };
         // From a point off the origin, where a cap turned the wrong way doesn't cancel in the volume.
         let from = P2(1000.0, -2000.0);

@@ -1394,6 +1394,8 @@ pub(crate) fn category_label(c: Category) -> String {
         Category::Drain => "Drains",
         Category::PipeFitting => "Pipe Fittings",
         Category::PipeAccessory => "Pipe Accessories",
+        Category::IrrigationSprinkler => msg!("Irrigation Sprinklers"),
+        Category::IrrigationValve => msg!("Irrigation Valves"),
         Category::DuctFitting => msg!("Duct Fittings"),
         Category::DuctAccessory => msg!("Duct Accessories"),
         Category::CableTrayFitting => msg!("Cable Tray Fittings"),
