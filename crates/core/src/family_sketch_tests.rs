@@ -82,7 +82,8 @@ fn built(m: &Model) -> BTreeMap<String, Value> {
             );
         }
     }
-    let ifc = crate::ifc::export(m);
+    // The triangles IFC writes, as a file of 17 built them: an export of triangles only.
+    let ifc = crate::ifc::exact::faceted(|| crate::ifc::export(m));
     let geometry: Vec<&str> = ifc
         .lines()
         .filter(|l| l.contains("IFCCARTESIANPOINTLIST3D") || l.contains("FACESET") || l.contains("IFCINDEXEDPOLYGONALFACE"))
@@ -381,10 +382,12 @@ fn a_sketch_with_formulas_flexes_with_its_types() {
     };
     assert!((volume("A") - (100_000.0 - 3600.0) * 10.0).abs() < 1e-3);
     assert!((volume("B") - (50_000.0 - 3600.0) * 10.0).abs() < 1e-3);
-    // A new sketch's IFC: the holed box as one face set, its triangles as the form builds them.
+    // A new sketch's IFC: the holed box as one solid swept from its profile, the hole in it; as triangles, as the form builds
+    // them.
     run(&mut s, "component", json!({"family": "S", "type": "B", "at": [0, 0]}));
     let ifc = crate::ifc::export(&s.model);
-    assert!(ifc.contains("IFCTRIANGULATEDFACESET") || ifc.contains("IFCPOLYGONALFACESET"));
+    assert_eq!((ifc.matches("=IFCEXTRUDEDAREASOLID(").count(), ifc.matches("=IFCARBITRARYPROFILEDEFWITHVOIDS(").count()), (1, 1));
+    assert!(crate::ifc::exact::faceted(|| crate::ifc::export(&s.model)).contains("IFCTRIANGULATEDFACESET"));
     // Wrong in a type only: refused, and said.
     let e = err(&mut s, "family", json!({"name": "S", "types": {"C": {"W": 50}}}));
     assert!(e.contains("line"), "{e}");

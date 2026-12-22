@@ -347,8 +347,8 @@ fn a_yes_no_parameter_tied_to_a_forms_visible_shows_or_hides_it_in_each_type_in_
     // IFC: the top's geometry goes out in `On` only.
     let ((n_on, by_on), (n_off, by_off)) = (ifc_entities(&on), ifc_entities(&off));
     assert!(n_on > n_off, "IFC entities: on {n_on}, off {n_off}");
-    let faces = |by: &std::collections::BTreeMap<String, usize>| by.get("IFCTRIANGULATEDFACESET").copied().unwrap_or(0);
-    assert_eq!((faces(&by_on), faces(&by_off)), (2, 1), "a face set a form: {by_on:?}\n{by_off:?}");
+    let solids = |by: &std::collections::BTreeMap<String, usize>| by.get("IFCEXTRUDEDAREASOLID").copied().unwrap_or(0);
+    assert_eq!((solids(&by_on), solids(&by_off)), (2, 1), "a solid a form: {by_on:?}\n{by_off:?}");
     // The component's type changed, it follows: `On` made `Off` is as `Off`, and back.
     run(&mut on, "modify", json!({"id": on_id, "type": "Off"}));
     assert_eq!(triangles(&on, on_id), t_off);

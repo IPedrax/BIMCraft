@@ -25,6 +25,9 @@ pub mod clipboard;
 pub mod code;
 pub mod constraints;
 pub mod cutting;
+pub(crate) mod exact;
+#[cfg(test)]
+mod exact_tests;
 pub mod faces;
 pub mod forms;
 pub mod handles;
@@ -3621,6 +3624,27 @@ impl Family {
         read: &mut HashMap<&'a str, Result<Node, String>>,
         cuts: &mut csg::Meter,
     ) -> Result<Vec<(usize, Piece)>, String> {
+        let solids = self.build_solids(kernel, values, read, cuts)?;
+        Ok(solids.into_iter().filter_map(|(i, solid)| self.finished(i, solid.into(), values).map(|p| (i, p))).collect())
+    }
+
+    /// Form `i`'s piece as the build hands it on, its paint resolved against the face keys that survived all cuts: none
+    /// where the cuts left nothing of it.
+    fn finished(&self, i: usize, mut piece: Piece, values: &BTreeMap<String, Val>) -> Option<Piece> {
+        (!piece.tris.is_empty()).then(|| {
+            piece.paint = self.paint_of(i, &piece.keys, values);
+            piece
+        })
+    }
+
+    /// [`Family::build_indexed`]'s solids as `kernel` makes them, cut, before they become pieces.
+    fn build_solids<'a, K: FormKernel>(
+        &'a self,
+        kernel: &K,
+        values: &BTreeMap<String, Val>,
+        read: &mut HashMap<&'a str, Result<Node, String>>,
+        cuts: &mut csg::Meter,
+    ) -> Result<Vec<(usize, K::Solid)>, String> {
         let (mut solids, mut voids) = (Vec::new(), Vec::new());
         let explicit: BTreeSet<Guid> = self.forms.iter().flat_map(|f| f.cut_by.iter().chain(&f.joined_by)).copied().collect();
         let mut cutters = HashMap::new();
@@ -3673,15 +3697,7 @@ impl Family {
                 }
             }
         }
-        // Resolve paint against the face keys that survived all cuts.
-        let pieces = solids.into_iter().filter_map(|(i, solid)| {
-            let mut piece: Piece = solid.into();
-            (!piece.tris.is_empty()).then(|| {
-                piece.paint = self.paint_of(i, &piece.keys, values);
-                (i, piece)
-            })
-        });
-        Ok(pieces.collect())
+        Ok(solids)
     }
 
     /// Form `i`'s own solid, sized by `values`, before any void cuts it: `None` where its `visible`

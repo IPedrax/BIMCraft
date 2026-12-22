@@ -172,8 +172,9 @@ fn ifc_writes_a_shared_nested_element_of_its_own_aggregated_into_its_host() {
         .filter(|l| l.contains("IFCRELCONTAINEDINSPATIALSTRUCTURE"))
         .any(|l| l.contains(&format!("{part},")) || l.contains(&format!("{part})")));
     assert!(!contained, "the handle is in the cabinet, not in the storey");
-    // The handle's triangles are in its own body, not in the cabinet's too: one face set each.
-    assert_eq!(file.lines().filter(|l| l.contains("IFCTRIANGULATEDFACESET")).count(), 2);
+    // The handle's triangles are in its own body, not in the cabinet's too: one body each, the cabinet's its swept solid.
+    let bodies = file.lines().filter(|l| l.contains("=IFCSHAPEREPRESENTATION(") && l.contains("'Body'")).count();
+    assert_eq!((bodies, file.lines().filter(|l| l.contains("IFCTRIANGULATEDFACESET")).count()), (2, 1));
     let line = file.lines().find(|l| l.starts_with(&format!("{part}="))).unwrap();
     assert!(line.contains("'Handle:Lever'"), "{line}");
 }
@@ -579,8 +580,9 @@ fn three_levels_ifc_aggregates_c_into_b_into_a() {
             .any(|l| l.contains(&format!("{k},")) || l.contains(&format!("{k})")));
         assert!(!contained, "{k} is in its whole, not in the storey");
     }
-    // Four bodies: the cabinet's, the handle's, and each knob's.
-    assert_eq!(file.lines().filter(|l| l.contains("IFCTRIANGULATEDFACESET")).count(), 4);
+    // Four bodies: the cabinet's (its swept solid), the handle's, and each knob's.
+    let bodies = file.lines().filter(|l| l.contains("=IFCSHAPEREPRESENTATION(") && l.contains("'Body'")).count();
+    assert_eq!((bodies, file.lines().filter(|l| l.contains("IFCTRIANGULATEDFACESET")).count()), (4, 3));
 }
 
 /// In the plan, over the knob standing past the handle's back edge (and within a pick of that edge): the cabinet first, then

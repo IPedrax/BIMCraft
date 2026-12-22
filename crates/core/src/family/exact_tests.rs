@@ -1,0 +1,213 @@
+//! Exact solids read from a family's recipe: the same pieces as the mesh build, bit for bit; arcs kept as arcs; holes
+//! through an extrusion in its profile, other cuts as cuts; and each solid's volume within the chords' reach of its mesh's.
+
+use super::exact::{Exact, Motion, Solid};
+use super::*;
+use crate::language::Language;
+use serde_json::{Value as Json, json};
+
+/// A family of `forms`, its one parameter `H`, its types A (H 20) and B (H 32).
+fn family(forms: Json) -> Family {
+    serde_json::from_value(json!({"parameters":[{"name":"H","value":200}],"types":{"A":{},"B":{"H":320}},"forms":forms})).unwrap()
+}
+
+fn solids(f: &Family) -> Vec<Solid> {
+    f.solids_at(&f.values("A", &BTreeMap::new()).unwrap(), None).unwrap()
+}
+
+/// A closed mesh's volume.
+fn volume(tris: &[[P3; 3]]) -> f64 {
+    crate::ifc_geometry_tests::volume(tris)
+}
+
+/// A rectangle `w` by `d` with its corner at the origin, as sketch lines.
+fn rectangle(w: f64, d: f64) -> Json {
+    json!([{"start":[0,0],"end":[w,0]}, {"start":[w,0],"end":[w,d]}, {"start":[w,d],"end":[0,d]}, {"start":[0,d],"end":[0,0]}])
+}
+
+/// A slot: two half circles of radius 100 joined by lines 400 long, its first centre at the origin.
+fn slot() -> Json {
+    json!([{"start":[0,-100],"end":[400,-100]}, {"start":[400,-100],"end":[400,100],"turn":180},
+           {"start":[400,100],"end":[0,100]}, {"start":[0,100],"end":[0,-100],"turn":180}])
+}
+
+/// How much area `exact`'s arcs hold beyond the default chords of them: what its mesh's area may fall short by.
+fn chord_gap(e: &Exact) -> f64 {
+    let p = &e.body.profile;
+    std::iter::once(&p.outer)
+        .chain(&p.holes)
+        .flat_map(|l| (0..l.len()).filter_map(move |i| l[i].arc(l[(i + 1) % l.len()].start)))
+        .map(|(_, r, _, t)| {
+            let n = (t.abs() / std::f64::consts::TAU * SEGMENTS as f64).ceil().max(1.0);
+            let c = t.abs() / n;
+            n * r * r / 2.0 * (c - c.sin())
+        })
+        .sum()
+}
+
+#[test]
+fn the_pieces_are_the_mesh_builds_bit_for_bit() {
+    let mut families = library(Language::English);
+    families.insert(
+        "Cut".into(),
+        family(json!([
+            {"sketch":slot(),"from":0,"to":"H","material":"Panel"},
+            {"sketch":[{"centre":[200,0],"radius":40}],"from":-10,"to":"H + 10","void":true},
+            {"sketch":rectangle(50.0, 50.0),"from":50,"to":80,"void":true},
+            {"sketch":rectangle(300.0, 100.0),"top":[{"centre":[150,50],"radius":30}],"from":0,"to":80},
+            {"profile":[[100,0],[140,0],[140,30],[100,30]],"axis":[[0,0],[0,1]],"from":30,"to":225}
+        ])),
+    );
+    let mut exact = 0;
+    for (name, f) in &families {
+        for kind in f.types.keys() {
+            let values = f.values(kind, &BTreeMap::new()).unwrap();
+            let pieces = f.pieces_at(&values, None).unwrap();
+            let solids = f.solids_at(&values, None).unwrap();
+            assert_eq!(solids.len(), pieces.len(), "{name} {kind}");
+            for ((piece, e), expected) in solids.iter().zip(&pieces) {
+                assert_eq!(piece, expected, "{name} {kind}");
+                exact += usize::from(e.is_some());
+            }
+        }
+    }
+    assert!(exact > 50, "{exact} exact pieces in the library");
+}
+
+#[test]
+fn an_extrusions_arcs_stay_arcs_and_its_volume_is_the_meshs_within_the_chords() {
+    let f = family(json!([{"sketch":slot(),"from":0,"to":"H"}]));
+    let s = solids(&f);
+    let [(piece, Some(e))] = s.as_slice() else { panic!("{s:?}") };
+    let [e] = e.as_slice() else { panic!("one loop, one solid") };
+    let outer = &e.body.profile.outer;
+    assert_eq!(outer.len(), 4, "two lines and two arcs: {outer:?}");
+    let arcs: Vec<_> = (0..4).filter_map(|i| outer[i].arc(outer[(i + 1) % 4].start)).collect();
+    assert_eq!(arcs.len(), 2);
+    for (c, r, _, t) in &arcs {
+        assert!((r - 100.0).abs() < 1e-9 && (t.abs() - std::f64::consts::PI).abs() < 1e-9, "{c:?} {r} {t}");
+    }
+    let exact = e.volume().unwrap();
+    let truth = (400.0 * 200.0 + std::f64::consts::PI * 100.0 * 100.0) * 200.0;
+    assert!((exact - truth).abs() < 1e-6 * truth, "{exact} vs {truth}");
+    let mesh = volume(&piece.tris);
+    let gap = chord_gap(e) * 200.0;
+    assert!(mesh < exact && exact - mesh <= gap * (1.0 + 1e-9), "mesh {mesh}, exact {exact}, gap {gap}");
+}
+
+#[test]
+fn a_circle_comes_back_as_two_half_circles_on_it() {
+    let f = family(json!([{"sketch":[{"centre":[30,-20],"radius":75}],"from":0,"to":100}]));
+    let s = solids(&f);
+    let e = &s[0].1.as_ref().unwrap()[0];
+    let outer = &e.body.profile.outer;
+    assert_eq!(outer.len(), 2);
+    for i in 0..2 {
+        let (c, r, _, t) = outer[i].arc(outer[(i + 1) % 2].start).unwrap();
+        assert!(c.dist(P2(30.0, -20.0)) < 1e-9 && (r - 75.0).abs() < 1e-9 && (t - std::f64::consts::PI).abs() < 1e-9, "{c:?} {r} {t}");
+    }
+    let truth = std::f64::consts::PI * 75.0 * 75.0 * 100.0;
+    assert!((e.volume().unwrap() - truth).abs() < 1e-6 * truth);
+}
+
+#[test]
+fn a_void_through_an_extrusion_is_a_hole_in_its_profile_and_one_part_way_stays_a_cut() {
+    let f = family(json!([
+        {"sketch":rectangle(600.0, 400.0),"from":0,"to":"H"},
+        {"sketch":[{"centre":[150,200],"radius":50}],"from":-10,"to":"H + 10","void":true},
+        {"sketch":[{"centre":[450,200],"radius":50}],"from":100,"to":"H + 10","void":true}
+    ]));
+    let s = solids(&f);
+    let [(piece, Some(e))] = s.as_slice() else { panic!("{s:?}") };
+    let e = &e[0];
+    assert_eq!(e.body.profile.holes.len(), 1, "the through void is a hole");
+    assert_eq!(e.minus.len(), 1, "the blind one a cut");
+    let hole = &e.body.profile.holes[0];
+    let (c, r, ..) = hole[0].arc(hole[1].start).unwrap();
+    assert!(c.dist(P2(150.0, 200.0)) < 1e-9 && (r - 50.0).abs() < 1e-9);
+    let (area, _) = e.body.profile.moments();
+    let truth = 600.0 * 400.0 - std::f64::consts::PI * 50.0 * 50.0;
+    assert!((area - truth).abs() < 1e-6 * truth, "the hole turns the other way: {area} vs {truth}");
+    // The mesh holds both voids' chords: the body less a cylinder through and one half way, to the chords.
+    let exact = area * 200.0 - std::f64::consts::PI * 50.0 * 50.0 * 100.0;
+    let mesh = volume(&piece.tris);
+    assert!((mesh - exact).abs() < 0.01 * exact, "{mesh} vs {exact}");
+}
+
+#[test]
+fn a_hole_that_would_touch_the_outline_or_another_stays_a_cut() {
+    let f = family(json!([
+        {"sketch":rectangle(600.0, 400.0),"from":0,"to":100},
+        {"sketch":[{"centre":[550,200],"radius":50}],"from":-10,"to":110,"void":true},
+        {"sketch":[{"centre":[200,200],"radius":60}],"from":-10,"to":110,"void":true},
+        {"sketch":[{"centre":[300,200],"radius":60}],"from":-10,"to":110,"void":true}
+    ]));
+    let s = solids(&f);
+    let e = &s[0].1.as_ref().unwrap()[0];
+    // Tangent to the outline at x 600: a cut. The two that overlap: the first a hole, the second a cut.
+    assert_eq!((e.body.profile.holes.len(), e.minus.len()), (1, 2), "{e:?}");
+}
+
+#[test]
+fn a_cut_by_a_form_with_no_exact_solid_leaves_the_piece_as_triangles() {
+    let f = family(json!([
+        {"sketch":rectangle(600.0, 400.0),"from":0,"to":100},
+        {"sketch":rectangle(100.0, 100.0),"top":[{"centre":[50,50],"radius":30}],"from":-10,"to":50,"void":true},
+        {"sketch":rectangle(100.0, 100.0),"from":0,"to":100}
+    ]));
+    let s = solids(&f);
+    assert_eq!(s.len(), 2);
+    assert!(s[0].1.is_none(), "a Blend cut it");
+    // Listed after the void, the second isn't cut by it.
+    assert!(s[1].1.is_some());
+}
+
+#[test]
+fn a_void_that_misses_a_piece_leaves_it_whole() {
+    let f = family(json!([
+        {"sketch":rectangle(100.0, 100.0),"from":0,"to":100},
+        {"sketch":[{"centre":[2000,0],"radius":50}],"from":0,"to":100,"void":true}
+    ]));
+    let s = solids(&f);
+    assert_eq!(s[0].1.as_ref().unwrap()[0].minus.len(), 0);
+}
+
+#[test]
+fn a_revolves_volume_is_the_meshs_within_the_chords_through_a_whole_turn_and_part_of_one() {
+    // A ring 40 by 30, 100 out from its axis, with a round side; whole, and from 30 to 120 degrees.
+    let profile = json!([{"start":[100,0],"end":[140,0]}, {"start":[140,0],"end":[140,30],"turn":90},
+                         {"start":[140,30],"end":[100,30]}, {"start":[100,30],"end":[100,0]},
+                         {"start":[0,0],"end":[0,1],"axis":true}]);
+    for (from, to) in [(0.0, 360.0), (30.0, 120.0)] {
+        let f = family(json!([{"sketch":profile,"from":from,"to":to}]));
+        let s = solids(&f);
+        let [(piece, Some(e))] = s.as_slice() else { panic!("{s:?}") };
+        let e = &e[0];
+        let Motion::Revolve { angle, .. } = e.body.motion else { panic!() };
+        assert!((angle - f64::to_radians(to - from)).abs() < 1e-12);
+        let (exact, mesh) = (e.volume().unwrap(), volume(&piece.tris));
+        // The turn is chorded too: a polygon of 32 a turn holds cos(π/32)·sin(π/32)/(π/32) of the circle's sweep, near
+        // 0.6 % short.
+        assert!(mesh < exact && (exact - mesh) / exact < 0.01, "{from}..{to}: mesh {mesh}, exact {exact}");
+    }
+}
+
+#[test]
+fn a_revolve_starts_where_its_from_turns_its_plane_to() {
+    let profile = json!([{"start":[100,0],"end":[140,0]}, {"start":[140,0],"end":[140,30]},
+                         {"start":[140,30],"end":[100,30]}, {"start":[100,30],"end":[100,0]},
+                         {"start":[0,0],"end":[0,1],"axis":true}]);
+    let f = family(json!([{"sketch":profile,"from":90,"to":180}]));
+    let s = solids(&f);
+    let (piece, e) = &s[0];
+    let e = &e.as_ref().unwrap()[0];
+    // Its first corner, as the mesh puts it at the start of its turn: on the mesh.
+    let p = e.body.place;
+    let corner = crate::view3d::add(p.origin, crate::view3d::mul(p.x, 100.0));
+    let dist = |q: P3| {
+        let d = crate::view3d::sub(q, corner);
+        crate::view3d::dot(d, d).sqrt()
+    };
+    let near = piece.tris.iter().flatten().map(|q| dist(*q)).fold(f64::INFINITY, f64::min);
+    assert!(near < 1e-6, "{corner:?} is {near} from the mesh");
+}

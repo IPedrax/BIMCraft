@@ -7821,17 +7821,20 @@ impl Model {
         if !c.mirrored {
             return Ok(pieces);
         }
-        // Mirrored, its y turns about its x, and so do its triangles' and outlines' windings.
-        let flip = |p: [f64; 3]| [p[0], -p[1], p[2]];
-        Ok(pieces
-            .into_iter()
-            .map(|pc| Piece {
-                tris: pc.tris.iter().map(|[a, b, t]| [flip(*a), flip(*t), flip(*b)]).collect(),
-                outline: pc.outline.iter().rev().map(|q| P2(q.0, -q.1)).collect(),
-                holes: pc.holes.iter().map(|h| h.iter().rev().map(|q| P2(q.0, -q.1)).collect()).collect(),
-                ..pc
-            })
-            .collect())
+        Ok(pieces.into_iter().map(mirrored_piece).collect())
+    }
+
+    /// [`Model::component_family_pieces`], each piece with its exact solids where its forms have them
+    /// ([`crate::family::exact`]): what IFC4 writes. Empty where the family can't be built. A mirrored component's pieces
+    /// have none: a reader that knows a mirrored copy's type by its triangles, mirrored, as the import does, finds the
+    /// triangles it makes of an exact solid on a mirrored plane to differ in their last bits.
+    pub(crate) fn component_family_solids(&self, c: &Component) -> Vec<crate::family::exact::Solid> {
+        if c.mirrored {
+            return self.component_family_pieces(c).into_iter().map(|p| (p, None)).collect();
+        }
+        let Some(f) = self.families.get(&c.family) else { return Vec::new() };
+        let Ok(values) = self.component_values(f, c) else { return Vec::new() };
+        f.solids_at(&values, c.adaptive.as_ref()).unwrap_or_default()
     }
 
     /// Component `c`'s plan marks in the model: its family's symbols in its own axes, mirrored if it is, turned and moved to
@@ -17500,4 +17503,15 @@ thread_local! {
 #[cfg(test)]
 pub(crate) fn roof_prisms_made() -> usize {
     ROOF_PRISMS.with(|n| n.get())
+}
+
+/// A piece of a mirrored component: its y turned about its x, and so its triangles' and outlines' windings.
+fn mirrored_piece(pc: Piece) -> Piece {
+    let flip = |p: [f64; 3]| [p[0], -p[1], p[2]];
+    Piece {
+        tris: pc.tris.iter().map(|[a, b, t]| [flip(*a), flip(*t), flip(*b)]).collect(),
+        outline: pc.outline.iter().rev().map(|q| P2(q.0, -q.1)).collect(),
+        holes: pc.holes.iter().map(|h| h.iter().rev().map(|q| P2(q.0, -q.1)).collect()).collect(),
+        ..pc
+    }
 }

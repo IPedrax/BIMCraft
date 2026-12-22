@@ -13,6 +13,7 @@ use bimcraft_i18n::ui_msg;
 
 pub mod classes;
 mod coverings;
+pub(crate) mod exact;
 mod family_metadata;
 pub(crate) use family_metadata::FAMILY_PARAMETERS;
 mod v2x3;
@@ -696,6 +697,9 @@ struct Step {
     /// IFC2x3's map conversion and its CRS, said before there's a project to hold them: each set's name, GlobalId roles and
     /// properties.
     mapped: Vec<(&'static str, (u64, u64), Vec<u64>)>,
+    /// Whether components are written as exact solids where their forms have them ([`exact`]): IFC4 and IFC4.3, unless
+    /// [`exact::faceted`] says not.
+    exact: bool,
 }
 
 /// ObjectType of an explicit occurrence cut. Its IfcRelVoidsElement supplies the target.
@@ -1948,6 +1952,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         schema,
         owner: 0,
         mapped: Vec::new(),
+        exact: schema != Schema::Ifc2x3 && exact::wanted(),
     };
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     // IFC2x3 requires an owner history of every rooted entity: one for the file, by the project's author with BIMCraft.
@@ -2174,6 +2179,16 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
     let mut distribution: BTreeMap<&str, Vec<u64>> = BTreeMap::new();
     // A member's net volume by the rules of `quantities`, which the schedule's Volume follows too.
     let net_of = |id, e: &Element| quantities::take(m, rooms.quantities(), rooms.takeoff(), id, e).map(|t| t.volume_m3);
+    // The family types some copy of which is mirrored: all their copies are written as triangles, so a reader that matches
+    // copies by their shapes (a mirror image too, as the import does) finds one type ([`exact`]).
+    let mirrored_types: BTreeSet<(&str, &str)> = m
+        .elements
+        .values()
+        .filter_map(|e| match e {
+            Element::Component(c) if c.mirrored => Some((c.family.as_str(), c.type_name.as_str())),
+            _ => None,
+        })
+        .collect();
     for (&id, e) in &m.elements {
         match e {
             Element::Wall(wl) if crate::curtain::pattern(m, wl).is_some() => {
@@ -2700,7 +2715,13 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             // each form a closed face set styled in its material's colour.
             Element::Component(cp) => {
                 let (Some(&(_, storey)), Some(f)) = (storeys.get(&cp.level), m.families.get(&cp.family)) else { continue };
-                let mut pieces = m.component_family_pieces(cp);
+                // Each piece with its exact solids, where its forms have them and the schema takes them.
+                let (mut pieces, mut exact): (Vec<Piece>, Vec<Option<Vec<crate::family::exact::Exact>>>) =
+                    if w.exact && !mirrored_types.contains(&(cp.family.as_str(), cp.type_name.as_str())) {
+                        m.component_family_solids(cp).into_iter().unzip()
+                    } else {
+                        (m.component_family_pieces(cp), Vec::new())
+                    };
                 if pieces.is_empty() {
                     continue;
                 }
@@ -2710,9 +2731,11 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 let theirs: Vec<Piece> = if shared.is_empty() {
                     Vec::new()
                 } else {
-                    let (theirs, own): (Vec<Piece>, Vec<Piece>) = pieces.into_iter().partition(|p| !p.nested.is_empty());
-                    pieces = own;
-                    theirs
+                    let mut kept = exact.into_iter().chain(std::iter::repeat(None));
+                    let paired: Vec<_> = pieces.into_iter().map(|p| (p, kept.next().flatten())).collect();
+                    let (theirs, own): (Vec<_>, Vec<_>) = paired.into_iter().partition(|(p, _)| !p.nested.is_empty());
+                    (pieces, exact) = own.into_iter().unzip();
+                    theirs.into_iter().map(|(p, _)| p).collect()
                 };
                 // Upright, turned about z; tilted with its work plane, its own axes. Its pieces are in its family's axes, so it
                 // is placed where their zero is ([`Model::component_placement`]): its insertion point less its family's origin.
@@ -2726,21 +2749,37 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 };
                 let mut items = Vec::new();
                 let mut made_of: Vec<u64> = Vec::new();
-                for piece in &pieces {
-                    let set = w.faceset(&piece.tris);
+                // Exact where every piece is (a body's representation is of one type), else every piece's triangles.
+                let solids: Option<Vec<&[crate::family::exact::Exact]>> =
+                    if exact.len() == pieces.len() { exact.iter().map(|e| e.as_deref()).collect() } else { None };
+                let kind = solids.as_deref().map(exact::kind);
+                for (i, piece) in pieces.iter().enumerate() {
+                    let sets = match (&solids, kind) {
+                        (Some(solids), Some(kind)) => w.exact_piece(solids[i], kind),
+                        _ => vec![w.faceset(&piece.tris)],
+                    };
                     if !piece.material.trim().is_empty() {
                         let (material, style) = w.material_style(m, piece.material.trim());
                         if let Some(style) = style {
-                            w.add(format!("IFCSTYLEDITEM(#{set},(#{style}),$)"));
+                            for set in &sets {
+                                w.add(format!("IFCSTYLEDITEM(#{set},(#{style}),$)"));
+                            }
                         }
                         if !made_of.contains(&material) {
                             made_of.push(material);
                         }
                     }
-                    items.push(set);
+                    items.extend(sets);
                 }
                 // An assembly can have all its geometry on its shared products. Its own representation is optional.
-                let shape = if items.is_empty() { "$".to_string() } else { format!("#{}", w.tessellated(&items)) };
+                let shape = match (items.is_empty(), kind) {
+                    (true, _) => "$".to_string(),
+                    (false, None) => format!("#{}", w.tessellated(&items)),
+                    (false, Some(kind)) => {
+                        let rep = w.add(format!("IFCSHAPEREPRESENTATION(#{},'Body','{kind}',({}))", w.body, refs(&items)));
+                        format!("#{}", w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))")))
+                    }
+                };
                 // A door's or a window's family is placed in a wall, never as a component.
                 let (entity, kind, object_type) = f.ifc();
                 let label = format!("{}:{}", cp.family, cp.type_name);
@@ -3901,8 +3940,9 @@ mod tests {
         let n = |e: &str| f.matches(&format!("={e}(")).count();
         assert_eq!([n("IFCFURNITURE"), n("IFCSANITARYTERMINAL")], [1, 1]);
         assert!(f.contains("'Table:1600 x 900'"), "named by family and type, as Revit names them");
-        // Each form a closed face set: the table's top and four legs, the WC's three parts.
-        assert_eq!(n("IFCTRIANGULATEDFACESET"), 8);
+        // Each form a solid: the table's top and four legs swept from their profiles; the mirrored WC's three parts closed
+        // face sets, as a mirrored component's forms are.
+        assert_eq!([n("IFCEXTRUDEDAREASOLID"), n("IFCTRIANGULATEDFACESET")], [5, 3]);
         // Each material once, its colour styling the forms made of it.
         assert_eq!(n("IFCMATERIAL"), 2);
         assert!(f.contains("IFCMATERIAL('Timber'") && f.contains("IFCMATERIAL('Porcelain'"));
