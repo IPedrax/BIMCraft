@@ -201,6 +201,57 @@ pub fn extents(family: &Family, values: &BTreeMap<String, Val>) -> (P3, P3) {
     if lo.iter().chain(&hi).all(|v| v.is_finite()) { (lo, hi) } else { ([-1000.0; 3], [1000.0; 3]) }
 }
 
+/// A profile's room, as its views frame it: its outline, its symbolic lines, the planes of its own and its origin, with a
+/// quarter of their size round them (an inch at least), so a 3/4" board fills the view where a component's two metres round
+/// its origin would leave it a speck. None for a family that isn't a profile, or a profile with nothing drawn yet.
+fn profile_room(family: &Family, values: &BTreeMap<String, Val>) -> Option<(P3, P3)> {
+    if !family.is_profile() {
+        return None;
+    }
+    let twin = if family.profile.is_empty() { None } else { family.profile_twin() };
+    let mut pts: Vec<P2> = twin.as_ref().unwrap_or(family).profile_lines_drawn(values).into_iter().flat_map(|(_, p)| p).collect();
+    for mark in crate::family::annotation::marks(family, values).unwrap_or_default() {
+        match mark {
+            crate::family::annotation::PaperMark::Line { pts: p, .. } => pts.extend(p),
+            crate::family::annotation::PaperMark::Fill { rings, .. } => pts.extend(rings.into_iter().flatten()),
+            crate::family::annotation::PaperMark::Dot { centre, radius } => {
+                pts.extend([P2(centre.0 - radius, centre.1 - radius), P2(centre.0 + radius, centre.1 + radius)]);
+            }
+            // A note, as far as its lettering may run (a template's notes frame a profile not drawn yet).
+            crate::family::annotation::PaperMark::Label { at, height, text, align, .. } => {
+                let w = height * 0.7 * text.chars().count().min(200) as f64;
+                let (x0, x1) = match align {
+                    crate::family::Align::Left => (at.0, at.0 + w),
+                    crate::family::Align::Right => (at.0 - w, at.0),
+                    _ => (at.0 - w / 2.0, at.0 + w / 2.0),
+                };
+                pts.extend([P2(x0, at.1 - height), P2(x1, at.1 + height)]);
+            }
+        }
+    }
+    if pts.is_empty() {
+        return None;
+    }
+    pts.push(P2(0.0, 0.0));
+    // Each plane of its own where it passes nearest the drawing's middle: a plane's trace runs across the room whatever its
+    // ends, so one drawn a metre long doesn't stretch the room.
+    let (sx, sy) = pts.iter().fold((0.0, 0.0), |(x, y), p| (x + p.0, y + p.1));
+    let middle = P2(sx / pts.len() as f64, sy / pts.len() as f64);
+    for p in family.planes.iter().filter(|p| !p.level && !p.datum()) {
+        let (a, b) = (P2(p.start[0], p.start[1]), P2(p.end[0], p.end[1]));
+        let (d, l2) = (b - a, (b - a).0 * (b - a).0 + (b - a).1 * (b - a).1);
+        if l2 > 0.0 {
+            let k = ((middle.0 - a.0) * d.0 + (middle.1 - a.1) * d.1) / l2;
+            pts.push(P2(a.0 + d.0 * k, a.1 + d.1 * k));
+        }
+    }
+    let pts: Vec<P2> = pts.into_iter().filter(|p| p.0.is_finite() && p.1.is_finite()).collect();
+    let (x0, x1) = pts.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p.0), b.max(p.0)));
+    let (y0, y1) = pts.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p.1), b.max(p.1)));
+    let pad = ((x1 - x0).max(y1 - y0) / 4.0).max(25.4);
+    Some(([x0 - pad, y0 - pad, -pad], [x1 + pad, y1 + pad, 1.0 + pad]))
+}
+
 /// Model `m`, the family placed in it (at the origin, unturned: a component, or a door or a window in its wall), staged for
 /// its views: the first level renamed Ref. Level and the others taken away; each of `family`'s planes `shown` a reference
 /// plane of the model, across `room`; the four elevations. What `family` takes up is worked out for `values`.
@@ -238,6 +289,8 @@ pub fn stage(mut m: Model, family: &Family, values: &BTreeMap<String, Val>, show
     let room: (P3, P3) = if family.is_paper() {
         // Its paper, 20 mm around it: a click across the canvas makes a line of paper millimetres, not metres.
         ([lo[0] - 20.0, lo[1] - 20.0, lo[2] - 20.0], [hi[0] + 20.0, hi[1] + 20.0, hi[2] + 20.0])
+    } else if let Some(room) = profile_room(family, values) {
+        room
     } else {
         (
             std::array::from_fn(|i| if i == 2 { (lo[i] - 300.0).min(0.0) } else { (lo[i] - 300.0).min(-1500.0) }),

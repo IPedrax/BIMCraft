@@ -1516,9 +1516,10 @@ sweep's profile and what lies off its plane; paths across planes and Pick Path o
 its `profile` lines and arcs (`FormLine`s, numbers or formulas over its parameters) drawn in its own x and y, mm, closing into
 loops round its origin. The orientation is fixed for every user: the host's face lies along y and the shape stands out
 toward +x, away from the host, +y up. It carries no material (whatever sweeps it names one), and `Family::check`
-(`check_profiles`) refuses forms, symbols, connectors, nested instances and the component options on it, and a type that
+(`check_profiles`) refuses forms, connectors, nested instances and the component options on it, and a type that
 sizes it into no loops or no area, naming the type. An empty profile is one being drawn and is refused only where it is
-swept. Its lines are parts of the library, as a form's are (`Family::sketch_lines`); `rename_parameter` and the formula
+swept. An arc or circle is cut into chords none shorter than 1.5 mm where it allows
+(`sketch::chorded`), so a CAD detail's 1/16" eased edge or 1/8" hole isn't refused as points too close to tell apart. Its lines are parts of the library, as a form's are (`Family::sketch_lines`); `rename_parameter` and the formula
 checks reach them. No other family has `profile` lines. The Family Editor carries them (`FamilyEditor::profile`), through its
 undo too, so a profile family opened there and loaded back keeps its outline; a project never places one as a component.
 
@@ -1563,10 +1564,82 @@ to its planes, 3/4" by 3-1/2" and by 7-1/4"), and the editor's in `editor.rs`.
 Formats: a profile family, `sweep.family`, a wall's `sweeps` and a dimension's `profile` reference are FORMAT 22's, which a
 build that reads up to 21 refuses as newer. A file of 21 holds none of them and needs no step.
 
-Left out, each a task: the Family Editor's Profile template (a new profile family drawn from nothing on screen; one is made
-by the `family` command and then edited) and Select Profile on screen; a profile family's usage (Revit's Profile Usage, which
-filters pick lists); a profile's own type parameter on the host (a Family Type parameter of category profile); detail items
-and CAD files placed in a profile, drawn where its sweeps are cut.
+### A profile's symbolic lines and CAD
+
+A profile family's `symbols` are its symbolic lines (Revit's lines a profile draws but never builds: a cornice's blocking,
+a mullion's detail): lines and arcs, numbers or formulas over its parameters, which `profile_regions` never reads. A section
+whose line cuts a wall sweep square to its run, within its length and not where a door or a window stops it, draws the
+profile's symbolic lines there, placed as its outline is (its offset and flip, sized by the sweep's type), in the projection
+pen over the cut (`walls::sweeps::symbolic`, drawn by `render::section_base`). A cut that isn't square, a plan, the 3D view
+and a vertical sweep draw none.
+
+`import_cad` with `family` (Import CAD in the Family Editor) explodes a DXF into a family: `as: profile` adds its lines, arcs
+(kept arcs) and circles to a profile family's outline, which builds, and `as: symbolic` adds its lines to the family's
+symbols; its polylines and splines come in as runs of lines. `layers` picks the layers brought in, `at` and `angle` place
+the drawing's origin, `units` or `scale` read it as a plan's import does, and points and texts are left out and counted. It
+goes through `family`, so each line gets its id and GUID and the whole is checked: a drawing whose lines can't make the
+outline is refused and nothing changes. Tests: `profile_cad_tests.rs` (a board drawn in inches, and, ignored, a user's
+cornice by `BIMCRAFT_CORNICE_DXF`), and `wall_sweep_tests.rs`.
+
+`convert_lines` is Revit's Convert Lines: the GUIDs given, of profile lines or of symbolic lines and arcs, each become the
+other kind, their numbers and formulas kept (an arc's worked out for the family's first type, or `type`); the dimensions
+and locks on a line made symbolic go, and an outline that no longer closes is refused in a user's words ("converting this
+line would leave its outline open"), not the sketch's. `dxf_layers {path}` reads a drawing's
+layers (each one's entities and lines, and whether its file shows it) and brings nothing in.
+
+A profile's symbolic lines go with its outline as its dimensions and locks size it (`Family::symbols_following`, applied by
+`flexed` to the profile and to its twin): a point drawn as numbers on a corner of the outline stays on that corner, and one
+on a reference plane of the family's own that moved goes with the plane (with each, where moved planes cross); a corner
+moved by a formula rather than a lock doesn't carry it; a point drawn by a formula is the formula's, and an
+arc, a text, a dot or a fill stays where it is drawn. Sections draw the symbolic lines so flexed. A profile's views are
+framed on its lines, its own planes and its origin, a quarter of their size round them (an inch at least), so a 3/4" board
+fills the view (`views::profile_room`).
+
+On screen a profile's Create tab is Revit's Profile template's: a Detail panel with Line and its Subcategory beside it
+(Profiles, the outline: Line opens its sketch, a new one of GUID `PROFILE_SKETCH` when the profile has none; Symbolic Profile
+Lines: Line draws a symbolic line in the plan), Detail Component and Detail Group greyed, then Dimension (Aligned, Angular,
+Radial, Diameter), Text (a note in the plan, which a sweep's section doesn't draw), Datum and Work Plane, and no Forms, Model
+or Connectors panel. A click on the outline picks the one line under it (`Family::profile_line_at`), before a plane lying under
+it, Ctrl adds lines and Shift takes them away, and only the lines picked show their arrows; a click on a symbolic line picks it. Lines selected are Modify | Lines: the Subcategory drop-down
+(blank for a mix; choosing one converts the lines of the other kind), Edit > Convert Lines (every line selected) and Edit
+Lines (the outline's sketch again, Modify | Place Lines), and the outline's Visibility Settings, all running on the draft
+(`editor/document.rs`, `editor/extrusion.rs`). Properties reads Lines (n) and their Subcategory. None of the outline's twin
+shows: no Extrusion Start or End, Depth, Work Plane, Material, Solid/Void, Cut, Join or Paint; the family's own Properties
+keep Shared and OmniClass, without Work Plane-Based, Always Vertical, Cut with Voids, a room point, Cut in Views or Default
+Elevation; the browser lists Profile Lines and Symbolic Profile Lines.
+Insert > Import CAD opens a dialog (`editor/cad_dialog.rs`) listing the drawing's layers by `dxf_layers`, each Profile
+Lines, Symbolic Lines or Don't Import (a layer with lines starts as Symbolic Lines, as an import lands on Symbolic Profile
+Lines; one with none, or hidden in its file, is left out), and its units; OK runs `import_cad` for each kind, origin to
+origin, as one step of the draft's history. Tests: `tests/profile_align.rs`.
+
+### Profile templates
+
+A new profile starts from a template, as Revit's New Family offers its profile templates (`profile::PROFILE_TEMPLATES`,
+`template_notes`, `template_family`; the wording is BIMCraft's own). `family` with `template` makes one: category profile,
+one type, Standard, unless `types` gives others, and the template's notes; it refuses a family of that name already, another
+category, `symbols` given with it, and a template loaded from `path` or `definition`. No template draws an outline or adds a
+plane: each one's notes stand beside the centre planes, which cross at the origin a sweep places, and are text, which a
+sweep's section never draws (it draws lines only).
+
+| Template | Notes |
+|---|---|
+| Profile | none: blank |
+| Profile - Hosted | Host Face on the vertical plane, above and below; Host to its left (the host on the left, the profile toward +x) |
+| Profile - Reveal | Wall Face on the vertical plane; Wall to its right (a reveal is cut into the wall) |
+| Profile - Mullion | Center of Mullion (the grid line, x = 0) beside Center (Front/Back), the panels' plane at y = 0, which the datum names; Interior above, Exterior below, and that curtain panels stop where the outline crosses Center (Front/Back) |
+| Profile - Rail | Rail Centerline and Rail Top |
+| Profile - Stair Nosing | Tread Surface and Riser Face, and "Draw the nosing in this quadrant" below the tread, in front of the riser |
+
+The Family Editor frames a template's notes as it frames an outline (`views::profile_room`). In the desktop, New Family lists
+Profiles among the categories; picked, its templates follow under it, indented, Profile first, and OK opens the one picked
+(`BimApp::new_profile`). The start page's New Family menu gives them as a menu of their own under Profiles. Tests:
+`profile_template_tests.rs`, `tests/family_open.rs`. Revit's Profile Usage, which each template also sets, has no field here.
+
+Left out, each a task: Select Profile on screen; a profile family's usage (Revit's Profile Usage, which filters pick lists);
+a profile's own type parameter on the host (a Family Type parameter of category profile); a CAD file kept whole in a profile
+(one insert, not exploded) and detail items nested in one; symbolic lines' constraints and their own Visibility/Graphics
+subcategory; symbolic lines aligned and locked themselves (they follow corners and planes, as above); Arc Length
+dimensions; placing the drawing elsewhere than origin to origin from the dialog.
 
 ## Face tags
 
@@ -2477,7 +2550,7 @@ In `crates/ui-egui`, the Family Editor:
 - `editor/temp_hide.rs`: the document's Temporary Hide/Isolate. `editor/views.rs`: its plans and elevations.
   `editor/view_graphics.rs`: each view's graphics for the session: Visibility/Graphics, visual style, Graphic Display
   Options, View Range, Selection Box, Hide in View and Override Graphics.
-- `editor/find_replace.rs`: Find/Replace on the family's text. `editor/text_types.rs`: an annotation family's own text types in
+- `editor/cad_dialog.rs`: Insert > Import CAD's dialog, what each layer of a drawing becomes. `editor/find_replace.rs`: Find/Replace on the family's text. `editor/text_types.rs`: an annotation family's own text types in
   its document: a text's Type Selector and Edit Type, the types taken in when it opens ([annotation families](annotation-families.md#text-types)).
   `editor/writing.rs`: a text written where it stands on the canvas, as a note is, through the note's editor (`notes::NoteEdit`).
   `editor/edit_label.rs`: Edit Label, a label's parts picked from the family's parameters, and New Parameter ([annotation families](annotation-families.md#family-editor)).

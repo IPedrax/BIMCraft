@@ -2065,7 +2065,9 @@ impl FamilyEditor {
         };
         let hidden: Vec<bool> =
             (0..self.forms.len()).map(|i| self.temp_hidden_form(i) || by_view.get(i).copied().unwrap_or(false)).collect();
+        let outline_lines = self.picked_outline_lines();
         let scene = family.as_ref().map(|f| super::select_box::Scene {
+            outline_lines: &outline_lines,
             family: f,
             values: &values,
             staged: &c.staged,
@@ -2254,6 +2256,7 @@ impl FamilyEditor {
                     if let Some((trial, items)) = preview.as_ref() {
                         let flexed = trial.flexed(&values).map(std::borrow::Cow::into_owned).unwrap_or_else(|_| trial.clone());
                         let s = super::select_box::Scene {
+                            outline_lines: &[],
                             family: &flexed,
                             values: &values,
                             staged: &c.staged,
@@ -2371,10 +2374,18 @@ impl FamilyEditor {
         // a parameter, a formula or a dimension, greyed. Its profile's edges' handles too, drawn alike.
         let form_handles = editable && self.selected_form().is_none_or(|i| pickable(Picked::Form(i)));
         let handles = if form_handles { self.end_handles(&c.staged, which) } else { Vec::new() };
-        let shapes = match (drawn.as_ref(), family.as_ref()) {
+        let mut shapes = match (drawn.as_ref(), family.as_ref()) {
             (Some(d), Some(f)) if form_handles => self.shape_handles(d, f, &c.staged, which),
             _ => Vec::new(),
         };
+        // A profile's outline lines picked one by one: the arrows of those lines alone.
+        let picked_lines = self.picked_outline_lines();
+        if self.category == bimcraft_core::family::Category::Profile
+            && !picked_lines.is_empty()
+            && let Some(sketch) = drawn.as_ref().and_then(|d| d.forms.first()).map(|f| &f.sketch)
+        {
+            shapes.retain(|h| sketch.get(h.line).is_some_and(|l| picked_lines.contains(&l.guid)));
+        }
         // The handle under the pointer that a drag takes, lit; a greyed one never is.
         let hover = response.hover_pos();
         let lit = hover.and_then(|p| {
@@ -2476,6 +2487,9 @@ impl FamilyEditor {
         }
         // What a click selects (FE-1): an element, or (inner none) nothing.
         let mut select: Option<Option<Picked>> = None;
+        // A profile's outline clicked: the one line of it under the click, which Modify | Lines takes alone.
+        let mut outline_line: Option<Guid> = None;
+        let profile = self.category == bimcraft_core::family::Category::Profile;
         let mut symbol_move: Option<(usize, Option<SymbolNode>, P2)> = None;
         let mut pin: Option<(Guid, (bimcraft_core::family::PivotPoint, bimcraft_core::family::PivotAt))> = None;
         let mut grip_moved: Option<super::pivot::GripMove> = None;
@@ -2667,7 +2681,9 @@ impl FamilyEditor {
                     _ => Vec::new(),
                 };
                 on_dims = Some((hit, lengths));
-            } else if annotation && let Some((i, _)) = self.symbol_at(&c.staged.model, q, 6.0 / view.scale.max(1e-9)) {
+            } else if (annotation || profile)
+                && let Some((i, _)) = self.symbol_at(&c.staged.model, q, 6.0 / view.scale.max(1e-9))
+            {
                 select = Some(Some(Picked::Symbol(i)));
             } else if let Some(i) = super::connector_marks::pick(&connector_marks, &project, p) {
                 select = Some(Some(Picked::Connector(i)));
@@ -2680,10 +2696,15 @@ impl FamilyEditor {
                     .staged
                     .line_at(which, q, 6.0 / view.scale.max(1e-9))
                     .and_then(|i| family.as_ref().and_then(|f| f.lines.get(i)).map(|l| l.guid));
-                let plane = if line.is_some() { None } else { pick_plane(p) };
                 // Then a form by its face, or a nested instance or a form by an edge of its outline: after the plane and the
-                // line, so an edge lying on a plane leaves the plane to be clicked (FE-20).
+                // line, so an edge lying on a plane leaves the plane to be clicked (FE-20). A profile's outline line comes
+                // before a plane under it: a profile drawn from its origin has half its edges on the centre planes, which
+                // their traces elsewhere still pick.
                 let body = scene.as_ref().and_then(|s| s.body_hit(q));
+                if profile && line.is_none() && body == Some(Picked::Form(0)) {
+                    outline_line = family.as_ref().and_then(|f| f.profile_line_at(&values, q, 6.0 / view.scale.max(1e-9)));
+                }
+                let plane = if line.is_some() || outline_line.is_some() { None } else { pick_plane(p) };
                 select = Some(match (plane, line, body) {
                     (Some(g), _, _) => Some(Picked::Plane(g)),
                     (None, Some(g), _) => Some(Picked::Line(g)),
@@ -2806,6 +2827,8 @@ impl FamilyEditor {
         let boxed = super::select_box::track(&mut self.selection, ui, &response, &painter, pane, start);
         if let (Some((from, to)), Some(scene)) = (boxed, scene.as_ref()) {
             let taken: Vec<Picked> = scene.in_box(from, to).into_iter().filter(|p| pins || !is_pinned(*p)).collect();
+            // A box takes a profile's outline whole.
+            self.outline_picks = None;
             self.selection.apply(&taken, super::select_box::How::of(crate::canvas::click_modifiers(ui)));
         }
         // The view's ways in the family's axes, for the move below (the view's drawing isn't read past here).
@@ -3097,6 +3120,10 @@ impl FamilyEditor {
             chain.retain(|p| pins || !is_pinned(*p));
             if !chain.is_empty() && hit.is_some_and(|h| chain.contains(&h)) {
                 self.selection.apply(&chain, super::select_box::How::of(mods));
+                self.views.chain_clear();
+            } else if let Some(g) = outline_line.filter(|_| hit == Some(Picked::Form(0)))
+                && self.click_outline_line(g, super::select_box::How::of(mods))
+            {
                 self.views.chain_clear();
             } else {
                 self.views.chain_clear();

@@ -82,6 +82,123 @@ impl FamilyEditor {
     }
 }
 
+impl FamilyEditor {
+    /// Whether symbol `i` is a line or an arc, which Convert Lines takes.
+    pub(crate) fn symbol_is_line(&self, i: usize) -> bool {
+        self.symbols.get(i).is_some_and(|y| matches!(y.part, Part::Line | Part::Arc))
+    }
+
+    /// A profile's Line: in the outline's sketch (Edit Extrusion on its one form; a profile not drawn yet, a new one on Ref.
+    /// Level that is its outline), or with `symbolic`, a symbolic line drawn in the plan.
+    pub(crate) fn profile_line(&mut self, symbolic: bool) {
+        if symbolic {
+            self.start_symbol_draw(super::views::SymbolKind::Line, "");
+            return;
+        }
+        if self.forms.is_empty() {
+            let host = PlaneRef::Plane(bimcraft_core::family::REF_LEVEL);
+            self.start_form_sketch(None, bimcraft_core::family::forms::FormKind::Extrusion, false, host, Vec::new());
+            if let Some(s) = self.sketch.as_mut() {
+                s.guid = bimcraft_core::family::profile::PROFILE_SKETCH;
+            }
+        } else if let Err(e) = self.edit_form_sketch(0) {
+            self.views.status = Some(e);
+        }
+    }
+
+    /// Convert Lines on a profile's draft, as the `convert_lines` command does to its family: the outline's every line made
+    /// symbolic, or symbol `i` made profile lines. The draft takes the outline, the symbols and the dimensions back, nothing
+    /// selected; how many lines became symbolic and how many profile lines, or why not.
+    pub(crate) fn convert_lines(&mut self, base: &Arc<Model>, lines: &LinesOf) -> Result<(u64, u64), String> {
+        let p = self.command(base)?;
+        let mut s = Session::new();
+        s.model = Arc::clone(base);
+        s.execute("family", &p)?;
+        let name = self.name.trim().to_string();
+        let f = s.model.families.get(&name).ok_or_else(|| tf("the family {} is gone", &[&name]))?;
+        let mut guids: Vec<String> = match &lines.outline {
+            Some(picked) if picked.is_empty() => f.profile.iter().map(|l| l.guid.to_string()).collect(),
+            Some(picked) => f.profile.iter().filter(|l| picked.contains(&l.guid)).map(|l| l.guid.to_string()).collect(),
+            None => Vec::new(),
+        };
+        guids.extend(lines.symbols.iter().filter_map(|i| f.symbols.get(*i)).map(|y| y.guid.to_string()));
+        if guids.is_empty() {
+            return Err(t("Convert Lines: select a profile line or a symbolic line first").to_string());
+        }
+        let r = s.execute("convert_lines", &json!({"family": name, "lines": guids}))?;
+        let back = s.model.families.get(&name).ok_or_else(|| tf("the family {} is gone", &[&name]))?;
+        let fresh = FamilyEditor::of(&name, back);
+        match (fresh.forms.first().cloned(), self.forms.first_mut()) {
+            (Some(outline), Some(was)) => *was = FormText { tag: was.tag, ..outline },
+            (Some(outline), None) => self.forms.push(outline),
+            (None, _) => self.forms.clear(),
+        }
+        self.symbols = fresh.symbols;
+        self.dimensions = fresh.dimensions;
+        self.selection.clear();
+        Ok((r["symbolic"].as_u64().unwrap_or(0), r["profile"].as_u64().unwrap_or(0)))
+    }
+
+    /// The lines of a profile Modify | Lines takes: the outline (its lines picked one by one, or all of it) and the symbolic
+    /// lines and arcs selected. None while anything else is selected, or nothing is.
+    pub(crate) fn lines_selected(&self) -> Option<LinesOf> {
+        if self.category != bimcraft_core::family::Category::Profile || self.selection.is_empty() {
+            return None;
+        }
+        let mut lines = LinesOf::default();
+        for p in self.selection.items() {
+            match *p {
+                super::select_box::Picked::Form(0) if self.forms.len() == 1 => lines.outline = Some(self.picked_outline_lines()),
+                super::select_box::Picked::Symbol(i) if self.symbol_is_line(i) => lines.symbols.push(i),
+                _ => return None,
+            }
+        }
+        Some(lines)
+    }
+
+    /// The outline's lines picked one by one into the selection as it is now; none, the outline taken whole.
+    pub(crate) fn picked_outline_lines(&self) -> Vec<bimcraft_core::ids::Guid> {
+        match &self.outline_picks {
+            Some((items, lines)) if items.as_slice() == self.selection.items() => lines.clone(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// A click on line `line` of a profile's outline, with `how` the keys held: it alone, it added to the lines picked, or
+    /// it taken from them (the outline let go with the last). Whether the click is done with: else it is the selection's.
+    pub(crate) fn click_outline_line(&mut self, line: bimcraft_core::ids::Guid, how: super::select_box::How) -> bool {
+        use super::select_box::{How, Picked};
+        let had = self.selection.contains(Picked::Form(0));
+        let mut lines = self.picked_outline_lines();
+        match how {
+            How::Replace => {
+                self.select_only_form(0);
+                lines = vec![line];
+            }
+            // The outline selected whole stays whole: adding one of its lines adds nothing.
+            How::Add if had && lines.is_empty() => {}
+            How::Add => {
+                self.selection.apply(&[Picked::Form(0)], How::Add);
+                if !lines.contains(&line) {
+                    lines.push(line);
+                }
+            }
+            How::Remove if had && lines.len() > 1 => lines.retain(|g| *g != line),
+            How::Remove => return false,
+        }
+        self.outline_picks = Some((self.selection.items().to_vec(), lines));
+        true
+    }
+}
+
+/// What Convert Lines takes in a profile: its outline (`Some`: the lines picked, none of them all of it) and its symbolic
+/// lines and arcs by place.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct LinesOf {
+    pub(crate) outline: Option<Vec<bimcraft_core::ids::Guid>>,
+    pub(crate) symbols: Vec<usize>,
+}
+
 /// The name Properties' Work Plane gives the plane a form is drawn on, as Placement Plane lists it (`Planes::listed`).
 fn host_label(planes: bimcraft_core::family::Planes, host: &PlaneRef) -> String {
     match planes.listed().into_iter().find(|(p, _)| p == host) {

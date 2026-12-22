@@ -2516,10 +2516,17 @@ impl Family {
         // A profile family's outline is solved as its twin's sketch, and comes back its outline.
         if let Some(twin) = self.profile_twin() {
             let s = twin.solve_with(values, &[], &[], meter).map_err(|e| e.profile_said())?;
-            return Ok(Cow::Owned(Family::from_profile_twin(twin.moved(&s))));
+            let mut out = Family::from_profile_twin(twin.moved(&s));
+            out.symbols = self.symbols_following(&out, values);
+            return Ok(Cow::Owned(out));
         }
         let s = self.solve_with(values, &[], &[], meter)?;
-        Ok(Cow::Owned(self.moved(&s)))
+        let mut out = self.moved(&s);
+        // A profile's twin, as the Family Editor shows it: its symbolic lines go with its outline too.
+        if self.is_profile() {
+            out.symbols = self.symbols_following(&out, values);
+        }
+        Ok(Cow::Owned(out))
     }
 
     /// A copy with solution `s` applied.

@@ -36254,6 +36254,161 @@ msgstr ""
 msgid "as sawn"
 msgstr ""
 
+#: crates/ui-egui/src/editor/cad_dialog.rs:133
+msgid "Auto-Detect ({})"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:2000
+msgid "Cancel Edit Mode: drop the lines, keep the outline as it was"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:2397
+msgid "Click a profile line, a symbolic line, a reference plane or a dimension to select it, Ctrl to add, Shift to take away; drag from nothing to box (left to right a window, right to left a crossing)."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:3237
+msgid "Convert Lines: profile lines become symbolic profile lines (drawn where a sweep is cut square, never built), and symbolic ones profile lines"
+msgstr ""
+
+#: crates/ui-egui/src/editor/extrusion.rs:126
+msgid "Convert Lines: select a profile line or a symbolic line first"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1381
+msgid "Convert Lines: {} made symbolic profile lines, {} made profile lines"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:2295
+msgid "DXF drawing"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:3153
+msgid "Detail Component"
+msgstr ""
+
+#: crates/ui-egui/src/editor/cad_dialog.rs:32
+msgid "Don't Import"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:2394
+msgid "Drag a selected line's arrow to move it; click a profile line or a symbolic line to pick it, Ctrl to add, Shift to take away; drag from nothing to box."
+msgstr ""
+
+#: crates/core/src/commands.rs:564
+msgid "Drawing Layers"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:3241
+msgid "Edit Lines: draw the profile's lines again in a sketch, Finish making them its outline"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1999
+msgid "Finish Edit Mode: the lines, closed into loops, become the profile's outline"
+msgstr ""
+
+#: crates/ui-egui/src/editor/cad_dialog.rs:110
+msgid "Import As"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1029
+msgid "Import CAD: a DXF's layers brought in as symbolic lines"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1026
+msgid "Import CAD: a DXF's layers brought in, each as profile lines (the outline, which builds) or symbolic lines (drawn where a sweep is cut square, never built)"
+msgstr ""
+
+#: crates/ui-egui/src/editor/cad_dialog.rs:173
+msgid "Import CAD: every layer is left out; choose what one becomes"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:2944
+msgid "Import CAD: {} lines brought in"
+msgstr ""
+
+#: crates/ui-egui/src/editor/cad_dialog.rs:132
+msgid "Import units:"
+msgstr ""
+
+#: crates/ui-egui/src/editor/cad_dialog.rs:106
+msgid "Layers:"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:3143
+msgid "Line: draw lines in the plan, in the Subcategory beside it: profile lines, or symbolic profile lines"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:3270
+msgid "Lines ({})"
+msgstr ""
+
+#: crates/ui-egui/src/editor/cad_dialog.rs:146
+msgid "Placed origin to origin. Profile lines are the outline a sweep builds; symbolic lines are drawn where a sweep is cut square and never built."
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1432
+msgid "Profile - Hosted"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1433
+msgid "Profile - Mullion"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1434
+msgid "Profile - Rail"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1435
+msgid "Profile - Reveal"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1436
+msgid "Profile - Stair Nosing"
+msgstr ""
+
+#: crates/ui-egui/src/editor/cad_dialog.rs:30
+#: crates/ui-egui/src/editor/document.rs:1802
+#: crates/ui-egui/src/editor/sketch.rs:2298
+msgid "Profile Lines"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:3179
+#: crates/ui-egui/src/editor/document.rs:3197
+msgid "Subcategory:"
+msgstr ""
+
+#: crates/ui-egui/src/editor/cad_dialog.rs:31
+msgid "Symbolic Lines"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1798
+#: crates/ui-egui/src/editor/document.rs:3216
+#: crates/ui-egui/src/editor/document.rs:3285
+msgid "Symbolic Profile Lines"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1800
+msgid "Symbolic Profile Lines and Text"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:3165
+msgid "Text: click where a note goes in the profile's plan, then type it in Properties; a sweep's section doesn't draw it"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:2300
+msgid "The lines, closed into loops, become the profile's outline: what a sweep builds."
+msgstr ""
+
+#: crates/ui-egui/src/editor/cad_dialog.rs:194
+#: crates/ui-egui/src/editor/extrusion.rs:118
+#: crates/ui-egui/src/editor/extrusion.rs:129
+msgid "the family {} is gone"
+msgstr ""
+
+#: crates/ui-egui/src/editor/cad_dialog.rs:85
+msgid "{} has nothing to bring in"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 pol (19,05 mm) margem de fixação"

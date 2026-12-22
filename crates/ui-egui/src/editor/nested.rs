@@ -442,6 +442,21 @@ impl BimApp {
     /// Insert > Load Family in family document `doc`: the family in the file at `path` loaded into it, whichever tab is active,
     /// asking first when it nests one of that name otherwise, or a shared family the file nests otherwise. Closed meanwhile,
     /// nothing is loaded anywhere.
+    /// Insert > Import CAD in family document `doc`: the dialog opened on the drawing at `path`, its layers listed; why not,
+    /// said in the status bar.
+    pub(crate) fn open_cad_dialog(&mut self, doc: tabs::DocId, path: std::path::PathBuf) {
+        let base = std::sync::Arc::clone(&self.session.model);
+        let Some(ed) = self.family_of_mut(doc) else {
+            self.document_closed();
+            return;
+        };
+        let profile = ed.category == bimcraft_core::family::Category::Profile;
+        match super::cad_dialog::CadDialog::read(&base, path, profile) {
+            Ok(d) => ed.cad_dialog = Some(d),
+            Err(text) => self.status = Status { text, error: true, folders: Vec::new() },
+        }
+    }
+
     pub(crate) fn nest_family_file(&mut self, doc: tabs::DocId, path: &std::path::Path) {
         if self.doc(doc).is_none() {
             self.document_closed();

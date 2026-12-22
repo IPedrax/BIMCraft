@@ -143,6 +143,207 @@ impl Family {
         twin
     }
 
+    /// Revit's Convert Lines in a profile family: each line of `guids` the other kind, a profile line (built, the outline)
+    /// a symbolic line (drawn where a sweep is cut square, never built), and a symbolic line or arc a profile line. A line's
+    /// numbers and formulas are kept; an arc's are worked out for `values` (a profile line's arc is its ends and turn, a
+    /// symbol's its centre and angles). Its new profile lines and symbols, each new line a GUID of its own, the outline's
+    /// first (for `family`, which checks the whole), and how many became symbolic and how many profile lines; refused,
+    /// saying why, where it isn't a profile, a GUID names none of its lines, or a symbol is a text, a dot or a fill.
+    pub fn converted_lines(
+        &self,
+        guids: &[Guid],
+        values: &BTreeMap<String, Val>,
+    ) -> Result<(Vec<sketch::FormLine>, Vec<Symbol>, usize, usize), String> {
+        if !self.is_profile() {
+            return Err("only a profile family has profile lines to convert; its symbolic lines stay symbolic".into());
+        }
+        let wanted: BTreeSet<Guid> = guids.iter().copied().collect();
+        let found: BTreeSet<Guid> =
+            self.profile.iter().map(|l| l.guid).chain(self.symbols.iter().map(|y| y.guid)).filter(|g| wanted.contains(g)).collect();
+        if let Some(g) = wanted.iter().find(|g| !found.contains(g)) {
+            return Err(format!("{g} is none of its profile lines or symbolic lines"));
+        }
+        let n = |e: &Expr| number(e, values, &mut HashMap::new());
+        let (mut profile, mut symbols, mut made_lines, mut made_symbols) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        for l in &self.profile {
+            if !wanted.contains(&l.guid) {
+                profile.push(l.clone());
+                continue;
+            }
+            let mut y = Symbol { guid: Guid::new(), ..Symbol::default() };
+            match &l.curve {
+                sketch::FormCurve::Line { start, end, turn: None } => y.line = vec![start.clone(), end.clone()],
+                sketch::FormCurve::Line { start, end, turn: Some(turn) } => {
+                    let (a, b, t) = (P2(n(&start[0])?, n(&start[1])?), P2(n(&end[0])?, n(&end[1])?), n(turn)?);
+                    let (d, half) = (b - a, (t / 2.0).to_radians());
+                    let length = d.length();
+                    if length <= TOL || half.sin().abs() <= 1e-9 {
+                        return Err(format!("its arc {} turns {t} degrees between ends {length} mm apart", l.guid));
+                    }
+                    // The centre off the chord's middle, to its left for an arc turning counter-clockwise.
+                    let off = length / (2.0 * half.tan());
+                    let c = P2((a.0 + b.0) / 2.0 - d.1 / length * off, (a.1 + b.1) / 2.0 + d.0 / length * off);
+                    let from = (a.1 - c.1).atan2(a.0 - c.0).to_degrees();
+                    let r = |x: f64| Expr::Number((x * 1e9).round() / 1e9);
+                    y.arc = Some(Curve { centre: [r(c.0), r(c.1)], radius: r(a.dist(c)), from: r(from), to: r(from + t) });
+                }
+                sketch::FormCurve::Circle { centre, radius } => {
+                    y.arc =
+                        Some(Curve { centre: centre.clone(), radius: radius.clone(), from: Expr::Number(0.0), to: Expr::Number(360.0) });
+                }
+            }
+            made_symbols.push(y);
+        }
+        let line = |curve| sketch::FormLine { id: Default::default(), guid: Guid::new(), curve, axis: false };
+        for (i, y) in self.symbols.iter().enumerate() {
+            if !wanted.contains(&y.guid) {
+                symbols.push(y.clone());
+                continue;
+            }
+            let kind = if y.text.is_some() {
+                "a text"
+            } else if y.dot.is_some() {
+                "a dot"
+            } else if y.fill.is_some() {
+                "a filled region"
+            } else {
+                ""
+            };
+            if !kind.is_empty() {
+                return Err(format!("symbol {} is {kind}: only symbolic lines and arcs convert to profile lines", i + 1));
+            }
+            for w in y.line.windows(2) {
+                made_lines.push(line(sketch::FormCurve::Line { start: w[0].clone(), end: w[1].clone(), turn: None }));
+            }
+            if let Some(c) = &y.arc {
+                let (from, to) = (n(&c.from)?, n(&c.to)?);
+                if (to - from).abs() >= 360.0 - 1e-9 {
+                    made_lines.push(line(sketch::FormCurve::Circle { centre: c.centre.clone(), radius: c.radius.clone() }));
+                } else {
+                    let (o, r) = (P2(n(&c.centre[0])?, n(&c.centre[1])?), n(&c.radius)?);
+                    let at = |deg: f64| {
+                        let (s, k) = deg.to_radians().sin_cos();
+                        let q = |x: f64| Expr::Number((x * 1e9).round() / 1e9);
+                        [q(o.0 + r * k), q(o.1 + r * s)]
+                    };
+                    made_lines.push(line(sketch::FormCurve::Line { start: at(from), end: at(to), turn: Some(Expr::Number(to - from)) }));
+                }
+            }
+        }
+        let (to_symbolic, to_profile) = (made_symbols.len(), self.symbols.len() - symbols.len());
+        profile.extend(made_lines);
+        symbols.extend(made_symbols);
+        // What's left of the outline must still close into loops: said here, in a user's words, rather than as the sketch's.
+        if !profile.is_empty() {
+            let mut read = HashMap::new();
+            let mut num = |e| number(e, values, &mut read);
+            if forms::profile_loops(&profile, "profile", &mut num).is_err() {
+                let these = if guids.len() == 1 { "this line" } else { "these lines" };
+                return Err(format!(
+                    "converting {these} would leave its outline open: a profile's lines close into loops. Convert every line of a \
+                     loop together, or draw the lines that close it first"
+                ));
+            }
+        }
+        Ok((profile, symbols, to_symbolic, to_profile))
+    }
+
+    /// Each line of this profile twin's outline (the form [`PROFILE_SKETCH`]) as it is drawn for `values`, its formulas and
+    /// locks worked out: its GUID and its points in plan, an arc's as straight pieces. What a view picks one line by.
+    pub fn profile_lines_drawn(&self, values: &BTreeMap<String, Val>) -> Vec<(Guid, Vec<P2>)> {
+        let Ok(flexed) = self.flexed(values) else { return Vec::new() };
+        let Some(form) = flexed.forms.iter().find(|f| f.guid == PROFILE_SKETCH) else { return Vec::new() };
+        let mut read = HashMap::new();
+        let mut out = Vec::new();
+        for l in &form.sketch {
+            let mut num = |e| number(e, values, &mut read);
+            if let Ok(drawn) = l.curve(&mut num) {
+                out.push((l.guid, sketch::chorded(&drawn).points()));
+            }
+        }
+        out
+    }
+
+    /// Its outline's lines: the profile's, or, in its twin, the sketch of the form [`PROFILE_SKETCH`].
+    fn outline_lines(&self) -> &[sketch::FormLine] {
+        if !self.profile.is_empty() {
+            return &self.profile;
+        }
+        self.forms.iter().find(|f| f.guid == PROFILE_SKETCH).map_or(&[], |f| f.sketch.as_slice())
+    }
+
+    /// Its symbolic lines carried with its outline as `flexed`, this profile (or its twin) with its dimensions and locks
+    /// solved, has moved it: a point drawn as numbers on a corner of the outline stays on that corner, and one on a
+    /// reference plane of its own that moved goes with the plane. A point drawn by a formula is the formula's; an arc, a
+    /// text, a dot or a fill stays where it is drawn.
+    pub(crate) fn symbols_following(&self, flexed: &Family, values: &BTreeMap<String, Val>) -> Vec<Symbol> {
+        // Within a thousandth of a millimetre: a drawing's points rounded as a file keeps them.
+        const ON: f64 = 1e-3;
+        let ends = |lines: &[sketch::FormLine]| -> Vec<(Guid, P2, P2)> {
+            lines
+                .iter()
+                .filter_map(|l| match &l.curve {
+                    sketch::FormCurve::Line { start, end, .. } => {
+                        let n = |e: &Expr| number(e, values, &mut HashMap::new()).ok();
+                        Some((l.guid, P2(n(&start[0])?, n(&start[1])?), P2(n(&end[0])?, n(&end[1])?)))
+                    }
+                    sketch::FormCurve::Circle { .. } => None,
+                })
+                .collect()
+        };
+        let (was, now) = (ends(self.outline_lines()), ends(flexed.outline_lines()));
+        let corners: Vec<(P2, P2)> =
+            was.iter().filter_map(|(g, a, b)| now.iter().find(|(h, ..)| h == g).map(|(_, c, d)| [(*a, *c), (*b, *d)])).flatten().collect();
+        // The planes of its own that moved, drawn in plan: their traces as drawn, and by how much.
+        let planes: Vec<(P2, P2, P2)> = self
+            .planes
+            .iter()
+            .filter(|p| !p.level && !p.datum() && (p.up[2] - 1.0).abs() < 1e-9)
+            .filter_map(|p| {
+                let q = flexed.planes.iter().find(|q| q.guid == p.guid)?;
+                let by = P2(q.start[0] - p.start[0], q.start[1] - p.start[1]);
+                (by.length() > 0.0).then_some((P2(p.start[0], p.start[1]), P2(p.end[0], p.end[1]), by))
+            })
+            .collect();
+        let carried = |q: P2| -> Option<P2> {
+            if let Some((_, to)) = corners.iter().find(|(from, _)| from.dist(q) <= ON) {
+                return Some(*to);
+            }
+            // Its distance from a trace's line, run past its ends.
+            let off = |a: P2, b: P2| {
+                let (d, e) = (b - a, q - a);
+                let l = d.length();
+                if l > 0.0 { (d.0 * e.1 - d.1 * e.0).abs() / l } else { a.dist(q) }
+            };
+            // Every moved plane it lies on carries it: a point where two cross goes with both.
+            let on: Vec<P2> = planes.iter().filter(|(a, b, _)| off(*a, *b) <= ON).map(|(.., by)| *by).collect();
+            (!on.is_empty()).then(|| on.iter().fold(q, |p, by| P2(p.0 + by.0, p.1 + by.1)))
+        };
+        let mut symbols = self.symbols.clone();
+        for y in &mut symbols {
+            for p in &mut y.line {
+                if let [Expr::Number(x), Expr::Number(z)] = p
+                    && let Some(to) = carried(P2(*x, *z))
+                {
+                    *p = [Expr::Number(to.0), Expr::Number(to.1)];
+                }
+            }
+        }
+        symbols
+    }
+
+    /// The line of this profile twin's outline passing nearest `at` (plan millimetres), within `reach`.
+    pub fn profile_line_at(&self, values: &BTreeMap<String, Val>, at: P2, reach: f64) -> Option<Guid> {
+        self.profile_lines_drawn(values)
+            .into_iter()
+            .filter_map(|(g, pts)| {
+                let d = pts.windows(2).map(|w| crate::geom::dist_to_segment(at, w[0], w[1])).fold(f64::INFINITY, f64::min);
+                (d <= reach).then_some((d, g))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, g)| g)
+    }
+
     /// Its profile's loops for its type `type_name`, its parameters seeded by `seeds`: each outline counter-clockwise with
     /// its holes clockwise. Refused, saying why, where it isn't a profile family, the type isn't its, or the lines don't close
     /// into loops with area.
@@ -192,7 +393,6 @@ impl Family {
         if self.is_profile() {
             for (what, present) in [
                 ("forms", !self.forms.is_empty()),
-                ("symbols", !self.symbols.is_empty()),
                 ("connectors", !self.connectors.is_empty()),
                 ("nested_instances", !self.nested_instances.is_empty()),
                 ("adaptive", self.adaptive.is_some()),
@@ -242,4 +442,72 @@ impl Family {
         }
         Ok(())
     }
+}
+
+/// The templates a new profile family starts from (`family` with `template`), after Revit's profile templates: a blank one,
+/// and ones whose notes say where the profile meets what it is drawn against. Each draws no outline and adds no plane: its
+/// notes stand on the centre planes, which cross at the origin a sweep places, and are text, which a sweep's section never
+/// draws ([`crate::walls::sweeps::symbolic`] draws lines only). The wording is BIMCraft's own.
+pub const PROFILE_TEMPLATES: [&str; 6] =
+    ["Profile", "Profile - Hosted", "Profile - Mullion", "Profile - Rail", "Profile - Reveal", "Profile - Stair Nosing"];
+
+/// A template's notes' height, mm in the profile's own size, and how far they stand from the centre planes.
+const NOTE: f64 = 6.0;
+const OUT: f64 = 80.0;
+
+/// `template` (one of [`PROFILE_TEMPLATES`], its case ignored) as its name and the `symbols` the `family` command takes:
+/// its notes.
+pub fn template_notes(template: &str) -> Result<(&'static str, serde_json::Value), String> {
+    let Some(name) = PROFILE_TEMPLATES.iter().copied().find(|t| t.eq_ignore_ascii_case(template.trim())) else {
+        return Err(format!("`template` is one of {}, not `{template}`", PROFILE_TEMPLATES.join(", ")));
+    };
+    let note = |x: f64, y: f64, value: &str, align: &str, valign: &str| serde_json::json!({"text": {"at": [x, y], "height": NOTE, "value": value, "align": align, "valign": valign}});
+    let gap = NOTE / 2.0;
+    let notes = match name {
+        // The host on the left of its face, the vertical centre plane.
+        "Profile - Hosted" => vec![
+            note(gap, OUT, "Host Face", "left", "middle"),
+            note(gap, -OUT, "Host Face", "left", "middle"),
+            note(-2.0 * NOTE, OUT / 2.0, "Host", "right", "middle"),
+            note(-2.0 * NOTE, -OUT / 2.0, "Host", "right", "middle"),
+        ],
+        // The wall on the right of its face: a reveal is cut into it.
+        "Profile - Reveal" => vec![
+            note(-gap, OUT, "Wall Face", "right", "middle"),
+            note(-gap, -OUT, "Wall Face", "right", "middle"),
+            note(2.0 * NOTE, OUT / 2.0, "Wall", "left", "middle"),
+            note(2.0 * NOTE, -OUT / 2.0, "Wall", "left", "middle"),
+        ],
+        // The grid line at x = 0; the panels' plane at y = 0, the inside up. Center (Front/Back) names itself, as a datum.
+        "Profile - Mullion" => vec![
+            note(gap, OUT, "Center of Mullion", "left", "middle"),
+            note(-OUT / 2.0, OUT / 2.0, "Interior", "right", "middle"),
+            note(-OUT / 2.0, -OUT / 2.0, "Exterior", "right", "middle"),
+            // In short lines beside the others, so the view fitted to the notes shows them as large as the other templates'
+            // (one long line ran far out to the right and shrank them all).
+            note(2.0 * NOTE, -OUT / 2.0, "Curtain panels stop", "left", "middle"),
+            note(2.0 * NOTE, -OUT / 2.0 - 1.6 * NOTE, "where the outline", "left", "middle"),
+            note(2.0 * NOTE, -OUT / 2.0 - 3.2 * NOTE, "crosses Center", "left", "middle"),
+            note(2.0 * NOTE, -OUT / 2.0 - 4.8 * NOTE, "(Front/Back).", "left", "middle"),
+        ],
+        "Profile - Rail" => vec![note(gap, OUT, "Rail Centerline", "left", "middle"), note(OUT / 2.0, NOTE, "Rail Top", "left", "bottom")],
+        // The stair below the tread and behind the riser; the nosing in front of the riser, under the tread.
+        "Profile - Stair Nosing" => vec![
+            note(OUT / 2.0, NOTE, "Tread Surface", "left", "bottom"),
+            note(gap, -OUT, "Riser Face", "left", "middle"),
+            note(-gap, -OUT / 2.0, "Draw the nosing in this quadrant", "right", "middle"),
+        ],
+        _ => Vec::new(),
+    };
+    Ok((name, serde_json::Value::Array(notes)))
+}
+
+/// A new profile family from `template` (one of [`PROFILE_TEMPLATES`]): its notes and one type, Standard, to begin with, as
+/// the `family` command's `template` makes it. The Family Editor's New Family opens it.
+pub fn template_family(template: &str) -> Result<Family, String> {
+    let (_, notes) = template_notes(template)?;
+    let f: Family = serde_json::from_value(serde_json::json!({"category": "profile", "symbols": notes, "types": {"Standard": {}}}))
+        .map_err(|e| e.to_string())?;
+    f.check(&|_| true)?;
+    Ok(f)
 }
