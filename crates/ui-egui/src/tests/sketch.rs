@@ -528,7 +528,7 @@ fn a_roof_picked_on_the_walls_follows_them_and_takes_rafter_or_truss() {
     h.state_mut().selection = vec![r];
     h.run();
     press(&mut h, "Modify | Roofs");
-    press(&mut h, "Edit Footprint");
+    press(&mut h, "Edit Boundary");
     assert_eq!(h.state().sketch.as_ref().map(|sk| sk.picks.len()), Some(4));
     press(&mut h, "Finish Edit Mode");
     assert_eq!(picked(&h), 4, "{} {}", h.state().status.text, field(&h, r, "sketch"));
