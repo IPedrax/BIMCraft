@@ -285,7 +285,7 @@ out: gutters on model lines, soffits and sloped edges, and IFC.
 Downspouts (`downspout.rs`) are elements of their own, `Element::Downspout`, hosted on a roof by its GUID: `downspout {roof,
 at, type?, wall?, level?, offset?, mark?}`. One keeps the place on the eave (`at`), its wall and its foot's level and offset;
 `downspout::shape` works out the rest whenever it is drawn: out of the lowest of the gutter's trough (`gutter::outlet`), down
-clear of the gutter and of the fascia behind it, back through two 60° elbows to 25 mm off the wall's face, down it, and out
+clear of the gutter and of the fascia and the roof's edge behind it, back through two 60° elbows to 25 mm off the wall's face, down it, and out
 at the foot, whose mouth (`Shape::foot`) is the one point a drain could take on later. The wall is the one standing farthest
 out behind the gutter, so the pipe clears a lower wall that stands proud; with none it runs straight down. After every command
 `downspout::keep` carries it with its eave at its distance from the nearer end, slides one that was moved along the gutter

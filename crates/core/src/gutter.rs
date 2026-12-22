@@ -416,6 +416,8 @@ pub(crate) fn outlet(m: &Model, r: &Roof, at: P2, edge: Option<usize>) -> Option
     let base = lowest(&under)?;
     let water = trough(&placed).as_deref().and_then(lowest).unwrap_or(base);
     let fascia = crate::fascia::corners(m, r, k).iter().map(|c| c.1).fold(f64::MAX, f64::min);
+    // Hung on the roof's top edge or high on a fascia, the gutter stands above the roof's underside there.
+    let (_, roof) = origin(m, r, k, GutterOn::Bottom, None);
     let (d, len) = ((run.b - run.a).unit(), run.a.dist(run.b));
     Some(crate::downspout::Outlet {
         edge: k,
@@ -423,7 +425,7 @@ pub(crate) fn outlet(m: &Model, r: &Roof, at: P2, edge: Option<usize>) -> Option
         at: run.a + d * (at - run.a).dot(d).clamp(0.0, len),
         out: water.0,
         z: run.z + water.1,
-        bottom: (run.z + base.1).min(fascia),
+        bottom: (run.z + base.1).min(fascia).min(roof),
     })
 }
 
