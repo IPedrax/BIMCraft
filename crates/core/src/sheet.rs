@@ -106,8 +106,8 @@ fn past_frame(m: &Model, view: impl Key, scale: f64, margins: [f64; 4]) -> [f64;
 
 /// The room a piece of annotation is given past the point it was placed by, where no margin says how far it may go, mm on paper.
 const PIECE: f64 = 10.0;
-/// The most a side takes for annotation with the annotation crop off, mm on paper: a stray note far out takes neither the view's
-/// title off the sheet nor makes an exported picture mostly empty.
+/// The most a side takes for annotation with the annotation crop off, mm on paper: what stands farther out is a stray, which
+/// neither takes the view's title away from it nor makes an exported picture mostly empty.
 const OFF_MOST: f64 = 100.0;
 
 /// The margins view `view`'s annotation stands in, mm on paper at its own scale. With its annotation crop on, a margin with
@@ -119,11 +119,12 @@ fn stood_in(m: &Model, view: impl Key) -> [f64; 4] {
     if (a.on && a.margins() == [0.0; 4]) || (!a.on && crate::annotation_crop::held(m, view).is_none()) {
         return [0.0; 4];
     }
-    let (reach, margins, n) = (crate::annotation_crop::reach(m, view), a.margins(), graphics::scale_of(m, view));
+    let (margins, n) = (a.margins(), graphics::scale_of(m, view));
+    let reach = crate::annotation_crop::reach(m, view, if a.on { f64::INFINITY } else { (OFF_MOST - PIECE) * n });
     std::array::from_fn(|k| match reach[k] {
         far if far <= 0.0 => 0.0,
         _ if a.on => margins[k],
-        far => (far / n + PIECE).min(OFF_MOST),
+        far => far / n + PIECE,
     })
 }
 

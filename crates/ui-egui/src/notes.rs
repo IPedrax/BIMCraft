@@ -278,7 +278,6 @@ impl BimApp {
 
     /// A new note opened for writing in view `view` at `at`.
     pub(crate) fn start_note(&mut self, view: Id, at: P2) {
-        let written = self.note_edit.is_some();
         self.finish_note();
         let mut e = NoteEdit::new(&self.session.model, view, at, self.note_type());
         // A note placed with a leader keeps the kind the Options Bar showed; one without says nothing about a leader.
@@ -286,8 +285,8 @@ impl BimApp {
             e.note.leader_kind = self.note_leader_kind;
         }
         self.note_edit = Some(e);
-        // The click that opened this one finished another where the view hides it: that is the news.
-        if written && self.status.text == t(crate::ANNOTATION_HIDDEN) {
+        // The click that opens this one finished another as it was pressed: when the view hides that, it is the news, and stays.
+        if self.status.text == t(crate::ANNOTATION_HIDDEN) {
             return;
         }
         self.status = Status {
