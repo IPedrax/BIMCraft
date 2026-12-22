@@ -430,6 +430,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// door or window type's front elevation in its first column, and a graphic legend (`category: "graphiclegend"`) is one
 /// door's or window's front elevation placed in a drafting view. An earlier build of 22 would refuse the table or element as
 /// an unknown variant or field; a file of 21 holds none, and needs no step.
+/// 22 also: an aligned or linear dimension may reference an element's midpoint (`midpoint`). An earlier build of 22 leaves
+/// such a dimension out (an unknown reference); a file of 21 holds none, and needs no step.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -1887,7 +1889,7 @@ impl Face {
     }
 }
 
-/// A line a dimension measures to, or with `point`, the point at one end of it: a wall's centre line's end, a face's
+/// A line a dimension measures to, or with `point`, its midpoint or an end: a wall's centre line's end, a face's
 /// corner, a detail line's or a grid's end, a jamb's end at either face of its wall. With `link`, an element of a linked
 /// model's: `id` is its GUID in the linked file, which never changes, and `link` the link, this project's element; it is
 /// measured in the link's model and placed as the link stands ([`Model::link_map`]).
@@ -1940,12 +1942,13 @@ impl Reference {
     }
 }
 
-/// Which end of a line.
+/// A named point on a dimension reference.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum End {
     Start,
     End,
+    Midpoint,
 }
 
 impl End {
@@ -1953,6 +1956,7 @@ impl End {
         match self {
             End::Start => End::End,
             End::End => End::Start,
+            End::Midpoint => End::Midpoint,
         }
     }
 }
@@ -9461,6 +9465,7 @@ impl Model {
         // 21 to 22 (a door or window in a curtain panel, and a curtain wall type's typical panel) has no step: a file of 21
         // holds none, and `cell` and `default_panel` default to none.
         // 21 to 22 (Russian as a project language): no conversion. Existing names and the project's language stay as saved.
+        // 21 to 22 (dimension midpoint references) has no step: existing references keep their names.
         self.format = FORMAT;
     }
 
@@ -13223,7 +13228,11 @@ impl Model {
             return other.reference_point(&r.own()).map(map).map_err(|e| format!("in the linked model: {e}"));
         }
         let Some(end) = r.point else { return Err(format!("{} {} is measured to as a line", self.cat(r.id), self.shown(r.id))) };
-        let pick = |(a, b): Line| if end == End::Start { a } else { b };
+        let pick = |(a, b): Line| match end {
+            End::Start => a,
+            End::End => b,
+            End::Midpoint => (a + b) * 0.5,
+        };
         match (self.elements.get(r.id), r.face) {
             // A core's or a layer's line ends where the wall's outline reaches along it.
             (Some(Element::Wall(_)), face) if face.of_layers() => self.reference_line(&Reference::line(r.id, face)).map(pick),
@@ -13235,6 +13244,9 @@ impl Model {
                     Face::Right => int,
                     _ => (ext + int) / 2.0,
                 };
+                if axis.radius().is_some() && end == End::Midpoint {
+                    return Ok(axis.at(axis.length() * 0.5, off));
+                }
                 if face == Face::Centre || axis.radius().is_some() {
                     return Ok(pick((axis.at(0.0, off), axis.at(axis.length(), off))));
                 }
@@ -13251,6 +13263,7 @@ impl Model {
                 }
                 Ok(pick((a + u * lo, a + u * hi)))
             }
+            (Some(Element::DetailLine(l)), Face::Centre) if end == End::Midpoint => Ok(l.curve.at(0.5)),
             (Some(Element::DetailLine(l)), Face::Centre) => Ok(pick((l.curve.start(), l.curve.end()))),
             _ => self.reference_line(&Reference::line(r.id, r.face)).map(pick),
         }
@@ -16622,6 +16635,7 @@ impl Model {
                         let at = match r.point {
                             Some(End::Start) => "start of its ",
                             Some(End::End) => "end of its ",
+                            Some(End::Midpoint) => "midpoint of its ",
                             None => "",
                         };
                         return Err(format!("{who}: it measures to {what}'s {at}{} twice", r.face.name()));

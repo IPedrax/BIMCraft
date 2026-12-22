@@ -39162,6 +39162,14 @@ msgstr ""
 msgid "Select elements of one kind: all beams, all columns, all footings, all strip footings or all floors."
 msgstr ""
 
+#: crates/ui-egui/src/orbit/sweeps.rs:126
+msgid "Click a straight wall to place the sweep on it."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/sweep_edit.rs:458
+msgid "Return Options"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "Marge de reliure de 0,75 po (19,05 mm)"

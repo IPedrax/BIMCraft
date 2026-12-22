@@ -37899,6 +37899,22 @@ msgstr ""
 msgid "Repeat [{}]"
 msgstr ""
 
+#: crates/ui-egui/src/orbit/sweeps.rs:126
+msgid "Click a straight wall to place the sweep on it."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8791
+msgid "Pick the component whose voids cut the wall. Esc picks another wall."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8782
+msgid "Pick the element to cut: a wall, floor, roof, ceiling or component."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/sweep_edit.rs:458
+msgid "Return Options"
+msgstr ""
+
 #: crates/ui-egui/src/notes.rs:614
 #~ msgid "Border Line Weight"
 #~ msgstr "Толщина линии рамки"

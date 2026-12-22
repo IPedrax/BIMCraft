@@ -39161,3 +39161,11 @@ msgstr ""
 #: crates/ui-rune/src/discipline/reinforce.rs:271
 msgid "Select elements of one kind: all beams, all columns, all footings, all strip footings or all floors."
 msgstr ""
+
+#: crates/ui-egui/src/orbit/sweeps.rs:126
+msgid "Click a straight wall to place the sweep on it."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/sweep_edit.rs:458
+msgid "Return Options"
+msgstr ""

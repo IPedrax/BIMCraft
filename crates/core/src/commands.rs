@@ -2624,7 +2624,7 @@ pub static ALL: &[Command] = &[
          `link` the link, or the id the views give it (from 100000000 up), which the dimension keeps as those; it is measured \
          where the link stands and follows it, is never locked or kept equal, and stays, undrawn, while the link isn't \
          loaded. With `point: \
-         start|end`, {id, face?, point} is the point at that end of the line: a wall's centre line's end, a face's \
+         start|end|midpoint`, {id, face?, point} is a named point on the reference line: a wall's centre line's end, a face's \
          corner, a column's corner or centre line's end, a grid's, a detail line's (of any shape) or a jamb's end. Or a \
          point [x, y] on one of those lines (for radial and diameter, on a round edge; for arc_length, on the arc), or \
          {endpoint: [x, y]}, the end of one nearest it, within 100 mm, found in the plan of `level` as it draws it: among \
@@ -2638,12 +2638,13 @@ pub static ALL: &[Command] = &[
         "dimension_3d",
         ui_msg!("Aligned Dimension in 3D"),
         &[],
-        "{refs: [ref, ref], at: [x, y, z], view?, type?} an aligned dimension in a 3D view (the default 3D view unless `view` \
+        "{id?, refs: [ref, ref], at?: [x, y, z], view?, type?} an aligned dimension in a 3D view (the default 3D view unless `view` \
          names another, by name or id), kept by the view and drawn in it and on a sheet that holds it: how far apart its two \
          references are, along a line through `at` moved square off them. A ref is {at: [x, y, z]}, a point of the model, or \
          {at, edge: [[x, y, z], [x, y, z]]}, a point on an edge, which it measures square to (from a point, to the edge's line; \
          between two parallel edges, how far apart they are). `type` is a dimension type, the aligned one's unless told. On the \
-         desktop, Aligned Dimension (DI) in the 3D view runs it. Returns its id and its length",
+         desktop, Aligned Dimension (DI) in the 3D view runs it. With `id`, replace the two references of an existing dimension \
+         and keep its view, type and line placement. Returns its id and its length",
         dimension_3d,
     ),
     edit(
@@ -19946,6 +19947,10 @@ fn arc_near(m: &Model, level: Guid, view: Option<Guid>, p: P2) -> Option<Referen
 fn dimension_3d(s: &mut Session, p: &Value) -> R {
     let c = "dimension_3d";
     let m = &s.model;
+    let edit = id_opt(c, p, "id")?;
+    if edit.is_some() && [p.get("at"), p.get("view"), p.get("type")].into_iter().any(|v| !absent(v)) {
+        return Err(bad(c, "editing a 3D dimension takes `id` and `refs`"));
+    }
     let default = absent(p.get("view"))
         || matches!(p.get("view"), Some(Value::String(n)) if n.eq_ignore_ascii_case("{3D}") || n.eq_ignore_ascii_case("3D"));
     let view = if default {
@@ -19973,6 +19978,21 @@ fn dimension_3d(s: &mut Session, p: &Value) -> R {
         Ok(r)
     };
     let refs = [one(&refs[0])?, one(&refs[1])?];
+    if let Some(g) = edit {
+        let id = m.elements.id(g).ok_or_else(|| bad(c, format!("no element {g}")))?;
+        let Some(Element::Dimension3D(old)) = m.elements.get(id) else {
+            return Err(bad(c, format!("{id} isn't a 3D dimension")));
+        };
+        refuse_pinned(c, m, &[id], "edit")?;
+        let d = Dimension3D { refs, ..old.clone() };
+        let length = crate::dims3d::length(&d);
+        if &d != old
+            && let Some(e) = s.model_mut().elements.get_mut(id)
+        {
+            *e = Element::Dimension3D(d);
+        }
+        return Ok(json!({"id": id, "length": hundredth(length)}));
+    }
     let at = point3_req(c, p, "at")?;
     let type_name = match string(c, p, "type")? {
         Some(t) => t,
@@ -33346,6 +33366,7 @@ fn reference_way(r: &Reference) -> String {
     match r.point {
         Some(End::Start) => format!("{face}'s start"),
         Some(End::End) => format!("{face}'s end"),
+        Some(End::Midpoint) => format!("{face}'s midpoint"),
         None => face.to_string(),
     }
 }

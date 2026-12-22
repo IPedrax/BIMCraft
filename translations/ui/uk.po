@@ -37638,6 +37638,34 @@ msgstr ""
 msgid "Repeat [{}]"
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:7203
+msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, halftone, and the Asset Manager"
+msgstr "Налаштування анотацій: товщина ліній, стилі ліній, візерунки ліній і заливки, напівтони та менеджер ресурсів"
+
+#: crates/ui-egui/src/orbit/sweeps.rs:126
+msgid "Click a straight wall to place the sweep on it."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:6510
+msgid "Open a plan to sketch a property line in."
+msgstr "Відкрийте план, щоб накреслити лінію власності."
+
+#: crates/ui-egui/src/lib.rs:8791
+msgid "Pick the component whose voids cut the wall. Esc picks another wall."
+msgstr "Виберіть компонент, чиї порожнини прорізають стіну. Esc вибирає іншу стіну."
+
+#: crates/ui-egui/src/lib.rs:8782
+msgid "Pick the element to cut: a wall, floor, roof, ceiling or component."
+msgstr "Виберіть елемент для вирізання: стіну, підлогу, дах, стелю або компонент."
+
+#: crates/ui-egui/src/orbit/sweep_edit.rs:458
+msgid "Return Options"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:810
+msgid "Void Forms: a void extrusion, blend, revolve, sweep or swept blend, sketched as a solid one is, which cuts the solids before it"
+msgstr "Неймовірні форми: неїдна екструзія, суміш, революція, ковтання або ковтання суміш, намальована як тверда, яка ріже тверді речовини перед нею"
+
 #: crates/ui-egui/src/notes.rs:614
 #~ msgid "Border Line Weight"
 #~ msgstr "Вага межі"

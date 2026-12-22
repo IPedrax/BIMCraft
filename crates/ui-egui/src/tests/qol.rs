@@ -362,3 +362,24 @@ fn in_3d_the_measure_tool_says_how_its_chain_works() {
     h.run();
     assert!(h.state().prompt().contains("Click the first point again to close it"), "{}", h.state().prompt());
 }
+
+#[test]
+fn dragging_a_dimension_witness_in_3d_snaps_to_the_middle_of_a_wall_edge() {
+    let mut h = three_d(r#"wall {"points": [[0, 0], [4000, 0]], "height": 3000}"#);
+    let wall = all(&h, "wall")[0];
+    let m = &h.state().session.model;
+    let y = bimcraft_core::walls::faces(m, m.wall(wall).unwrap()).1;
+    let refs = json!([{"at":[0.0,y,3000.0]}, {"at":[4000.0,y,3000.0]}]);
+    let result = h.state_mut().run("dimension_3d", json!({"refs":refs, "at":[2000.0, y-600.0, 4000.0]})).unwrap();
+    let id = result["id"].as_u64().unwrap();
+    h.state_mut().selection = vec![id];
+    h.run();
+    let from = h.state().screen3([4000.0, y - 600.0, 4000.0]);
+    let to = h.state().screen3([2000.0, y, 3000.0]);
+    drag_screen(&mut h, from, to, PointerButton::Primary);
+    let m = &h.state().session.model;
+    let Some(Element::Dimension3D(d)) = m.elements.get(id) else { panic!("missing dimension") };
+    assert_eq!(d.refs[1].at, [2000.0, y, 3000.0], "{}", h.state().status.text);
+    assert!(d.refs[1].edge.is_none());
+    assert_eq!(d.at, [2000.0, y - 600.0, 4000.0]);
+}
