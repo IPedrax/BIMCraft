@@ -372,7 +372,8 @@ fn drawn(l: &Loop) -> Vec<P2> {
     out
 }
 
-/// The signed area of `l` and its first moments about the axes: positive counter-clockwise.
+/// The signed area of `l` and its first moments about the axes: positive counter-clockwise. What the tests measure solids by.
+#[cfg(test)]
 fn moments(l: &Loop) -> (f64, P2) {
     let (mut a, mut m) = (0.0, P2(0.0, 0.0));
     for (i, e) in l.iter().enumerate() {
@@ -392,6 +393,7 @@ fn moments(l: &Loop) -> (f64, P2) {
     (a, m)
 }
 
+#[cfg(test)]
 impl Profile {
     /// Its area and its first moments about its plane's axes.
     pub fn moments(&self) -> (f64, P2) {
@@ -406,6 +408,7 @@ impl Profile {
 
 impl Swept {
     /// Its volume: the area swept along, or turned about its axis by the centre of its area (Pappus).
+    #[cfg(test)]
     pub fn volume(&self) -> f64 {
         let (area, m) = self.profile.moments();
         match self.motion {
@@ -453,6 +456,7 @@ fn misses(body: &Swept, tool: &Swept) -> bool {
 
 impl Exact {
     /// Its volume, where it has no cut to make: none where it has.
+    #[cfg(test)]
     pub fn volume(&self) -> Option<f64> {
         self.minus.is_empty().then(|| self.body.volume())
     }

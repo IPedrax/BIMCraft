@@ -201,12 +201,13 @@ fn a_file_read_back_brings_every_component_in_with_its_volume() {
     }
 }
 
-/// Synthetic models for [`write_and_time_exact_against_faceted`]: `n` panels, `n` posts, and `n` of the library's furniture,
-/// each copy of a size of its own.
+/// Synthetic models for [`write_and_time_exact_against_faceted`]: `n` panels and `n` posts, of twenty sizes, `n` of the
+/// library's families, the sample house and CI's IFC coverage.
 fn bench_models(n: usize) -> Vec<(&'static str, Session)> {
     let grid = |i: usize| [(i % 20) as f64 * 1500.0, (i / 20) as f64 * 1500.0];
     let family = |s: &mut Session, name: &str, forms: Json| {
-        let types: serde_json::Map<String, Json> = (0..n).map(|i| (format!("T{i}"), json!({"H": 200 + 7 * i}))).collect();
+        // Twenty sizes, as a family's types may hold so many triangles together.
+        let types: serde_json::Map<String, Json> = (0..20).map(|i| (format!("T{i}"), json!({"H": 200 + 7 * i}))).collect();
         let f = json!({"name": name, "category": "furniture", "parameters": [{"name": "H", "value": 300}], "types": types, "forms": forms});
         s.script(&format!("family {f}")).unwrap();
     };
@@ -215,7 +216,7 @@ fn bench_models(n: usize) -> Vec<(&'static str, Session)> {
         let mut s = Session::new();
         family(&mut s, name, forms);
         for i in 0..n {
-            let c = json!({"family": name, "type": format!("T{i}"), "at": grid(i), "angle": (i * 13) % 360});
+            let c = json!({"family": name, "type": format!("T{}", i % 20), "at": grid(i), "angle": (i * 13) % 360});
             s.script(&format!("component {c}")).unwrap();
         }
         out.push((label, s));

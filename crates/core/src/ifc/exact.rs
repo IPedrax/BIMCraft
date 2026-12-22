@@ -16,6 +16,7 @@ thread_local! {
 
 /// `f`, its IFC4 exports writing every component as triangles, as IFC2x3 does: what the exact solids are measured
 /// against. The setting before is back after it, however `f` ends.
+#[cfg(test)]
 pub(crate) fn faceted<T>(f: impl FnOnce() -> T) -> T {
     struct Back(bool);
     impl Drop for Back {

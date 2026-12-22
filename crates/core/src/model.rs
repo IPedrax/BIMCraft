@@ -7821,7 +7821,17 @@ impl Model {
         if !c.mirrored {
             return Ok(pieces);
         }
-        Ok(pieces.into_iter().map(mirrored_piece).collect())
+        // Mirrored, its y turns about its x, and so do its triangles' and outlines' windings.
+        let flip = |p: [f64; 3]| [p[0], -p[1], p[2]];
+        Ok(pieces
+            .into_iter()
+            .map(|pc| Piece {
+                tris: pc.tris.iter().map(|[a, b, t]| [flip(*a), flip(*t), flip(*b)]).collect(),
+                outline: pc.outline.iter().rev().map(|q| P2(q.0, -q.1)).collect(),
+                holes: pc.holes.iter().map(|h| h.iter().rev().map(|q| P2(q.0, -q.1)).collect()).collect(),
+                ..pc
+            })
+            .collect())
     }
 
     /// [`Model::component_family_pieces`], each piece with its exact solids where its forms have them
@@ -17503,15 +17513,4 @@ thread_local! {
 #[cfg(test)]
 pub(crate) fn roof_prisms_made() -> usize {
     ROOF_PRISMS.with(|n| n.get())
-}
-
-/// A piece of a mirrored component: its y turned about its x, and so its triangles' and outlines' windings.
-fn mirrored_piece(pc: Piece) -> Piece {
-    let flip = |p: [f64; 3]| [p[0], -p[1], p[2]];
-    Piece {
-        tris: pc.tris.iter().map(|[a, b, t]| [flip(*a), flip(*t), flip(*b)]).collect(),
-        outline: pc.outline.iter().rev().map(|q| P2(q.0, -q.1)).collect(),
-        holes: pc.holes.iter().map(|h| h.iter().rev().map(|q| P2(q.0, -q.1)).collect()).collect(),
-        ..pc
-    }
 }
