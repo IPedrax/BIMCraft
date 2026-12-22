@@ -51,7 +51,11 @@ fn wheel(h: &mut Harness<BimApp>, delta: egui::Vec2, modifiers: Modifiers) {
 
 /// The popup item named `label` under the `•••` button, if the hidden-tabs menu lists it.
 fn menu_item(h: &Harness<BimApp>, fake: Pos2, label: &str) -> Option<Pos2> {
-    h.get_all_by_label(label).map(|n| n.rect().center()).filter(|p| p.y > fake.y && p.y < fake.y + 320.0).min_by(|a, b| a.y.total_cmp(&b.y))
+    let screen = h.ctx.content_rect();
+    h.get_all_by_label(label)
+        .map(|n| n.rect().center())
+        .filter(|p| p.y > fake.y + 8.0 && screen.contains(*p))
+        .min_by(|a, b| a.y.total_cmp(&b.y))
 }
 
 #[test]
@@ -142,9 +146,9 @@ fn the_mouse_wheel_scrolls_an_overflowing_ribbon_row_sideways() {
 #[test]
 fn the_active_tab_scrolls_into_view_and_the_offset_resets_when_the_tabs_fit() {
     let mut h = narrow();
-    h.state_mut().tab = Tab::Modify;
+    h.state_mut().tab = Tab::PyAddins;
     h.run();
-    assert!(tab_in_view(&h, "Modify"), "the picked last tab is wholly in the row");
+    assert!(tab_in_view(&h, "PyAddins"), "the picked last tabs are wholly in the row");
     h.state_mut().tab = Tab::Manage;
     h.run();
     assert!(tab_in_view(&h, "Manage"));

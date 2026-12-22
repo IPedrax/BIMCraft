@@ -6359,7 +6359,6 @@ impl BimApp {
                     });
                 }
                 let mut starts = Vec::with_capacity(items.len());
-                let mut ends = Vec::with_capacity(items.len());
                 let mut content_width = 0.0;
                 for (i, item) in items.iter().enumerate() {
                     if i > 0 {
@@ -6367,7 +6366,6 @@ impl BimApp {
                     }
                     starts.push(content_width);
                     content_width += item.width;
-                    ends.push(content_width);
                 }
                 // Room the right-hand controls take: the fold button, Done while Edit Tools is on, and the overflow
                 // controls when the tabs do not fit.
@@ -6402,26 +6400,6 @@ impl BimApp {
                 let layout_seen = UiId::unique("ribbon-tabs-layout");
                 let relaid = ui.ctx().data(|d| d.get_temp::<(f32, f32, usize)>(layout_seen)) != Some(layout_key);
                 ui.ctx().data_mut(|d| d.insert_temp(layout_seen, layout_key));
-                let ensure_visible = |offset: &mut f32, i: usize| {
-                    if !overflow || i >= starts.len() {
-                        return;
-                    }
-                    let (start, end) = (starts[i], ends[i]);
-                    if start < *offset - 0.5 {
-                        *offset = start;
-                    } else if end > *offset + tabs_room + 0.5 {
-                        *offset = if end - start > tabs_room { start } else { end - tabs_room };
-                    }
-                    *offset = offset.clamp(0.0, max_offset);
-                };
-                if (changed || relaid)
-                    && let Some(i) = items.iter().position(|it| it.tab == self.tab)
-                {
-                    ensure_visible(&mut offset, i);
-                }
-                if came && let Some(i) = items.iter().position(|it| it.tab == Tab::Context) {
-                    ensure_visible(&mut offset, i);
-                }
                 // The wheel over an overflowing row scrolls it sideways: vertical wheel down to the right, Shift+wheel and a
                 // horizontal trackpad as they come, consumed so the view under the ribbon does not also move.
                 let wheel_rect = if overflow {
@@ -6455,6 +6433,7 @@ impl BimApp {
                     }
                 }
                 let mut focused = None;
+                let mut rects: Vec<Rect> = Vec::with_capacity(items.len());
                 let tab_before = self.tab;
                 let out = ScrollArea::horizontal()
                     .id_salt("ribbon-tabs")
@@ -6471,43 +6450,82 @@ impl BimApp {
                                 if r.has_focus() {
                                     focused = Some(i);
                                 }
+                                rects.push(r.rect);
                                 self.ribbon_tab(&r, item.tab);
                             }
                         });
                     });
-                let shown_offset = out.state.clamped_offset().x;
+                // The real viewport and content measure what ScrollArea actually draws (its pixel rounding can differ from our
+                // natural widths), so every offset target is clamped to the real maximum and kept in bounds to avoid overscroll.
+                let inner = out.inner_rect;
+                let scroll_max = (out.content_size.x - inner.width()).max(0.0);
+                let shown_offset = out.state.clamped_offset().x.min(scroll_max);
+                let actual_ends: Vec<f32> = rects.iter().map(|r| shown_offset + (r.right() - inner.left())).collect();
+                let ensure_tab = |moved: &mut f32, i: usize| {
+                    if !overflow || i >= rects.len() {
+                        return;
+                    }
+                    let rect = rects[i];
+                    let shift = shown_offset - *moved;
+                    let left = rect.left() + shift;
+                    let right = rect.right() + shift;
+                    if left < inner.left() - 0.5 {
+                        *moved += left - inner.left();
+                    } else if right > inner.right() + 0.5 {
+                        *moved += right - inner.right();
+                    }
+                    *moved = moved.clamp(0.0, scroll_max);
+                };
                 let mut next_offset = shown_offset;
+                let mut targets: Vec<usize> = Vec::new();
+                if (changed || relaid)
+                    && let Some(i) = items.iter().position(|it| it.tab == self.tab)
+                {
+                    targets.push(i);
+                }
+                if came
+                    && let Some(i) = items.iter().position(|it| it.tab == Tab::Context)
+                    && !targets.contains(&i)
+                {
+                    targets.push(i);
+                }
                 // A tab picked in this row (a click or Enter/Space on a focused pill) is brought into view next frame too.
                 if self.tab != tab_before {
-                    if let Some(i) = items.iter().position(|it| it.tab == self.tab) {
-                        let mut moved = shown_offset;
-                        ensure_visible(&mut moved, i);
-                        if (moved - shown_offset).abs() > 0.01 {
-                            next_offset = moved;
-                        }
+                    if let Some(i) = items.iter().position(|it| it.tab == self.tab)
+                        && !targets.contains(&i)
+                    {
+                        targets.push(i);
                     }
                     ui.ctx().request_repaint();
                 }
                 // A tab reached by Tab/Shift+Tab is brought into view as it takes the keyboard focus.
-                if let Some(i) = focused {
-                    let mut moved = shown_offset;
-                    ensure_visible(&mut moved, i);
-                    if (moved - shown_offset).abs() > 0.01 {
-                        next_offset = moved;
-                        ui.ctx().request_repaint();
-                    }
+                if let Some(i) = focused
+                    && !targets.contains(&i)
+                {
+                    targets.push(i);
+                }
+                let mut moved = shown_offset;
+                for i in targets {
+                    ensure_tab(&mut moved, i);
+                }
+                if (moved - shown_offset).abs() > 0.01 {
+                    next_offset = moved;
+                    ui.ctx().request_repaint();
                 }
                 let hidden: Vec<(Tab, String)> = if overflow {
                     items
                         .iter()
                         .enumerate()
-                        .filter(|(i, _)| starts[*i] < shown_offset - 0.5 || ends[*i] > shown_offset + tabs_room + 0.5)
+                        .filter(|(i, _)| {
+                            let r = rects[*i];
+                            r.left() < inner.left() - 0.5 || r.right() > inner.right() + 0.5
+                        })
                         .map(|(_, it)| (it.tab, it.menu_label.clone()))
                         .collect()
                 } else {
                     Vec::new()
                 };
-                let right_active = overflow && shown_offset < max_offset - 0.5;
+                let right_active = overflow && shown_offset < scroll_max - 0.5;
                 let mut right_clicked = false;
                 let mut menu_pick = None;
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -6536,13 +6554,13 @@ impl BimApp {
                 });
                 if right_clicked {
                     // One hidden tab to the right, whole if it fits the row, else most of the row's width.
-                    if let Some(i) = (0..items.len()).find(|&i| ends[i] > shown_offset + tabs_room + 0.5) {
-                        let target = if items[i].width > tabs_room {
-                            (shown_offset + tabs_room * 0.8).min(max_offset)
+                    if let Some(i) = (0..items.len()).find(|&i| actual_ends[i] > shown_offset + inner.width() + 0.5) {
+                        let target = if rects[i].width() > inner.width() {
+                            (shown_offset + inner.width() * 0.8).min(scroll_max)
                         } else {
-                            (ends[i] - tabs_room).max(0.0)
+                            (actual_ends[i] - inner.width()).max(0.0)
                         };
-                        next_offset = target.clamp(0.0, max_offset);
+                        next_offset = target.clamp(0.0, scroll_max);
                         ui.ctx().request_repaint();
                     }
                 }
@@ -6552,7 +6570,7 @@ impl BimApp {
                     self.tab = tab;
                     if let Some(i) = items.iter().position(|it| it.tab == tab) {
                         let mut moved = shown_offset;
-                        ensure_visible(&mut moved, i);
+                        ensure_tab(&mut moved, i);
                         next_offset = moved;
                     }
                     // The click in the hidden-tabs menu is on a popup under the ribbon, not on the view: let the folded
@@ -6562,7 +6580,7 @@ impl BimApp {
                     }
                     ui.ctx().request_repaint();
                 }
-                self.ribbon_scroll = if overflow { next_offset.clamp(0.0, max_offset) } else { 0.0 };
+                self.ribbon_scroll = if overflow { next_offset.clamp(0.0, scroll_max) } else { 0.0 };
             });
         });
         let base = ui.min_rect();
