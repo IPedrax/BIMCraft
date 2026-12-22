@@ -251,19 +251,8 @@ fn profile_constraint_shots() {
         for _ in 0..6 {
             h.run();
         }
-        // Zoomed in on the board, which the plan's elevation marks dwarf.
-        h.hover_at(egui::pos2(783.0, 470.0));
-        for _ in 0..4 {
-            h.event(egui::Event::MouseWheel {
-                unit: egui::MouseWheelUnit::Point,
-                delta: egui::vec2(0.0, 240.0),
-                phase: egui::TouchPhase::Move,
-                modifiers: egui::Modifiers::NONE,
-                source: egui::MouseWheelSource::Unknown,
-            });
-            h.run();
-        }
-        // The pointer moved off, so it hides none of the board.
+        // A profile opens framed on its lines and planes (`views::profile_room`): no zoom needed.
+        // The pointer kept off the board, so it hides none of it.
         h.hover_at(egui::pos2(1150.0, 680.0));
         h.run();
         if let Ok(shot) = h.render() {
@@ -323,6 +312,122 @@ fn cornice_constraint_shots() {
         }
         if let Ok(shot) = h.render() {
             let _ = shot.save(std::path::Path::new(&folder).join(format!("cornice-constraints-{name}.png")));
+        }
+    }
+}
+
+/// Screenshots of a profile family's Insert and Annotate tabs in the Family Editor (`BIMCRAFT_SHOTS`): Import CAD, and the
+/// Symbolic Line tool, light.
+#[test]
+#[ignore = "writes screenshots: BIMCRAFT_SHOTS=dir"]
+fn profile_import_tab_shots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
+    let script = r#"family {"name": "Trim", "category": "profile", "types": {"A": {}}, "profile": [{"start": [0, 0], "end": [25.4, 0]}, {"start": [25.4, 0], "end": [25.4, 50.8]}, {"start": [25.4, 50.8], "end": [0, 50.8]}, {"start": [0, 50.8], "end": [0, 0]}], "symbols": [{"line": [[0, 0], [25.4, 50.8]]}, {"line": [[25.4, 0], [0, 50.8]]}]}"#;
+    for (name, tab) in [("insert", crate::editor::DocTab::Insert), ("annotate", crate::editor::DocTab::Annotate)] {
+        let mut h = drawn(script, crate::style::Profile::Rev, false, false);
+        h.state_mut().edit_family("Trim");
+        for _ in 0..4 {
+            h.run();
+        }
+        if let Some(ed) = h.state_mut().active_family_mut() {
+            ed.doc_tab = tab;
+        }
+        for _ in 0..4 {
+            h.run();
+        }
+        if let Ok(shot) = h.render() {
+            let _ = shot.save(std::path::Path::new(&folder).join(format!("profile-tab-{name}.png")));
+        }
+    }
+}
+
+/// New Family's profile templates, in both layouts and the Light and Dark looks: the dialog with Profiles picked and its
+/// templates under it, then each template but the blank one open in the Family Editor (`BIMCRAFT_SHOTS`).
+#[test]
+#[ignore = "writes screenshots: BIMCRAFT_SHOTS=dir"]
+fn profile_template_shots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
+    let save = |h: &mut Harness<'static, BimApp>, name: String| {
+        if let Ok(shot) = h.render() {
+            let _ = shot.save(std::path::Path::new(&folder).join(name));
+        }
+    };
+    for layout in crate::style::Profile::ALL {
+        let l = if layout == crate::style::Profile::Rev { "rev" } else { "bimcraft" };
+        for dark in [false, true] {
+            let look = if dark { "dark" } else { "light" };
+            let mut h = drawn("", layout, dark, false);
+            h.state_mut().new_family_dialog = Some(bimcraft_core::family::Category::Profile);
+            h.state_mut().new_profile_template = crate::editor::PROFILE_TEMPLATES[1];
+            for _ in 0..4 {
+                h.run();
+            }
+            save(&mut h, format!("new-family-profiles-{l}-{look}.png"));
+            for template in &crate::editor::PROFILE_TEMPLATES[1..] {
+                let mut h = drawn("", layout, dark, false);
+                h.state_mut().new_profile(template);
+                for _ in 0..6 {
+                    h.run();
+                }
+                let slug = template.trim_start_matches("Profile - ").to_lowercase().replace(' ', "-");
+                save(&mut h, format!("profile-template-{slug}-{l}-{look}.png"));
+            }
+        }
+    }
+}
+
+/// A profile family's Revit-style ribbon and Import CAD's dialog, in the Light and Dark looks: the Create tab (Line and its
+/// Subcategory), the outline selected (Modify | Lines, Convert Lines) and the layers of a drawing being brought in.
+#[test]
+#[ignore = "writes screenshots: BIMCRAFT_SHOTS=dir"]
+fn profile_lines_shots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
+    let script = r#"family {"name": "Trim", "category": "profile", "types": {"A": {}}, "profile": [{"start": [0, 0], "end": [25.4, 0]}, {"start": [25.4, 0], "end": [25.4, 50.8]}, {"start": [25.4, 50.8], "end": [0, 50.8]}, {"start": [0, 50.8], "end": [0, 0]}], "symbols": [{"line": [[0, 0], [25.4, 50.8]]}]}"#;
+    let mut dxf = String::from("0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n1\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n");
+    for (layer, a, b) in [("A-DETL", [0.0, 0.0], [1.0, 0.0]), ("A-DETL", [1.0, 0.0], [1.0, 2.0]), ("BLOCKING", [0.0, 0.0], [1.0, 2.0])] {
+        dxf.push_str(&format!("0\nLINE\n8\n{layer}\n10\n{}\n20\n{}\n11\n{}\n21\n{}\n", a[0], a[1], b[0], b[1]));
+    }
+    dxf.push_str("0\nTEXT\n8\nA-ANNO\n10\n0\n20\n3\n40\n0.125\n1\nBOARD\n0\nENDSEC\n0\nEOF\n");
+    let path = std::env::temp_dir().join(format!("bimcraft-shot-cornice-{}.dxf", std::process::id()));
+    std::fs::write(&path, dxf).unwrap();
+    // Dark with a light canvas too: the editor's canvas takes its colours from the canvas, its ribbon from the window.
+    for (look, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-light-canvas", true, true)] {
+        for shot in ["create", "modify-lines", "one-line", "import-cad"] {
+            let mut h = drawn(script, crate::style::Profile::Rev, dark, light_canvas);
+            h.state_mut().edit_family("Trim");
+            for _ in 0..4 {
+                h.run();
+            }
+            let doc = h.state().active_doc();
+            if let Some(ed) = h.state_mut().active_family_mut() {
+                match shot {
+                    "create" => ed.doc_tab = crate::editor::DocTab::Create,
+                    "modify-lines" => {
+                        ed.select_form(0);
+                        ed.doc_tab = crate::editor::DocTab::Context;
+                    }
+                    // One line of the outline picked, as a click on it picks it.
+                    "one-line" => {
+                        let side = ed.draft_family().ok().and_then(|f| f.forms.first().and_then(|f| f.sketch.get(1)).map(|l| l.guid));
+                        if let Some(g) = side {
+                            ed.click_outline_line(g, crate::editor::select_box::How::Replace);
+                        }
+                        ed.doc_tab = crate::editor::DocTab::Context;
+                    }
+                    _ => ed.doc_tab = crate::editor::DocTab::Insert,
+                }
+            }
+            if shot == "import-cad"
+                && let Some(doc) = doc
+            {
+                h.state_mut().open_cad_dialog(doc, path.clone());
+            }
+            for _ in 0..4 {
+                h.run();
+            }
+            if let Ok(img) = h.render() {
+                let _ = img.save(std::path::Path::new(&folder).join(format!("profile-{shot}-{look}.png")));
+            }
         }
     }
 }

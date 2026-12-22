@@ -125,7 +125,7 @@ fn a_profile_family_holds_a_closed_profile_and_nothing_a_component_has() {
         d[k] = v;
         d
     };
-    // An open profile, one with no area, forms, symbols: each refused, saying why.
+    // An open profile, one with no area, forms: each refused, saying why (symbols are its symbolic lines, `wall_sweep_tests`).
     let open = json!([line([json!(0), json!(0)], [json!(100), json!(0)]), line([json!(100), json!(0)], [json!(100), json!(100)])]);
     assert!(!err(&mut s, "family", with("profile", open)).is_empty());
     let flat = rect(json!(0), json!("Height"));
