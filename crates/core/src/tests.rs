@@ -5681,6 +5681,47 @@ fn roofs_slope_round_a_courtyard_up_to_a_ring_of_ridges() {
 }
 
 #[test]
+fn a_section_right_on_a_ridge_cuts_the_roof_there() {
+    let mut s = Session::new();
+    let main = run(
+        &mut s,
+        "roof",
+        json!({"level": 100001, "boundary": [[0, 0], [10000, 0], [10000, 8000], [0, 8000]], "slope": 30, "gables": [1, 3],
+            "openings": [[[7000, 3000], [8000, 3000], [8000, 5000], [7000, 5000]]]}),
+    )["id"]
+        .as_u64()
+        .unwrap();
+    // A small roof running into it, as a cricket behind a chimney does.
+    let cricket = run(
+        &mut s,
+        "roof",
+        json!({"level": 100001, "offset": 1700, "boundary": [[4000, 2300], [5200, 2300], [5200, 4000], [4000, 4000]],
+            "slope": 25, "gables": [0, 2], "join": main}),
+    )["id"]
+        .as_u64()
+        .unwrap();
+    // What is cut at (along, up), and how much of it is filled, drawing east or west along the ridge.
+    let mut cut = |line: [[i64; 2]; 2], at: &[(f64, f64)]| -> Vec<Option<u64>> {
+        let sec = run(&mut s, "section", json!({"start": line[0], "end": line[1], "depth": 1}))["id"].as_u64().unwrap();
+        let view = crate::render::section_fit(&s.model, sec, 1600, 1200);
+        let d = crate::render::section(&s.model, sec, view);
+        at.iter().map(|(x, z)| d.pick(view.px(P2(*x, *z)), 1.0)).collect()
+    };
+    let under = 3000.0 + 4000.0 * 30f64.to_radians().tan();
+    let mid = under + 150.0;
+    for line in [[[-1000, 4000], [11000, 4000]], [[11000, 4000], [-1000, 4000]]] {
+        let west = |x: f64| if line[0][0] < 0 { x + 1000.0 } else { 11000.0 - x };
+        let got = cut(line, &[(west(1000.0), mid), (west(9500.0), mid), (west(7500.0), mid), (west(1000.0), under - 500.0)]);
+        assert_eq!(got, [Some(main), Some(main), None, None], "cut either side of the opening, not in it nor under the roof: {line:?}");
+    }
+    // The cricket's own ridge, over the main roof just behind the chimney.
+    let top = 4700.0 + 600.0 * 25f64.to_radians().tan() + 300.0 / 25f64.to_radians().cos();
+    assert_eq!(cut([[4600, 0], [4600, 8000]], &[(2350.0, top - 50.0)]), [Some(cricket)]);
+    // Along an eave there is roof on one side only: nothing is cut.
+    assert_eq!(cut([[-1000, 0], [11000, 0]], &[(2000.0, 3150.0)]), [None]);
+}
+
+#[test]
 fn roofs_over_the_walls_leave_a_loop_of_walls_standing_free_open_as_a_courtyard() {
     let mut s = Session::new();
     // A 16 m square house round a 4 m courtyard, its walls 200 mm thick: no wall joins the loop round
