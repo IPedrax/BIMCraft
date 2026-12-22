@@ -217,12 +217,25 @@ impl BimApp {
         (walls.into_iter().chain(floors).chain(roofs).collect(), n)
     }
 
+    /// Whether one of `hosts` is of a type with no structure layer to frame, said in the window's words: what to tick, not the
+    /// command to run.
+    pub(crate) fn refuse_unframed(&mut self, hosts: &[Id]) -> bool {
+        let model = std::sync::Arc::clone(&self.session.model);
+        let Some(name) = hosts.iter().find_map(|id| bimcraft_core::framing::unframeable_type(&model, *id)) else { return false };
+        let text = tf("`{}` has no layer to frame. Click Edit Type and tick Framed on its structure layer.", &[name]);
+        self.status = Status { text, error: true, folders: Vec::new() };
+        true
+    }
+
     /// Structure > Frame: the selected walls, floors and roofs framed by `ty`, else by the project's default framing type (made
     /// when it has none), as one step.
     pub(crate) fn frame_selection(&mut self, ty: Option<&str>) {
         let (hosts, [walls, floors, roofs]) = self.selected_hosts();
         if hosts.is_empty() {
             self.status = Status { text: t("Select the walls, floors or roofs to frame first.").into(), error: true, folders: Vec::new() };
+            return;
+        }
+        if self.refuse_unframed(&hosts) {
             return;
         }
         let mut p = json!({"ids": hosts});
