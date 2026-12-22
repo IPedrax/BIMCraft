@@ -587,7 +587,7 @@ msgstr "Інвазивна в"
 
 #: crates/core/src/framing/tags.rs:147
 msgid "JOISTS"
-msgstr ""
+msgstr "БАЛКИ"
 
 #: crates/core/src/schedule.rs:1488
 #: crates/core/src/schedule.rs:1516
@@ -663,7 +663,7 @@ msgstr "МДФ"
 
 #: crates/core/src/framing/tags.rs:149
 msgid "MEMBERS"
-msgstr ""
+msgstr "ЕЛЕМЕНТИ"
 
 #: crates/core/src/panel_schedule.rs:368
 msgid "Mains"
@@ -788,7 +788,7 @@ msgstr "Номер"
 
 #: crates/core/src/framing/tags.rs:184
 msgid "O.C."
-msgstr ""
+msgstr "КРОК"
 
 #: crates/core/src/model.rs:7339
 #: crates/core/src/model.rs:7421
@@ -948,7 +948,7 @@ msgstr "Межа ділянки"
 
 #: crates/core/src/framing/tags.rs:146
 msgid "RAFTERS"
-msgstr ""
+msgstr "КРОКВИ"
 
 #: crates/core/src/render.rs:6379
 msgid "REDUNDANT"
@@ -1027,7 +1027,7 @@ msgstr "Відомість приміщень"
 
 #: crates/core/src/framing/tags.rs:148
 msgid "STUDS"
-msgstr ""
+msgstr "СТІЙКИ"
 
 #: crates/core/src/fills.rs:418
 msgid "Sand"
