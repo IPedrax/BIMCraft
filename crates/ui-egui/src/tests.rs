@@ -5355,7 +5355,7 @@ room {"point": [2000, 3000], "name": "Living"}"#;
     press(&mut h, "Descending");
     pick(&mut h, Role::CheckBox, "Itemize every instance");
     let s = schedule(&h);
-    assert_eq!((s.sort, s.grouped), (vec![Sort { field: "Area".into(), descending: true }], true));
+    assert_eq!((s.sort, s.grouped), (vec![Sort { field: "Area".into(), descending: true, footer: false }], true));
     press(&mut h, "Close");
     // The view: the room its filter keeps, its cost, and the totals.
     assert!(h.query_by_label("Living").is_some() && h.query_by_label("Kitchen").is_none());

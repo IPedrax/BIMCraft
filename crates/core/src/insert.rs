@@ -340,6 +340,11 @@ fn bring_library(to: &mut Model, from: &Model, bring: bool, out: &mut Inserted) 
                     }
                 }
             }
+            Kind::AreaType => {
+                if let Some(t) = to.area_types.get_mut(&name) {
+                    here(&Kind::AreaSet, &mut t.set);
+                }
+            }
             Kind::DistributionSystem => {
                 for v in to.distribution_systems.get_mut(&name).into_iter().flat_map(|d| d.voltages_mut()) {
                     here(&Kind::Voltage, v);
@@ -639,6 +644,13 @@ fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &str, as_nam
         Kind::ElevationType => one(&mut to.elevation_types, Some(&from.elevation_types), name),
         Kind::GridType => one(&mut to.grid_types, Some(&from.grid_types), name),
         Kind::Voltage => one(&mut to.voltages, Some(&from.voltages), name),
+        // Which set sheets read is the project's own to say.
+        Kind::AreaSet => from
+            .area_sets
+            .get(name.0)
+            .map(|set| to.area_sets.insert(as_name.to_string(), crate::areas::AreaSet { sheet: false, ..set.clone() }))
+            .is_some(),
+        Kind::AreaType => one(&mut to.area_types, Some(&from.area_types), name),
         Kind::DistributionSystem => one(&mut to.distribution_systems, Some(&from.distribution_systems), name),
         Kind::WireType => one(&mut to.wire_types, Some(&from.wire_types), name),
         Kind::TitleBlock => one(&mut to.title_blocks, Some(&from.title_blocks), name),
