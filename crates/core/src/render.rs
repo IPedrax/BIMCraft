@@ -4688,6 +4688,25 @@ fn cut_traces(d: &mut Drawing, names: &[[f32; 4]]) {
     }
 }
 
+/// Tag `t`, not in the model yet, as section or elevation `id` seen through `view` would draw it, owned by the next id: what a
+/// tool shows before the click. None where the view doesn't see what it names.
+pub fn section_tag_sketch(m: &Model, id: Id, view: View, t: &Tag) -> Option<Drawing> {
+    let v = m.section_geometry(id)?;
+    m.elements.id(t.host).filter(|h| m.tag_seen_in(id, *h))?;
+    let anchor = m.tag_anchor(t)?;
+    let mut d = Drawing::new(view);
+    d.owner = Some(m.next_id);
+    d.k = annotation(m, id, view);
+    let n = scale_of(m, id);
+    (d.weights, d.paper) = (m.line_weights().at(n), paper_of(n, view.scale));
+    // In its parent's coordinates, as `section_finish_cancellable` draws what a detail holds.
+    if let Some(Element::DetailView(dv)) = m.elements.get(id) {
+        d.view.cx += dv.region[0].0;
+    }
+    tag_at(&mut d, m, t, &crate::rooms::Rooms::new(m), anchor, tag_turn_in(m, t, &v));
+    Some(d)
+}
+
 fn section_finish(m: &Model, id: Id, d: Drawing) -> Drawing {
     let view = d.view;
     section_finish_cancellable(m, id, d, &|| false).unwrap_or_else(|| Drawing::new(view))
