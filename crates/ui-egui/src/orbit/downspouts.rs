@@ -61,7 +61,17 @@ impl BimApp {
         if let Some(name) = self.downspout_type() {
             p["type"] = json!(name);
         }
+        let last = |app: &BimApp| app.session.model.rare("downspout").into_iter().max();
+        let before = last(self);
         self.run("downspout", p);
+        // Past the wall's end, or in front of none: it stands clear of the house, which isn't plain from every side.
+        let made = last(self).filter(|id| Some(*id) != before);
+        if let Some(Element::Downspout(d)) = made.and_then(|id| self.session.model.elements.get(id))
+            && d.wall.is_none()
+        {
+            let text = t("No wall stands behind the gutter here, so the downspout runs straight down.").into();
+            self.status = Status { text, error: false, folders: Vec::new() };
+        }
     }
 
     /// The line lit, if one is.

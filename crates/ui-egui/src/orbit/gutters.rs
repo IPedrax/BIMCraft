@@ -14,6 +14,9 @@ use serde_json::Value;
 /// How near the edge's line, in pixels, the cursor must be to pick it.
 const REACH: f64 = 10.0;
 
+/// How near a gutter's surface, in mm, a point clicked on its roof must lie to be on it.
+const ON_GUTTER: f64 = 5.0;
+
 /// How wide the strip that lights the edge to be picked is, in points, and its translucent halo: as Roof: Fascia's.
 const STRIP: f32 = 6.0;
 const HALO: f32 = 12.0;
@@ -50,6 +53,9 @@ impl BimApp {
             let (roof, edge, on, corner) = gutter::host_at(base, &cam, at, REACH, &|_| true)?;
             self.gutter_aim(base, roof, edge, on, corner)
         });
+        if self.orbit.gutter.as_ref().map(|a| a.line) != self.orbit.gutter_fresh {
+            self.orbit.gutter_fresh = None;
+        }
     }
 
     /// What a click on eave `edge` of roof `roof`, hanging `on` an edge (a fascia's `corner`), would run: the eave taken off
@@ -96,11 +102,132 @@ impl BimApp {
     /// pre-selection colour, or the error colour where the click takes a gutter off.
     pub(crate) fn paint_gutter(&self, p: &egui::Painter, screen: &dyn Fn(P3) -> Pos2) {
         let Some(aim) = self.orbit.gutter.as_ref() else { return };
+        // Just hung there: not at once in the colour of one to take off.
+        if aim.removing && self.orbit.gutter_fresh.is_some() {
+            return;
+        }
         let [a, b] = aim.line.map(screen);
         if a.is_finite() && b.is_finite() {
             let ink = if aim.removing { canvas_pal().error } else { canvas_pal().hover };
             p.line_segment([a, b], Stroke::new(HALO, ink.gamma_multiply(0.3)));
             p.line_segment([a, b], Stroke::new(STRIP, ink));
+        }
+    }
+
+    /// The gutter picked tinted as the selection is, over its roof, which isn't.
+    pub(crate) fn paint_gutter_selected(&self, p: &egui::Painter, screen: &dyn Fn(P3) -> Pos2) {
+        let Some((roof, n)) = self.gutter_sel else { return };
+        let m = &self.session.model;
+        let Some(Element::Roof(r)) = m.elements.get(roof) else { return };
+        let Some(f) = r.gutters.get(n) else { return };
+        let accent = pal().accent;
+        let tint = Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 150);
+        for t in bimcraft_core::gutter::preview(m, roof, f) {
+            let q = t.map(screen);
+            if q.iter().all(|v| v.is_finite()) {
+                p.add(egui::Shape::convex_polygon(q.to_vec(), tint, Stroke::NONE));
+            }
+        }
+    }
+
+    /// A Modify click picked `picked`: the gutter under the cursor is selected with its roof, and not the roof; else none is. A
+    /// wall sweep or a fascia picked first keeps it.
+    pub(super) fn gutter_pick_up(&mut self, base: &Model, picked: &[Id]) {
+        self.gutter_sel = match (picked, self.orbit.sweep_edit.under) {
+            ([id], Some((under, q)))
+                if *id == under && self.selection == [*id] && self.sweep_sel.is_none() && self.fascia_sel.is_none() =>
+            {
+                gutter::which(base, *id, q, ON_GUTTER).map(|i| (*id, i))
+            }
+            _ => None,
+        };
+    }
+
+    /// Gutter `n` of roof `roof` with `key` set to `value`, one `gutter_modify`.
+    fn gutter_set(&mut self, roof: Id, n: usize, key: &str, value: Value) {
+        let mut p = json!({"roof": roof, "gutter": n});
+        p[key] = value;
+        self.run("gutter_modify", p);
+    }
+
+    /// A selected gutter's Properties: its type, picked here, and its instance values (Vertical and Horizontal
+    /// Profile Offset, Angle, Mark), with its Length read only; each edit one `gutter_modify`.
+    pub(crate) fn gutter_properties(&mut self, ui: &mut Ui, roof: Id, n: usize) {
+        let m = Arc::clone(&self.session.model);
+        let Some(Element::Roof(r)) = m.elements.get(roof) else { return };
+        let Some(f) = r.gutters.get(n) else { return };
+        let mut picked = None;
+        ui.horizontal(|ui| {
+            let l = ui.label(t("Type"));
+            let r = egui::ComboBox::from_id_salt(("gutter-type", roof, n)).selected_text(&f.type_name).width(ui.available_width()).show_ui(
+                ui,
+                |ui| {
+                    for name in m.types.gutter.keys() {
+                        if ui.selectable_label(*name == f.type_name, name).clicked() && *name != f.type_name {
+                            picked = Some(name.clone());
+                        }
+                    }
+                },
+            );
+            r.response.labelled_by(l.id);
+        });
+        if let Some(name) = picked {
+            self.gutter_set(roof, n, "type", json!(name));
+        }
+        ui.horizontal(|ui| {
+            ui.label(format!("{} (1)", crate::lang::category("gutter", true)));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button(t("Edit Type")).clicked() {
+                    self.edit_type();
+                }
+            });
+        });
+        let units = m.units;
+        // The key each row edits, its label, the text it shows, and how what is typed reads.
+        let length = |s: &str| units.parse(s).map(|v| json!(v));
+        let angle = |s: &str| s.trim().trim_end_matches('°').trim().parse::<f64>().ok().filter(|v| v.is_finite()).map(|v| json!(v));
+        let mark = |s: &str| Some(json!(s.trim()));
+        type Read<'a> = &'a dyn Fn(&str) -> Option<Value>;
+        // Under group headers, as a wall sweep's and a soffit's: where it hangs, how long it runs, what it is called.
+        type Row<'a> = (&'a str, &'a str, String, Read<'a>);
+        let groups: [(&str, &[Row]); 2] = [
+            (
+                msg!("Constraints"),
+                &[
+                    ("vertical", msg!("Vertical Profile Offset"), units.with_unit(f.vertical), &length),
+                    ("horizontal", msg!("Horizontal Profile Offset"), units.with_unit(f.horizontal), &length),
+                    ("angle", msg!("Angle"), format!("{}°", f.angle), &angle),
+                ],
+            ),
+            (msg!("Identity Data"), &[("mark", msg!("Mark"), f.mark.clone(), &mark)]),
+        ];
+        let mut change = None;
+        for (i, (group, rows)) in groups.into_iter().enumerate() {
+            if i == 1 {
+                crate::properties::group_header(ui, t("Dimensions"), true);
+                crate::properties::grid(ui, ("gutter-dimensions", roof, n), |ui| {
+                    ui.label(t("Length"));
+                    ui.label(units.with_unit(gutter::length(&m, roof, n)));
+                    ui.end_row();
+                });
+            }
+            crate::properties::group_header(ui, t(group), true);
+            crate::properties::grid(ui, ("gutter-properties", roof, n, i), |ui| {
+                for (key, label, current, read) in rows {
+                    let l = ui.label(t(label));
+                    if let Some(typed) = self.field(ui, roof, &format!("gutter-{n}-{key}"), current.clone(), l.id, "") {
+                        change = Some((*key, read(&typed), typed));
+                    }
+                    ui.end_row();
+                }
+            });
+        }
+        match change {
+            Some((key, Some(v), _)) => self.gutter_set(roof, n, key, v),
+            Some((_, None, typed)) => {
+                self.status = Status { text: tf("`{}` is not a value here", &[typed.trim()]), error: true, folders: Vec::new() };
+            }
+            None => {}
         }
     }
 
@@ -126,6 +253,7 @@ impl BimApp {
         let _ = (aim.on, aim.corner);
         let before = self.session.history().len();
         self.run(aim.command, aim.params);
+        self.orbit.gutter_fresh = (!aim.removing).then_some(aim.line);
         // A gutter just started is the one the clicks after go on with.
         if aim.command == "gutter"
             && self.session.history().len() > before
@@ -136,8 +264,24 @@ impl BimApp {
         }
     }
 
-    /// Modify | Place Gutter's Placement panel while Roof: Gutter is on: Restart Gutter.
+    /// Modify | Place Gutter's Placement panel while Roof: Gutter is on (Restart Gutter), and Modify | Gutters' Profile panel
+    /// while a gutter is selected (the two flips).
     pub(crate) fn gutter_panels(&mut self, ui: &mut Ui) {
+        if let Some((roof, n)) = self.gutter_sel {
+            let Some(Element::Roof(r)) = self.session.model.elements.get(roof) else { return };
+            let Some((upside_down, flip)) = r.gutters.get(n).map(|g| (g.upside_down, g.flip)) else { return };
+            crate::ribbon::panel(ui, msg!("Profile"), |ui| {
+                let tip = msg!("Flip About Horizontal Axis: the profile turned upside down about the gutter's run");
+                if crate::big_button(ui, Icon::Flip, msg!("Flip About Horizontal Axis"), upside_down, tip).clicked() {
+                    self.gutter_set(roof, n, "upside_down", json!(!upside_down));
+                }
+                let tip = msg!("Flip About Vertical Axis: the profile turned to face the other way, in toward the roof or out");
+                if crate::big_button(ui, Icon::Flip, msg!("Flip About Vertical Axis"), flip, tip).clicked() {
+                    self.gutter_set(roof, n, "flip", json!(!flip));
+                }
+            });
+            return;
+        }
         if self.tool != Tool::Gutter {
             return;
         }
@@ -147,6 +291,18 @@ impl BimApp {
                 self.gutter_current = None;
             }
         });
+    }
+
+    /// The gutter picked: its roof and its index.
+    #[cfg(test)]
+    pub(crate) fn gutter_selected(&self) -> Option<(Id, usize)> {
+        self.gutter_sel
+    }
+
+    /// Whether the edge under the cursor lights at all: not one a gutter was just hung on.
+    #[cfg(test)]
+    pub(crate) fn gutter_lights(&self) -> bool {
+        self.orbit.gutter.as_ref().is_some_and(|a| !a.removing || self.orbit.gutter_fresh.is_none())
     }
 
     /// The edge a click would hang a gutter on (or take one off), lit: its line, what it is, and whether it would take one off.

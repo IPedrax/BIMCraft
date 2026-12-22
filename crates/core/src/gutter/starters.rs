@@ -75,7 +75,7 @@ fn half_round(language: Language) -> (String, Value) {
     ];
     let family = json!({
         "category": "profile",
-        "parameters": [length(&width, 5.0 * INCH), length(&rise, INCH / 4.0), length(&bead, 0.57 * INCH), length(&metal, METAL)],
+        "parameters": [length(&width, 5.0 * INCH), length(&rise, INCH / 4.0), length(&bead, 14.478), length(&metal, METAL)],
         "types": {"5 in": {}, "6 in": {&width: 6.0 * INCH}},
         "profile": outline(&points)
     });

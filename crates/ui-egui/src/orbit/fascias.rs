@@ -130,7 +130,7 @@ impl BimApp {
     /// What the 3D view tints as selected: the selection with its groups' members, less the wall of a sweep picked and the
     /// roof of a fascia picked, which are lit alone (`sweep_edit.rs`, [`Self::paint_fascia_selected`]).
     pub(crate) fn lit_in_3d(&self) -> Vec<Id> {
-        let alone = [self.sweep_in_hand().map(|(wall, _)| wall), self.fascia_lit_alone().map(|(roof, _)| roof)];
+        let alone = [self.sweep_in_hand().map(|(wall, _)| wall), self.fascia_lit_alone().or(self.gutter_sel).map(|(roof, _)| roof)];
         let mut lit = self.lit_selection();
         lit.retain(|id| !alone.contains(&Some(*id)));
         lit

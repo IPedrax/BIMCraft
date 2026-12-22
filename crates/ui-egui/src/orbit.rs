@@ -756,6 +756,8 @@ pub struct Orbit {
     fascia: Option<fascias::FasciaAim>,
     /// The eave the Roof: Gutter tool would give or take a gutter where the cursor is (`gutters.rs`).
     gutter: Option<gutters::GutterAim>,
+    /// The edge a click just hung a gutter on, until the cursor leaves it: it doesn't light as one to take off meanwhile.
+    gutter_fresh: Option<[P3; 2]>,
     /// Where the Roof: Downspout tool would put a downspout (`downspouts.rs`).
     downspout: Option<downspouts::DownspoutAim>,
     /// What the sweep tools of Modify | Wall Sweeps have under the cursor (`sweep_edit.rs`).
@@ -871,6 +873,7 @@ impl Default for Orbit {
             downspout: None,
             fascia: None,
             gutter: None,
+            gutter_fresh: None,
             sweep_edit: Default::default(),
             base3: None,
             fitted: None,
@@ -2565,7 +2568,7 @@ impl BimApp {
         // A sweep or a fascia picked is lit alone, over its wall or its roof (`sweep_edit.rs`, `fascias.rs`), which neither the
         // selection's tint nor the hover's takes.
         let mut lit_ids = self.lit_in_3d();
-        let lit_alone = [self.sweep_in_hand().map(|(wall, _)| wall), self.fascia_lit_alone().map(|(roof, _)| roof)];
+        let lit_alone = [self.sweep_in_hand().map(|(wall, _)| wall), self.fascia_lit_alone().or(self.gutter_sel).map(|(roof, _)| roof)];
         lit_ids.extend_from_slice(self.coordination_lights(active));
         // In Edit Group only the group's own lights and picks, and the rest is greyed.
         let (scope, pick_mode) = (self.session.group_scope(), self.group_pick());
@@ -3783,6 +3786,7 @@ impl BimApp {
                 self.pick_up(found.clone(), click_modifiers(ui));
                 self.sweep_pick_up(&model, &found);
                 self.fascia_pick_up(&model, &found);
+                self.gutter_pick_up(&model, &found);
                 self.canvas.chain_clear();
             }
             Some(Some(id)) if demolish => self.demolish(id),
@@ -3907,6 +3911,7 @@ impl BimApp {
         self.paint_sweep(&p, &screen);
         self.paint_fascia_selected(&p, &screen);
         self.paint_fascia(&p, &screen);
+        self.paint_gutter_selected(&p, &screen);
         self.paint_gutter(&p, &screen);
         self.paint_downspout(&p, &screen);
         self.paint_sweep_edit(ui, &p, &screen, hover);
