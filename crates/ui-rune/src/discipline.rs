@@ -20,6 +20,7 @@ pub mod frame_rule;
 pub mod framing_members;
 pub mod framing_report;
 pub mod framing_system;
+pub mod ids_of_selection;
 pub mod linkset;
 pub mod mapdraw;
 pub mod mapsystem;
@@ -35,6 +36,7 @@ pub mod reinforce;
 pub mod report;
 pub mod ruletree;
 pub mod script;
+pub mod select_by_id;
 pub mod snapset;
 pub mod stairtype;
 pub mod standards;
@@ -193,6 +195,8 @@ pub trait Host {
     }
     /// Makes `ids` the selection (Filter's OK, a finding's Select).
     fn keep_selected(&mut self, _ids: Vec<Id>) {}
+    /// Shows `level`'s plan and frames `extent` (`[[x, y], [x, y]]`, mm) with some room round it.
+    fn show_plan_extent(&mut self, _level: Id, _extent: [[f64; 2]; 2]) {}
     /// The plugins of the folder, as they were last read.
     fn plugins(&self) -> &bimcraft_plugin::Plugins;
     /// Switches a plugin on or off; its commands are put in the session's registry again.
@@ -322,6 +326,10 @@ pub trait Discipline {
     fn gesture(&mut self, _id: usize, _gesture: Gesture, _host: &mut dyn Host) {}
     /// A button was pressed (a cell's or the foot's). What it asks of the project goes through `host`.
     fn press(&mut self, action: &str, arg: usize, host: &mut dyn Host) -> Outcome;
+    /// Enter (or the platform's submit chord) in a text area asked to go ahead; the default does nothing.
+    fn submit(&mut self, _host: &mut dyn Host) -> Outcome {
+        Outcome::Keep
+    }
     fn foot(&self) -> Vec<Foot>;
     /// What a command said besides what it did: the check's notes, a summary.
     fn notes(&self) -> Vec<String> {
@@ -347,6 +355,10 @@ pub enum Kind {
     Snaps,
     /// Filter on the selection.
     SelectionFilter,
+    /// Manage > Inquiry > Select by ID.
+    ById,
+    /// Manage > Inquiry > IDs of Selection.
+    Ids,
     /// Manage > Technical Standards.
     TechnicalStandards,
     /// Manage > Building Codes: the check and each discipline's code.
@@ -375,7 +387,7 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub const ALL: [Kind; 24] = [
+    pub const ALL: [Kind; 26] = [
         Kind::Reinforce,
         Kind::Materials,
         Kind::SteelList,
@@ -385,6 +397,8 @@ impl Kind {
         Kind::CurtainPattern,
         Kind::Snaps,
         Kind::SelectionFilter,
+        Kind::ById,
+        Kind::Ids,
         Kind::TechnicalStandards,
         Kind::BuildingCodes,
         Kind::ManageLinks,
@@ -415,6 +429,8 @@ impl Kind {
             Kind::CurtainPattern => "Edit Pattern",
             Kind::Snaps => "Snaps",
             Kind::SelectionFilter => "Filter",
+            Kind::ById => "Select by ID",
+            Kind::Ids => "IDs of Selection",
             Kind::TechnicalStandards => "Technical Standards",
             Kind::BuildingCodes => "Building Codes",
             Kind::ManageLinks => "Manage Links",
@@ -453,6 +469,8 @@ impl Kind {
             | Kind::CurtainPattern
             | Kind::Snaps
             | Kind::SelectionFilter
+            | Kind::ById
+            | Kind::Ids
             | Kind::TechnicalStandards
             | Kind::ManageLinks
             | Kind::MapSystem
@@ -470,6 +488,8 @@ impl Kind {
             Kind::Materials => Some("quantities"),
             Kind::SteelList => Some("steel_list"),
             Kind::CutPlan => Some("cut_plan"),
+            Kind::ById => Some("select_by_id"),
+            Kind::Ids => Some("ids_of"),
             Kind::RebarDetail => Some("rebar_detail"),
             Kind::BuildingCodes => Some("building_code"),
             Kind::PurgeUnused => Some("purge"),
@@ -507,6 +527,8 @@ impl Kind {
             Kind::CurtainPattern => curtain::Pattern::open(m, selection).map(|s| Box::new(s) as Box<dyn Discipline>),
             Kind::Snaps => Ok(Box::new(snapset::SnapSet::open())),
             Kind::SelectionFilter => subset::Subset::open(m, selection).map(|s| Box::new(s) as Box<dyn Discipline>),
+            Kind::ById => Ok(Box::new(select_by_id::SelectById::open())),
+            Kind::Ids => ids_of_selection::Ids::open(m, selection).map(|s| Box::new(s) as Box<dyn Discipline>),
             Kind::TechnicalStandards => Ok(Box::new(standards::Standards::open(m))),
             Kind::BuildingCodes => Ok(Box::new(codecheck::CodeCheck::open())),
             Kind::ManageLinks => Ok(Box::new(linkset::LinkSet::open())),

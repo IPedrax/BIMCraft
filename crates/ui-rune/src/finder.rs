@@ -11,7 +11,7 @@ use crate::library::{self, Source};
 use crate::tools;
 
 /// The most rows Find lists.
-pub const MOST: usize = 16;
+pub const MOST: usize = 18;
 
 /// What a row of Find does.
 #[derive(Clone, Debug, PartialEq)]
@@ -133,9 +133,15 @@ fn ranked(query: &str, levels: &[(Id, String)], plugins: &[PluginFn]) -> Vec<Hit
     for kind in crate::discipline::Kind::ALL {
         let label = t(kind.label());
         let shortcut = kind.shortcut();
-        if matches(&format!("{label} {shortcut}"), query) {
+        let command = kind.command().unwrap_or("");
+        let menu = if command.is_empty() { None } else { engine::find(command).and_then(|c| c.menu) };
+        let menu = menu.unwrap_or("");
+        if matches(&format!("{label} {shortcut} {command} {menu}"), query) {
+            // The word Manage names the Inquiry dialogs beside the managers, before Manage Links and the commands.
+            let in_manage = matches!(kind, crate::discipline::Kind::ById | crate::discipline::Kind::Ids);
+            let r = if first == "manage" && in_manage { 0 } else { rank(label, &first) };
             let note = if shortcut.is_empty() { t("Dialog").to_string() } else { shortcut.to_string() };
-            rows.push((rank(label, &first), 1, Hit { label: label.to_string(), note, found: Found::Discipline(kind) }));
+            rows.push((r, 1, Hit { label: label.to_string(), note, found: Found::Discipline(kind) }));
         }
     }
     for cmd in engine::commands() {
@@ -252,6 +258,38 @@ mod tests {
             "and they come first, before Manage Links"
         );
         assert_eq!(manage.first().map(|h| &h.found), Some(&Found::Manage(Source::Materials)));
+        assert!(
+            manage.iter().any(|h| h.found == Found::Discipline(crate::discipline::Kind::ById)),
+            "Select by ID is listed under Manage beside the managers: {manage:?}"
+        );
+        assert!(
+            manage.iter().any(|h| h.found == Found::Discipline(crate::discipline::Kind::Ids)),
+            "IDs of Selection is listed under Manage beside the managers: {manage:?}"
+        );
+        assert!(!manage.iter().any(|h| h.found == Found::Command("select_by_id")), "its command form is not listed beside it: {manage:?}");
+        assert!(!manage.iter().any(|h| h.found == Found::Command("ids_of")), "its command form is not listed beside it: {manage:?}");
+    }
+
+    #[test]
+    fn select_by_id_is_one_dialog_row_found_by_name_and_by_command_id() {
+        use crate::discipline::Kind;
+        let by_name = ranked("select by id", &[], &[]);
+        assert!(by_name.iter().any(|h| h.found == Found::Discipline(Kind::ById)), "{by_name:?}");
+        assert!(!by_name.iter().any(|h| h.found == Found::Command("select_by_id")), "{by_name:?}");
+        let by_id = ranked("select_by_id", &[], &[]);
+        assert!(by_id.iter().any(|h| h.found == Found::Discipline(Kind::ById)), "{by_id:?}");
+        assert!(!by_id.iter().any(|h| h.found == Found::Command("select_by_id")), "{by_id:?}");
+    }
+
+    #[test]
+    fn ids_of_selection_is_one_dialog_row_found_by_name_and_by_command_id() {
+        use crate::discipline::Kind;
+        let by_name = ranked("ids of selection", &[], &[]);
+        assert!(by_name.iter().any(|h| h.found == Found::Discipline(Kind::Ids)), "{by_name:?}");
+        assert!(!by_name.iter().any(|h| h.found == Found::Command("ids_of")), "{by_name:?}");
+        let by_id = ranked("ids_of", &[], &[]);
+        assert!(by_id.iter().any(|h| h.found == Found::Discipline(Kind::Ids)), "{by_id:?}");
+        assert!(!by_id.iter().any(|h| h.found == Found::Command("ids_of")), "{by_id:?}");
     }
 
     #[test]
