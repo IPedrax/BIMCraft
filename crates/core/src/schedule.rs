@@ -731,6 +731,8 @@ pub struct Column {
     pub field: String,
     pub heading: String,
     pub kind: Kind,
+    /// The word its heading writes its unit as, where that isn't the unit's own.
+    pub unit: Option<String>,
     pub alignment: Alignment,
     pub cell_orientation: HeadingOrientation,
     pub vertical_alignment: VerticalAlignment,
@@ -2688,6 +2690,8 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
                     Some(_) => f.kind.unwrap_or_default(),
                     None => available.iter().find(|(n, _)| *n == f.name).map_or(Kind::Text, |(_, k)| *k),
                 },
+                // An area's labels and its schedule say one unit.
+                unit: (cat == "area" && f.formula.is_none() && f.name == "Area").then(|| crate::areas::unit(m)),
                 alignment: cell_alignment,
                 cell_orientation,
                 vertical_alignment: f.vertical_alignment.unwrap_or(default_cell_vertical),
@@ -2754,10 +2758,9 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
     // What each row sorts by, to know where a group of rows ends.
     let mut keyed: Vec<Vec<Value>> = Vec::new();
     let footed = sc.sort.iter().any(|s| s.footer);
-    let name_of = |id: &Id| m.elements.get(*id).and_then(|e| if let Element::Area(a) = e { Some(a.name.as_str()) } else { None });
-    // Areas in m², added as areas are: a name's together, rounded, and the rounded numbers.
-    let area_total = |rows: &[(&Vec<Value>, &Id)], i: usize| -> Value {
-        let parts: Vec<(&str, f64)> = rows.iter().filter_map(|(cells, id)| Some((name_of(id)?, cells.get(i)?.as_f64()? * 1e6))).collect();
+    // Areas in m², added as areas are: each rounded, as its label reads.
+    let area_total = |column: &mut dyn Iterator<Item = &Value>| -> Value {
+        let parts: Vec<f64> = column.filter_map(|v| Some(v.as_f64()? * 1e6)).collect();
         if parts.is_empty() { Value::Null } else { serde_json::json!(fine(crate::areas::total(m, parts) / 1e6)) }
     };
     let totals = (!sc.no_grand_total && fields.iter().any(|f| f.total || f.middle)).then(|| {
@@ -2796,7 +2799,7 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
         let ids = groups.iter().map(|(_, ids)| ids.clone()).collect();
         let rows: Vec<Vec<Value>> = groups
             .into_iter()
-            .map(|(g, ids)| {
+            .map(|(g, _)| {
                 fields
                     .iter()
                     .enumerate()
@@ -2805,7 +2808,7 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
                         if f.middle {
                             average(column)
                         } else if areas.contains(&i) && f.total {
-                            area_total(&g.iter().zip(&ids).collect::<Vec<_>>(), i)
+                            area_total(&mut { column })
                         } else if summed(f) {
                             sum(column)
                         } else {
@@ -2894,7 +2897,7 @@ fn foot(m: &Model, sc: &Schedule, t: &mut Table, keys: &[Vec<Value>], summed: &[
                 .collect();
             let of = keys.get(k).and_then(|x| x.get(level)).map(cell).unwrap_or_default();
             if let Some(label) = foot.first_mut().filter(|v| v.is_null()) {
-                *label = Value::String(format!("{} {of}", m.language.word("Total")).trim().to_string());
+                *label = Value::String(format!("{} {of}", m.language.word(msg!("Total"))).trim().to_string());
             }
             t.footers.push(t.rows.len());
             t.rows.push(foot);
@@ -3015,7 +3018,7 @@ pub fn heading_shown(units: Units, display: &crate::units::DisplayUnits, show: U
         },
         _ => None,
     };
-    match unit {
+    match unit.map(|u| column.unit.as_deref().unwrap_or(u)) {
         Some(unit) => format!(ui_msg!("{} ({})"), heading, unit),
         None => heading,
     }

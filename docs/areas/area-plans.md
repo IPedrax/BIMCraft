@@ -31,7 +31,10 @@ walls' plan (`outlines`): the outer boundary of what their centre lines enclose,
 wall was drawn. Neighbouring lines are run to their corner; where one wall's face stands out past the next one's, a short
 line closes the step. `walls: [ids]` takes the walls named, each on the side facing out of the building, or its own
 exterior side for a wall inside it; `side` or `flip` says otherwise. A wall's line that stops short of another, as an inside
-wall's does at the outside wall's drywall, is run on to meet it (`met`). A wall type with no structural layer has no studs
+wall's does at the outside wall's drywall, is run on to meet it (`met`), and where two walls' faces are out of line a short line of no
+wall closes the step. Only the lines a command takes from walls do so, and lines there already only to meet those; the reply
+lists both (`extended`, `joints`). A garden wall that closes a court against the house is part of the outline, court and all:
+name the walls there, or draw the lines. A wall type with no structural layer has no studs
 to measure to: its finish face is used, with a warning. A line there already is never made twice.
 
 The studs are the type's `structure` layer: a type whose sheathing is marked as structure is measured to its sheathing.
@@ -39,7 +42,8 @@ The studs are the type's `structure` layer: a type whose sheathing is marked as 
 ## Rounding
 
 It is done in one place (`rounded`, `total`, `shown`), which the plan's labels and schedules read, so that no two disagree
-and every printed column adds up: the areas of one name are added and then rounded, and a total adds the rounded numbers. A
+and every printed column adds up: each area is rounded, as its label reads; a name's row adds its areas so rounded, and a
+total adds the rows. A
 project in feet rounds to the whole square foot, a metric one to 0.01 m²; Project Units' decimals for areas say
 otherwise. The `area_m2` a command returns is not rounded so.
 
