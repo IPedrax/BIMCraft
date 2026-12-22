@@ -5415,7 +5415,7 @@ room {"point": [2000, 3000], "name": "Living"}"#;
 fn a_length_field_reads_as_tags_letter_sizes_from_its_formatting() {
     let mut h = app(&format!("{BOX}\nunits {{\"length\": \"ft-in\"}}\ndoor {{\"at\": [2000, 0], \"type\": \"900 x 2100\"}}"));
     let make = json!({"of": "door", "name": "Sizes", "fields": ["Mark", "Width", "Head Height"]});
-    assert!(h.state_mut().run("schedule", make));
+    assert!(h.state_mut().run("schedule", make).is_some());
     let sc = ids(&h, "schedule")[0];
     h.state_mut().open_sheet(Sheet::Table(sc));
     h.run();
