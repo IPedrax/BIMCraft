@@ -340,6 +340,91 @@ pub fn param_on_segment(p: P2, a: P2, b: P2) -> f64 {
     if len2 > 0.0 { ((p - a).dot(d) / len2).clamp(0.0, 1.0) } else { 0.0 }
 }
 
+/// How near two points are the same corner to [`joined`], mm.
+const SAME: f64 = 0.01;
+
+/// `pieces` that lie side by side, not overlapping, as the outlines of what they cover together: each a list of loops, its
+/// outline counter-clockwise first, then its holes clockwise, with no corner in a straight line. Sides two pieces share (one
+/// piece's whole against part of another's, too) are gone. None where the sides left don't close.
+pub(crate) fn joined(pieces: &[Vec<P2>]) -> Option<Vec<Vec<Vec<P2>>>> {
+    // The corners, each once, and each piece's sides between them, counter-clockwise.
+    let mut corners: Vec<P2> = Vec::new();
+    let mut sides: Vec<(usize, usize)> = Vec::new();
+    for piece in pieces.iter().filter(|p| p.len() >= 3) {
+        let mut ring: Vec<usize> = piece
+            .iter()
+            .map(|p| {
+                corners.iter().position(|q| q.dist(*p) <= SAME).unwrap_or_else(|| {
+                    corners.push(*p);
+                    corners.len() - 1
+                })
+            })
+            .collect();
+        if area(piece) < 0.0 {
+            ring.reverse();
+        }
+        sides.extend(ring.iter().copied().zip(ring.iter().copied().cycle().skip(1)).filter(|(a, b)| a != b));
+    }
+    // Each side cut at the corners on it, and each stretch gone over both ways taken out.
+    let mut left: std::collections::BTreeMap<(usize, usize), usize> = std::collections::BTreeMap::new();
+    for (a, b) in sides {
+        let (p, q) = (corners[a], corners[b]);
+        let mut on: Vec<(f64, usize)> = (0..corners.len())
+            .filter(|k| *k != a && *k != b && dist_to_segment(corners[*k], p, q) <= SAME)
+            .map(|k| (param_on_segment(corners[k], p, q), k))
+            .collect();
+        on.sort_by(|x, y| x.0.total_cmp(&y.0));
+        let stops: Vec<usize> = std::iter::once(a).chain(on.into_iter().map(|(_, k)| k)).chain([b]).collect();
+        for w in stops.windows(2) {
+            match left.get_mut(&(w[1], w[0])) {
+                Some(n) if *n > 0 => *n -= 1,
+                _ => *left.entry((w[0], w[1])).or_default() += 1,
+            }
+        }
+    }
+    left.retain(|_, n| *n > 0);
+    // Round each loop, the inside on its left; where loops touch at a corner, the sharpest left turn keeps them apart.
+    let mut loops: Vec<Vec<P2>> = Vec::new();
+    while let Some((&(first, second), _)) = left.first_key_value() {
+        let mut ring = vec![first];
+        let (mut from, mut at) = (first, second);
+        loop {
+            let n = left.get_mut(&(from, at))?;
+            *n -= 1;
+            if *n == 0 {
+                left.remove(&(from, at));
+            }
+            if at == first {
+                break;
+            }
+            ring.push(at);
+            let came = corners[at] - corners[from];
+            let turn = |k: usize| {
+                let go = corners[k] - corners[at];
+                came.cross(go).atan2(came.dot(go))
+            };
+            let next = left.range((at, 0)..=(at, usize::MAX)).map(|((_, k), _)| *k).max_by(|x, y| turn(*x).total_cmp(&turn(*y)))?;
+            (from, at) = (at, next);
+        }
+        let ring: Vec<P2> = ring.into_iter().map(|k| corners[k]).collect();
+        let n = ring.len();
+        let bent = |i: &usize| dist_to_segment(ring[*i], ring[(i + n - 1) % n], ring[(i + 1) % n]) > SAME;
+        let ring: Vec<P2> = (0..n).filter(bent).map(|i| ring[i]).collect();
+        if ring.len() >= 3 && area(&ring).abs() > 1.0 {
+            loops.push(ring);
+        }
+    }
+    let (outlines, holes): (Vec<_>, Vec<_>) = loops.into_iter().partition(|l| area(l) > 0.0);
+    let mut out: Vec<Vec<Vec<P2>>> = outlines.into_iter().map(|l| vec![l]).collect();
+    for hole in holes {
+        // In the smallest outline round it.
+        let inside = |o: &Vec<Vec<P2>>| o.first().is_some_and(|l| ring_edges(&hole).all(|(a, b)| contains(l, (a + b) * 0.5)));
+        let round = |o: &Vec<Vec<P2>>| o.first().map_or(f64::INFINITY, |l| area(l));
+        out.iter_mut().filter(|o| inside(o)).min_by(|a, b| round(a).total_cmp(&round(b)))?.push(hole);
+    }
+    Some(out)
+}
+
 pub fn dist_to_segment(p: P2, a: P2, b: P2) -> f64 {
     p.dist(a + (b - a) * param_on_segment(p, a, b))
 }
@@ -1188,5 +1273,26 @@ mod tests {
         assert!(split_holes(&[P2(0.0, 0.0), P2(10.0, 10.0), P2(10.0, 0.0), P2(0.0, 10.0)], &[]).is_none_or(|p| p.len() <= MAX_PIECES));
         // A courtyard with very many corners makes too many pieces.
         assert!(split_holes(&circle(0.0, 0.0, 50000.0, 200), &[circle(0.0, 0.0, 20000.0, 150)]).is_none_or(|p| p.len() <= MAX_PIECES));
+    }
+
+    #[test]
+    fn pieces_side_by_side_join_into_their_outline_and_its_holes() {
+        let r = |x0: f64, y0: f64, x1: f64, y1: f64| vec![P2(x0, y0), P2(x1, y0), P2(x1, y1), P2(x0, y1)];
+        // An L of three pieces, one side of the first against two of the others', one piece given clockwise.
+        let mut back = r(0.0, 100.0, 50.0, 200.0);
+        back.reverse();
+        let l = joined(&[r(0.0, 0.0, 300.0, 100.0), back, r(50.0, 100.0, 100.0, 200.0)]).unwrap();
+        assert_eq!((l.len(), l[0].len(), l[0][0].len()), (1, 1, 6), "one outline of six corners: {l:?}");
+        assert!((area(&l[0][0]) - 40000.0).abs() < 1e-6);
+        // A ring of four round a hole, and a piece apart.
+        let round = [r(0.0, 0.0, 300.0, 100.0), r(0.0, 200.0, 300.0, 300.0), r(0.0, 100.0, 100.0, 200.0), r(200.0, 100.0, 300.0, 200.0)];
+        let mut all = round.to_vec();
+        all.push(r(1000.0, 0.0, 1100.0, 100.0));
+        let got = joined(&all).unwrap();
+        assert_eq!(got.len(), 2, "{got:?}");
+        let holed = got.iter().find(|g| g.len() == 2).expect("one with the hole");
+        assert!((area(&holed[0]) - 90000.0).abs() < 1e-6 && (area(&holed[1]) + 10000.0).abs() < 1e-6, "{holed:?}");
+        // Two that touch at a corner stay two.
+        assert_eq!(joined(&[r(0.0, 0.0, 100.0, 100.0), r(100.0, 100.0, 200.0, 200.0)]).unwrap().len(), 2);
     }
 }

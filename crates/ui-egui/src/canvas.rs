@@ -7636,7 +7636,6 @@ impl BimApp {
                         member: None,
                         span: None,
                         attach: Default::default(),
-                        rotate: false,
                         orientation: self.tag_orientation,
                     }));
                 }

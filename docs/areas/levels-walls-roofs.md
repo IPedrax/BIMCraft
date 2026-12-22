@@ -183,7 +183,7 @@ a fascia type (`types.fascia`, `fascia::FasciaType`: `type {category: fascia, na
 holds the profile family's type it carries (the same profiles wall sweeps use) and its material; `Roof::fascias` holds each
 fascia as `{type, edges, horizontal?, vertical?, at?: bottom|top, flip?, upside_down?, angle?, mark?}`, run along the
 footprint's `edges`, numbered as `gables` numbers them. Its origin sits on the roof's outer edge, plumb, at the underside of
-its build-up (`roof_eave_height`, where the overhang has already taken it), or at its top with `at: top`, Revit's two edges
+its build-up there (`Model::eave_height`, the edge's own plate offset in it), or at its top with `at: top`, Revit's two edges
 of an eave (`fascia::ORIGINS`); moved `horizontal` mm out from the edge and `vertical` mm up (each within
 `MAX_FASCIA_OFFSET`), the profile's +x out from the roof and +y up, mirrored across y when `flip` (Revit's Flip About
 Vertical Axis) and across x when `upside_down` (Flip About Horizontal Axis), and turned `angle` degrees about its origin
@@ -477,8 +477,10 @@ cuts up to its top, so a depth past the thickness cuts no more than all of it. `
 whose layers run parallel: framing, a framed roof's section layers and `roof_slabs` (IFC still writes plumb eaves) read it.
 The 3D view, quantities and what attaches under the roof read the cut prisms. A cut piece keeps its layers: the 3D view
 (`layers_of`, through `slope_under`) and a section band it by the layers of the uncut slab it came from, parallel to the
-slope's underside, so the structure stands on the level cut and the finish and substrate keep their thickness. Fascias and gutters hang from the eave's
-edges: with a two cut their origin moves with the cut (Revit fails fascias on a roof switched to Two Cut - Plumb).
+slope's underside, so the structure stands on the level cut and the finish and substrate keep their thickness. A fascia hangs from the
+eave as it is cut (`fascia::eave_origin`, which anything else along an eave reads too): its bottom origin at the foot of the
+plumb face, or of the square face with its profile turned square to the slope; its top origin at the eave's top. So a roof
+switched to a two cut takes its fascias with it, where Revit fails them on Two Cut - Plumb.
 
 **Plate Offset From Base.** `Roof::plate_offsets` (format 22), as Revit's Plate Offset From Base, gives each edge of a
 footprint mm over the roof's eave datum, numbered as `gables` are: that eave stands so much higher (or lower), its slope
@@ -486,7 +488,8 @@ rising from there, and `Model::eave_height(r, edge)` says where (what a fascia o
 shows it on a Pick Walls footprint line, and as Offset From Roof Base on a drawn one; BimCraft takes it on any edge. An
 edge raised D over the lowest is the same plane as its eave moved out D over its slope at the lowest, so
 `Model::skeleton_over_moved` (which #918's mitred tops share) takes one weighted skeleton of the footprint with each edge
-so moved, and `roof_faces` cuts each face back to the footprint; with every eave alike nothing moves and the roof is as
+so moved, and `roof_faces` cuts each face back to the footprint (piece by piece where that isn't convex, the pieces joined
+again by `geom::joined`, so a slope is one face to what draws and frames it); with every eave alike nothing moves and the roof is as
 before. A footprint that would fold over itself (an eave raised out past a short edge beside it) is refused, saying so.
 `edit_boundary` keeps each offset with its edge, as it keeps slopes. `Model::check` refuses a list of the wrong length
 and an offset that isn't finite within ±`MAX_COORD`.

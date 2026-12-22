@@ -466,23 +466,23 @@ fn a_framing_tag_points_at_its_members_start_middle_or_end_and_follows_that_poin
     for p in [
         json!({"id": floor, "member": joist, "attach": "top"}),
         json!({"id": floor, "span": true, "attach": "start"}),
-        json!({"id": floor, "span": true, "rotate": true}),
-        json!({"id": floor, "rotate": true}),
-        json!({"id": floor, "member": joist, "rotate": "yes"}),
+        json!({"id": floor, "span": true, "orientation": "model"}),
+        json!({"id": floor, "attach": "end"}),
+        json!({"id": floor, "member": joist, "orientation": "along"}),
     ] {
         assert!(s.execute("tag", &p).is_err(), "refused: {p}");
     }
 }
 
 #[test]
-fn a_rotated_framing_tag_letters_along_its_member_and_a_level_one_across_the_page() {
-    // Revit's Rotate with Component: the joists run north, so a rotated tag reads up the page.
+fn a_model_framing_tag_letters_along_its_member_and_a_level_one_across_the_page() {
+    // Revit's Rotate with Component: the joists run north, so a Model tag reads up the page.
     let mut s = Session::new();
     let floor = cabin(&mut s);
     let joist = keys(&mut s, floor, "joist").into_iter().next().unwrap_or_else(|| panic!("no joist"));
     let level = first(&run(&mut s, "tag", json!({"id": floor, "member": joist})));
-    let turned = first(&run(&mut s, "tag", json!({"id": floor, "member": joist, "rotate": true, "offset": [-600, 0]})));
-    assert_eq!(element(&mut s, turned)["rotate"], true);
+    let turned = first(&run(&mut s, "tag", json!({"id": floor, "member": joist, "orientation": "model", "offset": [-600, 0]})));
+    assert_eq!(element(&mut s, turned)["orientation"], "model");
     let view = render::View { angle: 0.0, scale: 0.08, cx: 3600.0, cy: 3000.0, width: 700, height: 600 };
     let d = render::draw(&s.model, 100000, view);
     // The extent of each tag's lettering on screen: wide for the level one, tall for the turned one.
@@ -508,18 +508,45 @@ fn a_rotated_framing_tag_letters_along_its_member_and_a_level_one_across_the_pag
 }
 
 #[test]
+fn a_framing_tag_takes_revits_orientation_when_made_and_when_modified() {
+    let mut s = Session::new();
+    let floor = cabin(&mut s);
+    let joist = keys(&mut s, floor, "joist").into_iter().next().unwrap_or_else(|| panic!("no joist"));
+    let tag = |s: &Session, id: u64| match s.model.elements.get(id) {
+        Some(crate::model::Element::Tag(t)) => t.clone(),
+        _ => panic!("{id} is no tag"),
+    };
+    let turn = |s: &Session, id: u64, view: f64| render::tag_turn(&s.model, &tag(s, id), view);
+    let t = first(&run(&mut s, "tag", json!({"id": floor, "member": joist, "orientation": "vertical"})));
+    assert_eq!(element(&mut s, t)["orientation"], "vertical");
+    assert_eq!(turn(&s, t, 30.0), 90.0, "up the page, however the view is turned");
+    // Modified to Model it lies along its joist, which runs north, and turns with the view.
+    run(&mut s, "modify", json!({"id": t, "orientation": "model"}));
+    assert!((turn(&s, t, 0.0) - 90.0).abs() < 1e-6, "{}", turn(&s, t, 0.0));
+    assert!((turn(&s, t, -30.0) - 60.0).abs() < 1e-6, "{}", turn(&s, t, -30.0));
+    assert_eq!(element(&mut s, t)["turn"].as_f64().map(f64::abs), Some(90.0));
+    // Many at once take it too, and a callout, which lies on its line, refuses it however it is given.
+    let many = run(&mut s, "tag", json!({"category": "framing", "roles": ["joist"], "orientation": "vertical"}));
+    let ids: Vec<u64> = many["ids"].as_array().map(|v| v.iter().filter_map(Value::as_u64).collect()).unwrap_or_default();
+    assert!(!ids.is_empty() && ids.iter().all(|id| turn(&s, *id, 0.0) == 90.0));
+    let callout = first(&run(&mut s, "tag", json!({"id": floor, "span": true})));
+    let e = s.execute("modify", &json!({"id": callout, "orientation": "vertical"})).unwrap_err();
+    assert!(e.contains("lies on its line"), "{e}");
+}
+
+#[test]
 fn tagging_framing_by_category_tags_each_member_shown_once_of_the_roles_asked() {
     // Revit's Beam Annotations: every beam in the view, those already tagged left alone.
     let mut s = Session::new();
     let floor = cabin(&mut s);
     let joists = keys(&mut s, floor, "joist");
-    let r = run(&mut s, "tag", json!({"category": "framing", "roles": ["joist"], "rotate": true, "attach": "start"}));
+    let r = run(&mut s, "tag", json!({"category": "framing", "roles": ["joist"], "orientation": "model", "attach": "start"}));
     let ids: Vec<u64> = r["ids"].as_array().map(|v| v.iter().filter_map(Value::as_u64).collect()).unwrap_or_default();
     assert_eq!(ids.len(), joists.len());
     let named: std::collections::BTreeSet<String> =
         ids.iter().map(|id| element(&mut s, *id)["member"].as_str().unwrap_or_default().to_string()).collect();
     assert_eq!(named, joists.iter().cloned().collect());
-    assert!(ids.iter().all(|id| element(&mut s, *id)["attach"] == "start"));
+    assert!(ids.iter().all(|id| element(&mut s, *id)["attach"] == "start" && element(&mut s, *id)["orientation"] == "model"));
     // Again: nothing left untagged of those.
     assert!(s.execute("tag", &json!({"category": "framing", "roles": ["joist"]})).is_err());
     // Every role: the rest of the members.
