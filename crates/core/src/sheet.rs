@@ -94,37 +94,52 @@ fn framing_in(m: &Model, work: &Work, view: impl Key, scale: f64) -> Option<View
     Some(View { angle, scale: k, cx: c.0, cy: c.1, width: side(hi.0 - lo.0), height: side(hi.1 - lo.1) })
 }
 
-/// How far past its frame, mm of paper, view `view` at 1 : `scale` runs on each side (left, bottom, right, top) where its
-/// annotation crop is on: what its margins take past the room the frame leaves round the crop region.
-fn past_frame(m: &Model, view: impl Key, scale: f64) -> [f64; 4] {
+/// What `margins` round view `view`'s crop region (left, bottom, right, top, mm on paper at the view's own scale) take of the paper
+/// past its frame at 1 : `scale`, mm: the frame itself leaves some room round the crop region.
+fn past_frame(m: &Model, view: impl Key, scale: f64, margins: [f64; 4]) -> [f64; 4] {
     let view = m.guid(view);
-    let (Some(a), Some(_)) = (crate::annotation_crop::of(m, view).filter(|a| a.on), crate::annotation_crop::region(m, view)) else {
-        return [0.0; 4];
-    };
     // A section's frame leaves room for its datums over and under its crop region.
     let datums = if m.section_geometry(view).is_some() { render::GRID_PAST / scale } else { 0.0 };
-    let [left, bottom, right, top] = a.margins().map(|v| v * graphics::scale_of(m, view) / scale);
+    let [left, bottom, right, top] = margins.map(|v| v * graphics::scale_of(m, view) / scale);
     [left - ROOM, bottom - ROOM - datums, right - ROOM, top - ROOM - datums].map(|v| v.max(0.0))
 }
 
-/// [`past_frame`] of the margins something stands in: the paper round its frame the view takes. An empty margin takes none, so
-/// it neither keeps a view off a sheet it fits nor moves its title.
+/// The room a piece of annotation is given past the point it was placed by, where no margin says how far it may go, mm on paper.
+const PIECE: f64 = 10.0;
+
+/// The margins view `view`'s annotation stands in, mm on paper at its own scale. With its annotation crop on, a margin with
+/// something in it whole and an empty one not at all, so that an empty one neither keeps a view off a sheet it fits nor moves its
+/// title. Turned off, as far as its annotation reaches. Never set, a section's as before there was one: none.
+fn stood_in(m: &Model, view: impl Key) -> [f64; 4] {
+    let view = m.guid(view);
+    let Some(a) = crate::annotation_crop::of(m, view) else { return [0.0; 4] };
+    if (a.on && a.margins() == [0.0; 4]) || (!a.on && crate::annotation_crop::held(m, view).is_none()) {
+        return [0.0; 4];
+    }
+    let (reach, margins, n) = (crate::annotation_crop::reach(m, view), a.margins(), graphics::scale_of(m, view));
+    std::array::from_fn(|k| match reach[k] {
+        far if far <= 0.0 => 0.0,
+        _ if a.on => margins[k],
+        far => (far / n + PIECE).min(crate::annotation_crop::MAX_MARGIN),
+    })
+}
+
+/// The paper round its frame view `view` takes at 1 : `scale`, for the annotation that stands there.
 fn past_used(m: &Model, view: impl Key, scale: f64) -> [f64; 4] {
     let view = m.guid(view);
-    let past = past_frame(m, view, scale);
-    if past == [0.0; 4] {
-        return past;
-    }
-    let used = crate::annotation_crop::used(m, view);
-    std::array::from_fn(|k| if used[k] { past[k] } else { 0.0 })
+    past_frame(m, view, scale, stood_in(m, view))
 }
 
 /// [`framing`] of a view on paper of its own, which has nothing round it for its annotation to run onto: grown by what its
-/// annotation crop keeps past its frame.
+/// annotation crop keeps past its frame or, with that off, by how far its annotation reaches.
 pub(crate) fn framing_alone(m: &Model, view: impl Key, scale: f64) -> Option<View> {
     let view = m.guid(view);
     let v = framing(m, view, scale)?;
-    let [left, bottom, right, top] = past_frame(m, view, scale).map(|x| x * DENSITY);
+    let margins = match crate::annotation_crop::of(m, view).filter(|a| a.on) {
+        Some(a) if crate::annotation_crop::region(m, view).is_some() => a.margins(),
+        _ => stood_in(m, view),
+    };
+    let [left, bottom, right, top] = past_frame(m, view, scale, margins).map(|x| x * DENSITY);
     if [left, bottom, right, top] == [0.0; 4] {
         return Some(v);
     }
