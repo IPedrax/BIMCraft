@@ -6644,7 +6644,7 @@ pub(crate) fn plan_raw(
                 let covers = match measured.get(&id) {
                     Some(Ok(mm2)) => crate::areas::shown(m, *mm2),
                     Some(Err(crate::model::Unbound::Shared(_))) => m.language.word(msg!("REDUNDANT")).to_string(),
-                    _ => m.language.word(msg!("NOT ENCLOSED")).to_string(),
+                    _ => crate::areas::open_word(m),
                 };
                 let (x, y) = d.view.px(a.point);
                 let from = d.prims.len();

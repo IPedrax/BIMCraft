@@ -2741,7 +2741,15 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
     for (id, e, json) in sources(m, sc, &cat) {
         let mut row = Row { m, e, cat: &cat, json, formulas: &formulas, done: BTreeMap::new() };
         if sc.filters.iter().all(|f| keeps(f, &row.get(&f.field), kind_of(&f.field), m.units)) {
-            let cells = fields.iter().map(|f| row.get(&f.name)).collect();
+            let mut cells: Vec<Value> = fields.iter().map(|f| row.get(&f.name)).collect();
+            // An area with no loop round it says so, and so does each total it would be in. A second area in a loop counts nothing.
+            if matches!(e, Element::Area(_)) && row.json.get("shares_loop_with").is_none() {
+                for &i in &areas {
+                    if let Some(v) = cells.get_mut(i).filter(|v| v.is_null()) {
+                        *v = Value::String(crate::areas::open_word(m));
+                    }
+                }
+            }
             rows.push((cells, sort.iter().map(|(n, _)| sorts_as(m, &cat, n, row.get(n))).collect(), id));
         }
     }
@@ -2760,7 +2768,11 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
     let footed = sc.sort.iter().any(|s| s.footer);
     // Areas in m², added as areas are: each rounded, as its label reads.
     let area_total = |column: &mut dyn Iterator<Item = &Value>| -> Value {
-        let parts: Vec<f64> = column.filter_map(|v| Some(v.as_f64()? * 1e6)).collect();
+        let column: Vec<&Value> = column.collect();
+        if let Some(open) = open_area(m, column.iter().copied()) {
+            return open;
+        }
+        let parts: Vec<f64> = column.into_iter().filter_map(|v| Some(v.as_f64()? * 1e6)).collect();
         if parts.is_empty() { Value::Null } else { serde_json::json!(fine(crate::areas::total(m, parts) / 1e6)) }
     };
     let totals = (!sc.no_grand_total && fields.iter().any(|f| f.total || f.middle)).then(|| {
@@ -2854,7 +2866,8 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
     if let Some(totals) = &mut totals {
         for &i in areas.iter().filter(|i| fields.get(**i).is_some_and(|f| f.total)) {
             if let Some(v) = totals.get_mut(i) {
-                *v = sum(rows.iter().filter_map(|r: &Vec<Value>| r.get(i)));
+                let column = || rows.iter().filter_map(|r: &Vec<Value>| r.get(i));
+                *v = open_area(m, column()).unwrap_or_else(|| sum(column()));
             }
         }
     }
@@ -2893,7 +2906,7 @@ fn foot(m: &Model, sc: &Schedule, t: &mut Table, keys: &[Vec<Value>], summed: &[
             let mut foot: Vec<Value> = summed
                 .iter()
                 .enumerate()
-                .map(|(i, s)| if *s { sum_known(group.iter().filter_map(|r| r.get(i))) } else { Value::Null })
+                .map(|(i, s)| if *s { sum_known(m, group.iter().filter_map(|r| r.get(i))) } else { Value::Null })
                 .collect();
             let of = keys.get(k).and_then(|x| x.get(level)).map(cell).unwrap_or_default();
             if let Some(label) = foot.first_mut().filter(|v| v.is_null()) {
@@ -2923,9 +2936,21 @@ fn sum<'a>(values: impl Iterator<Item = &'a Value>) -> Value {
     serde_json::json!(fine(values.filter_map(Value::as_f64).sum::<f64>()))
 }
 
-/// [`sum`], but nothing where none of `values` is a number: what isn't known is no zero.
-fn sum_known<'a>(values: impl Iterator<Item = &'a Value>) -> Value {
-    let numbers: Vec<&Value> = values.filter(|v| v.is_number()).collect();
+/// [`crate::areas::open_word`] where one of an areas column's `values` is it: the column's total is that, not the rest.
+fn open_area<'a>(m: &Model, values: impl Iterator<Item = &'a Value>) -> Option<Value> {
+    let mut words = values.filter_map(Value::as_str).peekable();
+    words.peek()?;
+    let open = crate::areas::open_word(m);
+    words.any(|w| w == open).then_some(Value::String(open))
+}
+
+/// [`sum`], but nothing where none of `values` is a number: what isn't known is no zero. An open area among them is the total ([`open_area`]).
+fn sum_known<'a>(m: &Model, values: impl Iterator<Item = &'a Value>) -> Value {
+    let values: Vec<&Value> = values.collect();
+    if let Some(word) = open_area(m, values.iter().copied()) {
+        return word;
+    }
+    let numbers: Vec<&Value> = values.into_iter().filter(|v| v.is_number()).collect();
     if numbers.is_empty() { Value::Null } else { sum(numbers.into_iter()) }
 }
 

@@ -426,6 +426,12 @@ pub fn shown(m: &Model, mm2: f64) -> String {
     options.with_unit(number, &unit(m))
 }
 
+/// What a number that would count an area with no closed loop round it says instead: short of that area, it would still look
+/// like the building's.
+pub(crate) fn open_word(m: &Model) -> String {
+    m.language.word(msg!("NOT ENCLOSED")).to_string()
+}
+
 // ---------- lines from walls ----------
 
 /// A line taken from a wall's face, or one that joins two such lines.

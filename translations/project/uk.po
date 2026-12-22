@@ -757,8 +757,8 @@ msgstr "Змінити повернення"
 msgid "Mounting Height"
 msgstr "Висота монтажу"
 
+#: crates/core/src/areas.rs:432
 #: crates/core/src/render.rs:6400
-#: crates/core/src/render.rs:6647
 msgid "NOT ENCLOSED"
 msgstr "НЕ ОГОРОДЖЕНО"
 
@@ -778,7 +778,7 @@ msgstr "Баланс виїмки й насипу"
 msgid "New Construction"
 msgstr "Нове будівництво"
 
-#: crates/core/src/schedule.rs:3107
+#: crates/core/src/schedule.rs:3132
 msgid "No"
 msgstr "Ні"
 
@@ -1309,7 +1309,7 @@ msgstr "Топоверхня"
 msgid "Toposurface"
 msgstr "Топоповерхня"
 
-#: crates/core/src/schedule.rs:2900
+#: crates/core/src/schedule.rs:2913
 #: crates/core/src/takeoff.rs:326
 msgid "Total"
 msgstr "Усього"
@@ -1476,7 +1476,7 @@ msgstr "Стільниця"
 msgid "Years to Maturity"
 msgstr "Років до зрілості"
 
-#: crates/core/src/schedule.rs:3107
+#: crates/core/src/schedule.rs:3132
 msgid "Yes"
 msgstr "Так"
 

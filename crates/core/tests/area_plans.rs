@@ -396,7 +396,10 @@ mod tests {
         run(&mut s, "area_line", square(3000, 3000, 1000, 3000));
         run(&mut s, "area", json!({"point": [1000, 1000], "name": "UPPER LEVEL", "type": "Livable"}));
         let sum = run(&mut s, "schedule", json!({"template": "area_summary"}));
-        assert_eq!(sum["rows"], json!([["UPPER LEVEL", 78.0], ["Total Livable", 78.0], ["DECK", null], ["Total Other", null]]));
+        assert_eq!(
+            sum["rows"],
+            json!([["UPPER LEVEL", 78.0], ["Total Livable", 78.0], ["DECK", "NOT ENCLOSED"], ["Total Other", "NOT ENCLOSED"]])
+        );
         let plan = run(&mut s, "area_plan", json!({}));
         let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
         let path = dir.path().join("plan.svg");
@@ -404,6 +407,30 @@ mod tests {
         let svg = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{e}"));
         let fill = svg.lines().find(|l| l.to_lowercase().contains("#cde1f2")).unwrap_or_else(|| panic!("no fill"));
         assert!(fill.matches('M').count() > 1, "its fill is drawn round the void: {fill}");
+    }
+
+    #[test]
+    fn a_total_short_of_an_area_whose_loop_is_open_is_no_number() {
+        let mut s = Session::new();
+        let mut closed = |x: i32, name: &str, ty: &str| {
+            let points = [[x, 0], [x + 10_000, 0], [x + 10_000, 10_000], [x, 10_000]];
+            let lines = run(&mut s, "area_line", json!({"points": points, "closed": true}));
+            run(&mut s, "area", json!({"point": [x + 5_000, 5_000], "name": name, "type": ty}));
+            lines["ids"][0].clone()
+        };
+        closed(0, "MAIN LEVEL", "Livable");
+        let line = closed(20_000, "MAIN LEVEL", "Livable");
+        closed(40_000, "GARAGE", "Garage");
+        // A second area in a loop counts nothing, and leaves the numbers alone.
+        run(&mut s, "area", json!({"point": [42_000, 5_000], "name": "GARAGE", "type": "Garage"}));
+        let table =
+            |s: &mut Session, name: &str| run(s, "schedule", json!({"template": "area_summary", "name": name, "grand_total": true}));
+        let whole = table(&mut s, "Whole");
+        assert_eq!(whole["rows"], json!([["MAIN LEVEL", 200.0], ["Total Livable", 200.0], ["GARAGE", 100.0], ["Total Other", 100.0]]));
+        run(&mut s, "delete", json!({"id": line}));
+        let (open, t) = ("NOT ENCLOSED", table(&mut s, "Open"));
+        assert_eq!(t["rows"], json!([["MAIN LEVEL", open], ["Total Livable", open], ["GARAGE", 100.0], ["Total Other", 100.0]]));
+        assert_eq!(t["totals"], json!([null, open]));
     }
 
     #[test]
