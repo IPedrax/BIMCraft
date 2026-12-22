@@ -542,7 +542,7 @@ impl BimApp {
         let m = Arc::clone(&self.session.model);
         let (mut ok, mut cancel, mut standard) = (false, false, false);
         let title = tf("Routing Preferences: {}", &[&d.name]);
-        let r = Modal::new(UiId::new("routing-preferences"), title).width(620.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("routing-preferences"), title).width(620.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     for (key, label) in GROUPS {

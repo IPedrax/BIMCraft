@@ -1072,7 +1072,6 @@ impl Session {
                             self.model_mut().sync_library();
                         }
                     }
-                    }
                 }
                 // Paint on a face a family's form no longer has (its line or cutter gone) goes with the edit that took the face
                 // away, in its step: a file never holds a key that names nothing. The reply says what went, as it does a
