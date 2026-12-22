@@ -588,15 +588,23 @@ mod tests {
         s.script(
             r#"wall {"points": [[60000, 0], [60000, 5000], [84000, 5000], [84000, 0]], "closed": true, "type": "Exterior - 300mm"}
             wall {"points": [[64000, 0], [64000, 5000]], "type": "Interior - 100mm"}
-            wall {"points": [[72000, 0], [72000, 5000]], "type": "Interior - 100mm"}
+            wall {"points": [[72000, 0], [72000, 5000]], "type": "Timber Frame - 134mm"}
             door {"at": [62000, 0], "type": "Single 800 x 2100"}
             door {"at": [64000, 2500], "type": "Single 800 x 2100"}
-            floor {"boundary": [[60000, 0], [84000, 0], [84000, 5000], [60000, 5000]]}
+            type {"category": "floor", "name": "Joists", "layers": [{"function": "substrate", "material": "Timber", "thickness": 18}, {"function": "structure", "material": "Timber", "thickness": 184}]}
+            type {"category": "roof", "name": "Rafters", "layers": [{"function": "substrate", "material": "Timber", "thickness": 18}, {"function": "structure", "material": "Timber", "thickness": 184}]}
+            floor {"boundary": [[60000, 0], [84000, 0], [84000, 5000], [60000, 5000]], "type": "Joists"}
+            roof {"footprint": [[60000, 0], [84000, 0], [84000, 5000], [60000, 5000]], "type": "Rafters", "offset": 2400}
             room {"point": [62000, 2500], "name": "Far"}
             room {"point": [78000, 2500], "name": "Farther"}
             tag {}"#,
         )
         .unwrap();
+        // The far building's wall, floor and roof are framed: their members are drawn again with them.
+        for kind in ["wall", "floor", "roof"] {
+            let last = of_kind(&s, kind).last().copied().unwrap();
+            s.execute("frame", &json!({"id": last, "type": crate::framing::DEFAULT_TYPE})).unwrap();
+        }
         let level = s.model.levels().into_iter().next().unwrap().0;
         (s, level)
     }
