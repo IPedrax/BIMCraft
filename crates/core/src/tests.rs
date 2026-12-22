@@ -5851,6 +5851,7 @@ fn layers_pick_their_materials_from_the_projects_library() {
     run(&mut s, "material", json!({"name": "Timber", "rename": "Spruce"}));
     let table = &s.model.families["Table"];
     assert_eq!(table.parameters.iter().find(|p| p.name == "Material").map(|p| p.value.clone()), Some(json!("Spruce")));
+    assert_eq!(s.model.types.fascia["1x6"].material, "Spruce", "and so do the fascia types made of it");
     for (bad, says) in [
         (json!({"name": "X", "color": "#12"}), "color"),
         (json!({"name": "X", "color": [300, 0, 0]}), "color"),
