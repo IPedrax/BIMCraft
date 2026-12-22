@@ -249,13 +249,13 @@ pub static ALL: &[Command] = &[
     other(
         "assets",
         ui_msg!("Asset Manager"),
-        "{kind?: materials|fill_types|fill_patterns|line_patterns|line_styles|pictures} what the project draws with, as the \
-         Asset Manager lists it: a list for each kind (`kind` answers its own alone), a row each with its `name`, library `id` \
-         and `guid`, `uses` and `used_by`, where it is used: `{kind: element, id, category}` (a detail line its style, a face \
-         painted its material, a filled region its type), `{kind: type, category, name, what}` (a wall type's layer, a pipe \
-         type's material), or `{kind, name}` of a family, a material (its picture and fill patterns), a fill_type (its \
-         patterns), a line_style (its pattern), a grid_type, a view_template, a group (a member of its type) or a \
-         phase_override. A picture has its `size`, px, and `label`, the name it came in with. It changes nothing",
+        "{kind?: materials|fill_types|fill_patterns|line_patterns|line_styles|pictures, brief?: bool} what the project draws \
+         with, as the Asset Manager lists it: a list for each kind (`kind` answers its own alone), a row each with its `name`, \
+         library `id` and `guid`, `uses` and `used_by` (`brief: true` omits `used_by`): `{kind: element, id, category}` (detail \
+         line, painted face, filled region), `{kind: type, category, name, what}` (wall layer, pipe material), or `{kind, name}` \
+         (family, material, fill_type, line_style, grid_type, view_template, group, phase_override). A material includes its \
+         `density`, `mass_per_m2`, and `parameters` when set; a picture has its `size`, px, and `label`, the name it came in \
+         with. It changes nothing",
         assets,
     )
     .menu("Manage > Asset Manager"),
@@ -7827,13 +7827,15 @@ fn unload(s: &mut Session, p: &Value) -> R {
 
 fn assets(s: &mut Session, p: &Value) -> R {
     let c = "assets";
+    only(c, p, &["kind", "brief"])?;
     let kind = string(c, p, "kind")?;
+    let brief = flag(c, p, "brief")?;
     if let Some(k) = &kind
         && !crate::assets::KINDS.contains(&k.as_str())
     {
         return Err(bad(c, format!("`kind` is {}, not `{k}`", crate::assets::KIND_NAMES)));
     }
-    Ok(crate::assets::list(&s.model, kind.as_deref()))
+    Ok(crate::assets::list_with(&s.model, kind.as_deref(), brief))
 }
 
 /// Which assets an export or an import takes: by kind, a list of names or true for all of the kind; none named, every one.
