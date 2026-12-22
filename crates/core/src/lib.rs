@@ -212,6 +212,8 @@ mod framing_roof_output_tests;
 #[cfg(test)]
 mod framing_roof_tests;
 #[cfg(test)]
+mod framing_tag_tests;
+#[cfg(test)]
 mod framing_tests;
 pub mod geo;
 #[cfg(test)]

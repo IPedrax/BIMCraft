@@ -414,6 +414,11 @@ pub enum Tool {
     AnalysisLegend,
     /// Tag the door or window clicked.
     Tag,
+    /// A framing callout (Revit's beam system span tag) across a framed floor's, roof's or wall's members: the host
+    /// and the line's first point, once clicked. A second click on the same spot lays it across the field.
+    FramingCallout(Option<(Id, P2)>),
+    /// Tag the framing member clicked, of a framed floor, roof or wall (Revit's structural framing tag).
+    FramingTag,
     /// A section: its start, once clicked.
     Section(Option<P2>),
     /// A detail view's fragment: its first corner, once clicked, on a plan, a section or an elevation.
@@ -3055,6 +3060,8 @@ impl BimApp {
             Tool::CurbEdges(true) => Some(msg!("Remove Curb from Edges")),
             Tool::AnalysisLegend => Some(msg!("Analysis Legend")),
             Tool::Tag => Some("Tag"),
+            Tool::FramingCallout(_) => Some(msg!("Framing Callout")),
+            Tool::FramingTag => Some(msg!("Framing Tag")),
             Tool::Section(_) => Some("Section"),
             Tool::DetailView(_) => Some(msg!("Callout")),
             Tool::ScopeBox(_) => Some(msg!("Scope Box")),
@@ -5019,7 +5026,7 @@ impl BimApp {
                 Some(Element::Door(_) | Element::Window(_)) => pts.extend(m.anchor(*id)),
                 Some(Element::Dimension(d)) => pts.push(d.at),
                 Some(Element::Section(v) | Element::Elevation(v)) => pts.extend([v.start, v.end]),
-                Some(Element::Tag(t)) => pts.extend(m.anchor(t.host).map(|a| a + t.offset)),
+                Some(Element::Tag(t)) => pts.extend(m.tag_anchor(t).map(|a| a + t.offset)),
                 Some(Element::Column(c)) => pts.push(c.at),
                 Some(Element::Component(c)) => pts.push(c.at),
                 Some(e @ (Element::Stair(_) | Element::Ramp(_))) => {
@@ -5230,6 +5237,7 @@ impl BimApp {
             Tool::DetailView(Some(_)) => Tool::DetailView(None),
             Tool::ScopeBox(Some(_)) => Tool::ScopeBox(None),
             Tool::Measure(Some(_)) => Tool::Measure(None),
+            Tool::FramingCallout(Some(_)) => Tool::FramingCallout(None),
             Tool::LabelContours(id, Some(_)) => Tool::LabelContours(id, None),
             Tool::Grade(id, Some(_)) => Tool::Grade(id, None),
             Tool::InterpolatePoint(id, picked) if !picked.is_empty() => Tool::InterpolatePoint(id, picked[..picked.len() - 1].to_vec()),
@@ -7075,6 +7083,17 @@ impl BimApp {
             }
             if big_button(ui, Icon::TagAll, "Tag All", false, "Tag every door and window in this view that has no tag").clicked() {
                 self.tag_all();
+            }
+            let tip = msg!(
+                "Framing Callout: click a framed floor, roof or wall, then the line's end; it reads the members it crosses, as 2x10 JOISTS @ 16\" O.C. Click the same spot twice to lay it across the field"
+            );
+            let on = matches!(self.tool, Tool::FramingCallout(_));
+            if big_button(ui, Icon::Tag, "Framing Callout", on, tip).clicked() {
+                self.set_tool(Tool::FramingCallout(None));
+            }
+            let tip = msg!("Framing Tag: click a member of a framed floor, roof or wall to tag it with its size");
+            if big_button(ui, Icon::Tag, "Framing Tag", self.tool == Tool::FramingTag, tip).clicked() {
+                self.set_tool(Tool::FramingTag);
             }
         });
         // Revit's Symbol panel is the tab's last, so it gives way before Tag when the ribbon is narrow.
@@ -9337,6 +9356,11 @@ impl BimApp {
             Tool::Grade(_, Some(_)) => msg!("Click where it ends: the ground between is made one straight grade. Esc cancels."),
             Tool::AnalysisLegend => msg!("Click where the legend's top left goes."),
             Tool::Tag => msg!("Click an element to tag it with its type, a door's or window's with its mark, or with the field in Label."),
+            Tool::FramingCallout(None) => msg!("Click a framed floor, roof or wall where the callout starts. Esc cancels."),
+            Tool::FramingCallout(Some(_)) => {
+                msg!("Click where the callout ends, or the same spot again to lay it across the field. Esc cancels.")
+            }
+            Tool::FramingTag => msg!("Click a framing member of a framed floor, roof or wall to tag it. Esc cancels."),
             Tool::Angular(refs) if refs.len() < 2 => msg!("Pick a wall, a grid or another line; then one that meets it."),
             Tool::Angular(_) => msg!("Click where the arc goes: the angle on that side. Esc cancels."),
             Tool::Round(DimKind::ArcLength, picked) if picked.is_empty() => msg!("Pick a curved wall or an arc."),

@@ -43,12 +43,15 @@ pub struct MemberEdit {
     /// Left out: the wall is framed without it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub excluded: bool,
+    /// What it is called on a framing plan, as a Revit beam's Mark (`G1`, `H3`): what a framing tag with `label: Mark` reads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark: Option<String>,
 }
 
 impl MemberEdit {
     /// Whether it changes nothing, so it goes.
     fn is_empty(&self) -> bool {
-        self.section.is_none() && self.plies.is_none() && !self.excluded
+        self.section.is_none() && self.plies.is_none() && !self.excluded && self.mark.is_none()
     }
 }
 
@@ -81,6 +84,11 @@ pub(crate) fn check(edits: &[MemberEdit]) -> Result<(), String> {
             && !(1..=MAX_PLIES).contains(&p)
         {
             return Err(format!("framing member `{}`: {p} plies; a member is of 1 to {MAX_PLIES}", e.key));
+        }
+        if let Some(mark) = &e.mark
+            && (mark.trim().is_empty() || mark.chars().count() > crate::model::MAX_TEXT)
+        {
+            return Err(format!("framing member `{}`: its mark is 1 to {} characters", e.key, crate::model::MAX_TEXT));
         }
     }
     Ok(())
@@ -206,14 +214,25 @@ fn overlap(a: &Member, b: &Member) -> bool {
 /// `framing_member`: members of a framed wall given another section or plies, left out, taken back in, or reset.
 pub(crate) fn command(s: &mut Session, p: &Value) -> Result<Value, String> {
     let c = "framing_member";
-    crate::commands::only(c, p, &["id", "key", "keys", "section", "plies", "exclude", "reset"])?;
+    crate::commands::only(c, p, &["id", "key", "keys", "section", "plies", "exclude", "reset", "mark"])?;
     let m = &s.model;
     let ids = crate::commands::ids_param(c, m, p)?;
-    let [id] = ids[..] else { return Err(bad(c, "`id`, one framed wall, is required")) };
-    let w = m.wall(id).ok_or_else(|| bad(c, format!("{id} isn't a wall: only a wall's framing members are edited one by one")))?;
-    if m.wall_framing(w).is_none() {
-        return Err(bad(c, format!("wall {id} isn't framed: `frame` it first")));
-    }
+    let [id] = ids[..] else { return Err(bad(c, "`id`, one framed wall, floor or roof, is required")) };
+    let wall = match m.elements.get(id) {
+        Some(crate::model::Element::Wall(w)) => {
+            if m.wall_framing(w).is_none() {
+                return Err(bad(c, format!("wall {id} isn't framed: `frame` it first")));
+            }
+            true
+        }
+        Some(crate::model::Element::Floor(_) | crate::model::Element::Roof(_)) => {
+            if super::of(m, id).ok().flatten().is_none() {
+                return Err(bad(c, format!("{} {id} isn't framed: `frame` it first", m.elements.get(id).map_or("", |e| e.category()))));
+            }
+            false
+        }
+        _ => return Err(bad(c, format!("{id} isn't a wall, a floor or a roof: only their framing members are edited one by one"))),
+    };
     let mut keys: Vec<String> = match (p.get("key"), p.get("keys")) {
         (Some(k), None) => vec![k.as_str().ok_or_else(|| bad(c, "`key` is a member's key, as `framing` lists it"))?.to_string()],
         (None, Some(Value::Array(ks))) => ks
@@ -251,19 +270,35 @@ pub(crate) fn command(s: &mut Session, p: &Value) -> Result<Value, String> {
         Some(_) => Err(bad(c, format!("`{k}` is true or false"))),
     };
     let (exclude, reset) = (flag("exclude")?, flag("reset")?.unwrap_or(false));
-    if !reset && section.is_none() && plies.is_none() && exclude.is_none() {
-        return Err(bad(c, "give `section`, `plies`, `exclude` or `reset`"));
+    // A mark: text sets it, null or "" takes it away; absent, it stays.
+    let mark: Option<Option<String>> = match p.get("mark") {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(Value::String(t)) if t.trim().is_empty() => Some(None),
+        Some(Value::String(t)) if t.trim().chars().count() <= crate::model::MAX_TEXT => Some(Some(t.trim().to_string())),
+        Some(_) => return Err(bad(c, format!("`mark` is text of 1 to {} characters, or null to take it away", crate::model::MAX_TEXT))),
+    };
+    if !reset && section.is_none() && plies.is_none() && exclude.is_none() && mark.is_none() {
+        return Err(bad(c, "give `section`, `plies`, `exclude`, `mark` or `reset`"));
     }
-    // Every key must name a member the wall has, as it is framed without its edits; a reset may name an edit that sleeps.
-    let all = super::unedited(m, id).map_err(|e| bad(c, format!("wall {id}: {e}")))?.map(|f| f.members).unwrap_or_default();
-    let edited = |k: &String| reset && w.framing_edits.iter().any(|e| &e.key == k);
+    if !wall && (section.is_some() || plies.is_some() || exclude.is_some()) {
+        return Err(bad(
+            c,
+            "a floor's or a roof's framing members take a `mark` (or `reset`) only, not yet another size or being left out",
+        ));
+    }
+    // Every key must name a member the host has, as it is framed without its edits; a reset may name an edit that sleeps.
+    let all = if wall { super::unedited(m, id) } else { super::of(m, id) };
+    let all = all.map_err(|e| bad(c, format!("{id}: {e}")))?.map(|f| f.members).unwrap_or_default();
+    let had = edits_of(m, id).cloned().unwrap_or_default();
+    let edited = |k: &String| reset && had.iter().any(|e| &e.key == k);
     if let Some(k) = keys.iter().find(|k| !all.iter().any(|x| &x.key == *k) && !edited(k)) {
-        return Err(bad(c, format!("wall {id} has no framing member `{k}`; `framing {{id: {id}}}` lists its members' keys")));
+        return Err(bad(c, format!("{id} has no framing member `{k}`; `framing {{id: {id}}}` lists its members' keys")));
     }
-    let Some(crate::model::Element::Wall(w)) = s.model_mut().elements.get_mut(id) else { return Err(bad(c, "no such wall")) };
+    let Some(edits) = s.model_mut().elements.get_mut(id).and_then(edits_mut) else { return Err(bad(c, "no such host")) };
     for k in &keys {
-        let at = w.framing_edits.iter().position(|e| &e.key == k);
-        let mut e = at.map(|i| w.framing_edits[i].clone()).unwrap_or_else(|| MemberEdit { key: k.clone(), ..MemberEdit::default() });
+        let at = edits.iter().position(|e| &e.key == k);
+        let mut e = at.map(|i| edits[i].clone()).unwrap_or_else(|| MemberEdit { key: k.clone(), ..MemberEdit::default() });
         if reset {
             e = MemberEdit { id: e.id, guid: e.guid, key: k.clone(), ..MemberEdit::default() };
         }
@@ -276,23 +311,82 @@ pub(crate) fn command(s: &mut Session, p: &Value) -> Result<Value, String> {
         if let Some(x) = exclude {
             e.excluded = x;
         }
+        if let Some(x) = &mark {
+            e.mark = x.clone();
+        }
         match (at, e.is_empty()) {
             (Some(i), true) => {
-                w.framing_edits.remove(i);
+                edits.remove(i);
             }
-            (Some(i), false) => w.framing_edits[i] = e,
-            (None, false) => w.framing_edits.push(e),
+            (Some(i), false) => edits[i] = e,
+            (None, false) => edits.push(e),
             (None, true) => {}
         }
     }
     let m = &s.model;
-    let f = super::wall(m, id).map_err(|e| bad(c, format!("wall {id}: {e}")))?;
+    let f = super::of(m, id).map_err(|e| bad(c, format!("{id}: {e}")))?;
     let members: Vec<Value> = f
         .as_ref()
         .map(|f| f.members.iter().filter(|x| keys.contains(&x.key)).map(|x| super::member_json(f, x)).collect())
         .unwrap_or_default();
-    let edits = m.wall(id).map(|w| serde_json::to_value(&w.framing_edits).unwrap_or(Value::Null)).unwrap_or(Value::Null);
-    Ok(json!({"id": id, "members": members, "edits": edits, "warnings": f.map(|f| f.warnings.clone()).unwrap_or_default()}))
+    let edits = edits_of(m, id).map(|e| serde_json::to_value(e).unwrap_or(Value::Null)).unwrap_or(Value::Null);
+    let mut warnings = f.as_ref().map(|f| f.warnings.clone()).unwrap_or_default();
+    if let (Some(Some(mark)), Some(f)) = (&mark, &f) {
+        warnings.extend(duplicate_marks(m, id, f, &keys, mark));
+    }
+    Ok(json!({"id": id, "members": members, "edits": edits, "warnings": warnings}))
+}
+
+/// A warning for each other member, of any framed host, marked `mark` but of another section than host `id`'s members
+/// `keys` are, as Revit warns that elements share a Mark: kept, not refused.
+fn duplicate_marks(m: &Model, id: crate::model::Id, f: &Framing, keys: &[String], mark: &str) -> Vec<String> {
+    let size = |x: &Member| [x.section[0].round() as i64, x.section[1].round() as i64, i64::from(x.plies)];
+    let ours: Vec<[i64; 3]> = f.members.iter().filter(|x| keys.contains(&x.key)).map(size).collect();
+    let mut out = Vec::new();
+    for (host, e) in m.elements.iter() {
+        let edits = match e {
+            crate::model::Element::Wall(w) => &w.framing_edits,
+            crate::model::Element::Floor(x) => &x.framing_edits,
+            crate::model::Element::Roof(x) => &x.framing_edits,
+            _ => continue,
+        };
+        let marked: Vec<&str> = edits.iter().filter(|e| e.mark.as_deref() == Some(mark)).map(|e| e.key.as_str()).collect();
+        if marked.is_empty() {
+            continue;
+        }
+        let Some(theirs) = super::tags::framing(m, *host) else { continue };
+        for key in marked {
+            if *host == id && keys.iter().any(|k| k == key) {
+                continue;
+            }
+            if let Some(x) = theirs.members.iter().find(|x| x.key == key)
+                && !ours.contains(&size(x))
+                && out.len() < 16
+            {
+                out.push(format!("mark `{mark}` is also on {}'s member `{key}`, of another size", m.shown(*host)));
+            }
+        }
+    }
+    out
+}
+
+/// Host `id`'s framing edits: a wall's, a floor's or a roof's.
+pub fn edits_of(m: &Model, id: crate::model::Id) -> Option<&Vec<MemberEdit>> {
+    match m.elements.get(id)? {
+        crate::model::Element::Wall(w) => Some(&w.framing_edits),
+        crate::model::Element::Floor(f) => Some(&f.framing_edits),
+        crate::model::Element::Roof(r) => Some(&r.framing_edits),
+        _ => None,
+    }
+}
+
+fn edits_mut(e: &mut crate::model::Element) -> Option<&mut Vec<MemberEdit>> {
+    match e {
+        crate::model::Element::Wall(w) => Some(&mut w.framing_edits),
+        crate::model::Element::Floor(f) => Some(&mut f.framing_edits),
+        crate::model::Element::Roof(r) => Some(&mut r.framing_edits),
+        _ => None,
+    }
 }
 
 /// The members of framing `f` the line through `far` and `near` passes through, of those `keep` keeps, the one nearest `near`'s
@@ -372,7 +466,7 @@ pub fn corners(f: &Framing, m: &Member) -> [[f64; 3]; 8] {
     ]
 }
 
-/// The edit of wall `id`'s member `key`, if it has one.
+/// The edit of host `id`'s member `key` (a wall's, a floor's or a roof's), if it has one.
 pub fn of<'a>(m: &'a Model, id: crate::model::Id, key: &str) -> Option<&'a MemberEdit> {
-    m.wall(id)?.framing_edits.iter().find(|e| e.key == key)
+    edits_of(m, id)?.iter().find(|e| e.key == key)
 }
