@@ -146,6 +146,11 @@ its own because the joists drawn on every plan would hatch the floor, and one ke
 Roofs > Framing (`roofframing`) and Roofs > Framing Lines (`roofframingline`, off unless a view shows it) are the same for a
 framed roof's rafters, ridge boards, eave boards, trimmers, headers and blocking ([roofs](structure-and-mep.md#roofs)): in place
 of its structure layer in 3D and sections, and dashed in a plan of the roof's level, the roof framing plan.
+Each Framing Lines has a row for each kind of member under it, as a framing plan's general note tells them apart ("joists
+dashed, u.n.o."): Joists or Rafters (hip rafters too), Beams and Headers (headers, trimmers, rims, eave and ridge boards) and
+Blocking (`floorjoistline`, `floorbeamline`, `floorblockingline`; `roofrafterline`, `roofbeamline`, `roofblockingline`;
+`graphics::framing_line_of`). A kind is hidden with its Framing Lines and drawn as that row says (its weight, pattern, colour)
+unless its own row says otherwise (`graphics::framing_line_group`).
 The `sheet` command takes a named `size` (A3 by default), landscape: ISO A0–A4 and B1–B4, ARCH A–E and E1–E3, ANSI A–E and Super B
 (13 × 19 in). ISO, ARCH and ANSI accept a space or none (`ISO A4`, `ISOA4`, `ARCH E2`, `ARCHE2`); ISO also accepts the bare name
 (`A4`, `B1`). ANSI A also accepts `LETTER`, ANSI B `TABLOID` or `LEDGER`. Super B accepts `SUPER B`, `SUPERB` or `SUPER-B`. Names
@@ -1187,6 +1192,25 @@ instead. Their placement is `[along,height]`, and both `level` and `view`
 hold the view GUID. Format 21 protects that interpretation; format 20 needs no data conversion. These dimensions
 measure only: locks, equality and driving values are refused. The plan reference/constraint behavior below remains
 unchanged. See [vertical drawing tools](desktop.md#drawing-tools-in-sections-and-elevations) for the supported input.
+
+A wall is measured across its thickness as Revit measures a compound wall (issues 579 and 680; file format 22): beyond its
+centre line and finish faces (`left`, `right`), its core's faces (`core-left`, `core-right`: Revit's Faces of core) and centre line
+(`core-centre`: Center of core), and its layers' boundaries, each named by the layer's GUID in the wall's type
+(`{"layer": GUID}`, the boundary on the exterior side of that layer: the exterior face of the studs, say; `{"layer-inside":
+GUID}`, its interior side, which is what a flipped wall's `layer` becomes, as `left` becomes `right`). The core is the span of the
+type's structure layers (`walls::core_faces`); a wall with none falls back to its finish faces and centre line, as Pick Walls'
+core does. `walls::reference_offset` places each line; `walls::layer_references` lists those that lie apart from the centre line
+and finish faces, once each, the core's before the layers' (so a point on the studs' face finds the core's face), and
+`Model::reference_lines` and a section's `drawing_plane::references` offer them after the wall's own, which is what Tab steps
+through. A type change that takes away a layer a dimension measures to goes through, as Revit's does: the dimension loses that
+reference, or is deleted left with fewer than two, and the reply's `warning` says so (`dims::drop_lost_layers`, in the
+command's step); a type's layers given again keep their GUIDs (`commands::keep_layers`): by the GUIDs given, as Type Properties sends
+them, so a moved layer takes its dimensions with it; without, by place when as many are given, else alike layers from
+each end, so one inserted or taken out moves no dimension onto another layer. The Dimension tool's Options Bar has Revit's **Prefer** (`dims::Prefer`: Wall
+centerlines, the default, Wall faces, Center of core, Faces of core): a click anywhere over a wall takes the line it names nearest
+the pointer (`dims::preferred`), unless a line lies right under the pointer (within a pixel and a half), and lights it (`pal().hover`, the element itself left untinted), and Tab starts from that
+line and reaches every line across the wall. Floors already follow a wall's core: Pick Walls' **Extend into wall (to core)**,
+on for a floor, as Revit's.
 
 A dimension (`Dimension`, the `dimension` command) measures the model as it is, so it follows what it measures. Its `refs` are lines
 (`Reference {id, face}`: a wall's centre line, faces and ends, a door's or window's centre and jambs, a column's or structural column's two
