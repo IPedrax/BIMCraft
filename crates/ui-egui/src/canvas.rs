@@ -982,6 +982,20 @@ pub(crate) fn on_screen(width: f32, k: f32, thin: bool) -> f32 {
     if thin { 1.0 } else { (width * k).max(1.0) }
 }
 
+/// The member of framed host `hovered` at plan point `q`, within a few pixels at `scale`: its host, the host's framing and its
+/// key. What the Framing Tag tool lights and tags.
+fn framing_member_at(
+    m: &Model,
+    hovered: Option<Id>,
+    q: P2,
+    scale: f64,
+) -> Option<(Id, std::sync::Arc<bimcraft_core::framing::Framing>, String)> {
+    let id = hovered?;
+    let f = bimcraft_core::framing::tags::framing(m, id)?;
+    let key = bimcraft_core::framing::tags::member_at(&f, q, 8.0 / scale)?;
+    Some((id, f, key))
+}
+
 /// The display list, with the selected and hovered elements in the accent colours, but for what `at` leaves out; with
 /// `thin`, every line one pixel wide. Its pictures are `pictures`, in order.
 pub(crate) fn paint(p: &Painter, at: Place, d: &Drawing, selected: &[Id], hovered: Option<Id>, thin: bool, pictures: &[TextureId]) {
@@ -3354,7 +3368,7 @@ impl BimApp {
         let sketch_trim = self.sketch.is_some() && matches!(self.tool, Tool::Trim(_) | Tool::TrimTo { .. });
         // Picking a dimension's references, the line a click takes is lit, not the element round it.
         let dimensioning = matches!(self.tool, Tool::Dimension(..)) || self.dimension_refs_edit.is_some();
-        let painted_hover = if matches!(self.tool, Tool::Align(_)) || sketch_trim || dimensioning {
+        let painted_hover = if matches!(self.tool, Tool::Align(_) | Tool::FramingTag) || sketch_trim || dimensioning {
             None
         } else {
             crate::curtain::tinted_hover(&model, &self.selection, hovered)
@@ -4715,13 +4729,11 @@ impl BimApp {
                 }
             }
             Tool::FramingTag => {
-                let q = v.mm(at);
-                let picked = hovered.and_then(|id| {
-                    let f = bimcraft_core::framing::tags::framing(m, id)?;
-                    Some((id, bimcraft_core::framing::tags::member_at(&f, q, 8.0 / v.scale)?))
-                });
-                if let Some((id, key_of)) = picked {
+                if let Some((id, _, key_of)) = framing_member_at(m, hovered, v.mm(at), v.scale) {
                     self.run("tag", json!({"ids": [id], "level": key, "member": key_of, "leader": self.tag_leader}));
+                } else if hovered.is_some() {
+                    let text = t("No framing member here: click on a joist, rafter, stud or beam.").into();
+                    self.status = Status { text, error: false, folders: Vec::new() };
                 }
             }
             Tool::Tag => {
@@ -4910,7 +4922,12 @@ impl BimApp {
             }
             // On the roof's slope under the cursor, as the Options Bar says.
             Tool::Dormer => {
-                match (hovered, m.units.parse(&self.dormer_width), m.units.parse(&self.dormer_height), number(&self.roof_slope)) {
+                match (
+                    hovered,
+                    m.units.parse(&self.dormer_width),
+                    m.units.parse(&self.dormer_height),
+                    crate::properties::roof_pitch(&self.roof_slope),
+                ) {
                     (None, ..) => {}
                     (Some(host), Some(width), Some(height), Some(slope)) => {
                         let at = point(round(v.mm(at)));
@@ -5066,7 +5083,9 @@ impl BimApp {
     /// middle (or a shed's, to its end), swept across to the third.
     pub(crate) fn extrusion_roof(&self, m: &Model, level: Id, pts: &[P2]) -> Result<Roof, String> {
         let (Some(&a), Some(&b), Some(&c)) = (pts.first(), pts.get(1), pts.get(2)) else { return Err(t("click its line's end").into()) };
-        let slope = number(&self.roof_slope).filter(|s| *s > 0.0).ok_or_else(|| tf("roof: `{}` is not a slope", &[&self.roof_slope]))?;
+        let slope = crate::properties::roof_pitch(&self.roof_slope)
+            .filter(|s| *s > 0.0)
+            .ok_or_else(|| tf("roof: `{}` is not a slope", &[&self.roof_slope]))?;
         let (len, tan) = (a.dist(b), slope.to_radians().tan());
         let profile = if self.roof_shed {
             vec![P2(0.0, 0.0), P2(len, len * tan)]
@@ -7544,6 +7563,28 @@ impl BimApp {
                 if let Some((a, b)) = axis.filter(|(a, b)| a.distance(*b) > 1.0) {
                     dashed(a, b);
                     ghost(&mirrored(a, b));
+                }
+                return;
+            }
+            // The callout a second click would make, and what it would read.
+            &Tool::FramingCallout(Some((host, a))) => {
+                let b = round(v.mm(q));
+                if a.dist(b) * v.scale >= 6.0
+                    && let Some(f) = bimcraft_core::framing::tags::framing(m, host)
+                {
+                    p.line_segment([sc.screen(a), sc.screen(b)], stroke);
+                    label(cursor, bimcraft_core::framing::tags::callout_text(m, &f, [a, b]));
+                }
+                return;
+            }
+            // The member a click would tag, and what its tag would read.
+            Tool::FramingTag => {
+                if let Some((_, f, key)) = framing_member_at(m, hovered, v.mm(q), v.scale)
+                    && let Some(member) = bimcraft_core::framing::tags::member(&f, &key)
+                {
+                    let ring = f.ring(member).into_iter().map(|c| sc.screen(c)).collect();
+                    p.add(Shape::closed_line(ring, Stroke::new(3.0, canvas_pal().hover)));
+                    label(cursor, bimcraft_core::framing::tags::member_text(m, &f, member));
                 }
                 return;
             }

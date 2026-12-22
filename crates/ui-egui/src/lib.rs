@@ -8655,7 +8655,7 @@ impl BimApp {
                 }
                 Tool::Roof => {
                     let l = ui.label(t("Slope:"));
-                    ui.add(TextEdit::singleline(&mut self.roof_slope).desired_width(48.0).hint_text("°")).labelled_by(l.id);
+                    ui.add(TextEdit::singleline(&mut self.roof_slope).desired_width(48.0).hint_text(crate::roof_edges::pitch_hint(self.session.model.units))).labelled_by(l.id);
                     let l = ui.label(t("Overhang:"));
                     let hint = self.session.model.units.name();
                     ui.add(TextEdit::singleline(&mut self.roof_overhang).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
@@ -8663,7 +8663,7 @@ impl BimApp {
                 }
                 Tool::ExtrusionRoof(_) => {
                     let l = ui.label(t("Slope:"));
-                    ui.add(TextEdit::singleline(&mut self.roof_slope).desired_width(48.0).hint_text("°")).labelled_by(l.id);
+                    ui.add(TextEdit::singleline(&mut self.roof_slope).desired_width(48.0).hint_text(crate::roof_edges::pitch_hint(self.session.model.units))).labelled_by(l.id);
                     ui.checkbox(&mut self.roof_shed, t("Shed"));
                 }
                 Tool::Dormer => {
@@ -8673,7 +8673,7 @@ impl BimApp {
                     let l = ui.label(t("Height:"));
                     ui.add(TextEdit::singleline(&mut self.dormer_height).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
                     let l = ui.label(t("Slope:"));
-                    ui.add(TextEdit::singleline(&mut self.roof_slope).desired_width(48.0).hint_text("°")).labelled_by(l.id);
+                    ui.add(TextEdit::singleline(&mut self.roof_slope).desired_width(48.0).hint_text(crate::roof_edges::pitch_hint(self.session.model.units))).labelled_by(l.id);
                     ui.checkbox(&mut self.dormer_window, t("Window"));
                 }
                 Tool::Level => self.level_options(ui),

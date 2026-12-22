@@ -1767,7 +1767,12 @@ impl BimApp {
     /// at Finish, so the last values are the roof's.
     fn roof_sketch_options(&mut self, ui: &mut Ui) {
         let l = ui.label(t("Slope:"));
-        ui.add(TextEdit::singleline(&mut self.roof_slope).desired_width(48.0).hint_text("°")).labelled_by(l.id);
+        ui.add(
+            TextEdit::singleline(&mut self.roof_slope)
+                .desired_width(48.0)
+                .hint_text(crate::roof_edges::pitch_hint(self.session.model.units)),
+        )
+        .labelled_by(l.id);
         let l = ui.label(t("Overhang:"));
         let hint = self.session.model.units.name();
         ui.add(TextEdit::singleline(&mut self.roof_overhang).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
