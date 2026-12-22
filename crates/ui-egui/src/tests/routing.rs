@@ -286,3 +286,85 @@ fn the_pipe_tools_options_bar_lists_its_types_sizes_and_draws_at_the_one_picked(
     assert_eq!(r.size, Some(sizes[2]));
     assert!(r.end_offset.is_some_and(|z| (z - (r.offset - 60.0)).abs() < 1e-6), "2 % over 3 m: {:?} {:?}", r.offset, r.end_offset);
 }
+
+/// Pictures of the routing tools in the three looks, when `BIMCRAFT_ROUTING_DUMP` names a folder: the pipe tool's Options
+/// Bar with the elbow shown before the click, a selected elbow's grips with Show Disconnects, the Routing panel of a pipe and
+/// of a washbasin, and the Routing Preferences dialog.
+#[test]
+fn routing_desktop_in_three_looks() {
+    let Ok(folder) = std::env::var("BIMCRAFT_ROUTING_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap_or_else(|e| panic!("{e}"));
+    let script = r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
+component {"family": "Washbasin", "at": [5000, 4500]}
+pipe {"points": [[1000, 1000], [4000, 1000], [4000, 3000]], "type": "PVC Water", "size": 50}"#;
+    for (name, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui-light-canvas", true, true)] {
+        let save = |h: &mut Harness<BimApp>, what: &str| {
+            let picture = h.render().unwrap_or_else(|e| panic!("{e}"));
+            picture.save(std::path::Path::new(&folder).join(format!("{what}-{name}.png"))).unwrap_or_else(|e| panic!("{e}"));
+        };
+        let mut h = app(script);
+        h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+        h.state_mut().light_canvas = light_canvas;
+        h.set_size(vec2(1600., 1000.));
+        h.run();
+        // Drawing on from the chain's end: the Options Bar, and the elbow before the click.
+        h.state_mut().types.insert("pipe", "PVC Water".into());
+        h.state_mut().routing.inherit_elevation = true;
+        h.state_mut().routing.inherit_size = true;
+        shortcut(&mut h, "PI");
+        click(&mut h, P2(4000.0, 3000.0));
+        hover(&mut h, P2(6500.0, 3000.0));
+        save(&mut h, "draw");
+        key(&mut h, Key::Escape);
+        key(&mut h, Key::Escape);
+        // The elbow selected, its + shown, and Show Disconnects on.
+        let elbow = fitting_ids(&h)[0].0;
+        h.state_mut().routing.show_disconnects = true;
+        h.state_mut().selection = vec![elbow];
+        h.run();
+        let tab = h.state().context().unwrap_or_default();
+        press(&mut h, &tab);
+        save(&mut h, "grips");
+        // A pipe selected: its Routing panel.
+        let pipe = h.state().session.model.elements.iter().find(|(_, e)| e.category() == "pipe").map(|(id, _)| *id).unwrap();
+        h.state_mut().selection = vec![pipe];
+        h.run();
+        let tab = h.state().context().unwrap_or_default();
+        press(&mut h, &tab);
+        save(&mut h, "pipe-panel");
+        // A washbasin selected: Connect Into.
+        let basin = h
+            .state()
+            .session
+            .model
+            .elements
+            .iter()
+            .find(|(_, e)| matches!(e, Element::Component(c) if c.family == "Washbasin"))
+            .map(|(id, _)| *id)
+            .unwrap();
+        h.state_mut().selection = vec![basin];
+        h.run();
+        let tab = h.state().context().unwrap_or_default();
+        press(&mut h, &tab);
+        save(&mut h, "fixture-panel");
+        // Routing Preferences on the type.
+        h.state_mut().open_routing_preferences("pipe", "PVC Water");
+        h.run();
+        h.state_mut().routing.prefs.as_mut().unwrap().row = Some(0);
+        h.run();
+        save(&mut h, "routing-preferences");
+    }
+}
+
+#[test]
+fn duct_settings_opens_the_building_codes_mechanical_tab_at_the_duct_segments_and_duct_draws_ducts() {
+    let mut h = app(BOX);
+    press(&mut h, "Plumbing");
+    press(&mut h, "Duct Settings");
+    let d = h.state().codes_dialog.as_ref().expect("the Building Codes window opens");
+    assert!(d.on_section(Discipline::Mechanical, &["duct_segments"]));
+    h.state_mut().codes_dialog = None;
+    h.run();
+    press(&mut h, "Duct");
+    assert_eq!(h.state().tool, Tool::Run("duct", None));
+}

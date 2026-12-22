@@ -4351,7 +4351,8 @@ fn the_component_tool_places_a_familys_type_that_space_turns() {
 
 #[test]
 fn rotate_turns_a_component_about_its_own_point() {
-    let mut h = app(&format!("{BOX}\ncomponent {{\"family\": \"WC\", \"at\": [4000, 5850]}}"));
+    // Wide: a fixture's Modify tab has its Routing panel (Connect Into) too, which folds Rotate into a list at 1280.
+    let mut h = wide(&format!("{BOX}\ncomponent {{\"family\": \"WC\", \"at\": [4000, 5850]}}"));
     let c = ids(&h, "component")[0];
     click(&mut h, P2(4000.0, 5670.0));
     assert_eq!(h.state().selection, [c]);

@@ -1152,6 +1152,15 @@ threads, only the tiles in view; the credit in the corner): drag to draw the box
 or the right button always moves), wheel or double click to zoom about the pointer, Go to (a pair pasted from a map). The site's place is
 marked. With no fetcher or no tile, the map is its lines of latitude and longitude. The tests (`tests/site.rs`) use a fake fetcher.
 
+## Pipes, ducts, cable trays and conduits
+
+Their tools draw with fittings shown before the click: the elbow, tee or reducer the click would place is worked out by
+the click's own command on a copy of the model (`routing::tools::preview`) and drawn as the run is. The Options Bar adds Size
+(the type's routing preference's sizes), Slope (pipes), Inherit Elevation, Inherit Size and Tag on Placement; a component's
+connectors snap as connectors. A selected fitting shows Revit's `+` and `−`; Show Disconnects marks open ends; the Routing
+panel of a selection holds Connect Into, Cap Open Ends, Reapply Type, Change Slope and Routing Preferences. The window's part
+is `routing.rs`; what it does is in [routing](routing.md#the-desktop-drawing-with-fittings).
+
 ## Background grids
 
 Each plan, section and elevation keeps its canvas grid in its `Graphics::background_grid`, saved with the project, copied

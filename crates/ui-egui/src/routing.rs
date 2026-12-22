@@ -21,12 +21,15 @@ use crate::icons::Icon;
 use crate::lang::{t, tf};
 use crate::popup::Modal;
 use crate::style::{canvas_pal, pal};
-use crate::{BimApp, Status, Tool, big_button, panel};
+use crate::{BimApp, Status, Tool, big_button};
 
 /// How far from its fitting's joint a `+` or `−` grip is drawn, points.
 pub(crate) const GRIP_REACH: f32 = 22.0;
 /// How near a click must land on a grip to be the grip's, points.
 const GRIP_HIT: f32 = 8.0;
+
+/// What a start point takes from what it lands on: its height over the level and its size.
+type Inherited = Option<(f64, Option<Size>)>;
 
 /// What the window keeps for routing: the Options Bar's choices, Show Disconnects, the last preview and the open dialog.
 #[derive(Default)]
@@ -43,7 +46,7 @@ pub(crate) struct RoutingUi {
     /// The last preview: of which model (its address) and which command, and the fittings it showed.
     preview: RefCell<Option<(usize, String, Vec<Element>)>>,
     /// What the last start point inherited: of which model and point, its height and size (a look over every port, so once).
-    inherit: RefCell<Option<(usize, P2, Option<(f64, Option<Size>)>)>>,
+    inherit: RefCell<Option<(usize, P2, Inherited)>>,
     /// The last open ends found: of which model and level.
     open: RefCell<Option<(usize, Id, Vec<P2>)>>,
     pub(crate) prefs: Option<PrefsDialog>,
@@ -171,7 +174,7 @@ impl PrefsDialog {
         let Some(family) = self.families(m, g).into_iter().next() else {
             self.error = Some(tf(
                 "No family keeps the fitting contract for {}: load one first",
-                &[&t(GROUPS.iter().find(|x| x.0 == g).map_or(g, |x| x.1))],
+                &[t(GROUPS.iter().find(|x| x.0 == g).map_or(g, |x| x.1))],
             ));
             return;
         };
@@ -412,7 +415,8 @@ impl BimApp {
         if runs.is_empty() && fixture.is_none() && fittings.is_empty() {
             return;
         }
-        panel(ui, msg!("Routing"), |ui| {
+        // It yields its room first, so a narrow ribbon keeps the Modify panel's tools (Rotate, Move…) in sight.
+        crate::ribbon::yielding(ui, msg!("Routing"), |ui| {
             if let Some(from) = fixture {
                 let tip =
                     msg!("Connect Into: click a pipe, duct, cable tray or conduit to join the selected component's connector into it");
@@ -461,7 +465,9 @@ impl BimApp {
                     }
                 }
             }
-            self.show_disconnects_button(ui);
+            if !runs.is_empty() || !fittings.is_empty() {
+                self.show_disconnects_button(ui);
+            }
         });
     }
 
