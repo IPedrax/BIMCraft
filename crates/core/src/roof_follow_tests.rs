@@ -163,3 +163,43 @@ fn a_roof_pasted_without_its_walls_lets_them_go_and_one_pasted_with_them_follows
     run(&mut s, "move", json!({"ids": [w[0]], "by": [0, -500]}));
     assert!(edge_at(&roof_of(&s, up), -700.0).is_some(), "the walls below don't move the copy");
 }
+
+#[test]
+fn a_roof_copied_with_its_walls_follows_the_copies_and_one_copied_alone_follows_none() {
+    let across = |r: &Roof| {
+        let (xs, ys): (Vec<f64>, Vec<f64>) = r.boundary.iter().map(|p| (p.0, p.1)).unzip();
+        let long = |v: &[f64]| v.iter().copied().fold(f64::MIN, f64::max) - v.iter().copied().fold(f64::MAX, f64::min);
+        (long(&xs), long(&ys))
+    };
+    let is = |r: &Roof, x: f64, y: f64| (across(r).0 - x).abs() < 1e-3 && (across(r).1 - y).abs() < 1e-3;
+    for (how, extra) in [
+        ("copy", json!({"by": [20000, 0]})),
+        ("copy", json!({"by": [0, 15000]})),
+        ("mirror", json!({"axis": [[20000, 0], [20000, 1000]], "copy": true})),
+    ] {
+        let mut s = Session::new();
+        let w = house(&mut s);
+        let id = roof(&mut s, &w);
+        let copied = |s: &mut Session, ids: &[Id]| -> Vec<Id> {
+            let mut p = extra.clone();
+            p["ids"] = json!(ids);
+            run(s, how, p)["ids"].as_array().map(|a| a.iter().filter_map(Value::as_u64).collect()).unwrap_or_default()
+        };
+        let made = copied(&mut s, &[w.as_slice(), &[id]].concat());
+        let (walls, with) = (made[..4].to_vec(), made[4]);
+        let alone = copied(&mut s, &[id])[0];
+        let named: Vec<_> = roof_of(&s, with).sketch.iter().filter_map(|l| l.picked.as_ref().map(|p| p.wall)).collect();
+        assert!(named.len() == 4 && walls.iter().all(|c| named.contains(&s.model.guid(*c))), "{how} {extra}: on the copied walls");
+        assert!(roof_of(&s, alone).sketch.iter().all(|l| l.picked.is_none()), "{how} {extra}: copied alone, drawn");
+        // The house's own south wall takes its own roof only.
+        let was = (roof_of(&s, with).boundary, roof_of(&s, alone).boundary);
+        run(&mut s, "move", json!({"ids": [w[0]], "by": [0, -500]}));
+        assert!(is(&roof_of(&s, id), 9400.0, 7900.0), "{how} {extra}: {:?}", across(&roof_of(&s, id)));
+        assert_eq!((roof_of(&s, with).boundary, roof_of(&s, alone).boundary), was, "{how} {extra}: the copies stay put");
+        // The copy's own takes the copy, its overhang kept.
+        let was = roof_of(&s, id).boundary;
+        run(&mut s, "move", json!({"ids": [walls[0]], "by": [0, -500]}));
+        assert!(is(&roof_of(&s, with), 9400.0, 7900.0), "{how} {extra}: {:?}", across(&roof_of(&s, with)));
+        assert_eq!(roof_of(&s, id).boundary, was, "{how} {extra}: the original stays put");
+    }
+}
