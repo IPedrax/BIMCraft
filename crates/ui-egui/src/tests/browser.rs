@@ -385,7 +385,9 @@ fn enter_in_the_rename_editor_saves_the_name_and_opens_no_view() {
     assert_eq!(h.query_all_by_label("New name").count(), 1);
     rename_with(&mut h, "Second");
     assert_eq!(h.state().sheet, Sheet::Plan(first), "Enter in a rename opens nothing");
-    assert!(h.state().session.model.levels().iter().any(|(_, l)| l.name == "Second"));
+    let m = &h.state().session.model;
+    let level = m.levels().iter().find(|(_, l)| l.name == "Level 2").map(|(id, _)| *id).expect("the level keeps its name");
+    assert_eq!(m.view_name(level), Some("Second"), "the plan view is renamed, not the level");
 }
 
 #[test]
