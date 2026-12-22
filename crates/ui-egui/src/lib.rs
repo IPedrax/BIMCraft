@@ -6414,15 +6414,13 @@ impl BimApp {
                     }
                     *offset = offset.clamp(0.0, max_offset);
                 };
-                if changed || relaid {
-                    if let Some(i) = items.iter().position(|it| it.tab == self.tab) {
-                        ensure_visible(&mut offset, i);
-                    }
+                if (changed || relaid)
+                    && let Some(i) = items.iter().position(|it| it.tab == self.tab)
+                {
+                    ensure_visible(&mut offset, i);
                 }
-                if came {
-                    if let Some(i) = items.iter().position(|it| it.tab == Tab::Context) {
-                        ensure_visible(&mut offset, i);
-                    }
+                if came && let Some(i) = items.iter().position(|it| it.tab == Tab::Context) {
+                    ensure_visible(&mut offset, i);
                 }
                 // The wheel over an overflowing row scrolls it sideways: vertical wheel down to the right, Shift+wheel and a
                 // horizontal trackpad as they come, consumed so the view under the ribbon does not also move.
