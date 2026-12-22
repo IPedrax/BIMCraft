@@ -270,6 +270,25 @@ fn edit_profile_opens_a_copy_leaves_the_projects_alone_and_cancel_takes_it_out()
 }
 
 #[test]
+fn a_copy_opened_and_loaded_back_unchanged_is_still_the_projects() {
+    let mut h = open();
+    path(&mut h, "Sweep");
+    pick(&mut h, RIBBON, "Casing : Wide");
+    button(&mut h, "Edit Profile");
+    press(&mut h, "Load into Family and Close");
+    let overwrite = "Overwrite the existing version and its parameter values";
+    if h.query_by_label(overwrite).is_some() {
+        press(&mut h, overwrite);
+    }
+    // The script's sizes are whole numbers, the editor's have a point: 140 and 140.0.
+    let width = |f: &bimcraft_core::family::Family| serde_json::to_value(f).unwrap()["types"]["Wide"]["Width"].clone();
+    assert_ne!(width(&editor(&h).nested[0].family), width(&h.state().session.model.families["Casing"]));
+    assert!(h.query_by_label_contains("differs from this family's copy").is_none());
+    drop_down(&mut h, RIBBON);
+    assert_eq!(h.query_all_by_role_and_label(Role::Button, "Casing : Wide").count(), 1);
+}
+
+#[test]
 fn the_projects_profile_changed_since_says_so_and_takes_the_copys_place_once_asked() {
     let mut h = open();
     path(&mut h, "Sweep");
@@ -384,6 +403,27 @@ fn a_long_list_is_filtered_by_what_is_typed() {
     h.run();
     h.run();
     assert_eq!(h.get_by_role_and_label(Role::ComboBox, RIBBON).value().as_deref(), Some("Casing : No 13"));
+}
+
+#[test]
+fn long_names_are_shown_whole_and_the_status_line_says_what_is_left() {
+    let mut h = open();
+    let long = "Traditional Casing with Backband 1 x 6 and Bed Mold";
+    let mut casing: Value = serde_json::from_str(CASING.strip_prefix("family ").unwrap()).unwrap();
+    (casing["name"], casing["types"]) = (json!(long), json!({"5 1/2 by 1 1/16": {}, "5 1/2 by 1 3/16": {}}));
+    project(&mut h, casing);
+    path(&mut h, "Sweep");
+    assert!(h.state().family_prompt().unwrap().contains("Edit Profile for the profile"));
+    drop_down(&mut h, RIBBON);
+    let closed = h.get_by_role_and_label(Role::ComboBox, RIBBON).rect().width();
+    let second = format!("{long} : 5 1/2 by 1 3/16");
+    let row = h.get_by_role_and_label(Role::Button, &second);
+    assert!(row.rect().width() > closed + 100.0, "the list is as wide as its longest name");
+    row.click();
+    h.run();
+    h.run();
+    let said = h.state().family_prompt().unwrap();
+    assert!(!said.contains("Edit Profile for the profile") && said.contains("elevation"), "{said}");
 }
 
 #[test]

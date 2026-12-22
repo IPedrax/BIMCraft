@@ -214,8 +214,8 @@ fn typed(ui: &mut Ui, key: UiId, label: egui::Id, shown: String, w: f32, parse: 
     read
 }
 
-/// What a row of a nested instance, or of a sweep's profile, draws with: the host's parameters and values, the project's units and materials, and the
-/// association asked for.
+/// What a row of a nested instance, or of a sweep's profile, draws with: the host's parameters and values, the
+/// project's units and materials, and the association asked for.
 pub(super) struct Rows<'a> {
     pub(super) params: &'a [(String, Holds)],
     pub(super) values: &'a BTreeMap<String, Val>,

@@ -740,6 +740,8 @@ pub(crate) struct FamilyEditor {
     pub(crate) open_nested: Option<String>,
     /// A profile being loaded for a sweep (`sweep_profile.rs`).
     pub(crate) profile_wanted: Option<sweep_profile::Wanted>,
+    /// Its profiles beside the project's of their names (`sweep_profile.rs`).
+    pub(crate) compared: sweep_profile::Compared,
     /// What a family just loaded into it changed besides, to be said.
     pub(crate) notice: Option<String>,
     /// Its own text types (`Family::text_types`), which its texts and labels name, edited in Text Type Properties.
@@ -946,6 +948,7 @@ impl FamilyEditor {
             into_host: false,
             open_nested: None,
             profile_wanted: None,
+            compared: Default::default(),
             notice: None,
             text_types: f.text_types.clone(),
             profile: f.profile.clone(),

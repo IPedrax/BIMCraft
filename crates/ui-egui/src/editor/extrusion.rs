@@ -216,7 +216,7 @@ impl BimApp {
                     rows.push((msg!("Profile 1"), sweep.profile.len()));
                     rows.push((msg!("Profile 2"), sweep.end.len()));
                 } else if sweep.family.is_none() {
-                    // One taken from a profile family has a group of its own (`sweep_properties`).
+                    // One taken from a profile family has a group of its own (`family_sweep_properties`).
                     rows.push((msg!("Profile"), sweep.profile.len()));
                 }
                 for (label, n) in rows {
