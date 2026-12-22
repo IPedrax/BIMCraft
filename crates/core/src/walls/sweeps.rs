@@ -727,7 +727,7 @@ fn vertical(
             Element::Door(o) | Element::Window(o) => super::hole(m, w, e, o),
             _ => None,
         })
-        .filter(|h| origin_crosses(h.s0.min(h.s1), h.s0.max(h.s1), s.along, (s.along + wide0, s.along + wide1)))
+        .filter(|h| origin_crosses(h.s0.min(h.s1), h.s0.max(h.s1), s.along, (s.along + wide0, s.along + wide1), false))
         .map(|h| (h.bottom, h.top))
         .collect();
     for (lo, hi) in holes {
@@ -750,28 +750,43 @@ fn vertical(
     Ok(built)
 }
 
+/// How far inside an opening's edge a sweep's origin line must run before the opening cuts it, in mm: a sweep set on a head,
+/// or a rounding error under it, runs on whole; anything clearly inside the opening splits it.
+pub(crate) const OPENING_EDGE: f64 = 0.15;
+
+/// Whether a sweep whose origin line stands at `origin` sits on an opening's bottom edge `lo` and its profile reaches up into
+/// the opening from there (`reach_up`): a baseboard on the floor at a door. Such a sweep is cut, as one inside it is.
+fn on_bottom_edge_reaching_in(lo: f64, origin: f64, reach_up: f64) -> bool {
+    (origin - lo).abs() <= OPENING_EDGE && reach_up > origin + TOL
+}
+
 /// Whether an opening spanning `lo..hi` cuts a sweep whose origin line stands at `origin` and whose profile reaches from
-/// `reach.0` to `reach.1` across it, as Revit's Cut by Inserts: only where the origin line runs through the opening, whatever
-/// else of the profile the opening meets. An origin on the opening's edge is cut when the profile reaches into it from there.
-pub(super) fn origin_crosses(lo: f64, hi: f64, origin: f64, reach: (f64, f64)) -> bool {
+/// `reach.0` to `reach.1` across it: only where the origin line runs through the opening, more than
+/// [`OPENING_EDGE`] inside it, whatever else of the profile the opening meets; an origin on or just inside its top edge runs
+/// on whole. On the bottom edge (`bottom_edge`, a horizontal sweep's sill or floor) it is cut when the profile reaches up into
+/// the opening from there ([`on_bottom_edge_reaching_in`]).
+pub(super) fn origin_crosses(lo: f64, hi: f64, origin: f64, reach: (f64, f64), bottom_edge: bool) -> bool {
     hi - lo > TOL
-        && ((lo < origin - TOL && hi > origin + TOL)
-            || ((origin - lo).abs() <= TOL && reach.1 > origin + TOL)
-            || ((origin - hi).abs() <= TOL && reach.0 < origin - TOL))
+        && origin < hi - OPENING_EDGE
+        && (origin > lo + OPENING_EDGE || (bottom_edge && on_bottom_edge_reaching_in(lo, origin, reach.1)))
 }
 
 /// The stretches, as distances along a sweep's finish face, that the holes of wall `id`'s doors and windows leave of it,
 /// where the sweep's origin line (`span.0` its height in the model) runs through a hole ([`origin_crosses`], `span.1` the
-/// profile's bottom and top): the run whole without one.
+/// profile's bottom and top): the run whole without one. A door's hole counts down to the wall's foot, so a baseboard always
+/// stops at a door, even one whose sill raises its opening.
 pub(super) fn pieces(m: &Model, id: Id, w: &Wall, path: Run, (origin, span): (f64, (f64, f64)), index: Option<&Index>) -> Vec<(f64, f64)> {
     let axis = super::Axis::of(w);
     let length = path.length();
+    let foot = m.base_z(w);
     let mut gaps: Vec<(f64, f64)> = super::openings_of(m, id, index)
         .filter_map(|e| match e {
-            Element::Door(o) | Element::Window(o) => super::hole(m, w, e, o),
+            // A door stops a baseboard whatever its sill: its hole counts from the foot of the wall up to its head.
+            Element::Door(o) => super::hole(m, w, e, o).map(|h| super::Hole { bottom: h.bottom.min(foot), ..h }),
+            Element::Window(o) => super::hole(m, w, e, o),
             _ => None,
         })
-        .filter(|h| origin_crosses(h.bottom, h.top, origin, span))
+        .filter(|h| origin_crosses(h.bottom, h.top, origin, span, true))
         .map(|h| {
             let (u, v) = (path.station(axis.at(h.s0, 0.0)), path.station(axis.at(h.s1, 0.0)));
             (u.min(v).max(0.0), u.max(v).min(length))
