@@ -763,3 +763,20 @@ fn the_draw_panel_in_three_looks() {
         }
     }
 }
+
+#[test]
+fn a_legends_category_is_picked_from_a_list_of_names() {
+    let mut h = app("sheet {\"name\": \"Notes\"}");
+    let sheet = ids(&h, "sheet")[0];
+    h.state_mut().open_sheet(Sheet::Paper(sheet));
+    h.state_mut().set_tool(Tool::Legend);
+    h.run();
+    assert_eq!(h.state().prompt(), "Click a sheet to place a legend of a category's types.");
+    h.state_mut().place_table(sheet, P2(100.0, 100.0), bimcraft_core::table::TableKind::Legend);
+    h.run();
+    assert_eq!(combo_value(&h, "Category:"), "Walls");
+    choose(&mut h, "Category:", "Filled Regions");
+    press(&mut h, "Apply");
+    let Some(Element::Table(t)) = h.state().session.model.elements.get(ids(&h, "table")[0]) else { panic!("the legend") };
+    assert_eq!((t.category.as_str(), t.columns.len()), ("region", 1));
+}
