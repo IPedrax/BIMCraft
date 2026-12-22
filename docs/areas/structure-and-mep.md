@@ -780,7 +780,8 @@ structural framing tag) is a `tag` with `member`, a member's lasting key as `fra
 (`(2) ` before it for plies) and stands at the member's middle plus its offset, so it follows the member through an edit that
 keeps its key. Both read the framing, which is derived, so they follow every change of the host or its type and are never
 stored. The section reads the framing type's `size` (the name a plan calls a member by, as `2x10`, like a Revit beam type's
-name) where the member is the field's own size, else its sawn size (`1 1/2" x 9 1/4"`, `38x235`). A tag whose member is gone
+name) where the member is the field's own size, else, in an imperial project, the name of dressed lumber
+of its size (`tags::nominal`: 1 1/2" x 5 1/2" reads `2x6`), else its sawn size (`1 3/4" x 7 1/4"`, `38x235`). A tag whose member is gone
 (fewer joists after a wider spacing) is kept: it reads `?` and is drawn nowhere until the member is back, so no command has to
 scan the model's tags after each edit. A field's members are keyed by station from the start of the field (`joist/<n>`), so
 after a new spacing a tag stays on the nth joist, wherever that now stands. A callout's line goes with its host when the host
@@ -789,7 +790,8 @@ the host's framing from the model's derived cache, so a plan works a floor's fra
 span and not both, a label only as `Mark` on a member's tag (it reads the member's mark, `?` without one, and the `tag` reply warns of a member
 that has none yet), `attach` only on a member's tag, `orientation` never on a callout, and a span's ends are finite, in range and apart. On the desktop, Annotate > Tag has
 **Framing Callout** (two clicks across a framed host, or the same spot twice for the whole field) and **Framing Tag** (a click
-on a member). A member's tag takes `attach` (start, middle or end of the member, Revit's Tag Location; the start is the
+on a member). Between its two clicks a callout shows its line and what it will read; a framing tag outlines the member under the cursor, not
+its whole host, with what it will read. Framing a type with no structure layer says which box to tick in Edit Type. A member's tag takes `attach` (start, middle or end of the member, Revit's Tag Location; the start is the
 end its `s` starts from) and any tag's `orientation`, `model` being along the member (`Model::tag_along`, Revit's Rotate with Component), and
 `tag {category: framing, roles?, ids?}` tags every member of the plan's framed floors and roofs (or of the hosts named) not
 tagged in it yet, as Revit's Beam Annotations, at most 4096 at once. The members' plan lines go by kind, each under Framing
