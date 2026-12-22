@@ -12,6 +12,7 @@
 pub(crate) mod cuts;
 mod path;
 pub(crate) mod quantity;
+pub mod reveals;
 mod voids;
 
 pub(super) use path::{Run, run};
@@ -130,6 +131,28 @@ impl crate::library::HasPart for WallSweep {
 }
 
 impl WallSweep {
+    /// Profile family `profile`'s type `type_name` along the exterior face at the wall's base, nothing else said of it.
+    pub(crate) fn named(profile: &str, type_name: &str) -> WallSweep {
+        WallSweep {
+            id: 0,
+            guid: crate::ids::Guid::default(),
+            profile: profile.into(),
+            type_name: type_name.into(),
+            face: SweepFace::Exterior,
+            height: 0.0,
+            offset: 0.0,
+            flip: false,
+            material: String::new(),
+            returns: SweepReturns::default(),
+            vertical: false,
+            along: 0.0,
+            start_offset: 0.0,
+            end_offset: 0.0,
+            comments: String::new(),
+            mark: String::new(),
+        }
+    }
+
     /// It as it stands once its wall runs the other way, `length` long (flipped, or a mirror image): the same place along
     /// the wall from the other end, its start's offset and return the end's and the other way round. `other_face` where the
     /// wall's exterior is now the side its interior was (a flip), so it stays on the face it was on.
@@ -195,20 +218,28 @@ impl WallSweep {
 /// Why wall `w`'s sweeps can't be, if they can't: too many, a number out of the model's limits, a wall that isn't upright,
 /// a profile that isn't a profile family of the project's or a type it hasn't, a material the library hasn't.
 pub(crate) fn check(m: &Model, w: &Wall, who: &str) -> Result<(), String> {
-    if w.sweeps.is_empty() {
+    check_list(m, w, who, &w.sweeps, false)?;
+    let reveals: Vec<WallSweep> = w.reveals.iter().map(reveals::WallReveal::as_sweep).collect();
+    check_list(m, w, who, &reveals, true)
+}
+
+/// [`check`] of one of the wall's two lists: its sweeps, or its reveals (`reveal`), which reach the other way from the face.
+fn check_list(m: &Model, w: &Wall, who: &str, list: &[WallSweep], reveal: bool) -> Result<(), String> {
+    let kind = if reveal { "reveal" } else { "sweep" };
+    if list.is_empty() {
         return Ok(());
     }
-    if w.sweeps.len() > MAX_SWEEPS {
-        return Err(format!("{who}: it has {} sweeps; a wall holds up to {MAX_SWEEPS}", w.sweeps.len()));
+    if list.len() > MAX_SWEEPS {
+        return Err(format!("{who}: it has {} {kind}s; a wall holds up to {MAX_SWEEPS}", list.len()));
     }
     if w.slant != 0.0 {
-        return Err(format!("{who}: a slanted wall can't have sweeps yet; clear its `sweeps` or make it upright"));
+        return Err(format!("{who}: a slanted wall can't have {kind}s yet; clear its `{kind}s` or make it upright"));
     }
     if crate::curtain::pattern(m, w).is_some() {
-        return Err(format!("{who}: a curtain wall has no face for a sweep to run along, as in Revit; clear its `sweeps`"));
+        return Err(format!("{who}: a curtain wall has no face for a {kind} to run along; clear its `{kind}s`"));
     }
-    for (i, s) in w.sweeps.iter().enumerate() {
-        let what = format!("{who} sweep {i}");
+    for (i, s) in list.iter().enumerate() {
+        let what = format!("{who} {kind} {i}");
         for (k, v) in
             [("height", s.height), ("offset", s.offset), ("along", s.along), ("start_offset", s.start_offset), ("end_offset", s.end_offset)]
         {
@@ -232,7 +263,7 @@ pub(crate) fn check(m: &Model, w: &Wall, who: &str) -> Result<(), String> {
                 return Err(format!("{what}: `along` is where it stands from the wall's start, 0 or more mm, not {}", s.along));
             }
             if s.returns != SweepReturns::default() || s.start_offset != 0.0 || s.end_offset != 0.0 {
-                return Err(format!("{what}: a vertical sweep has no returns or end offsets; clear its `returns` and offsets"));
+                return Err(format!("{what}: a vertical {kind} has no returns or end offsets; clear its `returns` and offsets"));
             }
         }
         let f = m
@@ -254,7 +285,8 @@ pub(crate) fn check(m: &Model, w: &Wall, who: &str) -> Result<(), String> {
                     let exterior = s.face == SweepFace::Exterior;
                     let (ext, int) = super::faces(m, w);
                     let offset = if exterior { ext } else { int };
-                    let sign = if exterior { 1.0 } else { -1.0 };
+                    // A reveal reaches in from the face where a sweep reaches out.
+                    let sign = if exterior != reveal { 1.0 } else { -1.0 };
                     let regions = crate::family::profile::placed(r.to_vec(), P2(s.offset, 0.0), 0.0, s.flip);
                     if regions.iter().flat_map(|reg| &reg.outer).any(|p| radius - turn.signum() * (offset + sign * p.0) <= TOL) {
                         return Err(format!(

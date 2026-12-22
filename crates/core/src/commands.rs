@@ -39,6 +39,7 @@ use crate::sketch::{self, SketchLine};
 use crate::table::{Cell, Column as TableColumn, Merge, Table as TableAnnotation, TableKind, TableStyle};
 use crate::texture::{self, Kind, Picture, Texture};
 use crate::units::Units;
+use crate::walls::sweeps::reveals::WallReveal;
 use crate::walls::{self, Axis, Face as WallFace, stacked};
 use crate::workplane::{Surface, WorkPlane};
 use crate::{pdf, render, schedule, sheet, snap, stairs, view3d};
@@ -3683,6 +3684,42 @@ pub static ALL: &[Command] = &[
          its own id or GUID. \
          Returns {wall, removed}",
         wall_sweep_remove,
+    ),
+    edit(
+        "wall_reveal",
+        msg!("Wall Reveal"),
+        &[],
+        "{walls: [id, …], profile?, type?, face?: exterior|interior, height, start_offset?, end_offset?} cuts a groove along each \
+         upright straight or curved wall with a profile family's type (`family {category: profile}`): the same profiles \
+         `wall_sweep` runs, pressed into the wall, so what the profile has at +x of its origin is what is cut. \
+         Without `profile` it is the project's starter groove, `Reveal`, 20 mm square (3/4\" in feet and inches), added when it \
+         isn't there. Its origin is on \
+         the face, `height` mm over the wall's base. `vertical: true` with `along` (mm from each wall's start) in place of \
+         `height` cuts it from the wall's base to its top. The same reveal (profile, type, face) at the same height in the model \
+         on two walls that meet mitres at the corner; at an end that joins nothing it runs out through the end; doors and \
+         windows interrupt it. `start_offset` and `end_offset`: mm short of the wall's start and end it stops. It must be \
+         shallower than the wall and is not for a curtain or a slanted wall. It cuts the wall only, never a sweep on it. Each \
+         gets its own id and GUID, as a part (`elements` shows them in `reveals`). Returns {walls, reveals: the index of the \
+         reveal added on each wall, in the order of `walls`}",
+        wall_reveal,
+    ),
+    edit(
+        "wall_reveal_set",
+        msg!("Wall Reveal Properties"),
+        &[],
+        "{wall: id, reveal, profile?, type?, face?: exterior|interior, height?, along?, start_offset?, end_offset?, comments?, \
+         mark?} changes a placed reveal (`reveal` its index in the wall's `reveals`, 0 first, or its own id or GUID), as \
+         `wall_reveal` takes them; `along` for a vertical one, `height` for the others. A key left out is kept; the reveal keeps \
+         its id and GUID. Returns {wall, reveal, profile, type, face, height, along, start_offset, end_offset, comments, mark}",
+        wall_reveal_set,
+    ),
+    edit(
+        "wall_reveal_remove",
+        msg!("Remove Wall Reveal"),
+        &[],
+        "{wall: id, reveal} takes the wall's reveal `reveal` off (its index in `reveals`, 0 first, or its own id or GUID) and \
+         makes the wall whole there. Returns {wall, removed}",
+        wall_reveal_remove,
     ),
     edit(
         "fascia",
@@ -16228,6 +16265,7 @@ fn wall(s: &mut Session, p: &Value) -> R {
                 framing_edits: Vec::new(),
                 imported: None,
                 sweeps: Vec::new(),
+                reveals: Vec::new(),
             }))),
             _ => None,
         })
@@ -16418,6 +16456,7 @@ fn flip(s: &mut Session, p: &Value) -> R {
             // Its sweeps stay where they were: on the same face, as far from the same end.
             let length = Axis::of(w).length();
             w.sweeps = w.sweeps.iter().map(|sw| sw.reversed(length, true)).collect();
+            w.reveals = w.reveals.iter().map(|r| r.reversed(length, true)).collect();
         }
     }
     for (id, offset, h, f) in turned {
@@ -22078,6 +22117,7 @@ fn dormer(s: &mut Session, p: &Value) -> R {
             framing_edits: Vec::new(),
             imported: None,
             sweeps: Vec::new(),
+            reveals: Vec::new(),
         })
     };
     let (l, r) = (micron(at + n * (w / 2.0)), micron(at - n * (w / 2.0)));
@@ -25961,6 +26001,9 @@ fn family(s: &mut Session, p: &Value) -> R {
                 for sw in w.sweeps.iter_mut().filter(|sw| sw.profile == name) {
                     sw.profile.clone_from(&to);
                 }
+                for r in w.reveals.iter_mut().filter(|r| r.profile == name) {
+                    r.profile.clone_from(&to);
+                }
             }
         }
         // So does a mullion type shaped by it.
@@ -28454,6 +28497,7 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             if mo.mirror {
                 let length = Axis::of(w).length();
                 w.sweeps = w.sweeps.iter().map(|sw| sw.reversed(length, false)).collect();
+                w.reveals = w.reveals.iter().map(|r| r.reversed(length, false)).collect();
             }
         }
         Element::Grid(g) => (g.start, g.end) = (f(g.start), f(g.end)),
@@ -29916,6 +29960,36 @@ fn resize_wall(s: &mut Session, c: &str, id: Id, growth: &WallGrowth) -> Result<
 
 /// A wall given its length, as a temporary dimension beside it types one: both ends free or both joined move apart
 /// evenly, one joined moves its free end alone; a curved wall keeps its turn, its end moving along its chord.
+/// The walls `p` lists in `walls`, none twice.
+fn named_walls(c: &str, m: &Model, p: &Value) -> Result<Vec<Id>, String> {
+    let Some(Value::Array(list)) = p.get("walls") else { return Err(bad(c, "`walls` is a list of the walls' ids")) };
+    if list.is_empty() || list.len() > crate::model::MAX_POINTS {
+        return Err(bad(c, format!("`walls` names 1 to {} walls", crate::model::MAX_POINTS)));
+    }
+    let mut ids = Vec::with_capacity(list.len());
+    for v in list {
+        let id = element_id(c, m, v)?;
+        if m.wall(id).is_none() {
+            return Err(bad(c, format!("{} {id} isn't a wall", m.elements.get(id).map_or("nothing", Element::category))));
+        }
+        if ids.contains(&id) {
+            return Err(bad(c, format!("wall {id} is named twice")));
+        }
+        ids.push(id);
+    }
+    Ok(ids)
+}
+
+/// The face of a wall `p`'s `face` names, if it names one.
+fn sweep_face(c: &str, p: &Value) -> Result<Option<crate::walls::sweeps::SweepFace>, String> {
+    match string(c, p, "face")?.as_deref() {
+        None => Ok(None),
+        Some("exterior") => Ok(Some(crate::walls::sweeps::SweepFace::Exterior)),
+        Some("interior") => Ok(Some(crate::walls::sweeps::SweepFace::Interior)),
+        Some(other) => Err(bad(c, format!("`face` is \"exterior\" or \"interior\", not {other:?}"))),
+    }
+}
+
 /// Wall Sweep: a profile family's type run along walls' faces, one sweep on each wall, so their corners mitre.
 fn wall_sweep(s: &mut Session, p: &Value) -> R {
     let c = "wall_sweep";
@@ -29938,26 +30012,8 @@ fn wall_sweep(s: &mut Session, p: &Value) -> R {
             "end_offset",
         ],
     )?;
-    let Some(Value::Array(list)) = p.get("walls") else { return Err(bad(c, "`walls` is a list of the walls' ids")) };
-    if list.is_empty() || list.len() > crate::model::MAX_POINTS {
-        return Err(bad(c, format!("`walls` names 1 to {} walls", crate::model::MAX_POINTS)));
-    }
-    let mut ids = Vec::with_capacity(list.len());
-    for v in list {
-        let id = element_id(c, &s.model, v)?;
-        if s.model.wall(id).is_none() {
-            return Err(bad(c, format!("{} {id} isn't a wall", s.model.elements.get(id).map_or("nothing", Element::category))));
-        }
-        if ids.contains(&id) {
-            return Err(bad(c, format!("wall {id} is named twice")));
-        }
-        ids.push(id);
-    }
-    let face = match string(c, p, "face")?.as_deref() {
-        None | Some("exterior") => crate::walls::sweeps::SweepFace::Exterior,
-        Some("interior") => crate::walls::sweeps::SweepFace::Interior,
-        Some(other) => return Err(bad(c, format!("`face` is \"exterior\" or \"interior\", not {other:?}"))),
-    };
+    let ids = named_walls(c, &s.model, p)?;
+    let face = sweep_face(c, p)?.unwrap_or_default();
     let vertical = flag(c, p, "vertical")?;
     if vertical && p.get("height").is_some_and(|v| !v.is_null()) {
         return Err(bad(c, "a vertical sweep runs base to top: give `along`, not `height`"));
@@ -30100,21 +30156,26 @@ fn sweep_returns(
 /// The wall's `sweep`th sweep named by `p`'s `wall` and `sweep`, for changing.
 /// Which of wall `id`'s sweeps `v` names: its index in the wall's `sweeps` (0 first), or its own id or GUID.
 fn sweep_named(c: &str, id: Id, w: &Wall, v: Option<&Value>) -> Result<usize, String> {
-    let count = w.sweeps.len();
-    let missing = || bad(c, "`sweep`, its index in the wall's `sweeps` or its own id or GUID, is required");
+    one_named(c, id, "sweep", &w.sweeps.iter().map(|x| (x.id, x.guid)).collect::<Vec<_>>(), v)
+}
+
+/// Which of `list`, the ids and GUIDs of wall `id`'s sweeps or its reveals (`kind`), `v` names, as [`sweep_named`] reads it.
+fn one_named(c: &str, id: Id, kind: &str, list: &[(Id, Guid)], v: Option<&Value>) -> Result<usize, String> {
+    let count = list.len();
+    let missing = || bad(c, format!("`{kind}`, its index in the wall's `{kind}s` or its own id or GUID, is required"));
     let found = match v.filter(|v| !v.is_null()).ok_or_else(missing)? {
         Value::String(t) => {
-            let g = crate::ids::Guid::parse(t).ok_or_else(|| bad(c, format!("`sweep` {t:?} isn't a GUID")))?;
-            w.sweeps.iter().position(|x| x.guid == g)
+            let g = crate::ids::Guid::parse(t).ok_or_else(|| bad(c, format!("`{kind}` {t:?} isn't a GUID")))?;
+            list.iter().position(|x| x.1 == g)
         }
         Value::Number(n) => match n.as_u64() {
             Some(k) if (k as usize) < count && k < crate::ids::FIRST_ID => Some(k as usize),
-            Some(k) if k >= crate::ids::FIRST_ID => w.sweeps.iter().position(|x| x.id == k),
+            Some(k) if k >= crate::ids::FIRST_ID => list.iter().position(|x| x.0 == k),
             _ => None,
         },
-        other => return Err(bad(c, format!("`sweep` is an index, an id or a GUID, not {other}"))),
+        other => return Err(bad(c, format!("`{kind}` is an index, an id or a GUID, not {other}"))),
     };
-    found.ok_or_else(|| bad(c, format!("wall {id} has {count} sweeps; none is {}", v.map_or(String::new(), Value::to_string))))
+    found.ok_or_else(|| bad(c, format!("wall {id} has {count} {kind}s; none is {}", v.map_or(String::new(), Value::to_string))))
 }
 
 fn sweep_of<'a>(c: &str, s: &'a mut Session, p: &Value) -> Result<(Id, usize, &'a mut crate::walls::sweeps::WallSweep), String> {
@@ -30188,12 +30249,7 @@ fn wall_sweep_set(s: &mut Session, p: &Value) -> R {
     }
     let profile = string(c, p, "profile")?;
     let type_name = string(c, p, "type")?;
-    let face = match string(c, p, "face")?.as_deref() {
-        None => None,
-        Some("exterior") => Some(crate::walls::sweeps::SweepFace::Exterior),
-        Some("interior") => Some(crate::walls::sweeps::SweepFace::Interior),
-        Some(other) => return Err(bad(c, format!("`face` is \"exterior\" or \"interior\", not {other:?}"))),
-    };
+    let face = sweep_face(c, p)?;
     let height = num(c, p, "height")?;
     let offset = num(c, p, "offset")?;
     let along = num(c, p, "along")?;
@@ -30271,6 +30327,185 @@ fn wall_sweep_remove(s: &mut Session, p: &Value) -> R {
     let Some(Element::Wall(w)) = s.model_mut().elements.get_mut(id) else { return Err(bad(c, format!("{what} {id} isn't a wall"))) };
     let n = sweep_named(c, id, w, p.get("sweep"))?;
     w.sweeps.remove(n);
+    Ok(json!({"wall": id, "removed": n}))
+}
+
+/// The starter groove's family and type, added to the project where it hasn't them.
+fn starter_reveal(s: &mut Session) -> Result<(String, String), String> {
+    let (name, type_name, size) = crate::walls::sweeps::reveals::starter(&s.model);
+    if s.model.families.get(&name).is_some_and(|f| f.is_profile() && f.types.contains_key(type_name)) {
+        return Ok((name, type_name.into()));
+    }
+    if s.model.families.contains_key(&name) {
+        return Err(format!("the project's family `{name}` isn't the starter groove; name a `profile` and `type` for the reveal"));
+    }
+    family(
+        s,
+        &json!({"name": name, "category": "profile",
+                "parameters": [{"name": "Depth", "kind": "length", "value": size}, {"name": "Height", "kind": "length", "value": size}],
+                "types": {type_name: {}},
+                "profile": [{"start": [0, "-Height / 2"], "end": ["Depth", "-Height / 2"]},
+                            {"start": ["Depth", "-Height / 2"], "end": ["Depth", "Height / 2"]},
+                            {"start": ["Depth", "Height / 2"], "end": [0, "Height / 2"]},
+                            {"start": [0, "Height / 2"], "end": [0, "-Height / 2"]}]}),
+    )?;
+    Ok((name, type_name.into()))
+}
+
+/// Wall Reveal: a profile family's type cut into walls' faces, one groove on each wall, so their corners mitre.
+fn wall_reveal(s: &mut Session, p: &Value) -> R {
+    let c = "wall_reveal";
+    only(c, p, &["walls", "profile", "type", "face", "height", "vertical", "along", "start_offset", "end_offset"])?;
+    let ids = named_walls(c, &s.model, p)?;
+    let vertical = flag(c, p, "vertical")?;
+    let (height, along) = (num(c, p, "height")?, num(c, p, "along")?);
+    let (height, along) = match (vertical, height, along) {
+        (true, None, Some(along)) => (0.0, along),
+        (true, Some(_), _) => return Err(bad(c, "a vertical reveal runs base to top: give `along`, not `height`")),
+        (true, None, None) => return Err(bad(c, "`along`, mm from the wall's start, is required for a vertical reveal")),
+        (false, Some(height), None) => (height, 0.0),
+        (false, _, Some(_)) => return Err(bad(c, "`along` places a vertical reveal: add `vertical: true`, or give `height` alone")),
+        (false, None, None) => return Err(bad(c, "`height`, mm over the wall's base, is required")),
+    };
+    let (profile, type_name) = match (string(c, p, "profile")?, string(c, p, "type")?) {
+        (Some(f), Some(t)) => (f, t),
+        (Some(_), None) => return Err(bad(c, "`type`, the profile family's type, is required")),
+        (None, Some(_)) => return Err(bad(c, "`type` is a type of `profile`: give both, or neither for the starter groove")),
+        (None, None) => starter_reveal(s)?,
+    };
+    let reveal = WallReveal {
+        id: 0,
+        guid: Guid::default(),
+        profile,
+        type_name,
+        face: sweep_face(c, p)?.unwrap_or_default(),
+        height,
+        vertical,
+        along,
+        start_offset: num(c, p, "start_offset")?.unwrap_or(0.0),
+        end_offset: num(c, p, "end_offset")?.unwrap_or(0.0),
+        comments: String::new(),
+        mark: String::new(),
+    };
+    let mut at = Vec::with_capacity(ids.len());
+    for id in &ids {
+        let Some(Element::Wall(w)) = s.model_mut().elements.get_mut(*id) else { return Err(bad(c, format!("wall {id} is gone"))) };
+        w.reveals.push(reveal.clone());
+        at.push(w.reveals.len() - 1);
+    }
+    for (id, n) in ids.iter().zip(&at) {
+        reveal_cuts(c, s, *id, *n)?;
+    }
+    Ok(json!({"walls": ids, "reveals": at}))
+}
+
+/// Refuses reveal `n` of wall `id` where, as it's given, it can't be cut or takes nothing more from the wall (it lies in an
+/// opening or in another groove); a wall changed under it after is no error ([`crate::walls::sweeps::reveals::why_not`]).
+fn reveal_cuts(c: &str, s: &mut Session, id: Id, n: usize) -> Result<(), String> {
+    use crate::walls::sweeps::reveals;
+    let Some(w) = s.model.wall(id) else { return Ok(()) };
+    crate::walls::sweeps::check(&s.model, w, &format!("wall {id}"))?;
+    let Some(r) = w.reveals.get(n) else { return Ok(()) };
+    let tris = reveals::cutter(&s.model, id, w, r, None).map_err(|why| bad(c, format!("the reveal can't be cut in wall {id}: {why}")))?;
+    let total: usize = reveals::cutters(&s.model, id, None).iter().map(|(_, t)| t.len()).sum();
+    if !reveals::cutters(&s.model, id, None).iter().any(|(k, _)| *k == n) {
+        return Err(bad(
+            c,
+            format!(
+                "wall {id}'s reveals would make more than {} triangles ({total} before this one); use a simpler profile or fewer reveals",
+                crate::walls::sweeps::MAX_SWEEP_TRIANGLES
+            ),
+        ));
+    }
+    // What it takes beside the wall's other voids: the wall without it, cut by it.
+    let mut without = Model::clone(&s.model);
+    if let Some(Element::Wall(w)) = without.elements.get_mut(id) {
+        w.reveals.remove(n);
+    }
+    // Nor may it leave nothing of the wall between it and a groove on the other face, whichever came first.
+    if let Some(k) = w.reveals.iter().position(|o| reveals::through(&s.model, w, r, o)) {
+        return Err(bad(
+            c,
+            format!("with reveal {k} on its other face the reveal would cut wall {id} in two there; use shallower profiles or move one"),
+        ));
+    }
+    let takes = crate::view3d::takes_from_target(&without, id, &[tris])
+        .map_err(|why| bad(c, format!("the reveal can't be cut in wall {id}: {why}")))?;
+    if takes {
+        return Ok(());
+    }
+    Err(bad(
+        c,
+        format!("the reveal takes nothing from wall {id}: it lies in an opening or in another groove; put it elsewhere on the face"),
+    ))
+}
+
+/// A placed reveal's properties changed: a key left out kept.
+fn wall_reveal_set(s: &mut Session, p: &Value) -> R {
+    let c = "wall_reveal_set";
+    let keys = ["profile", "type", "face", "height", "along", "start_offset", "end_offset", "comments", "mark"];
+    only(c, p, &[&["wall", "reveal"], &keys[..]].concat())?;
+    if keys.iter().all(|k| p.get(*k).is_none_or(Value::is_null)) {
+        return Err(bad(
+            c,
+            "give what to change: `profile`, `type`, `face`, `height`, `along`, `start_offset`, `end_offset`, `comments` or `mark`",
+        ));
+    }
+    let (profile, type_name) = (string(c, p, "profile")?, string(c, p, "type")?);
+    let (comments, mark) = (string(c, p, "comments")?, string(c, p, "mark")?);
+    let face = sweep_face(c, p)?;
+    let (height, along) = (num(c, p, "height")?, num(c, p, "along")?);
+    let (start, end) = (num(c, p, "start_offset")?, num(c, p, "end_offset")?);
+    let (id, n) = reveal_of(c, s, p)?;
+    let Some(r) = s.model_mut().elements.get_mut(id).and_then(|e| if let Element::Wall(w) = e { w.reveals.get_mut(n) } else { None })
+    else {
+        return Err(bad(c, format!("wall {id} has no reveal {n}")));
+    };
+    if r.vertical && height.is_some() {
+        return Err(bad(c, "a vertical reveal runs base to top: move it with `along`, not `height`"));
+    }
+    if !r.vertical && along.is_some() {
+        return Err(bad(c, "`along` is where a vertical reveal stands; this one runs along the wall: give `height`"));
+    }
+    let before = r.clone();
+    r.profile = profile.unwrap_or_else(|| before.profile.clone());
+    r.type_name = type_name.unwrap_or_else(|| before.type_name.clone());
+    r.face = face.unwrap_or(before.face);
+    r.height = height.unwrap_or(before.height);
+    r.along = along.unwrap_or(before.along);
+    r.start_offset = start.unwrap_or(before.start_offset);
+    r.end_offset = end.unwrap_or(before.end_offset);
+    r.comments = comments.unwrap_or_else(|| before.comments.clone());
+    r.mark = mark.unwrap_or_else(|| before.mark.clone());
+    let now = r.clone();
+    // Its words alone changed: nothing to cut again, even while its wall can't take it.
+    if (WallReveal { comments: String::new(), mark: String::new(), ..now.clone() })
+        != (WallReveal { comments: String::new(), mark: String::new(), ..before })
+    {
+        reveal_cuts(c, s, id, n)?;
+    }
+    Ok(json!({"wall": id, "reveal": n, "profile": now.profile, "type": now.type_name, "face": now.face, "height": now.height,
+              "along": now.along, "start_offset": now.start_offset, "end_offset": now.end_offset, "comments": now.comments,
+              "mark": now.mark}))
+}
+
+/// The wall and which of its reveals `p` names in `wall` and `reveal`.
+fn reveal_of(c: &str, s: &Session, p: &Value) -> Result<(Id, usize), String> {
+    let id = element_id(c, &s.model, p.get("wall").unwrap_or(&Value::Null))?;
+    let what = s.model.elements.get(id).map_or("nothing", Element::category);
+    let w = s.model.wall(id).ok_or_else(|| bad(c, format!("{what} {id} isn't a wall")))?;
+    let parts: Vec<_> = w.reveals.iter().map(|x| (x.id, x.guid)).collect();
+    Ok((id, one_named(c, id, "reveal", &parts, p.get("reveal"))?))
+}
+
+/// Remove Wall Reveal: take one of a wall's reveals off.
+fn wall_reveal_remove(s: &mut Session, p: &Value) -> R {
+    let c = "wall_reveal_remove";
+    only(c, p, &["wall", "reveal"])?;
+    let (id, n) = reveal_of(c, s, p)?;
+    if let Some(Element::Wall(w)) = s.model_mut().elements.get_mut(id) {
+        w.reveals.remove(n);
+    }
     Ok(json!({"wall": id, "removed": n}))
 }
 
@@ -31089,6 +31324,9 @@ fn scale_elements(s: &mut Session, p: &Value) -> R {
                 for (sw, was) in w.sweeps.iter_mut().zip(&old.sweeps) {
                     (sw.along, sw.start_offset, sw.end_offset) = (was.along * k, was.start_offset * k, was.end_offset * k);
                 }
+                for (r, was) in w.reveals.iter_mut().zip(&old.reveals) {
+                    (r.along, r.start_offset, r.end_offset) = (was.along * k, was.start_offset * k, was.end_offset * k);
+                }
             }
             (Element::Roof(Roof { extrusion: Some(old), .. }), Element::Roof(Roof { extrusion: Some(x), .. })) => {
                 x.profile = old.profile.iter().map(|q| along(*q)).collect();
@@ -31205,16 +31443,20 @@ fn split(s: &mut Session, p: &Value) -> R {
     (first.end, second.start) = (cut, cut);
     // Each part keeps the sweeps on it, measured from its own start.
     // Its offsets are along the face it runs on, which a corner's join takes past the location line or cuts back.
-    let shared: Vec<_> = first
-        .sweeps
-        .iter()
-        .map(|sw| match crate::walls::sweeps::along_face(m, id, sw, cut).filter(|_| !sw.vertical) {
-            Some((at, length)) => sw.split(at, length),
-            None => sw.split(along, len),
-        })
-        .collect();
-    first.sweeps = shared.iter().filter_map(|(a, _)| a.clone()).collect();
-    second.sweeps = shared.into_iter().filter_map(|(_, b)| b).collect();
+    let share = |list: &[crate::walls::sweeps::WallSweep]| -> (Vec<_>, Vec<_>) {
+        let parts: Vec<_> = list
+            .iter()
+            .map(|sw| match crate::walls::sweeps::along_face(m, id, sw, cut).filter(|_| !sw.vertical) {
+                Some((at, length)) => sw.split(at, length),
+                None => sw.split(along, len),
+            })
+            .collect();
+        (parts.iter().filter_map(|(a, _)| a.clone()).collect(), parts.into_iter().filter_map(|(_, b)| b).collect())
+    };
+    (first.sweeps, second.sweeps) = share(&first.sweeps);
+    let grooves: Vec<_> = first.reveals.iter().map(WallReveal::as_sweep).collect();
+    let (before, after) = share(&grooves);
+    (first.reveals, second.reveals) = (before.iter().map(WallReveal::of).collect(), after.iter().map(WallReveal::of).collect());
     // Neither piece is the mass's face now.
     massing::detach(&mut first.params);
     massing::detach(&mut second.params);
