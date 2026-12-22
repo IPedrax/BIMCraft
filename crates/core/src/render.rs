@@ -74,6 +74,10 @@ pub(crate) const SCOPE_BOX: Rgb = Rgb(112, 80, 160);
 const SCOPE_BOX_DASH: [f32; 4] = [12.0, 3.0, 2.0, 3.0];
 /// Room for grid bubbles and the view title around the drawing, px.
 const MARGIN: f64 = 70.0;
+/// The size of the lettering of marks, bubbles and tags, px: the DTG's smallest label.
+const LABEL: f32 = 11.0;
+/// The radius of a door tag's corners, px.
+const TAG_RADIUS: f32 = 4.0;
 
 /// What a primitive draws of its element, for the view's overrides: lines and fills in projection
 /// (what lies below the cut plane, beyond a section's line, annotation) or where the view cuts
@@ -11595,11 +11599,12 @@ fn tag_at(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, anch
     let text = m.tag_text_with(t, rooms);
     let (x, y) = d.view.px(head);
     let from = d.prims.len();
-    let (w, h) = ((font::width(&text, 10.0) / 2.0 + 5.0).max(8.0), 8.0);
-    let local = if matches!(m.elements.get(t.host), Some(Element::Window(_))) {
-        vec![(-w - 4.0, 0.0), (-w, -h), (w, -h), (w + 4.0, 0.0), (w, h), (-w, h)]
-    } else {
-        vec![(-w, -h), (w, -h), (w, h), (-w, h)]
+    let (w, h) = ((font::width(&text, LABEL) / 2.0 + 5.0).max(8.0), 8.0);
+    let local = match m.elements.get(t.host) {
+        Some(Element::Window(_)) => vec![(-w - 4.0, 0.0), (-w, -h), (w, -h), (w + 4.0, 0.0), (w, h), (-w, h)],
+        // A door's box has the DTG's small radius on its corners.
+        Some(Element::Door(_)) => rounded_box(-w, -h, w, h, TAG_RADIUS),
+        _ => vec![(-w, -h), (w, -h), (w, h), (-w, h)],
     };
     // Counter-clockwise on a screen whose y runs down.
     let (s, c) = sin_cos_degrees(turn);
@@ -11609,7 +11614,7 @@ fn tag_at(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, anch
     if matches!(m.elements.get(t.host), Some(Element::Door(_) | Element::Window(_))) {
         d.stroke(ring, Pen::PROJECTION, INK, None, true);
     }
-    d.text_turned(&text, (x, y), 10.0, -(turn.to_radians() as f32), INK);
+    d.text_turned(&text, (x, y), LABEL, -(turn.to_radians() as f32), INK);
     d.grow(from, (x, y));
 }
 
@@ -11659,6 +11664,20 @@ fn framing_callout(d: &mut Drawing, m: &Model, t: &Tag, [a, b]: [P2; 2]) {
     d.push(Prim::Fill { rings: vec![vec![corner(-w, -h), corner(w, -h), corner(w, h), corner(-w, h)]], color: PAPER });
     d.text_turned(&text, at, 10.0, angle, INK);
     d.grow(from, mid);
+}
+
+/// A rectangle with each corner rounded to radius `r` (px), as a closed ring of points.
+fn rounded_box(x0: f32, y0: f32, x1: f32, y1: f32, r: f32) -> Vec<(f32, f32)> {
+    let r = r.min((x1 - x0) / 2.0).min((y1 - y0) / 2.0).max(0.0);
+    let mut ring = Vec::with_capacity(4 * 5);
+    // Each corner's centre and the angle its arc starts at, going round clockwise on screen (y down).
+    for (cx, cy, start) in [(x1 - r, y0 + r, -PI / 2.0), (x1 - r, y1 - r, 0.0), (x0 + r, y1 - r, PI / 2.0), (x0 + r, y0 + r, PI)] {
+        for i in 0..=4 {
+            let t = start + f64::from(i) * PI / 8.0;
+            ring.push((cx + r * t.cos() as f32, cy + r * t.sin() as f32));
+        }
+    }
+    ring
 }
 
 /// A circuit in the plan of its board's level: its home run, a dashed line from its first device toward the board (up to 800 mm,
@@ -13145,7 +13164,8 @@ component {"family":"Cutter","at":[0,0]}"#,
         // The door's tag, a box outside the wall (the door swings in). The window faces its wall's
         // exterior side, its left: this house is drawn counter-clockwise, so that's in, and so is its tag.
         let (x, y) = d.view.px(P2(2000.0, -500.0));
-        assert!(dark((x, y - 8.0)), "the top of the door tag's box");
+        // The box is 8 px up from its head, times the annotation's size at this scale (`d.k`, under 1 where the plan is small).
+        assert!(dark((x, y - 8.0 * d.k)), "the top of the door tag's box");
         assert_eq!(d.pick((x, y), 2.0), Some(100011));
         assert_eq!(d.pick(d.view.px(P2(7500.0, 3000.0)), 2.0), Some(100012));
     }

@@ -3175,20 +3175,20 @@ impl BimApp {
         self.held_by_others(ui);
         let (filter, ids, rows) = match subject {
             Subject::Element(id) => match model.elements.get(id) {
-                    Some(e) => {
-                        let rows: &[Row] = match e {
-                            // A reference callout has no name of its own: its number, parent and region.
-                            Element::DetailView(v) if v.target.is_some() => DETAIL_REFERENCE,
-                            _ if camera_view => &[],
-                            Element::Toposolid(t) if t.host.is_some() => SUBDIVISION,
-                            _ => rows(e.category()),
-                        };
-                        let named = match e {
-                            Element::Annotation(_) => lang::category(shown_category(&model, e), true),
-                            _ => lang::element_category(&model, id, true),
-                        };
-                        (format!("{named} (1)"), vec![id], rows)
-                    }
+                Some(e) => {
+                    let rows: &[Row] = match e {
+                        // A reference callout has no name of its own: its number, parent and region.
+                        Element::DetailView(v) if v.target.is_some() => DETAIL_REFERENCE,
+                        _ if camera_view => &[],
+                        Element::Toposolid(t) if t.host.is_some() => SUBDIVISION,
+                        _ => rows(e.category()),
+                    };
+                    let named = match e {
+                        Element::Annotation(_) => lang::category(shown_category(&model, e), true),
+                        _ => lang::element_category(&model, id, true),
+                    };
+                    (format!("{named} (1)"), vec![id], rows)
+                }
                 None => return,
             },
             Subject::Elements(category) => {
@@ -5804,7 +5804,7 @@ impl BimApp {
         let mut edit_railing = false;
         let mut contour_display = false;
         let mut routing_prefs = false;
-        let r = Modal::new(UiId::unique("type-properties"), title).width(crate::typeprops::WIDTH + side).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("type-properties"), title).icon(crate::icons::Icon::TypeProperties).width(crate::typeprops::WIDTH + side).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 let family = tf("System Family: {}", &[&lang::category(d.category, true)]);
                 asked = typeprops::head(ui, "type", &family, &names, &d.name, &mut d.naming, true, true);
@@ -6576,124 +6576,127 @@ impl BimApp {
         let materials: Vec<String> = model.materials.keys().cloned().collect();
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
         let (mut plant_link, mut plant_unlink, mut plant_model) = (false, false, None::<(&str, &str)>);
-        let r = Modal::new(UiId::unique("family-type-properties"), t("Type Properties")).width(crate::typeprops::WIDTH).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                asked = typeprops::head(ui, "family-type", &d.family, &names, &d.name, &mut d.naming, true, true);
-                let below = typeprops::foot_height(ui, d.error.is_some());
-                // Each parameter under its group: its own, else the one its kind goes under.
-                let groups = Under::listed(d.fields.iter().map(|f| f.4.clone()));
-                // A plant type's look is picked from lists with pictures, and its line style from the project's.
-                let plant = model.families.get(&d.family).is_some_and(bimcraft_core::plants::generic::draws);
-                let by_category = t("<By Category>").to_string();
-                let styles: Vec<String> = std::iter::once(by_category.clone()).chain(model.line_styles.keys().cloned()).collect();
-                typeprops::table(ui, "family-type", below, |tb| {
-                    for g in groups {
-                        tb.group(g.label());
-                        for (key, kind, typed, computed, _, original) in d.fields.iter_mut().filter(|f| f.4 == g) {
-                            use bimcraft_core::plants::generic::{MODEL, PLAN_LINE_STYLE, PLAN_SYMBOL};
-                            match kind {
-                                // What a formula works out, shown as Revit greys it.
-                                Holds::FamilyType if *computed => tb.shown(key, &choice_said(&crate::editor::text_choice(typed))),
-                                _ if *computed => tb.shown(key, typed),
-                                _ if plant && key == MODEL => {
-                                    tb.row(t("3D Model"), |ui, l| crate::plant_pick::model_combo(ui, "type", l, typed));
+        let r = Modal::new(UiId::unique("family-type-properties"), t("Type Properties"))
+            .icon(crate::icons::Icon::TypeProperties)
+            .width(crate::typeprops::WIDTH)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    asked = typeprops::head(ui, "family-type", &d.family, &names, &d.name, &mut d.naming, true, true);
+                    let below = typeprops::foot_height(ui, d.error.is_some());
+                    // Each parameter under its group: its own, else the one its kind goes under.
+                    let groups = Under::listed(d.fields.iter().map(|f| f.4.clone()));
+                    // A plant type's look is picked from lists with pictures, and its line style from the project's.
+                    let plant = model.families.get(&d.family).is_some_and(bimcraft_core::plants::generic::draws);
+                    let by_category = t("<By Category>").to_string();
+                    let styles: Vec<String> = std::iter::once(by_category.clone()).chain(model.line_styles.keys().cloned()).collect();
+                    typeprops::table(ui, "family-type", below, |tb| {
+                        for g in groups {
+                            tb.group(g.label());
+                            for (key, kind, typed, computed, _, original) in d.fields.iter_mut().filter(|f| f.4 == g) {
+                                use bimcraft_core::plants::generic::{MODEL, PLAN_LINE_STYLE, PLAN_SYMBOL};
+                                match kind {
+                                    // What a formula works out, shown as Revit greys it.
+                                    Holds::FamilyType if *computed => tb.shown(key, &choice_said(&crate::editor::text_choice(typed))),
+                                    _ if *computed => tb.shown(key, typed),
+                                    _ if plant && key == MODEL => {
+                                        tb.row(t("3D Model"), |ui, l| crate::plant_pick::model_combo(ui, "type", l, typed));
+                                    }
+                                    _ if plant && key == PLAN_SYMBOL => {
+                                        tb.row(key, |ui, l| crate::plant_pick::symbol_combo(ui, "type", l, typed));
+                                    }
+                                    _ if plant && key == PLAN_LINE_STYLE => {
+                                        let mut shown = if typed.trim().is_empty() { by_category.clone() } else { typed.clone() };
+                                        tb.pick(key, &mut shown, &styles);
+                                        *typed = if shown == by_category { String::new() } else { shown };
+                                    }
+                                    Holds::YesNo => {
+                                        let mut on = typed == "1";
+                                        tb.check(key, &mut on);
+                                        *typed = (if on { "1" } else { "0" }).to_string();
+                                    }
+                                    Holds::Material => tb.pick(key, typed, &materials),
+                                    Holds::Length => {
+                                        let changed = tb.text_changed(key, typed, if d.show_units { model.units.name() } else { "" }, "");
+                                        if let Some(original) = original {
+                                            original.edited |= changed;
+                                        }
+                                    }
+                                    Holds::Angle => tb.text(key, typed, if d.show_units { "°" } else { "" }),
+                                    Holds::Area => tb.text(key, typed, if d.show_units { model.units.area(0.0).1 } else { "" }),
+                                    Holds::Volume => tb.text(key, typed, if d.show_units { model.units.volume(0.0).1 } else { "" }),
+                                    Holds::FamilyType => {
+                                        let choices = model
+                                            .families
+                                            .get(&d.family)
+                                            .and_then(|f| {
+                                                f.parameters.iter().find(|p| p.name == *key).map(|p| f.choices(p.of.unwrap_or_default()))
+                                            })
+                                            .unwrap_or_default();
+                                        tb.choice(key, typed, &choices);
+                                    }
+                                    Holds::Number | Holds::Integer | Holds::Text | Holds::Url => tb.text(key, typed, ""),
                                 }
-                                _ if plant && key == PLAN_SYMBOL => {
-                                    tb.row(key, |ui, l| crate::plant_pick::symbol_combo(ui, "type", l, typed));
+                            }
+                        }
+                        let fmt = Format::of(&model, d.show_units);
+                        type_value_rows(tb, &mut d.project, &fmt);
+                        // A plant type's look as it is drawn, its plan symbol and its 3D model.
+                        let said = |key: &str| d.fields.iter().find(|f| f.0 == key).map(|f| f.2.clone()).unwrap_or_default();
+                        if plant {
+                            let (shape, symbol) =
+                                (said(bimcraft_core::plants::generic::MODEL), said(bimcraft_core::plants::generic::PLAN_SYMBOL));
+                            tb.full(|ui| crate::plant_pick::previews(ui, &shape, &symbol));
+                        }
+                        // A planting type's plant: its values of the database (or those typed for it), and its link.
+                        let family = model.families.get(&d.family);
+                        if let Some(params) = family.and_then(|f| bimcraft_core::plants::params::parameters(&model, f, &d.name)) {
+                            tb.group(t("Plant"));
+                            // The database's values shown, greyed: they change in the Plant Database. The rest are typed.
+                            for p in params.iter().filter(|p| p.key != "plant") {
+                                match d.plant_typed.iter_mut().find(|(k, _, _)| *k == p.key) {
+                                    Some((_, _, typed)) => tb.text(t(p.name), typed, ""),
+                                    None => tb.shown(t(p.name), &plant_value(&p.value)),
                                 }
-                                _ if plant && key == PLAN_LINE_STYLE => {
-                                    let mut shown = if typed.trim().is_empty() { by_category.clone() } else { typed.clone() };
-                                    tb.pick(key, &mut shown, &styles);
-                                    *typed = if shown == by_category { String::new() } else { shown };
-                                }
-                                Holds::YesNo => {
-                                    let mut on = typed == "1";
-                                    tb.check(key, &mut on);
-                                    *typed = (if on { "1" } else { "0" }).to_string();
-                                }
-                                Holds::Material => tb.pick(key, typed, &materials),
-                                Holds::Length => {
-                                    let changed = tb.text_changed(key, typed, if d.show_units { model.units.name() } else { "" }, "");
-                                    if let Some(original) = original {
-                                        original.edited |= changed;
+                            }
+                            let linked = params.first().is_some_and(|p| p.linked);
+                            // A plant type draws one 3D model: where its plant grows as another, that model is offered.
+                            let entry = family.and_then(|f| f.plants.get(&d.name)).and_then(|p| p.plant).and_then(|g| model.plant(g));
+                            let now = said(bimcraft_core::plants::generic::MODEL);
+                            let symbol = said(bimcraft_core::plants::generic::PLAN_SYMBOL);
+                            let other = entry
+                                .filter(|_| plant)
+                                .map(|(e, _)| bimcraft_core::plants::generic::model_of(&e.habit))
+                                .filter(|g| g.name != now || g.symbol != symbol);
+                            tb.full(|ui| {
+                                ui.horizontal(|ui| {
+                                    plant_link = ui
+                                        .button(t("Link Plant…"))
+                                        .on_hover_text(t("Pick a plant in the Plant Database; its values fill these rows"))
+                                        .clicked();
+                                    plant_unlink = ui
+                                        .add_enabled(linked, Button::new(t("Unlink")))
+                                        .on_hover_text(t("The rows empty, to be typed"))
+                                        .clicked();
+                                });
+                                if let Some(g) = other {
+                                    ui.label(RichText::new(tf("This plant grows as a {}.", &[t(g.name)])).color(pal().muted));
+                                    if ui
+                                        .button(tf("Use {}", &[t(g.name)]))
+                                        .on_hover_text(t("Its 3D model and plan symbol; OK or Apply keeps them"))
+                                        .clicked()
+                                    {
+                                        plant_model = Some((g.name, g.symbol));
                                     }
                                 }
-                                Holds::Angle => tb.text(key, typed, if d.show_units { "°" } else { "" }),
-                                Holds::Area => tb.text(key, typed, if d.show_units { model.units.area(0.0).1 } else { "" }),
-                                Holds::Volume => tb.text(key, typed, if d.show_units { model.units.volume(0.0).1 } else { "" }),
-                                Holds::FamilyType => {
-                                    let choices = model
-                                        .families
-                                        .get(&d.family)
-                                        .and_then(|f| {
-                                            f.parameters.iter().find(|p| p.name == *key).map(|p| f.choices(p.of.unwrap_or_default()))
-                                        })
-                                        .unwrap_or_default();
-                                    tb.choice(key, typed, &choices);
-                                }
-                                Holds::Number | Holds::Integer | Holds::Text | Holds::Url => tb.text(key, typed, ""),
-                            }
-                        }
-                    }
-                    let fmt = Format::of(&model, d.show_units);
-                    type_value_rows(tb, &mut d.project, &fmt);
-                    // A plant type's look as it is drawn, its plan symbol and its 3D model.
-                    let said = |key: &str| d.fields.iter().find(|f| f.0 == key).map(|f| f.2.clone()).unwrap_or_default();
-                    if plant {
-                        let (shape, symbol) =
-                            (said(bimcraft_core::plants::generic::MODEL), said(bimcraft_core::plants::generic::PLAN_SYMBOL));
-                        tb.full(|ui| crate::plant_pick::previews(ui, &shape, &symbol));
-                    }
-                    // A planting type's plant: its values of the database (or those typed for it), and its link.
-                    let family = model.families.get(&d.family);
-                    if let Some(params) = family.and_then(|f| bimcraft_core::plants::params::parameters(&model, f, &d.name)) {
-                        tb.group(t("Plant"));
-                        // The database's values shown, greyed: they change in the Plant Database. The rest are typed.
-                        for p in params.iter().filter(|p| p.key != "plant") {
-                            match d.plant_typed.iter_mut().find(|(k, _, _)| *k == p.key) {
-                                Some((_, _, typed)) => tb.text(t(p.name), typed, ""),
-                                None => tb.shown(t(p.name), &plant_value(&p.value)),
-                            }
-                        }
-                        let linked = params.first().is_some_and(|p| p.linked);
-                        // A plant type draws one 3D model: where its plant grows as another, that model is offered.
-                        let entry = family.and_then(|f| f.plants.get(&d.name)).and_then(|p| p.plant).and_then(|g| model.plant(g));
-                        let now = said(bimcraft_core::plants::generic::MODEL);
-                        let symbol = said(bimcraft_core::plants::generic::PLAN_SYMBOL);
-                        let other = entry
-                            .filter(|_| plant)
-                            .map(|(e, _)| bimcraft_core::plants::generic::model_of(&e.habit))
-                            .filter(|g| g.name != now || g.symbol != symbol);
-                        tb.full(|ui| {
-                            ui.horizontal(|ui| {
-                                plant_link = ui
-                                    .button(t("Link Plant…"))
-                                    .on_hover_text(t("Pick a plant in the Plant Database; its values fill these rows"))
-                                    .clicked();
-                                plant_unlink = ui
-                                    .add_enabled(linked, Button::new(t("Unlink")))
-                                    .on_hover_text(t("The rows empty, to be typed"))
-                                    .clicked();
                             });
-                            if let Some(g) = other {
-                                ui.label(RichText::new(tf("This plant grows as a {}.", &[t(g.name)])).color(pal().muted));
-                                if ui
-                                    .button(tf("Use {}", &[t(g.name)]))
-                                    .on_hover_text(t("Its 3D model and plan symbol; OK or Apply keeps them"))
-                                    .clicked()
-                                {
-                                    plant_model = Some((g.name, g.symbol));
-                                }
-                            }
-                        });
-                    }
+                        }
+                    });
+                    typeprops::error(ui, d.error.as_deref());
                 });
-                typeprops::error(ui, d.error.as_deref());
+                crate::popup::footer(ui, |ui| {
+                    (ok, cancel, apply) = typeprops::foot(ui);
+                });
             });
-            crate::popup::footer(ui, |ui| {
-                (ok, cancel, apply) = typeprops::foot(ui);
-            });
-        });
         // The type's plant: picked in the Plant Database, taken off, or placed with the family that draws it.
         if plant_link {
             self.open_plant_database_for(&d.family, &d.name);
@@ -6817,7 +6820,7 @@ impl BimApp {
             return;
         }
         let mut close = false;
-        let r = Modal::new(UiId::unique("snaps"), t("Snaps")).width(380.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("snaps"), t("Snaps")).icon(crate::icons::Icon::Snaps).width(380.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.label(RichText::new(t("Object Snaps")).strong());
@@ -7302,38 +7305,39 @@ impl BimApp {
         let Some(mut d) = self.new_schedule.take() else { return };
         let (mut ok, mut cancel) = (false, false);
         let model = Arc::clone(&self.session.model);
-        let r = Modal::new(UiId::unique("new-schedule"), t("New Schedule")).width(340.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.add_space(6.0);
-                ui.label(t("Category:"));
-                ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
-                    // Multi-Category first, as Revit's list has it; the rest as the window names them.
-                    for cat in std::iter::once(schedule::MULTI).chain(new_schedule_categories()) {
-                        if ui.selectable_label(d.category == Some(cat), lang::category(cat, true)).clicked() {
-                            d.category = Some(cat);
-                            // Named after it, as one of its kind there isn't yet.
-                            let base = tf("{} Schedule", &[&lang::category(cat, false)]);
-                            d.name = std::iter::once(base.clone())
-                                .chain((2..).map(|n| format!("{base} {n}")))
-                                .find(|n| {
-                                    schedule::builtin(Some(n), None).is_none()
-                                        && !model.elements.keys().any(|id| model.view_name(*id) == Some(n.as_str()))
-                                })
-                                .unwrap_or(base);
+        let r =
+            Modal::new(UiId::unique("new-schedule"), t("New Schedule")).icon(crate::icons::Icon::Schedule).width(340.0).show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.add_space(6.0);
+                    ui.label(t("Category:"));
+                    ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                        // Multi-Category first, as Revit's list has it; the rest as the window names them.
+                        for cat in std::iter::once(schedule::MULTI).chain(new_schedule_categories()) {
+                            if ui.selectable_label(d.category == Some(cat), lang::category(cat, true)).clicked() {
+                                d.category = Some(cat);
+                                // Named after it, as one of its kind there isn't yet.
+                                let base = tf("{} Schedule", &[&lang::category(cat, false)]);
+                                d.name = std::iter::once(base.clone())
+                                    .chain((2..).map(|n| format!("{base} {n}")))
+                                    .find(|n| {
+                                        schedule::builtin(Some(n), None).is_none()
+                                            && !model.elements.keys().any(|id| model.view_name(*id) == Some(n.as_str()))
+                                    })
+                                    .unwrap_or(base);
+                            }
                         }
-                    }
+                    });
+                    ui.add_space(6.0);
+                    let l = ui.label(t("Name:"));
+                    ui.add(TextEdit::singleline(&mut d.name).desired_width(300.0)).labelled_by(l.id);
                 });
-                ui.add_space(6.0);
-                let l = ui.label(t("Name:"));
-                ui.add(TextEdit::singleline(&mut d.name).desired_width(300.0)).labelled_by(l.id);
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    cancel = ui.button(t("Cancel")).clicked();
-                    ok = ui.add_enabled(d.category.is_some() && !d.name.trim().is_empty(), Button::new(t("OK"))).clicked();
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        cancel = ui.button(t("Cancel")).clicked();
+                        ok = ui.add_enabled(d.category.is_some() && !d.name.trim().is_empty(), crate::popup::primary(t("OK"))).clicked();
+                    });
                 });
             });
-        });
         if ok && let Some(cat) = d.category {
             let name = d.name.trim().to_string();
             if let Some(made) = self.run("schedule", json!({"name": name, "category": cat})) {
@@ -7378,7 +7382,7 @@ impl BimApp {
         let key = made.unwrap_or(0);
         let mut change: Option<Value> = None;
         let mut close = false;
-        let r = Modal::new(UiId::unique("schedule-properties"), tf("Schedule Properties: {}", &[&sc.name])).width(660.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("schedule-properties"), tf("Schedule Properties: {}", &[&sc.name])).icon(crate::icons::Icon::Schedule).width(660.0).show(ctx, |ui| {
             ui.add_space(6.0);
             // The tabs sit above the one scrolling body: they stay fixed and clickable whatever the tab or its scroll.
             ui.horizontal(|ui| {
@@ -7540,7 +7544,9 @@ impl BimApp {
                                 ui.end_row();
                             });
                             ui.horizontal(|ui| {
-                                add = ui.add_enabled(!name.trim().is_empty() && !formula.trim().is_empty(), Button::new(t("OK"))).clicked();
+                                add = ui
+                                    .add_enabled(!name.trim().is_empty() && !formula.trim().is_empty(), crate::popup::primary(t("OK")))
+                                    .clicked();
                                 drop = ui.button(t("Cancel")).clicked();
                             });
                         }

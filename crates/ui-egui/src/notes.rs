@@ -601,42 +601,46 @@ impl BimApp {
         let fonts = text::families();
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
         let mut duplicate = false;
-        let r = Modal::new(UiId::unique("text-type-properties"), t("Type Properties")).width(crate::typeprops::WIDTH).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                if locked {
-                    ui.label(egui::RichText::new(t("Built-in — read-only")).strong());
-                    ui.label(t("The built-in standard owns this type: make your own copy of the standard to change it."));
-                }
-                asked = typeprops::head(
-                    ui,
-                    "text-type",
-                    &tf("System Family: {}", &[t("Text")]),
-                    &names,
-                    &d.name,
-                    &mut d.naming,
-                    !locked,
-                    !locked,
-                );
-                let below = typeprops::foot_height(ui, d.error.is_some());
-                ui.add_enabled_ui(!locked, |ui| {
-                    typeprops::table(ui, "text-type", below, |tb| {
-                        crate::textformat::text_format_controls(tb, &mut d.t, &fonts, &mut d.find);
+        let r = Modal::new(UiId::unique("text-type-properties"), t("Type Properties"))
+            .icon(crate::icons::Icon::TypeProperties)
+            .width(crate::typeprops::WIDTH)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    if locked {
+                        ui.label(egui::RichText::new(t("Built-in — read-only")).strong());
+                        ui.label(t("The built-in standard owns this type: make your own copy of the standard to change it."));
+                    }
+                    asked = typeprops::head(
+                        ui,
+                        "text-type",
+                        &tf("System Family: {}", &[t("Text")]),
+                        &names,
+                        &d.name,
+                        &mut d.naming,
+                        !locked,
+                        !locked,
+                    );
+                    let below = typeprops::foot_height(ui, d.error.is_some());
+                    ui.add_enabled_ui(!locked, |ui| {
+                        typeprops::table(ui, "text-type", below, |tb| {
+                            crate::textformat::text_format_controls(tb, &mut d.t, &fonts, &mut d.find);
+                        });
                     });
+                    typeprops::error(ui, d.error.as_deref());
                 });
-                typeprops::error(ui, d.error.as_deref());
+                crate::popup::footer(ui, |ui| {
+                    if locked {
+                        duplicate = ui.button(t("Duplicate Standard…")).clicked();
+                    }
+                    (ok, cancel, apply) = typeprops::foot(ui);
+                });
             });
-            crate::popup::footer(ui, |ui| {
-                if locked {
-                    duplicate = ui.button(t("Duplicate Standard…")).clicked();
-                }
-                (ok, cancel, apply) = typeprops::foot(ui);
-            });
-        });
+        let close = cancel || r.should_close();
         if let Some((doc, symbols)) = family {
-            if !(cancel || r.should_close()) {
+            if !close {
                 self.family_text_type(&mut d, doc, &symbols, asked, ok, apply);
             }
-            let open = !(cancel || r.should_close() || (ok && d.error.is_none()));
+            let open = !(close || (ok && d.error.is_none()));
             if let Some(ed) = self.family_of_mut(doc) {
                 ed.text_type_open = open;
             }
@@ -645,7 +649,7 @@ impl BimApp {
             }
             return;
         }
-        if cancel || r.should_close() {
+        if close {
             return;
         }
         if duplicate {

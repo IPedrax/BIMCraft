@@ -12,8 +12,8 @@ fn three_d(script: &str) -> Harness<'static, BimApp> {
 
 #[test]
 fn the_finish_of_a_sketch_is_green_and_its_cancel_red_in_every_theme() {
-    use crate::style::{AMOLED, DARK, DRACULA, LIGHT, MIDNIGHT};
-    for p in [LIGHT, DARK, DRACULA, MIDNIGHT, AMOLED] {
+    use crate::style::{AMOLED, DARK, DRACULA, DTG_DARK, DTG_LIGHT, LIGHT, MIDNIGHT};
+    for p in [LIGHT, DARK, DTG_LIGHT, DTG_DARK, DRACULA, MIDNIGHT, AMOLED] {
         let (green, red) = (p.context, p.error);
         assert!(green.g() > green.r() && green.g() > green.b(), "{green:?}");
         assert!(red.r() > red.g() && red.r() > red.b(), "{red:?}");

@@ -198,7 +198,11 @@ pub fn fascia(bits: u32) -> bool {
 
 /// Of a piece packed as `bits`: the subcategory of the insulation it is, if it is one.
 pub fn insulation(bits: u32) -> Option<&'static str> {
-    (bits & (SET | crate::phasing::openings::INFILL | INSULATION) == INSULATION).then_some(if bits & DUCT != 0 { "ductinsulation" } else { "pipeinsulation" })
+    (bits & (SET | crate::phasing::openings::INFILL | INSULATION) == INSULATION).then_some(if bits & DUCT != 0 {
+        "ductinsulation"
+    } else {
+        "pipeinsulation"
+    })
 }
 
 /// A wall's layer: the function it has, one more than its place in [`crate::model::Function::ALL`], in these bits. Walls >

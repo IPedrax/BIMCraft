@@ -219,7 +219,7 @@ fn styles_tab(ui: &mut Ui, d: &mut LineStylesDialog, below: f32) {
     ui.add_space(4.0);
     let names: Vec<(usize, String)> = d.live().map(|(i, p)| (i, p.name.clone())).collect();
     let mut delete = None;
-    ScrollArea::vertical().max_height(dialog_room(ui, below + dialog_row(ui))).show(ui, |ui| {
+    ScrollArea::vertical().auto_shrink([false, true]).max_height(dialog_room(ui, below + dialog_row(ui))).show(ui, |ui| {
         Grid::new("line-styles").striped(true).num_columns(6).show(ui, |ui| {
             for h in ["Name", msg!("Line Weight"), msg!("Colour"), "Pattern", msg!("End Cap"), ""] {
                 ui.label(RichText::new(t(h)).strong());
@@ -278,26 +278,30 @@ fn patterns_tab(ui: &mut Ui, d: &mut LineStylesDialog, drawn: &Result<LinePatter
     ui.label(t("Graphic segments in mm on paper, repeating along the centerline."));
     ui.add_space(4.0);
     let mut delete = None;
-    ScrollArea::vertical().id_salt("line-patterns-rows").max_height(dialog_room(ui, below + dialog_row(ui))).show(ui, |ui| {
-        Grid::new("line-patterns").striped(true).num_columns(4).show(ui, |ui| {
-            for h in ["Name", "Sample", "", ""] {
-                ui.label(RichText::new(t(h)).strong());
-            }
-            ui.end_row();
-            for (i, p) in d.patterns.iter_mut().enumerate().filter(|(i, _)| !d.gone[*i]) {
-                let who = p.name.clone();
-                name_field(ui, &mut p.name, tf("{}: Name", &[&who]));
-                sample(ui, &p.segments, 160.0, 6.0);
-                if named_button(ui, t("Edit"), tf("{}: Edit", &[&who])) {
-                    d.creator = Some(creator::PatternEditor::new(Some(i), p.name.clone(), p.segments.clone()));
-                }
-                if named_button(ui, t("Delete"), tf("{}: Delete", &[&who])) {
-                    delete = Some(i);
+    ScrollArea::vertical()
+        .auto_shrink([false, true])
+        .id_salt("line-patterns-rows")
+        .max_height(dialog_room(ui, below + dialog_row(ui)))
+        .show(ui, |ui| {
+            Grid::new("line-patterns").striped(true).num_columns(4).show(ui, |ui| {
+                for h in ["Name", "Sample", "", ""] {
+                    ui.label(RichText::new(t(h)).strong());
                 }
                 ui.end_row();
-            }
+                for (i, p) in d.patterns.iter_mut().enumerate().filter(|(i, _)| !d.gone[*i]) {
+                    let who = p.name.clone();
+                    name_field(ui, &mut p.name, tf("{}: Name", &[&who]));
+                    sample(ui, &p.segments, 160.0, 6.0);
+                    if named_button(ui, t("Edit"), tf("{}: Edit", &[&who])) {
+                        d.creator = Some(creator::PatternEditor::new(Some(i), p.name.clone(), p.segments.clone()));
+                    }
+                    if named_button(ui, t("Delete"), tf("{}: Delete", &[&who])) {
+                        delete = Some(i);
+                    }
+                    ui.end_row();
+                }
+            });
         });
-    });
     if let Some(i) = delete {
         d.gone[i] = true;
         for s in d.styles.iter_mut().filter(|s| s.pattern == Some(i)) {
@@ -377,40 +381,44 @@ impl BimApp {
             Some(_) => Err(t("The lines are picked in a project's plan: make the pattern there.").to_string()),
             None => bimcraft_core::lines::make::from_drawn(&self.session.model, &self.selection),
         };
-        let r = Modal::new(UiId::unique("line-styles"), t("Line Styles")).width(740.0).min_height(520.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                if editing {
-                    ui.disable();
-                }
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    for (i, tab) in TABS.iter().enumerate() {
-                        if ui.selectable_label(d.tab == i, t(tab)).clicked() {
-                            d.tab = i;
+        let r = Modal::new(UiId::unique("line-styles"), t("Line Styles"))
+            .icon(crate::icons::Icon::LinePatterns)
+            .width(740.0)
+            .min_height(520.0)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    if editing {
+                        ui.disable();
+                    }
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        for (i, tab) in TABS.iter().enumerate() {
+                            if ui.selectable_label(d.tab == i, t(tab)).clicked() {
+                                d.tab = i;
+                            }
                         }
+                    });
+                    ui.separator();
+                    // Under the tab: the error, then OK, Cancel and Apply. What the window has left over them is the tab's, so that on a
+                    // small one the buttons stay in reach and the rows scroll.
+                    let below = d.error.as_ref().map_or(0.0, |_| ERROR_HEIGHT + 6.0) + 8.0 + dialog_row(ui);
+                    if d.tab == 0 {
+                        styles_tab(ui, &mut d, below);
+                    } else {
+                        patterns_tab(ui, &mut d, &drawn, below);
+                    }
+                    if let Some(error) = &d.error {
+                        boxed_text(ui, "line-styles-error", pal().error, error, ERROR_HEIGHT);
                     }
                 });
-                ui.separator();
-                // Under the tab: the error, then OK, Cancel and Apply. What the window has left over them is the tab's, so that on a
-                // small one the buttons stay in reach and the rows scroll.
-                let below = d.error.as_ref().map_or(0.0, |_| ERROR_HEIGHT + 6.0) + 8.0 + dialog_row(ui);
-                if d.tab == 0 {
-                    styles_tab(ui, &mut d, below);
-                } else {
-                    patterns_tab(ui, &mut d, &drawn, below);
-                }
-                if let Some(error) = &d.error {
-                    boxed_text(ui, "line-styles-error", pal().error, error, ERROR_HEIGHT);
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    apply = ui.button(t("Apply")).clicked();
-                    cancel = ui.button(t("Cancel")).clicked();
-                    ok = ui.button(t("OK")).clicked();
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        apply = ui.button(t("Apply")).clicked();
+                        cancel = ui.button(t("Cancel")).clicked();
+                        ok = ui.add(crate::popup::primary(t("OK"))).clicked();
+                    });
                 });
             });
-        });
         // Settle the child modal's measured size before the next pointer event uses its widget positions.
         if !editing && d.creator.is_some() {
             ctx.request_repaint();

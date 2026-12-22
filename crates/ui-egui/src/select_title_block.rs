@@ -89,10 +89,10 @@ impl BimApp {
         let all = listed(&self.session.model);
         let (mut ok, mut cancel, mut load) = (false, false, false);
         let title = if d.sheet.is_some() { t("Title Block") } else { t("New Sheet") };
-        let r = Modal::new(UiId::unique("select-title-block"), title).width(420.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("select-title-block"), title).icon(crate::icons::Icon::Sheet).width(420.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(RichText::new(t("Select a sheet type:")).strong());
-                ScrollArea::vertical().id_salt("title-block-choices").max_height(260.0).show(ui, |ui| {
+                ScrollArea::vertical().auto_shrink([false, true]).id_salt("title-block-choices").max_height(260.0).show(ui, |ui| {
                     for (pick, shown) in &all {
                         if ui.selectable_label(d.picked.as_ref() == Some(pick), shown).clicked() {
                             d.picked = Some(pick.clone());
@@ -106,7 +106,7 @@ impl BimApp {
             });
             crate::popup::footer(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ok = ui.button(t("OK")).clicked();
+                    ok = ui.add(crate::popup::primary(t("OK"))).clicked();
                     cancel = ui.button(t("Cancel")).clicked();
                 });
             });

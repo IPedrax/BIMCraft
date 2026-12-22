@@ -7579,9 +7579,9 @@ msgstr ""
 msgid "Cripple Stud"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:662
+#: crates/ui-egui/src/properties.rs:557
 msgid "Crop Region Visible"
-msgstr ""
+msgstr "Oblast oříznutí viditelná"
 
 #: crates/core/src/commands.rs:2868
 #: crates/ui-egui/src/lib.rs:7361
@@ -38817,6 +38817,38 @@ msgstr ""
 
 #: crates/ui-egui/src/reinforce.rs:549
 msgid "dg (mm)"
+msgstr ""
+
+#: crates/ui-egui/src/materials.rs:406
+msgid "Material library"
+msgstr ""
+
+#: crates/ui-egui/src/materials.rs:569
+msgid "Material properties"
+msgstr ""
+
+#: crates/ui-egui/src/editor/types_dialog.rs:798
+msgid "Move the parameter down in its group"
+msgstr ""
+
+#: crates/ui-egui/src/editor/types_dialog.rs:795
+msgid "Move the parameter up in its group"
+msgstr ""
+
+#: crates/ui-egui/src/editor/types_dialog.rs:272
+msgid "No preview yet"
+msgstr ""
+
+#: crates/ui-egui/src/materials.rs:455
+msgid "Project materials"
+msgstr ""
+
+#: crates/ui-egui/src/editor/types_dialog.rs:252
+msgid "Type preview"
+msgstr ""
+
+#: crates/ui-egui/src/editor/types_dialog.rs:338
+msgid "{} parameters"
 msgstr ""
 
 #: crates/ui-egui/src/standards.rs:138

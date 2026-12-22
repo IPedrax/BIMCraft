@@ -421,7 +421,7 @@ fn families(ui: &mut Ui, d: &mut FillPatternsDialog, room: f32) {
     let mut delete = None;
     // The heading above, the row of buttons and the gap below are not the rows' room.
     let rows = (room - 2.0 * dialog_row(ui) - 6.0 - EDITOR_GAP).max(60.0);
-    ScrollArea::vertical().id_salt("pattern-families-rows").max_height(rows).show(ui, |ui| {
+    ScrollArea::vertical().auto_shrink([false, true]).id_salt("pattern-families-rows").max_height(rows).show(ui, |ui| {
         Grid::new("pattern-families").striped(true).num_columns(6).show(ui, |ui| {
             for h in ["", "Angle", msg!("X"), msg!("Y"), msg!("Spacing"), ""] {
                 ui.label(RichText::new(t(h)).strong());
@@ -456,7 +456,7 @@ fn families(ui: &mut Ui, d: &mut FillPatternsDialog, room: f32) {
         if ui.button(t("Add Line")).clicked() && r.pattern.lines.len() < fills::MAX_FAMILIES {
             r.pattern.lines.push(HatchLine::simple(0.0, if r.pattern.target == Target::Model { 100.0 } else { 2.0 }));
         }
-        done = ui.button(t("Done")).clicked();
+        done = ui.add(crate::popup::primary(t("Done"))).clicked();
     });
     // Apart from New Pattern and the files' buttons under it.
     ui.add_space(EDITOR_GAP);
@@ -578,7 +578,7 @@ fn patterns_tab(ui: &mut Ui, d: &mut FillPatternsDialog, below: f32) -> Option<F
         + 2.0 * ui.spacing().button_padding.x;
     let room = dialog_room(ui, below + dialog_row(ui));
     let editor = if d.editing.is_some() { room / 2.0 } else { 0.0 };
-    ScrollArea::vertical().max_height(room - editor).show(ui, |ui| {
+    ScrollArea::vertical().auto_shrink([false, true]).max_height(room - editor).show(ui, |ui| {
         Grid::new("fill-patterns").striped(true).num_columns(8).show(ui, |ui| {
             for h in ["Name", "Type", msg!("Sample"), "", ""] {
                 ui.label(RichText::new(t(h)).strong());
@@ -754,6 +754,7 @@ impl BimApp {
         let width = if editing && d.tab == 0 && d.made.is_none() { typeprops::WIDTH } else { WIDTH };
         let units = self.session.model.units;
         let r = Modal::new(UiId::unique("fill-patterns"), t(if editing { "Type Properties" } else { msg!("Fill Patterns") }))
+            .icon(if editing { crate::icons::Icon::TypeProperties } else { crate::icons::Icon::FillPatterns })
             .width(width)
             // Tall even with few patterns, so the New Pattern list opens inside it and doesn't grow its window.
             .min_height(if editing && d.tab == 0 { 0.0 } else { MIN_HEIGHT })

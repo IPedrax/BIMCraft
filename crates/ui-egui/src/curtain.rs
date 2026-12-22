@@ -1137,99 +1137,103 @@ impl BimApp {
         let Some(mut d) = self.curtain_editor.take() else { return };
         let model = Arc::clone(&self.session.model);
         let (mut ok, mut cancel, mut apply) = (false, false, false);
-        let r = Modal::new(UiId::unique("curtain-pattern"), t("Edit Pattern")).width(860.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.horizontal_top(|ui| {
-                    ui.vertical(|ui| {
-                        ui.set_width(330.0);
-                        ui.strong(t("Vertical Grid"));
-                        let (typed, offsets, dir) = (&mut d.columns, &mut d.column_offsets, &mut d.l.columns);
-                        let (add, remove) = CurtainEditor::way(ui, true, dir, typed, offsets, model.units);
-                        if add {
-                            d.add_column();
-                        }
-                        if remove {
-                            d.remove_column();
-                        }
-                        ui.separator();
-                        ui.strong(t("Horizontal Grid"));
-                        let (typed, offsets, dir) = (&mut d.rows, &mut d.row_offsets, &mut d.l.rows);
-                        let (add, remove) = CurtainEditor::way(ui, false, dir, typed, offsets, model.units);
-                        if add {
-                            d.add_row();
-                        }
-                        if remove {
-                            d.remove_row();
-                        }
-                        ui.separator();
-                        ui.strong(t("Borders"));
-                        d.borders(ui, &model);
-                        ui.separator();
-                        choice(
-                            ui,
-                            t("Of One Size, Runs Through"),
-                            &mut d.l.continuous,
-                            &[(Continuous::Vertical, msg!("Vertical Mullions")), (Continuous::Horizontal, msg!("Horizontal Mullions"))],
-                        );
-                        ui.checkbox(&mut d.l.anchor_rows, t("Restart pattern at levels crossing"));
-                        ui.horizontal(|ui| {
-                            let name = ui.add_sized(vec2(130.0, 20.0), egui::Label::new(t("Smallest Panel")));
-                            ui.add(TextEdit::singleline(&mut d.smallest).desired_width(90.0)).labelled_by(name.id);
-                            ui.label(model.units.name());
+        let r =
+            Modal::new(UiId::unique("curtain-pattern"), t("Edit Pattern")).icon(crate::icons::Icon::Grid).width(860.0).show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.horizontal_top(|ui| {
+                        ui.vertical(|ui| {
+                            ui.set_width(330.0);
+                            ui.strong(t("Vertical Grid"));
+                            let (typed, offsets, dir) = (&mut d.columns, &mut d.column_offsets, &mut d.l.columns);
+                            let (add, remove) = CurtainEditor::way(ui, true, dir, typed, offsets, model.units);
+                            if add {
+                                d.add_column();
+                            }
+                            if remove {
+                                d.remove_column();
+                            }
+                            ui.separator();
+                            ui.strong(t("Horizontal Grid"));
+                            let (typed, offsets, dir) = (&mut d.rows, &mut d.row_offsets, &mut d.l.rows);
+                            let (add, remove) = CurtainEditor::way(ui, false, dir, typed, offsets, model.units);
+                            if add {
+                                d.add_row();
+                            }
+                            if remove {
+                                d.remove_row();
+                            }
+                            ui.separator();
+                            ui.strong(t("Borders"));
+                            d.borders(ui, &model);
+                            ui.separator();
+                            choice(
+                                ui,
+                                t("Of One Size, Runs Through"),
+                                &mut d.l.continuous,
+                                &[(Continuous::Vertical, msg!("Vertical Mullions")), (Continuous::Horizontal, msg!("Horizontal Mullions"))],
+                            );
+                            ui.checkbox(&mut d.l.anchor_rows, t("Restart pattern at levels crossing"));
+                            ui.horizontal(|ui| {
+                                let name = ui.add_sized(vec2(130.0, 20.0), egui::Label::new(t("Smallest Panel")));
+                                ui.add(TextEdit::singleline(&mut d.smallest).desired_width(90.0)).labelled_by(name.id);
+                                ui.label(model.units.name());
+                            });
+                            // Turned: square modules at 45° are diamonds.
+                            ui.horizontal(|ui| {
+                                let name = ui.add_sized(vec2(130.0, 20.0), egui::Label::new(t("Pattern Angle")));
+                                ui.add(TextEdit::singleline(&mut d.angle).desired_width(90.0)).labelled_by(name.id);
+                                ui.label("°");
+                            });
                         });
-                        // Turned: square modules at 45° are diamonds.
-                        ui.horizontal(|ui| {
-                            let name = ui.add_sized(vec2(130.0, 20.0), egui::Label::new(t("Pattern Angle")));
-                            ui.add(TextEdit::singleline(&mut d.angle).desired_width(90.0)).labelled_by(name.id);
-                            ui.label("°");
-                        });
-                    });
-                    ui.vertical(|ui| {
-                        // What's typed shows as it's typed; what isn't a length yet waits, and OK says so.
-                        let _ = d.read(model.units);
-                        d.preview(ui, &model);
-                        let module = |w: &Direction| model.length(w.segments.iter().sum());
-                        let thick = curtain::envelope(&model, &d.l).map_or(0.0, |(a, b)| a + b);
-                        ui.label(tf("Module {} x {}, thickness {}", &[&module(&d.l.columns), &module(&d.l.rows), &model.length(thick)]));
-                        ui.separator();
-                        // The type's typical panel: every panel now, and every cell a stretched or edited wall makes later.
-                        let as_pattern = t("As Pattern").to_string();
-                        let options: Vec<String> = std::iter::once(as_pattern.clone())
-                            .chain(model.type_names("curtainpanel").into_iter().map(String::from))
-                            .collect();
-                        let first = d.l.panels.iter().flatten().next().cloned();
-                        let same = first.is_some() && d.l.panels.iter().flatten().all(|c| Some(c) == first.as_ref());
-                        let now =
-                            d.l.default_panel
-                                .clone()
-                                .or_else(|| if same { first.flatten() } else { None })
-                                .unwrap_or_else(|| as_pattern.clone());
-                        if let Some(name) = row(ui, t("Typical Panel"), &now, &options) {
-                            if name == as_pattern {
-                                d.l.default_panel = None;
-                            } else {
-                                d.l.default_panel = Some(name.clone());
-                                for row in &mut d.l.panels {
-                                    for cell in row {
-                                        *cell = Some(name.clone());
+                        ui.vertical(|ui| {
+                            // What's typed shows as it's typed; what isn't a length yet waits, and OK says so.
+                            let _ = d.read(model.units);
+                            d.preview(ui, &model);
+                            let module = |w: &Direction| model.length(w.segments.iter().sum());
+                            let thick = curtain::envelope(&model, &d.l).map_or(0.0, |(a, b)| a + b);
+                            ui.label(tf(
+                                "Module {} x {}, thickness {}",
+                                &[&module(&d.l.columns), &module(&d.l.rows), &model.length(thick)],
+                            ));
+                            ui.separator();
+                            // The type's typical panel: every panel now, and every cell a stretched or edited wall makes later.
+                            let as_pattern = t("As Pattern").to_string();
+                            let options: Vec<String> = std::iter::once(as_pattern.clone())
+                                .chain(model.type_names("curtainpanel").into_iter().map(String::from))
+                                .collect();
+                            let first = d.l.panels.iter().flatten().next().cloned();
+                            let same = first.is_some() && d.l.panels.iter().flatten().all(|c| Some(c) == first.as_ref());
+                            let now =
+                                d.l.default_panel
+                                    .clone()
+                                    .or_else(|| if same { first.flatten() } else { None })
+                                    .unwrap_or_else(|| as_pattern.clone());
+                            if let Some(name) = row(ui, t("Typical Panel"), &now, &options) {
+                                if name == as_pattern {
+                                    d.l.default_panel = None;
+                                } else {
+                                    d.l.default_panel = Some(name.clone());
+                                    for row in &mut d.l.panels {
+                                        for cell in row {
+                                            *cell = Some(name.clone());
+                                        }
                                     }
                                 }
                             }
-                        }
-                        ui.label(t("Opening and Wall are set on one panel in the model: Tab to the panel, then use Properties."));
-                        if d.selected.is_empty() {
-                            ui.label(t("Click a panel or a mullion to set its type; Shift adds to the selection."));
-                        } else {
-                            d.picked(ui, &model);
-                        }
+                            ui.label(t("Opening and Wall are set on one panel in the model: Tab to the panel, then use Properties."));
+                            if d.selected.is_empty() {
+                                ui.label(t("Click a panel or a mullion to set its type; Shift adds to the selection."));
+                            } else {
+                                d.picked(ui, &model);
+                            }
+                        });
                     });
+                    typeprops::error(ui, d.error.as_deref());
                 });
-                typeprops::error(ui, d.error.as_deref());
+                crate::popup::footer(ui, |ui| {
+                    (ok, cancel, apply) = typeprops::foot(ui);
+                });
             });
-            crate::popup::footer(ui, |ui| {
-                (ok, cancel, apply) = typeprops::foot(ui);
-            });
-        });
         if ok || apply {
             let done = match d.read(model.units) {
                 Ok(()) => {
@@ -1277,17 +1281,18 @@ impl BimApp {
             return;
         }
         let (mut remove, mut myself) = (false, false);
-        let r = Modal::new(UiId::unique("curtain-malformed"), t("Curtain Wall")).width(460.0).show(ctx, |ui| {
-            ui.add(egui::Label::new(t(curtain::MALFORMED)).wrap());
-            if self.curtain_asking.len() > 1 {
-                ui.label(tf("{} walls", &[&self.curtain_asking.len().to_string()]));
-            }
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                remove = ui.button(t("Remove last interior grid")).clicked();
-                myself = ui.button(t("I will fix it myself")).clicked();
+        let r =
+            Modal::new(UiId::unique("curtain-malformed"), t("Curtain Wall")).icon(crate::icons::Icon::Grid).width(460.0).show(ctx, |ui| {
+                ui.add(egui::Label::new(t(curtain::MALFORMED)).wrap());
+                if self.curtain_asking.len() > 1 {
+                    ui.label(tf("{} walls", &[&self.curtain_asking.len().to_string()]));
+                }
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    remove = ui.button(t("Remove last interior grid")).clicked();
+                    myself = ui.button(t("I will fix it myself")).clicked();
+                });
             });
-        });
         if remove {
             let m = Arc::clone(&self.session.model);
             let params: Vec<serde_json::Value> = self

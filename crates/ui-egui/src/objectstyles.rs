@@ -174,7 +174,7 @@ impl BimApp {
         let Some(mut d) = self.object_styles_dialog.take() else { return };
         let (mut ok, mut apply, mut cancel, mut duplicate) = (false, false, false, false);
         let width = if d.family.is_some() { 820.0 } else { 760.0 };
-        let r = Modal::new(UiId::unique("object-styles"), t("Object Styles")).width(width).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("object-styles"), t("Object Styles")).icon(crate::icons::Icon::ObjectStyles).width(width).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.label(t(
@@ -194,7 +194,7 @@ impl BimApp {
                 }
                 ui.add_space(4.0);
                 let mut delete = None;
-                ScrollArea::vertical().max_height(520.0).show(ui, |ui| {
+                ScrollArea::vertical().auto_shrink([false, true]).max_height(520.0).show(ui, |ui| {
                     Grid::new("object-styles").striped(true).num_columns(6).show(ui, |ui| {
                         for head in ["Category", "Projection", "Cut", "Colour", "Line Pattern"] {
                             ui.label(RichText::new(t(head)).strong());
@@ -237,9 +237,9 @@ impl BimApp {
                             cancel = ui.button(t("Cancel")).clicked();
                             duplicate = ui.button(t("Duplicate…")).clicked();
                         } else {
-                            apply = ui.button(t("Apply")).clicked();
-                            cancel = ui.button(t("Cancel")).clicked();
-                            ok = ui.button(t("OK")).clicked();
+                        apply = ui.button(t("Apply")).clicked();
+                        cancel = ui.button(t("Cancel")).clicked();
+                            ok = ui.add(crate::popup::primary(t("OK"))).clicked();
                         }
                     });
                 });

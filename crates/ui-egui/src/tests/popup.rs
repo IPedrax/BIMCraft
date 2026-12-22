@@ -18,11 +18,11 @@ fn close(h: &mut Harness<BimApp>, id: &str) {
     // The right-most button in the corner: a ribbon tab behind the dialog may reach into it too.
     let button = h
         .get_all_by_role(Role::Button)
-        .filter(|n| r.contains_rect(n.rect()) && n.rect().center().x > r.right() - 45.0 && n.rect().center().y < r.top() + 45.0)
+        .filter(|n| r.contains_rect(n.rect()) && n.rect().center().x > r.right() - 70.0 && n.rect().center().y < r.top() + 70.0)
         .max_by(|a, b| a.rect().right().total_cmp(&b.rect().right()))
         .expect("corner close button");
-    assert!(button.rect().center().x > r.right() - 45.0);
-    assert!(button.rect().center().y < r.top() + 45.0);
+    assert!(button.rect().center().x > r.right() - 70.0);
+    assert!(button.rect().center().y < r.top() + 70.0);
     button.click();
     h.run();
 }
@@ -52,7 +52,7 @@ fn popup_title_bar_moves_vg_and_its_actions_stay_at_the_bottom_on_every_tab() {
 
 #[test]
 fn popup_corner_close_discards_type_and_nested_vg_drafts() {
-    let mut h = app(BOX);
+    let mut h = app_tall(BOX);
     let model = h.state().session.model.to_json().unwrap();
     let wall = ids(&h, "wall")[0];
     h.state_mut().selection = vec![wall];

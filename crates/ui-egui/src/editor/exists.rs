@@ -480,24 +480,25 @@ impl BimApp {
             }
         };
         let (mut chosen, mut cancel) = (None, false);
-        let r = Modal::new(UiId::unique("family-already-exists"), title).width(520.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(text.as_str());
-                ui.add_space(10.0);
-                for (i, label) in choices.iter().enumerate() {
-                    let size = vec2(ui.available_width(), 32.0);
-                    if ui.add_sized(size, egui::Button::new(RichText::new(t(label)).strong())).clicked() {
-                        chosen = Some(i);
+        let r =
+            Modal::new(UiId::unique("family-already-exists"), title).icon(crate::icons::Icon::FamilyEditor).width(520.0).show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(text.as_str());
+                    ui.add_space(10.0);
+                    for (i, label) in choices.iter().enumerate() {
+                        let size = vec2(ui.available_width(), 32.0);
+                        if ui.add_sized(size, egui::Button::new(RichText::new(t(label)).strong())).clicked() {
+                            chosen = Some(i);
+                        }
+                        ui.add_space(4.0);
                     }
-                    ui.add_space(4.0);
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    cancel = ui.button(t("Cancel")).clicked();
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        cancel = ui.button(t("Cancel")).clicked();
+                    });
                 });
             });
-        });
         if cancel || (chosen.is_none() && r.should_close()) {
             return;
         }

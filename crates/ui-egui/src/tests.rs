@@ -67,6 +67,27 @@ fn panel_rect(h: &Harness<BimApp>, side: &str) -> egui::Rect {
 }
 
 fn harness(script: &str, step: f32, profile: crate::style::Profile) -> Harness<'static, BimApp> {
+    harness_in(script, step, profile, [1280.0, 800.0])
+}
+
+/// Rev's window for the tests that press a tool the ribbon folds away at 1280: the DTG metrics (8-pixel steps, 14-point text) make its
+/// buttons wider, so a panel of the Manage tab or a long browser list needs more room than it did.
+fn app_wide(script: &str) -> Harness<'static, BimApp> {
+    harness_in(script, 0.25, crate::style::Profile::Rev, [1520.0, 960.0])
+}
+
+/// `app` in a taller window, for the dialogs whose forms the Studio frame (a taller title bar and footer, 32 high fields) makes
+/// longer than 800: a row added at the bottom would be under the fold, and so out of reach.
+fn app_tall(script: &str) -> Harness<'static, BimApp> {
+    harness_in(script, 0.25, crate::style::Profile::Rev, [1280.0, 1100.0])
+}
+
+/// `app_wide`, taller for the same reason.
+fn app_wide_tall(script: &str) -> Harness<'static, BimApp> {
+    harness_in(script, 0.25, crate::style::Profile::Rev, [1520.0, 1300.0])
+}
+
+fn harness_in(script: &str, step: f32, profile: crate::style::Profile, size: [f32; 2]) -> Harness<'static, BimApp> {
     let mut s = Session::new();
     s.script(script).unwrap();
     // The model a test starts on is what the window has open, not an unsaved change of the empty project before it.
@@ -81,7 +102,7 @@ fn harness(script: &str, step: f32, profile: crate::style::Profile) -> Harness<'
     let mut h = Harness::builder()
         .with_accessibility_check(false)
         .allow_missing_glyphs()
-        .with_size([1280.0, 800.0])
+        .with_size(size)
         .with_max_steps(32)
         .with_step_dt(step)
         .build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
@@ -116,6 +137,10 @@ fn press_accesskit(h: &mut Harness<BimApp>, label: &str) {
 }
 
 fn click_named(h: &mut Harness<BimApp>, label: &str, accesskit: bool) {
+    // A dialog is as tall as its window lets it be, so a control may lie below its scrolling form's edge: scrolled to, as a user
+    // would.
+    named_node(h, label).scroll_to_me();
+    h.run();
     let pos = {
         let node = named_node(h, label);
         if accesskit {
@@ -207,8 +232,15 @@ fn file_menu(h: &mut Harness<BimApp>, menu: &str, item: &str) {
 fn new_family_of(h: &mut Harness<BimApp>, name: &str) {
     file_menu(h, "New", "Family…");
     let top = h.get_by_label("Category:").rect().top();
-    let row = h.get_all_by_label(name).map(|n| n.rect()).filter(|r| r.top() > top).min_by(|a, b| a.top().total_cmp(&b.top()));
-    click_at(h, row.expect("the category is listed").center());
+    let first = |h: &Harness<BimApp>| {
+        h.get_all_by_label(name).map(|n| n.rect()).filter(|r| r.top() > top).min_by(|a, b| a.top().total_cmp(&b.top()))
+    };
+    let at = first(h).expect("the category is listed");
+    if let Some(n) = h.get_all_by_label(name).find(|n| n.rect() == at) {
+        n.scroll_to_me();
+    }
+    h.run();
+    click_at(h, first(h).expect("the category is listed").center());
     press_near(h, "OK", "Category:");
 }
 
@@ -261,6 +293,8 @@ fn text_field<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<
 
 /// Replace a text field's contents, as a user selecting all and typing does.
 fn type_into(h: &mut Harness<BimApp>, label: &str, text: &str) {
+    text_field(h, label).scroll_to_me();
+    h.run();
     text_field(h, label).focus();
     h.run();
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
@@ -547,12 +581,9 @@ fn find(h: &Harness<BimApp>, f: impl Fn(&Element) -> bool) -> Id {
 
 /// A click on the widget of `role` named `label`: of those named alike, the one that role picks out.
 fn pick(h: &mut Harness<BimApp>, role: Role, label: &str) {
-    // Alphabetical VG rows and New Schedule's sorted categories can start outside the list's viewport;
-    // scroll as a user would before clicking.
-    if h.state().vg_dialog.is_some() || h.state().new_schedule.is_some() {
-        h.get_by_role_and_label(role, label).scroll_to_me();
-        h.run();
-    }
+    // A row can start outside its table's or form's viewport; scroll as a user would before clicking.
+    h.get_by_role_and_label(role, label).scroll_to_me();
+    h.run();
     h.get_by_role_and_label(role, label).click();
     h.run();
 }
@@ -1116,7 +1147,7 @@ fn the_wheel_zooms_about_the_cursor_and_the_middle_button_pans() {
 
 #[test]
 fn the_browser_opens_level_plans_and_schedules() {
-    let mut h = app(SAMPLE);
+    let mut h = app_wide(SAMPLE);
     for label in ["Views (all)", "Floor Plans", "Schedules/Quantities (all)"] {
         assert!(h.query_by_label(label).is_some(), "{label}");
     }
@@ -2862,12 +2893,18 @@ fn a_selected_sections_far_clip_and_cropped_ends_are_grips_in_plan() {
         let v = h.state().session.model.section(section).unwrap().clone();
         (v.start, v.end, v.depth)
     };
+    // A drag goes through the screen's pixels, so a point comes back within a thousandth of a millimetre of where it was meant.
+    let is = |h: &Harness<'static, BimApp>, start: P2, end: P2, depth: f64| {
+        let (s, e, d) = line(h);
+        let near = |a: P2, b: P2| (a.0 - b.0).abs() < 0.01 && (a.1 - b.1).abs() < 0.01;
+        assert!(near(s, start) && near(e, end) && d == Some(depth), "{s:?} {e:?} {d:?}, not {start:?} {end:?} {depth}");
+    };
     assert_eq!(line(&h), (P2(-1000.0, 3000.0), P2(9000.0, 3000.0), Some(2000.0)));
     h.state_mut().selection = vec![section];
     h.run();
     // The arrows in the middle of the far clip line, 2 m the way it looks (north): dragged, the view sees that much further.
     drag(&mut h, P2(4000.0, 5000.0), P2(4000.0, 5500.0));
-    assert_eq!(line(&h), (P2(-1000.0, 3000.0), P2(9000.0, 3000.0), Some(2500.0)));
+    is(&h, P2(-1000.0, 3000.0), P2(9000.0, 3000.0), 2500.0);
     // The grip at its end, along the line only.
     drag(&mut h, P2(9000.0, 3000.0), P2(8500.0, 3400.0));
     let (start, end, depth) = line(&h);
@@ -4870,7 +4907,7 @@ fn a_shape_points_grip_held_mid_drag_previews_where_it_and_its_creases_will_go()
 #[test]
 fn elevations_read_from_the_elevation_base_the_unshaped_top_the_level_or_the_project_zero() {
     // On Level 2, 3000 mm up, its top 50 mm over the level.
-    let mut h = app(r#"floor {"level": 100001, "offset": 50, "boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]]}"#);
+    let mut h = app_wide(r#"floor {"level": 100001, "offset": 50, "boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]]}"#);
     topmost(&mut h, "Level 2");
     let floor = ids(&h, "floor");
     click(&mut h, P2(4000.0, 0.0));
@@ -7568,6 +7605,9 @@ fn the_materials_window_gives_a_material_a_texture_and_keeps_it_in_the_favorites
     press(&mut h, "Brick");
     let texture = |h: &Harness<BimApp>| h.state().session.model.materials["Brick"].texture.clone();
     assert_eq!(texture(&h).map(|t| t.kind.name()), Some("brick"));
+    // The form is taller than the dialog's body in this window: its field is brought into view first.
+    h.get_by_role_and_label(Role::ComboBox, "Texture").scroll_to_me();
+    h.run();
     pick(&mut h, Role::ComboBox, "Texture");
     press(&mut h, "Tile");
     assert_eq!(texture(&h).map(|t| t.kind.name()), Some("tile"));
@@ -7593,6 +7633,65 @@ fn the_materials_window_gives_a_material_a_texture_and_keeps_it_in_the_favorites
     press(&mut h, "Remove");
     assert!(bimcraft_core::favorites::Favorites::read(&file).unwrap().materials.is_empty());
     let _ = std::fs::remove_file(file);
+}
+
+/// Family Types and a few other dialogs, to look at: run with `BIMCRAFT_DIALOG_DUMP` a folder.
+#[test]
+fn family_types_dialog_picture() {
+    let Ok(folder) = std::env::var("BIMCRAFT_DIALOG_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut h = app(&format!(
+        "{BOX}
+component {{\"family\": \"Table\", \"type\": \"1600 x 900\", \"at\": [3000, 3000]}}"
+    ));
+    click(&mut h, P2(3800.0, 3000.0));
+    h.set_size(vec2(1500.0, 900.0));
+    h.run();
+    press(&mut h, "Edit Family");
+    press(&mut h, "Family Types");
+    h.run();
+    // A parameter picked, as a click on its name does.
+    h.get_by_label("Depth").click();
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("family-types.png")).unwrap();
+    // Materials, the same way.
+    key(&mut h, Key::Escape);
+    press(&mut h, "Cancel");
+    press(&mut h, "Close Family");
+    press(&mut h, "Manage");
+    press(&mut h, "Materials");
+    h.run();
+    press(&mut h, "Brick");
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("materials.png")).unwrap();
+    // The same, opened from the Family Editor, with the note over it.
+    if let Some(d) = h.state_mut().materials_dialog.as_mut() {
+        d.from_family = true;
+    }
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("materials-family.png")).unwrap();
+    if let Some(d) = h.state_mut().materials_dialog.as_mut() {
+        d.from_family = false;
+    }
+    h.run();
+    // Settings.
+    press(&mut h, "Close");
+    press(&mut h, "File");
+    press(&mut h, "Settings");
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("settings.png")).unwrap();
+    // Type Properties, of the table.
+    press(&mut h, "Close");
+    click(&mut h, P2(3800.0, 3000.0));
+    press(&mut h, "Edit Type");
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("type-properties.png")).unwrap();
+    // Object Styles, a table that fills the dialog.
+    press(&mut h, "Cancel");
+    let dialog = crate::objectstyles::ObjectStylesDialog::new(&h.state().session.model);
+    h.state_mut().object_styles_dialog = Some(dialog);
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("object-styles.png")).unwrap();
 }
 
 #[test]

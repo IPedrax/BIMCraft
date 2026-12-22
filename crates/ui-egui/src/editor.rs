@@ -1645,7 +1645,7 @@ pub(crate) fn category_label(c: Category) -> String {
 /// A text field `width` points wide, named `label` for screen readers and tests. Sized, not asked for a width: a Grid's
 /// column is as wide as its cell was a frame before, and a field that only wants to be wider would stay clamped to it.
 fn field(ui: &mut Ui, label: String, text: &mut String, width: f32) {
-    let r = ui.add_sized([width, ui.spacing().interact_size.y], TextEdit::singleline(text).id_salt(&label));
+    let r = ui.add_sized([width, ui.spacing().interact_size.y], TextEdit::singleline(text).id_salt(&label).vertical_align(Align::Center));
     r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, label.as_str()));
 }
 
@@ -1662,9 +1662,14 @@ fn choice<T: PartialEq + Copy>(ui: &mut Ui, label: String, value: &mut T, option
 
 /// A drop-down of `options` for `current`, named `label`: what was picked, if it was.
 fn pick(ui: &mut Ui, label: String, current: &str, options: &[String]) -> Option<String> {
+    pick_in(ui, label, current, options, 150.0)
+}
+
+/// `pick` in a box `width` wide.
+fn pick_in(ui: &mut Ui, label: String, current: &str, options: &[String], width: f32) -> Option<String> {
     let mut picked = None;
     let shown = if current.is_empty() { t("(none)") } else { current };
-    let c = ComboBox::from_id_salt(&label).selected_text(shown).width(150.0).show_ui(ui, |ui| {
+    let c = ComboBox::from_id_salt(&label).selected_text(shown).width(width).show_ui(ui, |ui| {
         for o in options {
             if ui.selectable_label(o == current, if o.is_empty() { t("(none)") } else { o }).clicked() {
                 picked = Some(o.clone());
@@ -2351,64 +2356,65 @@ impl BimApp {
     pub(crate) fn new_family_window(&mut self, ctx: &Context) {
         let Some(mut picked) = self.new_family_dialog else { return };
         let (mut ok, mut close) = (false, false);
-        let r = Modal::new(UiId::unique("new-family"), t("New Family")).width(460.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.add_space(6.0);
-                ui.label(t("Category:"));
-                // A Generic Annotation drawn at the model's size is a detail item, which has two templates of its own, as
-                // Revit's Detail Item and Detail Item line based: placed by a point or by two.
-                let templates: Vec<(Template, String)> = CATEGORIES
-                    .into_iter()
-                    .flat_map(|c| {
-                        let details = c.is_annotation().then_some([
-                            (Template::DetailItem { line_based: false }, t("Detail Items").to_string()),
-                            (Template::DetailItem { line_based: true }, t("Detail Item line based").to_string()),
-                        ]);
-                        std::iter::once((Template::Of(c), category_label(c))).chain(details.into_iter().flatten())
-                    })
-                    .collect();
-                // Two columns, read down the first and then the second, so the whole list shows without scrolling.
-                let rows = templates.len().div_ceil(2);
-                egui::Grid::new("new-family-categories").num_columns(2).min_col_width(210.0).show(ui, |ui| {
-                    for r in 0..rows {
-                        for (template, label) in [templates.get(r), templates.get(r + rows)].into_iter().flatten() {
-                            let row = ui.selectable_label(picked == *template, label.as_str());
+        let r =
+            Modal::new(UiId::unique("new-family"), t("New Family")).icon(crate::icons::Icon::FamilyEditor).width(460.0).show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.add_space(6.0);
+                    ui.label(t("Category:"));
+                    // A Generic Annotation drawn at the model's size is a detail item, which has two templates of its own, as
+                    // Revit's Detail Item and Detail Item line based: placed by a point or by two.
+                    let templates: Vec<(Template, String)> = CATEGORIES
+                        .into_iter()
+                        .flat_map(|c| {
+                            let details = c.is_annotation().then_some([
+                                (Template::DetailItem { line_based: false }, t("Detail Items").to_string()),
+                                (Template::DetailItem { line_based: true }, t("Detail Item line based").to_string()),
+                            ]);
+                            std::iter::once((Template::Of(c), category_label(c))).chain(details.into_iter().flatten())
+                        })
+                        .collect();
+                    // Two columns, read down the first and then the second, so the whole list shows without scrolling.
+                    let rows = templates.len().div_ceil(2);
+                    egui::Grid::new("new-family-categories").num_columns(2).min_col_width(210.0).show(ui, |ui| {
+                        for r in 0..rows {
+                            for (template, label) in [templates.get(r), templates.get(r + rows)].into_iter().flatten() {
+                                let row = ui.selectable_label(picked == *template, label.as_str());
+                                if row.clicked() {
+                                    picked = *template;
+                                }
+                                if row.double_clicked() {
+                                    ok = true;
+                                }
+                            }
+                            ui.end_row();
+                        }
+                    });
+                    // Profiles go on to their templates, under the categories: Profile alone is blank.
+                    if picked == Template::Of(Category::Profile) {
+                        for template in PROFILE_TEMPLATES {
+                            let row = ui
+                                .horizontal(|ui| {
+                                    ui.add_space(18.0);
+                                    ui.selectable_label(self.new_profile_template == template, t(template))
+                                })
+                                .inner;
                             if row.clicked() {
-                                picked = *template;
+                                self.new_profile_template = template;
                             }
                             if row.double_clicked() {
+                                self.new_profile_template = template;
                                 ok = true;
                             }
                         }
-                        ui.end_row();
                     }
                 });
-                // Profiles go on to their templates, under the categories: Profile alone is blank.
-                if picked == Template::Of(Category::Profile) {
-                    for template in PROFILE_TEMPLATES {
-                        let row = ui
-                            .horizontal(|ui| {
-                                ui.add_space(18.0);
-                                ui.selectable_label(self.new_profile_template == template, t(template))
-                            })
-                            .inner;
-                        if row.clicked() {
-                            self.new_profile_template = template;
-                        }
-                        if row.double_clicked() {
-                            self.new_profile_template = template;
-                            ok = true;
-                        }
-                    }
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                    close = ui.button(t("Cancel")).clicked();
-                    ok |= ui.button(t("OK")).clicked();
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                        close = ui.button(t("Cancel")).clicked();
+                        ok |= ui.add(crate::popup::primary(t("OK"))).clicked();
+                    });
                 });
             });
-        });
         if ok {
             self.new_family_dialog = None;
             let home = self.home.shown;
