@@ -79,6 +79,8 @@ pub(crate) struct PluginReport {
     warnings: Vec<String>,
     /// Copy was pressed: its button says so.
     copied: bool,
+    /// Why the last Save of this report failed, shown inside the dialog and cleared by the next try or a successful save.
+    save_error: Option<String>,
 }
 
 impl PluginReport {
@@ -101,7 +103,7 @@ impl PluginReport {
                 }
             },
         };
-        PluginReport { title, text: text.to_string(), format, serial, parsed, warnings, copied: false }
+        PluginReport { title, text: text.to_string(), format, serial, parsed, warnings, copied: false, save_error: None }
     }
 
     /// The report's source, as the plugin wrote it (cut to the limit): what Copy puts on the clipboard.
@@ -540,10 +542,14 @@ impl BimApp {
     /// opened project drops it with the model it was about.
     pub(crate) fn plugin_report_window(&mut self, ctx: &Context) {
         let Some(report) = self.plugin_report.as_ref() else { return };
-        let (mut close, mut copy) = (false, false);
+        let (mut close, mut copy, mut save) = (false, false, false);
         let r = Modal::new(UiId::unique("plugin-report"), report.title.clone()).width(680.0).show(ctx, |ui| {
-            crate::popup::body_salted(ui, ("plugin-report-body", report.serial), |ui| {
+            crate::popup::body_salted_xy(ui, ("plugin-report-body", report.serial), |ui| {
                 ui.add_space(6.0);
+                if let Some(why) = &report.save_error {
+                    ui.add(Label::new(RichText::new(why).color(pal().error)).selectable(true));
+                    ui.add_space(4.0);
+                }
                 for warning in &report.warnings {
                     ui.add(Label::new(RichText::new(warning).color(pal().error)).selectable(true));
                     ui.add_space(4.0);
@@ -555,7 +561,7 @@ impl BimApp {
                             if line.is_empty() {
                                 ui.add_space(6.0);
                             } else {
-                                ui.add(Label::new(RichText::new(line).monospace()).selectable(true));
+                                ui.add(Label::new(RichText::new(line).monospace()).selectable(true).wrap_mode(egui::TextWrapMode::Extend));
                             }
                         }
                     }
@@ -565,6 +571,7 @@ impl BimApp {
                 ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                     close = ui.button(t("Close")).clicked();
                     copy = ui.button(t(if report.copied { msg!("Copied") } else { msg!("Copy") })).clicked();
+                    save = ui.button(t("Save")).clicked();
                 });
             });
         });
@@ -576,9 +583,58 @@ impl BimApp {
         if let Some(report) = self.plugin_report.as_mut() {
             report.copied |= copy;
         }
+        if save {
+            self.save_plugin_report(ctx);
+        }
         if close || r.should_close() {
             self.plugin_report = None;
         }
+    }
+
+    /// The report dialog's Save: asks the system where to write, then writes the source as it is (UTF-8, no BOM, no
+    /// closing newline added), with the extension its format gives. Nothing changes in the project.
+    fn save_plugin_report(&mut self, ctx: &Context) {
+        let Some(report) = self.plugin_report.as_ref() else { return };
+        let (source, format, serial, title) = (report.source().to_string(), report.format, report.serial, report.title.clone());
+        if let Some(report) = self.plugin_report.as_mut() {
+            report.save_error = None;
+        }
+        let (ext, filter) = match format {
+            ReportFormat::Markdown => ("md", t("Markdown (*.md)")),
+            ReportFormat::Text => ("txt", t("Text (*.txt)")),
+        };
+        let dialog = rfd::AsyncFileDialog::new()
+            .set_title(t("Save Report"))
+            .set_file_name(bimcraft_core::files::report_name(&title, ext))
+            .add_filter(filter, &[ext]);
+        ctx.request_repaint();
+        self.ask_file(ctx, dialog, true, move |app, path| {
+            let path = bimcraft_core::files::named(path, &[ext]);
+            match std::fs::write(&path, source.as_bytes()) {
+                Ok(()) => {
+                    app.status =
+                        crate::Status { text: tf("Written to {}", &[&path.display().to_string()]), error: false, folders: Vec::new() };
+                    if let Some(report) = app.plugin_report.as_mut()
+                        && report.serial == serial
+                    {
+                        report.save_error = None;
+                    }
+                }
+                Err(e) => {
+                    let why = tf("Couldn't save the report: {}", &[&e.to_string()]);
+                    let mut shown = false;
+                    if let Some(report) = app.plugin_report.as_mut()
+                        && report.serial == serial
+                    {
+                        report.save_error = Some(why.clone());
+                        shown = true;
+                    }
+                    if !shown {
+                        app.status = crate::Status { text: why, error: true, folders: Vec::new() };
+                    }
+                }
+            }
+        });
     }
 
     /// The Plugins window: what was loaded, what wasn't and why, the log, and a Refresh.

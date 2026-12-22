@@ -892,7 +892,7 @@ impl Discipline for CodeCheck {
         let xml: &'static [(&'static str, &'static [&'static str])] = &[("XML", &["xml"])];
         if self.tab > 0 {
             let label = if self.tab > DISCIPLINES.len() { t("Export All…") } else { t("Export…") };
-            foot.push(Foot { file: Some("building-code.xml"), filters: xml, ..Foot::new("export", label, false) });
+            foot.push(Foot { file: Some("building-code.xml".into()), filters: xml, ..Foot::new("export", label, false) });
         }
         if self.tab > 0 && self.tab <= DISCIPLINES.len() && self.open.is_some() {
             let project = self.rows.iter().any(|r| r.layer == "project");

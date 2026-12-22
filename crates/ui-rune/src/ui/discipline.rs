@@ -252,15 +252,17 @@ fn cell(c: &Cell, o: &Shown, k: &Kit, layer: &mut Vec<El>) -> El {
 
 /// A button of the foot. One that asks for a file opens the system's dialog first and tells the dialog where.
 fn foot(f: &Foot, route: Route, k: &Kit) -> El {
-    let (action, label, file, filters) = (f.action, f.label.clone(), f.file, f.filters);
+    let (action, label, file, filters) = (f.action, f.label.clone(), f.file.clone(), f.filters);
     let b = Button::new(label.clone()).disabled(!f.on);
     let b = if f.primary { b.variant(ButtonVariant::Submit) } else { b };
     let b = match file {
         None => b.on_press(move |s: &mut App| {
             route.press(s, action, 0);
         }),
-        Some(name) => b.on_press_tx(move |_: &mut App, tx: &mut Tx| {
-            let mut options = FileDialogOptions { title: label.clone(), file_name: Some(name.to_string()), ..Default::default() };
+        Some(name) => b.on_press_tx(move |s: &mut App, tx: &mut Tx| {
+            // A new save attempt clears the dialog's previous complaint before the system's dialog opens.
+            route.press(s, action, 0);
+            let mut options = FileDialogOptions { title: label.clone(), file_name: Some(name.clone()), ..Default::default() };
             for (kind, extensions) in filters {
                 options = options.filter(*kind, extensions);
             }
@@ -325,12 +327,14 @@ pub fn shown(o: &Shown, k: &Kit, layer: &mut Vec<El>) {
     }
     let feet: Vec<El> = d.foot().iter().map(|f| foot(f, route, k)).collect();
     let footer = row().key("discipline-footer").w_full().padding(16.0).gap(8.0).justify_end().children(feet);
-    Dialog::new("discipline", d.title())
+    let scrolled = body.shrink().min_h(0.0).scroll(ScrollSpec::default());
+    let scrolled = if d.scrolls_both() { scrolled.scroll_xy() } else { scrolled };
+    Dialog::new(d.dialog_key(), d.title())
         .width(d.width())
         .fit()
         .open(true)
         .on_close(move |s: &mut App| route.close(s))
-        .child(body.shrink().min_h(0.0).scroll(ScrollSpec::default()))
+        .child(scrolled)
         .child(status)
         .child(footer)
         .build(k, layer);
