@@ -144,7 +144,7 @@ fn a_renamed_type_mark_is_still_found_by_its_first_name() {
     let sc = run(
         &mut s,
         "schedule",
-        json!({"of": "wall", "name": "Walls", "fields": ["Type", {"name": "Type Mark"}], "filters": [{"field": "Type Mark", "op": "equals", "value": "W2"}],
+        json!({"category": "wall", "name": "Walls", "fields": ["Type", {"name": "Type Mark"}], "filters": [{"field": "Type Mark", "op": "equals", "value": "W2"}],
             "sort": [{"field": "Type Mark"}]}),
     );
     assert!(sc.to_string().contains("W2"), "{sc}");
