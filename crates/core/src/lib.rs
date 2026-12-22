@@ -212,6 +212,8 @@ mod framing_roof_output_tests;
 #[cfg(test)]
 mod framing_roof_tests;
 #[cfg(test)]
+mod framing_tag_tests;
+#[cfg(test)]
 mod framing_tests;
 pub mod geo;
 #[cfg(test)]
@@ -342,6 +344,8 @@ mod publish_tests;
 pub mod quantities;
 #[cfg(test)]
 mod quantities_tests;
+#[cfg(test)]
+mod rafter_cut_tests;
 pub mod railings;
 #[cfg(test)]
 mod raised_wall_room_tests;
@@ -368,6 +372,8 @@ pub mod render;
 #[cfg(test)]
 mod renovation_tests;
 pub mod reservoir;
+#[cfg(test)]
+mod roof_plate_tests;
 #[cfg(test)]
 mod roof_slopes_tests;
 #[cfg(test)]
