@@ -4731,7 +4731,7 @@ impl BimApp {
             Tool::FramingTag => {
                 if let Some((id, _, key_of)) = framing_member_at(m, hovered, v.mm(at), v.scale) {
                     self.run("tag", json!({"ids": [id], "level": key, "member": key_of, "leader": self.tag_leader}));
-                } else if hovered.is_some() {
+                } else {
                     let text = t("No framing member here: click on a joist, rafter, stud or beam.").into();
                     self.status = Status { text, error: false, folders: Vec::new() };
                 }
