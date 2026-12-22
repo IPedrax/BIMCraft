@@ -53,7 +53,10 @@ fn a_callout_across_a_framed_floor_reads_its_framing_type_and_follows_it() {
     run(&mut s, "units", json!({"length": "ft-in"}));
     assert_eq!(text(&mut s, tag), "2x8 JOISTS @ 12\" O.C.");
     run(&mut s, "type", json!({"category": "framing", "name": "Cabin Floor", "size": null, "spacing": 406.4}));
-    assert_eq!(text(&mut s, tag), "1 1/2\" x 7 1/4\" JOISTS @ 16\" O.C.");
+    // With no size given, a stock section by its nominal size and any other as it is.
+    assert_eq!(text(&mut s, tag), "2x8 JOISTS @ 16\" O.C.");
+    run(&mut s, "type", json!({"category": "framing", "name": "Cabin Floor", "thickness": 44.45}));
+    assert_eq!(text(&mut s, tag), "1 3/4\" x 7 1/4\" JOISTS @ 16\" O.C.");
 }
 
 #[test]
