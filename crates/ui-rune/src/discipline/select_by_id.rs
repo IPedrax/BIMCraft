@@ -376,7 +376,7 @@ mod tests {
         assert!((app.camera.scale - want).abs() < 1e-9, "{} vs {want}", app.camera.scale);
         assert!((app.camera.cx - (lo.0 + hi.0) / 2.0).abs() < 1e-6 && (app.camera.cy - (lo.1 + hi.1) / 2.0).abs() < 1e-6);
         assert_eq!(app.selection, [id]);
-        let drawn = app.drawing.as_ref().is_some_and(|d| d.owners.iter().any(|o| *o == Some(id)));
+        let drawn = app.drawing.as_ref().is_some_and(|d| d.owners.contains(&Some(id)));
         assert!(drawn, "the selected wall is in the shown drawing");
 
         // Already on that plan: the view stays and only the camera comes back to the extent.

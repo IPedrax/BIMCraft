@@ -292,7 +292,7 @@ mod tests {
         assert_eq!(app.session.history().len(), steps, "copying is no undo step");
         assert_eq!(app.session.model.as_ref(), &model, "copying changes nothing in the model");
         assert!(app.dialogs.discipline.is_some());
-        assert!(app.session.model.elements.contains_key(&a));
+        assert!(app.session.model.elements.contains_key(a));
     }
 
     #[test]
