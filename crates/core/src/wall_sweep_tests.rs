@@ -1335,3 +1335,17 @@ fn a_door_with_its_own_void_still_stops_a_baseboard_under_its_raised_sill() {
     }
     assert!(gaps_at(&mut s, w, 2400.0, "exterior").is_empty(), "over its head");
 }
+
+#[test]
+fn a_windows_own_void_cuts_the_sweep_of_a_curved_wall() {
+    let mut s = Session::new();
+    band(&mut s);
+    arched(&mut s);
+    let w = run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0]], "arc": 60, "height": 3000}))["ids"][0].as_u64().unwrap() as Id;
+    run(&mut s, "window", json!({"wall": w, "offset": 3000, "family": "Arched"}));
+    for face in ["exterior", "interior"] {
+        let g = gaps_at(&mut s, w, 1400.0, face);
+        assert!(g.len() == 1 && (g[0].1 - g[0].0 - 1000.0).abs() < 60.0, "{face}: {g:?}");
+        assert!(gaps_at(&mut s, w, 2450.0, face).is_empty(), "{face}: over the arch");
+    }
+}
