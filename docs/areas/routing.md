@@ -1,0 +1,151 @@
+# Routing
+
+What pipes, ducts, cable trays and conduits share: the sizes they come in, the systems they belong to, the routing
+preference a type carries, and the ports where they meet. It is the engine that fittings (elbows, tees, wyes, crosses,
+transitions, caps, taps) are placed with, after every command, and that auto-routing will search with. The code is
+`crates/core/src/routing/`. Pipes, ducts, trays and conduits stay `Run`s (`model.rs`); routing is what they have in common.
+
+The plan, its packages and what is still to come: `~/BIMCraft-flash/plans/routing-execution-plan.md` (R-1 to R-9, then
+irrigation on top).
+
+## Carriers
+
+`routing::Carrier` is one of `pipe`, `duct`, `cabletray` and `conduit`, the run categories that route. Each has a discipline
+whose code defines its segments and systems: plumbing for pipes, mechanical for ducts, electrical for trays and conduits (as
+Revit's Mechanical and Electrical Settings hold them). Beams, wires and the other runs don't route.
+
+## Segments and systems: in the Building Codes window
+
+A **segment** is a material and class of run with the sizes it comes in (`routing::Segment`):
+
+- a round one lists rows of a nominal size (`dn`) with its inside and outside diameters (`inner`, `outer`) and a label;
+- a rectangular one (a duct, a tray) lists the widths and depths it is made in, any of the one by any of the other;
+- it may say its roughness, its Hazen-Williams coefficient, and, for PE or PEX, that it is `flexible`: the least radius it
+  bends round, over its outside diameter, so the solver bends it without a fitting.
+
+A **system** (`routing::SystemDef`) is a name with its classification (`cold`, `waste`, `irrigation`, `supply_air`,
+`power`… the carrier's list, `Carrier::classifications`), an abbreviation and a colour. A run's `system` names one; an old
+file's free text is still read as it was.
+
+Both are **sections of the building codes**, catalogues of entries by name (see [building codes](building-codes.md#catalogues-routings-segments-and-systems)):
+the chosen code adds its own to BIMCraft's, a project changes or adds one with `building_code`, and the Building Codes
+window edits them like any rule, with their sources. Plumbing > **Pipe Settings** and Electrical > **Cable Tray & Conduit
+Settings** open the window on them. `Model::segments(carrier)` and `Model::systems(carrier)` read them, kept until the
+codes change.
+
+In the window a catalogue has its own bar: a name typed and **Add Segment** (or **Add System**) makes a new entry, blank
+for a segment (round for a pipe or conduit, else in the shape of the one picked) and of the carrier's first classification
+for a system; **Duplicate** copies the one picked under the name typed or the next free one ("PE 100 SDR 11 2"), **Rename**
+and **Delete** act on it. An entry a code holds that the project deletes is null among the project's rules, so it stays away,
+and is listed under the table with **Restore**; one only the project had is simply gone (`ui-egui/src/codes/catalog.rs`). A
+segment's row shows "9 sizes, 20–110" or "8 widths × 5 depths" and opens its table, its lists of plain values side by side
+as columns; a carrier's systems are one table of name, classification, abbreviation and a colour picker. Any rule named
+`colour` in the window is a colour picker.
+
+Cold water (`water_size`) is sized in a segment too: the plumbing code's Cold Water names it (`segment`, picked from the
+round pipe segments; PVC soldável by default), and its sizes, roughness and fittings' equivalent lengths
+(`Segment::equivalent_lengths`, a row per `dn`) are the segment's. In earlier builds Cold Water held them itself; `migrate`
+leaves a project's old changes to them behind.
+
+What BIMCraft ships, each row with its source (the numbers are data, never code):
+
+| Section | Code file | Segments |
+|---|---|---|
+| `pipe_segments` | `plumbing/iso-pipes.json` | PE 100 SDR 11 and SDR 17 (ISO 4427), copper R250 (EN 1057), steel medium series (EN 10255), PVC soldável (NBR 5648, with its fittings' equivalent lengths), PVC-U SN4 sewer DN 110 to 400 (EN 1401-1) |
+| `pipe_systems` | `plumbing/generic.json` | cold and hot water, return, sanitary, vent, storm, gas, fire, irrigation, hydronic |
+| `duct_segments` | `mechanical/en-ducts.json` | galvanised steel round (EN 1506) and rectangular (EN 1505) |
+| `duct_systems` | `mechanical/generic.json` | supply, return, exhaust and outside air |
+| `cable_tray_segments` | `electrical/generic.json` | ladder and perforated trays (makers' practice, forgiving) |
+| `conduit_segments` | `electrical/nbr-5410.json` | rigid PVC, threaded and solvent-weld (the Wavin sheet `conduit_fill` cites) |
+| `cable_tray_systems`, `conduit_systems` | `electrical/generic.json` | power, lighting, data, control, emergency |
+
+## Sizes and routing preferences
+
+A run type may carry a **routing preference** (`RunType::routing`, `routing::RoutingPreference`), as a Revit pipe type does:
+the segments its runs take sizes from, each over a range of nominal sizes (`{segment, min?, max?}`), and the groups of
+fitting rules (elbow, junction, cross, transition, union, cap, tap), each tried in order, the first that fits winning. A
+run of such a type has a **size of its own** (`Run::size`): a nominal size (`{dn}`) or `{width, depth}`. FORMAT 22 holds it.
+
+- `type {category: pipe, name, routing: {segments: [{segment: "PE 100 SDR 11"}]}}` makes one; a new routed type's own
+  `width` is its first segment's smallest size. `routing: null` takes it away.
+- `pipe`, `duct`, `cable_tray` and `conduit` take `size` (a number is a nominal size); `modify {id, size}` changes it, and
+  null gives the run back its type's.
+- A size no segment of the type lists is refused, and the error lists those it does. Two round segments over one size are
+  refused (`overlap`), as is a segment the codes don't define.
+- `Model::run_section(run, type)` is a run's section: its size's outside diameter (and its inside one) from the segment, else
+  the type's, as before. `runs::Geom::of` reads it, so plans, 3D, IFC, schedules and quantities draw what the run is.
+  `Model::run_type_reach(type)` is the largest a run of the type may be, for searches round it.
+
+A type without a preference keeps today's meaning, one size, `width` its outside diameter, so every old file and import
+reads the same.
+
+## Ports and dirty joints: every edit costs what is near it
+
+Routing runs after every command (R-4 places fittings there), so it never walks the model:
+
+- `Model::ports()` (`routing::ports::Ports`) holds every port, a routed run's end with the direction out of it and a
+  component's connector of a carrier (a fitting's, an accessory's, a fixture's: `End::Connector(i)`, the way it faces),
+  by cell of a millimetre grid in buckets behind `Arc`s, and each element's own by chunk of ids. It is kept with the model
+  in `derived.rs`, keyed by the elements' state and the identities of the types, the codes and the families (a family's
+  connectors are its components' ports), and a command's copy brings its parent's up to date by the ids it touched
+  (`Ports::updated`). A level among them, or other types, codes or families, makes it again. Under `cfg(test)` every one
+  is held to the ports made of every element.
+- `routing::ports::dirty(before, after)` is the joints an edit touched: those at the ports, before and after, of what it
+  changed, each once, with the ports there now. None when it can't say (types, codes or levels changed, or more than
+  `MAX_DIRTY` joints), and what reads it then works over everything. `all_joints(m)` is the whole model's, what a whole
+  solve starts from and what tests hold `dirty` to.
+- `dirty_joints_cost_the_same_however_big_the_building` counts the work of moving one pipe among 100 and among 2,000: the
+  same, and the ports are never made again.
+
+## Shaped connectors and the fitting categories
+
+A family's connector (`family::Connector`) may be a `duct`'s, a `tray`'s (a cable tray's) or a `conduit`'s as well as a
+`pipe`'s; `ConnectorKind::carrier` says whose run it joins. A duct's or a tray's has a `shape`: `round` (the default,
+sized by `size`, its diameter), `rect` or `oval` (sized by `width` and `depth`, numbers or formulas as `size` is); a
+pipe's and a conduit's are round and take no shape. Each needs `at` and `direction`, as a pipe's does.
+
+A routed connector's section (`ConnectorValues::section`, `family/connector_section.rs`) is the outline of what joins
+it, at its full size in the plane square to its `direction`. Its width lies level across that direction and its depth
+square to both, so it is up for a connector facing level. A connector facing straight up or down has its width along the
+family's x. An oval is a flat oval: two half circles of the smaller side, joined by straights. The Family Editor draws the
+outline with the connector's symbol and arrow in every view: a plan shows a level connector's as a line of its width across
+the arrow, and {3D} shows the whole section. The fitting solver lines a run's section up with it the same way.
+
+A connector's `domain` must suit its kind (`Domain::of`): a pipe's `cold`, `hot`, `waste`, `vent`, `storm`, `gas`,
+`irrigation`, `fire` or `recirculation`; a duct's `supply_air`, `return_air`, `exhaust_air` or `outside_air`; a tray's or
+a conduit's `power`, `data` or `control`; any of them `other`. A pipe's and a duct's needs one, unless it is a fitting's
+or an accessory's of that carrier (`Category::fitting_of`), which takes its run's; a tray's and a conduit's may go
+without, since a tray carries power and data side by side.
+
+The categories are `pipefitting`, `pipeaccessory`, `ductfitting`, `ductaccessory`, `cabletrayfitting` and
+`conduitfitting`. Each is a row of Object Styles and Visibility/Graphics, and a category in the Family Editor. They go to
+IFC4 as:
+
+| Category | IFC class | Kinds and their predefined types |
+|---|---|---|
+| Pipe fitting, duct fitting | `IfcPipeFitting`, `IfcDuctFitting` | `bend` BEND, `tee` `wye` `cross` `tap` JUNCTION, `transition` TRANSITION, `coupling` CONNECTOR, `cap` EXIT |
+| Duct accessory | `IfcDamper` | (none) |
+| Cable tray fitting | `IfcCableCarrierFitting` | `bend` BEND, `tee` `wye` TEE, `cross` CROSS, `transition` REDUCER |
+| Conduit fitting | `IfcCableCarrierFitting`, object type `ConduitFitting` | as a tray's; USERDEFINED without a kind |
+
+IFC4 has no class of its own for a conduit's fittings, so the object type tells them from a tray's on the way back. Where
+two kinds share a predefined type, reading it back gives the first (a wye comes back a tee). Revit's Duct Fittings, Duct
+Accessories, Cable Tray Fittings and Conduit Fittings come in as these categories (`crates/rvt/src/generic.rs`). File
+format 22 holds them; a build that reads up to 21 refuses such a file as newer.
+
+## The routing graph
+
+`routing::graph::graph(m, carrier, system, level, tolerance)` is one carrier's network: its runs' ends and the
+connectors of that carrier on components within `tolerance` are one node; a node on a run's length splits it into two
+edges, not two elements; a fitting's or an accessory's connectors of the carrier are joined through it; a fixture's are
+not. A node holds what meets there: a run's end or side, a connector with its domain and its section (a round one's
+`size`, a rectangular or oval one's `width` and `depth`). One carrier never joins another, even at the same point. The
+`network` command (`network.rs`) answers with it, pipes' unless `carrier` names another; a run's end and piece are named
+by its category (`pipe`, `duct`, `cabletray`, `conduit`) in the reply. Its caps (`MAX_POINTS`, `MAX_CELLS`) are the
+pipe network's, as before. The graph is worked out on request and never stored; the solver (R-4) works from the ports
+index at the joints an edit touched, never from the whole graph.
+
+## Names kept apart
+
+`Category::AirTerminal` is the lightning protection air terminal. HVAC diffusers, when they come, are
+`Category::Diffuser` (IFC `IfcAirTerminal`): don't reuse the name.

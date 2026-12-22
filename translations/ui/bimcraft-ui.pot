@@ -27627,10 +27627,6 @@ msgstr ""
 msgid "The first whose Up To holds the rough opening's width is its header; blank, any width."
 msgstr ""
 
-#: crates/core/src/codes.rs:653
-msgid "The flow method, the maximum speed, the minimum pressure at a fixture, and the equivalent lengths of pipes and fittings."
-msgstr ""
-
 #: crates/ui-egui/src/editor.rs:1000
 msgid "The foot of the perpendicular from the last point"
 msgstr ""
@@ -35819,3 +35815,260 @@ msgctxt "side"
 msgid "Top"
 msgstr ""
 
+#: crates/ui-egui/src/codes/catalog.rs:90
+msgid "1 size"
+msgstr ""
+
+#: crates/ui-egui/src/codes/catalog.rs:88
+msgid "1 size, {}"
+msgstr ""
+
+#: crates/ui-egui/src/codes/catalog.rs:120
+msgid "Add System"
+msgstr ""
+
+#: crates/ui-egui/src/codes/tree.rs:478
+msgid "Add Value"
+msgstr ""
+
+#: crates/ui-egui/src/mep.rs:240
+msgid "Cable Tray & Conduit Settings: the sizes trays and conduits come in and the systems they serve, in the electrical code of Manage > Building Codes"
+msgstr ""
+
+#: crates/ui-egui/src/editor/connectors.rs:41
+msgid "Cable Tray Connector"
+msgstr ""
+
+#: crates/ui-egui/src/editor/connectors.rs:42
+msgid "Cable Tray Connector: where a cable tray meets the family, its width and depth"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1394
+msgid "Cable Tray Fittings"
+msgstr ""
+
+#: crates/core/src/codes.rs:727
+msgid "Cable Tray Sizes"
+msgstr ""
+
+#: crates/core/src/codes.rs:728
+msgid "Cable Tray Systems"
+msgstr ""
+
+#: crates/ui-egui/src/editor/connectors.rs:44
+msgid "Conduit Connector"
+msgstr ""
+
+#: crates/ui-egui/src/editor/connectors.rs:44
+msgid "Conduit Connector: where a conduit meets the family, its size"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1395
+msgid "Conduit Fittings"
+msgstr ""
+
+#: crates/core/src/codes.rs:729
+msgid "Conduit Sizes"
+msgstr ""
+
+#: crates/core/src/codes.rs:730
+msgid "Conduit Systems"
+msgstr ""
+
+#: crates/ui-egui/src/editor/connectors.rs:348
+msgid "Connector Depth"
+msgstr ""
+
+#: crates/ui-egui/src/editor/connectors.rs:334
+msgid "Connector Shape"
+msgstr ""
+
+#: crates/ui-egui/src/editor/connectors.rs:345
+msgid "Connector Width"
+msgstr ""
+
+#: crates/ui-egui/src/codes/catalog.rs:132
+msgid "Copy the selected entry, under the name typed or a new one"
+msgstr ""
+
+#: crates/ui-egui/src/codes/tree.rs:472
+msgid "Delete this value"
+msgstr ""
+
+#: crates/ui-egui/src/codes/catalog.rs:195
+msgid "Deleted in this project"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1393
+msgid "Duct Accessories"
+msgstr ""
+
+#: crates/ui-egui/src/editor/connectors.rs:36
+msgid "Duct Connector"
+msgstr ""
+
+#: crates/ui-egui/src/editor/connectors.rs:37
+msgid "Duct Connector: where a duct meets the family, round, rectangular or oval, and the air it carries"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1392
+msgid "Duct Fittings"
+msgstr ""
+
+#: crates/core/src/codes.rs:725
+msgid "Duct Segments and Sizes"
+msgstr ""
+
+#: crates/core/src/codes.rs:726
+msgid "Duct Systems"
+msgstr ""
+
+#: crates/core/src/codes.rs:725
+msgid "Each duct material, round with its sizes or rectangular with its widths and depths."
+msgstr ""
+
+#: crates/core/src/codes.rs:727
+msgid "Each kind of cable tray, with the widths and depths it is made in."
+msgstr ""
+
+#: crates/core/src/codes.rs:729
+msgid "Each kind of conduit, with its sizes and their inside and outside diameters."
+msgstr ""
+
+#: crates/core/src/codes.rs:723
+msgid "Each pipe material and class, with its nominal sizes and their inside and outside diameters, and how rough or flexible it is."
+msgstr ""
+
+#: crates/ui-egui/src/codes.rs:1234
+msgid "Edit its sizes"
+msgstr ""
+
+#: crates/ui-egui/src/codes/catalog.rs:145
+msgid "Give the selected entry the name typed"
+msgstr ""
+
+#: crates/ui-egui/src/codes/catalog.rs:117
+msgid "New segment's name"
+msgstr ""
+
+#: crates/ui-egui/src/codes/catalog.rs:115
+msgid "New system's name"
+msgstr ""
+
+#: crates/ui-egui/src/codes/catalog.rs:183
+msgid "No pipe segment has this name: pick one"
+msgstr ""
+
+#: crates/ui-egui/src/editor/connectors.rs:329
+msgid "Oval"
+msgstr ""
+
+#: crates/core/src/codes.rs:723
+msgid "Pipe Segments and Sizes"
+msgstr ""
+
+#: crates/ui-egui/src/mep.rs:325
+msgid "Pipe Settings: the pipe segments (materials and their sizes) and the pipe systems, in the plumbing code of Manage > Building Codes"
+msgstr ""
+
+#: crates/core/src/codes.rs:724
+msgid "Pipe Systems"
+msgstr ""
+
+#: crates/ui-egui/src/editor/connectors.rs:328
+msgid "Rectangular"
+msgstr ""
+
+#: crates/ui-egui/src/codes/catalog.rs:199
+msgid "Restore"
+msgstr ""
+
+#: crates/ui-egui/src/codes/catalog.rs:146
+msgid "Select an entry and type its new name"
+msgstr ""
+
+#: crates/ui-egui/src/codes/catalog.rs:133
+#: crates/ui-egui/src/codes/catalog.rs:154
+msgid "Select an entry first"
+msgstr ""
+
+#: crates/core/src/codes.rs:726
+msgid "The duct systems a duct may belong to: what air each carries, its abbreviation and its colour."
+msgstr ""
+
+#: crates/core/src/codes.rs:667
+msgid "The flow method, the maximum speed, the minimum pressure at a fixture, and the pipe segment cold water is sized in: its sizes, roughness and fittings are under Pipe Segments and Sizes."
+msgstr ""
+
+#: crates/core/src/codes.rs:724
+msgid "The pipe systems a pipe may belong to: what each carries, its abbreviation and its colour."
+msgstr ""
+
+#: crates/core/src/codes.rs:728
+msgid "The services a cable tray may carry: power, lighting, data, control."
+msgstr ""
+
+#: crates/core/src/codes.rs:730
+msgid "The services a conduit may carry: power, lighting, data, control."
+msgstr ""
+
+#: crates/ui-egui/src/codes/catalog.rs:121
+msgid "Type a name no entry has"
+msgstr ""
+
+#: crates/ui-egui/src/codes/catalog.rs:270
+#: crates/ui-egui/src/codes.rs:1290
+msgid "new in this project"
+msgstr ""
+
+#: crates/ui-egui/src/codes/catalog.rs:92
+msgid "{} sizes"
+msgstr ""
+
+#: crates/ui-egui/src/codes/catalog.rs:94
+msgid "{} sizes, {}–{}"
+msgstr ""
+
+#: crates/ui-egui/src/codes/catalog.rs:97
+msgid "{} widths × {} depths"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:342
+msgctxt "category"
+msgid "Cable Tray Fitting"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:343
+msgctxt "category"
+msgid "Conduit Fitting"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:341
+msgctxt "category"
+msgid "Duct Accessory"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:340
+msgctxt "category"
+msgid "Duct Fitting"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:342
+msgctxt "category-plural"
+msgid "Cable Tray Fittings"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:343
+msgctxt "category-plural"
+msgid "Conduit Fittings"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:341
+msgctxt "category-plural"
+msgid "Duct Accessories"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:340
+msgctxt "category-plural"
+msgid "Duct Fittings"
+msgstr ""

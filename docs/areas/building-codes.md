@@ -205,6 +205,18 @@ storey, each beam searching every run for its joins. Drawing a stair in the 20-s
 check under the cursor and 42 s for the solver's offer, and every edit re-checked a selected stair the same way. Taking
 its candidates from the lookup and culling by box and height brought it to under a millisecond.
 
+## Catalogues: routing's segments and systems
+
+Pipe, duct, cable tray and conduit segments (materials with the sizes they come in) and systems are sections of the codes,
+as the electrical settings are ([routing](routing.md)): `plumbing.pipe_segments` and `pipe_systems`, `mechanical.duct_segments`
+and `duct_systems`, `electrical.cable_tray_segments`, `cable_tray_systems`, `conduit_segments` and `conduit_systems`. Each is
+entries by name, a rule each. Unlike another section, a **catalogue** never replaces the library's: the library's entries are
+laid under the project's layers name by name (`codes::is_catalog`, in `layered`), so a project held to NBR has its PVC and the
+international PE and copper. A project adds an entry with `building_code {rules: {pipe_segments: {"PEX": {...}}}}` and takes
+one away with null. A change that would take away a segment a type's routing preference names, or a size a run has, is
+refused, naming them (`routing::preference::settings_fit`). Plumbing > Pipe Settings and Electrical > Cable Tray & Conduit
+Settings open this window on those sections.
+
 ## Adding a section
 
 1. Its rules are a struct beside the module that reads them, implementing `codes::Section` (its discipline, its key, and a

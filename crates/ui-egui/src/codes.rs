@@ -17,6 +17,7 @@ use serde_json::{Map, Value, json};
 
 use crate::BimApp;
 
+pub(crate) mod catalog;
 pub(crate) mod tree;
 use crate::lang::{t, tf};
 use crate::popup::{self, Modal};
@@ -387,6 +388,8 @@ pub(crate) struct CodesDialog {
     pub(crate) outside: BTreeMap<Discipline, usize>,
     /// The name a new amendment is being given.
     pub(crate) amendment: String,
+    /// The name typed for a catalogue's new, copied or renamed entry (routing's segments and systems).
+    pub(crate) entry: String,
     /// Manage > Electrical Settings, which the Electrical tab holds: the voltages, distribution systems and wire types.
     pub(crate) electrical: crate::electrical::ElectricalDialog,
 }
@@ -414,6 +417,7 @@ impl CodesDialog {
             pasted: String::new(),
             outside,
             amendment: String::new(),
+            entry: String::new(),
             electrical: crate::electrical::ElectricalDialog::new(m),
         }
     }
@@ -424,6 +428,20 @@ impl CodesDialog {
         d.tab = Discipline::ALL.iter().position(|x| *x == Discipline::Electrical).map_or(1, |i| i + 1);
         d.tab_mut(Discipline::Electrical).section = SETTINGS[0].to_string();
         d
+    }
+
+    /// Opened on section `key` of discipline `d`'s tab: what a discipline's settings button opens (Plumbing > Pipe Settings
+    /// shows the plumbing code's pipe segments).
+    pub(crate) fn at_section(m: &Model, d: Discipline, key: &str) -> CodesDialog {
+        let mut dialog = CodesDialog::new(m);
+        dialog.tab = Discipline::ALL.iter().position(|x| *x == d).map_or(1, |i| i + 1);
+        dialog.tab_mut(d).section = key.to_string();
+        dialog
+    }
+
+    /// Whether it shows one of `keys` of discipline `d`.
+    pub(crate) fn on_section(&self, d: Discipline, keys: &[&str]) -> bool {
+        self.shown().is_some_and(|t| t.discipline == d && keys.contains(&t.section.as_str()))
     }
 
     /// Whether it shows the electrical settings.
@@ -1151,6 +1169,8 @@ fn discipline_tab(ui: &mut Ui, m: &Model, d: &mut CodesDialog, actions: &mut Act
             let base_holds = all.iter().any(|(c, _)| c.code == tab.code && c.section(&key).is_some());
             let tab_target = tab.target.clone();
             let mut take_out: Vec<(String, String)> = Vec::new();
+            // A plumbing rule `segment` names one of the round pipe segments the tab holds now, picked from a list.
+            let pipe_segments = if disc == Discipline::Plumbing { catalog::round(tab.rules.get("pipe_segments")) } else { Vec::new() };
             let Some(rules) = tab.rules.get_mut(&key) else { return };
             if rules.is_empty() {
                 ui.label(RichText::new(t("None of the chosen codes has this section yet.")).color(pal().muted));
@@ -1159,6 +1179,19 @@ fn discipline_tab(ui: &mut Ui, m: &Model, d: &mut CodesDialog, actions: &mut Act
             about(ui, rules);
             ui.add_space(4.0);
             let mut open = None;
+            // A catalogue (routing's segments and systems): entries added, copied, renamed and deleted; systems as one table.
+            let catalog = codes::is_catalog(disc, &key).then(|| catalog::carrier_of(&key)).flatten();
+            if catalog.is_some() {
+                let selected = d.card.as_ref().filter(|(s, _)| *s == key).map(|(_, r)| r.clone());
+                if let Some(picked) = catalog::tools(ui, &key, rules, &layered.value, &mut d.entry, selected.as_deref()) {
+                    d.card = picked.clone().map(|r| (key.clone(), r));
+                    d.table = picked.filter(|_| catalog.is_some_and(|(_, systems)| !systems)).map(|r| (key.clone(), r));
+                }
+                ui.add_space(4.0);
+            }
+            if let Some((carrier, true)) = catalog {
+                catalog::systems(ui, &key, carrier, rules, &layered, tab_target.as_deref(), &mut d.card);
+            } else {
             Grid::new(("building-code-rules", disc.key(), key.as_str())).striped(true).num_columns(4).min_col_width(110.0).show(ui, |ui| {
                 ui.label(RichText::new(t("Rule")).color(pal().muted).small());
                 ui.label(RichText::new(t("Value")).color(pal().muted).small());
@@ -1166,6 +1199,10 @@ fn discipline_tab(ui: &mut Ui, m: &Model, d: &mut CodesDialog, actions: &mut Act
                 ui.label(RichText::new(t("Source")).color(pal().muted).small());
                 ui.end_row();
                 for (group, keys) in rows(&key, rules) {
+                    // An entry deleted is listed under the table, with the way back.
+                    if catalog.is_some() && keys.iter().all(|k| rules.get(k).is_some_and(Value::is_null)) {
+                        continue;
+                    }
                     if keys.is_empty() {
                         ui.label(RichText::new(group).strong());
                         ui.end_row();
@@ -1180,6 +1217,10 @@ fn discipline_tab(ui: &mut Ui, m: &Model, d: &mut CodesDialog, actions: &mut Act
                     let row_label = pair.map_or_else(|| named(&key, &keys[0]).0, |(_, _, l)| t(l).to_string());
                     if ui.selectable_label(d.card.as_ref().is_some_and(|(s, r)| *s == key && keys.contains(r)), &row_label).clicked() {
                         d.card = Some((key.clone(), keys[0].clone()));
+                        // A segment picked opens its sizes.
+                        if catalog.is_some() {
+                            open = Some(keys[0].clone());
+                        }
                     }
                     ui.horizontal(|ui| {
                         for (n, k) in keys.iter().enumerate() {
@@ -1187,7 +1228,18 @@ fn discipline_tab(ui: &mut Ui, m: &Model, d: &mut CodesDialog, actions: &mut Act
                                 ui.label(RichText::new(t(if n == 0 { "min." } else { "max." })).color(pal().muted));
                             }
                             let (label, unit) = named(&key, k);
-                            if let Some(v) = rules.get_mut(k)
+                            if catalog.is_some()
+                                && let Some(v) = rules.get(k).filter(|v| v.is_object())
+                            {
+                                if ui.button(catalog::summary(v)).on_hover_text(t("Edit its sizes")).clicked() {
+                                    open = Some(k.clone());
+                                }
+                            } else if k == "segment"
+                                && !pipe_segments.is_empty()
+                                && let Some(v) = rules.get_mut(k)
+                            {
+                                catalog::pick(ui, (key.as_str(), k.as_str()), v, &pipe_segments);
+                            } else if let Some(v) = rules.get_mut(k)
                                 && rule_field(ui, units, k, unit, &label, v)
                             {
                                 open = Some(k.clone());
@@ -1233,6 +1285,12 @@ fn discipline_tab(ui: &mut Ui, m: &Model, d: &mut CodesDialog, actions: &mut Act
                         }
                     } else {
                         ui.label(RichText::new(tab_target.as_deref().unwrap_or(t("project"))).color(OUTSIDE).small());
+                        // A catalogue's entry no code holds is the project's own: nothing to go back to but Delete.
+                        if catalog.is_some() && moved.iter().all(|(_, code)| code.is_null()) {
+                            ui.label(RichText::new(t("new in this project")).color(OUTSIDE).small());
+                            ui.end_row();
+                            continue;
+                        }
                         ui.horizontal(|ui| {
                             let was: Vec<String> = moved.iter().map(|(k, code)| said(units, k, named(&key, k).1, code)).collect();
                             let was = if pair.is_some() && moved.len() == 1 {
@@ -1256,6 +1314,10 @@ fn discipline_tab(ui: &mut Ui, m: &Model, d: &mut CodesDialog, actions: &mut Act
                     ui.end_row();
                 }
             });
+            }
+            if catalog.is_some() {
+                catalog::deleted(ui, rules, &layered.value);
+            }
             if let Some(k) = open {
                 d.table = Some((key.clone(), k.clone()));
                 d.card = Some((key.clone(), k));

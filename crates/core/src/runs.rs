@@ -95,8 +95,8 @@ impl Geom {
     pub fn of(m: &Model, r: &Run, t: &RunType) -> Geom {
         let base = m.elevation(r.level);
         let (z0, z1) = (base + r.offset, base + r.end_offset.unwrap_or(r.offset));
-        let depth = if t.round { t.width } else { t.depth };
-        let g = Geom { a: [r.start.0, r.start.1, z0], b: [r.end.0, r.end.1, z1], width: t.width, depth, round: t.round };
+        let sec = m.run_section(r, t);
+        let g = Geom { a: [r.start.0, r.start.1, z0], b: [r.end.0, r.end.1, z1], width: sec.width, depth: sec.depth, round: sec.round };
         // Upright, it has no top or bottom to be the line.
         let shift = match r.justify {
             Justify::Top => -g.half(),
@@ -705,6 +705,7 @@ mod tests {
 
     fn run(level: crate::model::Guid, a: P2, b: P2, offset: f64, end_offset: Option<f64>, justify: Justify) -> Run {
         Run {
+            size: None,
             imported: None,
             type_name: "t".into(),
             level,
@@ -720,7 +721,7 @@ mod tests {
     }
 
     fn rect(width: f64, depth: f64) -> RunType {
-        RunType { width, depth, round: false, material: String::new(), profile: None, clear_section: None, lift: 0.0 }
+        RunType { routing: None, width, depth, round: false, material: String::new(), profile: None, clear_section: None, lift: 0.0 }
     }
 
     fn volume(tris: &[[P3; 3]]) -> f64 {
@@ -794,8 +795,16 @@ mod tests {
     #[test]
     fn a_round_run_is_a_closed_tube_turned_out() {
         let (m, level) = model();
-        let round =
-            RunType { width: 200.0, depth: 200.0, round: true, material: String::new(), profile: None, clear_section: None, lift: 0.0 };
+        let round = RunType {
+            routing: None,
+            width: 200.0,
+            depth: 200.0,
+            round: true,
+            material: String::new(),
+            profile: None,
+            clear_section: None,
+            lift: 0.0,
+        };
         // From a point off the origin, where a cap turned the wrong way doesn't cancel in the volume.
         let from = P2(1000.0, -2000.0);
         for (by, end_offset) in

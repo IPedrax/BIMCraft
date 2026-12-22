@@ -27627,10 +27627,6 @@ msgstr "Le premier invité héberge la session; les autres s'y rendent"
 msgid "The first whose Up To holds the rough opening's width is its header; blank, any width."
 msgstr ""
 
-#: crates/core/src/codes.rs:653
-msgid "The flow method, the maximum speed, the minimum pressure at a fixture, and the equivalent lengths of pipes and fittings."
-msgstr ""
-
 #: crates/ui-egui/src/editor.rs:1000
 msgid "The foot of the perpendicular from the last point"
 msgstr ""
@@ -45781,3 +45777,1251 @@ msgstr "Dessus"
 #: crates/ui-egui/src/lib.rs:9300
 #~ msgid "Pick a wall face, centre line or end, a door, a window, a grid, or an endpoint to measure from."
 #~ msgstr "Sélectionner une face, un axe ou un bout de mur, une porte, une fenêtre, un quadrillage ou une extrémité à partir de laquelle mesurer."
+
+#: crates/ui-egui/src/codes/catalog.rs:90
+msgid "1 size"
+msgstr ""
+
+#: crates/ui-egui/src/codes/catalog.rs:88
+msgid "1 size, {}"
+msgstr ""
+
+#: crates/ui-egui/src/codes/catalog.rs:120
+msgid "Add System"
+msgstr ""
+
+#: crates/ui-egui/src/codes/tree.rs:478
+msgid "Add Value"
+msgstr ""
+
+#: crates/ui-egui/src/mep.rs:240
+msgid "Cable Tray & Conduit Settings: the sizes trays and conduits come in and the systems they serve, in the electrical code of Manage > Building Codes"
+msgstr ""
+
+#: crates/ui-egui/src/editor/connectors.rs:41
+msgid "Cable Tray Connector"
+msgstr ""
+
+#: crates/ui-egui/src/editor/connectors.rs:42
+msgid "Cable Tray Connector: where a cable tray meets the family, its width and depth"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1394
+msgid "Cable Tray Fittings"
+msgstr ""
+
+#: crates/core/src/codes.rs:727
+msgid "Cable Tray Sizes"
+msgstr ""
+
+#: crates/core/src/codes.rs:728
+msgid "Cable Tray Systems"
+msgstr ""
+
+#: crates/ui-egui/src/editor/connectors.rs:44
+msgid "Conduit Connector"
+msgstr ""
+
+#: crates/ui-egui/src/editor/connectors.rs:44
+msgid "Conduit Connector: where a conduit meets the family, its size"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1395
+msgid "Conduit Fittings"
+msgstr ""
+
+#: crates/core/src/codes.rs:729
+msgid "Conduit Sizes"
+msgstr ""
+
+#: crates/core/src/codes.rs:730
+msgid "Conduit Systems"
+msgstr ""
+
+#: crates/ui-egui/src/editor/connectors.rs:348
+msgid "Connector Depth"
+msgstr ""
+
+#: crates/ui-egui/src/editor/connectors.rs:334
+msgid "Connector Shape"
+msgstr ""
+
+#: crates/ui-egui/src/editor/connectors.rs:345
+msgid "Connector Width"
+msgstr ""
+
+#: crates/ui-egui/src/codes/catalog.rs:132
+msgid "Copy the selected entry, under the name typed or a new one"
+msgstr ""
+
+#: crates/ui-egui/src/codes/tree.rs:472
+msgid "Delete this value"
+msgstr ""
+
+#: crates/ui-egui/src/codes/catalog.rs:195
+msgid "Deleted in this project"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1393
+msgid "Duct Accessories"
+msgstr ""
+
+#: crates/ui-egui/src/editor/connectors.rs:36
+msgid "Duct Connector"
+msgstr ""
+
+#: crates/ui-egui/src/editor/connectors.rs:37
+msgid "Duct Connector: where a duct meets the family, round, rectangular or oval, and the air it carries"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1392
+msgid "Duct Fittings"
+msgstr ""
+
+#: crates/core/src/codes.rs:725
+msgid "Duct Segments and Sizes"
+msgstr ""
+
+#: crates/core/src/codes.rs:726
+msgid "Duct Systems"
+msgstr ""
+
+#: crates/core/src/codes.rs:725
+msgid "Each duct material, round with its sizes or rectangular with its widths and depths."
+msgstr ""
+
+#: crates/core/src/codes.rs:727
+msgid "Each kind of cable tray, with the widths and depths it is made in."
+msgstr ""
+
+#: crates/core/src/codes.rs:729
+msgid "Each kind of conduit, with its sizes and their inside and outside diameters."
+msgstr ""
+
+#: crates/core/src/codes.rs:723
+msgid "Each pipe material and class, with its nominal sizes and their inside and outside diameters, and how rough or flexible it is."
+msgstr ""
+
+#: crates/ui-egui/src/codes.rs:1234
+msgid "Edit its sizes"
+msgstr ""
+
+#: crates/ui-egui/src/codes/catalog.rs:145
+msgid "Give the selected entry the name typed"
+msgstr ""
+
+#: crates/ui-egui/src/codes/catalog.rs:117
+msgid "New segment's name"
+msgstr ""
+
+#: crates/ui-egui/src/codes/catalog.rs:115
+msgid "New system's name"
+msgstr ""
+
+#: crates/ui-egui/src/codes/catalog.rs:183
+msgid "No pipe segment has this name: pick one"
+msgstr ""
+
+#: crates/ui-egui/src/editor/connectors.rs:329
+msgid "Oval"
+msgstr ""
+
+#: crates/core/src/codes.rs:723
+msgid "Pipe Segments and Sizes"
+msgstr ""
+
+#: crates/ui-egui/src/mep.rs:325
+msgid "Pipe Settings: the pipe segments (materials and their sizes) and the pipe systems, in the plumbing code of Manage > Building Codes"
+msgstr ""
+
+#: crates/core/src/codes.rs:724
+msgid "Pipe Systems"
+msgstr ""
+
+#: crates/ui-egui/src/editor/connectors.rs:328
+msgid "Rectangular"
+msgstr ""
+
+#: crates/ui-egui/src/codes/catalog.rs:199
+msgid "Restore"
+msgstr ""
+
+#: crates/ui-egui/src/codes/catalog.rs:146
+msgid "Select an entry and type its new name"
+msgstr ""
+
+#: crates/ui-egui/src/codes/catalog.rs:133
+#: crates/ui-egui/src/codes/catalog.rs:154
+msgid "Select an entry first"
+msgstr ""
+
+#: crates/core/src/codes.rs:726
+msgid "The duct systems a duct may belong to: what air each carries, its abbreviation and its colour."
+msgstr ""
+
+#: crates/core/src/codes.rs:667
+msgid "The flow method, the maximum speed, the minimum pressure at a fixture, and the pipe segment cold water is sized in: its sizes, roughness and fittings are under Pipe Segments and Sizes."
+msgstr ""
+
+#: crates/core/src/codes.rs:724
+msgid "The pipe systems a pipe may belong to: what each carries, its abbreviation and its colour."
+msgstr ""
+
+#: crates/core/src/codes.rs:728
+msgid "The services a cable tray may carry: power, lighting, data, control."
+msgstr ""
+
+#: crates/core/src/codes.rs:730
+msgid "The services a conduit may carry: power, lighting, data, control."
+msgstr ""
+
+#: crates/ui-egui/src/codes/catalog.rs:121
+msgid "Type a name no entry has"
+msgstr ""
+
+#: crates/ui-egui/src/codes/catalog.rs:270
+#: crates/ui-egui/src/codes.rs:1290
+msgid "new in this project"
+msgstr ""
+
+#: crates/ui-egui/src/codes/catalog.rs:92
+msgid "{} sizes"
+msgstr ""
+
+#: crates/ui-egui/src/codes/catalog.rs:94
+msgid "{} sizes, {}–{}"
+msgstr ""
+
+#: crates/ui-egui/src/codes/catalog.rs:97
+msgid "{} widths × {} depths"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:342
+msgctxt "category"
+msgid "Cable Tray Fitting"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:343
+msgctxt "category"
+msgid "Conduit Fitting"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:341
+msgctxt "category"
+msgid "Duct Accessory"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:340
+msgctxt "category"
+msgid "Duct Fitting"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:342
+msgctxt "category-plural"
+msgid "Cable Tray Fittings"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:343
+msgctxt "category-plural"
+msgid "Conduit Fittings"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:341
+msgctxt "category-plural"
+msgid "Duct Accessories"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:340
+msgctxt "category-plural"
+msgid "Duct Fittings"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:138
+#~ msgid "0.75 in (19.05 mm) binding margin"
+#~ msgstr "Marge de reliure de 0,75 po (19,05 mm)"
+#: crates/ui-egui/src/standards.rs:218
+#~ msgid "45° Oblique Stroke (Tick)"
+#~ msgstr "Trait oblique à 45° (tick)"
+#: crates/ui-egui/src/parameters.rs:1620
+#~ msgid "A dictionary is a file of parameter definitions to share between projects: keep it on a shared drive or in a Git repository."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1629
+#~ msgid "A name of your own for this state, such as 2026 standard. Nothing compares it."
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:6389
+#~ msgid "A new sheet, with a title block"
+#~ msgstr "Une nouvelle feuille, avec un cartouche"
+#: crates/ui-egui/src/titleblocks.rs:395
+#~ msgid "A picture (PNG or JPEG) placed in the title block, under its lines and lettering: its bottom left corner and its width, in mm from the title block's bottom left corner. The project keeps each picture once."
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:360
+#~ msgid "A sheet that names no title block is drawn with the first one, by name, that lists its paper."
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:148
+#~ msgid "A text names a field as {KEY}. A project field has one value for every sheet; a sheet field, each sheet's own, filled in under Properties. The automatic fields need no definition:"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:162
+#~ msgid "ASME / AIA: 180 mm"
+#~ msgstr "ASME / AIA: 180 mm"
+#: crates/ui-egui/src/standards.rs:93
+#~ msgid "ASME Y14.2 & AIA CAD National CAD Standard (NCS):"
+#~ msgstr "ASME Y14.2 et AIA CAD National CAD Standard (NCS):"
+#: crates/ui-egui/src/standards.rs:225
+#~ msgid "Above dimension line (continuous)"
+#~ msgstr "Au-dessus de la ligne de cote (continu)"
+#: crates/ui-egui/src/standards.rs:169
+#~ msgid "Active (NBR 17067: A4 module folding with ear)"
+#~ msgstr "Actif (NBR 17067: pliage au module A4 avec oreille)"
+#: crates/ui-egui/src/parameters.rs:1651
+#~ msgid "Add Checked Project Parameters"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:187
+#~ msgid "Add Field"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:397
+#~ msgid "Add Logo…"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1400
+#~ msgid "Add Parameter makes one for the families checked. A type parameter's value goes on all their types; each type can then change it in Type Properties."
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:326
+#~ msgid "Add Rectangle"
+#~ msgstr ""
+#: crates/ui-egui/src/shortcuts.rs:413 crates/ui-egui/src/shortcuts.rs:434
+#~ msgid "Add Shortcut"
+#~ msgstr "Ajouter un raccourci"
+#: crates/ui-egui/src/titleblocks.rs:273
+#~ msgid "Add Text"
+#~ msgstr "Ajouter un texte"
+#: crates/ui-egui/src/titleblocks.rs:195
+#~ msgid "Add the Fields the Texts Name"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:81
+#~ msgid "Aligned per group type: a grouped element's value is its group type's, the same in every group of it, and changes in Edit Group. Vary by group instance: each group's element holds its own, set in Properties with the element Tab-selected, without Edit Group."
+#~ msgstr ""
+#: crates/ui-egui/src/site/surface.rs:214
+#~ msgid "Analysis"
+#~ msgstr ""
+#: crates/ui-egui/src/site/surface.rs:216
+#~ msgid "Analysis Colours"
+#~ msgstr ""
+#: crates/ui-egui/src/site/surface.rs:215
+#~ msgid "Analysis Colours: colour the ground in this view by elevation, slope, aspect, or what grading cuts and fills"
+#~ msgstr ""
+#: crates/ui-egui/src/site/surface.rs:241
+#~ msgid "Analysis Legend: click in the view to place a legend of its bands and their colours"
+#~ msgstr ""
+#: crates/ui-egui/src/site/surface.rs:92
+#~ msgid "Analysis: colour the ground in this view by elevation, slope, aspect, or what grading cuts and fills; edit the bands; place a legend"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:212
+#: crates/ui-egui/src/titleblocks.rs:539
+#~ msgid "Angle (°)"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:106
+#~ msgid "Annotation Pens (mm on paper):"
+#~ msgstr "Plumes d'annotation (mm sur papier):"
+#: crates/ui-egui/src/lib.rs:5727
+#~ msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns"
+#~ msgstr "Paramètres d'annotation : épaisseurs, styles et motifs de ligne, et motifs de remplissage"
+#: crates/ui-egui/src/parameters.rs:752
+#~ msgid "Applied."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:519
+#~ msgid "Apply copies each type's value of {} to its elements."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:516
+#~ msgid "Apply wipes the values {} elements have of {}."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:872
+#~ msgid "As the project has it"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:310
+#~ msgid "Azimuth (°)"
+#~ msgstr "Azimut (°)"
+#: crates/ui-egui/src/parameters.rs:1157
+#~ msgid "Cancel Import"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1053
+#~ msgid "Categories for rows that name none"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1017
+#~ msgid "Category Mapping"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:247
+#: crates/ui-egui/src/titleblocks.rs:252
+#: crates/ui-egui/src/titleblocks.rs:545
+#: crates/ui-egui/src/titleblocks.rs:550
+#~ msgid "Center"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:226
+#~ msgid "Centered in dimension line break"
+#~ msgstr "Centré dans une coupure de la ligne de cote"
+#: crates/ui-egui/src/parameters.rs:1715
+#~ msgid "Check All Definitions"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1858
+#~ msgid "Check parameters to give them categories."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1652
+#~ msgid "Check them on the Parameters tab first."
+#~ msgstr ""
+#: crates/ui-egui/src/editor/document.rs:1440
+#~ msgid "Click a form, a nested instance, a reference plane, a reference line or a dimension to select it; drag a selected plane to move it, a grip to turn or stretch."
+#~ msgstr "Cliquer sur une forme, une instance imbriquée, un plan de référence, une ligne de référence ou une cote pour le sélectionner; faire glisser un plan sélectionné pour le déplacer, une poignée pour faire pivoter ou étirer."
+#: crates/ui-egui/src/titleblocks.rs:528
+#~ msgid "Click a text on the title block to move it, change it or make it a field."
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:521
+#~ msgid "Click a text to pick it"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:521
+#~ msgid "Click to pick the text, drag to move it"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:7065
+#~ msgid "Click where its run ends: past its top, one run, as high as the Options Bar says; short of it, a landing. Esc cancels."
+#~ msgstr "Cliquer à l'endroit où sa volée se termine: au-delà de son sommet, une volée, à la hauteur indiquée dans la barre des options; en deçà, un palier. Échap annule."
+#: crates/ui-egui/src/lib.rs:7069
+#~ msgid "Click which way the next run goes from the landing: on, left, right, or back beside it."
+#~ msgstr "Cliquer dans le sens de la volée suivante depuis le palier: tout droit, à gauche, à droite, ou en retour à côté."
+#: crates/ui-egui/src/lib.rs:8680
+#~ msgid "Close family document {}"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:8641
+#~ msgid "Close project {}"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:305
+#~ msgid "Closed polyline, {} points"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/document.rs:983
+#: crates/ui-egui/src/lib.rs:6823
+#~ msgid "Colorized Tabs"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/document.rs:981
+#: crates/ui-egui/src/lib.rs:6821
+#~ msgid "Colorized Tabs: tint the tabs of open projects and families with up to 10 colours, assigned in the order they were opened"
+#~ msgstr ""
+#: crates/ui-egui/src/tabcolors.rs:114
+#~ msgid "Colorized tabs"
+#~ msgstr ""
+#: crates/ui-egui/src/site/surface.rs:234
+#~ msgid "Colour the ground first: Analysis Colours"
+#~ msgstr ""
+#: crates/ui-egui/src/shortcuts.rs:442
+#~ msgid "Command / Tool:"
+#~ msgstr "Commande / Outil:"
+#: crates/ui-egui/src/standards.rs:275
+#~ msgid "Configure national and international technical drawing standards (NBR, ISO, ANSI, EU). Adapting the program applies standard line weights, sheet formats, object styles, and dimensioning conventions."
+#~ msgstr "Configure les normes de dessin technique nationales et internationales (NBR, ISO, ANSI, UE). L'adaptation applique les épaisseurs de ligne, formats de feuille, styles d'objet et conventions de cotation de la norme."
+#: crates/ui-egui/src/parameters.rs:1101
+#~ msgid "Conflict"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1628
+#~ msgid "Counts up by itself each time the file is saved, so a project can tell it is behind."
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:6053
+#~ msgid "Decimal places"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1090
+#~ msgid "Decision"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:967
+#~ msgid "Delete the parameters no value, schedule, filter, tag or formula uses."
+#~ msgstr ""
+#: crates/ui-egui/src/orbit.rs:1861
+#~ msgid "Detail shown from {} to {}; {} elements farther away are left out to fit the memory there is."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1581
+#~ msgid "Dictionary in use"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:216
+#~ msgid "Dimension Terminator:"
+#~ msgstr "Terminaison de cote:"
+#: crates/ui-egui/src/standards.rs:223
+#~ msgid "Dimension Text Placement:"
+#~ msgstr "Position du texte de cote:"
+#: crates/ui-egui/src/standards.rs:210
+#~ msgid "Dimension lines, witness lines, terminators, text placement, and level marker symbols."
+#~ msgstr "Lignes de cote, lignes d'attache, terminaisons, position du texte et symboles de repère de niveau."
+#: crates/ui-egui/src/site/surface.rs:235
+#~ msgid "Edit Bands: the values each colour runs between, and the colours"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:4881
+#~ msgid "Edit Title Blocks…"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:311
+#~ msgid "Elevation (°)"
+#~ msgstr "Élévation (°)"
+#: crates/ui-egui/src/shortcuts.rs:232 crates/ui-egui/src/shortcuts.rs:235
+#~ msgid "Failed to read file: {}"
+#~ msgstr "Échec de lecture du fichier: {}"
+#: crates/ui-egui/src/titleblocks.rs:212
+#~ msgid "Field"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:559
+#~ msgid "Field key"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:219
+#~ msgid "Filled Arrowhead"
+#~ msgstr "Pointe de flèche pleine"
+#: crates/ui-egui/src/editor.rs:1378
+#~ msgid "Filled Region Rings"
+#~ msgstr ""
+#: crates/ui-egui/src/site/surface.rs:68
+#~ msgid "Floor from Toposolid: sketch a floor that lies on the selected toposolid's top, a path or a paved area"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:167
+#~ msgid "Folding Marks:"
+#~ msgstr "Repères de pliage:"
+#: crates/ui-egui/src/titleblocks.rs:370
+#~ msgid "Font"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1090
+#~ msgid "Here"
+#~ msgstr ""
+#: crates/ui-egui/src/site/landscape.rs:359
+#: crates/ui-egui/src/site/landscape.rs:396
+#~ msgid "How many"
+#~ msgstr ""
+#: crates/ui-egui/src/graphics.rs:731
+#~ msgid "How stairs show in this view. By Type follows each stair type's Floor Plan Display."
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:86
+#~ msgid "ISO 128 / EN ISO 128 Line Series:"
+#~ msgstr "Série de lignes ISO 128 / EN ISO 128:"
+#: crates/ui-egui/src/standards.rs:137
+#~ msgid "ISO 5457: 20 mm filing margin"
+#~ msgstr "ISO 5457: marge de classement de 20 mm"
+#: crates/ui-egui/src/standards.rs:161
+#~ msgid "ISO 7200: 180 mm"
+#~ msgstr "ISO 7200: 180 mm"
+#: crates/ui-egui/src/titleblocks.rs:689
+#~ msgid "Import DXF…"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1168
+#~ msgid "Imported: {} made, {} changed."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1518
+#~ msgid "In This Project"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1090
+#~ msgid "In the File"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:170
+#~ msgid "Inactive (flat storage)"
+#~ msgstr "Inactif (rangement à plat)"
+#: crates/ui-egui/src/titleblocks.rs:224
+#~ msgid "It says this again, as plain text, and the field goes when no other text names it"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:99
+#~ msgid "JIS Z 8310 / JIS A 0150 Line Standards:"
+#~ msgstr "Normes de lignes JIS Z 8310 / JIS A 0150:"
+#: crates/ui-egui/src/parameters.rs:1117 crates/ui-egui/src/parameters.rs:1123
+#~ msgid "Keep Separate"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:675
+#~ msgid "Keep it in your Favorites, with its logos, for every project"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:131
+#~ msgid "Left Filing / Binding Margin:"
+#~ msgstr "Marge de classement / reliure à gauche:"
+#: crates/ui-egui/src/browser.rs:341
+#~ msgid "Legends are coming in a later version."
+#~ msgstr "Les légendes arriveront dans une version ultérieure."
+#: crates/ui-egui/src/site/landscape.rs:373
+#~ msgid "Lengths in {}. Each stands on the ground under it."
+#~ msgstr ""
+#: crates/ui-egui/src/site/landscape.rs:531
+#~ msgid "Lengths in {}. Each wall is made again as lengths that stand level: its base under the lowest ground beside it, its top over the highest."
+#~ msgstr ""
+#: crates/ui-egui/src/site/landscape.rs:537
+#~ msgid "Lengths in {}. Each wall steps in level runs: a run's base under the lowest ground beside it, its top over the highest."
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:256
+#~ msgid "Level Marker Symbol:"
+#~ msgstr "Symbole de repère de niveau:"
+#: crates/ui-egui/src/mep.rs:209
+#: crates/ui-rune/src/messages.rs:205
+#~ msgid "Load AREI Symbols"
+#~ msgstr "Charger les symboles RGIE"
+#: crates/ui-egui/src/mep.rs:207
+#~ msgid "Load AREI Symbols: the Belgian AREI/RGIE's plan symbols (Table 2.23) as families, named in the project's language; loading them again changes nothing"
+#~ msgstr "Charger les symboles RGIE: les symboles de plan du RGIE belge (tableau 2.23) en familles, nommées dans la langue du projet; les recharger ne change rien"
+#: crates/ui-egui/src/shortcuts.rs:409
+#~ msgid "Load File..."
+#~ msgstr "Charger un fichier..."
+#: crates/ui-egui/src/shortcuts.rs:241
+#~ msgid "Loaded {} shortcuts from file."
+#~ msgstr "{} raccourcis chargés depuis le fichier."
+#: crates/ui-egui/src/parameters.rs:1539
+#~ msgid "Loaded; nothing taken from it yet"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:23
+#~ msgid "Logos"
+#~ msgstr ""
+#: crates/ui-egui/src/site/landscape.rs:523
+#: crates/ui-egui/src/site/landscape.rs:553
+#~ msgid "Longest length"
+#~ msgstr ""
+#: crates/ui-egui/src/site/landscape.rs:566
+#~ msgid "Made {} stepped lengths."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1078
+#~ msgid "Make All:"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:236
+#: crates/ui-egui/src/titleblocks.rs:569
+#~ msgid "Make Field"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:958
+#~ msgid "Make Project Parameters"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:225
+#~ msgid "Make Text"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:696
+#~ msgid "Make one with New, or read one from a DXF with Import DXF…."
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:430
+#~ msgid "Max Slope (%)"
+#~ msgstr "Pente max. (%)"
+#: crates/core/src/codes.rs:452
+#~ msgid "Minimum area, width, height and natural light of rooms, by the kind of room its name shows."
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:136
+#~ msgid "NBR 16752: 25 mm on all formats"
+#~ msgstr "NBR 16752: 25 mm sur tous les formats"
+#: crates/ui-egui/src/standards.rs:160
+#~ msgid "NBR 16752: max 178 mm"
+#~ msgstr "NBR 16752: 178 mm au maximum"
+#: crates/ui-egui/src/standards.rs:78
+#~ msgid "NBR 16861 / NBR 6492 Architectural Line Hierarchy:"
+#~ msgstr "Hiérarchie des lignes d'architecture NBR 16861 / NBR 6492:"
+#: crates/ui-egui/src/standards.rs:177
+#~ msgid "NBR 17067 Folding Rules (Dobramento de Folha):"
+#~ msgstr "Règles de pliage NBR 17067 (Dobramento de Folha):"
+#: crates/ui-egui/src/standards.rs:246
+#~ msgid "NBR 17068: 1 to 2 mm clearance"
+#~ msgstr "NBR 17068: jeu de 1 à 2 mm"
+#: crates/ui-egui/src/standards.rs:235
+#~ msgid "NBR 17068: 2 to 3 mm extension"
+#~ msgstr "NBR 17068: prolongement de 2 à 3 mm"
+#: crates/ui-egui/src/standards.rs:258
+#~ msgid "NBR 6492: Target in plan (±0.00), equilateral triangle in section"
+#~ msgstr "NBR 6492: cible en plan (±0,00), triangle équilatéral en coupe"
+#: crates/ui-egui/src/editor/new_title_block.rs:48
+#~ msgid "New Title Block"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:679
+#~ msgid "New from starter:"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:663
+#~ msgid "New title block's name"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1520
+#~ msgid "No dictionary is loaded in this project yet."
+#~ msgstr ""
+#: crates/ui-egui/src/favorites.rs:157
+#~ msgid "No favorite title blocks yet: save one from View > Title Blocks."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:959
+#~ msgid "No longer from a dictionary. They keep their GUIDs."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:935
+#~ msgid "No project parameters yet: Add Parameter makes one, Import/Export brings them from a file."
+#~ msgstr ""
+#: crates/ui-egui/src/site/mod.rs:237
+#~ msgid "No site location is set. Pick on Map or enter a box of degrees to see available systems."
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:252
+#~ msgid "Nominal Text Height:"
+#~ msgstr "Hauteur nominale du texte:"
+#: crates/ui-egui/src/templates.rs:750
+#~ msgid "Offsets from the plan's level."
+#~ msgstr "Décalages par rapport au niveau du plan."
+#: crates/ui-egui/src/parameters.rs:1592
+#~ msgid "Open Dictionary..."
+#~ msgstr ""
+#: crates/ui-egui/src/site/toposolid.rs:267
+#~ msgid "Open a plan: the toposolid goes on its level."
+#~ msgstr ""
+#: crates/ui-egui/src/opening.rs:93
+#~ msgid "Opening {} was cancelled; the project stays as it was."
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:143
+#~ msgid "Other Borders (Top, Right, Bottom):"
+#~ msgstr "Autres bordures (haut, droite, bas):"
+#: crates/ui-egui/src/standards.rs:124
+#~ msgid "Paper sizes, sheet borders, filing margins, title blocks, and folding specifications."
+#~ msgstr "Formats de papier, bordures de feuille, marges de classement, cartouches et spécifications de pliage."
+#: crates/ui-egui/src/titleblocks.rs:351
+#~ msgid "Papers"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:196
+#~ msgid "Pattern Angle (°)"
+#~ msgstr "Angle du motif (°)"
+#: crates/ui-egui/src/standards.rs:187
+#~ msgid "Pen assignments by model category: how walls, columns, doors, windows, and floors draw."
+#~ msgstr "Affectation des plumes par catégorie de modèle: tracé des murs, poteaux, portes, fenêtres et sols."
+#: crates/ui-egui/src/standards.rs:73
+#~ msgid "Pen widths conforming to the selected standard: fine, medium, and heavy line hierarchies on paper."
+#~ msgstr "Largeurs de plume conformes à la norme choisie: hiérarchies de lignes fines, moyennes et épaisses sur papier."
+#: crates/ui-egui/src/lib.rs:8028
+#~ msgid "Pick a base and destination in this view. Move supports its annotations, straight-wall openings and unhosted components."
+#~ msgstr ""
+#: crates/ui-egui/src/section/tools.rs:131
+#~ msgid "Pick levels, perpendicular grids or detail lines in this view."
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:622
+#~ msgid "Pictures (PNG, JPEG)"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:3691
+#~ msgid "Picture…"
+#~ msgstr "Image…"
+#: crates/ui-egui/src/site/landscape.rs:417
+#~ msgid "Placed {} components."
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:6332
+#~ msgid "Point Cloud: laser scans (PTS, XYZ, PLY, LAS or E57) brought into the project, one file or a survey's stations as one scan, drawn in the 3D view, plans and sections and snapped to"
+#~ msgstr "Nuage de points: scans laser (PTS, XYZ, PLY, LAS ou E57) importés dans le projet, un fichier ou les stations d'un relevé comme un seul scan, tracés dans la vue 3D, les plans et les coupes, et accrochables"
+#: crates/ui-egui/src/titleblocks.rs:305
+#~ msgid "Polyline, {} points"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:6040
+#~ msgid "Project Units (UN): how lengths show and read; now {}"
+#~ msgstr "Unités du projet (UN): affichage et lecture des longueurs; actuellement {}"
+#: crates/ui-egui/src/editor/document.rs:710
+#~ msgid "Project Units: how lengths show and read, the project's; now {}"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:47
+#~ msgid "Projection Method:"
+#~ msgstr "Méthode de projection:"
+#: crates/ui-egui/src/settings.rs:561
+#~ msgid "Properties over the Project Browser, on the left, as at first"
+#~ msgstr "Propriétés au-dessus du Navigateur de projet, à gauche, comme au départ"
+#: crates/ui-egui/src/titleblocks.rs:688
+#~ msgid "Read a title block drawn at full size (in mm on paper) in the model space of a DXF or DWG: its lines, solid hatches and texts; each {KEY} its texts name becomes a field"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:39
+#~ msgid "Region / Country:"
+#~ msgstr "Région / pays:"
+#: crates/ui-egui/src/parameters.rs:1663
+#~ msgid "Remove Checked"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:423
+#~ msgid "Remove logo"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:177
+#~ msgid "Remove the field"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:383
+#~ msgid "Remove the fills"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:313
+#~ msgid "Remove the line"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:255
+#: crates/ui-egui/src/titleblocks.rs:553
+#~ msgid "Remove the text"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:325
+#~ msgid "Reset to NBR Defaults"
+#~ msgstr "Rétablir les valeurs NBR"
+#: crates/ui-egui/src/shortcuts.rs:423 crates/ui-egui/src/shortcuts.rs:426
+#~ msgid "Restore Defaults"
+#~ msgstr "Rétablir les valeurs par défaut"
+#: crates/ui-egui/src/parameters.rs:1627
+#~ msgid "Revision {}, changed {}"
+#~ msgstr ""
+#: crates/ui-egui/src/editor.rs:1376
+#~ msgid "Rings (JSON)"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:2295
+#~ msgid "Roof's slope"
+#~ msgstr "Pente du toit"
+#: crates/ui-egui/src/properties.rs:253
+#~ msgid "Rotation (°)"
+#~ msgstr "Rotation (°)"
+#: crates/core/src/sheet.rs:616
+#~ msgid "SCALE"
+#~ msgstr "ÉCHELLE"
+#: crates/core/src/sheet.rs:618
+#~ msgid "SCALE AS INDICATED"
+#~ msgstr "ÉCHELLE INDIQUÉE"
+#: crates/ui-egui/src/parameters.rs:1583
+#~ msgid "Save Dictionary first: there are changes not saved."
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:676
+#~ msgid "Save to Favorites"
+#~ msgstr "Enregistrer dans les favoris"
+#: crates/ui-egui/src/scale.rs:78
+#~ msgid "Scale takes detail lines, filled regions, dimensions, CAD drawings, images and PDFs: text, families and model elements keep their size"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:155
+#~ msgid "Scope"
+#~ msgstr ""
+#: crates/ui-egui/src/shortcuts.rs:459
+#~ msgid "Select an action to assign."
+#~ msgstr "Sélectionner une action à affecter."
+#: crates/ui-egui/src/site/mod.rs:242
+#~ msgid "Sets Manage > Location to this area's centre using the chosen system:"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:7826
+#~ msgid "Shape by Topography: lay this floor on the toposolid under it, its points and split lines the ground's"
+#~ msgstr ""
+#: crates/core/src/family/title_block.rs:19
+#: crates/ui-egui/src/editor/new_title_block.rs:56
+#: crates/ui-egui/src/editor/new_title_block.rs:65
+#~ msgid "Sheet Size"
+#~ msgstr ""
+#: crates/ui-egui/src/shortcuts.rs:468
+#~ msgid "Shortcut '{}' added for '{}'."
+#~ msgstr "Raccourci '{}' ajouté pour '{}'."
+#: crates/ui-egui/src/shortcuts.rs:572
+#~ msgid "Shortcut '{}' updated."
+#~ msgstr "Raccourci '{}' mis à jour."
+#: crates/ui-egui/src/shortcuts.rs:436
+#~ msgid "Shortcut Keys:"
+#~ msgstr "Raccourcis clavier:"
+#: crates/ui-egui/src/shortcuts.rs:456 crates/ui-egui/src/shortcuts.rs:565
+#~ msgid "Shortcut keys are two characters, letters or numbers."
+#~ msgstr "Les raccourcis clavier font deux caractères, lettres ou chiffres."
+#: crates/ui-egui/src/shortcuts.rs:401
+#~ msgid "Shortcuts are typed with Ctrl held (Cmd on a Mac): Ctrl, then W and A for Wall."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:808
+#~ msgid "Show Existing Parameters"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1550
+#~ msgid "Show what its file would change."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1705
+#~ msgid "Show what the project's copies of these parameters would change to match this dictionary, categories too."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1073
+#~ msgid "Skip rows that need a decision"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:2308
+#~ msgid "Slope: a number of degrees from 0 to {}, or blank for the roof's"
+#~ msgstr "Pente: un nombre de degrés de 0 à {}, ou vide pour celle du toit"
+#: crates/ui-egui/src/standards.rs:293
+#~ msgid "Standard Preset"
+#~ msgstr "Préréglage de norme"
+#: crates/ui-egui/src/standards.rs:259
+#~ msgid "Standard elevation marker triangle"
+#~ msgstr "Triangle de repère d'élévation standard"
+#: crates/ui-egui/src/standards.rs:61
+#~ msgid "Standards Included in this Preset:"
+#~ msgstr "Normes incluses dans ce préréglage:"
+#: crates/ui-egui/src/site/landscape.rs:190
+#~ msgid "Step Walls: make the selected walls again as lengths that each stand level and step with the ground under them"
+#~ msgstr ""
+#: crates/core/src/commands.rs:1124
+#~ msgid "Stepped Wall"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:51
+#~ msgid "Suggested Units:"
+#~ msgstr "Unités suggérées:"
+#: crates/ui-egui/src/site/surface.rs:46
+#~ msgid "Surface Tools: read the ground's height, slope and aspect under the cursor, interpolate a point, or grade between two points"
+#~ msgstr ""
+#: crates/ui-egui/src/editor.rs:1537
+#~ msgid "Symbol Text Type"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1072
+#~ msgid "Take off categories the file doesn't list"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:335
+#~ msgid "Template draws the sheet border"
+#~ msgstr ""
+#: crates/ui-egui/src/editor.rs:1536
+#~ msgid "Text Type"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:23
+#~ msgid "Texts"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1116 crates/ui-egui/src/parameters.rs:1123
+#~ msgid "The Same Parameter"
+#~ msgstr ""
+#: crates/ui-egui/src/presets.rs:217
+#~ msgid "The palettes, the tools shown, the project scale and the layout, kept under this name"
+#~ msgstr "Les palettes, les outils affichés, l'échelle du projet et la disposition, conservés sous ce nom"
+#: crates/ui-egui/src/editor/new_title_block.rs:51
+#~ msgid "The paper its first type is: more sizes are types of it, made in Family Types."
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:659
+#~ msgid "The project has no title blocks of its own; sheets draw the built-in one."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1598
+#~ msgid "The project stops loading this dictionary. Its file stays where it is."
+#~ msgstr ""
+#: crates/ui-egui/src/site/mod.rs:102
+#~ msgid "The project's site has no place on Earth yet: give it a map system and its latitude and longitude in Manage > Location first."
+#~ msgstr "Le site du projet n'a pas encore de place sur Terre : donnez-lui d'abord un système cartographique et sa latitude et longitude dans Gérer > Emplacement."
+#: crates/ui-egui/src/shortcuts.rs:464 crates/ui-egui/src/shortcuts.rs:567
+#~ msgid "The shortcut '{}' already exists for '{}'."
+#~ msgstr "Le raccourci '{}' existe déjà pour '{}'."
+#: crates/ui-egui/src/titleblocks.rs:232
+#: crates/ui-egui/src/titleblocks.rs:568
+#~ msgid "The text becomes {KEY}, and what it said becomes the field's default"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:194
+#~ msgid "The texts name {} without defining them"
+#~ msgstr ""
+#: crates/ui-egui/src/settings.rs:559
+#~ msgid "The tools on the left, the Inspector over the Navigator on the right, as at first"
+#~ msgstr "Les outils à gauche, l'Inspecteur au-dessus du Navigateur à droite, comme au départ"
+#: crates/ui-egui/src/parameters.rs:1048
+#~ msgid "These go on every component, the nearest category there is here: {}"
+#~ msgstr ""
+#: crates/ui-egui/src/editor.rs:607
+#~ msgid "This changes the project's units now, not on Load into Project; the project's Undo takes it back."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1541
+#~ msgid "This project has {}, the file {}"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:4974
+#~ msgid "Tick the tools this palette shows; Find still has the others"
+#~ msgstr "Cocher les outils que cette palette affiche; Rechercher propose toujours les autres"
+#: crates/core/src/commands.rs:2011
+#~ msgid "Title Block Values"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:155
+#~ msgid "Title Block Width:"
+#~ msgstr "Largeur du cartouche:"
+#: crates/ui-egui/src/titleblocks.rs:811
+#~ msgid "Title Block {}"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:6394
+#~ msgid "Title Blocks (TB): your own, read from a DXF or typed, with fields each sheet or the whole project fills in"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:871
+#~ msgid "To be changed"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:869
+#~ msgid "To be deleted"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:870
+#~ msgid "To be made"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:7825
+#~ msgid "Topography"
+#~ msgstr ""
+#: crates/core/src/commands.rs:1120
+#~ msgid "Toposolid Smooth Shading"
+#~ msgstr ""
+#: crates/ui-egui/src/site/toposolid.rs:83
+#~ msgid "Toposolid Smooth Shading: the 3D view shades every toposolid's top as one smooth surface, not facet by facet"
+#~ msgstr ""
+#: crates/ui-egui/src/site/toposolid.rs:71
+#~ msgid "Toposolid: sketch its boundary on the plan's level; its points and split lines shape its top"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/document.rs:838
+#~ msgid "Trim/Extend"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1703
+#~ msgid "Update Project"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:337
+#~ msgid "Use a drawing area for automatic placement"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:220
+#~ msgid "What field {} says until a sheet or the project gives it a value"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:111
+#~ msgid "Width (mm)"
+#~ msgstr "Largeur (mm)"
+#: crates/ui-egui/src/standards.rs:241
+#~ msgid "Witness Line Gap:"
+#~ msgstr "Écart de la ligne d'attache:"
+#: crates/ui-egui/src/standards.rs:230
+#~ msgid "Witness Line Overshoot:"
+#~ msgstr "Dépassement de la ligne d'attache:"
+#: crates/ui-egui/src/titleblocks.rs:234
+#~ msgid "automatic"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1007
+#~ msgid "create {} | modify {} | existing {} | conflict {} | skip {}"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:175
+#~ msgid "each sheet's"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:234
+#~ msgid "not defined"
+#~ msgstr ""
+#: crates/ui-egui/src/canvas.rs:3890
+#~ msgid "ramp: `{}` is not a slope"
+#~ msgstr "rampe: `{}` n'est pas une pente"
+#: crates/ui-egui/src/scale.rs:74
+#~ msgid "select the annotation, CAD drawing, image or PDF to scale first"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:247
+#~ msgid "standard gap"
+#~ msgstr "écart standard"
+#: crates/ui-egui/src/standards.rs:236
+#~ msgid "standard overshoot"
+#~ msgstr "dépassement standard"
+#: crates/ui-egui/src/properties.rs:4818
+#~ msgid "{} (by paper size)"
+#~ msgstr ""
+#: crates/ui-egui/src/shortcuts.rs:242
+#~ msgid "{} Skipped {}."
+#~ msgstr "{} Ignorés: {}."
+#: crates/ui-egui/src/parameters.rs:1192 crates/ui-egui/src/parameters.rs:1499
+#~ msgid "{} added, {} skipped: their names are taken."
+#~ msgstr ""
+#: crates/ui-egui/src/site/mod.rs:403
+#~ msgid "{} are not over the terrain: they stand at the level"
+#~ msgstr "{} ne sont pas au-dessus du terrain : ils restent au niveau"
+#: crates/ui-egui/src/parameters.rs:1619
+#~ msgid "{} can't be read. Open Dictionary finds it again where it is now."
+#~ msgstr ""
+#: crates/ui-egui/src/opening.rs:44
+#~ msgid "{} is still being opened."
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:147
+#~ msgid "{} mm for A0/A1"
+#~ msgstr "{} mm pour A0/A1"
+#: crates/ui-egui/src/standards.rs:148
+#~ msgid "{} mm for A2-A4"
+#~ msgstr "{} mm pour A2-A4"
+#: crates/ui-egui/src/parameters.rs:594 crates/ui-egui/src/parameters.rs:644
+#~ msgid "{} parameters exported."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:973
+#~ msgid "{} parameters purged."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:726
+#~ msgid "{} parameters will be created in {} families"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:742
+#~ msgid "{} parameters | create {} | modify {} | existing {} | delete {}"
+#~ msgstr ""
+#: crates/ui-egui/src/canvas.rs:5779
+#~ msgid "{} up"
+#~ msgstr "{} de montée"
+#: crates/ui-egui/src/properties.rs:1447
+#~ msgid "{} up to {}"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:912
+#~ msgid "{} values, {} schedules, {} filters, {} tags, {} formulas"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:1444
+#~ msgid "{}, flat"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1544
+#~ msgid "{}, up to date"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1538
+#~ msgid "{}; the file can't be read"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:180
+#~ msgid "• 25 mm left binding margin is preserved without punching through drawing contents."
+#~ msgstr "• La marge de reliure de 25 mm à gauche est conservée sans perforer le contenu du dessin."
+#: crates/ui-egui/src/standards.rs:90
+#~ msgid "• Annotation and hatching: 0.18 mm (Pen 3 / 4)."
+#~ msgstr "• Annotation et hachures: 0,18 mm (plume 3 / 4)."
+#: crates/ui-egui/src/standards.rs:88
+#~ msgid "• Cut lines: 0.50 mm (Pen 10) for main building elements."
+#~ msgstr "• Lignes de coupe: 0,50 mm (plume 10) pour les principaux éléments du bâtiment."
+#: crates/ui-egui/src/standards.rs:83
+#~ msgid "• Extra fine line (0.13 mm — Pen 1): Material hatching and floor tile patterns."
+#~ msgstr "• Ligne extra fine (0,13 mm, plume 1): hachures de matériaux et motifs de carrelage."
+#: crates/ui-egui/src/standards.rs:178
+#~ msgid "• Final folded format is A4 (210 mm x 297 mm) for vertical filing and binder archival."
+#~ msgstr "• Le format plié final est A4 (210 mm x 297 mm) pour le classement vertical et l'archivage en classeur."
+#: crates/ui-egui/src/standards.rs:82
+#~ msgid "• Fine line (0.18 mm — Pen 3 / 4): Projections, dimension lines, witness lines, grid lines, and axes."
+#~ msgstr "• Ligne fine (0,18 mm, plume 3 / 4): projections, lignes de cote, lignes d'attache, lignes de quadrillage et axes."
+#: crates/ui-egui/src/standards.rs:181
+#~ msgid "• Large formats (A0, A1, A2) include a 105 mm triangular ear fold on top-left."
+#~ msgstr "• Les grands formats (A0, A1, A2) comportent un pli d'oreille triangulaire de 105 mm en haut à gauche."
+#: crates/ui-egui/src/standards.rs:95
+#~ msgid "• Medium (0.35 mm): Secondary elements, fixtures, and door swings."
+#~ msgstr "• Moyen (0,35 mm): éléments secondaires, appareils et débattements de porte."
+#: crates/ui-egui/src/standards.rs:81
+#~ msgid "• Medium line (0.35 mm — Pen 7): Doors, windows, millwork, and stair risers."
+#~ msgstr "• Ligne moyenne (0,35 mm, plume 7): portes, fenêtres, menuiseries et contremarches."
+#: crates/ui-egui/src/standards.rs:89
+#~ msgid "• Outlines in view: 0.25 mm (Pen 5) or 0.35 mm (Pen 7)."
+#~ msgstr "• Contours en vue: 0,25 mm (plume 5) ou 0,35 mm (plume 7)."
+#: crates/ui-egui/src/standards.rs:100
+#~ msgid "• Standard line groups: 0.18, 0.25, 0.35, 0.50, 0.70 mm."
+#~ msgstr "• Groupes de lignes standard: 0,18, 0,25, 0,35, 0,50, 0,70 mm."
+#: crates/ui-egui/src/standards.rs:87
+#~ msgid "• Standard line width ratio 1 : √2 (0.18, 0.25, 0.35, 0.50, 0.70, 1.00 mm)."
+#~ msgstr "• Rapport standard des largeurs de ligne 1 : √2 (0,18, 0,25, 0,35, 0,50, 0,70, 1,00 mm)."
+#: crates/ui-egui/src/standards.rs:79
+#~ msgid "• Thick line (0.50 mm — Pen 10): Walls and structural elements cut in plan and section."
+#~ msgstr "• Ligne épaisse (0,50 mm, plume 10): murs et éléments structurels coupés en plan et en coupe."
+#: crates/ui-egui/src/standards.rs:96
+#~ msgid "• Thin / Fine (0.18 mm — 0.25 mm): Dimension lines, witness lines, text notes, and crosshatching."
+#~ msgstr "• Mince / fine (0,18 mm à 0,25 mm): lignes de cote, lignes d'attache, notes de texte et hachures croisées."
+#: crates/ui-egui/src/standards.rs:179
+#~ msgid "• Title block (legenda) is located at bottom right and remains visible on the folded cover."
+#~ msgstr "• Le cartouche (legenda) se trouve en bas à droite et reste visible sur la page de garde pliée."
+#: crates/ui-egui/src/standards.rs:80
+#~ msgid "• Very thick line (0.70 mm — Pen 12): Prominent structural reinforced concrete columns and beams cut."
+#~ msgstr "• Ligne très épaisse (0,70 mm, plume 12): poteaux et poutres en béton armé coupés, en évidence."
+#: crates/ui-egui/src/standards.rs:94
+#~ msgid "• Wide / Heavy (0.50 mm — 0.70 mm): Cut walls and structural sections."
+#~ msgstr "• Large / forte (0,50 mm à 0,70 mm): murs coupés et sections structurelles."
+#: crates/ui-egui/src/site/surface.rs:92
+#~ msgid "Analysis: colour the ground in this view by elevation, slope, aspect, or what grading cuts and fills; edit the bands; place a legend; show where stormwater runs, what drains where, and what is wrong with it"
+#~ msgstr ""
+#: crates/ui-egui/src/site/contour_display.rs:77
+#~ msgid "Each row draws a line every interval from its start to its stop, or one at its start; the first row to draw a height wins. With none, each toposolid draws its own Contour Interval."
+#~ msgstr ""
+#: crates/ui-egui/src/site/landscape.rs:274
+#~ msgid "Left blank, a handful of round bands that fit the ground."
+#~ msgstr ""
+#: crates/ui-egui/src/site/landscape.rs:571
+#~ msgid "Lengths in {}. Each wall's top steps in level runs, each over the highest ground beside it; its bottom steps with them, or runs straight under its lowest ground, where a wall footing can go under it."
+#~ msgstr ""
+#: crates/ui-egui/src/site/surface.rs:95
+#~ msgid "Open a plan to colour the ground in"
+#~ msgstr ""
+#: crates/ui-egui/src/site/landscape.rs:141
+#~ msgid "Select toposolids first"
+#~ msgstr ""
+#: crates/ui-egui/src/site/landscape.rs:137
+#~ msgid "Terrain Analysis: how steep and how high the selected toposolids are, and the area in each band of slopes and heights"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:8851
+#~ msgid "Click two points of known height on the ground."
+#~ msgstr ""
+#: crates/ui-egui/src/site/surface.rs:66
+#~ msgid "Click two points of known height, then where a point goes on the line through them"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:8853
+#~ msgid "Click where the point goes: it takes its height from the line through the two. Esc takes back."
+#~ msgstr ""
+#: crates/ui-egui/src/site/toposolid.rs:157
+#~ msgid "Excavate: cut the selected toposolid with the floors, roofs, toposolids and components selected with it"
+#~ msgstr ""
+#: crates/ui-egui/src/site/toposolid.rs:160
+#~ msgid "Select one toposolid and the elements that cut it"
+#~ msgstr ""
+#: crates/ui-egui/src/site/paths.rs:228
+#~ msgid "A dropped kerb rises at the slope the project's building code allows a ramp."
+#~ msgstr ""
+#: crates/ui-egui/src/site/paths.rs:83
+#~ msgid "A kerb all round the selected paved area's outline, as the Curb box sets it"
+#~ msgstr ""
+#: crates/ui-egui/src/site/paths.rs:82
+#~ msgid "Add Curb All Round"
+#~ msgstr ""
+#: crates/ui-egui/src/site/paths.rs:75
+#~ msgid "By Area"
+#~ msgstr ""
+#: crates/ui-egui/src/site/paths.rs:70
+#~ msgid "By Centreline"
+#~ msgstr ""
+#: crates/ui-egui/src/sketch.rs:191
+#~ msgid "Create Path Boundary"
+#~ msgstr ""
+#: crates/ui-egui/src/sketch.rs:190
+#~ msgid "Create Path Centreline"
+#~ msgstr ""
+#: crates/ui-egui/src/site/paths.rs:181
+#~ msgid "Cross Slope %:"
+#~ msgstr ""
+#: crates/ui-egui/src/site/paths.rs:137
+#~ msgid "Cross Slope: `{}` is not a number"
+#~ msgstr ""
+#: crates/ui-egui/src/site/paths.rs:185
+#~ msgid "Crown"
+#~ msgstr ""
+#: crates/ui-egui/src/site/paths.rs:187
+#~ msgid "Curb Left"
+#~ msgstr ""
+#: crates/ui-egui/src/site/paths.rs:188
+#~ msgid "Curb Right"
+#~ msgstr ""
+#: crates/ui-egui/src/site/paths.rs:97
+#: crates/ui-egui/src/site/paths.rs:189
+#~ msgid "Curb…"
+#~ msgstr ""
+#: crates/ui-egui/src/site/paths.rs:185
+#~ msgid "Fall both ways from the centreline"
+#~ msgstr ""
+#: crates/ui-egui/src/site/paths.rs:215
+#~ msgid "How deep the kerb is, from its top to its foot"
+#~ msgstr ""
+#: crates/ui-egui/src/site/paths.rs:179
+#~ msgid "How far its top stands over the ground; negative digs it in"
+#~ msgstr ""
+#: crates/ui-egui/src/site/paths.rs:217
+#~ msgid "How far its top stands over the path's top"
+#~ msgstr ""
+#: crates/ui-egui/src/site/paths.rs:184
+#~ msgid "How its top falls across: to the right of the way it is drawn when over 0, to the left when under"
+#~ msgstr ""
+#: crates/ui-egui/src/site/paths.rs:216
+#~ msgid "How wide it is, out from the path's edge"
+#~ msgstr ""
+#: crates/ui-egui/src/site/toposolid.rs:232
+#: crates/ui-egui/src/site/toposolid.rs:265
+#~ msgid "Open a plan to place toposolid points in."
+#~ msgstr ""
+#: crates/ui-egui/src/site/toposolid.rs:116
+#~ msgid "Open a plan to sketch a property line in."
+#~ msgstr ""
+#: crates/ui-egui/src/site/toposolid.rs:218
+#~ msgid "Open a plan to sketch a toposolid in."
+#~ msgstr ""
+#: crates/ui-egui/src/site/paths.rs:64
+#~ msgid "Path: a paved strip on the selected toposolid, drawn as a centreline with a width or as an area, which follows the ground; and curbs along a paved area's outline"
+#~ msgstr ""
+#: crates/ui-egui/src/site/paths.rs:91
+#~ msgid "Remove Curbs"
+#~ msgstr ""
+#: crates/ui-egui/src/site/paths.rs:217
+#~ msgid "Reveal"
+#~ msgstr ""
+#: crates/ui-egui/src/site/paths.rs:81
+#~ msgid "Select one sub-division first: a path or a paved area"
+#~ msgstr ""
+#: crates/ui-egui/src/site/paths.rs:97
+#: crates/ui-egui/src/site/paths.rs:189
+#~ msgid "The curb's profile, height, width and reveal"
+#~ msgstr ""
+#: crates/ui-egui/src/site/toposolid.rs:163
+#~ msgid "Remove Excavation"
+#~ msgstr ""
+#: crates/ui-egui/src/site/planting.rs:120
+#~ msgid "No plant type"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:5882
+#~ msgid "Place with {}"
+#~ msgstr ""
+#: crates/ui-egui/src/site/planting.rs:121
+#~ msgid "Plant: {}"
+#~ msgstr ""
+#: crates/ui-egui/src/site/planting.rs:121
+#~ msgid "The plant picked for Place Plant; pick another there before drawing"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:5879
+#~ msgid "This plant grows another way than this family draws: {} draws it."
+#~ msgstr ""
+#: crates/ui-egui/src/site/excavate.rs:144
+#~ msgid "2. The sides of the hole"
+#~ msgstr ""
+#: crates/ui-egui/src/site/excavate.rs:35
+#~ msgid "Excavate: dig the selected toposolid out for a floor, a roof, a component or another toposolid. You pick what digs, then choose to dig only or dig and fill, with straight or sloped sides"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:8821
+#~ msgid "Pick the component whose voids cut the wall. Esc picks another wall."
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:8812
+#~ msgid "Pick the element to cut: a wall, floor, roof, ceiling or component."
+#~ msgstr ""
+#: crates/ui-egui/src/site/excavate.rs:103
+#~ msgid "Step 1 of 2: click the elements that dig into the ground (floors, roofs, components, other toposolids). Click one again to take it out."
+#~ msgstr ""
+#: crates/ui-egui/src/site/excavate.rs:140
+#~ msgid "Take the ground away where an element sits in it, from its underside up to the open air."
+#~ msgstr ""
+#: crates/core/src/codes.rs:667
+#~ msgid "The flow method, the maximum speed, the minimum pressure at a fixture, and the equivalent lengths of pipes and fittings."
+#~ msgstr ""

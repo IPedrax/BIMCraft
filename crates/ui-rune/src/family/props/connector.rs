@@ -31,6 +31,9 @@ pub fn kind_name(kind: ConnectorKind) -> &'static str {
         ConnectorKind::Switch => "Switch Connector",
         ConnectorKind::Data => "Data Connector",
         ConnectorKind::Earthing => "Earthing Connector",
+        ConnectorKind::Duct => "Duct Connector",
+        ConnectorKind::Tray => "Cable Tray Connector",
+        ConnectorKind::Conduit => "Conduit Connector",
     }
 }
 

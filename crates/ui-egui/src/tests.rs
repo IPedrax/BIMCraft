@@ -7779,6 +7779,7 @@ mod renovation;
 mod revit;
 mod ribbon_fit;
 mod rooms;
+mod routing;
 mod run_script_shortcut;
 mod scale;
 mod scope_boxes;

@@ -1,5 +1,6 @@
 //! A family's connectors in its views, as Revit's family editor shows them: a small symbol where each is (a circle for a pipe's,
-//! a square for a power, switch or data connector's, an earthing mark for an earthing one's) and an arrow the way it faces, in
+//! a square for a power, switch or data connector's, an earthing mark for an earthing one's) and an arrow the way it faces, a
+//! routed connector's section at its full size square to that arrow (a pipe's or a duct's circle, a duct's or a tray's rectangle), in
 //! {3D}, its plans and its elevations, lit when selected or under the pointer, and picked by a click.
 //!
 //! An overlay over the view's picture, drawn and picked through `project`: a point of the family's axes to where it shows on
@@ -13,12 +14,15 @@ use super::FamilyEditor;
 
 /// A connector where the type previewed puts it: its place in the list, its kind, where it is and which way it faces, in the
 /// family's axes.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Mark {
     pub(crate) index: usize,
     pub(crate) kind: ConnectorKind,
     pub(crate) at: [f64; 3],
     pub(crate) direction: Option<[f64; 3]>,
+    /// The outline of what joins it, at its full size in the plane square to the way it faces: a pipe's, a conduit's or a
+    /// duct's circle, a duct's or a tray's rectangle or oval (`ConnectorValues::section`); none for a connector with no section.
+    pub(crate) section: Option<Vec<[f64; 3]>>,
 }
 
 /// Half a symbol's width on screen, points.
@@ -46,7 +50,10 @@ impl FamilyEditor {
         values
             .into_iter()
             .enumerate()
-            .filter_map(|(index, c)| Some(Mark { index, kind: c.kind, at: c.at?, direction: c.direction }))
+            .filter_map(|(index, c)| {
+                let section = c.section();
+                Some(Mark { index, kind: c.kind, at: c.at?, direction: c.direction, section })
+            })
             .filter(|m| m.at.iter().all(|v| v.is_finite()))
             .collect()
     }
@@ -97,11 +104,35 @@ pub(crate) fn paint(
             (INK, 1.5)
         };
         let stroke = Stroke::new(width, colour);
+        // Its section at its full size, under the symbol: a circle, rectangle or oval seen square on along the arrow, a line
+        // across it seen edge on (a plan's level connector). Left out where a corner is behind the eye.
+        if let Some(outline) = m.section.as_ref().and_then(|s| s.iter().map(|q| project(*q)).collect::<Option<Vec<Pos2>>>()) {
+            painter.add(Shape::closed_line(outline, Stroke::new(width - 0.5, colour)));
+        }
         // A backing the canvas's own colour shows through, so the symbol reads over a form's faces and edges.
         let back = Color32::from_white_alpha(150);
         match m.kind {
             ConnectorKind::Pipe => {
                 painter.circle(c, R, back, stroke);
+            }
+            // A conduit's: a pipe's circle with a cable's dot in it.
+            ConnectorKind::Conduit => {
+                painter.circle(c, R, back, stroke);
+                painter.circle_filled(c, 2.0, colour);
+            }
+            // A duct's: a square across; a tray's: a channel, open at the top.
+            ConnectorKind::Duct => {
+                let r = Rect::from_center_size(c, vec2(2.0 * R, 2.0 * R));
+                painter.rect(r, 0.0, back, stroke, egui::StrokeKind::Middle);
+                painter.line_segment([r.left_top(), r.right_bottom()], Stroke::new(1.0, colour));
+                painter.line_segment([r.right_top(), r.left_bottom()], Stroke::new(1.0, colour));
+            }
+            ConnectorKind::Tray => {
+                let r = Rect::from_center_size(c, vec2(2.0 * R, 1.2 * R));
+                painter.rect_filled(r, 0.0, back);
+                painter.line_segment([r.left_top(), r.left_bottom()], stroke);
+                painter.line_segment([r.left_bottom(), r.right_bottom()], stroke);
+                painter.line_segment([r.right_bottom(), r.right_top()], stroke);
             }
             ConnectorKind::Power | ConnectorKind::Switch | ConnectorKind::Data => {
                 let r = Rect::from_center_size(c, vec2(2.0 * R, 2.0 * R));
@@ -153,8 +184,8 @@ mod tests {
     /// symbol's outline colour (the pipe's circle, the power's square) and whether an arrow was drawn.
     fn drawn(selected: &[usize], hovered: Option<usize>) -> (Color32, Color32, bool) {
         let marks = [
-            Mark { index: 0, kind: ConnectorKind::Pipe, at: [0.0, 0.0, 0.0], direction: Some([1.0, 0.0, 0.0]) },
-            Mark { index: 1, kind: ConnectorKind::Power, at: [100.0, 0.0, 0.0], direction: None },
+            Mark { index: 0, kind: ConnectorKind::Pipe, at: [0.0, 0.0, 0.0], direction: Some([1.0, 0.0, 0.0]), section: None },
+            Mark { index: 1, kind: ConnectorKind::Power, at: [100.0, 0.0, 0.0], direction: None, section: None },
         ];
         let project = |q: [f64; 3]| Some(Pos2::new(q[0] as f32 + 50.0, 50.0));
         let ctx = egui::Context::default();
@@ -187,13 +218,43 @@ mod tests {
     #[test]
     fn a_click_picks_the_symbol_within_reach_and_nothing_further() {
         let marks = [
-            Mark { index: 0, kind: ConnectorKind::Pipe, at: [0.0, 0.0, 0.0], direction: None },
-            Mark { index: 3, kind: ConnectorKind::Earthing, at: [40.0, 0.0, 0.0], direction: None },
+            Mark { index: 0, kind: ConnectorKind::Pipe, at: [0.0, 0.0, 0.0], direction: None, section: None },
+            Mark { index: 3, kind: ConnectorKind::Earthing, at: [40.0, 0.0, 0.0], direction: None, section: None },
         ];
         let project = |q: [f64; 3]| Some(Pos2::new(q[0] as f32, 0.0));
         assert_eq!(pick(&marks, &project, Pos2::new(3.0, 4.0)), Some(0));
         assert_eq!(pick(&marks, &project, Pos2::new(36.0, 0.0)), Some(3), "the nearer");
         assert_eq!(pick(&marks, &project, Pos2::new(20.0, 0.0)), None, "beyond both symbols' reach");
         assert_eq!(pick(&marks, &|_| None, Pos2::new(0.0, 0.0)), None, "behind the eye");
+    }
+
+    #[test]
+    fn a_ducts_section_is_drawn_at_its_size_square_to_its_arrow() {
+        // A 300 × 100 duct connector facing +x, seen from +x at a scale of one point a millimetre: its rectangle, 300 wide
+        // across and 100 up, about its symbol.
+        let section = bimcraft_core::family::connector_section::section_outline(
+            [1.0, 0.0, 0.0],
+            bimcraft_core::family::ConnectorShape::Rect,
+            None,
+            Some(300.0),
+            Some(100.0),
+        );
+        let marks = [Mark { index: 0, kind: ConnectorKind::Duct, at: [0.0, 0.0, 0.0], direction: Some([1.0, 0.0, 0.0]), section }];
+        let project = |q: [f64; 3]| Some(Pos2::new(q[1] as f32 + 400.0, 400.0 - q[2] as f32));
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let p = ui.ctx().layer_painter(egui::LayerId::background());
+            paint(&p, &marks, &project, &[], None, (SELECTED, HOVERED));
+        });
+        out.textures_delta.clear();
+        let outline = out.shapes.into_iter().find_map(|c| match c.shape {
+            S::Path(x) if x.closed && x.points.len() == 4 => Some(x),
+            _ => None,
+        });
+        let outline = outline.expect("the section's rectangle, a closed outline of four corners");
+        let r = Rect::from_points(&outline.points);
+        assert!((r.width() - 300.0).abs() < 0.01 && (r.height() - 100.0).abs() < 0.01, "{r:?}");
+        assert_eq!(r.center(), Pos2::new(400.0, 400.0), "about the connector");
+        assert!(outline.fill == Color32::TRANSPARENT, "an outline, the form showing through");
     }
 }

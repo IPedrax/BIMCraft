@@ -58,8 +58,11 @@ impl Key {
         } else if let Some(r) = e.run() {
             key.levels[0] = m.elements.revision(r.level);
             key.shape = m.run_type(e).map_or(Shape::Missing, |t| Shape::Run {
-                dimensions: [t.width.to_bits(), t.depth.to_bits()],
-                round: t.round,
+                dimensions: {
+                    let sec = m.run_section(r, t);
+                    [sec.width.to_bits(), sec.depth.to_bits()]
+                },
+                round: m.run_section(r, t).round,
                 profile: t.profile.as_ref().map(|p| p.geometry_key()),
             });
         } else if let crate::model::Element::Component(c) = e {
@@ -315,7 +318,16 @@ mod tests {
             }
             m.types.runs.entry("pipe".into()).or_default().insert(
                 "Probe".into(),
-                RunType { width: 400.0, depth: 180.0, round, material: String::new(), profile: None, clear_section: None, lift: 0.0 },
+                RunType {
+                    routing: None,
+                    width: 400.0,
+                    depth: 180.0,
+                    round,
+                    material: String::new(),
+                    profile: None,
+                    clear_section: None,
+                    lift: 0.0,
+                },
             );
             for end in [P2(1000.0, 0.0), P2(-1000.0, 370.0), P2(0.0, 0.0), P2(0.5, 0.0), P2(1.01, 0.0)] {
                 for end_offset in [Some(10000.0), Some(-400.0), None] {
@@ -323,6 +335,7 @@ mod tests {
                         m.elements.insert(
                             id,
                             Element::Pipe(Run {
+                                size: None,
                                 imported: None,
                                 type_name: "Probe".into(),
                                 level,

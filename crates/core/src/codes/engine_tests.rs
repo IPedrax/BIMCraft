@@ -381,7 +381,15 @@ fn code_rules_says_each_rule_s_value_layer_source_and_kind() {
     assert_eq!(headroom["from"], json!({"layer": "base", "code": "nbr-9050"}));
     assert_eq!(headroom["kind"], "forgiving");
     let r = run(&mut s, "code_rules", json!({"discipline": "mechanical"}));
-    assert!(r["sections"].as_array().unwrap().iter().all(|x| x["reference"] == true));
+    // The mechanical code's sections are references, but for routing's duct segments and systems, which commands read.
+    let sections = r["sections"].as_array().unwrap();
+    assert!(
+        sections
+            .iter()
+            .filter(|x| !crate::codes::is_catalog(Discipline::Mechanical, x["section"].as_str().unwrap_or("")))
+            .all(|x| x["reference"] == true)
+    );
+    assert!(sections.iter().any(|x| x["section"] == "duct_segments" && x["reference"] == false));
     assert!(s.execute("code_rules", &json!({"section": "nothing"})).is_err());
 }
 
@@ -2193,4 +2201,22 @@ fn a_utility_s_entrance_is_found_by_its_id_or_a_member_s_and_its_unit_demand_by_
     own.sections.get_mut("entrance").unwrap()["source"] = json!(7);
     assert_eq!(entrance(&s, &member), Err(("energisa".to_string(), 0)));
     assert_eq!(unit(&s, &[Identity::Utility(&member)]), Ok(None), "and names no unit demand under it");
+}
+
+#[test]
+fn a_format_29_file_that_changed_cold_water_s_pipes_opens_without_them() {
+    // Cold Water's pipes, roughness and fittings are its pipe segment's since FORMAT 30: an older file's changes to them
+    // are left behind, and the rest of its changes kept.
+    let s = Session::new();
+    let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
+    file["format"] = json!(29);
+    file["codes"]["plumbing"]["changes"] = json!({
+        "cold_water": {"pipes": [{"dn": 20, "inner": 17}], "roughness": 0.01, "fittings": ["elbow90"], "max_speed": 2.5},
+        "fixtures": {"wc": {"weight": 0.3}}});
+    let (m, _) = Model::read(&file.to_string()).unwrap();
+    let cold = m.codes.plumbing.changes.get("cold_water").unwrap();
+    assert_eq!(cold.keys().collect::<Vec<_>>(), ["max_speed"], "{cold:?}");
+    file["codes"]["plumbing"]["changes"] = json!({"cold_water": {"pipes": []}});
+    let (m, _) = Model::read(&file.to_string()).unwrap();
+    assert!(!m.codes.plumbing.changes.contains_key("cold_water"), "nothing left of it");
 }

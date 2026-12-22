@@ -719,6 +719,7 @@ fn a_project_whose_run_type_is_round_and_not_as_deep_as_it_is_wide_is_refused() 
     let mut m = (*s.model).clone();
     assert_eq!(m.check(), Ok(()));
     let t = crate::model::RunType {
+        routing: None,
         width: 100.0,
         depth: 200.0,
         round: true,

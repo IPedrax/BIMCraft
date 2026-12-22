@@ -5,6 +5,7 @@
 
 use bimcraft_i18n::msg;
 
+use bimcraft_core::codes::Discipline;
 use bimcraft_core::family::Category;
 use egui::Ui;
 
@@ -235,7 +236,23 @@ impl BimApp {
                 Tool::Run("wire", None),
             );
             self.buttons(ui, &[conduit, tray, wire]);
+            let tip = msg!(
+                "Cable Tray & Conduit Settings: the sizes trays and conduits come in and the systems they serve, in the electrical code of Manage > Building Codes"
+            );
+            let keys = ["cable_tray_segments", "cable_tray_systems", "conduit_segments", "conduit_systems"];
+            self.settings_button(ui, Icon::CableTray, "Cable Tray & Conduit Settings", tip, Discipline::Electrical, &keys);
         });
+    }
+
+    /// A discipline's settings button: it opens Manage > Building Codes on the first of `keys`, the sections of its tab that
+    /// hold the settings, and is lit while the window shows one of them.
+    fn settings_button(&mut self, ui: &mut Ui, icon: Icon, label: &str, tip: &str, d: Discipline, keys: &[&str]) {
+        let open = self.codes_dialog.as_ref().is_some_and(|c| c.on_section(d, keys));
+        if big_button(ui, icon, label, open, tip).clicked()
+            && let Some(first) = keys.first()
+        {
+            self.codes_dialog = Some(crate::codes::CodesDialog::at_section(&self.session.model, d, first));
+        }
     }
 
     /// The Data tab (lógica, dados e voz, NBR 14565): its outlets, its rack and panels, and the trays and cabling between.
@@ -304,6 +321,10 @@ impl BimApp {
                 Tool::Run("pipe", None),
             );
             self.buttons(ui, &[pipe, Self::fixture_button("plumbing"), Self::fixture_button("fitting"), Self::fixture_button("accessory")]);
+            let tip = msg!(
+                "Pipe Settings: the pipe segments (materials and their sizes) and the pipe systems, in the plumbing code of Manage > Building Codes"
+            );
+            self.settings_button(ui, Icon::Pipe, "Pipe Settings", tip, Discipline::Plumbing, &["pipe_segments", "pipe_systems"]);
         });
     }
 }

@@ -1794,7 +1794,7 @@ pub fn headroom(m: &Model, st: &Stair, least: f64) -> Vec<(crate::model::Id, f64
     candidates.extend(lookup.rare("shaft"));
     for (group, one) in lookup.groups() {
         let crate::derived::Group::Run { category: "beam", .. } = group else { continue };
-        let grow = m.elements.get(one).and_then(|e| m.run_type(e)).map_or(f64::NAN, |t| 2.0 * t.width.abs().max(t.depth.abs()) + 1.0);
+        let grow = m.elements.get(one).and_then(|e| m.run_type(e)).map_or(f64::NAN, |t| 2.0 * m.run_type_reach(t) + 1.0);
         candidates.extend(lookup.group_between(group, lowest - grow, highest + least + grow));
     }
     let near = || candidates.iter().filter_map(|id| m.elements.get(*id).map(|e| (id, e)));

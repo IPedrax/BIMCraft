@@ -367,6 +367,14 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 22 also: a dimension may measure to a wall's core faces and core centre line (`core-left`, `core-right`, `core-centre`) and to
 /// its layers' boundaries by layer GUID (`layer`, `layer-inside`). A build that reads up to 21 refuses a file of 22 as newer, and
 /// an earlier build of 22 leaves such a dimension out (an unknown `face`); a file of 21 holds none, and needs no step.
+/// 22 also: a pipe, duct, cable tray or conduit may have a size of its own (`Run::size`), from the segments its type's routing
+/// preference (`RunType::routing`) takes sizes from. A build that reads up to 21 refuses a file of 22 as newer, and an earlier build
+/// of 22 would leave both out and draw every run of the type at the type's one size; a file of 21 holds neither, and needs no step.
+/// 22 also: a family's connector may be a duct's, a cable tray's or a conduit's (`ConnectorKind`), shaped round, rectangular or
+/// oval (`Connector::shape`, `width`, `depth`), of the new domains (`Domain`: air, irrigation, fire, power, data …), and a family
+/// may be of the duct fitting, duct accessory, cable tray fitting and conduit fitting categories. A build that reads up to 21
+/// refuses a file of 22 as newer, and an earlier build of 22 would leave those connectors and families out and lose them on save;
+/// a file of 21 holds none, and needs no step.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -2934,6 +2942,9 @@ pub struct Run {
     pub join: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub system: String,
+    /// Its size, where its type has a routing preference: one its segments list (`routing::Size`). None, the type's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<crate::routing::preference::Size>,
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
@@ -5905,6 +5916,10 @@ pub struct RunType {
     /// (0, flush with it; under 0, sunk). No other run's type has one.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub lift: f64,
+    /// A pipe, duct, cable tray or conduit type's routing preference: the segments its runs take their sizes from, and the
+    /// fittings that join them (`routing::preference`). None, the type is one size, `width` by `depth`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routing: Option<crate::routing::RoutingPreference>,
 }
 
 /// The categories whose elements are runs, as `Element::run` returns them.
@@ -7696,6 +7711,7 @@ impl Model {
             m.types.footing.insert(n.into(), ColumnType { width: w, depth: w, round: false, profile: None });
         }
         let run = |width, depth, round, material: &str| RunType {
+            routing: None,
             width,
             depth,
             round,
@@ -8726,12 +8742,29 @@ impl Model {
         }
     }
 
+    /// Cold Water's pipes, roughness and fittings, which a project could change before FORMAT 30, are its pipe segment's
+    /// now (Pipe Segments): taken out of the project's changes and its own codes, so Cold Water reads as it does now.
+    fn cold_water_from_29(&mut self) {
+        const MOVED: [&str; 4] = ["pipes", "roughness", "fittings", "equivalent_lengths"];
+        let codes = &mut *self.codes;
+        if let Some(changes) = codes.plumbing.changes.get_mut("cold_water") {
+            changes.retain(|k, _| !MOVED.contains(&k.as_str()));
+        }
+        codes.plumbing.changes.retain(|k, v| k != "cold_water" || !v.is_empty());
+        for c in codes.own.iter_mut().filter(|c| c.discipline == crate::codes::Discipline::Plumbing) {
+            if let Some(serde_json::Value::Object(o)) = c.sections.get_mut("cold_water") {
+                o.retain(|k, _| !MOVED.contains(&k.as_str()));
+            }
+        }
+    }
+
     /// Brought up to [`FORMAT`]. From before pens, see [`pens_from_pixels`]. From before GUIDs: each element was given one as it was read, what points at an element
     /// (its id, then) points at its GUID, and the ids move up to six digits, by as much as takes the first to [`FIRST_ID`]
     /// (`1` is `100000`, `7` is `100006`).
     pub fn migrate(&mut self) {
         // 21 to 22 (Ukrainian as a project's language) has no step: a file of 21 holds none.
         self.codes_from_386();
+        self.cold_water_from_29();
         // A material's patterns behind its foreground and its parameters need no step: a file without them has none. A file
         // may hold a value of a parameter it doesn't have, which is left out.
         crate::materials::tidy(self);

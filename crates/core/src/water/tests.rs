@@ -18,14 +18,14 @@ fn the_design_flow_follows_the_method() {
 
 #[test]
 fn the_head_loss_is_darcy_weisbach() {
-    let (v, j) = head_loss(0.3, 21.6, library().roughness);
+    let (v, j) = head_loss(0.3, 21.6, library_segment().roughness_mm);
     assert!(near(v, 0.3e-3 / (std::f64::consts::PI * 0.0216 * 0.0216 / 4.0), 1e-9));
     let re = v * 0.0216 / NU;
     assert!(re > 17000.0 && re < 18000.0);
-    let f = colebrook(re, library().roughness / 21.6);
+    let f = colebrook(re, library_segment().roughness_mm / 21.6);
     assert!(f > 0.026 && f < 0.028, "{f}");
     assert!(near(j, f / 0.0216 * v * v / (2.0 * G), 1e-12));
-    assert_eq!(head_loss(0.0, 21.6, library().roughness), (0.0, 0.0));
+    assert_eq!(head_loss(0.0, 21.6, library_segment().roughness_mm), (0.0, 0.0));
     assert!(near(colebrook(1000.0, 1e-4), 0.064, 1e-12), "laminar: 64 / Re");
 }
 
@@ -38,8 +38,10 @@ fn the_pvc_tables_are_as_printed() {
     assert_eq!(equivalent_length(110.0, "check"), Some(10.4));
     assert_eq!(equivalent_length(25.0, "tap"), None);
     assert_eq!(equivalent_length(30.0, "gate"), None);
-    for f in &library().fittings {
-        assert!(library().pipes.iter().all(|p| equivalent_length(p[0], f).is_some()), "{f}");
+    let pvc = library_segment();
+    assert_eq!(pvc.fittings().len(), 7, "{:?}", pvc.fittings());
+    for f in pvc.fittings() {
+        assert!(pvc.dns().iter().all(|dn| equivalent_length(*dn, &f).is_some()), "{f}");
     }
 }
 
@@ -48,9 +50,9 @@ fn the_smallest_dn_keeps_the_speed_within_three_metres_per_second() {
     assert_eq!(smallest_dn(0.15), Some(20.0), "0.15 L/s at 17 mm inside: 0.66 m/s");
     let dn = smallest_dn(1.5).unwrap_or(0.0);
     let d = inside(dn).unwrap_or(0.0);
-    assert!(head_loss(1.5, d, library().roughness).0 <= library().max_speed);
-    let smaller = library().dns().into_iter().rfind(|x| *x < dn).and_then(inside).unwrap_or(0.0);
-    assert!(head_loss(1.5, smaller, library().roughness).0 > library().max_speed, "the one below is too fast");
+    assert!(head_loss(1.5, d, library_segment().roughness_mm).0 <= library().max_speed);
+    let smaller = library_segment().dns().into_iter().rfind(|x| *x < dn).and_then(inside).unwrap_or(0.0);
+    assert!(head_loss(1.5, smaller, library_segment().roughness_mm).0 > library().max_speed, "the one below is too fast");
     assert_eq!(smallest_dn(100.0), None, "no DN of the table carries it");
 }
 
@@ -82,6 +84,27 @@ mod command {
         let r = run(&mut s, json!({"flow": 1.5, "dn": 20}));
         assert_eq!(r["ok"], json!(false), "too fast in DN 20");
         assert_eq!(crate::engine::find("water_size").map(|c| c.undoable), Some(false));
+    }
+
+    #[test]
+    fn it_sizes_in_the_pipe_segment_cold_water_names() {
+        let mut s = Session::new();
+        // A project's own PEX, named by Cold Water: its sizes are the ones tried, and its fittings the ones it knows.
+        let pex = json!({"material": "PEX", "roughness_mm": 0.007, "sizes": [
+            {"dn": 16, "inner": 12, "outer": 16}, {"dn": 32, "inner": 26, "outer": 32}],
+            "equivalent_lengths": [{"dn": 16, "elbow90": 0.5}, {"dn": 32, "elbow90": 0.9}]});
+        let rules = json!({"discipline": "plumbing", "rules": {"pipe_segments": {"PEX": pex}, "cold_water": {"segment": "PEX"}}});
+        s.execute("building_code", &rules).unwrap_or_else(|e| panic!("{e}"));
+        let r = run(&mut s, json!({"flow": 0.5, "length": 10000, "fittings": {"elbow90": 2}}));
+        assert_eq!(r["dn"], json!(32.0), "4.4 m/s inside 12 mm is too fast: {r}");
+        assert_eq!(r["equivalent_length_m"], json!(11.8), "10 m + 2 x 0.9");
+        let e = s.execute("water_size", &json!({"flow": 0.5, "fittings": {"tee_side": 1}})).expect_err("PEX has no tee");
+        assert!(e.contains("tee_side") && e.contains("elbow90"), "names what it has: {e}");
+        // A segment Cold Water names and the project lacks: the error names it and the ones there are.
+        let rules = json!({"discipline": "plumbing", "rules": {"cold_water": {"segment": "Nope"}}});
+        s.execute("building_code", &rules).unwrap_or_else(|e| panic!("{e}"));
+        let e = s.execute("water_size", &json!({"flow": 0.5})).expect_err("no such segment");
+        assert!(e.contains("Nope") && e.contains("PEX") && e.contains("PVC soldável"), "{e}");
     }
 
     #[test]
