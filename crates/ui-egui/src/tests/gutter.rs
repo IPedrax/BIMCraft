@@ -35,7 +35,8 @@ fn gutter_lights_the_fascia_or_eave_under_the_cursor_and_clicks_add_and_take_off
     press(&mut h, "Default 3D View");
     h.state_mut().set_tool(Tool::Gutter);
     h.run();
-    assert_eq!(h.state().gutter_type(), Some("K 5 in".to_string()), "the project's gutter type");
+    assert_eq!(h.state().gutter_type(), Some("Half Round 5 in".to_string()), "the project's first gutter type");
+    h.state_mut().types.insert("gutter", "K 5 in".into());
     let z = h.state().session.model.roof_eave_height(&the_roof(&h));
     // On the south fascia's outer top edge: that edge lights, its whole length, and nothing of the gutter is drawn.
     let at = hover(&mut h, [4000.0, -100.0, z]);

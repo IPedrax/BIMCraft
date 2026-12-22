@@ -22,6 +22,7 @@
 //! alone. The project's tools (grips, the section box, shape editing, sketching, dimensions, the work plane) stay in
 //! `BimApp::view3d`, between them.
 
+mod downspouts;
 mod fascias;
 mod gutters;
 mod openings;
@@ -755,6 +756,8 @@ pub struct Orbit {
     fascia: Option<fascias::FasciaAim>,
     /// The eave the Roof: Gutter tool would give or take a gutter where the cursor is (`gutters.rs`).
     gutter: Option<gutters::GutterAim>,
+    /// Where the Roof: Downspout tool would put a downspout (`downspouts.rs`).
+    downspout: Option<downspouts::DownspoutAim>,
     /// What the sweep tools of Modify | Wall Sweeps have under the cursor (`sweep_edit.rs`).
     sweep_edit: sweep_edit::Hover,
     /// Move's or Copy's base point, as clicked in the 3D view: where a move on a plane facing the camera goes up from.
@@ -865,6 +868,7 @@ impl Default for Orbit {
             placement_drag: None,
             opening: None,
             sweep: None,
+            downspout: None,
             fascia: None,
             gutter: None,
             sweep_edit: Default::default(),
@@ -2464,6 +2468,7 @@ impl BimApp {
             self.sweep_hover(&model, on_view);
             self.fascia_hover(&model, on_view);
             self.gutter_hover(&model, on_view);
+            self.downspout_hover(&model, on_view);
             self.hold_sweep_height(&model);
             self.sweep_edit_hover(&model, on_view);
         }
@@ -3822,6 +3827,7 @@ impl BimApp {
             Some(_) if self.tool == Tool::Fascia => self.place_fascia_3d(),
             Some(_) if matches!(self.tool, Tool::FasciaSegments { .. }) => self.fascia_segments_click(),
             Some(_) if self.tool == Tool::Gutter => self.place_gutter_3d(),
+            Some(_) if self.tool == Tool::Downspout => self.place_downspout_3d(),
             Some(_) if matches!(self.tool, Tool::SweepReturns { .. }) => self.sweep_return_click(),
             Some(_) if matches!(self.tool, Tool::SweepWalls { .. }) => self.sweep_walls_click(),
             Some(_) if editing => self.edit_click(edit_point, edit_hit),
@@ -3902,6 +3908,7 @@ impl BimApp {
         self.paint_fascia_selected(&p, &screen);
         self.paint_fascia(&p, &screen);
         self.paint_gutter(&p, &screen);
+        self.paint_downspout(&p, &screen);
         self.paint_sweep_edit(ui, &p, &screen, hover);
         // The edit tool's point, the shadow of what it would move and the line to it; on a plane facing the camera, a word saying so.
         if editing {

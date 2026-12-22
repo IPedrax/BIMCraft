@@ -1,0 +1,240 @@
+//! Downspouts: a pipe out of a gutter's trough, back to the wall behind it, down it and out at the foot (`downspout`). It
+//! follows its roof, its gutter and its wall, goes when its gutter does, draws in 3D, in plan and in IFC, and is refused where
+//! it can't be.
+
+use serde_json::{Value, json};
+
+use crate::engine::Session;
+use crate::geom::P2;
+use crate::ids::Id;
+use crate::model::Element;
+use crate::view3d::P3;
+
+fn run(s: &mut Session, id: &str, p: Value) -> Value {
+    s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
+}
+
+fn err(s: &mut Session, id: &str, p: Value) -> String {
+    let before = s.model.clone();
+    match s.execute(id, &p) {
+        Ok(r) => panic!("{id} {p} should have been refused, and did {r}"),
+        Err(e) => {
+            assert_eq!(*s.model, *before, "a refused {id} changes nothing");
+            e
+        }
+    }
+}
+
+fn id_of(v: &Value) -> Id {
+    v["id"].as_u64().unwrap() as Id
+}
+
+/// An 8 by 6 m house of 200 walls (centred on their lines, the south wall first), under a hip roof on Level 2 whose eaves
+/// stand 500 out from the walls' lines, with a 5 in half round all round it.
+fn house() -> (Session, Vec<Id>, Id) {
+    let mut s = Session::new();
+    let r = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "closed": true, "height": 3000}));
+    let walls: Vec<Id> = s.model.elements.iter().filter(|(_, e)| matches!(e, Element::Wall(_))).map(|(id, _)| *id).collect();
+    assert_eq!(walls.len(), 4, "{r}");
+    let roof = id_of(&run(
+        &mut s,
+        "roof",
+        json!({"boundary": [[-500, -500], [8500, -500], [8500, 6500], [-500, 6500]], "slope": 30, "level": "Level 2"}),
+    ));
+    run(&mut s, "gutter", json!({"roof": roof, "type": "Half Round 5 in"}));
+    (s, walls, roof)
+}
+
+fn spout(s: &Session, id: Id) -> &crate::downspout::Downspout {
+    let Some(Element::Downspout(d)) = s.model.elements.get(id) else { panic!("no downspout {id}") };
+    d
+}
+
+fn shape(s: &Session, id: Id) -> crate::downspout::Shape {
+    crate::downspout::shape(&s.model, spout(s, id)).unwrap()
+}
+
+fn volume(tris: &[[P3; 3]]) -> f64 {
+    let v =
+        |[a, b, c]: &[P3; 3]| a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+    tris.iter().map(v).sum::<f64>() / 6.0
+}
+
+/// How far in y a pipe on the south side reaches at height `z`.
+fn reach(s: &Session, id: Id, z: f64) -> (f64, f64) {
+    let rings = crate::family::views::plan_cut_outlines(&shape(s, id).tris(), z);
+    let ys = rings.iter().flatten().map(|q| q.1);
+    ys.fold((f64::MAX, f64::MIN), |(lo, hi), y| (lo.min(y), hi.max(y)))
+}
+
+#[test]
+fn a_downspout_runs_from_the_trough_back_to_the_wall_and_down_to_the_ground() {
+    let (mut s, walls, roof) = house();
+    let r = run(&mut s, "downspout", json!({"roof": roof, "at": [2000, -900]}));
+    let id = id_of(&r);
+    assert_eq!(r["at"], json!([2000.0, -500.0]), "taken onto the eave: {r}");
+    assert_eq!(s.model.elements.get(r["wall"].as_u64().unwrap() as Id).map(Element::category), Some("wall"));
+    assert!(walls.contains(&(r["wall"].as_u64().unwrap() as Id)));
+    // Against the south wall's face (y = -100), a clear 25 off it, 3 in round.
+    let (lo, hi) = reach(&s, id, 1200.0);
+    assert!((hi - (-125.0)).abs() < 0.5 && (lo - (-125.0 - 76.2)).abs() < 0.5, "{lo} {hi}");
+    // Its top is in the trough, past the eave, and its foot turns out on the ground.
+    let centre = shape(&s, id).centre();
+    let (top, foot) = (centre[0], *centre.last().unwrap());
+    assert!(top[1] < -550.0 && top[1] > -500.0 - 140.0, "{top:?}");
+    assert!(foot[1] < -200.0, "{foot:?}");
+    assert_eq!(r["foot"][0], json!(2000.0));
+    let low = shape(&s, id).tris().iter().flatten().map(|p| p[2]).fold(f64::MAX, f64::min);
+    assert!(low.abs() < 1.0, "its mouth stands on the ground: {low}");
+    // A closed solid, about its section by its length.
+    let sh = shape(&s, id);
+    let v = volume(&sh.tris());
+    assert!(v > 0.0 && (v / (sh.area() * sh.length()) - 1.0).abs() < 0.05, "{v} {}", sh.area() * sh.length());
+}
+
+#[test]
+fn a_downspout_stands_against_the_wall_farthest_out_and_runs_straight_down_without_one() {
+    let (mut s, _, roof) = house();
+    // A thicker wall below stands proud of the one above.
+    run(&mut s, "wall", json!({"points": [[0, -200], [8000, -200]], "height": 900}));
+    let id = id_of(&run(&mut s, "downspout", json!({"roof": roof, "at": [2000, -500]})));
+    assert!((reach(&s, id, 1500.0).1 - (-325.0)).abs() < 0.5, "{:?}", reach(&s, id, 1500.0));
+    let free = id_of(&run(&mut s, "downspout", json!({"roof": roof, "at": [5000, -500], "wall": null})));
+    assert_eq!(spout(&s, free).wall, None);
+    let centre = shape(&s, free).centre();
+    assert!((reach(&s, free, 1500.0).1 - (centre[0][1] + 38.1)).abs() < 0.5);
+}
+
+#[test]
+fn a_downspout_follows_its_roof_and_its_wall() {
+    let (mut s, walls, roof) = house();
+    let id = id_of(&run(&mut s, "downspout", json!({"roof": roof, "at": [7500, -500]})));
+    let south = s.model.elements.id(spout(&s, id).wall.unwrap()).unwrap();
+    assert!(walls.contains(&south));
+    // The wall gets thicker about its line: the pipe stays 25 off its face.
+    run(&mut s, "type", json!({"category": "wall", "name": "Stone", "thickness": 400}));
+    run(&mut s, "modify", json!({"id": south, "type": "Stone"}));
+    assert!((reach(&s, id, 1200.0).1 - (-225.0)).abs() < 0.5);
+    // The eave gets longer at the end it is nearer to: it keeps its distance from that end.
+    run(&mut s, "modify", json!({"id": roof, "boundary": [[-500, -500], [9500, -500], [9500, 6500], [-500, 6500]]}));
+    assert_eq!(spout(&s, id).at, P2(8500.0, -500.0));
+    // And there no wall is behind it: it runs straight down, and the reply says so.
+    assert_eq!(spout(&s, id).wall, None);
+    // Past the south wall's line but on its mitred corner, that is behind it.
+    let (mut s, _, roof) = house();
+    let id = id_of(&run(&mut s, "downspout", json!({"roof": roof, "at": [8080, -500]})));
+    assert!(spout(&s, id).wall.is_some());
+    let id = id_of(&run(&mut s, "downspout", json!({"roof": roof, "at": [8300, -500]})));
+    assert_eq!(spout(&s, id).wall, None);
+    // The house moved, its downspout with it.
+    let (mut s, walls, roof) = house();
+    let id = id_of(&run(&mut s, "downspout", json!({"roof": roof, "at": [1000, -500]})));
+    let mut all = walls.clone();
+    all.push(roof);
+    run(&mut s, "move", json!({"ids": all, "by": [300, 200]}));
+    assert_eq!(spout(&s, id).at, P2(1300.0, -300.0));
+    assert!((reach(&s, id, 1200.0).1 - 75.0).abs() < 0.5);
+    all.push(id);
+    run(&mut s, "move", json!({"ids": all, "by": [-300, -200]}));
+    assert_eq!(spout(&s, id).at, P2(1000.0, -500.0));
+}
+
+#[test]
+fn a_downspout_slides_along_its_gutter_and_copies() {
+    let (mut s, _, roof) = house();
+    let id = id_of(&run(&mut s, "downspout", json!({"roof": roof, "at": [2000, -500]})));
+    run(&mut s, "move", json!({"ids": [id], "by": [500, 70]}));
+    assert_eq!(spout(&s, id).at, P2(2500.0, -500.0));
+    run(&mut s, "copy", json!({"ids": [id], "by": [3000, 0]}));
+    let all = s.model.rare("downspout");
+    assert_eq!(all.len(), 2);
+    assert_eq!(spout(&s, *all.iter().find(|x| **x != id).unwrap()).at, P2(5500.0, -500.0));
+    // Moved round the corner, it is on the east eave, against the east wall.
+    run(&mut s, "modify", json!({"id": id, "at": [8500, 3000]}));
+    assert_eq!(spout(&s, id).at, P2(8500.0, 3000.0));
+    let foot = shape(&s, id).foot();
+    assert!(foot[0] > 8100.0 && (foot[1] - 3000.0).abs() < 1e-6, "{foot:?}");
+}
+
+#[test]
+fn a_downspout_goes_with_its_gutter_and_runs_straight_when_its_wall_is_deleted() {
+    let (mut s, _, roof) = house();
+    let id = id_of(&run(&mut s, "downspout", json!({"roof": roof, "at": [2000, -500]})));
+    let wall = s.model.elements.id(spout(&s, id).wall.unwrap()).unwrap();
+    let r = run(&mut s, "delete", json!({"ids": [wall]}));
+    assert_eq!(spout(&s, id).wall, None);
+    assert_eq!(r["downspouts"][0]["id"], json!(id), "{r}");
+    run(&mut s, "undo", json!({}));
+    assert!(spout(&s, id).wall.is_some());
+    // Its gutter taken off its eave.
+    let r = run(&mut s, "gutter_modify", json!({"roof": roof, "gutter": 0, "edges": [1, 2, 3]}));
+    assert!(s.model.elements.get(id).is_none());
+    assert!(r["downspouts"][0]["note"].as_str().unwrap().contains("gutter"), "{r}");
+    run(&mut s, "undo", json!({}));
+    run(&mut s, "delete", json!({"ids": [roof]}));
+    assert!(s.model.elements.get(id).is_none(), "it goes with its roof");
+}
+
+#[test]
+fn a_downspouts_type_is_round_or_rectangular_with_its_size_and_material() {
+    let (mut s, _, roof) = house();
+    run(&mut s, "type", json!({"category": "downspout", "name": "Box", "width": 100, "depth": 75, "material": "Concrete"}));
+    let id = id_of(&run(&mut s, "downspout", json!({"roof": roof, "at": [2000, -500], "type": "Box"})));
+    let (lo, hi) = reach(&s, id, 1200.0);
+    assert!((hi - lo - 75.0).abs() < 0.5);
+    assert!((shape(&s, id).area() - 7500.0).abs() < 1e-6);
+    assert!(err(&mut s, "type", json!({"category": "downspout", "name": "Bad", "width": 0, "round": true})).contains("width"));
+    assert!(err(&mut s, "downspout", json!({"roof": roof, "at": [2000, -500], "type": "None"})).contains("Box"));
+    run(&mut s, "rename_type", json!({"category": "downspout", "type": "Box", "name": "Leader"}));
+    assert_eq!(spout(&s, id).type_name, "Leader");
+}
+
+#[test]
+fn a_downspout_is_refused_where_it_cant_be() {
+    let (mut s, walls, roof) = house();
+    assert!(err(&mut s, "downspout", json!({"roof": roof})).contains("`at`"));
+    assert!(err(&mut s, "downspout", json!({"roof": walls[0], "at": [0, 0]})).contains("roof"));
+    assert!(err(&mut s, "downspout", json!({"roof": roof, "at": [2000, -500], "offset": 2900})).contains("foot"));
+    run(&mut s, "gutter_remove", json!({"roof": roof, "gutter": 0}));
+    assert!(err(&mut s, "downspout", json!({"roof": roof, "at": [2000, -500]})).contains("gutter"));
+}
+
+#[test]
+fn a_downspout_draws_in_3d_in_plan_and_in_ifc_is_scheduled_and_reads_again() {
+    let (mut s, _, roof) = house();
+    let before = crate::view3d::solids(&s.model).len();
+    let id = id_of(&run(&mut s, "downspout", json!({"roof": roof, "at": [2000, -500], "mark": "DS-1"})));
+    assert_eq!(crate::view3d::solids(&s.model).len(), before + 1, "one mesh");
+    // The plan of Level 1 cuts it by the south wall.
+    let level = s.model.levels()[0].0;
+    let view = crate::render::View { angle: 0.0, scale: 0.2, cx: 2000.0, cy: 0.0, width: 1600, height: 1200 };
+    let plan = crate::render::draw(&s.model, level, view);
+    assert!(plan.owners.contains(&Some(id)), "its cut outline");
+    let ifc = crate::ifc::export(&s.model);
+    let pipe = ifc.lines().find(|l| l.contains("IFCPIPESEGMENT(")).expect("a pipe segment");
+    assert!(pipe.contains("'Downspout'") && pipe.contains(&format!("'{id}'")), "{pipe}");
+    let r = run(&mut s, "schedule", json!({"name": "Downspouts", "category": "downspout", "fields": ["Type", "Mark", "Length"]}));
+    assert!(r.to_string().contains("DS-1") && r.to_string().contains("Round 3 in"), "{r}");
+    let text = s.model.to_json().unwrap();
+    let (back, left_out) = crate::model::Model::read(&text).unwrap();
+    assert!(left_out.is_empty(), "{left_out:?}");
+    assert_eq!(back.elements.get(id), s.model.elements.get(id));
+    assert_eq!(back.types.downspout, s.model.types.downspout);
+}
+
+#[test]
+fn the_downspout_tool_picks_the_place_on_the_gutter_under_the_cursor() {
+    let (mut s, _, roof) = house();
+    let at = P2(2345.0, -500.0);
+    let line = crate::downspout::preview(&s.model, roof, at, "Round 3 in").unwrap();
+    for lens in [None, Some(50.0)] {
+        let cam = crate::view3d::Camera { lens, ..crate::view3d::Scene::new(&s.model).fit(-60.0, 20.0, 1200, 800) };
+        let px = cam.project(line[0]);
+        let (id, found) = crate::downspout::pick(&s.model, &cam, (px.0, px.1 + 3.0), 14.0, &|_| true).expect("the gutter picked");
+        assert_eq!(id, roof);
+        assert!(found.dist(at) < 60.0, "{lens:?}: {found:?}");
+        assert!(crate::downspout::pick(&s.model, &cam, (px.0, px.1 + 200.0), 14.0, &|_| true).is_none());
+    }
+    run(&mut s, "gutter_remove", json!({"roof": roof, "gutter": 0}));
+    assert!(crate::downspout::preview(&s.model, roof, at, "Round 3 in").is_err());
+}

@@ -778,6 +778,7 @@ impl Model {
                 "cornermullion" => self.types.corner_mullion.remove(name).is_some(),
                 "fascia" => self.types.fascia.remove(name).is_some(),
                 "gutter" => self.types.gutter.remove(name).is_some(),
+                "downspout" => self.types.downspout.remove(name).is_some(),
                 "framing" => self.types.framing.remove(name).is_some(),
                 "framingsystem" => self.types.framing_system.remove(name).is_some(),
                 "structuralcolumn" => self.types.structural_column.remove(name).is_some(),
@@ -834,6 +835,7 @@ impl Model {
                 "cornermullion" => mv(&mut self.types.corner_mullion, from, to),
                 "fascia" => mv(&mut self.types.fascia, from, to),
                 "gutter" => mv(&mut self.types.gutter, from, to),
+                "downspout" => mv(&mut self.types.downspout, from, to),
                 "framing" => mv(&mut self.types.framing, from, to),
                 "framingsystem" => mv(&mut self.types.framing_system, from, to),
                 "structuralcolumn" => mv(&mut self.types.structural_column, from, to),
@@ -938,6 +940,7 @@ impl Model {
         add(Kind::Type("cornermullion".into()), &mut t.corner_mullion.keys());
         add(Kind::Type("fascia".into()), &mut t.fascia.keys());
         add(Kind::Type("gutter".into()), &mut t.gutter.keys());
+        add(Kind::Type("downspout".into()), &mut t.downspout.keys());
         add(Kind::Type("framing".into()), &mut t.framing.keys());
         add(Kind::Type("framingsystem".into()), &mut t.framing_system.keys());
         add(Kind::Type("structuralcolumn".into()), &mut t.structural_column.keys());
@@ -1735,6 +1738,7 @@ impl crate::model::Element {
                 }
             }
             Element::Toposolid(x) => f(&Kind::Type(category), &mut x.type_name),
+            Element::Downspout(x) => f(&Kind::Type(category), &mut x.type_name),
             Element::Railing(x) => {
                 f(&Kind::Type(category), &mut x.type_name);
                 for material in x.parts.iter_mut().filter_map(|p| p.material.as_mut()).filter(|m| !m.is_empty()) {
@@ -1952,6 +1956,9 @@ impl Model {
             if let crate::curtain::MullionProfile::Family { family, type_name } = &mut x.profile {
                 family_and_type(family, type_name, f);
             }
+        }
+        for x in t.downspout.values_mut().filter(|x| !x.material.is_empty()) {
+            f(&Kind::Material, &mut x.material);
         }
         // A fascia type's, and a gutter type's, profile family and type, and its material.
         for x in t.gutter.values_mut() {

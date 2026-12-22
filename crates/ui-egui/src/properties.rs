@@ -289,6 +289,13 @@ fn rows(category: &str) -> &'static [Row] {
             ("Quantities", "rebar_kg", msg!("Rebar Weight"), Weight),
             ("Quantities", "rebar_ratio", msg!("Rebar Ratio"), Ratio),
         ],
+        "downspout" => &[
+            ("Constraints", "level", "Base Level", Level),
+            ("Constraints", "offset", "Base Offset", Length),
+            ("Constraints", "wall", "Host Wall", Link),
+            ("Dimensions", "length", "Length", LengthShown),
+            ("Identity Data", "mark", "Mark", Text),
+        ],
         "hardscape" => &[
             ("Constraints", "level", "Level", Level),
             ("Constraints", "host", msg!("Toposolid"), Shown),
@@ -846,6 +853,7 @@ fn type_rows(category: &str) -> &'static [(&'static str, &'static str, &'static 
         "door" | "window" => &[(D, "width", msg!("Width")), (D, "height", msg!("Height")), (C, "sill", msg!("Default Sill Height"))],
         "column" | "structuralcolumn" | "footing" => &[(D, "width", msg!("Width")), (D, "depth", msg!("Depth"))],
         run if bimcraft_core::model::RUN_CATEGORIES.contains(&run) => &[(D, "width", msg!("Width")), (D, "depth", msg!("Depth"))],
+        "downspout" => &[(D, "width", msg!("Width")), (D, "depth", msg!("Depth"))],
         "roof" => &[(C, "thickness", msg!("Thickness"))],
         "ceiling" => &[(C, "thickness", msg!("Thickness")), (C, "grid", msg!("Tile Size"))],
         "railing" => &[(C, "height", msg!("Height")), (C, "spacing", msg!("Baluster Spacing"))],
@@ -911,6 +919,7 @@ fn icon(category: &str) -> Icon {
         "tag" => Icon::Tag,
         "fascia" => Icon::Fascia,
         "gutter" => Icon::Gutter,
+        "downspout" => Icon::Downspout,
         "schedule" => Icon::Schedule,
         "3d view" => Icon::View3D,
         "column" | "structuralcolumn" => Icon::Column,
@@ -2420,6 +2429,9 @@ impl TypeDialog {
                 m.types.corner_mullion.get(&name).or_else(|| m.types.corner_mullion.values().next()).map(|t| (false, t.material.clone()))
             }
             "fascia" => Some((false, m.types.fascia.get(&name).map(|t| t.material.clone()).unwrap_or_default())),
+            "downspout" => {
+                m.types.downspout.get(&name).or_else(|| m.types.downspout.values().next()).map(|t| (t.round, t.material.clone()))
+            }
             "gutter" => Some((false, m.types.gutter.get(&name).map(|t| t.material.clone()).unwrap_or_default())),
             _ => shape,
         };
@@ -2762,6 +2774,7 @@ impl BimApp {
             ([], Tool::Roof | Tool::ExtrusionRoof(_), _) => Subject::New("roof"),
             ([], Tool::Fascia, _) => Subject::New("fascia"),
             ([], Tool::Gutter, _) => Subject::New("gutter"),
+            ([], Tool::Downspout, _) => Subject::New("downspout"),
             ([], Tool::Dormer, _) => Subject::New("wall"),
             ([], Tool::Floor, _) => Subject::New("floor"),
             ([], Tool::Ceiling, _) => Subject::New("ceiling"),
