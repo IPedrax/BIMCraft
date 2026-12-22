@@ -141,9 +141,9 @@ const COVERING_OWN: u64 = 115;
 const COVERING_OWN_DEFINES: u64 = 116;
 /// A routed run's end or a component's connector (`routing::exchange`), the ports nested in each product, and each pair
 /// of them joined.
-const PORT: u64 = 111;
-const PORT_NESTS: u64 = 112;
-const PORT_JOINS: u64 = 113;
+const PORT: u64 = 120;
+const PORT_NESTS: u64 = 121;
+const PORT_JOINS: u64 = 122;
 
 /// Site footprint metadata in curve order: Names, Guids and Levels (native GUIDs).
 pub const PROPERTY_LINES: &str = "BIMCraft_PropertyLines";

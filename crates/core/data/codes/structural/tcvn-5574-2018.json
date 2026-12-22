@@ -22,7 +22,7 @@
    "classes": [
     "Indoor_Dry",
     "Indoor_Humid",
-    "Outdoor_Sheltered",
+    "Outdoor_Covered",
     "Ground_Or_Wet"
    ],
    "covers": {

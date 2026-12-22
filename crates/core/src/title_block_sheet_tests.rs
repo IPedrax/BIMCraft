@@ -294,8 +294,10 @@ fn a_project_of_22_gets_a_sheet_type_for_each_title_block_its_sheets_have() {
     assert_eq!(sheet_type(&s, by_number("A2")), "A1");
     assert_eq!(sheet_type(&s, by_number("A3")), crate::model::SHEET_TYPE);
     assert_eq!(placed(&s, by_number("A1")), Some(("Test Title Block".into(), "A1".into())));
-    let again = s.model.to_json().unwrap();
-    assert!(!again.contains("\"orientation\""), "a sheet's paper is never written");
+    let again: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
+    let sheets: Vec<&Value> = again["elements"].as_object().unwrap().values().filter(|e| e["category"] == "sheet").collect();
+    assert_eq!(sheets.len(), 3);
+    assert!(sheets.iter().all(|e| e.get("orientation").is_none() && e.get("size").is_none()), "a sheet's paper is never written");
 }
 
 #[test]
