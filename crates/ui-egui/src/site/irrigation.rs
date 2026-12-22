@@ -76,7 +76,15 @@ impl BimApp {
                 "Irrigation Settings",
                 tip,
                 Discipline::Plumbing,
-                &["drip_lines", "sprinkler_heads", "irrigation_symbols", "pipe_segments", "pipe_systems"],
+                &[
+                    "drip_lines",
+                    "sprinkler_heads",
+                    "irrigation_symbols",
+                    "irrigation_limits",
+                    "irrigation_water",
+                    "pipe_segments",
+                    "pipe_systems",
+                ],
             );
             self.show_disconnects_button(ui);
         });
@@ -88,6 +96,7 @@ impl BimApp {
             self.source_button(ui);
             self.valve_button(ui);
             self.irrigation_colors_button(ui);
+            self.irrigation_check_button(ui);
         });
     }
 

@@ -747,6 +747,14 @@ pub fn sections() -> &'static [SectionDef] {
             ),
             s(
                 Plumbing,
+                "irrigation_water",
+                ui_msg!("Irrigation Water Needs"),
+                ui_msg!("What lawns and plants need of water in a week, as a share of the climate's evapotranspiration, and how fast soils take it in."),
+                &["irrigation_schedule"],
+                check_as::<crate::irrigation::runtime::WaterNeeds>,
+            ),
+            s(
+                Plumbing,
                 "irrigation_symbols",
                 ui_msg!("Irrigation Symbols"),
                 ui_msg!("How large on paper a plan draws the symbols of sprinklers and valves."),
