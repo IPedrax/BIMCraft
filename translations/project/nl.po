@@ -234,7 +234,7 @@ msgstr "Gelijktijdigheidsfactor"
 msgid "Density"
 msgstr ""
 
-#: crates/core/src/commands.rs:23472
+#: crates/core/src/commands.rs:23492
 msgid "Dependent"
 msgstr "Afhankelijk"
 
@@ -252,7 +252,7 @@ msgid "Desk"
 msgstr "Bureau"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:23265
+#: crates/core/src/commands.rs:23285
 msgid "Detail"
 msgstr "Detail"
 
@@ -329,9 +329,9 @@ msgstr "Elektrische verlichting"
 msgid "Electrical Power"
 msgstr "Elektrische voeding"
 
-#: crates/core/src/commands.rs:23104
-#: crates/core/src/commands.rs:23132
-#: crates/core/src/commands.rs:29669
+#: crates/core/src/commands.rs:23124
+#: crates/core/src/commands.rs:23152
+#: crates/core/src/commands.rs:29689
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Aanzicht"
@@ -708,7 +708,7 @@ msgid "Membrane"
 msgstr "Membraan"
 
 #: crates/core/src/commands.rs:6678
-#: crates/core/src/commands.rs:27718
+#: crates/core/src/commands.rs:27738
 #: crates/core/src/curtain.rs:319
 #: crates/core/src/family.rs:4636
 #: crates/core/src/model.rs:9902
@@ -1030,8 +1030,8 @@ msgstr "Dekvloer"
 msgid "Seat Height"
 msgstr "Zithoogte"
 
-#: crates/core/src/commands.rs:22992
-#: crates/core/src/commands.rs:29668
+#: crates/core/src/commands.rs:23012
+#: crates/core/src/commands.rs:29688
 #: crates/core/src/schedule.rs:1484
 #: crates/core/src/schedule.rs:1503
 msgid "Section"
@@ -1315,7 +1315,7 @@ msgstr "Onbegrensde hoogte"
 msgid "Unclassified"
 msgstr "Niet geclassificeerd"
 
-#: crates/core/src/commands.rs:23845
+#: crates/core/src/commands.rs:23865
 msgid "Unnamed"
 msgstr "Naamloos"
 
