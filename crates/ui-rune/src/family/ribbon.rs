@@ -407,6 +407,8 @@ pub fn context(doc: &FamilyDoc) -> Option<&'static str> {
         (FormKind::Revolve, true) => "Modify | Void Revolve",
         (FormKind::Sweep, true) => "Modify | Void Sweep",
         (FormKind::SweptBlend, true) => "Modify | Void Swept Blend",
+        (FormKind::Code, false) => "Modify | Model by Code",
+        (FormKind::Code, true) => "Modify | Void Model by Code",
     };
     match doc.selection.items() {
         [] => None,
@@ -654,8 +656,12 @@ fn context_panels(doc: &FamilyDoc) -> Vec<Panel> {
     let family = doc.family();
     match doc.selection.only() {
         Some(super::select::Picked::Form(i)) => {
-            out.push(p("Work Plane", vec![b("edit-work-plane", "Edit Work Plane", Act::Dialog(Kind::WorkPlane))]));
-            let edit = family.and_then(|f| f.forms.get(i)).filter(|f| f.mesh.is_empty()).map(|f| edit_label(f.kind()));
+            // A form its code makes stands where the code puts it, with no work plane or sketch to edit here.
+            let coded = family.and_then(|f| f.forms.get(i)).is_some_and(|f| !f.code.is_empty());
+            if !coded {
+                out.push(p("Work Plane", vec![b("edit-work-plane", "Edit Work Plane", Act::Dialog(Kind::WorkPlane))]));
+            }
+            let edit = family.and_then(|f| f.forms.get(i)).filter(|f| f.sketched()).map(|f| edit_label(f.kind()));
             out.push(p("Mode", edit.map(|label| keyed("family", "edit-form", label)).into_iter().collect()));
             out.push(p("Visibility", vec![b("visibility", "Visibility Settings", Act::Dialog(Kind::Visibility))]));
         }

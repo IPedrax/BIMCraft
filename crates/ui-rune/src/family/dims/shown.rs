@@ -104,6 +104,7 @@ impl Shown {
         let offer = doc.dims.align_lock.filter(|a| a.which == which).and_then(|a| {
             let d = FamilyDimension {
                 id: 0,
+                pinned: false,
                 guid: Guid::new(),
                 view: DimView::of(which),
                 refs: vec![a.reference, a.target],

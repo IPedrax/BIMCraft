@@ -569,3 +569,118 @@ fn no_slope_is_saved_and_opened_in_the_current_format() {
     let Some(Element::Roof(r)) = m.elements.get(id) else { panic!() };
     assert!(r.no_slope.is_empty());
 }
+
+/// Each face's top plane: its underside's plane raised by the roof's plumb rise there (its thickness square to the slope).
+fn top_planes(s: &Session, id: u64) -> Vec<crate::walls::Plane> {
+    let r = roof_of(s, id);
+    s.model.roof_faces(r).unwrap().into_iter().map(|(_, p)| crate::walls::Plane { z: p.z + s.model.roof_rise(r, &p), ..p }).collect()
+}
+
+/// Roof `id`'s top over a point, as the 3D view's solids stand: made once, asked many times.
+fn tops(s: &Session, id: u64) -> impl Fn(P2) -> f64 {
+    let id = s.model.elements.id(id).unwrap();
+    let solids: Vec<_> = crate::view3d::solids(&s.model).into_iter().filter(|x| x.owner() == id).collect();
+    move |q| solids.iter().filter(|x| x.over(q)).map(|x| x.z_at(q).1).fold(f64::NAN, f64::max)
+}
+
+/// The largest step in roof `id`'s top along the line from (`x0`, `y0`) to (`x1`, `y1`), sampled every `step` mm, less what
+/// its steepest slope climbs in a step: a top in one piece has none.
+fn worst_step(s: &Session, id: u64, (x0, y0): (f64, f64), (x1, y1): (f64, f64), step: f64) -> f64 {
+    let steepest = top_planes(s, id).iter().map(|p| p.g.length()).fold(0.0, f64::max);
+    let n = (P2(x0, y0).dist(P2(x1, y1)) / step).ceil() as usize;
+    let top = tops(s, id);
+    let at = |k: usize| {
+        let f = k as f64 / n as f64;
+        top(P2(x0 + (x1 - x0) * f, y0 + (y1 - y0) * f))
+    };
+    let heights: Vec<f64> = (0..=n).map(at).collect();
+    assert!(heights.iter().all(|z| z.is_finite()), "the roof covers the line from ({x0}, {y0}) to ({x1}, {y1})");
+    heights.windows(2).map(|w| (w[1] - w[0]).abs() - steepest * step).fold(f64::NEG_INFINITY, f64::max)
+}
+
+/// Issue 918: a hip end steeper than the roof's sides. Each face is its thickness square to its own slope, so the steeper
+/// one stands taller plumb; cut plumb on the line the undersides meet along, it stood a spike over the ridge and the hips.
+/// Mitred, the faces' tops meet where they cross, as their undersides do: the top is every top plane's lowest.
+#[test]
+fn faces_of_different_slopes_meet_mitred_at_the_ridge_and_hips_with_no_spike() {
+    let mut s = Session::new();
+    // A 10 by 6 m rectangle: its sides at 52.4°, its east end hipped at 55°, its west end a gable.
+    let id = run(
+        &mut s,
+        "roof",
+        json!({"boundary":[[0,0],[10000,0],[10000,6000],[0,6000]], "slope":52.4, "slopes":[52.4,55,52.4,0], "gables":[3]}),
+    )["id"]
+        .as_u64()
+        .unwrap();
+    let (planes, top) = (top_planes(&s, id), tops(&s, id));
+    let mut worst: f64 = 0.0;
+    for i in 1..100 {
+        for j in 1..60 {
+            let (x, y) = (f64::from(i) * 100.0 + 0.37, f64::from(j) * 100.0 + 0.21);
+            let lowest = planes.iter().map(|p| p.at(P2(x, y))).fold(f64::INFINITY, f64::min);
+            worst = worst.max((top(P2(x, y)) - lowest).abs());
+        }
+    }
+    assert!(worst < 1e-6, "the top stands {worst} mm off the lowest top plane");
+    // Across the ridge, the hip and where they meet, the top runs on with no step.
+    for (from, to) in [((7000.0, 2900.0), (7000.0, 3100.0)), ((9000.0, 1000.0), (8800.0, 1200.0)), ((8200.0, 2900.0), (8400.0, 3100.0))] {
+        let step = worst_step(&s, id, from, to, 0.5);
+        assert!(step < 1e-6, "a {step} mm step from {from:?} to {to:?}");
+    }
+    // Its slopes keep their areas; only the sliver along the ridge that stood over the shallower side is gone.
+    let r = roof_of(&s, id);
+    let plain: f64 = s.model.roof_faces(r).unwrap().iter().map(|(l, p)| crate::geom::area(&l[0]).abs() * s.model.roof_rise(r, p)).sum();
+    let volume = s.model.quantities(id).unwrap().volume;
+    assert!(volume < plain && volume > plain * 0.999, "{volume} against {plain}");
+}
+
+/// The same where a valley takes two faces of different slopes: mitred, they fill the notch a plumb cut left between them.
+#[test]
+fn faces_of_different_slopes_meet_mitred_in_a_valley_with_no_notch() {
+    let mut s = Session::new();
+    // An L: 10 m along the south, 4 m wide, its west wing 4 m wide running 10 m north. Its edges go round from the south:
+    // the west wing's inner side, edge 3, is the steep one.
+    let boundary = json!([[0, 0], [10000, 0], [10000, 4000], [4000, 4000], [4000, 10000], [0, 10000]]);
+    let id = run(&mut s, "roof", json!({"boundary":boundary, "slope":30, "slopes":[30,30,30,50,30,30]}))["id"].as_u64().unwrap();
+    // The valley runs in from the inside corner (4000, 4000) to the south-west, nearer the steeper edge: it crosses
+    // y = 3700 about x = 3855.
+    let step = worst_step(&s, id, (3950.0, 3700.0), (3600.0, 3700.0), 0.25);
+    assert!(step < 1e-6, "a {step} mm step across the valley");
+}
+
+/// Faces all of one slope stand their thickness alike, so their tops already meet over their undersides' lines: nothing in
+/// them is cut.
+#[test]
+fn a_roof_of_one_slope_keeps_one_piece_for_each_face() {
+    let mut s = Session::new();
+    let id = run(&mut s, "roof", json!({"boundary":rect(), "slope":35}))["id"].as_u64().unwrap();
+    let r = roof_of(&s, id);
+    let prisms = s.model.roof_prisms(r);
+    assert_eq!(prisms.len(), s.model.roof_faces(r).unwrap().len());
+    assert!(prisms.iter().all(|(_, bottom, top)| bottom.g == top.g));
+}
+
+/// A thick roof's edges move out far (`Model::roof_tops`): past a short edge between two reflex corners, a narrow notch's
+/// sides cross and fold its moved footprint over itself, which no skeleton can take. Such a roof is cut plumb, as before:
+/// it builds, covers its footprint and no more, and holds what a plumb cut holds.
+#[test]
+fn a_thick_roof_over_a_narrow_notch_falls_back_to_the_plumb_cut() {
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "type",
+        json!({"category": "roof", "name": "Thick", "layers": [{"function": "structure", "material": "Timber", "thickness": 600}]}),
+    );
+    // A 10 by 6 m rectangle with a notch 200 mm wide and 2 m deep in from its north side; the notch's sides at 45°, the rest at
+    // 30°. Each edge moves out 600 mm over the sine of its slope, 850 mm or more: the notch's sides cross.
+    let boundary = json!([[0, 0], [10000, 0], [10000, 6000], [5100, 6000], [5100, 4000], [4900, 4000], [4900, 6000], [0, 6000]]);
+    let id = run(&mut s, "roof", json!({"boundary":boundary, "type":"Thick", "slope":30, "slopes":[30,30,30,45,45,45,30,30]}))["id"]
+        .as_u64()
+        .unwrap();
+    let r = roof_of(&s, id);
+    assert!(s.model.roof_tops(r).is_none(), "a moved footprint that folds over itself has no top of its own");
+    let q = s.model.quantities(id).unwrap();
+    assert!(near(q.plan.unwrap(), 10000.0 * 6000.0 - 200.0 * 2000.0), "{:?}", q.plan);
+    let plain: f64 = s.model.roof_faces(r).unwrap().iter().map(|(l, p)| crate::geom::area(&l[0]).abs() * s.model.roof_rise(r, p)).sum();
+    assert!((q.volume - plain).abs() < plain * 1e-9, "{} against {plain}", q.volume);
+}

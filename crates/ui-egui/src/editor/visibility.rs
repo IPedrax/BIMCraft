@@ -70,7 +70,7 @@ impl FamilyEditor {
         let symbol = matches!(d.target, Target::Symbol(_));
         let (mut ok, mut cancel, mut default) = (false, false, false);
         let title = t("Family Element Visibility Settings");
-        let r = Modal::new(UiId::new("family-visibility"), title).width(380.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("family-visibility"), title).width(380.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 let v = &mut d.ticked;
                 ui.label(RichText::new(t("View Specific Display")).strong());

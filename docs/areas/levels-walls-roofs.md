@@ -35,6 +35,20 @@ the centre lines that close rooms, separators and floor outlines still meet a pl
 footing under such a wall stops at its face as if it were a wall too. The desktop's right-click menu offers Disallow Join and
 Allow Join for the walls and runs selected (`context::Action`, a `modify {join}` command).
 
+Modify > Geometry > Join Geometry (JO) joins two walls, floors, roofs or ceilings that overlap or share a face.
+Pick the element that keeps its volume first, then the element it cuts. Tab cycles through overlapping picks. The plan
+shows the picks and the status bar reports the result. Inspect the cut in a section or 3D. A section omits the seam
+where matching materials meet and draws it where they differ. Switch Join Order reverses the cut. Unjoin Geometry
+removes the relationship. A curtain wall or a wall used as a curtain panel cannot be joined.
+Changing a joined wall to a curtain type suspends the join and shows a warning. The join survives reopening and
+Co-Work sync. Switching back to a plain wall restores it, unless you use Unjoin Geometry to remove it.
+
+The commands `join_geometry`, `switch_join_order` and `unjoin_geometry` take `first` and `second` by id or GUID.
+A join stores the cutting element's GUID in the other element's `joined_by`. A cycle is refused. Moving the elements
+apart preserves the join and raises a warning. Bringing them together restores the cut. Copy or insert the pair together
+to keep the join. IFC records the relationship with `IfcRelConnectsElements` and exports both bodies whole.
+For a cut made by a family's voids see *Cut Geometry in the project* in [Families](families.md).
+
 Where a wall joins one that stops lower (or starts higher), its end changes there (`walls::cap_heights`): up to the lower wall's
 top the two mitre, and above it the taller wall's end is square, as far out as the corner reached (`walls::cap_at`), so it closes
 the corner over the lower wall instead of showing its mitre's 45° face. `walls::prisms` parts a wall's end prisms at those
@@ -94,6 +108,136 @@ grid is cut along them, and it may be attached as well: [curtain walls](curtain-
 A floor's sketch on the 3D view's work plane snaps to its level's plan the same way. Finish Edit Mode solves the lines into one outline with holes and sets the profile (the
 wall's own rectangle sets none), one undo step. A plan can't show the shape: there Go To View lists the sections and elevations along
 the wall and the 3D view, and Open View opens the one picked in sketch mode (`crates/ui-egui/src/profile.rs`).
+
+Upright walls, straight or curved, can carry sweeps (`walls/sweeps.rs`). `Wall::sweeps` holds each as
+`{profile, type, face?: exterior|interior, height, offset?, flip?, material?}`, a profile family of the project
+([families](families.md#profile-families)) of one of its types, carried along the face's line (`face_line`, cut where the
+wall's caps cross it, so it follows its joins), its origin on the face `height` mm over the wall's base and `offset` mm out
+from it, the profile's +x away from the wall and +y up, mirrored when `flip`. `wall_sweep {walls, …}` adds the same sweep
+to each wall named, and `wall_sweep_remove {wall, sweep}` takes one off. A sweep's ends mitre with the same sweep on a wall
+joined there (`walls::joined`): the same profile family and type, face, offset and flip, its origin at the same place (the
+same height in the model, the two face lines meeting end to end). That is the only rule, as in Revit, and anything else is
+cut square to the wall, butting or overlapping. A door or window whose hole (`walls::hole`) reaches the sweep's height
+stops it, as Revit's Cut by Inserts: the sweep is built as a piece each side, each cut square at the jamb
+(`sweeps::pieces`), and one wholly above or below the hole runs on over it. A free end, one at the wall's start or end that
+mitres with no other sweep, or a jamb, may return into the wall instead, as Revit's Modify Returns (`WallSweep::returns`,
+`wall_sweep_returns`): the run stops short by the profile's depth (its greatest x) and a wedge of no length, mitred at 45°,
+turns the profile back to the face, so the return stays within the end. A return turns in at its angle (`SweepReturns::angles`, 90° unless set; `angle` on `wall_sweep_returns` sets the ends
+that call names): the run stops short by the depth over the angle's sine, so the profile turned and cut by the face ends where
+the run would have; a run with no room for its returns stays square. `start_offset` and `end_offset` stop a sweep short of
+the wall's start and end (`wall_sweep_extent`, Revit's drag of a sweep's end), measured along the face the sweep runs on
+(`sweeps::run_length`), which a corner's join takes past the location line; its returns go with its ends, and only an
+end at the wall's own end mitres. `wall_sweep` and `wall_sweep_extent` refuse offsets that leave the sweep no length; a wall
+shortened under them after is no error, and the sweep isn't built until it fits again. In the same way `wall_sweep` and `wall_sweep_set` refuse a horizontal sweep whose profile misses the wall's height, wholly over its top or under its base (`sweeps::on_wall`: a cornice on the top or a band hanging under the base touches it), and a wall lowered or raised after leaves it unbuilt, never floating, until it is on the wall again. `wall_sweep_set` changes a placed sweep as Revit's Wall Sweeps in Properties: its profile and type, Offset From Wall (`offset`), Offset From Level (`height`, or `along` of a vertical one), its face, flip and material, and its Comments and Mark, keeping its id and GUID. A vertical sweep (`vertical`, `along`: Revit's Vertical placement) runs up the face from the
+wall's base to its top where the location line is `along` from the wall's start, the profile's +y the wall's own way, both
+ends square (`sweeps::vertical`); it has no returns or offsets, never mitres, and isn't built while it stands past a
+shortened wall's end, rather than refusing the edit; a door's or window's hole across its width stops it at the head and
+the sill. On a wall whose profile is edited (Edit Profile) a sweep is built only where the outline covers its whole height
+(`profile::spans_at_height`, the uncovered stretches gaps as openings are), and a vertical one where the outline covers it
+up the wall (`profile::heights_at`). An end mitres only with a sweep that reaches the corner: one cut back from it, or
+stopped short of it by an opening, leaves it free. Each sweep is a part of its wall (`HasPart`, listed as "wall sweep"),
+with its own id and GUID, so a command names it by its index in `sweeps`, its id or its GUID. A wall's edits carry its
+sweeps: Flip keeps each on its face, as far from the same end; Mirror makes the image of them; Split gives each part what
+stands on it (the cut a join, so neither part is cut back or returns there; the offsets shared out along the face,
+`sweeps::along_face`); Scale moves vertical sweeps and offsets as
+far along.
+On an arc, end offsets follow the finish radius. A jamb cuts the sweep along the radial line through its station
+on the wall axis. A vertical sweep uses distance along that axis and stands in the tangent plane at that station.
+The horizontal profile follows concentric circles. The profile must stay clear of the circle centre.
+`forms::sweep_frames` joins successive profile rings using the wall's chord tolerance and caps only the two ends.
+At a corner, the two runs share a mitre along the bisector of their right-hand normals at the joint. The 3D view draws each as a mesh of the wall's in its material's colour (else
+the wall's), also on a wall another program drew (its imported shape stays the wall's: `imported::key` leaves sweeps
+out), never split by the wall's layers (its pieces carry `visibility::SWEEP`, which `layers_of` leaves whole), and sections
+cut the circular span by intersecting the section plane with the profile radii. Short transitions into mitres and
+returns use their actual faces. A plan cuts the profile at the view height and draws the resulting circular bands
+at the drawing tolerance. It draws a sweep at the cut plane in the cut pen, and one below the cut, down to the view depth, as what it covers seen from above, in the wall's
+stage after the walls (`stage::SLANT`). `Model::check` (`sweeps::check`) refuses sweeps on slanted and curtain walls, a profile that isn't a profile family of the project, a type it hasn't or one with no outline, a material the
+library hasn't, numbers past the model and more than `MAX_SWEEPS`. A wall's sweeps together make at most
+`MAX_SWEEP_TRIANGLES` (a family's `MAX_TRIANGLES`): `wall_sweep` refuses one past it, and `sweeps::built` leaves out the
+sweeps after it in a file that holds more. A profile family is never placed as a component (`Model::check`; the desktop's
+Component tool and its type selector leave profiles out). A wall's sweeps name their profile family and material as library names (`Element::lib_refs_mut`),
+so a rename follows. The [wall sweep schedule](schedules.md) reports developed length and nominal volume.
+Selecting returns jamb by jamb, continuing through openings, reveals and sweeps on slanted walls remain open.
+In IFC each sweep, on a straight or a curved wall, is a product of its own covering its wall ([IFC exchange](ifc-exchange.md#wall-sweeps)).
+The desktop's Wall: Sweep tool in the Build panel places
+one in a 3D view (`orbit/sweeps.rs`): the wall under the cursor shows the sweep a click adds, halftone, at the cursor's
+height on the face it is on (`sweeps::preview`, the same mesh the wall will draw), with the profile and type picked in the
+Options Bar (`sweeps::profiles`); a click runs `wall_sweep`. Horizontal or Vertical (`sweep_vertical`). In a section or an elevation (`section.rs`) it places on the face the
+cursor's ray into the view meets first (`sweeps::wall_on_ray`), of the walls the view shows (the one the picture has under
+the cursor, else any the view doesn't hide) and each face as far as it runs, shown and placed the same way. Modify Returns and
+Add/Remove Walls work in 3D views; in a section their prompt says so. After the first click the
+sweep's height in the model is held for the walls clicked after it, so their corners meet, until Restart Wall Sweep (Place
+Wall Sweep's Placement panel, with Horizontal and Vertical). A click on a sweep in Modify selects it with its wall
+(`walls/sweep_ends.rs`'s `which`; a vertical one where it stands up the face), lit alone, and brings Modify | Wall Sweeps (`orbit/sweep_edit.rs`): Add/Remove Walls runs
+the same sweep along a wall clicked, at the same height, or takes it off a wall that has it; Modify Returns, with Return
+Options in the Options Bar (Straight Cut or Return, and the Angle, as Revit's), marks the free end of the sweep nearest the cursor (`sweep_ends::ends`: each
+piece's two ends, where they stand, which way they point out, whether they are free and returned; vertical sweeps have
+none), the pointer a utility-knife cutter drawn in code, and a click runs `wall_sweep_returns` for that end at the Angle; Esc
+goes back to the sweep selected. A selected sweep's ends at the wall's start and end have grips; a drag along the wall runs
+`wall_sweep_extent`, shortening or lengthening it, its return going with it; dragged past the other end it goes on past
+it, as in Revit, and the sweep runs between the two, but the two ends never meet in one point (within 1.6 mm). Delete with
+a sweep picked takes that sweep off, never the wall (`wall_sweep_remove`). While a sweep is in hand the Properties palette is its own, laid out as Revit's for a Wall Sweep (`sweep_properties`): the type selector (Wall Sweep over its "Family : Type"), Wall Sweeps (1) and Edit Type (its profile family's type), then Constraints (Offset From Wall, its wall's Level read only, Offset From Level or Distance Along Wall of a vertical one), Dimensions (Length, read only), Identity Data (Comments and Mark, `WallSweep::comments` and `mark`), Phasing (its wall's phases, read only) and Other (Face, Flip, Material, By Wall the wall's look); each change is one `wall_sweep_set`. In Modify the sweep under the pointer lights alone, over its wall, as Revit preselects it (`sweep_edit::hovered_sweep`); Tab goes on to the wall, and a click then takes the wall. In the 3D view the house and the navigation bar go under the Options Bar where it reaches over the house (`nav_corner`).
+
+A roof by footprint can carry fascias along its level eaves (Revit's Roof: Fascia; `fascia.rs`). As in Revit, a fascia is of
+a fascia type (`types.fascia`, `fascia::FasciaType`: `type {category: fascia, name, profile, profile_type, material?}`), which
+holds the profile family's type it carries (the same profiles wall sweeps use) and its material; `Roof::fascias` holds each
+fascia as `{type, edges, horizontal?, vertical?, at?: bottom|top, flip?, upside_down?, angle?, mark?}`, run along the
+footprint's `edges`, numbered as `gables` numbers them. Its origin sits on the roof's outer edge, plumb, at the underside of
+its build-up (`roof_eave_height`, where the overhang has already taken it), or at its top with `at: top`, Revit's two edges
+of an eave (`fascia::ORIGINS`); moved `horizontal` mm out from the edge and `vertical` mm up (each within
+`MAX_FASCIA_OFFSET`), the profile's +x out from the roof and +y up, mirrored across y when `flip` (Revit's Flip About
+Vertical Axis) and across x when `upside_down` (Flip About Horizontal Axis), and turned `angle` degrees about its origin
+(Revit's Angle, -360 to 360); `mark` is Revit's Mark, and `fascia` and `fascia_modify` return its `length` along its origin
+out to its mitres (`fascia::length`, Revit's Length). So a cornice drawn under its origin hangs under the deck and the deck
+and its finish run over it, as when a roof type is the deck with its finish on top and the roof's lines are drawn to the
+exterior face of stud. Only level eaves take one: a gable's upright edge is a rake, and a roof by extrusion or a shaped flat
+roof has none yet (`fascia::not_an_eave`). `fascia {roof, type, edges?, …}` adds one (every level eave when `edges` is left
+out), `fascia_modify` changes its edges (Revit's Add/Remove Segments), type, offsets, `at`, flips, angle or mark, and
+`fascia_remove` takes it off; each is a part of its roof (`HasPart`, listed as "fascia") named by its index, its id or its
+GUID. An eave takes the same fascia once (another type, or the same at another offset, is another fascia). After every
+command, `fascia::keep` numbers a changed footprint's edges again (`fascia::remap_edges`, which gutters can use too): a
+footprint with as many edges as before keeps the numbers where the command moved it (moved, turned, mirrored, a point
+dragged), so a fascia travels with its edge; where the command gave the outline again (`edit_boundary`, `modify` with a
+`boundary`), an edge keeps its number while the edge of that number still lies along it or none does, and else takes the
+number of the edge along it now (the same outline given from another line); a footprint with another count gives each edge the new edges along it (both halves of one
+cut in two), one that is gone is dropped, and a fascia left on none goes. Two runs
+mitre where one ends and the other starts when they are the same fascia, the same type, offsets, `at`, flips and angle, and
+their origins are at the same x, y and z, on one roof or on two (`fascia::meeting`, among the runs `fascia::partners` gathers
+once for a fascia: the same fascias on roofs whose footprint's box touches its roof's, since a run ends at a footprint corner, its own roof's first, so two roofs sharing an edge or a corner each mitre round
+their own and never with a run going back along the shared edge; a run whose mitres can't be swept is cut square rather
+than lost): that is the only rule, as in Revit, with no join switch; anything else is cut square to the run. A fascia
+never mitres with a wall sweep (the user's rule): each looks only at its own kind. A roof edited under a fascia so that an
+edge is a gable now is no error: that run isn't built until it is an eave again. The 3D view draws each run as a mesh of
+the roof's in its type's material's colour (else the roof's), also on a roof another program drew; a plan draws one it cuts
+in the cut pen and one below the cut, down to the view depth, as what it covers, as a wall's sweeps. Fascias are Roofs >
+Fascias (`rooffascia`), a subcategory a view shows or hides as Revit's (`Look::fascias_hidden`, the pieces packed as
+`visibility::FASCIA`), and `schedule {category: fascia}` lists them, a row for each (type, length, mark, roof, level).
+`Model::check` (`fascia::check`, `fascia::check_types`) refuses more than `MAX_FASCIAS`, offsets past the cap, an edge named
+twice or none, a fascia type the project hasn't, and a fascia type whose profile isn't a profile family's type of the
+project or whose material the library hasn't; a roof's fascias together make at most `MAX_FASCIA_TRIANGLES`. A rename of
+the profile family or of the fascia type follows, and Purge keeps a fascia type a fascia uses and the profile it names. In
+the desktop, Roof on the ribbon is one button, as Revit's: its kinds are under its name (Roof by Footprint, Roof by
+Extrusion, Roof by Face, a rule, Roof: Fascia), with no button of its own for Roof by Extrusion, and the Build panel's list
+and BIMCraft's Tools palette, which have no drop-down, list each as a row, Roof by Face after Roof by Extrusion. Roof:
+Fascia works in a 3D view
+(`orbit/fascias.rs`): the level eave nearest the cursor, within 10 pixels (`fascia::eave_at`), over both of the eave's lines
+(its underside and its top, as Revit offers a roof edge's two), lights along the whole eave in the canvas's pre-selection
+colour, as Revit lights what a click picks, with no halftone. The Type Selector picks the fascia type and Edit Type sets its
+Profile and Material (Fascia Type Properties); the Options Bar has nothing of its own, as Revit's. The first click starts a
+fascia of that type on that line and the clicks after it add their eaves to it on that roof, until Restart Fascia (the
+Placement panel, as Revit's) starts another; a click on an eave that a fascia of that type has already lights it in the
+error colour and takes it off. Revit's help says a restarted fascia doesn't mitre with others; in Revit 2027 it does when
+its type and origin match, and BIMCraft follows Revit as tested. In Modify, a click on a fascia selects it with its roof
+(`fascia::which`, the fascia whose triangles the pick lies within 5 mm of), as Revit's Modify | Fascias: the fascia is lit
+alone, in the selection's tint, and its roof takes neither that tint nor the hover's (`BimApp::lit_in_3d`,
+`paint_fascia_selected`), as a wall sweep picked is lit over its wall; its Properties
+are its own (the fascia type, picked there, Edit Type, Vertical and Horizontal Profile Offset, Angle, Mark, and Length read
+only), Delete takes the fascia and not the roof, the Profile panel's Flip About Horizontal Axis and Flip About Vertical
+Axis turn it (Revit flips with arrows on the canvas, which BIMCraft doesn't draw yet), and Add/Remove Segments lights each
+eave of its roof on the fascia's own line, a click adding the eave to it or taking it off (its last taken off, the fascia
+goes); Esc ends it with the fascia still selected. Left out: gutters, soffits, rake fascias and their cornice returns, a
+fascia's end cuts (Vertical, Horizontal, Perpendicular), fascias on roofs by extrusion and on shaped roofs, segments on
+another roof than the fascia's, and IFC.
 
 At a square corner of two compound walls, one core runs through and the other stops on it (`walls/compound.rs`). It takes
 two walls and nothing else joined there, ending at the same point square to each other, straight, on their centre lines,
@@ -208,7 +352,9 @@ own geometry again. A tag or a dimension on it, or a value of a project paramete
 which cut the 3D scene, draw the shape too, cut in one piece (`view3d::layered_with` gives it no layers); plans and IFC draw the
 element from its own geometry always. `Model::check` holds a shape to its caps, its corners finite within `MAX_COORD`, and its
 materials to the library's (a rename carries through, and a material a shape is drawn in is in use).
-A door or a window stands in its wall from its `sill` up its type's height (issue #215): `Model::check` keeps its width within the
+A door or a window stands in its wall from its `sill` up its type's height (issue #215). Edit Type sets the default for new
+instances (a family's `Sill Height`, or `Default Sill Height` for a project type); already placed instances keep their own height.
+A door whose type does not specify a sill defaults to 0. `Model::check` keeps its width within the
 wall's length, its sill at or over the wall's base and under its top all across it (`walls::top_at`, which a roof the wall is
 attached to may raise; within `TOL` of the top is at it), and the openings in one wall apart; its head may rise past the top, as
 Revit lets it. The wall is then cut up to its top, a notch open there: `walls::prisms` leaves no part over the opening, so 3D,
@@ -363,7 +509,13 @@ into wall (to core) and Offset, and Flip (or a double click) puts it on the othe
 coordinates like any other: a wall moved later does not move the floor under it, unlike Revit's line kept tied to its wall.
 `Model::roof_faces` are its slopes, each the loops round it in plan (a slope can close round a courtyard whose far side is a
 gable) with the plane of its underside, trimmed where it `join`s another; `Model::roof_pieces` are those less their holes
-and its `openings`, convex where cut. A floor sketch of nested loops makes a floor for each region `sketch::solve` finds: the
+and its `openings`, convex where cut. Each slope is its type's thickness square to it, so a steeper one is thicker plumb: where slopes of different
+pitches meet, their tops meet along other lines than their undersides do, and a slope cut plumb over its underside's line stood
+a spike over a ridge or a hip and left a notch in a valley (issue 918). `Model::roof_tops` is the roof's top where its slopes
+rise unlike: the same slopes over the footprint with each edge moved out by its rise over its slope, which is where each top
+reaches the eave line, so a straight skeleton of its own; `Model::roof_prisms` cuts each piece under the top where it is, so
+the slopes are mitred, each piece from its own underside up to the top over it. A roof of one slope, a shaped or
+an extruded one, or one whose moved footprint folds over itself (a thick roof past a short edge beside a reflex corner) or has no skeleton is cut plumb as before. A floor sketch of nested loops makes a floor for each region `sketch::solve` finds: the
 outer one with its holes, and a region inside a hole (an island) as another floor. A floor's top is at its level plus `offset`,
 or with a slope arrow, there at the arrow's tail and rising `slope` degrees toward its head (`Model::floor_top`); it's its
 type's thickness across the slope, so plumb it's thicker. Its `openings` are holes inside it, apart, and `Model::floor_slabs`

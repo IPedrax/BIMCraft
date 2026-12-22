@@ -1,9 +1,11 @@
-//! Family forms and the voids that cut them. A backend receives the original form recipe, including
+//! Family forms and the forms that cut them. A backend receives the original form recipe, including
 //! analytic sketch curves, and borrows the family's formula cache. Only the finished solids need to
 //! become mesh pieces for existing consumers. Adaptive and project-view booleans have separate builders.
 
+use super::faces::{self, FormFace, Table};
 use super::{Family, Form, Node, Piece, Val, heights};
 use crate::csg;
+use crate::ids::Guid;
 use crate::view3d::P3;
 use std::collections::{BTreeMap, HashMap};
 
@@ -11,27 +13,48 @@ pub(super) trait FormKernel {
     type Solid: Into<Piece>;
     type Cutter;
 
-    /// Build the visible form in family coordinates. Hidden forms return `None`.
+    /// Build the visible form in family coordinates: its solid, or a form's code's several. Hidden forms build none.
     fn form<'a>(
         &self,
         family: &'a Family,
         form: &'a Form,
         values: &BTreeMap<String, Val>,
         read: &mut HashMap<&'a str, Result<Node, String>>,
-    ) -> Result<Option<Self::Solid>, String>;
+    ) -> Result<Vec<Self::Solid>, String>;
 
-    /// Keep just the geometry that subtraction needs.
-    fn cutter(&self, solid: Self::Solid) -> Self::Cutter;
+    /// Keep the void's original geometry and face keys for subtraction.
+    fn cutter(&self, form: &Form, solid: Self::Solid) -> Self::Cutter;
 
-    /// Subtract this void using the CSG budget shared by the family build.
+    /// Capture a solid's original geometry and face keys while retaining the solid for its own cuts.
+    fn solid_cutter(&self, form: &Form, solid: &Self::Solid) -> Self::Cutter;
+
+    /// Subtract this cutter using the CSG budget shared by the family build.
     fn cut(&self, solid: &mut Self::Solid, cutter: &Self::Cutter, budget: &mut csg::Meter) -> Result<(), String>;
 }
 
 pub(super) struct MeshKernel;
 
+/// A solid's triangles, every one turned out, the first `caps` of them its caps (where it was built so); and the face of its
+/// form each is, as its place in `keys`, one per triangle (none: untagged).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Mesh {
+    pub tris: Vec<[P3; 3]>,
+    pub caps: usize,
+    pub faces: Vec<u32>,
+    pub keys: Vec<FormFace>,
+}
+
+impl Mesh {
+    /// Name the faces a cutter makes in another solid under the cutter's GUID.
+    fn cutter(by: Guid, tris: Vec<[P3; 3]>, faces: Vec<u32>, keys: &[FormFace]) -> Self {
+        let keys = keys.iter().map(|key| cut_key(by, key)).collect();
+        Self { tris, caps: 0, faces, keys }
+    }
+}
+
 impl FormKernel for MeshKernel {
     type Solid = Piece;
-    type Cutter = Vec<[P3; 3]>;
+    type Cutter = Mesh;
 
     fn form<'a>(
         &self,
@@ -39,23 +62,48 @@ impl FormKernel for MeshKernel {
         form: &'a Form,
         values: &BTreeMap<String, Val>,
         read: &mut HashMap<&'a str, Result<Node, String>>,
-    ) -> Result<Option<Piece>, String> {
+    ) -> Result<Vec<Piece>, String> {
         family.mesh_form(form, values, read)
     }
 
-    fn cutter(&self, solid: Piece) -> Self::Cutter {
-        solid.tris
+    fn cutter(&self, form: &Form, solid: Piece) -> Mesh {
+        Mesh::cutter(form.guid, solid.tris, solid.faces, &solid.keys)
     }
 
-    fn cut(&self, solid: &mut Piece, cutter: &Self::Cutter, budget: &mut csg::Meter) -> Result<(), String> {
-        let tris = csg::subtract(&solid.tris, cutter, budget)?;
+    fn solid_cutter(&self, form: &Form, solid: &Piece) -> Mesh {
+        Mesh::cutter(form.guid, solid.tris.clone(), solid.faces.clone(), &solid.keys)
+    }
+
+    fn cut(&self, solid: &mut Piece, cutter: &Mesh, budget: &mut csg::Meter) -> Result<(), String> {
+        // Tagged where the solid is: the cutter's keys joined to the solid's, its triangles' tags moved to theirs; an
+        // untagged cutter's, and a tag that names none of its keys, all (never the key numbered 0).
+        let tagged = solid.faces.len() == solid.tris.len();
+        let mut table = Table::of(solid.keys.clone());
+        let moved: Vec<u32> = if !tagged {
+            Vec::new()
+        } else if cutter.faces.len() == cutter.tris.len() {
+            let ids: Vec<u32> = cutter.keys.iter().map(|k| table.id(k.clone())).collect();
+            let mut all = None;
+            cutter.faces.iter().map(|f| ids.get(*f as usize).copied().unwrap_or_else(|| *all.get_or_insert_with(|| table.all()))).collect()
+        } else {
+            vec![table.all(); cutter.tris.len()]
+        };
+        let (tris, faces) = csg::subtract_tagged(&solid.tris, &solid.faces, &cutter.tris, &moved, budget)?;
         if tris != solid.tris {
             // The outline seen from above is retained after a cut.
             (solid.bottom, solid.top) = heights(&tris);
             solid.caps = tris.len();
             solid.round = false;
             solid.tris = tris;
+            (solid.faces, solid.keys) = if tagged { (faces, table.keys) } else { (Vec::new(), Vec::new()) };
+            // It names only the faces it has: a cutter's face that made none of it, out.
+            faces::prune(&mut solid.faces, &mut solid.keys);
         }
         Ok(())
     }
+}
+
+/// A cutter's face as it appears on the solid it cuts. Cutters from files without GUIDs use [`FormFace::All`].
+fn cut_key(by: Guid, face: &FormFace) -> FormFace {
+    if by.is_nil() { FormFace::All } else { FormFace::Cut { by, face: Box::new(face.clone()) } }
 }

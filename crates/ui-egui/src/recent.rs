@@ -126,7 +126,7 @@ impl BimApp {
         if let Err(e) = self.recent.save(path)
             && self.status.text.is_empty()
         {
-            self.status = Status { text: tf("Couldn't save the setting: {}", &[&e]), error: true };
+            self.status = Status { text: tf("Couldn't save the setting: {}", &[&e]), error: true, folders: Vec::new() };
         }
     }
 

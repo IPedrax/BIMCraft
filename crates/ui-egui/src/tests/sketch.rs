@@ -604,6 +604,38 @@ fn a_picked_line_of_a_roofs_sketch_shows_its_slope_in_properties_and_sets_it_in_
 }
 
 #[test]
+fn roof_pitch_in_the_3d_inspector_accepts_ratios_and_percentages_and_keeps_edge_overrides() {
+    let mut h = bimcraft(SLOPED);
+    let roof = ids(&h, "roof")[0];
+    press(&mut h, "Default 3D View");
+    h.state_mut().selection = vec![roof];
+    h.run();
+    let overrides = field(&h, roof, "slopes");
+    for (typed, expected) in [
+        ("6:12", 26.56505117707799),
+        ("6/12", 26.56505117707799),
+        ("50%", 26.56505117707799),
+        ("6:0", 26.56505117707799),
+        ("100%", 45.0),
+        ("12.5%", 7.125016348901798),
+        ("400%", 7.125016348901798),
+        ("22.5", 22.5),
+        ("0", 0.0),
+    ] {
+        type_into(&mut h, "Slope", typed);
+        key(&mut h, Key::Enter);
+        if h.state().roof_slope_dialog.is_some() {
+            press(&mut h, "Apply slope");
+        }
+        assert!((field(&h, roof, "slope").as_f64().unwrap() - expected).abs() < 1e-12, "{typed}");
+        assert_eq!(field(&h, roof, "slopes"), overrides);
+        if matches!(typed, "6:0" | "400%") {
+            assert!(h.state().status.error);
+        }
+    }
+}
+
+#[test]
 fn overall_roof_pitch_offers_each_choice_and_warns_before_changing_the_eave() {
     for rev in [false, true] {
         let script = r#"roof {"boundary":[[0,0],[8000,0],[8000,6000],[0,6000]], "slope":30, "slopes":[0,45,0,45], "overhang":600}"#;
@@ -676,4 +708,47 @@ fn overall_roof_pitch_offers_each_choice_and_warns_before_changing_the_eave() {
         assert!(h.state().roof_slope_dialog.is_none(), "an external change invalidates the height preview");
         assert_eq!(field(&h, roof, "slope"), json!(30.0));
     }
+}
+
+#[test]
+fn bimcrafts_tools_palette_lists_every_draw_and_modify_tool_of_a_sketch_one_under_another() {
+    // Issue #552: Rev's ribbon showed every shape, BIMCraft's palette only the first of each row (the rest were laid out to its
+    // right, out of the column).
+    use egui_kittest::kittest::NodeT;
+    let mut h = bimcraft(BOX);
+    let floor = crate::contour::ContourTarget::Floor { level: 100000 };
+    h.state_mut().start_sketch(crate::sketch::Of::Contour(crate::contour::ContourDraft::new(floor)), Vec::new());
+    h.run();
+    let row = |h: &Harness<BimApp>, label: &str| {
+        let nodes: Vec<_> = h.get_all_by_label(label).filter(|n| n.accesskit_node().role() == Role::Button).collect();
+        assert!(!nodes.is_empty(), "{label} is in the palette");
+        nodes.iter().map(|n| n.rect()).min_by(|a, b| a.left().total_cmp(&b.left())).unwrap()
+    };
+    let line = row(&h, "Line");
+    for label in ["Rectangle", "Circle", "Fillet Arc", "Spline", "Pick Lines", "Pick Walls", "Align", "Offset", "Split Element"] {
+        let r = row(&h, label);
+        assert!((r.left() - line.left()).abs() < 1.0, "{label} is a row of the column, at {r:?}; Line is at {line:?}");
+    }
+}
+
+#[test]
+fn the_site_tabs_property_line_sketches_the_sites_boundary_and_finish_makes_it() {
+    let mut h = app(BOX);
+    press(&mut h, "Site");
+    press(&mut h, "Property Line");
+    assert!(h.query_by_label("Modify | Create Property Line Sketch").is_some());
+    for p in [P2(1000.0, 1000.0), P2(5000.0, 1000.0), P2(5000.0, 4000.0), P2(1000.0, 4000.0), P2(1000.0, 1000.0)] {
+        click(&mut h, p);
+    }
+    press(&mut h, "Finish Edit Mode");
+    assert!(h.state().sketch.is_none(), "{}", h.state().status.text);
+    let lines: Vec<_> = h
+        .state()
+        .session
+        .model
+        .elements
+        .values()
+        .filter_map(|e| if let Element::PropertyLine(pl) = e { Some(pl.points.len()) } else { None })
+        .collect();
+    assert_eq!(lines, [4], "one property line of four corners");
 }

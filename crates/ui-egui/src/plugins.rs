@@ -209,6 +209,7 @@ impl BimApp {
             self.status = crate::Status {
                 text: tf("{} plugin update(s) installed; restart BIMCraft to run them.", &[&restarts.len().to_string()]),
                 error: false,
+                folders: Vec::new(),
             };
         }
     }
@@ -266,13 +267,13 @@ impl BimApp {
     fn refresh_plugins(&mut self) {
         self.plugins.refresh();
         self.place_plugins();
-        self.status = crate::Status { text: t("The plugin folder was read again.").to_string(), error: false };
+        self.status = crate::Status { text: t("The plugin folder was read again.").to_string(), error: false, folders: Vec::new() };
     }
 
     fn switch_plugin(&mut self, id: &str, enabled: bool) {
         match self.plugins.set_enabled(id, enabled) {
             Ok(()) => self.place_plugins(),
-            Err(e) => self.status = crate::Status { text: e, error: true },
+            Err(e) => self.status = crate::Status { text: e, error: true, folders: Vec::new() },
         }
     }
 
@@ -290,9 +291,10 @@ impl BimApp {
                         (_, false) => t("The plugin may no longer use files.").to_string(),
                     },
                     error: false,
+                    folders: Vec::new(),
                 };
             }
-            Err(e) => self.status = crate::Status { text: e, error: true },
+            Err(e) => self.status = crate::Status { text: e, error: true, folders: Vec::new() },
         }
     }
 
@@ -301,12 +303,16 @@ impl BimApp {
     fn check_plugin_update(&mut self, id: &str) {
         match self.plugins.check_update(id, true) {
             Ok(check) if check.available == check.current => {
-                self.status = crate::Status { text: format!("{} is current ({}).", check.current, id), error: false };
+                self.status = crate::Status { text: format!("{} is current ({}).", check.current, id), error: false, folders: Vec::new() };
             }
             Ok(check) => {
-                self.status = crate::Status { text: format!("{} {} is available for {}.", id, check.available, check.host), error: false };
+                self.status = crate::Status {
+                    text: format!("{} {} is available for {}.", id, check.available, check.host),
+                    error: false,
+                    folders: Vec::new(),
+                };
             }
-            Err(e) => self.status = crate::Status { text: e, error: true },
+            Err(e) => self.status = crate::Status { text: e, error: true, folders: Vec::new() },
         }
     }
 
@@ -314,32 +320,38 @@ impl BimApp {
     /// user's own check first; the startup check alone doesn't offer the install.
     fn ask_install(&mut self, id: &str) {
         if !self.plugins.manual_check_ready(id) {
-            self.status = crate::Status { text: t("Check for an update first.").to_string(), error: true };
+            self.status = crate::Status { text: t("Check for an update first.").to_string(), error: true, folders: Vec::new() };
             return;
         }
         match self.plugins.review_update(id) {
             Ok(shown) => self.plugin_update_prompt = Some(shown),
-            Err(e) => self.status = crate::Status { text: e, error: true },
+            Err(e) => self.status = crate::Status { text: e, error: true, folders: Vec::new() },
         }
     }
 
     fn install_plugin_update(&mut self, shown: &update::ConsentPrompt) {
         match self.plugins.apply_reviewed(shown) {
             Ok(installed) => {
-                self.status =
-                    crate::Status { text: format!("{} installed. Restart BIMCraft to run it.", installed.installed), error: false };
+                self.status = crate::Status {
+                    text: format!("{} installed. Restart BIMCraft to run it.", installed.installed),
+                    error: false,
+                    folders: Vec::new(),
+                };
             }
-            Err(e) => self.status = crate::Status { text: e, error: true },
+            Err(e) => self.status = crate::Status { text: e, error: true, folders: Vec::new() },
         }
     }
 
     fn rollback_plugin(&mut self, id: &str) {
         match self.plugins.rollback_update(id, None) {
             Ok(installed) => {
-                self.status =
-                    crate::Status { text: format!("{} restored. Restart BIMCraft to run it.", installed.installed), error: false };
+                self.status = crate::Status {
+                    text: format!("{} restored. Restart BIMCraft to run it.", installed.installed),
+                    error: false,
+                    folders: Vec::new(),
+                };
             }
-            Err(e) => self.status = crate::Status { text: e, error: true },
+            Err(e) => self.status = crate::Status { text: e, error: true, folders: Vec::new() },
         }
     }
 
@@ -347,7 +359,7 @@ impl BimApp {
         let mut settings = self.plugins.update_settings();
         change(&mut settings);
         if let Err(e) = self.plugins.set_update_settings(settings) {
-            self.status = crate::Status { text: e, error: true };
+            self.status = crate::Status { text: e, error: true, folders: Vec::new() };
         }
     }
 
@@ -356,7 +368,7 @@ impl BimApp {
     pub(crate) fn plugin_update_window(&mut self, ctx: &Context) {
         let Some(prompt) = self.plugin_update_prompt.clone() else { return };
         let (mut install, mut close) = (false, false);
-        let r = Modal::new(UiId::new("plugin-update"), t("Install the update?")).width(640.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("plugin-update"), t("Install the update?")).width(640.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.label(RichText::new(format!("{} · {}", prompt.name, prompt.plugin)).strong());
@@ -446,7 +458,7 @@ impl BimApp {
         if let Some(field) = self.missing_path(id) {
             if let Some(name) = self.plugin_without_files(id) {
                 let text = self.file_access_ask(&name);
-                self.status = crate::Status { text, error: true };
+                self.status = crate::Status { text, error: true, folders: Vec::new() };
                 return;
             }
             let dialog = rfd::AsyncFileDialog::new().set_title(label.clone());
@@ -529,7 +541,7 @@ impl BimApp {
     pub(crate) fn plugin_report_window(&mut self, ctx: &Context) {
         let Some(report) = self.plugin_report.as_ref() else { return };
         let (mut close, mut copy) = (false, false);
-        let r = Modal::new(UiId::new("plugin-report"), report.title.clone()).width(680.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("plugin-report"), report.title.clone()).width(680.0).show(ctx, |ui| {
             crate::popup::body_salted(ui, ("plugin-report-body", report.serial), |ui| {
                 ui.add_space(6.0);
                 for warning in &report.warnings {
@@ -599,12 +611,12 @@ impl BimApp {
         let settings = self.plugins.update_settings();
         let _ = ctx;
         for view in &mut plugins {
-            view.shown = ctx.data(|d| d.get_temp::<bool>(UiId::new(("permission", view.id.clone(), "files"))));
-            view.shown_update = ctx.data(|d| d.get_temp::<bool>(UiId::new(("permission", view.id.clone(), "update"))));
+            view.shown = ctx.data(|d| d.get_temp::<bool>(UiId::unique(("permission", view.id.clone(), "files"))));
+            view.shown_update = ctx.data(|d| d.get_temp::<bool>(UiId::unique(("permission", view.id.clone(), "update"))));
         }
         let broken: Vec<Broken> = self.plugins.broken.clone();
         let log = self.plugins.log();
-        let r = Modal::new(UiId::new("plugins"), t("Plugins")).width(720.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("plugins"), t("Plugins")).width(720.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(t("Folder")).strong());
@@ -862,7 +874,7 @@ fn plugin_row(ui: &mut Ui, p: &PluginView, asked: &mut Option<Asked>) {
             {
                 // The user's answer, shown at once: the row and its button change on this frame, as they would
                 // when the window read the answer; the folder's state is written after the window closes.
-                ui.ctx().data_mut(|d| d.insert_temp(UiId::new(("permission", p.id.clone(), "files")), !granted));
+                ui.ctx().data_mut(|d| d.insert_temp(UiId::unique(("permission", p.id.clone(), "files")), !granted));
 
                 *asked = Some(Asked::Permit(p.id.clone(), "files", !granted));
             }
@@ -887,7 +899,7 @@ fn plugin_row(ui: &mut Ui, p: &PluginView, asked: &mut Option<Asked>) {
                 )
                 .clicked()
             {
-                ui.ctx().data_mut(|d| d.insert_temp(UiId::new(("permission", p.id.clone(), "update")), !granted));
+                ui.ctx().data_mut(|d| d.insert_temp(UiId::unique(("permission", p.id.clone(), "update")), !granted));
                 *asked = Some(Asked::Permit(p.id.clone(), "update", !granted));
             }
             ui.label(

@@ -554,6 +554,18 @@ impl Session {
         self.undo.len()
     }
 
+    /// Forgets the history: the model as the session's commands left it is where the user starts, with nothing to undo and
+    /// nothing unsaved (the desktop's arguments, `--tower` or a file). Checked if those commands checked it, so the first edit
+    /// checks only what it changes.
+    pub fn start_here(&mut self) {
+        let (model, path) = (Arc::clone(&self.model), self.path.clone());
+        let checked = self.verified.as_ref().is_some_and(|v| Arc::ptr_eq(v, &model));
+        self.reset_shared(model, path);
+        if !checked {
+            self.verified = None;
+        }
+    }
+
     /// [`Session::reset`] to a model already shared: one read on another session (a window's open on a thread of its own).
     /// That session's `open` checked it, so it is taken as checked: the first edit after it checks what it changes, where it
     /// checked every element of a tower again (1.2 s).
@@ -782,6 +794,71 @@ impl Session {
         }
     }
 
+    /// Each component's face paint that names a face its family no longer has, or a material the library hasn't, taken off
+    ///: of the components the command changed, or of all that have some where it changed a family. What went.
+    fn drop_dead_face_paint(&mut self, before: &Model) -> Vec<Value> {
+        let painted = |e: &Element| matches!(e, Element::Component(c) if !c.face_paint.is_empty());
+        let ids: Vec<Id> = match (self.model.families.same_allocation(&before.families), self.model.changed_since(before)) {
+            (true, crate::ids::Changed::Ids(ids)) => {
+                ids.into_iter().filter(|id| self.model.elements.get(*id).is_some_and(painted)).collect()
+            }
+            _ => self.model.elements.iter().filter(|(_, e)| painted(e)).map(|(id, _)| *id).collect(),
+        };
+        let dead: Vec<(Id, Vec<usize>)> = ids
+            .into_iter()
+            .filter_map(|id| match self.model.elements.get(id) {
+                Some(Element::Component(c)) => Some((id, self.model.dead_face_paint_since(c, before))).filter(|(_, d)| !d.is_empty()),
+                _ => None,
+            })
+            .collect();
+        let mut out = Vec::new();
+        // A model group type's components too, where a family changed, so its groups stay as their type has them.
+        let typed: Vec<(String, usize, Vec<usize>)> = if self.model.families.same_allocation(&before.families) {
+            Vec::new()
+        } else {
+            self.model
+                .model_groups
+                .iter()
+                .flat_map(|(name, t)| {
+                    t.members.iter().enumerate().filter_map(move |(i, x)| match &x.element {
+                        Element::Component(c) if !c.face_paint.is_empty() => Some((name.clone(), i, c)),
+                        _ => None,
+                    })
+                })
+                .map(|(name, i, c)| (name, i, self.model.dead_face_paint_since(c, before)))
+                .filter(|(_, _, d)| !d.is_empty())
+                .collect()
+        };
+        if dead.is_empty() && typed.is_empty() {
+            return out;
+        }
+        let m = self.model_mut();
+        for (id, gone) in dead {
+            let Some(Element::Component(c)) = m.elements.get_mut(id) else { continue };
+            let mut said = Vec::new();
+            for i in gone.into_iter().rev() {
+                if i < c.face_paint.len() {
+                    said.push(crate::paint::dropped_entry(json!({"id": id}), &c.face_paint.remove(i)));
+                }
+            }
+            out.extend(said.into_iter().rev());
+        }
+        // A type's member, which may stand in no group placed, by its type and the id it has there.
+        for (name, i, gone) in typed {
+            let Some(member) = m.model_groups.get_mut(&name).and_then(|t| t.members.get_mut(i)) else { continue };
+            let whose = json!({"model_group": name, "member": member.id});
+            let Element::Component(c) = &mut member.element else { continue };
+            let mut said = Vec::new();
+            for k in gone.into_iter().rev() {
+                if k < c.face_paint.len() {
+                    said.push(crate::paint::dropped_entry(whose.clone(), &c.face_paint.remove(k)));
+                }
+            }
+            out.extend(said.into_iter().rev());
+        }
+        out
+    }
+
     /// [`Session::execute`] of a command found, as any session runs it.
     fn perform(&mut self, cmd: &'static Command, params: &Value) -> Result<Value, String> {
         // A library entry's GUID, wherever a command takes a name, is that name.
@@ -792,7 +869,7 @@ impl Session {
         let (run, first_new, session) = (cmd.run, self.model.next_id, self.made_in());
         let result = catch_unwind(AssertUnwindSafe(|| run(self, params)))
             .unwrap_or_else(|p| Err(format!("internal error in `{}`: {}", cmd.id, panic_text(p.as_ref()))))
-            .and_then(|v| {
+            .and_then(|mut v| {
                 if Arc::ptr_eq(&before, &self.model) {
                     return Ok(v);
                 }
@@ -927,9 +1004,15 @@ impl Session {
                 }
                 // Locked and equal dimensions moved what they measure to as the command moved it.
                 if cmd.undoable {
+                    // A roof's fascias keep to its eaves where the command changed its footprint: by where they lie where it
+                    // gave the outline again, else travelling with their edges.
+                    let redrawn = cmd.id == "edit_boundary" || (cmd.id == "modify" && params.get("boundary").is_some());
+                    crate::fascia::keep(self, &before, redrawn);
                     crate::constraints::keep(self, &before)?;
                     // A room's own floor and ceiling follow its boundary, on the levels the command changed.
                     crate::rooms::follow(self, &before)?;
+                    // A hardscape on a toposolid lies on it again where the command reshaped the ground.
+                    crate::site::hardscape::follow(self, &before)?;
                     // Tests hold that to what following every level makes.
                     #[cfg(test)]
                     {
@@ -947,6 +1030,50 @@ impl Session {
                         self.model_mut().sync_library();
                     }
                 }
+                // Paint on a face a family's form no longer has (its line or cutter gone) goes with the edit that took the face
+                // away, in its step: a file never holds a key that names nothing. The reply says what went, as it does a
+                // component's (`paint_dropped`: `{family, at}`, `at` the paint's place in the family, as a file names it).
+                let mut family_dropped: Vec<Value> = Vec::new();
+                if cmd.undoable && !self.model.families.same_allocation(&before.families) {
+                    let painted: Vec<String> = self
+                        .model
+                        .families
+                        .iter()
+                        .filter(|(n, f)| f.painted() && before.families.get(*n) != Some(*f))
+                        .map(|(n, _)| n.clone())
+                        .collect();
+                    for name in painted {
+                        let mut f = self.model.families.get(&name).cloned().unwrap_or_default();
+                        let gone = f.drop_paint_since(before.families.get(&name), &|_| true);
+                        if !gone.is_empty() {
+                            if cmd.id == "family"
+                                && v.get("name").and_then(Value::as_str) == Some(name.as_str())
+                                && v.get("family").is_some()
+                            {
+                                v["family"] = json!(f);
+                            }
+                            family_dropped.extend(gone.iter().map(|at| json!({"family": name, "at": at})));
+                            self.model_mut().families.insert(name, f);
+                        }
+                    }
+                }
+                // A component's paint of a face its family no longer has (the form, its line or its cutter gone, or the
+                // component now of another family) goes in the same step, and the reply says so.
+                let mut dropped = family_dropped;
+                if cmd.undoable {
+                    dropped.extend(self.drop_dead_face_paint(&before));
+                }
+                // Each component's shared nested instances as the elements they are now (T6b).
+                if let Some(c) = self.model.nested_changes_since(Some(&*before)) {
+                    self.model_mut().apply_nested(c);
+                }
+                // Tests hold what was worked out again where the command reached to what working out every component makes.
+                #[cfg(test)]
+                assert!(
+                    self.model.nested_changes().is_none(),
+                    "the shared nested elements worked out where `{}` reached aren't as working out every component makes them",
+                    cmd.id
+                );
                 // What was made or changed must be as a sketch of it solves too (an outline that is simple), which a file
                 // from before may break; Insert from File brings in what it finds.
                 // (Before the check, which would name a bow tie of no area by that, not by what to redraw.)
@@ -972,7 +1099,7 @@ impl Session {
                         checked
                     })
                     .and_then(|()| crate::cowork::leased(self, &before))
-                    .map(|()| crate::curtain::warn_of_lost(v, &lost))
+                    .map(|()| crate::paint::say_dropped(crate::curtain::warn_of_lost(v, &lost), dropped))
             });
         match result {
             Err(e) => {
@@ -1031,6 +1158,16 @@ impl Session {
                     self.model_mut().prune_publish_sets();
                 }
                 self.model_mut().sync_library();
+                if let Some(c) = self.model.nested_changes_since(Some(&*before)) {
+                    self.model_mut().apply_nested(c);
+                }
+                // Tests hold what was worked out again where the command reached to what working out every component makes.
+                #[cfg(test)]
+                assert!(
+                    self.model.nested_changes().is_none(),
+                    "the shared nested elements worked out where `{}` reached aren't as working out every component makes them",
+                    name
+                );
                 self.model.check().and_then(|()| crate::cowork::leased(self, &before)).map(|()| v)
             });
         match result {

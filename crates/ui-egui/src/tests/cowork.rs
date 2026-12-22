@@ -51,13 +51,8 @@ fn the_interface_changes_the_project_only_through_exec() {
             found.extend(std::iter::repeat_n(format!("{name}: {call}"), joined.matches(call).count()));
         }
     }
-    // The funnel itself, and the sample house, which replaces the project (never a host's to run).
-    let funnel = [
-        "lib.rs: self.session.execute(",
-        "lib.rs: self.session.transaction(",
-        "lib.rs: self.session.script_atomic(",
-        "lib.rs: self.session.script_atomic(",
-    ];
+    // The funnel itself. The sample house is built in a session of its own, a new project tab, never the host's.
+    let funnel = ["lib.rs: self.session.execute(", "lib.rs: self.session.transaction(", "lib.rs: self.session.script_atomic("];
     for f in funnel {
         let at = found.iter().position(|x| x == f).unwrap_or_else(|| panic!("the funnel is there: {f}"));
         found.remove(at);
@@ -444,6 +439,7 @@ fn a_window_says_where_it_is_and_a_3d_view_boxes_what_the_others_selected() {
         width: 800,
         height: 600,
         lens: Some(35.0),
+        oblique: None,
     };
     let (_, tx, thread) = bo_at(&mut h, move |_| bimcraft_core::cowork::Presence {
         view: Some(bimcraft_core::cowork::On { kind: "3d".into(), of: None }),
@@ -652,11 +648,14 @@ fn a_host_with_guests_in_is_asked_before_the_window_closes() {
     assert!(close(&mut h), "held");
     h.run();
     h.get_by_label_contains("Bo are in your Co-Work session");
-    press(&mut h, "Cancel");
+    // The dialog's button, through its accessibility node; the modal closes, so nothing named Cancel is left to find.
+    h.get_by_label("Cancel").click_accesskit();
+    h.run();
     assert_eq!(h.state().cowork_quit, None);
     assert!(close(&mut h), "asked again");
     h.run();
-    press(&mut h, "End and Close");
+    h.get_by_label("End and Close").click_accesskit();
+    h.run();
     assert_eq!(h.state().cowork_quit, Some(true));
     // Then it closes as any window does (asking to save a changed project first), and is not held again.
     let held = close(&mut h);

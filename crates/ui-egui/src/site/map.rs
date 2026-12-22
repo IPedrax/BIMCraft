@@ -265,7 +265,7 @@ impl BimApp {
             Pick::Area => t("Pick an Area on the Map"),
         };
         let (mut ok, mut close) = (false, false);
-        let r = Modal::new(UiId::new("site-map"), title).width(760.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("site-map"), title).width(760.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(4.0);
                 controls(ui, b);
@@ -326,7 +326,7 @@ fn controls(ui: &mut Ui, b: &mut MapBox) {
 fn canvas(ui: &mut Ui, b: &mut MapBox, online: bool) {
     let width = ui.available_width().clamp(320.0, 760.0);
     let (rect, response) = ui.allocate_exact_size(vec2(width, HEIGHT), Sense::click_and_drag());
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Other, true, t("Map")));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Unknown, true, t("Map")));
     b.canvas = Some(rect);
     let size = (f64::from(rect.width()), f64::from(rect.height()));
     let local = |p: Pos2| (f64::from(p.x - rect.min.x), f64::from(p.y - rect.min.y));

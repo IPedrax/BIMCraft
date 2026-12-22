@@ -215,6 +215,7 @@ impl BimApp {
             self.status = crate::Status {
                 text: crate::lang::t("An extrusion roof profile supports straight lines and polylines").into(),
                 error: true,
+                folders: Vec::new(),
             };
             return;
         }
@@ -222,6 +223,7 @@ impl BimApp {
             self.status = crate::Status {
                 text: crate::lang::t("A curtain wall's profile takes straight lines only: its grid is cut along them").into(),
                 error: true,
+                folders: Vec::new(),
             };
             return;
         }
@@ -315,7 +317,7 @@ impl BimApp {
     pub(crate) fn options_refused(&mut self) -> bool {
         match self.options_error() {
             Some(text) => {
-                self.status = Status { text, error: true };
+                self.status = Status { text, error: true, folders: Vec::new() };
                 true
             }
             None => false,
@@ -389,7 +391,7 @@ impl BimApp {
         if matches!(shape, Shape::Inscribed | Shape::Circumscribed | Shape::Circle | Shape::Fillet) {
             ui.checkbox(&mut self.drawing.radius_on, t("Radius:"));
             let r = ui.add_enabled(self.drawing.radius_on, field(&mut self.drawing.radius, 70.0, bad == Some(Field::Radius)));
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, t("Radius")));
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, t("Radius")));
         }
         // A detail arc or circle can mark its centre, as Revit's Center Mark Visible.
         let round = matches!(shape, Shape::Circle | Shape::Arc | Shape::CentreArc | Shape::TangentArc);
@@ -398,7 +400,7 @@ impl BimApp {
         }
         if shape.takes_offset() {
             let l = ui.label(t("Offset:"));
-            let edit = field(&mut self.drawing.offset, 70.0, bad == Some(Field::Offset)).id(egui::Id::new("draw-offset"));
+            let edit = field(&mut self.drawing.offset, 70.0, bad == Some(Field::Offset)).id(egui::Id::unique("draw-offset"));
             ui.add(edit).labelled_by(l.id);
         }
     }
@@ -443,7 +445,8 @@ impl BimApp {
         let (shape, o) = (self.shape(), self.draw_options());
         let tangent = self.points().and_then(|pts| pts.first().copied()).or(Some(p)).and_then(|start| self.tangent_at(start));
         if shape == Shape::TangentArc && self.points().is_some_and(Vec::is_empty) && self.tangent_at(p).is_none() {
-            self.status = Status { text: t("Tangent End Arc starts at the end of a line: click one.").into(), error: true };
+            self.status =
+                Status { text: t("Tangent End Arc starts at the end of a line: click one.").into(), error: true, folders: Vec::new() };
             return None;
         }
         let chain = match self.target() {
@@ -584,7 +587,7 @@ impl BimApp {
                 Some(v) => values[i] = Some(v),
                 None => {
                     let what = if *name == "Angle" { "`{}` is not an angle" } else { "`{}` is not a length" };
-                    self.status = Status { text: tf(what, &[text.trim()]), error: true };
+                    self.status = Status { text: tf(what, &[text.trim()]), error: true, folders: Vec::new() };
                     return true;
                 }
             }
@@ -596,7 +599,7 @@ impl BimApp {
                 self.status = Status {
                     text: t("That can't be drawn: an arc's radius is at least half the distance between its ends, and a centre-ends arc turns less than 180°.").into(),
                     error: true,
-                }
+                 folders: Vec::new(),}
             }
         }
         true
@@ -839,7 +842,7 @@ impl BimApp {
                 v
             }
             Err(e) => {
-                self.status = Status { text: e, error: true };
+                self.status = Status { text: e, error: true, folders: Vec::new() };
                 Vec::new()
             }
         }
@@ -864,7 +867,7 @@ impl BimApp {
         self.drawing.other.clear();
         match radius {
             Some(r) => self.fillet_now(r),
-            None => self.status = Status { text: tf("`{}` is not a length", &[typed.trim()]), error: true },
+            None => self.status = Status { text: tf("`{}` is not a length", &[typed.trim()]), error: true, folders: Vec::new() },
         }
     }
 
@@ -935,6 +938,7 @@ impl BimApp {
                         self.status = Status {
                             text: t("The arc doesn't fit: pick two straight lines that meet at an angle, long enough for it.").into(),
                             error: true,
+                            folders: Vec::new(),
                         };
                         false
                     }
@@ -1094,7 +1098,7 @@ impl BimApp {
             _ => {}
         }
         if let Some(text) = status {
-            self.status = Status { text: t(text).into(), error: true };
+            self.status = Status { text: t(text).into(), error: true, folders: Vec::new() };
         }
     }
 
@@ -1119,6 +1123,7 @@ impl BimApp {
                     self.status = Status {
                         text: t("The lines don't meet: they're parallel, or an arc's circle misses the other.").into(),
                         error: true,
+                        folders: Vec::new(),
                     }
                 }
             }
@@ -1205,6 +1210,7 @@ impl BimApp {
                         self.status = Status {
                             text: t("Only a polyline or a spline takes a vertex, and a line keeps its two ends.").into(),
                             error: true,
+                            folders: Vec::new(),
                         }
                     }
                 }

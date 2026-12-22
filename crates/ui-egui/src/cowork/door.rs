@@ -61,7 +61,7 @@ impl BimApp {
             return;
         }
         let (mut yes, mut no) = (false, false);
-        let r = Modal::new(UiId::new(("cowork-knock", knock)), t("Someone asks to join")).width(420.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique(("cowork-knock", knock)), t("Someone asks to join")).width(420.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(tf("{} asks to join your Co-Work session without the code.", &[&name]));
                 ui.add_space(6.0);
@@ -93,8 +93,8 @@ impl BimApp {
         let project = self.session.path.clone().unwrap_or_else(|| self.session.model.name.clone().into());
         let chat = self.assistant.chat.as_ref().map_or(serde_json::Value::Null, |c| c.to_saved(&project));
         self.status = match h.hand_over(&mut self.session, id, chat) {
-            Ok(()) => crate::Status { text: tf("Handing the session to {}…", &[&name]), error: false },
-            Err(e) => crate::Status { text: e, error: true },
+            Ok(()) => crate::Status { text: tf("Handing the session to {}…", &[&name]), error: false, folders: Vec::new() },
+            Err(e) => crate::Status { text: e, error: true, folders: Vec::new() },
         };
     }
 
@@ -104,7 +104,8 @@ impl BimApp {
         if let Some(Live::Host(h)) = self.cowork.take() {
             h.end(&mut self.session, &tf("{} hosts the session now", &[name]));
         }
-        self.status = crate::Status { text: tf("{} hosts the session now: the others have moved there", &[name]), error: false };
+        self.status =
+            crate::Status { text: tf("{} hosts the session now: the others have moved there", &[name]), error: false, folders: Vec::new() };
         if std::mem::take(&mut self.cowork_seen.close_after) {
             self.cowork_quit = Some(true);
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -127,13 +128,13 @@ impl BimApp {
                     c.restore(chat, provider);
                 }
                 let said = t("You host the Co-Work session now. The project is your copy of it: save it as a file of your own");
-                self.status = crate::Status { text: said.to_string(), error: false };
+                self.status = crate::Status { text: said.to_string(), error: false, folders: Vec::new() };
             }
             Err(e) => {
                 old.hosting(Err(e.clone()));
                 self.session.read_only = Some(GUEST);
                 self.cowork = Some(Live::Guest(old));
-                self.status = crate::Status { text: tf("Couldn't host the session: {}", &[&e]), error: true };
+                self.status = crate::Status { text: tf("Couldn't host the session: {}", &[&e]), error: true, folders: Vec::new() };
             }
         }
     }
@@ -144,6 +145,6 @@ impl BimApp {
         let mut d = Dialog { code: code.to_string(), address: addr.to_string(), ..Dialog::default() };
         self.join_now(&mut d, ctx);
         self.cowork_dialog = Some(d);
-        self.status = crate::Status { text: tf("The session moved to {}: joining there", &[&host]), error: false };
+        self.status = crate::Status { text: tf("The session moved to {}: joining there", &[&host]), error: false, folders: Vec::new() };
     }
 }

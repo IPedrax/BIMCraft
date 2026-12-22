@@ -13,7 +13,7 @@ use bimcraft_core::model::{Element, Id, Location, Model};
 use bimcraft_core::units::Units;
 use bimcraft_core::walls;
 use bimcraft_i18n::msg;
-use egui::{Button, Color32, Context, Id as UiId, Rect, Sense, Stroke, TextEdit, Ui, WidgetInfo, WidgetType, pos2, vec2};
+use egui::{Button, Color32, Context, Id as UiId, Rect, Role, Sense, Stroke, TextEdit, Ui, WidgetInfo, pos2, vec2};
 use serde_json::json;
 
 use crate::icons::Icon;
@@ -250,14 +250,14 @@ impl CurtainEditor {
         // Painted, and named for tests and screen readers: a widget here would move what comes after the preview.
         let hint = t("Select members in the preview panel to edit them.");
         p.text(rect.center_top() + vec2(0.0, 4.0), egui::Align2::CENTER_TOP, hint, egui::FontId::proportional(11.0), canvas_pal().muted);
-        ui.interact(Rect::from_min_size(rect.min, vec2(rect.width(), 18.0)), UiId::new("curtain-hint"), Sense::hover())
-            .widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, hint));
+        ui.interact(Rect::from_min_size(rect.min, vec2(rect.width(), 18.0)), UiId::unique("curtain-hint"), Sense::hover())
+            .widget_info(|| WidgetInfo::labeled(Role::Label, true, hint));
         let mut clicked = None;
         let shift = ui.input(|i| i.modifiers.shift);
         let mut hit = |ui: &mut Ui, r: Rect, piece: Piece| {
             let name = Self::name_of(piece);
-            let response = ui.interact(r, UiId::new(("curtain-piece", piece)), Sense::click());
-            response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &name));
+            let response = ui.interact(r, UiId::unique(("curtain-piece", piece)), Sense::click());
+            response.widget_info(|| WidgetInfo::labeled(Role::Button, true, &name));
             if response.clicked() {
                 clicked = Some(piece);
             }
@@ -281,8 +281,9 @@ impl CurtainEditor {
             }
         }
         // The edges over the cells: a click near a line is the line's. The module's far sides are its first lines again, faint.
-        let bar =
-            |pick: Option<&MullionPick>| pick.and_then(|q| m.types.mullion.get(&q.type_name)).map(|t| ((t.width() * k) as f32).max(2.0));
+        let bar = |pick: Option<&MullionPick>| {
+            pick.and_then(|q| m.types.mullion.get(&q.type_name)).map(|t| ((t.section(m).map_or(0.0, |x| x.width) * k) as f32).max(2.0))
+        };
         for (r, (v0, v1)) in rows.iter().enumerate() {
             for (c, (u0, _)) in cols.iter().enumerate() {
                 let piece = Piece::Vertical(r, c);
@@ -611,11 +612,32 @@ fn way_word(way: GridWay) -> &'static str {
     if way == GridWay::Vertical { "vertical" } else { "horizontal" }
 }
 
+/// What a panel's Opening list picked: nothing (a Glazed panel), a wall, or a door or window family that fills it.
+#[derive(Clone, Debug)]
+pub(crate) enum PanelChoice {
+    Empty,
+    Opening { family: String, ty: String, door: bool },
+}
+
 /// The part after `now` in `list`, then none: the whole wall again.
 pub(crate) fn next_part(now: Option<(Id, Address)>, id: Id, list: &[Address]) -> Option<(Id, Address)> {
     let at = now.filter(|(of, _)| *of == id).and_then(|(_, at)| list.iter().position(|x| *x == at));
     let next = at.map_or(0, |i| i + 1);
     list.get(next).map(|a| (id, *a))
+}
+
+/// The door or window that fills a curtain wall's cell, if one does: its id, whether it is a door, its family and its type.
+pub(crate) fn cell_opening(m: &Model, host: Id, column: i64, row: i64) -> Option<(Id, bool, String, String)> {
+    let guid = m.guid(host);
+    m.lookup().referrers(&guid).find_map(|id| match m.elements.get(id) {
+        Some(Element::Door(o)) if o.cell.is_some_and(|c| (c.column, c.row) == (column, row)) => {
+            Some((id, true, o.family.clone().unwrap_or_default(), o.type_name.clone()))
+        }
+        Some(Element::Window(o)) if o.cell.is_some_and(|c| (c.column, c.row) == (column, row)) => {
+            Some((id, false, o.family.clone().unwrap_or_default(), o.type_name.clone()))
+        }
+        _ => None,
+    })
 }
 
 impl BimApp {
@@ -650,7 +672,23 @@ impl BimApp {
             ui.separator();
             return;
         }
-        let now = l.parts.iter().find(|p| p.address == at).and_then(|p| l.shapes.get(p.shape as usize)).map(|s| s.type_name.clone());
+        // A cell whose panel a door or window fills, or whose Type was set to Openings or Wall: its list is open.
+        let opening = match at {
+            Address::Cell { column, row } => cell_opening(model, id, column, row),
+            _ => None,
+        };
+        let picking = matches!(self.curtain_opening_pick, Some((host, place)) if host == id && place == at);
+        let walling = matches!(self.curtain_wall_pick, Some((host, place)) if host == id && place == at);
+        let open_mode = opening.is_some() || picking;
+        let wall_mode = walling;
+        let panel_type = l.parts.iter().find(|p| p.address == at).and_then(|p| l.shapes.get(p.shape as usize)).map(|s| s.type_name.clone());
+        let now = if wall_mode {
+            Some(t("Wall").to_string())
+        } else if open_mode {
+            Some(t("Openings").to_string())
+        } else {
+            panel_type
+        };
         let none = t("None");
         let mut pick: Option<Option<String>> = None;
         egui::ComboBox::from_id_salt("curtain-part-type").selected_text(now.clone().unwrap_or_else(|| none.to_string())).show_ui(
@@ -660,24 +698,130 @@ impl BimApp {
                     pick = Some(None);
                 }
                 for n in &names {
-                    if ui.selectable_label(now.as_deref() == Some(*n), *n).clicked() {
+                    if ui.selectable_label(!open_mode && !wall_mode && now.as_deref() == Some(*n), *n).clicked() {
                         pick = Some(Some(n.to_string()));
                     }
                 }
+                if matches!(at, Address::Cell { .. }) && ui.selectable_label(open_mode, t("Openings")).clicked() {
+                    self.curtain_opening_pick = Some((id, at));
+                    self.curtain_wall_pick = None;
+                }
+                if matches!(at, Address::Cell { .. }) && ui.selectable_label(wall_mode, t("Wall")).clicked() {
+                    self.curtain_wall_pick = Some((id, at));
+                    self.curtain_opening_pick = None;
+                }
             },
         );
+        // Its Opening: none, a door, or a window, each as the families of the project have them.
+        let mut opening_pick: Option<PanelChoice> = None;
+        if open_mode && !wall_mode {
+            let current = opening.as_ref().and_then(|(_, door, family, ty)| {
+                let kind = if *door { t("Door") } else { t("Window") };
+                (!family.is_empty()).then(|| format!("{kind}: {family} - {ty}"))
+            });
+            let mut options: Vec<(String, String, String, bool)> = Vec::new();
+            for (family, f) in &model.families {
+                let door = f.category == bimcraft_core::family::Category::Door;
+                let window = f.category == bimcraft_core::family::Category::Window;
+                if !(door || window) {
+                    continue;
+                }
+                for ty in f.types.keys() {
+                    let kind = if door { t("Door") } else { t("Window") };
+                    options.push((family.clone(), ty.clone(), format!("{kind}: {family} - {ty}"), door));
+                }
+            }
+            let l = ui.label(t("Opening:"));
+            egui::ComboBox::from_id_salt("curtain-panel-opening")
+                .selected_text(current.clone().unwrap_or_else(|| t("Empty").to_string()))
+                .show_ui(ui, |ui| {
+                    if ui.selectable_label(opening.is_none(), t("Empty")).clicked() {
+                        opening_pick = Some(PanelChoice::Empty);
+                    }
+                    for (family, ty, label, door) in &options {
+                        if ui.selectable_label(current.as_deref() == Some(label.as_str()), label.as_str()).clicked() {
+                            opening_pick = Some(PanelChoice::Opening { family: family.clone(), ty: ty.clone(), door: *door });
+                        }
+                    }
+                });
+            let _ = l;
+        }
+        // Its wall: a type of the project's plain walls, in place of the panel.
+        let mut wall_pick: Option<String> = None;
+        if wall_mode {
+            let walls: Vec<String> = model
+                .type_names("wall")
+                .into_iter()
+                .filter(|n| model.types.wall.get(*n).is_some_and(|t| t.curtain.is_none()))
+                .map(String::from)
+                .collect();
+            let l = ui.label(t("Wall Type:"));
+            egui::ComboBox::from_id_salt("curtain-panel-wall-type")
+                .selected_text(walls.first().cloned().unwrap_or_else(|| t("Wall").to_string()))
+                .show_ui(ui, |ui| {
+                    for n in &walls {
+                        if ui.selectable_label(false, n.as_str()).clicked() {
+                            wall_pick = Some(n.clone());
+                        }
+                    }
+                });
+            let _ = l;
+        }
         let picks = self.curtain_parts_picked();
         let edited = w.curtain.as_ref().is_some_and(|e| e.parts.iter().any(|x| picks.contains(&x.at)));
         let reset = edited && ui.button(t("As in the Pattern")).clicked();
-        let replace = matches!(at, Address::Cell { .. }) && ui.button(t("Replace with Wall")).clicked();
         ui.separator();
         if let Some(name) = pick {
+            if let Some((opening, ..)) = opening {
+                let _ = self.exec_batch("Restore Panel", &[("delete", json!({"ids": [opening]}))]);
+            }
+            self.curtain_opening_pick = None;
+            self.curtain_wall_pick = None;
             self.set_curtain_part_type(name);
+        } else if let Some(type_name) = wall_pick {
+            let Address::Cell { column, row } = at else { return };
+            let mut commands: Vec<(&str, serde_json::Value)> = Vec::new();
+            if let Some((opening, ..)) = opening {
+                commands.push(("delete", json!({"ids": [opening]})));
+            }
+            commands.push(("curtain_panel_wall", json!({"wall": id, "column": column, "row": row, "type": type_name})));
+            match self.exec_batch("Panel Wall", &commands) {
+                Ok(made) => {
+                    self.curtain_wall_pick = None;
+                    if let Some(id) = made.last().and_then(|v| v["id"].as_u64()) {
+                        self.selection = vec![id];
+                        self.curtain_part = None;
+                    }
+                }
+                Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
+            }
+        } else if let Some(choice) = opening_pick {
+            let mut commands: Vec<(&str, serde_json::Value)> = Vec::new();
+            if let Some((opening, ..)) = opening {
+                commands.push(("delete", json!({"ids": [opening]})));
+            }
+            let Address::Cell { column, row } = at else { return };
+            match choice {
+                PanelChoice::Empty => {}
+                PanelChoice::Opening { family, ty, door } => {
+                    let cat = if door { "door" } else { "window" };
+                    commands.push((cat, json!({"wall": id, "column": column, "row": row, "family": family, "type": ty})));
+                }
+            }
+            match self.exec_batch("Panel Opening", &commands) {
+                Ok(made) => {
+                    self.curtain_opening_pick = None;
+                    if let Some(id) = made.last().and_then(|v| v["id"].as_u64()) {
+                        self.selection = vec![id];
+                        self.curtain_part = None;
+                    }
+                }
+                // Keep the Opening list open and say why: a cut or merged panel, a family without Width and Height.
+                Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
+            }
         } else if reset {
             let params = json!({"wall": id, "parts": picks, "reset": true});
             self.run("curtain_part", params);
-        } else if replace {
-            self.replace_panel_with_wall();
         }
     }
 
@@ -688,6 +832,34 @@ impl BimApp {
         if let Some(wall) = made.and_then(|v| v["id"].as_u64()) {
             self.selection = vec![wall];
             self.curtain_part = None;
+        }
+    }
+
+    /// Revit's door or window in a curtain wall's panel: the cell under `at` at height `up` loses its panel, and a door or
+    /// window family fills it, stretched to the cell (ТЗ-082). True when it was made.
+    pub(crate) fn place_opening_in_panel(&mut self, host: Id, at: P2, up: f64, door: bool) -> bool {
+        let m = &self.session.model;
+        let Some(w) = m.wall(host) else { return false };
+        let l = curtain::layout(m, w);
+        let along = bimcraft_core::walls::Axis::of(w).project(at).0;
+        let column = l.columns.iter().find(|s| along >= s.from && along <= s.to).map(|s| s.index);
+        let row = l.rows.iter().find(|s| up >= s.from && up <= s.to).map(|s| s.index);
+        let (Some(column), Some(row)) = (column, row) else { return false };
+        let cat = if door { "door" } else { "window" };
+        let Some((family, ty)) = m.default_family(cat).map(|(f, t)| (f.to_string(), t.to_string())) else {
+            self.status = Status {
+                text: t("A door or window in a curtain panel needs a family with Width and Height; the project has none.").into(),
+                error: true,
+                folders: Vec::new(),
+            };
+            return false;
+        };
+        let made = self.run(cat, json!({"wall": host, "column": column, "row": row, "family": family, "type": ty}));
+        if let Some(id) = made.and_then(|v| v["id"].as_u64()) {
+            self.selection = vec![id];
+            true
+        } else {
+            false
         }
     }
 
@@ -750,7 +922,7 @@ impl BimApp {
     /// A click with Add/Remove Segments, where it's aiming: taken off if it's there, put back if it isn't.
     pub(crate) fn curtain_segment_click(&mut self) {
         let Some((wall, at)) = self.curtain_segment_hover else {
-            self.status = Status { text: t("click on a grid line of the curtain wall").into(), error: true };
+            self.status = Status { text: t("click on a grid line of the curtain wall").into(), error: true, folders: Vec::new() };
             return;
         };
         let m = &self.session.model;
@@ -820,7 +992,7 @@ impl BimApp {
             Some((wall, at, way)) => {
                 self.run("curtain_grid", json!({"wall": wall, "way": way_word(way), "at": at}));
             }
-            None => self.status = Status { text: t("click on the curtain wall").into(), error: true },
+            None => self.status = Status { text: t("click on the curtain wall").into(), error: true, folders: Vec::new() },
         }
     }
 
@@ -858,7 +1030,11 @@ impl BimApp {
     pub(crate) fn move_grid_on_plan(&mut self, from: P2, to: P2) {
         let Some((id, at)) = self.curtain_grid_moving() else { return };
         if matches!(at, Address::HorizontalGrid { .. }) {
-            self.status = Status { text: t("a horizontal grid moves in a section, an elevation or the 3D view").into(), error: true };
+            self.status = Status {
+                text: t("a horizontal grid moves in a section, an elevation or the 3D view").into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return;
         }
         let Some(w) = self.session.model.wall(id) else { return };
@@ -961,7 +1137,7 @@ impl BimApp {
         let Some(mut d) = self.curtain_editor.take() else { return };
         let model = Arc::clone(&self.session.model);
         let (mut ok, mut cancel, mut apply) = (false, false, false);
-        let r = Modal::new(UiId::new("curtain-pattern"), t("Edit Pattern")).width(860.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("curtain-pattern"), t("Edit Pattern")).width(860.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.horizontal_top(|ui| {
                     ui.vertical(|ui| {
@@ -1016,6 +1192,31 @@ impl BimApp {
                         let thick = curtain::envelope(&model, &d.l).map_or(0.0, |(a, b)| a + b);
                         ui.label(tf("Module {} x {}, thickness {}", &[&module(&d.l.columns), &module(&d.l.rows), &model.length(thick)]));
                         ui.separator();
+                        // The type's typical panel: every panel now, and every cell a stretched or edited wall makes later.
+                        let as_pattern = t("As Pattern").to_string();
+                        let options: Vec<String> = std::iter::once(as_pattern.clone())
+                            .chain(model.type_names("curtainpanel").into_iter().map(String::from))
+                            .collect();
+                        let first = d.l.panels.iter().flatten().next().cloned();
+                        let same = first.is_some() && d.l.panels.iter().flatten().all(|c| Some(c) == first.as_ref());
+                        let now =
+                            d.l.default_panel
+                                .clone()
+                                .or_else(|| if same { first.flatten() } else { None })
+                                .unwrap_or_else(|| as_pattern.clone());
+                        if let Some(name) = row(ui, t("Typical Panel"), &now, &options) {
+                            if name == as_pattern {
+                                d.l.default_panel = None;
+                            } else {
+                                d.l.default_panel = Some(name.clone());
+                                for row in &mut d.l.panels {
+                                    for cell in row {
+                                        *cell = Some(name.clone());
+                                    }
+                                }
+                            }
+                        }
+                        ui.label(t("Opening and Wall are set on one panel in the model: Tab to the panel, then use Properties."));
                         if d.selected.is_empty() {
                             ui.label(t("Click a panel or a mullion to set its type; Shift adds to the selection."));
                         } else {
@@ -1076,7 +1277,7 @@ impl BimApp {
             return;
         }
         let (mut remove, mut myself) = (false, false);
-        let r = Modal::new(UiId::new("curtain-malformed"), t("Curtain Wall")).width(460.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("curtain-malformed"), t("Curtain Wall")).width(460.0).show(ctx, |ui| {
             ui.add(egui::Label::new(t(curtain::MALFORMED)).wrap());
             if self.curtain_asking.len() > 1 {
                 ui.label(tf("{} walls", &[&self.curtain_asking.len().to_string()]));
@@ -1132,7 +1333,7 @@ impl BimApp {
         let Some(p) = self.curtain_location.as_ref() else { return };
         let mut picked: Option<Location> = None;
         let mut cancel = false;
-        let r = Modal::new(UiId::new("curtain-location"), t("Curtain Wall Location Line")).width(440.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("curtain-location"), t("Curtain Wall Location Line")).width(440.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.label(t("A curtain wall's location line is its exterior or interior face. Move the location line to:"));
