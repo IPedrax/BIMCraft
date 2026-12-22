@@ -205,3 +205,28 @@ fn walls_attached_to_the_roof_picked_on_them_stop_under_it_as_revit_draws_a_pick
     let key = s.model.elements.id(w[0]).unwrap();
     assert!(crate::view3d::shaded(&s.model).iter().any(|x| x.owner() == key), "the wall drawn in 3D");
 }
+
+#[test]
+fn a_fascia_hangs_at_the_eave_a_rafter_or_a_truss_is_brought_down_to() {
+    // 600 of overhang at 30°: a rafter's eave is that and the wall under the plate height, and its fascia with it.
+    let mut s = Session::new();
+    let w = house(&mut s);
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Board", "category": "profile", "types": {"Std": {}},
+               "profile": [{"start": [0, 0], "end": [0, -200]}, {"start": [0, -200], "end": [40, -200]},
+                           {"start": [40, -200], "end": [40, 0]}, {"start": [40, 0], "end": [0, 0]}]}),
+    );
+    run(&mut s, "type", json!({"category": "fascia", "name": "Board", "profile": "Board", "profile_type": "Std"}));
+    let tan = 30f64.to_radians().tan();
+    for (how, in_from) in [(Some("rafter"), 800.0), (Some("truss"), 600.0), (None, 0.0)] {
+        let id = picked_roof(&mut s, &w, "exterior-finish", 600.0, how);
+        run(&mut s, "fascia", json!({"roof": id, "type": "Board"}));
+        let want = plate(&s, id) - in_from * tan;
+        let built = crate::fascia::built(&s.model, id);
+        assert_eq!(built.len(), 4, "{how:?}: one run an eave");
+        assert!(built.iter().all(|b| near(b.top, want)), "{how:?}: {} not {want}", built[0].top);
+        assert!(near(want, under(&s, id, 4000.0, -699.999) - 0.001 * tan), "{how:?}: the roof's underside at its eave");
+    }
+}

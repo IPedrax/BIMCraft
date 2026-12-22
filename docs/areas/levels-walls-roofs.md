@@ -507,7 +507,10 @@ takes its top from the roof: walls attached to the roof picked on them stop unde
 a line no longer on its face, the edge bears at the eave datum. A roof's picked lines follow their walls after each
 command, as a floor's do (`pick_walls::follow`): a wall moved, flipped or given another type moves its eave, the overhang
 kept out from the face (the user checked both in Revit 2027), and each edge's slope, plate offset and gable stay with the
-edge made from the same line (`roof_on`).
+edge made from the same line (`roof_on`). A roof's Overhang given over a sketch with picked lines becomes their offsets, and
+the straight lines drawn between them move out with them, each away from the roof whichever face it was picked on
+(`pick_walls::push_out`). In the desktop, Finish on a roof sent with Pick Walls lines sends their picks, Edit Boundary opens
+with them, and Properties has Rafter or Truss (None: at the eave).
 
 Over the walls (`floor_outline`, which `roof_footprint` grows by the overhang), a loop of them standing free inside the outer
 ones, joined to none of them and with no room in it, is a courtyard, open through the floor and the roof; one joined to them,
