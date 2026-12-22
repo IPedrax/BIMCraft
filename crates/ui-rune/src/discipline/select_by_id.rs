@@ -258,7 +258,7 @@ mod tests {
         let id = walls(&app)[0];
         let steps = app.session.history().len();
         let saved = Arc::clone(&app.saved_model);
-        let model = (*app.session.model).clone();
+        let model = app.session.model.as_ref().clone();
         open(&mut app);
         type_text(&mut app, &id.to_string());
         assert_eq!(summary(&app), "Finds 1.");
@@ -269,7 +269,7 @@ mod tests {
         assert_eq!(app.palette.panel.ids, [id], "Properties follows the selection");
         assert_eq!(app.message.as_deref(), Some("Selected 1."));
         assert_eq!(app.session.history().len(), steps, "selecting is no undo step");
-        assert_eq!(&*app.session.model, &model, "the model is untouched");
+        assert_eq!(app.session.model.as_ref(), &model, "the model is untouched");
         assert!(Arc::ptr_eq(&saved, &app.saved_model) && !app.dirty(), "the project is not modified");
     }
 

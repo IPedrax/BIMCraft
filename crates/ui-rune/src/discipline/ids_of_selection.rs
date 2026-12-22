@@ -253,7 +253,7 @@ mod tests {
         let na = inquiry::names(&app.session.model, a).expect("the first wall");
         let nb = inquiry::names(&app.session.model, b).expect("the second wall");
         open(&mut app);
-        let (steps, model) = (app.session.history().len(), (*app.session.model).clone());
+        let (steps, model) = (app.session.history().len(), app.session.model.as_ref().clone());
 
         assert!(app.discipline_press("copy_ids", 0));
         let ids = format!("{a}\n{b}");
@@ -290,7 +290,7 @@ mod tests {
 
         assert_eq!(app.selection, [a, b], "copying keeps the selection");
         assert_eq!(app.session.history().len(), steps, "copying is no undo step");
-        assert_eq!(&*app.session.model, &model, "copying changes nothing in the model");
+        assert_eq!(app.session.model.as_ref(), &model, "copying changes nothing in the model");
         assert!(app.dialogs.discipline.is_some());
         assert!(app.session.model.elements.contains_key(&a));
     }
