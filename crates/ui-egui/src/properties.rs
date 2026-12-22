@@ -652,10 +652,10 @@ fn rows(category: &str) -> &'static [Row] {
             (msg!("Extents"), "crop", "Crop View", Crop),
             ("Extents", "crop_visible", msg!("Crop Region Visible"), Flag),
             ("Extents", "annotation_crop.on", msg!("Annotation Crop"), Flag),
-            ("Extents", "annotation_crop.left", msg!("Annotation Margin Left"), Paper),
-            ("Extents", "annotation_crop.right", msg!("Annotation Margin Right"), Paper),
-            ("Extents", "annotation_crop.bottom", msg!("Annotation Margin Bottom"), Paper),
-            ("Extents", "annotation_crop.top", msg!("Annotation Margin Top"), Paper),
+            ("Extents", "annotation_crop.left", msg!("Left Margin"), Paper),
+            ("Extents", "annotation_crop.right", msg!("Right Margin"), Paper),
+            ("Extents", "annotation_crop.bottom", msg!("Bottom Margin"), Paper),
+            ("Extents", "annotation_crop.top", msg!("Top Margin"), Paper),
             ("Extents", "near", msg!("Near Clip Offset"), Limit(msg!("Line"))),
             ("Extents", "depth", msg!("Far Clip Offset"), Limit(msg!("No Clip"))),
             ("Extents", "scope_box", "Scope Box", ScopeBox),
@@ -668,10 +668,10 @@ fn rows(category: &str) -> &'static [Row] {
             ("Identity Data", "parent", msg!("Parent View"), ViewName),
             ("Extents", "region", msg!("Region"), Shown),
             ("Extents", "annotation_crop.on", "Annotation Crop", Flag),
-            ("Extents", "annotation_crop.left", "Annotation Margin Left", Paper),
-            ("Extents", "annotation_crop.right", "Annotation Margin Right", Paper),
-            ("Extents", "annotation_crop.bottom", "Annotation Margin Bottom", Paper),
-            ("Extents", "annotation_crop.top", "Annotation Margin Top", Paper),
+            ("Extents", "annotation_crop.left", "Left Margin", Paper),
+            ("Extents", "annotation_crop.right", "Right Margin", Paper),
+            ("Extents", "annotation_crop.bottom", "Bottom Margin", Paper),
+            ("Extents", "annotation_crop.top", "Top Margin", Paper),
         ],
         "pointcloud" => &[
             ("Constraints", "level", "Level", Level),
@@ -736,10 +736,10 @@ const PLAN: &[Row] = &[
     ("Extents", "crop", "Crop View", Crop),
     ("Extents", "crop_visible", "Crop Region Visible", Flag),
     ("Extents", "annotation_crop.on", "Annotation Crop", Flag),
-    ("Extents", "annotation_crop.left", "Annotation Margin Left", Paper),
-    ("Extents", "annotation_crop.right", "Annotation Margin Right", Paper),
-    ("Extents", "annotation_crop.bottom", "Annotation Margin Bottom", Paper),
-    ("Extents", "annotation_crop.top", "Annotation Margin Top", Paper),
+    ("Extents", "annotation_crop.left", "Left Margin", Paper),
+    ("Extents", "annotation_crop.right", "Right Margin", Paper),
+    ("Extents", "annotation_crop.bottom", "Bottom Margin", Paper),
+    ("Extents", "annotation_crop.top", "Top Margin", Paper),
     ("Extents", "view_scope_box", "Scope Box", ScopeBox),
     ("Extents", "section_box", "Section Box", Flag),
     ("Extents", "view_range", msg!("View Range"), Range),
@@ -752,10 +752,10 @@ const PLAN_VIEW: &[Row] = &[
     ("Extents", "crop", "Crop View", Crop),
     ("Extents", "crop_visible", "Crop Region Visible", Flag),
     ("Extents", "annotation_crop.on", "Annotation Crop", Flag),
-    ("Extents", "annotation_crop.left", "Annotation Margin Left", Paper),
-    ("Extents", "annotation_crop.right", "Annotation Margin Right", Paper),
-    ("Extents", "annotation_crop.bottom", "Annotation Margin Bottom", Paper),
-    ("Extents", "annotation_crop.top", "Annotation Margin Top", Paper),
+    ("Extents", "annotation_crop.left", "Left Margin", Paper),
+    ("Extents", "annotation_crop.right", "Right Margin", Paper),
+    ("Extents", "annotation_crop.bottom", "Bottom Margin", Paper),
+    ("Extents", "annotation_crop.top", "Top Margin", Paper),
     ("Extents", "scope_box", "Scope Box", ScopeBox),
     ("Extents", "section_box", "Section Box", Flag),
     ("Extents", "view_range", "View Range", Range),
@@ -769,10 +769,10 @@ const PLAN_DEPENDENT: &[Row] = &[
     ("Extents", "crop", "Crop View", Crop),
     ("Extents", "crop_visible", "Crop Region Visible", Flag),
     ("Extents", "annotation_crop.on", "Annotation Crop", Flag),
-    ("Extents", "annotation_crop.left", "Annotation Margin Left", Paper),
-    ("Extents", "annotation_crop.right", "Annotation Margin Right", Paper),
-    ("Extents", "annotation_crop.bottom", "Annotation Margin Bottom", Paper),
-    ("Extents", "annotation_crop.top", "Annotation Margin Top", Paper),
+    ("Extents", "annotation_crop.left", "Left Margin", Paper),
+    ("Extents", "annotation_crop.right", "Right Margin", Paper),
+    ("Extents", "annotation_crop.bottom", "Bottom Margin", Paper),
+    ("Extents", "annotation_crop.top", "Top Margin", Paper),
     ("Extents", "scope_box", "Scope Box", ScopeBox),
 ];
 
@@ -1302,10 +1302,13 @@ pub(crate) fn length_text(m: &Model, mm: f64, show_units: bool) -> String {
     shown(Length, &json!(mm), &Format::of(m, show_units))
 }
 
-/// A length of `mm` on paper: `1.25"`, or `25 mm`.
-fn paper_text(units: Units, mm: f64) -> String {
+/// A length of `mm` on paper: `1 1/4"`, or `25 mm`. An inch's sixteenths as fractions; what is none of them (20 mm typed) in
+/// decimals, so that a field left alone keeps its value.
+pub(crate) fn paper_text(units: Units, mm: f64) -> String {
     let (n, unit) = if units.imperial() { (mm / 25.4, "\"") } else { (mm, " mm") };
-    // Four places hold a 32nd of an inch closer than a drag or a printer does.
+    if units.imperial() && (n * 16.0 - (n * 16.0).round()).abs() < 1e-3 {
+        return Units::Inches.length(mm);
+    }
     format!("{}{unit}", (n * 1e4).round() / 1e4 + 0.0)
 }
 
@@ -3915,6 +3918,7 @@ impl BimApp {
                     let name = match model.elements.get(id) {
                         Some(Element::ModelGroup(_)) if key == "flexible" => name.on_hover_text(t(crate::groups::FLEXIBLE_TIP)),
                         _ if key == "annotation_crop.on" => name.on_hover_text(t(crate::ANNOTATION_CROP_TIP)),
+                        _ if key.starts_with("annotation_crop.") => name.on_hover_text(t(crate::ANNOTATION_MARGIN_TIP)),
                         _ => name,
                     };
                     match kind {

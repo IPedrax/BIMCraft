@@ -66,14 +66,59 @@ fn its_rows_in_properties_show_while_they_do_something() {
     let mut h = cropped();
     h.get_by_role_and_label(Role::CheckBox, "Annotation Crop").scroll_to_me();
     h.run();
-    type_into(&mut h, "Annotation Margin Bottom", "40");
+    type_into(&mut h, "Bottom Margin", "40");
     key(&mut h, Key::Enter);
     assert_eq!(crop_of(&h, 100000), (true, [25.0, 40.0, 25.0, 25.0]));
     pick(&mut h, Role::CheckBox, "Annotation Crop");
     assert!(!crop_of(&h, 100000).0);
     // Off, its margins stay to be read and take no typing.
-    assert!(h.query_by_label("Annotation Margin Bottom").is_some());
-    assert!(h.query_by_role_and_label(Role::TextInput, "Annotation Margin Bottom").is_none());
+    assert!(h.query_by_label("Bottom Margin").is_some());
+    assert!(h.query_by_role_and_label(Role::TextInput, "Bottom Margin").is_none());
+}
+
+#[test]
+fn a_project_in_feet_reads_and_types_its_margins_in_inches() {
+    let mut h =
+        wide(&format!("units {{\"length\": \"ft-in\"}}\n{BOX}\ncrop {{\"view\": 100000, \"region\": [[-500, -500], [4000, 6500]]}}"));
+    h.get_by_role_and_label(Role::CheckBox, "Annotation Crop").scroll_to_me();
+    h.run();
+    assert_eq!(text_field(&h, "Bottom Margin").accesskit_node().value().as_deref(), Some("1\""));
+    for (typed, mm) in [("1 1/2", 38.1), ("0.5\"", 12.7), ("20mm", 20.0)] {
+        type_into(&mut h, "Bottom Margin", typed);
+        key(&mut h, Key::Enter);
+        assert!((crop_of(&h, 100000).1[1] - mm).abs() < 1e-6, "{typed}: {:?}", crop_of(&h, 100000));
+    }
+}
+
+#[test]
+fn a_margin_in_inches_reads_in_fractions() {
+    use bimcraft_core::units::Units;
+    for (mm, text) in [(25.4, "1\""), (38.1, "1 1/2\""), (25.4 * 13.0 / 16.0, "13/16\""), (0.0, "0\""), (20.0, "0.7874\"")] {
+        assert_eq!(crate::properties::paper_text(Units::FeetInches, mm), text);
+    }
+    assert_eq!(crate::properties::paper_text(Units::Millimetres, 12.5), "12.5 mm");
+}
+
+#[test]
+fn a_handle_says_what_it_is() {
+    let mut h = cropped();
+    let m = &h.state().session.model;
+    let [_, bottom, ..] = bimcraft_core::annotation_crop::grips(&bimcraft_core::annotation_crop::region(m, 100000).unwrap());
+    let at = h.state().screen(bottom);
+    h.hover_at(at);
+    h.run();
+    assert!(h.query_by_label_contains("notes, tags and dimensions out to here show").is_some());
+}
+
+#[test]
+fn a_note_placed_where_it_hides_is_said_to_be_hidden() {
+    let mut h = cropped();
+    let mut write = |at: [f64; 2]| {
+        h.state_mut().run("text", json!({"view": 100000, "at": at, "text": "Note"}));
+        h.state().status.text.clone()
+    };
+    assert_eq!(write([1000.0, -1000.0]), "");
+    assert!(write([1000.0, -9000.0]).contains("annotation crop hides"));
 }
 
 /// The drag a section takes: its top margin, over a crop region of the storey's heights.

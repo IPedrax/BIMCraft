@@ -3821,6 +3821,11 @@ impl BimApp {
         let held = self.canvas.crop_drag.filter(|(v, _)| *v == id).and_then(|(_, k)| k.checked_sub(ANNOTATION_EDGES));
         let now = ui.input(|i| i.pointer.latest_pos()).map(|q| view.mm((q.x - rect.min.x, q.y - rect.min.y)) + offset);
         let next = held.zip(now).and_then(|(k, p)| annotation_crop::dragged(&m, id, k, p)).unwrap_or(own);
+        // The handles are no crop region's: they say what they are, and a drag what it sets.
+        let over = |q: Pos2| annotation_crop::grips(&was).iter().any(|g| at(*g).distance(q) <= 8.0);
+        if modify && self.canvas.crop_drag.is_none() && response.hover_pos().is_some_and(over) {
+            response.clone().on_hover_text(t("Annotation crop: notes, tags and dimensions out to here show. Drag to change."));
+        }
         if held.is_some() && response.drag_stopped() {
             self.canvas.crop_drag = None;
             if !self.canvas.quick() && next != own {
@@ -3842,6 +3847,14 @@ impl BimApp {
                         .into(),
                 );
             }
+        }
+        if let Some(k) = held.filter(|_| self.canvas.crop_drag.is_some()) {
+            let text = crate::properties::paper_text(m.units, next.margins()[k]);
+            let galley = ui.painter().layout_no_wrap(text, FontId::proportional(12.0), pal().accent);
+            let by = Align2::LEFT_BOTTOM.anchor_size(at(annotation_crop::grips(&shown)[k]) + vec2(10.0, -8.0), galley.size());
+            let by = inside(by, rect);
+            shapes.push(Shape::rect_filled(by.expand2(vec2(3.0, 1.0)), 2.0, pal().surface.gamma_multiply(0.85)));
+            shapes.push(Shape::galley(by.min, galley, pal().accent));
         }
         shapes
     }

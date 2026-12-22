@@ -2366,6 +2366,10 @@ pub(crate) const ANNOTATION_CROP_TIP: &str = msg!(
     "Annotation Crop: show only the notes, tags and dimensions in the crop region and the margins round it; off, the crop cuts the model alone"
 );
 
+/// What an annotation crop's margin is, on its rows in Properties.
+pub(crate) const ANNOTATION_MARGIN_TIP: &str =
+    msg!("Annotation margin: how far past this side of the crop region notes still show, measured on paper, whatever the view's scale");
+
 impl BimApp {
     pub fn new(session: Session) -> BimApp {
         let first = Sheet::Plan(session.model.levels().first().map_or(0, |(id, _)| *id));
@@ -2883,6 +2887,11 @@ impl BimApp {
         match self.exec(id, &params) {
             Ok(v) => {
                 self.status = Status::default();
+                if self.annotation_hidden(id, &params, &v) {
+                    let text =
+                        t("This view's annotation crop hides what you placed: drag its round handles out, or turn Annotation Crop off.");
+                    self.status = Status { text: text.into(), error: false, folders: Vec::new() };
+                }
                 Some(v)
             }
             // A group conflict is asked about in its own dialog (`group_conflict_window`), not said again in the corner.
@@ -2892,6 +2901,16 @@ impl BimApp {
                 None
             }
         }
+    }
+
+    /// Whether command `id`, run with `params` to `result`, put annotation where the open view's annotation crop hides it.
+    fn annotation_hidden(&self, id: &str, params: &Value, result: &Value) -> bool {
+        const PLACES: [&str; 9] =
+            ["text", "annotation", "tag", "dimension", "spot", "spot_slope", "spot_coordinate", "north_arrow", "move"];
+        let (true, Sheet::Plan(view) | Sheet::Section(view)) = (PLACES.contains(&id), self.sheet) else { return false };
+        let made = if id == "move" { params } else { result };
+        let many = made["ids"].as_array().into_iter().flatten().take(64);
+        many.chain(made.get("id")).filter_map(Value::as_u64).any(|e| bimcraft_core::annotation_crop::hides(&self.session.model, view, e))
     }
 
     /// Run a command on the project, in the view's phase and option: the one way the interface changes it, so that a Co-Work
@@ -7205,22 +7224,27 @@ impl BimApp {
                 Some(Element::Section(v) | Element::Elevation(v)) => v.crop.is_some(),
                 _ => false,
             });
+            let tip = msg!("Crop View: show only the crop region; drag its edges by their grips");
+            if ui.add_enabled_ui(view.is_some(), |ui| big_button(ui, Icon::Crop, "Crop View", cropped, tip)).inner.clicked()
+                && let Some(id) = view
+            {
+                self.run("crop", if cropped { json!({"view": id, "region": null}) } else { json!({"view": id}) });
+            }
             // Its annotation's own, a cropped view's (a callout always is).
             let noted = view
                 .filter(|id| bimcraft_core::annotation_crop::region(&self.session.model, *id).is_some())
                 .and_then(|id| Some((id, bimcraft_core::annotation_crop::of(&self.session.model, id)?)));
             let on = noted.is_some_and(|(_, a)| a.on);
             let button = |ui: &mut Ui| small_button(ui, Icon::AnnotationCrop, "Annotation Crop", on, ANNOTATION_CROP_TIP);
-            if ui.add_enabled_ui(noted.is_some(), button).inner.clicked()
+            // At the top of the row, beside Crop View, which it belongs to.
+            let r = ui.vertical(|ui| ui.add_enabled_ui(noted.is_some(), button).inner).inner;
+            if r.on_disabled_hover_text(t(
+                "Annotation Crop: crop the view first (Crop View); it says which notes show round the crop region",
+            ))
+            .clicked()
                 && let Some((id, _)) = noted
             {
                 self.run("annotation_crop", json!({"view": id, "on": !on}));
-            }
-            let tip = msg!("Crop View: show only the crop region; drag its edges by their grips");
-            if ui.add_enabled_ui(view.is_some(), |ui| big_button(ui, Icon::Crop, "Crop View", cropped, tip)).inner.clicked()
-                && let Some(id) = view
-            {
-                self.run("crop", if cropped { json!({"view": id, "region": null}) } else { json!({"view": id}) });
             }
         });
         panel(ui, "Create", |ui| {

@@ -289,3 +289,42 @@ fn what_isnt_a_margin_is_refused_and_what_isnt_a_view_too() {
     assert!(r["region"].is_null() && r["note"].is_string());
     assert!(matches!(s.model.elements.get(PLAN), Some(Element::Level(l)) if l.annotation_crop.is_some()));
 }
+
+#[test]
+fn off_a_view_takes_the_paper_its_annotation_reaches() {
+    let mut s = house();
+    run(&mut s, "crop", json!({"view": PLAN, "region": [[-200, -200], [4000, 6200]], "annotation": false}));
+    run(&mut s, "sheet", json!({}));
+    let vp = id(&run(&mut s, "place", json!({"sheet": "A101", "view": PLAN})));
+    let title = |s: &Session| sheet::title_bounds(&s.model, vp).unwrap()[1].1;
+    let height = |s: &Session| sheet::draw_view(&s.model, PLAN, 100.0).unwrap().view.height;
+    let (was, high) = (title(&s), height(&s));
+    // 40 mm of paper under the crop region, and 10 for itself, less the 12 the frame leaves.
+    note(&mut s, PLAN, [2000.0, -4200.0]);
+    assert!((was - title(&s) - 38.0).abs() < 1e-6, "{was} {}", title(&s));
+    assert_eq!(height(&s) - high, 190);
+    // A section never set is left as it was; turned off by hand, it makes the room too.
+    let sec = id(&run(&mut s, "section", json!({"start": [-1000, 3000], "end": [9000, 3000]})));
+    run(&mut s, "scale", json!({"view": sec, "scale": 100}));
+    run(&mut s, "crop", json!({"view": sec, "region": [[500, -200], [6000, 3200]]}));
+    let width = |s: &Session| sheet::draw_view(&s.model, sec, 100.0).unwrap().view.width;
+    let was = width(&s);
+    note(&mut s, sec, [9000.0, 1000.0]);
+    assert_eq!(width(&s), was);
+    run(&mut s, "annotation_crop", json!({"view": sec, "on": false}));
+    // The cropped section runs 5.5 m from its new start: 35 mm past it and 10 for itself, less the frame's 12.
+    assert_eq!(width(&s) - was, 165);
+}
+
+#[test]
+fn it_tells_what_it_hides() {
+    let mut s = house();
+    let far = note(&mut s, PLAN, [2000.0, -4000.0]);
+    assert!(!annotation_crop::hides(&s.model, PLAN, far), "not cropped");
+    run(&mut s, "crop", json!({"view": PLAN, "region": [[-200, -200], [4000, 6200]]}));
+    let near = note(&mut s, PLAN, [2000.0, -1500.0]);
+    assert!(annotation_crop::hides(&s.model, PLAN, far) && !annotation_crop::hides(&s.model, PLAN, near));
+    assert!(!annotation_crop::hides(&s.model, PLAN, 100_002), "a wall is no annotation");
+    run(&mut s, "annotation_crop", json!({"view": PLAN, "on": false}));
+    assert!(!annotation_crop::hides(&s.model, PLAN, far));
+}

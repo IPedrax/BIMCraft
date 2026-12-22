@@ -139,34 +139,39 @@ pub fn grips(c: &Crop) -> [P2; 4] {
     [P2(c.lo.0, q.1), P2(q.0, c.lo.1), P2(c.hi.0, q.1), P2(q.0, c.hi.1)].map(|p| c.out_of_frame(p))
 }
 
-/// Which sides of view `key`'s crop region (left, bottom, right, top) have annotation of its own placed past them that shows: the
-/// margins that something stands in.
-pub(crate) fn used(m: &Model, key: impl Key) -> [bool; 4] {
+/// The point annotation `e` of a view (a plan or not) is placed by, where the view's annotation is; none for what isn't
+/// annotation the crop goes by.
+fn point(m: &Model, plan: bool, e: &Element) -> Option<P2> {
+    match e {
+        Element::Text(n) => Some(n.at),
+        Element::Annotation(a) => Some(a.at),
+        Element::Table(t) => Some(t.at),
+        Element::NorthArrow(n) => Some(n.at),
+        Element::Spot(sp) if plan => Some(sp.at),
+        Element::Spot(sp) if !sp.slope => Some(P2(sp.at.0, m.spot_value(sp).unwrap_or(sp.at.1))),
+        Element::Dimension(d) => Some(d.at),
+        Element::Tag(t) => m.anchor(t.host).map(|a| a + t.offset),
+        _ => None,
+    }
+}
+
+/// How far past each side of view `key`'s crop region (left, bottom, right, top) annotation of its own that shows was placed, mm
+/// in the view: 0 on a side with none past it.
+pub(crate) fn reach(m: &Model, key: impl Key) -> [f64; 4] {
     let key = m.guid(key);
     let shown = Shown::of(m, key);
-    let Some(crop) = shown.model.filter(|_| shown.area.is_some()) else { return [false; 4] };
+    let mut far = [0.0; 4];
+    let Some(crop) = &shown.model else { return far };
     let plan = m.plan_level(key).is_some();
     let lookup = m.lookup();
-    let mut sides = [false; 4];
     // A dependent view shows its parent's too.
     let mut from = Some(key);
     for _ in 0..64 {
         let Some(view) = from else { break };
         for e in lookup.referrers(&view).filter_map(|id| m.elements.get(id)).filter(|e| m.annotation_in(e, key, false)) {
-            let at = match e {
-                Element::Text(n) => Some(n.at),
-                Element::Annotation(a) => Some(a.at),
-                Element::Table(t) => Some(t.at),
-                Element::NorthArrow(n) => Some(n.at),
-                Element::Spot(sp) if plan => Some(sp.at),
-                Element::Spot(sp) if !sp.slope => Some(P2(sp.at.0, m.spot_value(sp).unwrap_or(sp.at.1))),
-                Element::Dimension(d) if !plan || shown.dimension(m, d) => Some(d.at),
-                Element::Tag(t) if shown.tag(m, t) => m.anchor(t.host).map(|a| a + t.offset),
-                _ => None,
-            };
-            if let Some(p) = at.filter(|p| shown.takes(*p)).map(|p| crop.framed(p)) {
-                for (side, past) in sides.iter_mut().zip([p.0 < crop.lo.0, p.1 < crop.lo.1, p.0 > crop.hi.0, p.1 > crop.hi.1]) {
-                    *side |= past;
+            if let Some(p) = point(m, plan, e).filter(|p| shown.shows(m, plan, e, *p)).map(|p| crop.framed(p)) {
+                for (side, past) in far.iter_mut().zip([crop.lo.0 - p.0, crop.lo.1 - p.1, p.0 - crop.hi.0, p.1 - crop.hi.1]) {
+                    *side = f64::max(*side, past);
                 }
             }
         }
@@ -175,11 +180,21 @@ pub(crate) fn used(m: &Model, key: impl Key) -> [bool; 4] {
             _ => None,
         };
     }
-    sides
+    far
+}
+
+/// Whether view `key` has annotation `id` and its annotation crop hides it: what a front end says of a note placed out there,
+/// which is otherwise gone without a word.
+pub fn hides(m: &Model, key: impl Key, id: Id) -> bool {
+    let key = m.guid(key);
+    let Some(e) = m.elements.get(id).filter(|e| m.annotation_in(e, key, false)) else { return false };
+    let shown = Shown::of(m, key);
+    let plan = m.plan_level(key).is_some();
+    shown.area.is_some() && point(m, plan, e).is_some_and(|p| !shown.shows(m, plan, e, p))
 }
 
 /// View `key`'s annotation crop with side `k` (as [`grips`] orders them) dragged to `p`, where the view's annotation is placed:
-/// its margin to half a millimetre, or a 32nd of an inch, on paper. None for a view that isn't cropped.
+/// its margin to half a millimetre, or a 16th of an inch, on paper. None for a view that isn't cropped.
 pub fn dragged(m: &Model, key: impl Key, k: usize, p: P2) -> Option<AnnotationCrop> {
     let key = m.guid(key);
     let crop = model_crop(m, key)?;
@@ -191,7 +206,7 @@ pub fn dragged(m: &Model, key: impl Key, k: usize, p: P2) -> Option<AnnotationCr
         2 => (&mut now.right, p.0 - crop.hi.0),
         _ => (&mut now.top, p.1 - crop.hi.1),
     };
-    let step = if m.units.imperial() { 25.4 / 32.0 } else { 0.5 };
+    let step = if m.units.imperial() { 25.4 / 16.0 } else { 0.5 };
     let margin = (past / scale_of(m, key) / step).round() * step;
     if margin.is_finite() {
         *side = margin.clamp(0.0, MAX_MARGIN);
@@ -224,6 +239,15 @@ impl Shown {
     /// Whether what was placed at `p` shows.
     pub(crate) fn takes(&self, p: P2) -> bool {
         self.area.is_none_or(|a| a.inside(p))
+    }
+
+    /// Whether annotation `e`, placed at `p`, shows.
+    fn shows(&self, m: &Model, plan: bool, e: &Element, p: P2) -> bool {
+        match e {
+            Element::Tag(t) => self.tag(m, t),
+            Element::Dimension(d) if plan => self.dimension(m, d),
+            _ => self.takes(p),
+        }
     }
 
     /// Whether `p` is in the crop region, not only in the margins or past them.
