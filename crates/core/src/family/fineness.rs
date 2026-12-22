@@ -115,6 +115,14 @@ pub fn recording<T>(f: impl FnOnce() -> T) -> (T, Needs) {
     (out, needs)
 }
 
+/// What a build on another thread recorded ([`recording`] there), added to what this thread's recording has: a script
+/// building in a thread of its own chords its curves there ([`super::code`]).
+pub(crate) fn note(needs: Needs) {
+    if let Some(was) = NEEDS.get() {
+        NEEDS.set(Some(was.max(needs)));
+    }
+}
+
 /// The chords of a whole turn, as [`steps`] gives them: what a circle is drawn with.
 pub(crate) fn ring(radius: f64) -> usize {
     steps(360.0, radius)

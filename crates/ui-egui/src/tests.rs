@@ -179,6 +179,14 @@ fn hover_named(h: &mut Harness<BimApp>, label: &str) {
     h.run();
 }
 
+/// The Terrain Analysis box, opened from the tab on screen unless it is open already: what colours the ground and shows
+/// the rain water in the view is in it, and stays open while its switches are flipped.
+fn terrain(h: &mut Harness<BimApp>) {
+    if !h.state().terrain_analysis_open() {
+        press(h, "Terrain Analysis");
+    }
+}
+
 /// File > `menu` > `item`, as Revit's New and Open each have a project and a family; `item` as it reads out, its shortcut too.
 fn file_menu(h: &mut Harness<BimApp>, menu: &str, item: &str) {
     // egui 0.38 paints the submenu's arrow; its accessible label is the name alone. An accessibility click opens
@@ -230,6 +238,10 @@ fn tool(h: &mut Harness<BimApp>, label: &str) {
     h.get_by_label("Architecture").scroll_to_me();
     h.run();
     press(h, "Architecture");
+    // A kind the ribbon keeps under another's drop-down (Roof by Extrusion under Roof) is in its panel's list.
+    if h.query_by_label(label).is_none() {
+        press(h, "Build ▾");
+    }
     press(h, label);
 }
 
@@ -1016,6 +1028,18 @@ fn properties_edit_through_modify_and_undo_puts_them_back() {
 }
 
 #[test]
+fn a_doors_sill_height_raises_it_off_the_floor_from_properties() {
+    let mut h = app(r#"wall {"points": [[0, 0], [5000, 0]], "height": 3000}
+           door {"wall": 100002, "offset": 2500}"#);
+    let door = find(&h, |e| matches!(e, Element::Door(_)));
+    h.state_mut().selection = vec![door];
+    h.run();
+    type_into(&mut h, "Sill Height", "400");
+    key(&mut h, Key::Enter);
+    assert_eq!(field(&h, door, "sill"), json!(400.0), "{}", h.state().status.text);
+}
+
+#[test]
 fn a_selection_of_several_categories_is_narrowed_to_one_in_properties_and_its_edits_reach_only_that_one() {
     let mut h = app(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}"));
     let (walls, doors) = (ids(&h, "wall"), ids(&h, "door"));
@@ -1573,6 +1597,7 @@ fn ks_lists_every_shortcut_and_every_one_it_lists_works() {
         "Run Script",
         "New Script",
         "Underlay Settings",
+        "Plant Database",
     ];
     for (_, name) in crate::shortcuts().into_iter().filter(|(_, name)| !awaiting.contains(name)) {
         for l in [Lang::Portuguese, Lang::Spanish] {
@@ -4063,6 +4088,10 @@ mass {"boundary": [[1000, 1000], [3000, 1000], [3000, 2000], [1000, 2000]], "nam
             key(&mut h, Key::Escape);
             if let Some(tool) = tool {
                 press(&mut h, tr("Architecture"));
+                // Roof by Extrusion is under Roof's drop-down on the ribbon, and in its panel's list.
+                if h.query_by_label(tr(tool)).is_none() {
+                    press(&mut h, &format!("{} ▾", tr("Build")));
+                }
                 press(&mut h, tr(tool));
             } else {
                 click(&mut h, at);
@@ -5179,7 +5208,8 @@ fn every_schedule_category_starts_with_a_capital_in_every_interface_language() {
 #[test]
 fn the_core_category_list_keeps_the_models_order_and_keys() {
     let categories = bimcraft_core::schedule::categories();
-    assert_eq!(categories.len(), 36);
+    assert_eq!(categories.len(), 42, "with Fascias");
+    assert!(categories.contains(&"wallsweep"));
     assert_eq!(categories.first().copied(), Some("propertyline"));
     assert_eq!(&categories[..4], ["propertyline", "room", "door", "window"]);
     assert!(categories.iter().all(|key| key.chars().all(|c| !c.is_uppercase())));
@@ -5976,16 +6006,21 @@ fn a_snap_shortcut_overrides_the_snaps_for_the_next_pick_only() {
     shortcut(&mut h, "SS");
     assert_eq!(h.state().snap_once, None);
     assert_eq!(kind(&mut h, P2(4030.0, 20.0)), Some(Kind::Midpoint));
-    // One pick: the click goes where it was, unsnapped, and the snaps are back.
+    // One pick: the click goes where it was, unsnapped and not rounded to 10 mm (#915), and the snaps are back.
     shortcut(&mut h, "SO");
-    click(&mut h, P2(4030.0, 20.0));
-    assert_eq!(h.state().tool, Tool::Wall(vec![P2(4030.0, 20.0)]));
+    click(&mut h, P2(4033.0, 21.0));
+    match &h.state().tool {
+        Tool::Wall(points) => {
+            assert!(points.len() == 1 && points[0].dist(P2(4033.0, 21.0)) < 0.5, "{points:?}");
+        }
+        other => panic!("{other:?}"),
+    }
     assert_eq!((h.state().snap_once, kind(&mut h, P2(8030.0, 20.0))), (None, Some(Kind::Endpoint)));
     // Esc takes it away first, leaving the chain; a second Esc drops that.
     shortcut(&mut h, "SO");
     key(&mut h, Key::Escape);
     assert_eq!(h.state().snap_once, None);
-    assert_eq!(h.state().tool, Tool::Wall(vec![P2(4030.0, 20.0)]), "the chain stays");
+    assert!(matches!(&h.state().tool, Tool::Wall(points) if points.len() == 1), "the chain stays");
     key(&mut h, Key::Escape);
     assert_eq!(h.state().tool, Tool::Wall(Vec::new()));
     // Another tool takes it away too.
@@ -7418,7 +7453,8 @@ fn the_materials_window_gives_a_material_a_texture_and_keeps_it_in_the_favorites
     h.state_mut().favorites_path = Some(file.clone());
     press(&mut h, "Manage");
     press(&mut h, "Materials");
-    // Brick comes first, with its pattern; give it a tile's, of its own size and turned.
+    // Brick, with its pattern; give it a tile's, of its own size and turned.
+    press(&mut h, "Brick");
     let texture = |h: &Harness<BimApp>| h.state().session.model.materials["Brick"].texture.clone();
     assert_eq!(texture(&h).map(|t| t.kind.name()), Some("brick"));
     pick(&mut h, Role::ComboBox, "Texture");
@@ -7664,6 +7700,7 @@ mod draw;
 mod electrical;
 mod export;
 mod family_formulas;
+mod fascia;
 mod file_extensions;
 mod fills;
 mod filter;
@@ -7676,9 +7713,11 @@ mod gpu;
 mod graphics;
 mod groups;
 mod guides;
+mod hardscape;
 mod inspector;
 mod korean;
 mod labels;
+mod landscape;
 mod light_canvas;
 mod lines;
 mod lineweights;
@@ -7699,12 +7738,15 @@ mod parameters;
 mod patterns;
 mod perspective;
 mod plan_fineness;
+mod planting;
+mod plants;
 mod planviews;
 mod plugins;
 mod popup;
 mod presets;
 mod printsets;
 mod profile;
+mod profile_align;
 mod project_tab;
 mod project_templates;
 mod projectinfo;
@@ -7731,6 +7773,7 @@ mod shortcuts_kept;
 mod site;
 mod sketch;
 mod sketch3d;
+mod sketch_modify;
 mod smallest;
 mod software;
 mod spacemouse;
@@ -7740,11 +7783,17 @@ mod start;
 mod starting_view;
 mod status_links;
 mod steel;
+mod stormwater;
+mod surface_tools;
+mod tag_orientation;
 mod templates;
+mod texttypes;
 mod themes;
 mod title_block_sheets;
 mod titlebar;
 mod tools;
+mod toposolid;
+mod toposurface;
 mod triad;
 mod trim;
 mod typed;
@@ -7773,11 +7822,15 @@ fn a_mass_edits_its_levels_and_its_top_outline_in_its_properties_which_lofts_it(
     key(&mut h, Key::Enter);
     assert_eq!(field(&h, mass, "top"), json!([[2000.0, 2000.0], [8000.0, 2000.0], [8000.0, 4000.0], [2000.0, 4000.0]]));
     assert_eq!(field(&h, mass, "volume_m3"), json!(200.0));
-    // The wrong number of corners is refused, and the mass is as it was.
+    // Three corners blend into the four at the base. An incomplete outline still leaves the last good one in place.
+    let triangle = json!([[2000.0, 2000.0], [8000.0, 2000.0], [8000.0, 4000.0]]);
     type_into(&mut h, "Top Outline", "2000, 2000; 8000, 2000; 8000, 4000");
     key(&mut h, Key::Enter);
+    assert_eq!(field(&h, mass, "top"), triangle);
+    type_into(&mut h, "Top Outline", "2000, 2000; 8000, 2000");
+    key(&mut h, Key::Enter);
     assert!(h.state().status.error, "{}", h.state().status.text);
-    assert_eq!(field(&h, mass, "volume_m3"), json!(200.0));
+    assert_eq!(field(&h, mass, "top"), triangle);
     // Blank takes the loft away.
     h.get_by_label("Top Outline").focus();
     h.run();
@@ -7844,6 +7897,7 @@ fn show_mass_hides_and_shows_the_masses_in_the_view_on_screen() {
     assert!(h.state().status.error, "{}", h.state().status.text);
 }
 
+mod roof_menu;
 mod structure;
 mod sweep_edit;
 
@@ -8856,6 +8910,7 @@ mod family_box_select;
 mod family_canvas_clear;
 mod family_category_dialog;
 mod family_clipboard;
+mod family_code;
 mod family_cut_join;
 mod family_dimensions;
 mod family_document;

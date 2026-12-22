@@ -681,6 +681,14 @@ pub fn sections() -> &'static [SectionDef] {
             ),
             s(
                 Plumbing,
+                "runoff",
+                ui_msg!("Stormwater Runoff"),
+                ui_msg!("How much of the rain runs off each kind of surface, which materials are which, and the least slope of paving."),
+                &["catchments", "drainage_check"],
+                check_as::<crate::site::runoff::RunoffRules>,
+            ),
+            s(
+                Plumbing,
                 "hydrants",
                 ui_msg!("Hydrants and Hose Reels"),
                 ui_msg!("Fire hydrant systems by type, the fire water reserve, pipe roughness, and the limits on speed and pressure."),

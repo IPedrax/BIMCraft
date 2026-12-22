@@ -373,7 +373,7 @@ impl Eval {
 }
 
 fn column(heading: &str, kind: Kind) -> Column {
-    Column { heading: heading.to_string(), kind }
+    Column { heading: heading.to_string(), kind, ..Column::default() }
 }
 
 fn round(x: f64, places: i32) -> f64 {

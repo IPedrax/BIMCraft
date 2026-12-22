@@ -2,11 +2,12 @@
 
 use std::collections::BTreeSet;
 
-use crate::geom::P2;
+use crate::geom::{self, P2};
 use crate::ids::{Guid, Id};
 use crate::model::{Element, Mass, Model, Ramp, Shaft, Side, heading};
 use crate::params::bad;
 use crate::units::{degrees, micron};
+use crate::walls::Axis;
 
 /// windows face, as a mirror image does.
 pub(crate) struct Motion<'a> {
@@ -150,7 +151,13 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             let (at, angle) = turned(f, v.at, v.angle);
             (v.at, v.angle) = (at, crate::model::normalize_angle(angle));
         }
-        Element::Column(col) | Element::StructuralColumn(col) | Element::Footing(col) => (col.at, col.angle) = turned(f, col.at, col.angle),
+        Element::Column(col) | Element::StructuralColumn(col) | Element::Footing(col) => {
+            (col.at, col.angle) = turned(f, col.at, col.angle);
+            // Its right still faces along its angle, the image of what it faced; its front and back trade places in the mirror.
+            if mo.mirror {
+                crate::paint::swap_faces(&mut col.params, &[("front", "back")]);
+            }
+        }
         // A run keeps its heights at its ends; its section is the same either way round.
         crate::model::run_arm!(r) => (r.start, r.end) = (f(r.start), f(r.end)),
         // A shared nested instance goes with its host, worked out again from it; never on its own.
@@ -234,9 +241,13 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
         // A mirror image runs back the other way, so its exterior side is the mirror image of the old one.
         Element::Wall(w) => {
             (w.start, w.end) = if mo.mirror { (f(w.end), f(w.start)) } else { (f(w.start), f(w.end)) };
+            // Its end caps' paint goes with them: what was painted on its start is now at its end.
+            if mo.mirror {
+                crate::paint::swap_faces(&mut w.params, &[("start", "end")]);
+            }
             // Its sweeps, the mirror image of where they were: from the other end, on the face that is the image of theirs.
             if mo.mirror {
-                let length = w.start.dist(w.end);
+                let length = Axis::of(w).length();
                 w.sweeps = w.sweeps.iter().map(|sw| sw.reversed(length, false)).collect();
             }
         }
@@ -256,6 +267,12 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
         }
         Element::RoomSeparator(rs) => (rs.start, rs.end) = (f(rs.start), f(rs.end)),
         Element::PropertyLine(pl) => pl.points.iter_mut().for_each(|q| *q = f(*q)),
+        Element::PlantingArea(a) => a.boundary.iter_mut().for_each(|q| *q = f(*q)),
+        // Its corners go in plan, at the heights they have; its triangles are read either way round.
+        Element::Toposurface(t) => t.points.iter_mut().for_each(|p| {
+            let q = f(P2(p[0], p[1]));
+            (p[0], p[1]) = (q.0, q.1);
+        }),
         // Its outline goes; what is on it keeps its own place and follows its new boundary (`scope_box::keep`).
         Element::ScopeBox(b) => {
             b.outline.iter_mut().for_each(|q| *q = micron(f(*q)));
@@ -288,13 +305,16 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             }
         }
         Element::Toposolid(t) => {
-            t.boundary.iter_mut().for_each(|q| *q = f(*q));
-            // A mirror turns the outline clockwise; a toposolid keeps it counter-clockwise.
-            if mo.mirror {
-                t.boundary.reverse();
+            // A mirror turns the outline clockwise; a toposolid keeps it, and its holes, counter-clockwise.
+            for ring in std::iter::once(&mut t.boundary).chain(t.openings.iter_mut()) {
+                ring.iter_mut().for_each(|q| *q = f(*q));
+                if mo.mirror {
+                    ring.reverse();
+                }
             }
             t.shape.points.iter_mut().for_each(|x| x.at = f(x.at));
             t.shape.lines.iter_mut().for_each(|l| (l.a, l.b) = (f(l.a), f(l.b)));
+            t.labels.iter_mut().for_each(|l| (l.a, l.b) = (f(l.a), f(l.b)));
             // Its top's pattern goes with it: turned as the element turns, moved as its origin moves.
             (t.pattern_origin, t.pattern_angle) = turned(f, t.pattern_origin, t.pattern_angle);
         }
@@ -306,12 +326,22 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
                 }
             }
         }
-        // Its top outline goes the same way, twin for twin.
         Element::Mass(Mass { boundary, top, .. }) => {
+            // Keep the first counter-clockwise corner of each blend outline fixed when reversing direction.
+            // Reversing both whole rings would pair their last corners, changing the shape.
+            let blend = mo.mirror && top.as_ref().is_some_and(|t| t.len() != boundary.len());
+            let clockwise = blend && geom::area(boundary) < 0.0;
             for ring in std::iter::once(boundary).chain(top.as_mut()) {
                 ring.iter_mut().for_each(|q| *q = f(*q));
                 if mo.mirror {
                     ring.reverse();
+                    if blend && !ring.is_empty() {
+                        if clockwise {
+                            ring.rotate_left(1);
+                        } else {
+                            ring.rotate_right(1);
+                        }
+                    }
                 }
             }
         }

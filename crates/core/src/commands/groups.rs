@@ -39,6 +39,15 @@ pub struct GroupEdit {
     pub deleted: Vec<Guid>,
 }
 
+/// A model group type's name no type has yet: `base` itself, then `base 2`, `base 3`….
+pub(crate) fn free_model_name(m: &Model, base: &str) -> String {
+    let have = types(m, Kind::Model);
+    if !have.contains_key(base) {
+        return base.to_string();
+    }
+    (2..).map(|k| format!("{base} {k}")).find(|n| !have.contains_key(n)).unwrap_or_default()
+}
+
 /// Create Group (GP): elements `ids`, all model elements or all of one view's annotation, made a group type `name` (Group 1,
 /// 2… unless told) and one group of it, their origin the middle of them (or `origin`). The elements stay where they are, and
 /// are its members.

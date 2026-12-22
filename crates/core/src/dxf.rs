@@ -1713,7 +1713,7 @@ mod tests {
                 s += &format!("0\nSECTION\n2\n{name}\n{body}0\nENDSEC\n");
             }
         }
-        s + &format!("0\nSECTION\n2\nENTITIES\n{entities}0\nENDSEC\n0\nEOF\n")
+        s + &*format!("0\nSECTION\n2\nENTITIES\n{entities}0\nENDSEC\n0\nEOF\n")
     }
 
     fn drawing(entities: &str) -> Dxf {

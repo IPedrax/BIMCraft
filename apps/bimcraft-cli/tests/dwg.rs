@@ -42,7 +42,7 @@ fn dwg(dir: &Path) -> Result<PathBuf, String> {
         ]);
     }
     table += &pairs(&[(0, "ENDTAB")]);
-    let dxf = section("HEADER", &header) + &section("TABLES", &table) + &section("ENTITIES", &(line + &circle)) + &pairs(&[(0, "EOF")]);
+    let dxf = section("HEADER", &header) + &*section("TABLES", &table) + &*section("ENTITIES", &(line + &*circle)) + &*pairs(&[(0, "EOF")]);
     let path = dir.join("site.dwg");
     std::fs::write(&path, bimcraft_dwg::dwg_from_dxf(&dxf)?).map_err(|e| e.to_string())?;
     Ok(path)

@@ -342,6 +342,7 @@ pub(crate) fn made(r: &Room, part: Part, ty: &str, offset: f64, boundary: Vec<P2
         .collect();
     match part {
         Part::Floor => Element::Floor(Floor {
+            hardscape: None,
             imported: None,
             type_name: ty.into(),
             level: r.level,
@@ -351,6 +352,7 @@ pub(crate) fn made(r: &Room, part: Part, ty: &str, offset: f64, boundary: Vec<P2
             slope: 0.0,
             arrow: None,
             structural: false,
+            exterior: false,
             pattern_origin: P2(0.0, 0.0),
             pattern_angle: 0.0,
             sketch: Vec::new(),

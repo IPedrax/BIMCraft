@@ -321,7 +321,7 @@ fn only_a_face_its_element_has_hosts_and_only_a_work_plane_based_familys_compone
     assert!(e.contains("face"), "{e}");
     let level = s.model.levels()[0].0;
     let e = err(&mut s, "component", json!({"family": "Light", "at": [0, 0], "host": {"face": {"element": level, "face": "top"}}}));
-    assert!(e.contains("wall, a floor, a ceiling or a roof"), "{e}");
+    assert!(e.contains("wall, a floor, a ceiling, a roof or a toposolid"), "{e}");
     run(
         &mut s,
         "family",

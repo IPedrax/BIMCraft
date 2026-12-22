@@ -7,10 +7,10 @@ use serde_json::{Map, Value, json};
 use crate::geom;
 use crate::geom::P2;
 use crate::graphics;
-use crate::ids::Id;
+use crate::ids::{Guid, Id};
 use crate::library::Kind as LibKind;
 
-use crate::model::{Column, Component, Floor, Level, Mass, PlanView, Section, Unbound, Wall};
+use crate::model::{Column, Component, Floor, Level, Mass, PlanView, Section, TagOrientation, Unbound, Wall};
 use crate::model::{Element, Model};
 use crate::rebar;
 use crate::sheet;
@@ -134,6 +134,7 @@ fn values_json(v: BTreeMap<String, crate::family::Val>) -> Value {
     )
 }
 
+/// An element as agents read it: its fields (what it points at by GUID) plus its `id`, its `guid` and derived values.
 pub fn element_json(m: &Model, id: Id) -> Value {
     element_json_with(m, id, &crate::rooms::Rooms::new(m))
 }
@@ -204,6 +205,26 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         extra.insert("room".into(), json!(m.guid(id)));
         extra.insert("room_number".into(), json!(r.number));
         extra.insert("room_name".into(), json!(r.name));
+    }
+    // A plant's parameters, as its type has them: its plant's of the database, or those typed for it.
+    if let Element::Component(c) = e
+        && let Some(told) = m.families.get(&c.family).and_then(|f| crate::plants::params::told(m, f, &c.type_name))
+    {
+        extra.insert("plant".into(), told);
+    }
+    // How big a plant that grows is shown, and from what: its age, the height it is planted at, or its mature size.
+    if let Element::Component(c) = e
+        && let Some(shown) = m.families.get(&c.family).and_then(|f| crate::plants::generic::shown(m, f, c))
+    {
+        extra.insert("shown_height".into(), json!(hundredth(shown.height)));
+        extra.insert("shown_spread".into(), json!(hundredth(shown.spread)));
+        extra.insert("mature_height".into(), json!(hundredth(shown.mature.0)));
+        extra.insert("mature_spread".into(), json!(hundredth(shown.mature.1)));
+        extra.insert("age".into(), json!(shown.age));
+        extra.insert("planted_height".into(), json!(shown.planted_height));
+        extra.insert("sized_by".into(), json!(shown.by.word()));
+        extra.insert("years_to_mature".into(), json!(shown.years.map(hundredth)));
+        extra.insert("years_estimated".into(), json!(shown.years_estimated));
     }
     // What a board's circuits load: worked out from them, never saved.
     if let Some(t) = crate::electrical::board_totals(m, id) {
@@ -284,6 +305,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
                 extra.insert("extents".into(), json!(b));
             }
         }
+        Element::PlantingArea(a) => crate::site::planting::told(m, a, &mut extra),
         Element::PropertyLine(pl) => {
             extra.insert("area_m2".into(), json!(m2(geom::area(&pl.points).abs())));
             extra.insert("perimeter_m".into(), json!((geom::perimeter(&pl.points) / 10.0).round() / 100.0));
@@ -300,12 +322,57 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         Element::Toposolid(t) => {
             let (lo, hi) = m.toposolid_range(t);
             let thickness = m.toposolid_thickness(t);
-            extra.insert("area_m2".into(), json!(m2(geom::area(&t.boundary).abs())));
+            extra.insert("area_m2".into(), json!(m2(m.toposolid_area(t))));
             extra.insert("volume_m3".into(), json!((m.toposolid_volume(t) / 1e6).round() / 1e3));
             extra.insert("top".into(), json!([hundredth(lo), hundredth(hi)]));
-            extra.insert("bottom".into(), json!([hundredth(lo - thickness), hundredth(hi - thickness)]));
+            // Its underside's lowest and highest: under its top by its thickness, or where its level bottom is.
+            let (low, high) = m
+                .toposolid_slabs(t)
+                .iter()
+                .flat_map(|s| s.ring.iter().map(move |q| s.bottom.at(*q)))
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), z| (a.min(z), b.max(z)));
+            let under =
+                if low.is_finite() { [hundredth(low), hundredth(high)] } else { [hundredth(lo - thickness), hundredth(hi - thickness)] };
+            extra.insert("bottom".into(), json!(under));
             extra.insert("thickness".into(), json!(thickness));
             extra.insert("interval".into(), json!(t.interval));
+            // A sub-division: its toposolid, and what its offset digs out of it. Either: what its cutters take out of it.
+            let cut = crate::site::excavate::volume(m, t);
+            if let Some(h) = t.host {
+                extra.insert("host".into(), json!(m.elements.id(h)));
+                extra.insert("excavation_m3".into(), json!(((crate::site::topo::excavation(t) + cut) / 1e6).round() / 1e3));
+            } else if !t.excavated_by.is_empty() {
+                extra.insert("excavation_m3".into(), json!((cut / 1e6).round() / 1e3));
+                let ids = |of: &[Guid]| json!(of.iter().filter_map(|g| m.elements.id(*g)).collect::<Vec<_>>());
+                extra.insert("excavated_by".into(), ids(&t.excavated_by));
+                if !t.dug_open.is_empty() {
+                    extra.insert("dug_open".into(), ids(&t.dug_open));
+                }
+                if !t.filled_under.is_empty() {
+                    extra.insert("filled_under".into(), ids(&t.filled_under));
+                    extra.insert("fill_m3".into(), json!((crate::site::excavate::fill_volume(m, t) / 1e6).round() / 1e3));
+                }
+            }
+            // Whether its bottom is level at a height of its own (`flat_bottom`), as a switch reads it.
+            if t.host.is_none() {
+                extra.insert("flat".into(), json!(t.flat_bottom.is_some()));
+            }
+            // A path's centreline's length, and its curbs' and its outline's curbs' length.
+            if let Some(spec) = &t.path {
+                let run: f64 = spec.centreline.windows(2).map(|w| w[0].dist(w[1])).sum();
+                extra.insert("path_m".into(), json!((run / 10.0).round() / 100.0));
+            }
+            if t.path.as_ref().is_some_and(|s| !s.curbs.is_none()) || !t.curbs.is_empty() {
+                extra.insert("curb_m".into(), json!((crate::site::path::length(m, t) / 10.0).round() / 100.0));
+            }
+            // A graded region: the ground it was graded from, and what the grading cuts and fills.
+            if let Some(r) = crate::site::cutfill::of(m, t) {
+                let m3 = |mm3: f64| (mm3 / 1e6).round() / 1e3;
+                extra.insert("graded_from".into(), json!(t.graded_from.and_then(|g| m.elements.id(g))));
+                extra.insert("cut_m3".into(), json!(m3(r.cut)));
+                extra.insert("fill_m3".into(), json!(m3(r.fill)));
+                extra.insert("net_cut_fill_m3".into(), json!(m3(r.fill - r.cut)));
+            }
             // Where its top's model pattern starts and how far it's turned: shown at their defaults too, to be set by modify.
             extra.insert("pattern_origin".into(), json!(t.pattern_origin));
             extra.insert("pattern_angle".into(), json!(t.pattern_angle));
@@ -387,7 +454,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         }
         // Every parameter's value, worked out, and how high it reaches over its base.
         Element::Component(cp) => {
-            if let Some(v) = m.families.get(&cp.family).and_then(|f| f.values(&cp.type_name, &cp.params).ok()) {
+            if let Some(v) = m.families.get(&cp.family).and_then(|f| m.component_values(f, cp).ok()) {
                 extra.insert("values".into(), values_json(v));
             }
             // What it draws and where it joins a system, as its family's connectors say for its type, placed where it
@@ -587,11 +654,28 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("text".into(), json!(m.tag_text_with(t, rooms)));
             extra.insert("level".into(), json!(m.level_of(e)));
             extra.insert("at".into(), json!(m.anchor(t.host).map(|a| a + t.offset)));
+            // The way its lettering lies, and a Model tag's turn in the model: its own, else its host's direction.
+            extra.insert("orientation".into(), json!(t.orientation));
+            if t.orientation == TagOrientation::Model {
+                extra.insert("turn".into(), json!(m.tag_direction(t.host).map(hundredth)));
+            }
         }
         // Areas less the openings and shafts through them.
         Element::Floor(f) => {
             planar_quantities(m, id, &mut extra);
             extra.insert("thickness".into(), json!(m.types.floor.get(&f.type_name).map_or(0.0, |t| t.thickness)));
+            // A hardscape: the ground it lies on, how far over it, and the line it was drawn by.
+            if let Some(h) = &f.hardscape {
+                extra.insert("host".into(), json!(h.ground.and_then(|g| m.elements.id(g))));
+                if h.ground.is_some() {
+                    extra.insert("offset_from_ground".into(), json!(h.lift));
+                }
+                if !h.centreline.is_empty() {
+                    extra.insert("centreline".into(), json!(h.centreline));
+                    extra.insert("width".into(), json!(h.width));
+                    extra.insert("length".into(), json!(hundredth(h.centreline.windows(2).map(|w| w[0].dist(w[1])).sum::<f64>())));
+                }
+            }
             // Its framing type's name, its own or its type's.
             extra.insert("framing".into(), json!(m.floor_framing(f)));
             // How high its top is, at its lowest and its highest, its shape's points too.
@@ -815,6 +899,15 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("count".into(), json!(sys.members.len()));
             extra.insert("mass_kg".into(), json!(m.framing_system_mass(m.guid(id)).map(|x| (x * 1000.0).round() / 1000.0)));
         }
+        // Its points and triangles are told as how many there are: a survey's hundreds of thousands are no reply.
+        Element::Toposurface(t) => {
+            let (lo, hi) = t.range();
+            extra.insert("area_m2".into(), json!(m2(t.area())));
+            extra.insert("top".into(), json!([hundredth(lo), hundredth(hi)]));
+            extra.insert("points".into(), json!(t.points.len()));
+            extra.insert("triangles".into(), json!(t.triangles.len()));
+            extra.insert("breaklines".into(), json!(t.breaklines.len()));
+        }
         Element::Grid(_)
         | Element::RefPlane(_)
         | Element::Schedule(_)
@@ -824,7 +917,11 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
     }
     // What a member comes to in concrete and in formwork, where it has them (`quantities`).
     extra.extend(crate::quantities::fields(m, rooms, id, e).into_iter().map(|(k, v)| (k.to_string(), v)));
-    let mut v = serde_json::to_value(e).unwrap_or_default();
+    // A toposurface's numbers are not serialised only to be replaced by their counts.
+    let mut v = match e {
+        Element::Toposurface(t) => serde_json::to_value(Element::Toposurface(t.clone_light())).unwrap_or_default(),
+        _ => serde_json::to_value(e).unwrap_or_default(),
+    };
     if let Some(o) = v.as_object_mut() {
         o.extend(extra);
     }
