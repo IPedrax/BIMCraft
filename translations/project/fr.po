@@ -573,7 +573,7 @@ msgstr "Interne"
 msgid "Invasive In"
 msgstr ""
 
-#: crates/core/src/framing/tags.rs:107
+#: crates/core/src/framing/tags.rs:123
 msgid "JOISTS"
 msgstr ""
 
@@ -649,7 +649,7 @@ msgstr "Tiret long"
 msgid "MDF"
 msgstr ""
 
-#: crates/core/src/framing/tags.rs:109
+#: crates/core/src/framing/tags.rs:125
 msgid "MEMBERS"
 msgstr ""
 
@@ -773,7 +773,7 @@ msgstr ""
 msgid "Number"
 msgstr "Numéro"
 
-#: crates/core/src/framing/tags.rs:144
+#: crates/core/src/framing/tags.rs:160
 msgid "O.C."
 msgstr ""
 
@@ -859,7 +859,7 @@ msgstr ""
 msgid "Phases"
 msgstr ""
 
-#: crates/core/src/framing.rs:1505
+#: crates/core/src/framing.rs:1516
 #: crates/core/src/model.rs:7331
 #: crates/core/src/model.rs:7397
 #: crates/core/src/model.rs:7404
@@ -925,7 +925,7 @@ msgstr ""
 msgid "Property Line"
 msgstr ""
 
-#: crates/core/src/framing/tags.rs:106
+#: crates/core/src/framing/tags.rs:122
 msgid "RAFTERS"
 msgstr ""
 
@@ -1004,7 +1004,7 @@ msgstr ""
 msgid "Room Schedule"
 msgstr "Nomenclature des pièces"
 
-#: crates/core/src/framing/tags.rs:108
+#: crates/core/src/framing/tags.rs:124
 msgid "STUDS"
 msgstr ""
 
