@@ -782,3 +782,24 @@ fn fascia_starters_gives_a_project_without_them_the_board_types_and_keeps_what_i
     assert!(err(&mut s, "fascia_starters", json!({})).contains(&family));
     assert!(err(&mut s, "fascia_starters", json!({"x": 1})).contains('x'));
 }
+
+#[test]
+fn a_fascia_with_no_type_named_takes_the_projects_first_and_says_what_to_do_where_there_is_none() {
+    let mut s = Session::new();
+    let id = run(&mut s, "roof", json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]], "slope": 30}))["id"].as_u64().unwrap();
+    run(&mut s, "fascia", json!({"roof": id}));
+    assert_eq!(roof(&s.model, id).fascias[0].type_name, "1x6");
+    let e = err(&mut s, "fascia", json!({"roof": id, "type": "2x12"}));
+    assert!(e.contains("2x12") && e.contains("there are: 1x6, 1x8"), "{e}");
+    // A project with no fascia type: named or not, the refusal names both ways to one.
+    let mut m = (*s.model).clone();
+    m.types.fascia.clear();
+    let Some(Element::Roof(r)) = m.elements.get_mut(id) else { panic!("no roof") };
+    r.fascias.clear();
+    m.sync_library();
+    s.reset(m, None);
+    for p in [json!({"roof": id}), json!({"roof": id, "type": "1x6"})] {
+        let e = err(&mut s, "fascia", p);
+        assert!(e.contains("fascia_starters") && e.contains("category: fascia") && !e.contains("there are: )"), "{e}");
+    }
+}

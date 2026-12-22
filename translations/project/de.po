@@ -6,7 +6,7 @@ msgstr "Project-Id-Version: BIMCraft\nLast-Translator: Christopher Kluge\nLangua
 msgid "AS INDICATED"
 msgstr ""
 
-#: crates/core/src/commands.rs:3711
+#: crates/core/src/commands.rs:3712
 msgid "Add Starter Fascias"
 msgstr ""
 
@@ -77,7 +77,7 @@ msgstr "Ziegel"
 msgid "Brick 225 x 75"
 msgstr "Ziegel 225 x 75"
 
-#: crates/core/src/commands.rs:10048
+#: crates/core/src/commands.rs:10049
 msgid "Camera"
 msgstr "Kamera"
 
@@ -161,11 +161,11 @@ msgstr ""
 msgid "Copper"
 msgstr "Kupfer"
 
-#: crates/core/src/commands.rs:3737
+#: crates/core/src/commands.rs:3738
 msgid "Copy"
 msgstr "Kopie"
 
-#: crates/core/src/commands.rs:3746
+#: crates/core/src/commands.rs:3747
 msgid "Copy to Clipboard"
 msgstr ""
 
@@ -193,7 +193,7 @@ msgstr ""
 msgid "Cut and Fill"
 msgstr ""
 
-#: crates/core/src/commands.rs:3756
+#: crates/core/src/commands.rs:3757
 msgid "Cut to Clipboard"
 msgstr ""
 
@@ -237,7 +237,7 @@ msgstr ""
 msgid "Density"
 msgstr ""
 
-#: crates/core/src/commands.rs:23235
+#: crates/core/src/commands.rs:23236
 msgid "Dependent"
 msgstr "Abhängig"
 
@@ -255,7 +255,7 @@ msgid "Desk"
 msgstr "Schreibtisch"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:23028
+#: crates/core/src/commands.rs:23029
 msgid "Detail"
 msgstr ""
 
@@ -332,9 +332,9 @@ msgstr "Elektro Beleuchtung"
 msgid "Electrical Power"
 msgstr "Elektro Energie"
 
-#: crates/core/src/commands.rs:22867
-#: crates/core/src/commands.rs:22895
-#: crates/core/src/commands.rs:29399
+#: crates/core/src/commands.rs:22868
+#: crates/core/src/commands.rs:22896
+#: crates/core/src/commands.rs:29400
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Ansicht"
@@ -610,7 +610,7 @@ msgstr "Beinbreite"
 msgid "Length"
 msgstr "Länge"
 
-#: crates/core/src/commands.rs:13171
+#: crates/core/src/commands.rs:13172
 #: crates/core/src/model.rs:7555
 #: crates/core/src/takeoff.rs:314
 msgid "Level"
@@ -669,7 +669,7 @@ msgstr "Marke"
 msgid "Masking"
 msgstr "Maskierung"
 
-#: crates/core/src/commands.rs:16804
+#: crates/core/src/commands.rs:16805
 #: crates/core/src/schedule.rs:1506
 msgid "Mass"
 msgstr "Volumenkörper"
@@ -707,8 +707,8 @@ msgstr "Mittlere Linien"
 msgid "Membrane"
 msgstr "Membran"
 
-#: crates/core/src/commands.rs:6675
-#: crates/core/src/commands.rs:27482
+#: crates/core/src/commands.rs:6676
+#: crates/core/src/commands.rs:27483
 #: crates/core/src/curtain.rs:319
 #: crates/core/src/family.rs:4637
 #: crates/core/src/model.rs:9863
@@ -720,7 +720,7 @@ msgstr "Metall"
 msgid "Minimum Temperature"
 msgstr ""
 
-#: crates/core/src/commands.rs:3719
+#: crates/core/src/commands.rs:3720
 msgid "Modify Fascia"
 msgstr ""
 
@@ -821,7 +821,7 @@ msgstr ""
 msgid "Panel"
 msgstr ""
 
-#: crates/core/src/commands.rs:3764
+#: crates/core/src/commands.rs:3765
 msgid "Paste"
 msgstr ""
 
@@ -871,7 +871,7 @@ msgstr "Grundfläche"
 msgid "Plant Family"
 msgstr ""
 
-#: crates/core/src/commands.rs:8642
+#: crates/core/src/commands.rs:8643
 msgid "Plant List"
 msgstr ""
 
@@ -904,8 +904,8 @@ msgstr ""
 msgid "Profile"
 msgstr ""
 
-#: crates/core/src/commands.rs:7159
-#: crates/core/src/commands.rs:7194
+#: crates/core/src/commands.rs:7160
+#: crates/core/src/commands.rs:7195
 #: crates/core/src/engine.rs:1608
 #: crates/core/src/title_starters.rs:35
 #: crates/core/src/title_starters.rs:55
@@ -917,7 +917,7 @@ msgstr "Projekt"
 msgid "Project no."
 msgstr ""
 
-#: crates/core/src/commands.rs:14601
+#: crates/core/src/commands.rs:14602
 msgid "Property Line"
 msgstr ""
 
@@ -941,7 +941,7 @@ msgstr ""
 msgid "Recessed Luminaire"
 msgstr "Einbauleuchte"
 
-#: crates/core/src/commands.rs:3729
+#: crates/core/src/commands.rs:3730
 msgid "Remove Fascia"
 msgstr ""
 
@@ -980,7 +980,7 @@ msgstr "Dachziegel"
 msgid "Roof: Fascia"
 msgstr ""
 
-#: crates/core/src/commands.rs:18238
+#: crates/core/src/commands.rs:18239
 msgid "Room"
 msgstr "Raum"
 
@@ -1018,8 +1018,8 @@ msgstr "Estrich"
 msgid "Seat Height"
 msgstr "Sitzhöhe"
 
-#: crates/core/src/commands.rs:22755
-#: crates/core/src/commands.rs:29398
+#: crates/core/src/commands.rs:22756
+#: crates/core/src/commands.rs:29399
 #: crates/core/src/schedule.rs:1484
 #: crates/core/src/schedule.rs:1503
 msgid "Section"
@@ -1253,7 +1253,7 @@ msgstr "Holz"
 msgid "Title"
 msgstr ""
 
-#: crates/core/src/commands.rs:14684
+#: crates/core/src/commands.rs:14685
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -1304,7 +1304,7 @@ msgstr "Unbegrenzte Höhe"
 msgid "Unclassified"
 msgstr ""
 
-#: crates/core/src/commands.rs:23608
+#: crates/core/src/commands.rs:23609
 msgid "Unnamed"
 msgstr "Unbenannt"
 
