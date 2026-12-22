@@ -831,6 +831,8 @@ pub fn refresh_analysis_legends(m: &mut Model, view: crate::model::Id) {
             m.elements.insert(id, Element::Table(t));
         }
     }
+}
+
 /// A door or window type a graphic schedule may show: a family type or one of the project's own, with its sizes and
 /// operation worked out from the model.
 #[derive(Clone, Debug, PartialEq)]
