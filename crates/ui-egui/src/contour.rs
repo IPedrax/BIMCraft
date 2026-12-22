@@ -31,6 +31,8 @@ pub enum ContourTarget {
     Shaft { level: Id },
     /// A revision cloud in the view, its scallops and revision from the Options Bar.
     RevisionCloud { view: Id },
+    /// A roof soffit on the level, its underside at the Options Bar's Height Offset; Pick Roof Edges' and Pick Walls' lines lock.
+    Soffit { level: Id },
     /// A roof on the level above the plan it is drawn in (the plan's own level on a work plane in 3D).
     Roof { level: Id },
     /// A Framing System: one made from this contour (`None`), or an existing one redrawn (`Some(id)`).
@@ -43,6 +45,7 @@ impl ContourTarget {
         match self {
             ContourTarget::Floor { .. } => msg!("Create Floor Boundary"),
             ContourTarget::Ceiling { .. } => msg!("Create Ceiling Boundary"),
+            ContourTarget::Soffit { .. } => msg!("Create Soffit Boundary"),
             ContourTarget::Shaft { .. } => msg!("Create Shaft Opening Sketch"),
             ContourTarget::RevisionCloud { .. } => msg!("Place Revision Cloud"),
             ContourTarget::Roof { .. } => "Create Roof Footprint",
@@ -60,6 +63,7 @@ impl ContourTarget {
         match self {
             ContourTarget::Floor { level, .. }
             | ContourTarget::Ceiling { level }
+            | ContourTarget::Soffit { level }
             | ContourTarget::Shaft { level }
             | ContourTarget::Roof { level } => Some(level),
             ContourTarget::FramingSystem { .. } | ContourTarget::RevisionCloud { .. } => None,
@@ -93,6 +97,7 @@ impl BimApp {
 
     /// Finish Edit Mode on a contour: one common check of the lines, then only the command and parameters its target keeps.
     pub(crate) fn finish_contour(&mut self) {
+        let picked = self.sketch.as_ref().map(|sk| crate::sketch::soffit_picked(sk, &self.session.model)).unwrap_or_default();
         let Some((target, lines, surface)) = self.sketch.as_ref().and_then(|sk| match sk.of {
             Of::Contour(draft) => Some((draft.target, sk.lines.clone(), sk.surface)),
             _ => None,
@@ -140,6 +145,20 @@ impl BimApp {
                     self.contour_made(made["id"].as_u64(), None);
                 }
             }
+            (ContourTarget::Soffit { level }, Contour::Many(regions)) => {
+                self.finish_nested_soffit(level, regions);
+            }
+            (ContourTarget::Soffit { level }, Contour::One(_)) => {
+                let Some(offset) = self.soffit_height() else { return };
+                let mut p = self.typed("soffit", json!({"level": level, "offset": offset, "sketch": lines_json, "picked": picked}));
+                if let Some((arrow, slope)) = self.soffit_arrow() {
+                    p["arrow"] = json!(arrow);
+                    p["slope"] = json!(slope);
+                }
+                if let Some(made) = self.run("soffit", p) {
+                    self.contour_made(made["id"].as_u64(), None);
+                }
+            }
             (ContourTarget::Shaft { level }, Contour::Many(regions)) => {
                 self.finish_nested_shaft(level, surface, regions);
             }
@@ -152,14 +171,25 @@ impl BimApp {
                 self.finish_roof_regions(level, surface, regions, &lines);
             }
             (ContourTarget::Roof { level }, Contour::One(_)) => {
-                let Some((on, offset, slope, overhang, gable, given)) = self.roof_plan(level, surface) else { return };
+                let Some((on, offset, slope, _, gable, given)) = self.roof_plan(level, surface) else { return };
+                // Picked on walls with one Overhang, the roof is those walls' and the overhang its own: it meets the walls
+                // at its base height and its eaves, where the sketch's lines are, hang lower, as Revit's do.
+                let (overhang, sketch, differ) = match self.picked_overhang() {
+                    Picked::One(overhang, on_walls) => (overhang, json!(on_walls.iter().map(sent).collect::<Vec<_>>()), false),
+                    Picked::Differ => (0.0, lines_json, true),
+                    Picked::None => (0.0, lines_json, false),
+                };
                 let mut p =
-                    self.typed("roof", json!({"level": on, "slope": slope, "overhang": overhang, "gable": gable, "sketch": lines_json}));
+                    self.typed("roof", json!({"level": on, "slope": slope, "overhang": overhang, "gable": gable, "sketch": sketch}));
                 if given {
                     p["offset"] = json!(offset);
                 }
                 if let Some(made) = self.run("roof", p) {
                     self.contour_made(made["id"].as_u64(), None);
+                    if differ {
+                        let text = msg!("Roof: its lines have different overhangs, so its base height is at its edges, not at the walls.");
+                        self.status = Status { text: text.into(), error: false, folders: Vec::new() };
+                    }
                 }
             }
             (ContourTarget::FramingSystem { id: Some(id) }, Contour::One(_)) => {
@@ -196,6 +226,39 @@ impl BimApp {
                     None
                 }
             },
+        }
+    }
+
+    /// The slope arrow a soffit's sketch has, as `[[x,y],[x,y]]`, and the Options Bar's slope for it.
+    pub(crate) fn soffit_arrow(&self) -> Option<([[f64; 2]; 2], f64)> {
+        let [a, b] = self.sketch.as_ref()?.arrow?;
+        let slope = crate::properties::number(&self.floor_slope).filter(|s| s.is_finite())?;
+        Some(([[a.0, a.1], [b.0, b.1]], slope))
+    }
+
+    /// A soffit's Height Offset From Level, as its Options Bar has it; none, and the status says why, when it isn't a length.
+    fn soffit_height(&mut self) -> Option<f64> {
+        let text = self.soffit_offset.trim();
+        let parsed = if text.is_empty() { Some(0.0) } else { self.session.model.units.parse(text) };
+        if parsed.is_none() {
+            self.status = Status { text: tf("soffit: `{}` is not a height", &[&self.soffit_offset]), error: true, folders: Vec::new() };
+        }
+        parsed
+    }
+
+    /// Finish a soffit contour of nested loops: each region its own soffit, in one undo step.
+    fn finish_nested_soffit(&mut self, level: Id, regions: Vec<(Vec<P2>, Vec<Vec<P2>>)>) {
+        let Some(offset) = self.soffit_height() else { return };
+        let params: Vec<Value> = regions
+            .into_iter()
+            .map(|(outer, holes)| self.typed("soffit", json!({"level": level, "offset": offset, "boundary": outer, "openings": holes})))
+            .collect();
+        let made = self.run_all("soffit", "soffit", params);
+        if !made.is_empty() {
+            self.sketch = None;
+            self.tool = Tool::Modify;
+            self.forget_picks();
+            self.selection = made.iter().filter_map(|made| made["id"].as_u64()).collect();
         }
     }
 
@@ -306,16 +369,15 @@ impl BimApp {
         }
     }
 
-    /// The level, offset and Options Bar values a roof is made with, or None and the status says which number is wrong.
+    /// The level, offset and Options Bar values a sketched roof is made with, or None and the status says which number is wrong.
     fn roof_plan(&mut self, level: Id, surface: Option<Plane>) -> Option<(Id, f64, f64, f64, bool, bool)> {
         let Some(slope) = number(&self.roof_slope) else {
             self.bad_roof_options();
             return None;
         };
-        let Some(overhang) = self.session.model.units.parse(&self.roof_overhang) else {
-            self.bad_roof_options();
-            return None;
-        };
+        // A sketched line is the roof's edge, as Revit's footprint is: Pick Walls' Overhang has already put the line
+        // where the eave ends, so nothing is added to it again.
+        let overhang = 0.0;
         let given = surface.is_some();
         let on = if given {
             level
@@ -325,6 +387,30 @@ impl BimApp {
         };
         let (on, offset) = self.host_of(on, surface)?;
         Some((on, offset, slope, overhang, self.roof_gable, given))
+    }
+
+    /// What Pick Walls' overhangs make of a roof's sketch at Finish: every line picked on a wall the same distance out
+    /// (the lines as they would lie on the walls' faces, and that overhang); lines picked out from their walls that are not
+    /// all so (some drawn, or the distances differ), which the roof's one `overhang` cannot say; or nothing picked out.
+    fn picked_overhang(&self) -> Picked {
+        let Some(sk) = &self.sketch else { return Picked::None };
+        let out: Vec<f64> = sk.picks.values().map(|p| p.offset).collect();
+        if !out.iter().any(|o| o.abs() > 1e-6) {
+            return Picked::None;
+        }
+        let Some(&first) = out.first() else { return Picked::None };
+        if first <= 0.0 || sk.picks.len() != sk.lines.len() || out.iter().any(|o| (o - first).abs() > 1e-6) {
+            return Picked::Differ;
+        }
+        let mut on_walls = sk.clone();
+        for p in on_walls.picks.values_mut() {
+            p.offset = 0.0;
+        }
+        // A wall that can no longer place its line leaves the sketch as it is drawn.
+        if !on_walls.refit_picks(&self.session.model).is_empty() || on_walls.picks.len() != on_walls.lines.len() {
+            return Picked::Differ;
+        }
+        Picked::One(first, on_walls.lines)
     }
 
     /// Finish a roof contour of nested loops: each region becomes its own roof, the outer one with its courtyards and an
@@ -638,7 +724,7 @@ fn contour_check(target: ContourTarget, lines: &[SketchLine], units: Units) -> R
         (friendly(&problems, lines, units), wrong)
     };
     match target {
-        ContourTarget::Floor { .. } | ContourTarget::Ceiling { .. } | ContourTarget::Shaft { .. } => {
+        ContourTarget::Floor { .. } | ContourTarget::Ceiling { .. } | ContourTarget::Soffit { .. } | ContourTarget::Shaft { .. } => {
             let mut profile = solver::solve(lines).map_err(failed)?;
             if profile.regions.len() > 1 {
                 let regions = profile.regions.into_iter().map(|r| (r.outer, r.holes)).collect();
@@ -674,4 +760,11 @@ fn contour_check(target: ContourTarget, lines: &[SketchLine], units: Units) -> R
             Ok(Contour::One(region))
         }
     }
+}
+
+/// [`BimApp::picked_overhang`].
+enum Picked {
+    None,
+    One(f64, Vec<SketchLine>),
+    Differ,
 }

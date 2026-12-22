@@ -225,14 +225,16 @@ fn a_line_snaps_to_the_middle_of_a_sketch_line() {
 }
 
 #[test]
-fn finish_cancel_and_edit_boundary_stand_at_the_ribbons_right_end() {
+fn edit_boundary_stands_at_the_ribbons_right_end_and_a_sketchs_mode_before_draw() {
+    // Edit Boundary is the Modify tab's last panel; in the sketch, Mode comes first, as Revit's sketch tabs have it, its
+    // Cancel over its Finish, then Draw.
     let (mut h, _) = floored();
     let width = h.ctx.content_rect().width();
     let x = |h: &Harness<BimApp>, label: &str| h.get_by_label(label).rect().center().x;
     assert!(x(&h, "Edit Boundary") > width * 0.75, "{} of {width}", x(&h, "Edit Boundary"));
     press(&mut h, "Edit Boundary");
     let (fx, cx) = (x(&h, "Finish Edit Mode"), x(&h, "Cancel Edit Mode"));
-    assert!(fx > width * 0.75 && cx > width * 0.75, "{fx} {cx} of {width}");
+    assert!(fx < x(&h, "Line") && cx < x(&h, "Line"), "{fx} {cx}");
     assert!(x(&h, "Line") < width * 0.5);
 }
 
@@ -369,7 +371,7 @@ fn pick_walls_puts_a_line_on_the_core_or_the_finish_face_under_the_cursor() {
     assert_eq!(lines(&h).len(), 2);
     assert!((line_y(&h, 1) + 50.0).abs() < 1e-6, "{:?}", lines(&h));
     // The finish instead of the core.
-    press(&mut h, "Extend into wall (to core)");
+    press(&mut h, "Extend Into Wall");
     click(&mut h, P2(4000.0, 50.0));
     assert_eq!(lines(&h).len(), 3);
     assert!((line_y(&h, 2) - 100.0).abs() < 1e-6, "{:?}", lines(&h));

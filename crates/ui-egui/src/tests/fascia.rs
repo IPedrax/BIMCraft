@@ -168,7 +168,7 @@ fn roofs_drop_down_lists_the_roofs_kinds_then_what_hangs_on_their_eaves_as_revit
     // before it and Gutter after it where those tools are built). Wide, so Roof stands on the ribbon.
     let mut h = wide(ROOF);
     open_roof_drop_down(&mut h);
-    let rows = ["Roof by Footprint", "Roof by Extrusion", "Roof by Face", "Roof: Fascia"];
+    let rows = ["Roof by Footprint", "Roof by Extrusion", "Roof by Face", "Roof: Fascia", "Roof: Gutter"];
     let tops: Vec<f32> = rows
         .iter()
         .map(|l| h.get_all_by_label(l).map(|n| n.rect().top()).max_by(f32::total_cmp).unwrap_or_else(|| panic!("{l}")))
@@ -308,6 +308,15 @@ fn a_click_on_a_fascia_selects_it_with_its_properties_flips_and_add_remove_segme
     for label in ["Add/Remove Segments", "Flip About Horizontal Axis", "Flip About Vertical Axis", "Vertical Profile Offset", "Length"] {
         assert!(h.query_by_label(label).is_some(), "{label}");
     }
+    // Its rows stand under group headers, as a wall sweep's and a soffit's do.
+    for group in ["Constraints", "Dimensions", "Identity Data"] {
+        assert!(h.query_by_label(group).is_some(), "{group}");
+    }
+    // Its Length printed with its unit, as a soffit's rows are.
+    let m = &h.state().session.model;
+    let length = m.units.with_unit(bimcraft_core::fascia::length(m, id, 0));
+    assert!(length.ends_with("mm") || length.contains('\'') || length.contains('"'), "{length}");
+    assert!(h.query_by_label(&length).is_some(), "{length}");
     // None of its roof's tools or Properties: Modify | Fascias is the fascia's.
     for label in ["Gable Edge", "Edit Boundary", "Edit roof pitches"] {
         assert!(h.query_by_label(label).is_none(), "{label}");
