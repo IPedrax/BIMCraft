@@ -1326,22 +1326,26 @@ pub fn solve_all(m: &mut Model) -> Report {
     let mut out = Report::default();
     let points = super::ports::all_joints(m).into_iter().map(|j| j.at).collect::<Vec<_>>();
     split_at(m, &points, &mut out);
-    let extra = gone_runs(m);
+    let (extra, _) = gone_runs(m);
     solve_points(m, all_points(m), &extra, false, &mut out);
     out
 }
 
-/// The GUIDs auto fittings name that the model no longer has: their fittings are found through them.
-fn gone_runs(m: &Model) -> BTreeSet<Guid> {
-    let mut out = BTreeSet::new();
+/// The GUIDs auto fittings name that the model no longer has, which their fittings are found through, and where those stand.
+fn gone_runs(m: &Model) -> (BTreeSet<Guid>, Vec<P3>) {
+    let (mut out, mut stand) = (BTreeSet::new(), Vec::new());
     for e in m.elements.values() {
         if let Element::Component(c) = e
             && let Some(f) = &c.fitting
         {
-            out.extend(f.joins.iter().flatten().filter(|g| m.elements.id(**g).is_none()).copied());
+            let gone: Vec<Guid> = f.joins.iter().flatten().filter(|g| m.elements.id(**g).is_none()).copied().collect();
+            if !gone.is_empty() {
+                stand.push(node_of(m, c));
+                out.extend(gone);
+            }
         }
     }
-    out
+    (out, stand)
 }
 
 /// The fittings after a command (A9): the runs it changed split where branches end on them, the fittings it moved followed
@@ -1394,11 +1398,14 @@ pub(crate) fn keep(s: &mut Session, before: &Model) -> Result<Report, String> {
     };
     let whole = dirty.is_none();
     points.extend(fittings_changed);
+    // A fitting naming a run the command took away goes with it, though it stands off that run's joints.
+    let (gone, stand) = gone_runs(m);
+    points.extend(stand);
     if points.len() > MAX_JOINTS_PER_STEP {
         out.warnings.push(format!("{} joints changed at once: too many to fit here; run `fittings`", points.len()));
         return Ok(out);
     }
-    extra.extend(gone_runs(m));
+    extra.extend(gone);
     solve_points(m, points, &extra, !whole, &mut out);
     Ok(out)
 }
@@ -1473,7 +1480,7 @@ pub fn reconcile_scope(m: &mut Model, scope: &Scope, prune: bool, imported: bool
         let mine: Vec<P3> = points.iter().copied().filter(|p| sites(m, *p, &ports, &index).iter().any(|s| scope.holds(m, s))).collect();
         split_at(m, &mine, &mut out);
     }
-    let extra = gone_runs(m);
+    let (extra, _) = gone_runs(m);
     let (ports, index) = (m.ports(), m.wall_index());
     let mut seen: BTreeSet<Id> = BTreeSet::new();
     let mut done: BTreeSet<[i64; 3]> = BTreeSet::new();
