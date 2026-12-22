@@ -288,14 +288,13 @@ fn the_families_categories_are_listed_alphabetically_by_their_names() {
 
 /// Clicks the disclosure marker at the left of the sheet row named `label`.
 fn expand_sheet(h: &mut Harness<BimApp>, label: &str) {
-    use egui_kittest::kittest::NodeT;
     h.run_steps(15);
     let row = browser_row_in(h, label).unwrap_or_else(|| panic!("the sheet row {label}")).rect();
     let marker = h
         .get_all_by_role(Role::DisclosureTriangle)
         .map(|n| n.rect())
         .filter(|r| (r.center().y - row.center().y).abs() <= row.height().max(4.0) && r.center().x < row.left() + 4.0)
-        .min_by(|a, b| a.center().y.distance(row.center().y).total_cmp(&b.center().y.distance(row.center().y)))
+        .min_by(|a, b| (a.center().y - row.center().y).abs().total_cmp(&(b.center().y - row.center().y).abs()))
         .expect("the sheet's disclosure marker");
     click_at(h, marker.center());
     h.run();
