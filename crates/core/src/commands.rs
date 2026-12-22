@@ -29558,6 +29558,13 @@ fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
         if let Some(list) = m.elements.get_mut(id).and_then(Element::joined_by_mut) {
             list.retain_mut(|g| hosts.get(g).map(|to| *g = *to).is_some());
         }
+        // A sketch's Pick Walls lines are on the copies of their walls; one whose wall wasn't copied stays where it is, drawn
+        // (#680), as in Paste.
+        if let Some(lines) = m.elements.get_mut(id).and_then(Element::sketch_mut) {
+            for l in lines {
+                l.picked = l.picked.take().and_then(|p| hosts.get(&p.wall).map(|to| crate::pick_walls::Picked { wall: *to, ..p }));
+            }
+        }
         let ties = match m.elements.get_mut(id) {
             Some(Element::Wall(w)) => vec![&mut w.attach_top, &mut w.attach_base],
             Some(Element::Column(col) | Element::StructuralColumn(col)) => vec![&mut col.attach_top, &mut col.attach_base],
