@@ -523,6 +523,43 @@ pub fn host_at(
     best.map(|(.., id, k, on, corner)| (id, k, on, corner))
 }
 
+/// How near an edge, in pixels, the cursor is right on it: it is the edge meant, whichever the run is on.
+const RIGHT_ON: f64 = 3.0;
+
+/// What a click at pixel `at` hangs a gutter of type `type_name` on: the edge [`host_at`] finds, but on the same edge of its
+/// eave (its underside, its top or its fascia's corner) as the gutter `hung` the clicks go on with, and else on its underside
+/// rather than its top, so that the gutters of neighbouring eaves meet at the corner. Right on another edge, or where that
+/// edge has a gutter of the type already, which the click takes off, it is the edge found.
+pub fn host_for(
+    m: &Model,
+    cam: &crate::view3d::Camera,
+    at: (f64, f64),
+    within: f64,
+    shown: &dyn Fn(Id) -> bool,
+    type_name: &str,
+    hung: Option<(Id, crate::ids::Guid)>,
+) -> Option<(Id, usize, GutterOn, Option<usize>)> {
+    let found = host_at(m, cam, at, within, shown)?;
+    let (id, k, on, corner) = found;
+    let Some(Element::Roof(r)) = m.elements.get(id) else { return Some(found) };
+    let run = hung.filter(|(roof, _)| *roof == id).and_then(|(_, guid)| r.gutters.iter().find(|g| g.guid == guid));
+    let same = match run.filter(|g| g.type_name == type_name) {
+        Some(g) => (g.on, g.corner),
+        None if on == GutterOn::Top => (GutterOn::Bottom, None),
+        None => return Some(found),
+    };
+    let has = r.gutters.iter().any(|g| g.type_name == type_name && g.on == on && g.corner == corner && g.edges.contains(&k));
+    let gap = |on, corner| -> Option<f64> {
+        let [p, q] = host_line(m, id, k, on, corner)?.map(|p| cam.project(p));
+        let gap = crate::geom::dist_to_segment(P2(at.0, at.1), P2(p.0, p.1), P2(q.0, q.1));
+        gap.is_finite().then_some(gap)
+    };
+    if has || gap(on, corner).is_some_and(|g| g <= RIGHT_ON) || gap(same.0, same.1).is_none_or(|g| g > 3.0 * within) {
+        return Some(found);
+    }
+    Some((id, k, same.0, same.1))
+}
+
 /// Why roof `r`'s gutters can't be, if they can't: too many, a number out of the model's limits, an edge named twice or
 /// none, a profile that isn't a profile family of the project's or a type it hasn't, a material the library hasn't. An edge
 /// that isn't a level eave now (the roof edited under it) is no error: that run isn't built until it is one again.

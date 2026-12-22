@@ -593,6 +593,35 @@ fn the_gutter_tools_hover_reads_the_fascias_profile_once_an_eave() {
     assert_eq!(n, 6, "the fascia's profile worked out once for each of the six eaves a frame, not again for each corner");
 }
 
+#[test]
+fn the_gutter_tool_keeps_to_the_edge_the_run_hangs_on_unless_right_on_another() {
+    use crate::gutter::{GutterOn, host_for, host_line};
+    let (mut s, id) = hip();
+    // Seen from the south-east with the roof's top and bottom edges some 20 pixels apart.
+    let fit = crate::view3d::Scene::new(&s.model).fit(-60.0, 20.0, 1200, 800);
+    let edge = |m: &Model, cam: &crate::view3d::Camera, k, on| {
+        let [a, b] = host_line(m, id, k, on, None).unwrap().map(|p| cam.project(p));
+        ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0)
+    };
+    let apart = |cam: &crate::view3d::Camera| (edge(&s.model, cam, 0, GutterOn::Bottom).1 - edge(&s.model, cam, 0, GutterOn::Top).1).abs();
+    let cam = crate::view3d::Camera { scale: fit.scale * 20.0 / apart(&fit), ..fit };
+    assert!((apart(&cam) - 20.0).abs() < 1.0, "{}", apart(&cam));
+    let found = |s: &Session, k, on, off: f64, hung| {
+        let (x, y) = edge(&s.model, &cam, k, on);
+        host_for(&s.model, &cam, (x, y + off), 10.0, &|_| true, "K5", hung).map(|(_, k, on, _)| (k, on))
+    };
+    // Nothing hung yet: near the top, its underside; right on the top, the top.
+    assert_eq!(found(&s, 0, GutterOn::Top, 5.0, None), Some((0, GutterOn::Bottom)));
+    assert_eq!(found(&s, 0, GutterOn::Top, 0.0, None), Some((0, GutterOn::Top)));
+    // Going on with a gutter on the top: near the next eave's underside, its top; right on the underside, that.
+    run(&mut s, "gutter", json!({"roof": id, "type": "K5", "edges": [0], "on": "top"}));
+    let hung = Some((id, roof(&s.model, id).gutters[0].guid));
+    assert_eq!(found(&s, 1, GutterOn::Bottom, -5.0, hung), Some((1, GutterOn::Top)));
+    assert_eq!(found(&s, 1, GutterOn::Bottom, 0.0, hung), Some((1, GutterOn::Bottom)));
+    // Near a gutter already there, that one, to be taken off, though no run is going on.
+    assert_eq!(found(&s, 0, GutterOn::Top, 5.0, None), Some((0, GutterOn::Top)));
+}
+
 /// Two roofs `a` and `b` side by side, the same gutter on every eave of `b`, then of both; and `b`'s gutters' volumes,
 /// first alone and then with `a`'s.
 fn beside(b_boundary: Value) -> (Vec<f64>, Vec<f64>, usize) {

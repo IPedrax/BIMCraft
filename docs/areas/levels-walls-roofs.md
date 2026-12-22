@@ -277,7 +277,9 @@ the tool's default, Half Round 6 in, K-Style 5 in and K-Style 6 in. A project wi
 takes them with `gutter_starters`, which the tool's first click runs where the project has no gutter type. A click on a placed gutter in the 3D view picks it and
 not its roof (`gutter::which`), as a fascia is picked: its Properties, the two flips, and
 Delete, which takes it alone and leaves nothing selected. It lights under the pointer in place of its roof, and Tab goes on to
-the roof. A note says how many downspouts went with a gutter. Left
+the roof. A note says how many downspouts went with a gutter. The tool
+keeps to the edge the run hangs on (underside, top or fascia corner) from eave to eave, and starts on the underside, unless the
+cursor is right on another (`gutter::host_for`). Left
 out: gutters on model lines, soffits and sloped edges, and IFC.
 
 Downspouts (`downspout.rs`) are elements of their own, `Element::Downspout`, hosted on a roof by its GUID: `downspout {roof,

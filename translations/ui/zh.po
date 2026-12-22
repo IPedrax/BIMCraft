@@ -2048,7 +2048,7 @@ msgstr "并且："
 #: crates/ui-egui/src/coordinates.rs:625
 #: crates/ui-egui/src/editor/nested.rs:304
 #: crates/ui-egui/src/orbit/fascias.rs:330
-#: crates/ui-egui/src/orbit/gutters.rs:242
+#: crates/ui-egui/src/orbit/gutters.rs:243
 #: crates/ui-egui/src/parameters.rs:34
 #: crates/ui-egui/src/parameters.rs:47
 #: crates/ui-egui/src/properties.rs:878
@@ -3666,7 +3666,7 @@ msgid "By View"
 msgstr "按视图"
 
 #: crates/core/src/model.rs:6273
-#: crates/ui-egui/src/orbit/sweep_edit.rs:656
+#: crates/ui-egui/src/orbit/sweep_edit.rs:701
 msgid "By Wall"
 msgstr ""
 
@@ -4807,7 +4807,7 @@ msgstr "单击一个面，用选项栏中的材质为其上漆；三维视图仍
 msgid "Click a face, an axis or a corner to add it, the same one again to take it out; Tab steps over the references of the element under the cursor. Enter or the button confirms, Esc cancels."
 msgstr ""
 
-#: crates/ui-egui/src/orbit/gutters.rs:282
+#: crates/ui-egui/src/orbit/gutters.rs:283
 msgid "Click a fascia's edge or a roof's level eave to hang the gutter on it."
 msgstr ""
 
@@ -6181,7 +6181,7 @@ msgid "Commands, one a line (id {json params}; # starts a comment):"
 msgstr "命令，每行一个（id {json 参数}；# 开始注释）："
 
 #: crates/core/src/materials.rs:25
-#: crates/ui-egui/src/orbit/sweep_edit.rs:618
+#: crates/ui-egui/src/orbit/sweep_edit.rs:663
 msgid "Comments"
 msgstr ""
 
@@ -6413,8 +6413,8 @@ msgstr ""
 #: crates/ui-egui/src/editor/sketch.rs:2302
 #: crates/ui-egui/src/editor.rs:1644
 #: crates/ui-egui/src/orbit/fascias.rs:326
-#: crates/ui-egui/src/orbit/gutters.rs:238
-#: crates/ui-egui/src/orbit/sweep_edit.rs:597
+#: crates/ui-egui/src/orbit/gutters.rs:239
+#: crates/ui-egui/src/orbit/sweep_edit.rs:642
 #: crates/ui-egui/src/properties.rs:213
 #: crates/ui-egui/src/properties.rs:840
 #: crates/ui-rune/src/props/table.rs:16
@@ -8435,8 +8435,8 @@ msgstr ""
 #: crates/ui-egui/src/editor/sketch_dims.rs:461
 #: crates/ui-egui/src/lang.rs:37
 #: crates/ui-egui/src/orbit/fascias.rs:338
-#: crates/ui-egui/src/orbit/gutters.rs:250
-#: crates/ui-egui/src/orbit/sweep_edit.rs:608
+#: crates/ui-egui/src/orbit/gutters.rs:251
+#: crates/ui-egui/src/orbit/sweep_edit.rs:653
 #: crates/ui-egui/src/properties.rs:838
 msgid "Dimensions"
 msgstr "尺寸标注"
@@ -8565,7 +8565,7 @@ msgstr "取消关联：只有位于参照平面上的工作平面才会跟随该
 msgid "Dissociate: the work plane left where its reference plane is now, no longer following it"
 msgstr "取消关联：工作平面留在其参照平面当前所在位置，不再跟随它"
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:603
+#: crates/ui-egui/src/orbit/sweep_edit.rs:648
 msgid "Distance Along Wall"
 msgstr ""
 
@@ -8771,7 +8771,7 @@ msgstr "正在下载 BIMCraft {}…"
 msgid "Downloads and checks the update; BIMCraft then closes, updates and starts again."
 msgstr "下载并校验更新；随后 BIMCraft 会关闭、更新并重新启动。"
 
-#: crates/ui-egui/src/orbit/gutters.rs:183
+#: crates/ui-egui/src/orbit/gutters.rs:184
 msgid "Downspouts deleted with their gutter: {}"
 msgstr ""
 
@@ -9498,8 +9498,8 @@ msgstr "编辑顶部：在第二端点处绘制融合的顶部"
 #: crates/ui-egui/src/browser.rs:1861
 #: crates/ui-egui/src/editor/text_types.rs:157
 #: crates/ui-egui/src/orbit/fascias.rs:311
-#: crates/ui-egui/src/orbit/gutters.rs:223
-#: crates/ui-egui/src/orbit/sweep_edit.rs:570
+#: crates/ui-egui/src/orbit/gutters.rs:224
+#: crates/ui-egui/src/orbit/sweep_edit.rs:615
 #: crates/ui-egui/src/properties.rs:3078
 #: crates/ui-rune/src/ui/properties/selector.rs:90
 msgid "Edit Type"
@@ -10276,7 +10276,7 @@ msgstr ""
 msgid "Extents"
 msgstr "范围"
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:640
+#: crates/ui-egui/src/orbit/sweep_edit.rs:685
 #: crates/ui-egui/src/properties.rs:283
 msgid "Exterior"
 msgstr ""
@@ -10341,7 +10341,7 @@ msgstr ""
 msgid "Fabric"
 msgstr "织物"
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:639
+#: crates/ui-egui/src/orbit/sweep_edit.rs:684
 msgid "Face"
 msgstr ""
 
@@ -11123,7 +11123,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:8055
 #: crates/ui-egui/src/lib.rs:8076
 #: crates/ui-egui/src/lib.rs:8155
-#: crates/ui-egui/src/orbit/sweep_edit.rs:649
+#: crates/ui-egui/src/orbit/sweep_edit.rs:694
 #: crates/ui-egui/src/sketch.rs:2159
 msgid "Flip"
 msgstr "翻转"
@@ -11141,7 +11141,7 @@ msgid "Flip (Space): the walls' exterior sides go to the other side of their loc
 msgstr "翻转（空格键）：墙的外侧移到其定位线的另一侧"
 
 #: crates/ui-egui/src/orbit/fascias.rs:263
-#: crates/ui-egui/src/orbit/gutters.rs:319
+#: crates/ui-egui/src/orbit/gutters.rs:320
 msgid "Flip About Horizontal Axis"
 msgstr ""
 
@@ -11149,17 +11149,17 @@ msgstr ""
 msgid "Flip About Horizontal Axis: the profile turned upside down about the fascia's run"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/gutters.rs:318
+#: crates/ui-egui/src/orbit/gutters.rs:319
 msgid "Flip About Horizontal Axis: the profile turned upside down about the gutter's run"
 msgstr ""
 
 #: crates/ui-egui/src/orbit/fascias.rs:267
-#: crates/ui-egui/src/orbit/gutters.rs:323
+#: crates/ui-egui/src/orbit/gutters.rs:324
 msgid "Flip About Vertical Axis"
 msgstr ""
 
 #: crates/ui-egui/src/orbit/fascias.rs:266
-#: crates/ui-egui/src/orbit/gutters.rs:322
+#: crates/ui-egui/src/orbit/gutters.rs:323
 msgid "Flip About Vertical Axis: the profile turned to face the other way, in toward the roof or out"
 msgstr ""
 
@@ -12690,7 +12690,7 @@ msgid "Horizontal Mullions"
 msgstr ""
 
 #: crates/ui-egui/src/orbit/fascias.rs:329
-#: crates/ui-egui/src/orbit/gutters.rs:241
+#: crates/ui-egui/src/orbit/gutters.rs:242
 msgid "Horizontal Profile Offset"
 msgstr ""
 
@@ -13034,8 +13034,8 @@ msgstr ""
 #: crates/ui-egui/src/editor/sketch.rs:2328
 #: crates/ui-egui/src/materials.rs:804
 #: crates/ui-egui/src/orbit/fascias.rs:333
-#: crates/ui-egui/src/orbit/gutters.rs:245
-#: crates/ui-egui/src/orbit/sweep_edit.rs:616
+#: crates/ui-egui/src/orbit/gutters.rs:246
+#: crates/ui-egui/src/orbit/sweep_edit.rs:661
 #: crates/ui-egui/src/projectinfo.rs:114
 #: crates/ui-egui/src/properties.rs:239
 #: crates/ui-rune/src/props/table.rs:41
@@ -13586,7 +13586,7 @@ msgstr ""
 msgid "Interface scale"
 msgstr "界面缩放"
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:640
+#: crates/ui-egui/src/orbit/sweep_edit.rs:685
 msgid "Interior"
 msgstr ""
 
@@ -14480,8 +14480,8 @@ msgstr "借出你的 AI 密钥？"
 #: crates/ui-egui/src/linestyles/creator.rs:148
 #: crates/ui-egui/src/materials.rs:835
 #: crates/ui-egui/src/orbit/fascias.rs:340
-#: crates/ui-egui/src/orbit/gutters.rs:252
-#: crates/ui-egui/src/orbit/sweep_edit.rs:615
+#: crates/ui-egui/src/orbit/gutters.rs:253
+#: crates/ui-egui/src/orbit/sweep_edit.rs:660
 #: crates/ui-egui/src/parameters.rs:31
 #: crates/ui-egui/src/parameters.rs:45
 #: crates/ui-egui/src/properties.rs:4536
@@ -14571,7 +14571,7 @@ msgstr ""
 #: crates/core/src/commands.rs:381
 #: crates/core/src/takeoff.rs:314
 #: crates/ui-egui/src/lib.rs:8833
-#: crates/ui-egui/src/orbit/sweep_edit.rs:601
+#: crates/ui-egui/src/orbit/sweep_edit.rs:646
 #: crates/ui-egui/src/orbit/tools3d.rs:128
 #: crates/ui-egui/src/shape.rs:101
 #: crates/ui-egui/src/site/contour_display.rs:40
@@ -15560,8 +15560,8 @@ msgstr ""
 #: crates/core/src/materials.rs:21
 #: crates/core/src/model.rs:2751
 #: crates/ui-egui/src/orbit/fascias.rs:333
-#: crates/ui-egui/src/orbit/gutters.rs:245
-#: crates/ui-egui/src/orbit/sweep_edit.rs:618
+#: crates/ui-egui/src/orbit/gutters.rs:246
+#: crates/ui-egui/src/orbit/sweep_edit.rs:663
 #: crates/ui-egui/src/steel.rs:188
 msgid "Mark"
 msgstr "标记"
@@ -15683,7 +15683,7 @@ msgstr "已匹配属性：将类型“{}”应用于 {} 个元素"
 #: crates/ui-egui/src/framing_ui.rs:914
 #: crates/ui-egui/src/framing_ui.rs:1010
 #: crates/ui-egui/src/materials.rs:361
-#: crates/ui-egui/src/orbit/sweep_edit.rs:655
+#: crates/ui-egui/src/orbit/sweep_edit.rs:700
 #: crates/ui-egui/src/parameters.rs:49
 #: crates/ui-egui/src/properties.rs:373
 #: crates/ui-egui/src/properties.rs:2131
@@ -17459,7 +17459,7 @@ msgstr ""
 #: crates/ui-egui/src/leveltypes.rs:357
 #: crates/ui-egui/src/materials.rs:535
 #: crates/ui-egui/src/materials.rs:537
-#: crates/ui-egui/src/orbit/sweep_edit.rs:632
+#: crates/ui-egui/src/orbit/sweep_edit.rs:677
 #: crates/ui-egui/src/plugins.rs:591
 #: crates/ui-egui/src/properties.rs:1867
 #: crates/ui-egui/src/properties.rs:2233
@@ -18136,11 +18136,11 @@ msgstr "偏移"
 msgid "Offset (OF): pick a wall or a line; a copy goes to the cursor's side"
 msgstr "偏移 (OF)：拾取一面墙或一条线；副本放在光标所在的一侧"
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:605
+#: crates/ui-egui/src/orbit/sweep_edit.rs:650
 msgid "Offset From Level"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:600
+#: crates/ui-egui/src/orbit/sweep_edit.rs:645
 msgid "Offset From Wall"
 msgstr ""
 
@@ -18651,7 +18651,7 @@ msgstr "正交参考线"
 #: crates/core/src/family.rs:472
 #: crates/ui-egui/src/editor/document.rs:1542
 #: crates/ui-egui/src/editor/document.rs:3160
-#: crates/ui-egui/src/orbit/sweep_edit.rs:637
+#: crates/ui-egui/src/orbit/sweep_edit.rs:682
 #: crates/ui-egui/src/properties.rs:229
 #: crates/ui-rune/src/props/table.rs:32
 #: crates/ui-rune/src/props/table.rs:110
@@ -19351,13 +19351,13 @@ msgstr "阶段"
 msgid "Phase Columns"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:634
+#: crates/ui-egui/src/orbit/sweep_edit.rs:679
 #: crates/ui-egui/src/phasing.rs:637
 #: crates/ui-rune/src/messages.rs:276
 msgid "Phase Created"
 msgstr "创建的阶段"
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:635
+#: crates/ui-egui/src/orbit/sweep_edit.rs:680
 #: crates/ui-egui/src/phasing.rs:643
 #: crates/ui-rune/src/messages.rs:277
 msgid "Phase Demolished"
@@ -19401,7 +19401,7 @@ msgstr "阶段（按顺序）："
 #: crates/core/src/commands.rs:5102
 #: crates/core/src/shortcuts.rs:65
 #: crates/ui-egui/src/lib.rs:7697
-#: crates/ui-egui/src/orbit/sweep_edit.rs:626
+#: crates/ui-egui/src/orbit/sweep_edit.rs:671
 #: crates/ui-egui/src/phasing.rs:399
 #: crates/ui-rune/src/props/extras.rs:177
 msgid "Phasing"
@@ -20378,7 +20378,7 @@ msgstr ""
 
 #: crates/ui-egui/src/export/mod.rs:839
 #: crates/ui-egui/src/orbit/fascias.rs:276
-#: crates/ui-egui/src/orbit/gutters.rs:332
+#: crates/ui-egui/src/orbit/gutters.rs:333
 #: crates/ui-egui/src/orbit/sweep_edit.rs:449
 msgid "Placement"
 msgstr ""
@@ -21047,7 +21047,7 @@ msgstr ""
 #: crates/core/src/schedule.rs:903
 #: crates/ui-egui/src/editor/extrusion.rs:219
 #: crates/ui-egui/src/orbit/fascias.rs:254
-#: crates/ui-egui/src/orbit/gutters.rs:317
+#: crates/ui-egui/src/orbit/gutters.rs:318
 #: crates/ui-egui/src/presets.rs:391
 #: crates/ui-egui/src/properties.rs:5766
 #: crates/ui-egui/src/properties.rs:5827
@@ -22686,11 +22686,11 @@ msgstr ""
 msgid "Restart Fascia: the next click starts a new fascia, rather than going on with the last one"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/gutters.rs:334
+#: crates/ui-egui/src/orbit/gutters.rs:335
 msgid "Restart Gutter"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/gutters.rs:333
+#: crates/ui-egui/src/orbit/gutters.rs:334
 msgid "Restart Gutter: the next click starts a new gutter, rather than going on with the last one"
 msgstr ""
 
@@ -23068,7 +23068,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:3730
 #: crates/ui-egui/src/lib.rs:2370
-#: crates/ui-egui/src/orbit/gutters.rs:295
+#: crates/ui-egui/src/orbit/gutters.rs:296
 msgid "Roof: Gutter"
 msgstr ""
 
@@ -29798,7 +29798,7 @@ msgstr ""
 #: crates/ui-egui/src/framing_ui.rs:496
 #: crates/ui-egui/src/framing_ui.rs:844
 #: crates/ui-egui/src/orbit/fascias.rs:292
-#: crates/ui-egui/src/orbit/gutters.rs:204
+#: crates/ui-egui/src/orbit/gutters.rs:205
 #: crates/ui-egui/src/parameters.rs:59
 #: crates/ui-egui/src/parameters.rs:1767
 #: crates/ui-egui/src/properties.rs:7317
@@ -30631,7 +30631,7 @@ msgid "Vertical Offset"
 msgstr ""
 
 #: crates/ui-egui/src/orbit/fascias.rs:328
-#: crates/ui-egui/src/orbit/gutters.rs:240
+#: crates/ui-egui/src/orbit/gutters.rs:241
 msgid "Vertical Profile Offset"
 msgstr ""
 
@@ -31117,7 +31117,7 @@ msgstr "墙明细表"
 
 #: crates/core/src/commands.rs:3627
 #: crates/ui-egui/src/orbit/sweep_edit.rs:469
-#: crates/ui-egui/src/orbit/sweep_edit.rs:560
+#: crates/ui-egui/src/orbit/sweep_edit.rs:605
 msgid "Wall Sweep"
 msgstr ""
 
@@ -31134,7 +31134,7 @@ msgstr ""
 msgid "Wall Sweeps"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:567
+#: crates/ui-egui/src/orbit/sweep_edit.rs:612
 msgid "Wall Sweeps ({})"
 msgstr ""
 
@@ -32113,7 +32113,7 @@ msgstr "`{}` 不是有效的高度"
 #: crates/ui-egui/src/framing_ui.rs:727
 #: crates/ui-egui/src/framing_ui.rs:742
 #: crates/ui-egui/src/framing_ui.rs:743
-#: crates/ui-egui/src/orbit/sweep_edit.rs:592
+#: crates/ui-egui/src/orbit/sweep_edit.rs:637
 #: crates/ui-egui/src/properties.rs:1185
 #: crates/ui-egui/src/properties.rs:1360
 #: crates/ui-egui/src/properties.rs:4630
@@ -32215,7 +32215,7 @@ msgid "`{}` is not a spacing"
 msgstr "`{}` 不是间距"
 
 #: crates/ui-egui/src/orbit/fascias.rs:359
-#: crates/ui-egui/src/orbit/gutters.rs:271
+#: crates/ui-egui/src/orbit/gutters.rs:272
 msgid "`{}` is not a value here"
 msgstr ""
 
@@ -32741,7 +32741,7 @@ msgstr ""
 msgid "grown"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/gutters.rs:155
+#: crates/ui-egui/src/orbit/gutters.rs:156
 msgid "gutter"
 msgstr ""
 
@@ -33009,7 +33009,7 @@ msgstr ""
 msgid "requirement"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/gutters.rs:155
+#: crates/ui-egui/src/orbit/gutters.rs:156
 msgid "roof"
 msgstr ""
 
@@ -34080,7 +34080,7 @@ msgid "{} of {} up, at {}"
 msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:8236
-#: crates/ui-egui/src/orbit/gutters.rs:155
+#: crates/ui-egui/src/orbit/gutters.rs:156
 #: crates/ui-egui/src/orbit.rs:3583
 msgid "{} of {} {}"
 msgstr "{}：{} {}"
