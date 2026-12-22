@@ -125,6 +125,10 @@ The core caches what it works out from the model and keeps the whole computation
 - `routing/tools.rs`: what a front end draws with: a draw tool's preview (its command run on a copy), a fitting's `+`/`−`
   grips, the open ends Show Disconnects marks, a type's sizes and what a start point inherits. `commands/connect.rs`:
   `connect`, Revit's Connect Into ([routing](../../docs/areas/routing.md#the-desktop-drawing-with-fittings)).
+- Auto-routing ([routing](../../docs/areas/routing.md#auto-routing-route-and-generate-layout)): `routing/astar.rs` A* on a
+  grid of cells round a route's ends, obstacles grown by the run's half size and clearance, walls crossed at a cost, bends
+  counted; `routing/layout.rs` Generate Layout's network, perimeter and intersections solutions. `commands/route.rs`:
+  `route` and `generate_layout` (with `avoid`, a tree grown by the search), and the way `connect` takes.
 - The pipe layer ([routing](../../docs/areas/routing.md#the-pipe-layer-slope-drainage-fittings-and-sizing-on-the-model)):
   `routing/dwv.rs` the plumbing code's fittings by direction (`fittings_by_orientation`) and least slopes (`pipe_slopes`);
   `routing/slope.rs` a pipe's fall, the least-slope check and `slope`'s re-grading; `routing/sizing.rs` a system's pipes as a

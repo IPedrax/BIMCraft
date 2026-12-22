@@ -1159,7 +1159,9 @@ the click's own command on a copy of the model (`routing::tools::preview`) and d
 (the type's routing preference's sizes), Slope (pipes), Inherit Elevation, Inherit Size and Tag on Placement; a component's
 connectors snap as connectors. A selected fitting shows Revit's `+` and `−`; Show Disconnects marks open ends; the Routing
 panel of a selection holds Connect Into, Cap Open Ends, Reapply Type, Change Slope and Routing Preferences. The window's part
-is `routing.rs`; what it does is in [routing](routing.md#the-desktop-drawing-with-fittings).
+is `routing.rs`; what it does is in [routing](routing.md#the-desktop-drawing-with-fittings). Components selected with connectors offer Generate Layout,
+a panel of its own that pages through the core's solutions over the plan and builds the one shown (`generate_layout.rs`;
+[routing](routing.md#auto-routing-route-and-generate-layout)).
 
 ## Background grids
 

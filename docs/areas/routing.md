@@ -478,9 +478,80 @@ and runs commands (R-6).
   and the Preferred Junction Type. OK runs `type {category, name, routing}`, so the model checks it as any command.
 - **`connect`** (Connect Into) joins a component's connector into a run with new runs of the run's type, system and level:
   down (or up) and along onto its side where the connector faces up or down, along and then down where it faces sideways,
-  landing where the run is nearest, a fitting's room from its ends. The solver fits the bend and the branch. It goes
-  straight; `route` (R-8) goes round obstacles.
+  landing where the run is nearest, a fitting's room from its ends. The solver fits the bend and the branch. Since R-8
+  the way is `route`'s search round obstacles (its defaults, onto the run's side), and the straight drop and run only where
+  the search finds none.
 
 Left for later: drawing a chain's change of size or height as a transition or a rise in one go, the flip grip and a size
-label on a selected fitting, a Generate Layout tab (R-8), and the rise of a branch when Connect Into's run lies higher than
+label on a selected fitting, and the rise of a branch when Connect Into's run lies higher than
 the connector (it is drawn, and the solver joins what its rules allow).
+
+## Auto-routing: `route` and Generate Layout
+
+R-8. A way round what stands in it, found by A* on a grid (`routing/astar.rs`), and Revit's Generate Layout with an
+obstacle-aware solution of our own (`routing/layout.rs`); the commands are `commands/route.rs`. What either finds is a list of
+polylines, built (`apply`) as runs of the type with the chain code's rules, the solver fitting the bends, the tees (a branch
+ending on a run's side splits it) and the transitions after the command, as for any drawn run.
+
+**`route {from, to, carrier, type, size?, system?, clearance_mm?, penetrate?, elevation?, angles?, costs?, apply?}`**
+
+- **Ports.** `{at: [x, y, z]}`; `{id, connector?}` of a component (its first connector of the carrier, carrying what the
+  route's `system` carries where it has one); `{id, end: start|end}` of a run; and, for `to` only, `{id}` of a run, landed on
+  across its side, a fitting's room from its ends (never along it). The type, size and system default to the runs met.
+- **The space.** The box round both ends (a run's side: its point nearest the start), grown 3 m each way in plan, and in
+  height 3 m, or to the elevation band where there is one. Its cells are as wide as the run's outside size and twice the
+  clearance, at least 50 mm, rounded up to 10 mm, the start on a cell's centre. Past `MAX_ROUTE_CELLS` (4,000,000) it is refused,
+  asking for an `elevation` band, a larger clearance or a nearer target. Memory is checked against `memory.rs`'s budget before
+  the grid is made, and `progress.rs`'s Cancel stops the search every 4,096 steps (`MAX_EXPANSIONS` bounds it: 6,000,000).
+- **Obstacles.** Each element's solids as rings in plan from one height to another (`view3d::plan_shapes`: a prism's or slab's
+  outline, a box's, a form's box). Never crossed: columns, structural columns, footings, stairs, ramps, beams and strip
+  footings, other runs (wires and cables aside), fittings and components (the route's own ends left out). They are grown by
+  half the run's size and the clearance (plain A* treats a run as a point), and by half a cell more, so a route from cell
+  centre to cell centre keeps the clearance however it passes. Walls are crossed at a cost unless `penetrate` leaves them out
+  (`[]`); floors and roofs only where it names `floors`. A wall is entered where a cell's centre comes within half a cell of
+  it, so nothing slips between centres uncounted; going along inside one costs four times its length.
+- **The search.** A state is a cell and the way it was entered, so bends are counted; the moves are the six axes, and the
+  four plan diagonals with `angles: [90, 45]`. The cost is length, `bend` per bend, `rise` per mm up or down on top of its
+  length, `wall` per wall entered, and `band` per mm outside the elevation band (`costs`, mm of run each is worth; by
+  default 300, 0.5, 1000 and 10: method settings, from no standard). The heuristic is the Manhattan distance (octile in plan
+  with diagonals), so the route is the cheapest. The start's own cell and a run's size along its connector's way out are
+  free (a connector stands against what it is of), its first move never goes back into it, and a move another way than it
+  faces is a bend.
+- **The polyline.** The path's corners, its first leg moved onto the start's exact point and its last onto the goal's (a run
+  side's exact point), each leg keeping its way; a leg that would have to go both ways gets a jog at the start.
+- **`elevation`**: `{min, max}` (mm, the model's heights) or `ceiling_void`, from the top of the ceiling over the start's
+  level (over the start, else the highest) to the underside of the thickest floor of the level over it; refused, saying
+  so, where there is no ceiling or no level over.
+- **Drains.** A pipe whose system the plumbing code gives a least slope (`pipe_slopes`) is searched in plan at its start's
+  height, then falls at that slope to the end, dropping first by what it has to spare; a fall the end can't take is refused,
+  saying by how much it misses. The reply's `slope` is the least slope in per cent.
+- **The reply**: `points`, `length`, `bends`, `cost`, `walls` crossed, `band` and `slope` where they apply, and with `apply`
+  the built `runs` (and least-slope `warnings`).
+
+**`generate_layout {ids, to?, carrier, type, size?, system?, solution, index?, inset_mm?, height?, …route's search keys, apply?}`**
+
+Revit's three kinds at 90°, which don't avoid obstacles, and ours, which does. Each solution is its `segments` (polylines, a
+main first where there is one), `length` and `bends`; `apply` builds solution `index` (0 by default). The mains stand at
+`height`, by default `to`'s, else the lowest connector's.
+
+- **network** (up to 6): a main along x or along y through the box round the connectors (and `to`), at its middle line or a
+  quarter of its width either side (300 mm at least, so a row of fixtures still offers three), each connector dropped to the
+  main's height and joined straight across to it.
+- **perimeter** (up to 5): the box pulled in by `inset_mm` (300 by default; pushed out where it is narrower than two insets),
+  as a loop of four sides and as each three, each connector joined to its nearest side.
+- **intersections** (up to 8): the connectors in order by x or by y, either way, each joined to the next where a line out of
+  it along one axis crosses a line out of the next along the other.
+- **avoid** (1): a tree grown one connector at a time, the one nearest the tree first, each joined by `route`'s search onto
+  any point of the tree (`Goal::Tree`), so a branch lands where the tree is nearest. The tree starts at `to` (a run's side,
+  kept a fitting's room from its ends, or a point), else at the connector nearest the others' middle.
+
+**The desktop.** Components selected that have a connector of a carrier offer **Generate Layout** in the Routing panel. It
+opens a panel of its own, kept whole while the tab makes room: the kind of solution, the type and the system (the
+connectors' first carrier's; its first system carrying what the first connector carries, and the type `routing::tools::type_for`
+starts with for that), "Solution i of n" with Previous and Next, Settings (the inset and the mains' height), Finish
+(`generate_layout {…, index, apply}`) and Cancel. The solution shown is drawn over the plan, its main thicker. The solutions
+come from `routing::tools::layouts` (the command run on a copy); the window is `crates/ui-egui/src/generate_layout.rs`.
+
+Left for later: Edit Layout (dragging the main), string pulling of a route's corners where 45° is allowed (its diagonals are
+the grid's), obstacles' insulation, a route's linked models' elements as obstacles, the irrigation laterals on the ground
+(S-11e).

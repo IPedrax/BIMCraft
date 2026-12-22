@@ -52,6 +52,7 @@ mod join_geometry;
 mod pipe_layer;
 mod quantities;
 mod rebar_detail;
+mod route;
 mod routing_display;
 mod work_plane;
 mod writer;
@@ -5001,6 +5002,43 @@ pub static ALL: &[Command] = &[
          by default is the connector's where the run's type lists it, else the run's. It goes straight, round nothing: \
          `route` finds a way round obstacles. It replies the new runs' `ids` and the `connector` used",
         connect::connect,
+    ),
+    edit(
+        "route",
+        ui_msg!("Route"),
+        &[],
+        "{from, to, carrier?: pipe|duct|cabletray|conduit, type?, size?, system?, clearance_mm?, penetrate?: [walls, floors], \
+         elevation?: {min, max} | ceiling_void, angles?: [90] | [90, 45], costs?: {bend?, rise?, wall?, band?}, apply?} finds a \
+         way from `from` to `to` round what may not be crossed (A* on a grid, its cells as wide as the run and twice the \
+         clearance, at least 50 mm), and builds it as runs of `type` when `apply`, the solver fitting the bends and the branch. \
+         A port is {at: [x, y, z]}, {id, connector?} of a component (its first connector of the carrier by default), or {id, end: \
+         start|end} of a run; `to` may also be {id} of a run, landed on across its side (a tee or a tap). Obstacles: columns, \
+         beams, footings, stairs, other runs, fittings and components, each grown by half the run's size and `clearance_mm` \
+         (25 by default); walls are crossed at a cost unless `penetrate` leaves them out, floors and roofs only where it names \
+         them. `elevation` keeps it between two heights (mm), or in the ceiling void (from the top of the start level's ceiling \
+         to the underside of the floor over it), at `costs.band` per mm outside. `costs` (mm of run each is worth: bend 300, \
+         rise 0.5 per mm, wall 1000, band 10 per mm) shape the search. A drain (a system the plumbing code gives a least \
+         slope) is searched at its start's height and falls at the code's least slope, dropping first by what it spares, or \
+         is refused saying by how much it misses. The space is the box round both ends grown 3 m, at most 4,000,000 cells. It \
+         replies `points`, `length`, `bends`, `cost`, `walls` crossed, `band` and `slope` where they apply, and the built \
+         `runs`",
+        route::route,
+    ),
+    edit(
+        "generate_layout",
+        ui_msg!("Generate Layout"),
+        &[],
+        "{ids, to?, carrier?, type?, size?, system?, solution?: network|perimeter|intersections|avoid, index?, inset_mm?, \
+         height?, clearance_mm?, penetrate?, elevation?, costs?, apply?} offers ways to join the connectors of components `ids` \
+         (and a source `to`, a port as `route` takes it, a run's side included) with runs of `type` (Revit's Generate Layout): \
+         `network` (up to 6: a main along x or y through the box round them, at its middle or a quarter either side, each \
+         joined to it at 90°), `perimeter` (up to 5: the box pulled in by `inset_mm`, 300 by default, as four sides and as \
+         each three), `intersections` (up to 8: each connector joined to the next where lines out of them cross), and \
+         `avoid` (one: a tree grown one connector at a time, the nearest first, each found by `route`'s search onto the tree, \
+         round obstacles). The mains stand at `height` (mm), by default `to`'s, else the lowest connector's. Each solution is \
+         its `segments` (polylines, the main first), `length` and `bends`. `apply` builds solution `index` (0 by default), \
+         the solver fitting the bends and the tees",
+        route::generate_layout,
     ),
     edit(
         "slope",
