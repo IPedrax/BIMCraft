@@ -174,31 +174,3 @@ fn a_section_dimensions_wall_faces_and_a_point_snaps_to_a_corner_of_what_is_unde
     };
     assert!(start.dist(P2(1900.0, 0.0)) < 0.01, "on the wall's outer face at its base: {start:?}");
 }
-
-#[test]
-fn zz_dump_head_height() {
-    let Ok(folder) = std::env::var("ZZ_DUMP") else { return };
-    std::fs::create_dir_all(&folder).unwrap();
-    for (name, dark) in [("light", false), ("dark", true)] {
-        let mut h = app(r#"units {"length": "ft-in"}
-wall {"points": [[0,0],[7315.2,0],[7315.2,4876.8],[0,4876.8]], "closed": true, "height": 2743.2}
-type {"category": "window", "name": "3' x 5'", "width": 914.4, "height": 1524, "sill": 609.6}
-window {"wall": 100002, "offset": 1828.8, "type": "3' x 5'", "mark": "A", "sill": 914.4}
-window {"wall": 100002, "offset": 5486.4, "type": "3' x 5'", "mark": "B", "sill": 914.4}
-door {"wall": 100003, "offset": 2438.4, "mark": "1"}"#);
-        h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
-        h.set_size(vec2(1280.0, 800.0));
-        h.run();
-        let w = ids(&h, "window")[0];
-        h.state_mut().selection = vec![w];
-        h.run();
-        h.run();
-        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("props-{name}.png"))).unwrap();
-        let wall = ids(&h, "wall")[0];
-        h.state_mut().selection = vec![wall];
-        h.run();
-        press(&mut h, "Edit Type");
-        h.run();
-        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("type-{name}.png"))).unwrap();
-    }
-}
