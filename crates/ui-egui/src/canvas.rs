@@ -3047,6 +3047,11 @@ impl BimApp {
                 Tool::Attach => {
                     d.pick_all(q, PICK).into_iter().find(|id| matches!(model.elements.get(id), Some(Element::Roof(_) | Element::Floor(_))))
                 }
+                // Connect Into: a run of a carrier to join into.
+                Tool::ConnectInto(_) => d
+                    .pick_all(q, PICK)
+                    .into_iter()
+                    .find(|id| model.elements.get(*id).and_then(bimcraft_core::routing::preference::routed).is_some()),
                 // What can dig the ground: anything else under the cursor is passed over.
                 Tool::Excavate(ground, _) => {
                     let host = model.guid(*ground);
@@ -3220,6 +3225,12 @@ impl BimApp {
                 .filter(|i| self.sketch.as_ref().is_some_and(|sk| sk.picks.contains_key(i)))
         {
             self.flip_pick(i);
+            return;
+        }
+        // A click on a selected fitting's + or − is the grip's.
+        if let Some(at) = self.clicked_at(&response).filter(|_| !dragged && !writing && !picking)
+            && self.fitting_grip_click(at, rect, &|q| view.px(q))
+        {
             return;
         }
         // A click on a shape point's height label is the label's.
@@ -3632,6 +3643,7 @@ impl BimApp {
         self.spot_grip_overlay(&ui.painter_at(rect), rect, &view, spot_cursor);
         self.image_frames(&ui.painter_at(rect), rect, &view, hovered);
         self.image_grip_overlay(ui, &ui.painter_at(rect), rect, &view);
+        self.routing_overlay(&ui.painter_at(rect), rect, level, &|q| view.px(q));
         self.scope_box_grip_overlay(ui, &ui.painter_at(rect), rect, &view, level);
         self.shape_overlay(ui, &model, &view, rect, level);
         self.temporary_dimension(ui, &model, &view, rect);
@@ -4646,6 +4658,7 @@ impl BimApp {
                     self.run("tag", p);
                 }
             }
+            &Tool::ConnectInto(from) => self.connect_into_click(from, hovered),
             // The selected walls, onto the roof or floor picked; then Modify, the walls still selected.
             Tool::Attach => {
                 if let Some(id) = hovered {
@@ -7680,6 +7693,10 @@ impl BimApp {
                 for e in self.run_sketch(m, category, level, start, end) {
                     sketched(&e);
                 }
+                // A pipe's, a duct's, a tray's or a conduit's fittings, as the click would place them.
+                for e in self.routing_preview(category, level, start, end) {
+                    sketched(&e);
+                }
                 label(cursor, m.length(start.dist(end)));
                 return;
             }
@@ -8240,6 +8257,12 @@ pub(crate) fn snap_mark(p: &Painter, at: Pos2, from: Option<Pos2>, kind: Kind, l
         }
         Kind::Nearest => {
             p.add(Shape::closed_line(vec![at + vec2(0.0, -6.0), at + vec2(6.0, 0.0), at + vec2(0.0, 6.0), at + vec2(-6.0, 0.0)], stroke));
+        }
+        // A connector: a ring with a cross in it, where a run drawn from it continues it.
+        Kind::Connector => {
+            p.circle_stroke(at, 6.0, stroke);
+            p.line_segment([at + vec2(-4.0, 0.0), at + vec2(4.0, 0.0)], stroke);
+            p.line_segment([at + vec2(0.0, -4.0), at + vec2(0.0, 4.0)], stroke);
         }
         // A scan's point: a cross, upright, round a dot.
         Kind::Point => {

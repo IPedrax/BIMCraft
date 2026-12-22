@@ -45,6 +45,7 @@ use crate::{pdf, render, schedule, sheet, snap, stairs, view3d};
 mod bars;
 mod carrier;
 mod catalogue;
+mod connect;
 mod cut_geometry;
 mod fittings;
 mod join_geometry;
@@ -4985,6 +4986,21 @@ pub static ALL: &[Command] = &[
          solver keeps the caps until another run meets the end. It replies `placed` and, for an end whose type has no cap that \
          fits, `warnings`",
         fittings::cap_open_ends,
+    ),
+    edit(
+        "connect",
+        ui_msg!("Connect Into"),
+        &[],
+        "{from: {id, connector?}, to: {id}, size?} joins a component's connector (a fixture's waste, an air terminal's duct) \
+         into a pipe, duct, cable tray or conduit (Revit's Connect Into): new runs of `to`'s type, system and level from the \
+         connector straight down (or up) to the run's height and along onto its side, where it faces up or down, or along to \
+         over or under the run and then down (or up) onto it, where it faces sideways; the solver then fits the bend with an \
+         elbow and the branch with a tee (splitting the run) or a tap. `connector` is its place among the family's connectors, \
+         by default the first of the run's carrier whose domain is what the run's system carries, else the first of that \
+         carrier. The branch lands on the run where it is nearest the connector, kept a fitting's room from its ends. `size` \
+         by default is the connector's where the run's type lists it, else the run's. It goes straight, round nothing: \
+         `route` finds a way round obstacles. It replies the new runs' `ids` and the `connector` used",
+        connect::connect,
     ),
     edit(
         "slope",

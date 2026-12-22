@@ -54,6 +54,8 @@ pub enum Kind {
     /// Where an annotation is placed: a note, a dimension, a tag, a spot elevation, a section or elevation mark, a detail
     /// group or a repeating detail.
     Anchor,
+    /// A component's connector of a pipe, a duct, a cable tray or a conduit: where a run drawn from it continues it.
+    Connector,
     /// A point on an angle guide.
     Angle,
     /// Nothing to snap to: the nearest 10 mm.
@@ -74,6 +76,7 @@ impl Kind {
             Kind::Nearest => ui_msg!("Nearest"),
             Kind::Point => "Point Cloud",
             Kind::Anchor => ui_msg!("Annotation Anchor"),
+            Kind::Connector => ui_msg!("Connector"),
             Kind::Angle => ui_msg!("Angle"),
             Kind::Free => "",
         }
@@ -148,7 +151,7 @@ impl Snaps {
     pub fn only(kind: Kind) -> Snaps {
         let none = Snaps::none();
         match kind {
-            Kind::Endpoint => Snaps { endpoint: true, ..none },
+            Kind::Endpoint | Kind::Connector => Snaps { endpoint: true, ..none },
             Kind::Midpoint => Snaps { midpoint: true, ..none },
             Kind::Intersection => Snaps { intersection: true, ..none },
             Kind::Centre => Snaps { centre: true, ..none },
@@ -658,7 +661,17 @@ impl<'a> Scene<'a> {
                     s.lines.push((r.start, r.end, of));
                 }
                 // Its outline and symbols were added above, among the nearest; its insertion point always.
-                Element::Component(c) if c.level == level => s.points.push((c.at, Kind::Centre, of)),
+                Element::Component(c) if c.level == level => {
+                    s.points.push((c.at, Kind::Centre, of));
+                    // Its connectors of a carrier, where a run drawn from one continues it.
+                    s.points.extend(
+                        m.component_connectors(c)
+                            .into_iter()
+                            .filter(|(v, ..)| v.kind.carrier().is_some())
+                            .filter_map(|(_, at, _)| at)
+                            .map(|at| (P2(at[0], at[1]), Kind::Connector, of)),
+                    );
+                }
                 Element::Floor(f) if f.level == level => {
                     s.points.extend(ring(&f.boundary));
                     f.openings.iter().for_each(|o| s.points.extend(ring(o)));
@@ -1304,7 +1317,7 @@ fn corner_on(from: &[P2], d: P2) -> Option<f64> {
 /// a centre or any other point.
 fn rank(k: Kind) -> u8 {
     match k {
-        Kind::Endpoint => 0,
+        Kind::Endpoint | Kind::Connector => 0,
         Kind::Intersection => 1,
         Kind::Midpoint => 2,
         Kind::Anchor => 3,
@@ -1556,7 +1569,7 @@ fn solve(scene: Scene, p: P2, reach: Reach, from: &[P2], square: bool, o: &Snaps
 
     // What the plan has here: its ends, middles and centres, the points picked so far, crossings.
     let wanted = |k: Kind| match k {
-        Kind::Endpoint => o.endpoint,
+        Kind::Endpoint | Kind::Connector => o.endpoint,
         Kind::Midpoint => o.midpoint,
         Kind::Centre => o.centre,
         Kind::Quadrant => o.quadrant,
