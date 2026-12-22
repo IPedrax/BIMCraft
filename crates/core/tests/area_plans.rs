@@ -170,6 +170,12 @@ mod tests {
         let all: Vec<Id> = walls.iter().chain(&lines).copied().collect();
         run(&mut s, "move", json!({"ids": all, "by": [1000, 0]}));
         assert!(lines.iter().all(|l| picked(&s, *l).is_some()));
+        // Copied together, a copied line is the copied wall's; copied alone, it is no wall's.
+        let copies = ids_of(&run(&mut s, "copy", json!({"ids": all, "by": [50_000, 0]})));
+        let of: Vec<_> = copies.iter().filter(|id| matches!(s.model.elements.get(**id), Some(Element::AreaLine(_)))).collect();
+        assert!(of.len() == 4 && of.iter().all(|l| picked(&s, **l).flatten().is_some_and(|w| copies.contains(&w))));
+        let alone = ids_of(&run(&mut s, "copy", json!({"ids": [lines[0]], "by": [0, 50_000]})));
+        assert_eq!(picked(&s, alone[0]), None);
         // The wall deleted: its line stays where it was, no wall's.
         let of = picked(&s, lines[0]).flatten().unwrap_or_else(|| panic!("no wall"));
         run(&mut s, "delete", json!({"ids": [of]}));
