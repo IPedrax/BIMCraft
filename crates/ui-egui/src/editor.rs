@@ -1161,7 +1161,7 @@ impl FamilyEditor {
             turning.push(json!({"start": ["0", "Base"], "end": ["0", "Base + Turning"], "axis": true}));
             let square = |from: &str, to: &str| block(["-Width / 2", "Width / 2"], ["-Width / 2", "Width / 2"], [from, to]);
             json!({"category": category, "parameters": [length("Width", 45.0), length("Base", 200.0), length("Turning", 450.0), length("Height", 860.0)],
-                   "types": {"45": {}},
+                   "types": {"Standard": {}},
                    "forms": [square("0", "Base"), {"plane": "xz", "sketch": turning, "from": 0, "to": 360}, square("Base + Turning", "Height")]})
         } else {
             json!({"category": category, "parameters": [length("Width", 1000.0), length("Depth", 600.0), length("Height", 750.0)],

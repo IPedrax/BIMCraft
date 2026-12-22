@@ -673,7 +673,8 @@ top and the cove's at its underside, and both are drawn to the right. A drawn no
 own, and its family's `Thickness` parameter, where it has one, is set to the tread's (or its cover's), so one profile does for
 every type. How far they reach sets the sizes the rules, the plans and the railings read (`trim::sized`, after any command that
 changed a family or a type). `nosing_material` and `cove_material` are theirs, the tread's and the riser's with none
-(`Solid::material`); a nosing with a material is a piece of its own with no profile drawn too. A solid's part (`graphics::StairPart`: runs, risers, landings, supports, finishes, headroom), which a view's stair subcategories hide and
+(`Solid::material`); a nosing with a material is a piece of its own with no profile drawn too. In IFC
+each that has its own material is an `IfcCovering .MOLDING.` of the stair's, with that material. A solid's part (`graphics::StairPart`: runs, risers, landings, supports, finishes, headroom), which a view's stair subcategories hide and
 override (Visibility/Graphics, `graphics::STAIR_SUBS`; Headroom, `stairs::clearance`, off until shown). A finish's front edge
 takes the type's `finish_profile` (`stairs::profiled`); its plan symbol, its `arrow`, `walk_start`, `cut_mark` and
 `walk_rounded`; a plan view may show every stair its own way (`stair_display`, `Graphics::stairs`): in the desktop, one Stair

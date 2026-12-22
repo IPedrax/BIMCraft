@@ -139,6 +139,9 @@ const COVERING_COMMON: u64 = 119;
 const COVERING_COMMON_DEFINES: u64 = 114;
 const COVERING_OWN: u64 = 115;
 const COVERING_OWN_DEFINES: u64 = 116;
+/// A stair's nosing and its cove where they are of a material of their own, each a covering, and that material.
+const STAIR_TRIM: u64 = 130;
+const STAIR_TRIM_MATERIALS: u64 = 131;
 
 /// Site footprint metadata in curve order: Names, Guids and Levels (native GUIDs).
 pub const PROPERTY_LINES: &str = "BIMCraft_PropertyLines";
@@ -2898,7 +2901,14 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 let mut parts = Vec::new();
                 let mut flights = Vec::new();
                 let made = stairs::solids(m, st);
-                let (finishes, structure): (Vec<_>, Vec<_>) = made.iter().flatten().partition(|s| s.kind == stairs::PartKind::Finishes);
+                // Its nosings and its coves of a material of their own are parts of their own, below.
+                let trim = |s: &stairs::Solid| match s.role {
+                    stairs::Role::Nosing => kind.map(|t| &t.nosing_material).filter(|n| !n.is_empty()),
+                    stairs::Role::Cove => kind.map(|t| &t.cove_material).filter(|n| !n.is_empty()),
+                    stairs::Role::Body => None,
+                };
+                let (trims, rest): (Vec<_>, Vec<_>) = made.iter().flatten().partition(|s| trim(s).is_some());
+                let (finishes, structure): (Vec<_>, Vec<_>) = rest.into_iter().partition(|s| s.kind == stairs::PartKind::Finishes);
                 match made.is_some().then_some(structure) {
                     // Built as its type builds it: each solid in the flight, the landing or the stringers it is part of.
                     Some(solids) => {
@@ -3034,6 +3044,20 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     parts.push(
                         w.add(format!("IFCCOVERING({},$,'Stair Finish',$,$,#{cat},#{shape},$,.FLOORING.)", w.guid(STAIR_COVERS, id))),
                     );
+                }
+                for (k, (role, name)) in
+                    [(stairs::Role::Nosing, "Stair Nosing"), (stairs::Role::Cove, "Stair Cove")].into_iter().enumerate()
+                {
+                    let of: Vec<&stairs::Solid> = trims.iter().copied().filter(|s| s.role == role).collect();
+                    let Some(material) = of.first().and_then(|s| trim(s)) else { continue };
+                    let bodies: Vec<u64> = of.iter().map(|s| w.stair_body(&s.shape, true, base)).collect();
+                    let shape = w.tessellated(&bodies);
+                    let place = w.place(Some(at), (0.0, 0.0, 0.0), None);
+                    let part = w.part(id, k);
+                    let covering = w.add(format!("IFCCOVERING({},$,'{name}',$,$,#{place},#{shape},$,.MOLDING.)", w.guid(STAIR_TRIM, part)));
+                    parts.push(covering);
+                    let material = w.material(m, material);
+                    w.add(format!("IFCRELASSOCIATESMATERIAL({},$,$,$,(#{covering}),#{material})", w.guid(STAIR_TRIM_MATERIALS, part)));
                 }
                 // What every IFC reader looks for on a stair (Pset_StairCommon) and on each flight (Pset_StairFlightCommon),
                 // and its flights' lengths.

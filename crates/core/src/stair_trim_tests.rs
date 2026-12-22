@@ -338,3 +338,24 @@ fn ifc_puts_each_piece_in_the_flight_or_the_landing_it_is_on() {
     assert!(flights[1].0 >= l.runs[1].z.0 - 60.0, "the second starts at it: {flights:?}");
     assert!(near(flights[1].1, l.runs[1].z.1) || flights[1].1 > l.runs[1].z.1 - 30.0, "and ends at the floor: {flights:?}");
 }
+
+#[test]
+fn ifc_says_what_a_nosing_and_a_cove_of_their_own_material_are_made_of() {
+    let mut s = session(drawn());
+    stair(&mut s, json!({}));
+    let made_of = |text: &str, name: &str| -> Option<String> {
+        let covering = text.lines().find(|l| l.contains("IFCCOVERING(") && l.contains(&format!("'{name}'")))?;
+        assert!(covering.contains(".MOLDING."), "{covering}");
+        let id = covering.split_once('=')?.0;
+        let relation = text.lines().find(|l| l.contains("IFCRELASSOCIATESMATERIAL(") && l.contains(&format!("({id})")))?;
+        let material = relation.trim_end_matches(");").rsplit(',').next()?;
+        text.lines().find(|l| l.starts_with(&format!("{material}="))).map(String::from)
+    };
+    let text = crate::ifc::export(&s.model);
+    assert!(made_of(&text, "Stair Nosing").is_some_and(|m| m.contains("'Oak'")));
+    assert!(made_of(&text, "Stair Cove").is_some_and(|m| m.contains("'Brass'")));
+    // Of the tread's and the riser's material they are in the flights, as the rest of it.
+    run(&mut s, "type", json!({"category": "stair", "name": "Cut", "nosing_material": "", "cove_material": ""}));
+    let text = crate::ifc::export(&s.model);
+    assert!(!text.contains("'Stair Nosing'") && !text.contains("'Stair Cove'"));
+}
