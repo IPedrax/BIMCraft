@@ -362,6 +362,25 @@ fn raised(c: char) -> bool {
     matches!(c, '⁰' | '¹' | '²' | '³' | '⁴'..='⁹' | '⁻' | '⁄')
 }
 
+/// Whether `c` is a unit's power, m² and kg/m³, with `before` ahead of it: it has a letter's room, as it always had, so a
+/// drawing's areas read as they did.
+pub(crate) fn power(before: Option<char>, c: char) -> bool {
+    matches!(c, '²' | '³') && before.is_some_and(char::is_alphabetic)
+}
+
+/// Each character of `text` with whether it stands close, as a size's raised figure does.
+fn close(text: &str) -> impl Iterator<Item = (char, bool)> + '_ {
+    text.chars().scan(None, |before, c| {
+        let close = raised(c) && !power(*before, c);
+        *before = Some(c);
+        Some((c, close))
+    })
+}
+
+/// What a unit's power has beside a size's raised figure: how much farther right it is drawn, and its own way to the next
+/// character, its capital 1 high.
+pub(crate) const POWER: (f32, f32) = (RAISED_IN / 12.0, ADVANCE / 12.0);
+
 /// How far it is from `c` to the next character, its capital 1 high.
 pub fn advance(c: char) -> f32 {
     if raised(c) { RAISED / 12.0 } else { c.to_uppercase().count() as f32 * ADVANCE / 12.0 }
@@ -369,7 +388,11 @@ pub fn advance(c: char) -> f32 {
 
 /// How wide `text` is at `height` px.
 pub fn width(text: &str, height: f32) -> f32 {
-    if text.is_empty() { 0.0 } else { (text.chars().map(|c| if raised(c) { RAISED } else { ADVANCE }).sum::<f32>() - 3.0) * height / 12.0 }
+    if text.is_empty() {
+        0.0
+    } else {
+        (close(text).map(|(_, close)| if close { RAISED } else { ADVANCE }).sum::<f32>() - 3.0) * height / 12.0
+    }
 }
 
 /// Polylines drawing `text` with capitals `height` px tall (lower case at x-height, ascenders to the capitals' height
@@ -377,17 +400,16 @@ pub fn width(text: &str, height: f32) -> f32 {
 pub fn strokes(text: &str, x: f32, y: f32, height: f32) -> Vec<Vec<(f32, f32)>> {
     let k = height / 12.0;
     let mut out = Vec::new();
-    let chars: Vec<(char, bool)> = text
-        .chars()
-        .flat_map(|ch| {
+    let chars: Vec<(char, bool, bool)> = close(text)
+        .flat_map(|(ch, close)| {
             let lower = ch.is_lowercase();
-            ch.to_uppercase().map(move |u| (u, lower)).collect::<Vec<_>>()
+            ch.to_uppercase().map(move |u| (u, lower, close)).collect::<Vec<_>>()
         })
         .collect();
     let mut along = 0.0;
-    for (ch, lower) in chars {
-        let x0 = x + (along - if raised(ch) { RAISED_IN } else { 0.0 }) * k;
-        along += if raised(ch) { RAISED } else { ADVANCE };
+    for (ch, lower, close) in chars {
+        let x0 = x + (along - if close { RAISED_IN } else { 0.0 }) * k;
+        along += if close { RAISED } else { ADVANCE };
         // A tone over a vowel's own mark (Ấ, Ằ, Ể) goes over that mark, a mark's height higher; the dot below stays below.
         let (c, toned, raise): (char, Glyph, i8) = match tone(ch) {
             Some((v, t)) => (v, t, if matches!(v, 'Ă' | 'Â' | 'Ê' | 'Ô') && t != DOT_BELOW { 3 } else { 0 }),
@@ -432,6 +454,9 @@ mod tests {
         }
         assert!(width("7¹¹⁻⁷⁄¹⁶", 12.0) < 0.75 * width("711-7/16", 12.0));
         assert_eq!(width("3050", 12.0), 41.0);
+        // A unit's power is no size: its area reads as it always did.
+        assert_eq!(width("m²", 12.0), 19.0);
+        assert_eq!(strokes("m²", 0.0, 0.0, 12.0).last().unwrap()[0].0, 11.0 + f32::from(glyph('²')[0][0].0));
     }
 
     #[test]
