@@ -182,6 +182,24 @@ fn over_the_cut_a_plan_shows_doors_windows_casework_and_generic_models_alone() {
     assert!(lines_of(&d, cabinet).is_empty() && lines_of(&d, window).is_empty());
 }
 
+/// Its top is the level above unless it says otherwise, and what stands on that level's floor is that storey's, not this one's.
+#[test]
+fn a_plan_leaves_out_what_stands_on_the_floor_above() {
+    let mut s = Session::new();
+    let high = id(&run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0]], "height": 6000})));
+    let form = json!([{"profile": [[-300, -300], [300, -300], [300, 300], [-300, 300]], "to": 600}]);
+    run(&mut s, "family", json!({"name": "Cabinet", "category": "casework", "types": {"A": {}}, "forms": form}));
+    let above = id(&run(&mut s, "component", json!({"family": "Cabinet", "at": [1000, 2000], "level": L2})));
+    let hung = id(&run(&mut s, "component", json!({"family": "Cabinet", "at": [3000, 2000], "level": L2, "offset": -700})));
+    let storey = s.model.elevation(L2);
+    let window = id(&run(&mut s, "window", json!({"wall": high, "offset": 3000, "sill": storey})));
+    let d = plan(&s, L1);
+    assert!(lines_of(&d, above).is_empty(), "a cabinet on Level 2's floor");
+    assert!(lines_of(&d, window).is_empty(), "a window that starts at Level 2");
+    assert!(!lines_of(&d, hung).is_empty(), "one hung under Level 2");
+    assert!(!lines_of(&plan(&s, L2), above).is_empty(), "Level 2's own plan shows its cabinet");
+}
+
 #[test]
 fn a_roof_below_is_seen_from_the_plan_over_it() {
     let mut s = Session::new();
