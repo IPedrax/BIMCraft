@@ -3,11 +3,11 @@
 msgid ""
 msgstr "Project-Id-Version: BIMCraft\\nLanguage: uk\\nMIME-Version: 1.0\\nContent-Type: text/plain; charset=UTF-8\\nContent-Transfer-Encoding: 8bit\\n\n"
 
-#: crates/core/src/sheet.rs:1927
+#: crates/core/src/sheet.rs:1920
 msgid "AS INDICATED"
 msgstr "ЯК ПОКАЗАНО"
 
-#: crates/core/src/schedule.rs:1465
+#: crates/core/src/schedule.rs:1403
 msgid "Age"
 msgstr "Вік"
 
@@ -15,24 +15,19 @@ msgstr "Вік"
 msgid "Air Terminal"
 msgstr "Повітряний термінал"
 
-#: crates/core/src/routing/starters.rs:641
-#: crates/core/src/schedule.rs:907
-msgid "Angle"
-msgstr ""
-
 #: crates/core/src/family/title_block.rs:174
-#: crates/core/src/model.rs:3957
-#: crates/core/src/schedule.rs:1652
+#: crates/core/src/model.rs:3866
+#: crates/core/src/schedule.rs:1590
 msgid "Approved By"
 msgstr "Затвердив"
 
-#: crates/core/src/schedule.rs:887
-#: crates/core/src/schedule.rs:971
+#: crates/core/src/schedule.rs:886
+#: crates/core/src/schedule.rs:949
 #: crates/core/src/takeoff.rs:322
 msgid "Area"
 msgstr "Площа"
 
-#: crates/core/src/family.rs:5039
+#: crates/core/src/family.rs:5015
 msgid "Arm Width"
 msgstr "Ширина підлокітника"
 
@@ -40,15 +35,15 @@ msgstr "Ширина підлокітника"
 msgid "Aspect"
 msgstr "Експозиція"
 
-#: crates/core/src/model.rs:7927
+#: crates/core/src/model.rs:7785
 msgid "Bark"
 msgstr "Кора"
 
-#: crates/core/src/family.rs:5083
+#: crates/core/src/family.rs:5059
 msgid "Base Cabinet"
 msgstr "Нижня шафа"
 
-#: crates/core/src/family.rs:5137
+#: crates/core/src/family.rs:5113
 msgid "Bathtub"
 msgstr "Ванна"
 
@@ -56,35 +51,19 @@ msgstr "Ванна"
 msgid "Beam"
 msgstr "Балка"
 
-#: crates/core/src/family.rs:5024
+#: crates/core/src/family.rs:5000
 msgid "Bed"
 msgstr "Ліжко"
 
-#: crates/core/src/schedule.rs:1488
+#: crates/core/src/schedule.rs:1426
 msgid "Bloom Months"
 msgstr "Місяці цвітіння"
 
-#: crates/core/src/schedule.rs:1460
+#: crates/core/src/schedule.rs:1398
 msgid "Botanical Name"
 msgstr "Ботанічна назва"
 
-#: crates/core/src/routing/starters.rs:706
-#: crates/core/src/routing/starters.rs:753
-msgid "Branch Depth"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:656
-#: crates/core/src/routing/starters.rs:688
-#: crates/core/src/routing/starters.rs:795
-msgid "Branch Diameter"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:706
-#: crates/core/src/routing/starters.rs:753
-msgid "Branch Width"
-msgstr ""
-
-#: crates/core/src/model.rs:7908
+#: crates/core/src/model.rs:7766
 msgid "Brick"
 msgstr "Цегла"
 
@@ -96,59 +75,15 @@ msgstr "Цегла 225 x 75"
 msgid "Butt"
 msgstr "Плоский"
 
-#: crates/core/src/routing/starters.rs:779
-#: crates/core/src/routing/starters.rs:949
-msgid "Cable Tray Coupler"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:772
-#: crates/core/src/routing/starters.rs:947
-msgid "Cable Tray Cross"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:780
-#: crates/core/src/routing/starters.rs:950
-msgid "Cable Tray End Cap"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:765
-#: crates/core/src/routing/starters.rs:945
-msgid "Cable Tray Horizontal Bend"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:774
-#: crates/core/src/routing/starters.rs:948
-msgid "Cable Tray Reducer"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:771
-#: crates/core/src/routing/starters.rs:946
-msgid "Cable Tray Tee"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:766
-#: crates/core/src/routing/starters.rs:945
-msgid "Cable Tray Vertical Inside Bend"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:767
-#: crates/core/src/routing/starters.rs:945
-msgid "Cable Tray Vertical Outside Bend"
-msgstr ""
-
-#: crates/core/src/commands.rs:11082
+#: crates/core/src/commands.rs:10355
 msgid "Camera"
 msgstr "Камера"
 
-#: crates/core/src/schedule.rs:909
-msgid "Carrier"
-msgstr ""
-
-#: crates/core/src/family.rs:5328
+#: crates/core/src/family.rs:5303
 msgid "Casement Window"
 msgstr "Стулкове вікно"
 
-#: crates/core/src/schedule.rs:962
+#: crates/core/src/schedule.rs:940
 #: crates/core/src/takeoff.rs:317
 msgid "Category"
 msgstr "Категорія"
@@ -157,7 +92,7 @@ msgstr "Категорія"
 msgid "Ceiling Luminaire"
 msgstr "Стельовий світильник"
 
-#: crates/core/src/render.rs:7247
+#: crates/core/src/render.rs:6959
 msgid "Ceiling Plan"
 msgstr "План стелі"
 
@@ -165,19 +100,15 @@ msgstr "План стелі"
 msgid "Centre"
 msgstr "Центр"
 
-#: crates/core/src/schedule.rs:895
-msgid "Centre Line Length"
-msgstr ""
-
 #: crates/core/src/lines.rs:276
 msgid "Centre Lines"
 msgstr "Осьові лінії"
 
-#: crates/core/src/model.rs:7916
+#: crates/core/src/model.rs:7774
 msgid "Ceramic tile"
 msgstr "Керамічна плитка"
 
-#: crates/core/src/family.rs:5009
+#: crates/core/src/family.rs:4985
 msgid "Chair"
 msgstr "Стілець"
 
@@ -191,76 +122,46 @@ msgstr "Класифікація"
 msgid "Column"
 msgstr "Колона"
 
-#: crates/core/src/schedule.rs:1461
+#: crates/core/src/schedule.rs:1399
 msgid "Common Name"
 msgstr "Поширена назва"
 
-#: crates/core/src/phasing.rs:135
+#: crates/core/src/phasing.rs:133
 msgid "Comparative"
 msgstr "Порівняльний"
 
-#: crates/core/src/family.rs:4948
+#: crates/core/src/family.rs:4924
 msgid "Concrete"
 msgstr "Бетон"
 
-#: crates/core/src/model.rs:7910
+#: crates/core/src/model.rs:7768
 msgid "Concrete block"
 msgstr "Бетонний блок"
-
-#: crates/core/src/routing/starters.rs:803
-#: crates/core/src/routing/starters.rs:959
-msgid "Conduit Cap"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:802
-#: crates/core/src/routing/starters.rs:958
-msgid "Conduit Coupling"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:797
-#: crates/core/src/routing/starters.rs:956
-msgid "Conduit Cross"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:794
-#: crates/core/src/routing/starters.rs:954
-msgid "Conduit Elbow"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:799
-#: crates/core/src/routing/starters.rs:957
-msgid "Conduit Reducer"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:796
-#: crates/core/src/routing/starters.rs:955
-msgid "Conduit Tee"
-msgstr ""
 
 #: crates/core/src/panel_schedule.rs:380
 #: crates/core/src/panel_schedule.rs:391
 msgid "Connected Load (VA)"
 msgstr "Підключене навантаження (ВА)"
 
-#: crates/core/src/model.rs:7924
+#: crates/core/src/model.rs:7782
 msgid "Copper"
 msgstr "Мідь"
 
-#: crates/core/src/commands.rs:4297
+#: crates/core/src/commands.rs:3892
 msgid "Copy"
 msgstr "Копіювати"
 
-#: crates/core/src/commands.rs:4306
+#: crates/core/src/commands.rs:3901
 msgid "Copy to Clipboard"
 msgstr "Копіювати в буфер обміну"
 
-#: crates/core/src/schedule.rs:924
+#: crates/core/src/schedule.rs:902
 msgid "Count"
 msgstr "Кількість"
 
 #: crates/core/src/family/title_block.rs:173
-#: crates/core/src/model.rs:3956
-#: crates/core/src/schedule.rs:1651
+#: crates/core/src/model.rs:3865
+#: crates/core/src/schedule.rs:1589
 msgid "Created By"
 msgstr "Розробив"
 
@@ -268,11 +169,11 @@ msgstr "Розробив"
 msgid "Crosshatch"
 msgstr "Перехресне штрихування"
 
-#: crates/core/src/schedule.rs:1161
+#: crates/core/src/schedule.rs:1132
 msgid "Curb Length"
 msgstr "Довжина бордюру"
 
-#: crates/core/src/schedule.rs:941
+#: crates/core/src/schedule.rs:919
 msgid "Cut"
 msgstr "Виїмка"
 
@@ -280,12 +181,12 @@ msgstr "Виїмка"
 msgid "Cut and Fill"
 msgstr "Виїмка й насип"
 
-#: crates/core/src/commands.rs:4316
+#: crates/core/src/commands.rs:3911
 msgid "Cut to Clipboard"
 msgstr "Вирізати в буфер обміну"
 
-#: crates/core/src/render.rs:9276
-#: crates/core/src/render.rs:9792
+#: crates/core/src/render.rs:8978
+#: crates/core/src/render.rs:9494
 msgid "DN"
 msgstr "ВНИЗ"
 
@@ -301,13 +202,13 @@ msgstr "Штрих-крапка"
 msgid "Data Outlet"
 msgstr "Інформаційна розетка"
 
-#: crates/core/src/schedule.rs:1493
+#: crates/core/src/schedule.rs:1431
 msgid "Database Source"
 msgstr "Джерело бази даних"
 
 #: crates/core/src/family/title_block.rs:176
-#: crates/core/src/model.rs:3959
-#: crates/core/src/schedule.rs:1654
+#: crates/core/src/model.rs:3868
+#: crates/core/src/schedule.rs:1592
 msgid "Date"
 msgstr "Дата"
 
@@ -316,34 +217,29 @@ msgstr "Дата"
 msgid "Demand Factor"
 msgstr "Коефіцієнт попиту"
 
-#: crates/core/src/schedule.rs:1497
+#: crates/core/src/schedule.rs:1435
 msgid "Density"
 msgstr "Щільність"
 
-#: crates/core/src/commands.rs:26061
+#: crates/core/src/commands.rs:24405
 msgid "Dependent"
 msgstr "Залежний"
 
-#: crates/core/src/family.rs:4946
+#: crates/core/src/family.rs:4922
 msgid "Depth"
 msgstr "Глибина"
-
-#: crates/core/src/routing/starters.rs:707
-#: crates/core/src/routing/starters.rs:775
-msgid "Depth 2"
-msgstr ""
 
 #: crates/core/src/panel_schedule.rs:267
 #: crates/core/src/panel_schedule.rs:276
 msgid "Description"
 msgstr "Опис"
 
-#: crates/core/src/family.rs:5055
+#: crates/core/src/family.rs:5031
 msgid "Desk"
 msgstr "Письмовий стіл"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:25755
+#: crates/core/src/commands.rs:24198
 msgid "Detail"
 msgstr "Деталь"
 
@@ -363,11 +259,6 @@ msgstr "Діагональ вгору"
 msgid "Diameter"
 msgstr "Діаметр"
 
-#: crates/core/src/routing/starters.rs:688
-#: crates/core/src/routing/starters.rs:732
-msgid "Diameter 2"
-msgstr ""
-
 #: crates/core/src/lines.rs:169
 msgid "Diamond"
 msgstr "Ромбоподібний"
@@ -380,11 +271,6 @@ msgstr "Розподільний щит"
 msgid "Distribution System"
 msgstr "Система розподілу"
 
-#: crates/core/src/commands.rs:21368
-#: crates/core/src/table.rs:1079
-msgid "Door"
-msgstr ""
-
 #: crates/core/src/schedule.rs:788
 msgid "Door Schedule"
 msgstr "Відомість дверей"
@@ -393,27 +279,23 @@ msgstr "Відомість дверей"
 msgid "Dot"
 msgstr "Крапка"
 
-#: crates/core/src/family.rs:5235
+#: crates/core/src/family.rs:5210
 msgid "Double Door"
 msgstr "Двостулкові двері"
 
-#: crates/core/src/model.rs:6372
+#: crates/core/src/model.rs:6250
 msgid "Double Sliding"
 msgstr "Подвійне розсувне"
 
-#: crates/core/src/model.rs:6370
+#: crates/core/src/model.rs:6248
 msgid "Double Swing"
 msgstr "Подвійне навісне"
-
-#: crates/core/src/commands.rs:25822
-msgid "Drafting"
-msgstr ""
 
 #: crates/core/src/fixtures.rs:423
 msgid "Earthing Electrode"
 msgstr "Заземлювальний електрод"
 
-#: crates/core/src/model.rs:3890
+#: crates/core/src/model.rs:3799
 msgid "East"
 msgstr "Схід"
 
@@ -421,21 +303,21 @@ msgstr "Схід"
 msgid "Elbow 90"
 msgstr "Відвід 90°"
 
-#: crates/core/src/graphics.rs:1290
+#: crates/core/src/graphics.rs:1264
 msgid "Electrical Ceiling"
 msgstr "Електрика: стеля"
 
-#: crates/core/src/graphics.rs:1289
+#: crates/core/src/graphics.rs:1263
 msgid "Electrical Lighting"
 msgstr "Електрика: освітлення"
 
-#: crates/core/src/graphics.rs:1288
+#: crates/core/src/graphics.rs:1262
 msgid "Electrical Power"
 msgstr "Електрика: живлення"
 
-#: crates/core/src/commands.rs:25475
-#: crates/core/src/commands.rs:25503
-#: crates/core/src/commands.rs:33092
+#: crates/core/src/commands.rs:24037
+#: crates/core/src/commands.rs:24065
+#: crates/core/src/commands.rs:30976
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Фасад"
@@ -449,28 +331,27 @@ msgstr "Розрахунковий струм (А)"
 msgid "Estimated Demand (VA)"
 msgstr "Розрахункове навантаження (ВА)"
 
-#: crates/core/src/phasing.rs:119
+#: crates/core/src/phasing.rs:117
 msgid "Existing"
 msgstr "Існуючий"
 
-#: crates/core/src/family.rs:4948
+#: crates/core/src/family.rs:4924
 msgid "Fabric"
 msgstr "Тканина"
 
-#: crates/core/src/schedule.rs:885
-#: crates/core/src/table.rs:1161
+#: crates/core/src/schedule.rs:884
 msgid "Family"
 msgstr "Сімейство"
 
-#: crates/core/src/schedule.rs:942
+#: crates/core/src/schedule.rs:920
 msgid "Fill"
 msgstr "Насип"
 
-#: crates/core/src/model.rs:6374
+#: crates/core/src/model.rs:6252
 msgid "Fixed"
 msgstr "Нерухоме"
 
-#: crates/core/src/family.rs:5303
+#: crates/core/src/family.rs:5278
 msgid "Fixed Window"
 msgstr "Нерухоме вікно"
 
@@ -486,19 +367,19 @@ msgstr "Підлоговий трап"
 msgid "Floor Schedule"
 msgstr "Відомість підлог"
 
-#: crates/core/src/schedule.rs:1487
+#: crates/core/src/schedule.rs:1425
 msgid "Flower Colour"
 msgstr "Колір квітів"
 
-#: crates/core/src/model.rs:6373
+#: crates/core/src/model.rs:6251
 msgid "Folding"
 msgstr "Складне"
 
-#: crates/core/src/model.rs:7926
+#: crates/core/src/model.rs:7784
 msgid "Foliage"
 msgstr "Листя"
 
-#: crates/core/src/schedule.rs:1486
+#: crates/core/src/schedule.rs:1424
 msgid "Foliage Colour"
 msgstr "Колір листя"
 
@@ -506,23 +387,23 @@ msgstr "Колір листя"
 msgid "Footing"
 msgstr "Фундамент"
 
-#: crates/core/src/schedule.rs:945
+#: crates/core/src/schedule.rs:923
 msgid "Formwork Area"
 msgstr "Площа опалубки"
 
-#: crates/core/src/family.rs:5175
+#: crates/core/src/family.rs:5150
 msgid "Frame Depth"
 msgstr "Глибина рами"
 
-#: crates/core/src/family.rs:5177
+#: crates/core/src/family.rs:5152
 msgid "Frame Material"
 msgstr "Матеріал рами"
 
-#: crates/core/src/family.rs:5175
+#: crates/core/src/family.rs:5150
 msgid "Frame Width"
 msgstr "Ширина рами"
 
-#: crates/core/src/schedule.rs:1601
+#: crates/core/src/schedule.rs:1539
 msgid "Framing Type"
 msgstr "Тип каркаса"
 
@@ -534,35 +415,24 @@ msgstr "Функція"
 msgid "Gate Valve"
 msgstr "Засувка"
 
-#: crates/core/src/family.rs:5177
-#: crates/core/src/model.rs:6009
-#: crates/core/src/view3d.rs:3876
+#: crates/core/src/family.rs:5152
+#: crates/core/src/model.rs:5894
+#: crates/core/src/view3d.rs:3328
 msgid "Glass"
 msgstr "Скло"
 
-#: crates/core/src/schedule.rs:1616
+#: crates/core/src/schedule.rs:1554
 msgid "Grade"
 msgstr "Сорт"
 
-#: crates/core/src/commands.rs:21238
-#: crates/core/src/commands.rs:21263
-#: crates/core/src/commands.rs:21266
-#: crates/core/src/table.rs:500
-msgid "Graphic"
-msgstr ""
-
-#: crates/core/src/commands.rs:21369
-msgid "Graphic Schedule"
-msgstr ""
-
 #: crates/core/src/fills.rs:404
-#: crates/core/src/model.rs:7950
-#: crates/core/src/model.rs:8083
+#: crates/core/src/model.rs:7808
+#: crates/core/src/model.rs:7937
 msgid "Grass"
 msgstr "Трава"
 
-#: crates/core/src/model.rs:7952
-#: crates/core/src/model.rs:8084
+#: crates/core/src/model.rs:7810
+#: crates/core/src/model.rs:7938
 msgid "Gravel"
 msgstr "Гравій"
 
@@ -615,18 +485,18 @@ msgstr "Сітка - ISO 128"
 msgid "Grid - ISO Dash Dot"
 msgstr "Сітка - ISO штрих-крапка"
 
-#: crates/core/src/schedule.rs:1580
+#: crates/core/src/schedule.rs:1518
 msgid "Gross Floor Area"
 msgstr "Загальна площа підлоги"
 
-#: crates/core/src/schedule.rs:1476
+#: crates/core/src/schedule.rs:1414
 msgid "Growth Rate"
 msgstr "Швидкість росту"
 
-#: crates/core/src/model.rs:7915
-#: crates/core/src/model.rs:8044
-#: crates/core/src/model.rs:8046
-#: crates/core/src/model.rs:8057
+#: crates/core/src/model.rs:7773
+#: crates/core/src/model.rs:7900
+#: crates/core/src/model.rs:7902
+#: crates/core/src/model.rs:7913
 msgid "Gypsum board"
 msgstr "Гіпсокартон"
 
@@ -634,7 +504,7 @@ msgstr "Гіпсокартон"
 msgid "HDR"
 msgstr "ПЕРЕМ."
 
-#: crates/core/src/schedule.rs:1471
+#: crates/core/src/schedule.rs:1409
 msgid "Habit"
 msgstr "Форма росту"
 
@@ -642,20 +512,19 @@ msgstr "Форма росту"
 msgid "Hairline"
 msgstr "Надтонка"
 
-#: crates/core/src/schedule.rs:1481
+#: crates/core/src/schedule.rs:1419
 msgid "Hardiness Zones"
 msgstr "Зони морозостійкості"
 
-#: crates/core/src/family.rs:5017
+#: crates/core/src/family.rs:4993
 msgid "Headboard Height"
 msgstr "Висота узголівʼя"
 
-#: crates/core/src/schedule.rs:1620
+#: crates/core/src/schedule.rs:1558
 msgid "Header Length"
 msgstr "Довжина перемички"
 
-#: crates/core/src/family.rs:413
-#: crates/core/src/table.rs:1163
+#: crates/core/src/family.rs:406
 msgid "Height"
 msgstr "Висота"
 
@@ -671,18 +540,18 @@ msgstr "Приховані лінії"
 msgid "Horizontal"
 msgstr "Горизонтальна"
 
-#: crates/core/src/schedule.rs:1303
-#: crates/core/src/schedule.rs:1599
-#: crates/core/src/schedule.rs:1627
+#: crates/core/src/schedule.rs:1274
+#: crates/core/src/schedule.rs:1537
+#: crates/core/src/schedule.rs:1565
 msgid "Host"
 msgstr "Основа"
 
-#: crates/core/src/schedule.rs:1306
+#: crates/core/src/schedule.rs:1277
 msgid "Host Mark"
 msgstr "Марка основи"
 
-#: crates/core/src/schedule.rs:1600
-#: crates/core/src/schedule.rs:1628
+#: crates/core/src/schedule.rs:1538
+#: crates/core/src/schedule.rs:1566
 msgid "Host Type"
 msgstr "Тип основи"
 
@@ -698,7 +567,7 @@ msgstr "Ізоляція"
 msgid "Internal"
 msgstr "Внутрішній"
 
-#: crates/core/src/schedule.rs:1492
+#: crates/core/src/schedule.rs:1430
 msgid "Invasive In"
 msgstr "Інвазивна в"
 
@@ -706,8 +575,8 @@ msgstr "Інвазивна в"
 msgid "JOISTS"
 msgstr "БАЛКИ"
 
-#: crates/core/src/schedule.rs:1607
-#: crates/core/src/schedule.rs:1635
+#: crates/core/src/schedule.rs:1545
+#: crates/core/src/schedule.rs:1573
 msgid "Key"
 msgstr "Ключ"
 
@@ -715,28 +584,28 @@ msgstr "Ключ"
 msgid "Kitchen Sink"
 msgstr "Кухонна мийка"
 
-#: crates/core/src/family.rs:5177
+#: crates/core/src/family.rs:5152
 msgid "Leaf Material"
 msgstr "Матеріал полотна"
 
-#: crates/core/src/schedule.rs:1472
+#: crates/core/src/schedule.rs:1410
 msgid "Leaf Retention"
 msgstr "Збереження листя"
 
-#: crates/core/src/family.rs:5175
+#: crates/core/src/family.rs:5150
 msgid "Leaf Thickness"
 msgstr "Товщина полотна"
 
-#: crates/core/src/family.rs:4947
+#: crates/core/src/family.rs:4923
 msgid "Leg Width"
 msgstr "Ширина ніжки"
 
-#: crates/core/src/family.rs:4946
+#: crates/core/src/family.rs:4922
 msgid "Length"
 msgstr "Довжина"
 
-#: crates/core/src/commands.rs:14246
-#: crates/core/src/model.rs:8243
+#: crates/core/src/commands.rs:13506
+#: crates/core/src/model.rs:8089
 #: crates/core/src/takeoff.rs:314
 msgid "Level"
 msgstr "Рівень"
@@ -745,12 +614,12 @@ msgstr "Рівень"
 msgid "Level Schedule"
 msgstr "Відомість рівнів"
 
-#: crates/core/src/schedule.rs:1483
+#: crates/core/src/schedule.rs:1421
 msgid "Light"
 msgstr "Освітлення"
 
-#: crates/core/src/sheet.rs:376
-#: crates/core/src/sheet.rs:389
+#: crates/core/src/sheet.rs:369
+#: crates/core/src/sheet.rs:382
 msgid "Line"
 msgstr "Лінія"
 
@@ -774,7 +643,7 @@ msgstr "Розташування"
 msgid "Long Dash"
 msgstr "Довгий штрих"
 
-#: crates/core/src/model.rs:7972
+#: crates/core/src/model.rs:7830
 msgid "MDF"
 msgstr "МДФ"
 
@@ -782,20 +651,16 @@ msgstr "МДФ"
 msgid "MEMBERS"
 msgstr "ЕЛЕМЕНТИ"
 
-#: crates/core/src/routing/starters.rs:702
-msgid "Main Diameter"
-msgstr ""
-
 #: crates/core/src/panel_schedule.rs:368
 msgid "Mains"
 msgstr "Ввід"
 
-#: crates/core/src/model.rs:7983
+#: crates/core/src/model.rs:7841
 msgid "Marble"
 msgstr "Мармур"
 
-#: crates/core/src/model.rs:2980
-#: crates/core/src/schedule.rs:1618
+#: crates/core/src/model.rs:2907
+#: crates/core/src/schedule.rs:1556
 msgid "Mark"
 msgstr "Марка"
 
@@ -803,8 +668,8 @@ msgstr "Марка"
 msgid "Masking"
 msgstr "Маскування"
 
-#: crates/core/src/commands.rs:18273
-#: crates/core/src/schedule.rs:1634
+#: crates/core/src/commands.rs:17333
+#: crates/core/src/schedule.rs:1572
 msgid "Mass"
 msgstr "Маса"
 
@@ -812,16 +677,16 @@ msgstr "Маса"
 msgid "Mass (kg)"
 msgstr "Маса (кг)"
 
-#: crates/core/src/schedule.rs:973
+#: crates/core/src/schedule.rs:951
 #: crates/core/src/takeoff.rs:319
 msgid "Material"
 msgstr "Матеріал"
 
-#: crates/core/src/schedule.rs:933
+#: crates/core/src/schedule.rs:911
 msgid "Material Density"
 msgstr "Щільність матеріалу"
 
-#: crates/core/src/schedule.rs:934
+#: crates/core/src/schedule.rs:912
 msgid "Material Grade"
 msgstr "Марка матеріалу"
 
@@ -833,11 +698,11 @@ msgstr "Відомість матеріалів"
 msgid "Materials Summary"
 msgstr "Зведення матеріалів"
 
-#: crates/core/src/schedule.rs:1473
+#: crates/core/src/schedule.rs:1411
 msgid "Mature Height"
 msgstr "Висота дорослої рослини"
 
-#: crates/core/src/schedule.rs:1474
+#: crates/core/src/schedule.rs:1412
 msgid "Mature Spread"
 msgstr "Ширина крони дорослої рослини"
 
@@ -849,28 +714,24 @@ msgstr "Середні лінії"
 msgid "Membrane"
 msgstr "Мембрана"
 
-#: crates/core/src/commands.rs:7517
-#: crates/core/src/commands.rs:30823
+#: crates/core/src/commands.rs:6911
+#: crates/core/src/commands.rs:28883
 #: crates/core/src/curtain.rs:319
-#: crates/core/src/family.rs:5177
-#: crates/core/src/model.rs:10639
+#: crates/core/src/family.rs:5152
+#: crates/core/src/model.rs:10466
 #: crates/core/src/quantities.rs:112
 msgid "Metal"
 msgstr "Метал"
 
-#: crates/core/src/schedule.rs:1482
+#: crates/core/src/schedule.rs:1420
 msgid "Minimum Temperature"
 msgstr "Мінімальна температура"
 
-#: crates/core/src/commands.rs:4236
+#: crates/core/src/commands.rs:3874
 msgid "Modify Fascia"
 msgstr "Змінити лобову дошку"
 
-#: crates/core/src/commands.rs:4278
-msgid "Modify Gutter"
-msgstr "Змінити ринву"
-
-#: crates/core/src/commands.rs:4170
+#: crates/core/src/commands.rs:3808
 msgid "Modify Returns"
 msgstr "Змінити повернення"
 
@@ -878,50 +739,40 @@ msgstr "Змінити повернення"
 msgid "Mounting Height"
 msgstr "Висота монтажу"
 
-#: crates/core/src/render.rs:6824
+#: crates/core/src/render.rs:6580
 msgid "NOT ENCLOSED"
 msgstr "НЕ ОГОРОДЖЕНО"
 
-#: crates/core/src/model.rs:2981
+#: crates/core/src/model.rs:2908
 msgid "Name"
 msgstr "Назва"
 
-#: crates/core/src/schedule.rs:1490
+#: crates/core/src/schedule.rs:1428
 msgid "Native Regions"
 msgstr "Природні регіони"
 
-#: crates/core/src/schedule.rs:943
+#: crates/core/src/schedule.rs:921
 msgid "Net Cut/Fill"
 msgstr "Баланс виїмки й насипу"
 
-#: crates/core/src/phasing.rs:119
+#: crates/core/src/phasing.rs:117
 msgid "New Construction"
 msgstr "Нове будівництво"
 
-#: crates/core/src/schedule.rs:3209
-#: crates/core/src/table.rs:1049
+#: crates/core/src/schedule.rs:3094
 msgid "No"
 msgstr "Ні"
 
-#: crates/core/src/sheet.rs:377
-#: crates/core/src/sheet.rs:390
+#: crates/core/src/sheet.rs:370
+#: crates/core/src/sheet.rs:383
 msgid "No Clip"
 msgstr "Без відсікання"
 
-#: crates/core/src/model.rs:4004
+#: crates/core/src/model.rs:3913
 msgid "No Title Block"
 msgstr "Без блоку заголовка"
 
-#: crates/core/src/routing/starters.rs:656
-msgid "Nominal Diameter"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:656
-#: crates/core/src/routing/starters.rs:800
-msgid "Nominal Diameter 2"
-msgstr ""
-
-#: crates/core/src/model.rs:3888
+#: crates/core/src/model.rs:3797
 msgid "North"
 msgstr "Північ"
 
@@ -929,7 +780,7 @@ msgstr "Північ"
 msgid "Note"
 msgstr "Примітка"
 
-#: crates/core/src/schedule.rs:998
+#: crates/core/src/schedule.rs:976
 msgid "Number"
 msgstr "Номер"
 
@@ -937,30 +788,29 @@ msgstr "Номер"
 msgid "O.C."
 msgstr "КРОК"
 
-#: crates/core/src/model.rs:7971
-#: crates/core/src/model.rs:8055
+#: crates/core/src/model.rs:7829
+#: crates/core/src/model.rs:7911
 msgid "OSB"
 msgstr "OSB"
 
-#: crates/core/src/schedule.rs:918
+#: crates/core/src/schedule.rs:896
 msgid "Offset"
 msgstr "Зміщення"
 
-#: crates/core/src/schedule.rs:1619
+#: crates/core/src/schedule.rs:1557
 msgid "Opening"
 msgstr "Отвір"
 
-#: crates/core/src/family.rs:417
-#: crates/core/src/schedule.rs:889
+#: crates/core/src/family.rs:410
+#: crates/core/src/schedule.rs:888
 msgid "Opening Area"
 msgstr "Площа отвору"
 
-#: crates/core/src/schedule.rs:888
+#: crates/core/src/schedule.rs:887
 msgid "Openings Area"
 msgstr "Площа отворів"
 
-#: crates/core/src/schedule.rs:920
-#: crates/core/src/table.rs:1165
+#: crates/core/src/schedule.rs:898
 msgid "Operation"
 msgstr "Операція"
 
@@ -973,8 +823,6 @@ msgid "Overhead Lines"
 msgstr "Повітряні лінії"
 
 #: crates/core/src/fixtures.rs:217
-#: crates/core/src/routing/starters.rs:650
-#: crates/core/src/routing/starters.rs:787
 msgid "PVC"
 msgstr "ПВХ"
 
@@ -982,11 +830,7 @@ msgstr "ПВХ"
 msgid "Panel"
 msgstr "Панель"
 
-#: crates/core/src/schedule.rs:905
-msgid "Part"
-msgstr ""
-
-#: crates/core/src/commands.rs:4324
+#: crates/core/src/commands.rs:3919
 msgid "Paste"
 msgstr "Вставити"
 
@@ -998,17 +842,17 @@ msgstr "Комутаційна панель"
 msgid "Path"
 msgstr "Доріжка"
 
-#: crates/core/src/schedule.rs:1160
+#: crates/core/src/schedule.rs:1131
 msgid "Path Length"
 msgstr "Довжина доріжки"
 
-#: crates/core/src/model.rs:7961
-#: crates/core/src/model.rs:8075
+#: crates/core/src/model.rs:7819
+#: crates/core/src/model.rs:7929
 msgid "Paving"
 msgstr "Мостіння"
 
-#: crates/core/src/schedule.rs:993
-#: crates/core/src/schedule.rs:1002
+#: crates/core/src/schedule.rs:971
+#: crates/core/src/schedule.rs:980
 msgid "Perimeter"
 msgstr "Периметр"
 
@@ -1020,79 +864,27 @@ msgstr "Стадія"
 msgid "Phases"
 msgstr "Стадії"
 
-#: crates/core/src/framing.rs:1593
-#: crates/core/src/model.rs:7970
-#: crates/core/src/model.rs:8036
-#: crates/core/src/model.rs:8045
-#: crates/core/src/model.rs:8056
+#: crates/core/src/framing.rs:1541
+#: crates/core/src/model.rs:7828
+#: crates/core/src/model.rs:7894
+#: crates/core/src/model.rs:7901
+#: crates/core/src/model.rs:7912
 msgid "Pine"
 msgstr "Сосна"
 
-#: crates/core/src/routing/starters.rs:671
-#: crates/core/src/routing/starters.rs:923
-msgid "Pipe Cap"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:667
-#: crates/core/src/routing/starters.rs:884
-msgid "Pipe Combination Wye"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:670
-#: crates/core/src/routing/starters.rs:922
-msgid "Pipe Coupling"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:668
-#: crates/core/src/routing/starters.rs:920
-msgid "Pipe Cross"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:661
-#: crates/core/src/routing/starters.rs:918
-msgid "Pipe Elbow"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:669
-#: crates/core/src/routing/starters.rs:921
-msgid "Pipe Reducer"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:673
-#: crates/core/src/routing/starters.rs:924
-msgid "Pipe Saddle Tap"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:666
-#: crates/core/src/routing/starters.rs:883
-msgid "Pipe Sanitary Tee"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:664
-#: crates/core/src/routing/starters.rs:885
-#: crates/core/src/routing/starters.rs:919
-msgid "Pipe Tee"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:665
-#: crates/core/src/routing/starters.rs:882
-#: crates/core/src/routing/starters.rs:919
-msgid "Pipe Wye"
-msgstr ""
-
-#: crates/core/src/schedule.rs:890
+#: crates/core/src/schedule.rs:889
 msgid "Plan Area"
 msgstr "Площа в плані"
 
-#: crates/core/src/schedule.rs:1470
+#: crates/core/src/schedule.rs:1408
 msgid "Plant Family"
 msgstr "Родина рослин"
 
-#: crates/core/src/commands.rs:9651
+#: crates/core/src/commands.rs:8945
 msgid "Plant List"
 msgstr "Відомість рослин"
 
-#: crates/core/src/schedule.rs:1466
+#: crates/core/src/schedule.rs:1404
 msgid "Planted Height"
 msgstr "Висота при посадці"
 
@@ -1100,11 +892,11 @@ msgstr "Висота при посадці"
 msgid "Plaster"
 msgstr "Штукатурка"
 
-#: crates/core/src/schedule.rs:1617
+#: crates/core/src/schedule.rs:1555
 msgid "Plies"
 msgstr "Шари"
 
-#: crates/core/src/schedule.rs:1167
+#: crates/core/src/schedule.rs:1138
 msgid "Points"
 msgstr "Точки"
 
@@ -1113,17 +905,17 @@ msgstr "Точки"
 msgid "Poles"
 msgstr "Полюси"
 
-#: crates/core/src/family.rs:4948
+#: crates/core/src/family.rs:4924
 msgid "Porcelain"
 msgstr "Порцеляна"
 
-#: crates/core/src/schedule.rs:929
+#: crates/core/src/schedule.rs:907
 msgid "Profile"
 msgstr "Профіль"
 
-#: crates/core/src/commands.rs:8101
-#: crates/core/src/commands.rs:8156
-#: crates/core/src/engine.rs:1709
+#: crates/core/src/commands.rs:7435
+#: crates/core/src/commands.rs:7490
+#: crates/core/src/engine.rs:1627
 msgid "Project"
 msgstr "Проєкт"
 
@@ -1131,7 +923,7 @@ msgstr "Проєкт"
 msgid "Project Name"
 msgstr "Назва проєкту"
 
-#: crates/core/src/commands.rs:15870
+#: crates/core/src/commands.rs:15129
 msgid "Property Line"
 msgstr "Межа ділянки"
 
@@ -1139,7 +931,7 @@ msgstr "Межа ділянки"
 msgid "RAFTERS"
 msgstr "КРОКВИ"
 
-#: crates/core/src/render.rs:6824
+#: crates/core/src/render.rs:6580
 msgid "REDUNDANT"
 msgstr "НАДЛИШКОВИЙ"
 
@@ -1147,19 +939,11 @@ msgstr "НАДЛИШКОВИЙ"
 msgid "Rack"
 msgstr "Стійка"
 
-#: crates/core/src/routing/starters.rs:641
-msgid "Radius"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:641
-msgid "Radius Ratio"
-msgstr ""
-
-#: crates/core/src/schedule.rs:947
+#: crates/core/src/schedule.rs:925
 msgid "Rebar Ratio"
 msgstr "Коефіцієнт армування"
 
-#: crates/core/src/schedule.rs:946
+#: crates/core/src/schedule.rs:924
 msgid "Rebar Weight"
 msgstr "Маса арматури"
 
@@ -1167,115 +951,54 @@ msgstr "Маса арматури"
 msgid "Recessed Luminaire"
 msgstr "Вбудований світильник"
 
-#: crates/core/src/routing/starters.rs:735
-#: crates/core/src/routing/starters.rs:941
-msgid "Rectangular Duct Cap"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:734
-#: crates/core/src/routing/starters.rs:940
-msgid "Rectangular Duct Coupling"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:725
-#: crates/core/src/routing/starters.rs:938
-msgid "Rectangular Duct Cross"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:719
-#: crates/core/src/routing/starters.rs:894
-#: crates/core/src/routing/starters.rs:936
-msgid "Rectangular Duct Elbow"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:722
-#: crates/core/src/routing/starters.rs:894
-#: crates/core/src/routing/starters.rs:936
-msgid "Rectangular Duct Square Throat Elbow"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:737
-#: crates/core/src/routing/starters.rs:942
-msgid "Rectangular Duct Tap"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:723
-#: crates/core/src/routing/starters.rs:937
-msgid "Rectangular Duct Tee"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:727
-#: crates/core/src/routing/starters.rs:939
-msgid "Rectangular Duct Transition"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:724
-#: crates/core/src/routing/starters.rs:937
-msgid "Rectangular Duct Wye"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:731
-#: crates/core/src/routing/starters.rs:930
-#: crates/core/src/routing/starters.rs:939
-msgid "Rectangular to Round Transition"
-msgstr ""
-
-#: crates/core/src/commands.rs:4246
+#: crates/core/src/commands.rs:3884
 msgid "Remove Fascia"
 msgstr "Видалити лобову дошку"
 
-#: crates/core/src/commands.rs:4289
-msgid "Remove Gutter"
-msgstr "Видалити ринву"
-
-#: crates/core/src/commands.rs:4205
+#: crates/core/src/commands.rs:3843
 msgid "Remove Wall Sweep"
 msgstr "Видалити профіль стіни"
 
 #: crates/core/src/family/title_block.rs:175
-#: crates/core/src/model.rs:3958
-#: crates/core/src/schedule.rs:1653
+#: crates/core/src/model.rs:3867
+#: crates/core/src/schedule.rs:1591
 msgid "Revision"
 msgstr "Версія"
 
-#: crates/core/src/schedule.rs:1541
+#: crates/core/src/schedule.rs:1479
 msgid "Riser Height"
 msgstr "Висота підсходинки"
 
-#: crates/core/src/schedule.rs:1540
+#: crates/core/src/schedule.rs:1478
 msgid "Risers"
 msgstr "Підсходинки"
 
-#: crates/core/src/schedule.rs:1602
-#: crates/core/src/schedule.rs:1630
+#: crates/core/src/schedule.rs:1540
+#: crates/core/src/schedule.rs:1568
 msgid "Role"
 msgstr "Роль"
 
-#: crates/core/src/model.rs:6376
+#: crates/core/src/model.rs:6254
 msgid "Roller"
 msgstr "Рулонні"
 
-#: crates/core/src/model.rs:7917
+#: crates/core/src/model.rs:7775
 msgid "Roof tiles"
 msgstr "Покрівельна черепиця"
 
-#: crates/core/src/commands.rs:4214
+#: crates/core/src/commands.rs:3852
 msgid "Roof: Fascia"
 msgstr "Дах: лобова дошка"
 
-#: crates/core/src/commands.rs:4254
-msgid "Roof: Gutter"
-msgstr "Дах: ринва"
-
-#: crates/core/src/commands.rs:19713
+#: crates/core/src/commands.rs:18772
 msgid "Room"
 msgstr "Приміщення"
 
-#: crates/core/src/schedule.rs:938
+#: crates/core/src/schedule.rs:916
 msgid "Room Name"
 msgstr "Назва приміщення"
 
-#: crates/core/src/schedule.rs:937
+#: crates/core/src/schedule.rs:915
 msgid "Room Number"
 msgstr "Номер приміщення"
 
@@ -1287,46 +1010,6 @@ msgstr "Відомість приміщень"
 msgid "Round"
 msgstr "Округлий"
 
-#: crates/core/src/routing/starters.rs:701
-#: crates/core/src/routing/starters.rs:932
-msgid "Round Duct Cap"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:700
-#: crates/core/src/routing/starters.rs:931
-msgid "Round Duct Coupling"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:697
-#: crates/core/src/routing/starters.rs:929
-msgid "Round Duct Cross"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:692
-#: crates/core/src/routing/starters.rs:927
-msgid "Round Duct Elbow"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:699
-#: crates/core/src/routing/starters.rs:930
-msgid "Round Duct Reducer"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:703
-#: crates/core/src/routing/starters.rs:933
-msgid "Round Duct Tap"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:695
-#: crates/core/src/routing/starters.rs:928
-msgid "Round Duct Tee"
-msgstr ""
-
-#: crates/core/src/routing/starters.rs:696
-#: crates/core/src/routing/starters.rs:928
-msgid "Round Duct Wye"
-msgstr ""
-
 #: crates/core/src/framing/tags.rs:164
 msgid "STUDS"
 msgstr "СТІЙКИ"
@@ -1336,14 +1019,14 @@ msgid "Sand"
 msgstr "Пісок"
 
 #: crates/core/src/family/title_block.rs:172
-#: crates/core/src/model.rs:3955
-#: crates/core/src/schedule.rs:1650
+#: crates/core/src/model.rs:3864
+#: crates/core/src/schedule.rs:1588
 msgid "Scale"
 msgstr "Масштаб"
 
 #: crates/core/src/family/title_block.rs:177
-#: crates/core/src/model.rs:3960
-#: crates/core/src/schedule.rs:1655
+#: crates/core/src/model.rs:3869
+#: crates/core/src/schedule.rs:1593
 msgid "Scale Override"
 msgstr "Перевизначений масштаб"
 
@@ -1351,46 +1034,46 @@ msgstr "Перевизначений масштаб"
 msgid "Scope Box"
 msgstr "Обмежувальна рамка"
 
-#: crates/core/src/model.rs:7913
+#: crates/core/src/model.rs:7771
 msgid "Screed"
 msgstr "Стяжка"
 
-#: crates/core/src/family.rs:4947
+#: crates/core/src/family.rs:4923
 msgid "Seat Height"
 msgstr "Висота сидіння"
 
-#: crates/core/src/commands.rs:25363
-#: crates/core/src/commands.rs:33091
-#: crates/core/src/schedule.rs:1603
-#: crates/core/src/schedule.rs:1631
+#: crates/core/src/commands.rs:23925
+#: crates/core/src/commands.rs:30975
+#: crates/core/src/schedule.rs:1541
+#: crates/core/src/schedule.rs:1569
 msgid "Section"
 msgstr "Розріз"
 
-#: crates/core/src/schedule.rs:930
+#: crates/core/src/schedule.rs:908
 msgid "Section Area"
 msgstr "Площа перерізу"
 
-#: crates/core/src/model.rs:6375
+#: crates/core/src/model.rs:6253
 msgid "Sectional"
 msgstr "Секційні"
 
-#: crates/core/src/schedule.rs:1307
+#: crates/core/src/schedule.rs:1278
 msgid "Shape"
 msgstr "Форма"
 
-#: crates/core/src/schedule.rs:1496
+#: crates/core/src/schedule.rs:1434
 msgid "Share"
 msgstr "Частка"
 
-#: crates/core/src/schedule.rs:949
+#: crates/core/src/schedule.rs:927
 msgid "Shared East"
 msgstr "Спільний схід"
 
-#: crates/core/src/schedule.rs:951
+#: crates/core/src/schedule.rs:929
 msgid "Shared Elevation"
 msgstr "Спільна висота"
 
-#: crates/core/src/schedule.rs:950
+#: crates/core/src/schedule.rs:928
 msgid "Shared North"
 msgstr "Спільна північ"
 
@@ -1413,12 +1096,12 @@ msgid "Sheet List"
 msgstr "Експлікація аркушів"
 
 #: crates/core/src/family/title_block.rs:171
-#: crates/core/src/model.rs:3954
+#: crates/core/src/model.rs:3863
 msgid "Sheet Name"
 msgstr "Назва листа"
 
 #: crates/core/src/family/title_block.rs:170
-#: crates/core/src/model.rs:3953
+#: crates/core/src/model.rs:3862
 msgid "Sheet Number"
 msgstr "Номер листа"
 
@@ -1434,23 +1117,23 @@ msgstr "Верхній край аркуша"
 msgid "Sheet Width"
 msgstr "Ширина аркуша"
 
-#: crates/core/src/phasing.rs:142
+#: crates/core/src/phasing.rs:140
 msgid "Show All"
 msgstr "Показати всі"
 
-#: crates/core/src/phasing.rs:143
+#: crates/core/src/phasing.rs:141
 msgid "Show Complete"
 msgstr "Показати повністю"
 
-#: crates/core/src/phasing.rs:144
+#: crates/core/src/phasing.rs:142
 msgid "Show New"
 msgstr "Показати нові"
 
-#: crates/core/src/phasing.rs:145
+#: crates/core/src/phasing.rs:143
 msgid "Show Previous + Demolished"
 msgstr "Показати попередні + знесені"
 
-#: crates/core/src/phasing.rs:146
+#: crates/core/src/phasing.rs:144
 msgid "Show Previous + New"
 msgstr "Показати попередні + нові"
 
@@ -1458,51 +1141,45 @@ msgstr "Показати попередні + нові"
 msgid "Shower"
 msgstr "Душ"
 
-#: crates/core/src/schedule.rs:1463
+#: crates/core/src/schedule.rs:1401
 msgid "Shown Height"
 msgstr "Показана висота"
 
-#: crates/core/src/schedule.rs:1464
+#: crates/core/src/schedule.rs:1402
 msgid "Shown Spread"
 msgstr "Показана ширина крони"
 
-#: crates/core/src/routing/starters.rs:698
-msgid "Side Angle"
-msgstr ""
-
-#: crates/core/src/model.rs:7975
-#: crates/core/src/model.rs:8043
-#: crates/core/src/model.rs:8053
+#: crates/core/src/model.rs:7833
+#: crates/core/src/model.rs:7899
+#: crates/core/src/model.rs:7909
 msgid "Siding"
 msgstr "Облицювання"
 
-#: crates/core/src/schedule.rs:1024
-#: crates/core/src/table.rs:1164
+#: crates/core/src/schedule.rs:1002
 msgid "Sill"
 msgstr "Підвіконня"
 
-#: crates/core/src/family.rs:5213
+#: crates/core/src/family.rs:5188
 msgid "Single Door"
 msgstr "Одностулкові двері"
 
-#: crates/core/src/schedule.rs:906
-#: crates/core/src/schedule.rs:1614
+#: crates/core/src/schedule.rs:1552
 msgid "Size"
 msgstr "Розмір"
 
-#: crates/core/src/model.rs:6371
+#: crates/core/src/model.rs:6249
 msgid "Sliding"
 msgstr "Розсувне"
 
-#: crates/core/src/family.rs:5262
+#: crates/core/src/family.rs:5237
 msgid "Sliding Door"
 msgstr "Розсувні двері"
 
-#: crates/core/src/family.rs:5359
+#: crates/core/src/family.rs:5334
 msgid "Sliding Window"
 msgstr "Розсувне вікно"
 
-#: crates/core/src/schedule.rs:1176
+#: crates/core/src/schedule.rs:1147
 #: crates/core/src/site/colours.rs:52
 msgid "Slope"
 msgstr "Ухил"
@@ -1512,15 +1189,15 @@ msgstr "Ухил"
 msgid "Slot"
 msgstr "Слот"
 
-#: crates/core/src/family.rs:5041
+#: crates/core/src/family.rs:5017
 msgid "Sofa"
 msgstr "Диван"
 
-#: crates/core/src/schedule.rs:1484
+#: crates/core/src/schedule.rs:1422
 msgid "Soil"
 msgstr "Грунт"
 
-#: crates/core/src/schedule.rs:1485
+#: crates/core/src/schedule.rs:1423
 msgid "Soil pH"
 msgstr "pH грунту"
 
@@ -1532,11 +1209,11 @@ msgstr "Суцільний чорний"
 msgid "Solid fill"
 msgstr "Суцільне заповнення"
 
-#: crates/core/src/schedule.rs:1167
+#: crates/core/src/schedule.rs:1138
 msgid "Source"
 msgstr "Джерело"
 
-#: crates/core/src/model.rs:3889
+#: crates/core/src/model.rs:3798
 msgid "South"
 msgstr "Південь"
 
@@ -1548,17 +1225,13 @@ msgstr "Простір"
 msgid "Spare"
 msgstr "Резерв"
 
-#: crates/core/src/schedule.rs:1615
+#: crates/core/src/schedule.rs:1553
 msgid "Species"
 msgstr "Порода"
 
 #: crates/core/src/lines.rs:167
 msgid "Square"
 msgstr "Квадратний"
-
-#: crates/core/src/routing/starters.rs:640
-msgid "Standard"
-msgstr ""
 
 #: crates/core/src/steel.rs:544
 msgid "Steel List"
@@ -1568,7 +1241,7 @@ msgstr "Відомість сталі"
 msgid "Steel Summary"
 msgstr "Зведення сталі"
 
-#: crates/core/src/schedule.rs:1605
+#: crates/core/src/schedule.rs:1543
 msgid "Stock Length"
 msgstr "Довжина хлиста"
 
@@ -1576,7 +1249,7 @@ msgstr "Довжина хлиста"
 msgid "Sub-division"
 msgstr "Підрозділ"
 
-#: crates/core/src/model.rs:6369
+#: crates/core/src/model.rs:6247
 msgid "Swing"
 msgstr "Навісне"
 
@@ -1584,7 +1257,7 @@ msgstr "Навісне"
 msgid "Switch"
 msgstr "Вимикач"
 
-#: crates/core/src/family.rs:4988
+#: crates/core/src/family.rs:4964
 msgid "Table"
 msgstr "Таблиця"
 
@@ -1596,7 +1269,7 @@ msgstr "Трійник"
 msgid "Terrace"
 msgstr "Тераса"
 
-#: crates/core/src/family.rs:4947
+#: crates/core/src/family.rs:4923
 #: crates/core/src/takeoff.rs:320
 msgid "Thickness"
 msgstr "Товщина"
@@ -1613,15 +1286,15 @@ msgstr "Трифазна розетка"
 msgid "Tile 300"
 msgstr "Плитка 300"
 
-#: crates/core/src/family.rs:4948
+#: crates/core/src/family.rs:4924
 msgid "Timber"
 msgstr "Деревина"
 
-#: crates/core/src/schedule.rs:1657
+#: crates/core/src/schedule.rs:1595
 msgid "Title Block"
 msgstr "Блок заголовка"
 
-#: crates/core/src/commands.rs:16143
+#: crates/core/src/commands.rs:15212
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -1641,11 +1314,11 @@ msgstr "Усього"
 msgid "Total Length"
 msgstr "Загальна довжина"
 
-#: crates/core/src/schedule.rs:1491
+#: crates/core/src/schedule.rs:1429
 msgid "Toxic to Pets"
 msgstr "Отруйна для тварин"
 
-#: crates/core/src/schedule.rs:1542
+#: crates/core/src/schedule.rs:1480
 msgid "Tread"
 msgstr "Проступ"
 
@@ -1654,18 +1327,17 @@ msgstr "Проступ"
 msgid "Trip"
 msgstr "Розчеплення"
 
-#: crates/core/src/model.rs:2982
-#: crates/core/src/table.rs:1160
+#: crates/core/src/model.rs:2909
 #: crates/core/src/takeoff.rs:318
 msgid "Type"
 msgstr "Тип"
 
-#: crates/core/src/render.rs:9276
-#: crates/core/src/render.rs:9792
+#: crates/core/src/render.rs:8978
+#: crates/core/src/render.rs:9494
 msgid "UP"
 msgstr "ВГОРУ"
 
-#: crates/core/src/schedule.rs:1004
+#: crates/core/src/schedule.rs:982
 msgid "Unbounded Height"
 msgstr "Необмежена висота"
 
@@ -1673,11 +1345,11 @@ msgstr "Необмежена висота"
 msgid "Unclassified"
 msgstr "Без класифікації"
 
-#: crates/core/src/commands.rs:26487
+#: crates/core/src/commands.rs:24782
 msgid "Unnamed"
 msgstr "Без назви"
 
-#: crates/core/src/schedule.rs:1489
+#: crates/core/src/schedule.rs:1427
 msgid "Uses"
 msgstr "Застосування"
 
@@ -1698,8 +1370,8 @@ msgstr "Голосова розетка"
 msgid "Voltage"
 msgstr "Напруга"
 
-#: crates/core/src/schedule.rs:939
-#: crates/core/src/schedule.rs:1633
+#: crates/core/src/schedule.rs:917
+#: crates/core/src/schedule.rs:1571
 msgid "Volume"
 msgstr "Обʼєм"
 
@@ -1707,11 +1379,11 @@ msgstr "Обʼєм"
 msgid "Volume (m³)"
 msgstr "Обʼєм (м³)"
 
-#: crates/core/src/family.rs:5097
+#: crates/core/src/family.rs:5073
 msgid "WC"
 msgstr "Унітаз"
 
-#: crates/core/src/commands.rs:735
+#: crates/core/src/commands.rs:651
 msgid "Wall"
 msgstr "Стіна"
 
@@ -1719,23 +1391,23 @@ msgstr "Стіна"
 msgid "Wall Schedule"
 msgstr "Відомість стін"
 
-#: crates/core/src/commands.rs:4151
+#: crates/core/src/commands.rs:3789
 msgid "Wall Sweep"
 msgstr "Профіль стіни"
 
-#: crates/core/src/commands.rs:4183
+#: crates/core/src/commands.rs:3821
 msgid "Wall Sweep Ends"
 msgstr "Кінці профілю стіни"
 
-#: crates/core/src/commands.rs:4192
+#: crates/core/src/commands.rs:3830
 msgid "Wall Sweep Properties"
 msgstr "Властивості профілю стіни"
 
-#: crates/core/src/family.rs:5069
+#: crates/core/src/family.rs:5045
 msgid "Wardrobe"
 msgstr "Гардероб"
 
-#: crates/core/src/family.rs:5116
+#: crates/core/src/family.rs:5092
 msgid "Washbasin"
 msgstr "Умивальник"
 
@@ -1743,32 +1415,32 @@ msgstr "Умивальник"
 msgid "Waste (%)"
 msgstr "Втрати (%)"
 
-#: crates/core/src/model.rs:7968
+#: crates/core/src/model.rs:7826
 msgid "Water"
 msgstr "Вода"
 
-#: crates/core/src/schedule.rs:1477
+#: crates/core/src/schedule.rs:1415
 msgid "Water Need"
 msgstr "Потреба у воді"
 
-#: crates/core/src/schedule.rs:1480
+#: crates/core/src/schedule.rs:1418
 msgid "Water Need Total"
 msgstr "Загальна потреба у воді"
 
-#: crates/core/src/schedule.rs:1478
+#: crates/core/src/schedule.rs:1416
 msgid "Water per Week"
 msgstr "Вода на тиждень"
 
-#: crates/core/src/schedule.rs:932
-#: crates/core/src/schedule.rs:1302
+#: crates/core/src/schedule.rs:910
+#: crates/core/src/schedule.rs:1273
 msgid "Weight"
 msgstr "Вага"
 
-#: crates/core/src/schedule.rs:931
+#: crates/core/src/schedule.rs:909
 msgid "Weight per Metre"
 msgstr "Вага на метр"
 
-#: crates/core/src/model.rs:3891
+#: crates/core/src/model.rs:3800
 msgid "West"
 msgstr "Захід"
 
@@ -1776,39 +1448,27 @@ msgstr "Захід"
 msgid "Wide Lines"
 msgstr "Широкі лінії"
 
-#: crates/core/src/family.rs:412
-#: crates/core/src/table.rs:1162
+#: crates/core/src/family.rs:405
 msgid "Width"
 msgstr "Ширина"
-
-#: crates/core/src/routing/starters.rs:707
-#: crates/core/src/routing/starters.rs:775
-msgid "Width 2"
-msgstr ""
-
-#: crates/core/src/commands.rs:21368
-#: crates/core/src/table.rs:1079
-msgid "Window"
-msgstr ""
 
 #: crates/core/src/schedule.rs:789
 msgid "Window Schedule"
 msgstr "Відомість вікон"
 
-#: crates/core/src/model.rs:7959
+#: crates/core/src/model.rs:7817
 msgid "Wood"
 msgstr "Дерево"
 
-#: crates/core/src/family.rs:5081
+#: crates/core/src/family.rs:5057
 msgid "Worktop"
 msgstr "Стільниця"
 
-#: crates/core/src/schedule.rs:1475
+#: crates/core/src/schedule.rs:1413
 msgid "Years to Maturity"
 msgstr "Років до зрілості"
 
-#: crates/core/src/schedule.rs:3209
-#: crates/core/src/table.rs:1049
+#: crates/core/src/schedule.rs:3094
 msgid "Yes"
 msgstr "Так"
 
@@ -1817,65 +1477,93 @@ msgid "spatial"
 msgstr "просторовий"
 
 #: crates/core/src/title_starters.rs:76
-#~ msgid "Address"
-#~ msgstr "Адреса"
+msgid "Address"
+msgstr "Адреса"
+
 #: crates/core/src/title_starters.rs:45
 #: crates/core/src/title_starters.rs:126
-#~ msgid "Approved by"
-#~ msgstr "Затвердив"
+msgid "Approved by"
+msgstr "Затвердив"
+
 #: crates/core/src/title_starters.rs:65
 #: crates/core/src/title_starters.rs:85
 #: crates/core/src/title_starters.rs:126
-#~ msgid "Checked by"
-#~ msgstr "Перевірив"
+msgid "Checked by"
+msgstr "Перевірив"
+
 #: crates/core/src/title_starters.rs:35
 #: crates/core/src/title_starters.rs:57
 #: crates/core/src/title_starters.rs:75
-#~ msgid "Client"
-#~ msgstr "Замовник"
+msgid "Client"
+msgstr "Замовник"
+
 #: crates/core/src/title_starters.rs:44
-#~ msgid "Created by"
-#~ msgstr "Створив"
+msgid "Created by"
+msgstr "Створив"
+
 #: crates/core/src/family/title_block.rs:276
-#~ msgid "Default Title Block"
-#~ msgstr "Основний напис за замовчуванням"
+msgid "Default Title Block"
+msgstr "Основний напис за замовчуванням"
+
 #: crates/core/src/title_starters.rs:64
 #: crates/core/src/title_starters.rs:84
-#~ msgid "Drawn by"
-#~ msgstr "Розробив"
+msgid "Drawn by"
+msgstr "Розробив"
+
+#: crates/core/src/commands.rs:3777
+msgid "Modify Gutter"
+msgstr "Змінити ринву"
+
 #: crates/core/src/title_starters.rs:36
-#~ msgid "Organization"
-#~ msgstr "Організація"
+msgid "Organization"
+msgstr "Організація"
+
 #: crates/core/src/title_starters.rs:46
 #: crates/core/src/title_starters.rs:69
 #: crates/core/src/title_starters.rs:86
-#~ msgid "Page"
-#~ msgstr "Сторінка"
+msgid "Page"
+msgstr "Сторінка"
+
 #: crates/core/src/family/title_block.rs:283
-#~ msgid "Portrait"
-#~ msgstr "Портретна"
+msgid "Portrait"
+msgstr "Портретна"
+
 #: crates/core/src/title_starters.rs:56
-#~ msgid "Project no."
-#~ msgstr "Номер проєкту"
+msgid "Project no."
+msgstr "Номер проєкту"
+
+#: crates/core/src/commands.rs:3788
+msgid "Remove Gutter"
+msgstr "Видалити ринву"
+
 #: crates/core/src/title_starters.rs:43
 #: crates/core/src/title_starters.rs:67
 #: crates/core/src/title_starters.rs:83
-#~ msgid "Rev."
-#~ msgstr "Ред."
+msgid "Rev."
+msgstr "Ред."
+
+#: crates/core/src/commands.rs:3753
+msgid "Roof: Gutter"
+msgstr "Дах: ринва"
+
 #: crates/core/src/title_starters.rs:40
 #: crates/core/src/title_starters.rs:80
-#~ msgid "Sheet"
-#~ msgstr "Аркуш"
+msgid "Sheet"
+msgstr "Аркуш"
+
 #: crates/core/src/title_starters.rs:68
-#~ msgid "Sheet no."
-#~ msgstr "Номер аркуша"
+msgid "Sheet no."
+msgstr "Номер аркуша"
+
 #: crates/core/src/title_starters.rs:60
-#~ msgid "Sheet title"
-#~ msgstr "Назва аркуша"
+msgid "Sheet title"
+msgstr "Назва аркуша"
+
 #: crates/core/src/title_starters.rs:36
 #: crates/core/src/title_starters.rs:76
-#~ msgid "Title"
-#~ msgstr "Заголовок"
+msgid "Title"
+msgstr "Заголовок"
+
 #: crates/core/src/title_starters.rs:76
 #~ msgid "Address"
 #~ msgstr "Адреса"
