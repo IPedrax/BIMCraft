@@ -32,6 +32,7 @@ pub(crate) mod selection;
 pub(crate) mod shape_handles;
 pub(crate) mod sketch;
 mod sketch_dims;
+pub(crate) mod sweep_profile;
 pub(crate) mod tabs;
 mod temp_hide;
 pub(crate) mod text_types;
@@ -737,6 +738,10 @@ pub(crate) struct FamilyEditor {
     pub(crate) into_host: bool,
     /// Edit Family asked for on this nested family, done after the frame.
     pub(crate) open_nested: Option<String>,
+    /// A profile being loaded for a sweep (`sweep_profile.rs`).
+    pub(crate) profile_wanted: Option<sweep_profile::Wanted>,
+    /// What a family just loaded into it changed besides, to be said.
+    pub(crate) notice: Option<String>,
     /// Its own text types (`Family::text_types`), which its texts and labels name, edited in Text Type Properties.
     pub(crate) text_types: BTreeMap<String, bimcraft_core::text::TextType>,
     /// A profile family's cross-section (`Family::profile`), kept as it was opened so saving and loading carry it.
@@ -820,6 +825,10 @@ pub(crate) struct Asked {
     pub(crate) save_in_place: bool,
     pub(crate) favorite: bool,
     pub(crate) load: bool,
+    /// Load Profile: a profile family's file asked for, to be swept.
+    pub(crate) load_profile: bool,
+    /// The project's profile wanted in place of the family's own of its name (`profile_wanted`).
+    pub(crate) replace_profile: bool,
     /// The document's own Undo and Redo, done when the frame ends.
     pub(crate) undo: bool,
     pub(crate) redo: bool,
@@ -936,6 +945,8 @@ impl FamilyEditor {
             placing: None,
             into_host: false,
             open_nested: None,
+            profile_wanted: None,
+            notice: None,
             text_types: f.text_types.clone(),
             profile: f.profile.clone(),
             styles: OwnStyles::of(f),
@@ -1053,7 +1064,11 @@ impl FamilyEditor {
         let Some(mut a) = self.associating.take() else { return };
         let (params, values) = (self.parameter_kinds(), self.values());
         let (done, new) = if matches!(a.field, Field::Nested(_)) {
-            let mut rows = nested::NestedRows { instances: &mut self.nested_instances };
+            let mut rows = nested::NestedRows {
+                instances: &mut self.nested_instances,
+                forms: &mut self.forms,
+                making: self.sketch.as_mut().and_then(|s| s.profile.as_mut()).map(|p| &mut p.used),
+            };
             associate(ctx, &mut a, &mut rows, &params, &values)
         } else if matches!(a.field, Field::Pivot) {
             let mut rows = pivot::PivotRows { lines: &mut self.lines, planes: &mut self.planes };
@@ -2228,6 +2243,12 @@ impl BimApp {
             self.put_family(ed);
             return;
         };
+        if ask.replace_profile {
+            let wanted = ed.profile_wanted.clone();
+            self.put_family(ed);
+            self.replace_profile(doc, wanted);
+            return;
+        }
         if let Some(m) = ask.manage {
             self.family_manage(&mut ed, m);
         }
@@ -2243,6 +2264,7 @@ impl BimApp {
             save_in_place,
             favorite,
             load,
+            load_profile,
             ..
         } = ask;
         // Save writes to the document's file once it has one (opened from it, or saved to it), else asks as Save As does.
@@ -2260,11 +2282,13 @@ impl BimApp {
                 Err(e) => ed.problem = Some(e.to_string()),
             }
         }
-        if load {
+        if load || load_profile {
             let dialog = rfd::AsyncFileDialog::new().add_filter(t("BIMCraft family"), &bimcraft_core::files::FAMILIES);
             // Loaded into this family (T6a), as Revit's Insert > Load Family in a family, though another tab came forward
             // meanwhile; closed meanwhile, nothing to load into.
-            self.ask_file(ctx, dialog, false, move |app, path| app.nest_family_file(doc, &path));
+            self.ask_file(ctx, dialog, false, move |app, path| {
+                if load_profile { app.load_profile_file(doc, &path) } else { app.nest_family_file(doc, &path) }
+            });
         }
         // Save and Favorites use a private Session: neither implicitly loads the draft into the project.
         if save || favorite {

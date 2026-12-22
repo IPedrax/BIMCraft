@@ -11,6 +11,7 @@ use crate::adaptive_editor::{Associating, Field, NestedSlot, Tied, associating, 
 use crate::icons::Icon;
 use crate::ribbon;
 use bimcraft_core::family::nested::{self, Nesting};
+use bimcraft_core::family::profile::ProfileUse;
 use bimcraft_core::family::{Keep, NestedInstance, Under, Val};
 use bimcraft_core::units::Units;
 
@@ -34,10 +35,15 @@ impl FamilyEditor {
         }
     }
 
+    /// The nested families an instance may be placed of: a profile is swept, never placed.
+    pub(super) fn placeable(&self) -> impl Iterator<Item = &nested::NestedFamily> {
+        self.nested.iter().filter(|n| !n.family.is_profile())
+    }
+
     /// Create > Component: the nested family and type it places, its first's first type to begin with, in a plan (from {3D},
     /// the floor plan opens, as Revit asks for a view to place in).
     pub(crate) fn component_tool(&mut self) {
-        let first = self.nested.first().and_then(|n| n.family.types.keys().next().map(|t| (n.name.clone(), t.clone())));
+        let first = self.placeable().next().and_then(|n| n.family.types.keys().next().map(|t| (n.name.clone(), t.clone())));
         self.placing = first;
         if self.placing.is_some() {
             self.views.modify = None;
@@ -85,22 +91,35 @@ impl FamilyEditor {
         if name.trim() == self.name.trim() || incoming.nests(self.name.trim()) {
             return Err(tf("{} can't be loaded into itself, nor into a family it nests", &[name]));
         }
-        nested::nest_with_instances(&mut self.nested, &mut self.nested_instances, name, incoming, overwrite, answers)
+        let done = nested::nest_with_instances(&mut self.nested, &mut self.nested_instances, name, incoming, overwrite, answers)?;
+        self.profiles_reloaded();
+        Ok(done)
     }
 
-    /// Nested family `name` taken away, refused while an instance places it.
+    /// Nested family `name` taken away, refused while an instance places it or a sweep takes its profile from it.
     pub(crate) fn delete_nested_family(&mut self, name: &str) -> Result<(), String> {
         if self.nested_instances.iter().any(|n| n.family == name) {
             return Err(tf("Instances of {} are placed in the family: delete them first.", &[name]));
+        }
+        if self.sweeps_of(name) > 0 {
+            return Err(tf("A sweep of the family takes its profile from {}: give it another first.", &[name]));
         }
         self.nested.retain(|n| n.name != name);
         Ok(())
     }
 }
 
-/// Associate Family Parameter's rows of the family's nested instances.
+/// What starts the `id` of a row of a finished sweep's profile, its form's place after it (`sweep 3/Width`).
+pub(super) const SWEEP: &str = "sweep ";
+/// The `id` of the profile of the sweep being made.
+pub(super) const MAKING: &str = "making";
+
+/// Associate Family Parameter's rows of the family's nested instances, and of the profile families its sweeps take.
 pub(super) struct NestedRows<'a> {
     pub(super) instances: &'a mut [NestedInstance],
+    pub(super) forms: &'a mut [FormText],
+    /// The profile picked for the sweep being made.
+    pub(super) making: Option<&'a mut ProfileUse>,
 }
 
 /// Which instance (and which of its family's parameters) a row's `id` names: `3` or `3/Width`.
@@ -113,9 +132,29 @@ fn row_of(id: &str) -> Option<(usize, Option<&str>)> {
 
 impl NestedRows<'_> {
     fn expr(&mut self, a: &Associating) -> Option<&mut Expr> {
+        let Field::Nested(slot) = a.field else { return None };
+        // A sweep's profile: where it goes on its plane, or one of its sizes.
+        let used = match a.id.strip_prefix(MAKING) {
+            Some(rest) => Some((self.making.as_deref_mut()?, rest.strip_prefix('/'))),
+            None => match a.id.strip_prefix(SWEEP).map(row_of) {
+                Some(row) => {
+                    let (i, param) = row?;
+                    Some((self.forms.get_mut(i)?.original.sweep.as_mut()?.family.as_mut()?, param))
+                }
+                None => None,
+            },
+        };
+        if let Some((u, param)) = used {
+            return match slot {
+                NestedSlot::X => Some(&mut u.offset[0]),
+                NestedSlot::Y => Some(&mut u.offset[1]),
+                NestedSlot::Angle => Some(&mut u.angle),
+                NestedSlot::Param => Some(u.params.entry(param?.to_string()).or_insert(Expr::Number(0.0))),
+                NestedSlot::Offset | NestedSlot::Visible => None,
+            };
+        }
         let (i, param) = row_of(&a.id)?;
         let inst = self.instances.get_mut(i)?;
-        let Field::Nested(slot) = a.field else { return None };
         Some(match slot {
             NestedSlot::X => &mut inst.at[0],
             NestedSlot::Y => &mut inst.at[1],
@@ -156,7 +195,7 @@ impl Tied for NestedRows<'_> {
 }
 
 /// How wide a row's field is beside its "=".
-fn width(ui: &Ui) -> f32 {
+pub(super) fn width(ui: &Ui) -> f32 {
     let column = ui.ctx().data(|w| w.get_temp::<f32>(UiId::unique("family-group-column"))).unwrap_or(160.0);
     (column - 34.0).max(40.0)
 }
@@ -175,14 +214,14 @@ fn typed(ui: &mut Ui, key: UiId, label: egui::Id, shown: String, w: f32, parse: 
     read
 }
 
-/// What a row of a nested instance draws with: the host's parameters and values, the project's units and materials, and the
+/// What a row of a nested instance, or of a sweep's profile, draws with: the host's parameters and values, the project's units and materials, and the
 /// association asked for.
-struct Rows<'a> {
-    params: &'a [(String, Holds)],
-    values: &'a BTreeMap<String, Val>,
-    units: Units,
-    materials: &'a [String],
-    asked: Option<Associating>,
+pub(super) struct Rows<'a> {
+    pub(super) params: &'a [(String, Holds)],
+    pub(super) values: &'a BTreeMap<String, Val>,
+    pub(super) units: Units,
+    pub(super) materials: &'a [String],
+    pub(super) asked: Option<Associating>,
 }
 
 impl Rows<'_> {
@@ -193,7 +232,7 @@ impl Rows<'_> {
 
     /// A row of a number (`kind` a length, shown in the project's units; else as it is), with Revit's "=" at its end: tied to
     /// a parameter or worked out by a formula, it shows what that comes to, greyed.
-    fn number(&mut self, ui: &mut Ui, label: &str, e: &mut Expr, kind: Holds, id: String, slot: NestedSlot) {
+    pub(super) fn number(&mut self, ui: &mut Ui, label: &str, e: &mut Expr, kind: Holds, id: String, slot: NestedSlot) {
         let l = ui.label(label);
         let w = width(ui);
         let units = self.units;
@@ -261,6 +300,44 @@ impl Rows<'_> {
     }
 }
 
+/// Whether a use of a nested family sets its parameter `p`: not one worked out, nor a family type.
+pub(super) fn settable(p: &Parameter) -> bool {
+    p.formula.is_none() && !p.reporting && p.kind != Holds::FamilyType
+}
+
+/// A row for each of a nested family's parameters `listed`: what `set`, its use `id`, has for it, or left as its type has it
+/// (`own`).
+pub(super) fn parameter_rows<'p>(
+    ui: &mut Ui,
+    rows: &mut Rows,
+    listed: impl Iterator<Item = &'p Parameter>,
+    own: &BTreeMap<String, Val>,
+    set: &mut BTreeMap<String, Expr>,
+    id: &str,
+) {
+    for p in listed {
+        let row = format!("{id}/{}", p.name);
+        // Unset, it is what its type gives it; typed, it is the use's own.
+        let had = set.get(&p.name).cloned();
+        let was = had.is_some();
+        let mut value = had.unwrap_or_else(|| match own.get(&p.name) {
+            Some(Val::Number(x)) => Expr::Number(*x),
+            Some(Val::Text(s)) => Expr::Formula(s.clone()),
+            Some(v @ Val::Choice { .. }) => Expr::Formula(bimcraft_core::family::said_choice(v)),
+            None => Expr::Number(0.0),
+        });
+        let before = value.clone();
+        if p.kind.text() {
+            rows.words(ui, &p.name, &mut value, p.kind, row);
+        } else {
+            rows.number(ui, &p.name, &mut value, p.kind, row, NestedSlot::Param);
+        }
+        if was || value != before {
+            set.insert(p.name.clone(), value);
+        }
+    }
+}
+
 impl BimApp {
     /// A selected nested instance's Properties: its type (any nested family's), Constraints (its Work Plane, X, Y, Offset and
     /// Angle, each with "="), Graphics (Visible with "="), and its family's parameters under their groups, each set here (a
@@ -271,7 +348,7 @@ impl BimApp {
         let (values, params) = (ed.values(), ed.parameter_kinds());
         let host = host_label(ed.plane_set(), &ed.nested_instances[i].host);
         let types: Vec<(String, String)> =
-            ed.nested.iter().flat_map(|n| n.family.types.keys().map(|t| (n.name.clone(), t.clone()))).collect();
+            ed.placeable().flat_map(|n| n.family.types.keys().map(|t| (n.name.clone(), t.clone()))).collect();
         let nested = ed.nested.clone();
         let Some(inst) = ed.nested_instances.get_mut(i) else { return };
         let mut rows = Rows { params: &params, values: &values, units, materials: &materials, asked: None };
@@ -327,37 +404,12 @@ impl BimApp {
         if let Some(n) = nested::find(&nested, &inst.family) {
             let own = n.family.values(&inst.type_name, &BTreeMap::new()).unwrap_or_default();
             for g in Under::listed(n.family.parameters.iter().map(|p| p.group())) {
-                let settable: Vec<&Parameter> = n
-                    .family
-                    .parameters
-                    .iter()
-                    .filter(|p| p.group() == g && p.formula.is_none() && !p.reporting && p.kind != Holds::FamilyType)
-                    .collect();
-                if settable.is_empty() {
+                let listed: Vec<&Parameter> = n.family.parameters.iter().filter(|p| p.group() == g && settable(p)).collect();
+                if listed.is_empty() {
                     continue;
                 }
                 group(ui, g.label(), |ui| {
-                    for p in settable {
-                        let row = format!("{i}/{}", p.name);
-                        let mut e = inst.params.get(&p.name).cloned();
-                        // Unset, it is what its type gives it; typed, it is the instance's.
-                        let set = e.is_some();
-                        let mut value = e.take().unwrap_or_else(|| match own.get(&p.name) {
-                            Some(Val::Number(x)) => Expr::Number(*x),
-                            Some(Val::Text(s)) => Expr::Formula(s.clone()),
-                            Some(v @ Val::Choice { .. }) => Expr::Formula(bimcraft_core::family::said_choice(v)),
-                            None => Expr::Number(0.0),
-                        });
-                        let before = value.clone();
-                        if p.kind.text() {
-                            rows.words(ui, &p.name, &mut value, p.kind, row);
-                        } else {
-                            rows.number(ui, &p.name, &mut value, p.kind, row, NestedSlot::Param);
-                        }
-                        if set || value != before {
-                            inst.params.insert(p.name.clone(), value);
-                        }
-                    }
+                    parameter_rows(ui, &mut rows, listed.into_iter(), &own, &mut inst.params, &id);
                 });
             }
         }
@@ -448,7 +500,7 @@ impl BimApp {
             return;
         }
         match read_family_file(path) {
-            Ok((name, family)) => self.nest_family(name, family, exists::After::Nest { doc }),
+            Ok((name, family)) => self.nest_family(name, family, exists::After::Nest { doc, sweep: false }),
             Err(text) => self.status = Status { text, error: true, folders: Vec::new() },
         }
     }
@@ -457,7 +509,7 @@ impl BimApp {
 /// The Options Bar while Component places: the nested family and type it places.
 pub(super) fn placing_options(ui: &mut Ui, ed: &mut FamilyEditor) {
     let Some((family, type_name)) = ed.placing.clone() else { return };
-    let types: Vec<(String, String)> = ed.nested.iter().flat_map(|n| n.family.types.keys().map(|t| (n.name.clone(), t.clone()))).collect();
+    let types: Vec<(String, String)> = ed.placeable().flat_map(|n| n.family.types.keys().map(|t| (n.name.clone(), t.clone()))).collect();
     ui.separator();
     let l = ui.label(t("Type"));
     let c = ComboBox::from_id_salt("nested-placing").selected_text(format!("{family} : {type_name}")).width(240.0).show_ui(ui, |ui| {
