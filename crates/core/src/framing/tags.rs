@@ -45,8 +45,21 @@ fn field_section(f: &Framing) -> Option<[f64; 2]> {
     counts.into_values().max_by_key(|(_, n)| *n).map(|(section, _)| section)
 }
 
+/// Softwood lumber's sizes as sold in North America, nominal inches, and as dressed dry, in inches: the American Softwood Lumber
+/// Standard (NIST Voluntary Product Standard PS 20, table 3).
+const DRESSED: [(u8, f64); 9] = [(1, 0.75), (2, 1.5), (3, 2.5), (4, 3.5), (6, 5.5), (8, 7.25), (10, 9.25), (12, 11.25), (14, 13.25)];
+
+/// The nominal size (`2x8`) of a member `section` mm (its thickness and its depth) where each is a dressed one, to the
+/// millimetre a type's are rounded to. None for any other: an LVL's, a timber's.
+pub fn nominal(section: [f64; 2]) -> Option<String> {
+    let of = |mm: f64| DRESSED.iter().find(|(_, inches)| (inches * 25.4 - mm).abs() < 0.75).map(|(n, _)| *n);
+    let (thick, deep) = (of(section[0])?, of(section[1])?);
+    Some(format!("{thick}x{deep}"))
+}
+
 /// One ply's section in words: the type's `size` where the member is as the field's members are, else as sawn, in mm in a
-/// metric project (`38x184`) and in inches in an imperial one (`1 1/2" x 7 1/4"`).
+/// metric project (`38x184`), and in an imperial one by its nominal size where it is a stock one (`2x8`, [`nominal`]), else in
+/// inches (`1 3/4" x 9 1/2"`).
 fn section_text(m: &Model, f: &Framing, mem: &Member) -> String {
     let same = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).abs() < 0.5 && (a[1] - b[1]).abs() < 0.5;
     let field = field_section(f);
@@ -57,6 +70,9 @@ fn section_text(m: &Model, f: &Framing, mem: &Member) -> String {
     }
     let [t, d] = mem.section;
     if m.units.imperial() {
+        if let Some(name) = nominal([t, d]) {
+            return name;
+        }
         format!("{} x {}", Units::Inches.length(t), Units::Inches.length(d))
     } else {
         format!("{}x{}", t.round(), d.round())
