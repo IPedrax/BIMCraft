@@ -299,7 +299,7 @@ every later stage needs first.
 6. **CAD into a title block family.** `from_dxf` makes symbols and labels; Insert > Import CAD in the Family Editor; Make
    Label; `title_block {path}` makes a family.
 7. **Replace the old title block:** done in stage 2, by review.
-8. **Sheet types, and no built-in title block** (2026-12-14, a breaking change, FORMAT 23). A sheet is of a **sheet type**
+8. **Sheet types, and no built-in title block** (2026-12-14, a breaking change, in FORMAT 22). A sheet is of a **sheet type**
    (`Types::sheet`), whose type setting is its title block (`Family: Type`, or none: `No Title Block`), so the sheet's
    paper: a sheet has no `size` or `orientation`, and one with none is on the standard's paper. Changing a sheet type's
    title block swaps it on every sheet of it; New Sheet and TB pick a sheet type (or a title block, which makes one).
