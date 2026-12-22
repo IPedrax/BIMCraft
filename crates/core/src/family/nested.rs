@@ -49,6 +49,9 @@ pub struct NestedInstance {
     pub id: Id,
     #[serde(default, skip_serializing_if = "Guid::is_nil")]
     pub guid: Guid,
+    /// Pin keeps this part in place. Copies start unpinned.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pinned: bool,
     pub family: String,
     #[serde(rename = "type")]
     pub type_name: String,

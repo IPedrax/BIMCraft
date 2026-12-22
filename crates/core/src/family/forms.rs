@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use super::faces::{FormFace, Table, Traced, line_key};
 use super::kernel::Mesh;
-use super::sketch::{FormLine, MAX_SKETCH, SEGMENTS};
+use super::sketch::{FormLine, MAX_SKETCH};
 use super::{Expr, Form, Frame};
 use crate::geom::{P2, Region};
 use crate::model::TOL;
@@ -32,6 +32,8 @@ pub enum FormKind {
     Blend,
     Sweep,
     SweptBlend,
+    /// Model by Code: a script makes it ([`super::code`]).
+    Code,
 }
 
 impl FormKind {
@@ -43,6 +45,7 @@ impl FormKind {
             FormKind::Blend => "Blend",
             FormKind::Sweep => "Sweep",
             FormKind::SweptBlend => "Swept Blend",
+            FormKind::Code => "Model by Code",
         }
     }
 
@@ -73,6 +76,9 @@ impl Form {
     /// What it is: an extrusion, a revolve (its sketch has an axis), a Blend (it has a `top`), a Sweep or a Swept Blend (it
     /// has a `sweep`, a Swept Blend a second profile).
     pub fn kind(&self) -> FormKind {
+        if !self.code.is_empty() {
+            return FormKind::Code;
+        }
         match (&self.sweep, self.top.is_empty(), self.revolves()) {
             (Some(s), _, _) if s.end.is_empty() => FormKind::Sweep,
             (Some(_), _, _) => FormKind::SweptBlend,
@@ -129,7 +135,7 @@ impl Form {
     }
 }
 
-/// Lines as straight pieces, an arc's [`SEGMENTS`] to a whole turn (`sketch::chorded`).
+/// Lines as straight pieces, an arc's [`super::sketch::SEGMENTS`] to a whole turn (`sketch::chorded`).
 fn drawn<'a>(lines: &'a [FormLine], num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>) -> Result<Vec<SketchLine>, String> {
     lines.iter().map(|l| Ok(super::sketch::chorded(&l.curve(num)?))).collect()
 }
@@ -218,8 +224,9 @@ pub fn path<'a>(lines: &'a [FormLine], num: &mut dyn FnMut(&'a Expr) -> Result<f
     if let [one] = curves.as_slice()
         && let crate::curves::Curve::Circle { centre, radius } = &one.curve
     {
-        let points: Vec<P2> = (0..SEGMENTS)
-            .map(|k| (k as f64 * std::f64::consts::TAU / SEGMENTS as f64).sin_cos())
+        let n = super::fineness::ring(*radius);
+        let points: Vec<P2> = (0..n)
+            .map(|k| (k as f64 * std::f64::consts::TAU / n as f64).sin_cos())
             .map(|(s, c)| P2(centre.0 + radius * c, centre.1 + radius * s))
             .collect();
         let way = (points[1] - points[0]).unit();
@@ -739,9 +746,18 @@ pub fn sweep(
 /// start and `xb` at the end, each a vector in the plane its end is cut in (square to the run, of length 1; mitred, longer,
 /// as [`stations`] makes it). Its triangles, turned out.
 pub(crate) fn sweep_run(regions: &[Region], (a, xa): (P3, P3), (b, xb): (P3, P3), up: P3) -> Result<Vec<[P3; 3]>, String> {
-    let st = [Station { at: a, x: xa, y: up }, Station { at: b, x: xb, y: up }];
+    sweep_frames(regions, &[(a, xa), (b, xb)], up)
+}
+
+/// Carry a profile through all the frames of a wall sweep. Only the two ends are capped.
+pub(crate) fn sweep_frames(regions: &[Region], frames: &[(P3, P3)], up: P3) -> Result<Vec<[P3; 3]>, String> {
+    if frames.len() < 2 {
+        return Err("a sweep needs two ends".into());
+    }
+    let st: Vec<_> = frames.iter().map(|&(at, x)| Station { at, x, y: up }).collect();
+    let last = &st[st.len() - 1];
     let rings: Vec<&Vec<P2>> = regions.iter().flat_map(|r| std::iter::once(&r.outer).chain(&r.holes)).collect();
-    if 4 * rings.iter().map(|r| r.len()).sum::<usize>() > super::MAX_TRIANGLES {
+    if 2 * st.len() * rings.iter().map(|r| r.len()).sum::<usize>() > super::MAX_TRIANGLES {
         return Err(format!("it would be more than {} triangles", super::MAX_TRIANGLES));
     }
     let mut tris = Vec::new();
@@ -754,7 +770,7 @@ pub(crate) fn sweep_run(regions: &[Region], (a, xa): (P3, P3), (b, xb): (P3, P3)
         for [i, j, k] in caps {
             let (pa, pb, pc) = (points[i], points[j], points[k]);
             tris.push([placed(&st[0], pa), placed(&st[0], pc), placed(&st[0], pb)]);
-            tris.push([placed(&st[1], pa), placed(&st[1], pb), placed(&st[1], pc)]);
+            tris.push([placed(last, pa), placed(last, pb), placed(last, pc)]);
         }
     }
     closed(tris.into_iter().filter(|t| area3(t) > 1e-6).collect())
@@ -828,7 +844,7 @@ pub(crate) fn build<'a>(
     given: Option<Vec<Region>>,
 ) -> Result<Option<Built>, String> {
     let made = match form.kind() {
-        FormKind::Extrusion | FormKind::Revolve => return Ok(None),
+        FormKind::Extrusion | FormKind::Revolve | FormKind::Code => return Ok(None),
         FormKind::Blend => {
             let (base, kb) = one_loop(&form.sketch, "base", num)?;
             let (top, kt) = one_loop(&form.top, "top", num)?;
@@ -899,6 +915,17 @@ pub fn check_kind(form: &Form) -> Result<(), String> {
     }
     if (!form.top.is_empty() || form.sweep.is_some()) && !form.mesh.is_empty() {
         return Err("a `mesh` is as it is: it takes no `top` or `sweep`".into());
+    }
+    if !form.code.is_empty() {
+        if !form.top.is_empty() || form.sweep.is_some() || form.revolves() || !form.mesh.is_empty() || form.twist != 0 {
+            return Err("its `code` makes its shape: it takes no `sketch`, `top`, `sweep`, `axis`, `mesh` or `twist`".into());
+        }
+        if form.code.len() > super::code::MAX_CODE {
+            return Err(format!("its code is {} bytes; it may be {}", form.code.len(), super::code::MAX_CODE));
+        }
+        if !form.paint.is_empty() {
+            return Err("its code says each shape's material: it takes no `paint`".into());
+        }
     }
     if let Some(s) = form.sweep.as_ref().filter(|s| s.family.is_some()) {
         if !s.profile.is_empty() {

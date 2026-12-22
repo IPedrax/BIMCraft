@@ -284,6 +284,16 @@ impl FamilyEditor {
     /// its end, so the places of the rest hold. Where one can't go (a plane something not selected is drawn on), nothing does,
     /// and the error says why.
     pub(super) fn delete_picked(&mut self) -> Result<(), String> {
+        let items = self.selection.items().to_vec();
+        self.delete_items(&items)
+    }
+
+    /// Delete the given elements, with the same checks for the selection and the Project Browser.
+    pub(super) fn delete_items(&mut self, items: &[Picked]) -> Result<(), String> {
+        let items: Vec<Picked> = items.iter().copied().filter(|p| self.holds(*p)).collect();
+        if let Some(e) = self.deletion_refusal(&items) {
+            return Err(e);
+        }
         let kept = (
             self.forms.clone(),
             self.planes.clone(),
@@ -294,7 +304,6 @@ impl FamilyEditor {
             self.nested_instances.clone(),
             self.selection.clone(),
         );
-        let items: Vec<Picked> = self.selection.items().iter().copied().filter(|p| self.holds(*p)).collect();
         let places = |of: fn(Picked) -> Option<usize>| {
             let mut v: Vec<usize> = items.iter().filter_map(|p| of(*p)).collect();
             v.sort_unstable_by(|a, b| b.cmp(a));

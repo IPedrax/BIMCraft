@@ -445,11 +445,14 @@ fn a_new_project_keeps_the_assistants_network_and_choices_and_forgets_the_conver
 /// A network that holds each request until the test lets it through, so a reply arrives exactly when the test says.
 pub(super) struct Gated {
     pub(super) open: std::sync::atomic::AtomicBool,
+    /// How many requests have reached the gate: a test that cancels waits for one, as the worker thread looks at Cancel before it posts.
+    pub(super) held: std::sync::atomic::AtomicUsize,
     pub(super) inner: Arc<Fake>,
 }
 
 impl Net for Gated {
     fn post(&self, request: &bimcraft_assistant::net::Request) -> Result<(u16, String), String> {
+        self.held.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         while !self.open.load(std::sync::atomic::Ordering::SeqCst) {
             std::thread::sleep(Duration::from_millis(2));
         }
@@ -464,7 +467,7 @@ impl Net for Gated {
 #[test]
 fn a_reply_that_is_waiting_as_the_project_is_replaced_does_nothing_to_the_new_one() {
     let fake = Arc::new(wall_then_done());
-    let gate = Arc::new(Gated { open: false.into(), inner: fake.clone() });
+    let gate = Arc::new(Gated { open: false.into(), held: 0.into(), inner: fake.clone() });
     let mut h = app("");
     h.state_mut().assistant.attach(gate.clone());
     h.state_mut().assistant.env = |_| None;

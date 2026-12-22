@@ -444,7 +444,8 @@ mod card_tests {
         for id in [section, elevation] {
             let fit = section_fit(m, id, 480, 320);
             for view in [fit, View { scale: fit.scale * 2.5, cx: fit.cx + 900.0, ..fit }] {
-                let SceneKept { scene, cam, clip, look, .. } = section_scene_kept(m, &work, (id, view), None, &|| false).unwrap();
+                let SceneKept { scene, cam, clip, look, .. } =
+                    section_scene_kept(m, &work, (id, view, view), None, None, &|| false).unwrap();
                 let picture = scene.picture_cancellable(&cam, Some(&clip), &[], &look, &|| false);
                 let (turned_cam, (lo, hi)) = view3d::card_view(&cam, &clip, cam.target);
                 let points: Vec<view3d::P3> = scene.tris_list().iter().flat_map(|t| t.p).collect();

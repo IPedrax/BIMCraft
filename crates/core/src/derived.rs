@@ -89,18 +89,18 @@ pub enum Group {
 /// under its ends (`runs::Geom::half`, and its justification).
 const STEEP: f64 = 2.0;
 
-/// The kinds a plan finds by height, by view, by level or by host, or never shows, not in [`Lookup::other`]. A component on a
-/// reference plane isn't banded (it may tilt), so it is among the others.
+/// The unbanded kinds a plan finds through another lookup or omits. Unbanded components use [`Lookup::other`]
+/// because their geometry can reach plans of other levels.
 fn found_otherwise(e: &Element) -> bool {
     matches!(
         e,
         Element::Wall(_)
             | Element::Door(_)
             | Element::Window(_)
-            | Element::Component(crate::model::Component { host: None, .. })
             | Element::Room(_)
             | Element::RoomSeparator(_)
             | Element::PropertyLine(_)
+            | Element::PlantingArea(_)
             | Element::Ceiling(_)
             | Element::Text(_)
             | Element::DetailLine(_)
@@ -147,8 +147,8 @@ fn banding(elements: &Elements, e: &Element) -> Option<(Group, f64, f64)> {
         return Some((Group::Run { category: "structuralframing", type_name: String::new() }, lo, hi));
     }
     if let Element::Component(c) = e {
-        // On a plane, it may tilt, and its family says whether it does: not banded, looked at wherever heights are asked.
-        if c.host.is_some() {
+        // Tilt and project cuts can change the heights of individual occurrences.
+        if c.host.is_some() || c.tilt.is_some() || !c.void_cuts.is_empty() {
             return None;
         }
         let params = serde_json::to_string(&(&c.params, &c.adaptive)).unwrap_or_default();
@@ -174,6 +174,7 @@ const MAX_BANDS: i64 = 64;
 /// thousandth of a million elements.
 pub const RARE: &[&str] = &[
     "refplane",
+    "toposolid",
     // Roofs: a fascia's ends look for the same fascia on any roof.
     "roof",
     "pointcloud",
@@ -205,6 +206,10 @@ pub const RARE: &[&str] = &[
     "stripfooting",
     // Circuits, held to each other after every command (`electrical::check_circuits`): a few hundred to a board's thousands.
     "circuit",
+    // Legends, tables and note blocks, and framing members (a framed house's thousands): what the Project Browser lists on
+    // every frame.
+    "table",
+    "structuralframing",
 ];
 
 /// The categories of a drawing set: views, sheets and what places a view on a sheet. Their names and numbers are kept
@@ -690,6 +695,8 @@ pub struct Derived {
     parent: Option<(u64, u64, Arc<Lookup>)>,
     /// What a slab asks of each shaft, with the token and version of the elements it is of.
     shafts: Mutex<Option<KeptShafts>>,
+    /// The surfaces stormwater is followed over ([`crate::site::flow::Net`]), by what they are made of.
+    flows: Mutex<Option<KeptFlows>>,
     /// The walls' and runs' tile index ([`crate::walls::Index`]), with the token and version of the elements and the types it
     /// was made of: what a run's joins ask of its neighbours, kept so a plan of thousands of runs never scans every element.
     index: Mutex<Option<KeptIndex>>,
@@ -723,13 +730,54 @@ pub struct Derived {
     /// Each framed wall's members ([`crate::framing::wall`]), with the token and version of the elements and the types they were
     /// worked out from: a plan redrawn as it pans asks every framed wall on its level again.
     framing: Mutex<Option<KeptFraming>>,
+    /// Toposolids' whole tops ([`crate::site::topo::whole_top`]) by what they are made of: shared by the model's copies, so a
+    /// survey of thousands of points is triangulated once, not at each draw.
+    tops: Arc<Mutex<HashMap<u64, Arc<Vec<crate::site::topo::Piece>>>>>,
+    /// Shaped tops' triangulations in plan ([`Model::triangulated`]) by what they are made of there: an outline, its
+    /// holes, its points' places and its split lines, never a height. Shared by the model's copies, so the check after a
+    /// command and the drawing after it triangulate once between them, and a point moved up or down not at all.
+    top_plans: Arc<Mutex<HashMap<u64, KeptPlan>>>,
+    /// What is kept of toposurfaces ([`crate::site::toposurface::Kept`]) by what they are made of: shared by the model's
+    /// copies, so a survey's pieces and edges are made once.
+    surfaces: Arc<Mutex<HashMap<u64, Arc<crate::site::toposurface::Kept>>>>,
+    /// Each roof's plan pieces and the plane over each, from below or above ([`crate::walls`]' bounds of a wall attached to it),
+    /// with the token and version of the elements and the types they were worked out from: a wall's height is asked again and
+    /// again as its joins and solid are made, and working the roof out each time made a house of 98 attached walls' 3D view
+    /// take half a minute.
+    roof_bounds: Mutex<Option<KeptRoofBounds>>,
+    /// Each attached wall's lowest base and highest top ([`crate::walls::heights`]), by what they're worked out from, with the
+    /// token and version of the elements and the types: asked of every wall a join or a solid meets.
+    wall_heights: Mutex<Option<KeptHeights>>,
+    /// Profile families' outlines ([`crate::family::Family::profile_regions`]) by family and type, of one state of the families:
+    /// shared by the model's copies, as the shapes are, so a sweep's every piece, end and extent, and every redraw, reads its
+    /// profile once.
+    profiles: Arc<Mutex<KeptProfiles>>,
 }
+
+/// A shaped top's triangulation in plan, or why it has none, shared by whoever asks.
+pub(crate) type KeptPlan = Arc<Result<crate::triangulation::Triangulation, String>>;
+
+/// The most toposolid tops kept; past that they are let go, all at once.
+const TOPS_KEPT: usize = 64;
+
+/// A profile family type's outline as [`crate::family::Family::profile_regions`] answers it.
+pub(crate) type Outline = Result<Arc<Vec<crate::geom::Region>>, String>;
+
+/// Profile outlines kept ([`Derived::profile`]), of one state of the families, at most [`PROFILES`] of them.
+#[derive(Default)]
+struct KeptProfiles {
+    families: Option<crate::shared::Identity<BTreeMap<String, crate::family::Family>>>,
+    outlines: HashMap<(String, String), Outline>,
+}
+
+/// The most profile outlines kept with a model's copies; past that they are let go, all at once.
+const PROFILES: usize = 4096;
 
 /// Component shapes' pieces kept ([`Derived::shape`]), of one state of the families, within [`SHAPES_BYTES`].
 #[derive(Default)]
 struct KeptShapes {
     families: Option<crate::shared::Identity<BTreeMap<String, crate::family::Family>>>,
-    pieces: HashMap<crate::component_geometry::Key, Arc<Vec<crate::family::Piece>>>,
+    pieces: HashMap<crate::component_geometry::Key, Arc<crate::component_geometry::DefaultShape>>,
     /// Each shape's model lines in its own axes ([`Derived::model_lines`]).
     model_lines: HashMap<crate::component_geometry::Key, Arc<Vec<crate::family::ModelLinePart>>>,
     bytes: usize,
@@ -761,6 +809,7 @@ type KeptBox = (
 );
 
 type KeptShafts = (u64, u64, Arc<Vec<ShaftReach>>);
+type KeptFlows = (u64, u64, HashMap<u64, Arc<crate::site::flow::Net>>);
 type KeptIndex = (u64, u64, crate::shared::Identity<crate::model::Types>, Arc<crate::walls::Index>);
 type KeptPlans = (u64, u64, HashMap<(Guid, crate::model::RoomArea, crate::model::WallArea), Arc<crate::rooms::Plan>>);
 type KeptTables = (u64, u64, HashMap<crate::schedule::TableKey, Arc<crate::schedule::Table>>);
@@ -791,6 +840,16 @@ type KeptFar = (
 type Framed = Result<Option<Arc<crate::framing::Framing>>, String>;
 type KeptFraming = (u64, u64, crate::shared::Identity<crate::model::Types>, HashMap<crate::model::Id, Framed>);
 
+/// A roof's plan pieces, each with the plane over it, from below or above (`walls::Bound`).
+pub(crate) type RoofBound = Arc<Vec<(Vec<crate::geom::P2>, crate::walls::Plane)>>;
+/// What an attached wall's heights are worked out from, besides what it's attached to: its type and location line, its axis,
+/// its levels and offsets and height (as bits), and what its base and top are attached to. It must name everything
+/// `walls::measured_heights` reads of the wall: within one state of the elements it is all that tells two walls apart, one a
+/// tool hasn't placed yet among them.
+type HeightKey = (String, crate::model::Location, [u64; 8], [Option<crate::ids::Guid>; 4]);
+type KeptHeights = (u64, u64, crate::shared::Identity<crate::model::Types>, HashMap<HeightKey, (f64, f64)>);
+type KeptRoofBounds = (u64, u64, crate::shared::Identity<crate::model::Types>, HashMap<(crate::model::Id, bool), RoofBound>);
+
 /// A shaft as a slab asks of it: its span, its plan box [x0, y0, x1, y1] and its outline.
 #[derive(Debug)]
 pub struct ShaftReach {
@@ -820,6 +879,33 @@ impl Derived {
             *now = Some((token, version, Arc::clone(&made)));
         }
         made
+    }
+
+    /// The surface stormwater is followed over for `stamp` (what it is made of), kept until the elements change.
+    pub(crate) fn flow(
+        &self,
+        elements: &Elements,
+        stamp: u64,
+        make: impl FnOnce() -> Result<Arc<crate::site::flow::Net>, String>,
+    ) -> Result<Arc<crate::site::flow::Net>, String> {
+        let state = elements.state();
+        if let Ok(now) = self.flows.lock()
+            && let Some((t, v, kept)) = now.as_ref()
+            && (*t, *v) == state
+            && let Some(net) = kept.get(&stamp)
+        {
+            return Ok(Arc::clone(net));
+        }
+        let made = make()?;
+        if let Ok(mut now) = self.flows.lock() {
+            match now.as_mut() {
+                Some((t, v, kept)) if (*t, *v) == state && kept.len() < 8 => {
+                    kept.insert(stamp, Arc::clone(&made));
+                }
+                _ => *now = Some((state.0, state.1, HashMap::from([(stamp, Arc::clone(&made))]))),
+            }
+        }
+        Ok(made)
     }
 
     /// The tile index of the walls and runs of `elements` with `types`, kept until either changes: the index of the model
@@ -1044,6 +1130,89 @@ impl Derived {
         made
     }
 
+    /// Roof `id`'s plan pieces and planes, from above with `top` else from below, worked out by `make` and kept until the
+    /// elements or the types change.
+    pub(crate) fn roof_bound(
+        &self,
+        m: &crate::model::Model,
+        id: crate::model::Id,
+        top: bool,
+        make: impl FnOnce() -> Vec<(Vec<crate::geom::P2>, crate::walls::Plane)>,
+    ) -> RoofBound {
+        let (token, version) = m.elements.state();
+        if let Ok(now) = self.roof_bounds.lock()
+            && let Some((t, v, types, kept)) = now.as_ref()
+            && (*t, *v) == (token, version)
+            && types.is_of(&m.types)
+            && let Some(b) = kept.get(&(id, top))
+        {
+            return Arc::clone(b);
+        }
+        let made: RoofBound = Arc::new(make());
+        if let Ok(mut now) = self.roof_bounds.lock() {
+            if now.as_ref().is_none_or(|(t, v, types, _)| (*t, *v) != (token, version) || !types.is_of(&m.types)) {
+                *now = Some((token, version, m.types.identity(), HashMap::new()));
+            }
+            if let Some((_, _, _, kept)) = now.as_mut() {
+                kept.insert((id, top), Arc::clone(&made));
+            }
+        }
+        made
+    }
+
+    /// Attached wall `w`'s lowest base and highest top, worked out by `make` and kept until the elements or the types change.
+    pub(crate) fn wall_heights(&self, m: &crate::model::Model, w: &crate::model::Wall, make: impl FnOnce() -> (f64, f64)) -> (f64, f64) {
+        let (token, version) = m.elements.state();
+        let bits = [w.start.0, w.start.1, w.end.0, w.end.1, w.arc, w.base_offset, w.top_offset, w.height].map(f64::to_bits);
+        let key: HeightKey = (w.type_name.clone(), w.location, bits, [Some(w.level), w.top_level, w.attach_base, w.attach_top]);
+        if let Ok(now) = self.wall_heights.lock()
+            && let Some((t, v, types, kept)) = now.as_ref()
+            && (*t, *v) == (token, version)
+            && types.is_of(&m.types)
+            && let Some(h) = kept.get(&key)
+        {
+            return *h;
+        }
+        let made = make();
+        if let Ok(mut now) = self.wall_heights.lock() {
+            if now.as_ref().is_none_or(|(t, v, types, _)| (*t, *v) != (token, version) || !types.is_of(&m.types)) {
+                *now = Some((token, version, m.types.identity(), HashMap::new()));
+            }
+            if let Some((_, _, _, kept)) = now.as_mut() {
+                kept.insert(key, made);
+            }
+        }
+        made
+    }
+
+    /// The outline of profile family `family`'s type `type_name` in `families`: kept, or worked out and kept. None when there
+    /// is no family of that name.
+    pub(crate) fn profile(
+        &self,
+        families: &crate::shared::Shared<BTreeMap<String, crate::family::Family>>,
+        family: &str,
+        type_name: &str,
+    ) -> Option<Outline> {
+        let f = families.get(family)?;
+        if let Ok(kept) = self.profiles.lock()
+            && kept.families.as_ref().is_some_and(|k| k.is_of(families))
+            && let Some(outline) = kept.outlines.get(&(family.to_string(), type_name.to_string()))
+        {
+            return Some(outline.clone());
+        }
+        let made: Outline = f.profile_regions(type_name, &BTreeMap::new()).map(Arc::new);
+        if let Ok(mut kept) = self.profiles.lock() {
+            if !kept.families.as_ref().is_some_and(|k| k.is_of(families)) {
+                *kept = KeptProfiles { families: Some(families.identity()), ..KeptProfiles::default() };
+            }
+            if kept.outlines.len() >= PROFILES {
+                kept.outlines.clear();
+            }
+            kept.outlines.insert((family.to_string(), type_name.to_string()), made.clone());
+        }
+        Some(made)
+    }
+
     /// Let go of the kept plans, tables, anchors, tags and framing: what a model on its way into the undo history need not carry.
     pub(crate) fn forget(&self) {
         if let Ok(mut plans) = self.plans.lock() {
@@ -1064,6 +1233,12 @@ impl Derived {
         if let Ok(mut framing) = self.framing.lock() {
             *framing = None;
         }
+        if let Ok(mut roofs) = self.roof_bounds.lock() {
+            *roofs = None;
+        }
+        if let Ok(mut heights) = self.wall_heights.lock() {
+            *heights = None;
+        }
     }
 
     /// The pieces of component shape `key` in its own axes, of families `families`: kept, or made by `make` and kept.
@@ -1072,19 +1247,20 @@ impl Derived {
         families: &crate::shared::Shared<BTreeMap<String, crate::family::Family>>,
         key: &crate::component_geometry::Key,
         make: impl FnOnce() -> Vec<crate::family::Piece>,
-    ) -> Arc<Vec<crate::family::Piece>> {
+    ) -> Arc<crate::component_geometry::DefaultShape> {
         if let Ok(kept) = self.shapes.lock()
             && kept.families.as_ref().is_some_and(|f| f.is_of(families))
             && let Some(pieces) = kept.pieces.get(key)
         {
             return Arc::clone(pieces);
         }
-        let made = Arc::new(make());
+        let made = Arc::new(crate::component_geometry::DefaultShape::build(make));
         if let Ok(mut kept) = self.shapes.lock() {
             if !kept.families.as_ref().is_some_and(|f| f.is_of(families)) {
                 *kept = KeptShapes { families: Some(families.identity()), ..KeptShapes::default() };
             }
             let bytes = made
+                .pieces()
                 .iter()
                 .map(|p| 72 * p.tris.len() + 16 * (p.outline.len() + p.holes.iter().map(Vec::len).sum::<usize>()) + 160)
                 .sum::<usize>();
@@ -1097,6 +1273,57 @@ impl Derived {
                 kept.bytes += bytes;
                 kept.pieces.insert(key.clone(), Arc::clone(&made));
             }
+        }
+        made
+    }
+
+    /// A toposolid's whole top, kept by `key` (what it is made of), or made by `make` and kept.
+    pub(crate) fn top(&self, key: u64, make: impl FnOnce() -> Vec<crate::site::topo::Piece>) -> Arc<Vec<crate::site::topo::Piece>> {
+        if let Ok(kept) = self.tops.lock()
+            && let Some(top) = kept.get(&key)
+        {
+            return Arc::clone(top);
+        }
+        let made = Arc::new(make());
+        if let Ok(mut kept) = self.tops.lock() {
+            if kept.len() >= TOPS_KEPT {
+                kept.clear();
+            }
+            kept.insert(key, Arc::clone(&made));
+        }
+        made
+    }
+
+    /// What is kept of the toposurface of stamp `key`, or made by `make` and kept. Few are kept: each may be large.
+    pub(crate) fn surface(&self, key: u64, make: impl FnOnce() -> crate::site::toposurface::Kept) -> Arc<crate::site::toposurface::Kept> {
+        if let Ok(kept) = self.surfaces.lock()
+            && let Some(surface) = kept.get(&key)
+        {
+            return Arc::clone(surface);
+        }
+        let made = Arc::new(make());
+        if let Ok(mut kept) = self.surfaces.lock() {
+            if kept.len() >= 8 {
+                kept.clear();
+            }
+            kept.insert(key, Arc::clone(&made));
+        }
+        made
+    }
+
+    /// A shaped top's triangulation in plan, kept by `key` (what it is made of there), or made by `make` and kept.
+    pub(crate) fn top_plan(&self, key: u64, make: impl FnOnce() -> Result<crate::triangulation::Triangulation, String>) -> KeptPlan {
+        if let Ok(kept) = self.top_plans.lock()
+            && let Some(plan) = kept.get(&key)
+        {
+            return Arc::clone(plan);
+        }
+        let made = Arc::new(make());
+        if let Ok(mut kept) = self.top_plans.lock() {
+            if kept.len() >= TOPS_KEPT {
+                kept.clear();
+            }
+            kept.insert(key, Arc::clone(&made));
         }
         made
     }
@@ -1195,6 +1422,7 @@ impl Clone for Derived {
             now: Mutex::new(None),
             parent: self.current(),
             shafts: Mutex::new(None),
+            flows: Mutex::new(None),
             index: Mutex::new(None),
             parent_index: Mutex::new(self.index.lock().ok().and_then(|i| i.clone())),
             model_box: Mutex::new(None),
@@ -1207,6 +1435,12 @@ impl Clone for Derived {
             parent_looks: self.looks.lock().map(|l| l.clone()).unwrap_or_default(),
             shapes: Arc::clone(&self.shapes),
             framing: Mutex::new(None),
+            tops: Arc::clone(&self.tops),
+            top_plans: Arc::clone(&self.top_plans),
+            surfaces: Arc::clone(&self.surfaces),
+            roof_bounds: Mutex::new(None),
+            wall_heights: Mutex::new(None),
+            profiles: Arc::clone(&self.profiles),
         }
     }
 }
@@ -1384,5 +1618,35 @@ mod tests {
         let wa = m.wall(attached).unwrap();
         assert!(l.walls_near_at(&[(axis_box(wa), 1e6, 1e6 + 1.0)], 0.0).contains(&attached));
         assert!(!l.walls_near_at(&[(axis_box(wa), 1e6, 1e6 + 1.0)], 0.0).contains(&walls[1].0) || walls[1].0 == attached);
+    }
+
+    /// The Project Browser lists the legends, tables and note blocks, and the framing members, on every frame: the lookup keeps
+    /// them by category, as it keeps the other kinds a project has few of, so that a tower's million elements aren't walked for
+    /// them. Kept up to date as they come and go.
+    #[test]
+    fn the_lookup_keeps_a_projects_tables_and_framing_members_by_category() {
+        let mut s = Session::new();
+        let wall = s.execute("wall", &json!({"points": [[0, 0], [4000, 0]]})).unwrap()["ids"][0].as_u64().unwrap();
+        s.execute("sheet", &json!({"name": "KD"})).unwrap();
+        s.execute("legend", &json!({"sheet": "A101", "at": [20, 220], "category": "wall", "columns": ["Type"]})).unwrap();
+        let notes = s.execute("note_block", &json!({"sheet": "A101", "at": [20, 120], "items": ["Install as drawn"]})).unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        s.execute("framing_system", &json!({"kind": "wall", "host": wall, "generate": true})).unwrap();
+        let kept = |s: &Session, cat: &str| -> Vec<Id> {
+            let look = s.model.lookup();
+            assert!(s.model.derived.made(&s.model.elements).is_some(), "the lookup is made");
+            look.rare(cat).collect()
+        };
+        let every = |s: &Session, cat: &str| -> Vec<Id> {
+            s.model.elements.iter().filter(|(_, e)| e.category() == cat).map(|(id, _)| *id).collect()
+        };
+        for cat in ["table", "structuralframing"] {
+            assert!(!every(&s, cat).is_empty(), "{cat}: some made");
+            assert_eq!(kept(&s, cat), every(&s, cat), "{cat}");
+            assert_eq!(s.model.rare(cat), every(&s, cat), "{cat}");
+        }
+        s.execute("delete", &json!({"ids": [notes]})).unwrap();
+        assert_eq!(kept(&s, "table"), every(&s, "table"), "a table deleted goes");
     }
 }

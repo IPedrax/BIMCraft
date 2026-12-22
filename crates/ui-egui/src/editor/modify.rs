@@ -562,6 +562,7 @@ fn refused_said(r: &TransformRefused, t: &Transform, names: &Names) -> String {
     match r {
         TransformRefused::Stays(s) => match s {
             Stays::Datum(n) => tf("{} is a datum: it stays where it is.", &[&said(n)]),
+            Stays::Pinned(n) => super::pin::pinned_said(&said(n)),
             Stays::Origin(n) => tf("{} defines the origin: it stays where it is.", &[&said(n)]),
             Stays::Pivot(n) => tf("{} turns about its pivot: turn it by its rotate grip.", &[&said(n)]),
             Stays::Formula(n) => tf("A number of {} it would change is worked out by a formula: change it in Family Types.", &[&said(n)]),
@@ -577,6 +578,7 @@ fn refused_said(r: &TransformRefused, t: &Transform, names: &Names) -> String {
                 ),
             },
             Stays::Mesh(n) => tf("{} is a file's triangles: it has no sketch to change.", &[&said(n)]),
+            Stays::Code(n) => tf("{} stands where its code puts it: change its code to change it.", &[&said(n)]),
         },
         TransformRefused::Unsat(u) => names.origin.unsat(u),
         TransformRefused::NotScaled(n) => tf(
@@ -1279,6 +1281,20 @@ impl FamilyEditor {
             Err(TransformRefused::Unsat(u)) if !copy => return Err(Refused::Unsat(u)),
             Err(r) => return Err(Refused::Said(refused_said(&r, &t, &names))),
         };
+        if let Some(d) = f.dimensions.iter().find(|d| {
+            d.pinned
+                && (done.dropped.contains(&d.guid)
+                    || done.dimensions.contains(&d.guid)
+                        && done
+                            .family
+                            .dimensions
+                            .iter()
+                            .find(|next| next.guid == d.guid)
+                            .is_some_and(|next| d.at.iter().zip(next.at).any(|(before, after)| (before - after).abs() > 1e-6)))
+        }) && let Some(e) = self.pinned_refusal(&[Picked::Dimension(d.guid)])
+        {
+            return Err(Refused::Said(e));
+        }
         for g in &done.planes {
             if let (Some(p), Some(q)) = (self.planes.iter_mut().find(|p| p.guid == *g), done.family.planes.iter().find(|p| p.guid == *g)) {
                 *p = q.clone();
@@ -1313,7 +1329,7 @@ impl FamilyEditor {
         self.dimensions.retain(|d| !done.dropped.contains(&d.guid));
         self.selection.retain(|p| !matches!(p, Picked::Dimension(g) if done.dropped.contains(g)));
         self.builds(&broken, &names)?;
-        if sound && let Err(e) = self.family().and_then(|f| f.check(&|_| true)) {
+        if sound && let Err(e) = self.family().and_then(|f| super::checked(&f)) {
             return Err(Refused::Said(e));
         }
         if let Some(copies) = chosen {
@@ -1328,6 +1344,10 @@ impl FamilyEditor {
         let items = self.taken(shown);
         if items.is_empty() {
             return Some(crate::lang::t("Nothing selected is shown in this view.").to_string());
+        }
+        // What is pinned keeps its place (FE-17); its copies are made unpinned.
+        if !copy && let Some(e) = self.pinned_refusal(&items) {
+            return Some(e);
         }
         match self.transform_items(&items, t, copy) {
             Ok(()) => None,

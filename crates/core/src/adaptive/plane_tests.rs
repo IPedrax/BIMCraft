@@ -194,8 +194,16 @@ fn pick_finds_a_named_plane_of_the_familys_own() {
     let d = f.adaptive.clone().unwrap();
     let r = d.evaluate(&BTreeMap::new(), &d.preview);
     // From the front, looking along +y: the plane at y = -500 is nearer the eye than Center (Front/Back).
-    let cam =
-        crate::view3d::Camera { azimuth: -90., elevation: 10., lens: None, target: [0., 0., 0.], scale: 0.2, width: 800, height: 600 };
+    let cam = crate::view3d::Camera {
+        azimuth: -90.,
+        elevation: 10.,
+        lens: None,
+        target: [0., 0., 0.],
+        scale: 0.2,
+        width: 800,
+        height: 600,
+        oblique: None,
+    };
     let room = ([-1500., -1500., -300.], [1500., 1500., 1500.]);
     let (x, y, _) = cam.project([200., -500., 600.]);
     let picked = r.pick_plane(f.plane_set(), &|o, n| cam.on((x, y), o, n), &|p| cam.project(p).2, 70., room);

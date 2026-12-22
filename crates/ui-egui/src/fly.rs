@@ -8,7 +8,7 @@
 //! and the mouse's own motion turns the view. The camera is the core's (`Camera::flown`); a camera view writes where it was
 //! left back to its camera once fly mode ends, not at every pause, so a flight is one step to undo.
 
-use bimcraft_core::model::{Element, ViewCamera};
+use bimcraft_core::model::Element;
 use bimcraft_core::view3d::{Camera, P3};
 use bimcraft_i18n::msg;
 use egui::{Align2, Context, Frame, Key, Margin, Rect, RichText, Vec2, ViewportCommand, pos2, vec2};
@@ -206,7 +206,7 @@ impl BimApp {
         let near = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 0.01);
         let same = near(stored.eye, eye) && near(stored.target, cam.target);
         if !same && self.run("camera", json!({"view": id, "eye": eye, "target": cam.target, "lens": lens})).is_some() {
-            self.orbit.built = Some((id, ViewCamera { eye, target: cam.target }, Some(lens)));
+            self.orbit.built = Some(crate::orbit::built_key(&self.session.model, Some(id)));
         }
     }
 
