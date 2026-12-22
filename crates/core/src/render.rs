@@ -5372,7 +5372,7 @@ pub fn drafting_at(m: &Model, id: impl Key, view: View, k: f32) -> Drawing {
         }
     }
     d.owner = None;
-    d.by_category(|o, sub| style_of(m, o, sub));
+    d.by_category(&m.line_patterns, |o, sub| style_of(m, o, sub));
     look.dress(&mut d);
     d.weigh(|o| annotates(m, o));
     d

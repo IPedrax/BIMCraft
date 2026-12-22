@@ -1059,6 +1059,7 @@ fn graphic_family_value(m: &Model, kind: Option<crate::family::Kind>, value: &cr
         }
         (Some(Kind::Length), Val::Number(x)) => m.units.length_to(*x, m.decimals),
         (_, Val::Number(x)) => graphic_value_number(*x),
+        (_, v @ Val::Choice { .. }) => crate::family::said_choice(v),
     }
 }
 

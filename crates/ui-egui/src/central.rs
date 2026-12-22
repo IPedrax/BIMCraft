@@ -319,7 +319,7 @@ impl BimApp {
         self.tool = Tool::Modify;
         let after = &self.session.model;
         let same = |sheet: &Sheet| match *sheet {
-            Sheet::Plan(id) | Sheet::Ceiling(id) | Sheet::Table(id) | Sheet::Section(id) | Sheet::Paper(id) => {
+            Sheet::Plan(id) | Sheet::Ceiling(id) | Sheet::Table(id) | Sheet::Section(id) | Sheet::Drafting(id) | Sheet::Paper(id) => {
                 before.elements.guid(id) == after.elements.guid(id)
             }
             Sheet::View3D | Sheet::Schedule(_) | Sheet::Family(..) => true,

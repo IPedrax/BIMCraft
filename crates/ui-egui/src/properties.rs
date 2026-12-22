@@ -4100,8 +4100,11 @@ impl BimApp {
             }
         });
         if missing {
-            self.status =
-                Status { text: t("There are no drafting views: make one with View > Create > Drafting View first.").into(), error: true };
+            self.status = Status {
+                text: t("There are no drafting views: make one with View > Create > Drafting View first.").into(),
+                error: true,
+                folders: Vec::new(),
+            };
         }
         if let Some(drafting) = set {
             self.run("detail_view", json!({"id": id, "drafting": drafting}));
@@ -7295,7 +7298,11 @@ impl BimApp {
         if let Some(id) = made.and_then(|r| r["id"].as_u64()) {
             self.open_sheet(Sheet::Table(id));
             self.tool = Tool::Modify;
-            self.status = Status { text: t("Graphic Schedule created in the Project Browser: drag it onto a sheet.").into(), error: false };
+            self.status = Status {
+                text: t("Graphic Schedule created in the Project Browser: drag it onto a sheet.").into(),
+                error: false,
+                folders: Vec::new(),
+            };
         }
     }
 

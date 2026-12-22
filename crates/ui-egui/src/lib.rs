@@ -7429,7 +7429,11 @@ impl BimApp {
         {
             let name = made["name"].as_str().unwrap_or_default().to_string();
             self.open_sheet(Sheet::Drafting(id));
-            self.status = Status { text: tf("Drafting View `{}` made: draw in it, and place it on a sheet", &[&name]), error: false };
+            self.status = Status {
+                text: tf("Drafting View `{}` made: draw in it, and place it on a sheet", &[&name]),
+                error: false,
+                folders: Vec::new(),
+            };
         }
     }
 
@@ -7440,7 +7444,7 @@ impl BimApp {
         if self.drawing.detail_reference {
             let target = self.drawing.detail_target.trim().to_string();
             if target.is_empty() {
-                self.status = Status { text: t("Pick the drafting view the callout refers to").into(), error: true };
+                self.status = Status { text: t("Pick the drafting view the callout refers to").into(), error: true, folders: Vec::new() };
                 return false;
             }
             let mut p = json!({"parent": parent, "region": [[lo.0, lo.1], [hi.0, hi.1]], "drafting": target});
@@ -7453,6 +7457,7 @@ impl BimApp {
                     self.status = Status {
                         text: tf("Callout made: its mark opens `{}`; open it by double-clicking the mark", &[&name]),
                         error: false,
+                        folders: Vec::new(),
                     };
                     true
                 }

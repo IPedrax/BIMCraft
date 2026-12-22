@@ -40,7 +40,8 @@ does not take it; with no row to rename it falls through, and F2 opens the Floor
 ### The Project Browser's organization
 
 As Revit's Browser Organization and Archicad's View Map, the project (`Model::browser`, `bimcraft_core::browser`) organizes
-the browser's three trees, views, sheets and schedules, one of two ways, the same for all three (`browser::Mode`). By
+the browser's three trees, views, sheets and schedules (its commands run in `browser/run.rs`), one of two ways, the same
+for all three (`browser::Mode`). By
 parameters (the default), each tree is grouped by the scheme in force for it: a library entry (`Model::browser_schemes`,
 `library::Kind::BrowserScheme`) of up to six levels, each a field and optionally its first n characters (a sheet number's
 discipline letter); none in force, views and schedules are grouped by type as the browser always was (a callout under the
