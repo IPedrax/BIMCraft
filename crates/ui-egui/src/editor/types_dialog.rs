@@ -330,7 +330,7 @@ fn main_column(ed: &mut FamilyEditor, ui: &mut Ui, base: &Arc<Model>, materials:
             TextEdit::singleline(&mut ed.types_dialog.search)
                 .hint_text(t("Search…"))
                 .margin(egui::Margin { left: 28, right: 8, top: 0, bottom: 0 })
-                .vertical_align(Align::Center),
+                .align(egui::Align2::LEFT_CENTER),
         );
         r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, t("Search parameters")));
         let at = Rect::from_center_size(pos2(r.rect.left() + 15.0, r.rect.center().y), vec2(14.0, 14.0));

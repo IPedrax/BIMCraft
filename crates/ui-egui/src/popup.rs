@@ -266,7 +266,7 @@ impl Modal {
         let mut close = false;
         // Under an id of its own, the same for the unseen measuring and the window itself: what the form's scroll areas learned
         // while it was measured (that one needs its bar) is what they know when the window opens.
-        let shown = ui.scope_builder(UiBuilder::new().id(self.id.with("own-dialog")).max_rect(open), |ui| {
+        let shown = ui.scope_builder(UiBuilder::new().scope_id(self.id.with("own-dialog")).max_rect(open), |ui| {
             studio_frame(ui.ctx()).show(ui, |ui| {
                 self.fit(ui, room);
                 let (shut, _) = self.title_bar(ui);
