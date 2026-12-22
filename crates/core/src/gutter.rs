@@ -208,6 +208,25 @@ pub fn length(m: &Model, id: Id, n: usize) -> f64 {
     r.gutters.get(n).map_or(0.0, |g| runs(m, r, g).iter().map(|x| x.a.dist(x.b)).sum())
 }
 
+/// Which of roof `id`'s gutters point `p` lies on, within `reach` mm (at most 1 m) of one of its triangles: the nearest, as a
+/// click in a 3D view selects a gutter rather than its roof. None off them all, or of a point not finite.
+pub fn which(m: &Model, id: Id, p: P3, reach: f64) -> Option<usize> {
+    let Some(Element::Roof(r)) = m.elements.get(id) else { return None };
+    if !reach.is_finite() || p.iter().any(|v| !v.is_finite()) {
+        return None;
+    }
+    let mut best: Option<(f64, usize)> = None;
+    for (i, g) in r.gutters.iter().enumerate() {
+        for t in preview(m, id, g) {
+            let miss = crate::fascia::tri_distance(p, &t);
+            if miss <= reach.clamp(0.0, 1000.0) && best.is_none_or(|(d, _)| miss < d) {
+                best = Some((miss, i));
+            }
+        }
+    }
+    best.map(|(_, i)| i)
+}
+
 /// The gutters a build of roof `r`'s may mitre with, with their runs, worked out once for the build rather than again at
 /// each end it mitres.
 type Everyone<'a> = Vec<(&'a Gutter, Vec<Run>)>;

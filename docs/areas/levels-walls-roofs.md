@@ -273,8 +273,9 @@ the error colour and takes it off. Each end that isn't mitred is closed by an en
 (`gutter::CAP`) across what the placed profile holds water in (`gutter::trough`: filled up to the lower lip, only the largest
 trough, and only where it is a fair share of the profile's height), so a profile drawn solid, or upside down, has none. There
 is no setting for it. A new project has four gutter types in copper (`gutter/starters.rs`): Half Round 5 in, the first and so
-the tool's default, Half Round 6 in, K-Style 5 in and K-Style 6 in. Left out: gutters on model lines, soffits and sloped
-edges, a placed gutter picked on its own (its Properties), and IFC.
+the tool's default, Half Round 6 in, K-Style 5 in and K-Style 6 in. A click on a placed gutter in the 3D view picks it and
+not its roof (`gutter::which`), as a fascia is picked: its Properties, the two flips, and Delete, which takes it alone. Left
+out: gutters on model lines, soffits and sloped edges, and IFC.
 
 Downspouts (`downspout.rs`) are elements of their own, `Element::Downspout`, hosted on a roof by its GUID: `downspout {roof,
 at, type?, wall?, level?, offset?, mark?}`. One keeps the place on the eave (`at`), its wall and its foot's level and offset;

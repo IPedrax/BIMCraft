@@ -1569,6 +1569,8 @@ pub struct BimApp {
     sweep_sel: Option<(Id, usize)>,
     /// The fascia picked in the 3D view, as Revit's Modify | Fascias: its roof and its index in the roof's fascias.
     fascia_sel: Option<(Id, usize)>,
+    /// The gutter picked in the 3D view, as a fascia is: its roof and its index in the roof's gutters.
+    gutter_sel: Option<(Id, usize)>,
     /// Modify Returns' Return Options, and the Angle as typed.
     sweep_return: orbit::ReturnOptions,
     sweep_angle_text: String,
@@ -2779,6 +2781,7 @@ impl BimApp {
             sweep_vertical: false,
             sweep_sel: None,
             fascia_sel: None,
+            gutter_sel: None,
             sweep_return: Default::default(),
             sweep_angle_text: "90.00°".into(),
             sweep_lock: None,
@@ -3100,6 +3103,9 @@ impl BimApp {
         }
         if self.fascia_sel.is_some() && self.tool == Tool::Modify {
             return Some(format!("{} | {}", t("Modify"), t("Fascias")));
+        }
+        if self.gutter_sel.is_some() && self.tool == Tool::Modify {
+            return Some(format!("{} | {}", t("Modify"), t("Gutters")));
         }
         let m = &self.session.model;
         // A component goes by its family's category, as Revit's Modify | Furniture.
@@ -3587,6 +3593,8 @@ impl BimApp {
         // A fascia picked stays while its roof is alone selected and the fascia is still there.
         let has_fascia = |id: Id, i: usize| matches!(m.elements.get(id), Some(Element::Roof(r)) if i < r.fascias.len());
         self.fascia_sel = self.fascia_sel.filter(|(id, i)| selected == [*id] && has_fascia(*id, *i));
+        let has_gutter = |id: Id, i: usize| matches!(m.elements.get(id), Some(Element::Roof(r)) if i < r.gutters.len());
+        self.gutter_sel = self.gutter_sel.filter(|(id, i)| selected == [*id] && has_gutter(*id, *i));
         if let Tool::FasciaSegments { roof, fascia } = self.tool
             && !has_fascia(roof, fascia)
         {
@@ -5319,6 +5327,11 @@ impl BimApp {
         // With a fascia picked (Modify | Fascias), that fascia, and never the roof.
         if let Some((roof, fascia)) = self.fascia_sel.take() {
             self.run("fascia_remove", json!({"roof": roof, "fascia": fascia}));
+            return;
+        }
+        // With a gutter picked, that gutter, and never the roof.
+        if let Some((roof, gutter)) = self.gutter_sel.take() {
+            self.run("gutter_remove", json!({"roof": roof, "gutter": gutter}));
             return;
         }
         // With one framing member picked, it's left out, and never the wall.
@@ -8130,7 +8143,7 @@ impl BimApp {
         let walls = self.selected_walls();
         let attachable = self.selected_attachable();
         // A sweep picked is what's selected, as in Revit, not its wall: Modify | Wall Sweeps has no wall's panels.
-        let sweep = self.sweep_sel.is_some() || self.fascia_sel.is_some();
+        let sweep = self.sweep_sel.is_some() || self.fascia_sel.is_some() || self.gutter_sel.is_some();
         if !attachable.is_empty() && matches!(self.tool, Tool::Modify | Tool::Attach) && !sweep {
             let title = if walls.is_empty() { msg!("Modify Column") } else { msg!("Modify Wall") };
             // With one wall's Mode panel beside it, it makes room first, keeping Flip: a narrow ribbon lists Attach and Detach
@@ -8192,6 +8205,7 @@ impl BimApp {
         if let Some(roof) = self.selected_roof()
             && (matches!(self.tool, Tool::Modify | Tool::GableEdge) || shaping)
             && self.fascia_sel.is_none()
+            && self.gutter_sel.is_none()
         {
             panel(ui, msg!("Shape Editing"), |ui| {
                 let tip = msg!("Gable Edge: click an edge of a roof's footprint to stand it upright, a gable end; click again to slope it");

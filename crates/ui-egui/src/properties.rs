@@ -2839,6 +2839,10 @@ impl BimApp {
             let Some(Element::Roof(r)) = m.elements.get(roof) else { return None };
             return r.fascias.get(n).map(|f| ("fascia", f.type_name.clone(), Vec::new()));
         }
+        if let Some((roof, n)) = self.gutter_sel {
+            let Some(Element::Roof(r)) = m.elements.get(roof) else { return None };
+            return r.gutters.get(n).map(|g| ("gutter", g.type_name.clone(), Vec::new()));
+        }
         let category = match self.subject() {
             Subject::Element(id) => m.elements.get(id)?.category(),
             Subject::Elements(category) | Subject::New(category) => category,
@@ -2967,6 +2971,10 @@ impl BimApp {
         // A fascia picked (Modify | Fascias): its own Properties, not its roof's.
         if let Some((roof, n)) = self.fascia_in_hand() {
             self.fascia_properties(ui, roof, n);
+            return;
+        }
+        if let Some((roof, n)) = self.gutter_sel {
+            self.gutter_properties(ui, roof, n);
             return;
         }
         if self.roof_edge_launcher(ui) {

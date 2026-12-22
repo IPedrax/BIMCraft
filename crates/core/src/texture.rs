@@ -605,8 +605,8 @@ fn shade(kind: Kind, color: [f64; 3], x: f64, y: f64) -> [f64; 3] {
             let thread = if (cx + cy) as i64 % 2 == 0 { 1.0 - (fy - 0.5).abs() * 2.0 } else { 1.0 - (fx - 0.5).abs() * 2.0 };
             scale(color, (0.78 + 0.3 * thread) * (0.97 + 0.06 * noise(15, u, v, 128, 128)))
         }
-        // Brushed: fine streaks along it.
-        Kind::Metal => scale(color, (0.84 + 0.2 * noise(16, u, v, 2, 160)) * (0.97 + 0.06 * hash(17, x as i64, y as i64))),
+        // Brushed: fine streaks along it, faint, as strong ones make copper look like wood.
+        Kind::Metal => scale(color, (0.96 + 0.05 * noise(16, u, v, 2, 160)) * (0.985 + 0.03 * hash(17, x as i64, y as i64))),
         Kind::Insulation => scale(color, (0.78 + 0.32 * fbm(18, u, v, 20, 20, 3)) * (0.94 + 0.12 * noise(19, u, v, 4, 90))),
         Kind::Image => [128.0; 3],
     }

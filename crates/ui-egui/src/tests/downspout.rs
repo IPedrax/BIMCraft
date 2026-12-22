@@ -41,6 +41,14 @@ fn downspout_lights_its_line_on_the_gutter_under_the_cursor_and_a_click_places_i
     click_at(&mut h, at);
     assert_eq!(ids(&h, "downspout").len(), 1);
     assert!(h.state().status.text.contains("already there"), "{}", h.state().status.text);
+    // Past the wall's end it runs straight down, and says so.
+    let corner = on_gutter(&h, 8400.0);
+    h.hover_at(corner);
+    h.run();
+    click_at(&mut h, corner);
+    assert_eq!(ids(&h, "downspout").len(), 2, "{}", h.state().status.text);
+    assert!(h.state().status.text.contains("straight down"), "{}", h.state().status.text);
+    h.state_mut().run("undo", json!({}));
     // Off every gutter, a click makes nothing and says what to click.
     h.hover_at(at + vec2(0.0, 150.0));
     h.run();

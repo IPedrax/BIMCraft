@@ -170,7 +170,7 @@ msgstr "Beton Blok"
 msgid "Connected Load (VA)"
 msgstr "Bağlı Yük (VA)"
 
-#: crates/core/src/downspout.rs:73
+#: crates/core/src/downspout.rs:75
 #: crates/core/src/gutter/starters.rs:34
 #: crates/core/src/model.rs:7269
 msgid "Copper"
