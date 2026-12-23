@@ -1854,7 +1854,7 @@ msgstr ""
 msgid "Along Y"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:596
+#: crates/ui-egui/src/orbit/fascias.rs:607
 msgid "Along a Gable"
 msgstr ""
 
@@ -2067,7 +2067,7 @@ msgstr "Và:"
 #: crates/ui-egui/src/adaptive_editor.rs:538
 #: crates/ui-egui/src/coordinates.rs:625
 #: crates/ui-egui/src/editor/nested.rs:304
-#: crates/ui-egui/src/orbit/fascias.rs:583
+#: crates/ui-egui/src/orbit/fascias.rs:584
 #: crates/ui-egui/src/parameters.rs:34
 #: crates/ui-egui/src/parameters.rs:47
 #: crates/ui-egui/src/properties.rs:881
@@ -6419,6 +6419,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/pivot.rs:326
 #: crates/ui-egui/src/editor/sketch.rs:2302
 #: crates/ui-egui/src/editor.rs:1644
+#: crates/ui-egui/src/orbit/fascias.rs:595
 #: crates/ui-egui/src/orbit/sweep_edit.rs:598
 #: crates/ui-egui/src/properties.rs:213
 #: crates/ui-egui/src/properties.rs:844
@@ -8438,6 +8439,7 @@ msgstr ""
 #: crates/core/src/family.rs:461
 #: crates/ui-egui/src/editor/sketch_dims.rs:461
 #: crates/ui-egui/src/lang.rs:37
+#: crates/ui-egui/src/orbit/fascias.rs:597
 #: crates/ui-egui/src/orbit/sweep_edit.rs:609
 #: crates/ui-egui/src/properties.rs:842
 msgid "Dimensions"
@@ -9819,7 +9821,7 @@ msgid "End Angle"
 msgstr "Góc kết thúc"
 
 #: crates/ui-egui/src/orbit/fascias.rs:474
-#: crates/ui-egui/src/orbit/fascias.rs:608
+#: crates/ui-egui/src/orbit/fascias.rs:620
 msgid "End Cut"
 msgstr ""
 
@@ -12754,7 +12756,7 @@ msgstr ""
 msgid "Horizontal Mullions"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:582
+#: crates/ui-egui/src/orbit/fascias.rs:583
 msgid "Horizontal Profile Offset"
 msgstr ""
 
@@ -13097,6 +13099,7 @@ msgstr "Định danh"
 #: crates/ui-egui/src/editor/extrusion.rs:268
 #: crates/ui-egui/src/editor/sketch.rs:2328
 #: crates/ui-egui/src/materials.rs:804
+#: crates/ui-egui/src/orbit/fascias.rs:595
 #: crates/ui-egui/src/orbit/sweep_edit.rs:617
 #: crates/ui-egui/src/projectinfo.rs:114
 #: crates/ui-egui/src/properties.rs:239
@@ -14531,7 +14534,7 @@ msgstr "Cho mượn khóa AI của bạn?"
 #: crates/ui-egui/src/framing_ui.rs:914
 #: crates/ui-egui/src/linestyles/creator.rs:148
 #: crates/ui-egui/src/materials.rs:835
-#: crates/ui-egui/src/orbit/fascias.rs:628
+#: crates/ui-egui/src/orbit/fascias.rs:599
 #: crates/ui-egui/src/orbit/sweep_edit.rs:616
 #: crates/ui-egui/src/parameters.rs:31
 #: crates/ui-egui/src/parameters.rs:45
@@ -15615,7 +15618,7 @@ msgstr ""
 #: crates/core/src/materials.rs:21
 #: crates/core/src/model.rs:2794
 #: crates/core/src/schedule.rs:1499
-#: crates/ui-egui/src/orbit/fascias.rs:584
+#: crates/ui-egui/src/orbit/fascias.rs:594
 #: crates/ui-egui/src/orbit/sweep_edit.rs:619
 #: crates/ui-egui/src/steel.rs:188
 msgid "Mark"
@@ -30700,7 +30703,7 @@ msgstr ""
 msgid "Vertical Offset"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:581
+#: crates/ui-egui/src/orbit/fascias.rs:582
 msgid "Vertical Profile Offset"
 msgstr ""
 
@@ -32287,7 +32290,7 @@ msgstr ""
 msgid "`{}` is not a spacing"
 msgstr "`{}` không phải là khoảng cách"
 
-#: crates/ui-egui/src/orbit/fascias.rs:641
+#: crates/ui-egui/src/orbit/fascias.rs:651
 msgid "`{}` is not a value here"
 msgstr ""
 

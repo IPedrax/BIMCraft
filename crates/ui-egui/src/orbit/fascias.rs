@@ -561,7 +561,6 @@ impl BimApp {
                 }
             });
         });
-        ui.separator();
         let units = m.units;
         // The key each row edits, its label, the text it shows, and how what is typed reads.
         let length = |s: &str| units.parse(s).map(|v| json!(v));
@@ -577,58 +576,69 @@ impl BimApp {
         let on_gable = fascia::level::on_gable(&m, r, f);
         let mut cut = None;
         let mut way = None;
-        let mut rows: Vec<(&str, &str, String, Read)> = vec![
-            ("vertical", msg!("Vertical Profile Offset"), units.length(f.vertical), &length),
-            ("horizontal", msg!("Horizontal Profile Offset"), units.length(f.horizontal), &length),
+        // Under group headers, as a wall sweep's and a soffit's: where it hangs, how long it runs, what it is called.
+        type Row<'a> = (&'a str, &'a str, String, Read<'a>);
+        let mut constraints: Vec<Row> = vec![
+            ("vertical", msg!("Vertical Profile Offset"), units.with_unit(f.vertical), &length),
+            ("horizontal", msg!("Horizontal Profile Offset"), units.with_unit(f.horizontal), &length),
             ("angle", msg!("Angle"), format!("{}°", f.angle), &angle),
-            ("mark", msg!("Mark"), f.mark.clone(), &mark),
         ];
         if climbs && f.rake_cut == RakeCut::Horizontal {
-            rows.push(("rake_cut_offset", msg!("End Cut Offset"), units.length(f.rake_cut_offset), &length));
+            constraints.push(("rake_cut_offset", msg!("End Cut Offset"), units.with_unit(f.rake_cut_offset), &length));
         }
         if on_gable && f.gable == GableRun::Return {
-            let shown = f.return_length.map_or_else(String::new, |l| units.length(l));
-            rows.push(("return_length", msg!("Return Length"), shown, &to_wall));
+            let shown = f.return_length.map_or_else(String::new, |l| units.with_unit(l));
+            constraints.push(("return_length", msg!("Return Length"), shown, &to_wall));
         }
         let mut change = None;
-        egui::Grid::new(("fascia-properties", roof, n)).num_columns(2).show(ui, |ui| {
-            if on_gable {
-                let l = ui.label(t("Along a Gable"));
-                let list = egui::ComboBox::from_id_salt(("fascia-way", roof, n)).selected_text(gable_label(f.gable)).show_ui(ui, |ui| {
-                    for (run, name) in GableRun::ALL {
-                        if ui.selectable_label(run == f.gable, gable_label(run)).clicked() && run != f.gable {
-                            way = Some(name);
-                        }
-                    }
+        let identity: Vec<Row> = vec![("mark", msg!("Mark"), f.mark.clone(), &mark)];
+        for (i, (group, rows)) in [(msg!("Constraints"), constraints), (msg!("Identity Data"), identity)].into_iter().enumerate() {
+            if i == 1 {
+                crate::properties::group_header(ui, t("Dimensions"), true);
+                crate::properties::grid(ui, ("fascia-dimensions", roof, n), |ui| {
+                    ui.label(t("Length"));
+                    ui.label(units.with_unit(fascia::length(&m, roof, n)));
+                    ui.end_row();
                 });
-                list.response.labelled_by(l.id);
-                ui.end_row();
             }
-            if climbs {
-                let l = ui.label(t("End Cut"));
-                let label = |c: RakeCut| t(cut_label(c));
-                let list = egui::ComboBox::from_id_salt(("fascia-cut", roof, n)).selected_text(label(f.rake_cut)).show_ui(ui, |ui| {
-                    for (c, name) in RakeCut::ALL {
-                        if ui.selectable_label(c == f.rake_cut, label(c)).clicked() && c != f.rake_cut {
-                            cut = Some(name);
-                        }
-                    }
-                });
-                list.response.labelled_by(l.id);
-                ui.end_row();
-            }
-            for (key, label, current, read) in rows {
-                let l = ui.label(t(label));
-                let hint = if key == "return_length" { t(TO_WALL) } else { "" };
-                if let Some(typed) = self.field(ui, roof, &format!("fascia-{n}-{key}"), current, l.id, hint) {
-                    change = Some((key, read(&typed), typed));
+            crate::properties::group_header(ui, t(group), true);
+            crate::properties::grid(ui, ("fascia-properties", roof, n, i), |ui| {
+                if i == 0 && on_gable {
+                    let l = ui.label(t("Along a Gable"));
+                    let list =
+                        egui::ComboBox::from_id_salt(("fascia-way", roof, n)).selected_text(gable_label(f.gable)).show_ui(ui, |ui| {
+                            for (run, name) in GableRun::ALL {
+                                if ui.selectable_label(run == f.gable, gable_label(run)).clicked() && run != f.gable {
+                                    way = Some(name);
+                                }
+                            }
+                        });
+                    list.response.labelled_by(l.id);
+                    ui.end_row();
                 }
-                ui.end_row();
-            }
-            ui.label(t("Length"));
-            ui.label(units.length(fascia::length(&m, roof, n)));
-            ui.end_row();
-        });
+                if i == 0 && climbs {
+                    let l = ui.label(t("End Cut"));
+                    let label = |c: RakeCut| t(cut_label(c));
+                    let list = egui::ComboBox::from_id_salt(("fascia-cut", roof, n)).selected_text(label(f.rake_cut)).show_ui(ui, |ui| {
+                        for (c, name) in RakeCut::ALL {
+                            if ui.selectable_label(c == f.rake_cut, label(c)).clicked() && c != f.rake_cut {
+                                cut = Some(name);
+                            }
+                        }
+                    });
+                    list.response.labelled_by(l.id);
+                    ui.end_row();
+                }
+                for (key, label, current, read) in rows {
+                    let l = ui.label(t(label));
+                    let hint = if key == "return_length" { t(TO_WALL) } else { "" };
+                    if let Some(typed) = self.field(ui, roof, &format!("fascia-{n}-{key}"), current, l.id, hint) {
+                        change = Some((key, read(&typed), typed));
+                    }
+                    ui.end_row();
+                }
+            });
+        }
         if let Some(name) = cut {
             self.fascia_set(roof, n, "rake_cut", json!(name));
         }
