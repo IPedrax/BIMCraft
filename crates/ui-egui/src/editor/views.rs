@@ -600,7 +600,7 @@ pub(super) struct Cached {
     pub(super) view: View,
     drawing: Drawing,
     /// Form pieces for Cut and Join, built only when either tool queries this view.
-    cutting_pieces: std::cell::OnceCell<Vec<(usize, bimcraft_core::family::Piece)>>,
+    cutting_pieces: std::sync::OnceLock<Vec<(usize, bimcraft_core::family::Piece)>>,
     pick_geometry: std::sync::OnceLock<fv::PickGeometry>,
     /// An elevation's hidden-line picture, which its drawing is painted over; and the picture itself, kept for a test.
     texture: Option<TextureHandle>,

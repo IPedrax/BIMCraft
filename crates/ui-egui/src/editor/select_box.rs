@@ -382,7 +382,7 @@ pub(super) struct Scene<'a> {
     /// The forms the view leaves out, by place: Temporary Hide/Isolate's, and while Preview Visibility is on those their
     /// Visibility Settings hide there (F8). No box takes them, and no click or drag picks them.
     pub(super) hidden: &'a [bool],
-    pub(super) cutting_pieces: &'a std::cell::OnceCell<Vec<(usize, bimcraft_core::family::Piece)>>,
+    pub(super) cutting_pieces: &'a std::sync::OnceLock<Vec<(usize, bimcraft_core::family::Piece)>>,
     /// Select Elements by Face (FE-20): a face selects what it is of, by a click and by a crossing box.
     pub(super) by_face: bool,
     /// Drag Elements on Selection: a drag from the face of a form or a nested instance not selected is the element's, as
