@@ -126,7 +126,7 @@ impl Model {
     }
 
     /// The room whose floor is at `p` in plan `view` of `level`, for the Tag tool where nothing else is under the pointer: none where
-    /// the view hides it or its crop leaves `p` out.
+    /// it has its tag, the view hides it or its crop leaves `p` out.
     pub fn room_to_tag(&self, view: Id, level: Id, p: P2) -> Option<Id> {
         let turned = crate::scope_box::crop_turn(self, view).is_some_and(|t| t != 0.0);
         if let Some([lo, hi]) = self.shown_crop(view).filter(|_| !turned)
@@ -135,7 +135,12 @@ impl Model {
             return None;
         }
         let room = Rooms::new(self).room_at(self.guid(level), p)?;
-        crate::graphics::Look::of(self, view).shows(room).then_some(room)
+        (crate::graphics::Look::of(self, view).shows(room) && !self.room_has_tag(room, view, level)).then_some(room)
+    }
+
+    /// Whether `id` is a room with a tag in plan `view` of `level`.
+    pub fn room_has_tag(&self, id: Id, view: Id, level: Id) -> bool {
+        matches!(self.elements.get(id), Some(Element::Room(_))) && tagged(self, id, (self.guid(view), false), self.guid(level))
     }
 }
 

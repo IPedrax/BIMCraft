@@ -130,7 +130,8 @@ fn reads_over(m: &Model, owner: Option<Id>, part: Part) -> bool {
 }
 
 /// The elements of plan `plan` that may draw something in one of `boxes` of `view`: the openings, columns and components near them, and
-/// the annotation and marks the plan draws. Found without looking at the rest of the storey.
+/// whatever else the plan draws there but walls, which letter nothing: a kind is left out by name, so one that comes to letter in plans
+/// is kept clear of without a word here. Found by place, without looking at the rest of the storey.
 fn by(m: &Model, plan: Guid, view: &View, boxes: &[Rect]) -> BTreeSet<Id> {
     let lookup = m.lookup();
     let level = m.plan_level(plan).map_or(plan, |l| m.guid(l));
@@ -161,10 +162,13 @@ fn by(m: &Model, plan: Guid, view: &View, boxes: &[Rect]) -> BTreeSet<Id> {
         Some(Element::PlanView(v)) => v.parent,
         _ => None,
     };
-    out.extend([plan, level].into_iter().chain(parent).flat_map(|v| lookup.referrers(&v).collect::<Vec<_>>()).filter(|id| {
-        m.elements
-            .get(*id)
-            .is_some_and(|e| matches!(e, Element::Room(r) if close(r.point, WORDS / view.scale)) || m.annotation_plan(e).is_some())
+    let of_plan: Vec<Id> = [plan, level].into_iter().chain(parent).flat_map(|v| lookup.referrers(&v).collect::<Vec<_>>()).collect();
+    out.extend(crate::render::near_in_plan(m, plan, &squares, of_plan, |e| match e {
+        // Found above, those there are.
+        Element::Door(_) | Element::Window(_) | Element::Component(_) | Element::Column(_) | Element::StructuralColumn(_) => false,
+        Element::Wall(_) | Element::Tag(_) => false,
+        Element::Room(r) => close(r.point, WORDS / view.scale),
+        _ => true,
     }));
     out.extend(crate::render::tags_of_level(m, &lookup, level));
     out.retain(|id| match m.elements.get(*id) {
@@ -280,6 +284,8 @@ pub struct Checked {
     pub missing: Vec<Id>,
     /// What has no tag, of the other kinds the plan tags some of: perhaps meant so, so out of [`Checked::count`].
     pub untagged: Vec<Id>,
+    /// What two of its tags name that say the same, of one type: perhaps meant so too, one at each end of a long wall.
+    pub twice: Vec<Id>,
 }
 
 impl Checked {
@@ -336,6 +342,13 @@ pub fn check(m: &Model, plan: Id, ceiling: bool) -> Checked {
             }
         }
     }
+    let mut seen: BTreeMap<_, usize> = BTreeMap::new();
+    for (_, t) in &tags {
+        *seen.entry((t.host, &t.type_name, &t.label)).or_default() += 1;
+    }
+    found.twice = seen.into_iter().filter(|(_, n)| *n > 1).filter_map(|((host, ..), _)| m.elements.id(host)).collect();
+    found.twice.sort_unstable();
+    found.twice.dedup();
     for &(id, t) in &tags {
         if silent(m, id) {
             found.empty.push(id);

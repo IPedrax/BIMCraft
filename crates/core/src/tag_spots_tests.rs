@@ -171,3 +171,59 @@ fn a_rooms_tag_stays_in_its_room_and_reads_over_furniture_where_all_of_it_is_fur
     let to = tag(&s, t).offset.unwrap_or(P2(0.0, 0.0));
     assert!(to.0.abs() < 1500.0 && to.1.abs() < 1500.0, "{to:?}");
 }
+
+/// A drawing of one note, METRES, at 5 m by 5 m.
+fn note_dxf() -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("bimcraft-tag-spots-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("note.dxf");
+    let text = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n\
+                0\nTEXT\n8\n0\n10\n5000\n20\n5000\n40\n250\n1\nMETRES\n0\nENDSEC\n0\nEOF\n";
+    std::fs::write(&path, text).unwrap();
+    path
+}
+
+#[test]
+fn a_tag_keeps_clear_of_the_lettering_of_whatever_letters_in_a_plan() {
+    let note = note_dxf();
+    let kinds = [
+        ("stair", json!({"start": [5000, 0], "end": [5000, 4000], "width": 1000})),
+        ("ramp", json!({"start": [3000, 0], "end": [9000, 0], "width": 1500, "height": 600})),
+        ("property_line", json!({"points": [[0, 0], [30000, 0], [30000, 20000], [0, 20000]]})),
+        ("import_cad", json!({"path": note, "position": "origin"})),
+        ("text", json!({"at": [4000, 4000], "text": "SEE DETAIL"})),
+    ];
+    for (command, params) in kinds {
+        let mut s = Session::new();
+        run(&mut s, "tag_type", json!({"name": "On", "of": "component", "position": "centered", "default": true}));
+        let v = run(&mut s, command, params);
+        let level = s.model.lookup().levels().next().unwrap();
+        let d = crate::render::plan(&s.model, level, 1200, 1200);
+        // The middle of the first thing it letters.
+        let lettered = d.prims.iter().zip(&d.parts).filter(|(_, p)| **p == crate::render::Part::Text);
+        let [x0, y0, x1, y1] = lettered.filter_map(|(p, _)| crate::tag_spots::box_of(p)).next().unwrap_or_else(|| panic!("{command} {v}"));
+        let at = d.view.mm(((x0 + x1) / 2.0, (y0 + y1) / 2.0));
+        let desk = id(&run(&mut s, "component", json!({"family": "Desk", "at": [at.0, at.1]})));
+        let r = run(&mut s, "tag", json!({"ids": [desk]}));
+        assert!(tag(&s, id(&r)).found, "{command}: {r}, on its lettering at {at:?}");
+        let found = crate::tag_spots::check(&s.model, level, false);
+        assert!(found.overlapping.is_empty(), "{command}: {found:?}");
+    }
+}
+
+#[test]
+fn the_check_names_what_is_tagged_twice_alike_without_counting_it() {
+    let mut s = Session::new();
+    let (_, w) = window(&mut s);
+    let level = s.model.lookup().levels().next().unwrap();
+    run(&mut s, "tag", json!({"ids": [w]}));
+    // Its height beside its mark is another tag.
+    run(&mut s, "tag_type", json!({"name": "Height", "of": "window", "parts": [{"parameter": "Height"}]}));
+    run(&mut s, "tag", json!({"ids": [w], "type": "Height"}));
+    let twice = |s: &Session| crate::tag_spots::check(&s.model, level, false).twice;
+    assert!(twice(&s).is_empty());
+    run(&mut s, "tag", json!({"ids": [w]}));
+    assert_eq!(twice(&s), [w]);
+    let v = run(&mut s, "tag_check", json!({"view": level}));
+    assert_eq!((&v["views"][0]["maybe_twice"], &v["count"]), (&json!([w]), &json!(0)));
+}
