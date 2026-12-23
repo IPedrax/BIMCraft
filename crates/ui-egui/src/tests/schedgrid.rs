@@ -485,3 +485,148 @@ fn schedreview_shots() {
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("schedreview-{look}.png"))).unwrap();
     }
 }
+
+/// What a mark over the schedule says: the tip of the cell at `row` and `column` of the grid.
+fn marked(h: &mut Harness<BimApp>, name: &str) -> (usize, usize) {
+    let Sheet::Schedule(..) = h.state().sheet else { panic!("{name}: no schedule on screen") };
+    let (_, sc) = h.state().shown_schedule().unwrap();
+    let id = bimcraft_core::schedule::named(&h.state().session.model, &sc.name);
+    let m = &h.state().session.model;
+    let t = bimcraft_core::schedule::table_kept(m, id, &sc).unwrap();
+    let fails = bimcraft_core::schedule::check::problems(m, id, &sc, &t).unwrap().len();
+    let changed = bimcraft_core::schedule::snapshot::since(m, id, &sc, &t).map_or(0, |c| {
+        c.rows.iter().filter(|r| **r != bimcraft_core::schedule::snapshot::Stand::Same).count()
+    });
+    (fails, changed)
+}
+
+#[test]
+fn checks_are_written_in_a_window_and_the_next_problem_is_gone_to() {
+    let mut h = doors();
+    let third = ids(&h, "door")[2];
+    h.state_mut().session.execute("modify", &json!({"id": third, "mark": ""})).unwrap();
+    h.run();
+    h.get_by_label("Check").click();
+    h.run();
+    h.get_by_label("Checks…").click();
+    h.run();
+    h.get_by_label("Add Check").click();
+    h.run();
+    h.get_by_label("OK").click();
+    h.run();
+    let sc = on_screen(&h);
+    assert_eq!((sc.checks.len(), sc.checks[0].field.as_str()), (1, "Mark"), "{}", h.state().status.text);
+    assert_eq!(marked(&mut h, "checks").0, 1);
+    h.get_by_label("Problems: 1").click();
+    h.run();
+    assert_eq!(h.state().selection, [third], "the row that fails is picked");
+    // Put right, nothing is marked.
+    h.state_mut().session.execute("modify", &json!({"id": third, "mark": "D-3"})).unwrap();
+    h.run();
+    assert!(h.query_by_label("Problems: 1").is_none());
+}
+
+#[test]
+fn a_range_is_typed_in_the_projects_units_and_kept_when_not_typed_over() {
+    let mut h = doors();
+    let checks = json!([{"field": "Width", "rule": "range", "min": 800.25, "max": 1000.0}]);
+    h.state_mut().session.execute("schedule_check", &json!({"schedule": "Doors", "checks": checks})).unwrap();
+    h.state_mut().session.execute("units", &json!({"units": "m"})).unwrap();
+    h.run();
+    h.get_by_label("Check").click();
+    h.run();
+    h.get_by_label("Checks…").click();
+    h.run();
+    let to = h.get_by_label("Up to, check 1");
+    to.focus();
+    h.run();
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    h.get_by_label("Up to, check 1").type_text("1.2");
+    h.run();
+    h.get_by_label("OK").click();
+    h.run();
+    let c = &on_screen(&h).checks[0];
+    assert_eq!((c.min, c.max), (Some(800.25), Some(1200.0)), "{}", h.state().status.text);
+}
+
+#[test]
+fn a_snapshot_is_taken_and_what_changed_since_is_marked_and_listed() {
+    let mut h = doors();
+    h.get_by_label("Compare").click();
+    h.run();
+    h.get_by_label("Take Snapshot…").click();
+    h.run();
+    let name = h.get_by_label("Snapshot Name:");
+    name.focus();
+    h.run();
+    h.get_by_label("Snapshot Name:").type_text("Tender");
+    h.run();
+    h.get_by_label("OK").click();
+    h.run();
+    assert!(h.state().session.model.schedule_snapshots.contains_key("Tender"), "{}", h.state().status.text);
+
+    let third = ids(&h, "door")[2];
+    h.state_mut().session.execute("modify", &json!({"id": third, "mark": "D-33"})).unwrap();
+    h.state_mut()
+        .session
+        .execute("schedule_compare", &json!({"schedule": "Doors", "snapshot": "Tender", "mark": "screen"}))
+        .unwrap();
+    h.run();
+    assert_eq!(marked(&mut h, "compare").1, 1);
+    h.get_by_label("Changed since Tender: 1").click();
+    h.run();
+    assert_eq!(h.state().schedule_dialogs.changes.as_ref().unwrap().report["counts"]["changed"], json!(1));
+    // A click on the line picks the row's elements and closes the list.
+    h.get_by_label_contains("D-3  →  D-33").click();
+    h.run();
+    assert!(h.state().schedule_dialogs.changes.is_none());
+    assert_eq!(h.state().selection, [third]);
+}
+
+/// Screenshots of a schedule with its checks and changes marked, and their windows: `SHOTS=<folder> … schedcheck_shots -- --ignored`.
+#[test]
+#[ignore = "needs a graphics card or Mesa, and someone to look"]
+fn schedcheck_shots() {
+    let folder = std::env::var("SHOTS").expect("SHOTS names a folder");
+    for (look, dark) in [("light", false), ("dark", true)] {
+        let mut h = doors();
+        h.set_size(vec2(1500.0, 850.0));
+        if dark {
+            h.ctx.set_theme(egui::Theme::Dark);
+        }
+        let mut shot = |h: &mut Harness<BimApp>, name: &str| {
+            h.run_steps(3);
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("schedcheck-{name}-{look}.png"))).unwrap();
+        };
+        let doors = ids(&h, "door");
+        let run = |h: &mut Harness<BimApp>, cmd: &str, p: Value| h.state_mut().session.execute(cmd, &p).unwrap();
+        run(&mut h, "schedule_snapshot", json!({"name": "Tender", "note": "Issued for tender"}));
+        run(&mut h, "modify", json!({"id": doors[1], "mark": "D-22"}));
+        run(&mut h, "modify", json!({"id": doors[4], "mark": ""}));
+        run(&mut h, "modify", json!({"id": doors[5], "mark": "D-7"}));
+        run(&mut h, "delete", json!({"ids": [doors[7]]}));
+        run(&mut h, "door", json!({"at": [2000, 6000], "mark": "D-9"}));
+        run(&mut h, "schedule_compare", json!({"schedule": "Doors", "snapshot": "Tender", "mark": "sheet"}));
+        let checks = json!([{"field": "Mark", "rule": "required"}, {"field": "Mark", "rule": "unique", "message": "Marks are unique"},
+                            {"field": "Width", "rule": "range", "min": 700, "max": 1200},
+                            {"field": "Type", "rule": "one_of", "values": ["Single 900 x 2100", "Single 800 x 2100"]}]);
+        run(&mut h, "schedule_check", json!({"schedule": "Doors", "checks": checks, "on_sheet": true}));
+        h.run();
+        shot(&mut h, "grid");
+        h.get_by_label("Compare").click();
+        h.run();
+        shot(&mut h, "menu");
+        h.key_press(Key::Escape);
+        h.run();
+        h.get_by_label("Check").click();
+        h.run();
+        h.get_by_label("Checks…").click();
+        h.run();
+        shot(&mut h, "checks");
+        h.get_by_label("Cancel").click();
+        h.run();
+        let changed = h.get_by_label_contains("Changed since Tender").rect().center();
+        click_at(&mut h, changed);
+        shot(&mut h, "changes");
+    }
+}

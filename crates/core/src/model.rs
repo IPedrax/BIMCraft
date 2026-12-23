@@ -346,6 +346,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// uncut and without its plants, and lose them on save; a file of 21 holds none of them and needs no step.
 /// 22 also: a tag may lie vertical or along what it names (`Tag.orientation`, issue 873). An earlier build of 22 refuses a tag
 /// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
+/// 22 also: a schedule may have checks (`checks`, `checks_on_sheet`) and be compared with a snapshot (`compared`), and a project
+/// keeps snapshots of its schedules (`schedule_snapshots`). An earlier build leaves them out, says so, and lists the same rows.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -2421,6 +2423,14 @@ pub struct Schedule {
     /// The word left of the summed fields in the totals row; the language's "Total" without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub total_label: Option<String>,
+    /// What its cells are held to; those that fail are marked in the window, and on sheets with `checks_on_sheet`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checks: Vec<crate::schedule::check::Check>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub checks_on_sheet: bool,
+    /// The snapshot what changed since is marked against.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compared: Option<crate::schedule::snapshot::Compared>,
 }
 
 impl Schedule {
@@ -6471,6 +6481,9 @@ pub struct Model {
     /// dress schedules alike.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub schedule_styles: BTreeMap<String, crate::schedule::ScheduleStyle>,
+    /// What schedules said at a time, by the name it is kept under (an issue's): what `schedule_compare` holds them to.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub schedule_snapshots: BTreeMap<String, crate::shared::Shared<crate::schedule::snapshot::Snapshot>>,
     /// Its phases, in order: what an element is made in, and may be taken down in, a later one.
     #[serde(default = "phasing::default_phases", skip_serializing_if = "phasing::is_default_phases")]
     pub phases: Vec<String>,
@@ -7180,6 +7193,7 @@ impl Model {
             view_filters: BTreeMap::new(),
             view_templates: graphics::starter_templates(language),
             schedule_styles: BTreeMap::new(),
+            schedule_snapshots: BTreeMap::new(),
             phases: phasing::phases(language),
             phase_filters: phasing::filters(language),
             phase_overrides: phasing::overrides(),
@@ -13524,6 +13538,7 @@ impl Model {
         for (n, style) in &self.schedule_styles {
             crate::schedule::check_style(self, n, style)?;
         }
+        crate::schedule::snapshot::sound(self)?;
         if self.reinforcement.len() > crate::reinforce::MAX_PRESETS {
             return Err(format!(
                 "the project has {} reinforcement presets; it holds up to {}",
@@ -16494,6 +16509,7 @@ impl Model {
             view_filters,
             view_templates,
             schedule_styles,
+            schedule_snapshots,
             phases,
             phase_filters,
             phase_overrides,
@@ -16569,6 +16585,7 @@ impl Model {
             && *view_filters == o.view_filters
             && *view_templates == o.view_templates
             && *schedule_styles == o.schedule_styles
+            && *schedule_snapshots == o.schedule_snapshots
             && *phases == o.phases
             && *phase_filters == o.phase_filters
             && *phase_overrides == o.phase_overrides

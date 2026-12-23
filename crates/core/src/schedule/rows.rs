@@ -250,7 +250,7 @@ fn standing(m: &Model, key: &TableKey) -> bool {
     match key {
         TableKey::Element(g) => m.elements.id(*g).is_some(),
         TableKey::Builtin(_) => true,
-        TableKey::WithHidden(key) => standing(m, key),
+        TableKey::WithHidden(key) | TableKey::Checked(key) => standing(m, key),
     }
 }
 

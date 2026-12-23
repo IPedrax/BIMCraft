@@ -380,6 +380,7 @@ pub(crate) fn rename_values(e: &mut Element, old: &str, new: &str) {
                 *text = rename_in_formula(text, old, new);
             }
         }
+        crate::schedule::check::renamed(sc, old, new);
     }
     if let Some(params) = e.params_mut()
         && let Some(v) = params.remove(old)
@@ -1243,6 +1244,7 @@ pub(crate) fn merge(s: &mut Session, p: &Value) -> R {
                 sc.fields.retain(|f| f.formula.is_some() || seen.insert(f.name.clone()));
                 sc.filters.iter_mut().filter(|f| f.field == from).for_each(|f| f.field = into.clone());
                 sc.sort.iter_mut().filter(|x| x.field == from).for_each(|x| x.field = into.clone());
+                crate::schedule::check::renamed(sc, &from, &into);
             }
             Element::Tag(t) if t.label.as_deref() == Some(from.as_str()) => t.label = Some(into.clone()),
             _ => {}
@@ -1362,7 +1364,7 @@ pub(crate) fn family_transfer(s: &mut Session, p: &Value) -> R {
 }
 
 /// Today, `YYYY-MM-DD`, in UTC.
-fn today() -> String {
+pub(crate) fn today() -> String {
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     // Days to a civil date, after Howard Hinnant's `civil_from_days`.
     let z = (secs / 86_400) as i64 + 719_468;

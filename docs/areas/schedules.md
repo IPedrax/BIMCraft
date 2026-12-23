@@ -152,6 +152,27 @@ GUID column it comes back too, held to what the project says now, since it can't
 In the window the grid's **Spreadsheet** menu (`schedgrid/exchange.rs`) exports the schedule or all of them and imports: the import is
 tried first (`dry_run`) and its changes, conflicts and refusals listed, and only the ticked cells are written.
 
+## Checks, and what changed since an issue
+
+`schedule_check {schedule, checks}` holds a schedule's cells to rules (`Schedule::checks`, `schedule/check.rs`): a field has a value
+(`required`), no other element has the same (`unique`; of a value the type keeps, no other type), it is in a `range`, it is `one_of` a
+list, or a `formula` holds, written as a calculated field's. A check may be of any field of the category, scheduled or not, and may say
+its own `message`. Only `required` minds an empty value. `check::problems` finds the cells that fail, reading one row for each element
+through a schedule of the checks' own (the same filters, order and calculated fields), so that a row of several elements names the ones
+that fail. A parameter renamed is renamed in the checks, one deleted takes its checks with it.
+
+`schedule_snapshot {name}` keeps what schedules say under an issue's name (`Model::schedule_snapshots`, `schedule/snapshot.rs`): for
+each row its elements' GUIDs and its values. `schedule_compare {schedule, snapshot | path}` says what changed since, up to now or up to
+another snapshot (`to`), or from the same schedule of another project file. Rows are matched by the elements they share, never by place;
+between several (a grouped row, a takeoff's), by what they say in words first. A number that reads the same as the schedule shows it has
+not changed. A snapshot has a GUID, which a schedule compared with it holds (`Schedule::compared`), so it may be renamed; it is no
+library entry, since an older version refuses a whole file for a kind of entry it doesn't know.
+
+The grid marks what fails in red with a corner, what changed in amber, saying what it was, and new rows in green at their number
+(`schedgrid/checks.rs`, which keeps them with the table they were found in). Its **Check** menu has the checks, **Compare** the
+snapshots; **Problems** goes to the next one, **Changed since** lists what changed, rows that are gone too. A sheet has the marks only
+when asked (`on_sheet`, `mark: "sheet"`), as fills of its cells, over the conditional ones (`snapshot::mark`).
+
 ## How a table is kept
 
 A schedule makes a row once and keeps it (`schedule/rows.rs`). After an edit, only the rows the edit reaches are made again and

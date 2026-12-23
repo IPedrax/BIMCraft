@@ -1173,12 +1173,13 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule) -> Table {
         }
         rows.push(row);
     }
-    let looks: Vec<Vec<schedule::CellLook>> = t
+    let mut looks: Vec<Vec<schedule::CellLook>> = t
         .rows
         .iter()
         .chain(t.totals.iter())
         .map(|row| row.iter().zip(&t.columns).map(|(v, c)| schedule::cell_look(&sc.conditional, &c.field, c.kind, v, m.units)).collect())
         .collect();
+    schedule::snapshot::mark(m, view, sc, t, &mut looks);
     let mut headings: Vec<String> = t
         .columns
         .iter()

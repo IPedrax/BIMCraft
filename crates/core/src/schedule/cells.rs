@@ -550,6 +550,23 @@ pub(super) fn write_cells(s: &mut Session, c: &str, sc: &Schedule, set: &[Value]
     Ok(Written { changed, types, refused })
 }
 
+/// The type that keeps what element `id` says in field `name`; none for a value of the element's own.
+pub(super) fn type_of(m: &Model, id: Id, name: &str) -> Option<String> {
+    let e = m.elements.get(id)?;
+    if !matches!(kept(m, e, name).ok()?, Kept::Type(..) | Kept::TypeParameter(..) | Kept::FamilyType(..)) {
+        return None;
+    }
+    crate::parameters::type_entry(e).map(|(_, label)| format!("{}: {label}", e.category()))
+}
+
+/// The schedule command `c`'s parameter `schedule` names ([`find_schedule`]).
+pub(super) fn named_in(c: &str, m: &Model, p: &Value) -> Result<(Option<Id>, Schedule), String> {
+    match p.get("schedule") {
+        None | Some(Value::Null) => Err(bad(c, "`schedule` is required: a schedule's name or id, or a category")),
+        Some(v) => find_schedule(m, v).ok_or_else(|| bad(c, format!("there's no schedule {v}"))),
+    }
+}
+
 /// The schedule `v` names, and its element where it is one: by its name, its id or its GUID, or a category's own.
 pub(super) fn find_schedule(m: &Model, v: &Value) -> Option<(Option<Id>, Schedule)> {
     let at = v.as_str().and_then(|s| super::named(m, s)).or_else(|| element_id("", m, v).ok());
