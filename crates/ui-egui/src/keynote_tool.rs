@@ -256,7 +256,7 @@ impl BimApp {
         // The tag, or the list, may have gone meanwhile, by an undo.
         let gone = match d.of {
             For::Tag(id) => !matches!(model.elements.get(id), Some(Element::Tag(t)) if *t == d.tag),
-            For::New { host, .. } => !model.elements.contains_key(&host),
+            For::New { host, .. } => !model.elements.contains_key(host),
         };
         let Some((table, _)) = keynotes::list(&model).filter(|_| !gone) else { return };
         let keeper = model.keynote_keeper(&d.tag);
