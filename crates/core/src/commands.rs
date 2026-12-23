@@ -45,6 +45,7 @@ use crate::workplane::{Surface, WorkPlane};
 use crate::{pdf, render, schedule, sheet, snap, stairs, view3d};
 
 mod areas;
+pub(crate) use areas::follow as follow_area_lines;
 mod bars;
 mod carrier;
 mod catalogue;

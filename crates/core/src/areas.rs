@@ -21,7 +21,9 @@ use crate::model::{Element, Guid, Id, MAX_TEXT, Model, TOL, Unbound};
 use crate::walls::{self, Axis, Face};
 use bimcraft_i18n::msg;
 
+mod follow;
 mod look;
+pub(crate) use follow::{follow, turned_ties};
 pub use look::{Look, LoopAt, Side, Strip, WallLines, gone_together, names, plans};
 
 /// The most area sets a project has.
