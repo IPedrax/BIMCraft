@@ -531,6 +531,9 @@ pub(crate) mod tag_hosts;
 mod tag_hosts_tests;
 #[cfg(test)]
 mod tag_orientation_tests;
+pub mod tag_parts;
+#[cfg(test)]
+mod tag_parts_tests;
 #[cfg(test)]
 mod tag_section_tests;
 pub mod tag_spots;

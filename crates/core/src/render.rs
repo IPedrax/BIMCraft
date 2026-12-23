@@ -4712,7 +4712,7 @@ fn cut_traces(d: &mut Drawing, names: &[[f32; 4]]) {
 /// Tag `t`, not in the model yet, as section or elevation `id` seen through `view` would draw it, owned by the next id: what a
 /// tool shows before the click. None where the view doesn't see what it names.
 pub fn section_tag_sketch(m: &Model, id: Id, view: View, t: &Tag) -> Option<Drawing> {
-    let v = m.section_geometry(id)?;
+    m.section_geometry(id)?;
     m.elements.id(t.host).filter(|h| m.tag_seen_in(id, *h))?;
     let anchor = m.tag_anchor(t)?;
     let mut d = Drawing::new(view);
@@ -10734,7 +10734,7 @@ fn tag_leader_line(
     if !m.tag_leads(t, place, words) {
         return None;
     }
-    let end = anchor + t.leader_end.unwrap_or(P2(0.0, 0.0));
+    let end = m.tag_end(t, anchor);
     let bend = t.leader_bend.map(|b| anchor + b);
     let head = anchor + place;
     let next = bend.unwrap_or(end);

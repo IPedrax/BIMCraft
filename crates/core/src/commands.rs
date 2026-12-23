@@ -2618,7 +2618,7 @@ pub static ALL: &[Command] = &[
         "tag",
         ui_msg!("Tag by Category"),
         &["TG"],
-        "{ids?: [id,…], label?, type?, level?, view?, ceiling?, category?, offset?: [dx, dy], leader?, orientation?} tags elements with a field of theirs: a door's or \
+        "{ids?: [id,…], label?, type?, level?, view?, ceiling?, category?, offset?: [dx, dy], leader?, orientation?, material?: true, at?: [x, y], layer?} tags elements with a field of theirs: a door's or \
          window's mark, a room's, terrain's or mass's name, a stair's risers, a ramp's slope, else the type, or `label`, any field its category's schedule has (`Height`, `Area`, a \
          project parameter); doors, windows, walls, columns, components, floors, ceilings, roofs, toposolids, rooms, runs, stairs, railings, masses and bars. `offset` \
          mm from the point it names (beside the wall for a door or window, else up and right); without ids, every door and window \
@@ -2638,7 +2638,13 @@ pub static ALL: &[Command] = &[
          tag is drawn there alone, pointing at its element's middle as the view sees it (a door's or window's half way up it), \
          `offset` along the view's line and up, mm (none: where its type puts it, one of no type on a door or window, else up and right); it goes with its element, \
          and only what the view sees (along its line, between its clips, in its crop) is tagged; without ids, every door and \
-         window it sees not tagged in it yet, or of `category`, but none hidden behind something or edge-on (`ids` tags those)",
+         window it sees not tagged in it yet, or of `category`, but none hidden behind something or edge-on (`ids` tags those). \
+         `material: true` tags what `ids` are made of: the layer of a wall (in a plan), or of a wall, a floor, a roof or a ceiling (in a section), \
+         that the view cuts at `at`, a point of the view, or `layer`, a layer's id; else the face the view shows, its paint or its outermost \
+         layer. It says the material's name, or what a tag type for `material` says of it (`Mark`, `Description`, a project parameter of \
+         materials). Its leader ends in the middle of its layer. Of a type changed or swapped, it names the layer of the same function and \
+         material, else the only one of the material, or of the function; else it says nothing until its layer is back: the reply's `now_names` \
+         lists those that say something else now",
         tag,
     ),
     edit(
@@ -6883,6 +6889,13 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("text".into(), json!(m.tag_text_with(t, rooms)));
             extra.insert("level".into(), json!(m.level_of(e)));
             extra.insert("at".into(), json!(m.tag_head(t).map(|(_, head)| head)));
+            if m.tags_material(t) {
+                let named = m.tagged_material(t);
+                extra.insert("material".into(), json!(named.as_ref().map(|(name, _)| name)));
+                extra.insert("material_from".into(), json!(named.as_ref().map(|(_, from)| from.name())));
+                extra.insert("layer".into(), json!(m.tagged_layer(t).map(|l| l.id)));
+                extra.insert("leader_to".into(), json!(m.tag_anchor(t).map(|a| m.tag_end(t, a))));
+            }
             // The way its lettering lies, and a Model tag's turn in the model: its own, else its host's direction.
             extra.insert("orientation".into(), json!(t.orientation));
             if t.orientation == TagOrientation::Model {
@@ -18874,7 +18887,26 @@ fn dimension_edit(s: &mut Session, p: &Value, g: Guid) -> R {
 fn tag(s: &mut Session, p: &Value) -> R {
     let c = "tag";
     let p = &*crate::type_mark::read(&s.model, p);
-    only(c, p, &["ids", "id", "label", "level", "view", "ceiling", "category", "offset", "leader", "orientation", "type"])?;
+    only(
+        c,
+        p,
+        &[
+            "ids",
+            "id",
+            "label",
+            "level",
+            "view",
+            "ceiling",
+            "category",
+            "offset",
+            "leader",
+            "orientation",
+            "type",
+            "material",
+            "at",
+            "layer",
+        ],
+    )?;
     let m = &s.model;
     let offset = point_opt(c, p, "offset")?;
     let leader = if absent(p.get("leader")) { None } else { Some(flag(c, p, "leader")?) };
@@ -18931,6 +18963,7 @@ fn tag(s: &mut Session, p: &Value) -> R {
             leader_side: None,
             found: false,
             by_view: false,
+            part: None,
             label: label.clone(),
         };
         if tag.type_name.is_none() && tag.offset.is_none() {
@@ -18938,6 +18971,14 @@ fn tag(s: &mut Session, p: &Value) -> R {
         }
         tag
     };
+    // A material's: of one layer, or of a face.
+    let of_material = flag(c, p, "material")? || !absent(p.get("layer")) || typed.is_some_and(|t| t.of == crate::tag_parts::KIND);
+    if of_material {
+        return material_tag(s, p, (type_name, label, leader, orientation, offset));
+    }
+    if !absent(p.get("at")) {
+        return Err(bad(c, "`at` is the point a material's tag names: give `material: true` with it"));
+    }
     // In a section, an elevation or a detail of one: tags in its drawing plane, of what it sees.
     if !absent(p.get("view")) {
         let v = view_param(c, m, p, false)?;
@@ -18959,7 +19000,7 @@ fn tag(s: &mut Session, p: &Value) -> R {
                 .elements
                 .values()
                 .filter_map(|e| match e {
-                    Element::Tag(t) if t.view.is_some_and(|tv| m.same(tv, v)) => Some(t.host),
+                    Element::Tag(t) if t.view.is_some_and(|tv| m.same(tv, v)) && !m.tags_material(t) => Some(t.host),
                     _ => None,
                 })
                 .collect();
@@ -19027,6 +19068,89 @@ fn tag(s: &mut Session, p: &Value) -> R {
             if shown.len() == 1 { "its" } else { "their" },
             shown.join(", ")
         )]);
+    }
+    Ok(reply)
+}
+
+/// What a tag is told to be: its type, its label, whether it has a leader, how it lies and where its words are.
+type TagAsked = (Option<String>, Option<String>, Option<bool>, Option<TagOrientation>, Option<P2>);
+
+/// `tag` of the materials of `ids`: the layer the view cuts at `at`, or `layer`; with neither, the face the view shows.
+fn material_tag(s: &mut Session, p: &Value, (type_name, label, leader, orientation, offset): TagAsked) -> R {
+    use crate::tag_parts::KIND;
+    let c = "tag";
+    let m = &s.model;
+    let hosts = ids_param(c, m, p)?;
+    let (view, ceiling, shown) = if absent(p.get("view")) {
+        let (level, view) = annotation_plan_param(c, m, p, "level")?;
+        (view, ceiling_param(c, m, p, view.unwrap_or(level))?, view.unwrap_or(level))
+    } else {
+        let v = view_param(c, m, p, false)?;
+        if !m.vertical_view(v) || !absent(p.get("level")) {
+            return Err(bad(c, "give `view` (a section, an elevation or a detail of one) or `level` (a plan)"));
+        }
+        if let Some(unseen) = hosts.iter().find(|id| m.section_geometry(v).is_none() || m.tag_point(**id).is_none()) {
+            return Err(bad(c, format!("{} doesn't see element {unseen}", m.view_name(v).unwrap_or_default())));
+        }
+        (Some(m.guid(v)), false, m.guid(v))
+    };
+    if let Some(t) = type_name.as_ref().and_then(|n| m.tag_types.get(n)).filter(|t| t.of != KIND) {
+        return Err(bad(c, format!("tag type `{}` is for a {}, not a material", type_name.unwrap_or_default(), t.of)));
+    }
+    // No type asked for with `type: null` or a label.
+    let type_name = match type_name {
+        None if label.is_none() && p.get("type").is_none() => m.tag_defaults.get(KIND).cloned(),
+        t => t,
+    };
+    let at = point_opt(c, p, "at")?;
+    let mut tags = Vec::new();
+    for host in hosts {
+        let e = m.elements.get(host).ok_or_else(|| bad(c, format!("element {host} doesn't exist")))?;
+        let layers = crate::tag_parts::layers(m, e);
+        let layer = match p.get("layer") {
+            Some(v) if !v.is_null() => {
+                let by = |l: &&Layer| v.as_u64().is_some_and(|id| id as Id == l.id) || v.as_str().is_some_and(|g| l.guid.to_string() == g);
+                let layer = layers.iter().find(by).ok_or_else(|| {
+                    let there: Vec<String> = layers.iter().map(|l| format!("{} ({})", l.id, l.material)).collect();
+                    bad(c, format!("element {host} has no layer {v}; its layers are: {}", there.join(", ")))
+                })?;
+                Some(layer.guid)
+            }
+            _ => None,
+        };
+        let tag = Tag {
+            host: m.guid(host),
+            view,
+            part: None,
+            ceiling,
+            orientation: m.new_tag_orientation(type_name.as_ref(), orientation),
+            offset: None,
+            type_name: type_name.clone(),
+            leader,
+            leader_bend: None,
+            leader_end: None,
+            leader_side: None,
+            found: false,
+            by_view: false,
+            label: label.clone(),
+        };
+        let mut tag = m.material_tag(tag, shown, at, layer).map_err(|e| bad(c, e))?;
+        tag.offset = offset.or_else(|| tag.type_name.is_none().then(|| m.tag_rest(&tag)));
+        tags.push(tag);
+    }
+    let m = s.model_mut();
+    let ids: Vec<Id> = tags.into_iter().map(|t| m.insert(Element::Tag(t))).collect();
+    let (_, crowded) = crate::tag_spots::arrange(m, &ids, false);
+    let says: Vec<Option<String>> = ids
+        .iter()
+        .map(|id| match m.elements.get(*id) {
+            Some(Element::Tag(t)) => m.tagged_material(t).map(|(name, _)| name),
+            _ => None,
+        })
+        .collect();
+    let mut reply = json!({"ids": ids, "materials": says});
+    if !crowded.is_empty() {
+        reply["crowded"] = json!(crowded);
     }
     Ok(reply)
 }
@@ -28082,6 +28206,7 @@ const PLACED_BY: &[&str] = &[
     "leader_bend",
     "leader_end",
     "leader_side",
+    "part",
     "justification",
     "extrusion",
     "parent",

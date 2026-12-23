@@ -32,6 +32,8 @@ struct Lost {
     at: [P2; 2],
     /// Where its words stood.
     head: P2,
+    /// The layer it named, of a material tag.
+    layer: Option<crate::model::Layer>,
 }
 
 impl Lost {
@@ -41,9 +43,16 @@ impl Lost {
         // In a section or an elevation, the place in plan of what it named, which another there now has.
         let (end, anchor) = match vertical(m, t) {
             true => (m.anchor(t.host)?, m.anchor(t.host)?),
-            false => (anchor + t.leader_end.unwrap_or(P2(0.0, 0.0)), anchor),
+            false => (m.tag_end(t, anchor), anchor),
         };
-        Some(Lost { was: t.clone(), category: host.category(), level: m.level_of(host)?, at: [end, anchor], head })
+        Some(Lost {
+            was: t.clone(),
+            category: host.category(),
+            level: m.level_of(host)?,
+            at: [end, anchor],
+            head,
+            layer: m.tagged_layer(t).cloned(),
+        })
     }
 
     /// The tag as it names `id`, where its words were: what its leader did belonged to what it named.
@@ -52,6 +61,11 @@ impl Lost {
         let mut tag = Tag { host: m.elements.guid(id)?, leader_bend: None, leader_end: None, ..self.was.clone() };
         let anchor = m.tag_anchor(&tag)?;
         tag.offset = tag.offset.map(|_| place(self.head - anchor));
+        // A material's is on the same place of the new one, in the layer that is the same there.
+        if let Some(layer) = &self.layer {
+            tag.part = crate::tag_parts::layer_like(m, id, layer).or(tag.part);
+            tag.leader_end = self.was.leader_end.map(|_| place(self.at[0] - anchor)).filter(|_| !vertical(m, &tag));
+        }
         Some(tag)
     }
 
@@ -124,7 +138,7 @@ impl Model {
         let host = self.elements.get(own)?;
         let level = self.level_of(host)?;
         // Its points are the drawing plane's there, not the plan's.
-        if vertical(self, t) || on_element(self, own, p).is_some() {
+        if vertical(self, t) || self.tags_material(t) || on_element(self, own, p).is_some() {
             return None;
         }
         let like = |e: &Element| e.category() == host.category() && self.level_of(e) == Some(level);
@@ -199,7 +213,9 @@ fn plan_of(t: &Tag, level: Guid) -> (Guid, bool) {
 /// Whether anything tags element `id` in `plan`.
 fn tagged(m: &Model, id: Id, plan: (Guid, bool), level: Guid) -> bool {
     let Some(g) = m.elements.guid(id) else { return false };
-    m.lookup().referrers(&g).any(|t| matches!(m.elements.get(t), Some(Element::Tag(t)) if t.host == g && plan_of(t, level) == plan))
+    m.lookup()
+        .referrers(&g)
+        .any(|t| matches!(m.elements.get(t), Some(Element::Tag(t)) if t.host == g && !m.tags_material(t) && plan_of(t, level) == plan))
 }
 
 /// Give the tags that lost what they named, to the command that turned `before` into the session's model or to one that can still
@@ -233,7 +249,8 @@ pub(crate) fn keep(s: &mut Session, before: &Model, named: &BTreeSet<Id>) -> (Ve
         let plan = plan_of(&lost.was, lost.level);
         let free = |id: Id| match taken.get(&(id, plan)) {
             Some(host) => *host == lost.was.host,
-            None => !tagged(m, id, plan, lost.level),
+            // Any number of material tags may be on one.
+            None => lost.was.part.is_some() || !tagged(m, id, plan, lost.level),
         };
         let Some((id, t)) = lost.found(m, among, free).and_then(|id| Some((id, lost.on(m, id)?))) else { return false };
         taken.insert((id, plan), lost.was.host);
