@@ -21591,7 +21591,7 @@ fn stair_warnings(m: &Model, st: &Stair) -> Vec<String> {
     let crowded = stairs::crowded(m, st).map(|by| {
         format!(
             "two of its flights overlap by {}: move them apart, or make the stair narrower (`width`), so that neither is in the way of the other",
-            m.with_unit(by)
+            stairs::overlap_said(m, by)
         )
     });
     stairs::treads::left_out(m, st).into_iter().chain(crowded).collect()

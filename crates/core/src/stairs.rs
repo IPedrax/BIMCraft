@@ -4,6 +4,7 @@
 
 use crate::geom::{self, P2};
 use crate::model::{Element, Model, RAILING_INSET, Railing, Ramp, Side, Stair, StringerSide, heading};
+use crate::units::Units;
 use crate::walls::Plane;
 
 pub mod treads;
@@ -1820,6 +1821,16 @@ pub fn crowded(m: &Model, st: &Stair) -> Option<f64> {
         }
     }
     (most > 1.0).then_some(most)
+}
+
+/// How far flights overlap ([`crowded`]), as a stair's warnings say it: in the project's units, to a sixteenth of an inch or
+/// about a millimetre at least, so that a small one is not rounded to nothing where the project shows whole inches.
+pub fn overlap_said(m: &Model, by: f64) -> String {
+    let least = match m.units {
+        Units::Metres | Units::Feet => 3,
+        u => u.fewest().unwrap_or(0),
+    };
+    m.units.with_unit_to(by, Some(m.decimals.unwrap_or(0).max(least)))
 }
 
 /// Where a floor, a ceiling or a beam stands over a stair's steps with less than `least` between them: it, the least

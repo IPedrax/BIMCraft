@@ -7184,7 +7184,7 @@ impl BimApp {
                             n => (format!("{}: {}", tf("Outside {} rules", &[&n.to_string()]), named.join(", ")), crate::codes::OUTSIDE),
                         };
                         let said = [Some(said).filter(|s| !s.is_empty()), overlap].into_iter().flatten().collect::<Vec<_>>().join("; ");
-                        p.text(cursor + vec2(18.0, 22.0), Align2::LEFT_TOP, said, FontId::proportional(11.5), color);
+                        crate::codes::say_at(p, cursor + vec2(18.0, 22.0), Align2::LEFT_TOP, said, color);
                         // The nearest stair that fits, offered: Tab takes its riser, tread and width.
                         if !outside.is_empty() && st.sketch.is_empty() {
                             let locks = bimcraft_core::codes::Locks { landings: true, ..Default::default() };
