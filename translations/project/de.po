@@ -334,7 +334,7 @@ msgstr "Elektro Energie"
 
 #: crates/core/src/commands.rs:22864
 #: crates/core/src/commands.rs:22892
-#: crates/core/src/commands.rs:29448
+#: crates/core/src/commands.rs:29450
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Ansicht"
@@ -707,7 +707,7 @@ msgid "Membrane"
 msgstr "Membran"
 
 #: crates/core/src/commands.rs:6670
-#: crates/core/src/commands.rs:27493
+#: crates/core/src/commands.rs:27495
 #: crates/core/src/curtain.rs:319
 #: crates/core/src/family.rs:4636
 #: crates/core/src/model.rs:9866
@@ -1019,7 +1019,7 @@ msgid "Seat Height"
 msgstr "Sitzhöhe"
 
 #: crates/core/src/commands.rs:22752
-#: crates/core/src/commands.rs:29447
+#: crates/core/src/commands.rs:29449
 #: crates/core/src/schedule.rs:1489
 #: crates/core/src/schedule.rs:1508
 msgid "Section"
