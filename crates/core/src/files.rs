@@ -68,6 +68,22 @@ pub fn file_name(stem: &str, ext: &str) -> String {
     format!("{}.{ext}", stem.replace(['/', '\\'], "-"))
 }
 
+/// The file name a report dialog offers for `title`: characters a file name may not hold are
+/// replaced with `-`, spaces and dots at the ends are dropped, the stem is capped at 80 characters
+/// (never splitting one), an empty result is `report`, and `.ext` is added.
+pub fn report_name(title: &str, ext: &str) -> String {
+    let invalid = |c: char| c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|');
+    // A title of only forbidden characters, spaces or dots has no name of its own.
+    let meaningful = title.chars().any(|c| !invalid(c) && c != ' ' && c != '.');
+    let stem: String = if meaningful { title.chars().map(|c| if invalid(c) { '-' } else { c }).collect() } else { String::new() };
+    let stem = stem.trim_matches(|c| c == ' ' || c == '.');
+    let stem: String = stem.chars().take(80).collect();
+    let stem = stem.trim_matches(|c| c == ' ' || c == '.').to_string();
+    let stem = if stem.is_empty() { "report".to_string() } else { stem };
+    let ext = ext.trim_start_matches('.');
+    if ext.is_empty() { stem } else { format!("{stem}.{ext}") }
+}
+
 /// `path` as typed in a save dialog: kept if it ends in one of `extensions`, else with the first.
 pub fn named<S: AsRef<str>>(path: PathBuf, extensions: &[S]) -> PathBuf {
     match extensions.first() {

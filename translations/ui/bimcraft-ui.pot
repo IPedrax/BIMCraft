@@ -39000,3 +39000,20 @@ msgstr ""
 #: crates/ui-rune/src/family/props/associate.rs:45
 msgid "Multiline Text"
 msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:624
+#: crates/ui-rune/src/discipline/report.rs:291
+msgid "Couldn't save the report: {}"
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:603
+msgid "Markdown (*.md)"
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:607
+msgid "Save Report"
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:604
+msgid "Text (*.txt)"
+msgstr ""

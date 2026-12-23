@@ -457,11 +457,21 @@ pub(crate) fn body<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
 /// A body whose scroll position is its own, for a dialog that shows a new report each time it opens: the salt makes
 /// the next report start at the top instead of where the last one was left.
 pub(crate) fn body_salted<R>(ui: &mut Ui, salt: impl Hash + std::fmt::Debug, add: impl FnOnce(&mut Ui) -> R) -> R {
+    body_scrolling(ui, ScrollArea::vertical(), salt, add)
+}
+
+/// Like [`body_salted`], for a body whose content may be wider than the dialog: the scroll is on both axes, and a
+/// narrow body looks the same as a vertical one.
+pub(crate) fn body_salted_xy<R>(ui: &mut Ui, salt: impl Hash + std::fmt::Debug, add: impl FnOnce(&mut Ui) -> R) -> R {
+    body_scrolling(ui, ScrollArea::both(), salt, add)
+}
+
+fn body_scrolling<R>(ui: &mut Ui, scroll: ScrollArea, salt: impl Hash + std::fmt::Debug, add: impl FnOnce(&mut Ui) -> R) -> R {
     let footer = footer_height(ui.ctx()) + gap(ui.ctx());
     let max_height = body_room(ui);
     let least = ui.data(|d| d.get_temp::<f32>(ui.scope_id().with(MIN_HEIGHT))).unwrap_or(0.0);
     let min_height = (ui.max_rect().top() + least - ui.cursor().top() - footer).clamp(0.0, max_height);
-    ScrollArea::vertical()
+    scroll
         .id_salt(salt)
         .max_height(max_height)
         .min_scrolled_height(0.0)

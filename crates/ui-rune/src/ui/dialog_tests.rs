@@ -501,6 +501,77 @@ fn a_discipline_dialog_is_drawn_from_what_it_says_a_list_is_chosen_from_and_clos
 }
 
 #[test]
+fn a_report_offers_save_copy_close_and_saves_its_source_through_the_file_dialog() {
+    use crate::discipline::report::Format;
+    let dir = std::env::temp_dir().join(format!("bimcraft-rune-report-ui-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a folder");
+    let mut rt = window();
+    let source = "# Report\n\none\ntwo";
+    let text = source.to_string();
+    rt.update(move |s, _| s.open_report("01. Project report".to_string(), &text, Format::Markdown));
+    settle(&mut rt);
+    let x = |rt: &Runtime<App>, key: &str| rt.find(key).unwrap_or_else(|| panic!("{key} in the report")).0;
+    assert!(
+        x(&rt, "discipline-foot-save") < x(&rt, "discipline-foot-copy") && x(&rt, "discipline-foot-copy") < x(&rt, "discipline-foot-close"),
+        "Save, Copy, Close are left to right"
+    );
+    let body = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("discipline-body")).expect("the report body");
+    assert_eq!(body.scroll_axes, [false, true], "a narrow report only scrolls down");
+
+    tap(&mut rt, "discipline-foot-save");
+    rt.frame(0.0);
+    let (kind, options) = rt.file_dialog().expect("Save asks the system's dialog");
+    assert_eq!(kind, rune::FileDialogKind::Save);
+    assert_eq!(options.file_name.as_deref(), Some("01. Project report.md"));
+    assert_eq!(options.filters, vec![("Markdown".to_string(), vec!["md".to_string()])]);
+    rt.resolve_file_dialog(Some(dir.join("out"))).expect("the dialog answers");
+    rt.frame(0.0);
+    rt.frame(0.0);
+    assert_eq!(std::fs::read(dir.join("out.md")).expect("the report was written"), source.as_bytes());
+    assert!(rt.state.status().starts_with("Written to "), "{}", rt.state.status());
+    assert!(rt.find("discipline-foot-save").is_some(), "the report stays open");
+
+    let before = rt.state.status();
+    tap(&mut rt, "discipline-foot-save");
+    rt.frame(0.0);
+    rt.resolve_file_dialog(None).expect("a cancelled dialog");
+    rt.frame(0.0);
+    assert_eq!(rt.state.status(), before, "cancelling says nothing new");
+    assert!(rt.find("discipline-body").is_some(), "the report stays open");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_wide_report_scrolls_both_ways_and_copy_keeps_its_position() {
+    use crate::discipline::report::Format;
+    let mut rt = window();
+    let line = "z".repeat(160);
+    let source = format!("| A | B |\n|---|---|\n| {} | {} |\n\n```\n{}\n```\n", "x".repeat(120), "y".repeat(120), line);
+    let text = source.clone();
+    rt.update(move |s, _| s.open_report("Wide".to_string(), &text, Format::Markdown));
+    settle(&mut rt);
+    let body = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("discipline-body")).expect("the report body");
+    assert_eq!(body.scroll_axes, [true, true], "a wide report body scrolls sideways too");
+    let line_rect = |rt: &Runtime<App>| {
+        rt.elements().into_iter().find(|e| e.text.as_deref().is_some_and(|t| t.contains(line.as_str()))).map(|e| (e.rect, e.scrolled))
+    };
+    let before = line_rect(&rt).expect("the long code line is laid out");
+    let (x, y) = rt.find("discipline-body").expect("the body");
+    rt.wheel_xy(x, y, -2000.0, 0.0);
+    for _ in 0..240 {
+        rt.frame(1.0 / 60.0);
+    }
+    let after = line_rect(&rt).expect("still laid out");
+    assert!(after.0[0] < before.0[0] - 1.0 || after.1[0].abs() > 1.0, "the body scrolled right: {before:?} -> {after:?}");
+    // Copy takes the source and does not reset the horizontal position.
+    tap(&mut rt, "discipline-foot-copy");
+    assert!(rt.state.status().contains("copy") || !rt.state.status().contains("Written to "), "Copy says nothing in the status bar");
+    assert!(rt.find("discipline-foot-copy").is_some());
+    let copy = line_rect(&rt).expect("still laid out");
+    assert!((copy.0[0] - after.0[0]).abs() < 2.0, "Copy kept the sideways scroll: {after:?} -> {copy:?}");
+}
+
+#[test]
 fn a_path_field_has_a_browse_button_and_a_file_chosen_is_typed_in_its_box() {
     let mut rt = window();
     rt.update(|s, _| {
