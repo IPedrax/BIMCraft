@@ -776,9 +776,9 @@ struct KeptGrooved {
     triangles: usize,
 }
 
-/// The most triangles kept of grooved walls and their grooves with a model's copies (about 300 MB); past that they are let go,
-/// all at once.
-const GROOVED_TRIANGLES: usize = 4_000_000;
+/// The most triangles kept of grooved walls and their grooves with a model's copies (about 70 MB, a house's being a few); past that
+/// they are let go, all at once.
+const GROOVED_TRIANGLES: usize = 1_000_000;
 
 /// A shaped top's triangulation in plan, or why it has none, shared by whoever asks.
 pub(crate) type KeptPlan = Arc<Result<crate::triangulation::Triangulation, String>>;
