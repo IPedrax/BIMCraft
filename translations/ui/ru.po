@@ -12580,7 +12580,7 @@ msgstr "Подсвечивать элементы под курсором"
 msgid "Home"
 msgstr "Главная"
 
-#: crates/ui-egui/src/orbit.rs:4145
+#: crates/ui-egui/src/orbit.rs:4147
 msgid "Home View"
 msgstr "Исходный вид"
 
@@ -15022,7 +15022,7 @@ msgid "Loaded. Nothing imported yet."
 msgstr "Файл загружен. Импорт ещё не выполнен."
 
 #: crates/ui-egui/src/editor/document.rs:3484
-#: crates/ui-egui/src/orbit.rs:2952
+#: crates/ui-egui/src/orbit.rs:2954
 msgid "Loading 3D view onto the card…"
 msgstr "Загрузка 3D-вида на видеокарту…"
 
@@ -19410,7 +19410,7 @@ msgstr "Выберите окружность или дугу и укажите 
 msgid "Pick a corner, an edge or a face of the model to dimension."
 msgstr "Выберите угол, ребро или грань модели для простановки размера."
 
-#: crates/ui-egui/src/orbit.rs:3877
+#: crates/ui-egui/src/orbit.rs:3879
 msgid "Pick a corner, an edge or a face of the model to measure."
 msgstr "Выберите угол, ребро или грань модели для измерения."
 
@@ -19418,7 +19418,7 @@ msgstr "Выберите угол, ребро или грань модели д�
 msgid "Pick a curved wall or an arc."
 msgstr "Выберите криволинейную стену или дугу."
 
-#: crates/ui-egui/src/orbit.rs:3801
+#: crates/ui-egui/src/orbit.rs:3803
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "Выберите грань стены, перекрытия, потолка или крыши для размещения."
 
@@ -31906,7 +31906,7 @@ msgstr "Уменьшить"
 #: crates/core/src/shortcuts.rs:30
 #: crates/ui-egui/src/canvas.rs:3698
 #: crates/ui-egui/src/editor/document.rs:2040
-#: crates/ui-egui/src/orbit.rs:4148
+#: crates/ui-egui/src/orbit.rs:4150
 #: crates/ui-egui/src/view_house.rs:1010
 #: crates/ui-rune/src/ui/family/window.rs:147
 #: crates/ui-rune/src/ui/topbar.rs:98
@@ -32363,11 +32363,11 @@ msgstr "Укажите линию сетки витража"
 msgid "click on the curtain wall"
 msgstr "Укажите витраж"
 
-#: crates/ui-egui/src/orbit.rs:3981
+#: crates/ui-egui/src/orbit.rs:3983
 msgid "click on the floor's top"
 msgstr "Укажите верхнюю поверхность перекрытия"
 
-#: crates/ui-egui/src/orbit.rs:3849
+#: crates/ui-egui/src/orbit.rs:3851
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr "Укажите точку на рабочей плоскости на виде, где она не видна с ребра"
 
@@ -33125,7 +33125,7 @@ msgstr "этот компьютер"
 msgid "this project has no level or reference plane to set"
 msgstr "в проекте нет доступных уровней или опорных плоскостей"
 
-#: crates/ui-egui/src/orbit.rs:3835
+#: crates/ui-egui/src/orbit.rs:3837
 #: crates/ui-egui/src/paper.rs:327
 #: crates/ui-egui/src/section.rs:862
 msgid "this tool works in plan views: open one from the Project Browser"
@@ -33914,7 +33914,7 @@ msgid "{} of {} up, at {}"
 msgstr "Подъём: {} из {}, отметка {}"
 
 #: crates/ui-egui/src/canvas.rs:8221
-#: crates/ui-egui/src/orbit.rs:3563
+#: crates/ui-egui/src/orbit.rs:3565
 msgid "{} of {} {}"
 msgstr "{} of {} {}"
 
