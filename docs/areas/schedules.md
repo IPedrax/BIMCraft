@@ -106,11 +106,11 @@ other view goes on one. A placement holds only its spot and its turn: the column
 schedule's, so a change shows on every sheet, and the table is worked out once for all of them. Place View on a sheet lists
 every schedule that isn't on that sheet. Deleting the schedule takes it off every sheet; deleting one placement, off that one.
 
-`Schedule.visible_in` lists only what plans show, before its filters: `"sheet"`, the plans on the sheet it stands on
+`Schedule.visible_in` (List, on the Filter tab) lists only what plans show, before its filters: `"sheet"`, the plans on the sheet it stands on
 (everything where it stands on none, and its own page says so); or plans by name, wherever it stands. The plan is the judge
 (`render::shown_in_plan`): its own passes draw the elements, cropped as it is, and what they leave ink of is listed, so its
-range, graphics, filters, phase and detail level count, and a window in a two-story wall is on its own floor's sheet only. What
-something else covers is listed still, and a room by its area, not its label. The list is kept with the model for each plan
+range, graphics, filters, phase and detail level count, and a window in a two-story wall is on its own floor's sheet only. A plan cut above
+the doors' heads draws no doors, and lists none. What something else covers is listed still, and a room by its area, not its label. The list is kept with the model for each plan
 (`Derived::plan_list`), so the schedules of a sheet ask it once. Sections, elevations and 3D views don't count: they see
 through to the far side of the building. A part's row (a curtain wall's panel, a roof's fascia) goes with its element. A plan
 deleted is forgotten, and a schedule left with none lists nothing and says so, never everything. `schedule {sheet}` gives the
@@ -135,7 +135,10 @@ A schedule's rows read areas, volumes and perimeters unrounded (`commands::eleme
 column's own decimals, so that a sheet can be added up by hand; `exact`, a file's that doesn't say, the values as they are.
 The steel templates are made exact. Only what reads a cell rounds it (`Reckoning::counted`): the table's own cells, which filters,
 grouping and an agent's reply read, stay exact, so a 12.5 mm bar shown as 13 mm is still 12.5 there. A file in the project's
-units has the numbers shown (`as_printed`).
+units has the numbers shown (`as_printed`). The reply says which (`calculate`): its rows are exact, its totals add the numbers
+shown. A grouped row adds its members' shown numbers, not the exact ones, so grouping changes no total; over many members that
+drifts from the exact sum (200 rooms of 100.4 are 20,000, not 20,080), and `exact`, or more decimals, gives that. A formula
+written in other units than the project now shows has no shown number to read there, and reads the exact ones.
 
 A file (`FileUnits`) has the project's units, as numbers, with the unit in the heading; feet and inches are counted in feet.
 `units: "metric"` on the `schedule` command writes mm, m² and m³, as the command's reply always is. The bar lists' files are metric.
@@ -157,9 +160,19 @@ from the table `Use`), else with the pick in front (`Floor Finish Maker`), so fo
 pick, no value: blank, never zero.
 
 A name is one field of a category: `key_tables::check` refuses a column, a pick or a parameter that would make two, and says who
-has it. Renaming a key, a column, a pick or a table is followed by what names it (`key_tables::follow`). A row that is picked goes only
+has it. Renaming a key, a column, a pick or a table is followed by what names it (`key_tables::follow`), and a pick named as its
+table is renamed with it, so no heading changes. A row that is picked goes only
 with `replace`, and a column that a schedule, a view filter or a tag reads doesn't go until they stop. Insert from File and a
-paste bring the table, or the rows they need where the project has it.
+paste bring the table, or the rows they need where the project has it, and say which rows stay as the project has them.
+
+In the window, Manage > Key Tables (`crates/ui-egui/src/key_tables.rs`) lists the tables and types in the one picked, through a
+grid (`cells.rs`) that draws and reads the keys and says what was done (`Did`). Typing goes over a cell, and the arrows then take
+the value and move; F2 or a double click edits it in place. Tab goes right, Enter down, back to the column a run of Tabs began
+in; past the last row is the row to add, made once its key is typed. A paste over the keys goes by key, as an import does,
+elsewhere by place; one value fills the range picked; each cell and each paste is one undo step, and Ctrl+Z there goes no
+further back than the window's opening. What can't be taken stays in red until put right or let go (Escape). A key typed over is
+renamed and its picks follow. Pick It On… makes the pick's parameter; Properties and Type Properties give a pick a drop-down
+(`key_tables::pick_list`), with what its row says under it, and Schedule Properties marks such fields with the pick they come by.
 
 ## Formatting on sheets
 

@@ -5416,18 +5416,19 @@ room {"point": [2000, 3000], "name": "Living"}"#;
     assert_eq!(schedule(&h).filters, [Filter { field: "Area".into(), op: Op::Greater, value: json!(20.0) }]);
     // Only what plans show: those on its sheet, or some by name, and never both.
     let level = h.state().session.model.elements.iter().find(|(_, e)| e.category() == "level").map(|(id, _)| *id).unwrap();
-    pick(&mut h, Role::CheckBox, "List only what the plans on the same sheet show");
+    pick(&mut h, Role::RadioButton, "What the plans on its sheet show");
     assert!(schedule(&h).visible_in.is_some_and(|v| v.is_sheet()));
     assert!(h.query_by_label("On a sheet, this lists only what that sheet's plans show.").is_some());
-    pick(&mut h, Role::ComboBox, "Or only what these plans show:");
-    let plan = h.state().session.model.view_name(level).unwrap().to_string();
+    pick(&mut h, Role::RadioButton, "What these plans show:");
+    assert_eq!(schedule(&h).visible_in, None, "one choice of three");
+    pick(&mut h, Role::ComboBox, "What these plans show:");
+    let plan = format!("Floor Plan: {}", h.state().session.model.view_name(level).unwrap());
     pick(&mut h, Role::CheckBox, &plan);
     let guid = h.state().session.model.guid(level);
     assert_eq!(schedule(&h).visible_in, Some(bimcraft_core::schedule::VisibleIn::Views(vec![guid])));
     // A click on the tab closes the list.
     pick(&mut h, Role::Button, "Filter");
-    pick(&mut h, Role::CheckBox, "List only what the plans on the same sheet show");
-    pick(&mut h, Role::CheckBox, "List only what the plans on the same sheet show");
+    pick(&mut h, Role::RadioButton, "Everything");
     assert_eq!(schedule(&h).visible_in, None);
     // Sorted by its area, largest first, and a row for each.
     pick(&mut h, Role::Button, "Sorting/Grouping");
@@ -7828,6 +7829,7 @@ mod groups;
 mod guides;
 mod hardscape;
 mod inspector;
+mod key_tables;
 mod korean;
 mod labels;
 mod landscape;

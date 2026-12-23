@@ -189,6 +189,21 @@ mod tests {
     }
 
     #[test]
+    fn a_schedule_of_many_kinds_has_marks_comments_and_heights() {
+        let (mut s, wall) = tall();
+        let door = id(&run(&mut s, "door", json!({"wall": wall, "offset": 2000, "mark": "D1"})));
+        run(&mut s, "modify", json!({"id": wall, "params": {"Comments": "Check", "Mark": "W1"}}));
+        run(&mut s, "modify", json!({"id": door, "params": {"Comments": "Fire rated"}}));
+        let of = json!({"name": "All", "category": "multicategory", "categories": ["wall", "door"],
+            "fields": ["Category", "Mark", "Comments", "Elevation from Level"], "sort": ["Mark"]});
+        let rows = run(&mut s, "schedule", of.clone())["rows"].clone();
+        assert_eq!(rows, json!([["door", "D1", "Fire rated", 0.0], ["wall", "W1", "Check", 0.0]]));
+        // Called something else, they are read all the same.
+        run(&mut s, "parameter", json!({"name": "Comments", "rename": "Notes"}));
+        assert_eq!(run(&mut s, "schedule", of)["rows"], rows);
+    }
+
+    #[test]
     fn a_familys_own_comments_win_and_a_projects_own_parameter_is_the_one() {
         let mut s = Session::new();
         let form = json!([{"profile": [[-200, -200], [200, -200], [200, 200], [-200, 200]], "from": 0, "to": 800, "material": ""}]);

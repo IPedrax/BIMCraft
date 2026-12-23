@@ -15,6 +15,7 @@ use bimcraft_core::curtain::MullionPosition;
 use bimcraft_core::dims::{self, Signs};
 use bimcraft_core::element_json_with;
 use bimcraft_core::family::{Kind as Holds, Under, Val};
+use bimcraft_core::key_tables as core_key_tables;
 use bimcraft_core::library::Kind as LibKind;
 use bimcraft_core::model::{
     Element, Function, Guid, Id, Layer, Location, MAX_PAPER, MIN_PAPER, Model, PAPER_SIZES, ParameterKind, ProjectParameter, RoomArea,
@@ -38,6 +39,7 @@ pub(crate) struct RoofSlopeDialog {
 }
 
 use crate::icons::{self, Icon};
+use crate::key_tables;
 use crate::lang::{self, t, tf};
 use crate::style::{GuideStyle, pal};
 use crate::typeprops::{self, Head, Naming};
@@ -333,6 +335,7 @@ fn rows(category: &str) -> &'static [Row] {
         ],
         "level" => &[
             ("Constraints", "elevation", "Elevation", Length),
+            ("Constraints", "building_story", msg!("Building Story"), Flag),
             ("Dimensions", "computation_height", msg!("Computation Height"), Length),
             ("Identity Data", "name", "Name", Text),
             ("Extents", "scope_box", "Scope Box", ScopeBox),
@@ -1618,6 +1621,8 @@ pub(crate) type TypeField = (&'static str, &'static str, &'static str, String, O
 pub(crate) struct TypeValue {
     name: String,
     kind: ParameterKind,
+    /// The key table a pick picks from.
+    table: Option<String>,
     group: String,
     read_only: bool,
     was: String,
@@ -1646,6 +1651,7 @@ fn type_values(m: &Model, category: &str, guid: Option<Guid>, show_units: bool) 
     let mark = bimcraft_core::type_mark::unset(m, category, TYPE_MARK).then(|| TypeValue {
         name: TYPE_MARK.into(),
         kind: ParameterKind::Text,
+        table: None,
         group: "Identity Data".into(),
         read_only: false,
         was: String::new(),
@@ -1664,6 +1670,7 @@ fn type_values(m: &Model, category: &str, guid: Option<Guid>, show_units: bool) 
             TypeValue {
                 name: n.clone(),
                 kind: p.kind,
+                table: p.table.clone(),
                 group: p.group.as_ref().map(|u| u.label().to_string()).unwrap_or_default(),
                 read_only: p.read_only,
                 was: typed.clone(),
@@ -1674,14 +1681,42 @@ fn type_values(m: &Model, category: &str, guid: Option<Guid>, show_units: bool) 
         .collect()
 }
 
+/// A field in Schedule Properties' lists: one a key table gives has the pick it comes by after it, weak, and the pick "key".
+fn field_label(ui: &mut Ui, m: &Model, cat: &str, on: bool, name: &str) -> egui::Response {
+    let picks = m.parameters.get(name).is_some_and(|p| p.table.is_some());
+    let from = if picks { Some(t("key").to_string()) } else { core_key_tables::look(m, cat, name).map(|l| l.pick.to_string()) };
+    let Some(from) = from else { return ui.selectable_label(on, t(name)) };
+    let r = ui.add(Button::selectable(on, (name, RichText::new(format!("· {from}")).color(pal().muted))));
+    r.widget_info(|| WidgetInfo::selected(Role::Button, true, on, name));
+    r
+}
+
 /// The rows of a Type Properties table for `values`, each under its group, or Project Parameters.
-fn type_value_rows(tb: &mut typeprops::Table, values: &mut [TypeValue], f: &Format) {
+fn type_value_rows(tb: &mut typeprops::Table, values: &mut [TypeValue], m: &Model, f: &Format) {
     let mut groups: Vec<String> = values.iter().map(|v| v.group.clone()).collect();
     groups.sort();
     groups.dedup();
     for g in groups {
         tb.group(if g.is_empty() { "Project Parameters" } else { g.as_str() });
         for v in values.iter_mut().filter(|v| v.group == g) {
+            if let Some(table) = v.table.clone() {
+                let now = Some(v.typed.clone()).filter(|k| !k.is_empty());
+                if v.read_only {
+                    tb.shown(&v.name, &v.typed);
+                } else {
+                    let name = v.name.clone();
+                    let list = |ui: &mut Ui, _| key_tables::pick_list(ui, &name, m, &table, now.as_deref(), false, false, &name);
+                    match tb.row(&name, list).flatten() {
+                        Some(key_tables::Picked::Nothing) => v.typed.clear(),
+                        Some(key_tables::Picked::Key(k)) => v.typed = k,
+                        Some(key_tables::Picked::EditTable) | None => {}
+                    }
+                }
+                for (name, says) in key_tables::row_said(m, &table, now.as_deref()) {
+                    tb.shown(&format!("    {name}"), &says);
+                }
+                continue;
+            }
             match v.kind {
                 _ if v.read_only && v.kind == ParameterKind::YesNo => tb.shown(&v.name, t(if v.typed == "1" { "Yes" } else { "No" })),
                 _ if v.read_only => tb.shown(&v.name, &v.typed),
@@ -3869,6 +3904,9 @@ impl BimApp {
                     let name = ui.label(label);
                     // A row whose name doesn't say all it does: what it means, on hover.
                     let name = match model.elements.get(id) {
+                        Some(Element::Level(_)) if key == "building_story" => {
+                            name.on_hover_text(t("Unticked: a height that is no floor, such as the top of a footing"))
+                        }
                         Some(Element::ModelGroup(_)) if key == "flexible" => name.on_hover_text(t(crate::groups::FLEXIBLE_TIP)),
                         _ => name,
                     };
@@ -5239,6 +5277,7 @@ impl BimApp {
                 continue;
             }
             let mut change: Option<(String, Result<Value, String>)> = None;
+            let mut table_asked: Option<(String, Option<String>)> = None;
             grid(ui, ("project-parameters", id, group), |ui| {
                 for &(name, p) in &params {
                     let val = value(name);
@@ -5248,6 +5287,39 @@ impl BimApp {
                     let own = bimcraft_core::type_mark::is_given(model, name);
                     let label = ui.add_enabled(!theirs, egui::Label::new(if own { t(name) } else { name.as_str() }));
                     let label = if p.description.is_empty() { label } else { label.on_hover_text(&p.description) };
+                    if let Some(table) = &p.table {
+                        // A row picked from a key table, and what it says under it.
+                        let keys: BTreeSet<Option<&str>> = ids
+                            .iter()
+                            .filter_map(|i| model.elements.get(i))
+                            .map(|e| e.params().and_then(|p| p.get(name)).and_then(Value::as_str))
+                            .collect();
+                        let (varies, now) = (keys.len() > 1, val.as_str());
+                        if p.read_only || theirs {
+                            ui.add_enabled(false, egui::Label::new(if varies { t("<varies>") } else { now.unwrap_or_default() }));
+                        } else {
+                            match key_tables::pick_list(ui, (id, name), model, table, now, varies, true, name) {
+                                Some(key_tables::Picked::Nothing) => change = Some((name.to_string(), Ok(Value::Null))),
+                                Some(key_tables::Picked::Key(k)) => change = Some((name.to_string(), Ok(json!(k)))),
+                                Some(key_tables::Picked::EditTable) => table_asked = Some((table.clone(), now.map(str::to_string))),
+                                None => {}
+                            }
+                        }
+                        ui.end_row();
+                        let rows: Vec<Vec<(String, String)>> = keys.iter().map(|k| key_tables::row_said(model, table, *k)).collect();
+                        let tip = tf("From table {}. Change it in Manage > Key Tables.", &[table]);
+                        for (i, (column, says)) in rows.first().into_iter().flatten().enumerate() {
+                            let same = rows.iter().all(|r| r.get(i).is_some_and(|(_, s)| s == says));
+                            let weak = |s: &str| egui::Label::new(RichText::new(s).color(pal().muted)).truncate();
+                            ui.horizontal(|ui| {
+                                ui.add_space(12.0);
+                                ui.add(weak(column)).on_hover_text(&tip);
+                            });
+                            ui.add(weak(if same { says } else { t("<varies>") })).on_hover_text(&tip);
+                            ui.end_row();
+                        }
+                        continue;
+                    }
                     if p.read_only {
                         // Shown, and changed only by a command.
                         ui.add_enabled(false, egui::Label::new(value_shown(p.kind, &val, &f)));
@@ -5293,6 +5365,9 @@ impl BimApp {
                     ui.end_row();
                 }
             });
+            if let Some((table, key)) = table_asked {
+                self.open_key_tables(Some(&table), key.as_deref());
+            }
             match change {
                 Some((name, Ok(v))) => {
                     self.run("modify", json!({"ids": ids, "params": {name: v}}));
@@ -5915,7 +5990,7 @@ impl BimApp {
                         ramp.show(tb, &model);
                     }
                     let f = Format::of(&model, d.show_units);
-                    type_value_rows(tb, &mut d.project, &f);
+                    type_value_rows(tb, &mut d.project, &model, &f);
                 });
                 });
                 if let Some(f) = &mut d.framing {
@@ -6425,7 +6500,7 @@ impl BimApp {
                         }
                     }
                     let fmt = Format::of(&model, d.show_units);
-                    type_value_rows(tb, &mut d.project, &fmt);
+                    type_value_rows(tb, &mut d.project, &model, &fmt);
                     // A plant type's look as it is drawn, its plan symbol and its 3D model.
                     let said = |key: &str| d.fields.iter().find(|f| f.0 == key).map(|f| f.2.clone()).unwrap_or_default();
                     if plant {
@@ -6869,36 +6944,59 @@ fn ops(kind: schedule::Kind) -> Vec<(Op, &'static str)> {
     OPS.into_iter().filter(|(op, _)| fits(*op)).collect()
 }
 
-/// The Filter tab's choice of the plans a schedule lists what they show of: those on its sheet, or some by name. What
-/// `visible_in` becomes, when it changes.
-fn visible_in(ui: &mut Ui, model: &Model, now: Option<&schedule::VisibleIn>) -> Option<Value> {
+/// The Filter tab's List: everything, what the plans on its sheet show, or what some by name show. What `visible_in` becomes,
+/// when it changes.
+fn visible_in(ui: &mut Ui, key: Id, model: &Model, now: Option<&schedule::VisibleIn>) -> Option<Value> {
     let mut out = None;
-    let mut on_sheet = now.is_some_and(schedule::VisibleIn::is_sheet);
-    let r = ui.checkbox(&mut on_sheet, t("List only what the plans on the same sheet show"));
-    if r.on_hover_text(t("On a sheet, only what its floor plans and their details show, inside their crop. Opened by itself, everything."))
-        .changed()
-    {
-        out = Some(if on_sheet { json!("sheet") } else { Value::Null });
-    }
     let picked: Vec<Id> = match now {
         Some(schedule::VisibleIn::Views(views)) => views.iter().filter_map(|g| model.elements.id(*g)).collect(),
         _ => Vec::new(),
     };
-    let names: Vec<&str> = picked.iter().filter_map(|id| model.view_name(*id)).collect();
+    let on_sheet = now.is_some_and(schedule::VisibleIn::is_sheet);
+    // These plans, chosen before the first of them is.
+    let asked = UiId::unique(("schedule-these-plans", key));
+    let by_name = !picked.is_empty() || ui.data(|d| d.get_temp::<bool>(asked)).unwrap_or(false);
+    ui.label(RichText::new(t("List")).strong());
+    if ui.radio(!on_sheet && !by_name, t("Everything")).clicked() {
+        ui.data_mut(|d| d.remove::<bool>(asked));
+        out = now.is_some().then_some(Value::Null);
+    }
+    let tip = t("On a sheet, only what its floor plans and their details show, inside their crop. Opened by itself, everything.");
+    if ui.radio(on_sheet && !by_name, t("What the plans on its sheet show")).on_hover_text(tip).clicked() {
+        ui.data_mut(|d| d.remove::<bool>(asked));
+        out = (!on_sheet).then(|| json!("sheet"));
+    }
     ui.horizontal(|ui| {
-        let caption = ui.label(t("Or only what these plans show:"));
+        let caption = ui.radio(by_name, t("What these plans show:"));
+        if caption.clicked() && !by_name {
+            ui.data_mut(|d| d.insert_temp(asked, true));
+            // Until one is ticked it lists everything, as it says.
+            out = now.is_some().then_some(Value::Null);
+        }
+        let names: Vec<&str> = picked.iter().filter_map(|id| model.view_name(*id)).collect();
         let said = if names.is_empty() { t("None").to_string() } else { names.join(", ") };
-        let c = ComboBox::from_id_salt("schedule-visible-in").selected_text(said).width(260.0).truncate().show_ui(ui, |ui| {
-            let plans = model.elements.keys().filter(|id| schedule::is_plan(model, **id));
-            for (id, name) in plans.filter_map(|id| Some((*id, model.view_name(*id)?))) {
-                let mut on = picked.contains(&id);
-                if ui.checkbox(&mut on, name).changed() {
-                    let views: Vec<Id> = picked.iter().copied().filter(|v| *v != id).chain(on.then_some(id)).collect();
-                    out = Some(if views.is_empty() { Value::Null } else { json!(views) });
-                }
-            }
+        ui.add_enabled_ui(by_name, |ui| {
+            let c = ComboBox::from_id_salt("schedule-visible-in")
+                .selected_text(said)
+                .width(300.0)
+                .truncate()
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                .show_ui(ui, |ui| {
+                    let plans = model.elements.keys().filter(|id| schedule::is_plan(model, **id));
+                    for (id, name) in plans.filter_map(|id| Some((*id, model.view_name(*id)?))) {
+                        let mut on = picked.contains(&id);
+                        let callout = matches!(model.elements.get(id), Some(Element::DetailView(_)));
+                        let name = format!("{}: {name}", t(if callout { msg!("Callout") } else { msg!("Floor Plan") }));
+                        if ui.checkbox(&mut on, name).changed() {
+                            let views: Vec<Id> = picked.iter().copied().filter(|v| *v != id).chain(on.then_some(id)).collect();
+                            // The last one unticked, the list is still what is chosen.
+                            ui.data_mut(|d| d.insert_temp(asked, true));
+                            out = Some(if views.is_empty() { Value::Null } else { json!(views) });
+                        }
+                    }
+                });
+            c.response.labelled_by(caption.id);
         });
-        c.response.labelled_by(caption.id);
     });
     out
 }
@@ -7252,7 +7350,7 @@ impl BimApp {
                                     ScrollArea::vertical().max_height(220.0).min_scrolled_height(220.0).show(ui, |ui| {
                                         ui.set_width(210.0);
                                         for (name, _) in available.iter().filter(|(n, _)| !shown.contains(n)) {
-                                            if ui.selectable_label(d.available.as_ref() == Some(name), t(name)).clicked() {
+                                            if field_label(ui, &model, &cat, d.available.as_ref() == Some(name), name).clicked() {
                                                 d.available = Some(name.clone());
                                             }
                                         }
@@ -7292,7 +7390,7 @@ impl BimApp {
                                     ScrollArea::vertical().max_height(190.0).min_scrolled_height(190.0).show(ui, |ui| {
                                         ui.set_width(210.0);
                                         for (i, f) in fields.iter().enumerate() {
-                                            if ui.selectable_label(d.scheduled == Some(i), t(&f.name)).clicked() {
+                                            if field_label(ui, &model, &cat, d.scheduled == Some(i), &f.name).clicked() {
                                                 d.scheduled = Some(i);
                                             }
                                         }
@@ -7411,8 +7509,9 @@ impl BimApp {
                             change = Some(json!({"filters": filters}));
                         }
                         if schedule::shows_in_plans(&cat) {
-                            ui.add_space(6.0);
-                            if let Some(v) = visible_in(ui, &model, sc.visible_in.as_ref()) {
+                            ui.add_space(8.0);
+                            ui.separator();
+                            if let Some(v) = visible_in(ui, key, &model, sc.visible_in.as_ref()) {
                                 change = Some(json!({"visible_in": v}));
                             }
                         }

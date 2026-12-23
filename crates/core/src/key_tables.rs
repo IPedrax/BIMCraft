@@ -28,7 +28,7 @@ const MAX_REFUSED: usize = 200;
 /// The heading of the keys in a table's file, which no column may take.
 const KEY: &str = "Key";
 /// The categories no pick is for: what holds its values of parameters otherwise than an element does.
-const NOT_PICKED: [&str; 3] = ["project", "material", "titleblock"];
+pub const NOT_PICKED: [&str; 3] = ["project", "material", "titleblock"];
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -406,7 +406,7 @@ fn users(m: &Model, categories: &[String], name: &str) -> Vec<String> {
 }
 
 /// The picks from `table`: each parameter's name.
-fn picks_of(m: &Model, table: &str) -> Vec<String> {
+pub fn picks_of(m: &Model, table: &str) -> Vec<String> {
     m.parameters.iter().filter(|(_, p)| p.table.as_deref() == Some(table)).map(|(n, _)| n.clone()).collect()
 }
 
@@ -415,8 +415,30 @@ fn family_holds(m: &Model, e: &Element, name: &str) -> bool {
     e.family().and_then(|(f, _)| m.families.get(f)).is_some_and(|f| f.parameters.iter().any(|q| q.name == name))
 }
 
+/// How many elements and types pick each row of `table`, the rows none picks left out.
+pub fn used(m: &Model, table: &str) -> BTreeMap<String, usize> {
+    let mut out = BTreeMap::new();
+    for pick in picks_of(m, table) {
+        let Some(p) = m.parameters.get(&pick) else { continue };
+        let types = p.type_values.values().filter_map(Value::as_str);
+        let elements = m.elements.values().filter_map(|e| {
+            let key = e.params()?.get(&pick)?.as_str()?;
+            (!family_holds(m, e, &pick)).then_some(key)
+        });
+        for key in types.chain(elements) {
+            *out.entry(key.to_string()).or_insert(0) += 1;
+        }
+    }
+    out
+}
+
+/// What `text`, typed or pasted, says as a value of `kind` in the project's units; none where it isn't one.
+pub fn read(m: &Model, kind: ParameterKind, text: &str) -> Option<Value> {
+    cell(m, kind, None, text, false)
+}
+
 /// Who picks `key` of `table`: how many of each category, a type counted as one.
-fn pickers(m: &Model, table: &str, key: &str) -> BTreeMap<String, usize> {
+pub fn pickers(m: &Model, table: &str, key: &str) -> BTreeMap<String, usize> {
     let mut out = BTreeMap::new();
     for pick in picks_of(m, table) {
         let Some(p) = m.parameters.get(&pick) else { continue };
@@ -510,13 +532,15 @@ impl Model {
 }
 
 /// Table `name` of `from`, for `to`: the one of its GUID or, else, of its name there, given the columns and the rows of `keys`
-/// (none, all) it hasn't; or a new one, whole; or `into`, one there is. What it is called there.
+/// (none, all) it hasn't; or a new one, whole; or `into`, one there is. What it is called there, and in `said` what came and
+/// which rows say something else there than in `from`.
 pub(crate) fn bring(
     to: &mut Model,
     from: &Model,
     name: &str,
     keys: Option<&BTreeSet<String>>,
     into: Option<&str>,
+    said: &mut Vec<String>,
 ) -> Result<Option<String>, String> {
     let Some(theirs) = from.key_tables.get(name) else { return Ok(None) };
     let guid = from.library.guid(&LibKind::KeyTable, name);
@@ -527,11 +551,20 @@ pub(crate) fn bring(
         let g = from.library.guid(&kind, &format!("{name}: {part}"));
         (kind, format!("{here}: {part}"), g)
     };
+    let rows = |n: &[String]| format!("row{} {}", if n.len() == 1 { "" } else { "s" }, n.join(", "));
     if let Some(ours) = to.key_tables.get_mut(&here) {
+        let (mut added, mut kept) = (Vec::new(), Vec::new());
         for (k, r) in theirs.in_order() {
-            if ours.rows.contains_key(k) || keys.is_some_and(|keys| !keys.contains(k)) {
+            if keys.is_some_and(|keys| !keys.contains(k)) {
                 continue;
             }
+            if let Some(there) = ours.rows.get(k) {
+                if there.values != r.values {
+                    kept.push(k.clone());
+                }
+                continue;
+            }
+            added.push(k.clone());
             let values: BTreeMap<String, Value> = r
                 .values
                 .iter()
@@ -541,7 +574,19 @@ pub(crate) fn bring(
             ours.row(k).values = values;
             new.push(entry(LibKind::KeyRow, k));
         }
+        let mut parts = Vec::new();
+        if !added.is_empty() {
+            parts.push(format!("{} added", rows(&added)));
+        }
+        if !kept.is_empty() {
+            parts.push(format!("{} kept as it is here, with other values than in the file", rows(&kept)));
+        }
+        if !parts.is_empty() {
+            said.push(format!("{}: {here} ({})", LibKind::KeyTable.label(), parts.join("; ")));
+        }
     } else {
+        let n = theirs.rows.len();
+        said.push(format!("{}: {here} ({n} row{})", LibKind::KeyTable.label(), if n == 1 { "" } else { "s" }));
         new.push((LibKind::KeyTable, here.clone(), guid));
         new.extend(theirs.columns.iter().map(|c| entry(LibKind::KeyColumn, &c.name)));
         new.extend(theirs.rows.keys().map(|k| entry(LibKind::KeyRow, k)));
@@ -605,7 +650,19 @@ pub(crate) fn key_table(s: &mut Session, p: &Value) -> R {
     only(
         c,
         p,
-        &["name", "columns", "rows", "remove_rows", "replace", "remove_columns", "rename_rows", "rename_columns", "rename", "delete"],
+        &[
+            "name",
+            "columns",
+            "rows",
+            "remove_rows",
+            "replace",
+            "remove_columns",
+            "rename_rows",
+            "rename_columns",
+            "column_order",
+            "rename",
+            "delete",
+        ],
     )?;
     let Some(name) = name_param(c, p, "name")? else {
         let m = &s.model;
@@ -694,6 +751,12 @@ pub(crate) fn key_table(s: &mut Session, p: &Value) -> R {
             }
         }
     }
+    // Those named first, in that order; the others after them as they were.
+    let order = list_of(c, p, "column_order")?;
+    if let Some(none) = order.iter().find(|n| t.column(n).is_none()) {
+        return Err(bad(c, format!("`column_order`: there's no column `{none}`")));
+    }
+    t.columns.sort_by_key(|x| order.iter().position(|n| *n == x.name).unwrap_or(order.len()));
     let mut gone = BTreeMap::new();
     let removed = list_of(c, p, "remove_rows")?;
     let replace = match p.get("replace") {
@@ -733,12 +796,24 @@ pub(crate) fn key_table(s: &mut Session, p: &Value) -> R {
         key: String,
         #[serde(default)]
         values: BTreeMap<String, Value>,
+        /// The row it is put in front of.
+        #[serde(default)]
+        before: Option<String>,
     }
     if let Some(v) = p.get("rows").filter(|v| !v.is_null()) {
         let list: Vec<Given> = serde_json::from_value(v.clone())
-            .map_err(|e| bad(c, format!("`rows` is [{{key, values?: {{column: value | null}}}}]: {e}")))?;
+            .map_err(|e| bad(c, format!("`rows` is [{{key, values?: {{column: value | null}}, before?: key}}]: {e}")))?;
         let mut at = t.rows.values().map(|r| r.at.saturating_add(1)).max().unwrap_or(0);
+        let mut moved = Vec::new();
+        let mut seen = BTreeSet::new();
         for given in list {
+            let key = given.key.trim().to_string();
+            if !seen.insert(key.clone()) {
+                return Err(bad(c, format!("row `{key}` is given twice")));
+            }
+            if let Some(before) = given.before {
+                moved.push((key, before));
+            }
             let row = t.rows.entry(given.key.trim().to_string()).or_insert_with(|| {
                 at = at.saturating_add(1);
                 Row { at: at - 1, values: BTreeMap::new() }
@@ -748,6 +823,20 @@ pub(crate) fn key_table(s: &mut Session, p: &Value) -> R {
                     row.values.remove(&n);
                 } else {
                     row.values.insert(n, v);
+                }
+            }
+        }
+        if !moved.is_empty() {
+            let mut order: Vec<String> = t.in_order().into_iter().map(|(k, _)| k.clone()).collect();
+            for (key, before) in moved.into_iter().filter(|(key, before)| key != before) {
+                order.retain(|k| *k != key);
+                let to = order.iter().position(|k| *k == before);
+                let to = to.ok_or_else(|| bad(c, format!("row `{key}`: there's no row `{before}` for it to stand before")))?;
+                order.insert(to, key);
+            }
+            for (at, key) in (0..).zip(&order) {
+                if let Some(row) = t.rows.get_mut(key) {
+                    row.at = at;
                 }
             }
         }
@@ -783,9 +872,25 @@ pub(crate) fn key_table(s: &mut Session, p: &Value) -> R {
     let table = |t: &str| if t == name { new.clone() } else { t.to_string() };
     let column = |t: &str, c: &str| if t == name { columns.get(c).cloned().unwrap_or_else(|| c.to_string()) } else { c.to_string() };
     follow(m, &was, &|pick| pick.to_string(), &table, &column);
+    // A pick named as its table is one thing with it: it is renamed with it, so its columns stay called what they were.
+    let along = new != name && m.parameters.get(&name).is_some_and(|q| q.table.as_deref() == Some(new.as_str()));
+    let mut renamed = None;
+    if along {
+        if m.parameters.contains_key(&new) {
+            renamed =
+                Some(json!({"pick_kept": name, "why": format!("there's a parameter `{new}` already; its fields are now `{name} …`")}));
+        } else {
+            crate::commands::parameter(s, &json!({"name": name, "rename": new}))
+                .map_err(|e| bad(c, format!("its pick `{name}` can't be renamed with it: {e}")))?;
+            renamed = Some(json!({"pick": name, "to": new}));
+        }
+    }
     let mut out = t.json();
     out["name"] = json!(new);
-    out["picks"] = json!(picks_of(m, &new));
+    out["picks"] = json!(picks_of(&s.model, &new));
+    if let Some(renamed) = renamed {
+        out["renamed"] = renamed;
+    }
     Ok(out)
 }
 
@@ -930,7 +1035,7 @@ fn cell(m: &Model, kind: ParameterKind, per: Option<f64>, text: &str, decimal: b
 
 pub(crate) fn import(s: &mut Session, p: &Value) -> R {
     let c = "key_table_import";
-    only(c, p, &["name", "path", "replace"])?;
+    only(c, p, &["name", "path", "replace", "check"])?;
     let path = string(c, p, "path")?.ok_or_else(|| bad(c, "`path` is required, ending .csv or .xlsx"))?;
     let replace = flag(c, p, "replace")?;
     let name = name_param(c, p, "name")?.unwrap_or_else(|| table::stem(&path));
@@ -949,7 +1054,8 @@ pub(crate) fn import(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, format!("{path}: a path ending .csv or .xlsx")));
     };
     let Some((head, body)) = read.split_first() else { return Err(bad(c, format!("{path}: it is empty"))) };
-    let m = s.model_mut();
+    let check = flag(c, p, "check")?;
+    let m = &s.model;
     let mut t = m.key_tables.get(&name).cloned().unwrap_or_default();
     let was = t.clone();
     // Each heading after the keys' is a column: one there is, or a new one of the kind its unit or its cells say.
@@ -1058,7 +1164,9 @@ pub(crate) fn import(s: &mut Session, p: &Value) -> R {
         }
     }
     t.check().map_err(|e| bad(c, format!("{path}: {e}")))?;
-    m.key_tables.insert(name.clone(), t);
+    if !check {
+        s.model_mut().key_tables.insert(name.clone(), t);
+    }
     let mut out = json!({"name": name, "added": added, "changed": changed, "unchanged": unchanged, "refused": refused});
     if more_refused > 0 {
         out["more_refused"] = json!(more_refused);

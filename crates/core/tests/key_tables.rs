@@ -98,13 +98,16 @@ mod tests {
             t.label.clone()
         };
         assert_eq!(label(&s).as_deref(), Some("Letter"));
-        // The pick keeps its name, so the table's no longer: the fields say whose they are.
-        run(&mut s, "key_table", json!({"name": "Use", "rename": "Occupancy"}));
+        // A pick of another name says whose the fields are; named as its table, they are the columns' names.
+        run(&mut s, "parameter", json!({"name": "Use", "rename": "Group"}));
         let t = run(&mut s, "schedule", json!({"name": "Load"}));
-        assert_eq!((t["columns"][1].clone(), column(&t, 2)), (json!("Use Area Each"), vec![json!(4.0), json!(40.0)]));
-        assert_eq!(label(&s).as_deref(), Some("Use Letter"));
-        // And the pick renamed as the table is has them short again.
-        run(&mut s, "parameter", json!({"name": "Use", "rename": "Occupancy"}));
+        assert_eq!((t["columns"][1].clone(), column(&t, 2)), (json!("Group Area Each"), vec![json!(4.0), json!(40.0)]));
+        assert_eq!(label(&s).as_deref(), Some("Group Letter"));
+        run(&mut s, "parameter", json!({"name": "Group", "rename": "Use"}));
+        // One named as its table goes with it, so no heading changes.
+        let r = run(&mut s, "key_table", json!({"name": "Use", "rename": "Occupancy"}));
+        assert_eq!((r["picks"].clone(), r["renamed"].clone()), (json!(["Occupancy"]), json!({"pick": "Use", "to": "Occupancy"})));
+        assert_eq!(label(&s).as_deref(), Some("Letter"));
         let t = run(&mut s, "schedule", json!({"name": "Load"}));
         assert_eq!((t["columns"].clone(), column(&t, 2)), (json!(["Occupancy", "Area Each", "People"]), vec![json!(4.0), json!(40.0)]));
         // Two that change places do.
@@ -253,7 +256,8 @@ mod tests {
         assert_eq!(column(&run(&mut there, "schedule", json!({"name": "Load"})), 2), [json!(4.0), json!(40.0)]);
         // Into a project of its own, and into one that has a table of the name with other rows.
         let mut other = Session::new();
-        run(&mut other, "insert", json!({"path": path}));
+        let r = run(&mut other, "insert", json!({"path": path}));
+        assert!(r["library"].as_array().unwrap().contains(&json!("key table: Use (2 rows)")), "{r}");
         assert_eq!(other.model.library.guid(&bimcraft_core::library::Kind::KeyRow, "Use: Business").unwrap().to_string(), row);
         assert!(other.model.key_tables == s.model.key_tables);
         let mut third = Session::new();
@@ -262,10 +266,20 @@ mod tests {
             "key_table",
             json!({"name": "Use", "columns": [{"name": "SM per Person", "kind": "number"}], "rows": [{"key": "Shop"}]}),
         );
-        run(&mut third, "insert", json!({"path": path}));
+        let r = run(&mut third, "insert", json!({"path": path}));
+        assert!(r["library"].to_string().contains("key table: Use (row"), "{r}");
         let t = run(&mut third, "schedule", json!({"category": "room", "name": "R", "fields": ["Use", "SM per Person"]}));
         assert_eq!(t["rows"], json!([["Business", 15.0], ["Business", 15.0]]));
         assert!(third.model.key_tables["Use"].rows.contains_key("Shop"));
+        // A row there already stays as it is, and the reply says which says something else now.
+        let mut fourth = Session::new();
+        let table = json!({"name": "Use", "columns": [{"name": "SM per Person", "kind": "number"}],
+            "rows": [{"key": "Business", "values": {"SM per Person": 10}}]});
+        run(&mut fourth, "key_table", table);
+        let r = run(&mut fourth, "insert", json!({"path": path}));
+        assert!(r["library"].to_string().contains("row Business kept as it is here"), "{r}");
+        let e = fails(&mut fourth, "key_table", json!({"name": "Use", "rows": [{"key": "A"}, {"key": " A "}]}));
+        assert!(e.contains("row `A` is given twice"), "{e}");
     }
 
     #[test]
@@ -345,5 +359,41 @@ mod tests {
         ] {
             fails(&mut s, "key_table", p);
         }
+    }
+
+    #[test]
+    fn rows_and_columns_go_where_they_are_put() {
+        let (mut s, rooms) = uses();
+        let keys =
+            |t: &Value| -> Vec<String> { t["rows"].as_array().unwrap().iter().map(|r| r["key"].as_str().unwrap().to_string()).collect() };
+        let t = run(&mut s, "key_table", json!({"name": "Use", "rows": [{"key": "Storage", "before": "Assembly"}, {"key": "Retail"}]}));
+        assert_eq!(keys(&t), ["Business", "Storage", "Assembly", "Retail"]);
+        let t = run(&mut s, "key_table", json!({"name": "Use", "rows": [{"key": "Retail", "before": "Business"}]}));
+        assert_eq!(keys(&t), ["Retail", "Business", "Storage", "Assembly"]);
+        assert_eq!(t["rows"][1]["values"]["Code"], "B", "a row moved keeps what it says");
+        let t = run(&mut s, "key_table", json!({"name": "Use", "column_order": ["Code"]}));
+        assert_eq!((t["columns"][0]["name"].as_str(), t["columns"][1]["name"].as_str()), (Some("Code"), Some("SM per Person")));
+        let e = fails(&mut s, "key_table", json!({"name": "Use", "rows": [{"key": "New", "before": "Nope"}]}));
+        assert!(e.contains("no row `Nope`"), "{e}");
+        let e = fails(&mut s, "key_table", json!({"name": "Use", "column_order": ["Nope"]}));
+        assert!(e.contains("no column `Nope`"), "{e}");
+        // Who uses what, for a window to show.
+        rooms.iter().for_each(|r| pick(&mut s, *r, "Business"));
+        assert_eq!(bimcraft_core::key_tables::used(&s.model, "Use").into_iter().collect::<Vec<_>>(), [("Business".to_string(), 2)]);
+    }
+
+    #[test]
+    fn an_import_checked_says_what_it_would_do_and_does_nothing() {
+        let (mut s, _) = uses();
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("uses.csv");
+        std::fs::write(&path, "Key,SM per Person\nBusiness,10\nStorage,30\nBad,many\n").unwrap();
+        let before = s.model.clone();
+        let r = run(&mut s, "key_table_import", json!({"name": "Use", "path": path, "replace": true, "check": true}));
+        assert_eq!((r["added"].clone(), r["changed"].clone(), r["removed"].clone()), (json!(1), json!(1), json!(["Assembly"])));
+        assert_eq!(r["refused"].as_array().unwrap().len(), 1);
+        assert!(s.model == before);
+        run(&mut s, "key_table_import", json!({"name": "Use", "path": path}));
+        assert_eq!(s.model.key_tables["Use"].rows.len(), 3);
     }
 }

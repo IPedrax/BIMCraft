@@ -430,7 +430,7 @@ fn bring_parameters(
     // Links run this for every model they draw: one with no parameters has nothing to bring.
     if whole {
         for t in from.key_tables.keys() {
-            crate::key_tables::bring(to, from, t, None, None)?;
+            crate::key_tables::bring(to, from, t, None, None, &mut out.library)?;
         }
     }
     if from.parameters.is_empty() {
@@ -508,7 +508,7 @@ fn bring_parameters(
             Some(n) => {
                 // It picks from its table here, which gains the rows it needs.
                 if let (Some(t), Some(ours)) = (&p.table, to.parameters.get(&n).and_then(|q| q.table.clone())) {
-                    crate::key_tables::bring(to, from, t, Some(&keys), Some(&ours))?;
+                    crate::key_tables::bring(to, from, t, Some(&keys), Some(&ours), &mut out.library)?;
                 }
                 n
             }
@@ -521,7 +521,7 @@ fn bring_parameters(
                 let mut copy = p.clone();
                 copy.same_as.clear();
                 if let Some(t) = &p.table {
-                    copy.table = crate::key_tables::bring(to, from, t, Some(&keys), None)?;
+                    copy.table = crate::key_tables::bring(to, from, t, Some(&keys), None, &mut out.library)?;
                 }
                 // Its values are its types', which come in with what's inserted ([`bring_type_values`]).
                 copy.type_values.clear();

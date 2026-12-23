@@ -22,6 +22,7 @@ mod browser;
 mod cad;
 mod camera;
 mod canvas;
+mod cells;
 mod chain;
 mod classification;
 mod clipboard;
@@ -78,6 +79,7 @@ mod headingui;
 pub mod icons;
 mod image_grips;
 mod inquiry;
+mod key_tables;
 pub mod lang;
 mod leveltypes;
 mod linestyles;
@@ -1367,6 +1369,8 @@ pub struct BimApp {
     deleting_rooms: Option<Vec<Id>>,
     type_dialog: Option<properties::TypeDialog>,
     materials_dialog: Option<materials::MaterialsDialog>,
+    /// Manage > Key Tables, open.
+    key_tables_dialog: Option<key_tables::KeyTablesDialog>,
     family_dialog: Option<properties::FamilyDialog>,
     /// The Favorites window, while it's open; where the favorites file is, when the app was told (else the usual place).
     favorites_dialog: Option<favorites::FavoritesDialog>,
@@ -2658,6 +2662,7 @@ impl BimApp {
             deleting_rooms: None,
             type_dialog: None,
             materials_dialog: None,
+            key_tables_dialog: None,
             family_dialog: None,
             favorites_dialog: None,
             families: Vec::new(),
@@ -2902,6 +2907,7 @@ impl BimApp {
             (self.text_types_dialog.is_some(), "Text Types"),
             (self.materials_dialog.is_some(), "Materials"),
             (self.parameter_manager.is_some(), "Project Parameters"),
+            (self.key_tables_dialog.is_some(), "Key Tables"),
             (self.phasing_dialog.is_some(), "Phasing"),
             (self.options_dialog.is_some(), "Design Options"),
             (self.project_info_dialog.is_some(), "Project Information"),
@@ -3651,6 +3657,7 @@ impl BimApp {
             || self.grid_type_dialog.is_some()
             || self.dimension_text_dialog.is_some()
             || self.materials_dialog.is_some()
+            || self.key_tables_dialog.is_some()
             || self.family_dialog.is_some()
             || self.favorites_dialog.is_some()
             || self.parameter_manager.is_some()
@@ -7485,6 +7492,10 @@ impl BimApp {
                 if stacked_button(ui, Icon::Parameters, "Project Parameters", self.parameter_manager.is_some(), tip).clicked() {
                     self.parameter_manager = Some(parameters::ParameterManager::new(&self.session.model));
                 }
+                let tip = msg!("Key Tables: your own tables, each a list you fill in once and pick a row of from Properties");
+                if stacked_button(ui, Icon::KeyTables, "Key Tables", self.key_tables_dialog.is_some(), tip).clicked() {
+                    self.open_key_tables(None, None);
+                }
                 let tip = msg!(
                     "Purge Unused (PU): take out the types, families and the rest nothing in the project uses; each category keeps a type"
                 );
@@ -10060,6 +10071,7 @@ impl BimApp {
         self.keep_to_group();
         self.family_type_properties(ctx);
         self.materials_window(ctx);
+        self.key_tables_window(ctx);
         if self.house_colours_open {
             self.house_colours_open = crate::view_house::colours_dialog(ctx, &mut self.house_colours);
         }
