@@ -3399,6 +3399,9 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             boundary,
             openings: openings_of(id, holes),
             offset,
+            pattern_origin: None,
+            pattern_angle: 0.0,
+            pattern_lock: None,
             joined_by: Vec::new(),
             void_cuts: Vec::new(),
         }));

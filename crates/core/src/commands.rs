@@ -3525,8 +3525,8 @@ pub static ALL: &[Command] = &[
          `join: false` on a wall or a run turns off its joins: its ends stay square and it neither stretches with its neighbours nor pulls \
          them (Revit's Disallow Join). A wall given another `location` keeps that line where it is and moves across it; with \
          `keep: body` it stays where it is and its line moves across it instead. \
-         A filled region's, a floor's or a toposolid's model pattern is set by `pattern_origin` [x, y], plan mm, where its lines start, and \
-         `pattern_angle`, degrees counter-clockwise (both shown by `elements`); to put a pattern line of one on a reference \
+         A filled region's, a floor's, a ceiling's or a toposolid's model pattern is set by `pattern_origin` [x, y], plan mm, where its lines start, and \
+         `pattern_angle`, degrees counter-clockwise (both shown by `elements`); a ceiling's tiles lie with it, and with `pattern_origin` null run through its middle; to put a pattern line of one on a reference \
          line, or lock it there (`pattern_lock`, null to unlock), use `align_pattern`. A wall's surface patterns lie as `surface_patterns` \
          says, {exterior?, interior?}, each {start?: [mm along from its start end | null, mm up from its base | null], angle?: degrees as \
          that side is seen, lock?}: what a side doesn't give stays, `lock: null` unlocks it, and a side null lies from the project's zero again. A sheet's `orientation` is landscape or portrait: \
@@ -3970,7 +3970,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Align Pattern"),
         &[],
         "{id, view?, side?, line?: [[x, y], [x, y]], to?: [[x, y], [x, y]], lock?: {id, face?}} lays the pattern of a filled region, a floor, a \
-         toposolid or a wall's side so that its line `line` lies on the line `to`, plan mm, or of a wall mm along and up the section or \
+         ceiling (its tiles with it), a toposolid or a wall's side so that its line `line` lies on the line `to`, plan mm, or of a wall mm along and up the section or \
          elevation `view` that shows it: the whole pattern turns the short way where they don't run the same way, then \
          moves across. With `lock`, a line of another element as a dimension names it, the pattern is then locked to that line and \
          follows it when it moves or turns; without `to`, `line` is laid on the lock's own line, and without `line` too it is locked as it lies. A detail line locks only the pattern of a \
@@ -3983,7 +3983,7 @@ pub static ALL: &[Command] = &[
         "rotate_pattern",
         ui_msg!("Rotate Pattern"),
         &[],
-        "{id, view?, about: [x, y], angle} turns the pattern of a filled region, a floor or a toposolid by `angle` degrees counter-clockwise \
+        "{id, view?, about: [x, y], angle} turns the pattern of a filled region, a floor, a ceiling or a toposolid by `angle` degrees counter-clockwise \
          about the point `about`, plan mm, or of a wall mm along and up the section or elevation `view` that shows it, the element staying \
          as it is. Returns what `align_pattern` does",
         rotate_pattern,
@@ -3992,7 +3992,7 @@ pub static ALL: &[Command] = &[
         "move_pattern",
         ui_msg!("Move Pattern"),
         &[],
-        "{id, view?, by: [x, y]} moves the pattern of a filled region, a floor or a toposolid by `by`, plan mm, or of a wall mm along and \
+        "{id, view?, by: [x, y]} moves the pattern of a filled region, a floor, a ceiling or a toposolid by `by`, plan mm, or of a wall mm along and \
          up the section or elevation `view` that shows it, the element staying as it is. A locked pattern moved along its line stays \
          locked, and moved off it is unlocked. Returns what `align_pattern` does",
         move_pattern,
@@ -6904,6 +6904,9 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
                 extra.insert("thickness".into(), json!(t.thickness));
                 extra.insert("grid".into(), json!(t.grid));
             }
+            // Where its tiles and its pattern start, null through its middle, and how far they're turned, to be set by modify.
+            extra.insert("pattern_origin".into(), json!(cl.pattern_origin));
+            extra.insert("pattern_angle".into(), json!(cl.pattern_angle));
             if let Some((room, _)) = m.finish_of(id) {
                 extra.insert("room".into(), json!(room));
             }
@@ -16790,6 +16793,9 @@ fn ceiling(s: &mut Session, p: &Value) -> R {
         openings,
         offset,
         sketch,
+        pattern_origin: None,
+        pattern_angle: 0.0,
+        pattern_lock: None,
         joined_by: Vec::new(),
         void_cuts: Vec::new(),
     }));
@@ -28561,6 +28567,8 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
         }
         Element::Ceiling(cl) => {
             cl.boundary.iter_mut().chain(cl.openings.iter_mut().flatten()).for_each(|q| *q = f(*q));
+            let (at, angle) = turned(f, cl.pattern_origin.unwrap_or_default(), cl.pattern_angle);
+            (cl.pattern_origin, cl.pattern_angle) = (cl.pattern_origin.map(|_| at), angle);
             if mo.mirror {
                 cl.boundary.reverse();
             }
@@ -34312,7 +34320,7 @@ fn pattern_of(c: &str, m: &Model, p: &Value) -> Result<(Id, crate::fills::lock::
         return Ok((id, Place::Side(at), view));
     }
     if m.elements.get(id).is_none_or(|e| places(e) != [Place::Plan]) {
-        return Err(bad(c, format!("{id} has no pattern to turn; a wall, a filled region, a floor or a toposolid has")));
+        return Err(bad(c, format!("{id} has no pattern to turn; a wall, a filled region, a floor, a ceiling or a toposolid has")));
     }
     if side.is_some() || view.is_some_and(|v| m.plan_level(v).is_none()) {
         return Err(bad(c, format!("the pattern of {id} lies in plan: `side`, and a section or an elevation as `view`, are for a wall's")));

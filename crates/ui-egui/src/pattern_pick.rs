@@ -1,4 +1,4 @@
-//! A model pattern picked by Tab from the filled region, floor or toposolid selected, or in a section or an elevation from the wall:
+//! A model pattern picked by Tab from the filled region, floor, ceiling or toposolid selected, or in a section or an elevation from the wall:
 //! Rotate turns it and Delete puts it back, the element staying as it is; and the padlocks of Align on a pattern
 //! (`bimcraft_core::fills::lock`).
 
@@ -6,7 +6,7 @@ use bimcraft_core::drawing_plane::DrawingPlane;
 use bimcraft_core::fills::{lock, side};
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, Id, Model};
-use bimcraft_core::render::{Drawing, Part, Prim, View};
+use bimcraft_core::render::{Drawing, Prim, View};
 use bimcraft_i18n::msg;
 use egui::{Painter, Pos2, Rect, Role, Sense, Shape, Stroke, Ui, WidgetInfo, pos2, vec2};
 use serde_json::{Value, json};
@@ -19,7 +19,8 @@ use crate::{BimApp, Sheet, Status, Tool};
 /// The lines of element `id`'s pattern, each point where `f` puts it, in `stroke`.
 pub(crate) fn paint(p: &Painter, place: canvas::Place, d: &Drawing, id: Id, stroke: Stroke, f: &dyn Fn(Pos2) -> Pos2) {
     for ((prim, owner), part) in d.prims.iter().zip(&d.owners).zip(&d.parts) {
-        if let (Prim::Line { pts, .. }, Some(o), Part::Pattern) = (prim, owner, part)
+        if let (Prim::Line { pts, .. }, Some(o)) = (prim, owner)
+            && part.laid()
             && *o == id
         {
             p.add(Shape::line(pts.iter().map(|q| f(place.pos(*q))).collect(), stroke));
@@ -31,7 +32,8 @@ pub(crate) fn paint(p: &Painter, place: canvas::Place, d: &Drawing, id: Id, stro
 fn reach(place: canvas::Place, d: &Drawing, id: Id) -> Rect {
     let mut out = Rect::NOTHING;
     for ((prim, owner), part) in d.prims.iter().zip(&d.owners).zip(&d.parts) {
-        if let (Prim::Line { pts, .. }, Some(o), Part::Pattern) = (prim, owner, part)
+        if let (Prim::Line { pts, .. }, Some(o)) = (prim, owner)
+            && part.laid()
             && *o == id
         {
             pts.iter().for_each(|q| out.extend_with(place.pos(*q)));
@@ -67,6 +69,7 @@ pub(crate) fn middle(m: &Model, view: Option<Id>, id: Id) -> Option<P2> {
     let pts: Vec<P2> = match e {
         Element::FilledRegion(r) => r.sketch.iter().flat_map(|l| l.points()).collect(),
         Element::Floor(f) => f.boundary.clone(),
+        Element::Ceiling(c) => c.boundary.clone(),
         Element::Toposolid(t) => t.boundary.clone(),
         _ => return None,
     };
@@ -92,7 +95,10 @@ impl BimApp {
             Some(view) => lock::Place::Side(side::seen(m, view, id).ok()?.0),
             None => lock::Place::Plan,
         };
-        lock::of(m, m.elements.get(id)?, at).map(|_| at)
+        let e = m.elements.get(id)?;
+        // A floor plan draws no ceiling.
+        let drawn = !matches!(e, Element::Ceiling(_)) || matches!(self.sheet, Sheet::Ceiling(_));
+        lock::of(m, e, at).filter(|_| drawn).map(|_| at)
     }
 
     /// The element whose pattern is picked: it is selected alone, in a view that shows it.
@@ -148,11 +154,13 @@ impl BimApp {
         true
     }
 
-    /// With a pattern picked, Delete puts it back from the project's zero, level, and never takes its element. Whether one was.
+    /// With a pattern picked, Delete puts it back from the project's zero (a ceiling's tiles through its middle), level, and never takes its element. Whether one was.
     pub(crate) fn reset_picked_pattern(&mut self) -> bool {
         let Some(id) = self.picked_pattern() else { return false };
         let at = self.pattern_place(&self.session.model, id);
-        self.change_pattern(id, at, json!({"id": id, "pattern_origin": [0, 0], "pattern_angle": 0}), Value::Null);
+        let ceiling = matches!(self.session.model.elements.get(id), Some(Element::Ceiling(_)));
+        let start = if ceiling { Value::Null } else { json!([0, 0]) };
+        self.change_pattern(id, at, json!({"id": id, "pattern_origin": start, "pattern_angle": 0}), Value::Null);
         true
     }
 
