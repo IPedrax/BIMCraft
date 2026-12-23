@@ -39025,3 +39025,50 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:2279
 msgid "Scroll tabs right"
 msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:2576
+msgid "Align to Wall"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:2566
+msgid "Local Origin"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:1774
+#: crates/ui-egui/src/context.rs:112
+msgid "Place by Centre"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:1775
+#: crates/ui-egui/src/context.rs:113
+msgid "Place by End"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:1773
+#: crates/ui-egui/src/context.rs:111
+msgid "Place by Start"
+msgstr ""
+
+#: crates/ui-egui/src/context.rs:110
+msgid "Snap From"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:4372
+msgid "Snap From: pick a reference point."
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:2594
+msgid "Tick to move along this axis alone"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:2580
+msgid "Turn X along the wall at the origin; again for east"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:2578
+msgid "Turn X along the wall at the origin; again for the next wall there, then back to east"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:2524
+msgid "Type a length in each field, or a length and an angle."
+msgstr ""

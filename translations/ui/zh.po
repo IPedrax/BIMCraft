@@ -39026,6 +39026,53 @@ msgstr ""
 msgid "Scroll tabs right"
 msgstr ""
 
+#: crates/ui-egui/src/canvas.rs:2576
+msgid "Align to Wall"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:2566
+msgid "Local Origin"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:1774
+#: crates/ui-egui/src/context.rs:112
+msgid "Place by Centre"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:1775
+#: crates/ui-egui/src/context.rs:113
+msgid "Place by End"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:1773
+#: crates/ui-egui/src/context.rs:111
+msgid "Place by Start"
+msgstr ""
+
+#: crates/ui-egui/src/context.rs:110
+msgid "Snap From"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:4372
+msgid "Snap From: pick a reference point."
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:2594
+msgid "Tick to move along this axis alone"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:2580
+msgid "Turn X along the wall at the origin; again for east"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:2578
+msgid "Turn X along the wall at the origin; again for the next wall there, then back to east"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:2524
+msgid "Type a length in each field, or a length and an angle."
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0.75 英寸 (19.05 mm) 装订边距"
@@ -50793,4 +50840,19 @@ msgstr ""
 #: crates/ui-egui/src/browser.rs:2139
 #: crates/ui-rune/src/views.rs:593
 #~ msgid "Text Note"
+#~ msgstr ""
+#: crates/ui-egui/src/canvas.rs:2130
+#~ msgid "Enter offsets along the project X and Y axes."
+#~ msgstr ""
+#: crates/ui-egui/src/canvas.rs:2139
+#~ msgid "Enter valid X and Y offsets within the model's coordinate limits."
+#~ msgstr ""
+#: crates/ui-egui/src/canvas.rs:3839
+#~ msgid "From origin: type x,y or distance<angle"
+#~ msgstr ""
+#: crates/ui-egui/src/canvas.rs:2323
+#~ msgid "Type x,y, distance<angle, or a distance toward the pointer."
+#~ msgstr ""
+#: crates/ui-egui/src/canvas.rs:3967
+#~ msgid "From origin: start typing a length"
 #~ msgstr ""
