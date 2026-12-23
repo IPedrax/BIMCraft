@@ -376,4 +376,41 @@ mod tests {
         assert_eq!((&r["of"], &r["name"]), (&json!("type"), &json!("Interior - 100mm")), "{r}");
         assert_eq!(says(&s, &t), "W-01");
     }
+
+    #[test]
+    fn hostile_keynotes_never_panic_or_break_the_model() {
+        let (mut s, wall, layers) = tagged();
+        let t = run(&mut s, "tag", json!({"id": wall, "keynote": true, "layer": layers[0]}))["ids"][0].clone();
+        let n = run(&mut s, "tag", json!({"note": "W-01", "at": [0, 0]}))["ids"][0].clone();
+        let long = "x".repeat(100_000);
+        let odd =
+            [json!(null), json!(""), json!(" "), json!(5), json!(true), json!([]), json!({}), json!(-1), json!(u64::MAX), json!(long)];
+        let odd: Vec<Value> =
+            odd.into_iter().chain([json!([1e308, -1e308]), json!([1]), json!("W-01"), json!({"key": 5, "at": "x"})]).collect();
+        let mut asked: Vec<(&str, Value)> = Vec::new();
+        for v in &odd {
+            for id in [&t, &n, &json!(wall), v] {
+                asked.push(("keynote", json!({"id": id, "key": v})));
+                asked.push(("keynote", json!({"id": id, "key": "W-01", "here": v})));
+                asked.push(("modify", json!({"id": id, "note": v})));
+                asked.push(("modify", json!({"id": id, "note": {"key": v}})));
+                asked.push(("modify", json!({"id": id, "note": {"at": v}})));
+            }
+            asked.push(("tag", json!({"note": v, "at": [0, 0]})));
+            asked.push(("tag", json!({"note": "W-01", "at": v})));
+            asked.push(("tag", json!({"note": "W-01", "at": [0, 0], "view": v})));
+            asked.push(("tag", json!({"id": wall, "keynote": true, "key": v})));
+            asked.push(("tag", json!({"id": wall, "keynote": v, "at": v, "layer": v})));
+            asked.push(("tag_type", json!({"name": "Keynote", "width": v, "align": v})));
+            asked.push(("key_table", json!({"name": "Keynotes", "rows": v})));
+            asked.push(("key_table", json!({"name": "Keynotes", "rows": [{"key": v, "values": {"Text": v}}]})));
+        }
+        for (command, p) in asked {
+            if let Err(e) = s.execute(command, &p) {
+                assert!(!e.contains("internal error"), "{command}: {}", e.chars().take(300).collect::<String>());
+            }
+            s.model.check().unwrap_or_else(|e| panic!("{command}: {e}"));
+        }
+        run(&mut s, "render", json!({"width": 200, "height": 150}));
+    }
 }

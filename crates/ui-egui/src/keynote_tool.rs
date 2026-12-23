@@ -50,6 +50,12 @@ pub(crate) fn keynote_at(m: &Model, tag: &Tag, host: Id, view: Id, at: P2, whole
     (m.tagged_keynote(&on).is_some() || m.keynote_keeper(&on).is_some()).then_some(on)
 }
 
+/// Whether element `id` is drawn detail, which has no type or material of its own to keep a number: a click on it asks for a note on that
+/// place.
+pub(crate) fn is_detail(m: &Model, id: Id) -> bool {
+    matches!(m.elements.get(id), Some(Element::FilledRegion(_) | Element::DetailLine(_)))
+}
+
 /// What `keeper` is, as the dialog says it.
 fn said(keeper: &Keeper) -> String {
     match keeper {
@@ -102,7 +108,14 @@ impl BimApp {
             self.keynote_place(view, json!({"note": key, "at": [at.0, at.1]}));
             return;
         }
-        let (Some(host), Some(tag)) = (host, self.keynote_previewed(host, view, at)) else { return };
+        let Some(host) = host else { return };
+        if is_detail(&self.session.model, host) {
+            let note = Some(Note { key: String::new(), at });
+            let tag = Tag { view: Some(self.session.model.guid(view)), note, ..self.material_tag_in_hand(view) };
+            self.keynote_dialog = Some(KeynoteDialog { of: For::New { host, view, at }, tag, key: None, here: true, error: None });
+            return;
+        }
+        let Some(tag) = self.keynote_previewed(Some(host), view, at) else { return };
         if self.session.model.tagged_keynote(&tag).is_some() {
             let asked = self.keynote_asked(host, at);
             self.keynote_place(view, asked);
