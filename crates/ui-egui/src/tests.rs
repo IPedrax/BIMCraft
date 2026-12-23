@@ -5353,6 +5353,19 @@ fn a_schedule_of_the_projects_own_is_deleted_from_the_browser_and_its_tab_closes
 }
 
 #[test]
+fn a_mark_and_comments_are_typed_in_properties_before_anything_has_one() {
+    let mut h = app("wall {\"points\": [[0, 0], [4000, 0]]}");
+    let wall = *h.state().session.model.elements.iter().find(|(_, e)| e.category() == "wall").unwrap().0;
+    assert!(h.state().session.model.parameters.is_empty());
+    h.state_mut().selection = vec![wall];
+    h.run();
+    type_role(&mut h, Role::TextInput, "Comments", "check on site");
+    type_role(&mut h, Role::TextInput, "Mark", "W-1");
+    let params = h.state().session.model.elements.get(wall).and_then(|e| e.params()).cloned().unwrap();
+    assert_eq!((params["Comments"].as_str(), params["Mark"].as_str()), (Some("check on site"), Some("W-1")));
+}
+
+#[test]
 fn a_new_schedule_takes_its_fields_filter_and_sorting_from_schedule_properties() {
     use bimcraft_core::schedule::{Filter, Op, Sort};
     let rooms = r#"wall {"points": [[5000,0],[5000,6000]], "type": "Interior - 100mm"}
@@ -5401,6 +5414,21 @@ room {"point": [2000, 3000], "name": "Living"}"#;
     press(&mut h, "is greater than");
     type_role(&mut h, Role::TextInput, "Filter by:", "20");
     assert_eq!(schedule(&h).filters, [Filter { field: "Area".into(), op: Op::Greater, value: json!(20.0) }]);
+    // Only what plans show: those on its sheet, or some by name, and never both.
+    let level = h.state().session.model.elements.iter().find(|(_, e)| e.category() == "level").map(|(id, _)| *id).unwrap();
+    pick(&mut h, Role::CheckBox, "List only what the plans on the same sheet show");
+    assert!(schedule(&h).visible_in.is_some_and(|v| v.is_sheet()));
+    assert!(h.query_by_label("On a sheet, this lists only what that sheet's plans show.").is_some());
+    pick(&mut h, Role::ComboBox, "Or only what these plans show:");
+    let plan = h.state().session.model.view_name(level).unwrap().to_string();
+    pick(&mut h, Role::CheckBox, &plan);
+    let guid = h.state().session.model.guid(level);
+    assert_eq!(schedule(&h).visible_in, Some(bimcraft_core::schedule::VisibleIn::Views(vec![guid])));
+    // A click on the tab closes the list.
+    pick(&mut h, Role::Button, "Filter");
+    pick(&mut h, Role::CheckBox, "List only what the plans on the same sheet show");
+    pick(&mut h, Role::CheckBox, "List only what the plans on the same sheet show");
+    assert_eq!(schedule(&h).visible_in, None);
     // Sorted by its area, largest first, and a row for each.
     pick(&mut h, Role::Button, "Sorting/Grouping");
     press(&mut h, "Add Sort");

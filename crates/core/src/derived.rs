@@ -715,6 +715,9 @@ pub struct Derived {
     /// Each level's tags of no view ([`crate::render::tags_of_level`]), with the token and version of the elements they are
     /// of: a plan and a snap ask them at each draw and each move of the pointer.
     level_tags: Mutex<Option<KeptLevelTags>>,
+    /// The elements each plan shows ([`crate::render::shown_in_plan`]), a floor plan or (true) a ceiling plan, with the token and
+    /// version of the elements they are of: every schedule on a sheet asks its plans' once.
+    plan_lists: Mutex<Option<KeptPlanLists>>,
     /// Each view's snap candidates outside the tiles by their boxes ([`crate::snap::Far`]), with what they are of: a snap asked
     /// a tower's storey's ten thousand of them at every move of the pointer. Shared by the model's copies, which find theirs
     /// there (a copy of the same elements) or bring up to date their parent's (one an edit made).
@@ -823,6 +826,7 @@ type KeptAnchors = (
     HashMap<Id, Anchors>,
 );
 type KeptLevelTags = (u64, u64, HashMap<Guid, Arc<BTreeSet<Id>>>);
+type KeptPlanLists = (u64, u64, HashMap<(Guid, bool), Arc<BTreeSet<Id>>>);
 
 /// The views' [`crate::snap::Far`], by view and whether a stair lends only its line's corners, with the token and version of
 /// the elements and the types and families they were made with.
@@ -1061,6 +1065,28 @@ impl Derived {
         made
     }
 
+    /// What `make` finds of the elements plan `key.0` shows (its ceiling plan, `key.1`), kept until the elements change.
+    pub(crate) fn plan_list(&self, elements: &Elements, key: (Guid, bool), make: impl FnOnce() -> BTreeSet<Id>) -> Arc<BTreeSet<Id>> {
+        let (token, version) = elements.state();
+        if let Ok(now) = self.plan_lists.lock()
+            && let Some((t, v, all)) = now.as_ref()
+            && (*t, *v) == (token, version)
+            && let Some(list) = all.get(&key)
+        {
+            return Arc::clone(list);
+        }
+        let made = Arc::new(make());
+        if let Ok(mut now) = self.plan_lists.lock() {
+            if now.as_ref().is_none_or(|(t, v, _)| (*t, *v) != (token, version)) {
+                *now = Some((token, version, HashMap::new()));
+            }
+            if let Some((_, _, all)) = now.as_mut() {
+                all.insert(key, Arc::clone(&made));
+            }
+        }
+        made
+    }
+
     /// What `make` finds of the snap candidates of view `key.0` outside the tiles, kept until the elements, the types or the
     /// families change.
     pub(crate) fn snap_far(
@@ -1226,6 +1252,9 @@ impl Derived {
         }
         if let Ok(mut tags) = self.level_tags.lock() {
             *tags = None;
+        }
+        if let Ok(mut lists) = self.plan_lists.lock() {
+            *lists = None;
         }
         if let Ok(mut looks) = self.looks.lock() {
             looks.clear();
@@ -1430,6 +1459,7 @@ impl Clone for Derived {
             tables: Mutex::new(None),
             anchors: Mutex::new(None),
             level_tags: Mutex::new(None),
+            plan_lists: Mutex::new(None),
             snap_far: Arc::clone(&self.snap_far),
             looks: Mutex::new(Vec::new()),
             parent_looks: self.looks.lock().map(|l| l.clone()).unwrap_or_default(),

@@ -6867,6 +6867,40 @@ fn ops(kind: schedule::Kind) -> Vec<(Op, &'static str)> {
     OPS.into_iter().filter(|(op, _)| fits(*op)).collect()
 }
 
+/// The Filter tab's choice of the plans a schedule lists what they show of: those on its sheet, or some by name. What
+/// `visible_in` becomes, when it changes.
+fn visible_in(ui: &mut Ui, model: &Model, now: Option<&schedule::VisibleIn>) -> Option<Value> {
+    let mut out = None;
+    let mut on_sheet = now.is_some_and(schedule::VisibleIn::is_sheet);
+    let r = ui.checkbox(&mut on_sheet, t("List only what the plans on the same sheet show"));
+    if r.on_hover_text(t("On a sheet, only what its floor plans and their details show, inside their crop. Opened by itself, everything."))
+        .changed()
+    {
+        out = Some(if on_sheet { json!("sheet") } else { Value::Null });
+    }
+    let picked: Vec<Id> = match now {
+        Some(schedule::VisibleIn::Views(views)) => views.iter().filter_map(|g| model.elements.id(*g)).collect(),
+        _ => Vec::new(),
+    };
+    let names: Vec<&str> = picked.iter().filter_map(|id| model.view_name(*id)).collect();
+    ui.horizontal(|ui| {
+        let caption = ui.label(t("Or only what these plans show:"));
+        let said = if names.is_empty() { t("None").to_string() } else { names.join(", ") };
+        let c = ComboBox::from_id_salt("schedule-visible-in").selected_text(said).width(260.0).truncate().show_ui(ui, |ui| {
+            let plans = model.elements.keys().filter(|id| schedule::is_plan(model, **id));
+            for (id, name) in plans.filter_map(|id| Some((*id, model.view_name(*id)?))) {
+                let mut on = picked.contains(&id);
+                if ui.checkbox(&mut on, name).changed() {
+                    let views: Vec<Id> = picked.iter().copied().filter(|v| *v != id).chain(on.then_some(id)).collect();
+                    out = Some(if views.is_empty() { Value::Null } else { json!(views) });
+                }
+            }
+        });
+        c.response.labelled_by(caption.id);
+    });
+    out
+}
+
 /// A filter's value as typed, for a field holding `kind`: lengths in `units`, areas in m² or ft².
 fn filter_value(kind: schedule::Kind, typed: &str, units: Units) -> Result<Value, String> {
     match kind {
@@ -7373,6 +7407,12 @@ impl BimApp {
                         let mut filters: Vec<Filter> = sc.filters.clone();
                         if self.filter_rows(ui, key, &mut filters, &names, &|n| kind_of(&fields, n), units) {
                             change = Some(json!({"filters": filters}));
+                        }
+                        if schedule::shows_in_plans(&cat) {
+                            ui.add_space(6.0);
+                            if let Some(v) = visible_in(ui, &model, sc.visible_in.as_ref()) {
+                                change = Some(json!({"visible_in": v}));
+                            }
                         }
                     }
                     2 => {

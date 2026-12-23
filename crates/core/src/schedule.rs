@@ -37,6 +37,32 @@ pub enum Kind {
     YesNo,
 }
 
+/// The plans a schedule lists what they show of, and nothing else ([`crate::render::shown_in_plan`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum VisibleIn {
+    /// The plans on the sheet it stands on; everything where it stands on none.
+    Sheet(OnSheet),
+    /// These plans, wherever it stands.
+    Views(Vec<crate::ids::Guid>),
+}
+
+/// The word for [`VisibleIn::Sheet`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OnSheet {
+    Sheet,
+}
+
+impl VisibleIn {
+    pub fn is_sheet(&self) -> bool {
+        matches!(self, VisibleIn::Sheet(_))
+    }
+}
+
+/// The most plans a schedule names to list what they show.
+const MAX_VISIBLE_IN: usize = 256;
+
 /// What a schedule's formulas and totals are worked out from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -813,6 +839,8 @@ pub struct Table {
 pub(crate) enum TableKey {
     /// A schedule element, by its GUID.
     Element(crate::ids::Guid),
+    /// A schedule element that lists only what the plans on its sheet show, on this sheet.
+    OnSheet(crate::ids::Guid, crate::ids::Guid),
     /// One every project has, by its category ([`VIEWS`]), while it is not the project's own.
     Builtin(String),
 }
@@ -1831,6 +1859,46 @@ pub(crate) fn holding(k: Kind) -> &'static str {
     }
 }
 
+/// Whether a plan shows any `cat`, so a schedule of them may list only what plans show ([`VisibleIn`]).
+pub fn shows_in_plans(cat: &str) -> bool {
+    !matches!(cat, "takeoff" | "sheet" | "level" | "circuit")
+}
+
+/// What is wrong with schedule `sc` listing only what `v`'s plans show.
+fn check_visible_in(m: &Model, sc: &Schedule, v: &VisibleIn) -> Result<(), String> {
+    let cat = category(&sc.of);
+    if !shows_in_plans(&cat) {
+        return Err(format!(
+            "`visible_in`: a plan shows no {}, so a schedule of them lists them all",
+            match cat.as_str() {
+                "takeoff" => "quantities of materials",
+                "sheet" => "sheets",
+                "level" => "levels",
+                _ => "circuits",
+            }
+        ));
+    }
+    let VisibleIn::Views(views) = v else { return Ok(()) };
+    if views.len() > MAX_VISIBLE_IN {
+        return Err(format!("`visible_in` names more than {MAX_VISIBLE_IN} views"));
+    }
+    for (i, g) in views.iter().enumerate() {
+        if !m.elements.contains_key(*g) {
+            return Err(format!("`visible_in`: view {g} doesn't exist"));
+        }
+        if !is_plan(m, *g) {
+            let id = m.elements.id(*g).unwrap_or_default();
+            return Err(format!(
+                "`visible_in`: element {id} isn't a plan; a schedule lists what floor plans, ceiling plans and details of them show"
+            ));
+        }
+        if views[..i].contains(g) {
+            return Err(format!("`visible_in` names view {} twice", m.elements.id(*g).unwrap_or_default()));
+        }
+    }
+    Ok(())
+}
+
 /// Whether schedule `sc` is sound: of a category there are schedules of; its fields its category's
 /// or calculated from them (each once, formulas reading numbers, none coming back to itself), its
 /// totals of numbers; filtering and sorting by its fields, filters comparing what the field holds;
@@ -1850,6 +1918,9 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
         if !(w.is_finite() && crate::pen::WIDTH_RANGE.contains(&w)) {
             return Err(format!("`border_weight_mm`: {w} isn't a width on paper from {lo} to {hi} mm"));
         }
+    }
+    if let Some(v) = &sc.visible_in {
+        check_visible_in(m, sc, v)?;
     }
     if let Some(t) = &sc.takeoff {
         if category(&sc.of) != "takeoff" {
@@ -2844,6 +2915,11 @@ fn wall_sweeps(m: &Model) -> Vec<(Id, &Element, Value)> {
 /// the schedule `sc` is: the element's id, or `None` for a schedule every project has. A command's copy of the model makes
 /// the table again.
 pub fn table_kept(m: &Model, view: Option<Id>, sc: &Schedule) -> Result<Arc<Table>, String> {
+    table_kept_on(m, view, sc, None)
+}
+
+/// [`table_kept`] as sheet `on` has it: another table there only for one that lists what its sheet's plans show.
+pub fn table_kept_on(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Result<Arc<Table>, String> {
     // A takeoff reads the materials' densities and the types' layers, which an edit to them doesn't reach through the
     // elements' state the cache is kept by: it is worked out each time.
     if let Some(t) = &sc.takeoff {
@@ -2852,13 +2928,17 @@ pub fn table_kept(m: &Model, view: Option<Id>, sc: &Schedule) -> Result<Arc<Tabl
     // The sweep's profile family and its wall type, a fascia's profile family and type, can change without an element
     // revision.
     if matches!(category(&sc.of).as_str(), "wallsweep" | "fascia") {
-        return table(m, sc).map(Arc::new);
+        return table_on(m, sc, on).map(Arc::new);
     }
-    let key = match view {
-        Some(id) => TableKey::Element(m.guid(id)),
-        None => TableKey::Builtin(sc.of.clone()),
+    let on = on.filter(|_| sc.visible_in.as_ref().is_some_and(VisibleIn::is_sheet));
+    let key = match (view, on) {
+        (Some(id), Some(sheet)) => TableKey::OnSheet(m.guid(id), m.guid(sheet)),
+        (Some(id), None) => TableKey::Element(m.guid(id)),
+        // One that isn't in the model yet is nobody's to keep by sheet.
+        (None, Some(_)) => return table_on(m, sc, on).map(Arc::new),
+        (None, None) => TableKey::Builtin(sc.of.clone()),
     };
-    m.derived.kept_table(&m.elements, key, || table(m, sc))
+    m.derived.kept_table(&m.elements, key, || table_on(m, sc, on))
 }
 
 /// A row for each member of each framed wall, floor and roof, each its host's: what the member is, its section as sawn (`38 x 89`,
@@ -2932,6 +3012,58 @@ pub fn older_formulas(m: &Model, sc: &Schedule) -> Vec<String> {
 /// sorted by its sort fields (by its first column unless it says; a phase field in the project's
 /// order of phases) or, grouped, a row for each set of their values; its totals under them.
 pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
+    table_on(m, sc, None)
+}
+
+/// The plans on sheet `sheet`, in the order of its views.
+fn plans_on(m: &Model, sheet: Id) -> Vec<crate::ids::Guid> {
+    m.on_sheet(sheet)
+        .into_iter()
+        .filter_map(|id| match m.elements.get(id) {
+            Some(Element::Viewport(v)) if m.same(v.sheet, sheet) && is_plan(m, v.view) => Some(v.view),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Whether `view` is a plan: a level's, a plan view, or a detail of one.
+pub fn is_plan(m: &Model, view: impl crate::ids::Key) -> bool {
+    matches!(m.elements.get(m.guid(view)), Some(Element::Level(_) | Element::PlanView(_) | Element::DetailView(_)))
+        && m.plan_level(view).is_some()
+}
+
+/// What `sc` lists no more than, on sheet `on`: what its plans show, each element once; none where it lists everything.
+fn listed_only(m: &Model, sc: &Schedule, on: Option<Id>) -> Option<BTreeSet<Id>> {
+    let shown = |view: crate::ids::Guid, up: bool| (*crate::render::shown_in_plan(m, view, up)).clone();
+    match sc.visible_in.as_ref()? {
+        VisibleIn::Sheet(_) => Some(plans_on(m, on?).into_iter().flat_map(|v| shown(v, false)).collect()),
+        VisibleIn::Views(views) => Some(
+            views
+                .iter()
+                .filter(|v| is_plan(m, **v))
+                .flat_map(|v| shown(*v, matches!(m.elements.get(*v), Some(Element::PlanView(p)) if p.ceiling)))
+                .collect(),
+        ),
+    }
+}
+
+/// What to say, on screen and never on paper, of schedule `sc` on sheet `on` where the plans it lists what they show of show
+/// it nothing.
+pub fn nothing_shown(m: &Model, sc: &Schedule, on: Option<Id>) -> Option<String> {
+    let only = listed_only(m, sc, on)?;
+    let cat = category(&sc.of);
+    if sources(m, sc, &cat).iter().any(|(id, ..)| only.contains(id)) {
+        return None;
+    }
+    let said = &sc.name;
+    Some(match sc.visible_in.as_ref()? {
+        VisibleIn::Sheet(_) => format!("`{said}` lists only what the plans on its sheet show, and no plan on this sheet shows any of it"),
+        VisibleIn::Views(_) => format!("`{said}` lists only what the views it names show, and they show none of it"),
+    })
+}
+
+/// [`table`] as sheet `on` has it, where it lists only what the sheet's plans show.
+pub fn table_on(m: &Model, sc: &Schedule, on: Option<Id>) -> Result<Table, String> {
     if let Some(t) = &sc.takeoff {
         return crate::takeoff::table(m, t);
     }
@@ -3022,7 +3154,9 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
     };
     // Each element its filters keep: its cells, its sort fields' values, and itself.
     let mut rows: Vec<(Vec<Value>, Vec<Value>, Id)> = Vec::new();
-    for (id, e, json) in sources(m, sc, &cat) {
+    let only = listed_only(m, sc, on);
+    // A row that is a part of an element (a curtain wall's panel, a roof's fascia) is listed with it.
+    for (id, e, json) in sources(m, sc, &cat).into_iter().filter(|(id, ..)| only.as_ref().is_none_or(|o| o.contains(id))) {
         let mut row = Row { m, e, cat: &cat, json, by: &by, done: BTreeMap::new() };
         if sc.filters.iter().all(|f| keeps(f, &row.get(&f.field), kind_of(&f.field), m.units)) {
             let cells = fields.iter().map(|f| row.get(&f.name)).collect();

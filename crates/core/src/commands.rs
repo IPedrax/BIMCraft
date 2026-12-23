@@ -4710,7 +4710,7 @@ pub static ALL: &[Command] = &[
         "schedule",
         ui_msg!("Schedule"),
         &[],
-        "{name?, category?, categories?, fields?, filters?, sort?, grouped?, text_type?, border_pen?, border_line_style?, border_weight_mm?, suppress_zero?, show_zero?, appearance?, conditional?, total_label?, style?, save_style?, template?, host?, level?, show?, path?, units?: project|metric, calculate?: shown|exact} a schedule view, as Revit's View > Schedules makes one, \
+        "{name?, category?, categories?, fields?, filters?, sort?, grouped?, text_type?, border_pen?, border_line_style?, border_weight_mm?, suppress_zero?, show_zero?, appearance?, conditional?, total_label?, style?, save_style?, template?, host?, level?, show?, path?, units?: project|metric, calculate?: shown|exact, visible_in?: \"sheet\"|[view id]|null, sheet?} a schedule view, as Revit's View > Schedules makes one, \
          and its table: columns, rows, the `elements` each row lists, and totals (and a .csv file with a path, or an .xlsx workbook for a path ending .xlsx, its numbers in the project's units with the \
          unit in the heading, or in mm, m² and m³ with `units: \"metric\"`; the reply is always in those). A new one needs `name` and `category`: rooms, \
          doors, windows, walls, floors, ceilings, roofs, columns, structural columns, footings, beams, strip footings, components, \
@@ -4750,6 +4750,10 @@ pub static ALL: &[Command] = &[
          is an area, and a number beside a length or an area is in the formula's `units`: {length: mm|cm|m|in|ft, area: mm2|cm2|m2|in2|ft2, \
          volume: mm3|cm3|m3|in3|ft3}, the project's when the formula is made or changed, and kept when the project's change (a field \
          told with a formula and no `units` is an old one, in mm, m² and m³); \
+         `visible_in` lists only what plans show: \"sheet\", the plans on the sheet the schedule stands on (everything where it stands \
+         on none), a list of plans' ids, those plans wherever it stands, or null, everything; a plan shows what it draws inside its crop, \
+         whatever covers it, so its range, graphics, filters and phase count, and its filters apply as well; `sheet` gives the table, \
+         and the file, as that sheet has it; \
          `total` sums it in a totals row and `middle` averages it there and in grouped rows (the two are exclusive); \
          `alignment` lines its cells up in their column and `heading_alignment` its heading (the \
          default without one); `heading_orientation` and `cell_orientation` turn its heading or cell text up its column and take \
@@ -6814,7 +6818,7 @@ pub(crate) fn element_facts(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> V
         }
         Element::Viewport(v) => {
             extra.insert("title".into(), json!(m.view_name(v.view)));
-            extra.insert("size".into(), json!(sheet::size(m, v.view, v.scale)));
+            extra.insert("size".into(), json!(sheet::size_on(m, m.elements.id(v.sheet), v.view, v.scale)));
             extra.insert("follow_scale".into(), json!(v.follow_scale));
             extra.insert("title_visible".into(), json!(v.title_visible));
             extra.insert("title_offset".into(), json!(v.title_offset));
@@ -8779,6 +8783,26 @@ fn schedule(s: &mut Session, p: &Value) -> R {
     if let Some(v) = p.get("calculate").filter(|v| !v.is_null()) {
         (sc.calculate, changed) = (read("calculate", v.clone())?, true);
     }
+    if let Some(v) = p.get("visible_in") {
+        sc.visible_in = match v {
+            Value::Null => None,
+            Value::String(word) if word == "sheet" => Some(schedule::VisibleIn::Sheet(schedule::OnSheet::Sheet)),
+            Value::Array(list) if !list.is_empty() => {
+                let views = list.iter().map(|v| element_id(c, m, v).map(|id| m.guid(id))).collect::<Result<Vec<Guid>, _>>()?;
+                Some(schedule::VisibleIn::Views(views))
+            }
+            v => return Err(bad(c, format!("`visible_in` is \"sheet\", a list of plans' ids, or null for everything, not {v}"))),
+        };
+        changed = true;
+    }
+    let on = match p.get("sheet") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(n)) if m.sheet_numbered(n).is_some() => m.sheet_numbered(n),
+        Some(v) => {
+            let id = element_id(c, m, v).map_err(|_| bad(c, format!("`sheet`: {v} is no sheet's number or id")))?;
+            Some(m.sheet(id).map(|_| id).ok_or_else(|| bad(c, format!("`sheet`: element {id} isn't a sheet")))?)
+        }
+    };
     if let Some(v) = named("filters", "field")? {
         (sc.filters, changed) = (read("filters", v)?, true);
     }
@@ -8894,7 +8918,7 @@ fn schedule(s: &mut Session, p: &Value) -> R {
     let m = &s.model;
     // Sound before its table is made; and a file only for one the model keeps.
     crate::schedule::check(m, &sc).map_err(|e| bad(c, e))?;
-    let t = crate::schedule::table(m, &sc).map_err(|e| bad(c, e))?;
+    let t = crate::schedule::table_on(m, &sc, on).map_err(|e| bad(c, e))?;
     // A file is in the project's units unless asked for metric.
     let sheet_units = match choice(c, p, "units", &["project", "metric"], "project")? {
         "metric" => schedule::FileUnits::metric(),
@@ -8933,9 +8957,10 @@ fn schedule(s: &mut Session, p: &Value) -> R {
     if let Some(totals) = t.totals {
         out["totals"] = json!(totals);
     }
-    let older = schedule::older_formulas(m, &sc);
-    if !older.is_empty() {
-        out["warnings"] = json!(older);
+    let mut warnings = schedule::older_formulas(m, &sc);
+    warnings.extend(schedule::nothing_shown(m, &sc, on).filter(|_| out["rows"].as_array().is_some_and(Vec::is_empty)));
+    if !warnings.is_empty() {
+        out["warnings"] = json!(warnings);
     }
     Ok(out)
 }
@@ -32436,6 +32461,10 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
             Some(Element::Roof(r)) => r.join.is_some_and(|g| gone.contains(&g)),
             // A railing loses the hosts that go, beyond the one it is made along.
             Some(Element::Railing(r)) => r.hosts.iter().any(|g| gone.contains(g)),
+            // A schedule forgets a plan that goes, of those it lists what they show of.
+            Some(Element::Schedule(sc)) => {
+                matches!(&sc.visible_in, Some(schedule::VisibleIn::Views(views)) if views.iter().any(|g| gone.contains(g)))
+            }
             // A 3D view whose work plane's level goes sketches on the lowest level again.
             Some(Element::View3D(v)) => v.work_plane.as_ref().is_some_and(|wp| wp.level.is_some_and(|l| gone.contains(&l))),
             // An upper floor's door or window whose level goes is on its wall's.
@@ -32518,6 +32547,12 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
         }
         if let Some(cuts) = m.elements.get_mut(id).and_then(Element::void_cuts_mut) {
             cuts.retain(|g| !gone.contains(g));
+        }
+        // With none left it lists nothing, and says so: everything, all at once, would be a wrong schedule with no warning.
+        if let Some(Element::Schedule(sc)) = m.elements.get_mut(id)
+            && let Some(schedule::VisibleIn::Views(views)) = &mut sc.visible_in
+        {
+            views.retain(|g| !gone.contains(g));
         }
         // A toposolid forgets a cutter that goes: the ground is whole there again.
         if let Some(Element::Toposolid(t)) = m.elements.get_mut(id) {

@@ -17,9 +17,9 @@ until changed or placed (`schedule::standard`), and a schedule named as one of t
 no view draws.
 
 A door's or a window's Head Height (`schedule::HEAD_HEIGHT`, `head_height` in its JSON and in `modify`) is how high its head
-stands over its level: its wall's base offset, its sill and its height. It is worked out, never stored: Properties shows it
+stands over its level: its Elevation from Level and its height. It is worked out, never stored: Properties shows it
 under Sill Height, schedules and tags read it, and setting it moves the sill (`heads_at` in `commands.rs`). Sill Height is
-measured from the wall's base, so the two differ by more than the height where a wall starts below its floor. A project
+measured from the wall's base, or on an upper story from that level, so the two differ by more than the height where a wall starts below its floor. A project
 parameter, a family parameter or a schedule's calculated field that has the name already keeps it, so a file made before
 this opens and reads as it did; no new project parameter of the name is made for doors or windows (`parameter`,
 `parameter_import`). A family's own Head Height and the worked-out one share a schedule's column: each element shows its own.
@@ -30,6 +30,15 @@ first given a mark (`type_parameter {category, type, values: {"Type Mark": "W1"}
 project that uses none holds nothing for it. It can be renamed or deleted as any parameter can; renamed, a command that names
 `Type Mark` still means it (`type_mark::read`), unless the project has another parameter of that name. A project that made its
 own Type Mark keeps that one, under the GUID it was made with, and a component family with a Type Mark of its own reads that.
+
+A Mark and a Comments field (`type_mark::ALL`) are there the same way, for each element of every category that has no Mark of
+its own: made when first given a value, each under one GUID in every project. A family's own Mark or Comments wins for its
+components. Planting schedules, whose rows are plants, don't list them.
+
+Every placed element has a Level and an Elevation from Level (`schedule::FROM_LEVEL`) in its schedule. The level is the one it
+is on, else the highest building story at or below it, worked out and never stored ([levels](levels-walls-roofs.md)); the
+elevation is how high it stands over that level by the point its own height setting measures: a window's or a door's bottom, a
+wall's, a column's or a stair's base, a floor's top, a ceiling's underside, a run's centre line at its lower end.
 
 A ramp's Slope is a percentage in its schedule and, with nothing over it to say so, `8.33%` in a tag, `1 : 12` where the
 project is in feet and inches, or degrees where its units say slopes are (`schedule::field_text_with`).
@@ -96,6 +105,17 @@ A schedule or a panel schedule goes on as many sheets as it is placed on, once o
 other view goes on one. A placement holds only its spot and its turn: the columns, widths, filters and looks are the
 schedule's, so a change shows on every sheet, and the table is worked out once for all of them. Place View on a sheet lists
 every schedule that isn't on that sheet. Deleting the schedule takes it off every sheet; deleting one placement, off that one.
+
+`Schedule.visible_in` lists only what plans show, before its filters: `"sheet"`, the plans on the sheet it stands on
+(everything where it stands on none, and its own page says so); or plans by name, wherever it stands. The plan is the judge
+(`render::shown_in_plan`): its own passes draw the elements, cropped as it is, and what they leave ink of is listed, so its
+range, graphics, filters, phase and detail level count, and a window in a two-story wall is on its own floor's sheet only. What
+something else covers is listed still, and a room by its area, not its label. The list is kept with the model for each plan
+(`Derived::plan_list`), so the schedules of a sheet ask it once. Sections, elevations and 3D views don't count: they see
+through to the far side of the building. A part's row (a curtain wall's panel, a roof's fascia) goes with its element. A plan
+deleted is forgotten, and a schedule left with none lists nothing and says so, never everything. `schedule {sheet}` gives the
+table and the file as that sheet has them; a table's cell on a sheet (`table.rs`) reads the schedule as that sheet has it. A
+total quoted to a reviewer (a building's area, its occupants) belongs in a schedule with this off.
 
 ## Formulas and the numbers shown
 
