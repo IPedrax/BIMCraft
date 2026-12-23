@@ -22,7 +22,6 @@ mod tests {
         let mut s = Session::new();
         let rows = json!([{"key": "W-01", "values": {"Text": "FACE BRICK"}}, {"key": "W-02", "values": {"Text": "SHEATHING"}},
             {"key": "P-01", "values": {"Text": "STUD PARTITION"}}]);
-        run(&mut s, "key_table", json!({"name": "Keynotes", "rows": []}));
         run(&mut s, "key_table", json!({"name": "Keynotes", "rows": rows}));
         run(&mut s, "material", json!({"name": "Brick", "parameters": {"Keynote": "W-01"}}));
         run(&mut s, "type_parameter", json!({"category": "wall", "type": "Interior - 100mm", "values": {"Keynote": "P-01"}}));
@@ -97,7 +96,7 @@ mod tests {
         run(
             &mut s,
             "type",
-            json!({"category": "wall", "name": "Brick Wall", "layers": [{"function": "finish1", "material": "Brick", "thickness": 90},
+            json!({"category": "wall", "name": "Brick Wall", "layers": [{"function": "finish", "material": "Brick", "thickness": 90},
             {"function": "structure", "material": "Concrete", "thickness": 100}]}),
         );
         run(&mut s, "wall", json!({"points": [[0, 4000], [5000, 4000]], "type": "Brick Wall"}));
@@ -120,7 +119,7 @@ mod tests {
         run(
             &mut s,
             "type",
-            json!({"category": "wall", "name": "Brick Wall", "layers": [{"function": "finish1", "material": "Brick", "thickness": 90},
+            json!({"category": "wall", "name": "Brick Wall", "layers": [{"function": "finish", "material": "Brick", "thickness": 90},
             {"function": "structure", "material": "Concrete", "thickness": 100}]}),
         );
         let wall = run(&mut s, "wall", json!({"points": [[0, 0], [5000, 0]], "type": "Brick Wall"}));
@@ -130,7 +129,7 @@ mod tests {
     }
 
     fn says(s: &Session, id: &Value) -> String {
-        match s.model.elements.get(id.as_u64().unwrap() as u32) {
+        match s.model.elements.get(id.as_u64().unwrap()) {
             Some(bimcraft_core::model::Element::Tag(t)) => s.model.tag_text(t),
             _ => panic!("no tag {id}"),
         }
@@ -201,5 +200,143 @@ mod tests {
         run(&mut s, "tag_type", json!({"name": "Keynote", "delete": true}));
         let e = fails(&mut s, "tag", json!({"id": id, "keynote": true}));
         assert!(e.contains("starters"), "{e}");
+    }
+
+    /// The note tag `id` is, as its file has it: its number and its place.
+    fn note(s: &Session, id: &Value) -> (String, f64, f64) {
+        match s.model.elements.get(id.as_u64().unwrap()) {
+            Some(bimcraft_core::model::Element::Tag(t)) => t.note.as_ref().map(|n| (n.key.clone(), n.at.0, n.at.1)).unwrap(),
+            _ => panic!("no tag {id}"),
+        }
+    }
+
+    /// The first view of `kind` a command makes of a section line across the wall.
+    fn section(s: &mut Session) -> u64 {
+        let v = run(s, "section", json!({"start": [2500, -1500], "end": [2500, 1500], "depth": 2000}));
+        v["id"].as_u64().or(v["ids"][0].as_u64()).unwrap()
+    }
+
+    #[test]
+    fn a_note_on_a_place_says_a_number_of_the_list_and_draws_in_its_view_alone() {
+        let (mut s, _, _) = tagged();
+        let level = s.model.levels()[0].0;
+        let view = bimcraft_core::render::View { cx: 2000.0, cy: 1500.0, scale: 0.1, width: 800, height: 800, angle: 0.0 };
+        let drawn = |s: &Session| {
+            let d = bimcraft_core::render::draw(&s.model, level, view);
+            let ids: std::collections::BTreeSet<u64> = d.owners.iter().flatten().copied().collect();
+            ids
+        };
+        let t = run(&mut s, "tag", json!({"note": "W-02", "at": [2000, 1500], "offset": [500, 500]}));
+        let id = t["ids"][0].clone();
+        assert_eq!((says(&s, &id), note(&s, &id)), ("W-02".into(), ("W-02".into(), 2000.0, 1500.0)));
+        assert!(drawn(&s).contains(&id.as_u64().unwrap()));
+        let told = run(&mut s, "elements", json!({"category": "tag"}));
+        let told = told["elements"].as_array().or(told.as_array()).unwrap()[0].clone();
+        assert_eq!(
+            (&told["keynote"], &told["keynote_from"], &told["level"]),
+            (&json!("W-02"), &json!("place"), &json!(s.model.elements.guid(level).unwrap())),
+            "{told}"
+        );
+        // In a section, in its plane.
+        let v = section(&mut s);
+        let t = run(&mut s, "tag", json!({"note": "W-01", "at": [1000, 1200], "view": v}));
+        assert_eq!(says(&s, &t["ids"][0]), "W-01");
+        assert!(!drawn(&s).contains(&t["ids"][0].as_u64().unwrap()));
+        // Two notes that say the same are no mistake, and neither points off anything.
+        run(&mut s, "tag", json!({"note": "W-02", "at": [3000, 2500]}));
+        let c = run(&mut s, "tag_check", json!({"view": level}));
+        assert_eq!((&c["count"], &c["views"][0]["maybe_twice"]), (&json!(0), &json!([])), "{c}");
+        // Deleting the view takes its notes.
+        run(&mut s, "delete", json!({"ids": [v]}));
+        assert!(!s.model.elements.contains_key(t["ids"][0].as_u64().unwrap()));
+    }
+
+    #[test]
+    fn a_note_on_a_place_follows_its_row_and_goes_with_it() {
+        let (mut s, _, _) = tagged();
+        let t = run(&mut s, "tag", json!({"note": "W-02", "at": [2000, 1500]}));
+        let id = t["ids"][0].clone();
+        run(&mut s, "key_table", json!({"name": "Keynotes", "rename_rows": {"W-02": "S-01"}}));
+        assert_eq!(says(&s, &id), "S-01");
+        let e = fails(&mut s, "key_table", json!({"name": "Keynotes", "remove_rows": ["S-01"]}));
+        assert!(e.contains("1 tag"), "{e}");
+        // Through a file and back, and with the list renamed.
+        run(&mut s, "key_table", json!({"name": "Keynotes", "rename": "Notes"}));
+        let mut again = Session::new();
+        again.model = Model::from_json(&s.model.to_json().unwrap()).unwrap().into();
+        let mut s = again;
+        assert_eq!(says(&s, &id), "S-01");
+        run(&mut s, "modify", json!({"id": id, "note": {"key": "P-01"}}));
+        assert_eq!(note(&s, &id), ("P-01".into(), 2000.0, 1500.0));
+        run(&mut s, "key_table", json!({"name": "Notes", "remove_rows": ["P-01"], "replace": "W-01"}));
+        assert_eq!(says(&s, &id), "W-01");
+        run(&mut s, "material", json!({"name": "Brick", "parameters": {"Keynote": null}}));
+        run(&mut s, "key_table", json!({"name": "Notes", "remove_rows": ["W-01"], "replace": null}));
+        assert!(!s.model.elements.contains_key(id.as_u64().unwrap()));
+        run(&mut s, "undo", json!({}));
+        assert_eq!(says(&s, &id), "W-01");
+    }
+
+    #[test]
+    fn a_note_on_a_place_moves_and_is_copied_as_what_is_drawn_there() {
+        let (mut s, wall, _) = tagged();
+        let level = s.model.levels()[0].0;
+        let t = run(&mut s, "tag", json!({"note": "W-02", "at": [2000, 1500], "offset": [500, 500]}));
+        let id = t["ids"][0].clone();
+        // By itself its words go and it stays on its place; with the wall by it, both go.
+        run(&mut s, "move", json!({"ids": [id], "by": [100, 0]}));
+        assert_eq!(note(&s, &id), ("W-02".into(), 2000.0, 1500.0));
+        run(&mut s, "move", json!({"ids": [id, wall], "by": [0, 1000]}));
+        assert_eq!(note(&s, &id), ("W-02".into(), 2000.0, 2500.0));
+        let copy = run(&mut s, "copy", json!({"ids": [id], "by": [1000, 0]}));
+        assert_eq!(note(&s, &copy["ids"][0]), ("W-02".into(), 3000.0, 2500.0));
+        // A copy of the view with its detailing has notes of its own, which go with it.
+        let before = s.model.elements.len();
+        let v = run(&mut s, "duplicate_view", json!({"view": level, "mode": "detailing"}));
+        assert_eq!(s.model.elements.len(), before + 3, "{v}");
+        run(&mut s, "delete", json!({"ids": [v["id"]]}));
+        assert_eq!(s.model.elements.len(), before);
+    }
+
+    #[test]
+    fn a_note_on_a_place_brings_its_row_to_another_project() {
+        let (mut s, _, _) = tagged();
+        let t = run(&mut s, "tag", json!({"note": "W-02", "at": [2000, 1500]}));
+        let id = t["ids"][0].as_u64().unwrap();
+        for listless in [true, false] {
+            let mut to = Session::new();
+            if !listless {
+                run(&mut to, "key_table", json!({"name": "Keynotes", "rows": [{"key": "X-01", "values": {"Text": "OTHER"}}]}));
+            }
+            let made = bimcraft_core::insert::insert(std::sync::Arc::make_mut(&mut to.model), &s.model, &[id]).unwrap();
+            let new = made.ids[&id];
+            assert_eq!(says(&to, &json!(new)), "W-02", "{:?}", made.left_out);
+            let (_, list) = bimcraft_core::keynotes::list(&to.model).unwrap();
+            assert_eq!(list.rows["W-02"].values["Text"], json!("SHEATHING"));
+            assert!(!list.rows.contains_key("P-01") || listless);
+            to.model.check().unwrap();
+        }
+    }
+
+    #[test]
+    fn a_note_on_a_place_is_refused_what_it_cannot_be() {
+        let (mut s, wall, _) = tagged();
+        let e = fails(&mut s, "tag", json!({"note": "W-99", "at": [0, 0]}));
+        assert!(e.contains("W-99") && e.contains("W-01"), "{e}");
+        assert!(fails(&mut s, "tag", json!({"note": "W-01"})).contains("`at`"));
+        assert!(fails(&mut s, "tag", json!({"note": "W-01", "at": [0, 0], "ids": [wall]})).contains("without elements"));
+        fails(&mut s, "tag", json!({"note": "W-01", "at": [1e30, 0]}));
+        fails(&mut s, "tag", json!({"note": "W-01", "at": [0, 0], "type": "Material Tag"}));
+        let t = run(&mut s, "tag", json!({"note": "W-01", "at": [0, 0]}));
+        let id = &t["ids"][0];
+        for bad in [json!({"host": wall}), json!({"type": null}), json!({"note": {"key": "W-99"}}), json!({"note": {"at": [1e30, 0]}})] {
+            let mut p = bad.clone();
+            p["id"] = id.clone();
+            fails(&mut s, "modify", p);
+        }
+        // Without a list there is nothing to say.
+        let mut s = Session::new();
+        run(&mut s, "tag_type", json!({"starters": true}));
+        assert!(fails(&mut s, "tag", json!({"note": "W-01", "at": [0, 0]})).contains("no list"));
     }
 }

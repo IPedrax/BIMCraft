@@ -918,6 +918,9 @@ impl Model {
     /// The box about what tag `t` names as section or elevation `view` sees it, from the point it names there: a door's or a window's
     /// opening, or its whole unit's; anything else's box in the model, a point for what has none.
     fn tag_reach_in(&self, view: Guid, t: &Tag) -> Option<Reach> {
+        if t.note.is_some() {
+            return Some(Reach { along: P2(1.0, 0.0), lo: P2(0.0, 0.0), hi: P2(0.0, 0.0) });
+        }
         let (plane, anchor) = (crate::drawing_plane::DrawingPlane::of(self, view)?, self.tag_anchor(t)?);
         let e = self.elements.get(t.host)?;
         let corners: Vec<[f64; 3]> = match e {
@@ -946,6 +949,9 @@ impl Model {
 
     /// The box about what tag `t` names in plan, from its anchor; none when it has no anchor.
     fn tag_reach(&self, t: &Tag) -> Option<Reach> {
+        if t.note.is_some() {
+            return Some(Reach { along: P2(1.0, 0.0), lo: P2(0.0, 0.0), hi: P2(0.0, 0.0) });
+        }
         let host = t.host;
         let unit = self.tagged_unit(t);
         let anchor = unit.as_ref().and_then(|u| self.unit_middle(host, u)).or_else(|| self.anchor(host))?;
