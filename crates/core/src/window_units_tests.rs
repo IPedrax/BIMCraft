@@ -303,3 +303,29 @@ fn a_units_tag_stays_with_what_is_left_of_it() {
     let level = s.model.lookup().levels().next().unwrap();
     assert_eq!(crate::tag_spots::check(&s.model, level, false).untagged, [ids[2]]);
 }
+
+#[test]
+fn a_window_schedule_has_a_row_for_each_unit() {
+    let mut s = Session::new();
+    let (_, ids) = joined(&mut s);
+    let r = run(
+        &mut s,
+        "schedule",
+        json!({"name": "W", "category": "windows", "by_unit": true, "sort": ["Unit Width"],
+               "fields": ["Unit Size", "Type", {"name": "Count", "total": true}, {"name": "Unit Count", "total": true},
+                          {"name": "Width", "total": true}]}),
+    );
+    let Some(crate::model::Element::Schedule(sc)) = s.model.elements.get(r["id"].as_u64().unwrap()) else { panic!("{r}") };
+    let table = schedule::table(&s.model, sc).unwrap();
+    assert_eq!(
+        table.rows,
+        [
+            [json!("900 x 1500"), json!("3050"), json!(1), json!(1), json!(900.0)],
+            [json!("(2) 900 x 1500, 1500 x 1500"), json!("<varies>"), json!(1), json!(3), json!(3300.0)],
+        ]
+    );
+    assert_eq!(table.ids, [vec![ids[3]], vec![ids[0], ids[1], ids[2]]]);
+    assert_eq!(table.totals.unwrap()[2..], [json!(2), json!(4), json!(4200.0)]);
+    let e = s.execute("schedule", &json!({"name": "D", "category": "doors", "by_unit": true})).unwrap_err();
+    assert!(e.contains("by_unit"), "{e}");
+}

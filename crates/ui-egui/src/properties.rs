@@ -7481,6 +7481,12 @@ impl BimApp {
                         if ui.checkbox(&mut every, t("Itemize every instance")).changed() {
                             change = Some(json!({"grouped": !every}));
                         }
+                        if sc.category() == "window" {
+                            let mut units = sc.by_unit;
+                            if ui.checkbox(&mut units, t("One row per unit")).on_hover_text(t("Windows joined into one are one row")).changed() {
+                                change = Some(json!({"by_unit": units}));
+                            }
+                        }
                     }
                     3 => {
                         let mut app_title = sc.appearance.clone();

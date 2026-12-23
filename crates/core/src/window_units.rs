@@ -277,6 +277,11 @@ pub(crate) fn fields<'a>(m: &'a Model, cat: &'a str) -> impl Iterator<Item = (&'
     FIELDS.into_iter().filter(move |(n, _)| cat == "window" && !held(m, n))
 }
 
+/// Whether `name` is a field of a window's unit.
+pub(crate) fn is_field(m: &Model, name: &str) -> bool {
+    fields(m, "window").any(|(n, _)| n == name)
+}
+
 /// Whether windows have a project parameter `name`.
 fn held(m: &Model, name: &str) -> bool {
     m.parameters.get(name).is_some_and(|p| p.categories.iter().any(|c| c == "window"))
