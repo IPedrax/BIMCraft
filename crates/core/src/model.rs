@@ -351,12 +351,12 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// the types out of a file and lists them; a file without them needs no step.
 /// 22 also: a tag's leader may bend, end elsewhere and leave from a side of its words (`Tag.leader_bend`, `leader_end`,
 /// `leader_side`). An earlier build of 22 leaves such tags out of a file and lists them; a file without them needs no step.
-/// 24: the project's revisions, in order, and the numberings they go by (`Model::revisions`, `Model::revision_numberings`), a
+/// 26: the project's revisions, in order, and the numberings they go by (`Model::revisions`, `Model::revision_numberings`), a
 /// cloud's revision one of them by GUID, a cloud's arcs as long on paper as the project says (`cloud: paper`), the revisions
 /// ticked for a sheet, and clouds a category of their own (`revisioncloud`). A cloud of a file of 22 names its revision as
 /// text: each text becomes a revision of that number, and a view that hid or overrode `line` does the same to clouds. A build
 /// that reads up to 22 would leave the list out and letter a GUID.
-pub const FORMAT: u32 = 24;
+pub const FORMAT: u32 = 26;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -6688,7 +6688,7 @@ pub struct Model {
     /// Where it stands in the world: its Project Base Point, its Survey Point and its locations.
     #[serde(default, skip_serializing_if = "crate::coordinates::Coordinates::is_default")]
     pub coordinates: crate::coordinates::Coordinates,
-    /// The project's revisions, in order ([`crate::revisions`]), and the numberings they are numbered by. One of FORMAT 24's.
+    /// The project's revisions, in order ([`crate::revisions`]), and the numberings they are numbered by. One of FORMAT 26's.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub revisions: Vec<crate::revisions::Revision>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -8810,8 +8810,8 @@ impl Model {
         // 21 to 22 (a door or window in a curtain panel, and a curtain wall type's typical panel) has no step: a file of 21
         // holds none, and `cell` and `default_panel` default to none.
         // 21 to 22 (Russian as a project language): no conversion. Existing names and the project's language stay as saved.
-        // 22 to 24: revisions are a list, and clouds a category of their own.
-        if self.format < 24 {
+        // Before 26: revisions are a list, and clouds a category of their own.
+        if self.format < 26 {
             self.revisions_from_text();
         }
         self.format = FORMAT;
