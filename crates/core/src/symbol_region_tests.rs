@@ -366,3 +366,42 @@ fn the_luminaires_fill_is_exported_to_svg_and_dxf() {
     assert!(lines.contains(&"HATCH") && hatches_in_yellow >= 2, "two yellow hatches: {hatches_in_yellow}");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// A cabinet of four lines in line style `style`, and in `color` where it has one.
+fn cabinet(style: &str, color: Option<[u8; 3]>) -> Value {
+    let mut symbol = json!({"line": [[0, 0], [300, 0], [300, 150], [0, 150], [0, 0]], "style": style});
+    if let Some(c) = color {
+        symbol["color"] = json!(c);
+    }
+    json!({"name": "Upper Cabinet", "category": "casework", "types": {"300": {}}, "symbols": [symbol]})
+}
+
+#[test]
+fn a_symbols_lines_are_drawn_in_their_line_style() {
+    // The dashes and colours of what the family draws, and of a detail line in the same style.
+    let drawn = |family: Value| {
+        let mut s = Session::new();
+        run(&mut s, "family", family);
+        let id = place(&mut s, "Upper Cabinet");
+        let line = run(&mut s, "detail_line", json!({"points": [[900, 900], [1200, 900]], "style": "Hidden Lines"}));
+        let line = line["ids"][0].as_u64().or(line["id"].as_u64()).unwrap();
+        let d = plan(&s);
+        let of = |id: Id| -> Vec<(Option<Vec<f32>>, Rgb)> {
+            owned(&d, id)
+                .iter()
+                .filter_map(
+                    |p| if let Prim::Line { dash, color, .. } = p { Some((dash.clone().map(|d| d.to_vec()), *color)) } else { None },
+                )
+                .collect()
+        };
+        (of(id), of(line))
+    };
+    let (cabinet_lines, detail_line) = drawn(cabinet("Hidden Lines", None));
+    assert!(detail_line[0].0.is_some(), "the style is dashed: {detail_line:?}");
+    assert!(!cabinet_lines.is_empty() && cabinet_lines.iter().all(|l| *l == detail_line[0]), "{cabinet_lines:?} as {detail_line:?}");
+    // Its own colour over the style's; a style the project hasn't is its category's line.
+    let (coloured, _) = drawn(cabinet("Hidden Lines", Some([200, 0, 0])));
+    assert!(coloured.iter().all(|(dash, c)| dash.is_some() && *c == Rgb(200, 0, 0)), "{coloured:?}");
+    let (missing, _) = drawn(cabinet("No Such Style", None));
+    assert!(missing.iter().all(|(dash, c)| dash.is_none() && *c == INK), "{missing:?}");
+}

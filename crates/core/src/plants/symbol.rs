@@ -116,8 +116,8 @@ fn star(r: f64, points: usize, inner: f64, rng: &mut Rng) -> Vec<P2> {
 pub fn marks(name: &str, spread: f64, trunk: f64, seed: u64) -> Vec<Tagged> {
     let r = (spread / 2.0).max(1.0);
     let mut rng = Rng(seed ^ 0xA5A5_5A5A_C3C3_3C3C);
-    let canopy = |pts: Vec<P2>| -> Tagged { (Mark::Line(pts), Some(CANOPY), None) };
-    let stem = |pts: Vec<P2>| -> Tagged { (Mark::Line(pts), Some(TRUNK), None) };
+    let canopy = |pts: Vec<P2>| -> Tagged { (Mark::Line { pts, style: None }, Some(CANOPY), None) };
+    let stem = |pts: Vec<P2>| -> Tagged { (Mark::Line { pts, style: None }, Some(TRUNK), None) };
     let mut out: Vec<Tagged> = Vec::new();
     // The middle: a cross, or the trunk's round where it has one.
     let cross = (r * 0.15).clamp(20.0_f64.min(r), 250.0);
