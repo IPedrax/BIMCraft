@@ -126,6 +126,57 @@ fn enter_makes_it_and_the_way_to_the_parameter_is_beside_what_is_left_out() {
     h.run();
     assert!(h.state().new_schedule.is_none() && h.state().parameter_manager.is_some());
     assert_eq!(ids(&h, "schedule").len(), 1, "no door schedule is made");
+    // Closed, New Schedule is back as it was, by what the project's parameters are now.
+    h.state_mut().run("parameter", json!({"name": "Fire Rating", "categories": ["door", "wall"]}));
+    h.state_mut().parameter_manager = None;
+    h.run();
+    h.get_by_label("Mark, Width, Height, Type, Operation, Fire Rating, Hardware Set, Comments");
+    press(&mut h, "OK");
+    assert_eq!(h.state().shown_schedule().unwrap().1.fields.len(), 8);
+}
+
+#[test]
+fn a_column_left_out_is_added_in_its_place_once_there_can_be_one() {
+    let mut h = open(|run| {
+        run("parameter", json!({"name": "Fire Rating", "kind": "number", "categories": ["wall"]}));
+    });
+    choose(&mut h, "Door Schedule");
+    h.get_by_label("Fills the project's Door Schedule.");
+    press(&mut h, "OK");
+    // Another made and seen meanwhile doesn't take the note away.
+    menu(&mut h);
+    choose(&mut h, "Room Finish Schedule");
+    press(&mut h, "OK");
+    h.state_mut().open_sheet(Sheet::Schedule("door"));
+    h.run();
+    assert!(h.query_by_label("Add the Column").is_none());
+    h.state_mut()
+        .run("schedule", json!({"name": "Door Schedule", "fields": ["Mark", "Type", "Operation", "Comments"], "calculate": "exact"}));
+    h.state_mut().run("parameter", json!({"name": "Fire Rating", "categories": ["door", "wall"]}));
+    h.run();
+    h.get_by_label("There can be a column now: Fire Rating");
+    press(&mut h, "Add the Column");
+    let sc = h.state().shown_schedule().unwrap().1;
+    let names: Vec<&str> = sc.fields.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["Mark", "Type", "Operation", "Fire Rating", "Comments"]);
+    assert!(h.query_by_label("Add the Column").is_none() && h.query_by_label("Dismiss").is_none());
+    // One step back and it is offered again; back to before the schedule, there is nothing to say of it.
+    h.state_mut().run("undo", json!({}));
+    h.run();
+    h.get_by_label("Add the Column");
+}
+
+#[test]
+fn a_name_refused_is_said_until_the_window_closes() {
+    let mut h = open(|run| {
+        run("schedule", json!({"name": "Finishes", "category": "rooms", "fields": ["Name"]}));
+    });
+    choose(&mut h, "Room Finish Schedule");
+    type_into(&mut h, "Name:", "Finishes");
+    press(&mut h, "OK");
+    assert!(h.state().status.error);
+    press(&mut h, "Cancel");
+    assert!(h.state().new_schedule.is_none() && !h.state().status.error && h.state().status.text.is_empty());
 }
 
 /// The window in the looks, to look at: run with `BIMCRAFT_READY_MADE_DUMP` a folder.
@@ -155,5 +206,7 @@ fn the_ready_made_schedules_in_their_looks() {
         }
         press(&mut h, "OK");
         save(&mut h, format!("door-schedule-made-{name}"));
+        h.state_mut().run("parameter", json!({"name": "Fire Rating", "categories": ["door", "wall"]}));
+        save(&mut h, format!("door-schedule-offered-{name}"));
     }
 }

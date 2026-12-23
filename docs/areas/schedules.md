@@ -157,7 +157,9 @@ headings and what it adds shown before it is made. What it makes is a schedule l
   one GUID in every project, as Type Mark is, and named in the project's language: two projects of two languages agree on
   them. One the project has already is used as it is; text of other categories' elements is given this category too. One in the
   way (a number, or a type's) is never changed: its column is left out, the reply's `notes` say so, and the window keeps the
-  note over the schedule until it is dismissed.
+  note over the schedule until it is dismissed (`ScheduleNote`, worked out again only when the project changed). Once the
+  column can be there, the note offers it: `add_left` puts it in its place and `schedule {template, name, fields}` makes the
+  parameter it needs, the schedule's filters, sorting and way of working things out left as they are.
 - The finishes stay text: a kind can't change once there are values. An office that wants finish codes with a legend makes a
   key table and a parameter of its own for it, under another name (`Floor Finish Code`).
 - A door family's own Fire Rating is its doors' alone: the project's is made all the same, for the others, and the two share the
