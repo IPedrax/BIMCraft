@@ -790,7 +790,8 @@ made and isn't made by it): a new `Element::View3D` with the source's camera, pr
 options, background and work plane, named `<view> Copy 1` or as `name` says. `detailing` copies its 3D dimensions as the copy's
 own; `dependent` is refused. `seen` stands the copy where the source is looked at from rather than where it is stored: `{eye,
 target}` in perspective, which become its camera, or `{azimuth, elevation, target, height}` for a parallel view, which become its
-angles and its `parallel_frame` (a parallel camera is turned about the target, as far from it as it stood). That matters for
+angles and its `parallel_frame` (a parallel camera is turned about the target, as far from it as it stood; a parallel view
+given `{eye, target}` takes them as its parallel camera; a `seen` with both an eye and angles is refused). That matters for
 the default view, which stores none of a hand's orbit: the window passes its on-screen camera (`BimApp::duplicate_3d`), so
 **Project Browser > right-click a 3D view > Duplicate** (or Duplicate with Detailing), the View tab's Duplicate View and DP with
 the 3D view on screen all give a view that opens as the source was left, a saved viewpoint. The copy opens in the 3D tab.

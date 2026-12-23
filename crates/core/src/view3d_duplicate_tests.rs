@@ -106,6 +106,10 @@ fn a_copy_stands_where_the_source_was_seen_from() {
     let frame = v.parallel_frame.unwrap();
     assert_eq!((frame.target, frame.height), ([4000.0, 3000.0, 1500.0], 12000.0));
     assert_eq!(v.camera, None);
+    // An azimuth the hand has wound up is kept within half a turn.
+    let seen = json!({"azimuth": 750.0, "elevation": 20.0, "target": [0, 0, 0], "height": 12000.0});
+    let made = run(&mut s, "duplicate_view", json!({"view": "{3D}", "seen": seen}));
+    assert!((view(&s, id(&made)).azimuth - 30.0).abs() < 1e-9);
     // A camera view in perspective: the eye and the target on screen.
     run(&mut s, "camera", json!({"name": "Entry", "eye": [-4000, -4000, 1600], "target": [4000, 3000, 1200]}));
     let seen = json!({"eye": [-2000, -3000, 1700], "target": [4000, 3000, 1300]});
@@ -139,6 +143,7 @@ fn what_was_seen_is_checked_and_only_a_3d_view_takes_it() {
         json!({"eye": [1, 2, 3], "target": [1, 2, 3]}),
         json!({"eye": [1, 2, "x"], "target": [0, 0, 0]}),
         json!({"eye": [1, 2, 3], "target": [0, 0, 0], "roll": 4}),
+        json!({"eye": [1, 2, 3], "target": [0, 0, 0], "azimuth": 30.0, "elevation": 20.0, "height": 1000.0}),
         json!("here"),
     ] {
         let e = err(&mut s, "duplicate_view", json!({"view": "{3D}", "seen": seen}));
