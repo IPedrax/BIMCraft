@@ -14,6 +14,7 @@ use crate::engine::Session;
 use crate::geom::{self, P2};
 use crate::ids::Changed;
 use crate::model::{Element, Face, Id, Line, MAX_COORD, Model, Reference, TOL, Wall};
+use crate::walls;
 
 /// How square to a view a plane must be to have its pattern laid there, as the cosine of the angle between: what it draws its lines past
 /// (`render::surfaces`).
@@ -42,7 +43,7 @@ impl Side {
 }
 
 /// Where a pattern starts on a side of a wall: mm along the wall from its start end, and up from its base, `[along, up]`. Either
-/// may be null, the project's zero there: a bed joint lined up says nothing of the head joints.
+/// may be null, the project's zero there: a bed joint lined up says nothing of the head joints. A slanted wall's up is up its side.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Start(pub Option<f64>, pub Option<f64>);
 
@@ -156,9 +157,32 @@ pub(crate) fn or_none<'de, D: serde::Deserializer<'de>, T: Default + Deserialize
     Ok(Option::deserialize(d)?.unwrap_or_default())
 }
 
+/// The plane of `side` of straight wall `w`: where the wall starts, at its base; across it, to the right of whoever looks at it; and up
+/// it, leaning as the wall does.
+pub(super) fn plane_of(m: &Model, w: &Wall, side: Side) -> ([f64; 3], [f64; 3], [f64; 3]) {
+    let base = m.own_base(w);
+    let (exterior, interior) = walls::faces_at(m, w, Some(base));
+    let at = walls::Axis::of(w).at(0.0, if side == Side::Exterior { exterior } else { interior });
+    let along = (w.end - w.start).unit();
+    // A wall leans to its left.
+    let (left, (sin, cos)) = (along.perp(), lean(w).sin_cos());
+    let x = along * side.way();
+    ([at.0, at.1, base], [x.0, x.1, 0.0], [left.0 * sin, left.1 * sin, cos])
+}
+
+/// How far wall `w` leans from upright, radians.
+fn lean(w: &Wall) -> f64 {
+    if w.slant.is_finite() { w.slant.clamp(-walls::MAX_SLANT, walls::MAX_SLANT).to_radians() } else { 0.0 }
+}
+
+/// The height that `up` mm up a side of wall `w` from its base is at.
+pub(crate) fn height(m: &Model, w: &Wall, up: f64) -> f64 {
+    m.own_base(w) + up * lean(w).cos()
+}
+
 /// Where the project's zero, which a pattern starts at unless told, is on wall `w` as a [`Start`] measures it.
 pub(super) fn unset(m: &Model, w: &Wall) -> P2 {
-    P2(-(w.end - w.start).unit().dot(w.start), -m.own_base(w))
+    P2(-(w.end - w.start).unit().dot(w.start), -m.own_base(w) / lean(w).cos())
 }
 
 /// After a command: the starts of each wall whose start end or whose base alone it moved, where they were on the building, as
@@ -178,7 +202,7 @@ pub(crate) fn keep(s: &mut Session, before: &Model) {
             }
             let (was, is) = (before.own_base(old), s.model.own_base(now));
             if (was - is).abs() > 1e-6 && (before.top_z(old) - s.model.top_z(now)).abs() < 1e-6 {
-                starts = starts.over(is - was);
+                starts = starts.over((is - was) / lean(now).cos());
             }
             (starts != now.surface_patterns).then_some((id, starts))
         })
@@ -190,11 +214,11 @@ pub(crate) fn keep(s: &mut Session, before: &Model) {
     }
 }
 
-/// The side of straight upright wall `id` that section or elevation `view` sees, and how far across the view a mm along the wall goes.
+/// The side of straight wall `id` that section or elevation `view` sees, and how far across the view a mm along the wall goes.
 pub fn seen(m: &Model, view: Id, id: Id) -> Result<(Side, f64), String> {
     let w = m.wall(id).ok_or_else(|| format!("{} is no wall; in an elevation a wall's pattern is lined up", m.shown(id)))?;
-    if w.slant != 0.0 || w.arc != 0.0 {
-        return Err(format!("wall {id} is curved or slanted: its pattern can't be turned or lined up"));
+    if w.arc != 0.0 {
+        return Err(format!("wall {id} is curved: its pattern can't be turned or lined up"));
     }
     let plane = DrawingPlane::of(m, view).filter(|p| p.up[2] == 1.0).ok_or("`view` is a section or an elevation")?;
     let across = (w.end - w.start).unit().dot(P2(plane.right[0], plane.right[1]));
@@ -229,10 +253,12 @@ impl Shown {
     }
 
     fn of(m: &Model, view: Id, id: Id) -> Result<(Side, Shown), String> {
-        let (side, across) = seen(m, view, id)?;
+        let (side, _) = seen(m, view, id)?;
         let (Some(w), Some(plane)) = (m.wall(id), DrawingPlane::of(m, view)) else { return Err(format!("no wall {id}")) };
-        let from = plane.project([w.start.0, w.start.1, m.own_base(w)]);
-        Ok((side, Shown { from, x: P2(across.abs(), 0.0), y: P2(0.0, 1.0) }))
+        let (at, x, y) = plane_of(m, w, side);
+        let shown =
+            Shown::on(plane, at, x, y).ok_or_else(|| format!("wall {id} leans away from this view, which shows none of its pattern"))?;
+        Ok((side, shown))
     }
 
     /// How far across the plane and up it `v` of the view goes.

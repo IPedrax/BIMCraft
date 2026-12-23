@@ -417,7 +417,7 @@ msgid "A curtain wall's profile takes straight lines only: its grid is cut along
 msgstr "Het profiel van een vliesgevel neemt alleen rechte lijnen: het raster wordt erlangs gesneden"
 
 #: crates/ui-egui/src/pattern_pick.rs:374
-msgid "A curved or slanted wall's pattern can't be aligned yet."
+msgid "A curved wall's pattern can't be aligned yet."
 msgstr ""
 
 #: crates/ui-rune/src/family/props/plane.rs:56
@@ -46952,6 +46952,9 @@ msgstr "Boven"
 #~ msgstr ""
 #: crates/ui-egui/src/pattern_pick.rs:251
 #~ msgid "Here Align moves a straight wall's pattern: pick one of its lines, zooming in to see them."
+#~ msgstr ""
+#: crates/ui-egui/src/pattern_pick.rs:308
+#~ msgid "A curved or slanted wall's pattern can't be aligned yet."
 #~ msgstr ""
 #: crates/ui-egui/src/pattern_pick.rs:310
 #~ msgid "Here Align moves the pattern of a straight wall or a roof: pick one of its lines, zooming in to see them."

@@ -335,3 +335,54 @@ fn a_start_stays_put_when_a_locked_dimension_stretches_the_wall() {
     assert_eq!((w.start, w.end), (P2(3000.0, 800.0), P2(3000.0, 3500.0)), "stretched");
     assert_eq!(w.surface_patterns.exterior.start.0, Some(400.0));
 }
+
+/// The heights in elevation `view` of the beds of wall `wall`, in order.
+fn beds(s: &Session, view: u64, wall: u64) -> Vec<f64> {
+    let v = View { angle: 0.0, scale: 0.25, cx: 3000.0, cy: 1500.0, width: 3000, height: 1200 };
+    let d = crate::render::section_picture_and_over(&s.model, view, v, v, &[]).1;
+    let mut out: Vec<f64> = (d.prims.iter().zip(&d.parts).zip(&d.owners))
+        .filter(|((_, part), owner)| **part == Part::Pattern && **owner == Some(wall))
+        .filter_map(|((p, _), _)| match p {
+            Prim::Line { pts, .. } => Some((d.view.mm(pts[0]), d.view.mm(pts[pts.len() - 1]))),
+            _ => None,
+        })
+        .filter(|(a, b)| (a.1 - b.1).abs() < 1.0 && (a.0 - b.0).abs() > 500.0)
+        .map(|(a, _)| a.1)
+        .collect();
+    out.sort_by(f64::total_cmp);
+    out.dedup_by(|a, b| (*a - *b).abs() < 5.0);
+    out
+}
+
+#[test]
+fn a_slanted_walls_courses_are_laid_up_its_side_and_moved_aligned_and_locked_as_any() {
+    for slant in [-20.0f64, 20.0] {
+        let mut s = gridded();
+        let wall = id(&run(&mut s, "wall", json!({"points": [[6000, 0], [0, 0]], "type": "Gridded", "height": 3000, "slant": slant})));
+        let view = id(&run(&mut s, "section", json!({"start": [0, -4000], "end": [6000, -4000]})));
+        let near = |all: &[f64], z: f64| all.iter().any(|b| (b - z).abs() < 1.5);
+        let is = beds(&s, view, wall);
+        let apart = 100.0 * slant.to_radians().cos();
+        assert!(is.len() > 25 && near(&is, 10.0 * apart), "{apart} apart as they are seen: {is:?}");
+        run(&mut s, "move_pattern", json!({"id": wall, "view": view, "by": [0, 30]}));
+        assert!(near(&beds(&s, view, wall), 10.0 * apart + 30.0), "{:?}", beds(&s, view, wall));
+        // Laid on the level over it and locked there, one of its beds goes where the level goes.
+        let from = 10.0 * apart + 30.0;
+        let level = 100001;
+        let line = json!([[0, from], [1000, from]]);
+        run(&mut s, "align_pattern", json!({"id": wall, "view": view, "line": line, "lock": {"id": level}}));
+        let up = |s: &Session| s.model.level(level).unwrap().elevation;
+        let on = |s: &Session| {
+            let from = up(s);
+            beds(s, view, wall).iter().any(|b| ((b - from) / apart - ((b - from) / apart).round()).abs() * apart < 1.5)
+        };
+        assert!(on(&s), "{:?}", beds(&s, view, wall));
+        let to = up(&s) + 37.0;
+        run(&mut s, "modify", json!({"id": level, "elevation": to}));
+        assert!(on(&s), "{} {:?}", up(&s), beds(&s, view, wall));
+        // A turn is as the view shows it.
+        run(&mut s, "rotate_pattern", json!({"id": wall, "view": view, "about": [3000, 1500], "angle": 90}));
+        let head = beds(&s, view, wall);
+        assert!(head.windows(2).all(|w| (w[1] - w[0] - 2.5 * apart).abs() < 3.0), "{head:?}");
+    }
+}

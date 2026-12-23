@@ -991,7 +991,8 @@ fascias, framing members, curtain walls and curved faces show none, nor a wall s
   pattern starts, along the wall from its start end and up from its base (either may be left to the project's zero, so a course
   lined up says nothing of the joints), how far it is turned, and its lock. It goes with the wall when that is moved, mirrored or
   scaled, and stays where it was on the building when the wall is stretched, flipped or split. A side never told counts from the
-  project's zero, so untouched walls line up with each other wherever they stand. Straight upright walls only.
+  project's zero, so untouched walls line up with each other wherever they stand. Straight walls only; a slanted
+  one's courses are laid up its side, as they are built.
 - **Align, Rotate and the padlock** work there as in a plan, on the side the view sees, `align_pattern`, `rotate_pattern` and `move_pattern` taking the
   `view` and points in its terms. Align's reference (`side::reference_at`) is what a dimension measures to there, another pattern's
   line, or a roof's slope seen edge on, its top or its underside (`side::slopes`). So the siding on a dormer's side wall is laid along

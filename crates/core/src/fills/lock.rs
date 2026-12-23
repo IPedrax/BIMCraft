@@ -16,7 +16,6 @@ use crate::engine::Session;
 use crate::geom::{self, P2};
 use crate::ids::Changed;
 use crate::model::{Ceiling, Element, Face, Guid, Id, Line, MAX_COORD, Model, Reference, TOL, Wall};
-use crate::walls;
 
 /// How far from where its lock has it a pattern may lie, mm and degrees: numbers are kept to a micron.
 const SLACK: f64 = 0.02;
@@ -95,7 +94,7 @@ pub type Laid = (P2, f64, Option<PatternLock>);
 /// The places of element `e` that have a pattern to lay and to lock.
 pub fn places(e: &Element) -> &'static [Place] {
     match e {
-        Element::Wall(w) if w.arc == 0.0 && w.slant == 0.0 => &[Place::Side(Side::Exterior), Place::Side(Side::Interior)],
+        Element::Wall(w) if w.arc == 0.0 => &[Place::Side(Side::Exterior), Place::Side(Side::Interior)],
         Element::FilledRegion(_) | Element::Floor(_) | Element::Ceiling(_) | Element::Toposolid(_) => &[Place::Plan],
         _ => &[],
     }
@@ -274,8 +273,8 @@ fn line(m: &Model, id: Id, at: Place, r: &Reference) -> Result<On, String> {
     }
     let on = match (m.elements.get(id), at) {
         (Some(Element::Wall(w)), Place::Side(side)) => {
-            if w.arc != 0.0 || w.slant != 0.0 {
-                return Err(format!("wall {id} is curved or slanted: its pattern can't be locked"));
+            if w.arc != 0.0 {
+                return Err(format!("wall {id} is curved: its pattern can't be locked"));
             }
             on_side(m, w, side, plane(m, r)?).ok_or_else(|| format!("{} runs along wall {id}'s side and never meets it", m.shown(r.id)))?
         }
@@ -291,21 +290,21 @@ fn line(m: &Model, id: Id, at: Place, r: &Reference) -> Result<On, String> {
     ok.then_some(on).ok_or_else(|| format!("{} gives no line there", m.shown(r.id)))
 }
 
-/// Where the plane through `p` square to `n` meets `side` of straight upright wall `w`.
+/// Where the plane through `p` square to `n` meets `side` of straight wall `w`.
 fn on_side(m: &Model, w: &Wall, side: Side, (p, n): ([f64; 3], [f64; 3])) -> Option<On> {
-    if w.arc != 0.0 || w.slant != 0.0 {
+    if w.arc != 0.0 {
         return None;
     }
-    let (exterior, interior) = walls::faces(m, w);
-    let start = walls::Axis::of(w).at(0.0, if side == Side::Exterior { exterior } else { interior });
-    let along = P2(n[0], n[1]).dot((w.end - w.start).unit()) * side.way();
-    let across = along.hypot(n[2]);
+    let (start, x, y) = side::plane_of(m, w, side);
+    let on = |v: [f64; 3]| (0..3).map(|i| n[i] * v[i]).sum::<f64>();
+    let (along, rise) = (on(x), on(y));
+    let across = along.hypot(rise);
     if !(across > 1e-9 && across.is_finite()) {
         return None;
     }
-    // Every point of the side is `along * x + n[2] * y = far`.
-    let far = (0..3).map(|i| n[i] * (p[i] - [start.0, start.1, m.own_base(w)][i])).sum::<f64>() / across;
-    let out = P2(along / across, n[2] / across);
+    // Every point of the side is `along * x + rise * y = far`.
+    let far = (0..3).map(|i| n[i] * (p[i] - start[i])).sum::<f64>() / across;
+    let out = P2(along / across, rise / across);
     // Up is out, but of an upright line, whose out goes with what it is of and so is the same from either side.
     let (out, far) = if out.1 < -1e-9 { (out * -1.0, -far) } else { (out, far) };
     let way = P2(out.1, -out.0);
