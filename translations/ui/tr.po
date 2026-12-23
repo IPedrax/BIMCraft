@@ -40008,6 +40008,161 @@ msgstr ""
 msgid "Where its arc starts, in degrees counter-clockwise from east; the arc goes on counter-clockwise"
 msgstr ""
 
+#: crates/ui-egui/src/site/irrigation.rs:227
+msgid "As Its Pipe"
+msgstr ""
+
+#: crates/core/src/irrigation/starters.rs:119
+msgid "Backflow Preventer"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:151
+msgid "By Flow"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:150
+msgid "By Size"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:147
+msgid "By System"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:149
+msgid "By Valve"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:148
+msgid "By Zone"
+msgstr ""
+
+#: crates/core/src/commands.rs:2107
+msgid "Check Irrigation"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:159
+msgid "Color the irrigation first"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2996
+#: crates/ui-egui/src/site/irrigation.rs:160
+msgid "Colors Legend"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:271
+msgid "Depth: `{}` is not a length"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:247
+msgid "How deep its pipe lies. On a pipe, the pipe's own depth is taken"
+msgstr ""
+
+#: crates/core/src/codes.rs:744
+msgid "How fast water may run in irrigation pipes."
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:142
+msgid "Irrigation Colors"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:138
+msgid "Irrigation Colors: draws this view's pipes, sprinklers and valves in a color for each zone, valve, size or step of flow, and places the legend that says which is which"
+msgstr ""
+
+#: crates/core/src/codes.rs:743
+msgid "Irrigation Limits"
+msgstr ""
+
+#: crates/core/src/irrigation/starters.rs:146
+msgid "Irrigation Pump"
+msgstr ""
+
+#: crates/core/src/commands.rs:2094
+#: crates/ui-egui/src/site/irrigation.rs:121
+msgid "Irrigation Valve"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:119
+msgid "Irrigation Valve (VI): click an irrigation pipe to put a valve in it, or the ground for a valve box or a quick coupler. A zone valve's zone is what its water reaches; name it on the Options Bar"
+msgstr ""
+
+#: crates/core/src/irrigation/starters.rs:146
+msgid "Mains Tap"
+msgstr ""
+
+#: crates/core/src/irrigation/colours.rs:163
+#: crates/core/src/irrigation/starters.rs:118
+msgid "Master Valve"
+msgstr ""
+
+#: crates/core/src/irrigation/colours.rs:105
+msgid "No flow"
+msgstr ""
+
+#: crates/core/src/irrigation/colours.rs:104
+msgid "No size"
+msgstr ""
+
+#: crates/core/src/irrigation/colours.rs:103
+msgid "No valve"
+msgstr ""
+
+#: crates/core/src/irrigation/colours.rs:102
+msgid "No zone"
+msgstr ""
+
+#: crates/core/src/irrigation/starters.rs:121
+msgid "Quick Coupler"
+msgstr ""
+
+#: crates/core/src/commands.rs:2119
+msgid "Size Irrigation Pipes"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:209
+msgid "The project has no irrigation valve family: load one first."
+msgstr ""
+
+#: crates/core/src/irrigation/colours.rs:47
+msgid "Valve"
+msgstr ""
+
+#: crates/core/src/irrigation/starters.rs:120
+msgid "Valve Box"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:222
+msgid "Valve:"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:99
+msgid "Water Source"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:97
+msgid "Water Source: a pump or a mains tap that feeds the irrigation, placed with the Component tool. Its Available Flow and Available Pressure, in Properties, are what the zones are checked against"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:241
+msgid "What the zone it feeds is called. Blank names it by the valve"
+msgstr ""
+
+#: crates/core/src/irrigation/colours.rs:46
+msgid "Zone"
+msgstr ""
+
+#: crates/core/src/irrigation/starters.rs:117
+msgid "Zone Valve"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:238
+msgid "Zone:"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:87
+msgid "Zones"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:6378
 #~ msgid "A new sheet, with a title block"
 #~ msgstr "Antetli yeni bir pafta"

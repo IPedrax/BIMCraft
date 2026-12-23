@@ -126,8 +126,11 @@ The core caches what it works out from the model and keeps the whole computation
   checks and fold warnings); `irrigation/drip.rs`, drip lines (`RunType::drip`, the code's `drip_lines`, a run's flow);
   `irrigation/head.rs`, a sprinkler's throw, arc and flow, its `Sector` and its check; `irrigation/starters.rs`, the sprinkler
   families, a type for each of the code's `sprinkler_heads`; `irrigation/coverage.rs`, what heads water of a piece of ground;
-  `irrigation/symbol.rs`, heads' and valves' plan symbols at a size on paper, throw and coverage; `irrigation/commands.rs`,
-  `sprinkler` and `coverage`
+  `irrigation/symbol.rs`, heads' and valves' plan symbols at a size on paper, throw and coverage; `irrigation/zones.rs`,
+  sources, valves, zones and what each pipe carries, worked out and kept (`Model::irrigation`); `irrigation/stands.rs`, heads and
+  sources joined to the pipe they stand over; `irrigation/check.rs`, each zone against its source, velocity and pressure;
+  `irrigation/colours.rs`, a view's irrigation by zone, valve, size or flow; `irrigation/commands.rs`, `sprinkler`, `coverage`, `valve`,
+  `irrigation_check` and `irrigation_size`
   ([irrigation](../../docs/areas/irrigation.md)).
 - `routing/contract.rs`: the fitting contract (`Family::routing`), which `Family::check` holds a fitting family to by working it
   out at two sizes and two angles. `routing/starters.rs`: the built-in fittings for the four carriers, which keep it

@@ -2074,6 +2074,59 @@ msgstr "Aspersor de Turbina"
 msgid "Spray Sprinkler"
 msgstr "Difusor"
 
+#: crates/core/src/irrigation/starters.rs:119
+msgid "Backflow Preventer"
+msgstr "Válvula antirretorno"
+
+#: crates/core/src/irrigation/starters.rs:146
+msgid "Irrigation Pump"
+msgstr "Bomba de riego"
+
+#: crates/core/src/irrigation/starters.rs:146
+msgid "Mains Tap"
+msgstr "Toma de red"
+
+#: crates/core/src/irrigation/colours.rs:163
+#: crates/core/src/irrigation/starters.rs:118
+msgid "Master Valve"
+msgstr "Válvula maestra"
+
+#: crates/core/src/irrigation/colours.rs:105
+msgid "No flow"
+msgstr "Sin caudal"
+
+#: crates/core/src/irrigation/colours.rs:104
+msgid "No size"
+msgstr "Sin diámetro"
+
+#: crates/core/src/irrigation/colours.rs:103
+msgid "No valve"
+msgstr "Sin válvula"
+
+#: crates/core/src/irrigation/colours.rs:102
+msgid "No zone"
+msgstr "Sin sector"
+
+#: crates/core/src/irrigation/starters.rs:121
+msgid "Quick Coupler"
+msgstr "Boca de acople rápido"
+
+#: crates/core/src/irrigation/colours.rs:47
+msgid "Valve"
+msgstr "Válvula"
+
+#: crates/core/src/irrigation/starters.rs:120
+msgid "Valve Box"
+msgstr "Arqueta de válvulas"
+
+#: crates/core/src/irrigation/colours.rs:46
+msgid "Zone"
+msgstr "Sector"
+
+#: crates/core/src/irrigation/starters.rs:117
+msgid "Zone Valve"
+msgstr "Válvula de sector"
+
 #: crates/core/src/loads.rs:83
 #~ msgid "bath"
 #~ msgstr "baño"

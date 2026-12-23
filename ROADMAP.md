@@ -363,9 +363,9 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
   `interpolate_point`, `grade`, Site > Surface Tools).
 - **Irrigation** (I-1: the Irrigation Pipe, Irrigation Sprinkler and Irrigation Valve categories, pipes that follow the
   ground at a depth, drip lines; I-2: spray, rotor, impact, bubbler and drip heads with radius, arc and flow, on the ground or
-  a floor, their coverage and symbols; [irrigation](docs/areas/irrigation.md)), from plumbing's pipes and `network.rs`: zones
-  on valves; each zone's flow, pipes sized by velocity from rules in `data/codes/`;
-  precipitation rate and a schedule. No Revit plugin does it natively.
+  a floor, their coverage and symbols; I-3: pumps and taps, zone and master valves, valve boxes, zones and what each pipe
+  carries, their checks, sizing by velocity and colours; [irrigation](docs/areas/irrigation.md)); left: the sprinkler, valve and zone
+  schedules, and run times from the plants' water need. No Revit plugin does it natively.
 - **Plants** (S-9a: the library itself, `plants.rs`, 1,945 plants from open sources, read on demand; S-9b: the planting
   category, a type's plant and its parameters, the project's plant databases with search, import and export, and Manage >
   Plant Database; S-9c: the generic families and their plan symbols, growth with age, planting areas, the planting

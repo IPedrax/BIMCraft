@@ -2049,6 +2049,59 @@ msgstr ""
 msgid "Spray Sprinkler"
 msgstr ""
 
+#: crates/core/src/irrigation/starters.rs:119
+msgid "Backflow Preventer"
+msgstr ""
+
+#: crates/core/src/irrigation/starters.rs:146
+msgid "Irrigation Pump"
+msgstr ""
+
+#: crates/core/src/irrigation/starters.rs:146
+msgid "Mains Tap"
+msgstr ""
+
+#: crates/core/src/irrigation/colours.rs:163
+#: crates/core/src/irrigation/starters.rs:118
+msgid "Master Valve"
+msgstr ""
+
+#: crates/core/src/irrigation/colours.rs:105
+msgid "No flow"
+msgstr ""
+
+#: crates/core/src/irrigation/colours.rs:104
+msgid "No size"
+msgstr ""
+
+#: crates/core/src/irrigation/colours.rs:103
+msgid "No valve"
+msgstr ""
+
+#: crates/core/src/irrigation/colours.rs:102
+msgid "No zone"
+msgstr ""
+
+#: crates/core/src/irrigation/starters.rs:121
+msgid "Quick Coupler"
+msgstr ""
+
+#: crates/core/src/irrigation/colours.rs:47
+msgid "Valve"
+msgstr ""
+
+#: crates/core/src/irrigation/starters.rs:120
+msgid "Valve Box"
+msgstr ""
+
+#: crates/core/src/irrigation/colours.rs:46
+msgid "Zone"
+msgstr ""
+
+#: crates/core/src/irrigation/starters.rs:117
+msgid "Zone Valve"
+msgstr ""
+
 #: crates/core/src/title_starters.rs:76
 #~ msgid "Address"
 #~ msgstr "Adres"

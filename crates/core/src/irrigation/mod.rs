@@ -6,13 +6,17 @@
 //!
 //! The area: `docs/areas/irrigation.md`.
 
+pub mod check;
+pub mod colours;
 pub mod commands;
 pub mod coverage;
 pub mod drip;
 pub mod follow;
 pub mod head;
+pub mod stands;
 pub mod starters;
 pub mod symbol;
+pub mod zones;
 
 #[cfg(test)]
 mod tests;

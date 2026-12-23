@@ -2469,6 +2469,40 @@ pub static ALL: &[Command] = &[
          where a view shows subcategory irrigationcoverage, a hatch over what it wets",
         crate::irrigation::commands::sprinkler,
     ),
+    edit(
+        "valve",
+        ui_msg!("Irrigation Valve"),
+        &["VI"],
+        "{at: [x,y], kind?: zone_valve|master_valve|valve_box|quick_coupler|backflow, zone?: name, size?, family?, type?, depth?: mm, \
+         angle?, reversed?, level?, host?} an irrigation valve placed (a component of category irrigationvalve), by default a zone \
+         valve. On an irrigation pipe, one with an inlet and an outlet parts it (`parted`: the two pipes), takes its size, and lets \
+         water through the way its source sends it, or the way the pipe was drawn; `reversed` turns it round. Elsewhere it stands \
+         on the toposolid or floor under it, at `angle`, its connectors `depth` (300) under that: the instance parameter \
+         `Pipe Depth`, which one on a pipe takes from its pipe. A zone valve's `zone` names what it feeds. Zone valves standing in a valve box take their water from the box's \
+         inlet. Zones are worked out, never stored: `irrigation_check`",
+        crate::irrigation::commands::valve,
+    ),
+    other(
+        "irrigation_check",
+        ui_msg!("Check Irrigation"),
+        "{zone?: name} the irrigation as it is joined: `sources` (components with a pipe connector whose flow is out, of irrigation or \
+         cold water, with `Available Flow` L/min and `Available Pressure` kPa), `zones` (each zone valve's sprinklers, drip lines, \
+         flow, what its source gives, `max_sprinklers` the source can run at once, the fastest pipe, the worst head's pressure), \
+         `masters` (each master valve's zones), `boxes` (each valve box's valves) and `faults`: over_source_flow, no_source, \
+         empty_zone, mixed_heads, low_pressure, too_fast, unconnected, no_valve, master_feeds_sprinklers, zones_joined, backwards, \
+         box_full. Pressure is Hazen-Williams' in the pipes and the height climbed; what valves and fittings lose is not counted. \
+         Before the valves a pipe carries its greatest zone, since zones water one at a time",
+        crate::irrigation::commands::irrigation_check,
+    ),
+    edit(
+        "irrigation_size",
+        ui_msg!("Size Irrigation Pipes"),
+        &[],
+        "{ids?: [pipe, …], zone?: name, max_velocity?: m/s, apply?} the smallest size of each irrigation pipe's type that carries its \
+         flow no faster than `max_velocity` (the plumbing code's irrigation_limits), all of them unless `ids` or `zone` says; `apply` \
+         sets them, and the fittings follow. A drip line keeps its size",
+        crate::irrigation::commands::irrigation_size,
+    ),
     other(
         "coverage",
         ui_msg!("Sprinkler Coverage"),
@@ -2846,7 +2880,8 @@ pub static ALL: &[Command] = &[
          `types`, every type of the category. Or {view, at, \
          kind: surface_analysis, sheet?, title?, style?}: a legend of the view's analysis colours (`graphics`' \
          `surface_analysis`), a row for each band with its colour beside it, headed Elevation, Slope, Aspect or Cut and \
-         Fill; placed in the view, or on `sheet`; it lists the bands again when the view's analysis changes",
+         Fill; placed in the view, or on `sheet`; it lists the bands again when the view's analysis changes. `kind: \
+         irrigation_colors` is the same for what the view colours its irrigation by; `refresh_table` lists its zones again",
         legend_note,
     ),
     edit(
@@ -5660,7 +5695,10 @@ pub static ALL: &[Command] = &[
          without one; the valleys, a heavier line; the sinks, a circle with a cross and the area of the water that stands there; in the \
          subcategories Flow Arrows, Valleys and Sinks of toposolids, which a view may hide or restyle), mep_hidden?: gap|dashed|none | null \
          (a plan's pipe, duct, cable tray or conduit passing under another: broken either side of the upper one by \
-         `routing_settings`' gap, the default; dashed there; or drawn through), reset?: true} what a view hides and how it draws the rest, as Revit's Visibility/Graphics does; with \
+         `routing_settings`' gap, the default; dashed there; or drawn through), irrigation_colors?: zone|valve|size|flow|system | null \
+         (irrigation pipes, their fittings, sprinklers and valves in a colour for each zone, for each valve they are after, for each \
+         size, or for each of five steps of flow, under this view's other overrides; `system`, the default, their systems' colours; the \
+         reply's `irrigation_key` says what each colour is, and `legend {view, at, kind: irrigation_colors}` lists them), reset?: true} what a view hides and how it draws the rest, as Revit's Visibility/Graphics does; with \
          none of those, the view's settings as they are. A category hidden (walls, floors, rooms, grids, dimensions, levels…, \
          in any case, singular or plural) leaves all its elements out of that view, and `hide_elements` the elements given. \
          `hide_groups` and `show_groups` take group instance ids and expand each group into its participants, setting or \
@@ -7413,6 +7451,10 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         extra.insert("flow_l_min".into(), json!(h.flow_l_min().map(|q| (q * 1000.0).round() / 1000.0)));
         extra.insert("precip_mm_h".into(), json!(h.precip_mm_h().map(hundredth)));
         extra.insert("pressure_kpa".into(), json!(h.pressure_kpa));
+    }
+    // What an irrigation pipe carries, and which zone it, a sprinkler or a valve is of.
+    if let Some(said) = crate::irrigation::zones::described(m, id, e) {
+        extra.extend(said);
     }
     // How big a plant that grows is shown, and from what: its age, the height it is planted at, or its mature size.
     if let Element::Component(c) = e
@@ -10439,6 +10481,7 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
         "surface_analysis",
         "flow",
         "mep_hidden",
+        "irrigation_colors",
     ];
     if of_template && let Some(k) = views_own.iter().find(|k| given(k)).or(p.get("template").map(|_| &"template")) {
         return Err(bad(c, format!("`{k}` is a view's own; a template holds categories, filters, a phase and design options")));
@@ -10482,6 +10525,17 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
             let h: crate::routing::display::Hidden = serde_json::from_value(v.clone())
                 .map_err(|_| bad(c, "`mep_hidden` is gap, dashed or none (or null for the default, gap)"))?;
             g.mep_hidden = (h != crate::routing::display::Hidden::Gap).then_some(h);
+        }
+    }
+    // What the irrigation is coloured by: null or `system`, its systems' colours.
+    match p.get("irrigation_colors") {
+        None => {}
+        Some(Value::Null) => g.irrigation_colors = None,
+        Some(v) if v.as_str() == Some("system") => g.irrigation_colors = None,
+        Some(v) => {
+            let by = serde_json::from_value(v.clone())
+                .map_err(|_| bad(c, "`irrigation_colors` is zone, valve, size, flow or system (or null for the default, system)"))?;
+            g.irrigation_colors = Some(by);
         }
     }
     // Where stormwater runs: given whole, or null for none.
@@ -10777,8 +10831,13 @@ fn view_graphics(s: &mut Session, p: &Value) -> R {
     reply["surface_analysis"] = g.surface_analysis.as_ref().map_or(Value::Null, |a| crate::site::colours::told(m, a));
     reply["flow"] = json!(g.flow);
     reply["mep_hidden"] = json!(g.mep_hidden.unwrap_or_default());
+    reply["irrigation_colors"] = json!(g.irrigation_colors.map_or("system", |by| by.key()));
+    if let Some(by) = g.irrigation_colors {
+        let key = crate::irrigation::colours::colours(m, by).key;
+        reply["irrigation_key"] = key.iter().map(|(name, color)| json!({"name": name, "color": color})).collect();
+    }
     // A legend of its bands in the view lists them as they are now.
-    if g.surface_analysis != was.surface_analysis
+    if (&g.surface_analysis, g.irrigation_colors) != (&was.surface_analysis, was.irrigation_colors)
         && let Some(v) = view
     {
         crate::table::refresh_analysis_legends(s.model_mut(), v);
@@ -21400,24 +21459,24 @@ fn legend_note(s: &mut Session, p: &Value) -> R {
     let m = &s.model;
     let edit_id = p.get("id").filter(|v| !absent(Some(v))).map(|v| element_id(c, m, v)).transpose()?;
     let edited = table_edit(c, m, p)?;
-    // A legend of a view's analysis colours: its bands, each beside its colour.
-    let analysis = crate::site::colours::LEGEND;
-    match string(c, p, "kind")?.as_deref() {
+    // A legend of a view's colours: its analysis' bands, or its irrigation's zones, valves, sizes or flows, each beside its colour.
+    let (kind, category) = (string(c, p, "kind")?, string(c, p, "category")?);
+    let of_view = |k: Option<&str>| crate::table::VIEW_LEGENDS.into_iter().find(|l| k == Some(*l));
+    match kind.as_deref() {
         None => {}
-        Some(k) if k == analysis => {}
+        k if of_view(k).is_some() => {}
         Some(k) => {
             return Err(bad(
                 c,
                 format!(
-                    "`kind` is {analysis}, for a legend of a view's analysis colours; a legend of types takes `category`, not `kind` {k}"
+                    "`kind` is {}, for a legend of a view's colours; a legend of types takes `category`, not `kind` {k}",
+                    crate::table::VIEW_LEGENDS.join(" or ")
                 ),
             ));
         }
     }
-    if string(c, p, "kind")?.as_deref() == Some(analysis)
-        || string(c, p, "category")?.as_deref() == Some(analysis)
-        || (edited.as_ref().is_some_and(|t| t.category == analysis) && absent(p.get("category")))
-    {
+    let kept = edited.as_ref().map(|t| t.category.as_str()).filter(|_| absent(p.get("category")));
+    if let Some(analysis) = of_view(kind.as_deref()).or_else(|| of_view(category.as_deref())).or_else(|| of_view(kept)) {
         let mut t = match edited.clone() {
             Some(t) => t,
             None => TableAnnotation {
@@ -21433,6 +21492,7 @@ fn legend_note(s: &mut Session, p: &Value) -> R {
             }
         }
         table_apply(c, p, &mut t)?;
+        t.category = analysis.to_string();
         // The view whose bands it lists: the one it is placed in, or the one named when it goes on a sheet.
         let of = match p.get("view").filter(|v| !absent(Some(v))) {
             Some(_) => m.guid(view_param(c, m, p, true)?),
@@ -21442,7 +21502,14 @@ fn legend_note(s: &mut Session, p: &Value) -> R {
             t.view = table_view(c, m, p)?;
         }
         if !crate::table::analysis_legend(m, &mut t, of) {
-            return Err(bad(c, "the view has no analysis colours to list: set them first (`graphics {view, surface_analysis: {kind}}`)"));
+            return Err(bad(
+                c,
+                if analysis == crate::irrigation::colours::LEGEND {
+                    "the view has no irrigation colours to list: set them first (`graphics {view, irrigation_colors}`)"
+                } else {
+                    "the view has no analysis colours to list: set them first (`graphics {view, surface_analysis: {kind}}`)"
+                },
+            ));
         }
         crate::table::check(m, &t).map_err(|e| bad(c, e))?;
         let (w, h) = crate::table::size(m, &t);

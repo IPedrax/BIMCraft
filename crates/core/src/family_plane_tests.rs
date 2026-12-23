@@ -108,7 +108,7 @@ fn fingerprints() -> Vec<(String, String, u64, f64)> {
         !matches!(f.category, Planting | IrrigationSprinkler | IrrigationValve)
             && f.routing.is_none()
             && !f.is_profile()
-            && name != "Swing Joint Riser"
+            && !["Swing Joint Riser", "Irrigation Pump", "Mains Tap"].contains(&name)
     };
     for (name, f) in crate::family::library(crate::language::Language::English).into_iter().filter(|(n, f)| before(n, f)) {
         for t in f.types.keys() {

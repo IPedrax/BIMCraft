@@ -123,6 +123,32 @@ pub fn open_ends(m: &Model, carrier: Option<Carrier>, level: Option<Id>) -> Vec<
             taken[i] = bent || super::carriers::landing(m, p.at, reach).is_some();
         }
     }
+    // An irrigation valve stands level: on a slope the ends of the pipe it parts lie a little over and under its own, and are
+    // joined to it all the same (`irrigation::zones::REACH`).
+    for (i, v) in all.iter().enumerate() {
+        if taken[i] || crate::irrigation::zones::valve_kind(m, v.owner).is_none() {
+            continue;
+        }
+        let meets = |j: usize, p: &Port| {
+            let run = m.elements.get(p.owner).is_some_and(|e| e.run().is_some());
+            !taken[j] && run && p.carrier == v.carrier && super::fitting::dist(p.at, v.at) <= crate::irrigation::zones::REACH
+        };
+        if let Some(j) = all.iter().enumerate().position(|(j, p)| meets(j, p)) {
+            (taken[i], taken[j]) = (true, true);
+        }
+    }
+    // What stands over an irrigation pipe is joined to it by a swing joint, and closes the pipe's end it stands over.
+    let feet = crate::irrigation::stands::feet(m);
+    if !feet.is_empty() {
+        let near = |p: &Port| feet.values().any(|f| super::fitting::dist(*f, p.at) <= crate::irrigation::stands::BESIDE);
+        for (i, p) in all.iter().enumerate().filter(|(_, p)| p.carrier == Carrier::Pipe) {
+            taken[i] |= match m.elements.get(p.owner) {
+                Some(Element::Component(_)) => feet.contains_key(&(p.owner, p.index)),
+                Some(e) => e.category() == crate::irrigation::PIPE && !taken[i] && near(p),
+                None => false,
+            };
+        }
+    }
     let level = level.map(|l| m.guid(l));
     let on = |p: &Port| level.is_none_or(|l| p.level == l) && carrier.is_none_or(|c| p.carrier == c);
     let routed: BTreeSet<Carrier> =

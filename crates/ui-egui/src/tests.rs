@@ -4658,6 +4658,9 @@ fn the_component_tool_places_a_familys_type_that_space_turns() {
     tool(&mut h, "Component");
     assert!(h.query_by_label("Modify | Place Component").is_some());
     press(&mut h, "Type Selector");
+    // The list holds every family's types: this one lies under its fold.
+    h.get_by_label("Bed: 900 x 2000").scroll_to_me();
+    h.run();
     press(&mut h, "Bed: 900 x 2000");
     // A quarter turn before it goes down, as Revit's Space gives.
     key(&mut h, Key::Space);

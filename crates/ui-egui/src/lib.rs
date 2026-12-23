@@ -443,6 +443,8 @@ pub enum Tool {
     CurbEdges(bool),
     /// Site > Analysis Legend: the click that places a legend of the view's analysis colours.
     AnalysisLegend,
+    /// The legend of a view's irrigation colours, placed at a click.
+    IrrigationLegend,
     /// Tag the door or window clicked.
     Tag,
     /// A framing callout (Revit's beam system span tag) across a framed floor's, roof's or wall's members: the host
@@ -3411,6 +3413,7 @@ impl BimApp {
             Tool::CurbEdges(false) => Some(msg!("Add Curb to Edges")),
             Tool::CurbEdges(true) => Some(msg!("Remove Curb from Edges")),
             Tool::AnalysisLegend => Some(msg!("Analysis Legend")),
+            Tool::IrrigationLegend => Some(msg!("Colors Legend")),
             Tool::Tag => Some("Tag"),
             Tool::FramingCallout(_) => Some(msg!("Framing Callout")),
             Tool::FramingTag => Some(msg!("Framing Tag")),
@@ -10227,6 +10230,10 @@ impl BimApp {
             self.sprinkler_options(ui);
             return;
         }
+        if self.placing_valve() {
+            self.valve_options(ui);
+            return;
+        }
         // A line-based detail item is turned by its two clicks: nothing to rotate after.
         if self.placing_line_based().is_some() {
             return;
@@ -10268,8 +10275,8 @@ impl BimApp {
     /// A component placed with `params` (and its Placement Plane, for a work plane-based family placed in plan at height
     /// `z`): with Rotate after placement, it is selected and Rotate starts about its point.
     pub(crate) fn place_component(&mut self, mut params: Value, z: f64) {
-        // A sprinkler finds the ground or the floor under it itself.
-        if self.placing_sprinkler() {
+        // A sprinkler or an irrigation valve finds the ground, the floor or the pipe under it itself.
+        if self.placing_sprinkler() || self.placing_valve() {
             self.place_made(params);
             return;
         }
@@ -10336,6 +10343,12 @@ impl BimApp {
         if self.placing_sprinkler() {
             if let Some(params) = self.sprinkler_params(params) {
                 self.run("sprinkler", params);
+            }
+            return;
+        }
+        if self.placing_valve() {
+            if let Some(params) = self.valve_params(params) {
+                self.run("valve", params);
             }
             return;
         }
@@ -10871,7 +10884,7 @@ impl BimApp {
             Tool::CurbEdges(true) => msg!("Remove Curb from Edges: click an edge to take the curb along it away. Esc ends."),
             Tool::Grade(_, None) => msg!("Click where the grade starts."),
             Tool::Grade(_, Some(_)) => msg!("Click where it ends: the ground between is made one straight grade. Esc cancels."),
-            Tool::AnalysisLegend => msg!("Click where the legend's top left goes."),
+            Tool::AnalysisLegend | Tool::IrrigationLegend => msg!("Click where the legend's top left goes."),
             Tool::Tag => msg!("Click an element to tag it with its type, a door's or window's with its mark, or with the field in Label."),
             Tool::FramingCallout(None) => msg!("Click a framed floor, roof or wall where the callout starts. Esc cancels."),
             Tool::FramingCallout(Some(_)) => {

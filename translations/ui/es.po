@@ -40049,6 +40049,161 @@ msgstr "Alcance"
 msgid "Where its arc starts, in degrees counter-clockwise from east; the arc goes on counter-clockwise"
 msgstr "Dónde empieza el arco, en grados en sentido antihorario desde el este; el arco sigue en sentido antihorario"
 
+#: crates/ui-egui/src/site/irrigation.rs:227
+msgid "As Its Pipe"
+msgstr "Como su tubo"
+
+#: crates/core/src/irrigation/starters.rs:119
+msgid "Backflow Preventer"
+msgstr "Válvula antirretorno"
+
+#: crates/ui-egui/src/site/irrigation.rs:151
+msgid "By Flow"
+msgstr "Por caudal"
+
+#: crates/ui-egui/src/site/irrigation.rs:150
+msgid "By Size"
+msgstr "Por diámetro"
+
+#: crates/ui-egui/src/site/irrigation.rs:147
+msgid "By System"
+msgstr "Por sistema"
+
+#: crates/ui-egui/src/site/irrigation.rs:149
+msgid "By Valve"
+msgstr "Por válvula"
+
+#: crates/ui-egui/src/site/irrigation.rs:148
+msgid "By Zone"
+msgstr "Por sector"
+
+#: crates/core/src/commands.rs:2107
+msgid "Check Irrigation"
+msgstr "Comprobar riego"
+
+#: crates/ui-egui/src/site/irrigation.rs:159
+msgid "Color the irrigation first"
+msgstr "Coloree primero el riego"
+
+#: crates/ui-egui/src/lib.rs:2996
+#: crates/ui-egui/src/site/irrigation.rs:160
+msgid "Colors Legend"
+msgstr "Leyenda de colores"
+
+#: crates/ui-egui/src/site/irrigation.rs:271
+msgid "Depth: `{}` is not a length"
+msgstr "Profundidad: `{}` no es una longitud"
+
+#: crates/ui-egui/src/site/irrigation.rs:247
+msgid "How deep its pipe lies. On a pipe, the pipe's own depth is taken"
+msgstr ""
+
+#: crates/core/src/codes.rs:744
+msgid "How fast water may run in irrigation pipes."
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:142
+msgid "Irrigation Colors"
+msgstr "Colores del riego"
+
+#: crates/ui-egui/src/site/irrigation.rs:138
+msgid "Irrigation Colors: draws this view's pipes, sprinklers and valves in a color for each zone, valve, size or step of flow, and places the legend that says which is which"
+msgstr ""
+
+#: crates/core/src/codes.rs:743
+msgid "Irrigation Limits"
+msgstr "Límites del riego"
+
+#: crates/core/src/irrigation/starters.rs:146
+msgid "Irrigation Pump"
+msgstr "Bomba de riego"
+
+#: crates/core/src/commands.rs:2094
+#: crates/ui-egui/src/site/irrigation.rs:121
+msgid "Irrigation Valve"
+msgstr "Válvula de riego"
+
+#: crates/ui-egui/src/site/irrigation.rs:119
+msgid "Irrigation Valve (VI): click an irrigation pipe to put a valve in it, or the ground for a valve box or a quick coupler. A zone valve's zone is what its water reaches; name it on the Options Bar"
+msgstr ""
+
+#: crates/core/src/irrigation/starters.rs:146
+msgid "Mains Tap"
+msgstr "Toma de red"
+
+#: crates/core/src/irrigation/colours.rs:163
+#: crates/core/src/irrigation/starters.rs:118
+msgid "Master Valve"
+msgstr "Válvula maestra"
+
+#: crates/core/src/irrigation/colours.rs:105
+msgid "No flow"
+msgstr "Sin caudal"
+
+#: crates/core/src/irrigation/colours.rs:104
+msgid "No size"
+msgstr "Sin diámetro"
+
+#: crates/core/src/irrigation/colours.rs:103
+msgid "No valve"
+msgstr "Sin válvula"
+
+#: crates/core/src/irrigation/colours.rs:102
+msgid "No zone"
+msgstr "Sin sector"
+
+#: crates/core/src/irrigation/starters.rs:121
+msgid "Quick Coupler"
+msgstr "Boca de acople rápido"
+
+#: crates/core/src/commands.rs:2119
+msgid "Size Irrigation Pipes"
+msgstr "Dimensionar tubos de riego"
+
+#: crates/ui-egui/src/site/irrigation.rs:209
+msgid "The project has no irrigation valve family: load one first."
+msgstr ""
+
+#: crates/core/src/irrigation/colours.rs:47
+msgid "Valve"
+msgstr "Válvula"
+
+#: crates/core/src/irrigation/starters.rs:120
+msgid "Valve Box"
+msgstr "Arqueta de válvulas"
+
+#: crates/ui-egui/src/site/irrigation.rs:222
+msgid "Valve:"
+msgstr "Válvula:"
+
+#: crates/ui-egui/src/site/irrigation.rs:99
+msgid "Water Source"
+msgstr "Fuente de agua"
+
+#: crates/ui-egui/src/site/irrigation.rs:97
+msgid "Water Source: a pump or a mains tap that feeds the irrigation, placed with the Component tool. Its Available Flow and Available Pressure, in Properties, are what the zones are checked against"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:241
+msgid "What the zone it feeds is called. Blank names it by the valve"
+msgstr ""
+
+#: crates/core/src/irrigation/colours.rs:46
+msgid "Zone"
+msgstr "Sector"
+
+#: crates/core/src/irrigation/starters.rs:117
+msgid "Zone Valve"
+msgstr "Válvula de sector"
+
+#: crates/ui-egui/src/site/irrigation.rs:238
+msgid "Zone:"
+msgstr "Sector:"
+
+#: crates/ui-egui/src/site/irrigation.rs:87
+msgid "Zones"
+msgstr "Sectores"
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 pulg (19,05 mm) margen de encuadernación"

@@ -2,7 +2,7 @@
 
 Irrigation, on a tab of its own beside Site, built on [routing](routing.md): pipes laid under the ground, drip lines that give water along
 their length, sprinklers and valves. Its plan, in four steps, is I-1 to I-4: this page grows with each. What is here
-is I-1, the categories and the pipes, and I-2, the sprinklers.
+is I-1, the categories and the pipes, I-2, the sprinklers, and I-3, the sources, the valves and the zones.
 
 ## The categories
 
@@ -19,7 +19,7 @@ is I-1, the categories and the pipes, and I-2, the sprinklers.
 - **Irrigation Valve** (`irrigationvalve`, `family::Category::IrrigationValve`): kinds `zone_valve` (ISOLATING),
   `master_valve` (SAFETYCUTOFF), `valve_box` (USERDEFINED), `quick_coupler` (DRAWOFFCOCK) and `backflow` (DOUBLECHECK),
   written as `IfcValve` of the object type `IrrigationValve`, so it reads back apart from a pipe accessory. A network goes
-  through one, as through a pipe accessory (`Category::fitting_of`). Its families, valve boxes and zones come in I-3.
+  through one, as through a pipe accessory (`Category::fitting_of`). Its families, valve boxes and zones: [Valves and zones](#sources-valves-and-zones).
 
 The command is `irrigation_pipe` (shortcut IP), as `pipe` lays pipes: a chain of points, a type, a size, a system.
 
@@ -159,6 +159,50 @@ A head's throw is drawn to scale round its symbol in the subcategory **Throw** (
 wets in **Coverage** (`irrigationcoverage`), hidden unless a view shows it. All heads' hatches lie on one lattice, so where two
 overlap they darken.
 
+## Sources, valves and zones
+
+What water goes where is worked out on the pipes' graph and never stored (`irrigation/zones.rs`, `Model::irrigation()`, kept
+until the elements, types, codes or families change).
+
+- **A source** is a component with a pipe connector whose flow is `out`, of the irrigation or the cold water domain
+  (`zones::is_source`): the starter **Irrigation Pump** (`IfcPump`) and **Mains Tap**, or a family of the project's. What it
+  gives is its instance parameters `Available Flow` (L/min) and `Available Pressure` (kPa); 0 is not said, and what needs it
+  isn't checked.
+- **The valves** (`starters::valves`), DN 20 to 63: **Zone Valve**, **Master Valve**, **Backflow Preventer**, with an inlet and an outlet;
+  **Valve Box**, whose `Valves` is how many it holds; **Quick Coupler**. Each stands on the ground with its connectors `Pipe Depth`
+  straight under it, so on a slope it stays on its pipe.
+- **`valve {at, kind?, zone?, size?, depth?, angle?, reversed?}`** (VI) places one. On an irrigation pipe, one that water goes through
+  parts it: the pipe's own part ends at its inlet and a second begins at its outlet, it takes the pipe's size and depth, and it
+  faces the way its source sends the water, or the way the pipe was drawn; `reversed` turns it round. A run a command parts drags
+  nothing it was joined to (`solve::follow_moved`).
+- **What stands over a pipe is joined to it** by a swing joint (`irrigation/stands.rs`): a head, a quick coupler, a valve box or a
+  source whose connector is within 50 mm of the pipe's wall in plan and 1.5 m in height. The graph and Show Disconnects take it as
+  standing at its foot on the pipe, the nearest one's. Nothing is stored and no pipe is parted, so a head stays joined while the
+  ground moves and is not when it is moved off. The joint itself is neither drawn nor counted yet.
+- **A zone** is what is fed through a zone valve, up to the next; its name is the valve's `Zone`, else `Zone` and the valve's
+  id. A master valve's are the zone valves after it. Zone valves standing in a valve box, with no pipe at their inlets, take their water from
+  the box's inlet, its manifold. Water is walked from every source at once, each place by its shortest way, and through a valve from
+  inlet to outlet alone; what no source reaches is walked from its valves, so a zone drawn before its source has its heads.
+- **What a pipe carries** (`element_json`'s `sprinklers`, `flow_l_min`, `zone`): in a zone, all the heads and drip lines after it.
+  Before the valves, the greatest zone's after it, since zones water one at a time.
+
+**`irrigation_check`** (`irrigation/check.rs`) gives each zone's heads, drip line, flow and what its source gives, `max_sprinklers` (how
+many of its heads, at their mean flow, the source can run at once), its fastest pipe and its worst head's pressure. Its faults: `over_source_flow`,
+`no_source`, `empty_zone`, `mixed_heads` (sprays and rotors in one zone water at different rates), `low_pressure`, `too_fast`,
+`unconnected`, `no_valve`, `master_feeds_sprinklers`, `zones_joined`, `backwards`, `box_full`. Pressure falls by Hazen-Williams with
+the segment's C and bore, and by the height climbed; what valves and fittings lose is not counted, and the reply says so.
+
+**`irrigation_size {ids?, zone?, max_velocity?, apply?}`** gives each pipe the smallest size of its type that carries its flow within
+the code's limit (`irrigation_limits`, 1.5 m/s: 5 ft/s in PVC, Texas A&M AgriLife); `apply` sets them and the fittings follow.
+
+### In colours
+
+`graphics {view, irrigation_colors: zone|valve|size|flow|system}` (`irrigation/colours.rs`) draws a view's pipes, their fittings, its
+heads and its valves in a colour for each zone, for each valve they are after, for each size, or for each of five steps of flow, in 2D
+and 3D. It lies under the view's Visibility/Graphics, filters and overrides, over the systems' colours. A pipe with none is grey.
+`legend {view, at, kind: irrigation_colors}` lists them; it changes with the view's setting, and `refresh_table` lists the zones again
+after an edit.
+
 ## The desktop
 
 The Irrigation tab holds **Irrigation Pipe** (IP; `site/irrigation.rs`). Its Options Bar adds **Follow Ground** (on by
@@ -173,6 +217,10 @@ the type, **Radius** (blank: the type's greatest), **Arc** (blank: the full circ
 quarter turn. In a plan it stands on what is under the click, in the 3D view on the face clicked. **Show Coverage** hatches what
 the heads water in the view on screen.
 
+The **Zones** panel: **Water Source**, a list of the pumps and taps, placed with the Component tool; **Irrigation Valve** (VI), the
+Component tool placing a valve through `valve`, its Options Bar the family, **Size** (As Its Pipe unless one is picked), **Zone** and
+**Depth**; and **Irrigation Colors**, what the view on screen is coloured by, and its **Colors Legend**, placed by a click.
+
 Properties lists **Depth Below Ground** (blank: at its offsets, which freezes it), and a drip line's rate and flow. An
 irrigation pipe has no slope arrow.
 
@@ -182,6 +230,5 @@ fittings, plan, scene, boxes) to the same made whole; `ui-egui/src/tests/irrigat
 ## Not yet
 
 - Grips on a sprinkler's arc, and a legend of the irrigation symbols.
-- I-3: sources (a pump's or a mains tap's connector), zone and master valves, valve boxes, zones, each line's count of
-  sprinklers and its flow, the checks, sizing, colour coding.
+- The swing joints under heads, drawn and counted; what valves and fittings lose of the pressure.
 - I-4: the sprinkler, valve and zone schedules, run times from the plants' water need, the Check dialog.
