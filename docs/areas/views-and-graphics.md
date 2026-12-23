@@ -330,7 +330,10 @@ rename): Revit's font, size (its capitals' height on paper, mm), bold, italic, u
 negative tightening, `LETTER_SPACING_RANGE`, 0 unless set and left out of the file at 0), colour, and a border
 `border_offset` mm on paper round its text in pen `border_pen`, from whose side nearer its end a leader starts: straight from
 there, in two segments (a shoulder level with the note, its lettering's height long, then to the point), or as an arc bowing from
-that shoulder's corner (`LeaderKind`, the note's `leader_kind`; straight unless told). A project starts
+that shoulder's corner (`LeaderKind`, the note's `leader_kind`; straight unless told). The type's `leader_arrowhead` ends it, from
+the list spot coordinates and tag types share (`spots::Arrowhead`: `filled`, `filled_wide`, `empty`, `dot`, `empty_dot`, `none`),
+`arrowhead_size` mm on paper long; unless told, `filled_wide` and 2 mm, the arrow notes had before they could choose, which the
+file leaves out. A project starts
 with 2.5mm, 3.5mm and 5mm in Arial; `text_type` makes, renames and deletes them, and lists what uses each type (`usage`: notes and annotation-family labels that fall back to it, `text::text_type_usage`). Deleting a type in use is refused with the note ids or family and symbol named, and a rename follows notes and fallback labels of annotation families; a family's own type of the same name is left alone. A type's font is a name:
 any font the system has, or one we carry (IBM Plex Sans, IBM Plex Mono, BIMCraft Lettering: `font.rs`'s single-stroke
 lettering, capitals and lower case). `text/system.rs` lists the system's fonts once (`system::index`): it looks through the folders Linux, Windows

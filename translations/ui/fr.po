@@ -40702,6 +40702,10 @@ msgstr ""
 msgid "Straighten Leader"
 msgstr ""
 
+#: crates/ui-egui/src/spots.rs:93
+msgid "Arrow Filled Wide"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "Marge de reliure de 0,75 po (19,05 mm)"

@@ -38888,6 +38888,10 @@ msgstr ""
 msgid "Straighten Leader"
 msgstr ""
 
+#: crates/ui-egui/src/spots.rs:93
+msgid "Arrow Filled Wide"
+msgstr "Стрілка заповнена широка"
+
 #: crates/ui-egui/src/notes.rs:614
 #~ msgid "Border Line Weight"
 #~ msgstr "Вага межі"
