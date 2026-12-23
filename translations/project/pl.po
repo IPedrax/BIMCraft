@@ -66,7 +66,7 @@ msgstr "Wanna"
 msgid "Beam"
 msgstr "Belka"
 
-#: crates/core/src/tag_types.rs:844
+#: crates/core/src/tag_types.rs:843
 msgid "Beam Tag"
 msgstr ""
 
@@ -123,7 +123,7 @@ msgstr "Oprawa sufitowa"
 msgid "Ceiling Plan"
 msgstr "Rzut sufitów"
 
-#: crates/core/src/tag_types.rs:840
+#: crates/core/src/tag_types.rs:839
 msgid "Ceiling Tag"
 msgstr ""
 
@@ -181,7 +181,7 @@ msgstr ""
 msgid "Comparative"
 msgstr "Porównawcze"
 
-#: crates/core/src/tag_types.rs:842
+#: crates/core/src/tag_types.rs:841
 msgid "Component Tag"
 msgstr ""
 
@@ -328,7 +328,7 @@ msgstr "System dystrybucyjny"
 msgid "Door Schedule"
 msgstr "Zestawienie drzwi"
 
-#: crates/core/src/tag_types.rs:835
+#: crates/core/src/tag_types.rs:834
 msgid "Door Tag"
 msgstr ""
 
@@ -429,7 +429,7 @@ msgstr "Wpust podłogowy"
 msgid "Floor Schedule"
 msgstr "Zestawienie podłóg"
 
-#: crates/core/src/tag_types.rs:839
+#: crates/core/src/tag_types.rs:838
 msgid "Floor Tag"
 msgstr ""
 
@@ -812,7 +812,7 @@ msgstr ""
 msgid "New Construction"
 msgstr "Nowy obiekt"
 
-#: crates/core/src/schedule.rs:3076
+#: crates/core/src/schedule.rs:3081
 msgid "No"
 msgstr "Nie"
 
@@ -1041,7 +1041,7 @@ msgstr "Rola"
 msgid "Roller"
 msgstr "Roleta"
 
-#: crates/core/src/tag_types.rs:841
+#: crates/core/src/tag_types.rs:840
 msgid "Roof Tag"
 msgstr ""
 
@@ -1061,11 +1061,11 @@ msgstr "Pomieszczenie"
 msgid "Room Name"
 msgstr "Nazwa pomieszczenia"
 
-#: crates/core/src/tag_types.rs:849
+#: crates/core/src/tag_types.rs:848
 msgid "Room Name and Area"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:849
+#: crates/core/src/tag_types.rs:848
 msgid "Room Name, Number and Area"
 msgstr ""
 
@@ -1077,7 +1077,7 @@ msgstr "Numer pomieszczenia"
 msgid "Room Schedule"
 msgstr "Zestawienie pomieszczeń"
 
-#: crates/core/src/tag_types.rs:837
+#: crates/core/src/tag_types.rs:836
 msgid "Room Tag"
 msgstr ""
 
@@ -1288,7 +1288,7 @@ msgstr "Podsumowanie stali"
 msgid "Stock Length"
 msgstr "Długość handlowa"
 
-#: crates/core/src/tag_types.rs:843
+#: crates/core/src/tag_types.rs:842
 msgid "Structural Column Tag"
 msgstr ""
 
@@ -1455,7 +1455,7 @@ msgstr ""
 msgid "Wall Sweep Properties"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:838
+#: crates/core/src/tag_types.rs:837
 msgid "Wall Tag"
 msgstr ""
 
@@ -1516,7 +1516,7 @@ msgstr "Szerokość"
 msgid "Window Schedule"
 msgstr "Zestawienie okien"
 
-#: crates/core/src/tag_types.rs:836
+#: crates/core/src/tag_types.rs:835
 msgid "Window Tag"
 msgstr ""
 
@@ -1532,7 +1532,7 @@ msgstr "Blat roboczy"
 msgid "Years to Maturity"
 msgstr ""
 
-#: crates/core/src/schedule.rs:3076
+#: crates/core/src/schedule.rs:3081
 msgid "Yes"
 msgstr "Tak"
 

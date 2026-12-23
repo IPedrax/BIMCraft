@@ -121,18 +121,23 @@ fn parts_rows(ui: &mut Ui, parts: &mut Vec<LabelPart>, fields: &[String], texts:
         let n = (k + 1).to_string();
         if lines && starts {
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new(t("Line in")).color(crate::style::pal().muted));
+                ui.label(egui::RichText::new(t("Text Type")).color(crate::style::pal().muted));
                 let as_tag = t("Tag's Text Type");
-                let c = ComboBox::from_id_salt(("tag-type-line", k))
-                    .selected_text(p.text_type.as_deref().unwrap_or(as_tag))
-                    .width(LINE_WIDTH)
-                    .truncate()
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut p.text_type, None, as_tag);
-                        for (name, said) in texts {
-                            ui.selectable_value(&mut p.text_type, Some(name.clone()), said);
-                        }
-                    });
+                // As wide for a long name as for the others.
+                let c = ui.scope(|ui| {
+                    ui.set_max_width(LINE_WIDTH);
+                    ComboBox::from_id_salt(("tag-type-line", k))
+                        .selected_text(p.text_type.as_deref().unwrap_or(as_tag))
+                        .width(LINE_WIDTH)
+                        .truncate()
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut p.text_type, None, as_tag);
+                            for (name, said) in texts {
+                                ui.selectable_value(&mut p.text_type, Some(name.clone()), said);
+                            }
+                        })
+                });
+                let c = c.inner;
                 c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, format!("{} {n}", t("Line's Text Type"))));
             });
         }
