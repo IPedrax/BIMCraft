@@ -473,9 +473,9 @@ impl Model {
     /// Why revision `g` is on sheet `sheet`: of a cloud it shows, ticked for it, issued with it.
     pub fn why_on_sheet(&self, g: Guid, sheet: Guid) -> Why {
         Why {
-            cloud: self
-                .clouds_drawn()
-                .any(|(_, l)| l.revision == Some(RevisionRef::Of(g)) && self.sheets_of_cloud_in(l, &self.on_sheet(sheet)).contains(&sheet)),
+            cloud: self.clouds_drawn().any(|(id, l)| {
+                l.revision == Some(RevisionRef::Of(g)) && self.sheets_of_cloud_in(id, l, &self.on_sheet(sheet)).contains(&sheet)
+            }),
             ticked: self.sheet(sheet).is_some_and(|s| s.revisions.contains(&g)),
             issued: self.revision(g).is_some_and(|(_, r)| r.issued_sheets.contains(&sheet)),
         }
@@ -553,17 +553,20 @@ impl Model {
         l.cloud.is_none() || of.is_none_or(|(_, r)| r.show == Show::CloudAndTag)
     }
 
-    /// The sheets that show cloud `l`: its own, or those its view is on, where their crop leaves any of it.
-    pub fn sheets_of_cloud(&self, l: &DetailLine) -> BTreeSet<Guid> {
-        self.sheets_of_cloud_in(l, &self.rare("viewport"))
+    /// The sheets that show cloud `id`, `l`: its own, or those its view is on, where their crop leaves any of it and it isn't
+    /// hidden there by itself. Hidden with its category, or by its revision's Show, it still counts, as in Revit.
+    pub fn sheets_of_cloud(&self, id: Id, l: &DetailLine) -> BTreeSet<Guid> {
+        self.sheets_of_cloud_in(id, l, &self.rare("viewport"))
     }
 
     /// [`Model::sheets_of_cloud`], of those of `viewports` alone, and the sheet it is drawn on.
-    fn sheets_of_cloud_in(&self, l: &DetailLine, viewports: &[Id]) -> BTreeSet<Guid> {
+    fn sheets_of_cloud_in(&self, id: Id, l: &DetailLine, viewports: &[Id]) -> BTreeSet<Guid> {
         if matches!(self.elements.get(l.view), Some(Element::Sheet(_))) {
             return BTreeSet::from([l.view]);
         }
         let e = Element::DetailLine(l.clone());
+        let cloud = self.guid(id);
+        let hidden = |view: Guid| crate::graphics::graphics_of(self, view).and_then(|g| g.elements.get(&cloud)).is_some_and(|o| o.hidden);
         let pts = l.curve.points();
         let first = [P2(f64::INFINITY, f64::INFINITY), P2(f64::NEG_INFINITY, f64::NEG_INFINITY)];
         let [lo, hi] = pts.iter().fold(first, |[a, b], p| [P2(a.0.min(p.0), a.1.min(p.1)), P2(b.0.max(p.0), b.1.max(p.1))]);
@@ -573,7 +576,7 @@ impl Model {
                 Some(Element::Viewport(v)) => Some(v),
                 _ => None,
             })
-            .filter(|v| self.annotation_in(&e, v.view, l.ceiling))
+            .filter(|v| self.annotation_in(&e, v.view, l.ceiling) && !hidden(v.view))
             .filter(|v| {
                 crate::render::crop_region(self, v.view).is_none_or(|[a, b]| {
                     let (x, y) = ([a.0.min(b.0), a.0.max(b.0)], [a.1.min(b.1), a.1.max(b.1)]);
@@ -592,8 +595,8 @@ impl Model {
                 out.insert(self.guid(id));
             }
         }
-        for (_, l) in self.clouds_drawn().filter(|(_, l)| l.revision == Some(RevisionRef::Of(g))) {
-            out.extend(self.sheets_of_cloud(l));
+        for (id, l) in self.clouds_drawn().filter(|(_, l)| l.revision == Some(RevisionRef::Of(g))) {
+            out.extend(self.sheets_of_cloud(id, l));
         }
         out
     }
@@ -604,10 +607,10 @@ impl Model {
         let at = self.guid(sheet);
         let mut on: BTreeSet<Guid> = self.sheet(at).map(|s| s.revisions.clone()).unwrap_or_default();
         let viewports = self.on_sheet(at);
-        for (_, l) in self.clouds_drawn() {
+        for (id, l) in self.clouds_drawn() {
             if let Some(g) = l.revision.as_ref().and_then(RevisionRef::guid)
                 && !on.contains(&g)
-                && self.sheets_of_cloud_in(l, &viewports).contains(&at)
+                && self.sheets_of_cloud_in(id, l, &viewports).contains(&at)
             {
                 on.insert(g);
             }
@@ -618,7 +621,7 @@ impl Model {
     /// The clouds of revision `g` drawn, those sheet `on` shows where it is given: what its row of a schedule picks.
     pub fn clouds_of(&self, g: Guid, on: Option<Guid>) -> Vec<Id> {
         self.clouds_drawn()
-            .filter(|(_, l)| l.revision == Some(RevisionRef::Of(g)) && on.is_none_or(|s| self.sheets_of_cloud(l).contains(&s)))
+            .filter(|(id, l)| l.revision == Some(RevisionRef::Of(g)) && on.is_none_or(|s| self.sheets_of_cloud(*id, l).contains(&s)))
             .map(|(id, _)| id)
             .collect()
     }

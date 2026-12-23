@@ -1,8 +1,9 @@
 # Revisions
 
 What was issued, in order, and the clouds round what changed. Code: `crates/core/src/revisions.rs` (the model's part),
-`commands/revisions.rs` (the commands), `crates/ui-egui/src/revisions.rs` (the window). Tests: `revision_tests.rs` and
-the window's `tests/revisions.rs`.
+`commands/revisions.rs` (the commands), `crates/ui-egui/src/revisions.rs` (the window),
+`revisions/on_sheet.rs` (Revisions on Sheet). Tests: `revision_tests.rs`, `revision_table_tests.rs` and the window's
+`tests/revisions.rs`.
 
 ## The list
 
@@ -40,7 +41,8 @@ those of sheets that say a revision, are never the kept ones (`schedule::table_k
 ## Sheets
 
 `Model::revisions_on(sheet)` is what a title block and a revision table show: the revisions of the clouds the sheet shows (its
-own and its views', where the crop leaves any of them, hidden or not), those ticked for it by hand (`revision` `add_to`), and
+own and its views', where the crop leaves any of them; one hidden there by itself doesn't count, one hidden with its category or by its
+revision's `show` does), those ticked for it by hand (`revision` `add_to`), and
 those it was issued with, which stay after Issued is cleared until `remove_from` takes them off (`Model::why_on_sheet` says which
 of the three it is). Title blocks have Current Revision, its Date, its Description, Issued To and Issued By; a sheet's
 Properties show the same, read only, and a sheet list has them as fields.
@@ -67,11 +69,13 @@ Two, both the revisions of the sheet they are on (`revision_table_tests.rs`):
   (`Schedule::by_sheet`), and `schedule::table_on` lists that sheet's; opened, it lists the project's. A row's elements are
   its clouds.
 - A **title block's table** (`family/revision_table.rs`): a symbol, `revisions`, of a title block family, so nobody places it
-  sheet by sheet. Its corner never moves: it grows up from its bottom left, the latest on top, or down from its top left. Its
-  columns, widths, row and text heights are numbers or formulas of the family's parameters; a description too long for its
-  column takes more lines and its row grows; past its most rows it shows the latest, and
-  the drawing's notes say so. A word wider than its column runs over the rule. The rows come with the title block's
-  values (`title_block::values_on`), and the Family Editor, where there are none, draws two samples. Annotate > Detail >
+  sheet by sheet. Its corner never moves: it grows up from its bottom left or down from its top left, the latest farthest from
+  the headings, or next to them with `descending` (Sort by Sequence). Its
+  columns, widths, row and text heights are numbers or formulas of the family's parameters; a column may be `hidden`, kept and
+  not drawn; a description too long for its column takes more lines and its row grows. Its height is Variable, up to `rows`
+  revisions, or User Defined (`tall`, which a grip on its far edge drags): the latest that fit. Where some are left out
+  the drawing's notes say so. `rotation` turns it by quarters about its corner; Modify > Rotate does too. A word wider than its column runs over the rule. The rows come with the title block's
+  values (`title_block::values_on`), and the Family Editor, where there are none, draws two samples. Create > Detail >
   Revision Table places one (`editor/revision_table.rs`).
 
 ## Issued
@@ -95,6 +99,13 @@ it the command refuses). One issued among them, or one with a cloud in a group t
 **Numbering…** lists the project's sequences, each with its type (Numeric, Alphanumeric, Letters), a sample and how many
 revisions use it: New, Edit, Duplicate (`revision_numbering` with `duplicate`) and Delete, for one not in use. A sequence keeps
 the type it was made with.
+
+## Different from Revit on purpose
+
+- Merging fills the kept row's blank cells from the row that goes; Revit drops its words.
+- A project may have no revisions; Revit keeps one at the least.
+- A number can be typed for a row, and Letters go on past Z (AA, AB).
+- A sequence of values that runs out is an error that says to add to it.
 
 ## Not done yet
 

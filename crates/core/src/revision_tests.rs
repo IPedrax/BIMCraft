@@ -603,3 +603,21 @@ fn a_cloud_has_a_mark_and_comments_and_a_schedule() {
     refused(&mut s, "detail_line", json!({"view": level, "start": [0, 0], "end": [1000, 0], "mark": "x"}));
     refused(&mut s, "modify", json!({"id": one, "comments": "two\nlines"}));
 }
+
+#[test]
+fn a_cloud_hidden_by_itself_leaves_the_sheet_and_one_hidden_with_its_category_stays() {
+    let (mut s, level) = sheets();
+    let [a, b] = ["a", "b"].map(|d| revision(&mut s, d));
+    let one = cloud(&mut s, json!(level), 0.0, 0.0, json!({"revision": a}));
+    let two = cloud(&mut s, json!(level), 3000.0, 0.0, json!({"revision": b}));
+    run(&mut s, "graphics", json!({"view": level, "hide_elements": [one]}));
+    assert_eq!(on(&mut s, "A1"), ["b"], "Hide in View > Elements");
+    assert_eq!(field(&s, "A1", "REVISION"), "2");
+    run(&mut s, "graphics", json!({"view": level, "show_elements": [one], "hide": ["revisioncloud"]}));
+    assert_eq!(on(&mut s, "A1"), ["a", "b"], "Hide in View > Category keeps the record");
+    // Issued with a sheet, a revision stays on it whatever is done to its clouds.
+    run(&mut s, "revision", json!({"id": b, "issued": true}));
+    run(&mut s, "graphics", json!({"view": level, "hide_elements": [two]}));
+    assert_eq!(on(&mut s, "A1"), ["a", "b"]);
+    assert!(refused(&mut s, "modify", json!({"id": one, "revision": b})).contains("issued"), "it takes no more clouds");
+}
