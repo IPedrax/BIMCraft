@@ -3699,8 +3699,8 @@ pub static ALL: &[Command] = &[
          Up a gable the profile is held square to the slope (`vertical` is measured square to it too), the two boards meet at \
          the peak on the line that halves their angle, and `rake_cut` cuts their lower ends: vertical (the default) and \
          perpendicular (square to the slope) run on past the roof's corner to the face of the eave's fascia there and cover its \
-         end; horizontal stops level with the roof's corner, `rake_cut_offset` mm over it (within 3000), so that the board \
-         lands on another roof's level cornice. A rake never mitres with an eave. The numbers follow the footprint when \
+         end; horizontal stops level, on the top of another roof under the board's foot (a pediment's low roof across the gable; \
+         `lands_on` in the reply) or else at the height of the roof's corner, `rake_cut_offset` mm over either (within 3000). A rake never mitres with an eave. The numbers follow the footprint when \
          a command changes it. Its origin sits on the roof's outer edge at the underside of its build-up (`at: top`, at its \
          top: Revit's two edges of an eave), moved `horizontal` mm out from the edge and `vertical` mm up (each within 3000); \
          the profile's +x points out from the roof and +y up, so a cornice drawn under its origin hangs under the deck. \
@@ -30359,11 +30359,12 @@ fn fascia_rake_cut(c: &str, p: &Value, was: crate::fascia::RakeCut) -> Result<cr
 /// What a fascia's command answers: its edges and length, and a note where its horizontal cut can't be made.
 fn fascia_reply(m: &Model, id: Id, n: usize, edges: &[usize]) -> Value {
     let mut out = json!({"roof": id, "fascia": n, "edges": edges, "length": crate::fascia::length(m, id, n)});
-    if crate::fascia::rake::too_flat(m, id, n) {
-        out["note"] = json!(format!(
-            "a gable under {}° is too flat for a horizontal cut: its boards end in a vertical one",
-            crate::fascia::rake::MIN_LEVEL_CUT
-        ));
+    let (notes, on) = crate::fascia::rake::told(m, id, n);
+    if !notes.is_empty() {
+        out["note"] = json!(notes.join("; "));
+    }
+    if !on.is_empty() {
+        out["lands_on"] = json!(on);
     }
     out
 }

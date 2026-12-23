@@ -251,8 +251,12 @@ its depth and `vertical` is measured square to it. At the peak, and at any other
 their angle (`peak_plane`): plumb where the pitches are equal. `rake_cut` cuts the lower ends (`lower_end`), one setting for
 the fascia: `vertical` (the default) and `perpendicular` run on past the roof's corner to the face of the fascia on the eave
 there (`eave_reach`, the largest x of its placed profile; nothing is stored, so it follows) and cover its end; `horizontal`
-stops on a level plane at the height of the line at the corner, moved up by `rake_cut_offset`, and covers nothing. So a
-pediment is two roofs: the gable's, its rakes cut horizontal, and a small one across its foot with the same fascia on its eave.
+stops on a level plane and covers nothing. So a pediment is two roofs: the gable's, its rakes cut horizontal, and a small
+one across its foot with the same fascia on its eave. The plane is that small roof's top at the corner (`landing`: another roof
+over the corner, its top within the board's depth of the corner's height; `lands_on` in the reply), else the height of the line
+at the corner, moved up by `rake_cut_offset` over either; it is found as the board is built, and a scene brought up to date
+makes such boards again when a roof changes. A stretch the plane is at or over the top of isn't built and is counted in the
+`note` (`held_under`).
 Under 3° a horizontal cut is made plumb, with a `note`. A shed's high side takes a level run, whose ends the boards up the
 sides cover. A rake never mitres with an eave, `Fascia::same` leaves the cut out, and `length` counts a rake from cut to cut
 along the slope. In the desktop a gable's edge lights up both its slopes and one click places both boards; a fascia with a rake
