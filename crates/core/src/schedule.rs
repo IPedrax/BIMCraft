@@ -2825,10 +2825,11 @@ fn finer(x: f64) -> f64 {
     if r.is_finite() { r } else { x }
 }
 
-/// What a row's value of a field holding `kind` sorts, groups and compares with its group's by: an area to 0.01 m² and a volume
-/// to 0.001 m³, so what two alike elements differ by past that doesn't part them.
+/// What a row's value of a field holding `kind` sorts, groups and compares with its group's by: a length to 0.1 mm, an area to 0.01 m²
+/// and a volume to 0.001 m³, so what two alike elements differ by past that doesn't part them.
 fn alike(kind: Option<Kind>, v: &Value) -> Value {
     let places = match kind {
+        Some(Kind::Length) => 1e1,
         Some(Kind::Area) => 1e2,
         Some(Kind::Volume) => 1e3,
         _ => return v.clone(),

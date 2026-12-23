@@ -769,7 +769,7 @@ msgstr "Баланс виїмки й насипу"
 msgid "New Construction"
 msgstr "Нове будівництво"
 
-#: crates/core/src/schedule.rs:3507
+#: crates/core/src/schedule.rs:3508
 msgid "No"
 msgstr "Ні"
 
@@ -1453,7 +1453,7 @@ msgstr "Стільниця"
 msgid "Years to Maturity"
 msgstr "Років до зрілості"
 
-#: crates/core/src/schedule.rs:3507
+#: crates/core/src/schedule.rs:3508
 msgid "Yes"
 msgstr "Так"
 
