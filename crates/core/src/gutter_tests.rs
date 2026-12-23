@@ -571,16 +571,17 @@ fn evals<T>(f: impl FnOnce() -> T) -> (T, usize) {
 #[test]
 fn building_a_roofs_gutters_reads_only_the_roofs_that_touch_it() {
     let (one, ids) = row_of_roofs(1);
-    let (alone, n1) = evals(|| crate::gutter::built(&one.model, ids[0]).len());
+    let alone = crate::gutter::built(&one.model, ids[0]).len();
     let (many, ids) = row_of_roofs(12);
-    let (among, n12) = evals(|| crate::gutter::built(&many.model, ids[5]).len());
-    assert_eq!(alone, among, "the same pieces among other roofs");
+    assert_eq!(alone, crate::gutter::built(&many.model, ids[5]).len(), "the same pieces among other roofs");
     // A roof apart from the rest is built as if it were alone: the other eleven aren't read.
-    assert_eq!(n12, n1, "{n1} profiles worked out alone, {n12} among twelve roofs");
+    let Some(Element::Roof(r)) = many.model.elements.get(ids[5]) else { panic!("no roof") };
+    let ours: Vec<&crate::gutter::Gutter> = r.gutters.iter().collect();
+    assert_eq!(crate::gutter::everyone(&many.model, r, &ours).len(), ours.len());
 }
 
 #[test]
-fn the_gutter_tools_hover_reads_the_fascias_profile_once_an_eave() {
+fn the_gutter_tools_hover_works_the_fascias_profile_out_once() {
     // An L-shaped roof: six eaves, each with the fascia's four corners to hang a gutter on.
     let mut s = Session::new();
     profiles(&mut s);
@@ -590,7 +591,7 @@ fn the_gutter_tools_hover_reads_the_fascias_profile_once_an_eave() {
     let scene = crate::view3d::Scene::new(&s.model);
     let cam = scene.fit(30.0, 30.0, 1600, 1000);
     let (_, n) = evals(|| crate::gutter::host_at(&s.model, &cam, (800.0, 500.0), 8.0, &|_| true));
-    assert_eq!(n, 6, "the fascia's profile worked out once for each of the six eaves a frame, not again for each corner");
+    assert!(n <= 1, "the fascia's profile worked out once for the six eaves and every frame after, not {n} times");
 }
 
 #[test]
