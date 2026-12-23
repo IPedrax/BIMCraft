@@ -3597,7 +3597,7 @@ pub static ALL: &[Command] = &[
         "move",
         ui_msg!("Move"),
         &["MV"],
-        "{ids: [id,…], by: [dx, dy] | [dx, dy, dz], view?, end?: start|end} A `dz` raises what moves (lowers it, below none): \
+        "{ids: [id,…], by: [dx, dy] | [dx, dy, dz], view?, end?: start|end|eye|target} A `dz` raises what moves (lowers it, below none): \
          its offset from its level takes the rise, a door's or a window's sill, a level's elevation (a level moves only up or \
          down, and what stands on it with it); what has no height of its own (annotation, grids) moves in plan only. With a \
          section/elevation `view`, `by` is [along, up]: moves \
@@ -3606,7 +3606,9 @@ pub static ALL: &[Command] = &[
          its own to rise by). Other model kinds and `end` are refused in this mode. \
          Without `view`, moves elements in plan; walls joined to a moved wall stretch to stay \
          joined, and doors and windows slide along their walls. With `end`, only that end of one wall, one run or one grid \
-         moves (a grid's other end stays, and it keeps some length). One \
+         moves (a grid's other end stays, and it keeps some length). One camera takes `end` as `eye` or `target`: it moves \
+         only that point in plan (its height and the other point stay), without resetting the view's projection or its oblique \
+         or axonometric angles. One \
          section or elevation takes `end` as the part its grips in plan move: `line` (the line it starts at, the way it \
          looks), `start` or `end` (an end along the line, while it is cropped), `far` (its far clip, changing `depth`) and, \
          an elevation, `mark` (its mark alone, anywhere: past its reference it turns round and its line comes over)",
@@ -30742,10 +30744,34 @@ fn move_elements(s: &mut Session, p: &Value) -> R {
                 view_line(s.model_mut(), *one, moved, shift);
                 return Ok(json!({"moved": ids, "end": name}));
             }
+            // One point of one camera, keeping its height, the other point and every projection field.
+            if matches!(name.as_str(), "eye" | "target") {
+                let [one] = ids.as_slice() else {
+                    return Err(bad(c, "`end` eye or target moves one camera: give `ids` one 3D view"));
+                };
+                let Some(Element::View3D(v)) = s.model.elements.get(*one) else {
+                    return Err(bad(c, "`end` eye or target moves one camera: give `ids` one 3D view"));
+                };
+                let Some(mut cam) = v.camera else {
+                    return Err(bad(c, format!("view3d {one} has no camera to move; set one with camera first")));
+                };
+                refuse_pinned(c, &s.model, &ids, "move")?;
+                let at = if name == "eye" { &mut cam.eye } else { &mut cam.target };
+                at[0] += by.0;
+                at[1] += by.1;
+                if let Some(Element::View3D(v)) = s.model_mut().elements.get_mut(*one) {
+                    v.camera = Some(cam);
+                }
+                return Ok(json!({"moved": ids, "end": name}));
+            }
             match name.as_str() {
                 "start" => Some(true),
                 "end" => Some(false),
-                other => return Err(bad(c, format!("`end` is `start` or `end`, not `{other}`"))),
+                other => {
+                    let camera = matches!(ids.as_slice(), [one] if matches!(s.model.elements.get(*one), Some(Element::View3D(_))));
+                    let expected = if camera { "`end` is `eye` or `target`" } else { "`end` is `start` or `end`" };
+                    return Err(bad(c, format!("{expected}, not `{other}`")));
+                }
             }
         }
     };
