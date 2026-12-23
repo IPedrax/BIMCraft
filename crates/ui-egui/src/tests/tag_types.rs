@@ -659,3 +659,23 @@ schedule {"name": "Windows", "category": "windows", "fields": ["Unit Size", "Cou
     assert!(s.by_unit);
     assert_eq!(bimcraft_core::schedule::table(m, s).unwrap().rows, [vec![json!("(2) 900 x 1500"), json!(1.0)]]);
 }
+
+#[test]
+fn tags_of_two_kinds_share_a_multi_category_type_by_the_type_selector() {
+    let mut h = app(WALL);
+    h.state_mut().run(
+        "tag_type",
+        json!({"name": "Any", "of": "multicategory", "parts": [{"parameter": "Mark"}, {"parameter": "Comments", "break": true}]}),
+    );
+    let wall = ids(&h, "wall")[0];
+    h.state_mut().run("tag", json!({"ids": [wall]}));
+    let tags = ids(&h, "tag");
+    let (door, wall_tag) = (tags[0], *tags.last().unwrap());
+    h.state_mut().selection = vec![door, wall_tag];
+    h.run();
+    press(&mut h, "Type Selector");
+    assert!(h.query_by_label("Door Tag").is_none(), "a type of one kind alone");
+    h.get_by_label("Any").click();
+    h.run();
+    assert_eq!([door, wall_tag].map(|t| type_of(&h, t)), [Some("Any".to_string()), Some("Any".to_string())], "{}", h.state().status.text);
+}
