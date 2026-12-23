@@ -2453,7 +2453,7 @@ msgstr ""
 msgid "Area Measured At"
 msgstr "Площа, виміряна в"
 
-#: crates/core/src/commands/areas.rs:621
+#: crates/core/src/commands/areas.rs:626
 #: crates/core/src/commands.rs:1746
 #: crates/ui-egui/src/areas.rs:185
 #: crates/ui-egui/src/areas.rs:710
@@ -2481,7 +2481,7 @@ msgstr ""
 msgid "Area Sets"
 msgstr ""
 
-#: crates/core/src/commands/areas.rs:662
+#: crates/core/src/commands/areas.rs:667
 #: crates/ui-egui/src/areas.rs:168
 msgid "Area Summary"
 msgstr ""

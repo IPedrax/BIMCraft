@@ -30,7 +30,7 @@ msgstr ""
 msgid "Area"
 msgstr "Plocha"
 
-#: crates/core/src/commands/areas.rs:621
+#: crates/core/src/commands/areas.rs:626
 msgid "Area Plan"
 msgstr "Plán ploch"
 
@@ -38,7 +38,7 @@ msgstr "Plán ploch"
 msgid "Area Set"
 msgstr "Sada ploch"
 
-#: crates/core/src/commands/areas.rs:662
+#: crates/core/src/commands/areas.rs:667
 msgid "Area Summary"
 msgstr "Přehled ploch"
 

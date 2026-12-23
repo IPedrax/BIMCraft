@@ -238,7 +238,8 @@ pub(crate) fn carried_drawn(m: &Model, before: &Model) -> Vec<Along> {
             for (id, l) in members {
                 let unchanged = matches!(m.elements.get(id), Some(Element::AreaLine(now)) if now == l);
                 let curve = l.curve.map(|q| geom::micron(went.at(q)));
-                if l.picked.is_none() && unchanged && !same_line(&curve, &l.curve) {
+                // One that lands on itself, as on the line a house is mirrored about, went with the rest all the same.
+                if l.picked.is_none() && unchanged {
                     out.push(Along { id, curve, went });
                 }
             }

@@ -194,9 +194,14 @@ pub(crate) fn follow(s: &mut Session, before: &Model, mut v: Value) -> Value {
     }
     // First, so that no side of a porch that went with its house is run on to meet it.
     let drawn = areas::carried_drawn(&s.model, before);
+    let mut went: Vec<Value> = Vec::new();
     for d in &drawn {
+        if matches!(s.model.elements.get(d.id), Some(Element::AreaLine(l)) if areas::same_line(&l.curve, &d.curve)) {
+            continue;
+        }
         if let Some(Element::AreaLine(l)) = s.model_mut().elements.get_mut(d.id) {
             l.curve = d.curve.clone();
+            went.push(json!(d.id));
         }
     }
     for again in all {
@@ -224,7 +229,7 @@ pub(crate) fn follow(s: &mut Session, before: &Model, mut v: Value) -> Value {
         }
     }
     if let Some(o) = v.as_object_mut() {
-        add(o, "area_lines", &drawn.iter().map(|d| json!(d.id)).collect::<Vec<_>>());
+        add(o, "area_lines", &went);
         add(o, "areas", &names.iter().map(|(id, ..)| json!(id)).collect::<Vec<_>>());
         // A joint of one round may be gone with the next.
         if let Some(list) = o.get_mut("area_lines").and_then(Value::as_array_mut) {
