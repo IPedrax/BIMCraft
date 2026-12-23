@@ -524,7 +524,7 @@ impl TagType {
     }
 
     /// Half the width and height of a tag of it that says `words`, its shape's, mm on paper.
-    fn size(&self, m: &Model, words: &Words) -> P2 {
+    pub(crate) fn size(&self, m: &Model, words: &Words) -> P2 {
         let (w, h, out) = Self::half(words, &self.layout(m, words));
         match self.shape {
             TagShape::None | TagShape::Box => P2(w, h),
@@ -705,7 +705,9 @@ impl Model {
         if let Some(run) = long {
             sides.sort_by(|a, b| at(*a, ty.gap).length().total_cmp(&at(*b, ty.gap).length()));
             let two = [at(sides[0], ty.gap), at(sides[1], ty.gap)];
-            slid = [0.25, -0.25, 0.375, -0.375].into_iter().flat_map(|f| two.map(|p| p + run * f)).collect();
+            // Never so far that its words pass the wall's end and read as the next one's.
+            let room = 0.5 - self.tag_along(t, ty, &words, run.unit()) / run.length();
+            slid = [0.25_f64, -0.25, 0.375, -0.375].into_iter().filter(|f| f.abs() <= room).flat_map(|f| two.map(|p| p + run * f)).collect();
         }
         let (across, ends) = sides.split_at(if long.is_some() { 2 } else { sides.len() });
         let far = [1.0, 2.0].into_iter().flat_map(|n| sides.map(|p| at(p, ty.gap + n * step)));
@@ -718,6 +720,14 @@ impl Model {
             }
         }
         spots
+    }
+
+    /// How far tag `t`'s words `words` reach either way from their middle along `way`, mm in the model.
+    fn tag_along(&self, t: &Tag, ty: &TagType, words: &Words, way: P2) -> f64 {
+        let Some((view, scale, _)) = self.tag_surroundings(t) else { return 0.0 };
+        let half = ty.size(self, words) * scale;
+        let right = heading(crate::render::tag_turn(self, t, view) - view);
+        half.0 * way.dot(right).abs() + half.1 * way.dot(right.perp()).abs()
     }
 
     /// The straight wall or run tag `t` names, from end to end in plan, where it is longer than the tag's words are wide by enough to
