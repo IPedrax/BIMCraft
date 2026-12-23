@@ -3611,6 +3611,7 @@ fn hostile_params_never_panic_or_break_the_model() {
         ("area_set", json!({"name": "Rentable", "rename": "Gross Building", "sheet": true})),
         ("area_set", json!({"name": "Rentable", "face": "core", "delete": "yes"})),
         ("area_plan", json!({"level": 1e300, "set": 5, "name": ""})),
+        ("area_check", json!({"level": 1e300, "set": "None"})),
         ("schedule", json!({"template": "area_summary", "set": "None", "grand_total": 5})),
     ]);
     // A beam armed after everything else, so that no id the payloads name moves, and the steel list's and cut plan's payloads.

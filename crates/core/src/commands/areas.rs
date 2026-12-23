@@ -87,26 +87,23 @@ pub(super) fn area_line(s: &mut Session, p: &Value) -> R {
             }
             let side = point_opt(c, p, "side")?;
             let flip = flag(c, p, "flip")?;
+            let look = areas::WallLines::new(m, level, &set);
             let taken = match walls {
                 Value::String(w) if w.trim().eq_ignore_ascii_case("exterior") => {
                     if side.is_some() || flip {
                         return Err(bad(c, "exterior walls face out of the building: `side` and `flip` are for walls named by id"));
                     }
-                    areas::exterior(m, level, face, offset).map_err(|e| bad(c, e))?
+                    look.outside(m, face, offset).map_err(|e| bad(c, e))?
                 }
                 Value::Array(_) => {
                     let ids = ids_param(c, m, &json!({"ids": walls}))?;
-                    // A wall on the building's outline faces out of it, whichever way round it was drawn.
-                    let facing = areas::facing(m, level);
                     let mut taken = Vec::new();
                     for id in ids {
-                        let w = m.wall(id).ok_or_else(|| bad(c, format!("element {id} isn't a wall")))?;
-                        let left = match side {
-                            Some(q) => Axis::of(w).project(q).1 >= walls::centre(m, w),
-                            None => facing.get(&id).copied().unwrap_or(true),
-                        };
-                        let face = if left != flip { face } else { face.flipped() };
-                        let line = areas::from_wall(m, id, face, offset).ok_or_else(|| bad(c, format!("wall {id} has no face there")))?;
+                        if m.wall(id).is_none() {
+                            return Err(bad(c, format!("element {id} isn't a wall")));
+                        }
+                        let side = areas::Side { toward: side, flip };
+                        let line = look.taken(m, id, face, offset, side).ok_or_else(|| bad(c, format!("wall {id} has no face there")))?;
                         taken.push(line);
                     }
                     taken
@@ -130,12 +127,75 @@ pub(super) fn area_line(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, "`points` are all at one place, so there is no line to draw"));
     }
     let exterior = p.get("walls").is_some_and(Value::is_string);
+    lay(s, level, &set, made, exterior, warnings)
+}
+
+/// `flip` of area lines: each on its wall's other face, the lines it met run on or back to meet it.
+pub(super) fn flip(s: &mut Session, ids: &[Id]) -> R {
+    refuse_pinned("flip", &s.model, ids, "flip")?;
+    let mut groups: BTreeMap<(Guid, String), Vec<Taken>> = BTreeMap::new();
+    for &id in ids {
+        let Some(Element::AreaLine(l)) = s.model.elements.get(id).cloned() else { continue };
+        let to = areas::flipped(&s.model, id, &l).map_err(|e| bad("flip", e))?;
+        // The line there is that face's now, still where it was: taking the face brings it over, and its joints with it.
+        let was = AreaLine { picked: to.picked, ..l.clone() };
+        groups.entry((l.level, l.set)).or_default().push(to);
+        s.model_mut().elements.insert(id, Element::AreaLine(was));
+    }
+    let mut out = json!({"flipped": ids});
+    for ((level, set), made) in groups {
+        let Value::Object(told) = lay(s, level, &set, made, false, Vec::new())? else { continue };
+        for (k, v) in told {
+            match (out.get_mut(&k).and_then(Value::as_array_mut), v) {
+                (Some(there), Value::Array(more)) => there.extend(more),
+                (_, v) => out[k.as_str()] = v,
+            }
+        }
+    }
+    Ok(out)
+}
+
+pub(super) fn area_check(s: &mut Session, p: &Value) -> R {
+    let c = "area_check";
+    only(c, p, &["level", "set"])?;
+    let m = &s.model;
+    let (level, set) = level_and_set(c, m, p)?;
+    let set = or_default(c, m, set)?;
+    let look = areas::Look::new(m, level, &set);
+    let empty: Vec<Value> = look
+        .empty()
+        .iter()
+        .map(|l| json!({"point": l.inside, "area_m2": l.region.area().round() / 1e6, "shown": areas::shown(m, l.region.area())}))
+        .collect();
+    Ok(json!({
+        "level": m.elements.id(level),
+        "set": set,
+        "open": look.open(),
+        "gaps": look.gaps(),
+        "shared": look.shared(),
+        "empty": empty,
+        "off_walls": look.off_walls(),
+        "out_of_date": look.out_of_date(),
+    }))
+}
+
+/// Lays `made` among the lines of `set` on `level`, and says what came of it: `area_line`'s reply.
+fn lay(s: &mut Session, level: Guid, set: &str, made: Vec<Taken>, exterior: bool, mut warnings: Vec<String>) -> R {
     let mut done = Drawn::default();
-    draw(s, level, &set, made, exterior, &mut done)?;
+    draw(s, level, set, made, exterior, &mut done)?;
     // An inside wall's line that met one that has moved goes after it, as far as its wall does.
     let first = done.before.clone();
     let there = done.there;
-    let short = areas::left_short(&s.model, level, &set, &first);
+    // One that now runs past the line it met is cut back to it; its loop is closed either way.
+    for (id, curve) in areas::overshot(&s.model, level, set, &first, &done.gone) {
+        if let Some(Element::AreaLine(l)) = s.model_mut().elements.get_mut(id) {
+            let was = std::mem::replace(&mut l.curve, curve);
+            if !done.ids.contains(&id) {
+                done.before.entry(id).or_insert(was);
+            }
+        }
+    }
+    let short = areas::left_short(&s.model, level, set, &first);
     if !short.is_empty() {
         let again = |id: &Id| match s.model.elements.get(*id) {
             Some(Element::AreaLine(AreaLine { picked: Some(p), .. })) => {
@@ -144,8 +204,8 @@ pub(super) fn area_line(s: &mut Session, p: &Value) -> R {
             _ => None,
         };
         let made: Vec<Taken> = short.iter().filter_map(again).collect();
-        draw(s, level, &set, made, false, &mut done)?;
-        let short = areas::left_short(&s.model, level, &set, &first);
+        draw(s, level, set, made, false, &mut done)?;
+        let short = areas::left_short(&s.model, level, set, &first);
         if !short.is_empty() {
             let shown = short.iter().take(10).map(Id::to_string).collect::<Vec<_>>().join(", ");
             warnings.push(format!("area line(s) {shown} no longer reach the line they met, so the loops they closed are open there"));
@@ -183,6 +243,8 @@ struct Drawn {
     extended: Vec<Id>,
     /// Lines and joints the new ones took the place of.
     removed: Vec<Id>,
+    /// Where those lay.
+    gone: Vec<crate::curves::Curve>,
     /// Where each line there already was, of those that are brought to their walls.
     before: BTreeMap<Id, crate::curves::Curve>,
     /// How many were there already, in place.
@@ -198,6 +260,10 @@ fn draw(s: &mut Session, level: Guid, set: &str, made: Vec<Taken>, exterior: boo
         return Err(bad(c, format!("`{set}` would have over {} area lines on this level", areas::MAX_LINES)));
     }
     if !retaken.gone.is_empty() {
+        done.gone.extend(retaken.gone.iter().filter_map(|id| match s.model.elements.get(*id) {
+            Some(Element::AreaLine(l)) => Some(l.curve.clone()),
+            _ => None,
+        }));
         delete_ids(s, &retaken.gone)?;
         // One this very command made is no line that was there.
         done.removed.extend(retaken.gone.iter().filter(|id| !done.ids.contains(id)));
@@ -274,7 +340,7 @@ pub(super) fn area(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, format!("area type `{type_name}` is of area set `{of}`, not `{}`", set.unwrap_or_default())));
     }
     set = m.area_types.get(&type_name).map(|t| t.set.clone());
-    let area = Area { level, name, type_name, point, comments: string(c, p, "comments")?.unwrap_or_default() };
+    let area = Area { level, name, type_name, point, label: None, comments: string(c, p, "comments")?.unwrap_or_default() };
     let id = s.model_mut().insert(Element::Area(area));
     let m = &s.model;
     let mut out = told(m, id);

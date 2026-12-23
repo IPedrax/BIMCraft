@@ -421,6 +421,9 @@ const TOOL_COMMANDS: &[&str] = &[
     "railing",
     "room",
     "room_separator",
+    "area_plan",
+    "area_line",
+    "area",
     "level",
     "grid",
     "column",
@@ -807,6 +810,7 @@ fn command_category(id: &str, menu: Option<&str>) -> Category {
         | "crop"
         | "duplicate_view"
         | "area_plan"
+        | "area_check"
         | "scale"
         | "detail"
         | "visual_style"
@@ -910,6 +914,9 @@ pub const ACTIONS: &[&str] = &[
     "Railing",
     "Room",
     msg!("Room Separator"),
+    "Area Plan",
+    "Area Line",
+    "Area",
     "Column",
     "Structural Column",
     "Beam",
@@ -2928,6 +2935,9 @@ impl BimApp {
             "Component" => self.set_tool(Tool::Component),
             "Room" => self.set_tool(Tool::Room),
             "Room Separator" => self.set_tool(Tool::RoomSeparator(None)),
+            "Area Plan" => self.open_area_plan(crate::areas::After::Nothing),
+            "Area Line" => self.area_line_tool(),
+            "Area" => self.area_tool(),
             "Level" => self.set_tool(Tool::Level),
             "Grid" => self.set_tool(Tool::Grid(None)),
             "Column" => self.set_tool(Tool::Column),

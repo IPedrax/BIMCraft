@@ -425,6 +425,14 @@ impl BimApp {
 
     /// The Detail Line tool's Options Bar: the line style it draws in.
     pub(crate) fn line_style_options(&mut self, ui: &mut Ui) {
+        // An area line has no style: its look is its category's.
+        if self.drawing.area {
+            if self.shape().chains() {
+                ui.checkbox(&mut self.line_chain, t("Chain"));
+            }
+            self.shape_options(ui);
+            return;
+        }
         let m = &self.session.model;
         if !m.line_styles.contains_key(&self.line_style) {
             self.line_style = bimcraft_core::lines::default_style(&m.line_styles, m.language).cloned().unwrap_or_default();

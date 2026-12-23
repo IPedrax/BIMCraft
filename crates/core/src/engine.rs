@@ -1100,6 +1100,8 @@ impl Session {
                     })
                     .and_then(|()| crate::cowork::leased(self, &before))
                     .map(|()| crate::paint::say_dropped(crate::curtain::warn_of_lost(v, &lost), dropped))
+                    // An area whose wall this moved keeps the number it had: said, never left to be found.
+                    .map(|v| if cmd.undoable { crate::areas::warn_of_left(v, &self.model, &before) } else { v })
             });
         match result {
             Err(e) => {

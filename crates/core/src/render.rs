@@ -6640,13 +6640,13 @@ pub(crate) fn plan_raw(
             Element::AreaLine(l) if l.level == level && area_set == Some(l.set.as_str()) => {
                 d.line(&l.curve.points(), BY_CATEGORY, INK, false);
             }
-            Element::Area(a) if measured.contains_key(&id) && inside(a.point) => {
+            Element::Area(a) if measured.contains_key(&id) && inside(a.label.unwrap_or(a.point)) => {
                 let covers = match measured.get(&id) {
                     Some(Ok(mm2)) => crate::areas::shown(m, *mm2),
                     Some(Err(crate::model::Unbound::Shared(_))) => m.language.word(msg!("REDUNDANT")).to_string(),
                     _ => crate::areas::open_word(m),
                 };
-                let (x, y) = d.view.px(a.point);
+                let (x, y) = d.view.px(a.label.unwrap_or(a.point));
                 let from = d.prims.len();
                 d.text(&a.name, (x, y - 9.0), 13.0, INK);
                 d.text(&covers, (x, y + 9.0), 12.0, INK);
