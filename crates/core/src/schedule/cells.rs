@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use bimcraft_i18n::msg;
+use bimcraft_i18n::ui_msg;
 use serde_json::{Map, Value, json};
 
 use super::{From, Kind, MULTI, field_value_with, own};
@@ -42,12 +42,12 @@ enum Kept {
     FamilyType(String, String),
 }
 
-const WORKED_OUT: &str = msg!("Worked out from the model: it changes with what it is worked out from");
-const FORMULA: &str = msg!("Worked out by a formula");
-const ON_TYPE: &str = msg!("Set by the layers or the section of its type: edit the type");
-const DICTIONARY: &str = msg!("A read-only parameter: only its source sets it");
-const NONE_HERE: &str = msg!("This element has no such field");
-const BY_LEVEL: &str = msg!("Its height is up to a level: change its top constraint");
+const WORKED_OUT: &str = ui_msg!("Worked out from the model: it changes with what it is worked out from");
+const FORMULA: &str = ui_msg!("Worked out by a formula");
+const ON_TYPE: &str = ui_msg!("Set by the layers or the section of its type: edit the type");
+const DICTIONARY: &str = ui_msg!("A read-only parameter: only its source sets it");
+const NONE_HERE: &str = ui_msg!("This element has no such field");
+const BY_LEVEL: &str = ui_msg!("Its height is up to a level: change its top constraint");
 
 /// Where field `name` of element `e` is kept, or why it can't be written.
 fn kept(m: &Model, e: &Element, name: &str) -> Result<Kept, &'static str> {

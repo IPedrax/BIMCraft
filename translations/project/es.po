@@ -3,10 +3,6 @@
 msgid ""
 msgstr "Project-Id-Version: BIMCraft\nLanguage: es\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\n"
 
-#: crates/core/src/schedule/cells.rs:48
-msgid "A read-only parameter: only its source sets it"
-msgstr ""
-
 #: crates/core/src/sheet.rs:1781
 msgid "AS INDICATED"
 msgstr ""
@@ -577,10 +573,6 @@ msgstr "Interno"
 msgid "Invasive In"
 msgstr ""
 
-#: crates/core/src/schedule/cells.rs:50
-msgid "Its height is up to a level: change its top constraint"
-msgstr ""
-
 #: crates/core/src/schedule.rs:1497
 #: crates/core/src/schedule.rs:1516
 msgid "Key"
@@ -1033,10 +1025,6 @@ msgstr ""
 msgid "Sectional"
 msgstr ""
 
-#: crates/core/src/schedule/cells.rs:47
-msgid "Set by the layers or the section of its type: edit the type"
-msgstr ""
-
 #: crates/core/src/schedule.rs:1234
 msgid "Shape"
 msgstr "Forma"
@@ -1239,10 +1227,6 @@ msgstr "Espesor"
 msgid "Thin Lines"
 msgstr "Líneas finas"
 
-#: crates/core/src/schedule/cells.rs:49
-msgid "This element has no such field"
-msgstr ""
-
 #: crates/core/src/fixtures.rs:370
 msgid "Three-Phase Outlet"
 msgstr "Tomacorriente trifásico"
@@ -1426,14 +1410,6 @@ msgstr "Tabla de ventanas"
 msgid "Wood"
 msgstr ""
 
-#: crates/core/src/schedule/cells.rs:46
-msgid "Worked out by a formula"
-msgstr ""
-
-#: crates/core/src/schedule/cells.rs:45
-msgid "Worked out from the model: it changes with what it is worked out from"
-msgstr ""
-
 #: crates/core/src/family.rs:4541
 msgid "Worktop"
 msgstr "Encimera"
@@ -1471,3 +1447,21 @@ msgstr "espacial"
 #: crates/core/src/sheet.rs:618
 #~ msgid "SCALE AS INDICATED"
 #~ msgstr "ESCALA SEGÚN SE INDICA"
+#: crates/core/src/schedule/cells.rs:48
+#~ msgid "A read-only parameter: only its source sets it"
+#~ msgstr ""
+#: crates/core/src/schedule/cells.rs:50
+#~ msgid "Its height is up to a level: change its top constraint"
+#~ msgstr ""
+#: crates/core/src/schedule/cells.rs:47
+#~ msgid "Set by the layers or the section of its type: edit the type"
+#~ msgstr ""
+#: crates/core/src/schedule/cells.rs:49
+#~ msgid "This element has no such field"
+#~ msgstr ""
+#: crates/core/src/schedule/cells.rs:46
+#~ msgid "Worked out by a formula"
+#~ msgstr ""
+#: crates/core/src/schedule/cells.rs:45
+#~ msgid "Worked out from the model: it changes with what it is worked out from"
+#~ msgstr ""
