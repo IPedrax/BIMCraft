@@ -15,6 +15,10 @@ use crate::geom::{self, P2};
 use crate::ids::Changed;
 use crate::model::{Element, Face, Id, Line, MAX_COORD, Model, Reference, TOL, Wall};
 
+/// How square to a view a plane must be to have its pattern laid there, as the cosine of the angle between: what it draws its lines past
+/// (`render::surfaces`).
+const FACING: f64 = 0.17;
+
 /// A side of a wall.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -67,9 +71,9 @@ pub struct SidePatterns {
 }
 
 impl SidePattern {
-    /// This, starting at `at` across and up `side` ([`lies`]) and turned `angle` degrees.
-    pub(super) fn at(self, side: Side, at: P2, angle: f64) -> SidePattern {
-        SidePattern { start: Start(Some(side.way() * at.0 + 0.0), Some(at.1)), angle: super::lock::half_turn(angle), ..self }
+    /// This, starting at `at` across and up ([`lies`]), measured along `way` ([`Side::way`]), and turned `angle` degrees.
+    pub(super) fn at(self, way: f64, at: P2, angle: f64) -> SidePattern {
+        SidePattern { start: Start(Some(way * at.0 + 0.0), Some(at.1)), angle: super::lock::half_turn(angle), ..self }
     }
 }
 
@@ -194,34 +198,91 @@ pub fn seen(m: &Model, view: Id, id: Id) -> Result<(Side, f64), String> {
     }
     let plane = DrawingPlane::of(m, view).filter(|p| p.up[2] == 1.0).ok_or("`view` is a section or an elevation")?;
     let across = (w.end - w.start).unit().dot(P2(plane.right[0], plane.right[1]));
-    if across.abs() < 0.17 {
+    if across.abs() < FACING {
         return Err(format!("wall {id} runs nearly away from this view, which shows none of its pattern"));
     }
     // The exterior is to a wall's left: whoever stands there sees it run to the left.
     Ok((if across < 0.0 { Side::Exterior } else { Side::Interior }, across))
 }
 
-/// What `view` shows as points of the side of wall `id` that it sees: across it to the right, as the view goes, from the wall's start
-/// end, and up from the wall's base. And back.
-struct Shown {
+/// What a view shows of the plane a pattern lies in, a wall's side or a roof's slope: points of that plane, across it to the right of
+/// whoever looks at it and up it, as the view's own points. And back.
+#[derive(Clone, Copy)]
+pub(super) struct Shown {
     from: P2,
-    /// How far across the view a mm across the side goes.
-    by: f64,
+    /// Where a mm across the plane goes in the view, and a mm up it.
+    x: P2,
+    y: P2,
 }
 
 impl Shown {
+    /// Of the plane through `at`, `x` across it and `y` up it, as `view` shows it: none where it faces away from the view or runs nearly
+    /// along where that looks, its lines too close together to read.
+    pub(super) fn on(view: DrawingPlane, at: [f64; 3], x: [f64; 3], y: [f64; 3]) -> Option<Shown> {
+        let way = |v: [f64; 3]| {
+            let on = |axis: [f64; 3]| (0..3).map(|i| axis[i] * v[i]).sum::<f64>();
+            P2(on(view.right), on(view.up))
+        };
+        let shown = Shown { from: view.project(at), x: way(x), y: way(y) };
+        // As the plane's own axes are square and a mm long, this is the cosine of how far it is turned from the view.
+        (shown.from.is_finite() && shown.x.cross(shown.y) >= FACING).then_some(shown)
+    }
+
     fn of(m: &Model, view: Id, id: Id) -> Result<(Side, Shown), String> {
         let (side, across) = seen(m, view, id)?;
         let (Some(w), Some(plane)) = (m.wall(id), DrawingPlane::of(m, view)) else { return Err(format!("no wall {id}")) };
-        Ok((side, Shown { from: plane.project([w.start.0, w.start.1, m.own_base(w)]), by: across.abs() }))
+        let from = plane.project([w.start.0, w.start.1, m.own_base(w)]);
+        Ok((side, Shown { from, x: P2(across.abs(), 0.0), y: P2(0.0, 1.0) }))
     }
 
-    fn on_side(&self, p: P2) -> P2 {
-        P2((p.0 - self.from.0) / self.by, p.1 - self.from.1)
+    /// How far across the plane and up it `v` of the view goes.
+    fn over(&self, v: P2) -> P2 {
+        let k = 1.0 / self.x.cross(self.y);
+        P2(v.cross(self.y) * k, self.x.cross(v) * k)
+    }
+
+    pub(super) fn on_side(&self, p: P2) -> P2 {
+        self.over(p - self.from)
     }
 
     fn in_view(&self, p: P2) -> P2 {
-        P2(p.0 * self.by + self.from.0, p.1 + self.from.1)
+        self.from + self.x * p.0 + self.y * p.1
+    }
+
+    /// How the pattern that starts at `lies` as `was` says lies once its line `line` lies on the line `to`, both in the view's terms: the
+    /// whole pattern turned the short way where they don't run the same way, then moved across. A line level on the plane moves the
+    /// pattern up or down alone, and one straight up it along, so the other joints stay in line with the next one's. `way` says which way
+    /// its start is measured along ([`Side::way`]).
+    pub(super) fn aligned(&self, was: SidePattern, lies: P2, way: f64, line: Line, to: Line) -> SidePattern {
+        let (line, to) = ((self.on_side(line.0), self.on_side(line.1)), (self.on_side(to.0), self.on_side(to.1)));
+        let (at, turn) = super::lock::onto(lies, line, to);
+        if turn != 0.0 {
+            return was.at(way, at, was.angle + turn);
+        }
+        let runs = |x: f64, y: f64| geom::parallel(line.0, line.1, P2(0.0, 0.0), P2(x, y));
+        let now = was.at(way, at, was.angle);
+        let start = Start(if runs(1.0, 0.0) { was.start.0 } else { now.start.0 }, if runs(0.0, 1.0) { was.start.1 } else { now.start.1 });
+        SidePattern { start, ..now }
+    }
+
+    /// The same turned `by` degrees counter-clockwise about the view's point `about`, as the view shows it: seen askew, a turn on the
+    /// plane is another.
+    pub(super) fn turned(&self, was: SidePattern, lies: P2, way: f64, about: P2, by: f64) -> SidePattern {
+        let by = by.to_radians();
+        let at = micron(self.on_side(super::lock::turned_about(self.in_view(lies), about, by)));
+        let (sin, cos) = was.angle.to_radians().sin_cos();
+        let runs = self.over(super::lock::turned_about(self.x * cos + self.y * sin, P2(0.0, 0.0), by));
+        was.at(way, at, runs.1.atan2(runs.0).to_degrees())
+    }
+
+    /// The same moved `by` mm in the view. Moved along or up the plane alone, it says nothing of the other way, as [`Shown::aligned`]
+    /// doesn't.
+    pub(super) fn moved(&self, was: SidePattern, lies: P2, way: f64, by: P2) -> SidePattern {
+        let by = self.over(by);
+        let now = was.at(way, micron(lies + by), was.angle);
+        let start =
+            Start(if by.0.abs() < 1e-6 { was.start.0 } else { now.start.0 }, if by.1.abs() < 1e-6 { was.start.1 } else { now.start.1 });
+        SidePattern { start, ..now }
     }
 }
 
@@ -276,7 +337,9 @@ pub fn reference_at(m: &Model, view: Id, hovered: Option<Id>, at: P2, near: f64)
     };
     let slope = || {
         let roofs = m.lookup().other().filter(|id| matches!(m.elements.get(*id), Some(Element::Roof(_)))).collect::<Vec<_>>();
-        nearest(roofs.into_iter().flat_map(|id| slopes(m, view, id)).collect())
+        // Each slope is its top's line, then its underside's, which the roof hides where another of its slopes is in front.
+        let seen = |id: Id| slopes(m, view, id).into_iter().step_by(if super::slope::at(m, Some(view), id, at).is_some() { 2 } else { 1 });
+        nearest(roofs.into_iter().flat_map(seen).collect())
             .filter(|(r, _)| m.elements.id(r.id).is_some_and(|id| crate::graphics::Look::of(m, view).shows(id)))
     };
     nearest(lines.collect()).or_else(slope)
@@ -293,26 +356,15 @@ pub fn align(m: &Model, view: Id, id: Id, line: Line, to: Line) -> Result<(Side,
     if ![line.0, line.1, to.0, to.1].iter().all(|p| p.is_finite()) || line.0.dist(line.1) < TOL || to.0.dist(to.1) < TOL {
         return Err("a line of no length, or no number, can't be lined up".into());
     }
-    let (line, to) = ((shown.on_side(line.0), shown.on_side(line.1)), (shown.on_side(to.0), shown.on_side(to.1)));
     let Some(w) = m.wall(id) else { return Err(format!("no wall {id}")) };
-    let was = w.surface_patterns.of(side);
-    let (at, turn) = super::lock::onto(lies(m, w, side), line, to);
-    if turn != 0.0 {
-        return Ok((side, was.at(side, at, was.angle + turn)));
-    }
-    let runs = |x: f64, y: f64| geom::parallel(line.0, line.1, P2(0.0, 0.0), P2(x, y));
-    let now = was.at(side, at, was.angle);
-    let start = Start(if runs(1.0, 0.0) { was.start.0 } else { now.start.0 }, if runs(0.0, 1.0) { was.start.1 } else { now.start.1 });
-    Ok((side, SidePattern { start, ..now }))
+    Ok((side, shown.aligned(w.surface_patterns.of(side), lies(m, w, side), side.way(), line, to)))
 }
 
 /// The pattern `view` shows of wall `id`, turned `by` degrees counter-clockwise about the view's point `about`.
 pub fn turned(m: &Model, view: Id, id: Id, about: P2, by: f64) -> Result<(Side, SidePattern), String> {
     let (side, shown) = Shown::of(m, view, id)?;
     let Some(w) = m.wall(id) else { return Err(format!("no wall {id}")) };
-    let was = w.surface_patterns.of(side);
-    let at = micron(super::lock::turned_about(lies(m, w, side), shown.on_side(about), by.to_radians()));
-    Ok((side, was.at(side, at, was.angle + by)))
+    Ok((side, shown.turned(w.surface_patterns.of(side), lies(m, w, side), side.way(), about, by)))
 }
 
 /// The pattern `view` shows of wall `id`, moved `by` mm across the view and up it. Moved along or up alone, it says nothing of the
@@ -320,10 +372,7 @@ pub fn turned(m: &Model, view: Id, id: Id, about: P2, by: f64) -> Result<(Side, 
 pub fn moved(m: &Model, view: Id, id: Id, by: P2) -> Result<(Side, SidePattern), String> {
     let (side, shown) = Shown::of(m, view, id)?;
     let Some(w) = m.wall(id) else { return Err(format!("no wall {id}")) };
-    let was = w.surface_patterns.of(side);
-    let now = was.at(side, micron(lies(m, w, side) + P2(by.0 / shown.by, by.1)), was.angle);
-    let start = Start(if by.0 == 0.0 { was.start.0 } else { now.start.0 }, if by.1 == 0.0 { was.start.1 } else { now.start.1 });
-    Ok((side, SidePattern { start, ..now }))
+    Ok((side, shown.moved(w.surface_patterns.of(side), lies(m, w, side), side.way(), by)))
 }
 
 /// Where the pattern on `side` of wall `w` starts: across that side from the wall's start end, to the right of whoever looks at it, and

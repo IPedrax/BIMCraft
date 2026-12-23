@@ -36,7 +36,7 @@ fn patterned(m: &Model, x: &Material) -> bool {
 /// The material element `e`'s face `face` shows: what it is painted, else its outermost layer there. None for a face that shows
 /// no pattern: an end, a slab's edge, an opening's side; one inside where the face has no material, which a view may yet give a
 /// pattern.
-fn material_of<'a>(m: &'a Model, id: Id, e: &'a Element, face: &str) -> Option<Option<&'a str>> {
+pub(super) fn material_of<'a>(m: &'a Model, id: Id, e: &'a Element, face: &str) -> Option<Option<&'a str>> {
     let layers = match e {
         Element::Wall(w) if matches!(face, "exterior" | "interior") => {
             // A curtain wall's parts and an imported shape are in materials of their own.
@@ -196,7 +196,7 @@ struct Frame {
     angle: f64,
 }
 
-/// What a wall says of the pattern on a face of it: the point in plan and the height it starts at, either or neither, and how far
+/// What a wall or a roof says of the pattern on a face of it: the point in plan and the height it starts at, either or neither, and how far
 /// it is turned, degrees.
 #[derive(Default)]
 struct Told {
@@ -216,6 +216,16 @@ fn told(m: &Model, w: &Wall, tris: &[[P3; 3]]) -> Told {
     let side = if along.cross(P2(n[0], n[1])) > 0.0 { Side::Exterior } else { Side::Interior };
     let is = w.surface_patterns.of(side);
     Told { at: is.start.0.map(|a| w.start + along * a), up: is.start.1.map(|up| m.own_base(w) + up), angle: is.angle }
+}
+
+/// What a roof of slopes `slopes` says of the pattern on its face of `tris`, one of their tops: where it starts on that slope and up
+/// it, told or not, so a plan's lines, laid by the same, are these. Nothing of another face, its underside or a flat top.
+fn told_slope(slopes: &[crate::fills::slope::Slope], tris: &[[P3; 3]]) -> Told {
+    let tri = tris.first().filter(|t| cross(sub(t[1], t[0]), sub(t[2], t[0]))[2] > 0.0);
+    let on = |s: &&crate::fills::slope::Slope| tri.is_some_and(|t| t.iter().all(|p| (s.top.at(P2(p[0], p[1])) - p[2]).abs() < 0.5));
+    let Some(slope) = slopes.iter().find(on) else { return Told::default() };
+    let [x, y, z] = slope.starts();
+    Told { at: Some(P2(x, y)), up: Some(z), angle: slope.is.angle }
 }
 
 /// The fill pattern of lines wall `id` shows on `side`, the one in front where there are two.
@@ -429,6 +439,7 @@ fn lines(d: &Drawing, m: &Model, id: Id, img: &Image) -> Option<Drawing> {
     let mut under = Drawing::new(d.view);
     (under.k, under.paper, under.detail, under.weights) = (d.k, d.paper, d.detail, d.weights);
     let materials: Vec<&Material> = m.materials.values().collect();
+    let mut slopes: BTreeMap<Id, Vec<crate::fills::slope::Slope>> = BTreeMap::new();
     // What each face draws, behind and then in front, and how much each pattern draws over all its faces. The lines are held as
     // they are made until they are more than a view holds; past that they are only counted, and made again for what shows.
     let mut jobs: Vec<Job> = Vec::new();
@@ -436,7 +447,11 @@ fn lines(d: &Drawing, m: &Model, id: Id, img: &Image) -> Option<Drawing> {
     let (mut held, mut holds) = (0, true);
     for (at, s) in surfaces.list.iter().enumerate() {
         let of = m.elements.get(s.owner);
-        let told = if let Some(Element::Wall(w)) = of { told(m, w, &s.tris) } else { Told::default() };
+        let told = match of {
+            Some(Element::Wall(w)) => told(m, w, &s.tris),
+            Some(Element::Roof(r)) => told_slope(slopes.entry(s.owner).or_insert_with(|| crate::fills::slope::slopes(m, r)), &s.tris),
+            _ => Told::default(),
+        };
         let Some(frame) = Frame::of(&s.tris, matches!(of, Some(Element::Roof(_))), &told) else { continue };
         let Some(window) = window(&frame, &cam) else { continue };
         let x = materials.get(s.material as usize);

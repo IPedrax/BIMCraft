@@ -464,7 +464,7 @@ impl BimApp {
                 && local.is_some_and(|q| {
                     let line = d.pattern_line(unproject(q), PICK / k);
                     let shows = |id| d.owners.iter().zip(&d.parts).any(|(of, part)| *of == Some(id) && *part == render::Part::Pattern);
-                    self.pattern_tab(&model, |id| line.is_some_and(|(of, _)| of == id) || hovered == Some(id) && shows(id))
+                    self.pattern_tab(&model, view.mm(q), |id| line.is_some_and(|(of, _)| of == id) || hovered == Some(id) && shows(id))
                 }));
         let nested = |host| render::section_nested(&model, id, source, host);
         let candidates = |front| {
@@ -832,8 +832,8 @@ impl BimApp {
         // Only edit through the model generation being displayed. A stale picture must never
         // lend a reference to geometry from a newer snapshot.
         let fresh = self.cut.shown.as_ref().is_some_and(|(m, v, ..)| *v == id && Arc::ptr_eq(m, &model));
-        if let Some(picked) = self.picked_pattern() {
-            crate::pattern_pick::paint(&p, place, &d, picked, egui::Stroke::new(2.0, canvas_pal().hover), &|q| q);
+        if let Some(picked) = self.pattern_lines() {
+            crate::pattern_pick::paint(&p, place, &d, &picked, egui::Stroke::new(2.0, canvas_pal().hover), &|q| q);
         }
         self.over_dimension_control = false;
         self.pattern_locks(ui, &model, rect, &|q| rect.min + egui::vec2(view.px(q).0, view.px(q).1), &d);

@@ -78,18 +78,21 @@ pub(crate) fn half_turn(angle: f64) -> f64 {
     if a <= -180.0 { 180.0 } else { a }
 }
 
-/// Which of an element's patterns: the one that lies in plan on a region, a floor or a toposolid, or that of a wall's side.
+/// Which of an element's patterns: the one that lies in plan on a region, a floor or a toposolid, that of a wall's side,
+/// or that of a roof's slope, by the edge of the footprint it rises from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
     Plan,
     Side(Side),
+    Slope(u32),
 }
 
 /// How an element's pattern lies: where it starts, how far it is turned (degrees), and what it is locked to. On a wall's side, across
-/// it to the right of whoever looks at it, from the wall's start end, and up from the wall's base.
+/// it to the right of whoever looks at it, from the wall's start end, and up from the wall's base; on a roof's slope, across it from where
+/// its edge starts and up it from its eave.
 pub type Laid = (P2, f64, Option<PatternLock>);
 
-/// The places of element `e` that have a pattern to lay.
+/// The places of element `e` that have a pattern to lay and to lock.
 pub fn places(e: &Element) -> &'static [Place] {
     match e {
         Element::Wall(w) if w.arc == 0.0 && w.slant == 0.0 => &[Place::Side(Side::Exterior), Place::Side(Side::Interior)],
@@ -123,6 +126,10 @@ pub fn of(m: &Model, e: &Element, at: Place) -> Option<Laid> {
             let is = w.surface_patterns.of(side);
             Some((side::lies(m, w, side), is.angle, is.lock))
         }
+        (Element::Roof(r), Place::Slope(edge)) => {
+            let slope = super::slope::slopes(m, r).into_iter().find(|s| s.edges.contains(&(edge as usize)))?;
+            Some((slope.lies(), slope.is.angle, None))
+        }
         _ => None,
     }
 }
@@ -142,7 +149,7 @@ pub(crate) fn put(m: &mut Model, id: Id, at: Place, (p, angle, lock): Laid) {
         (Some(Element::Toposolid(t)), Place::Plan) => (t.pattern_origin, t.pattern_angle, t.pattern_lock) = (p, angle, lock),
         (Some(Element::Wall(w)), Place::Side(side)) => {
             let old = w.surface_patterns.of(side);
-            let mut now = SidePattern { lock, ..old.at(side, p, angle) };
+            let mut now = SidePattern { lock, ..old.at(side.way(), p, angle) };
             if let Some((q, a, _)) = was.filter(|(_, a, _)| half_turn(a - angle).abs() < SLACK) {
                 now.angle = a;
                 if (p.0 - q.0).abs() < SLACK {
@@ -273,6 +280,7 @@ fn line(m: &Model, id: Id, at: Place, r: &Reference) -> Result<On, String> {
             on_side(m, w, side, plane(m, r)?).ok_or_else(|| format!("{} runs along wall {id}'s side and never meets it", m.shown(r.id)))?
         }
         (_, Place::Side(_)) => return Err(format!("{id} is no wall")),
+        (_, Place::Slope(_)) => return Err(format!("the pattern of roof {id} can't be locked: it goes with its slope")),
         (_, Place::Plan) => {
             let (a, b) = m.reference_line(r)?;
             let way = if a.dist(b) > TOL { (b - a).unit() } else { P2(0.0, 0.0) };

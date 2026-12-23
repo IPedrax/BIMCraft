@@ -1798,7 +1798,7 @@ pub(crate) fn nearest_line(m: &Model, id: Id, p: P2) -> Option<(P2, P2)> {
 }
 
 /// The same candidate for hover and a click: a model edge/axis, or, on the second pick,
-/// a model pattern line when it is closer than the element's boundary.
+/// a model pattern line when it is closer than the element's boundary; on the first, an edge of a roof's slope too (its ridge).
 fn alignment_line(m: &Model, key: Id, id: Id, at: P2, reach: f64, pattern: bool) -> Option<(Line, bool)> {
     let edge = bimcraft_core::align::nearest(m, id, at).filter(|(_, d)| *d <= reach);
     let fill = pattern.then(|| render::pattern_line_at(m, key, id, at, reach)).flatten();
@@ -1806,6 +1806,7 @@ fn alignment_line(m: &Model, key: Id, id: Id, at: P2, reach: f64, pattern: bool)
         (Some((_, distance)), Some(fill)) if geom::dist_to_segment(at, fill.0, fill.1) + 1e-6 < distance => Some((fill, true)),
         (Some((edge, _)), _) => Some((edge, false)),
         (None, Some(fill)) => Some((fill, true)),
+        (None, None) if !pattern => bimcraft_core::fills::slope::edge_at(m, None, id, at, reach).map(|edge| (edge, false)),
         _ => None,
     }
 }
@@ -2893,7 +2894,9 @@ impl BimApp {
             && !sketching
             && !self.canvas.chain_active
             && let Some(q) = local
-            && self.pattern_tab(&model, |id| render::pattern_line_at(&model, key, id, view.mm(q), f64::from(PICK) / view.scale).is_some())
+            && self.pattern_tab(&model, view.mm(q), |id| {
+                render::pattern_line_at(&model, key, id, view.mm(q), f64::from(PICK) / view.scale).is_some()
+            })
         {
             // The pattern of the element selected, picked by the line of it there.
         } else if tabbed && !reference_tabbed && !segment_tabbed && !self.canvas.under.is_empty() {
@@ -3377,8 +3380,8 @@ impl BimApp {
             let members: HashSet<Id> = bimcraft_core::groups::members(&model, g).into_iter().filter(|id| !marked.contains(id)).collect();
             paint_hovered(&p, place, &d, &members, self.thin);
         }
-        if let Some(id) = self.picked_pattern() {
-            crate::pattern_pick::paint(&p, place, &d, id, Stroke::new(2.0, canvas_pal().hover), &|q| q);
+        if let Some(of) = self.pattern_lines() {
+            crate::pattern_pick::paint(&p, place, &d, &of, Stroke::new(2.0, canvas_pal().hover), &|q| q);
         }
         // The rest of Tab's chain, in the hover colour under the line it hangs from; what is selected keeps the accent.
         let chain: HashSet<Id> = chain_members.into_iter().filter(|id| !marked.contains(id) && Some(*id) != painted_hover).collect();
@@ -7125,11 +7128,12 @@ impl BimApp {
         let ghost_of = |ids: &[Id], f: &dyn Fn(Pos2) -> Pos2| ghost(p, sc.place, sc.d, ids, f);
         // A group selected is shown by its members, which own its lines.
         let moving = self.moving();
+        let picked = self.pattern_lines();
         // While sketching, the lines picked are what moves.
         let ghost = |f: &dyn Fn(Pos2) -> Pos2| match &self.sketch {
             Some(sk) => sk.paint_ghost(p, |q| f(sc.screen(q))),
-            None => match self.picked_pattern() {
-                Some(id) => crate::pattern_pick::paint(p, sc.place, sc.d, id, thin, f),
+            None => match &picked {
+                Some(of) => crate::pattern_pick::paint_within(p, sc.place, sc.d, of, thin, f),
                 None => ghost_of(&moving, f),
             },
         };

@@ -974,8 +974,19 @@ fascias, framing members, curtain walls and curved faces show none, nor a wall s
   picture's faces are the same, so a selection doesn't find them again.
 - **In the face's plane.** `Frame::of` says where a pattern starts, and nothing else does. Across is level, from the project's
   zero; up is up the face, from the project's zero for a wall, so courses are level round corners, and from the face's eave for a
-  roof. It is then projected, so an angled wall's or a roof's is foreshortened. A plan lays a roof's pattern flat instead, so the
-  two show different lines for one roof.
+  roof. It is then projected, so an angled wall's or a roof's is foreshortened.
+- **A roof's slopes** (`fills/slope.rs`): `slope::slopes` says of each face of a roof the plane of its top, its axes, and where its pattern
+  starts and how far it is turned, for the elevations and the plans both, so the two show one set of courses, foreshortened in a plan as
+  the slope is. A plan draws them wherever it draws the roof's own lines, cut by its openings, shafts, voids and the roofs joined to it
+  (`render::roof_patterns`), and by any other roof the plan shows where that one's top is the higher (`render::roof_tops_seen`), so a porch
+  roof's courses end at the eave over it. `Roof::surface_patterns` holds what a slope says
+  itself, by the footprint's edge it rises from: its start across from that edge's start and up from its eave, and its angle. Align, Rotate and
+  Move lay one slope, by `edge` or by the slope `line` lies on; courses moved up one slope no longer meet the next ones' at the hip, which the
+  reply says (`faces`). There is no lock: the pattern goes with its slope. Edges are numbered again when the footprint changes
+  (`slope::keep`), and what lay on a slope that is gone is said (`patterns_dropped`). `modify` merges the slopes given over the others (`slope::given`).
+  A slope never told counts its joints from the project's zero, so they stay there when the roof moves, as an untold wall's do. Align
+  takes an edge of a slope, its ridge above all, as a reference too (`slope::edge_at`), one no lock holds to. A view's override of a roof's pattern still lies
+  flat in a plan.
 - **A wall's side may say it itself** (`fills/side.rs`): `Wall::surface_patterns` holds for the exterior and the interior where the
   pattern starts, along the wall from its start end and up from its base (either may be left to the project's zero, so a course
   lined up says nothing of the joints), how far it is turned, and its lock. It goes with the wall when that is moved, mirrored or
