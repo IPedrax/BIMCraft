@@ -1323,6 +1323,37 @@ pictures in families are stage 4 of the [plan](../titleblock-families-plan.md).
 types and None, and Load… for a family file), as Revit's does; the Title Block tool (TB) asks again for the open sheet; a
 sheet's Properties pick it (Title Block), and a selected title block's Type Selector swaps its type.
 
+## Annotation crop
+
+A view's crop region cuts its model. What of its annotation shows is its annotation crop's to say (`annotation_crop.rs`,
+`AnnotationCrop {on, left, bottom, right, top}` on a level's own plan, a plan view, a section, an elevation and a callout;
+`annotation_crop {view, on?, margin?, left?, …}`, `modify {annotation_crop: {…}}`, View > Annotation Crop, Properties >
+Extents, and a handle on each side of its dashed outline in the view). On, what is placed in the crop region or the margins
+round it shows; off, the crop region leaves annotation alone. The margins are mm on paper, 0 to 300, past the crop region's
+sides, so they hold when the scale changes and go with the crop region when it moves, and none reaches inside it.
+
+A piece shows whole or not at all (`Shown`), by one point: a note, a symbol, a table and a spot elevation by where it was
+placed (a leader's end doesn't count), a tag by its head, a dimension by the point its line was placed through. In a plan's
+margins a tag also needs what it names to reach into the crop region, and a dimension one thing it measures to, so nothing
+labels what isn't drawn. Datums, section and elevation marks, rooms' names, detail lines and filled regions are cropped as
+the model is.
+
+`annotation_crop` is None until it is set, and then a view draws as it did before there was one (`of`): a plan as on with no
+margins, a section or an elevation as off. A plan cropped for the first time, by `crop` or by a scope box, starts on with 25 mm
+(1" in feet and inches), as does a new callout of a plan; `crop {annotation: false | margin}` starts it otherwise. Sections
+and elevations stay off until they are turned on, since the datums that fill their edges stay with the crop region anyway.
+
+On a sheet there are two boxes. The viewport's frame is the crop region's alone, and its middle is the viewport's place, so
+turning the annotation crop on or dragging it never moves the building on paper; annotation is drawn past the frame. What the
+view takes of the paper is the frame and the margins that something stands in (`sheet::past_used`, `annotation_crop::reach`),
+so an empty margin neither keeps a view off a sheet it fits nor moves its title: automatic placement, the check that it fits, the
+title's place under it and the outline of a dragged viewport (`corners`) go by that. So a title drops by the whole bottom
+margin when the first thing is placed in it, and comes back when the last one goes. Turned off, the view takes the paper as far
+as its annotation reaches and 10 mm, leaving out what would take more than 100 mm of a side, so its title and an exported picture clear it; a section never set takes none, as before. A view drawn on paper of its own (an
+exported PNG, PDF or DXF) grows by the margins (`framing_alone`), as does Zoom to Fit. The outline and its handles belong to the
+window and never print. A handle dragged shows its margin on paper, to half a millimetre or a sixteenth of an inch, and
+annotation placed or moved where the view hides it is said in the status line (`annotation_crop::hides`).
+
 ## Callout: detail views and callouts
 
 A Callout (`detail_view`, `model::DetailView`, category `detail`) is a fragment of a plan, section or elevation shown

@@ -288,8 +288,8 @@ fn deleting_takes_a_views_annotation_a_parents_dependents_and_a_levels_plan_view
 fn a_plan_view_goes_on_a_sheet_is_fitted_to_its_crop_and_is_found_by_name() {
     let mut s = house();
     let copy = id(&run(&mut s, "duplicate_view", json!({"view": "Level 1", "name": "Cropped"})));
-    run(&mut s, "crop", json!({"view": "Cropped", "region": [[1000, 1000], [3000, 2000]]}));
-    // Fitted to its crop, not to the whole plan.
+    run(&mut s, "crop", json!({"view": "Cropped", "region": [[1000, 1000], [3000, 2000]], "annotation": 0}));
+    // Fitted to its crop (with no margins for annotation round it), not to the whole plan.
     let fitted = render::plan(&s.model, copy, 800, 600).view;
     let whole = render::plan(&s.model, s.model.levels()[0].0, 800, 600).view;
     assert!(fitted.scale > whole.scale * 2.0, "{} against {}", fitted.scale, whole.scale);
