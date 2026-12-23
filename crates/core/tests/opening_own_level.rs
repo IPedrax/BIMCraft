@@ -3,6 +3,7 @@
 #[cfg(test)]
 mod tests {
     use bimcraft_core::engine::Session;
+    use bimcraft_core::model::Element;
     use bimcraft_core::step::{self, V};
     use serde_json::{Value, json};
 
@@ -34,6 +35,14 @@ mod tests {
         all["elements"].as_array().unwrap().iter().find(|e| e["id"] == *id).unwrap_or_else(|| panic!("no {id}")).clone()
     }
 
+    /// How high its bottom is over its wall's base, as the model keeps it.
+    fn stored(s: &Session, id: &Value) -> f64 {
+        match s.model.elements.get(id.as_u64().unwrap()) {
+            Some(Element::Door(o) | Element::Window(o)) => o.sill,
+            e => panic!("{e:?}"),
+        }
+    }
+
     fn level(s: &mut Session, name: &str) -> Value {
         let all = run(s, "elements", json!({"category": "levels"}));
         all["elements"].as_array().unwrap().iter().find(|l| l["name"] == name).unwrap_or_else(|| panic!("no {name}"))["guid"].clone()
@@ -49,6 +58,52 @@ mod tests {
         let mut doors = row(&mut s, "door", json!(["Mark", "Level"])).as_array().unwrap().clone();
         doors.sort_by_key(|r| r[0].to_string());
         assert_eq!(json!(doors), json!([["1", "Level 2"], ["2", "Level 1"]]));
+    }
+
+    #[test]
+    fn a_sill_out_of_the_wall_is_told_in_the_numbers_typed() {
+        let (mut s, _) = house();
+        let up = upper_window(&mut s);
+        let low = run(&mut s, "window", json!({"at": [1000, 0], "level": "Level 1", "sill": 900}))["id"].clone();
+        for (id, sill, says) in [
+            (&up, 2900, ["sill 2900 above Level 2 is at or over the top", "lower its sill to 2899"]),
+            (&up, -5000, ["sill -5000 above Level 2 is under", "a sill of -3000 or more"]),
+            (&low, 5900, ["sill 5900 is at or over the top", "lower its sill to 5899"]),
+            (&low, -1, ["sill -1 is under", "a sill of 0 or more"]),
+        ] {
+            let e = s.execute("modify", &json!({"id": id, "sill": sill})).unwrap_err();
+            assert!(says.iter().all(|t| e.contains(t)), "{e}");
+        }
+    }
+
+    #[test]
+    fn a_floor_raised_takes_its_doors_and_windows_with_it() {
+        let (mut s, wall) = house();
+        let up = upper_window(&mut s);
+        let low = run(&mut s, "window", json!({"at": [1000, 0], "level": "Level 1", "sill": 900}))["id"].clone();
+        let second = level(&mut s, "Level 2");
+        let at = |s: &mut Session, id: &Value| {
+            let e = get(s, id);
+            (e["level"].clone(), e["sill"].clone(), stored(s, id))
+        };
+        let r = run(&mut s, "modify", json!({"id": second, "elevation": 3300}));
+        assert_eq!((&r["openings_moved"], r.get("openings_left")), (&json!(1), None), "{r}");
+        assert_eq!(at(&mut s, &up), (second.clone(), json!(900.0), 4200.0));
+        assert_eq!(stored(&s, &low), 900.0);
+        run(&mut s, "undo", json!({}));
+        assert_eq!(at(&mut s, &up), (second.clone(), json!(900.0), 3900.0), "one step");
+        // Raised past what the wall holds, it stays, and the reply says which.
+        let r = run(&mut s, "modify", json!({"id": second, "elevation": 5500}));
+        assert_eq!((r.get("openings_moved"), &r["openings_left"]), (None, &json!([up])), "{r}");
+        assert_eq!(stored(&s, &up), 3900.0);
+        run(&mut s, "undo", json!({}));
+        // With its wall's level raised as far, it has gone up with the wall already.
+        let first = level(&mut s, "Level 1");
+        run(&mut s, "modify", json!({"id": first, "elevation": 300}));
+        assert_eq!(at(&mut s, &up), (second.clone(), json!(900.0), 3600.0), "the wall went up, and it stays on its floor");
+        // Another name alone moves nothing.
+        assert!(run(&mut s, "modify", json!({"id": second, "name": "Upstairs"})).get("openings_moved").is_none());
+        assert_eq!(get(&mut s, &wall)["base_offset"], 0.0);
     }
 
     #[test]

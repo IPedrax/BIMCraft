@@ -28298,10 +28298,63 @@ fn modify(s: &mut Session, p: &Value) -> R {
         }
         _ => None,
     });
+    // Doors and windows on a level that goes up or down, in walls that don't go with it: how far each has to.
+    let mut lifted: Vec<(Id, f64)> = Vec::new();
+    {
+        let m = &*s.model;
+        let rises: BTreeMap<Guid, f64> = edited
+            .iter()
+            .filter_map(|(id, e)| match (m.elements.get(*id), e) {
+                (Some(Element::Level(old)), Element::Level(new)) if (new.elevation - old.elevation).abs() > TOL => {
+                    Some((m.guid(*id), new.elevation - old.elevation))
+                }
+                _ => None,
+            })
+            .collect();
+        if !rises.is_empty() {
+            for (id, e) in &m.elements {
+                let (Element::Door(o) | Element::Window(o)) = e else { continue };
+                // One that fills a curtain wall's panel stands where the grid has it.
+                let Some(wall) = m.wall(o.host).filter(|_| o.cell.is_none()) else { continue };
+                let rise = |l: Guid| rises.get(&l).copied().unwrap_or(0.0);
+                let by = m.level_of(e).map_or(0.0, rise) - rise(wall.level);
+                if by.abs() > TOL && !edited.iter().any(|(other, _)| other == id) {
+                    lifted.push((*id, by));
+                }
+            }
+        }
+    }
     let m = s.model_mut();
     for (id, e) in edited {
         m.elements.insert(id, e);
     }
+    let (mut moved, mut left) = (0, Vec::new());
+    for (id, by) in lifted {
+        let fits = match m.elements.get(id) {
+            Some(Element::Door(o) | Element::Window(o)) => m.wall(o.host).is_some_and(|w| {
+                let (sill, top) = (m.opening_middle(o).1 + by, m.own_top(w) - m.own_base(w));
+                sill >= 0.0 && sill < top - TOL
+            }),
+            _ => false,
+        };
+        match m.elements.get_mut(id) {
+            Some(Element::Door(o) | Element::Window(o)) if fits => {
+                o.sill += by;
+                moved += 1;
+            }
+            _ => left.push(id),
+        }
+    }
+    // What went up or down with its level, and what stayed for want of wall there.
+    let with_level = |mut out: Value| {
+        if moved > 0 {
+            out["openings_moved"] = json!(moved);
+        }
+        if !left.is_empty() {
+            out["openings_left"] = json!(left);
+        }
+        out
+    };
     for (id, level) in carried {
         if let Some(e) = m.elements.get(id).cloned() {
             let e = m.opening_on(e, level);
@@ -28326,13 +28379,13 @@ fn modify(s: &mut Session, p: &Value) -> R {
         apply_auto_members(s.model_mut(), id, specs);
     }
     match (p.get("ids"), ids.as_slice()) {
-        (None, [one]) => Ok(element_json(&s.model, *one)),
+        (None, [one]) => Ok(with_level(element_json(&s.model, *one))),
         _ => {
             let mut out = json!({"modified": ids});
             if let Some(w) = warning {
                 out["warning"] = json!(w);
             }
-            Ok(out)
+            Ok(with_level(out))
         }
     }
 }
