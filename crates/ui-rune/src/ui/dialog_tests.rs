@@ -49,6 +49,146 @@ fn settle(rt: &mut Runtime<App>) {
 }
 
 #[test]
+fn manage_lists_select_by_id_as_a_dialog_and_typing_an_id_then_enter_selects_and_shows_it() {
+    use crate::discipline::Kind;
+    use crate::finder::Found;
+    let mut rt = window();
+    rt.poll = Some(super::poll);
+    let wall = rt
+        .state
+        .session
+        .model
+        .elements
+        .iter()
+        .find_map(|(id, e)| matches!(e, bimcraft_core::model::Element::Wall(_)).then_some(*id))
+        .expect("a wall of the sample");
+    rt.update(|s, _| s.select(vec![wall]));
+    rt.frame(0.0);
+    rt.frame(0.0);
+    tap(&mut rt, "manage");
+    let hits = rt.state.found();
+    let at = hits.iter().position(|h| h.found == Found::Discipline(Kind::ById)).expect("Select by ID is listed under Manage");
+    assert_eq!(
+        hits.iter().filter(|h| h.found == Found::Discipline(Kind::ById) || h.found == Found::Command("select_by_id")).count(),
+        1,
+        "one dialog row and no generic form row: {hits:?}"
+    );
+    tap(&mut rt, &format!("hit-{at}"));
+    settle(&mut rt);
+    assert!(rt.state.dialogs.find.is_none() && rt.state.dialogs.discipline.is_some(), "the row opens the dialog");
+    assert!(rt.find("discipline-area-0").is_some(), "the field is drawn");
+    assert!(rt.state.dialogs.discipline.as_ref().is_some_and(|o| o.dialog.edit(0).is_some_and(|e| e.focused)));
+    let foot_on = |rt: &Runtime<App>| {
+        rt.state.dialogs.discipline.as_ref().and_then(|o| o.dialog.foot().into_iter().find(|f| f.action == "ok")).is_some_and(|f| f.on)
+    };
+    assert!(!foot_on(&rt), "OK waits for something found");
+    // The keys are the dialog's: Delete does not delete the selected wall or anything else in the model.
+    let elements = rt.state.session.model.elements.len();
+    press(&mut rt, Key::Delete, Mods::default());
+    assert_eq!(rt.state.session.model.elements.len(), elements, "Delete did not reach the plan");
+    // The field took the focus when the dialog opened, so what is pasted goes into it.
+    rt.paste(wall.to_string());
+    rt.frame(0.0);
+    rt.frame(0.0);
+    settle(&mut rt);
+    let typed = wall.to_string();
+    assert_eq!(rt.state.dialogs.discipline.as_ref().and_then(|o| o.dialog.edit(0)).map(|e| e.text.as_str()), Some(typed.as_str()));
+    assert!(foot_on(&rt), "the summary found the element and OK is on");
+    let steps = rt.state.session.history().len();
+    press(&mut rt, Key::Enter, Mods::default());
+    settle(&mut rt);
+    assert!(rt.state.dialogs.discipline.is_none(), "Enter confirms and closes the dialog");
+    assert_eq!(rt.state.selection, [wall]);
+    assert_eq!(rt.state.palette.panel.ids, [wall], "Properties shows the selected element");
+    assert_eq!(rt.state.message.as_deref(), Some("Selected 1."));
+    assert_eq!(rt.state.session.history().len(), steps, "selection is no undo step");
+}
+
+#[test]
+fn manage_lists_ids_of_selection_and_it_shows_and_copies_the_selected_elements_names() {
+    use crate::discipline::Kind;
+    use crate::finder::Found;
+    let mem = rune::clipboard::memory();
+    let mut rt = window();
+    rt.use_clipboard(&mem);
+    rt.poll = Some(super::poll);
+    let walls: Vec<u64> = rt
+        .state
+        .session
+        .model
+        .elements
+        .iter()
+        .filter_map(|(id, e)| matches!(e, bimcraft_core::model::Element::Wall(_)).then_some(*id))
+        .take(2)
+        .collect();
+    assert_eq!(walls.len(), 2, "two walls of the sample");
+    let (a, b) = (walls[0], walls[1]);
+    let (na, nb) = (
+        bimcraft_core::inquiry::names(&rt.state.session.model, a).expect("the first wall's names"),
+        bimcraft_core::inquiry::names(&rt.state.session.model, b).expect("the second wall's names"),
+    );
+    rt.update(|s, _| s.select(vec![a, b]));
+    rt.frame(0.0);
+    rt.frame(0.0);
+    tap(&mut rt, "manage");
+    let hits = rt.state.found();
+    let at = hits.iter().position(|h| h.found == Found::Discipline(Kind::Ids)).expect("IDs of Selection is listed under Manage");
+    assert_eq!(
+        hits.iter().filter(|h| h.found == Found::Discipline(Kind::Ids) || h.found == Found::Command("ids_of")).count(),
+        1,
+        "one dialog row and no generic form row: {hits:?}"
+    );
+    tap(&mut rt, &format!("hit-{at}"));
+    settle(&mut rt);
+    assert!(rt.state.dialogs.find.is_none() && rt.state.dialogs.discipline.is_some(), "the row opens the dialog");
+    for key in [
+        "discipline-body",
+        "discipline-copy_row-0",
+        "discipline-copy_row-1",
+        "discipline-foot-copy_ids",
+        "discipline-foot-copy_guids",
+        "discipline-foot-copy_ifc",
+        "discipline-foot-copy_all",
+        "discipline-foot-close",
+    ] {
+        assert!(rt.find(key).is_some(), "{key} is in the dialog");
+    }
+    let dialog = &rt.state.dialogs.discipline.as_ref().expect("the dialog").dialog;
+    let shown: Vec<String> = dialog
+        .sections()
+        .into_iter()
+        .flat_map(|s| s.rows)
+        .flatten()
+        .filter_map(|c| match c {
+            crate::discipline::Cell::Text { text, .. } => Some(text),
+            _ => None,
+        })
+        .collect();
+    for text in [a.to_string(), b.to_string(), na.guid.to_string(), nb.ifc.clone(), na.name.clone()] {
+        assert!(shown.contains(&text), "{text} is shown: {shown:?}");
+    }
+    assert!(dialog.notes().contains(&"2 selected.".to_string()), "{:?}", dialog.notes());
+
+    tap(&mut rt, "discipline-foot-copy_ids");
+    settle(&mut rt);
+    assert_eq!(mem.text().map(|t| t.to_string()), Some(format!("{a}\n{b}")));
+    assert!(
+        rt.state.dialogs.discipline.as_ref().is_some_and(|o| o.dialog.notes().contains(&"Copied 2 IDs.".to_string())),
+        "{:?}",
+        rt.state.dialogs.discipline.as_ref().map(|o| o.dialog.notes())
+    );
+    let steps = rt.state.session.history().len();
+    tap(&mut rt, "discipline-copy_row-1");
+    settle(&mut rt);
+    assert_eq!(mem.text().map(|t| t.to_string()), Some(format!("{}\t{}\t{}", nb.id, nb.guid, nb.ifc)));
+    tap(&mut rt, "discipline-foot-close");
+    settle(&mut rt);
+    assert!(rt.state.dialogs.discipline.is_none(), "Close closes it");
+    assert_eq!(rt.state.selection, [a, b], "the selection is kept");
+    assert_eq!(rt.state.session.history().len(), steps, "looking at IDs is no undo step");
+}
+
+#[test]
 fn no_dialog_is_drawn_until_one_is_open() {
     let rt = window();
     assert!(rt.find("find-input").is_none() && rt.find("form-run").is_none());

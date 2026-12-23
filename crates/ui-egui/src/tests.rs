@@ -8811,11 +8811,11 @@ fn ids_of_selection_shows_each_ones_id_guid_and_ifc_globalid_and_copies_them() {
     let walls = ids(&h, "wall");
     press(&mut h, "Manage");
     // Nothing selected: nothing to show.
-    from_list(&mut h, "Inquiry", "IDs of Selection");
+    from_list(&mut h, "Settings", "IDs of Selection");
     assert!(h.query_by_label("Copy All").is_none());
     h.state_mut().selection = vec![walls[0], walls[2]];
     h.run();
-    from_list(&mut h, "Inquiry", "IDs of Selection");
+    from_list(&mut h, "Settings", "IDs of Selection");
     let (a, b) = (gid(&h, walls[0]), gid(&h, walls[2]));
     for text in [walls[0].to_string(), a.to_string(), bimcraft_core::ifc::compress(b.as_u128()), "2 selected.".to_string()] {
         assert!(h.query_by_label(&text).is_some(), "{text}");
