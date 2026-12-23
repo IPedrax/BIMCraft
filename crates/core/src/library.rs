@@ -1959,6 +1959,18 @@ impl Model {
                 f(&Kind::Material, material);
             }
         }
+        // A railing type's rails' profile families and their types of them.
+        for x in t.railing.values_mut().flat_map(|r| r.rails.iter_mut()) {
+            if let Some(p) = &mut x.profile {
+                family_and_type(&mut p.family, &mut p.type_name, f);
+            }
+        }
+        // And its posts' and balusters' families.
+        for x in t.railing.values_mut().flat_map(|r| r.posts.iter_mut()) {
+            for p in x.families_mut() {
+                family_and_type(&mut p.family, &mut p.type_name, f);
+            }
+        }
         // A railing type's parts' materials.
         for r in t.railing.values_mut() {
             let rails = r.rails.iter_mut().map(|x| &mut x.material);

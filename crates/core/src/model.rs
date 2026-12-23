@@ -329,6 +329,13 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 22 also: a mullion type may be shaped by a profile family (`MullionProfile::Family`, `{kind: "family", family, type}`). A
 /// build that reads up to 21 refuses a file of 22 as newer, and an earlier build of 22 lists such a type as left out (and its
 /// walls' mullions with it). A file of 21 needs no step: its mullions are all rectangles.
+/// 22 also: a railing type's rail may be shaped by a profile family (`RailPart.profile`, `{family, type}`). A build that
+/// reads up to 21 refuses a file of 22 as newer, and an earlier build of 22 lists such a type as left out (and its railings
+/// with it). A file of 21 needs no step: its rails are all rectangles and circles.
+/// 22 also: a railing type's post or baluster may be shaped by a family of the new category `baluster` (`PostPart.family`,
+/// `start_family`, `end_family`: `{family, type}`). An earlier build of 22 leaves both out; a file of 21 holds neither, and needs no step.
+/// 22 also: a railing's balusters may be so many on each tread (`PostPart.per_tread`). A build that reads 22 without it spaces
+/// them, and leaves it out when it saves.
 /// 22 also: a family's form may be made by its code (`Form::code`, Model by Code: `family::code`), its shapes worked out
 /// from the family's parameters whenever it is built. A build that reads up to 21 refuses a file of 22 as newer, and an earlier
 /// build of 22 would leave the code out and refuse the form, which then has nothing to make it of; a file of 21 holds none,
@@ -5604,14 +5611,22 @@ pub enum PartShape {
 }
 
 /// A rail along a railing: `name`d, so posts and balusters can stand on it or go up to it; its section `width` across
-/// and `depth` high (a circle's diameter is its width); its top `height` over what the railing runs along, `offset` mm
-/// to the left of the railing's line, going along it; of `material` ("" for the railing's grey).
+/// and `depth` high (a circle's diameter is its width), or a profile family's (`profile`); its top `height` over what the
+/// railing runs along, `offset` mm to the left of the railing's line, going along it; of `material` ("" for the railing's
+/// grey).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RailPart {
     pub name: String,
     #[serde(default)]
     pub shape: PartShape,
+    /// A profile family's type shaping it, as Revit's rail Profile does, in place of `shape`, `width` and `depth`: the
+    /// profile's origin at the rail's `height` on the rail's line, its x across (to the left of the railing's line), its y
+    /// up, so a profile drawn hanging from its origin (as Revit's are) has its top at `height`; how wide and deep the outline
+    /// reaches are the rail's width and depth.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<RailProfile>,
+    #[serde(default)]
     pub width: f64,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub depth: f64,
@@ -5633,6 +5648,15 @@ pub struct RailPart {
     /// Its values of the project's type parameters for rails (`railingrail`), by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
+}
+
+/// The profile family a rail is shaped by, or the baluster family a post or a baluster is, and its type of it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RailProfile {
+    pub family: String,
+    #[serde(rename = "type")]
+    pub type_name: String,
 }
 
 /// How a railing's line goes from a landing up to a flight that starts a riser above it (or down from one): climbing to
@@ -5683,6 +5707,17 @@ pub struct PostPart {
     pub kind: PostKind,
     #[serde(default)]
     pub shape: PartShape,
+    /// A baluster family's type shaping it (a turned baluster, a newel), in place of `shape`, `width` and `depth`: standing
+    /// on its origin, its x along the railing, its `Height` parameter what the railing asks of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub family: Option<RailProfile>,
+    /// The family of the post at the railing's start, and of the one at its end, where they are not as the others are (a
+    /// post only): the newels at the foot and at the head of a stair.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_family: Option<RailProfile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_family: Option<RailProfile>,
+    #[serde(default)]
     pub width: f64,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub depth: f64,
@@ -5708,6 +5743,10 @@ pub struct PostPart {
     pub shift: f64,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub single: bool,
+    /// On a stair, this many balusters on each tread, evenly along the flight, the first one's face over the riser's (0:
+    /// off); off the flights, at most `spacing` apart.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub per_tread: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bottom: Option<String>,
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -5723,6 +5762,18 @@ pub struct PostPart {
     /// Its values of the project's type parameters for its category (`railingpost` or `railingbaluster`), by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
+}
+
+impl PostPart {
+    /// The families that shape it: its own, and those of the ones at the railing's start and end.
+    pub fn families(&self) -> impl Iterator<Item = &RailProfile> {
+        [&self.family, &self.start_family, &self.end_family].into_iter().flatten()
+    }
+
+    /// [`PostPart::families`], to change.
+    pub fn families_mut(&mut self) -> impl Iterator<Item = &mut RailProfile> {
+        [&mut self.family, &mut self.start_family, &mut self.end_family].into_iter().flatten()
+    }
 }
 
 /// A panel in each bay between posts (along the whole railing, without posts): `thickness` thick, `offset` to the left of
@@ -15704,6 +15755,13 @@ impl Model {
                         c.family
                     ));
                 }
+                if f.category == crate::family::Category::Baluster {
+                    return Err(format!(
+                        "{who}: family `{}` is a baluster or a newel: a railing type's posts and balusters are shaped by it \
+                         (`family`), it isn't placed on its own",
+                        c.family
+                    ));
+                }
                 level_ok(c.level)?;
                 point(&who, c.at)?;
                 coord(&format!("{who} angle"), c.angle)?;
@@ -16054,7 +16112,7 @@ impl Model {
                 if length <= TOL {
                     return Err(format!("{who}: its path has no length"));
                 }
-                crate::railings::check_count(&who, t, length)?;
+                crate::railings::check_count(self, &who, t, length)?;
                 crate::railings::check_edits(self, &who, rl)?;
             }
             Element::Roof(r) => {

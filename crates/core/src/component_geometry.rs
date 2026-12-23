@@ -512,6 +512,11 @@ impl DefaultShape {
     pub(crate) fn pieces(&self) -> &[Piece] {
         &self.pieces
     }
+
+    /// Its pieces, shared with whoever keeps them.
+    pub(crate) fn shared(&self) -> Arc<Vec<Piece>> {
+        Arc::clone(&self.pieces)
+    }
 }
 
 impl<'a> Components<'a> {

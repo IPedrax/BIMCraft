@@ -1603,7 +1603,7 @@ impl Step {
     /// shape closed shells and its material its own; the railing itself its rail's top line as its axis (in the `axis`
     /// context); heights from `base`.
     fn railing(&mut self, m: &Model, id: Id, rl: &Railing, at: u64, base: f64, axis: u64) -> u64 {
-        let height = m.types.railing.get(&rl.type_name).map_or(0.0, |t| t.height);
+        let height = m.types.railing.get(&rl.type_name).map_or(0.0, |t| crate::railings::built_height(m, t));
         let pts: Vec<u64> = stairs::railing(m, rl)
             .iter()
             .map(|(p, z)| self.add(format!("IFCCARTESIANPOINT(({},{},{}))", real(p.0), real(p.1), real(z + height - base))))
@@ -1615,18 +1615,25 @@ impl Step {
         let name = s(&rl.type_name);
         let whole = self.add(format!("IFCRAILING({},$,{name},$,{name},#{rat},#{shape},'{id}',.GUARDRAIL.)", self.guid(ELEMENT, id)));
         // Its parts, the pieces of one part (a panel's along a bend) one product.
-        let mut parts: Vec<(crate::model::PartAt, String, Vec<u64>)> = Vec::new();
+        let mut parts: Vec<(crate::model::PartAt, String, Vec<u64>, bool)> = Vec::new();
         for part in crate::railings::parts(m, rl) {
-            let breps: Vec<u64> = part.piece.prisms().iter().map(|(ring, bottom, top)| self.prism(ring, bottom, top, base)).collect();
+            // A family's upright in its own shape, as a face set.
+            let (breps, meshed) = match &part.piece {
+                crate::railings::Piece::Upright(u) => {
+                    let tris: Vec<[P3; 3]> = u.mesh().0.iter().map(|t| t.map(|p| [p[0], p[1], p[2] - base])).collect();
+                    (vec![self.faceset(&tris)], true)
+                }
+                piece => (piece.prisms().iter().map(|(ring, bottom, top)| self.prism(ring, bottom, top, base)).collect(), false),
+            };
             match parts.iter_mut().find(|(a, ..)| *a == part.at) {
-                Some((_, _, all)) => all.extend(breps),
-                None => parts.push((part.at, part.material, breps)),
+                Some((_, _, all, _)) => all.extend(breps),
+                None => parts.push((part.at, part.material, breps, meshed)),
             }
         }
         let mut made = Vec::new();
         let mut by_material: BTreeMap<String, Vec<u64>> = BTreeMap::new();
-        for (k, (part, material, breps)) in parts.into_iter().enumerate() {
-            let shape = self.solid(&breps, &[]);
+        for (k, (part, material, breps, meshed)) in parts.into_iter().enumerate() {
+            let shape = if meshed { self.tessellated(&breps) } else { self.solid(&breps, &[]) };
             let place = self.place(Some(rat), (0.0, 0.0, 0.0), None);
             let (class, kind, user) = crate::railings::ifc_class(part.kind);
             let label = s(&crate::railings::named(&part));
