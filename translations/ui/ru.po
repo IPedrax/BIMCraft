@@ -1687,7 +1687,7 @@ msgstr "Параллельный размер (DI). Выберите парал�
 msgid "Aligned Dimension in 3D"
 msgstr "Параллельный размер в 3D"
 
-#: crates/ui-egui/src/orbit.rs:2355
+#: crates/ui-egui/src/orbit.rs:2358
 msgid "Aligned dimension: {}"
 msgstr "Параллельный размер: {}"
 
@@ -2189,7 +2189,7 @@ msgstr "Условное обозначение"
 msgid "Annotation pen {}"
 msgstr "Перо аннотаций {}"
 
-#: crates/ui-egui/src/orbit.rs:2318
+#: crates/ui-egui/src/orbit.rs:2321
 msgid "Annotation symbols go on a sheet or a flat view: open one from the Project Browser."
 msgstr "Для условного обозначения откройте лист или плоский вид в диспетчере проекта."
 
@@ -2450,7 +2450,7 @@ msgstr ""
 msgid "Area on the slope"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:1035
+#: crates/ui-egui/src/orbit.rs:1036
 msgid "Area {}"
 msgstr "Площадь {}"
 
@@ -3503,7 +3503,7 @@ msgid "Build Shell: the outer walls, a floor at each storey, the roof and the do
 msgstr "Построить наружные стены, перекрытия каждого этажа, крышу и двери выбранных зданий по тегам OpenStreetMap"
 
 #: crates/ui-egui/src/editor/document.rs:3244
-#: crates/ui-egui/src/orbit.rs:2612
+#: crates/ui-egui/src/orbit.rs:2615
 msgid "Building 3D view…"
 msgstr "Построение 3D-вида…"
 
@@ -6799,7 +6799,7 @@ msgid "Cost"
 msgstr "Стоимость"
 
 #: crates/ui-egui/src/editor/document.rs:3248
-#: crates/ui-egui/src/orbit.rs:2616
+#: crates/ui-egui/src/orbit.rs:2619
 msgid "Could not fit the 3D view: {}"
 msgstr "Не удалось вписать 3D-вид в окно. {}"
 
@@ -12623,7 +12623,7 @@ msgstr "Подсвечивать элементы под курсором"
 msgid "Home"
 msgstr "Главная"
 
-#: crates/ui-egui/src/orbit.rs:4134
+#: crates/ui-egui/src/orbit.rs:4137
 msgid "Home View"
 msgstr "Исходный вид"
 
@@ -15066,7 +15066,7 @@ msgid "Loaded. Nothing imported yet."
 msgstr "Файл загружен. Импорт ещё не выполнен."
 
 #: crates/ui-egui/src/editor/document.rs:3484
-#: crates/ui-egui/src/orbit.rs:2941
+#: crates/ui-egui/src/orbit.rs:2944
 msgid "Loading 3D view onto the card…"
 msgstr "Загрузка 3D-вида на видеокарту…"
 
@@ -17143,7 +17143,7 @@ msgstr "Ключ API не задан. Добавьте его в настрой�
 msgid "No Clip"
 msgstr "Без отсечения"
 
-#: crates/ui-egui/src/orbit.rs:1037
+#: crates/ui-egui/src/orbit.rs:1038
 msgid "No area: its points aren't in one plane"
 msgstr "Нельзя вычислить площадь. Точки лежат в разных плоскостях"
 
@@ -19454,11 +19454,11 @@ msgstr "Укажите начальную и конечную точки. На �
 msgid "Pick a circle or an arc, then click where the dimension goes."
 msgstr "Выберите окружность или дугу и укажите место размера."
 
-#: crates/ui-egui/src/orbit.rs:2360
+#: crates/ui-egui/src/orbit.rs:2363
 msgid "Pick a corner, an edge or a face of the model to dimension."
 msgstr "Выберите угол, ребро или грань модели для простановки размера."
 
-#: crates/ui-egui/src/orbit.rs:3866
+#: crates/ui-egui/src/orbit.rs:3869
 msgid "Pick a corner, an edge or a face of the model to measure."
 msgstr "Выберите угол, ребро или грань модели для измерения."
 
@@ -19466,7 +19466,7 @@ msgstr "Выберите угол, ребро или грань модели д�
 msgid "Pick a curved wall or an arc."
 msgstr "Выберите криволинейную стену или дугу."
 
-#: crates/ui-egui/src/orbit.rs:3790
+#: crates/ui-egui/src/orbit.rs:3793
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "Выберите грань стены, перекрытия, потолка или крыши для размещения."
 
@@ -20044,12 +20044,12 @@ msgid "Place Centre"
 msgstr "Указать центр"
 
 #: crates/ui-egui/src/lib.rs:3063
-#: crates/ui-egui/src/orbit.rs:2378
+#: crates/ui-egui/src/orbit.rs:2381
 msgid "Place Column"
 msgstr "Разместить колонну"
 
 #: crates/ui-egui/src/lib.rs:3065
-#: crates/ui-egui/src/orbit.rs:2380
+#: crates/ui-egui/src/orbit.rs:2383
 msgid "Place Component"
 msgstr "Разместить компонент"
 
@@ -20263,7 +20263,7 @@ msgid "Place Voice Outlet"
 msgstr "Разместить телефонную розетку"
 
 #: crates/ui-egui/src/lib.rs:3018
-#: crates/ui-egui/src/orbit.rs:2377
+#: crates/ui-egui/src/orbit.rs:2380
 msgid "Place Wall"
 msgstr "Построить стену"
 
@@ -27652,11 +27652,11 @@ msgstr "Каркасная система не создана."
 msgid "The grade from the first point, percent, rising when positive; blank keeps the far end's height"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:638
+#: crates/ui-egui/src/orbit.rs:639
 msgid "The graphics card couldn't draw the 3D view ({}): it is drawn on the processor"
 msgstr "Видеокарта не смогла отобразить 3D-вид ({}). Используется центральный процессор"
 
-#: crates/ui-egui/src/orbit.rs:635
+#: crates/ui-egui/src/orbit.rs:636
 msgid "The graphics card stopped responding: restart BIMCraft to draw the 3D view again"
 msgstr ""
 
@@ -28460,7 +28460,7 @@ msgstr "Плоскость эскиза видна с ребра. Поверни
 msgid "The view isn't made yet: try again in a moment."
 msgstr "Вид ещё строится. Повторите попытку позже."
 
-#: crates/ui-egui/src/orbit.rs:2342
+#: crates/ui-egui/src/orbit.rs:2345
 msgid "The view runs along the dimension: turn it to place its line."
 msgstr "Вид направлен вдоль размера. Поверните вид, чтобы разместить размерную линию."
 
@@ -29446,7 +29446,7 @@ msgstr ""
 msgid "Total selected items: {}"
 msgstr "Всего выбрано: {}"
 
-#: crates/ui-egui/src/orbit.rs:1028
+#: crates/ui-egui/src/orbit.rs:1029
 msgid "Total {}"
 msgstr "Итого: {}"
 
@@ -32002,7 +32002,7 @@ msgstr "Уменьшить"
 #: crates/core/src/shortcuts.rs:30
 #: crates/ui-egui/src/canvas.rs:3698
 #: crates/ui-egui/src/editor/document.rs:2040
-#: crates/ui-egui/src/orbit.rs:4137
+#: crates/ui-egui/src/orbit.rs:4140
 #: crates/ui-egui/src/view_house.rs:1010
 #: crates/ui-rune/src/ui/family/window.rs:147
 #: crates/ui-rune/src/ui/topbar.rs:98
@@ -32459,11 +32459,11 @@ msgstr "Укажите линию сетки витража"
 msgid "click on the curtain wall"
 msgstr "Укажите витраж"
 
-#: crates/ui-egui/src/orbit.rs:3970
+#: crates/ui-egui/src/orbit.rs:3973
 msgid "click on the floor's top"
 msgstr "Укажите верхнюю поверхность перекрытия"
 
-#: crates/ui-egui/src/orbit.rs:3838
+#: crates/ui-egui/src/orbit.rs:3841
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr "Укажите точку на рабочей плоскости на виде, где она не видна с ребра"
 
@@ -33200,7 +33200,7 @@ msgstr "Выберите линии детализации и нажмите «�
 
 #: crates/ui-egui/src/editor/paint.rs:49
 #: crates/ui-egui/src/editor/paint.rs:51
-#: crates/ui-egui/src/orbit.rs:2251
+#: crates/ui-egui/src/orbit.rs:2254
 msgid "there's no face to paint there"
 msgstr "Здесь нет грани для окраски"
 
@@ -33221,7 +33221,7 @@ msgstr "этот компьютер"
 msgid "this project has no level or reference plane to set"
 msgstr "в проекте нет доступных уровней или опорных плоскостей"
 
-#: crates/ui-egui/src/orbit.rs:3824
+#: crates/ui-egui/src/orbit.rs:3827
 #: crates/ui-egui/src/paper.rs:327
 #: crates/ui-egui/src/section.rs:862
 msgid "this tool works in plan views: open one from the Project Browser"
@@ -34010,7 +34010,7 @@ msgid "{} of {} up, at {}"
 msgstr "Подъём: {} из {}, отметка {}"
 
 #: crates/ui-egui/src/canvas.rs:8221
-#: crates/ui-egui/src/orbit.rs:3552
+#: crates/ui-egui/src/orbit.rs:3555
 msgid "{} of {} {}"
 msgstr "{} of {} {}"
 
@@ -34548,11 +34548,11 @@ msgstr "{}: столбец {}, ряд {}"
 msgid "{}: how far over the level it is measured from"
 msgstr "{}: высота над уровнем отсчёта"
 
-#: crates/ui-egui/src/orbit.rs:2391
+#: crates/ui-egui/src/orbit.rs:2394
 msgid "{}: in the 3D view it stands on a level face (the top of a floor, a flat roof or a level): point at one"
 msgstr "{}. На 3D-виде укажите горизонтальную поверхность перекрытия, плоской крыши или уровня"
 
-#: crates/ui-egui/src/orbit.rs:2387
+#: crates/ui-egui/src/orbit.rs:2390
 msgid "{}: in the 3D view its points go on a level face (the top of a floor, a column, a flat roof or a level): point at one"
 msgstr "{}. На 3D-виде размещайте точки на горизонтальной поверхности перекрытия, колонны, плоской крыши или уровня"
 
