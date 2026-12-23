@@ -584,3 +584,26 @@ fn material_tags_in_two_looks() {
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("material-tag-{name}.png"))).unwrap();
     }
 }
+
+#[test]
+fn a_window_type_is_set_to_tag_joined_windows_once_and_back() {
+    let mut h = app(
+        r#"
+wall {"points": [[0,0],[8000,0]]}
+type {"category": "window", "name": "Each", "width": 900, "height": 1500}
+window {"at": [2000, 0], "type": "Each"}
+window {"at": [2900, 0], "type": "Each"}
+tag_type {"name": "Mine", "of": "window", "parts": [{"parameter": "Unit Count"}]}
+tag {"category": "window", "type": "Mine"}
+"#,
+    );
+    for whole in [true, false] {
+        h.state_mut().selection = vec![ids(&h, "tag")[0]];
+        h.run();
+        press(&mut h, "Edit Type");
+        h.get_by_label("One Tag for Joined Windows").click();
+        h.run();
+        press(&mut h, "OK");
+        assert_eq!(h.state().session.model.tag_types["Mine"].whole_unit, whole);
+    }
+}

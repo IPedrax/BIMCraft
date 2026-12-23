@@ -222,7 +222,7 @@ impl Model {
 
     /// A size as a tag letters it: 3⁰5⁰ in feet, else 900 x 1500.
     fn size_said(&self, width: f64, height: f64) -> String {
-        if self.units.length.imperial() {
+        if self.units.imperial() {
             format!("{}{}", crate::size_text::feet_inches(width), crate::size_text::feet_inches(height))
         } else {
             format!("{} x {}", self.units.length(width), self.units.length(height))

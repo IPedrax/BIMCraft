@@ -13,7 +13,7 @@ fn wall(s: &mut Session) -> u64 {
     for (name, w, h) in [("3050", 900, 1500), ("Low", 900, 400), ("Transom", 2700, 400)] {
         run(s, "type", json!({"category": "window", "name": name, "width": w, "height": h}));
     }
-    run(s, "wall", json!({"points": [[0, 0], [12000, 0]], "height": 3500}))["id"].as_u64().unwrap()
+    run(s, "wall", json!({"points": [[0, 0], [12000, 0]], "height": 3500}))["ids"][0].as_u64().unwrap()
 }
 
 fn window(s: &mut Session, wall: u64, ty: &str, offset: f64, sill: f64) -> u64 {
@@ -153,7 +153,7 @@ fn a_projects_own_parameter_of_a_fields_name_is_what_it_reads() {
 fn a_wall_of_a_hundred_windows_is_read_in_a_moment() {
     let mut s = Session::new();
     run(&mut s, "type", json!({"category": "window", "name": "S", "width": 900, "height": 900}));
-    let w = run(&mut s, "wall", json!({"points": [[0, 0], [100_000, 0]], "height": 12000}))["id"].as_u64().unwrap();
+    let w = run(&mut s, "wall", json!({"points": [[0, 0], [100_000, 0]], "height": 12000}))["ids"][0].as_u64().unwrap();
     for k in 0..100 {
         window(&mut s, w, "S", 1000.0 + 990.0 * f64::from(k), 0.0);
     }
