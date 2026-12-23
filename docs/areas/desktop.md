@@ -611,11 +611,14 @@ deleted has its tag back, with its GUID, type, view and words in place, for as l
 the model or a file. A tag deleted itself stays deleted, an element tagged in that plan already gets no second one, and the reply lists
 what was given (`retagged`), which the desktop says in its status line. `modify {host}` gives a tag another element, its words where they
 are; dropping its leader's end on another of the kind does that (`Model::tag_host_at`), lit while dragged. A tag pasted without its element
-names the one it comes to (`tag_hosts::pasted`). A leader's bend and end go round with a door, window or component turned or flipped where it
+names the one it comes to (`tag_hosts::pasted`), and so does one copied alone, which with nothing of the kind there is another of the same
+element's (`tag_hosts::landed`). A leader's bend and end go round with a door, window or component turned or flipped where it
 stands (`tag_hosts::turn`).
 
 A new tag of a type whose place is taken goes to the first clear spot (`tag_spots.rs`): the other sides of what it names, its middle, then
-the sides again with room for one more tag between, and for two. What is in the way is read from the plan itself, drawn as it prints and only near
+the sides again with room for one more tag between, and for two. By a wall or a run it slides along the two sides before it goes past an end,
+where it would read as another's (`Model::tag_spots`); and of tags placed together, those of doors, windows and other things at a point
+come first, then walls and runs, then rooms (`tag_spots::arrange`). What is in the way is read from the plan itself, drawn as it prints and only near
 the tags (`render::draw_just`): all lettering, other tags' boxes, doors, windows, columns and components, the heads of marks, and the crop's edge; walls' lines
 and hatching read under a tag. A spot found is an `offset` with `found: true`, which `tag_arrange` (Arrange Tags) may change again and a drag
 clears; an `offset` someone gave stays, unless the tag is among those selected (`moved: true`). It is worked out when a tag is placed or arranged, never while
