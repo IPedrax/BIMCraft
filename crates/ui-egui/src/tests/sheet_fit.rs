@@ -50,4 +50,16 @@ fn place_view_says_when_the_view_is_past_the_papers_edge() {
     assert!(!said[0].contains("past the paper"), "{said:?}");
     assert!(said[1].contains("Level 2") && said[1].contains("past the paper"), "{said:?}");
     assert_eq!(h.state().selection, vec![vp[1]]);
+    assert!(!h.state().status.error, "it was placed: a note, not an error");
+    // Zoom to Fit takes it in with the paper, and so finds it again once its scale is smaller.
+    for scale in [100, 200] {
+        h.state_mut().session.execute("modify", &json!({"id": vp[1], "scale": scale})).unwrap();
+        h.run();
+        shortcut(&mut h, "ZF");
+        let window = h.ctx.content_rect();
+        let corners = bimcraft_core::sheet::corners(&h.state().session.model, vp[1]).unwrap();
+        for p in corners.into_iter().chain([P2(0.0, 0.0), P2(420.0, 297.0)]) {
+            assert!(window.contains(h.state().screen(p)), "at 1 : {scale}, {p:?} is out of the view");
+        }
+    }
 }
