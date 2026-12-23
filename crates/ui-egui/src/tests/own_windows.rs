@@ -84,8 +84,13 @@ fn click_in(h: &mut Harness<BimApp>, to: ViewportId, at: Pos2) {
 
 fn wheel(h: &mut Harness<BimApp>, to: ViewportId, at: Pos2) {
     hover(h, to, at);
-    let notch =
-        Event::MouseWheel { unit: MouseWheelUnit::Point, delta: vec2(0.0, 120.0), modifiers: Modifiers::NONE, phase: TouchPhase::Move };
+    let notch = Event::MouseWheel {
+        unit: MouseWheelUnit::Point,
+        delta: vec2(0.0, 120.0),
+        modifiers: Modifiers::NONE,
+        phase: TouchPhase::Move,
+        source: egui::MouseWheelSource::Unknown,
+    };
     send(h, to, [notch]);
 }
 
@@ -105,7 +110,7 @@ fn level_two_in_its_own_window() -> (Harness<'static, BimApp>, Sheet, Sheet, Vie
     h.run();
     h.state_mut().open_sheet(one);
     h.run();
-    let w = crate::own_window::OwnWindow::viewport(egui::Id::new(("view-window", two)));
+    let w = crate::own_window::OwnWindow::viewport(egui::Id::unique(("view-window", two)));
     (h, one, two, w)
 }
 
@@ -187,6 +192,7 @@ fn a_floating_view_inside_the_main_window_takes_the_first_wheel_over_it_too() {
         delta: vec2(0.0, 120.0),
         modifiers: Modifiers::NONE,
         phase: TouchPhase::Move,
+        source: egui::MouseWheelSource::Unknown,
     });
     h.run();
     assert_eq!(h.state().sheet, two);
@@ -231,7 +237,7 @@ fn colour_swatch_in_a_dialog() -> (Rect, Rect, Option<Rect>) {
     SHOWN.with(|s| s.borrow_mut().clear());
     let button = std::cell::Cell::new(Rect::NOTHING);
     let mut rgb = [40, 40, 40];
-    let dialog = egui::Id::new("colour-dialog");
+    let dialog = egui::Id::unique("colour-dialog");
     let window = ViewportId::from_hash_of(("dialog", dialog));
     let mut frame = |events: Vec<Event>| {
         QUEUE.with(|q| q.borrow_mut().entry(window).or_default().extend(events));
@@ -273,7 +279,7 @@ fn a_dialog_of_its_own_is_drawn_in_the_pass_that_is_shown_when_a_grid_comes_into
     let ctx = Context::default();
     ctx.set_embed_viewports(false);
     renderer();
-    let dialog = egui::Id::new("grid-dialog");
+    let dialog = egui::Id::unique("grid-dialog");
     let window = ViewportId::from_hash_of(("dialog", dialog));
     // The last pass the dialog's content was drawn in, in its window.
     let drawn = std::cell::Cell::new(None);
@@ -313,4 +319,40 @@ fn a_dialog_of_its_own_is_drawn_in_the_pass_that_is_shown_when_a_grid_comes_into
         frame(true);
     }
     assert!(window_rect(window).height() > before + 100.0, "the window grows to the grid: {before} then {:?}", window_rect(window));
+}
+
+#[test]
+fn every_kind_of_type_properties_in_a_window_of_its_own_keeps_its_table() {
+    // A table under the dialog's head took the head for room the window had used, though the window is only as tall as
+    // the dialog: each frame it came out a row shorter, the window was asked for that much less, and the dialog folded up
+    // row by row to the last.
+    let script = format!(
+        "{BOX}\n{}\ndoor {{\"at\": [2000, 0]}}",
+        r#"family {"name": "Chair", "category": "furniture", "parameters": [{"name": "Seat", "kind": "length", "value": 450}], "types": {"Small": {}}, "forms": [{"plane": "xy", "profile": [[-200, -200], [200, -200], [200, 200], [-200, 200]], "to": 450}]}
+component {"family": "Chair", "type": "Small", "at": [2000, 2000]}
+text {"text": "Note", "at": [5000, 3000]}"#
+    );
+    for category in ["wall", "door", "component", "text"] {
+        let mut h = app(&script);
+        own_windows(&mut h);
+        let of = h.state().session.model.elements.iter().find(|(_, e)| e.category() == category).map(|(id, _)| *id).unwrap();
+        h.state_mut().selection = vec![of];
+        h.state_mut().edit_type();
+        let seen = sizes(&mut h, "Type Properties", 16);
+        let Some(first) = seen.first() else { panic!("{category}: no window of its own is called Type Properties") };
+        assert!(first.y > 450.0, "a {category}'s type opens with its table whole: {seen:?}");
+        assert!(seen.iter().all(|s| (*s - *first).length() < 0.5), "a {category}'s type keeps its size: {seen:?}");
+        SHOWN.with(|s| s.borrow_mut().clear());
+    }
+}
+
+#[test]
+fn standard_colors_in_a_window_of_its_own_keeps_its_list() {
+    // Its list was as tall as the window it stands in let it, and that window is only as tall as the dialog.
+    let mut h = app(BOX);
+    own_windows(&mut h);
+    h.state_mut().open_standard_colors();
+    let seen = sizes(&mut h, "Standard Colors", 16);
+    let Some(first) = seen.first() else { panic!("no window of its own is called Standard Colors") };
+    assert!(seen.iter().all(|s| (*s - *first).length() < 0.5), "it keeps its size: {seen:?}");
 }

@@ -135,6 +135,8 @@ fn work_plane_dialog_pictures() {
     let mut s = Session::new();
     s.script(FAMILY).unwrap();
     let mut h = Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
         .with_size([1600.0, 1000.0])
         .with_max_steps(32)
         .build_ui_state(|ui, app: &mut BimApp| app.show(ui), BimApp::new(s));

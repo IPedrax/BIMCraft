@@ -108,6 +108,17 @@ impl Drawing {
     pub fn cropped(&self, lo: (f32, f32), hi: (f32, f32)) -> (Drawing, Vec<usize>) {
         let mut d = Drawing::new(self.view.cropped(lo, hi));
         d.notes = self.notes.clone();
+        // A shared nested instance's outlines, moved as the primitives are; what lies outside is left for the pick to miss.
+        let moved = |pts: &[(f32, f32)]| pts.iter().map(|p| (p.0 - lo.0, p.1 - lo.1)).collect::<Vec<_>>();
+        d.nested = self
+            .nested
+            .iter()
+            .map(|n| crate::render::NestedPick {
+                rings: n.rings.iter().map(|r| moved(r)).collect(),
+                lines: n.lines.iter().map(|l| moved(l)).collect(),
+                ..n.clone()
+            })
+            .collect();
         d.weights = self.weights;
         d.k = self.k;
         let mut from = Vec::new();

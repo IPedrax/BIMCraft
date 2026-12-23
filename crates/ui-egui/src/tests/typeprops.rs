@@ -11,7 +11,7 @@ filled_region {"sketch": [[[1000,4000],[2000,4000]],[[2000,4000],[2000,5000]],[[
 
 /// The dialog `id` is open, where on the screen.
 fn area(h: &Harness<BimApp>, id: &str) -> egui::Rect {
-    h.ctx.memory(|m| m.area_rect(egui::Id::new(id))).unwrap_or_else(|| panic!("{id} is not open"))
+    h.ctx.memory(|m| m.area_rect(egui::Id::unique(id))).unwrap_or_else(|| panic!("{id} is not open"))
 }
 
 #[test]
@@ -168,4 +168,43 @@ fn editing_one_size_of_a_type_leaves_its_other_sizes_as_they_were() {
     // Filled again from the model, a field says what it holds.
     open_type_of(&mut h, "window", "Slot");
     assert_eq!(h.state().type_dialog.as_ref().and_then(|d| d.field_text("sill")), Some("55 mm"));
+}
+
+#[test]
+fn a_doors_type_sill_is_the_default_for_new_instances_only() {
+    for (typ, label) in
+        [(r#""type": "Raised""#, "Default Sill Height"), (r#""family": "Single Door", "type": "900 x 2100""#, "Sill Height")]
+    {
+        let mut h = app(&format!(
+            r#"wall {{"points": [[0, 0], [8000, 0]], "height": 3000}}
+type {{"category": "door", "name": "Raised", "width": 900, "height": 2100}}
+door {{"wall": 100002, "offset": 1500, {typ}}}"#
+        ));
+        let first = ids(&h, "door")[0];
+        h.state_mut().select_and_edit_type(first);
+        h.run();
+        retype(&mut h, label, if typ.contains("family") { 1 } else { 0 }, "300");
+        press(&mut h, "OK");
+        assert!(h.state().family_dialog.is_none(), "Type Properties did not close after OK");
+        if typ.contains("family") {
+            let family = &h.state().session.model.families["Single Door"];
+            let sill = family.values("900 x 2100", &Default::default()).unwrap().get(bimcraft_core::family::SILL).cloned();
+            assert_eq!(
+                sill,
+                Some(bimcraft_core::family::Val::Number(300.0)),
+                "family type values after OK: {}; type: {:?}",
+                h.state().status.text,
+                family.types["900 x 2100"]
+            );
+        }
+        let placed: Value = serde_json::from_str(&format!(r#"{{"wall": 100002, "offset": 3500, {typ}}}"#)).unwrap();
+        let next = h.state_mut().exec("door", &placed).unwrap()["id"].as_u64().unwrap();
+        assert_eq!(field(&h, first, "sill"), json!(0.0));
+        assert_eq!(field(&h, next, "sill"), json!(300.0), "type spec: {typ}");
+        let mut explicit = placed;
+        explicit["offset"] = json!(5500);
+        explicit["sill"] = json!(0);
+        let overridden = h.state_mut().exec("door", &explicit).unwrap()["id"].as_u64().unwrap();
+        assert_eq!(field(&h, overridden, "sill"), json!(0.0));
+    }
 }

@@ -19,3 +19,4 @@ serde_json = { workspace = true }
 ureq = { workspace = true }
 ring = { workspace = true }
 png = { workspace = true }
+zune-jpeg = { workspace = true }

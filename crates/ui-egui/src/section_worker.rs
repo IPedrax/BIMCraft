@@ -23,6 +23,7 @@ pub(super) struct Request {
 pub(super) struct Device {
     pub device: eframe::egui_wgpu::wgpu::Device,
     pub queue: eframe::egui_wgpu::wgpu::Queue,
+    pub loss: crate::gpu::DeviceLoss,
 }
 
 impl Request {
@@ -151,7 +152,7 @@ fn on_card(
     cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Option<Option<Image>> {
     if gpu.is_none() {
-        *gpu = Some(crate::gpu::Gpu::from_device(device.device.clone(), device.queue.clone()).ok()?);
+        *gpu = Some(crate::gpu::Gpu::from_device(device.device.clone(), device.queue.clone(), device.loss.clone()).ok()?);
     }
     let drawer = gpu.as_mut()?;
     let (cam, cut) = card.through(m, id, pixels)?;
@@ -219,8 +220,9 @@ impl Renderer {
             self.base = None;
             // The drawing over the picture beside the picture, which uses the render threads.
             let device = request.card.as_ref().filter(|_| !self.card_failed);
-            // The card's scene of this state and section, where it is made or being made: a pan or a zoom is drawn from it.
-            let card = match (device, &mut self.card) {
+            // A card holds the default mesh. The overlay and raster use the finer mesh together when curves need it.
+            let default = device.is_some() && !render::section_needs_fine_cancellable(m, work, request.id, view, cancelled)?;
+            let card = match (device.filter(|_| default), &mut self.card) {
                 (Some(_), Some(making)) if making.is_of(m, request.id) => making.wait(cancelled)?,
                 _ => None,
             };
@@ -242,7 +244,7 @@ impl Renderer {
                 };
                 let picture = match drawn {
                     Some(picture) => picture,
-                    None => render::section_picture_kept_cancellable(m, work, (request.id, pixels), &[], kept, cancelled)
+                    None => render::section_picture_kept_of_cancellable(m, work, (request.id, view, pixels), &[], kept, cancelled)
                         .map(|(image, kept)| (image, Some(kept))),
                 };
                 (overlay.join().ok().flatten(), picture)

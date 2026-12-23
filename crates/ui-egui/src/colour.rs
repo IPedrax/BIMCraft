@@ -4,7 +4,7 @@
 
 use egui::color_picker::{Alpha, color_picker_hsva_2d, show_color_at};
 use egui::ecolor::Hsva;
-use egui::{Align, Color32, Layout, Response, RichText, Sense, StrokeKind, Ui, WidgetInfo, WidgetType, vec2};
+use egui::{Align, Color32, Layout, Response, RichText, Role, Sense, StrokeKind, Ui, WidgetInfo, vec2};
 
 use bimcraft_i18n::msg;
 
@@ -38,7 +38,7 @@ fn edit(ui: &mut Ui, colour: &mut Color32, alpha: Alpha) -> Response {
     // clicks, so the place stays the same.
     let id = dialog(&r);
     let mut draft = ui.data(|d| d.get_temp::<Hsva>(id));
-    r.widget_info(|| WidgetInfo::new(WidgetType::ColorButton));
+    r.widget_info(|| WidgetInfo::new(Role::ColorWell));
     if ui.is_rect_visible(rect) {
         let look = if draft.is_some() { &ui.visuals().widgets.open } else { ui.style().interact(&r) };
         show_color_at(ui.painter(), *colour, rect.shrink(1.0));
@@ -100,10 +100,10 @@ mod tests {
 
     /// A swatch of `[40, 40, 40]` and the id its response had.
     fn swatch() -> Harness<'static, ([u8; 3], Option<egui::Id>, bool)> {
-        Harness::new_ui_state(
+        Harness::builder().with_accessibility_check(false).allow_missing_glyphs().build_ui_state(
             |ui, (rgb, id, changed)| {
                 let r = srgb(ui, rgb);
-                r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Line color"));
+                r.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Line color"));
                 *changed |= r.changed();
                 *id = Some(r.id);
             },

@@ -1,0 +1,245 @@
+//! Profile families: a family of [`Category::Profile`] is a flat cross-section and nothing else, its `profile` lines and arcs
+//! drawn in its own x and y (mm, numbers or formulas over its parameters) around its origin, closing into loops. The host's
+//! face lies along its y axis and the shape stands out toward +x, away from the host, so every user of a profile places it
+//! the same way. A profile carries no material: whatever sweeps it names one.
+//!
+//! A profile is never placed, built or drawn by itself. A family loads one as a nested family (`nest`) and a Sweep names it
+//! in place of a profile of its own lines ([`ProfileUse`], `sweep.family`): the profile's type, its parameters set by numbers
+//! or by formulas over the host's, and where its origin goes on the profile plane (an offset, an angle about the origin, a
+//! flip across its y axis). Its loops are worked out for that type and swept as a sketched profile's are
+//! ([`forms::sweep`]), so one profile drawn once is the same wherever it is swept, and changing it changes every sweep.
+
+use super::*;
+use crate::geom::Region;
+use crate::ids::Guid;
+use crate::model::TOL;
+
+/// What a profile family's dimensions name its outline by, the same in every profile family, as a datum's GUID is: a line of
+/// the outline is `DimRef::Sketch(PROFILE_SKETCH, line)` (`{"profile": line}` in JSON), a point of one
+/// `DimRef::Point(PROFILE_SKETCH, line, spot)`. Its lines are dimensioned, aligned and locked to the family's reference planes
+/// and labelled with its parameters as a form's sketch is ([`Family::profile_twin`]).
+pub const PROFILE_SKETCH: Guid = Guid::from_u128(0x9e3c_0a10_1f0b_4d8c_8a5e_0000_0000_00b1);
+
+#[cfg(test)]
+thread_local! {
+    static EVALS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many times a profile's outline has been worked out on this thread: what a test reads to see it is kept.
+#[cfg(test)]
+pub(crate) fn evals() -> usize {
+    EVALS.with(|n| n.get())
+}
+
+impl crate::model::Model {
+    /// The outline of profile family `family`'s type `type_name`, with no host's values: kept until the families change
+    /// ([`crate::derived::Derived::profile`]). None when there is no family of that name.
+    pub(crate) fn profile_outline(&self, family: &str, type_name: &str) -> Option<crate::derived::Outline> {
+        self.derived.profile(&self.families, family, type_name)
+    }
+}
+
+/// A sweep's profile taken from a profile family the host nests (`sweep.family`): its type, its parameters (numbers, or
+/// formulas over the host's), and where its origin goes on the profile plane: moved `offset` (x across, y up the plane), turned
+/// `angle` degrees counter-clockwise about its origin and, when `flip`, mirrored across its y axis before both.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProfileUse {
+    /// The nested profile family, by its name in the host.
+    pub family: String,
+    #[serde(rename = "type")]
+    pub type_name: String,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub params: BTreeMap<String, Expr>,
+    #[serde(default, skip_serializing_if = "is_origin")]
+    pub offset: [Expr; 2],
+    #[serde(default, skip_serializing_if = "is_nought")]
+    pub angle: Expr,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub flip: bool,
+}
+
+fn is_nought(e: &Expr) -> bool {
+    *e == Expr::Number(0.0)
+}
+
+fn is_origin(e: &[Expr; 2]) -> bool {
+    e.iter().all(is_nought)
+}
+
+impl ProfileUse {
+    /// Every formula of its own: its offset, its angle and its parameters' values, each with what it sets.
+    pub fn exprs(&self) -> impl Iterator<Item = &Expr> {
+        self.offset.iter().chain([&self.angle]).chain(self.params.values())
+    }
+
+    /// [`ProfileUse::exprs`], to change.
+    pub fn exprs_mut(&mut self) -> impl Iterator<Item = &mut Expr> {
+        self.offset.iter_mut().chain([&mut self.angle]).chain(self.params.values_mut())
+    }
+}
+
+/// Points a profile ring is moved by: flipped across y, turned `angle` degrees, then moved by `offset`, a ring kept turning
+/// the way it turned (a flip reverses it, so it is walked back).
+pub(crate) fn placed(regions: Vec<Region>, offset: P2, angle: f64, flip: bool) -> Vec<Region> {
+    let (s, c) = angle.to_radians().sin_cos();
+    let at = |p: &P2| {
+        let x = if flip { -p.0 } else { p.0 };
+        P2(offset.0 + x * c - p.1 * s, offset.1 + x * s + p.1 * c)
+    };
+    let ring = |r: &[P2]| -> Vec<P2> {
+        let mut out: Vec<P2> = r.iter().map(at).collect();
+        if flip {
+            out.reverse();
+        }
+        out
+    };
+    regions.iter().map(|r| Region { outer: ring(&r.outer), holes: r.holes.iter().map(|h| ring(h)).collect() }).collect()
+}
+
+impl Family {
+    /// Every sketch line it holds, each a part of the library: its forms' ([`Form::all_lines`]), then its profile's.
+    pub fn sketch_lines(&self) -> impl Iterator<Item = &sketch::FormLine> {
+        self.forms.iter().flat_map(Form::all_lines).chain(&self.profile)
+    }
+
+    /// [`Family::sketch_lines`], to change.
+    pub fn sketch_lines_mut(&mut self) -> impl Iterator<Item = &mut sketch::FormLine> {
+        self.forms.iter_mut().flat_map(Form::all_lines_mut).chain(self.profile.iter_mut())
+    }
+
+    /// Whether it is a profile family.
+    pub fn is_profile(&self) -> bool {
+        self.category == Category::Profile
+    }
+
+    /// A profile family with an outline, as its dimensions are solved: the same family with its outline the sketch of one
+    /// form, an extrusion on Ref. Level of GUID [`PROFILE_SKETCH`], so the profile's x and y are the plan's and every tool a
+    /// form's sketch has (aligned, locked and labelled dimensions, EQ, Align) reaches its lines. Never stored or built; none
+    /// for any other family, or a profile not drawn yet.
+    pub fn profile_twin(&self) -> Option<Family> {
+        if !self.is_profile() || self.profile.is_empty() {
+            return None;
+        }
+        let mut f = self.clone();
+        let sketch = std::mem::take(&mut f.profile);
+        f.forms = vec![Form {
+            guid: PROFILE_SKETCH,
+            host: PlaneRef::Plane(REF_LEVEL),
+            sketch,
+            from: Expr::Number(0.0),
+            to: Expr::Number(1.0),
+            ..Form::default()
+        }];
+        Some(f)
+    }
+
+    /// A [`Family::profile_twin`] back as the profile family it stands for: its outline's form (GUID [`PROFILE_SKETCH`])
+    /// its outline again, any other form left where it is (for `Family::check` to refuse).
+    pub fn from_profile_twin(mut twin: Family) -> Family {
+        if let Some(i) = twin.forms.iter().position(|f| f.guid == PROFILE_SKETCH) {
+            twin.profile = twin.forms.remove(i).sketch;
+        }
+        twin
+    }
+
+    /// Its profile's loops for its type `type_name`, its parameters seeded by `seeds`: each outline counter-clockwise with
+    /// its holes clockwise. Refused, saying why, where it isn't a profile family, the type isn't its, or the lines don't close
+    /// into loops with area.
+    pub fn profile_regions(&self, type_name: &str, seeds: &BTreeMap<String, Val>) -> Result<Vec<Region>, String> {
+        if !self.is_profile() {
+            return Err("it isn't a profile family (`category: profile`)".into());
+        }
+        #[cfg(test)]
+        EVALS.with(|n| n.set(n.get() + 1));
+        let values = self.values_seeded(type_name, &BTreeMap::new(), DEFAULT_WALL, seeds)?;
+        // Its dimensions solved for the type: its lines where they hold them (`profile_twin`).
+        let flexed = self.flexed(&values).map_err(|e| e.to_string())?;
+        let mut read = HashMap::new();
+        let lines: &[sketch::FormLine] = &flexed.profile;
+        let mut num = |e| number(e, &values, &mut read);
+        let (regions, _) = forms::profile_loops(lines, "profile", &mut num)?;
+        let area: f64 = regions.iter().map(Region::area).sum();
+        if !area.is_finite() || area.abs() <= TOL * TOL {
+            return Err("its profile has no area".into());
+        }
+        Ok(regions)
+    }
+
+    /// The loops of the profile family a sweep of it names (`u`), sized for the host's `values` and placed on the sweep's
+    /// profile plane by its offset, angle and flip.
+    pub(crate) fn used_profile(&self, u: &ProfileUse, values: &BTreeMap<String, Val>) -> Result<Vec<Region>, String> {
+        let nested =
+            self.nested_family(&u.family).ok_or_else(|| format!("its profile `{}` isn't a family it nests: `nest` it first", u.family))?;
+        let seeds = self.seeds(&u.params, &u.family, &nested.family, values, false)?;
+        let regions = nested.family.profile_regions(&u.type_name, &seeds).map_err(|e| format!("profile `{}`: {e}", u.family))?;
+        let mut read = HashMap::new();
+        let x = number(&u.offset[0], values, &mut read)?;
+        let y = number(&u.offset[1], values, &mut read)?;
+        let angle = number(&u.angle, values, &mut read)?;
+        for (what, v) in [("offset", x), ("offset", y), ("angle", angle)] {
+            if !v.is_finite() || v.abs() > MAX_COORD {
+                return Err(format!("its profile's {what} is {v}: a number within the model's limits"));
+            }
+        }
+        Ok(placed(regions, P2(x, y), angle, u.flip))
+    }
+
+    /// Why its profile, or a sweep's use of a profile, can't be, if it can't: a profile family has its profile and nothing a
+    /// component has, every type making loops with area; any other family has no profile lines, and its sweeps name profile
+    /// families it nests, of their types.
+    pub(super) fn check_profiles(&self) -> Result<(), String> {
+        if self.is_profile() {
+            for (what, present) in [
+                ("forms", !self.forms.is_empty()),
+                ("symbols", !self.symbols.is_empty()),
+                ("connectors", !self.connectors.is_empty()),
+                ("nested_instances", !self.nested_instances.is_empty()),
+                ("adaptive", self.adaptive.is_some()),
+                ("operation", self.operation.is_some()),
+                ("work_plane_based", self.work_plane_based),
+                ("default_elevation", self.default_elevation != 0.0),
+                ("cut_with_voids_when_loaded", self.cut_with_voids_when_loaded),
+            ] {
+                if present {
+                    return Err(format!("a profile family is a cross-section alone: it has no `{what}`; draw it as `profile` lines"));
+                }
+            }
+            if self.profile.len() > sketch::MAX_SKETCH {
+                return Err(format!("its profile has {} lines, more than {}", self.profile.len(), sketch::MAX_SKETCH));
+            }
+            // An empty profile is one being drawn: it is refused where it is swept, not here.
+            if !self.profile.is_empty() {
+                for t in self.types.keys() {
+                    self.profile_regions(t, &BTreeMap::new()).map_err(|e| format!("type `{t}`: {e}"))?;
+                }
+            }
+        } else if !self.profile.is_empty() {
+            return Err("only a profile family (`category: profile`) has `profile` lines; a form's profile is its own".into());
+        }
+        for (i, form) in self.forms.iter().enumerate() {
+            let Some(u) = form.sweep.as_ref().and_then(|s| s.family.as_ref()) else { continue };
+            let who = format!("form {}", i + 1);
+            let nested = self
+                .nested_family(&u.family)
+                .ok_or_else(|| format!("{who}: its profile `{}` isn't a family it nests: `nest` it first", u.family))?;
+            if !nested.family.is_profile() {
+                return Err(format!("{who}: `{}` isn't a profile family (`category: profile`), so it can't be swept", u.family));
+            }
+            if !nested.family.types.contains_key(&u.type_name) {
+                let names: Vec<&str> = nested.family.types.keys().map(String::as_str).collect();
+                return Err(format!("{who}: profile `{}` has no type `{}` (there are: {})", u.family, u.type_name, names.join(", ")));
+            }
+            for name in u.params.keys() {
+                if !nested.family.parameters.iter().any(|p| p.name == *name) {
+                    return Err(format!("{who}: `{name}` isn't a parameter of profile `{}`", u.family));
+                }
+            }
+        }
+        // A profile is swept, never placed.
+        if let Some(inst) = self.nested_instances.iter().find(|i| self.nested_family(&i.family).is_some_and(|n| n.family.is_profile())) {
+            return Err(format!("nested `{}` is a profile family: a sweep's `sweep.family` names it, it isn't placed", inst.family));
+        }
+        Ok(())
+    }
+}

@@ -1,6 +1,7 @@
 //! What has no element of BIMCraft's comes in from IFC as a component of a generic family that remembers the class it came
 //! from, and goes back out as that class: a covering that is no ceiling, a duct fitting, a curtain wall's panel and mullions
-//! (the curtain wall itself left out, its parts in), terrain, and a member of a type its object type names. Written by hand.
+//! (the curtain wall itself left out, its parts in), and a member of a type its object type names; terrain, which has an
+//! element, comes in as it: a toposolid. Written by hand.
 
 use crate::engine::Session;
 use serde_json::{Value, json};
@@ -169,15 +170,16 @@ fn what_has_no_element_comes_in_as_a_generic_component_of_its_class_and_goes_bac
     let _ = std::fs::remove_file(&path);
     // The duct is a duct, as ever; the rest of what has a body comes in as generic components, and the reply counts them.
     assert_eq!(r["elements"]["duct"], 1, "{r}");
-    assert_eq!(r["elements"]["component"], 7, "{r}");
-    assert_eq!(r["generic"], 7, "{r}");
+    // The terrain, a closed solid with a top, is the ground: a toposolid.
+    assert_eq!(r["elements"]["component"], 6, "{r}");
+    assert_eq!(r["generic"], 6, "{r}");
+    assert_eq!(r["elements"]["toposolid"], 1, "{r}");
     let classes = |c: &str, p: &str| json!({"class": c, "predefined": p});
     let want = BTreeMap::from([
         ("Cladding:Stone".to_string(), classes("IFCCOVERING", "CLADDING")),
         ("Elbow:90".to_string(), classes("IFCDUCTFITTING", "BEND")),
         ("System Panel:Glazed".to_string(), classes("IFCPLATE", "CURTAIN_PANEL")),
         ("Mullion:50 x 150".to_string(), classes("IFCMEMBER", "MULLION")),
-        ("Terrain:Terrain".to_string(), classes("IFCGEOGRAPHICELEMENT", "TERRAIN")),
         // A product of its own type, as its object type says, remembers it.
         ("Sun fin:Sun fin".to_string(), json!({"class": "IFCMEMBER", "predefined": "USERDEFINED", "object_type": "Sun fin"})),
     ]);
@@ -218,7 +220,10 @@ fn what_has_no_element_comes_in_as_a_generic_component_of_its_class_and_goes_bac
         let found: Vec<(u64, String)> = of(class).into_iter().filter(|(_, a)| a.ends_with(predefined)).collect();
         assert_eq!(found.len(), n, "{class} {predefined}: {step}");
         for (id, _) in found {
-            assert_eq!(typed_by(id), [format!("{class}TYPE")], "#{id} {class}");
+            // The terrain is a toposolid, written as what it is: it has no type object.
+            if class != "IFCGEOGRAPHICELEMENT" {
+                assert_eq!(typed_by(id), [format!("{class}TYPE")], "#{id} {class}");
+            }
             assert!(contained.contains(&id), "#{id} {class} is in the storey");
         }
     }
@@ -233,7 +238,7 @@ fn what_has_no_element_comes_in_as_a_generic_component_of_its_class_and_goes_bac
     let again = run(&mut s, "open", json!({"path": out}));
     let _ = std::fs::remove_file(&out);
     assert_eq!(again["elements"], r["elements"], "{again}");
-    assert_eq!(again["generic"], 7, "{again}");
+    assert_eq!(again["generic"], 6, "{again}");
     assert_eq!(generics(&mut s), want);
 }
 

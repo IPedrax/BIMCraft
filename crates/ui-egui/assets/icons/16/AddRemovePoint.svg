@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>AddRemovePoint</title>
+<g transform="translate(-0.04 0.26) scale(0.6700)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 14 12 9.5 21 14 12 18.5Z M3 14v2l9 4.5 9-4.5v-2" fill="none"/>
+<circle cx="8" cy="14" r="1.3" fill="#353535" stroke-width="1"/>
+<circle cx="16" cy="14" r="1.3" fill="#353535" stroke-width="1"/>
+<path d="M3.6 4.8h4.8 M6 2.4v4.8 M15.6 4.8h4.8" fill="none"/>
+</g>
+</g>
+</svg>

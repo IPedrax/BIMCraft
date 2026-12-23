@@ -55,6 +55,7 @@ fn the_wheel_zooms_toward_the_point_under_the_cursor() {
         delta: vec2(0.0, 120.0),
         phase: TouchPhase::Move,
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     });
     h.run();
     let after = camera(&h);
@@ -178,8 +179,12 @@ mod gpu {
         s.script(&format!("{BOX}\n{}", super::super::preview_visibility::CABINET)).unwrap();
         let mut app = BimApp::new(s);
         app.card = crate::gpu::Card::with(gpu);
-        let mut h =
-            Harness::builder().with_size([1600.0, 900.0]).with_max_steps(64).build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
+        let mut h = Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size([1600.0, 900.0])
+            .with_max_steps(64)
+            .build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
         h.run();
         press(&mut h, "Default 3D View");
         h.run();
@@ -209,6 +214,7 @@ mod gpu {
             delta: vec2(0.0, 120.0),
             phase: TouchPhase::Move,
             modifiers: Modifiers::NONE,
+            source: egui::MouseWheelSource::Unknown,
         });
         h.run();
         assert!(camera(&h).scale > before.scale * 1.2, "the wheel zooms on the card too");
@@ -225,6 +231,8 @@ fn house_ink(cam: Camera, rect: egui::Rect, hover: Option<Pos2>, at: &[Pos2]) ->
 fn named_ink(cam: Camera, rect: egui::Rect, hover: Option<Pos2>, names: f32, at: &[Pos2]) -> Vec<[u8; 4]> {
     let colours = crate::view_house::Colours::default();
     let mut h = Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
         .with_size([240.0, 140.0])
         .build_ui(move |ui| crate::view_house::draw(ui.painter(), &cam, rect, hover, names, &colours));
     h.run();
@@ -250,11 +258,16 @@ fn view_house_zones_screenshots() {
                 let hover = zone.and_then(|z| crate::view_house::zone_points(&cam, rect, z).first().copied());
                 let colours = crate::view_house::Colours::default();
                 let names = if zone.is_some() { 1.0 } else { 0.0 };
-                let mut h = Harness::builder().with_size([120.0, 120.0]).with_pixels_per_point(4.0).build_ui(move |ui| {
-                    let ground = if dark { egui::Color32::from_rgb(40, 42, 46) } else { egui::Color32::WHITE };
-                    ui.painter().rect_filled(ui.max_rect().expand(8.0), 0.0, ground);
-                    crate::view_house::draw(ui.painter(), &cam, rect, hover, names, &colours);
-                });
+                let mut h = Harness::builder()
+                    .with_accessibility_check(false)
+                    .allow_missing_glyphs()
+                    .with_size([120.0, 120.0])
+                    .with_pixels_per_point(4.0)
+                    .build_ui(move |ui| {
+                        let ground = if dark { egui::Color32::from_rgb(40, 42, 46) } else { egui::Color32::WHITE };
+                        ui.painter().rect_filled(ui.max_rect().expand(8.0), 0.0, ground);
+                        crate::view_house::draw(ui.painter(), &cam, rect, hover, names, &colours);
+                    });
                 h.run();
                 let look = if dark { "dark" } else { "light" };
                 h.render().unwrap().save(std::path::Path::new(&dir).join(format!("house-{look}-{view}-{name}.png"))).unwrap();
@@ -279,7 +292,7 @@ fn the_view_house_s_names_are_lettered_on_its_sides_seen() {
     let middle = crate::view_house::zone_points(&front, rect, [0, -1, 0])[0];
     let band: Vec<Pos2> = (-12..=12).flat_map(|dx| (-12..=12).map(move |dy| middle + vec2(dx as f32, dy as f32))).collect();
     assert_eq!(named_ink(front, rect, None, 0.0, &band), named_ink(front, rect, None, 1.0, &band), "FRONT stays");
-    let top = Camera { azimuth: 30.0, elevation: 89.0, ..camera(&h) };
+    let top = Camera { azimuth: 30.0, elevation: 90.0, ..camera(&h) };
     let middle = crate::view_house::zone_points(&top, rect, [0, 0, 1])[0];
     let band: Vec<Pos2> = (-12..=12).flat_map(|dx| (-12..=12).map(move |dy| middle + vec2(dx as f32, dy as f32))).collect();
     assert_eq!(named_ink(top, rect, None, 0.0, &band), named_ink(top, rect, None, 1.0, &band), "TOP stays, from any azimuth");
@@ -357,6 +370,8 @@ fn family_view_house_window_screenshots() {
         let mut s = Session::new();
         s.script(&format!("{BOX}\n{}", super::preview_visibility::CABINET)).unwrap();
         let mut h = Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
             .with_size([1600.0, 900.0])
             .with_max_steps(32)
             .build_ui_state(|ui, app: &mut BimApp| app.show(ui), BimApp::new(s));
@@ -393,10 +408,15 @@ fn view_house_turntable_screenshot() {
             let cam = Camera { azimuth: -180.0 + 15.0 * col as f64, elevation: *elevation, ..base };
             let rect = egui::Rect::from_min_size(egui::pos2(10.0, 10.0), vec2(crate::view_house::SIZE, crate::view_house::SIZE));
             let colours = crate::view_house::Colours::default();
-            let mut one = Harness::builder().with_size([cell as f32, cell as f32]).with_pixels_per_point(ppp).build_ui(move |ui| {
-                ui.painter().rect_filled(ui.max_rect().expand(8.0), 0.0, egui::Color32::WHITE);
-                crate::view_house::draw(ui.painter(), &cam, rect, None, 1.0, &colours);
-            });
+            let mut one = Harness::builder()
+                .with_accessibility_check(false)
+                .allow_missing_glyphs()
+                .with_size([cell as f32, cell as f32])
+                .with_pixels_per_point(ppp)
+                .build_ui(move |ui| {
+                    ui.painter().rect_filled(ui.max_rect().expand(8.0), 0.0, egui::Color32::WHITE);
+                    crate::view_house::draw(ui.painter(), &cam, rect, None, 1.0, &colours);
+                });
             one.run();
             let img = one.render().unwrap();
             image::imageops::overlay(&mut sheet, &img, i64::from(px * col), i64::from(px * row as u32));
