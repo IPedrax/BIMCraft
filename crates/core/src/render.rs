@@ -11207,9 +11207,15 @@ fn paint(pm: &mut Pixmap, d: &Drawing, t: Transform, clip: Option<&tiny_skia::Ma
             }
             Prim::Line { pts, width, color, dash, closed } => {
                 paint.set_color_rgba8(color.0, color.1, color.2, 255);
+                // A surface's lines over a section's picture lie on its pixels, as the picture's own lines do: each as dark as the
+                // next, and none over the edge of what cuts it short.
+                let whole = (d.regions.section().is_some() && t.is_identity() && d.parts.get(i) == Some(&Part::Pattern))
+                    .then(|| surfaces::on_pixels(pts))
+                    .flatten();
+                let pts = whole.as_ref().map_or(pts.as_slice(), |l| l.as_slice());
                 let stroke = Stroke {
                     width: *width,
-                    line_cap: LineCap::Round,
+                    line_cap: if whole.is_some() { LineCap::Butt } else { LineCap::Round },
                     line_join: if d.mitred(i) { LineJoin::Miter } else { LineJoin::Round },
                     dash: dash.clone().and_then(|d| StrokeDash::new(d, 0.0)),
                     ..Stroke::default()

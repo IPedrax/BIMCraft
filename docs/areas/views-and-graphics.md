@@ -958,7 +958,10 @@ fascias, framing members, curtain walls and curved faces show none, nor a wall s
 - **What hides it.** A line is cut to its face's outline exactly, then kept where the picture's pixels show that face, so an end
   behind something nearer is right to a pixel, and a post a pixel wide cuts it.
 - **When it is too fine.** Lines under a pixel apart at the view's scale, foreshortened, are left out, as in plans, and a face
-  within about 10° of edge on (`FACING`) shows none. A view's faces share 50,000 lines; past them a note names the element.
+  within about 10° of edge on (`FACING`) shows none. A view's faces share 50,000 lines:
+  a pattern that would pass them is on none of its faces, and one note names it and says how many elements it is left out of. A
+  drafting pattern's spacing is foreshortened like a model one's.
+- **In a PNG** a level or upright line lies on whole pixels and ends square (`surfaces::on_pixels`), as the picture under it.
 - **Overrides.** An element's or a category's projection patterns (`Style::foreground`, `background`) replace the material's; one
   with no pattern hides it. They reach the same faces whose material has no pattern, or that have no material.
 - **The card** draws a patterned view too, but for one where a plane of an element shows two materials, which its picture can't

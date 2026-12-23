@@ -340,6 +340,21 @@ fn stretches(pts: &[(f64, f64)], size: (f64, f64), seen: impl Fn(f64, f64) -> Se
     out
 }
 
+/// A level or upright line of a pixel or more, moved to the middle of the row or column of pixels it runs in. None for another.
+pub(super) fn on_pixels(pts: &[(f32, f32)]) -> Option<[(f32, f32); 2]> {
+    let &[a, b] = pts else { return None };
+    let (dx, dy) = ((b.0 - a.0).abs(), (b.1 - a.1).abs());
+    if dy < 1e-3 && dx >= 1.0 {
+        let y = a.1.floor() + 0.5;
+        Some([(a.0, y), (b.0, y)])
+    } else if dx < 1e-3 && dy >= 1.0 {
+        let x = a.0.floor() + 0.5;
+        Some([(x, a.1), (x, b.1)])
+    } else {
+        None
+    }
+}
+
 /// The patterns of the faces that `img`, the picture section `id` is drawn over, shows: under what `d` holds, the section's cut
 /// and its levels.
 pub(super) fn draw(d: &mut Drawing, m: &Model, id: Id, img: &Image) {
@@ -376,6 +391,11 @@ fn lines(d: &Drawing, m: &Model, id: Id, img: &Image) -> Option<Drawing> {
     let mut under = Drawing::new(d.view);
     (under.k, under.paper, under.detail, under.weights) = (d.k, d.paper, d.detail, d.weights);
     let materials: Vec<&Material> = m.materials.values().collect();
+    // What each face draws, behind and then in front, and how much each pattern draws over all its faces: a pattern goes on all of
+    // them or, where that is more than a view holds, on none, so no building is hatched halfway up.
+    let mut jobs: Vec<Job> = Vec::new();
+    let mut tally: BTreeMap<&str, Tally> = BTreeMap::new();
+    let mut left = MAX_LINES;
     for (at, s) in surfaces.list.iter().enumerate() {
         let Some(frame) = Frame::of(&s.tris, matches!(m.elements.get(s.owner), Some(Element::Roof(_)))) else { continue };
         let Some(window) = window(&frame, &cam) else { continue };
@@ -396,16 +416,6 @@ fn lines(d: &Drawing, m: &Model, id: Id, img: &Image) -> Option<Drawing> {
         let tris: Vec<[P2; 3]> = s.tris.iter().map(|t| t.map(|p| frame.flat(p))).collect();
         let rings = crate::component_geometry::boundary(&tris);
         let square = dot(frame.normal, back);
-        let seen = |x: f64, y: f64| {
-            let (x, y) = (x / size.0, y / size.1);
-            match () {
-                _ if img.surface_at(x, y) == Some(at as u32) => Seen::Face,
-                _ if img.element_at(x, y) == Some(s.owner) => Seen::Element,
-                _ => Seen::Other,
-            }
-        };
-        under.owner = Some(s.owner);
-        under.part = Part::Pattern;
         for (pattern, color) in layers.into_iter().flatten() {
             let Some(p) = m.fill_patterns.get(pattern).filter(|p| !p.is_solid()) else { continue };
             let k = match p.target {
@@ -416,28 +426,60 @@ fn lines(d: &Drawing, m: &Model, id: Id, img: &Image) -> Option<Drawing> {
             if p.lines.iter().map(|l| l.spacing).fold(f64::INFINITY, f64::min) * k * d.view.scale * square < 1.0 {
                 continue;
             }
-            let left = MAX_LINES.saturating_sub(under.prims.len());
+            let of = tally.entry(pattern).or_default();
+            of.on.insert(s.owner);
+            if of.over {
+                continue;
+            }
             let Some(strokes) = crate::fills::strokes(p, &rings, k, window, left) else {
-                let note = format!(
-                    "{} {}'s surface pattern {pattern} is too fine for this view at this scale and is left out: zoom in, or space its lines wider",
-                    m.elements.get(s.owner).map_or("element", Element::category),
-                    s.owner
-                );
-                if under.notes.len() < 32 {
-                    under.notes.push(note);
-                }
+                of.over = true;
+                left += std::mem::take(&mut of.lines);
                 continue;
             };
-            for stroke in joined(strokes) {
-                let [a, b] = stroke.map(|q| {
-                    let (x, y, _) = cam.project(frame.at(q));
-                    (x, y)
-                });
-                for line in stretches(&[a, b], size, seen) {
-                    under.stroke(line, Pen::FINE, color, None, false);
-                }
+            let strokes = joined(strokes);
+            of.lines += strokes.len();
+            left = left.saturating_sub(strokes.len());
+            let strokes = strokes.into_iter().map(|line| line.map(|q| cam.project(frame.at(q))).map(|(x, y, _)| (x, y))).collect();
+            jobs.push(Job { at: at as u32, owner: s.owner, pattern, color, strokes });
+        }
+    }
+    for (pattern, of) in tally.iter().filter(|(_, of)| of.over).take(32) {
+        under.notes.push(format!(
+            "the surface pattern {pattern} is too fine for this view at this scale and is left out of all {} elements it is on: zoom in, or space its lines wider",
+            of.on.len()
+        ));
+    }
+    under.part = Part::Pattern;
+    for job in jobs.iter().filter(|j| !tally.get(j.pattern).is_some_and(|of| of.over)) {
+        under.owner = Some(job.owner);
+        let seen = |x: f64, y: f64| {
+            let (x, y) = (x / size.0, y / size.1);
+            match () {
+                _ if img.surface_at(x, y) == Some(job.at) => Seen::Face,
+                _ if img.element_at(x, y) == Some(job.owner) => Seen::Element,
+                _ => Seen::Other,
             }
+        };
+        for line in job.strokes.iter().flat_map(|stroke| stretches(stroke, size, seen)) {
+            under.stroke(line, Pen::FINE, job.color, None, false);
         }
     }
     Some(under)
+}
+
+/// A pattern over a face: the face, its element, and the pattern's lines there, in pixels.
+struct Job<'a> {
+    at: u32,
+    owner: Id,
+    pattern: &'a str,
+    color: Rgb,
+    strokes: Vec<[(f64, f64); 2]>,
+}
+
+/// How many lines a pattern draws in a view, on which elements, and whether that is more than the view holds.
+#[derive(Default)]
+struct Tally {
+    lines: usize,
+    on: std::collections::BTreeSet<Id>,
+    over: bool,
 }
