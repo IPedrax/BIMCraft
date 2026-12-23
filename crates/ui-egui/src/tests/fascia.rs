@@ -606,6 +606,15 @@ fn a_click_on_a_gables_edge_runs_a_board_up_both_slopes_and_the_ribbon_and_prope
     assert_eq!(cut(&h), bimcraft_core::fascia::RakeCut::Horizontal);
     h.run();
     assert!(h.query_all_by_label("End Cut Offset").next().is_some());
+    // In a window too narrow for all three, the panel's name says which one is on.
+    h.set_size(vec2(1280.0, 900.0));
+    h.run();
+    h.run();
+    assert!(h.query_all_by_label("End Cut: Horizontal ▾").next().is_some());
+    h.set_size(vec2(2200.0, 900.0));
+    h.run();
+    h.run();
+    assert!(h.query_all_by_label("End Cut: Horizontal ▾").next().is_none());
     press(&mut h, "Perpendicular");
     assert_eq!(cut(&h), bimcraft_core::fascia::RakeCut::Perpendicular);
     press(&mut h, "Horizontal");

@@ -219,7 +219,7 @@ fn a_rake_that_cant_have_its_cut_is_built_all_the_same_and_what_isnt_a_cut_is_re
     // A gable lower than the board is deep: the cuts would cross, so it is cut square, and is still a board.
     let (mut s, id) = gabled(json!({"boundary": [[0, 0], [8000, 0], [8000, 300], [0, 300]], "slope": 30, "gables": [1, 3]}));
     let r = board(&mut s, id, json!({"rake_cut": "horizontal"}));
-    assert!(r.get("note").is_none(), "{r}");
+    assert!(r["note"].as_str().is_some_and(|n| n.contains("too short")), "{r}: the peak isn't mitred then");
     assert_eq!(fascias(&s.model, id).len(), 2);
     assert!(volume(&all(&s.model, id)) > 1.0);
     let e = err(&mut s, "fascia_modify", json!({"roof": id, "fascia": 0, "rake_cut": "level"}));
@@ -236,4 +236,71 @@ fn a_rake_that_cant_have_its_cut_is_built_all_the_same_and_what_isnt_a_cut_is_re
     assert!(text.contains("\"rake_cut\":\"horizontal\"") && !text.contains("rake_cut_offset"), "{text}");
     let back: crate::fascia::Fascia = serde_json::from_str(&text).unwrap();
     assert_eq!(back, roof(&s.model, id).fascias[0]);
+}
+
+#[test]
+fn a_level_cut_at_or_over_the_peak_leaves_no_board_and_says_so() {
+    // A gable 800 mm high at 45 degrees: its boards are 800 x sqrt 2 long each side.
+    let (mut s, id) = gabled(json!({"boundary": [[0, 0], [8000, 0], [8000, 1600], [0, 1600]], "slope": 45, "gables": [1, 3]}));
+    let r = board(&mut s, id, json!({"rake_cut": "horizontal", "rake_cut_offset": 700}));
+    assert!((r["length"].as_f64().unwrap() - 200.0 * 2f64.sqrt()).abs() < 1e-6, "{r}");
+    for offset in [800, 900, 3000] {
+        let r = run(&mut s, "fascia_modify", json!({"roof": id, "fascia": 0, "rake_cut_offset": offset}));
+        assert_eq!(r["length"], json!(0.0), "{offset}: {r}");
+        assert!(r["note"].as_str().is_some_and(|n| n.contains("over the top") && n.contains('2')), "{offset}: {r}");
+        assert!(fascias(&s.model, id).is_empty(), "{offset}");
+    }
+    // Two pitches on each side: the plane over the first is carried on to the second.
+    let mut s = Session::new();
+    let id = run(
+        &mut s,
+        "roof",
+        json!({"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "slope": 30, "slopes": [60, 0, 20, 0],
+                                        "gables": [1, 3]}),
+    )["id"]
+        .as_u64()
+        .unwrap() as Id;
+    let r = board(&mut s, id, json!({"rake_cut": "horizontal", "rake_cut_offset": 1000}));
+    assert!(r.get("note").is_none(), "{r}");
+    let z = eave(&s.model, id);
+    for piece in fascias(&s.model, id) {
+        assert!((least(&piece, 2) - (z + 1000.0)).abs() < 1e-6, "both sides end on the plane");
+    }
+}
+
+#[test]
+fn a_level_cut_lands_on_the_low_roof_under_it_and_follows_it() {
+    // A pediment: a low roof across the gable's foot, its outer edge on the gable's.
+    let (mut s, id) = gable();
+    let low = run(
+        &mut s,
+        "roof",
+        json!({"boundary": [[7800, 0], [8000, 0], [8000, 6000], [7800, 6000]], "slope": 2, "gables": [0, 2, 3], "offset": -150}),
+    )["id"]
+        .as_u64()
+        .unwrap() as Id;
+    let r = board(&mut s, id, json!({"rake_cut": "horizontal"}));
+    assert_eq!(r["lands_on"], json!([low]), "{r}");
+    let top = |s: &Session| {
+        let solids = crate::view3d::own_meshes(&s.model, low, None);
+        solids.iter().flatten().flatten().filter(|q| (q[0] - 8000.0).abs() < 1e-6).map(|q| q[2]).fold(f64::MIN, f64::max)
+    };
+    let foot = |s: &Session| least(&all(&s.model, id), 2);
+    assert!((foot(&s) - top(&s)).abs() < 1e-6, "{} on {}", foot(&s), top(&s));
+    // An offset is over that; the low roof raised, the boards end higher, in the scene brought up to date too.
+    run(&mut s, "fascia_modify", json!({"roof": id, "fascia": 0, "rake_cut_offset": 10}));
+    assert!((foot(&s) - top(&s) - 10.0).abs() < 1e-6);
+    run(&mut s, "fascia_modify", json!({"roof": id, "fascia": 0, "rake_cut_offset": 0}));
+    let before = s.model.clone();
+    let scene = crate::view3d::Scene::new(&before);
+    run(&mut s, "modify", json!({"id": low, "offset": -130}));
+    assert!((foot(&s) - top(&s)).abs() < 1e-6, "it follows");
+    let (now, fresh) = (scene.update(&before, &s.model), crate::view3d::Scene::new(&s.model));
+    let cam = fresh.fit(20.0, -10.0, 500, 400);
+    assert_eq!(now.render(&cam, &[]).png(), fresh.render(&cam, &[]).png());
+    // Too far under the corner, or gone, it is no landing: the corner's height again.
+    run(&mut s, "delete", json!({"ids": [low]}));
+    let r = run(&mut s, "fascia_modify", json!({"roof": id, "fascia": 0, "rake_cut": "horizontal"}));
+    assert!(r.get("lands_on").is_none(), "{r}");
+    assert!((foot(&s) - eave(&s.model, id)).abs() < 1e-6);
 }
