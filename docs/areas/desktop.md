@@ -610,7 +610,8 @@ it counts as tagged. The starters Window Size ("(3) 3⁰5⁰") and Window Size, 
 taken away when a move joins or parts windows: Check Tags lists what that leaves twice tagged or without a tag.
 
 A type `of` `multicategory` is for elements of any kind that is tagged, and its fields are a multi-category schedule's (Category, Type,
-Mark…). It is offered beside each kind's own types and, over a selection of tags of several kinds, alone; as a default it serves the kinds
+Mark…) and any project parameter one of its kinds has, left out by the others (`tag_types::fields`). Its Category is the kind's name in the
+project's language. It is offered beside each kind's own types and, over a selection of tags of several kinds, alone; as a default it serves the kinds
 that have none. The starter Multi-Category Tag is one, and no default.
 
 A tag that loses what it names finds another (`tag_hosts.rs`): one of the same category and level, shown in the tag's plan and of its type's

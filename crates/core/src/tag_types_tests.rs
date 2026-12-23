@@ -855,8 +855,8 @@ fn one_type_tags_elements_of_any_kind_and_says_what_they_share() {
     let (wall, door, column) = (of(&s, "wall"), of(&s, "door"), of(&s, "column"));
     let t = run(&mut s, "tag", json!({"ids": [wall, door, column], "type": "Any"}))["ids"].clone();
     let says = |s: &Session, i: usize| s.model.tag_text(&tag(s, t[i].as_u64().unwrap()));
-    assert!(says(&s, 1).starts_with("door\n") && says(&s, 1).ends_with("#D1"), "{}", says(&s, 1));
-    assert!(says(&s, 0).starts_with("wall\n") && says(&s, 2).starts_with("column\n"), "{} {}", says(&s, 0), says(&s, 2));
+    assert!(says(&s, 1).starts_with("Door\n") && says(&s, 1).ends_with("#D1"), "{}", says(&s, 1));
+    assert!(says(&s, 0).starts_with("Wall\n") && says(&s, 2).starts_with("Column\n"), "{} {}", says(&s, 0), says(&s, 2));
     // It is offered beside a kind's own types, though not for materials, and is the default only of kinds that have none.
     assert!(s.model.tag_types_for("door").any(|n| n == "Any") && !s.model.tag_types_for("material").any(|n| n == "Any"));
     run(&mut s, "tag_type", json!({"name": "Any", "default": true}));
@@ -864,9 +864,34 @@ fn one_type_tags_elements_of_any_kind_and_says_what_they_share() {
     assert_eq!(s.model.default_tag_type(of(&s, "wall")).map(String::as_str), Some("Wall Tag"));
     run(&mut s, "tag_type", json!({"name": "Wall Tag", "delete": true}));
     assert_eq!(s.model.default_tag_type(wall).map(String::as_str), Some("Any"));
+    // A parameter of the project's that some of its kinds have, which the others leave out.
+    s.execute("modify", &json!({"id": door, "params": {"Phase Note": "New"}})).unwrap();
+    run(&mut s, "tag_type", json!({"name": "Any", "parts": [{"parameter": "Category"}, {"parameter": "Phase Note", "prefix": "/ "}]}));
+    assert_eq!([says(&s, 1), says(&s, 2)], ["Door / New", "Column"]);
+    // The kinds a type may be for list it, and in the project's language it says the kind in that.
+    let listed = run(&mut s, "tag_type", json!({}));
+    assert!(listed["kinds"].as_array().unwrap().iter().any(|k| k == "multicategory"));
+    run(&mut s, "language", json!({"code": "uk"}));
+    assert!(says(&s, 2) != "Column" && !says(&s, 2).is_empty());
+    run(&mut s, "language", json!({"code": "en"}));
     // Of no field its kinds don't share, and a level is nothing to tag.
     let e = s.execute("tag_type", &json!({"name": "Any", "parts": [{"parameter": "Sill"}]})).unwrap_err();
     assert!(e.contains("no field `Sill`"), "{e}");
     let level = s.model.elements.iter().find(|(_, e)| e.category() == "level").map(|(id, _)| *id).unwrap();
     assert!(s.model.tag_kinds(level).iter().all(|k| k != "multicategory"));
+}
+
+#[test]
+fn a_kinds_default_is_not_made_another_kinds_unsaid() {
+    let mut s = Session::new();
+    s.script(r#"wall {"points": [[0,0],[8000,0]]}"#).unwrap();
+    let e = s.execute("tag_type", &json!({"name": "Door Tag", "of": "multicategory"})).unwrap_err();
+    assert!(e.contains("default for door"), "{e}");
+    run(&mut s, "tag_type", json!({"name": "Door Tag", "of": "multicategory", "default": false}));
+    assert!(!s.model.tag_defaults.contains_key("door"));
+    // A stair has no type: the starter still says what it is.
+    run(&mut s, "stair", json!({"start": [2000, 2000], "end": [6000, 2000]}));
+    let stair = s.model.elements.iter().find(|(_, e)| e.category() == "stair").map(|(id, _)| *id).unwrap();
+    let t = run(&mut s, "tag", json!({"ids": [stair], "type": "Multi-Category Tag"}))["ids"][0].as_u64().unwrap();
+    assert_eq!(s.model.tag_text(&tag(&s, t)), "Stair");
 }
