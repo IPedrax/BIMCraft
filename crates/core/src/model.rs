@@ -348,6 +348,7 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
 /// 22 also: a fascia may run up a gable's edge, its lower ends cut as `Fascia::rake_cut` and `rake_cut_offset` say. An earlier
 /// build of 22 leaves that run out and refuses a fascia with either field (vertical and 0 aren't written); no step.
+/// 22 also: along a gable a fascia may return level (`Fascia::gable`, `return_length`), refused so by an earlier build; no step.
 /// 22 also: a floor's and a roof's framing members may carry marks (`Floor::framing_edits`, `Roof::framing_edits`, mark-only
 /// `MemberEdit`s), and a framing tag may say where on its member it points (`Tag::attach`). A build that reads up to 21 refuses a file of 22 as newer; an earlier reader of 22 lists these fields as
 /// left out and loses them on save. A file of 21 holds none of them, and `Model::migrate` has no step for them.

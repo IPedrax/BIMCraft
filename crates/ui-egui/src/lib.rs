@@ -1561,6 +1561,8 @@ pub struct BimApp {
     sweep_pick: Option<(String, String)>,
     /// The fascia Roof: Fascia's clicks go on with (its roof and GUID) until Restart Fascia; none, the next click starts one.
     fascia_current: Option<(Id, bimcraft_core::ids::Guid)>,
+    /// Which way Roof: Fascia goes along a gable's edge: its Options Bar's.
+    fascia_gable: bimcraft_core::fascia::GableRun,
     /// Whether Wall: Sweep places Vertical (up the wall where the cursor is) rather than Horizontal.
     sweep_vertical: bool,
     /// The wall sweep selected: its wall (the selection) and its index in the wall's sweeps (`orbit/sweep_edit.rs`).
@@ -2767,6 +2769,7 @@ impl BimApp {
             window_flip_facing: false,
             sweep_pick: None,
             fascia_current: None,
+            fascia_gable: Default::default(),
             sweep_vertical: false,
             sweep_sel: None,
             fascia_sel: None,
@@ -9118,7 +9121,7 @@ impl BimApp {
             }
             (Sheet::View3D, Tool::Fascia) => {
                 return msg!(
-                    "Point to a roof's eave: the edge nearest the cursor lights (its underside or its top). Click to hang a fascia from it, click one that has it to take it off; Esc ends."
+                    "Point to a roof's eave or gable: the edge nearest the cursor lights (its underside or its top). Click to hang a fascia from it, click one that has it to take it off; Esc ends."
                 );
             }
             (Sheet::Section(_), Tool::Fascia) => return msg!("Roof: Fascia works in 3D views: open one from the Project Browser."),
