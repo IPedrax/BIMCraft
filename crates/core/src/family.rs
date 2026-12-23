@@ -2682,44 +2682,6 @@ impl Family {
         out
     }
 
-    /// Material `from`, renamed `to` wherever it names it.
-    pub fn rename_material(&mut self, from: &str, to: &str) {
-        let params: Vec<String> = self.parameters.iter().filter(|p| p.kind == Kind::Material).map(|p| p.name.clone()).collect();
-        let swap = |v: &mut Value| {
-            if v.as_str() == Some(from) {
-                *v = Value::String(to.into());
-            }
-        };
-        self.parameters.iter_mut().filter(|p| p.kind == Kind::Material).for_each(|p| swap(&mut p.value));
-        self.types.values_mut().flat_map(|t| t.iter_mut()).filter(|(k, _)| params.contains(k)).for_each(|(_, v)| swap(v));
-        if let Some(d) = &mut self.adaptive {
-            for node in d.nodes.iter_mut().filter(|n| n.appearance.material == from && !params.contains(&n.appearance.material)) {
-                node.appearance.material = to.into();
-            }
-        }
-        self.forms.iter_mut().filter(|f| f.material == from && !params.contains(&f.material)).for_each(|f| f.material = to.into());
-        self.forms
-            .iter_mut()
-            .flat_map(|f| f.paint.iter_mut())
-            .filter(|p| p.material == from && !params.contains(&p.material))
-            .for_each(|p| p.material = to.into());
-        for i in 0..self.nested_instances.len() {
-            let materials = self.instance_materials(i);
-            for (k, e) in self.nested_instances[i].params.iter_mut() {
-                if let Expr::Formula(m) = e
-                    && materials.contains(k)
-                    && m == from
-                    && !params.contains(m)
-                {
-                    *m = to.into();
-                }
-            }
-        }
-        for n in &mut self.nested {
-            n.family.rename_material(from, to);
-        }
-    }
-
     /// Its parameters' values for type `type_name`, a component's `instance` values over them, and
     /// its formulas worked out; a hosted family's in a wall of the usual thickness.
     pub fn values(&self, type_name: &str, instance: &BTreeMap<String, Value>) -> Result<BTreeMap<String, Val>, String> {

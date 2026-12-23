@@ -45,10 +45,16 @@ changes. A copy is a new element: a new id and a new GUID. IFC writes the GUID a
 - **The library** (`library.rs`): each type, material, picture, family, parameter, view filter and template, phase, phase
   filter, option set and option is an `Entry` of `Model::library`, its id counting down from `LAST_ID` (999999) in the same id
   space. Code names entries as it always has; a file holds their GUIDs (`Model::to_json`, `names_from_file`). A new name
-  reference goes in `Element::lib_refs_mut` or `Model::lib_refs_mut`; a new kind of entry in `Kind` and `library_names` (and
+  reference goes in *Names* below; a new kind of entry in `Kind` and `library_names` (and
   `copy_definition` for Insert from File); a new rename calls `Library::renamed`. `Model::sync_library` (after every command)
   gives new entries theirs. A family's types and parameters are entries (`family: name`), so a component's type and instance
   values are GUIDs in a file; inside a family, its parts name its parameters as its formulas do.
+- **Names** (`names.rs`): one list of every name the model holds of a library entry, each with who holds it
+  (`Model::names_mut`; `Model::entry_names_mut` for one entry's). Renames, deletes, Purge Unused, the Asset Manager, Insert from
+  File and project files all read it, so a new tool needs no code in any of them. A type says what it names in its own
+  `names_mut`, which takes it apart in full: a new field doesn't compile until it says there whether it is a name. An element's
+  names go in `Element::names_mut`, a setting's in `Model::names_mut`. A name added to something files already hold is
+  `Slot::by_name`, since an older version can't read a GUID there. Then give `tests/library_names.rs` a row.
 - **Parts** hold their own `id` and `guid` (`Layer`, `Form`, `Symbol`; the `HasPart` trait, listed in `Library::parts` by
   `parts_now`). An edit that gives a list again keeps them by place (`keep_parts`); the sync gives new ones (and a copy, which
   holds another's, its own; the one that held it before keeps it). A new kind of part implements `HasPart` and goes in

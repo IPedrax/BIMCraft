@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use crate::graphics;
 use crate::ids::LINKED;
 use crate::library::{Entry, Kind};
-use crate::model::{Element, Guid, Id, Level, Material, Model};
+use crate::model::{Element, Guid, Id, Level, Model};
 use crate::phasing;
 
 /// What an insert made.
@@ -166,6 +166,12 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
             }
         });
         names.free(&mut e, whole);
+        // While it still names its family as `from` does.
+        crate::names::own_materials(&mut e, &from.families, &mut |name| {
+            if let Some(n) = renames.get(&(Kind::Material, name.clone())) {
+                *name = n.clone();
+            }
+        });
         e.lib_refs_mut(&mut |kind, name| {
             if let Some(n) = renames.get(&(kind.clone(), name.clone())) {
                 *name = n.clone();
@@ -280,6 +286,14 @@ fn bring_library(to: &mut Model, from: &Model, bring: bool, out: &mut Inserted) 
         out.library.push(format!("{}: {}", e.kind.label(), name));
         copied.push((e.kind.clone(), name));
     }
+    // Toposolid types aren't entries of the library yet, so they come by name alone.
+    let toposolid = Kind::Type("toposolid".into());
+    for name in from.types.toposolid.keys() {
+        if !to.types.toposolid.contains_key(name) && copy_definition(to, from, &toposolid, name, name) {
+            out.library.push(format!("{}: {name}", toposolid.label()));
+            copied.push((toposolid.clone(), name.clone()));
+        }
+    }
     // A family that came in brings its types and parameters, with their GUIDs.
     let came: BTreeSet<String> = copied.iter().filter(|(k, _)| *k == Kind::Family).map(|(_, n)| n.clone()).collect();
     for (_, e) in from.library.entries().filter(|(_, e)| matches!(e.kind, Kind::FamilyType | Kind::FamilyParameter)) {
@@ -289,119 +303,14 @@ fn bring_library(to: &mut Model, from: &Model, bring: bool, out: &mut Inserted) 
             to.library.insert(id, Entry { kind: e.kind.clone(), name: e.name.clone(), guid: e.guid })?;
         }
     }
-    // What came in names the materials, pictures and line patterns it's made of as this project does.
+    // What came in names what it's made of (materials, pictures, patterns, profiles) as this project does.
     let here = |kind: &Kind, name: &mut String| {
         if let Some(n) = renames.get(&(kind.clone(), name.clone())) {
             *name = n.clone();
         }
     };
     for (kind, name) in copied {
-        match kind {
-            Kind::Family => {
-                if let Some(f) = to.families.get_mut(&name) {
-                    f.material_refs_mut(&mut |m| here(&Kind::Material, m));
-                }
-            }
-            Kind::Material => {
-                for t in to.materials.get_mut(&name).into_iter().flat_map(Material::pictures_mut) {
-                    here(&Kind::Picture, &mut t.image);
-                }
-                for p in to.materials.get_mut(&name).into_iter().flat_map(Material::fills_mut) {
-                    here(&Kind::FillPattern, p);
-                }
-            }
-            Kind::LineStyle => {
-                if let Some(p) = to.line_styles.get_mut(&name).and_then(|s| s.pattern.as_mut()) {
-                    here(&Kind::LinePattern, p);
-                }
-            }
-            // A title block's logos name pictures as this project does.
-            Kind::TitleBlock => {
-                for l in to.title_blocks.get_mut(&name).into_iter().flat_map(|t| t.logos.iter_mut()) {
-                    here(&Kind::Picture, &mut l.image);
-                }
-            }
-            // A grid type's pattern follows too: a project may hold one of the same name with another GUID, or none.
-            Kind::GridType => {
-                if let Some(p) = to.grid_types.get_mut(&name).and_then(|t| t.line_pattern.as_mut()) {
-                    here(&Kind::LinePattern, p);
-                }
-            }
-            k @ (Kind::DetailGroup | Kind::ModelGroup) => {
-                let groups = if k == Kind::DetailGroup { &mut to.detail_groups } else { &mut to.model_groups };
-                for m in groups.get_mut(&name).into_iter().flat_map(|g| g.members.iter_mut()) {
-                    m.element.lib_refs_mut(&mut |k: &Kind, n: &mut String| here(k, n));
-                }
-            }
-            Kind::FilledRegionType => {
-                if let Some(t) = to.region_types.get_mut(&name) {
-                    for p in [&mut t.foreground, &mut t.background].into_iter().flatten() {
-                        here(&Kind::FillPattern, p);
-                    }
-                }
-            }
-            Kind::DistributionSystem => {
-                for v in to.distribution_systems.get_mut(&name).into_iter().flat_map(|d| d.voltages_mut()) {
-                    here(&Kind::Voltage, v);
-                }
-            }
-            Kind::Type(c) => {
-                let t = &mut to.types;
-                let layers = match c.as_str() {
-                    "wall" => t.wall.get_mut(&name).map(|x| &mut x.layers),
-                    "floor" | "hardscape" => t.floor.get_mut(&name).map(|x| &mut x.layers),
-                    "roof" => t.roof.get_mut(&name).map(|x| &mut x.layers),
-                    "ceiling" => t.ceiling.get_mut(&name).map(|x| &mut x.layers),
-                    "toposolid" => t.toposolid.get_mut(&name).map(|x| &mut x.layers),
-                    _ => None,
-                };
-                for l in layers.into_iter().flatten() {
-                    here(&Kind::Material, &mut l.material);
-                }
-                if let Some(m) = (c == "framing").then(|| t.framing.get_mut(&name)).flatten().and_then(|x| x.material.as_mut()) {
-                    here(&Kind::Material, m);
-                }
-                if let Some(r) = (c == "room").then(|| t.room.get_mut(&name)).flatten() {
-                    if let Some(floor) = &mut r.floor {
-                        here(&Kind::Type("floor".into()), floor);
-                    }
-                    if let Some(ceiling) = &mut r.ceiling {
-                        here(&Kind::Type("ceiling".into()), ceiling);
-                    }
-                }
-                if let Some(r) = t.runs.get_mut(&c).and_then(|r| r.get_mut(&name)) {
-                    here(&Kind::Material, &mut r.material);
-                }
-                if let Some(l) = t.wall.get_mut(&name).filter(|_| c == "wall").and_then(|x| x.curtain.as_mut()) {
-                    l.names_mut(&mut |k, n| here(k, n));
-                }
-                if c == "curtainpanel"
-                    && let Some(x) = t.curtain_panel.get_mut(&name)
-                {
-                    here(&Kind::Material, &mut x.material);
-                }
-                if c == "mullion"
-                    && let Some(x) = t.mullion.get_mut(&name)
-                {
-                    here(&Kind::Material, &mut x.material);
-                }
-                if c == "cornermullion"
-                    && let Some(x) = t.corner_mullion.get_mut(&name)
-                {
-                    here(&Kind::Material, &mut x.material);
-                }
-                // A fascia type's profile family comes with it, and its material.
-                if c == "fascia"
-                    && let Some(x) = t.fascia.get_mut(&name)
-                {
-                    here(&Kind::Family, &mut x.profile);
-                    if !x.material.is_empty() {
-                        here(&Kind::Material, &mut x.material);
-                    }
-                }
-            }
-            _ => {}
-        }
+        to.entry_names_mut(&kind, &name, &mut |k, n| here(k, n));
     }
     Ok(renames)
 }
@@ -610,6 +519,8 @@ fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &str, as_nam
             "railing" => one(&mut t.railing, Some(&f.railing), name),
             "room" => one(&mut t.room, Some(&f.room), name),
             "stair" => one(&mut t.stair, Some(&f.stair), name),
+            "ramp" => one(&mut t.ramp, Some(&f.ramp), name),
+            "framingsystem" => one(&mut t.framing_system, Some(&f.framing_system), name),
             "curtainpanel" => one(&mut t.curtain_panel, Some(&f.curtain_panel), name),
             "mullion" => one(&mut t.mullion, Some(&f.mullion), name),
             "cornermullion" => one(&mut t.corner_mullion, Some(&f.corner_mullion), name),
