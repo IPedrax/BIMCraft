@@ -7129,13 +7129,38 @@ impl BimApp {
     pub(crate) fn duplicate_plan(&mut self, mode: &'static str) {
         match self.plan_key() {
             Some(key) => self.duplicate_view_of(key, mode),
+            None if self.sheet == Sheet::View3D => self.duplicate_3d(self.active_3d(), mode),
             None => self.status = Status { text: t("Duplicate View: open a plan first").into(), error: true, folders: Vec::new() },
+        }
+    }
+
+    /// A duplicate of a 3D view (none for the default `{3D}` before anything has made it), opened in the 3D tab. The view on
+    /// screen is copied as it is looked at now, so the copy keeps the angle and zoom the hand left it at, which the
+    /// default view itself never stores.
+    pub(crate) fn duplicate_3d(&mut self, view: Option<Id>, mode: &'static str) {
+        let mut p = json!({"view": view.map_or(json!("{3D}"), |id| json!(id)), "mode": mode});
+        if self.sheet == Sheet::View3D
+            && self.active_3d() == view
+            && let Some(cam) = self.orbit.camera
+        {
+            if let Some(eye) = cam.eye() {
+                p["seen"] = json!({"eye": eye, "target": cam.target});
+            } else if cam.scale.is_finite() && cam.scale > 0.0 {
+                let height = f64::from(cam.height.max(1)) / cam.scale;
+                p["seen"] = json!({"azimuth": cam.azimuth, "elevation": cam.elevation, "target": cam.target, "height": height});
+            }
+        }
+        if let Some(id) = self.run("duplicate_view", p).and_then(|r| r["id"].as_u64()) {
+            self.open_3d(Some(id));
         }
     }
 
     /// A duplicate of view `key`: sections open as sections, elevations keep their type, plans the kind of plan (floor or
     /// ceiling) on screen.
     pub(crate) fn duplicate_view_of(&mut self, key: Id, mode: &'static str) {
+        if matches!(self.session.model.elements.get(key), Some(Element::View3D(_))) {
+            return self.duplicate_3d(Some(key), mode);
+        }
         if let Some(id) = self.run("duplicate_view", json!({"view": key, "mode": mode})).and_then(|r| r["id"].as_u64()) {
             self.open_sheet(if matches!(self.session.model.elements.get(id), Some(Element::Section(_) | Element::Elevation(_))) {
                 Sheet::Section(id)
@@ -7207,14 +7232,26 @@ impl BimApp {
             if big_button(ui, Icon::View3D, "3D View", self.sheet == Sheet::View3D, "Open the default 3D view").clicked() {
                 self.open_3d(None);
             }
-            let tip = msg!(
-                "Duplicate View (DP): a new plan of this level with its own annotation; with detailing, it starts with this plan's; as a dependent, it follows this plan's range and graphics"
-            );
-            let r = ui.add_enabled_ui(self.plan_key().is_some(), |ui| big_button(ui, Icon::Copy, "Duplicate View", false, tip)).inner;
+            let in_3d = self.plan_key().is_none() && self.sheet == Sheet::View3D;
+            let tip = if in_3d {
+                msg!(
+                    "Duplicate View (DP): a new 3D view as this one is looked at now, with its section box and graphics; with detailing, it starts with this view's dimensions"
+                )
+            } else {
+                msg!(
+                    "Duplicate View (DP): a new plan of this level with its own annotation; with detailing, it starts with this plan's; as a dependent, it follows this plan's range and graphics"
+                )
+            };
+            let r = ui
+                .add_enabled_ui(self.plan_key().is_some() || self.sheet == Sheet::View3D, |ui| {
+                    big_button(ui, Icon::Copy, "Duplicate View", false, tip)
+                })
+                .inner;
             ribbon::choices(ui, &r, false, |ui| {
-                for (label, mode) in
-                    [("Duplicate", "duplicate"), ("Duplicate with Detailing", "detailing"), ("Duplicate as Dependent", "dependent")]
-                {
+                // A 3D view has no dependents.
+                let modes =
+                    [("Duplicate", "duplicate"), ("Duplicate with Detailing", "detailing"), ("Duplicate as Dependent", "dependent")];
+                for (label, mode) in modes.into_iter().take(if in_3d { 2 } else { 3 }) {
                     if ui.button(t(label)).clicked() {
                         self.duplicate_plan(mode);
                     }

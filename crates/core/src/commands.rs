@@ -2745,10 +2745,15 @@ pub static ALL: &[Command] = &[
         "duplicate_view",
         ui_msg!("Duplicate View"),
         &["DP"],
-        "{view, mode?: duplicate|detailing|dependent, name?} duplicates a plan (a level's own plan, or a plan view), a section \
-         or an elevation. A section or an elevation accepts only `duplicate`: a new independent one with the same cut line or \
-         direction, reference, mark, depth, crop, graphics, assigned template, scale and underlay, without annotation. \
-         Schedules, sheets and the 3D view aren't duplicated yet. For plans, `duplicate` (the default) has \
+        "{view, mode?: duplicate|detailing|dependent, name?, seen?} duplicates a plan (a level's own plan, or a plan view), a \
+         section, an elevation or a 3D view. A section or an elevation accepts only `duplicate`: a new independent one with the \
+         same cut line or direction, reference, mark, depth, crop, graphics, assigned template, scale and underlay, without \
+         annotation. A 3D view (`{3D}` or `3D` for the default one, which needn't have been made) gives a new 3D view with the \
+         same camera, projection, section box, graphics, display options, background and work plane; `detailing` copies its 3D \
+         dimensions too, and `dependent` is refused. `seen` stands the copy where the source is looked at from now, rather \
+         than where it is stored: {eye: [x, y, z], target: [x, y, z]} in perspective, or {azimuth, elevation, target: [x, y, \
+         z], height} for a parallel view (degrees; `height` is how many mm the picture shows top to bottom). \
+         Schedules and sheets aren't duplicated yet. For plans, `duplicate` (the default) has \
          the same view range, crop and graphics and no annotation of its own; `detailing` copies the dimensions, tags, notes \
          and spot elevations in it too, as its own; `dependent` follows its parent's view range, graphics, scale and detail \
          (change those in the parent), has a crop of its own and shows its parent's annotation as well as its own. Named \
@@ -23205,12 +23210,23 @@ fn own_to_set(c: &str, m: &Model, view: impl Key, group: Group, what: &str) -> R
 fn duplicate_view(s: &mut Session, p: &Value) -> R {
     let c = "duplicate_view";
     let m = &s.model;
-    let view = view_param(c, m, p, false)?;
-    let source = m.guid(view);
     let mode = string(c, p, "mode")?.unwrap_or_else(|| "duplicate".into());
     if !matches!(mode.as_str(), "duplicate" | "detailing" | "dependent") {
         return Err(bad(c, format!("`mode` is duplicate, detailing or dependent, not `{mode}`")));
     }
+    // The default 3D view by its names, which is no element until something has made it.
+    if matches!(p.get("view"), Some(Value::String(n)) if n.eq_ignore_ascii_case("{3D}") || n.eq_ignore_ascii_case("3D")) {
+        let default = m.default_3d();
+        return duplicate_3d(s, p, default, &mode);
+    }
+    let view = view_param(c, m, p, false)?;
+    if matches!(m.elements.get(view), Some(Element::View3D(_))) {
+        return duplicate_3d(s, p, Some(view), &mode);
+    }
+    if !absent(p.get("seen")) {
+        return Err(bad(c, format!("`seen` is for a 3D view, and {} isn't one", view_title(m, view))));
+    }
+    let source = m.guid(view);
     if matches!(m.elements.get(view), Some(Element::Section(_))) && mode != "duplicate" {
         return Err(bad(c, "sections support only `mode: duplicate`; annotation copying and dependent sections aren't supported"));
     }
@@ -23244,7 +23260,7 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
         return Err(bad(
             c,
             format!(
-                "{} isn't a plan, a section or an elevation: schedules, sheets and the 3D view aren't duplicated yet",
+                "{} isn't a plan, a section, an elevation or a 3D view: schedules and sheets aren't duplicated yet",
                 view_title(m, view)
             ),
         ));
@@ -23300,6 +23316,121 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
         m.insert(e);
     }
     Ok(json!({"id": id, "name": name, "level": m.elements.id(level), "annotations": copied}))
+}
+
+/// Where a 3D view is looked at from on screen, which `duplicate_view` stands its copy at.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Seen {
+    #[serde(default)]
+    eye: Option<[f64; 3]>,
+    target: [f64; 3],
+    #[serde(default)]
+    azimuth: Option<f64>,
+    #[serde(default)]
+    elevation: Option<f64>,
+    #[serde(default)]
+    height: Option<f64>,
+}
+
+/// `duplicate_view` of a 3D view: `view`, or the default one as it is before anything has made it.
+fn duplicate_3d(s: &mut Session, p: &Value, view: Option<Id>, mode: &str) -> R {
+    let c = "duplicate_view";
+    let m = &s.model;
+    if mode == "dependent" {
+        return Err(bad(c, "3D views support `duplicate` and `detailing`; a dependent 3D view isn't supported"));
+    }
+    let mut new = match view.and_then(|v| m.elements.get(v)) {
+        Some(Element::View3D(v)) => v.clone(),
+        _ => View3D::default_view(),
+    };
+    let name = match string(c, p, "name")? {
+        Some(n) => n,
+        None => m.free_view_name(&format!("{} {}", new.name, m.language.word("Copy")), true),
+    };
+    new.name = name.clone();
+    if let Some(v) = p.get("seen").filter(|v| !v.is_null()) {
+        let shape = "`seen` is {eye: [x, y, z], target: [x, y, z]} or {azimuth, elevation, target: [x, y, z], height}";
+        let seen: Seen = serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("{shape}: {e}")))?;
+        let fine = |q: [f64; 3]| q.iter().all(|x| x.is_finite() && x.abs() <= MAX_COORD);
+        if !fine(seen.target) || seen.eye.is_some_and(|e| !fine(e)) {
+            return Err(bad(c, format!("`seen`: its points are [x, y, z] in mm within ±{MAX_COORD}, got {v}")));
+        }
+        let frame = match seen.height {
+            Some(h) if h.is_finite() && (0.001..=MAX_COORD).contains(&h) => {
+                Some(crate::model::ParallelFrame { target: seen.target, height: h })
+            }
+            Some(h) => return Err(bad(c, format!("`seen`: its height {h} mm isn't between 0.001 and {MAX_COORD}"))),
+            None => None,
+        };
+        if seen.eye.is_some() && (seen.azimuth.is_some() || seen.elevation.is_some()) {
+            return Err(bad(c, format!("{shape}: an eye or angles, not both")));
+        }
+        match (seen.eye, seen.azimuth, seen.elevation, frame) {
+            (Some(eye), ..) => {
+                if eye.iter().zip(seen.target).all(|(a, b)| (a - b).abs() < 0.001) {
+                    return Err(bad(c, "`seen`: the eye is on the target, so it looks nowhere: give two points apart"));
+                }
+                new.camera = Some(crate::model::ViewCamera { eye, target: seen.target });
+                if new.perspective.is_none() {
+                    new.perspective = Some(Perspective { lens: view3d::LENS, on: false });
+                }
+                // A parallel camera's framing; in perspective the eye's distance is the zoom.
+                new.parallel_frame = frame.filter(|_| new.lens().is_none());
+            }
+            (None, Some(azimuth), Some(elevation), Some(frame)) => {
+                if new.lens().is_some() {
+                    return Err(bad(c, "`seen` of a view in perspective is {eye: [x, y, z], target: [x, y, z]}"));
+                }
+                if !(azimuth.is_finite() && azimuth.abs() <= MAX_COORD) {
+                    return Err(bad(c, format!("`seen`: its azimuth {azimuth}° isn't a finite angle")));
+                }
+                if !(-view3d::STEEPEST..=view3d::STEEPEST).contains(&elevation) {
+                    return Err(bad(c, format!("`seen`: its elevation {elevation}° isn't between -90° and 90°")));
+                }
+                // A parallel camera turns about what it looks at, as far from it as it stood.
+                if let Some(cam) = new.active_camera() {
+                    let far = (0..3).map(|i| (cam.eye[i] - cam.target[i]).powi(2)).sum::<f64>().sqrt().max(1.0);
+                    let (a, e) = (azimuth.to_radians(), elevation.to_radians());
+                    let back = [e.cos() * a.cos(), e.cos() * a.sin(), e.sin()];
+                    let eye = [0, 1, 2].map(|i| seen.target[i] + back[i] * far);
+                    if !fine(eye) {
+                        return Err(bad(c, format!("`seen`: its camera would stand out of reach (within ±{MAX_COORD} mm)")));
+                    }
+                    new.camera = Some(crate::model::ViewCamera { eye, target: seen.target });
+                }
+                // Round from east within half a turn, however far the hand has turned the view.
+                new.azimuth = (azimuth + 180.0).rem_euclid(360.0) - 180.0;
+                new.elevation = elevation;
+                new.parallel_frame = Some(frame);
+            }
+            _ => return Err(bad(c, format!("{shape}: a parallel view needs its azimuth, elevation and height"))),
+        }
+    }
+    // With detailing, the dimensions the source holds are copied into the new view.
+    let notes: Vec<Element> = match view.filter(|_| mode == "detailing") {
+        Some(v) => {
+            let g = m.guid(v);
+            m.lookup()
+                .referrers(&g)
+                .filter_map(|id| m.elements.get(id))
+                .filter(|e| matches!(e, Element::Dimension3D(d) if d.view == g))
+                .cloned()
+                .collect()
+        }
+        None => Vec::new(),
+    };
+    let m = s.model_mut();
+    let id = m.insert(Element::View3D(new));
+    let guid = m.guid(id);
+    let copied = notes.len();
+    for mut e in notes {
+        if let Element::Dimension3D(d) = &mut e {
+            d.view = guid;
+        }
+        m.insert(e);
+    }
+    Ok(json!({"id": id, "name": name, "annotations": copied}))
 }
 
 /// An error unless view `view` is no dependent view: it follows its parent in its view range and graphics (`what` it was

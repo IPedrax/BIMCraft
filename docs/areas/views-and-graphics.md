@@ -783,7 +783,18 @@ the supplied `name`. Its cut line, far clip depth, crop, graphics (including sca
 underlay start as the source's. Rename and view edits affect the copy alone; template-controlled settings still follow the
 assigned template. The Browser opens the copy as `Sheet::Section`, even from a plan or ceiling plan. Plain duplication leaves
 annotations behind in the source view; `detailing` and `dependent` modes are refused for sections. Duplication of
-3D views, schedules and sheets remains unsupported. The View tab's Duplicate View menu and DP shortcut remain plan-only.
+schedules and sheets remains unsupported.
+
+A 3D view is duplicated too (`duplicate_view` with a 3D view, `{3D}` or `3D` for the default one, which needn't have been
+made and isn't made by it): a new `Element::View3D` with the source's camera, projection, section box, graphics, display
+options, background and work plane, named `<view> Copy 1` or as `name` says. `detailing` copies its 3D dimensions as the copy's
+own; `dependent` is refused. `seen` stands the copy where the source is looked at from rather than where it is stored: `{eye,
+target}` in perspective, which become its camera, or `{azimuth, elevation, target, height}` for a parallel view, which become its
+angles and its `parallel_frame` (a parallel camera is turned about the target, as far from it as it stood; a parallel view
+given `{eye, target}` takes them as its parallel camera; a `seen` with both an eye and angles is refused). That matters for
+the default view, which stores none of a hand's orbit: the window passes its on-screen camera (`BimApp::duplicate_3d`), so
+**Project Browser > right-click a 3D view > Duplicate** (or Duplicate with Detailing), the View tab's Duplicate View and DP with
+the 3D view on screen all give a view that opens as the source was left, a saved viewpoint. The copy opens in the 3D tab.
 
 Elevations support plain **Duplicate** from their Project Browser right-click menu, or `duplicate_view` with the elevation's
 name or id and `mode: "duplicate"` (the default). The copy opens as an elevation under Elevations, named `<view> Copy 1`
@@ -792,7 +803,7 @@ line, reference, mark, far clip depth, crop, scale, detail level, graphics, assi
 view settings can be edited independently; template-controlled settings still follow the assigned template. Both views
 show the same building model, and the copy and its settings survive saving and reopening the project. Plain duplication
 leaves view-specific annotations, including text and detail lines, in the source. Elevation **Duplicate with Detailing**
-and **Duplicate as Dependent** are unsupported and are not offered. View > Duplicate View and DP remain plan-only.
+and **Duplicate as Dependent** are unsupported and are not offered. View > Duplicate View and DP stay with plans and the 3D view.
 `Element::Elevation` holds its own `Section` settings and opens through `Sheet::Section`; the existing file format stores it.
 
 Fill patterns, filled region types and filled regions (`fills.rs`) follow line patterns and styles. A `FillPattern` is
