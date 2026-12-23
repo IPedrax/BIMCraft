@@ -73,8 +73,11 @@ pub(crate) fn half_turn(angle: f64) -> f64 {
     (a * 1e6).round() / 1e6 + 0.0
 }
 
+/// How an element's pattern lies: where it starts, how far it is turned (degrees), and what it is locked to.
+pub type Laid = (P2, f64, Option<PatternLock>);
+
 /// Where the pattern in plan of filled region, floor or toposolid `e` starts, its angle, and what it is locked to.
-pub fn of(e: &Element) -> Option<(P2, f64, Option<PatternLock>)> {
+pub fn of(e: &Element) -> Option<Laid> {
     match e {
         Element::FilledRegion(r) => Some((r.pattern_origin, r.pattern_angle, r.pattern_lock)),
         Element::Floor(f) => Some((f.pattern_origin, f.pattern_angle, f.pattern_lock)),
@@ -84,7 +87,7 @@ pub fn of(e: &Element) -> Option<(P2, f64, Option<PatternLock>)> {
 }
 
 /// [`of`], set.
-pub(crate) fn put(e: &mut Element, (at, angle, lock): (P2, f64, Option<PatternLock>)) {
+pub(crate) fn put(e: &mut Element, (at, angle, lock): Laid) {
     match e {
         Element::FilledRegion(r) => (r.pattern_origin, r.pattern_angle, r.pattern_lock) = (at, angle, lock),
         Element::Floor(f) => (f.pattern_origin, f.pattern_angle, f.pattern_lock) = (at, angle, lock),
@@ -196,7 +199,7 @@ pub(crate) fn keep(s: &mut Session, before: &Model) {
         return;
     }
     let m = &*s.model;
-    let set: Vec<(Id, (P2, f64, Option<PatternLock>))> = (m.lookup().pattern_locked())
+    let set: Vec<(Id, Laid)> = (m.lookup().pattern_locked())
         .filter_map(|id| {
             let (at, angle, lock) = m.elements.get(id).and_then(of)?;
             match relaid(m, id, &lock?) {
