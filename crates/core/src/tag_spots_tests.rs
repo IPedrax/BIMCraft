@@ -171,3 +171,83 @@ fn a_rooms_tag_stays_in_its_room_and_reads_over_furniture_where_all_of_it_is_fur
     let to = tag(&s, t).offset.unwrap_or(P2(0.0, 0.0));
     assert!(to.0.abs() < 1500.0 && to.1.abs() < 1500.0, "{to:?}");
 }
+
+/// A room 8 m by 6 with two doors in its south wall and a window in its east one, everything with its starter's tag type.
+fn room_with_doors(s: &mut Session) -> (Vec<Id>, [Id; 2]) {
+    let v = run(s, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "closed": true, "height": 3000}));
+    let walls: Vec<Id> = v["ids"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap() as Id).collect();
+    let doors = [2000, 5000].map(|at| id(&run(s, "door", json!({"wall": walls[0], "offset": at}))));
+    run(s, "window", json!({"wall": walls[1], "offset": 3000}));
+    run(s, "tag_type", json!({"starters": true}));
+    (walls, doors)
+}
+
+fn tag_of(s: &Session, host: Id) -> (Id, Tag) {
+    let g = s.model.elements.guid(host).unwrap();
+    let tags = s.model.elements.iter().filter_map(|(id, e)| if let Element::Tag(t) = e { Some((*id, t.clone())) } else { None });
+    tags.filter(|(_, t)| t.host == g).max_by_key(|(id, _)| *id).unwrap()
+}
+
+#[test]
+fn a_walls_tag_slides_along_its_wall_before_it_goes_past_an_end() {
+    let mut s = Session::new();
+    let (walls, _) = room_with_doors(&mut s);
+    run(&mut s, "tag", json!({"category": ["door", "window", "wall"]}));
+    // Beside its own wall, between its ends: never past them, where it reads as another's.
+    for (k, w) in walls.iter().enumerate() {
+        let wall = s.model.wall(*w).unwrap().clone();
+        let (_, t) = tag_of(&s, *w);
+        let (_, head) = s.model.tag_head(&t).unwrap();
+        let (along, off) = crate::walls::Axis::of(&wall).project(head);
+        let long = wall.start.dist(wall.end);
+        assert!((0.0..=long).contains(&along) && off.abs() < 1500.0, "wall {k}: {head:?} is {along} along it and {off} off");
+    }
+    // Level tags too, by a wall that runs up the page.
+    run(&mut s, "tag_type", json!({"name": "Level", "of": "wall", "position": "right", "orientation": "horizontal"}));
+    let w = walls[3];
+    for _ in 0..3 {
+        let t = id(&run(&mut s, "tag", json!({"ids": [w], "type": "Level"})));
+        let head = s.model.tag_head(&tag(&s, t)).unwrap().1;
+        assert!((0.0..=6000.0).contains(&head.1), "{head:?}");
+    }
+}
+
+#[test]
+fn doors_in_a_wall_have_their_tags_where_their_type_puts_them_whatever_the_wall_was_given() {
+    let mut s = Session::new();
+    let (walls, doors) = room_with_doors(&mut s);
+    let ids: Vec<Id> = walls.iter().chain(&doors).copied().collect();
+    let made = run(&mut s, "tag", json!({"ids": ids}));
+    for d in doors {
+        assert_eq!(tag_of(&s, d).1.offset, None, "{made}");
+    }
+    // The reply is in the order asked for.
+    for (tag, host) in made["ids"].as_array().unwrap().iter().zip(&ids) {
+        assert_eq!(tag_of(&s, *host).0, tag.as_u64().unwrap() as Id);
+    }
+}
+
+#[test]
+fn a_tag_copied_alone_names_the_door_it_comes_to() {
+    let mut s = Session::new();
+    let (_, [a, b]) = room_with_doors(&mut s);
+    let t = id(&run(&mut s, "tag", json!({"ids": [a]})));
+    let from = s.model.anchor(a).unwrap();
+    let by = s.model.anchor(b).unwrap() - from;
+    let copy = id(&run(&mut s, "copy", json!({"ids": [t], "by": [by.0, by.1]})));
+    let c = tag(&s, copy);
+    assert_eq!((c.host, c.offset), (s.model.elements.guid(b).unwrap(), None));
+    assert_eq!(s.model.tag_text(&c), s.model.tag_text(&tag_of(&s, b).1));
+    // Where there is no door it is another of the same door's, where it was put.
+    let copy = id(&run(&mut s, "copy", json!({"ids": [t], "by": [0, 3000]})));
+    assert_eq!(tag(&s, copy).host, s.model.elements.guid(a).unwrap());
+    assert!(tag(&s, copy).offset.is_some());
+    // With its door, its door's copy.
+    let v = run(&mut s, "copy", json!({"ids": [a, t], "by": [1200, 0]}));
+    let made: Vec<Id> = v["ids"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap() as Id).collect();
+    let (door, tagged) = (
+        made.iter().find(|id| s.model.elements.get(**id).unwrap().category() == "door").unwrap(),
+        made.iter().find(|id| matches!(s.model.elements.get(**id), Some(Element::Tag(_)))).unwrap(),
+    );
+    assert_eq!(tag(&s, *tagged).host, s.model.elements.guid(*door).unwrap());
+}
