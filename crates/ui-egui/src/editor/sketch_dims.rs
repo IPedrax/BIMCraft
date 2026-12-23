@@ -123,6 +123,13 @@ impl FamilyEditor {
             _ => f.forms.push(form),
         }
         f.dimensions = self.sketch_dimensions();
+        // The project's profile picked for a sweep, as Finish copies it in.
+        if let Some(p) = &s.profile
+            && let Some(family) = &p.from_project
+        {
+            let family = Family::clone(family);
+            f.nested.push(bimcraft_core::family::NestedFamily { name: p.used.family.clone(), family, ..Default::default() });
+        }
         Ok(f)
     }
 
