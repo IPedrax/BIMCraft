@@ -84,13 +84,16 @@ impl BimApp {
     pub(crate) fn open_tag_drawn(&mut self, view: Id) {
         let m = &self.session.model;
         let own = tag_drawn::ticks_of(m, view).cloned().unwrap_or_default();
-        let (kinds, waiting) = (kinds(m, &own), tag_drawn::waiting(m, view));
+        let (mut kinds, waiting) = (kinds(m, &own), tag_drawn::waiting(m, view));
+        // Those ticked and those there to tag first, as the list is longer than the window.
+        kinds.sort_by_key(|k| !own.contains_key(k) && !waiting.contains_key(k));
         self.tag_drawn_dialog = Some(TagDrawnDialog { target: Target::View(view), draft: own.clone(), own, kinds, waiting, error: None });
     }
 
     /// Tag as You Draw for view template `name`, which ticks `own` as the View Templates dialog has it.
     pub(crate) fn open_template_tag_drawn(&mut self, name: String, own: Ticks) {
-        let kinds = kinds(&self.session.model, &own);
+        let mut kinds = kinds(&self.session.model, &own);
+        kinds.sort_by_key(|k| !own.contains_key(k));
         let (draft, waiting) = (own.clone(), BTreeMap::new());
         self.tag_drawn_dialog = Some(TagDrawnDialog { target: Target::Template(name), own, draft, kinds, waiting, error: None });
     }
