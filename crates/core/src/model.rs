@@ -346,7 +346,7 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// uncut and without its plants, and lose them on save; a file of 21 holds none of them and needs no step.
 /// 22 also: a tag may lie vertical or along what it names (`Tag.orientation`, issue 873). An earlier build of 22 refuses a tag
 /// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
-/// 22 also: a wall may say how the patterns on its sides lie (`Wall::surface_patterns`), and a floor's, a toposolid's or a filled region's pattern may be locked to a line (`pattern_lock`), a ceiling's laid and locked as theirs. An earlier build of 22
+/// 22 also: a wall may say how the patterns on its sides lie (`Wall::surface_patterns`), and a floor's, a toposolid's or a filled region's pattern may be locked to a line (`pattern_lock`), a ceiling's laid and locked as theirs, and a roof say how those on its slopes lie (`Roof::surface_patterns`). An earlier build of 22
 /// would leave these out, the pattern staying where it lies; a file without one needs no step.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -3386,6 +3386,9 @@ pub struct Roof {
     /// Its fascias (Revit's Roof: Fascia): profile families carried along its level eaves ([`crate::fascia`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fascias: Vec<crate::fascia::Fascia>,
+    /// How the patterns on its slopes lie, of those told ([`crate::fills::slope`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub surface_patterns: Vec<crate::fills::slope::SlopePattern>,
 }
 
 impl Element {
@@ -16093,6 +16096,7 @@ impl Model {
                 known(&who, &r.type_name, &self.types.roof)?;
                 level_ok(r.level)?;
                 crate::fascia::check(self, r, &who)?;
+                crate::fills::slope::check(r, &who)?;
                 coord(&format!("{who} overhang"), r.overhang)?;
                 coord(&format!("{who} offset"), r.offset)?;
                 match &r.extrusion {

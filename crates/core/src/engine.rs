@@ -434,6 +434,11 @@ pub struct IndexElsewhere {
     pub to: PathBuf,
 }
 
+/// Whether command `id` gives an element's outline again, its edges numbered anew.
+fn redraws(id: &str, params: &Value) -> bool {
+    id == "edit_boundary" || (id == "modify" && params.get("boundary").is_some())
+}
+
 impl Session {
     pub fn new() -> Session {
         let model = Arc::new(Model::new("Project"));
@@ -1006,7 +1011,7 @@ impl Session {
                 if cmd.undoable {
                     // A roof's fascias keep to its eaves where the command changed its footprint: by where they lie where it
                     // gave the outline again, else travelling with their edges.
-                    let redrawn = cmd.id == "edit_boundary" || (cmd.id == "modify" && params.get("boundary").is_some());
+                    let redrawn = redraws(cmd.id, params);
                     crate::fascia::keep(self, &before, redrawn);
                     crate::fills::lock::by_hand(self, &before);
                     crate::constraints::keep(self, &before)?;
@@ -1027,6 +1032,7 @@ impl Session {
                     }
                     // A pattern locked to a line goes where that is now, after all that may move it.
                     crate::fills::side::keep(self, &before);
+                    crate::fills::slope::keep(self, &before, redrawn)?;
                     crate::fills::lock::keep(self, &before, redrawn);
                     // A group moved is placed again from its type; one changed from inside is a conflict.
                     // What it placed has parts and members of types to give ids.
@@ -1105,6 +1111,10 @@ impl Session {
                     .and_then(|()| crate::cowork::leased(self, &before))
                     .map(|()| crate::paint::say_dropped(crate::curtain::warn_of_lost(v, &lost), dropped))
                     .map(|v| if cmd.undoable { crate::fills::lock::say_unlocked(v, &self.model, &before) } else { v })
+                    .map(|v| {
+                        let redrawn = redraws(cmd.id, params);
+                        if cmd.undoable { crate::fills::slope::say_dropped(v, &self.model, &before, redrawn) } else { v }
+                    })
             });
         match result {
             Err(e) => {

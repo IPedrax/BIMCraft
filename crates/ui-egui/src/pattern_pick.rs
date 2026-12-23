@@ -1,9 +1,11 @@
-//! A model pattern picked by Tab from the filled region, floor, ceiling or toposolid selected, or in a section or an elevation from the wall:
+//! A model pattern picked by Tab from the filled region, floor, ceiling or toposolid selected, from a slope of the roof, or in a section or
+//! an elevation from the wall:
 //! Rotate turns it and Delete puts it back, the element staying as it is; and the padlocks of Align on a pattern
 //! (`bimcraft_core::fills::lock`).
 
 use bimcraft_core::drawing_plane::DrawingPlane;
-use bimcraft_core::fills::{lock, side};
+use bimcraft_core::fills::{lock, side, slope};
+use bimcraft_core::geom;
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, Id, Model};
 use bimcraft_core::render::{Drawing, Prim, View};
@@ -16,30 +18,97 @@ use crate::lang::{t, tf};
 use crate::style::canvas_pal;
 use crate::{BimApp, Sheet, Status, Tool};
 
-/// The lines of element `id`'s pattern, each point where `f` puts it, in `stroke`.
-pub(crate) fn paint(p: &Painter, place: canvas::Place, d: &Drawing, id: Id, stroke: Stroke, f: &dyn Fn(Pos2) -> Pos2) {
-    for ((prim, owner), part) in d.prims.iter().zip(&d.owners).zip(&d.parts) {
-        if let (Prim::Line { pts, .. }, Some(o)) = (prim, owner)
-            && part.laid()
-            && *o == id
-        {
-            p.add(Shape::line(pts.iter().map(|q| f(place.pos(*q))).collect(), stroke));
+/// A pattern picked: whose it is and, of a roof, the pieces of the slope it is on, as the view shows them.
+pub(crate) struct Picked {
+    pub id: Id,
+    slope: Option<Vec<Vec<P2>>>,
+    /// The edges its lines end at, in the view's terms; none of a wall's side.
+    edges: Vec<(P2, P2)>,
+}
+
+impl Picked {
+    /// Its lines among those of `d`.
+    fn lines<'a>(&'a self, d: &'a Drawing) -> impl Iterator<Item = &'a Vec<(f32, f32)>> + 'a {
+        d.prims.iter().zip(&d.owners).zip(&d.parts).filter_map(|((prim, owner), part)| match prim {
+            Prim::Line { pts, .. } if *owner == Some(self.id) && part.laid() && self.holds(d, pts) => Some(pts),
+            _ => None,
+        })
+    }
+
+    fn holds(&self, d: &Drawing, pts: &[(f32, f32)]) -> bool {
+        let (Some(rings), Some(a), Some(b)) = (&self.slope, pts.first(), pts.last()) else { return self.slope.is_none() };
+        let middle = (d.view.mm(*a) + d.view.mm(*b)) * 0.5;
+        rings.iter().any(|ring| geom::contains(ring, middle))
+    }
+}
+
+/// The lines of the pattern `of`, each point where `f` puts it, in `stroke`.
+pub(crate) fn paint(p: &Painter, place: canvas::Place, d: &Drawing, of: &Picked, stroke: Stroke, f: &dyn Fn(Pos2) -> Pos2) {
+    for pts in of.lines(d) {
+        p.add(Shape::line(pts.iter().map(|q| f(place.pos(*q))).collect(), stroke));
+    }
+}
+
+/// What the lines of the pattern `of` take up on screen.
+fn reach(place: canvas::Place, d: &Drawing, of: &Picked) -> Rect {
+    let mut out = Rect::NOTHING;
+    of.lines(d).flatten().for_each(|q| out.extend_with(place.pos(*q)));
+    out
+}
+
+/// [`paint`], no further than what the pattern lies on reaches: its lines moved or turned end at its edges, as they will once they are
+/// laid so.
+pub(crate) fn paint_within(p: &Painter, place: canvas::Place, d: &Drawing, of: &Picked, stroke: Stroke, f: &dyn Fn(Pos2) -> Pos2) {
+    let p = p.with_clip_rect(p.clip_rect().intersect(reach(place, d, of)));
+    if of.edges.is_empty() {
+        return paint(&p, place, d, of, stroke, f);
+    }
+    let edges: Vec<[Pos2; 2]> = of.edges.iter().map(|(a, b)| [*a, *b].map(|q| place.pos(d.view.px(q)))).collect();
+    for pts in of.lines(d) {
+        for w in pts.windows(2) {
+            let (a, b) = (f(place.pos(w[0])), f(place.pos(w[1])));
+            for piece in inside(a, b, &edges) {
+                p.line_segment(piece, stroke);
+            }
         }
     }
 }
 
-/// What the lines of element `id`'s pattern take up on screen.
-fn reach(place: canvas::Place, d: &Drawing, id: Id) -> Rect {
-    let mut out = Rect::NOTHING;
-    for ((prim, owner), part) in d.prims.iter().zip(&d.owners).zip(&d.parts) {
-        if let (Prim::Line { pts, .. }, Some(o)) = (prim, owner)
-            && part.laid()
-            && *o == id
-        {
-            pts.iter().for_each(|q| out.extend_with(place.pos(*q)));
+/// The pieces of the line `a` to `b` inside the outline and the holes whose `edges` these are, in any order.
+fn inside(a: Pos2, b: Pos2, edges: &[[Pos2; 2]]) -> Vec<[Pos2; 2]> {
+    let u = b - a;
+    let across = |q: Pos2| u.x * (q.y - a.y) - u.y * (q.x - a.x);
+    // Where the line, drawn on past its ends, crosses them: in and out by turns.
+    let mut at: Vec<f32> = edges
+        .iter()
+        .filter_map(|[p, q]| {
+            let (from, to) = (across(*p), across(*q));
+            if (from > 0.0) == (to > 0.0) {
+                return None;
+            }
+            let c = *p + (*q - *p) * (from / (from - to));
+            Some((c - a).dot(u) / u.length_sq())
+        })
+        .filter(|t| t.is_finite())
+        .collect();
+    at.sort_by(f32::total_cmp);
+    at.as_chunks::<2>().0.iter().map(|[i, o]| [i.max(0.0), o.min(1.0)]).filter(|[i, o]| i < o).map(|t| t.map(|t| a + u * t)).collect()
+}
+
+/// The edges of the outline and the holes of what element `id`'s pattern in plan fills.
+fn edges(m: &Model, id: Id) -> Vec<(P2, P2)> {
+    let rings = |outline: &[P2], holes: &[Vec<P2>]| {
+        let ring = |r: &[P2]| r.iter().copied().zip(r.iter().copied().cycle().skip(1)).collect::<Vec<_>>();
+        std::iter::once(outline).chain(holes.iter().map(Vec::as_slice)).flat_map(ring).collect()
+    };
+    match m.elements.get(id) {
+        Some(Element::FilledRegion(r)) => {
+            r.sketch.iter().flat_map(|l| l.points().windows(2).map(|w| (w[0], w[1])).collect::<Vec<_>>()).collect()
         }
+        Some(Element::Floor(f)) => rings(&f.boundary, &f.openings),
+        Some(Element::Ceiling(c)) => rings(&c.boundary, &c.openings),
+        _ => Vec::new(),
     }
-    out
 }
 
 /// How big a pattern's padlock's round ground is, its radius in points.
@@ -73,8 +142,13 @@ pub(crate) fn middle(m: &Model, view: Option<Id>, id: Id) -> Option<P2> {
         Element::Toposolid(t) => t.boundary.clone(),
         _ => return None,
     };
+    middle_of(pts.iter())
+}
+
+/// The middle of the box round `pts`.
+fn middle_of<'a>(pts: impl Iterator<Item = &'a P2> + Clone) -> Option<P2> {
     let of = |f: fn(&P2) -> f64| {
-        let (lo, hi) = pts.iter().map(f).fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| (lo.min(x), hi.max(x)));
+        let (lo, hi) = pts.clone().map(f).fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| (lo.min(x), hi.max(x)));
         (lo + hi) / 2.0
     };
     Some(P2(of(|p| p.0), of(|p| p.1))).filter(|p| p.is_finite())
@@ -89,9 +163,13 @@ impl BimApp {
         }
     }
 
-    /// Which pattern of element `id` the view on screen shows: the one in plan, or that of the side of a wall it sees.
-    fn pattern_place(&self, m: &Model, id: Id) -> Option<lock::Place> {
+    /// Which pattern of element `id` the view on screen shows: the one in plan, that of the side of a wall it sees, or of a roof that of
+    /// the slope it shows at `on`, without which the one picked.
+    fn pattern_place(&self, m: &Model, id: Id, on: Option<P2>) -> Option<lock::Place> {
         let at = match self.upright_view() {
+            view if matches!(m.elements.get(id), Some(Element::Roof(_))) => {
+                lock::Place::Slope(on.map_or(self.pattern_slope, |at| slope::at(m, view, id, at))?)
+            }
             Some(view) => lock::Place::Side(side::seen(m, view, id).ok()?.0),
             None => lock::Place::Plan,
         };
@@ -101,19 +179,49 @@ impl BimApp {
         lock::of(m, e, at).filter(|_| drawn).map(|_| at)
     }
 
+    /// The pattern picked, by its lines in the view on screen.
+    pub(crate) fn pattern_lines(&self) -> Option<Picked> {
+        let id = self.picked_pattern()?;
+        let m = &self.session.model;
+        let slope = match self.pattern_place(m, id, None) {
+            Some(lock::Place::Slope(edge)) => Some(slope::outline(m, self.upright_view(), id, edge)),
+            _ => None,
+        };
+        let edges = match &slope {
+            Some(rings) => rings.iter().flat_map(|r| r.iter().copied().zip(r.iter().copied().cycle().skip(1))).collect(),
+            None if self.upright_view().is_none() => edges(m, id),
+            None => Vec::new(),
+        };
+        Some(Picked { id, slope, edges })
+    }
+
+    /// The middle of the pattern picked, in the view's terms: of its element, or of its slope.
+    pub(crate) fn pattern_middle(&self) -> Option<P2> {
+        let of = self.pattern_lines()?;
+        match of.slope {
+            Some(rings) => middle_of(rings.iter().flatten()),
+            None => middle(&self.session.model, self.upright_view(), of.id),
+        }
+    }
+
     /// The element whose pattern is picked: it is selected alone, in a view that shows it.
     pub(crate) fn picked_pattern(&self) -> Option<Id> {
         let here = matches!(self.sheet, Sheet::Plan(_) | Sheet::Ceiling(_) | Sheet::Section(_));
-        self.pattern_picked.filter(|id| here && self.selection == [*id] && self.pattern_place(&self.session.model, *id).is_some())
+        self.pattern_picked.filter(|id| here && self.selection == [*id] && self.pattern_place(&self.session.model, *id, None).is_some())
     }
 
-    /// Tab over a line of the pattern of the element selected alone (`over` it) picks the pattern; again, it goes on to what else is
-    /// there. Whether this Tab picked it.
-    pub(crate) fn pattern_tab(&mut self, m: &Model, over: impl Fn(Id) -> bool) -> bool {
+    /// Tab over a line of the pattern of the element selected alone (`over` it) picks the pattern, of a roof that of the slope at `at`;
+    /// again, it goes on to what else is there. Whether this Tab picked it.
+    pub(crate) fn pattern_tab(&mut self, m: &Model, at: P2, over: impl Fn(Id) -> bool) -> bool {
         let &[id] = self.selection.as_slice() else { return false };
-        if self.pattern_picked.take() == Some(id) || self.pattern_place(m, id).is_none() || !over(id) {
+        if self.pattern_picked.take() == Some(id) || !over(id) {
             return false;
         }
+        self.pattern_slope = match self.pattern_place(m, id, Some(at)) {
+            None => return false,
+            Some(lock::Place::Slope(edge)) => Some(edge),
+            Some(_) => None,
+        };
         self.pattern_picked = Some(id);
         let text = t("Pattern picked: Move and the arrow keys shift it, Rotate turns it, Delete resets it.").into();
         self.status = Status { text, error: false, folders: Vec::new() };
@@ -124,20 +232,27 @@ impl BimApp {
     pub(crate) fn shift_pattern(&mut self, by: P2) -> bool {
         let Some(id) = self.picked_pattern() else { return false };
         let mut params = json!({"id": id, "by": [by.0, by.1]});
-        if let Some(view) = self.upright_view() {
-            params["view"] = json!(view);
-        }
+        self.name_pattern(&mut params);
         if self.run("move_pattern", params).is_some() && matches!(self.tool, Tool::Move(_)) {
             self.tool = Tool::Modify;
         }
         true
     }
 
+    /// The view, and of a roof the slope, that the command of `params` lays the picked pattern of.
+    fn name_pattern(&self, params: &mut Value) {
+        if let Some(view) = self.upright_view() {
+            params["view"] = json!(view);
+        }
+        if let Some(edge) = self.pattern_slope {
+            params["edge"] = json!(edge);
+        }
+    }
+
     /// The pattern picked in a section or an elevation as Move would leave it, `by` pixels on, no further than the side reaches.
     pub(crate) fn paint_shifted(&self, p: &Painter, place: canvas::Place, d: &Drawing, by: egui::Vec2) -> bool {
-        let Some(id) = self.picked_pattern() else { return false };
-        let within = p.with_clip_rect(p.clip_rect().intersect(reach(place, d, id)));
-        paint(&within, place, d, id, Stroke::new(1.0, canvas_pal().accent), &|q| q + by);
+        let Some(of) = self.pattern_lines() else { return false };
+        paint_within(p, place, d, &of, Stroke::new(1.0, canvas_pal().accent), &|q| q + by);
         true
     }
 
@@ -145,9 +260,7 @@ impl BimApp {
     pub(crate) fn turn_pattern(&mut self, centre: P2, angle: f64) -> bool {
         let Some(id) = self.picked_pattern() else { return false };
         let mut params = json!({"id": id, "about": [centre.0, centre.1], "angle": angle});
-        if let Some(view) = self.upright_view() {
-            params["view"] = json!(view);
-        }
+        self.name_pattern(&mut params);
         if self.run("rotate_pattern", params).is_some() {
             self.tool = Tool::Modify;
         }
@@ -157,7 +270,7 @@ impl BimApp {
     /// With a pattern picked, Delete puts it back from the project's zero (a ceiling's tiles through its middle), level, and never takes its element. Whether one was.
     pub(crate) fn reset_picked_pattern(&mut self) -> bool {
         let Some(id) = self.picked_pattern() else { return false };
-        let at = self.pattern_place(&self.session.model, id);
+        let at = self.pattern_place(&self.session.model, id, None);
         let ceiling = matches!(self.session.model.elements.get(id), Some(Element::Ceiling(_)));
         let start = if ceiling { Value::Null } else { json!([0, 0]) };
         self.change_pattern(id, at, json!({"id": id, "pattern_origin": start, "pattern_angle": 0}), Value::Null);
@@ -168,6 +281,8 @@ impl BimApp {
     fn change_pattern(&mut self, id: Id, at: Option<lock::Place>, plan: Value, side: Value) {
         let params = match at {
             Some(lock::Place::Side(of)) => json!({"id": id, "surface_patterns": {of.name(): side}}),
+            // The roof's other slopes keep theirs.
+            Some(lock::Place::Slope(edge)) => json!({"id": id, "surface_patterns": [{"edge": edge, "start": null, "angle": null}]}),
             _ => plan,
         };
         self.run("modify", params);
@@ -214,7 +329,11 @@ impl BimApp {
             rect.min + vec2(x, y)
         };
         let near = 2.0 * f64::from(canvas::PICK) / v.scale;
-        let to = cursor.filter(|_| reference.is_none()).and_then(|q| side::reference_at(m, view, hovered, q, near));
+        let to = cursor.filter(|_| reference.is_none()).and_then(|q| {
+            // A roof's ridge, or another edge of its slopes, is a line to go by, but none a lock holds to.
+            let edge = || slope::edge_at(m, Some(view), hovered.or(line.map(|(id, _)| id))?, q, near).map(|l| (None, l));
+            side::reference_at(m, view, hovered, q, near).map(|(r, l)| (Some(r), l)).or_else(edge)
+        });
         // The reference, or the one a pattern was just laid on, drawn on past its ends: the pattern's lines show parallel to it.
         if let Some((a, b)) = reference.or(self.drawing.pattern_offer.map(|(.., line)| line)) {
             let (a, b) = (screen(a), screen(b));
@@ -223,7 +342,7 @@ impl BimApp {
         }
         let lit = match reference {
             None => to.map(|(_, l)| l).or(line.map(|(_, l)| l)),
-            Some(_) => line.filter(|(id, _)| self.pattern_place(m, *id).is_some()).map(|(_, l)| l),
+            Some(_) => line.filter(|(id, l)| self.pattern_place(m, *id, Some((l.0 + l.1) * 0.5)).is_some()).map(|(_, l)| l),
         };
         if let Some((a, b)) = lit {
             p.line_segment([screen(a), screen(b)], Stroke::new(4.0, canvas_pal().hover));
@@ -232,15 +351,21 @@ impl BimApp {
             return;
         }
         let say = |text: &'static str| Status { text: t(text).into(), error: true, folders: Vec::new() };
+        let place = |id: Id, l: (P2, P2)| self.pattern_place(m, id, Some((l.0 + l.1) * 0.5)).map(|at| (id, at));
         match (reference, lit, line) {
             (None, Some(l), _) => {
+                self.drawing.pattern_from = line.filter(|_| to.is_none()).and_then(|(id, l)| place(id, l));
                 self.status = Status::default();
-                (self.drawing.pattern_to, self.drawing.pattern_offer) = (to.map(|(r, _)| r), None);
+                (self.drawing.pattern_to, self.drawing.pattern_offer) = (to.and_then(|(r, _)| r), None);
                 self.tool = Tool::Align(Some(l));
             }
             (None, None, _) => {
-                self.status =
-                    say(msg!("Pick an edge, a level, a grid, a roof's slope or a pattern's line to line a wall's pattern up with."));
+                self.status = say(msg!("Pick an edge, a level, a grid, a roof's slope or a pattern's line to line a pattern up with."));
+            }
+            (Some(_), Some(l), Some((id, _))) if self.drawing.pattern_from.is_some() && self.drawing.pattern_from == place(id, l) => {
+                self.status = say(msg!(
+                    "The line to line up with is this same pattern's. Pick a line of another pattern, or press Esc and pick an edge."
+                ));
             }
             (Some(to), Some(l), Some((id, _))) => self.align_side(m, view, to, id, l),
             _ => {
@@ -248,7 +373,7 @@ impl BimApp {
                 let text = if bent {
                     msg!("A curved or slanted wall's pattern can't be aligned yet.")
                 } else {
-                    msg!("Here Align moves a straight wall's pattern: pick one of its lines, zooming in to see them.")
+                    msg!("Pick a pattern line of a wall or a roof to align it. Zoom in if the lines are hidden.")
                 };
                 self.status = Status { text: t(text).into(), error: false, folders: Vec::new() };
             }
@@ -258,7 +383,7 @@ impl BimApp {
     /// The pattern `view` shows of wall `id` aligned by its `line` to `reference`, and locked or offering to be as [`Self::align_pattern`]
     /// has it.
     fn align_side(&mut self, m: &Model, view: Id, reference: (P2, P2), id: Id, line: (P2, P2)) {
-        let at = self.pattern_place(m, id);
+        let at = self.pattern_place(m, id, Some((line.0 + line.1) * 0.5));
         let on = self.drawing.pattern_to.filter(|r| at.is_some_and(|at| lock::lock(m, id, at, *r).is_ok()));
         let point = |p: P2| json!([p.0, p.1]);
         let mut params =
@@ -269,14 +394,15 @@ impl BimApp {
         if self.run("align_pattern", params).is_none() {
             return;
         }
-        if on.is_none() && self.drawing.pattern_to.is_none() {
-            let text = t("Aligned. Another pattern's line holds no lock: pick an edge or a level for one.").into();
+        // A roof's pattern goes with its slope and takes no lock at all.
+        if on.is_none() && self.drawing.pattern_to.is_none() && matches!(at, Some(lock::Place::Side(_))) {
+            let text = t("Aligned. The line it was lined up with holds no lock: pick an edge or a level for one.").into();
             self.status = Status { text, error: false, folders: Vec::new() };
         } else if on.is_none() {
             self.say_unlockable();
         }
         self.tool = Tool::Align(None);
-        self.drawing.pattern_to = None;
+        (self.drawing.pattern_to, self.drawing.pattern_from) = (None, None);
         self.drawing.pattern_offer = on.filter(|_| !self.align_locks).map(|on| (id, on, reference));
     }
 
@@ -293,7 +419,7 @@ impl BimApp {
         cursor: Option<P2>,
         clicked: bool,
     ) {
-        let (&Tool::Rotate { centre, start, place: placing }, Some(id)) = (&self.tool, self.picked_pattern()) else { return };
+        let (&Tool::Rotate { centre, start, place: placing }, Some(of)) = (&self.tool, self.pattern_lines()) else { return };
         let Some(q) = cursor else { return };
         let screen = |q: P2| {
             let (x, y) = v.px(q);
@@ -310,8 +436,7 @@ impl BimApp {
                 p.line_segment([c, screen(from)], thin);
             }
             p.line_segment([c, screen(q)], stroke);
-            // No further than the side reaches: a turned line's ends stand outside it.
-            paint(&p.with_clip_rect(p.clip_rect().intersect(reach(place, d, id))), place, d, id, thin, &canvas::turned(c, angle));
+            paint_within(p, place, d, &of, thin, &canvas::turned(c, angle));
             canvas::tag(p, screen(q) + vec2(12.0, -12.0), egui::Align2::LEFT_BOTTOM, format!("{}°", (angle * 100.0).round() / 100.0));
         }
         if !clicked {
@@ -365,7 +490,7 @@ impl BimApp {
             if !(aligning || self.selection.contains(&id)) || !shown.owners.contains(&Some(id)) {
                 continue;
             }
-            let Some(place) = self.pattern_place(m, id) else { continue };
+            let Some(place) = self.pattern_place(m, id, None) else { continue };
             let Some(l) = m.elements.get(id).and_then(|e| lock::lock_of(e, place)) else { continue };
             let line = match view {
                 Some(view) => lock::follows(m, id, place, l).and_then(|line| side::in_view(m, view, id, line)),
@@ -410,5 +535,26 @@ pub(crate) fn unlocked(m: &Model, v: &serde_json::Value) -> Option<String> {
     match (list.as_slice(), list.first()?["from"].as_u64().filter(|id| m.elements.get(*id).is_some())) {
         ([_], Some(from)) => Some(tf("Pattern unlocked: it no longer follows {}.", &[&called(m, from)])),
         _ => Some(t("Pattern unlocked: it stays where it is.").into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_is_kept_inside_an_outline_and_out_of_its_holes() {
+        let ring = |r: [f32; 4]| {
+            let [x, y, z, w] = r;
+            let q = [pos2(x, y), pos2(z, y), pos2(z, w), pos2(x, w)];
+            [[q[0], q[1]], [q[1], q[2]], [q[2], q[3]], [q[3], q[0]]]
+        };
+        let edges = [ring([0.0, 0.0, 100.0, 50.0]), ring([40.0, 10.0, 60.0, 40.0])].concat();
+        let on = |a: [f32; 2], b: [f32; 2]| -> Vec<[Pos2; 2]> {
+            inside(a.into(), b.into(), &edges).into_iter().map(|p| p.map(|q| pos2(q.x.round(), q.y.round()))).collect()
+        };
+        assert_eq!(on([-20.0, 25.0], [80.0, 25.0]), [[pos2(0.0, 25.0), pos2(40.0, 25.0)], [pos2(60.0, 25.0), pos2(80.0, 25.0)]]);
+        assert_eq!(on([10.0, 5.0], [20.0, 5.0]), [[pos2(10.0, 5.0), pos2(20.0, 5.0)]]);
+        assert!(on([-50.0, 60.0], [150.0, 60.0]).is_empty() && on([5.0, 5.0], [5.0, 5.0]).is_empty());
     }
 }

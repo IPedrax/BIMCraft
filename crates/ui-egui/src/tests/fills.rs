@@ -964,3 +964,102 @@ fn a_ceiling_and_its_pattern_turn_about_its_middle() {
     shortcut(&mut h, "RO");
     assert!(matches!(h.state().tool, Tool::Rotate { centre, .. } if centre == P2(4000.0, 2800.0)), "{:?}", h.state().tool);
 }
+
+#[test]
+fn a_roof_slopes_pattern_is_picked_moved_turned_aligned_and_put_back_in_a_plan() {
+    let mut h =
+        app(r#"fill_pattern {"name": "Slates", "target": "model", "lines": [{"angle": 0, "spacing": 400}, {"angle": 90, "spacing": 900}]}
+material {"name": "Slate", "surface": "Slates"}
+type {"category": "roof", "name": "Slated", "layers": [{"material": "Slate", "thickness": 100}]}
+roof {"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "slope": 30, "type": "Slated", "level": 100001}
+grid {"start": [500, -1000], "end": [7500, -1000]}"#);
+    h.state_mut().open_sheet(Sheet::Plan(100001));
+    h.run();
+    let roof = ids(&h, "roof")[0];
+    let told = |h: &Harness<BimApp>| match h.state().session.model.elements.get(roof) {
+        Some(Element::Roof(r)) => r.surface_patterns.clone(),
+        _ => panic!("no roof"),
+    };
+    h.state_mut().selection = vec![roof];
+    h.run();
+    // A seam of the slope to the south, clear of its hips.
+    let seam = P2(3600.0, 1120.0);
+    hover(&mut h, seam);
+    key(&mut h, Key::Tab);
+    assert_eq!((h.state().pattern_picked, h.state().pattern_slope), (Some(roof), Some(0)), "{}", h.state().status.text);
+    key(&mut h, Key::ArrowRight);
+    let is = told(&h);
+    assert!(is.len() == 1 && is[0].edge == 0 && is[0].start.0.is_some() && is[0].start.1.is_none(), "{is:?}");
+    h.state_mut().turn_pattern(P2(4000.0, 1000.0), 90.0);
+    h.run();
+    assert_eq!(told(&h)[0].angle, 90.0);
+    key(&mut h, Key::Delete);
+    assert!(told(&h).is_empty() && ids(&h, "roof") == [roof], "{:?}", told(&h));
+    key(&mut h, Key::Escape);
+    key(&mut h, Key::Escape);
+    // A course laid parallel to a grid, by Align, at the eave's own way: across alone.
+    shortcut(&mut h, "AL");
+    click(&mut h, P2(4000.0, -1000.0));
+    let course = 400.0 * 30f64.to_radians().cos() * 3.0;
+    click(&mut h, P2(4000.0, course));
+    let is = told(&h);
+    assert!(is.len() == 1 && is[0].start.1.is_some() && is[0].angle == 0.0, "{is:?} {}", h.state().status.text);
+}
+
+#[test]
+fn a_roofs_courses_are_dragged_and_aligned_to_its_ridge_in_a_section_but_not_to_themselves() {
+    let mut h = app(r#"fill_pattern {"name": "Slates", "target": "model", "lines": [{"angle": 0, "spacing": 700}]}
+material {"name": "Slate", "surface": "Slates"}
+type {"category": "roof", "name": "Slated", "layers": [{"material": "Slate", "thickness": 100}]}
+roof {"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "slope": 30, "type": "Slated", "level": 100001}
+section {"start": [0, -3000], "end": [8000, -3000]}"#);
+    let (roof, view) = (ids(&h, "roof")[0], ids(&h, "section")[0]);
+    h.state_mut().open_sheet(Sheet::Section(view));
+    h.run();
+    h.run();
+    let told = |h: &Harness<BimApp>| match h.state().session.model.elements.get(roof) {
+        Some(Element::Roof(r)) => r.surface_patterns.first().copied(),
+        _ => panic!("no roof"),
+    };
+    let courses = |h: &Harness<BimApp>| -> Vec<P2> {
+        let d = &h.state().cut.drawn.as_ref().unwrap().4;
+        let mut z: Vec<f64> = (0..600)
+            .filter_map(|i| d.pattern_line(d.view.px(P2(4000.0, 10.0 * f64::from(i))), 1.0).filter(|(of, _)| *of == roof).map(|l| l.1.0.1))
+            .collect();
+        z.dedup_by(|a, b| (*a - *b).abs() < 20.0);
+        z.into_iter().map(|z| P2(4000.0, z)).collect()
+    };
+    let all = courses(&h);
+    assert!(all.len() > 2, "{all:?}");
+    // Aligned to another line of itself: nothing to do, and it says so.
+    shortcut(&mut h, "AL");
+    click(&mut h, all[1]);
+    click(&mut h, all[2]);
+    assert!(told(&h).is_none() && h.state().status.error && h.state().status.text.contains("same pattern"), "{}", h.state().status.text);
+    key(&mut h, Key::Escape);
+    let m = &h.state().session.model;
+    let Some(Element::Roof(r)) = m.elements.get(roof) else { panic!() };
+    let top = bimcraft_core::fills::slope::slopes(m, r)[0].top;
+    let ridge = top.at(P2(4000.0, 3000.0));
+    click(&mut h, P2(4000.0, ridge));
+    assert!(matches!(h.state().tool, Tool::Align(Some(l)) if (l.0.1 - ridge).abs() < 1.0), "{:?} {ridge}", h.state().tool);
+    click(&mut h, all[1]);
+    let is = told(&h).expect("aligned").start.1.unwrap();
+    // 700 up the slope is 350 up.
+    h.run();
+    let off: Vec<f64> = courses(&h).iter().map(|q| (ridge - q.1 + 175.0).rem_euclid(350.0) - 175.0).collect();
+    assert!(off.len() > 2 && off.iter().all(|x| x.abs() < 1.0), "{off:?}");
+    assert!(!h.state().status.text.contains("lock"), "{}", h.state().status.text);
+    key(&mut h, Key::Escape);
+    key(&mut h, Key::Escape);
+    h.state_mut().selection = vec![roof];
+    h.run();
+    let on = courses(&h)[1];
+    hover(&mut h, on);
+    key(&mut h, Key::Tab);
+    assert_eq!(h.state().pattern_picked, Some(roof), "{}", h.state().status.text);
+    drag(&mut h, on, on + P2(0.0, 100.0));
+    let now = told(&h).unwrap().start.1.unwrap();
+    assert!((now - is - 200.0).abs() < 25.0, "{is} {now}");
+    assert_eq!((h.state().pattern_picked, h.state().selection.as_slice()), (Some(roof), [roof].as_slice()));
+}

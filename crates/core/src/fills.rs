@@ -23,6 +23,7 @@ use crate::sketch::SketchLine;
 pub mod lock;
 pub mod make;
 pub mod side;
+pub mod slope;
 
 /// What a pattern's lengths are measured in: mm on paper (drafting), or mm in the building (model).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

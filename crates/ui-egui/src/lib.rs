@@ -1221,6 +1221,8 @@ pub struct BimApp {
     curtain_part: Option<(Id, bimcraft_core::curtain::Address)>,
     /// The element whose pattern Tab has picked, while it stays selected alone ([`pattern_pick`]).
     pattern_picked: Option<Id>,
+    /// Of a roof, the slope whose pattern that is, by the footprint's edge it rises from.
+    pattern_slope: Option<u32>,
     /// Align's Lock: what it lines up is locked there.
     align_locks: bool,
     /// A curtain panel's Type set to Openings: the cell whose Opening list is open.
@@ -2575,6 +2577,7 @@ impl BimApp {
             go_to_view: None,
             curtain_part: None,
             pattern_picked: None,
+            pattern_slope: None,
             align_locks: false,
             curtain_opening_pick: None,
             curtain_wall_pick: None,
@@ -4633,10 +4636,10 @@ impl BimApp {
         {
             *centre = middle;
         }
-        // A pattern picked in a section or an elevation turns about the middle of its wall's side there.
+        // A pattern picked in a section or an elevation turns about the middle of its wall's side there, and a slope's about its own.
         if let Tool::Rotate { centre, .. } = &mut tool
-            && let Sheet::Section(view) = self.sheet
-            && let Some(middle) = self.picked_pattern().and_then(|id| pattern_pick::middle(&self.session.model, Some(view), id))
+            && (matches!(self.sheet, Sheet::Section(_)) || self.pattern_slope.is_some())
+            && let Some(middle) = self.pattern_middle()
         {
             *centre = middle;
         }
@@ -9106,10 +9109,10 @@ impl BimApp {
                 );
             }
             (Sheet::Section(_), Tool::Align(None)) => {
-                return msg!("Pick an edge, a level, a grid, a roof's slope or a pattern's line to line a wall's pattern up with.");
+                return msg!("Pick an edge, a level, a grid, a roof's slope or a pattern's line to line a pattern up with.");
             }
             (Sheet::Section(_), Tool::Align(Some(_))) => {
-                return msg!("Pick a line of a wall's pattern: the whole pattern turns and moves onto the reference.");
+                return msg!("Pick a line of a wall's or a roof's pattern: the whole pattern turns and moves onto the reference.");
             }
             (Sheet::Section(_), Tool::Rotate { .. }) if self.picked_pattern().is_some() => {}
             (Sheet::Section(_), Tool::DetailLine(_) | Tool::Trim(_) | Tool::TrimTo { .. }) => {}
