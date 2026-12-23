@@ -380,7 +380,9 @@ pub static ALL: &[Command] = &[
         "level",
         ui_msg!("Level"),
         &["LL"],
-        "{elevation, name?, type?, extent?: [[x,y],[x,y]], elevation_base?: base|survey} a level at an elevation in mm (internal); \
+        "{elevation, name?, type?, extent?: [[x,y],[x,y]], elevation_base?: base|survey, building_story?: true|false} a level at an \
+         elevation in mm (internal); `building_story` false is a height that is no floor, such as the top of a footing, which \
+         doors and windows are never counted on (`modify` changes it); \
          `extent`, the rectangle in plan its plane stretches over (south-west corner, then north-east), where sections, \
          elevations and the 3D view show it (without one, the model's, a metre past it); `elevation_base`, what its head shows \
          its elevation from: the Project Base Point (the default) or the Survey Point, the shared coordinates; `type`, the \
@@ -648,8 +650,9 @@ pub static ALL: &[Command] = &[
          whose plan cuts a wall there, then the highest below 0; with `family`, a door family's `type` (its first by default), \
          which sizes the opening and draws the door; an explicit `level` different from the wall's places it at that \
          level's elevation, `sill` above it, and it is on that level from then on: it schedules there, and `elements` and \
-         `modify` read its `sill` from there (`modify` with `level` alone changes the level it is on, not where it stands); \
-         otherwise it is at the wall's base, on the wall's level; it may rise past a low wall's top, as Revit lets it. In a slanted \
+         `modify` read its `sill` from there (`modify` with `level` alone changes the level it is on, not where it stands; null, \
+         the one it stands on); otherwise `sill` is above the wall's base, and it is on the highest building story at or below it, \
+         a door by half its height; it may rise past a low wall's top, as Revit lets it. In a slanted \
          wall it stands upright (Revit's Vertical) unless `slanted`, when it leans with the wall; the wall is cut the same. In a \
          curtain wall, `wall` with `column` and `row` (or `at`) puts the door into that panel: its panel goes, and the door family \
          takes the cell's clear size (ТЗ-082); give `family` and `type`",
@@ -2621,7 +2624,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Tag by Category"),
         &["TG"],
         "{ids?: [id,…], label?, level?, ceiling?, category?, offset?: [dx, dy], leader?, orientation?} tags elements with a field of theirs: a door's or \
-         window's mark, a room's name, else the type, or `label`, any field its category's schedule has (`Height`, `Area`, a \
+         window's mark, a room's or terrain's name, a stair's risers, a ramp's slope, else the type, or `label`, any field its category's schedule has (`Height`, `Area`, a \
          project parameter); doors, windows, walls, columns, components, floors, ceilings, roofs, toposolids, rooms, runs and stairs. `offset` \
          mm from the point it names (beside the wall for a door or window, else up and right); without ids, every door and window \
          on the level not tagged yet, or of `category`. `level` is the plan it is in: a level's, a plan view or a detail of a \
@@ -3526,6 +3529,7 @@ pub static ALL: &[Command] = &[
          `join: false` on a wall or a run turns off its joins: its ends stay square and it neither stretches with its neighbours nor pulls \
          them (Revit's Disallow Join). A wall given another `location` keeps that line where it is and moves across it; with \
          `keep: body` it stays where it is and its line moves across it instead. \
+         A door's or a window's `head_height`, how high its head stands over its level, sets its `sill` (its size is its type's). \
          A filled region's, a floor's or a toposolid's model pattern is set by `pattern_origin` [x, y], plan mm, where its lines start, and \
          `pattern_angle`, degrees counter-clockwise (both shown by `elements`); to put a pattern line of one on a reference \
          line, Model::align_pattern gives the `pattern_origin` that does. A sheet's `orientation` is landscape or portrait: \
@@ -4741,7 +4745,7 @@ pub static ALL: &[Command] = &[
          border_weight_mm?: 0.01..20 (this column's own border width on paper, over the style's pen), prefix?: text before \
          every non-empty cell of the field, suffix?: text after it (text columns included), \
          hidden?, format?: {decimals?: 0..6, show_units?, \
-         thousands?, prefix?, suffix?}, total_format?: the same, varies?: \"varies\"|{custom: text}}; with a formula, a \
+         thousands?, feet_inches?, prefix?, suffix?}, total_format?: the same, varies?: \"varies\"|{custom: text}}; with a formula, a \
          calculated field worked out from the row's other fields: `roundup(Area / 150)`, `Width * Height` with kind area. A length times a length \
          is an area, and a number beside a length or an area is in the formula's `units`: {length: mm|cm|m|in|ft, area: mm2|cm2|m2|in2|ft2, \
          volume: mm3|cm3|m3|in3|ft3}, the project's when the formula is made or changed, and kept when the project's change (a field \
@@ -4758,7 +4762,7 @@ pub static ALL: &[Command] = &[
          included; `hidden` leaves its column out of the table and the sheet while \
          it still filters, sorts and supplies formulas (a schedule shows at least one field); `format` gives a number, length, \
          area or volume its own decimals, whether cells show their unit, a thousands separator and a prefix and suffix around each \
-         value; `total_format` the same for its totals row, when it differs; `varies` says what a grouped cell holding \
+         value, and `feet_inches` reads a length as tags letter sizes, 3⁰ for 3'-0\", in a project in feet or inches; `total_format` the same for its totals row, when it differs; `varies` says what a grouped cell holding \
          several values shows (the word `<varies>`, custom text, or nothing without it). \
          `filters`: [{field, op: equals|not-equals|greater|greater-or-equal|less|less-or-equal|contains|not-contains|\
          begins-with|not-begins-with|ends-with|not-ends-with|has-value|has-no-value, value}, …], the elements all of them \
@@ -6623,9 +6627,11 @@ pub(crate) fn element_facts(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> V
                 if let Some(op) = t.operation {
                     extra.insert("operation".into(), json!(op.name()));
                 }
-                extra.insert("level".into(), json!(o.level.unwrap_or(w.level)));
-                extra.insert("sill".into(), json!(m.sill_height(o)));
+                extra.insert("level".into(), json!(m.opening_level(e).unwrap_or(w.level)));
+                extra.insert("sill".into(), json!(m.sill_height(e)));
                 extra.insert("at".into(), json!(m.anchor(id)));
+                // How high its head stands over its level, not over its wall's base, which may be dropped below the floor.
+                extra.insert("head_height".into(), json!(hundredth(m.elevation_from_level(e).unwrap_or(o.sill) + t.height)));
                 // Of a family: every parameter's value, worked out. A door or a window of a project type has none: its
                 // Opening Area is the rectangle of its Width and Height.
                 let mut values = o
@@ -7028,6 +7034,7 @@ pub(crate) fn element_facts(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> V
         Element::Level(l) => {
             extra.insert("computation_height".into(), json!(l.computation_height));
             extra.insert("elevation_shown".into(), json!(hundredth(m.level_shown(l))));
+            extra.insert("building_story".into(), json!(l.building_story));
             extra.insert("elevation_text".into(), json!(m.level_elevation_text(l)));
             extra.insert("heading_text".into(), json!(m.level_heading_text(l)));
             extra.insert(
@@ -8662,6 +8669,7 @@ fn with_notes(mut reply: Value, notes: &[String]) -> Value {
 
 fn schedule(s: &mut Session, p: &Value) -> R {
     let c = "schedule";
+    let p = &*crate::type_mark::read(&s.model, p);
     // A steel template is this same call, a schedule of bars, with its fields, filters and sort filled in where the call gives none.
     let template = choice(c, p, "template", &["steel_list", "steel_summary", "materials_summary", "plant_list"], "")?;
     if template == "materials_summary" {
@@ -13243,7 +13251,8 @@ fn level(s: &mut Session, p: &Value) -> R {
         None if m.adopt_dimension_types => m.adopted_level_type_name(),
         None => None,
     };
-    let level = Level { extent, elevation_base, type_name, ..Level::new(name.clone(), elevation) };
+    let building_story = flag_or(c, p, "building_story", true)?;
+    let level = Level { extent, elevation_base, type_name, building_story, ..Level::new(name.clone(), elevation) };
     let text = m.level_elevation_text(&level);
     let heading_text = m.level_heading_text(&level);
     let type_name = level.type_name.clone().or_else(|| crate::elevation_types::default_level_type(&m.level_types).cloned());
@@ -16515,19 +16524,21 @@ fn window(s: &mut Session, p: &Value) -> R {
 }
 
 fn opening(s: &mut Session, p: &Value, is_door: bool) -> R {
-    let o = build_opening(&s.model, p, is_door)?;
+    let e = build_opening(&s.model, p, is_door)?;
+    let (Element::Door(o) | Element::Window(o)) = &e else { return Err("this is no door and no window".into()) };
     let (host, offset, mark, cell) = (s.model.elements.id(o.host), o.offset, o.mark.clone(), o.cell);
     if let Some(cell) = cell {
-        s.model_mut().set_panel_opening(o.host, cell, true);
+        let wall = o.host;
+        s.model_mut().set_panel_opening(wall, cell, true);
     }
-    let id = s.model_mut().insert(if is_door { Element::Door(o) } else { Element::Window(o) });
+    let id = s.model_mut().insert(e);
     Ok(json!({"id": id, "host": host, "offset": offset, "mark": mark}))
 }
 
 /// The door or window `p` asks for, before it is in the model: what the `door` and `window` commands insert, and what
 /// the desktop sketches under the cursor.
 pub fn opening_of(m: &Model, p: &Value, is_door: bool) -> Result<Element, String> {
-    build_opening(m, p, is_door).map(|o| if is_door { Element::Door(o) } else { Element::Window(o) })
+    build_opening(m, p, is_door)
 }
 
 /// The curtain wall cell under `along` and `up` on wall `w`, its clear box, for a door or window that fills it (ТЗ-082), or
@@ -16584,7 +16595,7 @@ fn curtain_cell(
     Ok((key, clear))
 }
 
-fn build_opening(m: &Model, p: &Value, is_door: bool) -> Result<Opening, String> {
+fn build_opening(m: &Model, p: &Value, is_door: bool) -> Result<Element, String> {
     let c = if is_door { "door" } else { "window" };
     let requested_level = if absent(p.get("level")) { None } else { Some(level_param(c, m, p, "level")?) };
     let types = if is_door { &m.types.door } else { &m.types.window };
@@ -16680,8 +16691,8 @@ fn build_opening(m: &Model, p: &Value, is_door: bool) -> Result<Opening, String>
         type_name,
         host,
         offset,
-        // Kept where it isn't its wall's: on its wall's it goes with the wall.
-        level: requested_level.filter(|l| m.wall(host).is_some_and(|w| w.level != *l)),
+        // Kept where its height puts it on another; on that one, it goes with its height and its wall.
+        level: None,
         sill,
         mark,
         flip_facing: flag(c, p, "flip_facing")?,
@@ -16689,7 +16700,7 @@ fn build_opening(m: &Model, p: &Value, is_door: bool) -> Result<Opening, String>
         slanted: flag(c, p, "slanted")?,
         cell,
     };
-    Ok(o)
+    Ok(m.opening_on(if is_door { Element::Door(o) } else { Element::Window(o) }, requested_level))
 }
 
 fn floor(s: &mut Session, p: &Value) -> R {
@@ -18834,6 +18845,7 @@ fn dimension_edit(s: &mut Session, p: &Value, g: Guid) -> R {
 
 fn tag(s: &mut Session, p: &Value) -> R {
     let c = "tag";
+    let p = &*crate::type_mark::read(&s.model, p);
     only(c, p, &["ids", "id", "label", "level", "ceiling", "category", "offset", "leader", "orientation"])?;
     let m = &s.model;
     let offset = point_opt(c, p, "offset")?;
@@ -24604,6 +24616,10 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
         clear(m, &name, &was.categories);
         return Ok(json!({"deleted": name}));
     }
+    // Doors and windows have a Head Height of their own: a project parameter of the name stays, but none is made anew.
+    let was = m.parameters.get(&name).map(|p| (name.clone(), p.categories.clone()));
+    let own_head: Vec<&str> =
+        ["door", "window"].into_iter().filter(|k| crate::schedule::head_height(m, k, crate::schedule::HEAD_HEIGHT)).collect();
     let mut param: ProjectParameter = m.parameters.get(&name).cloned().unwrap_or_default();
     if let Some(v) = p.get("description").filter(|v| !v.is_null()) {
         param.description = v.as_str().ok_or_else(|| bad(c, "`description` is text"))?.to_string();
@@ -24776,6 +24792,19 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
         }
         None => name,
     };
+    if name == crate::schedule::HEAD_HEIGHT
+        && let Some(k) = own_head.iter().find(|k| param.categories.iter().any(|c| c == *k))
+    {
+        return Err(bad(c, format!("{k}s have a `{name}` of their own; name it otherwise")));
+    }
+    // What a door's or a window's family says is what it reads: a project's own of the name would never hold a value there.
+    if !was.is_some_and(|(n, categories)| n == name && param.categories.iter().all(|c| categories.contains(c)))
+        // A schedule's own field of the name is refused with every other rule, saying whose it is.
+        && !param.categories.iter().any(|c| crate::schedule::own_field(c, &name))
+        && let Some(f) = crate::parameters::opening_family_clash(m, &name, &param)
+    {
+        return Err(bad(c, format!("family `{f}` already has a parameter called `{name}`; name it otherwise")));
+    }
     m.parameters.insert(name.clone(), param.clone());
     reply["name"] = json!(name);
     reply["parameter"] = json!(param);
@@ -27828,8 +27857,60 @@ fn pick_new_host(s: &mut Session, p: &Value) -> R {
     modify(s, &json!({"id": id, "host": host, "offset": offset}))
 }
 
+/// `modify` with `head_height`: the rest of what is asked first, a type's own height with it, then each door or window raised
+/// or lowered by its sill until its head stands `head` over its level.
+fn heads_at(s: &mut Session, p: &Value, head: f64) -> R {
+    let c = "modify";
+    if p.get("sill").is_some_and(|v| !v.is_null()) {
+        return Err(bad(c, "give `sill` or `head_height`, not both: a head is its sill and its height"));
+    }
+    let ids = ids_param(c, &s.model, p)?;
+    if let Some(id) = ids.iter().find(|id| !matches!(s.model.elements.get(**id), Some(Element::Door(_) | Element::Window(_)))) {
+        return Err(bad(c, format!("`head_height` is a door's or a window's, and {id} is neither")));
+    }
+    let mut rest = p.clone();
+    if let Some(o) = rest.as_object_mut() {
+        o.remove("head_height");
+        if o.keys().any(|k| k != "id" && k != "ids") {
+            modify(s, &rest)?;
+        }
+    }
+    for &id in &ids {
+        let m = &s.model;
+        let Some(e @ (Element::Door(o) | Element::Window(o))) = m.elements.get(id) else { continue };
+        let (Some(t), Some(w)) = (m.opening_type(e), m.wall(o.host)) else {
+            return Err(bad(c, format!("{id} isn't in a wall its head can be measured in; give its `sill` instead")));
+        };
+        // `sill` is read above the level it is on, or above its wall's base on its wall's.
+        let sill = head - t.height - if m.opening_level(e) == Some(w.level) { w.base_offset } else { 0.0 };
+        modify(s, &json!({"id": id, "sill": sill}))?;
+    }
+    // As `modify` answers: the element for `id`, what was changed for `ids`.
+    match (p.get("ids"), ids.as_slice()) {
+        (None, [one]) => Ok(element_json(&s.model, *one)),
+        _ => Ok(json!({"modified": ids})),
+    }
+}
+
 fn modify(s: &mut Session, p: &Value) -> R {
     let c = "modify";
+    let p = &*crate::type_mark::read(&s.model, p);
+    // The first Mark or Comments given in the project makes the parameter.
+    if let Some(params) = p.get("params") {
+        let asked: Vec<(String, &str)> = crate::type_mark::asked(&s.model, &ids_param(c, &s.model, p)?, params)
+            .into_iter()
+            .map(|(cat, name)| (cat.to_string(), name))
+            .collect();
+        if !asked.is_empty() {
+            let m = s.model_mut();
+            m.sync_library();
+            for (cat, name) in asked {
+                if crate::type_mark::unset(m, &cat, name) {
+                    crate::type_mark::declare(m, &cat, name).map_err(|e| bad(c, e))?;
+                }
+            }
+        }
+    }
     // A path's own (`path`): laid over what it has, and its outline worked out again from its centreline; the rest of
     // what is asked goes on as any change does.
     // (A railing's `path` is its own line, and a stair's: only a toposolid's is this.)
@@ -27864,6 +27945,9 @@ fn modify(s: &mut Session, p: &Value) -> R {
         return modify(s, &rest);
     }
     let fields = p.as_object().ok_or_else(|| bad(c, "params must be {id | ids, …fields}"))?;
+    if let Some(head) = num(c, p, "head_height")? {
+        return heads_at(s, p, head);
+    }
     let roof_mode = string(c, p, "roof_slope_mode")?;
     if roof_mode.as_deref().is_some_and(|mode| !matches!(mode, "inherited" | "all")) {
         return Err(bad(c, "`roof_slope_mode` must be `inherited` or `all`"));
@@ -28079,12 +28163,25 @@ fn modify(s: &mut Session, p: &Value) -> R {
             schedule::settle_units(&old.fields, &mut sc.fields, schedule::reckon::FormulaUnits::of(m));
         }
         // A door's or a window's sill is given above its level, and kept above its wall's base; its level alone changes the
-        // floor it counts on, not where it stands. Its wall's own level is none of its own.
-        if let Element::Door(o) | Element::Window(o) = &mut e2 {
-            o.level = o.level.filter(|l| m.wall(o.host).is_none_or(|w| w.level != *l));
-            if fields.contains_key("sill") {
-                o.sill += m.sill_datum(o);
+        // floor it counts on, not where it stands. Nor does a new height change its floor: it keeps the one it was on, where
+        // its height would now put it on another.
+        if matches!(e2, Element::Door(_) | Element::Window(_)) {
+            let given = match &e2 {
+                Element::Door(o) | Element::Window(o) if fields.contains_key("level") => o.level.or_else(|| m.opening_stands_on(e)),
+                _ => m.opening_level(e),
+            };
+            if let Element::Door(o) | Element::Window(o) = &mut e2 {
+                o.level = given;
             }
+            let datum = m.sill_datum(&e2);
+            if let Element::Door(o) | Element::Window(o) = &mut e2
+                && fields.contains_key("sill")
+            {
+                o.sill += datum;
+            }
+            // A level given as null is none kept: the one it stands on.
+            let given = given.filter(|_| fields.get("level").is_none_or(|l| !l.is_null()));
+            e2 = m.opening_on(e2, given);
         }
         // What stands in a wall put on another level, and up or down with it, on levels of its own goes as many up or down.
         if let (Element::Wall(old), Element::Wall(w)) = (e, &e2)
@@ -28098,7 +28195,7 @@ fn modify(s: &mut Session, p: &Value) -> R {
                 if let Some(l) = o.level {
                     let z = m.elevation(l) + by;
                     let to = levels.iter().find(|(_, l)| (l.elevation - z).abs() < 1.0).map(|(id, _)| m.guid(*id));
-                    carried.push((oid, to.filter(|l| *l != w.level)));
+                    carried.push((oid, to));
                 }
             }
         }
@@ -28206,8 +28303,9 @@ fn modify(s: &mut Session, p: &Value) -> R {
         m.elements.insert(id, e);
     }
     for (id, level) in carried {
-        if let Some(Element::Door(o) | Element::Window(o)) = m.elements.get_mut(id) {
-            o.level = level;
+        if let Some(e) = m.elements.get(id).cloned() {
+            let e = m.opening_on(e, level);
+            m.elements.insert(id, e);
         }
     }
     for id in regenerate {
@@ -30709,7 +30807,7 @@ fn move_in_view(s: &mut Session, view: Id, ids: &[Id], by: P2) -> R {
                 if xy.cross(u).abs() > TOL {
                     return Err(bad(c, "the opening cannot move off its host plane; use a view parallel to the wall"));
                 }
-                edits.push(json!({"id":id,"offset":o.offset+xy.dot(u),"sill":m.sill_height(o)+delta[2]}));
+                edits.push(json!({"id":id,"offset":o.offset+xy.dot(u),"sill":m.sill_height(e)+delta[2]}));
             }
             Element::Component(cmp) if cmp.host.is_none() && !m.placed_by_points(cmp) => {
                 edits.push(json!({"id":id,"at":[cmp.at.0+xy.0,cmp.at.1+xy.1],"offset":cmp.offset+delta[2]}));

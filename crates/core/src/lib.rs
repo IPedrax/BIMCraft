@@ -417,6 +417,7 @@ pub mod shortcuts;
 pub mod site;
 #[cfg(test)]
 mod site_tests;
+pub mod size_text;
 pub mod skeleton;
 pub mod sketch;
 pub mod snap;
@@ -451,6 +452,9 @@ pub mod titleblock;
 mod toposurface_tests;
 pub mod triad;
 pub mod triangulation;
+pub mod type_mark;
+#[cfg(test)]
+mod type_mark_tests;
 pub mod underlay;
 #[cfg(test)]
 mod underlay_tests;

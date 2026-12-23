@@ -354,6 +354,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// m², so it refuses a file of 23 as newer. A file of 22 has neither: its formulas and totals come to what they did, and need
 /// no step.
 ///
+/// 23 also: a level may be no building story (`Level.building_story`), and a door or a window that keeps no level is on the
+/// story its height puts it on, not always its wall's. Worked out, so a file of 22 needs no step: an upper window of a two-story
+/// wall is on the upper floor once read, its sill told from there, and stands where it stood.
+///
 /// 23 also: a schedule or a panel schedule may stand on several sheets, once on each. An earlier build allows one and would
 /// refuse the whole model.
 pub const FORMAT: u32 = 23;
@@ -370,6 +374,10 @@ pub const LEVEL_PAST: f64 = 1000.0;
 pub struct Level {
     pub name: String,
     pub elevation: f64,
+    /// Whether it is a floor people walk on, which openings and what comes with no level are counted on; off for a height
+    /// such as the top of a footing or a plate.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub building_story: bool,
     /// Its label's type (`elevation_types`); none, the type by default.
     #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
     pub type_name: Option<String>,
@@ -427,6 +435,7 @@ impl Level {
         Level {
             name: name.into(),
             elevation,
+            building_story: true,
             type_name: None,
             view_range: ViewRange::default(),
             crop: None,
@@ -1523,8 +1532,8 @@ pub struct Opening {
     pub family: Option<String>,
     pub host: Guid,
     pub offset: f64,
-    /// The level it was placed on, where that isn't its wall's: an upper floor's door or window in a wall that runs past it.
-    /// None, its wall's (`Model::level_of`).
+    /// The level it was placed on, where that isn't the one its height puts it on (`Model::opening_stands_on`), which it is on
+    /// without this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<Guid>,
     /// Height of its bottom above the wall's base (0 for doors), whatever its level: what people read and type is measured
@@ -2763,11 +2772,15 @@ impl TagOrientation {
 }
 
 impl Tag {
-    /// The field a tag of category `cat` shows unless it names one: a door's, window's or bar's mark, a room's name, else the type.
+    /// The field a tag of category `cat` shows unless it names one: a door's, window's or bar's mark, a room's or terrain's name, a stair's
+    /// risers, a ramp's slope, else the type.
     pub fn usual(cat: &str) -> &'static str {
         match cat {
             "door" | "window" | "rebar" => msg!("Mark"),
-            "room" => msg!("Name"),
+            // What has no type says what it is called, or how it climbs.
+            "room" | "toposolid" | "toposurface" | "propertyline" => msg!("Name"),
+            "stair" => msg!("Risers"),
+            "ramp" => msg!("Slope"),
             _ => msg!("Type"),
         }
     }
@@ -9220,23 +9233,105 @@ impl Model {
         self.types.wall.get(&w.type_name).map_or(0.0, |t| t.thickness)
     }
 
+    /// The level a door or a window is on: the one it keeps, else the one it is worked out to stand on.
+    pub fn opening_level(&self, e: &Element) -> Option<Guid> {
+        let (Element::Door(o) | Element::Window(o)) = e else { return None };
+        o.level.or_else(|| self.opening_stands_on(e))
+    }
+
+    /// The level a door or a window stands on by its height alone: the highest building story at or below it, and never
+    /// below its wall's. A window is taken at its sill; a door at half its height, so one set a little under its floor, or
+    /// on a raised threshold, stays on it.
+    pub fn opening_stands_on(&self, e: &Element) -> Option<Guid> {
+        let (Element::Door(o) | Element::Window(o)) = e else { return None };
+        let w = self.wall(o.host)?;
+        let up = if matches!(e, Element::Door(_)) { self.opening_type(e).map_or(0.0, |t| t.height / 2.0) } else { 0.0 };
+        let (z, floor) = (self.own_base(w) + o.sill + up, self.elevation(w.level));
+        let over = |l: &Level| l.building_story && l.elevation > floor + TOL && l.elevation <= z + TOL;
+        // Most openings stand on their wall's level, and few levels are over it: no list of them all is sorted for each.
+        let highest = self
+            .lookup()
+            .levels()
+            .filter_map(|id| match self.elements.get(id) {
+                Some(Element::Level(l)) if over(l) => Some((l.elevation, id)),
+                _ => None,
+            })
+            .max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1)));
+        Some(highest.map_or(w.level, |(_, id)| self.guid(id)))
+    }
+
+    /// Door or window `e` on `level`, kept only where its height puts it on another; none, on the one it stands on.
+    pub fn opening_on(&self, mut e: Element, level: Option<Guid>) -> Element {
+        if let Element::Door(o) | Element::Window(o) = &mut e {
+            o.level = None;
+        }
+        let kept = level.filter(|l| Some(*l) != self.opening_stands_on(&e));
+        if let Element::Door(o) | Element::Window(o) = &mut e {
+            o.level = kept;
+        }
+        e
+    }
+
     /// How far above its wall's base the level a door or a window is measured from is, mm: 0 for one on its wall's level,
     /// whose sill is measured from that base. The one place that knows the two heights apart.
-    pub fn sill_datum(&self, o: &Opening) -> f64 {
-        match (o.level, self.wall(o.host)) {
-            (Some(l), Some(w)) => self.elevation(l) - self.own_base(w),
+    pub fn sill_datum(&self, e: &Element) -> f64 {
+        let (Element::Door(o) | Element::Window(o)) = e else { return 0.0 };
+        match (self.opening_level(e), self.wall(o.host)) {
+            (Some(l), Some(w)) if l != w.level => self.elevation(l) - self.own_base(w),
             _ => 0.0,
         }
     }
 
-    /// A door's or a window's sill as people read and type it, mm: above the level it was placed on, else above its wall's
-    /// base. What it stores (`Opening::sill`) is always above the wall's base.
-    pub fn sill_height(&self, o: &Opening) -> f64 {
-        match o.level {
+    /// A door's or a window's sill as people read and type it, mm: above the level it is on, or above its wall's base where
+    /// that is its wall's. What it stores (`Opening::sill`) is always above the wall's base.
+    pub fn sill_height(&self, e: &Element) -> f64 {
+        let (Element::Door(o) | Element::Window(o)) = e else { return 0.0 };
+        match self.sill_datum(e) {
+            0.0 => o.sill,
             // To the micron: no float noise from the two elevations.
-            Some(_) => ((o.sill - self.sill_datum(o)) * 1e3).round() / 1e3,
-            None => o.sill,
+            datum => ((o.sill - datum) * 1e3).round() / 1e3,
         }
+    }
+
+    /// How high `e` is over the level it is on, mm, by its own base reference, the point its height setting measures: an
+    /// opening's bottom, a wall's, a column's, a stair's or a mass's base, a floor's top and a ceiling's underside, a run's
+    /// centre line at its lower end. None for what stands on no level.
+    pub fn elevation_from_level(&self, e: &Element) -> Option<f64> {
+        let up = match e {
+            Element::Door(o) | Element::Window(o) => {
+                self.own_base(self.wall(o.host)?) + o.sill - self.elevation(self.opening_level(e)?)
+            }
+            Element::Wall(w) => w.base_offset,
+            Element::Floor(f) => f.offset,
+            Element::Ceiling(c) => c.offset,
+            Element::Roof(r) => r.offset,
+            Element::Toposolid(t) => t.offset,
+            Element::PlantingArea(a) => a.offset,
+            Element::Component(c) => c.offset,
+            Element::Room(r) => r.base_offset,
+            Element::Mass(ms) => ms.base_offset,
+            Element::Shaft(sh) => sh.base_offset,
+            Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => c.base_offset,
+            run_arm!(r) => r.end_offset.map_or(r.offset, |end| end.min(r.offset)),
+            Element::Stair(st) => st.base_offset,
+            Element::Ramp(_) | Element::PropertyLine(_) => 0.0,
+            Element::Railing(r) => match r.host.and_then(|h| self.elements.get(h)) {
+                Some(host) => self.elevation_from_level(host)?,
+                None => r.base_offset,
+            },
+            Element::FramingMember(mb) => mb.start[2].min(mb.end[2]) - self.elevation(self.level_of(e)?),
+            Element::Toposurface(t) => t.lowest()? - self.elevation(self.stands_on(t.lowest()?)?),
+            Element::Circuit(c) => self.elevation_from_level(self.elements.get(c.panel)?)?,
+            _ => return None,
+        };
+        Some((up * 1e3).round() / 1e3 + 0.0)
+    }
+
+    /// The level height `z` counts on: the highest building story at or below it, else the lowest.
+    pub fn stands_on(&self, z: f64) -> Option<Guid> {
+        let levels = self.levels();
+        let stories = || levels.iter().filter(|(_, l)| l.building_story);
+        stories().rev().find(|(_, l)| l.elevation <= z + TOL).or_else(|| stories().next()).or(levels.first()).map(|(id, _)| self.guid(*id))
     }
 
     /// Its base by its level and offset, whatever it's attached to: where its doors' and windows'
@@ -10163,8 +10258,8 @@ impl Model {
             // On a stair or a ramp, its host's.
             Element::Railing(r) => r.host.and_then(|h| self.elements.get(h)).and_then(|e| self.level_of(e)).or(Some(r.level)),
             Element::Roof(r) => Some(r.level),
-            // The one it was placed on, else its wall's.
-            Element::Door(o) | Element::Window(o) => o.level.or_else(|| self.wall(o.host).map(|w| w.level)),
+            // The one it was placed on, else the one it stands on.
+            Element::Door(_) | Element::Window(_) => self.opening_level(e),
             Element::Tag(t) => self.elements.get(t.host).filter(|h| !matches!(h, Element::Tag(_))).and_then(|h| self.level_of(h)),
             // On the board's level: its plan is where it is drawn.
             Element::Circuit(c) => self.elements.get(c.panel).filter(|h| matches!(h, Element::Component(_))).and_then(|h| self.level_of(h)),
