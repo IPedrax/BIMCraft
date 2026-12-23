@@ -1317,6 +1317,29 @@ fn group_frames(p: &Painter, m: &Model, d: &Shown, lit: &[Id], hovered: usize) {
     }
 }
 
+/// Light the layer of element `id` that drawing `d` fills under `cursor`: the smallest of its fills there.
+pub(crate) fn light_layer(p: &Painter, d: &Drawing, place: Place, id: Id, cursor: Pos2) {
+    let area = |ring: &[Pos2]| {
+        let next = ring.iter().cycle().skip(1);
+        ring.iter().zip(next).map(|(a, b)| a.x * b.y - b.x * a.y).sum::<f32>().abs()
+    };
+    let holds = |ring: &[Pos2]| {
+        let ring: Vec<P2> = ring.iter().map(|q| P2(f64::from(q.x), f64::from(q.y))).collect();
+        bimcraft_core::geom::contains(&ring, P2(f64::from(cursor.x), f64::from(cursor.y)))
+    };
+    let under = (d.paint_prims())
+        .filter(|(i, _)| d.owners.get(*i).copied().flatten() == Some(id))
+        .filter_map(|(_, prim)| match prim {
+            Prim::Fill { rings, .. } => rings.first().map(|ring| ring.iter().map(|q| place.pos(*q)).collect::<Vec<Pos2>>()),
+            _ => None,
+        })
+        .filter(|ring| holds(ring))
+        .min_by(|a, b| area(a).total_cmp(&area(b)));
+    if let Some(ring) = under {
+        p.add(Shape::closed_line(ring, Stroke::new(4.0, canvas_pal().hover)));
+    }
+}
+
 /// The selected elements' outlines taken by `f` (on screen): where a move, a turn or a mirror
 /// puts them.
 pub(crate) fn ghost(p: &Painter, place: Place, d: &Drawing, selected: &[Id], f: &dyn Fn(Pos2) -> Pos2) {
@@ -2963,6 +2986,7 @@ impl BimApp {
             self.drawing.armed = true;
             self.drawing.selected = true;
         }
+        let material = self.material_tag_in_hand(key);
         let c = &mut self.canvas;
         // How near the cursor a dimension's reference line must be, mm.
         let near = 2.0 * f64::from(PICK) / view.scale;
@@ -3056,6 +3080,12 @@ impl BimApp {
                     Some(id) => Some(id).filter(|id| model.anchor(*id).is_some() && !model.room_has_tag(*id, key, level)),
                     None => model.room_to_tag(key, level, view.mm(q)),
                 },
+                // What has a material there to name, whatever is drawn over it.
+                Tool::MaterialTag => d
+                    .pick_all(q, PICK)
+                    .into_iter()
+                    .filter(|id| !matches!(model.elements.get(id), Some(Element::Tag(_))))
+                    .find(|id| crate::tagtypes::material_tag_at(&model, &material, *id, key, view.mm(q)).is_ok()),
                 // A linked model's element (its link gives the coordinates) or a CAD drawing.
                 Tool::Acquire => d
                     .pick_all(q, PICK)
@@ -4751,6 +4781,11 @@ impl BimApp {
                     let mut p = self.tag_asked(id);
                     p["level"] = json!(key);
                     self.run("tag", p);
+                }
+            }
+            Tool::MaterialTag => {
+                if let Some(id) = hovered {
+                    self.place_material_tag(id, key, v.mm(at));
                 }
             }
             // The selected walls, onto the roof or floor picked; then Modify, the walls still selected.
@@ -7639,6 +7674,15 @@ impl BimApp {
                         type_name,
                         ..Dimension::default()
                     }));
+                }
+                return;
+            }
+            Tool::MaterialTag => {
+                if let Some(id) = hovered
+                    && let Ok(tag) = self.material_tag(id, key, v.mm(q))
+                {
+                    light_layer(p, sc.d, sc.place, id, cursor);
+                    sketched(&Element::Tag(self.tag_placed(tag)));
                 }
                 return;
             }

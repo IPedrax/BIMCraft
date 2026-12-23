@@ -2,9 +2,11 @@
 //! shape and its background. Edit Type opens it for a tag; for a tag of no type it starts one that draws the same.
 
 use bimcraft_core::family::{LabelPart, MAX_LABEL_PARTS};
+use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, Id, Model, Tag, TagOrientation};
 use bimcraft_core::rooms::Rooms;
 use bimcraft_core::spots::Arrowhead;
+use bimcraft_core::tag_parts;
 use bimcraft_core::tag_types::{MAX_GAP, MAX_HEAD, TagBackground, TagLeader, TagPosition, TagShape, TagType, category_of, part};
 use bimcraft_i18n::msg;
 use egui::{Align, Checkbox, ComboBox, Context, DragValue, Id as UiId, Layout, Role, TextEdit, TextStyle, Ui, WidgetInfo, vec2};
@@ -13,7 +15,7 @@ use serde_json::{Value, json};
 use crate::lang::{self, t, tf};
 use crate::popup::Modal;
 use crate::typeprops::{self, Head, Naming};
-use crate::{BimApp, Sheet, Status};
+use crate::{BimApp, Sheet, Status, Tool};
 
 /// How wide the drop-down of a part's parameter is.
 const PARAMETER_WIDTH: f32 = 150.0;
@@ -224,6 +226,16 @@ fn settle_lines(parts: &mut [LabelPart]) {
     }
 }
 
+/// `tag`, the Material Tag tool's in hand, on element `host` at `at` of view `key`; what is wrong when nothing there has a material.
+pub(crate) fn material_tag_at(m: &Model, tag: &Tag, host: Id, key: Id, at: P2) -> Result<Tag, String> {
+    let on = Tag { host: m.guid(host), ..tag.clone() };
+    let mut on = m.material_tag(on, m.guid(key), Some(at), None)?;
+    if on.type_name.is_none() {
+        on.offset = Some(m.tag_rest(&on));
+    }
+    Ok(on)
+}
+
 impl BimApp {
     /// The selected tags of a type that somebody moved by hand.
     pub(crate) fn moved_tags(&self) -> Vec<Id> {
@@ -252,6 +264,57 @@ impl BimApp {
         let m = &self.session.model;
         let picked = self.types.get("tag").filter(|n| m.tag_types.get(*n).is_some_and(|t| m.tag_kinds(host).contains(&t.of)));
         picked.or_else(|| m.default_tag_type(host)).cloned()
+    }
+
+    /// The type picked in the Type Selector for the Tag tool or, for materials, the Material Tag tool: none, each kind's default.
+    pub(crate) fn tag_type_picked(&self) -> Option<&String> {
+        let materials = self.tool == Tool::MaterialTag;
+        let of = |n: &&String| self.session.model.tag_types.get(*n).is_some_and(|t| (t.of == tag_parts::KIND) == materials);
+        self.types.get("tag").filter(of)
+    }
+
+    /// The tag the Material Tag tool has in hand in view `key`, on nothing yet.
+    pub(crate) fn material_tag_in_hand(&self, key: Id) -> Tag {
+        let m = &self.session.model;
+        let shown = m.guid(key);
+        let type_name = self.tag_type_picked().or_else(|| m.tag_defaults.get(tag_parts::KIND)).cloned();
+        Tag {
+            host: shown,
+            view: (m.plan_view(key).is_some() || m.vertical_view(shown)).then_some(shown),
+            ceiling: matches!(self.sheet, Sheet::Ceiling(_)),
+            offset: None,
+            orientation: m.new_tag_orientation(type_name.as_ref(), self.tag_orientation),
+            type_name,
+            leader: None,
+            leader_bend: None,
+            leader_end: None,
+            leader_side: None,
+            found: false,
+            by_view: false,
+            part: None,
+            label: None,
+        }
+    }
+
+    /// The tag the Material Tag tool would place on element `host` at `at` of view `key`: of its layer there, or its face in an elevation.
+    pub(crate) fn material_tag(&self, host: Id, key: Id, at: P2) -> Result<Tag, String> {
+        material_tag_at(&self.session.model, &self.material_tag_in_hand(key), host, key, at)
+    }
+
+    /// Place it: the command, as the Options Bar and the Type Selector say.
+    pub(crate) fn place_material_tag(&mut self, host: Id, key: Id, at: P2) {
+        let mut p = json!({"ids": [host], "material": true, "at": [at.0, at.1]});
+        p[if self.session.model.vertical_view(self.session.model.guid(key)) { "view" } else { "level" }] = json!(key);
+        if matches!(self.sheet, Sheet::Ceiling(_)) {
+            p["ceiling"] = json!(true);
+        }
+        if let Some(o) = self.tag_orientation {
+            p["orientation"] = json!(o);
+        }
+        if let Some(name) = self.tag_type_picked() {
+            p["type"] = json!(name);
+        }
+        self.run("tag", p);
     }
 
     /// What the Tag tool asks of `tag` for element `id`, as its Options Bar and the Type Selector say; the view is the caller's.
