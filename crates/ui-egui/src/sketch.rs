@@ -1616,6 +1616,9 @@ impl BimApp {
         }
         // Pushed to the right end by the room the rest leaves: its width as it was last drawn.
         ribbon::push_right(ui, self.mode_width);
+        if (sketching || points) && !ribbon::listing() {
+            self.mode_shown = ui.ctx().cumulative_pass_nr();
+        }
         let drawn = ui.scope(|ui| {
             panel(ui, "Mode", |ui| {
                 if points {
@@ -1895,6 +1898,29 @@ impl BimApp {
         });
     }
 
+    /// Finish and Cancel at the Options Bar's start while a sketch (or a toposolid's points) is open. In the Tools palette's
+    /// layout always, since the palette's own pair moves with the list over it; in the ribbon's only while the ribbon doesn't
+    /// show its Mode panel (another tab is open, or it is folded away).
+    pub(crate) fn mode_chips(&mut self, ui: &mut Ui) {
+        let points = matches!(self.tool, Tool::ToposolidPoints { .. });
+        if self.sketch.is_none() && !points {
+            return;
+        }
+        // The ribbon's own pair, at its right end, is enough while it shows: a second pair under it would be noise.
+        if self.profile == crate::style::Profile::Rev && self.mode_shown == ui.ctx().cumulative_pass_nr() {
+            return;
+        }
+        let tip = msg!("Finish Edit Mode: make what was sketched");
+        if mode_chip(ui, Icon::Check, msg!("Finish"), msg!("Finish Sketch"), pal().context, tip).clicked() {
+            if points { self.finish_toposolid_points() } else { self.finish_sketch() }
+        }
+        let tip = msg!("Cancel Edit Mode: drop what was sketched, keep the model as it was");
+        if mode_chip(ui, Icon::Close, msg!("Cancel"), msg!("Cancel Sketch"), pal().error, tip).clicked() {
+            if points { self.cancel_toposolid_points() } else { self.cancel_sketch() }
+        }
+        ui.add_space(4.0);
+    }
+
     /// The Options Bar while sketching: a region's line style, and the face Pick Walls takes and its offset, which the
     /// lines picked from walls follow at once.
     pub(crate) fn sketch_options(&mut self, ui: &mut Ui) {
@@ -2169,4 +2195,28 @@ impl BimApp {
             self.set_tool(tool);
         }
     }
+}
+
+/// One of the Options Bar's two mode buttons: an icon and a word in `ink`, framed in it, `named` for a screen reader.
+fn mode_chip(ui: &mut Ui, icon: Icon, label: &str, named: &str, ink: egui::Color32, tip: &str) -> egui::Response {
+    let font = egui::FontId::proportional(13.0);
+    let galley = ui.painter().layout_no_wrap(t(label).to_string(), font, ink);
+    let size = egui::vec2(galley.size().x + 36.0, 22.0);
+    let (r, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    let named = t(named).to_string();
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &named));
+    if ui.is_rect_visible(r) {
+        let fill = if response.is_pointer_button_down_on() {
+            ink.gamma_multiply(0.30)
+        } else if response.hovered() || response.has_focus() {
+            ink.gamma_multiply(0.18)
+        } else {
+            ink.gamma_multiply(0.08)
+        };
+        ui.painter().rect(r, 4.0, fill, egui::Stroke::new(1.0, ink), egui::StrokeKind::Inside);
+        let cell = egui::Rect::from_center_size(egui::pos2(r.left() + 15.0, r.center().y), egui::vec2(14.0, 14.0));
+        crate::icons::paint(ui.painter(), icon, cell, ink);
+        ui.painter().galley(egui::pos2(r.left() + 27.0, r.center().y - galley.size().y / 2.0), galley, ink);
+    }
+    response.on_hover_text(t(tip)).on_hover_cursor(egui::CursorIcon::PointingHand)
 }

@@ -1116,3 +1116,69 @@ fn the_site_tabs_property_line_sketches_the_sites_boundary_and_finish_makes_it()
         .collect();
     assert_eq!(lines, [4], "one property line of four corners");
 }
+
+/// In the Tools palette's layout Finish and Cancel start the Options Bar, one place whatever is sketched: the palette's own
+/// pair moves with the list over it. The ribbon has its pair at its right end, and the bar gives one only while the ribbon
+/// doesn't show it.
+#[test]
+fn finish_and_cancel_start_the_options_bar_where_the_ribbon_does_not_show_them() {
+    let mut spots = Vec::new();
+    for tool in ["Floor", "Ceiling"] {
+        let mut h = bimcraft(BOX);
+        press(&mut h, tool);
+        assert!(h.state().sketch.is_some(), "{tool} opens a sketch");
+        let (f, c) = (h.get_by_label("Finish Sketch").rect(), h.get_by_label("Cancel Sketch").rect());
+        let view = h.state().view_rect;
+        assert!(f.left() >= view.left() && c.right() < view.left() + 220.0, "{f:?} {c:?} over the view's left, {view:?}");
+        assert!(f.right() <= c.left() && (f.center().y - c.center().y).abs() < 1.0, "Finish, then Cancel, on one line");
+        spots.push((f, c));
+    }
+    assert_eq!(spots[0], spots[1], "the same place for a floor and a ceiling");
+    let mut h = bimcraft(BOX);
+    press(&mut h, "Floor");
+    press(&mut h, "Cancel Sketch");
+    assert!(h.state().sketch.is_none());
+    assert!(h.query_by_label("Finish Sketch").is_none(), "gone with the sketch");
+
+    let mut h = app(BOX);
+    press(&mut h, "Floor");
+    assert!(h.query_by_label("Finish Edit Mode").is_some() && h.query_by_label("Finish Sketch").is_none(), "the ribbon's pair alone");
+    press(&mut h, "View");
+    h.run();
+    assert!(h.state().sketch.is_some());
+    assert!(h.query_by_label("Finish Edit Mode").is_none(), "another tab hides the Mode panel");
+    let f = h.get_by_label("Finish Sketch").rect();
+    assert!(f.left() >= h.state().view_rect.left(), "so the bar gives the pair: {f:?}");
+    press(&mut h, "Cancel Sketch");
+    assert!(h.state().sketch.is_none());
+}
+
+/// Screenshots for a look (not a check) of Finish and Cancel on the Options Bar, in both layouts, light and dark:
+/// `BIMCRAFT_SHOTS=/dir cargo test -p bimcraft-ui-egui finish_bar_shots -- --ignored`.
+#[test]
+#[ignore]
+fn finish_bar_shots() {
+    use crate::style::Profile;
+    let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (name, profile, dark) in [
+        ("tools-light", Profile::BimCraft, false),
+        ("tools-dark", Profile::BimCraft, true),
+        ("ribbon-light", Profile::Rev, false),
+        ("ribbon-dark", Profile::Rev, true),
+    ] {
+        for tool in ["Floor"] {
+            let mut h = super::software::drawn(bimcraft_core::sample::SAMPLE, profile, dark, false);
+            press(&mut h, tool);
+            if profile == Profile::Rev {
+                press(&mut h, "View");
+            }
+            for (x, y) in [(360.0, 200.0), (530.0, 180.0), (500.0, 285.0), (415.0, 285.0)] {
+                click_at(&mut h, egui::pos2(x, y));
+            }
+            h.run();
+            let file = format!("{}-{name}.png", tool.split(' ').next().unwrap_or("x").to_lowercase());
+            h.render().unwrap().save(std::path::Path::new(&folder).join(file)).unwrap();
+        }
+    }
+}
