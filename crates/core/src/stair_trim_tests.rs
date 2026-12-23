@@ -359,3 +359,36 @@ fn ifc_says_what_a_nosing_and_a_cove_of_their_own_material_are_made_of() {
     let text = crate::ifc::export(&s.model);
     assert!(!text.contains("'Stair Nosing'") && !text.contains("'Stair Cove'"));
 }
+
+#[test]
+fn a_stair_s_meshes_are_made_once_until_what_they_are_made_of_changes() {
+    let mut s = session(drawn());
+    let id = stair(&mut s, json!({}));
+    let other = stair(&mut s, json!({"start": [0, 5000], "end": [4000, 5000]}));
+    let view = run(&mut s, "section", json!({"start": [-1000, 0], "end": [6000, 0], "depth": 2000}))["id"].as_u64().unwrap();
+    // Every way a stair is asked for: 3D, a section and a snap in it.
+    let look = |s: &Session| {
+        let before = stairs::treads::builds();
+        for _ in 0..3 {
+            stairs::solids(&s.model, &of(s, id));
+            stairs::solids(&s.model, &of(s, other));
+            let fit = crate::render::section_fit(&s.model, view, 600, 400);
+            crate::render::section(&s.model, view, fit);
+            let reach = crate::snap::Reach { point: 20.0, line: 20.0 };
+            crate::snap::snap(&s.model, view, crate::geom::P2(2000.0, 500.0), reach, &[], false, &Default::default());
+        }
+        stairs::treads::builds() - before
+    };
+    look(&s);
+    assert_eq!(look(&s), 0, "drawn again, none is made again");
+    // An edit elsewhere, and of one stair of the two.
+    run(&mut s, "wall", json!({"start": [0, 9000], "end": [4000, 9000]}));
+    assert_eq!(look(&s), 0, "a wall is no part of a stair");
+    run(&mut s, "modify", json!({"id": other, "width": 1200}));
+    assert!(look(&s) <= 1, "the one changed alone");
+    // A profile redrawn makes the stairs of it again.
+    let was = reach(&pieces(&s, id, Role::Nosing)[0], 0).0;
+    run(&mut s, "family", json!({"name": "Nose", "types": {"Std": {"Out": 45}}}));
+    let now = reach(&pieces(&s, id, Role::Nosing)[0], 0).0;
+    assert!((was - now - 5.0).abs() < 0.1, "{was} then {now}");
+}

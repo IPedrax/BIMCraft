@@ -5,11 +5,8 @@
 //! A section is drawn from the face of the riser: across is out from it, up is up. A nosing's origin is at the tread's top, a
 //! cove's at the tread's underside.
 
-use std::collections::BTreeMap;
-
 use super::treads::{cove_steps, profile_steps};
 use super::{Layout, Run, Shape};
-use crate::family::Val;
 use crate::geom::{self, P2};
 use crate::model::{Model, RailProfile, StairType};
 use crate::view3d::P3;
@@ -62,8 +59,7 @@ pub fn thickness(t: &StairType) -> f64 {
 
 /// The section profile family type `p` gives a nosing (`thick` the tread's thickness) or a cove, or why it gives none.
 fn drawn(m: &Model, p: &RailProfile, thick: Option<f64>) -> Result<Section, String> {
-    let seeds: BTreeMap<String, Val> = thick.map(|v| (THICKNESS.to_string(), Val::Number(v))).into_iter().collect();
-    let s = crate::railings::profile_section_seeded(m, p, &seeds)?;
+    let s = crate::railings::profile_section_seeded(m, p, thick.map(|v| (THICKNESS, v)))?;
     let up = s.top - s.depth / 2.0;
     let made = Section::new(s.rings.into_iter().map(|r| r.into_iter().map(|(x, y)| (x + s.across, y + up)).collect()));
     if made.is_empty() {

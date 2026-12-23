@@ -752,7 +752,13 @@ pub struct Derived {
     /// shared by the model's copies, as the shapes are, so a sweep's every piece, end and extent, and every redraw, reads its
     /// profile once.
     profiles: Arc<Mutex<KeptProfiles>>,
+    /// Stairs' meshes ([`crate::stairs::treads::shaped`]) by what they are made of, and how many bytes they are: shared by the
+    /// model's copies, so a section drawn again, a snap over a stair and another stair's edit make none again.
+    treads: Arc<Mutex<(HashMap<u64, Arc<Vec<crate::stairs::Solid>>>, usize)>>,
 }
+
+/// The most bytes of stairs' meshes kept with a model's copies; past that they are let go, all at once.
+const TREADS_BYTES: usize = 128 << 20;
 
 /// A shaped top's triangulation in plan, or why it has none, shared by whoever asks.
 pub(crate) type KeptPlan = Arc<Result<crate::triangulation::Triangulation, String>>;
@@ -763,11 +769,15 @@ const TOPS_KEPT: usize = 64;
 /// A profile family type's outline as [`crate::family::Family::profile_regions`] answers it.
 pub(crate) type Outline = Result<Arc<Vec<crate::geom::Region>>, String>;
 
+/// A profile family's name, its type's, and the parameter a host sets with its value's bits.
+type OutlineKey = (String, String, Option<(String, u64)>);
+
 /// Profile outlines kept ([`Derived::profile`]), of one state of the families, at most [`PROFILES`] of them.
 #[derive(Default)]
 struct KeptProfiles {
     families: Option<crate::shared::Identity<BTreeMap<String, crate::family::Family>>>,
-    outlines: HashMap<(String, String), Outline>,
+    /// By family, type, and the parameter a host sets with its value's bits.
+    outlines: HashMap<OutlineKey, Outline>,
 }
 
 /// The most profile outlines kept with a model's copies; past that they are let go, all at once.
@@ -1193,14 +1203,27 @@ impl Derived {
         family: &str,
         type_name: &str,
     ) -> Option<Outline> {
+        self.profile_seeded(families, family, type_name, None)
+    }
+
+    /// [`Derived::profile`], with the family's parameter `seed` names set to its value (a nosing's `Thickness`).
+    pub(crate) fn profile_seeded(
+        &self,
+        families: &crate::shared::Shared<BTreeMap<String, crate::family::Family>>,
+        family: &str,
+        type_name: &str,
+        seed: Option<(&str, f64)>,
+    ) -> Option<Outline> {
         let f = families.get(family)?;
+        let key = (family.to_string(), type_name.to_string(), seed.map(|(name, v)| (name.to_string(), v.to_bits())));
         if let Ok(kept) = self.profiles.lock()
             && kept.families.as_ref().is_some_and(|k| k.is_of(families))
-            && let Some(outline) = kept.outlines.get(&(family.to_string(), type_name.to_string()))
+            && let Some(outline) = kept.outlines.get(&key)
         {
             return Some(outline.clone());
         }
-        let made: Outline = f.profile_regions(type_name, &BTreeMap::new()).map(Arc::new);
+        let seeds = seed.map(|(name, v)| (name.to_string(), crate::family::Val::Number(v))).into_iter().collect();
+        let made: Outline = f.profile_regions(type_name, &seeds).map(Arc::new);
         if let Ok(mut kept) = self.profiles.lock() {
             if !kept.families.as_ref().is_some_and(|k| k.is_of(families)) {
                 *kept = KeptProfiles { families: Some(families.identity()), ..KeptProfiles::default() };
@@ -1208,9 +1231,30 @@ impl Derived {
             if kept.outlines.len() >= PROFILES {
                 kept.outlines.clear();
             }
-            kept.outlines.insert((family.to_string(), type_name.to_string()), made.clone());
+            kept.outlines.insert(key, made.clone());
         }
         Some(made)
+    }
+
+    /// The meshes of a stair's treads, nosings, coves and cut stringers ([`crate::stairs::treads::shaped`]), kept by `key`
+    /// (all they are made of), or made by `make` and kept: so another stair's edit makes none of them again.
+    pub(crate) fn treads(&self, key: u64, make: impl FnOnce() -> Vec<crate::stairs::Solid>) -> Arc<Vec<crate::stairs::Solid>> {
+        if let Ok(kept) = self.treads.lock()
+            && let Some(solids) = kept.0.get(&key)
+        {
+            return Arc::clone(solids);
+        }
+        let made = Arc::new(make());
+        let bytes = made.iter().map(crate::stairs::Solid::bytes).sum::<usize>();
+        if let Ok(mut kept) = self.treads.lock() {
+            if kept.1 + bytes > TREADS_BYTES {
+                *kept = Default::default();
+            }
+            if bytes <= TREADS_BYTES && kept.0.insert(key, Arc::clone(&made)).is_none() {
+                kept.1 += bytes;
+            }
+        }
+        made
     }
 
     /// Let go of the kept plans, tables, anchors, tags and framing: what a model on its way into the undo history need not carry.
@@ -1441,6 +1485,7 @@ impl Clone for Derived {
             roof_bounds: Mutex::new(None),
             wall_heights: Mutex::new(None),
             profiles: Arc::clone(&self.profiles),
+            treads: Arc::clone(&self.treads),
         }
     }
 }

@@ -2036,6 +2036,15 @@ pub enum Role {
 }
 
 impl Solid {
+    /// How much memory it takes, about.
+    pub(crate) fn bytes(&self) -> usize {
+        let tris = match &self.shape {
+            Shape::Prism(..) => 0,
+            Shape::Mesh { tris, .. } => size_of_val(tris.as_slice()),
+        };
+        tris + size_of_val(self.shape.plain().0) + size_of::<Solid>()
+    }
+
     /// The name of the material it is of in a stair of type `t`, none for the usual grey: the structure's or the finish's; a
     /// nosing's own, else its tread's; a cove's own, else the riser's it stands against.
     pub fn material<'a>(&self, t: &'a crate::model::StairType) -> &'a str {
@@ -2112,18 +2121,18 @@ impl Shape {
 pub fn solids(m: &Model, st: &Stair) -> Option<Vec<Solid>> {
     let prism = |(kind, ring, low, high): Tagged| Solid { kind, role: Role::Body, shape: Shape::Prism(ring, low, high) };
     let mut out: Vec<Solid> = structure(m, st)?.into_iter().map(prism).collect();
-    out.extend(treads::shaped(m, st));
+    out.extend(treads::shaped(m, st).iter().cloned());
     out.extend(flat_covers(m, st).into_iter().map(|(ring, low, high)| prism((PartKind::Finishes, ring, low, high))));
     Some(out)
 }
 
 /// The meshes of `st`'s finishes, or of the rest of it, as plain solids.
 fn plain(m: &Model, st: &Stair, finishes: bool) -> Vec<Tagged> {
-    let flat = |s: Solid| {
+    let flat = |s: &Solid| {
         let (ring, low, high) = s.shape.plain();
         (s.kind, ring.to_vec(), *low, *high)
     };
-    treads::shaped(m, st).into_iter().filter(|s| (s.kind == PartKind::Finishes) == finishes).map(flat).collect()
+    treads::shaped(m, st).iter().filter(|s| (s.kind == PartKind::Finishes) == finishes).map(flat).collect()
 }
 
 /// [`parts`], each with what part of the stair it is (its run, a riser, a landing, a support).
