@@ -21879,7 +21879,12 @@ fn railing_part(s: &mut Session, p: &Value) -> R {
     rl.parts.retain(|e| !e.is_empty());
     let listed = railing_parts_listed(&made, &rl);
     s.model_mut().elements.insert(id, Element::Railing(rl));
-    Ok(json!({"parts": listed}))
+    let mut reply = json!({"parts": listed});
+    let warnings = railing_warnings(&s.model, &[id]);
+    if !warnings.is_empty() {
+        reply["warnings"] = json!(warnings);
+    }
+    Ok(reply)
 }
 
 /// Every part a railing's type makes (`made`), as `railing_part` lists it: which it is, its category and IFC class, its

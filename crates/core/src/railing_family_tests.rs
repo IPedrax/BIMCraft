@@ -168,6 +168,27 @@ fn a_height_changed_by_hand_builds_the_baluster_again() {
 }
 
 #[test]
+fn a_height_by_hand_its_family_can_t_be_built_at_is_drawn_plain_and_said() {
+    let mut s = session();
+    let (id, _) = railing(&mut s, json!({"path": [[0, 0], [5000, 0]], "level": "Level 1", "type": "T"}));
+    let part = json!({"kind": "baluster", "name": "Baluster", "index": 5});
+    let of =
+        |s: &Session| parts(s, id).into_iter().filter(|p| p.at.index == 5 && p.at.kind == RailingPartKind::Baluster).collect::<Vec<_>>();
+    // Its base and its turning end at 550.
+    for h in [300.0, 549.0] {
+        let out = run(&mut s, "railing_part", json!({"id": id, "part": part, "height": h}));
+        assert!(out["warnings"][0].as_str().is_some_and(|w| w.contains("1 of") && w.contains("drawn plain")), "{out}");
+        let one = of(&s);
+        let [Part { piece: Piece::Prism(ring, bottom, top), .. }] = one.as_slice() else { panic!("{one:?}") };
+        assert!((top.at(ring[0]) - bottom.at(ring[0]) - h).abs() < 0.01, "{one:?}");
+        assert!((ring[0].dist(ring[1]) - 32.0).abs() < 0.01, "as wide as its family: {ring:?}");
+    }
+    let out = run(&mut s, "railing_part", json!({"id": id, "part": part, "height": 700}));
+    assert!(out["warnings"].is_null(), "{out}");
+    assert!(of(&s).iter().all(|p| matches!(p.piece, Piece::Upright(_))), "its family again");
+}
+
+#[test]
 fn what_doesnt_fit_is_said() {
     let mut s = session();
     let ty = |family: &str, height: f64| {
