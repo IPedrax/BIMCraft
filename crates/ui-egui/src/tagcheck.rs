@@ -12,13 +12,16 @@ use crate::lang::{t, tf};
 use crate::style::pal;
 use crate::{BimApp, Sheet};
 
+/// A finding, as the window says it, and the elements to go to.
+type Finding = (String, Vec<Id>);
+
 /// The window, open: what it looks over, and what it found in the model as it was then.
 pub(crate) struct TagCheck {
     /// The plan it was opened on and whether its ceiling plan; none, the plans on sheets.
     view: Option<(Id, bool)>,
     model: Weak<Model>,
-    /// The name of each plan, and what it found there: what it is, and the elements to go to.
-    found: Vec<(Id, String, Vec<(String, Vec<Id>)>)>,
+    /// The name of each plan, and what it found there.
+    found: Vec<(Id, String, Vec<Finding>)>,
 }
 
 /// Element `id` as a finding names it: a tag by what it says and names, a door by its mark.
@@ -35,7 +38,7 @@ fn named(m: &Model, id: Id) -> String {
 }
 
 /// What the core's reply `v` for one plan says, a line each.
-fn findings(m: &Model, v: &Value) -> Vec<(String, Vec<Id>)> {
+fn findings(m: &Model, v: &Value) -> Vec<Finding> {
     let id = |v: &Value| v.as_u64().map(|id| id as Id);
     let list = |key: &str| v[key].as_array().into_iter().flatten();
     let mut rows = Vec::new();
