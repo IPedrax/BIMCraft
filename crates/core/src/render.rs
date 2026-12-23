@@ -20,6 +20,7 @@ use std::fmt::Write;
 
 use tiny_skia::{Color, FillRule, IntSize, LineCap, LineJoin, Paint, PathBuilder, Pixmap, PixmapPaint, Stroke, StrokeDash, Transform};
 
+use crate::component_geometry::{PlanShapes, index as component_index};
 use crate::geom::{self, P2};
 use crate::graphics::{Detail, Look, scale_of};
 use crate::model::Guid;
@@ -1264,49 +1265,59 @@ fn seen_below(m: &Model, elements: &[(Id, &Element)], r: &PlanRange, look: &Look
         .collect()
 }
 
-/// What a floor plan's passes look at, in order of id: every element but those of the kinds below that can't show in it,
-/// by what each pass asks of them (a superset of what the passes draw, which is all their filters need): walls, columns
-/// and runs that don't reach from its view depth up to its cut plane (runs: its top), doors and windows in walls it doesn't
-/// cut, components it doesn't see, rooms, room separators and bars of other levels, ceilings, and other views' annotation.
-/// A ceiling plan (`up`) looks at every element.
+/// Component forms and model lines within the window and view range, and the symbols of the plan's level.
+fn plan_components(m: &Model, level: Guid, r: &PlanRange, up: bool, near: Option<[f64; 4]>, among: bool) -> component_index::Candidates {
+    let query = component_index::Query {
+        window: near,
+        heights: (!up).then_some([r.depth, r.cut.max(r.top)]),
+        level: Some(level),
+        cut: Some(r.cut),
+    };
+    #[cfg(test)]
+    if !among {
+        return component_index::scan(m, query);
+    }
+    let _ = among;
+    component_index::candidates(m, query)
+}
+
+/// The elements a plan's passes can draw for, in order of id.
 fn plan_elements<'a>(
     m: &'a Model,
     key: Guid,
     level: Guid,
     r: &PlanRange,
     up: bool,
-    components: &mut crate::component_geometry::Components<'a>,
+    components: &component_index::Candidates,
     near: Option<[f64; 4]>,
 ) -> Vec<(Id, &'a Element)> {
     if up {
-        return near_only(m, m.elements.iter().map(|(id, e)| (*id, e)).collect(), near);
+        let all = m.elements.iter().filter(|(id, e)| !matches!(e, Element::Component(_)) || components.contains_key(id));
+        return near_only(m, all.map(|(id, e)| (*id, e)).collect(), near);
     }
     let found = plan_candidates(m, key, level, r, components, near);
     let candidates = near_only(m, found.iter().filter_map(|id| Some((*id, m.elements.get(*id)?))).collect(), near);
-    let shown: Vec<(Id, &Element)> = plan_filter(m, key, level, r, components, candidates.into_iter());
-    // Its twin, which tests hold it to: every element of the model, each asked the same.
+    let shown = plan_filter(m, key, level, r, components, candidates.into_iter());
     #[cfg(test)]
-    {
+    if !WITHOUT_PLAN_TWIN.with(std::cell::Cell::get) {
         let all = near_only(m, m.elements.iter().map(|(id, e)| (*id, e)).collect(), near);
         let every = plan_filter(m, key, level, r, components, all.into_iter());
         assert!(
             every.iter().map(|(id, _)| id).eq(shown.iter().map(|(id, _)| id)),
-            "a plan's elements found from the lookup aren't every element that shows in it"
+            "a plan's candidates aren't every element its passes can draw for"
         );
     }
     shown
 }
 
 /// The elements that may show in plan `key` of `level`, range `r`, by id: every one that does, and others. From the
-/// lookup: the walls whose heights reach the range, the doors and windows in them, the components and runs whose own
-/// heights reach it once their group's geometry is added, the annotation in the plan (and in its parent's), the level's
-/// rooms, the columns whose heights reach it, and the rest of the kinds a plan finds among all of them.
-fn plan_candidates<'a>(
-    m: &'a Model,
+/// lookup: walls, doors, windows, columns, runs and annotation. The component index supplies the component ids.
+fn plan_candidates(
+    m: &Model,
     key: Guid,
     level: Guid,
     r: &PlanRange,
-    components: &mut crate::component_geometry::Components<'a>,
+    components: &component_index::Candidates,
     near: Option<[f64; 4]>,
 ) -> std::collections::BTreeSet<Id> {
     let lookup = m.lookup();
@@ -1332,22 +1343,6 @@ fn plan_candidates<'a>(
     }
     for (group, one) in lookup.groups() {
         let found = match (group, m.elements.get(one)) {
-            (crate::derived::Group::Component { .. }, Some(Element::Component(c))) => {
-                let (mut under, mut over) = components.plan_lookup_heights(c);
-                let lines = m.component_local_model_lines(c);
-                for (ends, ..) in lines.iter().filter(|(_, vis, _)| crate::family::model_line_shown(*vis, None, true)) {
-                    for p in ends {
-                        under = under.min(p[2]);
-                        over = over.max(p[2]);
-                    }
-                }
-                if under > over {
-                    // No geometry: none of them shows.
-                    continue;
-                }
-                lookup.group_between(group, lo - over - 1.0, hi - under + 1.0)
-            }
-            // Those of the storey: below, with the rest of what the lookup finds.
             (crate::derived::Group::Column { .. }, _) => continue,
             (crate::derived::Group::Run { .. }, Some(e)) => match m.run_type(e) {
                 Some(t) => {
@@ -1360,11 +1355,14 @@ fn plan_candidates<'a>(
         };
         out.extend(found);
     }
-    out.extend(lookup.referrers(&key));
-    if let Some(Element::PlanView(crate::model::PlanView { parent: Some(p), .. })) = m.elements.get(key) {
-        out.extend(lookup.referrers(p));
+    let parent = match m.elements.get(key) {
+        Some(Element::PlanView(crate::model::PlanView { parent, .. })) => *parent,
+        _ => None,
+    };
+    for g in std::iter::once(key).chain(parent).chain((key != level).then_some(level)) {
+        out.extend(lookup.referrers(&g).filter(|id| !matches!(m.elements.get(*id), Some(Element::Component(_)))));
     }
-    out.extend(lookup.referrers(&level));
+    out.extend(components.keys().copied());
     out.extend(tags_of_level(m, &lookup, level));
     out.extend(lookup.columns_between(lo, hi));
     out.extend(lookup.rare("framingsystem"));
@@ -1410,7 +1408,7 @@ fn plan_filter<'a>(
     key: Guid,
     level: Guid,
     r: &PlanRange,
-    components: &mut crate::component_geometry::Components<'a>,
+    components: &component_index::Candidates,
     candidates: impl Iterator<Item = (Id, &'a Element)>,
 ) -> Vec<(Id, &'a Element)> {
     // What reaches from the view depth (and a hair under it: a footing's or a run's top flush with it) to the range's top.
@@ -1419,15 +1417,7 @@ fn plan_filter<'a>(
         .filter(|(id, e)| match e {
             Element::Wall(w) => m.base_z(w) <= r.cut && m.top_z(w) > r.depth - TOL,
             Element::Door(o) | Element::Window(o) => m.wall(o.host).is_some_and(|w| m.spans(w, r.cut)),
-            Element::Component(c) => {
-                let reaches = |bottom, top| bottom < r.cut && top > r.depth || over_cut(m, e, r, bottom);
-                let (bottom, top) = components.heights_of(c);
-                // Its plan symbols are annotation of its level, whatever height its forms reach.
-                reaches(bottom, top)
-                    || c.level == level && m.families.get(&c.family).is_some_and(|f| !f.symbols.is_empty())
-                    || components.finer_heights(c).is_some_and(|(bottom, top)| reaches(bottom, top))
-                    || m.component_model_lines(c, None, true).iter().any(|(ends, _)| model_line_in_plan(*ends, r))
-            }
+            Element::Component(_) => components.contains_key(id),
             Element::Room(x) => x.level == level,
             Element::RoomSeparator(x) => x.level == level,
             Element::PropertyLine(pl) => pl.level == level,
@@ -2147,7 +2137,9 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
     let index = index.as_ref();
     let mut components = crate::component_geometry::Components::new(m);
     let elements: Vec<(Id, &Element)> = if among {
-        plan_elements(m, key, level, &r, false, &mut components, None)
+        // The fit asks for model lines across storeys and for component outlines on this level.
+        let components = plan_components(m, level, &r, false, None, true);
+        plan_elements(m, key, level, &r, false, &components, None)
     } else {
         m.elements.iter().map(|(id, e)| (*id, e)).collect()
     };
@@ -4840,47 +4832,7 @@ fn near_only<'a>(m: &Model, elements: Vec<(Id, &'a Element)>, near: Option<[f64;
     use rayon::prelude::*;
     let Some(b) = near else { return elements };
     let meets = |x: [f64; 4]| x[0] <= b[2] && b[0] <= x[2] && x[1] <= b[3] && b[1] <= x[3];
-    // A component of no parameters of its own has its type's box, placed: found once for each type, not for each one.
-    let mut types: Vec<(&str, &str)> = elements
-        .iter()
-        .filter_map(|(_, e)| match e {
-            Element::Component(c) if c.params.is_empty() && c.adaptive.is_none() => Some((c.family.as_str(), c.type_name.as_str())),
-            _ => None,
-        })
-        .collect();
-    types.sort_unstable();
-    types.dedup();
-    let local: std::collections::HashMap<(&str, &str), Option<[crate::view3d::P3; 2]>> = types
-        .into_par_iter()
-        .map(|(family, type_name)| {
-            let found = m.families.get(family).filter(|f| f.adaptive.is_none()).and_then(|f| {
-                let values = f.values(type_name, &std::collections::BTreeMap::new()).ok()?;
-                f.conservative_bounds(&values)
-            });
-            ((family, type_name), found)
-        })
-        .collect();
-    let of = |id: Id, e: &Element| match e {
-        Element::Component(c) if c.params.is_empty() && c.adaptive.is_none() => {
-            match local.get(&(c.family.as_str(), c.type_name.as_str())).copied().flatten().map(|b| crate::bounds::place_component(m, c, b))
-            {
-                Some(crate::bounds::Bounds::Box([lo, hi])) => {
-                    Some([lo[0], lo[1], hi[0], hi[1]]).filter(|b| b.iter().all(|v| v.is_finite()))
-                }
-                _ => None,
-            }
-        }
-        _ => plan_box(m, id, e),
-    };
-    elements
-        .into_par_iter()
-        .filter(|(id, e)| {
-            of(*id, e).is_none_or(meets)
-                || matches!(e, Element::Component(c) if m.component_model_lines(c, None, true).iter().any(|([a, b], _)| {
-                    meets([a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])])
-                }))
-        })
-        .collect()
+    elements.into_par_iter().filter(|(id, e)| matches!(e, Element::Component(_)) || plan_box(m, *id, e).is_none_or(meets)).collect()
 }
 
 /// The box an element takes in plan, `[x0, y0, x1, y1]`, before what [`NEAR_SLACK`] allows: a wall's location line and
@@ -4907,7 +4859,17 @@ fn plan_box(m: &Model, id: Id, e: &Element) -> Option<[f64; 4]> {
             let to = at + t.offset;
             [at.0.min(to.0), at.1.min(to.1), at.0.max(to.0), at.1.max(to.1)]
         }),
-        _ if e.column().is_some() || e.run().is_some() || matches!(e, Element::Component(_)) => match crate::bounds::primitive(m, id) {
+        Element::Component(c) => {
+            use crate::bounds::Bounds;
+            let forms = crate::bounds::primitive(m, id);
+            let lines = component_index::model_line_bounds(m, c);
+            match (forms, lines) {
+                (Bounds::Box([a, b]), Bounds::Box([c, d])) => Some([a[0].min(c[0]), a[1].min(c[1]), b[0].max(d[0]), b[1].max(d[1])]),
+                (Bounds::Box([lo, hi]), _) | (_, Bounds::Box([lo, hi])) => Some([lo[0], lo[1], hi[0], hi[1]]),
+                _ => None,
+            }
+        }
+        _ if e.column().is_some() || e.run().is_some() => match crate::bounds::primitive(m, id) {
             crate::bounds::Bounds::Box([lo, hi]) => Some([lo[0], lo[1], hi[0], hi[1]]),
             _ => None,
         },
@@ -5434,7 +5396,7 @@ fn draw_plan_near(m: &Model, plan: impl Key, view: View, up: bool, k: f32, n: f6
     let d = draw_plan_among(m, key, view, up, k, n, titled, true, near);
     // Its twin, which tests hold it to: every element looked at, the walls joined through an index of every wall.
     #[cfg(test)]
-    {
+    if !WITHOUT_PLAN_TWIN.with(std::cell::Cell::get) {
         let every = regions::uncounted(|| draw_plan_among(m, key, view, up, k, n, titled, false, near));
         let same = d.prims.len() == every.prims.len()
             && d.owners == every.owners
@@ -5443,6 +5405,21 @@ fn draw_plan_near(m: &Model, plan: impl Key, view: View, up: bool, k: f32, n: f6
         assert!(same, "a plan drawn among the elements that may show in it isn't the plan drawn among every element");
     }
     d
+}
+
+#[cfg(test)]
+thread_local! {
+    static WITHOUT_PLAN_TWIN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+pub(crate) fn without_plan_twin<T>(draw: impl FnOnce() -> T) -> T {
+    WITHOUT_PLAN_TWIN.with(|flag| {
+        let was = flag.replace(true);
+        let drawn = std::panic::catch_unwind(std::panic::AssertUnwindSafe(draw));
+        flag.set(was);
+        drawn.unwrap_or_else(|p| std::panic::resume_unwind(p))
+    })
 }
 
 /// [`draw_plan`] of plan `key`: with `among`, its passes look only at the elements that may show in it
@@ -5523,6 +5500,7 @@ pub(crate) struct Raw {
 
 /// What a plan drawn again draws again: its elements, those of them it draws again, and what it keeps of the draw before.
 pub(crate) struct Redraw<'a, 'b> {
+    components: &'b component_index::Candidates,
     pub(crate) elements: Vec<(Id, &'a Element)>,
     pub(crate) only: std::collections::HashSet<Id>,
     /// The cut outlines of the draw before but for those of `only`.
@@ -5549,6 +5527,24 @@ pub(crate) fn plan_raw(
     near: Option<[f64; 4]>,
     redraw: Option<Redraw<'_, '_>>,
 ) -> Raw {
+    let mut shapes = PlanShapes::new(m, &view);
+    plan_raw_with_shapes(m, key, view, up, k, n, among, near, redraw, near, &mut shapes)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn plan_raw_with_shapes(
+    m: &Model,
+    key: Guid,
+    view: View,
+    up: bool,
+    k: f32,
+    n: f64,
+    among: bool,
+    near: Option<[f64; 4]>,
+    redraw: Option<Redraw<'_, '_>>,
+    component_window: Option<[f64; 4]>,
+    shapes: &mut PlanShapes<'_>,
+) -> Raw {
     // The plan's own guid says what it is: its graphics, range, crop and annotation; its level is what it shows of the model.
     let level = m.plan_level(key).map_or(key, |l| m.guid(l));
     let graphics = crate::graphics::graphics_of(m, key).map_or_else(Default::default, |g| g.resolved(m).into_owned());
@@ -5565,12 +5561,21 @@ pub(crate) fn plan_raw(
     let shown = |id: Id| look.shows(id);
     d.pattern_styles = look.pattern_styles();
     let range = plan_range_of(m, key, level, up);
-    let mut components = crate::component_geometry::Components::for_view(m, &view);
+    let found;
+    let components = if let Some(redraw) = &redraw {
+        redraw.components
+    } else {
+        found = plan_components(m, level, &range, up, component_window, among);
+        &found
+    };
     let (elements, only, kept, coloured_others, under_again, base) = match redraw {
         Some(r) => (r.elements, Some(r.only), Some(r.outlines), r.coloured, r.under, r.base),
         // Near the view only, where it asks: what lies farther draws nothing it shows.
-        None if among => (plan_elements(m, key, level, &range, up, &mut components, near), None, None, false, true, None),
-        None => (near_only(m, m.elements.iter().map(|(id, e)| (*id, e)).collect(), near), None, None, false, true, None),
+        None if among => (plan_elements(m, key, level, &range, up, components, near), None, None, false, true, None),
+        None => {
+            let all = m.elements.iter().filter(|(id, e)| !matches!(e, Element::Component(_)) || components.contains_key(id));
+            (near_only(m, all.map(|(id, e)| (*id, e)).collect(), near), None, None, false, true, None)
+        }
     };
     let drawn = |id: Id| only.as_ref().is_none_or(|o| o.contains(&id));
     // What its passes draw for: all its elements, or those drawn again.
@@ -5868,60 +5873,71 @@ pub(crate) fn plan_raw(
     // the cut plane and over the view depth, or over the cut and under the top where a plan shows its category there
     // (casework, generic models); and the symbols of those on its level.
     d.stage(stage::COMPONENT);
+    shapes.prepare(all().filter_map(|(id, e)| match e {
+        Element::Component(c) if shown(*id) => Some((components.get(id)?, c)),
+        _ => None,
+    }));
     let mut painted = PaintedTops::default();
     for (&id, e) in all().filter(|(id, _)| shown(**id)) {
         let Element::Component(c) = e else { continue };
         d.drawing(Some(id));
-        let mut pieces = components.pieces(c);
         d.owner = Some(id);
-        if !up && !pieces.is_empty() {
-            let (bottom, top) = pieces.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.bottom), hi.max(p.top)));
-            if bottom < range.cut && top > range.depth || over_cut(m, e, &range, bottom) {
+        let candidate = components.get(&id);
+        let mut pieces = Vec::new();
+        if let Some(candidate) = candidate.filter(|p| p.forms) {
+            let paint = d.detail == Detail::Fine && crate::paint::painted_at_all(m, c);
+            let ((bottom, top), placed) = shapes.pieces(candidate, c, component_window, paint || !c.void_cuts.is_empty());
+            if !placed.is_empty() && (bottom < range.cut && top > range.depth || over_cut(m, e, &range, bottom)) {
                 if range.under(top) {
                     underlay.insert(id);
                 }
-                // Its forms the plan's Visibility Settings leave out (F8) aren't drawn, nor hide what is under them.
+                pieces = placed;
+                // Forms hidden at this detail level are excluded from both drawing and occlusion.
                 let piece_count = pieces.len();
                 pieces.retain(|p| plan_draws(p, d.detail, range.cut));
                 component(&mut d, m, &pieces, look.no_fill(id, false), |_, _, _| {});
-                // Its painted tops' surface patterns, at Fine detail, as a floor's top shows its own; only for one the view shows.
-                let seen = || {
-                    let [lo, hi] = d.view.shown();
-                    pieces.iter().any(|p| bounds(&p.outline).is_some_and(|(a, b)| a.0 <= hi.0 && b.0 >= lo.0 && a.1 <= hi.1 && b.1 >= lo.1))
+                let [lo, hi] = d.view.shown();
+                let seen = |p: &crate::family::Piece| {
+                    bounds(&p.outline).is_some_and(|(a, b)| a.0 <= hi.0 && b.0 >= lo.0 && a.1 <= hi.1 && b.1 >= lo.1)
                 };
-                if d.detail == Detail::Fine && crate::paint::painted_at_all(m, c) && seen() {
-                    // A project cut changes this occurrence's geometry even when it leaves the piece count alone.
-                    let local = (c.void_cuts.is_empty() && pieces.len() == piece_count).then_some(&mut components);
+                if paint && pieces.iter().any(seen) {
+                    let local = (c.void_cuts.is_empty() && pieces.len() == piece_count).then(|| shapes.local(candidate, c));
                     painted.draw(&mut d, m, local, c, &pieces, (range.cut, range.depth));
                 }
-            } else {
-                pieces.clear();
             }
-        } else {
-            pieces.clear();
         }
         nested_picks(&mut d, m, (id, c), &pieces, c.level == level);
-        // Project the model lines (FE-15) that the plan sees between its cut plane and its view depth; a reflected ceiling
-        // plan, which draws none of a component's forms, draws none of its model lines either.
-        for ([a, b], sub) in if up { Vec::new() } else { m.component_model_lines(c, Some(d.detail), true) } {
-            if model_line_in_plan([a, b], &range) {
-                d.sub(sub);
-                d.line(&[P2(a[0], a[1]), P2(b[0], b[1])], BY_CATEGORY, INK, false);
+        let mut drew_model_lines = false;
+        if candidate.is_some_and(|p| p.model_lines) {
+            for ([a, b], sub) in m.component_model_lines(c, Some(d.detail), true) {
+                if model_line_in_plan([a, b], &range) {
+                    d.sub(sub);
+                    d.line(&[P2(a[0], a[1]), P2(b[0], b[1])], BY_CATEGORY, INK, false);
+                    drew_model_lines = true;
+                }
             }
         }
         d.sub(None);
-        // Its symbols are annotation of its level: in that level's plan and ceiling plan, whatever height its forms reach, at
-        // the detail levels their Visibility Settings say (Medium and Fine, unless they say).
+        // The symbols are annotation of the component's level and use their own detail visibility.
+        let mut drew_marks = false;
         if c.level == level {
-            // A plant's canopy and trunk are subcategories of Planting, which a view hides and restyles apart; its lines in
-            // its type's line style where it names one.
             if let Some(plant) = m.plant_marks(c, m.guid(id)) {
                 let style = m.families.get(&c.family).and_then(|f| crate::plants::generic::line_style(f, &c.type_name));
+                drew_marks = !plant.is_empty();
                 plant_marks(&mut d, m, plant, style, &|s| resolved.hides(s), false);
             } else {
                 let shown = m.component_marks_in(c, d.detail);
+                drew_marks = !shown.is_empty();
                 marks(&mut d, m, &shown);
             }
+        }
+        if !up
+            && (drew_model_lines || drew_marks)
+            && !underlay.contains(&id)
+            && let Some(candidate) = candidate
+            && shapes.in_underlay(candidate, c, &range)
+        {
+            underlay.insert(id);
         }
     }
     // Walls and columns below the cut plane, as seen from it; past the bottom, faint.
@@ -6320,20 +6336,18 @@ pub(crate) fn plan_raw(
     if named {
         let (pw, ph) = (d.view.width as f32, d.view.height as f32);
         let seen = |a: (f32, f32), b: (f32, f32)| a.0.max(b.0) >= 0.0 && a.0.min(b.0) <= pw && a.1.max(b.1) >= 0.0 && a.1.min(b.1) <= ph;
-        for &(_, e) in elements.iter().filter(|(id, _)| shown(*id)) {
+        for &(id, e) in elements.iter().filter(|(id, _)| shown(*id)) {
             match e {
                 Element::Elevation(v) if inside(crate::elevation::mark(v)) => {
                     lettered.marks.push(elevation_mark_box(&d.view, m, v, d.k));
                 }
                 Element::Component(c) => {
-                    let (bottom, top) = components.heights(c);
-                    if up
-                        || (bottom >= range.cut || top <= range.depth)
-                            && !components.finer_heights(c).is_some_and(|(bottom, top)| bottom < range.cut && top > range.depth)
-                    {
+                    let Some(candidate) = components.get(&id) else { continue };
+                    let ((bottom, top), pieces) = shapes.pieces(candidate, c, component_window, false);
+                    if bottom >= range.cut || top <= range.depth {
                         continue;
                     }
-                    for p in components.pieces(c).iter().filter(|p| plan_draws(p, d.detail, range.cut)) {
+                    for p in pieces.iter().filter(|p| plan_draws(p, d.detail, range.cut)) {
                         let px: Vec<(f32, f32)> = p.outline.iter().map(|q| d.view.px(*q)).collect();
                         lettered.lines.extend((0..px.len()).map(|i| (px[i], px[(i + 1) % px.len()])).filter(|(a, b)| seen(*a, *b)));
                     }
@@ -7045,7 +7059,7 @@ impl<'a> PaintedTops<'a> {
         &mut self,
         d: &mut Drawing,
         m: &'a Model,
-        local: Option<&mut crate::component_geometry::Components<'a>>,
+        local: Option<(crate::family::Fineness, &[crate::family::Piece])>,
         c: &'a crate::model::Component,
         pieces: &[crate::family::Piece],
         range: (f64, f64),
@@ -7061,19 +7075,19 @@ impl<'a> PaintedTops<'a> {
             (P2(0.0, 0.0), 0.0)
         };
         // Missing forms alter coverage. A tilted shape's local normals, projections and heights also differ from the plan's.
-        if let Some(components) = local
+        if let Some((fineness, local)) = local
             && placed.upright
             && placed.axes[2] == [0.0, 0.0, 1.0]
             && placed.axes[..2].iter().all(|axis| axis[2] == 0.0)
         {
             let overrides = c.face_paint.iter().map(|p| (p.form, p.nested.as_slice(), &p.face, p.material.as_str())).collect();
-            let key = (m.shape_key(c), components.fineness(c), placed.origin[2].to_bits(), all, overrides);
+            let key = (m.shape_key(c), fineness, placed.origin[2].to_bits(), all, overrides);
             if let Some(faces) = self.shared.get(&key) {
                 Self::ink(d, faces, anchor, Some(&placed));
                 return;
             }
             if self.shared.len() < Self::MAX_SHAPES && self.points < Self::MAX_POINTS {
-                let faces = Self::faces(m, c, components.local(c), range, all, placed.origin[2]);
+                let faces = Self::faces(m, c, local, range, all, placed.origin[2]);
                 Self::ink(d, &faces, anchor, Some(&placed));
                 let points = faces.iter().flat_map(|(_, rings)| rings).map(Vec::len).sum::<usize>();
                 if points <= Self::MAX_POINTS - self.points {
@@ -11150,18 +11164,32 @@ pub fn rgba(d: &Drawing, under: Option<&view3d::Image>) -> Result<Vec<u8>, Strin
 /// cut plane, its cut outline in the cut pen ([`crate::family::views::plan_cut_outlines`]). Project plans never cut a component.
 /// Once its View Range is set, `seen` the heights it sees, lowest and highest: a form wholly below or above them is left out.
 pub(crate) fn family_plan(m: &Model, level: Id, view: View, seen: Option<(f64, f64)>) -> Drawing {
-    let mut d = draw(m, level, view);
+    let window = near_box(&view);
+    let mut shapes = PlanShapes::new(m, &view);
+    let key = m.guid(level);
+    let raw =
+        plan_raw_with_shapes(m, key, view, false, annotation(m, level, view), scale_of(m, level), true, None, None, window, &mut shapes);
+    let mut d = plan_finish(m, key, false, false, raw.d, &raw.underlay);
     let cut = m.level(level).map_or(crate::model::CUT_HEIGHT, |l| l.view_range.cut);
     let look = Look::of(m, level);
     let mut extra = Drawing::new(view);
     (extra.k, extra.paper, extra.detail, extra.weights) = (d.k, d.paper, d.detail, d.weights);
-    let mut components = crate::component_geometry::Components::for_view(m, &view);
-    for (&id, e) in m.elements.iter() {
-        let Element::Component(c) = e else { continue };
-        if !look.shows(id) {
-            continue;
-        }
-        let mut pieces = components.pieces(c);
+    let query = component_index::Query {
+        window,
+        heights: Some(seen.map_or([f64::NEG_INFINITY, f64::INFINITY], |(lo, hi)| [lo, hi])),
+        level: None,
+        cut: None,
+    };
+    let candidates = component_index::candidates(m, query);
+    let placed = || {
+        candidates.iter().filter_map(|(&id, p)| match m.elements.get(id) {
+            Some(Element::Component(c)) if look.shows(id) => Some((id, p, c)),
+            _ => None,
+        })
+    };
+    shapes.prepare(placed().map(|(_, p, c)| (p, c)));
+    for (id, candidate, c) in placed() {
+        let (_, mut pieces) = shapes.pieces(candidate, c, window, true);
         pieces.retain(|p| plan_draws(p, d.detail, cut) && seen.is_none_or(|(lo, hi)| p.top > lo && p.bottom < hi));
         extra.owner = Some(id);
         extra.part(Part::Projection);
@@ -11377,7 +11405,7 @@ component {"family":"Cutter","at":[0,0]}"#,
             let Some(Element::Component(c)) = m.elements.get(id) else { panic!("expected component {id}") };
             let pieces = components.pieces(c);
             let (mut shared, mut fresh) = (Drawing::new(view), Drawing::new(view));
-            painted.draw(&mut shared, m, Some(&mut components), c, &pieces, (1200.0, -100.0));
+            painted.draw(&mut shared, m, Some((crate::family::Fineness::DEFAULT, components.local(c))), c, &pieces, (1200.0, -100.0));
             painted.draw(&mut fresh, m, None, c, &pieces, (1200.0, -100.0));
             assert_eq!(painted.shared.len(), entries);
             assert_eq!(!shared.prims.is_empty(), shows);
@@ -11412,7 +11440,7 @@ component {"family":"Cutter","at":[0,0]}"#,
             let Some(Element::Component(c)) = m.elements.get(id) else { panic!("component") };
             let pieces = components.pieces(c);
             let (mut shared, mut fresh) = (Drawing::new(view), Drawing::new(view));
-            painted.draw(&mut shared, m, Some(&mut components), c, &pieces, (1200., -100.));
+            painted.draw(&mut shared, m, Some((components.fineness(c), components.local(c))), c, &pieces, (1200., -100.));
             painted.draw(&mut fresh, m, None, c, &pieces, (1200., -100.));
             assert_eq!(painted.shared.len(), i + 1);
             assert_eq!(svg(&shared), svg(&fresh));

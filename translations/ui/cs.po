@@ -3434,7 +3434,7 @@ msgstr ""
 msgid "Bring in renamed"
 msgstr ""
 
-#: crates/core/src/model.rs:8236
+#: crates/core/src/model.rs:8237
 msgid "Bringing the project up to date"
 msgstr ""
 
@@ -7543,8 +7543,8 @@ msgstr "Válec"
 msgid "Cyrillic Upper"
 msgstr ""
 
-#: crates/core/src/render.rs:8712
-#: crates/core/src/render.rs:9228
+#: crates/core/src/render.rs:8726
+#: crates/core/src/render.rs:9242
 msgid "DN"
 msgstr "DOLŮ"
 
@@ -16671,7 +16671,7 @@ msgstr ""
 msgid "N/S"
 msgstr ""
 
-#: crates/core/src/render.rs:6372
+#: crates/core/src/render.rs:6386
 msgid "NOT ENCLOSED"
 msgstr "NEUZAVŘENÝ OBVOD"
 
@@ -21335,7 +21335,7 @@ msgstr ""
 msgid "Query used"
 msgstr ""
 
-#: crates/core/src/render.rs:6372
+#: crates/core/src/render.rs:6386
 msgid "REDUNDANT"
 msgstr "NADBYTEČNÁ"
 
@@ -21567,7 +21567,7 @@ msgstr ""
 msgid "Reading doors and windows"
 msgstr ""
 
-#: crates/core/src/model.rs:8204
+#: crates/core/src/model.rs:8205
 msgid "Reading elements"
 msgstr ""
 
@@ -21621,7 +21621,7 @@ msgstr ""
 msgid "Reading the points"
 msgstr ""
 
-#: crates/core/src/model.rs:8248
+#: crates/core/src/model.rs:8249
 msgid "Reading the project"
 msgstr ""
 
@@ -29831,8 +29831,8 @@ msgstr ""
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:8712
-#: crates/core/src/render.rs:9228
+#: crates/core/src/render.rs:8726
+#: crates/core/src/render.rs:9242
 msgid "UP"
 msgstr "NAHORU"
 

@@ -322,6 +322,8 @@ pub mod pen;
 pub mod phasing;
 pub mod places;
 #[cfg(test)]
+mod plan_index_tests;
+#[cfg(test)]
 mod plant_family_tests;
 #[cfg(test)]
 mod planting_area_tests;

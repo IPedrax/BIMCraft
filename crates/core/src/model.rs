@@ -7771,7 +7771,8 @@ impl Model {
     /// What component `c`'s shape in its own axes is built from: its family, type, mirroring, and of its own values those its
     /// family evaluates, with its adaptive placement. Paint, phase, design-option and project parameters' values live in
     /// `params` too, but no form reads them ([`crate::family::Family::values`] reads its own parameters by name), so copies
-    /// differing only in them, as an IFC's copies of one shape do, are built once.
+    /// differing only in them, as an IFC's copies of one shape do, are built once. Include every build input outside the
+    /// family definitions: a plan's component index retains this key until the element's revision changes.
     pub(crate) fn shape_key(&self, c: &Component) -> crate::component_geometry::Key {
         use crate::plants::generic::{AGE, HEIGHT, PLANTED_HEIGHT, SPREAD};
         let family = self.families.get(&c.family);
@@ -7923,7 +7924,7 @@ impl Model {
     }
 
     /// Component `c`'s model lines (FE-15) in its own axes, mirrored if it is, every one with its Visibility Settings and
-    /// subcategory key: kept with its shape's pieces ([`crate::derived::Derived::model_lines`]), so a plan drawn again, a
+    /// subcategory key, cached by family shape ([`crate::derived::Derived::model_lines`]), so a plan drawn again, a
     /// scene and a section find them without solving its family again.
     pub(crate) fn component_local_model_lines(&self, c: &Component) -> Arc<Vec<crate::family::ModelLinePart>> {
         let Some(f) = self.families.get(&c.family).filter(|f| !f.model_lines.is_empty()) else { return Arc::default() };

@@ -2,6 +2,9 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 
+pub(crate) mod index;
+pub(crate) mod shape;
+
 use crate::family::{Fineness, Piece};
 use crate::geom::P2;
 use crate::model::{Component, Id, Model};
@@ -409,13 +412,11 @@ fn boundary(tris: &[[P2; 3]]) -> Vec<Vec<P2>> {
 
 pub(crate) struct Components<'a> {
     model: &'a Model,
-    local: BTreeMap<(Key, Fineness), Arc<Vec<Piece>>>,
-    defaults: BTreeMap<Key, Arc<DefaultShape>>,
+    defaults: HashMap<Arc<Key>, Arc<shape::Built>>,
+    refined: HashMap<(Arc<Key>, Fineness), Arc<shape::Built>>,
+    cuts: HashMap<(Key, Fineness), Arc<shape::Built>>,
     /// Requested tolerance and visible area. Components outside it use the default geometry.
     fine: Option<(Fineness, Shown)>,
-    /// The heights of the model's components with no values of their own, over their base, by family, type and mirroring:
-    /// most of a project's, found without a key made for each.
-    plain: std::collections::HashMap<(&'a str, &'a str, bool), (f64, f64)>,
     /// The points of each geometry's triangles that may be its farthest any way across or up ([`Components::extremes`]).
     extremes: BTreeMap<Key, Vec<[f64; 3]>>,
     envelopes: BTreeMap<Key, Option<[[f64; 3]; 2]>>,
@@ -493,35 +494,14 @@ pub(crate) fn section_fine(scale: f64, cam: &crate::view3d::Camera, clip: &crate
     (fineness != Fineness::DEFAULT).then(|| SectionWindow::of(cam, clip).map(|w| (fineness, w))).flatten()
 }
 
-/// The default geometry and the curve sampling it recorded while building.
-pub(crate) struct DefaultShape {
-    pieces: Arc<Vec<Piece>>,
-    bounds: Option<[[f64; 3]; 2]>,
-    needs: crate::family::fineness::Needs,
-}
-
-impl DefaultShape {
-    pub(crate) fn build(make: impl FnOnce() -> Vec<Piece>) -> Self {
-        #[cfg(test)]
-        DEFAULT_BUILDS.with(|n| n.set(n.get() + 1));
-        let (pieces, needs) = crate::family::fineness::recording(|| Fineness::DEFAULT.scoped(make));
-        let bounds = crate::view3d::bounds(pieces.iter().flat_map(|p| p.tris.iter().flatten().copied()));
-        Self { pieces: Arc::new(pieces), bounds, needs }
-    }
-
-    pub(crate) fn pieces(&self) -> &[Piece] {
-        &self.pieces
-    }
-}
-
 impl<'a> Components<'a> {
     pub(crate) fn new(model: &'a Model) -> Self {
         Self {
             model,
-            local: BTreeMap::new(),
+            defaults: HashMap::new(),
+            refined: HashMap::new(),
+            cuts: HashMap::new(),
             fine: None,
-            defaults: BTreeMap::new(),
-            plain: Default::default(),
             extremes: BTreeMap::new(),
             envelopes: BTreeMap::new(),
             corners: BTreeMap::new(),
@@ -546,15 +526,26 @@ impl<'a> Components<'a> {
 
     /// The finer build may reach beyond the default mesh's bounds.
     pub(crate) fn fineness(&mut self, c: &Component) -> Fineness {
-        let Some((fineness, shown)) = self.fine else { return Fineness::DEFAULT };
-        let default = self.default_of(c);
+        let Some(fine) = self.fine else { return Fineness::DEFAULT };
+        let key = Arc::new(self.model.shape_key(c));
+        let placement = self.model.component_placement(c);
+        self.fineness_of(fine, &key, c, &placement)
+    }
+
+    fn fineness_of(
+        &mut self,
+        (fineness, shown): (Fineness, Shown),
+        key: &Arc<Key>,
+        c: &Component,
+        placement: &crate::hosting::Placement,
+    ) -> Fineness {
+        let default = self.default_of(key, c);
         if !fineness.changes(default.needs) {
             return Fineness::DEFAULT;
         }
-        let Some(local) = default.bounds else { return fineness };
+        let crate::bounds::Bounds::Box(local) = default.bounds else { return fineness };
         let local = crate::family::fineness::finer_reach(local);
-        let placed = self.model.component_placement(c);
-        let corners = (0..8).map(|k| placed.place(std::array::from_fn(|axis| local[(k >> axis) & 1][axis])));
+        let corners = (0..8).map(|k| placement.place(std::array::from_fn(|axis| local[(k >> axis) & 1][axis])));
         let inside = match shown {
             Shown::Plan([lo, hi]) => {
                 crate::view3d::bounds(corners).is_none_or(|[a, b]| !(a[0] > hi.0 || b[0] < lo.0 || a[1] > hi.1 || b[1] < lo.1))
@@ -564,45 +555,9 @@ impl<'a> Components<'a> {
         if inside { fineness } else { Fineness::DEFAULT }
     }
 
-    /// Default heights broadened for the plan's group lookup when a finer curve may reach farther.
-    pub(crate) fn plan_lookup_heights(&mut self, c: &Component) -> (f64, f64) {
-        let heights = self.local_heights(c);
-        let Some((fineness, _)) = self.fine else { return heights };
-        let default = self.default_of(c);
-        if !fineness.changes(default.needs) {
-            return heights;
-        }
-        default.bounds.map_or((f64::NEG_INFINITY, f64::INFINITY), |bounds| {
-            let [lo, hi] = crate::family::fineness::finer_reach(bounds);
-            (heights.0.min(lo[2]), heights.1.max(hi[2]))
-        })
-    }
-
-    /// The placed geometry's heights when the plan asks for finer curves.
-    pub(crate) fn finer_heights(&mut self, c: &Component) -> Option<(f64, f64)> {
-        let fineness = self.fineness(c);
-        if fineness == Fineness::DEFAULT {
-            return None;
-        }
-        let placement = self.model.component_placement(c);
-        let finer = self.local_at(c, fineness);
-        Some(if placement.upright {
-            let base = placement.origin[2];
-            finer.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(base + p.bottom), hi.max(base + p.top)))
-        } else {
-            finer
-                .iter()
-                .flat_map(|p| p.tris.iter().flatten())
-                .map(|p| placement.place(*p)[2])
-                .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)))
-        })
-    }
-
-    fn default_of(&mut self, c: &Component) -> &DefaultShape {
+    fn default_of(&mut self, key: &Arc<Key>, c: &Component) -> &Arc<shape::Built> {
         let model = self.model;
-        self.defaults
-            .entry(model.shape_key(c))
-            .or_insert_with_key(|key| model.derived.shape(&model.families, key, || model.component_family_pieces(c)))
+        self.defaults.entry(Arc::clone(key)).or_insert_with_key(|key| model.derived.shapes.one(model, key, c))
     }
 
     /// Supported local form envelopes, placed without building any triangles.
@@ -618,76 +573,65 @@ impl<'a> Components<'a> {
         }
     }
 
-    /// [`Components::heights`] of a component of the model's.
-    pub(crate) fn heights_of(&mut self, c: &'a Component) -> (f64, f64) {
-        if !c.params.is_empty() || c.host.is_some() || c.tilt.is_some() || !c.void_cuts.is_empty() {
-            return self.heights(c);
-        }
-        let base = self.model.elevation(c.level) + c.offset;
-        let key = (c.family.as_str(), c.type_name.as_str(), c.mirrored);
-        let (lo, hi) = match self.plain.get(&key) {
-            Some(span) => *span,
-            None => {
-                let span = self
-                    .local_at(c, Fineness::DEFAULT)
-                    .iter()
-                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.bottom), hi.max(p.top)));
-                self.plain.insert(key, span);
-                span
-            }
-        };
-        (base + lo, base + hi)
-    }
-
     fn key(&self, c: &Component) -> Key {
         SharedComponents::key(self.model, c)
     }
 
-    /// Its pieces in its own axes: kept with the model's copies ([`crate::derived::Derived::shape`]), made once.
+    /// Its pieces in its own axes. Project cuts are evaluated in this operation's model.
     pub(crate) fn local(&mut self, c: &Component) -> &[Piece] {
-        let fineness = self.fineness(c);
-        self.local_at(c, fineness)
+        let key = Arc::new(self.model.shape_key(c));
+        let placement = self.model.component_placement(c);
+        &self.built_for(&key, c, &placement).pieces
     }
 
-    /// The family shape at the requested tolerance, with project cuts applied for this snapshot.
+    fn built_for(&mut self, key: &Arc<Key>, c: &Component, placement: &crate::hosting::Placement) -> &shape::Built {
+        let fineness = self.fine.map_or(Fineness::DEFAULT, |fine| self.fineness_of(fine, key, c, placement));
+        self.built_at(key, c, fineness)
+    }
+
     fn local_at(&mut self, c: &Component, fineness: Fineness) -> &[Piece] {
-        if fineness == Fineness::DEFAULT && c.void_cuts.is_empty() {
-            return self.default_of(c).pieces();
-        }
-        let key = (self.key(c), fineness);
-        if !self.local.contains_key(&key) {
-            let own = self.family_at(c, fineness);
-            let pieces = match crate::project_geometry::cut_pieces(self.model, c, &own) {
-                Ok(Some(cut)) => Arc::new(cut),
-                Ok(None) => own,
-                Err(_) if fineness != Fineness::DEFAULT => {
-                    self.local_at(c, Fineness::DEFAULT);
-                    Arc::clone(&self.local[&(key.0.clone(), Fineness::DEFAULT)])
-                }
-                Err(_) => own,
-            };
-            self.local.insert(key.clone(), pieces);
-        }
-        &self.local[&key]
+        let key = Arc::new(self.model.shape_key(c));
+        &self.built_at(&key, c, fineness).pieces
     }
 
-    fn family_at(&mut self, c: &Component, fineness: Fineness) -> Arc<Vec<Piece>> {
+    fn built_at(&mut self, key: &Arc<Key>, c: &Component, fineness: Fineness) -> &Arc<shape::Built> {
+        if c.void_cuts.is_empty() {
+            return self.family_at(key, c, fineness);
+        }
+        let cut = (self.key(c), fineness);
+        if !self.cuts.contains_key(&cut) {
+            let model = self.model;
+            let own = Arc::clone(self.family_at(key, c, fineness));
+            let built = match shape::Built::cut(model, c, &own) {
+                Ok(Some(cut)) => Arc::new(cut),
+                Err(_) if fineness != Fineness::DEFAULT => Arc::clone(self.built_at(key, c, Fineness::DEFAULT)),
+                _ => own,
+            };
+            self.cuts.insert(cut.clone(), built);
+        }
+        &self.cuts[&cut]
+    }
+
+    fn family_at(&mut self, key: &Arc<Key>, c: &Component, fineness: Fineness) -> &Arc<shape::Built> {
         if fineness == Fineness::DEFAULT {
-            return Arc::clone(&self.default_of(c).pieces);
+            return self.default_of(key, c);
         }
         let model = self.model;
-        let key = (model.shape_key(c), fineness);
-        if let Some(pieces) = kept(model, &key) {
-            return pieces;
+        let refined = (Arc::clone(key), fineness);
+        if !self.refined.contains_key(&refined) {
+            let pieces = kept(model, &refined).unwrap_or_else(|| {
+                #[cfg(test)]
+                FINE_BUILDS.with(|n| n.set(n.get() + 1));
+                let built = match fineness.scoped(|| model.try_component_family_pieces(c)) {
+                    Ok(pieces) => Arc::new(shape::Built::from_pieces(pieces, fineness, None)),
+                    Err(_) => Arc::clone(self.default_of(key, c)),
+                };
+                keep(model, &refined, &built);
+                built
+            });
+            self.refined.insert(refined.clone(), pieces);
         }
-        #[cfg(test)]
-        FINE_BUILDS.with(|n| n.set(n.get() + 1));
-        let pieces = match fineness.scoped(|| model.try_component_family_pieces(c)) {
-            Ok(fine) => Arc::new(fine),
-            Err(_) => Arc::clone(&self.default_of(c).pieces),
-        };
-        keep(model, &key, &pieces);
-        pieces
+        &self.refined[&refined]
     }
 
     /// The points of its pieces' triangles, where it is placed, that may be the farthest any way: across (along any line
@@ -725,11 +669,6 @@ impl<'a> Components<'a> {
         self.extremes.get(&key).map(|v| v.iter().map(|p| placed.place(*p)).collect()).unwrap_or_default()
     }
 
-    /// Its geometry's heights over its base, lowest and highest: none (infinity, minus infinity) when it has no pieces.
-    pub(crate) fn local_heights(&mut self, c: &Component) -> (f64, f64) {
-        self.local_at(c, Fineness::DEFAULT).iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.bottom), hi.max(p.top)))
-    }
-
     /// Its pieces' corners, each once ([`Components::corners`]).
     fn corners(&mut self, c: &Component) -> &[Vec<[f64; 3]>] {
         let key = self.key(c);
@@ -753,6 +692,7 @@ impl<'a> Components<'a> {
         self.corners.get(&key).map_or(&[], Vec::as_slice)
     }
 
+    #[cfg(test)]
     pub(crate) fn heights(&mut self, c: &Component) -> (f64, f64) {
         let placed = self.model.component_placement(c);
         if !placed.upright {
@@ -844,9 +784,92 @@ impl<'a> Components<'a> {
         self.local(c).iter().map(|pc| placed.solid(pc)).collect()
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn pieces(&mut self, c: &Component) -> Vec<Piece> {
         let placed = self.model.component_placement(c);
         self.local(c).iter().map(|pc| placed.piece(pc)).collect()
+    }
+}
+
+/// Geometry pinned for both passes of a family's plan or a project plan and its labels.
+pub(crate) struct PlanShapes<'a>(Components<'a>);
+
+impl<'a> PlanShapes<'a> {
+    pub(crate) fn new(model: &'a Model, view: &crate::render::View) -> Self {
+        Self(Components::for_view(model, view))
+    }
+
+    pub(crate) fn prepare<'b>(&mut self, entries: impl Iterator<Item = (&'b index::Candidate, &'b Component)>) {
+        self.0.model.derived.shapes.prepare(
+            self.0.model,
+            &mut self.0.defaults,
+            entries.filter(|(candidate, _)| candidate.forms).map(|(p, c)| (&p.key, c)),
+        );
+    }
+
+    fn built(&mut self, candidate: &index::Candidate, c: &Component) -> &shape::Built {
+        self.0.built_for(&candidate.key, c, &candidate.placement)
+    }
+
+    pub(crate) fn local(&mut self, candidate: &index::Candidate, c: &Component) -> (Fineness, &[Piece]) {
+        let built = self.built(candidate, c);
+        (built.fineness, &built.pieces)
+    }
+
+    /// The plan lightens all of an underlay component's drawing, even when its forms are outside the window.
+    pub(crate) fn in_underlay(&mut self, candidate: &index::Candidate, c: &Component, range: &crate::model::PlanRange) -> bool {
+        let bottom = range.bottom - crate::model::TOL;
+        let query = index::Query { window: None, heights: Some([range.depth, bottom]), level: None, cut: None };
+        if range.depth >= bottom || !query.reaches(candidate.bounds, true) {
+            return false;
+        }
+        let built = self.built(candidate, c);
+        let top = if candidate.placement.upright {
+            candidate.placement.origin[2] + built.heights.1
+        } else {
+            built
+                .pieces
+                .iter()
+                .flat_map(|p| p.tris.iter().flatten())
+                .map(|&p| candidate.placement.place(p)[2])
+                .fold(f64::NEG_INFINITY, f64::max)
+        };
+        range.depth < top && range.under(top)
+    }
+
+    pub(crate) fn pieces(
+        &mut self,
+        candidate: &index::Candidate,
+        c: &Component,
+        window: Option<[f64; 4]>,
+        triangles: bool,
+    ) -> ((f64, f64), Vec<Piece>) {
+        let none = ((f64::INFINITY, f64::NEG_INFINITY), Vec::new());
+        if !candidate.forms {
+            return none;
+        }
+        let built = self.built(candidate, c);
+        let placement = &candidate.placement;
+        if window.is_some()
+            && let crate::bounds::Bounds::Box(b) = built.bounds
+        {
+            let placed = crate::bounds::place_box(placement, b, false);
+            let area = index::Query { window, heights: Some([f64::NEG_INFINITY, f64::INFINITY]), level: None, cut: None };
+            if !area.reaches(placed, true) {
+                return none;
+            }
+        }
+        let pieces: Vec<_> = built
+            .pieces
+            .iter()
+            .map(|p| if triangles || !placement.upright { placement.piece(p) } else { placement.plan_piece(p) })
+            .collect();
+        let heights = if placement.upright {
+            (placement.origin[2] + built.heights.0, placement.origin[2] + built.heights.1)
+        } else {
+            pieces.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.bottom), hi.max(p.top)))
+        };
+        (heights, pieces)
     }
 }
 
@@ -1079,12 +1102,12 @@ mod tests {
 /// [`GENERATIONS`] generations and [`BUDGET`] bytes.
 struct Kept {
     families: crate::shared::Identity<BTreeMap<String, crate::family::Family>>,
-    shapes: HashMap<(Key, Fineness), Shape>,
+    shapes: HashMap<(Arc<Key>, Fineness), Shape>,
     used: u64,
 }
 
 /// A shape kept: its pieces, about how many bytes they take, and when it was last used.
-type Shape = (Arc<Vec<Piece>>, usize, u64);
+type Shape = (Arc<shape::Built>, usize, u64);
 
 const GENERATIONS: usize = 4;
 const BUDGET: usize = 256 << 20;
@@ -1146,7 +1169,7 @@ pub(crate) fn kept_bytes() -> (usize, usize) {
     KEPT.lock().map_or((0, 0), |k| (k.bytes, k.generations.iter().flat_map(|g| g.shapes.values()).map(|(_, b, _)| *b).sum()))
 }
 
-fn kept(model: &Model, key: &(Key, Fineness)) -> Option<Arc<Vec<Piece>>> {
+fn kept(model: &Model, key: &(Arc<Key>, Fineness)) -> Option<Arc<shape::Built>> {
     let mut guard = KEPT.lock().ok()?;
     let Store { generations, clock, .. } = &mut *guard;
     *clock += 1;
@@ -1158,7 +1181,7 @@ fn kept(model: &Model, key: &(Key, Fineness)) -> Option<Arc<Vec<Piece>>> {
     Some(Arc::clone(pieces))
 }
 
-fn keep(model: &Model, key: &(Key, Fineness), pieces: &Arc<Vec<Piece>>) {
+fn keep(model: &Model, key: &(Arc<Key>, Fineness), pieces: &Arc<shape::Built>) {
     let Ok(mut guard) = KEPT.lock() else { return };
     let Store { generations, clock, bytes: total } = &mut *guard;
     *clock += 1;
@@ -1172,7 +1195,7 @@ fn keep(model: &Model, key: &(Key, Fineness), pieces: &Arc<Vec<Piece>>) {
         }
         alive
     });
-    let bytes = pieces.iter().map(|p| 128 + p.tris.len() * 72 + (p.outline.len() + p.holes.iter().map(Vec::len).sum::<usize>()) * 16).sum();
+    let bytes = shape::charge(&key.0, pieces);
     if !generations.iter().any(|g| g.families.is_of(&model.families)) {
         if generations.len() >= GENERATIONS
             && let Some(oldest) = (0..generations.len()).min_by_key(|i| generations[*i].used)
@@ -1190,7 +1213,7 @@ fn keep(model: &Model, key: &(Key, Fineness), pieces: &Arc<Vec<Piece>>) {
     }
     // Over the budget: the least lately used shapes go, of every generation, until a quarter of it is free.
     if *total > BUDGET {
-        let mut by_use: Vec<(u64, usize, (Key, Fineness))> =
+        let mut by_use: Vec<(u64, usize, (Arc<Key>, Fineness))> =
             generations.iter().enumerate().flat_map(|(i, g)| g.shapes.iter().map(move |(k, (_, _, u))| (*u, i, k.clone()))).collect();
         by_use.sort_by_key(|(u, ..)| *u);
         for (_, i, k) in by_use {
