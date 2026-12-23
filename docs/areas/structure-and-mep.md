@@ -396,7 +396,10 @@ Framing Type, Role, Section (`38 x 89`, a header of two plies `2 x 38 x 184`, to
 to fit groups with its like), Length (cut, to the mm), Stock Length (the shortest stock it is cut from, chosen by its length
 unrounded, as the reply and the cut list choose it, so a 2440.3 stud comes from 3050; 0 where it is longer than every stock
 length, which is warned of), Level, Key and Count; grouped by
-Role, Section and Length it is the cut list. IFC writes each member as an `IfcMember`, `STUD` for studs, kings, jacks and
+Role, Section and Length it is the cut list. It also offers what a framing plan's schedules call a member: Size (the name
+the framing type or a header rule gives it, `2x10`, else as sawn), Species and Grade (the framing type's), Plies, Mark, and
+for a wall's header its Opening (the door or window, from the header's key `<guid>/header`) and Header Length;
+filtered to Role `header` it is the header schedule. IFC writes each member as an `IfcMember`, `STUD` for studs, kings, jacks and
 cripples, `PLATE` for plates and sills, `MEMBER` for headers and blocking, its role its Name and ObjectType and its key its Tag,
 its GlobalId made from the wall's GUID and its key (so it lasts while the member does), in the framing's material, and aggregated
 to its wall (`IfcRelAggregates`, with any bars that reinforce it), in no storey of its own; the wall keeps its own body. IFC2x3
@@ -431,8 +434,14 @@ under Families, a click opens one's Type Properties and its right-click menu del
 #### Members edited one by one
 
 A wall's members can be changed by hand, each kept by its key (`framing/edit.rs`): `framing_member {id, key | keys, section?,
-plies?, exclude?, reset?}` gives one another section ([thickness, depth] of a ply) or number of plies, leaves it out, takes it back
-or drops its edits. Each is a `MemberEdit` in the wall's `framing_edits`, with an id and a GUID of its own (a part, `framing edit`
+plies?, exclude?, mark?, reset?}` gives one another section ([thickness, depth] of a ply) or number of plies, leaves it out, takes it back,
+gives it a mark (text, as Revit's Mark; null or "" takes it away) or drops its edits. A floor's and a roof's members take a mark
+(or a reset) only, kept the same way in the floor's or roof's own `framing_edits`; another size or leaving one out is a wall's for
+now, and `Model::check` refuses it on a floor or roof. A mark rides on its member's key, so a joist's or a rafter's mark
+(keyed by station) goes, after a new spacing or a changed outline, to whichever member then has that station, as a tag on it
+does; beams and headers, which most marks are on, keep steadier keys. The reply warns when the mark is also on a member of
+another size anywhere in the project. Revit warns on any duplicate Mark; this one warns only across sizes on purpose, since on
+a framing plan every J1 is the same joist (`edit::duplicate_marks`, run by the command and never by `Model::check`). Each is a `MemberEdit` in the wall's `framing_edits`, with an id and a GUID of its own (a part, `framing edit`
 in `library.rs`'s `element_parts`); `Model::check` holds them to 4096 a wall, one to a key, sections 1 to 1000 mm and 1 to 8
 plies. They're laid over the members whenever `framing::wall` works them out (`edit::apply`, after `framing::unedited`), so the 3D
 view, plans, sections, the schedule, the cut list and IFC all take them. A member resized keeps its place (option A): an upright
@@ -757,9 +766,40 @@ the rafters (the ridge board bears nothing); roofs by extrusion and shaped roofs
 splice placed by hand; span checks against a species or a table; connectors (hurricane ties, hangers); and keys that last
 through an edit that renumbers the slopes.
 
-Not yet, for walls: framing elevations;
-picking or tagging a single member; sheathing; span checks; connectors; a plate's splices placed by hand; and at non-square corners and joins of three walls the framed length falls back to the
+Not yet, for walls: framing elevations; sheathing; span checks; connectors; a plate's splices placed by hand; and at non-square corners and joins of three walls the framed length falls back to the
 layer's shorter edge, which may leave a gap or an overlap between two framed walls' members.
+
+**Framing tags and callouts** (`framing/tags.rs`, `framing_tag_tests.rs`) are what a framing plan an architect issues
+needs: the size, spacing and direction of each field, written on the plan for the engineer who stamps it and the truss maker
+who supplies the trusses. They follow Revit's two tags. A **framing callout** (Revit's beam system span tag) is a `tag` with
+`span`: a line square to the members of a framed floor, roof or wall, with a half arrowhead at each end, lettered with the
+first main member it crosses and the framing type's spacing, as `2x10 JOISTS @ 16" O.C.` (imperial projects give the spacing
+in inches; metric ones in the project's units). Its lettering stands on a paper-coloured box that clears the members under it, as a framing plan masks its callouts. `span: true` lays it across the field, at the middle of the members, from the
+first to the last; a roof takes `slope` to pick a slope, else the one with the most rafters. A **framing tag** (Revit's
+structural framing tag) is a `tag` with `member`, a member's lasting key as `framing` lists it; it reads the member's section
+(`(2) ` before it for plies) and stands at the member's middle plus its offset, so it follows the member through an edit that
+keeps its key. Both read the framing, which is derived, so they follow every change of the host or its type and are never
+stored. The section reads the framing type's `size` (the name a plan calls a member by, as `2x10`, like a Revit beam type's
+name) where the member is the field's own size, else, in an imperial project, the name of dressed lumber
+of its size (`tags::nominal`: 1 1/2" x 5 1/2" reads `2x6`), else its sawn size (`1 3/4" x 7 1/4"`, `38x235`). A tag whose member is gone
+(fewer joists after a wider spacing) is kept: it reads `?` and is drawn nowhere until the member is back, so no command has to
+scan the model's tags after each edit. A field's members are keyed by station from the start of the field (`joist/<n>`), so
+after a new spacing a tag stays on the nth joist, wherever that now stands. A callout's line goes with its host when the host
+is moved, rotated, mirrored, scaled or copied with it, and a line that crosses none of the members reads `?`. Each tag reads
+the host's framing from the model's derived cache, so a plan works a floor's framing out once, however many tags it has. `Model::check` holds that the host is a wall, floor or roof, a tag has a member or a
+span and not both, a label only as `Mark` on a member's tag (it reads the member's mark, `?` without one, and the `tag` reply warns of a member
+that has none yet), `attach` only on a member's tag, `orientation` never on a callout, and a span's ends are finite, in range and apart. On the desktop, Annotate > Tag has
+**Framing Callout** (two clicks across a framed host, or the same spot twice for the whole field) and **Framing Tag** (a click
+on a member). Between its two clicks a callout shows its line and what it will read; a framing tag outlines the member under the cursor, not
+its whole host, with what it will read. Framing a type with no structure layer says which box to tick in Edit Type. A member's tag takes `attach` (start, middle or end of the member, Revit's Tag Location; the start is the
+end its `s` starts from) and any tag's `orientation`, `model` being along the member (`Model::tag_along`, Revit's Rotate with Component), and
+`tag {category: framing, roles?, ids?}` tags every member of the plan's framed floors and roofs (or of the hosts named) not
+tagged in it yet, as Revit's Beam Annotations, at most 4096 at once. The members' plan lines go by kind, each under Framing
+Lines ([views and graphics](views-and-graphics.md)). A framing type may carry `species` and `grade`, text the engineer
+gives (no table of species or design values is in the code): every tag and callout writes them after the size
+(`2x10 DF-L No.2 JOISTS @ 16" O.C.`). A header reads `(2) 2x10 HDR`: its plies, the `size` of the header rule it is (the rule the
+framing picked by the rough opening's width; a header cut to fit under the plates or edited reads as sawn) and the word HDR; `tag {category: framing, ids: [wall], roles: [header]}` tags a wall's headers. A beam's tag reads its
+type's name, as a Revit beam type names its size. A framing type's Type Properties has them as typed rows: Size under Construction, Species and Grade under Materials and Finishes, and a Header Size beside each header rule (blank, none: the section as sawn). Not yet: trusses.
 
 ### Timber wall framing
 

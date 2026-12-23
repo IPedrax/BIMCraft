@@ -219,11 +219,25 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
     let index = after.wall_index();
     let thickest =
         [before, after].iter().flat_map(|m| m.types.wall.values().map(|t| t.thickness)).filter(|t| t.is_finite()).fold(0.0, f64::max);
+    // A roof whose fascia runs level to the wall behind it ends wherever a wall now stands, one that didn't touch it before too.
+    let wall = |m: &Model, id: &Id| m.wall(*id).is_some();
+    let to_walls: Vec<Id> = match changed.iter().any(|id| wall(before, id) || wall(after, id)) {
+        true => {
+            after.rare("roof").into_iter().filter(|id| after.elements.get(*id).is_some_and(crate::fascia::level::seeks_a_wall)).collect()
+        }
+        false => Vec::new(),
+    };
+    // A board up a gable cut horizontal lands on a low roof under its foot, one that didn't touch it before too.
+    let low = |m: &Model, id: &Id| matches!(m.elements.get(*id), Some(Element::Roof(_) | Element::Level(_)));
+    let landing: Vec<Id> = match changed.iter().any(|id| low(before, id) || low(after, id)) {
+        true => after.rare("roof").into_iter().filter(|id| after.elements.get(*id).is_some_and(crate::fascia::rake::lands)).collect(),
+        false => Vec::new(),
+    };
     // What it holds nothing of yet that could have something: what touches it may give it some.
     let empty = kept.empty(after);
     let mut made: HashMap<Id, K::Of> = HashMap::new();
     // What is to be made next: what the edit touched, then what touches what came out otherwise.
-    let mut pending: BTreeSet<Id> = changed.clone();
+    let mut pending: BTreeSet<Id> = changed.iter().copied().chain(to_walls).chain(landing).collect();
     // What came out otherwise in the round before, whose pointers either way are made in this one.
     let mut moved: Vec<Id> = Vec::new();
     for _ in 0..ROUNDS {
