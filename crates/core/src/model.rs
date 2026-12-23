@@ -353,6 +353,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// numbers it shows (`Schedule.calculate`). A build that reads up to 22 would drop both and work the formulas out in mm and
 /// m², so it refuses a file of 23 as newer. A file of 22 has neither: its formulas and totals come to what they did, and need
 /// no step.
+///
+/// 23 also: a schedule or a panel schedule may stand on several sheets, once on each. An earlier build allows one and would
+/// refuse the whole model.
 pub const FORMAT: u32 = 23;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -14382,6 +14385,7 @@ impl Model {
             sheet_numbers,
             title_blocks,
             placed,
+            tables_placed,
             detail_numbers,
             spans,
             members_placed,
@@ -16239,7 +16243,11 @@ impl Model {
                 {
                     return Err(format!("{who}: a schedule's title is its first row; it has no viewport title to set"));
                 }
-                if let Some(other) = placed.insert(v.view, v.sheet) {
+                if untitled {
+                    if !tables_placed.insert((v.view, v.sheet)) {
+                        return Err(format!("{who}: {name} is on sheet {} already; a schedule goes once on a sheet", sheet.number));
+                    }
+                } else if let Some(other) = placed.insert(v.view, v.sheet) {
                     let number = self.sheet(other).map_or("", |s| s.number.as_str());
                     return Err(format!("{who}: {name} is on sheet {number} already; a view goes on one sheet"));
                 }
@@ -16698,8 +16706,10 @@ struct Tally<'a> {
     sheet_numbers: BTreeSet<&'a str>,
     /// The sheets a title block stands on: one each.
     title_blocks: BTreeSet<Guid>,
-    /// Each view on a sheet: the sheet.
+    /// Each view on a sheet, but a schedule: the sheet.
     placed: BTreeMap<Guid, Guid>,
+    /// Each schedule and panel schedule on a sheet, with the sheet: on as many as it likes, once on each.
+    tables_placed: BTreeSet<(Guid, Guid)>,
     detail_numbers: BTreeSet<(Guid, u64)>,
     /// Openings by host wall, in the order they start along it.
     spans: BTreeMap<Guid, Vec<OpeningSpan>>,
@@ -16757,6 +16767,9 @@ impl<'a> Tally<'a> {
         }
         for (view, sheet) in other.placed {
             self.placed.insert(view, sheet).is_none().then_some(())?;
+        }
+        for pair in other.tables_placed {
+            self.tables_placed.insert(pair).then_some(())?;
         }
         for number in other.detail_numbers {
             self.detail_numbers.insert(number).then_some(())?;
