@@ -2926,9 +2926,11 @@ impl BimApp {
                 ui.ctx().request_repaint();
             }
         }
-        // An orbit begun with something selected turns about it.
+        // An orbit begun with something selected turns about it: asked as the drag begins, and forgotten once no drag is on.
         if response.drag_started() {
             o.about = scene.orbit_pivot(&cam, &self.selection);
+        } else if !response.dragged() {
+            o.about = None;
         }
         let Nav { cam, settled, selected_box } = o.navigate(
             ui,

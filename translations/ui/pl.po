@@ -12580,7 +12580,7 @@ msgstr "Wyróżnij element pod kursorem"
 msgid "Home"
 msgstr "Strona główna"
 
-#: crates/ui-egui/src/orbit.rs:4145
+#: crates/ui-egui/src/orbit.rs:4147
 msgid "Home View"
 msgstr "Widok główny"
 
@@ -15022,7 +15022,7 @@ msgid "Loaded. Nothing imported yet."
 msgstr "Wczytano. Niczego jeszcze nie zaimportowano."
 
 #: crates/ui-egui/src/editor/document.rs:3484
-#: crates/ui-egui/src/orbit.rs:2952
+#: crates/ui-egui/src/orbit.rs:2954
 msgid "Loading 3D view onto the card…"
 msgstr "Wczytywanie widoku 3D na kartę…"
 
@@ -19410,7 +19410,7 @@ msgstr "Wskaż okrąg lub łuk, a następnie kliknij miejsce wymiaru."
 msgid "Pick a corner, an edge or a face of the model to dimension."
 msgstr "Wskaż narożnik, krawędź lub powierzchnię modelu, aby zwymiarować."
 
-#: crates/ui-egui/src/orbit.rs:3877
+#: crates/ui-egui/src/orbit.rs:3879
 msgid "Pick a corner, an edge or a face of the model to measure."
 msgstr "Wskaż narożnik, krawędź lub powierzchnię modelu, aby zmierzyć."
 
@@ -19418,7 +19418,7 @@ msgstr "Wskaż narożnik, krawędź lub powierzchnię modelu, aby zmierzyć."
 msgid "Pick a curved wall or an arc."
 msgstr "Wskaż zakrzywioną ścianę lub łuk."
 
-#: crates/ui-egui/src/orbit.rs:3801
+#: crates/ui-egui/src/orbit.rs:3803
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "Wskaż powierzchnię ściany, podłogi, sufitu lub dachu, na której chcesz go umieścić."
 
@@ -31906,7 +31906,7 @@ msgstr "Pomniejsz"
 #: crates/core/src/shortcuts.rs:30
 #: crates/ui-egui/src/canvas.rs:3698
 #: crates/ui-egui/src/editor/document.rs:2040
-#: crates/ui-egui/src/orbit.rs:4148
+#: crates/ui-egui/src/orbit.rs:4150
 #: crates/ui-egui/src/view_house.rs:1010
 #: crates/ui-rune/src/ui/family/window.rs:147
 #: crates/ui-rune/src/ui/topbar.rs:98
@@ -32363,11 +32363,11 @@ msgstr "kliknij linię siatki ściany osłonowej"
 msgid "click on the curtain wall"
 msgstr "kliknij ścianę osłonową"
 
-#: crates/ui-egui/src/orbit.rs:3981
+#: crates/ui-egui/src/orbit.rs:3983
 msgid "click on the floor's top"
 msgstr "kliknij górną powierzchnię stropu"
 
-#: crates/ui-egui/src/orbit.rs:3849
+#: crates/ui-egui/src/orbit.rs:3851
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr "kliknij płaszczyznę roboczą w miejscu, w którym widok nie jest do niej równoległy"
 
@@ -33125,7 +33125,7 @@ msgstr "ten komputer"
 msgid "this project has no level or reference plane to set"
 msgstr "projekt nie zawiera poziomu ani płaszczyzny odniesienia do ustawienia"
 
-#: crates/ui-egui/src/orbit.rs:3835
+#: crates/ui-egui/src/orbit.rs:3837
 #: crates/ui-egui/src/paper.rs:327
 #: crates/ui-egui/src/section.rs:862
 msgid "this tool works in plan views: open one from the Project Browser"
@@ -33914,7 +33914,7 @@ msgid "{} of {} up, at {}"
 msgstr "{} z {} w górę, na poziomie {}"
 
 #: crates/ui-egui/src/canvas.rs:8221
-#: crates/ui-egui/src/orbit.rs:3563
+#: crates/ui-egui/src/orbit.rs:3565
 msgid "{} of {} {}"
 msgstr "{} z {} {}"
 

@@ -12580,7 +12580,7 @@ msgstr "Markeer wat onder de cursor ligt"
 msgid "Home"
 msgstr "Startpagina"
 
-#: crates/ui-egui/src/orbit.rs:4145
+#: crates/ui-egui/src/orbit.rs:4147
 msgid "Home View"
 msgstr "Startweergave"
 
@@ -15022,7 +15022,7 @@ msgid "Loaded. Nothing imported yet."
 msgstr "Geladen. Nog niets geïmporteerd."
 
 #: crates/ui-egui/src/editor/document.rs:3484
-#: crates/ui-egui/src/orbit.rs:2952
+#: crates/ui-egui/src/orbit.rs:2954
 msgid "Loading 3D view onto the card…"
 msgstr "3D-weergave wordt naar de grafische kaart geladen…"
 
@@ -19410,7 +19410,7 @@ msgstr "Kies een cirkel of een boog en klik daarna waar de maatlijn komt."
 msgid "Pick a corner, an edge or a face of the model to dimension."
 msgstr "Kies een hoek, een rand of een vlak van het model om te bematen."
 
-#: crates/ui-egui/src/orbit.rs:3877
+#: crates/ui-egui/src/orbit.rs:3879
 msgid "Pick a corner, an edge or a face of the model to measure."
 msgstr "Kies een hoek, een rand of een vlak van het model om te meten."
 
@@ -19418,7 +19418,7 @@ msgstr "Kies een hoek, een rand of een vlak van het model om te meten."
 msgid "Pick a curved wall or an arc."
 msgstr "Kies een gebogen wand of een boog."
 
-#: crates/ui-egui/src/orbit.rs:3801
+#: crates/ui-egui/src/orbit.rs:3803
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "Kies een vlak van een wand, een vloer, een plafond of een dak om het op te plaatsen."
 
@@ -31906,7 +31906,7 @@ msgstr "Uitzoomen"
 #: crates/core/src/shortcuts.rs:30
 #: crates/ui-egui/src/canvas.rs:3698
 #: crates/ui-egui/src/editor/document.rs:2040
-#: crates/ui-egui/src/orbit.rs:4148
+#: crates/ui-egui/src/orbit.rs:4150
 #: crates/ui-egui/src/view_house.rs:1010
 #: crates/ui-rune/src/ui/family/window.rs:147
 #: crates/ui-rune/src/ui/topbar.rs:98
@@ -32363,11 +32363,11 @@ msgstr "klik op een rasterlijn van de vliesgevel"
 msgid "click on the curtain wall"
 msgstr "klik op de vliesgevel"
 
-#: crates/ui-egui/src/orbit.rs:3981
+#: crates/ui-egui/src/orbit.rs:3983
 msgid "click on the floor's top"
 msgstr "klik op de bovenkant van de vloer"
 
-#: crates/ui-egui/src/orbit.rs:3849
+#: crates/ui-egui/src/orbit.rs:3851
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr "klik op het werkvlak, waar de weergave er niet langs loopt"
 
@@ -33125,7 +33125,7 @@ msgstr "deze machine"
 msgid "this project has no level or reference plane to set"
 msgstr "dit project heeft geen niveau of referentievlak om in te stellen"
 
-#: crates/ui-egui/src/orbit.rs:3835
+#: crates/ui-egui/src/orbit.rs:3837
 #: crates/ui-egui/src/paper.rs:327
 #: crates/ui-egui/src/section.rs:862
 msgid "this tool works in plan views: open one from the Project Browser"
@@ -33914,7 +33914,7 @@ msgid "{} of {} up, at {}"
 msgstr "{} van {} omhoog, bij {}"
 
 #: crates/ui-egui/src/canvas.rs:8221
-#: crates/ui-egui/src/orbit.rs:3563
+#: crates/ui-egui/src/orbit.rs:3565
 msgid "{} of {} {}"
 msgstr "{} van {} {}"
 
