@@ -216,9 +216,21 @@ pub(super) fn properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: 
                 // The heading takes what the row's other fields leave.
                 let rest = tick.rect.width() + WIDTH_FIELD + EQUALS_WIDTH + 2.0 * SMALL + 5.0 * ui.spacing().item_spacing.x + SLACK;
                 let label = tf("{} Heading", &[&name]);
-                let edit = TextEdit::singleline(&mut c.heading).hint_text(&name).id_salt(&label);
+                // Its own, or what the column says, as it prints; cleared, it goes back to that once the field is left.
+                let key = ui.make_persistent_id(&label);
+                let shown = if c.heading.trim().is_empty() { name.clone() } else { c.heading.clone() };
+                let mut text = ui.data(|d| d.get_temp::<String>(key)).unwrap_or(shown);
+                let edit = TextEdit::singleline(&mut text).hint_text(&name).id_salt(&label);
                 let r = ui.add_sized([(full - rest).max(40.0), ui.spacing().interact_size.y], edit);
                 r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, label.as_str()));
+                if r.changed() {
+                    c.heading = if text.trim() == name { String::new() } else { text.clone() };
+                }
+                if r.has_focus() {
+                    ui.data_mut(|d| d.insert_temp(key, text));
+                } else {
+                    ui.data_mut(|d| d.remove::<String>(key));
+                }
                 r.on_hover_text(tf("Heading of the column that says: {}", &[&name]));
                 let width = tf("{} Width", &[&name]);
                 length_row(ui, units, &width, &mut c.width, WIDTH_FIELD, &mut links, (&values, Slot::Column(k), i));

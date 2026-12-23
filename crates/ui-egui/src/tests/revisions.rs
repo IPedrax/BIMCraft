@@ -236,6 +236,14 @@ fn revision_screenshots() {
         let paper = ids(&h, "sheet")[0];
         h.state_mut().open_sheet(Sheet::Paper(paper));
         save(&mut h, "sheet");
+        for n in ["A102", "A103"] {
+            h.state_mut().run("sheet", json!({"number": n, "name": "Details"}));
+        }
+        h.state_mut().run("revision", json!({"id": "2", "add_to": ["A102"]}));
+        open(&mut h);
+        press(&mut h, "Revision 2");
+        save(&mut h, "window-sheets");
+        press(&mut h, "Close");
         h.state_mut().edit_family("Office");
         h.run();
         press(&mut h, "Annotate");

@@ -396,6 +396,8 @@ impl Dialog {
                         run.push(("revision", json!({"id": r.guid, "remove_from": [g]})));
                     }
                 }
+                // Apart from the next sheet's name.
+                ui.add_space(8.0);
             }
             let mut rest: Vec<(String, Guid)> =
                 m.sheets().into_iter().map(|id| m.guid(id)).filter(|g| !on.contains(g)).filter_map(named).collect();
