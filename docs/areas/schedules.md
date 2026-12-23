@@ -163,7 +163,8 @@ A name is one field of a category: `key_tables::check` refuses a column, a pick 
 has it. Renaming a key, a column, a pick or a table is followed by what names it (`key_tables::follow`), and a pick named as its
 table is renamed with it, so no heading changes. A row that is picked goes only
 with `replace`, and a column that a schedule, a view filter or a tag reads doesn't go until they stop. Insert from File and a
-paste bring the table, or the rows they need where the project has it, and say which rows stay as the project has them.
+paste bring the table, or the columns and rows they need where the project has it, and say which rows stay as the project has them
+and which columns would clash with a field here (`key_tables::bring`).
 
 In the window, Manage > Key Tables (`crates/ui-egui/src/key_tables.rs`) lists the tables and types in the one picked, through a
 grid (`cells.rs`) that draws and reads the keys and says what was done (`Did`). Typing goes over a cell, and the arrows then take
@@ -171,8 +172,8 @@ the value and move; F2 or a double click edits it in place. Tab goes right, Ente
 in; past the last row is the row to add, made once its key is typed. A paste over the keys goes by key, as an import does,
 elsewhere by place; one value fills the range picked; each cell and each paste is one undo step, and Ctrl+Z there goes no
 further back than the window's opening. What can't be taken stays in red until put right or let go (Escape). A key typed over is
-renamed and its picks follow. Pick It On… makes the pick's parameter; Properties and Type Properties give a pick a drop-down
-(`key_tables::pick_list`), with what its row says under it, and Schedule Properties marks such fields with the pick they come by.
+renamed and its picks follow. Use On… makes the pick's parameter; Properties and Type Properties give a pick a drop-down
+(`key_tables::pick_list`), with what its row says under it; a click on Used by selects what picks the row (`key_tables::picking`). Schedule Properties marks such fields with the pick they come by.
 
 ## Formatting on sheets
 

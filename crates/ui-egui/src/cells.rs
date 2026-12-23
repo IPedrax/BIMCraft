@@ -6,8 +6,8 @@
 use bimcraft_i18n::msg;
 use egui::text::{CCursor, CCursorRange};
 use egui::{
-    Align, Align2, Event, EventFilter, FontId, Id as UiId, Key, Layout, Modifiers, Pos2, Rect, Response, Role, ScrollArea, Sense, Shape,
-    Stroke, StrokeKind, TextEdit, Ui, UiBuilder, WidgetInfo, pos2, vec2,
+    Align, Align2, CursorIcon, Event, EventFilter, FontId, Id as UiId, Key, Layout, Modifiers, Pos2, Rect, Response, Role, ScrollArea,
+    Sense, Shape, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, WidgetInfo, pos2, vec2,
 };
 
 use crate::lang::{t, tf};
@@ -33,7 +33,7 @@ pub(crate) struct Column {
     /// What its numbers are in, said weakly after its name.
     pub unit: String,
     pub holds: Holds,
-    /// Told, not typed in; such columns come after those that are.
+    /// Told, not typed in, and a link; such columns come after those that are.
     pub told: bool,
     pub width: f32,
 }
@@ -98,6 +98,8 @@ pub(crate) enum Did {
     Heading(HeadingMenu, usize),
     Row(RowMenu, usize),
     DeleteRows(Vec<usize>),
+    /// A cell told, not typed in, clicked as the link it is.
+    Followed(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -283,6 +285,31 @@ impl Cells {
                 self.begin(typed, false);
             } else if pressed(ui, Modifiers::NONE, Key::F2) {
                 self.edit_in_place(grid, row, column);
+            }
+        }
+        // Rows pasted into a cell with nothing typed in it yet go into cells, not into its text.
+        if self.edit.as_ref().is_some_and(|e| e.text.is_empty())
+            && let Some((row, column)) = self.at
+        {
+            let mut pasted = None;
+            ui.input_mut(|i| {
+                i.events.retain(|e| match e {
+                    Event::Paste(s) if pasted.is_none() => {
+                        let cells = untabbed(s);
+                        let several = cells.len() > 1 || cells.first().is_some_and(|c| c.len() > 1);
+                        if several {
+                            pasted = Some(cells);
+                        }
+                        !several
+                    }
+                    _ => true,
+                });
+            });
+            if let Some(cells) = pasted {
+                self.edit = None;
+                self.take_keys = true;
+                did.push(Did::Pasted { row, column, cells });
+                return;
             }
         }
         let caret = self.edit.as_ref().is_some_and(|e| e.caret);
@@ -471,7 +498,7 @@ impl Cells {
                     }
                     painter.hline(at.x_range(), at.bottom(), line);
                     painter.vline(at.right(), at.y_range(), line);
-                    let ink = if column.told { pal().muted } else { pal().text };
+                    let ink = if column.told { pal().accent_ink } else { pal().text };
                     if column.holds == Holds::Tick && refused.is_none() {
                         tick(&painter, at.center(), text == "1");
                     } else {
@@ -481,6 +508,17 @@ impl Cells {
                         painter.rect_stroke(at.shrink(1.0), 0.0, Stroke::new(1.5, pal().error), StrokeKind::Inside);
                     }
                     if column.told {
+                        if !text.is_empty() {
+                            let link = ui.interact(seen, id.with(("told", r)), Sense::CLICK);
+                            link.widget_info(|| WidgetInfo::labeled(Role::Link, true, format!("{}, {}", (grid.text)(r, 0), column.name)));
+                            if link
+                                .on_hover_text(t("Close this window and select them"))
+                                .on_hover_cursor(CursorIcon::PointingHand)
+                                .clicked()
+                            {
+                                did.push(Did::Followed(r));
+                            }
+                        }
                         continue;
                     }
                     let r_ = ui.interact(seen, id.with(("cell", r, c)), Sense::CLICK | Sense::DRAG);

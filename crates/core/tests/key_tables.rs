@@ -267,7 +267,7 @@ mod tests {
             json!({"name": "Use", "columns": [{"name": "SM per Person", "kind": "number"}], "rows": [{"key": "Shop"}]}),
         );
         let r = run(&mut third, "insert", json!({"path": path}));
-        assert!(r["library"].to_string().contains("key table: Use (row"), "{r}");
+        assert!(r["library"].to_string().contains("key table: Use (column Code added; row"), "{r}");
         let t = run(&mut third, "schedule", json!({"category": "room", "name": "R", "fields": ["Use", "SM per Person"]}));
         assert_eq!(t["rows"], json!([["Business", 15.0], ["Business", 15.0]]));
         assert!(third.model.key_tables["Use"].rows.contains_key("Shop"));
@@ -280,6 +280,40 @@ mod tests {
         assert!(r["library"].to_string().contains("row Business kept as it is here"), "{r}");
         let e = fails(&mut fourth, "key_table", json!({"name": "Use", "rows": [{"key": "A"}, {"key": " A "}]}));
         assert!(e.contains("row `A` is given twice"), "{e}");
+    }
+
+    #[test]
+    fn insert_brings_the_columns_a_table_here_lacks() {
+        let (mut s, rooms) = uses();
+        run(
+            &mut s,
+            "key_table",
+            json!({"name": "Use", "columns": [{"name": "Group", "kind": "text"}, {"name": "Notes", "kind": "number"}],
+                "rows": [{"key": "Business", "values": {"Group": "B", "Notes": 1}}]}),
+        );
+        rooms.iter().for_each(|r| pick(&mut s, *r, "Business"));
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("uses.bimc").to_string_lossy().into_owned();
+        run(&mut s, "save", json!({"path": path}));
+        let there = s.model.key_tables["Use"].rows["Business"].values["SM per Person"].clone();
+        let mut other = Session::new();
+        run(
+            &mut other,
+            "key_table",
+            json!({"name": "Use", "columns": [{"name": "SM per Person", "kind": "number"}, {"name": "Notes", "kind": "text"}],
+                "rows": [{"key": "Business", "values": {"SM per Person": there}}]}),
+        );
+        let r = run(&mut other, "insert", json!({"path": path}));
+        let said = r["library"].to_string();
+        assert!(said.contains("Group") && said.contains("added") && !said.contains("kept"), "the values agree: {said}");
+        assert!(said.contains("column Notes left out"), "it holds text here: {said}");
+        let t = run(&mut other, "schedule", json!({"category": "room", "name": "R", "fields": ["Use", "Group", "Notes"]}));
+        assert_eq!(t["rows"][0], json!(["Business", "B", null]));
+        // The same again has nothing to say.
+        let r = run(&mut other, "insert", json!({"path": path}));
+        assert!(!r["library"].to_string().contains("added") && !r["library"].to_string().contains("kept"), "{r}");
+        assert_eq!(bimcraft_core::key_tables::picking(&other.model, "Use", "Business").len(), 4);
+        assert!(bimcraft_core::key_tables::picking(&other.model, "Use", "Nobody").is_empty());
     }
 
     #[test]

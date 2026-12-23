@@ -6387,6 +6387,18 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
     v
 }
 
+/// [`element_json_with`] with its measures unrounded, for who rounds them in the project's units: 555.70 sq ft is told as
+/// 51.63 m², which is 555.74 sq ft.
+pub fn element_exact(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Value {
+    let mut v = element_facts(m, id, rooms);
+    if let Some(o) = v.as_object_mut()
+        && let Some(Value::Object(exact)) = o.remove(EXACT)
+    {
+        o.extend(exact.into_iter().filter(|(_, x)| x.is_number()));
+    }
+    v
+}
+
 /// [`element_json_with`], and its measures unrounded under [`EXACT`]: what a schedule's row is made of.
 pub(crate) fn element_facts(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Value {
     let Some(e) = m.elements.get(id) else { return Value::Null };
