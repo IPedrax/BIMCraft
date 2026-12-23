@@ -1615,9 +1615,14 @@ fn dimension_line(p: &Painter, a: Pos2, b: Pos2, n: Vec2, off: f32) -> Pos2 {
 
 /// A padlock at `at` in `ink`: locked, its body filled and its shackle shut; open, its body hollow and its shackle swung up and
 /// out about the foot it keeps on the body, so it can't be read as locked.
-fn padlock(p: &Painter, at: Pos2, locked: bool, ink: Color32) {
+pub(crate) fn padlock(p: &Painter, at: Pos2, locked: bool, ink: Color32) {
+    padlock_on(p, at, locked, ink, pal().surface);
+}
+
+/// [`padlock`] on `ground`, which fills an open one's body.
+pub(crate) fn padlock_on(p: &Painter, at: Pos2, locked: bool, ink: Color32, ground: Color32) {
     let body = Rect::from_center_size(at + vec2(0.0, 3.0), vec2(10.0, 8.0));
-    p.rect_filled(body, 1.5, if locked { ink } else { pal().surface });
+    p.rect_filled(body, 1.5, if locked { ink } else { ground });
     p.rect_stroke(body, 1.5, Stroke::new(1.5, ink), StrokeKind::Middle);
     let top = body.top();
     let mut shackle: Vec<Pos2> = (0..=8)
@@ -2877,7 +2882,18 @@ impl BimApp {
             if self.framing_member.is_some() {
                 self.selection = vec![id];
             }
-        } else if tabbed && !reference_tabbed && !segment_tabbed && !c.under.is_empty() {
+        } else if tabbed
+            && !reference_tabbed
+            && !segment_tabbed
+            && free
+            && !sketching
+            && !self.canvas.chain_active
+            && let Some(q) = local
+            && self.pattern_tab(&model, key, view.mm(q), f64::from(PICK) / view.scale)
+        {
+            // The pattern of the element selected, picked by the line of it there.
+        } else if tabbed && !reference_tabbed && !segment_tabbed && !self.canvas.under.is_empty() {
+            let c = &mut self.canvas;
             // In Modify, Tab lights a line's tangent chain first, then the line, then the next line's, and so on: the
             // category of each line keeps its chain to itself (a detail line never joins a wall). Elements under a line
             // (a door, a window, a group) stay candidates too, so Tab reaches both the chain and what lies beneath it.
@@ -3357,6 +3373,9 @@ impl BimApp {
             let members: HashSet<Id> = bimcraft_core::groups::members(&model, g).into_iter().filter(|id| !marked.contains(id)).collect();
             paint_hovered(&p, place, &d, &members, self.thin);
         }
+        if let Some(id) = self.picked_pattern() {
+            crate::pattern_pick::paint(&p, place, &d, id, Stroke::new(2.0, canvas_pal().hover), &|q| q);
+        }
         // The rest of Tab's chain, in the hover colour under the line it hangs from; what is selected keeps the accent.
         let chain: HashSet<Id> = chain_members.into_iter().filter(|id| !marked.contains(id) && Some(*id) != painted_hover).collect();
         if !chain.is_empty() {
@@ -3637,6 +3656,7 @@ impl BimApp {
         self.temporary_dimension(ui, &model, &view, rect);
         self.dimension_overlays(ui, &model, &view, rect, key);
         self.locks(ui, &model, &view, rect, key);
+        self.pattern_locks(ui, &model, rect, &|q| pos(rect.min, view.px(q)), &d);
         // A right click on Tab's chain takes it before the menu opens, as a click does.
         if response.secondary_clicked() {
             let chain = self.canvas.chain_members();
@@ -4443,10 +4463,17 @@ impl BimApp {
                 (None, Some((picked, line, _))) => {
                     self.drawing.align_reference = Some(picked);
                     self.drawing.align_lock = None;
+                    self.drawing.pattern_offer = None;
                     self.tool = Tool::Align(Some(line));
                 }
                 (Some(r), Some((draw::Picked::Sketch(i), line, _))) => self.align_sketch(r, i, line),
-                (Some(r), Some((draw::Picked::Element(id), line, true))) => self.align_pattern(m, r, id, line),
+                (Some(r), Some((draw::Picked::Element(id), line, true))) => {
+                    let to = match self.drawing.align_reference {
+                        Some(draw::Picked::Element(to)) => Some(to),
+                        _ => None,
+                    };
+                    self.align_pattern(m, r, to, id, line);
+                }
                 (Some(r), Some((draw::Picked::Element(id), line, false))) => self.align(r, id, line),
                 _ => {}
             },
@@ -5573,6 +5600,9 @@ impl BimApp {
         if self.sketch.is_some() {
             return self.sketch_turn(centre, angle);
         }
+        if self.turn_pattern(centre, angle) {
+            return;
+        }
         let p = json!({"ids": self.selection, "about": point(centre), "angle": angle, "copy": self.rotate_copy});
         let made = self.run("rotate", p);
         self.edited(made, self.rotate_copy);
@@ -5612,27 +5642,23 @@ impl BimApp {
             Some(draw::Picked::Element(r)) => Some(r),
             _ => None,
         };
-        if let Some(made) = self
-            .run("align", json!({"id": id, "reference": [point(reference.0), point(reference.1)], "line": [point(line.0), point(line.1)]}))
-        {
+        let plain = json!({"id": id, "reference": [point(reference.0), point(reference.1)], "line": [point(line.0), point(line.1)]});
+        // With the Options Bar's Lock ticked, locked as it is aligned, where both have a line to lock.
+        let locking = to.filter(|_| self.align_locks).map(|to| {
+            let mut p = plain.clone();
+            (p["lock"], p["to"]) = (json!(true), json!(to));
+            p
+        });
+        let locked = locking.and_then(|p| self.run("align", p));
+        let offered = locked.is_none();
+        if let Some(made) = locked.or_else(|| self.run("align", plain)) {
+            if offered {
+                self.say_unlockable();
+            }
             self.tool = Tool::Align(None);
             self.drawing.align_reference = None;
             let at = |k: usize| made["line"][k].as_array().and_then(|q| Some(P2(q.first()?.as_f64()?, q.get(1)?.as_f64()?)));
-            self.drawing.align_lock = at(0).zip(at(1)).map(|line| draw::AlignLock { id, to, reference, line });
-        }
-    }
-
-    /// Align on a pattern: element `id`'s pattern moved across so its `line` lies on `reference`. The core says where the
-    /// pattern then starts (`Model::align_pattern`); the window only sends that through `modify`.
-    fn align_pattern(&mut self, m: &Model, reference: (P2, P2), id: Id, line: (P2, P2)) {
-        match m.align_pattern(id, reference, line) {
-            Ok(to) => {
-                if self.run("modify", json!({"id": id, "pattern_origin": point(to)})).is_some() {
-                    self.tool = Tool::Align(None);
-                    self.drawing.align_reference = None;
-                }
-            }
-            Err(e) => self.status = Status { text: t(&e).into(), error: true, folders: Vec::new() },
+            self.drawing.align_lock = at(0).zip(at(1)).filter(|_| offered).map(|line| draw::AlignLock { id, to, reference, line });
         }
     }
 
@@ -7056,7 +7082,10 @@ impl BimApp {
         // While sketching, the lines picked are what moves.
         let ghost = |f: &dyn Fn(Pos2) -> Pos2| match &self.sketch {
             Some(sk) => sk.paint_ghost(p, |q| f(sc.screen(q))),
-            None => ghost_of(&moving, f),
+            None => match self.picked_pattern() {
+                Some(id) => crate::pattern_pick::paint(p, sc.place, sc.d, id, thin, f),
+                None => ghost_of(&moving, f),
+            },
         };
         let chain = match &self.tool {
             Tool::PickNewHost => {
@@ -8381,7 +8410,7 @@ mod scan_plan_tests {
 }
 
 /// Element `id` as the window names it: what it is, then its id ("Wall 100002").
-fn named(m: &Model, id: Id) -> String {
+pub(crate) fn named(m: &Model, id: Id) -> String {
     match m.elements.get(id) {
         Some(e) => format!("{} {id}", crate::lang::category(e.category(), false)),
         None => id.to_string(),

@@ -931,12 +931,27 @@ origin, not along the wall (`render::cut_layer` takes `P2(1, 0)` there, as a sec
 one hatch that runs on through their corners whichever way each wall runs; a floor's or a roof's layer in a section still runs along
 its slope. A model pattern is aligned and
 rotated as Revit's: a filled region and a floor hold `pattern_origin` and `pattern_angle` (`fills::strokes_placed`), which
-Move, Rotate and Mirror carry with the element; Align with a pattern line picked second (`render::pattern_line_at`) moves the
-origin so that line lies on the reference, and Properties shows Pattern Angle. `Model::align_pattern(id, reference, line)` is
-that arithmetic (the origin moved across by the gap between the two parallel lines, to the micron; the error says when the
-element has no model pattern, or the lines aren't parallel or have no length), so every front end gets the same answer and
-sets it with `modify`. `pattern_origin` and `pattern_angle` are in the `modify`, `filled_region` and `floor` command docs, and
+Move, Rotate and Mirror carry with the element, and Properties shows Pattern Angle. Align with a pattern line picked second
+(`render::pattern_line_at`) lays that line on the reference, the whole pattern with it: it turns the short way when the two lines
+don't run the same way, then moves across the reference alone, so its joints along it stay where they were
+(`Model::align_pattern`, `fills::lock::onto`, to the micron; the error says when the element has no model pattern or a line has no
+length). `align_pattern` is the command, and `rotate_pattern` turns a pattern about a point. `pattern_origin` and `pattern_angle` are in the `modify`, `filled_region` and `floor` command docs, and
 `elements` shows them for a region and a floor even at their defaults.
+
+**A pattern locked to a line** (`fills/lock.rs`): `pattern_lock` on a filled region, a floor or a toposolid names a line of another
+element as a dimension does, and how the pattern lies on it (degrees from it, mm across it). `lock::keep`, after all a command
+moved, lays each locked pattern again, so paving stays square to a wall that is moved or turned; the wall never follows the
+pattern. The lock holds the angle and the distance across, not the place along: turned away and back, the joints along the line may
+lie elsewhere in their module. A flipped wall's lock goes to the face now where its line was. It reads only the patterns that are locked (`derived::pattern_locked`). A pattern is locked only when asked: `align_pattern`
+with `lock`, the open padlock Align shows after its second pick, or the Options Bar's Lock to the line picked, which is off at first, stays as it was
+left, and locks elements Align lines up too. A lock ends when the pattern alone is moved or turned off its line
+(`lock::by_hand`), when its line's element is deleted, on a copy whose reference wasn't copied with it, or by a click on its shut
+padlock (`modify` with `pattern_lock: null`), which shows while its element is selected or Align is on. The pattern then stays as
+it lies, and the command's reply and the status line say so (`unlocked`). A detail line locks only a region of its own view.
+Not lockable: floors' edges and reference planes, which give dimensions no line in plan either.
+
+With a region, a floor or a toposolid selected alone, Tab over a line of its pattern picks the pattern (`pattern_pick.rs`): all its
+lines light, Rotate turns it, and Delete puts it back level from the project's zero, never deleting the element.
 
 ## A 3D view's background
 

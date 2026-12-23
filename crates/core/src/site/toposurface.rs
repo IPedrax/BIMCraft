@@ -747,6 +747,7 @@ pub fn solid_from(
         interval: t.interval,
         pattern_origin: P2(0.0, 0.0),
         pattern_angle: 0.0,
+        pattern_lock: None,
         name,
         params: BTreeMap::new(),
         host: None,
