@@ -13479,7 +13479,10 @@ impl Model {
                 }
             }
             if nosing <= 0.0 || t.riser_thickness <= 0.0 {
-                return Err(format!("stair type `{n}`: a `nosing_cove` stands under the `nosing`, against the riser; give it both"));
+                let missing = if nosing <= 0.0 { "nosing" } else { "riser_thickness" };
+                return Err(format!(
+                    "stair type `{n}`: a `nosing_cove` stands under the `nosing`, against the riser; give it a `{missing}`"
+                ));
             }
         }
         if t.construction.is_none() && t.waist == 0.0 && t.tread_thickness == 0.0 {

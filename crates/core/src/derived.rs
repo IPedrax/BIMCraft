@@ -754,7 +754,14 @@ pub struct Derived {
     profiles: Arc<Mutex<KeptProfiles>>,
     /// Stairs' meshes ([`crate::stairs::treads::shaped`]) by what they are made of, and how many bytes they are: shared by the
     /// model's copies, so a section drawn again, a snap over a stair and another stair's edit make none again.
-    treads: Arc<Mutex<(HashMap<u64, Arc<Vec<crate::stairs::Solid>>>, usize)>>,
+    treads: Arc<Mutex<KeptTreads>>,
+}
+
+/// Stairs' meshes kept ([`Derived::treads`]) by what they are made of, and how many bytes they are.
+#[derive(Default)]
+struct KeptTreads {
+    solids: HashMap<u64, Arc<Vec<crate::stairs::Solid>>>,
+    bytes: usize,
 }
 
 /// The most bytes of stairs' meshes kept with a model's copies; past that they are let go, all at once.
@@ -1240,18 +1247,18 @@ impl Derived {
     /// (all they are made of), or made by `make` and kept: so another stair's edit makes none of them again.
     pub(crate) fn treads(&self, key: u64, make: impl FnOnce() -> Vec<crate::stairs::Solid>) -> Arc<Vec<crate::stairs::Solid>> {
         if let Ok(kept) = self.treads.lock()
-            && let Some(solids) = kept.0.get(&key)
+            && let Some(solids) = kept.solids.get(&key)
         {
             return Arc::clone(solids);
         }
         let made = Arc::new(make());
         let bytes = made.iter().map(crate::stairs::Solid::bytes).sum::<usize>();
         if let Ok(mut kept) = self.treads.lock() {
-            if kept.1 + bytes > TREADS_BYTES {
-                *kept = Default::default();
+            if kept.bytes + bytes > TREADS_BYTES {
+                *kept = KeptTreads::default();
             }
-            if bytes <= TREADS_BYTES && kept.0.insert(key, Arc::clone(&made)).is_none() {
-                kept.1 += bytes;
+            if bytes <= TREADS_BYTES && kept.solids.insert(key, Arc::clone(&made)).is_none() {
+                kept.bytes += bytes;
             }
         }
         made
