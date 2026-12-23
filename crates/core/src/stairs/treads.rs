@@ -3,6 +3,9 @@
 //!
 //! A tread is its outline in plan at each height of its edge's profile ([`moulded`]), so its corners mitre by themselves.
 
+use std::hash::{Hash, Hasher};
+use std::sync::Arc;
+
 use super::{PartKind, Role, Run, Shape, Solid, trim};
 use crate::geom::{self, P2};
 use crate::model::{Construction, FinishProfile, Model, Stair, StairType, StringerSide};
@@ -390,10 +393,35 @@ pub fn left_out(m: &Model, st: &Stair) -> Option<String> {
     })
 }
 
+#[cfg(test)]
+thread_local! {
+    static BUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many times a stair's meshes have been made on this thread: what a test reads to see they are kept.
+#[cfg(test)]
+pub(crate) fn builds() -> usize {
+    BUILDS.with(|n| n.get())
+}
+
 /// The solids of stair `st`'s flights that are meshes, where its type makes any ([`made`]): each tread (or its cover), the
-/// cove under it and each cut stringer.
-pub fn shaped(m: &Model, st: &Stair) -> Vec<Solid> {
-    let Some(t) = m.types.stair.get(&st.type_name).filter(|t| made(t, st)) else { return Vec::new() };
+/// cove under it and each cut stringer. Kept until what they are made of changes: the stair, its type, the heights of its
+/// storeys or the outline of a profile it names.
+pub fn shaped(m: &Model, st: &Stair) -> Arc<Vec<Solid>> {
+    let Some(t) = m.types.stair.get(&st.type_name).filter(|t| made(t, st)) else { return Arc::default() };
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    // All of the stair and its type, numbers to the last digit.
+    format!("{st:?} {t:?} {:?} {:?}", m.stair_span(st), m.storeys(st)).hash(&mut h);
+    if t.nosing_profile.is_some() || t.cove_profile.is_some() {
+        format!("{:?} {:?}", trim::nosing(m, t), trim::cove(m, t)).hash(&mut h);
+    }
+    m.derived.treads(h.finish(), || build(m, st, t))
+}
+
+/// What [`shaped`] keeps, made.
+fn build(m: &Model, st: &Stair, t: &StairType) -> Vec<Solid> {
+    #[cfg(test)]
+    BUILDS.with(|n| n.set(n.get() + 1));
     let l = super::stair(m, st);
     let floors: Vec<f64> = m.storeys(st).into_iter().map(|s| s.1).collect();
     let fin = t.tread_cover.max(0.0);

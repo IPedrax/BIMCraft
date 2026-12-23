@@ -86,15 +86,11 @@ pub struct Section {
 /// The section profile family type `p` gives a rail, or why it can't give one: the family the project's, a profile
 /// family, the type its, and its lines closing into outlines.
 pub fn profile_section(m: &Model, p: &RailProfile) -> Result<Section, String> {
-    profile_section_seeded(m, p, &Default::default())
+    profile_section_seeded(m, p, None)
 }
 
-/// [`profile_section`], the family's parameters `seeds` names set to what it says.
-pub fn profile_section_seeded(
-    m: &Model,
-    p: &RailProfile,
-    seeds: &std::collections::BTreeMap<String, crate::family::Val>,
-) -> Result<Section, String> {
+/// [`profile_section`], the family's parameter `seed` names set to its value.
+pub fn profile_section_seeded(m: &Model, p: &RailProfile, seed: Option<(&str, f64)>) -> Result<Section, String> {
     let f = m
         .families
         .get(&p.family)
@@ -106,8 +102,11 @@ pub fn profile_section_seeded(
         let names: Vec<&str> = f.types.keys().map(String::as_str).collect();
         return Err(format!("profile `{}` has no type `{}` (there are: {})", p.family, p.type_name, names.join(", ")));
     }
-    let regions = f
-        .profile_regions(&p.type_name, seeds)
+    // Kept until the families change: a railing is made again at every edit near it and every snap over it.
+    let regions = m
+        .derived
+        .profile_seeded(&m.families, &p.family, &p.type_name, seed)
+        .unwrap_or_else(|| Ok(Default::default()))
         .map_err(|e| format!("profile `{}` type `{}` doesn't make an outline: {e}", p.family, p.type_name))?;
     let rings: Vec<&Vec<P2>> = regions.iter().map(|r| &r.outer).filter(|r| r.len() >= 3).collect();
     if rings.is_empty() {
