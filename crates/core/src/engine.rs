@@ -1008,6 +1008,7 @@ impl Session {
                     // gave the outline again, else travelling with their edges.
                     let redrawn = cmd.id == "edit_boundary" || (cmd.id == "modify" && params.get("boundary").is_some());
                     crate::fascia::keep(self, &before, redrawn);
+                    crate::fills::lock::by_hand(self, &before);
                     crate::constraints::keep(self, &before)?;
                     // A room's own floor and ceiling follow its boundary, on the levels the command changed.
                     crate::rooms::follow(self, &before)?;
@@ -1024,6 +1025,8 @@ impl Session {
                             cmd.id
                         );
                     }
+                    // A pattern locked to a line goes where that is now, after all that may move it.
+                    crate::fills::lock::keep(self, &before);
                     // A group moved is placed again from its type; one changed from inside is a conflict.
                     // What it placed has parts and members of types to give ids.
                     if crate::groups::keep(self, &before, first_new)? && !self.model.library_in_step() {
@@ -1100,6 +1103,7 @@ impl Session {
                     })
                     .and_then(|()| crate::cowork::leased(self, &before))
                     .map(|()| crate::paint::say_dropped(crate::curtain::warn_of_lost(v, &lost), dropped))
+                    .map(|v| if cmd.undoable { crate::fills::lock::say_unlocked(v, &self.model, &before) } else { v })
             });
         match result {
             Err(e) => {

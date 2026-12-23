@@ -20,6 +20,7 @@ use crate::ids::Guid;
 use crate::language::Language;
 use crate::sketch::SketchLine;
 
+pub mod lock;
 pub mod make;
 
 /// What a pattern's lengths are measured in: mm on paper (drafting), or mm in the building (model).
@@ -386,6 +387,9 @@ pub struct FilledRegion {
     pub pattern_origin: P2,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub pattern_angle: f64,
+    /// What its patterns are locked to, and follow ([`lock`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern_lock: Option<lock::PatternLock>,
 }
 
 pub fn at_origin(p: &P2) -> bool {
