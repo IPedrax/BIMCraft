@@ -7308,10 +7308,6 @@ impl BimApp {
             if r.clicked() {
                 self.title_block_tool();
             }
-            let tip = msg!("Revisions: the list of what was issued, each with its number, date and description, and its clouds");
-            if big_button(ui, Icon::RevisionCloud, "Revisions", self.revisions.is_some(), tip).clicked() {
-                self.open_revisions();
-            }
             let tip = msg!("Put a view on this sheet: one not on a sheet yet");
             let r = ui.add_enabled_ui(sheet.is_some(), |ui| big_button(ui, Icon::PlaceView, "Place View", false, tip)).inner;
             if let Some(sheet) = sheet {
@@ -7331,6 +7327,10 @@ impl BimApp {
                         }
                     }
                 });
+            }
+            let tip = msg!("Revisions: the list of what was issued, each with its number, date and description, and its clouds");
+            if big_button(ui, Icon::RevisionCloud, "Revisions", self.revisions.is_some(), tip).clicked() {
+                self.open_revisions();
             }
         });
         panel(ui, "Windows", |ui| {

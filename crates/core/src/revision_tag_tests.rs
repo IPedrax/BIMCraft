@@ -102,6 +102,7 @@ fn a_tag_shows_in_a_section_and_on_a_sheet_as_its_cloud_does() {
         assert!(drawn(&s, view, t) >= 3 && drawn(&s, view, c) == 0, "{view}: the tag alone");
         run(&mut s, "revision", json!({"id": r["id"], "show": "none"}));
         assert_eq!(drawn(&s, view, t), 0, "{view}: neither");
+        run(&mut s, "revision", json!({"id": r["id"], "show": "cloud_and_tag"}));
     }
 }
 
@@ -154,7 +155,13 @@ fn a_family_draws_any_kinds_tags_and_reads_its_fields() {
     let given = json!({"family": "Door Bubble", "params": {"Note": "fire"}});
     run(&mut s, "tag_type", json!({"name": "Bubble", "family": given}));
     assert_eq!(said(&s, t), "D7\nfire");
+    // Its parameter, its type and the family itself renamed, the tag type still is drawn by it.
+    run(&mut s, "tag_type", json!({"name": "Bubble", "family": {"family": "Door Bubble", "type": "Standard", "params": {"Note": "fire"}}}));
+    run(&mut s, "family", json!({"name": "Door Bubble", "parameter": {"name": "Note", "rename": "Remark"}}));
+    assert_eq!(said(&s, t), "D7\nfire");
+    run(&mut s, "rename_type", json!({"family": "Door Bubble", "type": "Standard", "name": "Plain"}));
     run(&mut s, "family", json!({"name": "Door Bubble", "rename": "Door Tag 2"}));
+    assert_eq!(said(&s, t), "D7\nfire");
     assert_eq!(s.model.tag_types["Bubble"].family.as_ref().map(|f| f.family.as_str()), Some("Door Tag 2"));
     assert!(s.execute("tag_type", &json!({"name": "Bubble", "family": "Nothing"})).is_err());
     run(&mut s, "tag_type", json!({"name": "Bubble", "family": null}));

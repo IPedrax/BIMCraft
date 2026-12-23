@@ -181,7 +181,7 @@ fn a_table_that_cannot_be_is_refused() {
         let e = refused(&mut s, "family", family(table, "title_block"));
         assert!(e.contains(says), "{key} {v}: {e}");
     }
-    assert!(refused(&mut s, "family", family(good, "generic_annotation")).contains("title block"));
+    assert!(refused(&mut s, "family", family(good, "annotation")).contains("title block"));
 }
 
 #[test]

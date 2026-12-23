@@ -850,12 +850,29 @@ impl Model {
                 _ => false,
             },
             Kind::FamilyType => match (from.split_once(": "), to.split_once(": ")) {
-                (Some((f, old)), Some((g, new))) if f == g => self.families.get_mut(f).is_some_and(|fam| mv(&mut fam.types, old, new)),
+                (Some((f, old)), Some((g, new))) if f == g => {
+                    for h in self.heads_mut().filter(|h| h.family == f && h.type_name.as_deref() == Some(old)) {
+                        h.type_name = Some(new.to_string());
+                    }
+                    self.families.get_mut(f).is_some_and(|fam| mv(&mut fam.types, old, new))
+                }
                 _ => false,
             },
             Kind::GridType => mv(&mut self.grid_types, from, to),
             _ => false,
         }
+    }
+
+    /// The annotation families the project's types of marks are drawn by: section, elevation, level, spot, grid and tag types'.
+    pub(crate) fn heads_mut(&mut self) -> impl Iterator<Item = &mut crate::headings::HeadingFamily> {
+        let sections = self.section_types.values_mut().flat_map(|t| [&mut t.heading.family, &mut t.start_family, &mut t.end_family]);
+        sections
+            .chain(self.elevation_types.values_mut().map(|t| &mut t.heading.family))
+            .chain(self.level_types.values_mut().map(|t| &mut t.heading.family))
+            .chain(self.spot_elevation_types.values_mut().map(|t| &mut t.heading.family))
+            .chain(self.grid_types.values_mut().map(|t| &mut t.heading.family))
+            .chain(self.tag_types.values_mut().map(|t| &mut t.family))
+            .flatten()
     }
 
     /// The entries of `kinds` (see [`PURGE_KINDS`]) nothing names, as one pass of Purge Unused would take them out. Each

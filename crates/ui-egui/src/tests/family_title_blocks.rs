@@ -167,8 +167,12 @@ fn a_revision_table_is_placed_by_its_corner_and_its_properties_say_the_rest() {
     assert_eq!(serde_json::to_value(&table(&h).columns[1].width).unwrap(), 80.0);
     type_into(&mut h, "Description Heading", "REVISION");
     assert_eq!(table(&h).columns[1].heading.as_deref(), Some("REVISION"));
+    h.get_by_label("Issued By").scroll_to_me();
+    h.run();
     press(&mut h, "Issued By");
     assert_eq!(table(&h).columns.len(), 4, "a column more");
+    h.get_all_by_label("Grows").last().unwrap().scroll_to_me();
+    h.run();
     press(&mut h, "Grows");
     press(&mut h, "Down, latest at the bottom");
     assert!(!table(&h).up);
