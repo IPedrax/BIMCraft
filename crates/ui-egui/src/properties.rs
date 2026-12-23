@@ -1557,6 +1557,12 @@ impl crate::textformat::FormatSink for TitleFormatSink<'_> {
         }
     }
 
+    fn arrowhead(&mut self, _label: &str, _head: &mut bimcraft_core::spots::Arrowhead) {}
+
+    fn leaders(&self) -> bool {
+        false
+    }
+
     fn font(&mut self, label: &str, font: &mut String, fonts: &[String], find: &mut String) {
         let l = self.ui.label(t(label));
         let before = font.clone();

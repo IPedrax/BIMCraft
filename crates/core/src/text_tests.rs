@@ -91,6 +91,9 @@ fn a_project_starts_with_text_types_that_are_library_entries_and_text_type_makes
         (json!({"name": "X", "width_factor": 20}), "width factor"),
         (json!({"name": "X", "border_offset": -1}), "border offset"),
         (json!({"name": "X", "border_pen": 17}), "pen"),
+        (json!({"name": "X", "leader_arrowhead": "harpoon"}), "harpoon"),
+        (json!({"name": "X", "arrowhead_size": 51}), "arrowhead size"),
+        (json!({"name": "X", "arrowhead_size": -1}), "arrowhead size"),
         (json!({"name": "X", "like": "Nope"}), "Nope"),
         (json!({"name": "2.5mm", "rename": "3.5mm"}), "already"),
         (json!({"name": "X", "colour": "#ff0000"}), "colour"),
@@ -333,6 +336,83 @@ fn a_notes_leader_is_straight_two_segments_or_an_arc() {
     let len = dx.hypot(dy).max(1e-6);
     let bow = curve.iter().map(|p| ((p.0 - a.0) * dy - (p.1 - a.1) * dx).abs() / len).fold(0.0, f32::max);
     assert!(bow > 1.0, "bowed {bow} px from the chord");
+}
+
+/// Closed shapes, each its corners in pixels.
+type Rings = Vec<Vec<(f32, f32)>>;
+
+/// The fills and closed outlines note `id` draws past its lettering: its leader's arrowhead, each ring in pixels.
+fn heads(s: &Session, id: Id) -> (Rings, Rings) {
+    let (d, _) = leader_line(s, id);
+    let (mut fills, mut outlines) = (Vec::new(), Vec::new());
+    for (p, _) in d.prims.iter().zip(&d.owners).filter(|(_, o)| **o == Some(id)) {
+        match p {
+            render::Prim::Fill { rings, .. } => fills.extend(rings.iter().cloned()),
+            render::Prim::Line { pts, closed: true, .. } => outlines.push(pts.clone()),
+            _ => {}
+        }
+    }
+    (fills, outlines)
+}
+
+/// A note's leader ends with its text type's arrowhead, of the list tags and spot coordinates end theirs with, whichever
+/// way the leader runs; a type that says nothing ends it with the arrow notes always had, and says nothing in the file.
+#[test]
+fn a_notes_leader_ends_with_its_text_types_arrowhead() {
+    for kind in ["straight", "two_segment", "curved"] {
+        let (mut s, n) = with_note("Lintel", "5mm", json!({"leader": [3000.0, 1500.0], "leader_kind": kind}));
+        let written = serde_json::to_value(&s.model.text_types["5mm"]).unwrap();
+        assert!(
+            written.get("leader_arrowhead").is_none() && written.get("arrowhead_size").is_none(),
+            "the usual arrow writes nothing extra"
+        );
+        let (d, _) = leader_line(&s, n);
+        let tip = d.view.px(P2(3000.0, 1500.0));
+        // The arrow notes always had: 2 mm (10 px of a sheet's drawing) long, 0.8 mm either side.
+        let (fills, outlines) = heads(&s, n);
+        let k = d.px(1.0);
+        let usual = fills.last().unwrap().clone();
+        let off = |p: (f32, f32), q: (f32, f32)| (p.0 - q.0).hypot(p.1 - q.1);
+        assert_eq!((usual.len(), usual[0]), (3, tip), "{kind}");
+        assert!((off(usual[1], usual[2]) - 8.0 * k).abs() < 1e-3 * k, "{kind}: {usual:?}");
+        let back = ((usual[1].0 + usual[2].0) / 2.0, (usual[1].1 + usual[2].1) / 2.0);
+        assert!((off(back, tip) - 10.0 * k).abs() < 1e-3 * k, "{kind}: {usual:?}");
+        let (letters, borders) = (fills.len() - 1, outlines.len());
+        for (head, filled, outlined, corners) in [
+            ("filled", 1, 0, 3),
+            ("filled_wide", 1, 0, 3),
+            ("empty", 1, 1, 3),
+            ("dot", 1, 0, 32),
+            ("empty_dot", 1, 1, 32),
+            ("none", 0, 0, 0),
+        ] {
+            run(&mut s, "text_type", json!({"name": "5mm", "leader_arrowhead": head, "arrowhead_size": 4}));
+            let (fills, outlines) = heads(&s, n);
+            assert_eq!((fills.len() - letters, outlines.len() - borders), (filled, outlined), "{kind} {head}");
+            if filled == 1 {
+                let ring = fills.last().unwrap();
+                assert_eq!(ring.len(), corners, "{kind} {head}");
+                // 4 mm long to its back, or a dot 1 mm round the point.
+                let reach = ring.iter().map(|p| off(*p, tip)).fold(0.0, f32::max);
+                let want = match head {
+                    "dot" | "empty_dot" => 5.0,
+                    "filled_wide" => 20.0 * 1.0_f32.hypot(0.4),
+                    _ => 20.0 * 1.0_f32.hypot(0.268),
+                };
+                assert!((reach - want * k).abs() < 0.01 * k, "{kind} {head}: {reach}, not {}", want * k);
+            }
+        }
+        // The type keeps it through a file, and a new type takes it from the one it is like.
+        run(&mut s, "text_type", json!({"name": "5mm", "leader_arrowhead": "dot"}));
+        let (opened, left_out) = Model::read(&s.model.to_json().unwrap()).unwrap();
+        assert!(left_out.is_empty(), "{left_out:?}");
+        assert_eq!(opened.text_types["5mm"], s.model.text_types["5mm"]);
+        let like = run(&mut s, "text_type", json!({"name": "Dots", "like": "5mm"}));
+        assert_eq!((&like["type"]["leader_arrowhead"], &like["type"]["arrowhead_size"]), (&json!("dot"), &json!(4.0)));
+        // No size, no arrowhead.
+        run(&mut s, "text_type", json!({"name": "5mm", "leader_arrowhead": "filled_wide", "arrowhead_size": 0}));
+        assert_eq!(heads(&s, n).0.len(), letters, "{kind}");
+    }
 }
 
 /// #381: a leader's kind is the note's, straight unless told, and left out of the file while it is straight.
