@@ -395,7 +395,7 @@ impl BimApp {
                                             }
                                             ui.add_sized([90.0, 20.0], egui::Label::new(font_text).truncate())
                                                 .on_hover_text(drawn.family());
-                                            ui.add_sized([46.0, 20.0], egui::Label::new(format!("{}", ty.size)).truncate());
+                                            ui.add_sized([46.0, 20.0], egui::Label::new(model.units.paper(ty.size)).truncate());
                                             ui.add_sized([38.0, 20.0], egui::Label::new(count.to_string()).truncate());
                                         });
                                     }
@@ -410,7 +410,7 @@ impl BimApp {
                             ui.add_enabled_ui(!locked, |ui| {
                                 let fonts = text::families();
                                 typeprops::table(ui, "text-types", below, |tb| {
-                                    crate::textformat::text_format_controls(tb, &mut d.draft, &fonts, &mut d.find);
+                                    crate::textformat::text_format_controls(tb, &mut d.draft, &fonts, &mut d.find, model.units);
                                 });
                             });
                             if owned.contains(name) && !locked {

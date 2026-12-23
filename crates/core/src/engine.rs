@@ -926,6 +926,10 @@ impl Session {
                 if self.model.publish_sets_dangle() {
                     self.model_mut().prune_publish_sets();
                 }
+                // A cloud's revision, given as text, is one of the project's list.
+                if cmd.undoable && !REPLACES.contains(&cmd.id) {
+                    crate::revisions::settle(self, &before);
+                }
                 // A symbol-set device's circuit label follows its circuits, whatever changed them (`circuit`, `modify`, `delete`
                 // of a circuit or of the board that takes them): here, after `resolve` gives the circuits' devices as GUIDs, once
                 // for every command, and part of its undo step. Only the circuits the command changed are looked at.
@@ -1032,6 +1036,10 @@ impl Session {
                         self.model_mut().sync_library();
                     }
                 }
+                // What was issued stays as it was issued.
+                if cmd.undoable && !REPLACES.contains(&cmd.id) {
+                    crate::revisions::guard(&before, &self.model)?;
+                }
                 // Paint on a face a family's form no longer has (its line or cutter gone) goes with the edit that took the face
                 // away, in its step: a file never holds a key that names nothing. The reply says what went, as it does a
                 // component's (`paint_dropped`: `{family, at}`, `at` the paint's place in the family, as a file names it).
@@ -1065,6 +1073,8 @@ impl Session {
                 if cmd.undoable {
                     dropped.extend(self.drop_dead_face_paint(&before));
                 }
+                // A tag whose host is of another kind now takes that kind's type.
+                let retyped = if cmd.undoable { crate::tag_types::keep(self, &before) } else { None };
                 // Each component's shared nested instances as the elements they are now (T6b).
                 if let Some(c) = self.model.nested_changes_since(Some(&*before)) {
                     self.model_mut().apply_nested(c);
@@ -1101,7 +1111,7 @@ impl Session {
                         checked
                     })
                     .and_then(|()| crate::cowork::leased(self, &before))
-                    .map(|()| crate::paint::say_dropped(crate::curtain::warn_of_lost(v, &lost), dropped))
+                    .map(|()| crate::paint::say_dropped(crate::curtain::warned(crate::curtain::warn_of_lost(v, &lost), retyped), dropped))
             });
         match result {
             Err(e) => {
@@ -1159,6 +1169,8 @@ impl Session {
                 if self.model.publish_sets_dangle() {
                     self.model_mut().prune_publish_sets();
                 }
+                crate::revisions::settle(self, &before);
+                crate::revisions::guard(&before, &self.model)?;
                 self.model_mut().sync_library();
                 if let Some(c) = self.model.nested_changes_since(Some(&*before)) {
                     self.model_mut().apply_nested(c);

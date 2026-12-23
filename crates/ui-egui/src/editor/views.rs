@@ -126,6 +126,8 @@ pub(crate) enum SymbolKind {
     Dot,
     /// Array's clicks (`groups.rs`): the selection's copies drawn as they would stand.
     Array,
+    /// A title block's revision table, sized for a project in these units.
+    Revisions(bimcraft_core::units::Units),
 }
 
 /// What is drawing: the shape's points clicked so far, and where the last shape made ended and the way it ran there (a
@@ -1190,7 +1192,7 @@ impl FamilyEditor {
         for p in &draw.points {
             painter.circle_filled(screen(*p), 3.0, PICKED);
         }
-        if matches!(draw.kind, SymbolKind::Label | SymbolKind::Text)
+        if matches!(draw.kind, SymbolKind::Label | SymbolKind::Text | SymbolKind::Revisions(_))
             && let Some(p) = hover
         {
             let at = screen(p);
@@ -1228,6 +1230,10 @@ impl FamilyEditor {
                 }
                 SymbolKind::Dot => {
                     self.place_dot(p);
+                    return None;
+                }
+                SymbolKind::Revisions(units) => {
+                    self.place_revision_table(p, units);
                     return None;
                 }
                 SymbolKind::Lines => {

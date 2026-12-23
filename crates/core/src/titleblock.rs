@@ -57,7 +57,11 @@ pub const AUTO: &[(&str, &str)] = &[
     ("DATE", "today's date, as the project's language writes dates"),
     ("SHEET_INDEX", "the sheet's place among the project's sheets, by number, from 1 (two digits)"),
     ("SHEET_COUNT", "how many sheets the project has (two digits)"),
-    ("REVISION", "the latest revision of the revision clouds on the sheet and on the views placed on it"),
+    ("REVISION", "the number of the sheet's latest revision: of the clouds it shows, ticked for it, or it was issued with"),
+    ("REVISION_DATE", "the date of the sheet's latest revision"),
+    ("REVISION_DESCRIPTION", "the description of the sheet's latest revision"),
+    ("REVISION_ISSUED_TO", "whom the sheet's latest revision was issued to"),
+    ("REVISION_ISSUED_BY", "who issued the sheet's latest revision"),
     // The project's information (`project_info`, `crate::project_info::TITLE_KEYS`).
     ("CLIENT", "the project information's client"),
     ("PROJECT_NUMBER", "the project information's number"),
@@ -708,9 +712,14 @@ pub fn check_values(who: &str, values: &BTreeMap<String, String>) -> Result<(), 
 
 /// Today's date, as `language` writes dates: day, month and year, ISO's year, month and day in English and Swedish, dots in Ukrainian.
 pub fn today(language: Language) -> String {
-    let days = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() / 86_400);
-    let (y, m, d) = civil(i64::try_from(days).unwrap_or(0));
+    let (y, m, d) = today_civil();
     date(language, y, m, d)
+}
+
+/// Today's year, month and day.
+pub fn today_civil() -> (i64, u32, u32) {
+    let days = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() / 86_400);
+    civil(i64::try_from(days).unwrap_or(0))
 }
 
 /// Year, month and day as `language` writes them.
@@ -737,36 +746,17 @@ fn civil(days: i64) -> (i64, u32, u32) {
     (y, m, d)
 }
 
-/// The latest of `revisions`: the longest, then the last in order, so `Rev 10` comes after `Rev 9` and `C` after `B`.
-fn latest<'a>(revisions: impl Iterator<Item = &'a str>) -> Option<&'a str> {
-    revisions.filter(|r| !r.trim().is_empty()).max_by(|a, b| a.len().cmp(&b.len()).then_with(|| a.cmp(b)))
-}
-
 /// What every field of sheet `id`'s title block says, by uppercase key: the automatic ones (`scale` is its views' scale),
 /// then each field's default, the project's value of a project field and the sheet's of a
 /// sheet field over it. A sheet's or the project's value of an automatic field (`DATE`, say) is given over the automatic one.
 pub fn values(m: &Model, id: impl Key, scale: &str) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     let Some(sheet) = m.sheet(id) else { return out };
-    let guid = m.guid(id);
     let mut numbers: Vec<&str> =
         m.elements.values().filter_map(|e| if let Element::Sheet(s) = e { Some(s.number.as_str()) } else { None }).collect();
     numbers.sort_by(|a, b| natural(a, b));
     let index = numbers.iter().position(|n| *n == sheet.number).map_or(0, |i| i + 1);
-    // Its views', and its own: the clouds on it and on what it shows.
-    let views: BTreeSet<crate::ids::Guid> = m
-        .on_sheet(id)
-        .into_iter()
-        .filter_map(|v| match m.elements.get(v) {
-            Some(Element::Viewport(vp)) => Some(vp.view),
-            _ => None,
-        })
-        .chain(std::iter::once(guid))
-        .collect();
-    let revision = latest(m.elements.values().filter_map(|e| match e {
-        Element::DetailLine(l) if l.cloud.is_some() && views.contains(&l.view) => l.revision.as_deref(),
-        _ => None,
-    }));
+    let latest = m.revisions_on(id).last().and_then(|i| m.revisions.get(*i));
     for (k, v) in [
         ("PROJECT", m.name.clone()),
         ("SHEET_NAME", sheet.name.clone()),
@@ -776,7 +766,11 @@ pub fn values(m: &Model, id: impl Key, scale: &str) -> BTreeMap<String, String> 
         ("DATE", today(m.language)),
         ("SHEET_INDEX", format!("{index:02}")),
         ("SHEET_COUNT", format!("{:02}", numbers.len())),
-        ("REVISION", revision.unwrap_or_default().to_string()),
+        ("REVISION", latest.and_then(|r| m.revision_number(r.guid, id)).unwrap_or_default()),
+        ("REVISION_DATE", latest.map(|r| r.date.clone()).unwrap_or_default()),
+        ("REVISION_DESCRIPTION", latest.map(|r| r.description.clone()).unwrap_or_default()),
+        ("REVISION_ISSUED_TO", latest.map(|r| r.issued_to.clone()).unwrap_or_default()),
+        ("REVISION_ISSUED_BY", latest.map(|r| r.issued_by.clone()).unwrap_or_default()),
     ] {
         out.insert(k.to_string(), v);
     }
@@ -1173,13 +1167,6 @@ mod tests {
         assert_eq!(date(Language::English, 2026, 11, 7), "2026-11-07");
         assert_eq!(date(Language::German, 2026, 11, 7), "07.11.2026");
         assert_eq!(date(Language::Ukrainian, 2026, 11, 7), "07.11.2026");
-    }
-
-    #[test]
-    fn the_latest_revision_is_the_longest_then_the_last() {
-        assert_eq!(latest(["Rev 2", "Rev 10", "Rev 9"].into_iter()), Some("Rev 10"));
-        assert_eq!(latest(["A", "C", "B", " "].into_iter()), Some("C"));
-        assert_eq!(latest(std::iter::empty()), None);
     }
 
     #[test]

@@ -40,6 +40,7 @@ mod planes;
 pub mod profile;
 pub mod purge;
 pub(crate) mod reload;
+pub mod revision_table;
 pub mod select;
 pub mod sketch;
 pub mod styles;
@@ -1051,6 +1052,9 @@ pub struct Symbol {
     /// A filled area; none for a line, an arc, a text or a dot.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fill: Option<Fill>,
+    /// The revisions of the sheet a title block is on, in a table; none for any other symbol.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revisions: Option<revision_table::RevisionTable>,
     /// The project's line style its line or arc is drawn in; none, `Thin Lines`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<String>,
@@ -2631,6 +2635,9 @@ impl Family {
             if let Some(f) = &mut sym.fill {
                 f.exprs_mut().for_each(&mut expr);
             }
+            if let Some(t) = &mut sym.revisions {
+                t.exprs_mut().for_each(&mut expr);
+            }
             sym.visible.iter_mut().for_each(&mut expr);
         }
         self.room_calculation_point.iter_mut().flatten().for_each(&mut expr);
@@ -3146,6 +3153,7 @@ impl Family {
                 .chain(label)
                 .chain(dot)
                 .chain(y.fill.iter().flat_map(Fill::exprs))
+                .chain(y.revisions.iter().flat_map(revision_table::RevisionTable::exprs))
         });
         if symbol_exprs.into_iter().any(|e| matches!(e, Expr::Formula(f) if long(f))) {
             return Err(format!("a formula of a symbol is longer than {MAX_FORMULA} characters"));
@@ -3605,6 +3613,20 @@ impl Family {
                     }
                     of_mark(&Mark::Fill { rings, pattern: None, origin: P2(0.0, 0.0), x: P2(1.0, 0.0) })
                 }
+                // A title block's revision table: its rules, by their ends and along them.
+                None if let Some(t) = &sym.revisions => {
+                    let mut n = |e: &'a Expr| number(e, values, &mut read).map_err(said);
+                    if let Some(v) = &sym.visible
+                        && n(v)? == 0.0
+                    {
+                        continue;
+                    }
+                    let rule = |m: annotation::PaperMark| match m {
+                        annotation::PaperMark::Line { pts, .. } => of_mark(&Mark::Line(pts)),
+                        _ => Vec::new(),
+                    };
+                    t.marks(self, values, None, &mut n)?.into_iter().flat_map(rule).collect()
+                }
                 None => continue,
             };
             if let Some(motions) = copies.get(&sym.guid) {
@@ -3634,14 +3656,15 @@ impl Family {
             + usize::from(sym.arc.is_some())
             + usize::from(sym.text.is_some())
             + usize::from(sym.dot.is_some())
-            + usize::from(sym.fill.is_some());
+            + usize::from(sym.fill.is_some())
+            + usize::from(sym.revisions.is_some());
         if ways != 1 || sym.line.len() > MAX_PROFILE {
             return Err(said(format!(
                 "it takes a `line` of up to {MAX_PROFILE} points, an `arc`, a `text`, a `dot` or a `fill`, one of them"
             )));
         }
-        // An annotation family's fill is `annotation::marks`' to draw, as its filled region type says.
-        if sym.fill.is_some() && self.is_paper() {
+        // An annotation family's fill is `annotation::marks`' to draw, as its filled region type says; and a title block's table.
+        if (sym.fill.is_some() || sym.revisions.is_some()) && self.is_paper() {
             return Ok(None);
         }
         if let Some(f) = &sym.fill

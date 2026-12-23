@@ -80,6 +80,25 @@ impl Units {
         }
     }
 
+    /// A size on paper (lettering's, a gap's) as it is typed and read back by [`Units::parse_paper`]: inches to the 64th in a
+    /// project in feet or inches, three decimals of one where it is no such fraction, else millimetres.
+    pub fn paper(self, mm: f64) -> String {
+        if !self.imperial() {
+            return format!("{} mm", (mm * 100.0).round() / 100.0 + 0.0);
+        }
+        let sixty_fourth = 25.4 / 64.0;
+        if ((mm / sixty_fourth).round() * sixty_fourth - mm).abs() < 0.01 {
+            Units::Inches.fractional(mm, 6)
+        } else {
+            format!("{:.3}\"", mm / 25.4)
+        }
+    }
+
+    /// A size on paper as typed, mm: a bare number inches in a project in feet or inches (`3/32`), else millimetres.
+    pub fn parse_paper(self, text: &str) -> Option<f64> {
+        if self.imperial() { Units::Inches.parse(text) } else { Units::Millimetres.parse(text) }
+    }
+
     /// A length in inches or feet and inches rounded to `1/2^exp` of an inch: 0 whole inches, 4 sixteenths, and so on.
     fn fractional(self, mm: f64, exp: u8) -> String {
         let denom = 1u64 << exp.min(10);
@@ -987,6 +1006,17 @@ fn inches(s: &str) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_size_on_paper_is_said_and_read_in_inches_or_millimetres() {
+        for (mm, said) in [(2.38125, "3/32\""), (3.175, "1/8\""), (38.1, "1 1/2\""), (2.4, "0.094\"")] {
+            assert_eq!(Units::FeetInches.paper(mm), said);
+            let read = Units::Feet.parse_paper(said).unwrap();
+            assert!((read - mm).abs() < 0.02, "{said} is {read}");
+        }
+        assert_eq!(Units::Feet.parse_paper("3/32"), Some(2.381));
+        assert_eq!((Units::Metres.paper(2.5).as_str(), Units::Metres.parse_paper("2.5 mm")), ("2.5 mm", Some(2.5)));
+    }
 
     #[test]
     fn scales_are_named_and_read_as_the_units_draw_them() {

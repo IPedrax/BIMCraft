@@ -177,14 +177,15 @@ fn view_of(m: &Model, e: &Element) -> Option<Guid> {
     match e {
         Element::Dimension3D(d) => Some(d.view),
         Element::CadImport(ci) => ci.view,
-        Element::Tag(t) => t.view.or_else(|| m.level_of(e)),
         _ => m.annotation_plan(e),
     }
 }
 
 /// Where a view-specific element may be pasted: the frames it has a meaning in.
-fn fits(e: &Element, to: &Frame) -> bool {
+fn fits(m: &Model, e: &Element, to: &Frame) -> bool {
     match e {
+        // Wherever its cloud goes.
+        Element::Tag(t) if m.cloud(t.host).is_some() => !matches!(to, Frame::ThreeD),
         // A plan's: measured, named or drawn over a plan.
         Element::Dimension(_) | Element::Tag(_) | Element::CadImport(_) | Element::NorthArrow(_) => matches!(to, Frame::Plan { .. }),
         Element::Dimension3D(_) => matches!(to, Frame::ThreeD),
@@ -452,7 +453,7 @@ impl Clip {
         let e = self.model.elements.get(id)?;
         match sort(e).ok()? {
             Sort::Model => (!matches!(to, Frame::Sheet)).then_some(P2(0.0, 0.0)),
-            Sort::Annotation => fits(e, to).then(|| self.frame_of(e).map_or(P2(0.0, 0.0), |f| f.to(to))),
+            Sort::Annotation => fits(&self.model, e, to).then(|| self.frame_of(e).map_or(P2(0.0, 0.0), |f| f.to(to))),
         }
     }
 
@@ -730,7 +731,7 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
                     leave(id, e, "it is drawn in a view: paste it into one (`view`, or `mode` views)".into());
                     continue;
                 };
-                if !fits(e, frame) {
+                if !fits(from, e, frame) {
                     leave(id, e, format!("can't be pasted into {}", frame.name()));
                     continue;
                 }
