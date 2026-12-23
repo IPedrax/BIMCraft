@@ -2768,7 +2768,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 w.define(ent, RUN, &props, (RUN_PROPERTIES, RUN_DEFINES), id);
             }
             // A component: its category's element, named by its family and type as Revit names them,
-            // each form an exact solid or a closed face set styled in its material's colour.
+            // each form an exact solid, a closed B-rep beside one, or a closed face set, styled in its material's colour.
             Element::Component(cp) => {
                 let (Some(&(_, storey)), Some(f)) = (storeys.get(&cp.level), m.families.get(&cp.family)) else { continue };
                 // Each piece with its exact solids, where its forms have them and the schema takes them.

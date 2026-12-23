@@ -142,6 +142,7 @@ Follow-ups, each its own change:
 
 - **Cut patterns.** No family form fills its section with its material's cut pattern yet (sections fill a cut component's
   solids plain). A code form's solids are closed and of one material each, so when that lands they take it as the others do.
-- **IFC.** A form is written as an `IfcTriangulatedFaceSet` that says it is closed; a code form's surfaces are open, and should
-  say so (`Closed .F.`).
+- **IFC.** A form is written as an `IfcTriangulatedFaceSet` that says it is closed (or, closed and beside exact solids, as an
+  `IfcFacetedBrep`: [IFC exchange](ifc-exchange.md#family-forms-from-their-recipe)); a code form's surfaces are open, and
+  should say so (`Closed .F.`).
 - **The editor.** No completion, folding or search in the code window yet.

@@ -1470,7 +1470,8 @@ inside times tan of half the turn) are longer than it, or the path turns back, i
 A Swept Blend's rings are interpolated along the path's length. Every solid is closed and turned out by its signed volume
 (no volume refused), capped where the path is open. On a level host a sweep's plan outline is the band it covers
 (`Piece::holes` carries the hole of one round a closed path, which `render::component` draws), else the hull of its
-triangles, as for any form not flat on a level plane. IFC writes the triangles as every form's (a closed face set).
+triangles, as for any form not flat on a level plane. IFC writes its triangles: as a closed face set, or in IFC4 and IFC4.3
+as a closed B-rep where it stands beside exact solids ([IFC exchange](ifc-exchange.md#family-forms-from-their-recipe)).
 
 Constraints (F7) reach a Blend's base and top and a sweep's path: they are `Form::plane_lines`, the sketch then the top,
 whose vertices join within one group only (a base corner and a top corner over each other stay two); a Blend's First and
