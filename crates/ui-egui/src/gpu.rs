@@ -3480,12 +3480,18 @@ mod tests {
         let mut s = sample();
         // One of its own, across the house with a far clip; and the sample's section and elevations.
         s.execute("section", &serde_json::json!({"start": [4000, -1500], "end": [6000, 8500], "depth": 3000})).unwrap();
+        // Every material shows a pattern, which the card's picture must find on the same faces.
+        let lines = serde_json::json!([{"angle": 0, "spacing": 150}, {"angle": 90, "spacing": 300}]);
+        s.execute("fill_pattern", &serde_json::json!({"name": "Courses", "target": "model", "lines": lines})).unwrap();
+        for name in s.model.materials.keys().cloned().collect::<Vec<_>>() {
+            s.execute("material", &serde_json::json!({"name": name, "surface": "Courses"})).unwrap();
+        }
         let m = Arc::clone(&s.model);
         let views: Vec<Id> = m.elements.iter().map(|(id, _)| *id).filter(|id| m.section_geometry(*id).is_some()).collect();
         assert!(views.len() >= 6, "the sample's four elevations and its section, and the one made here");
         let work = render::SectionWork::new(&m);
         let wall = *m.elements.iter().find(|(_, e)| e.category() == "wall").unwrap().0;
-        let mut compared = 0;
+        let (mut compared, mut patterned) = (0, 0.0);
         for id in views {
             let card = render::section_card_cancellable(&m, &work, id, &|| false).unwrap();
             let fit = render::section_fit(&m, id, 480, 320);
@@ -3511,6 +3517,42 @@ mod tests {
                 };
                 let other = (0..n).filter(|&k| picked(&image, k) != picked(&cpu, k)).count();
                 assert!(other * 100 <= n, "{id}: {other} pixels of {n} pick otherwise");
+                // The surface patterns over it, by how long their lines are where they show: an end behind something is to a
+                // pixel, and inside what the line cuts, which its fill covers, the two may see different backs.
+                let inked = |i: &bimcraft_core::view3d::Image| -> f64 {
+                    use bimcraft_core::geom::{P2, contains, dist_to_segment};
+                    let d = render::section_over(&m, id, view, i);
+                    let at = |p: &(f32, f32)| P2(f64::from(p.0), f64::from(p.1));
+                    let cut: Vec<Vec<P2>> = d
+                        .prims
+                        .iter()
+                        .zip(&d.parts)
+                        .filter_map(|(p, part)| match p {
+                            render::Prim::Fill { rings, .. } if *part == render::Part::Cut => Some(rings),
+                            _ => None,
+                        })
+                        .flatten()
+                        .map(|r| r.iter().map(at).collect())
+                        .collect();
+                    let covered = |q: P2| {
+                        cut.iter().any(|r| {
+                            contains(r, q) || r.iter().zip(r.iter().cycle().skip(1)).any(|(a, b)| dist_to_segment(q, *a, *b) < 1.5)
+                        })
+                    };
+                    let mut shown = 0.0;
+                    for (p, _) in d.prims.iter().zip(&d.parts).filter(|(_, part)| **part == render::Part::Pattern) {
+                        let render::Prim::Line { pts, .. } = p else { continue };
+                        for (a, b) in pts.iter().zip(pts.iter().skip(1)).map(|(a, b)| (at(a), at(b))) {
+                            let n = a.dist(b).ceil().max(1.0);
+                            let clear = (0..n as usize).filter(|k| !covered(a + (b - a) * ((*k as f64 + 0.5) / n))).count();
+                            shown += a.dist(b) * clear as f64 / n;
+                        }
+                    }
+                    shown
+                };
+                let (ours, theirs) = (inked(&image), inked(&cpu));
+                assert!((ours - theirs).abs() <= 0.02 * theirs + 50.0, "{id}: {ours} px of pattern lines, the processor's {theirs}");
+                patterned += theirs;
                 // Tinted as the processor's picture is.
                 let mut tinted = cpu.clone();
                 let tints = [(wall, Rgb(255, 160, 0))];
@@ -3521,6 +3563,7 @@ mod tests {
             }
         }
         assert!(compared >= 18);
+        assert!(patterned > 10_000.0, "{patterned} px of pattern lines");
     }
 
     /// The time a section's and an elevation's picture takes on the card and on the processor, of the project at

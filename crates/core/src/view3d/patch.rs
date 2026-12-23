@@ -7,8 +7,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, OnceLock};
 
 use super::tris;
-use super::{Faces, MadeAgain, P2, PlaneTable, Scene, Span, bounds, corner_normals, made_again, plane_number, rules_of, skins_for};
-use crate::model::{Element, Id, Model};
+use super::{Faces, MadeAgain, PlaneTable, Scene, Span, bounds, corner_normals, made_again, plane_number, rules_of, skins_for};
+use crate::model::{Id, Model};
 
 /// What an edit changed of a scene.
 pub struct Patch {
@@ -78,15 +78,8 @@ impl Scene {
             let end = tris.len();
             spans.push(Span { id, at: start..end, bounds: box_ });
         }
-        let frame = |origin: P2, angle: f64| [origin.0, origin.1, angle];
-        let frames: BTreeMap<Id, [f64; 3]> = gone
-            .iter()
-            .filter_map(|&id| match after.elements.get(id) {
-                Some(Element::Floor(f)) => Some((id, frame(f.pattern_origin, f.pattern_angle))),
-                Some(Element::Toposolid(t)) => Some((id, frame(t.pattern_origin, t.pattern_angle))),
-                _ => None,
-            })
-            .collect();
+        let frames: BTreeMap<Id, [f64; 3]> =
+            gone.iter().filter_map(|&id| Some((id, super::pattern_frame(after, after.elements.get(id)?)?))).collect();
         // The model lines (FE-15) of what it made again, in id order as the scene brought up to date has them.
         let mut strokes = Vec::new();
         if after.families.values().any(|f| !f.model_lines.is_empty()) {
