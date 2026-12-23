@@ -1815,6 +1815,27 @@ fn origin_dimension(p: &Painter, m: &Model, v: &View, o: &bimcraft_core::model::
     tag(p, text_at, Align2::CENTER_CENTER, m.length(along.abs()));
 }
 
+fn placed_origin_dimension(p: &Painter, m: &Model, v: &View, e: &Element, base: P2, at: P2) {
+    let outline = match e {
+        Element::Column(_) => m.column_outline(e),
+        Element::Component(c) => m.component_pieces(c).into_iter().flat_map(|piece| piece.outline).collect(),
+        _ => return,
+    };
+    let origin = p.clip_rect().min;
+    let screen = |q: P2| pos(origin, v.px(q));
+    let (a, b) = (screen(base), screen(at));
+    let chord = b - a;
+    if chord.length() < 2.0 {
+        return;
+    }
+    let n = chord.rot90().normalized();
+    let mid = a + chord / 2.0;
+    let n = if (mid + n - p.clip_rect().center()).length() < (mid - n - p.clip_rect().center()).length() { -n } else { n };
+    let reach = outline.iter().map(|q| q.dist(at)).fold(0.0, f64::max);
+    let text_at = dimension_line(p, a, b, n, (reach * v.scale) as f32 + 18.0);
+    tag(p, text_at, Align2::CENTER_CENTER, m.length(base.dist(at)));
+}
+
 /// An opening's temporary dimensions, drawn on `p` beside its host wall: from the face of the wall meeting its wall
 /// before it (or the wall's start) to the middle of the opening, and from there to the next face (or the wall's end)
 /// (`Model::opening_span`), each as where its number goes, its text, and its length in mm. None on a curved wall, and for
@@ -2274,6 +2295,16 @@ pub(crate) fn click_modifiers(ui: &Ui) -> Modifiers {
     })
 }
 
+fn outline_anchor(outline: &[P2], at: P2, angle: f64, anchor: Anchor) -> Option<P2> {
+    if anchor == Anchor::Centre {
+        return Some(at);
+    }
+    let u = bimcraft_core::model::heading(angle);
+    let (lo, hi) = outline.iter().map(|q| (*q - at).dot(u)).fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), s| (a.min(s), b.max(s)));
+    let along = if anchor == Anchor::Start { lo } else { hi };
+    along.is_finite().then_some(at + u * along)
+}
+
 impl BimApp {
     /// Whether the tool in hand places an element whose start, centre or end the right-click menu may choose.
     pub(crate) fn anchors(&self) -> bool {
@@ -2372,10 +2403,7 @@ impl BimApp {
             Element::Component(c) => (m.component_pieces(c).into_iter().flat_map(|piece| piece.outline).collect(), c.angle),
             _ => return pt,
         };
-        let u = bimcraft_core::model::heading(angle);
-        let (lo, hi) = outline.iter().map(|q| (*q - pt).dot(u)).fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), s| (a.min(s), b.max(s)));
-        let s = if self.place_anchor == Anchor::Start { lo } else { hi };
-        if s.is_finite() { micron(pt - u * s) } else { pt }
+        outline_anchor(&outline, pt, angle, self.place_anchor).map_or(pt, |anchor| micron(pt - (anchor - pt)))
     }
 
     /// The tool's next point placed at `pt`, as a click there would place it: a typed point from the local origin.
@@ -2452,17 +2480,26 @@ impl BimApp {
 
     /// The point of opening `e` the menu chose, on its wall's line: its jamb toward the wall's start, its middle, or the
     /// other jamb. None on a curved wall.
-    fn anchor_point(&self, m: &Model, e: &Element) -> Option<P2> {
-        let (Element::Door(o) | Element::Window(o)) = e else { return None };
-        let w = m.wall(o.host).filter(|w| w.arc == 0.0)?;
-        let half = m.opening_dims(e).ok()?.width / 2.0;
-        let u = (w.end - w.start).unit();
-        let c = Axis::of(w).at(o.offset, 0.0);
-        Some(match self.place_anchor {
-            Anchor::Start => c - u * half,
-            Anchor::Centre => c,
-            Anchor::End => c + u * half,
-        })
+    pub(crate) fn anchor_point(&self, m: &Model, e: &Element) -> Option<P2> {
+        match e {
+            Element::Door(o) | Element::Window(o) => {
+                let w = m.wall(o.host).filter(|w| w.arc == 0.0)?;
+                let half = m.opening_dims(e).ok()?.width / 2.0;
+                let u = (w.end - w.start).unit();
+                let c = Axis::of(w).at(o.offset, 0.0);
+                Some(match self.place_anchor {
+                    Anchor::Start => c - u * half,
+                    Anchor::Centre => c,
+                    Anchor::End => c + u * half,
+                })
+            }
+            Element::Column(c) => outline_anchor(&m.column_outline(e), c.at, c.angle, self.place_anchor),
+            Element::Component(c) => {
+                let outline: Vec<P2> = m.component_pieces(c).into_iter().flat_map(|piece| piece.outline).collect();
+                outline_anchor(&outline, c.at, c.angle, self.place_anchor)
+            }
+            _ => None,
+        }
     }
 
     /// Where the next point goes from the local origin: the offset typed, else the pointer along the ticked axes. None
@@ -8281,6 +8318,11 @@ impl BimApp {
                     && let Some(e) = self.placed_sketch(m, level, self.anchored(m, level, self.origin_point_or(v.mm(q), at)))
                 {
                     sketched(&e);
+                    if let Some(FromSnap::Origin { base, .. }) = &self.from_snap
+                        && let Some(at) = self.anchor_point(m, &e)
+                    {
+                        placed_origin_dimension(p, m, v, &e, *base, at);
+                    }
                     for (_, at, text, _) in standing_dimensions(p, m, v, &e) {
                         tag(p, at, Align2::CENTER_CENTER, text);
                     }
@@ -8320,6 +8362,11 @@ impl BimApp {
                 let at = self.found(sc, q, &[], false);
                 let Some(e) = self.placed_sketch(m, level, self.anchored(m, level, self.origin_point_or(v.mm(q), at))) else { return };
                 sketched(&e);
+                if let Some(FromSnap::Origin { base, .. }) = &self.from_snap
+                    && let Some(at) = self.anchor_point(m, &e)
+                {
+                    placed_origin_dimension(p, m, v, &e, *base, at);
+                }
                 for (_, at, text, _) in standing_dimensions(p, m, v, &e) {
                     tag(p, at, Align2::CENTER_CENTER, text);
                 }
