@@ -345,3 +345,17 @@ tag {"category": "room", "type": "Room Name, Number and Area"}
         save(&mut h, "long-name");
     }
 }
+
+#[test]
+fn a_part_s_buttons_keep_clear_of_its_new_line_after() {
+    let mut h = app(WALL);
+    h.set_size(vec2(1280., 800.));
+    h.state_mut().selection = vec![ids(&h, "tag")[0]];
+    h.run();
+    press(&mut h, "Edit Type");
+    press(&mut h, "Add Parameter");
+    h.run();
+    let words = h.get_by_label("New line after 2").rect();
+    let button = h.get_by_label("Move Up 2").rect();
+    assert!(words.right() <= button.left(), "{words:?} runs under {button:?}");
+}
