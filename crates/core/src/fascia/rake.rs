@@ -251,8 +251,8 @@ pub(crate) fn lands(e: &Element) -> bool {
 }
 
 /// The roof a horizontal cut of a board of roof `r` lands on, at its corner `p`, the way up the gable in plan being `w`: another
-/// roof that lies under the board's foot, its top there within `depth` of the corner's height, as the low roof across a
-/// pediment does. Its id, and that top's height at the corner.
+/// roof that lies under the board's foot, its top there at the corner's height or up to `depth` over it, as the low roof across a
+/// pediment does. Not one lower: the board would run on past the corner to reach it. Its id, and that top's height at the corner.
 fn landing(m: &Model, r: &Roof, p: P3, w: P2, depth: f64) -> Option<(Id, f64)> {
     /// How far a corner drawn on the low roof's own edge may miss it, mm.
     const NEAR: f64 = 1.0;
@@ -270,7 +270,7 @@ fn landing(m: &Model, r: &Roof, p: P3, w: P2, depth: f64) -> Option<(Id, f64)> {
                     || crate::geom::ring_edges(&ring).any(|(a, b)| crate::geom::dist_to_segment(q, a, b) <= NEAR)
             };
             let z = top.at(at);
-            if over(at) && over(foot) && (z - p[2]).abs() <= depth && best.is_none_or(|(_, b)| z > b) {
+            if over(at) && over(foot) && z >= p[2] - TOL && z <= p[2] + depth && best.is_none_or(|(_, b)| z > b) {
                 best = Some((id, z));
             }
         }

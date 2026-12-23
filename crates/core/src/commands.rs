@@ -30721,11 +30721,14 @@ fn fascia_returns(c: &str, m: &Model, id: Id, p: &Value, f: &crate::fascia::Fasc
 
 /// What a fascia's command answers: its edges and length, and a note where its horizontal cut or a level piece can't be made.
 fn fascia_reply(m: &Model, id: Id, n: usize, edges: &[usize]) -> Value {
-    let mut out = json!({"roof": id, "fascia": n, "edges": edges, "length": crate::fascia::length(m, id, n)});
+    let mut out = json!({"roof": id, "fascia": n, "edges": edges, "length": crate::fascia::length(m, id, n) + 0.0});
     let (mut notes, on) = crate::fascia::rake::told(m, id, n);
     let short = crate::fascia::left_out(m, id, n);
     if short > 0 {
         notes.push(format!("{short} of its level pieces along a gable too short for the profile's joints: left out"));
+    }
+    if let Some(l) = crate::fascia::level::held(m, id, n) {
+        notes.push(format!("a level return is held to {l:.0} mm, its edge and 3000 past it"));
     }
     if !notes.is_empty() {
         out["note"] = json!(notes.join("; "));
