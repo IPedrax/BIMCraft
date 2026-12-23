@@ -4003,7 +4003,7 @@ msgstr "Укажите положение камеры и цель для соз
 #: crates/ui-egui/src/halftone.rs:66
 #: crates/ui-egui/src/inquiry.rs:151
 #: crates/ui-egui/src/key_tables.rs:830
-#: crates/ui-egui/src/keynote_tool.rs:299
+#: crates/ui-egui/src/keynote_tool.rs:305
 #: crates/ui-egui/src/linestyles.rs:358
 #: crates/ui-egui/src/lineweights.rs:160
 #: crates/ui-egui/src/lineweights.rs:164
@@ -4491,7 +4491,7 @@ msgid "Change Folder…"
 msgstr "Изменить папку…"
 
 #: crates/core/src/commands.rs:2708
-#: crates/ui-egui/src/keynote_tool.rs:257
+#: crates/ui-egui/src/keynote_tool.rs:263
 msgid "Change Keynote"
 msgstr ""
 
@@ -8301,7 +8301,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr "Недопустимая плотность «{}». Введите значение в кг/м³"
 
-#: crates/core/src/commands.rs:24093
+#: crates/core/src/commands.rs:24096
 msgid "Dependent"
 msgstr "Зависимый"
 
@@ -8407,7 +8407,7 @@ msgstr "Отсоединить верх/основание"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr "Отсоединить верх и основание стен и колонн, чтобы задавать их независимо"
 
-#: crates/core/src/commands.rs:23886
+#: crates/core/src/commands.rs:23889
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -14032,6 +14032,10 @@ msgstr "Отдельно стоящий фундамент (FI): укажите 
 msgid "Isometric"
 msgstr ""
 
+#: crates/ui-egui/src/keynote_tool.rs:297
+msgid "It becomes a note on this spot and no longer follows the element. The others are unchanged."
+msgstr ""
+
 #: crates/ui-egui/src/editor/modify.rs:1802
 msgid "It can't be offset by so much: an arc or a circle would close up."
 msgstr "Смещение слишком велико. Радиус дуги или окружности станет неположительным."
@@ -14409,7 +14413,7 @@ msgid "Keyboard shortcuts applied."
 msgstr "Сочетания клавиш применены."
 
 #: crates/core/src/tag_types.rs:1132
-#: crates/ui-egui/src/keynote_tool.rs:257
+#: crates/ui-egui/src/keynote_tool.rs:263
 #: crates/ui-egui/src/lib.rs:3120
 #: crates/ui-egui/src/lib.rs:7158
 msgid "Keynote"
@@ -18181,9 +18185,9 @@ msgid "Note Block: click a sheet to write a numbered list of notes"
 msgstr "Щёлкните на листе для создания нумерованного списка примечаний"
 
 #: crates/ui-egui/src/electrical.rs:440
-#: crates/ui-egui/src/keynote_tool.rs:231
-#: crates/ui-egui/src/keynote_tool.rs:236
-#: crates/ui-egui/src/keynote_tool.rs:279
+#: crates/ui-egui/src/keynote_tool.rs:237
+#: crates/ui-egui/src/keynote_tool.rs:242
+#: crates/ui-egui/src/keynote_tool.rs:285
 #: crates/ui-rune/src/messages.rs:260
 msgid "Note:"
 msgstr "Примечание:"
@@ -18379,12 +18383,12 @@ msgstr "Нумеровать ступени на плане снизу ввер�
 msgid "Number of Poles"
 msgstr "Число полюсов"
 
-#: crates/ui-egui/src/keynote_tool.rs:229
+#: crates/ui-egui/src/keynote_tool.rs:235
 msgid "Number the element, not the layer under the pointer. Tab switches between them."
 msgstr ""
 
-#: crates/ui-egui/src/keynote_tool.rs:269
-#: crates/ui-egui/src/keynote_tool.rs:270
+#: crates/ui-egui/src/keynote_tool.rs:275
+#: crates/ui-egui/src/keynote_tool.rs:276
 #: crates/ui-egui/src/lib.rs:8798
 msgid "Number:"
 msgstr "Номер:"
@@ -18452,8 +18456,8 @@ msgstr "Числом"
 #: crates/ui-egui/src/halftone.rs:67
 #: crates/ui-egui/src/inquiry.rs:152
 #: crates/ui-egui/src/key_tables.rs:839
-#: crates/ui-egui/src/keynote_tool.rs:301
-#: crates/ui-egui/src/keynote_tool.rs:302
+#: crates/ui-egui/src/keynote_tool.rs:307
+#: crates/ui-egui/src/keynote_tool.rs:308
 #: crates/ui-egui/src/linestyles.rs:359
 #: crates/ui-egui/src/lineweights.rs:165
 #: crates/ui-egui/src/links.rs:113
@@ -18854,7 +18858,7 @@ msgstr "Показаны только первые строки."
 msgid "Only the selected elements"
 msgstr "Только выбранные элементы"
 
-#: crates/ui-egui/src/keynote_tool.rs:290
+#: crates/ui-egui/src/keynote_tool.rs:296
 msgid "Only this keynote"
 msgstr ""
 
@@ -19194,10 +19198,6 @@ msgstr "Прочее"
 #: crates/ui-egui/src/ribbon.rs:226
 msgid "Other Tabs"
 msgstr "Другие вкладки"
-
-#: crates/ui-egui/src/keynote_tool.rs:291
-msgid "Other keynotes on it are unchanged."
-msgstr ""
 
 #: crates/ui-egui/src/standards.rs:625
 msgid "Other level types stay with the project and are not edited here."
@@ -28598,7 +28598,7 @@ msgstr "Новая версия вступит в силу после перез
 msgid "The next parameter starts a new line."
 msgstr ""
 
-#: crates/core/src/keynotes.rs:65
+#: crates/core/src/keynotes.rs:98
 msgid "The number of the note in the project's keynotes that says what this is"
 msgstr ""
 
@@ -29657,7 +29657,7 @@ msgstr "Марш слишком высокий. Добавьте площадк�
 msgid "This format has no settings."
 msgstr "У этого формата нет настроек."
 
-#: crates/ui-egui/src/keynote_tool.rs:265
+#: crates/ui-egui/src/keynote_tool.rs:271
 msgid "This has no type or material to keep a number."
 msgstr ""
 
@@ -31059,7 +31059,7 @@ msgstr "Разблокировать"
 msgid "Unlock alignment"
 msgstr "Снять фиксацию выравнивания"
 
-#: crates/core/src/commands.rs:24471
+#: crates/core/src/commands.rs:24474
 msgid "Unnamed"
 msgstr "Без имени"
 
@@ -32076,7 +32076,7 @@ msgstr "Запад"
 msgid "What High Contrast Point Clouds, on the view control bar, draws a view's scans in"
 msgstr "Цвет сканов при включении высокой контрастности облаков точек на панели управления видом"
 
-#: crates/ui-egui/src/keynote_tool.rs:233
+#: crates/ui-egui/src/keynote_tool.rs:239
 msgid "What Is Under the Pointer"
 msgstr ""
 
@@ -32341,7 +32341,7 @@ msgstr ""
 msgid "Whoever has a key of their own always uses it. Off, one who has none uses a key a guest lends"
 msgstr "При наличии собственного ключа участник всегда использует его. Если отключить эту возможность, участник без ключа может использовать ключ другого гостя"
 
-#: crates/ui-egui/src/keynote_tool.rs:228
+#: crates/ui-egui/src/keynote_tool.rs:234
 msgid "Whole Element"
 msgstr ""
 
@@ -35703,6 +35703,10 @@ msgstr "Сочетание «{}» назначено команде «{}»."
 msgid "“{}” is a built-in preset's name"
 msgstr "Имя «{}» занято встроенным набором"
 
+#: crates/ui-egui/src/keynote_tool.rs:229
+msgid "“{}” is a parameter of another kind here. Rename it in Project Parameters to number elements."
+msgstr ""
+
 #: crates/ui-egui/src/shortcuts.rs:3789
 msgid "“{}” is already assigned to “{}”."
 msgstr "Сочетание «{}» уже назначено команде «{}»."
@@ -37031,4 +37035,7 @@ msgstr "Верх"
 #~ msgstr ""
 #: crates/ui-egui/src/keynote_tool.rs:258
 #~ msgid "This place only"
+#~ msgstr ""
+#: crates/ui-egui/src/keynote_tool.rs:291
+#~ msgid "Other keynotes on it are unchanged."
 #~ msgstr ""
