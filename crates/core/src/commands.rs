@@ -16648,9 +16648,8 @@ fn build_opening(m: &Model, p: &Value, is_door: bool) -> Result<Element, String>
     // level changes the placement datum; same-level raised walls keep their host-relative placement.
     let mut sill = if let Some(level) = requested_level
         && let Some(w) = m.wall(host)
-        && level != w.level
     {
-        m.elevation(level) + sill - m.own_base(w)
+        m.sill_from(w, level) + sill
     } else {
         sill
     };
@@ -27881,8 +27880,9 @@ fn heads_at(s: &mut Session, p: &Value, head: f64) -> R {
         let (Some(t), Some(w)) = (m.opening_type(e), m.wall(o.host)) else {
             return Err(bad(c, format!("{id} isn't in a wall its head can be measured in; give its `sill` instead")));
         };
-        // `sill` is read above the level it is on, or above its wall's base on its wall's.
-        let sill = head - t.height - if m.opening_level(e) == Some(w.level) { w.base_offset } else { 0.0 };
+        // Its head is over its level, and `sill` is read as `Model::sill_from` says.
+        let level = m.opening_level(e).unwrap_or(w.level);
+        let sill = head - t.height + m.elevation(level) - m.own_base(w) - m.sill_from(w, level);
         modify(s, &json!({"id": id, "sill": sill}))?;
     }
     // As `modify` answers: the element for `id`, what was changed for `ids`.

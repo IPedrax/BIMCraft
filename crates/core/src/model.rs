@@ -9272,12 +9272,25 @@ impl Model {
         e
     }
 
-    /// How far above its wall's base the level a door or a window is measured from is, mm: 0 for one on its wall's level,
-    /// whose sill is measured from that base. The one place that knows the two heights apart.
+    /// How far above wall `w`'s base the sill of an opening of it on `level` is measured from, mm: that level's height, but
+    /// the base itself (0) on the wall's own level, whose base may be set a little over or under its floor. Where the base is
+    /// down at another story, as a two-story wall's put on its upper level is, that level's height again.
+    pub fn sill_from(&self, w: &Wall, level: Guid) -> f64 {
+        let (base, at) = (self.own_base(w), self.elevation(level));
+        let story_between = || {
+            self.lookup()
+                .levels()
+                .filter_map(|id| self.level(id))
+                .any(|l| l.building_story && l.elevation >= base - TOL && l.elevation < at - TOL)
+        };
+        if level == w.level && !story_between() { 0.0 } else { at - base }
+    }
+
+    /// [`Model::sill_from`] for door or window `e`, on the level it is on. The one place that knows the two heights apart.
     pub fn sill_datum(&self, e: &Element) -> f64 {
         let (Element::Door(o) | Element::Window(o)) = e else { return 0.0 };
         match (self.opening_level(e), self.wall(o.host)) {
-            (Some(l), Some(w)) if l != w.level => self.elevation(l) - self.own_base(w),
+            (Some(l), Some(w)) => self.sill_from(w, l),
             _ => 0.0,
         }
     }
@@ -9298,9 +9311,7 @@ impl Model {
     /// centre line at its lower end. None for what stands on no level.
     pub fn elevation_from_level(&self, e: &Element) -> Option<f64> {
         let up = match e {
-            Element::Door(o) | Element::Window(o) => {
-                self.own_base(self.wall(o.host)?) + o.sill - self.elevation(self.opening_level(e)?)
-            }
+            Element::Door(o) | Element::Window(o) => self.own_base(self.wall(o.host)?) + o.sill - self.elevation(self.opening_level(e)?),
             Element::Wall(w) => w.base_offset,
             Element::Floor(f) => f.offset,
             Element::Ceiling(c) => c.offset,

@@ -127,14 +127,19 @@ mod tests {
             ("column", json!({"level": "Level 1", "at": [2000, 2000], "base_offset": 100}), at("Level 1", "100")),
             ("mass", json!({"level": "Level 2", "boundary": square, "height": 1000}), at("Level 2", "0")),
             // A pipe that falls answers its low end.
-            ("pipe", json!({"level": "Level 1", "points": [[0, 1000], [4000, 1000]], "offset": 2500, "end_offset": 2400}), at("Level 1", "2400")),
+            (
+                "pipe",
+                json!({"level": "Level 1", "points": [[0, 1000], [4000, 1000]], "offset": 2500, "end_offset": 2400}),
+                at("Level 1", "2400"),
+            ),
         ];
         for (what, p, says) in made {
             let id = id(&run(&mut s, what, p));
             assert_eq!(stands(&s, id), says, "{what}");
         }
         // Every built category has both fields.
-        for cat in schedule::categories().into_iter().filter(|c| !matches!(*c, "level" | "sheet" | "massfloor" | "framingmember" | "rebar")) {
+        for cat in schedule::categories().into_iter().filter(|c| !matches!(*c, "level" | "sheet" | "massfloor" | "framingmember" | "rebar"))
+        {
             let names: Vec<String> = schedule::fields(&s.model, cat).into_iter().map(|(n, _)| n).collect();
             for f in ["Level", "Elevation from Level"] {
                 assert_eq!(names.iter().filter(|n| *n == f).count(), 1, "{cat}: {f}");
