@@ -53,7 +53,7 @@ pub(super) fn set(mut v: Vec<Picked>) -> Vec<Picked> {
 }
 
 /// A primary drag on screen from family point `a` to `b` of the view shown, in steps as a hand makes it, `mods` held.
-fn drag_family(h: &mut Harness<BimApp>, a: [f64; 3], b: [f64; 3], mods: Modifiers, button: PointerButton) {
+pub(super) fn drag_family(h: &mut Harness<BimApp>, a: [f64; 3], b: [f64; 3], mods: Modifiers, button: PointerButton) {
     let (a, b) = (editor(h).views.screen_of(a).expect("a view shown"), editor(h).views.screen_of(b).expect("a view shown"));
     h.event(Event::ModifiersChanged(mods));
     h.hover_at(a);

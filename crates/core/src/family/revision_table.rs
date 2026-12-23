@@ -1,7 +1,8 @@
 //! The revision table of a title block: a symbol ([`RevisionTable`]) that letters the revisions of the sheet the title block
 //! is on, a row each, between ruled lines. It stands on a corner that never moves and grows up or down from it as the sheet
 //! gets more, so nothing under it (or over it) has to make room; a description too long for its column takes more lines and
-//! its row grows. In the Family Editor, where there is no sheet, it draws sample rows.
+//! its row grows. It may be of a set height, showing the latest that fit, and turned a quarter to read up the sheet. In the
+//! Family Editor, where there is no sheet, it draws sample rows.
 //!
 //! The rows come with the family's values ([`ROWS`]), as every other thing a title block says of its sheet does.
 
@@ -21,6 +22,8 @@ const ROWS: &str = "\u{1}revisions";
 pub const MAX_ROWS: u32 = 100;
 /// The most columns: each thing a revision says, once.
 pub const MAX_COLUMNS: usize = 6;
+/// The tallest it is set to be, mm: past any sheet.
+const MAX_TALL: f64 = 100_000.0;
 /// How far a cell's words stay from its lines, as a share of their height.
 const PAD: f64 = 0.4;
 /// A line of words' pitch in the built-in lettering, as a share of its height.
@@ -71,6 +74,9 @@ pub struct Column {
     pub heading: Option<String>,
     #[serde(default, skip_serializing_if = "Align::is_left")]
     pub align: Align,
+    /// Kept, and not drawn: it takes no room.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
 }
 
 /// A title block's revision table: its lines are drawn in its symbol's line style.
@@ -99,6 +105,31 @@ pub struct RevisionTable {
     /// Whether it is always ruled for that many, its rows blank until there are revisions for them.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub blank: bool,
+    /// Whether the latest revision is by the headings and the first farthest from them; else the other way round.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub descending: bool,
+    /// How tall it is made (Revit's User Defined height): it shows the latest revisions that fit, however many `rows` says.
+    /// None, it is as tall as its rows (Variable).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tall: Option<Expr>,
+    /// How far it is turned about its corner, degrees counter-clockwise: 0, 90, 180 or -90.
+    #[serde(default, skip_serializing_if = "is_level")]
+    pub rotation: i32,
+}
+
+fn is_level(turn: &i32) -> bool {
+    *turn == 0
+}
+
+/// What a table draws, laid out from its corner: how tall each line of it is, and its cells.
+struct Laid {
+    widths: Vec<f64>,
+    height: f64,
+    pitch: f64,
+    pad: f64,
+    lines: Vec<(f64, Vec<String>)>,
+    /// How many revisions it shows.
+    shown: usize,
 }
 
 fn yes() -> bool {
@@ -114,16 +145,20 @@ fn ten() -> u32 {
 impl RevisionTable {
     /// Its numbers and formulas.
     pub fn exprs(&self) -> impl Iterator<Item = &Expr> {
-        self.at.iter().chain([&self.row, &self.height]).chain(self.columns.iter().map(|c| &c.width))
+        self.at.iter().chain([&self.row, &self.height]).chain(&self.tall).chain(self.columns.iter().map(|c| &c.width))
     }
 
     pub fn exprs_mut(&mut self) -> impl Iterator<Item = &mut Expr> {
-        self.at.iter_mut().chain([&mut self.row, &mut self.height]).chain(self.columns.iter_mut().map(|c| &mut c.width))
+        self.at
+            .iter_mut()
+            .chain([&mut self.row, &mut self.height])
+            .chain(&mut self.tall)
+            .chain(self.columns.iter_mut().map(|c| &mut c.width))
     }
 
     /// How big it is: its rows, its words and its columns.
     pub(super) fn sizes_mut(&mut self) -> impl Iterator<Item = &mut Expr> {
-        [&mut self.row, &mut self.height].into_iter().chain(self.columns.iter_mut().map(|c| &mut c.width))
+        [&mut self.row, &mut self.height].into_iter().chain(&mut self.tall).chain(self.columns.iter_mut().map(|c| &mut c.width))
     }
 
     /// Why it isn't sound, if it isn't, in `family`.
@@ -142,11 +177,20 @@ impl RevisionTable {
                 return Err(format!("its revision table's heading is up to {MAX_TEXT} characters on one line"));
             }
         }
+        if self.columns.iter().all(|c| c.hidden) {
+            return Err("every column of its revision table is hidden: show one".into());
+        }
+        if !matches!(self.rotation, 0 | 90 | 180 | -90) {
+            return Err(format!("its revision table is turned 0, 90, 180 or -90 degrees, not {}", self.rotation));
+        }
+        if matches!(&self.tall, Some(Expr::Number(x)) if *x > MAX_TALL) {
+            return Err(format!("its revision table is up to {MAX_TALL} mm tall"));
+        }
         if self.rows == 0 || self.rows > MAX_ROWS {
             return Err(format!("its revision table shows {} rows; it takes 1 to {MAX_ROWS}", self.rows));
         }
         // A formula's is seen when a title block of it is drawn; one given outright, here.
-        let sizes = [&self.row, &self.height].into_iter().chain(self.columns.iter().map(|c| &c.width));
+        let sizes = [&self.row, &self.height].into_iter().chain(&self.tall).chain(self.columns.iter().map(|c| &c.width));
         if sizes.into_iter().any(|e| matches!(e, Expr::Number(x) if *x <= 0.0)) {
             return Err(NO_SIZE.into());
         }
@@ -159,21 +203,31 @@ impl RevisionTable {
         }
     }
 
-    /// What it draws, its numbers worked out by `n`: its lines in line style `style`, and its words.
-    pub(super) fn marks<'a>(
+    /// Turned `by` degrees more, to the nearest quarter: its words read along the sheet or up it.
+    pub(super) fn turn(&mut self, by: f64) {
+        let quarters = ((f64::from(self.rotation) + by) / 90.0).round().rem_euclid(4.0);
+        self.rotation = [0, 90, 180, -90].get(quarters as usize).copied().unwrap_or_default();
+    }
+
+    /// The columns it draws.
+    fn drawn(&self) -> impl Iterator<Item = &Column> {
+        self.columns.iter().filter(|c| !c.hidden)
+    }
+
+    /// Its rows laid out, its numbers worked out by `n`.
+    fn laid<'a>(
         &'a self,
         family: &Family,
         values: &BTreeMap<String, Val>,
-        style: Option<&String>,
         n: &mut dyn FnMut(&'a Expr) -> Result<f64, String>,
-    ) -> Result<Vec<PaperMark>, String> {
-        let at = P2(n(&self.at[0])?, n(&self.at[1])?);
+    ) -> Result<Laid, String> {
         let (row, height) = (n(&self.row)?, n(&self.height)?);
         let mut widths = Vec::with_capacity(self.columns.len());
-        for c in &self.columns {
+        for c in self.drawn() {
             widths.push(n(&c.width)?);
         }
-        if row <= 0.0 || height <= 0.0 || widths.iter().any(|w| *w <= 0.0) {
+        let tall = self.tall.as_ref().map(&mut *n).transpose()?;
+        if row <= 0.0 || height <= 0.0 || widths.iter().any(|w| *w <= 0.0) || tall.is_some_and(|t| t <= 0.0) {
             return Err(NO_SIZE.into());
         }
         let face = self.text_type.as_ref().and_then(|t| family.text_types.get(t));
@@ -182,17 +236,50 @@ impl RevisionTable {
             None => (height, height * PITCH),
         };
         let pad = height * PAD;
-        // The rows from the corner it stands on, away from it: its headings, then the revisions, the latest furthest.
-        let mut lines: Vec<Vec<String>> = Vec::new();
+        let line = |cells: Vec<String>| {
+            let cells: Vec<String> = cells.iter().zip(&widths).map(|(t, w)| wrapped(face, height, t, w - 2.0 * pad)).collect();
+            let most = cells.iter().map(|t| t.lines().count()).max().unwrap_or(0);
+            // One line fits the row it was given; more make room for themselves.
+            (if most > 1 { row.max(most as f64 * pitch + 2.0 * pad) } else { row }, cells)
+        };
+        let mut lines = Vec::new();
         if self.headings {
-            lines.push(self.columns.iter().map(|c| c.heading.clone().unwrap_or_else(|| c.say.heading().to_string())).collect());
+            lines.push(line(self.drawn().map(|c| c.heading.clone().unwrap_or_else(|| c.say.heading().to_string())).collect()));
         }
-        let all = rows(values);
-        let shown = all.len().min(self.rows as usize);
-        lines.extend(all[all.len() - shown..].iter().map(|r| self.columns.iter().map(|c| r.said(c.say).to_string()).collect()));
+        // The latest that fit, one at the least; the first of them is the farthest back.
+        let mut room = tall.map(|t| t - lines.iter().map(|(h, _)| h).sum::<f64>() + 1e-6);
+        let most = if tall.is_some() { MAX_ROWS } else { self.rows } as usize;
+        let mut latest: Vec<(f64, Vec<String>)> = Vec::new();
+        for r in rows(values).iter().rev().take(most) {
+            let l = line(self.drawn().map(|c| r.said(c.say).to_string()).collect());
+            if room.is_some_and(|left| l.0 > left) && !latest.is_empty() {
+                break;
+            }
+            room = room.map(|left| left - l.0);
+            latest.push(l);
+        }
+        let shown = latest.len();
+        if !self.descending {
+            latest.reverse();
+        }
+        lines.extend(latest);
         if self.blank {
-            lines.extend((shown..self.rows as usize).map(|_| vec![String::new(); self.columns.len()]));
+            let more = room.map_or(most - shown, |left| ((left / row).max(0.0) as usize).min(most - shown));
+            lines.extend((0..more).map(|_| line(vec![String::new(); widths.len()])));
         }
+        Ok(Laid { widths, height, pitch, pad, lines, shown })
+    }
+
+    /// What it draws, its numbers worked out by `n`: its lines in line style `style`, and its words, turned about its corner.
+    pub(super) fn marks<'a>(
+        &'a self,
+        family: &Family,
+        values: &BTreeMap<String, Val>,
+        style: Option<&String>,
+        n: &mut dyn FnMut(&'a Expr) -> Result<f64, String>,
+    ) -> Result<Vec<PaperMark>, String> {
+        let at = P2(n(&self.at[0])?, n(&self.at[1])?);
+        let Laid { widths, height, pitch, pad, lines, .. } = self.laid(family, values, n)?;
         if lines.is_empty() {
             return Ok(Vec::new());
         }
@@ -201,21 +288,18 @@ impl RevisionTable {
         let rule = |a: P2, b: P2| PaperMark::Line { pts: vec![a, b], style: style.cloned() };
         let mut out = vec![rule(at, P2(right, at.1))];
         let mut y = at.1;
-        for cells in &lines {
-            let wrapped: Vec<String> = cells.iter().zip(&widths).map(|(t, w)| wrapped(face, height, t, w - 2.0 * pad)).collect();
-            let most = wrapped.iter().map(|t| t.lines().count()).max().unwrap_or(0);
-            // One line fits the row it was given; more make room for themselves.
-            let tall = if most > 1 { row.max(most as f64 * pitch + 2.0 * pad) } else { row };
+        // The rows from the corner it stands on, away from it.
+        for (tall, cells) in &lines {
             let middle = y + way * tall / 2.0;
             let mut x = at.0;
-            for ((text, width), c) in wrapped.iter().zip(&widths).zip(&self.columns) {
+            for ((text, width), c) in cells.iter().zip(&widths).zip(self.drawn()) {
                 let px = match c.align {
                     Align::Left => x + pad,
                     Align::Center => x + width / 2.0,
                     Align::Right => x + width - pad,
                 };
                 let count = text.lines().count();
-                if face.is_some() {
+                if self.text_type.as_ref().is_some_and(|t| family.text_types.contains_key(t)) {
                     if count > 0 {
                         out.push(self.words(P2(px, middle), height, text, c.align));
                     }
@@ -236,7 +320,22 @@ impl RevisionTable {
             x += width;
             out.push(rule(P2(x, at.1), P2(x, y)));
         }
+        if self.rotation != 0 {
+            let turn = crate::array::Rigid { about: at, turn: f64::from(self.rotation), ..crate::array::Rigid::NONE };
+            out = out.iter().map(|m| m.moved(&turn)).collect();
+        }
         Ok(out)
+    }
+
+    /// Where the grip that drags its set height stands, the middle of its far edge, and the way it grows; none where it is as
+    /// tall as its rows.
+    pub fn grip(&self, values: &BTreeMap<String, Val>) -> Option<(P2, P2)> {
+        let n = |e: &Expr| super::worth(e, values).ok();
+        let (at, tall) = (P2(n(&self.at[0])?, n(&self.at[1])?), n(self.tall.as_ref()?)?);
+        let wide = self.drawn().map(|c| n(&c.width)).sum::<Option<f64>>()?;
+        let way = if self.up { 1.0 } else { -1.0 };
+        let turned = |q: P2| crate::array::turned(q, P2(0.0, 0.0), f64::from(self.rotation));
+        Some((at + turned(P2(wide / 2.0, way * tall)), turned(P2(0.0, way))))
     }
 
     fn words(&self, at: P2, height: f64, text: &str, align: Align) -> PaperMark {
@@ -339,13 +438,18 @@ pub(super) fn tell(m: &Model, sheet: crate::ids::Guid, f: &Family, values: &mut 
 /// first of them.
 pub(crate) fn left_out(m: &Model, sheet: crate::ids::Guid) -> Option<String> {
     let (_, a) = m.title_block_on(sheet)?;
-    let rows = m.families.get(&a.family)?.symbols.iter().filter_map(|s| s.revisions.as_ref()).map(|t| t.rows as usize).min()?;
+    let f = m.families.get(&a.family)?;
     let on = m.revisions_on(sheet).len();
+    // Most sheets have few: only where there are more than a table's rows, or its height is set, is it laid out.
+    let tables = || f.symbols.iter().filter_map(|s| s.revisions.as_ref());
+    if !tables().any(|t| t.tall.is_some() || on > t.rows as usize) {
+        return None;
+    }
+    let values = super::title_block::values_on(m, a, f).ok()?;
+    let shown = |t: &RevisionTable| t.laid(f, &values, &mut |e| super::worth(e, &values)).ok().map(|l| (l.shown, t.tall.is_some()));
+    let (rows, set) = tables().filter_map(shown).min()?;
     let number = &m.sheet(sheet)?.number;
-    (on > rows).then(|| {
-        format!(
-            "sheet {number}'s title block shows the latest {rows} of its {on} revisions: give the table more rows in family `{}`",
-            a.family
-        )
-    })
+    let how = if set { "make the table taller" } else { "give the table more rows" };
+    (on > rows)
+        .then(|| format!("sheet {number}'s title block shows the latest {rows} of its {on} revisions: {how} in family `{}`", a.family))
 }

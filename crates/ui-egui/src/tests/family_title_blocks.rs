@@ -3,6 +3,7 @@
 //! it; the paper is its Sheet Width and Sheet Height, changed in Family Types as any family's parameters, another size another
 //! type; its canvas is the paper, outlined whatever tool is on and snapped to, never printed, its drawing area dashed; Family
 //! Category and Parameters has its Folding Marks and Drawing Area; and it loads into a project.
+use super::family_box_select::drag_family;
 use super::family_views::{click_family, editor};
 use super::*;
 use bimcraft_core::family::Category;
@@ -148,6 +149,31 @@ fn a_title_block_in_three_looks() {
         h.run_steps(5);
         save(&mut h, "title-block-text-tool");
     }
+}
+
+#[test]
+fn a_revision_table_is_sorted_turned_hides_a_column_and_is_dragged_to_a_height() {
+    let mut h = opened();
+    press(&mut h, "Create");
+    press(&mut h, "Revision Table");
+    click_family(&mut h, [250.0, 60.0, 0.0]);
+    let table = |h: &Harness<BimApp>| draft(h).symbols.last().and_then(|s| s.revisions.clone()).expect("a revision table");
+    choose(&mut h, "Sort by Sequence", "Descending");
+    choose(&mut h, "Height", "User Defined");
+    let tall = |h: &Harness<BimApp>| serde_json::to_value(table(h).tall).unwrap().as_f64().unwrap();
+    assert!(table(&h).descending && tall(&h) == 66.0, "its headings and ten rows: {}", tall(&h));
+    type_into(&mut h, "Table Height", "30");
+    key(&mut h, egui::Key::Enter);
+    // Its far edge's middle, up from the corner: dragged along the edge it keeps its height, across it changes.
+    drag_family(&mut h, [300.0, 90.0, 0.0], [303.0, 102.0, 0.0], Modifiers::NONE, egui::PointerButton::Primary);
+    assert!((tall(&h) - 42.0).abs() < 1.0, "{}", tall(&h));
+    assert_eq!(serde_json::to_value(&table(&h).at).unwrap(), serde_json::json!([250.0, 60.0]), "its corner stays");
+    choose(&mut h, "Rotation on Sheet", "90° Counterclockwise");
+    assert_eq!(table(&h).rotation, 90);
+    h.get_by_label("Hide Date").scroll_to_me();
+    h.run();
+    press(&mut h, "Hide Date");
+    assert_eq!(table(&h).columns.iter().map(|c| c.hidden).collect::<Vec<_>>(), [false, false, true]);
 }
 
 #[test]
