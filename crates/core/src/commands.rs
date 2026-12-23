@@ -1576,7 +1576,8 @@ pub static ALL: &[Command] = &[
         &[],
         "{id, phase?} Revit's Graded Region: toposolid `id`, the ground as it stands, is kept and demolished in a phase, and \
          a copy of it, made in that phase, is the proposed ground to edit, its sub-divisions copied with it. The phase is \
-         `phase`, else the session's (`phase {now}`), else the one after the ground's own; it must come after the ground's, \
+         `phase`, else the session's (`phase {now}`), else the one after the ground's own, past a Demolition phase \
+         (the proposed ground is new work); it must come after the ground's, \
          so a project of one phase needs another first (`phase {name}`). The copy remembers what it was graded from \
          (`graded_from`), and `cut_fill` and a schedule's Cut, Fill and Net Cut/Fill are worked out between the two. \
          Refused for a sub-division, a ground already graded (edit its graded region), a graded region itself and a ground \

@@ -113,7 +113,9 @@ fn an_element_with_no_phase_or_no_status_is_refused_and_nothing_changes() {
 #[test]
 fn a_project_of_one_phase_has_no_renovation() {
     let mut s = Session::new();
+    // Down to one phase, as a project that deleted two of its three has.
     run(&mut s, "phase", json!({"name": "Existing", "delete": true}));
+    run(&mut s, "phase", json!({"name": "Demolition", "delete": true}));
     for p in [json!({}), json!({"status": "new"}), json!({"status": null})] {
         let e = s.execute("renovation", &p).unwrap_err();
         assert!(e.contains("one phase") && e.contains("New Construction"), "{p}: {e}");
