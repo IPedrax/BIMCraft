@@ -72,7 +72,8 @@ is All Exterior Walls.
 
 What can't follow is said, once, in the reply's `warnings` (`areas::warn_of_left`): its area keeps the number it had
 (`areas::out_of_date`, `Look::out_of_date`) until those walls are taken again. So is an area that had a loop of its own and has none
-after the lines went, open now or sharing another's (`areas_lost`); the window names it in any view.
+after the lines went or were deleted, open now or sharing another's (`areas_lost`); the window names it in any view. Points, labels and
+lost loops are looked at only on the levels and sets whose lines the command changed, so an edit costs its own level's areas.
 
 `area_check` says what is wrong on a level: areas no loop closes round and where each loop is broken (`gaps`), second areas
 in a loop, loops inside the building with no area, and lines off their walls. It changes nothing.
@@ -89,7 +90,7 @@ their types and a level's area plans.
 
 An area's label may stand away from its point (`label`): the point alone says which loop the area is in.
 Where a wall or a line moves past the point and the same lines still close a loop, the point goes back into that loop, so areas never trade
-numbers. A new area clicked close to a line has its label clear of it.
+numbers. A new line drawn round the point leaves the area there, covering what was fenced off. A new area clicked close to a line has its label clear of it.
 Where a wall that moves would leave the label across an edge or outside, it slides back in, no farther than it must where that will do (`area_labels` in the reply).
 
 ## Rounding

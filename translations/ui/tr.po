@@ -2453,7 +2453,7 @@ msgstr ""
 msgid "Area Measured At"
 msgstr ""
 
-#: crates/core/src/commands/areas.rs:656
+#: crates/core/src/commands/areas.rs:659
 #: crates/core/src/commands.rs:1746
 #: crates/ui-egui/src/areas.rs:203
 #: crates/ui-egui/src/areas.rs:728
@@ -2481,7 +2481,7 @@ msgstr ""
 msgid "Area Sets"
 msgstr ""
 
-#: crates/core/src/commands/areas.rs:697
+#: crates/core/src/commands/areas.rs:700
 #: crates/ui-egui/src/areas.rs:186
 msgid "Area Summary"
 msgstr ""
@@ -6283,7 +6283,7 @@ msgstr "Komutlar, her satıra bir tane (id {json params}; # yorum başlatır):"
 msgid "Comments"
 msgstr "Yorumlar"
 
-#: crates/core/src/areas.rs:166
+#: crates/core/src/areas.rs:168
 #: crates/ui-egui/src/project_units.rs:285
 #: crates/ui-egui/src/project_units.rs:286
 msgid "Common"
@@ -11965,7 +11965,7 @@ msgstr "Üstte boşluk"
 msgid "Gap to Element"
 msgstr "Elemana Boşluk"
 
-#: crates/core/src/areas.rs:169
+#: crates/core/src/areas.rs:171
 msgid "Garage"
 msgstr ""
 
@@ -12264,8 +12264,8 @@ msgstr "Izgara yakalama"
 msgid "Grids start at 0, 0 in each view and rotate together."
 msgstr "Izgaralar her görünümde 0, 0'dan başlar ve birlikte döner."
 
-#: crates/core/src/areas.rs:157
-#: crates/core/src/areas.rs:165
+#: crates/core/src/areas.rs:159
+#: crates/core/src/areas.rs:167
 msgid "Gross Building"
 msgstr ""
 
@@ -15032,7 +15032,7 @@ msgstr "Dinlenecek adres:"
 msgid "Listening on 127.0.0.1, port {}: agents connect with bimcraft-cli mcp --connect {}"
 msgstr "127.0.0.1, port {} dinleniyor: ajanlar bimcraft-cli mcp --connect {} ile bağlanır"
 
-#: crates/core/src/areas.rs:166
+#: crates/core/src/areas.rs:168
 #: crates/ui-egui/src/areas.rs:273
 msgid "Livable"
 msgstr ""
@@ -16849,7 +16849,7 @@ msgstr "Ön ayarlarım"
 msgid "N/S"
 msgstr "K/G"
 
-#: crates/core/src/areas.rs:455
+#: crates/core/src/areas.rs:457
 #: crates/core/src/render.rs:6403
 msgid "NOT ENCLOSED"
 msgstr "KAPALI DEĞİL"
@@ -18756,7 +18756,7 @@ msgstr "Özgün"
 msgid "Orthogonal Guides"
 msgstr "Dik Kılavuzlar"
 
-#: crates/core/src/areas.rs:166
+#: crates/core/src/areas.rs:168
 #: crates/core/src/family.rs:472
 #: crates/ui-egui/src/editor/document.rs:1542
 #: crates/ui-egui/src/editor/document.rs:3160
@@ -19350,7 +19350,7 @@ msgstr "Yol Türü"
 msgid "Path to Python"
 msgstr "Python Yolu"
 
-#: crates/core/src/areas.rs:170
+#: crates/core/src/areas.rs:172
 msgid "Patio"
 msgstr ""
 
@@ -20905,7 +20905,7 @@ msgstr ""
 msgid "Porcelain"
 msgstr "Porselen"
 
-#: crates/core/src/areas.rs:171
+#: crates/core/src/areas.rs:173
 msgid "Porch"
 msgstr ""
 
@@ -22545,8 +22545,8 @@ msgstr "Tadilat Paleti: yeni elemanların çizildiği durum, seçimin durumu ve 
 msgid "Renovation: which phase of the work this view shows: all of it, what stood before, what comes down, or what is built"
 msgstr "Tadilat: bu görünümün işin hangi evresini gösterdiği: tamamı, önceden duran, yıkılan veya yapılan"
 
-#: crates/core/src/areas.rs:157
-#: crates/core/src/areas.rs:165
+#: crates/core/src/areas.rs:159
+#: crates/core/src/areas.rs:167
 msgid "Rentable"
 msgstr ""
 

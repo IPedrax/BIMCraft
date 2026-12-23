@@ -194,7 +194,7 @@ pub(crate) fn follow(s: &mut Session, before: &Model, mut v: Value) -> Value {
         return v;
     }
     // First, so that no side of a porch that went with its house is run on to meet it.
-    let drawn = areas::carried_drawn(&s.model, before);
+    let drawn = if walls_went { areas::carried_drawn(&s.model, before) } else { Vec::new() };
     let mut lines: Vec<Value> = Vec::new();
     for d in &drawn {
         if matches!(s.model.elements.get(d.id), Some(Element::AreaLine(l)) if areas::same_line(&l.curve, &d.curve)) {
@@ -224,11 +224,14 @@ pub(crate) fn follow(s: &mut Session, before: &Model, mut v: Value) -> Value {
         }
     }
     let mut names: Vec<Value> = Vec::new();
-    let went = areas::carried_areas(&s.model, before, &drawn);
-    place(s, went, &mut names);
-    let kept = areas::kept_loops(&s.model, before);
+    if walls_went {
+        let went = areas::carried_areas(&s.model, before, &drawn);
+        place(s, went, &mut names);
+    }
+    let touched = areas::by_changed_lines(&s.model, before);
+    let kept = areas::kept_loops(&s.model, before, &touched);
     place(s, kept, &mut names);
-    let labels = areas::labels_back_in(&s.model, before);
+    let labels = areas::labels_back_in(&s.model, before, &touched);
     for (id, at) in &labels {
         if let Some(Element::Area(a)) = s.model_mut().elements.get_mut(*id) {
             a.label = Some(*at);
@@ -242,7 +245,7 @@ pub(crate) fn follow(s: &mut Session, before: &Model, mut v: Value) -> Value {
         if let Some(list) = o.get_mut("area_lines").and_then(Value::as_array_mut) {
             list.retain(|id| id.as_u64().and_then(|id| Id::try_from(id).ok()).is_some_and(|id| s.model.elements.contains_key(id)));
         }
-        let (lost, said): (Vec<Value>, Vec<Value>) = if walls_went { lost_loops(&s.model, before) } else { Vec::new() }.into_iter().unzip();
+        let (lost, said): (Vec<Value>, Vec<Value>) = lost_loops(&s.model, before, &touched).into_iter().unzip();
         add(o, "areas_lost", &lost);
         add(o, "warnings", said.get(..10).unwrap_or(&said));
     }
@@ -273,8 +276,8 @@ fn add(o: &mut Map<String, Value>, key: &str, more: &[Value]) {
     }
 }
 
-/// The areas that had a loop of their own `before` a command and have none now, each with what to say of it.
-fn lost_loops(m: &Model, before: &Model) -> Vec<(Value, Value)> {
+/// Those of `of` that had a loop of their own `before` a command and have none now, each with what to say of it.
+fn lost_loops(m: &Model, before: &Model, of: &[Id]) -> Vec<(Value, Value)> {
     let (was, now) = (Areas::new(before), Areas::new(m));
     let said = |id: Id| {
         let (Some(Element::Area(old)), Some(Element::Area(a))) = (before.elements.get(id), m.elements.get(id)) else { return None };
@@ -286,7 +289,7 @@ fn lost_loops(m: &Model, before: &Model) -> Vec<(Value, Value)> {
         };
         Some((json!(id), json!(said)))
     };
-    m.lookup().rare("area").filter_map(said).collect()
+    of.iter().copied().filter_map(said).collect()
 }
 
 /// Lays `made` among the lines of `set` on `level`, and says what came of it: `area_line`'s reply.
