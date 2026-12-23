@@ -494,8 +494,11 @@ fn check_tags_lists_what_overlaps_and_a_click_goes_to_it() {
     h.get_by_label("Overlapping: tag “D1” (Door) and tag “D1” (Door)").click();
     h.run();
     assert_eq!(h.state().selection, vec![second, first]);
-    // Moved off, there is nothing more to say.
+    // Moved off, it is still one too many; without it there is nothing more to say.
     h.state_mut().run("modify", json!({"id": second, "offset": [0, 3000]}));
+    h.run();
+    h.get_by_label(&format!("Tagged twice: Door {door}"));
+    h.state_mut().run("delete", json!({"ids": [second]}));
     h.run();
     h.get_by_label("Every tag reads and none overlap.");
 }
