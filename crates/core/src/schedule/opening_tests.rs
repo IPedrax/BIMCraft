@@ -97,3 +97,26 @@ fn the_built_in_lettering_has_every_figure_a_size_is_written_in() {
         assert!(crate::font::has(c), "{c}");
     }
 }
+
+#[test]
+fn a_new_parameter_does_not_hide_behind_a_window_familys_own() {
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Casement", "category": "window", "types": {"A": {"Width": 900, "Height": 1200}},
+            "parameters": [{"name": "Width", "value": 900}, {"name": "Height", "value": 1200}, {"name": "Glazing", "kind": "text", "value": "Low-E"}],
+            "forms": [{"profile": [["-Width/2", -20], ["Width/2", -20], ["Width/2", 20], ["-Width/2", 20]], "from": 0, "to": "Height", "material": ""}]}),
+    );
+    let ask = |categories: Value| json!({"name": "Glazing", "kind": "text", "categories": categories});
+    let e = s.execute("parameter", &ask(json!(["wall", "window"]))).unwrap_err().to_string();
+    assert!(e.contains("Casement") && e.contains("Glazing"), "{e}");
+    run(&mut s, "parameter", ask(json!(["wall", "door"])));
+    // Nor by being given to windows afterwards, or renamed to it.
+    assert!(s.execute("parameter", &ask(json!(["wall", "window"]))).is_err());
+    run(&mut s, "parameter", json!({"name": "Glass", "kind": "text", "categories": ["window"]}));
+    assert!(s.execute("parameter", &json!({"name": "Glass", "rename": "Glazing"})).is_err());
+    // One that was there first stays, and can be changed.
+    std::sync::Arc::make_mut(&mut s.model).parameters.get_mut("Glazing").unwrap().categories = vec!["window".into()];
+    run(&mut s, "parameter", json!({"name": "Glazing", "description": "What the glass is"}));
+}
