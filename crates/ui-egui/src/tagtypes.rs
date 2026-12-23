@@ -17,6 +17,8 @@ use crate::{BimApp, Sheet, Status};
 
 /// How wide the drop-down of a part's parameter is.
 const PARAMETER_WIDTH: f32 = 150.0;
+/// How wide a part's Move Up and Remove buttons are, at most.
+const ROW_BUTTON: f32 = 28.0;
 
 /// One tag type's values, and the tags it opened for, which OK puts on the type shown.
 #[derive(Clone, Debug, PartialEq)]
@@ -113,7 +115,7 @@ fn parts_rows(ui: &mut Ui, parts: &mut Vec<LabelPart>, fields: &[String]) {
                 .size()
                 .x;
             let gaps = ui.spacing().item_spacing.x * 5.0 + ui.spacing().icon_width + ui.spacing().icon_spacing;
-            let wide = ((ui.available_width() - PARAMETER_WIDTH - after - 24.0 - gaps) / 2.0).clamp(72.0, 240.0);
+            let wide = ((ui.available_width() - PARAMETER_WIDTH - after - 2.0 * ROW_BUTTON - gaps) / 2.0).clamp(72.0, 240.0);
             let words = |ui: &mut Ui, what: &str, typed: &mut String| {
                 let r = ui.add_sized(
                     vec2(wide, 22.0),
