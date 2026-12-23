@@ -293,4 +293,21 @@ family {"name": "Channel", "category": "profile", "types": {"2 in": {}}, "profil
         h.run();
         save(&mut h, "picked");
     }
+    // Half-circle walls, plain and layered: grooved, they stay as smooth as uncut.
+    let script = r#"type {"category": "wall", "name": "Layered", "layers": [{"function": "finish", "material": "Brick", "thickness": 100}, {"function": "structure", "material": "Concrete block", "thickness": 100}]}
+wall {"points": [[0,0],[5000,0]], "arc": 180, "height": 3000}
+wall {"points": [[6000,0],[11000,0]], "arc": 180, "height": 3000, "type": "Layered"}"#;
+    let mut h = software::drawn(script, Profile::Rev, false, false);
+    let walls = ids(&h, "wall");
+    for w in &walls {
+        for p in [json!({"walls": [w], "height": 1000}), json!({"walls": [w], "height": 2000, "face": "interior"})] {
+            let done = h.state_mut().session.execute("wall_reveal", &p);
+            assert!(done.is_ok(), "{done:?}");
+        }
+    }
+    press(&mut h, "Default 3D View");
+    for _ in 0..6 {
+        h.run();
+    }
+    let _ = h.render().unwrap().save(std::path::Path::new(&folder).join("reveal-curved.png"));
 }
