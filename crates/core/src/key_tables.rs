@@ -925,7 +925,10 @@ pub(crate) fn key_table(s: &mut Session, p: &Value) -> R {
                     let is = if by.values().sum::<usize>() == 1 { "is" } else { "are" };
                     return Err(bad(
                         c,
-                        format!("{} {is} `{key}`: give `replace` another key for them, or null to leave them blank", said.join(", ")),
+                        format!(
+                            "{} {is} `{key}`: give `replace` another key for them, or null to leave them blank and delete the notes on places that say it",
+                            said.join(", ")
+                        ),
                     ));
                 }
             }
@@ -996,6 +999,11 @@ pub(crate) fn key_table(s: &mut Session, p: &Value) -> R {
     // What picks the rows and reads the columns goes on as they are called now.
     let mut to: BTreeMap<String, Option<String>> = keys.iter().map(|(a, b)| (a.clone(), Some(b.clone()))).collect();
     to.extend(gone);
+    let notes_gone: Vec<Id> = if crate::keynotes::listed_in(m, &name) {
+        crate::keynotes::on_places(m).filter(|(_, n)| matches!(to.get(&n.key), Some(None))).map(|(id, _)| id).collect()
+    } else {
+        Vec::new()
+    };
     swap_picks(m, &name, &to);
     rename_entries(m, &LibKind::KeyRow, &name, &keys);
     rename_entries(m, &LibKind::KeyColumn, &name, &columns);
@@ -1038,6 +1046,14 @@ pub(crate) fn key_table(s: &mut Session, p: &Value) -> R {
     out["picks"] = json!(picks_of(&s.model, &new));
     if let Some(renamed) = renamed {
         out["renamed"] = renamed;
+    }
+    if !notes_gone.is_empty() {
+        out["notes_deleted"] = json!(notes_gone);
+    }
+    if crate::keynotes::listed_in(&s.model, &new)
+        && let Some(why) = crate::keynotes::in_the_way(&s.model)
+    {
+        out["warning"] = json!(why);
     }
     Ok(out)
 }
@@ -1202,6 +1218,12 @@ fn cell(m: &Model, kind: ParameterKind, per: Option<f64>, text: &str, decimal: b
     .filter(|v| kind.holds(v))
 }
 
+/// The rows of a text with tabs between its columns, one for each line; none for one that is a remark (`#`).
+fn tabbed(text: &str) -> Vec<Vec<String>> {
+    let row = |l: &str| if l.starts_with('#') { Vec::new() } else { l.split('\t').take(64).map(|x| x.trim().to_string()).collect() };
+    text.trim_start_matches('\u{feff}').lines().take(table::MAX_ROWS).map(row).collect()
+}
+
 pub(crate) fn import(s: &mut Session, p: &Value) -> R {
     let c = "key_table_import";
     only(c, p, &["name", "path", "replace", "check"])?;
@@ -1219,17 +1241,36 @@ pub(crate) fn import(s: &mut Session, p: &Value) -> R {
         let first = text.lines().next().unwrap_or("");
         decimal = first.matches(';').count() > first.matches(',').count();
         table::read_csv(&text)
+    } else if lower.ends_with(".txt") || lower.ends_with(".tsv") {
+        tabbed(&table::decode(&bytes))
     } else {
-        return Err(bad(c, format!("{path}: a path ending .csv or .xlsx")));
+        return Err(bad(c, format!("{path}: a path ending .csv, .xlsx, or .txt or .tsv for one with tabs between its columns")));
     };
-    let Some((head, body)) = read.split_first() else { return Err(bad(c, format!("{path}: it is empty"))) };
+    if read.iter().all(|r| r.iter().all(|x| x.trim().is_empty())) {
+        return Err(bad(c, format!("{path}: it is empty")));
+    }
     let check = flag(c, p, "check")?;
     let m = &s.model;
     let mut t = m.key_tables.get(&name).cloned().unwrap_or_default();
     let was = t.clone();
+    // The line its rows start at: an office's list of keynotes has no headings over it.
+    let notes =
+        !lower.ends_with(".xlsx") && !lower.ends_with(".csv") && (name == crate::keynotes::TABLE || crate::keynotes::listed_in(m, &name));
+    let bare = if notes { crate::keynotes::unheaded(&t, &read) } else { None };
+    let first = if bare.is_some() { 1 } else { 2 };
+    let (head, body): (Vec<String>, &[Vec<String>]) = match (bare, read.split_first()) {
+        (Some(head), _) => {
+            for name in head.iter().skip(1).filter(|n| t.column(n).is_none()).cloned().collect::<Vec<_>>() {
+                t.columns.push(Column { name, kind: ParameterKind::Text });
+            }
+            (head, &read)
+        }
+        (None, Some((head, body))) => (head.clone(), body),
+        (None, None) => return Err(bad(c, format!("{path}: it is empty"))),
+    };
     // Each heading after the keys' is a column: one there is, or a new one of the kind its unit or its cells say.
     let mut columns: Vec<(usize, Column, Option<f64>)> = Vec::new();
-    let mut added_columns = Vec::new();
+    let mut added_columns: Vec<String> = t.columns.iter().filter(|x| was.column(&x.name).is_none()).map(|x| x.name.clone()).collect();
     for (i, h) in head.iter().enumerate().skip(1).filter(|(_, h)| !h.trim().is_empty()) {
         let (short, unit) = unit_of(h);
         let known = t.column(h.trim()).or_else(|| t.column(short)).cloned();
@@ -1265,7 +1306,7 @@ pub(crate) fn import(s: &mut Session, p: &Value) -> R {
     let mut seen = BTreeSet::new();
     let (mut added, mut changed, mut unchanged) = (0usize, 0usize, 0usize);
     'rows: for (n, r) in body.iter().enumerate() {
-        let line = n + 2;
+        let line = n + first;
         let key = r.first().map(|k| k.trim()).unwrap_or_default();
         if key.is_empty() {
             if r.iter().any(|x| !x.trim().is_empty()) {
@@ -1348,6 +1389,11 @@ pub(crate) fn import(s: &mut Session, p: &Value) -> R {
     }
     if !removed.is_empty() {
         out["removed"] = json!(removed);
+    }
+    if crate::keynotes::listed_in(&s.model, &name)
+        && let Some(why) = crate::keynotes::in_the_way(&s.model)
+    {
+        out["warning"] = json!(why);
     }
     Ok(out)
 }

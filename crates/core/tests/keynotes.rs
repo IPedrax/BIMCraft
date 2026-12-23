@@ -271,7 +271,8 @@ mod tests {
         run(&mut s, "key_table", json!({"name": "Notes", "remove_rows": ["P-01"], "replace": "W-01"}));
         assert_eq!(says(&s, &id), "W-01");
         run(&mut s, "material", json!({"name": "Brick", "parameters": {"Keynote": null}}));
-        run(&mut s, "key_table", json!({"name": "Notes", "remove_rows": ["W-01"], "replace": null}));
+        let gone = run(&mut s, "key_table", json!({"name": "Notes", "remove_rows": ["W-01"], "replace": null}));
+        assert_eq!(gone["notes_deleted"], json!([id]));
         assert!(!s.model.elements.contains_key(id.as_u64().unwrap()));
         run(&mut s, "undo", json!({}));
         assert_eq!(says(&s, &id), "W-01");
@@ -375,6 +376,73 @@ mod tests {
         let r = run(&mut s, "keynote", json!({"id": t, "key": "W-01"}));
         assert_eq!((&r["of"], &r["name"]), (&json!("type"), &json!("Interior - 100mm")), "{r}");
         assert_eq!(says(&s, &t), "W-01");
+    }
+
+    #[test]
+    fn a_project_whose_pick_from_the_list_is_gone_has_it_back_with_the_next_number() {
+        let (mut s, wall, layers) = tagged();
+        run(&mut s, "parameter", json!({"name": "Keynote", "delete": true}));
+        assert!(bimcraft_core::keynotes::parameter(&s.model).is_none());
+        let t = run(&mut s, "tag", json!({"id": wall, "keynote": true, "layer": layers[0], "key": "W-02"}))["ids"][0].clone();
+        assert_eq!(says(&s, &t), "W-02");
+        assert_eq!(bimcraft_core::keynotes::parameter(&s.model).map(|(n, _)| n), Some("Keynote"));
+        s.model.check().unwrap();
+        // One of another kind by that name is in the way, and the reason says so.
+        let mut s = Session::new();
+        run(&mut s, "parameter", json!({"name": "Keynote", "categories": ["wall"]}));
+        let r = run(&mut s, "key_table", json!({"name": "Keynotes", "rows": [{"key": "W-01", "values": {"Text": "FACE BRICK"}}]}));
+        assert!(r["warning"].as_str().unwrap().contains("rename it"), "{r}");
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [5000, 0]]}));
+        let wall = wall["ids"][0].as_u64().or(wall["id"].as_u64()).unwrap();
+        let e = fails(&mut s, "tag", json!({"id": wall, "keynote": true, "key": "W-01"}));
+        assert!(e.contains("`Keynote`") && e.contains("rename it"), "{e}");
+        run(&mut s, "parameter", json!({"name": "Keynote", "rename": "Old Note"}));
+        let t = run(&mut s, "tag", json!({"id": wall, "keynote": true, "key": "W-01"}))["ids"][0].clone();
+        assert_eq!(says(&s, &t), "W-01");
+    }
+
+    #[test]
+    fn a_whole_elements_number_is_changed_on_its_type_not_on_the_material_it_was_read_from() {
+        let (mut s, wall, layers) = tagged();
+        let whole = run(&mut s, "tag", json!({"id": wall, "keynote": true}))["ids"][0].clone();
+        let brick = run(&mut s, "tag", json!({"id": wall, "keynote": true, "layer": layers[0]}))["ids"][0].clone();
+        assert_eq!((says(&s, &whole), says(&s, &brick)), ("W-01".into(), "W-01".into()));
+        let r = run(&mut s, "keynote", json!({"id": whole, "key": "P-01"}));
+        assert_eq!((&r["of"], &r["name"]), (&json!("type"), &json!("Brick Wall")), "{r}");
+        assert_eq!((says(&s, &whole), says(&s, &brick)), ("P-01".into(), "W-01".into()));
+    }
+
+    #[test]
+    fn what_can_keep_no_number_is_refused_a_keynote_tag() {
+        let (mut s, _, _) = tagged();
+        let stair = run(&mut s, "stair", json!({"start": [0, 8000], "end": [4000, 8000]}));
+        let e = fails(&mut s, "tag", json!({"id": stair["id"], "keynote": true}));
+        assert!(e.contains("note on its place"), "{e}");
+    }
+
+    #[test]
+    fn an_offices_list_comes_from_a_tab_separated_text_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("notes.txt");
+        std::fs::write(
+            &path,
+            "# our notes\r\n04\tMASONRY\r\n04-1\tFACE BRICK, \"RUNNING\"\t04\r\n\r\n04-2\tSILL; CAST STONE\t04\r\n04-2\tAGAIN\r\n",
+        )
+        .unwrap();
+        let mut s = Session::new();
+        let r = run(&mut s, "key_table_import", json!({"name": "Keynotes", "path": path}));
+        assert_eq!((&r["added"], &r["refused"][0]["row"]), (&json!(3), &json!(6)), "{r}");
+        let rows = &s.model.key_tables["Keynotes"].rows;
+        assert_eq!(rows["04-1"].values["Text"], json!("FACE BRICK, \"RUNNING\""));
+        assert_eq!((&rows["04-2"].values["Text"], &rows["04-2"].values["Parent"]), (&json!("SILL; CAST STONE"), &json!("04")));
+        assert!(bimcraft_core::keynotes::parameter(&s.model).is_some());
+        // Read again it changes nothing, and one with the columns' names over them is read by those.
+        assert_eq!(run(&mut s, "key_table_import", json!({"name": "Keynotes", "path": path}))["unchanged"], json!(3));
+        std::fs::write(&path, "Number\tParent\tText\n04-3\t04\tLINTEL\n").unwrap();
+        run(&mut s, "key_table_import", json!({"name": "Keynotes", "path": path}));
+        assert_eq!(s.model.key_tables["Keynotes"].rows["04-3"].values["Text"], json!("LINTEL"));
+        std::fs::write(&path, "").unwrap();
+        assert!(fails(&mut s, "key_table_import", json!({"name": "Keynotes", "path": path})).contains("empty"));
     }
 
     #[test]
