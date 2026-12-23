@@ -623,6 +623,9 @@ drawing; the Tag tool's preview keeps the spot it found until the tag or the mod
 `tagcheck.rs`) lists a plan's tags that lie over lettering, say nothing, are cut by the crop or whose leader ends off what they name, and, apart from the
 count, what has no tag among the kinds the plan tags.
 
+What can be tagged is what has a point in a plan (`Model::anchor`): a railing's and a bar's is halfway along its line, a mass's its middle.
+A shaft, with no field to show, isn't one.
+
 Tag as You Draw (`tag_drawn.rs`, `tagdrawn.rs`): a plan names kinds (`Graphics.tag_new`, `graphics {tag_new}`), or its view template does
 (`controls: tags`), and what a command makes of them on its level, drawn in whichever view, has a tag in that plan in the same step: the kind's
 default type (or the one named beside the kind) at the first clear spot. It answers changes and keeps no state true: an element made, a kind
