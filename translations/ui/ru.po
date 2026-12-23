@@ -20271,11 +20271,11 @@ msgstr "Разместить:"
 msgid "Placed {} components in group {}."
 msgstr ""
 
-#: crates/ui-egui/src/paper.rs:358
+#: crates/ui-egui/src/paper.rs:375
 msgid "Placed {} on {}"
 msgstr "Объект «{}» размещён на «{}»"
 
-#: crates/ui-egui/src/paper.rs:357
+#: crates/ui-egui/src/paper.rs:374
 msgid "Placed {} on {}: {}"
 msgstr "Объект «{}» размещён на «{}». {}"
 
@@ -33491,6 +33491,10 @@ msgstr "{} задаёт начало координат и не копирует
 #: crates/ui-rune/src/family/tools/edit.rs:205
 msgid "{} defines the origin: it stays where it is."
 msgstr "{} задаёт начало координат и остаётся на месте."
+
+#: crates/ui-egui/src/paper.rs:348
+msgid "{} doesn't fit in what is free on {}, so it's past the paper's edge: move it, or give it a smaller scale"
+msgstr ""
 
 #: crates/ui-egui/src/cowork/chat.rs:261
 #: crates/ui-egui/src/cowork/chat.rs:345
