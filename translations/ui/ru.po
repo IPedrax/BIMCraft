@@ -3157,7 +3157,7 @@ msgstr "Балка"
 msgid "Beam (BM): click its start and its end; a chain of clicks makes a beam for each step"
 msgstr "Балка (BM): укажите начало и конец. При последовательных щелчках на каждом участке создаётся балка"
 
-#: crates/core/src/tag_types.rs:914
+#: crates/core/src/tag_types.rs:921
 msgid "Beam Tag"
 msgstr ""
 
@@ -4231,7 +4231,7 @@ msgstr "План потолка: {}"
 msgid "Ceiling Plans"
 msgstr "Планы потолков"
 
-#: crates/core/src/tag_types.rs:910
+#: crates/core/src/tag_types.rs:917
 msgid "Ceiling Tag"
 msgstr ""
 
@@ -6261,7 +6261,7 @@ msgstr "Компонент (CM). Щёлкните для размещения э
 msgid "Component (CM): an instance of a family loaded into this one, placed by a click in a plan or an elevation"
 msgstr "Компонент (CM). Щёлкните на плане или фасаде, чтобы разместить экземпляр загруженного семейства"
 
-#: crates/core/src/tag_types.rs:912
+#: crates/core/src/tag_types.rs:919
 msgid "Component Tag"
 msgstr ""
 
@@ -8715,7 +8715,7 @@ msgstr "Припуск по ширине дверного проёма"
 msgid "Door Schedule"
 msgstr "Спецификация дверей"
 
-#: crates/core/src/tag_types.rs:905
+#: crates/core/src/tag_types.rs:912
 msgid "Door Tag"
 msgstr ""
 
@@ -11317,7 +11317,7 @@ msgstr "Планы этажей"
 msgid "Floor Schedule"
 msgstr "Спецификация перекрытий"
 
-#: crates/core/src/tag_types.rs:909
+#: crates/core/src/tag_types.rs:916
 msgid "Floor Tag"
 msgstr ""
 
@@ -23090,7 +23090,7 @@ msgstr "Крыша (форма по тегам OpenStreetMap, по умолча�
 msgid "Roof Profile"
 msgstr "Профиль крыши"
 
-#: crates/core/src/tag_types.rs:911
+#: crates/core/src/tag_types.rs:918
 msgid "Roof Tag"
 msgstr ""
 
@@ -23202,11 +23202,11 @@ msgstr "Отделка помещения"
 msgid "Room Name"
 msgstr "Название помещения"
 
-#: crates/core/src/tag_types.rs:919
+#: crates/core/src/tag_types.rs:926
 msgid "Room Name and Area"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:919
+#: crates/core/src/tag_types.rs:926
 msgid "Room Name, Number and Area"
 msgstr ""
 
@@ -23236,7 +23236,7 @@ msgstr "Разделитель"
 msgid "Room Separator: lines that bound rooms as walls do, to split an open space; click from point to point"
 msgstr "Укажите точки линии разделения помещений. Она задаёт границу помещения без стены"
 
-#: crates/core/src/tag_types.rs:907
+#: crates/core/src/tag_types.rs:914
 msgid "Room Tag"
 msgstr ""
 
@@ -26387,7 +26387,7 @@ msgstr "Несущая колонна"
 msgid "Structural Column (CL): click where it stands"
 msgstr "Несущая колонна (CL): укажите место колонны"
 
-#: crates/core/src/tag_types.rs:913
+#: crates/core/src/tag_types.rs:920
 msgid "Structural Column Tag"
 msgstr ""
 
@@ -31326,7 +31326,7 @@ msgstr ""
 msgid "Wall Sweeps ({})"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:908
+#: crates/core/src/tag_types.rs:915
 msgid "Wall Tag"
 msgstr ""
 
@@ -31853,7 +31853,7 @@ msgstr "Припуск по ширине оконного проёма"
 msgid "Window Schedule"
 msgstr "Спецификация окон"
 
-#: crates/core/src/tag_types.rs:906
+#: crates/core/src/tag_types.rs:913
 msgid "Window Tag"
 msgstr ""
 
