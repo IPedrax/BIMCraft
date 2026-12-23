@@ -62,6 +62,23 @@ fn edit_type_on_a_tag_starts_a_type_and_the_type_selector_changes_it() {
 }
 
 #[test]
+fn a_type_whose_tags_lie_along_what_they_name_goes_back_to_level() {
+    let mut h = app(WALL);
+    h.state_mut().run("tag_type", json!({"name": "Along", "of": "door", "orientation": "model"}));
+    let first = ids(&h, "tag")[0];
+    h.state_mut().run("modify", json!({"id": first, "type": "Along"}));
+    h.state_mut().selection = vec![first];
+    h.run();
+    press(&mut h, "Edit Type");
+    h.get_by_label("Orientation of New Tags").click();
+    h.run();
+    h.get_by_label("Horizontal").click();
+    h.run();
+    press(&mut h, "OK");
+    assert_eq!(h.state().session.model.tag_types["Along"].orientation, bimcraft_core::model::TagOrientation::Horizontal);
+}
+
+#[test]
 fn the_tag_tool_gives_each_kind_its_default_and_a_type_picked_where_it_fits() {
     let mut h = app(WALL);
     let tags = ids(&h, "tag");
