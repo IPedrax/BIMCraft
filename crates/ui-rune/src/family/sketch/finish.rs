@@ -243,6 +243,9 @@ impl FamilyDoc {
         if !f.mesh.is_empty() {
             return Err(t("A mesh from a file has no sketch to edit.").to_string());
         }
+        if !f.code.is_empty() {
+            return Err(tf("{} stands where its code puts it: change its code to change it.", &[t("Model by Code")]));
+        }
         family.frame(&f.host)?;
         let values = self.sketch_values();
         // As the type previewed flexes it: where its locks and labels put its lines.
