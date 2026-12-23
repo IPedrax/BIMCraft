@@ -97,13 +97,14 @@ One line per module: what it owns. Read the module's file and, for the areas it 
 - `assistant.rs`: the Assistant palette (AI) and its Settings page, the provider, model and key ([the assistant](../../docs/areas/assistant.md)).
 - `panelsched.rs`: the panel schedule on screen, a distribution board's load schedule as a view ([structure and MEP](../../docs/areas/structure-and-mep.md)).
 - `export/`: File > Export… with its page preview, printing and PDF settings, and exports written on a thread of their own with
-  Cancel. `printsets.rs`: the Print Sets window, and a set named from the browser's pick. `starting_view.rs`: the browser's Make Starting View, and a project opening on its starting view. `publisher.rs`: the Publisher
+  Cancel. `printsets.rs`: the Print Sets window, and a set named from the browser's pick. `revisions.rs`: the Revisions window and the pickers of a cloud's revision ([revisions](../../docs/areas/revisions.md)). `starting_view.rs`: the browser's Make Starting View, and a project opening on its starting view. `publisher.rs`: the Publisher
   ([export](../../docs/areas/export.md)).
 - `coordination.rs`: Manage > Inquiry > Coordination, for checking category pairs and opening BCF viewpoints ([export](../../docs/areas/export.md#coordination)).
 - `coordinates.rs`: Manage > Project Location, the Location window (sites, points, the map system and its world map, Manage's
   cards, Convert), the site's points in Properties and the 3D view, and Rotate Project North's tool ([coordinates](../../docs/areas/coordinates.md)).
   `spots.rs`: the Spot Coordinate tool's type and Spot Coordinate Type Properties.
   `leveltypes.rs`: Spot Elevation and Level Type Properties, which Edit Type opens for a spot elevation or a level.
+  `tagtypes.rs`: Tag Type Properties, which Edit Type opens for a tag. `tagleader.rs`: the grips of a selected tag's leader.
   `sectiontypes.rs`: Section and Elevation Type Properties, which Edit Type opens for a section or an elevation.
   `headingui.rs`: the Heading group they share with Spot Elevation and Level Type Properties: annotation family, type, offsets, Parameter Links, label.
   `gridtypes.rs`: Grid Type Properties, which Edit Type opens for a grid, and the type the Grid tool draws in ([grid types](../../docs/areas/views-and-graphics.md#grid-types)).

@@ -281,6 +281,9 @@ fn points(s: &Symbol, values: &BTreeMap<String, Val>) -> Vec<P2> {
     if let Some(f) = &s.fill {
         out.extend(f.rings.iter().flatten().map(|[x, y]| p(x, y)));
     }
+    if let Some(t) = &s.revisions {
+        out.push(p(&t.at[0], &t.at[1]));
+    }
     out
 }
 
@@ -379,6 +382,14 @@ pub fn transformed(s: &Symbol, f: &dyn Fn(P2) -> P2, turn: f64, k: f64, values: 
     }
     if let Some(fill) = &mut out.fill {
         fill.rings = fill.rings.iter().map(|r| r.iter().map(|[x, y]| to(x, y)).collect()).collect();
+    }
+    if let Some(t) = &mut out.revisions {
+        t.at = to(&t.at[0], &t.at[1]);
+        if k != 1.0 {
+            for e in t.sizes_mut() {
+                *e = Expr::Number(num(e) * k);
+            }
+        }
     }
     out
 }

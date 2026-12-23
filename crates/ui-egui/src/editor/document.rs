@@ -1586,6 +1586,16 @@ impl BimApp {
             {
                 self.status = Status { text: e, error: true, folders: Vec::new() };
             }
+            // The one thing only a sheet's title block can say.
+            if ed.category == bimcraft_core::family::Category::TitleBlock {
+                let on = matches!(drawing, Some(SymbolKind::Revisions(_)));
+                let tip = msg!(
+                    "Revision Table: click where its corner stands; on a sheet it lists that sheet's revisions, and grows up or down from there"
+                );
+                if big_button(ui, Icon::RevisionCloud, msg!("Revision Table"), on, tip).clicked() {
+                    ed.start_symbol_draw(SymbolKind::Revisions(self.session.model.units));
+                }
+            }
         });
     }
 
@@ -1692,14 +1702,18 @@ impl BimApp {
         // A symbol selected: its own rows.
         if let Some(i) = ed.selected_symbol() {
             // An annotation's text or label: its Type Selector and Edit Type, as a note's in a project.
-            if ed.category.is_paper() && ed.symbols.get(i).is_some_and(|y| y.part == Part::Text) {
+            if ed.category.is_paper() && ed.symbols.get(i).is_some_and(|y| y.part.lettered()) {
                 self.text_type_head(ui, &mut ed, i);
             } else {
                 selector(ui, Icon::Line, &ed.symbol_name(i));
             }
             ui.add_space(6.0);
             let choices = super::StyleChoices::of(&ed.styles, &self.session.model);
-            super::symbol_properties(&mut ed, ui, i, &choices);
+            if ed.symbols.get(i).is_some_and(|y| y.part == Part::Revisions) {
+                super::revision_table::properties(&mut ed, ui, i, &choices, self.session.model.units);
+            } else {
+                super::symbol_properties(&mut ed, ui, i, &choices);
+            }
             self.put_family(ed);
             return;
         }
@@ -3338,17 +3352,22 @@ pub(super) fn selector(ui: &mut Ui, icon: Icon, what: &str) {
 
 /// A group of Properties as Revit's palette has one: its header, folding, over rows of a label and a value.
 pub(crate) fn group(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui)) {
+    wide_group(ui, title, |ui| {
+        let half = ((ui.available_width() + 12.0) / 2.0 - 12.0).max(60.0);
+        ui.ctx().data_mut(|w| w.insert_temp(UiId::unique("family-group-column"), half));
+        Grid::new(UiId::unique(("family-group", title))).num_columns(2).striped(true).min_col_width(half).max_col_width(half).show(ui, add);
+    });
+}
+
+/// A group whose rows take the palette's whole width, each laid out as it needs.
+pub(crate) fn wide_group(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui)) {
     let key = UiId::unique(("family-group", title));
     let open = ui.ctx().data(|w| w.get_temp::<bool>(key)).unwrap_or(true);
     if group_header(ui, t(title), open) {
         ui.ctx().data_mut(|w| w.insert_temp(key, !open));
     }
     if open {
-        let half = (ui.available_width() / 2.0 - 12.0).max(60.0);
-        ui.ctx().data_mut(|w| w.insert_temp(UiId::unique("family-group-column"), half));
-        Frame::new().inner_margin(Margin { left: 8, right: 4, top: 2, bottom: 4 }).show(ui, |ui| {
-            Grid::new(key).num_columns(2).striped(true).min_col_width(half).max_col_width(half).show(ui, add);
-        });
+        Frame::new().inner_margin(Margin { left: 8, right: 4, top: 2, bottom: 4 }).show(ui, add);
     }
 }
 

@@ -115,11 +115,12 @@ pub const COMPONENTS: [&str; 20] = [
 ];
 /// The categories of annotation a plan, a section or a 3D view draws. `camera` is a camera view's mark on its level's plan
 /// (Revit's Cameras), though the view itself is of category `view3d` ([`category_of`] tells them apart).
-pub const ANNOTATION: [&str; 16] = [
+pub const ANNOTATION: [&str; 17] = [
     "dimension",
     "tag",
     "text",
     "line",
+    "revisioncloud",
     "region",
     "spot",
     "spotcoordinate",

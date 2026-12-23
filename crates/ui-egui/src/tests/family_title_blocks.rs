@@ -6,6 +6,7 @@
 use super::family_views::{click_family, editor};
 use super::*;
 use bimcraft_core::family::Category;
+use bimcraft_core::family::revision_table::Say;
 use bimcraft_core::family::title_block::{SHEET_RIGHT, SHEET_TOP};
 use bimcraft_core::geom::P2;
 use egui_kittest::kittest::NodeT;
@@ -147,4 +148,51 @@ fn a_title_block_in_three_looks() {
         h.run_steps(5);
         save(&mut h, "title-block-text-tool");
     }
+}
+
+#[test]
+fn a_revision_table_is_placed_by_its_corner_and_its_properties_say_the_rest() {
+    let mut h = opened();
+    press(&mut h, "Annotate");
+    press(&mut h, "Revision Table");
+    click_family(&mut h, [250.0, 60.0, 0.0]);
+    assert!(editor(&h).views.symbol.is_none(), "one click places it");
+    let table = |h: &Harness<BimApp>| draft(h).symbols.last().and_then(|s| s.revisions.clone()).expect("a revision table");
+    let t = table(&h);
+    assert!(t.up && t.headings, "up, with headings");
+    assert_eq!(t.columns.len(), 3);
+    assert!(t.text_type.is_some(), "in one of the family's text types");
+    // Selected: its columns and which way it grows are its Properties'.
+    type_into(&mut h, "Description Width", "80");
+    key(&mut h, egui::Key::Enter);
+    assert_eq!(serde_json::to_value(&table(&h).columns[1].width).unwrap(), 80.0);
+    type_into(&mut h, "Description Heading", "REVISION");
+    assert_eq!(table(&h).columns[1].heading.as_deref(), Some("REVISION"));
+    assert_eq!(h.get_by_label("Date Heading").value().as_deref(), Some("Date"), "the default is there to read");
+    assert_eq!(table(&h).columns[2].heading, None, "and isn't the column's own");
+    // A column's row: its alignment's menu, and the button that moves it before the one above.
+    h.get_by_label("Move Date Before").scroll_to_me();
+    h.run();
+    press(&mut h, "Date Align");
+    press(&mut h, "Right");
+    press(&mut h, "Move Date Before");
+    let said: Vec<_> = table(&h).columns.iter().map(|c| c.say).collect();
+    assert_eq!(said, [Say::Number, Say::Date, Say::Description]);
+    assert_eq!(table(&h).columns[1].align, bimcraft_core::family::Align::Right);
+    // The whole row is in the palette, none of it past its edge.
+    let row = h.get_by_label("Move Date Before").rect();
+    let edge = h.get_by_role_and_label(Role::Button, "Edit Type").rect().right();
+    assert!(row.right() <= edge + 1.0, "{row:?} past {edge}");
+    h.get_by_label("Issued By").scroll_to_me();
+    h.run();
+    press(&mut h, "Issued By");
+    assert_eq!(table(&h).columns.len(), 4, "a column more");
+    h.get_all_by_label("Grows").last().unwrap().scroll_to_me();
+    h.run();
+    press(&mut h, "Grows");
+    press(&mut h, "Downward");
+    assert!(!table(&h).up);
+    press(&mut h, "Load into Project");
+    let m = &h.state().session.model;
+    assert!(m.families.values().any(|f| f.symbols.iter().any(|s| s.revisions.is_some())), "in the project");
 }

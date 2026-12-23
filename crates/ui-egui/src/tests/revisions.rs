@@ -1,0 +1,274 @@
+//! The Revisions window, driven as a user drives it: rows added and typed into, issued, moved and merged, their numberings and
+//! the clouds' arcs; and a cloud's revision in Properties.
+
+use super::*;
+
+fn opened(script: &str) -> Harness<'static, BimApp> {
+    let mut h = app(script);
+    open(&mut h);
+    h
+}
+
+/// Opens the window from the View tab, or from its panel's list where the tab has no room for the button.
+fn open(h: &mut Harness<BimApp>) {
+    press(h, "View");
+    if h.query_all_by_label("Revisions").next().is_none() {
+        press(h, "Sheet Composition ▾");
+    }
+    press(h, "Revisions");
+}
+
+/// The numbers and descriptions of the list.
+fn rows(h: &Harness<BimApp>) -> Vec<(String, String)> {
+    let m = &h.state().session.model;
+    m.revision_numbers().into_iter().zip(&m.revisions).map(|(n, r)| (n, r.description.clone())).collect()
+}
+
+fn row(n: &str, d: &str) -> (String, String) {
+    (n.into(), d.into())
+}
+
+/// Typed into the cell named `label`, and Enter; nothing typed clears it.
+fn cell(h: &mut Harness<BimApp>, label: &str, text: &str) {
+    type_into(h, label, text);
+    if text.is_empty() {
+        // All of it is selected.
+        key(h, Key::Backspace);
+    }
+    key(h, Key::Enter);
+}
+
+const TWO: &str = "revision {\"description\": \"Permit set\"}\nrevision {\"description\": \"Porch\"}";
+
+#[test]
+fn a_row_is_added_dated_and_typed_into_each_a_step_of_undo() {
+    let mut h = opened(BOX);
+    let before = h.state().session.history().len();
+    press(&mut h, "New Revision");
+    cell(&mut h, "Description 1", "Permit set");
+    cell(&mut h, "Issued to 1", "City");
+    assert_eq!(rows(&h), [row("1", "Permit set")]);
+    let r = h.state().session.model.revisions[0].clone();
+    assert!(!r.date.is_empty() && r.issued_to == "City", "{r:?}");
+    assert_eq!(h.state().session.history().len(), before + 3);
+    cell(&mut h, "No. 1", "A-1");
+    assert_eq!(rows(&h)[0].0, "A-1");
+    cell(&mut h, "No. 1", "");
+    assert_eq!(rows(&h)[0].0, "1", "cleared, it is counted again");
+}
+
+#[test]
+fn an_issued_row_is_read_only_until_issued_is_cleared() {
+    let mut h = opened(&format!("{BOX}\n{TWO}"));
+    press(&mut h, "Issued 1");
+    assert!(h.state().session.model.revisions[0].issued);
+    assert!(h.get_by_role_and_label(Role::TextInput, "Description 1").accesskit_node().is_disabled());
+    assert!(!h.get_by_role_and_label(Role::TextInput, "Description 2").accesskit_node().is_disabled());
+    press(&mut h, "Issued 1");
+    cell(&mut h, "Description 1", "Bid set");
+    assert_eq!(rows(&h)[0].1, "Bid set");
+}
+
+#[test]
+fn the_picked_row_moves_merges_and_is_deleted() {
+    let mut h = opened(&format!("{BOX}\n{TWO}\nrevision {{\"description\": \"Stair\"}}"));
+    press(&mut h, "Revision 3");
+    press(&mut h, "Move Up");
+    assert_eq!(rows(&h), [row("1", "Permit set"), row("2", "Stair"), row("3", "Porch")]);
+    press(&mut h, "Merge Down");
+    assert_eq!(rows(&h), [row("1", "Permit set"), row("2", "Porch")], "the other's words are kept");
+    press(&mut h, "Delete");
+    assert_eq!(rows(&h), [row("1", "Permit set")]);
+}
+
+#[test]
+fn a_revision_is_put_on_a_sheet_and_taken_off_it() {
+    let mut h = opened(&format!("{BOX}\n{TWO}\nsheet {{\"number\": \"A1\", \"name\": \"Plans\"}}"));
+    press(&mut h, "Revision 2");
+    assert!(h.query_by_label("On no sheet yet").is_some());
+    press(&mut h, "Add to Sheet…");
+    press(&mut h, "A1 Plans");
+    let sheet = ids(&h, "sheet")[0];
+    assert_eq!(h.state().session.model.revisions_on(sheet), [1]);
+    press(&mut h, "Issued 2");
+    assert!(h.query_by_label("Take off A1 Plans").is_none(), "issued with it");
+    press(&mut h, "Issued 2");
+    press(&mut h, "Take off A1 Plans");
+    assert!(h.state().session.model.revisions_on(sheet).is_empty());
+}
+
+#[test]
+fn a_numbering_of_ones_own_is_made_and_picked_and_the_arcs_are_typed_in_the_projects_units() {
+    let mut h = opened(&format!("units {{\"length\": \"ft-in\"}}\n{BOX}\n{TWO}"));
+    press(&mut h, "Numbering Styles\u{2026}");
+    press(&mut h, "New Numbering\u{2026}");
+    type_into(&mut h, "Numbering Name", "Bulletins");
+    type_into(&mut h, "Before It", "B-");
+    press(&mut h, "Save Numbering");
+    press(&mut h, "Revision 2");
+    choose(&mut h, "This revision's numbers", "Bulletins (B-1, B-2, B-3)");
+    assert_eq!(rows(&h), [row("1", "Permit set"), row("B-1", "Porch")]);
+    cell(&mut h, "Cloud arcs on paper", "1/2\"");
+    assert_eq!(h.state().session.model.cloud_arc, 12.7);
+    cell(&mut h, "Cloud arcs on paper", "wide");
+    assert_eq!(h.state().session.model.cloud_arc, 12.7);
+    assert!(h.query_by_label("`wide` is not a length").is_some());
+}
+
+#[test]
+fn a_clouds_revision_and_arcs_are_changed_in_properties() {
+    let cloud = "detail_line {\"start\": [0, 0], \"end\": [3000, 0], \"cloud\": \"paper\"}";
+    let mut h = app(&format!("{BOX}\n{TWO}\n{cloud}"));
+    let id = ids(&h, "revisioncloud")[0];
+    h.state_mut().selection = vec![id];
+    h.run();
+    assert_eq!(combo_value(&h, "Revision"), "2 - Porch");
+    choose(&mut h, "Revision", "1 - Permit set");
+    assert_eq!(field(&h, id, "revision_number"), json!("1"));
+    cell(&mut h, "Arc Length", "300");
+    assert_eq!(field(&h, id, "cloud"), json!(300.0));
+    cell(&mut h, "Arc Length", "");
+    assert_eq!(field(&h, id, "cloud"), json!("paper"));
+}
+
+#[test]
+fn a_cloud_gets_its_tag_whose_family_opens_and_whose_type_is_drawn_by_another() {
+    let cloud = "detail_line {\"centre\": [3000, 3000], \"radius\": 1000, \"cloud\": \"paper\"}";
+    let round = "family {\"name\": \"Round\", \"category\": \"annotation\", \"types\": {\"Standard\": {}}, \"parameters\": \
+                 [{\"name\": \"Revision\", \"kind\": \"text\", \"instance\": true, \"value\": \"\"}], \"symbols\": \
+                 [{\"arc\": {\"centre\": [0, 0], \"radius\": 4, \"from\": 0, \"to\": 360}}, \
+                 {\"text\": {\"at\": [0, 0], \"height\": 2.5, \"value\": \"{Revision}\"}}]}";
+    let mut h = app(&format!("units {{\"length\": \"ft-in\"}}\n{BOX}\n{TWO}\n{cloud}\n{round}"));
+    let tag = ids(&h, "tag")[0];
+    assert_eq!(field(&h, tag, "text"), json!("2"));
+    h.state_mut().selection = vec![tag];
+    h.run();
+    h.state_mut().edit_type();
+    h.run();
+    assert_eq!(combo_value(&h, "Drawn By"), "Revision Tag");
+    choose(&mut h, "Drawn By", "Round");
+    press(&mut h, "OK");
+    let name = h.state().session.model.tag_types["Revision Tag"].family.as_ref().map(|f| f.family.clone());
+    assert_eq!((name.as_deref(), field(&h, tag, "text")), (Some("Round"), json!("2")));
+    h.set_size(vec2(1800.0, 900.0));
+    h.state_mut().tab = Tab::Context;
+    h.run();
+    press(&mut h, "Edit Family");
+    assert!(h.state().active_family().is_some(), "the family of the tag selected, in its editor");
+}
+
+#[test]
+fn the_tags_family_opens_at_a_size_to_work_at() {
+    let mut h = app("detail_line {\"centre\": [3000, 3000], \"radius\": 1000, \"cloud\": \"paper\"}");
+    h.state_mut().edit_family("Revision Tag");
+    h.run();
+    let f = &h.state().session.model.families["Revision Tag"];
+    let values = f.values_in("Standard", &std::collections::BTreeMap::new(), bimcraft_core::family::DEFAULT_WALL).unwrap();
+    let (lo, hi) = bimcraft_core::family::views::extents(f, &values);
+    assert!(lo[0] < -5.0 && hi[0] > 5.0 && hi[0] - lo[0] < 40.0, "the triangle with room round it, no sheet: {lo:?} {hi:?}");
+}
+
+#[test]
+fn find_has_the_window_and_the_cloud() {
+    let mut h = app(BOX);
+    let found = |h: &Harness<BimApp>, q: &str| h.state().find_matches(q).into_iter().map(|(label, ..)| label).collect::<Vec<_>>();
+    let all = found(&h, "revision");
+    assert!(all.iter().any(|l| l == "Revisions") && all.iter().any(|l| l == "Revision Cloud"), "{all:?}");
+    assert!(found(&h, "cloud").iter().any(|l| l == "Revision Cloud"));
+    let id = |h: &Harness<BimApp>, name: &str| h.state().find_matches(name).into_iter().find(|(l, ..)| l == name).unwrap().2;
+    for name in ["Revision Cloud", "Revisions"] {
+        let crate::find::Found::Action(a) = id(&h, name) else { panic!("{name} is an action") };
+        let ctx = h.ctx.clone();
+        h.state_mut().execute_action(&ctx, &a);
+        h.run();
+    }
+    assert!(h.state().drawing.cloud.is_some(), "the tool draws clouds");
+    assert!(h.state().revisions.is_some(), "the window is open");
+}
+
+/// The Revisions window, the clouds and their tags in a plan, and the tag's Type Properties, light and dark: `revisions-*.png`
+/// where `BIMCRAFT_REVISION_SHOTS` says (only then).
+#[test]
+fn revision_screenshots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_REVISION_SHOTS") else { return };
+    let rows = "revision {\"description\": \"Permit set\", \"date\": \"2/3/2026\", \"issued_to\": \"City\", \"issued\": true}\n\
+                revision {\"description\": \"Porch columns\", \"date\": \"3/16/2026\", \"issued_to\": \"Builder\"}\n\
+                revision {\"description\": \"Stair and hall\", \"date\": \"4/2/2026\"}";
+    let clouds = "detail_line {\"points\": [[500, 500], [3500, 500], [3500, 2500], [500, 2500]], \"closed\": true, \"cloud\": \"paper\", \
+                  \"revision\": \"2\"}\n\
+                  detail_line {\"centre\": [6000, 3500], \"radius\": 1200, \"cloud\": \"paper\"}";
+    for (look, theme) in [("light", egui::ThemePreference::Light), ("dark", egui::ThemePreference::Dark)] {
+        let mut h = app(&format!("units {{\"length\": \"ft-in\"}}\n{BOX}\n{rows}\n{clouds}"));
+        h.ctx.set_theme(theme);
+        let save = |h: &mut Harness<BimApp>, name: &str| {
+            h.run();
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("revisions-{name}-{look}.png"))).unwrap();
+        };
+        save(&mut h, "plan");
+        open(&mut h);
+        press(&mut h, "Revision 2");
+        save(&mut h, "window");
+        press(&mut h, "Close");
+        h.state_mut().selection = vec![ids(&h, "tag")[0]];
+        h.run();
+        h.state_mut().edit_type();
+        save(&mut h, "tag-type");
+        press(&mut h, "Cancel");
+        h.state_mut().edit_family("Revision Tag");
+        h.run();
+        save(&mut h, "tag-family");
+        // A title block of the project's with a revision table, on a sheet with two of the revisions, and the schedule.
+        let sheet = "{\"number\": \"A101\", \"name\": \"Floor Plan\", \"title_block\": \"Office: A3\"}";
+        let office = "family {\"name\": \"Office\", \"category\": \"title_block\", \"types\": {\"A3\": {}}, \"parameters\": \
+                      [{\"name\": \"Sheet Width\", \"kind\": \"length\", \"value\": 420}, \
+                      {\"name\": \"Sheet Height\", \"kind\": \"length\", \"value\": 297}], \"symbols\": [\
+                      {\"line\": [[8, 8], [412, 8], [412, 289], [8, 289], [8, 8]]}, {\"line\": [[310, 8], [310, 289]]}, \
+                      {\"text\": {\"at\": [316, 20], \"height\": 6, \"value\": \"{Sheet Number}\"}}, \
+                      {\"revisions\": {\"at\": [310, 40], \"up\": true, \"row\": 6.35, \"height\": 2.38, \"columns\": [\
+                      {\"say\": \"number\", \"width\": 12}, {\"say\": \"description\", \"width\": 65}, \
+                      {\"say\": \"date\", \"width\": 25}]}}]}";
+        let mut h = app(&format!(
+            "units {{\"length\": \"ft-in\"}}\n{BOX}\n{rows}\n{clouds}\n{office}\nsheet {sheet}\n\
+             place {{\"sheet\": \"A101\", \"view\": \"Level 1\", \"scale\": 48, \"at\": [160, 150]}}\n\
+             place {{\"sheet\": \"A101\", \"view\": \"Revision Schedule\", \"at\": [365, 230]}}"
+        ));
+        h.ctx.set_theme(theme);
+        let paper = ids(&h, "sheet")[0];
+        h.state_mut().open_sheet(Sheet::Paper(paper));
+        save(&mut h, "sheet");
+        for n in ["A102", "A103"] {
+            h.state_mut().run("sheet", json!({"number": n, "name": "Details"}));
+        }
+        h.state_mut().run("revision", json!({"id": "2", "add_to": ["A102"]}));
+        open(&mut h);
+        press(&mut h, "Revision 2");
+        save(&mut h, "window-sheets");
+        press(&mut h, "Close");
+        h.state_mut().edit_family("Office");
+        h.run();
+        press(&mut h, "Annotate");
+        press(&mut h, "Revision Table");
+        super::family_views::click_family(&mut h, [100.0, 60.0, 0.0]);
+        save(&mut h, "table-family");
+        h.set_size(vec2(1280.0, 1200.0));
+        h.run();
+        h.get_by_label("Issued By").scroll_to_me();
+        save(&mut h, "table-columns");
+    }
+}
+
+#[test]
+fn numbered_by_sheet_the_list_says_so_and_the_schedule_opens_on_the_project() {
+    let mut h = opened("");
+    press(&mut h, "New Revision");
+    press(&mut h, "Count revisions");
+    press(&mut h, "By sheet");
+    assert!(h.state().session.model.revisions_by_sheet);
+    press(&mut h, "Count revisions");
+    press(&mut h, "By project");
+    assert!(!h.state().session.model.revisions_by_sheet);
+    h.state_mut().revisions = None;
+    h.state_mut().open_sheet(Sheet::Schedule("revision"));
+    h.run();
+    assert!(h.query_all_by_label("Revision Schedule").next().is_some(), "opened as a view");
+}

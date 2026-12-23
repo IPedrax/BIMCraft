@@ -486,6 +486,8 @@ const BY_ENTRY: &[&str] = &[
     "region_types",
     "text_types",
     "dimension_types",
+    "tag_types",
+    "tag_defaults",
     "spot_coordinate_types",
     "grid_types",
     "detail_groups",
@@ -499,6 +501,7 @@ const BY_ENTRY: &[&str] = &[
     "distribution_systems",
     "wire_types",
     "demand_factors",
+    "revision_numberings",
 ];
 
 /// What `delta`, from `before`, changed besides the elements: each setting by name, or for one that holds entries
