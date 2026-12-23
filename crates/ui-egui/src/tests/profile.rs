@@ -158,7 +158,8 @@ fn revs_properties_are_the_clean_rows_and_apply_comes_after_them() {
     let mut h = app(BOX);
     click(&mut h, P2(0.0, 3000.0));
     assert_eq!(h.state().selection.len(), 1, "a wall, whose rows run past the palette");
-    let field = h.get_by_label("Base Offset").rect();
+    // Base Constraint's: with Allow Join above them, Base Offset's row is under the palette's foot.
+    let field = h.get_by_label("Base Constraint").rect();
     assert_eq!(rules_by(&h, field), (0, 0), "no lines between or under the rows");
     let apply = h.get_by_label("Apply").rect();
     assert!(apply.top() > field.bottom() + 40.0, "Apply follows the rows, none of them over it: {apply:?} {field:?}");
