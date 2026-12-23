@@ -98,10 +98,10 @@ fn pick_new_host_keeps_raised_sill_and_existing_top_notch_policy() {
     run(&mut s, "modify", json!({"id": b, "height": 1000}));
     run(&mut s, "pick_new_host", json!({"id": id, "wall": b, "offset": 3000}));
     let Element::Window(o) = s.model.elements.get(id).unwrap() else { panic!("expected the original opening category") };
-    assert_eq!(o.sill, 800.0);
-    assert_eq!(s.model.opening_frame(o).unwrap().2, 1200.0);
+    assert_eq!(o.sill, 400.0);
+    assert_eq!(s.model.opening_frame(o).unwrap().2, 800.0);
     run(&mut s, "undo", json!({}));
-    run(&mut s, "modify", json!({"id": b, "height": 700}));
+    run(&mut s, "modify", json!({"id": b, "height": 300}));
     refused(&mut s, json!({"id": id, "wall": b, "offset": 3000}), "sill");
 }
 
@@ -234,11 +234,13 @@ fn pick_new_host_preserves_moved_origins_on_mirrored_and_rotated_targets() {
                     "parameters": [{"name": "Width", "value": 900}, {"name": "Height", "value": 2100}],
                     "forms": [{"profile": [[-450,-30],[-400,-30],[-400,60],[-450,60]], "from": 0, "to": 2100}]}),
                 );
+                // Kept over the wall's base; given over the level, 400 lower, but for a door that would be under the base.
                 let sill = if category == "door" { 0 } else { 700 };
+                let given = if category == "door" { 0 } else { sill + 400 };
                 let id = run(
                     &mut s,
                     category,
-                    json!({"wall": a, "offset": 2000, "sill": sill,
+                    json!({"wall": a, "offset": 2000, "sill": given,
                     "family": "Origin opening", "type": "A", "mark": "ORIGIN", "flip_hand": hand, "flip_facing": facing}),
                 )["id"]
                     .as_u64()

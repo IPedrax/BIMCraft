@@ -111,10 +111,39 @@ mod tests {
         let (mut s, wall) = house();
         run(&mut s, "modify", json!({"id": wall, "height": 2500, "base_offset": 200}));
         let id = run(&mut s, "window", json!({"at": [4000, 0], "level": "Level 1", "sill": 900}))["id"].clone();
-        assert_eq!(get(&mut s, &id)["sill"], 900.0, "from the wall's own base, as ever");
+        assert_eq!(get(&mut s, &id)["sill"], 900.0, "over its level, not the wall's base");
         run(&mut s, "modify", json!({"id": wall, "level": "Level 2"}));
         let (now, two) = (get(&mut s, &id), level(&mut s, "Level 2"));
         assert_eq!((&now["level"], &now["sill"]), (&two, &json!(900.0)));
+    }
+
+    #[test]
+    fn a_sill_is_over_its_level_whatever_the_walls_base_does() {
+        let (mut s, wall) = house();
+        let place = |s: &mut Session, kind: &str, x: f64, more: Value| {
+            let mut p = json!({"wall": wall, "at": [x, 0]});
+            p.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            run(s, kind, p)["id"].clone()
+        };
+        let before = place(&mut s, "window", 1000.0, json!({"level": "Level 1", "sill": 900}));
+        let up = upper_window(&mut s);
+        let door = place(&mut s, "door", 2500.0, json!({}));
+        // The wall dropped to cover the rim: nothing in it goes down, and what is put in it stands on the floor.
+        let r = run(&mut s, "modify", json!({"id": wall, "base_offset": -300}));
+        assert_eq!(r["openings_moved"], 3, "{r}");
+        let after = place(&mut s, "window", 6000.0, json!({"level": "Level 1", "sill": 900}));
+        let another = place(&mut s, "door", 7200.0, json!({}));
+        for (id, sill, z) in
+            [(&before, 900.0, 1200.0), (&after, 900.0, 1200.0), (&up, 900.0, 4200.0), (&door, 0.0, 300.0), (&another, 0.0, 300.0)]
+        {
+            assert_eq!((get(&mut s, id)["sill"].clone(), stored(&s, id)), (json!(sill), z));
+        }
+        // Raised onto a curb: the windows stay, and the doors go up with it, for the wall has nothing under them.
+        let r = run(&mut s, "modify", json!({"id": wall, "base_offset": 150}));
+        assert_eq!((&r["openings_moved"], r["openings_left"].as_array().map(Vec::len)), (&json!(3), Some(2)), "{r}");
+        assert_eq!((get(&mut s, &before)["sill"].clone(), stored(&s, &before)), (json!(900.0), 750.0));
+        run(&mut s, "undo", json!({}));
+        assert_eq!((stored(&s, &before), stored(&s, &door)), (1200.0, 300.0), "one step");
     }
 
     #[test]

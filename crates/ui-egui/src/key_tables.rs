@@ -131,6 +131,9 @@ enum Small {
         into: Option<String>,
         replace: bool,
         looked: Option<(Option<String>, bool, Result<Value, String>)>,
+        /// How many rows go with the whole table replaced, ticked or not, and whether the rows it can't read are listed.
+        gone: usize,
+        show: bool,
     },
 }
 
@@ -645,7 +648,7 @@ impl BimApp {
     pub(crate) fn key_table_file(&mut self, path: PathBuf) {
         if let Some(d) = &mut self.key_tables_dialog {
             let into = Some(d.picked.clone()).filter(|n| !n.is_empty());
-            d.small = Some(Small::Import { path, into, replace: false, looked: None });
+            d.small = Some(Small::Import { path, into, replace: false, looked: None, gone: 0, show: false });
         }
     }
 
@@ -662,14 +665,18 @@ impl BimApp {
     fn key_table_small(&mut self, ctx: &Context, d: &mut KeyTablesDialog) {
         let Some(mut small) = d.small.take() else { return };
         let model = Arc::clone(&self.session.model);
-        if let Small::Import { path, into, replace, looked } = &mut small
+        if let Small::Import { path, into, replace, looked, gone, .. } = &mut small
             && looked.as_ref().is_none_or(|(i, r, _)| i != into || r != replace)
         {
             let mut p = json!({"path": path, "replace": replace, "check": true});
             if let Some(name) = into {
                 p["name"] = json!(name);
             }
-            *looked = Some((into.clone(), *replace, self.exec("key_table_import", &p).map_err(|e| plain(&e))));
+            let found = self.exec("key_table_import", &p).map_err(|e| plain(&e));
+            p["replace"] = json!(true);
+            let whole = if into.is_some() { self.exec("key_table_import", &p).ok() } else { None };
+            *gone = whole.and_then(|r| r["removed"].as_array().map(Vec::len)).unwrap_or(0);
+            *looked = Some((into.clone(), *replace, found));
         }
         let title = match &small {
             Small::Name { what: Naming::New, .. } => t("New Table"),
@@ -681,7 +688,7 @@ impl BimApp {
             Small::PickOn { .. } => t("Pick from This Table"),
             Small::Import { .. } => t("Import Key Table"),
         };
-        let (mut ok, mut cancel) = (false, false);
+        let (mut ok, mut cancel, mut chosen) = (false, false, false);
         let r = Modal::new(UiId::unique("key-tables-small"), title).width(400.0).show(ctx, |ui| {
             popup::body_salted(ui, "key-tables-small-body", |ui| {
                 ui.add_space(6.0);
@@ -697,7 +704,8 @@ impl BimApp {
                         let r =
                             ComboBox::from_id_salt("key-column-kind").selected_text(t(kind_name(*kind))).width(200.0).show_ui(ui, |ui| {
                                 for (k, n) in KINDS {
-                                    ui.selectable_value(kind, k, t(n));
+                                    // OK has the keys then, for Enter.
+                                    chosen |= ui.selectable_value(kind, k, t(n)).clicked();
                                 }
                             });
                         r.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Kind:")));
@@ -759,7 +767,7 @@ impl BimApp {
                         });
                         wrong(ui, error);
                     }
-                    Small::Import { path, into, replace, looked } => {
+                    Small::Import { path, into, replace, looked, gone, show } => {
                         let file = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                         let stem = path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                         ui.label(RichText::new(file).strong());
@@ -779,13 +787,35 @@ impl BimApp {
                             r.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Into")));
                         });
                         if into.is_some() {
-                            ui.checkbox(replace, t("Replace the whole table: rows that aren't in the file go"));
+                            ui.horizontal(|ui| {
+                                ui.checkbox(replace, t("Replace the whole table"));
+                                if *gone > 0 {
+                                    let said = match *gone {
+                                        1 => t("(1 row not in the file will go)").to_string(),
+                                        n => tf("({} rows not in the file will go)", &[&n.to_string()]),
+                                    };
+                                    ui.label(RichText::new(said).color(pal().muted));
+                                }
+                            });
                         }
                         ui.add_space(6.0);
                         match looked {
                             Some((.., Ok(r))) => {
-                                let gone = r["removed"].as_array().map_or(0, Vec::len);
-                                ui.label(counted(r, gone));
+                                let left = refused(r);
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.label(expected(r));
+                                    if !left.is_empty() && ui.link(t(if *show { msg!("Hide") } else { msg!("Show…") })).clicked() {
+                                        *show = !*show;
+                                    }
+                                });
+                                if *show {
+                                    ScrollArea::vertical().id_salt("key-import-left").max_height(110.0).show(ui, |ui| {
+                                        ui.set_width(ui.available_width());
+                                        left.iter().for_each(|l| {
+                                            ui.add(Label::new(l).wrap());
+                                        });
+                                    });
+                                }
                             }
                             Some((.., Err(e))) => {
                                 ui.add(Label::new(RichText::new(e.as_str()).color(pal().error)).wrap());
@@ -810,7 +840,7 @@ impl BimApp {
                     };
                     let r = ui.add_enabled(ready, Button::new(label));
                     // Enter does it, where nothing is typed.
-                    if matches!(small, Small::Delete { .. } | Small::Import { .. }) && ready && opened(ui, r.id) {
+                    if chosen || (matches!(small, Small::Delete { .. } | Small::Import { .. }) && ready && opened(ui, r.id)) {
                         r.request_focus();
                     }
                     ok |= r.clicked();
@@ -916,13 +946,7 @@ impl BimApp {
                     d.pick(name);
                 }
                 d.refused.clear();
-                let left: Vec<String> = r["refused"]
-                    .as_array()
-                    .map(|rows| {
-                        let line = |x: &Value| tf("Row {}: {}", &[&x["row"].to_string(), x["why"].as_str().unwrap_or_default()]);
-                        rows.iter().map(line).collect()
-                    })
-                    .unwrap_or_default();
+                let left = refused(&r);
                 d.say(Some((counted(&r, r["removed"].as_array().map_or(0, Vec::len)), !left.is_empty())));
                 d.left = left;
             }
@@ -931,10 +955,30 @@ impl BimApp {
     }
 }
 
-/// What an import did, or would: "3 added, 5 changed, 40 unchanged, 2 refused".
+/// The rows of a file an import can't read, each with why.
+fn refused(r: &Value) -> Vec<String> {
+    let line = |x: &Value| tf("Row {}: {}", &[&x["row"].to_string(), x["why"].as_str().unwrap_or_default()]);
+    r["refused"].as_array().map(|rows| rows.iter().map(line).collect()).unwrap_or_default()
+}
+
+fn count_refused(r: &Value) -> u64 {
+    r["refused"].as_array().map_or(0, Vec::len) as u64 + r["more_refused"].as_u64().unwrap_or(0)
+}
+
+/// What an import would do: "Will add 1, change 1, leave 0 as they are; 1 can't be read".
+fn expected(r: &Value) -> String {
+    let n = |k: &str| r[k].as_u64().unwrap_or(0).to_string();
+    let mut out = tf("Will add {}, change {}, leave {} as they are", &[&n("added"), &n("changed"), &n("unchanged")]);
+    if count_refused(r) > 0 {
+        out.push_str(&tf("; {} can't be read", &[&count_refused(r).to_string()]));
+    }
+    out
+}
+
+/// What an import did: "3 added, 5 changed, 40 unchanged, 2 refused".
 fn counted(r: &Value, gone: usize) -> String {
     let n = |k: &str| r[k].as_u64().unwrap_or(0).to_string();
-    let refused = r["refused"].as_array().map_or(0, Vec::len) as u64 + r["more_refused"].as_u64().unwrap_or(0);
+    let refused = count_refused(r);
     let mut out =
         tf("{} added, {} changed, {} unchanged, {} refused", &[&n("added"), &n("changed"), &n("unchanged"), &refused.to_string()]);
     if gone > 0 {

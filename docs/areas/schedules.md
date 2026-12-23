@@ -19,7 +19,7 @@ no view draws.
 A door's or a window's Head Height (`schedule::HEAD_HEIGHT`, `head_height` in its JSON and in `modify`) is how high its head
 stands over its level: its Elevation from Level and its height. It is worked out, never stored: Properties shows it
 under Sill Height, schedules and tags read it, and setting it moves the sill (`heads_at` in `commands.rs`). Sill Height is
-measured from the wall's base, or on an upper story from that level, so the two differ by more than the height where a wall starts below its floor. A project
+above the same level, so the two differ by the height. A project
 parameter, a family parameter or a schedule's calculated field that has the name already keeps it, so a file made before
 this opens and reads as it did; no new project parameter of the name is made for doors or windows (`parameter`,
 `parameter_import`). A family's own Head Height and the worked-out one share a schedule's column: each element shows its own.

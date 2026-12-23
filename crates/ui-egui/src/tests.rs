@@ -1042,13 +1042,13 @@ fn a_doors_sill_height_raises_it_off_the_floor_from_properties() {
 #[test]
 fn a_doors_and_a_windows_head_height_stand_under_the_sill_in_properties_and_typed_move_it() {
     let mut h = app(r#"wall {"points": [[0, 0], [5000, 0]], "height": 3000, "base_offset": -300}
-           type {"category": "window", "name": "W", "width": 900, "height": 1200, "sill": 1200}
-           type {"category": "door", "name": "D", "width": 900, "height": 2000, "sill": 300}
+           type {"category": "window", "name": "W", "width": 900, "height": 1200, "sill": 900}
+           type {"category": "door", "name": "D", "width": 900, "height": 2000}
            window {"wall": 100002, "offset": 1200, "type": "W"}
            door {"wall": 100002, "offset": 3500, "type": "D"}"#);
     let door = find(&h, |e| matches!(e, Element::Door(_)));
     let window = find(&h, |e| matches!(e, Element::Window(_)));
-    for (id, now, typed, sill) in [(window, "2100", "2300", 1400.0), (door, "2000", "2050", 350.0)] {
+    for (id, now, typed, sill) in [(window, "2100", "2300", 1100.0), (door, "2000", "2050", 50.0)] {
         h.state_mut().selection = vec![id];
         h.run();
         assert!(field_text(&h, "Head Height").starts_with(now), "{}", field_text(&h, "Head Height"));
@@ -1064,10 +1064,10 @@ fn a_doors_and_a_windows_head_height_stand_under_the_sill_in_properties_and_type
     h.run();
     type_into(&mut h, "Head Height", "8'");
     key(&mut h, Key::Enter);
-    assert_eq!(field(&h, window, "sill"), json!(1538.4), "{}", h.state().status.text);
+    assert_eq!(field(&h, window, "sill"), json!(1238.4), "{}", h.state().status.text);
     assert_eq!(field_text(&h, "Head Height"), "8'-0\"");
     h.state_mut().run("undo", json!({})).unwrap();
-    assert_eq!(field(&h, window, "sill"), json!(1400.0));
+    assert_eq!(field(&h, window, "sill"), json!(1100.0));
 }
 
 #[test]

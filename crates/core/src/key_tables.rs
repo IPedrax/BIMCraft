@@ -244,7 +244,11 @@ pub(crate) fn check(m: &Model) -> Result<(), String> {
             return Err(format!("{who}: {}", no_row(m, n, p, v)));
         }
     }
-    // A name is one field of a category.
+    clashes(m)
+}
+
+/// A name is one field of a category: whether the picks and their tables' columns keep to that.
+fn clashes(m: &Model) -> Result<(), String> {
     let mut held: BTreeMap<(&str, String), Look<'_>> = BTreeMap::new();
     for l in looks(m) {
         let name = l.name();
@@ -542,6 +546,13 @@ impl Model {
     }
 }
 
+/// What table `name` of `from` is called in `to`, by its GUID, or would be.
+pub(crate) fn goes_by(to: &Model, from: &Model, name: &str) -> String {
+    let known =
+        from.library.guid(&LibKind::KeyTable, name).and_then(|g| to.library.by_guid(g)).filter(|(_, e)| e.kind == LibKind::KeyTable);
+    known.map_or_else(|| name.to_string(), |(_, e)| e.name.clone())
+}
+
 /// Table `name` of `from`, for `to`: the one of its GUID or, else, of its name there, given the columns and the rows of `keys`
 /// (none, all) it hasn't; or a new one, whole; or `into`, one there is. What it is called there, and in `said` what came and
 /// which rows say something else there than in `from`.
@@ -551,38 +562,69 @@ pub(crate) fn bring(
     name: &str,
     keys: Option<&BTreeSet<String>>,
     into: Option<&str>,
+    coming: &[(String, ProjectParameter)],
     said: &mut Vec<String>,
 ) -> Result<Option<String>, String> {
     let Some(theirs) = from.key_tables.get(name) else { return Ok(None) };
     let guid = from.library.guid(&LibKind::KeyTable, name);
-    let known = guid.and_then(|g| to.library.by_guid(g)).filter(|(_, e)| e.kind == LibKind::KeyTable).map(|(_, e)| e.name.clone());
-    let here = into.map(String::from).or(known).unwrap_or_else(|| name.to_string());
+    let here = into.map(String::from).unwrap_or_else(|| goes_by(to, from, name));
     let mut new: Vec<(LibKind, String, Option<Guid>)> = Vec::new();
     let entry = |kind: LibKind, part: &str| {
         let g = from.library.guid(&kind, &format!("{name}: {part}"));
         (kind, format!("{here}: {part}"), g)
     };
     let rows = |n: &[String]| format!("row{} {}", if n.len() == 1 { "" } else { "s" }, n.join(", "));
-    if let Some(was) = to.key_tables.get(&here).cloned() {
-        let wanted = |k: &String| keys.is_none_or(|keys| keys.contains(k));
-        // Its columns come first, for the rows to say something under them. One that would clash with a field here stays out.
-        let (mut columns, mut left) = (Vec::new(), Vec::new());
-        for c in theirs.columns.iter().filter(|_| theirs.rows.is_empty() || theirs.rows.keys().any(wanted)) {
-            if let Some(ours) = was.column(&c.name) {
-                if ours.kind != c.kind {
-                    left.push(c.name.clone());
-                }
-                continue;
-            }
-            to.key_tables.entry(here.clone()).or_default().columns.push(c.clone());
-            if check(to).is_ok() {
-                columns.push(c.name.clone());
-                new.push(entry(LibKind::KeyColumn, &c.name));
-            } else {
+    let there = to.key_tables.get(&here).cloned();
+    let is_new = there.is_none();
+    let was = there.unwrap_or_default();
+    let wanted = |k: &String| is_new || keys.is_none_or(|keys| keys.contains(k));
+    // Its columns come first, for the rows to say something under them. One that would clash with a field here stays out, as
+    // the picks to come will have it.
+    let (mut columns, mut left) = (Vec::new(), Vec::new());
+    let mut lacking = Vec::new();
+    for c in theirs.columns.iter().filter(|_| theirs.rows.is_empty() || theirs.rows.keys().any(wanted)) {
+        match was.column(&c.name) {
+            Some(ours) if ours.kind != c.kind => left.push(c.name.clone()),
+            Some(_) => {}
+            None => lacking.push(c.clone()),
+        }
+    }
+    let picks: Vec<(String, Option<ProjectParameter>)> = if lacking.is_empty() {
+        Vec::new()
+    } else {
+        coming.iter().map(|(n, p)| (n.clone(), to.parameters.insert(n.clone(), p.clone()))).collect()
+    };
+    let before = was.columns.len();
+    let ours = to.key_tables.entry(here.clone()).or_default();
+    ours.columns.extend(lacking.iter().cloned());
+    if ours.columns.len() > MAX_COLUMNS || clashes(to).is_err() {
+        // One by one, for those that don't clash.
+        to.key_tables.entry(here.clone()).or_default().columns.truncate(before);
+        for c in &lacking {
+            let ours = to.key_tables.entry(here.clone()).or_default();
+            ours.columns.push(c.clone());
+            if ours.columns.len() > MAX_COLUMNS || clashes(to).is_err() {
                 to.key_tables.entry(here.clone()).or_default().columns.pop();
                 left.push(c.name.clone());
+            } else {
+                columns.push(c.name.clone());
             }
         }
+    } else {
+        columns.extend(lacking.iter().map(|c| c.name.clone()));
+    }
+    // The picks as they were: who brings the table brings them.
+    for (n, p) in picks.into_iter().rev() {
+        match p {
+            Some(p) => to.parameters.insert(n, p),
+            None => to.parameters.remove(&n),
+        };
+    }
+    if is_new {
+        new.push((LibKind::KeyTable, here.clone(), guid));
+    }
+    new.extend(columns.iter().map(|c| entry(LibKind::KeyColumn, c)));
+    {
         let same = |c: &str| was.column(c).is_some_and(|ours| theirs.column(c).is_some_and(|c| c.kind == ours.kind));
         let ours = to.key_tables.entry(here.clone()).or_default();
         let (mut added, mut kept) = (Vec::new(), Vec::new());
@@ -605,11 +647,15 @@ pub(crate) fn bring(
         }
         let named = |n: &[String]| format!("column{} {}", if n.len() == 1 { "" } else { "s" }, n.join(", "));
         let mut parts = Vec::new();
-        if !columns.is_empty() {
-            parts.push(format!("{} added", named(&columns)));
-        }
-        if !added.is_empty() {
-            parts.push(format!("{} added", rows(&added)));
+        if is_new {
+            parts.push(format!("{} row{}", added.len(), if added.len() == 1 { "" } else { "s" }));
+        } else {
+            if !columns.is_empty() {
+                parts.push(format!("{} added", named(&columns)));
+            }
+            if !added.is_empty() {
+                parts.push(format!("{} added", rows(&added)));
+            }
         }
         if !kept.is_empty() {
             parts.push(format!("{} kept as it is here, with other values than in the file", rows(&kept)));
@@ -620,13 +666,6 @@ pub(crate) fn bring(
         if !parts.is_empty() {
             said.push(format!("{}: {here} ({})", LibKind::KeyTable.label(), parts.join("; ")));
         }
-    } else {
-        let n = theirs.rows.len();
-        said.push(format!("{}: {here} ({n} row{})", LibKind::KeyTable.label(), if n == 1 { "" } else { "s" }));
-        new.push((LibKind::KeyTable, here.clone(), guid));
-        new.extend(theirs.columns.iter().map(|c| entry(LibKind::KeyColumn, &c.name)));
-        new.extend(theirs.rows.keys().map(|k| entry(LibKind::KeyRow, k)));
-        to.key_tables.insert(here.clone(), theirs.clone());
     }
     // Under the GUIDs they had, where those are free.
     for (kind, name, guid) in new {

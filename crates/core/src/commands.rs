@@ -645,13 +645,12 @@ pub static ALL: &[Command] = &[
         ui_msg!("Door"),
         &["DR"],
         "{at: [x,y] | wall: id, offset?, sill?, type?, family?, level?, mark?, flip_facing?, flip_hand?, slanted?} in the wall under `at`, \
-         or in `wall` centred `offset` mm from its start; `sill` raises it off its wall's base and defaults to the type's \
+         or in `wall` centred `offset` mm from its start; `sill` raises it off its level and defaults to the type's \
          sill (0 if unset; a family's `Sill Height`), under the wall's top; without `level`, prefer the lowest level at or above elevation 0 \
          whose plan cuts a wall there, then the highest below 0; with `family`, a door family's `type` (its first by default), \
-         which sizes the opening and draws the door; an explicit `level` different from the wall's places it at that \
-         level's elevation, `sill` above it, and it is on that level from then on: it schedules there, and `elements` and \
+         which sizes the opening and draws the door; `sill` is above `level`, and it is on that level from then on: it schedules there, and `elements` and \
          `modify` read its `sill` from there (`modify` with `level` alone changes the level it is on, not where it stands; null, \
-         the one it stands on); otherwise `sill` is above the wall's base, and it is on the highest building story at or below it, \
+         the one it stands on); without `level`, `sill` is above the wall's level, and it is on the highest building story at or below it; in a wall that starts over its level, a sill under its base is above the base instead, \
          a door by half its height; it may rise past a low wall's top, as Revit lets it. In a slanted \
          wall it stands upright (Revit's Vertical) unless `slanted`, when it leans with the wall; the wall is cut the same. In a \
          curtain wall, `wall` with `column` and `row` (or `at`) puts the door into that panel: its panel goes, and the door family \
@@ -16721,14 +16720,15 @@ fn build_opening(m: &Model, p: &Value, is_door: bool) -> Result<Element, String>
         None => types.get(&type_name).map_or(0.0, |t| t.sill),
     });
     let sill = num(c, p, "sill")?.unwrap_or(default_sill);
-    // Files and all geometry keep the sill relative to the host's own base. Only an explicitly requested different
-    // level changes the placement datum; same-level raised walls keep their host-relative placement.
-    let mut sill = if let Some(level) = requested_level
-        && let Some(w) = m.wall(host)
-    {
-        m.sill_from(w, level) + sill
-    } else {
-        sill
+    // Files and all geometry keep the sill relative to the host's own base; it is given above its level. In a wall that starts
+    // over its own level, so high that this is under it, it is given above the wall's base.
+    let level = requested_level.or_else(|| m.wall(host).map(|w| m.base_story(w)));
+    let mut sill = match (level, m.wall(host)) {
+        (Some(level), Some(w)) => match m.sill_from(w, level) + sill {
+            under if under < 0.0 && level == w.level && sill >= 0.0 => sill,
+            z => z,
+        },
+        _ => sill,
     };
     let mut offset = offset;
     let given = match (p.get("column").and_then(Value::as_i64), p.get("row").and_then(Value::as_i64)) {
@@ -16776,7 +16776,10 @@ fn build_opening(m: &Model, p: &Value, is_door: bool) -> Result<Element, String>
         slanted: flag(c, p, "slanted")?,
         cell,
     };
-    Ok(m.opening_on(if is_door { Element::Door(o) } else { Element::Window(o) }, requested_level))
+    Ok(m.opening_on(
+        if is_door { Element::Door(o) } else { Element::Window(o) },
+        requested_level.or(level.filter(|l| m.wall(host).is_some_and(|w| *l != w.level))),
+    ))
 }
 
 fn floor(s: &mut Session, p: &Value) -> R {
@@ -28408,7 +28411,8 @@ fn modify(s: &mut Session, p: &Value) -> R {
         }
         _ => None,
     });
-    // Doors and windows on a level that goes up or down, in walls that don't go with it: how far each has to.
+    // Doors and windows stand over their level: where it goes up or down, or their wall's base does on the level it is on, how
+    // far each has to go in its wall.
     let mut lifted: Vec<(Id, f64)> = Vec::new();
     {
         let m = &*s.model;
@@ -28421,13 +28425,25 @@ fn modify(s: &mut Session, p: &Value) -> R {
                 _ => None,
             })
             .collect();
-        if !rises.is_empty() {
+        // A wall put on another level takes them along.
+        let bases: BTreeMap<Guid, f64> = edited
+            .iter()
+            .filter_map(|(id, e)| match (m.elements.get(*id), e) {
+                (Some(Element::Wall(old)), Element::Wall(new))
+                    if new.level == old.level && (new.base_offset - old.base_offset).abs() > TOL =>
+                {
+                    Some((m.guid(*id), new.base_offset - old.base_offset))
+                }
+                _ => None,
+            })
+            .collect();
+        if !rises.is_empty() || !bases.is_empty() {
             for (id, e) in &m.elements {
                 let (Element::Door(o) | Element::Window(o)) = e else { continue };
                 // One that fills a curtain wall's panel stands where the grid has it.
                 let Some(wall) = m.wall(o.host).filter(|_| o.cell.is_none()) else { continue };
                 let rise = |l: Guid| rises.get(&l).copied().unwrap_or(0.0);
-                let by = m.level_of(e).map_or(0.0, rise) - rise(wall.level);
+                let by = m.level_of(e).map_or(0.0, rise) - rise(wall.level) - bases.get(&o.host).copied().unwrap_or(0.0);
                 if by.abs() > TOL && !edited.iter().any(|(other, _)| other == id) {
                     lifted.push((*id, by));
                 }
