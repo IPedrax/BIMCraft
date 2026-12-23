@@ -883,7 +883,7 @@ msgstr ""
 msgid "A table of your own: code, name, #rrggbb"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:290
+#: crates/ui-egui/src/tagtypes.rs:292
 msgid "A tag type for each common kind, the default of kinds that have none."
 msgstr ""
 
@@ -1222,7 +1222,7 @@ msgid "Add Option"
 msgstr ""
 
 #: crates/ui-egui/src/materials.rs:823
-#: crates/ui-egui/src/tagtypes.rs:197
+#: crates/ui-egui/src/tagtypes.rs:199
 msgid "Add Parameter"
 msgstr ""
 
@@ -2470,7 +2470,7 @@ msgid "Arrow Filled"
 msgstr ""
 
 #: crates/ui-egui/src/spots.rs:287
-#: crates/ui-egui/src/tagtypes.rs:385
+#: crates/ui-egui/src/tagtypes.rs:387
 msgid "Arrowhead Size"
 msgstr ""
 
@@ -3943,7 +3943,7 @@ msgstr ""
 #: crates/ui-egui/src/stairdisplay.rs:135
 #: crates/ui-egui/src/standards.rs:879
 #: crates/ui-egui/src/standards.rs:935
-#: crates/ui-egui/src/tagtypes.rs:293
+#: crates/ui-egui/src/tagtypes.rs:295
 #: crates/ui-egui/src/takeoff.rs:96
 #: crates/ui-egui/src/templates.rs:763
 #: crates/ui-egui/src/texttypes.rs:433
@@ -7756,7 +7756,7 @@ msgstr ""
 msgid "Default Units"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:354
+#: crates/ui-egui/src/tagtypes.rs:356
 msgid "Default for {}"
 msgstr ""
 
@@ -8985,7 +8985,7 @@ msgstr ""
 msgid "Drawing the preview…"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:356
+#: crates/ui-egui/src/tagtypes.rs:358
 msgid "Drawing's lettering"
 msgstr ""
 
@@ -10037,7 +10037,7 @@ msgstr ""
 msgid "Every view of the print set, a page each"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:260
+#: crates/ui-egui/src/tagtypes.rs:262
 msgid "Everything in this view has a tag"
 msgstr ""
 
@@ -11889,7 +11889,7 @@ msgstr ""
 msgid "Gap at the top"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:373
+#: crates/ui-egui/src/tagtypes.rs:375
 msgid "Gap on Paper"
 msgstr ""
 
@@ -12695,7 +12695,7 @@ msgstr ""
 #: crates/ui-egui/src/materials.rs:48
 #: crates/ui-egui/src/orbit/sweep_edit.rs:451
 #: crates/ui-egui/src/orbit/sweeps.rs:167
-#: crates/ui-egui/src/tagtypes.rs:376
+#: crates/ui-egui/src/tagtypes.rs:378
 #: crates/ui-rune/src/discipline/curtain.rs:79
 msgid "Horizontal"
 msgstr ""
@@ -14335,7 +14335,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:8707
 #: crates/ui-egui/src/lib.rs:8741
 #: crates/ui-egui/src/properties.rs:432
-#: crates/ui-egui/src/tagtypes.rs:381
+#: crates/ui-egui/src/tagtypes.rs:383
 #: crates/ui-rune/src/props/table.rs:185
 msgid "Leader"
 msgstr ""
@@ -14819,7 +14819,7 @@ msgstr ""
 msgid "Line {}"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:141
+#: crates/ui-egui/src/tagtypes.rs:143
 msgid "Line's Text Type"
 msgstr ""
 
@@ -15016,7 +15016,7 @@ msgstr ""
 msgid "Load Parameters"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:289
+#: crates/ui-egui/src/tagtypes.rs:291
 msgid "Load Starter Types"
 msgstr ""
 
@@ -16183,7 +16183,7 @@ msgstr ""
 #: crates/ui-egui/src/fillpatterns.rs:548
 #: crates/ui-egui/src/lib.rs:8696
 #: crates/ui-egui/src/stairtype.rs:292
-#: crates/ui-egui/src/tagtypes.rs:378
+#: crates/ui-egui/src/tagtypes.rs:380
 #: crates/ui-rune/src/discipline/framing_system.rs:272
 #: crates/ui-rune/src/discipline/stairtype.rs:439
 #: crates/ui-rune/src/ui/assistant/page.rs:192
@@ -16624,8 +16624,8 @@ msgstr ""
 #: crates/ui-egui/src/editor/types_dialog.rs:487
 #: crates/ui-egui/src/project_templates.rs:332
 #: crates/ui-egui/src/properties.rs:7319
-#: crates/ui-egui/src/tagtypes.rs:182
-#: crates/ui-egui/src/tagtypes.rs:183
+#: crates/ui-egui/src/tagtypes.rs:184
+#: crates/ui-egui/src/tagtypes.rs:185
 #: crates/ui-rune/src/family/dialogs/types.rs:293
 #: crates/ui-rune/src/ui/family/panel/browser.rs:59
 msgid "Move Up"
@@ -17124,9 +17124,9 @@ msgstr ""
 msgid "New length:"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:149
-#: crates/ui-egui/src/tagtypes.rs:172
-#: crates/ui-egui/src/tagtypes.rs:173
+#: crates/ui-egui/src/tagtypes.rs:151
+#: crates/ui-egui/src/tagtypes.rs:174
+#: crates/ui-egui/src/tagtypes.rs:175
 msgid "New line after"
 msgstr ""
 
@@ -17214,7 +17214,7 @@ msgid "No Clip"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:3679
-#: crates/ui-egui/src/tagtypes.rs:279
+#: crates/ui-egui/src/tagtypes.rs:281
 msgid "No Type"
 msgstr ""
 
@@ -18017,7 +18017,7 @@ msgstr ""
 #: crates/ui-egui/src/site/toposurface.rs:178
 #: crates/ui-egui/src/stairdisplay.rs:137
 #: crates/ui-egui/src/standards.rs:936
-#: crates/ui-egui/src/tagtypes.rs:294
+#: crates/ui-egui/src/tagtypes.rs:296
 #: crates/ui-egui/src/takeoff.rs:97
 #: crates/ui-egui/src/templates.rs:764
 #: crates/ui-egui/src/texttypes.rs:434
@@ -18656,7 +18656,7 @@ msgstr ""
 msgid "Orientation"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:380
+#: crates/ui-egui/src/tagtypes.rs:382
 msgid "Orientation of New Tags"
 msgstr ""
 
@@ -19022,7 +19022,7 @@ msgstr ""
 #: crates/ui-egui/src/parameters.rs:1531
 #: crates/ui-egui/src/parameters.rs:1980
 #: crates/ui-egui/src/site/landscape.rs:680
-#: crates/ui-egui/src/tagtypes.rs:170
+#: crates/ui-egui/src/tagtypes.rs:172
 #: crates/ui-egui/src/templates.rs:580
 #: crates/ui-egui/src/typeprops.rs:166
 #: crates/ui-rune/src/family/dialogs/types.rs:255
@@ -20824,7 +20824,7 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:712
 #: crates/ui-egui/src/properties.rs:5830
 #: crates/ui-egui/src/railingtype.rs:315
-#: crates/ui-egui/src/tagtypes.rs:369
+#: crates/ui-egui/src/tagtypes.rs:371
 #: crates/ui-egui/src/underlay.rs:439
 #: crates/ui-rune/src/discipline/underlayset.rs:153
 #: crates/ui-rune/src/props/table.rs:416
@@ -20985,7 +20985,7 @@ msgstr ""
 #: crates/ui-egui/src/sectiontypes.rs:80
 #: crates/ui-egui/src/standards.rs:700
 #: crates/ui-egui/src/standards.rs:727
-#: crates/ui-egui/src/tagtypes.rs:352
+#: crates/ui-egui/src/tagtypes.rs:354
 #: crates/ui-rune/src/discipline/patternlines.rs:135
 msgid "Preview"
 msgstr ""
@@ -22285,8 +22285,8 @@ msgstr ""
 msgid "Remove Paint: take the paint off the face you click in the 3D view"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:177
-#: crates/ui-egui/src/tagtypes.rs:178
+#: crates/ui-egui/src/tagtypes.rs:179
+#: crates/ui-egui/src/tagtypes.rs:180
 msgid "Remove Parameter"
 msgstr ""
 
@@ -24567,7 +24567,7 @@ msgstr ""
 #: crates/ui-egui/src/railingtype.rs:356
 #: crates/ui-egui/src/railingtype.rs:452
 #: crates/ui-egui/src/steel.rs:191
-#: crates/ui-egui/src/tagtypes.rs:363
+#: crates/ui-egui/src/tagtypes.rs:365
 msgid "Shape"
 msgstr ""
 
@@ -26754,7 +26754,7 @@ msgstr ""
 #: crates/ui-egui/src/sectiontypes.rs:205
 #: crates/ui-egui/src/sectiontypes.rs:338
 #: crates/ui-egui/src/spots.rs:137
-#: crates/ui-egui/src/tagtypes.rs:335
+#: crates/ui-egui/src/tagtypes.rs:337
 msgid "System Family: {}"
 msgstr ""
 
@@ -26858,7 +26858,7 @@ msgid "Tag"
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:7104
-#: crates/ui-egui/src/tagtypes.rs:271
+#: crates/ui-egui/src/tagtypes.rs:273
 msgid "Tag All"
 msgstr ""
 
@@ -26880,7 +26880,7 @@ msgstr ""
 msgid "Tag what has no tag in this view: doors, windows and the kinds you tick"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:125
+#: crates/ui-egui/src/tagtypes.rs:127
 msgid "Tag's Text Type"
 msgstr ""
 
@@ -27135,8 +27135,8 @@ msgstr ""
 
 #: crates/ui-egui/src/properties.rs:7474
 #: crates/ui-egui/src/properties.rs:8497
-#: crates/ui-egui/src/tagtypes.rs:124
-#: crates/ui-egui/src/tagtypes.rs:359
+#: crates/ui-egui/src/tagtypes.rs:126
+#: crates/ui-egui/src/tagtypes.rs:361
 msgid "Text Type"
 msgstr ""
 
@@ -27954,7 +27954,7 @@ msgstr ""
 msgid "The new version takes effect at the next start. The old folder is kept as a backup."
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:174
+#: crates/ui-egui/src/tagtypes.rs:176
 msgid "The next parameter starts a new line."
 msgstr ""
 
@@ -29608,7 +29608,7 @@ msgstr ""
 msgid "Transparent"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:366
+#: crates/ui-egui/src/tagtypes.rs:368
 msgid "Transparent Background"
 msgstr ""
 
@@ -29894,7 +29894,7 @@ msgstr ""
 #: crates/ui-egui/src/sectiontypes.rs:192
 #: crates/ui-egui/src/sectiontypes.rs:326
 #: crates/ui-egui/src/spots.rs:132
-#: crates/ui-egui/src/tagtypes.rs:333
+#: crates/ui-egui/src/tagtypes.rs:335
 #: crates/ui-rune/src/finder.rs:169
 #: crates/ui-rune/src/ui/types.rs:264
 msgid "Type Properties"
@@ -30660,7 +30660,7 @@ msgstr ""
 #: crates/ui-egui/src/materials.rs:49
 #: crates/ui-egui/src/orbit/sweep_edit.rs:455
 #: crates/ui-egui/src/orbit/sweeps.rs:170
-#: crates/ui-egui/src/tagtypes.rs:377
+#: crates/ui-egui/src/tagtypes.rs:379
 #: crates/ui-rune/src/discipline/curtain.rs:78
 msgid "Vertical"
 msgstr ""
@@ -31372,7 +31372,7 @@ msgstr ""
 msgid "What each pen draws on paper, mm. The built-in numbers are read-only; a copy of the project's keeps its own."
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:273
+#: crates/ui-egui/src/tagtypes.rs:275
 msgid "What has no tag in this view yet. Each gets its kind's default tag type."
 msgstr ""
 
@@ -33579,8 +33579,8 @@ msgstr ""
 msgid "{} Settings"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:97
-#: crates/ui-egui/src/tagtypes.rs:335
+#: crates/ui-egui/src/tagtypes.rs:99
+#: crates/ui-egui/src/tagtypes.rs:337
 msgid "{} Tag"
 msgstr ""
 
