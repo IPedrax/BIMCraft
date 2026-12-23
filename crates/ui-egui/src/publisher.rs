@@ -149,6 +149,7 @@ pub(crate) struct Dialog {
     pub(crate) settings: Option<Settings>,
     /// A row waiting for the print set being made in the Print Sets window, and the print sets there were before.
     awaiting: Option<((usize, usize), BTreeSet<String>)>,
+    untagged: crate::tagcheck::Untagged,
 }
 
 impl Dialog {
@@ -456,6 +457,11 @@ impl BimApp {
                         });
                     });
                 });
+                let sets: std::collections::BTreeSet<&String> =
+                    d.draft.folders.iter().flat_map(|f| &f.entries).map(|e| &e.print_set).collect();
+                let views =
+                    sets.iter().filter_map(|n| model.print_sets.get(*n)).flat_map(|s| &s.views).filter_map(|g| model.elements.id(*g));
+                d.untagged.line(ui, &model, views.collect());
                 if let Some(e) = &d.error {
                     ui.label(RichText::new(e.as_str()).color(pal().error));
                 }
