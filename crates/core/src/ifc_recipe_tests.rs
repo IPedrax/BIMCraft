@@ -466,7 +466,8 @@ fn curtains() -> Session {
 }
 
 /// Synthetic models for [`write_and_time_exact_against_faceted`]: `n` panels and `n` posts, of twenty sizes, `n` of the
-/// library's families, the sample house and CI's IFC coverage.
+/// library's families, the sample house, CI's IFC coverage, the doors and windows of [`doors`] and the curtain walls of
+/// [`curtains`].
 fn bench_models(n: usize) -> Vec<(&'static str, Session)> {
     let grid = |i: usize| [(i % 20) as f64 * 1500.0, (i / 20) as f64 * 1500.0];
     let family = |s: &mut Session, name: &str, forms: Json| {

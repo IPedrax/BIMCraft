@@ -3996,6 +3996,10 @@ mod tests {
         // Each form a solid: the table's top and four legs swept from their profiles; the mirrored WC's three parts too, on
         // reflected places.
         assert_eq!([n("IFCEXTRUDEDAREASOLID"), n("IFCTRIANGULATEDFACESET")], [8, 0]);
+        // Under the switch, every form a closed face set: the table's five and the mirrored WC's three.
+        let flat = super::exact::faceted(|| export(&s.model));
+        let m = |e: &str| flat.matches(&format!("={e}(")).count();
+        assert_eq!([m("IFCEXTRUDEDAREASOLID"), m("IFCTRIANGULATEDFACESET")], [0, 8]);
         // Each material once, its colour styling the forms made of it.
         assert_eq!(n("IFCMATERIAL"), 2);
         assert!(f.contains("IFCMATERIAL('Timber'") && f.contains("IFCMATERIAL('Porcelain'"));

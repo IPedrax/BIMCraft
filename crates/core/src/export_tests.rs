@@ -154,19 +154,28 @@ fn the_project_exports_as_ifc_from_the_origin_asked_for() {
 
 #[test]
 fn the_project_exports_as_ifc4x3_with_the_attributes_it_added() {
-    // The sample house, furnished: its families' shapes written as meshes, each a point list (exact solids aside).
+    // The sample house, furnished, with a room separation line.
     let mut s = Session::new();
     s.script(crate::sample::SAMPLE).unwrap_or_else(|e| panic!("{e}"));
     run(&mut s, "room_separator", json!({"points": [[4000, 0], [4000, 6000]]}));
     let dir = folder("ifc4x3");
     let to = dir.join("house.ifc");
-    crate::ifc::exact::faceted(|| run(&mut s, "export", json!({"format": "ifc4x3", "path": to})));
-    let text = crate::bimc::read_to_string(&to).unwrap_or_default();
-    assert!(text.contains("FILE_SCHEMA(('IFC4X3_ADD2'))"), "{text}");
-    // A point list's tags, none; a room separation line a boundary.
-    let lists: Vec<&str> = text.lines().filter(|l| l.contains("=IFCCARTESIANPOINTLIST3D(")).collect();
-    assert!(!lists.is_empty() && lists.iter().all(|l| l.ends_with(",$);")), "{lists:?}");
-    assert!(text.lines().any(|l| l.contains("=IFCVIRTUALELEMENT(") && l.ends_with(",.BOUNDARY.);")), "{text}");
+    for exact in [true, false] {
+        // As it writes by default (exact solids where it can) and with its families' shapes all meshes, each a point list.
+        let export = |s: &mut Session| run(s, "export", json!({"format": "ifc4x3", "path": to}));
+        if exact {
+            export(&mut s)
+        } else {
+            crate::ifc::exact::faceted(|| export(&mut s))
+        };
+        let text = crate::bimc::read_to_string(&to).unwrap_or_default();
+        assert!(text.contains("FILE_SCHEMA(('IFC4X3_ADD2'))"), "{text}");
+        // A room separation line a boundary; a point list's tags, none.
+        assert!(text.lines().any(|l| l.contains("=IFCVIRTUALELEMENT(") && l.ends_with(",.BOUNDARY.);")), "{text}");
+        let lists: Vec<&str> = text.lines().filter(|l| l.contains("=IFCCARTESIANPOINTLIST3D(")).collect();
+        assert!(lists.iter().all(|l| l.ends_with(",$);")), "{lists:?}");
+        assert!(exact || !lists.is_empty());
+    }
     // IFC4's has neither.
     run(&mut s, "export", json!({"format": "ifc", "path": to}));
     let text = crate::bimc::read_to_string(&to).unwrap_or_default();
