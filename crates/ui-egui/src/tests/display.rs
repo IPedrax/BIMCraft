@@ -38,7 +38,7 @@ fn graphic_display_options_open_by_gd_and_from_the_visual_style_menu_in_both_loo
         choose(&mut h, "Silhouettes", "3 px");
         pick(&mut h, Role::CheckBox, "Show Ambient Shadows");
         button_of_dialog(&mut h, "Apply");
-        let set = DisplayOptions { edges: false, silhouette: 3, ambient_shadows: true, eye_dome: true };
+        let set = DisplayOptions { edges: false, silhouette: 3, ambient_shadows: true, eye_dome: true, ..Default::default() };
         assert_eq!(options(&h), set, "rev {rev}");
         assert!(open(&h));
         assert_eq!(h.state().session.history().last(), Some(&"Graphic Display Options"));
@@ -56,7 +56,11 @@ fn graphic_display_options_open_by_gd_and_from_the_visual_style_menu_in_both_loo
         choose(&mut h, "Silhouettes", "<None>");
         button_of_dialog(&mut h, "OK");
         assert!(!open(&h));
-        assert_eq!(options(&h), DisplayOptions { edges: true, silhouette: 0, ambient_shadows: true, eye_dome: true }, "rev {rev}");
+        assert_eq!(
+            options(&h),
+            DisplayOptions { edges: true, silhouette: 0, ambient_shadows: true, eye_dome: true, ..Default::default() },
+            "rev {rev}"
+        );
         // OK with nothing changed is no step to undo.
         let steps = h.state().session.history().len();
         shortcut(&mut h, "GD");
@@ -78,4 +82,77 @@ fn hidden_line_draws_its_edges_whatever_the_view_says_so_show_edges_is_greyed_ou
         button_of_dialog(&mut h, "Cancel");
         assert!(!open(&h));
     }
+}
+
+/// The light the 3D view has in the model.
+fn light(h: &Harness<BimApp>) -> bimcraft_core::view3d::light::Light {
+    options(h).light
+}
+
+#[test]
+fn a_fixed_light_begins_where_the_viewers_stands_and_is_set_by_apply() {
+    use bimcraft_core::view3d::light::Light;
+    for rev in [false, true] {
+        let mut h = if rev { app(BOX) } else { bimcraft(BOX) };
+        shortcut(&mut h, "3D");
+        shortcut(&mut h, "GD");
+        assert_eq!(light(&h), Light::Viewer);
+        pick(&mut h, Role::RadioButton, "Fixed direction");
+        button_of_dialog(&mut h, "Apply");
+        // Where the viewer's light stood as the view looked: the picture stays, and stops turning.
+        let cam = h.state().orbit.camera.unwrap();
+        assert_eq!(light(&h), Light::fixed_from(&cam), "rev {rev}");
+        assert!(open(&h));
+        // Back to the viewer's by OK; opened again it shows what the view has.
+        pick(&mut h, Role::RadioButton, "From the viewer");
+        button_of_dialog(&mut h, "OK");
+        assert_eq!(light(&h), Light::Viewer, "rev {rev}");
+        h.state_mut().run("graphic_display_options", json!({"light": {"azimuth": 200, "altitude": 35}}));
+        shortcut(&mut h, "GD");
+        let from = h.get_by_role_and_label(Role::SpinButton, "From");
+        assert_eq!(egui_kittest::kittest::NodeT::accesskit_node(&from).numeric_value(), Some(200.0), "rev {rev}");
+        button_of_dialog(&mut h, "Cancel");
+    }
+}
+
+#[test]
+fn the_sun_is_greyed_with_the_way_to_location_until_the_project_has_a_place() {
+    let mut h = app(BOX);
+    shortcut(&mut h, "3D");
+    shortcut(&mut h, "GD");
+    let sun = h.get_by_role_and_label(Role::RadioButton, "Sun: date and time");
+    assert!(egui_kittest::kittest::NodeT::accesskit_node(&sun).is_disabled());
+    press(&mut h, "Location...");
+    assert!(!open(&h) && h.state().coordinates_dialog.is_some(), "the Location window takes over");
+}
+
+#[test]
+fn the_sun_lights_the_view_for_a_date_and_a_time_by_the_places_own_clock() {
+    use bimcraft_core::view3d::light::{Light, Lit};
+    let mut h = app(BOX);
+    let name = h.state().session.model.coordinates.active.clone();
+    // São Paulo: three hours behind UTC by its longitude.
+    h.state_mut().run("location", json!({"name": name, "crs": "EPSG:32723", "latitude": -23.5505, "longitude": -46.6333}));
+    shortcut(&mut h, "3D");
+    shortcut(&mut h, "GD");
+    pick(&mut h, Role::RadioButton, "Sun: date and time");
+    press(&mut h, "21 December");
+    press(&mut h, "15:00");
+    h.run();
+    // The clock is shown beside the time, begun from the place and never UTC.
+    let clock = h.get_by_role_and_label(Role::SpinButton, "Clock");
+    assert_eq!(egui_kittest::kittest::NodeT::accesskit_node(&clock).numeric_value(), Some(-3.0));
+    assert!(h.query_by_label_contains("The sun stands").is_some(), "the row says where the sun is");
+    button_of_dialog(&mut h, "Apply");
+    let Light::Sun(at) = light(&h) else { panic!("lit by the sun: {:?}", light(&h)) };
+    assert_eq!((at.seconds, at.utc_offset_minutes), (15 * 3600, Some(-180)));
+    assert_eq!(json!(light(&h))["date"].as_str().map(|d| d[4..].to_string()), Some("-12-21".into()));
+    assert!(matches!(Look::of_3d(&h.state().session.model).lit(), Lit::From(_)));
+    // A date that isn't one is refused in the dialog, which stays; the view keeps its light.
+    let was = light(&h);
+    type_into(&mut h, "Date", "2026-02-30");
+    assert!(h.query_by_label_contains("A date is typed as").is_some());
+    button_of_dialog(&mut h, "OK");
+    assert!(open(&h), "refused, the dialog stays");
+    assert_eq!(light(&h), was);
 }

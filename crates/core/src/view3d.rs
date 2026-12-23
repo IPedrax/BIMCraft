@@ -129,7 +129,7 @@ const MARGIN: f64 = 30.0;
 /// How a 3D view draws its edges and shadows, as Revit's Graphic Display Options: the lines where its surfaces meet (in
 /// Shaded; Hidden Line always draws them), a silhouette `silhouette` px wide round what stands in front of what is further off
 /// or of nothing (0 for none), and ambient shadows, the soft dark where faces meet inside a corner.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DisplayOptions {
     #[serde(default = "shown")]
@@ -142,6 +142,9 @@ pub struct DisplayOptions {
     /// normals (Boucheny's, as Potree and CloudCompare draw it). On unless turned off, as theirs is: a file says so only when off.
     #[serde(default = "shown", skip_serializing_if = "is_shown")]
     pub eye_dome: bool,
+    /// Where its light comes from (`view3d/light.rs`): the viewer's unless set, and a file says so only then.
+    #[serde(default, skip_serializing_if = "light::Light::is_viewer")]
+    pub light: light::Light,
 }
 
 fn shown() -> bool {
@@ -158,7 +161,7 @@ fn is_none(px: &u32) -> bool {
 
 impl Default for DisplayOptions {
     fn default() -> DisplayOptions {
-        DisplayOptions { edges: true, silhouette: 0, ambient_shadows: false, eye_dome: true }
+        DisplayOptions { edges: true, silhouette: 0, ambient_shadows: false, eye_dome: true, light: light::Light::Viewer }
     }
 }
 
@@ -594,6 +597,7 @@ impl PreparedSolids {
 
 mod caps;
 mod fragments;
+pub mod light;
 mod patch;
 #[cfg(test)]
 mod patch_tests;
@@ -6896,13 +6900,14 @@ impl Scene {
         let flat = style != VisualStyle::Shaded;
         let plain = look.is_plain();
         let (w, h) = (cam.width.clamp(1, MAX_SIDE) as usize, cam.height.clamp(1, MAX_SIDE) as usize);
-        let (back, right, up) = cam.axes();
+        let (back, ..) = cam.axes();
         // The side of a face the camera sees: in perspective, the side the eye is on.
         let eye = cam.eye();
         let toward = |p: P3| eye.map_or(back, |e| sub(e, p));
-        // Lit from over the viewer's left shoulder; a face turned away from the light keeps 62%.
-        let light = unit(add(add(mul(right, -0.35), mul(up, 0.55)), mul(back, 0.75)));
-        let lit = |n: P3| 0.62 + 0.38 * dot(n, light).max(0.0);
+        // Lit from over the viewer's left shoulder, a face turned away from the light keeping 62%, unless the 3D view's light
+        // is another (`light.rs`); a section's picture keeps to the viewer's.
+        let shade = light::Shade::new(if clip.is_some() { light::Lit::Viewer } else { look.lit() }, cam);
+        let lit = |n: P3| shade.of(n);
         let paint = |color: Rgb, k: f64| {
             let c = |v: u8| (f64::from(v) * k).round() as u8;
             Rgb(c(color.0), c(color.1), c(color.2))
@@ -10995,7 +11000,7 @@ mod tests {
         let r = s.execute("GD", &json!({"view": "{3D}", "edges": false})).unwrap();
         assert_eq!(r, json!({"view": v, "edges": false, "silhouette": 3, "ambient_shadows": true, "eye_dome": true}));
         let shown = Look::of_3d(&s.model).display();
-        assert_eq!(shown, DisplayOptions { edges: false, silhouette: 3, ambient_shadows: true, eye_dome: true });
+        assert_eq!(shown, DisplayOptions { edges: false, silhouette: 3, ambient_shadows: true, eye_dome: true, ..Default::default() });
         // Kept in the file, and read back.
         let (m, left_out) = Model::read(&s.model.to_json().unwrap()).unwrap();
         assert!(left_out.is_empty(), "{left_out:?}");
@@ -11023,7 +11028,10 @@ mod tests {
         assert!(wide.check().unwrap_err().contains("silhouette 40 px wide"));
         // Undone, a step at a time.
         s.execute("undo", &json!({})).unwrap();
-        assert_eq!(Look::of_3d(&s.model).display(), DisplayOptions { edges: true, silhouette: 3, ambient_shadows: true, eye_dome: true });
+        assert_eq!(
+            Look::of_3d(&s.model).display(),
+            DisplayOptions { edges: true, silhouette: 3, ambient_shadows: true, eye_dome: true, ..Default::default() }
+        );
         s.execute("undo", &json!({})).unwrap();
         assert_eq!(Look::of_3d(&s.model).display(), DisplayOptions::default());
     }
