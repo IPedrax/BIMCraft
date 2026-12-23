@@ -2191,8 +2191,13 @@ fn mesh_volume(tris: &[[P3; 3]]) -> f64 {
 }
 
 /// What wall `id` holds, mm³, whole or round its doors and windows (with `openings`), measured on the solid the view draws: its
-/// prisms, or its lofted pieces where it leans or meets a wall that does ([`walls::slant::lofted`]).
+/// prisms, or its lofted pieces where it leans or meets a wall that does ([`walls::slant::lofted`]). Kept with the model until
+/// something it depends on changes.
 pub(crate) fn wall_volume(m: &Model, id: Id, openings: bool) -> f64 {
+    m.derived.wall_volume(m, id, openings, || measured_wall_volume(m, id, openings))
+}
+
+fn measured_wall_volume(m: &Model, id: Id, openings: bool) -> f64 {
     if walls::slant::lofted(m, id, None) {
         return walls::slant::pieces(m, id, openings, None).iter().map(|p| mesh_volume(p)).sum();
     }
