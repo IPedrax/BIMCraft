@@ -307,6 +307,15 @@ impl AlignmentGuideService {
         // 4. Runs (Beams, Pipes, Conduits, etc.)
         for (id, e) in m.elements.iter() {
             match e {
+                Element::Curb(crate::model::Run { curb: Some(_), level, .. }) if *level == level_guid => {
+                    for (a, b) in crate::site::curb::Swept::of(m, e).map(|b| b.lines()).unwrap_or_default() {
+                        if config.endpoints {
+                            refs.push(ReferencePoint { point: a, kind: ReferenceType::Endpoint, wall_id: Some(*id) });
+                            refs.push(ReferencePoint { point: b, kind: ReferenceType::Endpoint, wall_id: Some(*id) });
+                        }
+                        straight_lines.push((a, b));
+                    }
+                }
                 crate::model::run_arm!(r) if r.level == level_guid => {
                     let len = r.start.dist(r.end);
                     if len > TOL {

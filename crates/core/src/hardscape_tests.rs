@@ -41,6 +41,12 @@ fn curbs(s: &Session) -> Vec<u64> {
     s.model.elements.iter().filter(|(_, e)| matches!(e, Element::Curb(_))).map(|(id, _)| *id).collect()
 }
 
+/// The points curb `id`'s line runs through, as `elements` shows them.
+fn line_of(s: &mut Session, id: u64) -> Value {
+    let all = run(s, "elements", json!({"category": "curb"}));
+    all["elements"].as_array().and_then(|a| a.iter().find(|e| e["id"] == json!(id))).map_or(Value::Null, |e| e["points"].clone())
+}
+
 fn square(lo: f64, hi: f64) -> Value {
     json!([[lo, lo], [hi, lo], [hi, hi], [lo, hi]])
 }
@@ -53,16 +59,16 @@ fn a_curb_is_an_element_of_its_own_category_with_types_shapes_and_a_vertical_off
     for name in ["Curb 150 x 300", "Splayed 150 x 300", "Half Battered 125 x 255", "Bullnose 125 x 255", "Flush Edging 50 x 150"] {
         assert!(names.contains(&name), "{name} of {names:?}");
     }
-    // Drawn free, as a beam is: one for each segment, of the first type, its top at the offset.
+    // Drawn free along a line: one curb, bent where the line is, of the first type, its top at the offset.
     let made = ids(&run(&mut s, "curb", json!({"points": [[0, 0], [5000, 0], [5000, 3000]], "offset": 100})));
-    assert_eq!(made.len(), 2);
+    assert_eq!(made.len(), 1);
     let r = curb_of(&s, made[0]);
     assert_eq!(
         (r.type_name.as_str(), r.start, r.end, r.offset, r.justify),
-        ("Curb 150 x 300", P2(0.0, 0.0), P2(5000.0, 0.0), 100.0, crate::model::Justify::Top)
+        ("Curb 150 x 300", P2(0.0, 0.0), P2(5000.0, 3000.0), 100.0, crate::model::Justify::Top)
     );
     let listed = run(&mut s, "elements", json!({"category": "curb"}));
-    assert_eq!(listed["elements"].as_array().map(Vec::len), Some(2), "{listed}");
+    assert_eq!(listed["elements"].as_array().map(Vec::len), Some(1), "{listed}");
     // Each shape is a section of its own: a square has four corners, a splayed and a half battered one five, a bullnose
     // an arc of them; and each cut is on the paving's side, the left of the way the curb runs.
     let section = |s: &Session, name: &str| -> Vec<P2> {
@@ -127,21 +133,21 @@ fn curbs_along_a_hosts_edges_stand_outside_it_at_its_top_and_come_off_edge_by_ed
     // floor's top raised by the type's Vertical Offset.
     let r = run(&mut s, "curb", json!({"host": floor, "edges": [0, 1]}));
     let made = ids(&r);
-    assert_eq!((made.len(), r["edges"].clone()), (2, json!([0, 1])), "{r}");
-    let (south, east) = (curb_of(&s, made[0]), curb_of(&s, made[1]));
-    assert_eq!((south.start, south.end), (P2(1000.0, 925.0), P2(5075.0, 925.0)));
-    assert_eq!((east.start, east.end), (P2(5075.0, 925.0), P2(5075.0, 5000.0)));
-    assert_eq!((south.offset, south.end_offset, south.justify), (400.0, None, crate::model::Justify::Top));
+    assert_eq!((made.len(), r["edges"].clone()), (1, json!([0, 1])), "{r}");
+    let both = curb_of(&s, made[0]);
+    assert_eq!(line_of(&mut s, made[0]), json!([[1000.0, 925.0, 400.0], [5075.0, 925.0, 400.0], [5075.0, 5000.0, 400.0]]));
+    assert_eq!((both.offset, both.end_offset, both.justify), (400.0, None, crate::model::Justify::Top));
     // An edge that has one is not given another; the rest take theirs when none is named.
     assert!(refused(&mut s, "curb", json!({"host": floor, "edges": [1]})).contains("has a curb already"));
     let rest = run(&mut s, "curb", json!({"host": floor, "type": "Flush Edging 50 x 150"}));
-    assert_eq!((ids(&rest).len(), rest["edges"].clone()), (2, json!([2, 3])), "{rest}");
+    assert_eq!((ids(&rest).len(), rest["edges"].clone()), (1, json!([2, 3])), "{rest}");
     assert_eq!(curb_of(&s, ids(&rest)[0]).offset, 300.0, "a flush edging's top is the floor's");
     assert!(refused(&mut s, "curb", json!({"host": floor})).contains("every edge"));
     // Off one edge, then off all.
     let off = run(&mut s, "curb", json!({"host": floor, "edges": [0], "remove": true}));
-    assert_eq!(off["removed"], json!([made[0]]), "{off}");
-    assert_eq!(curbs(&s).len(), 3);
+    assert_eq!((off["removed"].clone(), off["ids"].clone()), (json!([]), json!([made[0]])), "{off}");
+    // At its far end it still meets the edging in a mitre.
+    assert_eq!((curbs(&s).len(), line_of(&mut s, made[0])), (2, json!([[5075.0, 1000.0, 400.0], [5075.0, 5075.0, 400.0]])));
     run(&mut s, "curb", json!({"host": floor, "remove": true}));
     assert!(curbs(&s).is_empty());
     assert!(refused(&mut s, "curb", json!({"host": floor, "remove": true})).contains("no curb lies"));
@@ -159,15 +165,12 @@ fn a_curb_follows_a_sloping_top_in_pieces_and_moves_with_its_types_vertical_offs
         json!([{"at": [3000, 1000], "z": 0}, {"at": [3000, 5000], "z": 0}, {"at": [5000, 1000], "z": 500}, {"at": [5000, 5000], "z": 500}]);
     run(&mut s, "edit_shape", json!({"id": floor, "points": points, "lines": [{"a": [3000, 1000], "b": [3000, 5000]}]}));
     let made = ids(&run(&mut s, "curb", json!({"host": floor, "edges": [0]})));
-    // Two pieces along the south edge: one level, one climbing with the floor.
-    assert_eq!(made.len(), 2, "{:?}", made.iter().map(|i| curb_of(&s, *i)).collect::<Vec<_>>());
-    let (flat, up) = (curb_of(&s, made[0]), curb_of(&s, made[1]));
-    assert_eq!((flat.start, flat.end, flat.offset, flat.end_offset), (P2(1000.0, 925.0), P2(3000.0, 925.0), 100.0, None));
-    assert_eq!((up.start, up.end, up.offset, up.end_offset), (P2(3000.0, 925.0), P2(5000.0, 925.0), 100.0, Some(600.0)));
+    // One curb along the south edge, level and then climbing with the floor.
+    assert_eq!(made.len(), 1);
+    assert_eq!(line_of(&mut s, made[0]), json!([[1000.0, 925.0, 100.0], [3000.0, 925.0, 100.0], [5000.0, 925.0, 600.0]]));
     // The type's Vertical Offset lowered by 100: its curbs come down by as much.
     run(&mut s, "type", json!({"category": "curb", "name": "Curb 150 x 300", "lift": 0}));
-    let (flat, up) = (curb_of(&s, made[0]), curb_of(&s, made[1]));
-    assert_eq!((flat.offset, up.offset, up.end_offset), (0.0, 0.0, Some(500.0)));
+    assert_eq!(line_of(&mut s, made[0]), json!([[1000.0, 925.0, 0.0], [3000.0, 925.0, 0.0], [5000.0, 925.0, 500.0]]));
 }
 
 /// A toposolid over a 20 m square rising to the east, 0.1 mm a mm: its top is `0.1 x`.
@@ -274,10 +277,7 @@ fn a_hardscape_by_area_lies_on_the_ground_and_takes_curbs_on_its_edges() {
     assert_eq!((r["area_m2"].clone(), r["top"].clone(), r["length"].clone()), (json!(16.0), json!([400.0, 800.0]), Value::Null), "{r}");
     // Curbs along its south and east edges: their tops the paving's there, raised by the type's Vertical Offset.
     let made = ids(&run(&mut s, "curb", json!({"host": patio, "edges": [0, 1]})));
-    assert_eq!(made.len(), 2);
-    let (south, east) = (curb_of(&s, made[0]), curb_of(&s, made[1]));
-    assert_eq!((south.start, south.end, south.offset, south.end_offset), (P2(4000.0, 3925.0), P2(8075.0, 3925.0), 500.0, Some(900.0)));
-    assert_eq!((east.offset, east.end_offset), (900.0, None));
+    assert_eq!(line_of(&mut s, made[0]), json!([[4000.0, 3925.0, 500.0], [8075.0, 3925.0, 900.0], [8075.0, 8000.0, 900.0]]));
     // What it cannot be: off the ground, on a sub-division, both a line and an outline.
     let no = |s: &mut Session, p: Value| refused(s, "hardscape", p);
     assert!(no(&mut s, json!({"host": ground, "boundary": square(18000.0, 22000.0)})).contains("runs outside the toposolid at"));

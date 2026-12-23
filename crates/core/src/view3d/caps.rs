@@ -95,7 +95,12 @@ fn level(s: &Solid, z: f64) -> Vec<Vec<P2>> {
             geom::clip(&geom::clip(&plan, |q| z - s.z_at(q).0), |q| s.z_at(q).1 - z)
         }
         Solid::Prism { ring, bottom, top, .. } => geom::clip(&geom::clip(ring, |q| z - bottom.at(q)), |q| top.at(q) - z),
+        // Cut where it is, a hole in it a hole (a curb all round a floor); one that isn't closed, by what surrounds the cut.
         Solid::Mesh { tris, cut: true, .. } => {
+            let rings = crate::family::views::plan_cut(tris, z);
+            if !rings.is_empty() {
+                return rings;
+            }
             let mut pts = Vec::new();
             for [a, b, c] in tris {
                 for (x, y) in [(a, b), (b, c), (c, a)] {
@@ -233,7 +238,7 @@ impl CapSource {
             return out;
         }
         let plain = look.is_plain();
-        let mut seams: Vec<(Id, Option<usize>, [P3; 2])> = Vec::new();
+        let mut seams: Vec<Outline> = Vec::new();
         for axis in 0..3 {
             let (a, b) = plane_of(axis);
             for (at, out_of_box) in [(lo[axis], -1.0), (hi[axis], 1.0)] {
@@ -274,15 +279,19 @@ impl CapSource {
                         out.tris.push(CapTri { p, owner, color, normal, cap });
                     }
                     let edge = if plain { EDGE } else { look.edge(owner, EDGE) };
-                    if matches!(m.elements.get(owner), Some(Element::Toposolid(_))) {
-                        seams.extend(geom::ring_edges(&ring).map(|(x, y)| (owner, p.layer, [at3(x), at3(y)])));
+                    // What is cut in pieces that are one (the ground's slabs, a mesh's cut round a hole) is outlined as one, below.
+                    let ground = matches!(m.elements.get(owner), Some(Element::Toposolid(_)));
+                    if ground || matches!(p.solid, Solid::Mesh { .. }) {
+                        let part = if ground { None } else { Some(*i) };
+                        seams.push(Outline { owner, layer: p.layer, part, face: (axis, at), edge, ring: ring.clone() });
+                    } else {
+                        out.lines.extend(geom::ring_edges(&ring).map(|(x, y)| ([at3(x), at3(y)], edge, owner)));
                     }
-                    out.lines.extend(geom::ring_edges(&ring).map(|(x, y)| ([at3(x), at3(y)], edge, owner)));
                     out.lines.extend(strokes.into_iter().map(|([x, y], c)| ([at3(x), at3(y)], c, owner)));
                 }
             }
         }
-        out.lines = without_seams(std::mem::take(&mut out.lines), &seams);
+        out.lines.extend(without_seams(&seams));
         out
     }
 }
@@ -320,23 +329,86 @@ fn ground_pieces(m: &Model, id: Id, t: &crate::model::Toposolid) -> Vec<Piece> {
     out
 }
 
-/// `lines` less the seams inside one element's cut: a stretch two of its cut pieces in one layer both have along their
-/// edges, which the ground's slabs leave between them, is no edge of what is cut.
-fn without_seams(lines: Vec<([P3; 2], Rgb, Id)>, seams: &[(Id, Option<usize>, [P3; 2])]) -> Vec<([P3; 2], Rgb, Id)> {
-    if seams.is_empty() {
-        return lines;
+/// A piece of an element's cut to be outlined with its others: whose it is, in which layer, on which face of the box (square
+/// to an axis, at a place along it), the colour of its outline, and its ring there, counter-clockwise.
+struct Outline {
+    owner: Id,
+    layer: Option<usize>,
+    /// Which of the element's solids it is of, where each is outlined by itself.
+    part: Option<usize>,
+    face: (usize, f64),
+    edge: Rgb,
+    ring: Vec<P2>,
+}
+
+/// How far apart two edges on one line may lie and still be along each other, mm.
+const ALONG: f64 = 0.1;
+
+/// The outlines of `pieces`, less the seams inside one element's cut in one layer: wherever the edge of one piece runs along
+/// another's, the cut goes on past it and it is no edge. They need not be the same edge: at an excavation the ground's slabs
+/// stand side by side at different heights, and only what of an edge no other piece covers is drawn.
+fn without_seams(pieces: &[Outline]) -> Vec<([P3; 2], Rgb, Id)> {
+    let mut groups: std::collections::BTreeMap<_, Vec<&Outline>> = std::collections::BTreeMap::new();
+    for p in pieces {
+        groups.entry((p.owner, p.layer, p.part, p.face.0, p.face.1.to_bits())).or_default().push(p);
     }
-    // A stretch to a tenth of a millimetre, its ends in order.
-    type Stretch = ([i64; 3], [i64; 3]);
-    let key = |p: P3| p.map(|v| (v * 10.0).round() as i64);
-    let pair = |[a, b]: [P3; 2]| -> Stretch { if key(a) <= key(b) { (key(a), key(b)) } else { (key(b), key(a)) } };
-    let mut count: std::collections::HashMap<(Id, Option<usize>, Stretch), usize> = std::collections::HashMap::new();
-    for (owner, layer, seg) in seams {
-        *count.entry((*owner, *layer, pair(*seg))).or_default() += 1;
+    let mut out = Vec::new();
+    for group in groups.into_values() {
+        // Every edge, by where it starts along the plane's first axis, so that each is held only to those beside it.
+        let mut edges: Vec<(P2, P2, &Outline)> = group
+            .iter()
+            .flat_map(|o| geom::ring_edges(&o.ring).map(move |(a, b)| (a, b, *o)))
+            .filter(|(a, b, _)| a.dist(*b) > 1e-6)
+            .collect();
+        edges.sort_by(|x, y| x.0.0.min(x.1.0).total_cmp(&y.0.0.min(y.1.0)));
+        let mut covered: Vec<Vec<(f64, f64)>> = vec![Vec::new(); edges.len()];
+        // The edges that may still reach the next one along the axis.
+        let mut open: Vec<usize> = Vec::new();
+        for j in 0..edges.len() {
+            let Some(&(c, d, _)) = edges.get(j) else { continue };
+            let from = c.0.min(d.0);
+            open.retain(|i| edges.get(*i).is_some_and(|(a, b, _)| a.0.max(b.0) >= from - ALONG));
+            for &i in &open {
+                let Some(&(a, b, _)) = edges.get(i) else { continue };
+                for (k, e, f) in [(i, (a, b), (c, d)), (j, (c, d), (a, b))] {
+                    if let (Some(span), Some(list)) = (shared(e, f), covered.get_mut(k)) {
+                        list.push(span);
+                    }
+                }
+            }
+            open.push(j);
+        }
+        for ((a, b, o), mut spans) in edges.into_iter().zip(covered) {
+            let (len, u) = (a.dist(b), (b - a).unit());
+            spans.sort_by(|x, y| x.0.total_cmp(&y.0));
+            let mut at = 0.0;
+            for (from, to) in spans.into_iter().chain([(len, len)]) {
+                if from - at > ALONG {
+                    out.push(([a + u * at, a + u * from].map(|q| lift(o.face.0, o.face.1, q)), o.edge, o.owner));
+                }
+                at = f64::max(at, to);
+            }
+        }
     }
-    let shared: std::collections::HashSet<(Id, Stretch)> =
-        count.into_iter().filter(|(_, n)| *n >= 2).map(|((owner, _, seg), _)| (owner, seg)).collect();
-    lines.into_iter().filter(|(seg, _, owner)| !shared.contains(&(*owner, pair(*seg)))).collect()
+    out
+}
+
+/// The stretch of edge a–b, as distances from a, that edge c–d runs along the other way, as two pieces side by side have the
+/// edge between them. None where it doesn't.
+fn shared((a, b): (P2, P2), (c, d): (P2, P2)) -> Option<(f64, f64)> {
+    let (len, u) = (a.dist(b), (b - a).unit());
+    let (s, t) = ((d - a).dot(u), (c - a).dot(u));
+    if t - s <= 1e-9 {
+        return None;
+    }
+    let (from, to) = (s.max(0.0), t.min(len));
+    if to - from <= 1e-6 {
+        return None;
+    }
+    // How far c–d is from the line of a–b where the stretch starts and where it ends.
+    let (at_s, at_t) = (u.cross(d - a), u.cross(c - a));
+    let off = |x: f64| (at_s + (at_t - at_s) * (x - s) / (t - s)).abs();
+    (off(from) <= ALONG && off(to) <= ALONG).then_some((from, to))
 }
 
 impl Piece {

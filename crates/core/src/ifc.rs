@@ -2627,8 +2627,39 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             // See the plan and the 3D view for its joints: the file keeps the line and the section a reader
             // comes back to, whatever the mitres show on screen.
             crate::model::run_arm!(r) => {
+                // A curb that bends, is turned over or is cut at a corner: the surface it is drawn with, in its storey's place.
+                let bent = crate::site::curb::Swept::of(m, e).filter(|b| !b.straight());
+                if let Some(b) = bent {
+                    let (Some(&(_, storey)), Some(t), Some((class, kind))) =
+                        (storeys.get(&r.level), m.run_type(e), crate::runs::ifc(e.category()))
+                    else {
+                        continue;
+                    };
+                    let at = w.place(Some(storey), (0.0, 0.0, 0.0), None);
+                    let down = m.elevation(r.level);
+                    let tris: Vec<[P3; 3]> = b.mesh().0.into_iter().map(|t| t.map(|p| [p[0], p[1], p[2] - down])).collect();
+                    let body = w.faceset(&tris);
+                    let shape = w.tessellated(&[body]);
+                    let ent =
+                        w.add(format!("{class}({},$,{},$,'CURB',#{at},#{shape},'{id}',{kind})", w.guid(ELEMENT, id), s(&r.type_name)));
+                    contained.entry(r.level).or_default().push(ent);
+                    products.insert(id, ent);
+                    w.typed(&format!("{class}TYPE"), kind, &r.type_name, ent);
+                    if !t.material.is_empty() {
+                        let material = w.material(m, &t.material);
+                        w.add(format!("IFCRELASSOCIATESMATERIAL({},$,$,$,(#{ent}),#{material})", w.guid(RUN_MATERIALS, id)));
+                    }
+                    if !r.system.is_empty() {
+                        systems.entry(&r.system).or_default().push(ent);
+                    }
+                    let props = [w.text_property("Justification", None, r.justify.word()), w.text_property("Category", None, e.category())];
+                    w.define(ent, RUN, &props, (RUN_PROPERTIES, RUN_DEFINES), id);
+                    continue;
+                }
+                // A straight one along a host's edge is a run like any other.
+                let geom = m.run_type(e).map(|t| crate::runs::Geom::of(m, r, t));
                 let (Some(&(_, storey)), Some(t), Some(g), Some((class, kind))) =
-                    (storeys.get(&r.level), m.run_type(e), m.run_geom(e), crate::runs::ifc(e.category()))
+                    (storeys.get(&r.level), m.run_type(e), geom, crate::runs::ifc(e.category()))
                 else {
                     continue;
                 };

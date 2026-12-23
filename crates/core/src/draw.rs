@@ -510,6 +510,11 @@ pub fn element_curve(m: &Model, id: Id) -> Option<Curve> {
         Element::DetailLine(l) => Some(l.curve.clone()),
         Element::Wall(w) => Some(Curve::arc(w.start, w.end, w.arc)),
         Element::Grid(g) => Some(Curve::line(g.start, g.end)),
+        // A curb's line, bends and all.
+        Element::Curb(r) if r.curb.is_some() => {
+            let points: Vec<P2> = crate::site::curb::points(r).iter().map(|p| P2(p[0], p[1])).collect();
+            Some(Curve::Poly { points, arcs: Vec::new(), closed: r.curb.as_ref().is_some_and(|l| l.closed) })
+        }
         crate::model::run_arm!(r) => Some(Curve::line(r.start, r.end)),
         _ => None,
     }

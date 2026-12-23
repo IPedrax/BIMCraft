@@ -112,17 +112,57 @@ fn hardscape_by_area_lies_on_the_ground_and_curbs_go_on_its_edges_and_come_off_b
     click(&mut h, P2(7000.0, 4000.0));
     assert_eq!(ids(&h, "curb").len(), 1, "{}", h.state().status.text);
     click(&mut h, P2(10000.0, 6000.0));
+    // The next edge's is the same curb, round the corner.
     let curbs = ids(&h, "curb");
-    assert_eq!(curbs.len(), 2, "{}", h.state().status.text);
+    assert_eq!(curbs.len(), 1, "{}", h.state().status.text);
+    let bends =
+        |h: &Harness<BimApp>, id: Id| h.state().session.model.run_of(id).map_or(0, |r| r.curb.as_ref().map_or(0, |l| l.bends.len()));
+    assert_eq!(bends(&h, curbs[0]), 1);
     assert_eq!(h.state().tool, Tool::CurbEdges(false), "the tool stays on for the next edge");
     // An edge that has one is said to have one.
     click(&mut h, P2(7000.0, 4000.0));
     assert!(h.state().status.error, "{}", h.state().status.text);
-    assert_eq!(ids(&h, "curb").len(), 2);
-    // Remove from Edges takes the one along the edge clicked.
+    assert_eq!(ids(&h, "curb").len(), 1);
+    // Remove from Edges takes it off the edge clicked, and leaves the rest.
     press(&mut h, "Remove from Edges");
     click(&mut h, P2(7000.0, 4000.0));
-    assert_eq!(ids(&h, "curb"), vec![curbs[1]], "{}", h.state().status.text);
+    assert_eq!((ids(&h, "curb"), bends(&h, curbs[0])), (curbs.clone(), 0), "{}", h.state().status.text);
+}
+
+#[test]
+fn one_click_curbs_a_whole_curve_and_space_mirrors_the_curb_selected() {
+    // A half-round end on a straight-sided floor.
+    let arc: Vec<[f64; 2]> = (0..=12)
+        .map(|k| {
+            let a = -std::f64::consts::FRAC_PI_2 + std::f64::consts::PI * f64::from(k) / 12.0;
+            [10000.0 + 3000.0 * a.cos(), 3000.0 + 3000.0 * a.sin()]
+        })
+        .collect();
+    let mut ring = vec![[0.0, 6000.0], [0.0, 0.0]];
+    ring.extend(arc);
+    let mut h = app(&format!("floor {}", json!({"boundary": ring})));
+    h.state_mut().fit();
+    h.run();
+    press(&mut h, "Site");
+    press(&mut h, "Curb");
+    press(&mut h, "Add to Edges");
+    click(&mut h, P2(10000.0 + 3000.0 * (7.5f64).to_radians().cos(), 3000.0 + 3000.0 * (7.5f64).to_radians().sin()));
+    let curbs = ids(&h, "curb");
+    let edges = |h: &Harness<BimApp>| h.state().session.model.run_of(curbs[0]).and_then(|r| r.curb.clone()).unwrap().edges.len();
+    assert_eq!((curbs.len(), edges(&h)), (1, 12), "{}", h.state().status.text);
+    key(&mut h, Key::Escape);
+    key(&mut h, Key::Escape);
+    // Selected, Space puts it on the other side of the edges, in one Undo step, and back.
+    h.state_mut().selection = curbs.clone();
+    h.run();
+    assert!(h.state().prompt().contains("Space mirrors the curb"), "{}", h.state().prompt());
+    let at = |h: &Harness<BimApp>| h.state().session.model.run_of(curbs[0]).unwrap().start.1;
+    assert!((at(&h) + 75.0).abs() < 1.0, "outside: {}", at(&h));
+    key(&mut h, Key::Space);
+    assert_eq!((h.state().session.history().last(), h.state().selection.clone()), (Some(&"Flip"), curbs.clone()));
+    assert!((at(&h) - 75.0).abs() < 1.0, "inside: {}", at(&h));
+    key(&mut h, Key::Space);
+    assert!((at(&h) + 75.0).abs() < 1.0, "outside again: {}", at(&h));
 }
 
 #[test]
@@ -255,6 +295,7 @@ fn hardscape_screenshots() {
     press(&mut h, "Add to Edges");
     click(&mut h, P2(15000.0, 13000.0));
     click(&mut h, P2(18000.0, 15000.0));
+    h.hover_at(h.state().screen(P2(15000.0, 18000.0)));
     save(&mut h, "curb-edges");
     key(&mut h, Key::Escape);
     // A curb's Type Properties: its shape, sizes, Vertical Offset and material.

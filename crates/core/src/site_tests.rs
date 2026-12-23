@@ -1742,6 +1742,53 @@ fn a_section_box_caps_the_ground_solid_in_its_layers() {
     assert!(across.is_empty(), "no upright seams inside the cut: {across:?}");
 }
 
+/// How much of what the caps of toposolid `ground` outline on the box's face at y = `at` runs upright, by where it stands
+/// (mm along x), with the length drawn there.
+fn upright(s: &Session, ground: u64, at: f64) -> std::collections::BTreeMap<i64, f64> {
+    let look = crate::graphics::Look::of_3d(&s.model);
+    let caps = crate::view3d::CapSource::new(&s.model).caps(&s.model, &look, (50.0, crate::graphics::Detail::Fine));
+    let mut out = std::collections::BTreeMap::new();
+    for ([a, b], _, owner) in &caps.lines {
+        if *owner == ground as crate::model::Id && [a, b].iter().all(|p| (p[1] - at).abs() < 1e-6) && (a[0] - b[0]).abs() < 1e-6 {
+            *out.entry(a[0].round() as i64).or_insert(0.0) += (a[2] - b[2]).abs();
+        }
+    }
+    out
+}
+
+#[test]
+fn a_section_box_draws_no_upright_line_across_the_ground_at_an_excavation() {
+    let mut s = plain();
+    // A pit under a floor 2 m down in the plain 300 mm ground, which is carried down round it; walls dig beside it.
+    let ground = id(&run(&mut s, "toposolid", json!({"boundary": plot()})));
+    let slab = floor(&mut s, square(3000.0, 7000.0), -2000.0);
+    let walls = run(&mut s, "wall", json!({"points": [[3000, 3000], [3000, 7000]], "base_offset": -2200, "height": 4000}))["ids"].clone();
+    run(&mut s, "excavate", json!({"id": ground, "by": [slab], "open": true}));
+    run(&mut s, "excavate", json!({"id": ground, "by": [walls[0]]}));
+    run(&mut s, "section_box", json!({"min": [-1000, 5000, -4000], "max": [11000, 11000, 2000]}));
+    let got = upright(&s, ground, 5000.0);
+    // Its own two ends, 300 high, and the pit's sides and those of the earth carried down round it; under the pit nothing.
+    let west = *got.keys().rev().find(|x| **x < 3000).expect("the pit's west side");
+    let want: Vec<(i64, f64)> = vec![(0, 300.0), (west - 300, 2200.0), (west, 2200.0), (7000, 2200.0), (7300, 2200.0), (10000, 300.0)];
+    let near = got.len() == want.len() && got.iter().zip(&want).all(|((x, l), (wx, wl))| x == wx && (l - wl).abs() < 1.0);
+    assert!(near, "{got:?} against {want:?}");
+}
+
+#[test]
+fn a_schedule_tells_what_is_excavated_from_the_ground() {
+    let mut s = plain();
+    let ground = thick(&mut s);
+    let wall = run(&mut s, "wall", json!({"points": [[2000, 5000], [8000, 5000]], "base_offset": -1500, "height": 4500}))["ids"][0].clone();
+    let footing = run(&mut s, "strip_footing", json!({"points": [[2000, 5000], [8000, 5000]], "offset": -1500}))["ids"][0].clone();
+    run(&mut s, "cut_geometry", json!({"target": ground, "cutter": wall}));
+    run(&mut s, "cut_geometry", json!({"target": ground, "cutter": footing}));
+    let told = num(&element(&mut s, ground)["excavation_m3"]);
+    assert!(told > 1.08, "the wall's 1.5 m and the footing: {told}");
+    let table = run(&mut s, "schedule", json!({"category": "toposolid", "fields": ["Name", "Excavation"]}));
+    let cell = table["rows"][0][1].to_string();
+    assert!(cell.contains(&format!("{told:.2}")[..3]), "{table}");
+}
+
 #[test]
 fn the_starter_grass_is_a_dark_green_pattern_of_scattered_tufts_in_plan() {
     let mut s = Session::new();

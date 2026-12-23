@@ -169,7 +169,8 @@ fn relevant(e: &Value, key: &str) -> bool {
         // A floor's joists run some way only once it's framed.
         (_, "framing_angle") => !e["framing"].is_null(),
         // A toposolid's Cut, Fill and Net Cut/Fill are a graded region's, against the ground it was graded from.
-        (_, "cut_m3" | "fill_m3" | "net_cut_fill_m3") => !e[key].is_null(),
+        // Its Excavation is what its floors, walls and foundations dig out of it: a row once something does.
+        (_, "cut_m3" | "fill_m3" | "net_cut_fill_m3" | "excavation_m3") => !e[key].is_null(),
         // A datum's offsets are from its scope box's boundary: none without one.
         // (A beam's and a run's offsets of the same names are from their levels.)
         (_, "start_offset" | "end_offset") if matches!(e["category"].as_str(), Some("grid" | "level")) => !e["scope_box"].is_null(),
@@ -348,6 +349,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Dimensions", "thickness", "Thickness", LengthShown),
             ("Dimensions", "area_m2", "Area", AreaShown),
             ("Dimensions", "volume_m3", "Volume", VolumeShown),
+            ("Dimensions", "excavation_m3", msg!("Excavation"), VolumeShown),
             ("Dimensions", "cut_m3", msg!("Cut"), VolumeShown),
             ("Dimensions", "fill_m3", msg!("Fill"), VolumeShown),
             ("Dimensions", "net_cut_fill_m3", msg!("Net Cut/Fill"), VolumeShown),

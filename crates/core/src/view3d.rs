@@ -2889,6 +2889,24 @@ fn solids_in_with(
             // section cuts; a round one a tube, its ends cut by the same planes, shown beyond its line; a steel
             // section, its pieces swept along it and cut by those planes too, which a section cuts.
             crate::model::run_arm!(_) => {
+                // A curb with a line of its own is one mesh along it, which a section cuts.
+                if let (Some(t), Some(b)) = (m.run_type(e), crate::site::curb::Swept::of(m, e)) {
+                    let (tris, caps) = b.mesh();
+                    out.push(Solid::Mesh {
+                        owner: id,
+                        color: m.materials.get(&t.material).map_or(STRUCTURE, |x| Rgb(x.color[0], x.color[1], x.color[2])),
+                        tex: skin(m, &t.material),
+                        tris,
+                        caps,
+                        round: false,
+                        shared: false,
+                        cut: true,
+                        vis: 0,
+                        part: 0,
+                        flat_top: false,
+                        details: None,
+                    });
+                }
                 if let (Some(t), Some(g)) = (m.run_type(e), m.run_geom(e)) {
                     let color = m.materials.get(&t.material).map_or(STRUCTURE, |x| Rgb(x.color[0], x.color[1], x.color[2]));
                     let tex = skin(m, &t.material);

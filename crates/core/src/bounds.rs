@@ -202,6 +202,9 @@ pub(crate) fn primitive(m: &Model, id: Id) -> Bounds {
         return padded(m.column_outline(e).into_iter().flat_map(|p| [[p.0, p.1, lo], [p.0, p.1, top]]));
     }
     if e.run().is_some() {
+        if let Some(b) = crate::site::curb::Swept::of(m, e) {
+            return padded(b.mesh().0.into_iter().flatten());
+        }
         let Some(g) = m.run_geom(e) else { return Bounds::Unknown };
         if g.width <= 0.0 || g.depth <= 0.0 {
             return Bounds::Unknown;
@@ -323,6 +326,7 @@ mod tests {
                         m.elements.insert(
                             id,
                             Element::Pipe(Run {
+                                curb: None,
                                 imported: None,
                                 type_name: "Probe".into(),
                                 level,

@@ -288,6 +288,24 @@ fn ground_and_floor() -> (Harness<'static, BimApp>, Id, Id) {
 }
 
 #[test]
+fn properties_tell_what_walls_and_footings_excavate_from_the_ground() {
+    let mut h = app(&format!(
+        "@g = toposolid {}\nwall {}\nstrip_footing {}",
+        json!({"boundary": [[0, 0], [20000, 0], [20000, 20000], [0, 20000]]}),
+        json!({"points": [[4000, 8000], [9000, 8000]], "base_offset": -200}),
+        json!({"points": [[4000, 8000], [9000, 8000]], "offset": -100}),
+    ));
+    let (ground, wall, footing) = (ids(&h, "toposolid")[0], ids(&h, "wall")[0], ids(&h, "stripfooting")[0]);
+    h.state_mut().selection = vec![ground];
+    h.run();
+    assert!(h.query_by_label("Excavation").is_none(), "nothing digs in it yet");
+    h.state_mut().run("excavate", json!({"id": ground, "by": [wall, footing]})).unwrap();
+    h.state_mut().selection = vec![ground];
+    h.run();
+    assert!(h.query_by_label("Excavation").is_some());
+}
+
+#[test]
 fn excavate_asks_what_digs_and_how_and_then_digs_the_ground_open() {
     let (mut h, id, floor) = ground_and_floor();
     let whole = h.state().session.model.toposolid_volume(&toposolid(&h, id));
