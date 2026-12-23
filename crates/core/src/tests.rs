@@ -7534,7 +7534,7 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // Curtain walls' panel openings and a type's typical panel are 22's too.
     // The Site tab's toposolids (sub-divisions, contour labels, holes, excavation, grading, paths, curbs, terraces),
     // toposurfaces, exterior floors, a view's stormwater flow, planting and plant databases are 22's too.
-    assert_eq!(FORMAT, 22);
+    assert_eq!(FORMAT, 23);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

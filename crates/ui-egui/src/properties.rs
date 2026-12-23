@@ -23,7 +23,6 @@ use bimcraft_core::model::{
 use bimcraft_core::rooms::Rooms;
 use bimcraft_core::schedule::{self, Field, Filter, Op, Sort};
 use bimcraft_core::snap::Kind as Snap;
-use bimcraft_core::type_mark::TYPE_MARK;
 use bimcraft_core::units::{AreaUnit, Units, VolumeUnit};
 use egui::{
     Align, Align2, Button, Checkbox, ComboBox, Context, FontId, Frame, Grid, Id as UiId, Key, Layout, Margin, Popup, Rect, RichText, Role,
@@ -234,7 +233,6 @@ fn rows(category: &str) -> &'static [Row] {
         "door" => &[
             ("Constraints", "level", "Level", LevelName),
             ("Constraints", "sill", "Sill Height", Length),
-            ("Constraints", "head_height", msg!("Head Height"), Length),
             ("Dimensions", "width", "Width", LengthShown),
             ("Dimensions", "height", "Height", LengthShown),
             ("Dimensions", "values.Opening Area", msg!("Opening Area"), Mm2Shown),
@@ -249,7 +247,6 @@ fn rows(category: &str) -> &'static [Row] {
         "window" => &[
             ("Constraints", "level", "Level", LevelName),
             ("Constraints", "sill", "Sill Height", Length),
-            ("Constraints", "head_height", msg!("Head Height"), Length),
             ("Dimensions", "width", "Width", LengthShown),
             ("Dimensions", "height", "Height", LengthShown),
             ("Dimensions", "values.Opening Area", msg!("Opening Area"), Mm2Shown),
@@ -1642,15 +1639,6 @@ fn value_shown(kind: ParameterKind, v: &Value, f: &Format) -> String {
 /// The project's type parameters for types of `category`, with what the type `guid` holds of each.
 fn type_values(m: &Model, category: &str, guid: Option<Guid>, show_units: bool) -> Vec<TypeValue> {
     let f = Format::of(m, show_units);
-    // The type mark stands there before any type has one.
-    let mark = bimcraft_core::type_mark::unset(m, category, TYPE_MARK).then(|| TypeValue {
-        name: TYPE_MARK.into(),
-        kind: ParameterKind::Text,
-        group: "Identity Data".into(),
-        read_only: false,
-        was: String::new(),
-        typed: String::new(),
-    });
     m.parameters
         .iter()
         .filter(|(_, p)| p.scope == Scope::Type && p.categories.iter().any(|c| c == category))
@@ -1670,7 +1658,6 @@ fn type_values(m: &Model, category: &str, guid: Option<Guid>, show_units: bool) 
                 typed,
             }
         })
-        .chain(mark)
         .collect()
 }
 
@@ -6784,6 +6771,14 @@ impl BimApp {
     }
 }
 
+/// What a formula's numbers with no unit of their own are: an older formula's, mm and m² whatever the project's units.
+fn counted_in(units: Option<schedule::reckon::FormulaUnits>) -> String {
+    match units {
+        Some(u) => tf("Numbers without a unit are in {}, {} and {}", &[u.length.name(), u.area.symbol(), u.volume.symbol()]),
+        None => t("An older formula, worked out in mm, m² and m³").to_string(),
+    }
+}
+
 /// View > Schedules > Schedule/Quantities: the category picked, and the name typed.
 #[derive(Default)]
 pub(crate) struct NewSchedule {
@@ -6988,9 +6983,8 @@ pub(crate) fn new_schedule_categories() -> Vec<&'static str> {
 }
 
 /// The rows of a field format panel: Decimal places, Units (when the field's kind has units) and Thousands separator.
-/// A length of a project in feet or inches (`sizes`) may also read as tags letter sizes. `salt` tells the cells' panel from the
-/// totals' panel. Whether anything changed.
-fn format_controls(ui: &mut Ui, salt: &'static str, index: usize, fmt: &mut schedule::FieldFormat, has_units: bool, sizes: bool) -> bool {
+/// `salt` tells the cells' panel from the totals' panel. Whether anything changed.
+fn format_controls(ui: &mut Ui, salt: &'static str, index: usize, fmt: &mut schedule::FieldFormat, has_units: bool) -> bool {
     let mut edited = false;
     Grid::new((salt, "grid", index))
         .num_columns(2)
@@ -7054,19 +7048,6 @@ fn format_controls(ui: &mut Ui, salt: &'static str, index: usize, fmt: &mut sche
                 edited = true;
             }
             ui.end_row();
-
-            if sizes {
-                ui.label("");
-                let mut raised = fmt.feet_inches.unwrap_or(false);
-                let r = ui
-                    .checkbox(&mut raised, t("Feet and small inches"))
-                    .on_hover_text(t("Writes 3'-0\" as 3⁰, the way window and door sizes are lettered."));
-                if r.changed() {
-                    fmt.feet_inches = raised.then_some(true);
-                    edited = true;
-                }
-                ui.end_row();
-            }
         });
     if has_units {
         ui.add(
@@ -7301,6 +7282,16 @@ impl BimApp {
                                         change = Some(json!({"fields": fields}));
                                     }
                                     ui.end_row();
+                                    // What the formula's bare numbers count, and an older one put in the project's units.
+                                    ui.label("");
+                                    ui.horizontal(|ui| {
+                                        ui.weak(counted_in(fields[i].units));
+                                        if fields[i].units.is_none() && ui.button(t("Use Project Units")).clicked() {
+                                            fields[i].units = Some(schedule::reckon::FormulaUnits::of(&model));
+                                            change = Some(json!({"fields": fields}));
+                                        }
+                                    });
+                                    ui.end_row();
                                 }
                             });
                         }
@@ -7324,6 +7315,9 @@ impl BimApp {
                                 ui.end_row();
                                 let l = ui.label(t("Formula"));
                                 ui.add(TextEdit::singleline(formula).desired_width(240.0).hint_text("Area * 120")).labelled_by(l.id);
+                                ui.end_row();
+                                ui.label("");
+                                ui.weak(counted_in(Some(schedule::reckon::FormulaUnits::of(&model))));
                                 ui.end_row();
                             });
                             ui.horizontal(|ui| {
@@ -7401,6 +7395,11 @@ impl BimApp {
                         let mut every = !sc.grouped;
                         if ui.checkbox(&mut every, t("Itemize every instance")).changed() {
                             change = Some(json!({"grouped": !every}));
+                        }
+                        let mut shown = sc.calculate == schedule::Calculate::Shown;
+                        let r = ui.checkbox(&mut shown, t("Calculate with the numbers shown"));
+                        if r.on_hover_text(t("Totals and formulas take each number as its column shows it, so they can be checked by hand.")).changed() {
+                            change = Some(json!({"calculate": if shown { "shown" } else { "exact" }}));
                         }
                     }
                     3 => {
@@ -7506,7 +7505,6 @@ impl BimApp {
                                         schedule::Kind::Number | schedule::Kind::Length | schedule::Kind::Area | schedule::Kind::Volume
                                     );
                                     let has_units = matches!(kind, schedule::Kind::Length | schedule::Kind::Area | schedule::Kind::Volume);
-                                    let imperial_length = kind == schedule::Kind::Length && model.units.imperial();
                                     Grid::new("schedule-formatting-field")
                                         .num_columns(2)
                                         .spacing(vec2(12.0, 6.0))
@@ -8049,7 +8047,7 @@ impl BimApp {
                                                 });
                                                 if numeric {
                                                     let mut fmt = fields[i].format.clone().unwrap_or_default();
-                                                    if format_controls(ui, "schedule-cells-format", i, &mut fmt, has_units, imperial_length) {
+                                                    if format_controls(ui, "schedule-cells-format", i, &mut fmt, has_units) {
                                                         fields[i].format = (!fmt.is_empty()).then_some(fmt);
                                                         change = Some(json!({"fields": fields}));
                                                     }
@@ -8599,7 +8597,6 @@ impl BimApp {
                                             );
                                             let has_units =
                                                 matches!(kind, schedule::Kind::Length | schedule::Kind::Area | schedule::Kind::Volume);
-                                            let imperial_length = kind == schedule::Kind::Length && model.units.imperial();
                                             if numeric {
                                                 let mut sep = fields[picked].total_format.is_some();
                                                 if ui
@@ -8617,7 +8614,7 @@ impl BimApp {
                                                     totals_fields_changed = true;
                                                 }
                                                 if let Some(mut fmt) = fields[picked].total_format.clone()
-                                                    && format_controls(ui, "schedule-total-format", picked, &mut fmt, has_units, imperial_length)
+                                                    && format_controls(ui, "schedule-total-format", picked, &mut fmt, has_units)
                                                 {
                                                     fields[picked].total_format = (!fmt.is_empty()).then_some(fmt);
                                                     totals_fields_changed = true;

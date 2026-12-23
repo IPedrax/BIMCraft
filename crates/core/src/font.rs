@@ -101,19 +101,6 @@ fn known(c: char) -> Option<Glyph> {
         '#' => &[&[(2, 0), (3, 12)], &[(5, 0), (6, 12)], &[(0, 4), (8, 4)], &[(0, 8), (8, 8)]],
         '×' => &[&[(1, 2), (7, 10)], &[(1, 10), (7, 2)]],
         '²' => &[&[(2, 11), (3, 12), (5, 12), (6, 11), (6, 10), (2, 7), (6, 7)]],
-        // The other raised figures, on ²'s height: a size's inches, 3⁰ (`size_text`), and their fraction's dash and bar.
-        '⁰' => &[&[(3, 7), (2, 8), (2, 11), (3, 12), (5, 12), (6, 11), (6, 8), (5, 7), (3, 7)]],
-        '¹' => &[&[(3, 11), (4, 12), (4, 7)], &[(3, 7), (5, 7)]],
-        '⁴' => &[&[(5, 7), (5, 12), (2, 9), (6, 9)]],
-        '⁵' => &[&[(6, 12), (2, 12), (2, 10), (5, 10), (6, 9), (6, 8), (5, 7), (2, 7)]],
-        '⁶' => &[&[(5, 12), (3, 12), (2, 11), (2, 8), (3, 7), (5, 7), (6, 8), (6, 9), (5, 10), (2, 10)]],
-        '⁷' => &[&[(2, 12), (6, 12), (3, 7)]],
-        '⁸' => {
-            &[&[(3, 10), (2, 11), (3, 12), (5, 12), (6, 11), (5, 10), (3, 10), (2, 9), (2, 8), (3, 7), (5, 7), (6, 8), (6, 9), (5, 10)]]
-        }
-        '⁹' => &[&[(3, 7), (5, 7), (6, 8), (6, 11), (5, 12), (3, 12), (2, 11), (2, 10), (3, 9), (6, 9)]],
-        '⁻' => &[&[(2, 9), (6, 9)]],
-        '⁄' => &[&[(2, 6), (6, 13)]],
         '°' => &[&[(3, 12), (5, 12), (6, 11), (6, 9), (5, 8), (3, 8), (2, 9), (2, 11), (3, 12)]],
         '±' => &[&[(4, 5), (4, 11)], &[(1, 8), (7, 8)], &[(1, 2), (7, 2)]],
         // The ordinals (nº, 1ª): a small raised o or a, underlined, as Portuguese and Spanish write them.
@@ -351,48 +338,10 @@ pub fn has(c: char) -> bool {
 /// Grid units from one character to the next.
 const ADVANCE: f32 = 11.0;
 
-/// Grid units from a raised figure to the next character: they are half as wide as the others, and stand as close, so a size
-/// (`size_text`) reads as one word.
-const RAISED: f32 = 7.0;
-
-/// How far left of its place on the grid a raised figure is drawn, its own margin taken up.
-const RAISED_IN: f32 = 2.0;
-
-fn raised(c: char) -> bool {
-    matches!(c, '⁰' | '¹' | '²' | '³' | '⁴'..='⁹' | '⁻' | '⁄')
-}
-
-/// Whether `c` is a unit's power, m² and kg/m³, with `before` ahead of it: it has a letter's room, as it always had, so a
-/// drawing's areas read as they did.
-pub(crate) fn power(before: Option<char>, c: char) -> bool {
-    matches!(c, '²' | '³') && before.is_some_and(char::is_alphabetic)
-}
-
-/// Each character of `text` with whether it stands close, as a size's raised figure does.
-fn close(text: &str) -> impl Iterator<Item = (char, bool)> + '_ {
-    text.chars().scan(None, |before, c| {
-        let close = raised(c) && !power(*before, c);
-        *before = Some(c);
-        Some((c, close))
-    })
-}
-
-/// What a unit's power has beside a size's raised figure: how much farther right it is drawn, and its own way to the next
-/// character, its capital 1 high.
-pub(crate) const POWER: (f32, f32) = (RAISED_IN / 12.0, ADVANCE / 12.0);
-
-/// How far it is from `c` to the next character, its capital 1 high.
-pub fn advance(c: char) -> f32 {
-    if raised(c) { RAISED / 12.0 } else { c.to_uppercase().count() as f32 * ADVANCE / 12.0 }
-}
-
 /// How wide `text` is at `height` px.
 pub fn width(text: &str, height: f32) -> f32 {
-    if text.is_empty() {
-        0.0
-    } else {
-        (close(text).map(|(_, close)| if close { RAISED } else { ADVANCE }).sum::<f32>() - 3.0) * height / 12.0
-    }
+    let n = text.chars().count() as f32;
+    if n == 0.0 { 0.0 } else { (n * ADVANCE - 3.0) * height / 12.0 }
 }
 
 /// Polylines drawing `text` with capitals `height` px tall (lower case at x-height, ascenders to the capitals' height
@@ -400,16 +349,15 @@ pub fn width(text: &str, height: f32) -> f32 {
 pub fn strokes(text: &str, x: f32, y: f32, height: f32) -> Vec<Vec<(f32, f32)>> {
     let k = height / 12.0;
     let mut out = Vec::new();
-    let chars: Vec<(char, bool, bool)> = close(text)
-        .flat_map(|(ch, close)| {
+    let chars: Vec<(char, bool)> = text
+        .chars()
+        .flat_map(|ch| {
             let lower = ch.is_lowercase();
-            ch.to_uppercase().map(move |u| (u, lower, close)).collect::<Vec<_>>()
+            ch.to_uppercase().map(move |u| (u, lower)).collect::<Vec<_>>()
         })
         .collect();
-    let mut along = 0.0;
-    for (ch, lower, close) in chars {
-        let x0 = x + (along - if close { RAISED_IN } else { 0.0 }) * k;
-        along += if close { RAISED } else { ADVANCE };
+    for (i, (ch, lower)) in chars.into_iter().enumerate() {
+        let x0 = x + i as f32 * ADVANCE * k;
         // A tone over a vowel's own mark (Ấ, Ằ, Ể) goes over that mark, a mark's height higher; the dot below stays below.
         let (c, toned, raise): (char, Glyph, i8) = match tone(ch) {
             Some((v, t)) => (v, t, if matches!(v, 'Ă' | 'Â' | 'Ê' | 'Ô') && t != DOT_BELOW { 3 } else { 0 }),
@@ -439,25 +387,6 @@ fn lower_glyph(c: char) -> Option<Glyph> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_size_s_raised_figures_stand_as_close_as_its_letters_do() {
-        // The gap between one character's right side and the next one's left, in grid units.
-        let sides = |s: &str| {
-            let k = 1.0;
-            let xs: Vec<f32> = strokes(s, 0.0, 0.0, 12.0 * k).into_iter().flatten().map(|p| p.0).collect();
-            (xs.iter().copied().fold(f32::MAX, f32::min), xs.iter().copied().fold(f32::MIN, f32::max))
-        };
-        for c in ["⁰", "²", "⁷", "⁹", "⁻", "⁄"] {
-            let (l, r) = sides(c);
-            assert!(l >= -0.01 && r <= width(c, 12.0) + 0.01, "{c} from {l} to {r}, {} wide", width(c, 12.0));
-        }
-        assert!(width("7¹¹⁻⁷⁄¹⁶", 12.0) < 0.75 * width("711-7/16", 12.0));
-        assert_eq!(width("3050", 12.0), 41.0);
-        // A unit's power is no size: its area reads as it always did.
-        assert_eq!(width("m²", 12.0), 19.0);
-        assert_eq!(strokes("m²", 0.0, 0.0, 12.0).last().unwrap()[0].0, 11.0 + f32::from(glyph('²')[0][0].0));
-    }
 
     #[test]
     fn engineering_primes_lean_at_the_top_and_ellipsis_has_three_baseline_dots() {

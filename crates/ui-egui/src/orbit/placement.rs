@@ -73,7 +73,7 @@ impl PlacementDrag {
             return None;
         }
         cam.on(pixel, hit.at, [-axis.1, axis.0, 0.0])?;
-        Some(Self::new(base, hit.id, Picked::Window { offset: w.offset, sill: w.sill }, hit.at, axis))
+        Some(Self::new(base, hit.id, Picked::Window { offset: w.offset, sill: base.sill_height(w) }, hit.at, axis))
     }
 
     pub(super) fn wall(base: &Arc<Model>, id: Id, grab: P3) -> Option<Self> {

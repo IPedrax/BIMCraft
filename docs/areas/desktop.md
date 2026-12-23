@@ -566,7 +566,7 @@ A tag's `orientation` is Revit's (issue 873): `horizontal`, the default and what
 counter-clockwise; or `model`, along what it names (`Model::tag_direction`: a door's or window's wall at the opening, a curved one's tangent, a
 wall's or a run's line, a column's or component's angle), turning as that turns. Horizontal and Vertical are the view's, so a plan turned to true
 north reads them level and upright; Model turns with the view. `render::tag_turn` works the turn out for every caller and keeps the lettering
-readable from the bottom or the right (`upright`), never upside down, and one within a degree of vertical always reads from the bottom up; the box or hexagon turns with it, and picking hits the turned box. Revit's
+readable from the bottom or the right (`upright`), never upside down; the box or hexagon turns with it, and picking hits the turned box. Revit's
 family switch Rotate with Component is the same thing here, since tags have no families. What runs no way (a room, a floor) reads level, and
 `tag`'s reply warns of it. Revit's free Angle is not built: Model and readable lettering cover the issue. The Tag tool's Options Bar has
 Orientation, Properties has it under Graphics, and Space switches Horizontal and Vertical in the Tag tool and on a selection of tags only.
