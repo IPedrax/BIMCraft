@@ -28,7 +28,8 @@ fn annotation_settings_lists_text_types_and_opens_the_dialog_with_fields_and_sam
         assert!(h.query_by_role_and_label(Role::CheckBox, label).is_some(), "no `{label}`");
     }
     let area = h.ctx.memory(|m| m.area_rect(egui::Id::unique("text-types"))).expect("the dialog is open");
-    assert!(area.width() <= 800.0, "the dialog stays within its set width: {area:?}");
+    // Its set width is its content's: the theme's side padding and the frame's stroke stand round it.
+    assert!(area.width() <= 762.0 + 2.0 * crate::popup::PAD, "the dialog stays within its set width: {area:?}");
     key(&mut h, Key::Escape);
     assert!(h.state().text_types_dialog.is_none(), "Esc closes it");
 }
