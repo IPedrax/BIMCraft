@@ -340,6 +340,8 @@ mod tests {
             ("rotate", json!({"angle": 90, "about": [0, 0]})),
             ("mirror", json!({"axis": [[0, -9_000], [1_000, -9_000]], "copy": false})),
             ("mirror", json!({"axis": [[0, 0], [1_000, 0]], "copy": false})),
+            // About the porch's own side, which lands on itself.
+            ("mirror", json!({"axis": [[1_000, 0], [1_000, 1_000]], "copy": false})),
         ] {
             let mut t = Session::new();
             t.model = s.model.clone();

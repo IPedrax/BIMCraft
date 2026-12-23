@@ -30,7 +30,7 @@ msgstr "Onaylayan"
 msgid "Area"
 msgstr "Alan"
 
-#: crates/core/src/commands/areas.rs:621
+#: crates/core/src/commands/areas.rs:626
 msgid "Area Plan"
 msgstr ""
 
@@ -38,7 +38,7 @@ msgstr ""
 msgid "Area Set"
 msgstr ""
 
-#: crates/core/src/commands/areas.rs:662
+#: crates/core/src/commands/areas.rs:667
 msgid "Area Summary"
 msgstr ""
 

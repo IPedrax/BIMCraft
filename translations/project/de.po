@@ -29,7 +29,7 @@ msgstr ""
 msgid "Area"
 msgstr "Fläche"
 
-#: crates/core/src/commands/areas.rs:621
+#: crates/core/src/commands/areas.rs:626
 msgid "Area Plan"
 msgstr "Flächenplan"
 
@@ -37,7 +37,7 @@ msgstr "Flächenplan"
 msgid "Area Set"
 msgstr "Flächensatz"
 
-#: crates/core/src/commands/areas.rs:662
+#: crates/core/src/commands/areas.rs:667
 msgid "Area Summary"
 msgstr "Flächenübersicht"
 
