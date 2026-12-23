@@ -2514,7 +2514,7 @@ mod tests {
             s.model.types.wall["T"].layers.iter().map(|l| l.guid).collect()
         };
         let brick = || layer("finish", "Brick", 90.0);
-        let gyp = || layer("finish", "Gypsum", 13.0);
+        let gyp = || layer("finish", "Gypsum board", 13.0);
         let stud = || layer("structure", "Timber", 140.0);
         let first = give(json!([brick(), stud()]));
         let (b, st) = (first[0], first[1]);
