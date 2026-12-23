@@ -229,7 +229,7 @@ msgid "3D Perspective"
 msgstr ""
 
 #: crates/core/src/shortcuts.rs:17
-#: crates/ui-egui/src/browser.rs:1760
+#: crates/ui-egui/src/browser.rs:1764
 #: crates/ui-egui/src/lib.rs:8423
 #: crates/ui-egui/src/properties.rs:4421
 #: crates/ui-rune/src/views.rs:456
@@ -700,11 +700,11 @@ msgstr ""
 msgid "A name"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1551
+#: crates/ui-egui/src/browser.rs:1555
 msgid "A name can't be empty."
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1546
+#: crates/ui-egui/src/browser.rs:1550
 msgid "A name is at most {} characters."
 msgstr ""
 
@@ -908,7 +908,7 @@ msgstr ""
 msgid "A section's width is above zero."
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1213
+#: crates/ui-egui/src/browser.rs:1217
 msgid "A sheet's number changes in Properties."
 msgstr ""
 
@@ -963,7 +963,7 @@ msgstr ""
 msgid "A table of your own: code, name, #rrggbb"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:233
+#: crates/ui-egui/src/tagtypes.rs:231
 msgid "A tag type for each common kind, the default of kinds that have none."
 msgstr ""
 
@@ -1218,7 +1218,7 @@ msgstr ""
 msgid "Add"
 msgstr "添加"
 
-#: crates/ui-egui/src/orbit/fascias.rs:137
+#: crates/ui-egui/src/orbit/fascias.rs:141
 msgid "Add 1x6 and 1x8"
 msgstr ""
 
@@ -1310,7 +1310,7 @@ msgid "Add Option"
 msgstr "添加选项"
 
 #: crates/ui-egui/src/materials.rs:1033
-#: crates/ui-egui/src/tagtypes.rs:164
+#: crates/ui-egui/src/tagtypes.rs:162
 msgid "Add Parameter"
 msgstr "添加参数"
 
@@ -1557,7 +1557,7 @@ msgstr ""
 #: crates/core/src/commands.rs:1086
 #: crates/ui-egui/src/curtain.rs:973
 #: crates/ui-egui/src/lib.rs:3384
-#: crates/ui-egui/src/orbit/fascias.rs:355
+#: crates/ui-egui/src/orbit/fascias.rs:359
 msgid "Add/Remove Segments"
 msgstr ""
 
@@ -1565,7 +1565,7 @@ msgstr ""
 msgid "Add/Remove Segments works in a 3D view."
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:353
+#: crates/ui-egui/src/orbit/fascias.rs:357
 msgid "Add/Remove Segments: click an eave of the roof to run this fascia along it, or one it runs on to take it off"
 msgstr ""
 
@@ -1589,7 +1589,7 @@ msgstr ""
 msgid "Add: click the stairs, floors and other hosts the railing should stand on"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:139
+#: crates/ui-egui/src/orbit/fascias.rs:143
 msgid "Added fascia types 1x6 and 1x8. Click a roof's level eave to run a fascia along it."
 msgstr ""
 
@@ -1877,7 +1877,7 @@ msgstr ""
 msgid "Aligned to Selected Views"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:3711
+#: crates/ui-egui/src/orbit.rs:3701
 msgid "Aligned to wall"
 msgstr "已与邻墙对齐"
 
@@ -2231,7 +2231,7 @@ msgstr "并且："
 #: crates/ui-egui/src/coordinates.rs:625
 #: crates/ui-egui/src/editor/nested.rs:535
 #: crates/ui-egui/src/editor/sweep_profile.rs:437
-#: crates/ui-egui/src/orbit/fascias.rs:445
+#: crates/ui-egui/src/orbit/fascias.rs:449
 #: crates/ui-egui/src/orbit/gutters.rs:243
 #: crates/ui-egui/src/parameters.rs:34
 #: crates/ui-egui/src/parameters.rs:50
@@ -2312,7 +2312,7 @@ msgstr ""
 msgid "Annotate"
 msgstr "注释"
 
-#: crates/ui-egui/src/browser.rs:2489
+#: crates/ui-egui/src/browser.rs:2493
 #: crates/ui-egui/src/underlay.rs:426
 #: crates/ui-rune/src/views.rs:596
 msgid "Annotation"
@@ -2796,7 +2796,7 @@ msgid "Arrow Filled Wide"
 msgstr ""
 
 #: crates/ui-egui/src/spots.rs:289
-#: crates/ui-egui/src/tagtypes.rs:320
+#: crates/ui-egui/src/tagtypes.rs:318
 msgid "Arrowhead Size"
 msgstr ""
 
@@ -3936,7 +3936,7 @@ msgstr ""
 msgid "Browser Organization Scheme"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2336
+#: crates/ui-egui/src/browser.rs:2340
 msgid "Browser Organization…"
 msgstr ""
 
@@ -4523,7 +4523,7 @@ msgstr "相机：单击视点所在位置，再单击其观察的目标：创建
 #: crates/ui-egui/src/stairdisplay.rs:135
 #: crates/ui-egui/src/standards.rs:880
 #: crates/ui-egui/src/standards.rs:936
-#: crates/ui-egui/src/tagtypes.rs:236
+#: crates/ui-egui/src/tagtypes.rs:234
 #: crates/ui-egui/src/takeoff.rs:96
 #: crates/ui-egui/src/templates.rs:767
 #: crates/ui-egui/src/texttypes.rs:433
@@ -5750,7 +5750,7 @@ msgstr ""
 msgid "Click along the rows: how far apart they are. Esc cancels."
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:319
+#: crates/ui-egui/src/orbit/fascias.rs:323
 msgid "Click an eave of the fascia's roof to add it to the fascia, or one it runs on to take it off."
 msgstr ""
 
@@ -6882,7 +6882,7 @@ msgstr ""
 msgid "Collaborate"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2345
+#: crates/ui-egui/src/browser.rs:2349
 #: crates/ui-rune/src/messages.rs:87
 msgid "Collapse All"
 msgstr ""
@@ -7351,7 +7351,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/pivot.rs:326
 #: crates/ui-egui/src/editor/sketch.rs:2467
 #: crates/ui-egui/src/editor.rs:1887
-#: crates/ui-egui/src/orbit/fascias.rs:441
+#: crates/ui-egui/src/orbit/fascias.rs:445
 #: crates/ui-egui/src/orbit/gutters.rs:239
 #: crates/ui-egui/src/orbit/reveals.rs:392
 #: crates/ui-egui/src/orbit/reveals.rs:442
@@ -7783,7 +7783,7 @@ msgstr "核心面：内部"
 msgid "Corner"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2214
+#: crates/ui-egui/src/browser.rs:2218
 #: crates/ui-egui/src/curtain.rs:449
 #: crates/ui-egui/src/curtain.rs:658
 #: crates/ui-rune/src/discipline/curtain.rs:470
@@ -8117,11 +8117,11 @@ msgstr ""
 msgid "Create Print Set"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2322
+#: crates/ui-egui/src/browser.rs:2326
 msgid "Create Print Set of {}…"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2324
+#: crates/ui-egui/src/browser.rs:2328
 #: crates/ui-rune/src/messages.rs:97
 msgid "Create Print Set…"
 msgstr ""
@@ -8802,7 +8802,7 @@ msgstr "默认厚度"
 msgid "Default Units"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:289
+#: crates/ui-egui/src/tagtypes.rs:287
 msgid "Default for {}"
 msgstr ""
 
@@ -8859,7 +8859,7 @@ msgstr ""
 #: crates/core/src/shortcuts.rs:116
 #: crates/ui-egui/src/adaptive_editor.rs:821
 #: crates/ui-egui/src/browser.rs:239
-#: crates/ui-egui/src/browser.rs:1202
+#: crates/ui-egui/src/browser.rs:1206
 #: crates/ui-egui/src/browser_org.rs:214
 #: crates/ui-egui/src/clouds.rs:188
 #: crates/ui-egui/src/codes/catalog.rs:154
@@ -8944,11 +8944,11 @@ msgstr ""
 msgid "Delete Dimension(s)"
 msgstr "删除尺寸标注"
 
-#: crates/ui-egui/src/browser.rs:2149
+#: crates/ui-egui/src/browser.rs:2153
 msgid "Delete Family"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1021
+#: crates/ui-egui/src/browser.rs:1025
 #: crates/ui-egui/src/publisher.rs:716
 msgid "Delete Folder"
 msgstr ""
@@ -8957,7 +8957,7 @@ msgstr ""
 msgid "Delete Index"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2122
+#: crates/ui-egui/src/browser.rs:2126
 msgid "Delete Index…"
 msgstr ""
 
@@ -9090,7 +9090,7 @@ msgstr ""
 msgid "Deleted in this project"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1317
+#: crates/ui-egui/src/browser.rs:1321
 msgid "Deleted {} items"
 msgstr ""
 
@@ -9168,7 +9168,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:27113
+#: crates/core/src/commands.rs:27117
 msgid "Dependent"
 msgstr "相关"
 
@@ -9297,7 +9297,7 @@ msgstr "分离顶部/底部"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:26743
+#: crates/core/src/commands.rs:26747
 #: crates/ui-egui/src/draw.rs:862
 #: crates/ui-egui/src/editor/document.rs:1007
 #: crates/ui-egui/src/editor/document.rs:1676
@@ -9334,7 +9334,7 @@ msgstr "详图组：单击以放置选项栏中的组"
 msgid "Detail Item line based"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2240
+#: crates/ui-egui/src/browser.rs:2244
 #: crates/ui-egui/src/editor.rs:2443
 #: crates/ui-egui/src/lib.rs:3490
 msgid "Detail Items"
@@ -9369,7 +9369,7 @@ msgstr "详细程度"
 
 #: crates/core/src/commands.rs:5108
 #: crates/core/src/shortcuts.rs:108
-#: crates/ui-egui/src/browser.rs:2493
+#: crates/ui-egui/src/browser.rs:2497
 #: crates/ui-egui/src/draw.rs:867
 #: crates/ui-rune/src/views.rs:600
 msgid "Detail Line"
@@ -9596,7 +9596,7 @@ msgstr ""
 #: crates/core/src/family.rs:559
 #: crates/ui-egui/src/editor/sketch_dims.rs:468
 #: crates/ui-egui/src/lang.rs:37
-#: crates/ui-egui/src/orbit/fascias.rs:453
+#: crates/ui-egui/src/orbit/fascias.rs:457
 #: crates/ui-egui/src/orbit/gutters.rs:251
 #: crates/ui-egui/src/orbit/reveals.rs:474
 #: crates/ui-egui/src/orbit/sweep_edit.rs:653
@@ -9848,7 +9848,7 @@ msgid "Done."
 msgstr ""
 
 #: crates/core/src/commands.rs:801
-#: crates/core/src/commands.rs:22181
+#: crates/core/src/commands.rs:22185
 #: crates/core/src/table.rs:1107
 #: crates/ui-egui/src/curtain.rs:719
 #: crates/ui-egui/src/curtain.rs:730
@@ -9983,7 +9983,7 @@ msgstr ""
 msgid "Downspouts deleted with their gutter: {}"
 msgstr ""
 
-#: crates/core/src/commands.rs:26814
+#: crates/core/src/commands.rs:26818
 #: crates/ui-egui/src/fillpatterns.rs:594
 msgid "Drafting"
 msgstr "绘图"
@@ -10230,7 +10230,7 @@ msgstr ""
 msgid "Drawing the preview…"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:291
+#: crates/ui-egui/src/tagtypes.rs:289
 msgid "Drawing's lettering"
 msgstr ""
 
@@ -10325,9 +10325,9 @@ msgstr ""
 msgid "Dummy Script"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1874
-#: crates/ui-egui/src/browser.rs:1904
-#: crates/ui-egui/src/browser.rs:1912
+#: crates/ui-egui/src/browser.rs:1878
+#: crates/ui-egui/src/browser.rs:1908
+#: crates/ui-egui/src/browser.rs:1916
 #: crates/ui-egui/src/codes/catalog.rs:131
 #: crates/ui-egui/src/materials.rs:502
 #: crates/ui-egui/src/publisher.rs:621
@@ -10364,7 +10364,7 @@ msgstr "复制视图 (DP)：创建此标高的新平面视图，带有自己的�
 msgid "Duplicate View: open a plan first"
 msgstr "复制视图：请先打开一个平面视图"
 
-#: crates/ui-egui/src/browser.rs:1876
+#: crates/ui-egui/src/browser.rs:1880
 #: crates/ui-rune/src/messages.rs:118
 msgid "Duplicate as Dependent"
 msgstr "作为相关视图复制"
@@ -10373,7 +10373,7 @@ msgstr "作为相关视图复制"
 msgid "Duplicate standard"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1875
+#: crates/ui-egui/src/browser.rs:1879
 #: crates/ui-rune/src/messages.rs:119
 msgid "Duplicate with Detailing"
 msgstr "带详图复制"
@@ -10590,8 +10590,8 @@ msgstr ""
 msgid "Edge {}"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2014
-#: crates/ui-egui/src/browser.rs:2016
+#: crates/ui-egui/src/browser.rs:2018
+#: crates/ui-egui/src/browser.rs:2020
 #: crates/ui-egui/src/editor/document.rs:3470
 #: crates/ui-egui/src/linestyles.rs:295
 #: crates/ui-egui/src/parameters.rs:2019
@@ -10679,7 +10679,7 @@ msgstr "编辑拉伸"
 msgid "Edit Extrusion: sketch its profile again"
 msgstr "编辑拉伸：重新绘制其轮廓"
 
-#: crates/ui-egui/src/browser.rs:2164
+#: crates/ui-egui/src/browser.rs:2168
 #: crates/ui-egui/src/editor/nested.rs:580
 #: crates/ui-egui/src/editor/nested.rs:604
 #: crates/ui-egui/src/sketch.rs:2057
@@ -10884,11 +10884,11 @@ msgid "Edit Top: sketch the blend's top, at its Second End"
 msgstr "编辑顶部：在第二端点处绘制融合的顶部"
 
 #: crates/core/src/commands.rs:3538
-#: crates/ui-egui/src/browser.rs:2020
-#: crates/ui-egui/src/browser.rs:2224
+#: crates/ui-egui/src/browser.rs:2024
+#: crates/ui-egui/src/browser.rs:2228
 #: crates/ui-egui/src/editor/own_styles.rs:170
 #: crates/ui-egui/src/editor/text_types.rs:157
-#: crates/ui-egui/src/orbit/fascias.rs:426
+#: crates/ui-egui/src/orbit/fascias.rs:430
 #: crates/ui-egui/src/orbit/gutters.rs:224
 #: crates/ui-egui/src/orbit/reveals.rs:385
 #: crates/ui-egui/src/orbit/reveals.rs:430
@@ -11439,7 +11439,7 @@ msgstr "每个视图都已在图纸上。"
 msgid "Every view of the print set, a page each"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:203
+#: crates/ui-egui/src/tagtypes.rs:201
 msgid "Everything in this view has a tag"
 msgstr ""
 
@@ -11539,7 +11539,7 @@ msgstr "退出"
 msgid "Exit Full Screen {}"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2341
+#: crates/ui-egui/src/browser.rs:2345
 #: crates/ui-rune/src/messages.rs:138
 msgid "Expand All"
 msgstr ""
@@ -11806,7 +11806,7 @@ msgstr ""
 msgid "Falls"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2244
+#: crates/ui-egui/src/browser.rs:2248
 #: crates/ui-egui/src/editor/nested.rs:596
 #: crates/ui-egui/src/parameters.rs:866
 #: crates/ui-egui/src/start.rs:414
@@ -11966,7 +11966,7 @@ msgstr ""
 msgid "Fascia Depth"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:418
+#: crates/ui-egui/src/orbit/fascias.rs:422
 msgid "Fascia Type"
 msgstr ""
 
@@ -12153,7 +12153,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:4960
 #: crates/core/src/shortcuts.rs:109
-#: crates/ui-egui/src/browser.rs:2492
+#: crates/ui-egui/src/browser.rs:2496
 #: crates/ui-egui/src/editor/document.rs:1034
 #: crates/ui-egui/src/editor/document.rs:1697
 #: crates/ui-egui/src/editor.rs:2180
@@ -12271,7 +12271,7 @@ msgstr ""
 msgid "Find All"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2119
+#: crates/ui-egui/src/browser.rs:2123
 msgid "Find Index…"
 msgstr ""
 
@@ -12650,12 +12650,12 @@ msgstr ""
 msgid "Flip (Space): the walls' exterior sides go to the other side of their location lines"
 msgstr "翻转（空格键）：墙的外侧移到其定位线的另一侧"
 
-#: crates/ui-egui/src/orbit/fascias.rs:360
+#: crates/ui-egui/src/orbit/fascias.rs:364
 #: crates/ui-egui/src/orbit/gutters.rs:317
 msgid "Flip About Horizontal Axis"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:359
+#: crates/ui-egui/src/orbit/fascias.rs:363
 msgid "Flip About Horizontal Axis: the profile turned upside down about the fascia's run"
 msgstr ""
 
@@ -12663,12 +12663,12 @@ msgstr ""
 msgid "Flip About Horizontal Axis: the profile turned upside down about the gutter's run"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:364
+#: crates/ui-egui/src/orbit/fascias.rs:368
 #: crates/ui-egui/src/orbit/gutters.rs:321
 msgid "Flip About Vertical Axis"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:363
+#: crates/ui-egui/src/orbit/fascias.rs:367
 #: crates/ui-egui/src/orbit/gutters.rs:320
 msgid "Flip About Vertical Axis: the profile turned to face the other way, in toward the roof or out"
 msgstr ""
@@ -13229,7 +13229,7 @@ msgid "Framing Rule"
 msgstr ""
 
 #: crates/core/src/commands.rs:5516
-#: crates/ui-egui/src/browser.rs:2038
+#: crates/ui-egui/src/browser.rs:2042
 #: crates/ui-egui/src/framing_ui.rs:563
 #: crates/ui-egui/src/structure.rs:166
 #: crates/ui-rune/src/discipline/framing_system.rs:227
@@ -13246,7 +13246,7 @@ msgstr ""
 msgid "Framing System: draw a new system's contour in sketch mode (Finish then opens its dialog), or change the selected one"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2064
+#: crates/ui-egui/src/browser.rs:2068
 msgid "Framing Systems"
 msgstr ""
 
@@ -13302,7 +13302,7 @@ msgstr ""
 msgid "Free Axonometric"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2062
+#: crates/ui-egui/src/browser.rs:2066
 msgid "Free Framing Members"
 msgstr ""
 
@@ -13449,7 +13449,7 @@ msgstr ""
 msgid "Gap at the top"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:308
+#: crates/ui-egui/src/tagtypes.rs:306
 msgid "Gap on Paper"
 msgstr ""
 
@@ -13495,13 +13495,13 @@ msgstr ""
 msgid "Generic"
 msgstr "常规"
 
-#: crates/ui-egui/src/browser.rs:2285
+#: crates/ui-egui/src/browser.rs:2289
 #: crates/ui-egui/src/editor.rs:1644
 #: crates/ui-egui/src/editor.rs:1678
 msgid "Generic Annotation"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2214
+#: crates/ui-egui/src/browser.rs:2218
 msgid "Generic Panel"
 msgstr ""
 
@@ -13647,9 +13647,9 @@ msgstr ""
 msgid "Gradient"
 msgstr ""
 
-#: crates/core/src/commands.rs:22051
-#: crates/core/src/commands.rs:22076
-#: crates/core/src/commands.rs:22079
+#: crates/core/src/commands.rs:22055
+#: crates/core/src/commands.rs:22080
+#: crates/core/src/commands.rs:22083
 #: crates/core/src/table.rs:500
 msgid "Graphic"
 msgstr ""
@@ -13685,9 +13685,9 @@ msgid "Graphic Overrides"
 msgstr "图形替换"
 
 #: crates/core/src/commands.rs:2931
-#: crates/core/src/commands.rs:22182
-#: crates/ui-egui/src/browser.rs:1815
-#: crates/ui-egui/src/browser.rs:2474
+#: crates/core/src/commands.rs:22186
+#: crates/ui-egui/src/browser.rs:1819
+#: crates/ui-egui/src/browser.rs:2478
 #: crates/ui-egui/src/table_edit.rs:416
 msgid "Graphic Schedule"
 msgstr ""
@@ -14402,7 +14402,7 @@ msgid "Home"
 msgstr "主页"
 
 #: crates/ui-egui/src/footer.rs:388
-#: crates/ui-egui/src/orbit.rs:4411
+#: crates/ui-egui/src/orbit.rs:4401
 msgid "Home View"
 msgstr "主视图"
 
@@ -14433,7 +14433,7 @@ msgstr ""
 #: crates/ui-egui/src/orbit/reveals.rs:345
 #: crates/ui-egui/src/orbit/sweep_edit.rs:451
 #: crates/ui-egui/src/orbit/sweeps.rs:153
-#: crates/ui-egui/src/tagtypes.rs:311
+#: crates/ui-egui/src/tagtypes.rs:309
 #: crates/ui-rune/src/discipline/curtain.rs:79
 msgid "Horizontal"
 msgstr "水平线"
@@ -14457,7 +14457,7 @@ msgstr ""
 msgid "Horizontal Offset"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:444
+#: crates/ui-egui/src/orbit/fascias.rs:448
 #: crates/ui-egui/src/orbit/gutters.rs:242
 msgid "Horizontal Profile Offset"
 msgstr ""
@@ -14842,7 +14842,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/groups.rs:369
 #: crates/ui-egui/src/editor/sketch.rs:2495
 #: crates/ui-egui/src/materials.rs:1012
-#: crates/ui-egui/src/orbit/fascias.rs:448
+#: crates/ui-egui/src/orbit/fascias.rs:452
 #: crates/ui-egui/src/orbit/gutters.rs:246
 #: crates/ui-egui/src/orbit/reveals.rs:477
 #: crates/ui-egui/src/orbit/sweep_edit.rs:661
@@ -16394,7 +16394,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:10072
 #: crates/ui-egui/src/lib.rs:10159
 #: crates/ui-egui/src/properties.rs:458
-#: crates/ui-egui/src/tagtypes.rs:316
+#: crates/ui-egui/src/tagtypes.rs:314
 #: crates/ui-rune/src/props/table.rs:185
 msgid "Leader"
 msgstr "引线"
@@ -16545,8 +16545,8 @@ msgid "Leg Width"
 msgstr "腿宽度"
 
 #: crates/core/src/commands.rs:2916
-#: crates/ui-egui/src/browser.rs:1813
-#: crates/ui-egui/src/browser.rs:2472
+#: crates/ui-egui/src/browser.rs:1817
+#: crates/ui-egui/src/browser.rs:2476
 #: crates/ui-egui/src/table_edit.rs:414
 #: crates/ui-rune/src/views.rs:580
 msgid "Legend"
@@ -16557,7 +16557,7 @@ msgid "Legend: click a sheet to list a category's types with a sample beside eac
 msgstr ""
 
 #: crates/ui-egui/src/browser.rs:53
-#: crates/ui-egui/src/browser.rs:1823
+#: crates/ui-egui/src/browser.rs:1827
 msgid "Legends"
 msgstr "图例"
 
@@ -16581,7 +16581,7 @@ msgstr "借出你的 AI 密钥？"
 #: crates/ui-egui/src/framing_ui.rs:914
 #: crates/ui-egui/src/linestyles/creator.rs:159
 #: crates/ui-egui/src/materials.rs:1045
-#: crates/ui-egui/src/orbit/fascias.rs:455
+#: crates/ui-egui/src/orbit/fascias.rs:459
 #: crates/ui-egui/src/orbit/gutters.rs:253
 #: crates/ui-egui/src/orbit/reveals.rs:476
 #: crates/ui-egui/src/orbit/sweep_edit.rs:660
@@ -17055,7 +17055,7 @@ msgstr "联动三维视图：位于此平面旁的三维视图，随平面平移
 msgid "Linked File"
 msgstr "链接的文件"
 
-#: crates/ui-egui/src/browser.rs:2083
+#: crates/ui-egui/src/browser.rs:2087
 #: crates/ui-rune/src/views.rs:801
 msgid "Linked Models"
 msgstr "链接模型"
@@ -17158,7 +17158,7 @@ msgstr ""
 msgid "Load Profile: a profile family's file, loaded into this family and swept"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:232
+#: crates/ui-egui/src/tagtypes.rs:230
 msgid "Load Starter Types"
 msgstr ""
 
@@ -17615,7 +17615,7 @@ msgstr ""
 msgid "Make Primary"
 msgstr "设为主选项"
 
-#: crates/ui-egui/src/browser.rs:1223
+#: crates/ui-egui/src/browser.rs:1227
 msgid "Make Starting View"
 msgstr ""
 
@@ -17747,7 +17747,7 @@ msgstr ""
 #: crates/core/src/materials.rs:21
 #: crates/core/src/model.rs:3180
 #: crates/core/src/schedule.rs:1744
-#: crates/ui-egui/src/orbit/fascias.rs:448
+#: crates/ui-egui/src/orbit/fascias.rs:452
 #: crates/ui-egui/src/orbit/gutters.rs:246
 #: crates/ui-egui/src/orbit/reveals.rs:479
 #: crates/ui-egui/src/orbit/sweep_edit.rs:663
@@ -18414,7 +18414,7 @@ msgstr "模式"
 #: crates/ui-egui/src/fillpatterns.rs:595
 #: crates/ui-egui/src/lib.rs:10057
 #: crates/ui-egui/src/stairtype.rs:292
-#: crates/ui-egui/src/tagtypes.rs:313
+#: crates/ui-egui/src/tagtypes.rs:311
 #: crates/ui-rune/src/discipline/framing_system.rs:272
 #: crates/ui-rune/src/discipline/stairtype.rs:439
 #: crates/ui-rune/src/ui/assistant/page.rs:192
@@ -18890,8 +18890,8 @@ msgstr ""
 #: crates/ui-egui/src/project_templates.rs:332
 #: crates/ui-egui/src/properties.rs:8181
 #: crates/ui-egui/src/routing.rs:634
-#: crates/ui-egui/src/tagtypes.rs:149
-#: crates/ui-egui/src/tagtypes.rs:150
+#: crates/ui-egui/src/tagtypes.rs:147
+#: crates/ui-egui/src/tagtypes.rs:148
 #: crates/ui-rune/src/family/dialogs/types.rs:313
 #: crates/ui-rune/src/ui/family/panel/browser.rs:59
 msgid "Move Up"
@@ -19311,7 +19311,7 @@ msgstr "新建族"
 msgid "New Filter"
 msgstr "新建过滤器"
 
-#: crates/ui-egui/src/browser.rs:1018
+#: crates/ui-egui/src/browser.rs:1022
 #: crates/ui-egui/src/browser_org.rs:73
 msgid "New Folder"
 msgstr ""
@@ -19388,7 +19388,7 @@ msgstr ""
 msgid "New Style"
 msgstr "新建样式"
 
-#: crates/ui-egui/src/browser.rs:2206
+#: crates/ui-egui/src/browser.rs:2210
 #: crates/ui-egui/src/editor/types_dialog.rs:395
 #: crates/ui-rune/src/family/dialogs/types.rs:264
 msgid "New Type"
@@ -19447,9 +19447,9 @@ msgstr "从此视图新建…"
 msgid "New length:"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:116
-#: crates/ui-egui/src/tagtypes.rs:139
-#: crates/ui-egui/src/tagtypes.rs:140
+#: crates/ui-egui/src/tagtypes.rs:114
+#: crates/ui-egui/src/tagtypes.rs:137
+#: crates/ui-egui/src/tagtypes.rs:138
 msgid "New line after"
 msgstr ""
 
@@ -19462,7 +19462,7 @@ msgstr "新线 {}"
 msgid "New lists the first {} of these; move one up to list it. A template is a .bimt file: Save As > Template… makes one."
 msgstr "“新建”列出其中前 {} 个；上移一个即可列出。样板是 .bimt 文件：“另存为 > 样板…”可创建。"
 
-#: crates/ui-egui/src/browser.rs:1412
+#: crates/ui-egui/src/browser.rs:1416
 #: crates/ui-egui/src/printsets.rs:141
 #: crates/ui-egui/src/publisher.rs:610
 #: crates/ui-egui/src/shortcuts.rs:3355
@@ -19558,7 +19558,7 @@ msgid "No Title Block"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4372
-#: crates/ui-egui/src/tagtypes.rs:222
+#: crates/ui-egui/src/tagtypes.rs:220
 msgid "No Type"
 msgstr ""
 
@@ -19615,7 +19615,7 @@ msgstr "此处没有被隐藏或替换的图元：请选择一些图元，然后
 msgid "No family keeps the fitting contract for {}: load one first"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:136
+#: crates/ui-egui/src/orbit/fascias.rs:140
 msgid "No fascia type in this project yet."
 msgstr ""
 
@@ -20176,8 +20176,8 @@ msgid "Note"
 msgstr "提示"
 
 #: crates/core/src/commands.rs:2958
-#: crates/ui-egui/src/browser.rs:1814
-#: crates/ui-egui/src/browser.rs:2473
+#: crates/ui-egui/src/browser.rs:1818
+#: crates/ui-egui/src/browser.rs:2477
 #: crates/ui-egui/src/table_edit.rs:415
 #: crates/ui-rune/src/views.rs:581
 msgid "Note Block"
@@ -20479,7 +20479,7 @@ msgstr ""
 #: crates/ui-egui/src/site/toposurface.rs:178
 #: crates/ui-egui/src/stairdisplay.rs:137
 #: crates/ui-egui/src/standards.rs:937
-#: crates/ui-egui/src/tagtypes.rs:237
+#: crates/ui-egui/src/tagtypes.rs:235
 #: crates/ui-egui/src/takeoff.rs:97
 #: crates/ui-egui/src/templates.rs:768
 #: crates/ui-egui/src/texttypes.rs:434
@@ -20978,7 +20978,7 @@ msgstr ""
 msgid "Open a view of the kind ({}) to make a template from it."
 msgstr "打开该类视图（{}），即可由其创建样板。"
 
-#: crates/ui-egui/src/browser.rs:958
+#: crates/ui-egui/src/browser.rs:962
 msgid "Open or close {}"
 msgstr ""
 
@@ -21167,7 +21167,7 @@ msgstr ""
 msgid "Orientation"
 msgstr "方向"
 
-#: crates/ui-egui/src/tagtypes.rs:315
+#: crates/ui-egui/src/tagtypes.rs:313
 msgid "Orientation of New Tags"
 msgstr ""
 
@@ -21538,7 +21538,7 @@ msgstr ""
 #: crates/ui-egui/src/parameters.rs:1556
 #: crates/ui-egui/src/parameters.rs:2023
 #: crates/ui-egui/src/site/landscape.rs:683
-#: crates/ui-egui/src/tagtypes.rs:137
+#: crates/ui-egui/src/tagtypes.rs:135
 #: crates/ui-egui/src/templates.rs:583
 #: crates/ui-rune/src/family/dialogs/types.rs:275
 msgid "Parameter"
@@ -22093,7 +22093,7 @@ msgstr "拾取一个圆或圆弧，然后单击尺寸标注的放置位置。"
 msgid "Pick a corner, an edge or a face of the model to dimension."
 msgstr "请拾取模型的一个角点、一条边或一个面来标注尺寸。"
 
-#: crates/ui-egui/src/orbit.rs:4130
+#: crates/ui-egui/src/orbit.rs:4120
 msgid "Pick a corner, an edge or a face of the model to measure."
 msgstr ""
 
@@ -22101,7 +22101,7 @@ msgstr ""
 msgid "Pick a curved wall or an arc."
 msgstr "拾取一面弧形墙或一段圆弧。"
 
-#: crates/ui-egui/src/orbit.rs:4044
+#: crates/ui-egui/src/orbit.rs:4034
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "选取墙、楼板、天花板或屋顶的一个面以将其放置在上面。"
 
@@ -22923,7 +22923,7 @@ msgstr "放置标高"
 msgid "Place Lighting Fixture"
 msgstr "放置照明设备"
 
-#: crates/ui-egui/src/browser.rs:2022
+#: crates/ui-egui/src/browser.rs:2026
 #: crates/ui-egui/src/structure.rs:180
 #: crates/ui-rune/src/discipline/framing_system.rs:266
 #: crates/ui-rune/src/props/panel.rs:400
@@ -23119,7 +23119,7 @@ msgid "Placed {} on {}: {}"
 msgstr ""
 
 #: crates/ui-egui/src/export/mod.rs:855
-#: crates/ui-egui/src/orbit/fascias.rs:373
+#: crates/ui-egui/src/orbit/fascias.rs:377
 #: crates/ui-egui/src/orbit/gutters.rs:330
 #: crates/ui-egui/src/orbit/reveals.rs:343
 #: crates/ui-egui/src/orbit/sweep_edit.rs:449
@@ -23399,7 +23399,7 @@ msgstr ""
 msgid "Point Cloud: laser scans (PTS, XYZ, PLY, LAS, LAZ or E57) brought into the project, one file or a survey's stations as one scan, drawn in the 3D view, plans and sections and snapped to"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2129
+#: crates/ui-egui/src/browser.rs:2133
 #: crates/ui-egui/src/display.rs:91
 #: crates/ui-egui/src/manage_links.rs:21
 #: crates/ui-rune/src/messages.rs:291
@@ -23574,7 +23574,7 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:827
 #: crates/ui-egui/src/properties.rs:6553
 #: crates/ui-egui/src/railingtype.rs:332
-#: crates/ui-egui/src/tagtypes.rs:304
+#: crates/ui-egui/src/tagtypes.rs:302
 #: crates/ui-egui/src/underlay.rs:442
 #: crates/ui-rune/src/discipline/underlayset.rs:153
 #: crates/ui-rune/src/props/table.rs:421
@@ -23752,7 +23752,7 @@ msgstr ""
 #: crates/ui-egui/src/sectiontypes.rs:80
 #: crates/ui-egui/src/standards.rs:701
 #: crates/ui-egui/src/standards.rs:728
-#: crates/ui-egui/src/tagtypes.rs:287
+#: crates/ui-egui/src/tagtypes.rs:285
 #: crates/ui-rune/src/discipline/patternlines.rs:135
 msgid "Preview"
 msgstr "预览"
@@ -23799,7 +23799,7 @@ msgstr ""
 msgid "Print"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1681
+#: crates/ui-egui/src/browser.rs:1685
 #: crates/ui-rune/src/app/browser.rs:152
 msgid "Print Set {}"
 msgstr ""
@@ -23846,7 +23846,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/sweep_profile.rs:431
 #: crates/ui-egui/src/editor/sweep_profile.rs:538
 #: crates/ui-egui/src/editor.rs:1624
-#: crates/ui-egui/src/orbit/fascias.rs:351
+#: crates/ui-egui/src/orbit/fascias.rs:355
 #: crates/ui-egui/src/orbit/gutters.rs:315
 #: crates/ui-egui/src/presets.rs:394
 #: crates/ui-egui/src/properties.rs:6537
@@ -23910,7 +23910,7 @@ msgstr ""
 msgid "Profile:"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2286
+#: crates/ui-egui/src/browser.rs:2290
 #: crates/ui-egui/src/editor/document.rs:3451
 #: crates/ui-egui/src/editor/document.rs:3519
 #: crates/ui-egui/src/editor.rs:1680
@@ -24177,7 +24177,7 @@ msgstr ""
 msgid "Publisher key: {}"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2332
+#: crates/ui-egui/src/browser.rs:2336
 #: crates/ui-egui/src/lib.rs:7660
 msgid "Publisher…"
 msgstr ""
@@ -24673,7 +24673,7 @@ msgstr ""
 msgid "Rebar Weight"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2121
+#: crates/ui-egui/src/browser.rs:2125
 msgid "Rebuild Index"
 msgstr ""
 
@@ -24803,7 +24803,7 @@ msgstr ""
 msgid "Rectangular Duct Wye"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2214
+#: crates/ui-egui/src/browser.rs:2218
 msgid "Rectangular Mullion"
 msgstr ""
 
@@ -25074,7 +25074,7 @@ msgid "Relative"
 msgstr ""
 
 #: crates/core/src/shortcuts.rs:87
-#: crates/ui-egui/src/browser.rs:2076
+#: crates/ui-egui/src/browser.rs:2080
 #: crates/ui-egui/src/manage_links.rs:178
 #: crates/ui-rune/src/discipline/linkset.rs:145
 #: crates/ui-rune/src/discipline/pyaddins.rs:645
@@ -25085,7 +25085,7 @@ msgstr "重新载入"
 msgid "Reload 3D Model"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2083
+#: crates/ui-egui/src/browser.rs:2087
 msgid "Reload All"
 msgstr "全部重新载入"
 
@@ -25107,7 +25107,7 @@ msgstr ""
 msgid "Reload Image"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2120
+#: crates/ui-egui/src/browser.rs:2124
 msgid "Reload Index"
 msgstr ""
 
@@ -25229,8 +25229,8 @@ msgstr "移除油漆"
 msgid "Remove Paint: take the paint off the face you click in the 3D view"
 msgstr "移除油漆：去除三维视图中您单击的面上的油漆"
 
-#: crates/ui-egui/src/tagtypes.rs:144
-#: crates/ui-egui/src/tagtypes.rs:145
+#: crates/ui-egui/src/tagtypes.rs:142
+#: crates/ui-egui/src/tagtypes.rs:143
 msgid "Remove Parameter"
 msgstr ""
 
@@ -25347,7 +25347,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:5129
 #: crates/ui-egui/src/browser.rs:588
-#: crates/ui-egui/src/browser.rs:1020
+#: crates/ui-egui/src/browser.rs:1024
 #: crates/ui-egui/src/codes/catalog.rs:144
 #: crates/ui-egui/src/parameters.rs:1043
 #: crates/ui-egui/src/phasing.rs:705
@@ -25441,7 +25441,7 @@ msgid "Repeat the stair on every level on the way up, each storey with as many r
 msgstr ""
 
 #: crates/core/src/commands.rs:5011
-#: crates/ui-egui/src/browser.rs:2494
+#: crates/ui-egui/src/browser.rs:2498
 #: crates/ui-egui/src/draw.rs:900
 #: crates/ui-rune/src/views.rs:601
 msgid "Repeating Detail"
@@ -25688,11 +25688,11 @@ msgstr ""
 msgid "Resolve Group Conflict"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:375
+#: crates/ui-egui/src/orbit/fascias.rs:379
 msgid "Restart Fascia"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:374
+#: crates/ui-egui/src/orbit/fascias.rs:378
 msgid "Restart Fascia: the next click starts a new fascia, rather than going on with the last one"
 msgstr ""
 
@@ -26113,7 +26113,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:4501
 #: crates/ui-egui/src/lib.rs:2624
-#: crates/ui-egui/src/orbit/fascias.rs:275
+#: crates/ui-egui/src/orbit/fascias.rs:279
 msgid "Roof: Fascia"
 msgstr ""
 
@@ -26717,7 +26717,7 @@ msgstr ""
 msgid "Save Family"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2165
+#: crates/ui-egui/src/browser.rs:2169
 #: crates/ui-egui/src/lib.rs:7632
 msgid "Save Family As…"
 msgstr ""
@@ -27018,7 +27018,7 @@ msgstr "明细表字段（按顺序）："
 msgid "Schedules"
 msgstr "明细表"
 
-#: crates/ui-egui/src/browser.rs:1833
+#: crates/ui-egui/src/browser.rs:1837
 #: crates/ui-rune/src/views.rs:793
 msgid "Schedules/Quantities (all)"
 msgstr "明细表/数量（全部）"
@@ -27351,7 +27351,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:6547
 #: crates/core/src/shortcuts.rs:34
-#: crates/ui-egui/src/browser.rs:2150
+#: crates/ui-egui/src/browser.rs:2154
 #: crates/ui-egui/src/context.rs:27
 #: crates/ui-egui/src/context.rs:145
 #: crates/ui-egui/src/editor/document.rs:2083
@@ -27472,7 +27472,7 @@ msgstr ""
 msgid "Select an entry first"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1512
+#: crates/ui-egui/src/browser.rs:1516
 msgid "Select an item in the Project Browser to rename."
 msgstr ""
 
@@ -27869,7 +27869,7 @@ msgstr "竖井洞口：单击两个对角点；它会剪切所穿过的楼板、
 #: crates/ui-egui/src/railingtype.rs:373
 #: crates/ui-egui/src/railingtype.rs:469
 #: crates/ui-egui/src/steel.rs:191
-#: crates/ui-egui/src/tagtypes.rs:298
+#: crates/ui-egui/src/tagtypes.rs:296
 msgid "Shape"
 msgstr "形状"
 
@@ -28023,7 +28023,7 @@ msgstr ""
 msgid "Sheets"
 msgstr "图纸"
 
-#: crates/ui-egui/src/browser.rs:1720
+#: crates/ui-egui/src/browser.rs:1724
 #: crates/ui-rune/src/views.rs:796
 msgid "Sheets (all)"
 msgstr "图纸（全部）"
@@ -28197,8 +28197,8 @@ msgstr ""
 msgid "Show another view under this one"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1879
-#: crates/ui-egui/src/browser.rs:1906
+#: crates/ui-egui/src/browser.rs:1883
+#: crates/ui-egui/src/browser.rs:1910
 #: crates/ui-rune/src/messages.rs:334
 msgid "Show as Underlay"
 msgstr ""
@@ -29724,7 +29724,7 @@ msgstr ""
 msgid "Storey height: `{}` is not a length"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1698
+#: crates/ui-egui/src/browser.rs:1702
 msgid "Stories"
 msgstr ""
 
@@ -30285,7 +30285,7 @@ msgstr "系统"
 #: crates/ui-egui/src/sectiontypes.rs:205
 #: crates/ui-egui/src/sectiontypes.rs:336
 #: crates/ui-egui/src/spots.rs:141
-#: crates/ui-egui/src/tagtypes.rs:278
+#: crates/ui-egui/src/tagtypes.rs:276
 #: crates/ui-egui/src/viewporttype.rs:67
 msgid "System Family: {}"
 msgstr "系统族：{}"
@@ -30394,7 +30394,7 @@ msgid "Tag"
 msgstr "标记"
 
 #: crates/ui-egui/src/lib.rs:8208
-#: crates/ui-egui/src/tagtypes.rs:214
+#: crates/ui-egui/src/tagtypes.rs:212
 msgid "Tag All"
 msgstr "全部标记"
 
@@ -30692,7 +30692,7 @@ msgstr "文字大小"
 
 #: crates/ui-egui/src/properties.rs:8338
 #: crates/ui-egui/src/properties.rs:9361
-#: crates/ui-egui/src/tagtypes.rs:294
+#: crates/ui-egui/src/tagtypes.rs:292
 msgid "Text Type"
 msgstr ""
 
@@ -30751,8 +30751,8 @@ msgid "Text: click where plain text goes, then type it in Properties"
 msgstr ""
 
 #: crates/core/src/commands.rs:2905
-#: crates/ui-egui/src/browser.rs:1812
-#: crates/ui-egui/src/browser.rs:2471
+#: crates/ui-egui/src/browser.rs:1816
+#: crates/ui-egui/src/browser.rs:2475
 #: crates/ui-egui/src/table_edit.rs:413
 #: crates/ui-rune/src/views.rs:579
 msgid "TextTable"
@@ -31602,7 +31602,7 @@ msgstr ""
 msgid "The new version takes effect at the next start. The old folder is kept as a backup."
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:141
+#: crates/ui-egui/src/tagtypes.rs:139
 msgid "The next parameter starts a new line."
 msgstr ""
 
@@ -32786,7 +32786,7 @@ msgstr ""
 msgid "This is a help file to read. Use .bks, .txt or .json to import."
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1518
+#: crates/ui-egui/src/browser.rs:1522
 msgid "This item can't be renamed."
 msgstr ""
 
@@ -32832,11 +32832,11 @@ msgstr ""
 msgid "This project has changes: save it and open the file again before joining, as joining puts the host's project in this window"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:121
+#: crates/ui-egui/src/orbit/fascias.rs:125
 msgid "This project has no fascia type yet. Click Add 1x6 and 1x8 on the Options Bar to start with plain boards."
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:124
+#: crates/ui-egui/src/orbit/fascias.rs:128
 msgid "This project has no fascia type yet: the first click on an eave makes one of the profile {}. Pick another at the top of Properties, or click Add 1x6 and 1x8 on the Options Bar."
 msgstr ""
 
@@ -33485,7 +33485,7 @@ msgstr "透明度"
 msgid "Transparent"
 msgstr "透明"
 
-#: crates/ui-egui/src/tagtypes.rs:301
+#: crates/ui-egui/src/tagtypes.rs:299
 msgid "Transparent Background"
 msgstr ""
 
@@ -33761,7 +33761,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/types_dialog.rs:1029
 #: crates/ui-egui/src/framing_ui.rs:496
 #: crates/ui-egui/src/framing_ui.rs:844
-#: crates/ui-egui/src/orbit/fascias.rs:391
+#: crates/ui-egui/src/orbit/fascias.rs:395
 #: crates/ui-egui/src/orbit/gutters.rs:205
 #: crates/ui-egui/src/parameters.rs:62
 #: crates/ui-egui/src/parameters.rs:1810
@@ -33807,7 +33807,7 @@ msgstr "类型参数"
 #: crates/ui-egui/src/sectiontypes.rs:192
 #: crates/ui-egui/src/sectiontypes.rs:324
 #: crates/ui-egui/src/spots.rs:133
-#: crates/ui-egui/src/tagtypes.rs:276
+#: crates/ui-egui/src/tagtypes.rs:274
 #: crates/ui-egui/src/viewporttype.rs:62
 #: crates/ui-rune/src/finder.rs:175
 #: crates/ui-rune/src/ui/types.rs:264
@@ -34331,7 +34331,7 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr "解锁对齐"
 
-#: crates/core/src/commands.rs:27546
+#: crates/core/src/commands.rs:27550
 msgid "Unnamed"
 msgstr "未命名"
 
@@ -34681,7 +34681,7 @@ msgstr ""
 #: crates/ui-egui/src/orbit/reveals.rs:349
 #: crates/ui-egui/src/orbit/sweep_edit.rs:455
 #: crates/ui-egui/src/orbit/sweeps.rs:156
-#: crates/ui-egui/src/tagtypes.rs:312
+#: crates/ui-egui/src/tagtypes.rs:310
 #: crates/ui-rune/src/discipline/curtain.rs:78
 msgid "Vertical"
 msgstr "垂直线"
@@ -34710,7 +34710,7 @@ msgstr ""
 msgid "Vertical Offset"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:443
+#: crates/ui-egui/src/orbit/fascias.rs:447
 #: crates/ui-egui/src/orbit/gutters.rs:241
 msgid "Vertical Profile Offset"
 msgstr ""
@@ -34874,7 +34874,7 @@ msgstr ""
 msgid "Views"
 msgstr "视图"
 
-#: crates/ui-egui/src/browser.rs:1828
+#: crates/ui-egui/src/browser.rs:1832
 #: crates/ui-egui/src/editor/document.rs:1989
 msgid "Views (all)"
 msgstr "视图（全部）"
@@ -34883,7 +34883,7 @@ msgstr "视图（全部）"
 msgid "Views following it: {}"
 msgstr "跟随它的视图：{}"
 
-#: crates/ui-egui/src/browser.rs:917
+#: crates/ui-egui/src/browser.rs:921
 msgid "Views on {}"
 msgstr ""
 
@@ -35286,7 +35286,7 @@ msgstr ""
 msgid "Wall clearance"
 msgstr "墙体净距"
 
-#: crates/ui-egui/src/orbit.rs:3710
+#: crates/ui-egui/src/orbit.rs:3700
 msgid "Wall clearance {}"
 msgstr "墙体净距 {}"
 
@@ -35482,7 +35482,7 @@ msgstr ""
 msgid "What each pen draws on paper, mm. The built-in numbers are read-only; a copy of the project's keeps its own."
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:216
+#: crates/ui-egui/src/tagtypes.rs:214
 msgid "What has no tag in this view yet. Each gets its kind's default tag type."
 msgstr ""
 
@@ -35830,7 +35830,7 @@ msgid "Winders:"
 msgstr ""
 
 #: crates/core/src/commands.rs:817
-#: crates/core/src/commands.rs:22181
+#: crates/core/src/commands.rs:22185
 #: crates/core/src/table.rs:1107
 #: crates/ui-egui/src/curtain.rs:719
 #: crates/ui-egui/src/curtain.rs:730
@@ -36337,7 +36337,7 @@ msgstr ""
 #: crates/ui-egui/src/canvas.rs:4578
 #: crates/ui-egui/src/editor/document.rs:2331
 #: crates/ui-egui/src/footer.rs:397
-#: crates/ui-egui/src/orbit.rs:4414
+#: crates/ui-egui/src/orbit.rs:4404
 #: crates/ui-egui/src/view_house.rs:1010
 #: crates/ui-rune/src/ui/family/window.rs:147
 #: crates/ui-rune/src/ui/topbar.rs:98
@@ -36491,7 +36491,7 @@ msgstr ""
 msgid "`{}` is not a spacing"
 msgstr "`{}` 不是间距"
 
-#: crates/ui-egui/src/orbit/fascias.rs:474
+#: crates/ui-egui/src/orbit/fascias.rs:478
 #: crates/ui-egui/src/orbit/gutters.rs:272
 msgid "`{}` is not a value here"
 msgstr ""
@@ -36795,7 +36795,7 @@ msgid "circle"
 msgstr "圆"
 
 #: crates/ui-egui/src/clipboard.rs:587
-#: crates/ui-egui/src/section.rs:962
+#: crates/ui-egui/src/section.rs:960
 msgid "click a level line"
 msgstr ""
 
@@ -36815,11 +36815,11 @@ msgstr ""
 msgid "click on the curtain wall"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:4243
+#: crates/ui-egui/src/orbit.rs:4233
 msgid "click on the floor's top"
 msgstr "请单击楼板的顶面"
 
-#: crates/ui-egui/src/orbit.rs:4102
+#: crates/ui-egui/src/orbit.rs:4092
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr ""
 
@@ -37634,9 +37634,9 @@ msgstr "本机"
 msgid "this project has no level or reference plane to set"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:4088
+#: crates/ui-egui/src/orbit.rs:4078
 #: crates/ui-egui/src/paper.rs:349
-#: crates/ui-egui/src/section.rs:987
+#: crates/ui-egui/src/section.rs:985
 msgid "this tool works in plan views: open one from the Project Browser"
 msgstr "此工具适用于平面视图：请从项目浏览器中打开一个"
 
@@ -37773,11 +37773,11 @@ msgstr "{}（按 HR 重设）"
 msgid "{} (experimental)"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2111
+#: crates/ui-egui/src/browser.rs:2115
 msgid "{} (index missing)"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2110
+#: crates/ui-egui/src/browser.rs:2114
 msgid "{} (index on host)"
 msgstr ""
 
@@ -37799,7 +37799,7 @@ msgstr ""
 msgid "{} (not found)"
 msgstr "{}（未找到）"
 
-#: crates/ui-egui/src/browser.rs:2075
+#: crates/ui-egui/src/browser.rs:2079
 #: crates/ui-rune/src/views.rs:765
 msgid "{} (not loaded)"
 msgstr "{}（未载入）"
@@ -37855,8 +37855,8 @@ msgstr "{}明细表"
 msgid "{} Settings"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:91
-#: crates/ui-egui/src/tagtypes.rs:278
+#: crates/ui-egui/src/tagtypes.rs:89
+#: crates/ui-egui/src/tagtypes.rs:276
 msgid "{} Tag"
 msgstr ""
 
@@ -38464,7 +38464,7 @@ msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:9664
 #: crates/ui-egui/src/orbit/gutters.rs:156
-#: crates/ui-egui/src/orbit.rs:3776
+#: crates/ui-egui/src/orbit.rs:3766
 #: crates/ui-egui/src/route_draw.rs:151
 msgid "{} of {} {}"
 msgstr "{}：{} {}"
@@ -39111,8 +39111,8 @@ msgstr ""
 msgid "{}: valid"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2477
-#: crates/ui-egui/src/browser.rs:2483
+#: crates/ui-egui/src/browser.rs:2481
+#: crates/ui-egui/src/browser.rs:2487
 #: crates/ui-egui/src/favorites.rs:165
 #: crates/ui-egui/src/structure.rs:359
 #: crates/ui-rune/src/discipline/codecheck.rs:626
@@ -39789,7 +39789,7 @@ msgctxt "category"
 msgid "Tag"
 msgstr "标记"
 
-#: crates/ui-egui/src/browser.rs:2486
+#: crates/ui-egui/src/browser.rs:2490
 #: crates/ui-egui/src/lang.rs:439
 #: crates/ui-rune/src/props/names.rs:80
 #: crates/ui-rune/src/views.rs:593

@@ -430,7 +430,7 @@ msgstr "Phá dỡ"
 msgid "Density"
 msgstr ""
 
-#: crates/core/src/commands.rs:27113
+#: crates/core/src/commands.rs:27117
 msgid "Dependent"
 msgstr "Phụ thuộc"
 
@@ -454,7 +454,7 @@ msgid "Desk"
 msgstr "Bàn làm việc"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:26743
+#: crates/core/src/commands.rs:26747
 msgid "Detail"
 msgstr "Chi tiết"
 
@@ -491,7 +491,7 @@ msgstr "Tủ điện phân phối"
 msgid "Distribution System"
 msgstr "Hệ thống phân phối"
 
-#: crates/core/src/commands.rs:22181
+#: crates/core/src/commands.rs:22185
 #: crates/core/src/table.rs:1107
 msgid "Door"
 msgstr ""
@@ -520,7 +520,7 @@ msgstr "Trượt hai cánh"
 msgid "Double Swing"
 msgstr "Mở quay hai chiều"
 
-#: crates/core/src/commands.rs:26814
+#: crates/core/src/commands.rs:26818
 msgid "Drafting"
 msgstr ""
 
@@ -560,9 +560,9 @@ msgstr "Điện chiếu sáng"
 msgid "Electrical Power"
 msgstr "Điện động lực"
 
-#: crates/core/src/commands.rs:26457
-#: crates/core/src/commands.rs:26487
-#: crates/core/src/commands.rs:34416
+#: crates/core/src/commands.rs:26461
+#: crates/core/src/commands.rs:26491
+#: crates/core/src/commands.rs:34420
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Mặt đứng"
@@ -694,14 +694,14 @@ msgstr "Kính"
 msgid "Grade"
 msgstr ""
 
-#: crates/core/src/commands.rs:22051
-#: crates/core/src/commands.rs:22076
-#: crates/core/src/commands.rs:22079
+#: crates/core/src/commands.rs:22055
+#: crates/core/src/commands.rs:22080
+#: crates/core/src/commands.rs:22083
 #: crates/core/src/table.rs:500
 msgid "Graphic"
 msgstr ""
 
-#: crates/core/src/commands.rs:22182
+#: crates/core/src/commands.rs:22186
 msgid "Graphic Schedule"
 msgstr ""
 
@@ -1067,7 +1067,7 @@ msgid "Membrane"
 msgstr "Màng"
 
 #: crates/core/src/commands.rs:7891
-#: crates/core/src/commands.rs:31972
+#: crates/core/src/commands.rs:31976
 #: crates/core/src/curtain.rs:319
 #: crates/core/src/family.rs:5251
 #: crates/core/src/model.rs:11013
@@ -1683,8 +1683,8 @@ msgstr "Lớp vữa láng"
 msgid "Seat Height"
 msgstr "Chiều cao mặt ghế"
 
-#: crates/core/src/commands.rs:26343
-#: crates/core/src/commands.rs:34415
+#: crates/core/src/commands.rs:26347
+#: crates/core/src/commands.rs:34419
 #: crates/core/src/schedule.rs:1729
 #: crates/core/src/schedule.rs:1757
 msgid "Section"
@@ -2026,7 +2026,7 @@ msgstr "Chiều cao không giới hạn"
 msgid "Unclassified"
 msgstr "Chưa phân loại"
 
-#: crates/core/src/commands.rs:27546
+#: crates/core/src/commands.rs:27550
 msgid "Unnamed"
 msgstr "Chưa đặt tên"
 
@@ -2167,7 +2167,7 @@ msgstr "Chiều rộng"
 msgid "Width 2"
 msgstr ""
 
-#: crates/core/src/commands.rs:22181
+#: crates/core/src/commands.rs:22185
 #: crates/core/src/table.rs:1107
 msgid "Window"
 msgstr ""

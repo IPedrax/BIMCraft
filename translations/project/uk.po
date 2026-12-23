@@ -319,7 +319,7 @@ msgstr "Знесення"
 msgid "Density"
 msgstr "Щільність"
 
-#: crates/core/src/commands.rs:27113
+#: crates/core/src/commands.rs:27117
 msgid "Dependent"
 msgstr "Залежний"
 
@@ -338,7 +338,7 @@ msgid "Desk"
 msgstr "Письмовий стіл"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:26743
+#: crates/core/src/commands.rs:26747
 msgid "Detail"
 msgstr "Деталь"
 
@@ -418,9 +418,9 @@ msgstr "Електрика: освітлення"
 msgid "Electrical Power"
 msgstr "Електрика: живлення"
 
-#: crates/core/src/commands.rs:26457
-#: crates/core/src/commands.rs:26487
-#: crates/core/src/commands.rs:34416
+#: crates/core/src/commands.rs:26461
+#: crates/core/src/commands.rs:26491
+#: crates/core/src/commands.rs:34420
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Фасад"
@@ -871,7 +871,7 @@ msgid "Membrane"
 msgstr "Мембрана"
 
 #: crates/core/src/commands.rs:7891
-#: crates/core/src/commands.rs:31972
+#: crates/core/src/commands.rs:31976
 #: crates/core/src/curtain.rs:319
 #: crates/core/src/family.rs:5251
 #: crates/core/src/model.rs:11013
@@ -1272,8 +1272,8 @@ msgstr "Стяжка"
 msgid "Seat Height"
 msgstr "Висота сидіння"
 
-#: crates/core/src/commands.rs:26343
-#: crates/core/src/commands.rs:34415
+#: crates/core/src/commands.rs:26347
+#: crates/core/src/commands.rs:34419
 #: crates/core/src/schedule.rs:1729
 #: crates/core/src/schedule.rs:1757
 msgid "Section"
@@ -1595,7 +1595,7 @@ msgstr "Необмежена висота"
 msgid "Unclassified"
 msgstr "Без класифікації"
 
-#: crates/core/src/commands.rs:27546
+#: crates/core/src/commands.rs:27550
 msgid "Unnamed"
 msgstr "Без назви"
 
