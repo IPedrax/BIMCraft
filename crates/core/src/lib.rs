@@ -438,6 +438,7 @@ pub mod symbol_set;
 pub mod table;
 #[cfg(test)]
 mod table_tests;
+mod tag_sight;
 pub mod takeoff;
 pub mod text;
 pub mod texture;
@@ -530,6 +531,8 @@ pub(crate) mod tag_hosts;
 mod tag_hosts_tests;
 #[cfg(test)]
 mod tag_orientation_tests;
+#[cfg(test)]
+mod tag_section_tests;
 pub mod tag_spots;
 #[cfg(test)]
 mod tag_spots_tests;
