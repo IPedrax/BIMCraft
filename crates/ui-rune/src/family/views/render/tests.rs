@@ -124,6 +124,10 @@ fn a_form_the_type_hides_is_a_component_of_its_own_unless_preview_visibility_is_
         pan: P2(0.0, 0.0),
         kept: None,
     };
+    let ghost = made_of(ask("B", Display::default()));
+    let at = ghost.lines.view.px(ghost.staged.to_view(ghost.which, [2500.0, 250.0, 600.0]));
+    assert_eq!(ghost.scene().pick(at), Some(Picked::Form(1)), "the halftone copy picks the original form");
+    assert!(!ghost.scene().pieces(Picked::Form(1)).is_empty());
     let has_ghost = |type_name: &str, display: Display| {
         let m = make(ask(type_name, display), &|| false).expect("not cancelled").unwrap_or_else(|e| panic!("{type_name}: {e}"));
         m.staged.model.families.contains_key("Cabinet (hidden in type)")
