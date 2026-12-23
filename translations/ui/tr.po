@@ -980,7 +980,7 @@ msgstr "API anahtarı"
 msgid "API key:"
 msgstr "API anahtarı:"
 
-#: crates/core/src/sheet.rs:1781
+#: crates/core/src/sheet.rs:1785
 msgid "AS INDICATED"
 msgstr "GÖSTERİLDİĞİ GİBİ"
 
