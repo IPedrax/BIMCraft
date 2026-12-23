@@ -824,6 +824,7 @@ fn command_category(id: &str, menu: Option<&str>) -> Category {
         "material"
         | "favorite"
         | "parameter"
+        | "key_table"
         | "family"
         | "line_pattern"
         | "line_style"

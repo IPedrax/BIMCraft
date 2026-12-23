@@ -335,7 +335,7 @@ pub fn shown(m: &Model, t: &Table) -> Shown {
                     r.get(i).map_or_else(String::new, |c| match &c.source {
                         None => c.value.clone(),
                         Some(CellSource::Parameter(p)) => parameter(m, &p.parameter),
-                        Some(CellSource::Schedule(s)) => schedule_cell(m, s),
+                        Some(CellSource::Schedule(s)) => schedule_cell(m, s, m.sheet(t.view).and_then(|_| m.elements.id(t.view))),
                         // A formula waits for every column's total below.
                         Some(CellSource::Formula(_)) => String::new(),
                     })
@@ -446,11 +446,11 @@ fn text_of(v: &Value) -> String {
     }
 }
 
-/// A schedule field's value: its total over the rows, or its first row's.
-fn schedule_cell(m: &Model, s: &ScheduleSource) -> String {
+/// A schedule field's value: its total over the rows, or its first row's; for a table on sheet `on`, as the schedule reads there.
+fn schedule_cell(m: &Model, s: &ScheduleSource, on: Option<crate::model::Id>) -> String {
     let Some(id) = schedule::named(m, &s.schedule) else { return String::new() };
     let Some(Element::Schedule(sc)) = m.elements.get(id) else { return String::new() };
-    let Ok(t) = schedule::table(m, sc) else { return String::new() };
+    let Ok(t) = schedule::table_on(m, sc, on) else { return String::new() };
     let bare = |h: &str| h.split(" (").next().unwrap_or_default().to_string();
     let Some(i) = t.columns.iter().position(|c| c.heading == s.field || bare(&c.heading) == bare(&s.field)) else { return String::new() };
     let kind = t.columns[i].kind;

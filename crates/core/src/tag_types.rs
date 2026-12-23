@@ -1158,7 +1158,7 @@ pub(crate) fn untagged_in(m: &Model, plan: impl crate::ids::Key, level: Guid, ce
         let look = crate::graphics::Look::of(m, plan);
         return open.filter(|id| look.shows(*id)).collect();
     }
-    crate::render::shown_in_plan(m, plan, open).into_iter().collect()
+    crate::render::shown_among(m, plan, open).into_iter().collect()
 }
 
 /// `ids`, about to be tagged each with a tag of the type `named` says, with one window left of each unit that a tag names whole.

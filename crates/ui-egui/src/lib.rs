@@ -22,6 +22,7 @@ mod browser;
 mod cad;
 mod camera;
 mod canvas;
+mod cells;
 mod chain;
 mod classification;
 mod clipboard;
@@ -78,6 +79,7 @@ mod headingui;
 pub mod icons;
 mod image_grips;
 mod inquiry;
+mod key_tables;
 pub mod lang;
 mod leveltypes;
 mod linestyles;
@@ -1383,6 +1385,8 @@ pub struct BimApp {
     deleting_rooms: Option<Vec<Id>>,
     type_dialog: Option<properties::TypeDialog>,
     materials_dialog: Option<materials::MaterialsDialog>,
+    /// Manage > Key Tables, open.
+    key_tables_dialog: Option<key_tables::KeyTablesDialog>,
     family_dialog: Option<properties::FamilyDialog>,
     /// The Favorites window, while it's open; where the favorites file is, when the app was told (else the usual place).
     favorites_dialog: Option<favorites::FavoritesDialog>,
@@ -2680,6 +2684,7 @@ impl BimApp {
             deleting_rooms: None,
             type_dialog: None,
             materials_dialog: None,
+            key_tables_dialog: None,
             family_dialog: None,
             favorites_dialog: None,
             families: Vec::new(),
@@ -2945,6 +2950,7 @@ impl BimApp {
             (self.text_types_dialog.is_some(), "Text Types"),
             (self.materials_dialog.is_some(), "Materials"),
             (self.parameter_manager.is_some(), "Project Parameters"),
+            (self.key_tables_dialog.is_some(), "Key Tables"),
             (self.phasing_dialog.is_some(), "Phasing"),
             (self.options_dialog.is_some(), "Design Options"),
             (self.project_info_dialog.is_some(), "Project Information"),
@@ -3697,6 +3703,7 @@ impl BimApp {
             || self.grid_type_dialog.is_some()
             || self.dimension_text_dialog.is_some()
             || self.materials_dialog.is_some()
+            || self.key_tables_dialog.is_some()
             || self.family_dialog.is_some()
             || self.favorites_dialog.is_some()
             || self.parameter_manager.is_some()
@@ -5590,16 +5597,18 @@ impl BimApp {
         }
     }
 
-    /// The views on no sheet yet, as Place View lists them: plans, sections and elevations, the
-    /// 3D view and the schedules; each as `place` takes it, by id, or by name while it isn't an
-    /// element yet.
-    fn unplaced_views(&self) -> Vec<(Value, String)> {
+    /// The views sheet `sheet` may still take, as Place View lists them: the plans, sections, elevations and 3D views on no
+    /// sheet yet, and the schedules not on this one; each as `place` takes it, by id, or by name while it isn't an element yet.
+    fn unplaced_views(&self, sheet: Id) -> Vec<(Value, String)> {
         let m = &self.session.model;
         let placed: BTreeSet<&str> = m
             .elements
             .values()
             .filter_map(|e| match e {
-                Element::Viewport(v) => m.view_name(v.view),
+                Element::Viewport(v) => {
+                    let many = matches!(m.elements.get(v.view), Some(Element::Schedule(_) | Element::PanelSchedule(_)));
+                    if many && !m.same(v.sheet, sheet) { None } else { m.view_name(v.view) }
+                }
                 _ => None,
             })
             .collect();
@@ -7356,10 +7365,10 @@ impl BimApp {
             if r.clicked() {
                 self.title_block_tool();
             }
-            let tip = msg!("Put a view on this sheet: one not on a sheet yet");
+            let tip = msg!("Put a view on this sheet: one not on a sheet yet, or any schedule");
             let r = ui.add_enabled_ui(sheet.is_some(), |ui| big_button(ui, Icon::PlaceView, "Place View", false, tip)).inner;
             if let Some(sheet) = sheet {
-                let views = self.unplaced_views();
+                let views = self.unplaced_views(sheet);
                 ribbon::choices(ui, &r, false, |ui| {
                     if views.is_empty() {
                         ui.label(t("Every view is on a sheet."));
@@ -7542,6 +7551,10 @@ impl BimApp {
                 );
                 if stacked_button(ui, Icon::Parameters, "Project Parameters", self.parameter_manager.is_some(), tip).clicked() {
                     self.parameter_manager = Some(parameters::ParameterManager::new(&self.session.model));
+                }
+                let tip = msg!("Key Tables: your own tables, each a list you fill in once and pick a row of from Properties");
+                if stacked_button(ui, Icon::KeyTables, "Key Tables", self.key_tables_dialog.is_some(), tip).clicked() {
+                    self.open_key_tables(None, None);
                 }
                 let tip = msg!(
                     "Purge Unused (PU): take out the types, families and the rest nothing in the project uses; each category keeps a type"
@@ -9976,6 +9989,10 @@ impl BimApp {
             context::menu(&ground, &groups, &levels, &mut chosen);
             let name = self.view_name(self.sheet);
             ui.label(RichText::new(&name).heading());
+            // Its own page lists everything; its sheets, less.
+            if sc.visible_in.as_ref().is_some_and(schedule::VisibleIn::is_sheet) {
+                ui.label(RichText::new(t("On a sheet, this lists only what that sheet's plans show.")).color(pal().muted));
+            }
             ui.add_space(8.0);
             match schedule::table_kept(&self.session.model, id, &sc) {
                 Err(e) => {
@@ -10130,6 +10147,7 @@ impl BimApp {
         self.keep_to_group();
         self.family_type_properties(ctx);
         self.materials_window(ctx);
+        self.key_tables_window(ctx);
         if self.house_colours_open {
             self.house_colours_open = crate::view_house::colours_dialog(ctx, &mut self.house_colours);
         }
