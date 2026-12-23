@@ -207,8 +207,7 @@ impl Model {
             }
         }
         let mut units: BTreeMap<usize, Unit> = BTreeMap::new();
-        for k in 0..all.len() {
-            let o = &all[k];
+        for (k, o) in all.iter().enumerate() {
             if !matches!(self.elements.get(o.id), Some(Element::Window(_))) {
                 continue;
             }
