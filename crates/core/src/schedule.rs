@@ -1677,9 +1677,7 @@ const LEVEL_WORKED_OUT: [&str; 4] = ["curtainpanel", "mullion", "toposurface", "
 
 /// Whether `name` is how high an element of `cat` is over its level, and not a project parameter of the name.
 fn over_level(m: &Model, cat: &str, name: &str) -> bool {
-    name == FROM_LEVEL
-        && OVER_LEVEL.contains(&cat)
-        && !m.parameters.get(name).is_some_and(|p| p.categories.iter().any(|c| c == cat))
+    name == FROM_LEVEL && OVER_LEVEL.contains(&cat) && !m.parameters.get(name).is_some_and(|p| p.categories.iter().any(|c| c == cat))
 }
 
 /// The families whose parameters are fields of category `cat`: any for components, those of doors for doors and of windows
