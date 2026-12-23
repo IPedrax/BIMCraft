@@ -24,7 +24,7 @@ use crate::language::Language;
 use crate::library::{Entry, Kind};
 use crate::model::Model;
 
-pub use picture::{Picture, picture};
+pub use picture::{On, Picture, picture};
 
 /// A library: a model whose families, types and materials are offered. Its elements, if it has any, are not.
 #[derive(Clone)]
@@ -84,6 +84,9 @@ pub struct Added {
     pub renamed: Vec<(Kind, String, String)>,
     /// What came along because something brought in needs it.
     pub with: Vec<(Kind, String)>,
+    /// What brought-in entries (first, by their names in the library) use of the project's own, by its name here, where it
+    /// differs from the library's.
+    pub uses: Vec<(String, (Kind, String))>,
     pub left_out: Vec<String>,
 }
 
@@ -158,13 +161,43 @@ fn have(library: &Library, bare: &Model, to: &Model, kind: &Kind, name: &str) ->
     if library.own || same_entry { Have::Differs } else { Have::Other }
 }
 
-/// Type or material `kind` `name` of `m`, as a file writes it, whatever it is called: put alone in `bare`.
+/// Entry `kind` `name` of `m`, as a file writes it, whatever it is called: put alone in `bare`.
 fn definition(bare: &Model, m: &Model, kind: &Kind, name: &str) -> Option<Value> {
     if *kind == Kind::Material {
         return serde_json::to_value(m.materials.get(name)?).ok();
     }
     let mut alone = bare.clone();
-    if copy_definition(&mut alone, m, kind, name, "x") { serde_json::to_value(&*alone.types).ok() } else { None }
+    if !copy_definition(&mut alone, m, kind, name, "x") {
+        return None;
+    }
+    match kind {
+        Kind::Type(_) => serde_json::to_value(&*alone.types).ok(),
+        // A pattern, a picture, a line style: with the bare model round it, which is the same both times.
+        _ => serde_json::to_value(&alone).ok(),
+    }
+}
+
+/// What `to` calls entry `kind` `name` of the library that a type needs, where what it has under it differs. A family's type
+/// is held against the project's, with the family it is of.
+fn differs(library: &Library, bare: &Model, to: &Model, (kind, name): &(Kind, String)) -> Option<String> {
+    let from = &*library.model;
+    if *kind != Kind::FamilyType {
+        let unlike = matches!(have(library, bare, to, kind, name), Have::Differs | Have::Other);
+        return if unlike { here(to, from, kind, name) } else { None };
+    }
+    let (family, a, ty) = from.families.iter().find_map(|(f, a)| {
+        let ty = name.strip_prefix(f.as_str())?.strip_prefix(": ")?;
+        a.types.contains_key(ty).then_some((f, a, ty))
+    })?;
+    let named = here(to, from, &Kind::Family, family)?;
+    let b = to.families.get(&named).filter(|b| b.types.contains_key(ty))?;
+    let alone = |f: &Family| {
+        let mut f = f.clone();
+        f.types.retain(|t, _| t == ty);
+        f.plants.retain(|t, _| t == ty);
+        told(serde_json::to_value(f).ok())
+    };
+    (alone(a) != alone(b)).then(|| format!("{named}: {ty}"))
 }
 
 /// `v` without what tells two copies of one thing apart: its parts' ids go, and each GUID is the number of its first place.
@@ -218,6 +251,8 @@ pub fn add(to: &mut Model, library: &Library, wanted: &[(Kind, String)], existin
     let asked: BTreeSet<&(Kind, String)> = wanted.iter().collect();
     // Families that must come in beside the project's, whose parameters are others.
     let mut forced: BTreeSet<(Kind, String)> = BTreeSet::new();
+    // What each entry that comes in needs and the project has otherwise.
+    let mut leans: Vec<(String, (Kind, String), String)> = Vec::new();
     let mut todo: Vec<(Kind, String)> = wanted.iter().rev().cloned().collect();
     while let Some(entry) = todo.pop() {
         if !take.entries.insert(entry.clone()) {
@@ -298,7 +333,24 @@ pub fn add(to: &mut Model, library: &Library, wanted: &[(Kind, String)], existin
                 }
             }
         }
+        for r in &refs {
+            // A family named with its type is told by the type.
+            let typed = r.0 == Kind::Family && refs.iter().any(|(k, n)| *k == Kind::FamilyType && n.starts_with(&format!("{}: ", r.1)));
+            if let Some(named) = (!typed).then(|| differs(library, &bare, to, r)).flatten() {
+                leans.push((name.clone(), r.clone(), named));
+            }
+        }
         todo.extend(refs.into_iter().filter(|(k, _)| *k != Kind::FamilyType));
+    }
+    // But for what comes in beside the project's after all.
+    for (name, (kind, used), named) in leans {
+        let beside = take.beside.iter().any(|(k, n)| {
+            *k == kind && *n == used || *k == Kind::Family && kind == Kind::FamilyType && used.starts_with(&format!("{n}: "))
+        });
+        let row = (name, (kind, named));
+        if !beside && !out.uses.contains(&row) {
+            out.uses.push(row);
+        }
     }
 
     let news: Vec<(Kind, String)> =

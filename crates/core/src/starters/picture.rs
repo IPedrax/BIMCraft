@@ -18,8 +18,18 @@ const SAMPLES: u32 = 4;
 pub struct Picture {
     pub side: u32,
     pub rgba: Vec<u8>,
-    /// A shape in white on nothing, to be tinted with the front end's ink; else a picture as it is.
-    pub ink: bool,
+    pub on: On,
+}
+
+/// What a picture stands on: it is clear where there is nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum On {
+    /// A shape in white, to be tinted with the front end's ink.
+    Ink,
+    /// A thing in its own colours, for the ground a 3D view has.
+    Canvas,
+    /// A sheet, which is white whatever the canvas is.
+    Paper,
 }
 
 /// The picture of `item`, `side` px square; none for what has nothing of its own to show.
@@ -87,7 +97,7 @@ fn shape(family: &Family, ty: &str, side: u32) -> Option<Picture> {
     }
     let full = SAMPLES * SAMPLES;
     let rgba = hits.iter().flat_map(|h| [255, 255, 255, (h.min(&full) * 255 / full) as u8]).collect();
-    Some(Picture { side, rgba, ink: true })
+    Some(Picture { side, rgba, on: On::Ink })
 }
 
 /// Family `name`'s type `ty` as `render` previews it: standing in 3D, or on its paper when it is a drawing.
@@ -99,8 +109,14 @@ fn alone(library: &Library, name: &str, ty: &str, side: u32) -> Option<Picture> 
         // It alone: not the wall or the floor it stands in, nor the levels.
         let others = m.elements.iter().filter(|(_, e)| e.family().is_none()).map(|(id, _)| *id).collect();
         let (scene, look) = (Scene::new(m), Look::without(others));
-        let image = scene.render_in(&scene.fill(side, &look), &[], &look);
-        return Some(Picture { side, rgba: image.rgba, ink: false });
+        let mut image = scene.render_in(&scene.fill(side, &look), &[], &look);
+        let empty: Vec<usize> = (0..(side * side) as usize).filter(|i| image.empty_at(*i)).collect();
+        for i in empty {
+            if let Some(alpha) = image.rgba.get_mut(i * 4 + 3) {
+                *alpha = 0;
+            }
+        }
+        return Some(Picture { side, rgba: image.rgba, on: On::Canvas });
     }
     let (id, sheet) = m.elements.iter().find_map(|(id, e)| match e {
         Element::Sheet(sh) => Some((*id, sh.paper()?)),
@@ -126,15 +142,30 @@ fn alone(library: &Library, name: &str, ty: &str, side: u32) -> Option<Picture> 
     let (cx, cy) = ((at.0 + size.0 / 2.0) * per_mm, f64::from(d.view.height) - (at.1 + size.1 / 2.0) * per_mm);
     let half = f64::from(n) / 2.0;
     let fine = crate::render::raster(&d, n, n, k as f32, ((half - cx * k) as f32, (half - cy * k) as f32), None).ok()?;
-    let mut rgba = vec![255u8; (side * side * 4) as usize];
+    let mut dark = vec![0u8; (side * side) as usize];
     for (i, px) in fine.chunks_exact(4).enumerate() {
         let (x, y) = (i as u32 % n / SAMPLES, i as u32 / n / SAMPLES);
-        let at = ((y * side + x) * 4) as usize;
-        if let Some(out) = rgba.get_mut(at..at + 4) {
-            for (o, v) in out.iter_mut().zip(px) {
-                *o = (*o).min(*v);
-            }
+        if let (Some(d), [r, g, b, _]) = (dark.get_mut((y * side + x) as usize), px) {
+            *d = (*d).max(255 - *r.min(g).min(b));
         }
     }
-    Some(Picture { side, rgba, ink: false })
+    if family.paper(ty).is_none() {
+        // A symbol is its lines, in ink.
+        let rgba = dark.iter().flat_map(|d| [255, 255, 255, *d]).collect();
+        return Some(Picture { side, rgba, on: On::Ink });
+    }
+    // A sheet in its own proportion, with an edge round it, its hairlines made strong enough to see.
+    let middle = f64::from(side) / 2.0;
+    let (w, h) = (size.0 * per_mm * k / f64::from(SAMPLES) / 2.0, size.1 * per_mm * k / f64::from(SAMPLES) / 2.0);
+    let rgba = dark
+        .iter()
+        .enumerate()
+        .flat_map(|(i, d)| {
+            let (x, y) = (f64::from(i as u32 % side) + 0.5 - middle, f64::from(i as u32 / side) + 0.5 - middle);
+            let inside = (w - x.abs()).min(h - y.abs());
+            let v = if inside < 1.0 { 130 } else { 255 - d.saturating_mul(3).min(200) };
+            [v, v, v, if inside < 0.0 { 0 } else { 255 }]
+        })
+        .collect();
+    Some(Picture { side, rgba, on: On::Paper })
 }

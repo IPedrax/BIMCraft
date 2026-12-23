@@ -33,6 +33,8 @@ With `category` or `names` it brings those in, with what they need:
   `name 2` where the two differ. A family the project has less some of its types gets those types.
 - A type that needs a family the project has otherwise (another profile family of that name, with other parameters) is refused,
   naming it; with `rename` that family comes in beside too.
+- A type may so come to use a board or a material of the project's own that differs from the library's. `uses_yours` lists each,
+  and the window says it after Add. Naming both with `rename` brings the library's in with the type.
 
 It is one undo step, and none when there was nothing to bring in.
 
@@ -47,13 +49,17 @@ patterns and filled region types aren't entries of their own either: a pattern c
 Categories at the left with a count each; at the right the entries of one, each with its picture, its name and its types or its
 thickness. Search goes through every category. An entry the project has keeps its row, says In project and can't be ticked. Add
 to Project brings the ticked ones in as one step and leaves the window open; a double click brings in one. One the project has
-otherwise says Different in project, and comes in beside the project's. The list at the top left is the library shown: BIMCraft,
+otherwise says Different in project, and comes in beside the project's; its row then says what it is called here. A category in
+weak ink has nothing the project lacks. While searching, the counts are of what is found, and a click on a category goes to its
+hits. The list at the top left is the library shown: BIMCraft,
 the user's files, and Add Library…. The files are kept in the settings (`libraries`).
 
 Opened from Load Family's place (placing a component) or from Select Title Block, it starts on that category, closes after Add
 and hands what was added to the tool.
 
-Nothing is worked out per frame: the entries are listed when the window opens and when the project changes, a file is read once on
+A thing's picture stands on the canvas's colour, as in the 3D view; a title block's is white paper in any look.
+
+Nothing is worked out per frame: the entries, their categories and counts are worked out when the window opens and when the project changes, a file is read once on
 a thread of its own (and again after it was saved), and a picture is drawn once, on a thread. Add hands the library read to the
 command (`Session::ready`), so a big file isn't read twice.
 

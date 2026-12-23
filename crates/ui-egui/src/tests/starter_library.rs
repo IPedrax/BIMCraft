@@ -74,7 +74,7 @@ fn what_an_emptied_project_lacks_comes_back_in_one_step() {
     assert!(h.state().status.text.starts_with("Added "), "{}", h.state().status.text);
     // It stays open, with nothing chosen, and says they are in the project now.
     let d = h.state().starter_library.as_ref().unwrap();
-    assert!(d.chosen.is_empty() && d.rows().iter().all(|i| i.have == Have::Same));
+    assert!(d.chosen.is_empty() && d.rows().all(|i| i.have == Have::Same));
     // What is in the project can't be chosen again.
     press(&mut h, &had[0]);
     assert!(h.state().starter_library.as_ref().unwrap().chosen.is_empty());
@@ -101,7 +101,7 @@ fn a_file_of_the_users_is_a_library_searched_pictured_and_kept_for_the_next_star
     // Searched for, in every category.
     h.state_mut().starter_library.as_mut().unwrap().search = "teak".into();
     settle(&mut h);
-    let names: Vec<String> = h.state().starter_library.as_ref().unwrap().rows().iter().map(|i| i.name.clone()).collect();
+    let names: Vec<String> = h.state().starter_library.as_ref().unwrap().rows().map(|i| i.name.clone()).collect();
     assert_eq!(names, ["Teak"]);
     h.state_mut().starter_library.as_mut().unwrap().search = "short".into();
     settle(&mut h);
@@ -148,6 +148,14 @@ fn a_different_one_of_the_same_name_comes_in_beside_the_projects() {
     let ctx = h.ctx.clone();
     h.state_mut().add_library_file(&ctx, path);
     settle(&mut h);
+    // The bench uses the project's own Teak, not the library's, and the window says it.
+    h.state_mut().starter_library.as_mut().unwrap().search = "bench".into();
+    settle(&mut h);
+    press(&mut h, "Garden Bench");
+    press(&mut h, "Add to Project");
+    let said = "Garden Bench uses this project's Teak, which differs from the library's.";
+    assert_eq!(h.state().starter_library.as_ref().unwrap().note.as_deref(), Some(said));
+    assert!(h.query_by_label(said).is_some());
     h.state_mut().starter_library.as_mut().unwrap().search = "teak".into();
     settle(&mut h);
     press(&mut h, "Teak");
@@ -155,6 +163,28 @@ fn a_different_one_of_the_same_name_comes_in_beside_the_projects() {
     let m = &h.state().session.model;
     assert_eq!((m.materials["Teak"].color, m.materials["Teak 2"].color), ([0; 3], [0x8b, 0x5a, 0x2b]));
     assert_eq!(h.state().status.text, "Added Teak 2 to the project");
+    // Its row says so, and it isn't brought in a second time.
+    settle(&mut h);
+    press(&mut h, "Teak");
+    assert!(h.state().starter_library.as_ref().unwrap().chosen.is_empty());
+    // Taken out of the project, it is offered again.
+    h.state_mut().run("undo", json!({}));
+    settle(&mut h);
+    press(&mut h, "Teak");
+    assert_eq!(h.state().starter_library.as_ref().unwrap().chosen.len(), 1);
+}
+
+#[test]
+fn a_search_counts_its_hits_by_category_and_a_click_on_one_keeps_it() {
+    let mut h = app("");
+    open(&mut h);
+    settle(&mut h);
+    h.state_mut().starter_library.as_mut().unwrap().search = "wardrobe".into();
+    settle(&mut h);
+    assert!(h.query_by_label("Casework 1").is_some() && h.query_by_label("Beams 0").is_some());
+    category(&mut h, "Casework");
+    let d = h.state().starter_library.as_ref().unwrap();
+    assert_eq!((d.search.as_str(), d.rows().count()), ("wardrobe", 1));
 }
 
 #[test]
@@ -167,7 +197,7 @@ fn select_title_block_takes_what_was_added_and_comes_back() {
     assert!(h.state().select_title_block.is_none());
     let d = h.state().starter_library.as_ref().unwrap();
     assert_eq!(d.category, "title_block");
-    let name = d.rows()[0].name.clone();
+    let name = d.rows().next().unwrap().name.clone();
     press(&mut h, &name);
     press(&mut h, "Add to Project");
     assert!(h.state().starter_library.is_none());

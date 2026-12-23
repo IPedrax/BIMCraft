@@ -256,6 +256,44 @@ fn a_profile_less_its_type_gets_it_with_the_type_that_needs_it() {
 }
 
 #[test]
+fn what_a_type_uses_of_the_projects_own_that_differs_is_said() {
+    let (folder, path) = library_file("uses");
+    let mut s = Session::new();
+    // Nothing to say of what is the same.
+    run(&mut s, "starters", json!({"path": path, "names": ["House Board", "Painted Cedar"]}));
+    let r = run(&mut s, "starters", json!({"path": path, "category": "fascia"}));
+    assert_eq!(r["uses_yours"], json!([]));
+    // A bigger board of the same family, type and parameters, and a cedar painted otherwise.
+    let mut s = Session::new();
+    run(&mut s, "material", json!({"name": "Painted Cedar", "color": [10, 10, 10]}));
+    run(
+        &mut s,
+        "family",
+        json!({"name": "House Board", "category": "profile", "types": {"6 in": {}},
+               "profile": [{"start": [0, 0], "end": [0, -200]}, {"start": [0, -200], "end": [25, -200]},
+                           {"start": [25, -200], "end": [25, 0]}, {"start": [25, 0], "end": [0, 0]}]}),
+    );
+    let mut both = s.clone();
+    let r = run(&mut s, "starters", json!({"path": path, "category": "fascia"}));
+    let mut uses = r["uses_yours"].as_array().unwrap().clone();
+    uses.sort_by_key(|u| u["uses"].to_string());
+    assert_eq!(
+        uses,
+        [
+            json!({"name": "House Fascia", "kind": "family type", "uses": "House Board: 6 in"}),
+            json!({"name": "House Fascia", "kind": "material", "uses": "Painted Cedar"}),
+        ]
+    );
+    // Asked for with it, the library's own come in beside, and it uses those.
+    let names = json!(["House Fascia", "House Board", "Painted Cedar"]);
+    let r = run(&mut both, "starters", json!({"path": path, "names": names, "existing": "rename"}));
+    assert_eq!(r["uses_yours"], json!([]), "{r}");
+    let t = &both.model.types.fascia["House Fascia"];
+    assert_eq!((t.profile.as_str(), t.material.as_str()), ("House Board 2", "Painted Cedar 2"));
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
 fn a_type_brings_its_values_of_project_parameters_and_the_projects_own_types_keep_theirs() {
     let (folder, path) = library_file("values");
     let mut other = Session::new();
@@ -322,23 +360,25 @@ fn an_entry_is_pictured_by_what_it_looks_like() {
     let of = |category: &str, name: &str| items.iter().find(|i| i.category == category && i.name == name).unwrap();
     // A profile is its shape in ink: a board 19 by 140, up the middle of the square with a margin round it.
     let board = starters::picture(&library, of("profile", "House Board"), 48).unwrap();
-    assert_eq!((board.side, board.rgba.len(), board.ink), (48, 48 * 48 * 4, true));
+    assert_eq!((board.side, board.rgba.len(), board.on), (48, 48 * 48 * 4, starters::On::Ink));
     let inked = |x: usize, y: usize| board.rgba[(y * 48 + x) * 4 + 3] > 127;
     assert!((5..43).all(|y| inked(24, y)) && !inked(24, 2) && !inked(24, 45) && !inked(15, 24) && !inked(33, 24));
     // A type made with a profile shows it; a wall type has nothing of its own to show, nor has a material (it is its colour).
     let fascia = starters::picture(&library, of("fascia", "House Fascia"), 48).unwrap();
-    assert!(fascia.ink && fascia.rgba == board.rgba);
+    assert!(fascia.on == starters::On::Ink && fascia.rgba == board.rgba);
     let wall = items.iter().find(|i| i.category == "wall").unwrap();
     assert!(starters::picture(&library, wall, 48).is_none());
     assert!(starters::picture(&library, of("material", "Painted Cedar"), 48).is_none());
     std::fs::remove_dir_all(folder).unwrap();
-    // A window stands in a wall, and a title block is on its paper: neither is blank.
+    // A window stands on the canvas, clear round it, and a title block on its paper: neither is blank.
     let own = starters::own(Language::English);
     let items = starters::list(&own, &Model::new("P"));
-    for category in ["window", "title_block"] {
+    for (category, on) in [("window", starters::On::Canvas), ("title_block", starters::On::Paper)] {
         let i = items.iter().find(|i| i.category == category).unwrap();
         let p = starters::picture(&own, i, 48).unwrap_or_else(|| panic!("{}", i.name));
-        assert!(!p.ink && p.rgba.chunks_exact(4).any(|c| c[..3] != p.rgba[..3]), "{}", i.name);
+        let clear = p.rgba.chunks_exact(4).filter(|c| c[3] == 0).count();
+        assert!(p.on == on && clear > 48 && clear < 48 * 44, "{}: {clear}", i.name);
+        assert!(p.rgba.chunks_exact(4).any(|c| c[3] == 255 && c[..3] != [255; 3]), "{}", i.name);
     }
 }
 
