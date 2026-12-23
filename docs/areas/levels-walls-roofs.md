@@ -131,7 +131,7 @@ rest of the profile (a hanging piece, a second loop) crosses the hole (`sweeps::
 than `sweeps::OPENING_EDGE` (0.15 mm) inside the hole: set on its head, or a rounding error under it, the sweep runs on
 whole. On the bottom edge it is cut when the profile stands up into the hole from there. A door's hole counts down to the
 floor it opens onto (the highest level at or under its bottom, never under the wall's foot), whatever the door's sill, so a
-baseboard always stops at a door, and a door high in a tall wall leaves the sweeps of the floors under it whole. A free end, one at the wall's start or end that
+baseboard always stops at a door, and a door high in a tall wall leaves the sweeps of the floors under it whole. A level or the wall's foot less than the sweep's own height under that floor, a subfloor's under the finish floor's, counts as the same floor for a sweep that stands on it and reaches over the floor; a band whose origin is lower runs on. The wall's real voids cut a sweep the same way, each in its own shape (`sweeps::voids`): those of a door's or window's family (which then leave its rectangle to them, an arched window cutting a band only as wide as its arch at the band's height), a face-hosted component's (a niche, a drain) and a cutter's from Cut Geometry. The origin line, `voids::INSET` (1 mm) inside the face, is followed through each void's closed mesh `OPENING_EDGE` over and under the origin, and the edge rule above holds: so a niche on the other face, which never reaches the line, leaves the sweep whole. A door with a void of its own still stops a baseboard: the strip from its floor up to where the void begins (a raised sill, a threshold left under the void) counts as its hole. A free end, one at the wall's start or end that
 mitres with no other sweep, or a jamb, may return into the wall instead, as Revit's Modify Returns (`WallSweep::returns`,
 `wall_sweep_returns`): the run stops short by the profile's depth (its greatest x) and a wedge of no length, mitred at 45°,
 turns the profile back to the face, so the return stays within the end. A return turns in at its angle (`SweepReturns::angles`, 90° unless set; `angle` on `wall_sweep_returns` sets the ends
@@ -144,7 +144,7 @@ shortened under them after is no error, and the sweep isn't built until it fits 
 wall's base to its top where the location line is `along` from the wall's start, the profile's +y the wall's own way, both
 ends square (`sweeps::vertical`); it has no returns or offsets, never mitres, and isn't built while it stands past a
 shortened wall's end, rather than refusing the edit; a door's or window's hole its origin line crosses, more than
-`OPENING_EDGE` inside a jamb, stops it at the head and the sill. On a wall whose profile is edited (Edit Profile) a sweep is built only where the outline covers its whole height
+`OPENING_EDGE` inside a jamb, stops it at the head and the sill. A void crosses it where a line up the face each side of the origin, `OPENING_EDGE` off it, is inside the void. On a wall whose profile is edited (Edit Profile) a sweep is built only where the outline covers its whole height
 (`profile::spans_at_height`, the uncovered stretches gaps as openings are), and a vertical one where the outline covers it
 up the wall (`profile::heights_at`). An end mitres only with a sweep that reaches the corner: one cut back from it, or
 stopped short of it by an opening, leaves it free. Each sweep is a part of its wall (`HasPart`, listed as "wall sweep"),
