@@ -29825,7 +29825,14 @@ fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
             *at = at.map(|a| hosts.get(&a).copied().unwrap_or(a));
         }
     }
+    // A tag copied without what it names goes to the one of its kind it comes to, as pasted; to none, it is another of the same.
+    let alone = notes.iter().filter(|(_, e)| matches!(e, Element::Tag(t) if !hosts.contains_key(&t.host))).map(|(id, _)| *id);
+    let mut landed = crate::tag_hosts::landed(m, alone, mo.map);
     for (from, mut e) in notes {
+        if let Some(t) = landed.remove(&from) {
+            made.push(m.insert(Element::Tag(t)));
+            continue;
+        }
         match &mut e {
             Element::Dimension(d) => {
                 for r in &mut d.refs {

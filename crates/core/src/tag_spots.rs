@@ -304,6 +304,16 @@ fn page(m: &Model, plan: impl crate::ids::Key, view: &View) -> Option<Rect> {
     Some([x0, y0, x1, y1])
 }
 
+/// How freely tag `t` may stand elsewhere than where its type puts it: by a thing at a point least, along a wall or a run more, in a room
+/// most.
+fn slack(m: &Model, t: &Tag) -> u8 {
+    match m.elements.get(t.host) {
+        Some(Element::Room(_)) => 2,
+        Some(e) if matches!(e, Element::Wall(_)) || e.run().is_some() => 1,
+        _ => 0,
+    }
+}
+
 /// Tags `ids` each put in its first clear spot, those of a type that nobody has moved, or all of a type where `moved`. The ones
 /// that went somewhere else, and the ones for which there is no clear spot.
 pub(crate) fn arrange(m: &mut Model, ids: &[Id], moved: bool) -> (Vec<Id>, Vec<Id>) {
@@ -318,7 +328,12 @@ pub(crate) fn arrange(m: &mut Model, ids: &[Id], moved: bool) -> (Vec<Id>, Vec<I
         }
     }
     let (mut went, mut crowded) = (Vec::new(), Vec::new());
-    for among in plans.into_values() {
+    for mut among in plans.into_values() {
+        // Those with the fewest good spots first: a wall's tag can go along its wall, and stands clear of its doors'.
+        among.sort_by_key(|id| match m.elements.get(*id) {
+            Some(Element::Tag(t)) => slack(m, t),
+            _ => 0,
+        });
         let moving: BTreeSet<Id> = among.iter().copied().collect();
         let tags: Vec<&Tag> =
             among.iter().filter_map(|id| if let Some(Element::Tag(t)) = m.elements.get(*id) { Some(t) } else { None }).collect();
