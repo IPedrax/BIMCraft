@@ -76,6 +76,12 @@ pub(crate) fn tagged_kind(m: &Model, ids: &[Id]) -> Option<String> {
     kinds?.into_iter().next()
 }
 
+/// The room tag `id` names; none for anything else.
+pub(crate) fn tagged_room(m: &Model, id: Id) -> Option<Id> {
+    let Some(Element::Tag(t)) = m.elements.get(id) else { return None };
+    m.elements.id(t.host).filter(|h| matches!(m.elements.get(*h), Some(Element::Room(_))))
+}
+
 /// Kind `kind` in words, one or many: `Door`, `Plumbing Fixtures`.
 fn kind_words(kind: &str, many: bool) -> String {
     let own = kind.strip_prefix("component/").and_then(|c| serde_json::from_value(json!(c)).ok());
@@ -99,12 +105,33 @@ fn one_of<T: Copy + PartialEq>(tb: &mut typeprops::Table<'_>, label: &str, now: 
     }
 }
 
-/// The parts of `parts`, each its parameter (one of `fields`), its words and whether the next starts a line.
-fn parts_rows(ui: &mut Ui, parts: &mut Vec<LabelPart>, fields: &[String]) {
+/// The parts of `parts`, each its parameter (one of `fields`), its words, whether the next starts a line, and, where it starts one, the
+/// text type of that line (one of `texts`).
+fn parts_rows(ui: &mut Ui, parts: &mut Vec<LabelPart>, fields: &[String], texts: &[String]) {
     let (mut gone, mut up) = (None, None);
     let count = parts.len();
+    // One line has the type's own Text Type, under Graphics: to set it here too would say one thing twice.
+    let lines = parts.iter().take(count.saturating_sub(1)).any(|p| p.line_break) || parts.iter().any(|p| p.text_type.is_some());
+    let mut starts = true;
     for (k, p) in parts.iter_mut().enumerate() {
         let n = (k + 1).to_string();
+        if lines && starts {
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(t("Line in")).color(crate::style::pal().muted));
+                let as_tag = t("Tag's Text Type");
+                let c = ComboBox::from_id_salt(("tag-type-line", k))
+                    .selected_text(p.text_type.as_deref().unwrap_or(as_tag))
+                    .width(PARAMETER_WIDTH)
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut p.text_type, None, as_tag);
+                        for name in texts {
+                            ui.selectable_value(&mut p.text_type, Some(name.clone()), name);
+                        }
+                    });
+                c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, format!("{} {n}", t("Line's Text Type"))));
+            });
+        }
+        starts = p.line_break;
         ui.horizontal(|ui| {
             // The words before and after share what the row's other fields leave.
             let after = ui
@@ -159,6 +186,19 @@ fn parts_rows(ui: &mut Ui, parts: &mut Vec<LabelPart>, fields: &[String]) {
         let next = fields.iter().find(|f| !parts.iter().any(|p| p.parameter == **f)).or(fields.first());
         parts.extend(next.map(|f| part(f)));
     }
+    settle_lines(parts);
+}
+
+/// A part that starts a line no more hands its text type to the one that does, when that has none.
+fn settle_lines(parts: &mut [LabelPart]) {
+    let mut first = 0;
+    for k in 0..parts.len() {
+        if k == 0 || parts[k - 1].line_break {
+            first = k;
+        } else if let Some(own) = parts[k].text_type.take() {
+            parts[first].text_type.get_or_insert(own);
+        }
+    }
 }
 
 impl BimApp {
@@ -167,6 +207,17 @@ impl BimApp {
         let moved =
             |id: &Id| matches!(self.session.model.elements.get(*id), Some(Element::Tag(t)) if t.type_name.is_some() && t.offset.is_some());
         self.selection.iter().copied().filter(moved).collect()
+    }
+
+    /// The rooms the tags among `ids` name, each once.
+    pub(crate) fn tagged_rooms(&self, ids: &[Id]) -> Vec<Id> {
+        let mut rooms = Vec::new();
+        for room in ids.iter().filter_map(|id| tagged_room(&self.session.model, *id)) {
+            if !rooms.contains(&room) {
+                rooms.push(room);
+            }
+        }
+        rooms
     }
 
     /// The type the Tag tool gives a tag of `host`: the one picked in the Type Selector, when it is for what `host` is, else the
@@ -275,7 +326,8 @@ impl BimApp {
                 let below = typeprops::foot_height(ui, d.error.is_some());
                 typeprops::table(ui, "tag-type", below, |tb| {
                     tb.group("Label");
-                    tb.full(|ui| parts_rows(ui, &mut d.t.parts, &fields));
+                    let texts: Vec<String> = model.text_types.keys().cloned().collect();
+                    tb.full(|ui| parts_rows(ui, &mut d.t.parts, &fields, &texts));
                     if let Some(host) = host {
                         let says = d.t.text(&model, host, &Rooms::new(&model)).replace('\n', " / ");
                         tb.shown(t("Preview"), &says);

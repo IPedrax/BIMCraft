@@ -2673,6 +2673,17 @@ impl BimApp {
                 {
                     under.push(ground);
                 }
+                // A room with a tag has no label of its own to click: Tab steps from the tag to it.
+                let rooms: Vec<(Id, Id)> =
+                    under.iter().filter_map(|tag| Some((*tag, crate::tagtypes::tagged_room(&model, *tag)?))).collect();
+                for (tag, room) in rooms {
+                    if !under.contains(&room)
+                        && picks(&[room], false).contains(&room)
+                        && let Some(at) = under.iter().position(|id| *id == tag)
+                    {
+                        under.insert(at + 1, room);
+                    }
+                }
                 under
             }
             (Tool::CutGeometry { uncut, target: None }, Some(q)) => cut_targets(q, *uncut),

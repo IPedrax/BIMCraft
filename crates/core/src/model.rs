@@ -351,6 +351,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// the types out of a file and lists them; a file without them needs no step.
 /// 22 also: a tag's leader may bend, end elsewhere and leave from a side of its words (`Tag.leader_bend`, `leader_end`,
 /// `leader_side`). An earlier build of 22 leaves such tags out of a file and lists them; a file without them needs no step.
+/// 22 also: a line of a tag type may have a text type of its own (`LabelPart.text_type`). An earlier build of 22 leaves it out
+/// of a file, lists it and letters the line in the tag type's own; a file without it needs no step.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -11804,6 +11806,11 @@ impl Model {
 
     /// [`Model::tag_text`], a room's boundary found among `rooms`.
     pub fn tag_text_with(&self, t: &Tag, rooms: &crate::rooms::Rooms) -> String {
+        self.tag_words(t, rooms).text
+    }
+
+    /// [`Model::tag_text_with`], and what each of its lines is lettered in.
+    pub(crate) fn tag_words(&self, t: &Tag, rooms: &crate::rooms::Rooms) -> crate::tag_types::Words {
         if let Some(ty) = self.tag_type(t) {
             return self.typed_tag(t, ty, Some(rooms)).0.clone();
         }
@@ -11812,6 +11819,7 @@ impl Model {
             .and_then(|f| crate::schedule::field_text_with(self, t.host, &f, rooms))
             .filter(|s| !s.trim().is_empty())
             .unwrap_or_else(|| "?".into())
+            .into()
     }
 
     /// The line of column `e` that `face` names: its centre line along its angle, the line across

@@ -565,7 +565,8 @@ a dialog (`TagAllDialog`) listing each kind the plan shows with how many have no
 
 A tag may be of a tag type (`tag_types.rs`, `Model::tag_types`, the `tag_type` command), for one category: `parts`, the fields it
 says in order with words before and after each and line breaks between (one without a value is left out with its words), the text
-type it is lettered in, its shape (none, box, hexagon or circle) and a solid or clear background. A new type draws what a tag of
+type it is lettered in (a line in one of its own when the part that starts it names one, `LabelPart::text_type`: `Lettering::Lines` stacks
+them, centred, each in the middle of its own line's space), its shape (none, box, hexagon or circle) and a solid or clear background. A new type draws what a tag of
 no type draws. Edit Type on a tag opens Tag Type Properties (`tagtypes.rs`; on one of no type it starts one), the Type Selector
 lists No Type and the types for what the selected tags name, and picked while the Tag tool is on, a type goes on what it is for.
 Such a tag holds no `offset` until it is moved by hand: `Model::tag_head` says where any tag stands, and every reader goes through
@@ -579,7 +580,10 @@ how a new tag of the type starts; the Tag tool's Options Bar says By Type, or an
 moved by hand clear of its host), `always` or `never`; a tag's own `leader`, true or false, wins over its type's (Leader Line in Properties: By Type, Yes or No). Dragging a tag to
 within 1.5 mm on paper of where its type puts it snaps it there, marked with a ringed cross, and let go it holds no `offset` again
 (`Model::tag_home`); Put Tag Back in its menu does the same from anywhere. `move` and the arrow keys never do.
-Tags don't make room for each other yet, a centered room tag lies on the room's own label, and a
+A room with a tag in a plan, drawn or hidden, gives up its own label there, name, number and area, and says only that it is not
+enclosed or redundant, which no tag says; the label, in pixels of the screen and not mm of paper, has a switch, Rooms > Label
+(`roomlabel`). Such a room is selected by Tab on its tag, or Select Room in the tag's menu.
+Tags don't make room for each other yet, and a
 viewport at another scale than its view's keeps each tag where the view has it, so the gap on paper is that much more or less.
 
 A leader is straight unless the tag says otherwise: `leader_bend` bends it, `leader_end` ends it off the point the tag names, both mm
@@ -593,7 +597,8 @@ snaps and attaches again on its element's point, the middle, which bends it and 
 Each kind of element has a default tag type (`Model::tag_defaults`): a category, or, for components, `component/` and the family's
 category before plain `component` (`Model::tag_kinds`). A new tag takes its element's (`Model::default_tag_type`) unless it is given a
 `type` (null for none) or a `label`; new projects start with a type for each common kind (`load_starters`, also `tag_type {starters:
-true}`), each drawing what a tag of no type draws. A project saved before there were tag types has none, and its tags stay as they were.
+true}`), each drawing what a tag of no type draws, and two more for rooms: Room Name and Area, and Room Name, Number and Area, on the
+middle of the room, the name larger. A project saved before there were tag types has none, and its tags stay as they were.
 With the Tag tool, a type picked in the Type Selector goes on the elements it is for, the others get their default; "By Category" gives
 all theirs. A component swapped for a family of another category has its tag put on that kind's default in the same step, with a warning
 (`tag_types::keep`).

@@ -1998,7 +1998,7 @@ impl Model {
             for p in &mut t.parts {
                 f(&Kind::Parameter, &mut p.parameter);
             }
-            if let Some(name) = &mut t.text_type {
+            for name in t.parts.iter_mut().filter_map(|p| p.text_type.as_mut()).chain(t.text_type.as_mut()) {
                 f(&Kind::TextType, name);
             }
         }

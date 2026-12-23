@@ -2642,8 +2642,9 @@ pub static ALL: &[Command] = &[
         "{name?, of?, like?, rename?, delete?: true, parts?, text_type?, shape?, background?, position?, gap?, orientation?, leader?, leader_arrowhead?, arrowhead_size?, default?, starters?: true} a tag type of \
          the project's: `of` the kind its tags name (door, window, wall, room, floor, component…, or component/plumbing and the \
          other family categories for components of those families alone), `parts` what they say, in order: \
-         [{parameter, prefix?, suffix?, break?}], each a field a schedule of `of` has or a project parameter, the words before and \
-         after it, and whether the next starts a line (one without a value is left out, its words with it), `text_type` a text \
+         [{parameter, prefix?, suffix?, break?, text_type?}], each a field a schedule of `of` has or a project parameter, the words before \
+         and after it, whether the next starts a line (one without a value is left out, its words with it) and, on the one that \
+         starts a line, the text type that line alone is lettered in, `text_type` a text \
          type of the project's (null, the drawing's own lettering), `shape` none|box|hexagon|circle and `background` solid|clear. \
          `position` beside|above|centered|below|left|right is where its tags stand until moved, `gap` mm on paper clear of what \
          they name (beside, as a tag of no type goes; above is up in the view, or, for a tag whose orientation is model, up from its words), \
@@ -4857,7 +4858,8 @@ pub static ALL: &[Command] = &[
          groups all of whose drawable members in that view are hidden by element override. \
          In a 3D view rooms are hidden unless shown (`show: [rooms]`), every new 3D view so; shown, each is a \
          see-through solid. Subcategories are hidden and shown as categories are, and go with their category: under rooms, `roomreference` (the \
-         cross at each room's point, hidden unless shown, as Revit's Rooms > Reference) and `roomseparator` (room separation \
+         cross at each room's point, hidden unless shown, as Revit's Rooms > Reference), `roomlabel` (the \
+         name, number and area a room with no tag in the view is lettered with) and `roomseparator` (room separation \
          lines); under doors and windows, `dooropening` and `windowopening` (a door's swing, a window's opening lines: the \
          family symbols that name the subcategory `Opening`); under walls, `framing` (a framed wall's studs, plates and \
          headers: hidden, its structure layer is drawn whole, as an unframed wall's) and `wallstructure`, `wallsubstrate`, \
@@ -19537,7 +19539,7 @@ fn text_type(s: &mut Session, p: &Value) -> R {
         if let Some((style, _)) = m.schedule_styles.iter().find(|(_, s)| s.uses_text_type(&name)) {
             return Err(bad(c, format!("schedule style `{style}` uses text type `{name}`; give it another first")));
         }
-        if let Some((tag, _)) = m.tag_types.iter().find(|(_, t)| t.text_type.as_ref() == Some(&name)) {
+        if let Some((tag, _)) = m.tag_types.iter().find(|(_, t)| t.letters_in(&name)) {
             return Err(bad(c, format!("tag type `{tag}` is lettered in `{name}`; give it another text type first")));
         }
         m.text_types.remove(&name);

@@ -811,6 +811,9 @@ pub struct LabelPart {
     pub sample: String,
     #[serde(default, rename = "break", skip_serializing_if = "std::ops::Not::not")]
     pub line_break: bool,
+    /// A tag type's: the project's text type the line this part starts is lettered in; none, the tag type's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_type: Option<String>,
 }
 
 /// The most parts a label shows.
@@ -877,6 +880,9 @@ fn part_words(p: &LabelPart) -> Result<(), String> {
         if words.contains(['{', '}']) {
             return Err(format!("its {what} `{words}` has a brace, which a label's words can't hold"));
         }
+    }
+    if p.text_type.is_some() {
+        return Err("its `text_type` is a tag type's; a label has a text type of its own".into());
     }
     Ok(())
 }

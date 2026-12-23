@@ -1705,6 +1705,12 @@ pub(crate) fn field_said_with(m: &Model, id: impl crate::ids::Key, name: &str, r
     }
 }
 
+/// An area of `mm2` as words of their own say it, in the project's unit: a room's label and a tag of it alike.
+pub(crate) fn area_said(m: &Model, mm2: f64) -> String {
+    let show = Show { units: m.units, display: &m.display, decimals: m.decimals, show_units: true, signs: None, rounding: None };
+    shown_style(show, Kind::Area, &Value::from(mm2 / 1e6))
+}
+
 /// A ramp's slope with its unit: as the project's units show slopes where they say (degrees or percent), else 1 : 12 in feet
 /// and inches and 8.33% in the others.
 fn ramp_slope(m: &Model, percent: f64) -> String {
