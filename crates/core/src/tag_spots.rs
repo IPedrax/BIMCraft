@@ -22,6 +22,9 @@ const MAX_CELLS: i32 = 40;
 /// Left, top, right, bottom.
 type Rect = [f32; 4];
 
+/// A box taken, and by what element.
+type Held = (Rect, Option<Id>);
+
 fn over(a: Rect, b: Rect) -> bool {
     a[0] + LAP < b[2] && b[0] + LAP < a[2] && a[1] + LAP < b[3] && b[1] + LAP < a[3]
 }
@@ -29,8 +32,8 @@ fn over(a: Rect, b: Rect) -> bool {
 /// What is taken of a plan, by where it is, and by what element.
 #[derive(Default)]
 struct Taken {
-    cells: BTreeMap<(i32, i32), Vec<(Rect, Option<Id>)>>,
-    wide: Vec<(Rect, Option<Id>)>,
+    cells: BTreeMap<(i32, i32), Vec<Held>>,
+    wide: Vec<Held>,
 }
 
 impl Taken {
@@ -57,7 +60,7 @@ impl Taken {
 
     /// The elements that take some of `r`, each once.
     fn over(&self, r: Rect) -> BTreeSet<Id> {
-        let near: Vec<&(Rect, Option<Id>)> = match Taken::cells(r) {
+        let near: Vec<&Held> = match Taken::cells(r) {
             Some((xs, ys)) => xs.flat_map(|x| ys.clone().map(move |y| (x, y))).filter_map(|c| self.cells.get(&c)).flatten().collect(),
             None => self.cells.values().flatten().collect(),
         };
@@ -66,7 +69,7 @@ impl Taken {
 
     /// Whether nothing but `own` takes any of `r`.
     fn free(&self, r: Rect, own: Option<Id>) -> bool {
-        let lies = |(t, by): &(Rect, Option<Id>)| (own.is_none() || *by != own) && over(*t, r);
+        let lies = |(t, by): &Held| (own.is_none() || *by != own) && over(*t, r);
         !self.wide.iter().any(lies)
             && match Taken::cells(r) {
                 Some((mut xs, ys)) => !xs.any(|x| ys.clone().any(|y| self.cells.get(&(x, y)).is_some_and(|there| there.iter().any(lies)))),
@@ -193,6 +196,11 @@ impl Checked {
     }
 }
 
+/// Whether element `id` is a tag with nothing to say.
+pub(crate) fn silent(m: &Model, id: Id) -> bool {
+    matches!(m.elements.get(id), Some(Element::Tag(t)) if matches!(m.tag_text(t).trim(), "" | "?"))
+}
+
 /// The tags of plan `plan`, or of its ceiling plan, looked over; it changes nothing.
 pub fn check(m: &Model, plan: Id, ceiling: bool) -> Checked {
     let mut found = Checked::default();
@@ -237,7 +245,7 @@ pub fn check(m: &Model, plan: Id, ceiling: bool) -> Checked {
         }
     }
     for &(id, t) in &tags {
-        if matches!(m.tag_text(t).trim(), "" | "?") {
+        if silent(m, id) {
             found.empty.push(id);
         }
         if let (Some(host), Some(anchor), Some(end)) = (m.elements.id(t.host), m.anchor(t.host), t.leader_end)
@@ -253,7 +261,7 @@ pub fn check(m: &Model, plan: Id, ceiling: bool) -> Checked {
 
 /// The view that shows `around` ([x0, y0, x1, y1], mm) of plan `plan` as it prints, a pixel of a sheet's drawing one of its
 /// annotation's; none where it isn't of finite numbers.
-fn paper(m: &Model, plan: impl crate::ids::Key + Copy, [x0, y0, x1, y1]: [f64; 4]) -> Option<View> {
+fn paper(m: &Model, plan: impl crate::ids::Key, [x0, y0, x1, y1]: [f64; 4]) -> Option<View> {
     let scale = DENSITY / crate::graphics::scale_of(m, plan);
     // Turned or not, a square as wide as they are apart shows them all, with room for the words of the outermost.
     let side = ((x1 - x0).hypot(y1 - y0) * scale + 4.0 * f64::from(CELL)).ceil();
@@ -275,7 +283,7 @@ fn placed(d: &Drawing, m: &Model, t: &Tag, rooms: &Rooms, anchor: P2, place: P2)
 }
 
 /// The edge of plan `plan`'s crop as `view` shows it; none where it has none, or it lies turned on the paper.
-fn page(m: &Model, plan: impl crate::ids::Key + Copy, view: &View) -> Option<Rect> {
+fn page(m: &Model, plan: impl crate::ids::Key, view: &View) -> Option<Rect> {
     if view.angle != 0.0 || crate::scope_box::crop_turn(m, plan).is_some_and(|t| t != 0.0) {
         return None;
     }
