@@ -768,6 +768,26 @@ fn the_keynote_tool_asks_for_a_note_on_the_place_over_drawn_detail() {
     assert_eq!(said(&h), ["P-01"], "{}", h.state().status.text);
 }
 
+#[test]
+fn the_keynote_tool_says_what_is_in_its_way_and_brings_back_a_parameter_deleted() {
+    let mut h = app(&format!(
+        "{LAYERS}parameter {{\"name\": \"Keynote\", \"categories\": [\"wall\"]}}\n{}",
+        KEYNOTES.split("material").next().unwrap()
+    ));
+    h.state_mut().set_tool(Tool::Keynote);
+    h.run();
+    let why = "“Keynote” is a parameter of another kind here. Rename it in Project Parameters to number elements.";
+    h.get_by_label(why);
+    h.state_mut().run("parameter", json!({"name": "Keynote", "delete": true}));
+    h.run();
+    assert!(h.query_by_label(why).is_none());
+    let brick = layer_at(&h, 0);
+    click(&mut h, P2(1500.0, brick));
+    pick_number(&mut h, "Number:", "W-01");
+    press(&mut h, "OK");
+    assert_eq!(said(&h), ["W-01"], "{}", h.state().status.text);
+}
+
 /// The Keynote tool in a section: tags placed, the next one in hand and the question for a number, to look at: run with
 /// `BIMCRAFT_TAG_TYPE_UI_DUMP` a folder.
 #[test]

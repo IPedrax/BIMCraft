@@ -224,6 +224,12 @@ impl BimApp {
             }
             return;
         };
+        // Another parameter has the name of the one that picks from the list: only places can be numbered.
+        if let Some(name) = keynotes::taken(&model) {
+            let why = tf("“{}” is a parameter of another kind here. Rename it in Project Parameters to number elements.", &[name]);
+            ui.label(RichText::new(why).color(pal().error));
+            ui.separator();
+        }
         let on_place = self.keynote_of_place().is_some();
         ui.add_enabled(!on_place, egui::Checkbox::new(&mut self.keynote_whole, t("Whole Element")))
             .on_hover_text(t("Number the element, not the layer under the pointer. Tab switches between them."));
@@ -288,7 +294,7 @@ impl BimApp {
                     }
                     ui.add_space(4.0);
                     ui.radio_value(&mut d.here, true, t("Only this keynote"));
-                    under(ui, t("Other keynotes on it are unchanged."));
+                    under(ui, t("It becomes a note on this spot and no longer follows the element. The others are unchanged."));
                 }
                 if let Some(e) = &d.error {
                     ui.colored_label(pal().error, e);
