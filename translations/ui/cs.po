@@ -437,7 +437,7 @@ msgstr ""
 msgid "A dictionary is a file of parameter definitions that projects can share. Load one, then choose the active one to work with below."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:6733
+#: crates/ui-egui/src/canvas.rs:6734
 msgid "A dimension has two references at least."
 msgstr ""
 
@@ -1442,7 +1442,7 @@ msgstr ""
 msgid "Add/Remove Segments"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:4250
+#: crates/ui-egui/src/canvas.rs:4251
 msgid "Add/Remove Segments works in a 3D view."
 msgstr ""
 
@@ -2256,7 +2256,7 @@ msgstr "Platí pro všechny pohledy; přichytává se k zapnuté hlavní mříž
 #: crates/ui-egui/src/stairdisplay.rs:136
 #: crates/ui-egui/src/standards.rs:934
 #: crates/ui-egui/src/table_edit.rs:357
-#: crates/ui-egui/src/tagdrawn.rs:156
+#: crates/ui-egui/src/tagdrawn.rs:179
 #: crates/ui-egui/src/texttypes.rs:437
 #: crates/ui-egui/src/typeprops.rs:403
 #: crates/ui-egui/src/viewrange.rs:261
@@ -3156,7 +3156,7 @@ msgstr "Průvlak"
 msgid "Beam (BM): click its start and its end; a chain of clicks makes a beam for each step"
 msgstr "Průvlak (BM): klikněte na jeho počátek a konec; řetězec kliknutí vytvoří průvlak pro každý krok"
 
-#: crates/core/src/tag_types.rs:882
+#: crates/core/src/tag_types.rs:903
 msgid "Beam Tag"
 msgstr ""
 
@@ -3948,7 +3948,7 @@ msgstr "Kamera: klikněte na místo, kde stojí její oko, a potom na to, na co 
 #: crates/ui-egui/src/stairdisplay.rs:135
 #: crates/ui-egui/src/standards.rs:879
 #: crates/ui-egui/src/standards.rs:935
-#: crates/ui-egui/src/tagdrawn.rs:155
+#: crates/ui-egui/src/tagdrawn.rs:178
 #: crates/ui-egui/src/tagtypes.rs:339
 #: crates/ui-egui/src/takeoff.rs:96
 #: crates/ui-egui/src/templates.rs:781
@@ -4205,7 +4205,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr "Stropní svítidlo"
 
-#: crates/ui-egui/src/canvas.rs:3486
+#: crates/ui-egui/src/canvas.rs:3487
 #: crates/ui-egui/src/properties.rs:3719
 #: crates/ui-rune/src/views.rs:358
 msgid "Ceiling Plan"
@@ -4230,7 +4230,7 @@ msgstr "Půdorys podhledu: {}"
 msgid "Ceiling Plans"
 msgstr "Půdorysy podhledů"
 
-#: crates/core/src/tag_types.rs:878
+#: crates/core/src/tag_types.rs:899
 msgid "Ceiling Tag"
 msgstr ""
 
@@ -4332,7 +4332,7 @@ msgstr ""
 msgid "Centre Stringer Width (Optional)"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8304
+#: crates/ui-egui/src/canvas.rs:8305
 msgid "Centreline"
 msgstr ""
 
@@ -4489,7 +4489,8 @@ msgstr ""
 
 #: crates/core/src/commands.rs:2652
 #: crates/ui-egui/src/lib.rs:7131
-#: crates/ui-egui/src/tagcheck.rs:117
+#: crates/ui-egui/src/tagcheck.rs:148
+#: crates/ui-egui/src/tagcheck.rs:149
 msgid "Check Tags"
 msgstr ""
 
@@ -4895,7 +4896,7 @@ msgstr ""
 msgid "Click a painted face to take its paint off."
 msgstr "Kliknutím na pokrytou plochu odstraníte nátěr."
 
-#: crates/ui-egui/src/canvas.rs:4310
+#: crates/ui-egui/src/canvas.rs:4311
 msgid "Click a panel of the curtain wall to put the opening in."
 msgstr ""
 
@@ -4990,7 +4991,7 @@ msgstr ""
 msgid "Click a stair or a ramp for a railing down each side, or the start of a path."
 msgstr "Klikněte na schodiště nebo rampu pro umístění zábradlí po obou stranách, případně na počátek trasy."
 
-#: crates/ui-egui/src/canvas.rs:4337
+#: crates/ui-egui/src/canvas.rs:4338
 #: crates/ui-egui/src/lib.rs:9407
 msgid "Click a straight wall, a line or a slab's edge for the elevation to look at."
 msgstr ""
@@ -5097,7 +5098,7 @@ msgstr ""
 msgid "Click away from the origin."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5187
+#: crates/ui-egui/src/canvas.rs:5188
 msgid "Click both ends of each riser. A stair needs two risers at least."
 msgstr ""
 
@@ -5778,7 +5779,7 @@ msgstr ""
 msgid "Click where the north arrow goes. Esc cancels."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5626
+#: crates/ui-egui/src/canvas.rs:5627
 msgid "Click where the note goes: its top left corner."
 msgstr ""
 
@@ -6259,7 +6260,7 @@ msgstr "Komponenta (CM): typ rodiny v místě kliknutí; Mezerník jej otočí"
 msgid "Component (CM): an instance of a family loaded into this one, placed by a click in a plan or an elevation"
 msgstr "Komponenta (CM): instance rodiny načtené do této rodiny, umístěná kliknutím v půdorysu nebo pohledu"
 
-#: crates/core/src/tag_types.rs:880
+#: crates/core/src/tag_types.rs:901
 msgid "Component Tag"
 msgstr ""
 
@@ -7563,7 +7564,7 @@ msgstr ""
 msgid "Cut and Join require a model family with editable forms."
 msgstr ""
 
-#: crates/ui-egui/src/tagcheck.rs:76
+#: crates/ui-egui/src/tagcheck.rs:101
 msgid "Cut by the crop: {}"
 msgstr ""
 
@@ -7607,8 +7608,8 @@ msgstr "Válec"
 msgid "Cyrillic Upper"
 msgstr ""
 
-#: crates/core/src/render.rs:8782
-#: crates/core/src/render.rs:9298
+#: crates/core/src/render.rs:8803
+#: crates/core/src/render.rs:9319
 msgid "DN"
 msgstr "DOLŮ"
 
@@ -8104,7 +8105,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:23552
+#: crates/core/src/commands.rs:23564
 msgid "Dependent"
 msgstr "Závislý"
 
@@ -8210,7 +8211,7 @@ msgstr "Odpojit horní část / základnu"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:23345
+#: crates/core/src/commands.rs:23357
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -8451,12 +8452,12 @@ msgstr ""
 msgid "Dimension label {} sets this end: change it in Family Types."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:6498
+#: crates/ui-egui/src/canvas.rs:6499
 msgid "Dimension text"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:6507
-#: crates/ui-egui/src/canvas.rs:6569
+#: crates/ui-egui/src/canvas.rs:6508
+#: crates/ui-egui/src/canvas.rs:6570
 msgid "Dimension {}"
 msgstr "Kóta {}"
 
@@ -8713,7 +8714,7 @@ msgstr ""
 msgid "Door Schedule"
 msgstr "Výkaz dveří"
 
-#: crates/core/src/tag_types.rs:873
+#: crates/core/src/tag_types.rs:894
 msgid "Door Tag"
 msgstr ""
 
@@ -9711,7 +9712,7 @@ msgstr ""
 msgid "Elements"
 msgstr "Prvky"
 
-#: crates/ui-egui/src/tagcheck.rs:221
+#: crates/ui-egui/src/tagcheck.rs:266
 msgid "Elements of the kinds these plans tag as you draw. Annotate > Check Tags lists them."
 msgstr ""
 
@@ -9721,7 +9722,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:2694
 #: crates/core/src/site/colours.rs:51
-#: crates/ui-egui/src/canvas.rs:7406
+#: crates/ui-egui/src/canvas.rs:7407
 #: crates/ui-egui/src/clouds.rs:516
 #: crates/ui-egui/src/coordinates.rs:576
 #: crates/ui-egui/src/coordinates.rs:793
@@ -9978,7 +9979,7 @@ msgstr ""
 msgid "Envelope and Energy"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:6663
+#: crates/ui-egui/src/canvas.rs:6664
 msgid "Equal"
 msgstr "Rovnost"
 
@@ -10046,12 +10047,12 @@ msgstr ""
 msgid "Every slope-defining edge uses the new pitch. Upright edges keep their settings."
 msgstr ""
 
-#: crates/ui-egui/src/tagcheck.rs:122
-msgid "Every tag here can be read."
-msgstr ""
-
 #: crates/ui-egui/src/tagtypes.rs:270
 msgid "Every tag is clear already"
+msgstr ""
+
+#: crates/ui-egui/src/tagcheck.rs:157
+msgid "Every tag reads and none overlap."
 msgstr ""
 
 #: crates/ui-egui/src/plants.rs:680
@@ -10334,7 +10335,7 @@ msgstr "Meze"
 msgid "Exterior"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8302
+#: crates/ui-egui/src/canvas.rs:8303
 #: crates/ui-egui/src/sketch.rs:112
 msgid "Exterior Face"
 msgstr ""
@@ -10917,6 +10918,10 @@ msgstr ""
 msgid "Find:"
 msgstr ""
 
+#: crates/ui-egui/src/tagcheck.rs:183
+msgid "Findings: {}. Plans: {}."
+msgstr ""
+
 #: crates/ui-egui/src/inquiry.rs:139
 msgid "Finds {} in the library, not elements."
 msgstr "Najde {} v knihovně, nikoli v prvcích."
@@ -11311,7 +11316,7 @@ msgstr "Půdorysy"
 msgid "Floor Schedule"
 msgstr "Výkaz podlah"
 
-#: crates/core/src/tag_types.rs:877
+#: crates/core/src/tag_types.rs:898
 msgid "Floor Tag"
 msgstr ""
 
@@ -13507,7 +13512,7 @@ msgstr ""
 msgid "Insert from File"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:7258
+#: crates/ui-egui/src/canvas.rs:7259
 #: crates/ui-egui/src/stairgrips.rs:152
 msgid "Inside the rules"
 msgstr ""
@@ -13634,7 +13639,7 @@ msgstr "Měřítko rozhraní"
 msgid "Interior"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8303
+#: crates/ui-egui/src/canvas.rs:8304
 #: crates/ui-egui/src/sketch.rs:111
 msgid "Interior Face"
 msgstr ""
@@ -13954,7 +13959,7 @@ msgstr "Spojit do křivky"
 msgid "Join into Polyline (PJ): the lines selected, meeting end to end, become one polyline"
 msgstr "Spojit do křivky (PJ): vybrané čáry navazující na sebe koncovými body se spojí do jedné křivky"
 
-#: crates/ui-egui/src/canvas.rs:4558
+#: crates/ui-egui/src/canvas.rs:4559
 msgid "Joined: {} cuts {}."
 msgstr ""
 
@@ -14398,7 +14403,7 @@ msgstr ""
 msgid "Leader Type:"
 msgstr ""
 
-#: crates/ui-egui/src/tagcheck.rs:77
+#: crates/ui-egui/src/tagcheck.rs:102
 msgid "Leader ends off what it names: {}"
 msgstr ""
 
@@ -15285,7 +15290,7 @@ msgstr ""
 msgid "Lock Tread Depth: keep every tread the same depth. Turn it off to let each flight stretch or squeeze its treads, within the rules, so it ends exactly where you click."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:6849
+#: crates/ui-egui/src/canvas.rs:6850
 msgid "Lock alignment"
 msgstr "Zamknout zarovnání"
 
@@ -15293,11 +15298,11 @@ msgstr "Zamknout zarovnání"
 msgid "Lock locks a line picked with no Offset, in a plan or an elevation"
 msgstr "Zamknout zamyká čáru vybranou bez Odsazení, v půdorysu nebo pohledu"
 
-#: crates/ui-egui/src/canvas.rs:6462
+#: crates/ui-egui/src/canvas.rs:6463
 msgid "Lock segment {}"
 msgstr "Zamknout segment {}"
 
-#: crates/ui-egui/src/canvas.rs:6475
+#: crates/ui-egui/src/canvas.rs:6476
 msgid "Lock segment {} at its length, so what it measures to moves together"
 msgstr ""
 
@@ -15309,7 +15314,7 @@ msgstr "Zamknout: každá vybraná čára se zamkne k prvku, ze kterého byla vy
 msgid "Lock: the dimensions this parameter labels keep its value when planes are dragged"
 msgstr "Zamknout: kóty s popiskem tohoto parametru si při tažení rovin zachovají jeho hodnotu"
 
-#: crates/ui-egui/src/canvas.rs:6828
+#: crates/ui-egui/src/canvas.rs:6829
 msgid "Locked segment {}"
 msgstr "Zamknutý segment {}"
 
@@ -15451,7 +15456,7 @@ msgstr ""
 msgid "Make Checked Type"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:6923
+#: crates/ui-egui/src/canvas.rs:6924
 msgid "Make Dimension Permanent"
 msgstr ""
 
@@ -16340,7 +16345,7 @@ msgstr ""
 msgid "Modify Returns"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:4247
+#: crates/ui-egui/src/canvas.rs:4248
 msgid "Modify Returns and Add/Remove Walls work in a 3D view."
 msgstr ""
 
@@ -16819,7 +16824,7 @@ msgstr ""
 msgid "N/S"
 msgstr ""
 
-#: crates/core/src/render.rs:6422
+#: crates/core/src/render.rs:6443
 msgid "NOT ENCLOSED"
 msgstr "NEUZAVŘENÝ OBVOD"
 
@@ -17199,7 +17204,7 @@ msgstr "Nový vzor z čar"
 msgid "New pitch: {}°"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:7318
+#: crates/ui-egui/src/canvas.rs:7319
 msgid "New point: {}"
 msgstr ""
 
@@ -17328,7 +17333,7 @@ msgstr ""
 msgid "No host on this network has that code: type the host's address too"
 msgstr "Žádný hostitel v této síti nemá tento kód: zadejte i adresu hostitele"
 
-#: crates/ui-egui/src/tagdrawn.rs:128
+#: crates/ui-egui/src/tagdrawn.rs:152
 msgid "No kind has a tag type yet. Make one with Edit Type on a tag."
 msgstr ""
 
@@ -17373,7 +17378,7 @@ msgstr ""
 msgid "No place, and no projected system of EPSG's, matches."
 msgstr ""
 
-#: crates/ui-egui/src/tagcheck.rs:120
+#: crates/ui-egui/src/tagcheck.rs:155
 msgid "No plan is on a sheet. Open a plan to check its tags."
 msgstr ""
 
@@ -17449,15 +17454,15 @@ msgstr ""
 msgid "No surface: its {} points come in as one, triangulated."
 msgstr ""
 
-#: crates/ui-egui/src/tagcheck.rs:64
+#: crates/ui-egui/src/tagcheck.rs:89
 msgid "No tag here: {} (tagged in {})"
 msgstr ""
 
-#: crates/ui-egui/src/tagcheck.rs:78
+#: crates/ui-egui/src/tagcheck.rs:104
 msgid "No tag, others here have one: {}"
 msgstr ""
 
-#: crates/ui-egui/src/tagcheck.rs:61
+#: crates/ui-egui/src/tagcheck.rs:86
 msgid "No tag: {}"
 msgstr ""
 
@@ -17588,7 +17593,7 @@ msgstr ""
 #: crates/ui-egui/src/standards.rs:733
 #: crates/ui-egui/src/steel.rs:422
 #: crates/ui-egui/src/steel.rs:424
-#: crates/ui-egui/src/tagdrawn.rs:50
+#: crates/ui-egui/src/tagdrawn.rs:75
 #: crates/ui-rune/src/discipline/curtain.rs:440
 #: crates/ui-rune/src/discipline/framing_system.rs:119
 #: crates/ui-rune/src/discipline/framing_system.rs:307
@@ -18079,7 +18084,7 @@ msgstr ""
 #: crates/ui-egui/src/site/toposurface.rs:178
 #: crates/ui-egui/src/stairdisplay.rs:137
 #: crates/ui-egui/src/standards.rs:936
-#: crates/ui-egui/src/tagdrawn.rs:157
+#: crates/ui-egui/src/tagdrawn.rs:180
 #: crates/ui-egui/src/tagtypes.rs:340
 #: crates/ui-egui/src/takeoff.rs:97
 #: crates/ui-egui/src/templates.rs:782
@@ -18836,13 +18841,13 @@ msgstr ""
 msgid "Outline Offset: a number in {}"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:7259
+#: crates/ui-egui/src/canvas.rs:7260
 #: crates/ui-egui/src/properties.rs:3943
 #: crates/ui-egui/src/stairgrips.rs:153
 msgid "Outside 1 rule"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:7260
+#: crates/ui-egui/src/canvas.rs:7261
 #: crates/ui-egui/src/properties.rs:3943
 #: crates/ui-egui/src/stairgrips.rs:154
 msgid "Outside {} rules"
@@ -18861,7 +18866,7 @@ msgstr "Přesah:"
 msgid "Overhead Lines"
 msgstr "Promítnuté horní obrysy"
 
-#: crates/ui-egui/src/tagcheck.rs:71
+#: crates/ui-egui/src/tagcheck.rs:96
 msgid "Overlapping: {} and {}"
 msgstr ""
 
@@ -19528,7 +19533,7 @@ msgstr "Vybrat znovu"
 msgid "Pick Faces"
 msgstr "Vybrat plochy"
 
-#: crates/ui-egui/src/canvas.rs:4361
+#: crates/ui-egui/src/canvas.rs:4362
 msgid "Pick Faces: click a face of a mass"
 msgstr "Vybrat plochy: klikněte na plochu objemu"
 
@@ -21255,8 +21260,8 @@ msgstr ""
 msgid "Project Name"
 msgstr "Název projektu"
 
-#: crates/ui-egui/src/canvas.rs:7543
-#: crates/ui-egui/src/canvas.rs:7555
+#: crates/ui-egui/src/canvas.rs:7544
+#: crates/ui-egui/src/canvas.rs:7556
 #: crates/ui-egui/src/graphics.rs:736
 #: crates/ui-rune/src/messages.rs:295
 msgid "Project North"
@@ -21389,7 +21394,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:1007
-#: crates/core/src/commands.rs:14695
+#: crates/core/src/commands.rs:14707
 #: crates/ui-egui/src/site/toposolid.rs:111
 msgid "Property Line"
 msgstr ""
@@ -21539,7 +21544,7 @@ msgstr ""
 msgid "Query used"
 msgstr ""
 
-#: crates/core/src/render.rs:6422
+#: crates/core/src/render.rs:6443
 msgid "REDUNDANT"
 msgstr "NADBYTEČNÁ"
 
@@ -23084,7 +23089,7 @@ msgstr ""
 msgid "Roof Profile"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:879
+#: crates/core/src/tag_types.rs:900
 msgid "Roof Tag"
 msgstr ""
 
@@ -23137,7 +23142,7 @@ msgstr ""
 msgid "Roof: Fascia"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:4240
+#: crates/ui-egui/src/canvas.rs:4241
 msgid "Roof: Fascia places in a 3D view: open one and click a roof's eave."
 msgstr ""
 
@@ -23196,11 +23201,11 @@ msgstr ""
 msgid "Room Name"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:887
+#: crates/core/src/tag_types.rs:908
 msgid "Room Name and Area"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:887
+#: crates/core/src/tag_types.rs:908
 msgid "Room Name, Number and Area"
 msgstr ""
 
@@ -23230,7 +23235,7 @@ msgstr ""
 msgid "Room Separator: lines that bound rooms as walls do, to split an open space; click from point to point"
 msgstr "Oddělovač místností: čáry, které místnosti ohraničují stejně jako stěny a rozdělují otevřený prostor; klikejte od bodu k bodu"
 
-#: crates/core/src/tag_types.rs:875
+#: crates/core/src/tag_types.rs:896
 msgid "Room Tag"
 msgstr ""
 
@@ -23718,7 +23723,7 @@ msgstr ""
 msgid "Saving"
 msgstr ""
 
-#: crates/ui-egui/src/tagcheck.rs:75
+#: crates/ui-egui/src/tagcheck.rs:100
 msgid "Says nothing: {}"
 msgstr ""
 
@@ -24135,7 +24140,7 @@ msgstr "Rozteč segmentu {}"
 msgid "Segment {} Text"
 msgstr "Text segmentu {}"
 
-#: crates/ui-egui/src/canvas.rs:6473
+#: crates/ui-egui/src/canvas.rs:6474
 msgid "Segment {} is locked at its length: what it measures to moves together. Click to unlock it"
 msgstr ""
 
@@ -25046,6 +25051,10 @@ msgstr ""
 msgid "Shows an empty cell instead of 0 when a numeric field's value is zero (e.g. a parameter with no value); the sheet, PDF, on-screen table and CSV/XLSX exports all leave those cells empty."
 msgstr ""
 
+#: crates/ui-egui/src/tagcheck.rs:110
+msgid "Shows its own label, others here have a tag: {}"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:638
 #: crates/ui-rune/src/props/table.rs:368
 msgid "Side"
@@ -25429,15 +25438,15 @@ msgstr ""
 msgid "Snap Right"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8146
+#: crates/ui-egui/src/canvas.rs:8147
 msgid "Snap reference cleared"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8145
+#: crates/ui-egui/src/canvas.rs:8146
 msgid "Snap reference marked"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8147
+#: crates/ui-egui/src/canvas.rs:8148
 msgid "Snap reference moved"
 msgstr ""
 
@@ -26211,7 +26220,7 @@ msgstr ""
 msgid "Step in"
 msgstr "Odsazení"
 
-#: crates/ui-egui/src/canvas.rs:7230
+#: crates/ui-egui/src/canvas.rs:7231
 msgid "Step {} of {} - {}"
 msgstr ""
 
@@ -26377,7 +26386,7 @@ msgstr "Konstrukční sloup"
 msgid "Structural Column (CL): click where it stands"
 msgstr "Konstrukční sloup (CL): klikněte na místo umístění"
 
-#: crates/core/src/tag_types.rs:881
+#: crates/core/src/tag_types.rs:902
 msgid "Structural Column Tag"
 msgstr ""
 
@@ -26690,7 +26699,7 @@ msgstr ""
 msgid "Switch Join Order: click the form it is joined to. Esc lets the first form go."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:4559
+#: crates/ui-egui/src/canvas.rs:4560
 msgid "Switched: {} now cuts {}."
 msgstr ""
 
@@ -26903,7 +26912,7 @@ msgstr ""
 msgid "Tab: select the chain, Shift+Tab: previous"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:7270
+#: crates/ui-egui/src/canvas.rs:7271
 msgid "Tab: {} risers of {}, treads {}"
 msgstr ""
 
@@ -26924,7 +26933,7 @@ msgid "Tabs"
 msgstr ""
 
 #: crates/ui-egui/src/lang.rs:38
-#: crates/ui-egui/src/tagcheck.rs:130
+#: crates/ui-egui/src/tagcheck.rs:165
 #: crates/ui-rune/src/messages.rs:358
 msgid "Tag"
 msgstr "Popiska"
@@ -26934,7 +26943,7 @@ msgstr "Popiska"
 msgid "Tag All"
 msgstr "Popsat vše"
 
-#: crates/ui-egui/src/tagcheck.rs:139
+#: crates/ui-egui/src/tagcheck.rs:174
 msgid "Tag All {}"
 msgstr ""
 
@@ -26945,7 +26954,7 @@ msgstr ""
 #: crates/ui-egui/src/graphics.rs:129
 #: crates/ui-egui/src/graphics.rs:810
 #: crates/ui-egui/src/graphics.rs:814
-#: crates/ui-egui/src/tagdrawn.rs:118
+#: crates/ui-egui/src/tagdrawn.rs:142
 #: crates/ui-egui/src/templates.rs:731
 msgid "Tag as You Draw"
 msgstr ""
@@ -26960,7 +26969,7 @@ msgstr "Popsat podle kategorie"
 msgid "Tag by Category (TG): click an element to tag it with its type, a door's or window's mark, or the field in Label"
 msgstr "Popsat podle kategorie (TG): kliknutím na prvek jej opatříte popiskou s jeho typem, označením dveří či oken nebo polem v popisku"
 
-#: crates/ui-egui/src/tagcheck.rs:130
+#: crates/ui-egui/src/tagcheck.rs:165
 msgid "Tag it at the first clear spot"
 msgstr ""
 
@@ -26977,6 +26986,10 @@ msgstr ""
 msgid "Tagged Element"
 msgstr "Opatřený prvek popiskou"
 
+#: crates/ui-egui/src/tagcheck.rs:103
+msgid "Tagged twice: {}"
+msgstr ""
+
 #: crates/ui-egui/src/tagtypes.rs:271
 msgid "Tags moved to a clear spot: {}"
 msgstr ""
@@ -26985,19 +26998,19 @@ msgstr ""
 msgid "Tags moved to a clear spot: {}. With no clear spot near: {}"
 msgstr ""
 
-#: crates/ui-egui/src/tagdrawn.rs:70
+#: crates/ui-egui/src/tagdrawn.rs:95
 msgid "Tags placed: {}, in {} views."
 msgstr ""
 
-#: crates/ui-egui/src/tagdrawn.rs:69
+#: crates/ui-egui/src/tagdrawn.rs:94
 msgid "Tags placed: {}."
 msgstr ""
 
-#: crates/ui-egui/src/tagdrawn.rs:75
+#: crates/ui-egui/src/tagdrawn.rs:100
 msgid "Tags removed: {}."
 msgstr ""
 
-#: crates/ui-egui/src/tagdrawn.rs:76
+#: crates/ui-egui/src/tagdrawn.rs:101
 msgid "Tags removed: {}. Those you placed or changed stay: {}."
 msgstr ""
 
@@ -27144,7 +27157,7 @@ msgstr "Dočasně izolovat prvek"
 msgid "Temporary dimension"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:6391
+#: crates/ui-egui/src/canvas.rs:6392
 msgid "Temporary dimension {}"
 msgstr "Dočasná kóta {}"
 
@@ -27433,7 +27446,7 @@ msgstr ""
 msgid "That symbol is gone."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8507
+#: crates/ui-egui/src/canvas.rs:8508
 msgid "That would close a loop of joins, each cutting the next: {}. Join these two the other way round, or unjoin one of the loop first."
 msgstr ""
 
@@ -27654,19 +27667,19 @@ msgstr ""
 msgid "The colours of the view house in the corner of the 3D views."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8532
+#: crates/ui-egui/src/canvas.rs:8533
 msgid "The component cuts this wall already."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8534
+#: crates/ui-egui/src/canvas.rs:8535
 msgid "The component doesn't cut this wall: there is nothing to uncut."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8530
+#: crates/ui-egui/src/canvas.rs:8531
 msgid "The component stands on a face of this wall and cuts it already."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8528
+#: crates/ui-egui/src/canvas.rs:8529
 msgid "The component's voids don't reach the wall. Move it so they pass into the wall, then cut."
 msgstr ""
 
@@ -27954,7 +27967,7 @@ msgstr ""
 msgid "The kinds of wire, by material and insulation, and the current each size carries."
 msgstr ""
 
-#: crates/ui-egui/src/tagdrawn.rs:190
+#: crates/ui-egui/src/tagdrawn.rs:213
 msgid "The kinds this plan tags: what you draw of them has a tag, and ticking a kind tags what is there already"
 msgstr ""
 
@@ -28078,7 +28091,7 @@ msgstr ""
 msgid "The numbers each standard sets (margins, folds, pens) came with a contribution and have not been checked against the standards named."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8512
+#: crates/ui-egui/src/canvas.rs:8513
 msgid "The one to cut is joined to {} that cut it already, the most there may be. Unjoin one of them first."
 msgstr ""
 
@@ -28735,7 +28748,7 @@ msgstr ""
 msgid "The whole project: {}"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5147
+#: crates/ui-egui/src/canvas.rs:5148
 msgid "The width \"{}\" isn't a length. Type a number, such as 1200."
 msgstr ""
 
@@ -28934,15 +28947,15 @@ msgstr ""
 msgid "These tags name different kinds of element, and a tag type is for one."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8500
+#: crates/ui-egui/src/canvas.rs:8501
 msgid "These two are joined already. Switch Join Order changes which cuts which."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8502
+#: crates/ui-egui/src/canvas.rs:8503
 msgid "These two aren't joined."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8498
+#: crates/ui-egui/src/canvas.rs:8499
 msgid "These two don't meet. Move one so they overlap or share a face, then join them."
 msgstr ""
 
@@ -29627,7 +29640,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr ""
 
 #: crates/core/src/commands.rs:1057
-#: crates/core/src/commands.rs:14778
+#: crates/core/src/commands.rs:14790
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -29849,8 +29862,8 @@ msgstr ""
 msgid "Trip"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:7544
-#: crates/ui-egui/src/canvas.rs:7556
+#: crates/ui-egui/src/canvas.rs:7545
+#: crates/ui-egui/src/canvas.rs:7557
 #: crates/ui-egui/src/graphics.rs:737
 #: crates/ui-rune/src/messages.rs:377
 msgid "True North"
@@ -29896,7 +29909,7 @@ msgstr "Vypnout přepsání přichycení"
 msgid "Turn the underlay about a point picked in the view"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:6355
+#: crates/ui-egui/src/canvas.rs:6356
 msgid "Turn the wall about its {}: {}"
 msgstr "Otočit stěnu kolem jejího {}: {}"
 
@@ -30160,8 +30173,8 @@ msgstr ""
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:8782
-#: crates/core/src/render.rs:9298
+#: crates/core/src/render.rs:8803
+#: crates/core/src/render.rs:9319
 msgid "UP"
 msgstr "NAHORU"
 
@@ -30399,7 +30412,7 @@ msgstr ""
 msgid "Unjoin Geometry: click the form it is joined to. Esc lets the first form go."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:4560
+#: crates/ui-egui/src/canvas.rs:4561
 msgid "Unjoined: {} and {}."
 msgstr ""
 
@@ -30454,11 +30467,11 @@ msgstr ""
 msgid "Unlock"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:6806
+#: crates/ui-egui/src/canvas.rs:6807
 msgid "Unlock alignment"
 msgstr "Odemknout zarovnání"
 
-#: crates/core/src/commands.rs:23925
+#: crates/core/src/commands.rs:23937
 msgid "Unnamed"
 msgstr "Nepojmenovaný"
 
@@ -30925,7 +30938,7 @@ msgstr "Šablony pohledů (VT): pojmenované nastavení pohledu, které mohou p�
 
 #: crates/ui-egui/src/background_grid.rs:95
 #: crates/ui-egui/src/stairdisplay.rs:87
-#: crates/ui-egui/src/tagdrawn.rs:115
+#: crates/ui-egui/src/tagdrawn.rs:139
 msgid "View template {}"
 msgstr "Šablona pohledu {}"
 
@@ -31312,7 +31325,7 @@ msgstr ""
 msgid "Wall Sweeps ({})"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:876
+#: crates/core/src/tag_types.rs:897
 msgid "Wall Tag"
 msgstr ""
 
@@ -31346,7 +31359,7 @@ msgstr ""
 msgid "Wall: Sweep"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:4233
+#: crates/ui-egui/src/canvas.rs:4234
 msgid "Wall: Sweep places in a 3D view, a section or an elevation: open one and click a wall."
 msgstr ""
 
@@ -31578,7 +31591,7 @@ msgstr ""
 msgid "What would be left are points alone, which face no way to measure along."
 msgstr ""
 
-#: crates/ui-egui/src/tagdrawn.rs:125
+#: crates/ui-egui/src/tagdrawn.rs:149
 msgid "What you draw of these kinds has a tag. Ticking one tags what is there already."
 msgstr ""
 
@@ -31839,7 +31852,7 @@ msgstr ""
 msgid "Window Schedule"
 msgstr "Výkaz oken"
 
-#: crates/core/src/tag_types.rs:874
+#: crates/core/src/tag_types.rs:895
 msgid "Window Tag"
 msgstr ""
 
@@ -31908,7 +31921,7 @@ msgstr "Drátový model"
 msgid "Wires"
 msgstr "Vodiče"
 
-#: crates/ui-egui/src/tagcheck.rs:220
+#: crates/ui-egui/src/tagcheck.rs:265
 msgid "Without a tag in any of these plans: {}"
 msgstr ""
 
@@ -32229,7 +32242,7 @@ msgstr ""
 msgid "Zoom"
 msgstr "Zoom"
 
-#: crates/ui-egui/src/canvas.rs:3745
+#: crates/ui-egui/src/canvas.rs:3746
 #: crates/ui-rune/src/ui/topbar.rs:99
 msgid "Zoom In"
 msgstr "Přiblížit"
@@ -32243,7 +32256,7 @@ msgstr ""
 msgid "Zoom In Region: drag a rectangle over the view to fit it. Esc cancels."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:3748
+#: crates/ui-egui/src/canvas.rs:3749
 #: crates/ui-rune/src/ui/topbar.rs:100
 msgid "Zoom Out"
 msgstr "Oddálit"
@@ -32263,7 +32276,7 @@ msgstr ""
 #: crates/core/src/shortcuts.rs:28
 #: crates/core/src/shortcuts.rs:29
 #: crates/core/src/shortcuts.rs:30
-#: crates/ui-egui/src/canvas.rs:3742
+#: crates/ui-egui/src/canvas.rs:3743
 #: crates/ui-egui/src/editor/document.rs:2040
 #: crates/ui-egui/src/orbit.rs:4137
 #: crates/ui-egui/src/view_house.rs:1010
@@ -32298,13 +32311,13 @@ msgstr "`{}` není platná výška"
 
 #: crates/ui-egui/src/camera.rs:168
 #: crates/ui-egui/src/camera.rs:185
-#: crates/ui-egui/src/canvas.rs:5904
-#: crates/ui-egui/src/canvas.rs:6514
-#: crates/ui-egui/src/canvas.rs:6573
-#: crates/ui-egui/src/canvas.rs:6954
-#: crates/ui-egui/src/canvas.rs:6971
-#: crates/ui-egui/src/canvas.rs:7088
-#: crates/ui-egui/src/canvas.rs:7110
+#: crates/ui-egui/src/canvas.rs:5905
+#: crates/ui-egui/src/canvas.rs:6515
+#: crates/ui-egui/src/canvas.rs:6574
+#: crates/ui-egui/src/canvas.rs:6955
+#: crates/ui-egui/src/canvas.rs:6972
+#: crates/ui-egui/src/canvas.rs:7089
+#: crates/ui-egui/src/canvas.rs:7111
 #: crates/ui-egui/src/curtain.rs:171
 #: crates/ui-egui/src/curtain.rs:185
 #: crates/ui-egui/src/draw.rs:307
@@ -32432,8 +32445,8 @@ msgid "`{}` is not a {}"
 msgstr ""
 
 #: crates/ui-egui/src/camera.rs:139
-#: crates/ui-egui/src/canvas.rs:5908
-#: crates/ui-egui/src/canvas.rs:6382
+#: crates/ui-egui/src/canvas.rs:5909
+#: crates/ui-egui/src/canvas.rs:6383
 #: crates/ui-egui/src/curtain.rs:187
 #: crates/ui-egui/src/properties.rs:1131
 #: crates/ui-egui/src/properties.rs:1195
@@ -32538,7 +32551,7 @@ msgstr "rodina musí mít typ"
 msgid "a field, such as Type or Height"
 msgstr "pole, například Typ nebo Výška"
 
-#: crates/ui-egui/src/canvas.rs:4219
+#: crates/ui-egui/src/canvas.rs:4220
 msgid "a horizontal grid is placed in a section, an elevation or the 3D view"
 msgstr ""
 
@@ -32576,7 +32589,7 @@ msgstr "bod tvoří tři délky, `x, y, z`"
 msgid "a scale such as 50"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:4210
+#: crates/ui-egui/src/canvas.rs:4211
 msgid "a segment is picked in a section, an elevation or the 3D view"
 msgstr ""
 
@@ -32706,11 +32719,11 @@ msgstr "kružnice"
 msgid "click a level line"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:4715
+#: crates/ui-egui/src/canvas.rs:4716
 msgid "click a level line in a section or an elevation"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5100
+#: crates/ui-egui/src/canvas.rs:5101
 msgid "click its line's end"
 msgstr "klikněte na konec její čáry"
 
@@ -32730,20 +32743,20 @@ msgstr "klikněte na horní líc podlahy"
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5319
+#: crates/ui-egui/src/canvas.rs:5320
 msgid "click the middle of its foot"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5244
-#: crates/ui-egui/src/canvas.rs:5339
+#: crates/ui-egui/src/canvas.rs:5245
+#: crates/ui-egui/src/canvas.rs:5340
 msgid "click where its first stretch ends"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5124
+#: crates/ui-egui/src/canvas.rs:5125
 msgid "click where its run ends"
 msgstr "klikněte na místo, kde končí její rameno"
 
-#: crates/ui-egui/src/canvas.rs:5300
+#: crates/ui-egui/src/canvas.rs:5301
 msgid "click where the ramp starts"
 msgstr ""
 
@@ -32816,7 +32829,7 @@ msgstr "nekončí na"
 msgid "does not equal"
 msgstr "nerovná se"
 
-#: crates/ui-egui/src/canvas.rs:4961
+#: crates/ui-egui/src/canvas.rs:4962
 msgid "dormer: the width `{}`, the height `{}` and the slope `{}` must be numbers"
 msgstr "vikýř: šířka `{}`, výška `{}` a sklon `{}` musí být čísla"
 
@@ -32999,7 +33012,7 @@ msgstr ""
 msgid "location"
 msgstr "umístění"
 
-#: crates/ui-egui/src/canvas.rs:5612
+#: crates/ui-egui/src/canvas.rs:5613
 msgid "mass: {}"
 msgstr "objem: {}"
 
@@ -33103,12 +33116,12 @@ msgstr ""
 msgid "not read: {}"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:4584
-#: crates/ui-egui/src/canvas.rs:5727
+#: crates/ui-egui/src/canvas.rs:4585
+#: crates/ui-egui/src/canvas.rs:5728
 msgid "offset: `{}` is not a distance"
 msgstr "odsazení: `{}` není platná vzdálenost"
 
-#: crates/ui-egui/src/canvas.rs:5723
+#: crates/ui-egui/src/canvas.rs:5724
 msgid "offset: it offsets straight walls"
 msgstr "odsazení: odsadí přímé stěny"
 
@@ -33178,19 +33191,19 @@ msgstr ""
 msgid "publishing set"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5294
+#: crates/ui-egui/src/canvas.rs:5295
 msgid "ramp: `{}` is not a slope from 1 to 50%"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5295
+#: crates/ui-egui/src/canvas.rs:5296
 msgid "ramp: `{}` is not a width"
 msgstr "rampa: `{}` není platná šířka"
 
-#: crates/ui-egui/src/canvas.rs:5322
+#: crates/ui-egui/src/canvas.rs:5323
 msgid "ramp: its centre is {} from its middle line at least, half its width"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5296
+#: crates/ui-egui/src/canvas.rs:5297
 msgid "ramp: {}"
 msgstr "rampa: {}"
 
@@ -33206,7 +33219,7 @@ msgstr ""
 msgid "requirement"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5101
+#: crates/ui-egui/src/canvas.rs:5102
 msgid "roof: `{}` is not a slope"
 msgstr "střecha: `{}` není platný sklon"
 
@@ -33325,7 +33338,7 @@ msgstr ""
 msgid "shaft: {}"
 msgstr "šachta: {}"
 
-#: crates/ui-egui/src/canvas.rs:5046
+#: crates/ui-egui/src/canvas.rs:5047
 msgid "slope arrow: `{}` is not a slope"
 msgstr "šipka sklonu: `{}` není platný sklon"
 
@@ -33345,11 +33358,11 @@ msgstr "jihozápad"
 msgid "spline"
 msgstr "křivka spline"
 
-#: crates/ui-egui/src/canvas.rs:5203
+#: crates/ui-egui/src/canvas.rs:5204
 msgid "stair: its centre is {} from its middle line at least, half its width"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5152
+#: crates/ui-egui/src/canvas.rs:5153
 msgid "stair: {}"
 msgstr ""
 
@@ -33363,7 +33376,7 @@ msgstr "začátek"
 msgid "symbol {}"
 msgstr ""
 
-#: crates/ui-egui/src/tagcheck.rs:45
+#: crates/ui-egui/src/tagcheck.rs:70
 msgid "tag “{}” ({})"
 msgstr ""
 
@@ -33411,7 +33424,7 @@ msgstr ""
 msgid "the next free name"
 msgstr "další volný název"
 
-#: crates/ui-egui/src/canvas.rs:7085
+#: crates/ui-egui/src/canvas.rs:7086
 #: crates/ui-rune/src/tempdim.rs:142
 msgid "the opening has to stay on its wall"
 msgstr "otvor musí zůstat na své stěně"
@@ -33559,7 +33572,7 @@ msgstr "napětí"
 msgid "voltages"
 msgstr "napětí"
 
-#: crates/ui-egui/src/canvas.rs:6046
+#: crates/ui-egui/src/canvas.rs:6047
 msgid "wall: {}"
 msgstr "stěna: {}"
 
@@ -33666,7 +33679,7 @@ msgstr ""
 msgid "{} (primary)"
 msgstr "{} (hlavní)"
 
-#: crates/ui-egui/src/tagdrawn.rs:137
+#: crates/ui-egui/src/tagdrawn.rs:51
 msgid "{} ({} without a tag)"
 msgstr ""
 
@@ -33974,7 +33987,7 @@ msgstr ""
 msgid "{} h ago"
 msgstr "Před {} h"
 
-#: crates/ui-egui/src/canvas.rs:8526
+#: crates/ui-egui/src/canvas.rs:8527
 msgid "{} has no void that cuts a host. Give it one in the Family Editor (a void that cuts the host, or both), then cut."
 msgstr ""
 
@@ -34009,7 +34022,7 @@ msgstr "{} nyní hostuje relaci: ostatní se tam přesunuli"
 msgid "{} in · {} out · {} total"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8490
+#: crates/ui-egui/src/canvas.rs:8491
 msgid "{} is a curtain wall: its panels and mullions can't be joined or cut."
 msgstr ""
 
@@ -34148,7 +34161,7 @@ msgstr "Prvek {} není rovnoběžný s tímto pohledem. Otevřete pohled, který
 msgid "{} isn't scaled: Scale takes reference planes and reference lines; a form is sized by its dimensions and parameters."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8524
+#: crates/ui-egui/src/canvas.rs:8525
 msgid "{} isn't set to Cut with Voids When Loaded. Turn it on in the family's Family Category and Parameters, then cut."
 msgstr ""
 
@@ -34276,16 +34289,16 @@ msgstr ""
 msgid "{} of {} pages ({} × {})"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:7233
+#: crates/ui-egui/src/canvas.rs:7234
 #: crates/ui-egui/src/stairgrips.rs:140
 msgid "{} of {} risers"
 msgstr "{} z {} stupňů"
 
-#: crates/ui-egui/src/canvas.rs:7245
+#: crates/ui-egui/src/canvas.rs:7246
 msgid "{} of {} up, at {}"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8307
+#: crates/ui-egui/src/canvas.rs:8308
 #: crates/ui-egui/src/orbit.rs:3552
 msgid "{} of {} {}"
 msgstr "{}: {} {}"
@@ -34426,7 +34439,7 @@ msgstr "Vybráno: {}."
 msgid "{} solids, {} triangles"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8489
+#: crates/ui-egui/src/canvas.rs:8490
 msgid "{} stands in a curtain wall's panel: it can't be joined or cut."
 msgstr ""
 
@@ -46070,4 +46083,7 @@ msgstr "Horní"
 #~ msgstr "Popsat všechny dveře a okna v tomto pohledu, které nemají popisku"
 #: crates/ui-egui/src/tagtypes.rs:124
 #~ msgid "Line in"
+#~ msgstr ""
+#: crates/ui-egui/src/tagcheck.rs:122
+#~ msgid "Every tag here can be read."
 #~ msgstr ""
