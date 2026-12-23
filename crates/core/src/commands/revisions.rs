@@ -36,10 +36,7 @@ pub(super) fn of_new_cloud(c: &str, s: &mut Session, p: &Value) -> Result<Option
         if let Some(g) = s.model.open_revision() {
             return Ok(Some(RevisionRef::Of(g)));
         }
-        let r = s.model.next_revision();
-        let g = r.guid;
-        s.model_mut().revisions.push(r);
-        return Ok(Some(RevisionRef::Of(g)));
+        return Ok(Some(RevisionRef::Of(s.model_mut().start_revision())));
     };
     let Some(g) = s.model.revision_named(&named) else {
         return Ok(Some(RevisionRef::Named(named)));
@@ -54,7 +51,14 @@ pub(super) fn of_new_cloud(c: &str, s: &mut Session, p: &Value) -> Result<Option
 fn row(m: &Model, g: Guid, numbers: &[String]) -> Value {
     let Some((i, r)) = m.revision(g) else { return Value::Null };
     let clouds = m.clouds_drawn().filter(|(_, l)| l.revision == Some(RevisionRef::Of(g))).count();
-    let sheets: Vec<Id> = m.sheets_of_revision(g).into_iter().filter_map(|s| m.elements.id(s)).collect();
+    let on = |s: Guid| {
+        let why = m.why_on_sheet(g, s);
+        let by = [("cloud", why.cloud), ("added", why.ticked), ("issued", why.issued)];
+        let by: Vec<&str> = by.into_iter().filter(|(_, on)| *on).map(|(n, _)| n).collect();
+        Some(json!({"id": m.elements.id(s)?, "number": m.sheet(s)?.number, "by": by}))
+    };
+    let mut sheets: Vec<Value> = m.sheets_of_revision(g).into_iter().filter_map(on).collect();
+    sheets.sort_by(|a, b| a["number"].as_str().cmp(&b["number"].as_str()));
     let show = Show::ALL.iter().find(|(_, s)| *s == r.show).map_or("", |(n, _)| n);
     json!({
         "sequence": i + 1, "id": r.id, "guid": r.guid, "number": numbers.get(i), "typed": r.number.is_some(),
@@ -168,7 +172,19 @@ pub(super) fn revision(s: &mut Session, p: &Value) -> R {
     }
     // Its id is given now, for the row to say.
     m.sync_library();
-    Ok(row(m, g, &m.revision_numbers()))
+    let numbers = m.revision_numbers();
+    let mut out = row(m, g, &numbers);
+    // Two of one number can't be told apart on a sheet. Typed, it is refused; counted into one typed before, it is said.
+    if let Some((i, r)) = m.revision(g)
+        && let Some(number) = numbers.get(i).filter(|n| !n.is_empty())
+        && let Some((_, o)) = numbers.iter().zip(&m.revisions).find(|(n, o)| *n == number && o.guid != g)
+    {
+        if r.number.is_some() && p.get("number").is_some() {
+            return Err(bad(c, format!("revision {} is `{number}` already: give this one another number, or null to count it", o.id)));
+        }
+        out["note"] = json!(format!("revision {} is `{number}` too: type another number for one of them", o.id));
+    }
+    Ok(out)
 }
 
 pub(super) fn revision_move(s: &mut Session, p: &Value) -> R {

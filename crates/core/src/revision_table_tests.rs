@@ -136,6 +136,10 @@ fn a_title_blocks_table_lists_its_sheets_revisions_and_grows_from_its_corner() {
     let (words, b) = drawn(&s, "A2");
     assert_eq!(b, [P2(100.0, 182.0), P2(160.0, 200.0)]);
     assert_eq!((high(&words, "REV"), high(&words, "b"), high(&words, "d")), (197.0, 191.0, 185.0));
+    let notes =
+        |s: &Session, sheet: &str| crate::sheet::draw(&s.model, s.model.sheet_numbered(sheet).expect("a sheet")).expect("drawn").notes;
+    assert!(notes(&s, "A2").iter().any(|n| n.contains("latest 2 of its 3")), "{:?}", notes(&s, "A2"));
+    assert_eq!(notes(&s, "A1"), Vec::<String>::new());
     // Ruled for its most rows, whatever there is.
     office(&mut s, json!({"rows": 6, "blank": true, "headings": false}));
     assert_eq!(drawn(&s, "A1").1, [P2(320.0, 20.0), P2(380.0, 56.0)]);

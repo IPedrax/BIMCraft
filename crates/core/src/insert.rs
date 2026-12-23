@@ -182,7 +182,7 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
             crate::parameters::rename_values(&mut e, &format!("\u{1}{i}"), new);
         }
         if let Element::DetailLine(l) = &mut e {
-            crate::revisions::bring(to, from, l);
+            out.library.extend(crate::revisions::bring(to, from, l).map(|r| format!("revision: {r}")));
         }
         let mut left = phasing_here(to, &mut e);
         left.extend(values_here(to, from, id, &mut e));

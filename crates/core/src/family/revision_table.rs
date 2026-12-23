@@ -329,3 +329,18 @@ pub(super) fn tell(m: &Model, sheet: crate::ids::Guid, f: &Family, values: &mut 
     let rows: Vec<Row> = m.revisions_on(sheet).into_iter().filter_map(row).collect();
     values.insert(ROWS.to_string(), Val::Text(serde_json::to_string(&rows).unwrap_or_default()));
 }
+
+/// What to say of sheet `sheet` whose title block's table has fewer rows than the sheet has revisions, and so leaves out the
+/// first of them.
+pub(crate) fn left_out(m: &Model, sheet: crate::ids::Guid) -> Option<String> {
+    let (_, a) = m.title_block_on(sheet)?;
+    let rows = m.families.get(&a.family)?.symbols.iter().filter_map(|s| s.revisions.as_ref()).map(|t| t.rows as usize).min()?;
+    let on = m.revisions_on(sheet).len();
+    let number = &m.sheet(sheet)?.number;
+    (on > rows).then(|| {
+        format!(
+            "sheet {number}'s title block shows the latest {rows} of its {on} revisions: give the table more rows in family `{}`",
+            a.family
+        )
+    })
+}
