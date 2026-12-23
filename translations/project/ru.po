@@ -30,7 +30,7 @@ msgstr "Утвердил"
 msgid "Area"
 msgstr "Площадь"
 
-#: crates/core/src/commands/areas.rs:636
+#: crates/core/src/commands/areas.rs:655
 msgid "Area Plan"
 msgstr "План площадей"
 
@@ -38,7 +38,7 @@ msgstr "План площадей"
 msgid "Area Set"
 msgstr "Набор площадей"
 
-#: crates/core/src/commands/areas.rs:677
+#: crates/core/src/commands/areas.rs:696
 msgid "Area Summary"
 msgstr "Сводка площадей"
 

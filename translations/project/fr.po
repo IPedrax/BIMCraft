@@ -30,7 +30,7 @@ msgstr ""
 msgid "Area"
 msgstr "Surface"
 
-#: crates/core/src/commands/areas.rs:636
+#: crates/core/src/commands/areas.rs:655
 msgid "Area Plan"
 msgstr "Plan de surface"
 
@@ -38,7 +38,7 @@ msgstr "Plan de surface"
 msgid "Area Set"
 msgstr "Jeu de surfaces"
 
-#: crates/core/src/commands/areas.rs:677
+#: crates/core/src/commands/areas.rs:696
 msgid "Area Summary"
 msgstr "Récapitulatif des surfaces"
 

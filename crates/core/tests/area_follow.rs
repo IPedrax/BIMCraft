@@ -496,4 +496,44 @@ mod tests {
         let told = run(&mut s, "move", json!({"ids": [east], "by": [6_000, 0]}));
         assert_eq!(told["areas_lost"], json!([porch]), "{told}");
     }
+
+    #[test]
+    fn a_wall_that_passes_an_areas_point_leaves_the_area_its_own_loop() {
+        let mut s = Session::new();
+        let [_, _, _, east] = house(&mut s);
+        let across = wall(&mut s, [4_000.0, 0.0], [4_000.0, 8_000.0]);
+        run(&mut s, "area_line", json!({"walls": "exterior"}));
+        run(&mut s, "area_line", json!({"walls": [across]}));
+        run(&mut s, "area_line", json!({"points": [[10_040.5, 2_000], [13_000, 2_000], [13_000, 6_000], [10_040.5, 6_000]]}));
+        for (x, name, of) in [(3_000, "WEST", "Livable"), (9_700, "EAST", "Livable"), (10_500, "PORCH", "Porch")] {
+            run(&mut s, "area", json!({"point": [x, 4_000], "name": name, "type": of}));
+        }
+        let all = |s: &Session| -> Vec<f64> { sums(s).0.into_iter().map(|(_, a)| a as f64 / 100.0).collect() };
+        let was = all(&s);
+        // The partition past WEST's point, and back past EAST's.
+        for (by, west) in [(-2_000.0, -16.162), (7_900.0, 47.68), (-5_900.0, 0.0)] {
+            let told = run(&mut s, "move", json!({"ids": [across], "by": [by, 0]}));
+            assert!(told.get("warnings").is_none_or(|w| w == &json!([])), "{by}: {told}");
+            let now = all(&s);
+            assert!((now[0] - was[0] - west).abs() < 0.03 && (now[1] - was[1] + west).abs() < 0.03, "{by}: {was:?} then {now:?}");
+        }
+        assert_eq!(all(&s), was);
+        // An outside wall in past EAST's point, then out until the porch is a strip.
+        for (by, east_by, porch_by) in [(-1_000.0, -8.081, 4.0), (3_400.0, 19.394, -9.6)] {
+            let told = run(&mut s, "move", json!({"ids": [east], "by": [by, 0]}));
+            assert!(told.get("warnings").is_none_or(|w| w == &json!([])), "{by}: {told}");
+            let now = all(&s);
+            assert!((now[1] - was[1] - east_by).abs() < 0.03 && (now[2] - was[2] - porch_by).abs() < 0.03, "{by}: {was:?} then {now:?}");
+        }
+    }
+
+    #[test]
+    fn a_new_area_clicked_close_to_a_line_has_its_label_clear_of_it() {
+        let mut s = Session::new();
+        house(&mut s);
+        run(&mut s, "area_line", json!({"walls": "exterior"}));
+        let id = ids(&json!([run(&mut s, "area", json!({"point": [100, 4_000], "name": "MAIN LEVEL", "type": "Livable"}))["id"]]))[0];
+        let Some(Element::Area(a)) = s.model.elements.get(id) else { panic!() };
+        assert_eq!((a.point, a.label), (P2(100.0, 4_000.0), Some(P2(5_000.0, 4_000.0))));
+    }
 }
