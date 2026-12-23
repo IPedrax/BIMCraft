@@ -157,7 +157,7 @@ impl BimApp {
             };
             let said = [Some(said).filter(|s| !s.is_empty()), overlap].into_iter().flatten().collect::<Vec<_>>().join("; ");
             p.text(q + vec2(14.0, -22.0), Align2::LEFT_BOTTOM, what, FontId::proportional(12.5), pal().text);
-            p.text(q + vec2(14.0, -8.0), Align2::LEFT_BOTTOM, said, FontId::proportional(11.5), color);
+            crate::codes::say_at(&p, q + vec2(14.0, -8.0), Align2::LEFT_BOTTOM, said, color);
         }
         for (grip, q) in stairs::grips(m, &shown) {
             let fill = if held == Some(grip) { pal().accent } else { egui::Color32::WHITE };

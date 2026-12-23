@@ -149,9 +149,17 @@ fn advice(category: &str, rule: &str) -> Option<&'static str> {
     })
 }
 
+/// What is said of a stair at the cursor, on the canvas's own colour: read over the stair's lines, which it stands on.
+pub(crate) fn say_at(p: &egui::Painter, at: egui::Pos2, align: egui::Align2, said: String, color: Color32) {
+    let galley = p.layout_no_wrap(said, egui::FontId::proportional(11.5), color);
+    let r = align.anchor_size(at, galley.size());
+    p.rect_filled(r.expand2(egui::vec2(3.0, 1.0)), 2.0, crate::style::canvas_pal().surface);
+    p.galley(r.min, galley, color);
+}
+
 /// What is said of a stair two of whose flights are `by` across each other.
 pub(crate) fn overlap_label(m: &Model, by: f64) -> String {
-    tf("Flights overlap by {}", &[&m.with_unit(by)])
+    tf("Flights overlap by {}", &[&bimcraft_core::stairs::overlap_said(m, by)])
 }
 
 /// What a rule is called, in the interface's language: a stair's by its name, another's as the window lists it, else its

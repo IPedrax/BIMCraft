@@ -385,6 +385,17 @@ fn flights_in_each_other_s_way_are_warned_of_and_one_clear_over_another_is_not()
     let e = of_id(&mut s, &made["id"]);
     assert!(near(e["flights_overlap"].as_f64().unwrap(), 101.6), "{e}");
     assert_eq!(e["warnings"].as_array().unwrap().len(), 1);
+    // A small one is said as it is where the project shows whole inches or two places, not as nothing.
+    let small = run(&mut s, "stair", u(1124.0));
+    for (set, said) in [
+        (json!({"length": "ft-in", "decimals": 0}), "overlap by 0'-0 1/4\""),
+        (json!({"length": "m", "decimals": 2}), "overlap by 0.006 m"),
+        (json!({"length": "mm", "decimals": 0}), "overlap by 6 mm"),
+    ] {
+        run(&mut s, "units", set);
+        let e = of_id(&mut s, &small["id"]);
+        assert!(e["warnings"][0].as_str().unwrap().contains(said), "{said}: {e}");
+    }
     // Made narrower, it is said no more.
     run(&mut s, "modify", json!({"id": made["id"], "width": 1000}));
     let e = of_id(&mut s, &made["id"]);
