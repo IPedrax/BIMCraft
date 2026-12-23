@@ -238,6 +238,12 @@ fn volume(tris: &[[P3; 3]]) -> f64 {
 /// How far out from the eave's line wall `w`'s outer face stands behind outlet `o`, if it is a straight wall along the eave
 /// that runs behind it, out to its mitred corners.
 fn face_behind(m: &Model, id: Id, o: &Outlet) -> Option<f64> {
+    face_beside(m, id, o, 0.0).and_then(|(face, aside)| (aside.dist(P2(0.0, 0.0)) <= TOL).then_some(face))
+}
+
+/// As [`face_behind`], of a wall that may end short of `o`: with it, how far to move along the eave to stand before the wall,
+/// `clear` of its end. (0, 0) where the wall runs behind `o` already.
+fn face_beside(m: &Model, id: Id, o: &Outlet, clear: f64) -> Option<(f64, P2)> {
     let Some(Element::Wall(w)) = m.elements.get(id) else { return None };
     if w.arc != 0.0 || w.panel_of.is_some() {
         return None;
@@ -250,27 +256,54 @@ fn face_behind(m: &Model, id: Id, o: &Outlet) -> Option<f64> {
     let along = |p: P2| (p - w.start).dot(d);
     let s = along(o.at);
     let (from, to) = walls::outline(m, id).into_iter().map(along).fold((f64::MAX, f64::MIN), |(a, b), t| (a.min(t), b.max(t)));
-    if s < from - TOL || s > to + TOL {
-        return None;
-    }
+    let aside = if s < from - TOL || s > to + TOL {
+        let clear = clear.min((to - from) / 2.0);
+        d * (s.clamp(from + clear, to - clear) - s)
+    } else {
+        P2(0.0, 0.0)
+    };
     let (a, b) = walls::faces(m, w);
     let face = [a, b].map(|off| (axis.at(s, off) - o.at).dot(n)).into_iter().fold(f64::MIN, f64::max);
-    (face <= o.out && face >= o.out - REACH).then_some(face)
+    (face <= o.out && face >= o.out - REACH).then_some((face, aside))
+}
+
+/// The walls near behind `o` that stand between it and height `foot`.
+fn walls_between(m: &Model, o: &Outlet, foot: f64) -> Vec<Id> {
+    let far = o.at + o.outward() * (o.out - REACH);
+    let near = o.at + o.outward() * o.out;
+    let span = [far.0.min(near.0), far.1.min(near.1), far.0.max(near.0), far.1.max(near.1)];
+    let mut found: Vec<Id> = m.lookup().walls_near(span, REACH).into_iter().collect();
+    found.retain(|id| {
+        let Some(Element::Wall(w)) = m.elements.get(*id) else { return false };
+        let (lo, hi) = walls::heights(m, w);
+        hi > foot + TOL && lo < o.bottom - TOL
+    });
+    found
+}
+
+/// Where along the eave a downspout `width` wide asked for at `o`, past the end of every wall, stands before the nearest: no
+/// farther aside than that wall is behind the gutter, which is a corner's overhang. None where a wall is behind it already,
+/// or none is so near.
+fn onto_wall(m: &Model, o: &Outlet, foot: f64, width: f64) -> Option<P2> {
+    let mut best: Option<(f64, P2)> = None;
+    for id in walls_between(m, o, foot) {
+        let Some((face, aside)) = face_beside(m, id, o, width / 2.0) else { continue };
+        let far = aside.dist(P2(0.0, 0.0));
+        if far <= TOL {
+            return None;
+        }
+        if far <= o.out - face + width && best.is_none_or(|(f, _)| far < f) {
+            best = Some((far, o.at + aside));
+        }
+    }
+    best.map(|(_, at)| at)
 }
 
 /// The wall a downspout from `o` down to height `foot` goes back to: of those behind it that stand between the two, the one
 /// whose face is farthest out, so the pipe clears them all.
 fn wall_behind(m: &Model, o: &Outlet, foot: f64) -> Option<Id> {
-    let far = o.at + o.outward() * (o.out - REACH);
-    let near = o.at + o.outward() * o.out;
-    let span = [far.0.min(near.0), far.1.min(near.1), far.0.max(near.0), far.1.max(near.1)];
     let mut best: Option<(f64, Id)> = None;
-    for id in m.lookup().walls_near(span, REACH) {
-        let Some(Element::Wall(w)) = m.elements.get(id) else { continue };
-        let (lo, hi) = walls::heights(m, w);
-        if hi <= foot + TOL || lo >= o.bottom - TOL {
-            continue;
-        }
+    for id in walls_between(m, o, foot) {
         if let Some(face) = face_behind(m, id, o)
             && best.is_none_or(|(f, _)| face > f + TOL)
         {
@@ -367,8 +400,8 @@ pub fn shape(m: &Model, d: &Downspout) -> Result<Shape, &'static str> {
             });
         }
     }
-    if note.is_none() && d.back.is_some() && face.is_some_and(|face| down - depth / 2.0 < face - TOL) {
-        note = Some("it runs into its wall: its distance back from the gutter is more than the wall leaves it");
+    if note.is_none() && face.is_some_and(|face| down - depth / 2.0 < face - TOL) {
+        note = Some("it runs into its wall, which leaves it no room behind the gutter there");
     }
     line.extend([P2(down, shoe), P2(down + kick * sin, mouth)]);
     let line = bent(&line, depth);
@@ -387,8 +420,20 @@ pub(crate) fn place(
     (level, offset): (Option<Guid>, f64),
 ) -> Result<Downspout, String> {
     let Some(Element::Roof(r)) = m.elements.get(id) else { return Err(format!("{id} isn't a roof")) };
-    let o = crate::gutter::outlet(m, r, at, None)
+    let mut o = crate::gutter::outlet(m, r, at, None)
         .ok_or_else(|| format!("roof {id} has no gutter for a downspout to drain; add one with `gutter` first"))?;
+    let level = match level {
+        Some(l) => l,
+        None => ground(m, o.bottom).map(|l| m.guid(l)).ok_or("there's no level under the gutter for its foot; give `level`")?,
+    };
+    let foot = m.elevation(level) + offset;
+    // In a corner's overhang, past the wall's end: onto the wall, where it can be fixed to something.
+    if wall.is_none()
+        && let Some(at) = onto_wall(m, &o, foot, type_of(m, &type_name).map_or(0.0, |t| t.width))
+        && let Some(on) = crate::gutter::outlet(m, r, at, Some(o.edge)).filter(|on| on.at.dist(at) <= TOL)
+    {
+        o = on;
+    }
     // Two in one place: a second click where the first was.
     let width = |name: &str| type_of(m, name).map_or(0.0, |t| t.width);
     for other in m.rare("downspout") {
@@ -399,11 +444,7 @@ pub(crate) fn place(
             return Err(format!("downspout {other} is already there; put this one farther along the gutter"));
         }
     }
-    let level = match level {
-        Some(l) => l,
-        None => ground(m, o.bottom).map(|l| m.guid(l)).ok_or("there's no level under the gutter for its foot; give `level`")?,
-    };
-    let wall = wall.unwrap_or_else(|| wall_behind(m, &o, m.elevation(level) + offset).map(|w| m.guid(w)));
+    let wall = wall.unwrap_or_else(|| wall_behind(m, &o, foot).map(|w| m.guid(w)));
     let d = Downspout { type_name, roof: m.guid(id), at: o.at, wall, back, level, offset, mark: String::new(), params: BTreeMap::new() };
     shape(m, &d).map(|_| d).map_err(str::to_string)
 }

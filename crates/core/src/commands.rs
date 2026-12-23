@@ -3783,7 +3783,8 @@ pub static ALL: &[Command] = &[
         &[],
         "{roof: id, at: [x, y], type?, wall?, back?, level?, offset?, mark?} runs a downspout from the roof's gutter nearest `at` down \
          to the ground: out of the bottom of the trough, back through two elbows to the wall behind, down it, and out at the \
-         foot. `at` is a place in plan, taken onto the gutter's eave. `type` is a downspout type (`type {category: downspout, \
+         foot. `at` is a place in plan, taken onto the gutter's eave, and out of a corner's overhang onto the wall \
+         beside it unless `wall` is given. `type` is a downspout type (`type {category: downspout, \
          name, round?, width, depth?, material?}`, round or `width` along the wall by `depth`). The `wall` is found, the one \
          standing farthest out behind the gutter; name another, or null to run straight down. `back` is how far back from \
          the gutter the pipe runs, mm, centre to centre, 0 to 3000: worked out from the wall when left out or null (0 with \

@@ -5812,6 +5812,14 @@ impl BimApp {
                         }
                         match (g, &mut d.shape) {
                             ("Dimensions", Some((round, _))) if !part && d.curb_shape.is_none() => tb.check(t("Round"), round),
+                            // With none, a gutter or a fascia looks as its roof does: said, rather than an empty box.
+                            ("Materials and Finishes", Some((_, material))) if matches!(d.category, "fascia" | "gutter") => {
+                                let roofs = t(msg!("As its roof")).to_string();
+                                let options: Vec<String> = std::iter::once(roofs.clone()).chain(materials.iter().cloned()).collect();
+                                let mut shown = if material.is_empty() { roofs.clone() } else { material.clone() };
+                                tb.pick(t("Material"), &mut shown, &options);
+                                *material = if shown == roofs { String::new() } else { shown };
+                            }
                             ("Materials and Finishes", Some((_, material))) => tb.pick(t("Material"), material, &materials),
                             _ => {}
                         }
