@@ -210,6 +210,8 @@ pub const RARE: &[&str] = &[
     // every frame.
     "table",
     "structuralframing",
+    // Revision clouds, which each sheet's title block looks through for its revisions.
+    crate::revisions::CLOUD,
 ];
 
 /// The categories of a drawing set: views, sheets and what places a view on a sheet. Their names and numbers are kept

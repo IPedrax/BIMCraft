@@ -403,6 +403,7 @@ pub fn category(category: &str, several: bool) -> String {
         "text" => (msg!("category", "Text Note"), msg!("category-plural", "Text Notes")),
         "table" => (msg!("category", "TextTable"), msg!("category-plural", "TextTables")),
         "line" => (msg!("category", "Detail Line"), msg!("category-plural", "Lines")),
+        "revisioncloud" => (msg!("category", "Revision Cloud"), msg!("category-plural", "Revision Clouds")),
         "spot" => (msg!("category", "Spot Elevation"), msg!("category-plural", "Spot Elevations")),
         "spotcoordinate" => (msg!("category", "Spot Coordinate"), msg!("category-plural", "Spot Coordinates")),
         "northarrow" => (msg!("category", "North Arrow"), msg!("category-plural", "North Arrows")),

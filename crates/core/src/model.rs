@@ -346,7 +346,12 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// uncut and without its plants, and lose them on save; a file of 21 holds none of them and needs no step.
 /// 22 also: a tag may lie vertical or along what it names (`Tag.orientation`, issue 873). An earlier build of 22 refuses a tag
 /// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
-pub const FORMAT: u32 = 22;
+/// 24: the project's revisions, in order, and the numberings they go by (`Model::revisions`, `Model::revision_numberings`), a
+/// cloud's revision one of them by GUID, a cloud's arcs as long on paper as the project says (`cloud: paper`), the revisions
+/// ticked for a sheet, and clouds a category of their own (`revisioncloud`). A cloud of a file of 22 names its revision as
+/// text: each text becomes a revision of that number, and a view that hid or overrode `line` does the same to clouds. A build
+/// that reads up to 22 would leave the list out and letter a GUID.
+pub const FORMAT: u32 = 24;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -3611,6 +3616,9 @@ pub struct Sheet {
     /// uppercase key, which `Model::migrate` gives the title block placed on it.
     #[serde(default, skip_serializing)]
     pub fields: BTreeMap<String, String>,
+    /// The revisions ticked for it by hand, besides those of the clouds it shows ([`Model::revisions_on`]).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub revisions: BTreeSet<Guid>,
 }
 
 impl Sheet {
@@ -4687,6 +4695,7 @@ impl Element {
             Element::Text(_) => "text",
             Element::Annotation(_) => "annotation",
             Element::Table(_) => "table",
+            Element::DetailLine(l) if l.cloud.is_some() => crate::revisions::CLOUD,
             Element::DetailLine(_) => "line",
             Element::FilledRegion(_) => "region",
             Element::DetailGroup(_) => "detailgroup",
@@ -6608,6 +6617,14 @@ pub struct Model {
     /// Where it stands in the world: its Project Base Point, its Survey Point and its locations.
     #[serde(default, skip_serializing_if = "crate::coordinates::Coordinates::is_default")]
     pub coordinates: crate::coordinates::Coordinates,
+    /// The project's revisions, in order ([`crate::revisions`]), and the numberings they are numbered by. One of FORMAT 24's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub revisions: Vec<crate::revisions::Revision>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub revision_numberings: BTreeMap<String, crate::revisions::Numbering>,
+    /// How long a revision cloud's arcs are on paper, mm, where the cloud doesn't say.
+    #[serde(default = "crate::revisions::arc")]
+    pub cloud_arc: f64,
     pub elements: Elements,
     /// The ids and GUIDs of the library: its types, materials, pictures, families, parameters, view filters and
     /// templates, phases, phase filters and design options.
@@ -7222,6 +7239,9 @@ impl Model {
             spatial_guids: Default::default(),
             demand_factors: BTreeMap::new(),
             coordinates: crate::coordinates::Coordinates::named(language.word(crate::coordinates::INTERNAL)),
+            revisions: Vec::new(),
+            revision_numberings: crate::revisions::numberings(language),
+            cloud_arc: crate::revisions::ARC,
             elements: Elements::new(),
             library: crate::library::Library::default(),
             loaded: BTreeMap::new(),
@@ -8712,6 +8732,10 @@ impl Model {
         // 21 to 22 (a door or window in a curtain panel, and a curtain wall type's typical panel) has no step: a file of 21
         // holds none, and `cell` and `default_panel` default to none.
         // 21 to 22 (Russian as a project language): no conversion. Existing names and the project's language stay as saved.
+        // 22 to 24: revisions are a list, and clouds a category of their own.
+        if self.format < 24 {
+            self.revisions_from_text();
+        }
         self.format = FORMAT;
     }
 
@@ -8766,7 +8790,7 @@ impl Model {
         // A file from before grid types holds none of the grid line patterns either: those its starter types draw in are
         // added. Its `grid_types` are filled from the starter set on reading, so it is the format that tells it apart. One
         // of the same name stays as it is.
-        if self.format < FORMAT {
+        if self.format < 22 {
             for (name, pattern) in crate::lines::grid_patterns(self.language) {
                 self.line_patterns.entry(name).or_insert(pattern);
             }
@@ -8777,6 +8801,21 @@ impl Model {
                 && g.type_name.is_empty()
             {
                 g.type_name = wanted.clone();
+            }
+        }
+    }
+
+    /// A file from before the list of revisions given it: the numberings a project starts with, a revision for each text its
+    /// clouds have, and what each view and template said of lines said of clouds too, which were lines.
+    fn revisions_from_text(&mut self) {
+        if self.revision_numberings.is_empty() {
+            self.revision_numberings = crate::revisions::numberings(self.language);
+        }
+        self.settle_revisions();
+        let views = self.elements.values_mut().filter_map(graphics::graphics_mut);
+        for g in views.chain(self.view_templates.values_mut().map(|t| &mut t.graphics)) {
+            if let Some(o) = g.categories.get("line").cloned() {
+                g.categories.entry(crate::revisions::CLOUD.into()).or_insert(o);
             }
         }
     }
@@ -13376,6 +13415,7 @@ impl Model {
     /// not degenerate, doors and windows fit their walls and don't overlap.
     pub fn check(&self) -> Result<(), String> {
         crate::fascia::check_types(self)?;
+        self.check_revisions()?;
         if let Some(g) = self.pinned.iter().find(|g| self.elements.id(**g).is_none()) {
             return Err(format!("`pinned` names an element that is gone ({g})"));
         }
@@ -15207,6 +15247,9 @@ impl Model {
             | Element::FilledRegion(FilledRegion { view, .. }) => {
                 view_ok(*view, true)?;
                 self.annotation_ok(&who, e)?;
+                if let Element::DetailLine(l) = e {
+                    self.check_cloud(&who, l)?;
+                }
                 // One title block a sheet.
                 if let Element::Annotation(a) = e
                     && self.families.get(&a.family).is_some_and(|f| f.is_title_block())
@@ -16536,6 +16579,9 @@ impl Model {
             pinned,
             demand_factors,
             coordinates,
+            revisions,
+            revision_numberings,
+            cloud_arc,
             classification,
             elements: _,
             library,
@@ -16608,6 +16654,9 @@ impl Model {
             && *pinned == o.pinned
             && *demand_factors == o.demand_factors
             && *coordinates == o.coordinates
+            && *revisions == o.revisions
+            && *revision_numberings == o.revision_numberings
+            && *cloud_arc == o.cloud_arc
             && *classification == o.classification
             && *library == o.library
             && loaded.len() == o.loaded.len()

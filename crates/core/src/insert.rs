@@ -181,6 +181,9 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
         for (i, (_, new)) in moves.iter().enumerate() {
             crate::parameters::rename_values(&mut e, &format!("\u{1}{i}"), new);
         }
+        if let Element::DetailLine(l) = &mut e {
+            crate::revisions::bring(to, from, l);
+        }
         let mut left = phasing_here(to, &mut e);
         left.extend(values_here(to, from, id, &mut e));
         let taken = to.elements.contains_key(id) || to.library.get(id).is_some();
@@ -654,6 +657,7 @@ fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &str, as_nam
         },
         Kind::PrintSet => one(&mut to.print_sets, Some(&from.print_sets), name),
         Kind::PublishSet => one(&mut to.publish_sets, Some(&from.publish_sets), name),
+        Kind::RevisionNumbering => one(&mut to.revision_numberings, Some(&from.revision_numberings), name),
         Kind::Dictionary => one(&mut to.dictionaries, Some(&from.dictionaries), name),
         Kind::Classification => one(&mut to.classification.tables, Some(&from.classification.tables), name),
         _ => false,

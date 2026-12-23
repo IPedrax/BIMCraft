@@ -51,6 +51,7 @@ mod join_geometry;
 mod model_by_code;
 mod quantities;
 mod rebar_detail;
+mod revisions;
 mod work_plane;
 mod writer;
 
@@ -4187,14 +4188,77 @@ pub static ALL: &[Command] = &[
          level's plan (the lowest by default; plan mm; `ceiling: true`, its reflected ceiling plan), a section or an \
          elevation (along its line from its start, and up) or a sheet by number (paper mm). It draws in line style `style` (Thin Lines unless told), only in its view, and \
          goes with it; with `insulation`, a width in mm, it draws as batt insulation along its curve, as Revit's Insulation; \
-         with `centre_mark` true, a small cross marks the centre of its arcs, circle or ellipse; with `cloud`, an arc length \
-         in mm, it draws as a revision cloud's scallops along it (outward round a loop, a scallop ending at each corner), of \
-         `revision` (any text, a label kept with the cloud and listed by `elements`; nothing else reads it); a line is \
-         insulation or a cloud, not both. An \
+         with `centre_mark` true, a small cross marks the centre of its arcs, circle or ellipse; with `cloud`, `paper` \
+         (arcs as long on paper as `revision_settings` says) or an arc length in mm, it draws as a revision cloud's scallops \
+         along it (outward round a loop, a scallop ending at each corner), of category `revisioncloud`. It is of `revision`, one \
+         of the project's (`revisions`) by id, GUID or number: by default the last not issued, or a new one where there is none; \
+         a number the list hasn't is a new revision of that number, and null is no revision. A line is insulation or a cloud, \
+         not both. An \
          arc, a circle or an ellipse lies within 1,000 km of the origin (an arc of 359.9999999999° is a circle of radius \
          5.7e14 mm, and is refused), and a polyline's arcs take no more than 8,192 points to draw within 0.25 mm: 10,000 \
          arcs of 175° are refused",
         detail_line,
+    ),
+    other(
+        "revisions",
+        ui_msg!("Revisions"),
+        "{sheet?: id, GUID or number} the project's revisions in order, as `revisions`, or those of one sheet: each its `sequence` \
+         (its place in the project's list, from 1), `id`, `guid`, `number`, `numbering`, `date`, `description`, `issued`, \
+         `issued_to`, `issued_by`, `show`, how many `clouds` it has and the `sheets` it is on. A sheet's are those of the clouds \
+         on it and in its views, those ticked for it and those it was issued with. Also `numberings` and `cloud_arc`",
+        revisions::revisions,
+    ),
+    edit(
+        "revision",
+        ui_msg!("Revision"),
+        &[],
+        "{id?, number?, numbering?, date?, description?, issued?, issued_to?, issued_by?, show?: cloud_and_tag|tag|none, add_to?: \
+         [sheet, …], remove_from?: [sheet, …]} without `id`, a new revision, last in the list; with it (an id, a GUID or a \
+         number), that one's row changed by what is given. Its `number` is worked out by its `numbering` (`revision_numbering`; \
+         null, none) from its place unless one is typed (null goes back). `date` is kept as typed. `show` says what of it views \
+         draw. `issued: true` keeps the sheets it is on, and from then on its row, number and clouds can't change until `issued: \
+         false`. `add_to` puts it on sheets (ids or numbers) with no cloud of it, `remove_from` takes that back. Returns its row",
+        revisions::revision,
+    ),
+    edit(
+        "revision_move",
+        ui_msg!("Move Revision"),
+        &[],
+        "{id, to: place from 1} a revision moved to another place in the list, the rest closing up; their numbers follow",
+        revisions::revision_move,
+    ),
+    edit(
+        "revision_merge",
+        ui_msg!("Merge Revisions"),
+        &[],
+        "{id, into} revision `id` merged into `into` (ids, GUIDs or numbers): its clouds and sheets become `into`'s, what `into` \
+         leaves blank (date, description, issued to and by) is taken from it, and its row goes. Neither may be issued",
+        revisions::revision_merge,
+    ),
+    edit(
+        "revision_delete",
+        ui_msg!("Delete Revision"),
+        &[],
+        "{id} a revision taken off the list. One issued, or with clouds, is refused: merge it into another (`revision_merge`)",
+        revisions::revision_delete,
+    ),
+    edit(
+        "revision_numbering",
+        ui_msg!("Revision Numbering"),
+        &[],
+        "{name?, count?: numbers|letters|list, start?, digits?, prefix?, suffix?, skip?, values?, rename?, delete?: true} how \
+         revisions are numbered: `numbers` from `start` with at least `digits` digits, `letters` from the `start`th (A, B … Z, AA) \
+         leaving out those in `skip` (`IO`), or the `values` listed, in order; each between `prefix` and `suffix`. One changed \
+         keeps what isn't given. Without `name`, lists them. One in use isn't deleted",
+        revisions::revision_numbering,
+    ),
+    edit(
+        "revision_settings",
+        ui_msg!("Revision Settings"),
+        &[],
+        "{cloud_arc?: mm} how long the arcs of revision clouds are on paper (1 to 200 mm), for clouds that say `paper`. Returns \
+         the settings",
+        revisions::revision_settings,
     ),
     edit(
         "rename",
@@ -6950,6 +7014,10 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("shape".into(), json!(l.curve.kind()));
             extra.insert("length".into(), json!(hundredth(length)));
             extra.insert("level".into(), json!(m.level_of(e)));
+            if l.cloud.is_some() {
+                let of = l.revision.as_ref().and_then(crate::revisions::RevisionRef::guid);
+                extra.insert("revision_number".into(), json!(of.and_then(|g| m.revision_number(g, l.view))));
+            }
         }
         Element::Spot(sp) if sp.slope => {
             let read = m.spot_slope(sp);
@@ -33962,8 +34030,7 @@ fn detail_line(s: &mut Session, p: &Value) -> R {
     let curve = curve_param(c, p)?;
     let insulation = num(c, p, "insulation")?;
     let centre_mark = flag(c, p, "centre_mark")?;
-    let cloud = num(c, p, "cloud")?;
-    let revision = string(c, p, "revision")?;
+    let cloud = revisions::arc_param(c, p)?;
     let view = view_param(c, m, p, true)?;
     let style = match name_param(c, p, "style")? {
         Some(n) => n,
@@ -33973,7 +34040,9 @@ fn detail_line(s: &mut Session, p: &Value) -> R {
             .ok_or_else(|| bad(c, "the project has no line style; make one first"))?,
     };
     let ceiling = ceiling_param(c, m, p, view)?;
-    let l = DetailLine { view: m.guid(view), ceiling, curve, style, insulation, centre_mark, cloud, revision };
+    let view = m.guid(view);
+    let revision = if cloud.is_some() { revisions::of_new_cloud(c, s, p)? } else { None };
+    let l = DetailLine { view, ceiling, curve, style, insulation, centre_mark, cloud, revision };
     let id = s.model_mut().insert(Element::DetailLine(l));
     Ok(json!({"id": id}))
 }

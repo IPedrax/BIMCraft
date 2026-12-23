@@ -1,0 +1,103 @@
+//! The Revisions window, driven as a user drives it: rows added and typed into, issued, moved and merged, their numberings and
+//! the clouds' arcs; and a cloud's revision in Properties.
+
+use super::*;
+
+fn opened(script: &str) -> Harness<'static, BimApp> {
+    let mut h = app(script);
+    press(&mut h, "View");
+    press(&mut h, "Revisions");
+    h
+}
+
+/// The numbers and descriptions of the list.
+fn rows(h: &Harness<BimApp>) -> Vec<(String, String)> {
+    let m = &h.state().session.model;
+    m.revision_numbers().into_iter().zip(&m.revisions).map(|(n, r)| (n, r.description.clone())).collect()
+}
+
+fn row(n: &str, d: &str) -> (String, String) {
+    (n.into(), d.into())
+}
+
+/// Typed into the cell named `label`, and Enter.
+fn cell(h: &mut Harness<BimApp>, label: &str, text: &str) {
+    type_into(h, label, text);
+    key(h, Key::Enter);
+}
+
+const TWO: &str = "revision {\"description\": \"Permit set\"}\nrevision {\"description\": \"Porch\"}";
+
+#[test]
+fn a_row_is_added_dated_and_typed_into_each_a_step_of_undo() {
+    let mut h = opened(BOX);
+    let before = h.state().session.history().len();
+    press(&mut h, "New Revision");
+    cell(&mut h, "Description 1", "Permit set");
+    cell(&mut h, "Issued to 1", "City");
+    assert_eq!(rows(&h), [row("1", "Permit set")]);
+    let r = h.state().session.model.revisions[0].clone();
+    assert!(!r.date.is_empty() && r.issued_to == "City", "{r:?}");
+    assert_eq!(h.state().session.history().len(), before + 3);
+    cell(&mut h, "No. 1", "A-1");
+    assert_eq!(rows(&h)[0].0, "A-1");
+    cell(&mut h, "No. 1", "");
+    assert_eq!(rows(&h)[0].0, "1", "cleared, it is counted again");
+}
+
+#[test]
+fn an_issued_row_is_read_only_until_issued_is_cleared() {
+    let mut h = opened(&format!("{BOX}\n{TWO}"));
+    press(&mut h, "Issued 1");
+    assert!(h.state().session.model.revisions[0].issued);
+    assert!(h.get_by_role_and_label(Role::TextInput, "Description 1").accesskit_node().is_disabled());
+    assert!(!h.get_by_role_and_label(Role::TextInput, "Description 2").accesskit_node().is_disabled());
+    press(&mut h, "Issued 1");
+    cell(&mut h, "Description 1", "Bid set");
+    assert_eq!(rows(&h)[0].1, "Bid set");
+}
+
+#[test]
+fn the_picked_row_moves_merges_and_is_deleted() {
+    let mut h = opened(&format!("{BOX}\n{TWO}\nrevision {{\"description\": \"Stair\"}}"));
+    press(&mut h, "Revision 3");
+    press(&mut h, "Move Up");
+    assert_eq!(rows(&h), [row("1", "Permit set"), row("2", "Stair"), row("3", "Porch")]);
+    press(&mut h, "Merge Down");
+    assert_eq!(rows(&h), [row("1", "Permit set"), row("2", "Porch")], "the other's words are kept");
+    press(&mut h, "Delete");
+    assert_eq!(rows(&h), [row("1", "Permit set")]);
+}
+
+#[test]
+fn a_numbering_of_ones_own_is_made_and_picked_and_the_arcs_are_typed_in_the_projects_units() {
+    let mut h = opened(&format!("units {{\"length\": \"ft-in\"}}\n{BOX}\n{TWO}"));
+    choose(&mut h, "Numberings", "New Numbering\u{2026}");
+    type_into(&mut h, "Numbering Name", "Bulletins");
+    type_into(&mut h, "Before It", "B-");
+    press(&mut h, "Save Numbering");
+    press(&mut h, "Revision 2");
+    choose(&mut h, "Numbered with", "Bulletins (B-1, B-2, B-3)");
+    assert_eq!(rows(&h), [row("1", "Permit set"), row("B-1", "Porch")]);
+    cell(&mut h, "Cloud arcs on paper", "1/2\"");
+    assert_eq!(h.state().session.model.cloud_arc, 12.7);
+    cell(&mut h, "Cloud arcs on paper", "wide");
+    assert_eq!(h.state().session.model.cloud_arc, 12.7);
+    assert!(h.query_by_label("`wide` is not a length").is_some());
+}
+
+#[test]
+fn a_clouds_revision_and_arcs_are_changed_in_properties() {
+    let cloud = "detail_line {\"start\": [0, 0], \"end\": [3000, 0], \"cloud\": \"paper\"}";
+    let mut h = app(&format!("{BOX}\n{TWO}\n{cloud}"));
+    let id = ids(&h, "revisioncloud")[0];
+    h.state_mut().selection = vec![id];
+    h.run();
+    assert_eq!(combo_value(&h, "Revision"), "2 - Porch");
+    choose(&mut h, "Revision", "1 - Permit set");
+    assert_eq!(field(&h, id, "revision_number"), json!("1"));
+    cell(&mut h, "Arc Length", "300");
+    assert_eq!(field(&h, id, "cloud"), json!(300.0));
+    cell(&mut h, "Arc Length", "");
+    assert_eq!(field(&h, id, "cloud"), json!("paper"));
+}

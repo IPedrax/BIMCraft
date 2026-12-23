@@ -8,6 +8,7 @@ use bimcraft_core::curves::{self, Curve, Fields};
 use bimcraft_core::draw::{self, Options};
 pub(crate) use bimcraft_core::draw::{Shape, element_curve};
 use bimcraft_core::geom::P2;
+use bimcraft_core::ids::Guid;
 use bimcraft_core::model::{Element, Id, TOL};
 use bimcraft_core::sketch::SketchLine;
 use bimcraft_core::walls;
@@ -84,8 +85,9 @@ pub struct Drawing {
     pub grip: Option<(Id, P2)>,
     /// Revit's Insulation: the Detail Line tool draws batt insulation this wide, as typed, instead of lines.
     pub insulation: Option<String>,
-    /// Revit's Revision Cloud: the Detail Line tool draws clouds of scallops this long, of this revision, as typed.
-    pub cloud: Option<(String, String)>,
+    /// Revit's Revision Cloud: the Detail Line tool draws clouds of arcs this long, as typed (blank, as long on paper as the
+    /// project says), of this revision (none, the last not issued).
+    pub cloud: Option<(String, Option<Guid>)>,
     /// The Callout tool's scale, `1 : detail_scale`, and the name and number its view takes.
     pub detail_scale: String,
     pub detail_name: String,
@@ -292,7 +294,7 @@ impl BimApp {
         if d.insulation.is_some() || d.cloud.is_some() {
             match (&d.insulation, &d.cloud) {
                 (Some(w), _) if length(w) => return Some((Field::Width, w)),
-                (_, Some((arc, _))) if length(arc) => return Some((Field::ArcLength, arc)),
+                (_, Some((arc, _))) if !arc.trim().is_empty() && length(arc) => return Some((Field::ArcLength, arc)),
                 _ => {}
             }
         }
@@ -689,11 +691,11 @@ impl BimApp {
         if self.drawing.centre_mark && round {
             p["centre_mark"] = json!(true);
         }
-        // An arc length that isn't one is refused before this (`options_error`), so the default here is never taken.
+        // An arc length typed that isn't one is refused before this (`options_error`).
         if let Some((arc, revision)) = &self.drawing.cloud {
-            p["cloud"] = json!(self.session.model.units.parse(arc).unwrap_or(500.0));
-            if !revision.trim().is_empty() {
-                p["revision"] = json!(revision.trim());
+            p["cloud"] = self.session.model.units.parse(arc).map_or(json!(bimcraft_core::revisions::PAPER), |a| json!(a));
+            if let Some(g) = revision.filter(|g| self.session.model.revision(*g).is_some_and(|(_, r)| !r.issued)) {
+                p["revision"] = json!(g);
             }
         }
     }
@@ -729,7 +731,7 @@ impl BimApp {
             );
             if crate::big_button(ui, Icon::RevisionCloud, "Revision Cloud", drawing && self.drawing.cloud.is_some(), tip).clicked() {
                 self.set_tool(Tool::DetailLine(Vec::new()));
-                (self.drawing.insulation, self.drawing.cloud) = (None, Some(("500".into(), String::new())));
+                (self.drawing.insulation, self.drawing.cloud) = (None, Some(Default::default()));
                 self.drawing.detail = Shape::Rectangle;
                 if let Some(view) = self.plan_key() {
                     self.begin_contour(crate::contour::ContourTarget::RevisionCloud { view });
@@ -761,11 +763,17 @@ impl BimApp {
             let l = ui.label(t("Width:"));
             ui.add(field(w, 70.0, bad == Some(Field::Width))).labelled_by(l.id);
         }
+        let mut list = false;
         if let Some((arc, revision)) = &mut self.drawing.cloud {
-            let l = ui.label(t("Arc Length:"));
-            ui.add(field(arc, 70.0, bad == Some(Field::ArcLength))).labelled_by(l.id);
+            let model = &self.session.model;
             let l = ui.label(t("Revision:"));
-            ui.add(TextEdit::singleline(revision).desired_width(90.0)).labelled_by(l.id);
+            list = crate::revisions::open_combo(ui, l.id, model, revision);
+            let l = ui.label(t("Arc Length:"));
+            let hint = crate::revisions::paper_arc(model);
+            ui.add(field(arc, 110.0, bad == Some(Field::ArcLength)).hint_text(hint)).labelled_by(l.id);
+        }
+        if list {
+            self.open_revisions();
         }
     }
 
