@@ -687,16 +687,19 @@ fn the_keynote_tool_numbers_what_is_clicked_and_asks_for_a_number_where_there_is
     // Timber has none: it is asked for, and every tag of it says it.
     click(&mut h, P2(2200.0, timber));
     assert_eq!(said(&h).len(), 1);
-    h.get_by_label("Material “Timber”");
+    h.get_by_label("Material “Timber” has no keynote number yet.");
+    h.get_by_label("Give this number to “Timber” everywhere");
     pick_number(&mut h, "Number:", "W-02");
-    press(&mut h, "OK");
+    h.get_by_label("Every keynote on this material shows W-02, in every view.");
+    h.key_press(Key::Enter);
+    h.run();
     assert_eq!(said(&h), ["W-01", "W-02"], "{}", h.state().status.text);
     assert_eq!(h.state().session.model.materials["Timber"].parameters["Keynote"], json!("W-02"));
     // For this place alone, the material is left as it is.
     let plaster = layer_at(&h, 2);
     click(&mut h, P2(2800.0, plaster));
     pick_number(&mut h, "Number:", "P-01");
-    h.get_by_label("This place only").click();
+    h.get_by_label("Only this keynote").click();
     h.run();
     press(&mut h, "OK");
     assert_eq!(said(&h), ["W-01", "W-02", "P-01"], "{}", h.state().status.text);
