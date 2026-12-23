@@ -3459,6 +3459,26 @@ pub static ALL: &[Command] = &[
         Files::Conditional,
     )
     .menu("Manage > Family Editor"),
+    edit_files(
+        "starters",
+        ui_msg!("Starter Library"),
+        &[],
+        "{category?, names?: [name, …], from?, existing?: skip|rename} the starter library: what a new project starts with (families, \
+         materials, and the types of walls, floors, roofs, railings, curtain walls, fascias and the rest) and the starter title \
+         blocks, for a project that lacks them: an older one, a purged one, one from IFC. `from` reads another project (.bimc) or \
+         template (.bimt) as the library in its place: one of your own families, types and materials; its elements stay there. With \
+         neither `category` nor `names` it lists them and changes nothing: `library`, by category, each `{name, what: \
+         family|type|material, have: no|same|partly|differs|other, types?: {type: have}}` (`partly`: the family, less some of its \
+         types; `differs`: the same one, changed since; `other`: another of that name). With `category` (one the list has, as \
+         `door`, `fascia` or `material`) it adds all of that category, with `names` those alone, and what they need: a type's \
+         materials and profile family, a material's pictures and patterns. What the project has is never written over: it is \
+         `skipped`, or with `existing: rename` the library's comes in beside it as `name 2` where they differ. A family the project \
+         has less some of its types gets those. The reply lists `added`, `skipped`, `renamed`, `with` (what came along) and \
+         `left_out`",
+        starters,
+        Files::Conditional,
+    )
+    .menu("Manage > Starter Library"),
     edit(
         "symbol_set",
         ui_msg!("Load Symbol Set"),
@@ -26178,6 +26198,94 @@ fn shown(key: &Value) -> String {
         Value::String(s) => s.clone(),
         v => v.to_string(),
     }
+}
+
+/// The starter library, listed, or some of it added to the project ([`crate::starters`]).
+fn starters(s: &mut Session, p: &Value) -> R {
+    use crate::bima::Existing;
+    use crate::library::Kind;
+    use crate::starters::{self, Have, Item, Library};
+    let c = "starters";
+    only(c, p, &["category", "names", "from", "existing"])?;
+    let existing = match string(c, p, "existing")?.as_deref() {
+        None | Some("skip") => Existing::Skip,
+        Some("rename") => Existing::Rename,
+        Some(e) => return Err(bad(c, format!("`existing` is skip (the default: keep the project's) or rename (` 2`, ` 3`…), not `{e}`"))),
+    };
+    let category = name_param(c, p, "category")?;
+    let names: Option<Vec<String>> = match p.get("names") {
+        v if absent(v) => None,
+        Some(v) => Some(serde_json::from_value(v.clone()).map_err(|_| bad(c, "`names` is a list of the library's names"))?),
+        None => None,
+    };
+    // What a read of the library's file left out.
+    let mut unread: Vec<Value> = Vec::new();
+    let library = match string(c, p, "from")? {
+        None => starters::own(s.model.language),
+        Some(path) => {
+            let mut sources = crate::central::folder::files::ImportSources::default();
+            let at = sources.source(s, &path)?;
+            if !matches!(ext(&at).as_str(), "bimc" | "bimcraft" | "bimt" | "json") {
+                return Err(bad(c, format!("{}: a library is a project (.bimc) or a template (.bimt)", at.display())));
+            }
+            if s.ready.as_ref().is_some_and(|(ready, _)| *ready == at) {
+                Library { model: read_for(s, at).map_err(|e| bad(c, e))?, own: false }
+            } else {
+                let mut other = Session::new();
+                let read = open_file(&mut other, &json!({"path": at})).map_err(|e| bad(c, e.trim_start_matches("open: ")))?;
+                unread = read["left_out"].as_array().cloned().unwrap_or_default();
+                Library { model: other.model, own: false }
+            }
+        }
+    };
+    let items = starters::list(&library, &s.model);
+    if category.is_none() && names.is_none() {
+        let mut by = Map::new();
+        for i in items {
+            let what = if i.kind == Kind::Family {
+                "family"
+            } else if i.kind == Kind::Material {
+                "material"
+            } else {
+                "type"
+            };
+            let mut row = json!({"name": i.name, "what": what, "have": i.have.key()});
+            if i.kind == Kind::Family {
+                row["types"] = i.types.iter().map(|(n, have)| (n.clone(), json!(have))).collect::<Map<_, _>>().into();
+            }
+            if let Some(rows) = by.entry(i.category).or_insert_with(|| json!([])).as_array_mut() {
+                rows.push(row);
+            }
+        }
+        return Ok(json!({"library": by, "left_out": unread}));
+    }
+    let in_category = |i: &&Item| category.as_ref().is_none_or(|k| i.category == *k);
+    if let Some(k) = &category
+        && !items.iter().any(|i| i.category == *k)
+    {
+        let mut all: Vec<&str> = items.iter().map(|i| i.category.as_str()).collect();
+        all.dedup();
+        return Err(bad(c, format!("the library has nothing of category `{k}`; it has {}", all.join(", "))));
+    }
+    if let Some(missing) = names.iter().flatten().find(|n| !items.iter().filter(in_category).any(|i| i.name == **n)) {
+        return Err(bad(c, format!("the library has no `{missing}`; `starters` with no parameters lists what it has")));
+    }
+    let wanted: Vec<&Item> = items.iter().filter(in_category).filter(|i| names.as_ref().is_none_or(|n| n.contains(&i.name))).collect();
+    let row = |k: &Kind, n: &str| json!({"kind": k.label(), "name": n});
+    // With nothing to bring in, the project is left alone: no undo step.
+    let stays = |h: Have| h == Have::Same || existing == Existing::Skip && matches!(h, Have::Differs | Have::Other);
+    if wanted.iter().all(|i| stays(i.have) && i.types.iter().all(|(_, have)| *have)) {
+        let skipped: Vec<Value> = wanted.iter().map(|i| row(&i.kind, &i.name)).collect();
+        return Ok(json!({"added": [], "skipped": skipped, "renamed": [], "with": [], "left_out": unread}));
+    }
+    let wanted: Vec<(Kind, String)> = wanted.iter().map(|i| (i.kind.clone(), i.name.clone())).collect();
+    let made = starters::add(s.model_mut(), &library, &wanted, existing).map_err(|e| bad(c, e))?;
+    let rows = |l: &[(Kind, String)]| l.iter().map(|(k, n)| row(k, n)).collect::<Vec<_>>();
+    let renamed: Vec<Value> = made.renamed.iter().map(|(k, a, b)| json!({"kind": k.label(), "from": a, "to": b})).collect();
+    unread.extend(made.left_out.iter().map(|w| json!(w)));
+    Ok(
+        json!({"added": rows(&made.added), "skipped": rows(&made.skipped), "renamed": renamed, "with": rows(&made.with), "left_out": unread}),
+    )
 }
 
 fn symbol_set(s: &mut Session, p: &Value) -> R {
