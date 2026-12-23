@@ -119,7 +119,7 @@ msgstr "Категорія"
 msgid "Ceiling Luminaire"
 msgstr "Стельовий світильник"
 
-#: crates/core/src/render.rs:6750
+#: crates/core/src/render.rs:6760
 msgid "Ceiling Plan"
 msgstr "План стелі"
 
@@ -238,8 +238,8 @@ msgstr "Виїмка й насип"
 msgid "Cut to Clipboard"
 msgstr "Вирізати в буфер обміну"
 
-#: crates/core/src/render.rs:8741
-#: crates/core/src/render.rs:9257
+#: crates/core/src/render.rs:8751
+#: crates/core/src/render.rs:9267
 msgid "DN"
 msgstr "ВНИЗ"
 
@@ -788,7 +788,7 @@ msgstr "Змінити повернення"
 msgid "Mounting Height"
 msgstr "Висота монтажу"
 
-#: crates/core/src/render.rs:6381
+#: crates/core/src/render.rs:6391
 msgid "NOT ENCLOSED"
 msgstr "НЕ ОГОРОДЖЕНО"
 
@@ -985,7 +985,7 @@ msgstr "Номер проєкту"
 msgid "Property Line"
 msgstr "Межа ділянки"
 
-#: crates/core/src/render.rs:6381
+#: crates/core/src/render.rs:6391
 msgid "REDUNDANT"
 msgstr "НАДЛИШКОВИЙ"
 
@@ -1384,8 +1384,8 @@ msgstr "Тип"
 msgid "Type Mark"
 msgstr "Марка типу"
 
-#: crates/core/src/render.rs:8741
-#: crates/core/src/render.rs:9257
+#: crates/core/src/render.rs:8751
+#: crates/core/src/render.rs:9267
 msgid "UP"
 msgstr "ВГОРУ"
 
