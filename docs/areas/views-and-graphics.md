@@ -992,6 +992,13 @@ each plan measuring from its own level. A plan following a template that control
 An order the core refuses names the plane out of place and the one it crosses, each where it is (`view_range::clash`): "the bottom
 (+2000 over the plan's level) is above its cut plane (+1200 over the plan's level): the bottom can't be higher than the cut plane".
 
+A floor plan that looks down on a roof hides what stands under it (`render/under_roofs.rs`): the lines of walls, columns, runs,
+floors, components and lower roofs are left out where a roof the view shows is over them, and stay where they rise through it, as a
+chimney does, stand clear of its eaves or are under one of its openings. Heights are compared along each line, so a roof plan needs no
+view range set to the storey under its roof. A roof the view hides hides nothing, nor does one the cut plane passes through; the ground
+is drawn whole. `Roofs::hide` runs once the model's passes are drawn, before regions and annotation, on every roof the plan looks at, so
+a plan drawn again after an edit hides the same.
+
 ## Selecting overlapping project elements
 
 In a 3D view, section or elevation, move the pointer over the elements and press Tab to reach the next candidate underneath.
