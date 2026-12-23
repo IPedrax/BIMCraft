@@ -339,4 +339,41 @@ mod tests {
         run(&mut s, "tag_type", json!({"starters": true}));
         assert!(fails(&mut s, "tag", json!({"note": "W-01", "at": [0, 0]})).contains("no list"));
     }
+
+    #[test]
+    fn a_number_changed_on_one_tag_is_changed_for_all_of_what_it_names_or_here_alone() {
+        let (mut s, wall, layers) = tagged();
+        let mut tag = |p: Value| run(&mut s, "tag", p)["ids"][0].clone();
+        let brick = tag(json!({"id": wall, "keynote": true, "layer": layers[0]}));
+        let other = tag(json!({"id": wall, "keynote": true, "layer": layers[0], "offset": [900, 900]}));
+        // One of nothing yet is given its number as it is placed.
+        let concrete = tag(json!({"id": wall, "keynote": true, "layer": layers[1], "key": "W-02"}));
+        assert_eq!(says(&s, &concrete), "W-02");
+        let r = run(&mut s, "keynote", json!({"id": brick, "key": "P-01"}));
+        assert_eq!((&r["of"], &r["name"], &r["tags"]), (&json!("material"), &json!("Brick"), &json!(2)), "{r}");
+        assert_eq!((says(&s, &brick), says(&s, &other), says(&s, &concrete)), ("P-01".into(), "P-01".into(), "W-02".into()));
+        // Here alone: a note on the place its leader ends at, its words where they were.
+        let head = |s: &Session, id: &Value| match s.model.elements.get(id.as_u64().unwrap()) {
+            Some(bimcraft_core::model::Element::Tag(t)) => s.model.tag_head(t).unwrap().1,
+            _ => panic!("no tag"),
+        };
+        let was = head(&s, &other);
+        let r = run(&mut s, "keynote", json!({"id": other, "key": "W-01", "here": true}));
+        assert_eq!(r["of"], "place");
+        assert_eq!((says(&s, &brick), says(&s, &other)), ("P-01".into(), "W-01".into()));
+        assert!(head(&s, &other).dist(was) < 0.01, "{:?} {was:?}", head(&s, &other));
+        // Then it is its own.
+        run(&mut s, "keynote", json!({"id": other, "key": "W-02"}));
+        assert_eq!((says(&s, &brick), note(&s, &other).0), ("P-01".into(), "W-02".into()));
+        assert!(fails(&mut s, "keynote", json!({"id": brick, "key": "W-99"})).contains("W-99"));
+        assert!(fails(&mut s, "keynote", json!({"id": wall, "key": "W-01"})).contains("keynote tag"));
+        // The whole wall's is its type's, once it has no material's to say.
+        let mut plain = |p: Value| run(&mut s, "wall", p);
+        let bare = plain(json!({"points": [[0, 5000], [5000, 5000]], "type": "Interior - 100mm"}));
+        let bare = bare["ids"][0].as_u64().or(bare["id"].as_u64()).unwrap();
+        let t = run(&mut s, "tag", json!({"id": bare, "keynote": true}))["ids"][0].clone();
+        let r = run(&mut s, "keynote", json!({"id": t, "key": "W-01"}));
+        assert_eq!((&r["of"], &r["name"]), (&json!("type"), &json!("Interior - 100mm")), "{r}");
+        assert_eq!(says(&s, &t), "W-01");
+    }
 }

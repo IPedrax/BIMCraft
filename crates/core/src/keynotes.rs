@@ -47,6 +47,10 @@ pub(crate) fn made(m: &mut Model, name: &str) -> Result<(), String> {
     if let Some(t) = m.key_tables.get_mut(name).filter(|t| t.columns.is_empty()) {
         t.columns.push(text());
     }
+    // A project from before there were tag types for them has some to say them by.
+    if !m.tag_types.values().any(|t| t.of == KIND) {
+        crate::tag_types::keynote_starters(m);
+    }
     if m.library.by_guid(GUID).is_some() || m.parameters.contains_key(KEYNOTE) || m.parameters.len() >= crate::model::MAX_PROJECT_PARAMETERS
     {
         return Ok(());
@@ -82,6 +86,8 @@ pub const WIDTH: f64 = 45.0;
 /// What a thing has its keynote from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum From {
+    /// Its own, where the project keeps the parameter on elements.
+    Element,
     Type,
     Material,
     /// None: the tag names the number itself, a note on a place.
@@ -91,11 +97,23 @@ pub enum From {
 impl From {
     pub fn name(self) -> &'static str {
         match self {
+            From::Element => "element",
             From::Type => "type",
             From::Material => "material",
             From::Place => "place",
         }
     }
+}
+
+/// What keeps the number a tag says: one of these, changed, changes it in every tag of it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Keeper {
+    Element(Id),
+    /// A type: its entry in the library, its category and what it is called.
+    Type(Guid, String, String),
+    Material(String),
+    /// The tag itself, a note on a place.
+    Place,
 }
 
 /// A note on a place: number `key` of the list, and the point it is of, in its view (along its line and up, in a section).
@@ -183,7 +201,7 @@ impl Model {
         let (pick, p) = parameter(self)?;
         let of_type = || value_of(self, self.elements.get(t.host).filter(|_| t.part.is_none())?, pick, p)?.as_str();
         if let Some(key) = of_type() {
-            return Some((key, From::Type));
+            return Some((key, if p.scope == Scope::Type { From::Type } else { From::Element }));
         }
         let (material, _) = self.tagged_material(t)?;
         Some((self.materials.get(&material)?.parameters.get(pick)?.as_str()?, From::Material))
@@ -243,6 +261,84 @@ impl Model {
         let more = rows.rows.len().saturating_sub(there.len());
         let more = if more > 0 { format!(" and {more} more") } else { String::new() };
         format!("there's no keynote `{key}` in table `{name}`; there are: {}{more}", there.join(", "))
+    }
+
+    /// What keeps the number keynote tag `t` says, or would keep it where there is none yet: its type first, a layer's or a trim's its
+    /// material. None where nothing can: an element of no type and of no one material, or a project whose `Keynote` is not for it.
+    pub fn keynote_keeper(&self, t: &Tag) -> Option<Keeper> {
+        if t.note.is_some() {
+            return Some(Keeper::Place);
+        }
+        let (_, p) = parameter(self)?;
+        let of = |c: &str| p.categories.iter().any(|k| k == c);
+        let material = || self.tagged_material(t).map(|(name, _)| Keeper::Material(name)).filter(|_| of(crate::materials::CATEGORY));
+        if t.part.is_some() || self.tagged_keynote(t).is_some_and(|(_, from)| from == From::Material) {
+            return material();
+        }
+        let e = self.elements.get(t.host)?;
+        let own = match p.scope {
+            _ if !of(e.category()) => None,
+            Scope::Instance => self.elements.id(t.host).map(Keeper::Element),
+            Scope::Type => crate::parameters::type_entry(e)
+                .and_then(|(kind, name)| Some(Keeper::Type(self.library.guid(&kind, &name)?, e.category().to_string(), name))),
+        };
+        own.or_else(material)
+    }
+
+    /// The keynote tags whose number `keeper` keeps.
+    pub fn keynotes_kept_by(&self, keeper: &Keeper) -> usize {
+        let of = |e: &Element| matches!(e, Element::Tag(t) if self.tags_keynote(t) && self.keynote_keeper(t).as_ref() == Some(keeper));
+        self.elements.values().filter(|e| of(e)).count()
+    }
+
+    /// Tag `t` as a note on the place its leader ends at, saying `key` there alone, its words where they were.
+    pub fn keynote_here(&self, t: &Tag, key: &str) -> Option<Tag> {
+        let (anchor, head) = self.tag_head(t)?;
+        let view = t.view.or_else(|| self.elements.get(t.host).and_then(|e| self.level_of(e)))?;
+        let at = crate::geom::micron(self.tag_end(t, anchor));
+        let from = |p: P2| crate::geom::micron(p - at);
+        Some(Tag {
+            host: view,
+            view: Some(view),
+            part: None,
+            note: Some(Note { key: key.to_string(), at }),
+            offset: t.offset.map(|_| from(head)),
+            leader_bend: t.leader_bend.map(|b| from(anchor + b)),
+            leader_end: None,
+            by_view: false,
+            ..t.clone()
+        })
+    }
+
+    /// Give number `key` to what keeps tag `t`'s, for every tag of it. What it is, or why there is none.
+    pub(crate) fn give_keynote(&mut self, t: &Tag, key: &str) -> Result<Keeper, String> {
+        if !list(self).is_some_and(|(_, rows)| rows.rows.contains_key(key)) {
+            return Err(self.no_number(key));
+        }
+        let keeper = self
+            .keynote_keeper(t)
+            .ok_or("what it names has no type and no material of its own to keep a keynote; give `here: true` for a note on its place")?;
+        let pick = parameter(self).map(|(n, _)| n.to_string());
+        let (Some(pick), key) = (pick, serde_json::Value::String(key.to_string())) else {
+            return Err("the project has no `Keynote` that picks from its list".into());
+        };
+        match &keeper {
+            Keeper::Element(id) => {
+                let params = self.elements.get_mut(*id).and_then(Element::params_mut).ok_or("it holds no parameters")?;
+                params.insert(pick, key);
+            }
+            Keeper::Type(guid, ..) => {
+                let p = self.parameters.get_mut(&pick).ok_or("the project has no such parameter")?;
+                p.type_values.insert(*guid, key);
+            }
+            Keeper::Material(name) => {
+                let x = self.materials.get_mut(name).ok_or_else(|| format!("there's no material `{name}`"))?;
+                x.parameters.insert(pick, key);
+            }
+            // Its own is changed on the tag.
+            Keeper::Place => {}
+        }
+        Ok(keeper)
     }
 
     /// Field `name` of keynote tag `t`; none where it has no number, or its row says nothing there.

@@ -110,7 +110,7 @@ msgstr "Цегла 225 x 75"
 msgid "Building Story"
 msgstr "Поверх будівлі"
 
-#: crates/core/src/commands.rs:10325
+#: crates/core/src/commands.rs:10335
 msgid "Camera"
 msgstr "Камера"
 
@@ -214,11 +214,11 @@ msgstr "Підключене навантаження (ВА)"
 msgid "Copper"
 msgstr "Мідь"
 
-#: crates/core/src/commands.rs:3841
+#: crates/core/src/commands.rs:3851
 msgid "Copy"
 msgstr "Копіювати"
 
-#: crates/core/src/commands.rs:3850
+#: crates/core/src/commands.rs:3860
 msgid "Copy to Clipboard"
 msgstr "Копіювати в буфер обміну"
 
@@ -246,7 +246,7 @@ msgstr "Виїмка"
 msgid "Cut and Fill"
 msgstr "Виїмка й насип"
 
-#: crates/core/src/commands.rs:3860
+#: crates/core/src/commands.rs:3870
 msgid "Cut to Clipboard"
 msgstr "Вирізати в буфер обміну"
 
@@ -290,7 +290,7 @@ msgstr "Коефіцієнт попиту"
 msgid "Density"
 msgstr "Щільність"
 
-#: crates/core/src/commands.rs:24036
+#: crates/core/src/commands.rs:24093
 msgid "Dependent"
 msgstr "Залежний"
 
@@ -308,7 +308,7 @@ msgid "Desk"
 msgstr "Письмовий стіл"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:23829
+#: crates/core/src/commands.rs:23886
 msgid "Detail"
 msgstr "Деталь"
 
@@ -389,9 +389,9 @@ msgstr "Електрика: освітлення"
 msgid "Electrical Power"
 msgstr "Електрика: живлення"
 
-#: crates/core/src/commands.rs:23668
-#: crates/core/src/commands.rs:23696
-#: crates/core/src/commands.rs:30524
+#: crates/core/src/commands.rs:23725
+#: crates/core/src/commands.rs:23753
+#: crates/core/src/commands.rs:30581
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Фасад"
@@ -654,11 +654,11 @@ msgstr "Інвазивна в"
 msgid "Key"
 msgstr "Ключ"
 
-#: crates/core/src/tag_types.rs:1129
+#: crates/core/src/tag_types.rs:1132
 msgid "Keynote"
 msgstr "Ключова примітка"
 
-#: crates/core/src/tag_types.rs:1133
+#: crates/core/src/tag_types.rs:1135
 msgid "Keynote with Text"
 msgstr "Ключова примітка з текстом"
 
@@ -690,7 +690,7 @@ msgstr "Ширина ніжки"
 msgid "Length"
 msgstr "Довжина"
 
-#: crates/core/src/commands.rs:13461
+#: crates/core/src/commands.rs:13471
 #: crates/core/src/model.rs:7706
 #: crates/core/src/takeoff.rs:314
 msgid "Level"
@@ -750,7 +750,7 @@ msgstr "Марка"
 msgid "Masking"
 msgstr "Маскування"
 
-#: crates/core/src/commands.rs:17115
+#: crates/core/src/commands.rs:17125
 #: crates/core/src/schedule.rs:1572
 msgid "Mass"
 msgstr "Маса"
@@ -792,8 +792,8 @@ msgstr "Середні лінії"
 msgid "Membrane"
 msgstr "Мембрана"
 
-#: crates/core/src/commands.rs:6840
-#: crates/core/src/commands.rs:28340
+#: crates/core/src/commands.rs:6850
+#: crates/core/src/commands.rs:28397
 #: crates/core/src/curtain.rs:319
 #: crates/core/src/family.rs:4649
 #: crates/core/src/model.rs:10132
@@ -805,11 +805,11 @@ msgstr "Метал"
 msgid "Minimum Temperature"
 msgstr "Мінімальна температура"
 
-#: crates/core/src/commands.rs:3823
+#: crates/core/src/commands.rs:3833
 msgid "Modify Fascia"
 msgstr "Змінити лобову дошку"
 
-#: crates/core/src/commands.rs:3757
+#: crates/core/src/commands.rs:3767
 msgid "Modify Returns"
 msgstr "Змінити повернення"
 
@@ -915,7 +915,7 @@ msgstr "Сторінка"
 msgid "Panel"
 msgstr "Панель"
 
-#: crates/core/src/commands.rs:3868
+#: crates/core/src/commands.rs:3878
 msgid "Paste"
 msgstr "Вставити"
 
@@ -965,7 +965,7 @@ msgstr "Площа в плані"
 msgid "Plant Family"
 msgstr "Родина рослин"
 
-#: crates/core/src/commands.rs:8834
+#: crates/core/src/commands.rs:8844
 msgid "Plant List"
 msgstr "Відомість рослин"
 
@@ -998,8 +998,8 @@ msgstr "Портретна"
 msgid "Profile"
 msgstr "Профіль"
 
-#: crates/core/src/commands.rs:7343
-#: crates/core/src/commands.rs:7378
+#: crates/core/src/commands.rs:7353
+#: crates/core/src/commands.rs:7388
 #: crates/core/src/engine.rs:1657
 #: crates/core/src/title_starters.rs:35
 #: crates/core/src/title_starters.rs:55
@@ -1011,7 +1011,7 @@ msgstr "Проєкт"
 msgid "Project no."
 msgstr "Номер проєкту"
 
-#: crates/core/src/commands.rs:14892
+#: crates/core/src/commands.rs:14902
 msgid "Property Line"
 msgstr "Межа ділянки"
 
@@ -1035,11 +1035,11 @@ msgstr "Маса арматури"
 msgid "Recessed Luminaire"
 msgstr "Вбудований світильник"
 
-#: crates/core/src/commands.rs:3833
+#: crates/core/src/commands.rs:3843
 msgid "Remove Fascia"
 msgstr "Видалити лобову дошку"
 
-#: crates/core/src/commands.rs:3792
+#: crates/core/src/commands.rs:3802
 msgid "Remove Wall Sweep"
 msgstr "Видалити профіль стіни"
 
@@ -1079,11 +1079,11 @@ msgstr "Марка даху"
 msgid "Roof tiles"
 msgstr "Покрівельна черепиця"
 
-#: crates/core/src/commands.rs:3801
+#: crates/core/src/commands.rs:3811
 msgid "Roof: Fascia"
 msgstr "Дах: лобова дошка"
 
-#: crates/core/src/commands.rs:18550
+#: crates/core/src/commands.rs:18560
 msgid "Room"
 msgstr "Приміщення"
 
@@ -1091,11 +1091,11 @@ msgstr "Приміщення"
 msgid "Room Name"
 msgstr "Назва приміщення"
 
-#: crates/core/src/tag_types.rs:1137
+#: crates/core/src/tag_types.rs:1139
 msgid "Room Name and Area"
 msgstr "Назва та площа приміщення"
 
-#: crates/core/src/tag_types.rs:1137
+#: crates/core/src/tag_types.rs:1139
 msgid "Room Name, Number and Area"
 msgstr "Назва, номер та площа приміщення"
 
@@ -1133,8 +1133,8 @@ msgstr "Стяжка"
 msgid "Seat Height"
 msgstr "Висота сидіння"
 
-#: crates/core/src/commands.rs:23556
-#: crates/core/src/commands.rs:30523
+#: crates/core/src/commands.rs:23613
+#: crates/core/src/commands.rs:30580
 #: crates/core/src/schedule.rs:1550
 #: crates/core/src/schedule.rs:1569
 msgid "Section"
@@ -1346,7 +1346,7 @@ msgstr "Трійник"
 msgid "Terrace"
 msgstr "Тераса"
 
-#: crates/core/src/keynotes.rs:61
+#: crates/core/src/keynotes.rs:65
 msgid "The number of the note in the project's keynotes that says what this is"
 msgstr "Номер примітки у списку ключових приміток проєкту, яка пояснює, що це"
 
@@ -1376,7 +1376,7 @@ msgstr "Деревина"
 msgid "Title"
 msgstr "Заголовок"
 
-#: crates/core/src/commands.rs:14975
+#: crates/core/src/commands.rs:14985
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -1463,7 +1463,7 @@ msgstr "Розмір блока"
 msgid "Unit Width"
 msgstr "Ширина блока"
 
-#: crates/core/src/commands.rs:24414
+#: crates/core/src/commands.rs:24471
 msgid "Unnamed"
 msgstr "Без назви"
 
@@ -1509,15 +1509,15 @@ msgstr "Стіна"
 msgid "Wall Schedule"
 msgstr "Відомість стін"
 
-#: crates/core/src/commands.rs:3738
+#: crates/core/src/commands.rs:3748
 msgid "Wall Sweep"
 msgstr "Профіль стіни"
 
-#: crates/core/src/commands.rs:3770
+#: crates/core/src/commands.rs:3780
 msgid "Wall Sweep Ends"
 msgstr "Кінці профілю стіни"
 
-#: crates/core/src/commands.rs:3779
+#: crates/core/src/commands.rs:3789
 msgid "Wall Sweep Properties"
 msgstr "Властивості профілю стіни"
 
@@ -1586,11 +1586,11 @@ msgstr "Ширина"
 msgid "Window Schedule"
 msgstr "Відомість вікон"
 
-#: crates/core/src/tag_types.rs:1140
+#: crates/core/src/tag_types.rs:1142
 msgid "Window Size"
 msgstr "Розмір вікна"
 
-#: crates/core/src/tag_types.rs:1140
+#: crates/core/src/tag_types.rs:1142
 msgid "Window Size, Overall"
 msgstr "Розмір вікна, загальний"
 

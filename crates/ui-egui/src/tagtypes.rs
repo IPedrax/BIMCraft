@@ -83,6 +83,15 @@ impl TagTypeDialog {
     }
 }
 
+/// Whether `tool` places tags of the types for `kind`: Material Tag and Keynote those of their own, Tag by Category the others.
+pub(crate) fn fits_tool(tool: &Tool, kind: &str) -> bool {
+    match tool {
+        Tool::MaterialTag => kind == tag_parts::KIND,
+        Tool::Keynote => kind == keynotes::KIND,
+        _ => kind != tag_parts::KIND && kind != keynotes::KIND,
+    }
+}
+
 /// The kind of what tags `ids` name, while they name one: a material's for those of materials, components' family category's when it is
 /// one, else their category.
 pub(crate) fn tagged_kind(m: &Model, ids: &[Id]) -> Option<String> {
@@ -282,20 +291,18 @@ impl BimApp {
         picked.or_else(|| m.default_tag_type(host)).cloned()
     }
 
-    /// The type picked in the Type Selector for the Tag tool or, for materials, the Material Tag tool: none, each kind's default.
+    /// The type picked in the Type Selector for the tool in hand, one it places tags of: none, each kind's default.
     pub(crate) fn tag_type_picked(&self) -> Option<&String> {
-        let materials = self.tool == Tool::MaterialTag;
-        let of = |n: &&String| {
-            self.session.model.tag_types.get(*n).is_some_and(|t| (t.of == tag_parts::KIND) == materials && t.of != keynotes::KIND)
-        };
+        let of = |n: &&String| self.session.model.tag_types.get(*n).is_some_and(|t| fits_tool(&self.tool, &t.of));
         self.types.get("tag").filter(of)
     }
 
-    /// The tag the Material Tag tool has in hand in view `key`, on nothing yet.
+    /// The tag the Material Tag or the Keynote tool has in hand in view `key`, on nothing yet.
     pub(crate) fn material_tag_in_hand(&self, key: Id) -> Tag {
         let m = &self.session.model;
         let shown = m.guid(key);
-        let type_name = self.tag_type_picked().or_else(|| m.tag_defaults.get(tag_parts::KIND)).cloned();
+        let kind = if self.tool == Tool::Keynote { keynotes::KIND } else { tag_parts::KIND };
+        let type_name = self.tag_type_picked().or_else(|| m.tag_defaults.get(kind)).cloned();
         Tag {
             host: shown,
             view: (m.plan_view(key).is_some() || m.vertical_view(shown)).then_some(shown),

@@ -1231,7 +1231,8 @@ pub(crate) enum Picked {
 }
 
 /// The drop-down a pick is given in: "(none)" first, each key with what the table's first column says of it, a box to search a
-/// long table, and with `edit` "Edit Table…" last. `now` is the key picked, none where nothing is, `varies` where they differ.
+/// long table, and with `edit` "Edit Table…" last. `now` is the key picked, none where nothing is, which `nothing` says instead of
+/// "(none)" where it is given; `varies` where they differ.
 #[expect(clippy::too_many_arguments)]
 pub(crate) fn pick_list(
     ui: &mut Ui,
@@ -1242,13 +1243,15 @@ pub(crate) fn pick_list(
     varies: bool,
     edit: bool,
     label: &str,
+    nothing: Option<&str>,
 ) -> Option<Picked> {
+    let nothing = nothing.unwrap_or_else(|| t("(none)"));
     let none = KeyTable::default();
     let found = m.key_tables.get(table).unwrap_or(&none);
     let shown = match now {
         _ if varies => RichText::new(t("<varies>")).color(pal().muted),
         Some(k) => RichText::new(k),
-        None => RichText::new(t("(none)")).color(pal().muted),
+        None => RichText::new(nothing).color(pal().muted),
     };
     let salt = UiId::unique(("key-pick", salt));
     let mut out = None;
@@ -1285,7 +1288,7 @@ pub(crate) fn pick_list(
                 search.clear();
             }
             let find = search.trim().to_lowercase();
-            if find.is_empty() && ui.selectable_label(now.is_none() && !varies, RichText::new(t("(none)")).color(pal().muted)).clicked() {
+            if find.is_empty() && ui.selectable_label(now.is_none() && !varies, RichText::new(nothing).color(pal().muted)).clicked() {
                 out = Some(Picked::Nothing);
             }
             let first = found.columns.first();
