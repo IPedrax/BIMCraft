@@ -162,6 +162,22 @@ pub(crate) fn family_clash<'a>(m: &'a Model, name: &str, p: &ProjectParameter) -
     m.families.iter().find(|(_, f)| f.parameters.iter().any(|q| q.name == name && !q.shared.is_some_and(ours))).map(|(n, _)| n.as_str())
 }
 
+/// A door or window family with a parameter of `name`, where project parameter `p` of that name is for its category: its doors
+/// or windows read the family's, so the project's would never hold a value there. A project that has both keeps them; none is
+/// made anew.
+pub(crate) fn opening_family_clash<'a>(m: &'a Model, name: &str, p: &ProjectParameter) -> Option<&'a str> {
+    let own = m.library.guid(&LibKind::Parameter, name);
+    let ours = |g: Guid| Some(g) == own || p.same_as.contains(&g);
+    m.families
+        .iter()
+        .filter(|(_, f)| {
+            let cat = family_category(f.category);
+            matches!(cat, "door" | "window") && p.categories.iter().any(|c| c == cat)
+        })
+        .find(|(_, f)| f.parameters.iter().any(|q| q.name == name && !q.shared.is_some_and(ours)))
+        .map(|(n, _)| n.as_str())
+}
+
 /// A family with a parameter tied to the project's `name`.
 pub(crate) fn family_tied<'a>(m: &'a Model, name: &str) -> Option<&'a str> {
     let own = m.library.guid(&LibKind::Parameter, name)?;
@@ -640,17 +656,23 @@ pub fn plan(m: &Model, rows: &[Definition], choices: &Choices) -> Vec<Planned> {
             one.notes.push(format!("elements already use `{}` for something else: rename it in the file", one.here));
         }
         if one.status != "conflict"
-            && let Some(c) = one.categories.iter().find(|c| crate::schedule::own_field(c, &one.here))
+            && let Some(c) =
+                one.categories.iter().find(|c| crate::schedule::own_field(c, &one.here) || crate::schedule::head_height(m, c, &one.here))
         {
             let note = format!("{c}s already have their own `{}`: rename it in the file", one.here);
             one.status = "conflict";
             one.notes.push(note);
         }
         if one.status != "conflict"
-            && one.categories.iter().any(|c| c == "component")
+            && one
+                .categories
+                .iter()
+                .any(|c| c == "component" || (matches!(c.as_str(), "door" | "window") && !m.parameters.contains_key(&one.here)))
             && let Some(f) = m.families.iter().find_map(|(n, f)| {
                 let tied = |g: Guid| Some(g) == row.guid || m.library.guid(&LibKind::Parameter, &one.here) == Some(g);
-                f.parameters.iter().any(|q| q.name == one.here && !q.shared.is_some_and(tied)).then_some(n)
+                let cat = family_category(f.category);
+                let reads = one.categories.iter().any(|c| c == "component" || (c == cat && matches!(cat, "door" | "window")));
+                (reads && f.parameters.iter().any(|q| q.name == one.here && !q.shared.is_some_and(tied))).then_some(n)
             })
         {
             let note = format!("family `{f}` already has a parameter called `{}`: rename it in the file", one.here);
