@@ -155,9 +155,9 @@ impl Plan {
     /// show, so that nothing is tagged in both.
     fn shows(&self, m: &Model, ids: &BTreeSet<Id>) -> BTreeSet<Id> {
         if !self.ceiling {
-            return crate::render::shown_in_plan(m, self.key, ids.iter().copied());
+            return crate::render::shown_among(m, self.key, ids.iter().copied());
         }
-        let below = crate::render::shown_in_plan(m, self.level, ids.iter().copied());
+        let below = crate::render::shown_among(m, self.level, ids.iter().copied());
         let look = crate::graphics::Look::of(m, self.key);
         let kept = |id: &Id| match m.elements.get(*id) {
             Some(Element::Ceiling(_)) => true,

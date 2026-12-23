@@ -20,8 +20,8 @@ fn house(drop: f64) -> (Session, u64, u64) {
     run(&mut s, "type", json!({"category": "window", "name": "W", "width": 900, "height": 1500, "sill": 900}));
     run(&mut s, "type", json!({"category": "door", "name": "D", "width": 900, "height": 2100}));
     let wall = id(&run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "base_offset": -drop, "height": 3000})));
-    let window = id(&run(&mut s, "window", json!({"wall": wall, "offset": 2000, "type": "W", "sill": 900.0 + drop})));
-    let door = id(&run(&mut s, "door", json!({"wall": wall, "offset": 5000, "type": "D", "sill": drop})));
+    let window = id(&run(&mut s, "window", json!({"wall": wall, "offset": 2000, "type": "W", "sill": 900})));
+    let door = id(&run(&mut s, "door", json!({"wall": wall, "offset": 5000, "type": "D"})));
     (s, window, door)
 }
 
@@ -64,11 +64,11 @@ fn setting_the_head_height_moves_the_sill() {
     let (mut s, window, door) = house(300.0);
     let changed = run(&mut s, "modify", json!({"id": window, "head_height": 2100}));
     assert_eq!(changed["head_height"], json!(2100.0), "it answers with the element, as `modify` does");
-    assert_eq!((element(&mut s, "window", window)["sill"].clone(), read(&s, window)), (json!(900.0), Some("2100".into())));
+    assert_eq!((element(&mut s, "window", window)["sill"].clone(), read(&s, window)), (json!(600.0), Some("2100".into())));
     // Several at once, each by its own height; with a type, the new type's.
     run(&mut s, "type", json!({"category": "window", "name": "Short", "width": 900, "height": 600}));
     run(&mut s, "modify", json!({"id": window, "type": "Short", "head_height": 2200}));
-    assert_eq!(element(&mut s, "window", window)["sill"], json!(1900.0));
+    assert_eq!(element(&mut s, "window", window)["sill"], json!(1600.0));
     run(&mut s, "modify", json!({"ids": [window, door], "head_height": 2300}));
     assert_eq!((read(&s, window).as_deref(), read(&s, door).as_deref()), (Some("2300"), Some("2300")));
     // One undo step, and nothing changed by what is refused.

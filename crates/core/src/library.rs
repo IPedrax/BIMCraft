@@ -96,6 +96,10 @@ pub enum Kind {
     Plant,
     /// A classification table loaded into the project.
     Classification,
+    /// A key table, and a column and a row of one, each named `table: name`.
+    KeyTable,
+    KeyColumn,
+    KeyRow,
 }
 
 impl Kind {
@@ -146,6 +150,9 @@ impl Kind {
             Kind::PlantDatabase => "plant database".into(),
             Kind::Plant => "plant".into(),
             Kind::Classification => "classification table".into(),
+            Kind::KeyTable => "key table".into(),
+            Kind::KeyColumn => "key table column".into(),
+            Kind::KeyRow => "key".into(),
         }
     }
 
@@ -194,6 +201,9 @@ impl Kind {
             "publish-set" => Kind::PublishSet,
             "plant-database" => Kind::PlantDatabase,
             "plant" => Kind::Plant,
+            "key-table" => Kind::KeyTable,
+            "key-column" => Kind::KeyColumn,
+            "key-row" => Kind::KeyRow,
             _ => Kind::Type(s.strip_prefix("type:")?.to_string()),
         })
     }
@@ -246,6 +256,9 @@ impl fmt::Display for Kind {
             Kind::PlantDatabase => f.write_str("plant-database"),
             Kind::Plant => f.write_str("plant"),
             Kind::Classification => f.write_str("classification"),
+            Kind::KeyTable => f.write_str("key-table"),
+            Kind::KeyColumn => f.write_str("key-column"),
+            Kind::KeyRow => f.write_str("key-row"),
         }
     }
 }
@@ -798,6 +811,13 @@ impl Library {
         self.renamed(&Kind::Family, old, new);
     }
 
+    /// The columns and the rows of key table `old` are of table `new` now.
+    pub fn key_table_renamed(&mut self, old: &str, new: &str) {
+        self.owner_renamed(&Kind::KeyColumn, old, new);
+        self.owner_renamed(&Kind::KeyRow, old, new);
+        self.renamed(&Kind::KeyTable, old, new);
+    }
+
     /// The entries of `kind` named `old: …` are named `new: …` now.
     fn owner_renamed(&mut self, kind: &Kind, old: &str, new: &str) {
         let prefix = format!("{old}: ");
@@ -1038,6 +1058,11 @@ impl Model {
         add(Kind::Parameter, &mut self.parameters.keys());
         add(Kind::Dictionary, &mut self.dictionaries.keys());
         add(Kind::Classification, &mut self.classification.tables.keys());
+        add(Kind::KeyTable, &mut self.key_tables.keys());
+        for (n, t) in &self.key_tables {
+            add(Kind::KeyColumn, &mut t.columns.iter().map(|c| format!("{n}: {}", c.name)).collect::<Vec<_>>().iter());
+            add(Kind::KeyRow, &mut t.rows.keys().map(|k| format!("{n}: {k}")).collect::<Vec<_>>().iter());
+        }
         add(Kind::ViewFilter, &mut self.view_filters.keys());
         add(Kind::ViewTemplate, &mut self.view_templates.keys());
         add(Kind::Phase, &mut self.phases.iter());
@@ -1982,6 +2007,9 @@ impl Model {
         for d in self.parameters.values_mut().filter_map(|p| p.dictionary.as_mut()) {
             f(&Kind::Dictionary, d);
         }
+        for t in self.parameters.values_mut().filter_map(|p| p.table.as_mut()) {
+            f(&Kind::KeyTable, t);
+        }
         self.classification.lib_refs_mut(f);
         let t = &mut *self.types;
         let layers = t
@@ -2250,6 +2278,8 @@ impl Model {
         m.rekey_family_params(&|family, n| lib.guid(&Kind::FamilyParameter, &format!("{family}: {n}")).map(|g| g.to_string()), &|name| {
             lib.guid(&Kind::Material, name).map(|g| g.to_string())
         });
+        // While the tables have theirs: what each pick says, by its row's.
+        m.rekey_picks(&|table, key| lib.guid(&Kind::KeyRow, &format!("{table}: {key}")).map(|g| g.to_string()));
         m.lib_refs_mut(&mut |kind, name| {
             if let Some(g) = lib.guid(kind, name) {
                 *name = g.to_string();
@@ -2278,6 +2308,7 @@ impl Model {
             &|family, k| name(&Kind::FamilyParameter, k).and_then(|n| n.strip_prefix(&format!("{family}: ")).map(String::from)),
             &|m| name(&Kind::Material, m),
         );
+        self.rekey_picks(&|table, k| name(&Kind::KeyRow, k).and_then(|n| n.strip_prefix(&format!("{table}: ")).map(String::from)));
         self.sync_library();
     }
 }

@@ -262,6 +262,7 @@ pub mod insert;
 mod join_cleanup_tests;
 #[cfg(test)]
 mod join_geometry_tests;
+pub mod key_tables;
 #[cfg(test)]
 mod landscape_tests;
 #[cfg(test)]
@@ -490,8 +491,8 @@ pub mod world;
 pub mod xlsx;
 
 pub use commands::{
-    command_of, element_json, element_json_with, floor_outline, floor_outline_faces, floor_outline_faces_of, floor_outline_only,
-    opening_of, roof_footprint, run_category_of, runs_of, stood_of,
+    command_of, element_exact, element_json, element_json_with, floor_outline, floor_outline_faces, floor_outline_faces_of,
+    floor_outline_only, opening_of, roof_footprint, run_category_of, runs_of, stood_of,
 };
 
 #[cfg(test)]

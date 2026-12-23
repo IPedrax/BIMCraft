@@ -25,6 +25,12 @@ pub fn feet_inches(mm: f64) -> String {
     out
 }
 
+/// A length, mm, to the finest fraction of an inch a size shows: what a person reads off [`feet_inches`].
+pub(crate) fn to_finest(mm: f64) -> f64 {
+    let per = 25.4 / FINEST as f64;
+    (mm / per).round() * per
+}
+
 /// [`feet_inches`] of a height, which may be nothing (0⁰, a sill on the floor) or below (-1⁶).
 pub fn signed_feet_inches(mm: f64) -> String {
     // Under half the finest fraction rounds to nothing, whichever its sign.
