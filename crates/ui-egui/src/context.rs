@@ -5,6 +5,7 @@
 //! label (a row in `lang::WORDS`), the group it joins in `context_items`, and its arm in `act`.
 
 use bimcraft_i18n::msg;
+use serde_json::json;
 
 use egui::{Button, Response};
 
@@ -56,6 +57,8 @@ pub(crate) enum Action {
     /// The Family Editor on the family of what is selected.
     EditFamily,
     EditType,
+    /// Tags moved by hand, back where their types put them.
+    PutTagBack,
     PickNewHost,
     SelectAllInstances,
     SelectInstances(InstanceScope),
@@ -109,6 +112,7 @@ impl Action {
             Action::HomeView => "Home View",
             Action::EditFamily => "Edit Family",
             Action::EditType => "Edit Type",
+            Action::PutTagBack => msg!("Put Tag Back"),
             Action::PickNewHost => msg!("Pick New Host"),
             Action::SelectAllInstances => msg!("Select All Instances"),
             Action::SelectInstances(InstanceScope::View) => msg!("Visible in View"),
@@ -269,6 +273,9 @@ impl BimApp {
                     ),
                     Item::new(Action::Delete, true),
                 ]);
+                if !self.moved_tags().is_empty() {
+                    edits.push(Item::new(Action::PutTagBack, true));
+                }
                 groups.push(edits);
                 // What is pinned stays where it is until it is unpinned.
                 let pinned: Vec<bool> = self.selection.iter().map(|id| m.is_pinned(*id)).collect();
@@ -376,6 +383,10 @@ impl BimApp {
                 }
             }
             Action::EditType => self.edit_type(),
+            Action::PutTagBack => {
+                let ids = self.moved_tags();
+                self.run("modify", json!({"ids": ids, "offset": null}));
+            }
             Action::SelectAllInstances => self.select_all_instances(),
             Action::SelectInstances(scope) => self.select_instances(serde_json::json!({"ids": self.selection}), scope),
             Action::HideElement => self.hide_selection(false),

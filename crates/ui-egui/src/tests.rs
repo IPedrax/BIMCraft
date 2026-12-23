@@ -2656,6 +2656,7 @@ fn tag_by_category_tags_the_door_clicked_and_tag_all_the_rest() {
     // Tag All, back on the Annotate tab: the window too.
     press(&mut h, "Annotate");
     press_in_panel(&mut h, "Tag", "Tag All");
+    press(&mut h, "OK");
     assert_eq!(ids(&h, "tag").len(), 4);
     // A tag drags like anything else; it sat outside, the door swinging in.
     key(&mut h, Key::Escape);
@@ -7840,6 +7841,7 @@ mod steel;
 mod stormwater;
 mod surface_tools;
 mod tag_orientation;
+mod tag_types;
 mod templates;
 mod texttypes;
 mod themes;

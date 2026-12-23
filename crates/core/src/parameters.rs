@@ -1161,6 +1161,7 @@ pub fn usage(m: &Model, name: &str) -> Usage {
             _ => u.values += usize::from(holds_value(m, e, name)),
         }
     }
+    u.tags += m.tag_types.values().filter(|t| t.reads(name)).count();
     u.values += m.parameters.get(name).map_or(0, |p| p.type_values.len());
     u
 }
@@ -1290,6 +1291,9 @@ pub(crate) fn merge(s: &mut Session, p: &Value) -> R {
             }
             moved += 1;
         }
+    }
+    for p in m.tag_types.values_mut().flat_map(|t| &mut t.parts).filter(|p| p.parameter == from) {
+        p.parameter = into.clone();
     }
     for f in m.view_filters.values_mut() {
         f.rules.iter_mut().filter(|r| r.field == from).for_each(|r| r.field = into.clone());

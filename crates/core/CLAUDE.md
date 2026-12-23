@@ -64,6 +64,7 @@ changes. A copy is a new element: a new id and a new GUID. IFC writes the GUID a
 | Schedules and project parameters | [schedules](../../docs/areas/schedules.md), [parameters](../../docs/areas/parameters.md) |
 | A type's mark, a reserved project parameter (`type_mark.rs`) | [schedules](../../docs/areas/schedules.md) |
 | Sizes written as window and door tags letter them, 3⁰5⁰ (`size_text.rs`) | [schedules](../../docs/areas/schedules.md) |
+| Tag types: what tags say and how they draw (`tag_types.rs`) | [the desktop](../../docs/areas/desktop.md) |
 | Phases and design options | [phasing](../../docs/areas/phasing.md) |
 | Masses and what they make | [masses](../../docs/areas/massing.md) |
 | Families, forms, materials, textures, paint, favorites | [families](../../docs/areas/families.md) |
@@ -111,7 +112,7 @@ The core caches what it works out from the model and keeps the whole computation
 
 - `derived.rs`: what elements point at, both ways, the walls by plan tile and height, components and runs by height band, the
   kinds a project has few of, components by level and plan tile, and each level's room plan, each schedule's table, each
-  dimension's snap anchors and each level's tags of no view kept for the elements' state (a command's copy makes them
+  dimension's snap anchors, each level's tags of no view and what tags of a type say and where they stand kept for the elements' state (a command's copy makes them
   again). The lookup is brought up to date by what changed (`Model::lookup`).
 - `walls/index.rs`: the walls and runs by plan tile and height, kept with the model (`Model::wall_index`) and brought up to
   date from the one before by what a command changed (`Index::updated`); in tests held to the index made of every element.

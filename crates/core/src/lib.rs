@@ -524,6 +524,9 @@ pub mod survey;
 mod survey_tests;
 #[cfg(test)]
 mod tag_orientation_tests;
+pub mod tag_types;
+#[cfg(test)]
+mod tag_types_tests;
 #[cfg(test)]
 mod takeoff_tests;
 #[cfg(test)]
