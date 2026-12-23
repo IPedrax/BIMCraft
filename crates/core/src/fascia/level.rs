@@ -149,7 +149,7 @@ fn returns(m: &Model, r: &Roof, f: &Fascia, k: usize) -> Vec<(Run, [Option<usize
     let stop = |corner: P2, way: P2, z: f64| -> (f64, P3) {
         let square = [way.0, way.1, 0.0];
         match f.return_length {
-            Some(l) => (l.min(len + MAX_FASCIA_OFFSET), square),
+            Some(l) => (l.min(longest(len)), square),
             None => wall_ahead(m, corner, way, len + PAST_EDGE, (z + reach.0, z + reach.1)).unwrap_or((len, square)),
         }
     };
@@ -184,6 +184,20 @@ pub fn return_lines(m: &Model, id: Id, f: &Fascia, k: usize) -> Vec<[P3; 2]> {
     let Some(Element::Roof(r)) = m.elements.get(id) else { return Vec::new() };
     let at = |p: P2, z: f64| [p.0, p.1, z];
     returns(m, r, f, k).into_iter().map(|(run, _)| [at(run.a, run.on.z), at(run.b, run.on.z)]).collect()
+}
+
+/// How long a level return may be along a gable's edge `len` long, mm.
+fn longest(len: f64) -> f64 {
+    len + MAX_FASCIA_OFFSET
+}
+
+/// The length a return of fascia `f` is held to where its Return Length asks for more: the shortest, of the edges it is on.
+pub(crate) fn held(m: &Model, id: Id, n: usize) -> Option<f64> {
+    let Some(Element::Roof(r)) = m.elements.get(id) else { return None };
+    let f = r.fascias.get(n).filter(|f| f.gable == GableRun::Return)?;
+    let asked = f.return_length?;
+    let edges = f.edges.iter().filter(|k| can_return(m, r, **k)).filter_map(|k| edge_run(r, *k));
+    edges.map(|(a, b)| longest(a.dist(b))).filter(|l| *l < asked).min_by(f64::total_cmp)
 }
 
 /// Whether some edge fascia `f` of roof `r` is on is a gable's, where [`GableRun`] says which way it goes.

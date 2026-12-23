@@ -298,7 +298,12 @@ fn a_level_cut_lands_on_the_low_roof_under_it_and_follows_it() {
     let (now, fresh) = (scene.update(&before, &s.model), crate::view3d::Scene::new(&s.model));
     let cam = fresh.fit(20.0, -10.0, 500, 400);
     assert_eq!(now.render(&cam, &[]).png(), fresh.render(&cam, &[]).png());
-    // Too far under the corner, or gone, it is no landing: the corner's height again.
+    // Under the corner it is no landing: the board would run on past the eave to reach it.
+    run(&mut s, "modify", json!({"id": low, "offset": -400}));
+    let r = run(&mut s, "fascia_modify", json!({"roof": id, "fascia": 0, "rake_cut": "horizontal"}));
+    assert!(r.get("lands_on").is_none(), "{r}");
+    assert!((foot(&s) - eave(&s.model, id)).abs() < 1e-6 && least(&all(&s.model, id), 1).abs() < 1e-6);
+    // Gone, the corner's height again.
     run(&mut s, "delete", json!({"ids": [low]}));
     let r = run(&mut s, "fascia_modify", json!({"roof": id, "fascia": 0, "rake_cut": "horizontal"}));
     assert!(r.get("lands_on").is_none(), "{r}");

@@ -321,3 +321,34 @@ fn a_level_return_stays_on_its_edge_when_the_footprint_is_edited() {
     assert_eq!(roof(&s.model, id).fascias[0].edges.len(), 4);
     assert_eq!(sorted(&back(&s, id).concat()), was);
 }
+
+#[test]
+fn a_level_cut_on_a_two_cut_lands_on_a_low_roof_over_its_real_corner_never_on_one_under_it() {
+    let (mut s, id) = gable("two_cut_plumb");
+    run(&mut s, "fascia", json!({"roof": id, "edges": [1], "type": "1x8", "rake_cut": "horizontal"}));
+    let (z, _) = foot(&s, id, 60.0);
+    let low = run(&mut s, "roof", json!({"boundary": [[7800, 0], [8000, 0], [8000, 6000], [7800, 6000]], "slope": 0}))["id"]
+        .as_u64()
+        .unwrap() as Id;
+    let top = |s: &Session| {
+        let solids = crate::view3d::own_meshes(&s.model, low, None);
+        solids.iter().flatten().flatten().map(|q| q[2]).fold(f64::MIN, f64::max)
+    };
+    let at = top(&s);
+    let least = |s: &Session, k: usize| all(&s.model, id).iter().flatten().map(|q| q[k]).fold(f64::INFINITY, f64::min);
+    for (over, lands) in [(100.0, true), (0.0, true), (-20.0, false), (-150.0, false)] {
+        run(&mut s, "modify", json!({"id": low, "offset": z + over - at}));
+        let r = run(&mut s, "fascia_modify", json!({"roof": id, "fascia": 0, "rake_cut": "horizontal"}));
+        assert_eq!(r.get("lands_on").is_some(), lands, "{over}: {r}");
+        assert!(near(least(&s, 2), z + f64::max(over, 0.0)), "{over}: {} {z}", least(&s, 2));
+        assert!(least(&s, 1) > -1e-6, "{over}: it stays on its own gable");
+    }
+}
+
+#[test]
+fn a_return_longer_than_its_edge_allows_is_held_and_says_so() {
+    let (mut s, id, _) = dormer(json!({}));
+    let r = run(&mut s, "fascia", json!({"roof": id, "edges": [0, 1], "type": "1x8", "gable": "return", "return_length": 90000}));
+    assert!(r["note"].as_str().is_some_and(|n| n.contains("held to 4000")), "{r}");
+    assert!(near(r["length"].as_f64().unwrap(), 7000.0), "{r}");
+}

@@ -254,7 +254,7 @@ there (`eave_stand`: the largest x of its placed profile, or along the slope to 
 nothing is stored, so it follows) and cover its end; `horizontal`
 stops on a level plane and covers nothing. So a pediment is two roofs: the gable's, its rakes cut horizontal, and a small
 one across its foot with the same fascia on its eave. The plane is that small roof's top at the corner (`landing`: another roof
-over the corner, its top within the board's depth of the corner's height; `lands_on` in the reply), else the height of the line
+over the corner, its top at the corner's height or up to the board's depth over it; `lands_on` in the reply), else the height of the line
 at the corner, moved up by `rake_cut_offset` over either; it is found as the board is built, and a scene brought up to date
 makes such boards again when a roof changes. A stretch the plane is at or over the top of isn't built and is counted in the
 `note` (`held_under`). Under 3° a horizontal cut is made plumb, with a `note`. A shed's high side takes a level run, whose ends the boards up the
