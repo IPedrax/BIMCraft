@@ -3594,7 +3594,7 @@ impl BimApp {
             }
             let mut chain = sk.chain_members();
             // With Ctrl, Walls' Outline boxes walls, not lines.
-            let lines = self.canvas.holds(ui) && !outline_walls;
+            let lines = self.canvas.holds(ui) && !outline_walls && !self.passive;
             let boxed = local.filter(|_| lines).map(|q| sk.boxed(&view, q)).unwrap_or_default();
             chain.extend(&boxed);
             #[cfg(test)]

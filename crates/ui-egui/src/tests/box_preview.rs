@@ -242,6 +242,32 @@ fn a_sketchs_lines_are_lit_in_a_plan_and_in_3d() {
 }
 
 #[test]
+fn a_sketchs_box_is_lit_and_picks_with_another_plan_beside_it() {
+    let mut h = app(&format!("{BOX}\nfloor {{\"offset\": 200}}"));
+    let floor = ids(&h, "floor")[0];
+    let levels: Vec<Id> = h.state().session.model.levels().iter().map(|(id, _)| *id).collect();
+    h.state_mut().open_sheet(Sheet::Plan(levels[1]));
+    h.state_mut().open_sheet(Sheet::Plan(levels[0]));
+    h.run();
+    press(&mut h, "View");
+    from_list(&mut h, "Windows", "Tile Views");
+    assert_eq!(h.state().arrange, crate::dock::Arrange::Tile);
+    h.state_mut().selection = vec![floor];
+    h.run();
+    press(&mut h, "Modify | Floors");
+    press(&mut h, "Edit Boundary");
+    h.run_steps(4);
+    key(&mut h, Key::Escape);
+    let south = h.state().sketch.as_ref().expect("a sketch").lines.iter().map(|l| l.middle()).min_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
+    let mid = h.state().screen(south);
+    // The plan beside it is drawn each frame too, and no drag is its own: the box stays the active plan's.
+    let lit =
+        boxed(&mut h, mid + vec2(12.0, -12.0), mid + vec2(-12.0, 12.0), Modifiers::NONE, |app| app.canvas.boxed_lines.borrow().clone());
+    let picked: Vec<usize> = h.state().sketch.as_ref().map(|s| s.picked.iter().copied().collect()).unwrap_or_default();
+    assert_eq!((lit.len(), &lit), (1, &picked));
+}
+
+#[test]
 fn the_adaptive_modeller_lights_what_the_box_takes() {
     let mut h = super::adaptive_modelling::two_points();
     let modeller = |app: &BimApp| app.active_family().expect("a family").modeller.boxed.clone();

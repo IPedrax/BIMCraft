@@ -1399,8 +1399,10 @@ impl BimApp {
     /// go (snapped); from anywhere else a box, picking the lines in it (from the left, wholly inside; from the right,
     /// touching too), or a line where it began if it hardly moved. True when one ended this frame: that's no click.
     pub(crate) fn sketch_drag(&mut self, ui: &Ui, response: &Response, rect: Rect, view: &View, level: Id) -> bool {
-        // A box egui drags no more, its view left with the button down, is no box when the view comes back.
-        if !response.dragged()
+        // A box egui drags no more, its view left with the button down, is no box when the view comes back. A plan drawn beside
+        // the active one has the same sketch and no drag of its own: the box isn't its to drop.
+        if !self.passive
+            && !response.dragged()
             && !response.drag_stopped()
             && let Some(sk) = &mut self.sketch
             && matches!(sk.drag, Some(Drag::Box(_)))
