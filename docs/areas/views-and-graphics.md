@@ -942,7 +942,7 @@ length). `align_pattern` is the command, and `rotate_pattern` turns a pattern ab
 element as a dimension does, and how the pattern lies on it (degrees from it, mm across it). `lock::keep`, after all a command
 moved, lays each locked pattern again, so paving stays square to a wall that is moved or turned; the wall never follows the
 pattern. It reads only the patterns that are locked (`derived::pattern_locked`). A pattern is locked only when asked: `align_pattern`
-with `lock`, the open padlock Align shows after its second pick, or the Options Bar's Lock, which is off at first, stays as it was
+with `lock`, the open padlock Align shows after its second pick, or the Options Bar's Lock to the line picked, which is off at first, stays as it was
 left, and locks elements Align lines up too. A lock ends when the pattern alone is moved or turned off its line
 (`lock::by_hand`), when its line's element is deleted, on a copy whose reference wasn't copied with it, or by a click on its shut
 padlock (`modify` with `pattern_lock: null`), which shows while its element is selected or Align is on. The pattern then stays as

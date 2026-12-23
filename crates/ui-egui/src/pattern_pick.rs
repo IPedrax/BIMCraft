@@ -8,9 +8,9 @@ use bimcraft_core::render::{Drawing, Part, Prim};
 use egui::{Painter, Pos2, Rect, Role, Sense, Shape, Stroke, Ui, WidgetInfo, pos2, vec2};
 use serde_json::json;
 
-use crate::canvas::{Place, padlock};
+use crate::canvas::{Place, padlock_on};
 use crate::lang::{t, tf};
-use crate::style::pal;
+use crate::style::canvas_pal;
 use crate::{BimApp, Sheet, Status, Tool};
 
 /// The lines of element `id`'s pattern, each point where `f` puts it, in `stroke`.
@@ -22,6 +22,19 @@ pub(crate) fn paint(p: &Painter, place: Place, d: &Drawing, id: Id, stroke: Stro
             p.add(Shape::line(pts.iter().map(|q| f(place.pos(*q))).collect(), stroke));
         }
     }
+}
+
+/// How big a pattern's padlock's round ground is, its radius in points.
+const BADGE: f32 = 10.0;
+
+/// A pattern's padlock on a round ground of its own, so it reads over a wall's fill, a pattern or bare canvas: open, in the accent
+/// on the canvas's surface; shut, the other way round.
+fn badge(p: &Painter, at: Pos2, shut: bool, hovered: bool) {
+    let pal = canvas_pal();
+    let ink = if hovered { pal.hover } else { pal.accent };
+    let (ground, lock) = if shut { (ink, pal.surface) } else { (pal.surface, ink) };
+    p.circle(at, BADGE, ground, Stroke::new(1.0, ink));
+    padlock_on(p, at - vec2(0.0, 0.5), shut, lock, ground);
 }
 
 /// About the middle of element `e`'s outline.
@@ -109,17 +122,23 @@ impl BimApp {
     pub(crate) fn pattern_locks(&mut self, ui: &mut Ui, m: &Model, rect: Rect, on_screen: &dyn Fn(P2) -> Pos2, shown: &Drawing) {
         let p = ui.painter_at(rect);
         let aligning = matches!(self.tool, Tool::Align(_));
-        // Beside the line, where it passes the middle of the element.
+        // Off the line on the pattern's side, clear of a wall's fill, where the line passes the middle of the element.
         let spot = |id: Id, (a, b): (P2, P2)| {
             let c = middle(m.elements.get(id)?)?;
             let u = (b - a).unit();
-            let at = on_screen(a + u * (c - a).dot(u)) + vec2(12.0, -12.0);
+            let foot = on_screen(a + u * (c - a).dot(u));
+            let to = on_screen(c) - foot;
+            let at = foot + if to.length() > 1.0 { to.normalized() } else { vec2(0.0, -1.0) } * (BADGE + 4.0);
             Some(pos2(at.x.clamp(rect.left() + 12.0, rect.right() - 12.0), at.y.clamp(rect.top() + 12.0, rect.bottom() - 12.0)))
         };
         let click = |id: Id, at: Pos2, shut: bool, name: &str| {
-            let r = ui.interact(Rect::from_center_size(at, vec2(16.0, 18.0)), ui.scope_id().with(("pattern lock", id)), Sense::click());
+            let r = ui.interact(
+                Rect::from_center_size(at, egui::Vec2::splat(2.0 * BADGE)),
+                ui.scope_id().with(("pattern lock", id)),
+                Sense::click(),
+            );
             r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, shut, t(name)));
-            padlock(&p, at, shut, if r.hovered() { pal().hover } else { pal().accent });
+            badge(&p, at, shut, r.hovered());
             (r.hovered(), r.clicked())
         };
         let mut unlock = None;

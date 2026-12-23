@@ -204,7 +204,7 @@ fn the_options_bars_lock_locks_what_align_lines_up() {
     let (mut h, region, _) = tiled_floor();
     shortcut(&mut h, "AL");
     assert!(!h.state().align_locks, "off at first");
-    press(&mut h, "Lock");
+    press(&mut h, "Lock to the line picked");
     click(&mut h, P2(6000.0, 1050.0));
     click(&mut h, P2(2550.0, 2100.0));
     assert!(!field(&h, region, "pattern_lock").is_null(), "{}", h.state().status.text);
@@ -222,7 +222,7 @@ wall {"points": [[500, 6000], [500, 9000]]}"#;
     let mut h = app(script);
     let walls = ids(&h, "wall");
     shortcut(&mut h, "AL");
-    press(&mut h, "Lock");
+    press(&mut h, "Lock to the line picked");
     click(&mut h, P2(0.0, 2000.0));
     click(&mut h, P2(500.0, 7500.0));
     assert_eq!(field(&h, walls[1], "start"), json!([0.0, 6000.0]), "{}", h.state().status.text);

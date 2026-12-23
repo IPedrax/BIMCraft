@@ -1616,8 +1616,13 @@ fn dimension_line(p: &Painter, a: Pos2, b: Pos2, n: Vec2, off: f32) -> Pos2 {
 /// A padlock at `at` in `ink`: locked, its body filled and its shackle shut; open, its body hollow and its shackle swung up and
 /// out about the foot it keeps on the body, so it can't be read as locked.
 pub(crate) fn padlock(p: &Painter, at: Pos2, locked: bool, ink: Color32) {
+    padlock_on(p, at, locked, ink, pal().surface);
+}
+
+/// [`padlock`] on `ground`, which fills an open one's body.
+pub(crate) fn padlock_on(p: &Painter, at: Pos2, locked: bool, ink: Color32, ground: Color32) {
     let body = Rect::from_center_size(at + vec2(0.0, 3.0), vec2(10.0, 8.0));
-    p.rect_filled(body, 1.5, if locked { ink } else { pal().surface });
+    p.rect_filled(body, 1.5, if locked { ink } else { ground });
     p.rect_stroke(body, 1.5, Stroke::new(1.5, ink), StrokeKind::Middle);
     let top = body.top();
     let mut shackle: Vec<Pos2> = (0..=8)
