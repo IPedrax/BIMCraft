@@ -715,6 +715,10 @@ pub struct Derived {
     /// Each level's tags of no view ([`crate::render::tags_of_level`]), with the token and version of the elements they are
     /// of: a plan and a snap ask them at each draw and each move of the pointer.
     level_tags: Mutex<Option<KeptLevelTags>>,
+    /// What tags say and where they stand by their types, kept until the elements, the types or the families change.
+    /// It leans, as `tables` does, on every command working on a copy of the model, which starts with none (`clone`): a command
+    /// that reads a tag and then changes a setting this isn't kept by (the units, the language) must call [`Derived::forget`].
+    tag_spots: Mutex<Option<KeptSpots>>,
     /// Each view's snap candidates outside the tiles by their boxes ([`crate::snap::Far`]), with what they are of: a snap asked
     /// a tower's storey's ten thousand of them at every move of the pointer. Shared by the model's copies, which find theirs
     /// there (a copy of the same elements) or bring up to date their parent's (one an edit made).
@@ -821,6 +825,19 @@ type KeptAnchors = (
     crate::shared::Identity<crate::model::Types>,
     crate::shared::Identity<BTreeMap<String, crate::family::Family>>,
     HashMap<Id, Anchors>,
+);
+/// What tells one tag's words and usual place from another's within one state of the elements: what it names, its plan where it has one
+/// of its own, how it lies and its type. It must name everything `Model::typed_tag` reads of the tag.
+type SpotKey = (Guid, Option<Guid>, u8, String, Option<(Option<Guid>, Option<[u64; 2]>)>);
+/// A typed tag's words, its usual place and, for a material's, its leader's end.
+pub(crate) type TagSpot = (crate::tag_types::Words, crate::geom::P2, Option<crate::tag_parts::End>);
+/// The words and usual places of tags, each with the tag type and text types it was found with: a command may change those midway.
+type KeptSpots = (
+    u64,
+    u64,
+    crate::shared::Identity<crate::model::Types>,
+    crate::shared::Identity<BTreeMap<String, crate::family::Family>>,
+    HashMap<SpotKey, (crate::tag_types::TagType, Vec<Option<crate::text::TextType>>, Arc<TagSpot>)>,
 );
 type KeptLevelTags = (u64, u64, HashMap<Guid, Arc<BTreeSet<Id>>>);
 
@@ -1039,6 +1056,43 @@ impl Derived {
         made
     }
 
+    /// What `make` finds a tag like `t`, of type `ty`, says and where it stands by its type: kept until the elements, the types, the
+    /// families, `ty` or a text type it letters in change. The project's other settings reach it as they do a schedule's table: a
+    /// command's copy of the model finds it again.
+    pub(crate) fn typed_tag(
+        &self,
+        m: &crate::model::Model,
+        t: &crate::model::Tag,
+        ty: &crate::tag_types::TagType,
+        make: impl FnOnce() -> TagSpot,
+    ) -> Arc<TagSpot> {
+        let Some(name) = &t.type_name else { return Arc::new(make()) };
+        let (token, version) = m.elements.state();
+        let current =
+            |(a, b, types, families, _): &KeptSpots| (*a, *b) == (token, version) && types.is_of(&m.types) && families.is_of(&m.families);
+        let material = ty.of == crate::tag_parts::KIND;
+        let layer = material.then(|| (t.part, t.leader_end.map(|p| [p.0.to_bits(), p.1.to_bits()])));
+        let key = (t.host, t.view, t.orientation as u8, name.clone(), layer);
+        if let Ok(now) = self.tag_spots.lock()
+            && let Some(kept) = now.as_ref().filter(|k| current(k))
+            && let Some((of, with, spot)) = kept.4.get(&key)
+            && of == ty
+            && with.iter().map(Option::as_ref).eq(ty.lettering(m))
+        {
+            return Arc::clone(spot);
+        }
+        let spot = Arc::new(make());
+        if let Ok(mut now) = self.tag_spots.lock() {
+            if !now.as_ref().is_some_and(current) {
+                *now = Some((token, version, m.types.identity(), m.families.identity(), HashMap::new()));
+            }
+            if let Some((.., all)) = now.as_mut() {
+                all.insert(key, (ty.clone(), ty.lettering(m).map(|t| t.cloned()).collect(), Arc::clone(&spot)));
+            }
+        }
+        spot
+    }
+
     /// What `make` finds of `level`'s tags of no view, kept until the elements change.
     pub(crate) fn level_tags(&self, elements: &Elements, level: Guid, make: impl FnOnce() -> BTreeSet<Id>) -> Arc<BTreeSet<Id>> {
         let (token, version) = elements.state();
@@ -1223,6 +1277,9 @@ impl Derived {
         }
         if let Ok(mut anchors) = self.anchors.lock() {
             *anchors = None;
+        }
+        if let Ok(mut spots) = self.tag_spots.lock() {
+            *spots = None;
         }
         if let Ok(mut tags) = self.level_tags.lock() {
             *tags = None;
@@ -1430,6 +1487,7 @@ impl Clone for Derived {
             tables: Mutex::new(None),
             anchors: Mutex::new(None),
             level_tags: Mutex::new(None),
+            tag_spots: Mutex::new(None),
             snap_far: Arc::clone(&self.snap_far),
             looks: Mutex::new(Vec::new()),
             parent_looks: self.looks.lock().map(|l| l.clone()).unwrap_or_default(),
