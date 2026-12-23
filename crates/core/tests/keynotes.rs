@@ -124,7 +124,7 @@ mod tests {
         );
         let wall = run(&mut s, "wall", json!({"points": [[0, 0], [5000, 0]], "type": "Brick Wall"}));
         let id = wall["ids"][0].as_u64().or(wall["id"].as_u64()).unwrap();
-        let layers = s.model.types.wall["Brick Wall"].layers.iter().map(|l| l.id as u64).collect();
+        let layers = s.model.types.wall["Brick Wall"].layers.iter().map(|l| l.id).collect();
         (s, id, layers)
     }
 
