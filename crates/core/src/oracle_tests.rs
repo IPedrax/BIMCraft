@@ -701,6 +701,15 @@ fn random_family(dice: &mut Dice, name: &str) -> (Value, f64) {
     (json!({"name": name, "category": "generic", "types": {"A": {}}, "forms": forms}), stray)
 }
 
+/// How the cross-check slices a mesh by a plane: as a plan does, as a section does along a line from a point, or any plane,
+/// turned into a section's frame first.
+#[derive(Clone, Copy)]
+enum Slicer {
+    Level,
+    Upright(crate::geom::P2, crate::geom::P2),
+    Any,
+}
+
 /// How far `p` lies from triangle `t`.
 fn to_triangle(p: [f64; 3], t: &[[f64; 3]; 3]) -> f64 {
     use crate::view3d::{add, cross, dot, mul, sub};
@@ -754,7 +763,7 @@ fn random_families_cut_exactly_as_their_meshes_are_sectioned_within_the_chords()
         }
     };
     let mut dice = Dice(0x0e8a_c7c0_75e5_0001);
-    let (mut compared, mut square, mut loops, mut bitten, mut meshed) = (0, 0, 0, 0, 0);
+    let (mut compared, mut square, mut loops, mut bitten, mut meshed, mut through) = (0, 0, 0, 0, 0, 0);
     // The worst of each measure, as a share of what it is allowed: in 3D, and in the plane square and slicing.
     let (mut worst_3d, mut worst_square, mut worst_slicing): (f64, f64, f64) = (0.0, 0.0, 0.0);
     // And the largest of each in itself: mm off a surface, a share of the area, mm between the bounds.
@@ -782,18 +791,31 @@ fn random_families_cut_exactly_as_their_meshes_are_sectioned_within_the_chords()
             pieces.iter().flat_map(|p| p.tris.iter().flatten()).fold(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]), |(lo, hi), q| {
                 (std::array::from_fn(|i| lo[i].min(q[i])), std::array::from_fn(|i| hi[i].max(q[i])))
             });
-        let mut planes: Vec<(Plane, Option<(P2, P2)>)> = Vec::new();
+        // Each plane, and how the mesh is cut by it: as a plan cuts (level), as a section cuts (upright, along a line), or
+        // turned into a section's frame first (any other plane).
+        let mut planes: Vec<(Plane, Slicer)> = Vec::new();
+        // A revolve's planes through its axis (the family's y through its origin), turned any way about it: what the plan
+        // or a section cuts it in where its axis lies in their plane.
+        if family.to_string().contains("\"axis\":true") {
+            let placed = m.component_placement(c);
+            let [x, y, z] = placed.axes;
+            for _ in 0..3 {
+                let turn = ((dice.below(360) as f64) + 0.25).to_radians();
+                let across = add(mul(x, turn.cos()), mul(z, turn.sin()));
+                planes.push((Plane { origin: placed.place([0.0; 3]), x: y, y: across }, Slicer::Any));
+            }
+        }
         for _ in 0..4 {
             // A plan's level, between its bottom and its top; off any round number its faces may stand at.
             let z = lo[2] + (hi[2] - lo[2]) * (dice.below(1000) as f64 + 0.5) / 1000.0 + 0.37;
-            planes.push((Plane { origin: [0.0, 0.0, z], x: [1.0, 0.0, 0.0], y: [0.0, 1.0, 0.0] }, None));
+            planes.push((Plane { origin: [0.0, 0.0, z], x: [1.0, 0.0, 0.0], y: [0.0, 1.0, 0.0] }, Slicer::Level));
             // A section's line, square to the component, along it or at any angle, somewhere across it.
             let turn = [angle, angle + 90.0, (dice.below(360) as f64) + 0.25][dice.below(3)].to_radians();
             let u = P2(turn.cos(), turn.sin());
             let middle = P2((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0);
             let reach = (hi[0] - lo[0]).hypot(hi[1] - lo[1]) / 2.0;
             let p = middle + u.perp() * (reach * ((dice.below(1000) as f64 + 0.5) / 500.0 - 1.0) + 0.37) - u * 10_000.0;
-            planes.push((Plane { origin: [p.0, p.1, 0.0], x: [u.0, u.1, 0.0], y: [0.0, 0.0, 1.0] }, Some((p, u))));
+            planes.push((Plane { origin: [p.0, p.1, 0.0], x: [u.0, u.1, 0.0], y: [0.0, 0.0, 1.0] }, Slicer::Upright(p, u)));
         }
         for (plane, line) in planes {
             let Some(exact) = components.exact_cuts(c, &plane) else {
@@ -810,9 +832,20 @@ fn random_families_cut_exactly_as_their_meshes_are_sectioned_within_the_chords()
                 };
                 let at = format!("{family} at {angle} (mirrored {mirrored}), cut by {plane:?}");
                 let mesh_loops = match line {
-                    Some((p, u)) => crate::view3d::slice_loops(&piece.tris, p, u).unwrap_or_else(|| panic!("{at}: an open cut")),
-                    None => crate::view3d::level_outlines(&piece.tris, plane.origin[2]),
+                    Slicer::Upright(p, u) => crate::view3d::slice_loops(&piece.tris, p, u).unwrap_or_else(|| panic!("{at}: an open cut")),
+                    // Turned so the plane is the upright one along x through the origin: its (u, v) the section's (along, up).
+                    Slicer::Any => {
+                        let n = cross(plane.x, plane.y);
+                        let frame = |q: [f64; 3]| {
+                            let d = [q[0] - plane.origin[0], q[1] - plane.origin[1], q[2] - plane.origin[2]];
+                            [dot(d, plane.x), dot(d, n), dot(d, plane.y)]
+                        };
+                        let turned: Vec<[[f64; 3]; 3]> = piece.tris.iter().map(|t| t.map(frame)).collect();
+                        crate::view3d::slice_loops(&turned, P2(0.0, 0.0), P2(1.0, 0.0)).unwrap_or_else(|| panic!("{at}: an open cut"))
+                    }
+                    Slicer::Level => crate::view3d::level_outlines(&piece.tris, plane.origin[2]),
                 };
+                through += usize::from(matches!(line, Slicer::Any));
                 let mesh = crate::view3d::regions(&mesh_loops);
                 let ours = cut.regions(1e-4);
                 // In 3D: the mesh's corners on the recipe's surfaces (its cuts' too), the recipe's points on the mesh.
@@ -854,6 +887,12 @@ fn random_families_cut_exactly_as_their_meshes_are_sectioned_within_the_chords()
                             !bitten && (!bite || bodies.iter().any(|b| inside(b, *q)))
                         }));
                     }
+                    // And every corner, where a line meets an arc or another line, sampled or not.
+                    let p = if bite { &cut.minus[k - bodies.len()] } else { &cut.body[k] };
+                    edge.extend(std::iter::once(&p.outer).chain(&p.holes).flatten().map(|e| e.start).filter(|q| {
+                        let bitten = bites.iter().enumerate().any(|(j, t)| (!bite || j + bodies.len() != k) && inside(t, *q));
+                        !bitten && (!bite || bodies.iter().any(|b| inside(b, *q)))
+                    }));
                 }
                 for q in &edge {
                     let p = add(plane.origin, add(mul(plane.x, q.0), mul(plane.y, q.1)));
@@ -911,11 +950,14 @@ fn random_families_cut_exactly_as_their_meshes_are_sectioned_within_the_chords()
         }
     }
     eprintln!(
-        "cross-check: {compared} cuts compared ({square} square, {loops} loops one by one, {bitten} with a bite taken), {meshed} \
+        "cross-check: {compared} cuts compared ({square} square, {through} through a revolve's axis, {loops} loops one by one, {bitten} with a bite taken), {meshed} \
          pieces left to the mesh; worst in 3D {worst_3d:.3}, in the plane square {worst_square:.3}, slicing {worst_slicing:.3} of what \
          is allowed; at most {most_3d:.3} mm off a surface, {:.3} % of an area, {most_bounds:.3} mm between bounds",
         most_area * 100.0
     );
     assert!(fails.is_empty(), "{} failed, the first: {:#?}", fails.len(), &fails[..fails.len().min(8)]);
-    assert!(compared >= 150 && square >= 50 && loops >= 150, "{compared} cuts, {square} square, {loops} loops");
+    assert!(
+        compared >= 150 && square >= 50 && through >= 10 && loops >= 150,
+        "{compared} cuts, {square} square, {through} through, {loops} loops"
+    );
 }

@@ -4688,8 +4688,13 @@ fn cut_traces(d: &mut Drawing, names: &[[f32; 4]]) {
 }
 
 /// How far a drawing's arc may stray from its circle, mm, in a view of `scale` px a mm: a quarter of a pixel, as a wall's
-/// sweep along an arc is drawn, but never nearer than a micron nor farther than half a mm.
+/// sweep along an arc is drawn, but never nearer than a micron nor farther than half a mm (half a mm for a scale that is no
+/// positive number).
 fn arc_sag(scale: f64) -> f64 {
+    // A scale that is no positive number draws as the coarsest, as [`crate::family::Fineness::for_view`] falls back.
+    if !(scale.is_finite() && scale > 0.0) {
+        return 0.5;
+    }
     (0.25 / scale).clamp(0.001, 0.5)
 }
 
@@ -11212,9 +11217,11 @@ pub(crate) fn family_plan(m: &Model, level: Id, view: View, seen: Option<(f64, f
             continue;
         }
         let all = components.pieces(c);
-        // Where the cut plane cuts each piece, from its family's recipe where it can be (an arc an arc, not its chords).
+        // Where the cut plane cuts each piece, from its family's recipe where it can be: its arcs drawn within a quarter
+        // pixel of the circle, not the mesh's chords. Asked only where some piece crosses the plane.
         let plane = crate::family::exact_cut::Plane { origin: [0.0, 0.0, cut], x: [1.0, 0.0, 0.0], y: [0.0, 1.0, 0.0] };
-        let exact = components.exact_cuts(c, &plane).filter(|x| x.len() == all.len());
+        let crosses = all.iter().any(|p| p.bottom < cut && p.top > cut);
+        let exact = crosses.then(|| components.exact_cuts(c, &plane)).flatten().filter(|x| x.len() == all.len());
         let kept: Vec<usize> = (0..all.len())
             .filter(|i| plan_draws(&all[*i], d.detail, cut) && seen.is_none_or(|(lo, hi)| all[*i].top > lo && all[*i].bottom < hi))
             .collect();
@@ -11226,7 +11233,7 @@ pub(crate) fn family_plan(m: &Model, level: Id, view: View, seen: Option<(f64, f
         let sag = arc_sag(view.scale);
         for i in kept.into_iter().filter(|i| all[*i].bottom < cut && all[*i].top > cut) {
             match exact.as_ref().and_then(|x| x[i].1.as_ref()) {
-                // Its outlines; where a cut takes a bite of it, the edges of what is left.
+                // Its outlines; where a bite is taken, or its regions may meet, the edges of their union.
                 Some(exact) => match exact.outlines(sag) {
                     Some(rings) => {
                         for ring in rings {

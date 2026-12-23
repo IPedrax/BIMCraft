@@ -164,7 +164,7 @@ fn a_section_cuts_a_round_form_from_its_recipe_its_circle_within_a_quarter_pixel
     let rings = fills(&s, sec, id, view);
     let (c, half) = (middle(&rings).0, half);
     assert!((half.0 - 150.0).abs() < 2.0 && (half.1 - 150.0).abs() < 2.0, "{half:?}");
-    // Every corner on the circle, every side within a quarter pixel of it: the mesh's 32 chords a turn would stray 1.4 mm.
+    // Every corner on the circle, every side within a quarter pixel of it (the default 32 chords a turn stray 0.72 mm).
     let sag = 0.25 / view.scale;
     let ring = rings.iter().max_by_key(|r| r.len()).unwrap();
     assert!(ring.len() as f64 >= std::f64::consts::PI / (1.0 - sag / 150.0).acos() - 1.0, "{} corners", ring.len());
@@ -172,7 +172,8 @@ fn a_section_cuts_a_round_form_from_its_recipe_its_circle_within_a_quarter_pixel
         let (r, mid) = (a.dist(c), ((a + b) * 0.5).dist(c));
         assert!((r - 150.0).abs() < 1e-3 && mid > 150.0 - sag - 1e-3, "a corner {r} out, a side's middle {mid}");
     }
-    // Drawn from its mesh, the same cut has corners on the circle too, but its sides stray further than a quarter pixel.
+    // Drawn from its mesh, refined at this zoom to about half a pixel, the same cut has corners on the circle too, but its
+    // sides stray further than a quarter pixel.
     let meshed = crate::component_geometry::meshed(|| fills(&s, sec, id, view));
     let ring = meshed.iter().max_by_key(|r| r.len()).unwrap();
     let worst = crate::geom::ring_edges(ring).map(|(a, b)| 150.0 - ((a + b) * 0.5).dist(c)).fold(0.0, f64::max);
@@ -244,6 +245,95 @@ fn a_family_plan_cuts_a_round_form_from_its_recipe_and_a_bite_taken_of_it_as_wha
     let near = |q: P2| lines.iter().flat_map(|l| l.windows(2)).any(|w| crate::geom::dist_to_segment(q, w[0], w[1]) < 0.5);
     assert!(near(P2(150.0, 50.0)) && near(P2(150.0, -50.0)) && near(P2(100.0, 0.0)), "the bite's sides");
     assert!(!near(P2(200.0, 0.0)), "the circle where the bite took it");
+}
+
+/// A family of an extrusion and a Blend: in a section and in its plan, the extrusion is cut from its recipe and the Blend from
+/// its mesh, each piece paired with its own; the Blend's rings are the mesh's, to the bit.
+#[test]
+fn a_component_of_exact_and_mesh_pieces_cuts_each_its_own_way() {
+    let mut s = Session::new();
+    let rect = |x0: f64, y0: f64, x1: f64, y1: f64| {
+        json!([{"start": [x0, y0], "end": [x1, y0]}, {"start": [x1, y0], "end": [x1, y1]},
+               {"start": [x1, y1], "end": [x0, y1]}, {"start": [x0, y1], "end": [x0, y0]}])
+    };
+    // A Blend first, then a column of radius 200 round (300, 300): the exact piece comes second, after a mesh one.
+    let forms = json!([{"sketch": rect(1000.0, 0.0, 1600.0, 600.0), "top": [{"centre": [1300, 300], "radius": 200}], "from": 0, "to": 2000},
+                       {"sketch": [{"centre": [300, 300], "radius": 200}], "from": 0, "to": 2000}]);
+    let id = generic(&mut s, "Mixed", forms);
+    // A section across both, 10 off the column's middle.
+    let sec = id_of(run(&mut s, "section", json!({"start": [-500, 310], "end": [2500, 310]})));
+    let view = render::section_fit(&s.model, sec, 1000, 800);
+    let (exact, mesh) = (fills(&s, sec, id, view), crate::component_geometry::meshed(|| fills(&s, sec, id, view)));
+    let beyond = |rings: &[Vec<P2>]| -> Vec<Vec<P2>> { rings.iter().filter(|r| r.iter().all(|q| q.0 > 1400.0)).cloned().collect() };
+    assert!(!beyond(&mesh).is_empty());
+    assert_eq!(beyond(&exact), beyond(&mesh), "the Blend's cut is its mesh's");
+    // The column's, along the section from x = -500: as wide as the circle is 10 off its middle.
+    let column: Vec<Vec<P2>> = exact.iter().filter(|r| r.iter().all(|q| q.0 < 1400.0)).cloned().collect();
+    let (_, half) = middle(&column);
+    let truth = (200.0f64 * 200.0 - 10.0 * 10.0).sqrt();
+    assert!((half.0 - truth).abs() < 0.01, "{} vs {truth}", half.0);
+    // In the family plan: the Blend's cut lines are the mesh's; the column's within a quarter pixel of its circle.
+    let level = s.model.elements.iter().find_map(|(id, e)| matches!(e, crate::model::Element::Level(_)).then_some(*id)).unwrap();
+    let plan = render::View { scale: 2.0, cx: 800.0, cy: 300.0, width: 4000, height: 1600, angle: 0.0 };
+    let (exact, mesh) = (plan_cut_lines(&s, level, id, plan), crate::component_geometry::meshed(|| plan_cut_lines(&s, level, id, plan)));
+    let east = |lines: &[Vec<P2>]| -> Vec<Vec<P2>> { lines.iter().filter(|l| l.iter().all(|q| q.0 > 900.0)).cloned().collect() };
+    assert!(!east(&mesh).is_empty());
+    assert_eq!(east(&exact), east(&mesh));
+    let sag = 0.25 / plan.scale;
+    for q in exact.iter().filter(|l| l.iter().all(|q| q.0 < 900.0)).flatten() {
+        let r = q.dist(P2(300.0, 300.0));
+        assert!(r < 200.0 + 1e-3 && r > 200.0 - sag - 1e-3, "{q:?} is {r} out");
+    }
+}
+
+/// A rod lying at the plan's cut height, turned about its axis there: cut through its axis, its two halves meet along it, and
+/// the plan outlines their union, with no line along the axis.
+#[test]
+fn a_family_plan_through_a_lying_rods_axis_draws_no_line_along_it() {
+    let mut s = Session::new();
+    let front = crate::family::CENTER_FRONT_BACK;
+    // On Center (Front/Back): x across, z up. Radius 50 against an axis along x at 1200, the plan's cut height.
+    let rod = json!([{"host": {"plane": front}, "sketch": [{"start": [0, 1200], "end": [800, 1200]}, {"start": [800, 1200], "end": [800, 1250]},
+                                                         {"start": [800, 1250], "end": [0, 1250]}, {"start": [0, 1250], "end": [0, 1200]},
+                                                         {"start": [0, 1200], "end": [1, 1200], "axis": true}],
+                      "from": 0, "to": 360}]);
+    let id = generic(&mut s, "Rod", rod);
+    let level = s.model.elements.iter().find_map(|(id, e)| matches!(e, crate::model::Element::Level(_)).then_some(*id)).unwrap();
+    let view = render::View { scale: 1.0, cx: 400.0, cy: 0.0, width: 1200, height: 400, angle: 0.0 };
+    let lines = plan_cut_lines(&s, level, id, view);
+    let near = |q: P2| lines.iter().flat_map(|l| l.windows(2)).any(|w| crate::geom::dist_to_segment(q, w[0], w[1]) < 0.5);
+    assert!(near(P2(400.0, 50.0)) && near(P2(400.0, -50.0)), "its sides: {lines:?}");
+    assert!(!near(P2(400.0, 0.0)), "a line along its axis");
+}
+
+/// The exact solids are built once a shape: drawn again, for a mirrored copy, and after an edit of something else, not
+/// again; after an edit of its family, again.
+#[test]
+fn a_shapes_exact_solids_are_built_once_and_again_after_its_family_changes() {
+    let mut s = Session::new();
+    let column = json!([{"sketch": [{"centre": [0, 0], "radius": 200}], "from": 0, "to": 2000}]);
+    generic(&mut s, "Column", column);
+    let sec = id_of(run(&mut s, "section", json!({"start": [-1000, 10], "end": [4000, 10]})));
+    let draw = |s: &Session| {
+        let before = crate::component_geometry::exact_builds();
+        render::section(&s.model, sec, render::section_fit(&s.model, sec, 800, 600));
+        crate::component_geometry::exact_builds() - before
+    };
+    assert_eq!(draw(&s), 1, "the first drawing builds it");
+    assert_eq!(draw(&s), 0, "drawn again");
+    run(&mut s, "component", json!({"family": "Column", "at": [2000, 0], "mirrored": true}));
+    assert_eq!(draw(&s), 0, "a mirrored copy shares it");
+    run(&mut s, "family", json!({"name": "Column", "forms": [{"sketch": [{"centre": [0, 0], "radius": 250}], "from": 0, "to": 2000}]}));
+    assert_eq!(draw(&s), 1, "its family changed");
+    // A family with nothing to cut exactly builds nothing.
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Column", "forms": [{"sketch": [{"start": [-200, -200], "end": [200, -200]},
+        {"start": [200, -200], "end": [200, 200]}, {"start": [200, 200], "end": [-200, 200]}, {"start": [-200, 200], "end": [-200, -200]}],
+        "top": [{"centre": [0, 0], "radius": 100}], "from": 0, "to": 2000}]}),
+    );
+    assert_eq!(draw(&s), 0, "a Blend has no exact solid to build");
 }
 
 /// Times plans' and sections' regeneration, exact against mesh, on synthetic models: run with `--ignored --nocapture`.

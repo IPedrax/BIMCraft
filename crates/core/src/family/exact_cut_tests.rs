@@ -207,3 +207,33 @@ fn a_line_through_a_circles_middle_crosses_it_once_whichever_way_it_runs() {
         assert!((profile_area(p) - 150.0 * 400.0).abs() < 1e-6, "{turn}: {}", profile_area(p));
     }
 }
+
+#[test]
+fn a_revolve_touching_its_axis_cut_through_it_is_two_halves_outlined_as_their_union() {
+    // A rod: a rectangle against its axis, turned whole. Through its axis, two halves meeting along it.
+    let rod = exact(json!([{"sketch":[{"start":[0,0],"end":[50,0]}, {"start":[50,0],"end":[50,800]},
+                                      {"start":[50,800],"end":[0,800]}, {"start":[0,800],"end":[0,0]},
+                                      {"start":[0,0],"end":[0,1],"axis":true}],"from":0,"to":360}]));
+    let c = cut(&rod, &level(0.0)).unwrap();
+    assert_eq!(c.body.len(), 2);
+    assert!(c.outlines(0.01).is_none(), "two regions that meet: outlined as their union, not each round");
+    let area: f64 = c.regions(0.01).iter().map(|r| crate::geom::area(r)).sum();
+    assert!((area - 100.0 * 800.0).abs() < 1e-6, "{area}");
+}
+
+#[test]
+fn a_bite_with_a_round_side_leaves_every_sliver_beside_its_arc() {
+    // A groove of radius 10 down from the top edge, part way: drawn within a micron, the region it leaves is the box less a
+    // half disc, to the arc's drawing; none of the thin wedges beside the arc is lost.
+    let e = exact(json!([
+        {"sketch":rectangle(0.0, 0.0, 600.0, 400.0),"from":0,"to":200},
+        {"sketch":[{"centre":[300,400],"radius":10}],"from":100,"to":210,"void":true}
+    ]));
+    let c = cut(&e, &level(150.0)).unwrap();
+    assert_eq!(c.minus.len(), 1);
+    for sag in [0.1, 0.01, 0.001] {
+        let area: f64 = c.regions(sag).iter().map(|r| crate::geom::area(r)).sum();
+        let truth = 600.0 * 400.0 - PI * 10.0 * 10.0 / 2.0;
+        assert!((area - truth).abs() < PI * 10.0 * sag + 1e-6, "within {sag}: {area} vs {truth}");
+    }
+}

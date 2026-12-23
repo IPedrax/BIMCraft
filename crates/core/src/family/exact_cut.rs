@@ -11,11 +11,13 @@ use crate::geom::{self, P2};
 use crate::view3d::{P3, add, cross, dot, mul, sub};
 use std::f64::consts::TAU;
 
-/// How near square (or parallel) two unit directions must be to be taken as square (parallel): a cosine.
+/// How near square (or parallel) two unit directions must be to be taken as square (parallel): a cosine (a sine).
 const SQUARE: f64 = 1e-9;
 /// How near a plane may come to a cap, an end face, an axis or an edge it doesn't cut through, mm: nearer, it has no
 /// exact cut.
 const ON: f64 = 1e-6;
+/// The least piece of a region [`Cut::regions`] keeps, mm²: only what rounding leaves.
+const LEAST: f64 = 1e-9;
 
 /// A plane: point `origin` on it, and `x` and `y` along it, each a unit long and square to the other. Its point `(u, v)`
 /// is `origin + u x + v y`: what a cut's rings are measured in.
@@ -63,26 +65,29 @@ impl Cut {
         self.minus.extend(other.minus);
     }
 
-    /// Every loop of its body's regions, outlines and holes alike, within `sag` mm: what a cut is outlined with where
-    /// nothing is taken from it. None where something is ([`Cut::regions`] then).
+    /// Every loop of its body's region, outline and holes alike, within `sag` mm: what a cut is outlined with where it is
+    /// one region and nothing is taken from it. None where something is, or where it is several regions, which may share
+    /// an edge (a revolve through its axis whose profile touches the axis is cut in two halves along it): the edges of
+    /// [`Cut::regions`]' union then.
     pub fn outlines(&self, sag: f64) -> Option<Vec<Vec<P2>>> {
-        self.minus
-            .is_empty()
+        (self.minus.is_empty() && self.body.len() <= 1)
             .then(|| self.body.iter().flat_map(|p| std::iter::once(&p.outer).chain(&p.holes)).map(|l| flattened(l, sag)).collect())
     }
 
     /// What it covers, within `sag` mm, as [`crate::view3d::regions`] gives a mesh's cut: rings counter-clockwise and with
-    /// no holes, a region with holes (or one a cut takes a bite of) in pieces.
+    /// no holes, a region with holes (or one a cut takes a bite of) in pieces. Pieces are kept down to [`LEAST`], not the
+    /// square millimetre [`crate::walls::minus`] keeps: a hole's or a bite's arc, drawn finely, cuts the region round it
+    /// into thin wedges, each of them real.
     pub fn regions(&self, sag: f64) -> Vec<Vec<P2>> {
-        let pieces =
-            |p: &Profile| p.holes.iter().fold(vec![flattened(&p.outer, sag)], |pieces, h| crate::walls::minus(&pieces, &flattened(h, sag)));
+        let minus = |rings: &[Vec<P2>], hole: &[P2]| crate::walls::minus_within(rings, hole, LEAST);
+        let pieces = |p: &Profile| p.holes.iter().fold(vec![flattened(&p.outer, sag)], |pieces, h| minus(&pieces, &flattened(h, sag)));
         let mut out: Vec<Vec<P2>> = self.body.iter().flat_map(&pieces).collect();
         for tool in &self.minus {
             for piece in pieces(tool) {
-                out = crate::walls::minus(&out, &piece);
+                out = minus(&out, &piece);
             }
         }
-        out.retain(|r| r.len() >= 3 && geom::area(r).abs() > 1e-6);
+        out.retain(|r| r.len() >= 3 && geom::area(r).abs() > LEAST);
         out
     }
 }
@@ -152,7 +157,9 @@ impl Swept {
                 let radial = add(mul(place.x, out.0), mul(place.y, out.1));
                 let whole = angle >= TAU - 1e-9;
                 let nd = dot(axis, n);
-                if (nd.abs() - 1.0).abs() < SQUARE {
+                // Square to it: the sine between them nought, as an extrusion's square test has it.
+                let tilt = cross(axis, n);
+                if dot(tilt, tilt).sqrt() < SQUARE {
                     // Square to its axis: a ring (or part of one) for each stretch of the line across the profile, `h` up
                     // the axis, that lies in it.
                     let h = -plane.side(a0) / nd;

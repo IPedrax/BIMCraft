@@ -432,9 +432,18 @@ pub(crate) struct ExactShape {
 }
 
 impl ExactShape {
-    /// Component `c`'s, at the default fineness: none where its family can't be built.
+    /// Component `c`'s, at the default fineness: none where its family can't be built, or has no solid extrusion or revolve
+    /// to cut exactly (then it isn't built again for nothing).
     fn of(model: &Model, c: &Component) -> Self {
-        let solids = model.families.get(&c.family).and_then(|f| {
+        let exact = |f: &&crate::family::Family| {
+            f.forms.iter().any(|form| {
+                use crate::family::forms::FormKind;
+                !form.void && form.code.is_empty() && form.mesh.is_empty() && matches!(form.kind(), FormKind::Extrusion | FormKind::Revolve)
+            })
+        };
+        let solids = model.families.get(&c.family).filter(exact).and_then(|f| {
+            #[cfg(test)]
+            EXACT_BUILDS.with(|n| n.set(n.get() + 1));
             let values = model.component_values(f, c).ok()?;
             Fineness::DEFAULT.scoped(|| f.solids_at(&values, c.adaptive.as_ref())).ok()
         });
@@ -461,6 +470,21 @@ pub(crate) type ExactCut = (u32, Option<crate::family::exact_cut::Cut>);
 #[cfg(test)]
 thread_local! {
     static MESHED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The shapes this thread has built exact solids for ([`ExactShape::of`]), not finding them kept.
+    static EXACT_BUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many shapes this thread has built exact solids for, not finding them kept.
+#[cfg(test)]
+pub(crate) fn exact_builds() -> usize {
+    EXACT_BUILDS.with(std::cell::Cell::get)
+}
+
+/// The key a component's exact solids are kept by: its shape's, but for mirroring, since they are in its family's own axes
+/// and a mirrored copy takes the plane into them flipped ([`in_family`]).
+fn exact_key(model: &Model, c: &Component) -> Key {
+    let (family, kind, _, values) = SharedComponents::key(model, c);
+    (family, kind, false, values)
 }
 
 /// `f`, with every cut drawn from the mesh, as before exact cuts: what the tests and the benchmark compare against.
@@ -906,7 +930,7 @@ impl<'a> Components<'a> {
             return None;
         }
         let model = self.model;
-        let key = self.key(c);
+        let key = exact_key(model, c);
         let shape = Arc::clone(
             self.exact.entry(key).or_insert_with_key(|key| model.derived.exact(&model.families, key, || ExactShape::of(model, c))),
         );
@@ -1203,7 +1227,7 @@ impl Components<'_> {
         c: &Component,
         plane: &crate::family::exact_cut::Plane,
     ) -> (Vec<Option<Vec<crate::family::exact::Exact>>>, Option<crate::family::exact_cut::Plane>) {
-        let (model, key) = (self.model, self.key(c));
+        let (model, key) = (self.model, exact_key(self.model, c));
         let shape = Arc::clone(
             self.exact.entry(key).or_insert_with_key(|key| model.derived.exact(&model.families, key, || ExactShape::of(model, c))),
         );

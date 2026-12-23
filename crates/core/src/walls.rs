@@ -1149,9 +1149,14 @@ thread_local! {
 /// `ring` cut by the convex counter-clockwise `piece`: the part inside it (if any), and the parts
 /// outside, apart. A repeated point of the piece's is no edge to cut by.
 pub(crate) fn split(ring: Vec<P2>, piece: &[P2]) -> (Option<Vec<P2>>, Vec<Vec<P2>>) {
+    split_within(ring, piece, 1.0)
+}
+
+/// [`split`], keeping each part over `least` mm².
+fn split_within(ring: Vec<P2>, piece: &[P2], least: f64) -> (Option<Vec<P2>>, Vec<Vec<P2>>) {
     #[cfg(test)]
     SPLITS.with(|n| n.set(n.get() + 1));
-    let big = |r: &Vec<P2>| r.len() >= 3 && geom::area(r).abs() > 1.0;
+    let big = |r: &Vec<P2>| r.len() >= 3 && geom::area(r).abs() > least;
     let mut inside = ring;
     let mut outside = Vec::new();
     for (a, b) in geom::ring_edges(piece).filter(|(a, b)| a.dist(*b) > 1e-6) {
@@ -1165,8 +1170,13 @@ pub(crate) fn split(ring: Vec<P2>, piece: &[P2]) -> (Option<Vec<P2>>, Vec<Vec<P2
     (Some(inside).filter(big), outside)
 }
 
-/// What's left of `rings` outside `hole`: convex pieces, counter-clockwise.
+/// What's left of `rings` outside `hole`: convex pieces, counter-clockwise, each over a square millimetre.
 pub(crate) fn minus(rings: &[Vec<P2>], hole: &[P2]) -> Vec<Vec<P2>> {
+    minus_within(rings, hole, 1.0)
+}
+
+/// [`minus`], keeping each piece over `least` mm².
+pub(crate) fn minus_within(rings: &[Vec<P2>], hole: &[P2], least: f64) -> Vec<Vec<P2>> {
     // The box round a ring: a piece clear of the hole's piece's box is left whole, without cutting it (a big concave ring and
     // a big concave hole make hundreds of pieces each, and cutting each by each is cubic).
     let extent = |ring: &[P2]| {
@@ -1184,9 +1194,9 @@ pub(crate) fn minus(rings: &[Vec<P2>], hole: &[P2]) -> Vec<Vec<P2>> {
                     .flat_map(|p| {
                         let (a, b) = extent(&p);
                         if b.0 < lo.0 || a.0 > hi.0 || b.1 < lo.1 || a.1 > hi.1 {
-                            Some(p).filter(|p| p.len() >= 3 && geom::area(p).abs() > 1.0).into_iter().collect::<Vec<_>>()
+                            Some(p).filter(|p| p.len() >= 3 && geom::area(p).abs() > least).into_iter().collect::<Vec<_>>()
                         } else {
-                            split(p, piece).1
+                            split_within(p, piece, least).1
                         }
                     })
                     .collect()
