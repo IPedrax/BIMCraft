@@ -12105,6 +12105,8 @@ impl Model {
     pub fn tag_rest(&self, t: &Tag) -> P2 {
         match self.elements.get(t.host) {
             _ if self.tags_material(t) => self.material_rest(t),
+            // Clear of the spot it is a note on, with room for its leader to be seen.
+            _ if t.note.is_some() => P2(400.0, 400.0),
             _ if !t.view.is_some_and(|v| self.vertical_view(v)) => self.tag_offset(t.host),
             Some(Element::Door(_) | Element::Window(_)) => P2(0.0, 0.0),
             _ => P2(400.0, 400.0),
@@ -16821,6 +16823,10 @@ impl Model {
                 };
                 if let Some(note) = &t.note {
                     self.check_place_note(t, note).map_err(|e| format!("{who}: {e}"))?;
+                } else if t.view == Some(t.host) {
+                    return Err(format!(
+                        "{who}: a note on a place names no element, so it can't go without its `note`; delete it, or give it another"
+                    ));
                 } else if let Some(v) = t.view.filter(|v| self.vertical_view(*v)) {
                     // A section, an elevation or a detail of one: in its drawing plane, never a ceiling plan's.
                     if t.ceiling {
