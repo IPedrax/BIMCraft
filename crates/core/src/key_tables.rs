@@ -437,6 +437,17 @@ pub fn read(m: &Model, kind: ParameterKind, text: &str) -> Option<Value> {
     cell(m, kind, None, text, false)
 }
 
+/// The elements that pick `key` of `table`, by a value of their own or of their type.
+pub fn picking(m: &Model, table: &str, key: &str) -> Vec<Id> {
+    let picks: Vec<(&String, &ProjectParameter)> = m.parameters.iter().filter(|(_, p)| p.table.as_deref() == Some(table)).collect();
+    let picked = |e: &Element| {
+        picks
+            .iter()
+            .any(|(pick, p)| crate::parameters::value_of(m, e, pick, p).and_then(Value::as_str) == Some(key) && !family_holds(m, e, pick))
+    };
+    m.elements.iter().filter(|(_, e)| picked(e)).map(|(id, _)| *id).collect()
+}
+
 /// Who picks `key` of `table`: how many of each category, a type counted as one.
 pub fn pickers(m: &Model, table: &str, key: &str) -> BTreeMap<String, usize> {
     let mut out = BTreeMap::new();
@@ -552,34 +563,59 @@ pub(crate) fn bring(
         (kind, format!("{here}: {part}"), g)
     };
     let rows = |n: &[String]| format!("row{} {}", if n.len() == 1 { "" } else { "s" }, n.join(", "));
-    if let Some(ours) = to.key_tables.get_mut(&here) {
-        let (mut added, mut kept) = (Vec::new(), Vec::new());
-        for (k, r) in theirs.in_order() {
-            if keys.is_some_and(|keys| !keys.contains(k)) {
-                continue;
-            }
-            if let Some(there) = ours.rows.get(k) {
-                if there.values != r.values {
-                    kept.push(k.clone());
+    if let Some(was) = to.key_tables.get(&here).cloned() {
+        let wanted = |k: &String| keys.is_none_or(|keys| keys.contains(k));
+        // Its columns come first, for the rows to say something under them. One that would clash with a field here stays out.
+        let (mut columns, mut left) = (Vec::new(), Vec::new());
+        for c in theirs.columns.iter().filter(|_| theirs.rows.is_empty() || theirs.rows.keys().any(wanted)) {
+            if let Some(ours) = was.column(&c.name) {
+                if ours.kind != c.kind {
+                    left.push(c.name.clone());
                 }
                 continue;
             }
-            added.push(k.clone());
-            let values: BTreeMap<String, Value> = r
-                .values
-                .iter()
-                .filter(|(c, v)| ours.column(c).is_some_and(|c| c.kind.holds(v)))
-                .map(|(c, v)| (c.clone(), v.clone()))
-                .collect();
-            ours.row(k).values = values;
-            new.push(entry(LibKind::KeyRow, k));
+            to.key_tables.entry(here.clone()).or_default().columns.push(c.clone());
+            if check(to).is_ok() {
+                columns.push(c.name.clone());
+                new.push(entry(LibKind::KeyColumn, &c.name));
+            } else {
+                to.key_tables.entry(here.clone()).or_default().columns.pop();
+                left.push(c.name.clone());
+            }
         }
+        let same = |c: &str| was.column(c).is_some_and(|ours| theirs.column(c).is_some_and(|c| c.kind == ours.kind));
+        let ours = to.key_tables.entry(here.clone()).or_default();
+        let (mut added, mut kept) = (Vec::new(), Vec::new());
+        for (k, r) in theirs.in_order() {
+            let there = was.rows.get(k);
+            if there.is_none() && !wanted(k) {
+                continue;
+            }
+            // A row that's here keeps what it says; under a column that wasn't, it says what the file does.
+            if let Some(there) = there {
+                if wanted(k) && theirs.columns.iter().any(|c| same(&c.name) && there.values.get(&c.name) != r.values.get(&c.name)) {
+                    kept.push(k.clone());
+                }
+            } else {
+                added.push(k.clone());
+                new.push(entry(LibKind::KeyRow, k));
+            }
+            let brought = r.values.iter().filter(|(c, _)| columns.contains(c) || (there.is_none() && same(c)));
+            ours.row(k).values.extend(brought.map(|(c, v)| (c.clone(), v.clone())));
+        }
+        let named = |n: &[String]| format!("column{} {}", if n.len() == 1 { "" } else { "s" }, n.join(", "));
         let mut parts = Vec::new();
+        if !columns.is_empty() {
+            parts.push(format!("{} added", named(&columns)));
+        }
         if !added.is_empty() {
             parts.push(format!("{} added", rows(&added)));
         }
         if !kept.is_empty() {
             parts.push(format!("{} kept as it is here, with other values than in the file", rows(&kept)));
+        }
+        if !left.is_empty() {
+            parts.push(format!("{} left out: the name is taken here, or holds another kind of value", named(&left)));
         }
         if !parts.is_empty() {
             said.push(format!("{}: {here} ({})", LibKind::KeyTable.label(), parts.join("; ")));
@@ -1010,9 +1046,30 @@ fn unit_of(heading: &str) -> (&str, Option<(ParameterKind, f64)>) {
     whole
 }
 
+/// An area or a volume written with its unit, "60 SF" or "5.5 m²": the number, and how many m² or m³ one of the unit is.
+fn measured(kind: ParameterKind, text: &str) -> Option<(&str, f64)> {
+    let at = text.find(|c: char| c.is_alphabetic())?;
+    let (number, unit) = text.split_at(at);
+    let unit = unit.to_lowercase().replace(['.', ' '], "").replace('²', "2").replace('³', "3");
+    let unit = match unit.as_str() {
+        "sf" | "sqft" | "squarefeet" | "squarefoot" => "ft2",
+        "sqin" => "in2",
+        "sqm" => "m2",
+        "cf" | "cuft" | "cubicfeet" | "cubicfoot" => "ft3",
+        other => other,
+    };
+    let per = match kind {
+        ParameterKind::Area => 1.0 / crate::units::AreaUnit::from_name(unit)?.convert(1e6).0,
+        ParameterKind::Volume => 1.0 / crate::units::VolumeUnit::from_name(unit)?.convert(1e9).0,
+        _ => return None,
+    };
+    Some((number.trim(), per))
+}
+
 /// What a cell says as `kind`: none where it says nothing of the kind.
 fn cell(m: &Model, kind: ParameterKind, per: Option<f64>, text: &str, decimal: bool) -> Option<Value> {
     let t = text.trim();
+    let (t, per) = measured(kind, t).map_or((t, per), |(t, per)| (t, Some(per)));
     let scaled = |per: f64| number(t, decimal).map(|x| json!(settled(x * per)));
     match kind {
         ParameterKind::Text | ParameterKind::Key => Some(json!(t)),
@@ -1254,6 +1311,17 @@ pub(crate) mod tests {
         assert_eq!(number("1,5", false), None, "neither a thousand nor a point");
         assert_eq!(number("1,5", true), Some(1.5));
         assert_eq!((number("inf", false), number("", false)), (None, None));
+    }
+
+    #[test]
+    fn an_area_is_read_with_its_unit() {
+        let m = Session::new().model;
+        for text in ["60 SF", "60 sq ft", "60 sq. ft.", "60ft²", "60 ft2"] {
+            let x = cell(&m, ParameterKind::Area, None, text, false).and_then(|v| v.as_f64());
+            assert!(x.is_some_and(|x| (x - 5.574_182_4).abs() < 1e-6), "{text}: {x:?}");
+        }
+        assert_eq!(cell(&m, ParameterKind::Area, None, "60 people", false), None);
+        assert_eq!(cell(&m, ParameterKind::Volume, None, "2 m³", false), Some(json!(2.0)));
     }
 
     #[test]

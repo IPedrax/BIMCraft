@@ -51,10 +51,10 @@ msgstr ""
 #: crates/ui-egui/src/editor.rs:1473
 #: crates/ui-egui/src/editor.rs:1476
 #: crates/ui-egui/src/filter.rs:64
-#: crates/ui-egui/src/key_tables.rs:683
-#: crates/ui-egui/src/key_tables.rs:685
-#: crates/ui-egui/src/key_tables.rs:1125
-#: crates/ui-egui/src/key_tables.rs:1148
+#: crates/ui-egui/src/key_tables.rs:717
+#: crates/ui-egui/src/key_tables.rs:719
+#: crates/ui-egui/src/key_tables.rs:1181
+#: crates/ui-egui/src/key_tables.rs:1218
 #: crates/ui-egui/src/properties.rs:6235
 #: crates/ui-egui/src/properties.rs:8431
 #: crates/ui-rune/src/discipline/subset.rs:22
@@ -95,7 +95,7 @@ msgstr ""
 msgid "+ Rail"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:898
+#: crates/ui-egui/src/key_tables.rs:941
 msgid ", {} deleted"
 msgstr ""
 
@@ -142,7 +142,7 @@ msgstr ""
 msgid "1 page"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:212
+#: crates/ui-egui/src/key_tables.rs:216
 msgid "1 row"
 msgstr ""
 
@@ -315,7 +315,7 @@ msgstr ""
 msgid "<none>"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:1123
+#: crates/ui-egui/src/key_tables.rs:1179
 #: crates/ui-egui/src/properties.rs:5299
 #: crates/ui-egui/src/properties.rs:5318
 msgid "<varies>"
@@ -408,7 +408,7 @@ msgstr "圓、橢圓或圓弧沿其軸線的點：東、北、西、南"
 msgid "A city, a country, an EPSG code or words of a name: São Paulo, Germany, 31983, UTM 23S"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:832
+#: crates/ui-egui/src/key_tables.rs:875
 msgid "A column needs a name."
 msgstr ""
 
@@ -575,7 +575,7 @@ msgstr ""
 msgid "A join is under way: wait for it"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:314
+#: crates/ui-egui/src/key_tables.rs:329
 msgid "A key table is a list you fill in once and pick from: occupancy uses with their square feet per person, room finishes, hardware sets."
 msgstr ""
 
@@ -603,7 +603,7 @@ msgstr ""
 msgid "A layer's function is Structure, Substrate, Thermal, Membrane or Finish."
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:52
+#: crates/ui-egui/src/key_tables.rs:53
 msgid "A length goes here."
 msgstr ""
 
@@ -712,7 +712,7 @@ msgstr ""
 msgid "A new sheet, with the title block you pick"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:732
+#: crates/ui-egui/src/key_tables.rs:769
 msgid "A new table, {}"
 msgstr ""
 
@@ -724,7 +724,7 @@ msgstr "新類型，為目前所示類型的副本"
 msgid "A new version is ready: press Check for update to enable Update now."
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:57
+#: crates/ui-egui/src/key_tables.rs:58
 msgid "A number goes here."
 msgstr ""
 
@@ -835,11 +835,11 @@ msgstr "旋轉需要一條軸線：請用「軸線」繪製。"
 msgid "A room gets the first kind whose room names appear in the room's name. A value of 0 means no limit. Natural light is the window area divided by the floor area."
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:435
+#: crates/ui-egui/src/key_tables.rs:452
 msgid "A row keeps its key. To take the row away, pick the whole row and press Delete."
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:507
+#: crates/ui-egui/src/key_tables.rs:534
 msgid "A row needs a key."
 msgstr ""
 
@@ -929,7 +929,7 @@ msgstr "放樣融合的路徑只能是一條線或一段弧。"
 msgid "A symbol is drawn only in plan: only its detail levels change"
 msgstr "符號只在平面中繪製：只能更改其詳細程度"
 
-#: crates/ui-egui/src/key_tables.rs:806
+#: crates/ui-egui/src/key_tables.rs:848
 msgid "A table needs a name."
 msgstr ""
 
@@ -996,7 +996,7 @@ msgstr "已有名為 {} 的視圖樣板：請為可見性集另取一個名稱"
 msgid "A view template, {}, controls the view range."
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:54
+#: crates/ui-egui/src/key_tables.rs:55
 msgid "A volume goes here."
 msgstr ""
 
@@ -1379,8 +1379,8 @@ msgstr "添加導線類型"
 msgid "Add a binding"
 msgstr ""
 
-#: crates/ui-egui/src/cells.rs:628
-#: crates/ui-egui/src/cells.rs:629
+#: crates/ui-egui/src/cells.rs:666
+#: crates/ui-egui/src/cells.rs:667
 msgid "Add a column"
 msgstr ""
 
@@ -2028,7 +2028,7 @@ msgstr "智能體可以在此項目上工作：bimcraft-cli mcp --connect {}"
 msgid "An aligned dimension measures straight lines: pick two that are parallel."
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:55
+#: crates/ui-egui/src/key_tables.rs:56
 msgid "An angle goes here."
 msgstr ""
 
@@ -2048,7 +2048,7 @@ msgstr ""
 msgid "An archive has its standard's version"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:53
+#: crates/ui-egui/src/key_tables.rs:54
 msgid "An area goes here."
 msgstr ""
 
@@ -2122,7 +2122,7 @@ msgstr "並且："
 #: crates/ui-egui/src/adaptive_editor.rs:538
 #: crates/ui-egui/src/coordinates.rs:625
 #: crates/ui-egui/src/editor/nested.rs:304
-#: crates/ui-egui/src/key_tables.rs:40
+#: crates/ui-egui/src/key_tables.rs:41
 #: crates/ui-egui/src/orbit/fascias.rs:326
 #: crates/ui-egui/src/parameters.rs:34
 #: crates/ui-egui/src/parameters.rs:47
@@ -2486,7 +2486,7 @@ msgstr ""
 #: crates/core/src/schedule.rs:1007
 #: crates/core/src/takeoff.rs:322
 #: crates/ui-egui/src/editor.rs:345
-#: crates/ui-egui/src/key_tables.rs:38
+#: crates/ui-egui/src/key_tables.rs:39
 #: crates/ui-egui/src/parameters.rs:32
 msgid "Area"
 msgstr "面積"
@@ -3805,7 +3805,7 @@ msgstr ""
 msgid "CSV Files"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:373
+#: crates/ui-egui/src/key_tables.rs:391
 #: crates/ui-egui/src/parameters.rs:997
 #: crates/ui-egui/src/parameters.rs:1585
 msgid "CSV table"
@@ -3945,7 +3945,7 @@ msgstr "相機：單擊視點所在位置，再單擊其注視的目標：由該
 #: crates/ui-egui/src/groups.rs:575
 #: crates/ui-egui/src/halftone.rs:66
 #: crates/ui-egui/src/inquiry.rs:151
-#: crates/ui-egui/src/key_tables.rs:763
+#: crates/ui-egui/src/key_tables.rs:800
 #: crates/ui-egui/src/linestyles.rs:358
 #: crates/ui-egui/src/lineweights.rs:160
 #: crates/ui-egui/src/lineweights.rs:164
@@ -4418,7 +4418,7 @@ msgstr ""
 msgid "Change Folder…"
 msgstr ""
 
-#: crates/ui-egui/src/cells.rs:611
+#: crates/ui-egui/src/cells.rs:649
 msgid "Change Kind…"
 msgstr ""
 
@@ -4633,7 +4633,7 @@ msgstr ""
 msgid "Checking for updates…"
 msgstr "正在檢查更新…"
 
-#: crates/core/src/commands.rs:7497
+#: crates/core/src/commands.rs:7509
 #: crates/core/src/import.rs:5836
 msgid "Checking the model"
 msgstr ""
@@ -4706,6 +4706,10 @@ msgstr ""
 
 #: crates/ui-egui/src/site/toposolid.rs:501
 msgid "Choose the points file."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:1074
+msgid "Choose what picks from this table: rooms, doors and so on"
 msgstr ""
 
 #: crates/ui-egui/src/parameters.rs:1310
@@ -5586,7 +5590,7 @@ msgstr "單擊工作平面的第二個點。"
 msgid "Click the work plane's third point."
 msgstr "單擊工作平面的第三個點。"
 
-#: crates/ui-egui/src/key_tables.rs:1071
+#: crates/ui-egui/src/key_tables.rs:1127
 msgid "Click to add a row"
 msgstr ""
 
@@ -5916,7 +5920,7 @@ msgstr ""
 #: crates/ui-egui/src/framing_ui.rs:582
 #: crates/ui-egui/src/graphics.rs:645
 #: crates/ui-egui/src/inquiry.rs:211
-#: crates/ui-egui/src/key_tables.rs:335
+#: crates/ui-egui/src/key_tables.rs:350
 #: crates/ui-egui/src/lib.rs:2233
 #: crates/ui-egui/src/manage_links.rs:180
 #: crates/ui-egui/src/materials.rs:1094
@@ -6020,6 +6024,10 @@ msgstr "關閉除此視圖外的所有視圖"
 
 #: crates/ui-egui/src/framing_ui.rs:1057
 msgid "Close the table and draw a member from its start to its end in the plan"
+msgstr ""
+
+#: crates/ui-egui/src/cells.rs:515
+msgid "Close this window and select them"
 msgstr ""
 
 #: crates/ui-egui/src/dock.rs:957
@@ -6192,8 +6200,8 @@ msgstr ""
 
 #: crates/core/src/commands.rs:2060
 #: crates/ui-egui/src/curtain.rs:374
-#: crates/ui-egui/src/key_tables.rs:446
-#: crates/ui-egui/src/key_tables.rs:649
+#: crates/ui-egui/src/key_tables.rs:467
+#: crates/ui-egui/src/key_tables.rs:679
 #: crates/ui-egui/src/steel.rs:283
 #: crates/ui-rune/src/discipline/curtain.rs:366
 msgid "Column"
@@ -7873,7 +7881,7 @@ msgstr ""
 #: crates/ui-egui/src/fillpatterns.rs:398
 #: crates/ui-egui/src/fillpatterns.rs:581
 #: crates/ui-egui/src/graphics.rs:592
-#: crates/ui-egui/src/key_tables.rs:771
+#: crates/ui-egui/src/key_tables.rs:808
 #: crates/ui-egui/src/linestyles/creator.rs:182
 #: crates/ui-egui/src/linestyles.rs:211
 #: crates/ui-egui/src/linestyles.rs:246
@@ -7929,7 +7937,7 @@ msgstr ""
 msgid "Delete Checked"
 msgstr ""
 
-#: crates/ui-egui/src/cells.rs:614
+#: crates/ui-egui/src/cells.rs:652
 msgid "Delete Column"
 msgstr ""
 
@@ -7980,9 +7988,13 @@ msgstr "刪除模板"
 msgid "Delete Rooms"
 msgstr ""
 
-#: crates/ui-egui/src/cells.rs:708
-#: crates/ui-egui/src/key_tables.rs:650
+#: crates/ui-egui/src/cells.rs:746
+#: crates/ui-egui/src/key_tables.rs:680
 msgid "Delete Row"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:680
+msgid "Delete Rows"
 msgstr ""
 
 #: crates/ui-egui/src/pyaddins.rs:975
@@ -7997,7 +8009,7 @@ msgstr "刪除選項集"
 msgid "Delete Set: the set goes, and every element in its options"
 msgstr "刪除選項集：選項集及其各選項中的所有圖元都會被刪除"
 
-#: crates/ui-egui/src/key_tables.rs:1005
+#: crates/ui-egui/src/key_tables.rs:1056
 msgid "Delete Table"
 msgstr ""
 
@@ -8088,7 +8100,15 @@ msgstr "刪除電壓 {}"
 msgid "Delete {}"
 msgstr "刪除 {}"
 
-#: crates/ui-egui/src/key_tables.rs:694
+#: crates/ui-egui/src/key_tables.rs:730
+msgid "Delete {} rows?"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:712
+msgid "Delete {} rows? In use: {}."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:729
 msgid "Delete {}?"
 msgstr ""
 
@@ -8160,7 +8180,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:23371
+#: crates/core/src/commands.rs:23383
 msgid "Dependent"
 msgstr "相關"
 
@@ -8266,7 +8286,7 @@ msgstr "分離頂部/底部"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:23164
+#: crates/core/src/commands.rs:23176
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -9111,7 +9131,7 @@ msgstr ""
 msgid "Duplicate Standard…"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:646
+#: crates/ui-egui/src/key_tables.rs:676
 msgid "Duplicate Table"
 msgstr ""
 
@@ -9143,7 +9163,7 @@ msgstr ""
 msgid "Duplicate with Detailing"
 msgstr "帶詳圖複製"
 
-#: crates/ui-egui/src/key_tables.rs:997
+#: crates/ui-egui/src/key_tables.rs:1048
 #: crates/ui-egui/src/lineweights.rs:161
 #: crates/ui-egui/src/objectstyles.rs:119
 #: crates/ui-egui/src/standards.rs:926
@@ -9175,7 +9195,7 @@ msgstr ""
 msgid "Each element"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:703
+#: crates/ui-egui/src/key_tables.rs:740
 msgid "Each element picks"
 msgstr ""
 
@@ -9243,7 +9263,7 @@ msgstr ""
 msgid "Each type"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:704
+#: crates/ui-egui/src/key_tables.rs:741
 msgid "Each type picks"
 msgstr ""
 
@@ -9577,7 +9597,7 @@ msgstr "編輯放樣融合"
 msgid "Edit Swept Blend: sketch its path and its profiles again"
 msgstr "編輯放樣融合：重新繪製其路徑和輪廓"
 
-#: crates/ui-egui/src/key_tables.rs:1179
+#: crates/ui-egui/src/key_tables.rs:1264
 msgid "Edit Table…"
 msgstr ""
 
@@ -9775,7 +9795,7 @@ msgstr ""
 msgid "Elements"
 msgstr "圖元"
 
-#: crates/ui-egui/src/key_tables.rs:698
+#: crates/ui-egui/src/key_tables.rs:735
 msgid "Elements of these categories get a list to pick a row of the table from, in Properties."
 msgstr ""
 
@@ -10170,7 +10190,7 @@ msgstr ""
 msgid "Excavation"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:372
+#: crates/ui-egui/src/key_tables.rs:390
 #: crates/ui-egui/src/parameters.rs:996
 #: crates/ui-egui/src/parameters.rs:1584
 msgid "Excel workbook"
@@ -10355,7 +10375,7 @@ msgstr ""
 
 #: crates/ui-egui/src/codes.rs:1036
 #: crates/ui-egui/src/export/mod.rs:369
-#: crates/ui-egui/src/key_tables.rs:333
+#: crates/ui-egui/src/key_tables.rs:348
 #: crates/ui-egui/src/lib.rs:6575
 #: crates/ui-egui/src/plants.rs:479
 #: crates/ui-egui/src/shortcuts.rs:3323
@@ -12032,10 +12052,6 @@ msgstr ""
 msgid "Give an API key in the Assistant settings, or set {} in the environment."
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:1017
-msgid "Give rooms, doors or other elements a list in Properties to pick a row from"
-msgstr ""
-
 #: crates/ui-egui/src/site/mod.rs:384
 msgid "Give the area first: the query is made from its box."
 msgstr ""
@@ -12718,7 +12734,7 @@ msgstr ""
 msgid "Hide annotation"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:1087
+#: crates/ui-egui/src/key_tables.rs:1143
 msgid "Hide refused"
 msgstr ""
 
@@ -13202,7 +13218,7 @@ msgid "Images (PNG, JPEG)"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:997
-#: crates/ui-egui/src/key_tables.rs:770
+#: crates/ui-egui/src/key_tables.rs:807
 #: crates/ui-egui/src/lib.rs:7410
 #: crates/ui-egui/src/materials.rs:929
 #: crates/ui-egui/src/parameters.rs:900
@@ -13261,7 +13277,7 @@ msgid "Import Image…"
 msgstr ""
 
 #: crates/core/src/commands.rs:1835
-#: crates/ui-egui/src/key_tables.rs:652
+#: crates/ui-egui/src/key_tables.rs:682
 msgid "Import Key Table"
 msgstr ""
 
@@ -13399,8 +13415,8 @@ msgstr ""
 
 #: crates/ui-egui/src/asset_manager.rs:247
 #: crates/ui-egui/src/codes.rs:1034
-#: crates/ui-egui/src/key_tables.rs:320
-#: crates/ui-egui/src/key_tables.rs:332
+#: crates/ui-egui/src/key_tables.rs:335
+#: crates/ui-egui/src/key_tables.rs:347
 #: crates/ui-egui/src/plants.rs:478
 #: crates/ui-egui/src/shortcuts.rs:3320
 #: crates/ui-egui/src/standards.rs:922
@@ -13490,7 +13506,7 @@ msgstr ""
 msgid "In this plan only, not in every plan of its level"
 msgstr "僅在此平面圖中，而非其標高的所有平面圖"
 
-#: crates/ui-egui/src/key_tables.rs:679
+#: crates/ui-egui/src/key_tables.rs:711
 msgid "In use: {} with {}."
 msgstr ""
 
@@ -13573,11 +13589,11 @@ msgstr ""
 msgid "Insert Row"
 msgstr ""
 
-#: crates/ui-egui/src/cells.rs:708
+#: crates/ui-egui/src/cells.rs:746
 msgid "Insert Row Above"
 msgstr ""
 
-#: crates/ui-egui/src/cells.rs:708
+#: crates/ui-egui/src/cells.rs:746
 msgid "Insert Row Below"
 msgstr ""
 
@@ -13773,8 +13789,8 @@ msgstr "交點"
 msgid "Intersection: {}, {}"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:731
-#: crates/ui-egui/src/key_tables.rs:742
+#: crates/ui-egui/src/key_tables.rs:768
+#: crates/ui-egui/src/key_tables.rs:779
 msgid "Into"
 msgstr ""
 
@@ -14159,15 +14175,15 @@ msgstr ""
 #: crates/ui-egui/src/framing_ui.rs:902
 #: crates/ui-egui/src/framing_ui.rs:914
 #: crates/ui-egui/src/framing_ui.rs:999
-#: crates/ui-egui/src/key_tables.rs:561
-#: crates/ui-egui/src/key_tables.rs:1032
+#: crates/ui-egui/src/key_tables.rs:588
+#: crates/ui-egui/src/key_tables.rs:1088
 #: crates/ui-rune/src/discipline/framing_members.rs:233
 #: crates/ui-rune/src/props/table.rs:116
 msgid "Key"
 msgstr ""
 
 #: crates/core/src/commands.rs:1819
-#: crates/ui-egui/src/key_tables.rs:279
+#: crates/ui-egui/src/key_tables.rs:294
 msgid "Key Tables"
 msgstr ""
 
@@ -14260,8 +14276,8 @@ msgstr ""
 msgid "Kind {} room names"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:666
-#: crates/ui-egui/src/key_tables.rs:673
+#: crates/ui-egui/src/key_tables.rs:696
+#: crates/ui-egui/src/key_tables.rs:703
 msgid "Kind:"
 msgstr ""
 
@@ -14623,7 +14639,7 @@ msgstr "借出你的 AI 金鑰？"
 #: crates/ui-egui/src/framing_ui.rs:821
 #: crates/ui-egui/src/framing_ui.rs:902
 #: crates/ui-egui/src/framing_ui.rs:914
-#: crates/ui-egui/src/key_tables.rs:37
+#: crates/ui-egui/src/key_tables.rs:38
 #: crates/ui-egui/src/linestyles/creator.rs:148
 #: crates/ui-egui/src/materials.rs:835
 #: crates/ui-egui/src/orbit/fascias.rs:338
@@ -14949,7 +14965,7 @@ msgstr "線寬"
 msgid "Line {}"
 msgstr "線 {}"
 
-#: crates/ui-egui/src/key_tables.rs:569
+#: crates/ui-egui/src/key_tables.rs:596
 msgid "Line {}: it has no key."
 msgstr ""
 
@@ -16738,11 +16754,11 @@ msgstr ""
 msgid "Move Down"
 msgstr "下移"
 
-#: crates/ui-egui/src/cells.rs:612
+#: crates/ui-egui/src/cells.rs:650
 msgid "Move Left"
 msgstr ""
 
-#: crates/ui-egui/src/cells.rs:613
+#: crates/ui-egui/src/cells.rs:651
 msgid "Move Right"
 msgstr ""
 
@@ -16988,7 +17004,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/types_dialog.rs:632
 #: crates/ui-egui/src/editor/work_plane.rs:212
 #: crates/ui-egui/src/electrical.rs:420
-#: crates/ui-egui/src/key_tables.rs:905
+#: crates/ui-egui/src/key_tables.rs:948
 #: crates/ui-egui/src/lib.rs:8704
 #: crates/ui-egui/src/phasing.rs:491
 #: crates/ui-egui/src/phasing.rs:677
@@ -17090,7 +17106,7 @@ msgstr "永不"
 #: crates/core/src/commands.rs:122
 #: crates/ui-egui/src/colour.rs:60
 #: crates/ui-egui/src/graphics.rs:586
-#: crates/ui-egui/src/key_tables.rs:480
+#: crates/ui-egui/src/key_tables.rs:507
 #: crates/ui-egui/src/lib.rs:6523
 #: crates/ui-egui/src/materials.rs:359
 #: crates/ui-egui/src/parameters.rs:1075
@@ -17101,7 +17117,7 @@ msgstr "永不"
 msgid "New"
 msgstr "新建"
 
-#: crates/ui-egui/src/key_tables.rs:648
+#: crates/ui-egui/src/key_tables.rs:678
 msgid "New Column"
 msgstr ""
 
@@ -17203,11 +17219,11 @@ msgstr ""
 msgid "New Style"
 msgstr "新建樣式"
 
-#: crates/ui-egui/src/key_tables.rs:645
+#: crates/ui-egui/src/key_tables.rs:675
 msgid "New Table"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:317
+#: crates/ui-egui/src/key_tables.rs:332
 msgid "New Table…"
 msgstr ""
 
@@ -17310,7 +17326,7 @@ msgstr "新類型"
 msgid "New {}"
 msgstr "新建{}"
 
-#: crates/ui-egui/src/key_tables.rs:994
+#: crates/ui-egui/src/key_tables.rs:1045
 #: crates/ui-egui/src/texttypes.rs:296
 msgid "New…"
 msgstr ""
@@ -17958,11 +17974,11 @@ msgstr "沒有未使用的內容。"
 msgid "Nothing matches the search."
 msgstr "沒有與搜索符合的內容。"
 
-#: crates/ui-egui/src/key_tables.rs:357
+#: crates/ui-egui/src/key_tables.rs:372
 msgid "Nothing more to redo here."
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:357
+#: crates/ui-egui/src/key_tables.rs:372
 msgid "Nothing more to undo here."
 msgstr ""
 
@@ -17975,7 +17991,7 @@ msgstr ""
 msgid "Nothing on the clipboard is drawn in this view: paste it in a view that shows it, or Aligned to Same Place."
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:1023
+#: crates/ui-egui/src/key_tables.rs:1079
 msgid "Nothing picks from it yet"
 msgstr ""
 
@@ -18044,7 +18060,7 @@ msgstr ""
 
 #: crates/core/src/schedule.rs:1033
 #: crates/ui-egui/src/adaptive_editor.rs:634
-#: crates/ui-egui/src/key_tables.rs:35
+#: crates/ui-egui/src/key_tables.rs:36
 #: crates/ui-egui/src/materials.rs:833
 #: crates/ui-egui/src/parameters.rs:29
 #: crates/ui-egui/src/parameters.rs:46
@@ -18133,7 +18149,7 @@ msgstr ""
 #: crates/ui-egui/src/graphics.rs:1219
 #: crates/ui-egui/src/halftone.rs:67
 #: crates/ui-egui/src/inquiry.rs:152
-#: crates/ui-egui/src/key_tables.rs:772
+#: crates/ui-egui/src/key_tables.rs:809
 #: crates/ui-egui/src/linestyles.rs:359
 #: crates/ui-egui/src/lineweights.rs:165
 #: crates/ui-egui/src/links.rs:113
@@ -19620,10 +19636,6 @@ msgstr "拾取面：請單擊體量的一個面"
 msgid "Pick Faces: click a face of a mass for a wall on it, as tall as the mass"
 msgstr "拾取面：單擊體量的一個面，在其上生成與體量等高的牆"
 
-#: crates/ui-egui/src/key_tables.rs:1018
-msgid "Pick It On…"
-msgstr ""
-
 #: crates/core/src/draw.rs:117
 #: crates/ui-egui/src/editor/document.rs:3101
 msgid "Pick Lines"
@@ -19940,7 +19952,7 @@ msgstr ""
 msgid "Pick each line to trim or extend to it, on the part to keep. Esc picks another boundary."
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:651
+#: crates/ui-egui/src/key_tables.rs:681
 msgid "Pick from This Table"
 msgstr ""
 
@@ -20671,7 +20683,7 @@ msgstr ""
 msgid "Plant Library: Sources and Licences"
 msgstr ""
 
-#: crates/core/src/commands.rs:8732
+#: crates/core/src/commands.rs:8744
 msgid "Plant List"
 msgstr ""
 
@@ -21479,7 +21491,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:1012
-#: crates/core/src/commands.rs:14732
+#: crates/core/src/commands.rs:14744
 #: crates/ui-egui/src/site/toposolid.rs:111
 msgid "Property Line"
 msgstr ""
@@ -21901,8 +21913,8 @@ msgstr ""
 msgid "Reading the IFC file"
 msgstr ""
 
-#: crates/core/src/commands.rs:7429
-#: crates/core/src/commands.rs:7454
+#: crates/core/src/commands.rs:7441
+#: crates/core/src/commands.rs:7466
 msgid "Reading the file"
 msgstr ""
 
@@ -22565,7 +22577,7 @@ msgstr ""
 msgid "Rename Set"
 msgstr "重命名選項集"
 
-#: crates/ui-egui/src/key_tables.rs:647
+#: crates/ui-egui/src/key_tables.rs:677
 msgid "Rename Table"
 msgstr ""
 
@@ -22580,8 +22592,8 @@ msgstr "重命名類型"
 msgid "Rename to"
 msgstr ""
 
-#: crates/ui-egui/src/cells.rs:610
-#: crates/ui-egui/src/key_tables.rs:1002
+#: crates/ui-egui/src/cells.rs:648
+#: crates/ui-egui/src/key_tables.rs:1053
 #: crates/ui-egui/src/templates.rs:486
 #: crates/ui-egui/src/texttypes.rs:304
 #: crates/ui-egui/src/typeprops.rs:135
@@ -22679,12 +22691,12 @@ msgstr "替換同名的導入圖案"
 msgid "Replace the set being edited with “{}”?"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:745
+#: crates/ui-egui/src/key_tables.rs:782
 msgid "Replace the whole table: rows that aren't in the file go"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:682
-#: crates/ui-egui/src/key_tables.rs:691
+#: crates/ui-egui/src/key_tables.rs:716
+#: crates/ui-egui/src/key_tables.rs:725
 #: crates/ui-egui/src/parameters.rs:1012
 msgid "Replace with"
 msgstr ""
@@ -23505,11 +23517,11 @@ msgstr ""
 msgid "Row stripe"
 msgstr ""
 
-#: crates/ui-egui/src/cells.rs:562
+#: crates/ui-egui/src/cells.rs:600
 msgid "Row {}"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:879
+#: crates/ui-egui/src/key_tables.rs:922
 msgid "Row {}: {}"
 msgstr ""
 
@@ -24017,7 +24029,7 @@ msgid "Scripts run in your own Python, 3.9 or newer: BIMCraft has none of its ow
 msgstr ""
 
 #: crates/ui-egui/src/classification.rs:564
-#: crates/ui-egui/src/key_tables.rs:1140
+#: crates/ui-egui/src/key_tables.rs:1203
 #: crates/ui-egui/src/parameters.rs:1032
 #: crates/ui-rune/src/discipline/mapsystem.rs:183
 msgid "Search"
@@ -25032,7 +25044,7 @@ msgstr "顯示或隱藏面板，並選擇界面語言"
 msgid "Show outfall {} in the plan"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:1087
+#: crates/ui-egui/src/key_tables.rs:1143
 msgid "Show refused"
 msgstr ""
 
@@ -25673,7 +25685,7 @@ msgstr ""
 msgid "Solve Stair"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:383
+#: crates/ui-egui/src/key_tables.rs:401
 msgid "Some cells hold what couldn't be taken (in red). Put them right, or close again to let them go."
 msgstr ""
 
@@ -26982,16 +26994,16 @@ msgstr ""
 #: crates/ui-egui/src/classification.rs:517
 #: crates/ui-egui/src/classification.rs:794
 #: crates/ui-egui/src/export/mod.rs:157
-#: crates/ui-egui/src/key_tables.rs:930
+#: crates/ui-egui/src/key_tables.rs:981
 msgid "Table"
 msgstr "桌子"
 
-#: crates/ui-egui/src/key_tables.rs:982
+#: crates/ui-egui/src/key_tables.rs:1033
 msgid "Table {}"
 msgstr ""
 
 #: crates/ui-egui/src/classification.rs:404
-#: crates/ui-egui/src/key_tables.rs:367
+#: crates/ui-egui/src/key_tables.rs:385
 msgid "Tables"
 msgstr ""
 
@@ -27203,7 +27215,7 @@ msgstr ""
 #: crates/ui-egui/src/editor.rs:343
 #: crates/ui-egui/src/editor.rs:1744
 #: crates/ui-egui/src/editor.rs:1920
-#: crates/ui-egui/src/key_tables.rs:34
+#: crates/ui-egui/src/key_tables.rs:35
 #: crates/ui-egui/src/materials.rs:832
 #: crates/ui-egui/src/notes.rs:635
 #: crates/ui-egui/src/parameters.rs:28
@@ -27403,7 +27415,7 @@ msgstr ""
 msgid "That is too big to be a shortcuts file."
 msgstr "這個檔案太大，不是快速鍵檔案。"
 
-#: crates/ui-egui/src/key_tables.rs:58
+#: crates/ui-egui/src/key_tables.rs:59
 msgid "That is too long."
 msgstr ""
 
@@ -28022,6 +28034,10 @@ msgstr "兩條線不相交：它們平行，或圓弧所在的圓與另一條線
 #: crates/ui-egui/src/display.rs:72
 msgid "The lines where the surfaces meet"
 msgstr "表面相交處的線"
+
+#: crates/ui-egui/src/key_tables.rs:236
+msgid "The list {} in Properties is now {}."
+msgstr ""
 
 #: crates/ui-egui/src/editor/dimensions.rs:1375
 msgid "The lock on segment {} went: it is two segments now."
@@ -28828,12 +28844,16 @@ msgstr ""
 msgid "There are too many dimensions."
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:836
+#: crates/ui-egui/src/key_tables.rs:879
 msgid "There is a column {} already."
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:508
+#: crates/ui-egui/src/key_tables.rs:535
 msgid "There is a key {} already."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:232
+msgid "There is a parameter {} already, so the list in Properties is still {}, and schedules now head its columns {} and the column's name."
 msgstr ""
 
 #: crates/ui-egui/src/pyaddins.rs:1133
@@ -28841,7 +28861,7 @@ msgstr ""
 msgid "There is a script named {} already."
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:812
+#: crates/ui-egui/src/key_tables.rs:854
 msgid "There is a table {} already."
 msgstr ""
 
@@ -29651,7 +29671,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr ""
 
 #: crates/core/src/commands.rs:1062
-#: crates/core/src/commands.rs:14815
+#: crates/core/src/commands.rs:14827
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -29990,7 +30010,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/types_dialog.rs:639
 #: crates/ui-egui/src/framing_ui.rs:496
 #: crates/ui-egui/src/framing_ui.rs:844
-#: crates/ui-egui/src/key_tables.rs:946
+#: crates/ui-egui/src/key_tables.rs:997
 #: crates/ui-egui/src/orbit/fascias.rs:292
 #: crates/ui-egui/src/parameters.rs:59
 #: crates/ui-egui/src/parameters.rs:1776
@@ -30176,7 +30196,7 @@ msgstr "類型："
 msgid "Type: {}"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:946
+#: crates/ui-egui/src/key_tables.rs:997
 msgid "Types"
 msgstr ""
 
@@ -30486,11 +30506,11 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr "解鎖對齊"
 
-#: crates/core/src/commands.rs:23744
+#: crates/core/src/commands.rs:23756
 msgid "Unnamed"
 msgstr "未命名"
 
-#: crates/core/src/commands.rs:7471
+#: crates/core/src/commands.rs:7483
 msgid "Unpacking the project"
 msgstr ""
 
@@ -30605,6 +30625,11 @@ msgstr "使用"
 msgid "Use Default Folder"
 msgstr ""
 
+#: crates/ui-egui/src/key_tables.rs:1070
+#: crates/ui-egui/src/key_tables.rs:1072
+msgid "Use On…"
+msgstr ""
+
 #: crates/ui-egui/src/codes/tree.rs:469
 msgid "Use Pasted Rows"
 msgstr ""
@@ -30693,7 +30718,7 @@ msgid "Used"
 msgstr ""
 
 #: crates/ui-egui/src/asset_manager.rs:226
-#: crates/ui-egui/src/key_tables.rs:1045
+#: crates/ui-egui/src/key_tables.rs:1101
 #: crates/ui-egui/src/texttypes.rs:364
 msgid "Used by"
 msgstr ""
@@ -31238,7 +31263,7 @@ msgstr "電壓"
 #: crates/core/src/schedule.rs:975
 #: crates/core/src/schedule.rs:1571
 #: crates/ui-egui/src/editor.rs:346
-#: crates/ui-egui/src/key_tables.rs:39
+#: crates/ui-egui/src/key_tables.rs:40
 #: crates/ui-egui/src/parameters.rs:33
 msgid "Volume"
 msgstr "體積"
@@ -31741,7 +31766,7 @@ msgstr ""
 msgid "Whoever has a key of their own always uses it. Off, one who has none uses a key a guest lends"
 msgstr "有自己金鑰的人一律使用自己的。關閉後，沒有金鑰的人使用訪客借出的金鑰"
 
-#: crates/ui-egui/src/key_tables.rs:36
+#: crates/ui-egui/src/key_tables.rs:37
 msgid "Whole Number"
 msgstr ""
 
@@ -31749,7 +31774,7 @@ msgstr ""
 msgid "Whole modules are centred on the wall, and what's left over is shared equally between its two ends."
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:51
+#: crates/ui-egui/src/key_tables.rs:52
 msgid "Whole numbers only here."
 msgstr ""
 
@@ -32155,12 +32180,12 @@ msgstr ""
 msgid "Yes"
 msgstr "是"
 
-#: crates/ui-egui/src/key_tables.rs:56
+#: crates/ui-egui/src/key_tables.rs:57
 msgid "Yes or No goes here."
 msgstr ""
 
 #: crates/ui-egui/src/editor.rs:341
-#: crates/ui-egui/src/key_tables.rs:41
+#: crates/ui-egui/src/key_tables.rs:42
 #: crates/ui-egui/src/materials.rs:836
 #: crates/ui-egui/src/parameters.rs:35
 #: crates/ui-egui/src/parameters.rs:48
@@ -33753,7 +33778,7 @@ msgstr "{}樣板"
 msgid "{} across, {} up"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:896
+#: crates/ui-egui/src/key_tables.rs:939
 msgid "{} added, {} changed, {} unchanged, {} refused"
 msgstr ""
 
@@ -33835,11 +33860,11 @@ msgstr "無法計算 {}"
 msgid "{} cannot be read: {}"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:605
+#: crates/ui-egui/src/key_tables.rs:635
 msgid "{} cells pasted, {} left out."
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:603
+#: crates/ui-egui/src/key_tables.rs:633
 msgid "{} cells pasted."
 msgstr ""
 
@@ -33871,7 +33896,7 @@ msgstr ""
 msgid "{} codes, {}"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:597
+#: crates/ui-egui/src/key_tables.rs:624
 msgid "{} columns more than the table has were left out."
 msgstr ""
 
@@ -34102,7 +34127,7 @@ msgstr ""
 msgid "{} is editing this: it is theirs for the moment"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:864
+#: crates/ui-egui/src/key_tables.rs:907
 msgid "{} is in Properties now."
 msgstr ""
 
@@ -34300,7 +34325,7 @@ msgstr ""
 msgid "{} more rows: write the file to see them all."
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:1175
+#: crates/ui-egui/src/key_tables.rs:1260
 msgid "{} more: type to find one"
 msgstr ""
 
@@ -34342,7 +34367,7 @@ msgstr ""
 msgid "{} of {} {}"
 msgstr "{}：{} {}"
 
-#: crates/ui-egui/src/key_tables.rs:218
+#: crates/ui-egui/src/key_tables.rs:222
 msgid "{} on {}"
 msgstr ""
 
@@ -34392,7 +34417,7 @@ msgstr "已導入 {} 個圖案。"
 msgid "{} patterns imported; left out: {}"
 msgstr "已導入 {} 個圖案；未導入：{}"
 
-#: crates/ui-egui/src/key_tables.rs:1006
+#: crates/ui-egui/src/key_tables.rs:1057
 msgid "{} picks from it."
 msgstr ""
 
@@ -34445,7 +34470,7 @@ msgstr ""
 
 #: crates/ui-egui/src/codes/tree.rs:393
 #: crates/ui-egui/src/codes.rs:197
-#: crates/ui-egui/src/key_tables.rs:212
+#: crates/ui-egui/src/key_tables.rs:216
 msgid "{} rows"
 msgstr ""
 
@@ -34457,15 +34482,15 @@ msgstr ""
 msgid "{} rows left out."
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:600
-msgid "{} rows past the last were left out: they have no key."
+#: crates/ui-egui/src/key_tables.rs:628
+msgid "{} rows past the last were left out: they have no key. Paste with the keys in the first column to add rows."
 msgstr ""
 
 #: crates/ui-egui/src/plants.rs:344
 msgid "{} rows were not plants and were left out."
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:625
+#: crates/ui-egui/src/key_tables.rs:655
 msgid "{} rows written to {}."
 msgstr ""
 
@@ -34477,6 +34502,7 @@ msgstr ""
 msgid "{} scripts, {} buttons."
 msgstr ""
 
+#: crates/ui-egui/src/key_tables.rs:497
 #: crates/ui-egui/src/plugin_form.rs:315
 #: crates/ui-egui/src/plugin_panels.rs:480
 #: crates/ui-egui/src/pyaddins.rs:757
@@ -34689,11 +34715,11 @@ msgstr "{} 的金鑰在這一分鐘內已發出 {} 個請求：請稍後再問"
 msgid "{}'s window has no network for the assistant"
 msgstr "{} 的視窗沒有可供助手使用的網路"
 
-#: crates/ui-egui/src/key_tables.rs:221
+#: crates/ui-egui/src/key_tables.rs:225
 msgid "{}, not used yet"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:221
+#: crates/ui-egui/src/key_tables.rs:225
 msgid "{}, used by {}"
 msgstr ""
 
@@ -34909,7 +34935,7 @@ msgstr "{}：在3D視圖中它立於水平面上（樓板頂面、平屋頂或�
 msgid "{}: in the 3D view its points go on a level face (the top of a floor, a column, a flat roof or a level): point at one"
 msgstr "{}：在3D視圖中其各點位於水平面上（樓板頂面、柱頂、平屋頂或標高）：請指向其中之一"
 
-#: crates/ui-egui/src/key_tables.rs:574
+#: crates/ui-egui/src/key_tables.rs:601
 msgid "{}: it is there twice; the first one is taken."
 msgstr ""
 
@@ -35062,7 +35088,7 @@ msgctxt "cad"
 msgid "Layers"
 msgstr "圖層"
 
-#: crates/ui-egui/src/lang.rs:411
+#: crates/ui-egui/src/lang.rs:415
 #: crates/ui-rune/src/props/names.rs:83
 msgctxt "category"
 msgid "3D View"
@@ -35074,25 +35100,25 @@ msgctxt "category"
 msgid "Air Terminal"
 msgstr "接閃器"
 
-#: crates/ui-egui/src/lang.rs:388
+#: crates/ui-egui/src/lang.rs:392
 #: crates/ui-rune/src/props/names.rs:66
 msgctxt "category"
 msgid "Beam"
 msgstr "梁"
 
-#: crates/ui-egui/src/lang.rs:414
+#: crates/ui-egui/src/lang.rs:418
 #: crates/ui-rune/src/props/names.rs:86
 msgctxt "category"
 msgid "CAD Import"
 msgstr "CAD 導入"
 
-#: crates/ui-egui/src/lang.rs:398
+#: crates/ui-egui/src/lang.rs:402
 #: crates/ui-rune/src/props/names.rs:75
 msgctxt "category"
 msgid "Cable"
 msgstr "電纜"
 
-#: crates/ui-egui/src/lang.rs:396
+#: crates/ui-egui/src/lang.rs:400
 #: crates/ui-rune/src/props/names.rs:73
 msgctxt "category"
 msgid "Cable Tray"
@@ -35116,7 +35142,7 @@ msgctxt "category"
 msgid "Ceiling"
 msgstr "天花板"
 
-#: crates/ui-egui/src/lang.rs:416
+#: crates/ui-egui/src/lang.rs:420
 #: crates/ui-rune/src/props/names.rs:88
 msgctxt "category"
 msgid "Circuit"
@@ -35134,24 +35160,24 @@ msgctxt "category"
 msgid "Component"
 msgstr "構件"
 
-#: crates/ui-egui/src/lang.rs:395
+#: crates/ui-egui/src/lang.rs:399
 #: crates/ui-rune/src/props/names.rs:72
 msgctxt "category"
 msgid "Conduit"
 msgstr "線管"
 
-#: crates/ui-egui/src/lang.rs:386
+#: crates/ui-egui/src/lang.rs:390
 #: crates/ui-rune/src/props/names.rs:64
 msgctxt "category"
 msgid "Corner Mullion"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:399
+#: crates/ui-egui/src/lang.rs:403
 msgctxt "category"
 msgid "Curb"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:384
+#: crates/ui-egui/src/lang.rs:388
 #: crates/ui-rune/src/props/names.rs:62
 msgctxt "category"
 msgid "Curtain Panel"
@@ -35163,13 +35189,13 @@ msgctxt "category"
 msgid "Data Outlet"
 msgstr "數據插座"
 
-#: crates/ui-egui/src/lang.rs:419
+#: crates/ui-egui/src/lang.rs:423
 #: crates/ui-rune/src/props/names.rs:91
 msgctxt "category"
 msgid "Detail Group"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:405
+#: crates/ui-egui/src/lang.rs:409
 #: crates/ui-rune/src/props/names.rs:79
 msgctxt "category"
 msgid "Detail Line"
@@ -35187,7 +35213,7 @@ msgctxt "category"
 msgid "Door"
 msgstr "門"
 
-#: crates/ui-egui/src/lang.rs:401
+#: crates/ui-egui/src/lang.rs:405
 #: crates/ui-rune/src/props/names.rs:76
 msgctxt "category"
 msgid "Down Conductor"
@@ -35199,13 +35225,13 @@ msgctxt "category"
 msgid "Drain"
 msgstr "地漏"
 
-#: crates/ui-egui/src/lang.rs:394
+#: crates/ui-egui/src/lang.rs:398
 #: crates/ui-rune/src/props/names.rs:71
 msgctxt "category"
 msgid "Duct"
 msgstr "風管"
 
-#: crates/ui-egui/src/lang.rs:402
+#: crates/ui-egui/src/lang.rs:406
 #: crates/ui-rune/src/props/names.rs:77
 msgctxt "category"
 msgid "Earthing Conductor"
@@ -35246,7 +35272,7 @@ msgctxt "category"
 msgid "Floor"
 msgstr "樓板"
 
-#: crates/ui-egui/src/lang.rs:391
+#: crates/ui-egui/src/lang.rs:395
 #: crates/ui-rune/src/props/names.rs:68
 msgctxt "category"
 msgid "Footing"
@@ -35288,7 +35314,7 @@ msgctxt "category"
 msgid "Grid"
 msgstr "軸網"
 
-#: crates/ui-egui/src/lang.rs:400
+#: crates/ui-egui/src/lang.rs:404
 msgctxt "category"
 msgid "Hardscape"
 msgstr ""
@@ -35311,7 +35337,7 @@ msgctxt "category"
 msgid "Lighting Fixture"
 msgstr "照明設備"
 
-#: crates/ui-egui/src/lang.rs:412
+#: crates/ui-egui/src/lang.rs:416
 #: crates/ui-rune/src/props/names.rs:84
 msgctxt "category"
 msgid "Linked Model"
@@ -35335,25 +35361,25 @@ msgctxt "category"
 msgid "Material"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:418
+#: crates/ui-egui/src/lang.rs:422
 #: crates/ui-rune/src/props/names.rs:90
 msgctxt "category"
 msgid "Model Group"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:385
+#: crates/ui-egui/src/lang.rs:389
 #: crates/ui-rune/src/props/names.rs:63
 msgctxt "category"
 msgid "Mullion"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:415
+#: crates/ui-egui/src/lang.rs:419
 #: crates/ui-rune/src/props/names.rs:87
 msgctxt "category"
 msgid "Multi-Category"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:408
+#: crates/ui-egui/src/lang.rs:412
 msgctxt "category"
 msgid "North Arrow"
 msgstr ""
@@ -35370,7 +35396,7 @@ msgctxt "category"
 msgid "Patch Panel"
 msgstr "配線架"
 
-#: crates/ui-egui/src/lang.rs:393
+#: crates/ui-egui/src/lang.rs:397
 #: crates/ui-rune/src/props/names.rs:70
 msgctxt "category"
 msgid "Pipe"
@@ -35399,19 +35425,19 @@ msgctxt "category"
 msgid "Plumbing Fixture"
 msgstr "衛浴裝置"
 
-#: crates/ui-egui/src/lang.rs:413
+#: crates/ui-egui/src/lang.rs:417
 #: crates/ui-rune/src/props/names.rs:85
 msgctxt "category"
 msgid "Point Cloud"
 msgstr "點雲"
 
-#: crates/ui-egui/src/lang.rs:417
+#: crates/ui-egui/src/lang.rs:421
 #: crates/ui-rune/src/props/names.rs:89
 msgctxt "category"
 msgid "Project Information"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:383
+#: crates/ui-egui/src/lang.rs:387
 #: crates/ui-rune/src/props/names.rs:61
 msgctxt "category"
 msgid "Property Line"
@@ -35429,18 +35455,38 @@ msgctxt "category"
 msgid "Railing"
 msgstr "欄杆扶手"
 
+#: crates/ui-egui/src/lang.rs:385
+msgctxt "category"
+msgid "Railing Baluster"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:386
+msgctxt "category"
+msgid "Railing Panel"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:384
+msgctxt "category"
+msgid "Railing Post"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:383
+msgctxt "category"
+msgid "Railing Rail"
+msgstr ""
+
 #: crates/ui-egui/src/lang.rs:381
 #: crates/ui-rune/src/props/names.rs:59
 msgctxt "category"
 msgid "Ramp"
 msgstr "坡道"
 
-#: crates/ui-egui/src/lang.rs:390
+#: crates/ui-egui/src/lang.rs:394
 msgctxt "category"
 msgid "Rebar"
 msgstr "鋼筋"
 
-#: crates/ui-egui/src/lang.rs:420
+#: crates/ui-egui/src/lang.rs:424
 #: crates/ui-rune/src/props/names.rs:92
 msgctxt "category"
 msgid "Repeating Detail"
@@ -35458,19 +35504,19 @@ msgctxt "category"
 msgid "Room"
 msgstr "房間"
 
-#: crates/ui-egui/src/lang.rs:387
+#: crates/ui-egui/src/lang.rs:391
 #: crates/ui-rune/src/props/names.rs:65
 msgctxt "category"
 msgid "Room Separator"
 msgstr "房間分隔線"
 
-#: crates/ui-egui/src/lang.rs:410
+#: crates/ui-egui/src/lang.rs:414
 #: crates/ui-rune/src/props/names.rs:82
 msgctxt "category"
 msgid "Schedule"
 msgstr "明細表"
 
-#: crates/ui-egui/src/lang.rs:409
+#: crates/ui-egui/src/lang.rs:413
 msgctxt "category"
 msgid "Scope Box"
 msgstr ""
@@ -35499,13 +35545,13 @@ msgctxt "category"
 msgid "Site"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:407
+#: crates/ui-egui/src/lang.rs:411
 #: crates/ui-rune/src/props/names.rs:81
 msgctxt "category"
 msgid "Spot Coordinate"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:406
+#: crates/ui-egui/src/lang.rs:410
 #: crates/ui-rune/src/props/names.rs:80
 msgctxt "category"
 msgid "Spot Elevation"
@@ -35517,13 +35563,13 @@ msgctxt "category"
 msgid "Stair"
 msgstr "樓梯"
 
-#: crates/ui-egui/src/lang.rs:392
+#: crates/ui-egui/src/lang.rs:396
 #: crates/ui-rune/src/props/names.rs:69
 msgctxt "category"
 msgid "Strip Footing"
 msgstr "條形基礎"
 
-#: crates/ui-egui/src/lang.rs:389
+#: crates/ui-egui/src/lang.rs:393
 #: crates/ui-rune/src/props/names.rs:67
 msgctxt "category"
 msgid "Structural Column"
@@ -35546,13 +35592,13 @@ msgctxt "category"
 msgid "Tag"
 msgstr "標記"
 
-#: crates/ui-egui/src/lang.rs:403
+#: crates/ui-egui/src/lang.rs:407
 #: crates/ui-rune/src/props/names.rs:78
 msgctxt "category"
 msgid "Text Note"
 msgstr "文字註釋"
 
-#: crates/ui-egui/src/lang.rs:404
+#: crates/ui-egui/src/lang.rs:408
 msgctxt "category"
 msgid "TextTable"
 msgstr ""
@@ -35597,13 +35643,13 @@ msgctxt "category"
 msgid "Window"
 msgstr "窗"
 
-#: crates/ui-egui/src/lang.rs:397
+#: crates/ui-egui/src/lang.rs:401
 #: crates/ui-rune/src/props/names.rs:74
 msgctxt "category"
 msgid "Wire"
 msgstr "導線"
 
-#: crates/ui-egui/src/lang.rs:411
+#: crates/ui-egui/src/lang.rs:415
 #: crates/ui-rune/src/props/names.rs:83
 msgctxt "category-plural"
 msgid "3D Views"
@@ -35615,25 +35661,25 @@ msgctxt "category-plural"
 msgid "Air Terminals"
 msgstr "接閃器"
 
-#: crates/ui-egui/src/lang.rs:388
+#: crates/ui-egui/src/lang.rs:392
 #: crates/ui-rune/src/props/names.rs:66
 msgctxt "category-plural"
 msgid "Beams"
 msgstr "梁"
 
-#: crates/ui-egui/src/lang.rs:414
+#: crates/ui-egui/src/lang.rs:418
 #: crates/ui-rune/src/props/names.rs:86
 msgctxt "category-plural"
 msgid "CAD Imports"
 msgstr "CAD 導入"
 
-#: crates/ui-egui/src/lang.rs:396
+#: crates/ui-egui/src/lang.rs:400
 #: crates/ui-rune/src/props/names.rs:73
 msgctxt "category-plural"
 msgid "Cable Trays"
 msgstr "電纜橋架"
 
-#: crates/ui-egui/src/lang.rs:398
+#: crates/ui-egui/src/lang.rs:402
 #: crates/ui-rune/src/props/names.rs:75
 msgctxt "category-plural"
 msgid "Cables"
@@ -35657,7 +35703,7 @@ msgctxt "category-plural"
 msgid "Ceilings"
 msgstr "天花板"
 
-#: crates/ui-egui/src/lang.rs:416
+#: crates/ui-egui/src/lang.rs:420
 #: crates/ui-rune/src/props/names.rs:88
 msgctxt "category-plural"
 msgid "Circuits"
@@ -35675,24 +35721,24 @@ msgctxt "category-plural"
 msgid "Components"
 msgstr "構件"
 
-#: crates/ui-egui/src/lang.rs:395
+#: crates/ui-egui/src/lang.rs:399
 #: crates/ui-rune/src/props/names.rs:72
 msgctxt "category-plural"
 msgid "Conduits"
 msgstr "線管"
 
-#: crates/ui-egui/src/lang.rs:386
+#: crates/ui-egui/src/lang.rs:390
 #: crates/ui-rune/src/props/names.rs:64
 msgctxt "category-plural"
 msgid "Corner Mullions"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:399
+#: crates/ui-egui/src/lang.rs:403
 msgctxt "category-plural"
 msgid "Curbs"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:384
+#: crates/ui-egui/src/lang.rs:388
 #: crates/ui-rune/src/props/names.rs:62
 msgctxt "category-plural"
 msgid "Curtain Panels"
@@ -35704,7 +35750,7 @@ msgctxt "category-plural"
 msgid "Data Outlets"
 msgstr "數據插座"
 
-#: crates/ui-egui/src/lang.rs:419
+#: crates/ui-egui/src/lang.rs:423
 #: crates/ui-rune/src/props/names.rs:91
 msgctxt "category-plural"
 msgid "Detail Groups"
@@ -35722,7 +35768,7 @@ msgctxt "category-plural"
 msgid "Doors"
 msgstr "門"
 
-#: crates/ui-egui/src/lang.rs:401
+#: crates/ui-egui/src/lang.rs:405
 #: crates/ui-rune/src/props/names.rs:76
 msgctxt "category-plural"
 msgid "Down Conductors"
@@ -35734,13 +35780,13 @@ msgctxt "category-plural"
 msgid "Drains"
 msgstr "地漏"
 
-#: crates/ui-egui/src/lang.rs:394
+#: crates/ui-egui/src/lang.rs:398
 #: crates/ui-rune/src/props/names.rs:71
 msgctxt "category-plural"
 msgid "Ducts"
 msgstr "風管"
 
-#: crates/ui-egui/src/lang.rs:402
+#: crates/ui-egui/src/lang.rs:406
 #: crates/ui-rune/src/props/names.rs:77
 msgctxt "category-plural"
 msgid "Earthing Conductors"
@@ -35781,7 +35827,7 @@ msgctxt "category-plural"
 msgid "Floors"
 msgstr "樓板"
 
-#: crates/ui-egui/src/lang.rs:391
+#: crates/ui-egui/src/lang.rs:395
 #: crates/ui-rune/src/props/names.rs:68
 msgctxt "category-plural"
 msgid "Footings"
@@ -35827,7 +35873,7 @@ msgctxt "category-plural"
 msgid "Grids"
 msgstr "軸網"
 
-#: crates/ui-egui/src/lang.rs:400
+#: crates/ui-egui/src/lang.rs:404
 msgctxt "category-plural"
 msgid "Hardscape"
 msgstr ""
@@ -35850,13 +35896,13 @@ msgctxt "category-plural"
 msgid "Lighting Fixtures"
 msgstr "照明設備"
 
-#: crates/ui-egui/src/lang.rs:405
+#: crates/ui-egui/src/lang.rs:409
 #: crates/ui-rune/src/props/names.rs:79
 msgctxt "category-plural"
 msgid "Lines"
 msgstr "詳圖線"
 
-#: crates/ui-egui/src/lang.rs:412
+#: crates/ui-egui/src/lang.rs:416
 #: crates/ui-rune/src/props/names.rs:84
 msgctxt "category-plural"
 msgid "Linked Models"
@@ -35880,25 +35926,25 @@ msgctxt "category-plural"
 msgid "Materials"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:418
+#: crates/ui-egui/src/lang.rs:422
 #: crates/ui-rune/src/props/names.rs:90
 msgctxt "category-plural"
 msgid "Model Groups"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:385
+#: crates/ui-egui/src/lang.rs:389
 #: crates/ui-rune/src/props/names.rs:63
 msgctxt "category-plural"
 msgid "Mullions"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:415
+#: crates/ui-egui/src/lang.rs:419
 #: crates/ui-rune/src/props/names.rs:87
 msgctxt "category-plural"
 msgid "Multi-Category"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:408
+#: crates/ui-egui/src/lang.rs:412
 msgctxt "category-plural"
 msgid "North Arrows"
 msgstr ""
@@ -35927,7 +35973,7 @@ msgctxt "category-plural"
 msgid "Pipe Fittings"
 msgstr "管件"
 
-#: crates/ui-egui/src/lang.rs:393
+#: crates/ui-egui/src/lang.rs:397
 #: crates/ui-rune/src/props/names.rs:70
 msgctxt "category-plural"
 msgid "Pipes"
@@ -35944,19 +35990,19 @@ msgctxt "category-plural"
 msgid "Plumbing Fixtures"
 msgstr "衛浴裝置"
 
-#: crates/ui-egui/src/lang.rs:413
+#: crates/ui-egui/src/lang.rs:417
 #: crates/ui-rune/src/props/names.rs:85
 msgctxt "category-plural"
 msgid "Point Clouds"
 msgstr "點雲"
 
-#: crates/ui-egui/src/lang.rs:417
+#: crates/ui-egui/src/lang.rs:421
 #: crates/ui-rune/src/props/names.rs:89
 msgctxt "category-plural"
 msgid "Project Information"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:383
+#: crates/ui-egui/src/lang.rs:387
 #: crates/ui-rune/src/props/names.rs:61
 msgctxt "category-plural"
 msgid "Property Lines"
@@ -35967,6 +36013,26 @@ msgstr ""
 msgctxt "category-plural"
 msgid "Racks"
 msgstr "機架"
+
+#: crates/ui-egui/src/lang.rs:385
+msgctxt "category-plural"
+msgid "Railing Balusters"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:386
+msgctxt "category-plural"
+msgid "Railing Panels"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:384
+msgctxt "category-plural"
+msgid "Railing Posts"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:383
+msgctxt "category-plural"
+msgid "Railing Rails"
+msgstr ""
 
 #: crates/ui-egui/src/lang.rs:382
 #: crates/ui-rune/src/props/names.rs:60
@@ -35980,12 +36046,12 @@ msgctxt "category-plural"
 msgid "Ramps"
 msgstr "坡道"
 
-#: crates/ui-egui/src/lang.rs:390
+#: crates/ui-egui/src/lang.rs:394
 msgctxt "category-plural"
 msgid "Rebar"
 msgstr "鋼筋"
 
-#: crates/ui-egui/src/lang.rs:420
+#: crates/ui-egui/src/lang.rs:424
 #: crates/ui-rune/src/props/names.rs:92
 msgctxt "category-plural"
 msgid "Repeating Details"
@@ -35997,7 +36063,7 @@ msgctxt "category-plural"
 msgid "Roofs"
 msgstr "屋頂"
 
-#: crates/ui-egui/src/lang.rs:387
+#: crates/ui-egui/src/lang.rs:391
 #: crates/ui-rune/src/props/names.rs:65
 msgctxt "category-plural"
 msgid "Room Separators"
@@ -36009,13 +36075,13 @@ msgctxt "category-plural"
 msgid "Rooms"
 msgstr "房間"
 
-#: crates/ui-egui/src/lang.rs:410
+#: crates/ui-egui/src/lang.rs:414
 #: crates/ui-rune/src/props/names.rs:82
 msgctxt "category-plural"
 msgid "Schedules"
 msgstr "明細表"
 
-#: crates/ui-egui/src/lang.rs:409
+#: crates/ui-egui/src/lang.rs:413
 msgctxt "category-plural"
 msgid "Scope Boxes"
 msgstr ""
@@ -36044,13 +36110,13 @@ msgctxt "category-plural"
 msgid "Site"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:407
+#: crates/ui-egui/src/lang.rs:411
 #: crates/ui-rune/src/props/names.rs:81
 msgctxt "category-plural"
 msgid "Spot Coordinates"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:406
+#: crates/ui-egui/src/lang.rs:410
 #: crates/ui-rune/src/props/names.rs:80
 msgctxt "category-plural"
 msgid "Spot Elevations"
@@ -36062,13 +36128,13 @@ msgctxt "category-plural"
 msgid "Stairs"
 msgstr "樓梯"
 
-#: crates/ui-egui/src/lang.rs:392
+#: crates/ui-egui/src/lang.rs:396
 #: crates/ui-rune/src/props/names.rs:69
 msgctxt "category-plural"
 msgid "Strip Footings"
 msgstr "條形基礎"
 
-#: crates/ui-egui/src/lang.rs:389
+#: crates/ui-egui/src/lang.rs:393
 #: crates/ui-rune/src/props/names.rs:67
 msgctxt "category-plural"
 msgid "Structural Columns"
@@ -36091,13 +36157,13 @@ msgctxt "category-plural"
 msgid "Tags"
 msgstr "標記"
 
-#: crates/ui-egui/src/lang.rs:403
+#: crates/ui-egui/src/lang.rs:407
 #: crates/ui-rune/src/props/names.rs:78
 msgctxt "category-plural"
 msgid "Text Notes"
 msgstr "文字註釋"
 
-#: crates/ui-egui/src/lang.rs:404
+#: crates/ui-egui/src/lang.rs:408
 msgctxt "category-plural"
 msgid "TextTables"
 msgstr ""
@@ -36142,7 +36208,7 @@ msgctxt "category-plural"
 msgid "Windows"
 msgstr "窗"
 
-#: crates/ui-egui/src/lang.rs:397
+#: crates/ui-egui/src/lang.rs:401
 #: crates/ui-rune/src/props/names.rs:74
 msgctxt "category-plural"
 msgid "Wires"
@@ -46150,4 +46216,13 @@ msgstr "上"
 #~ msgstr ""
 #: crates/ui-egui/src/properties.rs:6889
 #~ msgid "Or only what these plans show:"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:1017
+#~ msgid "Give rooms, doors or other elements a list in Properties to pick a row from"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:1018
+#~ msgid "Pick It On…"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:600
+#~ msgid "{} rows past the last were left out: they have no key."
 #~ msgstr ""

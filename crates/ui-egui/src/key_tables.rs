@@ -9,18 +9,19 @@ use std::sync::Arc;
 use bimcraft_core::key_tables::{self, KeyTable};
 use bimcraft_core::model::{Model, PARAMETER_CATEGORIES, ParameterKind, Scope};
 use bimcraft_i18n::msg;
+use egui::text::{CCursor, CCursorRange};
 use egui::{
-    Align, Button, ComboBox, Context, Id as UiId, Key, KeyboardShortcut, Label, Layout, Modifiers, PopupCloseBehavior, RichText, Role,
-    ScrollArea, Sense, TextEdit, Ui, WidgetInfo, vec2,
+    Align, Button, Color32, ComboBox, Context, Id as UiId, Key, KeyboardShortcut, Label, Layout, Modifiers, PopupCloseBehavior, RichText,
+    Role, ScrollArea, Sense, Stroke, StrokeKind, TextEdit, Ui, WidgetInfo, vec2,
 };
 use serde_json::{Value, json};
 
-use crate::BimApp;
 use crate::cells::{Cells, Column, Did, Grid, HeadingMenu, Holds, RowMenu};
 use crate::lang::{self, t, tf};
 use crate::popup::{self, Modal};
 use crate::properties::{parameter_text, parameter_value};
 use crate::style::pal;
+use crate::{BimApp, Status};
 
 /// The window's size, its left column's width, and the width of a column of the grid by what it holds.
 const SIZE: egui::Vec2 = vec2(860.0, 520.0);
@@ -148,6 +149,8 @@ pub(crate) struct KeyTablesDialog {
     undone: usize,
     /// Said once: closing with something refused.
     warned: bool,
+    /// Asked to close, for what was selected to be seen.
+    leave: bool,
     /// How many pick each row, for the model it was counted of.
     used: Option<(Arc<Model>, String, BTreeMap<String, usize>)>,
 }
@@ -173,6 +176,7 @@ impl KeyTablesDialog {
             done: 0,
             undone: 0,
             warned: false,
+            leave: false,
             used: None,
         }
     }
@@ -219,6 +223,17 @@ fn about(m: &Model, name: &str, table: &KeyTable) -> String {
         })
         .collect();
     if picks.is_empty() { tf("{}, not used yet", &[&rows]) } else { tf("{}, used by {}", &[&rows, &picks.join("; ")]) }
+}
+
+/// What a table's rename did to the pick of its name: it went along, or stayed and its fields have other headings now.
+fn renamed(r: &Value, new: &str) -> Option<String> {
+    if let Some(kept) = r["pick_kept"].as_str() {
+        return Some(tf(
+            "There is a parameter {} already, so the list in Properties is still {}, and schedules now head its columns {} and the column's name.",
+            &[new, kept, kept],
+        ));
+    }
+    r["pick"].as_str().map(|was| tf("The list {} in Properties is now {}.", &[was, new]))
 }
 
 /// A command's error without the command's name before it.
@@ -357,8 +372,11 @@ impl BimApp {
                 d.wrong(t(if undo { msg!("Nothing more to undo here.") } else { msg!("Nothing more to redo here.") }));
             } else {
                 match self.exec(if undo { "undo" } else { "redo" }, &json!({})) {
-                    Ok(_) if undo => (d.done, d.undone) = (d.done - 1, d.undone + 1),
-                    Ok(_) => (d.done, d.undone) = (d.done + 1, d.undone - 1),
+                    Ok(_) => {
+                        (d.done, d.undone) = if undo { (d.done - 1, d.undone + 1) } else { (d.done + 1, d.undone - 1) };
+                        // What was said was of a step that is gone.
+                        d.say(None);
+                    }
                     Err(e) => d.wrong(e),
                 }
             }
@@ -375,7 +393,7 @@ impl BimApp {
             self.ask_file(ctx, dialog, true, |app, path| app.key_table_export_to(&path));
         }
         self.key_table_small(ctx, &mut d);
-        if leaving {
+        if leaving || std::mem::take(&mut d.leave) {
             if d.refused.is_empty() || d.warned {
                 return;
             }
@@ -431,8 +449,9 @@ impl BimApp {
             }
             Did::Pasted { row, column: c, cells } => self.key_table_pasted(d, &model, table, (row, c), cells),
             Did::Cleared { rows, columns } => {
-                if columns.contains(&0) {
-                    d.wrong(t("A row keeps its key. To take the row away, pick the whole row and press Delete."));
+                let kept = t("A row keeps its key. To take the row away, pick the whole row and press Delete.");
+                if columns == [0] {
+                    d.wrong(kept);
                     return;
                 }
                 let names: Vec<String> = columns.iter().filter_map(|c| column(*c)).map(|c| c.name.clone()).collect();
@@ -440,7 +459,9 @@ impl BimApp {
                 d.refused.retain(|(k, n), _| !(keys.contains(k) && names.contains(n)));
                 let none: BTreeMap<&String, Value> = names.iter().map(|n| (n, Value::Null)).collect();
                 let rows: Vec<Value> = keys.iter().map(|k| json!({"key": k, "values": none})).collect();
-                self.key_table_change(d, json!({"rows": rows}));
+                if self.key_table_change(d, json!({"rows": rows})) && columns.contains(&0) {
+                    d.say(Some((kept.to_string(), false)));
+                }
             }
             Did::AddColumn => {
                 let name = free(t("Column"), |n| table.column(n).is_some());
@@ -470,6 +491,12 @@ impl BimApp {
             Did::Row(RowMenu::Delete, row) => {
                 let keys = vec![key(row)];
                 d.small = Some(deleting(&model, &d.picked, keys));
+            }
+            Did::Followed(row) => {
+                self.selection = key_tables::picking(&model, &d.picked, &key(row));
+                let text = tf("{} selected", &[&self.selection.len().to_string()]);
+                self.status = Status { text, error: false, folders: Vec::new() };
+                d.leave = true;
             }
             Did::DeleteRows(rows) => {
                 let keys = rows.iter().map(|r| key(*r)).collect();
@@ -597,7 +624,10 @@ impl BimApp {
             lines.push(tf("{} columns more than the table has were left out.", &[&over.to_string()]));
         }
         if below > 0 {
-            lines.push(tf("{} rows past the last were left out: they have no key.", &[&below.to_string()]));
+            lines.push(tf(
+                "{} rows past the last were left out: they have no key. Paste with the keys in the first column to add rows.",
+                &[&below.to_string()],
+            ));
         }
         let text = if lines.is_empty() {
             tf("{} cells pasted.", &[&taken.to_string()])
@@ -647,7 +677,7 @@ impl BimApp {
             Small::Name { what: Naming::Rename, .. } => t("Rename Table"),
             Small::Column { was: None, .. } => t("New Column"),
             Small::Column { .. } => t("Column"),
-            Small::Delete { .. } => t("Delete Row"),
+            Small::Delete { keys, .. } => t(if keys.len() == 1 { msg!("Delete Row") } else { msg!("Delete Rows") }),
             Small::PickOn { .. } => t("Pick from This Table"),
             Small::Import { .. } => t("Import Key Table"),
         };
@@ -674,9 +704,13 @@ impl BimApp {
                         wrong(ui, error);
                     }
                     Small::Delete { keys, used, with } => {
-                        let names = keys.join(", ");
+                        let one = keys.first().filter(|_| keys.len() == 1);
+                        let count = keys.len().to_string();
                         if let Some(by) = used {
-                            ui.label(tf("In use: {} with {}.", &[by, &names]));
+                            ui.label(match one {
+                                Some(key) => tf("In use: {} with {}.", &[by, key]),
+                                None => tf("Delete {} rows? In use: {}.", &[&count, by]),
+                            });
                             ui.add_space(6.0);
                             ui.horizontal(|ui| {
                                 ui.label(t("Replace with"));
@@ -691,7 +725,10 @@ impl BimApp {
                                 r.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Replace with")));
                             });
                         } else {
-                            ui.label(tf("Delete {}?", &[&names]));
+                            ui.label(match one {
+                                Some(key) => tf("Delete {}?", &[key]),
+                                None => tf("Delete {} rows?", &[&count]),
+                            });
                         }
                     }
                     Small::PickOn { name, scope, categories, error } => {
@@ -771,7 +808,12 @@ impl BimApp {
                         Small::Delete { .. } => t("Delete"),
                         _ => t("OK"),
                     };
-                    ok |= ui.add_enabled(ready, Button::new(label)).clicked();
+                    let r = ui.add_enabled(ready, Button::new(label));
+                    // Enter does it, where nothing is typed.
+                    if matches!(small, Small::Delete { .. } | Small::Import { .. }) && ready && opened(ui, r.id) {
+                        r.request_focus();
+                    }
+                    ok |= r.clicked();
                 });
             });
         });
@@ -819,9 +861,10 @@ impl BimApp {
                     }
                     _ => json!({"name": name}),
                 };
-                self.key_table_exec(d, "key_table", &params)?;
+                let r = self.key_table_exec(d, "key_table", &params)?;
                 if *what == Naming::Rename {
                     d.picked = name.to_string();
+                    d.say(renamed(&r["renamed"], name).map(|said| (said, false)));
                 } else {
                     d.pick(name);
                 }
@@ -904,17 +947,25 @@ fn counted(r: &Value, gone: usize) -> String {
 fn named(ui: &mut Ui, name: &mut String) -> bool {
     let l = ui.label(t("Name:"));
     let r = ui.add(TextEdit::singleline(name).desired_width(f32::INFINITY)).labelled_by(l.id);
-    let opened = r.id.with("opened");
-    let frame = ui.ctx().cumulative_frame_nr();
-    let last = ui.data_mut(|d| {
-        let last = d.get_temp::<u64>(opened);
-        d.insert_temp(opened, frame);
-        last
-    });
-    if last.is_none_or(|n| n + 1 < frame) {
+    if opened(ui, r.id) {
         r.request_focus();
+        // All of it, for the name suggested to be typed over.
+        let mut state = TextEdit::load_state(ui.ctx(), r.id).unwrap_or_default();
+        state.cursor.set_char_range(Some(CCursorRange::two(CCursor::new(0), CCursor::new(name.chars().count()))));
+        state.store(ui.ctx(), r.id);
     }
     r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter))
+}
+
+/// Whether widget `id` is drawn anew: not in the frame before.
+fn opened(ui: &Ui, id: UiId) -> bool {
+    let frame = ui.ctx().cumulative_frame_nr();
+    let last = ui.data_mut(|d| {
+        let last = d.get_temp::<u64>(id.with("opened"));
+        d.insert_temp(id.with("opened"), frame);
+        last
+    });
+    last.is_none_or(|n| n + 1 < frame)
 }
 
 fn wrong(ui: &mut Ui, error: &Option<String>) {
@@ -1014,8 +1065,13 @@ fn right(ui: &mut Ui, d: &mut KeyTablesDialog, m: &Model, table: &KeyTable, did:
     ui.horizontal(|ui| {
         ui.label(RichText::new(&d.picked).strong());
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let tip = t("Give rooms, doors or other elements a list in Properties to pick a row from");
-            if ui.button(t("Pick It On…")).on_hover_text(tip).clicked() {
+            // The next step for a table nothing picks from.
+            let button = if picks.is_empty() {
+                Button::new(RichText::new(t("Use On…")).color(Color32::WHITE).strong()).fill(pal().accent)
+            } else {
+                Button::new(t("Use On…"))
+            };
+            if ui.add(button).on_hover_text(t("Choose what picks from this table: rooms, doors and so on")).clicked() {
                 let name = free(&d.picked, |n| m.parameters.contains_key(n));
                 *small = Some(Small::PickOn { name, scope: Scope::Instance, categories: BTreeSet::new(), error: None });
             }
@@ -1136,11 +1192,25 @@ pub(crate) fn pick_list(
             ui.set_min_width(width.max(200.0));
             let search_id = salt.with("search");
             let mut search = ui.data(|d| d.get_temp::<String>(search_id)).unwrap_or_default();
+            // The row the arrows are on, which Enter takes: the first one found, once something is typed.
+            let mut at = ui.data(|d| d.get_temp::<Option<usize>>(search_id)).flatten();
+            let (mut moved, mut enter) = (0i32, false);
             if found.rows.len() > UNSEARCHED {
+                ui.input_mut(|i| {
+                    moved = i.count_and_consume_key(Modifiers::NONE, Key::ArrowDown) as i32
+                        - i.count_and_consume_key(Modifiers::NONE, Key::ArrowUp) as i32;
+                });
                 let r = ui.add(TextEdit::singleline(&mut search).hint_text(t("Search")).desired_width(f32::INFINITY));
+                if opened(ui, r.id) {
+                    r.request_focus();
+                    (search, at) = (String::new(), None);
+                    ui.data_mut(|d| d.remove::<String>(search_id));
+                }
                 if r.changed() {
                     ui.data_mut(|d| d.insert_temp(search_id, search.clone()));
+                    at = (!search.trim().is_empty()).then_some(0);
                 }
+                enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
             } else {
                 search.clear();
             }
@@ -1161,11 +1231,26 @@ pub(crate) fn pick_list(
                 .map(|(k, r)| (k, beside(r)))
                 .filter(|(k, b)| find.is_empty() || k.to_lowercase().contains(&find) || b.to_lowercase().contains(&find))
                 .collect();
-            for (k, beside) in found.iter().take(LISTED) {
+            let last = found.len().min(LISTED);
+            if moved != 0 && last > 0 {
+                at = Some(at.map_or(0, |a| a.saturating_add_signed(moved as isize)).min(last - 1));
+            }
+            at = at.filter(|a| *a < last);
+            ui.data_mut(|d| d.insert_temp(search_id, at));
+            if enter && let Some((k, _)) = at.and_then(|a| found.get(a)) {
+                out = Some(Picked::Key((*k).clone()));
+            }
+            for (i, (k, beside)) in found.iter().take(LISTED).enumerate() {
                 let on = now == Some(k.as_str());
                 let weak = RichText::new(beside).color(pal().muted);
                 let row = Button::selectable(on, (k.as_str(), egui::Atom::grow(), weak)).min_size(vec2(ui.available_width(), 0.0));
                 let r = ui.add(row);
+                if at == Some(i) {
+                    ui.painter().rect_stroke(r.rect, 3.0, Stroke::new(1.0, pal().accent_ink), StrokeKind::Inside);
+                    if moved != 0 {
+                        r.scroll_to_me(None);
+                    }
+                }
                 r.widget_info(|| WidgetInfo::selected(Role::Button, true, on, k.as_str()));
                 if r.clicked() {
                     out = Some(Picked::Key((*k).clone()));

@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use bimcraft_core::curtain::MullionPosition;
 use bimcraft_core::dims::{self, Signs};
-use bimcraft_core::element_json_with;
+use bimcraft_core::element_exact;
 use bimcraft_core::family::{Kind as Holds, Under, Val};
 use bimcraft_core::key_tables as core_key_tables;
 use bimcraft_core::library::Kind as LibKind;
@@ -2734,12 +2734,12 @@ impl BimApp {
         if narrowed.is_empty() { self.selection.clone() } else { narrowed }
     }
 
-    /// What `element_json` says of each of `ids`, kept for the model it was found in: the palette reads it every frame, and a
+    /// What `element_json` says of each of `ids`, its measures unrounded, kept for the model it was found in: the palette reads it every frame, and a
     /// component's room costs its level's room boundaries. What isn't kept yet is found together, among one `Rooms`; of a
     /// model other than the window's (a copy a frame took before a change), found and not kept.
     pub(crate) fn elements_json(&self, model: &Model, ids: &[Id]) -> Vec<Arc<Value>> {
         let rooms = Rooms::new(model);
-        let found = |id: &Id| Arc::new(element_json_with(model, *id, &rooms));
+        let found = |id: &Id| Arc::new(element_exact(model, *id, &rooms));
         let current = &self.session.model;
         let kept = self.palette_json.try_borrow_mut().ok().filter(|_| std::ptr::eq(model, Arc::as_ptr(current)));
         let Some(mut kept) = kept else { return ids.iter().map(found).collect() };

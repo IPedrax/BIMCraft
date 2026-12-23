@@ -77,7 +77,6 @@ fn a_table_is_made_named_and_filled_in_from_the_keyboard() {
     press(&mut h, "Key Tables");
     press(&mut h, "New Table…");
     h.run();
-    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
     typed(&mut h, "Use");
     key(&mut h, Key::Enter);
     h.run();
@@ -95,7 +94,6 @@ fn a_table_is_made_named_and_filled_in_from_the_keyboard() {
     assert_eq!((keys(&h).len(), picked(&h)), (2, Some((2, 0))));
     press(&mut h, "Add a column");
     h.run();
-    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
     typed(&mut h, "SF per Person");
     choose(&mut h, "Kind:", "Number");
     press(&mut h, "OK");
@@ -314,12 +312,111 @@ fn a_pick_is_made_from_the_window() {
     let mut h = app(BOX);
     h.state_mut().session.execute("key_table", &json!({"name": "Finish", "rows": [{"key": "Oak"}]})).unwrap();
     open(&mut h);
-    press(&mut h, "Pick It On…");
+    press(&mut h, "Use On…");
     h.get_by_role_and_label(Role::CheckBox, "Floors").click_accesskit();
     h.run();
     press(&mut h, "OK");
     let p = &h.state().session.model.parameters["Finish"];
     assert_eq!((p.table.as_deref(), p.categories.clone()), (Some("Finish"), vec!["floor".to_string()]));
+}
+
+#[test]
+fn rows_pasted_into_the_row_to_add_are_rows() {
+    let (mut h, _) = uses("mm");
+    open(&mut h);
+    press(&mut h, "Click to add a row");
+    h.event(Event::Paste("School\t20\nStorage\t300\n".into()));
+    h.run();
+    assert_eq!(keys(&h), ["Assembly", "Business", "Mercantile", "School", "Storage"]);
+    assert_eq!(value(&h, "Storage", "SF per Person"), json!(300.0));
+    h.get_by_label("4 cells pasted.");
+    // Undone, what was said of it goes too.
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run();
+    assert_eq!(keys(&h).len(), 3);
+    assert!(h.query_by_label("4 cells pasted.").is_none());
+}
+
+#[test]
+fn a_long_list_is_searched_as_it_opens() {
+    let (mut h, room) = uses("mm");
+    let rows: Vec<Value> = (1..=20).map(|i| json!({"key": format!("Kind {i}")})).collect();
+    h.state_mut().session.execute("key_table", &json!({"name": "Use", "rows": rows})).unwrap();
+    h.state_mut().selection = vec![room];
+    h.run();
+    let now = |h: &Harness<BimApp>| h.state().session.model.elements.get(room).unwrap().params().unwrap().get("Use").cloned();
+    for (text, downs, taken) in [("merc", 0, "Mercantile"), ("kind 1", 2, "Kind 11"), ("", 1, "Assembly")] {
+        h.get_by_role_and_label(Role::ComboBox, "Use").click_accesskit();
+        h.run();
+        typed(&mut h, text);
+        (0..downs).for_each(|_| key(&mut h, Key::ArrowDown));
+        key(&mut h, Key::Enter);
+        assert_eq!(now(&h), Some(json!(taken)));
+    }
+}
+
+#[test]
+fn enter_deletes_rows_and_cut_leaves_their_keys() {
+    let (mut h, _) = uses("mm");
+    open(&mut h);
+    press(&mut h, "Row 1");
+    h.event(Event::Cut);
+    h.run();
+    assert_eq!((keys(&h).len(), value(&h, "Assembly", "SF per Person")), (3, Value::Null));
+    key(&mut h, Key::Delete);
+    h.get_by_label("Delete Assembly?");
+    key(&mut h, Key::Enter);
+    assert_eq!(keys(&h), ["Business", "Mercantile"]);
+}
+
+#[test]
+fn every_category_a_pick_goes_on_has_a_name() {
+    for c in bimcraft_core::model::PARAMETER_CATEGORIES {
+        assert_ne!(crate::lang::category(c, true), *c);
+    }
+}
+
+#[test]
+fn a_rooms_area_reads_as_its_label_does() {
+    let (mut h, _) = uses("ft-in");
+    let s = &mut h.state_mut().session;
+    s.execute("wall", &json!({"points": [[20000, 0], [27137, 0], [27137, 7233], [20000, 7233]], "closed": true})).unwrap();
+    let room = s.execute("room", &json!({"point": [23000, 3000]})).unwrap()["id"].as_u64().unwrap();
+    h.run();
+    let m = std::sync::Arc::clone(&h.state().session.model);
+    let area = h.state().elements_json(&m, &[room])[0]["area_m2"].as_f64().unwrap();
+    let told = bimcraft_core::element_json(&m, room)["area_m2"].as_f64().unwrap();
+    assert!((area - told).abs() < 0.005 && area != told, "{area} {told}");
+}
+
+#[test]
+fn used_by_selects_what_picks_the_row() {
+    let (mut h, room) = uses("mm");
+    h.state_mut().session.execute("modify", &json!({"id": room, "params": {"Use": "Business"}})).unwrap();
+    open(&mut h);
+    let at = h.get_by_role_and_label(Role::Link, "Business, Used by").rect().center();
+    click_at(&mut h, at);
+    h.run();
+    assert_eq!(h.state().selection, [room]);
+    assert!(h.state().key_tables_dialog.is_none(), "closed, for them to be seen");
+}
+
+#[test]
+fn a_rename_says_what_became_of_the_pick() {
+    let (mut h, _) = uses("mm");
+    for (to, said) in [("Occupancy", "The list Use in Properties is now Occupancy."), ("Taken", "There is a parameter Taken already")] {
+        if to == "Taken" {
+            let p = json!({"name": "Taken", "kind": "text", "categories": ["wall"]});
+            h.state_mut().session.execute("parameter", &p).unwrap();
+        }
+        open(&mut h);
+        press(&mut h, "Rename…");
+        h.run();
+        h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+        typed(&mut h, to);
+        press(&mut h, "OK");
+        h.get_by_label_contains(said);
+    }
 }
 
 #[test]
@@ -356,13 +453,30 @@ fn the_key_tables_window_in_its_looks() {
         h.state_mut().tab = Tab::Manage;
         // The groups over the pick's folded, for it to be seen.
         h.state_mut().collapsed.extend(["Constraints", "Dimensions", "Identity Data"]);
+        h.run();
+        h.hover_at(pos2(150., 450.));
+        let phase = egui::TouchPhase::Move;
+        h.event(Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: vec2(0., -600.),
+            phase,
+            modifiers: Modifiers::NONE,
+            source: egui::MouseWheelSource::Unknown,
+        });
+        (0..20).for_each(|_| h.step());
         save(&mut h, &format!("properties-{name}"));
         h.get_by_role_and_label(Role::ComboBox, "Use").click_accesskit();
         save(&mut h, &format!("pick-{name}"));
         h.key_press(Key::Escape);
         h.run();
+        h.state_mut().session.execute("modify", &json!({"id": room, "params": {"Use": null}})).unwrap();
+        save(&mut h, &format!("properties-none-{name}"));
+        h.state_mut().session.execute("modify", &json!({"id": room, "params": {"Use": "Business"}})).unwrap();
         h.set_size(vec2(1280., 800.));
         open(&mut h);
+        press(&mut h, "Add a column");
+        save(&mut h, &format!("column-{name}"));
+        press(&mut h, "Cancel");
         cell(&mut h, "Business", "SF per Person");
         typed(&mut h, "many");
         key(&mut h, Key::Enter);
@@ -374,6 +488,11 @@ fn the_key_tables_window_in_its_looks() {
         press(&mut h, "Row 2");
         key(&mut h, Key::Delete);
         save(&mut h, &format!("delete-{name}"));
+        press(&mut h, "Cancel");
+        let file = std::path::Path::new(&folder).join("Use.csv");
+        std::fs::write(&file, "Key,SF per Person\nBusiness,100\nSchool,20\nStorage,lots\n").unwrap();
+        h.state_mut().key_table_file(file);
+        save(&mut h, &format!("import-{name}"));
     }
     let mut h = app(BOX);
     h.set_size(vec2(1280., 800.));
