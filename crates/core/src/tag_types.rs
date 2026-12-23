@@ -509,7 +509,7 @@ impl TagType {
     }
 
     /// Half the width and height of a tag of it that says `words`, its shape's, mm on paper.
-    fn size(&self, m: &Model, words: &Words) -> P2 {
+    pub(crate) fn size(&self, m: &Model, words: &Words) -> P2 {
         let (w, h, out) = Self::half(words, &self.layout(m, words));
         match self.shape {
             TagShape::None | TagShape::Box => P2(w, h),
@@ -675,7 +675,7 @@ impl Model {
             let two = [at(sides[0], ty.gap), at(sides[1], ty.gap)];
             // Never so far that its words pass the wall's end and read as the next one's.
             let room = 0.5 - self.tag_along(t, ty, &words, run.unit()) / run.length();
-            slid = [0.25, -0.25, 0.375, -0.375].into_iter().filter(|f| f.abs() <= room).flat_map(|f| two.map(|p| p + run * f)).collect();
+            slid = [0.25_f64, -0.25, 0.375, -0.375].into_iter().filter(|f| f.abs() <= room).flat_map(|f| two.map(|p| p + run * f)).collect();
         }
         let (across, ends) = sides.split_at(if long.is_some() { 2 } else { sides.len() });
         let far = [1.0, 2.0].into_iter().flat_map(|n| sides.map(|p| at(p, ty.gap + n * step)));
