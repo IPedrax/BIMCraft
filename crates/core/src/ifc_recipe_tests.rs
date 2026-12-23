@@ -330,13 +330,16 @@ fn faceted_ifc4_writes_triangles_as_before() {
 }
 
 #[test]
-fn a_component_with_a_form_that_has_no_exact_solid_is_all_triangles() {
+fn a_component_with_a_form_that_has_no_exact_solid_is_its_solids_beside_that_forms_closed_brep() {
     let mut forms = post();
     forms.as_array_mut().unwrap().push(json!({"sketch":[{"start":[0,0],"end":[100,0]}, {"start":[100,0],"end":[100,100]},
         {"start":[100,100],"end":[0,100]}, {"start":[0,100],"end":[0,0]}], "top":[{"centre":[50,50],"radius":30}], "from":0, "to":80}));
     let s = placed("Mixed", forms, false);
     let f = export_as(&s.model, Origin::Internal, Schema::Ifc4);
-    assert_eq!([count(&f, "IFCTRIANGULATEDFACESET"), count(&f, "IFCREVOLVEDAREASOLID")], [3, 0]);
+    assert_eq!([count(&f, "IFCTRIANGULATEDFACESET"), count(&f, "IFCREVOLVEDAREASOLID"), count(&f, "IFCFACETEDBREP")], [0, 1, 1]);
+    assert!(bodies(&f).iter().all(|l| l.contains("'SolidModel'")), "{:?}", bodies(&f));
+    let flat = faceted(|| export_as(&s.model, Origin::Internal, Schema::Ifc4));
+    assert_eq!([count(&flat, "IFCTRIANGULATEDFACESET"), count(&flat, "IFCREVOLVEDAREASOLID")], [3, 0]);
 }
 
 #[test]
@@ -624,6 +627,63 @@ fn shared_parts_are_written_exactly_each_in_its_own_element_mirrored_with_their_
         assert_eq!((&e.0, &e.1, e.2), (&w.0, &w.1, w.2), "{exact:?}\n{was:?}");
         assert!((e.3 - w.3).abs() < 0.02 * w.3, "{e:?} for {w:?}");
     }
+}
+
+/// Family `name`: a box 600 by 400 and 300 high less a round void part way down from its top, a tapered pull nested on
+/// its top.
+fn pull_box(s: &mut Session, name: &str) {
+    exec(
+        s,
+        "family",
+        json!({"name": name, "category": "furniture", "types": {"A": {}},
+               "forms": [{"profile": [[0, 0], [600, 0], [600, 400], [0, 400]], "to": 300, "material": "Timber"},
+                         {"sketch": [{"centre": [450, 200], "radius": 50}], "from": 200, "to": 310, "void": true}]}),
+    );
+    exec(s, "family", json!({"name": name, "nest": {"definition": tapered_pull(false), "name": "Pull"}}));
+    exec(s, "family", json!({"name": name, "nested_instance": {"family": "Pull", "type": "P", "at": [150, 200], "offset": 300}}));
+}
+
+#[test]
+fn a_component_with_a_nested_part_that_has_no_exact_solid_is_a_solid_model_its_cut_a_csg_solid_and_the_part_a_brep() {
+    let mut s = Session::new();
+    pull_box(&mut s, "Pull Box");
+    for mirrored in [false, true] {
+        exec(&mut s, "component", json!({"family": "Pull Box", "type": "A", "at": [0, 0], "angle": 30, "mirrored": mirrored}));
+    }
+    let f = export_as(&s.model, Origin::Internal, Schema::Ifc4);
+    assert_eq!(count(&f, "IFCTRIANGULATEDFACESET"), 0, "no face set in a body of solids");
+    assert!(bodies(&f).iter().all(|l| l.contains("'SolidModel'")), "{:?}", bodies(&f));
+    assert_eq!([count(&f, "IFCCSGSOLID"), count(&f, "IFCFACETEDBREP"), count(&f, "IFCCLOSEDSHELL")], [2, 2, 2]);
+    // The pull's triangles a closed surface, mirrored with its copy too: a B-rep's shell.
+    for c in components(&s.model) {
+        let solids = s.model.component_family_solids(c);
+        assert_eq!(solids.iter().map(|(_, e)| e.is_some()).collect::<Vec<_>>(), [true, false]);
+        assert!(crate::project_geometry::occupied(&solids[1].0.tris).is_some());
+    }
+    // As before under the switch, and in IFC2x3.
+    let flat = faceted(|| export_as(&s.model, Origin::Internal, Schema::Ifc4));
+    assert_eq!([count(&flat, "IFCFACETEDBREP"), count(&flat, "IFCCSGSOLID"), count(&flat, "IFCTRIANGULATEDFACESET")], [0, 0, 4]);
+    let old = export_as(&s.model, Origin::Internal, Schema::Ifc2x3);
+    assert_eq!([count(&old, "IFCFACETEDBREP"), count(&old, "IFCCSGSOLID")], [4, 0]);
+}
+
+#[test]
+fn a_component_with_an_open_surface_beside_its_solids_is_all_triangles() {
+    let mut s = Session::new();
+    exec(
+        &mut s,
+        "family",
+        json!({"name": "Sheet Box", "category": "furniture", "types": {"A": {}},
+               "forms": [{"profile": [[0, 0], [600, 0], [600, 400], [0, 400]], "to": 300}]}),
+    );
+    let sheet: crate::family::Form = serde_json::from_value(
+        json!({"mesh": [[[0, 0, 400], [600, 0, 400], [600, 400, 400]], [[0, 0, 400], [600, 400, 400], [0, 400, 400]]]}),
+    )
+    .unwrap();
+    s.model_mut().families.get_mut("Sheet Box").unwrap().forms.push(sheet);
+    exec(&mut s, "component", json!({"family": "Sheet Box", "type": "A", "at": [0, 0]}));
+    let f = export_as(&s.model, Origin::Internal, Schema::Ifc4);
+    assert_eq!([count(&f, "IFCTRIANGULATEDFACESET"), count(&f, "IFCEXTRUDEDAREASOLID"), count(&f, "IFCFACETEDBREP")], [2, 0, 0]);
 }
 
 /// A door whose void, a rectangle under a half circle, is its opening.

@@ -1,7 +1,8 @@
 //! Doors and windows in walls and in curtain walls, their openings, and curtain walls' cut parts written to IFC4 exactly
 //! ([`crate::ifc::exact`]): their families' extrusions and revolves as swept solids, their nested families' too, flipped
-//! as the opening is, where every piece of a family has one; triangles, as before, where any hasn't, where the opening
-//! leans with its wall, and in IFC2x3. Synthetic families and the library's only.
+//! as the opening is, where every piece of a family has one; beside closed B-reps of the pieces that haven't; triangles, as
+//! before, where such a piece isn't closed, where the opening leans with its wall, and in IFC2x3. Synthetic families and
+//! the library's only.
 
 use crate::engine::Session;
 use crate::family::exact::Solid;
@@ -256,12 +257,56 @@ fn a_slanted_lever_door_is_triangles_and_a_vertical_one_in_a_leaning_wall_exact(
 }
 
 #[test]
+fn a_door_with_a_nested_part_that_has_no_exact_solid_is_a_solid_model_of_its_solids_and_a_closed_brep() {
+    let mut s = Session::new();
+    let w = wall(&mut s, 0.0);
+    crate::ifc_recipe_tests::lever_door(&mut s, "Pull Door", false, &[("Pull", crate::ifc_recipe_tests::tapered_pull(false))]);
+    for (i, flips) in [(false, false), (true, true)].into_iter().enumerate() {
+        opening(&mut s, "door", w, 1500.0 + 2500.0 * i as f64, "Pull Door", flips);
+    }
+    let f = ifc4(&s);
+    // The blend's triangles a faceted B-rep beside the leaf's and the levers' swept solids: no face set in a body of solids.
+    assert_eq!(count(&f, "IFCTRIANGULATEDFACESET"), 0, "{:?}", bodies(&f));
+    let reps = door_reps(&f);
+    assert!(reps.iter().all(|r| r.contains("'SolidModel'")), "{reps:?}");
+    assert_eq!([count(&f, "IFCFACETEDBREP"), count(&f, "IFCCLOSEDSHELL")], [2, 2]);
+    // Each holds its leaf's and its levers' swept solids and its pull's B-rep.
+    for r in reps {
+        let kinds = items(&f, r);
+        assert_eq!(kinds.len(), 4, "{kinds:?}");
+        assert_eq!(kinds.iter().filter(|k| **k == "IFCFACETEDBREP").count(), 1, "{kinds:?}");
+        assert_eq!(kinds.iter().filter(|k| **k == "IFCEXTRUDEDAREASOLID").count(), 3, "{kinds:?}");
+    }
+    // As before under the switch.
+    let flat = faceted(|| ifc4(&s));
+    assert_eq!(count(&flat, "IFCFACETEDBREP"), 0);
+    assert!(door_reps(&flat).iter().all(|r| r.contains("'Tessellation'")));
+}
+
+#[test]
+fn a_door_with_a_nested_open_surface_is_all_triangles() {
+    let mut s = Session::new();
+    let w = wall(&mut s, 0.0);
+    crate::ifc_recipe_tests::lever_door(&mut s, "Sheet Door", false, &[]);
+    // A sheet of two triangles on the leaf's face, as an imported mesh may be: not closed, so not a B-rep's shell.
+    let sheet: crate::family::Form = serde_json::from_value(json!({"mesh": [[[0, -30, 100], [200, -30, 100], [200, -30, 300]],
+                                                                            [[0, -30, 100], [200, -30, 300], [0, -30, 300]]]}))
+    .unwrap();
+    s.model_mut().families.get_mut("Sheet Door").unwrap().forms.push(sheet);
+    opening(&mut s, "door", w, 1500.0, "Sheet Door", (false, false));
+    let f = ifc4(&s);
+    assert!(door_reps(&f).iter().all(|r| r.contains("'Tessellation'")), "{:?}", door_reps(&f));
+    assert_eq!(count(&f, "IFCFACETEDBREP"), 0);
+}
+
+#[test]
 fn a_lever_door_comes_back_from_an_exact_file_as_from_a_faceted_one() {
     let mut s = Session::new();
     let w = wall(&mut s, 0.0);
     crate::ifc_recipe_tests::lever_door(&mut s, "Lever Door", false, &[]);
+    crate::ifc_recipe_tests::lever_door(&mut s, "Pull Door", false, &[("Pull", crate::ifc_recipe_tests::tapered_pull(false))]);
     for (i, flips) in [(false, false), (true, false), (false, true), (true, true)].into_iter().enumerate() {
-        opening(&mut s, "door", w, 1200.0 + 2800.0 * i as f64, "Lever Door", flips);
+        opening(&mut s, "door", w, 1200.0 + 2800.0 * i as f64, if i % 2 == 0 { "Lever Door" } else { "Pull Door" }, flips);
     }
     let f = ifc4(&s);
     assert!(door_reps(&f).iter().all(|r| !r.contains("'Tessellation'")));

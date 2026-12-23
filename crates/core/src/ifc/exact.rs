@@ -2,17 +2,20 @@
 //! `IfcExtrudedAreaSolid`, a revolve as an `IfcRevolvedAreaSolid`, over a profile whose arcs are trimmed circles
 //! (`IfcCompositeCurve` of `IfcPolyline` and `IfcTrimmedCurve` segments), its holes inner curves
 //! (`IfcArbitraryProfileDefWithVoids`); a cut that isn't a hole through it an `IfcBooleanResult` difference. A component
-//! with any form that has no exact solid is written as triangles, as before; so is every component in IFC2x3. A nested
+//! where some forms have no exact solid is a `SolidModel` of the solids beside the others' triangles as faceted B-reps, and
+//! is all triangles, as before, where one of those isn't one closed shell; so is every component in IFC2x3. A nested
 //! family's solids stand where its instance does, in its host's body or, shared, in an element of its own. A mirrored
 //! copy's solids are on a reflected place ([`crate::family::exact::Swept::placed`]). Doors and windows of a family, and
 //! their openings where the family's voids make them, are written so too ([`Step::solid_bodies`], [`Step::exact_solids`]).
 
-use super::{Step, ratio, real, refs};
+use super::{Step, corners, ratio, real, refs};
 use crate::family::Piece;
 use crate::family::exact::{Exact, Loop, Motion, Place, Profile, Swept};
 use crate::geom::P2;
+use crate::project_geometry::occupied;
 use crate::view3d::{P3, cross};
 use std::cell::Cell;
+use std::collections::HashMap;
 
 thread_local! {
     static FACETED: Cell<bool> = const { Cell::new(false) };
@@ -60,24 +63,35 @@ impl Step {
             .collect()
     }
 
-    /// The items of a body of `pieces` written exactly, each piece's `solids` its exact solids: each styled in its piece's
-    /// material's colour, as a component's are. Also the materials they are made of, in the order first met, and the
-    /// representation type of the body ([`kind`]). None where any piece has no solid, or this export writes triangles:
-    /// nothing is written, and the body is its triangles, as before.
+    /// The items of a body of `pieces` written exactly, each piece's `solids` its exact solids where it has them: each styled
+    /// in its piece's material's colour, as a component's are. Also the materials they are made of, in the order first met,
+    /// and the representation type of the body. Where every piece has its solids, they are the body ([`kind`]). Where some
+    /// have none, and each of those is one closed shell, the body is a `SolidModel`: the solids beside each other piece's
+    /// triangles as a faceted B-rep, IFC4 taking no face set in a body of solids. None where no piece has a solid, or one
+    /// that has none isn't such a shell, or this export writes triangles: nothing is written, and the body is its triangles, as
+    /// before.
     pub(super) fn solid_bodies(
         &mut self,
         m: &crate::model::Model,
         pieces: &[&Piece],
         solids: &[Option<&[Exact]>],
     ) -> Option<(Vec<u64>, Vec<u64>, &'static str)> {
-        if !self.exact || pieces.is_empty() || pieces.len() != solids.len() {
+        if !self.exact || pieces.is_empty() || pieces.len() != solids.len() || solids.iter().all(Option::is_none) {
             return None;
         }
-        let all = solids.iter().copied().collect::<Option<Vec<&[Exact]>>>()?;
-        let kind = kind(&all);
+        // Each piece with no solid as a B-rep's shell, all worked out before anything is written.
+        let bodies: Vec<Body> = pieces
+            .iter()
+            .zip(solids)
+            .map(|(piece, solids)| solids.map(Body::Solids).or_else(|| shell(&piece.tris).map(Body::Shell)))
+            .collect::<Option<_>>()?;
+        let kind = solids.iter().copied().collect::<Option<Vec<&[Exact]>>>().map_or("SolidModel", |all| kind(&all));
         let (mut items, mut made_of) = (Vec::new(), Vec::new());
-        for (piece, solids) in pieces.iter().zip(all) {
-            let sets = self.exact_piece(solids, kind);
+        for (piece, body) in pieces.iter().zip(bodies) {
+            let sets = match body {
+                Body::Solids(solids) => self.exact_piece(solids, kind),
+                Body::Shell((points, faces)) => vec![self.triangle_shell(&points, &faces)],
+            };
             if !piece.material.trim().is_empty() {
                 let (material, style) = self.material_style(m, piece.material.trim());
                 if let Some(style) = style {
@@ -200,7 +214,78 @@ impl Step {
     }
 }
 
+/// A closed shell: its points and its triangles by them, counted from one.
+type Shell = (Vec<P3>, Vec<[usize; 3]>);
+
+/// What a piece is written as in a body of solids.
+enum Body<'a> {
+    Solids(&'a [Exact]),
+    Shell(Shell),
+}
+
+/// `tris` as the one closed shell a B-rep takes, facing out (turned round where its volume comes out negative): each edge
+/// is two triangles', which run along it opposite ways, and every triangle is reached from the first across them. None
+/// for an open surface, one whose corners meet others' edges part way, or several apart.
+fn shell(tris: &[[P3; 3]]) -> Option<Shell> {
+    let volume = occupied(tris)?;
+    let (points, mut faces) = corners(tris);
+    if volume < 0.0 {
+        faces.iter_mut().for_each(|f| f.swap(1, 2));
+    }
+    let mut edges = HashMap::new();
+    for (i, [a, b, c]) in faces.iter().enumerate() {
+        for edge in [(a, b), (b, c), (c, a)] {
+            if edges.insert(edge, i).is_some() {
+                return None;
+            }
+        }
+    }
+    let (mut reached, mut next) = (vec![false; faces.len()], vec![0]);
+    while let Some(i) = next.pop() {
+        if !std::mem::replace(reached.get_mut(i)?, true) {
+            let [a, b, c] = &faces[i];
+            for edge in [(b, a), (c, b), (a, c)] {
+                next.push(*edges.get(&edge)?);
+            }
+        }
+    }
+    reached.iter().all(|r| *r).then_some((points, faces))
+}
+
 /// The normal of `place`: x × y.
 fn normal(place: &Place) -> P3 {
     cross(place.x, place.y)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A tetrahedron with a corner at `at`, facing out.
+    fn tetrahedron(at: P3) -> Vec<[P3; 3]> {
+        let [a, b, c, d] =
+            [[0.0; 3], [20.0, 0.0, 0.0], [0.0, 20.0, 0.0], [0.0, 0.0, 30.0]].map(|p: P3| std::array::from_fn(|k| p[k] + at[k]));
+        vec![[a, c, b], [a, b, d], [b, c, d], [c, a, d]]
+    }
+
+    #[test]
+    fn a_shell_is_one_closed_surface_facing_out() {
+        let tris = tetrahedron([5e5, 0.0, 0.0]);
+        let (points, faces) = shell(&tris).unwrap();
+        assert_eq!((points.len(), faces.len()), (4, 4));
+        // Turned in, it is turned back out: the same points, the same way round.
+        let inside: Vec<[P3; 3]> = tris.iter().map(|[a, b, c]| [*a, *c, *b]).collect();
+        let (points, faces) = shell(&inside).unwrap();
+        let back: Vec<[P3; 3]> = faces.iter().map(|f| f.map(|i| points[i - 1])).collect();
+        assert!(occupied(&back).unwrap() > 0.0);
+        // Open, or two apart: not one shell.
+        assert!(shell(&tris[1..]).is_none());
+        let apart: Vec<[P3; 3]> = tris.iter().copied().chain(tetrahedron([5e5, 100.0, 0.0])).collect();
+        assert!(occupied(&apart).is_some() && shell(&apart).is_none());
+        // A corner part way along the next triangle's edge: closed, but that edge isn't two triangles'.
+        let [a, c, b] = tris[0];
+        let middle = [a[0] + 8.0, a[1], a[2]];
+        let split: Vec<[P3; 3]> = [[a, c, middle], [middle, c, b]].into_iter().chain(tris[1..].iter().copied()).collect();
+        assert!(occupied(&split).is_some() && shell(&split).is_none());
+    }
 }

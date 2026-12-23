@@ -692,6 +692,33 @@ pub(crate) fn utc(secs: u64) -> String {
     format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}", t / 3600, t % 3600 / 60, t % 60)
 }
 
+/// The corners of `tris`, each once (to a thousandth of a millimetre, the first met), and each triangle by them, counted
+/// from one: those of three corners, the others dropped.
+fn corners(tris: &[[P3; 3]]) -> (Vec<P3>, Vec<[usize; 3]>) {
+    let mut index: BTreeMap<[i64; 3], usize> = BTreeMap::new();
+    let mut pts: Vec<P3> = Vec::new();
+    let mut faces = Vec::new();
+    for t in tris {
+        let corners: Vec<usize> = t
+            .iter()
+            .map(|p| {
+                *index.entry(p.map(|x| (x * 1e3).round() as i64)).or_insert_with(|| {
+                    pts.push(*p);
+                    pts.len()
+                })
+            })
+            .collect();
+        if let [a, b, c] = corners[..]
+            && a != b
+            && b != c
+            && a != c
+        {
+            faces.push([a, b, c]);
+        }
+    }
+    (pts, faces)
+}
+
 fn refs(ids: &[u64]) -> String {
     ids.iter().map(|i| format!("#{i}")).collect::<Vec<_>>().join(",")
 }
@@ -1288,42 +1315,10 @@ impl Step {
 
     /// A closed surface of triangles, each corner written once.
     fn faceset(&mut self, tris: &[[P3; 3]]) -> u64 {
-        let mut index: BTreeMap<[i64; 3], usize> = BTreeMap::new();
-        let mut pts: Vec<P3> = Vec::new();
-        let mut faces = Vec::new();
-        for t in tris {
-            let corners: Vec<usize> = t
-                .iter()
-                .map(|p| {
-                    *index.entry(p.map(|x| (x * 1e3).round() as i64)).or_insert_with(|| {
-                        pts.push(*p);
-                        pts.len()
-                    })
-                })
-                .collect();
-            if let [a, b, c] = corners[..]
-                && a != b
-                && b != c
-                && a != c
-            {
-                faces.push([a, b, c]);
-            }
-        }
+        let (pts, faces) = corners(tris);
         // IFC2x3 has no face sets: the triangles are the faces of a closed shell, each corner a point written once.
         if self.schema == Schema::Ifc2x3 {
-            let points: Vec<u64> =
-                pts.iter().map(|p| self.add(format!("IFCCARTESIANPOINT(({},{},{}))", real(p[0]), real(p[1]), real(p[2])))).collect();
-            let faces: Vec<u64> = faces
-                .iter()
-                .map(|face| {
-                    let corners: Vec<u64> = face.iter().filter_map(|i| points.get(i - 1).copied()).collect();
-                    let lp = self.add(format!("IFCPOLYLOOP(({}))", refs(&corners)));
-                    let bound = self.add(format!("IFCFACEOUTERBOUND(#{lp},.T.)"));
-                    self.add(format!("IFCFACE((#{bound}))"))
-                })
-                .collect();
-            let shell = self.add(format!("IFCCLOSEDSHELL(({}))", refs(&faces)));
-            return self.add(format!("IFCFACETEDBREP(#{shell})"));
+            return self.triangle_shell(&pts, &faces);
         }
         let faces: Vec<String> = faces.iter().map(|[a, b, c]| format!("({a},{b},{c})")).collect();
         let coords: Vec<String> = pts.iter().map(|p| format!("({},{},{})", real(p[0]), real(p[1]), real(p[2]))).collect();
@@ -1331,6 +1326,25 @@ impl Step {
         let tags = if self.schema == Schema::Ifc4x3 { ",$" } else { "" };
         let list = self.add(format!("IFCCARTESIANPOINTLIST3D(({}){tags})", coords.join(",")));
         self.add(format!("IFCTRIANGULATEDFACESET(#{list},$,.T.,({}),$)", faces.join(",")))
+    }
+
+    /// A faceted B-rep of one closed shell: each of `faces` (corners counted from one in `pts`) a face of one loop, each
+    /// corner a point written once. IFC2x3's closed surfaces, and in IFC4 a piece that has no exact solid beside those that
+    /// have ([`exact`]).
+    fn triangle_shell(&mut self, pts: &[P3], faces: &[[usize; 3]]) -> u64 {
+        let points: Vec<u64> =
+            pts.iter().map(|p| self.add(format!("IFCCARTESIANPOINT(({},{},{}))", real(p[0]), real(p[1]), real(p[2])))).collect();
+        let faces: Vec<u64> = faces
+            .iter()
+            .map(|face| {
+                let corners: Vec<u64> = face.iter().filter_map(|i| points.get(i - 1).copied()).collect();
+                let lp = self.add(format!("IFCPOLYLOOP(({}))", refs(&corners)));
+                let bound = self.add(format!("IFCFACEOUTERBOUND(#{lp},.T.)"));
+                self.add(format!("IFCFACE((#{bound}))"))
+            })
+            .collect();
+        let shell = self.add(format!("IFCCLOSEDSHELL(({}))", refs(&faces)));
+        self.add(format!("IFCFACETEDBREP(#{shell})"))
     }
 
     /// An open surface of `tris`, each corner written once: a face set that is not closed, or in IFC2x3, which has none,
