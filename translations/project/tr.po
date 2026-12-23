@@ -2107,8 +2107,9 @@ msgstr "Varsayılan Antet Bloğu"
 #: crates/core/src/phasing.rs:248
 #: crates/core/src/phasing.rs:255
 #: crates/core/src/phasing.rs:289
+#: crates/core/src/site/graded.rs:83
 msgid "Demolition"
-msgstr ""
+msgstr "Yıkım"
 
 #: crates/core/src/title_starters.rs:64
 #: crates/core/src/title_starters.rs:84

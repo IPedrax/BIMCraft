@@ -7686,21 +7686,19 @@ ENDSEC;END-ISO-10303-21;"
                 vec![(wall(0, 3000), json!({}))],
                 "phase or design option",
             ),
-            // A project that can't have these phases has none of the values that name a phase it doesn't.
+            // A project that can't have these phases falls back to a new project's, which
+            // name Demolition and New Construction too: the values that name them stand.
             (
                 "IFCTEXT('Existing'),IFCTEXT('Demolition')".into(),
                 "IFCTEXT('Existing'),IFCTEXT('Existing')".into(),
-                vec![
-                    (wall(4000, 6000), json!({"Phase Demolished": "New Construction"})),
-                    (wall(8000, 3000), json!({"Phase Created": "New Construction"})),
-                ],
+                vec![],
                 "the project's phases",
             ),
             // A list with something in it that isn't a name.
             (
                 "IFCTEXT('Existing'),IFCTEXT('Demolition')".into(),
                 "IFCTEXT('Existing'),IFCINTEGER(7)".into(),
-                vec![(wall(4000, 6000), json!({"Phase Demolished": "New Construction"}))],
+                vec![],
                 "the project's phases: it isn't a list of names",
             ),
             (r#"{"Facade":"#.into(), r#"{"Facade"#.into(), vec![(wall(0, 3000), json!({}))], "the project's design option sets"),

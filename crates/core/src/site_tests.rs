@@ -1945,7 +1945,7 @@ fn graded_region_demolishes_the_ground_and_makes_a_proposed_copy_in_this_phase()
     let sub = id(&run(&mut s, "subdivide", json!({"id": ground, "boundary": square(1000.0, 3000.0), "offset": 50})));
     run(&mut s, "label_contours", json!({"id": ground, "from": [500, 5000], "to": [9500, 5000]}));
     let r = run(&mut s, "graded_region", json!({"id": ground}));
-    // With no phase set, the one after the ground's: the project's New Construction.
+    // With no phase set, the one after the ground's that is not Demolition: New Construction.
     assert_eq!((r["existing"].clone(), r["phase"].clone()), (json!(ground), json!("New Construction")), "{r}");
     let proposed = id(&r);
     let (old, new) = (toposolid_of(&s, ground), toposolid_of(&s, proposed));
@@ -1985,7 +1985,7 @@ fn a_second_graded_region_is_refused() {
     let proposed = id(&run(&mut s, "graded_region", json!({"id": ground})));
     assert!(no(&mut s, json!({"id": ground})).contains(&format!("is already graded by {proposed}: edit {proposed}")));
     assert!(no(&mut s, json!({"id": proposed})).contains("is itself the graded region"));
-    // A project of one phase has none after the ground's.
+    // With only Demolition after the ground's, there is no phase for the proposed ground.
     let mut s = plain();
     let ground = survey(&mut s);
     run(&mut s, "phase", json!({"name": "New Construction", "delete": true}));

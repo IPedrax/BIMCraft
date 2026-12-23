@@ -1272,7 +1272,7 @@ mod tests {
         // A project with nothing in its first phase lets it go.
         let mut t = Session::new();
         run(&mut t, "phase", json!({"name": "Existing", "delete": true}));
-        assert_eq!(t.model.phases, ["New Construction"]);
+        assert_eq!(t.model.phases, ["Demolition", "New Construction"]);
     }
 
     #[test]
@@ -1688,12 +1688,12 @@ mod tests {
 
     #[test]
     fn a_file_that_leaves_its_phases_out_opens_with_the_two_it_was_saved_with() {
-        // What a project saved before Demolition joined the seed writes: no phases field.
-        let mut s = Session::new();
-        s.model_mut().phases = vec!["Existing".into(), "New Construction".into()];
-        let text = s.model.to_json().unwrap();
-        assert!(!text.contains("\"phases\""), "the legacy default is left out of the file");
-        let (back, _) = crate::model::Model::read(&text).unwrap();
+        // A file saved before Demolition joined the seed, with no phases field at all:
+        // the two it was saved with, none inserted into an existing project.
+        let s = Session::new();
+        let mut file: serde_json::Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
+        assert!(file.as_object_mut().unwrap().remove("phases").is_some(), "a new project writes its phases");
+        let (back, _) = crate::model::Model::read(&file.to_string()).unwrap();
         assert_eq!(back.phases, ["Existing", "New Construction"], "none inserted into an existing project");
     }
 
