@@ -343,6 +343,10 @@ pub(crate) enum Slot {
     Radius,
     /// A text's Rotation.
     Rotation,
+    /// A revision table's row height.
+    Row,
+    /// The width of a revision table's column, by its place.
+    Column(usize),
 }
 
 /// What Associate Family Parameter ties a row of: an adaptive definition's element, or a family's own forms.

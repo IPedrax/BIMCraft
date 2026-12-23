@@ -2438,6 +2438,11 @@ impl Schedule {
     pub fn category(&self) -> String {
         crate::commands::category(&self.of)
     }
+
+    /// Whether each sheet it is on has its own table of it, that sheet's revisions: so it may be on many.
+    pub fn by_sheet(&self) -> bool {
+        self.takeoff.is_none() && self.category() == crate::revisions::LIST
+    }
 }
 
 /// A plan view of a level besides the level's own, as Revit's Duplicate View makes one: it looks at the same model through
@@ -6691,6 +6696,9 @@ pub struct Model {
     /// How long a revision cloud's arcs are on paper, mm, where the cloud doesn't say.
     #[serde(default = "crate::revisions::arc")]
     pub cloud_arc: f64,
+    /// Whether a revision is numbered by its place among the revisions of each sheet, not of the project.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub revisions_by_sheet: bool,
     pub elements: Elements,
     /// The ids and GUIDs of the library: its types, materials, pictures, families, parameters, view filters and
     /// templates, phases, phase filters and design options.
@@ -7310,6 +7318,7 @@ impl Model {
             revisions: Vec::new(),
             revision_numberings: crate::revisions::numberings(language),
             cloud_arc: crate::revisions::ARC,
+            revisions_by_sheet: false,
             elements: Elements::new(),
             library: crate::library::Library::default(),
             loaded: BTreeMap::new(),
@@ -16327,7 +16336,9 @@ impl Model {
                 {
                     return Err(format!("{who}: a schedule's title is its first row; it has no viewport title to set"));
                 }
-                if let Some(other) = placed.insert(v.view, v.sheet) {
+                // A revision schedule goes on every sheet, once each: on each it lists that sheet's own.
+                let each = matches!(self.elements.get(v.view), Some(Element::Schedule(sc)) if sc.by_sheet()).then_some(v.sheet);
+                if let Some(other) = placed.insert((v.view, each), v.sheet) {
                     let number = self.sheet(other).map_or("", |s| s.number.as_str());
                     return Err(format!("{who}: {name} is on sheet {number} already; a view goes on one sheet"));
                 }
@@ -16695,6 +16706,7 @@ impl Model {
             revisions,
             revision_numberings,
             cloud_arc,
+            revisions_by_sheet,
             classification,
             elements: _,
             library,
@@ -16772,6 +16784,7 @@ impl Model {
             && *revisions == o.revisions
             && *revision_numberings == o.revision_numberings
             && *cloud_arc == o.cloud_arc
+            && *revisions_by_sheet == o.revisions_by_sheet
             && *classification == o.classification
             && *library == o.library
             && loaded.len() == o.loaded.len()
@@ -16815,8 +16828,8 @@ struct Tally<'a> {
     sheet_numbers: BTreeSet<&'a str>,
     /// The sheets a title block stands on: one each.
     title_blocks: BTreeSet<Guid>,
-    /// Each view on a sheet: the sheet.
-    placed: BTreeMap<Guid, Guid>,
+    /// Each view on a sheet: the sheet. A schedule that goes on many ([`Schedule::by_sheet`]) is one with each.
+    placed: BTreeMap<(Guid, Option<Guid>), Guid>,
     detail_numbers: BTreeSet<(Guid, u64)>,
     /// Openings by host wall, in the order they start along it.
     spans: BTreeMap<Guid, Vec<OpeningSpan>>,

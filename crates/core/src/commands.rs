@@ -2734,7 +2734,7 @@ pub static ALL: &[Command] = &[
          if none fits; a schedule keeps its size), its middle `at` mm from the paper's bottom left corner (by default in a free \
          spot clear of the other views, their titles and the title block, or in the title block's drawing area; right of all \
          views when full); `angle` turns it counter-clockwise about its middle, degrees, 0 by default, and the free spot and \
-         the paper test use its turned bounds; a view goes on one sheet. `detail_number` is only for a section and is unique \
+         the paper test use its turned bounds; a view goes on one sheet, but for a schedule of revisions, which goes on as many as want it. `detail_number` is only for a section and is unique \
          on the sheet; `modify` can renumber it or clear it with null. A viewport's title is shown unless `title_visible` is \
          false, sits at its base place plus `title_offset` mm, `title_margin` mm from its turned frame's left bound (0 or \
          more, 12 by default), lettered in `title_type`, one of the project's text types (null, the built-in lettering), and \
@@ -3308,7 +3308,10 @@ pub static ALL: &[Command] = &[
          and `end` at its end, one loop each), twist?: n (a Blend's top or a Swept Blend's end profile paired from its vertex n \
          on: Edit Vertices' Twist), code?: a script (Model by Code: its shape made by the code from the family's parameters, \
          in place of a sketch; see `model_by_code`)}], profile?: [sketch lines] (a profile family's cross-section: closed loops in its x and y, \
-         its origin what a sweep places, the host's face along y and the shape toward +x), symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right, valign?: top|middle|bottom, text_type?, wrap?, angle?, parts?: [{parameter, prefix?, suffix?, sample?, break?}] (a label: its value becomes their {Parameter} text)} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
+         its origin what a sweep places, the host's face along y and the shape toward +x), symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right, valign?: top|middle|bottom, text_type?, wrap?, angle?, parts?: [{parameter, prefix?, suffix?, sample?, break?}] (a label: its value becomes their {Parameter} text)} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?} | revisions?: {at: [x, y], columns: [{say: number|date|description|sequence|issued_to|issued_by, \
+         width, heading?, align?}], row, height, text_type?, up?, headings?, rows?, blank?} (a title block's table of its sheet's revisions, on a \
+         corner that stays: `up`, from its bottom left with the latest on top, else down from its top left; `row` and `height` \
+         mm; `rows` the most it shows, 10 unless it says, the latest; `blank` rules them all), style?, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
          form's fields}, text_types?: {name: {font?, size?, bold?, italic?, underline?, width_factor?, letter_spacing?, color?, border?, \
          border_offset?, border_pen?}} (an annotation family's own text types, the whole map replaced: a text's `text_type` \
          names one, else the project's of that name; its size is the text's height), symbol?: {id | guid, …a symbol's fields}, delete_form?: [id | guid, …], delete_symbol?: [id | guid, …], \
@@ -4286,8 +4289,12 @@ pub static ALL: &[Command] = &[
         "revision_settings",
         ui_msg!("Revision Settings"),
         &[],
-        "{cloud_arc?: mm} how long the arcs of revision clouds are on paper (1 to 200 mm), for clouds that say `paper`. Returns \
-         the settings",
+        "{cloud_arc?: mm, by_sheet?: true|false} what the project's revisions share: how long the arcs of revision clouds are on \
+         paper (1 to 200 mm), for clouds that say `paper`; and with `by_sheet`, that a revision is numbered by its place among \
+         the revisions of each sheet, so the first on every sheet is number 1 (a view on no sheet counts as one of its own), and \
+         not by its place in the project's list, as it is otherwise. A number typed for one stays its number on every sheet. By \
+         sheet a revision is named to a command by its id, its GUID, its typed number or its place in the list. Returns the \
+         settings",
         revisions::revision_settings,
     ),
     edit(
@@ -4798,10 +4805,12 @@ pub static ALL: &[Command] = &[
         "schedule",
         ui_msg!("Schedule"),
         &[],
-        "{name?, category?, categories?, fields?, filters?, sort?, grouped?, text_type?, border_pen?, border_line_style?, border_weight_mm?, suppress_zero?, show_zero?, appearance?, conditional?, total_label?, style?, save_style?, template?, host?, level?, show?, path?} a schedule view, as Revit's View > Schedules makes one, \
+        "{name?, category?, categories?, fields?, filters?, sort?, grouped?, text_type?, border_pen?, border_line_style?, border_weight_mm?, suppress_zero?, show_zero?, appearance?, conditional?, total_label?, style?, save_style?, template?, host?, level?, show?, sheet?, path?} a schedule view, as Revit's View > Schedules makes one, \
          and its table: columns, rows, the `elements` each row lists, and totals (and a .csv file with a path, or an .xlsx workbook for a path ending .xlsx). A new one needs `name` and `category`: rooms, \
          doors, windows, walls, floors, ceilings, roofs, columns, structural columns, footings, beams, strip footings, components, \
-         stairs, ramps, railings, levels or sheets; `structuralframing`, a row for each framing member a plugin materialized \
+         stairs, ramps, railings, levels, sheets or revisions (Number, Date, Description, Sequence, Issued, Issued To, Issued By, Count, in the \
+         list's order; the one view that goes on many sheets, listing on each the revisions that sheet has; `sheet`, a number or \
+         id, reads it as that sheet shows it); `structuralframing`, a row for each framing member a plugin materialized \
          (`framing_members`), with Host, Host Type, System, Role, Section, Length, Volume, Mass, Key, Level and Count; `framingmembers`, a row for each member of every framed wall (Host, Host Type, \
          Framing Rule, Role, Section as `38 x 89` or `2 x 38 x 184`, Length cut to the mm, Stock Length, 0 when spliced; Level, \
          Key, Count; grouped by Role, Section and Length it is the cut list); or `multicategory`, as Revit's Multi-Category \
@@ -4811,7 +4820,7 @@ pub static ALL: &[Command] = &[
          width by its height; Material: its type's structure layer's, a run's type's, a family's), each empty where its \
          category has none; `category` \
          alone reads its own (Room Schedule, Door Schedule, Window Schedule, Wall Schedule, Floor Schedule, Level Schedule, \
-         Sheet List, each the project's once changed). `fields`: its columns, in order, each a field's name (`available` lists them: its \
+         Sheet List, Revision Schedule, each the project's once changed). `fields`: its columns, in order, each a field's name (`available` lists them: its \
          category's own, Count, project parameters, a component's family's parameters) or {name, formula?, kind?: \
          number|length|area|yesno, heading?, total?, middle? (total sums, middle averages; exclusive), alignment?: left|center|right \
          (none follows the appearance's Cells alignment), \
@@ -6867,7 +6876,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         }
         Element::Viewport(v) => {
             extra.insert("title".into(), json!(m.view_name(v.view)));
-            extra.insert("size".into(), json!(sheet::size(m, v.view, v.scale)));
+            extra.insert("size".into(), json!(sheet::size_on(m, v.view, Some(v.sheet), v.scale)));
             extra.insert("follow_scale".into(), json!(v.follow_scale));
             extra.insert("title_visible".into(), json!(v.title_visible));
             extra.insert("title_offset".into(), json!(v.title_offset));
@@ -8942,7 +8951,15 @@ fn schedule(s: &mut Session, p: &Value) -> R {
     let m = &s.model;
     // Sound before its table is made; and a file only for one the model keeps.
     crate::schedule::check(m, &sc).map_err(|e| bad(c, e))?;
-    let t = crate::schedule::table(m, &sc).map_err(|e| bad(c, e))?;
+    let on = match p.get("sheet") {
+        v if absent(v) => None,
+        Some(_) if !sc.by_sheet() => {
+            return Err(bad(c, "`sheet` reads a schedule of revisions as that sheet shows it; any other is the same on every sheet"));
+        }
+        Some(v) => Some(revisions::sheet_named(c, m, v)?),
+        None => None,
+    };
+    let t = crate::schedule::table_on(m, &sc, on).map_err(|e| bad(c, e))?;
     if let Some(path) = string(c, p, "path")? {
         if changed {
             m.check().map_err(|e| bad(c, e))?;

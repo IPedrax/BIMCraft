@@ -937,6 +937,16 @@ impl BimApp {
                         if big_button(ui, Icon::MaskingRegion, msg!("Masking Region"), drawing_mask, tip).clicked() {
                             ed.start_symbol_draw(SymbolKind::Fill, "Masking");
                         }
+                        // The one thing only a sheet's title block can say.
+                        if ed.category == bimcraft_core::family::Category::TitleBlock {
+                            let on = matches!(drawing, Some(SymbolKind::Revisions(_)));
+                            let tip = msg!(
+                                "Revision Table: click where its corner stands; on a sheet it lists that sheet's revisions, and grows up or down from there"
+                            );
+                            if big_button(ui, Icon::RevisionCloud, msg!("Revision Table"), on, tip).clicked() {
+                                ed.start_symbol_draw(SymbolKind::Revisions(self.session.model.units), "");
+                            }
+                        }
                     });
                 } else if !adaptive {
                     // A component family's plan symbols: a line or an arc, text and a dot, made selected so Properties show
@@ -1574,14 +1584,18 @@ impl BimApp {
         // A symbol selected: its own rows.
         if let Some(i) = ed.selected_symbol() {
             // An annotation's text or label: its Type Selector and Edit Type, as a note's in a project.
-            if ed.category.is_paper() && ed.symbols.get(i).is_some_and(|y| y.part == Part::Text) {
+            if ed.category.is_paper() && ed.symbols.get(i).is_some_and(|y| y.part.lettered()) {
                 self.text_type_head(ui, &mut ed, i);
             } else {
                 selector(ui, Icon::Line, &ed.symbol_name(i));
             }
             ui.add_space(6.0);
             let choices = super::StyleChoices::of(&ed.styles, &self.session.model);
-            super::symbol_properties(&mut ed, ui, i, &choices);
+            if ed.symbols.get(i).is_some_and(|y| y.part == Part::Revisions) {
+                super::revision_table::properties(&mut ed, ui, i, &choices, self.session.model.units);
+            } else {
+                super::symbol_properties(&mut ed, ui, i, &choices);
+            }
             self.put_family(ed);
             return;
         }

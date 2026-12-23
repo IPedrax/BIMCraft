@@ -103,7 +103,7 @@ fn column(ui: &Ui) -> f32 {
 
 /// A number typed into a field labelled by `label`, kept as typed while the field has the focus (so "2." is not read back as
 /// "2"), shown as `shown` otherwise: what was typed, read by `parse`, when it changed and reads.
-fn typed(ui: &mut Ui, key: UiId, label: egui::Id, shown: String, w: f32, parse: impl Fn(&str) -> Option<f64>) -> Option<f64> {
+pub(super) fn typed(ui: &mut Ui, key: UiId, label: egui::Id, shown: String, w: f32, parse: impl Fn(&str) -> Option<f64>) -> Option<f64> {
     let mut text = ui.data(|d| d.get_temp::<String>(key)).unwrap_or(shown);
     let r = ui.add(TextEdit::singleline(&mut text).desired_width(w)).labelled_by(label);
     let read = r.changed().then(|| parse(&text)).flatten().filter(|x| x.is_finite() && x.abs() <= LIMIT);

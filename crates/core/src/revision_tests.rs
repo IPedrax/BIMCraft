@@ -8,28 +8,28 @@ use crate::lines::DetailLine;
 use crate::model::{Element, Id, Model};
 use crate::revisions::{CloudArc, Count, Numbering, RevisionRef};
 
-fn run(s: &mut Session, id: &str, p: Value) -> Value {
+pub(crate) fn run(s: &mut Session, id: &str, p: Value) -> Value {
     s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
 }
 
-fn refused(s: &mut Session, id: &str, p: Value) -> String {
+pub(crate) fn refused(s: &mut Session, id: &str, p: Value) -> String {
     let before = s.model.clone();
     let e = s.execute(id, &p).expect_err(id);
     assert!(s.model.elements == before.elements && s.model.revisions == before.revisions, "{id} left the model changed");
     e
 }
 
-fn id_of(v: &Value) -> Id {
+pub(crate) fn id_of(v: &Value) -> Id {
     v["id"].as_u64().unwrap_or_else(|| panic!("an id in {v}"))
 }
 
 /// A revision of `description`.
-fn revision(s: &mut Session, description: &str) -> Id {
+pub(crate) fn revision(s: &mut Session, description: &str) -> Id {
     id_of(&run(s, "revision", json!({"description": description})))
 }
 
 /// A square cloud at `(x, y)`, 1 m on a side, in `view`.
-fn cloud(s: &mut Session, view: Value, x: f64, y: f64, more: Value) -> Id {
+pub(crate) fn cloud(s: &mut Session, view: Value, x: f64, y: f64, more: Value) -> Id {
     let mut p = json!({"view": view, "points": [[x, y], [x + 1000.0, y], [x + 1000.0, y + 1000.0], [x, y + 1000.0]], "closed": true, "cloud": "paper"});
     for (k, v) in more.as_object().into_iter().flatten() {
         p[k] = v.clone();
@@ -59,7 +59,7 @@ fn field(s: &Session, sheet: &str, key: &str) -> String {
     crate::titleblock::values(&s.model, id, "")[key].clone()
 }
 
-fn read(m: &Model) -> Model {
+pub(crate) fn read(m: &Model) -> Model {
     Model::read(&m.to_json().expect("written")).unwrap_or_else(|e| panic!("{e}")).0
 }
 
@@ -70,7 +70,7 @@ fn session(m: Model) -> Session {
 }
 
 /// A project with the plan of its lowest level on sheet A1, and an empty sheet A2.
-fn sheets() -> (Session, Id) {
+pub(crate) fn sheets() -> (Session, Id) {
     let mut s = Session::new();
     let level = *s.model.elements.iter().find(|(_, e)| matches!(e, Element::Level(_))).expect("a level").0;
     run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "closed": true}));

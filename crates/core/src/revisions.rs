@@ -37,6 +37,8 @@ pub fn arc() -> f64 {
 
 /// The category a cloud goes by: a detail line's own, so views show, hide and schedule clouds apart from lines.
 pub const CLOUD: &str = "revisioncloud";
+/// What a schedule of the project's revisions is of, as element categories are named.
+pub const LIST: &str = "revision";
 
 /// The numbering new projects number by, by its English name.
 pub const NUMBERS: &str = bimcraft_i18n::msg!("Numbers");
@@ -353,13 +355,27 @@ impl Model {
     }
 
     /// The number of each revision, in order: the one typed, else what its numbering gives its place among those numbered
-    /// by it. Empty for one with neither.
+    /// by it. Empty for one with neither; and numbered by sheet, for one with none typed, whose number each sheet has its own
+    /// of ([`Model::revision_numbers_on`]).
     pub fn revision_numbers(&self) -> Vec<String> {
+        let all = if self.revisions_by_sheet { BTreeSet::new() } else { (0..self.revisions.len()).collect() };
+        self.numbers_among(&all)
+    }
+
+    /// The number of each revision, in order, on sheet `on` or in view `on`. By project it is the same on all; by sheet it is
+    /// its place among those there ([`Model::revisions_in`]), empty for one that isn't.
+    pub fn revision_numbers_on(&self, on: impl Key) -> Vec<String> {
+        if self.revisions_by_sheet { self.numbers_among(&self.revisions_in(on).into_iter().collect()) } else { self.revision_numbers() }
+    }
+
+    /// [`Model::revision_numbers`], those whose places are `among` alone counted; one typed is its number everywhere.
+    fn numbers_among(&self, among: &BTreeSet<usize>) -> Vec<String> {
         let mut used: BTreeMap<&str, usize> = BTreeMap::new();
         self.revisions
             .iter()
-            .map(|r| {
-                let given = r.numbering.as_deref().and_then(|name| {
+            .enumerate()
+            .map(|(i, r)| {
+                let given = r.numbering.as_deref().filter(|_| among.contains(&i)).and_then(|name| {
                     let n = used.entry(name).or_default();
                     *n += 1;
                     self.revision_numberings.get(name)?.text(*n - 1)
@@ -369,10 +385,35 @@ impl Model {
             .collect()
     }
 
-    /// The number revision `g` has in view or sheet `on`.
-    pub fn revision_number(&self, g: Guid, _on: impl Key) -> Option<String> {
-        let (i, _) = self.revision(g)?;
-        self.revision_numbers().into_iter().nth(i)
+    /// The number revision `g` has in view or on sheet `on`.
+    pub fn revision_number(&self, g: Guid, on: impl Key) -> Option<String> {
+        let (i, r) = self.revision(g)?;
+        match &r.number {
+            Some(n) => Some(n.clone()),
+            None => self.revision_numbers_on(on).into_iter().nth(i),
+        }
+    }
+
+    /// The revisions of sheet `on`, or of the sheet view `on` is on; a view on none counts as a sheet of its own, with those
+    /// of its clouds.
+    fn revisions_in(&self, on: impl Key) -> Vec<usize> {
+        let at = self.guid(on);
+        if self.sheet(at).is_some() {
+            return self.revisions_on(at);
+        }
+        let sheet = self.rare("viewport").into_iter().find_map(|id| match self.elements.get(id) {
+            Some(Element::Viewport(v)) if v.view == at => Some(v.sheet),
+            _ => None,
+        });
+        if let Some(sheet) = sheet {
+            return self.revisions_on(sheet);
+        }
+        let of: BTreeSet<Guid> = self
+            .clouds_drawn()
+            .filter(|(_, l)| l.view == at)
+            .filter_map(|(_, l)| l.revision.as_ref().and_then(RevisionRef::guid))
+            .collect();
+        self.revisions.iter().enumerate().filter(|(_, r)| of.contains(&r.guid)).map(|(i, _)| i).collect()
     }
 
     /// The revision text `named` means: one's id or GUID, else the last of that number.
@@ -386,6 +427,13 @@ impl Model {
             return Some(r.guid);
         }
         let numbers = self.revision_numbers();
+        // By sheet, a number no revision was given is its place in the list.
+        if self.revisions_by_sheet
+            && !numbers.iter().any(|n| n == named)
+            && let Some(r) = named.parse::<usize>().ok().and_then(|n| self.revisions.get(n.checked_sub(1)?))
+        {
+            return Some(r.guid);
+        }
         self.revisions.iter().zip(numbers).rev().find(|(_, n)| !named.is_empty() && n == named).map(|(r, _)| r.guid)
     }
 
@@ -477,6 +525,11 @@ impl Model {
 
     /// The sheets that show cloud `l`: its own, or those its view is on, where their crop leaves any of it.
     fn sheets_of_cloud(&self, l: &DetailLine) -> BTreeSet<Guid> {
+        self.sheets_of_cloud_in(l, &self.rare("viewport"))
+    }
+
+    /// [`Model::sheets_of_cloud`], of those of `viewports` alone, and the sheet it is drawn on.
+    fn sheets_of_cloud_in(&self, l: &DetailLine, viewports: &[Id]) -> BTreeSet<Guid> {
         if matches!(self.elements.get(l.view), Some(Element::Sheet(_))) {
             return BTreeSet::from([l.view]);
         }
@@ -484,9 +537,9 @@ impl Model {
         let pts = l.curve.points();
         let first = [P2(f64::INFINITY, f64::INFINITY), P2(f64::NEG_INFINITY, f64::NEG_INFINITY)];
         let [lo, hi] = pts.iter().fold(first, |[a, b], p| [P2(a.0.min(p.0), a.1.min(p.1)), P2(b.0.max(p.0), b.1.max(p.1))]);
-        self.rare("viewport")
-            .into_iter()
-            .filter_map(|id| match self.elements.get(id) {
+        viewports
+            .iter()
+            .filter_map(|id| match self.elements.get(*id) {
                 Some(Element::Viewport(v)) => Some(v),
                 _ => None,
             })
@@ -520,15 +573,24 @@ impl Model {
     pub fn revisions_on(&self, sheet: impl Key) -> Vec<usize> {
         let at = self.guid(sheet);
         let mut on: BTreeSet<Guid> = self.sheet(at).map(|s| s.revisions.clone()).unwrap_or_default();
+        let viewports = self.on_sheet(at);
         for (_, l) in self.clouds_drawn() {
             if let Some(g) = l.revision.as_ref().and_then(RevisionRef::guid)
                 && !on.contains(&g)
-                && self.sheets_of_cloud(l).contains(&at)
+                && self.sheets_of_cloud_in(l, &viewports).contains(&at)
             {
                 on.insert(g);
             }
         }
         self.revisions.iter().enumerate().filter(|(_, r)| on.contains(&r.guid) || r.issued_sheets.contains(&at)).map(|(i, _)| i).collect()
+    }
+
+    /// The clouds of revision `g` drawn, those sheet `on` shows where it is given: what its row of a schedule picks.
+    pub fn clouds_of(&self, g: Guid, on: Option<Guid>) -> Vec<Id> {
+        self.clouds_drawn()
+            .filter(|(_, l)| l.revision == Some(RevisionRef::Of(g)) && on.is_none_or(|s| self.sheets_of_cloud(l).contains(&s)))
+            .map(|(id, _)| id)
+            .collect()
     }
 
     /// Changes the revision of every cloud whose revision is `wanted`, group types' members among them. Nothing else is touched.
@@ -786,8 +848,20 @@ pub(crate) fn guard(before: &Model, now: &Model) -> Result<(), String> {
         }
         if let (Some(a), Some(b)) = (was.get(i), is.get(j))
             && a != b
+            && !(before.revisions_by_sheet || now.revisions_by_sheet)
         {
             return Err(format!("revision {} was issued as `{a}`, and this would make it `{b}`: {release}", r.id));
+        }
+        // Numbered by sheet, on each it was issued with.
+        if before.revisions_by_sheet || now.revisions_by_sheet {
+            for sheet in r.issued_sheets.iter().filter(|s| now.sheet(**s).is_some()) {
+                let (a, b) =
+                    (before.revision_number(r.guid, *sheet).unwrap_or_default(), now.revision_number(r.guid, *sheet).unwrap_or_default());
+                if a != b {
+                    let sheet = now.sheet(*sheet).map_or("", |s| s.number.as_str());
+                    return Err(format!("revision {} was issued as `{a}` on sheet {sheet}, and this would make it `{b}`: {release}", r.id));
+                }
+            }
         }
         held.insert(r.guid, r.id);
     }
