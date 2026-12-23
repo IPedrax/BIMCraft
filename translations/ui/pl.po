@@ -996,7 +996,7 @@ msgstr "Klucz API:"
 msgid "AS INDICATED"
 msgstr "ZGODNIE Z OZNACZENIEM"
 
-#: crates/core/src/tag_types.rs:140
+#: crates/core/src/tag_types.rs:141
 #: crates/ui-egui/src/properties.rs:412
 #: crates/ui-egui/src/reinforce.rs:121
 #: crates/ui-egui/src/reinforce.rs:145
@@ -1917,7 +1917,7 @@ msgstr "Przyrostek jednostek alternatywnych"
 msgid "Altitude"
 msgstr "Wysokość"
 
-#: crates/core/src/tag_types.rs:177
+#: crates/core/src/tag_types.rs:178
 #: crates/ui-egui/src/adaptive_editor.rs:269
 #: crates/ui-egui/src/cowork/chat.rs:55
 #: crates/ui-rune/src/messages.rs:26
@@ -3161,7 +3161,7 @@ msgstr "Belka"
 msgid "Beam (BM): click its start and its end; a chain of clicks makes a beam for each step"
 msgstr "Belka (BM): kliknij jej początek i koniec; łańcuch kliknięć tworzy belkę dla każdego kroku"
 
-#: crates/core/src/tag_types.rs:1063
+#: crates/core/src/tag_types.rs:1071
 msgid "Beam Tag"
 msgstr ""
 
@@ -3178,7 +3178,7 @@ msgstr "Zacznij od podstopnicy"
 msgid "Behind the view"
 msgstr "Za widokiem"
 
-#: crates/core/src/tag_types.rs:142
+#: crates/core/src/tag_types.rs:143
 #: crates/ui-egui/src/properties.rs:413
 #: crates/ui-egui/src/reinforce.rs:121
 #: crates/ui-egui/src/reinforce.rs:145
@@ -3200,7 +3200,7 @@ msgstr "Poniżej:"
 msgid "Bent-up bars"
 msgstr "Pręty zagięte"
 
-#: crates/core/src/tag_types.rs:139
+#: crates/core/src/tag_types.rs:140
 msgid "Beside"
 msgstr ""
 
@@ -3442,7 +3442,7 @@ msgstr "Linia graniczna: linie obrysu"
 msgid "Boundary: the lines drawn next are the ramp's two sides, each from its start line to its end line"
 msgstr "Granica: następnie narysuj dwie krawędzie rampy, każdą od linii początkowej do końcowej"
 
-#: crates/core/src/tag_types.rs:78
+#: crates/core/src/tag_types.rs:79
 msgid "Box"
 msgstr ""
 
@@ -4238,7 +4238,7 @@ msgstr "Rzut sufitu: {}"
 msgid "Ceiling Plans"
 msgstr "Plany sufitów"
 
-#: crates/core/src/tag_types.rs:1059
+#: crates/core/src/tag_types.rs:1067
 msgid "Ceiling Tag"
 msgstr ""
 
@@ -4290,7 +4290,7 @@ msgstr "Łuk od środka do końca"
 msgid "Center-ends Arc: click its centre, its start, then where it ends"
 msgstr "Łuk od środka do końca: kliknij jego środek, początek, a następnie miejsce zakończenia"
 
-#: crates/core/src/tag_types.rs:141
+#: crates/core/src/tag_types.rs:142
 msgid "Centered"
 msgstr ""
 
@@ -4683,7 +4683,7 @@ msgstr "Wybierz…"
 msgid "Chord Length"
 msgstr "Długość cięciwy"
 
-#: crates/core/src/tag_types.rs:80
+#: crates/core/src/tag_types.rs:81
 #: crates/ui-egui/src/leveltypes.rs:346
 #: crates/ui-egui/src/leveltypes.rs:352
 #: crates/ui-egui/src/leveltypes.rs:361
@@ -6276,7 +6276,7 @@ msgstr "Komponent (CM): typ rodziny; kliknij, aby go umieścić; Spacja obraca g
 msgid "Component (CM): an instance of a family loaded into this one, placed by a click in a plan or an elevation"
 msgstr "Komponent (CM): wystąpienie rodziny wczytanej do tej rodziny; umieść je kliknięciem w rzucie lub elewacji"
 
-#: crates/core/src/tag_types.rs:1061
+#: crates/core/src/tag_types.rs:1069
 msgid "Component Tag"
 msgstr ""
 
@@ -8121,7 +8121,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:23765
+#: crates/core/src/commands.rs:23772
 msgid "Dependent"
 msgstr "Zależny"
 
@@ -8227,7 +8227,7 @@ msgstr "Odłącz górę/podstawę"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr "Odłącz górę/podstawę: przywróć niezależność górnych i dolnych końców ścian oraz słupów"
 
-#: crates/core/src/commands.rs:23558
+#: crates/core/src/commands.rs:23565
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -8730,7 +8730,7 @@ msgstr "Otwór surowy drzwi: dodatkowa szerokość"
 msgid "Door Schedule"
 msgstr "Zestawienie drzwi"
 
-#: crates/core/src/tag_types.rs:1054
+#: crates/core/src/tag_types.rs:1062
 msgid "Door Tag"
 msgstr ""
 
@@ -11328,7 +11328,7 @@ msgstr "Rzuty kondygnacji"
 msgid "Floor Schedule"
 msgstr "Zestawienie podłogi"
 
-#: crates/core/src/tag_types.rs:1058
+#: crates/core/src/tag_types.rs:1066
 msgid "Floor Tag"
 msgstr ""
 
@@ -12597,7 +12597,7 @@ msgstr "Przytrzymanie głównego przycisku obraca widok 3D wokół punktu pod ku
 msgid "Help (Markdown)…"
 msgstr "Pomoc (Markdown)…"
 
-#: crates/core/src/tag_types.rs:79
+#: crates/core/src/tag_types.rs:80
 msgid "Hexagon"
 msgstr ""
 
@@ -14463,7 +14463,7 @@ msgstr ""
 msgid "Leave the file's parameter out."
 msgstr "Pomiń parametr z pliku."
 
-#: crates/core/src/tag_types.rs:143
+#: crates/core/src/tag_types.rs:144
 #: crates/ui-egui/src/editor/options.rs:121
 #: crates/ui-egui/src/editor.rs:1785
 #: crates/ui-egui/src/export/mod.rs:992
@@ -15781,7 +15781,7 @@ msgstr "Dopasowane właściwości: zastosowano typ '{}' do {} elementu(-ów)"
 msgid "Material"
 msgstr "Materiał"
 
-#: crates/core/src/tag_types.rs:1064
+#: crates/core/src/tag_types.rs:1072
 #: crates/ui-egui/src/lib.rs:3101
 #: crates/ui-egui/src/lib.rs:7128
 msgid "Material Tag"
@@ -16795,6 +16795,10 @@ msgstr "Typ słupka fasadowego"
 msgid "Mullions"
 msgstr "Słupki fasadowe"
 
+#: crates/core/src/tag_types.rs:1076
+msgid "Multi-Category Tag"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:3149
 msgid "Multi-Select"
 msgstr "Zaznaczanie wielu elementów"
@@ -17019,7 +17023,7 @@ msgstr ""
 msgid "Net Cut/Fill"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:178
+#: crates/core/src/tag_types.rs:179
 #: crates/ui-egui/src/adaptive_editor.rs:269
 #: crates/ui-egui/src/cowork/chat.rs:56
 #: crates/ui-rune/src/messages.rs:258
@@ -17262,7 +17266,7 @@ msgstr "Szerokość następnego biegu"
 msgid "Next Unclassified"
 msgstr "Następny nieklasyfikowany"
 
-#: crates/core/src/schedule.rs:3115
+#: crates/core/src/schedule.rs:3118
 #: crates/ui-egui/src/properties.rs:1646
 #: crates/ui-egui/src/properties.rs:4021
 #: crates/ui-rune/src/props/panel.rs:460
@@ -17550,7 +17554,7 @@ msgstr "Nominalny"
 msgid "Non-Normalized Curve Parameter"
 msgstr "Nienormalizowany parametr krzywej"
 
-#: crates/core/src/tag_types.rs:77
+#: crates/core/src/tag_types.rs:78
 #: crates/ui-egui/src/adaptive_editor.rs:271
 #: crates/ui-egui/src/background.rs:20
 #: crates/ui-egui/src/curtain.rs:330
@@ -23006,7 +23010,7 @@ msgstr "Panel wstążki"
 msgid "Ridge Board"
 msgstr "Deska kalenicowa"
 
-#: crates/core/src/tag_types.rs:144
+#: crates/core/src/tag_types.rs:145
 #: crates/ui-egui/src/editor/options.rs:121
 #: crates/ui-egui/src/editor.rs:1785
 #: crates/ui-egui/src/export/mod.rs:994
@@ -23119,7 +23123,7 @@ msgstr "Dach (kształt wynikający z tagów OpenStreetMap, a w przeciwnym razie 
 msgid "Roof Profile"
 msgstr "Profil dachu"
 
-#: crates/core/src/tag_types.rs:1060
+#: crates/core/src/tag_types.rs:1068
 msgid "Roof Tag"
 msgstr ""
 
@@ -23231,11 +23235,11 @@ msgstr "Wykończenie pomieszczenia"
 msgid "Room Name"
 msgstr "Nazwa pomieszczenia"
 
-#: crates/core/src/tag_types.rs:1069
+#: crates/core/src/tag_types.rs:1080
 msgid "Room Name and Area"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1069
+#: crates/core/src/tag_types.rs:1080
 msgid "Room Name, Number and Area"
 msgstr ""
 
@@ -23265,7 +23269,7 @@ msgstr "Separator pomieszczeń"
 msgid "Room Separator: lines that bound rooms as walls do, to split an open space; click from point to point"
 msgstr "Separator pomieszczeń: linie wyznaczające granice pomieszczeń jak ściany, służące do podziału otwartej przestrzeni; klikaj kolejne punkty"
 
-#: crates/core/src/tag_types.rs:1056
+#: crates/core/src/tag_types.rs:1064
 msgid "Room Tag"
 msgstr ""
 
@@ -26416,7 +26420,7 @@ msgstr "Słup konstrukcyjny"
 msgid "Structural Column (CL): click where it stands"
 msgstr "Słup konstrukcyjny (CL): kliknij miejsce jego położenia"
 
-#: crates/core/src/tag_types.rs:1062
+#: crates/core/src/tag_types.rs:1070
 msgid "Structural Column Tag"
 msgstr ""
 
@@ -30537,7 +30541,7 @@ msgstr "Odblokuj"
 msgid "Unlock alignment"
 msgstr "Odblokuj wyrównanie"
 
-#: crates/core/src/commands.rs:24138
+#: crates/core/src/commands.rs:24145
 msgid "Unnamed"
 msgstr "Bez nazwy"
 
@@ -31391,7 +31395,7 @@ msgstr ""
 msgid "Wall Sweeps ({})"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1057
+#: crates/core/src/tag_types.rs:1065
 msgid "Wall Tag"
 msgstr ""
 
@@ -31671,7 +31675,7 @@ msgstr "Co nowego"
 msgid "When"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:176
+#: crates/core/src/tag_types.rs:177
 msgid "When Moved Away"
 msgstr ""
 
@@ -31918,15 +31922,15 @@ msgstr "Otwór montażowy okna: dodatkowa szerokość"
 msgid "Window Schedule"
 msgstr "Zestawienie okien"
 
-#: crates/core/src/tag_types.rs:1072
+#: crates/core/src/tag_types.rs:1083
 msgid "Window Size"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1072
+#: crates/core/src/tag_types.rs:1083
 msgid "Window Size, Overall"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1055
+#: crates/core/src/tag_types.rs:1063
 msgid "Window Tag"
 msgstr ""
 
@@ -32216,7 +32220,7 @@ msgstr ""
 msgid "Years to Maturity"
 msgstr ""
 
-#: crates/core/src/schedule.rs:3115
+#: crates/core/src/schedule.rs:3118
 #: crates/ui-egui/src/properties.rs:1645
 #: crates/ui-egui/src/properties.rs:4021
 #: crates/ui-rune/src/discipline/codecheck.rs:520
@@ -33769,9 +33773,9 @@ msgstr "{} (główne)"
 msgid "{} ({} without a tag)"
 msgstr ""
 
-#: crates/core/src/schedule.rs:2985
-#: crates/core/src/schedule.rs:2986
-#: crates/core/src/schedule.rs:3025
+#: crates/core/src/schedule.rs:2988
+#: crates/core/src/schedule.rs:2989
+#: crates/core/src/schedule.rs:3028
 #: crates/ui-egui/src/chain.rs:73
 #: crates/ui-egui/src/steel.rs:338
 #: crates/ui-rune/src/discipline/quantities.rs:282
