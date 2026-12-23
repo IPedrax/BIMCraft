@@ -1719,7 +1719,7 @@ pub(crate) fn worked_out(m: &Model, cat: &str, name: &str) -> bool {
 }
 
 /// What a schedule's column of a parameter of `kind` holds.
-fn held(kind: ParameterKind) -> Kind {
+pub(crate) fn held(kind: ParameterKind) -> Kind {
     match kind {
         ParameterKind::Text | ParameterKind::Key => Kind::Text,
         ParameterKind::Number | ParameterKind::Integer | ParameterKind::Angle => Kind::Number,
@@ -1765,8 +1765,8 @@ fn taken(m: &Model, cat: &str, name: &str) -> bool {
 pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
     // A material's own, which a tag of it says.
     if cat == crate::materials::CATEGORY {
-        let built_in = crate::materials::BUILT_IN.iter().map(|(n, k, _)| (n.to_string(), kind_of(*k)));
-        let project = m.parameters.iter().filter(|(_, p)| p.categories.iter().any(|c| c == cat)).map(|(n, p)| (n.clone(), kind_of(p.kind)));
+        let built_in = crate::materials::BUILT_IN.iter().map(|(n, k, _)| (n.to_string(), held(*k)));
+        let project = m.parameters.iter().filter(|(_, p)| p.categories.iter().any(|c| c == cat)).map(|(n, p)| (n.clone(), held(p.kind)));
         return std::iter::once((crate::tag_parts::NAME.to_string(), Kind::Text)).chain(built_in).chain(project).collect();
     }
     let mut out: Vec<(String, Kind)> = own(cat).1.iter().map(|(n, k, _)| (n.to_string(), *k)).collect();
@@ -1819,26 +1819,13 @@ pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
     out
 }
 
-/// What a column of a parameter of kind `kind` holds.
-pub(crate) fn kind_of(kind: ParameterKind) -> Kind {
-    match kind {
-        ParameterKind::Text => Kind::Text,
-        ParameterKind::Number | ParameterKind::Integer | ParameterKind::Angle => Kind::Number,
-        ParameterKind::Volume => Kind::Volume,
-        ParameterKind::Length => Kind::Length,
-        ParameterKind::Area => Kind::Area,
-        ParameterKind::YesNo => Kind::YesNo,
-    }
-}
-
 /// What element `id` is made of, as a schedule's Material has it: its structure layer's, its type's or its family's; none where it says
 /// none.
 pub(crate) fn material_of(m: &Model, id: impl crate::ids::Key) -> Option<String> {
     let id = m.elements.id(id)?;
     let e = m.elements.get(id)?;
-    let formulas = BTreeMap::new();
-    let json = element_json_with(m, id, &Rooms::new(m));
-    let row = Row { m, e, cat: e.category(), json, formulas: &formulas, done: BTreeMap::new() };
+    let by = Reckoning::default();
+    let row = Row { m, e, cat: e.category(), json: element_facts(m, id, &Rooms::new(m)), by: &by, done: BTreeMap::new() };
     row.material().as_str().map(String::from)
 }
 

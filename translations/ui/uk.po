@@ -10425,7 +10425,7 @@ msgstr "Формати експорту"
 
 #: crates/core/src/commands.rs:1845
 msgid "Export Key Table"
-msgstr ""
+msgstr "Експортувати таблицю ключів"
 
 #: crates/core/src/commands.rs:1622
 msgid "Export LandXML"
@@ -13413,7 +13413,7 @@ msgstr "Імпортувати зображення…"
 #: crates/core/src/commands.rs:1834
 #: crates/ui-egui/src/key_tables.rs:689
 msgid "Import Key Table"
-msgstr ""
+msgstr "Імпортувати таблицю ключів"
 
 #: crates/core/src/commands.rs:1588
 #: crates/ui-egui/src/site/toposurface.rs:111
@@ -14319,7 +14319,7 @@ msgstr "Ключ"
 #: crates/core/src/commands.rs:1818
 #: crates/ui-egui/src/key_tables.rs:297
 msgid "Key Tables"
-msgstr ""
+msgstr "Таблиці ключів"
 
 #: crates/ui-egui/src/lib.rs:7555
 msgid "Key Tables: your own tables, each a list you fill in once and pick a row of from Properties"
