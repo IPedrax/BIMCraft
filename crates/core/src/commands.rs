@@ -2640,13 +2640,15 @@ pub static ALL: &[Command] = &[
         "tag_type",
         ui_msg!("Tag Types"),
         &[],
-        "{name?, of?, like?, rename?, delete?: true, parts?, text_type?, shape?, background?, position?, gap?, orientation?, leader?, leader_arrowhead?, arrowhead_size?, default?, starters?: true} a tag type of \
+        "{name?, of?, like?, rename?, delete?: true, parts?, family?: name | {family, type?, params?}, text_type?, shape?, background?, position?, gap?, orientation?, leader?, leader_arrowhead?, arrowhead_size?, default?, starters?: true} a tag type of \
          the project's: `of` the kind its tags name (door, window, wall, room, floor, component…, or component/plumbing and the \
          other family categories for components of those families alone), `parts` what they say, in order: \
          [{parameter, prefix?, suffix?, break?}], each a field a schedule of `of` has or a project parameter, the words before and \
          after it, and whether the next starts a line (one without a value is left out, its words with it), `text_type` a text \
          type of the project's (null, the drawing's own lettering), `shape` none|box|hexagon|circle and `background` solid|clear. \
-         `position` beside|above|centered|below|left|right is where its tags stand until moved, `gap` mm on paper clear of what \
+         `family` draws its tags with an annotation family instead of those four (null, with those): each of the family's parameters \
+         named as a field a schedule of `of` has reads what is tagged, and `params` gives others a value; its origin is where the \
+         middle of the words would stand. `position` beside|above|centered|below|left|right is where its tags stand until moved, `gap` mm on paper clear of what \
          they name (beside, as a tag of no type goes; above is up in the view, or, for a tag whose orientation is model, up from its words), \
          `orientation` how a new tag of it lies, and `leader` auto|always|never: auto, once it is moved clear by hand. `leader_arrowhead` \
          filled|empty|dot|empty_dot|none (none) ends its leaders, `arrowhead_size` mm on paper (2.5). A \
@@ -4218,7 +4220,9 @@ pub static ALL: &[Command] = &[
          (arcs as long on paper as `revision_settings` says) or an arc length in mm, it draws as a revision cloud's scallops \
          along it (outward round a loop, a scallop ending at each corner), of category `revisioncloud`. It is of `revision`, one \
          of the project's (`revisions`) by id, GUID or number: by default the last not issued, or a new one where there is none; \
-         a number the list hasn't is a new revision of that number, and null is no revision. A line is insulation or a cloud, \
+         a number the list hasn't is a new revision of that number, and null is no revision. A cloud gets a tag, the reply's `tag`, \
+         of the default tag type for `revisioncloud` (the first makes `Revision Tag`, a triangle drawn by the annotation family of \
+         that name), unless `tag` is false or clouds have no default. A line is insulation or a cloud, \
          not both. An \
          arc, a circle or an ellipse lies within 1,000 km of the origin (an arc of 359.9999999999° is a circle of radius \
          5.7e14 mm, and is refused), and a polyline's arcs take no more than 8,192 points to draw within 0.25 mm: 10,000 \
@@ -7046,6 +7050,16 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             if l.cloud.is_some() {
                 let of = l.revision.as_ref().and_then(crate::revisions::RevisionRef::guid);
                 extra.insert("revision_number".into(), json!(of.and_then(|g| m.revision_number(g, l.view))));
+                if let Some((_, r)) = of.and_then(|g| m.revision(g)) {
+                    for (key, said) in [
+                        ("revision_date", &r.date),
+                        ("revision_description", &r.description),
+                        ("issued_to", &r.issued_to),
+                        ("issued_by", &r.issued_by),
+                    ] {
+                        extra.insert(key.into(), json!(said));
+                    }
+                }
             }
         }
         Element::Spot(sp) if sp.slope => {
@@ -18890,8 +18904,11 @@ fn tag(s: &mut Session, p: &Value) -> R {
     if typed.is_some() && label.is_some() {
         return Err(bad(c, "give `type` or `label`, not both: a type says what its tags show"));
     }
-    let (level, view) = annotation_plan_param(c, m, p, "level")?;
-    let ceiling = ceiling_param(c, m, p, view.unwrap_or(level))?;
+    // Clouds are tagged in their own views, whatever those are.
+    let given = if absent(p.get("ids")) && absent(p.get("id")) { None } else { Some(ids_param(c, m, p)?) };
+    let clouds = given.as_ref().is_some_and(|ids| !ids.is_empty() && ids.iter().all(|id| m.cloud(*id).is_some()));
+    let (level, view) = if clouds { (Guid::default(), None) } else { annotation_plan_param(c, m, p, "level")? };
+    let ceiling = !clouds && ceiling_param(c, m, p, view.unwrap_or(level))?;
     let hosts = if absent(p.get("ids")) && absent(p.get("id")) {
         // Tag All: the plan's doors and windows, or its `category` (one kind or several), that have no tag in it.
         let of: Option<Vec<String>> = match p.get("category") {
@@ -18914,26 +18931,16 @@ fn tag(s: &mut Session, p: &Value) -> R {
         }
         open
     } else {
-        ids_param(c, m, p)?
+        given.unwrap_or_default()
     };
     let tags: Vec<Tag> = hosts
         .iter()
         .map(|&host| {
             let type_name = if by_kind { m.default_tag_type(host).cloned() } else { type_name.clone() };
-            Tag {
-                host: m.guid(host),
-                view,
-                ceiling,
-                // As told, else as its type starts one.
-                orientation: m.new_tag_orientation(type_name.as_ref(), orientation),
-                offset: offset.or_else(|| type_name.is_none().then(|| m.tag_offset(host))),
-                type_name,
-                leader,
-                leader_bend: None,
-                leader_end: None,
-                leader_side: None,
-                label: label.clone(),
-            }
+            // As told, else as its type starts one; a cloud's is in the cloud's view.
+            let new = new_tag(m, host, type_name, orientation);
+            let (view, ceiling) = if m.cloud(host).is_some() { (None, new.ceiling) } else { (view, ceiling) };
+            Tag { view, ceiling, offset: offset.or(new.offset), leader, label: label.clone(), ..new }
         })
         .collect();
     // A Model tag of what runs no way (a room, a floor) reads level: say so, as Revit leaves such tags to be turned by hand.
@@ -18979,6 +18986,7 @@ fn tag_type(s: &mut Session, p: &Value) -> R {
             "rename",
             "delete",
             "parts",
+            "family",
             "text_type",
             "shape",
             "background",
@@ -19031,12 +19039,26 @@ fn tag_type(s: &mut Session, p: &Value) -> R {
     };
     let mut v = serde_json::to_value(&t).map_err(|e| bad(c, e.to_string()))?;
     if let Some(o) = v.as_object_mut() {
-        for key in
-            ["parts", "text_type", "shape", "background", "position", "gap", "orientation", "leader", "leader_arrowhead", "arrowhead_size"]
-        {
+        for key in [
+            "parts",
+            "family",
+            "text_type",
+            "shape",
+            "background",
+            "position",
+            "gap",
+            "orientation",
+            "leader",
+            "leader_arrowhead",
+            "arrowhead_size",
+        ] {
             match p.get(key) {
                 None => {}
-                Some(Value::Null) if key != "text_type" => {}
+                Some(Value::Null) if !matches!(key, "text_type" | "family") => {}
+                // A family by its name alone.
+                Some(Value::String(name)) if key == "family" => {
+                    o.insert(key.into(), json!({"family": name.trim()}));
+                }
                 Some(value) => {
                     o.insert(key.into(), value.clone());
                 }
@@ -23513,16 +23535,27 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
         },
     };
     // With detailing, what is annotated in the source itself (not in its parent) is copied into the new view.
-    let notes: Vec<Element> =
-        m.elements.values().filter(|e| mode == "detailing" && m.annotation_plan(e) == Some(source)).cloned().collect();
+    let mut notes: Vec<(Guid, Element)> = m
+        .elements
+        .iter()
+        .filter(|(_, e)| mode == "detailing" && m.annotation_plan(e) == Some(source))
+        .map(|(id, e)| (m.guid(*id), e.clone()))
+        .collect();
+    // A cloud before its tags, which name the copy of it.
+    let of_cloud = |e: &Element| matches!(e, Element::Tag(t) if m.cloud(t.host).is_some());
+    notes.sort_by_key(|(_, e)| of_cloud(e));
+    let mut clouds: BTreeMap<Guid, Guid> = BTreeMap::new();
     let m = s.model_mut();
     let id = m.insert(Element::PlanView(new));
     let guid = m.guid(id);
     let copied = notes.len();
-    for mut e in notes {
+    for (was, mut e) in notes {
         match &mut e {
             Element::Dimension(d) => d.view = Some(guid),
-            Element::Tag(t) => t.view = Some(guid),
+            Element::Tag(t) => match clouds.get(&t.host) {
+                Some(copy) => t.host = *copy,
+                None => t.view = Some(guid),
+            },
             Element::Text(n) => n.view = guid,
             Element::NorthArrow(n) => n.view = guid,
             Element::Spot(sp) => sp.view = guid,
@@ -23532,7 +23565,11 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
             Element::RepeatingDetail(r) => r.view = guid,
             _ => {}
         }
-        m.insert(e);
+        let cloud = matches!(&e, Element::DetailLine(l) if l.cloud.is_some());
+        let copy = m.insert(e);
+        if cloud {
+            clouds.insert(was, m.guid(copy));
+        }
     }
     Ok(json!({"id": id, "name": name, "level": m.elements.id(level), "annotations": copied}))
 }
@@ -34283,7 +34320,7 @@ fn rounded(c: crate::curves::Curve) -> crate::curves::Curve {
 
 fn detail_line(s: &mut Session, p: &Value) -> R {
     let c = "detail_line";
-    only(c, p, &[&["view", "level", "ceiling", "style", "insulation", "centre_mark", "cloud", "revision"], CURVE_KEYS].concat())?;
+    only(c, p, &[&["view", "level", "ceiling", "style", "insulation", "centre_mark", "cloud", "revision", "tag"], CURVE_KEYS].concat())?;
     let m = &s.model;
     let curve = curve_param(c, p)?;
     let insulation = num(c, p, "insulation")?;
@@ -34301,8 +34338,32 @@ fn detail_line(s: &mut Session, p: &Value) -> R {
     let view = m.guid(view);
     let revision = if cloud.is_some() { revisions::of_new_cloud(c, s, p)? } else { None };
     let l = DetailLine { view, ceiling, curve, style, insulation, centre_mark, cloud, revision };
-    let id = s.model_mut().insert(Element::DetailLine(l));
+    let tagged = l.cloud.is_some() && (absent(p.get("tag")) || flag(c, p, "tag")?);
+    let m = s.model_mut();
+    let id = m.insert(Element::DetailLine(l));
+    if let Some(type_name) = tagged.then(|| m.cloud_tag_type()).flatten() {
+        let t = new_tag(m, id, Some(type_name), None);
+        let tag = m.insert(Element::Tag(t));
+        return Ok(json!({"id": id, "tag": tag}));
+    }
     Ok(json!({"id": id}))
+}
+
+/// A tag of `host` as a new one of type `type_name` is, in the plan of its level, or a cloud's view.
+fn new_tag(m: &Model, host: Id, type_name: Option<String>, orientation: Option<TagOrientation>) -> Tag {
+    Tag {
+        host: m.guid(host),
+        view: None,
+        ceiling: m.cloud(host).is_some_and(|l| l.ceiling),
+        orientation: m.new_tag_orientation(type_name.as_ref(), orientation),
+        offset: type_name.is_none().then(|| m.tag_offset(host)),
+        type_name,
+        leader: None,
+        leader_bend: None,
+        leader_end: None,
+        leader_side: None,
+        label: None,
+    }
 }
 
 fn linework(s: &mut Session, p: &Value) -> R {

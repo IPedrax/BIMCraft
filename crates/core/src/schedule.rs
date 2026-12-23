@@ -1525,7 +1525,15 @@ const MORE: &[(&str, usize, &[Own])] = &[
     (
         crate::revisions::CLOUD,
         0,
-        &[(ui_msg!("Revision"), Kind::Text, From::Key("revision_number")), ("Line Style", Kind::Text, From::Key("style")), LENGTH],
+        &[
+            (ui_msg!("Revision"), Kind::Text, From::Key("revision_number")),
+            (ui_msg!("Revision Date"), Kind::Text, From::Key("revision_date")),
+            (ui_msg!("Revision Description"), Kind::Text, From::Key("revision_description")),
+            (ui_msg!("Issued To"), Kind::Text, From::Key("issued_to")),
+            (ui_msg!("Issued By"), Kind::Text, From::Key("issued_by")),
+            ("Line Style", Kind::Text, From::Key("style")),
+            LENGTH,
+        ],
     ),
     ("region", 0, &[TYPE, ("Line Style", Kind::Text, From::Key("line_style"))]),
     ("detailgroup", 0, &[TYPE]),

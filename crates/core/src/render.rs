@@ -4736,7 +4736,10 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
             Element::Annotation(a) if m.same(a.view, id) => annotation_symbol(&mut d, m, a, false),
             Element::Table(t) if m.same(t.view, id) => table::draw(&mut d, m, t),
             Element::Dimension(dm) if dm.view.is_some_and(|v| m.same(v, id)) => dimension(&mut d, m, dm),
-            Element::DetailLine(l) if m.same(l.view, id) => detail_line(&mut d, m, l),
+            Element::DetailLine(l) if m.same(l.view, id) => {
+                detail_line(&mut d, m, l);
+                cloud_tags(&mut d, m, nid, |t| look.shows(t));
+            }
             Element::RepeatingDetail(r) if m.same(r.view, id) => detail_members(&mut d, m, &r.members(m)),
             // Its callouts' boundaries and marks, in the section or elevation they are fragments of.
             Element::DetailView(dv) if m.same(dv.parent, id) => {
@@ -6620,6 +6623,7 @@ pub(crate) fn plan_raw(
             Element::Tag(t)
                 if m.annotation_in(e, key, up)
                     && m.elements.id(t.host).is_some_and(shown)
+                    && m.cloud(t.host).is_none_or(|l| m.cloud_tag_shown(l))
                     && m.tag_head(t).is_some_and(|(_, head)| inside(head)) =>
             {
                 tag(&mut d, m, t, &rooms)
@@ -9479,6 +9483,19 @@ pub(crate) fn filled_region(d: &mut Drawing, m: &Model, r: &FilledRegion) {
     }
 }
 
+/// The tags of cloud `id` those `shown` takes, in a view that isn't a plan: a section, an elevation or a sheet.
+pub(crate) fn cloud_tags(d: &mut Drawing, m: &Model, id: Id, shown: impl Fn(Id) -> bool) {
+    if m.cloud(id).is_none() {
+        return;
+    }
+    let owner = d.owner;
+    for (tid, t) in m.cloud_tags(id).into_iter().filter(|(tid, _)| shown(*tid)) {
+        d.owner = Some(tid);
+        tag(d, m, t, &crate::rooms::Rooms::new(m));
+    }
+    d.owner = owner;
+}
+
 /// A detail line, in its style's pen, colour and pattern: its dashes as long on the paper the view stands for as the
 /// pattern says, solid where they'd be too small to see.
 pub(crate) fn detail_line(d: &mut Drawing, m: &Model, l: &DetailLine) {
@@ -10551,7 +10568,8 @@ fn tag_at(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, anch
     let ring = tag_ring(m, t, &text);
     let mm = spots::paper_mm(d);
     // On clear paper the leader stops at the words' outline; on solid paper their background hides the rest.
-    let clear = m.tag_type(t).is_some_and(|ty| ty.background == crate::tag_types::TagBackground::Clear);
+    // A family's own fills hide what they hide, so its leader stops too.
+    let clear = m.tag_type(t).is_some_and(|ty| ty.family.is_some() || ty.background == crate::tag_types::TagBackground::Clear);
     if let Some(line) = tag_leader_line(m, t, &text, (anchor, place), &ring, (mm, turn - d.view.angle), clear) {
         d.line(&line, Pen::PROJECTION, INK, false);
         if let (Some(ty), &[end, next, ..]) = (m.tag_type(t), line.as_slice())
@@ -10563,6 +10581,20 @@ fn tag_at(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, anch
     }
     let (x, y) = d.view.px(head);
     let from = d.prims.len();
+    if let Some(ty) = m.tag_type(t)
+        && let (Some(hf), Some(family)) = (&ty.family, ty.drawn_by(m))
+    {
+        let said = m.typed_tag(t, ty, Some(rooms));
+        // Turned on the page whichever way the view is turned: drawn in the view as if it weren't, its origin where it was.
+        let view = d.view;
+        let (s, c) = view.angle.to_radians().sin_cos();
+        let (dx, dy) = (head.0 - view.cx, head.1 - view.cy);
+        let at = if view.angle == 0.0 { head } else { P2(view.cx + dx * c - dy * s, view.cy + dx * s + dy * c) };
+        d.view.angle = 0.0;
+        annotation_marks(d, m, &hf.family, family, &said.2, at, turn, false, mm);
+        d.view = view;
+        return;
+    }
     if let Some(ty) = m.tag_type(t) {
         typed_tag(d, m, ty, &text, (x, y), turn, &ring);
         d.grow(from, (x, y));
@@ -10584,6 +10616,14 @@ fn tag_at(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, anch
 /// down as they read.
 fn tag_ring(m: &Model, t: &Tag, text: &str) -> Vec<(f32, f32)> {
     let boxed = |w: f32, h: f32| vec![(-w, -h), (w, -h), (w, h), (-w, h)];
+    if let Some(ty) = m.tag_type(t)
+        && ty.family.is_some()
+    {
+        let k = sheet::DENSITY;
+        let said = m.typed_tag(t, ty, None);
+        let ring = ty.family_outline(m, &said.2).unwrap_or_default();
+        return ring.into_iter().map(|p| ((p.0 * k) as f32, (-p.1 * k) as f32)).collect();
+    }
     if let Some(ty) = m.tag_type(t) {
         const K: f32 = sheet::DENSITY as f32;
         let (w, h, out) = ty.half(m, text, ty.layout(m, text).as_ref());
@@ -10613,7 +10653,7 @@ fn tag_leader_line(
     if !m.tag_leads(t, place, text) {
         return None;
     }
-    let end = anchor + t.leader_end.unwrap_or(P2(0.0, 0.0));
+    let end = anchor + m.tag_leader_end(t, t.leader_bend.unwrap_or(place));
     let bend = t.leader_bend.map(|b| anchor + b);
     let head = anchor + place;
     let next = bend.unwrap_or(end);

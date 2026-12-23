@@ -2015,6 +2015,9 @@ impl Model {
             if let Some(name) = &mut t.text_type {
                 f(&Kind::TextType, name);
             }
+            if let Some(h) = &mut t.family {
+                f(&Kind::Family, &mut h.family);
+            }
         }
         for t in self.level_types.values_mut() {
             if let Some(h) = &mut t.heading.family {

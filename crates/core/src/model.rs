@@ -2814,6 +2814,7 @@ impl Tag {
             "room" | "toposolid" | "toposurface" | "propertyline" => msg!("Name"),
             "stair" => msg!("Risers"),
             "ramp" => msg!("Slope"),
+            crate::revisions::CLOUD => msg!("Revision"),
             _ => msg!("Type"),
         }
     }
@@ -9537,7 +9538,7 @@ impl Model {
     pub fn annotation_plan(&self, e: &Element) -> Option<Guid> {
         match e {
             Element::Dimension(d) => Some(d.view.unwrap_or(d.level)),
-            Element::Tag(t) => t.view.or_else(|| self.level_of(e)),
+            Element::Tag(t) => self.tag_view(t),
             Element::Text(Note { view, .. })
             | Element::Annotation(Annotation { view, .. })
             | Element::Table(crate::table::Table { view, .. })
@@ -11790,6 +11791,13 @@ impl Model {
                 (!boundary.is_empty()).then(|| boundary.iter().fold(P2(0.0, 0.0), |sum, p| sum + *p) * (1.0 / boundary.len() as f64))
             }
             Element::Toposolid(t) => (!t.boundary.is_empty()).then(|| geom::centroid(&t.boundary)),
+            // The middle of the box about a revision cloud.
+            Element::DetailLine(l) if l.cloud.is_some() => {
+                let pts = l.curve.points();
+                let (first, rest) = pts.split_first()?;
+                let [lo, hi] = rest.iter().fold([*first; 2], |[a, b], p| [P2(a.0.min(p.0), a.1.min(p.1)), P2(b.0.max(p.0), b.1.max(p.1))]);
+                middle(lo, hi)
+            }
             _ => None,
         }
     }
@@ -16508,7 +16516,11 @@ impl Model {
                 let Some(host) = self.elements.get(t.host) else {
                     return Err(format!("{who}: element {} doesn't exist", t.host));
                 };
-                if let Some(v) = t.view {
+                if let Some(l) = self.cloud(t.host) {
+                    if t.view.is_some() || t.ceiling != l.ceiling {
+                        return Err(format!("{who}: a revision cloud's tag is in the cloud's view; give it no view of its own"));
+                    }
+                } else if let Some(v) = t.view {
                     // A plan view of its host's level, or a detail (callout) of one of that level's plans.
                     let level = self.level_of(e);
                     let detail = matches!(self.elements.get(v), Some(Element::DetailView(_)))
