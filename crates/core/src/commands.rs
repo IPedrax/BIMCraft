@@ -1793,6 +1793,34 @@ pub static ALL: &[Command] = &[
          changed: [{id, field, value}], types: [{type, elements}], refused: [{set, id, field, reason}], dry_run",
         schedule::cells::schedule_edit,
     ),
+    other_files(
+        "schedule_export",
+        ui_msg!("Export Schedules to a Spreadsheet"),
+        "{path, schedules: name | id | category | [..], separator?: comma|semicolon|tab|space|bar, quotes?: needed|all|none, headings?: bool, \
+         title?: bool, totals?: bool, guids?: bool, values?: exact|shown, decimal_comma?: bool} writes schedules to be worked on in a \
+         spreadsheet and brought back by `schedule_import`. A path ending .xlsx: a sheet for each, its numbers in the project's units, \
+         what can't be typed in shaded and locked (no password), drop-downs where there are choices, and out of sight which element each \
+         row is and what each cell said. A path ending .csv or .txt: one schedule, as the other parameters say; the first column is \
+         the elements' GUIDs unless `guids` is false, and without them it can't be brought back. Returns path, \
+         schedules: [{schedule, rows}]",
+        schedule::exchange::schedule_export,
+        Files::Write,
+    ),
+    edit_files(
+        "schedule_import",
+        ui_msg!("Import Schedules from a Spreadsheet"),
+        &[],
+        "{path, schedule?, dry_run?: bool, resolve?: project|file, take?: [cells], leave?: [cells]} brings back what was typed in a file of \
+         `schedule_export` (.xlsx, or a .csv or .txt with its GUID column and the `schedule` it is of): each cell that differs from what the \
+         file was written with goes where `schedule_edit` writes it, all in one undo step. Rows go by their element, so they may be \
+         sorted, moved or taken out, and columns moved. A cell the project changed too since then is a conflict and stays as the project \
+         has it, unless `resolve` is `file` or `take` names it; `leave` names cells not to write (`Doors!C5`, as `at` says them). `dry_run` \
+         answers the same and changes nothing. No row makes or deletes an element. Returns sheets, changed and conflicts and left: \
+         [{at, row, elements, field, kind, was, file, now}] (in mm, m², m³), refused: [{at, row, field, file, reason}], types: [{type, \
+         elements}], gone (rows whose elements are no more), new_rows, absent_rows, unchanged, left_out",
+        schedule::exchange::schedule_import,
+        Files::Read,
+    ),
     edit_files(
         "takeoff",
         ui_msg!("Material Takeoff"),

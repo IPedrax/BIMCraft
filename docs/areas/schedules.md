@@ -119,6 +119,39 @@ it; Delete clears cells, never elements; Replace All, beside the search, is one 
 say why under the pointer. A type's cell changes every element of the type, and the status box says how many. A grouped row's cell
 writes all the elements the row lists.
 
+## To a spreadsheet and back
+
+`schedule_export {path, schedules}` writes schedules to be worked on in a spreadsheet, and `schedule_import {path}` brings back what was
+typed there (`schedule/exchange.rs`; the workbook itself is `xlsx/book.rs`). The files `schedule {path}` and Export write are for
+reading only and are as they were.
+
+**The workbook** has a sheet for each schedule. Numbers are numbers in the project's units, the unit in the heading (feet and inches
+counted in feet), shown with the field's decimals. What can't be typed in (`cells::editable`) is grey and locked; there is no
+password. A cell with a choice has a drop-down (`cells::choices`), which insists on its list for a type, a level, a phase, a material or
+a yes or no while its whole column has one list. Totals are formulas where the column's cells are what the total adds. Out of sight are a
+first column with each row's key (its first element's GUID, `/2` for an element's second row) and the sheet `_BIMCraft`: for each
+schedule its GUID, its columns' fields, kinds and units, what each cell said, and the elements of a row that lists several.
+
+**Brought back**, a sheet is known by its key column's heading, a row by its key and a column by its heading, so sheets may be renamed,
+rows sorted or taken out, and columns moved or added. Each cell is held to two things:
+
+| The file against what it was written with | The project against it | |
+|---|---|---|
+| The same | | Nothing to do, whatever the project says now |
+| Other | The same | A change |
+| Other | What the file says | Done already |
+| Other | Other too | A conflict: the project's stays unless `resolve: "file"` or `take` names the cell |
+
+Changes go through `cells::write_cells`, `schedule_edit`'s own code, all schedules in one undo step, and what it refuses is said by the
+cell's place in the file. A number is read in the unit the file was written in, whatever the project's is now; a text with a unit of its
+own is that. A row without a key makes no element, a copied row is refused, a row taken out deletes nothing.
+
+**A text file** (`.csv`, `.txt`) holds one schedule, its separator, quotes, title, headings, totals and decimal comma as asked. With its
+GUID column it comes back too, held to what the project says now, since it can't say what it was written with.
+
+In the window the grid's **Spreadsheet** menu (`schedgrid/exchange.rs`) exports the schedule or all of them and imports: the import is
+tried first (`dry_run`) and its changes, conflicts and refusals listed, and only the ticked cells are written.
+
 ## How a table is kept
 
 A schedule makes a row once and keeps it (`schedule/rows.rs`). After an edit, only the rows the edit reaches are made again and

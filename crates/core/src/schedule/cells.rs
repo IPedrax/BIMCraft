@@ -227,6 +227,17 @@ pub fn choices(m: &Model, id: Id, name: &str) -> Vec<String> {
     }
 }
 
+/// Whether a cell holds one of its [`choices`] and nothing else: a type, a level, a phase or a material.
+pub fn one_of_its_choices(m: &Model, id: Id, name: &str) -> bool {
+    let Some(e) = m.elements.get(id) else { return false };
+    match kept(m, e, name) {
+        Ok(Kept::Own("type" | "level")) => true,
+        Ok(Kept::Params) if matches!(name, crate::phasing::CREATED | crate::phasing::DEMOLISHED) => true,
+        Ok(_) => m.family_of(e).is_some_and(|f| f.parameters.iter().any(|p| p.name == name && p.kind == family::Kind::Material)),
+        Err(_) => false,
+    }
+}
+
 /// What is typed in a cell holding `kind`, as the model keeps it: a length in mm, an area in m², a yes or no. A text typed as a
 /// length is read in the project's units; null and an empty text are no value.
 pub fn typed(m: &Model, kind: Kind, v: &Value) -> Result<Value, String> {
@@ -410,12 +421,35 @@ pub(crate) fn schedule_edit(s: &mut Session, p: &Value) -> R {
     };
     let sc = match p.get("schedule") {
         None | Some(Value::Null) => return Err(bad(c, "`schedule` is required: a schedule's name or id, or a category")),
-        Some(v) => find_schedule(&s.model, v).ok_or_else(|| bad(c, format!("there's no schedule {v}")))?,
+        Some(v) => find_schedule(&s.model, v).ok_or_else(|| bad(c, format!("there's no schedule {v}")))?.1,
     };
     let set = p.get("set").and_then(Value::as_array).ok_or_else(|| bad(c, "`set` is a list of {ids, field, value}"))?;
     if set.is_empty() {
         return Err(bad(c, "`set` has no cells"));
     }
+    let started = Arc::clone(&s.model);
+    let Written { changed, types, refused } = write_cells(s, c, &sc, set)?;
+    if changed.is_empty() {
+        s.model = started;
+        let first = refused.first().and_then(|r| r.get("reason")).and_then(Value::as_str).unwrap_or("nothing to write");
+        return Err(bad(c, format!("no cell was changed: {first}")));
+    }
+    if dry_run {
+        s.model = started;
+    }
+    Ok(json!({"schedule": sc.name, "changed": changed, "types": types, "refused": refused, "dry_run": dry_run}))
+}
+
+/// What [`write_cells`] did: the cells written as they are now, the types changed with how many elements each has, and the
+/// cells it left with why, each by its place in `set`.
+pub(super) struct Written {
+    pub changed: Vec<Value>,
+    pub types: Vec<Value>,
+    pub refused: Vec<Value>,
+}
+
+/// Writes `set`, a list of `{ids, field, value}`, in the cells of schedule `sc`, for command `c`.
+pub(super) fn write_cells(s: &mut Session, c: &str, sc: &Schedule, set: &[Value]) -> Result<Written, String> {
     let started = Arc::clone(&s.model);
     let m = &*started;
     let mut refused: Vec<Value> = Vec::new();
@@ -437,7 +471,7 @@ pub(crate) fn schedule_edit(s: &mut Session, p: &Value) -> R {
                 super::fields(m, e.category()).into_iter().chain(super::fields(m, MULTI)).find(|(n, _)| n == field).map(|(_, k)| k)
             });
             let ready = || -> Result<Option<Cell>, String> {
-                editable(m, &sc, id, field).map_err(String::from)?;
+                editable(m, sc, id, field).map_err(String::from)?;
                 let at = kept(m, e, field)?;
                 let kind = known.ok_or_else(|| String::from(NONE_HERE))?;
                 let mut value = typed(m, kind, value)?;
@@ -495,11 +529,6 @@ pub(crate) fn schedule_edit(s: &mut Session, p: &Value) -> R {
         (done, not) = write_all(s, true);
     }
     refused.append(&mut not);
-    if done.is_empty() {
-        s.model = started;
-        let first = refused.first().and_then(|r| r.get("reason")).and_then(Value::as_str).unwrap_or("nothing to write");
-        return Err(bad(c, format!("no cell was changed: {first}")));
-    }
     // Which types changed, and how many elements are of each.
     let mut reached: BTreeMap<String, usize> = BTreeMap::new();
     for i in &done {
@@ -517,20 +546,17 @@ pub(crate) fn schedule_edit(s: &mut Session, p: &Value) -> R {
             json!({"id": cell.id, "field": cell.field, "value": now})
         })
         .collect();
-    if dry_run {
-        s.model = started;
-    }
-    let reached: Vec<Value> = reached.into_iter().map(|(t, n)| json!({"type": t, "elements": n})).collect();
-    Ok(json!({"schedule": sc.name, "changed": changed, "types": reached, "refused": refused, "dry_run": dry_run}))
+    let types = reached.into_iter().map(|(t, n)| json!({"type": t, "elements": n})).collect();
+    Ok(Written { changed, types, refused })
 }
 
-/// The schedule `v` names: by its name, its id or its GUID, or a category's own.
-fn find_schedule(m: &Model, v: &Value) -> Option<Schedule> {
+/// The schedule `v` names, and its element where it is one: by its name, its id or its GUID, or a category's own.
+pub(super) fn find_schedule(m: &Model, v: &Value) -> Option<(Option<Id>, Schedule)> {
     let at = v.as_str().and_then(|s| super::named(m, s)).or_else(|| element_id("", m, v).ok());
-    if let Some(Element::Schedule(sc)) = at.and_then(|id| m.elements.get(id)) {
-        return Some(sc.clone());
+    if let Some((id, Element::Schedule(sc))) = at.and_then(|id| Some((id, m.elements.get(id)?))) {
+        return Some((Some(id), sc.clone()));
     }
     let name = v.as_str()?;
     let cat = super::builtin(Some(name), None).map_or_else(|| category(name), |(cat, _)| cat.to_string());
-    super::categories().contains(&cat.as_str()).then(|| super::standard(m, &cat).1)
+    super::categories().contains(&cat.as_str()).then(|| super::standard(m, &cat))
 }

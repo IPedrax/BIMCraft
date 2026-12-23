@@ -400,3 +400,88 @@ fn schedgrid_shots() {
         }
     }
 }
+
+/// The project's Doors taken to a workbook, two marks typed over there, and the second changed in the project since.
+fn a_file_brought_back(h: &mut Harness<BimApp>) -> std::path::PathBuf {
+    use bimcraft_core::xlsx::book::{Said, read};
+    let path = std::env::temp_dir().join(format!("bimcraft-review-{}-{:?}.csv", std::process::id(), std::thread::current().id()));
+    h.state_mut().export_schedules(&path, json!({"schedules": "Doors"}));
+    assert!(h.state().status.text.contains("Written to"), "{}", h.state().status.text);
+    // The workbook that goes out is one that reads back, its first door first.
+    let book = path.with_extension("xlsx");
+    h.state_mut().export_schedules(&book, json!({"schedules": "Doors"}));
+    let sheets = read(&std::fs::read(&book).unwrap()).unwrap();
+    assert!(sheets[0].rows[1].1.contains(&Said::Text("D-1".into())), "{:?}", sheets[0].rows[1]);
+    let _ = std::fs::remove_file(&book);
+    let text = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, text.replace("D-1,", "X-1,").replace("D-2,", "X-2,")).unwrap();
+    path
+}
+
+#[test]
+fn a_file_brought_back_is_reviewed_and_only_what_is_ticked_is_written() {
+    let mut h = doors();
+    let path = a_file_brought_back(&mut h);
+    h.state_mut().review_schedules(&path, "Doors");
+    let _ = std::fs::remove_file(&path);
+    h.run();
+    assert!(h.query_by_label("Changed in the file: 2").is_some());
+    let marks = |h: &Harness<BimApp>| ids(h, "door").iter().map(|d| field(h, *d, "mark")).collect::<Vec<_>>();
+    assert!(!marks(&h).contains(&json!("X-1")), "nothing is written yet");
+    let report = h.state().schedule_review.as_ref().unwrap().report.clone();
+    let second = report["changed"][1]["at"].as_str().unwrap().to_string();
+    h.get_by_role_and_label(Role::CheckBox, &format!("Take {second}")).click();
+    h.run();
+    assert!(h.query_by_label("Cells to write: 1").is_some());
+    // The file is read again when it is applied: here it is gone, and the window says so and stays.
+    h.get_by_role_and_label(Role::Button, "Apply").click();
+    h.run();
+    assert!(h.state().schedule_review.is_some());
+    let path = a_file_brought_back(&mut h);
+    h.state_mut().review_schedules(&path, "Doors");
+    h.run();
+    h.get_by_role_and_label(Role::CheckBox, &format!("Take {second}")).click();
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Apply").click();
+    h.run();
+    let _ = std::fs::remove_file(&path);
+    assert!(h.state().schedule_review.is_none());
+    assert!(marks(&h).contains(&json!("X-1")) && !marks(&h).contains(&json!("X-2")), "{:?}", marks(&h));
+}
+
+#[test]
+fn the_spreadsheet_menu_asks_how_a_text_file_is_written() {
+    let mut h = doors();
+    h.get_by_label("Spreadsheet").click();
+    h.run();
+    for item in ["Export to Excel…", "Export All Schedules to Excel…", "Import…"] {
+        assert!(h.query_by_label(item).is_some(), "{item}");
+    }
+    h.get_by_label("Export as Text…").click();
+    h.run();
+    h.get_by_role_and_label(Role::CheckBox, "Totals").click();
+    h.run();
+    assert!(h.query_by_role_and_label(Role::CheckBox, "Column headings").is_some());
+    h.get_by_role_and_label(Role::Button, "Cancel").click();
+    h.run();
+    assert!(h.state().schedule_text.is_none());
+}
+
+/// Screenshots of the review of a file brought back: `SHOTS=<folder> … schedreview_shots -- --ignored`.
+#[test]
+#[ignore = "needs a graphics card or Mesa, and someone to look"]
+fn schedreview_shots() {
+    let folder = std::env::var("SHOTS").expect("SHOTS names a folder");
+    for (look, dark) in [("light", false), ("dark", true)] {
+        let mut h = doors();
+        h.set_size(vec2(1500.0, 850.0));
+        if dark {
+            h.ctx.set_theme(egui::Theme::Dark);
+        }
+        let path = a_file_brought_back(&mut h);
+        h.state_mut().review_schedules(&path, "Doors");
+        let _ = std::fs::remove_file(&path);
+        h.run_steps(3);
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("schedreview-{look}.png"))).unwrap();
+    }
+}

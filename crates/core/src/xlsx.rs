@@ -1,11 +1,13 @@
 //! A workbook of one sheet as Office Open XML (`.xlsx`), written by hand: the five parts a spreadsheet needs, deflated into a
 //! zip with `flate2`. Text goes in as inline strings, so there is no shared-string table; numbers as numbers; the first row
-//! in bold. [`read`] reads the first sheet of any workbook back, as text.
+//! in bold. [`read`] reads the first sheet of any workbook back, as text. [`book`]: workbooks of several sheets, with looks.
 
 use std::io::Write;
 
 use flate2::Compression;
 use flate2::write::DeflateEncoder;
+
+pub mod book;
 
 /// A cell: text, or a number a spreadsheet can sum.
 #[derive(Clone, Debug, PartialEq)]
@@ -195,44 +197,53 @@ fn unescape(s: &str) -> String {
 /// `sheet10`), found in its central directory before anything is inflated; stored or deflated, the two together no more
 /// than `budget` bytes. Every other part, the other sheets among them, is passed over unread.
 fn zip_entries(b: &[u8], budget: u64) -> Result<Vec<(String, Vec<u8>)>, String> {
-    const NOT: &str = "it isn't a workbook";
-    let u16_at = |at: usize| -> Option<usize> { Some(usize::from(u16::from_le_bytes([*b.get(at)?, *b.get(at + 1)?]))) };
-    let u32_at = |at: usize| -> Option<usize> {
-        Some(u32::from_le_bytes([*b.get(at)?, *b.get(at + 1)?, *b.get(at + 2)?, *b.get(at + 3)?]) as usize)
-    };
+    let sheet = |n: &str| n.starts_with("xl/worksheets/") && n.ends_with(".xml");
+    let first = listed(b)?.into_iter().map(|e| e.0).filter(|n| sheet(n)).min_by_key(|n| (n.len(), n.clone()));
+    entries(b, budget, "its first sheet and its shared strings come to", |n| n == "xl/sharedStrings.xml" || Some(n) == first.as_deref())
+}
+
+const NOT: &str = "it isn't a workbook";
+
+fn u16_at(b: &[u8], at: usize) -> Result<usize, String> {
+    b.get(at..at.saturating_add(2)).and_then(|x| x.try_into().ok()).map(|x| usize::from(u16::from_le_bytes(x))).ok_or_else(|| NOT.into())
+}
+
+fn u32_at(b: &[u8], at: usize) -> Result<usize, String> {
+    b.get(at..at.saturating_add(4)).and_then(|x| x.try_into().ok()).map(|x| u32::from_le_bytes(x) as usize).ok_or_else(|| NOT.into())
+}
+
+/// A zip's parts by its central directory: name, method, compressed size, local header.
+fn listed(b: &[u8]) -> Result<Vec<(String, usize, usize, usize)>, String> {
     // The end of central directory record is within the last 64 KB, comment and all.
     let from = b.len().saturating_sub(65_557);
     let tail = b.get(from..).ok_or(NOT)?;
     let eocd = tail.windows(4).rposition(|w| w == b"PK\x05\x06").map(|i| i + from).ok_or(NOT)?;
-    let count = u16_at(eocd + 10).ok_or(NOT)?;
-    let mut at = u32_at(eocd + 16).ok_or(NOT)?;
-    // (name, method, compressed size, local header) of the shared strings and of each worksheet.
-    let mut listed: Vec<(String, usize, usize, usize)> = Vec::new();
-    for _ in 0..count {
+    let mut at = u32_at(b, eocd + 16)?;
+    let mut out = Vec::new();
+    for _ in 0..u16_at(b, eocd + 10)? {
         if b.get(at..at.saturating_add(4)) != Some(b"PK\x01\x02") {
             return Err(NOT.into());
         }
-        let method = u16_at(at + 10).ok_or(NOT)?;
-        let compressed = u32_at(at + 20).ok_or(NOT)?;
-        let (name_len, extra, comment) = (u16_at(at + 28).ok_or(NOT)?, u16_at(at + 30).ok_or(NOT)?, u16_at(at + 32).ok_or(NOT)?);
-        let local = u32_at(at + 42).ok_or(NOT)?;
+        let (name_len, extra, comment) = (u16_at(b, at + 28)?, u16_at(b, at + 30)?, u16_at(b, at + 32)?);
         let name = String::from_utf8_lossy(b.get(at + 46..at + 46 + name_len).ok_or(NOT)?).into_owned();
+        out.push((name, u16_at(b, at + 10)?, u32_at(b, at + 20)?, u32_at(b, at + 42)?));
         at = at + 46 + name_len + extra + comment;
-        if name == "xl/sharedStrings.xml" || (name.starts_with("xl/worksheets/") && name.ends_with(".xml")) {
-            listed.push((name, method, compressed, local));
-        }
     }
-    let first = listed.iter().map(|e| &e.0).filter(|n| n.starts_with("xl/worksheets/")).min_by_key(|n| (n.len(), n.as_str())).cloned();
+    Ok(out)
+}
+
+/// The parts of a zip `wanted` names, inflated, together no more than `budget` bytes; `over` starts the error where they are.
+fn entries(b: &[u8], budget: u64, over: &str, wanted: impl Fn(&str) -> bool) -> Result<Vec<(String, Vec<u8>)>, String> {
     let mut left = budget;
     let mut out = Vec::new();
-    for (name, method, compressed, local) in listed {
-        if name != "xl/sharedStrings.xml" && Some(&name) != first.as_ref() {
+    for (name, method, compressed, local) in listed(b)? {
+        if !wanted(&name) {
             continue;
         }
         if b.get(local..local.saturating_add(4)) != Some(b"PK\x03\x04") {
             return Err(NOT.into());
         }
-        let start = local + 30 + u16_at(local + 26).ok_or(NOT)? + u16_at(local + 28).ok_or(NOT)?;
+        let start = local + 30 + u16_at(b, local + 26)? + u16_at(b, local + 28)?;
         let data = b.get(start..start.saturating_add(compressed)).ok_or(NOT)?;
         let mut body = Vec::new();
         match method {
@@ -249,7 +260,7 @@ fn zip_entries(b: &[u8], budget: u64) -> Result<Vec<(String, Vec<u8>)>, String> 
         }
         let size = body.len() as u64;
         if size > left {
-            return Err(format!("its first sheet and its shared strings come to more than the {} MB a workbook is read to", budget >> 20));
+            return Err(format!("{over} more than the {} MB a workbook is read to", budget >> 20));
         }
         left -= size;
         out.push((name, body));
