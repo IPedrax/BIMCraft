@@ -12,13 +12,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use bimcraft_i18n::msg;
 use serde::{Deserialize, Serialize, de};
+use serde_json::json;
 
 use crate::geom::P2;
 use crate::ids::Guid;
 use crate::language::Language;
 use crate::lines::DetailLine;
-use crate::model::{Element, Id, Key, MAX_TEXT, Model};
+use crate::model::{Element, Id, Key, MAX_TEXT, Model, Tag};
 
 /// The most revisions a project lists.
 pub const MAX_REVISIONS: usize = 1000;
@@ -310,6 +312,40 @@ fn old_order(a: &str, b: &str) -> std::cmp::Ordering {
     a.chars().count().cmp(&b.chars().count()).then_with(|| a.cmp(b))
 }
 
+/// The name of the tag type a project's first cloud makes, and of the family that draws it.
+pub const TAG: &str = msg!("Revision Tag");
+
+/// A new Revision Tag: an annotation family like any other, a triangle with the revision's number in it. It holds a parameter for
+/// all else a revision says, so a label of the date is a label placed and a parameter picked.
+pub fn tag_family() -> Result<crate::family::Family, String> {
+    let text = |name: &str, value: &str| json!({"name": name, "kind": "text", "instance": true, "value": value});
+    // Its origin is the triangle's middle; 7/16 inch wide, its number 3/32 inch tall.
+    let (half, foot, top) = (5.55625, -3.175, 6.35);
+    let corners = json!([[-half, foot], [half, foot], [0.0, top]]);
+    let around = json!([[-half, foot], [half, foot], [0.0, top], [-half, foot]]);
+    let mut f: crate::family::Family = serde_json::from_value(json!({
+        "category": "annotation",
+        "parameters": [
+            text("Revision", "1"), text("Revision Date", ""), text("Revision Description", ""), text("Issued To", ""),
+            text("Issued By", ""),
+        ],
+        "types": {"Standard": {}},
+        "text_types": {"Number": {"size": 2.38125}},
+        "symbols": [
+            {"fill": {"rings": [corners], "type": crate::fills::MASKING}},
+            {"line": around},
+            {"text": {
+                "at": [0.0, -0.79375], "height": 2.38125, "value": "", "align": "center", "valign": "middle", "text_type": "Number",
+                "parts": [{"parameter": "Revision", "sample": "1"}],
+            }},
+        ],
+    }))
+    .map_err(|e| e.to_string())?;
+    f.settle_labels();
+    f.check(&|_| true)?;
+    Ok(f)
+}
+
 impl Model {
     /// Revision `g`, and its place in the list from 0.
     pub fn revision(&self, g: Guid) -> Option<(usize, &Revision)> {
@@ -384,6 +420,53 @@ impl Model {
                 _ => self.cloud_arc * crate::graphics::scale_of(self, l.view),
             },
         })
+    }
+
+    /// Revision cloud `id`; none for anything else.
+    pub fn cloud(&self, id: impl Key) -> Option<&DetailLine> {
+        match self.elements.get(id)? {
+            Element::DetailLine(l) if l.cloud.is_some() => Some(l),
+            _ => None,
+        }
+    }
+
+    /// The tags of cloud `id`, where its revision lets them be drawn.
+    pub fn cloud_tags(&self, id: Id) -> Vec<(Id, &Tag)> {
+        if !self.cloud(id).is_some_and(|l| self.cloud_tag_shown(l)) {
+            return Vec::new();
+        }
+        let of = |id: Id| match self.elements.get(id) {
+            Some(Element::Tag(t)) => Some((id, t)),
+            _ => None,
+        };
+        self.lookup().referrers(&self.guid(id)).filter_map(of).collect()
+    }
+
+    /// Whether its revision lets cloud `l`'s tags be drawn.
+    pub fn cloud_tag_shown(&self, l: &DetailLine) -> bool {
+        let of = l.revision.as_ref().and_then(RevisionRef::guid).and_then(|g| self.revision(g));
+        of.is_none_or(|(_, r)| r.show != Show::None)
+    }
+
+    /// The tag type a new cloud's tag takes, none when new clouds get none: the default of clouds; in a project with no tag type
+    /// for them, [`TAG`], made now, drawn by the family of that name ([`tag_family`]).
+    pub(crate) fn cloud_tag_type(&mut self) -> Option<String> {
+        if self.tag_types.values().any(|t| t.of == CLOUD) {
+            return self.tag_defaults.get(CLOUD).cloned();
+        }
+        let word = self.language.word(TAG);
+        let free = |k: usize| if k == 1 { word.to_string() } else { format!("{word} {k}") };
+        let name = (1..).map(free).find(|n| !self.tag_types.contains_key(n))?;
+        if !self.families.get(&name).is_some_and(crate::family::Family::is_annotation) {
+            if self.families.contains_key(&name) {
+                return None;
+            }
+            self.families.insert(name.clone(), tag_family().ok()?);
+        }
+        let family = serde_json::from_value(serde_json::json!({"family": name})).ok()?;
+        self.tag_types.insert(name.clone(), crate::tag_types::TagType { family: Some(family), ..crate::tag_types::TagType::new(CLOUD) });
+        self.tag_defaults.insert(CLOUD.into(), name.clone());
+        Some(name)
     }
 
     /// Whether its revision lets cloud `l` be drawn.
@@ -637,6 +720,15 @@ impl Model {
 /// What a command left of the clouds' revisions put right, from `before`: text made the revision it means; a cloud copied
 /// from an issued one, which holds its clouds as issued, on the open revision or none; sheets gone out of the records.
 pub(crate) fn settle(s: &mut crate::engine::Session, before: &Model) {
+    let m = &s.model;
+    // A cloud made a plain line again has nothing to tag.
+    let was = |t: &Tag| matches!(m.elements.get(t.host), Some(Element::DetailLine(l)) if l.cloud.is_none());
+    if !before.rare(CLOUD).is_empty() {
+        let gone: Vec<Id> = m.elements.iter().filter(|(_, e)| matches!(e, Element::Tag(t) if was(t))).map(|(id, _)| *id).collect();
+        for id in gone {
+            s.model_mut().elements.remove(id);
+        }
+    }
     let m = &s.model;
     if m.revisions.is_empty() && m.rare(CLOUD).is_empty() && m.detail_groups.is_empty() && m.model_groups.is_empty() {
         return;

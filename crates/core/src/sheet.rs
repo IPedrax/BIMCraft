@@ -2023,6 +2023,7 @@ pub(crate) fn draw_traced(m: &Model, id: impl Key) -> Option<(Drawing, Vec<(usiz
         {
             d.own(Some(nid));
             render::detail_line(&mut d, m, l);
+            render::cloud_tags(&mut d, m, nid, |_| true);
         }
     }
     d.own(None);

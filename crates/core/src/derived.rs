@@ -837,7 +837,7 @@ type KeptSpots = (
     u64,
     crate::shared::Identity<crate::model::Types>,
     crate::shared::Identity<BTreeMap<String, crate::family::Family>>,
-    HashMap<SpotKey, (crate::tag_types::TagType, Option<crate::text::TextType>, Arc<(String, crate::geom::P2)>)>,
+    HashMap<SpotKey, (crate::tag_types::TagType, Option<crate::text::TextType>, Arc<crate::tag_types::Said>)>,
 );
 type KeptLevelTags = (u64, u64, HashMap<Guid, Arc<BTreeSet<Id>>>);
 
@@ -1064,8 +1064,8 @@ impl Derived {
         m: &crate::model::Model,
         t: &crate::model::Tag,
         ty: &crate::tag_types::TagType,
-        make: impl FnOnce() -> (String, crate::geom::P2),
-    ) -> Arc<(String, crate::geom::P2)> {
+        make: impl FnOnce() -> crate::tag_types::Said,
+    ) -> Arc<crate::tag_types::Said> {
         let Some(name) = &t.type_name else { return Arc::new(make()) };
         let (token, version) = m.elements.state();
         let current =
