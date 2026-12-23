@@ -334,6 +334,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// with it). A file of 21 needs no step: its rails are all rectangles and circles.
 /// 22 also: a railing type's post or baluster may be shaped by a family of the new category `baluster` (`PostPart.family`,
 /// `start_family`, `end_family`: `{family, type}`). An earlier build of 22 leaves both out; a file of 21 holds neither, and needs no step.
+/// 22 also: a railing's balusters may be so many on each tread (`PostPart.per_tread`). A build that reads 22 without it spaces
+/// them, and leaves it out when it saves.
 /// 22 also: a family's form may be made by its code (`Form::code`, Model by Code: `family::code`), its shapes worked out
 /// from the family's parameters whenever it is built. A build that reads up to 21 refuses a file of 22 as newer, and an earlier
 /// build of 22 would leave the code out and refuse the form, which then has nothing to make it of; a file of 21 holds none,
@@ -5741,6 +5743,10 @@ pub struct PostPart {
     pub shift: f64,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub single: bool,
+    /// On a stair, this many balusters on each tread, evenly along the flight, the first one's face over the riser's (0:
+    /// off); off the flights, at most `spacing` apart.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub per_tread: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bottom: Option<String>,
     #[serde(default, skip_serializing_if = "is_zero")]

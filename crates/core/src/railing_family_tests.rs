@@ -374,3 +374,68 @@ fn railing_family_shots() {
         run(&mut s, "undo", json!({}));
     }
 }
+
+/// A plain railing of 20 mm balusters, `per` on each tread, on a straight stair; its line's parts.
+fn per_tread(per: u32, posts: Value, extra: Value) -> (Session, Vec<f64>) {
+    let mut s = Session::new();
+    let mut all = posts.as_array().unwrap().clone();
+    all.push(json!({"name": "B", "kind": "baluster", "width": 20, "spacing": 120, "per_tread": per, "top": "Top"}));
+    let rails = json!([{"name": "Top", "width": 60, "depth": 40, "height": 900}]);
+    run(&mut s, "type", json!({"category": "railing", "name": "P", "rails": rails, "posts": all}));
+    let mut p = json!({"start": [0, 0], "end": [4000, 0], "width": 1000});
+    p.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+    let st = run(&mut s, "stair", p)["id"].clone();
+    let (id, _) = railing(&mut s, json!({"host": st, "side": "left", "type": "P"}));
+    let at = parts(&s, id)
+        .into_iter()
+        .filter(|p| p.at.kind == RailingPartKind::Baluster)
+        .filter_map(|p| if let Piece::Prism(ring, ..) = p.piece { Some(crate::geom::centroid(&ring).0) } else { None })
+        .collect();
+    (s, at)
+}
+
+/// The first run of the only stair: its foot, its going and how many treads it has.
+fn flight(s: &Session) -> (f64, f64, usize) {
+    let st = s.model.elements.values().find_map(|e| if let Element::Stair(st) = e { Some(st) } else { None }).unwrap();
+    let l = crate::stairs::stair(&s.model, st);
+    (l.runs[0].start.0, l.runs[0].going(), l.runs[0].risers as usize - 1)
+}
+
+#[test]
+fn so_many_balusters_stand_on_each_tread_evenly_along_the_flight() {
+    for per in [1, 2, 3] {
+        let (s, at) = per_tread(per, json!([]), json!({}));
+        let (foot, going, treads) = flight(&s);
+        let on: Vec<f64> = at.iter().copied().filter(|x| *x > foot && *x < foot + going * treads as f64).collect();
+        assert_eq!(on.len(), treads * per as usize, "{per}: {on:?}");
+        // The first one's face over the riser's face, and the same gap all the way up.
+        assert!((on[0] - 10.0 - foot).abs() < 0.1, "{per}: {}", on[0]);
+        for w in on.windows(2) {
+            assert!((w[1] - w[0] - going / f64::from(per)).abs() < 0.1, "{per}: {w:?}");
+        }
+    }
+}
+
+#[test]
+fn a_post_takes_the_place_of_the_balusters_it_would_touch() {
+    let (s, at) = per_tread(3, json!([{"name": "Newel", "kind": "post", "width": 90, "spacing": 0}]), json!({}));
+    let (foot, going, treads) = flight(&s);
+    let clear = at.iter().all(|x| (x - foot).abs() >= 55.0 - 1e-6);
+    assert!(clear, "{at:?}");
+    assert!(at.len() < treads * 3 && at.len() >= treads * 3 - 2, "{} on {treads} treads", at.len());
+    assert!(at.windows(2).all(|w| w[1] - w[0] < going), "{at:?}");
+}
+
+#[test]
+fn a_set_number_on_each_tread_is_refused_where_it_means_nothing() {
+    let mut s = Session::new();
+    let rails = json!([{"name": "Top", "width": 60, "depth": 40, "height": 900}]);
+    for (post, says) in [
+        (json!({"name": "N", "kind": "post", "width": 90, "spacing": 0, "per_tread": 2}), "steps"),
+        (json!({"name": "B", "kind": "baluster", "width": 20, "spacing": 120, "single": true, "per_tread": 2}), "single"),
+        (json!({"name": "B", "kind": "baluster", "width": 20, "spacing": 120, "per_tread": 4_000_000_000_u32}), "at most"),
+    ] {
+        let e = fails(&mut s, "type", json!({"category": "railing", "name": "P", "rails": rails, "posts": [post]}));
+        assert!(e.contains(says), "{e}");
+    }
+}

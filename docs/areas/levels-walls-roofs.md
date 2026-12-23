@@ -605,7 +605,9 @@ neither end leaves a gap; what is over is inside the rail. Each height is built 
 `MAX_HEIGHTS` in one railing. What doesn't fit is said (`railings::fit`, `warnings` in the replies of `railing` and of the
 element): a height the family can't be built at (that one is drawn plain), a family without a `Height` that ends over or
 under, or a top that may come out through a sloped rail (a true cut there is still to do). IFC has each as a face set of its
-own shape. A rail runs on, level, `extend_start` and `extend_end` past the
+own shape. Balusters may instead stand so many on each tread (`PostPart.per_tread`, `railings::on_treads`): spread evenly along
+the flight, the first one's face over the riser's, each tread the same; on landings and off the stair they keep their
+spacing. A rail runs on, level, `extend_start` and `extend_end` past the
 railing's ends (`path::extended`). A profiled rail (`railings::profiled`, `profile_section`) is its profile's outlines swept:
 the profile's x across, to the left of the railing's line, its y up, and its origin at the rail's `height` on the rail's line
 (plus its `offset`), as Revit sweeps a rail's profile (its stock profiles hang from their origin, so their top is the

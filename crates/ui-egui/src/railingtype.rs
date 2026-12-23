@@ -452,6 +452,12 @@ impl RailingEditor {
                     if post || !q.single {
                         row(ui, label, |ui| length(ui, &mut q.spacing, units));
                     }
+                    if !post && !q.single {
+                        row(ui, msg!("On each tread"), |ui| {
+                            let about = t("So many balusters on every tread, evenly along the flight. 0 to space them there as elsewhere.");
+                            ui.add(DragValue::new(&mut q.per_tread).range(0..=bimcraft_core::railings::MAX_PER_TREAD)).on_hover_text(about);
+                        });
+                    }
                     if post {
                         let mut ends = !q.skip_ends;
                         row(ui, msg!("At the start and end"), |ui| {
