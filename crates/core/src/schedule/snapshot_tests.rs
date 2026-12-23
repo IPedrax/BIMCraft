@@ -49,6 +49,7 @@ fn what_changed_since_an_issue_is_told_by_element() {
     assert_eq!(counts(&out), [1, 1, 1, 1], "{out}");
     let c = &out["changed"][0];
     assert_eq!((&c["field"], &c["was"], &c["now"]), (&json!("Mark"), &json!("D-1"), &json!("Z-9")));
+    assert_eq!(c["row"], json!("D-1"), "called what it was");
     assert_eq!((&out["added"][0]["row"], &out["removed"][0]["row"]), (&json!("D-4"), &json!("D-2")));
 
     // One issue against another.

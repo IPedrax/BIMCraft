@@ -480,11 +480,20 @@ fn told(found: &Comparison, old: &Kept, new: &Kept, mut out: Value) -> Value {
                 "added"
             }
             Stand::Changed(cells) => {
+                // It is called what it was, so that what it is called now doesn't hide which one it is.
+                let mut before = new.rows.get(r).map(|(_, c)| c.clone()).unwrap_or_default();
+                for (i, was) in cells {
+                    if let Some(c) = before.get_mut(*i) {
+                        *c = was.clone();
+                    }
+                }
+                let name = row_name(&before);
                 for (i, was) in cells {
                     if changed.len() < MAX_LISTED
                         && let Some(column) = new.columns.get(*i)
                     {
                         let mut line = row(new, r);
+                        line["row"] = json!(name);
                         line["field"] = json!(column.field);
                         line["kind"] = json!(column.kind);
                         line["was"] = was.clone();

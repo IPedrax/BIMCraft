@@ -486,18 +486,14 @@ fn schedreview_shots() {
     }
 }
 
-/// What a mark over the schedule says: the tip of the cell at `row` and `column` of the grid.
-fn marked(h: &mut Harness<BimApp>, name: &str) -> (usize, usize) {
-    let Sheet::Schedule(..) = h.state().sheet else { panic!("{name}: no schedule on screen") };
-    let (_, sc) = h.state().shown_schedule().unwrap();
-    let id = bimcraft_core::schedule::named(&h.state().session.model, &sc.name);
+/// How many cells of the schedule on screen fail a check, and how many of its rows changed.
+fn marked(h: &Harness<BimApp>) -> (usize, usize) {
+    use bimcraft_core::schedule::{check, snapshot, table_kept};
+    let (id, sc) = h.state().shown_schedule().unwrap();
     let m = &h.state().session.model;
-    let t = bimcraft_core::schedule::table_kept(m, id, &sc).unwrap();
-    let fails = bimcraft_core::schedule::check::problems(m, id, &sc, &t).unwrap().len();
-    let changed = bimcraft_core::schedule::snapshot::since(m, id, &sc, &t).map_or(0, |c| {
-        c.rows.iter().filter(|r| **r != bimcraft_core::schedule::snapshot::Stand::Same).count()
-    });
-    (fails, changed)
+    let t = table_kept(m, id, &sc).unwrap();
+    let changed = |c: snapshot::Comparison| c.rows.iter().filter(|r| **r != snapshot::Stand::Same).count();
+    (check::problems(m, id, &sc, &t).unwrap().len(), snapshot::since(m, id, &sc, &t).map_or(0, changed))
 }
 
 #[test]
@@ -516,7 +512,7 @@ fn checks_are_written_in_a_window_and_the_next_problem_is_gone_to() {
     h.run();
     let sc = on_screen(&h);
     assert_eq!((sc.checks.len(), sc.checks[0].field.as_str()), (1, "Mark"), "{}", h.state().status.text);
-    assert_eq!(marked(&mut h, "checks").0, 1);
+    assert_eq!(marked(&h).0, 1);
     h.get_by_label("Problems: 1").click();
     h.run();
     assert_eq!(h.state().selection, [third], "the row that fails is picked");
@@ -531,7 +527,7 @@ fn a_range_is_typed_in_the_projects_units_and_kept_when_not_typed_over() {
     let mut h = doors();
     let checks = json!([{"field": "Width", "rule": "range", "min": 800.25, "max": 1000.0}]);
     h.state_mut().session.execute("schedule_check", &json!({"schedule": "Doors", "checks": checks})).unwrap();
-    h.state_mut().session.execute("units", &json!({"units": "m"})).unwrap();
+    h.state_mut().session.execute("units", &json!({"length": "m"})).unwrap();
     h.run();
     h.get_by_label("Check").click();
     h.run();
@@ -567,12 +563,9 @@ fn a_snapshot_is_taken_and_what_changed_since_is_marked_and_listed() {
 
     let third = ids(&h, "door")[2];
     h.state_mut().session.execute("modify", &json!({"id": third, "mark": "D-33"})).unwrap();
-    h.state_mut()
-        .session
-        .execute("schedule_compare", &json!({"schedule": "Doors", "snapshot": "Tender", "mark": "screen"}))
-        .unwrap();
+    h.state_mut().session.execute("schedule_compare", &json!({"schedule": "Doors", "snapshot": "Tender", "mark": "screen"})).unwrap();
     h.run();
-    assert_eq!(marked(&mut h, "compare").1, 1);
+    assert_eq!(marked(&h).1, 1);
     h.get_by_label("Changed since Tender: 1").click();
     h.run();
     assert_eq!(h.state().schedule_dialogs.changes.as_ref().unwrap().report["counts"]["changed"], json!(1));

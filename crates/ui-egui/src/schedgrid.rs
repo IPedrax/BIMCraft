@@ -614,8 +614,17 @@ impl BimApp {
                     let open = sc.takeoff.is_none();
                     let fields = if open { schedule::fields_of(&sc) } else { Vec::new() };
                     let of: Vec<usize> = (0..fields.len()).filter(|i| view.hidden || fields.get(*i).is_some_and(|f| !f.hidden)).collect();
-                    let shown =
-                        Shown { m: &model, sc: &sc, table: &table, fields: &fields, of: &of, rows: &rows, selected: &selected, open, marks: &marks };
+                    let shown = Shown {
+                        m: &model,
+                        sc: &sc,
+                        table: &table,
+                        fields: &fields,
+                        of: &of,
+                        rows: &rows,
+                        selected: &selected,
+                        open,
+                        marks: &marks,
+                    };
                     let reads = Reads { m: &model, sc: &sc, show_units: self.show_units, cased: view.dressed };
                     let below = 22.0;
                     let size = vec2(ui.available_width(), (ui.available_height() - below).max(60.0));
@@ -881,7 +890,7 @@ impl BimApp {
                     painter.rect_filled(area, 0.0, ui.visuals().selection.bg_fill.gamma_multiply(0.35));
                 }
                 let mark = shown.rows.get(r).and_then(|r| shown.marks.cell(*r, c));
-                if let Some(mark) = mark {
+                if let Some(mark) = &mark {
                     painter.rect_filled(area, 0.0, mark.tint());
                     if mark.fails() {
                         let at = pos2(area.right(), area.top());

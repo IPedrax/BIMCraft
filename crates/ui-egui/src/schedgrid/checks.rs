@@ -376,7 +376,7 @@ impl BimApp {
             ui.close();
             let dialog = rfd::AsyncFileDialog::new().add_filter("BIMCraft", &["bimc", "bimcraft", "bimb"]);
             let (ctx, schedule) = (ui.ctx().clone(), schedule.clone());
-            self.ask_file(&ctx, dialog, false, move |app, path| app.compare_with_file(path, &schedule));
+            self.ask_file(&ctx, dialog, false, move |app, path| app.compare_with_file(&path, &schedule));
         }
     }
 
@@ -454,11 +454,8 @@ impl BimApp {
         if ok {
             let m = Arc::clone(&self.session.model);
             let kind = |name: &str| d.fields.iter().find(|(n, _)| n == name).map_or(Kind::Text, |(_, k)| *k);
-            let read: Result<Vec<Check>, String> = d
-                .lines
-                .iter()
-                .map(|x| x.read(&m, kind(&x.check.field)).map_err(|e| format!("{}: {e}", t(&x.check.field))))
-                .collect();
+            let read: Result<Vec<Check>, String> =
+                d.lines.iter().map(|x| x.read(&m, kind(&x.check.field)).map_err(|e| format!("{}: {e}", t(&x.check.field)))).collect();
             let done = read
                 .and_then(|checks| self.exec("schedule_check", &json!({"schedule": d.schedule, "checks": checks, "on_sheet": d.on_sheet})));
             match done {
@@ -549,7 +546,7 @@ impl BimApp {
                         for line in lines.get(range).into_iter().flatten() {
                             match line {
                                 Line::Title(text) => {
-                                    ui.add_sized(vec2(ui.available_width(), LINE), Label::new(RichText::new(text).strong()).truncate().halign(Align::Min));
+                                    ui.horizontal(|ui| ui.add(Label::new(RichText::new(text).strong()).truncate()));
                                 }
                                 Line::Row(v) => {
                                     if self.change_line(ui, v) {
@@ -624,27 +621,31 @@ fn check_line(ui: &mut Ui, i: usize, line: &mut Written, fields: &[(String, Kind
                 ui.add_enabled_ui(can, |ui| ui.selectable_value(&mut line.check.rule, rule, t(rule_name(rule))));
             }
         });
-        let width = 220.0;
-        match line.check.rule {
-            Rule::Range => {
-                let end = (width - 24.0) / 2.0;
-                let r = ui.add(TextEdit::singleline(&mut line.min).desired_width(end - 8.0).hint_text(t(msg!("From"))));
-                named(r, msg!("From, check {}"), &line.min);
-                let r = ui.add(TextEdit::singleline(&mut line.max).desired_width(end - 8.0).hint_text(t(msg!("Up to"))));
-                named(r, msg!("Up to, check {}"), &line.max);
+        // One width whatever the rule asks, so the messages line up.
+        let size = vec2(236.0, ui.spacing().interact_size.y);
+        ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| {
+            ui.set_min_width(size.x);
+            let gap = ui.spacing().item_spacing.x;
+            match line.check.rule {
+                Rule::Range => {
+                    let end = (size.x - gap) / 2.0;
+                    let r = ui.add_sized(vec2(end, size.y), TextEdit::singleline(&mut line.min).hint_text(t(msg!("From"))));
+                    named(r, msg!("From, check {}"), &line.min);
+                    let r = ui.add_sized(vec2(end, size.y), TextEdit::singleline(&mut line.max).hint_text(t(msg!("Up to"))));
+                    named(r, msg!("Up to, check {}"), &line.max);
+                }
+                Rule::OneOf => {
+                    let hint = t(msg!("Values; with; semicolons"));
+                    let r = ui.add_sized(size, TextEdit::singleline(&mut line.text).hint_text(hint));
+                    named(r, msg!("Values, check {}"), &line.text);
+                }
+                Rule::Formula => {
+                    let r = ui.add_sized(size, TextEdit::singleline(&mut line.text).hint_text("Width >= 800"));
+                    named(r, msg!("Formula, check {}"), &line.text);
+                }
+                Rule::Required | Rule::Unique => {}
             }
-            Rule::OneOf => {
-                let r = ui.add(TextEdit::singleline(&mut line.text).desired_width(width - 8.0).hint_text(t(msg!("Values; with; semicolons"))));
-                named(r, msg!("Values, check {}"), &line.text);
-            }
-            Rule::Formula => {
-                let r = ui.add(TextEdit::singleline(&mut line.text).desired_width(width - 8.0).hint_text("Width >= 800"));
-                named(r, msg!("Formula, check {}"), &line.text);
-            }
-            Rule::Required | Rule::Unique => {
-                ui.add_space(width + 8.0);
-            }
-        }
+        });
         let mut message = line.check.message.clone().unwrap_or_default();
         let r = ui.add(TextEdit::singleline(&mut message).desired_width(180.0).hint_text(t(msg!("Message (optional)"))));
         named(r, msg!("Message, check {}"), &message);
