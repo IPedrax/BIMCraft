@@ -60,10 +60,18 @@ IFC2x3 is written as before. `ifc::exact::faceted` runs an export with face sets
 
 The import reads these solids back (an extrusion's arcs as arcs) and cuts a difference's second operand from its first
 (`import/shapes.rs`, `cut`) where both are closed solids within what `csg` cuts; else it keeps the first, as it does for a
-clipping. It knows a copy of a type (or its mirror image) by its triangles to the bit, as before, and failing that by
-their moments: the same materials and, form by form, volume, surface area, centre, second moments and box within
-0.01 mm, among the types of the same name only. A copy whose faces it cut into other triangles, or in another order (a
-mirrored copy's), is so one type.
+clipping. It knows a copy of a type (or its mirror image) by its triangles to the bit, as before, and failing that, among
+the types of the same name only, by two checks together (`import.rs`, `like_type`):
+
+- their moments: the same materials and, form by form, volume, surface area, centre, second moments and box within
+  0.01 mm. These can't tell every two shapes apart (a solid with four-fold symmetry from its mirror image, holes on a
+  square's corners from as many on its axes), so
+- every corner, edge middle and triangle centre of each form lies within 0.01 mm of the other's surface, both ways.
+
+A copy whose faces it cut into other triangles, or in another order (a mirrored copy's), is so one type. Where both the
+copy and its mirror image fit (a type that is its own mirror image), the way whose triangles are the type's to 0.01 mm is
+kept, else the copy as it is: a mirrored copy cut into the mirror image of the type's triangles comes back mirrored. A copy
+cut into triangles too far off the type's surface (a curved face cut otherwise) stays a type of its own, as before.
 
 ## Terrain
 

@@ -2618,6 +2618,144 @@ fn close(a: &[Moments], b: &[Moments]) -> bool {
         })
 }
 
+/// Triangles in the cells of a grid over their box, each in every cell its own box, grown by [`LIKE`], meets: a point's
+/// cell holds every triangle within [`LIKE`] of it.
+struct Cells<'a> {
+    tris: &'a [[P3; 3]],
+    lo: P3,
+    size: P3,
+    n: [usize; 3],
+    cells: Vec<Vec<u32>>,
+}
+
+impl<'a> Cells<'a> {
+    fn new(tris: &'a [[P3; 3]]) -> Self {
+        let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+        for p in tris.iter().flatten() {
+            for k in 0..3 {
+                (lo[k], hi[k]) = (lo[k].min(p[k] - LIKE), hi[k].max(p[k] + LIKE));
+            }
+        }
+        // About as many cells along the box's longest side as the cube root of the triangles, at most 24.
+        let longest = (0..3).map(|k| hi[k] - lo[k]).fold(0.0, f64::max);
+        let per = (tris.len() as f64).cbrt().ceil().clamp(1.0, 24.0);
+        let n: [usize; 3] = std::array::from_fn(|k| ((hi[k] - lo[k]) / longest * per).ceil().clamp(1.0, 24.0) as usize);
+        let size: P3 = std::array::from_fn(|k| (hi[k] - lo[k]) / n[k] as f64);
+        let mut grid = Cells { tris, lo, size, n, cells: vec![Vec::new(); n[0] * n[1] * n[2]] };
+        for (i, t) in tris.iter().enumerate() {
+            let span: [(usize, usize); 3] = std::array::from_fn(|k| {
+                let (a, b) = t.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p[k]), b.max(p[k])));
+                (grid.at(k, a - LIKE), grid.at(k, b + LIKE))
+            });
+            for x in span[0].0..=span[0].1 {
+                for y in span[1].0..=span[1].1 {
+                    for z in span[2].0..=span[2].1 {
+                        grid.cells[(x * n[1] + y) * n[2] + z].push(i as u32);
+                    }
+                }
+            }
+        }
+        grid
+    }
+
+    /// The cell along axis `k` that `v` falls in, the nearest one where it falls outside.
+    fn at(&self, k: usize, v: f64) -> usize {
+        (((v - self.lo[k]) / self.size[k]).floor().max(0.0) as usize).min(self.n[k] - 1)
+    }
+
+    /// The triangles that may lie within [`LIKE`] of `p`: none where it is outside the grid.
+    fn by(&self, p: P3) -> impl Iterator<Item = &'a [P3; 3]> + '_ {
+        let inside = (0..3).all(|k| p[k] >= self.lo[k] && p[k] <= self.lo[k] + self.size[k] * self.n[k] as f64);
+        let cell = inside.then(|| (self.at(0, p[0]) * self.n[1] + self.at(1, p[1])) * self.n[2] + self.at(2, p[2]));
+        cell.into_iter().flat_map(|c| self.cells[c].iter()).map(|&i| &self.tris[i as usize])
+    }
+}
+
+/// The square of how far `p` is from triangle `t`: from the nearest point of it, inside, on an edge or a corner.
+fn far2(p: P3, t: &[P3; 3]) -> f64 {
+    let [a, b, c] = *t;
+    let d2 = |q: P3| dot(sub(p, q), sub(p, q));
+    let (ab, ac) = (sub(b, a), sub(c, a));
+    let (n, area) = (cross(ab, ac), dot(cross(ab, ac), cross(ab, ac)));
+    let edge = |q: P3, r: P3| {
+        let e = sub(r, q);
+        let s = if dot(e, e) > 0.0 { (dot(sub(p, q), e) / dot(e, e)).clamp(0.0, 1.0) } else { 0.0 };
+        d2(add(q, mul(e, s)))
+    };
+    let edges = || edge(a, b).min(edge(b, c)).min(edge(c, a));
+    if area <= 1e-24 {
+        return edges();
+    }
+    // Inside when `p` stands on the inner side of each edge, seen along the normal: then its height over the plane.
+    let inner = |q: P3, r: P3| dot(cross(sub(r, q), sub(p, q)), n) >= 0.0;
+    if inner(a, b) && inner(b, c) && inner(c, a) {
+        let h = dot(sub(p, a), n);
+        return h * h / area;
+    }
+    edges()
+}
+
+/// Whether every point `a` is sampled at (each triangle's corners, the middles of its edges and its centre) lies within
+/// [`LIKE`] of `b`'s triangles. Both ways round, it tells apart two solids whose moments agree, such as a solid and its
+/// mirror image where its hand doesn't show in them, or holes in other places.
+fn lies_on(a: &[[P3; 3]], b: &Cells) -> bool {
+    let tol = LIKE * LIKE;
+    let mid = |p: P3, q: P3| mul(add(p, q), 0.5);
+    a.iter().all(|t| {
+        let centre = mul(add(t[0], add(t[1], t[2])), 1.0 / 3.0);
+        [t[0], t[1], t[2], mid(t[0], t[1]), mid(t[1], t[2]), mid(t[2], t[0]), centre]
+            .into_iter()
+            .all(|p| b.by(p).any(|u| far2(p, u) <= tol))
+    })
+}
+
+/// Whether each triangle of `a` has one of `b`'s on the same corners, each within [`LIKE`]: copies cut into triangles the
+/// same way (as a symmetric solid and its mirror image, often, are not, their triangles crossing its faces the other way).
+fn same_triangles(a: &[[P3; 3]], b: &Cells) -> bool {
+    let tol = LIKE * LIKE;
+    let near = |p: P3, q: P3| dot(sub(p, q), sub(p, q)) <= tol;
+    a.len() == b.tris.len()
+        && a.iter().all(|t| {
+            let centre = mul(add(t[0], add(t[1], t[2])), 1.0 / 3.0);
+            b.by(centre).any(|u| (0..3).any(|r| (0..3).all(|i| near(t[i], u[(i + r) % 3]))))
+        })
+}
+
+/// Which way a copy of forms `copy` (of moments `sig`; `flipped`, its mirror image, of moments `flipped_sig`) is the type of
+/// forms `theirs` (of moments `their_sig`) where their triangles are not the same to the bit: `Some(false)` as it is,
+/// `Some(true)` mirrored, `None` neither. Their moments must agree ([`close`]) and every form's surface lie on the type's,
+/// and the type's on it ([`lies_on`]). Where both ways do (a solid that is its own mirror image), the way whose triangles
+/// are the type's ([`same_triangles`]) is kept, so a mirrored copy written as the type's mirror image comes back mirrored;
+/// failing that, as it is.
+fn like_type(
+    copy: &[Form],
+    sig: Option<&[Moments]>,
+    flipped: &[Form],
+    flipped_sig: Option<&[Moments]>,
+    theirs: &[Form],
+    their_sig: &[Moments],
+) -> Option<bool> {
+    let agree = |s: Option<&[Moments]>| s.is_some_and(|s| close(s, their_sig));
+    let (plain, mirror) = (agree(sig), agree(flipped_sig));
+    if !plain && !mirror {
+        return None;
+    }
+    let grids: Vec<Cells> = theirs.iter().map(|f| Cells::new(&f.mesh)).collect();
+    let fits = |forms: &[Form]| {
+        forms.len() == theirs.len()
+            && forms.iter().zip(theirs).zip(&grids).all(|((f, t), g)| lies_on(&f.mesh, g) && lies_on(&t.mesh, &Cells::new(&f.mesh)))
+    };
+    match (plain && fits(copy), mirror && fits(flipped)) {
+        (true, true) => {
+            let cut = |forms: &[Form]| forms.iter().zip(&grids).all(|(f, g)| same_triangles(&f.mesh, g));
+            Some(!cut(copy) && cut(flipped))
+        }
+        (true, false) => Some(false),
+        (false, true) => Some(true),
+        (false, false) => None,
+    }
+}
+
 /// A flat face's triangles, turned as it is: ears cut in its plane; past `MAX_PROFILE` corners,
 /// a fan.
 fn triangles(face: &[P3]) -> Vec<[P3; 3]> {
@@ -4240,7 +4378,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         let (ident, flipped_ident) = if in_map { (identity(&forms), identity(&flipped)) } else { (forms.clone(), flipped.clone()) };
         let (key, flipped_key) = (shape_key(&ident), shape_key(&flipped_ident));
         // Failing that, a copy whose triangles differ (cut otherwise from the same faces, or in another order, as a reader
-        // cuts a curved solid's, or a mirrored copy's) is the type whose shape it is to a hundredth of a millimetre.
+        // cuts a curved solid's, or a mirrored copy's) is the type whose shape it is to a hundredth of a millimetre: its
+        // moments agree and each surface lies on the other's ([`like_type`]).
         let sig = moments(&forms);
         let flipped_sig = if forms.iter().any(|f| !f.sketch.is_empty()) { None } else { sig.as_ref().and(moments(&flipped)) };
         let mut chosen = None;
@@ -4263,10 +4402,9 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 })
                 .or_else(|| {
                     candidates.clone().find_map(|&i| {
-                        let (t, .., theirs) = fam.types.get(i)?;
+                        let (t, their_forms, .., theirs) = fam.types.get(i)?;
                         let theirs = theirs.as_deref()?;
-                        let like = |sig: &Option<Vec<Moments>>| sig.as_deref().is_some_and(|s| close(s, theirs));
-                        like(&sig).then(|| (t.clone(), false)).or_else(|| like(&flipped_sig).then(|| (t.clone(), true)))
+                        like_type(&forms, sig.as_deref(), &flipped, flipped_sig.as_deref(), their_forms, theirs).map(|m| (t.clone(), m))
                     })
                 });
             if let Some(pick) = same {
@@ -6396,6 +6534,87 @@ mod tests {
         let (o, m) = (moments(&form(off)).unwrap(), moments(&form(off_mirror.clone())).unwrap());
         assert!(!close(&o, &m));
         assert!(close(&o, &moments(&mirrored(&form(off_mirror))).unwrap()));
+    }
+
+    /// A cube `side` across centred on `c`, its faces turned out.
+    fn cube(c: P3, side: f64) -> Vec<[P3; 3]> {
+        let h = side / 2.0;
+        let p = |x: f64, y: f64, z: f64| [c[0] + x * h, c[1] + y * h, c[2] + z * h];
+        let quad = |a: P3, b: P3, cc: P3, d: P3| [[a, b, cc], [a, cc, d]];
+        [
+            quad(p(-1., -1., -1.), p(-1., 1., -1.), p(1., 1., -1.), p(1., -1., -1.)),
+            quad(p(-1., -1., 1.), p(1., -1., 1.), p(1., 1., 1.), p(-1., 1., 1.)),
+            quad(p(-1., -1., -1.), p(1., -1., -1.), p(1., -1., 1.), p(-1., -1., 1.)),
+            quad(p(-1., 1., -1.), p(-1., 1., 1.), p(1., 1., 1.), p(1., 1., -1.)),
+            quad(p(-1., -1., -1.), p(-1., -1., 1.), p(-1., 1., 1.), p(-1., 1., -1.)),
+            quad(p(1., -1., -1.), p(1., 1., -1.), p(1., 1., 1.), p(1., -1., 1.)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+
+    /// Cubes `side` across at `at` (z 0), as one form.
+    fn cubes(at: &[[f64; 2]], side: f64) -> Vec<Form> {
+        form(at.iter().flat_map(|c| cube([c[0], c[1], 0.0], side)).collect())
+    }
+
+    /// Which way, if any, `copy` is the type of forms `theirs`, as the import asks where their triangles differ.
+    fn like(copy: &[Form], theirs: &[Form]) -> Option<bool> {
+        let flipped = mirrored(copy);
+        let (sig, flipped_sig, their_sig) = (moments(copy), moments(&flipped), moments(theirs).unwrap());
+        like_type(copy, sig.as_deref(), &flipped, flipped_sig.as_deref(), theirs, &their_sig)
+    }
+
+    #[test]
+    fn a_copy_cut_otherwise_is_its_type_and_a_mirrored_copy_its_type_mirrored() {
+        let a = form(slot(0, false, 0.0, 400.0));
+        let mut other = slot(7, true, 1e-7, 400.0);
+        other.reverse();
+        assert_eq!(like(&form(other), &a), Some(false));
+        // The slot is its own mirror image across its x axis, so both ways fit; its mirror image cut as the mirror image of
+        // its triangles is the type mirrored, and the type cut as it is, as it is.
+        let mirror: Vec<[P3; 3]> =
+            slot(0, false, 0.0, 400.0).iter().map(|t| t.map(|p| [p[0], -p[1] + 0.0, p[2]])).map(|[a, b, c]| [a, c, b]).collect();
+        assert_eq!(like(&form(mirror), &a), Some(true));
+        assert_eq!(like(&a, &a), Some(false));
+        // Half a millimetre longer: neither.
+        assert_eq!(like(&form(slot(0, false, 0.0, 400.5)), &a), None);
+    }
+
+    #[test]
+    fn a_hand_or_holes_their_moments_dont_show_tell_copies_apart() {
+        // A pinwheel of four arms, each hooked anticlockwise (a cube at 300 out and one 150 to its left), and its mirror
+        // image, hooked clockwise: the same volume, area, centre, second moments and box, so the moments take either for
+        // the other; but the mirror image is the type mirrored, never the type as it is.
+        let turn = |c: [f64; 2], k: usize| (0..k).fold(c, |c, _| [-c[1], c[0]]);
+        let arms: Vec<[f64; 2]> = (0..4).flat_map(|k| [turn([300.0, 0.0], k), turn([300.0, 150.0], k)]).collect();
+        let hooked = cubes(&arms, 100.0);
+        let other_hand = cubes(&arms.iter().map(|c| [c[0], -c[1] + 0.0]).collect::<Vec<_>>(), 100.0);
+        assert!(close(&moments(&other_hand).unwrap(), &moments(&hooked).unwrap()));
+        assert_eq!(like(&other_hand, &hooked), Some(true));
+        assert_eq!(like(&hooked, &hooked), Some(false));
+        // Four holes on a square's corners and four on its axes, as far from the centre (each among the same eight corner
+        // blocks): every moment the same, two shapes.
+        let a = 200.0;
+        let r = a * std::f64::consts::SQRT_2;
+        let corners =
+            [[-600.0, -600.0], [-600.0, 600.0], [600.0, -600.0], [600.0, 600.0], [0.0, 600.0], [0.0, -600.0], [600.0, 0.0], [-600.0, 0.0]];
+        let square: Vec<[f64; 2]> = corners.iter().copied().chain([[a, a], [-a, a], [-a, -a], [a, -a]]).collect();
+        let axes: Vec<[f64; 2]> = corners.iter().copied().chain([[r, 0.0], [-r, 0.0], [0.0, r], [0.0, -r]]).collect();
+        let (square, axes) = (cubes(&square, 100.0), cubes(&axes, 100.0));
+        assert!(close(&moments(&axes).unwrap(), &moments(&square).unwrap()));
+        assert_eq!(like(&axes, &square), None);
+        // A bar 100 by 10 along x or along y among four large blocks: their second moments within the tolerance.
+        let blocks = [[-300.0, -300.0], [-300.0, 300.0], [300.0, -300.0], [300.0, 300.0]];
+        let with_bar = |x: f64, y: f64| {
+            let mut tris: Vec<[P3; 3]> = blocks.iter().flat_map(|c| cube([c[0], c[1], 0.0], 100.0)).collect();
+            tris.extend(cube([0.0, 0.0, 0.0], 10.0).into_iter().map(|t| t.map(|p| [p[0] * x, p[1] * y, p[2] * 2.0])));
+            form(tris)
+        };
+        let (along_x, along_y) = (with_bar(10.0, 1.0), with_bar(1.0, 10.0));
+        assert!(close(&moments(&along_y).unwrap(), &moments(&along_x).unwrap()));
+        assert_eq!(like(&along_y, &along_x), None);
     }
 
     #[test]

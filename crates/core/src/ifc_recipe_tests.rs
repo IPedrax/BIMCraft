@@ -33,6 +33,28 @@ fn post() -> Json {
     ])
 }
 
+/// A pinwheel: four arms 100 wide round a square 100 across, each run out 250 and hooked anticlockwise, its hook's end
+/// round, swept up `H`. It turns one way, but its hand shows in none of its volume, area, centre, second moments and box.
+fn pinwheel() -> Json {
+    let arm = [
+        ([50, -50], [300, -50], 0),
+        ([300, -50], [300, 200], 0),
+        ([300, 200], [200, 200], 180),
+        ([200, 200], [200, 50], 0),
+        ([200, 50], [50, 50], 0),
+    ];
+    let turn = |p: [i32; 2], k: usize| (0..k).fold(p, |p, _| [-p[1], p[0]]);
+    let sketch: Vec<Json> = (0..4)
+        .flat_map(|k| {
+            arm.iter().map(move |&(a, b, t)| {
+                let line = json!({"start": turn(a, k), "end": turn(b, k)});
+                if t == 0 { line } else { json!({"start": turn(a, k), "end": turn(b, k), "turn": t}) }
+            })
+        })
+        .collect();
+    json!([{"sketch": sketch, "from": 0, "to": "H", "material": "Metal"}])
+}
+
 /// A session with family `name` of `forms` and one component of it at `at`, mirrored if `mirrored`.
 fn placed(name: &str, forms: Json, mirrored: bool) -> Session {
     let mut s = Session::new();
@@ -282,7 +304,7 @@ fn a_mirrored_copy_is_written_exactly_on_a_reflected_place() {
 
 #[test]
 fn a_mirrored_copy_written_exactly_comes_back_as_its_type_mirrored() {
-    for (name, forms) in [("Post", post()), ("Panel", panel())] {
+    for (name, forms) in [("Post", post()), ("Panel", panel()), ("Pinwheel", pinwheel())] {
         let s = copies(name, forms);
         let text = export_as(&s.model, Origin::Internal, Schema::Ifc4);
         assert_eq!(count(&text, "IFCTRIANGULATEDFACESET"), 0, "{name}");
@@ -301,9 +323,9 @@ fn a_mirrored_copy_written_exactly_comes_back_as_its_type_mirrored() {
             .collect();
         came.sort_by(|a, b| a.0.total_cmp(&b.0));
         let kinds: Vec<(&str, bool)> = came.iter().map(|c| (c.1.as_str(), c.2)).collect();
-        // The panel is its own mirror image across its x axis: its mirrored copy is the type, whichever way.
-        let mirrored = if name == "Panel" { kinds[1].1 } else { true };
-        assert_eq!(kinds, [("A", false), ("A", mirrored), ("B", false)], "{name}");
+        // The panel is its own mirror image across its x axis, yet its mirrored copy, cut into the mirror image of its
+        // triangles, comes back mirrored; the pinwheel's mirror image hooks the other way and must.
+        assert_eq!(kinds, [("A", false), ("A", true), ("B", false)], "{name}");
         let was: Vec<f64> = [0, 1, 2]
             .map(|i| {
                 let c =
