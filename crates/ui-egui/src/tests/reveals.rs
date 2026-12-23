@@ -74,7 +74,7 @@ fn a_run_goes_on_at_the_last_height_and_on_a_wall_that_has_that_groove_at_the_cu
     click(&mut h, first);
     assert_eq!(reveals(&h, front).len(), 1);
     let said = h.state().status.text.clone();
-    assert!(said.starts_with(&format!("Wall {front} can't take the groove there")) && !said.contains("wall_reveal"), "{said}");
+    assert!(said.starts_with("This wall already has this reveal at") && !h.state().status.error, "{said}");
     // Elsewhere on that wall the next is at the cursor, with no Restart.
     click(&mut h, 2000.0);
     let cut = reveals(&h, front);
