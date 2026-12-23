@@ -477,3 +477,23 @@ fn check_tags_lists_what_overlaps_and_a_click_goes_to_it() {
     h.run();
     h.get_by_label("Every tag here can be read.");
 }
+
+/// The Tag panel and Check Tags' window over a plan with something to say, to look at: run with `BIMCRAFT_TAG_TYPE_UI_DUMP` a folder.
+#[test]
+fn check_tags_in_two_looks() {
+    let Ok(folder) = std::env::var("BIMCRAFT_TAG_TYPE_UI_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (name, dark) in [("light", false), ("dark", true)] {
+        let mut h = app(WALL);
+        h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+        h.set_size(vec2(1280., 800.));
+        let (door, other) = (ids(&h, "door")[0], ids(&h, "door")[1]);
+        h.state_mut().run("tag", json!({"ids": [door], "type": null}));
+        h.state_mut().run("tag_type", json!({"name": "Fire", "of": "door", "parts": [{"parameter": "Type Mark"}]}));
+        h.state_mut().run("tag", json!({"ids": [other], "type": "Fire"}));
+        press(&mut h, "Annotate");
+        press_in_panel(&mut h, "Tag", "Check Tags");
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("check-tags-{name}.png"))).unwrap();
+    }
+}
