@@ -545,13 +545,9 @@ impl Mesh {
                     out.0.extend(span.at.clone().zip(tris.iter()).filter(|(_, t)| part_shown(t)).map(|(i, _)| super::plane_number(i)));
                     let at = span.at.start.saturating_sub(from)..span.at.end.saturating_sub(from);
                     for (a, t) in out.1.get_mut(at).unwrap_or_default().iter_mut().zip(tris.iter()) {
-                        *a = if lines {
-                            0
-                        } else if plain {
-                            t.clearness()
-                        } else {
-                            t.clearness().max(look.transparency_of(t.curtain_part(), span.id))
-                        };
+                        // As the processor shades it, a demolished floor layer's own
+                        // transparency included: only that layer is seen through.
+                        *a = if lines { 0 } else { t.alpha(look) };
                     }
                     let [lo, hi] = span.bounds;
                     out.2 = widen(out.2, (lo, hi));

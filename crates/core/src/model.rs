@@ -81,8 +81,10 @@ pub const CEILING_CUT: f64 = 2300.0;
 pub const CEILING_HEIGHT: f64 = 2600.0;
 /// The steepest slope a floor or a roof may have, degrees.
 pub const MAX_SLOPE: f64 = 75.0;
-/// The version of the project file this build writes, and the newest it reads. 22: a viewport may be turned on its
-/// sheet (`angle`, degrees counter-clockwise about its `at`); a build that reads up to 20 would leave `angle` out as a
+/// The version of the project file this build writes, and the newest it reads. 23: shafts carry phase parameters, a legacy
+/// floor-patch compatibility field (`shaft_exclusions`), and a floor may carry phase-versioned composition snapshots
+/// (`compositions`: layers, top offset and framing per phase); a file of 22 has none of these and needs no migration. 22: a
+/// viewport may be turned on its sheet (`angle`, degrees counter-clockwise about its `at`); a build that reads up to 20 would leave `angle` out as a
 /// field it doesn't know and draw the view straight, not say "saved by a newer BIMCraft". Nothing in a file of 21
 /// changes, its viewports all being at 0°. 19: a schedule may be of sheets, the
 /// sheet list (`of: "sheet"`, as the Room or Level Schedule is); nothing in a file of 18 changes, but a build that reads
@@ -459,6 +461,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// (`RunType::drip`, `Run::drip`), and the Irrigation Sprinkler and Irrigation Valve family categories. A build that reads up
 /// to 22 would leave irrigation pipes out, draw a following pipe at its stored offsets, lose drip rates on save, and leave a zone
 /// valve's place in its valve box (`Component::in_box`) out; a file of 22 holds none of them and needs no step.
+/// 23 also: historic shaft exclusions on floor patches (`Floor::shaft_exclusions`) and phase-versioned floor compositions
+/// (`Floor::compositions`). A build that reads up to 22 refuses a file of 23 as newer; a file of 22 holds neither.
 pub const FORMAT: u32 = 23;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -1089,6 +1093,13 @@ pub struct Layer {
     /// type at most. None marked, the thickest.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub framed: bool,
+    /// Marked to be demolished in the phase of the floor composition snapshot holding it: the
+    /// layer stays in that phase's build-up, at its real thickness and level, drawn with the
+    /// demolished override as a demolished element is, and the next phase's composition simply
+    /// no longer carries it. Only meaningful in a floor's instance composition; a type's layers
+    /// are never demolished. Absent in files written before it, which read as not demolished.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub demolished: bool,
 }
 
 /// Where a layer of a type is variable: its index, and how thick the layers above it and below it are, mm.
@@ -1270,6 +1281,26 @@ impl Pattern {
     ];
 }
 
+/// A complete, immutable-in-history snapshot of a floor's compound build-up at a project phase.
+/// The Floor occurrence itself is not replaced when this changes; only its phase-specific build-up is.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FloorComposition {
+    /// The exact project phase name at which this composition becomes effective.
+    pub phase: String,
+    /// Layers from the top down, copied from the applied type and then edited for this phase.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub layers: Vec<Layer>,
+    /// Where this composition's top lies, mm above the floor's level, as the project defines it for
+    /// this phase (a finish laid over an existing slab raises it; demolishing back to concrete lowers
+    /// it). None, the floor's own `offset` — snapshots written before this field keep their top.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub top_offset: Option<f64>,
+    /// A per-instance framing override, matching `Floor::framing` semantics.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub framing: Option<String>,
+}
+
 /// A slab under its top, along `boundary` (counter-clockwise), open through its `openings` (holes
 /// inside it, apart): its top at its level, `offset` mm above it; with a slope arrow, from tail to
 /// head in plan, the top there and rising `slope` degrees toward the head (falling, negative). It's
@@ -1329,6 +1360,13 @@ pub struct Floor {
     /// Placed components whose authored host voids cut this occurrence.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub void_cuts: Vec<Guid>,
+    /// Legacy compatibility for floor patches made by an earlier retrofit prototype; new shaft closures phase the shaft itself.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shaft_exclusions: Vec<Guid>,
+    /// Complete, phase-versioned compound build-ups. Empty on legacy floors, which continue to
+    /// use their FloorType until the first phase-specific composition is explicitly created.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub compositions: Vec<FloorComposition>,
     /// The shape another program drew it in ([`ImportedShape`]: a Revit element's own geometry), drawn in 3D in place of its own
     /// while it is the element it was drawn for; once it is edited, it is drawn from its own geometry again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1337,6 +1375,57 @@ pub struct Floor {
     /// of the hardscape types ([`crate::site::hardscape`]). None, a floor.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hardscape: Option<Hardscape>,
+}
+
+impl Floor {
+    /// The snapshot in force in `phase`: the latest one made at or before it, none before the first.
+    pub fn snapshot_at<'a>(&'a self, phases: &[String], phase: &str) -> Option<&'a FloorComposition> {
+        let at = phases.iter().position(|p| p == phase)?;
+        self.compositions
+            .iter()
+            .filter_map(|c| phases.iter().position(|p| p == &c.phase).map(|i| (i, c)))
+            .filter(|(i, _)| *i <= at)
+            .max_by_key(|(i, _)| *i)
+            .map(|(_, c)| c)
+    }
+
+    /// The build-up effective in `phase`, or the legacy type build-up when no snapshot applies.
+    /// The returned layers are borrowed: resolving a view never mutates the floor or its history.
+    pub fn composition_at<'a>(&'a self, phases: &[String], phase: &str, floor_type: &'a FloorType) -> (&'a [Layer], Option<&'a str>) {
+        match self.snapshot_at(phases, phase) {
+            Some(c) => (&c.layers, c.framing.as_deref().or(self.framing.as_deref()).or(floor_type.framing.as_deref())),
+            None => (&floor_type.layers, self.framing.as_deref().or(floor_type.framing.as_deref())),
+        }
+    }
+
+    /// The build-up an editor starts from in `phase`: the snapshot effective there, else the
+    /// type's layers, else — a type that holds only its thickness, as Generic - 200mm does —
+    /// one structure layer as thick as the type, of no material, as Edit Type shows it.
+    /// Editing from empty would replace that implicit structure and the floor with it.
+    pub fn seeded_layers(&self, phases: &[String], phase: &str, floor_type: &FloorType) -> Vec<Layer> {
+        let layers = self.composition_at(phases, phase, floor_type).0;
+        if layers.is_empty() && self.snapshot_at(phases, phase).is_none() {
+            vec![Layer { function: Function::Structure, material: String::new(), thickness: floor_type.thickness, ..Default::default() }]
+        } else {
+            layers.to_vec()
+        }
+    }
+
+    /// Adds or replaces the complete snapshot for one phase, preserving every other phase.
+    /// Callers should pass a cloned/edited composition, never mutate an earlier snapshot in place.
+    pub fn set_composition(&mut self, phases: &[String], composition: FloorComposition) -> Result<(), String> {
+        let at = phases
+            .iter()
+            .position(|p| p == &composition.phase)
+            .ok_or_else(|| format!("unknown floor composition phase `{}`", composition.phase))?;
+        if let Some(existing) = self.compositions.iter_mut().find(|c| c.phase == composition.phase) {
+            *existing = composition;
+        } else {
+            self.compositions.push(composition);
+        }
+        self.compositions.sort_by_key(|c| phases.iter().position(|p| p == &c.phase).unwrap_or(at));
+        Ok(())
+    }
 }
 
 /// What a hardscape has that a floor has not: the ground it lies on, and the line it was drawn by.
@@ -1558,6 +1647,10 @@ pub struct Shaft {
     /// was made another way (over the walls, from a file); Edit Boundary then starts from its outline.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sketch: Vec<crate::sketch::SketchLine>,
+    /// Its phase and design option, like any other model element: opening a shaft is new work,
+    /// and taking it down closes the opening without changing the floor it cuts.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub params: BTreeMap<String, serde_json::Value>,
 }
 
 /// A mass, Revit's conceptual building volume: `boundary` (counter-clockwise) extruded from `base_offset` above `level`
@@ -4316,10 +4409,11 @@ macro_rules! visit_refs {
                 for g in & $($m)? w.joined_by { f(g) }
                 if let Some(p) = & $($m)? w.panel_of { f(& $($m)? p.host) }
             }
-            Element::Floor(Floor { level, joined_by, void_cuts, hardscape, sketch, .. }) => {
+            Element::Floor(Floor { level, joined_by, void_cuts, shaft_exclusions, hardscape, sketch, .. }) => {
                 f(level);
                 for g in joined_by { f(g) }
                 for g in void_cuts { f(g) }
+                for g in shaft_exclusions { f(g) }
                 if let Some(h) = hardscape {
                     if let Some(g) = & $($m)? h.ground { f(g) }
                 }
@@ -4979,6 +5073,7 @@ impl Element {
             Element::Wall(Wall { params, .. })
             | Element::Floor(Floor { params, .. })
             | Element::Ceiling(Ceiling { params, .. })
+            | Element::Shaft(Shaft { params, .. })
             | Element::Roof(Roof { params, .. })
             | Element::Mass(Mass { params, .. })
             | Element::Toposolid(Toposolid { params, .. })
@@ -5062,6 +5157,7 @@ impl Element {
             Element::Wall(Wall { params, .. })
             | Element::Floor(Floor { params, .. })
             | Element::Ceiling(Ceiling { params, .. })
+            | Element::Shaft(Shaft { params, .. })
             | Element::Roof(Roof { params, .. })
             | Element::Mass(Mass { params, .. })
             | Element::Toposolid(Toposolid { params, .. })
@@ -9894,9 +9990,13 @@ impl Model {
         self.types.wall.get(&w.type_name)?.framing.as_ref()
     }
 
-    /// The framing type a floor is framed with: its own, else its type's. A sloped or shaped floor can't be framed, so its
-    /// type's framing doesn't reach it.
-    pub fn floor_framing<'a>(&'a self, f: &'a Floor) -> Option<&'a String> {
+    /// The framing type a floor is framed with in `phase` (none: the project's last phase, the
+    /// model-wide state): the composition snapshot in force there, else its own, else its type's.
+    /// A sloped or shaped floor can't be framed, so its type's framing doesn't reach it.
+    pub fn floor_framing_at<'a>(&'a self, f: &'a Floor, phase: Option<&str>) -> Option<&'a String> {
+        if let Some(name) = self.floor_snapshot_at(f, phase).and_then(|c| c.framing.as_ref()) {
+            return Some(name);
+        }
         if let Some(name) = &f.framing {
             return Some(name);
         }
@@ -9904,6 +10004,11 @@ impl Model {
             return None;
         }
         self.types.floor.get(&f.type_name)?.framing.as_ref()
+    }
+
+    /// [`floor_framing_at`](Self::floor_framing_at) at the project's last phase.
+    pub fn floor_framing<'a>(&'a self, f: &'a Floor) -> Option<&'a String> {
+        self.floor_framing_at(f, None)
     }
 
     /// The framing type a roof is framed with: its own, else its type's. A roof by extrusion can't be framed, so its type's
@@ -11303,6 +11408,8 @@ impl Model {
             params: BTreeMap::new(),
             joined_by: Vec::new(),
             void_cuts: Vec::new(),
+            shaft_exclusions: Vec::new(),
+            compositions: Vec::new(),
         }
     }
 
@@ -11332,6 +11439,8 @@ impl Model {
             params: BTreeMap::new(),
             joined_by: Vec::new(),
             void_cuts: Vec::new(),
+            shaft_exclusions: Vec::new(),
+            compositions: Vec::new(),
         }
     }
 
@@ -12200,7 +12309,7 @@ impl Model {
         let (mut net, mut plan, mut volume) = (0.0, 0.0, 0.0);
         for (ring, bottom, top) in self.floor_prisms(f) {
             let rise = ring.iter().map(|q| top.at(*q) - bottom.at(*q)).fold(0.0, f64::max);
-            let pieces = self.less_shafts(&bottom.lift(&ring), rise).0;
+            let pieces = self.less_shafts_excluding(&bottom.lift(&ring), rise, None, &f.shaft_exclusions).0;
             let area: f64 = pieces.iter().map(|p| geom::area(p).abs()).sum();
             plan += area;
             net += area * (1.0 + top.g.dot(top.g)).sqrt();
@@ -12284,8 +12393,13 @@ impl Model {
     /// The variable layer element `id` keeps its underside level under: a shaped floor's (`floor_under`) or a shaped flat
     /// roof's (`roof_under`).
     pub fn variable_under(&self, id: impl Key) -> Option<Variable> {
+        self.variable_under_at(id, None)
+    }
+
+    /// [`variable_under`](Self::variable_under) in `phase` (none: last phase).
+    pub fn variable_under_at(&self, id: impl Key, phase: Option<&str>) -> Option<Variable> {
         match self.elements.get(id) {
-            Some(Element::Floor(f)) => self.floor_under(f).map(|(_, v)| v),
+            Some(Element::Floor(f)) => self.floor_under_at(f, phase).map(|(_, v)| v),
             Some(Element::Roof(r)) => self.roof_under(r).map(|(_, v)| v),
             Some(Element::Toposolid(t)) => self.toposolid_under(t).map(|(_, v)| v),
             _ => None,
@@ -12312,10 +12426,13 @@ impl Model {
             .collect())
     }
 
-    /// A floor's top: level, at its level and offset; or through there at its slope arrow's tail,
-    /// rising `slope` degrees toward its head.
-    pub fn floor_top(&self, f: &Floor) -> walls::Plane {
-        let z = self.elevation(f.level) + f.offset;
+    /// A floor's top in `phase` (none: the project's last phase, the model-wide state): level, at
+    /// its level plus the offset the composition in force there defines (`top_offset`, else the
+    /// floor's own `offset`); or through there at its slope arrow's tail, rising `slope` degrees
+    /// toward its head.
+    pub fn floor_top_at(&self, f: &Floor, phase: Option<&str>) -> walls::Plane {
+        let offset = self.floor_snapshot_at(f, phase).and_then(|c| c.top_offset).unwrap_or(f.offset);
+        let z = self.elevation(f.level) + offset;
         match f.arrow {
             Some([tail, head]) if f.slope != 0.0 && tail.dist(head) > 0.0 => {
                 let g = (head - tail).unit() * f.slope.to_radians().tan();
@@ -12323,6 +12440,11 @@ impl Model {
             }
             _ => walls::Plane::flat(z),
         }
+    }
+
+    /// [`floor_top_at`](Self::floor_top_at) at the project's last phase.
+    pub fn floor_top(&self, f: &Floor) -> walls::Plane {
+        self.floor_top_at(f, None)
     }
 
     /// The plane an element's sketch lies on in a model view, where Edit Boundary draws its lines in 3D: a floor's top (a
@@ -12342,34 +12464,97 @@ impl Model {
         (p.z.is_finite() && p.g.0.is_finite() && p.g.1.is_finite()).then_some(p)
     }
 
-    /// How far a floor's underside lies below its top, plumb: its type's thickness across its slope. A shaped floor has
-    /// no slope, so it's its type's thickness plumb, and its planes meet underneath as they do on top.
-    pub fn floor_depth(&self, f: &Floor) -> f64 {
-        self.types.floor.get(&f.type_name).map_or(0.0, |t| t.thickness) / f.slope.to_radians().cos()
+    /// The phase a model-wide question about a floor is answered at: `phase` itself, or the
+    /// project's last phase when none is given. A view always passes its own phase; quantities,
+    /// takeoff and IFC export pass none and so report the final state, never a view's.
+    pub fn floor_phase<'a>(&'a self, phase: Option<&'a str>) -> Option<&'a str> {
+        phase.or_else(|| self.phases.last().map(String::as_str))
     }
 
-    /// A shaped floor's underside, level, when its type has a variable layer: its type's thickness under where its top would
-    /// be without its shape (`floor_top`, level for a shaped floor), and that layer. None otherwise: its underside follows
-    /// its top.
-    pub fn floor_under(&self, f: &Floor) -> Option<(walls::Plane, Variable)> {
+    /// The composition snapshot in force for floor `f` in `phase` (none: last phase).
+    pub fn floor_snapshot_at<'a>(&'a self, f: &'a Floor, phase: Option<&str>) -> Option<&'a FloorComposition> {
+        f.snapshot_at(&self.phases, self.floor_phase(phase)?)
+    }
+
+    /// A floor's layers in `phase` (none: last phase): the latest instance snapshot at or before
+    /// that phase, falling back to the shared type for legacy floors. The shared type is never
+    /// modified by an instance edit.
+    pub fn floor_layers_at<'a>(&'a self, f: &'a Floor, phase: Option<&str>) -> &'a [Layer] {
+        let Some(ty) = self.types.floor.get(&f.type_name) else { return &[] };
+        self.floor_phase(phase).map_or(&ty.layers, |phase| f.composition_at(&self.phases, phase, ty).0)
+    }
+
+    /// The layers a floor has marked demolished in `phase` (none: last phase): those the
+    /// composition snapshot in force there carries with `demolished` set, each with where its
+    /// top lies, mm above the floor's level. Demolition is explicit, never inferred from a
+    /// layer disappearing between snapshots: in the demolition phase the layer stays in the
+    /// build-up at its real thickness and level, drawn with the demolished override as a
+    /// demolished element is, and the next phase's composition simply no longer carries it.
+    /// A floor without a snapshot in force, or with none marked, has none. Presentation and
+    /// takeoff read this; the model itself is the snapshot as written.
+    pub fn floor_demolished_layers_at(&self, f: &Floor, phase: Option<&str>) -> Vec<(Layer, f64)> {
+        let Some(snapshot) = self.floor_snapshot_at(f, phase) else { return Vec::new() };
+        let top = snapshot.top_offset.unwrap_or(f.offset);
+        let mut above = 0.0;
+        let mut out = Vec::new();
+        for layer in &snapshot.layers {
+            let layer_top = top - above;
+            above += layer.thickness.max(0.0);
+            if layer.demolished {
+                out.push((layer.clone(), layer_top));
+            }
+        }
+        out
+    }
+
+    /// How far a floor's underside lies below its top in `phase` (none: last phase), plumb. Once
+    /// an instance snapshot applies there, its layer thicknesses define the depth; before that,
+    /// the shared FloorType thickness remains authoritative.
+    pub fn floor_depth_at(&self, f: &Floor, phase: Option<&str>) -> f64 {
+        let depth = match self.floor_snapshot_at(f, phase) {
+            Some(c) => c.layers.iter().map(|layer| layer.thickness.max(0.0)).sum(),
+            None => self.types.floor.get(&f.type_name).map_or(0.0, |t| t.thickness),
+        };
+        depth / f.slope.to_radians().cos()
+    }
+
+    /// [`floor_depth_at`](Self::floor_depth_at) at the project's last phase.
+    pub fn floor_depth(&self, f: &Floor) -> f64 {
+        self.floor_depth_at(f, None)
+    }
+
+    /// A shaped floor's underside in `phase` (none: last phase), level, when its effective
+    /// composition there has a variable layer.
+    pub fn floor_under_at(&self, f: &Floor, phase: Option<&str>) -> Option<(walls::Plane, Variable)> {
         if f.shape.is_empty() {
             return None;
         }
-        let v = Variable::of(self.type_layers("floor", &f.type_name))?;
-        let top = self.floor_top(f);
-        Some((walls::Plane { z: top.z - self.floor_depth(f), ..top }, v))
+        let v = Variable::of(self.floor_layers_at(f, phase))?;
+        let top = self.floor_top_at(f, phase);
+        Some((walls::Plane { z: top.z - self.floor_depth_at(f, phase), ..top }, v))
+    }
+
+    /// [`floor_under_at`](Self::floor_under_at) at the project's last phase.
+    pub fn floor_under(&self, f: &Floor) -> Option<(walls::Plane, Variable)> {
+        self.floor_under_at(f, None)
     }
 
     /// A floor's top in pieces, less its openings, each counter-clockwise with the plane it lies in: its outline over
     /// `floor_top` (in convex pieces once an opening cuts it), or a shaped floor's planes (`shape_planes`), each in convex
     /// pieces. A shape that doesn't triangulate (a file's; a command's is checked) leaves the floor as it would be without.
     pub fn floor_faces(&self, f: &Floor) -> Vec<(Vec<P2>, walls::Plane)> {
+        self.floor_faces_at(f, None)
+    }
+
+    /// [`floor_faces`](Self::floor_faces) in `phase` (none: last phase): the top sits where that
+    /// phase's composition puts it.
+    pub fn floor_faces_at(&self, f: &Floor, phase: Option<&str>) -> Vec<(Vec<P2>, walls::Plane)> {
         if !f.shape.is_empty()
-            && let Ok(planes) = self.shape_planes(f)
+            && let Ok(planes) = self.shape_planes_at(f, phase)
         {
             return planes.into_iter().flat_map(|(loops, plane)| solid(&loops, &[]).into_iter().map(move |r| (r, plane))).collect();
         }
-        let top = self.floor_top(f);
+        let top = self.floor_top_at(f, phase);
         solid(&[ccw(&f.boundary)], &f.openings).into_iter().map(|ring| (ring, top)).collect()
     }
 
@@ -12377,7 +12562,12 @@ impl Model {
     /// 0.01 mm) made one. Each plane is the loops round it, its outline counter-clockwise first and then its holes
     /// clockwise; a plane whose edges don't make such loops (it touches itself at a corner) stays its triangles.
     pub fn shape_planes(&self, f: &Floor) -> Result<Vec<Slope>, String> {
-        let (t, lifted, planes) = self.shape_mesh(f, &f.openings)?;
+        self.shape_planes_at(f, None)
+    }
+
+    /// [`shape_planes`](Self::shape_planes) in `phase` (none: last phase).
+    pub fn shape_planes_at(&self, f: &Floor, phase: Option<&str>) -> Result<Vec<Slope>, String> {
+        let (t, lifted, planes) = self.shape_mesh_at(f, &f.openings, phase)?;
         let at = |i: usize| lifted.get(i).copied().unwrap_or_default();
         Ok(crate::triangulation::merge(&t, &planes, &|plane: &walls::Plane, i: usize| {
             (plane.at(P2(at(i)[0], at(i)[1])) - at(i)[2]).abs() <= 0.01
@@ -12394,7 +12584,12 @@ impl Model {
 
     /// [`shape_solid`](Self::shape_solid), open through `openings` only: none for its whole outline.
     pub fn shape_solid_over(&self, f: &Floor, openings: &[Vec<P2>]) -> Option<Polyhedron> {
-        self.shaped_solid(f, openings, self.floor_depth(f), self.floor_under(f).map(|(p, _)| p))
+        self.shape_solid_over_at(f, openings, None)
+    }
+
+    /// [`shape_solid_over`](Self::shape_solid_over) in `phase` (none: last phase).
+    pub fn shape_solid_over_at(&self, f: &Floor, openings: &[Vec<P2>], phase: Option<&str>) -> Option<Polyhedron> {
+        self.shaped_solid_at(f, openings, self.floor_depth_at(f, phase), self.floor_under_at(f, phase).map(|(p, _)| p), phase)
     }
 
     /// A toposolid's thickness, mm: its type's, its layers' total (Revit's Default Thickness).
@@ -12468,16 +12663,38 @@ impl Model {
 
     /// A shaped top's slab as one closed solid (`shape_solid_over`), `depth` under its top, plumb, or down to `under`.
     fn shaped_solid(&self, f: &Floor, openings: &[Vec<P2>], depth: f64, under: Option<walls::Plane>) -> Option<Polyhedron> {
+        self.shaped_solid_at(f, openings, depth, under, None)
+    }
+
+    fn shaped_solid_at(
+        &self,
+        f: &Floor,
+        openings: &[Vec<P2>],
+        depth: f64,
+        under: Option<walls::Plane>,
+        phase: Option<&str>,
+    ) -> Option<Polyhedron> {
         if f.shape.is_empty() {
             return None;
         }
-        self.solid_under_shape(f, openings, depth, under)
+        self.solid_under_shape_at(f, openings, depth, under, phase)
     }
 
     /// A shape's slab from its top's triangulation, flat or shaped (`shaped_solid` without the floor's "no shape, no
     /// solid").
     fn solid_under_shape(&self, f: &Floor, openings: &[Vec<P2>], depth: f64, under: Option<walls::Plane>) -> Option<Polyhedron> {
-        let (t, lifted, planes) = self.shape_mesh(f, openings).ok()?;
+        self.solid_under_shape_at(f, openings, depth, under, None)
+    }
+
+    fn solid_under_shape_at(
+        &self,
+        f: &Floor,
+        openings: &[Vec<P2>],
+        depth: f64,
+        under: Option<walls::Plane>,
+        phase: Option<&str>,
+    ) -> Option<Polyhedron> {
+        let (t, lifted, planes) = self.shape_mesh_at(f, openings, phase).ok()?;
         let n = lifted.len();
         let down = |p: &[f64; 3]| [p[0], p[1], under.map_or(p[2] - depth, |u| u.at(P2(p[0], p[1])))];
         let corners: Vec<[f64; 3]> = lifted.iter().copied().chain(lifted.iter().map(down)).collect();
@@ -12542,8 +12759,12 @@ impl Model {
     }
 
     fn shape_mesh(&self, f: &Floor, openings: &[Vec<P2>]) -> Result<ShapeMesh, String> {
+        self.shape_mesh_at(f, openings, None)
+    }
+
+    fn shape_mesh_at(&self, f: &Floor, openings: &[Vec<P2>], phase: Option<&str>) -> Result<ShapeMesh, String> {
         let t = self.triangulated(f, openings).as_ref().clone()?;
-        let top = self.floor_top(f);
+        let top = self.floor_top_at(f, phase);
         let height = |q: P2| {
             f.shape.points.iter().filter(|p| p.at.dist(q) <= TOL).min_by(|a, b| a.at.dist(q).total_cmp(&b.at.dist(q))).map_or(0.0, |p| p.z)
         };
@@ -12614,7 +12835,12 @@ impl Model {
     /// A floor's slabs: its underside less its openings (in convex pieces once one cuts it), each a
     /// flat polygon in space, counter-clockwise; and how far its top lies above that.
     pub fn floor_slabs(&self, f: &Floor) -> Vec<(Vec<[f64; 3]>, f64)> {
-        self.floor_prisms(f)
+        self.floor_slabs_at(f, None)
+    }
+
+    /// [`floor_slabs`](Self::floor_slabs) in `phase` (none: last phase).
+    pub fn floor_slabs_at(&self, f: &Floor, phase: Option<&str>) -> Vec<(Vec<[f64; 3]>, f64)> {
+        self.floor_prisms_at(f, phase)
             .into_iter()
             .map(|(ring, bottom, top)| {
                 let rise = ring.iter().map(|q| top.at(*q) - bottom.at(*q)).fold(0.0, f64::max);
@@ -12626,19 +12852,33 @@ impl Model {
     /// A floor's slabs as prisms: each piece of its top (`floor_faces`) in plan, from its underside's plane up to its
     /// top's. The underside is the top `floor_depth` down, or level under a variable layer (`floor_under`).
     pub fn floor_prisms(&self, f: &Floor) -> Vec<(Vec<P2>, walls::Plane, walls::Plane)> {
-        let depth = self.floor_depth(f);
-        let under = self.floor_under(f).map(|(p, _)| p);
-        self.floor_faces(f).into_iter().map(|(ring, top)| (ring, under.unwrap_or(walls::Plane { z: top.z - depth, ..top }), top)).collect()
+        self.floor_prisms_at(f, None)
+    }
+
+    /// [`floor_prisms`](Self::floor_prisms) in `phase` (none: last phase): top and depth are that
+    /// phase's composition's.
+    pub fn floor_prisms_at(&self, f: &Floor, phase: Option<&str>) -> Vec<(Vec<P2>, walls::Plane, walls::Plane)> {
+        let depth = self.floor_depth_at(f, phase);
+        let under = self.floor_under_at(f, phase).map(|(p, _)| p);
+        self.floor_faces_at(f, phase)
+            .into_iter()
+            .map(|(ring, top)| (ring, under.unwrap_or(walls::Plane { z: top.z - depth, ..top }), top))
+            .collect()
     }
 
     /// How much a floor holds, mm³: each of its prisms (`floor_prisms`), less the shafts through it, its plan through how
     /// far its top lies over its underside at its middle, as both are planes.
     pub fn floor_volume(&self, f: &Floor) -> f64 {
-        self.floor_prisms(f)
+        self.floor_volume_at(f, None)
+    }
+
+    /// [`floor_volume`](Self::floor_volume) in `phase` (none: last phase).
+    pub fn floor_volume_at(&self, f: &Floor, phase: Option<&str>) -> f64 {
+        self.floor_prisms_at(f, phase)
             .into_iter()
             .map(|(ring, bottom, top)| {
                 let rise = ring.iter().map(|q| top.at(*q) - bottom.at(*q)).fold(0.0, f64::max);
-                self.less_shafts(&bottom.lift(&ring), rise)
+                self.less_shafts_excluding(&bottom.lift(&ring), rise, None, &f.shaft_exclusions)
                     .0
                     .iter()
                     .map(|piece| {
@@ -12663,6 +12903,25 @@ impl Model {
     /// and those shafts: a shaft cuts what its span reaches into over its outline, all the way
     /// through.
     pub fn less_shafts(&self, face: &[[f64; 3]], rise: f64) -> (Vec<Vec<P2>>, Vec<Id>) {
+        self.less_shafts_omitting(face, rise, None)
+    }
+
+    /// [`Model::less_shafts`] with shafts not yet created in a view (or in an unselected design
+    /// option) left out. Demolished shafts remain historical cutters; the unfiltered method is
+    /// still the model-wide geometry oracle for quantities and editing.
+    pub(crate) fn less_shafts_excluding(
+        &self,
+        face: &[[f64; 3]],
+        rise: f64,
+        omitted: Option<&BTreeSet<Id>>,
+        excluded: &[Guid],
+    ) -> (Vec<Vec<P2>>, Vec<Id>) {
+        let mut not_cut = omitted.cloned().unwrap_or_default();
+        not_cut.extend(excluded.iter().filter_map(|guid| self.elements.id(*guid)));
+        self.less_shafts_omitting(face, rise, Some(&not_cut))
+    }
+
+    pub(crate) fn less_shafts_omitting(&self, face: &[[f64; 3]], rise: f64, omitted: Option<&BTreeSet<Id>>) -> (Vec<Vec<P2>>, Vec<Id>) {
         let ring: Vec<P2> = face.iter().map(|p| P2(p[0], p[1])).collect();
         let Some(plane) = walls::Plane::of(face) else { return (vec![ring], Vec::new()) };
         let area = |rings: &[Vec<P2>]| rings.iter().map(|r| geom::area(r).abs()).sum::<f64>();
@@ -12673,6 +12932,9 @@ impl Model {
         // Each shaft's span and plan box once a model: a slab's cost is the shafts that may reach it, not the project's.
         let shafts = self.derived.shafts(&self.elements, || self.shaft_table());
         for sh in shafts.iter() {
+            if omitted.is_some_and(|ids| ids.contains(&sh.id)) {
+                continue;
+            }
             // All of it to one side in plan takes nothing off.
             if sh.plan[2] < reach[0] || sh.plan[0] > reach[2] || sh.plan[3] < reach[1] || sh.plan[1] > reach[3] {
                 continue;
@@ -12697,6 +12959,9 @@ impl Model {
         {
             let (mut all, mut through) = (vec![face.iter().map(|p| P2(p[0], p[1])).collect::<Vec<P2>>()], Vec::new());
             for id in self.rare("shaft") {
+                if omitted.is_some_and(|ids| ids.contains(&id)) {
+                    continue;
+                }
                 let Some(Element::Shaft(sh)) = self.elements.get(id) else { continue };
                 let (bottom, top) = self.span(sh.level, sh.base_offset, sh.top_level, sh.height);
                 let zs = sh.boundary.iter().map(|q| plane.at(*q));
@@ -14855,6 +15120,48 @@ impl Model {
         out.extend(crate::routing::solve::warnings(self));
         out.extend(crate::irrigation::follow::warnings(self));
         out.extend(crate::irrigation::boxes::warnings(self));
+        // A floor composition snapshot naming a phase or material the project no longer has, or
+        // carrying impossible numbers: it resolves to nothing (or nonsense) until it is fixed.
+        for (id, e) in self.elements.iter() {
+            let Element::Floor(f) = e else { continue };
+            let mut seen: BTreeSet<&str> = BTreeSet::new();
+            for c in &f.compositions {
+                if !self.phases.iter().any(|p| p == &c.phase) {
+                    out.push(format!(
+                        "floor {id} has a composition for phase `{}`, which the project no longer has: it never applies; \
+                         edit the floor's composition in a current phase or restore the phase",
+                        c.phase
+                    ));
+                }
+                if !seen.insert(c.phase.as_str()) {
+                    out.push(format!("floor {id} has two compositions for phase `{}`: only the later one in the file can apply", c.phase));
+                }
+                if c.top_offset.is_some_and(|t| !t.is_finite()) {
+                    out.push(format!("floor {id}'s composition for phase `{}` has a non-finite top offset", c.phase));
+                }
+                if !c.layers.is_empty() && c.layers.iter().all(|l| l.demolished) {
+                    out.push(format!(
+                        "floor {id}'s composition for phase `{}` marks every layer demolished: the floor itself is what comes down there; \
+                         mark the floor demolished in that phase instead, or leave a layer standing",
+                        c.phase
+                    ));
+                }
+                for layer in &c.layers {
+                    if !layer.thickness.is_finite() || layer.thickness < 0.0 {
+                        out.push(format!(
+                            "floor {id}'s composition for phase `{}` has a layer of `{}` with invalid thickness {}",
+                            c.phase, layer.material, layer.thickness
+                        ));
+                    }
+                    if !layer.material.is_empty() && !self.materials.contains_key(&layer.material) {
+                        out.push(format!(
+                            "floor {id}'s composition for phase `{}` names material `{}`, which the project no longer has",
+                            c.phase, layer.material
+                        ));
+                    }
+                }
+            }
+        }
         // A face-hosted component its face no longer reaches (Revit's lost association): it keeps to the face's plane.
         out.extend(self.off_their_faces().into_iter().map(|(id, on)| {
             format!(

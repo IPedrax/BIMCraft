@@ -68,7 +68,13 @@ impl Layers {
 
     /// `owner`'s layers; for one whose layers weren't drawn (a type of none, or a shape the section's layers don't follow),
     /// its cut pieces, each its structure's material (none for a type of no layers).
-    fn of_owner<'a>(&'a self, m: &'a Model, owner: Id, cuts: &'a BTreeMap<Id, Vec<Vec<P2>>>) -> Vec<(&'a str, &'a [P2])> {
+    fn of_owner<'a>(
+        &'a self,
+        m: &'a Model,
+        owner: Id,
+        cuts: &'a BTreeMap<Id, Vec<Vec<P2>>>,
+        phase: Option<&str>,
+    ) -> Vec<(&'a str, &'a [P2])> {
         let own: Vec<(&str, &[P2])> =
             self.rings.iter().filter(|(o, ..)| *o == owner).map(|(_, mat, r)| (mat.as_str(), r.as_slice())).collect();
         if !own.is_empty() {
@@ -76,7 +82,7 @@ impl Layers {
         }
         let layers = match m.elements.get(owner) {
             Some(Element::Wall(w)) => m.type_layers("wall", &w.type_name),
-            Some(Element::Floor(f)) => m.type_layers("floor", &f.type_name),
+            Some(Element::Floor(f)) => m.floor_layers_at(f, phase),
             Some(Element::Roof(r)) => m.type_layers("roof", &r.type_name),
             Some(Element::Ceiling(c)) => m.type_layers("ceiling", &c.type_name),
             _ => &[],
@@ -103,12 +109,19 @@ fn alike(m: &Model, (a, x): (Id, &str), (b, y): (Id, &str)) -> bool {
 
 /// The line between each joined pair where the layers meeting differ, thin, as between two layers of one element, in the
 /// one cut's name.
-pub(super) fn seams(d: &mut Drawing, m: &Model, pairs: &[(Id, Id)], cuts: &BTreeMap<Id, Vec<Vec<P2>>>, layers: &Layers) {
+pub(super) fn seams(
+    d: &mut Drawing,
+    m: &Model,
+    pairs: &[(Id, Id)],
+    cuts: &BTreeMap<Id, Vec<Vec<P2>>>,
+    layers: &Layers,
+    phase: Option<&str>,
+) {
     for &(a, b) in pairs {
-        let theirs = layers.of_owner(m, b, cuts);
+        let theirs = layers.of_owner(m, b, cuts, phase);
         let rings: Vec<&[P2]> = theirs.iter().map(|(_, r)| *r).collect();
         let mut runs: Vec<Vec<P2>> = Vec::new();
-        for (material, ring) in layers.of_owner(m, a, cuts) {
+        for (material, ring) in layers.of_owner(m, a, cuts, phase) {
             let ccw = geom::area(ring) > 0.0;
             for (p, q) in geom::ring_edges(ring) {
                 if p.dist(q) <= 0.0 {

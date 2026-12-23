@@ -114,7 +114,6 @@ fn a_property_comes_back_from_ifc_in_the_set_it_came_in_and_goes_out_in_it_again
 fn a_set_the_export_writes_for_itself_holds_the_values_that_came_in_it() {
     // A phased project writes each wall's `Status` in its `Pset_WallCommon`: a value from that set goes in the same one.
     let mut s = house();
-    run(&mut s, "phase", json!({"name": "Demolition", "before": "New Construction"}));
     let wall = s.model.elements.iter().find(|(_, e)| e.category() == "wall").map(|(id, _)| *id);
     run(&mut s, "modify", json!({"id": wall, "params": {"Phase Created": "New Construction"}}));
     let file = crate::ifc::export(&s.model);

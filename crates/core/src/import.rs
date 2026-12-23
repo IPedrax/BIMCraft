@@ -3318,6 +3318,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 pattern_angle: 0.0,
                 joined_by: Vec::new(),
                 void_cuts: Vec::new(),
+                shaft_exclusions: Vec::new(),
+                compositions: Vec::new(),
             };
             // What doesn't fold into planes, or folds into others (a step, which a shape can't make), comes in as before: by
             // its largest face turned up.
@@ -3394,6 +3396,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             pattern_angle: 0.0,
             joined_by: Vec::new(),
             void_cuts: Vec::new(),
+            shaft_exclusions: Vec::new(),
+            compositions: Vec::new(),
         };
         let fid = m.insert(Element::Floor(floor));
         from.insert(fid, who(id));
@@ -3694,6 +3698,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             height: (height * 1000.0).round() / 1000.0,
             base_offset,
             sketch: Vec::new(),
+            params: Default::default(),
         }));
         from.insert(sid, who(id));
         origin.entry(id).or_insert(sid);
@@ -7484,7 +7489,6 @@ ENDSEC;END-ISO-10303-21;"
         let late = run(&mut s, "door", json!({"at": [8000, 1500]}))["id"].as_u64().unwrap();
         let room = run(&mut s, "room", json!({"point": [4000, 3000]}))["id"].as_u64().unwrap();
         let chair = run(&mut s, "component", json!({"family": "Chair", "at": [2000, 2000]}))["id"].as_u64().unwrap();
-        run(&mut s, "phase", json!({"name": "Demolition", "before": "New Construction"}));
         run(&mut s, "phase", json!({"name": "Landscape"}));
         let filter = json!({"name": "Renovation", "new": "overridden", "existing": "by-category", "demolished": "not-displayed", "temporary": "not-displayed"});
         run(&mut s, "phase_filter", filter);
@@ -7598,7 +7602,7 @@ ENDSEC;END-ISO-10303-21;"
         let _ = std::fs::remove_file(&path);
         assert_eq!(r["skipped"], json!([]));
         assert_eq!(phasing_of(&t.model), phasing_of(&s.model));
-        assert_eq!(t.model.phases, ["Existente", "Nova construção", phase]);
+        assert_eq!(t.model.phases, ["Existente", "Demolição", "Nova construção", phase]);
         assert_eq!(held(&t.model), held(&s.model));
     }
 
@@ -7608,7 +7612,6 @@ ENDSEC;END-ISO-10303-21;"
         use crate::graphics::testing::{house, run};
         let mut s = crate::engine::Session::new();
         let walls = house(&mut s);
-        run(&mut s, "phase", json!({"name": "Demolition", "before": "New Construction"}));
         run(&mut s, "option", json!({"set": "Facade", "options": ["Brick", "Glass"]}));
         run(&mut s, "phase_filter", json!({"name": "Renovation", "new": "overridden", "temporary": "not-displayed"}));
         run(&mut s, "phase", json!({"overrides": {"new": {"cut": {"color": [0, 0, 200]}}}}));

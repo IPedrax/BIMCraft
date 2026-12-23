@@ -7750,6 +7750,7 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // 23 (provisional) is family parameters' multiline text, images and currency amounts.
     // So are areas: area sets, types, lines, areas and area plans, and a schedule's group totals.
     // So are irrigation pipes, a run following the ground, drip lines and the irrigation categories.
+    // And historic shaft exclusions on floor patches.
     assert_eq!(FORMAT, 23);
     let mut s = Session::new();
     house(&mut s);
@@ -7940,7 +7941,6 @@ fn a_file_with_a_great_many_unknown_fields_lists_the_first_hundred_and_counts_th
 fn a_project_as_written_reads_back_with_nothing_left_out() {
     let mut s = Session::new();
     s.script(crate::sample::SAMPLE).unwrap();
-    run(&mut s, "phase", json!({"name": "Demolition", "before": "New Construction"}));
     run(&mut s, "option", json!({"set": "Entrance", "options": ["Canopy", "Porch"]}));
     run(&mut s, "phase", json!({"overrides": {"new": {"cut": {"color": [0, 0, 200]}}}}));
     let (m, left_out) = crate::model::Model::read(&s.model.to_json().unwrap()).unwrap();

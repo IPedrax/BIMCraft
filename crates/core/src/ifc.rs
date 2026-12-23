@@ -2417,12 +2417,15 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 let at = w.place(Some(storey), (0.0, 0.0, 0.0), None);
                 // Level, its outline less its openings swept up to its top; sloped or shaped, a shell round each
                 // piece of it.
-                let depth = m.floor_depth(f);
-                let level = m.floor_top(f).g == P2(0.0, 0.0) && f.shape.is_empty();
+                // No view: the last phase's composition and top.
+                let depth = m.floor_depth_at(f, None);
+                let top = m.floor_top_at(f, None);
+                let offset = m.floor_snapshot_at(f, None).and_then(|c| c.top_offset).unwrap_or(f.offset);
+                let level = top.g == P2(0.0, 0.0) && f.shape.is_empty();
                 let solid = m.shape_solid(f);
                 let shape = if level {
                     let profile = w.profile(&f.boundary, &f.openings);
-                    w.body(profile, f.offset - depth, depth, &[])
+                    w.body(profile, offset - depth, depth, &[])
                 } else if let Some(solid) = &solid {
                     let brep = w.polyhedron(solid, m.elevation(f.level));
                     w.solid(&[brep], &[])
@@ -3682,32 +3685,35 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
     for (name, t) in m.types.wall.iter().filter(|(name, t)| !t.layers.is_empty() && used.contains(name.as_str())) {
         sets.insert(name, layer_set(&mut w, name, &t.layers));
     }
-    // A compound floor's set, from its top down, for each type and how high its top is over its
-    // level; a roof's or a ceiling's set as it is.
-    let mut slab_uses: BTreeMap<(&str, &str, String), Vec<u64>> = BTreeMap::new();
+    // A compound floor's set, from its top down, for each composition in force in the last phase (its type's, where it
+    // has none) and how high its top is over its level; a roof's or a ceiling's set as it is.
+    type SlabUses<'a> = BTreeMap<(&'a str, &'a str, String, String), (Vec<Layer>, Vec<u64>)>;
+    let mut slab_uses: SlabUses<'_> = BTreeMap::new();
     for (&id, &(ent, ..)) in &hosts {
-        let (cat, name, offset) = match m.elements.get(id) {
+        let (cat, name, offset, layers) = match m.elements.get(id) {
             Some(Element::Floor(f)) => (
                 "floor",
                 f.type_name.as_str(),
-                real(m.floor_top(f).at(f.boundary.first().copied().unwrap_or_default()) - m.elevation(f.level)),
+                real(m.floor_top_at(f, None).at(f.boundary.first().copied().unwrap_or_default()) - m.elevation(f.level)),
+                m.floor_layers_at(f, None),
             ),
-            Some(Element::Roof(r)) => ("roof", r.type_name.as_str(), String::new()),
-            Some(Element::Ceiling(c)) => ("ceiling", c.type_name.as_str(), String::new()),
-            Some(Element::Soffit(so)) => ("soffit", so.type_name.as_str(), String::new()),
+            Some(Element::Roof(r)) => ("roof", r.type_name.as_str(), String::new(), m.type_layers("roof", &r.type_name)),
+            Some(Element::Ceiling(c)) => ("ceiling", c.type_name.as_str(), String::new(), m.type_layers("ceiling", &c.type_name)),
+            Some(Element::Soffit(so)) => ("soffit", so.type_name.as_str(), String::new(), m.type_layers("soffit", &so.type_name)),
             _ => continue,
         };
-        if !m.type_layers(cat, name).is_empty() {
-            slab_uses.entry((cat, name, offset)).or_default().push(ent);
+        if !layers.is_empty() {
+            let key = serde_json::to_string(layers).unwrap_or_default();
+            slab_uses.entry((cat, name, offset, key)).or_insert_with(|| (layers.to_vec(), Vec::new())).1.push(ent);
         }
     }
-    let mut slab_sets: BTreeMap<(&str, &str), u64> = BTreeMap::new();
-    for (k, ((cat, name, offset), ents)) in slab_uses.into_iter().enumerate() {
-        let set = match slab_sets.get(&(cat, name)) {
+    let mut slab_sets: BTreeMap<(&str, &str, String), u64> = BTreeMap::new();
+    for (k, ((cat, name, offset, key), (layers, ents))) in slab_uses.into_iter().enumerate() {
+        let set = match slab_sets.get(&(cat, name, key.clone())) {
             Some(set) => *set,
             None => {
-                let set = layer_set(&mut w, name, m.type_layers(cat, name));
-                slab_sets.insert((cat, name), set);
+                let set = layer_set(&mut w, name, &layers);
+                slab_sets.insert((cat, name, key), set);
                 set
             }
         };
@@ -4300,7 +4306,6 @@ mod tests {
         let mut s = Session::new();
         let walls = house(&mut s);
         let door = run(&mut s, "door", json!({"at": [2000, 0]}))["id"].as_u64().unwrap();
-        run(&mut s, "phase", json!({"name": "Demolition", "before": "New Construction"}));
         run(&mut s, "option", json!({"set": "Facade", "options": ["Brick", "Glass"]}));
         for (id, held) in [
             (walls[1], json!({"Phase Created": "New Construction"})),
@@ -4348,7 +4353,6 @@ mod tests {
         let walls = house(&mut s);
         run(&mut s, "door", json!({"at": [2000, 0]}));
         let window = run(&mut s, "window", json!({"at": [0, 3000]}))["id"].as_u64().unwrap();
-        run(&mut s, "phase", json!({"name": "Demolition", "before": "New Construction"}));
         for (id, held) in [
             (walls[0], json!({"Phase Demolished": "Demolition"})),
             (walls[1], json!({"Phase Created": "New Construction"})),
@@ -4976,13 +4980,18 @@ mod tests {
         let walls = house(&mut s);
         assert_eq!(on_project(&s), Vec::<String>::new());
         run(&mut s, "modify", json!({"id": walls[1], "params": {"Phase Created": "New Construction"}}));
-        assert_eq!(on_project(&s), ["IFCPROPERTYLISTVALUE('Phases',$,(IFCTEXT('Existing'),IFCTEXT('New Construction')),$)"]);
+        assert_eq!(
+            on_project(&s),
+            ["IFCPROPERTYLISTVALUE('Phases',$,(IFCTEXT('Existing'),IFCTEXT('Demolition'),IFCTEXT('New Construction')),$)"]
+        );
         // A phase of its own, with nothing in it yet.
         let mut t = Session::new();
-        run(&mut t, "phase", json!({"name": "Demolition", "before": "New Construction"}));
+        run(&mut t, "phase", json!({"name": "Landscape"}));
         assert_eq!(
             on_project(&t),
-            ["IFCPROPERTYLISTVALUE('Phases',$,(IFCTEXT('Existing'),IFCTEXT('Demolition'),IFCTEXT('New Construction')),$)"]
+            [
+                "IFCPROPERTYLISTVALUE('Phases',$,(IFCTEXT('Existing'),IFCTEXT('Demolition'),IFCTEXT('New Construction'),IFCTEXT('Landscape')),$)"
+            ]
         );
     }
 
@@ -5001,7 +5010,7 @@ mod tests {
         assert_eq!(names, ["Phases", "Phase Filters"]);
         assert_eq!(
             project[0],
-            r"IFCPROPERTYLISTVALUE('Phases',$,(IFCTEXT('Existente'),IFCTEXT('Nova constru\X2\00E7\X0\\X2\00E3\X0\o')),$)"
+            r"IFCPROPERTYLISTVALUE('Phases',$,(IFCTEXT('Existente'),IFCTEXT('Demoli\X2\00E7\X0\\X2\00E3\X0\o'),IFCTEXT('Nova constru\X2\00E7\X0\\X2\00E3\X0\o')),$)"
         );
     }
 

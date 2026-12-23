@@ -14,8 +14,8 @@ use std::sync::Arc;
 
 use super::tris::Tris;
 use super::{
-    Faces, P3, Scene, ShapeKey, Span, Tri, bounds, corner_normals, layered, local_surfaces, painted, pattern_frames, plane_number,
-    rules_of, skins_for, solids_in, whole_model,
+    Faces, P3, Scene, ShapeKey, Span, Tri, bounds, corner_normals, layered_omitting, local_surfaces, painted, pattern_frames, plane_number,
+    rules_of, skins_for, whole_model,
 };
 use crate::component_geometry::ComponentInstance;
 use crate::ids::Changed;
@@ -57,7 +57,13 @@ impl Scene {
         let view = view.or(after.default_3d());
         let own = view.and_then(|id| crate::graphics::graphics_of(after, id)).cloned().unwrap_or_default();
         let omitted = crate::graphics::omitted_by_phase(after, &own);
-        if self.geometry_view != view || omitted != self.omitted_by_phase {
+        let shafts_not_cutting = crate::graphics::shafts_not_cutting(after, &own);
+        // A phase change also re-reads every floor's composition, which no element edit names: the whole scene.
+        let own_before = view.and_then(|id| crate::graphics::graphics_of(before, id)).cloned().unwrap_or_default();
+        let phase_changed = crate::graphics::phase_of(before, &own_before) != crate::graphics::phase_of(after, &own)
+            && [before, after].iter().any(|m| m.elements.values().any(|e| matches!(e, Element::Floor(f) if !f.compositions.is_empty())));
+        if self.geometry_view != view || omitted != self.omitted_by_phase || shafts_not_cutting != self.shafts_not_cutting || phase_changed
+        {
             return Scene::new_for_view_cancellable(after, view, cancelled);
         }
         match self.made_again(before, after, cancelled) {
@@ -139,6 +145,7 @@ impl Scene {
         Some(Scene {
             geometry_view: self.geometry_view,
             omitted_by_phase: self.omitted_by_phase.clone(),
+            shafts_not_cutting: self.shafts_not_cutting.clone(),
             tris: out.tris,
             planes: out.planes,
             smooth: out.smooth,
@@ -168,12 +175,18 @@ impl Scene {
         for st in &self.strokes {
             kept.entry(st.owner).or_default().push(st.clone());
         }
-        if kept.is_empty() && after.families.values().all(|f| f.model_lines.is_empty()) && !crate::routing::shape::any_lines(after) {
+        if kept.is_empty()
+            && after.families.values().all(|f| f.model_lines.is_empty())
+            && !crate::routing::shape::any_lines(after)
+            && !after.elements.values().any(|e| matches!(e, Element::Shaft(_)))
+        {
             return Vec::new();
         }
+        let refresh_shafts =
+            made.keys().any(|id| matches!(after.elements.get(*id), Some(Element::Floor(_) | Element::Ceiling(_) | Element::Roof(_))));
         let mut out = Vec::new();
         for (id, e) in after.elements.iter() {
-            if made.contains_key(id) {
+            if made.contains_key(id) || (refresh_shafts && matches!(e, Element::Shaft(_))) {
                 super::strokes_of_element(after, *id, e, &mut out);
             } else if let Some(own) = kept.remove(id) {
                 out.extend(own);
@@ -344,11 +357,13 @@ impl Kept for Scene {
         self.spans.iter().filter(|s| reach.touches(&s.bounds)).map(|s| s.id).collect()
     }
     fn make(&self, m: &Model, elements: &[(Id, &Element)], index: &crate::walls::Index) -> HashMap<Id, Vec<Tri>> {
+        let own = self.geometry_view.and_then(|id| crate::graphics::graphics_of(m, id)).cloned().unwrap_or_default();
+        let phase = crate::graphics::phase_of(m, &own);
         if self.omitted_by_phase.is_empty() {
-            element_tris(m, elements, index)
+            element_tris(m, elements, index, &self.shafts_not_cutting, phase)
         } else {
             let index = crate::walls::Index::new_omitting(m, Some(&self.omitted_by_phase));
-            element_tris(m, elements, &index)
+            element_tris(m, elements, &index, &self.shafts_not_cutting, phase)
         }
     }
     fn differs(&self, id: Id, made: Option<&Vec<Tri>>) -> bool {
@@ -478,10 +493,19 @@ fn shaft_reach(m: &Model, id: Id) -> Option<[P3; 2]> {
 }
 
 /// The triangles of `elements`, each element's as the whole scene makes them: painted, its curves numbered its own.
-fn element_tris(m: &Model, elements: &[(Id, &Element)], index: &crate::walls::Index) -> HashMap<Id, Vec<Tri>> {
+fn element_tris(
+    m: &Model,
+    elements: &[(Id, &Element)],
+    index: &crate::walls::Index,
+    shafts_not_cutting: &BTreeSet<Id>,
+    phase: Option<&str>,
+) -> HashMap<Id, Vec<Tri>> {
     let made = |chunk: &[(Id, &Element)]| {
         let mut tris = Vec::new();
-        for solid in solids_in(m, chunk, Some(index)).into_iter().flat_map(|s| layered(m, s)) {
+        for solid in super::solids_in_omitting(m, chunk, Some(index), Some(shafts_not_cutting), phase)
+            .into_iter()
+            .flat_map(|s| layered_omitting(m, s, Some(shafts_not_cutting), phase))
+        {
             solid.tris(&mut tris);
         }
         tris

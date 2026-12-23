@@ -430,6 +430,8 @@ impl Model {
             structural: false,
             exterior: false,
             hardscape: None,
+            compositions: Vec::new(),
+            shaft_exclusions: Vec::new(),
             pattern_origin: P2::default(),
             pattern_angle: 0.0,
             sketch: Vec::new(),

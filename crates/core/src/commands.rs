@@ -26,9 +26,9 @@ use crate::massing;
 use crate::memory;
 use crate::model::{
     Annotation, Axonometric, CEILING_HEIGHT, CadImport, Ceiling, CeilingType, Column, ColumnType, Component, DEFAULT_HEIGHT, DetailView,
-    DimKind, Dimension, Dimension3D, DraftingView, Element, End, Extrusion, Face, Facing, Flips, Floor, FloorType, FramingMember,
-    FramingRule, FramingSystem, Grid, Guid, HostRef, Hosted, Id, Key, Landing, Layer, LeaderKind, Level, Line, Location, MAX_COORD,
-    MAX_JOINS, MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, MemberSection, Model, Note, Oblique, Opening, OpeningType, Orient,
+    DimKind, Dimension, Dimension3D, DraftingView, Element, End, Extrusion, Face, Facing, Flips, Floor, FloorComposition, FloorType,
+    FramingMember, FramingRule, FramingSystem, Grid, Guid, HostRef, Hosted, Id, Key, Landing, Layer, LeaderKind, Level, Line, Location,
+    MAX_COORD, MAX_JOINS, MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, MemberSection, Model, Note, Oblique, Opening, OpeningType, Orient,
     PARAMETER_CATEGORIES, ParameterKind, Pattern, PatternLayer, Perspective, PlanView, PliesAxis, PointCloud, ProjectParameter,
     PropertyLine, Railing, RailingType, Ramp, Rebar, Ref3, Reference, Roof, RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule,
     Scope, Section, SectionBox, Shaft, Sheet, Side, Spot, Stair, SystemKind, TOL, Tag, TagOrientation, TitleAlign, Toposolid, Unbound,
@@ -848,6 +848,14 @@ pub static ALL: &[Command] = &[
     )
     .menu("Architecture > Floor"),
     edit(
+        "floor_composition",
+        ui_msg!("Floor Composition"),
+        &[],
+        "{id, phase?, layers?, top_offset?} reads or changes the complete layer build-up of an existing floor instance in one phase, without replacing the Floor element. `phase` defaults to the session's current phase, or the project's last phase. `layers` is the complete top-down list [{function?, material, thickness, variable?, framed?, demolished?}], not a partial patch; omit it to read the effective composition. Submit the full desired list for that phase. Earlier phase snapshots are preserved. Thicknesses are mm; an empty list removes all layers. A layer with `demolished: true` stays in that phase's build-up at its real thickness, drawn with the demolished override; the next phase's composition simply no longer carries it. Adding a layer over an existing floor needs no demolition mark and no intermediate phase: the new phase's snapshot just carries the extra layer. `top_offset` is the top's height over the level in that phase (a number sets it, null inherits the floor's offset). Returns the same floor id, phase and resulting layers",
+        floor_composition,
+    )
+    .menu("Architecture > Floor"),
+    edit(
         "ceiling",
         ui_msg!("Ceiling"),
         &[],
@@ -878,9 +886,11 @@ pub static ALL: &[Command] = &[
         "shaft",
         ui_msg!("Shaft Opening"),
         &[],
-        "{boundary: [[x,y],…], openings?: [[[x,y],…],…] | sketch: [[[x,y],[x,y]],…], level?, top_level?, height?, base_offset?} a hole through the \
+        "{boundary: [[x,y],…], floor?: id, openings?: [[[x,y],…],…] | sketch: [[[x,y],[x,y]],…], level?, top_level?, height?, base_offset?} a hole through the \
          floors, ceilings and roofs it passes through, from `base_offset` above the level up to the next level, or `height` \
-         mm, or up to `top_level`, open there through `openings` (holes inside it, apart)",
+         mm, or up to `top_level`. With `floor`, its level and thickness set a cut just through that floor. `openings` are \
+         holes inside the shaft, left uncut. A shaft is phased like other model elements: `Phase Created` starts its cut; \
+         `Phase Demolished` records its removal without rewriting the original floor.",
         shaft,
     )
     .menu("Architecture > Shaft")
@@ -889,11 +899,23 @@ pub static ALL: &[Command] = &[
     .see_also(&["opening", "edit_profile", "stair_opening", "floor", "roof"])
     .since("1.0"),
     edit(
+        "close_shaft",
+        ui_msg!("Close Shaft"),
+        &[],
+        "{id} closes shaft `id` as renovation work: marks the shaft demolished in the selected phase. Its opening remains \
+         present and is shown with the demolition override in that phase; from the following phase onward, the shaft stops \
+         cutting the original floors, which are restored without duplicate floor geometry or edits to their boundaries. \
+         Requires a later phase selected (`phase` or the demolition phase from `renovation`). After closing, the session moves \
+         to that phase's new-work mode.",
+        close_shaft,
+    )
+    .menu("Architecture > Floor"),
+    edit(
         "edit_boundary",
         ui_msg!("Edit Boundary"),
         &[],
         "{id, sketch?: [[[x,y],[x,y]],…]} redraws a floor's, a ceiling's, a roof's footprint's or a shaft's outline and its \
-         holes (a floor's or a ceiling's openings, a roof's courtyards; a shaft has none) as a sketch, all at once (see \
+         holes (a floor's or a ceiling's openings, a roof's courtyards or a shaft's openings) as a sketch, all at once (see \
          `sketch`); a roof's gable edges stay gables where the new footprint has the same edge. Roof lines may carry \
          `slope` (degrees, 0 inherits) and `defines_slope` (false upright, true sloping); explicit choices override the \
          old gable choice. Without `sketch`, gives these choices with the \
@@ -5929,7 +5951,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Phasing"),
         &[],
         "{name?, before?, after?, rename?, delete?, into?, now?, overrides?} the project's phases, in order, as Revit's \
-         Phasing does: a project starts with Existing and New Construction. `name` alone adds a phase at the end (or `before` \
+         Phasing does: a project starts with Existing, Demolition and New Construction. `name` alone adds a phase at the end (or `before` \
          or `after` another); with `rename`, renames it (its elements, views and templates follow); with `delete`, takes it \
          out, its elements made and taken down in `into` instead (needed while anything holds it). An element is made in a \
          phase (its `Phase Created` parameter, the first unless it says) and may be taken down in a later one (`Phase \
@@ -11999,7 +12021,7 @@ fn renovation(s: &mut Session, p: &Value) -> R {
         (made, down) => {
             let made = made.as_deref().map_or(Some(0), |n| phasing::index(m, n));
             let down = down.as_deref().and_then(|n| phasing::index(m, n));
-            made.and_then(|made| phasing::status_at(made, down.filter(|d| *d >= made), at))
+            made.and_then(|made| phasing::status_at(made, down.filter(|d| *d >= made), down.unwrap_or(at)))
         }
     };
     let mut reply = json!({
@@ -12007,7 +12029,9 @@ fn renovation(s: &mut Session, p: &Value) -> R {
         "existing_phase": existing_name, "new_phase": new_name,
     });
     if let Some(ids) = ids {
-        let of = |id: &Id| m.elements.get(*id).and_then(|e| phasing::status(m, e, at)).map(phasing::Status::name);
+        // What was given demolished is read where it comes down, between what stands and the work.
+        let read_at = if status == Some(Some(phasing::Status::Demolished)) && existing + 2 == at { at - 1 } else { at };
+        let of = |id: &Id| m.elements.get(*id).and_then(|e| phasing::status(m, e, read_at)).map(phasing::Status::name);
         let statuses: Vec<Option<&str>> = ids.iter().map(of).collect();
         let selection = match statuses.split_first() {
             Some((first, rest)) if rest.iter().all(|x| x == first) => json!(first),
@@ -18543,6 +18567,8 @@ fn floor(s: &mut Session, p: &Value) -> R {
         pattern_angle: 0.0,
         joined_by: Vec::new(),
         void_cuts: Vec::new(),
+        shaft_exclusions: Vec::new(),
+        compositions: Vec::new(),
     }));
     let mut reply = json!({"id": id, "area_m2": area});
     if let Some(face) = outline {
@@ -18550,6 +18576,134 @@ fn floor(s: &mut Session, p: &Value) -> R {
         reply["outline_offset"] = json!(outline_offset);
     }
     Ok(reply)
+}
+
+fn floor_composition(s: &mut Session, p: &Value) -> R {
+    let c = "floor_composition";
+    only(c, p, &["id", "phase", "layers", "top_offset"])?;
+    let id_value = p.get("id").ok_or_else(|| bad(c, "`id` is required"))?;
+    let id = element_id(c, &s.model, id_value)?;
+    let floor = match s.model.elements.get(id) {
+        Some(Element::Floor(f)) => f,
+        Some(e) => return Err(bad(c, format!("element {id} is a {}, not a floor", e.category()))),
+        None => return Err(bad(c, format!("no floor {id}"))),
+    };
+    let phase = name_opt(c, p, "phase")?
+        .or_else(|| s.phase.clone())
+        .unwrap_or_else(|| s.model.phases.last().cloned().unwrap_or_else(|| "New Construction".into()));
+    let phase_index = s
+        .model
+        .phases
+        .iter()
+        .position(|n| n == &phase)
+        .ok_or_else(|| bad(c, format!("unknown phase `{phase}`; project phases: {}", s.model.phases.join(", "))))?;
+    let type_name = floor.type_name.clone();
+    if !s.model.types.floor.contains_key(&type_name) {
+        return Err(bad(c, format!("floor type `{type_name}` does not exist")));
+    }
+
+    // `top_offset`: the top's height over the floor's level in this phase, mm, as the project defines it (ceramic laid
+    // over an existing floor raises it; demolishing back to concrete lowers it). A number sets it, null clears it back
+    // to the floor's own offset, and leaving it out keeps the snapshot's.
+    let top_offset_given = p.get("top_offset");
+    let top_offset =
+        match top_offset_given {
+            None => None,
+            Some(Value::Null) => Some(None),
+            Some(v) => Some(Some(v.as_f64().filter(|x| x.is_finite()).ok_or_else(|| {
+                bad(c, "`top_offset` must be a finite number of mm over the level, or null to inherit the floor's offset")
+            })?)),
+        };
+    if p.get("layers").is_some() || top_offset.is_some() {
+        let layers: Vec<Layer> = match p.get("layers") {
+            Some(value) => {
+                serde_json::from_value(value.clone()).map_err(|e| bad(c, format!("`layers` must be a list of layer objects: {e}")))?
+            }
+            None => {
+                let floor_type =
+                    s.model.types.floor.get(&type_name).ok_or_else(|| bad(c, format!("floor type `{type_name}` does not exist")))?;
+                floor.composition_at(&s.model.phases, &phase, floor_type).0.to_vec()
+            }
+        };
+        if layers.len() > crate::model::MAX_LAYERS {
+            return Err(bad(c, format!("a floor composition holds at most {} layers", crate::model::MAX_LAYERS)));
+        }
+        for (i, layer) in layers.iter().enumerate() {
+            if !layer.thickness.is_finite() || layer.thickness < 0.0 {
+                return Err(bad(c, format!("layer {} has an invalid thickness; use a finite non-negative value in mm", i + 1)));
+            }
+            // No material is a layer of none, as a type's implicit structure layer is.
+        }
+        let current = match s.model.elements.get(id) {
+            Some(Element::Floor(f)) => f,
+            _ => return Err(bad(c, format!("no floor {id}"))),
+        };
+        let inherited = current
+            .compositions
+            .iter()
+            .filter_map(|snapshot| s.model.phases.iter().position(|n| n == &snapshot.phase).map(|i| (i, snapshot)))
+            .filter(|(i, _)| *i < phase_index)
+            .max_by_key(|(i, _)| *i)
+            .map(|(_, snapshot)| snapshot);
+        let framing = current
+            .compositions
+            .iter()
+            .find(|snapshot| snapshot.phase == phase)
+            .and_then(|snapshot| snapshot.framing.clone())
+            .or_else(|| inherited.and_then(|snapshot| snapshot.framing.clone()))
+            .or_else(|| current.framing.clone());
+        let top_offset = match top_offset {
+            Some(set) => set,
+            None => current.compositions.iter().find(|snapshot| snapshot.phase == phase).and_then(|snapshot| snapshot.top_offset),
+        };
+        // Applying what already stands there writes no snapshot: a floor that inherits its
+        // type keeps inheriting it, and an unchanged snapshot stays the one it was.
+        let same_layer = |a: &Layer, b: &Layer| {
+            a.function == b.function
+                && a.material == b.material
+                && a.thickness == b.thickness
+                && a.variable == b.variable
+                && a.framed == b.framed
+                && a.demolished == b.demolished
+        };
+        let seeded = {
+            let floor_type =
+                s.model.types.floor.get(&type_name).ok_or_else(|| bad(c, format!("floor type `{type_name}` does not exist")))?;
+            current.seeded_layers(&s.model.phases, &phase, floor_type)
+        };
+        let standing_top = current.snapshot_at(&s.model.phases, &phase).and_then(|snapshot| snapshot.top_offset);
+        let unchanged =
+            layers.len() == seeded.len() && layers.iter().zip(&seeded).all(|(a, b)| same_layer(a, b)) && top_offset == standing_top;
+        if unchanged {
+            return floor_composition_reply(s, id, &phase);
+        }
+        let composition = FloorComposition { phase: phase.clone(), layers, top_offset, framing };
+        let phases = s.model.phases.clone();
+        let m = s.model_mut();
+        let Some(Element::Floor(floor)) = m.elements.get_mut(id) else {
+            return Err(bad(c, format!("no floor {id}")));
+        };
+        floor.set_composition(&phases, composition).map_err(|e| bad(c, e))?;
+    }
+
+    floor_composition_reply(s, id, &phase)
+}
+
+/// What `floor_composition` answers: the build-up effective in `phase` and its history.
+fn floor_composition_reply(s: &Session, id: Id, phase: &str) -> R {
+    let c = "floor_composition";
+    let m = &s.model;
+    let Some(Element::Floor(floor)) = m.elements.get(id) else {
+        return Err(bad(c, format!("no floor {id}")));
+    };
+    let floor_type =
+        m.types.floor.get(&floor.type_name).ok_or_else(|| bad(c, format!("floor type `{}` does not exist", floor.type_name)))?;
+    let (layers, framing) = floor.composition_at(&m.phases, phase, floor_type);
+    let snapshot = floor.snapshot_at(&m.phases, phase);
+    let top_offset = snapshot.and_then(|snapshot| snapshot.top_offset);
+    Ok(json!({"id": id, "phase": phase, "type": floor.type_name, "framing": framing, "layers": layers,
+        "top_offset": top_offset.unwrap_or(floor.offset), "top_offset_inherited": top_offset.is_none(),
+        "history": floor.compositions}))
 }
 
 fn ceiling(s: &mut Session, p: &Value) -> R {
@@ -18596,8 +18750,8 @@ fn ceiling(s: &mut Session, p: &Value) -> R {
 
 fn shaft(s: &mut Session, p: &Value) -> R {
     let c = "shaft";
+    only(c, p, &["floor", "boundary", "openings", "sketch", "level", "top_level", "height", "base_offset"])?;
     let m = &s.model;
-    let level = level_param(c, m, p, "level")?;
     let (mut boundary, openings, sketch) = match sketched(c, p, "openings", &[])? {
         Some((r, lines)) => (r.outer, r.holes, lines),
         None => (ring(points(c, p, "boundary")?), rings(c, p, "openings")?.unwrap_or_default(), Vec::new()),
@@ -18605,10 +18759,89 @@ fn shaft(s: &mut Session, p: &Value) -> R {
     if geom::area(&boundary) < 0.0 {
         boundary.reverse();
     }
-    let (top_level, height) = top_param(c, m, p, level)?;
-    let base_offset = num(c, p, "base_offset")?.unwrap_or(0.0);
-    let id = s.model_mut().insert(Element::Shaft(Shaft { level, boundary, openings, top_level, height, base_offset, sketch }));
+    let floor_host = match p.get("floor") {
+        Some(v) if !absent(Some(v)) => Some(element_id(c, m, v)?),
+        _ => None,
+    };
+    let (level, top_level, height, base_offset) = if let Some(floor_id) = floor_host {
+        if ["level", "top_level", "height", "base_offset"].iter().any(|k| !absent(p.get(k))) {
+            return Err(bad(
+                c,
+                "with `floor`, its level and thickness set the shaft span; don't also give `level`, `top_level`, `height` or `base_offset",
+            ));
+        }
+        let Some(Element::Floor(floor)) = m.elements.get(floor_id) else {
+            return Err(bad(c, format!("{floor_id} isn't a floor")));
+        };
+        if !floor.shape.is_empty() || floor.hardscape.is_some() || floor.imported.is_some() || m.floor_under(floor).is_some() {
+            return Err(bad(
+                c,
+                format!("floor {floor_id} is shaped, variable-layer, hardscape or imported; give an explicit shaft span instead"),
+            ));
+        }
+        let outside = crate::walls::minus(&[boundary.clone()], &floor.boundary);
+        if outside.iter().map(|r| geom::area(r).abs()).sum::<f64>() > 1.0 {
+            return Err(bad(c, format!("shaft boundary lies outside floor {floor_id}")));
+        }
+        let depth = m.floor_depth(floor);
+        if depth <= 0.0 {
+            return Err(bad(c, format!("floor {floor_id} has no positive thickness to cut")));
+        }
+        let top = m.floor_top(floor);
+        let bottom = m.floor_under(floor).map_or(crate::walls::Plane { z: top.z - depth, g: top.g }, |(p, _)| p);
+        let top = boundary.iter().map(|q| top.at(*q)).fold(f64::NEG_INFINITY, f64::max);
+        let bottom = boundary.iter().map(|q| bottom.at(*q)).fold(f64::INFINITY, f64::min);
+        let level_z = m.elevation(floor.level);
+        (floor.level, None, top - bottom + 2.0, bottom - level_z - 1.0)
+    } else {
+        let level = level_param(c, m, p, "level")?;
+        let (top_level, height) = top_param(c, m, p, level)?;
+        (level, top_level, height, num(c, p, "base_offset")?.unwrap_or(0.0))
+    };
+    let id = s.model_mut().insert(Element::Shaft(Shaft {
+        level,
+        boundary,
+        openings,
+        top_level,
+        height,
+        base_offset,
+        sketch,
+        params: Default::default(),
+    }));
     Ok(json!({"id": id}))
+}
+
+/// Close a shaft by demolishing the void in the chosen phase. The original floor is never edited:
+/// the shaft cuts it through its demolition phase, and stops cutting in every later phase.
+fn close_shaft(s: &mut Session, p: &Value) -> R {
+    let c = "close_shaft";
+    only(c, p, &["id"])?;
+    let id = ids_param(c, &s.model, p)?.into_iter().next().ok_or_else(|| bad(c, "`id` is required"))?;
+    let Some(Element::Shaft(shaft)) = s.model.elements.get(id) else {
+        return Err(bad(c, format!("{id} isn't a shaft")));
+    };
+    let phase_name =
+        s.demolish.clone().or_else(|| s.phase.clone()).ok_or_else(|| {
+            bad(c, "select the phase in which the shaft is closed (`phase {now}` or the demolition phase from `renovation`)")
+        })?;
+    let at = phasing::index(&s.model, &phase_name).ok_or_else(|| bad(c, format!("there's no phase `{phase_name}`")))?;
+    if at == 0 {
+        return Err(bad(c, "a shaft cannot be closed in the first phase: there is no earlier phase to demolish it in"));
+    }
+    if !matches!(phasing::status(&s.model, &Element::Shaft(shaft.clone()), at - 1), Some(phasing::Status::New | phasing::Status::Existing))
+    {
+        return Err(bad(c, format!("shaft {id} is not present immediately before `{phase_name}`; it cannot be closed there")));
+    }
+    if matches!(
+        phasing::status(&s.model, &Element::Shaft(shaft.clone()), at),
+        Some(phasing::Status::Demolished | phasing::Status::Temporary)
+    ) {
+        return Err(bad(c, format!("shaft {id} is already demolished in `{phase_name}`")));
+    }
+    phasing::give_status_down(s.model_mut(), id, phasing::Status::Demolished, at, Some(at)).map_err(|e| bad(c, e))?;
+    s.phase = Some(phase_name.clone());
+    s.demolish = None;
+    Ok(json!({"shaft": id, "phase": phase_name, "closed": true}))
 }
 
 /// A mass's footprint area (m²), height (mm) and volume (m³).
@@ -38508,6 +38741,7 @@ fn stair_opening(s: &mut Session, p: &Value) -> R {
                 height: thickness + 2.0,
                 base_offset: f.offset - thickness - 1.0,
                 sketch: Vec::new(),
+                params: Default::default(),
             }
         }));
     }
