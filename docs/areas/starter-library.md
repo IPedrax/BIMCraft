@@ -39,7 +39,8 @@ It is one undo step, and none when there was nothing to bring in.
 BIMCraft's own library is in the project's language. A project whose language was changed after it was made has its starters under
 their old names, so the library shows them as not there: they are not matched across languages.
 
-The symbol sets (`symbol_set`) are not in it: they are plan symbols of a standard, loaded a whole set at a time.
+The symbol sets (`symbol_set`) are not in it: they are plan symbols of a standard, loaded a whole set at a time. Fill
+patterns and filled region types aren't entries of their own either: a pattern comes in with the material that uses it.
 
 ## The window
 
