@@ -380,9 +380,10 @@ pub fn check(m: &Model, plan: Id, ceiling: bool) -> Checked {
         }
     }
     let mut seen: BTreeMap<_, usize> = BTreeMap::new();
+    // Each layer of a wall has a note of its own.
     for (_, t) in &tags {
         let of = m.tagged_unit(t).and_then(|u| u.members.first().map(|id| m.guid(*id))).unwrap_or(t.host);
-        *seen.entry((of, &t.type_name, &t.label)).or_default() += 1;
+        *seen.entry((of, t.part, &t.type_name, &t.label)).or_default() += 1;
     }
     found.twice = seen.into_iter().filter(|(_, n)| *n > 1).filter_map(|((host, ..), _)| m.elements.id(host)).collect();
     found.twice.sort_unstable();

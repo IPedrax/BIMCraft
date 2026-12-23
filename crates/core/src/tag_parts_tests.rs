@@ -187,6 +187,93 @@ fn a_type_for_materials_says_their_parameters_and_an_elevation_tags_the_face_it_
 }
 
 #[test]
+fn a_point_just_off_a_cut_wall_names_its_nearest_layer_and_one_farther_off_nothing() {
+    let mut s = Session::new();
+    let (wall, floor, section) = house(&mut s);
+    let w = s.model.wall(wall).unwrap().clone();
+    let bounds = crate::walls::boundaries(&s.model, &w);
+    let (out, inside) = (bounds[0].max(bounds[3]), bounds[0].min(bounds[3]));
+    // 6 mm off either side, in a plan and in a section.
+    for (y, material) in [(inside - 6.0, "Plaster"), (out + 6.0, "Brick")] {
+        let v = run(&mut s, "tag", json!({"ids": [wall], "material": true, "at": [2000, y]}));
+        assert_eq!(v["materials"], json!([material]));
+        assert!(tag(&s, v["ids"][0].as_u64().unwrap()).part.is_some());
+        let v = run(&mut s, "tag", json!({"ids": [wall], "view": section, "material": true, "at": [3000.0 - y, 1500]}));
+        assert_eq!(v["materials"], json!([material]));
+    }
+    let mut no = |p: Value, why: &str| {
+        let e = s.execute("tag", &p).unwrap_err();
+        assert!(e.contains(why), "{p}: {e}");
+    };
+    no(json!({"ids": [wall], "material": true, "at": [2000, 900]}), "isn't there");
+    no(json!({"ids": [wall], "view": section, "material": true, "at": [1500, 1500]}), "isn't there");
+    // Over its top, and past its end.
+    no(json!({"ids": [wall], "view": section, "material": true, "at": [3000, 9000]}), "isn't there");
+    no(json!({"ids": [wall], "material": true, "at": [9000, 0]}), "cuts none of its layers there");
+    // Nowhere said, it is no one layer.
+    no(json!({"ids": [wall], "material": true}), "say which");
+    no(json!({"ids": [wall], "view": section, "material": true}), "say which");
+    no(json!({"ids": [wall, floor], "view": section, "material": true, "at": [3000, 1500]}), "one element");
+}
+
+#[test]
+fn a_view_that_does_not_see_a_wall_does_not_tag_its_material() {
+    let mut s = Session::new();
+    house(&mut s);
+    // Behind the section's line, which looks west.
+    let behind = run(&mut s, "wall", json!({"points": [[5000, -500], [5000, -2500]], "type": "T"}))["ids"][0].as_u64().unwrap();
+    let section = run(&mut s, "section", json!({"name": "West", "start": [3000, 3000], "end": [3000, -4000]}))["id"].clone();
+    let plain = s.execute("tag", &json!({"ids": [behind], "view": section})).unwrap_err();
+    let material = s.execute("tag", &json!({"ids": [behind], "view": section, "material": true, "at": [4500, 1500]})).unwrap_err();
+    assert!(plain.contains("doesn't see") && material.contains("doesn't see"), "{plain} / {material}");
+}
+
+#[test]
+fn several_notes_of_one_wall_are_not_tags_of_it_twice() {
+    let mut s = Session::new();
+    let (wall, _, _) = house(&mut s);
+    let level = s.model.levels()[0].0;
+    let of = guids(&s, "wall");
+    for guid in &of {
+        run(&mut s, "tag", json!({"ids": [wall], "layer": guid, "at": [1000, 0]}));
+    }
+    run(&mut s, "tag", json!({"ids": [wall]}));
+    let twice = |s: &Session| crate::tag_spots::check(&s.model, level, false).twice;
+    assert!(twice(&s).is_empty());
+    run(&mut s, "tag", json!({"ids": [wall], "layer": of[0], "at": [5000, 0]}));
+    assert_eq!(twice(&s), [wall]);
+}
+
+#[test]
+fn an_assembly_turned_inside_out_and_a_tag_given_another_wall_keep_their_materials() {
+    let mut s = Session::new();
+    let (wall, _, _) = house(&mut s);
+    let of = guids(&s, "wall");
+    let tags: Vec<Id> =
+        (of.iter()).map(|g| run(&mut s, "tag", json!({"ids": [wall], "layer": g, "at": [1000, 0]}))["ids"][0].as_u64().unwrap()).collect();
+    let said = |s: &Session| tags.iter().map(|id| says(s, *id)).collect::<Vec<_>>();
+    typed(&mut s, "wall", json!([layer("finish", "Plaster", 15.0), layer("structure", "Timber", 140.0), layer("finish", "Brick", 100.0)]));
+    assert_eq!(said(&s), ["Brick", "Timber", "Plaster"]);
+    // A wall of another type with plaster on both sides: the tag goes to the one on its side, not to nothing.
+    let both = json!([layer("finish", "Plaster", 15.0), layer("structure", "Timber", 90.0), layer("finish", "Plaster", 15.0)]);
+    run(&mut s, "type", json!({"category": "wall", "name": "In", "layers": both}));
+    let other = run(&mut s, "wall", json!({"points": [[0, -6000], [6000, -6000]], "type": "In"}))["ids"][0].as_u64().unwrap();
+    let last = s.model.type_layers("wall", "In").iter().map(|l| l.guid).collect::<Vec<_>>();
+    typed(&mut s, "wall", json!([layer("finish", "Brick", 100.0), layer("structure", "Timber", 140.0), layer("finish", "Plaster", 15.0)]));
+    run(&mut s, "modify", json!({"id": tags[2], "host": other}));
+    assert_eq!((says(&s, tags[2]).as_str(), tag(&s, tags[2]).part), ("Plaster", Some(last[2])));
+    let v = run(&mut s, "modify", json!({"id": tags[0], "host": other}));
+    assert_eq!((says(&s, tags[0]).as_str(), &v["now_names"]), ("?", &json!([{"tag": tags[0], "material": null}])));
+    // A part is one its host has.
+    for part in [json!(5), json!(of[0])] {
+        let e = s.execute("modify", &json!({"id": tags[2], "part": part})).unwrap_err();
+        assert!(e.contains("has no layer"), "{e}");
+    }
+    run(&mut s, "modify", json!({"id": tags[2], "part": last[1]}));
+    assert_eq!(says(&s, tags[2]), "Timber");
+}
+
+#[test]
 fn what_has_no_layer_there_is_refused_with_what_to_do() {
     let mut s = Session::new();
     let (wall, floor, section) = house(&mut s);
