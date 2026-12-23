@@ -871,7 +871,7 @@ pub(crate) fn load_starters(m: &mut Model) -> Vec<String> {
             m.tag_types.insert(name.clone(), TagType::new(kind));
             made.push(name.clone());
         }
-        if m.tag_types.get(&name).is_some_and(|t| t.of == kind) {
+        if kind != "room" && m.tag_types.get(&name).is_some_and(|t| t.of == kind) {
             m.tag_defaults.entry(kind.to_string()).or_insert(name);
         }
     }
@@ -886,6 +886,11 @@ pub(crate) fn load_starters(m: &mut Model) -> Vec<String> {
             m.tag_types.insert(name.clone(), room_label(under));
             made.push(name);
         }
+    }
+    // A room's tag takes the place of its label, so what it gets unasked says what that did.
+    let name = m.language.word(ROOM_STARTERS[1].0).to_string();
+    if m.tag_types.get(&name).is_some_and(|t| t.of == "room") {
+        m.tag_defaults.entry("room".into()).or_insert(name);
     }
     made
 }

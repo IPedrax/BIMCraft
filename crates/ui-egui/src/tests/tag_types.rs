@@ -311,6 +311,8 @@ tag {"category": "room", "type": "Room Name and Area"}
     h.state_mut().selection.clear();
     h.hover_at(h.state().screen(at));
     h.run();
+    h.run();
+    assert!(h.query_by_label("Click to select the tag, Tab for the room it names.").is_some());
     key(&mut h, Key::Tab);
     click(&mut h, at);
     assert_eq!(h.state().selection, [room]);

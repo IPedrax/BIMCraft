@@ -675,6 +675,11 @@ fn a_room_with_a_tag_in_a_plan_gives_up_its_own_label_there() {
     let r = room(&mut s);
     let own = prims(&s, r).len();
     assert!(own > 0);
+    // Tagged with nothing named, it says what its label did.
+    let usual = run(&mut s, "tag", json!({"ids": [r]}))["ids"][0].as_u64().unwrap() as Id;
+    let said = s.model.tag_text(&tag(&s, usual));
+    assert!(said.starts_with("Kitchen\n101\n") && said.ends_with("m²"), "{said}");
+    run(&mut s, "delete", json!({"ids": [usual]}));
     let t = placed(&mut s, r, "Room Name and Area");
     assert!(prims(&s, r).is_empty(), "the tag says it");
     // In a plan the tag isn't in, the label stays.
