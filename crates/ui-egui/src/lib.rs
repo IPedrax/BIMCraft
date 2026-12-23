@@ -8767,6 +8767,10 @@ impl BimApp {
                         (Some(TagOrientation::Model), msg!("Model")),
                     ];
                     let shown = names.iter().find(|(o, _)| *o == self.tag_orientation).map_or("", |(_, n)| *n);
+                    if self.tool == Tool::Keynote {
+                        self.keynote_options(ui);
+                        ui.separator();
+                    }
                     let l = ui.label(t("Orientation:"));
                     egui::ComboBox::from_id_salt("tag-orientation").selected_text(t(shown)).show_ui(ui, |ui| {
                         for (o, n) in names {
@@ -8775,10 +8779,6 @@ impl BimApp {
                     })
                     .response
                     .labelled_by(l.id);
-                    if self.tool == Tool::Keynote {
-                        ui.separator();
-                        self.keynote_options(ui);
-                    }
                     // Each setting apart from the next, as the Dimension tool's Prefer and Place.
                     // A material's always has a leader, and says what its type does.
                     if self.tool == Tool::Tag {

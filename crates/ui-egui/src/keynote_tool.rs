@@ -56,14 +56,43 @@ pub(crate) fn is_detail(m: &Model, id: Id) -> bool {
     matches!(m.elements.get(id), Some(Element::FilledRegion(_) | Element::DetailLine(_)))
 }
 
-/// What `keeper` is, as the dialog says it.
-fn said(keeper: &Keeper) -> String {
-    match keeper {
+/// Why the dialog asks: `keeper` has no number, or has `now`.
+fn said(keeper: &Keeper, now: Option<&str>) -> String {
+    let name = match keeper {
         Keeper::Material(name) => tf("Material “{}”", &[name]),
         Keeper::Type(_, category, name) => tf("{} type “{}”", &[&kind_words(category, false), name]),
         Keeper::Element(_) => t("This element").into(),
-        Keeper::Place => t("A note on this place").into(),
+        Keeper::Place => return t("A note on this place").into(),
+    };
+    match now {
+        Some(key) => tf("{} has keynote number {}.", &[&name, key]),
+        None => tf("{} has no keynote number yet.", &[&name]),
     }
+}
+
+/// What giving `keeper` a number does, and what `key` does there: `None` for a note on a place, which has one tag.
+fn everywhere(keeper: &Keeper, key: Option<&str>) -> Option<(String, Option<String>)> {
+    let (what, shows) = match keeper {
+        Keeper::Material(name) => {
+            (tf("Give this number to “{}” everywhere", &[name]), msg!("Every keynote on this material shows {}, in every view."))
+        }
+        Keeper::Type(_, _, name) => {
+            (tf("Give this number to “{}” everywhere", &[name]), msg!("Every keynote on this type shows {}, in every view."))
+        }
+        Keeper::Element(_) => {
+            (t("Give this number to this element").into(), msg!("Every keynote on this element shows {}, in every view."))
+        }
+        Keeper::Place => return None,
+    };
+    Some((what, key.map(|k| tf(shows, &[k]))))
+}
+
+/// A line under a choice, saying what it does.
+fn under(ui: &mut Ui, text: &str) {
+    ui.horizontal(|ui| {
+        ui.add_space(ui.spacing().icon_width + ui.spacing().icon_spacing);
+        ui.add(egui::Label::new(RichText::new(text).color(pal().muted)).wrap());
+    });
 }
 
 /// What number `key` of the list says.
@@ -195,6 +224,10 @@ impl BimApp {
             }
             return;
         };
+        let on_place = self.keynote_of_place().is_some();
+        ui.add_enabled(!on_place, egui::Checkbox::new(&mut self.keynote_whole, t("Whole Element")))
+            .on_hover_text(t("Number the element, not the layer under the pointer. Tab switches between them."));
+        ui.separator();
         ui.label(t("Note:"));
         let now = self.keynote_of_place().cloned();
         let under = t("What Is Under the Pointer");
@@ -209,10 +242,6 @@ impl BimApp {
             Some(Picked::EditTable) => self.open_keynotes(),
             None => {}
         }
-        let on_place = self.keynote_of_place().is_some();
-        ui.separator();
-        ui.add_enabled(!on_place, egui::Checkbox::new(&mut self.keynote_whole, t("Whole Element")))
-            .on_hover_text(t("Number the element, not the layer under the pointer. Tab switches between them."));
     }
 
     pub(crate) fn keynote_window(&mut self, ctx: &Context) {
@@ -225,13 +254,14 @@ impl BimApp {
         };
         let Some((table, _)) = keynotes::list(&model).filter(|_| !gone) else { return };
         let keeper = model.keynote_keeper(&d.tag);
-        let own = matches!(keeper, None | Some(Keeper::Place));
         let title = if matches!(d.of, For::Tag(_)) { msg!("Change Keynote") } else { msg!("Keynote") };
         let (mut ok, mut cancel, mut edit) = (false, false, false);
+        // Enter is the open list's while there is one.
+        let entered = !egui::Popup::is_any_open(ctx) && ctx.input(|i| i.key_pressed(egui::Key::Enter));
         let r = Modal::new(UiId::unique("keynote"), t(title)).width(440.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 match &keeper {
-                    Some(k) => ui.label(RichText::new(said(k)).strong()),
+                    Some(k) => ui.label(RichText::new(said(k, model.tagged_keynote(&d.tag).map(|(k, _)| k))).strong()),
                     None => ui.label(RichText::new(t("This has no type or material to keep a number.")).color(pal().muted)),
                 };
                 ui.add_space(6.0);
@@ -245,17 +275,20 @@ impl BimApp {
                     }
                 });
                 if let Some(text) = d.key.as_deref().and_then(|k| text_of(&model, k)) {
-                    ui.add(egui::Label::new(text).wrap());
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(t("Note:")).color(pal().muted));
+                        ui.add(egui::Label::new(text).wrap());
+                    });
                 }
-                if let Some(keeper) = keeper.as_ref().filter(|_| !own) {
+                if let Some((what, shows)) = keeper.as_ref().and_then(|k| everywhere(k, d.key.as_deref())) {
                     ui.add_space(8.0);
-                    let n = model.keynotes_kept_by(keeper);
-                    let all = match n {
-                        0 | 1 => t("Every tag of it, now and later").to_string(),
-                        n => tf("Every tag of it: {} now, and any later", &[&n.to_string()]),
-                    };
-                    ui.radio_value(&mut d.here, false, all);
-                    ui.radio_value(&mut d.here, true, t("This place only"));
+                    ui.radio_value(&mut d.here, false, what);
+                    if let Some(shows) = shows {
+                        under(ui, &shows);
+                    }
+                    ui.add_space(4.0);
+                    ui.radio_value(&mut d.here, true, t("Only this keynote"));
+                    under(ui, t("Other keynotes on it are unchanged."));
                 }
                 if let Some(e) = &d.error {
                     ui.colored_label(pal().error, e);
@@ -264,7 +297,11 @@ impl BimApp {
             crate::popup::footer(ui, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     cancel = ui.button(t("Cancel")).clicked();
-                    ok = ui.add_enabled(d.key.is_some(), egui::Button::new(t("OK"))).clicked();
+                    let button = match d.key {
+                        Some(_) => egui::Button::new(RichText::new(t("OK")).color(egui::Color32::WHITE)).fill(pal().accent),
+                        None => egui::Button::new(t("OK")),
+                    };
+                    ok = ui.add_enabled(d.key.is_some(), button).clicked() || entered && d.key.is_some();
                 });
             });
         });
