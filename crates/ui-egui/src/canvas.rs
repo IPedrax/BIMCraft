@@ -4169,11 +4169,7 @@ impl BimApp {
                 };
             }
             Tool::WallReveal => {
-                self.status = Status {
-                    text: t("Wall: Reveal places in a 3D view, a section or an elevation: open one and click a wall.").into(),
-                    error: true,
-                    folders: Vec::new(),
-                };
+                self.status = Status { text: t(crate::orbit::reveals::REVEAL_ELSEWHERE).into(), error: true, folders: Vec::new() };
             }
             Tool::Fascia => {
                 self.status = Status {

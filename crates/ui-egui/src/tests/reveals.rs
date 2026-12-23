@@ -52,12 +52,92 @@ fn the_first_click_in_a_project_with_no_profile_cuts_the_starter_groove() {
     let cut = reveals(&h, front);
     assert_eq!(cut.len(), 1, "{}", h.state().status.text);
     assert!((cut[0].height - 1200.0).abs() < 15.0, "{}", cut[0].height);
-    // The next goes on at that height, till Restart.
-    click_on(&mut h, front, 4000.0, 2000.0);
-    assert_eq!(reveals(&h, front).len(), 1, "the same groove twice is refused");
-    press(&mut h, "Restart Wall Reveal");
-    click_on(&mut h, front, 4000.0, 2000.0);
-    assert_eq!(reveals(&h, front).len(), 2);
+}
+
+#[test]
+fn a_run_goes_on_at_the_last_height_and_on_a_wall_that_has_that_groove_at_the_cursors() {
+    let (mut h, front, view) = in_section();
+    let back = ids(&h, "wall")[1];
+    h.state_mut().set_tool(Tool::WallReveal);
+    h.run();
+    let click = |h: &mut Harness<BimApp>, z: f64| {
+        let q = in_view(h, view, front, 4000.0, z);
+        hover_px(h, q);
+        click_at(h, q);
+    };
+    click(&mut h, 1200.0);
+    // Again on the groove: refused in plain words.
+    let first = reveals(&h, front)[0].height;
+    click(&mut h, first);
+    assert_eq!(reveals(&h, front).len(), 1);
+    let said = h.state().status.text.clone();
+    assert!(said.starts_with(&format!("Wall {front} can't take the groove there")) && !said.contains("wall_reveal"), "{said}");
+    // Elsewhere on that wall the next is at the cursor, with no Restart.
+    click(&mut h, 2000.0);
+    let cut = reveals(&h, front);
+    assert_eq!(cut.len(), 2, "{}", h.state().status.text);
+    assert!((cut[1].height - 2000.0).abs() < 60.0, "{}", cut[1].height);
+    // A wall without it takes the last one's height, wherever the pointer is.
+    let q = on_face(&h, back, 4000.0, 2700.0);
+    let model = std::sync::Arc::clone(&h.state().session.model);
+    h.state_mut().reveal_hover_ray(&model, Some(([q[0], q[1] - 500.0, q[2]], q)), 50.0, &|w| w == back);
+    let aim = h.state().reveal.aim.as_ref().unwrap();
+    assert!((aim.params["height"].as_f64().unwrap() - cut[1].height).abs() < 1e-6, "{}", aim.params);
+}
+
+#[test]
+fn a_new_run_snaps_to_another_walls_groove_within_reach() {
+    let (mut h, front, back) = walls();
+    let r = h.state_mut().session.execute("wall_reveal", &json!({"walls": [back], "height": 1270, "face": "interior"}));
+    assert!(r.is_ok(), "{r:?}");
+    h.state_mut().set_tool(Tool::WallReveal);
+    let model = std::sync::Arc::clone(&h.state().session.model);
+    let mut aimed = |z: f64| {
+        let q = on_face(&h, front, 4000.0, z);
+        h.state_mut().reveal_hover_ray(&model, Some(([q[0], q[1] - 500.0, q[2]], q)), 50.0, &|w| w == front);
+        h.state().reveal.aim.as_ref().unwrap().params["height"].as_f64().unwrap()
+    };
+    assert!((aimed(1300.0) - 1270.0).abs() < 1e-6);
+    assert!((aimed(1400.0) - 1270.0).abs() > 50.0, "past the reach, the cursor's");
+}
+
+#[test]
+fn started_in_a_plan_the_tool_says_where_it_places_and_goes_on_in_the_3d_view() {
+    let mut h = app(WALLS);
+    let front = ids(&h, "wall")[0];
+    h.state_mut().set_tool(Tool::WallReveal);
+    h.run();
+    let said = &h.state().status;
+    assert!(said.error && said.text.contains("open one and click a wall"), "{}", said.text);
+    press(&mut h, "Default 3D View");
+    assert_eq!((h.state().tool.clone(), h.state().status.text.as_str()), (Tool::WallReveal, ""));
+    click_on(&mut h, front, 4000.0, 1200.0);
+    assert_eq!(reveals(&h, front).len(), 1, "{}", h.state().status.text);
+}
+
+#[test]
+fn properties_shows_the_new_reveal_while_it_is_placed_and_the_views_after() {
+    let (mut h, front, _) = walls();
+    h.state_mut().set_tool(Tool::WallReveal);
+    h.run();
+    let _ = h.get_by_label("New Wall Reveal");
+    click_on(&mut h, front, 4000.0, 1200.0);
+    let height = h.state().session.model.with_unit(reveals(&h, front)[0].height);
+    assert_eq!(h.get_by_role_and_label(Role::TextInput, "Offset From Level").value(), Some(height));
+    h.state_mut().set_tool(Tool::Modify);
+    h.run();
+    assert!(h.query_by_label("New Wall Reveal").is_none());
+}
+
+#[test]
+fn a_click_on_the_height_label_goes_to_its_box() {
+    let (mut h, _, _) = walls();
+    h.state_mut().set_tool(Tool::WallReveal);
+    h.run();
+    let at = h.get_by_role_and_label(Role::Label, "Height:").rect().center();
+    click_at(&mut h, at);
+    h.run();
+    assert!(h.get_by_role_and_label(Role::TextInput, "Height:").is_focused());
 }
 
 #[test]

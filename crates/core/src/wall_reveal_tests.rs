@@ -482,3 +482,26 @@ pub(crate) fn sweep_payloads(base: &mut Session) -> Vec<(&'static str, Value)> {
         ("wall_reveal_remove", json!({"wall": 100000, "reveal": f64::NAN})),
     ]
 }
+
+#[test]
+fn a_height_near_another_walls_groove_is_level_with_it_and_its_own_wall_and_vertical_ones_dont_count() {
+    use crate::walls::sweeps::reveals::level_with;
+    let mut s = Session::default();
+    profiles(&mut s);
+    run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "height": 3000}));
+    run(&mut s, "wall", json!({"points": [[0, 5000], [8000, 5000]], "height": 3000, "base_offset": 200}));
+    let mut walls: Vec<Id> =
+        s.model.elements.iter().filter(|(_, e)| matches!(e, crate::model::Element::Wall(_))).map(|(id, _)| *id).collect();
+    walls.sort_unstable();
+    let base = s.model.base_z(s.model.wall(walls[1]).unwrap());
+    let groove = |h: f64| json!({"walls": [walls[1]], "profile": "Joint", "type": "Small", "height": h});
+    run(&mut s, "wall_reveal", groove(1000.0));
+    run(&mut s, "wall_reveal", groove(1100.0));
+    run(&mut s, "wall_reveal", json!({"walls": [walls[1]], "profile": "Joint", "type": "Small", "vertical": true, "along": 400}));
+    let near = |id: Id, z: f64| level_with(&s.model, id, z, 60.0);
+    assert_eq!(near(walls[0], base + 1080.0), Some(base + 1100.0), "the nearer of two, by its height in the model");
+    assert_eq!(near(walls[0], base + 1030.0), Some(base + 1000.0));
+    assert_eq!(near(walls[0], base + 1200.0), None, "past the reach");
+    assert_eq!(near(walls[0], base), None, "a vertical one has no height");
+    assert_eq!(near(walls[1], base + 1000.0), None, "not its own");
+}
