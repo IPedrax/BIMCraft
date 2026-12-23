@@ -2216,9 +2216,10 @@ fn category_picker(right: &mut Ui, d: &mut ParameterManager) {
     }
     let needle = d.category_filter.trim().to_lowercase();
     ScrollArea::vertical().auto_shrink([false, true]).id_salt("category-list").max_height(SIDES - 70.0).show(right, |ui| {
-        // Keep the twelve checkbox rows in view. The dialog's taller buttons and fields keep their own spacing.
-        ui.spacing_mut().interact_size.y = 24.0;
-        Grid::new("parameter-categories").num_columns(3).spacing([16.0, 3.0]).show(ui, |ui| {
+        // Keep every row of checkboxes in view (37 categories are thirteen rows). The dialog's taller buttons and fields keep
+        // their own spacing.
+        ui.spacing_mut().interact_size.y = 22.0;
+        Grid::new("parameter-categories").num_columns(3).spacing([16.0, 2.0]).show(ui, |ui| {
             let mut column = 0;
             for cat in PARAMETER_CATEGORIES {
                 let name = lang::category(cat, true);
