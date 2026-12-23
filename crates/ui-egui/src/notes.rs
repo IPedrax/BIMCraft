@@ -642,7 +642,7 @@ impl BimApp {
                 let below = typeprops::foot_height(ui, d.error.is_some());
                 ui.add_enabled_ui(!locked, |ui| {
                     typeprops::table(ui, "text-type", below, |tb| {
-                        crate::textformat::text_format_controls(tb, &mut d.t, &fonts, &mut d.find);
+                        crate::textformat::text_format_controls(tb, &mut d.t, &fonts, &mut d.find, model.units);
                     });
                 });
                 typeprops::error(ui, d.error.as_deref());

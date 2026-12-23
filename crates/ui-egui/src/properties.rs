@@ -1551,13 +1551,14 @@ impl crate::textformat::FormatSink for TitleFormatSink<'_> {
         self.ui.end_row();
     }
 
-    fn number(&mut self, field: &bimcraft_core::text::TextTypeField, value: &mut f64) {
+    fn number(&mut self, field: &bimcraft_core::text::TextTypeField, value: &mut f64, units: Units) {
         let label = field.label;
-        let current = format!("{value}");
+        let current = if field.mm { units.paper(*value) } else { format!("{value}") };
         let id = self.ui.make_persistent_id(("title-format-number", label));
-        if let Some(typed) = palette_format_field(self.ui, label, &current, id, if field.mm { "mm" } else { "" }) {
-            match typed.trim().parse::<f64>() {
-                Ok(v) if v.is_finite() && v >= field.min && v <= field.max => {
+        if let Some(typed) = palette_format_field(self.ui, label, &current, id, "") {
+            let read = if field.mm { units.parse_paper(&typed) } else { typed.trim().parse::<f64>().ok() };
+            match read {
+                Some(v) if v.is_finite() && v >= field.min && v <= field.max => {
                     *value = v;
                     self.changed = true;
                 }
@@ -5510,7 +5511,7 @@ impl BimApp {
             ui.add_enabled_ui(!locked, |ui| {
                 grid(ui, ("viewport-title-format", first_id), |ui| {
                     let mut sink = TitleFormatSink { ui, changed: false, error: None };
-                    crate::textformat::text_format_controls(&mut sink, &mut edited, &fonts, &mut find);
+                    crate::textformat::text_format_controls(&mut sink, &mut edited, &fonts, &mut find, model.units);
                     changed_format = sink.changed;
                     format_error = sink.error;
                 });

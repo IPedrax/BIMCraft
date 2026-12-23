@@ -2126,6 +2126,9 @@ impl BimApp {
         // A shared nested instance's family is opened as the project has it loaded; one it hasn't on its own isn't offered.
         let selected = self.selection.iter().find_map(|id| {
             let e = m.elements.get(id)?;
+            if let bimcraft_core::model::Element::Tag(tag) = e {
+                return m.tag_type(tag)?.family.as_ref().map(|f| f.family.clone());
+            }
             let (f, _) = e.family()?;
             if matches!(e, bimcraft_core::model::Element::Nested(_)) && !m.families.contains_key(f) {
                 return None;
