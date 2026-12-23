@@ -228,7 +228,7 @@ msgstr "3D-вид"
 msgid "3D View: {3D}"
 msgstr "3D-вид: {3D}"
 
-#: crates/ui-egui/src/editor/views.rs:635
+#: crates/ui-egui/src/editor/views.rs:638
 #: crates/ui-egui/src/lib.rs:5917
 msgid "3D View: {}"
 msgstr "3D-вид: {}"
@@ -374,7 +374,7 @@ msgstr "Добавить в проект изображение JPG или PNG"
 msgid "A JSON object, like {\"key\": 1}"
 msgstr "Объект JSON, например {\"key\": 1}"
 
-#: crates/ui-egui/src/editor/views.rs:3111
+#: crates/ui-egui/src/editor/views.rs:3114
 #: crates/ui-rune/src/app/family/dims.rs:130
 msgid "A Model by Code form stands where its code puts it: Align neither takes nor moves it."
 msgstr ""
@@ -426,7 +426,7 @@ msgstr "Город, страна, код EPSG или часть названия
 msgid "A conductor's material, insulation and working temperature, and the ampacity of each section, in mm²."
 msgstr "Материал, изоляция и рабочая температура проводника, допустимый ток для каждого сечения в мм²."
 
-#: crates/ui-egui/src/editor/views.rs:3336
+#: crates/ui-egui/src/editor/views.rs:3339
 msgid "A connector with no place of its own stays where it is: give it one in Properties to move it."
 msgstr "Соединитель без собственного положения остаётся на месте. Для перемещения задайте положение в свойствах."
 
@@ -452,7 +452,7 @@ msgid "A datum is pinned: it can't be changed"
 msgstr "Опорный элемент закреплён. Изменить его нельзя"
 
 #: crates/ui-egui/src/editor/modify.rs:896
-#: crates/ui-egui/src/editor/views.rs:2519
+#: crates/ui-egui/src/editor/views.rs:2522
 #: crates/ui-rune/src/family/tools/reading.rs:112
 msgid "A datum stays where it is: offset a reference plane of the family's own."
 msgstr "Базовый элемент неподвижен. Смещать можно собственную опорную плоскость семейства."
@@ -563,7 +563,7 @@ msgstr "Путь к папке. Относительный путь отсчит
 msgid "A foreground and a background pattern"
 msgstr "Штриховки переднего плана и фона"
 
-#: crates/ui-egui/src/editor/views.rs:3108
+#: crates/ui-egui/src/editor/views.rs:3111
 #: crates/ui-rune/src/app/family/dims.rs:133
 msgid "A form made of a mesh has no faces Align can take: pick a reference plane, an extrusion's end or a line of a form."
 msgstr "У формы на основе сетки нет граней для выравнивания. Укажите опорную плоскость, торец выдавливания или линию формы."
@@ -1700,7 +1700,7 @@ msgid "Align can't find that text's box."
 msgstr ""
 
 #: crates/ui-egui/src/editor/dimensions.rs:1060
-#: crates/ui-egui/src/editor/views.rs:1470
+#: crates/ui-egui/src/editor/views.rs:1473
 #: crates/ui-rune/src/family/dims/edit.rs:355
 msgid "Align can't put it there: {}"
 msgstr "Не удалось выровнять элемент. {}"
@@ -1717,11 +1717,11 @@ msgstr "Выравнивание выполняется на плане. В 3D-�
 msgid "Align stretches a side of a text's box onto a line parallel to it."
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:3582
+#: crates/ui-egui/src/editor/views.rs:3585
 msgid "Align stretches a side of a text's box onto a straight line."
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:3113
+#: crates/ui-egui/src/editor/views.rs:3116
 #: crates/ui-rune/src/app/family/dims.rs:135
 msgid "Align takes a form's straight edge, a side the view sees edge on, or its end: click on its outline."
 msgstr "Для выравнивания щёлкните на контуре прямое ребро формы, боковую грань, видимую с ребра, или торец."
@@ -1805,7 +1805,7 @@ msgstr "По выбранным видам"
 msgid "Aligned."
 msgstr "Выровнено."
 
-#: crates/ui-egui/src/editor/views.rs:3513
+#: crates/ui-egui/src/editor/views.rs:3516
 msgid "Aligned: let go, then click the padlock to lock it there."
 msgstr "Выровнено. Отпустите кнопку мыши и нажмите на замок для фиксации."
 
@@ -4421,7 +4421,7 @@ msgstr "План потолка"
 msgid "Ceiling Plan:"
 msgstr "План потолка:"
 
-#: crates/ui-egui/src/editor/views.rs:637
+#: crates/ui-egui/src/editor/views.rs:640
 #: crates/ui-egui/src/projects.rs:318
 msgid "Ceiling Plan: {}"
 msgstr "План потолка: {}"
@@ -5210,7 +5210,7 @@ msgstr "Выберите опорную плоскость, опорную ли�
 msgid "Click a roof's slope where the dormer's front wall goes, across the slope."
 msgstr "Укажите на скате крыши положение передней стенки слухового окна поперёк ската."
 
-#: crates/ui-egui/src/editor/views.rs:3024
+#: crates/ui-egui/src/editor/views.rs:3027
 #: crates/ui-egui/src/scale.rs:256
 msgid "Click a second point away from the first"
 msgstr "Укажите вторую точку на расстоянии от первой"
@@ -10383,7 +10383,7 @@ msgstr ""
 msgid "Elevation: click a wall, a line or a slab's edge to look at, the project's or a link's"
 msgstr "Для фасада укажите стену, линию или ребро плиты в проекте или связанной модели"
 
-#: crates/ui-egui/src/editor/views.rs:638
+#: crates/ui-egui/src/editor/views.rs:641
 #: crates/ui-egui/src/lib.rs:5900
 msgid "Elevation: {}"
 msgstr "Фасад: {}"
@@ -11925,7 +11925,7 @@ msgstr "Отображение и обозначения на плане эта�
 msgid "Floor Plan:"
 msgstr "План этажа:"
 
-#: crates/ui-egui/src/editor/views.rs:636
+#: crates/ui-egui/src/editor/views.rs:639
 #: crates/ui-egui/src/lib.rs:5895
 #: crates/ui-egui/src/lib.rs:5896
 #: crates/ui-rune/src/props/panel.rs:205
@@ -15990,7 +15990,7 @@ msgstr "«{}» загружено в семейство. Для размещен
 msgid "Loaded. Nothing imported yet."
 msgstr "Файл загружен. Импорт ещё не выполнен."
 
-#: crates/ui-egui/src/editor/document.rs:4010
+#: crates/ui-egui/src/editor/document.rs:4018
 #: crates/ui-egui/src/orbit.rs:3047
 msgid "Loading 3D view onto the card…"
 msgstr "Загрузка 3D-вида на видеокарту…"
@@ -19207,7 +19207,7 @@ msgstr "Смещение от поверхности:"
 msgid "Offset takes a symbol's lines and arcs."
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:2524
+#: crates/ui-egui/src/editor/views.rs:2527
 #: crates/ui-rune/src/family/tools/reading.rs:117
 msgid "Offset takes reference planes and reference lines: edit a form's sketch to offset its lines."
 msgstr "Смещать можно опорные плоскости и линии. Для смещения линий формы измените её эскиз."
@@ -20756,7 +20756,7 @@ msgstr "Выберите опорную плоскость, опорную ил�
 msgid "Pick a reference plane, a reference line or a symbol's line to offset."
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:3114
+#: crates/ui-egui/src/editor/views.rs:3117
 #: crates/ui-rune/src/app/family/dims.rs:136
 msgid "Pick a reference plane, an extrusion's end or a line of a form."
 msgstr "Выберите опорную плоскость, торец выдавливания или линию формы."
@@ -20778,7 +20778,7 @@ msgid "Pick a round column, a curved wall, a circle or an arc."
 msgstr "Выберите круглую колонну, криволинейную стену, окружность или дугу."
 
 #: crates/ui-egui/src/editor/symbol_edit.rs:106
-#: crates/ui-egui/src/editor/views.rs:1451
+#: crates/ui-egui/src/editor/views.rs:1454
 msgid "Pick a second line."
 msgstr ""
 
@@ -20828,7 +20828,7 @@ msgstr ""
 msgid "Pick a symbol's line to trim or extend, on the part to keep."
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:3072
+#: crates/ui-egui/src/editor/views.rs:3075
 msgid "Pick a symbol's line, on the part to keep."
 msgstr ""
 
@@ -21064,7 +21064,7 @@ msgid "Pick three points: after OK, click three points on the model, each snappi
 msgstr "Указать три точки: нажмите «ОК» и укажите на модели три точки. Каждая привязывается к углу рядом с указателем"
 
 #: crates/ui-egui/src/editor/dimensions.rs:1646
-#: crates/ui-egui/src/editor/views.rs:3067
+#: crates/ui-egui/src/editor/views.rs:3070
 #: crates/ui-rune/src/family/dims/pick.rs:285
 msgid "Pick two references or more, then click where the dimension goes."
 msgstr "Выберите минимум две привязки и укажите место размера."
@@ -23132,8 +23132,8 @@ msgstr "Опорная плоскость"
 #: crates/ui-egui/src/editor/view_graphics.rs:378
 #: crates/ui-egui/src/editor/view_graphics.rs:587
 #: crates/ui-egui/src/editor/view_graphics.rs:588
-#: crates/ui-egui/src/editor/views.rs:636
-#: crates/ui-egui/src/editor/views.rs:637
+#: crates/ui-egui/src/editor/views.rs:639
+#: crates/ui-egui/src/editor/views.rs:640
 #: crates/ui-egui/src/view_house.rs:809
 #: crates/ui-egui/src/view_house.rs:810
 #: crates/ui-rune/src/messages.rs:302
@@ -24335,10 +24335,6 @@ msgstr ""
 
 #: crates/ui-egui/src/lib.rs:2489
 msgid "Roof: Soffit: sketch the soffit under the eaves in a plan, picking the roof's edges and the walls' faces; its lines follow them"
-msgstr ""
-
-#: crates/ui-egui/src/contour.rs:190
-msgid "Roof: its lines have different overhangs, so its base height is at its edges, not at the walls."
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:2038
@@ -28677,7 +28673,7 @@ msgid "That is the first form: pick another one."
 msgstr ""
 
 #: crates/ui-egui/src/editor/modify.rs:1079
-#: crates/ui-egui/src/editor/views.rs:3101
+#: crates/ui-egui/src/editor/views.rs:3104
 #: crates/ui-rune/src/app/family/dims.rs:123
 msgid "That is the reference: pick what moves onto it."
 msgstr "Это ориентир. Выберите объект для выравнивания по нему."
@@ -30074,7 +30070,7 @@ msgstr "Вид направлен вдоль размера. Поверните 
 msgid "The view sees it end-on: offset it in a view that sees its trace."
 msgstr "На этом виде объект виден с торца. Для смещения откройте вид, на котором видна его линия."
 
-#: crates/ui-egui/src/editor/views.rs:3031
+#: crates/ui-egui/src/editor/views.rs:3034
 #: crates/ui-rune/src/family/tools/create.rs:44
 msgid "The view sees its work plane edge on: set a work plane it sees flat (Work Plane > Set)."
 msgstr "Рабочая плоскость видна с ребра. Выберите плоскость, параллельную плоскости вида («Рабочая плоскость» → «Задать»)."
@@ -34057,7 +34053,7 @@ msgstr "«{}»: ширина и высота сечения должны быт�
 msgid "a background is a 3D view's: open one from the Project Browser"
 msgstr "Фон задаётся для 3D-вида. Откройте его в диспетчере проекта."
 
-#: crates/ui-egui/src/editor/views.rs:865
+#: crates/ui-egui/src/editor/views.rs:868
 msgid "a datum stays: it can't be deleted"
 msgstr "опорный элемент нельзя удалить"
 
@@ -34178,7 +34174,7 @@ msgstr "и ещё {}"
 msgid "and {} more not written"
 msgstr "не записано ещё {}"
 
-#: crates/ui-egui/src/editor/views.rs:1134
+#: crates/ui-egui/src/editor/views.rs:1137
 msgid "annotation symbols are drawn in the plan"
 msgstr "условные обозначения аннотаций размещаются на плане"
 
@@ -34236,7 +34232,7 @@ msgstr "по каждой стене"
 msgid "callout: `{}` is not a scale from 1 to 50"
 msgstr "Недопустимый масштаб фрагмента «{}». Введите число от 1 до 50"
 
-#: crates/ui-egui/src/contour.rs:225
+#: crates/ui-egui/src/contour.rs:214
 msgid "ceiling: `{}` is not a height"
 msgstr "Недопустимая высота потолка «{}»"
 
@@ -34759,7 +34755,7 @@ msgstr "требование"
 msgid "roof: `{}` is not a slope"
 msgstr "Недопустимый уклон крыши «{}»"
 
-#: crates/ui-egui/src/contour.rs:580
+#: crates/ui-egui/src/contour.rs:545
 msgid "roof: the slope `{}` and the overhang `{}` must be numbers"
 msgstr "Введите числовые значения уклона «{}» и свеса «{}» крыши"
 
@@ -34873,8 +34869,8 @@ msgstr "сначала выберите объекты для масштабир
 msgid "sets all five tabs"
 msgstr "задаёт все пять вкладок"
 
-#: crates/ui-egui/src/contour.rs:295
-#: crates/ui-egui/src/contour.rs:335
+#: crates/ui-egui/src/contour.rs:284
+#: crates/ui-egui/src/contour.rs:324
 msgid "shaft: {}"
 msgstr "Шахта: {}"
 
@@ -34883,7 +34879,7 @@ msgstr "Шахта: {}"
 msgid "slope arrow: `{}` is not a slope"
 msgstr "Недопустимый уклон стрелки «{}»"
 
-#: crates/ui-egui/src/contour.rs:244
+#: crates/ui-egui/src/contour.rs:233
 msgid "soffit: `{}` is not a height"
 msgstr ""
 
@@ -34976,7 +34972,7 @@ msgstr "следующее свободное имя"
 msgid "the opening has to stay on its wall"
 msgstr "Проём должен оставаться в пределах стены"
 
-#: crates/ui-egui/src/editor/views.rs:872
+#: crates/ui-egui/src/editor/views.rs:875
 msgid "the plane can't go while {} is drawn on it"
 msgstr "нельзя удалить плоскость, пока на ней есть «{}»"
 
@@ -35717,7 +35713,7 @@ msgstr ""
 
 #: crates/ui-egui/src/array.rs:422
 #: crates/ui-egui/src/codes.rs:199
-#: crates/ui-egui/src/editor/views.rs:1233
+#: crates/ui-egui/src/editor/views.rs:1236
 msgid "{} items"
 msgstr "Элементов: {}"
 
@@ -38267,3 +38263,6 @@ msgstr "Верх"
 #: crates/ui-egui/src/editor/modify.rs:609
 #~ msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
 #~ msgstr "Команда «{}» работает с линиями эскиза. Дважды щёлкните по форме для редактирования эскиза."
+#: crates/ui-egui/src/contour.rs:190
+#~ msgid "Roof: its lines have different overhangs, so its base height is at its edges, not at the walls."
+#~ msgstr ""
