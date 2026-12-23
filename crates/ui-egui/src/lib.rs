@@ -7232,18 +7232,26 @@ impl BimApp {
             if big_button(ui, Icon::View3D, "3D View", self.sheet == Sheet::View3D, "Open the default 3D view").clicked() {
                 self.open_3d(None);
             }
-            let tip = msg!(
-                "Duplicate View (DP): a new plan of this level with its own annotation; with detailing, it starts with this plan's; as a dependent, it follows this plan's range and graphics"
-            );
+            let in_3d = self.plan_key().is_none() && self.sheet == Sheet::View3D;
+            let tip = if in_3d {
+                msg!(
+                    "Duplicate View (DP): a new 3D view as this one is looked at now, with its section box and graphics; with detailing, it starts with this view's dimensions"
+                )
+            } else {
+                msg!(
+                    "Duplicate View (DP): a new plan of this level with its own annotation; with detailing, it starts with this plan's; as a dependent, it follows this plan's range and graphics"
+                )
+            };
             let r = ui
                 .add_enabled_ui(self.plan_key().is_some() || self.sheet == Sheet::View3D, |ui| {
                     big_button(ui, Icon::Copy, "Duplicate View", false, tip)
                 })
                 .inner;
             ribbon::choices(ui, &r, false, |ui| {
-                for (label, mode) in
-                    [("Duplicate", "duplicate"), ("Duplicate with Detailing", "detailing"), ("Duplicate as Dependent", "dependent")]
-                {
+                // A 3D view has no dependents.
+                let modes =
+                    [("Duplicate", "duplicate"), ("Duplicate with Detailing", "detailing"), ("Duplicate as Dependent", "dependent")];
+                for (label, mode) in modes.into_iter().take(if in_3d { 2 } else { 3 }) {
                     if ui.button(t(label)).clicked() {
                         self.duplicate_plan(mode);
                     }

@@ -369,6 +369,8 @@ fn duplicate_view_on_the_view_tab_and_dp_copy_the_3d_view_on_screen() {
     h.run();
     press(&mut h, "View");
     press(&mut h, "Duplicate View");
+    assert!(h.query_by_label("Duplicate with Detailing").is_some());
+    assert!(h.query_by_label("Duplicate as Dependent").is_none(), "a 3D view has no dependents, so the menu offers none");
     press(&mut h, "Duplicate");
     let m = &h.state().session.model;
     let copy = m.view_named("Entry Copy 1").expect("the copy is made");

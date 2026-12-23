@@ -23363,6 +23363,9 @@ fn duplicate_3d(s: &mut Session, p: &Value, view: Option<Id>, mode: &str) -> R {
             Some(h) => return Err(bad(c, format!("`seen`: its height {h} mm isn't between 0.001 and {MAX_COORD}"))),
             None => None,
         };
+        if seen.eye.is_some() && (seen.azimuth.is_some() || seen.elevation.is_some()) {
+            return Err(bad(c, format!("{shape}: an eye or angles, not both")));
+        }
         match (seen.eye, seen.azimuth, seen.elevation, frame) {
             (Some(eye), ..) => {
                 if eye.iter().zip(seen.target).all(|(a, b)| (a - b).abs() < 0.001) {
@@ -23396,7 +23399,8 @@ fn duplicate_3d(s: &mut Session, p: &Value, view: Option<Id>, mode: &str) -> R {
                     }
                     new.camera = Some(crate::model::ViewCamera { eye, target: seen.target });
                 }
-                new.azimuth = azimuth;
+                // Round from east within half a turn, however far the hand has turned the view.
+                new.azimuth = (azimuth + 180.0).rem_euclid(360.0) - 180.0;
                 new.elevation = elevation;
                 new.parallel_frame = Some(frame);
             }

@@ -332,7 +332,7 @@ msgstr "Forza motrice"
 
 #: crates/core/src/commands.rs:22864
 #: crates/core/src/commands.rs:22892
-#: crates/core/src/commands.rs:29517
+#: crates/core/src/commands.rs:29521
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Prospetto"
@@ -701,7 +701,7 @@ msgid "Membrane"
 msgstr "Membrana"
 
 #: crates/core/src/commands.rs:6672
-#: crates/core/src/commands.rs:27600
+#: crates/core/src/commands.rs:27604
 #: crates/core/src/curtain.rs:319
 #: crates/core/src/family.rs:4636
 #: crates/core/src/model.rs:9862
@@ -1012,7 +1012,7 @@ msgid "Seat Height"
 msgstr "Altezza seduta"
 
 #: crates/core/src/commands.rs:22752
-#: crates/core/src/commands.rs:29516
+#: crates/core/src/commands.rs:29520
 #: crates/core/src/schedule.rs:1484
 #: crates/core/src/schedule.rs:1503
 msgid "Section"
@@ -1296,7 +1296,7 @@ msgstr "Altezza non delimitata"
 msgid "Unclassified"
 msgstr "Non classificato"
 
-#: crates/core/src/commands.rs:23727
+#: crates/core/src/commands.rs:23731
 msgid "Unnamed"
 msgstr "Senza nome"
 
