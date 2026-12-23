@@ -335,6 +335,9 @@ room {"point": [3000, 2000], "name": "Kitchen", "number": "101"}
     let m = &h.state().session.model;
     let Some(Element::Tag(t)) = m.elements.get(tags[0]) else { panic!("a tag") };
     assert_eq!(m.elements.id(t.host), Some(room));
+    // Clicked again where the pointer still is: it has its tag.
+    click(&mut h, P2(5000.0, 700.0));
+    assert_eq!(ids(&h, "tag").len(), 1);
 }
 
 /// The Tag Type window with a text type for each line, in the three looks, to look at: run with `BIMCRAFT_TAG_TYPE_UI_DUMP` a folder.
@@ -494,7 +497,7 @@ fn check_tags_lists_what_overlaps_and_a_click_goes_to_it() {
     // Moved off, there is nothing more to say.
     h.state_mut().run("modify", json!({"id": second, "offset": [0, 3000]}));
     h.run();
-    h.get_by_label("Every tag here can be read.");
+    h.get_by_label("Every tag reads and none overlap.");
 }
 
 /// The Tag panel and Check Tags' window over a plan with something to say, to look at: run with `BIMCRAFT_TAG_TYPE_UI_DUMP` a folder.
@@ -505,7 +508,7 @@ fn check_tags_in_two_looks() {
     for (name, dark) in [("light", false), ("dark", true)] {
         let mut h = app(WALL);
         h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
-        h.set_size(vec2(1280., 800.));
+        h.set_size(vec2(1920., 1000.));
         let (door, other) = (ids(&h, "door")[0], ids(&h, "door")[1]);
         h.state_mut().run("tag", json!({"ids": [door], "type": null}));
         h.state_mut().run("tag_type", json!({"name": "Fire", "of": "door", "parts": [{"parameter": "Type Mark"}]}));

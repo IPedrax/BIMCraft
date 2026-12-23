@@ -683,7 +683,8 @@ impl Model {
     }
 
     /// The spots tag `t` may stand at, from the point it names, the first the best: where its type puts it; the sides of what it
-    /// names and its middle; then the sides again with room for one more tag between, and for two. None for a tag of no type.
+    /// names and its middle; then the sides again with room for one more tag between, and for two. By something long (a wall, a run) it
+    /// slides along its two sides before it goes past the ends, where it reads as another's. None for a tag of no type.
     pub(crate) fn tag_spots(&self, t: &Tag) -> Vec<P2> {
         use TagPosition::{Above, Below, Centered, Left, Right};
         let Some(ty) = self.tag_type(t) else { return Vec::new() };
@@ -697,18 +698,40 @@ impl Model {
             let place = |how| self.beside_material(t, ty, &words, end, how);
             return at(false).chain(at(true)).map(place).map(|p| P2((p.0 * 1e3).round() / 1e3, (p.1 * 1e3).round() / 1e3)).collect();
         }
-        let sides = [Above, Below, Right, Left];
-        let near = sides.iter().chain([&Centered]).map(|p| (*p, ty.gap));
-        let far = [1.0, 2.0].into_iter().flat_map(|n| sides.map(|p| (p, ty.gap + n * step)));
+        let at = |p: TagPosition, gap: f64| self.tag_spot(t, ty, &words, (p, gap));
+        let mut sides = [Above, Below, Right, Left];
+        let long = self.tag_length(t);
+        let mut slid: Vec<P2> = Vec::new();
+        if let Some(run) = long {
+            sides.sort_by(|a, b| at(*a, ty.gap).length().total_cmp(&at(*b, ty.gap).length()));
+            let two = [at(sides[0], ty.gap), at(sides[1], ty.gap)];
+            slid = [0.25, -0.25, 0.375, -0.375].into_iter().flat_map(|f| two.map(|p| p + run * f)).collect();
+        }
+        let (across, ends) = sides.split_at(if long.is_some() { 2 } else { sides.len() });
+        let far = [1.0, 2.0].into_iter().flat_map(|n| sides.map(|p| at(p, ty.gap + n * step)));
+        let near = (across.iter().map(|p| at(*p, ty.gap))).chain(slid).chain(ends.iter().chain([&Centered]).map(|p| at(*p, ty.gap)));
         let mut spots = vec![self.tag_usual_place(t)];
-        for at in near.chain(far) {
-            let p = self.tag_spot(t, ty, &words, at);
+        for p in near.chain(far) {
             let p = P2((p.0 * 1e3).round() / 1e3, (p.1 * 1e3).round() / 1e3);
             if spots.iter().all(|q| q.dist(p) > 1.0) {
                 spots.push(p);
             }
         }
         spots
+    }
+
+    /// The straight wall or run tag `t` names, from end to end in plan, where it is longer than the tag's words are wide by enough to
+    /// slide along; none for anything else.
+    fn tag_length(&self, t: &Tag) -> Option<P2> {
+        let straight = match self.elements.get(t.host)? {
+            // An elevation or a section sees it by its box there.
+            _ if t.view.is_some_and(|v| self.vertical_view(v)) => false,
+            Element::Wall(w) => w.arc == 0.0,
+            e => e.run().is_some(),
+        };
+        let reach = self.tag_reach(t.host).filter(|_| straight)?;
+        let (long, wide) = (reach.hi.0 - reach.lo.0, reach.hi.1 - reach.lo.1);
+        (long.is_finite() && long > 4.0 * wide).then(|| reach.along * long)
     }
 
     /// Where a material tag of type `ty` that says `words` and ends its leader at `end` stands, from the point it names: off the nearer side
