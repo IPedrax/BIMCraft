@@ -387,6 +387,62 @@ fn a_file_read_back_brings_every_component_in_with_its_volume() {
     }
 }
 
+/// A door whose void, a rectangle under a half circle, is its opening.
+const ARCHED_DOOR: &str = r#"family {"name": "Arched Door", "category": "door", "types": {"A": {}}, "parameters": [{"name": "Width", "value": 1000}, {"name": "Height", "value": 1500}], "forms": [{"void": true, "plane": "xz", "sketch": [{"start": [-500, 0], "end": [500, 0]}, {"start": [500, 0], "end": [500, 1000]}, {"start": [500, 1000], "end": [-500, 1000], "turn": 180}, {"start": [-500, 1000], "end": [-500, 0]}], "from": -300, "to": 300}, {"profile": [[-450, -20], [450, -20], [450, 20], [-450, 20]], "from": 0, "to": 1400, "material": "Timber"}]}"#;
+
+/// `n` doors and windows of the library's families in walls, flipped each of the four ways in turn; a door whose void is
+/// its opening, a rectangle under a half circle, flipped too; the last wall's slanted, its doors and windows vertical.
+fn doors(n: usize) -> Session {
+    let mut s = Session::new();
+    s.script(r#"type {"category": "wall", "name": "W200", "thickness": 200}"#).unwrap();
+    s.script(ARCHED_DOOR).unwrap();
+    let families = [
+        ("door", "Single Door"),
+        ("door", "Double Door"),
+        ("door", "Sliding Door"),
+        ("window", "Fixed Window"),
+        ("window", "Casement Window"),
+        ("window", "Sliding Window"),
+        ("door", "Arched Door"),
+    ];
+    let per = 16;
+    let walls = n.div_ceil(per);
+    let mut ids = Vec::new();
+    for k in 0..walls {
+        let y = k as f64 * 4000.0;
+        let slant = if k + 1 == walls && walls > 1 { 6 } else { 0 };
+        let w = json!({"points": [[0, y], [per as f64 * 2600.0, y]], "type": "W200", "height": 3200, "slant": slant});
+        let made = s.execute("wall", &w).unwrap();
+        ids.push(made["ids"][0].as_u64().unwrap());
+    }
+    for i in 0..n {
+        let (kind, family) = families[i % families.len()];
+        let (hand, facing) = [(false, false), (true, false), (false, true), (true, true)][(i / families.len()) % 4];
+        let o = json!({"wall": ids[i / per], "offset": 1300.0 + 2600.0 * (i % per) as f64, "family": family,
+                       "flip_hand": hand, "flip_facing": facing});
+        s.execute(kind, &o).unwrap();
+    }
+    s
+}
+
+/// Gabled curtain walls of a 1000 by 1000 pattern, their top rows' panels and mullions cut by the gable, each with a door
+/// or a window filling a cell, two of them flipped.
+fn curtains() -> Session {
+    let mut s = Session::new();
+    let c = json!({"columns": {"segments": [1000]}, "rows": {"segments": [1000]}});
+    s.execute("type", &json!({"category": "wall", "name": "CW", "curtain": c})).unwrap();
+    for k in 0..4 {
+        let x = k as f64 * 5000.0;
+        let made = s.execute("wall", &json!({"points": [[x, 0], [x + 3000.0, 0]], "type": "CW", "height": 3000})).unwrap();
+        let id = made["ids"][0].as_u64().unwrap();
+        let gable = json!([[[0, 0], [3000, 0], [3000, 3000], [1500, 4500], [0, 3000]]]);
+        s.execute("modify", &json!({"id": id, "profile": gable})).unwrap();
+        let (kind, family) = if k % 2 == 0 { ("door", "Single Door") } else { ("window", "Fixed Window") };
+        s.execute(kind, &json!({"wall": id, "column": 1, "row": 0, "family": family, "flip_hand": k > 1})).unwrap();
+    }
+    s
+}
+
 /// Synthetic models for [`write_and_time_exact_against_faceted`]: `n` panels and `n` posts, of twenty sizes, `n` of the
 /// library's families, the sample house and CI's IFC coverage.
 fn bench_models(n: usize) -> Vec<(&'static str, Session)> {
@@ -414,6 +470,8 @@ fn bench_models(n: usize) -> Vec<(&'static str, Session)> {
         let _ = s.script(&format!("component {c}"));
     }
     out.push(("library", s));
+    out.push(("doors", doors(n)));
+    out.push(("curtains", curtains()));
     // The sample house and CI's IFC coverage, as CI writes them.
     let mut s = Session::new();
     s.script(crate::sample::SAMPLE).unwrap();

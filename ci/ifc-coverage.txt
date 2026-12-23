@@ -120,7 +120,11 @@ type {"category":"roof","name":"2x10 Framed","layers":[{"function":"substrate","
 beam {"points":[[0,41500],[8000,41500]],"type":"3-2x10","level":100000,"offset":3266.03}
 frame {"id":"@rafted"}
 # A family's forms written exactly in IFC4: a slot with round ends swept up, a hole right through it (a hole in its profile),
-# a void part way (a difference), and a ring turned about an axis. Type B, of which a copy is mirrored, goes as triangles.
+# a void part way (a difference), and a ring turned about an axis. Type B's copy is mirrored: its place is reflected and its
+# ring turns the other way round its axis.
 family {"name": "Exact Panel", "category": "generic", "parameters": [{"name": "H", "value": 300}], "types": {"A": {}, "B": {"H": 400}}, "forms": [{"sketch": [{"start": [0, -100], "end": [400, -100]}, {"start": [400, -100], "end": [400, 100], "turn": 180}, {"start": [400, 100], "end": [0, 100]}, {"start": [0, 100], "end": [0, -100], "turn": 180}], "from": 0, "to": "H", "material": "Timber"}, {"sketch": [{"centre": [100, 0], "radius": 40}], "from": -10, "to": "H + 10", "void": true}, {"sketch": [{"centre": [300, 0], "radius": 40}], "from": 10, "to": "H + 10", "void": true}, {"sketch": [{"start": [500, 0], "end": [600, 0]}, {"start": [600, 0], "end": [600, 200], "turn": 40}, {"start": [600, 200], "end": [500, 200]}, {"start": [500, 200], "end": [500, 0]}, {"start": [450, 0], "end": [450, 1], "axis": true}], "from": 30, "to": 300}]}
 component {"family": "Exact Panel", "type": "A", "at": [90000, 0], "angle": 30}
 component {"family": "Exact Panel", "type": "B", "at": [92000, 0], "mirrored": true}
+# A door written exactly in IFC4, flipped to the other jamb: a mirror image of its family's forms.
+@doors = wall {"points":[[0,50000],[6000,50000]],"height":3000}
+door {"wall":"@doors.ids.0","offset":1500,"family":"Single Door","type":"800 x 2100","flip_hand":true}

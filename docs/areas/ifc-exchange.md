@@ -45,15 +45,25 @@ as `MeshKernel` does (bit for bit) and carries beside each piece:
 The body's representation type is `SweptSolid` when nothing is cut, `CSG` when every solid is, else `SolidModel`, each
 difference then held by an `IfcCsgSolid`. A component falls back to face sets when any of its pieces is a Blend, a Sweep,
 a Swept Blend, Model by Code, a mesh, a nested family's or an adaptive family's, is cut by one of those, or has a profile
-the solver's loops don't map back onto its lines; and when any copy of its family type is mirrored: the import knows a
-mirrored copy of a type by its triangles, mirrored, to the bit, which the triangles it makes of an exact solid on a
-mirrored plane miss in their last bits, so every copy of such a type is written as face sets and comes back one type.
-Doors, windows, curtain panels and openings are written as before. IFC2x3 is written as before. `ifc::exact::faceted`
-runs an export with face sets only, which the tests compare against.
+the solver's loops don't map back onto its lines. A mirrored copy is written on a reflected place, a revolve turning the
+other way round its axis, so the solid is the mirror image.
+
+Doors and windows of a family follow the same rule, in a wall and in a curtain wall's cell: every piece exact, flipped as
+the opening is (a flip of the hand or the facing alone is a mirror image), or every piece as face sets. A slanted door or
+window in a slanted wall stays face sets (it leans at each height, which no placement carries); a vertical one in a
+slanted wall is exact, moved across to where the wall has leant halfway up it. A family with a nested part, and an
+industrial project door, stay face sets. A family's voids that cut the wall are the opening's body as swept solids where
+each is one in an upright wall; face sets where the wall leans or any void isn't. A curtain wall's mitred mullion (its
+plan swept up) and a panel or mullion a shaped wall's region cuts (its face and holes swept across the wall) are
+`IfcExtrudedAreaSolid`s. Face-hosted voids and Cut Geometry openings, shafts and slab openings are written as before.
+IFC2x3 is written as before. `ifc::exact::faceted` runs an export with face sets only, which the tests compare against.
 
 The import reads these solids back (an extrusion's arcs as arcs) and cuts a difference's second operand from its first
 (`import/shapes.rs`, `cut`) where both are closed solids within what `csg` cuts; else it keeps the first, as it does for a
-clipping.
+clipping. It knows a copy of a type (or its mirror image) by its triangles to the bit, as before, and failing that by
+their moments: the same materials and, form by form, volume, surface area, centre, second moments and box within
+0.01 mm, among the types of the same name only. A copy whose faces it cut into other triangles, or in another order (a
+mirrored copy's), is so one type.
 
 ## Terrain
 
