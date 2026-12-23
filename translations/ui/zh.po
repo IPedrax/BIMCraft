@@ -7548,8 +7548,8 @@ msgstr "圆柱体"
 msgid "Cyrillic Upper"
 msgstr ""
 
-#: crates/core/src/render.rs:8722
-#: crates/core/src/render.rs:9238
+#: crates/core/src/render.rs:8741
+#: crates/core/src/render.rs:9257
 msgid "DN"
 msgstr "下"
 
@@ -16676,7 +16676,7 @@ msgstr ""
 msgid "N/S"
 msgstr ""
 
-#: crates/core/src/render.rs:6382
+#: crates/core/src/render.rs:6401
 msgid "NOT ENCLOSED"
 msgstr "未封闭"
 
@@ -21340,7 +21340,7 @@ msgstr ""
 msgid "Query used"
 msgstr ""
 
-#: crates/core/src/render.rs:6382
+#: crates/core/src/render.rs:6401
 msgid "REDUNDANT"
 msgstr "冗余"
 
@@ -29836,8 +29836,8 @@ msgstr ""
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:8722
-#: crates/core/src/render.rs:9238
+#: crates/core/src/render.rs:8741
+#: crates/core/src/render.rs:9257
 msgid "UP"
 msgstr "上"
 
@@ -32347,7 +32347,7 @@ msgid "circle"
 msgstr "圆"
 
 #: crates/ui-egui/src/clipboard.rs:587
-#: crates/ui-egui/src/section.rs:856
+#: crates/ui-egui/src/section.rs:879
 msgid "click a level line"
 msgstr ""
 
@@ -33131,7 +33131,7 @@ msgstr ""
 
 #: crates/ui-egui/src/orbit.rs:3824
 #: crates/ui-egui/src/paper.rs:327
-#: crates/ui-egui/src/section.rs:878
+#: crates/ui-egui/src/section.rs:898
 msgid "this tool works in plan views: open one from the Project Browser"
 msgstr "此工具适用于平面视图：请从项目浏览器中打开一个"
 
