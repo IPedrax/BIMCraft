@@ -129,8 +129,9 @@ The core caches what it works out from the model and keeps the whole computation
   `irrigation/symbol.rs`, heads' and valves' plan symbols at a size on paper, throw and coverage; `irrigation/zones.rs`,
   sources, valves, zones and what each pipe carries, worked out and kept (`Model::irrigation`); `irrigation/stands.rs`, heads and
   sources joined to the pipe they stand over; `irrigation/check.rs`, each zone against its source, velocity and pressure;
-  `irrigation/colours.rs`, a view's irrigation by zone, valve, size or flow; `irrigation/commands.rs`, `sprinkler`, `coverage`, `valve`,
-  `irrigation_check` and `irrigation_size`
+  `irrigation/colours.rs`, a view's irrigation by zone, valve, size or flow; `irrigation/runtime.rs`, how long each zone
+  waters and the zone schedule's rows; `irrigation/commands.rs`, `sprinkler`, `coverage`, `valve`, `irrigation_check`,
+  `irrigation_schedule` and `irrigation_size`
   ([irrigation](../../docs/areas/irrigation.md)).
 - `routing/contract.rs`: the fitting contract (`Family::routing`), which `Family::check` holds a fitting family to by working it
   out at two sizes and two angles. `routing/starters.rs`: the built-in fittings for the four carriers, which keep it

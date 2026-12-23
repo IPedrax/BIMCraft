@@ -56,7 +56,8 @@ roof's Area is the net surface `Model::quantities` works out (a wall's one face;
 not a gross area; a roof's plan is its own `Plan Area`, and a floor's too. And Material, its type's structure layer's (or
 its thickest's), a run's type's or a family's first material parameter's. Its filters, sorting, grouping, totals and
 calculated fields are any schedule's; only it lists categories.
-Two categories have rows that are no elements, made in `schedule::sources`: `massfloor`, a mass at each level it crosses
+Three categories have rows that are no elements, made in `schedule::sources`: `irrigationzone`, a row for each irrigation zone
+([irrigation](irrigation.md#schedules)); `massfloor`, a mass at each level it crosses
 ([masses](massing.md)), and `framingmember` (`schedule {category: framingmembers}`, Framing Members), a row for each member of
 each framed wall, floor and roof, worked out as it is read and pointing at its host: Host, Host Type, Framing Type, Role, Section (one ply as
 sawn, `38 x 89`; plies before it, `2 x 38 x 184`), Length (the cut length to the mm), Stock Length (0 where it is longer than

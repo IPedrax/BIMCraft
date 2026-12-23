@@ -40204,6 +40204,137 @@ msgstr "Sector:"
 msgid "Zones"
 msgstr "Sectores"
 
+#: crates/ui-egui/src/site/irrigation_check.rs:153
+msgid "Available, L/min"
+msgstr "Disponible, L/min"
+
+#: crates/ui-egui/src/site/irrigation_check.rs:21
+msgid "Clay"
+msgstr "Arcilla"
+
+#: crates/ui-egui/src/site/irrigation_check.rs:20
+msgid "Clay loam"
+msgstr "Franco arcilloso"
+
+#: crates/ui-egui/src/site/irrigation_check.rs:17
+msgid "Coarse sand"
+msgstr "Arena gruesa"
+
+#: crates/ui-egui/src/site/irrigation_check.rs:141
+msgid "Days a week:"
+msgstr "Días por semana:"
+
+#: crates/core/src/schedule.rs:708
+msgid "Drip Length"
+msgstr "Longitud de goteo"
+
+#: crates/ui-egui/src/site/irrigation_check.rs:176
+msgid "Fails"
+msgstr "Falla"
+
+#: crates/ui-egui/src/site/irrigation_check.rs:153
+msgid "Flow, L/min"
+msgstr "Caudal, L/min"
+
+#: crates/ui-egui/src/site/irrigation_check.rs:61
+#: crates/ui-egui/src/site/irrigation_check.rs:125
+msgid "Irrigation Check"
+msgstr "Verificación del riego"
+
+#: crates/ui-egui/src/site/irrigation_check.rs:59
+msgid "Irrigation Check: each zone's sprinklers and flow against its source, how long it waters a week, and what is wrong with it"
+msgstr "Verificación del riego: los aspersores y el caudal de cada zona frente a su fuente, cuánto riega por semana y qué tiene mal"
+
+#: crates/core/src/commands.rs:2119
+msgid "Irrigation Run Times"
+msgstr "Tiempos de riego"
+
+#: crates/core/src/codes.rs:751
+msgid "Irrigation Water Needs"
+msgstr "Necesidades de agua del riego"
+
+#: crates/ui-egui/src/site/irrigation_check.rs:18
+msgid "Light sand"
+msgstr "Arena fina"
+
+#: crates/ui-egui/src/site/irrigation_check.rs:148
+msgid "No zones yet: put a zone valve in an irrigation pipe with the Irrigation Valve tool."
+msgstr "Aún no hay zonas: ponga una válvula de zona en una tubería de riego con la herramienta Válvula de riego."
+
+#: crates/core/src/schedule.rs:718
+msgid "Plants"
+msgstr "Plantas"
+
+#: crates/core/src/schedule.rs:256
+msgid "Precipitation Rate"
+msgstr "Tasa de precipitación"
+
+#: crates/core/src/schedule.rs:672
+msgid "Pressure"
+msgstr "Presión"
+
+#: crates/ui-egui/src/site/irrigation_check.rs:199
+msgid "Rain, uneven watering and the pressure valves lose are not counted."
+msgstr "No se cuentan la lluvia, el riego desigual ni la presión que pierden las válvulas."
+
+#: crates/core/src/schedule.rs:713
+msgid "Run Time per Week"
+msgstr "Tiempo de riego por semana"
+
+#: crates/ui-egui/src/site/irrigation_check.rs:153
+msgid "Run a week"
+msgstr "Riego por semana"
+
+#: crates/ui-egui/src/site/irrigation_check.rs:159
+msgid "Select this zone in the view"
+msgstr "Seleccionar esta zona en la vista"
+
+#: crates/ui-egui/src/site/irrigation_check.rs:189
+msgid "Select what warning {} is about"
+msgstr "Seleccionar aquello de lo que trata la advertencia {}"
+
+#: crates/ui-egui/src/site/irrigation_check.rs:19
+msgid "Silt loam"
+msgstr "Franco limoso"
+
+#: crates/ui-egui/src/site/irrigation_check.rs:129
+msgid "Soil:"
+msgstr "Suelo:"
+
+#: crates/ui-egui/src/site/irrigation_check.rs:206
+msgid "The zones as a schedule of the project, to place on a sheet"
+msgstr "Las zonas como una tabla de planificación del proyecto, para ponerla en un plano"
+
+#: crates/core/src/codes.rs:752
+msgid "What lawns and plants need of water in a week, as a share of the climate's evapotranspiration, and how fast soils take it in."
+msgstr "El agua que necesitan céspedes y plantas en una semana, como parte de la evapotranspiración del clima, y la rapidez con que la absorben los suelos."
+
+#: crates/ui-egui/src/site/irrigation_check.rs:139
+msgid "With a soil, a day's watering is broken into cycles as long as it takes the water in"
+msgstr "Con un suelo, el riego del día se divide en ciclos que duran lo que el suelo tarda en absorber el agua"
+
+#: crates/ui-egui/src/site/irrigation_check.rs:205
+msgid "Zone Schedule"
+msgstr "Tabla de zonas"
+
+#: crates/ui-egui/src/site/irrigation_check.rs:170
+msgid "{} min"
+msgstr "{} min"
+
+#: crates/ui-egui/src/site/irrigation_check.rs:168
+msgid "{} min, {} x {} min a day"
+msgstr "{} min, {} x {} min al día"
+
+#: crates/ui-egui/src/lang.rs:389
+msgctxt "category"
+msgid "Irrigation Zone"
+msgstr "Zona de riego"
+
+#: crates/ui-egui/src/lang.rs:389
+msgctxt "category-plural"
+msgid "Irrigation Zones"
+msgstr "Zonas de riego"
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 pulg (19,05 mm) margen de encuadernación"

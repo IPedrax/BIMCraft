@@ -2126,3 +2126,31 @@ msgstr ""
 #: crates/core/src/irrigation/starters.rs:117
 msgid "Zone Valve"
 msgstr ""
+
+#: crates/core/src/schedule.rs:668
+msgid "Arc"
+msgstr ""
+
+#: crates/core/src/schedule.rs:708
+msgid "Drip Length"
+msgstr ""
+
+#: crates/core/src/schedule.rs:718
+msgid "Plants"
+msgstr ""
+
+#: crates/core/src/schedule.rs:256
+msgid "Precipitation Rate"
+msgstr ""
+
+#: crates/core/src/schedule.rs:672
+msgid "Pressure"
+msgstr ""
+
+#: crates/core/src/schedule.rs:713
+msgid "Run Time per Week"
+msgstr ""
+
+#: crates/core/src/schedule.rs:254
+msgid "Sprinklers"
+msgstr ""

@@ -2,7 +2,8 @@
 
 Irrigation, on a tab of its own beside Site, built on [routing](routing.md): pipes laid under the ground, drip lines that give water along
 their length, sprinklers and valves. Its plan, in four steps, is I-1 to I-4: this page grows with each. What is here
-is I-1, the categories and the pipes, I-2, the sprinklers, and I-3, the sources, the valves and the zones.
+is I-1, the categories and the pipes, I-2, the sprinklers, I-3, the sources, the valves and the zones, and I-4, the schedules and
+the run times.
 
 ## The categories
 
@@ -66,6 +67,7 @@ from the ground every time and never stored, so `offset` and `end_offset` are no
   its line.
 - **In plan** it shows as its ground does, however deep it lies under the view range's depth, until its ground stands over
   the range's top. The lookup keeps no heights for it, so a plan always asks (`derived::banding`).
+  Its fittings show with it at any depth (`follow::fits`).
   Where two cross, the lower one is broken by their heights there, along the ground (`SeenRun::z`).
 - **In a section** the ground's layers are painted over what the line cuts, so the pipes and fittings laid in it, cut there
   (of any carrier), are drawn again over them (`section_in`).
@@ -111,7 +113,7 @@ its parameters up by their English names, as a plant's are).
   `Flow at Maximum Radius` (a full circle's), `Operating Pressure` and `Connection Size`.
 - **Its flow** (`Head::flow_l_min`) goes by the square of its throw between the type's two flows, and in proportion to its arc,
   so heads of one type give water at one rate whatever they are set to. `element_json` has `kind`, `radius`, `arc`,
-  `start_angle`, `flow_l_min`, `precip_mm_h` (its flow over what it wets) and `pressure_kpa`.
+  `start_angle`, `flow_l_min`, `precip_mm_h` (its flow over its arc's share of the square of its throw: heads set head to head) and `pressure_kpa`.
 - **Checked** (`head::check_component`, from `Model::check`): a throw or an arc outside the type's range is refused, naming it.
 
 The starter families (`irrigation/starters.rs`) are Spray Sprinkler, Rotor Sprinkler, Impact Sprinkler, Bubbler and Drip
@@ -203,6 +205,37 @@ and 3D. It lies under the view's Visibility/Graphics, filters and overrides, ove
 `legend {view, at, kind: irrigation_colors}` lists them; it changes with the view's setting, and `refresh_table` lists the zones again
 after an edit.
 
+## Run times
+
+**`irrigation_schedule {weekly_mm?, eto_mm_week?, soil?, days_per_week?, zone?}`** (`irrigation/runtime.rs`) says how long each zone
+waters: `minutes_week` is the depth its ground needs in a week over the depth an hour of it gives. Nothing is stored.
+
+- **What it wets** (`area_m2`): the ground its sprinklers throw over, once where throws overlap, and the planting areas its drip lines
+  run through (the middle of any third of one in the area), read on a grid of at most 40,000 points. A drip line through no planting
+  area waters ground of no known size: the zone has no run time, and `why` says so.
+- **What it gives** (`precip_mm_h`): its flow over that ground.
+- **What it needs** (`need_mm_week`, `need_by`): `given`, the `weekly_mm` asked for; else `plants`, the mean of what is planted
+  there, weighed by the ground each takes: a plant's canopy, an area's share of its mix. A plant needs its own Water per Week, else its
+  Water Need's share of the evapotranspiration; one that says neither is left out. Else `lawn`. A placed plant is in a zone when its
+  place is; a planting area when a corner of it, or a sprinkler of the zone, is, or a drip line of the zone runs through it.
+- **Cycles**, with a `soil`: ground takes in water no faster than its soil does, so each hour a zone waters only as long as gives that
+  much. `cycles` is how many a day and how long each is.
+- **The numbers** are the irrigation code's `irrigation_water`: the evapotranspiration (28 mm a week, a mild growing season's, unchecked:
+  a project sets its climate's), a lawn's share (0.8, a cool-season lawn's), the plants' by water need (the middle of WUCOLS's ranges),
+  and the soils' intake (University of California, citing the Soil Conservation Service). Its notes say where each is from.
+- **Not counted**: rain, wind and uneven watering (the reply says so). A controller's program is the user's to round.
+
+## Schedules
+
+- **Irrigation Sprinklers** (`irrigationsprinkler`): Zone, Radius, Arc, Flow, Precipitation Rate, Pressure, Host.
+- **Irrigation Valves** (`irrigationvalve`): Zone, Valve Box, Master Valve, Sprinklers, Flow.
+- **Irrigation Pipes** (`irrigationpipe`): a pipe's fields, with Depth, Drip Rate, Flow, Sprinklers and Zone.
+- **Irrigation Zones** (`irrigationzone`, a schedule's category alone): a row for each zone valve: Zone, Valve, Sprinklers, Drip Length,
+  Flow, Area, Precipitation Rate, Water per Week, Run Time per Week (minutes, at the code's evapotranspiration), Water Need Total
+  (litres a week), Valve Box, Master Valve, Source, Plants. A row picks its valve.
+
+What can't be worked out is blank in them, not 0.
+
 ## The desktop
 
 The Irrigation tab holds **Irrigation Pipe** (IP; `site/irrigation.rs`). Its Options Bar adds **Follow Ground** (on by
@@ -219,7 +252,10 @@ the heads water in the view on screen.
 
 The **Zones** panel: **Water Source**, a list of the pumps and taps, placed with the Component tool; **Irrigation Valve** (VI), the
 Component tool placing a valve through `valve`, its Options Bar the family, **Size** (As Its Pipe unless one is picked), **Zone** and
-**Depth**; and **Irrigation Colors**, what the view on screen is coloured by, and its **Colors Legend**, placed by a click.
+**Depth**; **Irrigation Colors**, what the view on screen is coloured by, and its **Colors Legend**, placed by a click; and **Irrigation Check**
+(`site/irrigation_check.rs`), a row for each zone with its sprinklers, its flow and what its source gives, its run time a week (in cycles, once a
+soil is picked) and whether it passes, and the warnings under them. A zone clicked is selected in the view, its valve, sprinklers and
+pipes; Show selects what a warning is about; **Zone Schedule** opens the project's schedule of its zones, made the first time.
 
 Properties lists **Depth Below Ground** (blank: at its offsets, which freezes it), and a drip line's rate and flow. An
 irrigation pipe has no slope arrow.
@@ -231,4 +267,4 @@ fittings, plan, scene, boxes) to the same made whole; `ui-egui/src/tests/irrigat
 
 - Grips on a sprinkler's arc, and a legend of the irrigation symbols.
 - The swing joints under heads, drawn and counted; what valves and fittings lose of the pressure.
-- I-4: the sprinkler, valve and zone schedules, run times from the plants' water need, the Check dialog.
+- A controller's programs: start times, and which zones water on which days.

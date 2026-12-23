@@ -2127,6 +2127,34 @@ msgstr "Setor"
 msgid "Zone Valve"
 msgstr "Válvula de setor"
 
+#: crates/core/src/schedule.rs:668
+msgid "Arc"
+msgstr "Arco"
+
+#: crates/core/src/schedule.rs:708
+msgid "Drip Length"
+msgstr "Comprimento de gotejamento"
+
+#: crates/core/src/schedule.rs:718
+msgid "Plants"
+msgstr "Plantas"
+
+#: crates/core/src/schedule.rs:256
+msgid "Precipitation Rate"
+msgstr "Taxa de precipitação"
+
+#: crates/core/src/schedule.rs:672
+msgid "Pressure"
+msgstr "Pressão"
+
+#: crates/core/src/schedule.rs:713
+msgid "Run Time per Week"
+msgstr "Tempo de irrigação por semana"
+
+#: crates/core/src/schedule.rs:254
+msgid "Sprinklers"
+msgstr "Aspersores"
+
 #: crates/core/src/loads.rs:83
 #~ msgid "bath"
 #~ msgstr "banheiro"

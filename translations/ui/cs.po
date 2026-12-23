@@ -40202,6 +40202,137 @@ msgstr ""
 msgid "Zones"
 msgstr ""
 
+#: crates/ui-egui/src/site/irrigation_check.rs:153
+msgid "Available, L/min"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation_check.rs:21
+msgid "Clay"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation_check.rs:20
+msgid "Clay loam"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation_check.rs:17
+msgid "Coarse sand"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation_check.rs:141
+msgid "Days a week:"
+msgstr ""
+
+#: crates/core/src/schedule.rs:708
+msgid "Drip Length"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation_check.rs:176
+msgid "Fails"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation_check.rs:153
+msgid "Flow, L/min"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation_check.rs:61
+#: crates/ui-egui/src/site/irrigation_check.rs:125
+msgid "Irrigation Check"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation_check.rs:59
+msgid "Irrigation Check: each zone's sprinklers and flow against its source, how long it waters a week, and what is wrong with it"
+msgstr ""
+
+#: crates/core/src/commands.rs:2119
+msgid "Irrigation Run Times"
+msgstr ""
+
+#: crates/core/src/codes.rs:751
+msgid "Irrigation Water Needs"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation_check.rs:18
+msgid "Light sand"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation_check.rs:148
+msgid "No zones yet: put a zone valve in an irrigation pipe with the Irrigation Valve tool."
+msgstr ""
+
+#: crates/core/src/schedule.rs:718
+msgid "Plants"
+msgstr ""
+
+#: crates/core/src/schedule.rs:256
+msgid "Precipitation Rate"
+msgstr ""
+
+#: crates/core/src/schedule.rs:672
+msgid "Pressure"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation_check.rs:199
+msgid "Rain, uneven watering and the pressure valves lose are not counted."
+msgstr ""
+
+#: crates/core/src/schedule.rs:713
+msgid "Run Time per Week"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation_check.rs:153
+msgid "Run a week"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation_check.rs:159
+msgid "Select this zone in the view"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation_check.rs:189
+msgid "Select what warning {} is about"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation_check.rs:19
+msgid "Silt loam"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation_check.rs:129
+msgid "Soil:"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation_check.rs:206
+msgid "The zones as a schedule of the project, to place on a sheet"
+msgstr ""
+
+#: crates/core/src/codes.rs:752
+msgid "What lawns and plants need of water in a week, as a share of the climate's evapotranspiration, and how fast soils take it in."
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation_check.rs:139
+msgid "With a soil, a day's watering is broken into cycles as long as it takes the water in"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation_check.rs:205
+msgid "Zone Schedule"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation_check.rs:170
+msgid "{} min"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation_check.rs:168
+msgid "{} min, {} x {} min a day"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:389
+msgctxt "category"
+msgid "Irrigation Zone"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:389
+msgctxt "category-plural"
+msgid "Irrigation Zones"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "okraj pro vazbu 0,75 in (19,05 mm)"

@@ -5403,8 +5403,8 @@ fn the_core_category_list_keeps_the_models_order_and_keys() {
     let categories = bimcraft_core::schedule::categories();
     assert_eq!(
         categories.len(),
-        51,
-        "with Areas, Downspouts, Fascias, Gutters, Irrigation Pipes, Soffits, Wall Sweeps and the routed categories"
+        54,
+        "with Areas, Downspouts, Fascias, Gutters, Irrigation Pipes and their zones, Soffits, Wall Sweeps and the routed categories"
     );
     assert!(categories.contains(&"wallsweep"));
     assert_eq!(categories.first().copied(), Some("area"));

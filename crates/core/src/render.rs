@@ -1537,6 +1537,11 @@ fn plan_candidates<'a>(
     out.extend(tags_of_level(m, &lookup, level));
     out.extend(lookup.columns_between(lo, hi));
     out.extend(lookup.rare("framingsystem"));
+    // The fittings of the pipes that follow the ground, which show with them at any depth.
+    let buried: Vec<Id> = out.iter().copied().filter(|id| m.elements.get(*id).is_some_and(crate::irrigation::follow::follows)).collect();
+    for id in buried {
+        out.extend(lookup.referrers(&m.guid(id)).filter(|f| matches!(m.elements.get(*f), Some(Element::Component(_)))));
+    }
     out
 }
 
@@ -1594,6 +1599,8 @@ fn plan_filter<'a>(
                 let (bottom, top) = components.heights_of(c);
                 // Its plan symbols are annotation of its level, whatever height its forms reach.
                 reaches(bottom, top)
+                    // A fitting of a pipe that follows the ground shows with its pipe, however deep it lies.
+                    || bottom <= r.top && crate::irrigation::follow::fits(m, c)
                     || c.level == level
                         && m.families.get(&c.family).is_some_and(|f| !f.symbols.is_empty() || crate::irrigation::symbol::draws(f))
                     || components.finer_heights(c).is_some_and(|(bottom, top)| reaches(bottom, top))
@@ -6412,7 +6419,9 @@ fn plan_raw_capturing<'m>(
         }
         if !up && !pieces.is_empty() {
             let (bottom, top) = pieces.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.bottom), hi.max(p.top)));
-            if bottom < range.cut && top > range.depth || over_cut(m, e, &range, bottom) {
+            // One in the ground with its pipes shows as they do.
+            let buried = bottom <= range.top && crate::irrigation::follow::fits(m, c);
+            if bottom < range.cut && top > range.depth || over_cut(m, e, &range, bottom) || buried {
                 if range.under(top) {
                     underlay.insert(id);
                 }
@@ -6988,7 +6997,7 @@ fn plan_raw_capturing<'m>(
                 Element::Component(c) => {
                     let (bottom, top) = components.heights(c);
                     if up
-                        || (bottom >= range.cut || top <= range.depth)
+                        || (bottom >= range.cut || top <= range.depth && !crate::irrigation::follow::fits(m, c))
                             && !components.finer_heights(c).is_some_and(|(bottom, top)| bottom < range.cut && top > range.depth)
                     {
                         continue;
