@@ -4439,8 +4439,9 @@ pub static ALL: &[Command] = &[
         "trim_extend",
         ui_msg!("Trim/Extend Single Element"),
         &[],
-        "{boundary, ids: [id, …], keep: [[x, y], …]} trims or extends each detail line of `ids` (lines and arcs) to where it \
-         meets `boundary` (a detail line, a wall's location line or a grid), keeping the part of each its `keep` point is on: \
+        "{boundary, ids: [id, …], keep: [[x, y], …]} trims or extends each detail line (a line or an arc) and each straight \
+         wall of `ids` to where it meets `boundary` (a detail line, a wall's location line or a grid), keeping the part of each \
+         its `keep` point is on; the walls that met a wall there, and its doors and windows, stay where they are: \
          Revit's Trim/Extend Single Element, and Multiple Elements with several",
         trim_extend,
     ),
@@ -35388,7 +35389,14 @@ fn trim_extend(s: &mut Session, p: &Value) -> R {
     }
     let mut done = Vec::new();
     for (&id, &k) in ids.iter().zip(&keep) {
-        let Some(Element::DetailLine(l)) = m.elements.get(id) else { return Err(bad(c, format!("{id} is not a detail line"))) };
+        let l = match m.elements.get(id) {
+            Some(Element::DetailLine(l)) => l,
+            Some(Element::Wall(w)) => {
+                done.extend(trimmed_wall(c, m, id, w, (boundary, &edge), k)?);
+                continue;
+            }
+            _ => return Err(bad(c, format!("{id} is not a detail line or a wall"))),
+        };
         if !drawn_in_view(m, l, boundary) {
             return Err(bad(
                 c,
@@ -35398,13 +35406,79 @@ fn trim_extend(s: &mut Session, p: &Value) -> R {
         let x = crate::draw::meet(&l.curve, &edge, k).ok_or_else(|| bad(c, format!("detail line {id} never meets {boundary}")))?;
         let curve = crate::draw::trim_to(&l.curve, k, x)
             .ok_or_else(|| bad(c, format!("detail line {id} can't be cut there: nothing would be left")))?;
-        done.push((id, DetailLine { curve: curve.map(micron), ..l.clone() }));
+        done.push((id, Element::DetailLine(DetailLine { curve: curve.map(micron), ..l.clone() })));
     }
     let m = s.model_mut();
-    for (id, l) in done {
-        m.elements.insert(id, Element::DetailLine(l));
+    for (id, e) in done {
+        m.elements.insert(id, e);
     }
     Ok(json!({"ids": ids}))
+}
+
+/// Straight wall `w` (`id`) trimmed or extended to where it meets `boundary`, drawn along `edge`, keeping the part `keep` is
+/// on; and what is on it, which stays where it is in the plan. The walls that met the end moved are left as they are.
+fn trimmed_wall(
+    c: &str,
+    m: &Model,
+    id: Id,
+    w: &Wall,
+    (boundary, edge): (Id, &crate::curves::Curve),
+    keep: P2,
+) -> Result<Vec<(Id, Element)>, String> {
+    if w.arc != 0.0 {
+        return Err(bad(
+            c,
+            format!("wall {id} is curved: it trims and extends straight walls; a curved one changes by its ends or its `arc`"),
+        ));
+    }
+    if matches!(m.elements.get(boundary), Some(Element::DetailLine(l)) if m.plan_level(l.view).is_none()) {
+        return Err(bad(c, format!("{boundary} is drawn in another view than a plan; trim wall {id} to a line of a plan")));
+    }
+    if !w.profile.is_empty() {
+        return Err(bad(
+            c,
+            format!("wall {id} has an edited profile, which runs from end to end; reset it (`modify {{id, profile: []}}`) before trimming"),
+        ));
+    }
+    let axis = crate::curves::Curve::line(w.start, w.end);
+    let x = crate::draw::meet(&axis, edge, keep).ok_or_else(|| bad(c, format!("wall {id} never meets {boundary}")))?;
+    let cut = crate::draw::trim_to(&axis, keep, x)
+        .ok_or_else(|| bad(c, format!("wall {id} can't be cut there: nothing would be left")))?
+        .map(micron);
+    let mut after = Wall { start: cut.start(), end: cut.end(), ..w.clone() };
+    if (after.start, after.end) == (w.start, w.end) {
+        return Ok(Vec::new());
+    }
+    massing::detach(&mut after.params);
+    let mut out = keep_openings(c, m, id, w, &after)?;
+    // How far along the wall its start went: what is measured from there is that much nearer to it.
+    let went = (after.start - w.start).dot(Axis::of(w).tangent(0.0));
+    let (was, now) = (w.start.dist(w.end), after.start.dist(after.end));
+    for sw in after.sweeps.iter_mut().filter(|sw| sw.vertical) {
+        let along = ((sw.along - went) * 1e3).round() / 1e3;
+        // One past the wall's end already isn't built until the wall reaches it again, trimmed or not.
+        if sw.along <= was + TOL && !(-TOL..=now + TOL).contains(&along) {
+            return Err(bad(
+                c,
+                format!("a vertical sweep is in the part of wall {id} the trim cuts away; move it along the wall or take it off first"),
+            ));
+        }
+        sw.along = along.max(0.0);
+    }
+    if went != 0.0 {
+        for g in after.curtain.iter_mut().flat_map(|e| &mut e.grids).filter(|g| g.way == crate::curtain::GridWay::Vertical) {
+            g.at -= went;
+        }
+        for side in face_hosted(m, &[id]).1 {
+            let Some(Element::Component(mut cp)) = m.elements.get(side).cloned() else { continue };
+            if let Some(h) = cp.host.as_mut() {
+                h.uv[0] -= went;
+            }
+            out.push((side, Element::Component(cp)));
+        }
+    }
+    out.push((id, Element::Wall(after)));
+    Ok(out)
 }
 
 /// The doors and windows of straight wall `id` as they are once it is `before` becomes `after` (cut back at an end): each
@@ -35422,7 +35496,11 @@ fn keep_openings(c: &str, m: &Model, id: Id, before: &Wall, after: &Wall) -> Res
         if along - half < -TOL || along + half > now.length() + TOL {
             return Err(bad(
                 c,
-                format!("{} {oid} is in the part of wall {id} the fillet cuts away; move it along the wall first", e.category()),
+                format!(
+                    "{} {oid} is in the part of wall {id} the {} cuts away; move it along the wall first",
+                    e.category(),
+                    if c == "fillet" { "fillet" } else { "trim" }
+                ),
             ));
         }
         let o = Opening { offset: along, ..o.clone() };

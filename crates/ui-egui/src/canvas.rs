@@ -3649,9 +3649,11 @@ impl BimApp {
                 Tool::TrimTo { boundary: None, .. } => {
                     d.pick_all(q, PICK).into_iter().find(|id| draw::element_curve(&model, *id).is_some())
                 }
-                Tool::TrimTo { .. } => {
-                    d.pick_all(q, PICK).into_iter().find(|id| matches!(model.elements.get(id), Some(Element::DetailLine(_))))
-                }
+                // Not the boundary itself, which what is trimmed may run over.
+                Tool::TrimTo { boundary: Some(first), .. } => d
+                    .pick_all(q, PICK)
+                    .into_iter()
+                    .find(|id| id != first && matches!(model.elements.get(id), Some(Element::Wall(_) | Element::DetailLine(_)))),
                 Tool::PickNewHost => d.pick_all(q, PICK).into_iter().find(|id| model.wall(*id).is_some()),
                 Tool::Door | Tool::Window => d.pick(q, PICK).filter(|id| model.wall(*id).is_some()),
                 Tool::Demolish | Tool::Linework => d.pick(q, PICK),

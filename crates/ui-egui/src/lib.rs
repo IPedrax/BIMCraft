@@ -8760,8 +8760,10 @@ impl BimApp {
         let some = !self.selection.is_empty();
         // Images and PDFs alone: what they take, moving, copying, mirroring and deleting, and nothing that trims or paints.
         let images = some && self.images_selected();
-        // The button lit while its tool is on (the two Mirrors told apart by how they take the axis).
+        // The button lit while its tool is on (the two Mirrors told apart by how they take the axis, the two Trim/Extends by
+        // how many they take).
         let on = |t: &Tool, other: &Tool| match (t, other) {
+            (Tool::TrimTo { many: a, .. }, Tool::TrimTo { many: b, .. }) => a == b,
             (Tool::Mirror { draw: a, .. }, Tool::Mirror { draw: b, .. }) => a == b,
             _ => std::mem::discriminant(t) == std::mem::discriminant(other),
         };
