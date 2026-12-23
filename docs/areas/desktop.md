@@ -611,17 +611,21 @@ deleted has its tag back, with its GUID, type, view and words in place, for as l
 the model or a file. A tag deleted itself stays deleted, an element tagged in that plan already gets no second one, and the reply lists
 what was given (`retagged`), which the desktop says in its status line. `modify {host}` gives a tag another element, its words where they
 are; dropping its leader's end on another of the kind does that (`Model::tag_host_at`), lit while dragged. A tag pasted without its element
-names the one it comes to (`tag_hosts::pasted`). A leader's bend and end go round with a door, window or component turned or flipped where it
+names the one it comes to (`tag_hosts::pasted`), and so does one copied alone, which with nothing of the kind there is another of the same
+element's (`tag_hosts::landed`). A leader's bend and end go round with a door, window or component turned or flipped where it
 stands (`tag_hosts::turn`).
 
 A new tag of a type whose place is taken goes to the first clear spot (`tag_spots.rs`): the other sides of what it names, its middle, then
-the sides again with room for one more tag between, and for two. What is in the way is read from the plan itself, drawn as it prints and only near
+the sides again with room for one more tag between, and for two. By a wall or a run it slides along the two sides before it goes past an end,
+where it would read as another's (`Model::tag_spots`); and of tags placed together, those of doors, windows and other things at a point
+come first, then walls and runs, then rooms (`tag_spots::arrange`). What is in the way is read from the plan itself, drawn as it prints and only near
 the tags (`render::draw_just`): all lettering, other tags' boxes, doors, windows, columns and components, the heads of marks, and the crop's edge; walls' lines
 and hatching read under a tag. A spot found is an `offset` with `found: true`, which `tag_arrange` (Arrange Tags) may change again and a drag
 clears; an `offset` someone gave stays, unless the tag is among those selected (`moved: true`). It is worked out when a tag is placed or arranged, never while
 drawing; the Tag tool's preview keeps the spot it found until the tag or the model changes (`BimApp::tag_placed`). `tag_check` (Check Tags,
 `tagcheck.rs`) lists a plan's tags that lie over lettering, say nothing, are cut by the crop or whose leader ends off what they name, and, apart from the
-count, what has no tag among the kinds the plan tags.
+count, what has no tag among the kinds the plan tags (a room says its own label then, and the line says so) and what two tags of one type name.
+The Tag tool offers no second tag on a room that has one (`Model::room_has_tag`).
 
 What can be tagged is what has a point in a plan (`Model::anchor`): a railing's and a bar's is halfway along its line, a mass's its middle.
 A shaft, with no field to show, isn't one.
@@ -634,7 +638,8 @@ shows is asked of its range, graphics and crop (`render::shown_in_plan`), as Tag
 until someone moves or changes it (`tag_drawn::touched`; arranging doesn't count, and a copy is the copier's); unticking its kind, or a
 template that doesn't tick it, takes those away and no others. It runs after the groups' and the tags' own `keep`, so an instance's door
 placed again and a window put where another was have one tag. Opening and inserting files tag nothing. For a few tags the spots are looked for in what
-stands by them alone (`tag_spots::by`, `render::draw_only`), found through the lookup, so a door costs the same on a large storey; tests hold it to
+stands by them alone (`tag_spots::by`, `render::draw_only`), all of it but walls, so that whatever comes to letter in a plan is kept clear of; found
+through the lookup, so a door costs the same on a large storey; tests hold it to
 the whole plan's.
 
 Material tags (`tag_parts.rs`, `tag_parts_tests.rs`; the window's in `tagtypes.rs`): `tag {material: true, at}` names the layer a plan or a section cuts at `at`
