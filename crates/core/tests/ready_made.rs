@@ -136,6 +136,7 @@ mod tests {
         assert!(walls["rows"].as_array().unwrap().contains(&json!(["1 hr"])), "{walls}");
         assert_eq!(s.model.parameters["Fire Rating"].categories, ["door", "wall"]);
         assert_eq!(t["parameters_added"], json!(["Hardware Set"]));
+        assert_eq!(t["parameters_widened"], json!(["Fire Rating"]));
         // The doors' own number stays one.
         let mut s = house();
         run(&mut s, "parameter", json!({"name": "Fire Rating", "kind": "number", "categories": ["door"]}));
@@ -147,7 +148,9 @@ mod tests {
         run(&mut s, "parameter", json!({"name": "Fire Rating", "kind": "number", "categories": ["wall"]}));
         let t = make(&mut s, "door_schedule");
         assert!(!t["columns"].as_array().unwrap().contains(&json!("Fire Rating")), "{t}");
-        assert!(t["notes"][0].as_str().unwrap().contains("Fire Rating"), "{t}");
+        let why = "Fire Rating is left out. The project's Fire Rating is a number parameter of walls. \
+                   To get the column, add doors to it in Project Parameters.";
+        assert_eq!(t["notes"], json!([why]));
         assert_eq!(s.model.parameters["Fire Rating"].categories, ["wall"]);
         // Renamed, it is still the one.
         let mut s = house();
@@ -156,6 +159,20 @@ mod tests {
         let t = make(&mut s, "door_schedule");
         assert_eq!(t["columns"][5], "Rating");
         assert!(t.get("parameters_added").is_none(), "{t}");
+    }
+
+    #[test]
+    fn a_door_family_with_a_rating_of_its_own_leaves_the_others_the_projects() {
+        let mut s = house();
+        let own = json!([{"name": "Fire Rating", "kind": "text", "value": "20 MIN"}]);
+        run(&mut s, "family_parameter_add", json!({"families": ["Single Door"], "parameters": own}));
+        run(&mut s, "door", json!({"at": [4500, 0], "mark": "D3", "family": "Single Door"}));
+        let t = make(&mut s, "door_schedule");
+        assert_eq!(t["parameters_added"], json!(["Fire Rating", "Hardware Set"]));
+        let plain = t["elements"][0][0].clone();
+        run(&mut s, "modify", json!({"id": plain, "params": {"Fire Rating": "45 MIN"}}));
+        let t = run(&mut s, "schedule", json!({"category": "doors"}));
+        assert_eq!(column(&t, "Fire Rating"), [json!("45 MIN"), Value::Null, json!("20 MIN")]);
     }
 
     #[test]

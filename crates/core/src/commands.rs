@@ -4854,7 +4854,7 @@ pub static ALL: &[Command] = &[
          \"room_finish_schedule\" or \"room_areas\" makes that schedule whole: it fills the Door or Window Schedule every project has \
          while the project hasn't changed it, else makes a new one with a number after its name (`name` says otherwise, \
          and one there is of that name is filled), the reply saying which, `filled` or `made`. The parameters its columns read are made where there are none \
-         (`parameters_added`), and a column it can't have is left out, `notes` saying why. `templates: true`, alone, lists them all",
+         (`parameters_added`), or given to its category (`parameters_widened`), and a column it can't have is left out, `notes` saying why. `templates: true`, alone, lists them all",
         schedule,
         Files::Write,
     ),

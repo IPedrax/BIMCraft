@@ -160,6 +160,8 @@ headings and what it adds shown before it is made. What it makes is a schedule l
   note over the schedule until it is dismissed.
 - The finishes stay text: a kind can't change once there are values. An office that wants finish codes with a legend makes a
   key table and a parameter of its own for it, under another name (`Floor Finish Code`).
+- A door family's own Fire Rating is its doors' alone: the project's is made all the same, for the others, and the two share the
+  column. A parameter dictionary the project has loaded isn't read; a note says to import from it first.
 - Room Areas adds up the rooms, inside their walls. It is less than a building's square footage.
 
 A new one is a row of the table, with its translation in the project's catalogs; nothing else needs to know it.

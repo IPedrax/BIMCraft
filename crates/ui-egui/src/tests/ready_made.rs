@@ -94,7 +94,7 @@ fn what_it_left_out_stays_over_the_schedule_until_dismissed() {
     });
     choose(&mut h, "Door Schedule");
     press(&mut h, "OK");
-    let said = "Fire Rating is left out. The project already has a Fire Rating parameter of another kind; rename it or change its kind to get the column.";
+    let said = "Fire Rating is left out. The project's Fire Rating is a number parameter of walls. To get the column, add doors to it in Project Parameters.";
     h.get_by_label(said);
     // Another view, and back.
     h.state_mut().open_sheet(Sheet::Schedule("window"));
