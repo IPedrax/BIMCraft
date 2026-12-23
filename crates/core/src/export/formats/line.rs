@@ -7,8 +7,9 @@
 //! - **Lines** are LINEs and LWPOLYLINEs with the pen's weight on paper (group 370) and their dashes as a linetype of their
 //!   own; fills are solid HATCHes. Colours are true colours (420), with the nearest standard index (62) for a reader that
 //!   knows only those. Lettering is the lines it is drawn with.
-//! - **Left out:** pictures (a section's shading, a 3D view, an image), which DXF holds only as files beside it, and white
-//!   fills, which only hide what is under them on paper.
+//! - **Masks.** The paper behind a tag, a note, a dimension's text or a masking region is a WIPEOUT, so it hides what is under it here too.
+//! - **Left out:** pictures (a section's shading, a 3D view, an image), which DXF holds only as files beside it, and the model's
+//!   own white fills, which only hide what is under them on paper.
 //!
 //! The file is the sections AutoCAD asks of an AC1018 file: a header, the tables (each entry with a handle and its owner), the
 //! model and paper space blocks, the entities, and the objects' root dictionary.
@@ -168,6 +169,9 @@ impl Writer {
 /// `p` as the drawing's place in its file.
 type Place<'a> = &'a dyn Fn((f32, f32)) -> (f64, f64);
 
+/// The categories whose white fills are masks, which a CAD program's user expects to hide what is under them.
+const MASKS: [&str; 4] = ["tag", "text", "dimension", "region"];
+
 /// The DXF text of `paged`, in the colours and lines `options` asks for.
 fn dxf(paged: &Paged, options: &Options, ctx: &Ctx) -> Result<String, String> {
     let restyled = styled(&paged.drawing, &options.page);
@@ -218,7 +222,7 @@ fn dxf(paged: &Paged, options: &Options, ctx: &Ctx) -> Result<String, String> {
     let mut w = Writer { out: String::new(), next: 0 };
     // CLASSES, TABLES, BLOCKS and OBJECTS name handles; the header, written last, says the next one.
     let model_record = tables(&mut w, &layers, &linetypes);
-    entities(&mut w, d, &model_record, place, unit, &layer_of, &linetypes, &skip, &paged.cad, ctx)?;
+    let wipeouts = entities(&mut w, d, &model_record, place, unit, &layer_of, &linetypes, &skip, &paged.cad, ctx)?;
     let body = std::mem::take(&mut w.out);
     // The extents, for a reader that zooms to them.
     let pts: Vec<(f64, f64)> = d
@@ -262,6 +266,14 @@ fn dxf(paged: &Paged, options: &Options, ctx: &Ctx) -> Result<String, String> {
     head.pair(0, "ENDSEC");
     head.pair(0, "SECTION");
     head.pair(2, "CLASSES");
+    // A wipeout is not one of the kinds every reader knows, so the file says what it is.
+    head.pair(0, "CLASS");
+    head.pair(1, "WIPEOUT");
+    head.pair(2, "AcDbWipeout");
+    head.pair(3, "WipeOut");
+    for (code, v) in [(90, 127), (91, wipeouts), (280, 0), (281, 1)] {
+        head.pair(code, v);
+    }
     head.pair(0, "ENDSEC");
     Ok(head.out + body.as_str() + "0\nEOF\n")
 }
@@ -375,7 +387,6 @@ fn tables(w: &mut Writer, layers: &BTreeMap<String, ()>, linetypes: &BTreeMap<Ve
     model
 }
 
-/// The ENTITIES and OBJECTS sections: how many entities were written.
 /// A line or a polyline of points as written (model or paper mm); false, written not at all, when it has no length.
 #[allow(clippy::too_many_arguments)]
 fn path(w: &mut Writer, owner: &str, layer: &str, lt: Option<&str>, color: Rgb, lw: i32, pts: &[(f64, f64)], closed: bool) -> bool {
@@ -432,6 +443,35 @@ fn hatch(w: &mut Writer, owner: &str, layer: &str, color: Rgb, rings: Vec<Vec<(f
     w.pair(75, 0);
     w.pair(76, 1);
     w.pair(98, 0);
+    true
+}
+
+/// The area in `ring`, as written, hidden: what is drawn before it is not seen there. False, written not at all, when it closes no area.
+fn wipeout(w: &mut Writer, owner: &str, layer: &str, ring: &[(f64, f64)]) -> bool {
+    if ring.len() < 3 || area2(ring) == 0.0 {
+        return false;
+    }
+    let lo = ring.iter().fold((f64::MAX, f64::MAX), |a, p| (a.0.min(p.0), a.1.min(p.1)));
+    let hi = ring.iter().fold((f64::MIN, f64::MIN), |a, p| (a.0.max(p.0), a.1.max(p.1)));
+    let (wide, high) = (hi.0 - lo.0, hi.1 - lo.1);
+    w.entity("WIPEOUT", owner, layer, None, Rgb(255, 255, 255), None);
+    w.pair(100, "AcDbWipeout");
+    w.pair(90, 0);
+    // A picture of one pixel as big as the ring's box, shown inside the ring and never as an outline.
+    for (code, v) in
+        [(10, lo.0), (20, lo.1), (30, 0.0), (11, wide), (21, 0.0), (31, 0.0), (12, 0.0), (22, high), (32, 0.0), (13, 1.0), (23, 1.0)]
+    {
+        w.pair(code, num(v));
+    }
+    for (code, v) in [(340, 0), (70, 7), (280, 1), (281, 50), (282, 50), (283, 0), (360, 0), (71, 2)] {
+        w.pair(code, v);
+    }
+    // The ring in the picture's own terms, closed, its y down from the middle.
+    w.pair(91, ring.len() + 1);
+    for q in ring.iter().chain(ring.first()) {
+        w.pair(14, format!("{:.6}", (q.0 - lo.0) / wide - 0.5));
+        w.pair(24, format!("{:.6}", 0.5 - (q.1 - lo.1) / high));
+    }
     true
 }
 
@@ -498,6 +538,7 @@ fn mm_key([a, b]: [f64; 2]) -> Vec<i64> {
 }
 
 #[allow(clippy::too_many_arguments)]
+/// The ENTITIES and OBJECTS sections: how many wipeouts were written.
 fn entities(
     w: &mut Writer,
     d: &crate::render::Drawing,
@@ -513,7 +554,7 @@ fn entities(
     use super::super::CadShape;
     w.pair(0, "SECTION");
     w.pair(2, "ENTITIES");
-    let mut n = 0;
+    let mut wipeouts = 0;
     let finite = |q: &(f64, f64)| q.0.is_finite() && q.1.is_finite();
     for (i, p) in d.paint_prims() {
         if i.is_multiple_of(ASK_EVERY) && (ctx.cancelled)() {
@@ -528,14 +569,17 @@ fn entities(
             Prim::Line { pts, width, color, dash, closed } => {
                 let pts: Vec<(f64, f64)> = pts.iter().map(|q| place(*q)).filter(finite).map(written).collect();
                 let lt = dash.as_ref().and_then(|dash| linetypes.get(&pattern_key(dash, unit))).map(String::as_str);
-                if path(w, owner, &layer, lt, *color, weight(f64::from(*width) / DENSITY), &pts, *closed) {
-                    n += 1;
-                }
+                path(w, owner, &layer, lt, *color, weight(f64::from(*width) / DENSITY), &pts, *closed);
             }
             Prim::Fill { rings, color } if *color != Rgb(255, 255, 255) => {
                 let rings = rings.iter().map(|r| r.iter().map(|q| place(*q)).filter(finite).map(written).collect()).collect();
-                if hatch(w, owner, &layer, *color, rings) {
-                    n += 1;
+                hatch(w, owner, &layer, *color, rings);
+            }
+            Prim::Fill { rings, .. } if MASKS.contains(&layer.as_str()) => {
+                if let [ring] = &rings[..]
+                    && wipeout(w, owner, &layer, &ring.iter().map(|q| place(*q)).filter(finite).map(written).collect::<Vec<_>>())
+                {
+                    wipeouts += 1;
                 }
             }
             Prim::Fill { .. } | Prim::Image { .. } | Prim::Text { .. } => {}
@@ -548,26 +592,21 @@ fn entities(
         }
         let layer = table_name(&c.layer);
         let at = |p: &crate::geom::P2| written((p.0, p.1));
-        let wrote = match &c.shape {
+        match &c.shape {
             CadShape::Path { pts, closed, pen, dash } => {
                 let pts: Vec<(f64, f64)> = pts.iter().map(at).filter(finite).collect();
                 let lt = dash.and_then(|d| linetypes.get(&mm_key(d))).map(String::as_str);
-                path(w, owner, &layer, lt, c.color, weight(*pen), &pts, *closed)
+                path(w, owner, &layer, lt, c.color, weight(*pen), &pts, *closed);
             }
             CadShape::Fill { rings } => {
-                hatch(w, owner, &layer, c.color, rings.iter().map(|r| r.iter().map(at).filter(finite).collect()).collect())
+                hatch(w, owner, &layer, c.color, rings.iter().map(|r| r.iter().map(at).filter(finite).collect()).collect());
             }
             CadShape::Text { at: p, height, angle, text: words, align } => {
                 let q = at(p);
-                let ok = finite(&q) && height.is_finite() && angle.is_finite();
-                if ok {
+                if finite(&q) && height.is_finite() && angle.is_finite() {
                     text(w, owner, &layer, c.color, q, *height, *angle, words, *align);
                 }
-                ok
             }
-        };
-        if wrote {
-            n += 1;
         }
     }
     w.pair(0, "ENDSEC");
@@ -589,7 +628,7 @@ fn entities(
     w.pair(100, "AcDbDictionary");
     w.pair(281, 1);
     w.pair(0, "ENDSEC");
-    Ok(n)
+    Ok(wipeouts)
 }
 
 #[cfg(test)]
@@ -613,12 +652,16 @@ mod tests {
         s
     }
 
-    fn write(s: &Session, view: &str) -> crate::dxf::Dxf {
+    fn written_text(s: &Session, view: &str) -> String {
         let m = crate::link::seen(&s.model);
         let id = m.view_named(view).or_else(|| m.sheet_numbered(view)).unwrap();
         let p = prepare(&s.model, &m, Some(id), Takes::Drawing).unwrap();
         let out = Dxf.write(&[p], &Options::default(), &Ctx::quiet()).unwrap();
-        let text = String::from_utf8(out[0].bytes.clone()).unwrap();
+        String::from_utf8(out[0].bytes.clone()).unwrap()
+    }
+
+    fn write(s: &Session, view: &str) -> crate::dxf::Dxf {
+        let text = written_text(s, view);
         // Every handle once, under the seed the header gives (after the header, whose seed is a 5 too).
         let mut lines = text.split_once("0\nENDSEC\n").map_or("", |(_, rest)| rest).lines();
         let mut handles = Vec::new();
@@ -652,6 +695,30 @@ mod tests {
         assert!(f.layer("door").is_some());
         assert!(f.entities.iter().any(|e| e.weight.is_some_and(|w| w > 0.0)));
         assert!(f.entities.iter().all(|e| matches!(e.color, Color::True(..))));
+    }
+
+    #[test]
+    fn the_paper_behind_a_tag_hides_what_is_under_it_and_a_clear_tag_has_none() {
+        let mut s = project();
+        s.script(r#"tag_type {"name": "Solid", "of": "door", "background": "solid", "shape": "box"}"#).unwrap();
+        s.script(r#"tag_type {"name": "Open", "of": "door", "background": "clear", "shape": "box"}"#).unwrap();
+        s.script(r#"tag {"category": "door", "type": "Solid"}"#).unwrap();
+        for (view, solid) in [("Level 1", true), ("A101", true), ("Level 1", false)] {
+            if !solid {
+                let tag = s.model.elements.iter().find(|(_, e)| matches!(e, crate::model::Element::Tag(_))).map(|(id, _)| *id);
+                s.execute("modify", &serde_json::json!({"id": tag, "type": "Open"})).unwrap();
+            }
+            let text = written_text(&s, view);
+            assert_eq!(text.matches("0\nWIPEOUT\n").count(), usize::from(solid), "{view}");
+            assert!(text.contains("1\nWIPEOUT\n2\nAcDbWipeout\n"), "the file says what a wipeout is");
+            // Read back, the rest is there.
+            assert!(read_text(&text).unwrap().entities.iter().any(|e| e.layer == "tag"));
+        }
+        // It comes before the tag's own lines, which it would hide, and after the wall's.
+        s.execute("modify", &serde_json::json!({"id": s.model.elements.iter().find(|(_, e)| matches!(e, crate::model::Element::Tag(_))).map(|(id, _)| *id), "type": "Solid"})).unwrap();
+        let text = written_text(&s, "Level 1");
+        let (before, after) = text.split_once("0\nWIPEOUT\n").unwrap();
+        assert!(before.contains("8\nwall\n") && !before.contains("8\ntag\n") && after.contains("8\ntag\n"));
     }
 
     #[test]
@@ -715,7 +782,7 @@ mod tests {
         let mut w = Writer { out: String::new(), next: 0 };
         let place = |p: (f32, f32)| (f64::from(p.0), f64::from(p.1));
         let n = entities(&mut w, &d, "1F", &place, 1.0, &|_| "0".to_string(), &BTreeMap::new(), &|_| false, &[], &Ctx::quiet()).unwrap();
-        assert_eq!(n, 2, "{}", w.out);
+        assert_eq!(n, 0, "no wipeout: {}", w.out);
         let count = |kind: &str| w.out.matches(&format!("0\n{kind}\n")).count();
         assert_eq!((count("LINE"), count("LWPOLYLINE"), count("HATCH")), (1, 0, 1), "{}", w.out);
         // The hatch keeps its ring with an area, only.

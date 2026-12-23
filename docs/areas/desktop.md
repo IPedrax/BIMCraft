@@ -609,6 +609,10 @@ A window type with `whole_unit` (One Tag for Joined Windows in its Type Properti
 it counts as tagged. The starters Window Size ("(3) 3⁰5⁰") and Window Size, Overall ("9⁰5⁰") are such types. A tag is neither added nor
 taken away when a move joins or parts windows: Check Tags lists what that leaves twice tagged or without a tag.
 
+A type `of` `multicategory` is for elements of any kind that is tagged, and its fields are a multi-category schedule's (Category, Type,
+Mark…). It is offered beside each kind's own types and, over a selection of tags of several kinds, alone; as a default it serves the kinds
+that have none. The starter Multi-Category Tag is one, and no default.
+
 A tag that loses what it names finds another (`tag_hosts.rs`): one of the same category and level, shown in the tag's plan and of its type's
 kind, that is on the page where its leader ended, else where the point it named was. One there already (a wall drawn twice) takes it in
 the same command. Otherwise the tag goes with its element and the undo step remembers it (`Step.tags`), so a window placed where one was

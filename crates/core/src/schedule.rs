@@ -1689,12 +1689,15 @@ pub fn field_text(m: &Model, id: impl crate::ids::Key, name: &str) -> Option<Str
 
 /// Field `name` of element `id`, and what it holds, as its category's schedule works it out: a
 /// length in mm, an area in m², a yes or no as a boolean. None where the element has no such
-/// field, or no value for it.
+/// field, or no value for it. One its own category lacks is a multi-category schedule's, such as `Category`, where it has it.
 pub(crate) fn field_value_with(m: &Model, id: impl crate::ids::Key, name: &str, rooms: &Rooms) -> Option<(Kind, Value)> {
     let id = m.elements.id(id)?;
     let e = m.elements.get(id)?;
-    let cat = e.category();
-    let kind = fields(m, cat).into_iter().find(|(n, _)| n == name)?.1;
+    let of = |cat: &str| fields(m, cat).into_iter().find(|(n, _)| n == name).map(|(_, kind)| kind);
+    let (cat, kind) = match of(e.category()) {
+        Some(kind) => (e.category(), kind),
+        None => (MULTI, of(MULTI)?),
+    };
     let formulas = BTreeMap::new();
     let mut row = Row { m, e, cat, json: element_json_with(m, id, rooms), formulas: &formulas, done: BTreeMap::new() };
     match row.get(name) {

@@ -79,7 +79,8 @@ Viewpoint positions use the IFC internal origin. On opening a viewpoint, BIMCraf
 and host component visibility. It lists unknown or ambiguous component references. Camera roll, linked visibility overrides,
 clipping planes, colours and issue editing are outside the current viewer.
 
-The tests are in `export_tests.rs` (through the commands) and in each format's file, through what it writes. A DXF is read
+The tests are in `export_tests.rs` (through the commands) and in each format's file, through what it writes. In a DXF the paper behind a tag, a note, a dimension's text or a masking region is a WIPEOUT (`line.rs`'s `MASKS`), so it hides what is
+under it in a CAD program too. A DXF is read
 back with `dxf.rs`, a JPEG XL is decoded pixel for pixel, and a zip is opened. Outside the tests, the DXF was checked with
 ezdxf's audit, IFC4.3 and IFC2x3 with IfcOpenShell (CI validates `coverage-4x3.ifc`, `house-2x3.ifc` and
 `coverage-2x3.ifc`), and ODS by opening it in LibreOffice.

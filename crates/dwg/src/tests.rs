@@ -162,6 +162,11 @@ fn real_drawings_where_a_folder_of_them_is_named() {
 
 /// The core's DXF of a plan of the walls of a box, a door in them, as an export writes it.
 fn plan_dxf() -> Vec<u8> {
+    plan_dxf_with("")
+}
+
+/// [`plan_dxf`], once `script` ran too.
+fn plan_dxf_with(script: &str) -> Vec<u8> {
     use bimcraft_core::export::{Ctx, Format, Options, Takes, prepare};
     let mut s = bimcraft_core::engine::Session::new();
     s.script(
@@ -169,6 +174,7 @@ fn plan_dxf() -> Vec<u8> {
            door {"at": [2000, 0]}"#,
     )
     .unwrap();
+    s.script(script).unwrap();
     let m = bimcraft_core::link::seen(&s.model);
     let p = prepare(&s.model, &m, m.view_named("Level 1"), Takes::Drawing).unwrap();
     bimcraft_core::export::formats::Dxf.write(&[p], &Options::default(), &Ctx::quiet()).unwrap().remove(0).bytes
@@ -196,6 +202,19 @@ fn a_plan_exported_as_dwg_reads_back_with_its_layers_where_it_was() {
     // The variables dictionary AutoCAD writes, in the DWG's named objects.
     let text = String::from_utf8_lossy(&back.dxf);
     assert!(text.contains("AcDbVariableDictionary") && text.contains("CANNOSCALE"), "the variables dictionary");
+}
+
+#[test]
+fn a_tag_s_mask_is_in_the_dwg() {
+    let dxf = plan_dxf_with(r#"tag {"category": "door"}"#);
+    let masks = |dxf: &[u8]| String::from_utf8_lossy(dxf).replace('\r', "").matches("\nWIPEOUT\n").count();
+    // The file's class, and the one the tag has.
+    assert_eq!(masks(&dxf), 2);
+    let dwg = to_dwg(&dxf, Limits::DEFAULT).unwrap();
+    let back = to_dxf(&dwg, Limits::DEFAULT).unwrap();
+    assert_eq!(masks(&back.dxf), 2, "{:?}", back.notes);
+    let tags = |dxf: &[u8]| dxf::read(dxf).unwrap().entities.iter().filter(|e| e.layer == "tag").count();
+    assert!(tags(&dxf) > 0 && tags(&back.dxf) == tags(&dxf));
 }
 
 #[test]
