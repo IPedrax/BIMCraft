@@ -70,7 +70,7 @@ impl TagTypeDialog {
         p["name"] = json!(name);
         // Left out when there is none: sent, or taking it away would change nothing.
         p["text_type"] = json!(self.t.text_type);
-        // Nor are these written when they are as a new type starts.
+        // Nor are a tag that lies level and one for one window written.
         p["orientation"] = json!(self.t.orientation);
         p["whole_unit"] = json!(self.t.whole_unit);
         p["default"] = json!(default);
