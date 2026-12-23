@@ -157,6 +157,126 @@ fn align_on_a_pattern_asks_the_core_where_it_starts_and_says_what_the_core_refus
     assert_eq!(h.state().tool, Tool::Align(Some(none)));
 }
 
+/// A floor tiled 300 mm square on a box's level, and a grid sloping past it.
+fn tiled_floor() -> (Harness<'static, BimApp>, Id, Id) {
+    let mut h = app(&format!(
+        "{BOX}\nfilled_region_type {{\"name\": \"Tiles\", \"foreground\": \"Tile 300\"}}\nfilled_region {{\"sketch\": {SQUARE}, \"type\": \"Tiles\", \"line_style\": null}}\ngrid {{\"start\": [500, 500], \"end\": [7500, 1200]}}"
+    ));
+    h.run();
+    let (region, grid) = (ids(&h, "region")[0], ids(&h, "grid")[0]);
+    (h, region, grid)
+}
+
+const SQUARE: &str = "[[[1000,1500],[4000,1500]],[[4000,1500],[4000,4500]],[[4000,4500],[1000,4500]],[[1000,4500],[1000,1500]]]";
+/// How the grid runs, degrees.
+const SLOPE: f64 = 5.7106;
+
+fn angle(h: &Harness<BimApp>, id: Id) -> f64 {
+    field(h, id, "pattern_angle").as_f64().unwrap()
+}
+
+#[test]
+fn align_turns_the_whole_pattern_onto_a_sloping_line_and_offers_a_padlock_that_makes_it_follow() {
+    let (mut h, region, grid) = tiled_floor();
+    shortcut(&mut h, "AL");
+    click(&mut h, P2(6000.0, 1050.0));
+    click(&mut h, P2(2550.0, 2100.0));
+    assert!((angle(&h, region) - SLOPE).abs() < 0.01, "{} {}", angle(&h, region), h.state().status.text);
+    assert_eq!(field(&h, region, "pattern_lock"), json!(null), "locked by nobody");
+    press(&mut h, "Lock pattern");
+    assert!(!field(&h, region, "pattern_lock").is_null(), "{}", h.state().status.text);
+    h.state_mut().run("rotate", json!({"ids": [grid], "about": [500, 500], "angle": 10}));
+    h.run();
+    assert!((angle(&h, region) - SLOPE - 10.0).abs() < 0.01, "{}", angle(&h, region));
+    // The shut padlock shows with Align on, or its element selected, and unlocks on a click.
+    key(&mut h, Key::Escape);
+    key(&mut h, Key::Escape);
+    assert!(h.query_by_label("Unlock pattern").is_none());
+    h.state_mut().selection = vec![region];
+    h.run();
+    press(&mut h, "Unlock pattern");
+    assert_eq!(field(&h, region, "pattern_lock"), json!(null));
+    assert!(h.state().status.text.contains("unlocked") && !h.state().status.error, "{}", h.state().status.text);
+}
+
+#[test]
+fn the_options_bars_lock_locks_what_align_lines_up() {
+    let (mut h, region, _) = tiled_floor();
+    shortcut(&mut h, "AL");
+    assert!(!h.state().align_locks, "off at first");
+    press(&mut h, "Lock to the line picked");
+    click(&mut h, P2(6000.0, 1050.0));
+    click(&mut h, P2(2550.0, 2100.0));
+    assert!(!field(&h, region, "pattern_lock").is_null(), "{}", h.state().status.text);
+    assert!(h.query_by_label("Lock pattern").is_none());
+    // One step, and the tick stays for the next.
+    h.state_mut().run("undo", json!({}));
+    assert_eq!((angle(&h, region), field(&h, region, "pattern_lock")), (0.0, json!(null)));
+    assert!(h.state().align_locks);
+}
+
+#[test]
+fn the_options_bars_lock_locks_elements_too_and_aligns_what_has_no_lock() {
+    let script = r#"wall {"points": [[0, 0], [0, 4000]]}
+wall {"points": [[500, 6000], [500, 9000]]}"#;
+    let mut h = app(script);
+    let walls = ids(&h, "wall");
+    shortcut(&mut h, "AL");
+    press(&mut h, "Lock to the line picked");
+    click(&mut h, P2(0.0, 2000.0));
+    click(&mut h, P2(500.0, 7500.0));
+    assert_eq!(field(&h, walls[1], "start"), json!([0.0, 6000.0]), "{}", h.state().status.text);
+    assert_eq!(ids(&h, "dimension").len(), 1, "{}", h.state().status.text);
+    assert!(h.query_by_label("Lock alignment").is_none() && h.query_by_label("Unlock alignment").is_some());
+}
+
+#[test]
+fn tab_picks_a_pattern_by_a_line_of_it_rotate_turns_it_and_delete_puts_it_back() {
+    let (mut h, region, _) = tiled_floor();
+    h.state_mut().selection = vec![region];
+    h.run();
+    hover(&mut h, P2(2550.0, 2100.0));
+    key(&mut h, Key::Tab);
+    assert_eq!(h.state().pattern_picked, Some(region), "{}", h.state().status.text);
+    assert_eq!(h.state().selection, [region]);
+    let sketch = field(&h, region, "sketch");
+    h.state_mut().turn_pattern(P2(2500.0, 3000.0), 30.0);
+    h.run();
+    assert_eq!((angle(&h, region), field(&h, region, "sketch")), (30.0, sketch));
+    // Delete puts the pattern back, and pressed again still leaves the region.
+    for _ in 0..2 {
+        key(&mut h, Key::Delete);
+        assert_eq!(ids(&h, "region"), [region]);
+        assert_eq!((angle(&h, region), field(&h, region, "pattern_origin")), (0.0, json!([0.0, 0.0])));
+    }
+    // Esc lets go of the pattern, then of the region.
+    key(&mut h, Key::Escape);
+    assert_eq!((h.state().pattern_picked, h.state().selection.as_slice()), (None, [region].as_slice()));
+    hover(&mut h, P2(2560.0, 2100.0));
+    key(&mut h, Key::Tab);
+    assert_eq!(h.state().pattern_picked, Some(region));
+    // Another thing selected, it is picked no more.
+    h.state_mut().selection.clear();
+    h.run();
+    assert_eq!(h.state().pattern_picked, None);
+}
+
+#[test]
+fn rotate_with_a_pattern_picked_turns_the_pattern_by_the_two_clicks() {
+    let (mut h, region, _) = tiled_floor();
+    h.state_mut().selection = vec![region];
+    h.run();
+    hover(&mut h, P2(2550.0, 2100.0));
+    key(&mut h, Key::Tab);
+    shortcut(&mut h, "RO");
+    let Tool::Rotate { centre, .. } = h.state().tool else { panic!("{:?}", h.state().tool) };
+    let sketch = field(&h, region, "sketch");
+    click(&mut h, centre + P2(1000.0, 0.0));
+    click(&mut h, centre + P2(0.0, 1000.0));
+    assert!((angle(&h, region) - 90.0).abs() < 0.5, "{} {}", angle(&h, region), h.state().status.text);
+    assert_eq!(field(&h, region, "sketch"), sketch);
+}
+
 #[test]
 fn edit_type_during_a_region_sketch_creates_a_type_with_independent_fill_layers() {
     let mut h = app(BOX);
@@ -571,4 +691,154 @@ fn section_selection_and_hover_reuse_geometry_and_visibility() {
     }
     assert_eq!(h.state().cut.pictures, pictures, "interaction rebuilt visibility");
     assert_eq!(h.state().cut.drawings, drawings, "interaction rebuilt cut geometry");
+}
+
+/// On screen each siding line of an elevation is one row of pixels, as dark as the next, for a wall that starts at no round
+/// height too.
+#[test]
+fn an_elevations_siding_lines_are_each_one_row_of_pixels() {
+    let house = r#"fill_pattern {"name": "Siding", "target": "model", "lines": [{"angle": 0, "spacing": 163}]}
+material {"name": "Boards", "color": [230, 230, 230], "surface": "Siding"}
+type {"category": "wall", "name": "Boards", "layers": [{"function": "finish", "material": "Boards", "thickness": 200}]}
+wall {"points": [[7037, 0], [313, 0]], "type": "Boards", "height": 3000, "base_offset": 437}
+elevation {"facing": "south", "name": "South"}"#;
+    let mut h = super::software::drawn(house, crate::style::Profile::Rev, false, false);
+    let elevation = ids(&h, "elevation")[0];
+    h.state_mut().open_sheet(Sheet::Section(elevation));
+    // The elevation is drawn on a thread of its own.
+    for _ in 0..60 {
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let image = h.render().unwrap();
+    // Down the middle of the canvas: how many rows running are darker than the paper, each time.
+    let x = image.width() * 57 / 100;
+    let (mut runs, mut run) = (Vec::new(), 0);
+    for y in 230..700 {
+        if image.get_pixel(x, y).0[0] < 250 {
+            run += 1;
+        } else if run > 0 {
+            runs.push(std::mem::take(&mut run));
+        }
+    }
+    let single = runs.iter().filter(|n| **n == 1).count();
+    // The other two are the levels' lines.
+    assert!(single >= 15 && runs.len() - single <= 2, "{runs:?}");
+}
+
+/// A roof rising north at 30 degrees and a dormer's side wall on it, sided, seen from the west in a section drawn on screen.
+fn cheek() -> (Harness<'static, BimApp>, Id, Id) {
+    let house = r#"fill_pattern {"name": "Siding", "target": "model", "lines": [{"angle": 0, "spacing": 400}]}
+material {"name": "Boards", "surface": "Siding"}
+type {"category": "wall", "name": "Boards", "layers": [{"function": "structure", "material": "Boards", "thickness": 100}]}
+roof {"boundary": [[0, 0], [8000, 0], [8000, 8000], [0, 8000]], "slope": 30, "gables": [1, 3], "level": "Level 1"}
+wall {"points": [[3000, 500], [3000, 3500]], "type": "Boards", "height": 5000, "level": "Level 1"}
+section {"start": [-2000, 6000], "end": [-2000, 0]}"#;
+    let mut h = app(house);
+    let (roof, wall, view) = (ids(&h, "roof")[0], ids(&h, "wall")[0], ids(&h, "section")[0]);
+    h.state_mut().open_sheet(Sheet::Section(view));
+    h.run();
+    h.run();
+    (h, roof, wall)
+}
+
+/// How far the pattern on the side of `wall` seen from the west is turned, degrees, and whether it is locked.
+fn cheek_lies(h: &Harness<BimApp>, wall: Id) -> (f64, bool) {
+    let is = h.state().session.model.wall(wall).unwrap().surface_patterns.exterior;
+    (is.angle, is.lock.is_some())
+}
+
+/// A point on the main roof's slope over the south eave, clear of the wall, and one on a line of the wall's siding, in the view's terms.
+fn on_slope_and_siding(h: &Harness<BimApp>, roof: Id, wall: Id) -> (P2, P2) {
+    let m = &h.state().session.model;
+    let Sheet::Section(view) = h.state().sheet else { panic!() };
+    let (_, (a, b)) = bimcraft_core::fills::side::slopes(m, view, roof)
+        .into_iter()
+        .find(|(_, (a, b))| a.1 > b.1 && b.0 > 5000.0)
+        .expect("the south slope falls to the right");
+    let on = b + (a - b) * 0.03;
+    let d = &h.state().cut.drawn.as_ref().unwrap().4;
+    let line = (0..200)
+        .map(|i| d.view.px(P2(4000.0, 2600.0 + 12.0 * f64::from(i))))
+        .find_map(|q| d.pattern_line(q, 2.0).filter(|(of, _)| *of == wall))
+        .expect("a line of the siding");
+    (on, P2(4000.0, line.1.0.1))
+}
+
+#[test]
+fn a_dormers_siding_is_aligned_to_the_main_roofs_slope_in_a_section_locked_by_the_padlock_and_follows_the_pitch() {
+    let (mut h, roof, wall) = cheek();
+    let (slope, siding) = on_slope_and_siding(&h, roof, wall);
+    shortcut(&mut h, "AL");
+    click(&mut h, slope);
+    assert!(matches!(h.state().tool, Tool::Align(Some(_))), "{}", h.state().status.text);
+    click(&mut h, siding);
+    let (angle, locked) = cheek_lies(&h, wall);
+    assert!((angle.abs() - 30.0).abs() < 0.01 && !locked, "{angle} {locked} {}", h.state().status.text);
+    press(&mut h, "Lock pattern");
+    assert!(cheek_lies(&h, wall).1, "{}", h.state().status.text);
+    h.state_mut().run("modify", json!({"id": roof, "slope": 40}));
+    h.run();
+    let (angle, locked) = cheek_lies(&h, wall);
+    assert!((angle.abs() - 40.0).abs() < 0.01 && locked, "{angle} {locked}");
+    // The padlock shows shut, and a click on it lets the pattern stay as it lies, taking nothing behind it.
+    key(&mut h, Key::Escape);
+    key(&mut h, Key::Escape);
+    h.state_mut().selection = vec![wall];
+    h.run();
+    press(&mut h, "Unlock pattern");
+    assert_eq!(h.state().selection, [wall]);
+    let (angle, locked) = cheek_lies(&h, wall);
+    assert!((angle.abs() - 40.0).abs() < 0.01 && !locked, "{angle} {locked}");
+    assert!(h.state().status.text.contains("unlocked"), "{}", h.state().status.text);
+}
+
+#[test]
+fn the_options_bars_lock_locks_a_walls_pattern_in_a_section_in_the_one_step() {
+    let (mut h, roof, wall) = cheek();
+    let (slope, siding) = on_slope_and_siding(&h, roof, wall);
+    shortcut(&mut h, "AL");
+    press(&mut h, "Lock to the line picked");
+    click(&mut h, slope);
+    click(&mut h, siding);
+    assert!(cheek_lies(&h, wall).1, "{}", h.state().status.text);
+    assert!(h.query_by_label("Lock pattern").is_none());
+    h.state_mut().run("undo", json!({}));
+    assert_eq!(cheek_lies(&h, wall), (0.0, false));
+}
+
+#[test]
+fn tab_picks_a_walls_pattern_in_a_section_and_rotate_and_delete_change_that_side_alone() {
+    let (mut h, roof, wall) = cheek();
+    let (_, siding) = on_slope_and_siding(&h, roof, wall);
+    h.state_mut().selection = vec![wall];
+    h.run();
+    // An angle typed with no pattern picked turns nothing here.
+    shortcut(&mut h, "RO");
+    h.state_mut().typed_length = "30".into();
+    key(&mut h, Key::Enter);
+    assert_eq!(h.state().session.model.wall(wall).unwrap().end, P2(3000.0, 3500.0));
+    // Esc drops what is typed, then the tool.
+    key(&mut h, Key::Escape);
+    key(&mut h, Key::Escape);
+    assert_eq!(h.state().tool, Tool::Modify);
+    h.state_mut().selection = vec![wall];
+    h.run();
+    // Between two lines of it too: below this one, as Level 2's line is over it and is what's picked near it.
+    hover(&mut h, siding - P2(0.0, 200.0));
+    key(&mut h, Key::Tab);
+    assert_eq!(h.state().pattern_picked, Some(wall), "{}", h.state().status.text);
+    shortcut(&mut h, "RO");
+    let Tool::Rotate { centre, .. } = h.state().tool else { panic!("{:?}", h.state().tool) };
+    click(&mut h, centre + P2(1000.0, 0.0));
+    click(&mut h, centre + P2(1000.0, 1000.0));
+    let (angle, _) = cheek_lies(&h, wall);
+    assert!((angle - 45.0).abs() < 1.0, "{angle} {}", h.state().status.text);
+    let w = h.state().session.model.wall(wall).unwrap();
+    assert_eq!((w.surface_patterns.interior, w.start), (Default::default(), P2(3000.0, 500.0)));
+    // Delete puts the pattern back and leaves the wall.
+    key(&mut h, Key::Delete);
+    assert_eq!((cheek_lies(&h, wall), ids(&h, "wall").len()), ((0.0, false), 1), "{}", h.state().status.text);
+    key(&mut h, Key::Escape);
+    assert_eq!((h.state().pattern_picked, h.state().selection.as_slice()), (None, [wall].as_slice()));
 }

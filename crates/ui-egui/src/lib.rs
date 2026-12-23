@@ -100,6 +100,7 @@ pub mod pacing;
 mod panelsched;
 mod paper;
 mod parameters;
+mod pattern_pick;
 mod phasing;
 mod platform;
 mod plugins;
@@ -1218,6 +1219,10 @@ pub struct BimApp {
     go_to_view: Option<profile::GoToView>,
     /// The one part of the selected curtain wall Tab has gone to: what Properties and Delete then act on.
     curtain_part: Option<(Id, bimcraft_core::curtain::Address)>,
+    /// The element whose pattern Tab has picked, while it stays selected alone ([`pattern_pick`]).
+    pattern_picked: Option<Id>,
+    /// Align's Lock: what it lines up is locked there.
+    align_locks: bool,
     /// A curtain panel's Type set to Openings: the cell whose Opening list is open.
     curtain_opening_pick: Option<(Id, bimcraft_core::curtain::Address)>,
     /// A curtain panel's Type set to Wall: the cell whose wall type list is open.
@@ -2569,6 +2574,8 @@ impl BimApp {
             railing_hosts: None,
             go_to_view: None,
             curtain_part: None,
+            pattern_picked: None,
+            align_locks: false,
             curtain_opening_pick: None,
             curtain_wall_pick: None,
             railing_part: None,
@@ -2877,7 +2884,8 @@ impl BimApp {
         }
         match self.exec(id, &params) {
             Ok(v) => {
-                self.status = Status::default();
+                let text = pattern_pick::unlocked(&self.session.model, &v).unwrap_or_default();
+                self.status = Status { text, error: false, folders: Vec::new() };
                 Some(v)
             }
             // A group conflict is asked about in its own dialog (`group_conflict_window`), not said again in the corner.
@@ -3587,6 +3595,8 @@ impl BimApp {
             .site
             .label_picked
             .filter(|(id, i)| selected == [*id] && matches!(m.elements.get(*id), Some(Element::Toposolid(t)) if *i < t.labels.len()));
+        // A pattern picked stays while its element is alone selected.
+        self.pattern_picked = self.pattern_picked.filter(|id| selected == [*id]);
         // A framing member picked stays while its wall is alone selected and the member is still there.
         self.framing_member =
             self.framing_member.take().filter(|(id, key)| selected == [*id] && framing_members::member(m, *id, key).is_some());
@@ -3886,7 +3896,11 @@ impl BimApp {
         if pressed(Modifiers::NONE, Key::Escape) {
             self.typed.clear();
             // A custom fill pattern picked is brought back, as Underlay Settings' Move or Rotate is stopped.
-            if !self.cancel_pattern_pick() && !self.cancel_underlay_edit() {
+            // A pattern picked is let go of first, its element staying selected.
+            let picked = matches!(self.tool, Tool::Modify) && self.picked_pattern().is_some();
+            if picked {
+                (self.pattern_picked, self.status) = (None, Status::default());
+            } else if !self.cancel_pattern_pick() && !self.cancel_underlay_edit() {
                 self.escape();
             }
         }
@@ -3944,7 +3958,13 @@ impl BimApp {
             }
         }
         if enter && let Sheet::Section(view) = self.sheet {
-            self.vertical_enter(view);
+            match (&self.tool, self.typed_angle()) {
+                (&Tool::Rotate { centre, .. }, Some(angle)) if self.picked_pattern().is_some() => {
+                    self.typed_length.clear();
+                    self.turn(centre, angle);
+                }
+                _ => self.vertical_enter(view),
+            }
             enter = false;
         }
         if enter && self.dimension_refs_edit.is_some() {
@@ -4607,6 +4627,13 @@ impl BimApp {
         }
         if let Tool::Rotate { centre, .. } = &mut tool
             && let Some(middle) = self.middle()
+        {
+            *centre = middle;
+        }
+        // A pattern picked in a section or an elevation turns about the middle of its wall's side there.
+        if let Tool::Rotate { centre, .. } = &mut tool
+            && let Sheet::Section(view) = self.sheet
+            && let Some(middle) = self.picked_pattern().and_then(|id| pattern_pick::middle(&self.session.model, Some(view), id))
         {
             *centre = middle;
         }
@@ -5317,6 +5344,10 @@ impl BimApp {
         // With one contour label line picked, that line, and never the toposolid.
         if let Some((id, i)) = self.site.label_picked.take() {
             self.run("label_contours", json!({"id": id, "remove": i}));
+            return;
+        }
+        // With a pattern picked, the pattern put back, and never its element.
+        if self.reset_picked_pattern() {
             return;
         }
         // Under Modify Sub Elements, what of the shape is selected.
@@ -8653,6 +8684,10 @@ impl BimApp {
                 }
                 Tool::Level => self.level_options(ui),
                 Tool::Move(_) | Tool::Copy(_) | Tool::Rotate { .. } | Tool::Mirror { .. } => self.transform_options(ui),
+                Tool::Align(_) => {
+                    ui.checkbox(&mut self.align_locks, t("Lock to the line picked"))
+                        .on_hover_text(t("What Align lines up is locked there, and follows when what it is lined up with moves or turns."));
+                }
                 Tool::RotateNorth { .. } => self.rotate_north_options(ui),
                 Tool::SpecifyPoint => {
                     if ui.button(t("Back to Coordinates")).clicked() {
@@ -9065,6 +9100,13 @@ impl BimApp {
                     "Pick a base and destination in this view. Move supports its annotations, straight-wall openings, unhosted components and model groups (along the view)."
                 );
             }
+            (Sheet::Section(_), Tool::Align(None)) => {
+                return msg!("Pick an edge, a level, a grid, a roof's slope or a pattern's line to line a wall's pattern up with.");
+            }
+            (Sheet::Section(_), Tool::Align(Some(_))) => {
+                return msg!("Pick a line of a wall's pattern: the whole pattern turns and moves onto the reference.");
+            }
+            (Sheet::Section(_), Tool::Rotate { .. }) if self.picked_pattern().is_some() => {}
             (Sheet::Section(_), Tool::DetailLine(_) | Tool::Trim(_) | Tool::TrimTo { .. }) => {}
             // Demolish picks in these views as it does in a plan; Paint in the 3D view alone.
             (Sheet::View3D | Sheet::Section(_), Tool::Demolish) | (Sheet::View3D, Tool::Paint | Tool::Unpaint) => {}
