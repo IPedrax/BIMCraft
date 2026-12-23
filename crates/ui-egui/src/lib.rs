@@ -8668,7 +8668,7 @@ impl BimApp {
                 Tool::Level => self.level_options(ui),
                 Tool::Move(_) | Tool::Copy(_) | Tool::Rotate { .. } | Tool::Mirror { .. } => self.transform_options(ui),
                 Tool::Align(_) => {
-                    ui.checkbox(&mut self.align_locks, t("Lock"))
+                    ui.checkbox(&mut self.align_locks, t("Lock to the line picked"))
                         .on_hover_text(t("What Align lines up is locked there, and follows when what it is lined up with moves or turns."));
                 }
                 Tool::RotateNorth { .. } => self.rotate_north_options(ui),
