@@ -9,6 +9,7 @@
 //! stored: [`Family::flexed`] works it out from the values each time the family is built, so a type's geometry depends on
 //! its values alone, never on the type flexed before it.
 
+use super::profile::PROFILE_SKETCH;
 use super::sketch::{FormCurve, FormLine};
 use super::*;
 use crate::ids::{Guid, Id};
@@ -178,6 +179,8 @@ impl std::fmt::Display for DimRef {
             DimRef::Plane(g) => write!(f, "plane {g}"),
             DimRef::Form(g, Extent::Start) => write!(f, "form {g}'s start"),
             DimRef::Form(g, Extent::End) => write!(f, "form {g}'s end"),
+            DimRef::Sketch(g, l) if *g == PROFILE_SKETCH => write!(f, "the profile's line {l}"),
+            DimRef::Point(g, l, s) if *g == PROFILE_SKETCH => write!(f, "the profile's line {l}'s {}", s.said()),
             DimRef::Sketch(g, l) => write!(f, "form {g}'s line {l}"),
             DimRef::Point(g, l, s) => write!(f, "form {g}'s line {l}'s {}", s.said()),
             DimRef::Line(g, face) => write!(f, "line {g}'s {} face", face_said(*face)),
@@ -215,17 +218,28 @@ struct RawDimRef {
     /// A model line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     model_line: Option<Guid>,
+    /// A line of a profile family's outline (`{"profile": guid}`, a point of it with `point`): its form is the outline's
+    /// ([`super::profile::PROFILE_SKETCH`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    profile: Option<Guid>,
 }
 
 impl TryFrom<RawDimRef> for DimRef {
     type Error = String;
     fn try_from(r: RawDimRef) -> Result<DimRef, String> {
         if let Some(g) = r.model_line {
-            return match (r.plane, r.form, r.end, r.line, r.point, r.face) {
-                (None, None, None, None, None, None) => Ok(DimRef::ModelLine(g)),
-                (None, None, None, None, Some(Spot::Centre), None) => Err("a model line has a start and an end, no centre".into()),
-                (None, None, None, None, Some(s), None) => Ok(DimRef::ModelLinePoint(g, s)),
+            return match (r.plane, r.form, r.end, r.line, r.point, r.face, r.profile) {
+                (None, None, None, None, None, None, None) => Ok(DimRef::ModelLine(g)),
+                (None, None, None, None, Some(Spot::Centre), None, None) => Err("a model line has a start and an end, no centre".into()),
+                (None, None, None, None, Some(s), None, None) => Ok(DimRef::ModelLinePoint(g, s)),
                 _ => Err("a model line as a dimension's reference is {\"model_line\": guid} or {\"model_line\": guid, \"point\": \"start\" | \"end\"}".into()),
+            };
+        }
+        if let Some(l) = r.profile {
+            return match (r.plane, r.form, r.end, r.line, r.point, r.face) {
+                (None, None, None, None, None, None) => Ok(DimRef::Sketch(PROFILE_SKETCH, l)),
+                (None, None, None, None, Some(s), None) => Ok(DimRef::Point(PROFILE_SKETCH, l, s)),
+                _ => Err("a profile's line is {\"profile\": guid}, a point of it {\"profile\": guid, \"point\": \"start\" | \"end\" | \"centre\"}".into()),
             };
         }
         match (r.plane, r.form, r.end, r.line, r.point, r.face) {
@@ -239,7 +253,8 @@ impl TryFrom<RawDimRef> for DimRef {
                 "a dimension's reference is {\"plane\": guid}, {\"form\": guid, \"end\": \"start\" | \"end\"}, {\"form\": guid, \"line\": \
                       guid}, {\"form\": guid, \"line\": guid, \"point\": \"start\" | \"end\" | \"centre\"}, {\"line\": guid, \"face\": \
                       \"horizontal\" | \"vertical\" | \"start\" | \"end\"}, {\"line\": guid, \"point\": \"start\" | \"end\"}, \
-                      {\"model_line\": guid} or {\"model_line\": guid, \"point\": \"start\" | \"end\"}"
+                      {\"model_line\": guid}, {\"model_line\": guid, \"point\": \"start\" | \"end\"} or, in a profile family, \
+                      {\"profile\": guid} with or without a \"point\""
                     .into(),
             ),
         }
@@ -252,6 +267,8 @@ impl From<DimRef> for RawDimRef {
         match r {
             DimRef::Plane(g) => RawDimRef { plane: Some(g), ..none },
             DimRef::Form(g, e) => RawDimRef { form: Some(g), end: Some(e), ..none },
+            DimRef::Sketch(g, l) if g == PROFILE_SKETCH => RawDimRef { profile: Some(l), ..none },
+            DimRef::Point(g, l, s) if g == PROFILE_SKETCH => RawDimRef { profile: Some(l), point: Some(s), ..none },
             DimRef::Sketch(g, l) => RawDimRef { form: Some(g), line: Some(l), ..none },
             DimRef::Point(g, l, s) => RawDimRef { form: Some(g), line: Some(l), point: Some(s), ..none },
             DimRef::Line(l, face) => RawDimRef { line: Some(l), face: Some(face), ..none },
@@ -308,6 +325,9 @@ pub struct FamilyDimension {
     pub id: Id,
     #[serde(default, skip_serializing_if = "Guid::is_nil")]
     pub guid: Guid,
+    /// Pin keeps this part in place. Copies start unpinned.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pinned: bool,
     #[serde(default)]
     pub view: DimView,
     pub refs: Vec<DimRef>,
@@ -326,6 +346,11 @@ pub struct FamilyDimension {
 }
 
 impl FamilyDimension {
+    /// Whether forgetting `gone` leaves too few references to keep the dimension.
+    pub fn would_be_dropped_without(&self, gone: &[Guid]) -> bool {
+        self.refs.iter().filter(|r| !gone.iter().any(|g| r.names(*g))).count() < self.kind.least()
+    }
+
     /// How many segments it has: one less than its references (an angular one's, an angle each), one for a radius or a
     /// diameter.
     pub fn segments(&self) -> usize {
@@ -401,6 +426,21 @@ impl Unsat {
         message.push_str(rest);
         Unsat { message, dims: self.dims.iter().map(|k| to(*k)).collect(), over: self.over }
     }
+}
+
+impl Unsat {
+    /// The same refusal said of a profile family: its twin's one form is its outline ([`profile_said`]).
+    fn profile_said(self) -> Unsat {
+        Unsat { message: profile_said(&self.message), ..self }
+    }
+}
+
+/// What a solve of a [`Family::profile_twin`] says, said of the profile family: its form 1 is its outline.
+fn profile_said(message: &str) -> String {
+    message
+        .replace(&format!("form {PROFILE_SKETCH}'s"), "the profile's")
+        .replace("form 1's", "the profile's")
+        .replace("form 1", "its profile")
 }
 
 impl From<String> for Unsat {
@@ -877,6 +917,9 @@ fn sketched(f: &Family, g: Guid) -> Result<(usize, &Form, PlaneRef, Frame), Stri
     let form = &f.forms[i];
     if !form.mesh.is_empty() {
         return Err(format!("form {}: a mesh from a file has no sketch to measure", i + 1));
+    }
+    if !form.code.is_empty() {
+        return Err(format!("form {}: its code makes it, and it has no sketch to measure", i + 1));
     }
     Ok((i, form, form.host, f.frame(&form.host)?))
 }
@@ -1590,7 +1633,7 @@ fn ray_signs(lines: &[(P2, P2)], at: P2) -> Result<AngleSigns, String> {
 fn end_form(f: &Family, g: Guid) -> Result<(usize, &Form), String> {
     let i = f.forms.iter().position(|x| x.guid == g).ok_or_else(|| format!("form {g} isn't one of its forms"))?;
     let form = &f.forms[i];
-    if !form.mesh.is_empty() || form.axis().is_some() || form.kind().swept() {
+    if !form.sketched() || form.axis().is_some() || form.kind().swept() {
         return Err(format!("form {}: only an extrusion's or a blend's start and end are measured", i + 1));
     }
     Ok((i, form))
@@ -1626,6 +1669,14 @@ impl Family {
     /// and no label worked out from a reporting parameter another dimension measures, which would be measured from itself.
     /// Where a sketch line faces is a type's ([`Family::check_dimensions_for`]).
     pub(super) fn check_dimensions(&self) -> Result<(), String> {
+        if let Some(twin) = self.profile_twin() {
+            return twin.check_dimensions_here().map_err(|e| profile_said(&e));
+        }
+        self.check_dimensions_here()
+    }
+
+    /// [`Family::check_dimensions`] of the family as it is, its forms its own.
+    fn check_dimensions_here(&self) -> Result<(), String> {
         if self.dimensions.len() > MAX_DIMENSIONS {
             return Err(format!("it has more than {MAX_DIMENSIONS} dimensions"));
         }
@@ -1833,6 +1884,13 @@ impl Family {
     /// faces the way the dimension's other references do and is seen edge on in its view; a radial or diameter one's circle
     /// is seen flat in its view.
     pub(super) fn check_dimensions_for(&self, values: &BTreeMap<String, Val>) -> Result<(), String> {
+        if let Some(twin) = self.profile_twin() {
+            return twin.check_dimensions_for_here(values).map_err(|e| profile_said(&e));
+        }
+        self.check_dimensions_for_here(values)
+    }
+
+    fn check_dimensions_for_here(&self, values: &BTreeMap<String, Val>) -> Result<(), String> {
         let sketchy = |d: &&FamilyDimension| {
             d.refs.iter().any(|r| {
                 matches!(
@@ -1902,7 +1960,11 @@ impl Family {
 
     /// Its dimensions solved for `values`: where the planes, extrusion ends and sketch points they hold go, the least change
     /// from where they are drawn that holds them all.
+    /// A profile family's are its [`Family::profile_twin`]'s: what they set of its outline is form 0's.
     pub fn solve(&self, values: &BTreeMap<String, Val>) -> Result<Solution, Unsat> {
+        if let Some(twin) = self.profile_twin() {
+            return twin.solve_with(values, &[], &[], &mut Meter::default()).map_err(|e| e.profile_said());
+        }
         self.solve_with(values, &[], &[], &mut Meter::default())
     }
 
@@ -1972,7 +2034,7 @@ impl Family {
                             add(Unknown::Vertex(*i, v, 0));
                             add(Unknown::Vertex(*i, v, 1));
                         }
-                        if self.forms.get(*i).is_some_and(|f| f.mesh.is_empty() && f.axis().is_none() && !f.kind().swept()) {
+                        if self.forms.get(*i).is_some_and(|f| f.sketched() && f.axis().is_none() && !f.kind().swept()) {
                             add(Unknown::End(*i, Extent::Start));
                             add(Unknown::End(*i, Extent::End));
                         }
@@ -2451,6 +2513,11 @@ impl Family {
         if !self.constrained() {
             return Ok(Cow::Borrowed(self));
         }
+        // A profile family's outline is solved as its twin's sketch, and comes back its outline.
+        if let Some(twin) = self.profile_twin() {
+            let s = twin.solve_with(values, &[], &[], meter).map_err(|e| e.profile_said())?;
+            return Ok(Cow::Owned(Family::from_profile_twin(twin.moved(&s))));
+        }
         let s = self.solve_with(values, &[], &[], meter)?;
         Ok(Cow::Owned(self.moved(&s)))
     }
@@ -2719,13 +2786,34 @@ impl Family {
                 }
             }
             out.extend(self.edits(&s, values));
+            self.check_pinned_solve(values, &s, &out)?;
             return Ok(out);
         }
         match self.solve_with(values, &pin, &[], &mut meter) {
-            Ok(s) => Ok(self.edits(&s, values)),
+            Ok(s) => {
+                let edits = self.edits(&s, values);
+                self.check_pinned_solve(values, &s, &edits)?;
+                Ok(edits)
+            }
             Err(e) if e.over => Err(Unsat { message: format!("{NOT_SATISFIED}: {}", e.message), ..e }),
             Err(e) => Err(e),
         }
+    }
+
+    /// What a drag or Align solve would move from where this flexed family puts it.
+    fn check_pinned_solve(&self, values: &BTreeMap<String, Val>, s: &Solution, edits: &[Edit]) -> Result<(), Unsat> {
+        let mut read = HashMap::new();
+        let pinned = self.pinned_follower(edits, &Moving::default()).or_else(|| {
+            s.ends.iter().find_map(|&(i, end, to)| {
+                let form = self.forms.get(i).filter(|form| form.pinned)?;
+                let was = number(end_expr(form, end), values, &mut read).ok()?;
+                ((was - to).abs() > 1e-9).then_some(Named::Form(i))
+            })
+        });
+        if let Some(part) = pinned {
+            return Err(format!("{} is pinned. Unpin it before moving or deleting it.", self.said(part)).into());
+        }
+        Ok(())
     }
 
     /// The edits that make the draft what solution `s` of this family (flexed for the type) says: every plane it solved, and
@@ -2804,7 +2892,8 @@ impl Family {
     /// What its dimensions measure to that isn't there: each dimension (by place) with a reference it has no plane, form,
     /// sketch line or reference line for.
     pub fn dangling_dimensions(&self) -> Vec<usize> {
-        let line = |g: Guid, l: Guid| self.forms.iter().any(|f| f.guid == g && f.plane_lines().any(|x| x.guid == l));
+        let profile = |g: Guid, l: Guid| g == PROFILE_SKETCH && self.is_profile() && self.profile.iter().any(|x| x.guid == l);
+        let line = |g: Guid, l: Guid| profile(g, l) || self.forms.iter().any(|f| f.guid == g && f.plane_lines().any(|x| x.guid == l));
         self.dimensions
             .iter()
             .enumerate()
@@ -2856,6 +2945,19 @@ impl Family {
             .sum()
     }
 
+    /// The lines of a profile family's outline `before` had that it no longer has, taken from its dimensions, as
+    /// [`Family::forget_lines_gone`] takes a form's. How many dimensions went.
+    pub fn forget_profile_lines_gone(&mut self, before: &[FormLine]) -> usize {
+        let now: BTreeSet<Guid> = self.profile.iter().map(|l| l.guid).collect();
+        let gone: Vec<Guid> = before.iter().map(|l| l.guid).filter(|g| !g.is_nil() && !now.contains(g)).collect();
+        gone.into_iter()
+            .map(|g| {
+                self.forget_pivots(g);
+                self.forget_reference(g)
+            })
+            .sum()
+    }
+
     /// Each dimension's reference given as an id (as a command may) given as the GUID of the plane, form, sketch line or
     /// reference line of that id; a part given another GUID (`moved`: from, to) followed.
     pub(crate) fn resolve_dimension_refs(&mut self, moved: &[(Guid, Guid)]) {
@@ -2864,8 +2966,12 @@ impl Family {
         let form_ids = ids(&mut self.forms.iter().map(|f| (f.id, f.guid)));
         let line_ids = ids(&mut self.lines.iter().map(|l| (l.id, l.guid)));
         let model_line_ids = ids(&mut self.model_lines.iter().map(|l| (l.id, l.guid)));
-        let sketch_ids: Vec<(Guid, Vec<(Id, Guid)>)> =
+        let mut sketch_ids: Vec<(Guid, Vec<(Id, Guid)>)> =
             self.forms.iter().map(|f| (f.guid, f.plane_lines().map(|l| (l.id, l.guid)).collect())).collect();
+        // A profile family's outline, by its lines' ids too.
+        if self.is_profile() {
+            sketch_ids.push((PROFILE_SKETCH, self.profile.iter().map(|l| (l.id, l.guid)).collect()));
+        }
         let pick = |among: &[(Id, Guid)], g: &mut Guid| {
             if let Some(id) = g.pending()
                 && let Some((_, found)) = among.iter().find(|(i, found)| *i == id && !crate::ids::unset(i) && !found.is_nil())
@@ -3211,7 +3317,7 @@ pub fn end_faces(flexed: &Family, values: &BTreeMap<String, Val>, st: &views::St
     let mut out = Vec::new();
     let mut read = HashMap::new();
     for (i, form) in flexed.forms.iter().enumerate() {
-        if !form.mesh.is_empty() || form.axis().is_some() || form.kind().swept() || form.guid.is_nil() {
+        if !form.sketched() || form.axis().is_some() || form.kind().swept() || form.guid.is_nil() {
             continue;
         }
         let Ok(frame) = flexed.frame(&form.host) else { continue };
@@ -3251,7 +3357,7 @@ pub fn sketch_faces(flexed: &Family, values: &BTreeMap<String, Val>, st: &views:
     let mut out = Vec::new();
     let mut read = HashMap::new();
     for form in &flexed.forms {
-        if !form.mesh.is_empty() || form.guid.is_nil() {
+        if !form.sketched() || form.guid.is_nil() {
             continue;
         }
         let Ok(host) = flexed.frame(&form.host) else { continue };
@@ -3334,7 +3440,7 @@ pub fn sketch_circles(flexed: &Family, values: &BTreeMap<String, Val>, st: &view
     let mut out = Vec::new();
     let mut read = HashMap::new();
     for form in &flexed.forms {
-        if !form.mesh.is_empty() || form.guid.is_nil() {
+        if !form.sketched() || form.guid.is_nil() {
             continue;
         }
         let Ok(host) = flexed.frame(&form.host) else { continue };
@@ -3500,8 +3606,12 @@ pub fn align_ref_3d_flexed(
 /// do it. A plane is dragged ([`Family::drag_plane`]); an extrusion end the constraints don't set takes the new value; a
 /// sketch's line or circle centre moves there and the lines joined to it follow, through the constraints (refused where they
 /// hold it); a reference line moves, and what is drawn on it with it. A reference that isn't parallel turns a plane or a line
-/// onto it (`turn.rs`).
+/// onto it (`turn.rs`). A profile family aligns as its twin ([`Family::profile_twin`]), and its edits are the twin's: its
+/// outline is the twin's one form.
 pub fn align(f: &Family, values: &BTreeMap<String, Val>, reference: &DimRef, target: &DimRef) -> Result<Vec<Edit>, Unsat> {
+    if let Some(twin) = f.profile_twin() {
+        return align(&twin, values, reference, target).map_err(Unsat::profile_said);
+    }
     let flexed = f.flexed(values)?;
     let (a, b) = (direction(&flexed, reference, values).map_err(Unsat::from)?, direction(&flexed, target, values).map_err(Unsat::from)?);
     let m = match (a, b) {
@@ -3540,7 +3650,11 @@ pub fn align(f: &Family, values: &BTreeMap<String, Val>, reference: &DimRef, tar
         }
         DimRef::Sketch(..) | DimRef::Point(..) => {
             match flexed.solve_with(values, &[Pin::Ref(*target, m, at)], &[], &mut Meter::default()) {
-                Ok(s) => Ok(flexed.edits(&s, values)),
+                Ok(s) => {
+                    let edits = flexed.edits(&s, values);
+                    flexed.check_pinned_solve(values, &s, &edits)?;
+                    Ok(edits)
+                }
                 Err(e) if e.over => Err(Unsat { message: format!("{NOT_SATISFIED}: {}", e.message), ..e }),
                 Err(e) => Err(e),
             }

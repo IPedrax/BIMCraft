@@ -113,7 +113,7 @@ impl FamilyEditor {
     pub(crate) fn stage_3d(&mut self, base: &Model) {
         let placed_only = self.document.preview_visibility;
         let void = self.selected_form().filter(|i| self.forms.get(*i).is_some_and(|f| f.void));
-        let result = self.family().and_then(|f| {
+        let result = self.family().map(super::placeable).and_then(|f| {
             let key = {
                 let mut h = DefaultHasher::new();
                 (
@@ -240,6 +240,10 @@ impl FamilyEditor {
             perspective: None,
             camera: None,
             parallel_frame: None,
+            oblique: None,
+            oblique_angle: None,
+            oblique_scale: None,
+            axonometric: None,
             display: self.views.kept.display,
             work_plane: None,
             background: Default::default(),

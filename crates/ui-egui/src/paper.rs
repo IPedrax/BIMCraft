@@ -22,6 +22,14 @@ use crate::lang::tf;
 use crate::style::pal;
 use crate::{BimApp, SCHEDULES, Sheet, Status, Tool};
 
+/// A viewport's title being dragged by hand: the viewport, its offset when picked up, and the paper point picked up at.
+#[derive(Clone, Copy)]
+struct TitleDrag {
+    viewport: Id,
+    start_offset: P2,
+    from: P2,
+}
+
 /// The sheet on screen, between frames: its drawing and the pictures in it, and a view being
 /// dragged (from which paper point).
 #[derive(Default)]
@@ -29,6 +37,7 @@ pub struct Papers {
     drawn: Option<(Arc<Model>, Id, Arc<Drawing>)>,
     pictures: Vec<TextureHandle>,
     drag: Option<P2>,
+    title_drag: Option<TitleDrag>,
     /// The rebar detail on screen between frames: drawn once a change, as a sheet is.
     pub(crate) detail: Option<(Arc<Model>, Id, Arc<Drawing>)>,
 }
@@ -63,6 +72,9 @@ impl BimApp {
         // Where the pointer is on the paper, for the others in a Co-Work session.
         self.cowork_seen.pointer = local.map(|q| (id, view.mm(q)));
         let writing = self.writing();
+        if self.tool != Tool::Modify {
+            self.paper.title_drag = None;
+        }
         let papers = &mut self.paper;
         if !matches!(&papers.drawn, Some((m, s, _)) if Arc::ptr_eq(m, &model) && *s == id) {
             let d = sheet::draw(&model, id).unwrap_or_else(|| Drawing::new(view));
@@ -93,19 +105,46 @@ impl BimApp {
         let pick = |q: Pos2| d.pick(drawn(q), PICK / at.k);
         let modify = self.tool == Tool::Modify;
         let hovered = local.map(|(x, y)| rect.min + vec2(x, y)).filter(|_| modify && papers.drag.is_none()).and_then(pick);
-        // A view dragged moves by the paper between where it was pressed and where it's let go.
+        // The viewport whose title is under `q` on the paper, the last drawn on top, within 1 mm of the title's box.
+        let title_at = |q: Pos2| -> Option<Id> {
+            let paper = view.mm((q.x - rect.min.x, q.y - rect.min.y));
+            for &vid in model.on_sheet(id).iter().rev() {
+                let Some([lo, hi]) = sheet::title_bounds(&model, vid) else { continue };
+                if paper.0 >= lo.0 - 1.0 && paper.0 <= hi.0 + 1.0 && paper.1 >= lo.1 - 1.0 && paper.1 <= hi.1 + 1.0 {
+                    return Some(vid);
+                }
+            }
+            None
+        };
+        // A title dragged moves its viewport's title offset, not the viewport; a view dragged moves the view.
         if response.drag_started_by(PointerButton::Primary)
             && modify
             && let Some(o) = ui.input(|i| i.pointer.press_origin())
-            && let Some(vp) = pick(o).filter(|v| {
-                matches!(model.elements.get(v), Some(Element::Viewport(_) | Element::Text(_) | Element::Annotation(_) | Element::Table(_)))
-            })
         {
-            papers.drag = Some(view.mm((o.x - rect.min.x, o.y - rect.min.y)));
-            self.grab(vp);
+            if let Some(vid) = title_at(o)
+                && let Some(Element::Viewport(v)) = model.elements.get(vid)
+            {
+                papers.drag = None;
+                papers.title_drag =
+                    Some(TitleDrag { viewport: vid, start_offset: v.title_offset, from: view.mm((o.x - rect.min.x, o.y - rect.min.y)) });
+                self.grab(vid);
+            } else if let Some(vp) = pick(o).filter(|v| {
+                matches!(model.elements.get(v), Some(Element::Viewport(_) | Element::Text(_) | Element::Annotation(_) | Element::Table(_)))
+            }) {
+                papers.title_drag = None;
+                papers.drag = Some(view.mm((o.x - rect.min.x, o.y - rect.min.y)));
+                self.grab(vp);
+            }
         }
         let now = ui.input(|i| i.pointer.latest_pos()).map(|q| view.mm((q.x - rect.min.x, q.y - rect.min.y)));
         let papers = &mut self.paper;
+        if papers.title_drag.is_some() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            papers.title_drag = None;
+        }
+        let title_by = papers.title_drag.zip(now).map(|(td, to)| {
+            let d = to - td.from;
+            P2(d.0.round(), d.1.round())
+        });
         let by = papers.drag.zip(now).map(|(from, to)| {
             let d = to - from;
             P2(d.0.round(), d.1.round())
@@ -159,6 +198,30 @@ impl BimApp {
                     p.add(Shape::closed_line(pts, Stroke::new(1.0, pal().accent)));
                 }
             }
+        }
+        // Where a dragged title would go: its box, moved.
+        if let (Some(td), Some(by)) = (self.paper.title_drag, title_by)
+            && let Some([lo, hi]) = sheet::title_bounds(&model, td.viewport)
+        {
+            let corners =
+                [P2(lo.0 + by.0, lo.1 + by.1), P2(hi.0 + by.0, lo.1 + by.1), P2(hi.0 + by.0, hi.1 + by.1), P2(lo.0 + by.0, hi.1 + by.1)];
+            let pts: Vec<Pos2> = corners
+                .iter()
+                .map(|q| {
+                    let (x, y) = view.px(*q);
+                    rect.min + vec2(x, y)
+                })
+                .collect();
+            p.add(Shape::closed_line(pts, Stroke::new(1.0, pal().accent)));
+        }
+        if response.drag_stopped()
+            && let Some(td) = self.paper.title_drag.take()
+            && let Some(by) = title_by
+            && (by.0 != 0.0 || by.1 != 0.0)
+            && self.finish_drag()
+        {
+            let new_offset = [td.start_offset.0 + by.0, td.start_offset.1 + by.1];
+            self.run("modify", json!({"ids": [td.viewport], "title_offset": new_offset}));
         }
         if response.drag_stopped()
             && let Some(by) = std::mem::take(&mut self.paper.drag).and(by)

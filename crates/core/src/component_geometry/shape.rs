@@ -1,7 +1,7 @@
 //! Default component geometry, shared by a model's copies and retained within a byte budget.
 use super::{Component, Key, Model, Piece};
 use crate::bounds::Bounds;
-use crate::family::Family;
+use crate::family::{Family, Fineness};
 use crate::shared::{Identity, Shared};
 use rayon::prelude::*;
 use std::collections::{BTreeMap, HashMap};
@@ -11,19 +11,24 @@ pub(super) struct Built {
     pub(super) pieces: Vec<Piece>,
     pub(super) bounds: Bounds,
     pub(super) heights: (f64, f64),
+    pub(super) fineness: Fineness,
+    pub(super) needs: crate::family::fineness::Needs,
     bytes: usize,
 }
 
 impl Built {
     fn new(model: &Model, component: &Component) -> Self {
-        Self::from_pieces(model.component_family_pieces(component))
+        #[cfg(test)]
+        super::DEFAULT_BUILDS.with(|n| n.set(n.get() + 1));
+        let (pieces, needs) = crate::family::fineness::recording(|| Fineness::DEFAULT.scoped(|| model.component_family_pieces(component)));
+        Self::from_pieces(pieces, Fineness::DEFAULT, needs)
     }
 
-    pub(super) fn cut(model: &Model, component: &Component, own: &Self) -> Option<Self> {
-        crate::project_geometry::cut_pieces(model, component, &own.pieces).map(Self::from_pieces)
+    pub(super) fn cut(model: &Model, component: &Component, own: &Self) -> Result<Option<Self>, String> {
+        Ok(crate::project_geometry::cut_pieces(model, component, &own.pieces)?.map(|pieces| Self::from_pieces(pieces, own.fineness, None)))
     }
 
-    fn from_pieces(pieces: Vec<Piece>) -> Self {
+    pub(super) fn from_pieces(pieces: Vec<Piece>, fineness: Fineness, needs: crate::family::fineness::Needs) -> Self {
         let bounds = if pieces.is_empty() {
             Bounds::Empty
         } else {
@@ -36,7 +41,7 @@ impl Built {
         };
         let heights = pieces.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.bottom), hi.max(p.top)));
         let bytes = piece_bytes(&pieces);
-        Self { pieces, bounds, heights, bytes }
+        Self { pieces, bounds, heights, fineness, needs, bytes }
     }
 }
 
@@ -90,7 +95,7 @@ struct Kept {
 const BUDGET: usize = 384 << 20;
 const GENERATIONS: usize = 4;
 
-fn charge(key: &Key, built: &Built) -> usize {
+pub(super) fn charge(key: &Key, built: &Built) -> usize {
     built.bytes + size_of::<Key>() + key.0.capacity() + key.1.capacity() + key.3.capacity()
 }
 
@@ -99,7 +104,7 @@ impl Kept {
         if let Some(i) = self.generations.iter().position(|f| f.is_of(families)) {
             return i;
         }
-        let i = self.generations.iter().position(|f| !f.is_alive()).unwrap_or(self.generations.len());
+        let i = self.generations.iter().position(|f| !f.alive()).unwrap_or(self.generations.len());
         if i < self.generations.len() {
             self.evict_generation(i);
             self.generations[i] = families.identity();

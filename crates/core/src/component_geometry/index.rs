@@ -63,6 +63,10 @@ fn may_draw_symbols(f: &Family) -> bool {
     !f.symbols.is_empty() || (!f.nested_instances.is_empty() && f.nested.iter().any(|n| may_draw_symbols(&n.family)))
 }
 
+fn has_plan_marks(f: &Family) -> bool {
+    crate::plants::generic::draws(f) || may_draw_symbols(f)
+}
+
 fn local_forms(m: &Model, c: &Component) -> Bounds {
     if m.families.get(&c.family).is_some_and(|f| f.forms.is_empty() && f.nested_instances.is_empty() && f.adaptive.is_none()) {
         Bounds::Empty
@@ -128,10 +132,13 @@ struct Placed {
     hosted: bool,
 }
 
+type PlantGrowth = ((f64, f64), Option<f64>, Option<String>);
+
 struct Index {
     state: (u64, u64),
     revisions: RevisionSnapshot,
     types: Identity<Types>,
+    plant_growth: BTreeMap<(String, String), PlantGrowth>,
     placed: BTreeMap<Id, Placed>,
     locals: BTreeMap<Arc<Key>, ((Bounds, Bounds), usize)>,
     grid: HashMap<(i64, i64), HashSet<Id>>,
@@ -164,10 +171,19 @@ fn unrefer(table: &mut BTreeMap<Guid, BTreeSet<Id>>, key: &Guid, id: Id) {
 
 impl Index {
     fn new(m: &Model) -> Self {
+        let mut plant_growth = BTreeMap::new();
+        for (family, f) in m.families.iter().filter(|(_, f)| crate::plants::generic::grows(f)) {
+            for (ty, plant) in &f.plants {
+                if plant.plant.is_some() {
+                    plant_growth.insert((family.clone(), ty.clone()), crate::plants::generic::mature(m, f, ty));
+                }
+            }
+        }
         let mut index = Self {
             state: m.elements.state(),
             revisions: m.elements.revision_snapshot(),
             types: m.types.identity(),
+            plant_growth,
             placed: Default::default(),
             locals: Default::default(),
             grid: Default::default(),
@@ -213,7 +229,7 @@ impl Index {
                 self.large.insert(id);
             }
         }
-        let symbols = m.families.get(&c.family).is_some_and(may_draw_symbols).then_some(c.level);
+        let symbols = m.families.get(&c.family).is_some_and(has_plan_marks).then_some(c.level);
         if let Some(level) = symbols {
             self.symbols.entry(level).or_default().insert(id);
         }
@@ -294,11 +310,26 @@ impl Index {
     }
 
     fn update(&mut self, m: &Model) {
-        if self.state == m.elements.state() && self.types.is_of(&m.types) {
+        // A plant database edit can resize plants without changing their elements or families.
+        let mut resized = BTreeSet::new();
+        for ((family, ty), was) in &mut self.plant_growth {
+            let now = crate::plants::generic::mature(m, &m.families[family], ty);
+            if now != *was {
+                *was = now;
+                resized.insert((family.as_str(), ty.as_str()));
+            }
+        }
+        if self.state == m.elements.state() && self.types.is_of(&m.types) && resized.is_empty() {
             return;
         }
         let revisions = m.elements.revision_snapshot();
         let mut changed = revisions.changed_since(&self.revisions);
+        if !resized.is_empty() {
+            changed.extend(self.placed.iter().filter_map(|(&id, p)| {
+                let key = &p.key;
+                resized.contains(&(key.0.as_str(), key.1.as_str())).then_some(id)
+            }));
+        }
         let mut owners = BTreeSet::<Id>::new();
         for &id in &changed {
             let previous = self.known.get(&id).into_iter().flat_map(|refs| refs.keys().copied());
@@ -373,7 +404,7 @@ fn slot(m: &Model) -> Slot {
     if let Some((_, index)) = generations.iter().find(|(id, _)| id.is_of(&m.families)) {
         return Arc::clone(index);
     }
-    generations.retain(|(identity, _)| identity.is_alive());
+    generations.retain(|(identity, _)| identity.alive());
     if generations.len() == 4 {
         generations.remove(0);
     }
@@ -404,7 +435,7 @@ pub(crate) fn scan(m: &Model, query: Query) -> Candidates {
             let placement = m.component_placement(c);
             let bounds = placed(&placement, c.mirrored, local_forms(m, c));
             let forms = query.reaches(bounds, shown_over_cut(m, c));
-            let marked = query.level == Some(c.level) && m.families.get(&c.family).is_some_and(may_draw_symbols);
+            let marked = query.level == Some(c.level) && m.families.get(&c.family).is_some_and(has_plan_marks);
             let model_lines = query.reaches_model_lines(model_line_bounds(m, c));
             (forms || model_lines || marked)
                 .then(|| (id, Candidate { key: Arc::new(m.shape_key(c)), forms, model_lines, placement, bounds }))

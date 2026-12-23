@@ -1,7 +1,8 @@
 //! What Cut Geometry and Uncut Geometry pick in a plan (T23), whether or not the component draws anything there: a family that
 //! is only a void shows no forms and no symbols, so the tool picks through the voids' own outlines. For Cut, every component with
 //! voids that cut a host ([`Model::placed_host_voids`]); for Uncut, the components a target's `void_cuts` names, each even while its
-//! tie sleeps (its family's flag off), and one whose voids are gone by its placement point alone.
+//! tie sleeps (its family's flag off), and one whose voids are gone by its placement point alone. With a toposolid, what digs
+//! into it, or the toposolid that cuts a wall, a floor, a ceiling or a roof, by its outline.
 
 mod occupied;
 pub(crate) use occupied::occupied;
@@ -21,9 +22,14 @@ pub struct Candidate {
     pub anchor: P2,
 }
 
-/// What the second pick on `target` can take: with `uncut`, the components that cut it by Cut Geometry; else every
-/// component with voids that cut a host and doesn't cut it yet. Whether Cut takes one is the command's to say.
+/// What the second pick on `target` can take: with `uncut`, what cuts it by Cut Geometry; else every component with voids
+/// that cut a host and doesn't cut it yet, and the toposolids that could cut it (a wall's, a floor's, a ceiling's or a roof's
+/// part in the ground). On a toposolid, what digs into it ([`ground_cutters`]). Whether Cut takes one is the command's to
+/// say.
 pub fn cutters(m: &Model, target: Id, uncut: bool) -> Vec<Candidate> {
+    if matches!(m.elements.get(target), Some(Element::Toposolid(_))) {
+        return ground_cutters(m, target, uncut);
+    }
     let Some(cuts) = m.elements.get(target).and_then(Element::void_cuts) else { return Vec::new() };
     let ids: Vec<Id> = if uncut {
         cuts.iter().filter_map(|g| m.elements.id(*g)).collect()
@@ -34,7 +40,8 @@ pub fn cutters(m: &Model, target: Id, uncut: bool) -> Vec<Candidate> {
             .map(|(id, _)| *id)
             .collect()
     };
-    ids.into_iter()
+    let mut out: Vec<Candidate> = ids
+        .into_iter()
         .filter_map(|id| {
             let Some(Element::Component(c)) = m.elements.get(id) else { return None };
             let voids = m.placed_host_voids(c);
@@ -42,6 +49,40 @@ pub fn cutters(m: &Model, target: Id, uncut: bool) -> Vec<Candidate> {
                 return None;
             }
             Some(Candidate { id, edges: voids.iter().flat_map(|v| outline(v)).collect(), anchor: c.at })
+        })
+        .collect();
+    // The ground that cuts a wall, a floor, a ceiling or a roof: picked by its outline.
+    if let Some(joins) = m.elements.get(target).filter(|e| e.joinable()).map(Element::joined_by) {
+        for (id, e) in m.elements.iter() {
+            let Element::Toposolid(t) = e else { continue };
+            if t.host.is_some() || joins.contains(&m.guid(*id)) != uncut {
+                continue;
+            }
+            out.push(Candidate {
+                id: *id,
+                edges: geom::ring_edges(&t.boundary).map(|(a, b)| [a, b]).collect(),
+                anchor: geom::centroid(&t.boundary),
+            });
+        }
+    }
+    out
+}
+
+/// What the second pick on toposolid `ground` can take: with `uncut`, what excavates it; else what could and doesn't yet.
+/// Each picked by the outline of the solid it cuts with.
+fn ground_cutters(m: &Model, ground: Id, uncut: bool) -> Vec<Candidate> {
+    let Some(Element::Toposolid(t)) = m.elements.get(ground) else { return Vec::new() };
+    let host = m.guid(ground);
+    m.elements
+        .iter()
+        .filter(|(id, _)| {
+            let cuts = t.excavated_by.contains(&m.guid(**id));
+            if uncut { cuts } else { !cuts && crate::site::excavate::refusal(m, ground, host, **id).is_none() }
+        })
+        .filter_map(|(id, _)| {
+            let rings: Vec<Vec<P2>> = crate::site::excavate::prisms(m, *id).into_iter().map(|(ring, _, _)| ring).collect();
+            let anchor = rings.first().map(|r| geom::centroid(r))?;
+            Some(Candidate { id: *id, edges: rings.iter().flat_map(|r| geom::ring_edges(r).map(|(a, b)| [a, b])).collect(), anchor })
         })
         .collect()
 }
@@ -89,9 +130,13 @@ fn outline(tris: &[[P3; 3]]) -> Vec<[P2; 2]> {
 
 /// Subtract the live project tools in the target's local axes, preserving the origin, materials,
 /// nested paths and the face tags of every surviving triangle. A shared family build is never edited.
-pub(crate) fn cut_pieces(m: &Model, c: &crate::model::Component, own: &[crate::family::Piece]) -> Option<Vec<crate::family::Piece>> {
+pub(crate) fn cut_pieces(
+    m: &Model,
+    c: &crate::model::Component,
+    own: &[crate::family::Piece],
+) -> Result<Option<Vec<crate::family::Piece>>, String> {
     if c.void_cuts.is_empty() || own.is_empty() {
-        return None;
+        return Ok(None);
     }
     let place = m.component_placement(c);
     let voids: Vec<Vec<[P3; 3]>> = m
@@ -100,7 +145,7 @@ pub(crate) fn cut_pieces(m: &Model, c: &crate::model::Component, own: &[crate::f
         .map(|v| v.into_iter().map(|t| t.map(|p| place.local(p))).collect())
         .collect();
     if voids.is_empty() {
-        return None;
+        return Ok(None);
     }
     let mut meter = crate::csg::Meter::default();
     let mut out = Vec::new();
@@ -126,7 +171,7 @@ pub(crate) fn cut_pieces(m: &Model, c: &crate::model::Component, own: &[crate::f
             }
             // The walls of a project hole inherit the target material, with no authored family face key.
             let hole = vec![u32::MAX; v.len()];
-            let (tris, tags) = crate::csg::subtract_tagged(&result.tris, &result.faces, v, &hole, &mut meter).ok()?;
+            let (tris, tags) = crate::csg::subtract_tagged(&result.tris, &result.faces, v, &hole, &mut meter)?;
             if tris == result.tris {
                 continue;
             }
@@ -142,5 +187,5 @@ pub(crate) fn cut_pieces(m: &Model, c: &crate::model::Component, own: &[crate::f
             out.push(result);
         }
     }
-    changed.then_some(out)
+    Ok(changed.then_some(out))
 }

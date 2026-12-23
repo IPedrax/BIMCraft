@@ -79,12 +79,13 @@ impl FormSketch {
     /// The Finish checks (`finish_check`): every line gets a GUID of its own, so a dimension can name it; then what is drawn must make
     /// loops (a Blend's base and top, a sweep's path as one chain and its profiles closed, a revolve's profile on one side of its axis).
     /// Refused, saying what to fix, the lines it is about in `lines.wrong` and the part they are in put on screen.
-    pub fn check(&mut self, units: Units) -> Result<(), String> {
+    /// `of_family` where it redraws a Sweep of a profile family, whose profile isn't drawn here: none needed.
+    pub fn check(&mut self, units: Units, of_family: bool) -> Result<(), String> {
         for l in self.lines.lines.iter_mut().chain(self.parts.iter_mut().flatten()).filter(|l| l.guid.is_nil()) {
             l.guid = Guid::new();
         }
         if !matches!(self.kind, FormKind::Extrusion | FormKind::Revolve) {
-            return self.check_parts(units);
+            return self.check_parts(units, of_family);
         }
         let boundary = self.boundary();
         if let Err(why) = fs::finish_check(&boundary, self.axis(), self.kind == FormKind::Revolve) {
@@ -104,10 +105,11 @@ impl FormSketch {
         Ok(())
     }
 
-    fn check_parts(&mut self, units: Units) -> Result<(), String> {
+    fn check_parts(&mut self, units: Units, of_family: bool) -> Result<(), String> {
         let kind = self.kind;
         let parts: &[Part] = match kind {
             FormKind::Blend => &[Part::Main, Part::Top],
+            FormKind::Sweep if of_family && self.part_lines(Part::Profile).is_empty() => &[Part::Main],
             FormKind::Sweep => &[Part::Main, Part::Profile],
             _ => &[Part::Main, Part::Profile, Part::End],
         };
@@ -179,6 +181,8 @@ impl FormSketch {
             let sweep = kind.swept().then(|| Swept {
                 profile: keep(&was.profile, 2),
                 end: if kind == FormKind::SweptBlend { keep(&was.end, 3) } else { Vec::new() },
+                // A profile family's sweep keeps it: its profile isn't drawn here.
+                family: if kind == FormKind::Sweep { was.family.clone() } else { None },
             });
             let (from, to) =
                 if kind == FormKind::Blend { (text_expr(&self.from), text_expr(&self.to)) } else { (Expr::Number(0.0), Expr::Number(0.0)) };
@@ -238,6 +242,9 @@ impl FamilyDoc {
         let f = family.forms.get(i).ok_or_else(|| t("the form is gone").to_string())?.clone();
         if !f.mesh.is_empty() {
             return Err(t("A mesh from a file has no sketch to edit.").to_string());
+        }
+        if !f.code.is_empty() {
+            return Err(tf("{} stands where its code puts it: change its code to change it.", &[t("Model by Code")]));
         }
         family.frame(&f.host)?;
         let values = self.sketch_values();
@@ -306,8 +313,12 @@ impl FamilyDoc {
     /// the document's history. The form is selected. Refused, saying what to fix (the lines it is about in red, the part they are in on
     /// screen), the draft is as it was and the sketch stays open.
     pub fn finish_sketch(&mut self, units: Units) -> Result<(), String> {
+        // A Sweep of a profile family (`sweep.family`) has no profile lines of its own: the family is its profile.
+        let of_family = self.sketch.form.as_ref().and_then(|s| s.index).is_some_and(|i| {
+            self.family().and_then(|f| f.forms.get(i)).is_some_and(|f| f.sweep.as_ref().is_some_and(|w| w.family.is_some()))
+        });
         match self.sketch.form.as_mut() {
-            Some(s) => s.check(units)?,
+            Some(s) => s.check(units, of_family)?,
             None => return Ok(()),
         }
         let (family, at) = self.sketch_family(None)?;

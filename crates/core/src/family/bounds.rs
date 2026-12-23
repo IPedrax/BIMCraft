@@ -53,8 +53,8 @@ impl Family {
                 }
                 continue;
             }
-            // A sweep's solid follows its path: no box of it without building it.
-            if form.kind().swept() || (form.revolves() && (!form.top.is_empty() || form.sweep.is_some())) {
+            // A sweep needs its path evaluated before its solid can be boxed. Code can generate arbitrary forms.
+            if form.kind().swept() || !form.code.is_empty() || (form.revolves() && (!form.top.is_empty() || form.sweep.is_some())) {
                 return None;
             }
             // A blend's box is its base's and its top's together, between its ends.

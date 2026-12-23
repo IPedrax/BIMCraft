@@ -320,6 +320,8 @@ impl FormSketch {
             (FormKind::SweptBlend, Part::Main, _) => msg!("Modify | Swept Blend > Sketch Path"),
             (FormKind::SweptBlend, Part::End, _) => msg!("Modify | Swept Blend > Edit Profile 2"),
             (FormKind::SweptBlend, _, _) => msg!("Modify | Swept Blend > Edit Profile 1"),
+            // Never sketched: written in the code window.
+            (FormKind::Code, ..) => msg!("Modify | Model by Code"),
         }
     }
 
@@ -789,6 +791,11 @@ impl FamilyEditor {
         if self.adaptive.is_some() {
             return;
         }
+        // Model by Code is written, not sketched: it needs no work plane.
+        if kind == FormKind::Code {
+            self.new_code(void);
+            return;
+        }
         let host = self.views.work_plane();
         if self.plane_set().frame(&host).is_err() {
             return;
@@ -803,6 +810,11 @@ impl FamilyEditor {
         let f = self.forms.get(i).ok_or_else(|| t("the form is gone").to_string())?.form()?;
         if !f.mesh.is_empty() {
             return Err(t("A mesh from a file has no sketch to edit.").to_string());
+        }
+        // Its code is what it is made of: Edit opens the code window.
+        if !f.code.is_empty() {
+            self.open_code(i);
+            return Ok(());
         }
         let values = self.values();
         // As the type previewed flexes it (F7b): where its locks and labels put its lines.
@@ -854,7 +866,7 @@ impl FamilyEditor {
         self.views.measuring = None;
         let (from, to) = match kind {
             FormKind::Revolve => ("0", "360"),
-            FormKind::Sweep | FormKind::SweptBlend => ("0", "0"),
+            FormKind::Sweep | FormKind::SweptBlend | FormKind::Code => ("0", "0"),
             FormKind::Blend => ("0", "1000"),
             FormKind::Extrusion => ("0", "250"),
         };
@@ -1069,10 +1081,20 @@ impl FamilyEditor {
     /// Finish Edit Mode for a Blend, a Sweep or a Swept Blend (F6): each part checked (a Blend's base and top, a sweep's path
     /// as one chain and its profiles closed), then the form made of them all.
     fn finish_f6(&mut self, units: bimcraft_core::units::Units) -> Result<(), String> {
+        // A Sweep of a profile family (`sweep.family`) has no profile lines of its own to check: the family is its profile.
+        let of_family = self.sketch.as_ref().is_some_and(|s| {
+            s.kind == FormKind::Sweep
+                && s.part_lines(Part::Profile).is_empty()
+                && s.index
+                    .and_then(|i| self.forms.get(i))
+                    .and_then(|f| f.form().ok())
+                    .is_some_and(|f| f.sweep.as_ref().is_some_and(|w| w.family.is_some()))
+        });
         let Some(s) = self.sketch.as_mut() else { return Ok(()) };
         let kind = s.kind;
         let parts: Vec<Part> = match kind {
             FormKind::Blend => vec![Part::Main, Part::Top],
+            FormKind::Sweep if of_family => vec![Part::Main],
             FormKind::Sweep => vec![Part::Main, Part::Profile],
             _ => vec![Part::Main, Part::Profile, Part::End],
         };
@@ -1178,6 +1200,8 @@ impl FamilyEditor {
             let sweep = kind.swept().then(|| Swept {
                 profile: keep(&was.profile, 2),
                 end: if kind == FormKind::SweptBlend { keep(&was.end, 3) } else { Vec::new() },
+                // A profile family's sweep keeps it: its profile isn't drawn here.
+                family: if kind == FormKind::Sweep { was.family.clone() } else { None },
             });
             let (from, to) =
                 if kind == FormKind::Blend { (text_expr(&s.from), text_expr(&s.to)) } else { (Expr::Number(0.0), Expr::Number(0.0)) };
@@ -1622,6 +1646,7 @@ impl FamilyEditor {
                         s.offer = Some(FamilyDimension {
                             id: 0,
                             guid: Guid::new(),
+                            pinned: false,
                             view: DimView::of(which),
                             refs: vec![reference, DimRef::Sketch(s.guid, l.guid)],
                             at: st.from_view(which, q),
@@ -2236,8 +2261,10 @@ impl BimApp {
                 FormKind::Sweep => (msg!("Edit Sweep"), msg!("Edit Sweep: sketch its path and its profile again")),
                 FormKind::SweptBlend => (msg!("Edit Swept Blend"), msg!("Edit Swept Blend: sketch its path and its profiles again")),
                 FormKind::Extrusion => (msg!("Edit Extrusion"), msg!("Edit Extrusion: sketch its profile again")),
+                FormKind::Code => (msg!("Edit Code"), msg!("Edit Code: open its code, change it and save it")),
             };
-            edit = ui.add_enabled_ui(!mesh, |ui| crate::big_button(ui, Icon::Line, label, false, tip)).inner.clicked();
+            let icon = if kind == FormKind::Code { Icon::ModelByCode } else { Icon::Line };
+            edit = ui.add_enabled_ui(!mesh, |ui| crate::big_button(ui, icon, label, false, tip)).inner.clicked();
         });
         if edit && let Err(e) = ed.edit_form_sketch(i) {
             self.status = Status { text: e, error: true, folders: Vec::new() };
@@ -2266,6 +2293,8 @@ impl BimApp {
             (FormKind::Blend, true) => t("Void Blend"),
             (FormKind::Sweep, true) => t("Void Sweep"),
             (FormKind::SweptBlend, true) => t("Void Swept Blend"),
+            (FormKind::Code, false) => t("Model by Code"),
+            (FormKind::Code, true) => t("Void Model by Code"),
         };
         ui.label(RichText::new(what).strong());
         ui.add_space(6.0);
