@@ -643,12 +643,13 @@ through the lookup, so a door costs the same on a large storey; tests hold it to
 the whole plan's.
 
 Material tags (`tag_parts.rs`, `tag_parts_tests.rs`; the window's in `tagtypes.rs`): `tag {material: true, at}` names the layer a plan or a section cuts at `at`
-(`Model::layer_at`: a ray through the host's own layered solids, so it is the layer drawn there), or `layer` by id or GUID; where nothing is cut, the face the view
+(`Model::layer_at`: a ray through the host's own layered solids, so it is the layer drawn there; a point off them means the nearest within a millimetre on paper, one farther off is
+refused), or `layer` by id or GUID; where the view cuts none of its layers, which for a wall is never in a plan, the face it
 sees: its paint, its outermost layer on that side, or what all of the element is made of (`Model::tagged_material`). `Tag.part` is the layer's GUID, and what it says is
 read each time, never kept. Its leader ends in the middle of the layer, however thick the layer grows (`Model::tag_end`), and its words stand off the nearer side of the
 element, tags of one wall in a column (`beside_material`). With another type on the host, the tag goes to the layer of the same material and function, else the only one
-of its material; else it keeps the GUID, says nothing, is flagged as any empty tag, and names it again when the layer is back (`tag_parts::keep`). Any reply lists the tags
-that say something else now (`now_names`). Its types are of the kind `material` (`tag_type {of: "material"}`), whose fields are the material's own and its parameters. It is
+of its material (of two alike, the one as far through the assembly), as it does when the tag is given another host; else it keeps the GUID, says nothing, is flagged as any empty tag, and names it again when the layer is back (`tag_parts::keep`). Any reply lists the tags
+that say something else now (`now_names`). A layer taken out and put back later is a new layer, which its old tag doesn't name. Its types are of the kind `material` (`tag_type {of: "material"}`), whose fields are the material's own and its parameters. It is
 never the element's own tag: Tag All and Tag as You Draw don't count it. A wall's sweeps and a roof's fascias are tagged the same way, `Tag.part` being the sweep's or
 the fascia's own GUID, and the leader ends on the piece shown there (`tag_parts::trim_at`, `trim_end`). The Material Tag tool lights the layer under the cursor.
 
