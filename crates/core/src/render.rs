@@ -6403,18 +6403,29 @@ pub(crate) fn plan_raw(
                 let from = d.prims.len();
                 // A tag of it in this plan says what somebody chose to say of it, so its own label would say it twice; one hidden
                 // here was hidden for fewer words. That it has no area is said here alone, whatever its tag says.
-                let tagged = || {
-                    m.lookup().referrers(&m.guid(id)).any(|tag| match m.elements.get(tag) {
-                        Some(e @ Element::Tag(_)) => m.annotation_in(e, key, up),
-                        _ => false,
-                    })
+                let lookup = m.lookup();
+                let tags: Vec<(Id, &Tag)> = if room_label {
+                    (lookup.referrers(&m.guid(id)))
+                        .filter_map(|tag| match m.elements.get(tag) {
+                            Some(e @ Element::Tag(t)) if m.annotation_in(e, key, up) => Some((tag, t)),
+                            _ => None,
+                        })
+                        .collect()
+                } else {
+                    Vec::new()
                 };
-                if room_label && !tagged() {
+                if room_label && tags.is_empty() {
                     d.text(&r.name, (x, y - 16.0), 13.0, INK);
                     d.text(&r.number, (x, y), 10.0, INK);
                     d.text(&area, (x, y + 14.0), 10.0, INK);
                 } else if room_label && region.is_none() {
-                    d.text(&area, (x, y + 14.0), 10.0, INK);
+                    // Where the label would say it, or under a tag whose words would lie on it.
+                    let half = font::width(&area, 10.0) / 2.0;
+                    let under = (tags.iter().filter(|(tag, _)| shown(*tag)))
+                        .map(|(_, t)| tag_box(&d, m, t, &rooms, r.point))
+                        .filter(|b| b[0] < half && b[2] > -half && b[1] < 20.0 && b[3] > 8.0)
+                        .fold(14.0, |y, b| b[3].max(y - 8.0) + 8.0);
+                    d.text(&area, (x, y + under), 10.0, INK);
                 }
                 d.grow(from, (x, y));
                 if let Some(bounds) = text_bounds(&d.prims[from..]) {
@@ -10588,6 +10599,17 @@ fn tag_at(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, anch
     }
     d.text_turned(&words.text, (x, y), 10.0, -(turn.to_radians() as f32), INK);
     d.grow(from, (x, y));
+}
+
+/// The box [left, top, right, bottom] about tag `t`'s words as drawing `d` shows them, from the point `at` it names, y down: in the
+/// pixels its annotation is drawn in before [`Drawing::grow`] scales it.
+fn tag_box(d: &Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, at: P2) -> [f32; 4] {
+    let (from, to) = (d.view.px(at), d.view.px(at + m.tag_place(t)));
+    let k = if d.k > 0.0 { d.k } else { 1.0 };
+    let (x, y) = ((to.0 - from.0) / k, (to.1 - from.1) / k);
+    let (s, c) = sin_cos_degrees(tag_turn(m, t, d.view.angle));
+    (tag_ring(m, t, &m.tag_words(t, rooms)).into_iter().map(|(a, b)| (x + a * c + b * s, y - a * s + b * c)))
+        .fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, (x, y)| [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)])
 }
 
 /// The outline of tag `t`'s words `words`, its shape's or a box about them, from their middle: pixels of a sheet's drawing, right and

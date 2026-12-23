@@ -1697,6 +1697,8 @@ pub fn field_text_with(m: &Model, id: impl crate::ids::Key, name: &str, rooms: &
 pub(crate) fn field_said_with(m: &Model, id: impl crate::ids::Key, name: &str, rooms: &Rooms) -> Option<String> {
     let id = m.elements.id(id)?;
     match field_value_with(m, id, name, rooms)? {
+        // A room that isn't enclosed has none; the plan says so at the room.
+        (Kind::Area | Kind::Volume, v) if v.as_f64() == Some(0.0) && matches!(m.elements.get(id), Some(Element::Room(_))) => None,
         (kind @ (Kind::Area | Kind::Volume), v) => {
             let show = Show { units: m.units, display: &m.display, decimals: m.decimals, show_units: true, signs: None, rounding: None };
             Some(shown_style(show, kind, &v))

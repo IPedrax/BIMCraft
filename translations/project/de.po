@@ -118,7 +118,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr "Deckenleuchte"
 
-#: crates/core/src/render.rs:6739
+#: crates/core/src/render.rs:6750
 msgid "Ceiling Plan"
 msgstr "Deckenspiegel"
 
@@ -237,8 +237,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr ""
 
-#: crates/core/src/render.rs:8730
-#: crates/core/src/render.rs:9246
+#: crates/core/src/render.rs:8741
+#: crates/core/src/render.rs:9257
 msgid "DN"
 msgstr "AB"
 
@@ -811,7 +811,7 @@ msgstr ""
 msgid "New Construction"
 msgstr "Neubau"
 
-#: crates/core/src/schedule.rs:3074
+#: crates/core/src/schedule.rs:3076
 msgid "No"
 msgstr "Nein"
 
@@ -1383,8 +1383,8 @@ msgstr "Typ"
 msgid "Type Mark"
 msgstr ""
 
-#: crates/core/src/render.rs:8730
-#: crates/core/src/render.rs:9246
+#: crates/core/src/render.rs:8741
+#: crates/core/src/render.rs:9257
 msgid "UP"
 msgstr "AUF"
 
@@ -1531,7 +1531,7 @@ msgstr "Arbeitsplatte"
 msgid "Years to Maturity"
 msgstr ""
 
-#: crates/core/src/schedule.rs:3074
+#: crates/core/src/schedule.rs:3076
 msgid "Yes"
 msgstr "Ja"
 
