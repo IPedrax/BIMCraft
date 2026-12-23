@@ -5565,7 +5565,12 @@ impl BimApp {
             }
             Tool::Grade(_, start) => *start = None,
             // What it aimed at was the other view's; the run's height goes on.
-            Tool::WallReveal => self.reveal.aim = None,
+            Tool::WallReveal => {
+                self.reveal.aim = None;
+                if matches!(sheet, Sheet::Plan(_) | Sheet::Ceiling(_)) {
+                    self.status = Status { text: t(orbit::reveals::REVEAL_ELSEWHERE).into(), error: true, folders: Vec::new() };
+                }
+            }
             Tool::InterpolatePoint(_, picked) => picked.clear(),
             Tool::Stair(pts)
             | Tool::Ramp(pts)

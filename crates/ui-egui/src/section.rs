@@ -655,7 +655,7 @@ impl BimApp {
                     _ => look.shows(w),
                 };
                 if self.tool == Tool::WallReveal {
-                    self.reveal_hover_ray(&model, ray, crate::canvas::SNAP / view.scale, &shown);
+                    self.reveal_hover_ray(&model, ray, crate::canvas::SNAP / view.scale, &shown, &|w| look.shows(w));
                 } else {
                     self.sweep_hover_ray(&model, ray, &shown);
                     self.hold_sweep_height(&model);

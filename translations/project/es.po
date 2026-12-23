@@ -431,7 +431,7 @@ msgstr "Válvula de compuerta"
 
 #: crates/core/src/family.rs:4636
 #: crates/core/src/model.rs:5569
-#: crates/core/src/view3d.rs:3414
+#: crates/core/src/view3d.rs:3429
 msgid "Glass"
 msgstr "Vidrio"
 
@@ -951,7 +951,7 @@ msgstr ""
 msgid "Rev."
 msgstr ""
 
-#: crates/core/src/walls/sweeps/reveals.rs:437
+#: crates/core/src/walls/sweeps/reveals.rs:436
 msgid "Reveal"
 msgstr ""
 

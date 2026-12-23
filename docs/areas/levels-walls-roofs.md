@@ -213,9 +213,10 @@ Modify lights and is picked ahead of its wall in the same views (Tab goes on to 
 it alone and leaves nothing selected, so that Delete again doesn't take the wall. The height the last one was cut at, which the
 next ones keep, and one typed in the Options Bar end with the tool or at Restart (`RevealUi::finish`). On a wall
 that has that groove already the next is at the cursor's height, so a second goes on it with no Restart; a click on the groove
-itself is refused. The cursor's height snaps to a groove of another wall within a snap's reach (`reveals::level_with`).
+itself is refused. The cursor's height snaps to a groove of another wall the view shows within a snap's reach (`reveals::level_with`), and the label by the pointer names that wall.
 Started in a plan the tool says where it places, and it stays in hand when a 3D view, a section or an elevation is opened. While it
-places, Properties shows the new reveal's profile.
+places, Properties shows the new reveal's profile. A wall's cut is kept while its solid and its grooves are the same
+(`Derived::grooved`), so a view drawn again, or an edit elsewhere, cuts none again.
 
 A roof by footprint can carry fascias along its level eaves (Revit's Roof: Fascia; `fascia.rs`). As in Revit, a fascia is of
 a fascia type (`types.fascia`, `fascia::FasciaType`: `type {category: fascia, name, profile, profile_type, material?}`), which
