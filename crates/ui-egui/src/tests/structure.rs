@@ -4,6 +4,9 @@ use super::*;
 
 /// A tool from the Structure tab.
 fn structural(h: &mut Harness<BimApp>, label: &str) {
+    // With a contextual tab the row can overflow, hiding Structure behind the arrows; bring it into view first.
+    h.get_by_label("Structure").scroll_to_me();
+    h.run();
     press(h, "Structure");
     press(h, label);
 }

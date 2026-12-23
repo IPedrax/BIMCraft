@@ -39018,6 +39018,14 @@ msgstr ""
 msgid "Text (*.txt)"
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:2278
+msgid "Scroll tabs left"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2279
+msgid "Scroll tabs right"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "margines wiązania 0,75 in (19,05 mm)"

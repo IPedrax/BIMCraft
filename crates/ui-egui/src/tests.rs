@@ -8032,6 +8032,7 @@ mod renovation;
 mod repeat;
 mod revit;
 mod ribbon_fit;
+mod ribbon_tabs;
 mod rooms;
 mod route_draw;
 mod routing;
