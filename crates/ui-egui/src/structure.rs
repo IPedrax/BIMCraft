@@ -101,10 +101,6 @@ impl BimApp {
                     self.set_tool(tool);
                 }
             }
-            let tip = msg!("Column Schedule: a view of the columns drawn side by side against the levels, by grid location");
-            if big_button(ui, Icon::Schedule, "Column Schedule", self.showing_column_schedule().is_some(), tip).clicked() {
-                self.make_column_schedule();
-            }
             let tip = msg!("Floor: Structural (SB): click inside the walls to floor them with a slab that carries load");
             if big_button(ui, Icon::Floor, "Floor: Structural", self.tool == Tool::Floor && self.floor_structural, tip).clicked() {
                 self.structural_floor();

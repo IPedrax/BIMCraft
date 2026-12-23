@@ -1,4 +1,4 @@
-//! Structure > Column Schedule, and its tab: made, changed from the bar over it, and its columns picked in it.
+//! View > Schedules > Graphical Column Schedule, and its tab: made, changed from the bar over it, and its columns picked in it.
 
 use super::*;
 
@@ -9,8 +9,9 @@ structural_column {"at": [0, 0], "level": "Level 1", "height": 3000}
 structural_column {"at": [6000, 0], "level": "Level 1", "height": 3000}"#;
 
 fn made(h: &mut Harness<'static, BimApp>) -> u64 {
-    h.state_mut().make_column_schedule();
-    h.run();
+    press(h, "View");
+    press(h, "Schedules");
+    press(h, "Graphical Column Schedule");
     let id = ids(h, "columnschedule")[0];
     assert_eq!((h.state().sheet, h.state().showing_column_schedule()), (Sheet::Table(id), Some(id)));
     id

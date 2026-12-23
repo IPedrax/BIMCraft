@@ -1,4 +1,4 @@
-//! Structure > Column Schedule, and a graphical column schedule's own tab: its choices in a bar over the drawing, which is the core's.
+//! View > Schedules > Graphical Column Schedule, and a graphical column schedule's own tab: its choices in a bar over the drawing, which is the core's.
 //! A click on a column in it selects the columns it stands for, and what is selected is highlighted in it, as in any view.
 
 use std::sync::Arc;
@@ -54,7 +54,7 @@ impl BimApp {
         }
     }
 
-    /// Structure > Column Schedule: a new one, opened. It lists the kinds of column the project has, so that a project with
+    /// View > Schedules > Graphical Column Schedule: a new one, opened. It lists the kinds of column the project has, so that a project with
     /// architectural columns alone doesn't open an empty view.
     pub(crate) fn make_column_schedule(&mut self) {
         let lookup = self.session.model.lookup();

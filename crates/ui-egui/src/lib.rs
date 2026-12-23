@@ -7297,6 +7297,9 @@ impl BimApp {
                 if ui.button(t("Material Takeoff…")).clicked() {
                     self.new_takeoff = Some(takeoff::NewTakeoff::new(&self.session.model));
                 }
+                if ui.button(t("Graphical Column Schedule")).clicked() {
+                    self.make_column_schedule();
+                }
                 ui.separator();
                 for (cat, name) in SCHEDULES {
                     if ui.button(t(name)).clicked() {

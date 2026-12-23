@@ -206,7 +206,7 @@ are in it, and how many stand in a row. `layout` works out the rest from the mod
 - **Drawing** (`sheet/columns.rs`): heights at the view's scale, strips as wide as the type within 2 and 12 mm on paper, types
   lettered up their side, locations in a row of cells. Each strip belongs to its column, so a view can pick and highlight it.
 
-In the window, Structure > Column Schedule makes one and opens its tab (`columnsched.rs`), with its choices in a bar over the
+In the window, View > Schedules > Graphical Column Schedule makes one and opens its tab (`columnsched.rs`), with its choices in a bar over the
 drawing. A click on a strip selects every column it stands for. A deleted level is dropped from what the view names.
 
 ## How a table is kept
