@@ -276,7 +276,7 @@ fn what_is_issued_stays_as_it_was_until_issued_is_cleared() {
     run(&mut s, "revision", json!({"id": b, "date": "2/2/26"}));
     revision(&mut s, "c");
     let copies = run(&mut s, "copy", json!({"ids": [id], "by": [3000, 0]}));
-    let copy = *s.model.elements.iter().filter(|(_, e)| e.category() == "revisioncloud").last().expect("a copy").0;
+    let copy = *s.model.elements.iter().rfind(|(_, e)| e.category() == "revisioncloud").expect("a copy").0;
     assert_ne!(copy, id, "{copies}");
     assert_eq!(line(&s, copy).revision, s.model.open_revision().map(RevisionRef::Of));
     run(&mut s, "delete", json!({"id": copy}));
