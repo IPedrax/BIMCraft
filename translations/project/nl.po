@@ -3,7 +3,7 @@
 msgid ""
 msgstr "Project-Id-Version: BIMCraft\nLanguage: nl\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: crates/core/src/sheet.rs:1781
+#: crates/core/src/sheet.rs:1785
 msgid "AS INDICATED"
 msgstr "ZOALS AANGEGEVEN"
 
@@ -616,8 +616,8 @@ msgstr "Niveaustaat"
 msgid "Light"
 msgstr ""
 
-#: crates/core/src/sheet.rs:345
-#: crates/core/src/sheet.rs:358
+#: crates/core/src/sheet.rs:349
+#: crates/core/src/sheet.rs:362
 msgid "Line"
 msgstr ""
 
@@ -748,8 +748,8 @@ msgstr "Nieuwbouw"
 msgid "No"
 msgstr "Nee"
 
-#: crates/core/src/sheet.rs:346
-#: crates/core/src/sheet.rs:359
+#: crates/core/src/sheet.rs:350
+#: crates/core/src/sheet.rs:363
 msgid "No Clip"
 msgstr ""
 
