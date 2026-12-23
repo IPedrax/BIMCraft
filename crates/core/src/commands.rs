@@ -28530,6 +28530,21 @@ fn modify(s: &mut Session, p: &Value) -> R {
                     continue;
                 }
                 "work_plane" if matches!(e, Element::Component(_)) && json!(m.work_plane_name_of(e)) == *val => continue,
+                // A note of a layer is of one until it is another kind of tag: with none, it would say a face's material instead.
+                "part"
+                    if val.is_null()
+                        && matches!(e, Element::Tag(t) if t.part.is_some())
+                        && fields
+                            .get("type")
+                            .and_then(Value::as_str)
+                            .and_then(|n| m.tag_types.get(n))
+                            .is_none_or(|t| t.of == crate::tag_parts::KIND) =>
+                {
+                    return Err(bad(
+                        c,
+                        format!("tag {id} names a layer: give `part` another of its host's, or delete it and tag the face"),
+                    ));
+                }
                 // A material tag's layer or trim is one its host has, the host it is given here if it is.
                 "part" if matches!(e, Element::Tag(_)) && !val.is_null() => {
                     let Element::Tag(t) = e else { continue };
