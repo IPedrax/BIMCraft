@@ -1545,7 +1545,8 @@ it is for, the template it was started from least of all, so no tool leaves a pr
 for every tool, `family::profile::choices`: each type of each profile family as a `Choice` (family, type), by family and type
 name, one not drawn yet included (it is refused where it is used, with the reason). A profile reads as `Family : Type`
 (`Choice::label`), and a label is turned back into its profile by looking it up in the list (`family::profile::named`), never
-by splitting it, so a family's or a type's name may hold ` : `.
+by splitting it, so a family's or a type's name may hold ` : `. Whether the project has a profile is asked without the list
+(`family::profile::has`).
 
 The window picks a profile through one module, `crates/ui-egui/src/profile_pick.rs` (`Profiles::of` a model): a tool's Options
 Bar (`bar`: `Profile:` and a drop-down whose list is as wide as its longest name), a row of a type's

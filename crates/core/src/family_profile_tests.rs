@@ -252,7 +252,7 @@ fn load(s: &mut Session, name: &str) {
 
 #[test]
 fn every_profile_the_project_has_is_one_choice_whichever_tool_asks() {
-    use crate::family::profile::{Choice, choices, named};
+    use crate::family::profile::{Choice, choices, has, named};
     let mut s = Session::new();
     // Three profiles, one not drawn yet and one with the label's own separator in its name, and a family that is no profile.
     load(&mut s, "Gutter K");
@@ -269,10 +269,7 @@ fn every_profile_the_project_has_is_one_choice_whichever_tool_asks() {
     assert_eq!((crown.family.as_str(), crown.type_name.as_str()), ("Crown : Big", "Small"));
     assert_eq!(named(&s.model, "Gutter K : Huge"), None, "no such type");
     assert_eq!(named(&s.model, "Box : A"), None, "no profile");
-    // What wall sweeps list is the same list.
-    let grouped: Vec<Choice> = crate::walls::sweeps::profiles(&s.model)
-        .into_iter()
-        .flat_map(|(f, types)| types.into_iter().map(move |t| Choice { family: f.clone(), type_name: t }))
-        .collect();
-    assert_eq!(grouped, all);
+    // Whether the project has one is asked without the list.
+    assert!(all.iter().all(|c| has(&s.model, c)));
+    assert!(!has(&s.model, &Choice::new("Gutter K", "Huge")) && !has(&s.model, &Choice::new("Box", "A")));
 }

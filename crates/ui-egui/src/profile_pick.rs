@@ -27,16 +27,6 @@ impl Profiles {
         Self { all, labels }
     }
 
-    /// The first listed: what a tool places before one is picked.
-    pub(crate) fn first(&self) -> Option<&Choice> {
-        self.all.first()
-    }
-
-    /// Whether the project still has `c`.
-    pub(crate) fn has(&self, c: &Choice) -> bool {
-        self.all.contains(c)
-    }
-
     /// The profile listed as `label`.
     fn named(&self, label: &str) -> Option<&Choice> {
         self.labels.iter().position(|l| l == label).and_then(|i| self.all.get(i))
