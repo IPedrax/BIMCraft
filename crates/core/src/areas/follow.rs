@@ -10,10 +10,13 @@ pub(crate) struct Again {
     pub set: String,
     pub outline: Vec<Taken>,
     pub carried: Vec<Taken>,
+    /// Where on its wall each line is whose wall moved.
+    pub spans: Spans,
 }
 
 /// A line that was on its wall and that the command left alone, with what it was taken from before and now.
 struct Tied {
+    id: Id,
     line: AreaLine,
     was: Picked,
     now: Picked,
@@ -68,7 +71,7 @@ pub(crate) fn follow(m: &Model, before: &Model) -> Vec<Again> {
         if l.curve != old.curve || was.wall != now.wall || on_wall(before, old) != Some(true) || m.wall(now.wall).is_none() {
             continue;
         }
-        groups.entry((l.level, l.set.clone())).or_default().push(Tied { line: l.clone(), was, now });
+        groups.entry((l.level, l.set.clone())).or_default().push(Tied { id, line: l.clone(), was, now });
     }
     let moved = |t: &Tied| {
         let line = |of: &Model, p: &Picked| walls::face_line(of, of.elements.id(p.wall)?, p.face, p.offset);
@@ -100,7 +103,8 @@ pub(crate) fn follow(m: &Model, before: &Model) -> Vec<Again> {
             made.iter().filter(held).count()
         };
         kinds.sort_by_cached_key(|k| std::cmp::Reverse(on(k)));
-        let mut again = Again { level, set, outline: Vec::new(), carried: Vec::new() };
+        let mut again = Again { level, set, outline: Vec::new(), carried: Vec::new(), spans: Spans::new() };
+        again.spans = gone.iter().filter_map(|t| Some((t.id, stretch(m, before, t)?))).collect();
         let mut round: Vec<Guid> = Vec::new();
         for (face, offset) in kinds {
             let Some(old) = whole_outline(before, level, &again.set, face, offset) else { continue };
@@ -112,7 +116,12 @@ pub(crate) fn follow(m: &Model, before: &Model) -> Vec<Again> {
                 round.extend(old);
             }
         }
-        let own = |t: &&Tied| !again.outline.iter().any(|o| o.picked.is_some_and(|p| p.wall == t.now.wall && p.face == t.now.face));
+        let own = |t: &&Tied| {
+            !again
+                .outline
+                .iter()
+                .any(|o| o.picked.is_some_and(|p| p.wall == t.now.wall && p.face == t.now.face && (p.offset - t.now.offset).abs() <= 1e-6))
+        };
         again.carried = gone.iter().filter(own).filter_map(|t| carried(m, before, t)).collect();
         out.push(again);
     }
@@ -124,17 +133,73 @@ pub(crate) fn follow(m: &Model, before: &Model) -> Vec<Again> {
 fn whole_outline(m: &Model, level: Guid, set: &str, face: Face, offset: f64) -> Option<Vec<Guid>> {
     let taken = WallLines::new(m, level, set).outside(m, face, offset).ok()?;
     let walls = taken.iter().filter_map(|t| Some(t.picked?.wall)).collect();
-    retake(m, level, set, taken, true).new.is_empty().then_some(walls)
+    retake(m, level, set, taken, true, &Spans::new()).new.is_empty().then_some(walls)
 }
 
-/// Area line `t` where its wall is now: its face's whole line where it was that, else the same stretch of the wall. An end near
-/// one of the wall's own keeps as far from it.
-fn carried(m: &Model, before: &Model, t: &Tied) -> Option<Taken> {
-    let whole = from_wall(m, m.elements.id(t.now.wall)?, t.now.face, t.now.offset)?;
-    let was = walls::face_line(before, before.elements.id(t.was.wall)?, t.was.face, t.was.offset)?;
-    if same_line(&was, &t.line.curve) {
-        return Some(whole);
+/// A turn (or a mirroring) about one point and a slide: how a wall went.
+struct Went {
+    from: P2,
+    to: P2,
+    was: P2,
+    now: P2,
+    mirrored: bool,
+}
+
+impl Went {
+    fn at(&self, q: P2) -> P2 {
+        let d = q - self.from;
+        let across = self.was.cross(d) * if self.mirrored { -1.0 } else { 1.0 };
+        self.to + self.now * self.was.dot(d) + self.now.perp() * across
     }
+
+    fn takes(&self, was: &crate::model::Wall, now: &crate::model::Wall) -> bool {
+        // Mirrored, a wall is drawn from its other end, for its outside to stay out.
+        let (a, b) = (self.at(was.start), self.at(was.end));
+        a.dist(now.start) <= TOL && b.dist(now.end) <= TOL || a.dist(now.end) <= TOL && b.dist(now.start) <= TOL
+    }
+}
+
+/// The areas whose loop went as one, every wall round it moved, turned or mirrored alike, as a whole house is moved: each with where
+/// its point and its label are now. Not those the command itself moved, nor one with a side drawn by hand, which stays.
+pub(crate) fn carried_areas(m: &Model, before: &Model) -> Vec<(Id, P2, Option<P2>)> {
+    let all = Areas::new(before);
+    let near = |q: P2, l: &AreaLine| segments(&l.curve).iter().any(|(c, d)| geom::dist_to_segment(q, *c, *d) <= TOL);
+    let went = |id: Id| {
+        let (Some(Element::Area(old)), Some(Element::Area(a))) = (before.elements.get(id), m.elements.get(id)) else { return None };
+        if old != a {
+            return None;
+        }
+        let there: Vec<&AreaLine> = lines(before, old.level, old.set(before)?).map(|(_, l)| l).collect();
+        let ring = all.bound(id, old).ok()?.outer;
+        let mut round: Vec<Guid> = Vec::new();
+        for (p, q) in ring.iter().zip(ring.iter().cycle().skip(1)) {
+            let middle = (*p + *q) * 0.5;
+            match there.iter().filter(|l| near(middle, l)).find_map(|l| l.picked) {
+                Some(p) if round.contains(&p.wall) => {}
+                Some(p) => round.push(p.wall),
+                // A joint across a step between two walls' faces.
+                None if p.dist(*q) <= MAX_STEP => {}
+                None => return None,
+            }
+        }
+        let walls: Vec<_> = round.iter().map(|w| Some((before.wall(*w)?, m.wall(*w)?))).collect::<Option<_>>()?;
+        let &(first, moved) = walls.first()?;
+        // Turned before mirrored: walls flipped where they stand went nowhere.
+        let went = [(false, false), (false, true), (true, false), (true, true)]
+            .into_iter()
+            .map(|(mirrored, swapped)| {
+                let (to, end) = if swapped { (moved.end, moved.start) } else { (moved.start, moved.end) };
+                Went { from: first.start, to, was: (first.end - first.start).unit(), now: (end - to).unit(), mirrored }
+            })
+            .find(|w| walls.iter().all(|(a, b)| w.takes(a, b)))?;
+        let point = geom::micron(went.at(old.point));
+        (point.is_finite() && point.dist(old.point) > TOL).then(|| (id, point, old.label.map(|l| geom::micron(went.at(l)))))
+    };
+    m.lookup().rare("area").filter_map(went).collect()
+}
+
+/// How far along its wall now each end of area line `t` is: as far from the end of the wall it was near as it was, or as far along.
+fn stretch(m: &Model, before: &Model, t: &Tied) -> Option<(f64, f64)> {
     let (w0, w1) = (before.wall(t.was.wall)?, m.wall(t.now.wall)?);
     let (old, new) = (Axis::of(w0), Axis::of(w1));
     let (long0, long1) = (old.length(), new.length());
@@ -149,17 +214,49 @@ fn carried(m: &Model, before: &Model, t: &Tied) -> Option<Taken> {
         } else if long0 - s <= reach {
             long1 - (long0 - s)
         } else if straight {
+            // The wall was cut or run on at an end: the rest of it is where it was.
             (q - w1.start).dot((w1.end - w1.start).unit())
         } else {
             s
         }
     };
-    let off = line_off(m, w1, t.now.face, t.now.offset);
     let (a, b) = (place(t.line.curve.start()), place(t.line.curve.end()));
-    if !(a.is_finite() && b.is_finite()) || (a - b).abs() <= TOL {
+    (a.is_finite() && b.is_finite()).then_some((a, b))
+}
+
+/// Whether the wall of `t` points another way than it did, as when a neighbour moved one end of it: how far its face's line runs
+/// at its ends is then not what it was.
+fn leans(m: &Model, before: &Model, t: &Tied) -> Option<bool> {
+    let way = |w: &crate::model::Wall| (w.end - w.start).unit();
+    Some(way(before.wall(t.was.wall)?).cross(way(m.wall(t.now.wall)?)).abs() > 1e-9)
+}
+
+/// Area line `t` where its wall is now: its face's whole line where it was that, else the same stretch of the wall.
+fn carried(m: &Model, before: &Model, t: &Tied) -> Option<Taken> {
+    let id = m.elements.id(t.now.wall)?;
+    let whole = from_wall(m, id, t.now.face, t.now.offset)?;
+    let was = walls::face_line(before, before.elements.id(t.was.wall)?, t.was.face, t.was.offset)?;
+    if same_line(&was, &t.line.curve) {
+        return Some(whole);
+    }
+    let w = m.wall(t.now.wall)?;
+    let (axis, off) = (Axis::of(w), line_off(m, w, t.now.face, t.now.offset));
+    let (mut a, mut b) = stretch(m, before, t)?;
+    if leans(m, before, t)? && axis.centre().is_none() {
+        // An end by the wall's own is where that is now, and runs on from there as a line taken afresh does.
+        let reach = 2.0 * m.thickness(w).abs() + TOL;
+        for end in [whole.curve.start(), whole.curve.end()].map(|q| (q - w.start).dot((w.end - w.start).unit())) {
+            for s in [&mut a, &mut b] {
+                if (*s - end).abs() <= reach {
+                    *s = end;
+                }
+            }
+        }
+    }
+    if (a - b).abs() <= TOL {
         return None;
     }
-    let (from, to) = (geom::micron(new.at(a, off)), geom::micron(new.at(b, off)));
-    let curve = if new.centre().is_some() { Curve::arc_through(from, to, new.at((a + b) / 2.0, off)) } else { Curve::line(from, to) };
+    let (from, to) = (geom::micron(axis.at(a, off)), geom::micron(axis.at(b, off)));
+    let curve = if axis.centre().is_some() { Curve::arc_through(from, to, axis.at((a + b) / 2.0, off)) } else { Curve::line(from, to) };
     Some(Taken { curve, picked: Some(t.now) })
 }

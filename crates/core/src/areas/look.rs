@@ -294,7 +294,7 @@ impl WallLines {
         let (curve, picked) = (t.curve.clone(), t.picked);
         let wall = picked.and_then(|p| m.elements.id(p.wall));
         let no_studs = picked.is_some_and(|p| m.wall(p.wall).is_some_and(|w| no_studs(m, w, p.face)));
-        let r = retake(m, self.level, &self.set, vec![t], exterior);
+        let r = retake(m, self.level, &self.set, vec![t], exterior, &Spans::new());
         Strip { curve, wall, there: r.there > 0 && r.new.is_empty(), no_studs }
     }
 }
