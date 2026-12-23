@@ -1367,3 +1367,61 @@ fn a_windows_own_void_cuts_the_sweep_of_a_curved_wall() {
         assert!(gaps_at(&mut s, w, 2450.0, face).is_empty(), "{face}: over the arch");
     }
 }
+
+#[test]
+fn a_baseboard_on_the_subfloor_level_stops_at_a_door_over_the_finish_floor_level() {
+    let (mut s, w) = one_wall();
+    voided_door(&mut s, "Voided Door", 20.0);
+    // The finish floor 20 over the subfloor, on which the wall and its baseboard stand; both doors' sills raised.
+    run(&mut s, "level", json!({"name": "Finish floor", "elevation": 20}));
+    run(&mut s, "door", json!({"wall": w, "offset": 1200, "sill": 150}));
+    run(&mut s, "door", json!({"wall": w, "offset": 3500, "sill": 150, "family": "Voided Door"}));
+    for height in [0.0, 5.0, 20.0, 100.0] {
+        assert_eq!(gaps_at(&mut s, w, height, "exterior").len(), 2, "at {height}");
+    }
+    // A strip that lies wholly under the finish floor never reaches the doors' floor: it runs on.
+    slab_profile(&mut s, "Strip", 0.0, 15.0);
+    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Strip", "type": "A", "height": 0}));
+    assert!(gaps_along_x(&s, w).is_empty());
+}
+
+#[test]
+fn a_band_under_an_upper_door_runs_on_even_where_it_reaches_over_that_floor() {
+    let mut s = Session::new();
+    band(&mut s);
+    let w = run(&mut s, "wall", json!({"points": [[0, 0], [5000, 0]], "height": 6000}))["ids"][0].as_u64().unwrap() as Id;
+    run(&mut s, "door", json!({"wall": w, "offset": 2500, "sill": 3000}));
+    // 200 high: well under the upper floor, just under it, and across its line, from an origin on no level of that floor.
+    for height in [0.0, 300.0, 2700.0, 2800.0, 2900.0, 2990.0] {
+        assert!(gaps_at(&mut s, w, height, "exterior").is_empty(), "one floor level, a band at {height}");
+    }
+    // With a subfloor 20 under that floor, only what stands on the subfloor stops; a band from under it still runs on.
+    run(&mut s, "level", json!({"name": "Upper subfloor", "elevation": 2980}));
+    for height in [0.0, 300.0, 2700.0, 2900.0, 2970.0] {
+        assert!(gaps_at(&mut s, w, height, "exterior").is_empty(), "with a subfloor, a band at {height}");
+    }
+    for height in [2980.0, 2990.0, 3000.0] {
+        assert_eq!(gaps_at(&mut s, w, height, "exterior").len(), 1, "a baseboard at {height}");
+    }
+}
+
+#[test]
+fn a_baseboard_at_a_walls_foot_under_the_finish_floor_level_stops_at_its_doors() {
+    let mut s = Session::new();
+    band(&mut s);
+    // The subfloor is no level of its own: the wall's base stands 20 under the only floor level.
+    let p = json!({"points": [[0, 0], [5000, 0]], "height": 3000, "base_offset": -20});
+    let w = run(&mut s, "wall", p)["ids"][0].as_u64().unwrap() as Id;
+    assert!((s.model.base_z(s.model.wall(w).unwrap()) + 20.0).abs() < 1e-6);
+    // One door on the level, one with a raised sill.
+    let flush = run(&mut s, "door", json!({"wall": w, "offset": 1200, "sill": 20}))["id"].as_u64().unwrap();
+    run(&mut s, "door", json!({"wall": w, "offset": 3500, "sill": 170}));
+    assert!(hole_of(&s, w, flush).bottom.abs() < 1e-6);
+    for height in [0.0, 5.0, 20.0] {
+        assert_eq!(gaps_at(&mut s, w, height, "exterior").len(), 2, "at {height}");
+    }
+    // Under the floor altogether, it runs on.
+    slab_profile(&mut s, "Strip", 0.0, 15.0);
+    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Strip", "type": "A", "height": 0}));
+    assert!(gaps_along_x(&s, w).is_empty());
+}
