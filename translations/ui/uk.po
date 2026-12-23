@@ -24,7 +24,7 @@ msgstr "\"{}\" зарезервовано програмою"
 msgid "\"{}\" needs a modifier or a second key"
 msgstr "\"{}\" потребує модифікатора або другого ключа"
 
-#: crates/ui-egui/src/railingtype.rs:865
+#: crates/ui-egui/src/railingtype.rs:907
 msgid "(Default)"
 msgstr "(за умовчанням)"
 
@@ -33,7 +33,7 @@ msgstr "(за умовчанням)"
 msgid "(default)"
 msgstr "(за умовчанням)"
 
-#: crates/ui-egui/src/railingtype.rs:257
+#: crates/ui-egui/src/railingtype.rs:270
 msgid "(no name)"
 msgstr "(без імені)"
 
@@ -75,19 +75,19 @@ msgstr "(посилання) лише для довідки: поки що жо�
 msgid "(standard)"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:224
+#: crates/ui-egui/src/railingtype.rs:237
 msgid "+ Baluster"
 msgstr "+ Балясина"
 
-#: crates/ui-egui/src/railingtype.rs:227
+#: crates/ui-egui/src/railingtype.rs:240
 msgid "+ Panel"
 msgstr "+ Панель"
 
-#: crates/ui-egui/src/railingtype.rs:218
+#: crates/ui-egui/src/railingtype.rs:231
 msgid "+ Post"
 msgstr "+ Пост"
 
-#: crates/ui-egui/src/railingtype.rs:214
+#: crates/ui-egui/src/railingtype.rs:227
 msgid "+ Rail"
 msgstr "+ Рейка"
 
@@ -737,7 +737,7 @@ msgstr "Плагін — це папка з plugin.json і його модуле
 msgid "A points file: CSV or text, a point to a line"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:371
+#: crates/ui-egui/src/railingtype.rs:395
 msgid "A post always stands on the floor or the stair. A baluster can also stand on a rail."
 msgstr "Стовп завжди стоїть на підлозі або сходах. Балясина також може стояти на поручні."
 
@@ -768,7 +768,7 @@ msgstr "Профіль малюється на площині під перпе�
 msgid "A profile is its outline alone: select it and Edit Extrusion to draw it again, and dimension, align and lock its lines to reference planes."
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:328
+#: crates/ui-egui/src/railingtype.rs:351
 msgid "A profile shapes the rail: its origin at the rail's height on the rail's line, drawn as if looking along the railing."
 msgstr ""
 
@@ -780,7 +780,7 @@ msgstr "Радіус або діаметр вимірює окружність �
 msgid "A railing along each top"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:219
+#: crates/ui-egui/src/railingtype.rs:232
 msgid "A railing has one kind of post. Change the one it has."
 msgstr "Перила мають один вид стовпів. Змініть той, який є."
 
@@ -1132,7 +1132,7 @@ msgstr "Адаптивна точка {} розміщена: точка клац
 #: crates/ui-egui/src/groups.rs:333
 #: crates/ui-egui/src/materials.rs:845
 #: crates/ui-egui/src/properties.rs:7192
-#: crates/ui-egui/src/railingtype.rs:760
+#: crates/ui-egui/src/railingtype.rs:802
 #: crates/ui-egui/src/site/surface.rs:331
 msgid "Add"
 msgstr "Додати"
@@ -1191,7 +1191,7 @@ msgstr "Додайте горизонтальну сітку"
 msgid "Add Horizontal Grid: in a section, an elevation or the 3D view, hover over the curtain wall to see where, click to place it with its mullions. A grid added stays when the pattern changes"
 msgstr "Додайте горизонтальну сітку: у розрізі, на фасаді або в 3D-виді наведіть курсор на навісну стіну, щоб побачити куди, клацніть, щоб розмістити її зі стійками. Додана сітка залишається, коли змінюється шаблон"
 
-#: crates/ui-egui/src/railingtype.rs:727
+#: crates/ui-egui/src/railingtype.rs:769
 msgid "Add Host: click a stair, ramp, floor, roof or toposolid. The railing will stand on it. Click Add again to stop."
 msgstr "Додати господаря: клацніть сходи, пандус, підлогу, дах або топосолід. На ньому буде стояти перила. Натисніть «Додати» ще раз, щоб зупинити."
 
@@ -1329,7 +1329,7 @@ msgstr "Спочатку додайте папку та набір для дру
 msgid "Add a kind of room"
 msgstr "Додайте своєрідну кімнату"
 
-#: crates/ui-egui/src/railingtype.rs:228
+#: crates/ui-egui/src/railingtype.rs:241
 msgid "Add a panel between the posts"
 msgstr "Додайте панель між стовпами"
 
@@ -1337,7 +1337,7 @@ msgstr "Додайте панель між стовпами"
 msgid "Add a parameter"
 msgstr "Додайте параметр"
 
-#: crates/ui-egui/src/railingtype.rs:214
+#: crates/ui-egui/src/railingtype.rs:227
 msgid "Add a rail"
 msgstr "Додайте рейку"
 
@@ -1350,7 +1350,7 @@ msgstr "Додайте поправку"
 msgid "Add at End"
 msgstr "Додати в кінці"
 
-#: crates/ui-egui/src/railingtype.rs:224
+#: crates/ui-egui/src/railingtype.rs:237
 msgid "Add balusters"
 msgstr "Додайте балясини"
 
@@ -1370,7 +1370,7 @@ msgstr ""
 msgid "Add points whose height lies on a straight line between two points you trust. Click the two points, then click where each new point goes."
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:219
+#: crates/ui-egui/src/railingtype.rs:232
 msgid "Add posts"
 msgstr "Додати публікації"
 
@@ -1461,7 +1461,7 @@ msgstr ""
 msgid "Add: click elements (greyed now) to add them to the group; click Add again to stop. They join at Finish"
 msgstr "Додати: клацніть елементи (тепер сірі), щоб додати їх до групи; натисніть Додати знову, щоб зупинити. Вони приєднуються на Фініші"
 
-#: crates/ui-egui/src/railingtype.rs:759
+#: crates/ui-egui/src/railingtype.rs:801
 msgid "Add: click the stairs, floors and other hosts the railing should stand on"
 msgstr "Додайте: клацніть сходи, підлоги та інші вузли, на яких повинні стояти перила"
 
@@ -1823,8 +1823,8 @@ msgstr "Дозволити непідписані оновлення плагі�
 msgid "Allowed"
 msgstr "Дозволено"
 
-#: crates/ui-egui/src/railingtype.rs:890
-#: crates/ui-egui/src/railingtype.rs:912
+#: crates/ui-egui/src/railingtype.rs:932
+#: crates/ui-egui/src/railingtype.rs:954
 msgid "Allowed Extra Height"
 msgstr "Дозволена надлишкова висота"
 
@@ -2483,11 +2483,11 @@ msgstr "Як гість, позичте мій ключ ШІ тим, у кого
 msgid "As in the Pattern"
 msgstr "Як у Візерунку"
 
-#: crates/ui-egui/src/railingtype.rs:1096
+#: crates/ui-egui/src/railingtype.rs:1138
 msgid "As in the Type"
 msgstr "Як і в Тип"
 
-#: crates/ui-egui/src/railingtype.rs:1038
+#: crates/ui-egui/src/railingtype.rs:1080
 msgid "As in the type"
 msgstr "Як і в типі"
 
@@ -2639,7 +2639,7 @@ msgstr ""
 msgid "At the finish faces"
 msgstr "На фініші обличчя"
 
-#: crates/ui-egui/src/railingtype.rs:418
+#: crates/ui-egui/src/railingtype.rs:442
 msgid "At the start and end"
 msgstr "На початку і в кінці"
 
@@ -2993,8 +2993,8 @@ msgstr ""
 msgid "Balanced Treads"
 msgstr "Збалансовані протектори"
 
-#: crates/ui-egui/src/railingtype.rs:366
-#: crates/ui-egui/src/railingtype.rs:971
+#: crates/ui-egui/src/railingtype.rs:390
+#: crates/ui-egui/src/railingtype.rs:1013
 msgid "Baluster"
 msgstr "Балясина"
 
@@ -3002,16 +3002,16 @@ msgstr "Балясина"
 msgid "Baluster Spacing"
 msgstr "Відстань між балясинами"
 
-#: crates/ui-egui/src/railingtype.rs:361
+#: crates/ui-egui/src/railingtype.rs:385
 msgid "Baluster: {}"
 msgstr "Балясина: {}"
 
 #: crates/core/src/graphics.rs:223
-#: crates/ui-egui/src/railingtype.rs:245
+#: crates/ui-egui/src/railingtype.rs:258
 msgid "Balusters"
 msgstr "Балясини"
 
-#: crates/ui-egui/src/railingtype.rs:457
+#: crates/ui-egui/src/railingtype.rs:481
 msgid "Balusters fill the space between the posts. Spread evenly keeps them no more than this far apart. The other choices keep them exactly this far apart, starting from the start, the centre or the end of each bay, moved by the pattern offset. Only one in each bay places a single baluster, so you can build your own pattern from several."
 msgstr "Балясини заповнюють простір між стійками. Рівномірно розподіляючи їх на відстані один від одного. Інші варіанти тримають їх на такій відстані одна від одної, починаючи від початку, центру або кінця кожної зони, переміщуючи зсув візерунка. Лише один у кожній бухті розміщує одну балясину, тому ви можете створити власний візерунок із кількох."
 
@@ -3307,8 +3307,8 @@ msgstr ""
 #: crates/ui-egui/src/editor.rs:1797
 #: crates/ui-egui/src/export/mod.rs:991
 #: crates/ui-egui/src/properties.rs:397
-#: crates/ui-egui/src/railingtype.rs:380
-#: crates/ui-egui/src/railingtype.rs:472
+#: crates/ui-egui/src/railingtype.rs:404
+#: crates/ui-egui/src/railingtype.rs:496
 #: crates/ui-egui/src/reinforce.rs:186
 #: crates/ui-egui/src/site/landscape.rs:765
 #: crates/ui-egui/src/viewrange.rs:185
@@ -3358,7 +3358,7 @@ msgstr "Внизу зліва"
 msgid "Bottom line"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:389
+#: crates/ui-egui/src/railingtype.rs:413
 msgid "Bottom offset"
 msgstr "Нижнє зміщення"
 
@@ -3685,11 +3685,11 @@ msgstr ""
 msgid "By the view's scale"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:1071
+#: crates/ui-egui/src/railingtype.rs:1113
 msgid "By type"
 msgstr "За типом"
 
-#: crates/ui-egui/src/railingtype.rs:1069
+#: crates/ui-egui/src/railingtype.rs:1111
 msgid "By type ({})"
 msgstr "За типом ({})"
 
@@ -4149,7 +4149,7 @@ msgstr "Пошук за назвою категорії:"
 msgid "Category:"
 msgstr "Категорія:"
 
-#: crates/ui-egui/src/railingtype.rs:1024
+#: crates/ui-egui/src/railingtype.rs:1066
 msgid "Category: Railings > {}, in IFC {}"
 msgstr "Категорія: Перила > {}, в IFC {}"
 
@@ -4631,7 +4631,7 @@ msgstr "Довжина хорди"
 #: crates/ui-egui/src/leveltypes.rs:346
 #: crates/ui-egui/src/leveltypes.rs:352
 #: crates/ui-egui/src/leveltypes.rs:361
-#: crates/ui-egui/src/railingtype.rs:288
+#: crates/ui-egui/src/railingtype.rs:301
 msgid "Circle"
 msgstr "Коло"
 
@@ -4860,7 +4860,7 @@ msgstr "Клацніть панель або імпост, щоб задати �
 msgid "Click a panel or a mullion to set its type; Shift adds to the selection."
 msgstr "Клацніть панель або стійку, щоб встановити її тип; Shift додає виділення."
 
-#: crates/ui-egui/src/railingtype.rs:667
+#: crates/ui-egui/src/railingtype.rs:709
 msgid "Click a part in the picture to change it."
 msgstr "Натисніть частину зображення, щоб змінити її."
 
@@ -6298,7 +6298,7 @@ msgstr "Суміжний номер"
 msgid "Connected to"
 msgstr "Підключено до"
 
-#: crates/ui-egui/src/railingtype.rs:345
+#: crates/ui-egui/src/railingtype.rs:369
 msgid "Connections"
 msgstr "Звʼязки"
 
@@ -6435,7 +6435,7 @@ msgstr "Контекст"
 msgid "Continuous"
 msgstr "Безперервний"
 
-#: crates/ui-egui/src/railingtype.rs:859
+#: crates/ui-egui/src/railingtype.rs:901
 msgid "Continuous (joined on a slope)"
 msgstr "Безперервні (зʼєднані на схилі)"
 
@@ -7489,7 +7489,7 @@ msgstr "План розкрою (CU): скільки прутків тієї д�
 msgid "Cut Plane"
 msgstr "Розріз площини"
 
-#: crates/ui-egui/src/railingtype.rs:538
+#: crates/ui-egui/src/railingtype.rs:562
 msgid "Cut across"
 msgstr "Розрізати впоперек"
 
@@ -7910,7 +7910,7 @@ msgstr "Видалити вершину: клацніть кут полілін�
 msgid "Delete Wire Type"
 msgstr "Видалити тип проводу"
 
-#: crates/ui-egui/src/railingtype.rs:1093
+#: crates/ui-egui/src/railingtype.rs:1135
 msgid "Delete from Pattern"
 msgstr "Видалити з шаблону"
 
@@ -8074,7 +8074,7 @@ msgstr "Залежить від: {}"
 msgid "Depth"
 msgstr "Глибина"
 
-#: crates/ui-egui/src/railingtype.rs:377
+#: crates/ui-egui/src/railingtype.rs:401
 msgid "Depth (along)"
 msgstr "Глибина (вздовж)"
 
@@ -8251,8 +8251,8 @@ msgstr "Діалог"
 #: crates/core/src/fixtures.rs:216
 #: crates/ui-egui/src/editor/document.rs:497
 #: crates/ui-egui/src/lib.rs:6992
-#: crates/ui-egui/src/railingtype.rs:318
-#: crates/ui-egui/src/railingtype.rs:375
+#: crates/ui-egui/src/railingtype.rs:341
+#: crates/ui-egui/src/railingtype.rs:399
 #: crates/ui-egui/src/reinforce.rs:51
 #: crates/ui-egui/src/reinforce.rs:59
 #: crates/ui-egui/src/reinforce.rs:66
@@ -8973,7 +8973,7 @@ msgstr "Фіктивний сценарій"
 #: crates/ui-egui/src/browser.rs:1598
 #: crates/ui-egui/src/materials.rs:372
 #: crates/ui-egui/src/publisher.rs:621
-#: crates/ui-egui/src/railingtype.rs:271
+#: crates/ui-egui/src/railingtype.rs:284
 #: crates/ui-rune/src/messages.rs:115
 msgid "Duplicate"
 msgstr "дублікат"
@@ -9323,11 +9323,11 @@ msgstr "Редагувати групу: змінити її учасників;
 msgid "Edit Group: only the group's members can be picked and changed; the rest is greyed. Finish Edit Group keeps it."
 msgstr "Редагувати групу: вибирати та змінювати можна лише учасників групи; решта сіріє. Finish Edit Group зберігає його."
 
-#: crates/ui-egui/src/railingtype.rs:783
+#: crates/ui-egui/src/railingtype.rs:825
 msgid "Edit Hosts"
 msgstr "Редагувати хости"
 
-#: crates/ui-egui/src/railingtype.rs:782
+#: crates/ui-egui/src/railingtype.rs:824
 msgid "Edit Hosts: pick the stairs, ramps, floors, roofs and toposolids the railing stands on"
 msgstr "Редагувати хости: вибрати сходи, пандуси, підлоги, дахи та топосоли, на яких стоять поручні"
 
@@ -9354,11 +9354,11 @@ msgstr "Параметр редагування: у цьому параметр�
 msgid "Edit Parameter"
 msgstr "Редагувати параметр"
 
-#: crates/ui-egui/src/railingtype.rs:779
+#: crates/ui-egui/src/railingtype.rs:821
 msgid "Edit Path"
 msgstr "Редагувати шлях"
 
-#: crates/ui-egui/src/railingtype.rs:778
+#: crates/ui-egui/src/railingtype.rs:820
 msgid "Edit Path: draw the line the railing follows again, in plan"
 msgstr "Редагувати шлях: знову намалюйте лінію, за якою йде поруччя, у плані"
 
@@ -9395,7 +9395,7 @@ msgstr "Редагувати профіль: намалюйте контур с�
 msgid "Edit Railing Path"
 msgstr "Редагувати контур перил"
 
-#: crates/ui-egui/src/railingtype.rs:643
+#: crates/ui-egui/src/railingtype.rs:685
 msgid "Edit Railing: {}"
 msgstr "Редагувати перила: {}"
 
@@ -9844,7 +9844,7 @@ msgstr "Відстань між кінцевими зонами"
 msgid "Endpoint"
 msgstr "Кінцева точка"
 
-#: crates/ui-egui/src/railingtype.rs:350
+#: crates/ui-egui/src/railingtype.rs:374
 msgid "Ends"
 msgstr "Закінчується"
 
@@ -10220,13 +10220,13 @@ msgstr "Експорт…"
 msgid "Exposure class"
 msgstr "Клас експозиції"
 
-#: crates/ui-egui/src/railingtype.rs:352
-#: crates/ui-egui/src/railingtype.rs:1050
+#: crates/ui-egui/src/railingtype.rs:376
+#: crates/ui-egui/src/railingtype.rs:1092
 msgid "Extend at the end"
 msgstr "Подовжити в кінці"
 
-#: crates/ui-egui/src/railingtype.rs:351
-#: crates/ui-egui/src/railingtype.rs:1049
+#: crates/ui-egui/src/railingtype.rs:375
+#: crates/ui-egui/src/railingtype.rs:1091
 msgid "Extend at the start"
 msgstr "Розширити на початку"
 
@@ -10850,7 +10850,7 @@ msgstr "добре"
 #: crates/core/src/import.rs:2270
 #: crates/ui-egui/src/notes.rs:491
 #: crates/ui-egui/src/properties.rs:1603
-#: crates/ui-egui/src/railingtype.rs:769
+#: crates/ui-egui/src/railingtype.rs:811
 #: crates/ui-egui/src/sketch.rs:689
 #: crates/ui-egui/src/sketch.rs:1749
 #: crates/ui-egui/src/sketch.rs:1752
@@ -10958,7 +10958,7 @@ msgstr "Спочатку закінчіть або скасуйте ескіз: 
 msgid "Finish with a riser onto the floor above. Off, the last tread is level with that floor."
 msgstr "Завершіть стояком на поверх вище. Вимкнено, остання проступь знаходиться на одному рівні з підлогою."
 
-#: crates/ui-egui/src/railingtype.rs:767
+#: crates/ui-egui/src/railingtype.rs:809
 msgid "Finish: stop editing the hosts"
 msgstr "Готово: припинити редагування хостів"
 
@@ -11236,8 +11236,8 @@ msgstr "Поверх за гранню (FB): підлога на верхніх 
 msgid "Floor from Toposolid"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:384
-#: crates/ui-egui/src/railingtype.rs:387
+#: crates/ui-egui/src/railingtype.rs:408
+#: crates/ui-egui/src/railingtype.rs:411
 msgid "Floor or stair"
 msgstr "Поверх або сходи"
 
@@ -11726,15 +11726,15 @@ msgstr "З параметра проєкту"
 msgid "From the Project Base Point"
 msgstr "З базової точки проєкту"
 
-#: crates/ui-egui/src/railingtype.rs:404
+#: crates/ui-egui/src/railingtype.rs:428
 msgid "From the centre"
 msgstr "З центру"
 
-#: crates/ui-egui/src/railingtype.rs:405
+#: crates/ui-egui/src/railingtype.rs:429
 msgid "From the end"
 msgstr "З кінця"
 
-#: crates/ui-egui/src/railingtype.rs:403
+#: crates/ui-egui/src/railingtype.rs:427
 msgid "From the start"
 msgstr "З самого початку"
 
@@ -11814,11 +11814,11 @@ msgstr "Гейбл Ендс"
 msgid "Gap"
 msgstr "Розрив"
 
-#: crates/ui-egui/src/railingtype.rs:480
+#: crates/ui-egui/src/railingtype.rs:504
 msgid "Gap at the posts"
 msgstr "Розрив на стовпах"
 
-#: crates/ui-egui/src/railingtype.rs:477
+#: crates/ui-egui/src/railingtype.rs:501
 msgid "Gap at the top"
 msgstr "Розрив вгорі"
 
@@ -11832,8 +11832,8 @@ msgstr "Розрив до елемента"
 msgid "Gate Valve"
 msgstr "Засувка"
 
-#: crates/ui-egui/src/railingtype.rs:305
-#: crates/ui-egui/src/railingtype.rs:362
+#: crates/ui-egui/src/railingtype.rs:323
+#: crates/ui-egui/src/railingtype.rs:386
 msgid "General"
 msgstr "Загальний"
 
@@ -11921,12 +11921,12 @@ msgstr ""
 msgid "Go to"
 msgstr "Перейти до"
 
-#: crates/ui-egui/src/railingtype.rs:392
-#: crates/ui-egui/src/railingtype.rs:476
+#: crates/ui-egui/src/railingtype.rs:416
+#: crates/ui-egui/src/railingtype.rs:500
 msgid "Goes up to"
 msgstr "Підходить до"
 
-#: crates/ui-egui/src/railingtype.rs:860
+#: crates/ui-egui/src/railingtype.rs:902
 msgid "Gooseneck (level, then up)"
 msgstr "Гусяча шия (рівень, потім вгору)"
 
@@ -12408,7 +12408,7 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:851
 #: crates/ui-egui/src/properties.rs:4189
 #: crates/ui-egui/src/properties.rs:5827
-#: crates/ui-egui/src/railingtype.rs:1035
+#: crates/ui-egui/src/railingtype.rs:1077
 #: crates/ui-rune/src/options.rs:406
 msgid "Height"
 msgstr "Висота"
@@ -12424,7 +12424,7 @@ msgstr "Зміщення висоти від рівня"
 msgid "Height Offset:"
 msgstr "Зміщення висоти:"
 
-#: crates/ui-egui/src/railingtype.rs:473
+#: crates/ui-egui/src/railingtype.rs:497
 msgid "Height above floor"
 msgstr "Висота над підлогою"
 
@@ -12444,11 +12444,15 @@ msgstr "Висота будівлі без значення: `{}` не є дов
 msgid "Height of a level: `{}` is not a length"
 msgstr "Висота рівня: `{}` не є довжиною"
 
-#: crates/ui-egui/src/railingtype.rs:333
+#: crates/ui-egui/src/railingtype.rs:356
+msgid "Height of its origin"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:356
 msgid "Height of its top"
 msgstr "Висота його вершини"
 
-#: crates/ui-egui/src/railingtype.rs:320
+#: crates/ui-egui/src/railingtype.rs:343
 msgid "Height of the bar"
 msgstr "Висота штанги"
 
@@ -12493,7 +12497,7 @@ msgid "Hidden Line and Wireframe always draw their edges"
 msgstr "Hidden Line і Wireframe завжди малюють свої краї"
 
 #: crates/core/src/lines.rs:216
-#: crates/ui-egui/src/railingtype.rs:901
+#: crates/ui-egui/src/railingtype.rs:943
 msgid "Hidden Lines"
 msgstr "Приховані лінії"
 
@@ -12847,7 +12851,7 @@ msgstr ""
 msgid "How steep this flight is. On a ramp drawn along a line, type it in any of the three: the flight grows or shrinks to climb what it did"
 msgstr "Наскільки крутий цей рейс. На пандусі, накресленому вздовж лінії, введіть будь-який із трьох варіантів: планка зростає або зменшується, щоб піднятися на те, що вона зробила"
 
-#: crates/ui-egui/src/railingtype.rs:492
+#: crates/ui-egui/src/railingtype.rs:516
 msgid "How the rails connect at a landing, and how the railing shows on plans, are in Type Properties."
 msgstr "Спосіб зʼєднання рейок на сходовому майданчику та те, як перила зображені на планах, можна знайти у властивостях типу."
 
@@ -14010,7 +14014,7 @@ msgstr "Кілометрів на годину"
 #: crates/ui-egui/src/editor/connectors.rs:245
 #: crates/ui-egui/src/framing_ui.rs:765
 #: crates/ui-egui/src/framing_ui.rs:845
-#: crates/ui-egui/src/railingtype.rs:368
+#: crates/ui-egui/src/railingtype.rs:392
 #: crates/ui-rune/src/discipline/framing_system.rs:243
 #: crates/ui-rune/src/messages.rs:191
 #: crates/ui-rune/src/props/table.rs:106
@@ -14715,7 +14719,7 @@ msgstr "Рядок до рядка"
 msgid "Line to neutral"
 msgstr "Лінія до нейтралі"
 
-#: crates/ui-egui/src/railingtype.rs:430
+#: crates/ui-egui/src/railingtype.rs:454
 msgid "Line up with steps"
 msgstr "Шикуйтеся сходинками"
 
@@ -15614,13 +15618,13 @@ msgstr "Відповідні властивості: застосовано ти
 #: crates/ui-egui/src/properties.rs:2256
 #: crates/ui-egui/src/properties.rs:5786
 #: crates/ui-egui/src/properties.rs:6122
-#: crates/ui-egui/src/railingtype.rs:342
-#: crates/ui-egui/src/railingtype.rs:343
-#: crates/ui-egui/src/railingtype.rs:461
-#: crates/ui-egui/src/railingtype.rs:462
-#: crates/ui-egui/src/railingtype.rs:484
+#: crates/ui-egui/src/railingtype.rs:366
+#: crates/ui-egui/src/railingtype.rs:367
 #: crates/ui-egui/src/railingtype.rs:485
-#: crates/ui-egui/src/railingtype.rs:1063
+#: crates/ui-egui/src/railingtype.rs:486
+#: crates/ui-egui/src/railingtype.rs:508
+#: crates/ui-egui/src/railingtype.rs:509
+#: crates/ui-egui/src/railingtype.rs:1105
 #: crates/ui-rune/src/discipline/framing_members.rs:248
 #: crates/ui-rune/src/discipline/framing_system.rs:263
 #: crates/ui-rune/src/ui/types.rs:130
@@ -16472,7 +16476,7 @@ msgstr "Товщина монолітної плити"
 msgid "More parameters"
 msgstr "Більше параметрів"
 
-#: crates/ui-egui/src/railingtype.rs:412
+#: crates/ui-egui/src/railingtype.rs:436
 msgid "Most space between"
 msgstr "Найбільше простору між"
 
@@ -16710,8 +16714,8 @@ msgstr "НЕ ОГОРОДЖЕНО"
 #: crates/ui-egui/src/properties.rs:5111
 #: crates/ui-egui/src/properties.rs:7286
 #: crates/ui-egui/src/pyaddins.rs:1116
-#: crates/ui-egui/src/railingtype.rs:306
-#: crates/ui-egui/src/railingtype.rs:363
+#: crates/ui-egui/src/railingtype.rs:324
+#: crates/ui-egui/src/railingtype.rs:387
 #: crates/ui-egui/src/texttypes.rs:361
 #: crates/ui-egui/src/workplane.rs:295
 #: crates/ui-rune/src/discipline/framing_system.rs:244
@@ -17386,9 +17390,9 @@ msgstr "Параметр ненормализованої кривої"
 #: crates/ui-egui/src/properties.rs:5513
 #: crates/ui-egui/src/properties.rs:5845
 #: crates/ui-egui/src/pyaddins.rs:902
-#: crates/ui-egui/src/railingtype.rs:250
-#: crates/ui-egui/src/railingtype.rs:285
-#: crates/ui-egui/src/railingtype.rs:1065
+#: crates/ui-egui/src/railingtype.rs:263
+#: crates/ui-egui/src/railingtype.rs:298
+#: crates/ui-egui/src/railingtype.rs:1107
 #: crates/ui-egui/src/reinforce.rs:524
 #: crates/ui-egui/src/reinforce.rs:526
 #: crates/ui-egui/src/sectiontypes.rs:146
@@ -18153,7 +18157,7 @@ msgstr "Назва OmniClass"
 msgid "On"
 msgstr "Увімкнено"
 
-#: crates/ui-egui/src/railingtype.rs:895
+#: crates/ui-egui/src/railingtype.rs:937
 msgid "On Its Own Level"
 msgstr "На власному рівні"
 
@@ -18165,19 +18169,19 @@ msgstr "На лінії"
 msgid "On a grid"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:436
+#: crates/ui-egui/src/railingtype.rs:460
 msgid "On every … step"
 msgstr "На кожному … кроці"
 
-#: crates/ui-egui/src/railingtype.rs:895
+#: crates/ui-egui/src/railingtype.rs:937
 msgid "On the Level Above"
 msgstr "На рівень вище"
 
-#: crates/ui-egui/src/railingtype.rs:895
+#: crates/ui-egui/src/railingtype.rs:937
 msgid "On the Level Below"
 msgstr "На рівні нижче"
 
-#: crates/ui-egui/src/railingtype.rs:439
+#: crates/ui-egui/src/railingtype.rs:463
 msgid "On the first and last step of each flight"
 msgstr "На першій і останній сходинках кожного рейсу"
 
@@ -18221,7 +18225,7 @@ msgstr "Вибирати та змінювати можна лише його у
 msgid "Only number, length, area and volume fields calculate totals."
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:398
+#: crates/ui-egui/src/railingtype.rs:422
 msgid "Only one in each bay"
 msgstr "Тільки по одному в кожній бухті"
 
@@ -18820,10 +18824,10 @@ msgstr "Палітри"
 #: crates/ui-egui/src/curtain.rs:219
 #: crates/ui-egui/src/curtain.rs:655
 #: crates/ui-egui/src/properties.rs:5170
-#: crates/ui-egui/src/railingtype.rs:241
-#: crates/ui-egui/src/railingtype.rs:246
-#: crates/ui-egui/src/railingtype.rs:468
-#: crates/ui-egui/src/railingtype.rs:972
+#: crates/ui-egui/src/railingtype.rs:254
+#: crates/ui-egui/src/railingtype.rs:259
+#: crates/ui-egui/src/railingtype.rs:492
+#: crates/ui-egui/src/railingtype.rs:1014
 #: crates/ui-rune/src/discipline/curtain.rs:77
 msgid "Panel"
 msgstr "Панель"
@@ -18970,7 +18974,7 @@ msgstr "Параметр:"
 #: crates/ui-egui/src/parameters.rs:989
 #: crates/ui-egui/src/parameters.rs:1569
 #: crates/ui-egui/src/parameters.rs:1990
-#: crates/ui-egui/src/railingtype.rs:809
+#: crates/ui-egui/src/railingtype.rs:851
 #: crates/ui-rune/src/family/dialogs/purge.rs:79
 msgid "Parameters"
 msgstr "Параметри"
@@ -19171,7 +19175,7 @@ msgstr "Шаблонна графіка"
 msgid "Pattern Name"
 msgstr "Назва візерунка"
 
-#: crates/ui-egui/src/railingtype.rs:409
+#: crates/ui-egui/src/railingtype.rs:433
 msgid "Pattern offset"
 msgstr "Зсув візерунка"
 
@@ -19482,7 +19486,7 @@ msgstr "Спочатку виберіть систему карти: через 
 msgid "Pick a parameter of the shared parameters file."
 msgstr "Виберіть параметр зі спільного файлу параметрів."
 
-#: crates/ui-egui/src/railingtype.rs:491
+#: crates/ui-egui/src/railingtype.rs:515
 msgid "Pick a part on the left or in the picture to change it."
 msgstr "Виберіть частину ліворуч або на зображенні, щоб змінити її."
 
@@ -20314,7 +20318,7 @@ msgstr ""
 msgid "Places"
 msgstr "Місця"
 
-#: crates/ui-egui/src/railingtype.rs:407
+#: crates/ui-egui/src/railingtype.rs:431
 msgid "Placing"
 msgstr "Розміщення"
 
@@ -20697,7 +20701,7 @@ msgstr "Портретна"
 #: crates/ui-egui/src/properties.rs:676
 #: crates/ui-egui/src/properties.rs:695
 #: crates/ui-egui/src/properties.rs:5754
-#: crates/ui-egui/src/railingtype.rs:332
+#: crates/ui-egui/src/railingtype.rs:355
 #: crates/ui-egui/src/underlay.rs:439
 #: crates/ui-rune/src/discipline/underlayset.rs:153
 #: crates/ui-rune/src/props/table.rs:415
@@ -20722,12 +20726,12 @@ msgstr "Положення на робочій площині"
 msgid "Positioning"
 msgstr "Позиціонування"
 
-#: crates/ui-egui/src/railingtype.rs:366
-#: crates/ui-egui/src/railingtype.rs:970
+#: crates/ui-egui/src/railingtype.rs:390
+#: crates/ui-egui/src/railingtype.rs:1012
 msgid "Post"
 msgstr "Опублікувати"
 
-#: crates/ui-egui/src/railingtype.rs:361
+#: crates/ui-egui/src/railingtype.rs:385
 msgid "Post: {}"
 msgstr "Повідомлення: {}"
 
@@ -20737,15 +20741,15 @@ msgid "Postpone"
 msgstr "Відкласти"
 
 #: crates/core/src/graphics.rs:222
-#: crates/ui-egui/src/railingtype.rs:244
+#: crates/ui-egui/src/railingtype.rs:257
 msgid "Posts"
 msgstr "Пости"
 
-#: crates/ui-egui/src/railingtype.rs:312
+#: crates/ui-egui/src/railingtype.rs:330
 msgid "Posts and balusters can go up to a rail by its name."
 msgstr "Стовпи та балясини можуть підніматися до поруччя за його назвою."
 
-#: crates/ui-egui/src/railingtype.rs:450
+#: crates/ui-egui/src/railingtype.rs:474
 msgid "Posts go at the ends, at corners and where landings start, turn and end. Between them they are no more than this far apart. On a stair they can stand on every few steps instead: the count starts again after each post."
 msgstr "Стовпи йдуть на кінцях, у кутах і там, де посадки починаються, повертаються та закінчуються. Між ними не більше ніж так далеко один від одного. На сходах вони можуть стояти на кожні кілька сходинок: відлік починається заново після кожного стовпа."
 
@@ -20835,7 +20839,7 @@ msgstr "Попереднє налаштування: {}"
 msgid "Presets"
 msgstr "Предустановки"
 
-#: crates/ui-egui/src/railingtype.rs:1012
+#: crates/ui-egui/src/railingtype.rs:1054
 msgid "Press Tab over a part to pick it alone."
 msgstr "Натисніть Tab над частиною, щоб вибрати її окремо."
 
@@ -20948,7 +20952,6 @@ msgstr "Інформація про продукт"
 #: crates/ui-egui/src/presets.rs:391
 #: crates/ui-egui/src/properties.rs:5738
 #: crates/ui-egui/src/properties.rs:5799
-#: crates/ui-egui/src/railingtype.rs:314
 #: crates/ui-egui/src/settings.rs:777
 #: crates/ui-rune/src/ui/settings.rs:121
 msgid "Profile"
@@ -21295,7 +21298,7 @@ msgstr "Очищення {}"
 msgid "Purged {} unused."
 msgstr "Очищений {} невикористаний."
 
-#: crates/ui-egui/src/railingtype.rs:1009
+#: crates/ui-egui/src/railingtype.rs:1051
 msgid "Put Back Deleted Parts ({})"
 msgstr "Повернути видалені частини ({})"
 
@@ -21396,30 +21399,30 @@ msgstr "радіус:"
 msgid "Rafter"
 msgstr "Кроква"
 
-#: crates/ui-egui/src/railingtype.rs:969
+#: crates/ui-egui/src/railingtype.rs:1011
 msgid "Rail"
 msgstr "Залізниця"
 
-#: crates/ui-egui/src/railingtype.rs:888
+#: crates/ui-egui/src/railingtype.rs:930
 msgid "Rail Connection"
 msgstr "Залізничне сполучення"
 
-#: crates/ui-egui/src/railingtype.rs:889
-#: crates/ui-egui/src/railingtype.rs:912
+#: crates/ui-egui/src/railingtype.rs:931
+#: crates/ui-egui/src/railingtype.rs:954
 msgid "Rail Runs On By"
 msgstr "Залізниця проходить"
 
-#: crates/ui-egui/src/railingtype.rs:303
+#: crates/ui-egui/src/railingtype.rs:321
 msgid "Rail: {}"
 msgstr "Залізниця: {}"
 
 #: crates/core/src/commands.rs:2210
-#: crates/ui-egui/src/railingtype.rs:777
+#: crates/ui-egui/src/railingtype.rs:819
 msgid "Railing"
 msgstr "Перила"
 
 #: crates/core/src/commands.rs:2222
-#: crates/ui-egui/src/railingtype.rs:758
+#: crates/ui-egui/src/railingtype.rs:800
 msgid "Railing Hosts"
 msgstr "Перила Хости"
 
@@ -21427,7 +21430,7 @@ msgstr "Перила Хости"
 msgid "Railing Part"
 msgstr "Частина перил"
 
-#: crates/ui-egui/src/railingtype.rs:613
+#: crates/ui-egui/src/railingtype.rs:655
 msgid "Railing height: {}"
 msgstr "Висота поручнів: {}"
 
@@ -21442,7 +21445,7 @@ msgid "Railings"
 msgstr "Огорожі"
 
 #: crates/core/src/graphics.rs:221
-#: crates/ui-egui/src/railingtype.rs:243
+#: crates/ui-egui/src/railingtype.rs:256
 msgid "Rails"
 msgstr "Рейки"
 
@@ -21750,7 +21753,7 @@ msgstr "Копія для відновлення: {}"
 #: crates/ui-egui/src/leveltypes.rs:199
 #: crates/ui-egui/src/leveltypes.rs:205
 #: crates/ui-egui/src/leveltypes.rs:214
-#: crates/ui-egui/src/railingtype.rs:288
+#: crates/ui-egui/src/railingtype.rs:301
 msgid "Rectangle"
 msgstr "Прямокутник"
 
@@ -22075,8 +22078,8 @@ msgstr "Памʼятайте ключ"
 #: crates/ui-egui/src/properties.rs:7354
 #: crates/ui-egui/src/properties.rs:8151
 #: crates/ui-egui/src/publisher.rs:818
-#: crates/ui-egui/src/railingtype.rs:274
-#: crates/ui-egui/src/railingtype.rs:764
+#: crates/ui-egui/src/railingtype.rs:287
+#: crates/ui-egui/src/railingtype.rs:806
 #: crates/ui-rune/src/discipline/codecheck.rs:490
 #: crates/ui-rune/src/ui/start.rs:34
 msgid "Remove"
@@ -22136,7 +22139,7 @@ msgstr "Видалити обрамлення"
 msgid "Remove Framing: the selected walls, floors and roofs framed no more; their framing type stays in the project"
 msgstr "Видалити каркас: вибрані стіни, підлоги та дахи більше не мають каркаса; їхній тип каркаса залишається в проєкті"
 
-#: crates/ui-egui/src/railingtype.rs:730
+#: crates/ui-egui/src/railingtype.rs:772
 msgid "Remove Host: click a highlighted host. The railing will stop following it. Click Remove again to stop."
 msgstr "Видалити ведучого: натисніть виділеного ведучого. Перила перестануть слідувати за ним. Щоб зупинитися, знову натисніть «Видалити»."
 
@@ -22231,11 +22234,11 @@ msgstr ""
 msgid "Remove this rule from the amendment. The value from the code below it is used again."
 msgstr "Вилучити це правило зі зміни. Значення з коду нижче використовується повторно."
 
-#: crates/ui-egui/src/railingtype.rs:254
+#: crates/ui-egui/src/railingtype.rs:267
 msgid "Remove {}"
 msgstr "Видалити {}"
 
-#: crates/ui-egui/src/railingtype.rs:763
+#: crates/ui-egui/src/railingtype.rs:805
 msgid "Remove: click a highlighted host to take it away from the railing"
 msgstr "Видалити: натисніть виділену опору, щоб прибрати її з поручня"
 
@@ -23153,7 +23156,7 @@ msgstr "Обертання по Z:"
 msgid "Round"
 msgstr "Округла"
 
-#: crates/ui-egui/src/railingtype.rs:347
+#: crates/ui-egui/src/railingtype.rs:371
 msgid "Round at corners"
 msgstr "Закруглення кутів"
 
@@ -23170,7 +23173,7 @@ msgstr "Заокруглюйте кути доріжки в місцях її п
 msgid "Round tops up to"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:346
+#: crates/ui-egui/src/railingtype.rs:370
 msgid "Round where the slope changes"
 msgstr "Округлення в місці зміни нахилу"
 
@@ -24263,7 +24266,7 @@ msgstr "Відправити"
 msgid "Sent to {}."
 msgstr "Перейти до {}."
 
-#: crates/ui-egui/src/railingtype.rs:861
+#: crates/ui-egui/src/railingtype.rs:903
 msgid "Separate (each rail ends)"
 msgstr "Окремі (вкладні рейкові кінці)"
 
@@ -24398,11 +24401,11 @@ msgstr "Відкриваємо вал: натискаємо два протил�
 
 #: crates/core/src/schedule.rs:1225
 #: crates/ui-egui/src/properties.rs:5770
-#: crates/ui-egui/src/railingtype.rs:313
-#: crates/ui-egui/src/railingtype.rs:316
-#: crates/ui-egui/src/railingtype.rs:372
-#: crates/ui-egui/src/railingtype.rs:373
-#: crates/ui-egui/src/railingtype.rs:469
+#: crates/ui-egui/src/railingtype.rs:331
+#: crates/ui-egui/src/railingtype.rs:333
+#: crates/ui-egui/src/railingtype.rs:396
+#: crates/ui-egui/src/railingtype.rs:397
+#: crates/ui-egui/src/railingtype.rs:493
 #: crates/ui-egui/src/steel.rs:191
 msgid "Shape"
 msgstr "Форма"
@@ -24816,18 +24819,18 @@ msgstr ""
 msgid "Side"
 msgstr "Бік"
 
-#: crates/ui-egui/src/railingtype.rs:334
-#: crates/ui-egui/src/railingtype.rs:444
-#: crates/ui-egui/src/railingtype.rs:481
+#: crates/ui-egui/src/railingtype.rs:358
+#: crates/ui-egui/src/railingtype.rs:468
+#: crates/ui-egui/src/railingtype.rs:505
 msgid "Side offset"
 msgstr "Бічний офсет"
 
-#: crates/ui-egui/src/railingtype.rs:537
+#: crates/ui-egui/src/railingtype.rs:561
 msgid "Side view"
 msgstr "Пошук по сайту"
 
 #: crates/ui-egui/src/editor/sketch.rs:1897
-#: crates/ui-egui/src/railingtype.rs:479
+#: crates/ui-egui/src/railingtype.rs:503
 #: crates/ui-egui/src/reinforce.rs:186
 #: crates/ui-rune/src/messages.rs:334
 msgid "Sides"
@@ -25434,7 +25437,7 @@ msgstr "Простір"
 msgid "Space Category from"
 msgstr "Космічна категорія від"
 
-#: crates/ui-egui/src/railingtype.rs:412
+#: crates/ui-egui/src/railingtype.rs:436
 msgid "Space between"
 msgstr "Простір між"
 
@@ -25448,7 +25451,7 @@ msgstr "Простір застібає руку або облицювання; 
 #: crates/ui-egui/src/framing_ui.rs:816
 #: crates/ui-egui/src/linestyles/creator.rs:193
 #: crates/ui-egui/src/properties.rs:1941
-#: crates/ui-egui/src/railingtype.rs:396
+#: crates/ui-egui/src/railingtype.rs:420
 #: crates/ui-egui/src/reinforce.rs:67
 #: crates/ui-egui/src/reinforce.rs:89
 #: crates/ui-egui/src/reinforce.rs:151
@@ -25637,7 +25640,7 @@ msgstr "Назва типу зображення"
 msgid "Spot elevations owned by this standard"
 msgstr "Висоти плям, що належать цьому стандарту"
 
-#: crates/ui-egui/src/railingtype.rs:402
+#: crates/ui-egui/src/railingtype.rs:426
 msgid "Spread evenly"
 msgstr "Поза «69»"
 
@@ -25748,8 +25751,8 @@ msgstr "Стандартне імʼя"
 msgid "Standard rule pens"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:383
-#: crates/ui-egui/src/railingtype.rs:387
+#: crates/ui-egui/src/railingtype.rs:407
+#: crates/ui-egui/src/railingtype.rs:411
 msgid "Stands on"
 msgstr "Стійки на"
 
@@ -27629,7 +27632,7 @@ msgstr ""
 msgid "The ground's height, slope and aspect under the cursor"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:339
+#: crates/ui-egui/src/railingtype.rs:363
 msgid "The height is measured from the stair nosing or the floor. A side offset moves it to the left (plus) or right (minus) of the railing line."
 msgstr "Висота вимірюється від сходового шуму або підлоги. Змішаний зсув пересуває його на ліву (плюс) або праву (мінус) залізничної лінії."
 
@@ -28080,11 +28083,11 @@ msgstr "Проєктована координаційна система спі�
 msgid "The projects you open or save show here."
 msgstr "Проєкти, які ви можете відкрити або зберегти шоу тут."
 
-#: crates/ui-egui/src/railingtype.rs:349
+#: crates/ui-egui/src/railingtype.rs:373
 msgid "The radius of the curve. 0 makes a sharp corner."
 msgstr "радіус вигину. 0 робить гострий куточок."
 
-#: crates/ui-egui/src/railingtype.rs:354
+#: crates/ui-egui/src/railingtype.rs:378
 msgid "The rail goes on past the end of the railing by this much, level. Each railing can add more."
 msgstr "Пересадка переходить на цей кінець рейлінгу, рівень. Кожен рейлінг може додати більше."
 
@@ -28567,7 +28570,7 @@ msgstr ""
 msgid "There is no type to pick for this"
 msgstr "Для цього немає типу"
 
-#: crates/ui-egui/src/railingtype.rs:483
+#: crates/ui-egui/src/railingtype.rs:507
 msgid "There is one panel between each pair of posts."
 msgstr "Є одна панель між кожним паром постів."
 
@@ -28661,7 +28664,7 @@ msgstr "Вони слідують курсора над робочою площ�
 #: crates/ui-egui/src/properties.rs:2593
 #: crates/ui-egui/src/properties.rs:5809
 #: crates/ui-egui/src/properties.rs:6123
-#: crates/ui-egui/src/railingtype.rs:470
+#: crates/ui-egui/src/railingtype.rs:494
 #: crates/ui-rune/src/app/types.rs:255
 #: crates/ui-rune/src/discipline/framing_system.rs:144
 #: crates/ui-rune/src/discipline/framing_system.rs:254
@@ -29191,8 +29194,8 @@ msgstr "Інструменти"
 #: crates/ui-egui/src/export/mod.rs:985
 #: crates/ui-egui/src/lib.rs:8726
 #: crates/ui-egui/src/properties.rs:398
-#: crates/ui-egui/src/railingtype.rs:391
-#: crates/ui-egui/src/railingtype.rs:475
+#: crates/ui-egui/src/railingtype.rs:415
+#: crates/ui-egui/src/railingtype.rs:499
 #: crates/ui-egui/src/reinforce.rs:186
 #: crates/ui-egui/src/viewrange.rs:183
 #: crates/ui-rune/src/messages.rs:370
@@ -29268,12 +29271,12 @@ msgstr "Топ зліва"
 msgid "Top line"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:392
-#: crates/ui-egui/src/railingtype.rs:476
+#: crates/ui-egui/src/railingtype.rs:416
+#: crates/ui-egui/src/railingtype.rs:500
 msgid "Top of the railing"
 msgstr "Топ рейок"
 
-#: crates/ui-egui/src/railingtype.rs:393
+#: crates/ui-egui/src/railingtype.rs:417
 msgid "Top offset"
 msgstr "Топ офсет"
 
@@ -30186,7 +30189,7 @@ msgstr "Вгору"
 msgid "Up To"
 msgstr "До"
 
-#: crates/ui-egui/src/railingtype.rs:395
+#: crates/ui-egui/src/railingtype.rs:419
 msgid "Up to a rail means up to the bottom of that rail. Plus offsets move up, minus offsets move down."
 msgstr "До рейок означає до дна цієї рейки. Плюс offsets рухаються вгору, мінус offsets переміщаються вниз."
 
@@ -30708,7 +30711,7 @@ msgstr "Вибрані"
 msgid "Visible Line Style"
 msgstr "Вимкнений лінійний стиль"
 
-#: crates/ui-egui/src/railingtype.rs:900
+#: crates/ui-egui/src/railingtype.rs:942
 msgid "Visible Lines"
 msgstr "Віскі лінії"
 
@@ -31323,7 +31326,7 @@ msgstr "Де його спільні координати поклали у св
 msgid "Where its sheet's views are placed."
 msgstr "Де розміщуються його види аркуша."
 
-#: crates/ui-egui/src/railingtype.rs:424
+#: crates/ui-egui/src/railingtype.rs:448
 msgid "Where landings start, turn and end"
 msgstr "Де починається посадка, поворот і кінець"
 
@@ -31416,7 +31419,7 @@ msgstr "Широкі лінії"
 #: crates/ui-egui/src/properties.rs:2309
 #: crates/ui-egui/src/properties.rs:4171
 #: crates/ui-egui/src/properties.rs:4595
-#: crates/ui-egui/src/railingtype.rs:318
+#: crates/ui-egui/src/railingtype.rs:341
 #: crates/ui-rune/src/app/types.rs:283
 #: crates/ui-rune/src/ui/types.rs:170
 #: crates/ui-rune/src/ui/types.rs:208
@@ -31424,7 +31427,7 @@ msgstr "Широкі лінії"
 msgid "Width"
 msgstr "Ширина"
 
-#: crates/ui-egui/src/railingtype.rs:375
+#: crates/ui-egui/src/railingtype.rs:399
 msgid "Width (across)"
 msgstr "Ширина (акросом)"
 
@@ -34352,7 +34355,7 @@ msgstr "{}: `{}`' не висота"
 #: crates/ui-egui/src/properties.rs:2593
 #: crates/ui-egui/src/properties.rs:2625
 #: crates/ui-egui/src/properties.rs:6324
-#: crates/ui-egui/src/railingtype.rs:914
+#: crates/ui-egui/src/railingtype.rs:956
 #: crates/ui-egui/src/site/contour_display.rs:195
 #: crates/ui-egui/src/site/hardscape.rs:69
 #: crates/ui-rune/src/discipline/framing_system.rs:137
