@@ -335,6 +335,23 @@ impl BimApp {
         self.nav_bar(ui, rect, id);
     }
 
+    /// Place View: `place` with `params` puts the view, named `name` in the list, where sheet `sheet` has room for it. One it has no
+    /// room for stands past the paper's edge: it is selected, to be moved, and the status bar says so.
+    pub(crate) fn place_view(&mut self, sheet: Id, name: &str, params: serde_json::Value) {
+        let Some(reply) = self.run("place", params) else { return };
+        if reply["warning"].is_string() {
+            if let Some(id) = reply["id"].as_u64() {
+                self.selection = vec![id];
+            }
+            let sheet = self.session.model.sheet(sheet).map_or_else(String::new, |s| format!("{} - {}", s.number, s.name));
+            let text = tf(
+                "{} doesn't fit in what is free on {}, so it's past the paper's edge: move it, or give it a smaller scale",
+                &[name, &sheet],
+            );
+            self.status = Status { text, error: true, folders: Vec::new() };
+        }
+    }
+
     /// A schedule let go on sheet `sheet` at paper point `at`: `place` makes the viewport there,
     /// as Run Script or MCP would, and it becomes the selection.
     fn drop_schedule(&mut self, sheet: Id, drag: DragSchedule, at: P2) {
