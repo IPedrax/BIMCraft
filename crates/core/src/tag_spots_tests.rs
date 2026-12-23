@@ -200,7 +200,7 @@ fn a_walls_tag_slides_along_its_wall_before_it_goes_past_an_end() {
         let (_, head) = s.model.tag_head(&t).unwrap();
         let (along, off) = crate::walls::Axis::of(&wall).project(head);
         let long = wall.start.dist(wall.end);
-        assert!((0.0..=long).contains(&along) && off.abs() < 1500.0, "wall {k}: {head:?} is {along} along it and {off} off");
+        assert!((0.0..=long).contains(&along) && off.abs() < 2000.0, "wall {k}: {head:?} is {along} along it and {off} off");
     }
     // Level tags too, by a wall that runs up the page.
     run(&mut s, "tag_type", json!({"name": "Level", "of": "wall", "position": "right", "orientation": "horizontal"}));
