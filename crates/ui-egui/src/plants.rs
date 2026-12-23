@@ -515,7 +515,8 @@ impl BimApp {
                         // The columns share the table's width, less its scroll bar.
                         let inner = centre - ui.spacing().scroll.bar_width - 10.0;
                         let widths = [0.31, 0.29, 0.16, 0.12, 0.12].map(|part: f32| part * inner);
-                        let row_height = ui.spacing().interact_size.y;
+                        // A table's rows stand closer than the dialog's controls, so that it shows more plants.
+                        let row_height = ui.spacing().interact_size.y.min(24.0);
                         let pad = 6.0;
                         // A row of the table drawn in `rect`: each text cut to its column.
                         let draw = |ui: &Ui, rect: egui::Rect, cells: &[(RichText, egui::Color32)]| {
