@@ -4003,7 +4003,7 @@ msgstr "相机：单击视点所在位置，再单击其观察的目标：创建
 #: crates/ui-egui/src/halftone.rs:66
 #: crates/ui-egui/src/inquiry.rs:151
 #: crates/ui-egui/src/key_tables.rs:830
-#: crates/ui-egui/src/keynote_tool.rs:266
+#: crates/ui-egui/src/keynote_tool.rs:299
 #: crates/ui-egui/src/linestyles.rs:358
 #: crates/ui-egui/src/lineweights.rs:160
 #: crates/ui-egui/src/lineweights.rs:164
@@ -4491,7 +4491,7 @@ msgid "Change Folder…"
 msgstr ""
 
 #: crates/core/src/commands.rs:2708
-#: crates/ui-egui/src/keynote_tool.rs:229
+#: crates/ui-egui/src/keynote_tool.rs:257
 msgid "Change Keynote"
 msgstr ""
 
@@ -10241,6 +10241,18 @@ msgstr ""
 msgid "Evaluation and host references"
 msgstr ""
 
+#: crates/ui-egui/src/keynote_tool.rs:83
+msgid "Every keynote on this element shows {}, in every view."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:77
+msgid "Every keynote on this material shows {}, in every view."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:80
+msgid "Every keynote on this type shows {}, in every view."
+msgstr ""
+
 #: crates/ui-egui/src/site/landscape.rs:594
 msgid "Every other row shifted half a place"
 msgstr ""
@@ -10267,14 +10279,6 @@ msgstr ""
 
 #: crates/ui-egui/src/tagtypes.rs:377
 msgid "Every tag is clear already"
-msgstr ""
-
-#: crates/ui-egui/src/keynote_tool.rs:254
-msgid "Every tag of it, now and later"
-msgstr ""
-
-#: crates/ui-egui/src/keynote_tool.rs:255
-msgid "Every tag of it: {} now, and any later"
 msgstr ""
 
 #: crates/ui-egui/src/tagcheck.rs:171
@@ -12226,6 +12230,15 @@ msgstr ""
 msgid "Give the selection this code"
 msgstr ""
 
+#: crates/ui-egui/src/keynote_tool.rs:83
+msgid "Give this number to this element"
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:77
+#: crates/ui-egui/src/keynote_tool.rs:80
+msgid "Give this number to “{}” everywhere"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:911
 msgid "Gives every dimension the standard's dimension type, puts its level heads and spot elevation types into the project, refuses another dimension type while it is on, and keeps that state with the project."
 msgstr ""
@@ -13512,7 +13525,7 @@ msgstr ""
 msgid "Import from {}"
 msgstr ""
 
-#: crates/ui-egui/src/keynote_tool.rs:193
+#: crates/ui-egui/src/keynote_tool.rs:222
 msgid "Import or Write Keynotes…"
 msgstr ""
 
@@ -13520,7 +13533,7 @@ msgstr ""
 msgid "Import units"
 msgstr "导入单位"
 
-#: crates/ui-egui/src/keynote_tool.rs:164
+#: crates/ui-egui/src/keynote_tool.rs:193
 msgid "Import your keynotes here, or write them, then number the drawing."
 msgstr ""
 
@@ -14396,7 +14409,7 @@ msgid "Keyboard shortcuts applied."
 msgstr ""
 
 #: crates/core/src/tag_types.rs:1132
-#: crates/ui-egui/src/keynote_tool.rs:229
+#: crates/ui-egui/src/keynote_tool.rs:257
 #: crates/ui-egui/src/lib.rs:3120
 #: crates/ui-egui/src/lib.rs:7158
 msgid "Keynote"
@@ -18168,8 +18181,9 @@ msgid "Note Block: click a sheet to write a numbered list of notes"
 msgstr ""
 
 #: crates/ui-egui/src/electrical.rs:440
-#: crates/ui-egui/src/keynote_tool.rs:198
-#: crates/ui-egui/src/keynote_tool.rs:203
+#: crates/ui-egui/src/keynote_tool.rs:231
+#: crates/ui-egui/src/keynote_tool.rs:236
+#: crates/ui-egui/src/keynote_tool.rs:279
 #: crates/ui-rune/src/messages.rs:260
 msgid "Note:"
 msgstr "备注："
@@ -18365,12 +18379,12 @@ msgstr ""
 msgid "Number of Poles"
 msgstr "极数"
 
-#: crates/ui-egui/src/keynote_tool.rs:215
+#: crates/ui-egui/src/keynote_tool.rs:229
 msgid "Number the element, not the layer under the pointer. Tab switches between them."
 msgstr ""
 
-#: crates/ui-egui/src/keynote_tool.rs:239
-#: crates/ui-egui/src/keynote_tool.rs:240
+#: crates/ui-egui/src/keynote_tool.rs:269
+#: crates/ui-egui/src/keynote_tool.rs:270
 #: crates/ui-egui/src/lib.rs:8798
 msgid "Number:"
 msgstr ""
@@ -18438,7 +18452,8 @@ msgstr ""
 #: crates/ui-egui/src/halftone.rs:67
 #: crates/ui-egui/src/inquiry.rs:152
 #: crates/ui-egui/src/key_tables.rs:839
-#: crates/ui-egui/src/keynote_tool.rs:267
+#: crates/ui-egui/src/keynote_tool.rs:301
+#: crates/ui-egui/src/keynote_tool.rs:302
 #: crates/ui-egui/src/linestyles.rs:359
 #: crates/ui-egui/src/lineweights.rs:165
 #: crates/ui-egui/src/links.rs:113
@@ -18839,6 +18854,10 @@ msgstr ""
 msgid "Only the selected elements"
 msgstr ""
 
+#: crates/ui-egui/src/keynote_tool.rs:290
+msgid "Only this keynote"
+msgstr ""
+
 #: crates/ui-egui/src/dimtypes.rs:180
 #: crates/ui-egui/src/spots.rs:334
 #: crates/ui-egui/src/standards.rs:533
@@ -19131,7 +19150,7 @@ msgstr "方向"
 msgid "Orientation of New Tags"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:8770
+#: crates/ui-egui/src/lib.rs:8774
 msgid "Orientation:"
 msgstr ""
 
@@ -19174,6 +19193,10 @@ msgstr "其他"
 
 #: crates/ui-egui/src/ribbon.rs:226
 msgid "Other Tabs"
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:291
+msgid "Other keynotes on it are unchanged."
 msgstr ""
 
 #: crates/ui-egui/src/standards.rs:625
@@ -28788,7 +28811,7 @@ msgstr ""
 msgid "The project has no framing rule yet: Frame makes one."
 msgstr ""
 
-#: crates/ui-egui/src/keynote_tool.rs:192
+#: crates/ui-egui/src/keynote_tool.rs:221
 msgid "The project has no keynotes yet."
 msgstr ""
 
@@ -29634,7 +29657,7 @@ msgstr ""
 msgid "This format has no settings."
 msgstr ""
 
-#: crates/ui-egui/src/keynote_tool.rs:235
+#: crates/ui-egui/src/keynote_tool.rs:265
 msgid "This has no type or material to keep a number."
 msgstr ""
 
@@ -29660,10 +29683,6 @@ msgstr ""
 
 #: crates/ui-egui/src/sketch.rs:1859
 msgid "This outline is already in the sketch: the same outline is not drawn twice."
-msgstr ""
-
-#: crates/ui-egui/src/keynote_tool.rs:258
-msgid "This place only"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:6621
@@ -32057,7 +32076,7 @@ msgstr "西"
 msgid "What High Contrast Point Clouds, on the view control bar, draws a view's scans in"
 msgstr "视图控制栏上的“高对比度点云”用来绘制视图中扫描的颜色"
 
-#: crates/ui-egui/src/keynote_tool.rs:200
+#: crates/ui-egui/src/keynote_tool.rs:233
 msgid "What Is Under the Pointer"
 msgstr ""
 
@@ -32322,7 +32341,7 @@ msgstr ""
 msgid "Whoever has a key of their own always uses it. Off, one who has none uses a key a guest lends"
 msgstr "有自己密钥的人始终使用自己的。关闭后，没有密钥的人使用访客借出的密钥"
 
-#: crates/ui-egui/src/keynote_tool.rs:214
+#: crates/ui-egui/src/keynote_tool.rs:228
 msgid "Whole Element"
 msgstr ""
 
@@ -34661,6 +34680,14 @@ msgstr ""
 #: crates/ui-egui/src/start.rs:150
 msgid "{} h ago"
 msgstr "{} 小时前"
+
+#: crates/ui-egui/src/keynote_tool.rs:68
+msgid "{} has keynote number {}."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:69
+msgid "{} has no keynote number yet."
+msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:8598
 msgid "{} has no void that cuts a host. Give it one in the Family Editor (a void that cuts the host, or both), then cut."
@@ -46853,3 +46880,12 @@ msgstr "上"
 #: crates/ui-egui/src/lib.rs:7359
 #~ msgid "Put a view on this sheet: one not on a sheet yet"
 #~ msgstr "将一个视图放到此图纸上：尚未上图纸的视图"
+#: crates/ui-egui/src/keynote_tool.rs:254
+#~ msgid "Every tag of it, now and later"
+#~ msgstr ""
+#: crates/ui-egui/src/keynote_tool.rs:255
+#~ msgid "Every tag of it: {} now, and any later"
+#~ msgstr ""
+#: crates/ui-egui/src/keynote_tool.rs:258
+#~ msgid "This place only"
+#~ msgstr ""
