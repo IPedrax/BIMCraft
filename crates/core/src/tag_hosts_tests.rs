@@ -192,3 +192,25 @@ fn a_tag_pasted_alone_names_what_it_comes_to() {
     let e = paste(&mut s, [2000.0, 0.0]).map(|v| v.to_string()).unwrap_or_else(|e| e);
     assert!(e.contains("has a tag in this view already"), "{e}");
 }
+
+#[test]
+fn a_rooms_empty_floor_is_the_room_to_tag_but_hidden_or_cropped_away() {
+    let mut s = Session::default();
+    run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0], [6000, 4000], [0, 4000]], "closed": true}));
+    let room = id(&run(&mut s, "room", json!({"point": [3000, 2000], "name": "Kitchen"})));
+    let level = s.model.elements.iter().find(|(_, e)| matches!(e, Element::Level(_))).map(|(id, _)| *id).unwrap();
+    let at = |s: &Session, x: f64| s.model.room_to_tag(level, level, P2(x, 500.0));
+    assert_eq!((at(&s, 5000.0), at(&s, 9000.0)), (Some(room), None));
+    run(&mut s, "modify", json!({"id": level, "crop": [[0, 0], [4000, 4000]]}));
+    assert_eq!((at(&s, 5000.0), at(&s, 1000.0)), (None, Some(room)));
+    for (hide, show) in
+        [(json!({"hide_elements": [room]}), json!({"show_elements": [room]})), (json!({"hide": ["room"]}), json!({"show": ["room"]}))]
+    {
+        for (p, seen) in [(hide, None), (show, Some(room))] {
+            let mut p = p;
+            p["view"] = json!(level);
+            run(&mut s, "graphics", p.clone());
+            assert_eq!(at(&s, 1000.0), seen, "{p}");
+        }
+    }
+}

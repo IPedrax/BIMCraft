@@ -124,6 +124,19 @@ impl Model {
         let there = self.elements.iter().filter(|(_, e)| like(e)).filter_map(|(id, _)| Spot::of(self, *id));
         element_at(self, there.filter(|s| s.may_hold(p) && fits(self, t, s.id, level)).map(|s| s.id), p)
     }
+
+    /// The room whose floor is at `p` in plan `view` of `level`, for the Tag tool where nothing else is under the pointer: none where
+    /// the view hides it or its crop leaves `p` out.
+    pub fn room_to_tag(&self, view: Id, level: Id, p: P2) -> Option<Id> {
+        let turned = crate::scope_box::crop_turn(self, view).is_some_and(|t| t != 0.0);
+        if let Some([lo, hi]) = self.shown_crop(view).filter(|_| !turned)
+            && !((lo.0..=hi.0).contains(&p.0) && (lo.1..=hi.1).contains(&p.1))
+        {
+            return None;
+        }
+        let room = Rooms::new(self).room_at(self.guid(level), p)?;
+        crate::graphics::Look::of(self, view).shows(room).then_some(room)
+    }
 }
 
 /// How far from the point element `id` names `p` is, when `p` is on the element in plan; none when it isn't.

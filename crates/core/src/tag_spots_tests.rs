@@ -140,7 +140,7 @@ fn the_check_finds_tags_over_each_other_empty_cut_and_pointing_at_nothing() {
     // Nothing on a sheet, nothing to look over; then its plan, where such tags are blank.
     assert_eq!(run(&mut s, "tag_check", json!({})), json!({"count": 0, "views": []}));
     let sheet = id(&run(&mut s, "sheet", json!({"number": "A101", "name": "Plan"})));
-    run(&mut s, "viewport", json!({"sheet": "A101", "view": level, "at": [200, 150]}));
+    run(&mut s, "place", json!({"sheet": "A101", "view": level, "at": [200, 150]}));
     assert_eq!(run(&mut s, "tag_check", json!({"sheet": "A101"}))["views"][0]["empty"], json!([a, b]));
     let lettered = |d: &crate::render::Drawing| {
         d.owners.iter().zip(&d.parts).filter(|(o, p)| [Some(a), Some(b)].contains(o) && **p == crate::render::Part::Text).count()
