@@ -423,3 +423,57 @@ fn a_door_put_where_one_was_deleted_has_its_tag_and_the_status_line_says_so() {
     let new = *ids(&h, "door").last().unwrap();
     assert_eq!(h.state().status.text, format!("The tag now names Door {new}."));
 }
+
+#[test]
+fn a_tag_that_would_land_on_a_note_is_shown_and_placed_clear_of_it_and_arrange_tags_puts_it_back() {
+    let mut h = app(WALL);
+    let tags = ids(&h, "tag");
+    h.state_mut().run("delete", json!({"ids": tags}));
+    h.state_mut().run("tag_type", json!({"name": "Over", "of": "door", "position": "above", "default": true}));
+    let door = ids(&h, "door")[0];
+    h.state_mut().run("tag", json!({"ids": [door]}));
+    let of = |h: &Harness<BimApp>| match h.state().session.model.elements.get(*ids(h, "tag").last().unwrap()) {
+        Some(Element::Tag(t)) => t.clone(),
+        other => panic!("{other:?}"),
+    };
+    let usual = h.state().session.model.tag_usual_place(&of(&h));
+    h.state_mut().run("text", json!({"at": [2000.0 + usual.0, usual.1], "text": "SEE DETAIL"}));
+    press(&mut h, "Annotate");
+    press_in_panel(&mut h, "Tag", "Arrange Tags");
+    assert!(of(&h).found);
+    assert_eq!(h.state().status.text, "Tags moved to a clear spot: 1");
+    // The tool shows it where the click puts it.
+    let was = of(&h);
+    let one = was.offset;
+    let id = *ids(&h, "tag").last().unwrap();
+    h.state_mut().run("delete", json!({"ids": [id]}));
+    let shown = h.state().tag_placed(Tag { offset: None, found: false, ..was });
+    assert_eq!(shown.offset, one);
+    h.state_mut().run("tag", json!({"ids": [door]}));
+    assert_eq!(of(&h).offset, one);
+    let note = ids(&h, "text")[0];
+    h.state_mut().run("delete", json!({"ids": [note]}));
+    press_in_panel(&mut h, "Tag", "Arrange Tags");
+    assert_eq!((of(&h).offset, of(&h).found), (None, false));
+    press_in_panel(&mut h, "Tag", "Arrange Tags");
+    assert_eq!(h.state().status.text, "Every tag is clear already");
+}
+
+#[test]
+fn check_tags_lists_what_overlaps_and_a_click_goes_to_it() {
+    let mut h = app(WALL);
+    let door = ids(&h, "door")[0];
+    let first = ids(&h, "tag")[0];
+    h.state_mut().run("tag", json!({"ids": [door], "type": null}));
+    let second = *ids(&h, "tag").last().unwrap();
+    press(&mut h, "Annotate");
+    press_in_panel(&mut h, "Tag", "Check Tags");
+    h.run();
+    h.get_by_label("Overlapping: tag “D1” (Door) and tag “D1” (Door)").click();
+    h.run();
+    assert_eq!(h.state().selection, vec![second, first]);
+    // Moved off, there is nothing more to say.
+    h.state_mut().run("modify", json!({"id": second, "offset": [0, 3000]}));
+    h.run();
+    h.get_by_label("Every tag here can be read.");
+}

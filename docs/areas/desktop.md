@@ -613,6 +613,15 @@ are; dropping its leader's end on another of the kind does that (`Model::tag_hos
 names the one it comes to (`tag_hosts::pasted`). A leader's bend and end go round with a door, window or component turned or flipped where it
 stands (`tag_hosts::turn`).
 
+A new tag of a type whose place is taken goes to the first clear spot (`tag_spots.rs`): the other sides of what it names, its middle, then
+the sides again with room for one more tag between, and for two. What is in the way is read from the plan itself, drawn as it prints and only near
+the tags (`render::draw_near`): all lettering, other tags' boxes, doors, windows, columns and components, the heads of marks, and the crop's edge; walls' lines
+and hatching read under a tag. A spot found is an `offset` with `found: true`, which `tag_arrange` (Arrange Tags) may change again and a drag
+clears; an `offset` someone gave stays, unless the tag is among those selected (`moved: true`). It is worked out when a tag is placed or arranged, never while
+drawing; the Tag tool's preview keeps the spot it found until the tag or the model changes (`BimApp::tag_placed`). `tag_check` (Check Tags,
+`tagcheck.rs`) lists a plan's tags that lie over lettering, say nothing, are cut by the crop or whose leader ends off what they name, and, apart from the
+count, what has no tag among the kinds the plan tags.
+
 A tag's `orientation` is Revit's (issue 873): `horizontal`, the default and what a file without one holds; `vertical`, a quarter turn
 counter-clockwise; or `model`, along what it names (`Model::tag_direction`: a door's or window's wall at the opening, a curved one's tangent, a
 wall's or a run's line, a column's or component's angle), turning as that turns. Horizontal and Vertical are the view's, so a plan turned to true

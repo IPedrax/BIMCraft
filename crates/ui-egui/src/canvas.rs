@@ -7652,7 +7652,7 @@ impl BimApp {
                 if let Some(id) = hovered {
                     let type_name = self.tag_type_for(id);
                     let label = Some(self.tag_label.trim().to_string()).filter(|l| !l.is_empty() && type_name.is_none());
-                    sketched(&Element::Tag(Tag {
+                    sketched(&Element::Tag(self.tag_placed(Tag {
                         host: m.guid(id),
                         view: in_view(),
                         ceiling: matches!(self.sheet, Sheet::Ceiling(_)),
@@ -7663,8 +7663,9 @@ impl BimApp {
                         leader_bend: None,
                         leader_end: None,
                         leader_side: None,
+                        found: false,
                         label,
-                    }));
+                    })));
                 }
                 return;
             }
