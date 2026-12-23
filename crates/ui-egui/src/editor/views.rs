@@ -300,6 +300,9 @@ pub(crate) struct Views {
     pub(crate) handles3d_shown: Vec<(egui::Pos2, super::handles3d::Handle3d)>,
     /// The selection being dragged to move it (`drag_move.rs`).
     pub(super) moving: Option<super::drag_move::MoveDrag>,
+    /// What the selection box being dragged would change in the selection, were it let go now.
+    #[cfg(test)]
+    pub(crate) boxed: Vec<super::select_box::Picked>,
     /// A Modify tool in hand (`modify.rs`): Move, Copy, Rotate, Mirror, Scale or Offset, with what has been clicked.
     pub(crate) modify: Option<super::modify::Modifying>,
     /// Where a Modify tool in hand in {3D} would put the forms it takes: their boxes, for the picture to draw with
@@ -2808,6 +2811,24 @@ impl FamilyEditor {
             let taken: Vec<Picked> = scene.in_box(from, to).into_iter().filter(|p| pins || !is_pinned(*p)).collect();
             self.selection.apply(&taken, super::select_box::How::of(crate::canvas::click_modifiers(ui)));
         }
+        // While the box is dragged, what letting it go here would take is lit.
+        let lit = match (self.selection.dragged(ui), scene.as_ref()) {
+            (Some((from, to)), Some(scene)) => {
+                let taken: Vec<Picked> = scene.in_box(from, to).into_iter().filter(|p| pins || !is_pinned(*p)).collect();
+                let how = super::select_box::How::of(crate::canvas::click_modifiers(ui));
+                let lit = self.selection.changed_by(&taken, how);
+                let stroke = Stroke::new(2.5, crate::style::canvas_pal().hover);
+                painter.extend(lit.iter().flat_map(|p| scene.pieces(*p)).map(|s| egui::Shape::line_segment(s, stroke)));
+                lit
+            }
+            _ => Vec::new(),
+        };
+        #[cfg(test)]
+        {
+            self.views.boxed = lit;
+        }
+        #[cfg(not(test))]
+        drop(lit);
         // The view's ways in the family's axes, for the move below (the view's drawing isn't read past here).
         let (across, up) = (c.staged.vector(which, P2(1.0, 0.0)), c.staged.vector(which, P2(0.0, 1.0)));
         // A press on an element and a drag: one not selected is selected first, alone or with Ctrl added; then the
