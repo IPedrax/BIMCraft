@@ -188,6 +188,24 @@ ENDSEC;END-ISO-10303-21;",
     }
 
     #[test]
+    fn ifc_grids_a_lone_axis_has_the_annotation_attributes_of_its_schema() {
+        let mut s = Session::new();
+        run(&mut s, "grid", json!({"name": "Solo", "start": [100,200], "end": [3100,4200]}));
+        let dir = tempfile::tempdir().unwrap();
+        // IFC4.3 added `PredefinedType` to `IfcAnnotation`.
+        for (format, attributes) in [("ifc4", 7), ("ifc4x3", 8), ("ifc2x3", 7)] {
+            let path = dir.path().join(format!("{format}.ifc"));
+            run(&mut s, "export", json!({"format": format, "path": path}));
+            let f = step::parse(&std::fs::read(&path).unwrap()).unwrap();
+            let annotation = f.entities.values().find(|e| e.name == "IFCANNOTATION").expect("a lone grid is an annotation");
+            assert_eq!(annotation.args.len(), attributes, "{format}");
+            let mut reopened = Session::new();
+            run(&mut reopened, "open", json!({"path": path}));
+            assert_eq!(grids(&mut reopened), vec![json!(["Solo", [100.0, 200.0], [3100.0, 4200.0]])], "{format}");
+        }
+    }
+
+    #[test]
     fn ifc_grids_without_native_grids_write_no_grid_entities_or_annotations() {
         let text = bimcraft_core::ifc::export(&Session::new().model);
         let f = step::parse(text.as_bytes()).unwrap();
