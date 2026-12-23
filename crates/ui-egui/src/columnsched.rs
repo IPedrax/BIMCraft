@@ -181,15 +181,19 @@ impl BimApp {
         };
         let hovered = response.hover_pos().and_then(under);
         if response.clicked() {
-            let add = ui.input(|i| i.modifiers.command || i.modifiers.shift);
-            let hit: Vec<Id> =
-                hovered.and_then(|h| pieces().find(|p| p.ids.first() == Some(&h))).map(|p| p.ids.clone()).unwrap_or_default();
-            if !add {
-                self.selection.clear();
-            }
-            for one in hit {
-                if !self.selection.contains(&one) {
-                    self.selection.push(one);
+            // As in any view: Ctrl adds, Shift takes away.
+            let (add, take) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));
+            let hit = hovered.and_then(|h| pieces().find(|p| p.ids.first() == Some(&h))).map(|p| p.ids.clone()).unwrap_or_default();
+            if take {
+                self.selection.retain(|id| !hit.contains(id));
+            } else {
+                if !add {
+                    self.selection.clear();
+                }
+                for one in hit {
+                    if !self.selection.contains(&one) {
+                        self.selection.push(one);
+                    }
                 }
             }
         }

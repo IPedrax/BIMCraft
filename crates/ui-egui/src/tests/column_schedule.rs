@@ -16,6 +16,16 @@ fn made(h: &mut Harness<'static, BimApp>) -> u64 {
     id
 }
 
+/// A primary click at a point on screen, holding modifier keys.
+fn press_at(h: &mut Harness<'static, BimApp>, pos: Pos2, modifiers: Modifiers) {
+    h.hover_at(pos);
+    h.run();
+    for pressed in [true, false] {
+        h.event_modifiers(Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers }, modifiers);
+    }
+    h.run();
+}
+
 #[test]
 fn it_opens_in_a_tab_is_listed_and_its_columns_are_picked_in_it() {
     let mut h = app(FRAME);
@@ -42,6 +52,12 @@ fn it_opens_in_a_tab_is_listed_and_its_columns_are_picked_in_it() {
     let at = canvas.rect.min + vec2(x, y);
     click_at(&mut h, at);
     assert_eq!(h.state().selection, [columns[1]]);
+    // Ctrl adds to what is selected and Shift takes away, as in any view.
+    h.state_mut().selection = vec![columns[0]];
+    press_at(&mut h, at, Modifiers::COMMAND);
+    assert_eq!(h.state().selection, columns);
+    press_at(&mut h, at, Modifiers::SHIFT);
+    assert_eq!(h.state().selection, [columns[0]]);
 }
 
 #[test]
