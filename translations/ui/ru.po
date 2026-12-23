@@ -438,7 +438,7 @@ msgstr "Объединить выбранные на одном виде лин�
 msgid "A dictionary is a file of parameter definitions that projects can share. Load one, then choose the active one to work with below."
 msgstr "Словарь — файл определений параметров для совместного использования в проектах. Загрузите словарь и выберите активный для работы ниже."
 
-#: crates/ui-egui/src/canvas.rs:7223
+#: crates/ui-egui/src/canvas.rs:7260
 msgid "A dimension has two references at least."
 msgstr "Для размера нужны как минимум две привязки."
 
@@ -1433,7 +1433,7 @@ msgstr "Добавить/удалить вершину"
 msgid "Add/Remove Segments"
 msgstr "Добавить/удалить сегменты"
 
-#: crates/ui-egui/src/canvas.rs:4759
+#: crates/ui-egui/src/canvas.rs:4796
 msgid "Add/Remove Segments works in a 3D view."
 msgstr ""
 
@@ -1645,7 +1645,7 @@ msgstr "Выравнивание выполняется на плане. В 3D-�
 msgid "Align takes a form's straight edge, a side the view sees edge on, or its end: click on its outline."
 msgstr "Для выравнивания щёлкните на контуре прямое ребро формы, боковую грань, видимую с ребра, или торец."
 
-#: crates/ui-egui/src/canvas.rs:2539
+#: crates/ui-egui/src/canvas.rs:2576
 msgid "Align to Wall"
 msgstr ""
 
@@ -2045,7 +2045,7 @@ msgstr "И:"
 
 #: crates/core/src/snap.rs:82
 #: crates/ui-egui/src/adaptive_editor.rs:538
-#: crates/ui-egui/src/canvas.rs:2513
+#: crates/ui-egui/src/canvas.rs:2550
 #: crates/ui-egui/src/coordinates.rs:625
 #: crates/ui-egui/src/editor/nested.rs:304
 #: crates/ui-egui/src/orbit/fascias.rs:326
@@ -4174,7 +4174,7 @@ msgstr "Высота потолка"
 msgid "Ceiling Luminaire"
 msgstr "Потолочный светильник"
 
-#: crates/ui-egui/src/canvas.rs:3975
+#: crates/ui-egui/src/canvas.rs:4012
 #: crates/ui-egui/src/properties.rs:3658
 #: crates/ui-rune/src/views.rs:358
 msgid "Ceiling Plan"
@@ -4293,7 +4293,7 @@ msgstr "Ширина центрального косоура"
 msgid "Centre Stringer Width (Optional)"
 msgstr "Ширина центрального косоура (необязательно)"
 
-#: crates/ui-egui/src/canvas.rs:8771
+#: crates/ui-egui/src/canvas.rs:8818
 msgid "Centreline"
 msgstr "Ось"
 
@@ -4849,7 +4849,7 @@ msgstr "Замок фиксирует или освобождает длину, 
 msgid "Click a painted face to take its paint off."
 msgstr "Щёлкните по окрашенной грани, чтобы снять окраску."
 
-#: crates/ui-egui/src/canvas.rs:4819
+#: crates/ui-egui/src/canvas.rs:4856
 msgid "Click a panel of the curtain wall to put the opening in."
 msgstr ""
 
@@ -4944,7 +4944,7 @@ msgstr "Укажите на листе место для нумерованно�
 msgid "Click a stair or a ramp for a railing down each side, or the start of a path."
 msgstr "Выберите лестницу или пандус для ограждений по обеим сторонам либо укажите начало траектории."
 
-#: crates/ui-egui/src/canvas.rs:4846
+#: crates/ui-egui/src/canvas.rs:4883
 #: crates/ui-egui/src/lib.rs:9417
 msgid "Click a straight wall, a line or a slab's edge for the elevation to look at."
 msgstr "Выберите прямую стену, линию или ребро плиты, на которое будет направлен фасад."
@@ -5051,7 +5051,7 @@ msgstr "Укажите точку вне центра поворота."
 msgid "Click away from the origin."
 msgstr "Укажите точку вне начала координат."
 
-#: crates/ui-egui/src/canvas.rs:5677
+#: crates/ui-egui/src/canvas.rs:5714
 msgid "Click both ends of each riser. A stair needs two risers at least."
 msgstr "Укажите оба конца каждого подступенка. Для лестницы нужны как минимум два подступенка."
 
@@ -5728,7 +5728,7 @@ msgstr "Укажите новый уровень на высоте объект�
 msgid "Click where the north arrow goes. Esc cancels."
 msgstr "Укажите положение стрелки севера. Esc — отмена."
 
-#: crates/ui-egui/src/canvas.rs:6116
+#: crates/ui-egui/src/canvas.rs:6153
 msgid "Click where the note goes: its top left corner."
 msgstr "Укажите левый верхний угол примечания."
 
@@ -8389,12 +8389,12 @@ msgstr "Положение ребра задаёт метка размера «{
 msgid "Dimension label {} sets this end: change it in Family Types."
 msgstr "Положение конца задаёт метка размера «{}». Измените её в окне «Типы семейства»."
 
-#: crates/ui-egui/src/canvas.rs:6988
+#: crates/ui-egui/src/canvas.rs:7025
 msgid "Dimension text"
 msgstr "Размерный текст"
 
-#: crates/ui-egui/src/canvas.rs:6997
-#: crates/ui-egui/src/canvas.rs:7059
+#: crates/ui-egui/src/canvas.rs:7034
+#: crates/ui-egui/src/canvas.rs:7096
 msgid "Dimension {}"
 msgstr "Размер {}"
 
@@ -9646,7 +9646,7 @@ msgstr "Отм."
 
 #: crates/core/src/commands.rs:2645
 #: crates/core/src/site/colours.rs:51
-#: crates/ui-egui/src/canvas.rs:7896
+#: crates/ui-egui/src/canvas.rs:7933
 #: crates/ui-egui/src/clouds.rs:516
 #: crates/ui-egui/src/coordinates.rs:576
 #: crates/ui-egui/src/coordinates.rs:793
@@ -9903,7 +9903,7 @@ msgstr "Запись"
 msgid "Envelope and Energy"
 msgstr "Ограждающие конструкции и энергия"
 
-#: crates/ui-egui/src/canvas.rs:7153
+#: crates/ui-egui/src/canvas.rs:7190
 msgid "Equal"
 msgstr "Равны"
 
@@ -10247,7 +10247,7 @@ msgstr "Границы"
 msgid "Exterior"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8769
+#: crates/ui-egui/src/canvas.rs:8816
 #: crates/ui-egui/src/sketch.rs:112
 msgid "Exterior Face"
 msgstr "Наружная грань"
@@ -13396,7 +13396,7 @@ msgstr "Вставить разрез"
 msgid "Insert from File"
 msgstr "Вставить из файла"
 
-#: crates/ui-egui/src/canvas.rs:7748
+#: crates/ui-egui/src/canvas.rs:7785
 #: crates/ui-egui/src/stairgrips.rs:152
 msgid "Inside the rules"
 msgstr "Все правила соблюдены"
@@ -13523,7 +13523,7 @@ msgstr "Масштаб интерфейса"
 msgid "Interior"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8770
+#: crates/ui-egui/src/canvas.rs:8817
 #: crates/ui-egui/src/sketch.rs:111
 msgid "Interior Face"
 msgstr "Внутренняя грань"
@@ -13843,7 +13843,7 @@ msgstr "Объединить в полилинию"
 msgid "Join into Polyline (PJ): the lines selected, meeting end to end, become one polyline"
 msgstr "Соединить выбранные линии с общими концами в одну полилинию (PJ)"
 
-#: crates/ui-egui/src/canvas.rs:5057
+#: crates/ui-egui/src/canvas.rs:5094
 msgid "Joined: {} cuts {}."
 msgstr ""
 
@@ -14398,7 +14398,7 @@ msgid "Lend your AI key?"
 msgstr "Разрешить использование ключа ИИ?"
 
 #: crates/core/src/family.rs:4406
-#: crates/ui-egui/src/canvas.rs:2512
+#: crates/ui-egui/src/canvas.rs:2549
 #: crates/ui-egui/src/framing_members.rs:134
 #: crates/ui-egui/src/framing_ui.rs:508
 #: crates/ui-egui/src/framing_ui.rs:528
@@ -15040,7 +15040,7 @@ msgstr "Нагрузки и сочетания"
 msgid "Load…"
 msgstr "Загрузить…"
 
-#: crates/ui-egui/src/canvas.rs:2529
+#: crates/ui-egui/src/canvas.rs:2566
 msgid "Local Origin"
 msgstr ""
 
@@ -15155,7 +15155,7 @@ msgstr "Зафиксировать глубину проступи"
 msgid "Lock Tread Depth: keep every tread the same depth. Turn it off to let each flight stretch or squeeze its treads, within the rules, so it ends exactly where you click."
 msgstr "Зафиксировать одинаковую глубину проступей. При отключении глубина подстраивается в пределах норм для точного завершения марша в указанной точке."
 
-#: crates/ui-egui/src/canvas.rs:7339
+#: crates/ui-egui/src/canvas.rs:7376
 msgid "Lock alignment"
 msgstr "Зафиксировать выравнивание"
 
@@ -15163,11 +15163,11 @@ msgstr "Зафиксировать выравнивание"
 msgid "Lock locks a line picked with no Offset, in a plan or an elevation"
 msgstr "Фиксация доступна для линии, выбранной без смещения на плане или фасаде"
 
-#: crates/ui-egui/src/canvas.rs:6952
+#: crates/ui-egui/src/canvas.rs:6989
 msgid "Lock segment {}"
 msgstr "Зафиксировать сегмент {}"
 
-#: crates/ui-egui/src/canvas.rs:6965
+#: crates/ui-egui/src/canvas.rs:7002
 msgid "Lock segment {} at its length, so what it measures to moves together"
 msgstr "Зафиксировать длину сегмента {}, чтобы связанные элементы перемещались вместе"
 
@@ -15179,7 +15179,7 @@ msgstr "Зафиксировать: привязать каждую выбран
 msgid "Lock: the dimensions this parameter labels keep its value when planes are dragged"
 msgstr "Зафиксировать: при перетаскивании плоскостей размеры с меткой этого параметра сохраняют своё значение"
 
-#: crates/ui-egui/src/canvas.rs:7318
+#: crates/ui-egui/src/canvas.rs:7355
 msgid "Locked segment {}"
 msgstr "Зафиксированный сегмент {}"
 
@@ -15321,7 +15321,7 @@ msgstr "Сделать параметрами экземпляра"
 msgid "Make Checked Type"
 msgstr "Сделать параметрами типа"
 
-#: crates/ui-egui/src/canvas.rs:7413
+#: crates/ui-egui/src/canvas.rs:7450
 msgid "Make Dimension Permanent"
 msgstr "Сделать размер постоянным"
 
@@ -16209,7 +16209,7 @@ msgstr "Изменить пандус"
 msgid "Modify Returns"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:4756
+#: crates/ui-egui/src/canvas.rs:4793
 msgid "Modify Returns and Add/Remove Walls work in a 3D view."
 msgstr ""
 
@@ -17051,7 +17051,7 @@ msgstr "Новая штриховка из линий"
 msgid "New pitch: {}°"
 msgstr "Новый уклон: {}°"
 
-#: crates/ui-egui/src/canvas.rs:7808
+#: crates/ui-egui/src/canvas.rs:7845
 msgid "New point: {}"
 msgstr ""
 
@@ -18654,13 +18654,13 @@ msgstr "Смещение контура:"
 msgid "Outline Offset: a number in {}"
 msgstr "Смещение контура: введите число в {}"
 
-#: crates/ui-egui/src/canvas.rs:7749
+#: crates/ui-egui/src/canvas.rs:7786
 #: crates/ui-egui/src/properties.rs:3876
 #: crates/ui-egui/src/stairgrips.rs:153
 msgid "Outside 1 rule"
 msgstr "Нарушено одно правило"
 
-#: crates/ui-egui/src/canvas.rs:7750
+#: crates/ui-egui/src/canvas.rs:7787
 #: crates/ui-egui/src/properties.rs:3876
 #: crates/ui-egui/src/stairgrips.rs:154
 msgid "Outside {} rules"
@@ -19341,7 +19341,7 @@ msgstr "Выбрать заново"
 msgid "Pick Faces"
 msgstr "Выбрать грани"
 
-#: crates/ui-egui/src/canvas.rs:4870
+#: crates/ui-egui/src/canvas.rs:4907
 msgid "Pick Faces: click a face of a mass"
 msgstr "Укажите грань формы."
 
@@ -21081,8 +21081,8 @@ msgstr "Местоположение проекта"
 msgid "Project Name"
 msgstr "Название проекта"
 
-#: crates/ui-egui/src/canvas.rs:8033
-#: crates/ui-egui/src/canvas.rs:8045
+#: crates/ui-egui/src/canvas.rs:8070
+#: crates/ui-egui/src/canvas.rs:8082
 #: crates/ui-egui/src/graphics.rs:735
 #: crates/ui-rune/src/messages.rs:295
 msgid "Project North"
@@ -22943,7 +22943,7 @@ msgstr "Крыша {}: отметка карниза {} → {}"
 msgid "Roof: Fascia"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:4749
+#: crates/ui-egui/src/canvas.rs:4786
 msgid "Roof: Fascia places in a 3D view: open one and click a roof's eave."
 msgstr ""
 
@@ -23925,7 +23925,7 @@ msgstr "Сегмент {} — шаг"
 msgid "Segment {} Text"
 msgstr "Сегмент {} — текст"
 
-#: crates/ui-egui/src/canvas.rs:6963
+#: crates/ui-egui/src/canvas.rs:7000
 msgid "Segment {} is locked at its length: what it measures to moves together. Click to unlock it"
 msgstr "Длина сегмента {} зафиксирована. Связанные элементы перемещаются вместе. Щёлкните, чтобы снять фиксацию."
 
@@ -25221,15 +25221,15 @@ msgstr "Прижать к левому краю"
 msgid "Snap Right"
 msgstr "Прижать к правому краю"
 
-#: crates/ui-egui/src/canvas.rs:8613
+#: crates/ui-egui/src/canvas.rs:8660
 msgid "Snap reference cleared"
 msgstr "Опорная точка привязки сброшена"
 
-#: crates/ui-egui/src/canvas.rs:8612
+#: crates/ui-egui/src/canvas.rs:8659
 msgid "Snap reference marked"
 msgstr "Опорная точка привязки отмечена"
 
-#: crates/ui-egui/src/canvas.rs:8614
+#: crates/ui-egui/src/canvas.rs:8661
 msgid "Snap reference moved"
 msgstr "Опорная точка привязки перемещена"
 
@@ -26003,7 +26003,7 @@ msgstr ""
 msgid "Step in"
 msgstr "Отступ внутрь"
 
-#: crates/ui-egui/src/canvas.rs:7720
+#: crates/ui-egui/src/canvas.rs:7757
 msgid "Step {} of {} - {}"
 msgstr "Шаг {} из {} — {}"
 
@@ -26474,7 +26474,7 @@ msgstr ""
 msgid "Switch Join Order: click the form it is joined to. Esc lets the first form go."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5058
+#: crates/ui-egui/src/canvas.rs:5095
 msgid "Switched: {} now cuts {}."
 msgstr ""
 
@@ -26686,7 +26686,7 @@ msgstr ""
 msgid "Tab: select the chain, Shift+Tab: previous"
 msgstr "Tab — выбрать цепочку, Shift+Tab — вернуться к предыдущему варианту"
 
-#: crates/ui-egui/src/canvas.rs:7760
+#: crates/ui-egui/src/canvas.rs:7797
 msgid "Tab: {} risers of {}, treads {}"
 msgstr "Tab — подступенки: {} по {}, проступи {}"
 
@@ -26877,7 +26877,7 @@ msgstr "Временно изолировать элемент"
 msgid "Temporary dimension"
 msgstr "Временный размер"
 
-#: crates/ui-egui/src/canvas.rs:6881
+#: crates/ui-egui/src/canvas.rs:6918
 msgid "Temporary dimension {}"
 msgstr "Временный размер {}"
 
@@ -27164,7 +27164,7 @@ msgstr "У этой лестницы нет типа. Она сплошная д
 msgid "That symbol is gone."
 msgstr "Это обозначение больше не существует."
 
-#: crates/ui-egui/src/canvas.rs:8966
+#: crates/ui-egui/src/canvas.rs:9013
 msgid "That would close a loop of joins, each cutting the next: {}. Join these two the other way round, or unjoin one of the loop first."
 msgstr ""
 
@@ -27385,19 +27385,19 @@ msgstr ""
 msgid "The colours of the view house in the corner of the 3D views."
 msgstr "Цвета навигационного домика в углу 3D-видов."
 
-#: crates/ui-egui/src/canvas.rs:8991
+#: crates/ui-egui/src/canvas.rs:9038
 msgid "The component cuts this wall already."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8993
+#: crates/ui-egui/src/canvas.rs:9040
 msgid "The component doesn't cut this wall: there is nothing to uncut."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8989
+#: crates/ui-egui/src/canvas.rs:9036
 msgid "The component stands on a face of this wall and cuts it already."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8987
+#: crates/ui-egui/src/canvas.rs:9034
 msgid "The component's voids don't reach the wall. Move it so they pass into the wall, then cut."
 msgstr ""
 
@@ -27801,7 +27801,7 @@ msgstr "Новая версия вступит в силу после перез
 msgid "The numbers each standard sets (margins, folds, pens) came with a contribution and have not been checked against the standards named."
 msgstr "Значения полей, линий сгиба и толщины перьев предоставлены участниками проекта. Их соответствие указанным стандартам не проверялось."
 
-#: crates/ui-egui/src/canvas.rs:8971
+#: crates/ui-egui/src/canvas.rs:9018
 msgid "The one to cut is joined to {} that cut it already, the most there may be. Unjoin one of them first."
 msgstr ""
 
@@ -28454,7 +28454,7 @@ msgstr "Профиль стены строится на виде, обращён
 msgid "The whole project: {}"
 msgstr "Весь проект: {}"
 
-#: crates/ui-egui/src/canvas.rs:5637
+#: crates/ui-egui/src/canvas.rs:5674
 msgid "The width \"{}\" isn't a length. Type a number, such as 1200."
 msgstr "Недопустимая ширина «{}». Введите число, например 1200."
 
@@ -28649,15 +28649,15 @@ msgstr "Экспортировать штриховки в PAT без сплош
 msgid "These rooms have floors or ceilings connected to them. Delete those too, or keep them as ordinary floors and ceilings?"
 msgstr "С помещениями связаны перекрытия или потолки. Удалить и их или оставить как независимые элементы?"
 
-#: crates/ui-egui/src/canvas.rs:8959
+#: crates/ui-egui/src/canvas.rs:9006
 msgid "These two are joined already. Switch Join Order changes which cuts which."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8961
+#: crates/ui-egui/src/canvas.rs:9008
 msgid "These two aren't joined."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8957
+#: crates/ui-egui/src/canvas.rs:9004
 msgid "These two don't meet. Move one so they overlap or share a face, then join them."
 msgstr ""
 
@@ -29039,7 +29039,7 @@ msgstr ""
 msgid "Tick the tools and panels this window shows; Done keeps them, and the palette layout, in the selected preset; Find still has the others"
 msgstr "Отметьте нужные инструменты и панели. Кнопка «Готово» сохранит выбор и раскладку палитр в текущем наборе. Остальные команды доступны через поиск"
 
-#: crates/ui-egui/src/canvas.rs:2557
+#: crates/ui-egui/src/canvas.rs:2594
 msgid "Tick to move along this axis alone"
 msgstr ""
 
@@ -29563,8 +29563,8 @@ msgstr "Число досок в опорных стойках и перемыч
 msgid "Trip"
 msgstr "Расцепитель"
 
-#: crates/ui-egui/src/canvas.rs:8034
-#: crates/ui-egui/src/canvas.rs:8046
+#: crates/ui-egui/src/canvas.rs:8071
+#: crates/ui-egui/src/canvas.rs:8083
 #: crates/ui-egui/src/graphics.rs:736
 #: crates/ui-rune/src/messages.rs:377
 msgid "True North"
@@ -29606,11 +29606,11 @@ msgstr "Отклонить"
 msgid "Turn Snap Override Off"
 msgstr "Отменить переопределение привязок"
 
-#: crates/ui-egui/src/canvas.rs:2543
+#: crates/ui-egui/src/canvas.rs:2580
 msgid "Turn X along the wall at the origin; again for east"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:2541
+#: crates/ui-egui/src/canvas.rs:2578
 msgid "Turn X along the wall at the origin; again for the next wall there, then back to east"
 msgstr ""
 
@@ -29618,7 +29618,7 @@ msgstr ""
 msgid "Turn the underlay about a point picked in the view"
 msgstr "Повернуть подложку вокруг точки на виде"
 
-#: crates/ui-egui/src/canvas.rs:6845
+#: crates/ui-egui/src/canvas.rs:6882
 msgid "Turn the wall about its {}: {}"
 msgstr "Повернуть стену вокруг {} на {}"
 
@@ -29740,7 +29740,7 @@ msgstr "Свойства типа"
 msgid "Type Selector"
 msgstr "Выбор типа"
 
-#: crates/ui-egui/src/canvas.rs:2487
+#: crates/ui-egui/src/canvas.rs:2524
 msgid "Type a length in each field, or a length and an angle."
 msgstr ""
 
@@ -30120,7 +30120,7 @@ msgstr ""
 msgid "Unjoin Geometry: click the form it is joined to. Esc lets the first form go."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5059
+#: crates/ui-egui/src/canvas.rs:5096
 msgid "Unjoined: {} and {}."
 msgstr ""
 
@@ -30175,7 +30175,7 @@ msgstr "Выгружено"
 msgid "Unlock"
 msgstr "Разблокировать"
 
-#: crates/ui-egui/src/canvas.rs:7296
+#: crates/ui-egui/src/canvas.rs:7333
 msgid "Unlock alignment"
 msgstr "Снять фиксацию выравнивания"
 
@@ -31061,7 +31061,7 @@ msgstr "Стена, задававшая границу, удалена. Лин�
 msgid "Wall: Sweep"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:4742
+#: crates/ui-egui/src/canvas.rs:4779
 msgid "Wall: Sweep places in a 3D view, a section or an elevation: open one and click a wall."
 msgstr ""
 
@@ -31756,7 +31756,7 @@ msgstr ""
 msgid "Wrote {} surfaces to {}"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:2509
+#: crates/ui-egui/src/canvas.rs:2546
 #: crates/ui-egui/src/editor/nested.rs:301
 #: crates/ui-egui/src/editor/options.rs:174
 #: crates/ui-egui/src/fillpatterns.rs:380
@@ -31781,7 +31781,7 @@ msgstr "Ось X"
 msgid "X, Y, Z"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:2510
+#: crates/ui-egui/src/canvas.rs:2547
 #: crates/ui-egui/src/editor/nested.rs:302
 #: crates/ui-egui/src/editor/options.rs:174
 #: crates/ui-egui/src/fillpatterns.rs:380
@@ -31889,7 +31889,7 @@ msgstr "Собственное название версии, например �
 msgid "Your text colour was too close to the panels: it is made darker or lighter to read at 4.5:1"
 msgstr "Текст сливался с фоном панелей. Яркость скорректирована для контрастности 4,5:1"
 
-#: crates/ui-egui/src/canvas.rs:2511
+#: crates/ui-egui/src/canvas.rs:2548
 #: crates/ui-egui/src/editor/options.rs:174
 #: crates/ui-rune/src/messages.rs:406
 msgid "Z"
@@ -31922,7 +31922,7 @@ msgstr "Зона на национальном датуме"
 msgid "Zoom"
 msgstr "Масштаб"
 
-#: crates/ui-egui/src/canvas.rs:4255
+#: crates/ui-egui/src/canvas.rs:4292
 #: crates/ui-rune/src/ui/topbar.rs:99
 msgid "Zoom In"
 msgstr "Увеличить"
@@ -31936,7 +31936,7 @@ msgstr "Увеличить область"
 msgid "Zoom In Region: drag a rectangle over the view to fit it. Esc cancels."
 msgstr "Увеличение области. Выделите рамкой нужный участок вида. Esc — отмена."
 
-#: crates/ui-egui/src/canvas.rs:4258
+#: crates/ui-egui/src/canvas.rs:4295
 #: crates/ui-rune/src/ui/topbar.rs:100
 msgid "Zoom Out"
 msgstr "Уменьшить"
@@ -31956,7 +31956,7 @@ msgstr "Уменьшить"
 #: crates/core/src/shortcuts.rs:28
 #: crates/core/src/shortcuts.rs:29
 #: crates/core/src/shortcuts.rs:30
-#: crates/ui-egui/src/canvas.rs:4252
+#: crates/ui-egui/src/canvas.rs:4289
 #: crates/ui-egui/src/editor/document.rs:2040
 #: crates/ui-egui/src/orbit.rs:4137
 #: crates/ui-egui/src/view_house.rs:1010
@@ -31991,13 +31991,13 @@ msgstr "Недопустимая высота «{}»"
 
 #: crates/ui-egui/src/camera.rs:168
 #: crates/ui-egui/src/camera.rs:185
-#: crates/ui-egui/src/canvas.rs:6394
-#: crates/ui-egui/src/canvas.rs:7004
-#: crates/ui-egui/src/canvas.rs:7063
-#: crates/ui-egui/src/canvas.rs:7444
-#: crates/ui-egui/src/canvas.rs:7461
-#: crates/ui-egui/src/canvas.rs:7578
-#: crates/ui-egui/src/canvas.rs:7600
+#: crates/ui-egui/src/canvas.rs:6431
+#: crates/ui-egui/src/canvas.rs:7041
+#: crates/ui-egui/src/canvas.rs:7100
+#: crates/ui-egui/src/canvas.rs:7481
+#: crates/ui-egui/src/canvas.rs:7498
+#: crates/ui-egui/src/canvas.rs:7615
+#: crates/ui-egui/src/canvas.rs:7637
 #: crates/ui-egui/src/curtain.rs:171
 #: crates/ui-egui/src/curtain.rs:185
 #: crates/ui-egui/src/draw.rs:308
@@ -32125,8 +32125,8 @@ msgid "`{}` is not a {}"
 msgstr "«{}» не относится к типу «{}»"
 
 #: crates/ui-egui/src/camera.rs:139
-#: crates/ui-egui/src/canvas.rs:6398
-#: crates/ui-egui/src/canvas.rs:6872
+#: crates/ui-egui/src/canvas.rs:6435
+#: crates/ui-egui/src/canvas.rs:6909
 #: crates/ui-egui/src/curtain.rs:187
 #: crates/ui-egui/src/properties.rs:1114
 #: crates/ui-egui/src/properties.rs:1178
@@ -32231,7 +32231,7 @@ msgstr "Добавьте тип семейства"
 msgid "a field, such as Type or Height"
 msgstr "Поле, например «Тип» или «Высота»"
 
-#: crates/ui-egui/src/canvas.rs:4728
+#: crates/ui-egui/src/canvas.rs:4765
 msgid "a horizontal grid is placed in a section, an elevation or the 3D view"
 msgstr "Горизонтальную ось можно разместить на разрезе, фасаде или 3D-виде"
 
@@ -32269,7 +32269,7 @@ msgstr "Задайте точку тремя координатами (x, y, z)"
 msgid "a scale such as 50"
 msgstr "знаменатель масштаба, например 50"
 
-#: crates/ui-egui/src/canvas.rs:4719
+#: crates/ui-egui/src/canvas.rs:4756
 msgid "a segment is picked in a section, an elevation or the 3D view"
 msgstr "Выберите сегмент на разрезе, фасаде или 3D-виде"
 
@@ -32399,11 +32399,11 @@ msgstr "окружность"
 msgid "click a level line"
 msgstr "Укажите линию уровня"
 
-#: crates/ui-egui/src/canvas.rs:5214
+#: crates/ui-egui/src/canvas.rs:5251
 msgid "click a level line in a section or an elevation"
 msgstr "Укажите линию уровня на разрезе или фасаде"
 
-#: crates/ui-egui/src/canvas.rs:5590
+#: crates/ui-egui/src/canvas.rs:5627
 msgid "click its line's end"
 msgstr "Укажите конец линии"
 
@@ -32423,20 +32423,20 @@ msgstr "Укажите верхнюю поверхность перекрыти�
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr "Укажите точку на рабочей плоскости на виде, где она не видна с ребра"
 
-#: crates/ui-egui/src/canvas.rs:5809
+#: crates/ui-egui/src/canvas.rs:5846
 msgid "click the middle of its foot"
 msgstr "Укажите середину основания"
 
-#: crates/ui-egui/src/canvas.rs:5734
-#: crates/ui-egui/src/canvas.rs:5829
+#: crates/ui-egui/src/canvas.rs:5771
+#: crates/ui-egui/src/canvas.rs:5866
 msgid "click where its first stretch ends"
 msgstr "Укажите конец первого участка"
 
-#: crates/ui-egui/src/canvas.rs:5614
+#: crates/ui-egui/src/canvas.rs:5651
 msgid "click where its run ends"
 msgstr "Укажите конец марша"
 
-#: crates/ui-egui/src/canvas.rs:5790
+#: crates/ui-egui/src/canvas.rs:5827
 msgid "click where the ramp starts"
 msgstr "Укажите начало пандуса"
 
@@ -32509,7 +32509,7 @@ msgstr "не заканчивается на"
 msgid "does not equal"
 msgstr "не равно"
 
-#: crates/ui-egui/src/canvas.rs:5451
+#: crates/ui-egui/src/canvas.rs:5488
 msgid "dormer: the width `{}`, the height `{}` and the slope `{}` must be numbers"
 msgstr "Введите числовые значения ширины «{}», высоты «{}» и уклона «{}» слухового окна"
 
@@ -32692,7 +32692,7 @@ msgstr "стиль линий «{}»"
 msgid "location"
 msgstr "местоположение"
 
-#: crates/ui-egui/src/canvas.rs:6102
+#: crates/ui-egui/src/canvas.rs:6139
 msgid "mass: {}"
 msgstr "Форма: {}"
 
@@ -32796,12 +32796,12 @@ msgstr "не загружено"
 msgid "not read: {}"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5083
-#: crates/ui-egui/src/canvas.rs:6217
+#: crates/ui-egui/src/canvas.rs:5120
+#: crates/ui-egui/src/canvas.rs:6254
 msgid "offset: `{}` is not a distance"
 msgstr "Недопустимое расстояние смещения «{}»"
 
-#: crates/ui-egui/src/canvas.rs:6213
+#: crates/ui-egui/src/canvas.rs:6250
 msgid "offset: it offsets straight walls"
 msgstr "Смещать можно только прямые стены"
 
@@ -32871,19 +32871,19 @@ msgstr "проект"
 msgid "publishing set"
 msgstr "набор публикации"
 
-#: crates/ui-egui/src/canvas.rs:5784
+#: crates/ui-egui/src/canvas.rs:5821
 msgid "ramp: `{}` is not a slope from 1 to 50%"
 msgstr "Недопустимый уклон пандуса «{}». Введите значение от 1 до 50 %"
 
-#: crates/ui-egui/src/canvas.rs:5785
+#: crates/ui-egui/src/canvas.rs:5822
 msgid "ramp: `{}` is not a width"
 msgstr "Недопустимая ширина пандуса «{}»"
 
-#: crates/ui-egui/src/canvas.rs:5812
+#: crates/ui-egui/src/canvas.rs:5849
 msgid "ramp: its centre is {} from its middle line at least, half its width"
 msgstr "Расстояние от центра поворота до оси пандуса должно быть не меньше половины его ширины ({})"
 
-#: crates/ui-egui/src/canvas.rs:5786
+#: crates/ui-egui/src/canvas.rs:5823
 msgid "ramp: {}"
 msgstr "Пандус: {}"
 
@@ -32899,7 +32899,7 @@ msgstr "на виде семейства опорные плоскости не�
 msgid "requirement"
 msgstr "требование"
 
-#: crates/ui-egui/src/canvas.rs:5591
+#: crates/ui-egui/src/canvas.rs:5628
 msgid "roof: `{}` is not a slope"
 msgstr "Недопустимый уклон крыши «{}»"
 
@@ -33018,7 +33018,7 @@ msgstr "задаёт все пять вкладок"
 msgid "shaft: {}"
 msgstr "Шахта: {}"
 
-#: crates/ui-egui/src/canvas.rs:5536
+#: crates/ui-egui/src/canvas.rs:5573
 msgid "slope arrow: `{}` is not a slope"
 msgstr "Недопустимый уклон стрелки «{}»"
 
@@ -33038,11 +33038,11 @@ msgstr "юго-запад"
 msgid "spline"
 msgstr "сплайн"
 
-#: crates/ui-egui/src/canvas.rs:5693
+#: crates/ui-egui/src/canvas.rs:5730
 msgid "stair: its centre is {} from its middle line at least, half its width"
 msgstr "Расстояние от центра поворота до оси лестницы должно быть не меньше половины её ширины ({})"
 
-#: crates/ui-egui/src/canvas.rs:5642
+#: crates/ui-egui/src/canvas.rs:5679
 msgid "stair: {}"
 msgstr "Лестница: {}"
 
@@ -33100,7 +33100,7 @@ msgstr "вложенный экземпляр удалён"
 msgid "the next free name"
 msgstr "следующее свободное имя"
 
-#: crates/ui-egui/src/canvas.rs:7575
+#: crates/ui-egui/src/canvas.rs:7612
 #: crates/ui-rune/src/tempdim.rs:142
 msgid "the opening has to stay on its wall"
 msgstr "Проём должен оставаться в пределах стены"
@@ -33248,7 +33248,7 @@ msgstr "напряжение"
 msgid "voltages"
 msgstr "напряжения"
 
-#: crates/ui-egui/src/canvas.rs:6536
+#: crates/ui-egui/src/canvas.rs:6573
 msgid "wall: {}"
 msgstr "Стена: {}"
 
@@ -33654,7 +33654,7 @@ msgstr "{} присвоено {}."
 msgid "{} h ago"
 msgstr "{} ч назад"
 
-#: crates/ui-egui/src/canvas.rs:8985
+#: crates/ui-egui/src/canvas.rs:9032
 msgid "{} has no void that cuts a host. Give it one in the Family Editor (a void that cuts the host, or both), then cut."
 msgstr ""
 
@@ -33689,7 +33689,7 @@ msgstr "Сеанс передан пользователю {}. Остальны�
 msgid "{} in · {} out · {} total"
 msgstr "Вход: {} · Выход: {} · Всего: {}"
 
-#: crates/ui-egui/src/canvas.rs:8949
+#: crates/ui-egui/src/canvas.rs:8996
 msgid "{} is a curtain wall: its panels and mullions can't be joined or cut."
 msgstr ""
 
@@ -33828,7 +33828,7 @@ msgstr "Плоскость «{}» не параллельна плоскости
 msgid "{} isn't scaled: Scale takes reference planes and reference lines; a form is sized by its dimensions and parameters."
 msgstr "«{}» нельзя масштабировать. Масштаб применяется к опорным плоскостям и линиям. Габариты формы задаются размерами и параметрами."
 
-#: crates/ui-egui/src/canvas.rs:8983
+#: crates/ui-egui/src/canvas.rs:9030
 msgid "{} isn't set to Cut with Voids When Loaded. Turn it on in the family's Family Category and Parameters, then cut."
 msgstr ""
 
@@ -33956,16 +33956,16 @@ msgstr "В проекте {} из {}"
 msgid "{} of {} pages ({} × {})"
 msgstr "Страниц: {} из {} ({} × {})"
 
-#: crates/ui-egui/src/canvas.rs:7723
+#: crates/ui-egui/src/canvas.rs:7760
 #: crates/ui-egui/src/stairgrips.rs:140
 msgid "{} of {} risers"
 msgstr "Подступенков: {} из {}"
 
-#: crates/ui-egui/src/canvas.rs:7735
+#: crates/ui-egui/src/canvas.rs:7772
 msgid "{} of {} up, at {}"
 msgstr "Подъём: {} из {}, отметка {}"
 
-#: crates/ui-egui/src/canvas.rs:8774
+#: crates/ui-egui/src/canvas.rs:8821
 #: crates/ui-egui/src/orbit.rs:3552
 msgid "{} of {} {}"
 msgstr "{} of {} {}"
@@ -34106,7 +34106,7 @@ msgstr "Выбрано: {}."
 msgid "{} solids, {} triangles"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8948
+#: crates/ui-egui/src/canvas.rs:8995
 msgid "{} stands in a curtain wall's panel: it can't be joined or cut."
 msgstr ""
 
