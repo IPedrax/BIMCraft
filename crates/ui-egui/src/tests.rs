@@ -5482,8 +5482,10 @@ fn a_length_field_reads_as_tags_letter_sizes_from_its_formatting() {
     pick(&mut h, Role::Button, "Mark");
     assert!(h.query_by_label("Feet and small inches").is_none());
     pick(&mut h, Role::Button, "Head Height");
-    press(&mut h, "Field formatting…");
-    pick(&mut h, Role::CheckBox, "Feet and small inches");
+    // Low in the window, they lie below its fold: pressed as a screen reader does.
+    press_accesskit(&mut h, "Field formatting…");
+    h.get_by_role_and_label(Role::CheckBox, "Feet and small inches").click_accesskit();
+    h.run();
     let Some(Element::Schedule(s)) = h.state().session.model.elements.get(sc) else { panic!("schedule {sc} is gone") };
     assert_eq!(s.fields[2].format.as_ref().and_then(|f| f.feet_inches), Some(true));
     press(&mut h, "Close");

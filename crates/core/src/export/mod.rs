@@ -471,7 +471,10 @@ pub fn prepare(project: &Arc<Model>, m: &Arc<Model>, id: Option<Id>, takes: Take
     let content = match (takes, id) {
         (Takes::Model, _) => Content::Model { model: project.clone(), view: id.filter(|_| kind == Kind::View3D) },
         (Takes::Table, Some(id)) => match m.elements.get(id) {
-            Some(Element::Schedule(sc)) => Content::Table(crate::schedule::table(m, sc)?, crate::schedule::FileUnits::of(m)),
+            Some(Element::Schedule(sc)) => {
+                let t = crate::schedule::as_printed(m, sc, crate::schedule::table(m, sc)?);
+                Content::Table(t, crate::schedule::FileUnits::of(m))
+            }
             _ => return Err(format!("{title} has no table to write")),
         },
         (Takes::Drawing, Some(id)) if kind == Kind::Sheet => {

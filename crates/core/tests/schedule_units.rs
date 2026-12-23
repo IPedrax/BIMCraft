@@ -59,7 +59,7 @@ mod tests {
         };
         // As main worked it out, whether or not the schedule now adds up what it shows.
         assert_eq!(old(&mut s, json!("exact"))[0][2], 4.181);
-        assert_eq!(old(&mut s, json!("shown"))[0][2], 4.18);
+        assert_eq!(old(&mut s, json!("shown"))[0][2], 4.181);
     }
 
     #[test]
@@ -139,7 +139,8 @@ mod tests {
         assert_eq!(run(&mut s, "schedule", json!({"name": "O"}))["rows"][0][1], 3.0);
         // Changed there, it counts in square metres: 41.81 of them at 15 each.
         assert_eq!(reckoned(&mut s, "O", "roundup(Area / 15)", json!({})), 3.0);
-        assert_eq!(reckoned(&mut s, "O", "Area / 10", json!({})), 4.18);
+        let tenth = reckoned(&mut s, "O", "Area / 10", json!({})).as_f64().unwrap();
+        assert!((tenth - 4.181).abs() < 1e-9, "the area as shown, 41.81: {tenth}");
     }
 
     #[test]
@@ -186,6 +187,24 @@ mod tests {
         let t = run(&mut s, "schedule", json!({"name": "A", "calculate": "exact"}));
         assert_eq!((square_feet(&t["totals"][0]), t["totals"][1].clone()), (301.2, json!(301.2)));
         assert!(s.execute("schedule", &json!({"name": "A", "calculate": "guess"})).is_err());
+    }
+
+    #[test]
+    fn a_size_in_small_inches_is_reckoned_to_the_fraction_it_shows() {
+        let mut s = Session::new();
+        run(&mut s, "units", json!({"length": "ft-in"}));
+        run(&mut s, "wall", json!({"points": [[0, 0], [9000, 0]]}));
+        run(&mut s, "door", json!({"at": [2000, 0], "type": "Single 900 x 2100"}));
+        let of = |s: &mut Session, format: Value| {
+            let fields = json!([{"name": "Height", "format": format, "total": true}]);
+            let t = run(s, "schedule", json!({"name": "Sizes", "category": "door", "fields": fields}));
+            // The cell keeps the size itself.
+            assert_eq!(t["rows"][0][0], 2100.0);
+            t["totals"][0].as_f64().unwrap() / 25.4
+        };
+        // 82.677 inches: 43/64 in a size's own 64ths, 11/16 in the project's 16ths.
+        assert!((of(&mut s, json!({"feet_inches": true})) - (82.0 + 43.0 / 64.0)).abs() < 1e-3);
+        assert!((of(&mut s, json!({})) - (82.0 + 11.0 / 16.0)).abs() < 1e-3);
     }
 
     #[test]

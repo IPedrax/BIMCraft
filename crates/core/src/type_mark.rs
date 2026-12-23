@@ -184,6 +184,12 @@ pub fn unset(m: &Model, cat: &str, name: &str) -> bool {
     })
 }
 
+/// Whether parameter `name` is one of these by its first name, not one the project made or renamed: the app's own word, which an
+/// interface may translate.
+pub fn is_given(m: &Model, name: &str) -> bool {
+    ALL.iter().any(|g| g.name == name && m.library.by_guid(g.guid).map_or(!m.parameters.contains_key(name), |(_, e)| e.name == name))
+}
+
 /// `p`, a command's parameters, where the project calls one of these something else now: wherever they name a field or a
 /// parameter, "Type Mark" is that one. Every doc gives it that name, and so does an agent's script. A parameter the project
 /// has under the very name is what the name means.
@@ -231,15 +237,23 @@ fn renamed(mut p: Value, was: &str, now: &str) -> Value {
     p
 }
 
+/// Why category `cat` can't have `name`, one of these, where the project has a parameter of another sort under the name.
+pub(crate) fn in_the_way(m: &Model, cat: &str, name: &str) -> Option<String> {
+    let g = ALL.iter().find(|g| g.name == name && g.categories.contains(&cat))?;
+    let p = m.parameters.get(name).filter(|p| p.scope != g.scope || p.kind != ParameterKind::Text)?;
+    let whose = if g.scope == Scope::Type { "types" } else { "elements" };
+    (!p.categories.iter().any(|c| c == cat))
+        .then(|| format!("the project has a parameter `{name}` that isn't text of the {whose}; rename it first"))
+}
+
 /// Make parameter `name`, one of these, for a type or an element of `cat` about to be given its first value; one the project
 /// made for itself under the name is that one, for this category too.
 pub(crate) fn declare(m: &mut Model, cat: &str, name: &str) -> Result<(), String> {
     let Some(g) = ALL.iter().find(|g| g.name == name) else { return Ok(()) };
+    if let Some(why) = in_the_way(m, cat, name) {
+        return Err(why);
+    }
     if let Some(p) = m.parameters.get_mut(name) {
-        if p.scope != g.scope || p.kind != ParameterKind::Text {
-            let whose = if g.scope == Scope::Type { "types" } else { "elements" };
-            return Err(format!("the project has a parameter `{name}` that isn't text of the {whose}; rename it first"));
-        }
         p.categories.push(cat.to_string());
         p.categories.sort();
         return Ok(());

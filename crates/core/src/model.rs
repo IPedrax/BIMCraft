@@ -349,18 +349,19 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 22 also: a door or a window keeps the level it was placed on where that isn't its wall's (`Opening.level`). An earlier build
 /// of 22 leaves the field out and lists it on its wall's level, as it did; where it stands is the same. A file without it holds
 /// openings on their walls' levels, as before, and needs no step.
-/// 23: a schedule's formula keeps the units its bare numbers are in (`Field.units`), and a schedule may calculate with the
+/// 23 and 24 are other changes', under way when this was made (area plans and a sheet's view centres), and hold nothing this reads.
+/// 25: a schedule's formula keeps the units its bare numbers are in (`Field.units`), and a schedule may calculate with the
 /// numbers it shows (`Schedule.calculate`). A build that reads up to 22 would drop both and work the formulas out in mm and
-/// m², so it refuses a file of 23 as newer. A file of 22 has neither: its formulas and totals come to what they did, and need
+/// m², so it refuses a file of 25 as newer. A file of 22 has neither: its formulas and totals come to what they did, and need
 /// no step.
 ///
-/// 23 also: a level may be no building story (`Level.building_story`), and a door or a window that keeps no level is on the
+/// 25 also: a level may be no building story (`Level.building_story`), and a door or a window that keeps no level is on the
 /// story its height puts it on, not always its wall's. Worked out, so a file of 22 needs no step: an upper window of a two-story
 /// wall is on the upper floor once read, its sill told from there, and stands where it stood.
 ///
-/// 23 also: a schedule or a panel schedule may stand on several sheets, once on each. An earlier build allows one and would
+/// 25 also: a schedule or a panel schedule may stand on several sheets, once on each. An earlier build allows one and would
 /// refuse the whole model.
-pub const FORMAT: u32 = 23;
+pub const FORMAT: u32 = 25;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
