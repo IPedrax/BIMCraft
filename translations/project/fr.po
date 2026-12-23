@@ -431,7 +431,7 @@ msgstr "Vanne à opercule"
 
 #: crates/core/src/family.rs:4639
 #: crates/core/src/model.rs:5571
-#: crates/core/src/view3d.rs:3322
+#: crates/core/src/view3d.rs:3323
 msgid "Glass"
 msgstr "Verre"
 
