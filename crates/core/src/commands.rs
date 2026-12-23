@@ -19101,8 +19101,9 @@ fn material_tag(s: &mut Session, p: &Value, (type_name, label, leader, orientati
         if !m.vertical_view(v) || !absent(p.get("level")) {
             return Err(bad(c, "give `view` (a section, an elevation or a detail of one) or `level` (a plan)"));
         }
-        if let Some(unseen) = hosts.iter().find(|id| m.section_geometry(v).is_none() || m.tag_point(**id).is_none()) {
-            return Err(bad(c, format!("{} doesn't see element {unseen}", m.view_name(v).unwrap_or_default())));
+        if let Some(unseen) = hosts.iter().find(|id| !m.tag_seen_in(v, **id)) {
+            let name = m.view_name(v).unwrap_or_default();
+            return Err(bad(c, format!("{name} doesn't see element {unseen}: tag what lies inside its line, depth and crop")));
         }
         (Some(m.guid(v)), false, m.guid(v))
     };
@@ -19115,19 +19116,13 @@ fn material_tag(s: &mut Session, p: &Value, (type_name, label, leader, orientati
         t => t,
     };
     let at = point_opt(c, p, "at")?;
+    if at.is_some() && hosts.len() > 1 {
+        return Err(bad(c, "`at` is a point on one element: tag them one at a time, or by `layer`"));
+    }
     let mut tags = Vec::new();
     for host in hosts {
-        let e = m.elements.get(host).ok_or_else(|| bad(c, format!("element {host} doesn't exist")))?;
-        let layers = crate::tag_parts::layers(m, e);
         let layer = match p.get("layer") {
-            Some(v) if !v.is_null() => {
-                let by = |l: &&Layer| v.as_u64().is_some_and(|id| id as Id == l.id) || v.as_str().is_some_and(|g| l.guid.to_string() == g);
-                let layer = layers.iter().find(by).ok_or_else(|| {
-                    let there: Vec<String> = layers.iter().map(|l| format!("{} ({})", l.id, l.material)).collect();
-                    bad(c, format!("element {host} has no layer {v}; its layers are: {}", there.join(", ")))
-                })?;
-                Some(layer.guid)
-            }
+            Some(v) if !v.is_null() => Some(m.part_called(host, v).map_err(|e| bad(c, e))?),
             _ => None,
         };
         let tag = Tag {
@@ -28508,6 +28503,15 @@ fn modify(s: &mut Session, p: &Value) -> R {
                     continue;
                 }
                 "work_plane" if matches!(e, Element::Component(_)) && json!(m.work_plane_name_of(e)) == *val => continue,
+                // A material tag's layer or trim is one its host has, the host it is given here if it is.
+                "part" if matches!(e, Element::Tag(_)) && !val.is_null() => {
+                    let Element::Tag(t) = e else { continue };
+                    let host = match fields.get("host").filter(|v| !v.is_null()) {
+                        Some(v) => element_id(c, m, v)?,
+                        None => m.elements.id(t.host).ok_or_else(|| bad(c, format!("tag {id} names nothing there")))?,
+                    };
+                    json!(m.part_called(host, val).map_err(|e| bad(c, format!("tag {id}: {e}")))?)
+                }
                 "category" if obj.get("category") == Some(val) => continue,
                 "category" => return Err(bad(c, "`category` can't change; delete the element and create another")),
                 "level" | "top_level" if val.is_string() => json!(level_param(c, m, p, k)?),
