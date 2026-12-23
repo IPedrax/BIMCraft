@@ -29,6 +29,8 @@ fn a_kind_ticked_tags_what_is_there_and_what_is_drawn_next() {
     let mut h = app(DOORS);
     open(&mut h);
     // The list says what a tick will do.
+    let y = |h: &Harness<BimApp>, label: &str| h.get_by_role_and_label(Role::CheckBox, label).rect().min.y;
+    assert!(y(&h, "Doors (2 without a tag)") < y(&h, "Beams"), "what is there to tag is first");
     pick(&mut h, Role::CheckBox, "Doors (2 without a tag)");
     assert!(ids(&h, "tag").is_empty(), "nothing before OK");
     press(&mut h, "OK");
