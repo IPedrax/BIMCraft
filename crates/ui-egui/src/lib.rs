@@ -2895,6 +2895,12 @@ impl BimApp {
         match self.exec(id, &params) {
             Ok(v) => {
                 self.status = Status::default();
+                // A downspout the command left other than as asked, or as it was: into its wall, or straight down.
+                if let Some(said) = v["downspouts"].get(0)
+                    && let (Some(id), Some(note)) = (said["id"].as_u64(), said["note"].as_str())
+                {
+                    self.status.text = tf("Downspout {}: {}", &[&id.to_string(), note]);
+                }
                 Some(v)
             }
             // A group conflict is asked about in its own dialog (`group_conflict_window`), not said again in the corner.

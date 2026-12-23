@@ -60,6 +60,22 @@ fn downspout_lights_its_line_on_the_gutter_under_the_cursor_and_a_click_places_i
     h.state_mut().selection = vec![made[0]];
     h.run();
     assert!(h.query_by_label("Host Wall").is_some() && h.query_by_label("Base Offset").is_some());
+    // How far back it runs is filled in, and is kept once typed; blank, it is worked out again.
+    let back = |h: &Harness<BimApp>| match h.state().session.model.elements.get(made[0]) {
+        Some(Element::Downspout(d)) => d.back,
+        _ => panic!("no downspout"),
+    };
+    assert_eq!(back(&h), None);
+    for (typed, kept) in [("150", Some(150.0)), ("", None)] {
+        let filled = field_text(&h, "Distance Back from Gutter");
+        assert!(!filled.is_empty() && filled != "0", "filled in: {filled:?}");
+        type_role(&mut h, Role::TextInput, "Distance Back from Gutter", typed);
+        assert_eq!(back(&h), kept);
+    }
+    // More than the wall leaves it: done, and the status bar says so.
+    type_role(&mut h, Role::TextInput, "Distance Back from Gutter", "900");
+    assert_eq!(back(&h), Some(900.0));
+    assert!(h.state().status.text.contains("into its wall") && !h.state().status.error, "{}", h.state().status.text);
     press(&mut h, "Edit Type");
     assert!(h.query_by_label("Diameter").is_some() && h.query_by_label("Material").is_some());
 }

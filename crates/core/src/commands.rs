@@ -3781,15 +3781,17 @@ pub static ALL: &[Command] = &[
         "downspout",
         msg!("Roof: Downspout"),
         &[],
-        "{roof: id, at: [x, y], type?, wall?, level?, offset?, mark?} runs a downspout from the roof's gutter nearest `at` down \
+        "{roof: id, at: [x, y], type?, wall?, back?, level?, offset?, mark?} runs a downspout from the roof's gutter nearest `at` down \
          to the ground: out of the bottom of the trough, back through two elbows to the wall behind, down it, and out at the \
          foot. `at` is a place in plan, taken onto the gutter's eave. `type` is a downspout type (`type {category: downspout, \
          name, round?, width, depth?, material?}`, round or `width` along the wall by `depth`). The `wall` is found, the one \
-         standing farthest out behind the gutter; name another, or null to run straight down. The foot is `offset` mm above \
+         standing farthest out behind the gutter; name another, or null to run straight down. `back` is how far back from \
+         the gutter the pipe runs, mm, centre to centre, 0 to 3000: worked out from the wall when left out or null (0 with \
+         no wall), and kept as given whatever the wall, for a porch's column, say. The foot is `offset` mm above \
          `level` (the level nearest 0 under the gutter when left out). It follows its roof, gutter, fascia and wall: it keeps its \
          distance from the nearer end of its eave, goes when its gutter does, and runs straight down when its wall is gone; \
-         such a command's reply lists it in `downspouts` as {id, note}. `modify` changes type, at, wall, level, offset and \
-         mark. Returns {id, at, wall, level, foot: [x, y, z], length}",
+         such a command's reply lists it in `downspouts` as {id, note}. `modify` changes type, at, wall, back, level, offset \
+         and mark. Returns {id, at, wall, back, level, foot: [x, y, z], length}",
         downspout,
     ),
     edit(
@@ -7154,6 +7156,8 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             Ok(shape) => {
                 extra.insert("length".into(), json!(hundredth(shape.length())));
                 extra.insert("foot".into(), json!(shape.foot().map(hundredth)));
+                // Its own as given; else as it is worked out.
+                extra.insert("back".into(), json!(d.back.unwrap_or(hundredth(shape.back))));
                 if let Some(note) = shape.note {
                     extra.insert("note".into(), json!(note));
                 }
@@ -30811,7 +30815,7 @@ fn gutter_modify(s: &mut Session, p: &Value) -> R {
 /// Roof: Downspout: a pipe from a roof's gutter down to the ground, back against the wall behind it.
 fn downspout(s: &mut Session, p: &Value) -> R {
     let c = "downspout";
-    only(c, p, &["roof", "at", "type", "wall", "level", "offset", "mark"])?;
+    only(c, p, &["roof", "at", "type", "wall", "back", "level", "offset", "mark"])?;
     // A project from before downspouts has no type of them: it gets the one a new project has.
     if s.model.types.downspout.is_empty() {
         let t = crate::downspout::default_type(&s.model);
@@ -30839,12 +30843,12 @@ fn downspout(s: &mut Session, p: &Value) -> R {
     };
     let level = if absent(p.get("level")) { None } else { Some(level_param(c, m, p, "level")?) };
     let offset = num(c, p, "offset")?.unwrap_or(0.0);
-    let mut d = crate::downspout::place(m, id, at, type_name, wall, (level, offset)).map_err(|e| bad(c, e))?;
+    let mut d = crate::downspout::place(m, id, at, type_name, wall, num(c, p, "back")?, (level, offset)).map_err(|e| bad(c, e))?;
     d.mark = string(c, p, "mark")?.unwrap_or_default();
     let shape = crate::downspout::shape(m, &d).map_err(|e| bad(c, e))?;
     let reply = json!({
-        "at": [d.at.0, d.at.1], "wall": d.wall.and_then(|w| m.elements.id(w)), "level": m.elements.id(d.level),
-        "foot": shape.foot().map(hundredth), "length": hundredth(shape.length()),
+        "at": [d.at.0, d.at.1], "wall": d.wall.and_then(|w| m.elements.id(w)), "back": hundredth(shape.back),
+        "level": m.elements.id(d.level), "foot": shape.foot().map(hundredth), "length": hundredth(shape.length()),
     });
     let id = s.model_mut().insert(Element::Downspout(d));
     let mut reply = reply;

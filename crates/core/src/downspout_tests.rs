@@ -106,6 +106,62 @@ fn a_downspout_stands_against_the_wall_farthest_out_and_runs_straight_down_witho
 }
 
 #[test]
+fn a_downspouts_distance_back_is_worked_out_until_it_is_given_and_again_when_it_is_cleared() {
+    let (mut s, walls, roof) = house();
+    let r = run(&mut s, "downspout", json!({"roof": roof, "at": [2000, -500]}));
+    let id = id_of(&r);
+    let back = |s: &mut Session| run(s, "elements", json!({"category": "downspout"}))["elements"][0]["back"].as_f64().unwrap();
+    // How far back of the outlet the pipe stands over the ground.
+    let stands = |s: &Session| {
+        let (lo, hi) = reach(s, id, 1500.0);
+        (lo + hi) / 2.0 - shape(s, id).centre()[0][1]
+    };
+    let worked_out = back(&mut s);
+    assert!((worked_out - stands(&s)).abs() < 0.5 && worked_out > 200.0, "{worked_out}, {}", stands(&s));
+    assert_eq!(r["back"], json!(worked_out));
+    assert_eq!(spout(&s, id).back, None, "worked out, not kept");
+    // Left alone, it follows the wall.
+    run(&mut s, "move", json!({"ids": [walls[0]], "by": [0, 100]}));
+    assert!((back(&mut s) - worked_out - 100.0).abs() < 0.5, "{}", back(&mut s));
+    run(&mut s, "undo", json!({}));
+    // Given, it is kept, whatever the wall does.
+    run(&mut s, "modify", json!({"id": id, "back": 150}));
+    assert!((stands(&s) - 150.0).abs() < 0.5 && back(&mut s) == 150.0, "{}", stands(&s));
+    run(&mut s, "move", json!({"ids": [walls[0]], "by": [0, 100]}));
+    assert!((stands(&s) - 150.0).abs() < 0.5);
+    // More than the wall leaves: done, and said.
+    let r = run(&mut s, "modify", json!({"id": id, "back": 600}));
+    assert!((stands(&s) - 600.0).abs() < 0.5);
+    assert!(r["downspouts"][0]["note"].as_str().is_some_and(|n| n.contains("into its wall")), "{r}");
+    // 0 hangs it straight down; cleared, it goes back to the wall.
+    run(&mut s, "modify", json!({"id": id, "back": 0}));
+    assert!(stands(&s).abs() < 0.5);
+    run(&mut s, "undo", json!({}));
+    run(&mut s, "modify", json!({"id": id, "back": null}));
+    assert!((back(&mut s) - worked_out - 100.0).abs() < 0.5 && spout(&s, id).back.is_none());
+    // Not outward, nor past what it reaches.
+    for bad in [-1.0, 3001.0] {
+        assert!(err(&mut s, "modify", json!({"id": id, "back": bad})).contains("back"));
+    }
+}
+
+#[test]
+fn a_downspout_with_no_wall_goes_as_far_back_as_it_is_told() {
+    let (mut s, _, roof) = house();
+    let r = run(&mut s, "downspout", json!({"roof": roof, "at": [2000, -500], "wall": null}));
+    assert_eq!(r["back"], json!(0.0));
+    let r = run(&mut s, "downspout", json!({"roof": roof, "at": [5000, -500], "wall": null, "back": 200}));
+    let id = id_of(&r);
+    let centre = shape(&s, id).centre();
+    let (lo, hi) = reach(&s, id, 1500.0);
+    assert!(((lo + hi) / 2.0 - centre[0][1] - 200.0).abs() < 0.5 && r["back"] == json!(200.0));
+    // No height to go so far back in: straight down, and it says so, the distance kept for when there is.
+    let r = run(&mut s, "modify", json!({"id": id, "back": 3000, "offset": 2000}));
+    assert!(r["downspouts"][0]["note"].as_str().is_some_and(|n| n.contains("height")), "{r}");
+    assert_eq!(spout(&s, id).back, Some(3000.0));
+}
+
+#[test]
 fn a_downspout_from_a_gutter_on_the_roofs_top_edge_drops_clear_of_the_roof_before_it_turns() {
     let (mut s, _, roof) = house();
     run(&mut s, "gutter_remove", json!({"roof": roof, "gutter": 0}));
