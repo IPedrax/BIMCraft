@@ -245,7 +245,7 @@ impl Dialog {
                         };
                         // As wide as its column whatever its words: a grid's cell offers only what the row before it took.
                         let edit = TextEdit::singleline(&mut text).id_salt((r.guid, key)).hint_text(hint);
-                        let size = vec2(width, ui.spacing().interact_size.y);
+                        let size = egui::vec2(width, ui.spacing().interact_size.y);
                         let cell = ui.add_enabled_ui(!r.issued, |ui| ui.add_sized(size, edit)).inner;
                         let named = format!("{} {place}", t(name));
                         cell.widget_info(|| WidgetInfo::labeled(Role::TextInput, !r.issued, &named));

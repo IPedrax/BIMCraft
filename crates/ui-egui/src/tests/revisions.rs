@@ -183,14 +183,14 @@ fn revision_screenshots() {
         h.run();
         save(&mut h, "tag-family");
         // A title block of the project's with a revision table, on a sheet with two of the revisions, and the schedule.
-        let sheet = "{\"number\": \"A101\", \"name\": \"Floor Plan\", \"title_block\": \"Office: Tabloid\"}";
-        let office = "family {\"name\": \"Office\", \"category\": \"title_block\", \"types\": {\"Tabloid\": {}}, \"parameters\": \
-                      [{\"name\": \"Sheet Width\", \"kind\": \"length\", \"value\": 431.8}, \
-                      {\"name\": \"Sheet Height\", \"kind\": \"length\", \"value\": 279.4}], \"symbols\": [\
-                      {\"line\": [[8, 8], [423.8, 8], [423.8, 271.4], [8, 271.4], [8, 8]]}, {\"line\": [[310, 8], [310, 271.4]]}, \
+        let sheet = "{\"number\": \"A101\", \"name\": \"Floor Plan\", \"title_block\": \"Office: A3\"}";
+        let office = "family {\"name\": \"Office\", \"category\": \"title_block\", \"types\": {\"A3\": {}}, \"parameters\": \
+                      [{\"name\": \"Sheet Width\", \"kind\": \"length\", \"value\": 420}, \
+                      {\"name\": \"Sheet Height\", \"kind\": \"length\", \"value\": 297}], \"symbols\": [\
+                      {\"line\": [[8, 8], [412, 8], [412, 289], [8, 289], [8, 8]]}, {\"line\": [[310, 8], [310, 289]]}, \
                       {\"text\": {\"at\": [316, 20], \"height\": 6, \"value\": \"{Sheet Number}\"}}, \
                       {\"revisions\": {\"at\": [310, 40], \"up\": true, \"row\": 6.35, \"height\": 2.38, \"columns\": [\
-                      {\"say\": \"number\", \"width\": 12}, {\"say\": \"description\", \"width\": 76.8}, \
+                      {\"say\": \"number\", \"width\": 12}, {\"say\": \"description\", \"width\": 65}, \
                       {\"say\": \"date\", \"width\": 25}]}}]}";
         let mut h = app(&format!(
             "units {{\"length\": \"ft-in\"}}\n{BOX}\n{rows}\n{clouds}\n{office}\nsheet {sheet}\n\
@@ -205,7 +205,7 @@ fn revision_screenshots() {
         h.run();
         press(&mut h, "Annotate");
         press(&mut h, "Revision Table");
-        click_family(&mut h, [100.0, 60.0, 0.0]);
+        super::family_views::click_family(&mut h, [100.0, 60.0, 0.0]);
         save(&mut h, "table-family");
     }
 }
