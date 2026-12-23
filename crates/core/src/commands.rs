@@ -2640,7 +2640,7 @@ pub static ALL: &[Command] = &[
          and only what the view sees (along its line, between its clips, in its crop) is tagged; without ids, every door and \
          window it sees not tagged in it yet, or of `category`, but none hidden behind something or edge-on (`ids` tags those). \
          `material: true` tags what `ids` are made of: the layer of a wall (in a plan), or of a wall, a floor, a roof or a ceiling (in a section), \
-         that the view cuts at `at`, a point of the view, or `layer`, a layer's id; a wall's sweep or a roof's fascia there; else the face the view shows, its paint or its outermost \
+         that the view cuts at `at`, a point of the view (of one element, on it or a millimetre on paper off), or `layer`, a layer's id; a wall's sweep or a roof's fascia there; else the face the view shows, its paint or its outermost \
          layer. It says the material's name, or what a tag type for `material` says of it (`Mark`, `Description`, a project parameter of \
          materials). Its leader ends in the middle of its layer. Of a type changed or swapped, it names the layer of the same function and \
          material, else the only one of the material, or of the function; else it says nothing until its layer is back: the reply's `now_names` \
