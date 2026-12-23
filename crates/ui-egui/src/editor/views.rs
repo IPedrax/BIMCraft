@@ -471,6 +471,8 @@ pub(super) enum StackKey {
         pane: Rect,
         scene_key: u64,
         by_face: bool,
+        /// Select Pinned Elements: off, what is pinned is not among the candidates.
+        pins: bool,
     },
     ThreeD {
         at: egui::Pos2,
@@ -480,6 +482,7 @@ pub(super) enum StackKey {
         /// Refining the displayed scene can change a surface under a stationary pointer.
         mesh: usize,
         picture: Option<bimcraft_core::model::Id>,
+        pins: bool,
     },
 }
 
@@ -2359,7 +2362,7 @@ impl FamilyEditor {
             drag_faces: self.selecting.drag_faces,
         });
         let by_face = self.selecting.by_face;
-        let key_at = |at| StackKey::Drawing { which, at, pane, scene_key: c.key, by_face };
+        let key_at = |at| StackKey::Drawing { which, at, pane, scene_key: c.key, by_face, pins };
         let preview_visibility = self.document.preview_visibility;
         let geometry = || {
             c.pick_geometry.get_or_init(|| {

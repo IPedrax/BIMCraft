@@ -3926,8 +3926,16 @@ impl BimApp {
         } else {
             let still = !response.dragged() && ui.input(|i| !i.pointer.any_down());
             let at = input.hover.filter(off_gizmo);
-            let key_at =
-                |at, picture| super::views::StackKey::ThreeD { at, pane, cam, scene_key, mesh: Arc::as_ptr(&scene) as usize, picture };
+            let pins = ed.selecting.pins;
+            let key_at = |at, picture| super::views::StackKey::ThreeD {
+                at,
+                pane,
+                cam,
+                scene_key,
+                mesh: Arc::as_ptr(&scene) as usize,
+                picture,
+                pins,
+            };
             let hits_at = |ed: &FamilyEditor, at, picture| {
                 let connectors = super::connector_marks::pick_all(&marks, &project, at);
                 family_hits_3d(ed, connectors, picture, scene.owners_at(&cam, input.px(at), &look))
