@@ -229,9 +229,14 @@ fn the_ifc_openings_body_is_the_void() {
     wall_with(&mut s, 200.0, "Arched");
     let text = ifc(&mut s);
     let items = opening_items(&text);
-    assert_eq!(items, ["IFCTRIANGULATEDFACESET"], "the void's own shape: {items:?}");
+    // Its profile's lines swept across the wall, as IFC4 writes a family's extrusion exactly.
+    assert_eq!(items, ["IFCEXTRUDEDAREASOLID"], "the void's own shape: {items:?}");
     assert_eq!(text.matches("IFCRELVOIDSELEMENT(").count(), 1);
     assert_eq!(text.matches("IFCRELFILLSELEMENT(").count(), 1);
+    // Written as triangles, a closed face set.
+    let text = crate::ifc::exact::faceted(|| ifc(&mut s));
+    let items = opening_items(&text);
+    assert_eq!(items, ["IFCTRIANGULATEDFACESET"], "the void's own shape: {items:?}");
 }
 
 #[test]

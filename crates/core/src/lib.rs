@@ -247,6 +247,8 @@ mod ifc_generic_tests;
 #[cfg(test)]
 mod ifc_geometry_tests;
 #[cfg(test)]
+mod ifc_hosted_exact_tests;
+#[cfg(test)]
 mod ifc_member_tests;
 #[cfg(test)]
 mod ifc_recipe_tests;

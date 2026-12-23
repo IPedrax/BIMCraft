@@ -211,3 +211,87 @@ fn a_revolve_starts_where_its_from_turns_its_plane_to() {
     let near = piece.tris.iter().flatten().map(|q| dist(*q)).fold(f64::INFINITY, f64::min);
     assert!(near < 1e-6, "{corner:?} is {near} from the mesh");
 }
+
+/// The four ways a door's flips take its family's axes (its hand, its facing, both, neither), a turn and a move, and a mirror
+/// image turned and moved: each as the origin and the images of x, y and z.
+fn placements() -> Vec<(P3, [P3; 3])> {
+    let mut out: Vec<(P3, [P3; 3])> = [(1.0, 1.0), (-1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)]
+        .map(|(x, y)| ([0.0; 3], [[x, 0.0, 0.0], [0.0, y, 0.0], [0.0, 0.0, 1.0]]))
+        .into();
+    let (s, c) = 0.5f64.sin_cos();
+    out.push(([1200.0, -300.0, 50.0], [[c, s, 0.0], [-s, c, 0.0], [0.0, 0.0, 1.0]]));
+    out.push(([1200.0, -300.0, 50.0], [[c, s, 0.0], [s, -c, 0.0], [0.0, 0.0, 1.0]]));
+    out
+}
+
+/// `p` where `origin` and `axes` put it.
+fn put(p: P3, (origin, axes): (P3, [P3; 3])) -> P3 {
+    std::array::from_fn(|i| origin[i] + p[0] * axes[0][i] + p[1] * axes[1][i] + p[2] * axes[2][i])
+}
+
+/// The box round `pts`.
+fn bounds(pts: impl IntoIterator<Item = P3>) -> (P3, P3) {
+    pts.into_iter().fold(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]), |(lo, hi), p| {
+        (std::array::from_fn(|k| lo[k].min(p[k])), std::array::from_fn(|k| hi[k].max(p[k])))
+    })
+}
+
+/// An extrusion of a slot, a part turn of a profile with a round side, and a slab less a void part way: each with its mesh.
+fn placeable() -> Vec<(&'static str, Solid)> {
+    let ring = json!([{"start":[100,0],"end":[140,0]}, {"start":[140,0],"end":[140,30],"turn":90},
+                      {"start":[140,30],"end":[100,30]}, {"start":[100,30],"end":[100,0]},
+                      {"start":[0,0],"end":[0,1],"axis":true}]);
+    let made = |forms: Json| solids(&family(forms)).remove(0);
+    vec![
+        ("extrusion", made(json!([{"sketch":slot(),"from":0,"to":"H"}]))),
+        ("revolve", made(json!([{"sketch":ring,"from":30,"to":120}]))),
+        (
+            "boolean",
+            made(json!([
+                {"sketch":rectangle(600.0, 400.0),"from":0,"to":"H"},
+                {"sketch":[{"centre":[450,200],"radius":50}],"from":100,"to":"H + 10","void":true}
+            ])),
+        ),
+    ]
+}
+
+#[test]
+fn a_solid_placed_by_a_flip_or_a_turn_is_its_every_point_so_placed() {
+    for (name, (_, e)) in placeable() {
+        let e = &e.unwrap()[0];
+        for at in placements() {
+            let p = e.placed(at.0, at.1);
+            for (was, is) in std::iter::once((&e.body, &p.body)).chain(e.minus.iter().zip(&p.minus)) {
+                // Its plane's axes stay a unit long and square: the writer's z is x × y.
+                let (x, y) = (is.place.x, is.place.y);
+                let dot = crate::view3d::dot;
+                assert!((dot(x, x) - 1.0).abs() < 1e-12 && (dot(y, y) - 1.0).abs() < 1e-12 && dot(x, y).abs() < 1e-12, "{name}");
+                let (a, b) = (was.sampled(), is.sampled());
+                assert_eq!(a.len(), b.len());
+                for (p, q) in a.iter().zip(&b) {
+                    let want = put(*p, at);
+                    assert!((0..3).all(|k| (want[k] - q[k]).abs() < 1e-9), "{name} at {at:?}: {q:?} for {want:?}");
+                }
+                assert!((was.volume() - is.volume()).abs() < 1e-9 * was.volume(), "{name}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_flipped_solids_box_is_its_flipped_meshs_within_the_chords() {
+    for (name, (piece, e)) in placeable() {
+        let e = &e.unwrap()[0];
+        for at in placements() {
+            let exact = bounds(e.placed(at.0, at.1).body.sampled());
+            let mesh = bounds(piece.tris.iter().flatten().map(|p| put(*p, at)));
+            // The mesh's chords fall inside the arcs by at most r (1 - cos(π / 32)): under a millimetre for these radii.
+            for k in 0..3 {
+                assert!(
+                    (exact.0[k] - mesh.0[k]).abs() < 1.0 && (exact.1[k] - mesh.1[k]).abs() < 1.0,
+                    "{name} {at:?}: {exact:?} vs {mesh:?}"
+                );
+            }
+        }
+    }
+}

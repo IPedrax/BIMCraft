@@ -831,8 +831,11 @@ fn a_mitred_horizontal_is_a_closed_solid_in_3d_and_ifc_and_its_length_is_schedul
         })
         .sum();
     assert!(volume > 0.0, "{volume}");
-    let file = crate::ifc::export(&s.model);
+    let file = crate::ifc::exact::faceted(|| crate::ifc::export(&s.model));
     assert!(file.contains("IFCTRIANGULATEDFACESET"), "it goes to IFC as a face set");
+    // Exactly, its plan swept up: no triangles.
+    let file = crate::ifc::export(&s.model);
+    assert!(!file.contains("IFCTRIANGULATEDFACESET"), "it goes to IFC as a swept solid");
     assert!(!run(&mut s, "schedule", json!({"name": "M", "category": "mullion"})).to_string().is_empty());
 }
 

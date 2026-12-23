@@ -154,13 +154,13 @@ fn the_project_exports_as_ifc_from_the_origin_asked_for() {
 
 #[test]
 fn the_project_exports_as_ifc4x3_with_the_attributes_it_added() {
-    // The sample house, furnished: its families' shapes are meshes, each a point list.
+    // The sample house, furnished: its families' shapes written as meshes, each a point list (exact solids aside).
     let mut s = Session::new();
     s.script(crate::sample::SAMPLE).unwrap_or_else(|e| panic!("{e}"));
     run(&mut s, "room_separator", json!({"points": [[4000, 0], [4000, 6000]]}));
     let dir = folder("ifc4x3");
     let to = dir.join("house.ifc");
-    run(&mut s, "export", json!({"format": "ifc4x3", "path": to}));
+    crate::ifc::exact::faceted(|| run(&mut s, "export", json!({"format": "ifc4x3", "path": to})));
     let text = crate::bimc::read_to_string(&to).unwrap_or_default();
     assert!(text.contains("FILE_SCHEMA(('IFC4X3_ADD2'))"), "{text}");
     // A point list's tags, none; a room separation line a boundary.

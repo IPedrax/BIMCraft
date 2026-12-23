@@ -73,6 +73,9 @@ pub struct Exact {
 /// A piece and, where it has one, its exact solids (a profile of several loops makes several).
 pub type Solid = (Piece, Option<Vec<Exact>>);
 
+/// A void's triangles and, where it has them, its exact solids, one a loop of its profile.
+pub type Void = (Vec<[P3; 3]>, Option<Vec<Swept>>);
+
 /// Steps the containment checks of one form's holes may take: past it, a hole stays a boolean difference.
 const MAX_CHECKS: usize = 4_000_000;
 /// How far an exact arc may stray from the line a containment check draws it with, mm.
@@ -186,6 +189,34 @@ impl Family {
         out.extend(flexed.nested_pieces(values, &mut super::nested::Meter::default())?.into_iter().map(|p| (p, None)));
         if let Some(definition) = &self.adaptive {
             out.extend(definition.evaluate(values, placement.unwrap_or(&definition.preview)).pieces().into_iter().map(|p| (p, None)));
+        }
+        Ok(out)
+    }
+
+    /// [`Family::host_voids`], each void's triangles (the same, bit for bit) with its exact solids where it has them: one a
+    /// loop of its profile, of a form that makes one piece and is an extrusion or a revolve of lines and arcs. What IFC4
+    /// writes as a door's or a window's opening.
+    pub(crate) fn host_void_solids(&self, values: &BTreeMap<String, Val>) -> Result<Vec<Void>, String> {
+        if !self.category.hosted() || !self.forms.iter().any(|f| f.void && f.cuts().host()) {
+            return Ok(Vec::new());
+        }
+        let wall = super::wall_of(values);
+        let f = self.flexed(values).map_err(|e| e.to_string())?;
+        let mut read = HashMap::new();
+        let mut out = Vec::new();
+        for i in (0..f.forms.len()).filter(|i| f.forms[*i].void && f.forms[*i].cuts().host()) {
+            // As [`Family::solid`] builds it: a form's several solids together, as one piece of the first one's.
+            let built = ExactKernel.form(&f, &f.forms[i], values, &mut read).map_err(|e| format!("form {}: {e}", i + 1))?;
+            let one = built.len() == 1;
+            let mut built = built.into_iter();
+            let Some(Built { mut piece, exact }) = built.next() else { continue };
+            for b in built {
+                piece.absorb(b.piece);
+            }
+            let exact = exact.filter(|_| one).and_then(|e| bodies(&e));
+            if super::Shape::of(i, true, &piece.tris).is_some_and(|s| s.max[1] > -wall / 2.0 && s.min[1] < wall / 2.0) {
+                out.push((piece.tris, exact));
+            }
         }
         Ok(out)
     }
@@ -425,7 +456,50 @@ impl Profile {
     }
 }
 
+/// `v` taken by the linear map whose columns are `axes`.
+fn mapped(v: P3, axes: &[P3; 3]) -> P3 {
+    std::array::from_fn(|i| v[0] * axes[0][i] + v[1] * axes[1][i] + v[2] * axes[2][i])
+}
+
 impl Swept {
+    /// It where axes `axes` (the images of the family's x, y and z, a unit long and square to each other) put the family's
+    /// axes at `origin`: its point `p` at `origin + p₀ axes₀ + p₁ axes₁ + p₂ axes₂`. Its profile is the same; its plane and
+    /// its sweep go with the axes. Where they are a mirror image (a mirrored component, a door flipped one way but not the
+    /// other), a turn goes the other way round its axis, so the solid is the mirror image of the one it was: a right-handed
+    /// turn reflected is a left-handed one, which is a right-handed turn about the axis reversed.
+    pub fn placed(&self, origin: P3, axes: [P3; 3]) -> Swept {
+        let p = &self.place;
+        let place = Place { origin: add(origin, mapped(p.origin, &axes)), x: mapped(p.x, &axes), y: mapped(p.y, &axes) };
+        let motion = match self.motion {
+            Motion::Extrude { along, depth } => Motion::Extrude { along: mapped(along, &axes), depth },
+            Motion::Revolve { point, dir, angle } => {
+                let flips = dot(cross(axes[0], axes[1]), axes[2]) < 0.0;
+                Motion::Revolve { point, dir: if flips { P2(-dir.0 + 0.0, -dir.1 + 0.0) } else { dir }, angle }
+            }
+        };
+        Swept { place, profile: self.profile.clone(), motion }
+    }
+
+    /// Points on its boundary, its arcs and its turn within [`SAG`]: what its box is measured by.
+    #[cfg(test)]
+    pub fn sampled(&self) -> Vec<P3> {
+        let rings: Vec<Vec<P2>> = std::iter::once(&self.profile.outer).chain(&self.profile.holes).map(drawn).collect();
+        let flat: Vec<P3> = rings.iter().flatten().map(|q| self.at(*q)).collect();
+        match self.motion {
+            Motion::Extrude { along, depth } => flat.iter().flat_map(|p| [*p, add(*p, mul(along, depth))]).collect(),
+            Motion::Revolve { point, dir, angle } => {
+                let (o, u) = (self.at(point), add(mul(self.place.x, dir.0), mul(self.place.y, dir.1)));
+                let k = 720;
+                (0..=k)
+                    .flat_map(|j| {
+                        let t = angle * j as f64 / k as f64;
+                        flat.iter().map(move |p| add(o, turned(sub(*p, o), u, t)))
+                    })
+                    .collect()
+            }
+        }
+    }
+
     /// Its volume: the area swept along, or turned about its axis by the centre of its area (Pappus).
     #[cfg(test)]
     pub fn volume(&self) -> f64 {
@@ -474,6 +548,11 @@ fn misses(body: &Swept, tool: &Swept) -> bool {
 }
 
 impl Exact {
+    /// It placed by `axes` at `origin` ([`Swept::placed`]): its body and each of its cuts.
+    pub fn placed(&self, origin: P3, axes: [P3; 3]) -> Exact {
+        Exact { body: self.body.placed(origin, axes), minus: self.minus.iter().map(|t| t.placed(origin, axes)).collect() }
+    }
+
     /// Its volume, where it has no cut to make: none where it has.
     #[cfg(test)]
     pub fn volume(&self) -> Option<f64> {

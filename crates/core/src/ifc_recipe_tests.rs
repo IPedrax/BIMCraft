@@ -233,21 +233,88 @@ fn a_body_of_solids_with_and_without_cuts_is_a_solid_model_its_differences_csg_s
     }
 }
 
-#[test]
-fn every_copy_of_a_type_one_copy_of_which_is_mirrored_is_written_as_triangles() {
-    // An import knows a mirrored copy of a type by its triangles, mirrored, to the bit: those a reader makes of an exact
-    // solid on a mirrored plane differ in their last bits, so the type's copies are all triangles, as before.
+/// A session with family `name` of `forms`, types A (H 300) and B (H 400), and copies A at x 0, A mirrored at 5000 and B at
+/// 9000.
+fn copies(name: &str, forms: Json) -> Session {
     let mut s = Session::new();
-    let family = json!({"name": "Post", "category": "furniture", "parameters": [{"name": "H", "value": 300}],
-                        "types": {"A": {}, "B": {"H": 400}}, "forms": post()});
+    let family = json!({"name": name, "category": "furniture", "parameters": [{"name": "H", "value": 300}],
+                        "types": {"A": {}, "B": {"H": 400}}, "forms": forms});
     s.script(&format!("family {family}")).unwrap();
     for (t, x, mirrored) in [("A", 0, false), ("A", 5000, true), ("B", 9000, false)] {
-        let c = json!({"family": "Post", "type": t, "at": [x, 0], "mirrored": mirrored});
+        let c = json!({"family": name, "type": t, "at": [x, 0], "angle": 20, "mirrored": mirrored});
         s.script(&format!("component {c}")).unwrap();
     }
+    s
+}
+
+#[test]
+fn a_mirrored_copy_is_written_exactly_on_a_reflected_place() {
+    let s = copies("Post", post());
     let f = export_as(&s.model, Origin::Internal, Schema::Ifc4);
-    // A's two copies, two face sets each; B's one, a base and a ring.
-    assert_eq!([count(&f, "IFCREVOLVEDAREASOLID"), count(&f, "IFCTRIANGULATEDFACESET")], [1, 4]);
+    // Every copy's base and ring, the mirrored one's too.
+    assert_eq!([count(&f, "IFCREVOLVEDAREASOLID"), count(&f, "IFCTRIANGULATEDFACESET")], [3, 0]);
+    // The mirrored ring turns the other way round its axis, on its reflected plane: the same volume, the mirror image of
+    // the unmirrored one's.
+    let components: Vec<&crate::model::Component> = s
+        .model
+        .elements
+        .values()
+        .filter_map(|e| match e {
+            Element::Component(c) => Some(c),
+            _ => None,
+        })
+        .collect();
+    let ring = |c: &crate::model::Component| {
+        let solids = s.model.component_family_solids(c);
+        solids
+            .into_iter()
+            .find_map(|(_, e)| e.filter(|e| matches!(e[0].body.motion, crate::family::exact::Motion::Revolve { .. })))
+            .unwrap()
+    };
+    let (plain, mirrored) = (ring(components[0]), ring(components[1]));
+    assert!(components[1].mirrored);
+    let (a, b) = (plain[0].volume().unwrap(), mirrored[0].volume().unwrap());
+    assert!((a - b).abs() < 1e-9 * a, "{a} vs {b}");
+    for (p, q) in plain[0].body.sampled().iter().zip(&mirrored[0].body.sampled()) {
+        assert!((p[0] - q[0]).abs() < 1e-9 && (p[1] + q[1]).abs() < 1e-9 && (p[2] - q[2]).abs() < 1e-9, "{p:?} {q:?}");
+    }
+}
+
+#[test]
+fn a_mirrored_copy_written_exactly_comes_back_as_its_type_mirrored() {
+    for (name, forms) in [("Post", post()), ("Panel", panel())] {
+        let s = copies(name, forms);
+        let text = export_as(&s.model, Origin::Internal, Schema::Ifc4);
+        assert_eq!(count(&text, "IFCTRIANGULATEDFACESET"), 0, "{name}");
+        let back = crate::import::ifc(text.as_bytes(), "back").unwrap_or_else(|e| panic!("{name}: {e}"));
+        let mut came: Vec<(f64, String, bool, f64)> = back
+            .model
+            .elements
+            .values()
+            .filter_map(|e| match e {
+                Element::Component(c) => {
+                    let v: f64 = back.model.component_local_pieces(c).iter().map(|p| crate::ifc_geometry_tests::volume(&p.tris)).sum();
+                    Some((c.at.0, c.type_name.clone(), c.mirrored, v))
+                }
+                _ => None,
+            })
+            .collect();
+        came.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let kinds: Vec<(&str, bool)> = came.iter().map(|c| (c.1.as_str(), c.2)).collect();
+        // The panel is its own mirror image across its x axis: its mirrored copy is the type, whichever way.
+        let mirrored = if name == "Panel" { kinds[1].1 } else { true };
+        assert_eq!(kinds, [("A", false), ("A", mirrored), ("B", false)], "{name}");
+        let was: Vec<f64> = [0, 1, 2]
+            .map(|i| {
+                let c =
+                    s.model.elements.values().filter_map(|e| if let Element::Component(c) = e { Some(c) } else { None }).nth(i).unwrap();
+                s.model.component_local_pieces(c).iter().map(|p| crate::ifc_geometry_tests::volume(&p.tris)).sum()
+            })
+            .into();
+        for (c, v) in came.iter().zip(was) {
+            assert!((c.3 - v).abs() < 0.02 * v, "{name} {}: {} back for {v}", c.1, c.3);
+        }
+    }
 }
 
 #[test]

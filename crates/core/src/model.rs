@@ -404,6 +404,35 @@ pub struct Level {
     pub view_scope_box: Option<Guid>,
 }
 
+/// Piece `pc` mirrored as a mirrored component is: its y turned about its x, and so its triangles' and outlines' windings.
+fn mirrored_piece(pc: Piece) -> Piece {
+    let flip = |p: [f64; 3]| [p[0], -p[1], p[2]];
+    Piece {
+        tris: pc.tris.iter().map(|[a, b, t]| [flip(*a), flip(*t), flip(*b)]).collect(),
+        outline: pc.outline.iter().rev().map(|q| P2(q.0, -q.1)).collect(),
+        holes: pc.holes.iter().map(|h| h.iter().rev().map(|q| P2(q.0, -q.1)).collect()).collect(),
+        ..pc
+    }
+}
+
+/// Piece `pc` of a door's or a window's family turned out with the opening's flips, `fx` its x and `fy` its y (each 1 or -1):
+/// a mirror image where one is flipped and not the other, its windings turned so its triangles still face out.
+fn flipped_opening_piece(pc: Piece, fx: f64, fy: f64) -> Piece {
+    let mirrored = fx * fy < 0.0;
+    let flip = |p: [f64; 3]| [fx * p[0] + 0.0, fy * p[1] + 0.0, p[2]];
+    let tris = pc.tris.iter().map(|[a, b, c]| if mirrored { [flip(*a), flip(*c), flip(*b)] } else { [flip(*a), flip(*b), flip(*c)] });
+    let outline: Vec<P2> = pc.outline.iter().map(|q| P2(fx * q.0 + 0.0, fy * q.1 + 0.0)).collect();
+    let holes = pc
+        .holes
+        .iter()
+        .map(|h| {
+            let h: Vec<P2> = h.iter().map(|q| P2(fx * q.0 + 0.0, fy * q.1 + 0.0)).collect();
+            if mirrored { h.into_iter().rev().collect() } else { h }
+        })
+        .collect();
+    Piece { tris: tris.collect(), outline: if mirrored { outline.into_iter().rev().collect() } else { outline }, holes, ..pc }
+}
+
 fn computation_height() -> f64 {
     CUT_HEIGHT
 }
@@ -7821,30 +7850,21 @@ impl Model {
         if !c.mirrored {
             return Ok(pieces);
         }
-        // Mirrored, its y turns about its x, and so do its triangles' and outlines' windings.
-        let flip = |p: [f64; 3]| [p[0], -p[1], p[2]];
-        Ok(pieces
-            .into_iter()
-            .map(|pc| Piece {
-                tris: pc.tris.iter().map(|[a, b, t]| [flip(*a), flip(*t), flip(*b)]).collect(),
-                outline: pc.outline.iter().rev().map(|q| P2(q.0, -q.1)).collect(),
-                holes: pc.holes.iter().map(|h| h.iter().rev().map(|q| P2(q.0, -q.1)).collect()).collect(),
-                ..pc
-            })
-            .collect())
+        Ok(pieces.into_iter().map(mirrored_piece).collect())
     }
 
     /// [`Model::component_family_pieces`], each piece with its exact solids where its forms have them
-    /// ([`crate::family::exact`]): what IFC4 writes. Empty where the family can't be built. A mirrored component's pieces
-    /// have none: a reader that knows a mirrored copy's type by its triangles, mirrored, as the import does, finds the
-    /// triangles it makes of an exact solid on a mirrored plane to differ in their last bits.
+    /// ([`crate::family::exact`]): what IFC4 writes. Empty where the family can't be built. A mirrored component's solids
+    /// are mirrored as its pieces are.
     pub(crate) fn component_family_solids(&self, c: &Component) -> Vec<crate::family::exact::Solid> {
-        if c.mirrored {
-            return self.component_family_pieces(c).into_iter().map(|p| (p, None)).collect();
-        }
         let Some(f) = self.families.get(&c.family) else { return Vec::new() };
         let Ok(values) = self.component_values(f, c) else { return Vec::new() };
-        f.solids_at(&values, c.adaptive.as_ref()).unwrap_or_default()
+        let solids = f.solids_at(&values, c.adaptive.as_ref()).unwrap_or_default();
+        if !c.mirrored {
+            return solids;
+        }
+        let axes = [[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]];
+        solids.into_iter().map(|(pc, e)| (mirrored_piece(pc), e.map(|e| e.iter().map(|x| x.placed([0.0; 3], axes)).collect()))).collect()
     }
 
     /// Component `c`'s plan marks in the model: its family's symbols in its own axes, mirrored if it is, turned and moved to
@@ -9875,27 +9895,28 @@ impl Model {
             (crate::doors::pieces(operation, t.width, t.height, face, self.language.word("Metal")).ok()?, Vec::new())
         };
         let (fx, fy) = (if o.flip_hand { -1.0 } else { 1.0 }, if o.flip_facing { -1.0 } else { 1.0 });
-        let mirrored = fx * fy < 0.0;
-        let flip = |p: [f64; 3]| [fx * p[0] + 0.0, fy * p[1] + 0.0, p[2]];
-        let pieces = pieces
-            .into_iter()
-            .map(|pc| {
-                let tris =
-                    pc.tris.iter().map(|[a, b, c]| if mirrored { [flip(*a), flip(*c), flip(*b)] } else { [flip(*a), flip(*b), flip(*c)] });
-                let outline: Vec<P2> = pc.outline.iter().map(|q| P2(fx * q.0 + 0.0, fy * q.1 + 0.0)).collect();
-                let holes = pc
-                    .holes
-                    .iter()
-                    .map(|h| {
-                        let h: Vec<P2> = h.iter().map(|q| P2(fx * q.0 + 0.0, fy * q.1 + 0.0)).collect();
-                        if mirrored { h.into_iter().rev().collect() } else { h }
-                    })
-                    .collect();
-                Piece { tris: tris.collect(), outline: if mirrored { outline.into_iter().rev().collect() } else { outline }, holes, ..pc }
-            })
-            .collect();
+        let pieces = pieces.into_iter().map(|pc| flipped_opening_piece(pc, fx, fy)).collect();
         let marks = marks.iter().map(|(k, sub, color)| (k.map(|q| P2(fx * q.0 + 0.0, fy * q.1 + 0.0)), *sub, *color)).collect();
         Some((pieces, marks))
+    }
+
+    /// [`Model::opening_local`]'s pieces, each with its exact solids where its family's forms have them
+    /// ([`crate::family::exact`]), flipped as the pieces are: what IFC4 writes. The pieces are the same, bit for bit. None for
+    /// one of a project type (an industrial door's equipment has no recipe) or a family that doesn't build.
+    pub(crate) fn opening_solids_local(&self, e: &Element) -> Option<Vec<crate::family::exact::Solid>> {
+        let (Element::Door(o) | Element::Window(o)) = e else { return None };
+        let f = self.families.get(o.family.as_ref()?)?;
+        let wall = self.wall(o.host)?;
+        let values = f.values_seeded(&o.type_name, &o.params, self.thickness(wall), &self.opening_seeds(o)).ok()?;
+        let solids = f.solids_at(&values, None).ok()?;
+        let (fx, fy) = (if o.flip_hand { -1.0 } else { 1.0 }, if o.flip_facing { -1.0 } else { 1.0 });
+        let axes = [[fx, 0.0, 0.0], [0.0, fy, 0.0], [0.0, 0.0, 1.0]];
+        Some(
+            solids
+                .into_iter()
+                .map(|(pc, e)| (flipped_opening_piece(pc, fx, fy), e.map(|e| e.iter().map(|x| x.placed([0.0; 3], axes)).collect())))
+                .collect(),
+        )
     }
 
     /// The voids a door's or window's family cuts its wall with ([`crate::family::Family::host_voids`]), in the family's own
@@ -9923,6 +9944,39 @@ impl Model {
             .into_iter()
             .map(|v| {
                 v.iter().map(|[a, b, c]| if mirrored { [flip(*a), flip(*c), flip(*b)] } else { [flip(*a), flip(*b), flip(*c)] }).collect()
+            })
+            .collect()
+    }
+
+    /// [`Model::opening_voids_local`], each void with its exact solids where it has them
+    /// ([`crate::family::Family::host_void_solids`]), flipped as its triangles are: what IFC4 writes as its opening's body.
+    pub(crate) fn opening_void_solids_local(&self, e: &Element) -> Vec<crate::family::exact::Void> {
+        let (Element::Door(o) | Element::Window(o)) = e else { return Vec::new() };
+        if o.cell.is_some() {
+            return Vec::new();
+        }
+        let Some(f) = o.family.as_ref().and_then(|n| self.families.get(n)) else { return Vec::new() };
+        if !f.category.hosted() || !f.forms.iter().any(|x| x.void) {
+            return Vec::new();
+        }
+        let Some(w) = self.wall(o.host) else { return Vec::new() };
+        let Ok(voids) =
+            f.values_seeded(&o.type_name, &o.params, self.thickness(w), &self.opening_seeds(o)).and_then(|v| f.host_void_solids(&v))
+        else {
+            return Vec::new();
+        };
+        let (fx, fy) = (if o.flip_hand { -1.0 } else { 1.0 }, if o.flip_facing { -1.0 } else { 1.0 });
+        let flip = |p: [f64; 3]| [fx * p[0] + 0.0, fy * p[1] + 0.0, p[2]];
+        let mirrored = fx * fy < 0.0;
+        let axes = [[fx, 0.0, 0.0], [0.0, fy, 0.0], [0.0, 0.0, 1.0]];
+        voids
+            .into_iter()
+            .map(|(v, exact)| {
+                let tris = v
+                    .iter()
+                    .map(|[a, b, c]| if mirrored { [flip(*a), flip(*c), flip(*b)] } else { [flip(*a), flip(*b), flip(*c)] })
+                    .collect();
+                (tris, exact.map(|e| e.iter().map(|s| s.placed([0.0; 3], axes)).collect()))
             })
             .collect()
     }

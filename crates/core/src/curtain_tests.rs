@@ -851,13 +851,18 @@ fn a_mitred_mullion_is_a_closed_solid_in_the_3d_scene() {
 }
 
 #[test]
-fn a_mitred_mullion_goes_to_ifc_as_a_closed_face_set_each_shape_once() {
+fn a_mitred_mullion_goes_to_ifc_as_its_plan_swept_up_or_a_closed_face_set_each_shape_once() {
     let mut s = session();
     framed(&mut s, "Frame", &[4000.0], &[3000.0], "50 x 150", "mitre");
     wall(&mut s, "Frame", 4000.0, 3000.0);
     let text = crate::ifc::export(&s.model);
     assert_eq!(text.matches("IFCMEMBER(").count(), 4);
-    assert_eq!(text.matches("IFCTRIANGULATEDFACESET(").count(), 4);
+    assert_eq!(text.matches("IFCTRIANGULATEDFACESET(").count(), 0);
+    // Written as triangles, as before.
+    let flat = crate::ifc::exact::faceted(|| crate::ifc::export(&s.model));
+    assert_eq!(flat.matches("IFCMEMBER(").count(), 4);
+    assert_eq!(flat.matches("IFCTRIANGULATEDFACESET(").count(), 4);
+    assert_eq!(text.matches("IFCEXTRUDEDAREASOLID(").count(), flat.matches("IFCEXTRUDEDAREASOLID(").count() + 4);
 }
 
 // Walls that meet one.
