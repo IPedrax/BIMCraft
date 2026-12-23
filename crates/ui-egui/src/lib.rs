@@ -1554,6 +1554,9 @@ pub struct BimApp {
     window_flip_facing: bool,
     /// The profile family and type Wall: Sweep places, as picked in its Options Bar.
     sweep_pick: Option<(String, String)>,
+    /// The pass in which the ribbon last drew the Mode panel's Finish and Cancel: the Options Bar gives its own pair when it
+    /// didn't (another tab is open, or the ribbon is folded away).
+    pub(crate) mode_shown: u64,
     /// The fascia Roof: Fascia's clicks go on with (its roof and GUID) until Restart Fascia; none, the next click starts one.
     fascia_current: Option<(Id, bimcraft_core::ids::Guid)>,
     /// Whether Wall: Sweep places Vertical (up the wall where the cursor is) rather than Horizontal.
@@ -2761,6 +2764,7 @@ impl BimApp {
             rehost: None,
             window_flip_facing: false,
             sweep_pick: None,
+            mode_shown: 0,
             fascia_current: None,
             sweep_vertical: false,
             sweep_sel: None,
@@ -8387,6 +8391,8 @@ impl BimApp {
         // Wrapped: in a narrow view (the window's least) the bar takes a second line rather than run over the zoom buttons.
         ui.horizontal_wrapped(|ui| {
             ui.set_min_height(24.0);
+            // Finish and Cancel first, so they stand in one place whatever is sketched.
+            self.mode_chips(ui);
             if let Some(name) = self.context() {
                 // Painted: the tab already names it for screen readers.
                 let font = FontId::proportional(13.0);
