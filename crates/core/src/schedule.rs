@@ -21,6 +21,7 @@ use crate::language::Language;
 use crate::model::{Element, Id, MAX_COORD, MAX_TEXT, Model, ParameterKind, Schedule};
 use crate::phasing;
 use crate::rooms::Rooms;
+use crate::type_mark::TYPE_MARK;
 use crate::units::Units;
 
 /// What a field holds, and so how a schedule shows it and a formula reads it: text, a number, a
@@ -1599,10 +1600,10 @@ fn families<'a>(m: &'a Model, cat: &'a str) -> impl Iterator<Item = &'a family::
 }
 
 /// Whether a calculated field of a schedule of `cat` can't be called `name`, a field of the category. What a door's or a
-/// window's families say, and its head height, give way to a calculated field of the name: a family is brought into a project
+/// window's families say, its head height and a type mark no type has yet give way to a calculated field of the name: a family is brought into a project
 /// after its schedules are made.
 fn taken(m: &Model, cat: &str, name: &str) -> bool {
-    !matches!(cat, "door" | "window")
+    !(matches!(cat, "door" | "window") || crate::type_mark::unset(m, cat, name))
         || own_field(cat, name)
         || m.parameters.get(name).is_some_and(|p| p.categories.iter().any(|c| c == cat))
 }
@@ -1649,6 +1650,9 @@ pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
     if head_height(m, cat, HEAD_HEIGHT) {
         add(HEAD_HEIGHT, Kind::Length);
     }
+    if crate::type_mark::unset(m, cat, TYPE_MARK) {
+        add(TYPE_MARK, Kind::Text);
+    }
     out
 }
 
@@ -1678,7 +1682,29 @@ pub(crate) fn field_value_with(m: &Model, id: impl crate::ids::Key, name: &str, 
 /// units, a yes or no as `Yes` or `No`): what a tag shows.
 pub fn field_text_with(m: &Model, id: impl crate::ids::Key, name: &str, rooms: &Rooms) -> Option<String> {
     let (kind, v) = field_value_with(m, id, name, rooms)?;
+    // A ramp's Slope is a percentage: beside the ramp, with no heading over it, a number alone says nothing.
+    if name == "Slope"
+        && let Some(percent) = v.as_f64()
+        && m.elements.get(id).is_some_and(|e| e.category() == "ramp")
+    {
+        return Some(ramp_slope(m, percent));
+    }
     Some(shown_to(m.units, m.decimals, kind, &v))
+}
+
+/// A ramp's slope with its unit: as the project's units show slopes where they say (degrees or percent), else 1 : 12 in feet
+/// and inches and 8.33% in the others.
+fn ramp_slope(m: &Model, percent: f64) -> String {
+    use crate::units::SlopeUnit;
+    let short = |x: f64| {
+        let s = format!("{x:.2}");
+        s.trim_end_matches('0').trim_end_matches('.').to_string()
+    };
+    match m.display.slope {
+        Some(SlopeUnit::Degrees) => format!("{}°", short((percent / 100.0).atan().to_degrees())),
+        None if m.units.imperial() && percent > 0.0 => format!("1 : {}", short(100.0 / percent)),
+        _ => format!("{}%", short(percent)),
+    }
 }
 
 /// The fields a schedule of category `cat` shows unless it chooses.

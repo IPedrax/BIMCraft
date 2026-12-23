@@ -158,6 +158,10 @@ pub(crate) fn category_of_type(m: &Model, kind: &LibKind, name: &str) -> Option<
 /// A family with a parameter of `name` that isn't tied to `p`, the project's of that name.
 pub(crate) fn family_clash<'a>(m: &'a Model, name: &str, p: &ProjectParameter) -> Option<&'a str> {
     let own = m.library.guid(&LibKind::Parameter, name);
+    // A family with a Type Mark of its own keeps it: its elements read that one.
+    if own == Some(crate::type_mark::GUID) {
+        return None;
+    }
     let ours = |g: Guid| Some(g) == own || p.same_as.contains(&g);
     m.families.iter().find(|(_, f)| f.parameters.iter().any(|q| q.name == name && !q.shared.is_some_and(ours))).map(|(n, _)| n.as_str())
 }
@@ -1426,6 +1430,7 @@ fn named_type(c: &str, m: &Model, p: &Value, name: &str) -> Result<(LibKind, Str
 pub(crate) fn type_parameter(s: &mut Session, p: &Value) -> R {
     let c = "type_parameter";
     only(c, p, &["category", "family", "type", "values", "copy_to"])?;
+    let p = &*crate::type_mark::read(&s.model, p);
     let name = string(c, p, "type")?.ok_or_else(|| bad(c, "`type` is required"))?;
     let values = p.get("values").filter(|v| !v.is_null());
     let copy_to = string(c, p, "copy_to")?;
@@ -1443,6 +1448,12 @@ pub(crate) fn type_parameter(s: &mut Session, p: &Value) -> R {
     if let Some(v) = values {
         let map = v.as_object().ok_or_else(|| bad(c, "`values` gives each parameter a value, or null"))?;
         for (n, value) in map {
+            if crate::type_mark::unset(&synced, &cat, n) {
+                if value.is_null() {
+                    continue;
+                }
+                crate::type_mark::declare(&mut synced, &cat).map_err(|e| bad(c, e))?;
+            }
             let q = synced.parameters.get(n).ok_or_else(|| bad(c, format!("there's no parameter `{n}`")))?;
             if q.scope != Scope::Type {
                 return Err(bad(c, format!("`{n}` is an instance parameter: its value is each element's, set with `modify`")));
