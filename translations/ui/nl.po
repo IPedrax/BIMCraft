@@ -883,7 +883,7 @@ msgstr "Een symbool wordt alleen in plattegrond getekend: alleen de detailniveau
 msgid "A table of your own: code, name, #rrggbb"
 msgstr "Een eigen tabel: code, naam, #rrggbb"
 
-#: crates/ui-egui/src/tagtypes.rs:231
+#: crates/ui-egui/src/tagtypes.rs:233
 msgid "A tag type for each common kind, the default of kinds that have none."
 msgstr ""
 
@@ -1222,7 +1222,7 @@ msgid "Add Option"
 msgstr "Optie toevoegen"
 
 #: crates/ui-egui/src/materials.rs:823
-#: crates/ui-egui/src/tagtypes.rs:162
+#: crates/ui-egui/src/tagtypes.rs:164
 msgid "Add Parameter"
 msgstr "Parameter toevoegen"
 
@@ -2470,7 +2470,7 @@ msgid "Arrow Filled"
 msgstr "Gevulde pijl"
 
 #: crates/ui-egui/src/spots.rs:287
-#: crates/ui-egui/src/tagtypes.rs:318
+#: crates/ui-egui/src/tagtypes.rs:320
 msgid "Arrowhead Size"
 msgstr "Grootte van de pijlpunt"
 
@@ -3943,7 +3943,7 @@ msgstr "Camera: klik waar het oog staat en dan waar het naar kijkt: een 3D-weerg
 #: crates/ui-egui/src/stairdisplay.rs:135
 #: crates/ui-egui/src/standards.rs:879
 #: crates/ui-egui/src/standards.rs:935
-#: crates/ui-egui/src/tagtypes.rs:234
+#: crates/ui-egui/src/tagtypes.rs:236
 #: crates/ui-egui/src/takeoff.rs:96
 #: crates/ui-egui/src/templates.rs:763
 #: crates/ui-egui/src/texttypes.rs:433
@@ -7752,7 +7752,7 @@ msgstr ""
 msgid "Default Units"
 msgstr "Standaardeenheden"
 
-#: crates/ui-egui/src/tagtypes.rs:287
+#: crates/ui-egui/src/tagtypes.rs:289
 msgid "Default for {}"
 msgstr ""
 
@@ -8981,7 +8981,7 @@ msgstr ""
 msgid "Drawing the preview…"
 msgstr "Voorbeeld wordt getekend…"
 
-#: crates/ui-egui/src/tagtypes.rs:289
+#: crates/ui-egui/src/tagtypes.rs:291
 msgid "Drawing's lettering"
 msgstr ""
 
@@ -10033,7 +10033,7 @@ msgstr "Elke weergave staat op een blad."
 msgid "Every view of the print set, a page each"
 msgstr "Elke weergave van de afdrukset, één pagina per weergave"
 
-#: crates/ui-egui/src/tagtypes.rs:201
+#: crates/ui-egui/src/tagtypes.rs:203
 msgid "Everything in this view has a tag"
 msgstr ""
 
@@ -11885,7 +11885,7 @@ msgstr "Ruimte bij de stijlen"
 msgid "Gap at the top"
 msgstr "Ruimte bovenaan"
 
-#: crates/ui-egui/src/tagtypes.rs:306
+#: crates/ui-egui/src/tagtypes.rs:308
 msgid "Gap on Paper"
 msgstr ""
 
@@ -12691,7 +12691,7 @@ msgstr "Horizon"
 #: crates/ui-egui/src/materials.rs:48
 #: crates/ui-egui/src/orbit/sweep_edit.rs:451
 #: crates/ui-egui/src/orbit/sweeps.rs:167
-#: crates/ui-egui/src/tagtypes.rs:309
+#: crates/ui-egui/src/tagtypes.rs:311
 #: crates/ui-rune/src/discipline/curtain.rs:79
 msgid "Horizontal"
 msgstr "Horizontaal"
@@ -14330,7 +14330,7 @@ msgstr "Opmaak"
 #: crates/ui-egui/src/lib.rs:8692
 #: crates/ui-egui/src/lib.rs:8726
 #: crates/ui-egui/src/properties.rs:432
-#: crates/ui-egui/src/tagtypes.rs:314
+#: crates/ui-egui/src/tagtypes.rs:316
 #: crates/ui-rune/src/props/table.rs:185
 msgid "Leader"
 msgstr "Verwijslijn"
@@ -15007,7 +15007,7 @@ msgstr "Parameterwoordenboek laden"
 msgid "Load Parameters"
 msgstr "Parameters laden"
 
-#: crates/ui-egui/src/tagtypes.rs:230
+#: crates/ui-egui/src/tagtypes.rs:232
 msgid "Load Starter Types"
 msgstr ""
 
@@ -16174,7 +16174,7 @@ msgstr "Modus"
 #: crates/ui-egui/src/fillpatterns.rs:548
 #: crates/ui-egui/src/lib.rs:8681
 #: crates/ui-egui/src/stairtype.rs:292
-#: crates/ui-egui/src/tagtypes.rs:311
+#: crates/ui-egui/src/tagtypes.rs:313
 #: crates/ui-rune/src/discipline/framing_system.rs:272
 #: crates/ui-rune/src/discipline/stairtype.rs:439
 #: crates/ui-rune/src/ui/assistant/page.rs:192
@@ -16615,8 +16615,8 @@ msgstr "Onderlegger verplaatsen: klik waar dat punt heen gaat"
 #: crates/ui-egui/src/editor/types_dialog.rs:487
 #: crates/ui-egui/src/project_templates.rs:332
 #: crates/ui-egui/src/properties.rs:7319
-#: crates/ui-egui/src/tagtypes.rs:147
-#: crates/ui-egui/src/tagtypes.rs:148
+#: crates/ui-egui/src/tagtypes.rs:149
+#: crates/ui-egui/src/tagtypes.rs:150
 #: crates/ui-rune/src/family/dialogs/types.rs:293
 #: crates/ui-rune/src/ui/family/panel/browser.rs:59
 msgid "Move Up"
@@ -17115,9 +17115,9 @@ msgstr "Nieuw vanuit deze weergave…"
 msgid "New length:"
 msgstr "Nieuwe lengte:"
 
-#: crates/ui-egui/src/tagtypes.rs:114
-#: crates/ui-egui/src/tagtypes.rs:137
-#: crates/ui-egui/src/tagtypes.rs:138
+#: crates/ui-egui/src/tagtypes.rs:116
+#: crates/ui-egui/src/tagtypes.rs:139
+#: crates/ui-egui/src/tagtypes.rs:140
 msgid "New line after"
 msgstr ""
 
@@ -17205,7 +17205,7 @@ msgid "No Clip"
 msgstr "Geen clip"
 
 #: crates/ui-egui/src/properties.rs:3679
-#: crates/ui-egui/src/tagtypes.rs:220
+#: crates/ui-egui/src/tagtypes.rs:222
 msgid "No Type"
 msgstr ""
 
@@ -18008,7 +18008,7 @@ msgstr "Numeriek"
 #: crates/ui-egui/src/site/toposurface.rs:178
 #: crates/ui-egui/src/stairdisplay.rs:137
 #: crates/ui-egui/src/standards.rs:936
-#: crates/ui-egui/src/tagtypes.rs:235
+#: crates/ui-egui/src/tagtypes.rs:237
 #: crates/ui-egui/src/takeoff.rs:97
 #: crates/ui-egui/src/templates.rs:764
 #: crates/ui-egui/src/texttypes.rs:434
@@ -18647,7 +18647,7 @@ msgstr ""
 msgid "Orientation"
 msgstr "Oriëntatie"
 
-#: crates/ui-egui/src/tagtypes.rs:313
+#: crates/ui-egui/src/tagtypes.rs:315
 msgid "Orientation of New Tags"
 msgstr ""
 
@@ -19013,7 +19013,7 @@ msgstr ""
 #: crates/ui-egui/src/parameters.rs:1531
 #: crates/ui-egui/src/parameters.rs:1980
 #: crates/ui-egui/src/site/landscape.rs:680
-#: crates/ui-egui/src/tagtypes.rs:135
+#: crates/ui-egui/src/tagtypes.rs:137
 #: crates/ui-egui/src/templates.rs:580
 #: crates/ui-egui/src/typeprops.rs:166
 #: crates/ui-rune/src/family/dialogs/types.rs:255
@@ -20815,7 +20815,7 @@ msgstr "Staand"
 #: crates/ui-egui/src/properties.rs:712
 #: crates/ui-egui/src/properties.rs:5830
 #: crates/ui-egui/src/railingtype.rs:315
-#: crates/ui-egui/src/tagtypes.rs:302
+#: crates/ui-egui/src/tagtypes.rs:304
 #: crates/ui-egui/src/underlay.rs:439
 #: crates/ui-rune/src/discipline/underlayset.rs:153
 #: crates/ui-rune/src/props/table.rs:416
@@ -20976,7 +20976,7 @@ msgstr ""
 #: crates/ui-egui/src/sectiontypes.rs:80
 #: crates/ui-egui/src/standards.rs:700
 #: crates/ui-egui/src/standards.rs:727
-#: crates/ui-egui/src/tagtypes.rs:285
+#: crates/ui-egui/src/tagtypes.rs:287
 #: crates/ui-rune/src/discipline/patternlines.rs:135
 msgid "Preview"
 msgstr "Voorbeeld"
@@ -22276,8 +22276,8 @@ msgstr "Verf verwijderen"
 msgid "Remove Paint: take the paint off the face you click in the 3D view"
 msgstr "Verf verwijderen: haal de verf van het vlak waarop je klikt in de 3D-weergave"
 
-#: crates/ui-egui/src/tagtypes.rs:142
-#: crates/ui-egui/src/tagtypes.rs:143
+#: crates/ui-egui/src/tagtypes.rs:144
+#: crates/ui-egui/src/tagtypes.rs:145
 msgid "Remove Parameter"
 msgstr ""
 
@@ -24546,7 +24546,7 @@ msgstr "Schachtopening: klik op twee tegenoverliggende hoeken; ze snijdt de vloe
 #: crates/ui-egui/src/railingtype.rs:356
 #: crates/ui-egui/src/railingtype.rs:452
 #: crates/ui-egui/src/steel.rs:191
-#: crates/ui-egui/src/tagtypes.rs:296
+#: crates/ui-egui/src/tagtypes.rs:298
 msgid "Shape"
 msgstr "Vorm"
 
@@ -26733,7 +26733,7 @@ msgstr "Systeem"
 #: crates/ui-egui/src/sectiontypes.rs:205
 #: crates/ui-egui/src/sectiontypes.rs:338
 #: crates/ui-egui/src/spots.rs:137
-#: crates/ui-egui/src/tagtypes.rs:276
+#: crates/ui-egui/src/tagtypes.rs:278
 msgid "System Family: {}"
 msgstr "Systeemfamilie: {}"
 
@@ -26837,7 +26837,7 @@ msgid "Tag"
 msgstr "Label"
 
 #: crates/ui-egui/src/lib.rs:7089
-#: crates/ui-egui/src/tagtypes.rs:212
+#: crates/ui-egui/src/tagtypes.rs:214
 msgid "Tag All"
 msgstr "Alles labelen"
 
@@ -27110,7 +27110,7 @@ msgstr "Tekstgrootte"
 
 #: crates/ui-egui/src/properties.rs:7474
 #: crates/ui-egui/src/properties.rs:8497
-#: crates/ui-egui/src/tagtypes.rs:292
+#: crates/ui-egui/src/tagtypes.rs:294
 msgid "Text Type"
 msgstr ""
 
@@ -27928,7 +27928,7 @@ msgstr "Het dichtstbijzijnde punt van een symbolische lijn"
 msgid "The new version takes effect at the next start. The old folder is kept as a backup."
 msgstr "De nieuwe versie wordt actief bij de volgende start. De oude map wordt als back-up bewaard."
 
-#: crates/ui-egui/src/tagtypes.rs:139
+#: crates/ui-egui/src/tagtypes.rs:141
 msgid "The next parameter starts a new line."
 msgstr ""
 
@@ -29578,7 +29578,7 @@ msgstr "Transparantie"
 msgid "Transparent"
 msgstr "Transparant"
 
-#: crates/ui-egui/src/tagtypes.rs:299
+#: crates/ui-egui/src/tagtypes.rs:301
 msgid "Transparent Background"
 msgstr ""
 
@@ -29864,7 +29864,7 @@ msgstr "Typeparameters"
 #: crates/ui-egui/src/sectiontypes.rs:192
 #: crates/ui-egui/src/sectiontypes.rs:326
 #: crates/ui-egui/src/spots.rs:132
-#: crates/ui-egui/src/tagtypes.rs:274
+#: crates/ui-egui/src/tagtypes.rs:276
 #: crates/ui-rune/src/finder.rs:169
 #: crates/ui-rune/src/ui/types.rs:264
 msgid "Type Properties"
@@ -30630,7 +30630,7 @@ msgstr "Versie {} → {}"
 #: crates/ui-egui/src/materials.rs:49
 #: crates/ui-egui/src/orbit/sweep_edit.rs:455
 #: crates/ui-egui/src/orbit/sweeps.rs:170
-#: crates/ui-egui/src/tagtypes.rs:310
+#: crates/ui-egui/src/tagtypes.rs:312
 #: crates/ui-rune/src/discipline/curtain.rs:78
 msgid "Vertical"
 msgstr "Verticaal"
@@ -31342,7 +31342,7 @@ msgstr "Wat het venster tekent. Automatisch tekent op de processor als de machin
 msgid "What each pen draws on paper, mm. The built-in numbers are read-only; a copy of the project's keeps its own."
 msgstr "Wat elke pen op papier tekent, mm. De ingebouwde waarden zijn alleen-lezen; een kopie van die van het project behoudt haar eigen waarden."
 
-#: crates/ui-egui/src/tagtypes.rs:214
+#: crates/ui-egui/src/tagtypes.rs:216
 msgid "What has no tag in this view yet. Each gets its kind's default tag type."
 msgstr ""
 
@@ -33549,8 +33549,8 @@ msgstr "{}-staat"
 msgid "{} Settings"
 msgstr "{}-instellingen"
 
-#: crates/ui-egui/src/tagtypes.rs:89
-#: crates/ui-egui/src/tagtypes.rs:276
+#: crates/ui-egui/src/tagtypes.rs:91
+#: crates/ui-egui/src/tagtypes.rs:278
 msgid "{} Tag"
 msgstr ""
 
