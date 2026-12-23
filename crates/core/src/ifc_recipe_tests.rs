@@ -591,6 +591,41 @@ fn copies_of_a_component_whose_parts_nest_written_exactly_come_back_as_their_typ
     }
 }
 
+/// What a file brings back: each component's family, type, hand and volume, sorted.
+fn came_back(text: &str) -> Vec<(String, String, bool, f64)> {
+    let m = crate::import::ifc(text.as_bytes(), "back").unwrap().model;
+    let mut out: Vec<_> = components(&m)
+        .into_iter()
+        .map(|c| {
+            let v: f64 = m.component_local_pieces(c).iter().map(|p| crate::ifc_geometry_tests::volume(&p.tris)).sum();
+            (c.family.clone(), c.type_name.clone(), c.mirrored, v)
+        })
+        .collect();
+    out.sort_by(|a, b| (&a.0, &a.1, a.2).cmp(&(&b.0, &b.1, b.2)).then(a.3.total_cmp(&b.3)));
+    out
+}
+
+#[test]
+fn shared_parts_are_written_exactly_each_in_its_own_element_mirrored_with_their_host() {
+    let s = cabinets("Shared Cabinet", true);
+    let f = export_as(&s.model, Origin::Internal, Schema::Ifc4);
+    let flat = faceted(|| export_as(&s.model, Origin::Internal, Schema::Ifc4));
+    // Three cabinets, each its handle, the handle's two knobs and its pull: fifteen bodies, one solid each.
+    assert_eq!(count(&f, "IFCTRIANGULATEDFACESET"), 0, "{:?}", bodies(&f));
+    assert_eq!(bodies(&f).len(), 15);
+    assert!(bodies(&f).iter().all(|l| l.contains("'SweptSolid'")), "{:?}", bodies(&f));
+    assert_eq!([count(&f, "IFCREVOLVEDAREASOLID"), count(&f, "IFCEXTRUDEDAREASOLID")], [7, 8]);
+    assert_eq!([bodies(&flat).len(), count(&flat, "IFCTRIANGULATEDFACESET")], [15, 15]);
+    // The parts are aggregated as before, and come back as the faceted file's do.
+    assert_eq!(count(&f, "IFCRELAGGREGATES"), count(&flat, "IFCRELAGGREGATES"));
+    let (exact, was) = (came_back(&f), came_back(&flat));
+    assert_eq!(exact.len(), was.len());
+    for (e, w) in exact.iter().zip(&was) {
+        assert_eq!((&e.0, &e.1, e.2), (&w.0, &w.1, w.2), "{exact:?}\n{was:?}");
+        assert!((e.3 - w.3).abs() < 0.02 * w.3, "{e:?} for {w:?}");
+    }
+}
+
 /// A door whose void, a rectangle under a half circle, is its opening.
 const ARCHED_DOOR: &str = r#"family {"name": "Arched Door", "category": "door", "types": {"A": {}}, "parameters": [{"name": "Width", "value": 1000}, {"name": "Height", "value": 1500}], "forms": [{"void": true, "plane": "xz", "sketch": [{"start": [-500, 0], "end": [500, 0]}, {"start": [500, 0], "end": [500, 1000]}, {"start": [500, 1000], "end": [-500, 1000], "turn": 180}, {"start": [-500, 1000], "end": [-500, 0]}], "from": -300, "to": 300}, {"profile": [[-450, -20], [450, -20], [450, 20], [-450, 20]], "from": 0, "to": 1400, "material": "Timber"}]}"#;
 

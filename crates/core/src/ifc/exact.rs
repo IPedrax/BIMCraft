@@ -2,11 +2,13 @@
 //! `IfcExtrudedAreaSolid`, a revolve as an `IfcRevolvedAreaSolid`, over a profile whose arcs are trimmed circles
 //! (`IfcCompositeCurve` of `IfcPolyline` and `IfcTrimmedCurve` segments), its holes inner curves
 //! (`IfcArbitraryProfileDefWithVoids`); a cut that isn't a hole through it an `IfcBooleanResult` difference. A component
-//! with any form that has no exact solid is written as triangles, as before; so is every component in IFC2x3. A mirrored
-//! copy's solids are on a reflected place ([`crate::family::exact::Swept::placed`]). Doors and windows of a family, and their
-//! openings where the family's voids make them, are written so too ([`Step::exact_bodies`], [`Step::exact_solids`]).
+//! with any form that has no exact solid is written as triangles, as before; so is every component in IFC2x3. A nested
+//! family's solids stand where its instance does, in its host's body or, shared, in an element of its own. A mirrored
+//! copy's solids are on a reflected place ([`crate::family::exact::Swept::placed`]). Doors and windows of a family, and
+//! their openings where the family's voids make them, are written so too ([`Step::solid_bodies`], [`Step::exact_solids`]).
 
 use super::{Step, ratio, real, refs};
+use crate::family::Piece;
 use crate::family::exact::{Exact, Loop, Motion, Place, Profile, Swept};
 use crate::geom::P2;
 use crate::view3d::{P3, cross};
@@ -60,16 +62,21 @@ impl Step {
 
     /// The items of a body of `pieces` written exactly, each piece's `solids` its exact solids: each styled in its piece's
     /// material's colour, as a component's are. Also the materials they are made of, in the order first met, and the
-    /// representation type of the body ([`kind`]).
-    pub(super) fn exact_bodies(
+    /// representation type of the body ([`kind`]). None where any piece has no solid, or this export writes triangles:
+    /// nothing is written, and the body is its triangles, as before.
+    pub(super) fn solid_bodies(
         &mut self,
         m: &crate::model::Model,
-        pieces: &[&crate::family::Piece],
-        solids: &[&[Exact]],
-    ) -> (Vec<u64>, Vec<u64>, &'static str) {
-        let kind = kind(solids);
+        pieces: &[&Piece],
+        solids: &[Option<&[Exact]>],
+    ) -> Option<(Vec<u64>, Vec<u64>, &'static str)> {
+        if !self.exact || pieces.is_empty() || pieces.len() != solids.len() {
+            return None;
+        }
+        let all = solids.iter().copied().collect::<Option<Vec<&[Exact]>>>()?;
+        let kind = kind(&all);
         let (mut items, mut made_of) = (Vec::new(), Vec::new());
-        for (piece, solids) in pieces.iter().zip(solids) {
+        for (piece, solids) in pieces.iter().zip(all) {
             let sets = self.exact_piece(solids, kind);
             if !piece.material.trim().is_empty() {
                 let (material, style) = self.material_style(m, piece.material.trim());
@@ -84,7 +91,7 @@ impl Step {
             }
             items.extend(sets);
         }
-        (items, made_of, kind)
+        Some((items, made_of, kind))
     }
 
     /// `solids`, each a profile swept or turned, as items of a `SweptSolid` body: a door's or a window's opening.

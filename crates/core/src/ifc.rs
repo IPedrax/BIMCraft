@@ -564,17 +564,15 @@ fn curtain_wall(w: &mut Step, m: &Model, id: Id, wl: &crate::model::Wall, storey
             let (Element::Door(o) | Element::Window(o)) = e else { return None };
             o.cell?;
             let t = m.opening_dims(e).ok()?;
-            // Exact where every piece of its family is ([`exact`]), standing where its cell puts it, upright; else its
-            // triangles where they stand.
-            let solids = if w.exact {
-                m.opening_solids_local(e).filter(|s| !s.is_empty() && s.iter().all(|(_, e)| e.is_some())).zip(m.opening_placement(o))
-            } else {
-                None
-            };
-            let (body, at) = if let Some((solids, placed)) = solids {
+            // Exact where its family's pieces are ([`exact`]), standing where its cell puts it, upright; else its triangles
+            // where they stand.
+            let solids = if w.exact { m.opening_solids_local(e).zip(m.opening_placement(o)) } else { None };
+            let body = solids.and_then(|(solids, placed)| {
                 let pieces: Vec<&Piece> = solids.iter().map(|(p, _)| p).collect();
-                let exact: Vec<&[crate::family::exact::Exact]> = solids.iter().filter_map(|(_, e)| e.as_deref()).collect();
-                let (items, _, kind) = w.exact_bodies(m, &pieces, &exact);
+                let exact: Vec<Option<&[crate::family::exact::Exact]>> = solids.iter().map(|(_, e)| e.as_deref()).collect();
+                w.solid_bodies(m, &pieces, &exact).map(|body| (body, placed))
+            });
+            let (body, at) = if let Some(((items, _, kind), placed)) = body {
                 let rep = w.add(format!("IFCSHAPEREPRESENTATION(#{},'Body','{kind}',({}))", w.body, refs(&items)));
                 let body = w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))"));
                 let (o, x) = (placed.origin, placed.axes[0]);
@@ -1005,33 +1003,52 @@ impl Step {
     }
 
     /// Shared nested instance `n` (element `id`, T6b) of a component, at its parent-relative placement: an element of its own of its
-    /// family's class, named by its family and type, placed with its host, its body `pieces` (in the host's axes) styled in
-    /// their materials. Its whole aggregates it.
+    /// family's class, named by its family and type, placed with its host, its body `pieces` (in the host's axes, each with
+    /// its exact solids where it has them) styled in their materials: exact as a component's ([`Step::solid_bodies`]), else
+    /// triangles. Its whole aggregates it.
     fn nested_part(
         &mut self,
         m: &Model,
         id: Id,
         n: &crate::nested_elements::NestedElement,
-        pieces: &[&Piece],
+        pieces: &[&crate::family::exact::Solid],
         at: u64,
         family: Option<&crate::family::Family>,
     ) -> u64 {
         let mut items = Vec::new();
         let mut made_of: Vec<u64> = Vec::new();
-        for piece in pieces {
-            let set = self.faceset(&piece.tris);
-            if !piece.material.trim().is_empty() {
-                let (material, style) = self.material_style(m, piece.material.trim());
-                if let Some(style) = style {
-                    self.add(format!("IFCSTYLEDITEM(#{set},(#{style}),$)"));
-                }
-                if !made_of.contains(&material) {
-                    made_of.push(material);
-                }
+        let shapes: Vec<&Piece> = pieces.iter().map(|(p, _)| p).collect();
+        let solids: Vec<Option<&[crate::family::exact::Exact]>> = pieces.iter().map(|(_, e)| e.as_deref()).collect();
+        let kind = match self.solid_bodies(m, &shapes, &solids) {
+            Some((sets, materials, kind)) => {
+                (items, made_of) = (sets, materials);
+                Some(kind)
             }
-            items.push(set);
-        }
-        let shape = if items.is_empty() { "$".to_string() } else { format!("#{}", self.tessellated(&items)) };
+            None => {
+                for piece in shapes {
+                    let set = self.faceset(&piece.tris);
+                    if !piece.material.trim().is_empty() {
+                        let (material, style) = self.material_style(m, piece.material.trim());
+                        if let Some(style) = style {
+                            self.add(format!("IFCSTYLEDITEM(#{set},(#{style}),$)"));
+                        }
+                        if !made_of.contains(&material) {
+                            made_of.push(material);
+                        }
+                    }
+                    items.push(set);
+                }
+                None
+            }
+        };
+        let shape = match (items.is_empty(), kind) {
+            (true, _) => "$".to_string(),
+            (false, None) => format!("#{}", self.tessellated(&items)),
+            (false, Some(kind)) => {
+                let rep = self.add(format!("IFCSHAPEREPRESENTATION(#{},'Body','{kind}',({}))", self.body, refs(&items)));
+                format!("#{}", self.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))")))
+            }
+        };
         let (entity, kind, object_type) = match family {
             Some(f) => f.ifc(),
             None => ("IFCBUILDINGELEMENTPROXY".into(), ".NOTDEFINED.".into(), None),
@@ -2749,14 +2766,14 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 // Its shared nested instances' solids are theirs, written below as elements of their own (T6b).
                 let host_guid = m.guid(id);
                 let shared = m.nested_in(host_guid);
-                let theirs: Vec<Piece> = if shared.is_empty() {
+                let theirs: Vec<crate::family::exact::Solid> = if shared.is_empty() {
                     Vec::new()
                 } else {
                     let mut kept = exact.into_iter().chain(std::iter::repeat(None));
                     let paired: Vec<_> = pieces.into_iter().map(|p| (p, kept.next().flatten())).collect();
                     let (theirs, own): (Vec<_>, Vec<_>) = paired.into_iter().partition(|(p, _)| !p.nested.is_empty());
                     (pieces, exact) = own.into_iter().unzip();
-                    theirs.into_iter().map(|(p, _)| p).collect()
+                    theirs
                 };
                 // Upright, turned about z; tilted with its work plane, its own axes. Its pieces are in its family's axes, so it
                 // is placed where their zero is ([`Model::component_placement`]): its insertion point less its family's origin.
@@ -2770,28 +2787,32 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 };
                 let mut items = Vec::new();
                 let mut made_of: Vec<u64> = Vec::new();
-                // Exact where every piece is (a body's representation is of one type), else every piece's triangles.
-                let solids: Option<Vec<&[crate::family::exact::Exact]>> =
-                    if exact.len() == pieces.len() { exact.iter().map(|e| e.as_deref()).collect() } else { None };
-                let kind = solids.as_deref().map(exact::kind);
-                for (i, piece) in pieces.iter().enumerate() {
-                    let sets = match (&solids, kind) {
-                        (Some(solids), Some(kind)) => w.exact_piece(solids[i], kind),
-                        _ => vec![w.faceset(&piece.tris)],
-                    };
-                    if !piece.material.trim().is_empty() {
-                        let (material, style) = w.material_style(m, piece.material.trim());
-                        if let Some(style) = style {
-                            for set in &sets {
-                                w.add(format!("IFCSTYLEDITEM(#{set},(#{style}),$)"));
-                            }
-                        }
-                        if !made_of.contains(&material) {
-                            made_of.push(material);
-                        }
+                // Exact where its pieces are, its nested families' too (a body's representation is of one type), else every
+                // piece's triangles.
+                let solids: Vec<Option<&[crate::family::exact::Exact]>> = exact.iter().map(|e| e.as_deref()).collect();
+                let body = if exact.len() == pieces.len() { w.solid_bodies(m, &pieces.iter().collect::<Vec<_>>(), &solids) } else { None };
+                let kind = match body {
+                    Some((sets, materials, kind)) => {
+                        (items, made_of) = (sets, materials);
+                        Some(kind)
                     }
-                    items.extend(sets);
-                }
+                    None => {
+                        for piece in &pieces {
+                            let set = w.faceset(&piece.tris);
+                            if !piece.material.trim().is_empty() {
+                                let (material, style) = w.material_style(m, piece.material.trim());
+                                if let Some(style) = style {
+                                    w.add(format!("IFCSTYLEDITEM(#{set},(#{style}),$)"));
+                                }
+                                if !made_of.contains(&material) {
+                                    made_of.push(material);
+                                }
+                            }
+                            items.push(set);
+                        }
+                        None
+                    }
+                };
                 // An assembly can have all its geometry on its shared products. Its own representation is optional.
                 let shape = match (items.is_empty(), kind) {
                     (true, _) => "$".to_string(),
@@ -2834,11 +2855,11 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 let mut written: BTreeMap<&[Guid], Id> = BTreeMap::new();
                 let host_values = (!shared.is_empty()).then(|| f.values(&cp.type_name, &cp.params).ok()).flatten();
                 for (nid, path) in &shared {
-                    let own: Vec<&Piece> = theirs.iter().filter(|p| p.nested == *path).collect();
+                    let own: Vec<&crate::family::exact::Solid> = theirs.iter().filter(|(p, _)| p.nested == *path).collect();
                     let Some(Element::Nested(n)) = m.elements.get(*nid) else { continue };
                     // A shared assembly can have all its geometry on deeper shared instances. Keep the assembly
                     // in the aggregation chain, with its own type and bound values, just as for the root component.
-                    if own.is_empty() && !theirs.iter().any(|p| p.nested.starts_with(path)) {
+                    if own.is_empty() && !theirs.iter().any(|(p, _)| p.nested.starts_with(path)) {
                         continue;
                     }
                     let position = w.place(Some(at), (0.0, 0.0, 0.0), None);
@@ -2850,7 +2871,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                         w.family_type(family, &n.family, &n.type_name, part, true, variant);
                     }
                     w.nested_properties(part, *nid, n, selected.as_ref().map(|(family, values)| (*family, values)));
-                    w.aggregate_openings((*nid, part, position), own.into_iter(), &tools, &mut meter);
+                    w.aggregate_openings((*nid, part, position), own.into_iter().map(|(p, _)| p), &tools, &mut meter);
                     products.insert(*nid, part);
                     written.insert(path, *nid);
                 }
@@ -3430,20 +3451,21 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         };
         let leant = |tris: &[[P3; 3]]| -> Vec<[P3; 3]> { tris.iter().map(|t| t.map(leaning)).collect() };
         let mut made_of: Vec<u64> = Vec::new();
-        // Exact where every piece of its family is ([`exact`]): a slanted one leans with its wall at each height, which no
-        // placement carries, so it stays triangles; a vertical one in a slanted wall only stands across where the wall has
-        // leant to halfway up it.
-        let solids = if w.exact && !o.slanted {
-            m.opening_solids_local(e).filter(|s| !s.is_empty() && s.iter().all(|(_, e)| e.is_some()))
+        // Exact where its family's pieces are ([`exact`]), its nested families' too: a slanted one leans with its wall at each
+        // height, which no placement carries, so it stays triangles; a vertical one in a slanted wall only stands across
+        // where the wall has leant to halfway up it.
+        let body = if w.exact && !o.slanted {
+            m.opening_solids_local(e).and_then(|solids| {
+                let pieces: Vec<&Piece> = solids.iter().map(|(p, _)| p).collect();
+                let exact: Vec<Option<&[crate::family::exact::Exact]>> = solids.iter().map(|(_, e)| e.as_deref()).collect();
+                w.solid_bodies(m, &pieces, &exact)
+            })
         } else {
             None
         };
-        let local = if solids.is_none() { m.opening_local(e) } else { None };
-        let (fill_at, shape) = match (solids, local) {
-            (Some(solids), _) => {
-                let pieces: Vec<&Piece> = solids.iter().map(|(p, _)| p).collect();
-                let exact: Vec<&[crate::family::exact::Exact]> = solids.iter().filter_map(|(_, e)| e.as_deref()).collect();
-                let (items, materials, kind) = w.exact_bodies(m, &pieces, &exact);
+        let local = if body.is_none() { m.opening_local(e) } else { None };
+        let (fill_at, shape) = match (body, local) {
+            (Some((items, materials, kind)), _) => {
                 made_of = materials;
                 let shift = if rate != 0.0 { rate * (sill + t.height / 2.0) } else { 0.0 };
                 let rep = w.add(format!("IFCSHAPEREPRESENTATION(#{},'Body','{kind}',({}))", w.body, refs(&items)));
