@@ -36,7 +36,7 @@ fn rooms_are_added_in_the_schedule_placed_in_turn_and_taken_off_the_plan() {
     assert_eq!(picked.len(), 1);
     from_menu(&mut h, "Place Room");
     assert!(matches!(h.state().sheet, Sheet::Plan(_)) && h.state().tool == Tool::Room);
-    assert_eq!(h.state().room_to_place, picked.iter().next().copied());
+    assert_eq!(h.state().room_to_place, picked.first().copied());
     assert!(h.query_by_label("Not placed: 2").is_some());
     let at = h.state().screen(bimcraft_core::geom::P2(4000.0, 3000.0));
     click_at(&mut h, at);

@@ -6,7 +6,7 @@ use serde_json::json;
 use super::{Field, MULTI, OWN, Sort, TableKey, table, table_kept};
 use crate::engine::Session;
 use crate::model::{Id, Schedule};
-use crate::oracle_tests::{Dice, edit, edit_more, frame_some};
+use crate::oracle_tests::{Dice, edit, edit_more, edit_rooms, frame_some};
 use crate::sample::tower::{Plate, tower_on};
 
 /// A schedule of `cat` with every field the category has, sorted by the last of them.
@@ -183,6 +183,13 @@ fn kept_rows_are_the_full_table_after_random_edits_of_the_other_kinds() {
     let mut s = Session::new();
     s.reset(tower_on(Plate::SMALL, 1).unwrap(), None);
     held(&mut s, 11, 40, edit_more);
+}
+
+#[test]
+fn kept_rows_are_the_full_table_as_rooms_are_listed_placed_and_unplaced() {
+    let mut s = Session::new();
+    s.reset(tower_on(Plate::SMALL, 1).unwrap(), None);
+    held(&mut s, 13, 40, edit_rooms);
 }
 
 #[test]
