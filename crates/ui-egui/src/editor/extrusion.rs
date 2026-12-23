@@ -337,7 +337,8 @@ impl BimApp {
                 if kind == FormKind::SweptBlend {
                     rows.push((msg!("Profile 1"), sweep.profile.len()));
                     rows.push((msg!("Profile 2"), sweep.end.len()));
-                } else {
+                } else if sweep.family.is_none() {
+                    // One taken from a profile family has a group of its own (`family_sweep_properties`).
                     rows.push((msg!("Profile"), sweep.profile.len()));
                 }
                 for (label, n) in rows {
@@ -353,6 +354,9 @@ impl BimApp {
             ui.label(&host);
             ui.end_row();
         });
+        // A sweep's profile, taken from a profile family.
+        self.family_sweep_properties(ui, ed, i);
+        let Some(f) = ed.forms.get_mut(i) else { return };
         group(ui, msg!("Graphics"), |ui| {
             visible = visible_row(ui, &mut f.visible, t("Visible").to_string(), &values);
             // F8: Family Element Visibility Settings.

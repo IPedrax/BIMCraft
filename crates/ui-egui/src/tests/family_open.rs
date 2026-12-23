@@ -218,7 +218,7 @@ fn the_desktops_profile_templates_are_the_cores() {
 #[test]
 fn new_family_has_the_keys_while_it_is_open_and_esc_closes_it() {
     let mut h = app(BOX);
-    h.state_mut().new_family_dialog = Some(bimcraft_core::family::Category::Generic);
+    h.state_mut().new_family_dialog = Some(crate::editor::Template::Of(bimcraft_core::family::Category::Generic));
     h.run();
     shortcut(&mut h, "RO");
     assert!(h.state().status.text.is_empty(), "Rotate isn't started behind it: {}", h.state().status.text);

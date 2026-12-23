@@ -39150,6 +39150,83 @@ msgstr ""
 msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
 msgstr ""
 
+#: crates/ui-egui/src/editor/nested.rs:105
+msgid "A sweep of the family takes its profile from {}: give it another first."
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:458
+msgid "A swept blend's two profiles are drawn, with Profile 1 and Profile 2"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:2081
+msgid "Edit Profile: open the profile picked over this family; its Load into Family loads it back here"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:439
+#: crates/ui-egui/src/editor/sweep_profile.rs:464
+msgid "Flip: the profile turned over, to stand out the other side of the path"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:435
+msgid "Horizontal Offset"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:384
+msgid "In the project"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:374
+msgid "In this family"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:477
+msgid "Load Profile"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:476
+msgid "Load Profile: a profile family's file, loaded into this family and swept"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:411
+msgid "Select Profile"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:456
+msgid "Select Profile: sweep a profile family, from this family or the project, or the profile drawn with Edit Profile"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1830
+msgid "Sketch Path or Pick Path for the path, then Finish Edit Mode. A plan sees the picked profile on edge: {3D} or an elevation shows it."
+msgstr ""
+
+#: crates/ui-egui/src/editor/exists.rs:465
+msgid "Sweeps of this family that use it, and change with it: {}"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:540
+msgid "The project's {} differs from this family's copy: pick it in the list to take it."
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:389
+msgid "The project's, which differs from this family's: it takes that one's place"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:391
+msgid "The project's: a copy of it goes into this family"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:2294
+msgid "The sketched profile was replaced by {}: Undo brings it back."
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:586
+msgid "{} isn't a profile family with an outline: nothing was loaded"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:327
+msgid "{} no longer has {}, which sweeps of this family set ({}): they follow its types now."
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 pol (19,05 mm) margem de fixação"

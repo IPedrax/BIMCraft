@@ -1552,8 +1552,8 @@ In the family document (`editor/sketch.rs`), Create > Blend, Sweep and Swept Ble
 and Void Swept Blend, open sketch mode with every part of the form: `FormSketch::part` (`Part::Main`, `Top`, `Profile`,
 `End`) is on screen, the others wait in `parts` and are drawn grey on their own planes (`other_parts`). A Blend's tab is
 "Modify | Create Blend Base Boundary" with Edit Top ("… Top Boundary", drawn on the plane at its Second End) and Edit Base;
-a Sweep's "Modify | Sweep > Sketch Path" with Sketch Path, Pick Path (Pick Lines on the path), Edit Profile and a greyed
-Select Profile showing "<By Sketch>"; a Swept Blend's the same with Profile 1 and Profile 2. A Sweep and a Swept Blend are
+a Sweep's "Modify | Sweep > Sketch Path" with Sketch Path, Pick Path (Pick Lines on the path), Edit Profile, Select Profile
+and Load Profile (Profile families, below); a Swept Blend's the same with Profile 1 and Profile 2. A Sweep and a Swept Blend are
 made a mode inside a mode (`FormSketch::nested`): Create > Sweep opens "Modify | Sweep" (or
 "Modify | Swept Blend"), which draws nothing itself (no Draw, Modify, Dimension or Work Plane panel; a click in the view adds
 nothing, and Find leaves out Delete, the dimension tools and the Modify panel's tools); Sketch Path and Pick Path open "Modify | Sweep > Sketch Path", Edit Profile (Profile 1, Profile 2) "… > Edit
@@ -1563,15 +1563,15 @@ Ctrl+Z inside one never goes back past where it began. The sweep's own Finish ma
 at fault is opened in its own mode. A profile can't be edited before the path chains (said in the status bar); its plane
 faces along the path, so where the view shown doesn't see it flat Go To View is asked (`enter_part`, `work_plane::Then::Part`),
 listing only the views that do ({3D} where none does). Each profile's plane is marked where it crosses the path, a red dot
-and its two axes (`profile_planes`), in every view. The profile's source is `ProfileSource`, a sketch alone until profile
-families come. Edit Vertices' Twist Left and Twist Right step `twist`. The
+and its two axes (`profile_planes`), in every view. The profile is
+sketched or a profile family's (`FormSketch::profile`; Profile families, below). Edit Vertices' Twist Left and Twist Right step `twist`. The
 Options Bar's Depth is a Blend's Second End less its First; Properties show First End and Second End, a sweep no ends.
 Finish checks each part (`finish_f6`), putting the part at fault on screen with its lines red, then builds the form with
 every type as F5 does (`commit_form`); Edit Blend, Edit Sweep and Edit Swept Blend (and a double click) sketch it again,
 each part keeping its lines' formulas where they don't move.
 
-Left out, each a task: Edit Vertices' connecting chosen vertex pairs by hand (F6b); the Family Editor's Select Profile
-(choosing a profile family on screen: `sweep.family` is set by command for now, see Profile families); dimensions between a
+Left out, each a task: Edit Vertices' connecting chosen vertex pairs by hand (F6b); a profile family for a swept blend's two
+profiles (they are drawn); dimensions between a
 sweep's profile and what lies off its plane; paths across planes and Pick Path of 3D edges (F6e).
 
 ## Profile families
@@ -1597,9 +1597,17 @@ undo too, so a profile family opened there and loaded back keeps its outline; a 
   origin, moved by `offset` (x across, y up the plane). `Family::used_profile` works it out for the host's values and
   `forms::build` sweeps it as it sweeps drawn lines. A sweep has its own `profile` lines or a `family`, never both, and a
   swept blend's two profiles stay its own (`forms::check_kind`). The family named must be nested, a profile family, of that
-  type, and set only parameters it has; a profile family is swept, never placed as a nested instance. In the Family
-  Editor, Edit Sweep on such a sweep finishes with no profile drawn (`finish_f6` checks the path alone), and the sweep keeps
-  its family.
+  type, and set only parameters it has; a profile family is swept, never placed as a nested instance.
+  In the Family Editor (`editor/sweep_profile.rs`), Select Profile on Modify | Sweep lists <By Sketch>, the profiles the
+  family nests and the active project's, with a filter over a long list. One of the project's is copied into the family at
+  Finish, or by Edit Profile, which opens the family's copy over the sweep being made, never the project's; Cancel, or
+  another pick, takes an unused copy out again. Where the family nests a profile of the name otherwise, the project's is
+  listed too, Properties say they differ, and picking it asks Family Already Exists with the count of sweeps. Load Profile
+  reads a file and picks it. A pick that can't be worked out is refused with the reason; its outline shows on the profile's
+  plane, its origin ringed, before Finish. Lines drawn wait while a profile is picked (`FormSketch::profile`, a step of the
+  sketch's own history) and go at Finish, which says so. Properties' Profile group, while the sweep is made and on a
+  finished one, sets the offsets, angle, flip and the profile's own sizes, each number with "=" (`nested::NestedRows`). A
+  profile loaded again without a size a sweep sets lets it go and says so (`profiles_reloaded`).
 - **Wall sweeps** name a profile family of the project (`walls/sweeps.rs`, [levels, walls and roofs](levels-walls-roofs.md)).
 - **Mullion types** may name a profile family's type in place of a rectangle (`MullionProfile::Family`, [curtain walls](curtain-walls.md#profiled-mullions)).
 - **Rails** of a railing type name a profile family of the project and its type (`RailPart.profile`, `railings.rs`,
@@ -1699,7 +1707,7 @@ Profiles among the categories; picked, its templates follow under it, indented, 
 (`BimApp::new_profile`). The start page's New Family menu gives them as a menu of their own under Profiles. Tests:
 `profile_template_tests.rs`, `tests/family_open.rs`. Revit's Profile Usage, which each template also sets, has no field here.
 
-Left out, each a task: Select Profile on screen; a profile family's usage (Revit's Profile Usage, which filters pick lists);
+Left out, each a task: a profile family's usage (Revit's Profile Usage, which filters pick lists);
 a profile's own type parameter on the host (a Family Type parameter of category profile); a CAD file kept whole in a profile
 (one insert, not exploded) and detail items nested in one; symbolic lines' constraints and their own Visibility/Graphics
 subcategory; symbolic lines aligned and locked themselves (they follow corners and planes, as above); Arc Length
@@ -2731,7 +2739,7 @@ In `crates/ui-egui`, the Family Editor:
 - `editor/sketch.rs`: sketch mode. `editor/sketch_dims.rs`: the dimensions while a form is sketched. `editor/shape_handles.rs`: a selected form's profile handles; `editor/handles3d.rs`: the same and its ends in {3D}; `editor/handle_params.rs`: a handle's drag through the parameter its place is. `editor/dimensions.rs`: their dimensions and Align.
 - `editor/work_plane.rs`: its Work Plane dialog and Go To View.
 - `editor/options.rs`: the family's options (Family Category and Parameters, Properties' Other).
-- `editor/nested.rs`: its nested families (Load Family, Component, Edit Family). `editor/pivot.rs`: its pivots and grips.
+- `editor/nested.rs`: its nested families (Load Family, Component, Edit Family). `editor/sweep_profile.rs`: a sweep's profile family, picked, placed, edited and loaded. `editor/pivot.rs`: its pivots and grips.
 - `editor/connectors.rs`: a family's connectors in the document, placed from Create > Connectors, listed in the browser, typed
   in Properties. `editor/connector_marks.rs`: their symbols and arrows over {3D}, plans and elevations, lit and picked (an
   overlay drawn through a view's projection alone).

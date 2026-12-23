@@ -378,7 +378,7 @@ impl Family {
 
     /// The loops of the profile family a sweep of it names (`u`), sized for the host's `values` and placed on the sweep's
     /// profile plane by its offset, angle and flip.
-    pub(crate) fn used_profile(&self, u: &ProfileUse, values: &BTreeMap<String, Val>) -> Result<Vec<Region>, String> {
+    pub fn used_profile(&self, u: &ProfileUse, values: &BTreeMap<String, Val>) -> Result<Vec<Region>, String> {
         let nested =
             self.nested_family(&u.family).ok_or_else(|| format!("its profile `{}` isn't a family it nests: `nest` it first", u.family))?;
         let seeds = self.seeds(&u.params, &u.family, &nested.family, values, false)?;
