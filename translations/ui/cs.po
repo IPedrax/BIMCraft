@@ -50764,3 +50764,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/modify.rs:611
 #~ msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
 #~ msgstr ""
+#: crates/ui-egui/src/browser.rs:2139
+#: crates/ui-rune/src/views.rs:593
+#~ msgid "Text Note"
+#~ msgstr ""

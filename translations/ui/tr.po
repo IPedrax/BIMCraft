@@ -42426,3 +42426,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/modify.rs:611
 #~ msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
 #~ msgstr "{} bir taslağın çizgileri üzerinde çalışır: önce bir formun taslağını düzenleyin (forma çift tıklayın)."
+#: crates/ui-egui/src/browser.rs:2139
+#: crates/ui-rune/src/views.rs:593
+#~ msgid "Text Note"
+#~ msgstr ""

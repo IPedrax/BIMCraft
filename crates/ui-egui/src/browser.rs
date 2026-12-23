@@ -17,7 +17,7 @@ use bimcraft_core::model::{Element, Id, MAX_TEXT, Model};
 use bimcraft_core::schedule;
 
 use crate::icons::{self, Icon};
-use crate::lang::{t, tf};
+use crate::lang::{t, tc, tf};
 use crate::style::pal;
 use crate::{BimApp, SCHEDULES, Sheet, Tool, icon_button};
 
@@ -1900,6 +1900,7 @@ impl BimApp {
                 let mut node = self.view_leaf(&r.name, Sheet::Paper(id)).renamed(Ren::Sheet(id));
                 node.sheet = true;
                 node.kids = org::placed(m, id).into_iter().filter_map(|v| self.placed_leaf(v)).collect();
+                node.kids.extend(self.on_sheet_leaves(id));
                 node
             }
         };
@@ -1953,6 +1954,26 @@ impl BimApp {
         let mut node = Node::leaf(&name, act, on).not_deletable();
         node.icon = Some((icon, true));
         Some(node)
+    }
+
+    /// What stands on sheet `sheet` besides its views, as rows under it: the schedules drawn on it and its tables and legends,
+    /// then its other 2D elements; a click on one of the last two selects it.
+    fn on_sheet_leaves(&self, sheet: Id) -> Vec<Node> {
+        let m = &self.session.model;
+        let mut on = m.on_sheet(sheet);
+        on.sort_unstable();
+        let (mut scheduled, mut drawn) = (Vec::new(), Vec::new());
+        for id in on {
+            let Some(e) = m.elements.get(id) else { continue };
+            let row = |label: &str| Node::leaf(label, Act::Select(id), self.selection.contains(&id));
+            match e {
+                Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_) => scheduled.extend(self.placed_leaf(id)),
+                Element::Table(tb) => scheduled.push(row(&sheet_table_label(tb))),
+                _ => drawn.extend(sheet_element_label(e).map(|label| row(&label))),
+            }
+        }
+        scheduled.extend(drawn);
+        scheduled
     }
 
     /// The framing systems a plugin made (`framing_system`), each with its members, then the members in no system. A click
@@ -2346,6 +2367,49 @@ fn paint_folder(ui: &mut Ui, openness: f32, r: &egui::Response) {
         let front = vec![egui::pos2(l, b), egui::pos2(l + 2.5, t + 4.0), egui::pos2(rt + 1.5, t + 4.0), egui::pos2(rt - 1.0, b)];
         p.add(egui::Shape::closed_line(front, stroke));
     }
+}
+
+/// A short piece of a text note for its browser row: its first line, cut short.
+fn note_snippet(text: &str) -> String {
+    let line = text.lines().next().unwrap_or("").trim();
+    if line.chars().count() <= 40 {
+        line.to_string()
+    } else {
+        let mut out: String = line.chars().take(39).collect();
+        out.push('\u{2026}');
+        out
+    }
+}
+
+/// A table, legend or note block's short label: its kind, and its title when it has one.
+fn sheet_table_label(tb: &bimcraft_core::table::Table) -> String {
+    let kind = match tb.kind {
+        bimcraft_core::table::TableKind::Table => t("TextTable"),
+        bimcraft_core::table::TableKind::Legend => t("Legend"),
+        bimcraft_core::table::TableKind::Notes => t("Note Block"),
+        bimcraft_core::table::TableKind::GraphicSchedule => t("Graphic Schedule"),
+    };
+    let title = tb.title.trim();
+    if title.is_empty() { kind.to_string() } else { tf("{}: {}", &[kind, title]) }
+}
+
+/// A 2D element's short label: its type and its type's name (or a note's first words) where it has one.
+fn sheet_element_label(e: &Element) -> Option<String> {
+    let titled = |kind: &str, name: &str| {
+        if name.trim().is_empty() { kind.to_string() } else { tf("{}: {}", &[kind, name.trim()]) }
+    };
+    Some(match e {
+        Element::Text(n) => titled(tc("category", "Text Note"), &note_snippet(&n.text)),
+        Element::Annotation(a) => {
+            let name = if a.type_name.trim().is_empty() { a.family.as_str() } else { a.type_name.as_str() };
+            titled(t("Annotation"), name)
+        }
+        Element::Table(tb) => sheet_table_label(tb),
+        Element::FilledRegion(r) => titled(t("Filled Region"), &r.type_name),
+        Element::DetailLine(l) => titled(t("Detail Line"), &l.style),
+        Element::RepeatingDetail(r) => titled(t("Repeating Detail"), &r.type_name),
+        _ => return None,
+    })
 }
 
 /// A name with what the search's words matched in it marked; underlined for the view on screen.

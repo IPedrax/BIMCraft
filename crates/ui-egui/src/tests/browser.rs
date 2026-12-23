@@ -510,3 +510,71 @@ fn the_hand_shows_only_while_a_row_is_dragged() {
     h.run();
     assert_eq!(h.output().platform_output.cursor_icon, egui::CursorIcon::Default, "let go");
 }
+
+/// Unfolds the sheet row named `label` by its toggle.
+fn expand_sheet(h: &mut Harness<BimApp>, label: &str) {
+    h.run_steps(15);
+    h.get_by_label(&format!("Views on {label}")).click();
+    h.run_steps(15);
+}
+
+#[test]
+fn a_sheet_row_expands_by_its_marker_and_lists_its_views_and_2d_elements() {
+    use egui_kittest::kittest::NodeT;
+    let script = format!(
+        "{BOX}\nsheet {{\"name\": \"Plans\"}}\nplace {{\"sheet\": \"A101\", \"view\": \"Level 1\"}}\ntext {{\"view\": \"A101\", \"text\": \"Note on the sheet\", \"at\": [20, 20]}}"
+    );
+    let mut h = app(&script);
+    h.set_size(vec2(1280.0, 1400.0));
+    h.run();
+    let plan = level(&h, "Level 1");
+    let sheet = h.state().session.model.sheets()[0];
+    assert_eq!(h.query_all_by_label("Text Note: Note on the sheet").count(), 0, "the sheet starts collapsed");
+    expand_sheet(&mut h, "A101 - Plans");
+    assert_eq!(count(&h, "Level 1"), 3, "the floor plan, the ceiling plan and the one nested under the sheet");
+    assert_eq!(h.query_all_by_label("Text Note: Note on the sheet").count(), 1, "the note on the sheet");
+    let row = browser_row_in(&h, "A101 - Plans").expect("sheet row").rect();
+    let nested = h
+        .get_all_by_label("Level 1")
+        .filter(|n| n.accesskit_node().role() == Role::Button && n.rect().top() > row.bottom())
+        .map(|n| n.rect().center())
+        .next()
+        .expect("the nested view under the sheet");
+    h.run_steps(15);
+    double_click_at(&mut h, nested);
+    assert_eq!(h.state().sheet, Sheet::Plan(plan), "the nested view opens");
+
+    let note = h.get_by_label("Text Note: Note on the sheet").rect().center();
+    click_at(&mut h, note);
+    let guid = h.state().session.model.guid(sheet);
+    let note_id = h
+        .state()
+        .session
+        .model
+        .elements
+        .iter()
+        .find_map(|(id, e)| matches!(e, Element::Text(n) if n.view == guid).then_some(*id))
+        .expect("the note element");
+    assert_eq!(h.state().selection, [note_id], "a 2D row selects its element");
+}
+
+#[test]
+fn a_sheet_stays_expanded_across_tabs_and_search_finds_a_nested_row() {
+    let script = format!(
+        "{BOX}\nsheet {{\"name\": \"Plans\"}}\nplace {{\"sheet\": \"A101\", \"view\": \"Level 1\"}}\ntext {{\"view\": \"A101\", \"text\": \"Note on the sheet\", \"at\": [20, 20]}}"
+    );
+    let mut h = app(&script);
+    h.set_size(vec2(1280.0, 1400.0));
+    h.run();
+    expand_sheet(&mut h, "A101 - Plans");
+    assert_eq!(h.query_all_by_label("Text Note: Note on the sheet").count(), 1);
+    press(&mut h, "List Sheets");
+    assert_eq!(h.query_all_by_label("Text Note: Note on the sheet").count(), 1, "the sheets tab shows the nested rows too");
+    press(&mut h, "List All");
+    assert_eq!(h.query_all_by_label("Text Note: Note on the sheet").count(), 1, "still expanded after a tab switch");
+    expand_sheet(&mut h, "A101 - Plans");
+    assert_eq!(h.query_all_by_label("Text Note: Note on the sheet").count(), 0, "collapsed");
+    type_into(&mut h, FIND, "Note on the sheet");
+    assert_eq!(h.query_all_by_label("Text Note: Note on the sheet").count(), 1, "the nested row found under its open sheet");
+    assert!(browser_row_in(&h, "A101 - Plans").is_some());
+}

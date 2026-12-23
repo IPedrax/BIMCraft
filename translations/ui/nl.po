@@ -52117,3 +52117,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/modify.rs:611
 #~ msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
 #~ msgstr "{} werkt op de lijnen van een schets: bewerk eerst de schets van een vorm (dubbelklik op de vorm)."
+#: crates/ui-egui/src/browser.rs:2139
+#: crates/ui-rune/src/views.rs:593
+#~ msgid "Text Note"
+#~ msgstr ""
