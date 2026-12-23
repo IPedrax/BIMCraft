@@ -719,6 +719,57 @@ fn a_component_with_a_nested_part_that_has_no_exact_solid_is_a_solid_model_its_c
     }
 }
 
+/// A closed ball of radius 100 at `centre`, `n` rings of `2 n` steps, facing out, its poles one corner each.
+fn ball(centre: [f64; 3], n: usize) -> Vec<[[f64; 3]; 3]> {
+    let at = |i: usize, j: usize| {
+        let (a, b) = (std::f64::consts::PI * i as f64 / n as f64, std::f64::consts::PI * (j % (2 * n)) as f64 / n as f64);
+        let r = if i == 0 || i == n { 0.0 } else { a.sin() };
+        [centre[0] + 100.0 * r * b.cos(), centre[1] + 100.0 * r * b.sin(), centre[2] + 100.0 * a.cos()]
+    };
+    let mut out = Vec::new();
+    for i in 0..n {
+        for j in 0..2 * n {
+            let [a, b, c, d] = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
+            if i + 1 < n {
+                out.push([a, b, c]);
+            }
+            if i > 0 {
+                out.push([a, c, d]);
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn a_component_mostly_of_a_closed_mesh_is_all_face_sets_and_no_larger_than_before() {
+    // A box with a closed ball beside it: a few triangles are a B-rep; many, five times a face set's size, are not.
+    for (rings, breps) in [(6, 1), (24, 0)] {
+        let mut s = Session::new();
+        exec(
+            &mut s,
+            "family",
+            json!({"name": "Ball Box", "category": "furniture", "types": {"A": {}},
+                   "forms": [{"profile": [[0, 0], [600, 0], [600, 400], [0, 400]], "to": 300}]}),
+        );
+        let mesh = ball([300.0, 200.0, 500.0], rings);
+        assert_eq!(mesh.len(), 4 * rings * (rings - 1));
+        assert!(crate::project_geometry::occupied(&mesh).is_some_and(|v| v > 0.0), "closed, facing out");
+        let form: crate::family::Form = serde_json::from_value(json!({"mesh": mesh})).unwrap();
+        s.model_mut().families.get_mut("Ball Box").unwrap().forms.push(form);
+        exec(&mut s, "component", json!({"family": "Ball Box", "type": "A", "at": [0, 0]}));
+        let f = export_as(&s.model, Origin::Internal, Schema::Ifc4);
+        let sets = if breps == 0 { 2 } else { 0 };
+        assert_eq!(
+            [count(&f, "IFCFACETEDBREP"), count(&f, "IFCEXTRUDEDAREASOLID"), count(&f, "IFCTRIANGULATEDFACESET")],
+            [breps, breps, sets]
+        );
+        if breps == 0 {
+            assert_eq!(steady(&f), steady(&faceted(|| export_as(&s.model, Origin::Internal, Schema::Ifc4))));
+        }
+    }
+}
+
 #[test]
 fn a_component_with_an_open_surface_beside_its_solids_is_all_triangles() {
     let mut s = Session::new();

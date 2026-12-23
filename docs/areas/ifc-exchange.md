@@ -56,13 +56,16 @@ lines. Where some pieces have one and each other is one closed shell, the body i
 difference in an `IfcCsgSolid`) beside an `IfcFacetedBrep` of one `IfcClosedShell` for each other piece, its triangles
 facing out (`Step::solid_bodies`), as IFC4 takes no tessellated item in a body of solids. Where one of them isn't one
 closed shell (open, in several parts, or with corners part way along another triangle's edge: each edge must be two
-triangles'), the whole body is face sets. A mirrored copy is written on a reflected place, a revolve
+triangles'), the whole body is face sets. So it is where those pieces have many triangles (`worth_breps`): a B-rep takes
+about five times a face set's bytes for the same triangle (some 140 for 28), so past 128 triangles in a body, four times the
+rest may be no more than the triangles its exact solids stand in for. A plain box with a dense mesh or a long sweep on it
+stays face sets, of the size it was. A mirrored copy is written on a reflected place, a revolve
 turning the other way round its axis, so the solid is the mirror image. A shared nested part, written as an element of
 its own that its host aggregates, takes its solids the same way.
 
 Doors and windows of a family follow the same rule, in a wall and in a curtain wall's cell, their nested parts (hardware,
 frames) included: exact pieces, flipped as the opening is (a flip of the hand or the facing alone is a mirror image),
-beside closed B-reps of the others, or every piece as face sets. A slanted door or window in a slanted wall stays face
+beside closed B-reps of the others where they are few, or every piece as face sets. A slanted door or window in a slanted wall stays face
 sets (it leans at each height, which no placement carries); a vertical one in a slanted wall is exact, moved across to
 where the wall has leant halfway up it. An industrial project door stays face sets. A family's voids that cut the wall
 are the opening's body as swept solids where each is one in an upright wall; face sets where the wall leans or any void

@@ -3,8 +3,8 @@
 //! (`IfcCompositeCurve` of `IfcPolyline` and `IfcTrimmedCurve` segments), its holes inner curves
 //! (`IfcArbitraryProfileDefWithVoids`); a cut that isn't a hole through it an `IfcBooleanResult` difference. A component
 //! where some forms have no exact solid is a `SolidModel` of the solids beside the others' triangles as faceted B-reps, and
-//! is all triangles, as before, where one of those isn't one closed shell; so is every component in IFC2x3. A nested
-//! family's solids stand where its instance does, in its host's body or, shared, in an element of its own. A mirrored
+//! is all triangles, as before, where one of those isn't one closed shell or they are many ([`worth_breps`]); so is every
+//! component in IFC2x3. A nested family's solids stand where its instance does, in its host's body or, shared, in an element of its own. A mirrored
 //! copy's solids are on a reflected place ([`crate::family::exact::Swept::placed`]). Doors and windows of a family, and
 //! their openings where the family's voids make them, are written so too ([`Step::solid_bodies`], [`Step::exact_solids`]).
 
@@ -68,8 +68,8 @@ impl Step {
     /// and the representation type of the body. Where every piece has its solids, they are the body ([`kind`]). Where some
     /// have none, and each of those is one closed shell, the body is a `SolidModel`: the solids beside each other piece's
     /// triangles as a faceted B-rep, IFC4 taking no face set in a body of solids. None where no piece has a solid, or one
-    /// that has none isn't such a shell, or this export writes triangles: nothing is written, and the body is its triangles, as
-    /// before.
+    /// that has none isn't such a shell, or those have too many triangles for B-reps ([`worth_breps`]), or this export writes
+    /// triangles: nothing is written, and the body is its triangles, as before.
     pub(super) fn solid_bodies(
         &mut self,
         m: &crate::model::Model,
@@ -77,6 +77,11 @@ impl Step {
         solids: &[Option<&[Exact]>],
     ) -> Option<(Vec<u64>, Vec<u64>, &'static str)> {
         if !self.exact || pieces.is_empty() || pieces.len() != solids.len() || solids.iter().all(Option::is_none) {
+            return None;
+        }
+        let triangles =
+            |exact: bool| pieces.iter().zip(solids).filter(|(_, s)| s.is_some() == exact).map(|(p, _)| p.tris.len()).sum::<usize>();
+        if !worth_breps(triangles(false), triangles(true)) {
             return None;
         }
         // Each piece with no solid as a B-rep's shell, all worked out before anything is written.
@@ -214,6 +219,20 @@ impl Step {
     }
 }
 
+/// How many triangles a body may write as B-reps whatever its solids save: a small blend or two.
+const FREE_BREP_TRIANGLES: usize = 128;
+
+/// How many times a face set's bytes a B-rep takes for the same triangles: a loop, a bound and a face for each, about 140
+/// bytes for 28.
+const BREP_COST: usize = 5;
+
+/// Whether a body is written as solids beside B-reps of `shelled` triangles, its solids standing in for `exact` triangles
+/// more: where what the B-reps take over face sets is no more than the face sets the solids do away with, past a small
+/// allowance. A dense mesh or a long sweep on a plain box is not: its element's file would grow several times over.
+fn worth_breps(shelled: usize, exact: usize) -> bool {
+    shelled.saturating_sub(FREE_BREP_TRIANGLES).saturating_mul(BREP_COST - 1) <= exact
+}
+
 /// A closed shell: its points and its triangles by them, counted from one.
 type Shell = (Vec<P3>, Vec<[usize; 3]>);
 
@@ -266,6 +285,14 @@ mod tests {
         let [a, b, c, d] =
             [[0.0; 3], [20.0, 0.0, 0.0], [0.0, 20.0, 0.0], [0.0, 0.0, 30.0]].map(|p: P3| std::array::from_fn(|k| p[k] + at[k]));
         vec![[a, c, b], [a, b, d], [b, c, d], [c, a, d]]
+    }
+
+    #[test]
+    fn breps_are_written_for_few_triangles_or_where_the_solids_save_as_much() {
+        assert!(worth_breps(0, 0) && worth_breps(128, 0) && worth_breps(128, 12));
+        assert!(!worth_breps(129, 3) && worth_breps(129, 4));
+        // A dense mesh on a box of twelve triangles; the same beside rounded parts of many.
+        assert!(!worth_breps(20_000, 12) && worth_breps(1_128, 4_000) && !worth_breps(1_129, 4_000));
     }
 
     #[test]
