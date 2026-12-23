@@ -783,3 +783,37 @@ fn tag_all_in_a_plan_view_goes_by_what_that_view_hides_not_its_level_s() {
         .collect();
     assert_eq!(hosts, [b]);
 }
+
+#[test]
+fn a_railing_a_mass_and_a_bar_have_tags_that_stand_by_them_and_lie_along_them() {
+    let mut s = Session::new();
+    let level = s.model.lookup().levels().next().unwrap();
+    let one = |v: Value| (v["id"].as_u64().or(v["ids"][0].as_u64())).unwrap() as Id;
+    let railing = one(run(&mut s, "railing", json!({"path": [[0, 0], [2000, 0], [2000, 6000]]})));
+    let mass = one(run(
+        &mut s,
+        "mass",
+        json!({"boundary": [[10000, 0], [14000, 0], [14000, 2000], [10000, 2000]], "height": 3000, "name": "Tower"}),
+    ));
+    let bar = one(run(&mut s, "rebar", json!({"points": [[0, 9000, 100], [3000, 9000, 100]], "diameter": 12})));
+    // Halfway along the railing's line, not between its ends.
+    assert_eq!(s.model.anchor(railing), Some(P2(2000.0, 2000.0)));
+    assert_eq!((s.model.anchor(mass), s.model.anchor(bar)), (Some(P2(12000.0, 1000.0)), Some(P2(1500.0, 9000.0))));
+    assert_eq!([railing, mass, bar].map(|id| s.model.tag_direction(id)), [Some(90.0), None, Some(0.0)]);
+    let r = run(&mut s, "tag", json!({"ids": [railing, mass, bar], "level": level}));
+    let text = |s: &Session, k: usize| {
+        let Some(Element::Tag(t)) = s.model.elements.get(r["ids"][k].as_u64().unwrap() as Id) else { panic!() };
+        s.model.tag_text(t)
+    };
+    let Some(Element::Railing(rl)) = s.model.elements.get(railing) else { panic!() };
+    assert_eq!((text(&s, 0), text(&s, 1)), (rl.type_name.clone(), "Tower".to_string()));
+    // One on a stair, which has no line of its own, is halfway up it; and Tag All takes their kinds.
+    let stair = one(run(&mut s, "stair", json!({"start": [20000, 0], "angle": 0, "height": 2800, "width": 1200})));
+    run(&mut s, "railing", json!({"host": stair}));
+    let r = run(&mut s, "tag", json!({"category": "railing", "level": level}));
+    assert_eq!(r["ids"].as_array().map(Vec::len), Some(2));
+    // A type of one, as of any kind; what has nothing to say is still refused.
+    run(&mut s, "tag_type", json!({"name": "Railing Tag", "of": "railing", "parts": [{"parameter": "Type"}]}));
+    let shaft = one(run(&mut s, "shaft", json!({"boundary": [[0, 20000], [1000, 20000], [1000, 21000], [0, 21000]]})));
+    assert!(s.execute("tag", &json!({"ids": [shaft]})).is_err());
+}

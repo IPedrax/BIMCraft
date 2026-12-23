@@ -2814,13 +2814,13 @@ impl TagOrientation {
 }
 
 impl Tag {
-    /// The field a tag of category `cat` shows unless it names one: a door's, window's or bar's mark, a room's or terrain's name, a stair's
+    /// The field a tag of category `cat` shows unless it names one: a door's, window's or bar's mark, a room's, terrain's or mass's name, a stair's
     /// risers, a ramp's slope, else the type.
     pub fn usual(cat: &str) -> &'static str {
         match cat {
             "door" | "window" | "rebar" => msg!("Mark"),
             // What has no type says what it is called, or how it climbs.
-            "room" | "toposolid" | "toposurface" | "propertyline" => msg!("Name"),
+            "room" | "toposolid" | "toposurface" | "propertyline" | "mass" => msg!("Name"),
             "stair" => msg!("Risers"),
             "ramp" => msg!("Slope"),
             _ => msg!("Type"),
@@ -11765,8 +11765,34 @@ impl Model {
                 (!boundary.is_empty()).then(|| boundary.iter().fold(P2(0.0, 0.0), |sum, p| sum + *p) * (1.0 / boundary.len() as f64))
             }
             Element::Toposolid(t) => (!t.boundary.is_empty()).then(|| geom::centroid(&t.boundary)),
-            _ => None,
+            Element::Mass(ms) => (!ms.boundary.is_empty()).then(|| geom::centroid(&ms.boundary)),
+            e => self.halfway(e).map(|(p, _)| p),
         }
+    }
+
+    /// The line railing or bar `e` runs along in plan; empty for anything else.
+    pub(crate) fn plan_line(&self, e: &Element) -> Vec<P2> {
+        match e {
+            Element::Railing(rl) => crate::stairs::railing(self, rl).into_iter().map(|(p, _)| p).collect(),
+            Element::Rebar(rb) => rb.path.iter().map(|p| P2(p[0], p[1])).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The point halfway along [`Model::plan_line`], and the way the line runs there; a line that is a point in plan, an upright bar, has
+    /// that point and no way.
+    fn halfway(&self, e: &Element) -> Option<(P2, P2)> {
+        let line = self.plan_line(e);
+        let length: f64 = line.windows(2).map(|w| w[0].dist(w[1])).sum();
+        let mut left = length / 2.0;
+        for w in line.windows(2) {
+            let (run, long) = (w[1] - w[0], w[0].dist(w[1]));
+            if long > 1e-9 && left <= long {
+                return Some((w[0] + run * (left / long), run));
+            }
+            left -= long;
+        }
+        line.first().map(|p| (*p, P2(0.0, 0.0)))
     }
 
     /// The way element `host` runs in plan, degrees counter-clockwise from east, for a tag that lies along it: a door's or a
@@ -11783,7 +11809,7 @@ impl Model {
             Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => Some(c.angle),
             Element::Component(c) => Some(c.angle),
             run_arm!(r) => of(r.end - r.start),
-            _ => None,
+            e => self.halfway(e).and_then(|(_, run)| of(run)),
         }
         .filter(|a| a.is_finite())
     }

@@ -159,6 +159,11 @@ pub(crate) fn on_element(m: &Model, id: Id, p: P2) -> Option<f64> {
         Element::Ceiling(c) => geom::contains(&c.boundary, p),
         Element::Roof(r) => geom::contains(&r.boundary, p),
         Element::Toposolid(t) => geom::contains(&t.boundary, p),
+        Element::Mass(ms) => geom::contains(&ms.boundary, p),
+        Element::Railing(_) | Element::Rebar(_) => {
+            let line = m.plan_line(e);
+            p.dist(anchor) <= REACH || line.windows(2).any(|w| geom::dist_to_segment(p, w[0], w[1]) <= REACH)
+        }
         e => match (e.run(), crate::bounds::BoundsCache::new(0).get(m, id)) {
             (Some(r), _) => geom::dist_to_segment(p, r.start, r.end) <= m.run_type(e).map_or(0.0, |t| t.width / 2.0) + REACH,
             (None, crate::bounds::Bounds::Box([lo, hi])) => (0..2).all(|k| {
