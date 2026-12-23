@@ -30,7 +30,7 @@ msgstr ""
 msgid "Area"
 msgstr ""
 
-#: crates/core/src/commands/areas.rs:553
+#: crates/core/src/commands/areas.rs:613
 msgid "Area Plan"
 msgstr ""
 
@@ -38,7 +38,7 @@ msgstr ""
 msgid "Area Set"
 msgstr ""
 
-#: crates/core/src/commands/areas.rs:594
+#: crates/core/src/commands/areas.rs:654
 msgid "Area Summary"
 msgstr ""
 

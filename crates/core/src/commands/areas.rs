@@ -127,7 +127,7 @@ pub(super) fn area_line(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, "`points` are all at one place, so there is no line to draw"));
     }
     let exterior = p.get("walls").is_some_and(Value::is_string);
-    lay(s, level, &set, made, exterior, warnings)
+    lay(s, level, &set, made, exterior, warnings, &areas::Spans::new())
 }
 
 /// `flip` of area lines: each on its wall's other face, the lines it met run on or back to meet it.
@@ -144,7 +144,7 @@ pub(super) fn flip(s: &mut Session, ids: &[Id]) -> R {
     }
     let mut out = json!({"flipped": ids});
     for ((level, set), made) in groups {
-        let Value::Object(told) = lay(s, level, &set, made, false, Vec::new())? else { continue };
+        let Value::Object(told) = lay(s, level, &set, made, false, Vec::new(), &areas::Spans::new())? else { continue };
         for (k, v) in told {
             match (out.get_mut(&k).and_then(Value::as_array_mut), v) {
                 (Some(there), Value::Array(more)) => there.extend(more),
@@ -180,7 +180,7 @@ pub(super) fn area_check(s: &mut Session, p: &Value) -> R {
 }
 
 /// Takes area lines after the walls the command moved from under them, in its own step, and adds to its reply `v` the lines that
-/// went (`area_lines`) and what they no longer reach. Where they can't be laid the walls still move, and the reply says which
+/// went (`area_lines`), the areas whose whole loop went (`areas`) and what they no longer reach. Where they can't be laid the walls still move, and the reply says which
 /// lines are off them.
 pub(crate) fn follow(s: &mut Session, before: &Model, mut v: Value) -> Value {
     for (id, picked) in areas::turned_ties(&s.model, before) {
@@ -188,32 +188,78 @@ pub(crate) fn follow(s: &mut Session, before: &Model, mut v: Value) -> Value {
             l.picked = Some(picked);
         }
     }
-    for again in areas::follow(&s.model, before) {
+    let all = areas::follow(&s.model, before);
+    if all.is_empty() {
+        return v;
+    }
+    for again in all {
         let was = std::sync::Arc::clone(&s.model);
         for (made, exterior) in [(again.outline, true), (again.carried, false)] {
             if made.is_empty() {
                 continue;
             }
-            let Ok(told) = lay(s, again.level, &again.set, made, exterior, Vec::new()) else {
+            let Ok(told) = lay(s, again.level, &again.set, made, exterior, Vec::new(), &again.spans) else {
                 s.model = std::sync::Arc::clone(&was);
                 break;
             };
             let Some(o) = v.as_object_mut() else { continue };
-            for (from, to) in [("refreshed", "area_lines"), ("warnings", "warnings")] {
-                let Some(more) = told.get(from).and_then(Value::as_array).filter(|l| !l.is_empty()) else { continue };
-                if let Some(list) = o.entry(to).or_insert_with(|| json!([])).as_array_mut() {
-                    list.extend(more.iter().filter(|x| !list.contains(x)).cloned().collect::<Vec<_>>());
+            for (from, to) in [("refreshed", "area_lines"), ("ids", "area_lines"), ("warnings", "warnings")] {
+                if let Some(more) = told.get(from).and_then(Value::as_array) {
+                    add(o, to, more);
                 }
             }
         }
     }
+    let names = areas::carried_areas(&s.model, before);
+    for (id, point, label) in &names {
+        if let Some(Element::Area(a)) = s.model_mut().elements.get_mut(*id) {
+            (a.point, a.label) = (*point, *label);
+        }
+    }
+    if let Some(o) = v.as_object_mut() {
+        add(o, "areas", &names.iter().map(|(id, ..)| json!(id)).collect::<Vec<_>>());
+        // A joint of one round may be gone with the next.
+        if let Some(list) = o.get_mut("area_lines").and_then(Value::as_array_mut) {
+            list.retain(|id| id.as_u64().and_then(|id| Id::try_from(id).ok()).is_some_and(|id| s.model.elements.contains_key(id)));
+        }
+        add(o, "warnings", &lost_loops(&s.model, before));
+    }
     v
 }
 
+/// `more` put into list `key` of `o`, less what it holds already.
+fn add(o: &mut Map<String, Value>, key: &str, more: &[Value]) {
+    if more.is_empty() {
+        return;
+    }
+    if let Some(list) = o.entry(key).or_insert_with(|| json!([])).as_array_mut() {
+        for x in more {
+            if !list.contains(x) {
+                list.push(x.clone());
+            }
+        }
+    }
+}
+
+/// What to say of the areas that had a loop of their own `before` a command and have none now.
+fn lost_loops(m: &Model, before: &Model) -> Vec<Value> {
+    let (was, now) = (Areas::new(before), Areas::new(m));
+    let said = |id: Id| {
+        let (Some(Element::Area(old)), Some(Element::Area(a))) = (before.elements.get(id), m.elements.get(id)) else { return None };
+        let lost = now.bound(id, a).err()?;
+        was.bound(id, old).ok()?;
+        Some(json!(match lost {
+            Unbound::NotEnclosed => format!("area {id} `{}` is no longer enclosed: its lines leave a gap, or left it outside", a.name),
+            Unbound::Shared(o) => format!("area {id} `{}` is now in the same loop as area {o}, so it has no number of its own", a.name),
+        }))
+    };
+    m.lookup().rare("area").filter_map(said).take(10).collect()
+}
+
 /// Lays `made` among the lines of `set` on `level`, and says what came of it: `area_line`'s reply.
-fn lay(s: &mut Session, level: Guid, set: &str, made: Vec<Taken>, exterior: bool, mut warnings: Vec<String>) -> R {
+fn lay(s: &mut Session, level: Guid, set: &str, made: Vec<Taken>, exterior: bool, mut warnings: Vec<String>, spans: &areas::Spans) -> R {
     let mut done = Drawn::default();
-    draw(s, level, set, made, exterior, &mut done)?;
+    draw(s, level, set, made, exterior, spans, &mut done)?;
     // An inside wall's line that met one that has moved goes after it, as far as its wall does.
     let first = done.before.clone();
     let there = done.there;
@@ -235,11 +281,17 @@ fn lay(s: &mut Session, level: Guid, set: &str, made: Vec<Taken>, exterior: bool
             _ => None,
         };
         let made: Vec<Taken> = short.iter().filter_map(again).collect();
-        draw(s, level, set, made, false, &mut done)?;
+        draw(s, level, set, made, false, spans, &mut done)?;
         let short = areas::left_short(&s.model, level, set, &first);
         if !short.is_empty() {
             let shown = short.iter().take(10).map(Id::to_string).collect::<Vec<_>>().join(", ");
             warnings.push(format!("area line(s) {shown} no longer reach the line they met, so the loops they closed are open there"));
+        }
+    }
+    // One drawn by hand that met a line that has moved still meets it.
+    for (id, curve) in areas::drawn_to(&s.model, level, set, &done.before) {
+        if let Some(Element::AreaLine(l)) = s.model_mut().elements.get_mut(id) {
+            done.before.insert(id, std::mem::replace(&mut l.curve, curve));
         }
     }
     let m = &s.model;
@@ -284,9 +336,17 @@ struct Drawn {
 
 /// Puts `made` among the lines of `set` on `level`. A wall has one line on a face: taken again, the one there goes where the
 /// wall is now. A line there already, such as the one two areas share, is not drawn again.
-fn draw(s: &mut Session, level: Guid, set: &str, made: Vec<Taken>, exterior: bool, done: &mut Drawn) -> Result<(), String> {
+fn draw(
+    s: &mut Session,
+    level: Guid,
+    set: &str,
+    made: Vec<Taken>,
+    exterior: bool,
+    spans: &areas::Spans,
+    done: &mut Drawn,
+) -> Result<(), String> {
     let c = "area_line";
-    let retaken = areas::retake(&s.model, level, set, made, exterior);
+    let retaken = areas::retake(&s.model, level, set, made, exterior, spans);
     if areas::lines(&s.model, level, set).count() + retaken.new.len() > areas::MAX_LINES {
         return Err(bad(c, format!("`{set}` would have over {} area lines on this level", areas::MAX_LINES)));
     }

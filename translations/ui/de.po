@@ -2452,7 +2452,7 @@ msgstr ""
 msgid "Area Measured At"
 msgstr ""
 
-#: crates/core/src/commands/areas.rs:553
+#: crates/core/src/commands/areas.rs:613
 #: crates/core/src/commands.rs:1746
 #: crates/ui-egui/src/areas.rs:185
 #: crates/ui-egui/src/areas.rs:710
@@ -2480,7 +2480,7 @@ msgstr ""
 msgid "Area Sets"
 msgstr ""
 
-#: crates/core/src/commands/areas.rs:594
+#: crates/core/src/commands/areas.rs:654
 #: crates/ui-egui/src/areas.rs:168
 msgid "Area Summary"
 msgstr ""

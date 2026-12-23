@@ -30,7 +30,7 @@ msgstr "Approvato"
 msgid "Area"
 msgstr "Superficie"
 
-#: crates/core/src/commands/areas.rs:553
+#: crates/core/src/commands/areas.rs:613
 msgid "Area Plan"
 msgstr "Pianta delle aree"
 
@@ -38,7 +38,7 @@ msgstr "Pianta delle aree"
 msgid "Area Set"
 msgstr "Insieme di aree"
 
-#: crates/core/src/commands/areas.rs:594
+#: crates/core/src/commands/areas.rs:654
 msgid "Area Summary"
 msgstr "Riepilogo aree"
 
