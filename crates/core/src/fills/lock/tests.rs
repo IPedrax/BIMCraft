@@ -275,3 +275,112 @@ fn a_reply_gives_the_lock_as_it_is_after_and_modify_only_takes_one_off() {
     let why = err(&mut s, "align_pattern", json!({"id": floor, "lock": {"id": round}}));
     assert!(why.contains("is curved"), "{why}");
 }
+
+/// A ceiling 6 m by 3.6 m in 600 mm tiles, its south-west corner at the project's zero, and how far the tile lines of `s`'s one
+/// ceiling that run along `way` stand to its left.
+fn tiled_ceiling(boundary: Value) -> (Session, Id) {
+    let mut s = Session::new();
+    let ceiling = id_of(&run(&mut s, "ceiling", json!({"boundary": boundary, "type": "Tile 600 x 600"})));
+    (s, ceiling)
+}
+
+fn tiles(m: &Model, id: Id, way: P2) -> Vec<f64> {
+    use crate::render::{Part, Prim, View, draw_ceiling};
+    let view = View { angle: 0.0, scale: 0.1, cx: 3000.0, cy: 1800.0, width: 2000, height: 2000 };
+    let d = draw_ceiling(m, m.levels()[0].0, view);
+    let mut out: Vec<f64> = (d.prims.iter().zip(&d.owners).zip(&d.parts))
+        .filter(|((_, o), part)| **o == Some(id) && **part == Part::Tiles)
+        .filter_map(|((p, _), _)| match p {
+            Prim::Line { pts, .. } => Some((view.mm(pts[0]), view.mm(pts[1]))),
+            _ => None,
+        })
+        .filter(|(a, b)| (*b - *a).unit().cross(way).abs() < 1e-3)
+        .map(|(a, _)| way.cross(a))
+        .collect();
+    out.sort_by(f64::total_cmp);
+    out.dedup_by(|a, b| (*a - *b).abs() < 1.0);
+    out
+}
+
+fn beside(lines: &[f64], at: f64) -> bool {
+    lines.iter().any(|x| (x - at).abs() < 0.5)
+}
+
+#[test]
+fn a_ceilings_tiles_run_through_its_middle_until_they_are_laid_and_then_stay() {
+    let (mut s, c) = tiled_ceiling(json!([[0, 0], [6000, 0], [6000, 3600], [0, 3600]]));
+    let east = P2(1.0, 0.0);
+    let up = |s: &Session| tiles(&s.model, c, east);
+    assert!(beside(&up(&s), 1800.0) && beside(&up(&s), 1200.0), "{:?}", up(&s));
+    // Stretched, they still run through its middle.
+    run(&mut s, "modify", json!({"id": c, "boundary": [[0, 0], [6000, 0], [6000, 4000], [0, 4000]]}));
+    assert!(beside(&up(&s), 2000.0), "{:?}", up(&s));
+    run(&mut s, "move_pattern", json!({"id": c, "by": [0, 50]}));
+    assert!(beside(&up(&s), 2050.0) && !beside(&up(&s), 2000.0), "{:?}", up(&s));
+    // Laid, they stay where they are on the building.
+    run(&mut s, "modify", json!({"id": c, "boundary": [[0, 0], [6000, 0], [6000, 3600], [0, 3600]]}));
+    assert!(beside(&up(&s), 2050.0), "{:?}", up(&s));
+    run(&mut s, "move", json!({"ids": [c], "by": [0, 100]}));
+    assert!(beside(&up(&s), 2150.0), "{:?}", up(&s));
+    // Null puts them through its middle again.
+    run(&mut s, "modify", json!({"id": c, "pattern_origin": null, "pattern_angle": 0}));
+    assert!(beside(&up(&s), 1900.0), "{:?}", up(&s));
+}
+
+#[test]
+fn a_ceilings_tiles_turned_stay_centred_and_go_with_it() {
+    let (mut s, c) = tiled_ceiling(json!([[0, 0], [6000, 0], [6000, 3600], [0, 3600]]));
+    run(&mut s, "rotate_pattern", json!({"id": c, "about": [3000, 1800], "angle": 45}));
+    let Some(Element::Ceiling(is)) = s.model.elements.get(c) else { panic!("no ceiling") };
+    assert_eq!((is.pattern_origin, is.pattern_angle), (None, 45.0), "centred, and turned");
+    let way = P2(1.0, 1.0).unit();
+    let lines = tiles(&s.model, c, way);
+    assert!(beside(&lines, way.cross(P2(3000.0, 1800.0))) && tiles(&s.model, c, P2(1.0, 0.0)).is_empty(), "{lines:?}");
+    // Corner to corner: every line there is one, whichever tile it is.
+    let half = P2(3000.0, 1800.0);
+    let reach = way.cross(P2(-half.0, half.1));
+    assert_eq!(lines.len(), 2 * (reach / 600.0).floor() as usize + 1, "{lines:?}");
+    run(&mut s, "rotate", json!({"ids": [c], "about": [3000, 1800], "angle": 45}));
+    assert!(beside(&tiles(&s.model, c, P2(0.0, 1.0)), -3000.0));
+    // Turned about elsewhere, they start where that puts them.
+    run(&mut s, "rotate_pattern", json!({"id": c, "about": [0, 0], "angle": 10}));
+    assert!(matches!(s.model.elements.get(c), Some(Element::Ceiling(c)) if c.pattern_origin.is_some()));
+}
+
+#[test]
+fn a_ceilings_tiles_are_laid_on_a_wall_and_locked_to_it() {
+    let (mut s, c) = tiled_ceiling(json!([[0, 0], [6000, 0], [6000, 3600], [0, 3600]]));
+    let wall = id_of(&run(&mut s, "wall", json!({"points": [[0, -500], [6000, -500]]})));
+    let (line, to) = (json!([[0, 1800], [6000, 1800]]), json!([[0, -500], [6000, -500]]));
+    run(&mut s, "align_pattern", json!({"id": c, "line": line, "to": to, "lock": {"id": wall}}));
+    let up = |s: &Session| tiles(&s.model, c, P2(1.0, 0.0));
+    assert!(beside(&up(&s), 100.0) && beside(&up(&s), 700.0), "{:?}", up(&s));
+    run(&mut s, "move", json!({"ids": [wall], "by": [0, 30]}));
+    assert!(beside(&up(&s), 130.0), "{:?}", up(&s));
+    let v = run(&mut s, "move_pattern", json!({"id": c, "by": [0, 10]}));
+    assert_eq!(v["unlocked"][0]["id"], json!(c), "{v}");
+    run(&mut s, "undo", json!({}));
+    // Its wall gone, they stay where they lay.
+    run(&mut s, "delete", json!({"ids": [wall]}));
+    assert!(beside(&up(&s), 130.0) && pattern(&s, c).2.is_none(), "{:?}", up(&s));
+}
+
+#[test]
+fn a_ceilings_pattern_and_its_tiles_lie_together_and_nonsense_is_refused() {
+    let (mut s, c) = tiled_ceiling(json!([[0, 0], [6000, 0], [6000, 3600], [0, 3600]]));
+    // Nudged from where the tiles are, whichever of the two is under the cursor.
+    run(&mut s, "move_pattern", json!({"id": c, "by": [50, 0]}));
+    assert_eq!(pattern(&s, c).0, P2(3050.0, 1800.0));
+    for bad in [json!({"pattern_origin": [1e12, 0]}), json!({"pattern_angle": 1e300}), json!({"pattern_origin": "middle"})] {
+        let mut p = bad.clone();
+        p["id"] = json!(c);
+        err(&mut s, "modify", p);
+    }
+    // One with no tiles has its material's pattern to lay, from the project's zero.
+    let plain = id_of(&run(&mut s, "ceiling", json!({"boundary": [[10000, 0], [12000, 0], [12000, 2000], [10000, 2000]]})));
+    assert_eq!(pattern(&s, plain).0, P2(0.0, 0.0));
+    // Saved and read back, laid and locked by nobody.
+    let text = serde_json::to_string(&*s.model).unwrap();
+    let back = Model::read(&text).unwrap().0;
+    assert_eq!(back.elements.get(c), s.model.elements.get(c));
+}

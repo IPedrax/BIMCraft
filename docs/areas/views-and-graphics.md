@@ -950,8 +950,14 @@ padlock (`modify` with `pattern_lock: null`), which shows while its element is s
 it lies, and the command's reply and the status line say so (`unlocked`). A detail line locks only a region of its own view.
 Not lockable: floors' edges and reference planes, which give dimensions no line in plan either.
 
-With a region, a floor or a toposolid selected alone, Tab over a line of its pattern picks the pattern (`pattern_pick.rs`): all its
-lines light, Move, a drag and the arrow keys shift it (`move_pattern`), Rotate turns it, and Delete puts it back level from the project's zero, never deleting the element.
+With a region, a floor, a toposolid or a ceiling selected alone, Tab over a line of its pattern picks the pattern (`pattern_pick.rs`): all its
+lines light, Move, a drag and the arrow keys shift it (`move_pattern`), Rotate turns it, and Delete puts it back level from the project's zero, a ceiling's through its middle, never deleting the element.
+
+**A ceiling's tiles** are laid the same way: `Ceiling::pattern_origin` (none: they run through the middle of the box round it,
+`lock::ceiling_start`), `pattern_angle` and `pattern_lock`. The tiles of its type and its material's pattern start at one place and turn
+together, in the ceiling plan and in the 3D view's textures (`view3d::pattern_frame`). The tile lines are a part of the drawing of their own
+(`Part::Tiles`), which picks and overrides as the ceiling's projection lines do. Turned about their middle, tiles never laid go on running
+through it. They are picked in a ceiling plan alone, as a floor plan draws none.
 
 ## Surface patterns in elevations
 

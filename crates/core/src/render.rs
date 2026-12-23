@@ -87,6 +87,9 @@ pub enum Part {
     Cut,
     Text,
     Pattern,
+    /// A ceiling's tiles: lines of the model like its outline, picked, snapped to and overridden as those are, and laid as a
+    /// pattern is ([`Part::laid`]).
+    Tiles,
     /// Stroke-like pattern graphics: filled dots and font outlines take line colour overrides.
     LinePattern,
     /// What a placed image or PDF draws: its fills by the non-zero rule (a letter's counters and a frame's opening stay open),
@@ -99,6 +102,11 @@ impl Part {
     /// turn round, so a V's point doesn't stick out.
     pub(crate) fn mitred(self) -> bool {
         self != Part::Text
+    }
+
+    /// Whether this part's lines are laid: Align, Move and Rotate on one move them all.
+    pub fn laid(self) -> bool {
+        matches!(self, Part::Pattern | Part::Tiles)
     }
 }
 
@@ -7768,19 +7776,20 @@ fn hatching(d: &mut Drawing, ring: &[P2], pattern: Pattern, u: P2, color: Rgb, g
 }
 
 /// A ceiling in its reflected ceiling plan: its outline and its openings', the holes shafts cut in
-/// it, and with a grid, its tiles: lines through its middle, a tile apart, stopping at the holes.
+/// it, and with a grid, its tiles: lines a tile apart, stopping at the holes, from where its pattern starts, its middle unless laid.
 fn ceiling(d: &mut Drawing, m: &Model, id: Id, c: &Ceiling, no_fill: bool, omitted: Option<&std::collections::BTreeSet<Id>>) {
     let slabs = m.ceiling_slabs(c);
     // Its bottom layer's surface pattern, or the view's foreground and background.
     let material = m.type_layers("ceiling", &c.type_name).last().and_then(|l| m.materials.get(&l.material));
     // The holes the voids of what is on its faces cut it with, where they are just over its underside (T16b).
     let cut_by = slab_holes(m, id, crate::hosting::FaceRole::Bottom, omitted);
+    let start = crate::fills::lock::ceiling_start(m, c);
     if !no_fill {
         for (face, rise) in &slabs {
             for piece in less_holes(m.less_shafts(face, *rise).0, &cut_by) {
-                let replaced = override_patterns(d, m, std::slice::from_ref(&piece), false, (P2(0.0, 0.0), 0.0));
+                let replaced = override_patterns(d, m, std::slice::from_ref(&piece), false, (start, c.pattern_angle));
                 if !replaced && let Some(x) = material {
-                    material_surface(d, m, x, &piece, INK, (P2(0.0, 0.0), 0.0));
+                    material_surface(d, m, x, &piece, INK, (start, c.pattern_angle));
                 }
             }
         }
@@ -7793,20 +7802,23 @@ fn ceiling(d: &mut Drawing, m: &Model, id: Id, c: &Ceiling, no_fill: bool, omitt
         return;
     }
     let (Some(t), Some((lo, hi))) = (m.types.ceiling.get(&c.type_name), bounds(&c.boundary)) else { return };
-    // ponytail: tiles square to the axes; a ceiling's own grid angle when rooms turn.
     if t.grid <= 0.0 || (hi.0 - lo.0).max(hi.1 - lo.1) / t.grid > 2000.0 {
         return;
     }
     let pieces: Vec<Vec<P2>> = slabs.iter().flat_map(|(face, rise)| less_holes(m.less_shafts(face, *rise).0, &cut_by)).collect();
-    let mid = (lo + hi) * 0.5;
-    for (u, across, (a, b)) in
-        [(P2(0.0, 1.0), P2(1.0, 0.0), (lo.0 - mid.0, hi.0 - mid.0)), (P2(1.0, 0.0), P2(0.0, 1.0), (lo.1 - mid.1, hi.1 - mid.1))]
-    {
+    let (sin, cos) = c.pattern_angle.to_radians().sin_cos();
+    let part = std::mem::replace(&mut d.part, Part::Tiles);
+    for across in [P2(cos, sin), P2(-sin, cos)] {
+        let u = across.perp();
+        let far = c.boundary.iter().map(|p| (*p - start).dot(across));
+        let (a, b) = far.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), x| (a.min(x), b.max(x)));
+        // The line over the middle of the ceiling, so its ends stand clear of it wherever its tiles start.
+        let along = u * ((lo + hi) * 0.5 - start).dot(u);
         let n = ((a / t.grid).ceil() as i64, (b / t.grid).floor() as i64);
         for k in n.0..=n.1 {
             // A micron off the grid: a line along an edge between two pieces (where a hole cuts the
             // ceiling up) pairs with neither and would vanish.
-            let from = mid + across * (k as f64 * t.grid + 1e-3) - u * (hi - lo).length();
+            let from = start + along + across * (k as f64 * t.grid + 1e-3) - u * (hi - lo).length();
             for piece in &pieces {
                 for (s0, s1) in view3d::crossings(piece, from, u) {
                     d.line(&[from + u * s0, from + u * s1], Pen::PROJECTION, INK, false);
@@ -7814,6 +7826,7 @@ fn ceiling(d: &mut Drawing, m: &Model, id: Id, c: &Ceiling, no_fill: bool, omitt
             }
         }
     }
+    d.part(part);
 }
 
 /// The corners of the box around `ring`.
@@ -9467,7 +9480,7 @@ impl Drawing {
         let q = P2(f64::from(at.0), f64::from(at.1));
         let mut best: Option<(f64, Id, (P2, P2))> = None;
         for ((prim, part), owner) in self.prims.iter().zip(&self.parts).zip(&self.owners) {
-            let (Prim::Line { pts, .. }, Part::Pattern, Some(id)) = (prim, part, owner) else { continue };
+            let (Prim::Line { pts, .. }, true, Some(id)) = (prim, part.laid(), owner) else { continue };
             for w in pts.windows(2) {
                 let [a, b] = [w[0], w[1]].map(|p| P2(f64::from(p.0), f64::from(p.1)));
                 let d = geom::dist_to_segment(q, a, b);
@@ -9482,7 +9495,7 @@ impl Drawing {
 }
 
 /// The line of element `id`'s fill pattern in plan `key` nearest `at`, within `reach` mm, its ends in plan mm: what Align
-/// moves a region's or a floor's model pattern by.
+/// moves a region's or a floor's model pattern by; of a ceiling, a line of its tiles too, in its ceiling plan.
 pub fn pattern_line_at(m: &Model, key: Id, id: Id, at: P2, reach: f64) -> Option<(P2, P2)> {
     line_at(m, key, id, at, reach, true)
 }
@@ -9527,13 +9540,13 @@ fn lines_at(m: &Model, key: Id, id: Id, at: P2, reach: f64, pattern: bool) -> Ve
         }
         None => m,
     };
-    let d = draw(m, key, view);
+    // A ceiling is drawn in the ceiling plan alone.
+    let up = pattern && matches!(m.elements.get(id), Some(Element::Ceiling(_)));
+    let d = if up { draw_ceiling(m, key, view) } else { draw(m, key, view) };
     let q = view.px(at);
     let near = |a: (f32, f32), b: (f32, f32)| geom::dist_to_segment(P2(f64::from(q.0), f64::from(q.1)), pt(a), pt(b));
     let mut out: Vec<_> = (d.prims.iter().zip(&d.owners).zip(&d.parts))
-        .filter(|((_, o), part)| {
-            **o == Some(id) && if pattern { **part == Part::Pattern } else { !matches!(part, Part::Text | Part::Pattern) }
-        })
+        .filter(|((_, o), part)| **o == Some(id) && if pattern { part.laid() } else { !matches!(part, Part::Text | Part::Pattern) })
         .flat_map(|((p, _), _)| match p {
             Prim::Line { pts, closed, .. } => segments(pts, *closed),
             _ => Vec::new(),

@@ -910,3 +910,57 @@ fn a_drag_in_a_section_shifts_the_picked_pattern_and_draws_no_selection_box() {
     assert!(start.1.is_some(), "{start:?} {}", h.state().status.text);
     assert_eq!((h.state().pattern_picked, h.state().selection.as_slice()), (Some(wall), [wall].as_slice()));
 }
+
+#[test]
+fn a_ceilings_tiles_are_picked_shifted_aligned_and_put_back_in_its_ceiling_plan() {
+    let mut h = app(&format!(
+        "{BOX}\nceiling {{\"boundary\": [[1000, 1000], [7000, 1000], [7000, 4600], [1000, 4600]], \"type\": \"Tile 600 x 600\"}}\ngrid {{\"start\": [500, 5200], \"end\": [7500, 5200]}}"
+    ));
+    h.run();
+    let (ceiling, level) = (ids(&h, "ceiling")[0], h.state().session.model.levels()[0].0);
+    // A floor plan shows none of it to pick.
+    h.state_mut().selection = vec![ceiling];
+    h.run();
+    hover(&mut h, P2(1700.0, 2800.0));
+    key(&mut h, Key::Tab);
+    assert_eq!(h.state().pattern_picked, None);
+    h.state_mut().open_sheet(Sheet::Ceiling(level));
+    h.run();
+    h.state_mut().selection = vec![ceiling];
+    h.run();
+    hover(&mut h, P2(1700.0, 2800.0));
+    key(&mut h, Key::Tab);
+    assert_eq!(h.state().pattern_picked, Some(ceiling), "{}", h.state().status.text);
+    key(&mut h, Key::ArrowUp);
+    let at: [f64; 2] = serde_json::from_value(field(&h, ceiling, "pattern_origin")).unwrap();
+    assert!(at[0] == 4000.0 && at[1] > 2800.0, "{at:?}");
+    key(&mut h, Key::Delete);
+    assert_eq!((field(&h, ceiling, "pattern_origin"), ids(&h, "ceiling").len()), (json!(null), 1), "through its middle again");
+    key(&mut h, Key::Escape);
+    key(&mut h, Key::Escape);
+    // Align lays a tile line on a grid.
+    shortcut(&mut h, "AL");
+    click(&mut h, P2(4000.0, 5200.0));
+    click(&mut h, P2(1700.0, 2800.0));
+    let at: [f64; 2] = serde_json::from_value(field(&h, ceiling, "pattern_origin")).unwrap();
+    let off = (at[1] - 5200.0 + 300.0).rem_euclid(600.0) - 300.0;
+    assert!(off.abs() < 0.01, "{at:?} {}", h.state().status.text);
+    assert!(h.query_by_label("Lock pattern").is_some());
+}
+
+#[test]
+fn a_ceiling_and_its_pattern_turn_about_its_middle() {
+    let mut h = app(&format!(
+        "{BOX}\nceiling {{\"boundary\": [[1000, 1000], [7000, 1000], [7000, 4600], [1000, 4600]], \"type\": \"Tile 600 x 600\"}}"
+    ));
+    let (ceiling, level) = (ids(&h, "ceiling")[0], h.state().session.model.levels()[0].0);
+    h.state_mut().open_sheet(Sheet::Ceiling(level));
+    h.run();
+    h.state_mut().selection = vec![ceiling];
+    h.run();
+    hover(&mut h, P2(1700.0, 2800.0));
+    key(&mut h, Key::Tab);
+    assert_eq!(h.state().pattern_picked, Some(ceiling));
+    shortcut(&mut h, "RO");
+    assert!(matches!(h.state().tool, Tool::Rotate { centre, .. } if centre == P2(4000.0, 2800.0)), "{:?}", h.state().tool);
+}

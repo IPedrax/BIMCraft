@@ -4809,15 +4809,20 @@ const PAVED: f64 = 0.5;
 /// Each element's pattern frame: where its top's model pattern starts in plan, and how far it is turned, degrees
 /// counter-clockwise — the frame `fill_pattern` draws it in, so a ground's texture turns with it.
 fn pattern_frames(m: &Model) -> BTreeMap<Id, [f64; 3]> {
-    let frame = |origin: P2, angle: f64| [origin.0, origin.1, angle];
-    m.elements
-        .iter()
-        .filter_map(|(id, e)| match e {
-            Element::Floor(f) => Some((*id, frame(f.pattern_origin, f.pattern_angle))),
-            Element::Toposolid(t) => Some((*id, frame(t.pattern_origin, t.pattern_angle))),
-            _ => None,
-        })
-        .collect()
+    m.elements.iter().filter_map(|(id, e)| Some((*id, pattern_frame(m, e)?))).collect()
+}
+
+/// Element `e`'s, as [`pattern_frames`] has it: none where nobody could lay its pattern, or a ceiling's nobody did.
+fn pattern_frame(m: &Model, e: &Element) -> Option<[f64; 3]> {
+    let (at, angle) = match e {
+        Element::Floor(f) => (f.pattern_origin, f.pattern_angle),
+        Element::Toposolid(t) => (t.pattern_origin, t.pattern_angle),
+        Element::Ceiling(c) if c.pattern_origin.is_some() || c.pattern_angle != 0.0 => {
+            (crate::fills::lock::ceiling_start(m, c), c.pattern_angle)
+        }
+        _ => return None,
+    };
+    Some([at.0, at.1, angle])
 }
 
 /// Two unit vectors across a triangle's plane, the way a texture's across and up lie on it, and the triangle's normal. A

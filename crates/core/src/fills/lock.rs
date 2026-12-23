@@ -15,7 +15,7 @@ use crate::commands::micron;
 use crate::engine::Session;
 use crate::geom::{self, P2};
 use crate::ids::Changed;
-use crate::model::{Element, Face, Guid, Id, Line, MAX_COORD, Model, Reference, TOL, Wall};
+use crate::model::{Ceiling, Element, Face, Guid, Id, Line, MAX_COORD, Model, Reference, TOL, Wall};
 use crate::walls;
 
 /// How far from where its lock has it a pattern may lie, mm and degrees: numbers are kept to a micron.
@@ -93,9 +93,23 @@ pub type Laid = (P2, f64, Option<PatternLock>);
 pub fn places(e: &Element) -> &'static [Place] {
     match e {
         Element::Wall(w) if w.arc == 0.0 && w.slant == 0.0 => &[Place::Side(Side::Exterior), Place::Side(Side::Interior)],
-        Element::FilledRegion(_) | Element::Floor(_) | Element::Toposolid(_) => &[Place::Plan],
+        Element::FilledRegion(_) | Element::Floor(_) | Element::Ceiling(_) | Element::Toposolid(_) => &[Place::Plan],
         _ => &[],
     }
+}
+
+/// Where the tiles and the pattern of ceiling `c` start: where they were laid, else its tiles run through the middle of the box round it
+/// as they are turned, and without tiles from the project's zero.
+pub fn ceiling_start(m: &Model, c: &Ceiling) -> P2 {
+    let zero = P2(0.0, 0.0);
+    if c.pattern_origin.is_some() || m.types.ceiling.get(&c.type_name).is_none_or(|t| t.grid <= 0.0) {
+        return c.pattern_origin.unwrap_or(zero);
+    }
+    let turn = c.pattern_angle.to_radians();
+    let mut pts = c.boundary.iter().map(|p| turned_about(*p, zero, -turn));
+    let Some(first) = pts.next() else { return zero };
+    let (lo, hi) = pts.fold((first, first), |(lo, hi), p| (P2(lo.0.min(p.0), lo.1.min(p.1)), P2(hi.0.max(p.0), hi.1.max(p.1))));
+    micron(turned_about((lo + hi) * 0.5, zero, turn))
 }
 
 /// How the pattern `at` on element `e` of `m` lies.
@@ -103,6 +117,7 @@ pub fn of(m: &Model, e: &Element, at: Place) -> Option<Laid> {
     match (e, at) {
         (Element::FilledRegion(r), Place::Plan) => Some((r.pattern_origin, r.pattern_angle, r.pattern_lock)),
         (Element::Floor(f), Place::Plan) => Some((f.pattern_origin, f.pattern_angle, f.pattern_lock)),
+        (Element::Ceiling(c), Place::Plan) => Some((ceiling_start(m, c), c.pattern_angle, c.pattern_lock)),
         (Element::Toposolid(t), Place::Plan) => Some((t.pattern_origin, t.pattern_angle, t.pattern_lock)),
         (Element::Wall(w), Place::Side(side)) => {
             let is = w.surface_patterns.of(side);
@@ -112,10 +127,16 @@ pub fn of(m: &Model, e: &Element, at: Place) -> Option<Laid> {
     }
 }
 
-/// [`of`], set. What it doesn't move of a side's start goes on from the project's zero, if it did.
+/// [`of`], set. What it doesn't move of a side's start goes on from the project's zero, if it did; a ceiling's tiles turned about its
+/// middle go on running through it.
 pub(crate) fn put(m: &mut Model, id: Id, at: Place, (p, angle, lock): Laid) {
     let was = m.elements.get(id).and_then(|e| of(m, e, at));
+    let centred = matches!(m.elements.get(id), Some(Element::Ceiling(c)) if c.pattern_origin.is_none()
+        && ceiling_start(m, &Ceiling { pattern_angle: angle, ..c.clone() }).dist(p) < SLACK);
     match (m.elements.get_mut(id), at) {
+        (Some(Element::Ceiling(c)), Place::Plan) => {
+            (c.pattern_origin, c.pattern_angle, c.pattern_lock) = ((!centred).then_some(p), angle, lock);
+        }
         (Some(Element::FilledRegion(r)), Place::Plan) => (r.pattern_origin, r.pattern_angle, r.pattern_lock) = (p, angle, lock),
         (Some(Element::Floor(f)), Place::Plan) => (f.pattern_origin, f.pattern_angle, f.pattern_lock) = (p, angle, lock),
         (Some(Element::Toposolid(t)), Place::Plan) => (t.pattern_origin, t.pattern_angle, t.pattern_lock) = (p, angle, lock),
@@ -144,6 +165,7 @@ pub fn lock_of(e: &Element, at: Place) -> Option<&PatternLock> {
         (Element::Wall(w), Place::Side(Side::Interior)) => w.surface_patterns.interior.lock.as_ref(),
         (Element::FilledRegion(r), Place::Plan) => r.pattern_lock.as_ref(),
         (Element::Floor(f), Place::Plan) => f.pattern_lock.as_ref(),
+        (Element::Ceiling(c), Place::Plan) => c.pattern_lock.as_ref(),
         (Element::Toposolid(t), Place::Plan) => t.pattern_lock.as_ref(),
         _ => None,
     }
@@ -156,6 +178,7 @@ fn lock_mut(e: &mut Element, at: Place) -> Option<&mut Option<PatternLock>> {
         (Element::Wall(w), Place::Side(Side::Interior)) => Some(&mut w.surface_patterns.interior.lock),
         (Element::FilledRegion(r), Place::Plan) => Some(&mut r.pattern_lock),
         (Element::Floor(f), Place::Plan) => Some(&mut f.pattern_lock),
+        (Element::Ceiling(c), Place::Plan) => Some(&mut c.pattern_lock),
         (Element::Toposolid(t), Place::Plan) => Some(&mut t.pattern_lock),
         _ => None,
     }
@@ -362,6 +385,7 @@ fn only_patterns(was: &Element, now: &Element) -> bool {
             (n.pattern_origin, n.pattern_angle) = (w.pattern_origin, w.pattern_angle);
         }
         (Element::Floor(n), Element::Floor(w)) => (n.pattern_origin, n.pattern_angle) = (w.pattern_origin, w.pattern_angle),
+        (Element::Ceiling(n), Element::Ceiling(w)) => (n.pattern_origin, n.pattern_angle) = (w.pattern_origin, w.pattern_angle),
         (Element::Toposolid(n), Element::Toposolid(w)) => (n.pattern_origin, n.pattern_angle) = (w.pattern_origin, w.pattern_angle),
         _ => return false,
     }

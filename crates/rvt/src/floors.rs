@@ -416,6 +416,9 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                         offset: s.offset,
                         params: Default::default(),
                         sketch: Vec::new(),
+                        pattern_origin: None,
+                        pattern_angle: 0.0,
+                        pattern_lock: None,
                         joined_by: Vec::new(),
                         void_cuts: Vec::new(),
                     };
