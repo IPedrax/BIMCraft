@@ -20271,11 +20271,11 @@ msgstr "Umieszczanie:"
 msgid "Placed {} components in group {}."
 msgstr ""
 
-#: crates/ui-egui/src/paper.rs:375
+#: crates/ui-egui/src/paper.rs:380
 msgid "Placed {} on {}"
 msgstr "Umieszczono {} na {}"
 
-#: crates/ui-egui/src/paper.rs:374
+#: crates/ui-egui/src/paper.rs:379
 msgid "Placed {} on {}: {}"
 msgstr "Umieszczono {} na {}: {}"
 
@@ -33126,7 +33126,7 @@ msgid "this project has no level or reference plane to set"
 msgstr "projekt nie zawiera poziomu ani płaszczyzny odniesienia do ustawienia"
 
 #: crates/ui-egui/src/orbit.rs:3824
-#: crates/ui-egui/src/paper.rs:327
+#: crates/ui-egui/src/paper.rs:332
 #: crates/ui-egui/src/section.rs:862
 msgid "this tool works in plan views: open one from the Project Browser"
 msgstr "to narzędzie działa w widokach rzutu: otwórz taki widok z Przeglądarki projektu"
@@ -33492,7 +33492,7 @@ msgstr "{} wyznacza początek układu: nie jest kopiowany."
 msgid "{} defines the origin: it stays where it is."
 msgstr "{} wyznacza początek układu: pozostaje na miejscu."
 
-#: crates/ui-egui/src/paper.rs:348
+#: crates/ui-egui/src/paper.rs:353
 msgid "{} doesn't fit in what is free on {}, so it's past the paper's edge: move it, or give it a smaller scale"
 msgstr ""
 

@@ -48,10 +48,15 @@ impl BimApp {
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::CLICK | Sense::DRAG);
         let model = Arc::clone(&self.session.model);
         let Some(size) = model.sheet_paper(id) else { return };
-        // The whole paper, 24 points clear of the edges.
+        // The whole paper and what stands past its edge, 24 points clear of the edges.
         let fit = |w: u32, h: u32| {
+            let frames = model.on_sheet(id).into_iter().filter_map(|v| bimcraft_core::sheet::corners(&model, v)).flatten();
+            let far = frames.filter(|p| p.0.is_finite() && p.1.is_finite());
+            let (lo, hi) =
+                far.fold((P2(0.0, 0.0), size), |(lo, hi), p| (P2(lo.0.min(p.0), lo.1.min(p.1)), P2(hi.0.max(p.0), hi.1.max(p.1))));
             let room = |px: u32, mm: f64| (f64::from(px) - 48.0).max(1.0) / mm;
-            View { angle: 0.0, scale: room(w, size.0).min(room(h, size.1)), cx: size.0 / 2.0, cy: size.1 / 2.0, width: w, height: h }
+            let scale = room(w, hi.0 - lo.0).min(room(h, hi.1 - lo.1));
+            View { angle: 0.0, scale, cx: (lo.0 + hi.0) / 2.0, cy: (lo.1 + hi.1) / 2.0, width: w, height: h }
         };
         let Some((view, local)) = self.canvas.navigate(ui, &response, rect, id, fit) else { return };
         // Title block corners take a schedule's own corners, as object snap does in a plan.
@@ -348,7 +353,7 @@ impl BimApp {
                 "{} doesn't fit in what is free on {}, so it's past the paper's edge: move it, or give it a smaller scale",
                 &[name, &sheet],
             );
-            self.status = Status { text, error: true, folders: Vec::new() };
+            self.status = Status { text, error: false, folders: Vec::new() };
         }
     }
 
