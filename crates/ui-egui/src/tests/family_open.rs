@@ -180,6 +180,9 @@ fn new_familys_profiles_go_on_to_their_templates_and_profile_alone_is_blank() {
     let tops: Vec<f32> = names.iter().map(|n| h.get_by_label(n).rect().top()).collect();
     assert!(tops.windows(2).all(|w| w[0] < w[1]) && tops[0] > row.top(), "listed in order under Profiles: {tops:?}");
     assert!(h.get_by_label("Profile - Hosted").rect().left() > row.left(), "indented under it");
+    // Below the dialog's fold, under the Studio dialogs' taller rows.
+    h.get_by_label("Profile - Hosted").scroll_to_me();
+    h.run();
     let hosted = h.get_by_label("Profile - Hosted").rect().center();
     click_at(&mut h, hosted);
     press_near(&mut h, "OK", "Category:");
