@@ -6050,6 +6050,362 @@ fn a_snap_override_is_used_up_by_a_typed_length_and_by_enter_too() {
     assert_eq!(h.state().snap_once, None, "so was the Enter that ended the chain");
 }
 
+/// Types `text` into the local origin's table's field `label`, after what is there.
+fn origin_field(h: &mut Harness<BimApp>, label: &str, text: &str) {
+    h.get_by_role_and_label(Role::TextInput, label).focus();
+    h.run();
+    h.get_by_role_and_label(Role::TextInput, label).type_text(text);
+    h.run();
+}
+
+#[test]
+fn a_local_origin_places_the_next_wall_point_at_the_coordinates_typed_in_its_table() {
+    let mut h = app(BOX);
+    tool(&mut h, "Wall");
+    // Snap From in the menu: the click picks the origin, the middle of the north wall, and places nothing.
+    let at = h.state().screen(P2(4000.0, 1000.0));
+    right_click_at(&mut h, at);
+    choose_item(&mut h, "Snap From");
+    click(&mut h, P2(4030.0, 5980.0));
+    assert_eq!(h.state().tool, Tool::Wall(Vec::new()), "the origin is not a wall point");
+    // The table opens with the origin, the keys in X; Z is out of the plan's plane.
+    h.run();
+    origin_field(&mut h, "X", "3");
+    assert!(h.get_by_role_and_label(Role::TextInput, "Z").accesskit_node().is_disabled(), "Z waits for a view it lies in");
+    h.get_by_role_and_label(Role::TextInput, "X").type_text("00");
+    h.run();
+    origin_field(&mut h, "Y", "-250");
+    key(&mut h, Key::Enter);
+    assert_eq!(h.state().tool, Tool::Wall(vec![P2(4300.0, 5750.0)]));
+    assert!(h.query_by_label("X").is_none(), "the table closed with the point placed");
+    // O over the north-east corner: the origin there, as Vertex BD's Q.
+    hover(&mut h, P2(8030.0, 5980.0));
+    key(&mut h, Key::O);
+    assert_eq!(h.state().tool, Tool::Wall(vec![P2(4300.0, 5750.0)]), "O places nothing");
+    h.run();
+    origin_field(&mut h, "X", "-");
+    h.get_by_role_and_label(Role::TextInput, "X").type_text("500");
+    h.run();
+    origin_field(&mut h, "Y", "-1000");
+    key(&mut h, Key::Enter);
+    assert!(walls(&h).contains(&(P2(4300.0, 5750.0), P2(7500.0, 5000.0))), "{:?}", walls(&h));
+}
+
+#[test]
+fn snap_from_angle_leaves_only_length_and_previews_the_wall_outline() {
+    let mut h = app(BOX);
+    tool(&mut h, "Wall");
+    let start = P2(2000.0, 2000.0);
+    click(&mut h, start);
+    hover(&mut h, start);
+    key(&mut h, Key::O);
+    origin_field(&mut h, "X", "500");
+    origin_field(&mut h, "Angle", "90");
+    for axis in ["X", "Y"] {
+        assert!(h.get_by_role_and_label(Role::TextInput, axis).accesskit_node().is_disabled());
+    }
+    key(&mut h, Key::Enter);
+    assert_eq!(h.state().tool, Tool::Wall(vec![start]), "an angle without a length cannot place a wall");
+    for (cursor, expected) in [(P2(4000.0, 3200.0), P2(2000.0, 3200.0)), (P2(1000.0, 3600.0), P2(2000.0, 3600.0))] {
+        hover(&mut h, cursor);
+        let target = h.state().origin_target(h.state().canvas.cursor).expect("an angle-guided pointer").unwrap();
+        assert!(target.dist(expected) < 0.01, "{target:?} != {expected:?}");
+    }
+
+    let before = walls(&h);
+    let table = h.get_by_label("Local Origin").rect().center();
+    h.hover_at(table);
+    for (input, length) in [("120", 120.0), ("0", 1200.0)] {
+        origin_field(&mut h, "Length", input);
+        let end = start + P2(0.0, length);
+        assert_eq!(h.state().origin_target(None), Some(Ok(end)));
+        let (a, b) = (h.state().screen(start), h.state().screen(end));
+        assert!(
+            h.output().shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Path(path)
+            if path.closed && path.points.len() == 4
+                && path.points.iter().all(|q| (q.y - a.y).abs() < 0.1 || (q.y - b.y).abs() < 0.1)
+                && path.points.iter().any(|q| q.x < a.x - 1.0)
+                && path.points.iter().any(|q| q.x > a.x + 1.0)
+                && path.points.iter().any(|q| (q.y - b.y).abs() < 0.1))),
+            "no wall outline at {end:?}"
+        );
+        assert_eq!(walls(&h), before, "the preview does not build the wall");
+    }
+    key(&mut h, Key::Enter);
+    assert!(walls(&h).contains(&(start, P2(2000.0, 3200.0))));
+}
+
+#[test]
+fn a_local_origin_s_table_locks_an_axis_takes_a_length_and_angle_and_esc_lets_it_go() {
+    let mut h = app(BOX);
+    shortcut(&mut h, "ME");
+    click(&mut h, P2(0.0, 0.0));
+    hover(&mut h, P2(8030.0, 20.0));
+    key(&mut h, Key::O);
+    // What reads as no length is refused, and the table stays for another try.
+    h.run();
+    origin_field(&mut h, "X", "1");
+    h.get_by_role_and_label(Role::TextInput, "X").type_text(",zz");
+    h.run();
+    key(&mut h, Key::Enter);
+    assert!(h.query_by_label("Type a length in each field, or a length and an angle.").is_some());
+    assert_eq!(h.state().measured, None);
+    // Esc lets the origin go and keeps the ruler's start.
+    key(&mut h, Key::Escape);
+    assert!(h.state().from_snap.is_none());
+    assert_eq!(h.state().tool, Tool::Measure(Some(P2(0.0, 0.0))));
+    // Y ticked: X greys out, and only Y moves the point, whatever X says.
+    hover(&mut h, P2(8030.0, 20.0));
+    key(&mut h, Key::O);
+    h.run();
+    origin_field(&mut h, "X", "7");
+    h.get_by_role_and_label(Role::CheckBox, "Y").click();
+    h.run();
+    assert!(h.get_by_role_and_label(Role::TextInput, "X").accesskit_node().is_disabled());
+    origin_field(&mut h, "Y", "1000");
+    key(&mut h, Key::Enter);
+    assert_eq!(h.state().measured, Some((P2(0.0, 0.0), P2(8000.0, 1000.0))));
+    // A length and an angle: 2000 at 90°, north of the corner.
+    click(&mut h, P2(0.0, 0.0));
+    hover(&mut h, P2(8030.0, 20.0));
+    key(&mut h, Key::O);
+    h.run();
+    origin_field(&mut h, "X", "0");
+    origin_field(&mut h, "Length", "2000");
+    origin_field(&mut h, "Angle", "90");
+    key(&mut h, Key::Enter);
+    assert_eq!(h.state().measured, Some((P2(0.0, 0.0), P2(8000.0, 2000.0))));
+}
+#[test]
+fn the_menu_places_a_door_by_its_jamb_and_a_column_by_its_far_side() {
+    let mut h = app(BOX);
+    tool(&mut h, "Door");
+    let at = h.state().screen(P2(4000.0, 3000.0));
+    right_click_at(&mut h, at);
+    choose_item(&mut h, "Place by Start");
+    // The Door tool snaps to the south-west corner as the Wall tool does, for O to take it.
+    let found = hover(&mut h, P2(30.0, 20.0)).expect("the door tool shows its snap");
+    assert!(found.at == P2(0.0, 0.0) && found.kind != bimcraft_core::snap::Kind::Free, "{found:?}");
+    // From the corner, 1000 east: the jamb toward the wall's start stands there. The table's buttons pick the point too.
+    key(&mut h, Key::O);
+    h.get_by_label("Place by End").click();
+    h.run();
+    assert_eq!(h.state().place_anchor, crate::canvas::Anchor::End);
+    h.get_by_label("Place by Start").click();
+    h.run();
+    assert_eq!(h.state().place_anchor, crate::canvas::Anchor::Start);
+    origin_field(&mut h, "X", "1000");
+    // X ticked: the door's preview and its dimension stand 1000 along X from the corner, whatever the pointer does.
+    h.get_by_role_and_label(Role::CheckBox, "X").click();
+    h.run();
+    hover(&mut h, P2(3000.0, 2500.0));
+    assert_eq!(h.state().origin_target(h.state().canvas.cursor), Some(Ok(P2(1000.0, 0.0))));
+    key(&mut h, Key::Enter);
+    let m = &h.state().session.model;
+    let (offset, width) = m
+        .elements
+        .values()
+        .find_map(|e| match e {
+            Element::Door(o) => Some((o.offset, m.opening_dims(e).ok()?.width)),
+            _ => None,
+        })
+        .expect("a door");
+    assert!((offset - width / 2.0 - 1000.0).abs() < 0.01, "offset {offset}, width {width}");
+
+    tool(&mut h, "Column");
+    let at = h.state().screen(P2(4000.0, 3000.0));
+    right_click_at(&mut h, at);
+    choose_item(&mut h, "Place by End");
+    click(&mut h, P2(2000.0, 3000.0));
+    let m = &h.state().session.model;
+    let column = m.elements.values().find(|e| matches!(e, Element::Column(_))).expect("a column");
+    let east = m.column_outline(column).iter().map(|q| q.0).fold(f64::NEG_INFINITY, f64::max);
+    assert!((east - 2000.0).abs() < 0.01, "its east side at {east}");
+}
+
+#[test]
+fn snap_from_overwrites_a_door_s_dimension_along_its_wall_with_what_is_typed() {
+    let door_offsets = |h: &Harness<BimApp>| -> Vec<f64> {
+        h.state()
+            .session
+            .model
+            .elements
+            .values()
+            .filter_map(|e| match e {
+                Element::Door(o) => Some(o.offset),
+                _ => None,
+            })
+            .collect()
+    };
+    let mut h = app(BOX);
+    tool(&mut h, "Door");
+    // O at the south-west corner, the pointer then on the south wall east of it: typing goes to the dimension along it.
+    hover(&mut h, P2(30.0, 20.0));
+    key(&mut h, Key::O);
+    h.run();
+    hover(&mut h, P2(3000.0, 30.0));
+    h.event(Event::Text("1500".into()));
+    h.run();
+    let typed = match &h.state().from_snap {
+        Some(crate::canvas::FromSnap::Origin { panel: Some(table), .. }) => table.fields.clone(),
+        _ => panic!("the origin's table is open"),
+    };
+    assert_eq!(typed[3], "1500", "{typed:?}");
+    let target = h.state().origin_target(None).expect("a typed length").expect("along the wall");
+    assert!((target.0 - 1500.0).abs() < 0.01, "{target:?}");
+    assert!(door_offsets(&h).is_empty(), "the preview builds nothing");
+    key(&mut h, Key::Enter);
+    assert!(door_offsets(&h).iter().any(|o| (o - 1500.0).abs() < 0.01), "{:?}", door_offsets(&h));
+    // From the south-east corner, the pointer west of it: the length runs west.
+    hover(&mut h, P2(7970.0, 20.0));
+    key(&mut h, Key::O);
+    h.run();
+    hover(&mut h, P2(5000.0, 30.0));
+    h.event(Event::Text("1200".into()));
+    h.run();
+    key(&mut h, Key::Enter);
+    assert!(door_offsets(&h).iter().any(|o| (o - 6800.0).abs() < 0.01), "{:?}", door_offsets(&h));
+    // The table's Place by Start takes the keys from Length; a number typed next is still the dimension's.
+    hover(&mut h, P2(30.0, 20.0));
+    key(&mut h, Key::O);
+    h.run();
+    h.get_by_label("Place by Start").click();
+    h.run();
+    hover(&mut h, P2(4000.0, 30.0));
+    h.event(Event::Text("2".into()));
+    h.run();
+    h.event(Event::Text("500".into()));
+    h.run();
+    match &h.state().from_snap {
+        Some(crate::canvas::FromSnap::Origin { panel: Some(table), .. }) => assert_eq!(table.fields[3], "2500", "{:?}", table.fields),
+        _ => panic!("the origin's table is open"),
+    }
+}
+
+#[test]
+fn snap_from_places_and_dimensions_a_column_from_its_selected_anchor() {
+    let mut h = app(BOX);
+    tool(&mut h, "Column");
+    let base = P2(1200.0, 1400.0);
+    hover(&mut h, base);
+    key(&mut h, Key::O);
+    h.run();
+    h.get_by_label("Place by End").click();
+    h.run();
+    origin_field(&mut h, "X", "1000");
+    origin_field(&mut h, "Y", "500");
+    let target = P2(2200.0, 1900.0);
+    assert_eq!(h.state().origin_target(h.state().canvas.cursor), Some(Ok(target)));
+    key(&mut h, Key::Enter);
+
+    let state = h.state();
+    let m = &state.session.model;
+    let column = m.elements.values().find(|e| matches!(e, Element::Column(_))).expect("a placed column");
+    let anchor = state.anchor_point(m, column).expect("the column's selected anchor");
+    assert!(anchor.dist(target) < 0.01, "{anchor:?} != {target:?}");
+}
+
+#[test]
+fn snap_from_places_and_dimensions_a_component_from_its_selected_anchor() {
+    let mut h = app(BOX);
+    tool(&mut h, "Component");
+    press(&mut h, "Type Selector");
+    press(&mut h, "Bed: 900 x 2000");
+    let base = P2(1200.0, 1400.0);
+    hover(&mut h, base);
+    key(&mut h, Key::O);
+    h.run();
+    h.get_by_label("Place by End").click();
+    h.run();
+    origin_field(&mut h, "X", "1500");
+    origin_field(&mut h, "Y", "-500");
+    let target = P2(2700.0, 900.0);
+    assert_eq!(h.state().origin_target(h.state().canvas.cursor), Some(Ok(target)));
+    key(&mut h, Key::Enter);
+
+    let state = h.state();
+    let m = &state.session.model;
+    let component = m.elements.values().find(|e| matches!(e, Element::Component(_))).expect("a placed component");
+    let anchor = state.anchor_point(m, component).expect("the component's selected anchor");
+    assert!(anchor.dist(target) < 0.01, "{anchor:?} != {target:?}");
+}
+
+#[test]
+fn align_to_wall_turns_the_local_origin_s_axes_along_a_slanted_wall() {
+    let mut h = app(r#"wall {"points": [[0,0],[3000,4000]]}"#);
+    shortcut(&mut h, "ME");
+    click(&mut h, P2(-2000.0, 0.0));
+    // The origin in the middle of the slanted wall; Align to Wall turns X along it, 3:4.
+    hover(&mut h, P2(1500.0, 2000.0));
+    key(&mut h, Key::O);
+    h.get_by_label("Align to Wall").click();
+    h.run();
+    origin_field(&mut h, "X", "1000");
+    origin_field(&mut h, "Y", "500");
+    key(&mut h, Key::Enter);
+    // 1000 along the wall (0.6, 0.8) and 500 square to it on its left (-0.8, 0.6).
+    assert_eq!(h.state().measured, Some((P2(-2000.0, 0.0), P2(1700.0, 3100.0))));
+}
+
+#[test]
+fn snap_from_offers_each_wall_at_a_slanted_corner() {
+    let mut h = app("wall {\"points\": [[0,0],[3000,4000]]}\nwall {\"points\": [[0,0],[4000,-3000]]}");
+    let walls = ids(&h, "wall");
+    shortcut(&mut h, "ME");
+    click(&mut h, P2(-1000.0, 0.0));
+    hover(&mut h, P2(0.0, 0.0));
+    key(&mut h, Key::O);
+    press(&mut h, "Align to Wall");
+    assert!(h.query_by_label_contains(&format!("Wall {}", walls[0])).is_some());
+    h.get_by_label_contains(&format!("Wall {}", walls[1])).click();
+    h.run();
+    origin_field(&mut h, "X", "1000");
+    key(&mut h, Key::Enter);
+    assert_eq!(h.state().measured, Some((P2(-1000.0, 0.0), P2(800.0, -600.0))));
+}
+
+#[test]
+fn the_local_origin_s_table_stands_by_the_drawing_s_edge_and_moves_by_its_title() {
+    let mut h = app(BOX);
+    tool(&mut h, "Wall");
+    hover(&mut h, P2(30.0, 20.0));
+    key(&mut h, Key::O);
+    h.run();
+    // At the drawing area's top right, clear of the origin and what is placed from it.
+    let field = h.get_by_role_and_label(Role::TextInput, "X").rect();
+    let origin = h.state().screen(P2(0.0, 0.0));
+    assert!(field.center().x > origin.x + 200.0, "{field:?} by the origin at {origin:?}");
+    // Dragged by its title, it goes and stays where it is put, the origin still waiting. A dragged panel asks for frames
+    // while it moves, so the drag steps them rather than waiting for the window to settle.
+    let title = h.get_by_label("Local Origin").rect().center();
+    let to = title + vec2(-250.0, 150.0);
+    h.hover_at(title);
+    h.run_steps(2);
+    h.event(Event::PointerButton { pos: title, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    h.run_steps(2);
+    for t in [0.25, 0.5, 0.75, 1.0] {
+        h.hover_at(title + (to - title) * t);
+        h.run_steps(2);
+    }
+    h.event(Event::PointerButton { pos: to, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    h.run_steps(3);
+    h.run();
+    let moved = h.get_by_role_and_label(Role::TextInput, "X").rect();
+    assert!((moved.center() - field.center() - vec2(-250.0, 150.0)).length() < 2.0, "{field:?} -> {moved:?}");
+    assert!(h.state().from_snap.is_some());
+    assert_eq!(h.state().tool, Tool::Wall(Vec::new()), "a drag of the table places nothing");
+    // The pointer on the table, off the drawing: the preview still stands where the table says, 1000 east of the corner.
+    hover(&mut h, P2(5000.0, 3000.0));
+    let on_table = h.get_by_label("Local Origin").rect().center();
+    h.hover_at(on_table);
+    h.run();
+    origin_field(&mut h, "X", "1000");
+    h.hover_at(on_table);
+    h.run();
+    let shown = h.state().canvas.found.get().map(|f| f.at).expect("a preview");
+    assert!(shown.dist(P2(1000.0, 0.0)) < 20.0, "the preview at {shown:?}");
+}
+
 #[test]
 fn a_ruler_stays_in_the_view_it_was_laid_in() {
     let mut h = app(BOX);

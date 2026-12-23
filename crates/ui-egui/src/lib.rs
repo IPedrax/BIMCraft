@@ -1315,6 +1315,10 @@ pub struct BimApp {
     show_snaps: bool,
     /// An override of them for the next point picked, typed as a shortcut.
     snap_once: Option<Once>,
+    /// The local origin the next point is placed from, or Snap From waiting for its click.
+    from_snap: Option<canvas::FromSnap>,
+    /// Which point of the element being placed lands where it is placed, as the right-click menu chose.
+    place_anchor: canvas::Anchor,
     /// The Measure tool's last ruler: where it starts and ends.
     measured: Option<(P2, P2)>,
     /// Tab pressed over the plan, taken from egui's focus keys: step the numbers a shape is typed by, or before its first
@@ -2632,6 +2636,8 @@ impl BimApp {
             snaps: Snaps::default(),
             show_snaps: false,
             snap_once: None,
+            from_snap: None,
+            place_anchor: canvas::Anchor::Centre,
             measured: None,
             options_rect: Rect::NOTHING,
             canvas: canvas::Canvas::default(),
@@ -3635,7 +3641,8 @@ impl BimApp {
 
     /// Whether a dialog, Find or a menu has the keys: the window's shortcuts wait.
     pub(crate) fn keys_taken(&self, ctx: &Context) -> bool {
-        self.type_dialog.is_some()
+        self.origin_typing()
+            || self.type_dialog.is_some()
             || self.text_type_dialog.is_some()
             || self.text_types_dialog.is_some()
             || self.dimension_type_dialog.is_some()
@@ -3901,6 +3908,10 @@ impl BimApp {
         }
         // Enter confirms Edit Dimension References; else it places a typed length, else builds the wall chain.
         let mut enter = pressed(Modifiers::NONE, Key::Enter);
+        // Picking the local origin takes no Enter.
+        if matches!(self.from_snap, Some(canvas::FromSnap::Reference)) {
+            enter = false;
+        }
         // Excavate's picking ends with Enter, as with Finish Picking.
         if enter && matches!(self.tool, Tool::Excavate(..)) {
             self.excavate_picked();
@@ -4115,6 +4126,30 @@ impl BimApp {
             self.sequence_letter(ctx, 'Q');
             ctx.request_repaint();
         }
+        // O sets the local origin at the snapped point under the pointer, as Vertex BD's Q does: the next point is typed
+        // from it. O also starts sequences (OF), so it joins the sequence buffer too; one already begun (SO), in an earlier
+        // frame or earlier in this one, takes it alone.
+        let o_first = ctx.input(|i| {
+            i.events.iter().find_map(|e| match e {
+                Event::Key { key, physical_key, pressed: true, modifiers, .. }
+                    if !modifiers.ctrl && !modifiers.alt && !modifiers.command =>
+                {
+                    Some(physical_key.unwrap_or(*key))
+                }
+                _ => None,
+            }) == Some(Key::O)
+        });
+        if o_first
+            && self.typed.is_empty()
+            && self.can_snap_from()
+            && self.typed_length.trim().is_empty()
+            && !self.origin_typing()
+            && pressed(Modifiers::NONE, Key::O)
+        {
+            self.set_local_origin();
+            self.sequence_letter(ctx, 'O');
+            ctx.request_repaint();
+        }
         let typed: String = ctx.input(|i| {
             i.events
                 .iter()
@@ -4124,11 +4159,13 @@ impl BimApp {
                 })
                 .collect()
         });
+        // A local origin's table (X, Y, Z, length, angle) takes the keys while it is open.
+        let from_origin = matches!(self.from_snap, Some(canvas::FromSnap::Origin { .. }));
         // A digit starts a length while a tool is picking its next point, and everything typed
         // after it (feet, inches, fractions, a unit) is the length's until Enter. Letters typed
         // without Ctrl are no shortcut.
-        for ch in typed.chars() {
-            let listening = self.base().is_some() || self.filleting() || self.rotating();
+        for ch in typed.chars().filter(|_| !from_origin) {
+            let listening = self.from_snap.is_none() && (self.base().is_some() || self.filleting() || self.rotating());
             // A bearing west of east is negative, so the angle field takes its sign; Rotate always has.
             let negative_angle = self.drawing.field == 1 && self.line_angle_field();
             let sign = ch == '-' && (self.rotating() || negative_angle) && self.typed_length.is_empty();
@@ -4145,7 +4182,7 @@ impl BimApp {
 
         // A sequence is typed on the keyboard's row without Ctrl (W and A for Wall), as Revit's are; a tool taking a
         // typed length keeps the digits and the letters after them, so a length never becomes a sequence.
-        let listening = self.base().is_some() || self.filleting() || self.rotating();
+        let listening = self.base().is_some() || self.filleting() || self.rotating() || from_origin;
         self.sequences(ctx, listening);
         self.sequence_waited(ctx);
     }
@@ -4154,7 +4191,7 @@ impl BimApp {
     /// starts none is dropped. Only Ctrl-free keys come here, so a combination runs solely as Keyboard Shortcuts
     /// assigned it; `listening` is true while a tool takes a typed length, when a digit is the length's and no sequence's.
     fn sequences(&mut self, ctx: &Context, listening: bool) {
-        let taking = !self.typed_length.is_empty();
+        let taking = !self.typed_length.is_empty() || self.origin_typing();
         let letters = ctx.input_mut(|i| {
             let events = std::mem::take(&mut i.events);
             let mut out = Vec::new();
@@ -4331,6 +4368,9 @@ impl BimApp {
 
     /// What the status bar says of a snap override waiting for the next point.
     fn snap_note(&self) -> Option<String> {
+        if matches!(self.from_snap, Some(canvas::FromSnap::Reference)) {
+            return Some(t("Snap From: pick a reference point.").to_string());
+        }
         match self.snap_once? {
             Once::Only(kind) => Some(tf("Snap: {} (next point)", &[t(kind.name())])),
             Once::Off => Some(t("Snaps off (next point)").to_string()),
@@ -4652,6 +4692,11 @@ impl BimApp {
             (self.orbit.chain, self.orbit.chain_done) = (Vec::new(), None);
         }
         self.snap_once = None;
+        self.from_snap = None;
+        // Another tool places from its centre again; the same one keeps what the menu chose.
+        if std::mem::discriminant(&tool) != std::mem::discriminant(&self.tool) {
+            self.place_anchor = canvas::Anchor::Centre;
+        }
         self.door_flip_hand = false;
         self.window_flip_facing = false;
         self.tool = tool;
@@ -5052,6 +5097,17 @@ impl BimApp {
         self.rotating().then(|| t.parse::<f64>().ok()).flatten().filter(|a| a.is_finite() && a.abs() <= 360.0)
     }
 
+    /// Where the status bar's dx, dy are measured from: the local origin, else the point the tool picked last.
+    fn local_origin(&self) -> Option<P2> {
+        match &self.from_snap {
+            Some(canvas::FromSnap::Origin { base, .. }) => Some(*base),
+            _ => self.base().or(match self.tool {
+                Tool::Measure(start) => start,
+                _ => None,
+            }),
+        }
+    }
+
     fn base(&self) -> Option<P2> {
         match &self.tool {
             Tool::Wall(chain) => chain.last().copied(),
@@ -5102,6 +5158,11 @@ impl BimApp {
     /// Escape: dismiss the error, drop the chain being drawn, else leave the tool, else clear the
     /// selection.
     fn escape(&mut self) {
+        if self.from_snap.take().is_some() {
+            self.snap_once = None;
+            self.clear_typed();
+            return;
+        }
         if self.cancel_roof_edge_edit() {
             return;
         }
@@ -5415,6 +5476,7 @@ impl BimApp {
     pub(crate) fn open_sheet(&mut self, sheet: Sheet) {
         if sheet != self.sheet {
             self.project_tab.clear();
+            self.from_snap = None;
         }
         if sheet != self.sheet && self.tool == Tool::PickNewHost {
             self.set_tool(Tool::Modify);
@@ -9496,6 +9558,11 @@ impl BimApp {
                         ));
                     }
                     ui.monospace(format!("x {}  y {}", u.with_unit(p.0), u.with_unit(p.1)));
+                    // How far the cursor is from the local origin, else from the point picked last, as Vertex BD's dx, dy.
+                    if let Some(o) = self.local_origin() {
+                        let d = p - o;
+                        ui.monospace(format!("dx {}  dy {}", u.with_unit(d.0), u.with_unit(d.1)));
+                    }
                 }
                 if let Some(note) = self.snap_note() {
                     ui.label(RichText::new(note).color(pal().accent_ink));
