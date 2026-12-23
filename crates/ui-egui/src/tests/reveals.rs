@@ -1,6 +1,9 @@
 //! Wall: Reveal: placing a groove in the 3D view with a click, on one wall or on every wall selected; the groove lit and
 //! picked ahead of its wall, its Properties, and Delete taking the groove and not the wall.
 use super::*;
+use bimcraft_core::model::Model;
+use bimcraft_core::walls::sweeps::SweepFace;
+use bimcraft_core::walls::sweeps::reveals::WallReveal;
 use bimcraft_core::walls::{self, Axis};
 
 /// Two walls 8 m long east, 3 m apart; the default 3D view looks at their south faces, their interiors.
@@ -37,7 +40,7 @@ fn click_on(h: &mut Harness<BimApp>, id: Id, x: f64, z: f64) {
     click_at(h, at);
 }
 
-fn reveals(h: &Harness<BimApp>, id: Id) -> Vec<bimcraft_core::walls::sweeps::reveals::WallReveal> {
+fn reveals(h: &Harness<BimApp>, id: Id) -> Vec<WallReveal> {
     h.state().session.model.wall(id).unwrap().reveals.clone()
 }
 
@@ -80,7 +83,7 @@ fn a_run_goes_on_at_the_last_height_and_on_a_wall_that_has_that_groove_at_the_cu
     // A wall without it takes the last one's height, wherever the pointer is.
     let q = on_face(&h, back, 4000.0, 2700.0);
     let model = std::sync::Arc::clone(&h.state().session.model);
-    h.state_mut().reveal_hover_ray(&model, Some(([q[0], q[1] - 500.0, q[2]], q)), 50.0, &|w| w == back);
+    h.state_mut().reveal_hover_ray(&model, Some(([q[0], q[1] - 500.0, q[2]], q)), 50.0, &|w| w == back, &|_| true);
     let aim = h.state().reveal.aim.as_ref().unwrap();
     assert!((aim.params["height"].as_f64().unwrap() - cut[1].height).abs() < 1e-6, "{}", aim.params);
 }
@@ -92,13 +95,25 @@ fn a_new_run_snaps_to_another_walls_groove_within_reach() {
     assert!(r.is_ok(), "{r:?}");
     h.state_mut().set_tool(Tool::WallReveal);
     let model = std::sync::Arc::clone(&h.state().session.model);
-    let mut aimed = |z: f64| {
+    let mut aimed = |model: &Model, z: f64, seen: bool| {
         let q = on_face(&h, front, 4000.0, z);
-        h.state_mut().reveal_hover_ray(&model, Some(([q[0], q[1] - 500.0, q[2]], q)), 50.0, &|w| w == front);
-        h.state().reveal.aim.as_ref().unwrap().params["height"].as_f64().unwrap()
+        let ray = Some(([q[0], q[1] - 500.0, q[2]], q));
+        h.state_mut().reveal_hover_ray(model, ray, 50.0, &|w| w == front, &|w| seen || w != back);
+        (h.state().reveal.aim.as_ref().unwrap().params["height"].as_f64().unwrap(), h.state().reveal_level())
     };
-    assert!((aimed(1300.0) - 1270.0).abs() < 1e-6);
-    assert!((aimed(1400.0) - 1270.0).abs() > 50.0, "past the reach, the cursor's");
+    let (z, level) = aimed(&model, 1300.0, true);
+    assert!((z - 1270.0).abs() < 1e-6 && level == Some(back), "{z} {level:?}");
+    let (z, level) = aimed(&model, 1400.0, true);
+    assert!((z - 1270.0).abs() > 50.0 && level.is_none(), "past the reach, the cursor's");
+    let (z, level) = aimed(&model, 1300.0, false);
+    assert!((z - 1270.0).abs() > 1.0 && level.is_none(), "a wall the view hides doesn't count: {z}");
+    // On a groove of its own the height is that groove's, on a fresh run too: no second one a hair beside it.
+    let mut own = Model::clone(&model);
+    let r = WallReveal { face: SweepFace::Interior, height: 1290.0, ..WallReveal::named("Reveal", "20 x 20") };
+    let Some(Element::Wall(w)) = own.elements.get_mut(front) else { panic!() };
+    w.reveals.push(r);
+    let (z, level) = aimed(&own, 1312.0, true);
+    assert!((z - 1290.0).abs() < 1e-6 && level.is_none(), "{z} {level:?}");
 }
 
 #[test]
@@ -113,6 +128,10 @@ fn started_in_a_plan_the_tool_says_where_it_places_and_goes_on_in_the_3d_view() 
     assert_eq!((h.state().tool.clone(), h.state().status.text.as_str()), (Tool::WallReveal, ""));
     click_on(&mut h, front, 4000.0, 1200.0);
     assert_eq!(reveals(&h, front).len(), 1, "{}", h.state().status.text);
+    // Back in the plan it says so again.
+    let plan = h.state().views.iter().copied().find(|s| matches!(s, Sheet::Plan(_))).unwrap();
+    h.state_mut().open_sheet(plan);
+    assert!(h.state().status.text.contains("open one and click a wall"), "{}", h.state().status.text);
 }
 
 #[test]

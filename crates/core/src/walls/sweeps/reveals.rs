@@ -392,15 +392,14 @@ pub fn step(m: &Model, reach: f64) -> f64 {
     25.4 / part
 }
 
-/// The height in the model of the horizontal reveal nearest `z` on a wall other than `id`, within `reach` mm of it: what a tool
-/// snaps to, so a groove lines up with the next wall's.
-pub fn level_with(m: &Model, id: Id, z: f64, reach: f64) -> Option<f64> {
-    let others = m.elements.iter().filter(|(o, _)| **o != id).filter_map(|(_, e)| match e {
-        Element::Wall(w) if !w.reveals.is_empty() => Some(w),
-        _ => None,
-    });
-    let heights = others.flat_map(|w| w.reveals.iter().filter(|r| !r.vertical).map(|r| m.base_z(w) + r.height));
-    heights.filter(|h| (h - z).abs() <= reach).min_by(|a, b| (a - z).abs().total_cmp(&(b - z).abs()))
+/// The horizontal reveal nearest `z` in the model, within `reach` mm of it, on a wall `shown` other than `id`: its wall and its
+/// height in the model. What a tool snaps to, so a groove lines up with the next wall's.
+pub fn level_with(m: &Model, id: Id, z: f64, reach: f64, shown: &dyn Fn(Id) -> bool) -> Option<(Id, f64)> {
+    let lookup = m.lookup();
+    let near = lookup.walls_between(z - reach, z + reach).into_iter().filter(|o| *o != id);
+    let grooved = near.filter_map(|o| m.wall(o).filter(|w| !w.reveals.is_empty() && shown(o)).map(|w| (o, w)));
+    let heights = grooved.flat_map(|(o, w)| w.reveals.iter().filter(|r| !r.vertical).map(move |r| (o, m.base_z(w) + r.height)));
+    heights.filter(|(_, h)| (h - z).abs() <= reach).min_by(|(_, a), (_, b)| (a - z).abs().total_cmp(&(b - z).abs()))
 }
 
 /// The reveals not cut, each in a sentence: a wall made thinner, lower or shorter than its reveal needs, and a wall whose

@@ -24,6 +24,8 @@ pub(crate) struct RevealAim {
     left: Option<(usize, Id, String)>,
     /// The wall under the pointer and why it can't take it, if it can't.
     why: Option<(Id, String)>,
+    /// The wall whose groove it lines up with, where that is what set its height.
+    level: Option<Id>,
     /// Where the pointer is on the face, and the height (or the distance along the wall) shown there.
     at: P3,
     label: String,
@@ -112,14 +114,23 @@ impl BimApp {
         self.reveal.aim = hit.and_then(|(h, _, reach)| {
             let w = base.wall(h.id)?;
             let exterior = Axis::of(w).project(P2(h.at[0], h.at[1])).1 >= walls::centre(base, w);
-            self.reveal_aim_on(base, h.id, h.at, exterior, reach)
+            let look = self.orbit.look(base);
+            self.reveal_aim_on(base, h.id, h.at, exterior, reach, &|w| look.shows(w))
         });
     }
 
-    /// The tool in a section or an elevation: the face the ray from `a` through `b` meets first, a snap's pixels `reach` mm.
-    pub(crate) fn reveal_hover_ray(&mut self, base: &Model, ray: Option<(P3, P3)>, reach: f64, shown: &dyn Fn(Id) -> bool) {
-        let hit = ray.and_then(|(a, b)| sweeps::wall_on_ray(base, a, b, shown));
-        self.reveal.aim = hit.and_then(|(id, at, exterior)| self.reveal_aim_on(base, id, at, exterior, reach));
+    /// The tool in a section or an elevation: the face the ray from `a` through `b` meets first of the walls
+    /// `under` the cursor, a snap's pixels `reach` mm, in a view that draws the walls `shown`.
+    pub(crate) fn reveal_hover_ray(
+        &mut self,
+        base: &Model,
+        ray: Option<(P3, P3)>,
+        reach: f64,
+        under: &dyn Fn(Id) -> bool,
+        shown: &dyn Fn(Id) -> bool,
+    ) {
+        let hit = ray.and_then(|(a, b)| sweeps::wall_on_ray(base, a, b, under));
+        self.reveal.aim = hit.and_then(|(id, at, exterior)| self.reveal_aim_on(base, id, at, exterior, reach, shown));
     }
 
     /// Modify in a section or an elevation, the pointer on wall `hovered`: the reveal the ray from `a` through `b` meets on it,
@@ -133,8 +144,9 @@ impl BimApp {
         self.reveal.light(hovered, true)
     }
 
-    /// What a click at `at` on wall `id`'s exterior or interior face would cut, where a snap's pixels are `reach` mm.
-    fn reveal_aim_on(&self, base: &Model, id: Id, at: P3, exterior: bool, reach: f64) -> Option<RevealAim> {
+    /// What a click at `at` on wall `id`'s exterior or interior face would cut, where a snap's pixels are `reach` mm and the
+    /// view draws the walls `shown`.
+    fn reveal_aim_on(&self, base: &Model, id: Id, at: P3, exterior: bool, reach: f64, shown: &dyn Fn(Id) -> bool) -> Option<RevealAim> {
         let w = base.wall(id)?;
         if w.slant != 0.0 || bimcraft_core::curtain::pattern(base, w).is_some() {
             return None;
@@ -153,23 +165,24 @@ impl BimApp {
             along: if vertical { along } else { 0.0 },
             ..WallReveal::named(&profile, &type_name)
         };
-        // The cursor's height, or that of another wall's groove within a snap of it.
+        // The cursor's height: on this very groove, where a click would cut one beside it by a hair, the groove's own; near
+        // another wall's that this one can take, that one's.
         let cursor = || {
-            let level = reveals::level_with(base, id, at[2], reach).map(|z| z - base_z);
-            level.filter(|h| reveals::refusal(base, id, &groove(*h)).is_none()).unwrap_or_else(|| round(at[2] - base_z))
-        };
-        let height = match (self.reveal.height, self.reveal.lock.map(|z| z - base_z)) {
-            _ if vertical => 0.0,
-            (Some(typed), _) => typed,
-            // The run goes on at the last one's height, till this wall has that groove: then the next is the cursor's, but on
-            // the groove itself, where a second click would cut one beside it by a hair.
-            (None, Some(last)) if !w.reveals.iter().any(|o| o.same_place(&groove(last))) => last,
-            (None, Some(_)) => {
-                let near = reach * f64::from(crate::canvas::PICK) / crate::canvas::SNAP;
-                let on = reveals::which(base, id, at, near).and_then(|i| w.reveals.get(i)).filter(|o| !o.vertical);
-                on.map_or_else(cursor, |o| o.height)
+            let near = reach * f64::from(crate::canvas::PICK) / crate::canvas::SNAP;
+            let on = reveals::which(base, id, at, near).and_then(|i| w.reveals.get(i)).filter(|o| o.same_place(&groove(o.height)));
+            if let Some(o) = on {
+                return (o.height, None);
             }
-            (None, None) => cursor(),
+            let level = reveals::level_with(base, id, at[2], reach, shown).map(|(o, z)| (z - base_z, Some(o)));
+            level.filter(|(h, _)| reveals::refusal(base, id, &groove(*h)).is_none()).unwrap_or_else(|| (round(at[2] - base_z), None))
+        };
+        // The run goes on at the last one's height, till this wall has a groove there.
+        let there = |z: &f64| w.reveals.iter().any(|o| !o.vertical && o.face == groove(*z).face && (o.height - z).abs() <= TOL);
+        let last = self.reveal.lock.map(|z| z - base_z).filter(|z| !there(z));
+        let (height, level) = match self.reveal.height.or(last) {
+            _ if vertical => (0.0, None),
+            Some(held) => (held, None),
+            None => cursor(),
         };
         let reveal = groove(height);
         // With this wall one of several selected, every one of them that can take it. This one stays, so that a click on it says
@@ -201,7 +214,7 @@ impl BimApp {
         let cut = reveals::reach_of(base, &profile, &type_name).filter(|_| why.is_none());
         let strip = cut.map_or_else(Vec::new, |r| on.iter().flat_map(|o| reveals::strip(base, *o, &reveal, r)).collect());
         let label = base.with_unit(if vertical { along } else { height });
-        Some(RevealAim { params, strip, z: (!vertical).then_some(base_z + height), left, why: why.map(|why| (id, why)), at, label })
+        Some(RevealAim { params, strip, z: (!vertical).then_some(base_z + height), left, why: why.map(|why| (id, why)), level, at, label })
     }
 
     /// The strip a click would cut, or the one under the pointer and the one selected, over the picture.
@@ -214,7 +227,11 @@ impl BimApp {
             // Where a click can't cut, the height still says which one was held or typed.
             if at.is_finite() {
                 let ink = if aim.strip.is_empty() { pal.muted } else { pal.text };
-                let text = p.layout_no_wrap(aim.label.clone(), egui::FontId::proportional(12.0), ink);
+                let label = match aim.level {
+                    Some(wall) => tf("{} · level with Wall {}", &[&aim.label, &wall.to_string()]),
+                    None => aim.label.clone(),
+                };
+                let text = p.layout_no_wrap(label, egui::FontId::proportional(12.0), ink);
                 let place = egui::Rect::from_min_size(at + egui::vec2(18.0, 14.0), text.size()).expand2(egui::vec2(5.0, 3.0));
                 p.rect_filled(place, 4.0, pal.panel);
                 p.galley(place.min + egui::vec2(5.0, 3.0), text, ink);
@@ -481,6 +498,12 @@ impl BimApp {
     #[cfg(test)]
     pub(crate) fn reveal_strip(&self) -> usize {
         self.reveal.aim.as_ref().map_or(0, |a| a.strip.len())
+    }
+
+    /// The wall whose groove the next one lines up with.
+    #[cfg(test)]
+    pub(crate) fn reveal_level(&self) -> Option<Id> {
+        self.reveal.aim.as_ref()?.level
     }
 
     #[cfg(test)]

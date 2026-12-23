@@ -498,10 +498,100 @@ fn a_height_near_another_walls_groove_is_level_with_it_and_its_own_wall_and_vert
     run(&mut s, "wall_reveal", groove(1000.0));
     run(&mut s, "wall_reveal", groove(1100.0));
     run(&mut s, "wall_reveal", json!({"walls": [walls[1]], "profile": "Joint", "type": "Small", "vertical": true, "along": 400}));
-    let near = |id: Id, z: f64| level_with(&s.model, id, z, 60.0);
+    let near = |id: Id, z: f64| {
+        level_with(&s.model, id, z, 60.0, &|_| true).map(|(w, z)| {
+            assert_eq!(w, walls[1]);
+            z
+        })
+    };
     assert_eq!(near(walls[0], base + 1080.0), Some(base + 1100.0), "the nearer of two, by its height in the model");
     assert_eq!(near(walls[0], base + 1030.0), Some(base + 1000.0));
     assert_eq!(near(walls[0], base + 1200.0), None, "past the reach");
     assert_eq!(near(walls[0], base), None, "a vertical one has no height");
     assert_eq!(near(walls[1], base + 1000.0), None, "not its own");
+    assert_eq!(level_with(&s.model, walls[0], base + 1080.0, 60.0, &|w| w != walls[1]), None, "nor one on a wall not shown");
+}
+
+#[test]
+fn a_kept_cut_is_the_one_made_again_after_every_kind_of_edit() {
+    let mut s = Session::default();
+    profiles(&mut s);
+    run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 5000]], "height": 3000}));
+    run(&mut s, "wall", json!({"points": [[0, 9000], [6000, 9000]], "arc": 120, "height": 3000}));
+    let mut walls: Vec<Id> =
+        s.model.elements.iter().filter(|(_, e)| matches!(e, crate::model::Element::Wall(_))).map(|(id, _)| *id).collect();
+    walls.sort_unstable();
+    // The model's solids by what's kept, and by a copy that keeps nothing.
+    let same = |s: &Session, after: &str| {
+        let mut bare = Model::clone(&s.model);
+        bare.derived = Default::default();
+        let (kept, made) = (crate::view3d::solids(&s.model), crate::view3d::solids(&bare));
+        assert!(kept == made, "after {after}");
+        assert!(crate::view3d::solids(&s.model) == made, "asked again after {after}");
+    };
+    run(&mut s, "wall_reveal", json!({"walls": walls, "profile": "Joint", "type": "Small", "height": 1000}));
+    same(&s, "the first cut");
+    run(&mut s, "wall_reveal", json!({"walls": [walls[0]], "profile": "Joint", "type": "Small", "height": 2000}));
+    same(&s, "a second groove");
+    run(&mut s, "door", json!({"wall": walls[0], "offset": 3000}));
+    same(&s, "a door");
+    run(&mut s, "wall_reveal_set", json!({"wall": walls[0], "reveal": 0, "height": 1300}));
+    same(&s, "a groove moved");
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Joint", "category": "profile", "types": {"Small": {}, "Deep": {}, "Through": {}},
+        "profile": [{"start": [0, 0], "end": [30, 0]}, {"start": [30, 0], "end": [0, 60]}, {"start": [0, 60], "end": [0, 0]}]}),
+    );
+    same(&s, "its profile redrawn");
+    run(&mut s, "move", json!({"ids": [walls[2]], "by": [500, 300]}));
+    same(&s, "a wall moved");
+    run(&mut s, "wall_reveal_remove", json!({"wall": walls[0], "reveal": 1}));
+    same(&s, "a groove taken off");
+    run(&mut s, "undo", json!({}));
+    same(&s, "undo");
+}
+
+#[test]
+fn a_wall_is_cut_once_for_its_model_and_copies_and_again_when_what_it_is_cut_from_changes() {
+    let kept = crate::derived::Derived::default();
+    let tri = |z: f64| [[0.0, 0.0, z], [1.0, 0.0, z], [0.0, 1.0, z]];
+    let cuts = std::cell::Cell::new(0);
+    let ask = |d: &crate::derived::Derived, straight: bool, z: f64| {
+        let cut = |_: &[Vec<[P3; 3]>]| {
+            cuts.set(cuts.get() + 1);
+            Some(Vec::new())
+        };
+        d.grooved(1, straight, &[], vec![vec![tri(z)]], cut);
+        cuts.get()
+    };
+    assert_eq!((ask(&kept, true, 1.0), ask(&kept, true, 1.0), ask(&kept.clone(), true, 1.0)), (1, 1, 1));
+    assert_eq!((ask(&kept, true, 2.0), ask(&kept, false, 2.0), ask(&kept, false, 2.0)), (2, 3, 3));
+}
+
+/// How long the grooves of a plain house's walls take the first time and after (not a check):
+/// `cargo test -p bimcraft-core groove_timing -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn groove_timing() {
+    let mut s = Session::default();
+    profiles(&mut s);
+    run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000], [0, 0]], "height": 3000}));
+    let walls: Vec<Id> = s.model.elements.iter().filter(|(_, e)| matches!(e, crate::model::Element::Wall(_))).map(|(id, _)| *id).collect();
+    let time = |m: &Model| {
+        let at = std::time::Instant::now();
+        let _ = crate::view3d::solids(m);
+        at.elapsed()
+    };
+    println!("no grooves: {:?}", time(&s.model));
+    for k in 1..7 {
+        run(&mut s, "wall_reveal", json!({"walls": walls, "profile": "Joint", "type": "Small", "height": 400 * k}));
+    }
+    s.model = {
+        let mut m = Model::clone(&s.model);
+        m.derived = Default::default();
+        m
+    }
+    .into();
+    println!("6 grooves on 4 walls, first: {:?}, then: {:?}, {:?}", time(&s.model), time(&s.model), time(&s.model));
 }
