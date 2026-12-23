@@ -895,7 +895,7 @@ fn mullion_profiles(m: &Model) -> Vec<String> {
     m.families.iter().filter(|(_, f)| f.is_profile()).flat_map(|(name, f)| f.types.keys().map(move |t| profile_label(name, t))).collect()
 }
 
-fn icon(category: &str) -> Icon {
+pub(crate) fn icon(category: &str) -> Icon {
     match category {
         "wall" => Icon::Wall,
         "door" => Icon::Door,

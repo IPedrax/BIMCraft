@@ -1662,6 +1662,20 @@ impl BimApp {
                         // A family the project has otherwise asks first: Family Already Exists.
                         self.ask_file(ui.ctx(), dialog, false, |app, path| app.load_family_file(&path));
                     }
+                    let tip = msg!("Starter Library: a family of BIMCraft's, or of a library file of yours, brought in to place");
+                    if big_button(ui, Icon::StarterLibrary, "Starter Library", false, tip).clicked() {
+                        let category = self
+                            .component
+                            .as_ref()
+                            .and_then(|(f, _)| self.session.model.families.get(f))
+                            .and_then(|f| serde_json::to_value(f.category).ok())
+                            .and_then(|c| c.as_str().map(str::to_string));
+                        self.open_starter_library(
+                            ui.ctx(),
+                            category.as_deref().or(Some("furniture")),
+                            crate::starter_library::Back::Component,
+                        );
+                    }
                 }
                 if unloaded {
                     let tip = msg!(

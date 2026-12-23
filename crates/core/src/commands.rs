@@ -3463,9 +3463,9 @@ pub static ALL: &[Command] = &[
         "starters",
         ui_msg!("Starter Library"),
         &[],
-        "{category?, names?: [name, …], from?, existing?: skip|rename} the starter library: what a new project starts with (families, \
+        "{category?, names?: [name | {category, name}, …], path?, existing?: skip|rename} the starter library: what a new project starts with (families, \
          materials, and the types of walls, floors, roofs, railings, curtain walls, fascias and the rest) and the starter title \
-         blocks, for a project that lacks them: an older one, a purged one, one from IFC. `from` reads another project (.bimc) or \
+         blocks, for a project that lacks them: an older one, a purged one, one from IFC. `path` reads another project (.bimc) or \
          template (.bimt) as the library in its place: one of your own families, types and materials; its elements stay there. With \
          neither `category` nor `names` it lists them and changes nothing: `library`, by category, each `{name, what: \
          family|type|material, have: no|same|partly|differs|other, types?: {type: have}}` (`partly`: the family, less some of its \
@@ -8294,9 +8294,51 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
     if !(0.0..MAX_COORD).contains(&wall) {
         return Err(bad(c, format!("`wall_thickness` must be mm above zero and up to {MAX_COORD}, got {wall}")));
     }
+    let mut scratch = family_alone(&s.model, &name, &ty, wall)?;
+    // What the picture is of, without what the preview doesn't take: `render` draws this model,
+    // from where the mode asks.
+    let mut q = p.clone();
+    if let Some(o) = q.as_object_mut() {
+        for key in ["family", "mode", "type", "wall_thickness", "ceiling", "eye_elevation"] {
+            o.remove(key);
+        }
+        match mode.as_str() {
+            "plan" => {
+                for key in ["view", "azimuth", "elevation"] {
+                    o.remove(key);
+                }
+                if family.is_paper() {
+                    o.insert("view".into(), json!("PREVIEW"));
+                }
+            }
+            // Front-on: as seen from the north (+y), level with the model.
+            "elevation" => {
+                o.insert("view".into(), json!("{3D}"));
+                o.insert("azimuth".into(), json!(90.0));
+                o.insert("elevation".into(), json!(0.0));
+            }
+            _ => {
+                o.insert("view".into(), json!("{3D}"));
+            }
+        }
+    }
+    let mut reply = render_view(&mut scratch, &q)?;
+    reply["view"] = json!(name);
+    reply["kind"] = json!(format!("family {mode} preview"));
+    reply["family"] = json!(name);
+    reply["type"] = json!(ty);
+    reply["mode"] = json!(mode);
+    Ok(reply)
+}
+
+/// Family `name` of `base` on its own, its type `ty` placed in a model that holds nothing else: in a wall `wall` mm thick, on a
+/// floor of its footprint, or on the sheet `PREVIEW`, as its category stands.
+pub(crate) fn family_alone(base: &Model, name: &str, ty: &str, wall: f64) -> Result<Session, String> {
+    let c = "render";
+    let family = base.families.get(name).ok_or_else(|| bad(c, format!("there's no family `{name}`; `inspect` lists them")))?;
     // What its type comes to, so the host is sized to the opening it makes.
     let values = family
-        .values_in(&ty, &BTreeMap::new(), crate::family::DEFAULT_WALL)
+        .values_in(ty, &BTreeMap::new(), crate::family::DEFAULT_WALL)
         .map_err(|e| bad(c, format!("family `{name}` type `{ty}`: {e}")))?;
     let number = |what: &str| match values.get(what) {
         Some(crate::family::Val::Number(x)) => Some(*x),
@@ -8306,7 +8348,7 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
     let mut scratch = Session::new();
     {
         let m = scratch.model_mut();
-        m.preview_library(&s.model);
+        m.preview_library(base);
         // The preview stands the family at its own size: an annotation's paper scaling is a view's, not a preview's.
         let mut shown = family.clone();
         if shown.is_paper() {
@@ -8314,11 +8356,11 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
         }
         // A title block is shown on its paper as an annotation symbol is, until sheets take it (stage 2 of the title block
         // families plan).
-        if shown.paper(&ty).is_some() {
+        if shown.paper(ty).is_some() {
             shown.category = crate::family::Category::Annotation;
             (shown.drawing_area, shown.folding_marks) = (None, true);
         }
-        m.families.insert(name.clone(), shown);
+        m.families.insert(name.to_string(), shown);
         m.adopt_materials();
     }
     let made = |r: R, what: &str| r.map_err(|e| bad(c, format!("{what}: {e}")));
@@ -8341,7 +8383,7 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
         )?;
         let kind = if family.category == crate::family::Category::Door { "door" } else { "window" };
         made(scratch.execute(kind, &json!({"at": [0.0, 0.0], "family": name, "type": ty})), "the opening")?;
-    } else if let Some(P2(w, h)) = family.paper(&ty) {
+    } else if let Some(P2(w, h)) = family.paper(ty) {
         // A title block on a sheet of its own paper, its 0,0 the paper's corner.
         made(
             scratch.execute(
@@ -8383,40 +8425,7 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
         made(scratch.execute("floor", &json!({"boundary": [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]})), "a floor under it")?;
         made(scratch.execute("component", &json!({"family": name, "type": ty, "at": [0.0, 0.0]})), "the component")?;
     }
-    // What the picture is of, without what the preview doesn't take: `render` draws this model,
-    // from where the mode asks.
-    let mut q = p.clone();
-    if let Some(o) = q.as_object_mut() {
-        for key in ["family", "mode", "type", "wall_thickness", "ceiling", "eye_elevation"] {
-            o.remove(key);
-        }
-        match mode.as_str() {
-            "plan" => {
-                for key in ["view", "azimuth", "elevation"] {
-                    o.remove(key);
-                }
-                if family.is_paper() {
-                    o.insert("view".into(), json!("PREVIEW"));
-                }
-            }
-            // Front-on: as seen from the north (+y), level with the model.
-            "elevation" => {
-                o.insert("view".into(), json!("{3D}"));
-                o.insert("azimuth".into(), json!(90.0));
-                o.insert("elevation".into(), json!(0.0));
-            }
-            _ => {
-                o.insert("view".into(), json!("{3D}"));
-            }
-        }
-    }
-    let mut reply = render_view(&mut scratch, &q)?;
-    reply["view"] = json!(name);
-    reply["kind"] = json!(format!("family {mode} preview"));
-    reply["family"] = json!(name);
-    reply["type"] = json!(ty);
-    reply["mode"] = json!(mode);
-    Ok(reply)
+    Ok(scratch)
 }
 
 fn render_view(s: &mut Session, p: &Value) -> R {
@@ -26206,21 +26215,32 @@ fn starters(s: &mut Session, p: &Value) -> R {
     use crate::library::Kind;
     use crate::starters::{self, Have, Item, Library};
     let c = "starters";
-    only(c, p, &["category", "names", "from", "existing"])?;
+    only(c, p, &["category", "names", "path", "existing"])?;
     let existing = match string(c, p, "existing")?.as_deref() {
         None | Some("skip") => Existing::Skip,
         Some("rename") => Existing::Rename,
         Some(e) => return Err(bad(c, format!("`existing` is skip (the default: keep the project's) or rename (` 2`, ` 3`…), not `{e}`"))),
     };
     let category = name_param(c, p, "category")?;
-    let names: Option<Vec<String>> = match p.get("names") {
+    // Each name, with the category it is of when it says so.
+    let names: Option<Vec<(Option<String>, String)>> = match p.get("names") {
         v if absent(v) => None,
-        Some(v) => Some(serde_json::from_value(v.clone()).map_err(|_| bad(c, "`names` is a list of the library's names"))?),
-        None => None,
+        Some(Value::Array(rows)) => {
+            let of = |v: &Value| match v {
+                Value::String(n) => Some((None, n.clone())),
+                Value::Object(o) if o.len() == 2 => {
+                    Some((Some(o.get("category")?.as_str()?.to_string()), o.get("name")?.as_str()?.to_string()))
+                }
+                _ => None,
+            };
+            let named: Option<Vec<_>> = rows.iter().map(of).collect();
+            Some(named.ok_or_else(|| bad(c, "`names` is a list of the library's names, each `name` or `{category, name}`"))?)
+        }
+        _ => return Err(bad(c, "`names` is a list of the library's names, each `name` or `{category, name}`")),
     };
     // What a read of the library's file left out.
     let mut unread: Vec<Value> = Vec::new();
-    let library = match string(c, p, "from")? {
+    let library = match string(c, p, "path")? {
         None => starters::own(s.model.language),
         Some(path) => {
             let mut sources = crate::central::folder::files::ImportSources::default();
@@ -26267,10 +26287,12 @@ fn starters(s: &mut Session, p: &Value) -> R {
         all.dedup();
         return Err(bad(c, format!("the library has nothing of category `{k}`; it has {}", all.join(", "))));
     }
-    if let Some(missing) = names.iter().flatten().find(|n| !items.iter().filter(in_category).any(|i| i.name == **n)) {
+    let is = |i: &Item, (k, n): &(Option<String>, String)| i.name == *n && k.as_ref().is_none_or(|k| i.category == *k);
+    if let Some((_, missing)) = names.iter().flatten().find(|n| !items.iter().filter(in_category).any(|i| is(i, n))) {
         return Err(bad(c, format!("the library has no `{missing}`; `starters` with no parameters lists what it has")));
     }
-    let wanted: Vec<&Item> = items.iter().filter(in_category).filter(|i| names.as_ref().is_none_or(|n| n.contains(&i.name))).collect();
+    let wanted: Vec<&Item> =
+        items.iter().filter(in_category).filter(|i| names.as_ref().is_none_or(|l| l.iter().any(|n| is(i, n)))).collect();
     let row = |k: &Kind, n: &str| json!({"kind": k.label(), "name": n});
     // With nothing to bring in, the project is left alone: no undo step.
     let stays = |h: Have| h == Have::Same || existing == Existing::Skip && matches!(h, Have::Differs | Have::Other);

@@ -19,7 +19,7 @@ fn names(v: &Value) -> Vec<&str> {
 
 /// Entry `name` of `category` as the command lists it, from the library at `from` where given.
 fn listed(s: &mut Session, from: Option<&std::path::Path>, category: &str, name: &str) -> Value {
-    let r = run(s, "starters", from.map_or(json!({}), |p| json!({"from": p})));
+    let r = run(s, "starters", from.map_or(json!({}), |p| json!({"path": p})));
     r["library"][category].as_array().unwrap().iter().find(|i| i["name"] == name).unwrap().clone()
 }
 
@@ -32,6 +32,7 @@ fn emptied(language: Language) -> Session {
     m.materials = std::collections::BTreeMap::new().into();
     m.images.clear();
     m.fill_patterns.clear();
+    m.region_types.clear();
     m.sync_library();
     s.reset(m, None);
     s
@@ -143,7 +144,7 @@ fn what_the_project_has_stays_as_it_is_and_twice_changes_nothing() {
 #[test]
 fn a_family_whose_spare_types_were_purged_gets_them_back() {
     let mut s = Session::new();
-    run(&mut s, "wall", json!({"start": [0, 0], "end": [5000, 0]}));
+    run(&mut s, "wall", json!({"points": [[0, 0], [5000, 0]]}));
     let wall = s.model.elements.keys().last().copied().unwrap();
     run(&mut s, "window", json!({"wall": wall, "offset": 2000, "type": "Casement Window: 600 x 900"}));
     run(&mut s, "purge", json!({}));
@@ -198,9 +199,9 @@ fn library_file(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
 fn a_project_file_is_a_library_and_its_types_bring_their_profile_and_material() {
     let (folder, path) = library_file("whole");
     let mut s = Session::new();
-    let r = run(&mut s, "starters", json!({"from": path}));
+    let r = run(&mut s, "starters", json!({"path": path}));
     assert_eq!(r["library"]["fascia"], json!([{"name": "House Fascia", "what": "type", "have": "no"}]));
-    let r = run(&mut s, "starters", json!({"from": path, "category": "fascia"}));
+    let r = run(&mut s, "starters", json!({"path": path, "category": "fascia"}));
     assert_eq!(names(&r["added"]), ["House Fascia"]);
     let mut with = names(&r["with"]);
     with.sort();
@@ -208,7 +209,7 @@ fn a_project_file_is_a_library_and_its_types_bring_their_profile_and_material() 
     assert_eq!(s.model.materials["Painted Cedar"].color, [240, 240, 235]);
     // Renamed here, it is still known: by its GUID.
     run(&mut s, "rename", json!({"family": "House Board", "rename": "Eave Board"}));
-    let r = run(&mut s, "starters", json!({"from": path, "names": ["House Board"]}));
+    let r = run(&mut s, "starters", json!({"path": path, "names": ["House Board"]}));
     assert_eq!((names(&r["added"]).len(), s.model.families.contains_key("House Board")), (0, false));
     std::fs::remove_dir_all(folder).unwrap();
 }
@@ -217,9 +218,9 @@ fn a_project_file_is_a_library_and_its_types_bring_their_profile_and_material() 
 fn a_type_follows_what_the_project_calls_its_profile() {
     let (folder, path) = library_file("renamed");
     let mut s = Session::new();
-    run(&mut s, "starters", json!({"from": path, "names": ["House Board"]}));
+    run(&mut s, "starters", json!({"path": path, "names": ["House Board"]}));
     run(&mut s, "rename", json!({"family": "House Board", "rename": "Eave : Board"}));
-    run(&mut s, "starters", json!({"from": path, "names": ["House Fascia"]}));
+    run(&mut s, "starters", json!({"path": path, "names": ["House Fascia"]}));
     let t = &s.model.types.fascia["House Fascia"];
     assert_eq!((t.profile.as_str(), t.profile_type.as_str()), ("Eave : Board", "6 in"));
     std::fs::remove_dir_all(folder).unwrap();
@@ -231,11 +232,11 @@ fn another_family_of_the_profiles_name_is_refused_in_words_and_nothing_comes_in(
     let mut s = Session::new();
     run(&mut s, "family", json!({"name": "House Board", "category": "generic", "types": {"T": {}}, "forms": []}));
     let before = s.model.to_json().unwrap();
-    let e = s.execute("starters", &json!({"from": path, "category": "fascia"})).unwrap_err();
+    let e = s.execute("starters", &json!({"path": path, "category": "fascia"})).unwrap_err();
     assert!(e.contains("House Board") && e.contains("6 in") && e.contains("rename"), "{e}");
     assert_eq!(s.model.to_json().unwrap(), before);
     // Beside it, on the other hand.
-    let r = run(&mut s, "starters", json!({"from": path, "category": "fascia", "existing": "rename"}));
+    let r = run(&mut s, "starters", json!({"path": path, "category": "fascia", "existing": "rename"}));
     assert_eq!(r["renamed"], json!([{"kind": "family", "from": "House Board", "to": "House Board 2"}]));
     assert_eq!(s.model.types.fascia["House Fascia"].profile, "House Board 2");
     std::fs::remove_dir_all(folder).unwrap();
@@ -245,9 +246,9 @@ fn another_family_of_the_profiles_name_is_refused_in_words_and_nothing_comes_in(
 fn a_profile_less_its_type_gets_it_with_the_type_that_needs_it() {
     let (folder, path) = library_file("row");
     let mut s = Session::new();
-    run(&mut s, "starters", json!({"from": path, "names": ["House Board"]}));
-    run(&mut s, "family", json!({"name": "House Board", "types": {"8 in": {}}}));
-    let r = run(&mut s, "starters", json!({"from": path, "category": "fascia"}));
+    run(&mut s, "starters", json!({"path": path, "names": ["House Board"]}));
+    run(&mut s, "family", json!({"name": "House Board", "types": {"8 in": {}, "6 in": null}}));
+    let r = run(&mut s, "starters", json!({"path": path, "category": "fascia"}));
     assert_eq!(names(&r["with"]).contains(&"House Board: 6 in"), true, "{r}");
     assert_eq!(s.model.families["House Board"].types.keys().collect::<Vec<_>>(), ["6 in", "8 in"]);
     std::fs::remove_dir_all(folder).unwrap();
@@ -260,12 +261,13 @@ fn a_type_brings_its_values_of_project_parameters_and_the_projects_own_types_kee
     run(&mut other, "open", json!({"path": path}));
     run(&mut other, "parameter", json!({"name": "Fire Rating", "kind": "text", "scope": "type", "categories": ["wall"]}));
     for name in ["Generic - 200mm", "House Wall"] {
-        let p = json!({"category": "wall", "name": name, "thickness": 200, "params": {"Fire Rating": "60 min"}});
+        let p = json!({"category": "wall", "name": name, "thickness": 200});
         run(&mut other, "type", p);
+        run(&mut other, "type_parameter", json!({"category": "wall", "type": name, "values": {"Fire Rating": "60 min"}}));
     }
     run(&mut other, "save", json!({"path": path}));
     let mut s = Session::new();
-    run(&mut s, "starters", json!({"from": path, "names": ["House Wall"]}));
+    run(&mut s, "starters", json!({"path": path, "names": ["House Wall"]}));
     let q = &s.model.parameters["Fire Rating"];
     let guid = |n: &str| s.model.library.guid(&Kind::Type("wall".into()), n).unwrap();
     assert_eq!(q.type_values.get(&guid("House Wall")), Some(&json!("60 min")));
@@ -282,11 +284,11 @@ fn the_open_file_and_a_template_are_libraries_and_a_newer_file_is_refused() {
     let template = folder.join("office.bimt");
     run(&mut s, "save", json!({"path": template}));
     let mut t = Session::new();
-    run(&mut t, "starters", json!({"from": template, "category": "fascia"}));
+    run(&mut t, "starters", json!({"path": template, "category": "fascia"}));
     assert!(t.model.types.fascia.contains_key("House Fascia"));
     let newer = folder.join("newer.json");
     std::fs::write(&newer, r#"{"format": 9999, "name": "x"}"#).unwrap();
-    let e = t.execute("starters", &json!({"from": newer})).unwrap_err();
+    let e = t.execute("starters", &json!({"path": newer})).unwrap_err();
     assert!(e.contains("newer"), "{e}");
     std::fs::remove_dir_all(folder).unwrap();
 }
@@ -300,11 +302,60 @@ fn what_it_hasnt_is_said() {
         (json!({"category": "wall", "names": ["Table"]}), "Table"),
         (json!({"names": "Table"}), "names"),
         (json!({"names": ["Table"], "existing": "replace"}), "rename"),
-        (json!({"from": "/nowhere/house.ifc"}), ".bimc"),
+        (json!({"path": "/nowhere/house.ifc"}), ".bimc"),
         (json!({"kind": "x"}), "kind"),
-        (json!({"from": "/nowhere/library.bimc"}), "nowhere"),
+        (json!({"path": "/nowhere/library.bimc"}), "nowhere"),
     ] {
         let e = s.execute("starters", &p).unwrap_err();
         assert!(e.contains(says), "{p}: {e}");
     }
+}
+
+#[test]
+fn an_entry_is_pictured_by_what_it_looks_like() {
+    let (folder, path) = library_file("picture");
+    let mut other = Session::new();
+    run(&mut other, "open", json!({"path": path}));
+    let library = starters::Library { model: other.model.clone(), own: false };
+    let items = starters::list(&library, &Model::new("P"));
+    let of = |category: &str, name: &str| items.iter().find(|i| i.category == category && i.name == name).unwrap();
+    // A profile is its shape in ink: a board 19 by 140, up the middle of the square with a margin round it.
+    let board = starters::picture(&library, of("profile", "House Board"), 48).unwrap();
+    assert_eq!((board.side, board.rgba.len(), board.ink), (48, 48 * 48 * 4, true));
+    let inked = |x: usize, y: usize| board.rgba[(y * 48 + x) * 4 + 3] > 127;
+    assert!((5..43).all(|y| inked(24, y)) && !inked(24, 2) && !inked(24, 45) && !inked(15, 24) && !inked(33, 24));
+    // A type made with a profile shows it; a wall type has nothing of its own to show, nor has a material (it is its colour).
+    let fascia = starters::picture(&library, of("fascia", "House Fascia"), 48).unwrap();
+    assert!(fascia.ink && fascia.rgba == board.rgba);
+    let wall = items.iter().find(|i| i.category == "wall").unwrap();
+    assert!(starters::picture(&library, wall, 48).is_none());
+    assert!(starters::picture(&library, of("material", "Painted Cedar"), 48).is_none());
+    std::fs::remove_dir_all(folder).unwrap();
+    // A window stands in a wall, and a title block is on its paper: neither is blank.
+    let own = starters::own(Language::English);
+    let items = starters::list(&own, &Model::new("P"));
+    for category in ["window", "title_block"] {
+        let i = items.iter().find(|i| i.category == category).unwrap();
+        let p = starters::picture(&own, i, 48).unwrap_or_else(|| panic!("{}", i.name));
+        assert!(!p.ink && p.rgba.chunks_exact(4).any(|c| c[..3] != p.rgba[..3]), "{}", i.name);
+    }
+}
+
+#[test]
+fn names_say_their_category_when_two_share_one() {
+    let mut lib = Session::new();
+    run(&mut lib, "material", json!({"name": "Slate"}));
+    run(&mut lib, "type", json!({"category": "wall", "name": "Slate", "thickness": 100}));
+    let path = std::env::temp_dir().join(format!("bimcraft-starters-names-{}.bimc", std::process::id()));
+    run(&mut lib, "save", json!({"path": path}));
+    let mut s = Session::new();
+    let r = run(&mut s, "starters", json!({"path": path, "names": [{"category": "material", "name": "Slate"}]}));
+    assert_eq!(r["added"], json!([{"kind": "material", "name": "Slate"}]));
+    assert!(!s.model.types.wall.contains_key("Slate"));
+    run(&mut s, "starters", json!({"path": path, "names": ["Slate"]}));
+    assert!(s.model.types.wall.contains_key("Slate"));
+    for wrong in [json!("Slate"), json!([1]), json!([{"name": "Slate"}])] {
+        assert!(s.execute("starters", &json!({"path": path, "names": wrong})).unwrap_err().contains("each `name` or"));
+    }
+    let _ = std::fs::remove_file(path);
 }
