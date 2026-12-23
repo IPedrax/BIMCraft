@@ -432,7 +432,7 @@ fn a_file_brought_in_says_first_what_it_does() {
     h.get_by_label("Will add 1, change 1, leave 0 as they are; 1 can't be read");
     h.get_by_label("(2 rows not in the file will go)");
     press(&mut h, "Show…");
-    h.get_by_label_contains("Row 4:");
+    h.get_by_label("Row 4, Storage: SF per Person needs a number, not \"lots\"");
     assert_eq!(keys(&h).len(), 3, "nothing yet");
     press_near(&mut h, "Import", "Cancel");
     assert_eq!(keys(&h), ["Assembly", "Business", "Mercantile", "School"]);

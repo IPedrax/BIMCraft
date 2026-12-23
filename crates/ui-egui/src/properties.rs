@@ -1681,10 +1681,10 @@ fn type_values(m: &Model, category: &str, guid: Option<Guid>, show_units: bool) 
         .collect()
 }
 
-/// A field in Schedule Properties' lists: one a key table gives has the pick it comes by after it, weak, and the pick "key".
+/// A field in Schedule Properties' lists: one a key table gives says so after it, weak ("from Use"), and the pick says "key".
 fn field_label(ui: &mut Ui, m: &Model, cat: &str, on: bool, name: &str) -> egui::Response {
     let picks = m.parameters.get(name).is_some_and(|p| p.table.is_some());
-    let from = if picks { Some(t("key").to_string()) } else { core_key_tables::look(m, cat, name).map(|l| l.pick.to_string()) };
+    let from = if picks { Some(t("key").to_string()) } else { core_key_tables::look(m, cat, name).map(|l| tf("from {}", &[l.pick])) };
     let Some(from) = from else { return ui.selectable_label(on, t(name)) };
     let r = ui.add(Button::selectable(on, (name, RichText::new(format!("· {from}")).color(pal().muted))));
     r.widget_info(|| WidgetInfo::selected(Role::Button, true, on, name));

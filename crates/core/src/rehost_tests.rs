@@ -234,13 +234,12 @@ fn pick_new_host_preserves_moved_origins_on_mirrored_and_rotated_targets() {
                     "parameters": [{"name": "Width", "value": 900}, {"name": "Height", "value": 2100}],
                     "forms": [{"profile": [[-450,-30],[-400,-30],[-400,60],[-450,60]], "from": 0, "to": 2100}]}),
                 );
-                // Kept over the wall's base; given over the level, 400 lower, but for a door that would be under the base.
+                // Kept over the wall's base; given over the level, 400 lower.
                 let sill = if category == "door" { 0 } else { 700 };
-                let given = if category == "door" { 0 } else { sill + 400 };
                 let id = run(
                     &mut s,
                     category,
-                    json!({"wall": a, "offset": 2000, "sill": given,
+                    json!({"wall": a, "offset": 2000, "sill": sill + 400,
                     "family": "Origin opening", "type": "A", "mark": "ORIGIN", "flip_hand": hand, "flip_facing": facing}),
                 )["id"]
                     .as_u64()

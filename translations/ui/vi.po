@@ -57,8 +57,8 @@ msgstr ""
 #: crates/ui-egui/src/filter.rs:64
 #: crates/ui-egui/src/key_tables.rs:725
 #: crates/ui-egui/src/key_tables.rs:727
-#: crates/ui-egui/src/key_tables.rs:1225
-#: crates/ui-egui/src/key_tables.rs:1262
+#: crates/ui-egui/src/key_tables.rs:1251
+#: crates/ui-egui/src/key_tables.rs:1288
 #: crates/ui-egui/src/properties.rs:6235
 #: crates/ui-egui/src/properties.rs:8431
 #: crates/ui-rune/src/discipline/subset.rs:22
@@ -103,7 +103,7 @@ msgstr ""
 msgid "+ Rail"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:985
+#: crates/ui-egui/src/key_tables.rs:1011
 msgid ", {} deleted"
 msgstr ""
 
@@ -258,7 +258,7 @@ msgstr ""
 msgid "; and {} more"
 msgstr "; và {} mục khác"
 
-#: crates/ui-egui/src/key_tables.rs:973
+#: crates/ui-egui/src/key_tables.rs:999
 msgid "; {} can't be read"
 msgstr ""
 
@@ -327,7 +327,7 @@ msgstr ""
 msgid "<none>"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:1223
+#: crates/ui-egui/src/key_tables.rs:1249
 #: crates/ui-egui/src/properties.rs:5299
 #: crates/ui-egui/src/properties.rs:5318
 msgid "<varies>"
@@ -1391,8 +1391,8 @@ msgstr "Thêm loại dây"
 msgid "Add a binding"
 msgstr ""
 
-#: crates/ui-egui/src/cells.rs:666
-#: crates/ui-egui/src/cells.rs:667
+#: crates/ui-egui/src/cells.rs:668
+#: crates/ui-egui/src/cells.rs:669
 msgid "Add a column"
 msgstr ""
 
@@ -1474,7 +1474,7 @@ msgstr "Thêm vào mục yêu thích"
 msgid "Add to Favorites: the family to your Favorites"
 msgstr ""
 
-#: crates/core/src/commands.rs:4184
+#: crates/core/src/commands.rs:4188
 msgid "Add to Group"
 msgstr ""
 
@@ -1501,7 +1501,7 @@ msgstr "Thêm vào vùng chọn"
 msgid "Add {}"
 msgstr ""
 
-#: crates/core/src/commands.rs:3917
+#: crates/core/src/commands.rs:3921
 msgid "Add/Delete Vertex"
 msgstr ""
 
@@ -1683,7 +1683,7 @@ msgstr "Kim thu sét (AT): một kim thu, tại chỗ bạn nhấp trên mái; S
 msgid "Air Terminals"
 msgstr "Kim thu sét"
 
-#: crates/core/src/commands.rs:3611
+#: crates/core/src/commands.rs:3615
 #: crates/core/src/shortcuts.rs:25
 #: crates/ui-egui/src/editor/document.rs:1109
 #: crates/ui-egui/src/editor/sketch.rs:2175
@@ -2511,7 +2511,7 @@ msgstr ""
 msgid "Area Measured At"
 msgstr ""
 
-#: crates/core/src/commands.rs:4354
+#: crates/core/src/commands.rs:4358
 msgid "Area and Volume Computations"
 msgstr ""
 
@@ -2871,7 +2871,7 @@ msgstr "Đường trục"
 msgid "Axis Line: the line the profile turns about, drawn by two clicks or picked"
 msgstr "Đường trục: đường mà biên dạng quay quanh, vẽ bằng hai lần nhấp hoặc chọn"
 
-#: crates/core/src/commands.rs:4960
+#: crates/core/src/commands.rs:4964
 #: crates/ui-egui/src/camera.rs:26
 #: crates/ui-egui/src/view_house.rs:1021
 #: crates/ui-rune/src/ui/topbar.rs:107
@@ -3033,7 +3033,7 @@ msgstr "Trở về kiểu"
 msgid "Back to {}"
 msgstr "Quay lại {}"
 
-#: crates/core/src/commands.rs:4992
+#: crates/core/src/commands.rs:4996
 #: crates/ui-egui/src/background.rs:202
 #: crates/ui-egui/src/background.rs:231
 #: crates/ui-egui/src/materials.rs:333
@@ -3600,11 +3600,11 @@ msgstr ""
 msgid "Building Code Check"
 msgstr ""
 
-#: crates/core/src/commands.rs:4513
+#: crates/core/src/commands.rs:4517
 msgid "Building Code Rules"
 msgstr ""
 
-#: crates/core/src/commands.rs:4456
+#: crates/core/src/commands.rs:4460
 #: crates/core/src/shortcuts.rs:82
 #: crates/ui-egui/src/codes.rs:1719
 #: crates/ui-egui/src/lib.rs:7565
@@ -3621,7 +3621,7 @@ msgid "Building Codes…"
 msgstr ""
 
 #: crates/core/src/codes.rs:531
-#: crates/core/src/commands.rs:5397
+#: crates/core/src/commands.rs:5401
 msgid "Building Demand"
 msgstr ""
 
@@ -3899,7 +3899,7 @@ msgstr ""
 msgid "Came in: {}"
 msgstr "Đã nhập vào: {}"
 
-#: crates/core/src/commands.rs:5011
+#: crates/core/src/commands.rs:5015
 #: crates/ui-egui/src/camera.rs:43
 #: crates/ui-egui/src/lib.rs:7257
 #: crates/ui-egui/src/properties.rs:481
@@ -4084,7 +4084,7 @@ msgstr ""
 msgid "Cancel Export"
 msgstr ""
 
-#: crates/core/src/commands.rs:4205
+#: crates/core/src/commands.rs:4209
 msgid "Cancel Group"
 msgstr ""
 
@@ -4421,7 +4421,7 @@ msgstr ""
 msgid "Chair"
 msgstr "Ghế"
 
-#: crates/core/src/commands.rs:3824
+#: crates/core/src/commands.rs:3828
 #: crates/ui-egui/src/context.rs:138
 msgid "Change Base Level"
 msgstr ""
@@ -4430,7 +4430,7 @@ msgstr ""
 msgid "Change Folder…"
 msgstr ""
 
-#: crates/ui-egui/src/cells.rs:649
+#: crates/ui-egui/src/cells.rs:651
 msgid "Change Kind…"
 msgstr ""
 
@@ -4512,11 +4512,11 @@ msgstr ""
 msgid "Check All Parameters"
 msgstr ""
 
-#: crates/core/src/commands.rs:5308
+#: crates/core/src/commands.rs:5312
 msgid "Check Bathroom Volumes"
 msgstr ""
 
-#: crates/core/src/commands.rs:4535
+#: crates/core/src/commands.rs:4539
 msgid "Check Building Codes"
 msgstr ""
 
@@ -4524,7 +4524,7 @@ msgstr ""
 msgid "Check Classification"
 msgstr ""
 
-#: crates/core/src/commands.rs:5536
+#: crates/core/src/commands.rs:5540
 msgid "Check Measured Carrier Fill"
 msgstr ""
 
@@ -4540,15 +4540,15 @@ msgstr "Bỏ chọn tất cả"
 msgid "Check Override Formatting in the Options Bar to make a part bold, italic or underlined."
 msgstr "Đánh dấu Ghi đè định dạng trên thanh tùy chọn để làm một phần chữ đậm, nghiêng hoặc gạch chân."
 
-#: crates/core/src/commands.rs:5288
+#: crates/core/src/commands.rs:5292
 msgid "Check Residual-Current Protection"
 msgstr ""
 
-#: crates/core/src/commands.rs:4579
+#: crates/core/src/commands.rs:4583
 msgid "Check Stairs"
 msgstr ""
 
-#: crates/core/src/commands.rs:5332
+#: crates/core/src/commands.rs:5336
 msgid "Check Surge Protection"
 msgstr ""
 
@@ -4645,7 +4645,7 @@ msgstr ""
 msgid "Checking for updates…"
 msgstr "Đang kiểm tra cập nhật…"
 
-#: crates/core/src/commands.rs:7508
+#: crates/core/src/commands.rs:7512
 #: crates/core/src/import.rs:5836
 msgid "Checking the model"
 msgstr ""
@@ -4720,7 +4720,7 @@ msgstr ""
 msgid "Choose the points file."
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:1118
+#: crates/ui-egui/src/key_tables.rs:1144
 msgid "Choose what picks from this table: rooms, doors and so on"
 msgstr ""
 
@@ -4754,7 +4754,7 @@ msgstr ""
 msgid "Circle: click its centre, then a point on it (or only its centre, with Radius)"
 msgstr "Đường tròn: nhấp tâm, rồi một điểm trên đường tròn (hoặc chỉ tâm, với Bán kính)"
 
-#: crates/core/src/commands.rs:5157
+#: crates/core/src/commands.rs:5161
 msgid "Circuit"
 msgstr ""
 
@@ -4783,7 +4783,7 @@ msgstr "Đa giác ngoại tiếp"
 msgid "Circumscribed Polygon: click its centre, then the middle of a side; Sides on the Options Bar"
 msgstr "Đa giác ngoại tiếp: nhấp tâm, rồi điểm giữa một cạnh; số cạnh trên thanh tùy chọn"
 
-#: crates/core/src/commands.rs:5593
+#: crates/core/src/commands.rs:5597
 #: crates/ui-egui/src/coordination.rs:174
 msgid "Clash Detection"
 msgstr "Kiểm tra xung đột"
@@ -5602,7 +5602,7 @@ msgstr "Nhấp điểm thứ hai của mặt phẳng làm việc."
 msgid "Click the work plane's third point."
 msgstr "Nhấp điểm thứ ba của mặt phẳng làm việc."
 
-#: crates/ui-egui/src/key_tables.rs:1171
+#: crates/ui-egui/src/key_tables.rs:1197
 msgid "Click to add a row"
 msgstr ""
 
@@ -6038,7 +6038,7 @@ msgstr "Đóng mọi khung nhìn trừ khung nhìn này"
 msgid "Close the table and draw a member from its start to its end in the plan"
 msgstr ""
 
-#: crates/ui-egui/src/cells.rs:515
+#: crates/ui-egui/src/cells.rs:517
 msgid "Close this window and select them"
 msgstr ""
 
@@ -6304,7 +6304,7 @@ msgstr "Thu gọn"
 msgid "Comparative"
 msgstr ""
 
-#: crates/core/src/commands.rs:4048
+#: crates/core/src/commands.rs:4052
 msgid "Compare Cross-Check"
 msgstr ""
 
@@ -6386,7 +6386,7 @@ msgid "Conduit (CN): click its start and its end; a chain of clicks makes a cond
 msgstr "Ống luồn dây (CN): nhấp điểm đầu và điểm cuối; một chuỗi lần nhấp tạo một ống luồn cho mỗi bước"
 
 #: crates/core/src/codes.rs:587
-#: crates/core/src/commands.rs:5192
+#: crates/core/src/commands.rs:5196
 msgid "Conduit Fill"
 msgstr ""
 
@@ -6613,7 +6613,7 @@ msgstr "Chuyển đổi đường"
 msgid "Convert Lines: make the selected folding lines split lines, so the top keeps folding along them"
 msgstr "Chuyển đổi đường: biến các đường gấp đã chọn thành đường chia, để mặt trên tiếp tục gấp dọc theo chúng"
 
-#: crates/core/src/commands.rs:3927
+#: crates/core/src/commands.rs:3931
 #: crates/ui-egui/src/draw.rs:1174
 msgid "Convert Spline"
 msgstr "Chuyển đổi spline"
@@ -6622,7 +6622,7 @@ msgstr "Chuyển đổi spline"
 msgid "Convert Spline: a spline through points becomes the same curve by its control points, or one by its control points a spline through points"
 msgstr "Chuyển đổi spline: spline qua các điểm trở thành cùng đường cong đó theo các điểm điều khiển, hoặc spline theo điểm điều khiển thành spline qua các điểm"
 
-#: crates/core/src/commands.rs:4546
+#: crates/core/src/commands.rs:4550
 msgid "Convert Stair to Sketch"
 msgstr ""
 
@@ -6730,7 +6730,7 @@ msgstr ""
 msgid "Copper"
 msgstr "Đồng"
 
-#: crates/core/src/commands.rs:3769
+#: crates/core/src/commands.rs:3773
 #: crates/ui-egui/src/clouds.rs:403
 #: crates/ui-egui/src/clouds.rs:415
 #: crates/ui-egui/src/codes/tree.rs:460
@@ -6792,7 +6792,7 @@ msgstr "Sao chép ID"
 msgid "Copy IFC GlobalIds"
 msgstr "Sao chép IFC GlobalId"
 
-#: crates/core/src/commands.rs:5564
+#: crates/core/src/commands.rs:5568
 msgid "Copy ODT Document Set"
 msgstr ""
 
@@ -6812,7 +6812,7 @@ msgstr "Sao chép ID, GUID và IFC GlobalId của nó"
 msgid "Copy the table to paste it into a spreadsheet"
 msgstr ""
 
-#: crates/core/src/commands.rs:3778
+#: crates/core/src/commands.rs:3782
 #: crates/ui-egui/src/clipboard.rs:136
 #: crates/ui-egui/src/context.rs:136
 msgid "Copy to Clipboard"
@@ -7124,7 +7124,7 @@ msgstr ""
 msgid "Create Form: a solid or a void of the lines selected: one closed profile extruded, two or more lofted"
 msgstr ""
 
-#: crates/core/src/commands.rs:4090
+#: crates/core/src/commands.rs:4094
 #: crates/core/src/shortcuts.rs:112
 #: crates/ui-egui/src/context.rs:119
 #: crates/ui-egui/src/groups.rs:132
@@ -7462,7 +7462,7 @@ msgstr ""
 msgid "Custom ({} × {} mm)"
 msgstr ""
 
-#: crates/core/src/commands.rs:4398
+#: crates/core/src/commands.rs:4402
 msgid "Custom Technical Standard"
 msgstr "Tiêu chuẩn kỹ thuật tùy chỉnh"
 
@@ -7633,7 +7633,7 @@ msgstr ""
 msgid "Cut is earth dug out, fill is earth brought in; net is fill less cut, so a minus means earth to take away."
 msgstr ""
 
-#: crates/core/src/commands.rs:3788
+#: crates/core/src/commands.rs:3792
 #: crates/ui-egui/src/clipboard.rs:130
 #: crates/ui-egui/src/context.rs:135
 msgid "Cut to Clipboard"
@@ -7875,7 +7875,7 @@ msgstr ""
 msgid "Degrees, 6:12 or 50%. Press Enter, then Apply. Blank/0 uses the default."
 msgstr ""
 
-#: crates/core/src/commands.rs:3943
+#: crates/core/src/commands.rs:3947
 #: crates/core/src/shortcuts.rs:118
 #: crates/ui-egui/src/adaptive_editor.rs:813
 #: crates/ui-egui/src/browser.rs:230
@@ -7949,7 +7949,7 @@ msgstr ""
 msgid "Delete Checked"
 msgstr ""
 
-#: crates/ui-egui/src/cells.rs:652
+#: crates/ui-egui/src/cells.rs:654
 msgid "Delete Column"
 msgstr ""
 
@@ -8000,7 +8000,7 @@ msgstr "Xóa thiết lập sẵn"
 msgid "Delete Rooms"
 msgstr ""
 
-#: crates/ui-egui/src/cells.rs:746
+#: crates/ui-egui/src/cells.rs:748
 #: crates/ui-egui/src/key_tables.rs:687
 msgid "Delete Row"
 msgstr ""
@@ -8021,7 +8021,7 @@ msgstr "Xóa bộ phương án"
 msgid "Delete Set: the set goes, and every element in its options"
 msgstr "Xóa bộ phương án: bộ phương án bị xóa, cùng mọi cấu kiện trong các phương án của nó"
 
-#: crates/ui-egui/src/key_tables.rs:1100
+#: crates/ui-egui/src/key_tables.rs:1126
 msgid "Delete Table"
 msgstr ""
 
@@ -8029,7 +8029,7 @@ msgstr ""
 msgid "Delete Them Too"
 msgstr ""
 
-#: crates/core/src/commands.rs:4255
+#: crates/core/src/commands.rs:4259
 #: crates/ui-egui/src/browser.rs:229
 #: crates/ui-egui/src/editor/types_dialog.rs:254
 #: crates/ui-rune/src/family/dialogs/types.rs:246
@@ -8143,7 +8143,7 @@ msgstr ""
 msgid "Demand Factors"
 msgstr ""
 
-#: crates/core/src/commands.rs:5354
+#: crates/core/src/commands.rs:5358
 msgid "Demand and Service Category"
 msgstr ""
 
@@ -8192,7 +8192,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:23386
+#: crates/core/src/commands.rs:23403
 msgid "Dependent"
 msgstr "Phụ thuộc"
 
@@ -8268,7 +8268,7 @@ msgstr ""
 msgid "Design Option"
 msgstr "Phương án thiết kế"
 
-#: crates/core/src/commands.rs:5130
+#: crates/core/src/commands.rs:5134
 #: crates/core/src/shortcuts.rs:66
 #: crates/ui-egui/src/lib.rs:7672
 #: crates/ui-egui/src/phasing.rs:459
@@ -8298,7 +8298,7 @@ msgstr "Tách đỉnh/chân"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:23179
+#: crates/core/src/commands.rs:23196
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -8345,7 +8345,7 @@ msgstr "Mức chi tiết: các khối và ký hiệu mà mỗi khung nhìn của
 msgid "Detail Levels"
 msgstr "Mức chi tiết"
 
-#: crates/core/src/commands.rs:4220
+#: crates/core/src/commands.rs:4224
 #: crates/core/src/shortcuts.rs:110
 #: crates/ui-egui/src/draw.rs:718
 msgid "Detail Line"
@@ -8525,7 +8525,7 @@ msgstr "Chữ kích thước"
 msgid "Dimension Types"
 msgstr ""
 
-#: crates/core/src/commands.rs:3623
+#: crates/core/src/commands.rs:3627
 msgid "Dimension Value"
 msgstr ""
 
@@ -9175,7 +9175,7 @@ msgstr "Nhân bản tiêu chuẩn"
 msgid "Duplicate with Detailing"
 msgstr "Nhân bản kèm chi tiết"
 
-#: crates/ui-egui/src/key_tables.rs:1092
+#: crates/ui-egui/src/key_tables.rs:1118
 #: crates/ui-egui/src/lineweights.rs:161
 #: crates/ui-egui/src/objectstyles.rs:119
 #: crates/ui-egui/src/standards.rs:926
@@ -9472,7 +9472,7 @@ msgstr ""
 msgid "Edit Framing Type"
 msgstr ""
 
-#: crates/core/src/commands.rs:4170
+#: crates/core/src/commands.rs:4174
 #: crates/ui-egui/src/context.rs:121
 #: crates/ui-egui/src/groups.rs:330
 #: crates/ui-egui/src/groups.rs:403
@@ -9609,7 +9609,7 @@ msgstr "Sửa khối quét chuyển tiếp"
 msgid "Edit Swept Blend: sketch its path and its profiles again"
 msgstr "Sửa khối quét chuyển tiếp: phác thảo lại đường dẫn và các biên dạng của nó"
 
-#: crates/ui-egui/src/key_tables.rs:1308
+#: crates/ui-egui/src/key_tables.rs:1334
 msgid "Edit Table…"
 msgstr ""
 
@@ -9803,7 +9803,7 @@ msgstr "Cài đặt điện: các điện áp, hệ thống phân phối và lo�
 msgid "Element {}"
 msgstr ""
 
-#: crates/core/src/commands.rs:5518
+#: crates/core/src/commands.rs:5522
 msgid "Elements"
 msgstr "Cấu kiện"
 
@@ -10208,7 +10208,7 @@ msgstr ""
 msgid "Excel workbook"
 msgstr ""
 
-#: crates/core/src/commands.rs:4154
+#: crates/core/src/commands.rs:4158
 #: crates/ui-egui/src/context.rs:122
 #: crates/ui-egui/src/framing_members.rs:140
 #: crates/ui-egui/src/groups.rs:419
@@ -10268,7 +10268,7 @@ msgstr "Mở rộng dải băng"
 msgid "Experimental: its files have not yet been proven in the programs that read them."
 msgstr ""
 
-#: crates/core/src/commands.rs:3935
+#: crates/core/src/commands.rs:3939
 #: crates/core/src/shortcuts.rs:117
 #: crates/ui-egui/src/lib.rs:7900
 msgid "Explode Polyline"
@@ -10298,19 +10298,19 @@ msgstr ""
 msgid "Export BCF"
 msgstr "Xuất BCF"
 
-#: crates/core/src/commands.rs:4489
+#: crates/core/src/commands.rs:4493
 msgid "Export Building Code"
 msgstr ""
 
-#: crates/core/src/commands.rs:5586
+#: crates/core/src/commands.rs:5590
 msgid "Export Clash Report"
 msgstr "Xuất báo cáo xung đột"
 
-#: crates/core/src/commands.rs:4039
+#: crates/core/src/commands.rs:4043
 msgid "Export Cross-Check"
 msgstr ""
 
-#: crates/core/src/commands.rs:4058
+#: crates/core/src/commands.rs:4062
 msgid "Export Fill Patterns"
 msgstr ""
 
@@ -10326,7 +10326,7 @@ msgstr ""
 msgid "Export LandXML"
 msgstr ""
 
-#: crates/core/src/commands.rs:5542
+#: crates/core/src/commands.rs:5546
 msgid "Export ODS Catalogue"
 msgstr ""
 
@@ -10338,7 +10338,7 @@ msgstr ""
 msgid "Export Plant Database"
 msgstr ""
 
-#: crates/core/src/commands.rs:4420
+#: crates/core/src/commands.rs:4424
 msgid "Export Standard"
 msgstr "Xuất tiêu chuẩn"
 
@@ -10784,7 +10784,7 @@ msgstr ""
 msgid "Fill"
 msgstr "Tô đặc / mẫu"
 
-#: crates/core/src/commands.rs:5557
+#: crates/core/src/commands.rs:5561
 msgid "Fill ODT Template"
 msgstr ""
 
@@ -10792,7 +10792,7 @@ msgstr ""
 msgid "Fill Pattern Lines"
 msgstr ""
 
-#: crates/core/src/commands.rs:3977
+#: crates/core/src/commands.rs:3981
 #: crates/ui-egui/src/asset_manager.rs:20
 #: crates/ui-egui/src/fillpatterns.rs:706
 msgid "Fill Patterns"
@@ -10837,7 +10837,7 @@ msgstr ""
 msgid "Fill what the section box cuts"
 msgstr ""
 
-#: crates/core/src/commands.rs:4078
+#: crates/core/src/commands.rs:4082
 #: crates/core/src/shortcuts.rs:111
 #: crates/ui-egui/src/editor/document.rs:928
 #: crates/ui-egui/src/editor/document.rs:975
@@ -10851,7 +10851,7 @@ msgstr "Vùng tô"
 msgid "Filled Region (FR): sketch an area filled with a pattern, in this view"
 msgstr "Vùng tô (FR): phác thảo một vùng tô bằng mẫu, trong khung nhìn này"
 
-#: crates/core/src/commands.rs:4066
+#: crates/core/src/commands.rs:4070
 msgid "Filled Region Types"
 msgstr ""
 
@@ -10867,7 +10867,7 @@ msgstr ""
 msgid "Filled region"
 msgstr "Vùng tô"
 
-#: crates/core/src/commands.rs:3909
+#: crates/core/src/commands.rs:3913
 msgid "Fillet Arc"
 msgstr "Cung bo góc"
 
@@ -10879,7 +10879,7 @@ msgstr "Cung bo góc: chọn hai đường, rồi nhấp để định kích th�
 msgid "Fills"
 msgstr ""
 
-#: crates/core/src/commands.rs:5508
+#: crates/core/src/commands.rs:5512
 #: crates/ui-egui/src/assistant.rs:590
 #: crates/ui-egui/src/editor/document.rs:2937
 #: crates/ui-egui/src/editor/selection.rs:200
@@ -11097,7 +11097,7 @@ msgstr "Mặt hoàn thiện: phía ngoài"
 msgid "Finish Face: Interior"
 msgstr "Mặt hoàn thiện: phía trong"
 
-#: crates/core/src/commands.rs:4197
+#: crates/core/src/commands.rs:4201
 msgid "Finish Group"
 msgstr ""
 
@@ -11751,7 +11751,7 @@ msgstr ""
 msgid "Framed, but no layer is marked Framed: tick Framed on a Structure layer, or set Framing to None"
 msgstr ""
 
-#: crates/core/src/commands.rs:4588
+#: crates/core/src/commands.rs:4592
 #: crates/core/src/graphics.rs:168
 #: crates/core/src/graphics.rs:172
 #: crates/core/src/graphics.rs:177
@@ -11769,7 +11769,7 @@ msgstr ""
 msgid "Framing Lines"
 msgstr ""
 
-#: crates/core/src/commands.rs:4696
+#: crates/core/src/commands.rs:4700
 msgid "Framing Member"
 msgstr ""
 
@@ -11781,8 +11781,8 @@ msgstr ""
 msgid "Framing Member: {}"
 msgstr ""
 
-#: crates/core/src/commands.rs:4641
-#: crates/core/src/commands.rs:4662
+#: crates/core/src/commands.rs:4645
+#: crates/core/src/commands.rs:4666
 #: crates/ui-egui/src/framing_ui.rs:564
 #: crates/ui-rune/src/discipline/framing_members.rs:217
 msgid "Framing Members"
@@ -11804,7 +11804,7 @@ msgstr ""
 msgid "Framing Rule"
 msgstr ""
 
-#: crates/core/src/commands.rs:4622
+#: crates/core/src/commands.rs:4626
 #: crates/ui-egui/src/browser.rs:1703
 #: crates/ui-egui/src/framing_ui.rs:563
 #: crates/ui-egui/src/structure.rs:165
@@ -12167,7 +12167,7 @@ msgstr ""
 msgid "Gradient"
 msgstr ""
 
-#: crates/core/src/commands.rs:4978
+#: crates/core/src/commands.rs:4982
 #: crates/core/src/shortcuts.rs:76
 #: crates/core/src/shortcuts.rs:120
 #: crates/ui-egui/src/display.rs:67
@@ -12392,7 +12392,7 @@ msgstr ""
 msgid "Group:"
 msgstr "Nhóm:"
 
-#: crates/core/src/commands.rs:4145
+#: crates/core/src/commands.rs:4149
 msgid "Groups"
 msgstr ""
 
@@ -12467,7 +12467,7 @@ msgstr ""
 msgid "Halftone"
 msgstr "Nửa tông"
 
-#: crates/core/src/commands.rs:4302
+#: crates/core/src/commands.rs:4306
 #: crates/ui-egui/src/halftone.rs:27
 msgid "Halftone/Underlay"
 msgstr ""
@@ -12750,7 +12750,7 @@ msgstr ""
 msgid "Hide annotation"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:1187
+#: crates/ui-egui/src/key_tables.rs:1213
 msgid "Hide refused"
 msgstr ""
 
@@ -13121,7 +13121,7 @@ msgstr "ID"
 msgid "ID {}"
 msgstr ""
 
-#: crates/core/src/commands.rs:5491
+#: crates/core/src/commands.rs:5495
 #: crates/ui-egui/src/editor/selection.rs:277
 #: crates/ui-egui/src/editor/selection.rs:367
 #: crates/ui-egui/src/inquiry.rs:168
@@ -13258,7 +13258,7 @@ msgstr ""
 msgid "Import Assets"
 msgstr ""
 
-#: crates/core/src/commands.rs:4500
+#: crates/core/src/commands.rs:4504
 msgid "Import Building Code"
 msgstr ""
 
@@ -13276,7 +13276,7 @@ msgstr "Nhập CAD: đưa một bản vẽ DWG hoặc DXF vào dự án, vẽ b�
 msgid "Import CSV…"
 msgstr "Nhập CSV…"
 
-#: crates/core/src/commands.rs:4026
+#: crates/core/src/commands.rs:4030
 msgid "Import Fill Patterns"
 msgstr ""
 
@@ -13306,7 +13306,7 @@ msgstr ""
 msgid "Import Mesh"
 msgstr ""
 
-#: crates/core/src/commands.rs:5549
+#: crates/core/src/commands.rs:5553
 msgid "Import ODS Catalogue"
 msgstr ""
 
@@ -13331,7 +13331,7 @@ msgstr ""
 msgid "Import Plant Database"
 msgstr ""
 
-#: crates/core/src/commands.rs:4428
+#: crates/core/src/commands.rs:4432
 msgid "Import Standard"
 msgstr "Nhập tiêu chuẩn"
 
@@ -13605,11 +13605,11 @@ msgstr ""
 msgid "Insert Row"
 msgstr ""
 
-#: crates/ui-egui/src/cells.rs:746
+#: crates/ui-egui/src/cells.rs:748
 msgid "Insert Row Above"
 msgstr ""
 
-#: crates/ui-egui/src/cells.rs:746
+#: crates/ui-egui/src/cells.rs:748
 msgid "Insert Row Below"
 msgstr ""
 
@@ -13627,7 +13627,7 @@ msgstr ""
 msgid "Inside the rules"
 msgstr ""
 
-#: crates/core/src/commands.rs:4719
+#: crates/core/src/commands.rs:4723
 msgid "Inspect"
 msgstr ""
 
@@ -14064,7 +14064,7 @@ msgstr ""
 msgid "Join a session"
 msgstr "Tham gia một phiên"
 
-#: crates/core/src/commands.rs:3899
+#: crates/core/src/commands.rs:3903
 #: crates/core/src/shortcuts.rs:116
 #: crates/ui-egui/src/lib.rs:7896
 msgid "Join into Polyline"
@@ -14192,7 +14192,7 @@ msgstr ""
 #: crates/ui-egui/src/framing_ui.rs:914
 #: crates/ui-egui/src/framing_ui.rs:999
 #: crates/ui-egui/src/key_tables.rs:591
-#: crates/ui-egui/src/key_tables.rs:1132
+#: crates/ui-egui/src/key_tables.rs:1158
 #: crates/ui-rune/src/discipline/framing_members.rs:233
 #: crates/ui-rune/src/props/table.rs:116
 msgid "Key"
@@ -14816,7 +14816,7 @@ msgstr "Tầng:"
 msgid "Levels"
 msgstr ""
 
-#: crates/core/src/commands.rs:5469
+#: crates/core/src/commands.rs:5473
 #: crates/ui-egui/src/plants.rs:558
 #: crates/ui-rune/src/discipline/codecheck.rs:439
 msgid "Library"
@@ -14890,7 +14890,7 @@ msgstr ""
 msgid "Line Pattern Creator"
 msgstr "Trình tạo mẫu nét"
 
-#: crates/core/src/commands.rs:3952
+#: crates/core/src/commands.rs:3956
 #: crates/ui-egui/src/asset_manager.rs:21
 msgid "Line Patterns"
 msgstr ""
@@ -14915,7 +14915,7 @@ msgstr "Kiểu nét"
 msgid "Line Style:"
 msgstr "Kiểu nét:"
 
-#: crates/core/src/commands.rs:3965
+#: crates/core/src/commands.rs:3969
 #: crates/ui-egui/src/asset_manager.rs:22
 #: crates/ui-egui/src/linestyles.rs:329
 msgid "Line Styles"
@@ -14936,7 +14936,7 @@ msgstr "Gạch ngang"
 msgid "Line Weight"
 msgstr "Độ dày nét"
 
-#: crates/core/src/commands.rs:4286
+#: crates/core/src/commands.rs:4290
 #: crates/ui-egui/src/lineweights.rs:130
 msgid "Line Weights"
 msgstr "Độ dày nét"
@@ -15030,7 +15030,7 @@ msgstr "Các đường của {}"
 msgid "Lines overlap ({}): one lies along another, or a line is drawn twice."
 msgstr "Các đường chồng nhau ({}): một đường nằm dọc theo đường khác, hoặc một đường bị vẽ hai lần."
 
-#: crates/core/src/commands.rs:4014
+#: crates/core/src/commands.rs:4018
 #: crates/core/src/shortcuts.rs:114
 #: crates/ui-egui/src/lib.rs:7835
 msgid "Linework"
@@ -15586,7 +15586,7 @@ msgstr "Chuyển họ thành thích ứng"
 msgid "Make Family Adaptive: its points are placed where each instance is clicked, as Revit's Generic Model Adaptive"
 msgstr "Chuyển họ thành thích ứng: các điểm của họ được đặt tại nơi nhấp cho mỗi đối tượng, như Generic Model Adaptive của Revit"
 
-#: crates/core/src/commands.rs:3994
+#: crates/core/src/commands.rs:3998
 msgid "Make Fill Pattern"
 msgstr ""
 
@@ -15599,7 +15599,7 @@ msgstr ""
 msgid "Make Host"
 msgstr "Đặt làm chủ phiên"
 
-#: crates/core/src/commands.rs:4007
+#: crates/core/src/commands.rs:4011
 msgid "Make Line Pattern"
 msgstr ""
 
@@ -15831,7 +15831,7 @@ msgstr "Sàn khối (MF): một sàn tại mỗi tầng mà các khối đã ch�
 msgid "Massing"
 msgstr "Khối tích"
 
-#: crates/core/src/commands.rs:3587
+#: crates/core/src/commands.rs:3591
 #: crates/core/src/shortcuts.rs:126
 msgid "Match Properties"
 msgstr "Sao chép thuộc tính"
@@ -15993,7 +15993,7 @@ msgstr ""
 msgid "Mean slope"
 msgstr ""
 
-#: crates/core/src/commands.rs:5146
+#: crates/core/src/commands.rs:5150
 #: crates/ui-egui/src/editor/document.rs:1211
 #: crates/ui-egui/src/editor/document.rs:1215
 #: crates/ui-egui/src/editor/document.rs:1219
@@ -16235,7 +16235,7 @@ msgstr ""
 msgid "Minutes"
 msgstr ""
 
-#: crates/core/src/commands.rs:3836
+#: crates/core/src/commands.rs:3840
 #: crates/ui-egui/src/editor/modify.rs:1563
 #: crates/ui-rune/src/family/tools/edit.rs:517
 msgid "Mirror"
@@ -16445,7 +16445,7 @@ msgstr "Sửa đổi (MD): chọn cấu kiện"
 msgid "Modify Column"
 msgstr ""
 
-#: crates/core/src/commands.rs:3751
+#: crates/core/src/commands.rs:3755
 msgid "Modify Fascia"
 msgstr ""
 
@@ -16457,7 +16457,7 @@ msgstr "Sửa đổi đường"
 msgid "Modify Ramp"
 msgstr ""
 
-#: crates/core/src/commands.rs:3685
+#: crates/core/src/commands.rs:3689
 #: crates/ui-egui/src/orbit/sweep_edit.rs:479
 msgid "Modify Returns"
 msgstr ""
@@ -16739,7 +16739,7 @@ msgstr ""
 msgid "Mounting Height"
 msgstr "Chiều cao lắp đặt"
 
-#: crates/core/src/commands.rs:3638
+#: crates/core/src/commands.rs:3642
 #: crates/ui-egui/src/clouds.rs:398
 #: crates/ui-egui/src/clouds.rs:418
 #: crates/ui-egui/src/editor/document.rs:1145
@@ -16770,11 +16770,11 @@ msgstr ""
 msgid "Move Down"
 msgstr "Chuyển xuống"
 
-#: crates/ui-egui/src/cells.rs:650
+#: crates/ui-egui/src/cells.rs:652
 msgid "Move Left"
 msgstr ""
 
-#: crates/ui-egui/src/cells.rs:651
+#: crates/ui-egui/src/cells.rs:653
 msgid "Move Right"
 msgstr ""
 
@@ -17020,7 +17020,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/types_dialog.rs:632
 #: crates/ui-egui/src/editor/work_plane.rs:212
 #: crates/ui-egui/src/electrical.rs:420
-#: crates/ui-egui/src/key_tables.rs:992
+#: crates/ui-egui/src/key_tables.rs:1018
 #: crates/ui-egui/src/lib.rs:8704
 #: crates/ui-egui/src/phasing.rs:491
 #: crates/ui-egui/src/phasing.rs:677
@@ -17342,7 +17342,7 @@ msgstr "Kiểu mới"
 msgid "New {}"
 msgstr "{} mới"
 
-#: crates/ui-egui/src/key_tables.rs:1089
+#: crates/ui-egui/src/key_tables.rs:1115
 #: crates/ui-egui/src/texttypes.rs:296
 msgid "New…"
 msgstr ""
@@ -18007,7 +18007,7 @@ msgstr ""
 msgid "Nothing on the clipboard is drawn in this view: paste it in a view that shows it, or Aligned to Same Place."
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:1123
+#: crates/ui-egui/src/key_tables.rs:1149
 msgid "Nothing picks from it yet"
 msgstr ""
 
@@ -18241,7 +18241,7 @@ msgstr ""
 msgid "Object Snaps"
 msgstr "Bắt điểm đối tượng"
 
-#: crates/core/src/commands.rs:4313
+#: crates/core/src/commands.rs:4317
 #: crates/ui-egui/src/editor/document.rs:1039
 #: crates/ui-egui/src/objectstyles.rs:65
 msgid "Object Styles"
@@ -18322,7 +18322,7 @@ msgstr ""
 msgid "Off: no agent can reach this window"
 msgstr "Tắt: không tác nhân nào truy cập được cửa sổ này"
 
-#: crates/core/src/commands.rs:3871
+#: crates/core/src/commands.rs:3875
 #: crates/core/src/schedule.rs:956
 #: crates/core/src/shortcuts.rs:26
 #: crates/ui-egui/src/curtain.rs:390
@@ -18587,7 +18587,7 @@ msgstr "Mở"
 msgid "Open Arrow"
 msgstr "Mũi tên hở"
 
-#: crates/core/src/commands.rs:5578
+#: crates/core/src/commands.rs:5582
 msgid "Open BCF Viewpoint"
 msgstr "Mở góc nhìn BCF"
 
@@ -18829,7 +18829,7 @@ msgstr ""
 msgid "Organization Name"
 msgstr ""
 
-#: crates/core/src/commands.rs:4932
+#: crates/core/src/commands.rs:4936
 #: crates/ui-egui/src/view_house.rs:1037
 msgid "Orient to View"
 msgstr ""
@@ -19347,7 +19347,7 @@ msgstr ""
 msgid "Passphrase:"
 msgstr ""
 
-#: crates/core/src/commands.rs:3796
+#: crates/core/src/commands.rs:3800
 #: crates/ui-egui/src/clipboard.rs:56
 #: crates/ui-egui/src/clipboard.rs:115
 #: crates/ui-egui/src/context.rs:137
@@ -19553,7 +19553,7 @@ msgstr ""
 msgid "Persistent ID: {}"
 msgstr ""
 
-#: crates/core/src/commands.rs:4947
+#: crates/core/src/commands.rs:4951
 #: crates/ui-egui/src/camera.rs:26
 #: crates/ui-egui/src/camera.rs:109
 #: crates/ui-egui/src/view_house.rs:1015
@@ -19587,7 +19587,7 @@ msgstr "Giai đoạn tạo"
 msgid "Phase Demolished"
 msgstr "Giai đoạn phá dỡ"
 
-#: crates/core/src/commands.rs:5118
+#: crates/core/src/commands.rs:5122
 #: crates/ui-egui/src/phasing.rs:579
 #: crates/ui-egui/src/templates.rs:716
 msgid "Phase Filter"
@@ -19622,7 +19622,7 @@ msgstr "Số pha"
 msgid "Phases, in order:"
 msgstr "Các giai đoạn, theo thứ tự:"
 
-#: crates/core/src/commands.rs:5082
+#: crates/core/src/commands.rs:5086
 #: crates/core/src/shortcuts.rs:65
 #: crates/ui-egui/src/lib.rs:7666
 #: crates/ui-egui/src/orbit/sweep_edit.rs:626
@@ -20202,7 +20202,7 @@ msgstr "Hình ảnh"
 msgid "Pieces"
 msgstr ""
 
-#: crates/core/src/commands.rs:3595
+#: crates/core/src/commands.rs:3599
 #: crates/ui-egui/src/context.rs:131
 msgid "Pin"
 msgstr ""
@@ -20250,7 +20250,7 @@ msgstr "Phụ tùng nối ống"
 msgid "Pipe Fitting (PF): an elbow or a tee, where you click on a pipe's height; Space turns it"
 msgstr "Phụ tùng nối ống (PF): một cút hoặc tê, tại chỗ bạn nhấp ở cao độ của ống; Space để xoay"
 
-#: crates/core/src/commands.rs:5246
+#: crates/core/src/commands.rs:5250
 msgid "Pipe Network"
 msgstr ""
 
@@ -20338,7 +20338,7 @@ msgstr ""
 msgid "Place Data Outlet"
 msgstr "Đặt ổ cắm dữ liệu"
 
-#: crates/core/src/commands.rs:4106
+#: crates/core/src/commands.rs:4110
 #: crates/ui-egui/src/lib.rs:3044
 msgid "Place Detail Group"
 msgstr "Đặt nhóm chi tiết"
@@ -20440,7 +20440,7 @@ msgstr ""
 msgid "Place Members: make or change framing members by key, as `framing_members` does; the selected member's values are filled in"
 msgstr ""
 
-#: crates/core/src/commands.rs:4116
+#: crates/core/src/commands.rs:4120
 #: crates/ui-egui/src/lib.rs:3045
 msgid "Place Model Group"
 msgstr ""
@@ -20699,7 +20699,7 @@ msgstr ""
 msgid "Plant Library: Sources and Licences"
 msgstr ""
 
-#: crates/core/src/commands.rs:8743
+#: crates/core/src/commands.rs:8747
 msgid "Plant List"
 msgstr ""
 
@@ -21355,7 +21355,7 @@ msgstr ""
 msgid "Project Issue Date"
 msgstr ""
 
-#: crates/core/src/commands.rs:4388
+#: crates/core/src/commands.rs:4392
 #: crates/ui-egui/src/lib.rs:7619
 msgid "Project Language"
 msgstr "Ngôn ngữ dự án"
@@ -21364,7 +21364,7 @@ msgstr "Ngôn ngữ dự án"
 msgid "Project Language: what the drawings say and how new things are named; now {}"
 msgstr "Ngôn ngữ dự án: ngôn ngữ của nội dung bản vẽ và cách đặt tên cho đối tượng mới; hiện là {}"
 
-#: crates/core/src/commands.rs:4366
+#: crates/core/src/commands.rs:4370
 #: crates/ui-egui/src/lib.rs:7636
 msgid "Project Location"
 msgstr ""
@@ -21414,7 +21414,7 @@ msgstr ""
 msgid "Project Templates"
 msgstr "Mẫu dự án"
 
-#: crates/core/src/commands.rs:4329
+#: crates/core/src/commands.rs:4333
 #: crates/core/src/shortcuts.rs:119
 #: crates/ui-egui/src/editor/document.rs:1049
 #: crates/ui-egui/src/lib.rs:7597
@@ -21507,7 +21507,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:1011
-#: crates/core/src/commands.rs:14743
+#: crates/core/src/commands.rs:14747
 #: crates/ui-egui/src/site/toposolid.rs:111
 msgid "Property Line"
 msgstr ""
@@ -21578,7 +21578,7 @@ msgstr ""
 msgid "Purge Parameters"
 msgstr ""
 
-#: crates/core/src/commands.rs:4275
+#: crates/core/src/commands.rs:4279
 #: crates/core/src/shortcuts.rs:121
 #: crates/ui-egui/src/editor/document.rs:1057
 #: crates/ui-egui/src/editor/purge.rs:46
@@ -21837,7 +21837,7 @@ msgstr ""
 msgid "Read Answer"
 msgstr ""
 
-#: crates/core/src/commands.rs:5571
+#: crates/core/src/commands.rs:5575
 msgid "Read BCF Issues"
 msgstr "Đọc các vấn đề BCF"
 
@@ -21929,8 +21929,8 @@ msgstr ""
 msgid "Reading the IFC file"
 msgstr ""
 
-#: crates/core/src/commands.rs:7440
-#: crates/core/src/commands.rs:7465
+#: crates/core/src/commands.rs:7444
+#: crates/core/src/commands.rs:7469
 msgid "Reading the file"
 msgstr ""
 
@@ -22435,11 +22435,11 @@ msgstr ""
 msgid "Remove Excavation: make the selected toposolid whole again where the elements selected with it cut it; alone, everywhere"
 msgstr ""
 
-#: crates/core/src/commands.rs:3761
+#: crates/core/src/commands.rs:3765
 msgid "Remove Fascia"
 msgstr ""
 
-#: crates/core/src/commands.rs:4654
+#: crates/core/src/commands.rs:4658
 #: crates/ui-egui/src/structure.rs:159
 msgid "Remove Framing"
 msgstr ""
@@ -22485,7 +22485,7 @@ msgstr ""
 msgid "Remove Underlay"
 msgstr ""
 
-#: crates/core/src/commands.rs:3720
+#: crates/core/src/commands.rs:3724
 msgid "Remove Wall Sweep"
 msgstr ""
 
@@ -22497,7 +22497,7 @@ msgstr ""
 msgid "Remove from Edges"
 msgstr ""
 
-#: crates/core/src/commands.rs:4190
+#: crates/core/src/commands.rs:4194
 msgid "Remove from Group"
 msgstr ""
 
@@ -22564,7 +22564,7 @@ msgstr "Đã gỡ bỏ {} thanh thép."
 msgid "Removing: click members to take them out"
 msgstr ""
 
-#: crates/core/src/commands.rs:4241
+#: crates/core/src/commands.rs:4245
 #: crates/ui-egui/src/browser.rs:772
 #: crates/ui-egui/src/parameters.rs:1019
 #: crates/ui-egui/src/phasing.rs:695
@@ -22597,7 +22597,7 @@ msgstr "Đổi tên bộ phương án"
 msgid "Rename Table"
 msgstr ""
 
-#: crates/core/src/commands.rs:4265
+#: crates/core/src/commands.rs:4269
 #: crates/ui-egui/src/editor/types_dialog.rs:251
 #: crates/ui-rune/src/family/dialogs/types.rs:245
 msgid "Rename Type"
@@ -22608,19 +22608,19 @@ msgstr "Đổi tên kiểu"
 msgid "Rename to"
 msgstr ""
 
-#: crates/ui-egui/src/cells.rs:648
-#: crates/ui-egui/src/key_tables.rs:1097
+#: crates/ui-egui/src/cells.rs:650
+#: crates/ui-egui/src/key_tables.rs:1123
 #: crates/ui-egui/src/templates.rs:486
 #: crates/ui-egui/src/texttypes.rs:304
 #: crates/ui-egui/src/typeprops.rs:135
 msgid "Rename…"
 msgstr "Đổi tên…"
 
-#: crates/core/src/commands.rs:4727
+#: crates/core/src/commands.rs:4731
 msgid "Render"
 msgstr ""
 
-#: crates/core/src/commands.rs:5101
+#: crates/core/src/commands.rs:5105
 #: crates/ui-egui/src/dock.rs:184
 #: crates/ui-egui/src/phasing.rs:222
 msgid "Renovation"
@@ -22650,7 +22650,7 @@ msgstr ""
 msgid "Repeat the stair on every level on the way up, each storey with as many risers as its height needs"
 msgstr ""
 
-#: crates/core/src/commands.rs:4127
+#: crates/core/src/commands.rs:4131
 #: crates/ui-egui/src/draw.rs:746
 msgid "Repeating Detail"
 msgstr "Chi tiết lặp"
@@ -22880,7 +22880,7 @@ msgstr "Đặt lại về khung nhìn tiêu chuẩn"
 msgid "Resets the selected field to its defaults: heading, text, formatting, orientation, alignment, width, text type, borders, visibility, calculation and multiple values. Formula and result type are kept."
 msgstr ""
 
-#: crates/core/src/commands.rs:5264
+#: crates/core/src/commands.rs:5268
 msgid "Residential Load Points"
 msgstr ""
 
@@ -22892,7 +22892,7 @@ msgstr ""
 msgid "Resolution"
 msgstr ""
 
-#: crates/core/src/commands.rs:4211
+#: crates/core/src/commands.rs:4215
 msgid "Resolve Group Conflict"
 msgstr ""
 
@@ -22938,7 +22938,7 @@ msgstr ""
 msgid "Resting the pointer on a point or an edge marks it as a snap reference; Q does it at once"
 msgstr ""
 
-#: crates/core/src/commands.rs:4163
+#: crates/core/src/commands.rs:4167
 #: crates/ui-egui/src/context.rs:123
 #: crates/ui-egui/src/groups.rs:412
 msgid "Restore All Excluded"
@@ -23243,7 +23243,7 @@ msgstr "Ngói"
 msgid "Roof {}: eave elevation {} → {}"
 msgstr ""
 
-#: crates/core/src/commands.rs:3729
+#: crates/core/src/commands.rs:3733
 #: crates/ui-egui/src/lib.rs:2362
 msgid "Roof: Fascia"
 msgstr ""
@@ -23353,7 +23353,7 @@ msgstr ""
 msgid "RotZ (degrees)"
 msgstr ""
 
-#: crates/core/src/commands.rs:3814
+#: crates/core/src/commands.rs:3818
 #: crates/ui-egui/src/editor/document.rs:1167
 #: crates/ui-egui/src/underlay.rs:444
 #: crates/ui-rune/src/family/tools/edit.rs:516
@@ -23533,11 +23533,39 @@ msgstr ""
 msgid "Row stripe"
 msgstr ""
 
-#: crates/ui-egui/src/cells.rs:600
+#: crates/ui-egui/src/cells.rs:602
 msgid "Row {}"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:960
+#: crates/ui-egui/src/key_tables.rs:985
+msgid "Row {}, {}: {} needs Yes or No, not \"{}\""
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:981
+msgid "Row {}, {}: {} needs a length, not \"{}\""
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:979
+msgid "Row {}, {}: {} needs a number, not \"{}\""
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:983
+msgid "Row {}, {}: {} needs a volume, not \"{}\""
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:980
+msgid "Row {}, {}: {} needs a whole number, not \"{}\""
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:984
+msgid "Row {}, {}: {} needs an angle, not \"{}\""
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:982
+msgid "Row {}, {}: {} needs an area, not \"{}\""
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:973
 msgid "Row {}: {}"
 msgstr ""
 
@@ -23825,7 +23853,7 @@ msgstr ""
 msgid "Saving"
 msgstr ""
 
-#: crates/core/src/commands.rs:3844
+#: crates/core/src/commands.rs:3848
 #: crates/core/src/title_starters.rs:41
 #: crates/core/src/title_starters.rs:66
 #: crates/core/src/title_starters.rs:81
@@ -23946,7 +23974,7 @@ msgstr ""
 msgid "Scatter: components over the selected toposolid or sub-division, on a grid or at random, each standing on the ground"
 msgstr ""
 
-#: crates/core/src/commands.rs:4745
+#: crates/core/src/commands.rs:4749
 #: crates/ui-rune/src/views.rs:369
 #: crates/ui-rune/src/views.rs:371
 msgid "Schedule"
@@ -24045,7 +24073,7 @@ msgid "Scripts run in your own Python, 3.9 or newer: BIMCraft has none of its ow
 msgstr ""
 
 #: crates/ui-egui/src/classification.rs:564
-#: crates/ui-egui/src/key_tables.rs:1247
+#: crates/ui-egui/src/key_tables.rs:1273
 #: crates/ui-egui/src/parameters.rs:1032
 #: crates/ui-rune/src/discipline/mapsystem.rs:183
 msgid "Search"
@@ -24148,7 +24176,7 @@ msgstr "Mặt cắt (CR): nhấp điểm đầu, rồi điểm cuối; mặt c�
 msgid "Section Area"
 msgstr ""
 
-#: crates/core/src/commands.rs:4920
+#: crates/core/src/commands.rs:4924
 #: crates/core/src/shortcuts.rs:75
 #: crates/ui-egui/src/section_box.rs:73
 #: crates/ui-rune/src/ui/topbar.rs:120
@@ -24278,7 +24306,7 @@ msgstr "Chọn"
 msgid "Select All"
 msgstr ""
 
-#: crates/core/src/commands.rs:5499
+#: crates/core/src/commands.rs:5503
 #: crates/core/src/shortcuts.rs:36
 #: crates/ui-egui/src/browser.rs:1824
 #: crates/ui-egui/src/context.rs:26
@@ -24374,7 +24402,7 @@ msgstr "Hãy chọn một cấu kiện trước để sao chép thuộc tính c�
 msgid "Select an item in the Project Browser to rename."
 msgstr ""
 
-#: crates/core/src/commands.rs:5481
+#: crates/core/src/commands.rs:5485
 #: crates/ui-egui/src/editor/document.rs:2360
 #: crates/ui-egui/src/editor/selection.rs:229
 #: crates/ui-egui/src/editor/selection.rs:361
@@ -25060,7 +25088,7 @@ msgstr "Hiện hoặc ẩn các bảng công cụ, và chọn ngôn ngữ giao d
 msgid "Show outfall {} in the plan"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:1187
+#: crates/ui-egui/src/key_tables.rs:1213
 msgid "Show refused"
 msgstr ""
 
@@ -25267,7 +25295,7 @@ msgstr ""
 msgid "Site"
 msgstr ""
 
-#: crates/core/src/commands.rs:4523
+#: crates/core/src/commands.rs:4527
 #: crates/ui-egui/src/codes.rs:1436
 #: crates/ui-rune/src/discipline/codecheck.rs:559
 msgid "Site and Climate"
@@ -25286,27 +25314,27 @@ msgstr "Kích cỡ"
 msgid "Size (mm)"
 msgstr ""
 
-#: crates/core/src/commands.rs:5423
+#: crates/core/src/commands.rs:5427
 msgid "Size Cold Water Pipes"
 msgstr ""
 
-#: crates/core/src/commands.rs:5230
+#: crates/core/src/commands.rs:5234
 msgid "Size Hydrants"
 msgstr ""
 
-#: crates/core/src/commands.rs:5438
+#: crates/core/src/commands.rs:5442
 msgid "Size Water Reservation"
 msgstr ""
 
-#: crates/core/src/commands.rs:5206
+#: crates/core/src/commands.rs:5210
 msgid "Size a Sanitary Drain"
 msgstr ""
 
-#: crates/core/src/commands.rs:5221
+#: crates/core/src/commands.rs:5225
 msgid "Size a Sanitary Vent"
 msgstr ""
 
-#: crates/core/src/commands.rs:5455
+#: crates/core/src/commands.rs:5459
 msgid "Size a Storm Drain"
 msgstr ""
 
@@ -25701,7 +25729,7 @@ msgstr ""
 msgid "Solid/Void"
 msgstr ""
 
-#: crates/core/src/commands.rs:4568
+#: crates/core/src/commands.rs:4572
 msgid "Solve Stair"
 msgstr ""
 
@@ -25886,7 +25914,7 @@ msgstr "Spline qua các điểm: nhấp các điểm mà nó đi qua; Enter đ�
 msgid "Spline: click its control points; Enter finishes it"
 msgstr "Spline: nhấp các điểm điều khiển; Enter để kết thúc"
 
-#: crates/core/src/commands.rs:3889
+#: crates/core/src/commands.rs:3893
 #: crates/ui-egui/src/lib.rs:8223
 msgid "Split"
 msgstr "Chia"
@@ -26029,7 +26057,7 @@ msgstr "Cầu thang"
 msgid "Stair Display"
 msgstr ""
 
-#: crates/core/src/commands.rs:4557
+#: crates/core/src/commands.rs:4561
 msgid "Stair Opening"
 msgstr ""
 
@@ -26598,7 +26626,7 @@ msgstr "Hậu tố:"
 msgid "Suggested"
 msgstr ""
 
-#: crates/core/src/commands.rs:5599
+#: crates/core/src/commands.rs:5603
 msgid "Sun Position"
 msgstr ""
 
@@ -27014,11 +27042,11 @@ msgstr ""
 #: crates/ui-egui/src/classification.rs:517
 #: crates/ui-egui/src/classification.rs:794
 #: crates/ui-egui/src/export/mod.rs:157
-#: crates/ui-egui/src/key_tables.rs:1025
+#: crates/ui-egui/src/key_tables.rs:1051
 msgid "Table"
 msgstr "Bàn"
 
-#: crates/ui-egui/src/key_tables.rs:1077
+#: crates/ui-egui/src/key_tables.rs:1103
 msgid "Table {}"
 msgstr ""
 
@@ -27117,7 +27145,7 @@ msgstr "Chiều cao điểm nhìn:"
 msgid "Team"
 msgstr "Nhóm"
 
-#: crates/core/src/commands.rs:4438
+#: crates/core/src/commands.rs:4442
 #: crates/ui-egui/src/lib.rs:7558
 #: crates/ui-egui/src/standards.rs:779
 #: crates/ui-rune/src/discipline/standards.rs:40
@@ -29443,7 +29471,7 @@ msgstr ""
 msgid "Timber"
 msgstr "Gỗ"
 
-#: crates/core/src/commands.rs:4711
+#: crates/core/src/commands.rs:4715
 msgid "Timber Wall Framing"
 msgstr ""
 
@@ -29691,7 +29719,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr ""
 
 #: crates/core/src/commands.rs:1061
-#: crates/core/src/commands.rs:14826
+#: crates/core/src/commands.rs:14830
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -29861,7 +29889,7 @@ msgstr ""
 msgid "Trim/Extend Multiple Elements: pick the line to trim or extend to, then each line to change, on the part to keep"
 msgstr "Cắt/Kéo dài nhiều cấu kiện: chọn đường cần cắt hoặc kéo dài tới, rồi từng đường cần thay đổi, trên phần cần giữ"
 
-#: crates/core/src/commands.rs:3880
+#: crates/core/src/commands.rs:3884
 #: crates/ui-egui/src/editor/modify.rs:73
 #: crates/ui-egui/src/editor/modify.rs:105
 #: crates/ui-egui/src/lib.rs:7842
@@ -29878,7 +29906,7 @@ msgstr ""
 msgid "Trim/Extend Single Element: pick the line to trim or extend to, then the line to change, on the part to keep"
 msgstr "Cắt/Kéo dài một cấu kiện: chọn đường cần cắt hoặc kéo dài tới, rồi đường cần thay đổi, trên phần cần giữ"
 
-#: crates/core/src/commands.rs:3863
+#: crates/core/src/commands.rs:3867
 #: crates/ui-egui/src/editor/document.rs:1126
 #: crates/ui-egui/src/editor/sketch.rs:2169
 #: crates/ui-egui/src/sketch.rs:1555
@@ -30030,7 +30058,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/types_dialog.rs:639
 #: crates/ui-egui/src/framing_ui.rs:496
 #: crates/ui-egui/src/framing_ui.rs:844
-#: crates/ui-egui/src/key_tables.rs:1041
+#: crates/ui-egui/src/key_tables.rs:1067
 #: crates/ui-egui/src/orbit/fascias.rs:292
 #: crates/ui-egui/src/parameters.rs:59
 #: crates/ui-egui/src/parameters.rs:1776
@@ -30216,7 +30244,7 @@ msgstr "Kiểu:"
 msgid "Type: {}"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:1041
+#: crates/ui-egui/src/key_tables.rs:1067
 msgid "Types"
 msgstr ""
 
@@ -30367,7 +30395,7 @@ msgstr "Hoàn tác {} bước"
 msgid "Unfold"
 msgstr "Mở rộng"
 
-#: crates/core/src/commands.rs:4138
+#: crates/core/src/commands.rs:4142
 #: crates/core/src/shortcuts.rs:113
 #: crates/ui-egui/src/context.rs:120
 #: crates/ui-egui/src/groups.rs:407
@@ -30526,15 +30554,15 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr ""
 
-#: crates/core/src/commands.rs:23759
+#: crates/core/src/commands.rs:23776
 msgid "Unnamed"
 msgstr "Chưa đặt tên"
 
-#: crates/core/src/commands.rs:7482
+#: crates/core/src/commands.rs:7486
 msgid "Unpacking the project"
 msgstr ""
 
-#: crates/core/src/commands.rs:3604
+#: crates/core/src/commands.rs:3608
 #: crates/ui-egui/src/context.rs:132
 msgid "Unpin"
 msgstr ""
@@ -30645,8 +30673,8 @@ msgstr "Dùng"
 msgid "Use Default Folder"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:1114
-#: crates/ui-egui/src/key_tables.rs:1116
+#: crates/ui-egui/src/key_tables.rs:1140
+#: crates/ui-egui/src/key_tables.rs:1142
 msgid "Use On…"
 msgstr ""
 
@@ -30738,7 +30766,7 @@ msgid "Used"
 msgstr ""
 
 #: crates/ui-egui/src/asset_manager.rs:226
-#: crates/ui-egui/src/key_tables.rs:1145
+#: crates/ui-egui/src/key_tables.rs:1171
 #: crates/ui-egui/src/texttypes.rs:364
 msgid "Used by"
 msgstr ""
@@ -30925,7 +30953,7 @@ msgstr "Khung nhìn"
 msgid "View Depth"
 msgstr "Độ sâu khung nhìn"
 
-#: crates/core/src/commands.rs:5046
+#: crates/core/src/commands.rs:5050
 msgid "View Filter"
 msgstr ""
 
@@ -30984,7 +31012,7 @@ msgstr "Tỷ lệ khung nhìn (1 : n)"
 msgid "View Specific Display"
 msgstr "Hiển thị theo khung nhìn"
 
-#: crates/core/src/commands.rs:5059
+#: crates/core/src/commands.rs:5063
 #: crates/ui-egui/src/graphics.rs:808
 #: crates/ui-egui/src/graphics.rs:812
 msgid "View Template"
@@ -31064,7 +31092,7 @@ msgstr "Cài đặt hiển thị"
 msgid "Visibility Settings: the views it is drawn in (Plan/RCP, Front/Back, Left/Right, only when cut) and at which detail levels"
 msgstr "Cài đặt hiển thị: các khung nhìn mà nó được vẽ (mặt bằng/mặt bằng trần, trước/sau, trái/phải, chỉ khi bị cắt) và ở những mức chi tiết nào"
 
-#: crates/core/src/commands.rs:4855
+#: crates/core/src/commands.rs:4859
 #: crates/core/src/shortcuts.rs:49
 #: crates/core/src/shortcuts.rs:50
 #: crates/ui-egui/src/editor/document.rs:1006
@@ -31358,7 +31386,7 @@ msgstr "Móng băng dưới tường (FW): nhấp điểm đầu và điểm cu�
 msgid "Wall Joins"
 msgstr ""
 
-#: crates/core/src/commands.rs:3657
+#: crates/core/src/commands.rs:3661
 msgid "Wall Length"
 msgstr ""
 
@@ -31370,17 +31398,17 @@ msgstr ""
 msgid "Wall Schedule"
 msgstr "Bảng thống kê tường"
 
-#: crates/core/src/commands.rs:3666
+#: crates/core/src/commands.rs:3670
 #: crates/ui-egui/src/orbit/sweep_edit.rs:469
 #: crates/ui-egui/src/orbit/sweep_edit.rs:560
 msgid "Wall Sweep"
 msgstr ""
 
-#: crates/core/src/commands.rs:3698
+#: crates/core/src/commands.rs:3702
 msgid "Wall Sweep Ends"
 msgstr ""
 
-#: crates/core/src/commands.rs:3707
+#: crates/core/src/commands.rs:3711
 msgid "Wall Sweep Properties"
 msgstr ""
 
@@ -31873,7 +31901,7 @@ msgstr "Hệ số chiều rộng"
 msgid "Width:"
 msgstr "Chiều rộng:"
 
-#: crates/ui-egui/src/key_tables.rs:971
+#: crates/ui-egui/src/key_tables.rs:997
 msgid "Will add {}, change {}, leave {} as they are"
 msgstr ""
 
@@ -32025,7 +32053,7 @@ msgstr ""
 msgid "Work Out"
 msgstr ""
 
-#: crates/core/src/commands.rs:5027
+#: crates/core/src/commands.rs:5031
 #: crates/ui-egui/src/adaptive_editor.rs:594
 #: crates/ui-egui/src/editor/document.rs:3110
 #: crates/ui-egui/src/editor/document.rs:3128
@@ -32999,6 +33027,7 @@ msgid "forgiving"
 msgstr ""
 
 #: crates/ui-egui/src/codes.rs:1364
+#: crates/ui-egui/src/properties.rs:1687
 msgid "from {}"
 msgstr ""
 
@@ -33802,7 +33831,7 @@ msgstr "Mẫu {}"
 msgid "{} across, {} up"
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:983
+#: crates/ui-egui/src/key_tables.rs:1009
 msgid "{} added, {} changed, {} unchanged, {} refused"
 msgstr ""
 
@@ -34349,7 +34378,7 @@ msgstr ""
 msgid "{} more rows: write the file to see them all."
 msgstr ""
 
-#: crates/ui-egui/src/key_tables.rs:1304
+#: crates/ui-egui/src/key_tables.rs:1330
 msgid "{} more: type to find one"
 msgstr ""
 
@@ -34441,7 +34470,7 @@ msgstr "Đã nhập {} mẫu."
 msgid "{} patterns imported; left out: {}"
 msgstr "Đã nhập {} mẫu; bỏ qua: {}"
 
-#: crates/ui-egui/src/key_tables.rs:1101
+#: crates/ui-egui/src/key_tables.rs:1127
 msgid "{} picks from it."
 msgstr ""
 

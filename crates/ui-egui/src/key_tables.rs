@@ -957,8 +957,34 @@ impl BimApp {
 
 /// The rows of a file an import can't read, each with why.
 fn refused(r: &Value) -> Vec<String> {
-    let line = |x: &Value| tf("Row {}: {}", &[&x["row"].to_string(), x["why"].as_str().unwrap_or_default()]);
+    let line = |x: &Value| plainly(&x["row"].to_string(), x["why"].as_str().unwrap_or_default());
     r["refused"].as_array().map(|rows| rows.iter().map(line).collect()).unwrap_or_default()
+}
+
+/// The engine's reason for row `row` in the window's words: "Row 4, Storage: SF per Person needs a number, not \"lots\"".
+fn plainly(row: &str, why: &str) -> String {
+    // `Storage`: `SF per Person` holds number, not `lots`
+    let parts: Vec<&str> = why.splitn(6, '`').collect();
+    if let ["", key, ": ", column, holds, typed] = parts[..]
+        && let Some(needs) = needs(holds)
+    {
+        return tf(needs, &[row, key, column, typed.strip_suffix('`').unwrap_or(typed)]);
+    }
+    tf("Row {}: {}", &[row, &why.replace('`', "")])
+}
+
+/// What a column that ` holds number, not ` something else says of it.
+fn needs(holds: &str) -> Option<&'static str> {
+    Some(match holds.strip_prefix(" holds ")?.strip_suffix(", not ")? {
+        "number" => msg!("Row {}, {}: {} needs a number, not \"{}\""),
+        "integer" => msg!("Row {}, {}: {} needs a whole number, not \"{}\""),
+        "length" => msg!("Row {}, {}: {} needs a length, not \"{}\""),
+        "area" => msg!("Row {}, {}: {} needs an area, not \"{}\""),
+        "volume" => msg!("Row {}, {}: {} needs a volume, not \"{}\""),
+        "angle" => msg!("Row {}, {}: {} needs an angle, not \"{}\""),
+        "yes/no" => msg!("Row {}, {}: {} needs Yes or No, not \"{}\""),
+        _ => return None,
+    })
 }
 
 fn count_refused(r: &Value) -> u64 {
