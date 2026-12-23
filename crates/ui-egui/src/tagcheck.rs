@@ -74,6 +74,19 @@ fn named(m: &Model, id: Id) -> String {
     }
 }
 
+/// Element `id` by what its tag says, as a plan's reader knows it; by its id where its tags say nothing.
+fn by_its_tag(m: &Model, id: Id) -> String {
+    let lookup = m.lookup();
+    let mut says = lookup.referrers(&m.guid(id)).filter_map(|t| match m.elements.get(t) {
+        Some(Element::Tag(tag)) => Some(m.tag_text(tag).replace('\n', " ")).filter(|s| !s.trim().is_empty()),
+        _ => None,
+    });
+    match (m.elements.get(id), says.next()) {
+        (Some(e), Some(says)) => format!("{} “{says}”", category_label(e.category())),
+        _ => named(m, id),
+    }
+}
+
 /// What the core's reply `v` for plan `plan` says, a line each.
 fn findings(m: &Model, plan: Id, v: &Value) -> Vec<Finding> {
     let id = |v: &Value| v.as_u64().map(|id| id as Id);
@@ -108,7 +121,8 @@ fn findings(m: &Model, plan: Id, v: &Value) -> Vec<Finding> {
             // A room says its own name where it has no tag: it isn't without words.
             let room = key == "maybe_missing" && matches!(m.elements.get(a), Some(Element::Room(_)));
             let text = if room { msg!("Shows its own label, others here have a tag: {}") } else { text };
-            Finding::new(tf(text, &[&named(m, a)]), vec![a])
+            let name = if key == "maybe_twice" { by_its_tag(m, a) } else { named(m, a) };
+            Finding::new(tf(text, &[&name]), vec![a])
         }));
     }
     rows
@@ -180,7 +194,12 @@ impl BimApp {
             if count > 0 {
                 let plans = d.found.iter().filter(|(_, _, rows)| !rows.is_empty()).count();
                 ui.add_space(4.0);
-                ui.label(RichText::new(tf("Findings: {}. Plans: {}.", &[&count.to_string(), &plans.to_string()])).color(pal().muted));
+                let foot = match (count, plans) {
+                    (1, _) => t("1 finding in 1 plan").to_string(),
+                    (_, 1) => tf("{} findings in 1 plan", &[&count.to_string()]),
+                    _ => tf("{} findings in {} plans", &[&count.to_string(), &plans.to_string()]),
+                };
+                ui.label(RichText::new(foot).color(pal().muted));
             }
             drag.drag_delta()
         });
