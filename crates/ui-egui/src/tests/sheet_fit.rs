@@ -25,3 +25,29 @@ fn place_view_fits_a_large_3d_view_above_the_sheet_title_block() {
     press(&mut h, "Place View");
     assert!(h.query_by_label("3D View: {3D}").is_none());
 }
+
+/// A view the sheet has no room left for goes past the paper's edge, selected, and the status bar says so; one it has room for says
+/// nothing of it.
+#[test]
+fn place_view_says_when_the_view_is_past_the_papers_edge() {
+    let mut h = app_at(
+        r#"wall {"points": [[0,0],[20000,0],[20000,14000],[0,14000]], "closed": true}
+        sheet {"number": "A1", "name": "Plans", "size": "A3", "title_block": "none"}"#,
+        0.05,
+    );
+    let page = ids(&h, "sheet")[0];
+    h.state_mut().open_sheet(Sheet::Paper(page));
+    h.run();
+    let mut said = Vec::new();
+    for view in ["Floor Plan: Level 1", "Floor Plan: Level 2"] {
+        press(&mut h, "View");
+        press(&mut h, "Place View");
+        press(&mut h, view);
+        said.push(h.state().status.text.clone());
+    }
+    let vp = ids(&h, "viewport");
+    assert_eq!(vp.len(), 2);
+    assert!(!said[0].contains("past the paper"), "{said:?}");
+    assert!(said[1].contains("Level 2") && said[1].contains("past the paper"), "{said:?}");
+    assert_eq!(h.state().selection, vec![vp[1]]);
+}
