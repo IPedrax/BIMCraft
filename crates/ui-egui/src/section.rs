@@ -870,7 +870,8 @@ impl BimApp {
             crate::canvas::ghost(&p, place, &sketched, &[model.next_id], &|pt| pt);
         }
         // A layer is the one under the pointer itself; a place may snap.
-        let keynote_point = |q: (f32, f32)| if self.keynote_of_place().is_some() { at(q) } else { view.mm(q) };
+        let of_place = self.keynote_of_place().is_some();
+        let keynote_point = |q: (f32, f32)| if of_place { at(q) } else { view.mm(q) };
         // The keynote a click would place, and the layer it numbers, lit.
         if self.tool == Tool::Keynote
             && !self.passive
