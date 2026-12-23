@@ -795,8 +795,8 @@ fn command_category(id: &str, menu: Option<&str>) -> Category {
             Category::Edit
         }
         "wall" | "door" | "window" | "floor" | "ceiling" | "roof" | "stair" | "ramp" | "railing" | "room" | "room_separator" | "shaft"
-        | "mass" | "show_mass" | "mass_floors" | "wall_by_face" | "floor_by_face" | "roof_by_face" | "update_by_face" | "component"
-        | "dormer" | "sketch" => Category::Architecture,
+        | "area" | "area_line" | "area_type" | "area_set" | "mass" | "show_mass" | "mass_floors" | "wall_by_face" | "floor_by_face"
+        | "roof_by_face" | "update_by_face" | "component" | "dormer" | "sketch" => Category::Architecture,
         "column" | "structural_column" | "beam" | "footing" | "rebar" | "reinforce" | "reinforcement_preset" | "strip_footing" => {
             Category::Structure
         }
@@ -806,6 +806,7 @@ fn command_category(id: &str, menu: Option<&str>) -> Category {
         | "place"
         | "crop"
         | "duplicate_view"
+        | "area_plan"
         | "scale"
         | "detail"
         | "visual_style"

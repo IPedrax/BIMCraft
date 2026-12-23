@@ -1415,6 +1415,7 @@ fn plan_filter<'a>(
 ) -> Vec<(Id, &'a Element)> {
     // What reaches from the view depth (and a hair under it: a footing's or a run's top flush with it) to the range's top.
     let reaches = |bottom: f64, top: f64| bottom <= r.top && top > r.depth - TOL;
+    let area_set = crate::areas::set_shown(m, key);
     candidates
         .filter(|(id, e)| match e {
             Element::Wall(w) => m.base_z(w) <= r.cut && m.top_z(w) > r.depth - TOL,
@@ -1430,6 +1431,9 @@ fn plan_filter<'a>(
             }
             Element::Room(x) => x.level == level,
             Element::RoomSeparator(x) => x.level == level,
+            // An area plan's own: the areas of its set, and what bounds them.
+            Element::Area(a) => a.level == level && area_set.is_some() && a.set(m) == area_set,
+            Element::AreaLine(l) => l.level == level && area_set == Some(l.set.as_str()),
             Element::PropertyLine(pl) => pl.level == level,
             Element::PlantingArea(a) => a.level == level,
             Element::Rebar(_) => m.level_of(e) == Some(level),
@@ -2225,6 +2229,9 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
             Element::Grid(g) => extent.extend([g.start, g.end]),
             Element::ScopeBox(b) if b.drawn_in(Some(key), b.crossed_at(r.cut)) => extent.extend(&b.outline),
             Element::RoomSeparator(rs) if rs.level == level => extent.extend([rs.start, rs.end]),
+            Element::AreaLine(l) if l.level == level && crate::areas::set_shown(m, key) == Some(l.set.as_str()) => {
+                extent.extend(l.curve.points())
+            }
             Element::PropertyLine(pl) if pl.level == level => extent.extend(&pl.points),
             Element::PlantingArea(a) if a.level == level => extent.extend(&a.boundary),
             Element::Dimension(dm) if m.annotation_in(e, key, false) => extent.push(dm.at),
@@ -2329,6 +2336,7 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
         }
         Element::Railing(rl) => d.line(&stairs::railing(m, rl).into_iter().map(|(p, _)| p).collect::<Vec<_>>(), Pen::MEDIUM, INK, false),
         Element::RoomSeparator(rs) => d.line(&[rs.start, rs.end], Pen::PROJECTION, INK, false),
+        Element::AreaLine(l) => d.line(&l.curve.points(), Pen::HEAVY, INK, false),
         Element::PropertyLine(pl) => {
             property_outline(&mut d, pl);
             property_label(&mut d, m, pl, &[]);
@@ -5795,6 +5803,26 @@ pub(crate) fn plan_raw(
         }
         bounded.insert(id, (region, redundant));
     }
+    // An area plan's areas, filled in their types' colours under the building, as rooms' colours are.
+    let area_set = if up { None } else { crate::areas::set_shown(m, key) };
+    // One line moved changes loops all over: an area plan is drawn whole each time.
+    whole |= area_set.is_some();
+    let mut measured: std::collections::BTreeMap<Id, Result<f64, crate::model::Unbound>> = std::collections::BTreeMap::new();
+    for (&id, e) in all().filter(|(id, _)| shown(**id)) {
+        let Element::Area(a) = e else { continue };
+        if area_set.is_none() || a.level != level || a.set(m) != area_set {
+            continue;
+        }
+        let region = rooms.areas().bound(id, a);
+        if let (Ok(g), Some(t)) = (&region, m.area_types.get(&a.type_name)) {
+            let rings = holed(&g.outer, &g.holes);
+            let [red, green, blue] = t.color;
+            d.drawing(Some(id));
+            d.owner = Some(id);
+            d.fill(&rings, Rgb(red, green, blue));
+        }
+        measured.insert(id, region.map(|g| g.area()));
+    }
     let coloured = coloured_others || !coloured_rooms.is_empty();
     let room_boxes: std::collections::BTreeMap<Id, Option<[f64; 4]>> =
         bounded.iter().map(|(id, (g, _))| (*id, g.as_ref().map(|g| geom::ring_box(&g.outer, 0.0)))).collect();
@@ -6608,6 +6636,22 @@ pub(crate) fn plan_raw(
         d.drawing(Some(id));
         d.owner = Some(id);
         match e {
+            // An area plan's lines, over the building, and each area's name over what it covers, in the size of a room's.
+            Element::AreaLine(l) if l.level == level && area_set == Some(l.set.as_str()) => {
+                d.line(&l.curve.points(), BY_CATEGORY, INK, false);
+            }
+            Element::Area(a) if measured.contains_key(&id) && inside(a.point) => {
+                let covers = match measured.get(&id) {
+                    Some(Ok(mm2)) => crate::areas::shown(m, *mm2),
+                    Some(Err(crate::model::Unbound::Shared(_))) => m.language.word(msg!("REDUNDANT")).to_string(),
+                    _ => crate::areas::open_word(m),
+                };
+                let (x, y) = d.view.px(a.point);
+                let from = d.prims.len();
+                d.text(&a.name, (x, y - 9.0), 13.0, INK);
+                d.text(&covers, (x, y + 9.0), 12.0, INK);
+                d.grow(from, (x, y));
+            }
             Element::Dimension(dm) if m.annotation_in(e, key, up) && inside(dm.at) => dimension(&mut d, m, dm),
             Element::Tag(t)
                 if m.annotation_in(e, key, up)
@@ -6694,6 +6738,7 @@ pub(crate) fn plan_finish(
                     e,
                     Element::Grid(_)
                         | Element::Room(_)
+                        | Element::Area(_)
                         | Element::Dimension(_)
                         | Element::Tag(_)
                         | Element::Circuit(_)
