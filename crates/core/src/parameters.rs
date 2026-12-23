@@ -1454,6 +1454,9 @@ pub(crate) fn type_parameter(s: &mut Session, p: &Value) -> R {
                 }
                 crate::type_mark::declare(&mut synced, &cat, n).map_err(|e| bad(c, e))?;
             }
+            if let Some(why) = crate::type_mark::in_the_way(&synced, &cat, n) {
+                return Err(bad(c, why));
+            }
             let q = synced.parameters.get(n).ok_or_else(|| bad(c, format!("there's no parameter `{n}`")))?;
             if q.scope != Scope::Type {
                 return Err(bad(c, format!("`{n}` is an instance parameter: its value is each element's, set with `modify`")));

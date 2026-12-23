@@ -8920,16 +8920,14 @@ fn schedule(s: &mut Session, p: &Value) -> R {
     crate::schedule::check(m, &sc).map_err(|e| bad(c, e))?;
     let t = crate::schedule::table_on(m, &sc, on).map_err(|e| bad(c, e))?;
     // A file is in the project's units unless asked for metric.
-    let sheet_units = match choice(c, p, "units", &["project", "metric"], "project")? {
-        "metric" => schedule::FileUnits::metric(),
-        _ => schedule::FileUnits::of(m),
-    };
+    let metric = choice(c, p, "units", &["project", "metric"], "project")? == "metric";
+    let sheet_units = if metric { schedule::FileUnits::metric() } else { schedule::FileUnits::of(m) };
     if let Some(path) = string(c, p, "path")? {
         if changed {
             m.check().map_err(|e| bad(c, e))?;
         }
         // As its sheet draws them: with `suppress_zero`, cells holding zero are left empty.
-        let mut file = t.clone();
+        let mut file = if metric { t.clone() } else { schedule::as_printed(m, &sc, t.clone()) };
         if sc.suppress_zero {
             for row in file.rows.iter_mut().chain(file.totals.iter_mut()) {
                 for v in row {

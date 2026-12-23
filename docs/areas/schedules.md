@@ -125,7 +125,7 @@ when the formula is written. A number with no unit beside a length, an area or a
 written in (`Field.units`): `Area / 150` is square feet per person in a feet project, and stays so when the project's units
 change. The `schedule` and `modify` commands give a formula the project's units when it is made or changed
 (`schedule::settle_units`). `round`, `roundup` and `rounddown` round in those units, settled to six decimals first, so 3
-is never rounded up to 4 by float noise. A formula with no `units` is from a file before format 23: the family formula engine
+is never rounded up to 4 by float noise. A formula with no `units` is from a file before format 25: the family formula engine
 reads it as it did, in mm, m² and m³, over areas as `elements` tells them (0.01 m²), and its results don't change.
 
 A schedule's rows read areas, volumes and perimeters unrounded (`commands::element_facts`, `EXACT`): 450 sq ft is 450, where
@@ -133,7 +133,9 @@ A schedule's rows read areas, volumes and perimeters unrounded (`commands::eleme
 
 `Schedule.calculate` says what totals and formulas take: `shown`, a new schedule's, the numbers its cells show, in each
 column's own decimals, so that a sheet can be added up by hand; `exact`, a file's that doesn't say, the values as they are.
-The steel templates are made exact.
+The steel templates are made exact. Only what reads a cell rounds it (`Reckoning::counted`): the table's own cells, which filters,
+grouping and an agent's reply read, stay exact, so a 12.5 mm bar shown as 13 mm is still 12.5 there. A file in the project's
+units has the numbers shown (`as_printed`).
 
 A file (`FileUnits`) has the project's units, as numbers, with the unit in the heading; feet and inches are counted in feet.
 `units: "metric"` on the `schedule` command writes mm, m² and m³, as the command's reply always is. The bar lists' files are metric.

@@ -2509,6 +2509,15 @@ impl Reckoning<'_> {
     fn kind(&self, name: &str) -> Kind {
         self.formulas.get(name).map(|f| f.kind).or_else(|| self.kinds.get(name).copied()).unwrap_or_default()
     }
+
+    /// `v`, of field `name`, as formulas and totals take it: the number its cell shows, or itself where the schedule
+    /// calculates with exact ones. The table's own cells stay exact either way.
+    fn counted(&self, m: &Model, name: &str, v: Value) -> Value {
+        match &self.shown {
+            Some(formats) => as_shown(m, self.kind(name), formats.get(name).copied().flatten(), v),
+            None => v,
+        }
+    }
 }
 
 /// `v`, of a column holding `kind` in `format`, as the number its cell shows: the one a person adds up from the sheet.
@@ -2519,7 +2528,12 @@ fn as_shown(m: &Model, kind: Kind, format: Option<&FieldFormat>, v: Value) -> Va
     let r = match kind {
         Kind::Length => {
             let x = m.rounding.map_or(x, |digits| m.units.round_before(x, digits));
-            m.units.parse(&m.units.length_to(x, places.or(m.decimals))).map_or(x, fine)
+            if format.is_some_and(|f| f.feet_inches == Some(true)) && m.units.imperial() {
+                // Lettered as a size, finer than the project shows its lengths.
+                fine(crate::size_text::to_finest(x))
+            } else {
+                m.units.parse(&m.units.length_to(x, places.or(m.decimals))).map_or(x, fine)
+            }
         }
         Kind::Area => {
             let per = 1.0 / m.display.area(m.units, 1e6).0;
@@ -2580,7 +2594,7 @@ impl Row<'_> {
                         };
                         reckon::eval(f.text, units, f.kind, &|n| by.kind(n), &mut |n: &str| {
                             let exact = other(n) && !by.formulas.contains_key(n);
-                            number(n, if exact { self.field_of(self.cat, n, true) } else { self.value(n, path) })
+                            number(n, if exact { self.field_of(self.cat, n, true) } else { self.read(n, path) })
                         })
                     }
                     None => family::eval(f.text, &mut |n: &str| number(n, self.input(n, path))),
@@ -2595,18 +2609,20 @@ impl Row<'_> {
             }
             None => self.field_of(self.cat, name, true),
         };
-        let v = match &by.shown {
-            Some(formats) => as_shown(self.m, by.kind(name), formats.get(name).copied().flatten(), v),
-            None => v,
-        };
         self.done.insert(name.to_string(), v.clone());
         v
+    }
+
+    /// Field `name` as a formula reads it: the number its cell shows, where the schedule calculates with those.
+    fn read(&mut self, name: &str, path: &mut Vec<String>) -> Value {
+        let v = self.value(name, path);
+        self.by.counted(self.m, name, v)
     }
 
     /// Field `name` as a formula reads it: a calculated one's own value, any other's as `elements` tells it (an area to
     /// 0.01 m²), which formulas were written on and keep their results by.
     fn input(&mut self, name: &str, path: &mut Vec<String>) -> Value {
-        if self.by.formulas.contains_key(name) { self.value(name, path) } else { self.field_of(self.cat, name, false) }
+        if self.by.formulas.contains_key(name) { self.read(name, path) } else { self.field_of(self.cat, name, false) }
     }
 
     /// Category `cat`'s field `name` of its element: its own, a project parameter's, or its family's. Its measures are
@@ -3173,15 +3189,16 @@ pub fn table_on(m: &Model, sc: &Schedule, on: Option<Id>) -> Result<Table, Strin
         Ordering::Equal
     });
     let summed = |f: &Field| f.total || (f.formula.is_none() && f.name == "Count");
+    let counted = |f: &Field, v: &Value| by.counted(m, &f.name, v.clone());
     let totals = fields.iter().any(|f| f.total || f.middle).then(|| {
         fields
             .iter()
             .enumerate()
             .map(|(i, f)| {
                 if f.total {
-                    sum(rows.iter().map(|(cells, ..)| &cells[i]))
+                    sum(rows.iter().map(|(cells, ..)| counted(f, &cells[i])))
                 } else if f.middle {
-                    average(rows.iter().map(|(cells, ..)| &cells[i]))
+                    average(rows.iter().map(|(cells, ..)| counted(f, &cells[i])))
                 } else {
                     Value::Null
                 }
@@ -3212,9 +3229,9 @@ pub fn table_on(m: &Model, sc: &Schedule, on: Option<Id>) -> Result<Table, Strin
                     .map(|(i, f)| {
                         let column = g.iter().filter_map(|cells| cells.get(i));
                         if f.middle {
-                            average(column)
+                            average(column.map(|v| counted(f, v)))
                         } else if summed(f) {
-                            sum(column)
+                            sum(column.map(|v| counted(f, v)))
                         } else {
                             let mut column = column;
                             let first = column.next().cloned().unwrap_or(Value::Null);
@@ -3248,6 +3265,19 @@ pub fn table_on(m: &Model, sc: &Schedule, on: Option<Id>) -> Result<Table, Strin
     Ok(Table { columns, rows, ids, totals })
 }
 
+/// Schedule `sc`'s table for a file in the project's units: its cells the numbers they show, where it calculates with
+/// those, so that a spreadsheet adds them up to the same totals.
+pub fn as_printed(m: &Model, sc: &Schedule, mut t: Table) -> Table {
+    if sc.calculate == Calculate::Shown {
+        for row in t.rows.iter_mut().chain(&mut t.totals) {
+            for (v, c) in row.iter_mut().zip(&t.columns) {
+                *v = as_shown(m, c.kind, c.format.as_ref(), std::mem::take(v));
+            }
+        }
+    }
+    t
+}
+
 /// What field `name` of category `cat` sorts and groups by, where a row's value for it is `v`: a phase, its place
 /// in the project's order (a phase never taken down comes after every phase), not its name; the rest, itself.
 fn sorts_as(m: &Model, cat: &str, name: &str, v: Value) -> Value {
@@ -3258,13 +3288,13 @@ fn sorts_as(m: &Model, cat: &str, name: &str, v: Value) -> Value {
 }
 
 /// The numbers among `values`, summed.
-fn sum<'a>(values: impl Iterator<Item = &'a Value>) -> Value {
-    serde_json::json!(fine(values.filter_map(Value::as_f64).sum::<f64>()))
+fn sum(values: impl Iterator<Item = Value>) -> Value {
+    serde_json::json!(fine(values.filter_map(|v| v.as_f64()).sum::<f64>()))
 }
 
 /// The arithmetic mean of the numbers among `values`; null when there are none.
-fn average<'a>(values: impl Iterator<Item = &'a Value>) -> Value {
-    let numbers: Vec<f64> = values.filter_map(Value::as_f64).collect();
+fn average(values: impl Iterator<Item = Value>) -> Value {
+    let numbers: Vec<f64> = values.filter_map(|v| v.as_f64()).collect();
     if numbers.is_empty() { Value::Null } else { serde_json::json!(fine(numbers.iter().sum::<f64>() / numbers.len() as f64)) }
 }
 

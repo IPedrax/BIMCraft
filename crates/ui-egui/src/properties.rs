@@ -5244,7 +5244,9 @@ impl BimApp {
                     let val = value(name);
                     // Its group type's, for a held member: greyed, name and value.
                     let theirs = held && !p.vary_by_group;
-                    let label = ui.add_enabled(!theirs, egui::Label::new(name.as_str()));
+                    // Mark and Comments are the app's own words; a parameter the project named keeps its name.
+                    let own = bimcraft_core::type_mark::is_given(model, name);
+                    let label = ui.add_enabled(!theirs, egui::Label::new(if own { t(name) } else { name.as_str() }));
                     let label = if p.description.is_empty() { label } else { label.on_hover_text(&p.description) };
                     if p.read_only {
                         // Shown, and changed only by a command.

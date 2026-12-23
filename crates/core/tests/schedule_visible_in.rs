@@ -40,8 +40,7 @@ mod tests {
     fn house() -> House {
         let mut s = Session::new();
         let one = *s.model.elements.iter().find(|(_, e)| e.category() == "level").unwrap().0;
-        let two =
-            s.model.elements.iter().filter(|(id, e)| e.category() == "level" && **id != one).map(|(id, _)| *id).next().unwrap_or_else(|| 0);
+        let two = s.model.elements.iter().filter(|(id, e)| e.category() == "level" && **id != one).map(|(id, _)| *id).next().unwrap_or(0);
         let two = if two == 0 { id(&run(&mut s, "level", json!({"name": "Level 2", "elevation": 3000}))) } else { two };
         let mut doors = Vec::new();
         for level in [one, two] {
