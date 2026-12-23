@@ -2191,11 +2191,11 @@ impl Crop {
         m.shown_crop(key).map(|[lo, hi]| Crop { lo, hi, turn })
     }
 
-    fn framed(&self, p: P2) -> P2 {
+    pub(crate) fn framed(&self, p: P2) -> P2 {
         if self.turn == 0.0 { p } else { turn(p, self.turn) }
     }
 
-    fn out_of_frame(&self, p: P2) -> P2 {
+    pub(crate) fn out_of_frame(&self, p: P2) -> P2 {
         if self.turn == 0.0 { p } else { turn(p, -self.turn) }
     }
 
@@ -2203,6 +2203,14 @@ impl Crop {
     pub fn inside(&self, p: P2) -> bool {
         let q = self.framed(p);
         (self.lo.0..=self.hi.0).contains(&q.0) && (self.lo.1..=self.hi.1).contains(&q.1)
+    }
+
+    /// Whether box `[x0, y0, x1, y1]` of the model may reach into it.
+    pub(crate) fn meets(&self, [x0, y0, x1, y1]: [f64; 4]) -> bool {
+        let at = [P2(x0, y0), P2(x1, y0), P2(x1, y1), P2(x0, y1)].map(|p| self.framed(p));
+        let span = |xs: [f64; 4]| xs.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| (lo.min(*x), hi.max(*x)));
+        let ((l, r), (b, t)) = (span(at.map(|p| p.0)), span(at.map(|p| p.1)));
+        l <= self.hi.0 && r >= self.lo.0 && b <= self.hi.1 && t >= self.lo.1
     }
 
     /// As much of the line from `a` to `b` as lies inside it, in the model's terms.
@@ -2269,14 +2277,14 @@ pub(crate) fn fit_turned(pts: &[P2], width: u32, height: u32, n: f64, angle: f64
 /// a window asks of a plan it fits, a tower's storey being a drawing of a hundred thousand primitives.
 pub fn plan_fit(m: &Model, level: impl Key, width: u32, height: u32, ceiling: bool) -> View {
     let level = m.guid(level);
-    let shows = if ceiling { plan_shows(m, level) } else { plan_extent(m, level) };
+    let shows = if ceiling { plan_shows(m, level) } else { plan_noted_extent(m, level) };
     fit_turned(&shows, width, height, scale_of(m, level), view_angle(m, level))
 }
 
 /// The plan of `level` fitted into `width` x `height` px, as an image of it is made: with its name lettered at its bottom left.
 pub fn plan(m: &Model, level: impl Key, width: u32, height: u32) -> Drawing {
     let level = m.guid(level);
-    let view = fit_turned(&plan_extent(m, level), width, height, scale_of(m, level), view_angle(m, level));
+    let view = fit_turned(&plan_noted_extent(m, level), width, height, scale_of(m, level), view_angle(m, level));
     draw_plan(m, level, view, false, annotation(m, level, view), scale_of(m, level), true)
 }
 
@@ -2294,6 +2302,24 @@ pub(crate) fn plan_extent(m: &Model, level: impl Key) -> Vec<P2> {
             c.corners().into_iter().chain(grids.flat_map(|(a, b)| [a, b])).collect()
         }
     }
+}
+
+/// [`plan_extent`], with the margins of its annotation crop where that is on: what an image or a window shows of it. A sheet
+/// frames it by its crop region alone, so its place on the paper stays as its annotation crop changes.
+fn plan_noted_extent(m: &Model, level: impl Key) -> Vec<P2> {
+    let level = m.guid(level);
+    let mut pts = plan_extent(m, level);
+    if let Some(c) = annotation_area(m, level) {
+        pts.extend(c.corners());
+    }
+    pts
+}
+
+/// The box view `key`'s annotation crop keeps, when it is on and the view is cropped.
+fn annotation_area(m: &Model, key: impl Key) -> Option<Crop> {
+    let key = m.guid(key);
+    crate::annotation_crop::of(m, key).filter(|a| a.on)?;
+    crate::annotation_crop::region(m, key)
 }
 
 /// Everything a plan of `level` shows, uncropped: its walls, floors, rooms, dimensions, tags,
@@ -2654,7 +2680,7 @@ fn bar_in_plan(d: &mut Drawing, rb: &crate::model::Rebar, dashed: bool, seen: &m
 }
 
 /// How far past the lowest and highest heights a section's grids run, mm.
-const GRID_PAST: f64 = 600.0;
+pub(crate) const GRID_PAST: f64 = 600.0;
 
 /// From the lowest level or solid `look` shows to the highest.
 /// The walls whose layers section or elevation `v` may cut between `first` and `last` along its line, by id: those near
@@ -3228,7 +3254,18 @@ pub fn section_fit_cancellable(
     }
     let [lo, hi] = section_bare(m, work, id, cancelled)?;
     let (n, room) = (scale_of(m, id), HeadRoom::of(m, id));
-    Some(fit_by(|scale| room.round([lo, hi], f64::from(annotation_of(n, scale)) / scale), width, height, n))
+    // The margins its annotation crop keeps round it. A detail of a section is seen from its region's start, which its
+    // annotation isn't.
+    let shift = match m.elements.get(id) {
+        Some(Element::DetailView(v)) => P2(v.region[0].0, 0.0),
+        _ => P2(0.0, 0.0),
+    };
+    let (alo, ahi) = annotation_area(m, id).map_or((lo, hi), |a| (a.lo - shift, a.hi - shift));
+    let extent = |scale: f64| {
+        let [a, b] = room.round([lo, hi], f64::from(annotation_of(n, scale)) / scale);
+        [P2(a.0.min(alo.0), a.1.min(alo.1)), P2(b.0.max(ahi.0), b.1.max(ahi.1))]
+    };
+    Some(fit_by(extent, width, height, n))
 }
 
 /// What section or elevation `id` shows, along its line and up, at `scale` px per mm, its annotation `k` times the size it is
@@ -5005,6 +5042,8 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
             _ => {}
         }
     }
+    // Its annotation crop, in the terms its annotation is placed in: along the line, and up.
+    let noted = crate::annotation_crop::Shown::of(m, id);
     for &(nid, e) in &own {
         if cancelled() {
             return None;
@@ -5014,11 +5053,11 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
         }
         d.owner = Some(nid);
         match e {
-            Element::Text(n) if m.same(n.view, id) => note(&mut d, m, n),
-            Element::Annotation(a) if m.same(a.view, id) => annotation_symbol(&mut d, m, a, false),
-            Element::Table(t) if m.same(t.view, id) => table::draw(&mut d, m, t),
-            Element::GraphicLegend(g) if m.same(g.view, id) => table::draw_graphic_legend(&mut d, m, g),
-            Element::Dimension(dm) if dm.view.is_some_and(|v| m.same(v, id)) => dimension(&mut d, m, dm),
+            Element::Text(n) if m.same(n.view, id) && noted.takes(n.at) => note(&mut d, m, n),
+            Element::Annotation(a) if m.same(a.view, id) && noted.takes(a.at) => annotation_symbol(&mut d, m, a, false),
+            Element::Table(t) if m.same(t.view, id) && noted.takes(t.at) => table::draw(&mut d, m, t),
+            Element::GraphicLegend(g) if m.same(g.view, id) && noted.takes(g.at) => table::draw_graphic_legend(&mut d, m, g),
+            Element::Dimension(dm) if dm.view.is_some_and(|v| m.same(v, id)) && noted.takes(dm.at) => dimension(&mut d, m, dm),
             Element::DetailLine(l) if m.same(l.view, id) => detail_line(&mut d, m, l),
             Element::RepeatingDetail(r) if m.same(r.view, id) => detail_members(&mut d, m, &r.members(m)),
             // Its callouts' boundaries and marks, in the section or elevation they are fragments of.
@@ -5037,8 +5076,10 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
             Element::Spot(sp) if m.same(sp.view, id) && !sp.slope => {
                 let z = m.spot_value(sp).unwrap_or(sp.at.1);
                 let anchor = P2(sp.at.0, z);
-                let at = d.view.px(anchor);
-                spot_mark(&mut d, m, sp, at, anchor);
+                if noted.takes(anchor) {
+                    let at = d.view.px(anchor);
+                    spot_mark(&mut d, m, sp, at, anchor);
+                }
             }
             _ => {}
         }
@@ -5185,7 +5226,7 @@ fn near_only<'a>(m: &Model, elements: Vec<(Id, &'a Element)>, near: Option<[f64;
 /// The box an element takes in plan, `[x0, y0, x1, y1]`, before what [`NEAR_SLACK`] allows: a wall's location line and
 /// thickness, a door's or window's wall's, a floor's, ceiling's or roof's outline, a column's, run's or component's box;
 /// none for the rest, which a plan near a view draws whatever it is.
-fn plan_box(m: &Model, id: Id, e: &Element) -> Option<[f64; 4]> {
+pub(crate) fn plan_box(m: &Model, id: Id, e: &Element) -> Option<[f64; 4]> {
     let of_wall = |w: &crate::model::Wall| {
         let [lo, hi] = walls::Axis::of(w).extent();
         let t = m.thickness(w).abs();
@@ -5290,7 +5331,8 @@ pub(crate) fn detail_extent(m: &Model, id: impl Key) -> Option<[P2; 2]> {
 /// elevation, from its region along the parent line and its heights.
 pub fn detail_fit(m: &Model, id: impl Key, width: u32, height: u32) -> View {
     if m.plan_level(id).is_some() {
-        let pts: Vec<P2> = detail_extent(m, id).map(|[lo, hi]| vec![lo, hi]).unwrap_or_else(|| plan_extent(m, id));
+        let mut pts: Vec<P2> = detail_extent(m, id).map(|[lo, hi]| vec![lo, hi]).unwrap_or_else(|| plan_extent(m, id));
+        pts.extend(annotation_area(m, id).into_iter().flat_map(|c| c.corners()));
         fit(&pts, width, height, scale_of(m, id))
     } else {
         section_fit(m, id, width, height)
@@ -6031,6 +6073,8 @@ fn plan_raw_capturing<'m>(
     let crop = Crop::of(m, key).filter(|_| !up);
     // Cropped, annotation shows whole while its anchor is inside the crop, and not at all outside it.
     let inside = |p: P2| crop.is_none_or(|c| c.inside(p));
+    // The plan's own annotation, by its annotation crop: past the crop region too, where that says.
+    let noted = if up { crate::annotation_crop::Shown::all() } else { crate::annotation_crop::Shown::of(m, key) };
     // Every room of the level is found among the same lines, which take each wall's joins and heights to find: once.
     let rooms = crate::rooms::Rooms::new(m);
     // Each room it shows: its region, or that it is redundant. Its colour is a fill of that region behind the model, as
@@ -7246,26 +7290,26 @@ fn plan_raw_capturing<'m>(
                 d.text(&covers, (x, y + 9.0), 12.0, INK);
                 d.grow(from, (x, y));
             }
-            Element::Dimension(dm) if m.annotation_in(e, key, up) && inside(dm.at) => dimension(&mut d, m, dm),
-            Element::Tag(t)
-                if m.annotation_in(e, key, up)
-                    && m.elements.id(t.host).is_some_and(shown)
-                    && m.tag_anchor(t).is_some_and(|a| inside(a + t.offset)) =>
-            {
+            Element::Dimension(dm) if m.annotation_in(e, key, up) && noted.dimension(m, dm) => dimension(&mut d, m, dm),
+            Element::Tag(t) if m.annotation_in(e, key, up) && m.elements.id(t.host).is_some_and(shown) && noted.tag(m, t) => {
                 tag(&mut d, m, t, &rooms)
             }
             // A circuit, on the plan of its board's level, which is none of an annotation's own views.
             Element::Circuit(c) if !up && m.level_of(e) == Some(level) => circuit_mark(&mut d, m, c),
-            Element::Text(n) if m.annotation_in(e, key, up) && inside(n.at) => note(&mut d, m, n),
-            Element::Annotation(a) if m.annotation_in(e, key, up) && inside(a.at) => annotation_symbol(&mut d, m, a, false),
-            Element::Table(t) if m.annotation_in(e, key, up) && inside(t.at) => table::draw(&mut d, m, t),
-            Element::GraphicLegend(g) if m.annotation_in(e, key, up) && inside(g.at) => table::draw_graphic_legend(&mut d, m, g),
+            Element::Text(n) if m.annotation_in(e, key, up) && noted.takes(n.at) => note(&mut d, m, n),
+            Element::Annotation(a) if m.annotation_in(e, key, up) && noted.takes(a.at) => annotation_symbol(&mut d, m, a, false),
+            Element::Table(t) if m.annotation_in(e, key, up) && noted.takes(t.at) => table::draw(&mut d, m, t),
+            Element::GraphicLegend(g) if m.annotation_in(e, key, up) && noted.takes(g.at) => table::draw_graphic_legend(&mut d, m, g),
             Element::DetailLine(l) if m.annotation_in(e, key, up) => detail_line(&mut d, m, l),
             Element::RepeatingDetail(r) if m.annotation_in(e, key, up) => detail_members(&mut d, m, &r.members(m)),
-            Element::Spot(sp) if sp.slope && m.annotation_in(e, key, up) && inside(sp.at) => slope_mark(&mut d, sp.at, m.spot_slope(sp)),
-            Element::Spot(sp) if sp.coordinate && m.annotation_in(e, key, up) && inside(sp.at) => spots::spot_coordinate(&mut d, m, sp),
-            Element::Spot(sp) if m.annotation_in(e, key, up) && inside(sp.at) => spot_mark(&mut d, m, sp, view.px(sp.at), sp.at),
-            Element::NorthArrow(n) if m.annotation_in(e, key, up) && inside(n.at) => north_arrow(&mut d, m, n.at),
+            Element::Spot(sp) if sp.slope && m.annotation_in(e, key, up) && noted.takes(sp.at) => {
+                slope_mark(&mut d, sp.at, m.spot_slope(sp))
+            }
+            Element::Spot(sp) if sp.coordinate && m.annotation_in(e, key, up) && noted.takes(sp.at) => {
+                spots::spot_coordinate(&mut d, m, sp)
+            }
+            Element::Spot(sp) if m.annotation_in(e, key, up) && noted.takes(sp.at) => spot_mark(&mut d, m, sp, view.px(sp.at), sp.at),
+            Element::NorthArrow(n) if m.annotation_in(e, key, up) && noted.takes(n.at) => north_arrow(&mut d, m, n.at),
             // A section's line is cropped as a line is.
             Element::Section(v) => section_mark(&mut d, m, id, v, Some(key)),
             Element::Elevation(v) if inside(crate::elevation::mark(v)) => elevation_mark(&mut d, m, v, Some(key)),

@@ -479,6 +479,7 @@ pub(super) fn area_plan(s: &mut Session, p: &Value) -> R {
         underlay: None,
         scope_box: None,
         area_set: Some(set.clone()),
+        annotation_crop: None,
     };
     let id = s.model_mut().insert(Element::PlanView(view));
     let warnings: Vec<String> = areas::off_walls(&s.model, Some(level), &set).into_iter().collect();

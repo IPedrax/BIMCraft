@@ -441,6 +441,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 22 also: a level type says which ends of its line have a head (`LevelType::heads`), and a section, an elevation or a callout
 /// of one may turn a level's on or off and jog it (`level_heads`). An earlier build of 22 leaves them out and draws each head at
 /// the right; a file of 21 holds none, and needs no step.
+/// 22 also: a view may say what of its annotation shows past its crop region (`annotation_crop` on a level, a plan view, a
+/// section, an elevation and a detail). An earlier build of 22 lists it as left out and draws the view's annotation as it did; a file
+/// without it draws as before and needs no step.
 /// 23 (provisional): a family parameter may hold multiline text, an image or a currency amount (`multilinetext`, `image` and
 /// `currency`), and a standalone family file may carry the pictures its image parameters name (`images`, left out when empty).
 /// A build that reads up to 22 refuses a file of 23 as newer, where it would otherwise fail on a parameter kind it doesn't
@@ -474,6 +477,10 @@ pub struct Level {
     /// Whether its crop region is drawn over it, its grips with it (Revit's Crop Region Visible): shown unless turned off.
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
     pub crop_visible: bool,
+    /// What of its annotation shows past its crop region, or whatever the region cuts; none, as its kind of view has it
+    /// ([`crate::annotation_crop`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub annotation_crop: Option<crate::annotation_crop::AnnotationCrop>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extent: Option<[P2; 2]>,
     /// What its plan hides and how it draws the rest.
@@ -525,6 +532,7 @@ impl Level {
             view_range: ViewRange::default(),
             crop: None,
             crop_visible: true,
+            annotation_crop: None,
             extent: None,
             graphics: Graphics::default(),
             section_box: false,
@@ -2640,6 +2648,10 @@ pub struct PlanView {
     /// Whether its crop region is drawn over it, its grips with it (Revit's Crop Region Visible): shown unless turned off.
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
     pub crop_visible: bool,
+    /// What of its annotation shows past its crop region, or whatever the region cuts; none, as its kind of view has it
+    /// ([`crate::annotation_crop`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub annotation_crop: Option<crate::annotation_crop::AnnotationCrop>,
     /// What it hides and how it draws the rest.
     #[serde(default, skip_serializing_if = "Graphics::is_default")]
     pub graphics: Graphics,
@@ -2692,6 +2704,9 @@ pub struct DetailView {
     /// What it hides and how it draws the rest.
     #[serde(default, skip_serializing_if = "Graphics::is_default")]
     pub graphics: Graphics,
+    /// What of its annotation shows past its region; none, as its kind of view has it ([`crate::annotation_crop`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub annotation_crop: Option<crate::annotation_crop::AnnotationCrop>,
 }
 
 /// A drafting view: a sheet of drawing of the project's own, in its own 2D coordinates (mm at 1 : 1), showing no model. Its
@@ -3891,6 +3906,10 @@ pub struct Section {
     /// Whether its crop region is drawn over it, its grips with it (Revit's Crop Region Visible): shown unless turned off.
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
     pub crop_visible: bool,
+    /// What of its annotation shows past its crop region, or whatever the region cuts; none, as its kind of view has it
+    /// ([`crate::annotation_crop`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub annotation_crop: Option<crate::annotation_crop::AnnotationCrop>,
     /// The line an elevation looks at, square to it from whichever side its mark stands on (`elevation.rs`): the edge it
     /// was placed on, kept as a line of its own, not a tie to what had the edge. One of FORMAT 18's, as `mark` is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -16135,6 +16154,9 @@ impl Model {
                 }
                 range_ok(&who, &l.view_range)?;
                 self.check_range(&who, id)?;
+                if let Some(a) = &l.annotation_crop {
+                    a.check(&who)?;
+                }
                 if let Some([a, b]) = l.crop {
                     crop(&who, a, b)?;
                 }
@@ -17104,6 +17126,9 @@ impl Model {
                 if self.same(v.parent, id) {
                     return Err(format!("{who}: it can't be a detail of itself"));
                 }
+                if let Some(a) = &v.annotation_crop {
+                    a.check(&who)?;
+                }
                 let [a, b] = v.region;
                 coord(&format!("{who} region"), a.0)?;
                 coord(&format!("{who} region"), a.1)?;
@@ -17173,6 +17198,9 @@ impl Model {
                 level_ok(v.level)?;
                 range_ok(&who, &v.view_range)?;
                 self.check_range(&who, id)?;
+                if let Some(a) = &v.annotation_crop {
+                    a.check(&who)?;
+                }
                 if let Some([a, b]) = v.crop {
                     crop(&who, a, b)?;
                 }
@@ -17326,6 +17354,9 @@ impl Model {
                 for (what, q) in v.mark.iter().map(|q| ("mark", q)).chain(v.reference.iter().flatten().map(|q| ("reference", q))) {
                     coord(&format!("{who} {what}"), q.0)?;
                     coord(&format!("{who} {what}"), q.1)?;
+                }
+                if let Some(a) = &v.annotation_crop {
+                    a.check(&who)?;
                 }
                 if let Some([bottom, top]) = v.crop {
                     coord(&format!("{who} crop"), bottom)?;

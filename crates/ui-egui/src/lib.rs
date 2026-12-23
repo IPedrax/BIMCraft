@@ -2593,6 +2593,18 @@ const EXTRUSION_TOOL: &str = msg!("Roof by Extrusion");
 const ONE_ROOF: &str = msg!("Select one roof: the one that runs into another");
 /// Why a roof others run into can't be joined itself.
 const HAS_JOINED: &str = msg!("Another roof runs into the selected one, so it can't run into a third. Unjoin that one first.");
+/// What Annotation Crop does, on its button and its row in Properties.
+pub(crate) const ANNOTATION_CROP_TIP: &str = msg!(
+    "Annotation Crop: show only the notes, tags and dimensions in the crop region and the margins round it; off, the crop cuts the model alone"
+);
+
+/// Said when annotation was placed where the view hides it.
+pub(crate) const ANNOTATION_HIDDEN: &str =
+    msg!("This view's annotation crop hides what you placed: drag its round handles out, or turn Annotation Crop off.");
+
+/// What an annotation crop's margin is, on its rows in Properties.
+pub(crate) const ANNOTATION_MARGIN_TIP: &str =
+    msg!("Annotation margin: how far past this side of the crop region notes still show, measured on paper, whatever the view's scale");
 
 impl BimApp {
     pub fn new(session: Session) -> BimApp {
@@ -3140,6 +3152,9 @@ impl BimApp {
         match self.exec(id, &params) {
             Ok(v) => {
                 self.status = Status::default();
+                if self.annotation_hidden(id, &params, &v) {
+                    self.status = Status { text: t(ANNOTATION_HIDDEN).into(), error: false, folders: Vec::new() };
+                }
                 Some(v)
             }
             // A group conflict is asked about in its own dialog (`group_conflict_window`), not said again in the corner.
@@ -3149,6 +3164,16 @@ impl BimApp {
                 None
             }
         }
+    }
+
+    /// Whether command `id`, run with `params` to `result`, put annotation where the open view's annotation crop hides it.
+    fn annotation_hidden(&self, id: &str, params: &Value, result: &Value) -> bool {
+        const PLACES: [&str; 9] =
+            ["text", "annotation", "tag", "dimension", "spot", "spot_slope", "spot_coordinate", "north_arrow", "move"];
+        let (true, Sheet::Plan(view) | Sheet::Section(view)) = (PLACES.contains(&id), self.sheet) else { return false };
+        let made = if id == "move" { params } else { result };
+        let many = made["ids"].as_array().into_iter().flatten().take(64);
+        many.chain(made.get("id")).filter_map(Value::as_u64).any(|e| bimcraft_core::annotation_crop::hides(&self.session.model, view, e))
     }
 
     /// Run a command on the project, in the view's phase and option: the one way the interface changes it, so that a Co-Work
@@ -8222,19 +8247,23 @@ impl BimApp {
             if big_button(ui, Icon::Template, "View Templates", self.templates_dialog.is_some(), tip).clicked() {
                 self.open_templates();
             }
-            if small_button(ui, Icon::ThinLines, "Thin Lines", self.thin, "Thin Lines (TL): every line one pixel wide").clicked() {
-                self.thin = !self.thin;
-            }
-            let dark = style::dark();
-            let tip = msg!("Choose a theme, including a dark interface with a light canvas");
-            let r = small_button(ui, Icon::Theme, "Dark Mode", dark, tip);
-            let at = r.rect.right_top() + vec2(-8.0, 9.0);
-            ui.painter().add(egui::Shape::convex_polygon(
-                vec![at + vec2(-3.0, -2.0), at + vec2(3.0, -2.0), at + vec2(0.0, 2.0)],
-                pal().icon,
-                Stroke::NONE,
-            ));
-            ribbon::choices(ui, &r, false, |ui| self.theme_choices(ui, true));
+            // One over the other, which leaves Annotation Crop its room.
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                if small_button(ui, Icon::ThinLines, "Thin Lines", self.thin, "Thin Lines (TL): every line one pixel wide").clicked() {
+                    self.thin = !self.thin;
+                }
+                let dark = style::dark();
+                let tip = msg!("Choose a theme, including a dark interface with a light canvas");
+                let r = small_button(ui, Icon::Theme, "Dark Mode", dark, tip);
+                let at = r.rect.right_top() + vec2(-8.0, 9.0);
+                ui.painter().add(egui::Shape::convex_polygon(
+                    vec![at + vec2(-3.0, -2.0), at + vec2(3.0, -2.0), at + vec2(0.0, 2.0)],
+                    pal().icon,
+                    Stroke::NONE,
+                ));
+                ribbon::choices(ui, &r, false, |ui| self.theme_choices(ui, true));
+            });
             // A plan's or a section's crop region: on to what it shows, or off.
             let view = match self.sheet {
                 Sheet::Plan(id) | Sheet::Section(id) => Some(id),
@@ -8250,6 +8279,22 @@ impl BimApp {
                 && let Some(id) = view
             {
                 self.run("crop", if cropped { json!({"view": id, "region": null}) } else { json!({"view": id}) });
+            }
+            // Its annotation's own, a cropped view's (a callout always is).
+            let noted = view
+                .filter(|id| bimcraft_core::annotation_crop::region(&self.session.model, *id).is_some())
+                .and_then(|id| Some((id, bimcraft_core::annotation_crop::of(&self.session.model, id)?)));
+            let on = noted.is_some_and(|(_, a)| a.on);
+            let button = |ui: &mut Ui| small_button(ui, Icon::AnnotationCrop, "Annotation Crop", on, ANNOTATION_CROP_TIP);
+            // At the top of the row, beside Crop View, which it belongs to.
+            let r = ui.vertical(|ui| ui.add_enabled_ui(noted.is_some(), button).inner).inner;
+            if r.on_disabled_hover_text(t(
+                "Annotation Crop: crop the view first (Crop View); it says which notes show round the crop region",
+            ))
+            .clicked()
+                && let Some((id, _)) = noted
+            {
+                self.run("annotation_crop", json!({"view": id, "on": !on}));
             }
         });
         panel(ui, "Create", |ui| {

@@ -39522,6 +39522,48 @@ msgstr ""
 msgid "Where the jog of {} meets its head"
 msgstr ""
 
+#: crates/core/src/commands.rs:2749
+#: crates/ui-egui/src/lib.rs:7240
+#: crates/ui-egui/src/properties.rs:654
+msgid "Annotation Crop"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7244
+msgid "Annotation Crop: crop the view first (Crop View); it says which notes show round the crop region"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2366
+msgid "Annotation Crop: show only the notes, tags and dimensions in the crop region and the margins round it; off, the crop cuts the model alone"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:3827
+msgid "Annotation crop: notes, tags and dimensions out to here show. Drag to change."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2375
+msgid "Annotation margin: how far past this side of the crop region notes still show, measured on paper, whatever the view's scale"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:657
+msgid "Bottom Margin"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:655
+msgid "Left Margin"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:656
+msgid "Right Margin"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2371
+msgid "This view's annotation crop hides what you placed: drag its round handles out, or turn Annotation Crop off."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:658
+msgid "Top Margin"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "Lề đóng gáy 0,75 in (19,05 mm)"
@@ -51491,4 +51533,16 @@ msgstr ""
 #~ msgstr ""
 #: crates/ui-egui/src/lib.rs:4593
 #~ msgid "Select the one roof that runs into another first."
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:657
+#~ msgid "Annotation Margin Bottom"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:655
+#~ msgid "Annotation Margin Left"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:656
+#~ msgid "Annotation Margin Right"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:658
+#~ msgid "Annotation Margin Top"
 #~ msgstr ""
