@@ -21,6 +21,9 @@ pub const NAME: &str = "Name";
 /// How far off a layer a point may be and still be on it, mm.
 const ON: f64 = 0.5;
 
+/// How far off a layer a point may be and still mean it, where the view cuts what it is a layer of, mm on paper.
+const REACH: f64 = 1.0;
+
 /// Why a tag names the material it does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum From {
@@ -221,6 +224,15 @@ fn trim_at(m: &Model, id: Id, view: Guid, p: P2) -> Option<Guid> {
     body.is_none_or(|b| first <= b + 1e-6).then_some(guid)
 }
 
+/// Whether vertical view `view` shows element `id` at `p`, or within `reach` of it; one with no solids is taken to be there.
+fn in_sight(m: &Model, id: Id, view: Guid, p: P2, reach: f64) -> bool {
+    let tris: Vec<_> = view3d::solids_of(m, id).into_iter().map(|s| s.triangles()).collect();
+    let steps = [P2(0.0, 0.0), P2(reach, 0.0), P2(-reach, 0.0), P2(0.0, reach), P2(0.0, -reach)];
+    tris.is_empty()
+        || (steps.into_iter().filter_map(|step| sight(m, view, p + step)))
+            .any(|(at, way)| tris.iter().any(|t| through(t, at, way).into_iter().any(|(_, out)| out > 0.0)))
+}
+
 /// Where the leader of a tag of trim `part` of element `id` ends for `at` in view `view`: there while the trim is, else in the middle of
 /// the nearest of it, where the trim went.
 fn trim_end(m: &Model, id: Id, part: Guid, view: Guid, at: P2) -> Option<P2> {
@@ -286,11 +298,44 @@ impl Model {
         layers(self, self.elements.get(id)?).get(near.layer).map(|l| l.guid)
     }
 
+    /// The part a new `tag` of element `id` means at `at` of view `view` (none, wherever it is): what is there, or the nearest layer
+    /// within [`REACH`]; none, the face the view sees, and only where it cuts none of its layers. Or why there is nothing there.
+    fn part_meant(&self, tag: &Tag, id: Id, view: Guid, at: Option<P2>) -> Result<Option<Guid>, String> {
+        if let Some(part) = at.and_then(|at| self.part_at(id, view, at)) {
+            return Ok(Some(part));
+        }
+        let of = self.elements.get(id).map_or(&[][..], |e| layers(self, e));
+        let reach = REACH * crate::graphics::scale_of(self, view);
+        let cut = at.or_else(|| self.tag_anchor(tag)).and_then(|p| across(self, id, view, p));
+        if let Some(found) = cut {
+            if at.is_none() {
+                return Err(format!("element {id}: the view cuts its layers, so say which: `layer`, or `at` a point on it"));
+            }
+            let off = |s: &Span| s.lo.max(-s.hi).max(0.0);
+            let near = found.spans.iter().min_by(|a, b| off(a).total_cmp(&off(b))).filter(|s| off(s) <= reach);
+            let part = near.and_then(|s| of.get(s.layer)).map(|l| l.guid);
+            return part
+                .map(Some)
+                .ok_or_else(|| format!("element {id} isn't there: give `at` a point on one of its layers, or its `layer`"));
+        }
+        // A wall stands across a plan: a face of it is never what is seen.
+        if !self.vertical_view(view) && !of.is_empty() && matches!(self.elements.get(id), Some(Element::Wall(_))) {
+            return Err(format!("element {id}: the plan cuts none of its layers there; give `at` a point on one, or its `layer`"));
+        }
+        if at.is_some_and(|at| self.vertical_view(view) && !in_sight(self, id, view, at, reach)) {
+            return Err(format!("element {id} isn't there in this view: give `at` a point on it"));
+        }
+        Ok(None)
+    }
+
     /// `tag`, a new one, naming what is at `at` of plan, section or elevation `shown`, or its host's layer `layer`: that layer or, where the
     /// view cuts none there, the face it sees. Or why there is nothing to name.
     pub fn material_tag(&self, tag: Tag, shown: Guid, at: Option<P2>, layer: Option<Guid>) -> Result<Tag, String> {
         let id = self.elements.id(tag.host).ok_or("what it names doesn't exist")?;
-        let part = layer.or_else(|| at.and_then(|at| self.part_at(id, shown, at)));
+        let part = match layer {
+            Some(layer) => Some(layer),
+            None => self.part_meant(&tag, id, shown, at)?,
+        };
         let mut tag = Tag { part, ..tag };
         let anchor = self.tag_anchor(&tag).ok_or_else(|| format!("element {id} has no place in this view"))?;
         if let Some(at) = at {
@@ -302,6 +347,11 @@ impl Model {
         if tag.type_name.is_none() && part.is_none() {
             return Err(format!("element {id}: the view cuts no layer there, and a tag of a face needs a type for materials (`tag_type`)"));
         }
+        if self.tagged_trim(&tag).is_some_and(|material| material.trim().is_empty()) {
+            return Err(format!(
+                "element {id}: its trim there takes the look of what it runs along; give it a material of its own to name"
+            ));
+        }
         if self.tagged_material(&tag).is_none() {
             return Err(format!("element {id} has no material there to name"));
         }
@@ -312,6 +362,24 @@ impl Model {
     pub fn tagged_layer(&self, t: &Tag) -> Option<&Layer> {
         let part = t.part?;
         layers(self, self.elements.get(t.host)?).iter().find(|l| l.guid == part)
+    }
+
+    /// The layer tag `t` names and how far through its host it is.
+    pub(crate) fn placed_layer(&self, t: &Tag) -> Option<Placed> {
+        placed(layers(self, self.elements.get(t.host)?), t.part?)
+    }
+
+    /// The part of element `id` that `said` is the id or the GUID of: a layer of its type, or a trim's GUID.
+    pub(crate) fn part_called(&self, id: Id, said: &Value) -> Result<Guid, String> {
+        let e = self.elements.get(id).ok_or_else(|| format!("element {id} doesn't exist"))?;
+        let of = layers(self, e);
+        let is = |g: Guid| said.as_str().is_some_and(|s| g.to_string() == s);
+        (of.iter().find(|l| said.as_u64().is_some_and(|n| n as Id == l.id) || is(l.guid)).map(|l| l.guid))
+            .or_else(|| trims(self, e).into_iter().map(|(g, _)| g).find(|g| is(*g)))
+            .ok_or_else(|| {
+                let there: Vec<String> = of.iter().map(|l| format!("{} ({})", l.id, l.material)).collect();
+                format!("element {id} has no layer {said}; its layers are: {}", there.join(", "))
+            })
     }
 
     /// The name of the material of the trim tag `t` names (none, the look of what it runs along); none when it names no trim there is.
@@ -411,22 +479,37 @@ impl Model {
     }
 }
 
-/// The layer of `now` that was `layer` of `before`, by what it is: the same function and material; the only one of its material; the
-/// only one of its function.
-fn same(layer: &Layer, now: &[Layer]) -> Option<Guid> {
+/// A layer and how far through its assembly it is, 0 for the first and 1 for the last.
+pub(crate) type Placed = (Layer, f64);
+
+fn how_far(k: usize, of: usize) -> f64 {
+    if of < 2 { 0.0 } else { k as f64 / (of - 1) as f64 }
+}
+
+/// The layer `part` of `of`, and how far through it is.
+fn placed(of: &[Layer], part: Guid) -> Option<Placed> {
+    let k = of.iter().position(|l| l.guid == part)?;
+    Some((of.get(k)?.clone(), how_far(k, of.len())))
+}
+
+/// The layer of `now` that was `layer`, by what it is: the same function and material (of two, the one as far through); the only one of its
+/// material; the only one of its function.
+fn same((layer, far): &Placed, now: &[Layer]) -> Option<Guid> {
     let one = |is: &dyn Fn(&Layer) -> bool| {
         let mut like = now.iter().filter(|l| is(l));
         like.next().filter(|_| like.next().is_none()).map(|l| l.guid)
     };
-    (now.iter().find(|l| l.function == layer.function && l.material == layer.material).map(|l| l.guid))
+    let alike = now.iter().enumerate().filter(|(_, l)| l.function == layer.function && l.material == layer.material);
+    let off = |k: usize| (how_far(k, now.len()) - far).abs();
+    (alike.min_by(|a, b| off(a.0).total_cmp(&off(b.0))).map(|(_, l)| l.guid))
         .or_else(|| one(&|l| l.material == layer.material && !l.material.trim().is_empty()))
         .or_else(|| one(&|l| l.function == layer.function))
 }
 
 /// The layer of element `id` that is the same as `layer`, of another's type ([`same`]).
-pub(crate) fn layer_like(m: &Model, id: Id, layer: &Layer) -> Option<Guid> {
+pub(crate) fn layer_like(m: &Model, id: Id, layer: &Placed) -> Option<Guid> {
     let now = layers(m, m.elements.get(id)?);
-    now.iter().find(|l| l.guid == layer.guid).map(|l| l.guid).or_else(|| same(layer, now))
+    now.iter().find(|l| l.guid == layer.0.guid).map(|l| l.guid).or_else(|| same(layer, now))
 }
 
 /// A tag whose words the command changed by giving it another layer to name, and what it says now; none, nothing: its layer is gone.
@@ -436,7 +519,7 @@ pub(crate) struct Named {
     pub now: Option<String>,
 }
 
-/// After a command: a tag whose host is of another type now, or whose type lost its layer, names the layer that is the same there, or
+/// After a command: a tag that has another host now, or whose host is of another type or lost its layer, names the layer that is the same there, or
 /// keeps the one it had, which is not there to name (`Model::tag_lost_part`). Those that say another material now, or none.
 pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model) -> Vec<Named> {
     let m = &s.model;
@@ -445,7 +528,9 @@ pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model) -> Vec<Named>
         Changed::Ids(ids) if !retyped => {
             let lookup = m.lookup();
             let on = |id: &Id| m.elements.guid(*id).into_iter().flat_map(|g| lookup.referrers(&g).collect::<Vec<_>>()).collect::<Vec<_>>();
-            ids.iter().filter(|id| m.elements.get(**id).is_some_and(|e| !layers(m, e).is_empty())).flat_map(on).collect()
+            let hosts = ids.iter().filter(|id| m.elements.get(**id).is_some_and(|e| !layers(m, e).is_empty())).flat_map(on);
+            let own = ids.iter().copied().filter(|id| matches!(m.elements.get(*id), Some(Element::Tag(t)) if t.part.is_some()));
+            hosts.chain(own).collect::<std::collections::BTreeSet<Id>>().into_iter().collect()
         }
         _ => m.elements.iter().filter(|(_, e)| matches!(e, Element::Tag(t) if t.part.is_some())).map(|(id, _)| *id).collect(),
     };
@@ -455,18 +540,20 @@ pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model) -> Vec<Named>
         if !m.tag_lost_part(t) {
             continue;
         }
-        if before.tagged_trim(t).is_some() {
+        // As it was: on what it named then.
+        let Some(Element::Tag(old)) = before.elements.get(id) else { continue };
+        if old.part == t.part && before.tagged_trim(old).is_some() {
             moved.push((id, None, Named { tag: id, now: None }));
             continue;
         }
         // One lost already stays so, unless its layer comes back.
-        let Some(was) = before.elements.get(t.host).and_then(|e| layers(before, e).iter().find(|l| Some(l.guid) == t.part)) else {
+        let Some(was) = before.elements.get(old.host).and_then(|e| placed(layers(before, e), t.part?)) else {
             continue;
         };
         let now = m.elements.get(t.host).map_or(&[][..], |e| layers(m, e));
-        let to = same(was, now);
+        let to = same(&was, now);
         let says = to.and_then(|g| now.iter().find(|l| l.guid == g)).map(|l| l.material.clone());
-        if to.is_none() || says.as_ref() != Some(&was.material) {
+        if to.is_none() || says.as_ref() != Some(&was.0.material) {
             moved.push((id, to, Named { tag: id, now: says }));
         } else {
             moved.push((id, to, Named { tag: 0, now: None }));

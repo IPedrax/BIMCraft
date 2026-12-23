@@ -8121,7 +8121,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr "Недопустимая плотность «{}». Введите значение в кг/м³"
 
-#: crates/core/src/commands.rs:23750
+#: crates/core/src/commands.rs:23745
 msgid "Dependent"
 msgstr "Зависимый"
 
@@ -8227,7 +8227,7 @@ msgstr "Отсоединить верх/основание"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr "Отсоединить верх и основание стен и колонн, чтобы задавать их независимо"
 
-#: crates/core/src/commands.rs:23543
+#: crates/core/src/commands.rs:23538
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -30493,7 +30493,7 @@ msgstr "Разблокировать"
 msgid "Unlock alignment"
 msgstr "Снять фиксацию выравнивания"
 
-#: crates/core/src/commands.rs:24123
+#: crates/core/src/commands.rs:24118
 msgid "Unnamed"
 msgstr "Без имени"
 
