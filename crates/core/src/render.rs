@@ -3551,9 +3551,42 @@ pub fn section_picture_of_cancellable(
     (!cancelled()).then_some(image)
 }
 
-/// [`section_picture`], of `w`'s solids and points.
+/// The most pixels a picture made in parts has: more than the whole of the largest custom paper, 6,096 px square.
+const MAX_PARTED: u64 = 5 * (view3d::MAX_SIDE as u64).pow(2) / 2;
+/// How far, px, a part of a picture is drawn past its own pixels, so the edges at a seam are drawn as in one picture.
+const SEAM: u32 = 8;
+
+/// [`section_picture`], of `w`'s solids and points. A view longer than the largest picture, as an elevation of a long
+/// building is on a sheet, is drawn in parts, joined; past [`MAX_PARTED`] it stops at the largest picture's side.
 pub(crate) fn section_picture_in(m: &Model, w: &SectionWork, id: impl Key, view: View, tints: &[(Id, Rgb)]) -> Option<Image> {
-    section_picture_of_in(m, w, id, view, view, tints)
+    let size = (view.width, view.height);
+    let one = size.0.max(size.1) <= view3d::MAX_SIDE;
+    if one || u64::from(size.0) * u64::from(size.1) > MAX_PARTED {
+        return section_picture_of_in(m, w, id, view, view, tints);
+    }
+    let mut whole = Image::blank(size.0, size.1);
+    let step = view3d::MAX_SIDE - 2 * SEAM;
+    // Each part's own pixels, and those drawn: a seam's worth more on every side that has a neighbour.
+    let spans = |side: u32| {
+        (0..side).step_by(step as usize).map(move |from| {
+            let to = (from + step).min(side);
+            (from, to, from.saturating_sub(SEAM), (to + SEAM).min(side))
+        })
+    };
+    for (top, bottom, y0, y1) in spans(size.1) {
+        for (left, right, x0, x1) in spans(size.0) {
+            let part = View {
+                cx: view.cx + (f64::from(x0 + x1) - f64::from(size.0)) / 2.0 / view.scale,
+                cy: view.cy - (f64::from(y0 + y1) - f64::from(size.1)) / 2.0 / view.scale,
+                width: x1 - x0,
+                height: y1 - y0,
+                ..view
+            };
+            let picture = section_picture_of_in(m, w, id, view, part, tints)?;
+            whole.put(&picture, (left - x0, top - y0), (left, top), (right - left, bottom - top));
+        }
+    }
+    Some(whole)
 }
 
 fn section_picture_of_in(m: &Model, w: &SectionWork, id: impl Key, view: View, pixels: View, tints: &[(Id, Rgb)]) -> Option<Image> {
