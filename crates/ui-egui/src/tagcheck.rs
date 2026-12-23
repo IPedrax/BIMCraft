@@ -86,7 +86,9 @@ impl BimApp {
                 .collect();
         }
         let (mut open, mut go) = (true, None);
-        egui::Window::new(t("Check Tags")).open(&mut open).default_width(420.0).collapsible(false).show(ctx, |ui| {
+        // Over the plan to start with, clear of the ribbon.
+        let at = self.canvas.rect.min + egui::vec2(24.0, 24.0);
+        egui::Window::new(t("Check Tags")).open(&mut open).default_pos(at).default_width(420.0).collapsible(false).show(ctx, |ui| {
             let count: usize = d.found.iter().map(|(_, _, rows)| rows.len()).sum();
             if d.found.is_empty() {
                 ui.label(RichText::new(t("No plan is on a sheet. Open a plan to check its tags.")).color(pal().muted));
