@@ -13,7 +13,7 @@ parameters of their families (an element's own family's first, so `parameter` an
 or windows under a name one of their families uses, unless it is that shared parameter), or calculated: a formula over the row's others, read as the family formula engine reads (lengths in mm, areas in
 m²), a field with no value leaving it with none (an unset yes or no is no). Filters compare numbers as the schedule shows
 them, so two that show the same are equal. The seven schedules every project has (`schedule::VIEWS`) aren't elements
-until changed or placed (`schedule::standard`), and a schedule named as one of them, in any language or case, is that one; renaming a parameter renames it in schedules and in the formulas naming it. The last of them is the sheet list (`of: "sheet"`), the project's sheets by their numbers, a category
+until changed or placed (`schedule::standard`), and a schedule named as one of them, in any language or case, is that one; renaming a parameter renames it in schedules and in the formulas naming it. The last of them is the sheet list (`of: "sheet"`), the project's sheets by their numbers (with each one's current revision, its date, description and whom it was issued to and by, as fields), a category
 no view draws.
 
 A door's or a window's Head Height (`schedule::HEAD_HEIGHT`, `head_height` in its JSON and in `modify`) is how high its head

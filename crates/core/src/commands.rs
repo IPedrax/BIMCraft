@@ -7144,7 +7144,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
                 extra.insert("comments".into(), json!(l.comments));
                 extra.insert("view_name".into(), json!(m.view_name(l.view)));
                 // The sheets it shows on: one, but for a view that goes on several.
-                let mut on: Vec<_> = m.sheets_of_cloud(l).into_iter().filter_map(|g| m.sheet(g)).collect();
+                let mut on: Vec<_> = m.sheets_of_cloud(id, l).into_iter().filter_map(|g| m.sheet(g)).collect();
                 on.sort_by(|a, b| a.number.cmp(&b.number));
                 let said = |f: fn(&crate::model::Sheet) -> &str| on.iter().map(|s| f(s)).collect::<Vec<_>>().join(", ");
                 extra.insert("sheet_number".into(), json!(said(|s| &s.number)));
