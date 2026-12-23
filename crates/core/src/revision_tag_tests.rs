@@ -64,7 +64,7 @@ fn a_cloud_gets_a_triangle_with_its_revisions_number() {
     cloud(&mut s, "Level 1");
     assert_eq!(s.model.tag_types.values().filter(|t| t.of == CLOUD).count(), 1);
     // The number is read, never kept.
-    run(&mut s, "revision", json!({"id": 1, "number": "B"}).as_object().map(|_| json!({"id": "A7", "number": "B"})).unwrap());
+    run(&mut s, "revision", json!({"id": "A7", "number": "B"}));
     assert_eq!(said(&s, t), "B");
     run(&mut s, "delete", json!({"ids": [c]}));
     assert!(s.model.elements.get(t).is_none(), "a tag goes with its cloud");
@@ -97,7 +97,7 @@ fn a_tag_shows_in_a_section_and_on_a_sheet_as_its_cloud_does() {
         let (c, t) = cloud(&mut s, view);
         assert!(drawn(&s, view, t) >= 3, "{view}");
         let r = run(&mut s, "revision", json!({}));
-        run(&mut s, "modify", json!({"id": c, "set": {"revision": r["id"]}}));
+        run(&mut s, "modify", json!({"id": c, "revision": r["id"]}));
         run(&mut s, "revision", json!({"id": r["id"], "show": "tag"}));
         assert!(drawn(&s, view, t) >= 3 && drawn(&s, view, c) == 0, "{view}: the tag alone");
         run(&mut s, "revision", json!({"id": r["id"], "show": "none"}));
@@ -109,7 +109,7 @@ fn a_tag_shows_in_a_section_and_on_a_sheet_as_its_cloud_does() {
 fn a_moved_tags_leader_ends_on_the_cloud() {
     let mut s = Session::new();
     let (c, t) = cloud(&mut s, "Level 1");
-    run(&mut s, "modify", json!({"id": t, "set": {"offset": [4000, 0]}}));
+    run(&mut s, "modify", json!({"id": t, "offset": [4000, 0]}));
     let m = &s.model;
     let end = m.anchor(c).unwrap() + m.tag_leader_end(&tag(&s, t), P2(4000.0, 0.0));
     assert!((1000.0..1200.0).contains(&end.0) && (0.0..=1000.0).contains(&end.1), "{end:?}");
@@ -129,15 +129,15 @@ fn clouds_without_a_default_type_get_no_tag_and_are_tagged_by_hand() {
     let more = run(&mut s, "tag", json!({"ids": [r["id"], c], "type": TAG}));
     assert_eq!(more["ids"].as_array().map(Vec::len), Some(2));
     assert_eq!(said(&s, id_of(&more["ids"][0])), said(&s, t));
-    let e = s.execute("modify", &json!({"id": t, "set": {"view": s.model.view_named("Level 1")}})).expect_err("a view of its own");
+    let e = s.execute("modify", &json!({"id": t, "view": s.model.view_named("Level 1")})).expect_err("a view of its own");
     assert!(e.contains("cloud's view"), "{e}");
 }
 
 #[test]
 fn a_family_draws_any_kinds_tags_and_reads_its_fields() {
     let mut s = Session::new();
-    let w = run(&mut s, "wall", json!({"start": [0, 0], "end": [6000, 0]}));
-    let d = run(&mut s, "door", json!({"host": w["id"], "offset": 3000, "mark": "D7"}));
+    let w = run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0]]}));
+    let d = run(&mut s, "door", json!({"wall": w["ids"][0], "offset": 3000, "mark": "D7"}));
     let label = |v: &str, y: f64| json!({"text": {"at": [0, y], "height": 2.5, "value": v}});
     run(
         &mut s,

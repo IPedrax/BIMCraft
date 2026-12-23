@@ -90,7 +90,7 @@ fn office(s: &mut Session, more: Value) {
     );
     for n in ["A1", "A2"] {
         let id = s.model.sheet_numbered(n).expect("a sheet");
-        run(s, "sheet", json!({"id": id, "title_block": "Office: A3"}));
+        run(s, "title_block", json!({"sheet": id, "type": "Office: A3"}));
     }
 }
 
