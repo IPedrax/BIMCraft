@@ -761,3 +761,25 @@ fn lines_under_a_big_one_are_evenly_spaced_and_those_of_one_text_type_as_always(
     let usual = crate::text::LINE_PITCH - 1.0;
     assert!((between - usual * 2.5).abs() < 1e-3, "{between} mm of white between them");
 }
+
+#[test]
+fn tag_all_in_a_plan_view_goes_by_what_that_view_hides_not_its_level_s() {
+    let mut s = Session::default();
+    run(&mut s, "wall", json!({"points": [[0, 0], [9000, 0]]}));
+    let a = run(&mut s, "door", json!({"at": [2000, 0]}))["id"].as_u64().unwrap();
+    let b = run(&mut s, "door", json!({"at": [6000, 0]}))["id"].as_u64().unwrap();
+    let view = run(&mut s, "duplicate_view", json!({"view": "Level 1"}))["id"].as_u64().unwrap();
+    run(&mut s, "graphics", json!({"view": view, "hide_elements": [a]}));
+    run(&mut s, "graphics", json!({"view": "Level 1", "hide_elements": [b]}));
+    let r = run(&mut s, "tag", json!({"level": view}));
+    let hosts: Vec<_> = r["ids"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| match s.model.elements.get(t.as_u64().unwrap()) {
+            Some(Element::Tag(t)) => s.model.elements.id(t.host).unwrap(),
+            other => panic!("a tag, not {other:?}"),
+        })
+        .collect();
+    assert_eq!(hosts, [b]);
+}

@@ -958,7 +958,7 @@ pub(crate) fn untagged_in(m: &Model, plan: impl crate::ids::Key, level: Guid, ce
             _ => None,
         })
         .collect();
-    let look = crate::graphics::Look::of(m, level);
+    let look = crate::graphics::Look::of(m, plan);
     m.elements
         .iter()
         .filter(|(id, e)| of(**id, e) && !tagged.contains(&m.guid(**id)) && m.level_of(e) == Some(level) && look.shows(**id))
