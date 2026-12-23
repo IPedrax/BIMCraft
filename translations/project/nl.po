@@ -431,7 +431,7 @@ msgstr "Schuifafsluiter"
 
 #: crates/core/src/family.rs:4636
 #: crates/core/src/model.rs:5569
-#: crates/core/src/view3d.rs:3343
+#: crates/core/src/view3d.rs:3414
 msgid "Glass"
 msgstr "Glas"
 
@@ -951,7 +951,7 @@ msgstr ""
 msgid "Rev."
 msgstr "Rev."
 
-#: crates/core/src/walls/sweeps/reveals.rs:412
+#: crates/core/src/walls/sweeps/reveals.rs:423
 msgid "Reveal"
 msgstr ""
 

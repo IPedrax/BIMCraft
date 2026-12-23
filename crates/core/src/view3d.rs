@@ -398,7 +398,7 @@ pub(crate) enum MeshDetails {
 const VOID_CURVES: usize = usize::MAX / 2;
 
 /// A curved surface's number in its element ([`Tri::curve`]) as a tag cutting carries ([`crate::csg::subtract_tagged`]): a
-/// curved wall's inside 1 and its outside 2, a void's from 3 on; 0 is none.
+/// curved wall's inside 1 and its outside 2 (a wall's prism numbers them 0 and 1: [`Solid::tris`]), a void's from 3 on; 0 is none.
 fn curve_tag(curve: Option<(Id, usize)>) -> u32 {
     match curve {
         Some((_, k)) if k < 2 => k as u32 + 1,
@@ -412,7 +412,7 @@ fn tagged_curve(tag: u32) -> Option<usize> {
     match tag {
         0 => None,
         1 | 2 => Some(tag as usize - 1),
-        _ => Some(VOID_CURVES + tag as usize),
+        _ => VOID_CURVES.checked_add(tag as usize),
     }
 }
 
@@ -9982,6 +9982,39 @@ mod tests {
             assert!(cut > whole && cut <= whole + 12, "{type_name}: {whole} surfaces, {cut} once cut");
             // A layer's texture steps by itself; the cut adds next to nothing.
             assert!(after <= before + 3, "{type_name}: a step of {before}, {after} once cut");
+        }
+    }
+
+    #[test]
+    fn a_groove_as_deep_as_a_layer_takes_the_whole_of_it_out_of_a_curved_wall() {
+        for arc in [180, 100, -60] {
+            let mut s = Session::new();
+            s.script(&format!(
+                r#"type {{"category": "wall", "name": "Layered", "layers": [{{"function": "finish", "material": "Brick", "thickness": 100}}, {{"function": "structure", "material": "Concrete block", "thickness": 100}}]}}
+                   family {{"name": "Deep", "category": "profile", "types": {{"One": {{}}}}, "profile": [{{"start": [0, 0], "end": [100, 0]}}, {{"start": [100, 0], "end": [100, 100]}}, {{"start": [100, 100], "end": [0, 100]}}, {{"start": [0, 100], "end": [0, 0]}}]}}
+                   wall {{"points": [[0, 0], [4000, 0]], "arc": {arc}, "type": "Layered"}}"#
+            ))
+            .unwrap();
+            let id = s.model.elements.iter().find(|(_, e)| matches!(e, Element::Wall(_))).map(|(id, _)| *id).unwrap();
+            // The family's one type needs no naming.
+            s.execute("wall_reveal", &serde_json::json!({"walls": [id], "height": 1000, "profile": "Deep"})).unwrap();
+            let brick = s.model.materials.get("Brick").map(|x| Rgb(x.color[0], x.color[1], x.color[2])).unwrap();
+            let scene = Scene::new(&s.model);
+            // Of the brick's triangles, how much lies between the groove's bottom and its top.
+            let left: f64 = scene
+                .tris
+                .iter()
+                .filter(|t| t.owner == id && t.color == brick)
+                .filter(|t| {
+                    t.p.iter().all(|p| p[2] > 999.0 && p[2] < 1101.0)
+                        && t.p.iter().any(|p| p[2] > 1010.0 && p[2] < 1090.0 || (t.p[0][2] - p[2]).abs() > 50.0)
+                })
+                .map(|t| {
+                    let n = cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0]));
+                    dot(n, n).sqrt() / 2.0
+                })
+                .sum();
+            assert!(left < 1.0, "arc {arc}: {left} mm² of brick at the groove's back");
         }
     }
 

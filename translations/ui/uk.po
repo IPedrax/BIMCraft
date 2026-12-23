@@ -22713,7 +22713,7 @@ msgstr "Номер періоду повернення"
 msgid "Rev."
 msgstr "Ред."
 
-#: crates/core/src/walls/sweeps/reveals.rs:412
+#: crates/core/src/walls/sweeps/reveals.rs:423
 msgid "Reveal"
 msgstr ""
 

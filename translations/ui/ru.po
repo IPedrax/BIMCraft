@@ -22713,7 +22713,7 @@ msgstr "Период повторяемости"
 msgid "Rev."
 msgstr "Изм."
 
-#: crates/core/src/walls/sweeps/reveals.rs:412
+#: crates/core/src/walls/sweeps/reveals.rs:423
 msgid "Reveal"
 msgstr ""
 

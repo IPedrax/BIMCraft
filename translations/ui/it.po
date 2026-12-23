@@ -22713,7 +22713,7 @@ msgstr "Tempo di ritorno"
 msgid "Rev."
 msgstr "Rev."
 
-#: crates/core/src/walls/sweeps/reveals.rs:412
+#: crates/core/src/walls/sweeps/reveals.rs:423
 msgid "Reveal"
 msgstr ""
 
