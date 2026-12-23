@@ -192,6 +192,13 @@ pub(crate) fn follow(s: &mut Session, before: &Model, mut v: Value) -> Value {
     if all.is_empty() {
         return v;
     }
+    // First, so that no side of a porch that went with its house is run on to meet it.
+    let drawn = areas::carried_drawn(&s.model, before);
+    for d in &drawn {
+        if let Some(Element::AreaLine(l)) = s.model_mut().elements.get_mut(d.id) {
+            l.curve = d.curve.clone();
+        }
+    }
     for again in all {
         let was = std::sync::Arc::clone(&s.model);
         for (made, exterior) in [(again.outline, true), (again.carried, false)] {
@@ -210,13 +217,14 @@ pub(crate) fn follow(s: &mut Session, before: &Model, mut v: Value) -> Value {
             }
         }
     }
-    let names = areas::carried_areas(&s.model, before);
+    let names = areas::carried_areas(&s.model, before, &drawn);
     for (id, point, label) in &names {
         if let Some(Element::Area(a)) = s.model_mut().elements.get_mut(*id) {
             (a.point, a.label) = (*point, *label);
         }
     }
     if let Some(o) = v.as_object_mut() {
+        add(o, "area_lines", &drawn.iter().map(|d| json!(d.id)).collect::<Vec<_>>());
         add(o, "areas", &names.iter().map(|(id, ..)| json!(id)).collect::<Vec<_>>());
         // A joint of one round may be gone with the next.
         if let Some(list) = o.get_mut("area_lines").and_then(Value::as_array_mut) {

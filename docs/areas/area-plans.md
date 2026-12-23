@@ -66,8 +66,8 @@ stretch, measured on the wall as it was, so a house moved far or turned leaves n
 the same side of the building, so on its other face. A line drawn by hand stays, but where it ended on a line that moved it runs on,
 or is cut back, along itself to meet that line again. A line the command itself changed, and one that was off its wall before, are
 left alone. An area whose walls
-all went alike, as when a whole house is moved, turned or mirrored, goes with them, and its label (`areas` in the reply); one with a
-side drawn by hand stays with that side. A new wall outside the outline is not taken in: that
+all went alike, as when a whole house is moved, turned or mirrored, goes with them, and its label (`areas` in the reply); lines
+drawn by hand that hang together with that house's lines alone, a porch's say, go too. A new wall outside the outline is not taken in: that
 is All Exterior Walls.
 
 What can't follow is said, once, in the reply's `warnings` (`areas::warn_of_left`): its area keeps the number it had

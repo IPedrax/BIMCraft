@@ -23,7 +23,7 @@ use bimcraft_i18n::msg;
 
 mod follow;
 mod look;
-pub(crate) use follow::{carried_areas, follow, turned_ties};
+pub(crate) use follow::{carried_areas, carried_drawn, follow, turned_ties};
 pub use look::{Look, LoopAt, Side, Strip, WallLines, gone_together, names, plans};
 
 /// The most area sets a project has.
@@ -1083,34 +1083,48 @@ pub(crate) fn left_short(m: &Model, level: Guid, set: &str, before: &BTreeMap<Id
         .collect()
 }
 
-/// The straight lines of `set` on `level` drawn by hand that ended on a line that has moved from where `before` says it was, and now
-/// end on nothing: each run on, or cut back, along itself to meet that line again, where it does.
+/// The straight lines of `set` on `level` drawn by hand that ended on a line that has moved from where `before` says it was, or past
+/// it by no more than its wall is thick, and now end on nothing: each run on, or cut back, along itself to meet that line again,
+/// where it does.
 pub(crate) fn drawn_to(m: &Model, level: Guid, set: &str, before: &BTreeMap<Id, Curve>) -> Vec<(Id, Curve)> {
+    struct Line {
+        id: Id,
+        segs: Vec<(P2, P2)>,
+        was: Option<Vec<(P2, P2)>>,
+        /// How thick the wall it was taken from is.
+        thick: Option<f64>,
+    }
     let near = |q: P2, (c, d): (P2, P2)| geom::dist_to_segment(q, c, d) <= TOL;
-    let all: Vec<(Id, bool, Vec<(P2, P2)>)> = lines(m, level, set).map(|(id, l)| (id, l.picked.is_some(), segments(&l.curve))).collect();
-    let met: Vec<(Vec<(P2, P2)>, &Vec<(P2, P2)>)> =
-        before.iter().filter_map(|(id, was)| Some((segments(was), &all.iter().find(|(o, ..)| o == id)?.2))).collect();
+    let line = |(id, l): (Id, &AreaLine)| {
+        let thick = l.picked.map(|p| m.wall(p.wall).map_or(0.0, |w| m.thickness(w).abs()));
+        Line { id, segs: segments(&l.curve), was: before.get(&id).map(segments), thick }
+    };
+    let all: Vec<Line> = lines(m, level, set).map(line).collect();
     let to = |id: Id, q: P2, other: P2| {
-        if all.iter().any(|(o, _, segs)| *o != id && segs.iter().any(|s| near(q, *s))) {
+        if all.iter().any(|o| o.id != id && o.segs.iter().any(|s| near(q, *s))) {
             return q;
         }
-        met.iter()
-            .filter(|(was, _)| was.iter().any(|s| near(q, *s)))
-            .flat_map(|(_, now)| now.iter())
-            .filter_map(|&(c, d)| Some((geom::line_intersection(q, other, c, d)?, (c, d))))
+        let crossing = |&(c, d): &(P2, P2)| geom::line_intersection(q, other, c, d).filter(|x| x.is_finite() && near(*x, (c, d)));
+        let ended = |l: &&Line| {
+            let past = |s: &(P2, P2)| crossing(s).is_some_and(|x| near(x, (q, other)) && x.dist(q) <= l.thick.unwrap_or(0.0));
+            l.was.iter().flatten().any(|s| near(q, *s) || past(s))
+        };
+        all.iter()
+            .filter(ended)
+            .flat_map(|l| l.segs.iter().filter_map(crossing))
             // Never past its other end, which would turn it round.
-            .filter(|&(x, s)| x.is_finite() && near(x, s) && (x - other).dot((q - other).unit()) > TOL)
-            .map(|(x, _)| geom::micron(x))
+            .filter(|x| (*x - other).dot((q - other).unit()) > TOL)
+            .map(geom::micron)
             .min_by(|x, y| x.dist(q).total_cmp(&y.dist(q)))
             .unwrap_or(q)
     };
     all.iter()
-        .filter(|(id, from_wall, segs)| !from_wall && segs.len() == 1 && !before.contains_key(id))
-        .filter_map(|(id, _, segs)| {
-            let &(a, b) = segs.first()?;
-            let from = to(*id, a, b);
-            let end = to(*id, b, from);
-            ((from != a || end != b) && from.dist(end) > TOL).then(|| (*id, Curve::line(from, end)))
+        .filter(|l| l.thick.is_none() && l.segs.len() == 1 && l.was.is_none())
+        .filter_map(|l| {
+            let &(a, b) = l.segs.first()?;
+            let from = to(l.id, a, b);
+            let end = to(l.id, b, from);
+            ((from != a || end != b) && from.dist(end) > TOL).then(|| (l.id, Curve::line(from, end)))
         })
         .collect()
 }

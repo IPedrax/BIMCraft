@@ -137,7 +137,8 @@ fn whole_outline(m: &Model, level: Guid, set: &str, face: Face, offset: f64) -> 
 }
 
 /// A turn (or a mirroring) about one point and a slide: how a wall went.
-struct Went {
+#[derive(Clone, Copy)]
+pub(crate) struct Went {
     from: P2,
     to: P2,
     was: P2,
@@ -159,9 +160,89 @@ impl Went {
     }
 }
 
+/// How `walls` went, each as it was and as it is, where one motion takes them all.
+fn one_motion(walls: &[(&crate::model::Wall, &crate::model::Wall)]) -> Option<Went> {
+    let &(first, moved) = walls.first()?;
+    // Turned before mirrored: walls flipped where they stand went nowhere.
+    [(false, false), (false, true), (true, false), (true, true)]
+        .into_iter()
+        .map(|(mirrored, swapped)| {
+            let (to, end) = if swapped { (moved.end, moved.start) } else { (moved.start, moved.end) };
+            Went { from: first.start, to, was: (first.end - first.start).unit(), now: (end - to).unit(), mirrored }
+        })
+        .find(|w| walls.iter().all(|(a, b)| w.takes(a, b)))
+}
+
+/// A line drawn by hand that went with a building: its curve now, and how the building went.
+pub(crate) struct Along {
+    pub id: Id,
+    pub curve: Curve,
+    went: Went,
+}
+
+/// The lines drawn by hand that a whole building took along, a porch's say: every wall the lines they hang together with were taken
+/// from went by one motion. Where only some of those walls went, the drawn lines stay.
+pub(crate) fn carried_drawn(m: &Model, before: &Model) -> Vec<Along> {
+    let mut groups: BTreeSet<(Guid, &str)> = BTreeSet::new();
+    for id in before.lookup().rare("arealine") {
+        if let Some(Element::AreaLine(l)) = before.elements.get(id)
+            && l.picked.is_none()
+        {
+            groups.insert((l.level, l.set.as_str()));
+        }
+    }
+    let mut out = Vec::new();
+    for (level, set) in groups {
+        let all: Vec<(Id, &AreaLine)> = lines(before, level, set).collect();
+        let segs: Vec<Vec<(P2, P2)>> = all.iter().map(|(_, l)| segments(&l.curve)).collect();
+        // Nothing on this level moved, as after most edits.
+        let still = |l: &AreaLine| l.picked.is_none_or(|p| before.wall(p.wall) == m.wall(p.wall));
+        if all.iter().all(|(_, l)| still(l)) {
+            continue;
+        }
+        let touch = |a: &[(P2, P2)], b: &[(P2, P2)]| {
+            let near = |q: P2, (c, d): (P2, P2)| geom::dist_to_segment(q, c, d) <= TOL;
+            a.iter().any(|&(p, q)| {
+                b.iter().any(|&(c, d)| {
+                    near(p, (c, d))
+                        || near(q, (c, d))
+                        || near(c, (p, q))
+                        || near(d, (p, q))
+                        || geom::line_intersection(p, q, c, d).is_some_and(|x| x.is_finite() && near(x, (p, q)) && near(x, (c, d)))
+                })
+            })
+        };
+        let mut left: Vec<usize> = (0..all.len()).collect();
+        while let Some(first) = left.pop() {
+            // The lines that hang together with this one.
+            let mut together = vec![first];
+            let mut k = 0;
+            while let Some(of) = together.get(k).and_then(|i| segs.get(*i)) {
+                let (more, rest) = left.into_iter().partition(|j| segs.get(*j).is_some_and(|s| touch(of, s)));
+                left = rest;
+                together.extend::<Vec<usize>>(more);
+                k += 1;
+            }
+            let members: Vec<(Id, &AreaLine)> = together.iter().filter_map(|i| all.get(*i)).copied().collect();
+            let walls: Option<Vec<_>> =
+                members.iter().filter_map(|(_, l)| l.picked).map(|p| Some((before.wall(p.wall)?, m.wall(p.wall)?))).collect();
+            let Some(went) = walls.and_then(|w| one_motion(&w)) else { continue };
+            for (id, l) in members {
+                let unchanged = matches!(m.elements.get(id), Some(Element::AreaLine(now)) if now == l);
+                let curve = l.curve.map(|q| geom::micron(went.at(q)));
+                if l.picked.is_none() && unchanged && !same_line(&curve, &l.curve) {
+                    out.push(Along { id, curve, went });
+                }
+            }
+        }
+    }
+    out
+}
+
 /// The areas whose loop went as one, every wall round it moved, turned or mirrored alike, as a whole house is moved: each with where
-/// its point and its label are now. Not those the command itself moved, nor one with a side drawn by hand, which stays.
-pub(crate) fn carried_areas(m: &Model, before: &Model) -> Vec<(Id, P2, Option<P2>)> {
+/// its point and its label are now. Not those the command itself moved, nor one with a side drawn by hand that is
+/// not among `drawn`, those that went along.
+pub(crate) fn carried_areas(m: &Model, before: &Model, drawn: &[Along]) -> Vec<(Id, P2, Option<P2>)> {
     let all = Areas::new(before);
     let near = |q: P2, l: &AreaLine| segments(&l.curve).iter().any(|(c, d)| geom::dist_to_segment(q, *c, *d) <= TOL);
     let went = |id: Id| {
@@ -169,29 +250,27 @@ pub(crate) fn carried_areas(m: &Model, before: &Model) -> Vec<(Id, P2, Option<P2
         if old != a {
             return None;
         }
-        let there: Vec<&AreaLine> = lines(before, old.level, old.set(before)?).map(|(_, l)| l).collect();
+        let there: Vec<(Id, &AreaLine)> = lines(before, old.level, old.set(before)?).collect();
         let ring = all.bound(id, old).ok()?.outer;
         let mut round: Vec<Guid> = Vec::new();
+        // How a drawn side went: one wall alone looks the same turned half round and mirrored, its whole building doesn't.
+        let mut house: Option<Went> = None;
         for (p, q) in ring.iter().zip(ring.iter().cycle().skip(1)) {
             let middle = (*p + *q) * 0.5;
-            match there.iter().filter(|l| near(middle, l)).find_map(|l| l.picked) {
+            let on = || there.iter().filter(|(_, l)| near(middle, l));
+            match on().find_map(|(_, l)| l.picked) {
                 Some(p) if round.contains(&p.wall) => {}
                 Some(p) => round.push(p.wall),
-                // A joint across a step between two walls' faces.
-                None if p.dist(*q) <= MAX_STEP => {}
-                None => return None,
+                None => match on().find_map(|(id, _)| drawn.iter().find(|d| d.id == *id)) {
+                    Some(d) => house = Some(d.went),
+                    // A joint across a step between two walls' faces.
+                    None if p.dist(*q) <= MAX_STEP => {}
+                    None => return None,
+                },
             }
         }
         let walls: Vec<_> = round.iter().map(|w| Some((before.wall(*w)?, m.wall(*w)?))).collect::<Option<_>>()?;
-        let &(first, moved) = walls.first()?;
-        // Turned before mirrored: walls flipped where they stand went nowhere.
-        let went = [(false, false), (false, true), (true, false), (true, true)]
-            .into_iter()
-            .map(|(mirrored, swapped)| {
-                let (to, end) = if swapped { (moved.end, moved.start) } else { (moved.start, moved.end) };
-                Went { from: first.start, to, was: (first.end - first.start).unit(), now: (end - to).unit(), mirrored }
-            })
-            .find(|w| walls.iter().all(|(a, b)| w.takes(a, b)))?;
+        let went = house.filter(|h| walls.iter().all(|(a, b)| h.takes(a, b))).or_else(|| one_motion(&walls))?;
         let point = geom::micron(went.at(old.point));
         (point.is_finite() && point.dist(old.point) > TOL).then(|| (id, point, old.label.map(|l| geom::micron(went.at(l)))))
     };
