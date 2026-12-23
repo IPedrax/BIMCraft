@@ -14271,7 +14271,7 @@ impl Model {
             }
             p.check_ifc().map_err(|e| format!("{who}: {e}"))?;
             if p.scope == Scope::Type {
-                if let Some(c) = p.categories.iter().find(|c| crate::parameters::typeless(c)) {
+                if let Some(c) = p.categories.iter().find(|c| crate::parameters::typeless(c, p.kind)) {
                     return Err(format!(
                         "{who}: {c}s have no types, so it can't be a type parameter for them; make it an instance parameter or take {c} off"
                     ));

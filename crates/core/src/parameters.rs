@@ -99,9 +99,10 @@ pub struct DictionaryRef {
 /// The categories whose elements have no type: a type parameter can't be for them. A room's type is its room type.
 pub const TYPELESS: [&str; 5] = ["stair", "ramp", "mass", "project", "material"];
 
-/// Whether a type parameter can't be for `category`. A material is no type and holds its values itself, so one can be for materials.
-pub fn typeless(category: &str) -> bool {
-    category != crate::materials::CATEGORY && TYPELESS.contains(&category)
+/// Whether a type parameter of `kind` can't be for `category`. A material has no type, but holds a pick from a key table beside types
+/// that do: its keynote.
+pub fn typeless(category: &str, kind: ParameterKind) -> bool {
+    TYPELESS.contains(&category) && !(kind == ParameterKind::Key && category == crate::materials::CATEGORY)
 }
 
 /// The category of project parameters a family's elements are.
@@ -657,11 +658,15 @@ pub fn plan(m: &Model, rows: &[Definition], choices: &Choices) -> Vec<Planned> {
                     one.status = "create";
                 }
                 one.categories = cats.into_iter().collect();
+                // Another project's keynotes come as the text they say, which only types hold.
+                if row.guid == Some(crate::keynotes::GUID) && one.kind != ParameterKind::Key {
+                    one.categories.retain(|c| c != crate::materials::CATEGORY);
+                }
             }
         }
         if one.status != "conflict"
             && one.scope == Scope::Type
-            && let Some(c) = one.categories.iter().find(|c| typeless(c))
+            && let Some(c) = one.categories.iter().find(|c| typeless(c, one.kind))
         {
             let note = format!("{c}s have no types: make it an instance parameter, or take {c} off");
             one.status = "conflict";

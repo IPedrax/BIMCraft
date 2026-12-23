@@ -490,4 +490,23 @@ mod tests {
         }
         run(&mut s, "render", json!({"width": 200, "height": 150}));
     }
+
+    #[test]
+    fn only_a_pick_is_a_materials_and_its_types_at_once_and_in_another_projects_file_the_types_keep_it() {
+        let mut s = listed();
+        assert!(s.model.parameters["Keynote"].categories.iter().any(|c| c == "material"));
+        // Anything else said of types is not for materials, which have none.
+        let e = s.execute("parameter", &json!({"name": "By type", "categories": ["material"], "scope": "type"})).unwrap_err();
+        assert!(e.contains("material"), "{e}");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("office.bimparams").to_string_lossy().into_owned();
+        run(&mut s, "parameter_export", json!({"path": path}));
+        // Read back here, it is as it was; in a project without the list, it is words its types hold.
+        run(&mut s, "parameter_import", json!({"path": path}));
+        assert!(s.model.parameters["Keynote"].categories.iter().any(|c| c == "material"));
+        let mut other = Session::new();
+        run(&mut other, "parameter_import", json!({"path": path}));
+        let p = &other.model.parameters["Keynote"];
+        assert!(p.categories.iter().any(|c| c == "wall") && p.categories.iter().all(|c| c != "material"), "{:?}", p.categories);
+    }
 }
