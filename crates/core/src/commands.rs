@@ -2657,7 +2657,7 @@ pub static ALL: &[Command] = &[
         "tag",
         ui_msg!("Tag by Category"),
         &["TG"],
-        "{ids?: [id,…], label?, type?, level?, view?, ceiling?, category?, offset?: [dx, dy], leader?, orientation?, material?: true, at?: [x, y], layer?} tags elements with a field of theirs: a door's or \
+        "{ids?: [id,…], label?, type?, level?, view?, ceiling?, category?, offset?: [dx, dy], leader?, orientation?, material?: true, keynote?: true, at?: [x, y], layer?} tags elements with a field of theirs: a door's or \
          window's mark, a room's, terrain's or mass's name, a stair's risers, a ramp's slope, else the type, or `label`, any field its category's schedule has (`Height`, `Area`, a \
          project parameter); doors, windows, walls, columns, components, floors, ceilings, roofs, toposolids, rooms, runs, stairs, railings, masses and bars. `offset` \
          mm from the point it names (beside the wall for a door or window, else up and right); without ids, every door and window \
@@ -2683,7 +2683,11 @@ pub static ALL: &[Command] = &[
          layer. It says the material's name, or what a tag type for `material` says of it (`Mark`, `Description`, a project parameter of \
          materials). Its leader ends in the middle of its layer. Of a type changed or swapped, it names the layer of the same function and \
          material, else the only one of the material, or of the function; else it says nothing until its layer is back: the reply's `now_names` \
-         lists those that say something else now",
+         lists those that say something else now. \
+         `keynote: true` tags `ids` with their keynote: the layer or the trim at `at`, or `layer`, with its material's; with neither, the \
+         element, with its type's `Keynote`, else its material's. The list is key table `Keynotes`, key the number, column `Text` the note: \
+         making or importing it makes the parameter `Keynote` of types (`type_parameter`) and materials (`material`) that picks from it. What a \
+         tag says is its type's, of `keynote`: `Number`, `Text` or another column. The reply's `keynotes` are the numbers, null where there is none yet",
         tag,
     ),
     edit(
@@ -2712,7 +2716,7 @@ pub static ALL: &[Command] = &[
         "tag_type",
         ui_msg!("Tag Types"),
         &[],
-        "{name?, of?, like?, rename?, delete?: true, parts?, text_type?, shape?, background?, position?, gap?, orientation?, leader?, leader_arrowhead?, arrowhead_size?, whole_unit?, default?, starters?: true} a tag type of \
+        "{name?, of?, like?, rename?, delete?: true, parts?, text_type?, shape?, background?, position?, gap?, orientation?, leader?, leader_arrowhead?, arrowhead_size?, whole_unit?, width?, align?, default?, starters?: true} a tag type of \
          the project's: `of` the kind its tags name (door, window, wall, room, floor, component…, or component/plumbing and the \
          other family categories for components of those families alone), `parts` what they say, in order: \
          [{parameter, prefix?, suffix?, break?, text_type?}], each a field a schedule of `of` has or a project parameter, the words before \
@@ -2723,7 +2727,8 @@ pub static ALL: &[Command] = &[
          they name (beside, as a tag of no type goes; above is up in the view, or, for a tag whose orientation is model, up from its words), \
          `orientation` how a new tag of it lies, and `leader` auto|always|never: auto, once it is moved clear by hand. `leader_arrowhead` \
          filled|empty|dot|empty_dot|none (none) ends its leaders, `arrowhead_size` mm on paper (2.5). \
-         `whole_unit: true`, of windows: one tag for all the windows joined with the one it is on, at their middle. A \
+         `whole_unit: true`, of windows: one tag for all the windows joined with the one it is on, at their middle. \
+         `width` mm on paper: a longer line goes on in the next (null, none does), and `align` left|center|right how lines stand. A \
          new one starts as `like` says, else as a tag of no type draws. `rename` renames it, its tags following; `delete` takes it \
          away while no tag is of it. `default: true` makes it the type new tags of its kind take. `starters: true` alone gives the \
          project the starter types it lacks and makes them the defaults of kinds that have none, as a new project has them. Without \
@@ -19091,6 +19096,7 @@ fn tag(s: &mut Session, p: &Value) -> R {
             "orientation",
             "type",
             "material",
+            "keynote",
             "at",
             "layer",
         ],
@@ -19160,13 +19166,20 @@ fn tag(s: &mut Session, p: &Value) -> R {
         }
         tag
     };
+    // A keynote's: of a layer or a trim, or of the element.
+    if flag(c, p, "keynote")? || typed.is_some_and(|t| t.of == crate::keynotes::KIND) {
+        if flag(c, p, "material")? || label.is_some() {
+            return Err(bad(c, "a keynote's tag is of a type for keynotes, without `material` and `label`"));
+        }
+        return note_tag(s, p, crate::keynotes::KIND, (type_name, label, leader, orientation, offset));
+    }
     // A material's: of one layer, or of a face.
     let of_material = flag(c, p, "material")? || !absent(p.get("layer")) || typed.is_some_and(|t| t.of == crate::tag_parts::KIND);
     if of_material {
-        return material_tag(s, p, (type_name, label, leader, orientation, offset));
+        return note_tag(s, p, crate::tag_parts::KIND, (type_name, label, leader, orientation, offset));
     }
     if !absent(p.get("at")) {
-        return Err(bad(c, "`at` is the point a material's tag names: give `material: true` with it"));
+        return Err(bad(c, "`at` is the point a material's or a keynote's tag names: give `material: true` or `keynote: true` with it"));
     }
     // In a section, an elevation or a detail of one: tags in its drawing plane, of what it sees.
     if !absent(p.get("view")) {
@@ -19189,7 +19202,7 @@ fn tag(s: &mut Session, p: &Value) -> R {
                 .elements
                 .values()
                 .filter_map(|e| match e {
-                    Element::Tag(t) if t.view.is_some_and(|tv| m.same(tv, v)) && !m.tags_material(t) => Some(t),
+                    Element::Tag(t) if t.view.is_some_and(|tv| m.same(tv, v)) && !m.tags_note(t) => Some(t),
                     _ => None,
                 })
                 .flat_map(|t| m.tag_names(t))
@@ -19267,11 +19280,12 @@ fn tag(s: &mut Session, p: &Value) -> R {
 /// What a tag is told to be: its type, its label, whether it has a leader, how it lies and where its words are.
 type TagAsked = (Option<String>, Option<String>, Option<bool>, Option<TagOrientation>, Option<P2>);
 
-/// `tag` of the materials of `ids`: the layer the view cuts at `at`, or `layer`; with neither, the face the view shows.
-fn material_tag(s: &mut Session, p: &Value, (type_name, label, leader, orientation, offset): TagAsked) -> R {
-    use crate::tag_parts::KIND;
+/// `tag` of the materials or the keynotes (`of`) of `ids`: the layer the view cuts at `at`, or `layer`; with neither, the face the view shows
+/// or, a keynote's, the element.
+fn note_tag(s: &mut Session, p: &Value, of: &str, (type_name, label, leader, orientation, offset): TagAsked) -> R {
     let c = "tag";
     let m = &s.model;
+    let keynote = of == crate::keynotes::KIND;
     let hosts = ids_param(c, m, p)?;
     let (view, ceiling, shown) = if absent(p.get("view")) {
         let (level, view) = annotation_plan_param(c, m, p, "level")?;
@@ -19287,14 +19301,20 @@ fn material_tag(s: &mut Session, p: &Value, (type_name, label, leader, orientati
         }
         (Some(m.guid(v)), false, m.guid(v))
     };
-    if let Some(t) = type_name.as_ref().and_then(|n| m.tag_types.get(n)).filter(|t| t.of != KIND) {
-        return Err(bad(c, format!("tag type `{}` is for a {}, not a material", type_name.unwrap_or_default(), t.of)));
+    if let Some(t) = type_name.as_ref().and_then(|n| m.tag_types.get(n)).filter(|t| t.of != of) {
+        return Err(bad(c, format!("tag type `{}` is for a {}, not a {of}", type_name.unwrap_or_default(), t.of)));
     }
     // No type asked for with `type: null` or a label.
     let type_name = match type_name {
-        None if label.is_none() && p.get("type").is_none() => m.tag_defaults.get(KIND).cloned(),
+        None if label.is_none() && p.get("type").is_none() => m.tag_defaults.get(of).cloned(),
         t => t,
     };
+    if keynote && type_name.is_none() {
+        return Err(bad(
+            c,
+            "there's no tag type for keynotes: `tag_type {starters: true}` makes them, or `tag_type {name, of: \"keynote\"}` one",
+        ));
+    }
     let at = point_opt(c, p, "at")?;
     if at.is_some() && hosts.len() > 1 {
         return Err(bad(c, "`at` is a point on one element: tag them one at a time, or by `layer`"));
@@ -19321,7 +19341,8 @@ fn material_tag(s: &mut Session, p: &Value, (type_name, label, leader, orientati
             by_view: false,
             label: label.clone(),
         };
-        let mut tag = m.material_tag(tag, shown, at, layer).map_err(|e| bad(c, e))?;
+        let made = if keynote { m.keynote_tag(tag, shown, at, layer) } else { m.material_tag(tag, shown, at, layer) };
+        let mut tag = made.map_err(|e| bad(c, e))?;
         tag.offset = offset.or_else(|| tag.type_name.is_none().then(|| m.tag_rest(&tag)));
         tags.push(tag);
     }
@@ -19331,11 +19352,12 @@ fn material_tag(s: &mut Session, p: &Value, (type_name, label, leader, orientati
     let says: Vec<Option<String>> = ids
         .iter()
         .map(|id| match m.elements.get(*id) {
+            Some(Element::Tag(t)) if keynote => m.tagged_keynote(t).map(|(key, _)| key.to_string()),
             Some(Element::Tag(t)) => m.tagged_material(t).map(|(name, _)| name),
             _ => None,
         })
         .collect();
-    let mut reply = json!({"ids": ids, "materials": says});
+    let mut reply = json!({"ids": ids, if keynote { "keynotes" } else { "materials" }: says});
     if !crowded.is_empty() {
         reply["crowded"] = json!(crowded);
     }
@@ -19450,6 +19472,8 @@ fn tag_type(s: &mut Session, p: &Value) -> R {
             "leader_arrowhead",
             "arrowhead_size",
             "whole_unit",
+            "width",
+            "align",
             "default",
             "starters",
         ],
@@ -19506,10 +19530,12 @@ fn tag_type(s: &mut Session, p: &Value) -> R {
             "leader_arrowhead",
             "arrowhead_size",
             "whole_unit",
+            "width",
+            "align",
         ] {
             match p.get(key) {
                 None => {}
-                Some(Value::Null) if key != "text_type" => {}
+                Some(Value::Null) if !["text_type", "width"].contains(&key) => {}
                 Some(value) => {
                     o.insert(key.into(), value.clone());
                 }

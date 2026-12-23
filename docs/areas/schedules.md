@@ -162,8 +162,8 @@ GUIDs. `key_table` makes and changes one, `key_table_export` and `key_table_impo
 key, a unit in a heading being what its numbers are in; what can't be read is refused by its row and the rest comes in).
 
 An element holds only which row it picks: a project parameter of kind `key` with a `table`, its value the row's key in memory and
-the row's GUID in a file (`Model::rekey_picks`), an element's own or its type's, for any category but the project, materials and
-title blocks. Each column is then a read-only field of the category (`key_tables::looked_up`), worked out when read, so
+the row's GUID in a file (`Model::rekey_picks`), an element's own, its type's or a material's, for any category but the project and
+title blocks (a type parameter may be for materials too: each holds its own value). Each column is then a read-only field of the category (`key_tables::looked_up`), worked out when read, so
 schedules, formulas, filters, conditional formats and tags have it and a change to the table reaches every element at once with
 none of them written. The field is called as the column is where the pick is named as its table (`SM per Person` of the pick `Use`
 from the table `Use`), else with the pick in front (`Floor Finish Maker`), so four finishes of a room come from one list. No

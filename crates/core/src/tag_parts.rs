@@ -301,7 +301,7 @@ impl Model {
     /// The part a new `tag` of element `id` means at `at` of view `view` (none, wherever it is): what is there, or the nearest layer
     /// within [`REACH`]; none, the face the view sees, and only where it cuts none of its layers. With it the point its leader is to end
     /// at: `at`, or the nearest on what is cut. Or why there is nothing there.
-    fn part_meant(&self, tag: &Tag, id: Id, view: Guid, at: Option<P2>) -> Result<(Option<Guid>, Option<P2>), String> {
+    pub(crate) fn part_meant(&self, tag: &Tag, id: Id, view: Guid, at: Option<P2>) -> Result<(Option<Guid>, Option<P2>), String> {
         if let Some(part) = at.and_then(|at| self.part_at(id, view, at)) {
             return Ok((Some(part), at));
         }
@@ -456,7 +456,13 @@ impl Model {
         if name == NAME {
             return Some(material.to_string()).filter(|n| !n.trim().is_empty());
         }
-        let held = self.materials.get(material)?.parameters.get(name)?;
+        let x = self.materials.get(material)?;
+        if let Some(l) = crate::key_tables::look(self, KIND, name) {
+            let held = crate::key_tables::material_value(self, x, &l)?;
+            return Some(crate::schedule::shown_to(self.units, self.decimals, crate::schedule::held(l.column.kind), held))
+                .filter(|v| !v.trim().is_empty());
+        }
+        let held = x.parameters.get(name)?;
         let kind = materials::built_in(name).or_else(|| self.parameters.get(name).map(|p| p.kind))?;
         Some(crate::schedule::shown_to(self.units, self.decimals, crate::schedule::held(kind), held)).filter(|v| !v.trim().is_empty())
     }

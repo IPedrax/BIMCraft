@@ -1,13 +1,16 @@
 //! Type Properties of a tag type: what its tags say of what they name (parameters, with words round them), its text type, its
 //! shape and its background. Edit Type opens it for a tag; for a tag of no type it starts one that draws the same.
 
-use bimcraft_core::family::{LabelPart, MAX_LABEL_PARTS};
+use bimcraft_core::family::{Align as TextAlign, LabelPart, MAX_LABEL_PARTS};
 use bimcraft_core::geom::P2;
+use bimcraft_core::keynotes;
 use bimcraft_core::model::{Element, Id, Model, Tag, TagOrientation};
 use bimcraft_core::rooms::Rooms;
 use bimcraft_core::spots::Arrowhead;
 use bimcraft_core::tag_parts;
-use bimcraft_core::tag_types::{MAX_GAP, MAX_HEAD, TagBackground, TagLeader, TagPosition, TagShape, TagType, category_of, part};
+use bimcraft_core::tag_types::{
+    MAX_GAP, MAX_HEAD, MAX_WIDTH, MIN_WIDTH, TagBackground, TagLeader, TagPosition, TagShape, TagType, category_of, part,
+};
 use bimcraft_i18n::msg;
 use egui::{Align, Checkbox, ComboBox, Context, DragValue, Id as UiId, Layout, Role, TextEdit, TextStyle, Ui, WidgetInfo, vec2};
 use serde_json::{Value, json};
@@ -73,6 +76,8 @@ impl TagTypeDialog {
         // Nor are a tag that lies level and one for one window written.
         p["orientation"] = json!(self.t.orientation);
         p["whole_unit"] = json!(self.t.whole_unit);
+        p["width"] = json!(self.t.width);
+        p["align"] = json!(self.t.align);
         p["default"] = json!(default);
         p
     }
@@ -83,7 +88,8 @@ pub(crate) fn tagged_kind(m: &Model, ids: &[Id]) -> Option<String> {
     let mut kinds: Option<Vec<String>> = None;
     for id in ids {
         let Some(Element::Tag(t)) = m.elements.get(*id) else { continue };
-        let own = m.tag_kinds(t.host);
+        // A keynote's says a number of the list, whatever its host is.
+        let own = if m.tags_keynote(t) { vec![keynotes::KIND.to_string()] } else { m.tag_kinds(t.host) };
         match &mut kinds {
             None => kinds = Some(own),
             Some(k) => k.retain(|x| own.contains(x)),
@@ -272,7 +278,9 @@ impl BimApp {
     /// The type picked in the Type Selector for the Tag tool or, for materials, the Material Tag tool: none, each kind's default.
     pub(crate) fn tag_type_picked(&self) -> Option<&String> {
         let materials = self.tool == Tool::MaterialTag;
-        let of = |n: &&String| self.session.model.tag_types.get(*n).is_some_and(|t| (t.of == tag_parts::KIND) == materials);
+        let of = |n: &&String| {
+            self.session.model.tag_types.get(*n).is_some_and(|t| (t.of == tag_parts::KIND) == materials && t.of != keynotes::KIND)
+        };
         self.types.get("tag").filter(of)
     }
 
@@ -492,6 +500,15 @@ impl BimApp {
                     let mut now = t(d.t.shape.name()).to_string();
                     tb.pick(t("Shape"), &mut now, &shapes);
                     d.t.shape = TagShape::ALL.into_iter().find(|s| t(s.name()) == now).unwrap_or(d.t.shape);
+                    let mut wraps = d.t.width.is_some();
+                    tb.check(t("Break Long Lines"), &mut wraps);
+                    d.t.width = wraps.then(|| d.t.width.unwrap_or(keynotes::WIDTH));
+                    if let Some(width) = &mut d.t.width {
+                        let wide = DragValue::new(width).range(MIN_WIDTH..=MAX_WIDTH).speed(0.5).max_decimals(1).suffix(" mm");
+                        tb.drag(t("Width on Paper"), wide);
+                    }
+                    let stand = [(TextAlign::Left, msg!("Left")), (TextAlign::Center, msg!("Center")), (TextAlign::Right, msg!("Right"))];
+                    one_of(tb, msg!("Text Alignment"), &mut d.t.align, &stand);
                     let mut clear = d.t.background == TagBackground::Clear;
                     tb.check(t("Transparent Background"), &mut clear);
                     d.t.background = if clear { TagBackground::Clear } else { TagBackground::Solid };

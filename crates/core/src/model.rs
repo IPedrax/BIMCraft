@@ -2864,6 +2864,7 @@ impl Tag {
             "door" | "window" | "rebar" => msg!("Mark"),
             // What has no type says what it is called, or how it climbs.
             "room" | "toposolid" | "toposurface" | "propertyline" | "mass" | "material" => msg!("Name"),
+            "keynote" => msg!("Number"),
             "stair" => msg!("Risers"),
             "ramp" => msg!("Slope"),
             _ => msg!("Type"),
@@ -14258,7 +14259,7 @@ impl Model {
             }
             p.check_ifc().map_err(|e| format!("{who}: {e}"))?;
             if p.scope == Scope::Type {
-                if let Some(c) = p.categories.iter().find(|c| crate::parameters::TYPELESS.contains(&c.as_str())) {
+                if let Some(c) = p.categories.iter().find(|c| crate::parameters::typeless(c)) {
                     return Err(format!(
                         "{who}: {c}s have no types, so it can't be a type parameter for them; make it an instance parameter or take {c} off"
                     ));
@@ -16859,10 +16860,14 @@ impl Model {
                 match &t.type_name {
                     Some(name) => {
                         let ty = known(&who, name, &self.tag_types)?;
-                        if t.part.is_some() && ty.of != crate::tag_parts::KIND {
-                            return Err(format!("{who}: it names a layer, so its type is for a material, not `{name}`, for a {}", ty.of));
+                        let note = ty.of == crate::tag_parts::KIND || ty.of == crate::keynotes::KIND;
+                        if t.part.is_some() && !note {
+                            return Err(format!(
+                                "{who}: it names a layer, so its type is for a material or a keynote, not `{name}`, for a {}",
+                                ty.of
+                            ));
                         }
-                        if ty.of != host.category() && ty.of != crate::tag_parts::KIND && !self.tag_kinds(t.host).contains(&ty.of) {
+                        if ty.of != host.category() && !note && !self.tag_kinds(t.host).contains(&ty.of) {
                             return Err(format!("{who}: tag type `{name}` is for a {}, not {} {}", ty.of, host.category(), t.host));
                         }
                         if t.label.is_some() {

@@ -544,6 +544,13 @@ fn bring_parameters(
                 .iter()
                 .filter_map(|id| from.elements.get(*id))
                 .filter_map(|e| crate::parameters::value_of(from, e, name, p)?.as_str().map(String::from))
+                // And those of the materials that came in.
+                .chain(
+                    from.materials
+                        .iter()
+                        .filter(|(n, x)| to.materials.get(*n).is_some_and(|y| y.parameters == x.parameters))
+                        .filter_map(|(_, x)| Some(x.parameters.get(name)?.as_str()?.to_string())),
+                )
                 .collect(),
             None => BTreeSet::new(),
         };
