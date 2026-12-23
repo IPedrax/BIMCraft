@@ -17,7 +17,7 @@ use crate::{BimApp, Status};
 
 /// The height of a line of the review, and the widths of its columns: the tick, the cell, the row, the field, three values.
 const LINE: f32 = 22.0;
-const WIDTHS: [f32; 7] = [24.0, 110.0, 110.0, 120.0, 120.0, 120.0, 120.0];
+const WIDTHS: [f32; 7] = [24.0, 130.0, 120.0, 130.0, 126.0, 128.0, 128.0];
 
 /// A file read and not yet applied: what it changes, and which of it is ticked.
 pub(crate) struct Review {
@@ -176,7 +176,7 @@ impl BimApp {
         let (mut export, mut close) = (false, false);
         let r = Modal::new(UiId::unique("schedule-text"), t("Export as Text")).width(420.0).show(ctx, |ui| {
             popup::body(ui, |ui| {
-                let mut pick = |ui: &mut Ui, label: &str, all: &[(&str, &str)], at: &mut usize| {
+                let pick = |ui: &mut Ui, label: &str, all: &[(&str, &str)], at: &mut usize| {
                     ui.horizontal(|ui| {
                         let l = ui.label(tf("{}:", &[t(label)]));
                         let said = all.get(*at).map_or("", |x| t(x.1));
@@ -324,7 +324,7 @@ impl BimApp {
                     0 => {
                         let name = tf("Take {}", &[&at]);
                         let r = ui.add(Checkbox::without_text(&mut on));
-                        r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::CheckBox, true, on, &name));
+                        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, &name));
                     }
                     1 => cell(ui, i, RichText::new(&at)),
                     2 => cell(ui, i, RichText::new(word(v, "row"))),

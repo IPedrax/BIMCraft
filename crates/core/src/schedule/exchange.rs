@@ -211,17 +211,20 @@ fn wrote(t: impl Into<String>) -> Put {
 /// What a column's drop-down offers a row's element: by its category, its family and the field.
 type Offered = BTreeMap<(String, Option<String>, String), (Vec<String>, bool)>;
 
-/// Adds schedule `sc` to `out` as a sheet, and what it says to the hidden one's `memory`.
-fn sheet(
-    m: &Model,
-    view: Option<Id>,
-    sc: &Schedule,
-    t: &Table,
-    number: usize,
-    out: &mut Book,
-    memory: &mut Vec<Vec<Put>>,
-    lists: &mut Lists,
-) {
+/// A stretch of rows with one list: its first and last row, the list, and whether nothing else may be typed there.
+type Stretch = (usize, usize, Vec<String>, bool);
+
+/// What a workbook is made of: its sheets, what the hidden one says of them, and the lists its drop-downs choose from.
+#[derive(Default)]
+struct Making {
+    out: Book,
+    memory: Vec<Vec<Put>>,
+    lists: Lists,
+}
+
+/// Adds schedule `sc`, the workbook's `number`th, as a sheet, and what it says to the hidden one.
+fn sheet(m: &Model, view: Option<Id>, sc: &Schedule, t: &Table, number: usize, making: &mut Making) {
+    let Making { out, memory, lists } = making;
     let name = if sc.name.is_empty() { crate::commands::category(&sc.of) } else { sc.name.clone() };
     let name = out.free_name(&name);
     let guid = view.map(|id| m.guid(id).to_string()).unwrap_or_default();
@@ -244,8 +247,7 @@ fn sheet(
     let mut widths: Vec<usize> = t.columns.iter().map(|c| titled(m, c).chars().count()).collect();
     let mut rows = vec![first];
     let formats: Vec<String> = t.columns.iter().map(|c| format_of(m, c, sc.suppress_zero)).collect();
-    // Each column's stretches of rows with one list, and whether nothing else may be typed there.
-    let mut stretches: Vec<Vec<(usize, usize, Vec<String>, bool)>> = vec![Vec::new(); t.columns.len()];
+    let mut stretches: Vec<Vec<Stretch>> = vec![Vec::new(); t.columns.len()];
     let mut offered: Offered = BTreeMap::new();
     let show = Show { units: m.units, display: &m.display, decimals: None, show_units: false, signs: None, rounding: None };
     let across = |a: Alignment, kind: Kind| match a {
@@ -405,14 +407,14 @@ pub(crate) fn schedule_export(s: &mut Session, p: &Value) -> R {
 }
 
 fn workbook(m: &Model, tables: &[(Option<Id>, Schedule, Arc<Table>)]) -> Vec<u8> {
-    let mut out = Book::default();
+    let mut making = Making::default();
     // The first look is the plain one.
-    out.style(Style::default());
-    let mut memory = vec![vec![wrote(MARK), plain(Cell::Number(LAYOUT))]];
-    let mut lists = Lists::default();
+    making.out.style(Style::default());
+    making.memory.push(vec![wrote(MARK), plain(Cell::Number(LAYOUT))]);
     for (i, (view, sc, t)) in tables.iter().enumerate() {
-        sheet(m, *view, sc, t, i + 1, &mut out, &mut memory, &mut lists);
+        sheet(m, *view, sc, t, i + 1, &mut making);
     }
+    let Making { mut out, memory, lists } = making;
     let hidden = |name: &str, rows| book::Sheet { name: name.into(), hidden: true, rows, ..book::Sheet::default() };
     out.sheets.push(hidden(LISTS, lists.rows()));
     out.sheets.push(hidden(MEMORY, memory));
@@ -618,7 +620,7 @@ fn from_workbook(m: &Model, sheets: Vec<book::Read>, left_out: &mut Vec<String>)
             continue;
         };
         let by_guid = Guid::parse(&k.guid).and_then(|g| m.elements.id(g)).map(|id| json!(id));
-        let schedule = [by_guid, Some(json!(k.name)).filter(|_| !k.name.is_empty()), Some(json!(k.category))]
+        let schedule = [by_guid, (!k.name.is_empty()).then(|| json!(k.name)), Some(json!(k.category))]
             .into_iter()
             .flatten()
             .find_map(|v| cells::find_schedule(m, &v))
