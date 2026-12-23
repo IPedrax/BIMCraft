@@ -2257,7 +2257,7 @@ msgstr "适用于所有视图；捕捉到当前视图中已启用的主网格或
 #: crates/ui-egui/src/stairdisplay.rs:136
 #: crates/ui-egui/src/standards.rs:934
 #: crates/ui-egui/src/table_edit.rs:357
-#: crates/ui-egui/src/tagdrawn.rs:153
+#: crates/ui-egui/src/tagdrawn.rs:156
 #: crates/ui-egui/src/texttypes.rs:437
 #: crates/ui-egui/src/typeprops.rs:403
 #: crates/ui-egui/src/viewrange.rs:261
@@ -3949,7 +3949,7 @@ msgstr "相机：单击视点所在位置，再单击其观察的目标：创建
 #: crates/ui-egui/src/stairdisplay.rs:135
 #: crates/ui-egui/src/standards.rs:879
 #: crates/ui-egui/src/standards.rs:935
-#: crates/ui-egui/src/tagdrawn.rs:152
+#: crates/ui-egui/src/tagdrawn.rs:155
 #: crates/ui-egui/src/tagtypes.rs:339
 #: crates/ui-egui/src/takeoff.rs:96
 #: crates/ui-egui/src/templates.rs:781
@@ -4490,7 +4490,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:2652
 #: crates/ui-egui/src/lib.rs:7131
-#: crates/ui-egui/src/tagcheck.rs:115
+#: crates/ui-egui/src/tagcheck.rs:117
 msgid "Check Tags"
 msgstr ""
 
@@ -9598,6 +9598,7 @@ msgid "Edit the type"
 msgstr "编辑类型"
 
 #: crates/ui-egui/src/graphics.rs:799
+#: crates/ui-egui/src/graphics.rs:814
 #: crates/ui-egui/src/graphics.rs:839
 #: crates/ui-egui/src/properties.rs:3981
 #: crates/ui-egui/src/properties.rs:5669
@@ -9711,7 +9712,7 @@ msgstr ""
 msgid "Elements"
 msgstr "图元"
 
-#: crates/ui-egui/src/tagcheck.rs:219
+#: crates/ui-egui/src/tagcheck.rs:221
 msgid "Elements of the kinds these plans tag as you draw. Annotate > Check Tags lists them."
 msgstr ""
 
@@ -10046,7 +10047,7 @@ msgstr ""
 msgid "Every slope-defining edge uses the new pitch. Upright edges keep their settings."
 msgstr ""
 
-#: crates/ui-egui/src/tagcheck.rs:120
+#: crates/ui-egui/src/tagcheck.rs:122
 msgid "Every tag here can be read."
 msgstr ""
 
@@ -17328,7 +17329,7 @@ msgstr ""
 msgid "No host on this network has that code: type the host's address too"
 msgstr "此网络中没有主机使用该代码：请同时输入主机的地址"
 
-#: crates/ui-egui/src/tagdrawn.rs:125
+#: crates/ui-egui/src/tagdrawn.rs:128
 msgid "No kind has a tag type yet. Make one with Edit Type on a tag."
 msgstr ""
 
@@ -17373,7 +17374,7 @@ msgstr ""
 msgid "No place, and no projected system of EPSG's, matches."
 msgstr ""
 
-#: crates/ui-egui/src/tagcheck.rs:118
+#: crates/ui-egui/src/tagcheck.rs:120
 msgid "No plan is on a sheet. Open a plan to check its tags."
 msgstr ""
 
@@ -18079,7 +18080,7 @@ msgstr ""
 #: crates/ui-egui/src/site/toposurface.rs:178
 #: crates/ui-egui/src/stairdisplay.rs:137
 #: crates/ui-egui/src/standards.rs:936
-#: crates/ui-egui/src/tagdrawn.rs:154
+#: crates/ui-egui/src/tagdrawn.rs:157
 #: crates/ui-egui/src/tagtypes.rs:340
 #: crates/ui-egui/src/takeoff.rs:97
 #: crates/ui-egui/src/templates.rs:782
@@ -26924,7 +26925,7 @@ msgid "Tabs"
 msgstr ""
 
 #: crates/ui-egui/src/lang.rs:38
-#: crates/ui-egui/src/tagcheck.rs:128
+#: crates/ui-egui/src/tagcheck.rs:130
 #: crates/ui-rune/src/messages.rs:358
 msgid "Tag"
 msgstr "标记"
@@ -26934,7 +26935,7 @@ msgstr "标记"
 msgid "Tag All"
 msgstr "全部标记"
 
-#: crates/ui-egui/src/tagcheck.rs:137
+#: crates/ui-egui/src/tagcheck.rs:139
 msgid "Tag All {}"
 msgstr ""
 
@@ -26945,7 +26946,7 @@ msgstr ""
 #: crates/ui-egui/src/graphics.rs:129
 #: crates/ui-egui/src/graphics.rs:810
 #: crates/ui-egui/src/graphics.rs:814
-#: crates/ui-egui/src/tagdrawn.rs:115
+#: crates/ui-egui/src/tagdrawn.rs:118
 #: crates/ui-egui/src/templates.rs:731
 msgid "Tag as You Draw"
 msgstr ""
@@ -26960,7 +26961,7 @@ msgstr "按类别标记"
 msgid "Tag by Category (TG): click an element to tag it with its type, a door's or window's mark, or the field in Label"
 msgstr "按类别标记 (TG)：单击图元，用其类型、门或窗的编号，或“标签”中的字段为其添加标记"
 
-#: crates/ui-egui/src/tagcheck.rs:128
+#: crates/ui-egui/src/tagcheck.rs:130
 msgid "Tag it at the first clear spot"
 msgstr ""
 
@@ -27954,7 +27955,7 @@ msgstr ""
 msgid "The kinds of wire, by material and insulation, and the current each size carries."
 msgstr ""
 
-#: crates/ui-egui/src/tagdrawn.rs:187
+#: crates/ui-egui/src/tagdrawn.rs:190
 msgid "The kinds this plan tags: what you draw of them has a tag, and ticking a kind tags what is there already"
 msgstr ""
 
@@ -30925,7 +30926,7 @@ msgstr "视图样板 (VT)：以名称保存的视图设置，供其他视图跟�
 
 #: crates/ui-egui/src/background_grid.rs:95
 #: crates/ui-egui/src/stairdisplay.rs:87
-#: crates/ui-egui/src/tagdrawn.rs:112
+#: crates/ui-egui/src/tagdrawn.rs:115
 msgid "View template {}"
 msgstr "视图样板 {}"
 
@@ -31578,7 +31579,7 @@ msgstr ""
 msgid "What would be left are points alone, which face no way to measure along."
 msgstr ""
 
-#: crates/ui-egui/src/tagdrawn.rs:122
+#: crates/ui-egui/src/tagdrawn.rs:125
 msgid "What you draw of these kinds has a tag. Ticking one tags what is there already."
 msgstr ""
 
@@ -31908,7 +31909,7 @@ msgstr "线框"
 msgid "Wires"
 msgstr "导线数"
 
-#: crates/ui-egui/src/tagcheck.rs:218
+#: crates/ui-egui/src/tagcheck.rs:220
 msgid "Without a tag in any of these plans: {}"
 msgstr ""
 
@@ -33666,7 +33667,7 @@ msgstr ""
 msgid "{} (primary)"
 msgstr "{}（主选项）"
 
-#: crates/ui-egui/src/tagdrawn.rs:134
+#: crates/ui-egui/src/tagdrawn.rs:137
 msgid "{} ({} without a tag)"
 msgstr ""
 
