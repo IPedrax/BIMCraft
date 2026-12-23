@@ -5232,6 +5232,7 @@ pub fn library(language: crate::language::Language) -> BTreeMap<String, Family> 
     families.extend(crate::plants::generic::library(language));
     families.push(crate::fascia::starters::family(language));
     families.extend(crate::gutter::starters::library(language));
+    families.extend(crate::irrigation::starters::library(language));
     families.into_iter().filter_map(|(name, v)| serde_json::from_value(v).ok().map(|f| (name, f))).collect()
 }
 

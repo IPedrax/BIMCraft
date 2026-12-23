@@ -39934,6 +39934,123 @@ msgctxt "category-plural"
 msgid "Irrigation Valves"
 msgstr "Válvulas de Irrigação"
 
+#: crates/ui-egui/src/site/irrigation.rs:156
+msgid "Arc:"
+msgstr "Arco:"
+
+#: crates/ui-egui/src/site/irrigation.rs:179
+msgid "Arc: `{}` is not an angle in degrees"
+msgstr "Arco: `{}` não é um ângulo em graus"
+
+#: crates/core/src/irrigation/starters.rs:18
+msgid "Bubbler"
+msgstr "Borbulhador"
+
+#: crates/core/src/graphics.rs:254
+msgid "Coverage"
+msgstr "Cobertura"
+
+#: crates/core/src/irrigation/starters.rs:18
+msgid "Drip Emitter"
+msgstr "Gotejador"
+
+#: crates/ui-egui/src/site/irrigation.rs:155
+msgid "How far it throws. Blank is as far as its type can"
+msgstr "O alcance do jato. Em branco, o maior que o tipo permite"
+
+#: crates/core/src/codes.rs:744
+msgid "How large on paper a plan draws the symbols of sprinklers and valves."
+msgstr "O tamanho no papel com que uma planta desenha os símbolos de aspersores e válvulas."
+
+#: crates/core/src/irrigation/starters.rs:18
+msgid "Impact Sprinkler"
+msgstr "Aspersor de Impacto"
+
+#: crates/ui-egui/src/site/irrigation.rs:48
+msgid "Irrigation Settings: the drip lines, the sprinkler heads and their symbols, and the pipe segments and systems, in the plumbing code of Manage > Building Codes"
+msgstr "Configurações de Irrigação: as linhas de gotejamento, os aspersores e seus símbolos, e os segmentos e sistemas de tubos, no código de hidráulica de Gerenciar > Códigos de Obras"
+
+#: crates/core/src/codes.rs:743
+msgid "Irrigation Symbols"
+msgstr "Símbolos de Irrigação"
+
+#: crates/ui-egui/src/site/irrigation.rs:96
+msgid "Open a plan first"
+msgstr "Abra uma planta primeiro"
+
+#: crates/ui-egui/src/site/irrigation.rs:178
+msgid "Radius: `{}` is not a length"
+msgstr "Raio: `{}` não é um comprimento"
+
+#: crates/core/src/irrigation/starters.rs:18
+msgid "Rotor Sprinkler"
+msgstr "Aspersor Rotor"
+
+#: crates/ui-egui/src/site/irrigation.rs:95
+msgid "Show Coverage"
+msgstr "Mostrar Cobertura"
+
+#: crates/ui-egui/src/site/irrigation.rs:90
+msgid "Show Coverage: hatches what each sprinkler waters in this view, so the ground left dry shows"
+msgstr "Mostrar Cobertura: hachura o que cada aspersor rega nesta vista, para que o terreno seco apareça"
+
+#: crates/core/src/irrigation/starters.rs:18
+msgid "Spray Sprinkler"
+msgstr "Aspersor Spray"
+
+#: crates/core/src/commands.rs:2078
+#: crates/ui-egui/src/site/irrigation.rs:72
+msgid "Sprinkler"
+msgstr "Aspersor"
+
+#: crates/ui-egui/src/site/irrigation.rs:69
+msgid "Sprinkler (SK): a head placed where you click, standing on the toposolid or the floor there. Radius, Arc and Start Angle on the Options Bar say what it waters"
+msgstr "Aspersor (SK): um aspersor colocado onde você clica, sobre o toposólido ou o piso ali. Raio, Arco e Ângulo Inicial na Barra de Opções dizem o que ele rega"
+
+#: crates/core/src/commands.rs:2094
+msgid "Sprinkler Coverage"
+msgstr "Cobertura dos Aspersores"
+
+#: crates/core/src/codes.rs:735
+msgid "Sprinkler Heads"
+msgstr "Tipos de Aspersor"
+
+#: crates/ui-egui/src/site/irrigation.rs:135
+msgid "Sprinkler:"
+msgstr "Aspersor:"
+
+#: crates/ui-egui/src/site/irrigation.rs:60
+msgid "Sprinklers"
+msgstr "Aspersores"
+
+#: crates/ui-egui/src/site/irrigation.rs:160
+msgid "Start Angle:"
+msgstr "Ângulo Inicial:"
+
+#: crates/ui-egui/src/site/irrigation.rs:180
+msgid "Start Angle: `{}` is not an angle in degrees"
+msgstr "Ângulo Inicial: `{}` não é um ângulo em graus"
+
+#: crates/core/src/codes.rs:736
+msgid "The classes of sprinkler new projects' sprinkler types are made from: throw, arc, pressure, and the water they give."
+msgstr "As classes de aspersor das quais são feitos os tipos de aspersor dos novos projetos: alcance, arco, pressão e a água que dão."
+
+#: crates/ui-egui/src/site/irrigation.rs:159
+msgid "The part of the circle it waters, in degrees. Blank is all of it"
+msgstr "A parte do círculo que ele rega, em graus. Em branco, o círculo inteiro"
+
+#: crates/ui-egui/src/site/irrigation.rs:127
+msgid "The project has no sprinkler family: load one first."
+msgstr "O projeto não tem família de aspersor: carregue uma primeiro."
+
+#: crates/core/src/graphics.rs:253
+msgid "Throw"
+msgstr "Alcance"
+
+#: crates/ui-egui/src/site/irrigation.rs:163
+msgid "Where its arc starts, in degrees counter-clockwise from east; the arc goes on counter-clockwise"
+msgstr "Onde o arco começa, em graus no sentido anti-horário a partir do leste; o arco segue no sentido anti-horário"
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 pol (19,05 mm) margem de fixação"

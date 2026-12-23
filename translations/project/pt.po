@@ -2054,6 +2054,26 @@ msgstr "Subida com Junta Articulada"
 msgid "Title"
 msgstr "Título"
 
+#: crates/core/src/irrigation/starters.rs:18
+msgid "Bubbler"
+msgstr "Borbulhador"
+
+#: crates/core/src/irrigation/starters.rs:18
+msgid "Drip Emitter"
+msgstr "Gotejador"
+
+#: crates/core/src/irrigation/starters.rs:18
+msgid "Impact Sprinkler"
+msgstr "Aspersor de Impacto"
+
+#: crates/core/src/irrigation/starters.rs:18
+msgid "Rotor Sprinkler"
+msgstr "Aspersor Rotor"
+
+#: crates/core/src/irrigation/starters.rs:18
+msgid "Spray Sprinkler"
+msgstr "Aspersor Spray"
+
 #: crates/core/src/loads.rs:83
 #~ msgid "bath"
 #~ msgstr "banheiro"

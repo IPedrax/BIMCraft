@@ -2454,6 +2454,32 @@ pub static ALL: &[Command] = &[
         irrigation_pipe,
     ),
     edit(
+        "sprinkler",
+        ui_msg!("Sprinkler"),
+        &["SK"],
+        "{at: [x,y], kind?: spray|rotor|impact|bubbler|drip_emitter, family?, type?, radius?: mm, arc?: degrees, start_angle?: \
+         degrees, flow?: L/min, popup?: mm, level?, offset?, host?} an irrigation sprinkler placed (a component of category \
+         irrigationsprinkler), by default a spray of its type's greatest radius and a full circle. The arc starts at `start_angle`, \
+         counter-clockwise from east, and goes on counter-clockwise. It stands on the top of the toposolid or floor under `at` and \
+         follows it when that is edited; `host` names another (an element's id or GUID, or as `component` takes it), or \
+         {level: name} for the level alone. `radius` and `arc` stay in the type's range (`Minimum Radius` … `Maximum Arc`). Its \
+         flow is its type's at that radius and arc unless `flow` says; `element` gives `flow_l_min`, `precip_mm_h` (set head to \
+         head) and `pressure_kpa`. Change them with `modify {id, params: {Radius, Arc, \"Start Angle\", \"Nozzle Flow\", \
+         \"Popup Height\"}}`. Plans draw its symbol at a size on paper, the edge of its throw (subcategory irrigationthrow) and, \
+         where a view shows subcategory irrigationcoverage, a hatch over what it wets",
+        crate::irrigation::commands::sprinkler,
+    ),
+    other(
+        "coverage",
+        ui_msg!("Sprinkler Coverage"),
+        "{on?: toposolid|floor|planting area, boundary?: [[x,y],…], ids?: [sprinkler, …]} how well sprinklers water a piece of \
+         ground: `area_m2`, `covered_m2`, `covered_percent`, `gaps` (the dry patches, the largest first: a point in each and its \
+         area), `head_to_head` (each head's throw reaches another head) and `short` (the heads that reach none), `flow_l_min` in \
+         all and `precip_mm_h` over the area, and `heads`, those that reach it (of `ids`, else all). By default the ground they \
+         all stand on. Read on a grid of points `read_every_mm` apart, so areas are to about that",
+        crate::irrigation::commands::coverage,
+    ),
+    edit(
         "duct",
         ui_msg!("Duct"),
         &["DU"],
@@ -7375,6 +7401,18 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         && let Some(told) = m.families.get(&c.family).and_then(|f| crate::plants::params::told(m, f, &c.type_name))
     {
         extra.insert("plant".into(), told);
+    }
+    // What a sprinkler throws and gives.
+    if let Element::Component(c) = e
+        && let Some(h) = m.families.get(&c.family).and_then(|f| crate::irrigation::Head::of(f, c))
+    {
+        extra.insert("kind".into(), json!(h.kind));
+        extra.insert("radius".into(), json!(h.radius));
+        extra.insert("arc".into(), json!(h.arc));
+        extra.insert("start_angle".into(), json!(h.start));
+        extra.insert("flow_l_min".into(), json!(h.flow_l_min().map(|q| (q * 1000.0).round() / 1000.0)));
+        extra.insert("precip_mm_h".into(), json!(h.precip_mm_h().map(hundredth)));
+        extra.insert("pressure_kpa".into(), json!(h.pressure_kpa));
     }
     // How big a plant that grows is shown, and from what: its age, the height it is planted at, or its mature size.
     if let Element::Component(c) = e

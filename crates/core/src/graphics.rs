@@ -264,6 +264,9 @@ pub const SUBCATEGORIES: &[Sub] = &[
     Sub { key: "conduitrisedrop", parent: "conduit", name: ui_msg!("Rise / Drop"), off: false },
     // A drip line, drawn as one dotted line at every detail level.
     Sub { key: "dripline", parent: "irrigationpipe", name: ui_msg!("Drip Line"), off: false },
+    // What a sprinkler wets: the edge of its throw, and a hatch over it, hidden unless a view shows it.
+    Sub { key: "irrigationthrow", parent: "irrigationsprinkler", name: ui_msg!("Throw"), off: false },
+    Sub { key: "irrigationcoverage", parent: "irrigationsprinkler", name: ui_msg!("Coverage"), off: true },
     // The insulation round a pipe or a duct: its lines beside the run in plan, its shell in 3D and in section.
     Sub { key: "pipeinsulation", parent: "pipe", name: ui_msg!("Insulation"), off: false },
     Sub { key: "ductinsulation", parent: "duct", name: ui_msg!("Insulation"), off: false },

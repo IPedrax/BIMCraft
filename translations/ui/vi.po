@@ -39931,6 +39931,123 @@ msgctxt "category-plural"
 msgid "Irrigation Valves"
 msgstr ""
 
+#: crates/ui-egui/src/site/irrigation.rs:156
+msgid "Arc:"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:179
+msgid "Arc: `{}` is not an angle in degrees"
+msgstr ""
+
+#: crates/core/src/irrigation/starters.rs:18
+msgid "Bubbler"
+msgstr ""
+
+#: crates/core/src/graphics.rs:254
+msgid "Coverage"
+msgstr ""
+
+#: crates/core/src/irrigation/starters.rs:18
+msgid "Drip Emitter"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:155
+msgid "How far it throws. Blank is as far as its type can"
+msgstr ""
+
+#: crates/core/src/codes.rs:744
+msgid "How large on paper a plan draws the symbols of sprinklers and valves."
+msgstr ""
+
+#: crates/core/src/irrigation/starters.rs:18
+msgid "Impact Sprinkler"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:48
+msgid "Irrigation Settings: the drip lines, the sprinkler heads and their symbols, and the pipe segments and systems, in the plumbing code of Manage > Building Codes"
+msgstr ""
+
+#: crates/core/src/codes.rs:743
+msgid "Irrigation Symbols"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:96
+msgid "Open a plan first"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:178
+msgid "Radius: `{}` is not a length"
+msgstr ""
+
+#: crates/core/src/irrigation/starters.rs:18
+msgid "Rotor Sprinkler"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:95
+msgid "Show Coverage"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:90
+msgid "Show Coverage: hatches what each sprinkler waters in this view, so the ground left dry shows"
+msgstr ""
+
+#: crates/core/src/irrigation/starters.rs:18
+msgid "Spray Sprinkler"
+msgstr ""
+
+#: crates/core/src/commands.rs:2078
+#: crates/ui-egui/src/site/irrigation.rs:72
+msgid "Sprinkler"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:69
+msgid "Sprinkler (SK): a head placed where you click, standing on the toposolid or the floor there. Radius, Arc and Start Angle on the Options Bar say what it waters"
+msgstr ""
+
+#: crates/core/src/commands.rs:2094
+msgid "Sprinkler Coverage"
+msgstr ""
+
+#: crates/core/src/codes.rs:735
+msgid "Sprinkler Heads"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:135
+msgid "Sprinkler:"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:60
+msgid "Sprinklers"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:160
+msgid "Start Angle:"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:180
+msgid "Start Angle: `{}` is not an angle in degrees"
+msgstr ""
+
+#: crates/core/src/codes.rs:736
+msgid "The classes of sprinkler new projects' sprinkler types are made from: throw, arc, pressure, and the water they give."
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:159
+msgid "The part of the circle it waters, in degrees. Blank is all of it"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:127
+msgid "The project has no sprinkler family: load one first."
+msgstr ""
+
+#: crates/core/src/graphics.rs:253
+msgid "Throw"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:163
+msgid "Where its arc starts, in degrees counter-clockwise from east; the arc goes on counter-clockwise"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "Lề đóng gáy 0,75 in (19,05 mm)"

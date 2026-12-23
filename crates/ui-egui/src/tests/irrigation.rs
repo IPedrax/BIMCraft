@@ -140,6 +140,71 @@ fn a_lateral_started_on_a_main_goes_on_at_the_mains_depth_and_joins_it() {
     assert_eq!(tees, 1);
 }
 
+/// The sprinklers there are, as `element_json` tells them.
+fn heads(h: &Harness<BimApp>) -> Vec<serde_json::Value> {
+    let m = &h.state().session.model;
+    let is =
+        |e: &Element| matches!(e, Element::Component(c) if m.families.get(&c.family).is_some_and(bimcraft_core::irrigation::head::throws));
+    m.elements.iter().filter(|(_, e)| is(e)).map(|(id, _)| bimcraft_core::element_json(m, *id)).collect()
+}
+
+#[test]
+fn the_sprinkler_tool_places_a_head_on_the_ground_with_the_options_bars_arc_and_radius() {
+    let mut h = wide(GROUND);
+    press(&mut h, "Irrigation");
+    shortcut(&mut h, "SK");
+    assert!(h.state().placing_sprinkler(), "the tool is on: {}", h.state().status.text);
+    type_into(&mut h, "Radius:", "3000");
+    type_into(&mut h, "Arc:", "90");
+    type_into(&mut h, "Start Angle:", "180");
+    click(&mut h, P2(3000.0, 1000.0));
+    let placed = heads(&h);
+    assert_eq!(placed.len(), 1, "{}", h.state().status.text);
+    let e = &placed[0];
+    let want = [("radius", 3000.0), ("arc", 90.0), ("start_angle", 180.0)];
+    assert!(want.iter().all(|(k, x)| (e[*k].as_f64().unwrap_or(f64::NAN) - x).abs() < 1e-6), "{e}");
+    // On the ground there: 0.1 mm a mm up from x = -2000.
+    let m = &h.state().session.model;
+    let c = m.elements.values().find_map(|e| if let Element::Component(c) = e { Some(c) } else { None }).expect("the head");
+    assert!(c.host.is_some() && (c.offset - 500.0).abs() < 1.0, "{c:?}");
+    // The tool stays on, and refuses what its type can't throw.
+    type_into(&mut h, "Radius:", "90000");
+    click(&mut h, P2(5000.0, 5000.0));
+    assert_eq!(heads(&h).len(), 1);
+    assert!(h.state().status.error && h.state().status.text.contains("Radius"), "{}", h.state().status.text);
+    type_into(&mut h, "Radius:", "far");
+    click(&mut h, P2(5000.0, 5000.0));
+    assert!(h.state().status.error && h.state().status.text.contains("far"), "{}", h.state().status.text);
+}
+
+#[test]
+fn in_the_3d_view_a_sprinkler_goes_on_the_ground_under_the_cursor() {
+    let mut h = wide(GROUND);
+    shortcut(&mut h, "3D");
+    shortcut(&mut h, "SK");
+    let at = h.state().screen3([3000.0, 1000.0, 500.0]);
+    click_at(&mut h, at);
+    assert_eq!(heads(&h).len(), 1, "{}", h.state().status.text);
+    let m = &h.state().session.model;
+    let c = m.elements.values().find_map(|e| if let Element::Component(c) = e { Some(c) } else { None }).expect("the head");
+    assert!(c.host.is_some() && c.at.dist(P2(3000.0, 1000.0)) < 100.0 && (c.offset - 500.0).abs() < 20.0, "{c:?}");
+}
+
+#[test]
+fn show_coverage_hatches_what_heads_water_in_this_view_and_takes_it_away() {
+    let mut h = wide(GROUND);
+    press(&mut h, "Irrigation");
+    let shown = |h: &Harness<BimApp>| {
+        let view = h.state().annotation_view().expect("a plan");
+        !plan_graphics(h, view).hides("irrigationcoverage")
+    };
+    assert!(!shown(&h));
+    press(&mut h, "Show Coverage");
+    assert!(shown(&h), "{}", h.state().status.text);
+    press(&mut h, "Show Coverage");
+    assert!(!shown(&h));
+}
+
 #[test]
 fn every_ribbon_tab_stays_in_sight_beside_a_contextual_one_at_the_windows_usual_width() {
     let mut h = app(BOX);
