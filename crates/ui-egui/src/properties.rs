@@ -1719,7 +1719,7 @@ fn type_value_rows(tb: &mut typeprops::Table, values: &mut [TypeValue], m: &Mode
                     tb.shown(&v.name, &v.typed);
                 } else {
                     let name = v.name.clone();
-                    let list = |ui: &mut Ui, _| key_tables::pick_list(ui, &name, m, &table, now.as_deref(), false, false, &name);
+                    let list = |ui: &mut Ui, _| key_tables::pick_list(ui, &name, m, &table, now.as_deref(), false, false, &name, None);
                     match tb.row(&name, list).flatten() {
                         Some(key_tables::Picked::Nothing) => v.typed.clear(),
                         Some(key_tables::Picked::Key(k)) => v.typed = k,
@@ -2817,7 +2817,7 @@ impl BimApp {
             ([], Tool::DetailLine(_), _) => Subject::New("line"),
             ([], Tool::Spot | Tool::SpotSlope, _) => Subject::New("spot"),
             ([], Tool::SpotCoordinate(_), _) => Subject::New("spotcoordinate"),
-            ([], Tool::Tag | Tool::MaterialTag, _) => Subject::New("tag"),
+            ([], Tool::Tag | Tool::MaterialTag | Tool::Keynote, _) => Subject::New("tag"),
             ([], Tool::Section(_), _) => Subject::New("section"),
             ([], Tool::Elevation, _) => Subject::New("elevation"),
             ([], Tool::Camera(_), _) => Subject::View3D,
@@ -3728,17 +3728,14 @@ impl BimApp {
         let current = if tags.is_some() && current.is_none() && self.untyped_tags(model) { Some(no_type.clone()) } else { current };
         // The Tag tool's: each kind's default, or one type where it fits.
         let tool = matches!(subject, Subject::New("tag"));
-        let materials = self.tool == Tool::MaterialTag;
-        let by_kind = t(if materials { msg!("By Default") } else { "By Category" }).to_string();
+        let one_kind = matches!(self.tool, Tool::MaterialTag | Tool::Keynote);
+        let by_kind = t(if one_kind { msg!("By Default") } else { "By Category" }).to_string();
         let current = if tool { current.or_else(|| Some(by_kind.clone())) } else { current };
         let names: Vec<String> = if let Some(ids) = &tags {
             let of = crate::tagtypes::tagged_kind(model, ids);
             of.as_deref().map(|of| std::iter::once(no_type.clone()).chain(model.tag_types_for(of).cloned()).collect()).unwrap_or_default()
         } else if tool {
-            let of = |t: &bimcraft_core::tag_types::TagType| {
-                (t.of == bimcraft_core::tag_parts::KIND) == materials && t.of != bimcraft_core::keynotes::KIND
-            };
-            let fit = model.tag_types.iter().filter(|(_, t)| of(t)).map(|(name, _)| name.clone());
+            let fit = model.tag_types.iter().filter(|(_, t)| crate::tagtypes::fits_tool(&self.tool, &t.of)).map(|(name, _)| name.clone());
             std::iter::once(by_kind.clone()).chain(fit).collect()
         } else if category == "component" || annotation.is_some() {
             pairs.iter().map(label).collect()
@@ -5379,7 +5376,7 @@ impl BimApp {
                         if p.read_only || theirs {
                             ui.add_enabled(false, egui::Label::new(if varies { t("<varies>") } else { now.unwrap_or_default() }));
                         } else {
-                            match key_tables::pick_list(ui, (id, name), model, table, now, varies, true, name) {
+                            match key_tables::pick_list(ui, (id, name), model, table, now, varies, true, name, None) {
                                 Some(key_tables::Picked::Nothing) => change = Some((name.to_string(), Ok(Value::Null))),
                                 Some(key_tables::Picked::Key(k)) => change = Some((name.to_string(), Ok(json!(k)))),
                                 Some(key_tables::Picked::EditTable) => table_asked = Some((table.clone(), now.map(str::to_string))),

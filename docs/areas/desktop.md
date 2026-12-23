@@ -669,6 +669,11 @@ its own later. Like a material's it is never the element's own tag (`Model::tags
 A keynote of a place (`tag {note, at}`, `keynotes::Note`) names no element but a number of the list itself: `Tag::note` holds that and its
 point, and its `host` and its `view` are the view it is in, a level for its own plan. A row given another key takes it along, as it does a pick;
 one taken out with nothing instead takes it away. Moved alone its words go, with something else its place does, and a copy has its own.
+`keynote {id, key}` changes a tag's number where it is kept (`Model::keynote_keeper`: the material, the type, or the note itself), so in every
+tag of that; `here: true` makes that one tag a note on the place it points at. The window's (`keynote_tool.rs`): the Keynote tool numbers the
+layer under the pointer, the whole element after Tab, or, with a number picked in the Options Bar's Note, the place clicked. What has no number
+is asked for one, and a double click on a tag asks for another; both say whose it is and how many tags say it. Without a list the tool opens
+Key Tables on an empty one, and making the list makes the starter tag types where the project has none for keynotes.
 
 A tag's `orientation` is Revit's (issue 873): `horizontal`, the default and what a file without one holds; `vertical`, a quarter turn
 counter-clockwise; or `model`, along what it names (`Model::tag_direction`: a door's or window's wall at the opening, a curved one's tangent, a

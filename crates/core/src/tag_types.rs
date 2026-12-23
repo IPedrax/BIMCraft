@@ -1114,7 +1114,7 @@ impl Model {
 }
 
 /// The starter types that are their kinds' defaults, each drawing what a tag of no type draws: their names, in English, and kinds.
-const STARTERS: [(&str, &str); 12] = [
+const STARTERS: [(&str, &str); 11] = [
     (msg!("Door Tag"), "door"),
     (msg!("Window Tag"), "window"),
     (msg!("Room Tag"), "room"),
@@ -1126,8 +1126,10 @@ const STARTERS: [(&str, &str); 12] = [
     (msg!("Structural Column Tag"), "structuralcolumn"),
     (msg!("Beam Tag"), "beam"),
     (msg!("Material Tag"), crate::tag_parts::KIND),
-    (msg!("Keynote"), crate::keynotes::KIND),
 ];
+
+/// The starter keynote type that says the number alone: its name, in English.
+const KEYNOTE_ALONE: &str = msg!("Keynote");
 
 /// The starter keynote type that says the note after its number: its name, in English.
 const KEYNOTE_WITH_TEXT: &str = msg!("Keynote with Text");
@@ -1186,15 +1188,28 @@ pub(crate) fn load_starters(m: &mut Model) -> Vec<String> {
             made.push(name);
         }
     }
-    let name = m.language.word(KEYNOTE_WITH_TEXT).to_string();
-    if !m.tag_types.contains_key(&name) && m.tag_types.len() < MAX_TYPES {
-        m.tag_types.insert(name.clone(), crate::keynotes::with_text());
-        made.push(name);
-    }
+    made.extend(keynote_starters(m));
     // A room's tag takes the place of its label, so what it gets unasked says what that did.
     let name = m.language.word(ROOM_STARTERS[1].0).to_string();
     if m.tag_types.get(&name).is_some_and(|t| t.of == "room") {
         m.tag_defaults.entry("room".into()).or_insert(name);
+    }
+    made
+}
+
+/// The starters for keynotes `m` has none of the names of, the number alone their default where there is none; their names.
+pub(crate) fn keynote_starters(m: &mut Model) -> Vec<String> {
+    let mut made = Vec::new();
+    let of = crate::keynotes::KIND;
+    for (name, t) in [(KEYNOTE_ALONE, TagType::new(of)), (KEYNOTE_WITH_TEXT, crate::keynotes::with_text())] {
+        let name = m.language.word(name).to_string();
+        if !m.tag_types.contains_key(&name) && m.tag_types.len() < MAX_TYPES {
+            m.tag_types.insert(name.clone(), t);
+            made.push(name.clone());
+        }
+        if m.tag_types.get(&name).is_some_and(|t| t.of == of) {
+            m.tag_defaults.entry(of.to_string()).or_insert(name);
+        }
     }
     made
 }
