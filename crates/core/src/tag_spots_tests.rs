@@ -138,7 +138,7 @@ fn the_check_finds_tags_over_each_other_empty_cut_and_pointing_at_nothing() {
     run(&mut s, "tag_type", json!({"name": "Over", "parts": [{"parameter": "Type Mark"}]}));
     assert_eq!(seen(&mut s)["empty"], json!([a, b]));
     // Nothing on a sheet, nothing to look over; then its plan, where such tags are blank.
-    assert_eq!(run(&mut s, "tag_check", json!({})), json!({"count": 0, "views": []}));
+    assert_eq!(run(&mut s, "tag_check", json!({})), json!({"count": 0, "views": [], "tagged_nowhere": []}));
     let sheet = id(&run(&mut s, "sheet", json!({"number": "A101", "name": "Plan"})));
     run(&mut s, "place", json!({"sheet": "A101", "view": level, "at": [200, 150]}));
     assert_eq!(run(&mut s, "tag_check", json!({"sheet": "A101"}))["views"][0]["empty"], json!([a, b]));
@@ -156,15 +156,16 @@ fn a_rooms_tag_stays_in_its_room_and_reads_over_furniture_where_all_of_it_is_fur
     let mut s = Session::new();
     run(&mut s, "wall", json!({"points": [[0, 0], [3000, 0], [3000, 3000], [0, 3000]], "closed": true}));
     let room = id(&run(&mut s, "room", json!({"point": [1500, 1500], "name": "Office"})));
-    let desk = json!({"name": "Desk", "category": "furniture", "solids": [{"name": "Top", "kind": "extrusion", "profile": {"rectangle": [2800, 2800]}, "height": 700}]});
-    run(&mut s, "family", desk);
-    let desk = id(&run(&mut s, "component", json!({"family": "Desk", "at": [1500, 1500]})));
+    // Desks of 1200 x 600 from wall to wall.
+    let desk = |s: &mut Session, x: i32, y: i32| id(&run(s, "component", json!({"family": "Desk", "at": [x, y]})));
+    let desks: Vec<Id> =
+        [900, 2100].iter().flat_map(|x| [400, 1000, 1600, 2200, 2600].map(|y| (*x, y))).map(|(x, y)| desk(&mut s, x, y)).collect();
     // Nowhere in the room is clear of the desk: the tag lies over it, where its type puts it, and that is no fault.
     let r = run(&mut s, "tag", json!({"ids": [room]}));
     let t = id(&r);
     assert_eq!((tag(&s, t).offset, r.get("crowded")), (None, None));
     // Of a note it does keep clear, but not by leaving the room.
-    run(&mut s, "delete", json!({"ids": [desk]}));
+    run(&mut s, "delete", json!({"ids": desks}));
     run(&mut s, "text", json!({"at": [1500, 1500], "text": "NOTE"}));
     run(&mut s, "tag_arrange", json!({"ids": [t]}));
     let to = tag(&s, t).offset.unwrap_or(P2(0.0, 0.0));

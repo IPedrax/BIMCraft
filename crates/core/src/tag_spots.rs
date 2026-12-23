@@ -276,13 +276,15 @@ pub struct Checked {
     pub cut: Vec<Id>,
     /// Tags whose leader ends off what they name.
     pub off: Vec<Id>,
-    /// What has no tag, of the kinds the plan tags others of: perhaps meant so, so out of [`Checked::count`].
+    /// What has no tag, of the kinds the plan tags as they are drawn (`tag_drawn.rs`).
+    pub missing: Vec<Id>,
+    /// What has no tag, of the other kinds the plan tags some of: perhaps meant so, so out of [`Checked::count`].
     pub untagged: Vec<Id>,
 }
 
 impl Checked {
     pub fn count(&self) -> usize {
-        self.overlapping.len() + self.empty.len() + self.cut.len() + self.off.len()
+        self.missing.len() + self.overlapping.len() + self.empty.len() + self.cut.len() + self.off.len()
     }
 }
 
@@ -344,8 +346,11 @@ pub fn check(m: &Model, plan: Id, ceiling: bool) -> Checked {
             found.off.push(id);
         }
     }
+    found.missing = crate::tag_drawn::missing(m, plan, ceiling);
+    let asked: BTreeSet<Id> = found.missing.iter().copied().collect();
     found.untagged =
         crate::tag_types::untagged_in(m, plan, level, ceiling, &|id, _| m.tag_kinds(id).first().is_some_and(|k| kinds.contains(k)));
+    found.untagged.retain(|id| !asked.contains(id));
     found
 }
 

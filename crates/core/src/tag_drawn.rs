@@ -110,6 +110,42 @@ fn plans(m: &Model) -> BTreeMap<(Guid, bool), (Plan, &Ticks)> {
 }
 
 impl Plan {
+    /// The plan that `view` is, a level (its floor plan), its own plan made an element, or a plan view: a dependent view's are its parent's
+    /// tags. `ceiling`: a level's ceiling plan.
+    fn of(m: &Model, view: Id, ceiling: bool) -> Option<Plan> {
+        match m.elements.get(view)? {
+            Element::Level(_) => Some(Plan { key: view, level: m.elements.guid(view)?, view: None, ceiling }),
+            Element::PlanView(v) if v.primary => Some(Plan { key: view, level: v.level, view: None, ceiling: v.ceiling }),
+            Element::PlanView(v) => {
+                Some(Plan { key: view, level: v.level, view: v.parent.or_else(|| m.elements.guid(view)), ceiling: false })
+            }
+            _ => None,
+        }
+    }
+
+    /// What it ticks: by its own settings, a dependent view's its parent's, a level's by its plan made an element, if it is one.
+    fn ticks<'a>(&self, m: &'a Model) -> Option<&'a Ticks> {
+        let own = |id: &Id| {
+            let plan = m.elements.get(*id);
+            matches!(plan, Some(Element::PlanView(v)) if v.primary && v.level == self.level && v.ceiling == self.ceiling)
+        };
+        let key = match self.view {
+            Some(v) => m.elements.id(v)?,
+            None => m.lookup().rare("planview").find(own).unwrap_or(self.key),
+        };
+        ticks_of(m, key).filter(|t| !t.is_empty())
+    }
+
+    /// What it shows of the kinds it ticks.
+    fn asked(&self, m: &Model) -> BTreeSet<Id> {
+        let Some(ticks) = self.ticks(m) else { return BTreeSet::new() };
+        let ids: BTreeSet<Id> = (m.elements.iter())
+            .filter(|(id, e)| m.level_of(e) == Some(self.level) && entry(m, ticks, **id).is_some())
+            .map(|(id, _)| *id)
+            .collect();
+        self.shows(m, &ids)
+    }
+
     /// Its key as the tags in it name it.
     fn at(&self) -> Guid {
         self.view.unwrap_or(self.level)
@@ -313,21 +349,58 @@ pub(crate) fn say(mut v: serde_json::Value, m: &Model, did: &Did) -> serde_json:
     v
 }
 
+/// What plan `view`, or its ceiling plan, shows of the kinds it tags and has no tag for: its tag deleted, or in sight since some other way.
+pub fn missing(m: &Model, view: Id, ceiling: bool) -> Vec<Id> {
+    let Some(plan) = Plan::of(m, view, ceiling) else { return Vec::new() };
+    plan.asked(m).into_iter().filter(|id| !plan.tags(m, *id)).collect()
+}
+
+/// Of the kinds the plans among `views` tag, what they show that has a tag in none of them: near enough a sure miss in a set that is going
+/// out, where an element left without one here may well have its tag in an enlarged plan. A sheet in `views` counts for the plans on it.
+pub fn missing_from(m: &Model, views: &[Id]) -> Vec<Id> {
+    let mut plans: BTreeMap<Id, Plan> = BTreeMap::new();
+    let on = |id: Id| -> Vec<Id> {
+        let Some(sheet) = m.sheet(id).and(m.elements.guid(id)) else { return vec![id] };
+        let view = |v: Id| match m.elements.get(v) {
+            Some(Element::Viewport(v)) => m.elements.id(v.view),
+            _ => None,
+        };
+        m.lookup().referrers(&sheet).filter_map(view).collect()
+    };
+    for id in views.iter().flat_map(|id| on(*id)) {
+        if let Some(plan) = Plan::of(m, id, false) {
+            plans.insert(id, plan);
+        }
+    }
+    let asked: BTreeSet<Id> = plans.values().flat_map(|p| p.asked(m)).collect();
+    asked.into_iter().filter(|id| !plans.values().any(|p| p.tags(m, *id))).collect()
+}
+
+/// The plans other than `view` that have a tag of element `id`: a view, or a level for its own plans.
+pub fn tagged_in(m: &Model, id: Id, view: Id) -> Vec<Id> {
+    let Some(g) = m.elements.guid(id) else { return Vec::new() };
+    let level = m.elements.get(id).and_then(|e| m.level_of(e));
+    let plan = |t: Id| match m.elements.get(t) {
+        Some(Element::Tag(t)) if t.host == g => t.view.or(level).and_then(|v| m.elements.id(v)),
+        _ => None,
+    };
+    let there: BTreeSet<Id> = m.lookup().referrers(&g).filter_map(plan).filter(|v| *v != view).collect();
+    there.into_iter().collect()
+}
+
+/// The tag type that plan `view` names for tags of element `id`; none, the kind's default.
+pub fn type_for(m: &Model, view: Id, ceiling: bool, id: Id) -> Option<String> {
+    entry(m, Plan::of(m, view, ceiling)?.ticks(m)?, id)?.1.clone()
+}
+
 /// How many elements of each kind plan `view` would tag now if it were ticked, for the list of ticks: those without a tag there.
 pub fn waiting(m: &Model, view: Id) -> BTreeMap<String, usize> {
     let mut n = BTreeMap::new();
     let Some(level) = m.plan_level(view).map(|l| m.guid(l)) else { return n };
-    let own = match m.elements.get(view) {
-        Some(Element::PlanView(v)) if !v.primary => m.elements.guid(view),
-        _ => None,
-    };
     let of_level = |id: &Id| m.elements.get(*id).and_then(|e| m.level_of(e)) == Some(level);
     let ids: BTreeSet<Id> = m.elements.keys().copied().filter(|id| of_level(id) && m.default_tag_type(*id).is_some()).collect();
     for ceiling in [false, true] {
-        let plan = Plan { key: view, level, view: own, ceiling };
-        if ceiling && own.is_some() {
-            continue;
-        }
+        let Some(plan) = Plan::of(m, view, ceiling).filter(|p| p.ceiling == ceiling) else { continue };
         for id in plan.shows(m, &ids).into_iter().filter(|id| !plan.tags(m, *id)) {
             for kind in m.tag_kinds(id) {
                 *n.entry(kind).or_default() += 1;
