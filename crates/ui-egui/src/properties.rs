@@ -120,7 +120,7 @@ enum Kind {
     Attached,
     /// An element it points at (a door's host wall): a link that selects it; read only.
     Link,
-    /// One of these values (as the command names it, and its label): a drop-down, the first when it has none.
+    /// One of these values (as the command names it, and its label): a drop-down, the first when it has none; one named nothing is null.
     Choice(&'static [(&'static str, &'static str)]),
     /// A wall's, a floor's or a roof's framing type: None or one of the project's, a drop-down, and beside it its Type Properties.
     Framing,
@@ -485,6 +485,18 @@ fn rows(category: &str) -> &'static [Row] {
         ],
         "tag" => &[
             ("Graphics", "leader", msg!("Leader Line"), TypedFlag),
+            (
+                "Graphics",
+                "leader_side",
+                msg!("Leader Leaves From"),
+                Choice(&[
+                    ("", msg!("Nearest Side")),
+                    ("left", msg!("Left")),
+                    ("right", msg!("Right")),
+                    ("top", msg!("Top")),
+                    ("bottom", msg!("Bottom")),
+                ]),
+            ),
             (
                 "Graphics",
                 "orientation",
@@ -4132,7 +4144,7 @@ impl BimApp {
                             if let Some(j) = combo(ui, (id, key), name.id, t(now), &options)
                                 && let Some((k, _)) = names.iter().find(|(_, n)| t(n) == j)
                             {
-                                change = Some((key, Ok(json!(k))));
+                                change = Some((key, Ok(if k.is_empty() { Value::Null } else { json!(k) })));
                             }
                         }
                         // A floor's or a roof's framing (a wall's is its type's, in Type Properties).
