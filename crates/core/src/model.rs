@@ -9298,18 +9298,22 @@ impl Model {
         e
     }
 
-    /// How far above wall `w`'s base the sill of an opening of it on `level` is measured from, mm: that level's height, but
-    /// the base itself (0) on the wall's own level, whose base may be set a little over or under its floor. Where the base is
-    /// down at another story, as a two-story wall's put on its upper level is, that level's height again.
+    /// How far above wall `w`'s base the sill of an opening of it on `level` is measured from, mm: that level's height, whatever
+    /// the wall's base is set to.
     pub fn sill_from(&self, w: &Wall, level: Guid) -> f64 {
-        let (base, at) = (self.own_base(w), self.elevation(level));
-        let story_between = || {
-            self.lookup()
-                .levels()
-                .filter_map(|id| self.level(id))
-                .any(|l| l.building_story && l.elevation >= base - TOL && l.elevation < at - TOL)
-        };
-        if level == w.level && !story_between() { 0.0 } else { at - base }
+        self.elevation(level) - self.own_base(w)
+    }
+
+    /// The level an opening put in wall `w` with none said is on: the wall's own or, where its base is down at another story
+    /// (a two-story wall put on its upper level), that story.
+    pub fn base_story(&self, w: &Wall) -> Guid {
+        let (base, at) = (self.own_base(w), self.elevation(w.level));
+        self.lookup()
+            .levels()
+            .filter_map(|id| self.level(id).map(|l| (l, id)))
+            .filter(|(l, _)| l.building_story && l.elevation >= base - TOL && l.elevation < at - TOL)
+            .min_by(|a, b| a.0.elevation.total_cmp(&b.0.elevation).then(a.1.cmp(&b.1)))
+            .map_or(w.level, |(_, id)| self.guid(id))
     }
 
     /// [`Model::sill_from`] for door or window `e`, on the level it is on. The one place that knows the two heights apart.
@@ -9321,8 +9325,8 @@ impl Model {
         }
     }
 
-    /// A door's or a window's sill as people read and type it, mm: above the level it is on, or above its wall's base where
-    /// that is its wall's. What it stores (`Opening::sill`) is always above the wall's base.
+    /// A door's or a window's sill as people read and type it, mm: above the level it is on. What it stores (`Opening::sill`) is
+    /// always above the wall's base.
     pub fn sill_height(&self, e: &Element) -> f64 {
         let (Element::Door(o) | Element::Window(o)) = e else { return 0.0 };
         match self.sill_datum(e) {

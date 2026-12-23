@@ -367,12 +367,14 @@ When `door` or `window` explicitly names a `level` different from its host wall'
 elevation (a window adds its supplied or type/family default sill). The command converts that absolute elevation to the
 native `Opening::sill`, which remains relative to `Model::own_base` of the host; previews use the same builder. For example,
 a level at 3400 mm and a window sill of 900 mm give a window at 4300 mm even in a wall starting at ground level.
-With no requested level, or with the host's own level requested, placement keeps its host-base-relative meaning, including
-raised wall base offsets. A supplied level is validated even with an explicit `wall`. Existing host-fit checks and rollback
-still refuse a sill below the host base or at/above its top. A level given
-another elevation takes the doors and windows on it along (`modify`): each goes up as far as its level, less what its wall's
-base rose, and one the wall has no room for stays; the reply counts them (`openings_moved`) and names those left
-(`openings_left`).
+A door's or a window's sill is above its level, whatever its wall's base is set to; with no level requested that is the
+wall's (`Model::base_story`), and in a wall that starts so far over its level that this is under its base, the sill
+given is above the base. A wall's base moved on its level (`base_offset`) leaves its doors and windows where they stand
+over their levels, where the wall still holds them; else they go with it. A supplied level is validated even with an
+explicit `wall`. Existing host-fit checks and rollback still refuse a sill below the host base or at/above its top. A
+level given another elevation takes the doors and windows on it along (`modify`): each goes up as far as its level, less
+what its wall's base rose, and one the wall has no room for stays; the reply counts them (`openings_moved`) and names
+those left (`openings_left`).
 The level asked for is kept (`Opening::level`) where it isn't the one the opening stands on, so an upper floor's door in a wall two stories
 tall is on its own floor: `Model::level_of` answers it, and schedules, Tag All, filters and IFC's storeys follow. None means
 the one it stands on (below). `Opening::sill` stays above the wall's base whatever the level; what people

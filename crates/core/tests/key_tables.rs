@@ -317,6 +317,52 @@ mod tests {
     }
 
     #[test]
+    fn a_column_rooms_here_have_a_parameter_of_stays_out_and_the_rest_comes() {
+        let (mut s, rooms) = uses();
+        rooms.iter().for_each(|r| pick(&mut s, *r, "Business"));
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("uses.bimc").to_string_lossy().into_owned();
+        run(&mut s, "save", json!({"path": path}));
+        // With no table here, with the table and no pick, some elements and the whole file.
+        for (table, some) in [(false, true), (false, false), (true, true), (true, false)] {
+            let mut other = Session::new();
+            run(&mut other, "parameter", json!({"name": "Code", "kind": "text", "categories": ["room"]}));
+            if table {
+                run(&mut other, "key_table", json!({"name": "Use", "rows": [{"key": "Shop"}]}));
+            }
+            let mut p = json!({"path": path});
+            if some {
+                p["ids"] = json!(rooms);
+            }
+            let said = run(&mut other, "insert", p)["library"].to_string();
+            assert!(said.contains("column Code left out"), "{table} {some}: {said}");
+            assert_eq!(said.matches("key table: Use").count(), 1, "{said}");
+            let t = run(&mut other, "schedule", json!({"category": "room", "name": "R", "fields": ["Use", "SM per Person", "Code"]}));
+            assert_eq!(t["rows"][0], json!(["Business", 15.0, null]), "{table} {some}");
+        }
+    }
+
+    #[test]
+    fn a_pick_made_by_hand_in_both_projects_is_one_pick() {
+        let (mut s, rooms) = uses();
+        rooms.iter().for_each(|r| pick(&mut s, *r, "Business"));
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("uses.bimc").to_string_lossy().into_owned();
+        run(&mut s, "save", json!({"path": path}));
+        let (mut other, _) = uses();
+        let r = run(&mut other, "insert", json!({"path": path, "ids": rooms}));
+        assert_eq!(other.model.parameters.len(), 1, "{r}");
+        let t = run(&mut other, "schedule", json!({"category": "room", "name": "R", "fields": ["Use", "SM per Person"], "sort": ["Use"]}));
+        assert_eq!(t["rows"].as_array().unwrap().iter().filter(|r| **r == json!(["Business", 15.0])).count(), 2, "{t}");
+        // A pick of the name from another table is another pick.
+        let mut third = Session::new();
+        run(&mut third, "key_table", json!({"name": "Else", "rows": [{"key": "Shop"}]}));
+        run(&mut third, "parameter", json!({"name": "Use", "kind": "key", "table": "Else", "categories": ["wall"]}));
+        run(&mut third, "insert", json!({"path": path}));
+        assert_eq!(third.model.parameters.keys().collect::<Vec<_>>(), ["Use", "Use 2"]);
+    }
+
+    #[test]
     fn a_function_fills_three_rates_whatever_the_projects_units_become() {
         let mut s = Session::new();
         run(&mut s, "wall", json!({"points": [[0, 0], [5100, 0], [5100, 4100], [0, 4100]], "closed": true, "type": "Interior - 100mm"}));

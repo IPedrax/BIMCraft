@@ -96,7 +96,8 @@ fn a_table_is_made_named_and_filled_in_from_the_keyboard() {
     h.run();
     typed(&mut h, "SF per Person");
     choose(&mut h, "Kind:", "Number");
-    press(&mut h, "OK");
+    h.run();
+    key(&mut h, Key::Enter);
     assert_eq!(table(&h).columns[0].name, "SF per Person");
     cell(&mut h, "WA", "SF per Person");
     typed(&mut h, "15");
@@ -428,7 +429,10 @@ fn a_file_brought_in_says_first_what_it_does() {
     open(&mut h);
     h.state_mut().key_table_file(path);
     h.run();
-    h.get_by_label("1 added, 1 changed, 0 unchanged, 1 refused");
+    h.get_by_label("Will add 1, change 1, leave 0 as they are; 1 can't be read");
+    h.get_by_label("(2 rows not in the file will go)");
+    press(&mut h, "Show…");
+    h.get_by_label_contains("Row 4:");
     assert_eq!(keys(&h).len(), 3, "nothing yet");
     press_near(&mut h, "Import", "Cancel");
     assert_eq!(keys(&h), ["Assembly", "Business", "Mercantile", "School"]);
@@ -492,7 +496,25 @@ fn the_key_tables_window_in_its_looks() {
         let file = std::path::Path::new(&folder).join("Use.csv");
         std::fs::write(&file, "Key,SF per Person\nBusiness,100\nSchool,20\nStorage,lots\n").unwrap();
         h.state_mut().key_table_file(file);
+        h.run();
+        press(&mut h, "Show…");
         save(&mut h, &format!("import-{name}"));
+        h.state_mut().key_tables_dialog = None;
+        let s = &mut h.state_mut().session;
+        s.execute("parameter", &json!({"name": "Finish", "kind": "key", "table": "Use", "scope": "type", "categories": ["wall"]})).unwrap();
+        let wall = s.model.elements.iter().find(|(_, e)| e.category() == "wall").map(|(id, _)| *id).unwrap();
+        s.execute("schedule", &json!({"category": "room", "name": "Rooms", "fields": ["Name", "Use", "SF per Person"]})).unwrap();
+        h.state_mut().selection = vec![wall];
+        h.run();
+        press_accesskit(&mut h, "Edit Type");
+        save(&mut h, &format!("type-{name}"));
+        press(&mut h, "Cancel");
+        h.state_mut().selection.clear();
+        h.run();
+        browse_entry(&mut h, "Rooms");
+        h.run();
+        press_accesskit(&mut h, "Edit Fields");
+        save(&mut h, &format!("fields-{name}"));
     }
     let mut h = app(BOX);
     h.set_size(vec2(1280., 800.));
@@ -507,6 +529,8 @@ fn the_key_tables_window_in_its_looks() {
     h.run();
     h.state_mut().open_key_tables(Some("Finishes"), Some("Room Finish 120"));
     save(&mut h, "long");
+    // Nothing picks from it yet: the next step stands out.
+    save(&mut h, "unused");
     let mut h = bimcraft(BOX);
     h.set_size(vec2(1280., 800.));
     h.state_mut().open_key_tables(None, None);
