@@ -8124,6 +8124,59 @@ fn cut_layer(d: &mut Drawing, m: &Model, layer: &Layer, ring: &[P2], u: P2, room
     }
 }
 
+/// A legend's sample of type `name` of `category`, in the box `ring` (px): a filled region's patterns in their colours; a
+/// layered type's layers as a section cuts them, a wall's from its exterior at the left, the rest's from the top down, each
+/// as wide as its share of the thickness. False, and nothing drawn, for a type with neither.
+pub(crate) fn type_sample(d: &mut Drawing, m: &Model, category: &str, name: &str, ring: &[(f32, f32); 4]) -> bool {
+    let corners = ring.map(|p| d.view.mm(p));
+    let one = [corners.to_vec()];
+    let category = crate::commands::category(category);
+    if category == "region" {
+        let Some(t) = m.region_types.get(name) else { return false };
+        for (pattern, [r, g, b]) in [(&t.background, t.background_color), (&t.foreground, t.foreground_color)] {
+            let Some(p) = pattern.as_ref().and_then(|n| m.fill_patterns.get(n)) else { continue };
+            // A model pattern's courses are as large as the building's, far past a sample: drawn on paper as at 1 : 50.
+            let small = (p.target == crate::fills::Target::Model)
+                .then(|| crate::fills::FillPattern { drawn: Some(50.0), ..p.clone() }.retargeted(crate::fills::Target::Drafting));
+            fill_pattern(d, small.as_ref().unwrap_or(p), &one, &one, Rgb(r, g, b), (corners[3], 0.0));
+        }
+        return true;
+    }
+    let layers = match category.as_str() {
+        "wall" => m.types.wall.get(name).map(|t| &t.layers),
+        "floor" | "hardscape" => m.types.floor.get(name).map(|t| &t.layers),
+        "roof" => m.types.roof.get(name).map(|t| &t.layers),
+        "ceiling" => m.types.ceiling.get(name).map(|t| &t.layers),
+        "toposolid" => m.types.toposolid.get(name).map(|t| &t.layers),
+        _ => None,
+    };
+    let Some(layers) = layers else { return false };
+    let part = std::mem::replace(&mut d.part, Part::Pattern);
+    d.fill(&one, POCHE);
+    let total: f64 = layers.iter().map(|l| l.thickness).sum();
+    if total.is_finite() && total > 0.0 {
+        let detail = std::mem::replace(&mut d.detail, Detail::Fine);
+        // Across the layers, and along them.
+        let [nw, ne, se, sw] = corners;
+        let (across, along) = if category == "wall" { (ne - nw, sw - nw) } else { (sw - nw, se - sw) };
+        let mut from = 0.0;
+        for (k, layer) in layers.iter().enumerate() {
+            let to = from + layer.thickness / total;
+            let (a, b) = (nw + across * from, nw + across * to);
+            if layer.thickness > 0.0 {
+                cut_layer(d, m, layer, &[a, b, b + along, a + along], along.unit(), a.dist(b) * d.view.scale);
+            }
+            if k > 0 {
+                d.line(&[a, a + along], Pen::HAIRLINE, INK, false);
+            }
+            from = to;
+        }
+        d.detail = detail;
+    }
+    d.part = part;
+    true
+}
+
 /// What a 3D view's section box shows where it cuts element `owner` (one of its layers, where `layer` is one), over `ring` (mm,
 /// in the box face's plane), as a section at 1 : `n` and `detail` shows it: the view's cut pattern override where it gives one,
 /// else the layer's material's cut pattern, its courses along unit `u`. The colour a solid pattern fills it with, if one does,

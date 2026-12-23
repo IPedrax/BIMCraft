@@ -368,7 +368,12 @@ as tall as the row's text needs). The TextTable dialog has the three fields unde
 Width.
 
 `legend {sheet, at, category: "wall", columns: ["Type", "Thickness"]}` lists a
-category's types, a sample beside each name. `note_block {sheet, at, width: 90,
+category's types, a sample beside each name: a filled region's patterns in their
+colours, a wall's, floor's, roof's or ceiling's layers as a section cuts them (a
+wall's exterior at the left, `render::type_sample`), and a struck box for a type
+with neither. With no `columns` it lists the name, and the thickness where the
+category's types have one. The dialog's Category lists the categories the
+project has types of, by name. `note_block {sheet, at, width: 90,
 items: ["Fire protection", "Install as drawn"]}` numbers its items and wraps
 them at `width` mm. Both are tables in the file and in `elements`, with
 `kind: "legend"` or `kind: "notes"`.

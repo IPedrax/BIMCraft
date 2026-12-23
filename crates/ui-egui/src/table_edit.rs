@@ -9,7 +9,7 @@ use egui::{Context, DragValue, Key, Modifiers, ScrollArea, TextEdit};
 use serde_json::{Value, json};
 
 use crate::BimApp;
-use crate::lang::{t, tf};
+use crate::lang::{category, t, tf};
 use crate::popup::Modal;
 
 /// A table open for editing: what the fields say, and the cells as they were, so a cell whose text
@@ -174,9 +174,13 @@ impl TableEditor {
         }
         if self.kind == TableKind::Legend {
             let types: Vec<&str> = self.types.split(',').map(str::trim).filter(|t| !t.is_empty()).collect();
+            // A new legend is of walls: of a category with no thickness instead, it doesn't keep an empty column for one.
+            let changed = matches!(m.elements.get(self.id), Some(Element::Table(t)) if t.category != self.category);
+            let bare = changed && !bimcraft_core::table::has_thickness(&self.category);
             let columns: Vec<Value> = split_headings(&self.headings)
                 .iter()
                 .enumerate()
+                .filter(|(_, heading)| !(bare && heading.to_lowercase().contains("thick")))
                 .map(|(i, heading)| {
                     let width = self.widths.get(i).copied().unwrap_or(0.0);
                     if width > 0.0 {
@@ -318,6 +322,35 @@ fn split_headings(s: &str) -> Vec<String> {
     }
 }
 
+/// The categories a legend can be of, those the project has types of, by the names they are shown under.
+fn legend_categories(m: &Model) -> Vec<(&'static str, String)> {
+    const OTHERS: [&str; 19] = [
+        "wall",
+        "floor",
+        "hardscape",
+        "roof",
+        "ceiling",
+        "door",
+        "window",
+        "column",
+        "structuralcolumn",
+        "footing",
+        "stair",
+        "ramp",
+        "railing",
+        "fascia",
+        "curtainpanel",
+        "mullion",
+        "cornermullion",
+        "toposolid",
+        "region",
+    ];
+    let every = OTHERS.into_iter().chain(bimcraft_core::model::RUN_CATEGORIES);
+    let mut out: Vec<_> = every.filter(|c| !m.type_names(c).is_empty()).map(|c| (c, category(c, true))).collect();
+    out.sort_by(|a, b| a.1.cmp(&b.1));
+    out
+}
+
 impl BimApp {
     /// A new text table, legend or note block of `kind` at `at` on sheet `sheet`, opened in its editor.
     pub(crate) fn place_table(&mut self, sheet: Id, at: P2, kind: TableKind) {
@@ -411,8 +444,22 @@ impl BimApp {
             });
             if kind == TableKind::Legend {
                 ui.horizontal(|ui| {
-                    ui.label(t("Category:"));
-                    ui.add(TextEdit::singleline(&mut edit.category).desired_width(160.0));
+                    let label = ui.label(t("Category:"));
+                    let before = edit.category.clone();
+                    egui::ComboBox::from_id_salt("legend-category")
+                        .selected_text(category(&before, true))
+                        .width(160.0)
+                        .show_ui(ui, |ui| {
+                            for (key, name) in legend_categories(&self.session.model) {
+                                ui.selectable_value(&mut edit.category, key.to_string(), name);
+                            }
+                        })
+                        .response
+                        .labelled_by(label.id);
+                    if edit.category != before {
+                        // The types named were the other category's.
+                        edit.types.clear();
+                    }
                     ui.label(t("Types, separated by commas (blank: all):"));
                     ui.add(TextEdit::singleline(&mut edit.types).desired_width(260.0));
                 });
@@ -647,5 +694,18 @@ mod tests {
         assert_eq!(table.columns.get(1).map(|c| c.heading.as_str()), Some("Type"));
         assert_eq!(table.columns.len(), 3);
         assert_eq!(table.types, ["900 x 2100"]);
+    }
+
+    #[test]
+    fn a_legend_turned_to_types_with_no_thickness_leaves_that_column_out() {
+        let mut s = bimcraft_core::engine::Session::new();
+        s.execute("sheet", &json!({"name": "Notes"})).unwrap();
+        let made = s.execute("legend", &json!({"sheet": "A101", "at": [20, 200], "category": "wall"})).unwrap();
+        let mut edit = TableEditor::of(&s.model, made["id"].as_u64().unwrap()).unwrap();
+        assert_eq!(edit.command(&s.model).1["columns"].as_array().unwrap().len(), 2);
+        edit.category = "region".into();
+        assert_eq!(edit.command(&s.model).1["columns"], json!([{"heading": "Type"}]));
+        edit.category = "floor".into();
+        assert_eq!(edit.command(&s.model).1["columns"].as_array().unwrap().len(), 2);
     }
 }

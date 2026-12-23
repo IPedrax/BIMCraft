@@ -609,3 +609,58 @@ fn a_graphic_schedules_row_height_controls_each_row_and_has_its_default() {
     let h0 = crate::table::size(&s.model, &g.table()).1;
     assert!(h0 > h20, "automatic height: {h0}");
 }
+
+/// The legend's own strokes and fills on sheet A101, by colour.
+fn legend_shows(s: &Session, color: crate::render::Rgb) -> bool {
+    let legend = s.model.elements.iter().find_map(|(id, e)| matches!(e, Element::Table(_)).then_some(*id));
+    let sheet = s.model.elements.iter().find_map(|(id, e)| matches!(e, Element::Sheet(_)).then_some(*id)).unwrap();
+    let d = crate::sheet::draw(&s.model, sheet).unwrap();
+    d.prims.iter().zip(&d.owners).filter(|(_, o)| **o == legend).any(|(p, _)| match p {
+        crate::render::Prim::Fill { color: c, .. } | crate::render::Prim::Line { color: c, .. } => *c == color,
+        _ => false,
+    })
+}
+
+#[test]
+fn a_legend_of_filled_regions_shows_each_type_s_pattern_in_its_colour() {
+    let mut s = Session::new();
+    s.execute("sheet", &json!({"name": "KD"})).unwrap();
+    s.execute("filled_region_type", &json!({"name": "Earth", "foreground": "Diagonal Up", "foreground_color": "#805020"})).unwrap();
+    s.execute(
+        "filled_region_type",
+        &json!({"name": "Grass", "foreground": "Diagonal Up", "background": "Solid fill", "background_color": "#20a040"}),
+    )
+    .unwrap();
+    s.execute("filled_region_type", &json!({"name": "Paving", "foreground": "Brick 225 x 75", "foreground_color": "#123456"})).unwrap();
+    let r = s.execute("legend", &json!({"sheet": "A101", "at": [20, 220], "category": "region"})).unwrap();
+    assert!(legend_shows(&s, crate::render::Rgb(0x12, 0x34, 0x56)), "a pattern of the building's size, small enough to show");
+    assert!(legend_shows(&s, crate::render::Rgb(0x80, 0x50, 0x20)), "the pattern's lines, in the type's colour");
+    assert!(legend_shows(&s, crate::render::Rgb(0x20, 0xa0, 0x40)), "the background, filled");
+    // A region has no thickness, so a legend that isn't told its columns doesn't leave one empty.
+    let table = crate::commands::element_json(&s.model, r["id"].as_u64().unwrap());
+    assert_eq!(table["columns"].as_array().unwrap().len(), 1, "{table}");
+    // Of names alone it is still as wide as its title.
+    let wide =
+        |s: &mut Session, title: &str| s.execute("legend", &json!({"id": r["id"], "title": title})).unwrap()["size"][0].as_f64().unwrap();
+    assert!(wide(&mut s, "The site's hatches, as the landscape drawings have them") > 2.0 * wide(&mut s, "Site"));
+}
+
+#[test]
+fn a_legend_of_walls_shows_the_layers_each_type_is_built_of() {
+    let mut s = Session::new();
+    s.execute("sheet", &json!({"name": "KD"})).unwrap();
+    s.execute("material", &json!({"name": "Clay", "cut": "Diagonal Up", "cut_color": "#aa3311"})).unwrap();
+    s.execute("material", &json!({"name": "Studs"})).unwrap();
+    s.execute(
+        "type",
+        &json!({"category": "wall", "name": "Brick on stud", "layers": [
+            {"material": "Clay", "thickness": 100, "function": "finish"}, {"material": "Studs", "thickness": 140, "function": "structure"}
+        ]}),
+    )
+    .unwrap();
+    let r = s.execute("legend", &json!({"sheet": "A101", "at": [20, 220], "category": "wall", "types": ["Brick on stud"]})).unwrap();
+    assert!(legend_shows(&s, crate::render::Rgb(0xaa, 0x33, 0x11)), "the brick's own cut pattern");
+    assert!(legend_shows(&s, crate::render::POCHE), "the structure, as a plan fills it");
+    let table = crate::commands::element_json(&s.model, r["id"].as_u64().unwrap());
+    assert_eq!(table["columns"].as_array().unwrap().len(), 2, "a wall has a thickness: {table}");
+}
