@@ -259,7 +259,7 @@ pub(crate) fn switch_scope(m: &mut Model, name: &str, p: &mut ProjectParameter, 
 /// A parameter's kind, as a family's parameter holds it: an integer, an area and a volume go in a family as numbers.
 pub fn family_kind(k: ParameterKind) -> family::Kind {
     match k {
-        ParameterKind::Text => family::Kind::Text,
+        ParameterKind::Text | ParameterKind::Key => family::Kind::Text,
         ParameterKind::Length => family::Kind::Length,
         ParameterKind::Angle => family::Kind::Angle,
         ParameterKind::YesNo => family::Kind::YesNo,
@@ -292,6 +292,7 @@ pub fn kind_word(k: ParameterKind) -> &'static str {
         ParameterKind::Volume => "volume",
         ParameterKind::Angle => "angle",
         ParameterKind::YesNo => "yes/no",
+        ParameterKind::Key => "key",
     }
 }
 
@@ -483,6 +484,10 @@ pub fn plan(m: &Model, rows: &[Definition], choices: &Choices) -> Vec<Planned> {
             continue;
         }
         let mut one = Planned { name: row.name.clone(), guid: row.guid, kind: row.kind, definition: row.clone(), ..Default::default() };
+        // A file has no key tables: a pick in one is text.
+        if one.kind == ParameterKind::Key {
+            (one.kind, one.definition.kind) = (ParameterKind::Text, ParameterKind::Text);
+        }
         let said = choices.scopes.get(&row.name).copied().or(row.scope);
         // A row that stops short still says what it would be.
         one.scope = said.unwrap_or_default();
@@ -575,16 +580,20 @@ pub fn plan(m: &Model, rows: &[Definition], choices: &Choices) -> Vec<Planned> {
                 if own && clean != name && m.parameters.contains_key(&clean) {
                     one.notes.push(format!("stays `{name}`, because the project has another parameter called `{clean}`"));
                 }
-                if row.kind != p.kind {
+                // Text is what a pick says, so a pick here stays one.
+                if p.kind == ParameterKind::Key && one.kind == ParameterKind::Text {
+                    (one.kind, one.definition.kind) = (p.kind, p.kind);
+                }
+                if one.kind != p.kind {
                     if has_values(m, &name) {
                         one.status = "conflict";
                         one.notes.push(format!(
                             "`{name}` is {} in the project and has values, but the file says {}. Remove the values first",
                             kind_word(p.kind),
-                            kind_word(row.kind)
+                            kind_word(one.kind)
                         ));
                     } else {
-                        one.notes.push(format!("changes from {} to {}", kind_word(p.kind), kind_word(row.kind)));
+                        one.notes.push(format!("changes from {} to {}", kind_word(p.kind), kind_word(one.kind)));
                     }
                 }
                 for (word, changed) in [
@@ -910,7 +919,8 @@ pub fn definition(m: &Model, name: &str) -> Option<Definition> {
     Some(Definition {
         guid: m.library.guid(&LibKind::Parameter, name),
         name: name.to_string(),
-        kind: p.kind,
+        // A pick's table stays in the project: elsewhere it is the text it says.
+        kind: if p.kind == ParameterKind::Key { ParameterKind::Text } else { p.kind },
         description: p.description.clone(),
         group: p.group.as_ref().map(|u| u.label().to_string()).unwrap_or_default(),
         read_only: Some(p.read_only),
@@ -1215,6 +1225,9 @@ pub(crate) fn merge(s: &mut Session, p: &Value) -> R {
     model.sync_library();
     let a = model.parameters.get(&from).cloned().ok_or_else(|| bad(c, format!("there's no parameter `{from}`")))?;
     let b = model.parameters.get(&into).cloned().ok_or_else(|| bad(c, format!("there's no parameter `{into}`")))?;
+    if a.table != b.table {
+        return Err(bad(c, format!("`{from}` and `{into}` pick from different tables")));
+    }
     if a.kind != b.kind {
         return Err(bad(c, format!("`{from}` holds {} and `{into}` holds {}", kind_word(a.kind), kind_word(b.kind))));
     }

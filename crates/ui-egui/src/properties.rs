@@ -1201,7 +1201,7 @@ pub(crate) fn parameter_shown(kind: ParameterKind, v: &Value, m: &Model, show_un
         ParameterKind::Volume => shown(VolumeShown, v, &f),
         ParameterKind::Angle => shown(Angle, v, &f),
         ParameterKind::Number | ParameterKind::Integer => shown(Number, v, &f),
-        ParameterKind::Text | ParameterKind::YesNo => shown(Text, v, &f),
+        ParameterKind::Text | ParameterKind::Key | ParameterKind::YesNo => shown(Text, v, &f),
     }
 }
 
@@ -1216,7 +1216,7 @@ pub(crate) fn parameter_parsed(kind: ParameterKind, typed: &str, units: Units) -
         ParameterKind::Angle => angle_parsed(typed),
         ParameterKind::Length => parse(Length, typed, units),
         ParameterKind::Number | ParameterKind::Integer => parse(Number, typed, units),
-        ParameterKind::Text | ParameterKind::YesNo => parse(Text, typed, units),
+        ParameterKind::Text | ParameterKind::Key | ParameterKind::YesNo => parse(Text, typed, units),
     }
 }
 
@@ -1634,7 +1634,7 @@ fn value_shown(kind: ParameterKind, v: &Value, f: &Format) -> String {
         ParameterKind::Area => area_shown(v, f),
         ParameterKind::Volume => shown(VolumeShown, v, f),
         ParameterKind::Angle => shown(Angle, v, f),
-        ParameterKind::Text => shown(Text, v, f),
+        ParameterKind::Text | ParameterKind::Key => shown(Text, v, f),
         ParameterKind::Number | ParameterKind::Integer => shown(Number, v, f),
     }
 }
@@ -1658,7 +1658,7 @@ fn type_values(m: &Model, category: &str, guid: Option<Guid>, show_units: bool) 
             let v = guid.and_then(|g| p.type_values.get(&g)).cloned().unwrap_or(Value::Null);
             let typed = match p.kind {
                 ParameterKind::YesNo => (if v.as_bool().unwrap_or(false) { "1" } else { "0" }).to_string(),
-                ParameterKind::Text => shown(Text, &v, &f),
+                ParameterKind::Text | ParameterKind::Key => shown(Text, &v, &f),
                 _ => value_shown(p.kind, &v, &f),
             };
             TypeValue {
@@ -1709,7 +1709,7 @@ pub(crate) fn parameter_text(kind: ParameterKind, v: &Value, m: &Model, show_uni
         ParameterKind::Volume => shown(VolumeShown, v, &f),
         ParameterKind::Angle => shown(Angle, v, &f),
         ParameterKind::Length => shown(Length, v, &f),
-        ParameterKind::Text => shown(Text, v, &f),
+        ParameterKind::Text | ParameterKind::Key => shown(Text, v, &f),
         ParameterKind::Number | ParameterKind::Integer => shown(Number, v, &f),
     }
 }
@@ -1723,7 +1723,7 @@ pub(crate) fn parameter_value(kind: ParameterKind, typed: &str, units: Units) ->
         ParameterKind::Volume => volume_parsed(typed, units),
         ParameterKind::Angle => angle_parsed(typed),
         ParameterKind::Length => parse(Length, typed, units),
-        ParameterKind::Text => Ok(json!(typed)),
+        ParameterKind::Text | ParameterKind::Key => Ok(json!(typed)),
         ParameterKind::Number | ParameterKind::Integer => parse(Number, typed, units),
     }
 }
@@ -1739,7 +1739,7 @@ fn type_value_changes(values: &[TypeValue], units: Units) -> Result<serde_json::
             ParameterKind::Volume => volume_parsed(&v.typed, units).map_err(|e| format!("{}: {e}", v.name))?,
             ParameterKind::Angle => angle_parsed(&v.typed).map_err(|e| format!("{}: {e}", v.name))?,
             ParameterKind::Length => parse(Length, &v.typed, units).map_err(|e| format!("{}: {e}", v.name))?,
-            ParameterKind::Text => json!(v.typed),
+            ParameterKind::Text | ParameterKind::Key => json!(v.typed),
             _ => parse(Number, &v.typed, units).map_err(|e| format!("{}: {e}", v.name))?,
         };
         out.insert(v.name.clone(), value);
@@ -5284,7 +5284,7 @@ impl BimApp {
                         ParameterKind::Volume => VolumeShown,
                         ParameterKind::Angle => Angle,
                         ParameterKind::Number | ParameterKind::Integer => Number,
-                        ParameterKind::Text => Text,
+                        ParameterKind::Text | ParameterKind::Key => Text,
                     };
                     if let Some(typed) = self.field(ui, id, &format!("params.{name}"), shown(field, &val, &f), label.id, "") {
                         let v = if typed.trim().is_empty() { Ok(Value::Null) } else { parse(field, &typed, units) };

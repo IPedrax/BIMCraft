@@ -278,7 +278,7 @@ fn title_number(x: f64) -> String {
 fn title_parameter_value(m: &Model, kind: crate::model::ParameterKind, v: &serde_json::Value) -> String {
     use crate::model::ParameterKind;
     match kind {
-        ParameterKind::Text => v.as_str().unwrap_or("").to_string(),
+        ParameterKind::Text | ParameterKind::Key => v.as_str().unwrap_or("").to_string(),
         ParameterKind::YesNo => {
             let on = v.as_bool().unwrap_or(false);
             m.language.word(if on { "Yes" } else { "No" }).to_string()

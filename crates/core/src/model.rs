@@ -361,6 +361,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 ///
 /// 25 also: a schedule or a panel schedule may stand on several sheets, once on each. An earlier build allows one and would
 /// refuse the whole model.
+///
+/// 25 also: a project's key tables (`Model::key_tables`) and the parameters that pick from them (`ParameterKind::Key`,
+/// `ProjectParameter::table`). An earlier build would leave the tables out and refuse the kind.
 pub const FORMAT: u32 = 25;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -6084,6 +6087,8 @@ pub enum ParameterKind {
     Volume,
     /// In degrees.
     Angle,
+    /// A pick: a row of a key table (`ProjectParameter::table`), by its key.
+    Key,
 }
 
 /// Whose value a project parameter is: each element's, or its type's, which every element of the type reads.
@@ -6110,6 +6115,9 @@ pub struct ProjectParameter {
     #[serde(default)]
     pub kind: ParameterKind,
     pub categories: Vec<String>,
+    /// The key table a pick is from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub table: Option<String>,
     /// What it's for: Properties shows it as a tooltip.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
@@ -6199,17 +6207,24 @@ pub const PARAMETER_CATEGORIES: [&str; 36] = [
     "titleblock",
 ];
 
-impl ProjectParameter {
-    /// Whether `v` is a value it holds.
-    pub fn holds(&self, v: &serde_json::Value) -> bool {
-        match self.kind {
-            ParameterKind::Text => v.as_str().is_some_and(|t| t.chars().count() <= MAX_TEXT),
+impl ParameterKind {
+    /// Whether `v` is what a value of the kind is.
+    pub fn holds(self, v: &serde_json::Value) -> bool {
+        match self {
+            ParameterKind::Text | ParameterKind::Key => v.as_str().is_some_and(|t| t.chars().count() <= MAX_TEXT),
             ParameterKind::Number | ParameterKind::Length | ParameterKind::Area | ParameterKind::Volume | ParameterKind::Angle => {
                 v.as_f64().is_some_and(|x| x.is_finite() && x.abs() <= MAX_COORD)
             }
             ParameterKind::Integer => v.as_f64().is_some_and(|x| x.is_finite() && x.abs() <= MAX_COORD && x.fract() == 0.0),
             ParameterKind::YesNo => v.is_boolean(),
         }
+    }
+}
+
+impl ProjectParameter {
+    /// Whether `v` is a value it holds; whether a pick's is a row of its table, `Model::check` asks.
+    pub fn holds(&self, v: &serde_json::Value) -> bool {
+        self.kind.holds(v)
     }
 
     /// Whether what it says of IFC is what a file can hold: a set for each of its categories at most, named as no set
@@ -6604,6 +6619,9 @@ pub struct Model {
     /// uppercase key, which `Model::migrate` makes the values of the families' parameters they become.
     #[serde(default, skip_serializing)]
     pub title_values: BTreeMap<String, String>,
+    /// Its key tables, by name: lists of what goes with a word, which picks (parameters of kind `key`) read.
+    #[serde(default, skip_serializing_if = "crate::key_tables::none")]
+    pub key_tables: crate::shared::Shared<BTreeMap<String, crate::key_tables::KeyTable>>,
     /// Its reinforcement presets, by name: the parameters `reinforce` takes for a kind of host, kept to arm others alike.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub reinforcement: BTreeMap<String, crate::reinforce::Preset>,
@@ -7252,6 +7270,7 @@ impl Model {
             title_values: BTreeMap::new(),
             pinned: BTreeSet::new(),
             reinforcement: BTreeMap::new(),
+            key_tables: Default::default(),
             print_sets: BTreeMap::new(),
             publish_sets: BTreeMap::new(),
             starting_view: None,
@@ -13677,6 +13696,7 @@ impl Model {
         for (n, style) in &self.schedule_styles {
             crate::schedule::check_style(self, n, style)?;
         }
+        crate::key_tables::check(self)?;
         if self.reinforcement.len() > crate::reinforce::MAX_PRESETS {
             return Err(format!(
                 "the project has {} reinforcement presets; it holds up to {}",
@@ -14630,8 +14650,12 @@ impl Model {
                     ParameterKind::Area => "an area",
                     ParameterKind::Volume => "a volume",
                     ParameterKind::Angle => "an angle",
+                    ParameterKind::Key => "a key of its table",
                 };
                 return Err(format!("{who}: `{k}` holds {what}, not {v}"));
+            }
+            if !crate::key_tables::picks(self, p, v) {
+                return Err(format!("{who}: {}", crate::key_tables::no_row(self, k, p, v)));
             }
         }
         phasing::check_order(self, &who, e)?;
@@ -16700,6 +16724,7 @@ impl Model {
             title_blocks,
             title_values,
             reinforcement,
+            key_tables,
             print_sets,
             publish_sets,
             starting_view,
@@ -16772,6 +16797,7 @@ impl Model {
             && *title_blocks == o.title_blocks
             && *title_values == o.title_values
             && *reinforcement == o.reinforcement
+            && *key_tables == o.key_tables
             && *print_sets == o.print_sets
             && *publish_sets == o.publish_sets
             && *starting_view == o.starting_view

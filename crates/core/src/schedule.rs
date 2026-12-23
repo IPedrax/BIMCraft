@@ -1708,6 +1708,26 @@ fn over_level(m: &Model, cat: &str, name: &str) -> bool {
     name == FROM_LEVEL && OVER_LEVEL.contains(&cat) && !m.parameters.get(name).is_some_and(|p| p.categories.iter().any(|c| c == cat))
 }
 
+/// Whether `name` is a field every element of `cat` has worked out for it, or a mark or comments nothing has yet.
+pub(crate) fn worked_out(m: &Model, cat: &str, name: &str) -> bool {
+    over_level(m, cat, name)
+        || head_height(m, cat, name)
+        || crate::type_mark::unset(m, cat, name)
+        || name == "Level" && LEVEL_WORKED_OUT.contains(&cat)
+}
+
+/// What a schedule's column of a parameter of `kind` holds.
+fn held(kind: ParameterKind) -> Kind {
+    match kind {
+        ParameterKind::Text | ParameterKind::Key => Kind::Text,
+        ParameterKind::Number | ParameterKind::Integer | ParameterKind::Angle => Kind::Number,
+        ParameterKind::Volume => Kind::Volume,
+        ParameterKind::Length => Kind::Length,
+        ParameterKind::Area => Kind::Area,
+        ParameterKind::YesNo => Kind::YesNo,
+    }
+}
+
 /// The families whose parameters are fields of category `cat`: any for components, those of doors for doors and of windows
 /// for windows.
 fn families<'a>(m: &'a Model, cat: &'a str) -> impl Iterator<Item = &'a family::Family> + 'a {
@@ -1723,6 +1743,9 @@ fn families<'a>(m: &'a Model, cat: &'a str) -> impl Iterator<Item = &'a family::
 /// window's families say, its head height, how high a thing is over its level and a mark or comments nothing has yet give way to a calculated field of the name: a family is brought into a project
 /// after its schedules are made.
 fn taken(m: &Model, cat: &str, name: &str) -> bool {
+    if crate::key_tables::look(m, cat, name).is_some() {
+        return true;
+    }
     !(matches!(cat, "door" | "window")
         || crate::type_mark::unset(m, cat, name)
         || over_level(m, cat, name)
@@ -1742,17 +1765,10 @@ pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
         }
     };
     for (n, p) in m.parameters.iter().filter(|(_, p)| p.categories.iter().any(|c| c == cat)) {
-        add(
-            n,
-            match p.kind {
-                ParameterKind::Text => Kind::Text,
-                ParameterKind::Number | ParameterKind::Integer | ParameterKind::Angle => Kind::Number,
-                ParameterKind::Volume => Kind::Volume,
-                ParameterKind::Length => Kind::Length,
-                ParameterKind::Area => Kind::Area,
-                ParameterKind::YesNo => Kind::YesNo,
-            },
-        );
+        add(n, held(p.kind));
+    }
+    for l in crate::key_tables::looked_up(m, cat) {
+        add(&l.name(), held(l.column.kind));
     }
     for p in families(m, cat).flat_map(|f| &f.parameters) {
         add(
@@ -2711,6 +2727,10 @@ impl Row<'_> {
                 None if p.kind == ParameterKind::YesNo => Value::Bool(false),
                 None => Value::Null,
             };
+        }
+        // What the row it picks says.
+        if let Some(l) = crate::key_tables::look(m, cat, name) {
+            return crate::key_tables::value(m, self.e, &l);
         }
         if over_level(m, cat, name) {
             return m.elevation_from_level(self.e).map_or(Value::Null, |x| serde_json::json!(x));
