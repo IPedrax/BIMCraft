@@ -346,6 +346,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// uncut and without its plants, and lose them on save; a file of 21 holds none of them and needs no step.
 /// 22 also: a tag may lie vertical or along what it names (`Tag.orientation`, issue 873). An earlier build of 22 refuses a tag
 /// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
+/// 22 also: a floor's, a toposolid's or a filled region's pattern may be locked to a line (`pattern_lock`). An earlier build of 22
+/// would leave the lock out, the pattern staying where it lies; a file without one needs no step.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -541,6 +543,9 @@ pub struct Toposolid {
     pub pattern_origin: P2,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub pattern_angle: f64,
+    /// What its patterns are locked to, and follow ([`crate::fills::lock`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern_lock: Option<crate::fills::lock::PatternLock>,
     #[serde(default)]
     pub name: String,
     /// Its values of the project's parameters, by name.
@@ -1189,6 +1194,9 @@ pub struct Floor {
     pub pattern_origin: P2,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub pattern_angle: f64,
+    /// What its patterns are locked to, and follow ([`crate::fills::lock`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern_lock: Option<crate::fills::lock::PatternLock>,
     /// The sketch it was drawn or last edited by: its lines, each a part with an id and a GUID of its own. Empty when it
     /// was made another way (over the walls, from a file); Edit Boundary then starts from its outline.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -3827,8 +3835,9 @@ macro_rules! visit_refs {
                 for g in & $($m)? w.joined_by { f(g) }
                 if let Some(p) = & $($m)? w.panel_of { f(& $($m)? p.host) }
             }
-            Element::Floor(Floor { level, joined_by, void_cuts, hardscape, .. }) => {
+            Element::Floor(Floor { level, joined_by, void_cuts, hardscape, pattern_lock, .. }) => {
                 f(level);
+                if let Some(l) = pattern_lock { f(& $($m)? l.to.id) }
                 for g in joined_by { f(g) }
                 for g in void_cuts { f(g) }
                 if let Some(h) = hardscape {
@@ -3911,7 +3920,10 @@ macro_rules! visit_refs {
             Element::Table(t) => f(& $($m)? t.view),
             Element::NorthArrow(n) => f(& $($m)? n.view),
             Element::DetailLine(l) => f(& $($m)? l.view),
-            Element::FilledRegion(r) => f(& $($m)? r.view),
+            Element::FilledRegion(r) => {
+                f(& $($m)? r.view);
+                if let Some(l) = & $($m)? r.pattern_lock { f(& $($m)? l.to.id) }
+            }
             Element::DetailGroup(g) => {
                 f(& $($m)? g.view);
                 for s in & $($m)? g.members {
@@ -3950,6 +3962,7 @@ macro_rules! visit_refs {
                 }
             }
             Element::Toposolid(t) => {
+                if let Some(l) = & $($m)? t.pattern_lock { f(& $($m)? l.to.id) }
                 f(& $($m)? t.level);
                 if let Some(h) = & $($m)? t.host {
                     f(h);
@@ -8851,28 +8864,21 @@ impl Model {
         id
     }
 
-    /// Where element `id`'s model pattern starts (its `pattern_origin`) once its pattern line `line` lies on `reference`:
-    /// the origin moved across by the gap between the two, which must run the same way (plan mm, a line by its two ends).
-    /// What Align on a pattern asks of the model; set the answer with `modify`. A filled region, a floor or a toposolid has
-    /// a pattern to align; the error says what else is wrong.
-    pub fn align_pattern(&self, id: Id, reference: (P2, P2), line: (P2, P2)) -> Result<P2, String> {
-        let origin = match self.elements.get(id) {
-            Some(Element::FilledRegion(r)) => r.pattern_origin,
-            Some(Element::Floor(f)) => f.pattern_origin,
-            Some(Element::Toposolid(t)) => t.pattern_origin,
-            Some(e) => {
-                return Err(format!("{} {id} has no model pattern to align; a filled region, a floor or a toposolid has", e.category()));
-            }
-            None => return Err(format!("no element {id}")),
-        };
+    /// Where element `id`'s model pattern starts and how far it's turned (its `pattern_origin` and `pattern_angle`) once its pattern
+    /// line `line` lies on `reference` (plan mm, a line by its two ends): the whole pattern turned the short way where the two
+    /// don't run the same way, then its origin moved across by the gap between them. What Align on a pattern asks of the model;
+    /// `align_pattern` sets the answer. A filled region, a floor or a toposolid has a pattern to align; the error says what else
+    /// is wrong.
+    pub fn align_pattern(&self, id: Id, reference: (P2, P2), line: (P2, P2)) -> Result<(P2, f64), String> {
+        use crate::fills::lock;
+        let e = self.elements.get(id).ok_or_else(|| format!("no element {id}"))?;
+        let (origin, angle, _) = lock::of(e)
+            .ok_or_else(|| format!("{} {id} has no model pattern to align; a filled region, a floor or a toposolid has", e.category()))?;
         if [reference, line].iter().any(|(a, b)| !(a.is_finite() && b.is_finite()) || a.dist(*b) < TOL) {
             return Err("align: a line of no length, or no number, can't be aligned to".into());
         }
-        if !crate::geom::parallel(reference.0, reference.1, line.0, line.1) {
-            return Err("align: the lines aren't parallel".into());
-        }
-        let across = (reference.1 - reference.0).unit().perp();
-        Ok(crate::commands::micron(origin + across * (reference.0 - line.0).dot(across)))
+        let (at, turn) = lock::onto(origin, line, reference);
+        Ok((at, if turn == 0.0 { angle } else { lock::half_turn(angle + turn) }))
     }
 
     /// Element `k` as messages name it: its id, or, when the project hasn't it, what `k` is.
@@ -10309,6 +10315,7 @@ impl Model {
             exterior: false,
             pattern_origin: P2::default(),
             pattern_angle: 0.0,
+            pattern_lock: None,
             sketch: Vec::new(),
             shape: r.shape.clone(),
             framing: None,
@@ -10337,6 +10344,7 @@ impl Model {
             exterior: false,
             pattern_origin: P2::default(),
             pattern_angle: 0.0,
+            pattern_lock: None,
             sketch: Vec::new(),
             shape: t.shape.clone(),
             framing: None,
@@ -13136,6 +13144,7 @@ impl Model {
             Element::FilledRegion(r) => {
                 point(&format!("{who} pattern origin"), r.pattern_origin)?;
                 coord(&format!("{who} pattern angle"), r.pattern_angle)?;
+                r.pattern_lock.map_or(Ok(()), |l| l.check(who))?;
                 crate::sketch::check(who, &r.sketch)?;
                 if r.sketch.is_empty() {
                     return Err(format!("{who}: a region's sketch has no lines; it needs a loop of them (a circle is one)"));
@@ -14583,6 +14592,7 @@ impl Model {
             Element::Toposolid(t) => {
                 point(&format!("{who} pattern origin"), t.pattern_origin)?;
                 coord(&format!("{who} pattern angle"), t.pattern_angle)?;
+                t.pattern_lock.map_or(Ok(()), |l| l.check(&who))?;
                 level_ok(t.level)?;
                 known(&who, &t.type_name, &self.types.toposolid)?;
                 boundary(&who, &t.boundary)?;
@@ -14805,6 +14815,7 @@ impl Model {
             Element::Floor(f) => {
                 point(&format!("{who} pattern origin"), f.pattern_origin)?;
                 coord(&format!("{who} pattern angle"), f.pattern_angle)?;
+                f.pattern_lock.map_or(Ok(()), |l| l.check(&who))?;
                 let of = known(&who, &f.type_name, &self.types.floor)?;
                 // A hardscape is of a hardscape type, a floor of a floor type.
                 if of.hardscape != f.hardscape.is_some() {
