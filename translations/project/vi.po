@@ -175,7 +175,7 @@ msgstr "Cột"
 
 #: crates/core/src/schedule.rs:1556
 msgid "Comments"
-msgstr ""
+msgstr "Ghi chú"
 
 #: crates/core/src/schedule.rs:1363
 msgid "Common Name"
@@ -1183,11 +1183,11 @@ msgstr "Danh mục bản vẽ"
 
 #: crates/core/src/schedule.rs:1561
 msgid "Sheet Name"
-msgstr ""
+msgstr "Tên bản vẽ"
 
 #: crates/core/src/schedule.rs:1555
 msgid "Sheet Number"
-msgstr ""
+msgstr "Số bản vẽ"
 
 #: crates/core/src/family/title_block.rs:24
 msgid "Sheet Right"
@@ -1453,7 +1453,7 @@ msgstr "Đứng"
 
 #: crates/core/src/schedule.rs:1562
 msgid "View Name"
-msgstr ""
+msgstr "Tên khung nhìn"
 
 #: crates/core/src/fixtures.rs:478
 msgid "Voice Outlet"

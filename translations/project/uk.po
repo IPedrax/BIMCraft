@@ -175,7 +175,7 @@ msgstr "Колона"
 
 #: crates/core/src/schedule.rs:1556
 msgid "Comments"
-msgstr ""
+msgstr "Коментарі"
 
 #: crates/core/src/schedule.rs:1363
 msgid "Common Name"
@@ -1183,11 +1183,11 @@ msgstr "Експлікація аркушів"
 
 #: crates/core/src/schedule.rs:1561
 msgid "Sheet Name"
-msgstr ""
+msgstr "Назва листа"
 
 #: crates/core/src/schedule.rs:1555
 msgid "Sheet Number"
-msgstr ""
+msgstr "Номер листа"
 
 #: crates/core/src/family/title_block.rs:24
 msgid "Sheet Right"
@@ -1453,7 +1453,7 @@ msgstr "Вертикальна"
 
 #: crates/core/src/schedule.rs:1562
 msgid "View Name"
-msgstr ""
+msgstr "Імʼя користувача"
 
 #: crates/core/src/fixtures.rs:478
 msgid "Voice Outlet"
@@ -1581,4 +1581,3 @@ msgstr "Так"
 #: crates/core/src/sheet/detail.rs:361
 msgid "spatial"
 msgstr "просторовий"
-

@@ -175,7 +175,7 @@ msgstr "Kolon"
 
 #: crates/core/src/schedule.rs:1556
 msgid "Comments"
-msgstr ""
+msgstr "Yorumlar"
 
 #: crates/core/src/schedule.rs:1363
 msgid "Common Name"
@@ -1183,11 +1183,11 @@ msgstr "Pafta Listesi"
 
 #: crates/core/src/schedule.rs:1561
 msgid "Sheet Name"
-msgstr ""
+msgstr "Pafta Adı"
 
 #: crates/core/src/schedule.rs:1555
 msgid "Sheet Number"
-msgstr ""
+msgstr "Pafta Numarası"
 
 #: crates/core/src/family/title_block.rs:24
 msgid "Sheet Right"
@@ -1453,7 +1453,7 @@ msgstr "Düşey"
 
 #: crates/core/src/schedule.rs:1562
 msgid "View Name"
-msgstr ""
+msgstr "Görünüm Adı"
 
 #: crates/core/src/fixtures.rs:478
 msgid "Voice Outlet"
@@ -1581,4 +1581,3 @@ msgstr "Evet"
 #: crates/core/src/sheet/detail.rs:361
 msgid "spatial"
 msgstr "mekânsal"
-
