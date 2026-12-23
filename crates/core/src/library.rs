@@ -391,66 +391,85 @@ pub fn keep_parts<T: HasPart>(old: &mut [T], new: &mut [T]) {
     }
 }
 
-/// [`keep_parts`] for a type's layers: each of `new` without an id of its own takes those of the layer of `old` it is, by what it does and is
-/// made of before by its place, so a layer put in before others leaves them theirs, and what names one (a dimension, a tag) names it still.
-pub fn keep_layers(old: &[crate::model::Layer], new: &mut [crate::model::Layer]) {
-    let free = |l: &crate::model::Layer| crate::ids::unset(&l.id) && l.guid.is_nil();
-    // A layer given by its id or GUID is that one, and no other's.
-    let given =
-        |o: &crate::model::Layer| new.iter().any(|n| (!crate::ids::unset(&n.id) && n.id == o.id) || (!n.guid.is_nil() && n.guid == o.guid));
-    let old: Vec<&crate::model::Layer> = old.iter().filter(|o| !given(o)).collect();
-    let open: Vec<usize> = (0..new.len()).filter(|k| new.get(*k).is_some_and(free)).collect();
-    let alike = |o: &crate::model::Layer, n: &crate::model::Layer| {
-        let kind = match (o.material == n.material, o.function == n.function) {
-            (true, true) => 16,
-            (true, false) => 10,
-            (false, true) => 6,
-            (false, false) => 2,
-        };
-        kind + u32::from(o.thickness == n.thickness)
-    };
-    // The pairs most alike in all, in the order both lists run: `best[i][j]` for the layers from the i-th and the j-th on.
-    let mut best = vec![vec![0u32; open.len() + 1]; old.len() + 1];
+/// The pairs of `n` things and `m` others that weigh most in all, in the order both run: `weigh` says what a pair is worth, none for one
+/// that can't be.
+fn in_order(n: usize, m: usize, weigh: impl Fn(usize, usize) -> Option<u32>) -> Vec<(usize, usize)> {
+    // `best[i][j]` for the things from the i-th and the j-th on.
+    let mut best = vec![vec![0u32; m + 1]; n + 1];
     let at = |best: &[Vec<u32>], i: usize, j: usize| best.get(i).and_then(|row| row.get(j)).copied().unwrap_or(0);
-    let pair = |new: &[crate::model::Layer], i: usize, j: usize| {
-        let (o, n) = (old.get(i)?, new.get(*open.get(j)?)?);
-        Some(alike(o, n))
-    };
-    for i in (0..old.len()).rev() {
-        for j in (0..open.len()).rev() {
-            let both = pair(new, i, j).unwrap_or(0) + at(&best, i + 1, j + 1);
+    for i in (0..n).rev() {
+        for j in (0..m).rev() {
+            let both = weigh(i, j).map_or(0, |w| w + at(&best, i + 1, j + 1));
             let most = both.max(at(&best, i + 1, j)).max(at(&best, i, j + 1));
             if let Some(cell) = best.get_mut(i).and_then(|row| row.get_mut(j)) {
                 *cell = most;
             }
         }
     }
-    let (mut i, mut j) = (0, 0);
-    let mut pairs = Vec::new();
-    let (mut lone_old, mut lone_new) = (Vec::new(), Vec::new());
-    while i < old.len() && j < open.len() {
-        if pair(new, i, j).is_some_and(|w| w + at(&best, i + 1, j + 1) == at(&best, i, j)) {
+    let (mut i, mut j, mut pairs) = (0, 0, Vec::new());
+    while i < n && j < m {
+        if weigh(i, j).is_some_and(|w| w + at(&best, i + 1, j + 1) == at(&best, i, j)) {
             pairs.push((i, j));
             (i, j) = (i + 1, j + 1);
         } else if at(&best, i + 1, j) == at(&best, i, j) {
-            lone_old.push(i);
             i += 1;
         } else {
-            lone_new.push(j);
             j += 1;
         }
     }
-    lone_old.extend(i..old.len());
-    lone_new.extend(j..open.len());
-    // One moved past others is still itself.
-    for j in lone_new {
-        if let Some(k) = lone_old.iter().position(|i| pair(new, *i, j).is_some_and(|w| w >= 16)) {
-            pairs.push((lone_old.remove(k), j));
+    pairs
+}
+
+/// [`keep_parts`] for a type's layers: each of `new` without an id of its own takes those of the layer of `old` it is, by what it does and is
+/// made of before by its place, so a layer put in before others leaves them theirs, and what names one (a dimension, a tag) names it still.
+pub fn keep_layers(old: &[crate::model::Layer], new: &mut [crate::model::Layer]) {
+    use crate::model::Layer;
+    let free = |l: &Layer| crate::ids::unset(&l.id) && l.guid.is_nil();
+    // A layer given by its id or GUID is that one, and no other's.
+    let given = |o: &Layer| new.iter().any(|n| (!crate::ids::unset(&n.id) && n.id == o.id) || (!n.guid.is_nil() && n.guid == o.guid));
+    let old: Vec<&Layer> = old.iter().filter(|o| !given(o)).collect();
+    let open: Vec<usize> = (0..new.len()).filter(|k| new.get(*k).is_some_and(free)).collect();
+    let two = |i: usize, j: usize| Some((*old.get(i)?, new.get(*open.get(j)?)?));
+    // The same still: it does what it did, of what it was made of.
+    let exact = |i: usize, j: usize| two(i, j).is_some_and(|(o, n)| o.material == n.material && o.function == n.function);
+    let thick = |i: usize, j: usize| u32::from(two(i, j).is_some_and(|(o, n)| o.thickness == n.thickness));
+    let stayed = in_order(old.len(), open.len(), |i, j| exact(i, j).then(|| 16 + thick(i, j)));
+    // One moved past others is still itself, so an assembly turned inside out keeps every layer.
+    let mut moved: Vec<(usize, usize)> = Vec::new();
+    let taken = |moved: &[(usize, usize)], i: Option<usize>, j: Option<usize>| {
+        stayed.iter().chain(moved).any(|(a, b)| i.is_some_and(|i| *a == i) || j.is_some_and(|j| *b == j))
+    };
+    for j in 0..open.len() {
+        if taken(&moved, None, Some(j)) {
+            continue;
+        }
+        let like = (0..old.len()).filter(|i| exact(*i, j) && !taken(&moved, Some(*i), None));
+        if let Some(i) = like.min_by_key(|i| (i.abs_diff(j), 1 - thick(*i, j))) {
+            moved.push((i, j));
         }
     }
-    for (i, j) in pairs {
-        if let (Some(o), Some(n)) = (old.get(i), open.get(j).and_then(|k| new.get_mut(*k))) {
-            (n.id, n.guid) = (o.id, o.guid);
+    // What is left, between those that stayed: made of something else or doing something else at its place.
+    const HELD: u32 = 1 << 16;
+    let all = in_order(old.len(), open.len(), |i, j| {
+        if stayed.contains(&(i, j)) {
+            return Some(HELD);
+        }
+        if taken(&moved, Some(i), Some(j)) {
+            return None;
+        }
+        let (o, n) = two(i, j)?;
+        let kind = match (o.material == n.material, o.function == n.function) {
+            (true, _) => 10,
+            (false, true) => 6,
+            (false, false) => 2,
+        };
+        Some(kind + thick(i, j))
+    });
+    let pairs: Vec<(usize, Id, Guid)> =
+        (all.into_iter().chain(moved)).filter_map(|(i, j)| Some((*open.get(j)?, old.get(i)?.id, old.get(i)?.guid))).collect();
+    for (k, id, guid) in pairs {
+        if let Some(n) = new.get_mut(k) {
+            (n.id, n.guid) = (id, guid);
         }
     }
 }
@@ -2554,6 +2573,15 @@ mod tests {
         assert_eq!(give(json!([layer("finish", "Concrete", 90.0), layer("structure", "Timber", 184.0), gyp()])), [b, st, four[3]]);
         // Moved past the others.
         assert_eq!(give(json!([gyp(), layer("finish", "Concrete", 90.0), stud()])), [four[3], b, st]);
+        // Turned inside out, each layer is still itself, two of one function past the ones that stay.
+        let board = || layer("substrate", "Concrete", 15.0);
+        let out = give(json!([brick(), board(), stud(), gyp()]));
+        let back = give(json!([gyp(), board(), stud(), brick()]));
+        assert_eq!(back, [out[3], out[1], out[2], out[0]]);
+        assert_eq!(give(json!([brick(), stud(), board(), gyp()])), [out[0], out[2], out[1], out[3]]);
+        // Fewer, and in another order: those left are themselves.
+        assert_eq!(give(json!([stud(), brick()])), [out[2], out[0]]);
+        let b = out[0];
         // By its GUID it is that one wherever it stands, and no other takes it.
         let mut own = stud();
         own["guid"] = json!(b);
