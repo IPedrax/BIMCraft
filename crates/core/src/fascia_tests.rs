@@ -716,3 +716,90 @@ fn a_section_cuts_a_fascia_in_its_own_fill_never_banded_with_its_roofs_layers() 
     assert!(roofs > 0, "the roof is cut");
     assert!(across.is_empty(), "nothing of the roof's layers drawn across the fascia: {across:?}");
 }
+
+#[test]
+fn a_new_project_has_board_fascia_types_a_fascia_can_be_run_with_at_once() {
+    use crate::language::Language;
+    for language in Language::ALL {
+        let m = Model::new_in("x", language);
+        assert_eq!(m.check(), Ok(()), "{language:?}");
+        assert_eq!(m.types.fascia.keys().map(String::as_str).collect::<Vec<_>>(), ["1x6", "1x8"], "{language:?}");
+        assert_eq!(m.default_type("fascia"), Some("1x6"));
+        for t in m.types.fascia.values() {
+            assert!(m.materials.contains_key(&t.material), "{language:?}: {t:?}");
+        }
+    }
+    let mut s = Session::new();
+    let id = run(&mut s, "roof", json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]], "slope": 30}))["id"].as_u64().unwrap();
+    // 3/4 in thick, hanging its whole depth under the edge it is run along and standing out from it.
+    for (t, depth) in [("1x6", 5.5 * 25.4), ("1x8", 7.25 * 25.4)] {
+        run(&mut s, "fascia", json!({"roof": id, "type": t}));
+        let t = &s.model.types.fascia[t];
+        let outline = &s.model.families[&t.profile].profile_regions(&t.profile_type, &Default::default()).unwrap()[0].outer;
+        let (lo, hi) = outline.iter().fold((P2(f64::MAX, f64::MAX), P2(f64::MIN, f64::MIN)), |(lo, hi), q| {
+            (P2(lo.0.min(q.0), lo.1.min(q.1)), P2(hi.0.max(q.0), hi.1.max(q.1)))
+        });
+        for (is, should) in [(lo.0, 0.0), (hi.0, 19.05), (lo.1, -depth), (hi.1, 0.0)] {
+            assert!((is - should).abs() < 1e-6, "{t:?}: {outline:?}");
+        }
+    }
+}
+
+#[test]
+fn fascia_starters_gives_a_project_without_them_the_board_types_and_keeps_what_it_has() {
+    // A project from before the starters: neither the types nor their profile.
+    let family = Model::new("x").types.fascia["1x6"].profile.clone();
+    let bare = || {
+        let mut m = Model::new("x");
+        m.types.fascia.clear();
+        m.families.remove(&family);
+        m.sync_library();
+        let mut s = Session::new();
+        s.reset(m, None);
+        s
+    };
+    let mut s = bare();
+    assert!(s.model.types.fascia.is_empty() && !s.model.families.contains_key(&family));
+    let before = s.history().len();
+    assert_eq!(run(&mut s, "fascia_starters", json!({})), json!({"types": ["1x6", "1x8"]}));
+    assert_eq!(s.history().len(), before + 1, "one step to undo");
+    assert_eq!(s.model.types.fascia.len(), 2);
+    assert_eq!(run(&mut s, "fascia_starters", json!({})), json!({"types": []}), "nothing missing");
+    // A type of the project's own by one of the names stays as it is.
+    let mut s = bare();
+    cornice(&mut s);
+    run(&mut s, "type", json!({"category": "fascia", "name": "1x6", "profile": "Cornice", "profile_type": "Small"}));
+    assert_eq!(run(&mut s, "fascia_starters", json!({})), json!({"types": ["1x8"]}));
+    assert_eq!(s.model.types.fascia["1x6"].profile, "Cornice");
+    // A family of the project's by the board's name that isn't one is never taken for it.
+    let mut s = bare();
+    run(
+        &mut s,
+        "family",
+        json!({"name": family, "category": "furniture", "types": {"A": {}},
+               "forms": [{"profile": [[0, 0], [100, 0], [100, 100], [0, 100]], "from": 0, "to": 100}]}),
+    );
+    assert!(err(&mut s, "fascia_starters", json!({})).contains(&family));
+    assert!(err(&mut s, "fascia_starters", json!({"x": 1})).contains('x'));
+}
+
+#[test]
+fn a_fascia_with_no_type_named_takes_the_projects_first_and_says_what_to_do_where_there_is_none() {
+    let mut s = Session::new();
+    let id = run(&mut s, "roof", json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]], "slope": 30}))["id"].as_u64().unwrap();
+    run(&mut s, "fascia", json!({"roof": id}));
+    assert_eq!(roof(&s.model, id).fascias[0].type_name, "1x6");
+    let e = err(&mut s, "fascia", json!({"roof": id, "type": "2x12"}));
+    assert!(e.contains("2x12") && e.contains("there are: 1x6, 1x8"), "{e}");
+    // A project with no fascia type: named or not, the refusal names both ways to one.
+    let mut m = (*s.model).clone();
+    m.types.fascia.clear();
+    let Some(Element::Roof(r)) = m.elements.get_mut(id) else { panic!("no roof") };
+    r.fascias.clear();
+    m.sync_library();
+    s.reset(m, None);
+    for p in [json!({"roof": id}), json!({"roof": id, "type": "1x6"})] {
+        let e = err(&mut s, "fascia", p);
+        assert!(e.contains("fascia_starters") && e.contains("category: fascia") && !e.contains("there are: )"), "{e}");
+    }
+}
