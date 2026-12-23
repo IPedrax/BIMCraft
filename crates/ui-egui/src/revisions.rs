@@ -243,7 +243,7 @@ impl Dialog {
                             TextEdit::singleline(&mut text).id_salt((r.guid, key)).hint_text(hint).desired_width(width),
                         );
                         let named = format!("{} {place}", t(name));
-                        cell.widget_info(|| WidgetInfo::text_edit(!r.issued, now, &text, &named));
+                        cell.widget_info(|| WidgetInfo::labeled(Role::TextInput, !r.issued, &named));
                         if cell.gained_focus() {
                             self.current = Some(r.guid);
                         }
