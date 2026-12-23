@@ -22,6 +22,7 @@ use crate::sketch::SketchLine;
 
 pub mod lock;
 pub mod make;
+pub(crate) mod round;
 pub mod side;
 pub mod slope;
 

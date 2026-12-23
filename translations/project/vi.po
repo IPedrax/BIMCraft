@@ -70,7 +70,7 @@ msgstr ""
 msgid "Brick"
 msgstr "Gạch"
 
-#: crates/core/src/fills.rs:427
+#: crates/core/src/fills.rs:428
 msgid "Brick 225 x 75"
 msgstr "Gạch 225 x 75"
 
@@ -174,7 +174,7 @@ msgstr "Số lượng"
 msgid "Created by"
 msgstr "Người lập"
 
-#: crates/core/src/fills.rs:420
+#: crates/core/src/fills.rs:421
 msgid "Crosshatch"
 msgstr "Gạch chéo lưới"
 
@@ -256,15 +256,15 @@ msgstr "Bàn làm việc"
 msgid "Detail"
 msgstr "Chi tiết"
 
-#: crates/core/src/fills.rs:419
+#: crates/core/src/fills.rs:420
 msgid "Diagonal Crosshatch"
 msgstr "Gạch chéo lưới xiên"
 
-#: crates/core/src/fills.rs:418
+#: crates/core/src/fills.rs:419
 msgid "Diagonal Down"
 msgstr "Xiên xuống"
 
-#: crates/core/src/fills.rs:417
+#: crates/core/src/fills.rs:418
 msgid "Diagonal Up"
 msgstr "Xiên lên"
 
@@ -435,7 +435,7 @@ msgstr "Van cổng"
 msgid "Glass"
 msgstr "Kính"
 
-#: crates/core/src/fills.rs:407
+#: crates/core/src/fills.rs:408
 #: crates/core/src/model.rs:7307
 #: crates/core/src/model.rs:7436
 msgid "Grass"
@@ -538,7 +538,7 @@ msgstr "Nét khuất"
 msgid "Hidden Lines"
 msgstr "Nét khuất"
 
-#: crates/core/src/fills.rs:421
+#: crates/core/src/fills.rs:422
 msgid "Horizontal"
 msgstr "Ngang"
 
@@ -657,7 +657,7 @@ msgstr "Đá cẩm thạch"
 msgid "Mark"
 msgstr "Ký hiệu"
 
-#: crates/core/src/fills.rs:405
+#: crates/core/src/fills.rs:406
 msgid "Masking"
 msgstr "Che"
 
@@ -988,7 +988,7 @@ msgstr "Số phòng"
 msgid "Room Schedule"
 msgstr "Bảng thống kê phòng"
 
-#: crates/core/src/fills.rs:424
+#: crates/core/src/fills.rs:425
 msgid "Sand"
 msgstr "Cát"
 
@@ -1158,11 +1158,11 @@ msgstr ""
 msgid "Soil pH"
 msgstr ""
 
-#: crates/core/src/fills.rs:404
+#: crates/core/src/fills.rs:405
 msgid "Solid Black"
 msgstr "Đen đặc"
 
-#: crates/core/src/fills.rs:402
+#: crates/core/src/fills.rs:403
 msgid "Solid fill"
 msgstr "Tô đặc"
 
@@ -1231,7 +1231,7 @@ msgstr "Nét mảnh"
 msgid "Three-Phase Outlet"
 msgstr "Ổ cắm ba pha"
 
-#: crates/core/src/fills.rs:433
+#: crates/core/src/fills.rs:434
 msgid "Tile 300"
 msgstr "Gạch ốp lát 300"
 
@@ -1307,7 +1307,7 @@ msgstr ""
 msgid "VA"
 msgstr "VA"
 
-#: crates/core/src/fills.rs:422
+#: crates/core/src/fills.rs:423
 msgid "Vertical"
 msgstr "Đứng"
 

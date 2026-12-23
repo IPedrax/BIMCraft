@@ -369,12 +369,7 @@ impl BimApp {
             }
             (Some(to), Some(l), Some((id, _))) => self.align_side(m, view, to, id, l),
             _ => {
-                let bent = hovered.and_then(|id| m.wall(id)).is_some_and(|w| w.arc != 0.0);
-                let text = if bent {
-                    msg!("A curved wall's pattern can't be aligned yet.")
-                } else {
-                    msg!("Pick a pattern line of a wall or a roof to align it. Zoom in if the lines are hidden.")
-                };
+                let text = msg!("Pick a pattern line of a wall or a roof to align it. Zoom in if the lines are hidden.");
                 self.status = Status { text: t(text).into(), error: false, folders: Vec::new() };
             }
         }

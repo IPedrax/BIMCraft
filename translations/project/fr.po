@@ -70,7 +70,7 @@ msgstr ""
 msgid "Brick"
 msgstr "Brique"
 
-#: crates/core/src/fills.rs:427
+#: crates/core/src/fills.rs:428
 msgid "Brick 225 x 75"
 msgstr "Brique 225 x 75"
 
@@ -174,7 +174,7 @@ msgstr "Nombre"
 msgid "Created by"
 msgstr ""
 
-#: crates/core/src/fills.rs:420
+#: crates/core/src/fills.rs:421
 msgid "Crosshatch"
 msgstr "Hachures croisées"
 
@@ -256,15 +256,15 @@ msgstr "Bureau"
 msgid "Detail"
 msgstr ""
 
-#: crates/core/src/fills.rs:419
+#: crates/core/src/fills.rs:420
 msgid "Diagonal Crosshatch"
 msgstr "Hachures croisées diagonales"
 
-#: crates/core/src/fills.rs:418
+#: crates/core/src/fills.rs:419
 msgid "Diagonal Down"
 msgstr "Diagonale descendante"
 
-#: crates/core/src/fills.rs:417
+#: crates/core/src/fills.rs:418
 msgid "Diagonal Up"
 msgstr "Diagonale montante"
 
@@ -435,7 +435,7 @@ msgstr "Vanne à opercule"
 msgid "Glass"
 msgstr "Verre"
 
-#: crates/core/src/fills.rs:407
+#: crates/core/src/fills.rs:408
 #: crates/core/src/model.rs:7307
 #: crates/core/src/model.rs:7436
 msgid "Grass"
@@ -538,7 +538,7 @@ msgstr "Masqué"
 msgid "Hidden Lines"
 msgstr "Lignes masquées"
 
-#: crates/core/src/fills.rs:421
+#: crates/core/src/fills.rs:422
 msgid "Horizontal"
 msgstr "Horizontal"
 
@@ -657,7 +657,7 @@ msgstr ""
 msgid "Mark"
 msgstr "Repère"
 
-#: crates/core/src/fills.rs:405
+#: crates/core/src/fills.rs:406
 msgid "Masking"
 msgstr "Masque"
 
@@ -988,7 +988,7 @@ msgstr ""
 msgid "Room Schedule"
 msgstr "Nomenclature des pièces"
 
-#: crates/core/src/fills.rs:424
+#: crates/core/src/fills.rs:425
 msgid "Sand"
 msgstr "Sable"
 
@@ -1158,11 +1158,11 @@ msgstr ""
 msgid "Soil pH"
 msgstr ""
 
-#: crates/core/src/fills.rs:404
+#: crates/core/src/fills.rs:405
 msgid "Solid Black"
 msgstr "Noir plein"
 
-#: crates/core/src/fills.rs:402
+#: crates/core/src/fills.rs:403
 msgid "Solid fill"
 msgstr "Remplissage plein"
 
@@ -1231,7 +1231,7 @@ msgstr "Lignes fines"
 msgid "Three-Phase Outlet"
 msgstr "Prise triphasée"
 
-#: crates/core/src/fills.rs:433
+#: crates/core/src/fills.rs:434
 msgid "Tile 300"
 msgstr "Carrelage 300"
 
@@ -1307,7 +1307,7 @@ msgstr ""
 msgid "VA"
 msgstr ""
 
-#: crates/core/src/fills.rs:422
+#: crates/core/src/fills.rs:423
 msgid "Vertical"
 msgstr "Vertical"
 
