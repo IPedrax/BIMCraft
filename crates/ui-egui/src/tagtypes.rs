@@ -138,7 +138,9 @@ fn parts_rows(ui: &mut Ui, parts: &mut Vec<LabelPart>, fields: &[String]) {
         parts.remove(k);
     }
     if let Some(k) = up {
+        // The lines stay where they break, so a part that is a line of its own goes over the one above it as one.
         parts.swap(k, k - 1);
+        (parts[k].line_break, parts[k - 1].line_break) = (parts[k - 1].line_break, parts[k].line_break);
     }
     if ui.add_enabled(parts.len() < MAX_LABEL_PARTS, egui::Button::new(t("Add Parameter"))).clicked() {
         let next = fields.iter().find(|f| !parts.iter().any(|p| p.parameter == **f)).or(fields.first());
