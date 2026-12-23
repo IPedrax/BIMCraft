@@ -5668,7 +5668,8 @@ impl BimApp {
                     && d.fields.iter().find(|f| f.1 == "waist").and_then(|f| model.units.parse(&f.3)).is_some_and(|w| w > 0.0);
                 let slanted = d.stair.as_ref().is_some_and(|s| s.slanted());
                 let profiled = d.mullion_profile.as_ref().is_some_and(|(now, _)| now.is_some());
-                let profiles = crate::profile_pick::Profiles::of(&model);
+                // Listed only for a type with a Profile row.
+                let profiles = (d.mullion_profile.is_some() || d.fascia_profile.is_some()).then(|| crate::profile_pick::Profiles::of(&model));
                 let unused = |key: &str| -> Option<&'static str> {
                     if profiled && matches!(key, "width" | "depth") {
                         return Some(msg!("Set by the profile: the box round its outline"));
@@ -5725,6 +5726,7 @@ impl BimApp {
                         // family's type.
                         if g == "Construction"
                             && let Some((now, _)) = &mut d.mullion_profile
+                            && let Some(profiles) = &profiles
                         {
                             let default = t(msg!("Default (Rectangular)"));
                             tb.row(t("Profile"), |ui, l| {
@@ -5783,6 +5785,7 @@ impl BimApp {
                         }
                         if g == "Construction"
                             && let Some(profile) = &mut d.fascia_profile
+                            && let Some(profiles) = &profiles
                         {
                             tb.row(t("Profile"), |ui, l| {
                                 if let Some(picked) = profiles.row(ui, (0, "fascia-profile"), l, profile.as_ref(), None) {

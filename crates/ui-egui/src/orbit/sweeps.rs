@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::profile_pick::Profiles;
-use bimcraft_core::family::profile::Choice;
+use bimcraft_core::family::profile::{self, Choice};
 use bimcraft_core::walls::sweeps::{self, SweepFace, WallSweep};
 use bimcraft_core::walls::{self, Axis};
 use serde_json::Value;
@@ -21,9 +21,9 @@ impl BimApp {
     /// The profile family and type the Wall: Sweep tool places: the one picked in the Options Bar while the project still has
     /// it, else its first profile's first type.
     pub(crate) fn sweep_profile(&self) -> Option<(String, String)> {
-        let all = Profiles::of(&self.session.model);
-        let picked = self.sweep_pick.as_ref().filter(|c| all.has(c)).or(all.first());
-        picked.map(|c| (c.family.clone(), c.type_name.clone()))
+        let m = &self.session.model;
+        let picked = self.sweep_pick.clone().filter(|c| profile::has(m, c)).or_else(|| profile::choices(m).into_iter().next());
+        picked.map(|c| (c.family, c.type_name))
     }
 
     /// The Wall: Sweep tool's sweep at pixel `at` of the 3D view showing `base`; none while another tool is on. Off every

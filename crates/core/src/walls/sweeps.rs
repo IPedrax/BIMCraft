@@ -534,12 +534,6 @@ pub(crate) fn spans_measured() -> usize {
     SPANS.with(|n| n.get())
 }
 
-/// The project's profile families and their types, by name: what a sweep may name. The same profiles as every tool's list
-/// ([`crate::family::profile::choices`]), by family.
-pub fn profiles(m: &Model) -> Vec<(String, Vec<String>)> {
-    m.families.iter().filter(|(_, f)| f.is_profile()).map(|(name, f)| (name.clone(), f.types.keys().cloned().collect())).collect()
-}
-
 fn profile(m: &Model, s: &WallSweep) -> Result<Vec<Region>, String> {
     let regions = m.profile_outline(&s.profile, &s.type_name).ok_or("no profile")??;
     Ok(crate::family::profile::placed(regions.to_vec(), P2(s.offset, 0.0), 0.0, s.flip))

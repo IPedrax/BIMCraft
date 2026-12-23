@@ -132,7 +132,7 @@ fn a_placed_wall_sweeps_type_selector_lists_every_profile_and_swaps_to_the_one_p
 fn profile_pick_looks() {
     let Ok(folder) = std::env::var("BIMCRAFT_PROFILE_PICK_LOOKS") else { return };
     std::fs::create_dir_all(&folder).unwrap();
-    let script = format!("{}\n{}", project(), profile("AZEK Crown Moulding 4-5/8 with Bed Mould"));
+    let script = format!("{}\n{}", project(), profile("Crown Moulding 4-5/8 with Bed Mould, Painted"));
     for style in crate::style::Profile::ALL {
         for (look, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui-light-canvas", true, true)] {
             let save = |h: &mut Harness<BimApp>, scene: &str| {
@@ -149,7 +149,7 @@ fn profile_pick_looks() {
             let mut h = fresh();
             h.state_mut().set_tool(Tool::WallSweep);
             h.run();
-            choose(&mut h, "Profile:", "AZEK Crown Moulding 4-5/8 with Bed Mould : Small");
+            choose(&mut h, "Profile:", "Crown Moulding 4-5/8 with Bed Mould, Painted : Small");
             h.get_by_role_and_label(Role::ComboBox, "Profile:").click_accesskit();
             save(&mut h, "1-options-bar");
             // A fascia type's Profile row, its list open.

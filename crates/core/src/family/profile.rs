@@ -55,6 +55,11 @@ pub fn choices(m: &crate::model::Model) -> Vec<Choice> {
         .collect()
 }
 
+/// Whether the project has profile `c`: what [`choices`] lists, asked without the list.
+pub fn has(m: &crate::model::Model, c: &Choice) -> bool {
+    m.families.get(&c.family).is_some_and(|f| f.is_profile() && f.types.contains_key(&c.type_name))
+}
+
 /// The profile [`Choice::label`] shows as `label`, where the project has it.
 pub fn named(m: &crate::model::Model, label: &str) -> Option<Choice> {
     choices(m).into_iter().find(|c| c.label() == label)
