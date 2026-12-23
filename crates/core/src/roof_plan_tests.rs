@@ -147,3 +147,52 @@ fn what_a_roof_hides_follows_edits() {
         kept = k;
     }
 }
+
+#[test]
+fn a_stair_a_ramp_a_railing_and_a_shaped_floor_under_a_roof_are_hidden_and_show_past_it() {
+    let mut h = house();
+    let up = json!({"start": [1500, 6000], "direction": [1, 0], "width": 1000, "level": "Level 1", "top_level": "Level 2"});
+    let stair = ids(&run(&mut h.s, "stair", up));
+    let outside = json!({"start": [12000, 2000], "direction": [0, 1], "width": 1000, "level": "Level 1", "top_level": "Level 2"});
+    let fire = ids(&run(&mut h.s, "stair", outside));
+    let ramp = ids(&run(&mut h.s, "ramp", json!({"start": [1500, 1500], "direction": [1, 0], "width": 1200, "height": 300})));
+    let line = json!({"path": [[2000, 4500], [12000, 4500]], "level": "Level 1"});
+    let railing = ids(&run(&mut h.s, "railing", line));
+    let floor = ids(&run(&mut h.s, "floor", json!({"boundary": [[500, 500], [9500, 500], [9500, 7500], [500, 7500]], "level": "Level 2"})));
+    run(&mut h.s, "edit_shape", json!({"id": floor[0], "points": [{"at": [5000, 4000], "z": 50}]}));
+    let d = plan(&h.s);
+    for (what, id) in [("stair", &stair), ("ramp", &ramp), ("shaped floor", &floor)] {
+        assert_eq!(length(&lines(&d, id)), 0.0, "a {what} under the roof");
+    }
+    assert!(length(&lines(&d, &fire)) > 5_000.0, "a stair outside shows");
+    let least = lines(&d, &railing).iter().flatten().map(|p| p.0).fold(f64::INFINITY, f64::min);
+    assert!((least - 10_300.0).abs() < 2.0, "a railing comes out from under the eaves: {least}");
+}
+
+/// An ell's gable roof run into the main one, its eaves level with, under or over the main roof's: the main roof's eave goes on
+/// under it and isn't seen across it, and the ell's own ridge and eaves are seen up to the valleys.
+#[test]
+fn a_roof_joined_into_another_hides_its_eave() {
+    for offset in [0, -400, 400] {
+        let mut h = house();
+        let ell = json!({"boundary": [[7000, 2500], [14000, 2500], [14000, 5500], [7000, 5500]], "level": "Level 3", "offset": offset,
+            "slope": 30, "gables": [1, 3], "overhang": 300, "join": h.roof});
+        let ell = ids(&run(&mut h.s, "roof", ell));
+        let d = plan(&h.s);
+        let eave: Vec<Vec<P2>> = lines(&d, &[h.roof]);
+        // How much of the main roof's east eave, at x = 10300, is seen across the ell's 3.6 m.
+        let mut across = 0.0;
+        for l in &eave {
+            for (a, b) in l.iter().zip(l.iter().skip(1)) {
+                if (a.0 - 10_300.0).abs() < 2.0 && (b.0 - 10_300.0).abs() < 2.0 {
+                    let (lo, hi) = (a.1.min(b.1).max(2_300.0), a.1.max(b.1).min(5_700.0));
+                    across += (hi - lo).max(0.0);
+                }
+            }
+        }
+        let most = if offset < 0 { 1_400.0 } else { 20.0 };
+        assert!(across <= most, "offset {offset}: {across} mm of the main eave show across the ell");
+        let ridge = lines(&d, &ell);
+        assert!(ridge.iter().flatten().any(|p| p.0 < 10_300.0), "offset {offset}: the ell runs up the main roof to its valleys");
+    }
+}

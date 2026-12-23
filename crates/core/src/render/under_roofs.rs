@@ -23,7 +23,7 @@ struct Face {
 /// A roof as it is seen from above: its top's faces, each a convex or simple ring in plan with the height of the top over it.
 struct Top {
     id: Id,
-    /// The roof it runs into, whose top it ends at: neither hides the other.
+    /// The roof it runs into, whose top it ends at: that one doesn't hide it, and it hides that one's eave, which goes on under it.
     joins: Option<Id>,
     bounds: (P2, P2),
     faces: Vec<Face>,
@@ -166,10 +166,9 @@ impl<'a> Roofs<'a> {
     /// The roofs that may be over `pts`, which `id` draws.
     fn near(&self, id: Id, h: &Height, pts: &[P2]) -> Vec<&Top> {
         let Some((lo, hi)) = bounds(pts) else { return Vec::new() };
-        let joined = |t: &Top| t.joins == Some(id) || h.joins().is_some_and(|j| j == t.id);
         self.tops
             .iter()
-            .filter(|t| t.id != id && !joined(t))
+            .filter(|t| t.id != id && h.joins() != Some(t.id))
             .filter(|t| t.bounds.0.0 <= hi.0 && lo.0 <= t.bounds.1.0 && t.bounds.0.1 <= hi.1 && lo.1 <= t.bounds.1.1)
             .collect()
     }
@@ -196,6 +195,7 @@ impl<'a> Height<'a> {
     fn of(m: &'a Model, id: Id) -> Option<Height<'a>> {
         let e = m.elements.get(id)?;
         let flat = |z: f64| z.is_finite().then_some(Height::Flat(z));
+        let highest = |zs: &mut dyn Iterator<Item = f64>| flat(zs.fold(f64::NEG_INFINITY, f64::max));
         match e {
             Element::Wall(w) => Some(Height::Wall(m, w)),
             Element::Roof(r) => Top::of(m, id, r).map(Height::Roof),
@@ -204,6 +204,20 @@ impl<'a> Height<'a> {
                 crate::bounds::Bounds::Box([_, hi]) => flat(hi[2]),
                 _ => None,
             },
+            Element::Floor(f) => highest(&mut m.floor_faces(f).iter().flat_map(|(ring, top)| ring.iter().map(|p| top.at(*p)))),
+            Element::Stair(st) => {
+                let tops = stairs::storeys(m, st);
+                highest(&mut tops.iter().flat_map(|(_, l)| l.walk.iter().map(|w| w.1)))
+            }
+            Element::Ramp(r) => {
+                let l = stairs::ramp(m, r);
+                highest(&mut l.runs.iter().map(|run| run.z.0.max(run.z.1)).chain(l.pads.iter().map(|p| p.z)))
+            }
+            Element::Railing(rl) => {
+                let tall = m.types.railing.get(&rl.type_name).map_or(0.0, |t| t.height);
+                highest(&mut stairs::railing(m, rl).iter().map(|(_, z)| z + tall))
+            }
+            Element::FramingMember(mb) => highest(&mut mb.corners().iter().map(|p| p[2])),
             _ if e.column().is_some() => flat(m.column_span(e).1),
             _ if e.run().is_some() => flat(m.run_geom(e)?.z_span().1),
             _ => None,
