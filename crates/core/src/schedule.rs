@@ -1,6 +1,6 @@
 //! Schedules: one row per element of a category, as a schedule view lists them. Its fields are its
-//! columns: its category's own, the project parameters for it and, for components, their families'
-//! parameters; or calculated, worked out from the others by a formula, as a family's are. Its
+//! columns: its category's own, the project parameters for it and, for components, doors and windows, their
+//! families' parameters; or calculated, worked out from the others by a formula, as a family's are. Its
 //! filters keep the elements every one of them holds for; its rows sort by its sort fields in turn
 //! (a phase by its place in the project's order, not its name) and, grouped, come together into one
 //! row for each set of their values. A multi-category schedule (`MULTI`) lists the elements of several
@@ -524,6 +524,10 @@ pub struct FieldFormat {
     /// Whether numbers show a comma every three places before the point.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thousands: Option<bool>,
+    /// Whether a length reads as window and door tags letter one, in feet and small raised inches: 3⁰, 2¹⁰. In a project in
+    /// feet or inches; a metric one's lengths read as they do without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feet_inches: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prefix: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1862,8 +1866,28 @@ pub(crate) fn head_height(m: &Model, cat: &str, name: &str) -> bool {
         && !m.parameters.get(name).is_some_and(|p| p.categories.iter().any(|c| c == cat))
 }
 
+/// The families whose parameters are fields of category `cat`: any for components, those of doors for doors and of windows
+/// for windows.
+fn families<'a>(m: &'a Model, cat: &'a str) -> impl Iterator<Item = &'a family::Family> + 'a {
+    m.families.values().filter(move |f| match cat {
+        "component" => true,
+        "door" => f.category == family::Category::Door,
+        "window" => f.category == family::Category::Window,
+        _ => false,
+    })
+}
+
+/// Whether a calculated field of a schedule of `cat` can't be called `name`, a field of the category. What a door's or a
+/// window's families say, and its head height, give way to a calculated field of the name: a family is brought into a project
+/// after its schedules are made.
+fn taken(m: &Model, cat: &str, name: &str) -> bool {
+    !matches!(cat, "door" | "window")
+        || own_field(cat, name)
+        || m.parameters.get(name).is_some_and(|p| p.categories.iter().any(|c| c == cat))
+}
+
 /// Category `cat`'s fields, each once, with what it holds: its own, then the project parameters
-/// for it and, for components, the parameters of the model's families.
+/// for it and, for components, doors and windows, the parameters of their families.
 pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
     let mut out: Vec<(String, Kind)> = own(cat).1.iter().map(|(n, k, _)| (n.to_string(), *k)).collect();
     let mut seen: BTreeSet<String> = out.iter().map(|(n, _)| n.clone()).collect();
@@ -1885,26 +1909,26 @@ pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
             },
         );
     }
+    for p in families(m, cat).flat_map(|f| &f.parameters) {
+        add(
+            &p.name,
+            match p.kind {
+                family::Kind::Length => Kind::Length,
+                // A price is a number here, so a schedule sorts and totals it.
+                family::Kind::Number | family::Kind::Angle | family::Kind::Integer | family::Kind::Currency => Kind::Number,
+                family::Kind::Volume => Kind::Volume,
+                family::Kind::Area => Kind::Area,
+                family::Kind::YesNo => Kind::YesNo,
+                family::Kind::Material
+                | family::Kind::Text
+                | family::Kind::MultilineText
+                | family::Kind::Image
+                | family::Kind::Url
+                | family::Kind::FamilyType => Kind::Text,
+            },
+        );
+    }
     if cat == "component" {
-        for p in m.families.values().flat_map(|f| &f.parameters) {
-            add(
-                &p.name,
-                match p.kind {
-                    family::Kind::Length => Kind::Length,
-                    // A price is a number here, so a schedule sorts and totals it.
-                    family::Kind::Number | family::Kind::Angle | family::Kind::Integer | family::Kind::Currency => Kind::Number,
-                    family::Kind::Volume => Kind::Volume,
-                    family::Kind::Area => Kind::Area,
-                    family::Kind::YesNo => Kind::YesNo,
-                    family::Kind::Material
-                    | family::Kind::Text
-                    | family::Kind::MultilineText
-                    | family::Kind::Image
-                    | family::Kind::Url
-                    | family::Kind::FamilyType => Kind::Text,
-                },
-            );
-        }
         add(family::OPENING_AREA, Kind::Area);
     }
     if head_height(m, cat, HEAD_HEIGHT) {
@@ -2058,8 +2082,7 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
                         f.name
                     ));
                 }
-                // One a project already worked out for itself stays its own.
-                if kinds.contains_key(f.name.as_str()) && !head_height(m, &cat, &f.name) {
+                if kinds.contains_key(f.name.as_str()) && taken(m, &cat, &f.name) {
                     return Err(format!("calculated field `{}`: {cat}s have a field of that name; call it something else", f.name));
                 }
                 if f.kind == Some(Kind::Text) {
@@ -2220,6 +2243,12 @@ fn check_format(who: &str, fmt: &FieldFormat, kind: Option<Kind>) -> Result<(), 
         && d > MAX_DECIMALS
     {
         return Err(format!("{who}: decimals is 0 to {MAX_DECIMALS}, not {d}"));
+    }
+    if fmt.feet_inches == Some(true)
+        && let Some(kind) = kind
+        && kind != Kind::Length
+    {
+        return Err(format!("{who} holds {}; only a length reads in feet and small inches (`feet_inches`)", holding(kind)));
     }
     for (what, text) in [("prefix", fmt.prefix.as_deref()), ("suffix", fmt.suffix.as_deref())] {
         if let Some(text) = text
@@ -3466,7 +3495,12 @@ pub fn shown_formatted(show: Show<'_>, kind: Kind, format: Option<&FieldFormat>,
     if let Some(show_units) = format.show_units {
         show.show_units = show_units;
     }
-    let text = shown_places(show, kind, format.decimals, format.thousands.unwrap_or(false), v);
+    let text = match v.as_f64() {
+        Some(x) if format.feet_inches == Some(true) && kind == Kind::Length && show.units.imperial() => {
+            crate::size_text::signed_feet_inches(show.rounding.map_or(x, |digits| show.units.round_before(x, digits)))
+        }
+        _ => shown_places(show, kind, format.decimals, format.thousands.unwrap_or(false), v),
+    };
     if text.is_empty() || !v.is_number() {
         return text;
     }
@@ -3754,6 +3788,8 @@ fn cells(t: &Table) -> (Vec<String>, Vec<Vec<crate::xlsx::Cell>>) {
 
 #[cfg(test)]
 mod head_tests;
+#[cfg(test)]
+mod opening_tests;
 #[cfg(test)]
 mod sweep_tests;
 

@@ -7823,8 +7823,9 @@ pub(crate) fn new_schedule_categories() -> Vec<&'static str> {
 }
 
 /// The rows of a field format panel: Decimal places, Units (when the field's kind has units) and Thousands separator.
-/// `salt` tells the cells' panel from the totals' panel. Whether anything changed.
-fn format_controls(ui: &mut Ui, salt: &'static str, index: usize, fmt: &mut schedule::FieldFormat, has_units: bool) -> bool {
+/// A length of a project in feet or inches (`sizes`) may also read as tags letter sizes. `salt` tells the cells' panel from the
+/// totals' panel. Whether anything changed.
+fn format_controls(ui: &mut Ui, salt: &'static str, index: usize, fmt: &mut schedule::FieldFormat, has_units: bool, sizes: bool) -> bool {
     let mut edited = false;
     Grid::new((salt, "grid", index))
         .num_columns(2)
@@ -7888,6 +7889,19 @@ fn format_controls(ui: &mut Ui, salt: &'static str, index: usize, fmt: &mut sche
                 edited = true;
             }
             ui.end_row();
+
+            if sizes {
+                ui.label("");
+                let mut raised = fmt.feet_inches.unwrap_or(false);
+                let r = ui
+                    .checkbox(&mut raised, t("Feet and small inches"))
+                    .on_hover_text(t("Writes 3'-0\" as 3⁰, the way window and door sizes are lettered."));
+                if r.changed() {
+                    fmt.feet_inches = raised.then_some(true);
+                    edited = true;
+                }
+                ui.end_row();
+            }
         });
     if has_units {
         ui.add(
@@ -8345,6 +8359,7 @@ impl BimApp {
                                         schedule::Kind::Number | schedule::Kind::Length | schedule::Kind::Area | schedule::Kind::Volume
                                     );
                                     let has_units = matches!(kind, schedule::Kind::Length | schedule::Kind::Area | schedule::Kind::Volume);
+                                    let imperial_length = kind == schedule::Kind::Length && model.units.imperial();
                                     Grid::new("schedule-formatting-field")
                                         .num_columns(2)
                                         .spacing(vec2(12.0, 6.0))
@@ -8887,7 +8902,7 @@ impl BimApp {
                                                 });
                                                 if numeric {
                                                     let mut fmt = fields[i].format.clone().unwrap_or_default();
-                                                    if format_controls(ui, "schedule-cells-format", i, &mut fmt, has_units) {
+                                                    if format_controls(ui, "schedule-cells-format", i, &mut fmt, has_units, imperial_length) {
                                                         fields[i].format = (!fmt.is_empty()).then_some(fmt);
                                                         change = Some(json!({"fields": fields}));
                                                     }
@@ -9437,6 +9452,7 @@ impl BimApp {
                                             );
                                             let has_units =
                                                 matches!(kind, schedule::Kind::Length | schedule::Kind::Area | schedule::Kind::Volume);
+                                            let imperial_length = kind == schedule::Kind::Length && model.units.imperial();
                                             if numeric {
                                                 let mut sep = fields[picked].total_format.is_some();
                                                 if ui
@@ -9454,7 +9470,7 @@ impl BimApp {
                                                     totals_fields_changed = true;
                                                 }
                                                 if let Some(mut fmt) = fields[picked].total_format.clone()
-                                                    && format_controls(ui, "schedule-total-format", picked, &mut fmt, has_units)
+                                                    && format_controls(ui, "schedule-total-format", picked, &mut fmt, has_units, imperial_length)
                                                 {
                                                     fields[picked].total_format = (!fmt.is_empty()).then_some(fmt);
                                                     totals_fields_changed = true;

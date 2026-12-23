@@ -38719,6 +38719,14 @@ msgstr "Відкрийте аркуш, щоб зменшити розклад н
 msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
 msgstr "{} працює на ескізних лініях: відредагувати ескіз форми (подвійне клацання форми) спочатку."
 
+#: crates/ui-egui/src/properties.rs:7051
+msgid "Feet and small inches"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7052
+msgid "Writes 3'-0\" as 3⁰, the way window and door sizes are lettered."
+msgstr ""
+
 #: crates/ui-egui/src/notes.rs:614
 #~ msgid "Border Line Weight"
 #~ msgstr "Вага межі"

@@ -40493,6 +40493,14 @@ msgstr "bir metraj tablosunu bırakmak için bir pafta açın"
 msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
 msgstr "{} bir taslağın çizgileri üzerinde çalışır: önce bir formun taslağını düzenleyin (forma çift tıklayın)."
 
+#: crates/ui-egui/src/properties.rs:7051
+msgid "Feet and small inches"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7052
+msgid "Writes 3'-0\" as 3⁰, the way window and door sizes are lettered."
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:6378
 #~ msgid "A new sheet, with a title block"
 #~ msgstr "Antetli yeni bir pafta"

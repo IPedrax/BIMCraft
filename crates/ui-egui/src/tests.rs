@@ -5578,6 +5578,31 @@ room {"point": [2000, 3000], "name": "Living"}"#;
 }
 
 #[test]
+fn a_length_field_reads_as_tags_letter_sizes_from_its_formatting() {
+    let mut h = app(&format!("{BOX}\nunits {{\"length\": \"ft-in\"}}\ndoor {{\"at\": [2000, 0], \"type\": \"Single 900 x 2100\"}}"));
+    let make = json!({"category": "door", "name": "Sizes", "fields": ["Mark", "Width", "Head Height"]});
+    assert!(h.state_mut().run("schedule", make).is_some());
+    let sc = ids(&h, "schedule")[0];
+    h.state_mut().open_sheet(Sheet::Table(sc));
+    h.run();
+    press(&mut h, "Edit Fields");
+    pick(&mut h, Role::Button, "Formatting");
+    // A mark has no size to write so.
+    pick(&mut h, Role::Button, "Mark");
+    assert!(h.query_by_label("Feet and small inches").is_none());
+    pick(&mut h, Role::Button, "Head Height");
+    // Low in the window, they lie below its fold: pressed as a screen reader does.
+    press_accesskit(&mut h, "Field formatting…");
+    h.get_by_role_and_label(Role::CheckBox, "Feet and small inches").click_accesskit();
+    h.run();
+    let Some(Element::Schedule(s)) = h.state().session.model.elements.get(sc) else { panic!("schedule {sc} is gone") };
+    assert_eq!(s.fields[2].format.as_ref().and_then(|f| f.feet_inches), Some(true));
+    press(&mut h, "Close");
+    // 2100 mm, to 1/64": 6'-10 43/64".
+    assert!(h.query_by_label("6¹⁰⁻⁴³⁄⁶⁴").is_some());
+}
+
+#[test]
 fn changing_a_schedule_every_project_has_makes_it_the_projects() {
     let mut h = app(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}\ndoor {{\"at\": [6000, 0], \"type\": \"Single 800 x 2100\"}}"));
     browse(&mut h, "Door Schedule");

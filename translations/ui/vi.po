@@ -40533,6 +40533,14 @@ msgstr ""
 msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:7051
+msgid "Feet and small inches"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7052
+msgid "Writes 3'-0\" as 3⁰, the way window and door sizes are lettered."
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "Lề đóng gáy 0,75 in (19,05 mm)"
