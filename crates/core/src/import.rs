@@ -4996,6 +4996,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             type_name,
             host: Guid::of_id(host),
             offset: micron(P2((s0 + s1) / 2.0, 0.0)).0,
+            level: None,
             sill,
             mark,
             flip_facing,

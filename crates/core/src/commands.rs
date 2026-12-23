@@ -647,7 +647,9 @@ pub static ALL: &[Command] = &[
          sill (0 if unset; a family's `Sill Height`), under the wall's top; without `level`, prefer the lowest level at or above elevation 0 \
          whose plan cuts a wall there, then the highest below 0; with `family`, a door family's `type` (its first by default), \
          which sizes the opening and draws the door; an explicit `level` different from the wall's places it at that \
-         level's elevation, otherwise at the wall's base; it may rise past a low wall's top, as Revit lets it. In a slanted \
+         level's elevation, `sill` above it, and it is on that level from then on: it schedules there, and `elements` and \
+         `modify` read its `sill` from there (`modify` with `level` alone changes the level it is on, not where it stands); \
+         otherwise it is at the wall's base, on the wall's level; it may rise past a low wall's top, as Revit lets it. In a slanted \
          wall it stands upright (Revit's Vertical) unless `slanted`, when it leans with the wall; the wall is cut the same. In a \
          curtain wall, `wall` with `column` and `row` (or `at`) puts the door into that panel: its panel goes, and the door family \
          takes the cell's clear size (ТЗ-082); give `family` and `type`",
@@ -6586,7 +6588,8 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
                 if let Some(op) = t.operation {
                     extra.insert("operation".into(), json!(op.name()));
                 }
-                extra.insert("level".into(), json!(w.level));
+                extra.insert("level".into(), json!(o.level.unwrap_or(w.level)));
+                extra.insert("sill".into(), json!(m.sill_height(o)));
                 extra.insert("at".into(), json!(m.anchor(id)));
                 // Of a family: every parameter's value, worked out. A door or a window of a project type has none: its
                 // Opening Area is the rectangle of its Width and Height.
@@ -16615,6 +16618,8 @@ fn build_opening(m: &Model, p: &Value, is_door: bool) -> Result<Opening, String>
         type_name,
         host,
         offset,
+        // Kept where it isn't its wall's: on its wall's it goes with the wall.
+        level: requested_level.filter(|l| m.wall(host).is_some_and(|w| w.level != *l)),
         sill,
         mark,
         flip_facing: flag(c, p, "flip_facing")?,
@@ -27812,6 +27817,8 @@ fn modify(s: &mut Session, p: &Value) -> R {
     nested_apart(c, m, &ids, "change")?;
     let mut edited = Vec::new();
     let mut rescaled = Vec::new();
+    // The levels of the openings of walls put on another level.
+    let mut carried: Vec<(Id, Option<Guid>)> = Vec::new();
     // Footings the command changes itself, and the ones that follow their wall's base as it goes up or down.
     let moving_footings: Vec<Id> =
         ids.iter().copied().filter(|id| m.elements.get(*id).is_some_and(|e| e.category() == "stripfooting")).collect();
@@ -28004,6 +28011,30 @@ fn modify(s: &mut Session, p: &Value) -> R {
                 }
             }
         }
+        // A door's or a window's sill is given above its level, and kept above its wall's base; its level alone changes the
+        // floor it counts on, not where it stands. Its wall's own level is none of its own.
+        if let Element::Door(o) | Element::Window(o) = &mut e2 {
+            o.level = o.level.filter(|l| m.wall(o.host).is_none_or(|w| w.level != *l));
+            if fields.contains_key("sill") {
+                o.sill += m.sill_datum(o);
+            }
+        }
+        // What stands in a wall put on another level, and up or down with it, on levels of its own goes as many up or down.
+        if let (Element::Wall(old), Element::Wall(w)) = (e, &e2)
+            && old.level != w.level
+            && (m.own_base(w) - m.own_base(old)).abs() > TOL
+        {
+            let by = m.own_base(w) - m.own_base(old);
+            let levels = m.levels();
+            for oid in m.lookup().referrers(&m.guid(id)) {
+                let Some(Element::Door(o) | Element::Window(o)) = m.elements.get(oid) else { continue };
+                if let Some(l) = o.level {
+                    let z = m.elevation(l) + by;
+                    let to = levels.iter().find(|(_, l)| (l.elevation - z).abs() < 1.0).map(|(id, _)| m.guid(*id));
+                    carried.push((oid, to.filter(|l| *l != w.level)));
+                }
+            }
+        }
         // A near clip of 0 is the view's line, which a file leaves out: kept as none. A negative or NaN one is left for
         // the model to refuse.
         if let Element::Section(section) | Element::Elevation(section) = &mut e2 {
@@ -28106,6 +28137,11 @@ fn modify(s: &mut Session, p: &Value) -> R {
     let m = s.model_mut();
     for (id, e) in edited {
         m.elements.insert(id, e);
+    }
+    for (id, level) in carried {
+        if let Some(Element::Door(o) | Element::Window(o)) = m.elements.get_mut(id) {
+            o.level = level;
+        }
     }
     for id in regenerate {
         // A system that already had generated members follows its new type; one that had none waits for `generate`.
@@ -30606,7 +30642,7 @@ fn move_in_view(s: &mut Session, view: Id, ids: &[Id], by: P2) -> R {
                 if xy.cross(u).abs() > TOL {
                     return Err(bad(c, "the opening cannot move off its host plane; use a view parallel to the wall"));
                 }
-                edits.push(json!({"id":id,"offset":o.offset+xy.dot(u),"sill":o.sill+delta[2]}));
+                edits.push(json!({"id":id,"offset":o.offset+xy.dot(u),"sill":m.sill_height(o)+delta[2]}));
             }
             Element::Component(cmp) if cmp.host.is_none() && !m.placed_by_points(cmp) => {
                 edits.push(json!({"id":id,"at":[cmp.at.0+xy.0,cmp.at.1+xy.1],"offset":cmp.offset+delta[2]}));
@@ -32184,6 +32220,8 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
             Some(Element::Railing(r)) => r.hosts.iter().any(|g| gone.contains(g)),
             // A 3D view whose work plane's level goes sketches on the lowest level again.
             Some(Element::View3D(v)) => v.work_plane.as_ref().is_some_and(|wp| wp.level.is_some_and(|l| gone.contains(&l))),
+            // An upper floor's door or window whose level goes is on its wall's.
+            Some(Element::Door(o) | Element::Window(o)) => o.level.is_some_and(|l| gone.contains(&l)),
             // A board supplied by one that goes is left without a supply.
             Some(Element::Component(c)) => c.panel.as_ref().and_then(|p| p.supply_from).is_some_and(|up| gone.contains(&up)),
             // A circuit loses the devices that go, and stays, a spare, when none is left.
@@ -32302,6 +32340,7 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
                 }
             }
             Some(Element::Circuit(x)) => x.devices.retain(|d| !gone.contains(d)),
+            Some(Element::Door(o) | Element::Window(o)) if o.level.is_some_and(|l| gone.contains(&l)) => o.level = None,
             // A system loses the members that go; a member gone directly leaves its system.
             Some(Element::FramingSystem(sys)) => sys.members.retain(|g| !gone.contains(g)),
             Some(Element::Railing(r)) => r.hosts.retain(|g| !gone.contains(g)),
@@ -32501,6 +32540,7 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
             Element::Wall(w) => vec![&mut w.attach_top, &mut w.attach_base],
             Element::Column(col) | Element::StructuralColumn(col) => vec![&mut col.attach_top, &mut col.attach_base],
             Element::Roof(r) => vec![&mut r.join],
+            Element::Door(o) | Element::Window(o) => vec![&mut o.level],
             Element::Railing(r) => {
                 r.hosts.retain(|g| !gone.contains(g));
                 Vec::new()

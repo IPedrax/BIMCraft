@@ -894,6 +894,8 @@ fn relevel(e: &mut Element, from: &Model, to: &Model, levels: &BTreeMap<Guid, Op
     let lost = |g: &Option<Guid>| g.is_some_and(|g| levels.get(&g).is_some_and(Option::is_none));
     // A top this project hasn't, as a height.
     match e {
+        // A level of its own this project hasn't: on its wall's.
+        Element::Door(o) | Element::Window(o) if lost(&o.level) => o.level = None,
         Element::Wall(w) if lost(&w.top_level) => {
             let top = w.top_level.map_or(0.0, |t| from.elevation(t)) + w.top_offset;
             w.height = (top - from.elevation(w.level) - w.base_offset).max(1.0);
