@@ -2540,6 +2540,84 @@ fn mirrored(forms: &[Form]) -> Vec<Form> {
         .collect()
 }
 
+/// How far apart, mm, two copies' lengths may be and the copies still be one shape where their triangles differ ([`close`]).
+const LIKE: f64 = 0.01;
+
+/// What a form of triangles is told apart by when its triangles are not the same to the bit, as where a reader cut a curved
+/// solid's faces into triangles itself, or a mirrored copy's in another order: what it is made of and, of the solid its
+/// triangles close, its volume, its surface's area, its centre, its second moments about that centre (for each unit of its
+/// volume, so in mm²) and its box. None of these hangs on how its faces were cut into triangles, or in what order.
+#[derive(Clone, Debug, PartialEq)]
+struct Moments {
+    material: String,
+    volume: f64,
+    area: f64,
+    centre: P3,
+    second: [f64; 6],
+    lo: P3,
+    hi: P3,
+}
+
+/// Each of `forms`' [`Moments`]: none where one isn't a form of triangles (a sketched form is told apart by its sketch).
+fn moments(forms: &[Form]) -> Option<Vec<Moments>> {
+    forms
+        .iter()
+        .map(|f| {
+            if !f.sketch.is_empty() || f.mesh.is_empty() {
+                return None;
+            }
+            let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+            for p in f.mesh.iter().flatten() {
+                for k in 0..3 {
+                    (lo[k], hi[k]) = (lo[k].min(p[k]), hi[k].max(p[k]));
+                }
+            }
+            // About the box's corner, so far copies' sums don't lose their last bits to where they stand.
+            let (mut volume, mut area, mut first, mut second) = (0.0, 0.0, [0.0; 3], [0.0; 6]);
+            const PAIRS: [(usize, usize); 6] = [(0, 0), (1, 1), (2, 2), (0, 1), (0, 2), (1, 2)];
+            for t in f.mesh.iter() {
+                let [a, b, c] = t.map(|p| sub(p, lo));
+                let n = cross(sub(b, a), sub(c, a));
+                area += dot(n, n).sqrt() / 2.0;
+                // The tetrahedron from the corner to the triangle, signed: its volume, and its first and second moments.
+                let det = dot(a, cross(b, c));
+                volume += det / 6.0;
+                let s: P3 = std::array::from_fn(|k| a[k] + b[k] + c[k]);
+                for k in 0..3 {
+                    first[k] += det / 24.0 * s[k];
+                }
+                for (m, (i, j)) in second.iter_mut().zip(PAIRS) {
+                    *m += det / 120.0 * (a[i] * a[j] + b[i] * b[j] + c[i] * c[j] + s[i] * s[j]);
+                }
+            }
+            if volume.abs() < 1e-12 {
+                return None;
+            }
+            let centre: P3 = std::array::from_fn(|k| first[k] / volume);
+            let second = std::array::from_fn(|n| {
+                let (i, j) = PAIRS[n];
+                second[n] / volume - centre[i] * centre[j]
+            });
+            Some(Moments { material: f.material.clone(), volume, area, centre: std::array::from_fn(|k| centre[k] + lo[k]), second, lo, hi })
+        })
+        .collect()
+}
+
+/// Whether forms of moments `a` and `b` are one shape: the same materials in the same order, and every length within
+/// [`LIKE`] (an area or a volume within what moving its surface so far changes, and a millionth of itself for rounding).
+fn close(a: &[Moments], b: &[Moments]) -> bool {
+    a.len() == b.len()
+        && a.iter().zip(b).all(|(a, b)| {
+            let size: f64 = (0..3).map(|k| a.hi[k] - a.lo[k]).sum();
+            let near = |x: f64, y: f64, tol: f64| (x - y).abs() <= tol + 1e-6 * x.abs().max(y.abs());
+            a.material == b.material
+                && (0..3).all(|k| near(a.lo[k], b.lo[k], LIKE) && near(a.hi[k], b.hi[k], LIKE) && near(a.centre[k], b.centre[k], LIKE))
+                && near(a.volume, b.volume, LIKE * a.area.max(b.area))
+                && near(a.area, b.area, 8.0 * LIKE * size)
+                && (0..6).all(|n| near(a.second[n], b.second[n], 2.0 * LIKE * size))
+        })
+}
+
 /// A flat face's triangles, turned as it is: ears cut in its plane; past `MAX_PROFILE` corners,
 /// a fan.
 fn triangles(face: &[P3]) -> Vec<[P3; 3]> {
@@ -3958,14 +4036,16 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
     let looks = looks(&r, &named(&["IFCSTYLEDITEM", "IFCINDEXEDCOLOURMAP"]));
     // Each family: its category, the IFC class a generic one remembers, its types in the order they came (each its forms and its
     // shapes' key), the types by the name the file gives them, and how many forms it has.
+    type MadeType = (String, Vec<Form>, u64, Vec<Form>, Option<Vec<Moments>>);
     #[derive(Default)]
     struct Made {
         category: Category,
         ifc: Option<IfcClass>,
         // Which fixture or fitting it is, from the first of its products' predefined types that names one.
         kind: Option<&'static str>,
-        /// Each type: its name, its forms, and the key and the forms it is told apart by ([`identity`]).
-        types: Vec<(String, Vec<Form>, u64, Vec<Form>)>,
+        /// Each type: its name, its forms, the key and the forms it is told apart by ([`identity`]), and their moments, which
+        /// tell a copy cut into other triangles apart ([`close`]).
+        types: Vec<MadeType>,
         /// What the product of each type drew, where BIMCraft wrote its connector: the same order as `types`.
         draws: Vec<Option<Draw>>,
         named: HashMap<String, Vec<usize>>,
@@ -4159,6 +4239,10 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         // values kept as they are: they are told apart to a tenth of a millimetre. Any other body is told apart exactly.
         let (ident, flipped_ident) = if in_map { (identity(&forms), identity(&flipped)) } else { (forms.clone(), flipped.clone()) };
         let (key, flipped_key) = (shape_key(&ident), shape_key(&flipped_ident));
+        // Failing that, a copy whose triangles differ (cut otherwise from the same faces, or in another order, as a reader
+        // cuts a curved solid's, or a mirrored copy's) is the type whose shape it is to a hundredth of a millimetre.
+        let sig = moments(&forms);
+        let flipped_sig = if forms.iter().any(|f| !f.sketch.is_empty()) { None } else { sig.as_ref().and(moments(&flipped)) };
         let mut chosen = None;
         for name in names {
             if class.is_some() && (taken.contains(&name) || made.get(&name).is_some_and(|f| f.ifc.as_ref() != class.as_ref())) {
@@ -4168,12 +4252,23 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             if fam.kind.is_none() {
                 fam.kind = category.kind_of(enumeration(x.args.get(8)));
             }
-            let same = fam.named.get(&base).into_iter().flatten().find_map(|&i| {
-                let (t, _, k, id) = fam.types.get(i)?;
-                (*k == key && *id == ident)
-                    .then(|| (t.clone(), false))
-                    .or_else(|| (*k == flipped_key && *id == flipped_ident).then(|| (t.clone(), true)))
-            });
+            let candidates = fam.named.get(&base).into_iter().flatten();
+            let same = candidates
+                .clone()
+                .find_map(|&i| {
+                    let (t, _, k, id, _) = fam.types.get(i)?;
+                    (*k == key && *id == ident)
+                        .then(|| (t.clone(), false))
+                        .or_else(|| (*k == flipped_key && *id == flipped_ident).then(|| (t.clone(), true)))
+                })
+                .or_else(|| {
+                    candidates.clone().find_map(|&i| {
+                        let (t, .., theirs) = fam.types.get(i)?;
+                        let theirs = theirs.as_deref()?;
+                        let like = |sig: &Option<Vec<Moments>>| sig.as_deref().is_some_and(|s| close(s, theirs));
+                        like(&sig).then(|| (t.clone(), false)).or_else(|| like(&flipped_sig).then(|| (t.clone(), true)))
+                    })
+                });
             if let Some(pick) = same {
                 chosen = Some((name, pick));
                 break;
@@ -4191,7 +4286,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             fam.forms += forms.len();
             fam.names.insert(t.clone());
             fam.named.entry(base.clone()).or_default().push(fam.types.len());
-            fam.types.push((t.clone(), forms, key, ident));
+            fam.types.push((t.clone(), forms, key, ident, sig));
             fam.draws.push(draws.get(&id).cloned());
             chosen = Some((name, (t, false)));
             break;
@@ -4281,7 +4376,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     classification: c.classification.clone(),
                 });
             }
-            for (k, (t, forms, _, _)) in (1..).zip(types) {
+            for (k, (t, forms, ..)) in (1..).zip(types) {
                 let mut set: BTreeMap<String, serde_json::Value> = BTreeMap::new();
                 if several {
                     set.insert("Variant".to_string(), serde_json::json!(k));
@@ -6242,6 +6337,76 @@ fn stair_from(r: &Reader, s: &Entity, faces: &[Vec<P3>]) -> Result<Flight, Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A slot 400 long with round ends of radius 100 (each sixteen chords), swept 300 up, its caps fanned from corner `fan`
+    /// and its sides cut along one diagonal or the other: the same solid cut into other triangles. Each corner is moved `nudge`.
+    fn slot(fan: usize, other_diagonal: bool, nudge: f64, length: f64) -> Vec<[P3; 3]> {
+        let mut ring: Vec<P2> = Vec::new();
+        for k in 0..=16 {
+            let a = -std::f64::consts::FRAC_PI_2 + std::f64::consts::PI * k as f64 / 16.0;
+            ring.push(P2(length + 100.0 * a.cos(), 100.0 * a.sin()));
+        }
+        for k in 0..=16 {
+            let a = std::f64::consts::FRAC_PI_2 + std::f64::consts::PI * k as f64 / 16.0;
+            ring.push(P2(100.0 * a.cos(), 100.0 * a.sin()));
+        }
+        let n = ring.len();
+        let at = |i: usize, z: f64| {
+            let q = ring[i % n];
+            [q.0 + nudge * (i % 3) as f64, q.1 - nudge, z]
+        };
+        let mut tris = Vec::new();
+        for k in 1..n - 1 {
+            let (a, b, c) = ((fan) % n, (fan + k) % n, (fan + k + 1) % n);
+            tris.push([at(a, 300.0), at(b, 300.0), at(c, 300.0)]);
+            tris.push([at(a, 0.0), at(c, 0.0), at(b, 0.0)]);
+        }
+        for i in 0..n {
+            let (a, b) = (i, (i + 1) % n);
+            if other_diagonal {
+                tris.push([at(a, 0.0), at(b, 0.0), at(b, 300.0)]);
+                tris.push([at(a, 0.0), at(b, 300.0), at(a, 300.0)]);
+            } else {
+                tris.push([at(a, 0.0), at(b, 0.0), at(a, 300.0)]);
+                tris.push([at(b, 0.0), at(b, 300.0), at(a, 300.0)]);
+            }
+        }
+        tris.into_iter().map(settled).collect()
+    }
+
+    fn form(tris: Vec<[P3; 3]>) -> Vec<Form> {
+        vec![Form { mesh: Arc::new(tris), material: "Timber".into(), ..Form::default() }]
+    }
+
+    #[test]
+    fn copies_cut_into_other_triangles_in_another_order_are_one_shape() {
+        let a = moments(&form(slot(0, false, 0.0, 400.0))).unwrap();
+        let mut other = slot(7, true, 1e-7, 400.0);
+        other.reverse();
+        let b = moments(&form(other)).unwrap();
+        assert!(close(&a, &b), "{a:?} {b:?}");
+        // Its mirror image, cut otherwise, mirrored back: the same.
+        let mirror: Vec<[P3; 3]> =
+            slot(3, true, 0.0, 400.0).iter().map(|t| t.map(|p| [p[0], -p[1] + 0.0, p[2]])).map(|[a, b, c]| [a, c, b]).collect();
+        let back = moments(&mirrored(&form(mirror))).unwrap();
+        assert!(close(&a, &back));
+        // An asymmetric one (moved off its axis) mirrored is not itself, only mirrored back.
+        let off: Vec<[P3; 3]> = slot(0, false, 0.0, 400.0).iter().map(|t| t.map(|p| [p[0], p[1] + 50.0, p[2]])).collect();
+        let off_mirror: Vec<[P3; 3]> = off.iter().map(|t| t.map(|p| [p[0], -p[1] + 0.0, p[2]])).map(|[a, b, c]| [a, c, b]).collect();
+        let (o, m) = (moments(&form(off)).unwrap(), moments(&form(off_mirror.clone())).unwrap());
+        assert!(!close(&o, &m));
+        assert!(close(&o, &moments(&mirrored(&form(off_mirror))).unwrap()));
+    }
+
+    #[test]
+    fn copies_half_a_millimetre_apart_or_of_other_materials_are_two_shapes() {
+        let a = moments(&form(slot(0, false, 0.0, 400.0))).unwrap();
+        let b = moments(&form(slot(0, false, 0.0, 400.5))).unwrap();
+        assert!(!close(&a, &b));
+        let mut c = form(slot(0, false, 0.0, 400.0));
+        c[0].material = "Metal".into();
+        assert!(!close(&a, &moments(&c).unwrap()));
+    }
 
     /// Walls at random, from `seed`: `n` of them over a square `side` mm across, as long as `longest` at most, some
     /// curved, some authored, some thick, some at other heights, one whose end isn't finite, one longer and one taller than
