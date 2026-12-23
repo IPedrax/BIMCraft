@@ -71,6 +71,8 @@ fn the_tag_tool_gives_each_kind_its_default_and_a_type_picked_where_it_fits() {
     h.run();
     click(&mut h, P2(2000.0, 0.0));
     press(&mut h, "Type Selector");
+    let picked = |label: &str| h.get_by_label(label).accesskit_node().toggled() == Some(egui::accesskit::Toggled::True);
+    assert!(picked("By Category") && !picked("Beam Tag"), "each kind's default until one is picked");
     h.get_by_label("Big").click();
     h.run();
     click(&mut h, P2(6000.0, 0.0));
@@ -368,4 +370,20 @@ fn a_part_s_buttons_keep_clear_of_its_new_line_after() {
     h.run();
     let wide = |label: &str| h.get_by_label(label).rect().width();
     assert_eq!(wide("Line's Text Type 1"), wide("Line's Text Type 2"));
+}
+
+#[test]
+fn a_part_moved_up_leaves_the_lines_where_they_break() {
+    let mut h = app(WALL);
+    let tag = ids(&h, "tag")[0];
+    let parts = json!([{"parameter": "Mark", "break": true}, {"parameter": "Width", "break": true}, {"parameter": "Height"}]);
+    h.state_mut().run("tag_type", json!({"name": "Three", "of": "door", "parts": parts}));
+    h.state_mut().run("modify", json!({"ids": [tag], "type": "Three"}));
+    h.state_mut().selection = vec![tag];
+    h.run();
+    press(&mut h, "Edit Type");
+    h.get_by_label("Move Up 3").click();
+    h.run();
+    press(&mut h, "OK");
+    assert_eq!(says(&h, tag), "D1\n2100\n900");
 }
