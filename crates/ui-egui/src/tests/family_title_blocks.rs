@@ -168,6 +168,8 @@ fn a_revision_table_is_placed_by_its_corner_and_its_properties_say_the_rest() {
     assert_eq!(serde_json::to_value(&table(&h).columns[1].width).unwrap(), 80.0);
     type_into(&mut h, "Description Heading", "REVISION");
     assert_eq!(table(&h).columns[1].heading.as_deref(), Some("REVISION"));
+    assert_eq!(h.get_by_label("Date Heading").value().as_deref(), Some("Date"), "the default is there to read");
+    assert_eq!(table(&h).columns[2].heading, None, "and isn't the column's own");
     // A column's row: its alignment's menu, and the button that moves it before the one above.
     h.get_by_label("Move Date Before").scroll_to_me();
     h.run();

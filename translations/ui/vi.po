@@ -848,7 +848,7 @@ msgstr ""
 msgid "A section's width is above zero."
 msgstr ""
 
-#: crates/ui-egui/src/editor/revision_table.rs:191
+#: crates/ui-egui/src/editor/revision_table.rs:193
 msgid "A sheet with more revisions shows the latest"
 msgstr ""
 
@@ -1434,7 +1434,7 @@ msgstr ""
 msgid "Add to Project"
 msgstr "Thêm vào dự án"
 
-#: crates/ui-egui/src/revisions.rs:403
+#: crates/ui-egui/src/revisions.rs:405
 msgid "Add to Sheet…"
 msgstr ""
 
@@ -1550,7 +1550,7 @@ msgstr "Áp dụng {}"
 msgid "Advanced Settings"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:477
+#: crates/ui-egui/src/revisions.rs:479
 msgid "After It"
 msgstr ""
 
@@ -3187,11 +3187,11 @@ msgstr ""
 msgid "Bed"
 msgstr "Giường"
 
-#: crates/ui-egui/src/revisions.rs:476
+#: crates/ui-egui/src/revisions.rs:478
 msgid "Before It"
 msgstr ""
 
-#: crates/ui-egui/src/editor/revision_table.rs:225
+#: crates/ui-egui/src/editor/revision_table.rs:241
 msgid "Before the column above it here"
 msgstr ""
 
@@ -3247,7 +3247,7 @@ msgstr "Đen trắng"
 msgid "Black and white"
 msgstr ""
 
-#: crates/ui-egui/src/editor/revision_table.rs:193
+#: crates/ui-egui/src/editor/revision_table.rs:195
 msgid "Blank Rows"
 msgstr ""
 
@@ -3742,16 +3742,16 @@ msgstr ""
 msgid "By percentage"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:435
+#: crates/ui-egui/src/revisions.rs:437
 msgid "By project"
 msgstr ""
 
 #: crates/ui-egui/src/revisions.rs:238
-#: crates/ui-egui/src/revisions.rs:435
+#: crates/ui-egui/src/revisions.rs:437
 msgid "By sheet"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:444
+#: crates/ui-egui/src/revisions.rs:446
 msgid "By sheet, the first revision on every sheet is number 1"
 msgstr ""
 
@@ -3966,7 +3966,7 @@ msgstr "Camera: nhấp chỗ đặt mắt nhìn, rồi chỗ nó nhìn tới: m�
 #: crates/ui-egui/src/pyaddins.rs:1090
 #: crates/ui-egui/src/pyaddins.rs:1124
 #: crates/ui-egui/src/reinforce.rs:565
-#: crates/ui-egui/src/revisions.rs:503
+#: crates/ui-egui/src/revisions.rs:505
 #: crates/ui-egui/src/scale.rs:148
 #: crates/ui-egui/src/scale.rs:209
 #: crates/ui-egui/src/select_title_block.rs:83
@@ -4344,7 +4344,7 @@ msgstr "Xentimét"
 
 #: crates/core/src/lines.rs:184
 #: crates/ui-egui/src/curtain.rs:416
-#: crates/ui-egui/src/editor/revision_table.rs:108
+#: crates/ui-egui/src/editor/revision_table.rs:110
 #: crates/ui-egui/src/editor.rs:1720
 #: crates/ui-egui/src/editor.rs:1807
 #: crates/ui-egui/src/export/mod.rs:988
@@ -6025,7 +6025,7 @@ msgstr "Đóng {}"
 msgid "Cloud and tag"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:420
+#: crates/ui-egui/src/revisions.rs:422
 msgid "Cloud arcs on paper"
 msgstr ""
 
@@ -6220,7 +6220,7 @@ msgstr ""
 msgid "Column width (mm)"
 msgstr ""
 
-#: crates/ui-egui/src/editor/revision_table.rs:199
+#: crates/ui-egui/src/editor/revision_table.rs:201
 #: crates/ui-egui/src/site/toposolid.rs:404
 msgid "Columns"
 msgstr ""
@@ -6489,7 +6489,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/nested.rs:279
 #: crates/ui-egui/src/editor/pivot.rs:306
 #: crates/ui-egui/src/editor/pivot.rs:326
-#: crates/ui-egui/src/editor/revision_table.rs:174
+#: crates/ui-egui/src/editor/revision_table.rs:176
 #: crates/ui-egui/src/editor/sketch.rs:2302
 #: crates/ui-egui/src/editor.rs:1666
 #: crates/ui-egui/src/orbit/sweep_edit.rs:597
@@ -6883,11 +6883,11 @@ msgstr ""
 msgid "Corner Radius"
 msgstr ""
 
-#: crates/ui-egui/src/editor/revision_table.rs:176
+#: crates/ui-egui/src/editor/revision_table.rs:178
 msgid "Corner X"
 msgstr ""
 
-#: crates/ui-egui/src/editor/revision_table.rs:176
+#: crates/ui-egui/src/editor/revision_table.rs:178
 msgid "Corner Y"
 msgstr ""
 
@@ -7013,7 +7013,7 @@ msgstr ""
 msgid "Count"
 msgstr "Số lượng"
 
-#: crates/ui-egui/src/revisions.rs:434
+#: crates/ui-egui/src/revisions.rs:436
 msgid "Count revisions"
 msgstr ""
 
@@ -7038,7 +7038,7 @@ msgstr ""
 msgid "Country"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:468
+#: crates/ui-egui/src/revisions.rs:470
 msgid "Counts"
 msgstr ""
 
@@ -7984,7 +7984,7 @@ msgstr ""
 msgid "Delete Index…"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:500
+#: crates/ui-egui/src/revisions.rs:502
 msgid "Delete Numbering"
 msgstr ""
 
@@ -8473,7 +8473,7 @@ msgstr ""
 msgid "Dig only"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:489
+#: crates/ui-egui/src/revisions.rs:491
 #: crates/ui-egui/src/site/landscape.rs:693
 #: crates/ui-egui/src/site/landscape.rs:727
 msgid "Digits"
@@ -8885,7 +8885,7 @@ msgstr "Đang tải xuống BIMCraft {}…"
 msgid "Downloads and checks the update; BIMCraft then closes, updates and starts again."
 msgstr "Tải xuống và kiểm tra bản cập nhật; sau đó BIMCraft sẽ đóng, cập nhật và khởi động lại."
 
-#: crates/ui-egui/src/editor/revision_table.rs:182
+#: crates/ui-egui/src/editor/revision_table.rs:184
 msgid "Downward"
 msgstr ""
 
@@ -11572,7 +11572,7 @@ msgstr ""
 msgid "For a drawing printed across several pages"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:413
+#: crates/ui-egui/src/revisions.rs:415
 msgid "For a sheet with a change and no cloud"
 msgstr ""
 
@@ -12183,7 +12183,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/document.rs:1014
 #: crates/ui-egui/src/editor/extrusion.rs:246
 #: crates/ui-egui/src/editor/nested.rs:306
-#: crates/ui-egui/src/editor/revision_table.rs:246
+#: crates/ui-egui/src/editor/revision_table.rs:262
 #: crates/ui-egui/src/editor.rs:1829
 #: crates/ui-egui/src/graphics.rs:679
 #: crates/ui-egui/src/properties.rs:2431
@@ -12382,8 +12382,8 @@ msgstr "Nhóm:"
 msgid "Groups"
 msgstr ""
 
-#: crates/ui-egui/src/editor/revision_table.rs:181
-#: crates/ui-egui/src/editor/revision_table.rs:182
+#: crates/ui-egui/src/editor/revision_table.rs:183
+#: crates/ui-egui/src/editor/revision_table.rs:184
 msgid "Grows"
 msgstr ""
 
@@ -12570,7 +12570,7 @@ msgstr ""
 msgid "Heading case"
 msgstr ""
 
-#: crates/ui-egui/src/editor/revision_table.rs:218
+#: crates/ui-egui/src/editor/revision_table.rs:234
 msgid "Heading of the column that says: {}"
 msgstr ""
 
@@ -12582,7 +12582,7 @@ msgstr ""
 msgid "Heading vertical alignment"
 msgstr ""
 
-#: crates/ui-egui/src/editor/revision_table.rs:193
+#: crates/ui-egui/src/editor/revision_table.rs:195
 msgid "Headings"
 msgstr ""
 
@@ -14592,7 +14592,7 @@ msgstr ""
 
 #: crates/core/src/tag_types.rs:147
 #: crates/ui-egui/src/editor/options.rs:121
-#: crates/ui-egui/src/editor/revision_table.rs:108
+#: crates/ui-egui/src/editor/revision_table.rs:110
 #: crates/ui-egui/src/editor.rs:1807
 #: crates/ui-egui/src/export/mod.rs:987
 #: crates/ui-egui/src/properties.rs:503
@@ -14754,7 +14754,7 @@ msgstr "Cho phép chat của phiên này dùng khóa AI của bạn cho những 
 msgid "Letters"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:482
+#: crates/ui-egui/src/revisions.rs:484
 msgid "Letters Left Out"
 msgstr ""
 
@@ -14923,8 +14923,8 @@ msgstr ""
 msgid "Line Patterns: the dashes, dots, spaces and shapes lines are drawn with"
 msgstr "Mẫu nét: các gạch, chấm, khoảng trống và hình dùng để vẽ đường"
 
-#: crates/ui-egui/src/editor/revision_table.rs:254
-#: crates/ui-egui/src/editor/revision_table.rs:255
+#: crates/ui-egui/src/editor/revision_table.rs:270
+#: crates/ui-egui/src/editor/revision_table.rs:271
 #: crates/ui-egui/src/editor.rs:1684
 #: crates/ui-egui/src/editor.rs:1716
 #: crates/ui-egui/src/linestyles.rs:423
@@ -16768,7 +16768,7 @@ msgstr ""
 msgid "More parameters"
 msgstr ""
 
-#: crates/ui-egui/src/editor/revision_table.rs:187
+#: crates/ui-egui/src/editor/revision_table.rs:189
 msgid "Most Rows"
 msgstr ""
 
@@ -16871,7 +16871,7 @@ msgstr ""
 msgid "Move up"
 msgstr ""
 
-#: crates/ui-egui/src/editor/revision_table.rs:223
+#: crates/ui-egui/src/editor/revision_table.rs:239
 msgid "Move {} Before"
 msgstr ""
 
@@ -17219,7 +17219,7 @@ msgstr "Tạo bóc tách vật liệu mới"
 msgid "New Model by Code"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:454
+#: crates/ui-egui/src/revisions.rs:456
 msgid "New Numbering…"
 msgstr ""
 
@@ -18177,11 +18177,11 @@ msgstr ""
 msgid "Numbering"
 msgstr "Đánh số"
 
-#: crates/ui-egui/src/revisions.rs:467
+#: crates/ui-egui/src/revisions.rs:469
 msgid "Numbering Name"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:446
+#: crates/ui-egui/src/revisions.rs:448
 msgid "Numbering Styles…"
 msgstr ""
 
@@ -23220,7 +23220,7 @@ msgstr ""
 
 #: crates/core/src/tag_types.rs:148
 #: crates/ui-egui/src/editor/options.rs:121
-#: crates/ui-egui/src/editor/revision_table.rs:108
+#: crates/ui-egui/src/editor/revision_table.rs:110
 #: crates/ui-egui/src/editor.rs:1807
 #: crates/ui-egui/src/export/mod.rs:989
 #: crates/ui-egui/src/properties.rs:504
@@ -23661,8 +23661,8 @@ msgstr ""
 msgid "Row Fit"
 msgstr ""
 
-#: crates/ui-egui/src/editor/revision_table.rs:184
-#: crates/ui-egui/src/editor/revision_table.rs:185
+#: crates/ui-egui/src/editor/revision_table.rs:186
+#: crates/ui-egui/src/editor/revision_table.rs:187
 msgid "Row Height"
 msgstr ""
 
@@ -23855,7 +23855,7 @@ msgstr ""
 msgid "Save Family: the family to a file"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:496
+#: crates/ui-egui/src/revisions.rs:498
 msgid "Save Numbering"
 msgstr ""
 
@@ -26340,8 +26340,8 @@ msgstr ""
 msgid "Starting View"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:483
-#: crates/ui-egui/src/revisions.rs:487
+#: crates/ui-egui/src/revisions.rs:485
+#: crates/ui-egui/src/revisions.rs:489
 msgid "Starts at"
 msgstr ""
 
@@ -27428,8 +27428,8 @@ msgstr ""
 msgid "Text Font"
 msgstr "Phông chữ"
 
-#: crates/ui-egui/src/editor/revision_table.rs:250
-#: crates/ui-egui/src/editor/revision_table.rs:251
+#: crates/ui-egui/src/editor/revision_table.rs:266
+#: crates/ui-egui/src/editor/revision_table.rs:267
 msgid "Text Height"
 msgstr ""
 
@@ -28946,7 +28946,7 @@ msgstr ""
 msgid "The wall's profile is sketched in a view that looks at it. Pick one to open:"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:446
+#: crates/ui-egui/src/revisions.rs:448
 msgid "The ways of numbering this project has, and new ones"
 msgstr ""
 
@@ -30789,11 +30789,11 @@ msgstr "Giới hạn trên"
 msgid "Upright"
 msgstr ""
 
-#: crates/ui-egui/src/editor/revision_table.rs:182
+#: crates/ui-egui/src/editor/revision_table.rs:184
 msgid "Upward"
 msgstr ""
 
-#: crates/ui-egui/src/editor/revision_table.rs:181
+#: crates/ui-egui/src/editor/revision_table.rs:183
 msgid "Upward from its corner, the latest on top; downward, the latest at the bottom"
 msgstr ""
 
@@ -30953,7 +30953,7 @@ msgstr ""
 msgid "Values"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:480
+#: crates/ui-egui/src/revisions.rs:482
 msgid "Values, by commas"
 msgstr ""
 
@@ -32553,7 +32553,7 @@ msgstr "`{}` không phải là chiều cao"
 #: crates/ui-egui/src/properties.rs:4831
 #: crates/ui-egui/src/properties.rs:4848
 #: crates/ui-egui/src/properties.rs:6945
-#: crates/ui-egui/src/revisions.rs:430
+#: crates/ui-egui/src/revisions.rs:432
 #: crates/ui-egui/src/scale.rs:230
 #: crates/ui-egui/src/section_box.rs:101
 #: crates/ui-egui/src/workplane.rs:382
@@ -33928,7 +33928,7 @@ msgstr ""
 msgid "{} = {}"
 msgstr ""
 
-#: crates/ui-egui/src/editor/revision_table.rs:221
+#: crates/ui-egui/src/editor/revision_table.rs:237
 msgid "{} Align"
 msgstr ""
 
@@ -33936,7 +33936,7 @@ msgstr ""
 msgid "{} BCF components could not be located."
 msgstr "Không thể định vị {} cấu kiện BCF."
 
-#: crates/ui-egui/src/editor/revision_table.rs:214
+#: crates/ui-egui/src/editor/revision_table.rs:218
 msgid "{} Heading"
 msgstr ""
 
@@ -33957,7 +33957,7 @@ msgstr ""
 msgid "{} Template"
 msgstr "Mẫu {}"
 
-#: crates/ui-egui/src/editor/revision_table.rs:219
+#: crates/ui-egui/src/editor/revision_table.rs:235
 msgid "{} Width"
 msgstr ""
 
