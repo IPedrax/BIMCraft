@@ -23,7 +23,7 @@ use bimcraft_i18n::msg;
 
 mod follow;
 mod look;
-pub(crate) use follow::{carried_areas, carried_drawn, follow, kept_loops, label_clear, labels_back_in, turned_ties};
+pub(crate) use follow::{carried_areas, carried_drawn, follow, kept_loops, label_clear, labels_back_in, lines_changed, turned_ties};
 pub use look::{Look, LoopAt, Side, Strip, WallLines, gone_together, names, plans};
 
 /// The most area sets a project has.

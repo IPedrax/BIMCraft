@@ -88,9 +88,9 @@ areas would end up in one loop; to keep the later one, delete the first along wi
 their types and a level's area plans.
 
 An area's label may stand away from its point (`label`): the point alone says which loop the area is in.
-Where a wall passes the point and the same lines still close a loop, the point goes back into that loop, so areas never trade
+Where a wall or a line moves past the point and the same lines still close a loop, the point goes back into that loop, so areas never trade
 numbers. A new area clicked close to a line has its label clear of it.
-Where a wall that moves would leave the label across an edge or outside, it goes back in, near where it was (`area_labels` in the reply).
+Where a wall that moves would leave the label across an edge or outside, it slides back in, no farther than it must where that will do (`area_labels` in the reply).
 
 ## Rounding
 

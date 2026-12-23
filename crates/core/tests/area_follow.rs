@@ -488,7 +488,9 @@ mod tests {
         // The wall ends just short of the porch's point, so its name lies across it.
         let told = run(&mut s, "move", json!({"ids": [east], "by": [1_700, 0]}));
         assert_eq!(told["area_labels"], json!([porch]), "{told}");
-        assert_eq!(label(&s, porch), (P2(12_000.0, 4_000.0), Some(P2((11_840.5 + 14_000.0) / 2.0, 4_000.0))));
+        let (point, Some(at)) = label(&s, porch) else { panic!("no label") };
+        assert_eq!((point, at.1), (P2(12_000.0, 4_000.0), 4_000.0));
+        assert!(at.0 > 12_100.0 && at.0 < 13_500.0, "slid along, clear of the wall: {at:?}");
         assert_eq!(label(&s, main), (P2(5_000.0, 4_000.0), None));
         run(&mut s, "undo", json!({}));
         assert_eq!(label(&s, porch).1, None);
@@ -534,6 +536,27 @@ mod tests {
         run(&mut s, "area_line", json!({"walls": "exterior"}));
         let id = ids(&json!([run(&mut s, "area", json!({"point": [100, 4_000], "name": "MAIN LEVEL", "type": "Livable"}))["id"]]))[0];
         let Some(Element::Area(a)) = s.model.elements.get(id) else { panic!() };
-        assert_eq!((a.point, a.label), (P2(100.0, 4_000.0), Some(P2(5_000.0, 4_000.0))));
+        let at = a.label.unwrap();
+        assert_eq!((a.point, at.1), (P2(100.0, 4_000.0), 4_000.0));
+        assert!(at.0 > 500.0 && at.0 < 3_000.0, "no farther than it must: {at:?}");
+    }
+
+    #[test]
+    fn an_area_line_dragged_past_an_areas_point_leaves_the_area_its_own_loop_too() {
+        let mut s = Session::new();
+        house(&mut s);
+        run(&mut s, "area_line", json!({"walls": "exterior"}));
+        let across = ids(&run(&mut s, "area_line", json!({"points": [[4_000, -40.5], [4_000, 8_040.5]]}))["ids"])[0];
+        run(&mut s, "area", json!({"point": [3_000, 4_000], "name": "WEST", "type": "Livable"}));
+        run(&mut s, "area", json!({"point": [9_000, 4_000], "name": "EAST", "type": "Livable"}));
+        let was = sums(&s);
+        run(&mut s, "move", json!({"ids": [across], "by": [-2_000, 0]}));
+        let now = sums(&s);
+        assert!(now.0[0].1 < was.0[0].1 && now.0[1].1 > was.0[1].1 && now.0[0].1 > 0, "{was:?} then {now:?}");
+        run(&mut s, "undo", json!({}));
+        assert_eq!(sums(&s), was);
+        // With the line gone the two are one loop, and nothing is made up.
+        run(&mut s, "delete", json!({"ids": [across]}));
+        assert_eq!(sums(&s).0[1].1, -1);
     }
 }
