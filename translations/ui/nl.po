@@ -1133,7 +1133,7 @@ msgstr "Adaptief punt {} geplaatst: klik op punt {} van {}."
 msgid "Add"
 msgstr "Toevoegen"
 
-#: crates/ui-egui/src/orbit/fascias.rs:152
+#: crates/ui-egui/src/orbit/fascias.rs:160
 msgid "Add 1x6 and 1x8"
 msgstr ""
 
@@ -1437,7 +1437,7 @@ msgstr "Hoekpunt toevoegen/verwijderen"
 #: crates/core/src/commands.rs:869
 #: crates/ui-egui/src/curtain.rs:973
 #: crates/ui-egui/src/lib.rs:3017
-#: crates/ui-egui/src/orbit/fascias.rs:388
+#: crates/ui-egui/src/orbit/fascias.rs:396
 msgid "Add/Remove Segments"
 msgstr "Segmenten toevoegen/verwijderen"
 
@@ -1445,7 +1445,7 @@ msgstr "Segmenten toevoegen/verwijderen"
 msgid "Add/Remove Segments works in a 3D view."
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:386
+#: crates/ui-egui/src/orbit/fascias.rs:394
 msgid "Add/Remove Segments: click an eave of the roof to run this fascia along it, or one it runs on to take it off"
 msgstr ""
 
@@ -1469,7 +1469,7 @@ msgstr "Toevoegen: klik op elementen (nu grijs) om ze aan de groep toe te voegen
 msgid "Add: click the stairs, floors and other hosts the railing should stand on"
 msgstr "Toevoegen: klik op de trappen, vloeren en andere dragende elementen waarop de leuning moet staan"
 
-#: crates/ui-egui/src/orbit/fascias.rs:154
+#: crates/ui-egui/src/orbit/fascias.rs:162
 msgid "Added fascia types 1x6 and 1x8. Click a roof's eave or gable edge to run a fascia along it."
 msgstr ""
 
@@ -2055,7 +2055,7 @@ msgstr "En:"
 #: crates/ui-egui/src/adaptive_editor.rs:538
 #: crates/ui-egui/src/coordinates.rs:625
 #: crates/ui-egui/src/editor/nested.rs:304
-#: crates/ui-egui/src/orbit/fascias.rs:505
+#: crates/ui-egui/src/orbit/fascias.rs:514
 #: crates/ui-egui/src/parameters.rs:34
 #: crates/ui-egui/src/parameters.rs:47
 #: crates/ui-egui/src/properties.rs:870
@@ -4922,7 +4922,7 @@ msgstr "Klik op een referentievlak, een referentielijn of een rand van een vorm:
 msgid "Click a reference plane, a reference line or a form's edge: a line of the path along it."
 msgstr "Klik op een referentievlak, een referentielijn of een rand van een vorm: er komt een lijn van het pad langs."
 
-#: crates/ui-egui/src/orbit/fascias.rs:282
+#: crates/ui-egui/src/orbit/fascias.rs:290
 msgid "Click a roof's eave or gable edge to run the fascia along it."
 msgstr ""
 
@@ -5000,7 +5000,7 @@ msgstr "Klik op een wand, een lijn of een stramien om rond te spiegelen."
 msgid "Click an eave of the roof to add it to the fascia, or one it runs on to take it off. Esc ends."
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:345
+#: crates/ui-egui/src/orbit/fascias.rs:353
 msgid "Click an eave or gable edge of the fascia's roof to add it to the fascia, or one it runs on to take it off."
 msgstr ""
 
@@ -9471,7 +9471,7 @@ msgstr "Bovenkant bewerken: schets de bovenkant van de overgang, aan het tweede 
 #: crates/ui-egui/src/browser.rs:1685
 #: crates/ui-egui/src/browser.rs:1861
 #: crates/ui-egui/src/editor/text_types.rs:157
-#: crates/ui-egui/src/orbit/fascias.rs:488
+#: crates/ui-egui/src/orbit/fascias.rs:497
 #: crates/ui-egui/src/orbit/sweep_edit.rs:571
 #: crates/ui-egui/src/properties.rs:3059
 #: crates/ui-rune/src/ui/properties/selector.rs:90
@@ -9789,16 +9789,16 @@ msgstr "Einde langs"
 msgid "End Angle"
 msgstr "Eindhoek"
 
-#: crates/ui-egui/src/orbit/fascias.rs:403
-#: crates/ui-egui/src/orbit/fascias.rs:514
+#: crates/ui-egui/src/orbit/fascias.rs:412
+#: crates/ui-egui/src/orbit/fascias.rs:523
 msgid "End Cut"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:509
+#: crates/ui-egui/src/orbit/fascias.rs:518
 msgid "End Cut Offset"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:424
+#: crates/ui-egui/src/orbit/fascias.rs:433
 msgid "End Cut is for a board up a gable edge"
 msgstr ""
 
@@ -10499,7 +10499,7 @@ msgstr "Verre-clip-verschuiving"
 msgid "Fascia Board"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:480
+#: crates/ui-egui/src/orbit/fascias.rs:489
 msgid "Fascia Type"
 msgstr ""
 
@@ -11134,19 +11134,19 @@ msgstr "Omdraaien (Space): laat de trap de andere kant op stijgen, zodat de bove
 msgid "Flip (Space): the walls' exterior sides go to the other side of their location lines"
 msgstr "Omdraaien (spatiebalk): de buitenzijden van de wanden gaan naar de andere kant van hun plaatsingslijnen"
 
-#: crates/ui-egui/src/orbit/fascias.rs:393
+#: crates/ui-egui/src/orbit/fascias.rs:401
 msgid "Flip About Horizontal Axis"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:392
+#: crates/ui-egui/src/orbit/fascias.rs:400
 msgid "Flip About Horizontal Axis: the profile turned upside down about the fascia's run"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:397
+#: crates/ui-egui/src/orbit/fascias.rs:405
 msgid "Flip About Vertical Axis"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:396
+#: crates/ui-egui/src/orbit/fascias.rs:404
 msgid "Flip About Vertical Axis: the profile turned to face the other way, in toward the roof or out"
 msgstr ""
 
@@ -12647,7 +12647,7 @@ msgstr "Horizon"
 msgid "Horizontal"
 msgstr "Horizontaal"
 
-#: crates/ui-egui/src/orbit/fascias.rs:415
+#: crates/ui-egui/src/orbit/fascias.rs:424
 msgid "Horizontal (level cut): the foot of a board up a gable, to land on a level cornice"
 msgstr ""
 
@@ -12666,7 +12666,7 @@ msgstr "Horizontale regel"
 msgid "Horizontal Mullions"
 msgstr "Horizontale regels"
 
-#: crates/ui-egui/src/orbit/fascias.rs:504
+#: crates/ui-egui/src/orbit/fascias.rs:513
 msgid "Horizontal Profile Offset"
 msgstr ""
 
@@ -14439,7 +14439,7 @@ msgstr "Je AI-sleutel uitlenen?"
 #: crates/ui-egui/src/framing_ui.rs:914
 #: crates/ui-egui/src/linestyles/creator.rs:148
 #: crates/ui-egui/src/materials.rs:835
-#: crates/ui-egui/src/orbit/fascias.rs:537
+#: crates/ui-egui/src/orbit/fascias.rs:542
 #: crates/ui-egui/src/orbit/sweep_edit.rs:616
 #: crates/ui-egui/src/parameters.rs:31
 #: crates/ui-egui/src/parameters.rs:45
@@ -15514,7 +15514,7 @@ msgstr "Marge"
 
 #: crates/core/src/materials.rs:21
 #: crates/core/src/model.rs:2753
-#: crates/ui-egui/src/orbit/fascias.rs:506
+#: crates/ui-egui/src/orbit/fascias.rs:515
 #: crates/ui-egui/src/orbit/sweep_edit.rs:619
 #: crates/ui-egui/src/steel.rs:188
 msgid "Mark"
@@ -17086,7 +17086,7 @@ msgstr ""
 msgid "New type"
 msgstr "Nieuw type"
 
-#: crates/ui-egui/src/orbit/fascias.rs:62
+#: crates/ui-egui/src/orbit/fascias.rs:70
 msgid "New type from a loaded profile"
 msgstr ""
 
@@ -17161,7 +17161,7 @@ msgstr "Er is nog geen woordenboek geladen."
 msgid "No element is hidden or overridden here: select some and Add Selected."
 msgstr "Hier is geen element verborgen of overschreven: selecteer er enkele en kies Selectie toevoegen."
 
-#: crates/ui-egui/src/orbit/fascias.rs:151
+#: crates/ui-egui/src/orbit/fascias.rs:159
 msgid "No fascia type in this project yet."
 msgstr ""
 
@@ -18614,7 +18614,7 @@ msgstr "Orthogonale hulplijnen"
 msgid "Other"
 msgstr "Andere"
 
-#: crates/ui-egui/src/ribbon.rs:226
+#: crates/ui-egui/src/ribbon.rs:228
 msgid "Other Tabs"
 msgstr "Andere tabbladen"
 
@@ -19275,7 +19275,7 @@ msgstr "Omtrek"
 msgid "Perpendicular"
 msgstr "Loodrecht"
 
-#: crates/ui-egui/src/orbit/fascias.rs:420
+#: crates/ui-egui/src/orbit/fascias.rs:429
 msgid "Perpendicular (square cut): the foot of a board up a gable, square to its length"
 msgstr ""
 
@@ -20327,7 +20327,7 @@ msgid "Placed {} on {}: {}"
 msgstr "{} geplaatst op {}: {}"
 
 #: crates/ui-egui/src/export/mod.rs:839
-#: crates/ui-egui/src/orbit/fascias.rs:435
+#: crates/ui-egui/src/orbit/fascias.rs:444
 #: crates/ui-egui/src/orbit/sweep_edit.rs:450
 msgid "Placement"
 msgstr "Plaatsing"
@@ -20987,7 +20987,7 @@ msgstr "Productinformatie"
 
 #: crates/core/src/schedule.rs:903
 #: crates/ui-egui/src/editor/extrusion.rs:219
-#: crates/ui-egui/src/orbit/fascias.rs:384
+#: crates/ui-egui/src/orbit/fascias.rs:392
 #: crates/ui-egui/src/presets.rs:391
 #: crates/ui-egui/src/properties.rs:5758
 #: crates/ui-egui/src/properties.rs:5819
@@ -22614,11 +22614,11 @@ msgstr "Resolutie"
 msgid "Resolve Group Conflict"
 msgstr "Groepsconflict oplossen"
 
-#: crates/ui-egui/src/orbit/fascias.rs:437
+#: crates/ui-egui/src/orbit/fascias.rs:446
 msgid "Restart Fascia"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:436
+#: crates/ui-egui/src/orbit/fascias.rs:445
 msgid "Restart Fascia: the next click starts a new fascia, rather than going on with the last one"
 msgstr ""
 
@@ -22962,7 +22962,7 @@ msgstr "Dak {}: goothoogte {} → {}"
 
 #: crates/core/src/commands.rs:3689
 #: crates/ui-egui/src/lib.rs:2358
-#: crates/ui-egui/src/orbit/fascias.rs:295
+#: crates/ui-egui/src/orbit/fascias.rs:303
 msgid "Roof: Fascia"
 msgstr ""
 
@@ -28073,7 +28073,7 @@ msgstr ""
 msgid "The project now opens on this view, framed as it is."
 msgstr ""
 
-#: crates/ui-egui/src/ribbon.rs:247
+#: crates/ui-egui/src/ribbon.rs:249
 msgid "The project scale leaves this panel out"
 msgstr "De projectschaal laat dit paneel weg"
 
@@ -28885,11 +28885,11 @@ msgstr "Dit project verschilt van {}"
 msgid "This project has changes: save it and open the file again before joining, as joining puts the host's project in this window"
 msgstr "Dit project heeft wijzigingen: sla het op en open het bestand opnieuw voor je deelneemt, want deelnemen zet het project van de host in dit venster"
 
-#: crates/ui-egui/src/orbit/fascias.rs:136
+#: crates/ui-egui/src/orbit/fascias.rs:144
 msgid "This project has no fascia type yet. Click Add 1x6 and 1x8 on the Options Bar to start with plain boards."
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:139
+#: crates/ui-egui/src/orbit/fascias.rs:147
 msgid "This project has no fascia type yet: the first click on an eave makes one of the profile {}. Pick another at the top of Properties, or click Add 1x6 and 1x8 on the Options Bar."
 msgstr ""
 
@@ -29699,7 +29699,7 @@ msgstr "Sneltoetsen van twee en drie toetsen typ je gewoon na elkaar, W en dan A
 #: crates/ui-egui/src/editor/types_dialog.rs:639
 #: crates/ui-egui/src/framing_ui.rs:496
 #: crates/ui-egui/src/framing_ui.rs:844
-#: crates/ui-egui/src/orbit/fascias.rs:453
+#: crates/ui-egui/src/orbit/fascias.rs:462
 #: crates/ui-egui/src/parameters.rs:59
 #: crates/ui-egui/src/parameters.rs:1767
 #: crates/ui-egui/src/properties.rs:7309
@@ -30509,7 +30509,7 @@ msgstr "Versie {} → {}"
 msgid "Vertical"
 msgstr "Verticaal"
 
-#: crates/ui-egui/src/orbit/fascias.rs:410
+#: crates/ui-egui/src/orbit/fascias.rs:419
 msgid "Vertical (plumb cut): the foot of a board up a gable, covering the end of the eave's fascia"
 msgstr ""
 
@@ -30536,7 +30536,7 @@ msgstr "Verticale stijlen"
 msgid "Vertical Offset"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:503
+#: crates/ui-egui/src/orbit/fascias.rs:512
 msgid "Vertical Profile Offset"
 msgstr ""
 
@@ -32118,7 +32118,7 @@ msgstr "`{}` is geen helling in graden"
 msgid "`{}` is not a spacing"
 msgstr "`{}` is geen tussenafstand"
 
-#: crates/ui-egui/src/orbit/fascias.rs:547
+#: crates/ui-egui/src/orbit/fascias.rs:552
 msgid "`{}` is not a value here"
 msgstr ""
 
