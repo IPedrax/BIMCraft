@@ -256,6 +256,8 @@ mod tests {
             border: true,
             border_offset: 2.0,
             border_pen: bimcraft_core::pen::Pen(6),
+            leader_arrowhead: bimcraft_core::spots::Arrowhead::Dot,
+            arrowhead_size: 3.0,
         };
         let value = serde_json::to_value(&all).unwrap();
         let mut keys: Vec<&str> = value.as_object().unwrap().keys().map(String::as_str).collect();
