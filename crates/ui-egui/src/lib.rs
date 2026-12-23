@@ -3220,6 +3220,23 @@ impl BimApp {
         result
     }
 
+    /// What OK or Apply of a type's properties does, one undo step: `edit`, the type changed, and `assign`, the elements the
+    /// dialog was opened for given it. All or nothing, so on an error the dialog still has everything to do.
+    pub(crate) fn exec_type(&mut self, edit: Option<(&str, Value)>, assign: Option<(&str, Value)>) -> Result<(), String> {
+        match (edit, assign) {
+            (Some(edit), Some(assign)) => {
+                let result = self.exec_batch("Type Properties", &[edit, assign.clone()]);
+                // A change that would break a group: the window asks what to do, as for a command alone.
+                if let Err(e) = &result {
+                    self.conflict_refused(assign.0, &assign.1, e);
+                }
+                result.map(|_| ())
+            }
+            (Some((id, params)), None) | (None, Some((id, params))) => self.exec(id, &params).map(|_| ()),
+            (None, None) => Ok(()),
+        }
+    }
+
     /// A script as one undo step, `Script`: on a guest's window the host runs it.
     pub(crate) fn exec_script(&mut self, text: &str) -> Result<Vec<Value>, String> {
         self.made_in();

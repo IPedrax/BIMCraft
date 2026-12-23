@@ -1810,6 +1810,18 @@ fn type_value_changes(values: &[TypeValue], units: Units) -> Result<serde_json::
 impl BimApp {
     /// Commands a Type Properties dialog runs together: one undo step. Whether they were done; why not in `error`.
     fn run_type_commands(&mut self, commands: Vec<(&'static str, Value)>, error: &mut Option<String>) -> bool {
+        self.run_type_commands_for(commands, None, error)
+    }
+
+    /// The same, with `assign` after them, which gives the elements the dialog was opened for its type: in the same undo step,
+    /// so on an error the dialog still has everything to do.
+    fn run_type_commands_for(
+        &mut self,
+        mut commands: Vec<(&'static str, Value)>,
+        assign: Option<Value>,
+        error: &mut Option<String>,
+    ) -> bool {
+        commands.extend(assign.clone().map(|p| ("modify", p)));
         if let [(id, p)] = commands.as_slice() {
             return self.run_for_type(id, p.clone(), error);
         }
@@ -1821,6 +1833,11 @@ impl BimApp {
                 true
             }
             Err(e) => {
+                // A change that would break a group: the window asks what to do, as for a command alone. Only giving the
+                // elements the type can; a type's own change doesn't.
+                if let Some(p) = &assign {
+                    self.conflict_refused("modify", p, &e);
+                }
                 self.status = Status { text: e.clone(), error: true, folders: Vec::new() };
                 *error = Some(e);
                 false
@@ -2876,6 +2893,11 @@ impl BimApp {
         }
         let (_, json) = kept.get_or_insert_with(|| (Arc::downgrade(current), HashMap::new()));
         ids.iter().map(|id| Arc::clone(json.entry(*id).or_insert_with(|| found(id)))).collect()
+    }
+
+    /// Whether any of `ids` has another type than `name`, under `key`.
+    fn of_another_type(&self, ids: &[Id], key: &str, name: &str) -> bool {
+        self.elements_json(&self.session.model, ids).iter().any(|j| j[key].as_str() != Some(name))
     }
 
     /// The selection's categories and how many of each.
@@ -6319,12 +6341,17 @@ impl BimApp {
             let unchanged =
                 TypeDialog::new(&model, d.category, d.name.clone(), Vec::new(), d.show_units).params(&d.name, model.units, false);
             let exists = names.iter().any(|n| n == &d.name);
+            // The elements given the type go with its change as one undo step. Not a framing type's or a framing system's,
+            // whose systems are laid again in between, nor walls the location line is asked about first.
+            let assign = (ok && !matches!(d.category, "framing" | "framingsystem") && self.of_another_type(&d.elements, "type", &d.name))
+                .then(|| json!({"ids": d.elements, "type": d.name}))
+                .filter(|p| !self.asks_curtain_location(p));
             let applied = match d.params(&d.name, model.units, false).and_then(|p| Ok((p, values?))) {
                 Ok((p, values)) if exists && values.is_empty() && unchanged.as_ref() == Ok(&p) => true,
                 Ok((p, values)) => {
                     let set = json!({"category": d.category, "type": d.name, "values": values});
                     let more = (!values.is_empty()).then_some(("type_parameter", set));
-                    self.run_type_commands(std::iter::once(("type", p)).chain(more).collect(), &mut d.error)
+                    self.run_type_commands_for(std::iter::once(("type", p)).chain(more).collect(), assign, &mut d.error)
                 }
                 Err(e) => {
                     d.error = Some(e);
@@ -6353,12 +6380,11 @@ impl BimApp {
             self.run("type", json!({"category": "wall", "name": wt, "framing": d.name}));
         }
         if ok {
-            let m = &self.session.model;
             // The walls a framing type was opened from are framed by it; other elements are of their type.
             let key = if d.category == "framing" { "framing" } else { "type" };
             if d.elements.is_empty() {
                 self.types.insert(d.category, d.name.clone());
-            } else if self.elements_json(m, &d.elements).iter().any(|j| j[key].as_str() != Some(d.name.as_str())) {
+            } else if self.of_another_type(&d.elements, key, &d.name) {
                 self.modify_type(json!({"ids": d.elements, key: d.name}));
             }
         }
@@ -6944,32 +6970,23 @@ impl BimApp {
                     bimcraft_core::plants::params::typed_value(k, now).map(|v| (k.to_string(), v)).map_err(|e| format!("{}: {e}", t(name)))
                 })
                 .collect();
-            let done = match typed {
-                Ok(values) if values.is_empty() => true,
-                Ok(values) => {
-                    let p = json!({"category": "planting", "family": d.family, "name": d.name, "values": values});
-                    self.run_for_type("type", p, &mut d.error)
-                }
-                Err(e) => {
-                    d.error = Some(e);
-                    false
-                }
-            };
-            if !done {
-                (ok, apply) = (false, false);
-            }
-        }
-        if apply || ok {
-            let values = type_value_changes(&d.project, model.units);
-            let unchanged =
-                FamilyDialog::new(&model, d.family.clone(), d.name.clone(), Vec::new(), d.show_units).params(&d.name, model.units);
-            let applied = match d.params(&d.name, model.units).and_then(|p| Ok((p, values?))) {
-                Ok((p, values)) if values.is_empty() && unchanged.as_ref() == Ok(&p) => true,
-                Ok((p, values)) => {
-                    let set = json!({"family": d.family, "type": d.name, "values": values});
-                    let more = (!values.is_empty()).then_some(("type_parameter", set));
-                    self.run_type_commands(std::iter::once(("family", p)).chain(more).collect(), &mut d.error)
-                }
+            // With the rest and the elements given the type, one undo step.
+            let commands = typed.and_then(|typed| {
+                let plant = (!typed.is_empty())
+                    .then(|| ("type", json!({"category": "planting", "family": d.family, "name": d.name, "values": typed})));
+                let values = type_value_changes(&d.project, model.units);
+                let unchanged =
+                    FamilyDialog::new(&model, d.family.clone(), d.name.clone(), Vec::new(), d.show_units).params(&d.name, model.units);
+                let p = d.params(&d.name, model.units)?;
+                let values = values?;
+                let same = values.is_empty() && unchanged.as_ref() == Ok(&p);
+                let set = (!values.is_empty()).then(|| ("type_parameter", json!({"family": d.family, "type": d.name, "values": values})));
+                Ok(plant.into_iter().chain((!same).then_some(("family", p))).chain(set).collect::<Vec<_>>())
+            });
+            let assign = (ok && self.of_another_type(&d.elements, "type", &d.name)).then(|| json!({"ids": d.elements, "type": d.name}));
+            let applied = match commands {
+                Ok(commands) if commands.is_empty() => true,
+                Ok(commands) => self.run_type_commands_for(commands, assign, &mut d.error),
                 Err(e) => {
                     d.error = Some(e);
                     false
@@ -6982,10 +6999,9 @@ impl BimApp {
             }
         }
         if ok {
-            let m = &self.session.model;
             if d.elements.is_empty() {
                 self.component = Some((d.family.clone(), d.name.clone()));
-            } else if self.elements_json(m, &d.elements).iter().any(|j| j["type"].as_str() != Some(d.name.as_str())) {
+            } else if self.of_another_type(&d.elements, "type", &d.name) {
                 self.run("modify", json!({"ids": d.elements, "type": d.name}));
             }
         }

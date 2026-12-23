@@ -176,7 +176,7 @@ impl BimApp {
         }
         if ok || apply {
             let changed = model.spot_coordinate_types.get(&d.name) != Some(&d.t);
-            let mut result = if changed { self.exec("spot_coordinate_type", &d.params(&d.name)).map(|_| ()) } else { Ok(()) };
+            let edit = changed.then(|| ("spot_coordinate_type", d.params(&d.name)));
             let moved: Vec<Id> = d
                 .elements
                 .iter()
@@ -185,10 +185,8 @@ impl BimApp {
                     matches!(self.session.model.elements.get(*id), Some(Element::Spot(x)) if x.type_name.as_deref() != Some(d.name.as_str()))
                 })
                 .collect();
-            if ok && result.is_ok() && !moved.is_empty() {
-                result = self.exec("modify", &json!({"ids": moved, "type": d.name})).map(|_| ());
-            }
-            match result {
+            let assign = (ok && !moved.is_empty()).then(|| ("modify", json!({"ids": moved, "type": d.name})));
+            match self.exec_type(edit, assign) {
                 Ok(()) if ok => return,
                 Ok(()) => d.error = None,
                 Err(e) => d.error = Some(e),
