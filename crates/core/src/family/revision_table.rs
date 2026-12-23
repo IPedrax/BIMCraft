@@ -26,6 +26,8 @@ const PAD: f64 = 0.4;
 /// A line of words' pitch in the built-in lettering, as a share of its height.
 const PITCH: f64 = 1.5;
 
+const NO_SIZE: &str = "its revision table needs a row height, a text height and column widths above zero";
+
 /// What a column says of each revision.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -138,6 +140,11 @@ impl RevisionTable {
         if self.rows == 0 || self.rows > MAX_ROWS {
             return Err(format!("its revision table shows {} rows; it takes 1 to {MAX_ROWS}", self.rows));
         }
+        // A formula's is seen when a title block of it is drawn; one given outright, here.
+        let sizes = [&self.row, &self.height].into_iter().chain(self.columns.iter().map(|c| &c.width));
+        if sizes.into_iter().any(|e| matches!(e, Expr::Number(x) if *x <= 0.0)) {
+            return Err(NO_SIZE.into());
+        }
         match &self.text_type {
             Some(t) if !family.text_types.contains_key(t) => {
                 let there: Vec<&str> = family.text_types.keys().map(String::as_str).collect();
@@ -162,7 +169,7 @@ impl RevisionTable {
             widths.push(n(&c.width)?);
         }
         if row <= 0.0 || height <= 0.0 || widths.iter().any(|w| *w <= 0.0) {
-            return Err("its revision table needs a row height, a text height and column widths above zero".into());
+            return Err(NO_SIZE.into());
         }
         let face = self.text_type.as_ref().and_then(|t| family.text_types.get(t));
         let (height, pitch) = match face {

@@ -831,7 +831,7 @@ msgstr "Без відсікання"
 
 #: crates/core/src/family/revision_table.rs:45
 msgid "No."
-msgstr "№"
+msgstr "Зм."
 
 #: crates/core/src/tag_types.rs:81
 msgid "None"

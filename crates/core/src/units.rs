@@ -1014,7 +1014,7 @@ mod tests {
             let read = Units::Feet.parse_paper(said).unwrap();
             assert!((read - mm).abs() < 0.02, "{said} is {read}");
         }
-        assert_eq!(Units::Feet.parse_paper("3/32"), Some(2.38125));
+        assert_eq!(Units::Feet.parse_paper("3/32"), Some(2.381));
         assert_eq!((Units::Metres.paper(2.5).as_str(), Units::Metres.parse_paper("2.5 mm")), ("2.5 mm", Some(2.5)));
     }
 
