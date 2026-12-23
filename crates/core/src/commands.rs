@@ -27932,9 +27932,9 @@ fn layered(
         Some(_) => return Err(bad(c, format!("`layers` is a list of at most {} layers", crate::model::MAX_LAYERS))),
         None => None,
     };
-    // Each layer at a place it had keeps its id and GUID.
+    // Each layer that was there keeps its id and GUID.
     let layers = layers.map(|mut new| {
-        crate::library::keep_parts(&mut old.map(|(_, l)| l.to_vec()).unwrap_or_default(), &mut new);
+        crate::library::keep_layers(old.map_or(&[][..], |(_, l)| l), &mut new);
         new
     });
     match (layers, thickness) {

@@ -391,6 +391,70 @@ pub fn keep_parts<T: HasPart>(old: &mut [T], new: &mut [T]) {
     }
 }
 
+/// [`keep_parts`] for a type's layers: each of `new` without an id of its own takes those of the layer of `old` it is, by what it does and is
+/// made of before by its place, so a layer put in before others leaves them theirs, and what names one (a dimension, a tag) names it still.
+pub fn keep_layers(old: &[crate::model::Layer], new: &mut [crate::model::Layer]) {
+    let free = |l: &crate::model::Layer| crate::ids::unset(&l.id) && l.guid.is_nil();
+    // A layer given by its id or GUID is that one, and no other's.
+    let given =
+        |o: &crate::model::Layer| new.iter().any(|n| (!crate::ids::unset(&n.id) && n.id == o.id) || (!n.guid.is_nil() && n.guid == o.guid));
+    let old: Vec<&crate::model::Layer> = old.iter().filter(|o| !given(o)).collect();
+    let open: Vec<usize> = (0..new.len()).filter(|k| new.get(*k).is_some_and(free)).collect();
+    let alike = |o: &crate::model::Layer, n: &crate::model::Layer| {
+        let kind = match (o.material == n.material, o.function == n.function) {
+            (true, true) => 16,
+            (true, false) => 10,
+            (false, true) => 6,
+            (false, false) => 2,
+        };
+        kind + u32::from(o.thickness == n.thickness)
+    };
+    // The pairs most alike in all, in the order both lists run: `best[i][j]` for the layers from the i-th and the j-th on.
+    let mut best = vec![vec![0u32; open.len() + 1]; old.len() + 1];
+    let at = |best: &[Vec<u32>], i: usize, j: usize| best.get(i).and_then(|row| row.get(j)).copied().unwrap_or(0);
+    let pair = |new: &[crate::model::Layer], i: usize, j: usize| {
+        let (o, n) = (old.get(i)?, new.get(*open.get(j)?)?);
+        Some(alike(o, n))
+    };
+    for i in (0..old.len()).rev() {
+        for j in (0..open.len()).rev() {
+            let both = pair(new, i, j).unwrap_or(0) + at(&best, i + 1, j + 1);
+            let most = both.max(at(&best, i + 1, j)).max(at(&best, i, j + 1));
+            if let Some(cell) = best.get_mut(i).and_then(|row| row.get_mut(j)) {
+                *cell = most;
+            }
+        }
+    }
+    let (mut i, mut j) = (0, 0);
+    let mut pairs = Vec::new();
+    let (mut lone_old, mut lone_new) = (Vec::new(), Vec::new());
+    while i < old.len() && j < open.len() {
+        if pair(new, i, j).is_some_and(|w| w + at(&best, i + 1, j + 1) == at(&best, i, j)) {
+            pairs.push((i, j));
+            (i, j) = (i + 1, j + 1);
+        } else if at(&best, i + 1, j) == at(&best, i, j) {
+            lone_old.push(i);
+            i += 1;
+        } else {
+            lone_new.push(j);
+            j += 1;
+        }
+    }
+    lone_old.extend(i..old.len());
+    lone_new.extend(j..open.len());
+    // One moved past others is still itself.
+    for j in lone_new {
+        if let Some(k) = lone_old.iter().position(|i| pair(new, *i, j).is_some_and(|w| w >= 16)) {
+            pairs.push((lone_old.remove(k), j));
+        }
+    }
+    for (i, j) in pairs {
+        if let (Some(o), Some(n)) = (old.get(i), open.get(j).and_then(|k| new.get_mut(*k))) {
+            (n.id, n.guid) = (o.id, o.guid);
+        }
+    }
+}
+
 /// The library's parts by id, in chunks of ids that copies of the model share (a project's sketch lines are parts, a
 /// hundred thousand of them in a big one), and their ids by GUID.
 #[derive(Clone, Debug, Default)]
@@ -2462,6 +2526,40 @@ mod tests {
         let (id, part) = m.library.part_by_guid(first.guid).unwrap();
         assert_eq!((id, part.index), (second.id, 0));
         assert!(m.library_in_step());
+    }
+
+    #[test]
+    fn a_layer_keeps_its_guid_when_others_are_put_in_taken_out_or_moved_round_it() {
+        let layer = |f: &str, m: &str, t: f64| json!({"function": f, "material": m, "thickness": t});
+        let mut s = Session::new();
+        let mut give = |layers: Value| -> Vec<Guid> {
+            s.execute("type", &json!({"category": "wall", "name": "T", "layers": layers})).unwrap();
+            s.model.types.wall["T"].layers.iter().map(|l| l.guid).collect()
+        };
+        let brick = || layer("finish", "Brick", 90.0);
+        let gyp = || layer("finish", "Gypsum", 13.0);
+        let stud = || layer("structure", "Timber", 140.0);
+        let first = give(json!([brick(), stud()]));
+        let (b, st) = (first[0], first[1]);
+        // One put in front: the others are who they were.
+        let three = give(json!([gyp(), brick(), stud()]));
+        assert_eq!(three[1..], [b, st]);
+        assert!(!first.contains(&three[0]));
+        // Another like it behind.
+        let four = give(json!([gyp(), brick(), stud(), gyp()]));
+        assert_eq!(four[..3], three[..]);
+        // The first taken out, the last is still the last.
+        assert_eq!(give(json!([brick(), stud(), gyp()])), [b, st, four[3]]);
+        // Made of something else, or thicker, at its place: the same layer.
+        assert_eq!(give(json!([layer("finish", "Concrete", 90.0), layer("structure", "Timber", 184.0), gyp()])), [b, st, four[3]]);
+        // Moved past the others.
+        assert_eq!(give(json!([gyp(), layer("finish", "Concrete", 90.0), stud()])), [four[3], b, st]);
+        // By its GUID it is that one wherever it stands, and no other takes it.
+        let mut own = stud();
+        own["guid"] = json!(b);
+        let named = give(json!([own, layer("finish", "Concrete", 90.0)]));
+        assert_eq!(named[0], b);
+        assert_ne!(named[1], b);
     }
 
     #[test]
