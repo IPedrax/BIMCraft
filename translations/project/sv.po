@@ -66,7 +66,7 @@ msgstr "Badkar"
 msgid "Beam"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:913
+#: crates/core/src/tag_types.rs:914
 msgid "Beam Tag"
 msgstr ""
 
@@ -123,7 +123,7 @@ msgstr "Takarmatur"
 msgid "Ceiling Plan"
 msgstr "Undertaksplan"
 
-#: crates/core/src/tag_types.rs:909
+#: crates/core/src/tag_types.rs:910
 msgid "Ceiling Tag"
 msgstr ""
 
@@ -181,7 +181,7 @@ msgstr ""
 msgid "Comparative"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:911
+#: crates/core/src/tag_types.rs:912
 msgid "Component Tag"
 msgstr ""
 
@@ -328,7 +328,7 @@ msgstr ""
 msgid "Door Schedule"
 msgstr "Dörrförteckning"
 
-#: crates/core/src/tag_types.rs:904
+#: crates/core/src/tag_types.rs:905
 msgid "Door Tag"
 msgstr ""
 
@@ -429,7 +429,7 @@ msgstr "Golvbrunn"
 msgid "Floor Schedule"
 msgstr "Bjälklagsförteckning"
 
-#: crates/core/src/tag_types.rs:908
+#: crates/core/src/tag_types.rs:909
 msgid "Floor Tag"
 msgstr ""
 
@@ -1041,7 +1041,7 @@ msgstr ""
 msgid "Roller"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:910
+#: crates/core/src/tag_types.rs:911
 msgid "Roof Tag"
 msgstr ""
 
@@ -1061,11 +1061,11 @@ msgstr "Rum"
 msgid "Room Name"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:918
+#: crates/core/src/tag_types.rs:919
 msgid "Room Name and Area"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:918
+#: crates/core/src/tag_types.rs:919
 msgid "Room Name, Number and Area"
 msgstr ""
 
@@ -1077,7 +1077,7 @@ msgstr ""
 msgid "Room Schedule"
 msgstr "Rumsförteckning"
 
-#: crates/core/src/tag_types.rs:906
+#: crates/core/src/tag_types.rs:907
 msgid "Room Tag"
 msgstr ""
 
@@ -1288,7 +1288,7 @@ msgstr ""
 msgid "Stock Length"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:912
+#: crates/core/src/tag_types.rs:913
 msgid "Structural Column Tag"
 msgstr ""
 
@@ -1455,7 +1455,7 @@ msgstr ""
 msgid "Wall Sweep Properties"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:907
+#: crates/core/src/tag_types.rs:908
 msgid "Wall Tag"
 msgstr ""
 
@@ -1516,7 +1516,7 @@ msgstr "Bredd"
 msgid "Window Schedule"
 msgstr "Fönsterförteckning"
 
-#: crates/core/src/tag_types.rs:905
+#: crates/core/src/tag_types.rs:906
 msgid "Window Tag"
 msgstr ""
 
