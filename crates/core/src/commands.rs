@@ -30369,7 +30369,14 @@ fn wall_reveal(s: &mut Session, p: &Value) -> R {
     };
     let (profile, type_name) = match (string(c, p, "profile")?, string(c, p, "type")?) {
         (Some(f), Some(t)) => (f, t),
-        (Some(_), None) => return Err(bad(c, "`type`, the profile family's type, is required")),
+        // A family of one type needs no naming of it.
+        (Some(f), None) => match s.model.families.get(&f).map(|x| x.types.keys().collect::<Vec<_>>()).as_deref() {
+            Some([only]) => {
+                let only = only.to_string();
+                (f, only)
+            }
+            _ => return Err(bad(c, "`type`, the profile family's type, is required")),
+        },
         (None, Some(_)) => return Err(bad(c, "`type` is a type of `profile`: give both, or neither for the starter groove")),
         (None, None) => starter_reveal(s)?,
     };

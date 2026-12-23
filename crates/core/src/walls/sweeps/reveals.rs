@@ -299,9 +299,20 @@ pub(crate) fn cutter(m: &Model, id: Id, w: &Wall, s: &WallReveal, index: Option<
     } else {
         frames.push(path.square(0.0));
     }
-    // Along a curved face, square to it: clear of the ends, so a mitre's slant never crosses the next one.
+    // Along a curved face, square to it where the wall's own strips and its layers' turn, so that a groove as deep as a layer
+    // follows the same chords and takes the whole of it. Clear of a joined end, where a mitre's slant would cross the next one.
     let deep = reach(&regions).0 + LIP;
-    frames.extend(path.stations(from, to).into_iter().filter(|t| *t > from + deep && *t < to - deep).map(|t| path.square(t)));
+    let clear = |cut: bool, at_wall_end: bool| if cut || free(at_wall_end) { TOL } else { deep };
+    let (after, before) = (from + clear(from > TOL, exterior), to - clear(last > TOL, !exterior));
+    let axis = Axis::of(w);
+    let mut turns: Vec<f64> = if axis.radius().is_some() {
+        axis.stations(0.0, axis.length()).into_iter().map(|t| path.station(axis.at(t, 0.0))).collect()
+    } else {
+        Vec::new()
+    };
+    turns.retain(|t| *t > after && *t < before);
+    turns.sort_by(f64::total_cmp);
+    frames.extend(turns.into_iter().map(|t| path.square(t)));
     if last > TOL {
         frames.push(path.square(to));
     } else if let Some(after) = meeting(m, id, s, z, path.at(length), false, index) {
