@@ -137,6 +137,15 @@ fn the_check_finds_tags_over_each_other_empty_cut_and_pointing_at_nothing() {
     // One with nothing to say.
     run(&mut s, "tag_type", json!({"name": "Over", "parts": [{"parameter": "Type Mark"}]}));
     assert_eq!(seen(&mut s)["empty"], json!([a, b]));
-    // Nothing on a sheet, nothing to look over; then its plan.
+    // Nothing on a sheet, nothing to look over; then its plan, where such tags are blank.
     assert_eq!(run(&mut s, "tag_check", json!({})), json!({"count": 0, "views": []}));
+    let sheet = id(&run(&mut s, "sheet", json!({"number": "A101", "name": "Plan"})));
+    run(&mut s, "viewport", json!({"sheet": "A101", "view": level, "at": [200, 150]}));
+    assert_eq!(run(&mut s, "tag_check", json!({"sheet": "A101"}))["views"][0]["empty"], json!([a, b]));
+    let lettered = |d: &crate::render::Drawing| {
+        d.owners.iter().zip(&d.parts).filter(|(o, p)| [Some(a), Some(b)].contains(o) && **p == crate::render::Part::Text).count()
+    };
+    let view = crate::render::View { scale: 0.1, cx: 4000.0, cy: 0.0, width: 1200, height: 1200, angle: 0.0 };
+    assert_eq!(lettered(&crate::render::draw(&s.model, level, view)), 2, "a question mark each");
+    assert_eq!(lettered(&crate::sheet::draw(&s.model, sheet).unwrap()), 0);
 }
