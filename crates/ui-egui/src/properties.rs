@@ -3371,7 +3371,7 @@ impl BimApp {
         let Some(floor_type) = model.types.floor.get(&floor.type_name) else { return };
         let phase =
             self.graphics_now().phase.filter(|p| model.phases.contains(p)).or_else(|| model.phases.last().cloned()).unwrap_or_default();
-        let (layers, _) = floor.composition_at(&model.phases, &phase, floor_type);
+        let layers = floor.seeded_layers(&model.phases, &phase, floor_type);
         let top_offset = floor.snapshot_at(&model.phases, &phase).and_then(|c| c.top_offset);
         let open_key = UiId::unique(("floor-instance-composition-open", id));
         let phase_key = UiId::unique(("floor-instance-composition-phase", id));
@@ -3380,7 +3380,7 @@ impl BimApp {
         ctx.data_mut(|data| {
             data.insert_temp(open_key, true);
             data.insert_temp(phase_key, phase);
-            data.insert_temp(layers_key, layers.to_vec());
+            data.insert_temp(layers_key, layers);
             data.insert_temp(top_key, (top_offset.is_some(), top_offset.unwrap_or(floor.offset)));
         });
     }
@@ -3405,7 +3405,7 @@ impl BimApp {
             .unwrap_or_default();
         let mut layers = ctx
             .data(|data| data.get_temp::<Vec<Layer>>(layers_key))
-            .unwrap_or_else(|| floor.composition_at(&model.phases, &phase, floor_type).0.to_vec());
+            .unwrap_or_else(|| floor.seeded_layers(&model.phases, &phase, floor_type));
         let seed_top = |phase: &str| {
             let top = floor.snapshot_at(&model.phases, phase).and_then(|c| c.top_offset);
             (top.is_some(), top.unwrap_or(floor.offset))
@@ -3415,175 +3415,203 @@ impl BimApp {
         let mut cancel = false;
         let mut phase_changed = false;
 
-        egui::Window::new(t("Instance Floor Composition"))
-            .id(UiId::unique(("floor-instance-composition-window", id)))
-            .open(&mut open)
-            .resizable(true)
-            .default_width(520.0)
-            .show(ctx, |ui| {
-                ui.label(RichText::new(tf("Floor ID: {}", &[&id.to_string()])).strong());
-                ui.label(tf("Type: {} (shared type is not modified)", &[&floor.type_name]));
-                ui.separator();
-                ui.horizontal(|ui| {
-                    ui.label(t("Apply from phase"));
-                    let previous = phase.clone();
-                    egui::ComboBox::from_id_salt(("instance-composition-phase", id))
-                        .selected_text(if phase.is_empty() { t("No phase") } else { phase.as_str() })
-                        .show_ui(ui, |ui| {
-                            for candidate in &model.phases {
-                                ui.selectable_value(&mut phase, candidate.clone(), candidate);
-                            }
-                        });
-                    phase_changed = previous != phase;
-                });
-                if phase_changed {
-                    // Switching the target phase starts from the composition effective there, not from unsaved edits
-                    // belonging to the previous phase.
-                    layers = floor.composition_at(&model.phases, &phase, floor_type).0.to_vec();
-                    top = seed_top(&phase);
-                }
-                let is_custom = floor.compositions.iter().any(|c| c.phase == phase);
-                ui.label(
-                    RichText::new(if is_custom {
-                        t("Instance-specific composition")
-                    } else {
-                        t("Inherited from Floor Type until applied")
-                    })
-                    .small()
-                    .color(pal().muted),
-                );
-                ui.separator();
-                // The top's height over the level in this phase, as the project defines it: ceramic over an existing
-                // floor raises it, demolishing back to concrete lowers it. Unchecked, the floor's own offset stands.
-                ui.horizontal(|ui| {
-                    ui.checkbox(&mut top.0, t("Top offset from level (mm)"));
-                    ui.add_enabled(top.0, egui::DragValue::new(&mut top.1).speed(0.5).range(-5000.0..=5000.0));
-                    if !top.0 {
-                        ui.label(
-                            RichText::new(tf("inherits the floor's offset, {} mm", &[&floor.offset.to_string()]))
-                                .small()
-                                .color(pal().muted),
-                        );
+        // Modal, as Type Properties is: nothing outside it takes a click until it closes.
+        let modal = Modal::new(UiId::unique(("floor-instance-composition-window", id)), t("Instance Floor Composition")).width(560.0).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(RichText::new(tf("Floor ID: {}", &[&id.to_string()])).strong());
+                    ui.label(tf("Type: {} (shared type is not modified)", &[&floor.type_name]));
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        ui.label(t("Apply from phase"));
+                        let previous = phase.clone();
+                        egui::ComboBox::from_id_salt(("instance-composition-phase", id))
+                            .selected_text(if phase.is_empty() { t("No phase") } else { phase.as_str() })
+                            .show_ui(ui, |ui| {
+                                for candidate in &model.phases {
+                                    ui.selectable_value(&mut phase, candidate.clone(), candidate);
+                                }
+                            });
+                        phase_changed = previous != phase;
+                    });
+                    if phase_changed {
+                        // Switching the target phase starts from the composition effective there, not from unsaved edits
+                        // belonging to the previous phase.
+                        layers = floor.seeded_layers(&model.phases, &phase, floor_type);
+                        top = seed_top(&phase);
                     }
-                });
-                ui.separator();
-                if layers.is_empty() {
-                    ui.label(t("No layers. Add a layer to define this floor build-up."));
-                }
-                let mut remove = None;
-                let mut move_up = None;
-                let mut move_down = None;
-                // One line per layer, in columns as Edit Type lays a type's layers out: the same
-                // widths, the thickness field sized as there, and the actions as small buttons in
-                // one cell, so every control in a row stands on the same line.
-                let last = layers.len().saturating_sub(1);
-                ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
-                    egui::Grid::new(("instance-floor-layers", id)).num_columns(5).striped(true).spacing(vec2(8.0, 4.0)).show(ui, |ui| {
-                        let function = ui.label(RichText::new(t("Function")).color(pal().muted));
-                        let material = ui.label(RichText::new(t("Material")).color(pal().muted));
-                        let thickness = ui.label(RichText::new(t("Thickness (mm)")).color(pal().muted));
-                        ui.label(RichText::new(t("Demolish")).color(pal().muted));
-                        ui.label("");
-                        ui.end_row();
-                        for (index, layer) in layers.iter_mut().enumerate() {
-                            // No push_id round the row: the grid would count the whole row as
-                            // one cell and the headers would drift right of their columns.
-                            // Each control carries the row in its own id instead, as Edit
-                            // Type's layer editor does.
-                            {
-                                let c = egui::ComboBox::from_id_salt(("instance-floor-function", id, index))
-                                    .selected_text(match layer.function {
-                                        Function::Structure => t("Structure"),
-                                        Function::Substrate => t("Substrate"),
-                                        Function::Thermal => t("Thermal"),
-                                        Function::Membrane => t("Membrane"),
-                                        Function::Finish => t("Finish"),
-                                    })
-                                    .width(110.0)
-                                    .show_ui(ui, |ui| {
-                                        for function in Function::ALL {
-                                            let label = match function {
+                    let is_custom = floor.compositions.iter().any(|c| c.phase == phase);
+                    ui.label(
+                        RichText::new(if is_custom {
+                            t("Instance-specific composition")
+                        } else {
+                            t("Inherited from Floor Type until applied")
+                        })
+                        .small()
+                        .color(pal().muted),
+                    );
+                    ui.separator();
+                    // The top's height over the level in this phase, as the project defines it: ceramic over an existing
+                    // floor raises it, demolishing back to concrete lowers it. Unchecked, the floor's own offset stands.
+                    ui.horizontal(|ui| {
+                        ui.checkbox(&mut top.0, t("Top offset from level (mm)"));
+                        ui.add_enabled(top.0, egui::DragValue::new(&mut top.1).speed(0.5).range(-5000.0..=5000.0));
+                        if !top.0 {
+                            ui.label(
+                                RichText::new(tf("inherits the floor's offset, {} mm", &[&floor.offset.to_string()]))
+                                    .small()
+                                    .color(pal().muted),
+                            );
+                        }
+                    });
+                    ui.separator();
+                    if layers.is_empty() {
+                        ui.label(t("No layers. Add a layer to define this floor build-up."));
+                    }
+                    let mut remove = None;
+                    let mut move_up = None;
+                    let mut move_down = None;
+                    // One line per layer, in columns as Edit Type lays a type's layers out: the same
+                    // widths, the thickness field sized as there, and the actions as small buttons in
+                    // one cell, so every control in a row stands on the same line.
+                    let last = layers.len().saturating_sub(1);
+                    ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                        egui::Grid::new(("instance-floor-layers", id)).num_columns(5).striped(true).spacing(vec2(8.0, 4.0)).show(
+                            ui,
+                            |ui| {
+                                let function = ui.label(RichText::new(t("Function")).color(pal().muted));
+                                let material = ui.label(RichText::new(t("Material")).color(pal().muted));
+                                let thickness = ui.label(RichText::new(t("Thickness (mm)")).color(pal().muted));
+                                ui.label(RichText::new(t("Demolish")).color(pal().muted));
+                                ui.label("");
+                                ui.end_row();
+                                for (index, layer) in layers.iter_mut().enumerate() {
+                                    // No push_id round the row: the grid would count the whole row as
+                                    // one cell and the headers would drift right of their columns.
+                                    // Each control carries the row in its own id instead, as Edit
+                                    // Type's layer editor does.
+                                    {
+                                        let c = egui::ComboBox::from_id_salt(("instance-floor-function", id, index))
+                                            .selected_text(match layer.function {
                                                 Function::Structure => t("Structure"),
                                                 Function::Substrate => t("Substrate"),
                                                 Function::Thermal => t("Thermal"),
                                                 Function::Membrane => t("Membrane"),
                                                 Function::Finish => t("Finish"),
-                                            };
-                                            ui.selectable_value(&mut layer.function, function, label);
-                                        }
-                                    });
-                                c.response.labelled_by(function.id);
-                                let c = egui::ComboBox::from_id_salt(("instance-floor-material", id, index))
-                                    .selected_text(&layer.material)
-                                    .width(150.0)
-                                    .show_ui(ui, |ui| {
-                                        for material in model.materials.keys() {
-                                            ui.selectable_value(&mut layer.material, material.clone(), material);
-                                        }
-                                    });
-                                c.response.labelled_by(material.id);
-                                ui.add_sized([70.0, 20.0], egui::DragValue::new(&mut layer.thickness).speed(0.5).range(0.0..=5000.0))
-                                    .labelled_by(thickness.id);
-                                // Marked demolished in this phase: the layer stays in the
-                                // build-up here, drawn red as demolished work, and the next
-                                // phase's composition no longer carries it.
-                                let demolish = if layer.demolished {
-                                    RichText::new(t("Demolish")).color(ui.visuals().error_fg_color).strong()
-                                } else {
-                                    RichText::new(t("Demolish")).color(pal().muted)
-                                };
-                                ui.push_id(("instance-floor-demolish", id, index), |ui| ui.checkbox(&mut layer.demolished, demolish))
-                                    .inner
-                                    .on_hover_text(t("Demolished in this phase: shown in red here, gone from the next phase"));
-                                ui.horizontal(|ui| {
-                                    if ui.add_enabled(index > 0, egui::Button::new("↑").small()).on_hover_text(t("Move layer up")).clicked()
-                                    {
-                                        move_up = Some(index);
+                                            })
+                                            .width(110.0)
+                                            .show_ui(ui, |ui| {
+                                                for function in Function::ALL {
+                                                    let label = match function {
+                                                        Function::Structure => t("Structure"),
+                                                        Function::Substrate => t("Substrate"),
+                                                        Function::Thermal => t("Thermal"),
+                                                        Function::Membrane => t("Membrane"),
+                                                        Function::Finish => t("Finish"),
+                                                    };
+                                                    ui.selectable_value(&mut layer.function, function, label);
+                                                }
+                                            });
+                                        c.response.labelled_by(function.id);
+                                        let c = egui::ComboBox::from_id_salt(("instance-floor-material", id, index))
+                                            .selected_text(if layer.material.is_empty() { t("(none)") } else { layer.material.as_str() })
+                                            .width(150.0)
+                                            .show_ui(ui, |ui| {
+                                                ui.selectable_value(&mut layer.material, String::new(), t("(none)"));
+                                                for material in model.materials.keys() {
+                                                    ui.selectable_value(&mut layer.material, material.clone(), material);
+                                                }
+                                            });
+                                        c.response.labelled_by(material.id);
+                                        ui.add_sized(
+                                            [70.0, 20.0],
+                                            egui::DragValue::new(&mut layer.thickness).speed(0.5).range(0.0..=5000.0),
+                                        )
+                                        .labelled_by(thickness.id);
+                                        // Marked demolished in this phase: the layer stays in the
+                                        // build-up here, drawn red as demolished work, and the next
+                                        // phase's composition no longer carries it.
+                                        let demolish = if layer.demolished {
+                                            RichText::new(t("Demolish")).color(ui.visuals().error_fg_color).strong()
+                                        } else {
+                                            RichText::new(t("Demolish")).color(pal().muted)
+                                        };
+                                        ui.push_id(("instance-floor-demolish", id, index), |ui| {
+                                            ui.checkbox(&mut layer.demolished, demolish)
+                                        })
+                                        .inner
+                                        .on_hover_text(t("Demolished in this phase: shown in red here, gone from the next phase"));
+                                        ui.horizontal(|ui| {
+                                            if ui
+                                                .add_enabled(index > 0, egui::Button::new("↑").small())
+                                                .on_hover_text(t("Move layer up"))
+                                                .clicked()
+                                            {
+                                                move_up = Some(index);
+                                            }
+                                            if ui
+                                                .add_enabled(index < last, egui::Button::new("↓").small())
+                                                .on_hover_text(t("Move layer down"))
+                                                .clicked()
+                                            {
+                                                move_down = Some(index);
+                                            }
+                                            if ui.add_enabled(last > 0, egui::Button::new(t("Remove")).small()).clicked() {
+                                                remove = Some(index);
+                                            }
+                                        });
                                     }
-                                    if ui
-                                        .add_enabled(index < last, egui::Button::new("↓").small())
-                                        .on_hover_text(t("Move layer down"))
-                                        .clicked()
-                                    {
-                                        move_down = Some(index);
-                                    }
-                                    if ui.add_enabled(last > 0, egui::Button::new(t("Remove")).small()).clicked() {
-                                        remove = Some(index);
-                                    }
-                                });
-                            }
-                            ui.end_row();
+                                    ui.end_row();
+                                }
+                            },
+                        );
+                    });
+                    if let Some(index) = remove.filter(|i| *i < layers.len()) {
+                        layers.remove(index);
+                    }
+                    if let Some(index) = move_up.filter(|i| *i > 0 && *i < layers.len()) {
+                        layers.swap(index, index - 1);
+                    }
+                    if let Some(index) = move_down.filter(|i| *i + 1 < layers.len()) {
+                        layers.swap(index, index + 1);
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.button(t("Add Layer")).clicked() {
+                            let material = model.materials.keys().next().cloned().unwrap_or_else(|| "New Material".into());
+                            layers.push(Layer { function: Function::Finish, material, thickness: 10.0, ..Default::default() });
+                        }
+                        if ui.button(t("Restore Floor Type composition")).clicked() {
+                            // The type's build-up as the editor seeds it, implicit structure and all.
+                            layers = if floor_type.layers.is_empty() {
+                                vec![Layer {
+                                    function: Function::Structure,
+                                    material: String::new(),
+                                    thickness: floor_type.thickness,
+                                    ..Default::default()
+                                }]
+                            } else {
+                                floor_type.layers.clone()
+                            };
+                            top = (false, floor.offset);
+                        }
+                    });
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        if ui.button(t("Cancel")).clicked() {
+                            cancel = true;
+                        }
+                        if ui.button(t("Apply to this phase")).clicked() {
+                            apply = true;
                         }
                     });
                 });
-                if let Some(index) = remove.filter(|i| *i < layers.len()) {
-                    layers.remove(index);
-                }
-                if let Some(index) = move_up.filter(|i| *i > 0 && *i < layers.len()) {
-                    layers.swap(index, index - 1);
-                }
-                if let Some(index) = move_down.filter(|i| *i + 1 < layers.len()) {
-                    layers.swap(index, index + 1);
-                }
-                ui.horizontal(|ui| {
-                    if ui.button(t("Add Layer")).clicked() {
-                        let material = model.materials.keys().next().cloned().unwrap_or_else(|| "New Material".into());
-                        layers.push(Layer { function: Function::Finish, material, thickness: 10.0, ..Default::default() });
-                    }
-                    if ui.button(t("Restore Floor Type composition")).clicked() {
-                        layers = floor_type.layers.clone();
-                    }
-                });
-                ui.separator();
-                ui.horizontal(|ui| {
-                    if ui.button(t("Cancel")).clicked() {
-                        cancel = true;
-                    }
-                    if ui.button(t("Apply to this phase")).clicked() {
-                        apply = true;
-                    }
-                });
-            });
+            },
+        );
+        if modal.should_close() {
+            cancel = true;
+        }
+        open = open && !cancel;
 
         if phase_changed {
             ctx.data_mut(|data| data.insert_temp(phase_key, phase.clone()));

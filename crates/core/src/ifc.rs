@@ -4088,7 +4088,6 @@ mod tests {
         let mut s = Session::new();
         let walls = house(&mut s);
         let door = run(&mut s, "door", json!({"at": [2000, 0]}))["id"].as_u64().unwrap();
-        run(&mut s, "phase", json!({"name": "Demolition", "before": "New Construction"}));
         run(&mut s, "option", json!({"set": "Facade", "options": ["Brick", "Glass"]}));
         for (id, held) in [
             (walls[1], json!({"Phase Created": "New Construction"})),
@@ -4136,7 +4135,6 @@ mod tests {
         let walls = house(&mut s);
         run(&mut s, "door", json!({"at": [2000, 0]}));
         let window = run(&mut s, "window", json!({"at": [0, 3000]}))["id"].as_u64().unwrap();
-        run(&mut s, "phase", json!({"name": "Demolition", "before": "New Construction"}));
         for (id, held) in [
             (walls[0], json!({"Phase Demolished": "Demolition"})),
             (walls[1], json!({"Phase Created": "New Construction"})),
@@ -4764,13 +4762,18 @@ mod tests {
         let walls = house(&mut s);
         assert_eq!(on_project(&s), Vec::<String>::new());
         run(&mut s, "modify", json!({"id": walls[1], "params": {"Phase Created": "New Construction"}}));
-        assert_eq!(on_project(&s), ["IFCPROPERTYLISTVALUE('Phases',$,(IFCTEXT('Existing'),IFCTEXT('New Construction')),$)"]);
+        assert_eq!(
+            on_project(&s),
+            ["IFCPROPERTYLISTVALUE('Phases',$,(IFCTEXT('Existing'),IFCTEXT('Demolition'),IFCTEXT('New Construction')),$)"]
+        );
         // A phase of its own, with nothing in it yet.
         let mut t = Session::new();
-        run(&mut t, "phase", json!({"name": "Demolition", "before": "New Construction"}));
+        run(&mut t, "phase", json!({"name": "Landscape"}));
         assert_eq!(
             on_project(&t),
-            ["IFCPROPERTYLISTVALUE('Phases',$,(IFCTEXT('Existing'),IFCTEXT('Demolition'),IFCTEXT('New Construction')),$)"]
+            [
+                "IFCPROPERTYLISTVALUE('Phases',$,(IFCTEXT('Existing'),IFCTEXT('Demolition'),IFCTEXT('New Construction'),IFCTEXT('Landscape')),$)"
+            ]
         );
     }
 
@@ -4789,7 +4792,7 @@ mod tests {
         assert_eq!(names, ["Phases", "Phase Filters"]);
         assert_eq!(
             project[0],
-            r"IFCPROPERTYLISTVALUE('Phases',$,(IFCTEXT('Existente'),IFCTEXT('Nova constru\X2\00E7\X0\\X2\00E3\X0\o')),$)"
+            r"IFCPROPERTYLISTVALUE('Phases',$,(IFCTEXT('Existente'),IFCTEXT('Demoli\X2\00E7\X0\\X2\00E3\X0\o'),IFCTEXT('Nova constru\X2\00E7\X0\\X2\00E3\X0\o')),$)"
         );
     }
 

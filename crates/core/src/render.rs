@@ -2886,7 +2886,10 @@ impl SectionWork {
             return Some(*extent);
         }
         // Each box's lowest and highest corners in plan: the least and most of its points either way.
-        let extent = if self.deferred.is_empty() {
+        // A view's work holds only what its phase shows; the extent is the model's, whole.
+        let extent = if self.phase_view.is_some() {
+            m.model_extent()
+        } else if self.deferred.is_empty() {
             m.model_extent_of(self.boxes.iter().flatten().flat_map(|[lo, hi]| [P2(lo[0], lo[1]), P2(hi[0], hi[1])]))
         } else {
             let look = Look::default();
@@ -2973,7 +2976,7 @@ fn span(m: &Model, w: &SectionWork, v: &Section, look: &Look, cancelled: &(dyn F
 pub fn level_ends(m: &Model, level: impl Key, view: impl Key) -> Option<(f64, f64)> {
     let v = m.section_geometry(view)?;
     let look = Look::of(m, view);
-    let w = SectionWork::new_for_view(m, view);
+    let w = SectionWork::new(m);
     let (first, last) = span(m, &w, &v, &look, &|| false)?;
     let level = m.elements.id(level)?;
     let (_, a, b) = level_spans(m, &w, &v, &look, &|| false)?.into_iter().find(|(id, ..)| *id == level)?;
@@ -3058,8 +3061,10 @@ pub fn section_fit_cancellable(
     if cancelled() {
         return None;
     }
-    if !work.is_for_view(m, id) {
-        let fresh = SectionWork::new_for_view_cancellable(m, id, cancelled)?;
+    // Framing is the generic work's, with the look filtering by phase: a view's work would
+    // throw away the deferred extrema the caller keeps and resolves lazily here.
+    if !work.is_of(m) {
+        let fresh = SectionWork::new_cancellable(m, cancelled)?;
         return section_fit_cancellable(m, &fresh, id, width, height, cancelled);
     }
     if m.section_geometry(id).is_none() {
@@ -3075,10 +3080,10 @@ pub fn section_fit_cancellable(
 /// level name.
 pub(crate) fn section_extent(m: &Model, w: &SectionWork, id: impl Key, scale: f64, k: f32) -> Option<[P2; 2]> {
     let fresh;
-    let w = if w.is_for_view(m, id) {
+    let w = if w.is_of(m) {
         w
     } else {
-        fresh = SectionWork::new_for_view(m, id);
+        fresh = SectionWork::new(m);
         &fresh
     };
     let [lo, hi] = section_bare(m, w, id, &|| false)?;
@@ -3202,8 +3207,8 @@ pub fn section_needs_fine_cancellable(
     view: View,
     cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Option<bool> {
-    if !work.is_for_view(m, id) {
-        let fresh = SectionWork::new_for_view_cancellable(m, id, cancelled)?;
+    if !work.is_of(m) {
+        let fresh = SectionWork::new_cancellable(m, cancelled)?;
         return section_needs_fine_cancellable(m, &fresh, id, view, cancelled);
     }
     let Some(fine) = section_fine_of(m, id, view) else { return Some(false) };
@@ -3676,12 +3681,18 @@ pub struct SectionOverlay {
 
 impl SectionOverlay {
     pub fn new(m: &Model, work: &SectionWork, id: Id, view: View) -> Self {
-        if !work.is_for_view(m, id) {
-            return Self::new(m, &SectionWork::new_for_view(m, id), id, view);
-        }
+        // The cut base is the view's phase geometry; the datum ends are framing, read from
+        // the generic work the caller keeps, whose deferred extrema resolve there.
+        let fresh;
+        let base_work = if work.is_for_view(m, id) {
+            work
+        } else {
+            fresh = SectionWork::new_for_view(m, id);
+            &fresh
+        };
         Self {
             id,
-            base: section_base(m, work, id, view, annotation(m, id, view), scale_of(m, id)),
+            base: section_base(m, base_work, id, view, annotation(m, id, view), scale_of(m, id)),
             levels: section_level_ends(m, work, id, &|| false).unwrap_or_default(),
         }
     }
@@ -3692,11 +3703,14 @@ impl SectionOverlay {
     }
 
     pub fn new_cancellable(m: &Model, work: &SectionWork, id: Id, view: View, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Self> {
-        if !work.is_for_view(m, id) {
-            let fresh = SectionWork::new_for_view_cancellable(m, id, cancelled)?;
-            return Self::new_cancellable(m, &fresh, id, view, cancelled);
-        }
-        let base = section_base_cancellable(m, work, id, view, annotation(m, id, view), scale_of(m, id), cancelled)?;
+        let fresh;
+        let base_work = if work.is_for_view(m, id) {
+            work
+        } else {
+            fresh = SectionWork::new_for_view_cancellable(m, id, cancelled)?;
+            &fresh
+        };
+        let base = section_base_cancellable(m, base_work, id, view, annotation(m, id, view), scale_of(m, id), cancelled)?;
         if cancelled() {
             return None;
         }
@@ -6064,7 +6078,7 @@ pub(crate) fn plan_raw(
                 }
             }
         }
-        holes(&mut d, m, &m.floor_slabs_at(f, look.phase()), Some(&shafts_not_cutting), Some(&omitted), &f.shaft_exclusions);
+        holes(&mut d, m, &look, &m.floor_slabs_at(f, look.phase()), Some(&shafts_not_cutting), Some(&omitted), &f.shaft_exclusions);
         d.drawing(Some(id));
         if joist_lines
             && m.floor_framing_at(f, look.phase()).is_some()
@@ -6633,7 +6647,7 @@ pub(crate) fn plan_raw(
             Element::Ceiling(c) if up => {
                 let z = m.elevation(c.level) + c.offset;
                 if range.cut < z && z <= range.top {
-                    ceiling(&mut d, m, id, c, look.no_fill(id, false), Some(&omitted), Some(&shafts_not_cutting));
+                    ceiling(&mut d, m, &look, id, c, look.no_fill(id, false), Some(&omitted), Some(&shafts_not_cutting));
                 }
             }
             _ if up => {}
@@ -7440,6 +7454,7 @@ fn less_holes(pieces: Vec<Vec<P2>>, holes: &[Vec<P2>]) -> Vec<Vec<P2>> {
 fn holes(
     d: &mut Drawing,
     m: &Model,
+    look: &Look,
     slabs: &[(Vec<[f64; 3]>, f64)],
     shafts_not_cutting: Option<&std::collections::BTreeSet<Id>>,
     omitted: Option<&std::collections::BTreeSet<Id>>,
@@ -7450,22 +7465,22 @@ fn holes(
         .flat_map(|(face, rise)| m.less_shafts_excluding(face, *rise, shafts_not_cutting, excluded).1)
         .filter(|id| !omitted.is_some_and(|ids| ids.contains(id)))
         .collect();
-    // The phase override is applied by Look::dress to `owner`, so the shaft owns its cut
-    // boundary while it is emitted. The redraw `drawer` stays the surrounding floor or
-    // ceiling, though: a plan drawn again splices primitives in (pass, drawer) order, and
-    // a shaft's lower id in the middle of its host's pass would leave the whole draw
-    // unsorted, so no plan with a shaft through a ceiling could ever be drawn again.
-    let owner = d.owner;
+    // The hole's edge is the surrounding floor's or ceiling's: it owns and draws it, so a
+    // plan drawn again splices it in (pass, drawer) order with its host's pass, hiding the
+    // shaft category leaves no shaft-owned primitive, and picking the edge picks the host.
+    // The shaft's own override (a demolished shaft's, its category's) is applied here, as a
+    // demolished floor layer's is, since Look::dress paints by owner.
     for id in cut {
         if let Some(Element::Shaft(sh)) = m.elements.get(id) {
-            d.own(Some(id));
-            d.line(&sh.boundary, BY_CATEGORY, FAINT, true);
-            for hole in &sh.openings {
-                d.line(hole, BY_CATEGORY, FAINT, true);
+            let (weight, dash) = look.projection_line(id);
+            let pen = weight.unwrap_or_else(|| style_of(m, Some(id), None).projection);
+            let color = look.edge(id, FAINT);
+            for ring in std::iter::once(&sh.boundary).chain(&sh.openings) {
+                let pts = ring.iter().map(|q| d.view.px(*q)).collect();
+                d.stroke(pts, pen, color, dash.and_then(|x| x.pattern(d.paper())), true);
             }
         }
     }
-    d.own(owner);
 }
 
 /// A slope arrow from `tail` up to `head`, and its slope beside its middle.
@@ -8056,6 +8071,7 @@ fn hatching(d: &mut Drawing, ring: &[P2], pattern: Pattern, u: P2, color: Rgb, g
 fn ceiling(
     d: &mut Drawing,
     m: &Model,
+    look: &Look,
     id: Id,
     c: &Ceiling,
     no_fill: bool,
@@ -8080,7 +8096,7 @@ fn ceiling(
     for ring in std::iter::once(&c.boundary).chain(&c.openings).chain(&cut_by) {
         d.line(ring, BY_CATEGORY, INK, true);
     }
-    holes(d, m, &slabs, shafts_not_cutting, omitted, &[]);
+    holes(d, m, look, &slabs, shafts_not_cutting, omitted, &[]);
     d.drawing(Some(id));
     if no_fill || pattern_style(d, false).is_some_and(|s| s.foreground.is_some()) {
         return;

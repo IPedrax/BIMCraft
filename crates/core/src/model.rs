@@ -1281,6 +1281,19 @@ impl Floor {
         }
     }
 
+    /// The build-up an editor starts from in `phase`: the snapshot effective there, else the
+    /// type's layers, else — a type that holds only its thickness, as Generic - 200mm does —
+    /// one structure layer as thick as the type, of no material, as Edit Type shows it.
+    /// Editing from empty would replace that implicit structure and the floor with it.
+    pub fn seeded_layers(&self, phases: &[String], phase: &str, floor_type: &FloorType) -> Vec<Layer> {
+        let layers = self.composition_at(phases, phase, floor_type).0;
+        if layers.is_empty() && self.snapshot_at(phases, phase).is_none() {
+            vec![Layer { function: Function::Structure, material: String::new(), thickness: floor_type.thickness, ..Default::default() }]
+        } else {
+            layers.to_vec()
+        }
+    }
+
     /// Adds or replaces the complete snapshot for one phase, preserving every other phase.
     /// Callers should pass a cloned/edited composition, never mutate an earlier snapshot in place.
     pub fn set_composition(&mut self, phases: &[String], composition: FloorComposition) -> Result<(), String> {

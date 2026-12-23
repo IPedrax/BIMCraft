@@ -334,8 +334,24 @@ impl SectionWork {
     /// picture looking along it may show where they are on its screen, and maybe more. None where the work doesn't keep where
     /// its elements are.
     pub(crate) fn along(&self, regions: &[[P3; 2]], back: P3, grow: f64) -> Option<BTreeSet<Id>> {
-        let near = self.near.as_ref()?;
-        let Some(e) = near.extent else { return Some(BTreeSet::new()) };
+        // A view's fresh work keeps no grid of where its elements are; its boxes' union is
+        // the extent the prisms grow to, and touching scans the placed elements without one.
+        // Candidates more than needed are safe: the scene is made again where they may show.
+        let e = match &self.near {
+            Some(near) => near.extent?,
+            None => {
+                let mut e: Option<[P3; 2]> = None;
+                for [lo, hi] in self.boxes.iter().flatten() {
+                    e = Some(match e {
+                        None => [*lo, *hi],
+                        Some([a, b]) => {
+                            [[a[0].min(lo[0]), a[1].min(lo[1]), a[2].min(lo[2])], [b[0].max(hi[0]), b[1].max(hi[1]), b[2].max(hi[2])]]
+                        }
+                    });
+                }
+                e?
+            }
+        };
         let prisms: Vec<[P3; 2]> = regions
             .iter()
             .map(|[lo, hi]| {

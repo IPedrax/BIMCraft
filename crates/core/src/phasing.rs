@@ -1,4 +1,4 @@
-//! Phases and design options. A project has phases in order (Existing, New Construction): each
+//! Phases and design options. A project has phases in order (Existing, Demolition, New Construction): each
 //! element is made in one (its `Phase Created`, the first unless it says) and may be taken down in
 //! a later one (`Phase Demolished`); a view has a phase, and a phase filter that says how each of
 //! the four things an element can be in that phase (new, existing, demolished, temporary: made and
@@ -112,13 +112,17 @@ pub struct OptionSet {
     pub primary: String,
 }
 
-/// A project's phases to start from, in `language`.
+/// A new project's phases to start from, in `language`: what stands, what comes down, and
+/// what is built, so a renovation needs no phase added before demolition can be marked.
 pub fn phases(language: Language) -> Vec<String> {
-    [msg!("Existing"), msg!("New Construction")].map(|w| language.word(w).to_string()).to_vec()
+    [msg!("Existing"), msg!("Demolition"), msg!("New Construction")].map(|w| language.word(w).to_string()).to_vec()
 }
 
+/// The phases a file that leaves them out has: the two a project started with before
+/// Demolition joined them. Only the file format's default, never a new project's seed, so
+/// an existing project opens with the phases it was saved with, none inserted.
 pub fn default_phases() -> Vec<String> {
-    phases(Language::English)
+    [msg!("Existing"), msg!("New Construction")].map(|w| Language::English.word(w).to_string()).to_vec()
 }
 
 /// The comparative: what stands, what comes down and what is built in one view, each status drawn as the phases' overrides
@@ -238,7 +242,17 @@ pub fn renovation_phases(m: &Model, new: Option<&str>) -> Result<(usize, usize),
             m.phases.first().map(String::as_str).unwrap_or_default()
         ));
     }
-    Ok((at - 1, at))
+    // A Demolition phase standing just before the work is where things come down, and what
+    // stands is the phase before that; without one, what stands is the phase before the work
+    // and things come down in the work itself, as projects of two phases have always read.
+    let existing = if at >= 2 && m.phases[at - 1] == m.language.word(msg!("Demolition")) { at - 2 } else { at - 1 };
+    Ok((existing, at))
+}
+
+/// Where what is demolished comes down, for work in phase `at` with what stands in
+/// `existing`: the Demolition phase between them when there is one, else the work itself.
+fn demolished_at(m: &Model, existing: usize, at: usize) -> usize {
+    if existing + 2 == at && m.phases[at - 1] == m.language.word(msg!("Demolition")) { at - 1 } else { at }
 }
 
 /// The phase what is drawn in `status` is made in and the one it is taken down in, a session's `phase` and `demolish`, with
@@ -250,7 +264,7 @@ pub fn drawn_in(m: &Model, status: Status, new: Option<&str>) -> Result<(Option<
     let name = |i: usize| m.phases.get(i).cloned();
     Ok(match status {
         Status::New => (name(at), None),
-        Status::Demolished => (name(existing), name(at)),
+        Status::Demolished => (name(existing), name(demolished_at(m, existing, at))),
         Status::Existing | Status::Temporary => (name(existing), None),
     })
 }
@@ -260,18 +274,26 @@ pub fn drawn_in(m: &Model, status: Status, new: Option<&str>) -> Result<(Option<
 /// is before, else the one before), and are taken down in it or not. A door or window is given a phase of its own, so it
 /// no longer follows its wall. Refused for an element that holds no phase, or the temporary status.
 pub fn give_status(m: &mut Model, id: Id, status: Status, at: usize) -> Result<(), String> {
+    give_status_down(m, id, status, at, None)
+}
+
+/// [`give_status`], with what is demolished coming down in phase `down` itself, as closing a
+/// shaft in a chosen phase asks, rather than in a Demolition phase before the work.
+pub fn give_status_down(m: &mut Model, id: Id, status: Status, at: usize, down: Option<usize>) -> Result<(), String> {
     let Some(e) = m.elements.get(id) else { return Err(format!("no element {id}")) };
     if e.params().is_none() {
         return Err(format!("{id} ({}) holds no phase: it belongs to a view or to the whole project", e.category()));
     }
     let follows = matches!(e, Element::Door(_) | Element::Window(_));
     let made = value(m, e, CREATED).and_then(|n| index(m, n)).unwrap_or(0);
+    let existing = if at >= 2 && m.phases[at - 1] == m.language.word(msg!("Demolition")) { at - 2 } else { at - 1 };
     let created = match status {
         Status::New => at,
-        Status::Existing | Status::Demolished => made.min(at - 1),
+        Status::Existing | Status::Demolished => made.min(existing),
         Status::Temporary => return Err("temporary isn't a status to give: say new, existing or demolished".into()),
     };
-    let (Some(created), Some(demolished)) = (m.phases.get(created).cloned(), m.phases.get(at).cloned()) else {
+    let down = down.unwrap_or_else(|| demolished_at(m, existing, at));
+    let (Some(created), Some(demolished)) = (m.phases.get(created).cloned(), m.phases.get(down).cloned()) else {
         return Err(format!("no phase at {at} (there are: {})", m.phases.join(", ")));
     };
     let first = m.phases.first() == Some(&created);
@@ -683,7 +705,8 @@ mod tests {
         assert_eq!(result["shaft"].as_u64(), Some(shaft));
         assert_eq!(params(&s, shaft), json!({"Phase Demolished": "New Construction"}));
         assert_eq!(s.model.rare("floor").len(), 1, "closing a shaft must not create a duplicate floor patch");
-        let face = [[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0], [1000.0, 1000.0, 0.0], [0.0, 1000.0, 0.0]];
+        // The host slab's underside and rise, as floor_slabs_at gives them: the floor is -200..0.
+        let face = [[0.0, 0.0, -200.0], [1000.0, 0.0, -200.0], [1000.0, 1000.0, -200.0], [0.0, 1000.0, -200.0]];
         let area = |pieces: &[Vec<P2>]| pieces.iter().map(|r| crate::geom::area(r).abs()).sum::<f64>();
         let demolition = crate::graphics::Graphics { phase: Some("New Construction".into()), ..Default::default() };
         let during_demolition = crate::graphics::shafts_not_cutting(&s.model, &demolition);
@@ -699,16 +722,16 @@ mod tests {
     }
 
     #[test]
-    fn a_project_starts_with_two_phases_and_the_phase_filters_that_show_them_in_its_language() {
+    fn a_project_starts_with_three_phases_and_the_phase_filters_that_show_them_in_its_language() {
         let s = Session::new();
-        assert_eq!(s.model.phases, ["Existing", "New Construction"]);
+        assert_eq!(s.model.phases, ["Existing", "Demolition", "New Construction"]);
         let names: Vec<&str> = s.model.phase_filters.keys().map(String::as_str).collect();
         assert_eq!(names, ["Show All", "Show Complete", "Show New", "Show Previous + Demolished", "Show Previous + New"]);
         let mut p = Session::new();
         run(&mut p, "new", json!({"language": "pt"}));
-        assert_eq!(p.model.phases, ["Existente", "Nova construção"]);
+        assert_eq!(p.model.phases, ["Existente", "Demolição", "Nova construção"]);
         assert!(p.model.phase_filters.contains_key("Mostrar tudo"));
-        assert_eq!(run(&mut p, "phase", json!({}))["phases"], json!(["Existente", "Nova construção"]));
+        assert_eq!(run(&mut p, "phase", json!({}))["phases"], json!(["Existente", "Demolição", "Nova construção"]));
     }
 
     #[test]
@@ -765,7 +788,6 @@ mod tests {
     fn a_wall_taken_down_before_a_phase_is_not_in_it_whatever_the_filter_says() {
         let mut s = Session::new();
         let walls = house(&mut s);
-        run(&mut s, "phase", json!({"name": "Demolition", "before": "New Construction"}));
         run(&mut s, "modify", json!({"id": walls[0], "params": {"Phase Demolished": "Demolition"}}));
         // The default view's phase is the last: New Construction, after the demolition.
         assert_eq!(shown(&s, &walls), [false, true, true, true]);
@@ -829,7 +851,6 @@ mod tests {
     fn phases_are_added_in_order_renamed_with_what_holds_them_and_deleted_into_another() {
         let mut s = Session::new();
         let walls = phased_house(&mut s);
-        run(&mut s, "phase", json!({"name": "Demolition", "before": "New Construction"}));
         run(&mut s, "phase", json!({"name": "Furniture"}));
         run(&mut s, "phase", json!({"name": "Landscape", "after": "Furniture"}));
         assert_eq!(s.model.phases, ["Existing", "Demolition", "New Construction", "Furniture", "Landscape"]);
@@ -927,7 +948,6 @@ mod tests {
         // Saved with the project and read back.
         let path = std::env::temp_dir().join(format!("bimcraft-phase-{}.bimcraft", std::process::id()));
         run(&mut s, "graphics", json!({"view": 100000, "phase": "Existing", "phase_filter": "Show New"}));
-        run(&mut s, "phase", json!({"name": "Demolition", "before": "New Construction"}));
         run(&mut s, "save", json!({"path": path.to_str().unwrap()}));
         let mut t = Session::new();
         run(&mut t, "open", json!({"path": path.to_str().unwrap()}));
@@ -1126,7 +1146,7 @@ mod tests {
         house(&mut s);
         run(&mut s, "option", json!({"set": "Facade", "options": ["Brick", "Glass"]}));
         let r = run(&mut s, "inspect", json!({}));
-        assert_eq!(r["phases"], json!(["Existing", "New Construction"]));
+        assert_eq!(r["phases"], json!(["Existing", "Demolition", "New Construction"]));
         assert!(r["phase_filters"]["Show All"].is_object() && r["option_sets"]["Facade"]["primary"] == "Brick");
         assert!(r["phase_overrides"]["demolished"]["cut"]["dash"] == "dashed");
     }
@@ -1173,7 +1193,6 @@ mod tests {
         let walls = house(&mut s);
         run(&mut s, "option", json!({"set": "Facade", "options": ["Brick", "Glass"]}));
         run(&mut s, "modify", json!({"id": walls[0], "params": {"Design Option": "Facade: Glass"}}));
-        run(&mut s, "phase", json!({"name": "Demolition", "before": "New Construction"}));
         run(&mut s, "modify", json!({"id": walls[1], "params": {"Phase Demolished": "Demolition"}}));
         assert!(s.model.default_3d().is_none());
         let look = Look::of_3d(&s.model);
@@ -1200,7 +1219,6 @@ mod tests {
     fn combining_phases_never_leaves_a_wall_taken_down_before_it_was_made() {
         let mut s = Session::new();
         let walls = house(&mut s);
-        run(&mut s, "phase", json!({"name": "Demolition", "before": "New Construction"}));
         run(&mut s, "phase", json!({"name": "Furniture"}));
         // Made in the second phase, taken down in the third...
         run(&mut s, "modify", json!({"id": walls[0], "params": {"Phase Created": "Demolition", "Phase Demolished": "New Construction"}}));
@@ -1227,7 +1245,7 @@ mod tests {
         let walls = house(&mut s);
         let door = run(&mut s, "door", json!({"at": [2000, 0]}))["id"].as_u64().unwrap();
         run(&mut s, "phase", json!({"name": "Survey", "before": "Existing"}));
-        assert_eq!(s.model.phases, ["Survey", "Existing", "New Construction"]);
+        assert_eq!(s.model.phases, ["Survey", "Existing", "Demolition", "New Construction"]);
         assert_eq!(params(&s, walls[0]), json!({"Phase Created": "Existing"}), "what holds no value was in the first");
         run(&mut s, "graphics", json!({"view": 100000, "phase": "Existing", "phase_filter": "Show New"}));
         assert_eq!(shown(&s, &walls), [true, true, true, true], "made in Existing, they are new in it");
@@ -1240,7 +1258,6 @@ mod tests {
     fn deleting_the_first_phase_takes_what_was_made_in_it_into_the_one_named() {
         let mut s = Session::new();
         let walls = house(&mut s);
-        run(&mut s, "phase", json!({"name": "Demolition", "before": "New Construction"}));
         run(&mut s, "modify", json!({"id": walls[1], "params": {"Phase Created": "Demolition"}}));
         // What was made in the first phase is in it, though it holds no value: it has to go somewhere.
         let e = s.execute("phase", &json!({"name": "Existing", "delete": true})).unwrap_err();
@@ -1276,7 +1293,6 @@ mod tests {
         let mut s = Session::new();
         let walls = house(&mut s);
         // Existing, Demolition, New Construction: not the order the names sort in.
-        run(&mut s, "phase", json!({"name": "Demolition", "before": "New Construction"}));
         let held = [
             (walls[0], json!({"Phase Demolished": "New Construction"})),
             (walls[1], json!({"Phase Created": "Demolition"})),
@@ -1335,14 +1351,14 @@ mod tests {
     fn what_a_session_makes_leaves_out_a_phase_or_an_option_the_project_no_longer_has() {
         let mut s = Session::new();
         house(&mut s);
-        run(&mut s, "phase", json!({"name": "Demolition", "before": "New Construction"}));
+        run(&mut s, "phase", json!({"name": "Interim", "before": "New Construction"}));
         run(&mut s, "option", json!({"set": "Facade", "options": ["Brick", "Glass"]}));
-        run(&mut s, "phase", json!({"now": "Demolition"}));
+        run(&mut s, "phase", json!({"now": "Interim"}));
         run(&mut s, "option", json!({"now": "Facade: Glass"}));
         // Undone, the set and the phase are gone, and the session still names them.
         run(&mut s, "undo", json!({}));
         run(&mut s, "undo", json!({}));
-        assert!(s.model.option_sets.is_empty() && s.model.phases.len() == 2);
+        assert!(s.model.option_sets.is_empty() && s.model.phases.len() == 3);
         let made = run(&mut s, "wall", json!({"points": [[0, 7000], [3000, 7000]]}))["ids"][0].as_u64().unwrap();
         assert_eq!(params(&s, made), Value::Null, "made with no phase and no option, not with names the project hasn't");
     }
@@ -1379,7 +1395,7 @@ mod tests {
         let e = s.execute("phase", &json!({"name": "New Construction", "rename": "Works", "now": "Nowhere"})).unwrap_err();
         assert!(e.contains("Nowhere"), "{e}");
         assert_eq!(s.phase.as_deref(), Some("New Construction"), "the rename was undone, and so was what it did to the session");
-        assert_eq!(s.model.phases, ["Existing", "New Construction"]);
+        assert_eq!(s.model.phases, ["Existing", "Demolition", "New Construction"]);
         run(&mut s, "option", json!({"set": "S", "options": ["a", "b"]}));
         run(&mut s, "option", json!({"now": "S: a"}));
         let e = s.execute("option", &json!({"set": "S", "rename": "T", "now": "Nowhere: x"})).unwrap_err();
@@ -1640,6 +1656,45 @@ mod tests {
         assert_eq!(t.model.floor_top_at(back, Some("Refurbishment")).z - t.model.elevation(back.level), 15.0);
     }
 
+    #[test]
+    fn a_generic_floor_seeds_its_implicit_structure_and_applying_it_unchanged_writes_no_snapshot() {
+        let mut s = Session::new();
+        assert_eq!(s.model.phases, ["Existing", "Demolition", "New Construction"], "a new project starts with Demolition");
+        let floor = run(&mut s, "floor", json!({"boundary": [[0, 0], [4000, 0], [4000, 3000], [0, 3000]], "level": "Level 1"}))["id"]
+            .as_u64()
+            .unwrap();
+        let Some(Element::Floor(f)) = s.model.elements.get(floor) else { panic!("floor") };
+        let floor_type = &s.model.types.floor[&f.type_name];
+        assert!(floor_type.layers.is_empty() && floor_type.thickness == 200.0, "Generic - 200mm holds only its thickness");
+        let seeded = f.seeded_layers(&s.model.phases, "Existing", floor_type);
+        assert_eq!(seeded.len(), 1, "the editor opens on the implicit structure, not on nothing");
+        assert_eq!((seeded[0].thickness, seeded[0].material.as_str()), (200.0, ""));
+        // Applying the seed unchanged, and adding a finish over it, keep the structure.
+        let layers = json!([{"function": "structure", "material": "", "thickness": 200}]);
+        run(&mut s, "floor_composition", json!({"id": floor, "phase": "Existing", "layers": layers, "top_offset": null}));
+        let Some(Element::Floor(f)) = s.model.elements.get(floor) else { panic!("floor") };
+        assert!(f.compositions.is_empty(), "unchanged, it keeps inheriting its type");
+        let layers = json!([
+            {"function": "finish", "material": "Ceramic tile", "thickness": 10},
+            {"function": "structure", "material": "", "thickness": 200}
+        ]);
+        run(&mut s, "floor_composition", json!({"id": floor, "phase": "New Construction", "layers": layers, "top_offset": 10}));
+        let Some(Element::Floor(f)) = s.model.elements.get(floor) else { panic!("floor") };
+        assert_eq!(f.compositions.len(), 1);
+        assert_eq!(f.compositions[0].layers.iter().map(|l| l.thickness).sum::<f64>(), 210.0, "the floor below stands");
+    }
+
+    #[test]
+    fn a_file_that_leaves_its_phases_out_opens_with_the_two_it_was_saved_with() {
+        // What a project saved before Demolition joined the seed writes: no phases field.
+        let mut s = Session::new();
+        s.model_mut().phases = vec!["Existing".into(), "New Construction".into()];
+        let text = s.model.to_json().unwrap();
+        assert!(!text.contains("\"phases\""), "the legacy default is left out of the file");
+        let (back, _) = crate::model::Model::read(&text).unwrap();
+        assert_eq!(back.phases, ["Existing", "New Construction"], "none inserted into an existing project");
+    }
+
     /// Demolition of a floor layer is explicit: in the Demolition phase the finish stays in
     /// the build-up marked demolished, and the demolition plan marks it red, as a demolished
     /// element; the New Construction composition no longer carries it and nothing is marked.
@@ -1647,7 +1702,6 @@ mod tests {
     #[test]
     fn a_floor_layer_marked_demolished_is_shown_red_in_that_phase_only() {
         let mut s = Session::new();
-        run(&mut s, "phase", json!({"name": "Demolition", "before": "New Construction"}));
         let floor = run(&mut s, "floor", json!({"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "level": "Level 1"}))["id"]
             .as_u64()
             .unwrap();

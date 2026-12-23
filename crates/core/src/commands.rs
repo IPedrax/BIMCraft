@@ -5056,7 +5056,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Phasing"),
         &[],
         "{name?, before?, after?, rename?, delete?, into?, now?, overrides?} the project's phases, in order, as Revit's \
-         Phasing does: a project starts with Existing and New Construction. `name` alone adds a phase at the end (or `before` \
+         Phasing does: a project starts with Existing, Demolition and New Construction. `name` alone adds a phase at the end (or `before` \
          or `after` another); with `rename`, renames it (its elements, views and templates follow); with `delete`, takes it \
          out, its elements made and taken down in `into` instead (needed while anything holds it). An element is made in a \
          phase (its `Phase Created` parameter, the first unless it says) and may be taken down in a later one (`Phase \
@@ -10613,7 +10613,7 @@ fn renovation(s: &mut Session, p: &Value) -> R {
         (made, down) => {
             let made = made.as_deref().map_or(Some(0), |n| phasing::index(m, n));
             let down = down.as_deref().and_then(|n| phasing::index(m, n));
-            made.and_then(|made| phasing::status_at(made, down.filter(|d| *d >= made), at))
+            made.and_then(|made| phasing::status_at(made, down.filter(|d| *d >= made), down.unwrap_or(at)))
         }
     };
     let mut reply = json!({
@@ -10621,7 +10621,9 @@ fn renovation(s: &mut Session, p: &Value) -> R {
         "existing_phase": existing_name, "new_phase": new_name,
     });
     if let Some(ids) = ids {
-        let of = |id: &Id| m.elements.get(*id).and_then(|e| phasing::status(m, e, at)).map(phasing::Status::name);
+        // What was given demolished is read where it comes down, between what stands and the work.
+        let read_at = if status == Some(Some(phasing::Status::Demolished)) && existing + 2 == at { at - 1 } else { at };
+        let of = |id: &Id| m.elements.get(*id).and_then(|e| phasing::status(m, e, read_at)).map(phasing::Status::name);
         let statuses: Vec<Option<&str>> = ids.iter().map(of).collect();
         let selection = match statuses.split_first() {
             Some((first, rest)) if rest.iter().all(|x| x == first) => json!(first),
@@ -16784,9 +16786,7 @@ fn floor_composition(s: &mut Session, p: &Value) -> R {
             if !layer.thickness.is_finite() || layer.thickness < 0.0 {
                 return Err(bad(c, format!("layer {} has an invalid thickness; use a finite non-negative value in mm", i + 1)));
             }
-            if layer.material.trim().is_empty() {
-                return Err(bad(c, format!("layer {} needs a material name", i + 1)));
-            }
+            // No material is a layer of none, as a type's implicit structure layer is.
         }
         let current = match s.model.elements.get(id) {
             Some(Element::Floor(f)) => f,
@@ -16810,6 +16810,27 @@ fn floor_composition(s: &mut Session, p: &Value) -> R {
             Some(set) => set,
             None => current.compositions.iter().find(|snapshot| snapshot.phase == phase).and_then(|snapshot| snapshot.top_offset),
         };
+        // Applying what already stands there writes no snapshot: a floor that inherits its
+        // type keeps inheriting it, and an unchanged snapshot stays the one it was.
+        let same_layer = |a: &Layer, b: &Layer| {
+            a.function == b.function
+                && a.material == b.material
+                && a.thickness == b.thickness
+                && a.variable == b.variable
+                && a.framed == b.framed
+                && a.demolished == b.demolished
+        };
+        let seeded = {
+            let floor_type =
+                s.model.types.floor.get(&type_name).ok_or_else(|| bad(c, format!("floor type `{type_name}` does not exist")))?;
+            current.seeded_layers(&s.model.phases, &phase, floor_type)
+        };
+        let standing_top = current.snapshot_at(&s.model.phases, &phase).and_then(|snapshot| snapshot.top_offset);
+        let unchanged =
+            layers.len() == seeded.len() && layers.iter().zip(&seeded).all(|(a, b)| same_layer(a, b)) && top_offset == standing_top;
+        if unchanged {
+            return floor_composition_reply(s, id, &phase);
+        }
         let composition = FloorComposition { phase: phase.clone(), layers, top_offset, framing };
         let phases = s.model.phases.clone();
         let m = s.model_mut();
@@ -16819,14 +16840,20 @@ fn floor_composition(s: &mut Session, p: &Value) -> R {
         floor.set_composition(&phases, composition).map_err(|e| bad(c, e))?;
     }
 
+    floor_composition_reply(s, id, &phase)
+}
+
+/// What `floor_composition` answers: the build-up effective in `phase` and its history.
+fn floor_composition_reply(s: &Session, id: Id, phase: &str) -> R {
+    let c = "floor_composition";
     let m = &s.model;
     let Some(Element::Floor(floor)) = m.elements.get(id) else {
         return Err(bad(c, format!("no floor {id}")));
     };
     let floor_type =
         m.types.floor.get(&floor.type_name).ok_or_else(|| bad(c, format!("floor type `{}` does not exist", floor.type_name)))?;
-    let (layers, framing) = floor.composition_at(&m.phases, &phase, floor_type);
-    let snapshot = floor.snapshot_at(&m.phases, &phase);
+    let (layers, framing) = floor.composition_at(&m.phases, phase, floor_type);
+    let snapshot = floor.snapshot_at(&m.phases, phase);
     let top_offset = snapshot.and_then(|snapshot| snapshot.top_offset);
     Ok(json!({"id": id, "phase": phase, "type": floor.type_name, "framing": framing, "layers": layers,
         "top_offset": top_offset.unwrap_or(floor.offset), "top_offset_inherited": top_offset.is_none(),
@@ -16965,7 +16992,7 @@ fn close_shaft(s: &mut Session, p: &Value) -> R {
     ) {
         return Err(bad(c, format!("shaft {id} is already demolished in `{phase_name}`")));
     }
-    phasing::give_status(s.model_mut(), id, phasing::Status::Demolished, at).map_err(|e| bad(c, e))?;
+    phasing::give_status_down(s.model_mut(), id, phasing::Status::Demolished, at, Some(at)).map_err(|e| bad(c, e))?;
     s.phase = Some(phase_name.clone());
     s.demolish = None;
     Ok(json!({"shaft": id, "phase": phase_name, "closed": true}))
