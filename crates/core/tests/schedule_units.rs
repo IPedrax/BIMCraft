@@ -116,6 +116,21 @@ mod tests {
         assert!(t["rows"][0][0].is_number() && t["rows"][0][1] == 2.0, "{t}");
     }
 
+    #[test]
+    fn two_widths_alike_to_a_tenth_of_a_millimetre_group_as_one() {
+        let mut s = Session::new();
+        run(&mut s, "wall", json!({"points": [[0, 0], [9000, 0]]}));
+        for (name, width, x) in [("A", 914.4, 1500), ("B", 914.3999, 4500), ("C", 914.9, 7500)] {
+            run(&mut s, "type", json!({"category": "window", "name": name, "width": width, "height": 1200}));
+            run(&mut s, "window", json!({"at": [x, 0], "type": name}));
+        }
+        let by_width = json!({"name": "Sizes", "category": "window", "fields": ["Width", "Count"], "sort": ["Width"], "grouped": true});
+        let rows = run(&mut s, "schedule", by_width)["rows"].clone();
+        let counts: Vec<&Value> = rows.as_array().unwrap().iter().map(|r| &r[1]).collect();
+        assert_eq!(counts, [&json!(2.0), &json!(1.0)], "{rows}");
+        assert!(rows[0][0].is_number(), "one size, not several: {rows}");
+    }
+
     /// The one row's cells of a schedule of masses with a calculated field after its area.
     fn reckoned(s: &mut Session, name: &str, formula: &str, more: Value) -> Value {
         let mut f = json!({"name": "X", "formula": formula});

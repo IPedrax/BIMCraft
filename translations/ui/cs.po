@@ -17362,7 +17362,7 @@ msgstr ""
 msgid "Next Unclassified"
 msgstr ""
 
-#: crates/core/src/schedule.rs:3507
+#: crates/core/src/schedule.rs:3508
 #: crates/ui-egui/src/properties.rs:1637
 #: crates/ui-rune/src/props/panel.rs:460
 msgid "No"
@@ -32225,7 +32225,7 @@ msgstr ""
 msgid "Years to Maturity"
 msgstr ""
 
-#: crates/core/src/schedule.rs:3507
+#: crates/core/src/schedule.rs:3508
 #: crates/ui-egui/src/properties.rs:1636
 #: crates/ui-rune/src/discipline/codecheck.rs:520
 msgid "Yes"
@@ -33779,10 +33779,10 @@ msgstr ""
 msgid "{} (primary)"
 msgstr "{} (hlavní)"
 
-#: crates/core/src/schedule.rs:3377
 #: crates/core/src/schedule.rs:3378
-#: crates/core/src/schedule.rs:3417
-#: crates/core/src/schedule.rs:3748
+#: crates/core/src/schedule.rs:3379
+#: crates/core/src/schedule.rs:3418
+#: crates/core/src/schedule.rs:3749
 #: crates/ui-egui/src/chain.rs:73
 #: crates/ui-egui/src/steel.rs:338
 #: crates/ui-rune/src/discipline/quantities.rs:282
