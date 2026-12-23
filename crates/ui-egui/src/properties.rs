@@ -6892,8 +6892,6 @@ pub(crate) struct ScheduleNote {
     ready: &'static ready_made::Ready,
     /// The columns left out that it still has none of, by the recipe's names.
     left: Vec<&'static str>,
-    /// What to look at first, as it was when the schedule was made.
-    first: Vec<String>,
     /// What it says and offers, worked out again only when the project changed: the names of the columns, and the
     /// schedule's fields with them.
     model: Weak<Model>,
@@ -6905,8 +6903,8 @@ impl ScheduleNote {
     /// The note of what making `ready` by `plan` left out; none where it left out nothing.
     fn new(sheet: Sheet, ready: &'static ready_made::Ready, plan: &ready_made::Plan) -> Option<ScheduleNote> {
         let left = plan.left.iter().map(|(column, _)| *column).collect();
-        let note = ScheduleNote { sheet, ready, left, first: plan.first.clone(), model: Weak::new(), lines: Vec::new(), offer: None };
-        (!plan.left.is_empty() || !plan.first.is_empty()).then_some(note)
+        let note = ScheduleNote { sheet, ready, left, model: Weak::new(), lines: Vec::new(), offer: None };
+        (!plan.left.is_empty()).then_some(note)
     }
 
     /// Bring it up to `model`, where `sc` is its schedule.
@@ -6921,7 +6919,7 @@ impl ScheduleNote {
             return;
         }
         let plan = ready_made::plan(model, self.ready);
-        self.lines = plan.left.iter().filter(|(c, _)| self.left.contains(c)).map(|(_, why)| why).chain(&self.first).cloned().collect();
+        self.lines = plan.left.iter().filter(|(c, _)| self.left.contains(c)).map(|(_, why)| why.clone()).collect();
         self.offer = ready_made::add_left(&plan, &self.left, &sc.fields);
     }
 }
@@ -7020,12 +7018,13 @@ fn ready_made_sample(ui: &mut Ui, ready: &ready_made::Ready, plan: &ready_made::
     if !plan.widens.is_empty() {
         line(ui, tf("Uses what the project has: {}", &[&plan.widens.join(", ")]), pal().muted);
     }
-    let notes = plan.notes();
-    let any = !notes.is_empty();
-    for note in notes {
-        line(ui, note, pal().error);
+    for (_, why) in &plan.left {
+        line(ui, why.clone(), pal().error);
     }
-    any && ui.link(t("Project Parameters")).clicked()
+    for hint in &plan.first {
+        line(ui, hint.clone(), pal().muted);
+    }
+    !(plan.left.is_empty() && plan.first.is_empty()) && ui.link(t("Project Parameters")).clicked()
 }
 
 /// Schedule Properties' tabs.
@@ -7501,13 +7500,13 @@ impl BimApp {
     }
 
     /// Over the schedule on screen, `sc`: what a ready-made one had to leave out, the way to Project Parameters, and the
-    /// column once there can be one.
-    pub(crate) fn schedule_note(&mut self, ui: &mut Ui, sc: &bimcraft_core::model::Schedule) {
-        let Some(at) = self.schedule_notes.iter().position(|n| n.sheet == self.sheet) else { return };
+    /// column once there can be one. Whether it was added: `sc` is then the schedule before.
+    pub(crate) fn schedule_note(&mut self, ui: &mut Ui, sc: &bimcraft_core::model::Schedule) -> bool {
+        let Some(at) = self.schedule_notes.iter().position(|n| n.sheet == self.sheet) else { return false };
         let note = &mut self.schedule_notes[at];
         note.refresh(&self.session.model, sc);
         if note.lines.is_empty() && note.offer.is_none() {
-            return;
+            return false;
         }
         let (mut seen, mut parameters, mut add) = (false, false, false);
         ui.add_space(6.0);
@@ -7518,14 +7517,18 @@ impl BimApp {
                         ui.label(RichText::new(line).color(pal().error));
                     }
                     if let Some((names, _)) = &note.offer {
-                        ui.label(tf("There can be a column now: {}", &[&names.join(", ")]));
+                        let listed = names.join(", ");
+                        ui.label(match names.len() {
+                            1 => tf("{} can be a column now.", &[&listed]),
+                            _ => tf("{} can be columns now.", &[&listed]),
+                        });
                     }
                     if !note.lines.is_empty() {
                         parameters = ui.link(t("Project Parameters")).clicked();
                     }
                 });
                 ui.add_space(12.0);
-                add = note.offer.is_some() && ui.button(t("Add the Column")).clicked();
+                add = note.offer.is_some() && ui.button(t("Add Column")).clicked();
                 seen = ui.button(t("Dismiss")).clicked();
             });
         });
@@ -7539,6 +7542,7 @@ impl BimApp {
         if parameters {
             self.parameter_manager = Some(crate::parameters::ParameterManager::new(&self.session.model));
         }
+        add
     }
 
     /// Schedule Properties, for the schedule on screen: its Fields (its category's, and calculated

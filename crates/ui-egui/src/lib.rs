@@ -9923,7 +9923,9 @@ impl BimApp {
             if sc.visible_in.as_ref().is_some_and(schedule::VisibleIn::is_sheet) {
                 ui.label(RichText::new(t("On a sheet, this lists only what that sheet's plans show.")).color(pal().muted));
             }
-            self.schedule_note(ui, &sc);
+            // A column just added is in the table drawn now: the table kept for this state of the project is this frame's.
+            let added = self.schedule_note(ui, &sc);
+            let sc = added.then(|| self.shown_schedule()).flatten().map_or(sc, |(_, sc)| sc);
             ui.add_space(8.0);
             match schedule::table_kept(&self.session.model, id, &sc) {
                 Err(e) => {
