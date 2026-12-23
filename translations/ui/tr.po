@@ -39223,6 +39223,14 @@ msgstr ""
 msgid "This project has no fascia type yet: the first click on an eave makes one of the profile {}. Pick another at the top of Properties, or click Add 1x6 and 1x8 on the Options Bar."
 msgstr ""
 
+#: crates/ui-egui/src/materials.rs:511
+msgid "In plans only"
+msgstr ""
+
+#: crates/ui-egui/src/materials.rs:519
+msgid "In plans, elevations and sections"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:6378
 #~ msgid "A new sheet, with a title block"
 #~ msgstr "Antetli yeni bir pafta"

@@ -643,6 +643,13 @@ fn settings(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Material, a
                     ui,
                     |ui| {
                         ui.set_min_width(230.0);
+                        // A surface's ready-made patterns draw nothing in an elevation, however alike the two lists look.
+                        let shows = |ui: &mut Ui, text: &str| {
+                            if !cut {
+                                ui.label(RichText::new(t(text)).small().color(pal().muted));
+                            }
+                        };
+                        shows(ui, msg!("In plans only"));
                         for (p, name) in PATTERNS {
                             let on = row.fill.is_none() && p == row.pattern;
                             if pattern_row(ui, model, (p, None), t(name), on, ink).clicked() {
@@ -650,6 +657,7 @@ fn settings(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Material, a
                             }
                         }
                         ui.separator();
+                        shows(ui, msg!("In plans, elevations and sections"));
                         for n in model.fill_patterns.keys() {
                             if pattern_row(ui, model, (Pattern::None, Some(n)), n, row.fill.as_ref() == Some(n), ink).clicked() {
                                 asked.run = Some(json!({"name": d.picked, row.key: n}));

@@ -573,3 +573,36 @@ fn section_selection_and_hover_reuse_geometry_and_visibility() {
     assert_eq!(h.state().cut.pictures, pictures, "interaction rebuilt visibility");
     assert_eq!(h.state().cut.drawings, drawings, "interaction rebuilt cut geometry");
 }
+
+/// On screen each siding line of an elevation is one row of pixels, as dark as the next, for a wall that starts at no round
+/// height too.
+#[test]
+fn an_elevations_siding_lines_are_each_one_row_of_pixels() {
+    let house = r#"fill_pattern {"name": "Siding", "target": "model", "lines": [{"angle": 0, "spacing": 163}]}
+material {"name": "Boards", "color": [230, 230, 230], "surface": "Siding"}
+type {"category": "wall", "name": "Boards", "layers": [{"function": "finish", "material": "Boards", "thickness": 200}]}
+wall {"points": [[7037, 0], [313, 0]], "type": "Boards", "height": 3000, "base_offset": 437}
+elevation {"facing": "south", "name": "South"}"#;
+    let mut h = super::software::drawn(house, crate::style::Profile::Rev, false, false);
+    let elevation = ids(&h, "elevation")[0];
+    h.state_mut().open_sheet(Sheet::Section(elevation));
+    // The elevation is drawn on a thread of its own.
+    for _ in 0..60 {
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let image = h.render().unwrap();
+    // Down the middle of the canvas: how many rows running are darker than the paper, each time.
+    let x = image.width() * 57 / 100;
+    let (mut runs, mut run) = (Vec::new(), 0);
+    for y in 230..700 {
+        if image.get_pixel(x, y).0[0] < 250 {
+            run += 1;
+        } else if run > 0 {
+            runs.push(std::mem::take(&mut run));
+        }
+    }
+    let single = runs.iter().filter(|n| **n == 1).count();
+    // The other two are the levels' lines.
+    assert!(single >= 15 && runs.len() - single <= 2, "{runs:?}");
+}
