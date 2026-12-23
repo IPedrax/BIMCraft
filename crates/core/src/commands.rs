@@ -2654,8 +2654,8 @@ pub static ALL: &[Command] = &[
          the plans on `sheet`, or, without either, those on every sheet. For each: `missing`, elements of the kinds the plan tags as they are drawn (`graphics` with `tag_new`) \
          without a tag there; `overlapping`, pairs of a tag and the tag, note or other \
          lettering it lies over; `empty`, tags with nothing to say; `cut`, tags the view's crop cuts; `leader_off`, tags whose leader ends off \
-         what they name; and `maybe_missing`, elements without a tag of the kinds the plan tags others of, which may be meant so and aren't in \
-         `count`. Of a sheet or all: `tagged_nowhere`, those missing that have a tag in none of its plans. `tag_arrange` moves tags clear",
+         what they name; and, which may be meant so and aren't in `count`, `maybe_missing`, elements without a tag of the kinds the plan tags \
+         others of, and `maybe_twice`, elements with two tags of one type there. Of a sheet or all: `tagged_nowhere`, those missing that have a tag in none of its plans. `tag_arrange` moves tags clear",
         tag_check,
     ),
     edit(
@@ -9207,7 +9207,10 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
             if touches && let Some(t) = follows(group) {
                 return Err(bad(
                     c,
-                    format!("its {what} follow view template `{t}`; change the template, or `template: null` to stop following it"),
+                    format!(
+                        "its {what} {} view template `{t}`; change the template, or `template: null` to stop following it",
+                        if group == Group::Tags { "follows" } else { "follow" }
+                    ),
                 ));
             }
         }
@@ -9275,8 +9278,10 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
         }
     }
     if given("tag_new") {
-        if let Some(id) = view.filter(|id| m.elements.get(*id).and_then(graphics::ViewKind::of) != Some(graphics::ViewKind::Plan)) {
-            return Err(bad(c, format!("`tag_new` is a plan's, and {} is none", view_title(m, id))));
+        let plan = view.is_some_and(|id| m.elements.get(id).and_then(graphics::ViewKind::of) == Some(graphics::ViewKind::Plan));
+        if !of_template && !plan {
+            let title = view.map_or_else(|| "the 3D view".into(), |id| view_title(m, id));
+            return Err(bad(c, format!("`tag_new` is a plan's, and {title} is none")));
         }
         g.tag_new = tag_ticks(c, m, &p["tag_new"])?;
     }
@@ -10389,6 +10394,13 @@ fn view_template(s: &mut Session, p: &Value) -> R {
         None => {}
     }
     edit_graphics(c, m, p, &mut t.graphics, true, None)?;
+    if t.kind.is_some_and(|k| k != graphics::ViewKind::Plan) && !t.graphics.tag_new.is_empty() {
+        if !absent(p.get("tag_new")) {
+            return Err(bad(c, format!("`tag_new` is a plan's, and view template `{name}` is for none")));
+        }
+        // It was for plans, or began like one that is.
+        t.graphics.tag_new.clear();
+    }
     // A new one that says nothing of tags leaves its views' ticks alone, unless told to rule them.
     if was.is_none() && absent(p.get("like")) && absent(p.get("controls")) && t.graphics.tag_new.is_empty() {
         t.controls.remove(&Group::Tags);
@@ -19011,7 +19023,7 @@ fn tag_check(s: &mut Session, p: &Value) -> R {
             let found = crate::tag_spots::check(m, id, ceiling);
             count += found.count();
             json!({"view": id, "name": m.view_name(id), "count": found.count(), "missing": found.missing, "overlapping": found.overlapping, "empty": found.empty,
-                "cut": found.cut, "leader_off": found.off, "maybe_missing": found.untagged})
+                "cut": found.cut, "leader_off": found.off, "maybe_missing": found.untagged, "maybe_twice": found.twice})
         })
         .collect();
     let mut reply = json!({"count": count, "views": views});
@@ -29881,7 +29893,14 @@ fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
             *at = at.map(|a| hosts.get(&a).copied().unwrap_or(a));
         }
     }
+    // A tag copied without what it names goes to the one of its kind it comes to, as pasted; to none, it is another of the same.
+    let alone = notes.iter().filter(|(_, e)| matches!(e, Element::Tag(t) if !hosts.contains_key(&t.host))).map(|(id, _)| *id);
+    let mut landed = crate::tag_hosts::landed(m, alone, mo.map);
     for (from, mut e) in notes {
+        if let Some(t) = landed.remove(&from) {
+            made.push(m.insert(Element::Tag(t)));
+            continue;
+        }
         match &mut e {
             Element::Dimension(d) => {
                 for r in &mut d.refs {

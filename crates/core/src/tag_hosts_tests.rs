@@ -213,4 +213,7 @@ fn a_rooms_empty_floor_is_the_room_to_tag_but_hidden_or_cropped_away() {
             assert_eq!(at(&s, 1000.0), seen, "{p}");
         }
     }
+    // Tagged here, it is offered no second one.
+    run(&mut s, "tag", json!({"ids": [room]}));
+    assert_eq!(at(&s, 1000.0), None);
 }
