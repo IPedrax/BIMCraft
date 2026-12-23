@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>RevealRestart</title>
+<g transform="translate(0.56 0.56) scale(0.6200)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4 4 L20 4 L20 20 L4 20 L4 15 L8 15 L8 9 L4 9 Z" fill="none"/>
+<path d="M8 9 L20 9" fill="none"/>
+<path d="M8 15 L20 15" fill="none"/>
+<path d="M15.9 7.4 A6 6 0 1 1 10.6 6.2" stroke="#ffffff" stroke-width="4.2"/>
+<path d="M15.9 7.4 A6 6 0 1 1 10.6 6.2"/>
+<path d="M8.2 4.6 L12.4 6 L9.6 9.2 Z" fill="#353535"/>
+</g>
+</g>
+</svg>

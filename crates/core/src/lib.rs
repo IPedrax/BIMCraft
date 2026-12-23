@@ -466,6 +466,8 @@ mod view_range_tests;
 #[cfg(test)]
 mod wall_mitre_tests;
 #[cfg(test)]
+mod wall_reveal_tests;
+#[cfg(test)]
 mod wall_sweep_tests;
 #[cfg(test)]
 mod wall_top_offset_tests;
