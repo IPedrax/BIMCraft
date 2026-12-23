@@ -406,7 +406,9 @@ fn a_duplicated_beam_type_keeps_its_shape_and_its_material() {
     press(&mut h, "Create");
     // A round type has a diameter, not a width and a depth.
     type_into(&mut h, "Diameter", "200");
+    let steps = h.state().session.history().len();
     press(&mut h, "OK");
+    assert_eq!(h.state().session.history().len(), steps + 1, "the type changed and the beam put on it, one undo step");
     let made = h.state().session.model.types.runs["beam"]["Steel Tube 200"].clone();
     assert_eq!((made.width, made.depth, made.round, made.material.as_str()), (200.0, 200.0, true, "Metal"));
     assert_eq!(field(&h, beam, "type"), json!("Steel Tube 200"), "OK puts the selected beam on it");
