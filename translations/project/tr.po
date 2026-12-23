@@ -92,7 +92,7 @@ msgstr "Kategori"
 msgid "Ceiling Luminaire"
 msgstr "Tavan Armatürü"
 
-#: crates/core/src/render.rs:6959
+#: crates/core/src/render.rs:6960
 msgid "Ceiling Plan"
 msgstr "Tavan Planı"
 
@@ -185,8 +185,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr "Panoya Kes"
 
-#: crates/core/src/render.rs:8978
-#: crates/core/src/render.rs:9494
+#: crates/core/src/render.rs:8979
+#: crates/core/src/render.rs:9495
 msgid "DN"
 msgstr "AŞAĞI"
 
@@ -739,7 +739,7 @@ msgstr ""
 msgid "Mounting Height"
 msgstr "Montaj Yüksekliği"
 
-#: crates/core/src/render.rs:6580
+#: crates/core/src/render.rs:6581
 msgid "NOT ENCLOSED"
 msgstr "KAPALI DEĞİL"
 
@@ -931,7 +931,7 @@ msgstr "Parsel Sınırı"
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:6580
+#: crates/core/src/render.rs:6581
 msgid "REDUNDANT"
 msgstr "YİNELENEN"
 
@@ -1332,8 +1332,8 @@ msgstr "Açma Akımı"
 msgid "Type"
 msgstr "Tip"
 
-#: crates/core/src/render.rs:8978
-#: crates/core/src/render.rs:9494
+#: crates/core/src/render.rs:8979
+#: crates/core/src/render.rs:9495
 msgid "UP"
 msgstr "YUKARI"
 
@@ -1477,81 +1477,65 @@ msgid "spatial"
 msgstr "mekânsal"
 
 #: crates/core/src/title_starters.rs:76
-msgid "Address"
-msgstr "Adres"
-
+#~ msgid "Address"
+#~ msgstr "Adres"
 #: crates/core/src/title_starters.rs:45
 #: crates/core/src/title_starters.rs:126
-msgid "Approved by"
-msgstr "Onaylayan"
-
+#~ msgid "Approved by"
+#~ msgstr "Onaylayan"
 #: crates/core/src/title_starters.rs:65
 #: crates/core/src/title_starters.rs:85
 #: crates/core/src/title_starters.rs:126
-msgid "Checked by"
-msgstr "Kontrol Eden"
-
+#~ msgid "Checked by"
+#~ msgstr "Kontrol Eden"
 #: crates/core/src/title_starters.rs:35
 #: crates/core/src/title_starters.rs:57
 #: crates/core/src/title_starters.rs:75
-msgid "Client"
-msgstr "İşveren"
-
+#~ msgid "Client"
+#~ msgstr "İşveren"
 #: crates/core/src/title_starters.rs:44
-msgid "Created by"
-msgstr "Oluşturan"
-
+#~ msgid "Created by"
+#~ msgstr "Oluşturan"
 #: crates/core/src/family/title_block.rs:276
-msgid "Default Title Block"
-msgstr "Varsayılan Antet Bloğu"
-
+#~ msgid "Default Title Block"
+#~ msgstr "Varsayılan Antet Bloğu"
 #: crates/core/src/title_starters.rs:64
 #: crates/core/src/title_starters.rs:84
-msgid "Drawn by"
-msgstr "Çizen"
-
+#~ msgid "Drawn by"
+#~ msgstr "Çizen"
 #: crates/core/src/title_starters.rs:36
-msgid "Organization"
-msgstr "Kuruluş"
-
+#~ msgid "Organization"
+#~ msgstr "Kuruluş"
 #: crates/core/src/title_starters.rs:46
 #: crates/core/src/title_starters.rs:69
 #: crates/core/src/title_starters.rs:86
-msgid "Page"
-msgstr "Sayfa"
-
+#~ msgid "Page"
+#~ msgstr "Sayfa"
 #: crates/core/src/family/title_block.rs:283
-msgid "Portrait"
-msgstr "Dikey"
-
+#~ msgid "Portrait"
+#~ msgstr "Dikey"
 #: crates/core/src/title_starters.rs:56
-msgid "Project no."
-msgstr "Proje No."
-
+#~ msgid "Project no."
+#~ msgstr "Proje No."
 #: crates/core/src/title_starters.rs:43
 #: crates/core/src/title_starters.rs:67
 #: crates/core/src/title_starters.rs:83
-msgid "Rev."
-msgstr "Rev."
-
+#~ msgid "Rev."
+#~ msgstr "Rev."
 #: crates/core/src/title_starters.rs:40
 #: crates/core/src/title_starters.rs:80
-msgid "Sheet"
-msgstr "Pafta"
-
+#~ msgid "Sheet"
+#~ msgstr "Pafta"
 #: crates/core/src/title_starters.rs:68
-msgid "Sheet no."
-msgstr "Pafta No."
-
+#~ msgid "Sheet no."
+#~ msgstr "Pafta No."
 #: crates/core/src/title_starters.rs:60
-msgid "Sheet title"
-msgstr "Pafta Başlığı"
-
+#~ msgid "Sheet title"
+#~ msgstr "Pafta Başlığı"
 #: crates/core/src/title_starters.rs:36
 #: crates/core/src/title_starters.rs:76
-msgid "Title"
-msgstr "Başlık"
-
+#~ msgid "Title"
+#~ msgstr "Başlık"
 #: crates/core/src/title_starters.rs:76
 #~ msgid "Address"
 #~ msgstr "Adres"
