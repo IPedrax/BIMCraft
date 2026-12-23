@@ -3989,6 +3989,7 @@ impl BimApp {
             || self.dimension_text_dialog.is_some()
             || self.materials_dialog.is_some()
             || self.family_dialog.is_some()
+            || self.new_family_dialog.is_some()
             || self.favorites_dialog.is_some()
             || self.parameter_manager.is_some()
             || self.classification.is_some()

@@ -214,3 +214,21 @@ fn the_start_pages_new_family_has_the_profile_templates_in_a_menu_of_their_own()
 fn the_desktops_profile_templates_are_the_cores() {
     assert_eq!(crate::editor::PROFILE_TEMPLATES, bimcraft_core::family::PROFILE_TEMPLATES);
 }
+
+#[test]
+fn new_family_has_the_keys_while_it_is_open_and_esc_closes_it() {
+    let mut h = app(BOX);
+    h.state_mut().new_family_dialog = Some(bimcraft_core::family::Category::Generic);
+    h.run();
+    shortcut(&mut h, "RO");
+    assert!(h.state().status.text.is_empty(), "Rotate isn't started behind it: {}", h.state().status.text);
+    shortcut(&mut h, "WA");
+    assert_eq!(h.state().tool, Tool::Modify);
+    assert!(h.state().new_family_dialog.is_some());
+    h.key_press(Key::Escape);
+    h.run();
+    assert!(h.state().new_family_dialog.is_none());
+    // Closed, the project has them again.
+    shortcut(&mut h, "WA");
+    assert!(matches!(h.state().tool, Tool::Wall(_)));
+}
