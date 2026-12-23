@@ -54,24 +54,24 @@ pub(super) const MAX_BLOCKS: f64 = 65536.0;
 /// How far inside a joist's sides its ends are found, so a side along an edge isn't taken as on it.
 const NUDGE: f64 = 1e-4;
 
-/// The structure layer floor `f`'s members stand in ([`super::framed_layer`]): its index, and its underside and top,
-/// absolute.
-pub(crate) fn structure(m: &Model, f: &Floor) -> Option<(usize, [f64; 2])> {
-    let layers = m.type_layers("floor", &f.type_name);
+/// The structure layer floor `f`'s members stand in ([`super::framed_layer`]) in `phase` (none: the last phase): its
+/// index, and its underside and top, absolute. The layers are that phase's composition's.
+pub(crate) fn structure_at(m: &Model, f: &Floor, phase: Option<&str>) -> Option<(usize, [f64; 2])> {
+    let layers = m.floor_layers_at(f, phase);
     let k = super::framed_layer(layers)?;
-    let z = heights(m, f);
+    let z = heights_at(m, f, phase);
     Some((k, [*z.get(k + 1)?, *z.get(k)?]))
 }
 
-/// Where each of flat floor `f`'s layers starts, from its top down, absolute, and its underside last: each its share of the
-/// floor's depth, as its 3D solid lays them. None without layers.
-pub(crate) fn heights(m: &Model, f: &Floor) -> Vec<f64> {
-    let layers = m.type_layers("floor", &f.type_name);
+/// Where each of flat floor `f`'s layers starts in `phase` (none: the last phase), from its top down, absolute, and its
+/// underside last: each its share of the floor's depth, as its 3D solid lays them. None without layers.
+pub(crate) fn heights_at(m: &Model, f: &Floor, phase: Option<&str>) -> Vec<f64> {
+    let layers = m.floor_layers_at(f, phase);
     let total: f64 = layers.iter().map(|l| l.thickness).sum();
     if !total.is_finite() || total <= 0.0 {
         return Vec::new();
     }
-    let (top, depth) = (m.floor_top(f).z, m.floor_depth(f));
+    let (top, depth) = (m.floor_top_at(f, phase).z, m.floor_depth_at(f, phase));
     let mut above = 0.0;
     std::iter::once(top)
         .chain(layers.iter().map(|l| {
@@ -81,17 +81,22 @@ pub(crate) fn heights(m: &Model, f: &Floor) -> Vec<f64> {
         .collect()
 }
 
-/// Floor `f`'s structure layer, where it is framed and can be: its members stand in it, and its own solid there is drawn
-/// only where a view hides Floors > Framing.
-pub(crate) fn framed(m: &Model, f: &Floor) -> Option<(usize, [f64; 2])> {
-    m.floor_framing(f)?;
-    check(m, f).ok()?;
-    structure(m, f)
+/// Floor `f`'s structure layer in `phase` (none: the last phase), where it is framed and can be: the composition's
+/// framing, its members stand in it, and its own solid there is drawn only where a view hides Floors > Framing.
+pub(crate) fn framed_at(m: &Model, f: &Floor, phase: Option<&str>) -> Option<(usize, [f64; 2])> {
+    m.floor_framing_at(f, phase)?;
+    check_at(m, f, phase).ok()?;
+    structure_at(m, f, phase)
 }
 
 /// The material framed floor `f`'s framing type names for its members, if it names one: else they're its structure layer's.
 pub(crate) fn material<'a>(m: &'a Model, f: &Floor) -> Option<&'a str> {
-    m.types.framing.get(m.floor_framing(f)?)?.material.as_deref()
+    material_at(m, f, None)
+}
+
+/// [`material`] in `phase` (none: the last phase).
+pub(crate) fn material_at<'a>(m: &'a Model, f: &Floor, phase: Option<&str>) -> Option<&'a str> {
+    m.types.framing.get(m.floor_framing_at(f, phase)?)?.material.as_deref()
 }
 
 /// The way floor `f`'s joists run, degrees from +x: its own `framing_angle`, else square to its outline's longest edge (the
@@ -124,7 +129,16 @@ pub(super) fn ccw(r: Vec<P2>) -> Vec<P2> {
 /// a structure layer, and no wider across its joists than [`MAX_STATIONS`] spacings, its rows of blocking no more than
 /// [`MAX_BLOCKS`] blocks. Nothing an opening, a support or a wall does is refused: what can't be framed is warned of.
 pub(crate) fn check(m: &Model, f: &Floor) -> Result<(), String> {
-    let Some(name) = m.floor_framing(f) else { return Ok(()) };
+    // Every phase's composition is checked, not just the last: one that names framing in an earlier phase must frame there.
+    for phase in std::iter::once(None).chain(f.compositions.iter().map(|c| Some(c.phase.as_str()))) {
+        check_at(m, f, phase)?;
+    }
+    Ok(())
+}
+
+/// [`check`] for the composition in force in `phase` (none: the last phase).
+pub(crate) fn check_at(m: &Model, f: &Floor, phase: Option<&str>) -> Result<(), String> {
+    let Some(name) = m.floor_framing_at(f, phase) else { return Ok(()) };
     let t = m.types.framing.get(name).ok_or_else(|| {
         let names: Vec<&str> = m.types.framing.keys().map(String::as_str).collect();
         format!("framing type `{name}` doesn't exist (there are: {}); make it with `type` {{category: framing, name}}", names.join(", "))
@@ -144,7 +158,7 @@ pub(crate) fn check(m: &Model, f: &Floor) -> Result<(), String> {
                     shape or `unframe` it"
             .into());
     }
-    structure(m, f).ok_or_else(|| {
+    structure_at(m, f, phase).ok_or_else(|| {
         format!(
             "its type `{}` has no structure layer to frame: give the type a layer of function structure (`type` {{category: \
              floor, layers}}) or `unframe` it",
@@ -456,11 +470,16 @@ impl Line {
 
 /// Floor `id`'s framing: none when it isn't a framed floor; an error when it can't be framed, as `Model::check` says.
 pub fn floor(m: &Model, id: Id) -> Result<Option<Framing>, String> {
+    floor_at(m, id, None)
+}
+
+/// [`floor`] in `phase` (none: the last phase): the composition's framing and structure layer there.
+pub fn floor_at(m: &Model, id: Id, phase: Option<&str>) -> Result<Option<Framing>, String> {
     let Some(Element::Floor(f)) = m.elements.get(id) else { return Ok(None) };
-    let Some(name) = m.floor_framing(f) else { return Ok(None) };
-    check(m, f)?;
-    let (Some(t), Some((k, [z0, z1]))) = (m.types.framing.get(name), structure(m, f)) else { return Ok(None) };
-    let layer = m.type_layers("floor", &f.type_name).get(k);
+    let Some(name) = m.floor_framing_at(f, phase) else { return Ok(None) };
+    check_at(m, f, phase)?;
+    let (Some(t), Some((k, [z0, z1]))) = (m.types.framing.get(name), structure_at(m, f, phase)) else { return Ok(None) };
+    let layer = m.floor_layers_at(f, phase).get(k);
     let (origin, x) = frame(f);
     let y = x.perp();
     let local = |q: P2| P2((q - origin).dot(x), (q - origin).dot(y));
@@ -484,8 +503,8 @@ pub fn floor(m: &Model, id: Id) -> Result<Option<Framing>, String> {
     let outer = ccw(ring.clone());
 
     // The holes: its openings, then the shafts through it.
-    let bottom = walls::Plane::flat(m.floor_top(f).z - m.floor_depth(f)).lift(&ccw(f.boundary.clone()));
-    let shafts = m.less_shafts(&bottom, m.floor_depth(f)).1;
+    let bottom = walls::Plane::flat(m.floor_top_at(f, phase).z - m.floor_depth_at(f, phase)).lift(&ccw(f.boundary.clone()));
+    let shafts = m.less_shafts_excluding(&bottom, m.floor_depth_at(f, phase), None, &f.shaft_exclusions).1;
     let rings = f.openings.iter().enumerate().map(|(i, r)| (format!("opening {i}"), format!("opening/{i}"), r.clone())).chain(
         shafts.iter().filter_map(|sid| match m.elements.get(*sid) {
             Some(Element::Shaft(sh)) => Some((format!("shaft {sid}"), format!("opening/{}", m.guid(*sid)), sh.boundary.clone())),
@@ -495,7 +514,7 @@ pub fn floor(m: &Model, id: Id) -> Result<Option<Framing>, String> {
     let holes: Vec<Hole> = rings.map(|(name, key, ring)| Hole::new(name, key, ring.iter().map(|q| local(*q)).collect())).collect();
 
     // The walls standing on it, which a pair of joists goes under: straight, of its level, their base at its top.
-    let top = m.floor_top(f).z;
+    let top = m.floor_top_at(f, phase).z;
     let plan = f.boundary.iter().fold([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], |[x0, y0, x1, y1], q| {
         [x0.min(q.0), y0.min(q.1), x1.max(q.0), y1.max(q.1)]
     });

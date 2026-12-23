@@ -22,6 +22,7 @@ pub(crate) struct Entry {
 }
 
 /// An edit a work was brought up to date by: from which of its states, what it made again and each one's box before and after.
+#[derive(Clone)]
 pub(crate) struct Edit {
     pub(crate) from: u64,
     pub(crate) made: BTreeSet<Id>,
@@ -333,8 +334,24 @@ impl SectionWork {
     /// picture looking along it may show where they are on its screen, and maybe more. None where the work doesn't keep where
     /// its elements are.
     pub(crate) fn along(&self, regions: &[[P3; 2]], back: P3, grow: f64) -> Option<BTreeSet<Id>> {
-        let near = self.near.as_ref()?;
-        let Some(e) = near.extent else { return Some(BTreeSet::new()) };
+        // A view's fresh work keeps no grid of where its elements are; its boxes' union is
+        // the extent the prisms grow to, and touching scans the placed elements without one.
+        // Candidates more than needed are safe: the scene is made again where they may show.
+        let e = match &self.near {
+            Some(near) => near.extent?,
+            None => {
+                let mut e: Option<[P3; 2]> = None;
+                for [lo, hi] in self.boxes.iter().flatten() {
+                    e = Some(match e {
+                        None => [*lo, *hi],
+                        Some([a, b]) => {
+                            [[a[0].min(lo[0]), a[1].min(lo[1]), a[2].min(lo[2])], [b[0].max(hi[0]), b[1].max(hi[1]), b[2].max(hi[2])]]
+                        }
+                    });
+                }
+                e?
+            }
+        };
         let prisms: Vec<[P3; 2]> = regions
             .iter()
             .map(|[lo, hi]| {
@@ -387,7 +404,14 @@ impl Kept for SectionWork {
     }
 
     fn make(&self, m: &Model, elements: &[(Id, &Element)], index: &crate::walls::Index) -> HashMap<Id, Entry> {
-        view3d::element_solids(m, elements, index).into_iter().map(|(id, (solids, points))| (id, Entry { solids, points })).collect()
+        let own = self.phase_view.and_then(|view| crate::graphics::graphics_of(m, view));
+        let shafts_not_cutting = own.map(|g| crate::graphics::shafts_not_cutting(m, g));
+        // A floor's composition is the phase the section shows, as in the work it updates.
+        let phase = own.and_then(|g| crate::graphics::phase_of(m, g));
+        view3d::element_solids_omitting(m, elements, index, shafts_not_cutting.as_ref(), phase)
+            .into_iter()
+            .map(|(id, (solids, points))| (id, Entry { solids, points }))
+            .collect()
     }
 
     fn differs(&self, id: Id, made: Option<&Entry>) -> bool {
