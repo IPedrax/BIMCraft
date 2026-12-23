@@ -73,10 +73,18 @@ allowed. A copy of an issued cloud goes on the open revision.
 
 ## The window
 
-View > Sheet Composition > Revisions: a row for each revision, typed into where it stands; under it what the picked row can do
-and the sheets it is on; at the foot the clouds' arcs on paper, whether they are numbered by project or by
-sheet, and the numberings. Each change is one step of Undo. The cloud
+View > Sheet Composition > Revisions: a row for each revision, typed into where it stands, its numbering sequence in the
+**Numbering** column; under it what the picked rows can do and the sheets the one picked is on; at the foot the clouds' arcs on
+paper, whether they are numbered by project or by sheet, and **Numbering…**. Each change is one step of Undo. The cloud
 tool's Options Bar picks among the revisions not issued.
+
+Ctrl or Cmd picks one more row, Shift all between. **Delete** takes the picked rows off (`revision_delete` with `ids`): where
+any has clouds it asks first, saying how many go, and deletes them and their tags in the same step (`clouds: true`; without
+it the command refuses). One issued among them, or one with a cloud in a group type, keeps them all.
+
+**Numbering…** lists the project's sequences, each with its type (Numeric, Alphanumeric, Letters), a sample and how many
+revisions use it: New, Edit, Duplicate (`revision_numbering` with `duplicate`) and Delete, for one not in use. A sequence keeps
+the type it was made with.
 
 ## Not done yet
 

@@ -453,3 +453,60 @@ fn an_edit_is_no_dearer_for_the_revisions_issued_by_sheet() {
     run(&mut s, "revision_move", json!({"id": b, "to": 1}));
     assert!(refused(&mut s, "revision", json!({"id": b, "add_to": ["A1"]})).contains("on sheet A1"));
 }
+
+#[test]
+fn a_numbering_is_duplicated_and_keeps_the_way_it_counts() {
+    let mut s = Session::new();
+    run(&mut s, "revision_numbering", json!({"name": "Bulletins", "prefix": "B-", "digits": 2}));
+    let copy = run(&mut s, "revision_numbering", json!({"name": "Bulletins", "duplicate": "Addenda", "prefix": "AD-"}));
+    assert_eq!((&copy["name"], &copy["first"]), (&json!("Addenda"), &json!("AD-01")));
+    let of = |s: &Session, n: &str| s.model.revision_numberings[n].clone();
+    assert_eq!((of(&s, "Bulletins").prefix, of(&s, "Addenda").digits), ("B-".to_string(), 2), "the one it is made of stays");
+    // A sequence's kind is given when it is made; saying the one it has is no change.
+    run(&mut s, "revision_numbering", json!({"name": "Addenda", "count": "numbers", "suffix": "."}));
+    let e = refused(&mut s, "revision_numbering", json!({"name": "Addenda", "count": "letters"}));
+    assert!(e.contains("numbers") && e.contains("a new one"), "{e}");
+    for p in [
+        json!({"name": "Addenda", "duplicate": "Bulletins"}),
+        json!({"name": "Nothing", "duplicate": "X"}),
+        json!({"name": "Addenda", "duplicate": "X", "rename": "Y"}),
+        json!({"name": "Addenda", "duplicate": "X", "count": "letters"}),
+    ] {
+        refused(&mut s, "revision_numbering", p);
+    }
+}
+
+#[test]
+fn revisions_are_deleted_together_with_their_clouds_and_tags_when_told_to() {
+    let (mut s, level) = sheets();
+    let [a, b, c] = ["a", "b", "c"].map(|d| revision(&mut s, d));
+    let made = [a, a, b, c].map(|r| cloud(&mut s, json!(level), 0.0, 0.0, json!({"revision": r})));
+    let tags = |s: &Session| s.model.elements.values().filter(|e| matches!(e, Element::Tag(_))).count();
+    assert_eq!(tags(&s), 4, "each cloud has its tag");
+    let e = refused(&mut s, "revision_delete", json!({"ids": [a, b]}));
+    assert!(e.contains("`clouds: true`"), "{e}");
+    let before = s.history().len();
+    let out = run(&mut s, "revision_delete", json!({"ids": [a, b, a], "clouds": true}));
+    assert_eq!(out, json!({"deleted": [a, b], "clouds": 3}));
+    assert_eq!(s.history().len(), before + 1, "one step of Undo");
+    assert_eq!((s.model.revisions.len(), tags(&s)), (1, 1));
+    assert!(made[..3].iter().all(|id| !s.model.elements.contains_key(*id)) && s.model.elements.contains_key(made[3]));
+    run(&mut s, "undo", json!({}));
+    assert_eq!((s.model.revisions.len(), tags(&s)), (3, 4));
+    // One issued among them keeps them all.
+    run(&mut s, "revision", json!({"id": b, "issued": true}));
+    assert!(refused(&mut s, "revision_delete", json!({"ids": [a, b], "clouds": true})).contains("issued"));
+    for p in [json!({}), json!({"ids": []}), json!({"id": a, "ids": [a]}), json!({"ids": [5]})] {
+        refused(&mut s, "revision_delete", p);
+    }
+}
+
+#[test]
+fn a_revision_with_a_cloud_in_a_group_type_isnt_deleted_with_its_clouds() {
+    let (mut s, level) = sheets();
+    let a = revision(&mut s, "a");
+    let at = cloud(&mut s, json!(level), 0.0, 0.0, json!({"revision": a, "tag": false}));
+    run(&mut s, "create_group", json!({"ids": [at], "name": "Bay"}));
+    let e = refused(&mut s, "revision_delete", json!({"id": a, "clouds": true}));
+    assert!(e.contains("`Bay`"), "{e}");
+}

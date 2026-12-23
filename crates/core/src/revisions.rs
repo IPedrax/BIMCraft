@@ -651,6 +651,12 @@ impl Model {
         self.clouds_drawn().filter_map(|(_, l)| l.revision.as_ref()).chain(member_refs)
     }
 
+    /// The first group type with a cloud of revision `g` among its members.
+    pub fn group_with_cloud_of(&self, g: Guid) -> Option<&str> {
+        let of = |e: &Element| matches!(e, Element::DetailLine(l) if l.cloud.is_some() && l.revision == Some(RevisionRef::Of(g)));
+        self.detail_groups.iter().chain(&self.model_groups).find(|(_, t)| t.members.iter().any(|m| of(&m.element))).map(|(n, _)| n.as_str())
+    }
+
     /// Whether any cloud, drawn or in a group type, is of revision `g`.
     pub fn revision_clouded(&self, g: Guid) -> bool {
         self.cloud_refs().any(|r| *r == RevisionRef::Of(g))

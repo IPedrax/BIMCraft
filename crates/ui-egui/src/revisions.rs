@@ -1,8 +1,11 @@
 //! The Revisions window (View > Sheet Composition > Revisions): the project's list, a row for each revision, typed into where it
 //! stands. Every change is a command of its own (`revision`, `revision_move`, `revision_merge`…), so each is a step of Undo, and
-//! an issued row is read only until its Issued is cleared. Under the list, what the picked row can do and the sheets it is on;
-//! at the foot, what all of them share: the numberings and the clouds' arcs on paper. Also the pickers of a revision which the
-//! cloud tool's Options Bar and a cloud's Properties have.
+//! an issued row is read only until its Issued is cleared. Under the list, what the picked rows can do (Ctrl or Cmd picks one
+//! more, Shift all between) and the sheets the one picked is on; at the foot, what all of them share: the clouds' arcs on paper
+//! and the numberings, in a dialog of their own ([`Sequences`]). Also the pickers of a revision which the cloud tool's Options
+//! Bar and a cloud's Properties have.
+
+use std::collections::BTreeSet;
 
 use bimcraft_core::ids::Guid;
 use bimcraft_core::model::{Id, Model};
@@ -31,15 +34,40 @@ const TEXTS: [(&str, &str, f32); 5] = [
 /// The Revisions window, while it is open.
 #[derive(Default)]
 pub(crate) struct Dialog {
-    /// The row picked.
+    /// The row picked, the last of them where there are several.
     pub(crate) current: Option<Guid>,
+    /// The rows picked besides it.
+    more: BTreeSet<Guid>,
     /// The cell being typed into, and what is typed there.
     typed: Option<(Guid, &'static str, String)>,
     /// The arcs' length as typed.
     arc: Option<String>,
-    /// The numbering being changed, by the name it has and as typed; an empty first name, a new one.
-    numbering: Option<(String, String, Numbering, String)>,
+    /// The Numbering dialog, while it is open over the window.
+    sequences: Option<Sequences>,
+    /// The revisions Delete was pressed for that have clouds: it asks first.
+    asks: Option<Vec<Guid>>,
     error: Option<String>,
+}
+
+/// The Numbering dialog: the project's numbering sequences, and the one being made or changed.
+#[derive(Default)]
+struct Sequences {
+    current: Option<String>,
+    edit: Option<Edit>,
+    error: Option<String>,
+}
+
+/// A numbering sequence being made or changed.
+#[derive(Default)]
+struct Edit {
+    /// The name it has; empty, it is a new one.
+    was: String,
+    /// The one it is a copy of.
+    of: Option<String>,
+    name: String,
+    numbering: Numbering,
+    /// Its values as typed, by commas.
+    values: String,
 }
 
 /// The project's arcs on paper, as a field that is blank says it.
@@ -107,9 +135,9 @@ fn show_name(s: Show) -> &'static str {
 
 fn count_name(c: Count) -> &'static str {
     match c {
-        Count::Numbers => msg!("1, 2, 3"),
-        Count::Letters => msg!("A, B, C"),
-        Count::List => msg!("A list of my own"),
+        Count::Numbers => msg!("Numeric"),
+        Count::Letters => msg!("Letters"),
+        Count::List => msg!("Alphanumeric"),
     }
 }
 
@@ -129,17 +157,155 @@ fn today(m: &Model) -> String {
     if m.units.imperial() { format!("{month}/{d}/{y}") } else { bimcraft_core::titleblock::date(m.language, y, month, d) }
 }
 
-/// A numbering's command: `was` its name, `name` the one typed and `values` its list as typed.
-fn numbering_params(was: &str, name: &str, n: &Numbering, values: &str) -> Value {
-    let list: Vec<&str> = values.split(',').map(str::trim).filter(|v| !v.is_empty()).collect();
-    let mut p = json!({
-        "name": if was.is_empty() { name } else { was }, "count": key_of(&Count::ALL, n.count), "start": n.start, "digits": n.digits,
-        "prefix": n.prefix, "suffix": n.suffix, "skip": n.skip, "values": list,
-    });
-    if !was.is_empty() && was != name {
-        p["rename"] = json!(name);
+impl Edit {
+    /// The command that makes or changes it.
+    fn params(&self) -> Value {
+        let (n, name) = (&self.numbering, self.name.trim());
+        let list: Vec<&str> = self.values.split(',').map(str::trim).filter(|v| !v.is_empty()).collect();
+        let mut p = json!({
+            "name": name, "count": key_of(&Count::ALL, n.count), "start": n.start, "digits": n.digits, "prefix": n.prefix,
+            "suffix": n.suffix, "skip": n.skip, "values": list,
+        });
+        if let Some(of) = &self.of {
+            p["name"] = json!(of);
+            p["duplicate"] = json!(name);
+        } else if !self.was.is_empty() {
+            p["name"] = json!(self.was);
+            if self.was != name {
+                p["rename"] = json!(name);
+            }
+        }
+        p
     }
-    p
+
+    /// Why it can't be saved as `name`, which the command would take for a change of the one of that name.
+    fn refused(&self, m: &Model) -> Option<String> {
+        let name = self.name.trim();
+        (self.was.is_empty() && self.of.is_none() && m.revision_numberings.contains_key(name))
+            .then(|| tf("There's a numbering `{}` already", &[name]))
+    }
+
+    fn fields(&mut self, ui: &mut Ui) {
+        let n = &mut self.numbering;
+        Grid::new("revision-numbering").num_columns(4).spacing([10.0, 6.0]).show(ui, |ui| {
+            let text = |ui: &mut Ui, label: &str, v: &mut String, width: f32| {
+                let l = ui.label(t(label));
+                ui.add(TextEdit::singleline(v).desired_width(width)).labelled_by(l.id);
+            };
+            text(ui, msg!("Numbering Name"), &mut self.name, 160.0);
+            let l = ui.label(t("Type"));
+            // A sequence's type is given when it is made.
+            ui.add_enabled_ui(self.was.is_empty() && self.of.is_none(), |ui| {
+                let c = ComboBox::from_id_salt("revision-count").selected_text(t(count_name(n.count))).width(160.0).show_ui(ui, |ui| {
+                    for (_, c) in Count::ALL {
+                        ui.selectable_value(&mut n.count, c, t(count_name(c)));
+                    }
+                });
+                c.response.labelled_by(l.id).on_disabled_hover_text(t("A numbering keeps the type it was made with"));
+            });
+            ui.end_row();
+            text(ui, msg!("Prefix"), &mut n.prefix, 80.0);
+            text(ui, msg!("Suffix"), &mut n.suffix, 80.0);
+            ui.end_row();
+            match n.count {
+                Count::List => text(ui, msg!("Values, by commas"), &mut self.values, 260.0),
+                Count::Letters => {
+                    text(ui, msg!("Letters Left Out"), &mut n.skip, 80.0);
+                    let l = ui.label(t("Starts at"));
+                    ui.add(egui::DragValue::new(&mut n.start).range(1..=1000)).labelled_by(l.id);
+                }
+                Count::Numbers => {
+                    let l = ui.label(t("Starts at"));
+                    ui.add(egui::DragValue::new(&mut n.start).range(0..=1_000_000)).labelled_by(l.id);
+                    let l = ui.label(t("Digits"));
+                    ui.add(egui::DragValue::new(&mut n.digits).range(1..=9)).labelled_by(l.id);
+                }
+            }
+            ui.end_row();
+        });
+    }
+}
+
+impl Sequences {
+    /// What it holds: the sequences with what each gives its first revisions, what the one picked can do, and the one being
+    /// made or changed.
+    fn body(&mut self, ui: &mut Ui, m: &Model, run: &mut Vec<(&'static str, Value)>) {
+        let used = |name: &str| m.revisions.iter().filter(|r| r.numbering.as_deref() == Some(name)).count();
+        let free = self.edit.is_none();
+        egui::ScrollArea::vertical().id_salt("numbering-list").max_height(LIST).show(ui, |ui| {
+            Grid::new("numbering-rows").num_columns(4).spacing([16.0, 6.0]).striped(true).show(ui, |ui| {
+                for h in [msg!("Name"), msg!("Type"), msg!("Sample"), msg!("Revisions")] {
+                    ui.label(RichText::new(t(h)).color(pal().muted));
+                }
+                ui.end_row();
+                for (name, n) in &m.revision_numberings {
+                    let on = self.current.as_ref() == Some(name);
+                    if ui.add_enabled(free, egui::Button::selectable(on, name)).clicked() {
+                        self.current = Some(name.clone());
+                    }
+                    ui.label(t(count_name(n.count)));
+                    ui.label(sample(n));
+                    ui.label(used(name).to_string());
+                    ui.end_row();
+                }
+            });
+        });
+        ui.add_space(6.0);
+        let picked = self.current.as_ref().and_then(|name| m.revision_numberings.get_key_value(name));
+        ui.horizontal(|ui| {
+            if ui.add_enabled(free, egui::Button::new(t("New…"))).clicked() {
+                self.edit = Some(Edit::default());
+            }
+            let of = |name: &str, n: &Numbering| Edit {
+                numbering: n.clone(),
+                values: n.values.join(", "),
+                name: name.into(),
+                ..Edit::default()
+            };
+            if ui.add_enabled(free && picked.is_some(), egui::Button::new(t("Edit…"))).clicked()
+                && let Some((name, n)) = picked
+            {
+                self.edit = Some(Edit { was: name.clone(), ..of(name, n) });
+            }
+            if ui.add_enabled(free && picked.is_some(), egui::Button::new(t("Duplicate…"))).clicked()
+                && let Some((name, n)) = picked
+            {
+                let copy = (2..).map(|k| format!("{name} {k}")).find(|c| !m.revision_numberings.contains_key(c));
+                self.edit = Some(Edit { of: Some(name.clone()), ..of(&copy.unwrap_or_default(), n) });
+            }
+            let can = free && picked.is_some_and(|(name, _)| used(name) == 0);
+            let b = ui.add_enabled(can, egui::Button::new(t("Delete Numbering")));
+            if b.clicked()
+                && let Some((name, _)) = picked
+            {
+                run.push(("revision_numbering", json!({"name": name, "delete": true})));
+            }
+            b.on_disabled_hover_text(t("Revisions are numbered by it: give them another numbering first"));
+        });
+        let (mut save, mut cancel) = (false, false);
+        if let Some(e) = &mut self.edit {
+            ui.add_space(6.0);
+            ui.group(|ui| {
+                e.fields(ui);
+                ui.horizontal(|ui| {
+                    save = ui.button(t("Save Numbering")).clicked();
+                    cancel = ui.button(t("Cancel")).clicked();
+                });
+            });
+        }
+        if save && let Some(e) = &self.edit {
+            self.error = e.refused(m);
+            if self.error.is_none() {
+                run.push(("revision_numbering", e.params()));
+            }
+        }
+        if cancel {
+            (self.edit, self.error) = (None, None);
+        }
+        if let Some(e) = &self.error {
+            ui.label(RichText::new(e.as_str()).color(pal().error));
+        }
+    }
 }
 
 impl BimApp {
@@ -154,7 +320,7 @@ impl BimApp {
         let m = &*model;
         let mut run: Vec<(&'static str, Value)> = Vec::new();
         let mut close = false;
-        let r = Modal::new(UiId::unique("revisions"), t("Revisions")).width(900.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("revisions"), t("Revisions")).width(1000.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 d.list(ui, m, &mut run);
                 ui.add_space(6.0);
@@ -173,55 +339,145 @@ impl BimApp {
             match self.exec(cmd, &p) {
                 Ok(v) => {
                     d.error = None;
-                    if cmd == "revision_numbering" {
-                        d.numbering = None;
-                    }
                     if let Some(g) = v["guid"].as_str().and_then(Guid::parse) {
-                        d.current = Some(g);
+                        d.pick(g);
                     }
                 }
                 Err(e) => d.error = Some(e),
             }
         }
         if !(close || r.should_close()) {
+            self.numbering_dialog(ctx, &mut d);
+            self.ask_delete_revisions(ctx, &mut d);
             self.revisions = Some(d);
+        }
+    }
+
+    /// The Numbering dialog, over the window.
+    fn numbering_dialog(&mut self, ctx: &Context, d: &mut Dialog) {
+        let Some(mut q) = d.sequences.take() else { return };
+        let model = std::sync::Arc::clone(&self.session.model);
+        let mut run: Vec<(&'static str, Value)> = Vec::new();
+        let mut close = false;
+        let r = Modal::new(UiId::unique("revision-numberings"), t("Numbering")).width(640.0).show(ctx, |ui| {
+            crate::popup::body(ui, |ui| q.body(ui, &model, &mut run));
+            crate::popup::footer(ui, |ui| {
+                ui.with_layout(Layout::right_to_left(Align::Min), |ui| close = ui.button(t("Done")).clicked());
+            });
+        });
+        for (cmd, p) in run {
+            match self.exec(cmd, &p) {
+                Ok(v) => {
+                    q.current = v["name"].as_str().map(String::from);
+                    (q.edit, q.error) = (None, None);
+                }
+                Err(e) => q.error = Some(e),
+            }
+        }
+        if !(close || r.should_close()) {
+            d.sequences = Some(q);
+        }
+    }
+
+    /// Delete's question, for revisions with clouds: they go together, or nothing does.
+    fn ask_delete_revisions(&mut self, ctx: &Context, d: &mut Dialog) {
+        let Some(gone) = d.asks.take() else { return };
+        let m = &self.session.model;
+        let numbers = m.revision_numbers();
+        let names: Vec<String> = gone.iter().filter_map(|g| m.revision(*g)).map(|(i, _)| named(m, &numbers, i)).collect();
+        let clouds = gone.iter().map(|g| m.clouds_of(*g, None).len()).sum::<usize>().to_string();
+        let (mut yes, mut no) = (false, false);
+        let r = Modal::new(UiId::unique("revision-delete"), t("Delete Revisions")).width(460.0).show(ctx, |ui| {
+            crate::popup::body(ui, |ui| {
+                for name in &names {
+                    ui.label(RichText::new(name).strong());
+                }
+                ui.add_space(4.0);
+                ui.label(tf("Revision clouds deleted with them: {}, and their tags.", &[&clouds]));
+                ui.label(RichText::new(t("Undo brings it back.")).color(pal().muted));
+            });
+            crate::popup::footer(ui, |ui| {
+                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                    no = ui.button(t("Cancel")).clicked();
+                    yes = ui.button(t("Delete Revisions and Clouds")).clicked();
+                });
+            });
+        });
+        if yes {
+            d.error = self.exec("revision_delete", &json!({"ids": gone, "clouds": true})).err();
+        } else if !(no || r.should_close()) {
+            d.asks = Some(gone);
         }
     }
 }
 
 impl Dialog {
+    /// Revision `g` the only one picked.
+    fn pick(&mut self, g: Guid) {
+        self.current = Some(g);
+        self.more.clear();
+    }
+
+    /// Row `g` clicked, with `keys` held: Ctrl or Cmd picks it too, or no more; Shift, every row from the last picked to it.
+    fn click(&mut self, m: &Model, g: Guid, keys: egui::Modifiers) {
+        let place = |g: Guid| m.revision(g).map(|(i, _)| i);
+        if keys.shift
+            && let Some((a, b)) = self.current.and_then(place).zip(place(g))
+        {
+            self.more = m.revisions.iter().take(a.max(b) + 1).skip(a.min(b)).map(|r| r.guid).filter(|x| Some(*x) != self.current).collect();
+        } else if keys.command {
+            if self.more.remove(&g) {
+            } else if self.current == Some(g) {
+                self.current = self.more.pop_last();
+            } else {
+                self.more.extend(self.current.replace(g));
+            }
+        } else {
+            self.pick(g);
+        }
+    }
+
+    fn is_picked(&self, g: Guid) -> bool {
+        self.current == Some(g) || self.more.contains(&g)
+    }
+
     /// The list, a row for each revision, and New Revision under it.
     fn list(&mut self, ui: &mut Ui, m: &Model, run: &mut Vec<(&'static str, Value)>) {
         let numbers = m.revision_numbers();
         egui::ScrollArea::vertical().id_salt("revision-list").max_height(LIST).show(ui, |ui| {
-            Grid::new("revision-rows").num_columns(8).spacing([8.0, 6.0]).striped(true).show(ui, |ui| {
+            Grid::new("revision-rows").num_columns(9).spacing([8.0, 6.0]).striped(true).show(ui, |ui| {
                 let head = |ui: &mut Ui, text: &str| ui.label(RichText::new(t(text)).color(pal().muted));
                 head(ui, msg!("Order"));
                 for (key, name, _) in TEXTS {
-                    if key == "issued_to" {
-                        head(ui, msg!("Issued"));
+                    match key {
+                        "date" => _ = head(ui, msg!("Numbering")),
+                        "issued_to" => _ = head(ui, msg!("Issued")),
+                        _ => {}
                     }
                     head(ui, name);
                 }
                 head(ui, msg!("Show"));
                 ui.end_row();
                 for (i, r) in m.revisions.iter().enumerate() {
-                    let on = self.current == Some(r.guid);
+                    let on = self.is_picked(r.guid);
                     let place = (i + 1).to_string();
                     let pick = ui.selectable_label(on, &place);
                     let said = tf("Revision {}", &[&place]);
                     pick.widget_info(|| WidgetInfo::selected(Role::Button, true, on, &said));
                     if pick.clicked() {
-                        self.current = Some(r.guid);
+                        self.click(m, r.guid, ui.input(|i| i.modifiers));
                     }
                     for (key, name, width) in TEXTS {
+                        if key == "date" {
+                            numbered_cell(ui, m, r, &place, run);
+                        }
                         if key == "issued_to" {
                             let mut issued = r.issued;
                             let c = ui.checkbox(&mut issued, "");
                             let named = format!("{} {place}", t("Issued"));
                             c.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, issued, &named));
                             if c.changed() {
-                                self.current = Some(r.guid);
+                                self.pick(r.guid);
                                 run.push(("revision", json!({"id": r.guid, "issued": issued})));
                             }
                         }
@@ -250,7 +506,7 @@ impl Dialog {
                         let named = format!("{} {place}", t(name));
                         cell.widget_info(|| WidgetInfo::labeled(Role::TextInput, !r.issued, &named));
                         if cell.gained_focus() {
-                            self.current = Some(r.guid);
+                            self.pick(r.guid);
                         }
                         if cell.changed() {
                             self.typed = Some((r.guid, key, text.clone()));
@@ -291,8 +547,32 @@ impl Dialog {
         }
     }
 
-    /// What the picked row can do, how it is numbered and the sheets it is on.
+    /// Delete, for `rows`: at once where none has clouds, else asked first. An issued one keeps them all.
+    fn delete(&mut self, ui: &mut Ui, m: &Model, rows: &[Guid], run: &mut Vec<(&'static str, Value)>) {
+        let issued = rows.iter().filter_map(|g| m.revision(*g)).any(|(_, r)| r.issued);
+        // Apart from the rest: the others can be taken for each other, never for this.
+        ui.add_space(24.0);
+        let b = ui.add_enabled(!issued, egui::Button::new(t("Delete")));
+        if b.clicked() {
+            if rows.iter().any(|g| m.revision_clouded(*g)) {
+                self.asks = Some(rows.to_vec());
+            } else {
+                run.push(("revision_delete", json!({"ids": rows})));
+            }
+        }
+        b.on_disabled_hover_text(t("It is issued: clear Issued first"));
+    }
+
+    /// What the picked rows can do, and the sheets the one picked is on.
     fn picked(&mut self, ui: &mut Ui, m: &Model, run: &mut Vec<(&'static str, Value)>) {
+        let rows: Vec<Guid> = m.revisions.iter().map(|r| r.guid).filter(|g| self.is_picked(*g)).collect();
+        if rows.len() > 1 {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(tf("{} revisions picked", &[&rows.len().to_string()])).strong());
+                self.delete(ui, m, &rows, run);
+            });
+            return;
+        }
         let Some((i, r)) = self.current.and_then(|g| m.revision(g)) else { return };
         let numbers = m.revision_numbers();
         let last = m.revisions.len();
@@ -323,42 +603,7 @@ impl Dialog {
                     run.push(("revision_merge", json!({"id": r.guid, "into": o.guid})));
                 }
             }
-            let clouded = m.revision_clouded(r.guid);
-            let tip = if r.issued {
-                t("It is issued: clear Issued first")
-            } else if clouded {
-                t("It has clouds: delete them, or merge it into another")
-            } else {
-                ""
-            };
-            // Apart from the rest: the others can be taken for each other, never for this.
-            ui.add_space(24.0);
-            let b = ui.add_enabled(!r.issued && !clouded, egui::Button::new(t("Delete")));
-            if b.clicked() {
-                run.push(("revision_delete", json!({"id": r.guid})));
-            }
-            if !tip.is_empty() {
-                b.on_disabled_hover_text(tip);
-            }
-        });
-        ui.horizontal(|ui| {
-            let l = ui.label(t("This revision's numbers"));
-            let none = t("No number").to_string();
-            let said = |name: &str| m.revision_numberings.get(name).map_or(String::new(), |n| format!("{name} ({})", sample(n)));
-            let shown = r.numbering.as_deref().map_or(none.clone(), said);
-            ui.add_enabled_ui(!r.issued, |ui| {
-                let c = ComboBox::from_id_salt("revision-numbered").selected_text(shown).width(220.0).show_ui(ui, |ui| {
-                    for name in m.revision_numberings.keys() {
-                        if ui.selectable_label(r.numbering.as_ref() == Some(name), said(name)).clicked() {
-                            run.push(("revision", json!({"id": r.guid, "numbering": name})));
-                        }
-                    }
-                    if ui.selectable_label(r.numbering.is_none(), &none).clicked() {
-                        run.push(("revision", json!({"id": r.guid, "numbering": null})));
-                    }
-                });
-                c.response.labelled_by(l.id);
-            });
+            self.delete(ui, m, &rows, run);
         });
         self.sheets(ui, m, r, run);
     }
@@ -445,68 +690,29 @@ impl Dialog {
             });
             c.response.labelled_by(l.id).on_hover_text(t("By sheet, the first revision on every sheet is number 1"));
             ui.add_space(16.0);
-            let styles = ui.button(t("Numbering Styles…")).on_hover_text(t("The ways of numbering this project has, and new ones"));
-            egui::Popup::menu(&styles).show(|ui| {
-                for (name, n) in &m.revision_numberings {
-                    if ui.selectable_label(false, format!("{name} ({})", sample(n))).clicked() {
-                        self.numbering = Some((name.clone(), name.clone(), n.clone(), n.values.join(", ")));
-                    }
-                }
-                ui.separator();
-                if ui.button(t("New Numbering…")).clicked() {
-                    self.numbering = Some(Default::default());
-                }
-            });
+            if ui.button(t("Numbering…")).on_hover_text(t("The numbering sequences this project has, and new ones")).clicked() {
+                self.sequences = Some(Sequences::default());
+            }
         });
-        let Some((was, name, n, values)) = &mut self.numbering else { return };
-        let mut done = false;
-        ui.group(|ui| {
-            Grid::new("revision-numbering").num_columns(4).spacing([10.0, 6.0]).show(ui, |ui| {
-                let text = |ui: &mut Ui, label: &str, v: &mut String, width: f32| {
-                    let l = ui.label(t(label));
-                    ui.add(TextEdit::singleline(v).desired_width(width)).labelled_by(l.id);
-                };
-                text(ui, msg!("Numbering Name"), name, 160.0);
-                let l = ui.label(t("Counts"));
-                let c = ComboBox::from_id_salt("revision-count").selected_text(t(count_name(n.count))).width(160.0).show_ui(ui, |ui| {
-                    for (_, c) in Count::ALL {
-                        ui.selectable_value(&mut n.count, c, t(count_name(c)));
-                    }
-                });
-                c.response.labelled_by(l.id);
-                ui.end_row();
-                text(ui, msg!("Before It"), &mut n.prefix, 80.0);
-                text(ui, msg!("After It"), &mut n.suffix, 80.0);
-                ui.end_row();
-                match n.count {
-                    Count::List => text(ui, msg!("Values, by commas"), values, 260.0),
-                    Count::Letters => {
-                        text(ui, msg!("Letters Left Out"), &mut n.skip, 80.0);
-                        let l = ui.label(t("Starts at"));
-                        ui.add(egui::DragValue::new(&mut n.start).range(1..=1000)).labelled_by(l.id);
-                    }
-                    Count::Numbers => {
-                        let l = ui.label(t("Starts at"));
-                        ui.add(egui::DragValue::new(&mut n.start).range(0..=1_000_000)).labelled_by(l.id);
-                        let l = ui.label(t("Digits"));
-                        ui.add(egui::DragValue::new(&mut n.digits).range(1..=9)).labelled_by(l.id);
-                    }
-                }
-                ui.end_row();
-            });
-            ui.horizontal(|ui| {
-                if ui.button(t("Save Numbering")).clicked() {
-                    run.push(("revision_numbering", numbering_params(was, name.trim(), n, values)));
-                }
-                let used = m.revisions.iter().any(|r| r.numbering.as_ref() == Some(was));
-                if ui.add_enabled(!was.is_empty() && !used, egui::Button::new(t("Delete Numbering"))).clicked() {
-                    run.push(("revision_numbering", json!({"name": was, "delete": true})));
-                }
-                done = ui.button(t("Cancel")).clicked();
-            });
-        });
-        if done {
-            self.numbering = None;
-        }
     }
+}
+
+/// Which numbering sequence row `r` is numbered by, of the project's, or none.
+fn numbered_cell(ui: &mut Ui, m: &Model, r: &bimcraft_core::revisions::Revision, place: &str, run: &mut Vec<(&'static str, Value)>) {
+    let shown = r.numbering.as_deref().unwrap_or(t("None"));
+    ui.add_enabled_ui(!r.issued, |ui| {
+        let c = ComboBox::from_id_salt(("revision-numbered", r.guid)).selected_text(shown).width(120.0).truncate().show_ui(ui, |ui| {
+            for (name, n) in &m.revision_numberings {
+                let on = r.numbering.as_ref() == Some(name);
+                if ui.selectable_label(on, format!("{name} ({})", sample(n))).clicked() && !on {
+                    run.push(("revision", json!({"id": r.guid, "numbering": name})));
+                }
+            }
+            if ui.selectable_label(r.numbering.is_none(), t("None")).clicked() && r.numbering.is_some() {
+                run.push(("revision", json!({"id": r.guid, "numbering": null})));
+            }
+        });
+        let named = format!("{} {place}", t("Numbering"));
+        c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, !r.issued, &named));
+    });
 }

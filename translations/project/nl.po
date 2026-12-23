@@ -102,7 +102,7 @@ msgstr "Baksteen"
 msgid "Brick 225 x 75"
 msgstr "Baksteen 225 x 75"
 
-#: crates/core/src/commands.rs:10214
+#: crates/core/src/commands.rs:10217
 msgid "Camera"
 msgstr "Camera"
 
@@ -280,7 +280,7 @@ msgstr "Gelijktijdigheidsfactor"
 msgid "Density"
 msgstr ""
 
-#: crates/core/src/commands.rs:23546
+#: crates/core/src/commands.rs:23549
 msgid "Dependent"
 msgstr "Afhankelijk"
 
@@ -300,7 +300,7 @@ msgid "Desk"
 msgstr "Bureau"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:23339
+#: crates/core/src/commands.rs:23342
 msgid "Detail"
 msgstr "Detail"
 
@@ -381,9 +381,9 @@ msgstr "Elektrische verlichting"
 msgid "Electrical Power"
 msgstr "Elektrische voeding"
 
-#: crates/core/src/commands.rs:23178
-#: crates/core/src/commands.rs:23206
-#: crates/core/src/commands.rs:29850
+#: crates/core/src/commands.rs:23181
+#: crates/core/src/commands.rs:23209
+#: crates/core/src/commands.rs:29853
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Aanzicht"
@@ -674,7 +674,7 @@ msgstr "Lengte"
 msgid "Letters"
 msgstr ""
 
-#: crates/core/src/commands.rs:13337
+#: crates/core/src/commands.rs:13340
 #: crates/core/src/model.rs:7661
 #: crates/core/src/takeoff.rs:314
 msgid "Level"
@@ -733,7 +733,7 @@ msgstr "Merkteken"
 msgid "Masking"
 msgstr "Maskering"
 
-#: crates/core/src/commands.rs:16970
+#: crates/core/src/commands.rs:16973
 #: crates/core/src/schedule.rs:1527
 msgid "Mass"
 msgstr "Massa"
@@ -771,8 +771,8 @@ msgstr "Middeldikke lijnen"
 msgid "Membrane"
 msgstr "Membraan"
 
-#: crates/core/src/commands.rs:6813
-#: crates/core/src/commands.rs:27852
+#: crates/core/src/commands.rs:6816
+#: crates/core/src/commands.rs:27855
 #: crates/core/src/curtain.rs:319
 #: crates/core/src/family.rs:4776
 #: crates/core/src/model.rs:9989
@@ -952,7 +952,7 @@ msgstr "Oppervlakte in plattegrond"
 msgid "Plant Family"
 msgstr ""
 
-#: crates/core/src/commands.rs:8800
+#: crates/core/src/commands.rs:8803
 msgid "Plant List"
 msgstr ""
 
@@ -985,8 +985,8 @@ msgstr ""
 msgid "Profile"
 msgstr "Profiel"
 
-#: crates/core/src/commands.rs:7316
-#: crates/core/src/commands.rs:7351
+#: crates/core/src/commands.rs:7319
+#: crates/core/src/commands.rs:7354
 #: crates/core/src/engine.rs:1622
 #: crates/core/src/title_starters.rs:35
 #: crates/core/src/title_starters.rs:55
@@ -998,7 +998,7 @@ msgstr "Project"
 msgid "Project no."
 msgstr "Projectnr."
 
-#: crates/core/src/commands.rs:14767
+#: crates/core/src/commands.rs:14770
 msgid "Property Line"
 msgstr "Perceelgrens"
 
@@ -1082,7 +1082,7 @@ msgstr "Dakpannen"
 msgid "Roof: Fascia"
 msgstr ""
 
-#: crates/core/src/commands.rs:18404
+#: crates/core/src/commands.rs:18407
 msgid "Room"
 msgstr "Ruimte"
 
@@ -1124,8 +1124,8 @@ msgstr "Dekvloer"
 msgid "Seat Height"
 msgstr "Zithoogte"
 
-#: crates/core/src/commands.rs:23066
-#: crates/core/src/commands.rs:29849
+#: crates/core/src/commands.rs:23069
+#: crates/core/src/commands.rs:29852
 #: crates/core/src/schedule.rs:1505
 #: crates/core/src/schedule.rs:1524
 msgid "Section"
@@ -1368,7 +1368,7 @@ msgstr "Hout"
 msgid "Title"
 msgstr "Titel"
 
-#: crates/core/src/commands.rs:14850
+#: crates/core/src/commands.rs:14853
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -1423,7 +1423,7 @@ msgstr "Onbegrensde hoogte"
 msgid "Unclassified"
 msgstr "Niet geclassificeerd"
 
-#: crates/core/src/commands.rs:23934
+#: crates/core/src/commands.rs:23937
 msgid "Unnamed"
 msgstr "Naamloos"
 
