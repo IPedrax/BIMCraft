@@ -2,7 +2,7 @@
 //! stands, then its Properties say what its columns are, how wide, and which way it grows. The Family Editor draws it with
 //! sample rows; on a sheet it lists that sheet's revisions.
 use super::document::group;
-use super::extrusion::typed;
+use super::extrusion::typed_field;
 use super::*;
 use crate::adaptive_editor::{Field, Slot, worth};
 use bimcraft_core::family::Align as Side;
@@ -99,14 +99,14 @@ impl FamilyEditor {
     }
 }
 
-/// A row with a length in it, in the project's units on paper, and its "=": tied to a parameter, it shows what that comes to.
+/// A length, in the project's units on paper, and its "=": tied to a parameter, it shows what that comes to. Its field is
+/// `label` to a screen reader.
 fn length_row(
     ui: &mut Ui,
     units: Units,
     label: &str,
     text: &mut String,
     w: f32,
-    named: egui::Id,
     links: &mut association::Controls,
     (values, slot, i): (&BTreeMap<String, bimcraft_core::family::Val>, Slot, usize),
 ) {
@@ -116,7 +116,17 @@ fn length_row(
         let mut shown = now.map_or_else(|| "?".into(), |x| units.paper(x));
         if free {
             let id = ui.make_persistent_id(("fe-revision-length", label));
-            if let Some(x) = typed(ui, id, named, shown, w, move |s: &str| units.parse_paper(s)) {
+            if let Some(x) = typed_field(
+                ui,
+                id,
+                shown,
+                w,
+                |s: &str| units.parse_paper(s),
+                |r| {
+                    r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, label));
+                    r
+                },
+            ) {
                 *text = format!("{x}");
             }
         } else {
@@ -136,8 +146,8 @@ pub(super) fn properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: 
     group(ui, msg!("Constraints"), |ui| {
         let w = crate::adaptive_editor::field_width(ui);
         for (k, label) in [msg!("Corner X"), msg!("Corner Y")].into_iter().enumerate() {
-            let l = ui.label(t(label)).id;
-            length_row(ui, units, t(label), &mut y.centre[k], w, l, &mut links, (&values, Slot::Centre(k), i));
+            ui.label(t(label));
+            length_row(ui, units, t(label), &mut y.centre[k], w, &mut links, (&values, Slot::Centre(k), i));
             ui.end_row();
         }
         ui.label(t("Grows"));
@@ -149,8 +159,8 @@ pub(super) fn properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: 
             w,
         );
         ui.end_row();
-        let l = ui.label(t("Row Height")).id;
-        length_row(ui, units, t("Row Height"), &mut table.row, w, l, &mut links, (&values, Slot::Row, i));
+        ui.label(t("Row Height"));
+        length_row(ui, units, t("Row Height"), &mut table.row, w, &mut links, (&values, Slot::Row, i));
         ui.end_row();
         let l = ui.label(t("Most Rows"));
         let most = bimcraft_core::family::revision_table::MAX_ROWS;
@@ -176,7 +186,7 @@ pub(super) fn properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: 
             if shown.changed() {
                 gone = Some(k);
             }
-            length_row(ui, units, &tf("{} Width", &[&name]), &mut c.width, w, shown.id, &mut links, (&values, Slot::Column(k), i));
+            length_row(ui, units, &tf("{} Width", &[&name]), &mut c.width, w, &mut links, (&values, Slot::Column(k), i));
             ui.end_row();
             if k > 0 {
                 if ui.small_button(t("Move Before")).on_hover_text(t("Before the column above it here")).clicked() {
@@ -216,8 +226,8 @@ pub(super) fn properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: 
         let w = crate::adaptive_editor::field_width(ui);
         // In one of the family's text types its words are as tall as that says (Edit Type).
         if !typed_text {
-            let l = ui.label(t("Text Height")).id;
-            length_row(ui, units, t("Text Height"), &mut y.radius, w, l, &mut links, (&values, Slot::Radius, i));
+            ui.label(t("Text Height"));
+            length_row(ui, units, t("Text Height"), &mut y.radius, w, &mut links, (&values, Slot::Radius, i));
             ui.end_row();
         }
         ui.label(t("Line Style"));

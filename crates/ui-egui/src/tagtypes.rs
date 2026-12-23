@@ -306,7 +306,10 @@ impl BimApp {
                                 edit = Some(h.family.clone());
                             }
                         });
-                        tb.shown(t("It can show"), &fields.join(", "));
+                        tb.full(|ui| {
+                            let said = format!("{}: {}", t("It can show"), fields.join(", "));
+                            ui.add(egui::Label::new(RichText::new(said).color(pal().muted)).wrap());
+                        });
                     } else {
                         tb.full(|ui| parts_rows(ui, &mut d.t.parts, &fields));
                     }

@@ -26252,6 +26252,14 @@ fn family(s: &mut Session, p: &Value) -> R {
     let m = s.model_mut();
     for (from, to) in &patches.params_renamed {
         m.library.renamed(&LibKind::FamilyParameter, &format!("{name}: {from}"), &format!("{name}: {to}"));
+        // The types of marks it draws give its parameters their values.
+        for h in m.heads_mut().filter(|h| h.family == name) {
+            for given in [&mut h.params, &mut h.bindings] {
+                if let Some(v) = given.remove(from) {
+                    given.insert(to.clone(), v);
+                }
+            }
+        }
     }
     for op in &patches.component_ops {
         op.apply(m);
@@ -26284,6 +26292,10 @@ fn family(s: &mut Session, p: &Value) -> R {
         // A fascia type names its profile family.
         for t in m.types.fascia.values_mut().filter(|t| t.profile == name) {
             t.profile.clone_from(&to);
+        }
+        // A tag type, or a section's, elevation's, level's, spot's or grid's, names the family that draws it.
+        for h in m.heads_mut().filter(|h| h.family == name) {
+            h.family.clone_from(&to);
         }
     }
     install(m, &mut style_warnings).map_err(|e| bad(c, e))?;

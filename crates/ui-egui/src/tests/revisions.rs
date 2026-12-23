@@ -5,9 +5,17 @@ use super::*;
 
 fn opened(script: &str) -> Harness<'static, BimApp> {
     let mut h = app(script);
-    press(&mut h, "View");
-    press(&mut h, "Revisions");
+    open(&mut h);
     h
+}
+
+/// Opens the window from the View tab, or from its panel's list where the tab has no room for the button.
+fn open(h: &mut Harness<BimApp>) {
+    press(h, "View");
+    if h.query_all_by_label("Revisions").next().is_none() {
+        press(h, "Sheet Composition ▾");
+    }
+    press(h, "Revisions");
 }
 
 /// The numbers and descriptions of the list.
@@ -125,8 +133,22 @@ fn a_cloud_gets_its_tag_whose_family_opens_and_whose_type_is_drawn_by_another() 
     press(&mut h, "OK");
     let name = h.state().session.model.tag_types["Revision Tag"].family.as_ref().map(|f| f.family.clone());
     assert_eq!((name.as_deref(), field(&h, tag, "text")), (Some("Round"), json!("2")));
+    h.set_size(vec2(1800.0, 900.0));
+    h.state_mut().tab = Tab::Context;
+    h.run();
     press(&mut h, "Edit Family");
     assert!(h.state().active_family().is_some(), "the family of the tag selected, in its editor");
+}
+
+#[test]
+fn the_tags_family_opens_at_a_size_to_work_at() {
+    let mut h = app("detail_line {\"centre\": [3000, 3000], \"radius\": 1000, \"cloud\": \"paper\"}");
+    h.state_mut().edit_family("Revision Tag");
+    h.run();
+    let f = &h.state().session.model.families["Revision Tag"];
+    let values = f.values_in("Standard", &std::collections::BTreeMap::new(), bimcraft_core::family::DEFAULT_WALL).unwrap();
+    let (lo, hi) = bimcraft_core::family::views::extents(f, &values);
+    assert!(lo[0] < -5.0 && hi[0] > 5.0 && hi[0] - lo[0] < 40.0, "the triangle with room round it, no sheet: {lo:?} {hi:?}");
 }
 
 /// The Revisions window, the clouds and their tags in a plan, and the tag's Type Properties, light and dark: `revisions-*.png`
@@ -148,8 +170,7 @@ fn revision_screenshots() {
             h.render().unwrap().save(std::path::Path::new(&folder).join(format!("revisions-{name}-{look}.png"))).unwrap();
         };
         save(&mut h, "plan");
-        press(&mut h, "View");
-        press(&mut h, "Revisions");
+        open(&mut h);
         press(&mut h, "Revision 2");
         save(&mut h, "window");
         press(&mut h, "Close");
@@ -161,6 +182,31 @@ fn revision_screenshots() {
         h.state_mut().edit_family("Revision Tag");
         h.run();
         save(&mut h, "tag-family");
+        // A title block of the project's with a revision table, on a sheet with two of the revisions, and the schedule.
+        let sheet = "{\"number\": \"A101\", \"name\": \"Floor Plan\", \"title_block\": \"Office: Tabloid\"}";
+        let office = "family {\"name\": \"Office\", \"category\": \"title_block\", \"types\": {\"Tabloid\": {}}, \"parameters\": \
+                      [{\"name\": \"Sheet Width\", \"kind\": \"length\", \"value\": 431.8}, \
+                      {\"name\": \"Sheet Height\", \"kind\": \"length\", \"value\": 279.4}], \"symbols\": [\
+                      {\"line\": [[8, 8], [423.8, 8], [423.8, 271.4], [8, 271.4], [8, 8]]}, {\"line\": [[310, 8], [310, 271.4]]}, \
+                      {\"text\": {\"at\": [316, 20], \"height\": 6, \"value\": \"{Sheet Number}\"}}, \
+                      {\"revisions\": {\"at\": [310, 40], \"up\": true, \"row\": 6.35, \"height\": 2.38, \"columns\": [\
+                      {\"say\": \"number\", \"width\": 12}, {\"say\": \"description\", \"width\": 76.8}, \
+                      {\"say\": \"date\", \"width\": 25}]}}]}";
+        let mut h = app(&format!(
+            "units {{\"length\": \"ft-in\"}}\n{BOX}\n{rows}\n{clouds}\n{office}\nsheet {sheet}\n\
+             place {{\"sheet\": \"A101\", \"view\": \"Level 1\", \"scale\": 48, \"at\": [160, 150]}}\n\
+             place {{\"sheet\": \"A101\", \"view\": \"Revision Schedule\", \"at\": [365, 230]}}"
+        ));
+        h.ctx.set_theme(theme);
+        let paper = ids(&h, "sheet")[0];
+        h.state_mut().open_sheet(Sheet::Paper(paper));
+        save(&mut h, "sheet");
+        h.state_mut().edit_family("Office");
+        h.run();
+        press(&mut h, "Annotate");
+        press(&mut h, "Revision Table");
+        click_family(&mut h, [100.0, 60.0, 0.0]);
+        save(&mut h, "table-family");
     }
 }
 

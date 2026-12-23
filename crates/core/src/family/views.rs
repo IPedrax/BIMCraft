@@ -186,6 +186,20 @@ pub fn extents(family: &Family, values: &BTreeMap<String, Val>) -> (P3, P3) {
             Some(Val::Number(x)) if x.is_finite() && *x > 1.0 => *x,
             _ => default,
         };
+        // One that gives no paper size and is drawn round its origin, as a tag is: what it draws, with room round it, no less
+        // than 10 mm of it.
+        let sized = |name: &str| family.parameters.iter().any(|p| p.name == name);
+        if !family.is_title_block()
+            && !sized("Width")
+            && !sized("Height")
+            && let Ok(Some([lo, hi])) = super::annotation::bounds(family, values)
+            && lo.0 < 0.0
+            && lo.1 < 0.0
+            && hi.0.max(hi.1) - lo.0.min(lo.1) < 200.0
+        {
+            let around = ((hi.0 - lo.0).max(hi.1 - lo.1) * 0.5).max(5.0);
+            return ([lo.0 - around, lo.1 - around, 0.0], [hi.0 + around, hi.1 + around, 0.0]);
+        }
         let (width, height) = if family.is_title_block() {
             (size(crate::family::title_block::SHEET_WIDTH, 420.0), size(crate::family::title_block::SHEET_HEIGHT, 297.0))
         } else {
@@ -236,8 +250,10 @@ pub fn stage(mut m: Model, family: &Family, values: &BTreeMap<String, Val>, show
         }
     }
     let room: (P3, P3) = if family.is_paper() {
-        // Its paper, 20 mm around it: a click across the canvas makes a line of paper millimetres, not metres.
-        ([lo[0] - 20.0, lo[1] - 20.0, lo[2] - 20.0], [hi[0] + 20.0, hi[1] + 20.0, hi[2] + 20.0])
+        // Its paper, 20 mm around it, less round a small one: a click across the canvas makes a line of paper millimetres,
+        // not metres.
+        let past = ((hi[0] - lo[0]).max(hi[1] - lo[1]) * 0.2).clamp(2.0, 20.0);
+        ([lo[0] - past, lo[1] - past, lo[2] - past], [hi[0] + past, hi[1] + past, hi[2] + past])
     } else {
         (
             std::array::from_fn(|i| if i == 2 { (lo[i] - 300.0).min(0.0) } else { (lo[i] - 300.0).min(-1500.0) }),
