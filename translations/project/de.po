@@ -73,7 +73,7 @@ msgstr "Ziegel"
 msgid "Brick 225 x 75"
 msgstr "Ziegel 225 x 75"
 
-#: crates/core/src/commands.rs:10059
+#: crates/core/src/commands.rs:10060
 msgid "Camera"
 msgstr "Kamera"
 
@@ -157,11 +157,11 @@ msgstr ""
 msgid "Copper"
 msgstr "Kupfer"
 
-#: crates/core/src/commands.rs:3749
+#: crates/core/src/commands.rs:3750
 msgid "Copy"
 msgstr "Kopie"
 
-#: crates/core/src/commands.rs:3758
+#: crates/core/src/commands.rs:3759
 msgid "Copy to Clipboard"
 msgstr ""
 
@@ -189,7 +189,7 @@ msgstr ""
 msgid "Cut and Fill"
 msgstr ""
 
-#: crates/core/src/commands.rs:3768
+#: crates/core/src/commands.rs:3769
 msgid "Cut to Clipboard"
 msgstr ""
 
@@ -233,7 +233,7 @@ msgstr ""
 msgid "Density"
 msgstr ""
 
-#: crates/core/src/commands.rs:23246
+#: crates/core/src/commands.rs:23247
 msgid "Dependent"
 msgstr "Abhängig"
 
@@ -251,7 +251,7 @@ msgid "Desk"
 msgstr "Schreibtisch"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:23039
+#: crates/core/src/commands.rs:23040
 msgid "Detail"
 msgstr ""
 
@@ -328,9 +328,9 @@ msgstr "Elektro Beleuchtung"
 msgid "Electrical Power"
 msgstr "Elektro Energie"
 
-#: crates/core/src/commands.rs:22878
-#: crates/core/src/commands.rs:22906
-#: crates/core/src/commands.rs:29510
+#: crates/core/src/commands.rs:22879
+#: crates/core/src/commands.rs:22907
+#: crates/core/src/commands.rs:29513
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Ansicht"
@@ -601,7 +601,7 @@ msgstr "Beinbreite"
 msgid "Length"
 msgstr "Länge"
 
-#: crates/core/src/commands.rs:13182
+#: crates/core/src/commands.rs:13183
 #: crates/core/src/model.rs:7554
 #: crates/core/src/takeoff.rs:314
 msgid "Level"
@@ -660,7 +660,7 @@ msgstr "Marke"
 msgid "Masking"
 msgstr "Maskierung"
 
-#: crates/core/src/commands.rs:16815
+#: crates/core/src/commands.rs:16816
 #: crates/core/src/schedule.rs:1506
 msgid "Mass"
 msgstr "Volumenkörper"
@@ -698,8 +698,8 @@ msgstr "Mittlere Linien"
 msgid "Membrane"
 msgstr "Membran"
 
-#: crates/core/src/commands.rs:6687
-#: crates/core/src/commands.rs:27593
+#: crates/core/src/commands.rs:6688
+#: crates/core/src/commands.rs:27596
 #: crates/core/src/curtain.rs:319
 #: crates/core/src/family.rs:4636
 #: crates/core/src/model.rs:9862
@@ -711,11 +711,11 @@ msgstr "Metall"
 msgid "Minimum Temperature"
 msgstr ""
 
-#: crates/core/src/commands.rs:3731
+#: crates/core/src/commands.rs:3732
 msgid "Modify Fascia"
 msgstr ""
 
-#: crates/core/src/commands.rs:3665
+#: crates/core/src/commands.rs:3666
 msgid "Modify Returns"
 msgstr ""
 
@@ -812,7 +812,7 @@ msgstr ""
 msgid "Panel"
 msgstr ""
 
-#: crates/core/src/commands.rs:3776
+#: crates/core/src/commands.rs:3777
 msgid "Paste"
 msgstr ""
 
@@ -862,7 +862,7 @@ msgstr "Grundfläche"
 msgid "Plant Family"
 msgstr ""
 
-#: crates/core/src/commands.rs:8653
+#: crates/core/src/commands.rs:8654
 msgid "Plant List"
 msgstr ""
 
@@ -895,8 +895,8 @@ msgstr ""
 msgid "Profile"
 msgstr ""
 
-#: crates/core/src/commands.rs:7171
-#: crates/core/src/commands.rs:7206
+#: crates/core/src/commands.rs:7172
+#: crates/core/src/commands.rs:7207
 #: crates/core/src/engine.rs:1608
 #: crates/core/src/title_starters.rs:35
 #: crates/core/src/title_starters.rs:55
@@ -908,7 +908,7 @@ msgstr "Projekt"
 msgid "Project no."
 msgstr ""
 
-#: crates/core/src/commands.rs:14612
+#: crates/core/src/commands.rs:14613
 msgid "Property Line"
 msgstr ""
 
@@ -932,11 +932,11 @@ msgstr ""
 msgid "Recessed Luminaire"
 msgstr "Einbauleuchte"
 
-#: crates/core/src/commands.rs:3741
+#: crates/core/src/commands.rs:3742
 msgid "Remove Fascia"
 msgstr ""
 
-#: crates/core/src/commands.rs:3700
+#: crates/core/src/commands.rs:3701
 msgid "Remove Wall Sweep"
 msgstr ""
 
@@ -967,11 +967,11 @@ msgstr ""
 msgid "Roof tiles"
 msgstr "Dachziegel"
 
-#: crates/core/src/commands.rs:3709
+#: crates/core/src/commands.rs:3710
 msgid "Roof: Fascia"
 msgstr ""
 
-#: crates/core/src/commands.rs:18249
+#: crates/core/src/commands.rs:18250
 msgid "Room"
 msgstr "Raum"
 
@@ -1009,8 +1009,8 @@ msgstr "Estrich"
 msgid "Seat Height"
 msgstr "Sitzhöhe"
 
-#: crates/core/src/commands.rs:22766
-#: crates/core/src/commands.rs:29509
+#: crates/core/src/commands.rs:22767
+#: crates/core/src/commands.rs:29512
 #: crates/core/src/schedule.rs:1484
 #: crates/core/src/schedule.rs:1503
 msgid "Section"
@@ -1243,7 +1243,7 @@ msgstr "Holz"
 msgid "Title"
 msgstr ""
 
-#: crates/core/src/commands.rs:14695
+#: crates/core/src/commands.rs:14696
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -1294,7 +1294,7 @@ msgstr "Unbegrenzte Höhe"
 msgid "Unclassified"
 msgstr ""
 
-#: crates/core/src/commands.rs:23619
+#: crates/core/src/commands.rs:23620
 msgid "Unnamed"
 msgstr "Unbenannt"
 
@@ -1340,15 +1340,15 @@ msgstr "Wand"
 msgid "Wall Schedule"
 msgstr "Wandtabelle"
 
-#: crates/core/src/commands.rs:3646
+#: crates/core/src/commands.rs:3647
 msgid "Wall Sweep"
 msgstr ""
 
-#: crates/core/src/commands.rs:3678
+#: crates/core/src/commands.rs:3679
 msgid "Wall Sweep Ends"
 msgstr ""
 
-#: crates/core/src/commands.rs:3687
+#: crates/core/src/commands.rs:3688
 msgid "Wall Sweep Properties"
 msgstr ""
 

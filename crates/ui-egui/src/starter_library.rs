@@ -13,7 +13,7 @@ use bimcraft_core::engine::Session;
 use bimcraft_core::files;
 use bimcraft_core::library::Kind;
 use bimcraft_core::model::Model;
-use bimcraft_core::starters::{self, Have, Item, Library};
+use bimcraft_core::starters::{self, Have, Item, Library, On};
 use bimcraft_core::texture::Sampler;
 use bimcraft_i18n::msg;
 use egui::{
@@ -65,25 +65,48 @@ pub(crate) struct StarterLibrary {
     reading: Option<Receiver<Result<Held, String>>>,
     pub(crate) error: Option<String>,
     pub(crate) items: Vec<Item>,
+    /// What is said under each entry's name.
+    under: Vec<String>,
+    /// The entries shown, by their place in `items`, and the categories, both worked out for `sought`.
+    shown: Vec<usize>,
+    groups: Vec<Group>,
+    /// The search and the category those were worked out for.
+    sought: Option<(String, String)>,
     /// The project the entries were last held against.
     listed: Weak<Model>,
     pub(crate) category: String,
     /// Whether the list of categories has yet to be scrolled to the one shown.
     reveal: bool,
+    /// The category clicked while searching, whose heading the entries have yet to be scrolled to.
+    heading: Option<String>,
     pub(crate) search: String,
     pub(crate) chosen: BTreeSet<Key>,
     /// Each entry's picture; none for one with nothing to show.
-    pictures: HashMap<Key, Option<(TextureHandle, bool)>>,
+    pictures: HashMap<Key, Option<(TextureHandle, On)>>,
+    /// What was brought in beside the project's own from this window, and its name here.
+    beside: HashMap<Key, String>,
+    /// What the last Add has to say: what came in and uses the project's own in place of the library's.
+    pub(crate) note: Option<String>,
     /// What the thread that draws them has done, and the rows it was started for.
     drawing: Option<Drawing>,
     back: Back,
 }
 
+/// A category of the library: its key and name, how many entries it has, how many of them the search finds, and how many the
+/// project lacks or has otherwise.
+pub(crate) struct Group {
+    category: String,
+    label: String,
+    all: usize,
+    found: usize,
+    pub(crate) missing: usize,
+}
+
 /// What the thread that draws pictures sends, and the entries it was started for.
 type Drawing = (Receiver<(Key, Option<Drawn>)>, Vec<Key>);
 
-/// A picture as the thread hands it back; `true` for a shape to be tinted with the ink.
-type Drawn = (ColorImage, bool);
+/// A picture as the thread hands it back, and what it stands on.
+type Drawn = (ColorImage, On);
 
 fn key(i: &Item) -> Key {
     (i.category.clone(), i.name.clone())
@@ -118,40 +141,77 @@ fn draw(library: &Library, item: &Item) -> Option<Drawn> {
     if item.kind == Kind::Material {
         let m = library.model.materials.get(&item.name)?;
         let sampler = Sampler::new(m.texture.as_ref()?, m.color, &library.model.images)?;
-        return Some((ColorImage::from_rgb([side, side], &sampler.swatch(side)), false));
+        return Some((ColorImage::from_rgb([side, side], &sampler.swatch(side)), On::Paper));
     }
     let p = starters::picture(library, item, DRAWN)?;
     let side = p.side as usize;
-    Some((ColorImage::from_rgba_unmultiplied([side, side], &p.rgba), p.ink))
+    Some((ColorImage::from_rgba_unmultiplied([side, side], &p.rgba), p.on))
 }
 
 impl StarterLibrary {
     /// The entries shown: the category's, or with something typed all whose name, type or category has it.
-    pub(crate) fn rows(&self) -> Vec<&Item> {
+    pub(crate) fn rows(&self) -> impl Iterator<Item = &Item> {
+        self.shown.iter().filter_map(|i| self.items.get(*i))
+    }
+
+    /// Works out the entries shown and the categories' counts, where the search, the category or the entries changed.
+    fn seek(&mut self) {
+        if self.sought.as_ref().is_some_and(|(search, category)| *search == self.search && *category == self.category) {
+            return;
+        }
+        let mut by: BTreeMap<&str, Group> = BTreeMap::new();
+        for i in &self.items {
+            let g = by.entry(&i.category).or_insert_with(|| Group {
+                category: i.category.clone(),
+                label: category_label(&i.category),
+                all: 0,
+                found: 0,
+                missing: 0,
+            });
+            g.all += 1;
+            g.missing += usize::from(!self.here(i));
+        }
         let find = self.search.trim().to_lowercase();
         let has = |s: &str| s.to_lowercase().contains(&find);
-        self.items
-            .iter()
-            .filter(|i| {
-                if find.is_empty() {
-                    i.category == self.category
-                } else {
-                    has(&i.name) || i.types.iter().any(|(t, _)| has(t)) || has(&category_label(&i.category))
-                }
-            })
-            .collect()
+        let (mut shown, mut category) = (Vec::new(), self.category.clone());
+        // While a file is read there is nothing yet, and the category asked for is kept.
+        if !by.is_empty() && !by.contains_key(category.as_str()) {
+            let first = by.values().min_by_key(|g| crate::lang::sort_key(&g.label));
+            category = first.map_or_else(String::new, |g| g.category.clone());
+        }
+        for (at, i) in self.items.iter().enumerate() {
+            let Some(g) = by.get_mut(i.category.as_str()) else { continue };
+            let is =
+                if find.is_empty() { i.category == category } else { has(&i.name) || i.types.iter().any(|(t, _)| has(t)) || has(&g.label) };
+            if is {
+                shown.push(at);
+                g.found += 1;
+            }
+        }
+        let mut groups: Vec<Group> = by.into_values().collect();
+        groups.sort_by_key(|g| crate::lang::sort_key(&g.label));
+        (self.shown, self.groups, self.category) = (shown, groups, category);
+        self.sought = Some((self.search.clone(), self.category.clone()));
+    }
+
+    /// Whether the project has entry `i` as the library does, its own or one brought in beside its own.
+    fn here(&self, i: &Item) -> bool {
+        i.have == Have::Same || self.beside.contains_key(&key(i))
     }
 
     /// Whether every entry shown has its picture, or was found to have none (tests wait for it).
     #[cfg(test)]
     pub(crate) fn settled(&self) -> bool {
-        self.reading.is_none() && self.drawing.is_none() && self.rows().iter().all(|i| self.pictures.contains_key(&key(i)))
+        self.reading.is_none() && self.drawing.is_none() && self.rows().all(|i| self.pictures.contains_key(&key(i)))
     }
 
     /// The library `source` shown in place of the one that was.
     fn show(&mut self, ctx: &Context, source: Option<PathBuf>, language: bimcraft_core::language::Language) {
         (self.held, self.reading, self.error, self.drawing) = (None, None, None, None);
         self.items.clear();
+        self.sought = None;
+        self.note = None;
+        self.beside.clear();
         self.chosen.clear();
         self.pictures.clear();
         self.listed = Weak::new();
@@ -198,14 +258,17 @@ impl StarterLibrary {
         let Some(held) = &self.held else { return };
         if self.listed.as_ptr() != Arc::as_ptr(m) {
             self.items = starters::list(&held.library, m);
+            self.under = beneath(&self.items, held, m);
             self.listed = Arc::downgrade(m);
-            if !self.items.iter().any(|i| i.category == self.category) {
-                self.category = self.categories().into_iter().next().map_or_else(String::new, |(c, ..)| c);
-            }
+            self.sought = None;
+            // What was brought in beside the project's own and is gone since is offered again.
+            let kinds: HashMap<Key, &Kind> = self.items.iter().map(|i| (key(i), &i.kind)).collect();
+            self.beside.retain(|k, name| kinds.get(k).is_some_and(|kind| m.library.id(kind, name).is_some()));
             // What came into the project meanwhile isn't chosen any more.
-            let offered: BTreeSet<Key> = self.items.iter().filter(|i| i.have != Have::Same).map(key).collect();
+            let offered: BTreeSet<Key> = self.items.iter().filter(|i| !self.here(i)).map(key).collect();
             self.chosen.retain(|k| offered.contains(k));
         }
+        self.seek();
         self.draw_pictures(ctx);
     }
 
@@ -216,7 +279,7 @@ impl StarterLibrary {
                 match rx.try_recv() {
                     Ok((k, image)) => {
                         let shown = image
-                            .map(|(image, ink)| (ctx.load_texture(format!("starter-{}-{}", k.0, k.1), image, TextureOptions::LINEAR), ink));
+                            .map(|(image, on)| (ctx.load_texture(format!("starter-{}-{}", k.0, k.1), image, TextureOptions::LINEAR), on));
                         self.pictures.insert(k, shown);
                     }
                     Err(TryRecvError::Empty) => break,
@@ -230,7 +293,7 @@ impl StarterLibrary {
                 }
             }
         }
-        let todo: Vec<Item> = self.rows().into_iter().filter(|i| !self.pictures.contains_key(&key(i))).cloned().collect();
+        let todo: Vec<Item> = self.rows().filter(|i| !self.pictures.contains_key(&key(i))).cloned().collect();
         // Other rows are shown than those being drawn: those go first now (the thread stops where nobody listens).
         let drawn = |i: &Item| self.drawing.as_ref().is_some_and(|(_, for_)| for_.contains(&key(i)));
         let Some(held) = self.held.as_ref().filter(|_| !todo.iter().all(drawn)) else { return };
@@ -251,17 +314,6 @@ impl StarterLibrary {
         if spawned.is_ok() {
             self.drawing = Some((rx, keys));
         }
-    }
-
-    /// The categories with something in them, by their names: each its key, its name and how many entries it has.
-    fn categories(&self) -> Vec<(String, String, usize)> {
-        let mut by: BTreeMap<&str, usize> = BTreeMap::new();
-        for i in &self.items {
-            *by.entry(&i.category).or_default() += 1;
-        }
-        let mut out: Vec<(String, String, usize)> = by.into_iter().map(|(c, n)| (c.to_string(), category_label(c), n)).collect();
-        out.sort_by_key(|(_, label, _)| crate::lang::sort_key(label));
-        out
     }
 }
 
@@ -284,12 +336,19 @@ impl BimApp {
             reading: None,
             error: None,
             items: Vec::new(),
+            under: Vec::new(),
+            shown: Vec::new(),
+            groups: Vec::new(),
+            sought: None,
             listed: Weak::new(),
             category: category.unwrap_or_default().to_string(),
             reveal: true,
+            heading: None,
             search: String::new(),
             chosen: BTreeSet::new(),
             pictures: HashMap::new(),
+            beside: HashMap::new(),
+            note: None,
             drawing: None,
             back,
         };
@@ -330,6 +389,14 @@ impl BimApp {
         };
         d.error = None;
         d.chosen.clear();
+        for (category, name) in chosen {
+            let renamed = made["renamed"].as_array().into_iter().flatten().find(|r| r["from"] == *name && kind_of(d, category, r));
+            if let Some(to) = renamed.and_then(|r| r["to"].as_str()) {
+                d.beside.insert((category.clone(), name.clone()), to.to_string());
+            }
+        }
+        d.sought = None;
+        d.note = uses_yours(&made);
         let what = match chosen.iter().next() {
             Some((_, name)) if chosen.len() == 1 => named_here(&made, name),
             _ => chosen.len().to_string(),
@@ -340,6 +407,10 @@ impl BimApp {
         if left > 0 {
             text += ". ";
             text += &tf("{} left out: this BIMCraft can't read them.", &[&left.to_string()]);
+        }
+        if let Some(note) = &d.note {
+            text += ". ";
+            text += note;
         }
         self.status = Status { text, error: false, folders: Vec::new() };
         Some(made)
@@ -397,33 +468,45 @@ impl BimApp {
                         ui.set_min_size(vec2(CATEGORIES, LIST));
                         ScrollArea::vertical().id_salt("starter-categories").auto_shrink([false, false]).show(ui, |ui| {
                             ui.spacing_mut().item_spacing.y = 0.0;
-                            for (category, label, n) in d.categories() {
-                                let on = d.search.trim().is_empty() && d.category == category;
-                                let r = category_row(ui, &label, n, on);
+                            let searching = !d.search.trim().is_empty();
+                            let mut clicked = None;
+                            for g in &d.groups {
+                                let on = !searching && d.category == g.category;
+                                let r = category_row(ui, g, searching, on);
                                 // Opened on a category further down, the list shows it.
                                 if on && std::mem::take(&mut d.reveal) {
                                     r.scroll_to_me(Some(Align::Center));
                                 }
                                 if r.clicked() {
-                                    d.category = category;
-                                    d.search.clear();
+                                    clicked = Some((g.category.clone(), g.found));
                                 }
+                            }
+                            // While searching, a click goes to that category's hits.
+                            match clicked {
+                                Some((category, found)) if searching => d.heading = (found > 0).then_some(category),
+                                Some((category, _)) => d.category = category,
+                                None => {}
                             }
                         });
                     });
                     ui.separator();
                     ui.allocate_ui_with_layout(vec2(ui.available_width(), LIST), Layout::top_down(Align::Min), |ui| {
                         ui.set_min_height(LIST);
+                        // A category or a letter typed since this frame began shows now, not on the next.
+                        d.seek();
                         let salt = ("starter-entries", &d.category, d.search.is_empty());
                         ScrollArea::vertical().id_salt(salt).auto_shrink([false, false]).show(ui, |ui| {
                             ui.spacing_mut().item_spacing.y = 0.0;
-                            entries(ui, &mut d, &m, &mut add);
+                            entries(ui, &mut d, &mut add);
                         });
                     });
                 });
                 if let Some(held) = d.held.as_ref().filter(|h| h.left_out > 0) {
                     let text = tf("{} things in this file are left out: this BIMCraft can't read them.", &[&held.left_out.to_string()]);
                     ui.label(RichText::new(text).color(pal().muted));
+                }
+                if let Some(note) = &d.note {
+                    ui.add(egui::Label::new(RichText::new(note).color(pal().muted)).wrap());
                 }
                 if let Some(e) = &d.error {
                     ui.add(egui::Label::new(RichText::new(e).color(pal().error)).wrap());
@@ -483,6 +566,27 @@ fn named_here(made: &Value, name: &str) -> String {
     renamed.unwrap_or(name).to_string()
 }
 
+/// Whether row `r` of the command's reply is of the kind `category` lists.
+fn kind_of(d: &StarterLibrary, category: &str, r: &Value) -> bool {
+    d.items.iter().any(|i| i.category == category && r["from"] == i.name && r["kind"] == i.kind.label())
+}
+
+/// What the command that replied `made` brought in that uses the project's own where the library's differs, in words.
+fn uses_yours(made: &Value) -> Option<String> {
+    const SAID: usize = 3;
+    let rows: Vec<(&str, &str)> =
+        made["uses_yours"].as_array()?.iter().filter_map(|r| Some((r["name"].as_str()?, r["uses"].as_str()?))).collect();
+    let mut text: Vec<String> = rows
+        .iter()
+        .take(SAID)
+        .map(|(name, uses)| tf("{} uses this project's {}, which differs from the library's.", &[name, uses]))
+        .collect();
+    if rows.len() > SAID {
+        text.push(tf("And {} more like it.", &[&(rows.len() - SAID).to_string()]));
+    }
+    (!text.is_empty()).then(|| text.join(" "))
+}
+
 /// The library shown, in a list: BIMCraft's, the user's files by name, and Add Library….
 fn sources(ui: &mut Ui, d: &StarterLibrary, files: &[PathBuf], pick: &mut Option<Option<PathBuf>>, more: &mut bool, forget: &mut bool) {
     let label = |p: &Path| p.file_stem().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned());
@@ -528,19 +632,33 @@ fn ground(ui: &Ui, rect: Rect, on: bool, hovered: bool) {
     ui.painter().rect_filled(rect, 3.0, fill);
 }
 
-/// A category at the left: its name, and how many entries it has in weak ink.
-fn category_row(ui: &mut Ui, label: &str, n: usize, on: bool) -> egui::Response {
+/// A category at the left: its name, and in weak ink how many entries it has, or while `searching` how many are found. One with
+/// nothing to add, or nothing found, is in weak ink whole.
+fn category_row(ui: &mut Ui, g: &Group, searching: bool, on: bool) -> egui::Response {
     let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::click());
-    r.widget_info(|| WidgetInfo::selected(Role::Button, true, on, format!("{label} {n}")));
+    let n = if searching { g.found } else { g.all };
+    r.widget_info(|| WidgetInfo::selected(Role::Button, true, on, format!("{} {n}", g.label)));
+    if !ui.is_rect_visible(rect) {
+        return r;
+    }
     ground(ui, rect, on, r.hovered());
     let count = line(ui, RichText::new(n.to_string()), pos2(rect.right() - 8.0, rect.center().y), 40.0, true, pal().muted);
     let room = rect.width() - count - 24.0;
-    line(ui, RichText::new(label), pos2(rect.left() + 8.0, rect.center().y), room, false, pal().text);
-    r
+    let live = if searching { g.found > 0 } else { g.missing > 0 };
+    line(ui, RichText::new(&g.label), pos2(rect.left() + 8.0, rect.center().y), room, false, if live { pal().text } else { pal().muted });
+    if searching {
+        return r;
+    }
+    r.on_hover_ui(|ui| {
+        ui.label(match g.missing {
+            0 => t("The project has all of these").to_string(),
+            n => tf("{} of {} not in the project", &[&n.to_string(), &g.all.to_string()]),
+        });
+    })
 }
 
 /// The entries shown, under their categories' names when something is searched for.
-fn entries(ui: &mut Ui, d: &mut StarterLibrary, m: &Model, add: &mut Option<BTreeSet<Key>>) {
+fn entries(ui: &mut Ui, d: &mut StarterLibrary, add: &mut Option<BTreeSet<Key>>) {
     if d.reading.is_some() && d.items.is_empty() {
         ui.label(RichText::new(t("Reading the library…")).color(pal().muted));
         return;
@@ -548,21 +666,26 @@ fn entries(ui: &mut Ui, d: &mut StarterLibrary, m: &Model, add: &mut Option<BTre
     let Some(held) = &d.held else { return };
     let searching = !d.search.trim().is_empty();
     let (mut toggled, mut under) = (None, None);
-    let rows = d.rows();
-    if rows.is_empty() {
+    let mut heading = d.heading.take();
+    if d.shown.is_empty() {
         let none = if searching { msg!("Nothing in the library has that name.") } else { msg!("The library has nothing to add.") };
         ui.label(RichText::new(t(none)).color(pal().muted));
     }
-    for i in rows {
+    for at in &d.shown {
+        let (Some(i), Some(beneath)) = (d.items.get(*at), d.under.get(*at)) else { continue };
         if searching && under != Some(&i.category) {
             ui.add_space(if under.is_some() { 8.0 } else { 0.0 });
-            ui.label(RichText::new(category_label(&i.category)).color(pal().muted));
+            let r = ui.label(RichText::new(category_label(&i.category)).color(pal().muted));
+            if heading.take_if(|c| *c == i.category).is_some() {
+                r.scroll_to_me(Some(Align::Min));
+            }
             under = Some(&i.category);
         }
         let k = key(i);
         let on = d.chosen.contains(&k);
-        let (r, ticked) = entry(ui, i, held, d.pictures.get(&k).and_then(Option::as_ref), on, m);
-        if i.have == Have::Same {
+        let row = Row { i, held, under: beneath, beside: d.beside.get(&k).map(String::as_str), on };
+        let (r, ticked) = entry(ui, &row, d.pictures.get(&k).and_then(Option::as_ref));
+        if d.here(i) {
             continue;
         }
         if r.double_clicked() {
@@ -578,11 +701,22 @@ fn entries(ui: &mut Ui, d: &mut StarterLibrary, m: &Model, add: &mut Option<BTre
     }
 }
 
+/// An entry as its row shows it: what is said under its name, what it is called here where it came in beside the project's own,
+/// and whether it is chosen.
+struct Row<'a> {
+    i: &'a Item,
+    held: &'a Held,
+    under: &'a str,
+    beside: Option<&'a str>,
+    on: bool,
+}
+
 /// An entry's row: its tick box, its picture, its name over its types or its size, and what the project has of it. A click
 /// anywhere on it ticks it: the row's answer, and whether the box itself was clicked.
-fn entry(ui: &mut Ui, i: &Item, held: &Held, picture: Option<&(TextureHandle, bool)>, on: bool, m: &Model) -> (egui::Response, bool) {
+fn entry(ui: &mut Ui, row: &Row<'_>, picture: Option<&(TextureHandle, On)>) -> (egui::Response, bool) {
+    let Row { i, held, under, beside, on } = *row;
     let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
-    let offered = i.have != Have::Same;
+    let offered = i.have != Have::Same && beside.is_none();
     r.widget_info(|| WidgetInfo::selected(Role::Button, offered, on, &i.name));
     if !ui.is_rect_visible(rect) {
         return (r, false);
@@ -602,6 +736,7 @@ fn entry(ui: &mut Ui, i: &Item, held: &Held, picture: Option<&(TextureHandle, bo
     paint_picture(ui, i, held, picture, square);
 
     let (state, tip) = match i.have {
+        _ if beside.is_some() => (tf("In project as {}", &[beside.unwrap_or_default()]), ""),
         Have::No => (String::new(), ""),
         Have::Same => (t("In project").to_string(), ""),
         Have::Partly => {
@@ -616,46 +751,48 @@ fn entry(ui: &mut Ui, i: &Item, held: &Held, picture: Option<&(TextureHandle, bo
     let taken = if state.is_empty() { 0.0 } else { line(ui, RichText::new(state), pos2(rect.right() - 10.0, y), 170.0, true, pal().muted) };
     let left = square.right() + 10.0;
     let room = rect.right() - 20.0 - taken - left;
-    let under = beneath(i, held, m);
     let ink = if offered { pal().text } else { pal().muted };
     if under.is_empty() {
         line(ui, RichText::new(&i.name), pos2(left, y), room, false, ink);
     } else {
         line(ui, RichText::new(&i.name), pos2(left, y - 9.0), room, false, ink);
-        line(ui, RichText::new(&under).small(), pos2(left, y + 9.0), room, false, pal().muted);
+        line(ui, RichText::new(under).small(), pos2(left, y + 9.0), room, false, pal().muted);
     }
     // The whole of what the row may cut short, and what adding does.
     let r = r.on_hover_ui(|ui| {
         ui.label(RichText::new(&i.name).strong());
-        for text in [under.as_str(), if tip.is_empty() { "" } else { t(tip) }].into_iter().filter(|s| !s.is_empty()) {
+        for text in [under, if tip.is_empty() { "" } else { t(tip) }].into_iter().filter(|s| !s.is_empty()) {
             ui.label(text);
         }
     });
     (r, ticked)
 }
 
-/// What is said under an entry's name: a family's types, or how thick a wall, floor, roof or ceiling type is.
-fn beneath(i: &Item, held: &Held, m: &Model) -> String {
-    match &i.kind {
-        Kind::Family => i.types.iter().map(|(t, _)| t.as_str()).collect::<Vec<_>>().join(", "),
-        Kind::Type(c) => held
-            .library
-            .model
-            .layered_types()
-            .find(|(category, name, ..)| category == c && *name == i.name)
-            .map_or_else(String::new, |(_, _, thickness, _)| m.units.length(thickness)),
-        _ => String::new(),
-    }
+/// What is said under each entry's name: a family's types, or how thick a wall, floor, roof or ceiling type is.
+fn beneath(items: &[Item], held: &Held, m: &Model) -> Vec<String> {
+    let thick: HashMap<(&str, &str), f64> = held.library.model.layered_types().map(|(c, name, mm, _)| ((c, name), mm)).collect();
+    items
+        .iter()
+        .map(|i| match &i.kind {
+            Kind::Family => i.types.iter().map(|(t, _)| t.as_str()).collect::<Vec<_>>().join(", "),
+            Kind::Type(c) => thick.get(&(c.as_str(), i.name.as_str())).map_or_else(String::new, |mm| m.units.length(*mm)),
+            _ => String::new(),
+        })
+        .collect()
 }
 
 /// An entry's picture in `at`: what was drawn of it, a material's colour, or else its category's icon.
-fn paint_picture(ui: &Ui, i: &Item, held: &Held, picture: Option<&(TextureHandle, bool)>, at: Rect) {
+fn paint_picture(ui: &Ui, i: &Item, held: &Held, picture: Option<&(TextureHandle, On)>, at: Rect) {
     let p = ui.painter();
     match (picture, held.library.model.materials.get(&i.name).filter(|_| i.kind == Kind::Material)) {
-        (Some((texture, ink)), _) => {
-            let tint = if *ink { pal().text } else { Color32::WHITE };
+        (Some((texture, on)), material) => {
+            // A thing stands on what the 3D view's ground is; a sheet is white, and has its own edge.
+            if *on == On::Canvas {
+                p.rect_filled(at, 2.0, crate::canvas::color(bimcraft_core::render::PAPER));
+            }
+            let tint = if *on == On::Ink { pal().text } else { Color32::WHITE };
             p.image(texture.id(), at, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), tint);
-            if *ink {
+            if *on != On::Canvas && material.is_none() {
                 return;
             }
         }

@@ -3473,8 +3473,9 @@ pub static ALL: &[Command] = &[
          `door`, `fascia` or `material`) it adds all of that category, with `names` those alone, and what they need: a type's \
          materials and profile family, a material's pictures and patterns. What the project has is never written over: it is \
          `skipped`, or with `existing: rename` the library's comes in beside it as `name 2` where they differ. A family the project \
-         has less some of its types gets those. The reply lists `added`, `skipped`, `renamed`, `with` (what came along) and \
-         `left_out`",
+         has less some of its types gets those. The reply lists `added`, `skipped`, `renamed`, `with` (what came along), \
+         `uses_yours` (an entry that came in uses one of the project's own that differs from the library's: `{name, kind, uses}`; \
+         name both with `existing: rename` for the library's instead) and `left_out`",
         starters,
         Files::Conditional,
     )
@@ -26288,16 +26289,18 @@ fn starters(s: &mut Session, p: &Value) -> R {
     let stays = |h: Have| h == Have::Same || existing == Existing::Skip && matches!(h, Have::Differs | Have::Other);
     if wanted.iter().all(|i| stays(i.have) && i.types.iter().all(|(_, have)| *have)) {
         let skipped: Vec<Value> = wanted.iter().map(|i| row(&i.kind, &i.name)).collect();
-        return Ok(json!({"added": [], "skipped": skipped, "renamed": [], "with": [], "left_out": unread}));
+        return Ok(json!({"added": [], "skipped": skipped, "renamed": [], "with": [], "uses_yours": [], "left_out": unread}));
     }
     let wanted: Vec<(Kind, String)> = wanted.iter().map(|i| (i.kind.clone(), i.name.clone())).collect();
     let made = starters::add(s.model_mut(), &library, &wanted, existing).map_err(|e| bad(c, e))?;
     let rows = |l: &[(Kind, String)]| l.iter().map(|(k, n)| row(k, n)).collect::<Vec<_>>();
     let renamed: Vec<Value> = made.renamed.iter().map(|(k, a, b)| json!({"kind": k.label(), "from": a, "to": b})).collect();
+    let uses: Vec<Value> = made.uses.iter().map(|(by, (k, n))| json!({"name": by, "kind": k.label(), "uses": n})).collect();
     unread.extend(made.left_out.iter().map(|w| json!(w)));
-    Ok(
-        json!({"added": rows(&made.added), "skipped": rows(&made.skipped), "renamed": renamed, "with": rows(&made.with), "left_out": unread}),
-    )
+    Ok(json!({
+        "added": rows(&made.added), "skipped": rows(&made.skipped), "renamed": renamed, "with": rows(&made.with),
+        "uses_yours": uses, "left_out": unread,
+    }))
 }
 
 fn symbol_set(s: &mut Session, p: &Value) -> R {
