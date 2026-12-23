@@ -1399,6 +1399,14 @@ impl BimApp {
     /// go (snapped); from anywhere else a box, picking the lines in it (from the left, wholly inside; from the right,
     /// touching too), or a line where it began if it hardly moved. True when one ended this frame: that's no click.
     pub(crate) fn sketch_drag(&mut self, ui: &Ui, response: &Response, rect: Rect, view: &View, level: Id) -> bool {
+        // A box egui drags no more, its view left with the button down, is no box when the view comes back.
+        if !response.dragged()
+            && !response.drag_stopped()
+            && let Some(sk) = &mut self.sketch
+            && matches!(sk.drag, Some(Drag::Box(_)))
+        {
+            sk.drag = None;
+        }
         // Walls' Outline with Ctrl draws a box over walls (`canvas.rs`); without it the sketch's lines are boxed as usual.
         // The click's own modifiers count too, as they do there.
         let ctrl = crate::canvas::click_modifiers(ui);

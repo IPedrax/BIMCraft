@@ -466,6 +466,10 @@ pub(crate) fn show(
             _ => None,
         };
     }
+    // A box egui drags no more, its view left with the button down, is no box when the view comes back.
+    if matches!(m.drag, Some(Drag::Box(_))) && !response.dragged() && !response.drag_stopped() {
+        m.drag = None;
+    }
     // Shift and the middle button, or a drag the tool doesn't take, orbit; the middle button pans.
     cam = m.nav.navigate(ui, &response, &input, cam, m.drag.is_some(), false, false, None).cam;
     if response.dragged()

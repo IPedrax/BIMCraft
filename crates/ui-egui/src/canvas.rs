@@ -3190,6 +3190,10 @@ impl BimApp {
                 }
             });
         }
+        // A box egui drags no more, its view left with the button down, is no box when the view comes back.
+        if matches!(self.canvas.drag, Some(Drag::Box(_))) && !response.dragged() && !response.drag_stopped() {
+            self.canvas.drag = None;
+        }
         let at = ui.input(|i| i.pointer.latest_pos()).map(|p| (p.x - rect.min.x, p.y - rect.min.y));
         // What the box would take, were it let go here: found as it is on release (below).
         self.canvas.boxed = match (self.canvas.drag, at) {
@@ -3771,6 +3775,10 @@ impl BimApp {
         {
             self.canvas.prior = None;
             self.canvas.drag = Some(Drag::Box(o));
+        }
+        // A box egui drags no more, its view left with the button down, is no box when the view comes back.
+        if matches!(self.canvas.drag, Some(Drag::Box(_))) && !response.dragged() && !response.drag_stopped() {
+            self.canvas.drag = None;
         }
         let at = ui.input(|i| i.pointer.latest_pos()).map(local);
         if response.drag_stopped()

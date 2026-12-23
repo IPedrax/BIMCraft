@@ -94,7 +94,7 @@ fn picking_a_railings_host_lights_the_one_the_box_would_take() {
 }
 
 #[test]
-fn a_box_left_by_a_change_of_tool_lights_nothing_once_the_button_is_up() {
+fn a_box_left_by_a_change_of_view_lights_nothing_once_the_button_is_up() {
     let mut h = app(SAMPLE);
     let (a, b) = (h.state().screen(P2(11400.0, 6000.0)), h.state().screen(P2(9400.0, 4200.0)));
     let button = |pos, pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
@@ -116,6 +116,45 @@ fn a_box_left_by_a_change_of_tool_lights_nothing_once_the_button_is_up() {
     h.hover_at(b + vec2(10.0, 10.0));
     h.run();
     assert!(h.state().canvas.boxed.is_empty() && h.state().orbit.boxed.is_empty());
+}
+
+#[test]
+fn a_box_left_by_a_change_of_view_is_gone_when_the_view_comes_back() {
+    let mut h = app(SAMPLE);
+    let button = |pos, pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    let lit = |h: &Harness<BimApp>| h.state().canvas.boxed.len() + h.state().orbit.boxed.len();
+    let plan = h.state().sheet;
+    let show = |app: &mut BimApp, solid: bool| if solid { app.open_3d(None) } else { app.open_sheet(plan) };
+    let mut left = Vec::new();
+    for solid in [false, true] {
+        show(h.state_mut(), solid);
+        h.run_steps(4);
+        // From the right, a crossing: what it touches is lit.
+        let at = |p: [f64; 2]| if solid { h.state().screen3([p[0], p[1], 1500.0]) } else { h.state().screen(P2(p[0], p[1])) };
+        let (p, q) = (at([11400.0, 6000.0]), at([9400.0, 4200.0]));
+        let (from, to) = if p.x > q.x { (p, q) } else { (q, p) };
+        h.hover_at(from);
+        h.run();
+        h.event(button(from, true));
+        h.run();
+        h.hover_at(to);
+        h.run_steps(3);
+        assert!(lit(&h) > 0, "dragged, solid {solid}");
+        // The button comes up over the other view; back in the first, it goes down again and hasn't moved yet.
+        show(h.state_mut(), !solid);
+        h.run_steps(2);
+        h.event(button(to, false));
+        h.run_steps(2);
+        show(h.state_mut(), solid);
+        h.run_steps(2);
+        h.event(button(to, true));
+        h.run_steps(2);
+        left.push(lit(&h));
+        h.event(button(to, false));
+        h.run_steps(2);
+        h.state_mut().selection.clear();
+    }
+    assert_eq!(left, [0, 0], "in the plan, in 3D");
 }
 
 #[test]

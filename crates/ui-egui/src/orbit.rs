@@ -1917,6 +1917,10 @@ impl Orbit {
                 self.before = Some(cam);
             }
         }
+        // A box egui drags no more, its view left with the button down, is no box when the view comes back.
+        if !response.dragged() && !response.drag_stopped() {
+            self.select = None;
+        }
         let mut selected_box = None;
         if response.drag_stopped()
             && let Some(from) = self.select.take()

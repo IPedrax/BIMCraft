@@ -6209,6 +6209,7 @@ impl Scene {
         // The lines drawn over the surfaces: a component's model lines, a ground's contours. What draws nothing else is boxed by
         // them, and what has surfaces too, by both.
         let mut lines: BTreeMap<Id, (bool, bool)> = BTreeMap::new();
+        let cut = look.section_box();
         for st in &self.strokes {
             if crate::link::is_linked(st.owner)
                 || !(look.shows(st.owner) && look.forms_show(st.vis, false))
@@ -6216,7 +6217,10 @@ impl Scene {
             {
                 continue;
             }
-            let [p, q] = st.ends.map(|p| {
+            // As the pictures draw it (`wire_line`): what the section box cuts away, or lies behind the eye, is not there.
+            let kept = cut.map_or(Some(st.ends), |bx| within(st.ends[0], st.ends[1], bx));
+            let Some(ends) = kept.and_then(|[a, b]| project.line_in_front(a, b)) else { continue };
+            let [p, q] = ends.map(|p| {
                 let (x, y, _) = project.at(p);
                 P2(x, y)
             });
@@ -9150,7 +9154,7 @@ impl Scene {
 mod tests {
     use super::*;
 
-    /// The 3D view's elements box `a` to `b` takes, going through every triangle: what [`Scene::in_box`] must find.
+    /// The 3D view's elements box `a` to `b` takes, going through every triangle and line: what [`Scene::in_box`] must find.
     fn boxed_by_every_triangle(s: &Scene, cam: &Camera, a: P2, b: P2, crossing: bool, look: &Look) -> BTreeSet<Id> {
         let boxed = crate::geom::SelectBox { crossing, ..crate::geom::SelectBox::dragged(a, b) };
         let mut found: BTreeMap<Id, (bool, bool)> = BTreeMap::new();
@@ -9164,6 +9168,19 @@ mod tests {
                 *e = (e.0 && on.iter().all(|q| boxed.holds(*q)), e.1 || boxed.touches(&on));
             }
         }
+        for st in s.strokes.iter().filter(|st| look.shows(st.owner) && look.forms_show(st.vis, false)) {
+            if look.line_edge(st.owner, st.sub, EDGE).is_none() {
+                continue;
+            }
+            let kept = look.section_box().map_or(Some(st.ends), |bx| within(st.ends[0], st.ends[1], bx));
+            let Some(ends) = kept.and_then(|[a, b]| cam.in_front(a, b)) else { continue };
+            let [p, q] = ends.map(|p| {
+                let (x, y, _) = cam.project(p);
+                P2(x, y)
+            });
+            let e = found.entry(st.owner).or_insert((true, false));
+            *e = (e.0 && boxed.holds(p) && boxed.holds(q), e.1 || boxed.meets(p, q));
+        }
         found.into_iter().filter(|(_, (all, any))| if crossing { *any } else { *all }).map(|(id, _)| id).collect()
     }
 
@@ -9171,13 +9188,19 @@ mod tests {
     fn a_box_in_3d_takes_by_each_elements_box_what_going_through_every_triangle_takes() {
         let mut s = crate::engine::Session::new();
         s.script(crate::sample::SAMPLE).unwrap();
+        // A component drawn as a line alone, through the house and past it.
+        let line = serde_json::json!({"start": [-3000, 0, 500], "end": [9000, 0, 4000],
+            "host": {"plane": crate::family::CENTER_FRONT_BACK.to_string()}});
+        s.execute("family", &serde_json::json!({"name": "L", "category": "generic", "types": {"A": {}}, "model_lines": [line]})).unwrap();
+        s.execute("component", &serde_json::json!({"family": "L", "at": [1000, 2000]})).unwrap();
         let mut tried = (0, 0);
         for hidden in [false, true] {
             if hidden {
                 s.script(r#"graphics {"view": "{3D}", "hide": ["door"]}"#).unwrap();
+                s.execute("section_box", &serde_json::json!({"view": "{3D}", "min": [0, 0, 0], "max": [6000, 5000, 2500]})).unwrap();
             }
             let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
-            assert!(!scene.spans.is_empty());
+            assert!(!scene.spans.is_empty() && !scene.strokes.is_empty());
             for (azimuth, elevation, lens) in [(-45.0, 35.0, None), (20.0, 5.0, None), (0.0, 90.0, None), (-60.0, 25.0, Some(24.0))] {
                 let cam = scene.fit(azimuth, elevation, 800, 600).sized(800, 600, lens);
                 for k in 0..40 {
