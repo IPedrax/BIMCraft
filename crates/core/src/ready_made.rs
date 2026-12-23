@@ -202,8 +202,19 @@ pub struct Plan {
     pub adds: Vec<String>,
     /// The parameters there are that come to be for its category too.
     pub widens: Vec<String>,
+    /// The columns it had to leave out, by the recipe's names, and why.
+    pub left: Vec<(&'static str, String)>,
+    /// What to look at first.
+    pub first: Vec<String>,
+    /// The recipe's name of each of `fields`.
+    columns: Vec<&'static str>,
+}
+
+impl Plan {
     /// What it had to leave out and why, and what to look at first.
-    pub notes: Vec<String>,
+    pub fn notes(&self) -> Vec<String> {
+        self.left.iter().map(|(_, why)| why).chain(&self.first).cloned().collect()
+    }
 }
 
 /// Where a wanted parameter comes from.
@@ -258,17 +269,31 @@ pub fn plan(m: &Model, ready: &Ready) -> Plan {
             || m.parameters.get(name).is_some_and(|p| p.categories.iter().any(|c| c == ready.category))
     };
     let (name, fills) = free_name(m, ready);
-    let mut plan =
-        Plan { name, fills, fields: Vec::new(), sort: Vec::new(), grouped: false, adds: Vec::new(), widens: Vec::new(), notes: Vec::new() };
+    let mut plan = Plan {
+        name,
+        fills,
+        fields: Vec::new(),
+        sort: Vec::new(),
+        grouped: false,
+        adds: Vec::new(),
+        widens: Vec::new(),
+        left: Vec::new(),
+        first: Vec::new(),
+        columns: Vec::new(),
+    };
     let Some(recipe) = &ready.recipe else { return plan };
     plan.grouped = recipe.grouped;
     for col in recipe.columns {
+        let column = match col {
+            Col::Own(name) | Col::Total(name) => name,
+            Col::Needs(w) => w.name,
+        };
         let (name, total) = match col {
             Col::Own(name) | Col::Total(name) => {
                 // Type Mark and Comments, by what the project calls them.
                 let name = type_mark::named(m, name).unwrap_or(name).to_string();
                 if !has(&name) {
-                    plan.notes.push(in_the_way(m, ready.category, &name));
+                    plan.left.push((column, in_the_way(m, ready.category, &name)));
                     continue;
                 }
                 (name, matches!(col, Col::Total(_)))
@@ -284,16 +309,17 @@ pub fn plan(m: &Model, ready: &Ready) -> Plan {
                     (name, false)
                 }
                 Source::Not(why) => {
-                    plan.notes.push(why);
+                    plan.left.push((column, why));
                     continue;
                 }
             },
         };
         plan.fields.push(Field { name, total, ..Field::default() });
+        plan.columns.push(column);
     }
     if !plan.adds.is_empty() && !m.dictionaries.is_empty() {
         let names: Vec<&str> = m.dictionaries.keys().map(String::as_str).collect();
-        plan.notes.push(format!("If the {} dictionary has {}, import from it first.", names.join(" or "), plan.adds.join(" or ")));
+        plan.first.push(format!("If the {} dictionary has {}, import from it first.", names.join(" or "), plan.adds.join(" or ")));
     }
     plan.sort = recipe
         .sort
@@ -305,8 +331,25 @@ pub fn plan(m: &Model, ready: &Ready) -> Plan {
     plan
 }
 
+/// `fields`, a schedule's made of `ready`, with those of the `left` out columns there can be now, each in its recipe's place;
+/// and the names of the ones added. None where there's nothing to add.
+pub fn add_left(plan: &Plan, left: &[&str], fields: &[Field]) -> Option<(Vec<String>, Vec<Field>)> {
+    let (mut fields, mut added) = (fields.to_vec(), Vec::new());
+    let at = |fields: &[Field], name: &str| fields.iter().position(|f| f.name == name);
+    for (i, (column, field)) in plan.columns.iter().zip(&plan.fields).enumerate() {
+        if !left.contains(column) || at(&fields, &field.name).is_some() {
+            continue;
+        }
+        // After the nearest column before it that is still there.
+        let before = plan.fields.iter().take(i).rev().find_map(|f| at(&fields, &f.name));
+        fields.insert(before.map_or(0, |b| b + 1), field.clone());
+        added.push(field.name.clone());
+    }
+    (!added.is_empty()).then_some((added, fields))
+}
+
 /// Whether `sc` is as every project has it in its language: placed on a sheet or not, nothing of it has been changed.
-fn untouched(m: &Model, sc: &Schedule) -> bool {
+pub fn untouched(m: &Model, sc: &Schedule) -> bool {
     let name = schedule::builtin(None, Some(&sc.of)).map(|(_, n)| m.language.word(n).to_string());
     name.is_some_and(|name| *sc == Schedule { name, of: sc.of.clone(), standard: sc.standard, ..Schedule::default() })
 }
@@ -338,9 +381,15 @@ pub(crate) fn fill(m: &mut Model, ready: &Ready, p: &Value) -> Result<(Value, Ma
     let name = q.get("name").and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty());
     let fills = name.map_or(plan.fills, |n| schedule::builtin(Some(n), None).is_some() || schedule::named(m, n).is_some());
     says.insert(if fills { "filled" } else { "made" }.into(), json!(name.unwrap_or(&plan.name)));
-    if given("fields") {
-        // Its own columns gone, so is what they need.
-        (plan.adds, plan.widens, plan.notes) = Default::default();
+    let own = given("fields");
+    if own {
+        // Of its columns only the given ones are there, and what those need.
+        let named = |n: &String| {
+            q.get("fields").and_then(Value::as_array).into_iter().flatten().any(|f| f.as_str().or_else(|| f["name"].as_str()) == Some(n))
+        };
+        plan.adds.retain(named);
+        plan.widens.retain(named);
+        (plan.left, plan.first) = Default::default();
     }
     for name in &plan.widens {
         if let Some(param) = m.parameters.get_mut(name) {
@@ -363,8 +412,8 @@ pub(crate) fn fill(m: &mut Model, ready: &Ready, p: &Value) -> Result<(Value, Ma
     if !plan.widens.is_empty() {
         says.insert("parameters_widened".into(), json!(plan.widens));
     }
-    if !plan.notes.is_empty() {
-        says.insert("notes".into(), json!(plan.notes));
+    if !plan.notes().is_empty() {
+        says.insert("notes".into(), json!(plan.notes()));
     }
     let sorts = !given("fields") || given("sort");
     let mut or = |key: &str, v: Value| {
@@ -378,7 +427,10 @@ pub(crate) fn fill(m: &mut Model, ready: &Ready, p: &Value) -> Result<(Value, Ma
         or("sort", serde_json::to_value(&plan.sort).map_err(|e| e.to_string())?);
         or("grouped", json!(plan.grouped));
     }
-    or("calculate", json!("shown"));
+    // One there is, given its columns, keeps how it works things out.
+    if !(own && fills) {
+        or("calculate", json!("shown"));
+    }
     q.insert("category".into(), json!(ready.category));
     Ok((Value::Object(q), says))
 }

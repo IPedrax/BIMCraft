@@ -9,7 +9,7 @@ use crate::popup::Modal;
 use bimcraft_i18n::msg;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use bimcraft_core::curtain::MullionPosition;
 use bimcraft_core::dims::{self, Signs};
@@ -6882,6 +6882,48 @@ pub(crate) struct NewSchedule {
     name: String,
     /// The ready-made ones the project has a schedule named as, worked out when the window opened.
     there: Vec<&'static str>,
+    /// Why OK didn't make it, as the status says it until the window closes.
+    refused: Option<String>,
+}
+
+/// What a ready-made schedule had to leave out, over its table until it is dismissed, and the columns there can be now.
+pub(crate) struct ScheduleNote {
+    sheet: Sheet,
+    ready: &'static ready_made::Ready,
+    /// The columns left out that it still has none of, by the recipe's names.
+    left: Vec<&'static str>,
+    /// What to look at first, as it was when the schedule was made.
+    first: Vec<String>,
+    /// What it says and offers, worked out again only when the project changed: the names of the columns, and the
+    /// schedule's fields with them.
+    model: Weak<Model>,
+    lines: Vec<String>,
+    offer: Option<(Vec<String>, Vec<Field>)>,
+}
+
+impl ScheduleNote {
+    /// The note of what making `ready` by `plan` left out; none where it left out nothing.
+    fn new(sheet: Sheet, ready: &'static ready_made::Ready, plan: &ready_made::Plan) -> Option<ScheduleNote> {
+        let left = plan.left.iter().map(|(column, _)| *column).collect();
+        let note = ScheduleNote { sheet, ready, left, first: plan.first.clone(), model: Weak::new(), lines: Vec::new(), offer: None };
+        (!plan.left.is_empty() || !plan.first.is_empty()).then_some(note)
+    }
+
+    /// Bring it up to `model`, where `sc` is its schedule.
+    fn refresh(&mut self, model: &Arc<Model>, sc: &bimcraft_core::model::Schedule) {
+        if self.model.as_ptr() == Arc::as_ptr(model) {
+            return;
+        }
+        self.model = Arc::downgrade(model);
+        (self.lines, self.offer) = (Vec::new(), None);
+        // Undone, it is the project's own again, with nothing left out.
+        if ready_made::untouched(model, sc) {
+            return;
+        }
+        let plan = ready_made::plan(model, self.ready);
+        self.lines = plan.left.iter().filter(|(c, _)| self.left.contains(c)).map(|(_, why)| why).chain(&self.first).cloned().collect();
+        self.offer = ready_made::add_left(&plan, &self.left, &sc.fields);
+    }
 }
 
 impl NewSchedule {
@@ -6904,6 +6946,21 @@ impl NewSchedule {
         self.ready = Some((ready, plan));
     }
 
+    /// As it was left for another window, by what the project is now: a name typed stays.
+    fn again(self, model: &Model) -> NewSchedule {
+        let mut d = NewSchedule { refused: self.refused, ..NewSchedule::new(model) };
+        match (self.ready, self.category) {
+            (Some((ready, plan)), _) => {
+                d.pick_ready(model, ready);
+                if self.name != plan.name {
+                    d.name = self.name;
+                }
+            }
+            (None, category) => (d.category, d.name) = (category, self.name),
+        }
+        d
+    }
+
     fn pick_category(&mut self, model: &Model, cat: &'static str) {
         (self.category, self.ready) = (Some(cat), None);
         // Named after it, as one of its kind there isn't yet.
@@ -6919,7 +6976,7 @@ impl NewSchedule {
 
 /// What a ready-made schedule is, beside its name: what it is for, its headings over a few empty rows, and what it adds. Whether
 /// Project Parameters was asked for.
-fn ready_made_sample(ui: &mut Ui, ready: &ready_made::Ready, plan: &ready_made::Plan) -> bool {
+fn ready_made_sample(ui: &mut Ui, ready: &ready_made::Ready, plan: &ready_made::Plan, name: &str) -> bool {
     ui.add(egui::Label::new(RichText::new(t(ready.says)).weak()).wrap());
     ui.add_space(8.0);
     ScrollArea::horizontal().id_salt(("ready-made", ready.key)).show(ui, |ui| {
@@ -6954,16 +7011,21 @@ fn ready_made_sample(ui: &mut Ui, ready: &ready_made::Ready, plan: &ready_made::
         ui.add_space(4.0);
         ui.add(egui::Label::new(RichText::new(text).color(ink)).wrap());
     };
+    if plan.fills && name.trim() == plan.name {
+        line(ui, tf("Fills the project's {}.", &[&plan.name]), pal().muted);
+    }
     if !plan.adds.is_empty() {
         line(ui, tf("Adds to the project: {}", &[&plan.adds.join(", ")]), pal().muted);
     }
     if !plan.widens.is_empty() {
         line(ui, tf("Uses what the project has: {}", &[&plan.widens.join(", ")]), pal().muted);
     }
-    for note in &plan.notes {
-        line(ui, note.clone(), pal().error);
+    let notes = plan.notes();
+    let any = !notes.is_empty();
+    for note in notes {
+        line(ui, note, pal().error);
     }
-    !plan.notes.is_empty() && ui.link(t("Project Parameters")).clicked()
+    any && ui.link(t("Project Parameters")).clicked()
 }
 
 /// Schedule Properties' tabs.
@@ -7318,6 +7380,12 @@ impl BimApp {
     /// View > Schedules > Schedule/Quantities: a ready-made schedule, or a category and a name. OK makes the schedule and
     /// opens it; one by category opens its properties on Fields too, a ready-made one having nothing left to choose.
     pub(crate) fn new_schedule_window(&mut self, ctx: &Context) {
+        // Back from Project Parameters, with what was picked there.
+        if self.parameter_manager.is_none()
+            && let Some(d) = self.new_schedule_after.take()
+        {
+            self.new_schedule = Some(d.again(&self.session.model));
+        }
         let Some(mut d) = self.new_schedule.take() else { return };
         let (mut ok, mut cancel, mut parameters) = (false, false, false);
         let model = Arc::clone(&self.session.model);
@@ -7364,7 +7432,7 @@ impl BimApp {
                         ui.add(TextEdit::singleline(&mut d.name).desired_width(300.0)).labelled_by(l.id);
                         ui.add_space(8.0);
                         if let Some((ready, plan)) = &d.ready {
-                            parameters = ready_made_sample(ui, ready, plan);
+                            parameters = ready_made_sample(ui, ready, plan, &d.name);
                         }
                     });
                 });
@@ -7380,16 +7448,22 @@ impl BimApp {
                 });
             });
         });
-        if ok && !cancel && !d.name.trim().is_empty() && self.make_new_schedule(&d) {
-            return;
+        if ok && !cancel && !d.name.trim().is_empty() {
+            if self.make_new_schedule(&d) {
+                return;
+            }
+            d.refused = Some(self.status.text.clone());
         }
         if parameters {
             self.parameter_manager = Some(crate::parameters::ParameterManager::new(&model));
+            self.new_schedule_after = Some(d);
             return;
         }
-        // Refused, it stays open, the status saying why, to be named again.
+        // Refused, it stays open, the status saying why, to be named again; given up, there's nothing more to say.
         if !(cancel || r.should_close()) {
             self.new_schedule = Some(d);
+        } else if d.refused.is_some_and(|why| why == self.status.text) {
+            self.status = Status::default();
         }
     }
 
@@ -7420,10 +7494,51 @@ impl BimApp {
             if d.ready.is_none() {
                 self.schedule_dialog = Some(ScheduleDialog::default());
             }
-            let notes: Vec<String> = made["notes"].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect();
-            self.schedule_notes = (!notes.is_empty()).then_some((sheet, notes));
+            self.schedule_notes.retain(|n| n.sheet != sheet);
+            self.schedule_notes.extend(d.ready.as_ref().and_then(|(ready, plan)| ScheduleNote::new(sheet, ready, plan)));
         }
         true
+    }
+
+    /// Over the schedule on screen, `sc`: what a ready-made one had to leave out, the way to Project Parameters, and the
+    /// column once there can be one.
+    pub(crate) fn schedule_note(&mut self, ui: &mut Ui, sc: &bimcraft_core::model::Schedule) {
+        let Some(at) = self.schedule_notes.iter().position(|n| n.sheet == self.sheet) else { return };
+        let note = &mut self.schedule_notes[at];
+        note.refresh(&self.session.model, sc);
+        if note.lines.is_empty() && note.offer.is_none() {
+            return;
+        }
+        let (mut seen, mut parameters, mut add) = (false, false, false);
+        ui.add_space(6.0);
+        Frame::new().fill(ui.visuals().faint_bg_color).stroke(Stroke::new(1.0, pal().border)).inner_margin(8.0).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    for line in &note.lines {
+                        ui.label(RichText::new(line).color(pal().error));
+                    }
+                    if let Some((names, _)) = &note.offer {
+                        ui.label(tf("There can be a column now: {}", &[&names.join(", ")]));
+                    }
+                    if !note.lines.is_empty() {
+                        parameters = ui.link(t("Project Parameters")).clicked();
+                    }
+                });
+                ui.add_space(12.0);
+                add = note.offer.is_some() && ui.button(t("Add the Column")).clicked();
+                seen = ui.button(t("Dismiss")).clicked();
+            });
+        });
+        if add && let Some((_, fields)) = &note.offer {
+            let p = json!({"template": note.ready.key, "name": sc.name, "fields": fields});
+            self.run("schedule", p);
+        }
+        if seen {
+            self.schedule_notes.remove(at);
+        }
+        if parameters {
+            self.parameter_manager = Some(crate::parameters::ParameterManager::new(&self.session.model));
+        }
     }
 
     /// Schedule Properties, for the schedule on screen: its Fields (its category's, and calculated

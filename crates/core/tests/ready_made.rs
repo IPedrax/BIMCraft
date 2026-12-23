@@ -250,4 +250,19 @@ mod tests {
         let read = |s: &mut Session| run(s, "schedule", json!({"category": "windows"}))["rows"].clone();
         assert_eq!(read(&mut again), read(&mut s));
     }
+
+    #[test]
+    fn columns_given_bring_the_parameters_they_need_and_leave_the_rest_as_it_is() {
+        let mut s = house();
+        run(&mut s, "schedule", json!({"template": "door_schedule", "fields": ["Mark", "Fire Rating"], "calculate": "exact"}));
+        assert_eq!(parameters(&s), ["Fire Rating"]);
+        let t = run(
+            &mut s,
+            "schedule",
+            json!({"template": "door_schedule", "name": "Door Schedule", "fields": ["Mark", "Fire Rating", {"name": "Hardware Set"}]}),
+        );
+        assert_eq!((&t["filled"], &t["parameters_added"]), (&json!("Door Schedule"), &json!(["Hardware Set"])));
+        let (_, sc) = bimcraft_core::schedule::standard(&s.model, "door");
+        assert_ne!(serde_json::to_value(&sc).unwrap().get("calculate"), Some(&json!("shown")));
+    }
 }
