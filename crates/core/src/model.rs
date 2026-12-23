@@ -330,7 +330,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// build that reads up to 21 refuses a file of 22 as newer, and an earlier build of 22 lists such a type as left out (and its
 /// walls' mullions with it). A file of 21 needs no step: its mullions are all rectangles.
 /// 22 also: a tag may name a layer of its host's type (`Tag::part`) and say its material, and a tag type may be for materials. An
-/// earlier build of 22 would leave the part out and have the tag say what its host does; a file of 21 holds none, and needs no step.
+/// earlier build of 22 would leave the part out and have the tag say what its host does, but refuses a file that holds a tag type for
+/// materials, as every new project does; a file of 21 holds none, and needs no step.
 /// 22 also: a family's form may be made by its code (`Form::code`, Model by Code: `family::code`), its shapes worked out
 /// from the family's parameters whenever it is built. A build that reads up to 21 refuses a file of 22 as newer, and an earlier
 /// build of 22 would leave the code out and refuse the form, which then has nothing to make it of; a file of 21 holds none,
