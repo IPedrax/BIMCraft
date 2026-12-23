@@ -873,9 +873,9 @@ pub(crate) fn outside(m: &Model, ids: &[Id], kind: Kind, view: Option<Guid>) -> 
     for &id in ids {
         let Some(e) = m.elements.get(id) else { continue };
         // What a member's pattern is locked to needn't be in the group: the pattern lets go of it.
-        let lock = crate::fills::lock::of(e).and_then(|(.., l)| l).map(|l| l.to.id);
+        let locks: Vec<Guid> = crate::fills::lock::locks(e).map(|l| l.to.id).collect();
         for g in e.refs() {
-            if inside.contains(&g) || lock == Some(g) {
+            if inside.contains(&g) || locks.contains(&g) {
                 continue;
             }
             let ok = match kind {

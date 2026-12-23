@@ -249,6 +249,12 @@ fn tab_picks_a_pattern_by_a_line_of_it_rotate_turns_it_and_delete_puts_it_back()
         assert_eq!(ids(&h, "region"), [region]);
         assert_eq!((angle(&h, region), field(&h, region, "pattern_origin")), (0.0, json!([0.0, 0.0])));
     }
+    // Esc lets go of the pattern, then of the region.
+    key(&mut h, Key::Escape);
+    assert_eq!((h.state().pattern_picked, h.state().selection.as_slice()), (None, [region].as_slice()));
+    hover(&mut h, P2(2560.0, 2100.0));
+    key(&mut h, Key::Tab);
+    assert_eq!(h.state().pattern_picked, Some(region));
     // Another thing selected, it is picked no more.
     h.state_mut().selection.clear();
     h.run();

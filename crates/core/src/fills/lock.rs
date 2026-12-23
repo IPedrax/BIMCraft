@@ -1,17 +1,22 @@
 //! A pattern turned and moved by one of its lines ([`onto`]), and locked to what it was lined up with ([`PatternLock`]): paving that
 //! keeps to a wall that is moved or turned. The pattern follows its reference; the reference never follows the pattern.
 //!
+//! On a wall's side the line is where the reference's plane meets that side: a roof's slope, so the siding on a dormer's cheek keeps to
+//! the roof it stands on, a level, or a window's head or jamb.
+//!
 //! The lock holds how the pattern lies on its reference's line: how far it is turned from it, and how far across it the pattern
 //! starts. After each command [`by_hand`] ends the locks of the patterns it moved itself, and [`keep`] lays the others again.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::side::{self, Side, SidePattern};
 use crate::commands::micron;
 use crate::engine::Session;
 use crate::geom::{self, P2};
 use crate::ids::Changed;
-use crate::model::{Element, Guid, Id, Line, MAX_COORD, Model, Reference, TOL};
+use crate::model::{Element, Face, Guid, Id, Line, MAX_COORD, Model, Reference, TOL, Wall};
+use crate::walls;
 
 /// How far from where its lock has it a pattern may lie, mm and degrees: numbers are kept to a micron.
 const SLACK: f64 = 0.02;
@@ -20,12 +25,12 @@ const SLACK: f64 = 0.02;
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PatternLock {
-    /// The line: an element's, as a dimension names it.
+    /// The line: an element's, as a dimension names it, or a roof's slope, `edge` being the footprint's edge it rises from.
     pub to: Reference,
     /// Degrees counter-clockwise from the line to the pattern.
     #[serde(default, skip_serializing_if = "zero")]
     pub turned: f64,
-    /// How far to the left of the line the pattern starts, mm.
+    /// How far across the line the pattern starts, mm: to its left in plan, up from it on a wall's side.
     #[serde(default, skip_serializing_if = "zero")]
     pub across: f64,
 }
@@ -69,47 +74,159 @@ pub(crate) fn turned_about(p: P2, about: P2, by: f64) -> P2 {
 
 /// `angle` degrees between half a turn either way, without float noise.
 pub(crate) fn half_turn(angle: f64) -> f64 {
-    let a = (angle + 180.0).rem_euclid(360.0) - 180.0;
-    (a * 1e6).round() / 1e6 + 0.0
+    let a = (((angle + 180.0).rem_euclid(360.0) - 180.0) * 1e6).round() / 1e6 + 0.0;
+    if a <= -180.0 { 180.0 } else { a }
 }
 
-/// How an element's pattern lies: where it starts, how far it is turned (degrees), and what it is locked to.
+/// Which of an element's patterns: the one that lies in plan on a region, a floor or a toposolid, or that of a wall's side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    Plan,
+    Side(Side),
+}
+
+/// How an element's pattern lies: where it starts, how far it is turned (degrees), and what it is locked to. On a wall's side, across
+/// it to the right of whoever looks at it, from the wall's start end, and up from the wall's base.
 pub type Laid = (P2, f64, Option<PatternLock>);
 
-/// Where the pattern in plan of filled region, floor or toposolid `e` starts, its angle, and what it is locked to.
-pub fn of(e: &Element) -> Option<Laid> {
+/// The places of element `e` that have a pattern to lay.
+pub fn places(e: &Element) -> &'static [Place] {
     match e {
-        Element::FilledRegion(r) => Some((r.pattern_origin, r.pattern_angle, r.pattern_lock)),
-        Element::Floor(f) => Some((f.pattern_origin, f.pattern_angle, f.pattern_lock)),
-        Element::Toposolid(t) => Some((t.pattern_origin, t.pattern_angle, t.pattern_lock)),
+        Element::Wall(w) if w.arc == 0.0 && w.slant == 0.0 => &[Place::Side(Side::Exterior), Place::Side(Side::Interior)],
+        Element::FilledRegion(_) | Element::Floor(_) | Element::Toposolid(_) => &[Place::Plan],
+        _ => &[],
+    }
+}
+
+/// How the pattern `at` on element `e` of `m` lies.
+pub fn of(m: &Model, e: &Element, at: Place) -> Option<Laid> {
+    match (e, at) {
+        (Element::FilledRegion(r), Place::Plan) => Some((r.pattern_origin, r.pattern_angle, r.pattern_lock)),
+        (Element::Floor(f), Place::Plan) => Some((f.pattern_origin, f.pattern_angle, f.pattern_lock)),
+        (Element::Toposolid(t), Place::Plan) => Some((t.pattern_origin, t.pattern_angle, t.pattern_lock)),
+        (Element::Wall(w), Place::Side(side)) => {
+            let is = w.surface_patterns.of(side);
+            Some((side::lies(m, w, side), is.angle, is.lock))
+        }
         _ => None,
     }
 }
 
-/// [`of`], set.
-pub(crate) fn put(e: &mut Element, (at, angle, lock): Laid) {
-    match e {
-        Element::FilledRegion(r) => (r.pattern_origin, r.pattern_angle, r.pattern_lock) = (at, angle, lock),
-        Element::Floor(f) => (f.pattern_origin, f.pattern_angle, f.pattern_lock) = (at, angle, lock),
-        Element::Toposolid(t) => (t.pattern_origin, t.pattern_angle, t.pattern_lock) = (at, angle, lock),
+/// [`of`], set. What it doesn't move of a side's start goes on from the project's zero, if it did.
+pub(crate) fn put(m: &mut Model, id: Id, at: Place, (p, angle, lock): Laid) {
+    let was = m.elements.get(id).and_then(|e| of(m, e, at));
+    match (m.elements.get_mut(id), at) {
+        (Some(Element::FilledRegion(r)), Place::Plan) => (r.pattern_origin, r.pattern_angle, r.pattern_lock) = (p, angle, lock),
+        (Some(Element::Floor(f)), Place::Plan) => (f.pattern_origin, f.pattern_angle, f.pattern_lock) = (p, angle, lock),
+        (Some(Element::Toposolid(t)), Place::Plan) => (t.pattern_origin, t.pattern_angle, t.pattern_lock) = (p, angle, lock),
+        (Some(Element::Wall(w)), Place::Side(side)) => {
+            let old = w.surface_patterns.of(side);
+            let mut now = SidePattern { lock, ..old.at(side, p, angle) };
+            if let Some((q, a, _)) = was.filter(|(_, a, _)| half_turn(a - angle).abs() < SLACK) {
+                now.angle = a;
+                if (p.0 - q.0).abs() < SLACK {
+                    now.start.0 = old.start.0;
+                }
+                if (p.1 - q.1).abs() < SLACK {
+                    now.start.1 = old.start.1;
+                }
+            }
+            w.surface_patterns.set(side, now);
+        }
         _ => {}
     }
 }
 
-/// Whether the pattern of `e` is locked.
-pub(crate) fn locked(e: &Element) -> bool {
-    of(e).is_some_and(|(.., lock)| lock.is_some())
-}
-
-/// Of `e`, a copy: its pattern's lock to what `copy` has a copy of, on that copy; else gone, as a copy elsewhere isn't on the line.
-pub(crate) fn copied(e: &mut Element, copy: impl Fn(&Guid) -> Option<Guid>) {
-    if let Some((at, angle, Some(l))) = of(e) {
-        put(e, (at, angle, copy(&l.to.id).map(|id| PatternLock { to: Reference { id, ..l.to }, ..l })));
+/// The lock of the pattern `at` on `e`.
+pub fn lock_of(e: &Element, at: Place) -> Option<&PatternLock> {
+    match (e, at) {
+        (Element::Wall(w), Place::Side(Side::Exterior)) => w.surface_patterns.exterior.lock.as_ref(),
+        (Element::Wall(w), Place::Side(Side::Interior)) => w.surface_patterns.interior.lock.as_ref(),
+        (Element::FilledRegion(r), Place::Plan) => r.pattern_lock.as_ref(),
+        (Element::Floor(f), Place::Plan) => f.pattern_lock.as_ref(),
+        (Element::Toposolid(t), Place::Plan) => t.pattern_lock.as_ref(),
+        _ => None,
     }
 }
 
-/// The line `r` names, for the pattern of element `id` to lie by.
-fn line(m: &Model, id: Id, r: &Reference) -> Result<Line, String> {
+/// [`lock_of`], to change: none where `e` has no such pattern.
+fn lock_mut(e: &mut Element, at: Place) -> Option<&mut Option<PatternLock>> {
+    match (e, at) {
+        (Element::Wall(w), Place::Side(Side::Exterior)) => Some(&mut w.surface_patterns.exterior.lock),
+        (Element::Wall(w), Place::Side(Side::Interior)) => Some(&mut w.surface_patterns.interior.lock),
+        (Element::FilledRegion(r), Place::Plan) => Some(&mut r.pattern_lock),
+        (Element::Floor(f), Place::Plan) => Some(&mut f.pattern_lock),
+        (Element::Toposolid(t), Place::Plan) => Some(&mut t.pattern_lock),
+        _ => None,
+    }
+}
+
+/// What the patterns of `e` are locked to.
+pub(crate) fn locks(e: &Element) -> impl Iterator<Item = &PatternLock> {
+    const ALL: [Place; 3] = [Place::Plan, Place::Side(Side::Exterior), Place::Side(Side::Interior)];
+    ALL.into_iter().filter_map(move |at| lock_of(e, at))
+}
+
+/// Whether a pattern of `e` is locked.
+pub(crate) fn locked(e: &Element) -> bool {
+    locks(e).next().is_some()
+}
+
+/// Of `e`, a copy: its patterns' locks to what `copy` has a copy of, on that copy; else gone, as a copy elsewhere isn't on the line.
+pub(crate) fn copied(e: &mut Element, copy: impl Fn(&Guid) -> Option<Guid>) {
+    for at in [Place::Plan, Place::Side(Side::Exterior), Place::Side(Side::Interior)] {
+        if let Some(lock) = lock_mut(e, at) {
+            *lock = lock.and_then(|l| Some(PatternLock { to: Reference { id: copy(&l.to.id)?, ..l.to }, ..l }));
+        }
+    }
+}
+
+/// A reference's line as a pattern is laid on it: a point of it, its way, and which way across it counts.
+#[derive(Clone, Copy, Debug)]
+struct On {
+    at: P2,
+    way: P2,
+    out: P2,
+}
+
+impl On {
+    fn angle(&self) -> f64 {
+        self.way.1.atan2(self.way.0).to_degrees()
+    }
+
+    fn across(&self, p: P2) -> f64 {
+        (p - self.at).dot(self.out)
+    }
+}
+
+/// The plane reference `r` stands in: a point of it, and square to it.
+fn plane(m: &Model, r: &Reference) -> Result<([f64; 3], [f64; 3]), String> {
+    let e = m.elements.get(r.id).ok_or("it is locked to an element that is gone")?;
+    let what = || format!("{} {}", e.category(), m.shown(r.id));
+    match (e, r.face) {
+        (Element::Roof(roof), Face::Edge(k)) => {
+            let faces = m.roof_faces_by_edge(roof)?;
+            let (_, (_, p)) =
+                faces.into_iter().find(|(edge, _)| *edge == k as usize).ok_or_else(|| format!("{} has no slope from edge {k}", what()))?;
+            Ok(([0.0, 0.0, p.z + m.roof_rise(roof, &p)], [-p.g.0, -p.g.1, 1.0]))
+        }
+        (Element::Roof(_), _) => Err(format!("{}: name a slope of it by its footprint's edge, `face: {{edge}}`", what())),
+        (Element::Level(l), Face::Centre) => Ok(([0.0, 0.0, l.elevation], [0.0, 0.0, 1.0])),
+        (_, Face::Top | Face::Bottom) => {
+            let (_, (low, high)) =
+                crate::drawing_plane::extent(m, r.id, e).ok_or_else(|| format!("{} has no level top or bottom", what()))?;
+            Ok(([0.0, 0.0, if r.face == Face::Top { high } else { low }], [0.0, 0.0, 1.0]))
+        }
+        _ => {
+            let (a, b) = m.reference_line(r)?;
+            let out = (b - a).unit().perp();
+            Ok(([a.0, a.1, 0.0], [out.0, out.1, 0.0]))
+        }
+    }
+}
+
+/// The line `r` names, for the pattern `at` on element `id` to lie by.
+fn line(m: &Model, id: Id, at: Place, r: &Reference) -> Result<On, String> {
     if r.link.is_some() || r.point.is_some() {
         return Err("a pattern is locked to a line of an element of this project".into());
     }
@@ -122,109 +239,212 @@ fn line(m: &Model, id: Id, r: &Reference) -> Result<Line, String> {
     {
         return Err("a detail line belongs to one view, so only a filled region of that view is locked to it".into());
     }
-    let (a, b) = m.reference_line(r)?;
-    if !(a.is_finite() && b.is_finite() && a.dist(b) > TOL) {
-        return Err(format!("{} gives no line there", m.shown(r.id)));
+    if m.wall(r.id).is_some_and(|w| w.arc != 0.0) {
+        return Err(format!("wall {} is curved: a pattern is locked to a straight line", m.shown(r.id)));
     }
-    Ok((a, b))
+    let on = match (m.elements.get(id), at) {
+        (Some(Element::Wall(w)), Place::Side(side)) => {
+            if w.arc != 0.0 || w.slant != 0.0 {
+                return Err(format!("wall {id} is curved or slanted: its pattern can't be locked"));
+            }
+            on_side(m, w, side, plane(m, r)?).ok_or_else(|| format!("{} runs along wall {id}'s side and never meets it", m.shown(r.id)))?
+        }
+        (_, Place::Side(_)) => return Err(format!("{id} is no wall")),
+        (_, Place::Plan) => {
+            let (a, b) = m.reference_line(r)?;
+            let way = if a.dist(b) > TOL { (b - a).unit() } else { P2(0.0, 0.0) };
+            On { at: a, way, out: way.perp() }
+        }
+    };
+    let ok = [on.at, on.way, on.out].iter().all(|p| p.is_finite()) && on.way.dot(on.way) > 0.5;
+    ok.then_some(on).ok_or_else(|| format!("{} gives no line there", m.shown(r.id)))
 }
 
-fn heading((a, b): Line) -> f64 {
-    (b.1 - a.1).atan2(b.0 - a.0).to_degrees()
+/// Where the plane through `p` square to `n` meets `side` of straight upright wall `w`.
+fn on_side(m: &Model, w: &Wall, side: Side, (p, n): ([f64; 3], [f64; 3])) -> Option<On> {
+    if w.arc != 0.0 || w.slant != 0.0 {
+        return None;
+    }
+    let (exterior, interior) = walls::faces(m, w);
+    let start = walls::Axis::of(w).at(0.0, if side == Side::Exterior { exterior } else { interior });
+    let along = P2(n[0], n[1]).dot((w.end - w.start).unit()) * side.way();
+    let across = along.hypot(n[2]);
+    if !(across > 1e-9 && across.is_finite()) {
+        return None;
+    }
+    // Every point of the side is `along * x + n[2] * y = far`.
+    let far = (0..3).map(|i| n[i] * (p[i] - [start.0, start.1, m.own_base(w)][i])).sum::<f64>() / across;
+    let out = P2(along / across, n[2] / across);
+    // Up is out, but of an upright line, whose out goes with what it is of and so is the same from either side.
+    let (out, far) = if out.1 < -1e-9 { (out * -1.0, -far) } else { (out, far) };
+    let way = P2(out.1, -out.0);
+    let way = if way.0.abs() < 1e-9 { P2(0.0, 1.0) } else { way };
+    Some(On { at: out * far, way, out })
 }
 
-/// How far `p` is to the left of the line.
-fn across(p: P2, (a, b): Line) -> f64 {
-    (p - a).dot((b - a).unit().perp())
+/// The line a lock on the pattern `at` of element `id` follows, in the terms its pattern is laid in, as two points of it.
+pub fn follows(m: &Model, id: Id, at: Place, lock: &PatternLock) -> Option<Line> {
+    line(m, id, at, &lock.to).ok().map(|on| (on.at, on.at + on.way * 1000.0))
 }
 
-/// The pattern of element `id` locked to `to` as it lies now.
-pub fn lock(m: &Model, id: Id, to: Reference) -> Result<PatternLock, String> {
-    let (at, angle, _) = m.elements.get(id).and_then(of).ok_or_else(|| format!("{id} has no pattern to lock"))?;
-    let on = line(m, id, &to)?;
-    Ok(PatternLock { to, turned: half_turn(angle - heading(on)), across: micron(P2(across(at, on), 0.0)).0 })
+/// The pattern `at` on element `id` locked to `to` as it lies now.
+pub fn lock(m: &Model, id: Id, at: Place, to: Reference) -> Result<PatternLock, String> {
+    let (p, angle, _) = m.elements.get(id).and_then(|e| of(m, e, at)).ok_or_else(|| format!("{id} has no pattern to lock"))?;
+    let on = line(m, id, at, &to)?;
+    Ok(PatternLock { to, turned: half_turn(angle - on.angle()), across: micron(P2(on.across(p), 0.0)).0 })
 }
 
 /// The line of element `of` that `line` in plan lies along, for the pattern of element `id` to be locked to.
 pub fn along(m: &Model, id: Id, of: Id, on: Line) -> Option<Reference> {
     let (u, len) = ((on.1 - on.0).unit(), on.0.dist(on.1));
-    let lies = |l: Line| len > TOL && l.0.dist(l.1) > TOL && [l.0, l.1].iter().all(|q| (*q - on.0).cross(u).abs() <= TOL);
-    m.reference_lines(of).into_iter().map(|(r, _)| r).find(|r| r.point.is_none() && line(m, id, r).is_ok_and(lies))
+    let lies = |l: On| len > TOL && l.way.cross(u).abs() * len <= TOL && (l.at - on.0).cross(u).abs() <= TOL;
+    m.reference_lines(of).into_iter().map(|(r, _)| r).find(|r| r.point.is_none() && line(m, id, Place::Plan, r).is_ok_and(lies))
 }
 
-/// The pattern of element `id` where `lock` has it: turned to its line, then as near where it started as its distance across lets it
-/// be, so its joints stay where they were as well as they can.
-fn relaid(m: &Model, id: Id, lock: &PatternLock) -> Result<(P2, f64), String> {
-    let on = line(m, id, &lock.to)?;
-    let (at, now, _) = m.elements.get(id).and_then(of).ok_or_else(|| format!("{id} has no pattern"))?;
-    let angle = heading(on) + lock.turned;
+/// The pattern `at` on element `id` where `lock` has it: turned to its line, then as near where it started as its distance across lets
+/// it be, so its joints stay where they were as well as they can.
+fn relaid(m: &Model, id: Id, at: Place, lock: &PatternLock) -> Result<(P2, f64), String> {
+    let on = line(m, id, at, &lock.to)?;
+    let (p, now, _) = m.elements.get(id).and_then(|e| of(m, e, at)).ok_or_else(|| format!("{id} has no pattern"))?;
+    let angle = on.angle() + lock.turned;
     // A line runs both ways: the way that turns the pattern least.
     let angle = if half_turn(angle - now).abs() > 90.0 + SLACK { angle + 180.0 } else { angle };
-    Ok((micron(at + (on.1 - on.0).unit().perp() * (lock.across - across(at, on))), half_turn(angle)))
+    Ok((micron(p + on.out * (lock.across - on.across(p))), half_turn(angle)))
+}
+
+/// Whether the pattern `at` on element `id` lies as `lock` has it.
+pub(crate) fn holds(m: &Model, id: Id, at: Place, lock: &PatternLock) -> bool {
+    (m.elements.get(id).and_then(|e| of(m, e, at))).is_some_and(|(p, angle, _)| relaid(m, id, at, lock).is_ok_and(|to| same(to, (p, angle))))
+}
+
+/// `lock` of the pattern `at` on element `id` once the wall it is locked to ran back the other way, as Flip turns it: to the face that
+/// is now where its face was, so what draws the same moves nothing.
+fn flipped(before: &Model, m: &Model, id: Id, at: Place, lock: PatternLock) -> PatternLock {
+    let turned = |a: &Wall, b: &Wall| a.start == b.end && a.end == b.start;
+    if !matches!((before.wall(lock.to.id), m.wall(lock.to.id)), (Some(was), Some(now)) if turned(was, now)) {
+        return lock;
+    }
+    let face = match lock.to.face {
+        Face::Left => Face::Right,
+        Face::Right => Face::Left,
+        other => other.mirrored(),
+    };
+    let to = Reference { face, ..lock.to };
+    let (Ok(was), Ok(now)) = (line(before, id, at, &lock.to), line(m, id, at, &to)) else { return lock };
+    if was.across(now.at).abs() > TOL || was.way.cross(now.way).abs() > 1e-6 {
+        return lock;
+    }
+    PatternLock {
+        to,
+        turned: half_turn(lock.turned + was.angle() - now.angle()),
+        across: if was.out.dot(now.out) < 0.0 { 0.0 - lock.across } else { lock.across },
+    }
 }
 
 fn same((p, a): (P2, f64), (q, b): (P2, f64)) -> bool {
     p.dist(q) < SLACK && half_turn(a - b).abs() < SLACK
 }
 
+/// Whether `now` is `was` but for how its patterns lie.
+fn only_patterns(was: &Element, now: &Element) -> bool {
+    let mut now = now.clone();
+    match (&mut now, was) {
+        (Element::Wall(n), Element::Wall(w)) => n.surface_patterns = w.surface_patterns,
+        (Element::FilledRegion(n), Element::FilledRegion(w)) => {
+            (n.pattern_origin, n.pattern_angle) = (w.pattern_origin, w.pattern_angle);
+        }
+        (Element::Floor(n), Element::Floor(w)) => (n.pattern_origin, n.pattern_angle) = (w.pattern_origin, w.pattern_angle),
+        (Element::Toposolid(n), Element::Toposolid(w)) => (n.pattern_origin, n.pattern_angle) = (w.pattern_origin, w.pattern_angle),
+        _ => return false,
+    }
+    now == *was
+}
+
 /// After a command, before anything follows it: a lock ends where all the command changed of its element was the pattern, and the
 /// pattern no longer lies as the lock has it. Slid along its line, it still does.
 pub(crate) fn by_hand(s: &mut Session, before: &Model) {
     let Changed::Ids(ids) = s.model.elements.changed_since(&before.elements) else { return };
-    let ended: Vec<Id> = ids
-        .into_iter()
-        .filter(|id| {
-            let m = &*s.model;
-            let (Some(was), Some(now)) = (before.elements.get(*id), m.elements.get(*id)) else { return false };
-            let (Some((p, a, old)), Some((q, b, Some(lock)))) = (of(was), of(now)) else { return false };
-            if old != Some(lock) || (p, a) == (q, b) {
-                return false;
+    let mut ended: Vec<(Id, Place)> = Vec::new();
+    for id in ids {
+        let m = &*s.model;
+        let (Some(was), Some(now)) = (before.elements.get(id), m.elements.get(id)) else { continue };
+        for at in places(now) {
+            let (Some((p, a, old)), Some((q, b, Some(lock)))) = (of(before, was, *at), of(m, now, *at)) else { continue };
+            if old == Some(lock) && (p, a) != (q, b) && only_patterns(was, now) && !holds(m, id, *at, &lock) {
+                ended.push((id, *at));
             }
-            let mut bare = now.clone();
-            put(&mut bare, (p, a, old));
-            bare == *was && !relaid(m, *id, &lock).is_ok_and(|to| same(to, (q, b)))
-        })
-        .collect();
-    for id in ended {
-        if let Some(e) = s.model_mut().elements.get_mut(id) {
-            copied(e, |_| None);
+        }
+    }
+    for (id, at) in ended {
+        if let Some(lock) = s.model_mut().elements.get_mut(id).and_then(|e| lock_mut(e, at)) {
+            *lock = None;
         }
     }
 }
 
 /// After a command and all that follows it: each locked pattern laid again on its line, wherever that is now. A lock whose line is
-/// gone, its element deleted, ends, the pattern staying as it lies.
-pub(crate) fn keep(s: &mut Session, before: &Model) {
+/// gone (its element deleted, its slope made a gable) ends, the pattern staying as it lies. A roof the command changed the footprint of
+/// has its edges numbered again ([`crate::fascia::remap_edges`], `redrawn` where the command gave the outline again).
+pub(crate) fn keep(s: &mut Session, before: &Model, redrawn: bool) {
     if std::ptr::eq(&*s.model, before) {
         return;
     }
     let m = &*s.model;
-    let set: Vec<(Id, Laid)> = (m.lookup().pattern_locked())
-        .filter_map(|id| {
-            let (at, angle, lock) = m.elements.get(id).and_then(of)?;
-            match relaid(m, id, &lock?) {
-                Ok(to) if same(to, (at, angle)) => None,
-                Ok((at, angle)) => Some((id, (at, angle, lock))),
-                Err(_) => Some((id, (at, angle, None))),
+    let mut set: Vec<(Id, Place, Laid)> = Vec::new();
+    for id in m.lookup().pattern_locked() {
+        let Some(e) = m.elements.get(id) else { continue };
+        for at in [Place::Plan, Place::Side(Side::Exterior), Place::Side(Side::Interior)] {
+            let Some((p, angle, Some(lock))) = of(m, e, at) else { continue };
+            let told = before.elements.get(id).and_then(|e| lock_of(e, at)).is_some_and(|was| was.to == lock.to);
+            let now = if told { renumbered(before, m, lock, redrawn) } else { Some(lock) }.map(|l| flipped(before, m, id, at, l));
+            match now.and_then(|now| Some((now, relaid(m, id, at, &now).ok()?))) {
+                Some((now, to)) if same(to, (p, angle)) => {
+                    if now != lock {
+                        set.push((id, at, (p, angle, Some(now))));
+                    }
+                }
+                Some((now, (q, turned))) => set.push((id, at, (q, turned, Some(now)))),
+                None => set.push((id, at, (p, angle, None))),
             }
-        })
-        .collect();
-    for (id, to) in set {
-        if let Some(e) = s.model_mut().elements.get_mut(id) {
-            put(e, to);
+        }
+    }
+    if !set.is_empty() {
+        let m = s.model_mut();
+        for (id, at, to) in set {
+            put(m, id, at, to);
         }
     }
 }
 
-/// `v`, a command's reply, saying which patterns the command unlocked, and from what: `unlocked`, `{id, from}`.
+/// `lock` once the footprint of the roof it is locked to a slope of changed: to that slope's edge as it is numbered now, none where it
+/// is gone.
+fn renumbered(before: &Model, m: &Model, lock: PatternLock, redrawn: bool) -> Option<PatternLock> {
+    let (Some(Element::Roof(old)), Some(Element::Roof(now)), Face::Edge(k)) =
+        (before.elements.get(lock.to.id), m.elements.get(lock.to.id), lock.to.face)
+    else {
+        return Some(lock);
+    };
+    if old.boundary == now.boundary && old.courtyards == now.courtyards {
+        return Some(lock);
+    }
+    let k = *crate::fascia::remap_edges(old, now, &[k as usize], redrawn).first()?;
+    Some(PatternLock { to: Reference { face: Face::Edge(k as u32), ..lock.to }, ..lock })
+}
+
+/// `v`, a command's reply, saying which patterns the command unlocked, and from what: `unlocked`, `{id, side?, from}`.
 pub(crate) fn say_unlocked(mut v: Value, m: &Model, before: &Model) -> Value {
-    let out: Vec<Value> = (before.lookup().pattern_locked())
-        .filter_map(|id| {
-            let (.., lock) = before.elements.get(id).and_then(of)?;
-            m.elements.get(id).filter(|e| !locked(e))?;
-            Some(json!({"id": id, "from": before.elements.id(lock?.to.id)}))
-        })
-        .collect();
+    let mut out = Vec::new();
+    for id in before.lookup().pattern_locked() {
+        let (Some(was), Some(now)) = (before.elements.get(id), m.elements.get(id)) else { continue };
+        for at in [Place::Plan, Place::Side(Side::Exterior), Place::Side(Side::Interior)] {
+            let Some(lock) = lock_of(was, at).filter(|_| lock_of(now, at).is_none()) else { continue };
+            let mut one = json!({"id": id, "from": before.elements.id(lock.to.id)});
+            if let Place::Side(side) = at {
+                one["side"] = json!(side);
+            }
+            out.push(one);
+        }
+    }
     if let (false, Some(o)) = (out.is_empty(), v.as_object_mut()) {
         o.insert("unlocked".into(), json!(out));
     }
