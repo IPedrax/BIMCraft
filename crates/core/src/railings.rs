@@ -1578,7 +1578,7 @@ pub fn parts_near(m: &Model, rl: &Railing, p: P2, reach: f64) -> Vec<PartAt> {
 }
 
 /// A prism's skin as triangles: its sides and its two ends, fanned.
-fn prism_tris(ring: &[P2], bottom: &Plane, top: &Plane) -> Vec<[P3; 3]> {
+pub(crate) fn prism_tris(ring: &[P2], bottom: &Plane, top: &Plane) -> Vec<[P3; 3]> {
     let lo: Vec<P3> = ring.iter().map(|q| [q.0, q.1, bottom.at(*q)]).collect();
     let hi: Vec<P3> = ring.iter().map(|q| [q.0, q.1, top.at(*q)]).collect();
     let n = ring.len();

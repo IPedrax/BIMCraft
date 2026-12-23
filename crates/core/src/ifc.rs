@@ -1598,6 +1598,17 @@ impl Step {
             .collect()
     }
 
+    /// A solid of a stair, its heights from `base`: a face set with `meshed`, else a closed shell.
+    fn stair_body(&mut self, shape: &stairs::Shape, meshed: bool, base: f64) -> u64 {
+        match shape {
+            stairs::Shape::Prism(ring, low, high) if !meshed => self.prism(ring, low, high, base),
+            shape => {
+                let tris: Vec<[P3; 3]> = shape.tris().iter().map(|t| t.map(|p| [p[0], p[1], p[2] - base])).collect();
+                self.faceset(&tris)
+            }
+        }
+    }
+
     /// A railing, placed in `at`: made of its parts, each a product of its own as IFC has it (a rail an `IfcRailing` of kind
     /// HANDRAIL, a post an `IfcMember` POST, a baluster an `IfcMember` BALUSTER, a panel an `IfcPlate` INFILLPANEL), its
     /// shape closed shells and its material its own; the railing itself its rail's top line as its axis (in the `axis`
@@ -2886,7 +2897,9 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 };
                 let mut parts = Vec::new();
                 let mut flights = Vec::new();
-                match stairs::parts_tagged(m, st) {
+                let made = stairs::solids(m, st);
+                let (finishes, structure): (Vec<_>, Vec<_>) = made.iter().flatten().partition(|s| s.kind == stairs::PartKind::Finishes);
+                match made.is_some().then_some(structure) {
                     // Built as its type builds it: each solid in the flight, the landing or the stringers it is part of.
                     Some(solids) => {
                         use stairs::PartKind as K;
@@ -2894,9 +2907,15 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                         let mut of_run: Vec<Vec<u64>> = vec![Vec::new(); l.runs.len()];
                         let mut of_pad: Vec<Vec<u64>> = vec![Vec::new(); l.pads.len()];
                         let mut members = Vec::new();
-                        for (k, ring, bottom, top) in &solids {
-                            let c = geom::centroid(ring);
-                            let brep = w.prism(ring, bottom, top, base);
+                        // One shape can't mix solids and face sets: with any mesh among them, all are face sets.
+                        let meshed = solids.iter().any(|s| matches!(s.shape, stairs::Shape::Mesh { .. }));
+                        let bodies: Vec<(K, P2, u64)> = solids
+                            .iter()
+                            .map(|s| (s.kind, geom::centroid(s.shape.plain().0), w.stair_body(&s.shape, meshed, base)))
+                            .collect();
+                        let solid = |w: &mut Step, bodies: &[u64]| if meshed { w.tessellated(bodies) } else { w.solid(bodies, &[]) };
+                        for (k, c, brep) in &bodies {
+                            let (c, brep) = (*c, *brep);
                             if *k == K::Supports {
                                 members.push(brep);
                                 continue;
@@ -2920,7 +2939,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                             }
                             let each = if run.risers > 0 { (run.z.1 - run.z.0) / f64::from(run.risers) } else { 0.0 };
                             let going = if run.risers > 1 { run.going() } else { st.tread };
-                            let shape = w.solid(&breps, &[]);
+                            let shape = solid(&mut w, &breps);
                             let fat = w.place(Some(at), (0.0, 0.0, 0.0), None);
                             let f = w.add(format!(
                                 "IFCSTAIRFLIGHT({},$,{},$,$,#{fat},#{shape},$,{},{},{},{},.STRAIGHT.)",
@@ -2938,7 +2957,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                             if breps.is_empty() {
                                 continue;
                             }
-                            let shape = w.solid(&breps, &[]);
+                            let shape = solid(&mut w, &breps);
                             let pat = w.place(Some(at), (0.0, 0.0, 0.0), None);
                             parts.push(if pad.tread {
                                 let guid = w.guid(FLIGHT, w.part(id, 10_000 + j));
@@ -2948,7 +2967,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                             });
                         }
                         if !members.is_empty() {
-                            let shape = w.solid(&members, &[]);
+                            let shape = solid(&mut w, &members);
                             let mat = w.place(Some(at), (0.0, 0.0, 0.0), None);
                             parts.push(
                                 w.add(format!("IFCMEMBER({},$,'Stringer',$,$,#{mat},#{shape},$,.STRINGER.)", w.guid(STAIR_MEMBERS, id))),
@@ -2988,10 +3007,10 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     }
                 }
                 // The finishes its type lays over its treads, risers and landings: a covering, one of its parts.
-                let covers = stairs::covers(m, st);
-                if !covers.is_empty() {
-                    let breps: Vec<u64> = covers.iter().map(|(ring, bottom, top)| w.prism(ring, bottom, top, base)).collect();
-                    let shape = w.solid(&breps, &[]);
+                if !finishes.is_empty() {
+                    let meshed = finishes.iter().any(|s| matches!(s.shape, stairs::Shape::Mesh { .. }));
+                    let bodies: Vec<u64> = finishes.iter().map(|s| w.stair_body(&s.shape, meshed, base)).collect();
+                    let shape = if meshed { w.tessellated(&bodies) } else { w.solid(&bodies, &[]) };
                     let cat = w.place(Some(at), (0.0, 0.0, 0.0), None);
                     parts.push(
                         w.add(format!("IFCCOVERING({},$,'Stair Finish',$,$,#{cat},#{shape},$,.FLOORING.)", w.guid(STAIR_COVERS, id))),

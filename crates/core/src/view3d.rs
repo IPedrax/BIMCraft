@@ -3078,8 +3078,34 @@ fn solids_in_with(
                 let structure = t.map_or(String::new(), |t| t.material.clone());
                 let finish =
                     t.map_or(String::new(), |t| if t.cover_material.is_empty() { t.material.clone() } else { t.cover_material.clone() });
-                let finishes = stairs::covers(m, st).into_iter().map(|(r, b, t)| (stairs::PartKind::Finishes, r, b, t)).collect();
-                for (name, solids) in [(structure, stairs::parts_tagged(m, st).unwrap_or_default()), (finish, finishes)] {
+                let (mut own, mut finishes) = (Vec::new(), Vec::new());
+                for solid in stairs::solids(m, st).unwrap_or_default() {
+                    let finished = solid.kind == stairs::PartKind::Finishes;
+                    match solid.shape {
+                        stairs::Shape::Prism(ring, low, high) => {
+                            if finished { &mut finishes } else { &mut own }.push((solid.kind, ring, low, high));
+                        }
+                        // The treads and the stringer of an open side.
+                        stairs::Shape::Mesh { tris, .. } => {
+                            let (color, tex) = paint(if finished { &finish } else { &structure });
+                            out.push(Solid::Mesh {
+                                owner: id,
+                                color,
+                                tex,
+                                tris,
+                                caps: 0,
+                                round: false,
+                                shared: false,
+                                cut: true,
+                                vis: 0,
+                                part: solid.kind.tag(),
+                                flat_top: false,
+                                details: None,
+                            });
+                        }
+                    }
+                }
+                for (name, solids) in [(structure, own), (finish, finishes)] {
                     let solids: Vec<(stairs::PartKind, Vec<P2>, Plane, Plane)> = solids;
                     let (color, tex) = paint(&name);
                     // A triangle under a sloping plane is a piece of a curved flight's underside: the pieces' undersides

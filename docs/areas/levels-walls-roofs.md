@@ -608,7 +608,8 @@ element): a height the family can't be built at (that one is drawn plain), a fam
 under, or a top that may come out through a sloped rail (a true cut there is still to do). IFC has each as a face set of its
 own shape. Balusters may instead stand so many on each tread (`PostPart.per_tread`, `railings::on_treads`): spread evenly along
 the flight, the first one's face over the riser's, each tread the same; on landings and off the stair they keep their
-spacing. A rail runs on, level, `extend_start` and `extend_end` past the
+spacing. A railing's line down a stair's side is 50 mm in from its edge, so balusters meant to stand over an open stringer take
+an `offset` outward: 31 mm centres them on one 38 mm thick. A rail runs on, level, `extend_start` and `extend_end` past the
 railing's ends (`path::extended`). A profiled rail (`railings::profiled`, `profile_section`) is its profile's outlines swept:
 the profile's x across, to the left of the railing's line, its y up, and its origin at the rail's `height` on the rail's line
 (plus its `offset`), as Revit sweeps a rail's profile (its stock profiles hang from their origin, so their top is the
@@ -657,7 +658,14 @@ next riser or its own outline; `stair_sketch` (`stairs::as_sketch`) makes one of
 treads are pieces of a ring (`stairs::spiral`), all of them `Layout::pads`. A stair type's `construction` (`Construction`: monolithic, stringers, a centre
 stringer or treads fixed in a wall; none, read from its sizes by `StairType::built`) says what carries its treads, and
 `landing_stringers` runs a stringed stair's stringers round its landings' free edges; `stairs::parts_tagged` names each solid's
-part (`graphics::StairPart`: runs, risers, landings, supports, finishes, headroom), which a view's stair subcategories hide and
+part, and `stairs::solids` the same as they are built (`stairs::Shape`: a prism, or a mesh for what no prism is), which the 3D
+view and IFC read. Each side of a stringed stair is its own (`left_stringer`, `right_stringer`, `StringerSide`): closed, the
+treads between the boards; open, cut under the treads, the risers mitred to it; or none, the treads running to the edge. A
+stair's `swap_stringers` has them the other way round, so one type does for both hands, and mirroring or flipping a stair
+sets it, so the side that was open stays open. Past an open side a tread stands out `nosing_return`, its nosing (in its
+`finish_profile`) carried round that end and run back as far past the riser over it, with the `nosing_cove` under it
+(`stairs/treads.rs`). Winders and curved flights have the open side but no returns yet: their treads end flush. A landing over
+an open side has its stringer under it. A solid's part (`graphics::StairPart`: runs, risers, landings, supports, finishes, headroom), which a view's stair subcategories hide and
 override (Visibility/Graphics, `graphics::STAIR_SUBS`; Headroom, `stairs::clearance`, off until shown). A finish's front edge
 takes the type's `finish_profile` (`stairs::profiled`); its plan symbol, its `arrow`, `walk_start`, `cut_mark` and
 `walk_rounded`; a plan view may show every stair its own way (`stair_display`, `Graphics::stairs`): in the desktop, one Stair
