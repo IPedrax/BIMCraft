@@ -34766,7 +34766,7 @@ msgstr "{} desen içe aktarıldı; dışarıda bırakılanlar: {}"
 msgid "{} picks from the view, which {3D} can't do yet: use it in a plan or an elevation."
 msgstr "{} görünümden seçim yapar; {3D} bunu henüz yapamıyor: onu bir planda veya görünüşte kullanın."
 
-#: crates/ui-egui/src/columnsched.rs:209
+#: crates/ui-egui/src/columnsched.rs:213
 msgid "{} places left out"
 msgstr ""
 

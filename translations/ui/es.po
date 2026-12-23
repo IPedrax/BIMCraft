@@ -34766,7 +34766,7 @@ msgstr "{} patrones importados; omitidos: {}"
 msgid "{} picks from the view, which {3D} can't do yet: use it in a plan or an elevation."
 msgstr ""
 
-#: crates/ui-egui/src/columnsched.rs:209
+#: crates/ui-egui/src/columnsched.rs:213
 msgid "{} places left out"
 msgstr ""
 

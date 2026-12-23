@@ -34766,7 +34766,7 @@ msgstr "{} patronen geïmporteerd; weggelaten: {}"
 msgid "{} picks from the view, which {3D} can't do yet: use it in a plan or an elevation."
 msgstr "{} kiest in de weergave, wat {3D} nog niet kan: gebruik het in een plattegrond of een aanzicht."
 
-#: crates/ui-egui/src/columnsched.rs:209
+#: crates/ui-egui/src/columnsched.rs:213
 msgid "{} places left out"
 msgstr ""
 

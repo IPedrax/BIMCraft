@@ -294,7 +294,7 @@ fn in_order(a: &Location, b: &Location) -> Ordering {
 }
 
 /// The columns `cs` lists, by place: those within [`NEAR`] of the first one found there stand at it.
-fn places<'a>(m: &'a Model, cs: &ColumnSchedule, (low, high): (f64, f64)) -> Vec<(P2, Vec<Piece>)> {
+fn places(m: &Model, cs: &ColumnSchedule, (low, high): (f64, f64)) -> Vec<(P2, Vec<Piece>)> {
     let main = Graphics::default();
     let mut found: Vec<(P2, Vec<Piece>)> = Vec::new();
     // Places by the cell of a coarse grid they are in, so each column looks at the few near it.

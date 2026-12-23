@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 
-use crate::column_schedule::{MAX_SCHEDULES, layout};
+use crate::column_schedule::layout;
 use crate::engine::Session;
 use crate::model::Element;
 use crate::sheet;
@@ -161,7 +161,6 @@ fn it_is_kept_in_the_file_and_hostile_values_are_refused() {
         assert!(s.execute("column_schedule", &p).is_err(), "{p} was taken");
     }
     assert_eq!(s.model.elements.values().filter(|e| matches!(e, Element::ColumnSchedule(_))).count(), 1);
-    assert!(MAX_SCHEDULES >= 1);
 }
 
 /// A schedule to change, and values the command must refuse or take without breaking the model.
