@@ -838,3 +838,35 @@ fn the_tag_of_a_mass_shaped_like_an_l_points_inside_it() {
     let Some(Element::Mass(ms)) = s.model.elements.get(mass) else { panic!("a mass") };
     assert!(crate::geom::contains(&ms.boundary, at), "{at:?}");
 }
+
+#[test]
+fn one_type_tags_elements_of_any_kind_and_says_what_they_share() {
+    let mut s = Session::new();
+    s.script(
+        r#"wall {"points": [[0,0],[8000,0]]}
+           door {"at": [2000, 0], "mark": "D1"}
+           column {"at": [4000, 3000]}
+           parameter {"name": "Phase Note", "kind": "text", "categories": ["wall", "door"]}"#,
+    )
+    .unwrap();
+    let parts = json!([{"parameter": "Category", "break": true}, {"parameter": "Type"}, {"parameter": "Mark", "prefix": "#"}]);
+    run(&mut s, "tag_type", json!({"name": "Any", "of": "multicategory", "parts": parts}));
+    let of = |s: &Session, c: &str| s.model.elements.iter().find(|(_, e)| e.category() == c).map(|(id, _)| *id).unwrap();
+    let (wall, door, column) = (of(&s, "wall"), of(&s, "door"), of(&s, "column"));
+    let t = run(&mut s, "tag", json!({"ids": [wall, door, column], "type": "Any"}))["ids"].clone();
+    let says = |s: &Session, i: usize| s.model.tag_text(&tag(s, t[i].as_u64().unwrap()));
+    assert!(says(&s, 1).starts_with("door\n") && says(&s, 1).ends_with("#D1"), "{}", says(&s, 1));
+    assert!(says(&s, 0).starts_with("wall\n") && says(&s, 2).starts_with("column\n"), "{} {}", says(&s, 0), says(&s, 2));
+    // It is offered beside a kind's own types, though not for materials, and is the default only of kinds that have none.
+    assert!(s.model.tag_types_for("door").any(|n| n == "Any") && !s.model.tag_types_for("material").any(|n| n == "Any"));
+    run(&mut s, "tag_type", json!({"name": "Any", "default": true}));
+    assert_eq!(s.model.default_tag_type(door).map(String::as_str), Some("Door Tag"));
+    assert_eq!(s.model.default_tag_type(of(&s, "wall")).map(String::as_str), Some("Wall Tag"));
+    run(&mut s, "tag_type", json!({"name": "Wall Tag", "delete": true}));
+    assert_eq!(s.model.default_tag_type(wall).map(String::as_str), Some("Any"));
+    // Of no field its kinds don't share, and a level is nothing to tag.
+    let e = s.execute("tag_type", &json!({"name": "Any", "parts": [{"parameter": "Sill"}]})).unwrap_err();
+    assert!(e.contains("no field `Sill`"), "{e}");
+    let level = s.model.elements.iter().find(|(_, e)| e.category() == "level").map(|(id, _)| *id).unwrap();
+    assert!(s.model.tag_kinds(level).iter().all(|k| k != "multicategory"));
+}
