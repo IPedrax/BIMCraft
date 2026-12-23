@@ -1517,6 +1517,11 @@ const OWN: &[(&str, usize, &[Own])] = &[
 /// (`selection::common`) and a tag may show. Each one's count is 0: no schedule shows them.
 const MORE: &[(&str, usize, &[Own])] = &[
     ("line", 0, &[("Line Style", Kind::Text, From::Key("style")), LENGTH]),
+    (
+        crate::revisions::CLOUD,
+        0,
+        &[(ui_msg!("Revision"), Kind::Text, From::Key("revision_number")), ("Line Style", Kind::Text, From::Key("style")), LENGTH],
+    ),
     ("region", 0, &[TYPE, ("Line Style", Kind::Text, From::Key("line_style"))]),
     ("detailgroup", 0, &[TYPE]),
     ("repeatingdetail", 0, &[TYPE, LENGTH]),

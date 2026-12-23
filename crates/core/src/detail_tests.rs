@@ -334,13 +334,13 @@ fn a_revision_cloud_stays_within_the_points_a_curve_draws_and_never_cuts_a_corne
     // A circle half a million metres across, scalloped by arcs 1.5 mm long.
     let id = id_of(&run(&mut s, "detail_line", json!({"centre": [0, 0], "radius": 5e8, "cloud": 1.5})));
     let Some(Element::DetailLine(l)) = s.model.elements.get(id) else { panic!("no line") };
-    let n = l.drawn().len();
+    let n = l.drawn(&s.model).len();
     assert!(n <= crate::curves::MAX_DRAWN, "{n} points");
     // A rectangle whose sides are no whole number of scallops: none of its scallops dips inside it.
     let id =
         id_of(&run(&mut s, "detail_line", json!({"points": [[0, 0], [1000, 0], [1000, 700], [0, 700]], "closed": true, "cloud": 300})));
     let Some(Element::DetailLine(l)) = s.model.elements.get(id) else { panic!("no line") };
-    let inside = l.drawn().iter().filter(|p| p.0 > 1.0 && p.0 < 999.0 && p.1 > 1.0 && p.1 < 699.0).count();
+    let inside = l.drawn(&s.model).iter().filter(|p| p.0 > 1.0 && p.0 < 999.0 && p.1 > 1.0 && p.1 < 699.0).count();
     assert_eq!(inside, 0, "{inside} points inside the loop");
     // A cloud and an insulation are two drawings of one line: one is asked for.
     let e = err(&mut s, "detail_line", json!({"start": [0, 0], "end": [1000, 0], "cloud": 100, "insulation": 100}));
@@ -419,7 +419,7 @@ fn a_cloud_round_a_huge_circle_is_drawn_without_listing_its_scallops_first() {
     for radius in [2e7, 1e8, 5e8] {
         let id = id_of(&run(&mut s, "detail_line", json!({"centre": [0, 0], "radius": radius, "cloud": 1.5})));
         let Some(Element::DetailLine(l)) = s.model.elements.get(id) else { panic!("no line") };
-        let n = l.drawn().len();
+        let n = l.drawn(&s.model).len();
         assert!(n > 8 && n <= crate::curves::MAX_DRAWN, "{radius}: {n} points");
     }
     // An open line from -5e8 to 5e8 is one span, as long as the circles' way round.

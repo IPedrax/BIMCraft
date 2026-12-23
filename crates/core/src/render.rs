@@ -9474,10 +9474,10 @@ pub(crate) fn filled_region(d: &mut Drawing, m: &Model, r: &FilledRegion) {
 /// A detail line, in its style's pen, colour and pattern: its dashes as long on the paper the view stands for as the
 /// pattern says, solid where they'd be too small to see.
 pub(crate) fn detail_line(d: &mut Drawing, m: &Model, l: &DetailLine) {
-    let Some(st) = m.line_styles.get(&l.style) else { return };
+    let Some(st) = m.line_styles.get(&l.style).filter(|_| m.cloud_shown(l)) else { return };
     // A closed one is stroked as a ring, so its dashes and its corner run on round its first point.
     let closed = l.curve.is_closed() && l.insulation.is_none();
-    let mut pts: Vec<(f32, f32)> = l.drawn().into_iter().map(|p| d.view.px(p)).collect();
+    let mut pts: Vec<(f32, f32)> = l.drawn(m).into_iter().map(|p| d.view.px(p)).collect();
     if closed && pts.len() > 2 {
         pts.pop();
     }

@@ -14,6 +14,7 @@ use crate::curves::Curve;
 use crate::ids::Guid;
 use crate::language::Language;
 use crate::pen::{MAX_PEN, Pen};
+use crate::revisions::{CloudArc, RevisionRef};
 
 /// A piece of a line pattern. Lengths, spacing, amplitude and text size are millimetres on paper.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -266,10 +267,10 @@ pub struct DetailLine {
     pub insulation: Option<f64>,
     /// Revit's Center Mark Visible: a small cross drawn at the centre of each of its arcs, its circle or its ellipse.
     pub centre_mark: bool,
-    /// Revit's Revision Cloud: drawn as scallops this long (mm in the view's terms) along its curve, outward round a loop.
-    pub cloud: Option<f64>,
-    /// A revision cloud's revision, as it's issued: "Rev 2", "B".
-    pub revision: Option<String>,
+    /// Revit's Revision Cloud: drawn as scallops this long along its curve, outward round a loop.
+    pub cloud: Option<CloudArc>,
+    /// A revision cloud's revision, one of the project's list ([`crate::revisions`]).
+    pub revision: Option<RevisionRef>,
 }
 
 crate::curve_struct! {
@@ -284,9 +285,9 @@ crate::curve_struct! {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         centre_mark: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        cloud: Option<f64>,
+        cloud: Option<CloudArc>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        revision: Option<String>,
+        revision: Option<RevisionRef>,
     }
 }
 
@@ -301,7 +302,8 @@ impl TryFrom<RawDetailLine> for DetailLine {
             insulation: r.insulation,
             centre_mark: r.centre_mark,
             cloud: r.cloud,
-            revision: r.revision,
+            // Only a cloud has one: a line that is a cloud no more leaves its revision.
+            revision: r.revision.filter(|_| r.cloud.is_some()),
         })
     }
 }
@@ -340,25 +342,19 @@ impl DetailLine {
             _ => Ok(()),
         }?;
         match self.cloud {
-            Some(a) if !(a.is_finite() && a > crate::model::TOL && a <= MAX_INSULATION) => {
+            Some(CloudArc::View(a)) if !(a.is_finite() && a > crate::model::TOL && a <= MAX_INSULATION) => {
                 Err(format!("{who}: its cloud's arcs are {a} mm long; they're more than 1 mm and at most {MAX_INSULATION}"))
             }
             // Two ways to draw one line: the insulation would win and the cloud go unseen.
             Some(_) if self.insulation.is_some() => Err(format!("{who}: it is insulation or a revision cloud, not both")),
             _ => Ok(()),
-        }?;
-        match &self.revision {
-            Some(r) if r.chars().count() > crate::model::MAX_TEXT => {
-                Err(format!("{who}: its revision is longer than {} letters", crate::model::MAX_TEXT))
-            }
-            _ => Ok(()),
         }
     }
 
     /// The points it's drawn through: its curve's, batt insulation's loops along it, `width` across, or a revision
-    /// cloud's scallops.
-    pub fn drawn(&self) -> Vec<crate::geom::P2> {
-        match (self.insulation, self.cloud) {
+    /// cloud's scallops, as long as `m` says where it doesn't.
+    pub fn drawn(&self, m: &crate::model::Model) -> Vec<crate::geom::P2> {
+        match (self.insulation, m.cloud_arc_of(self)) {
             (Some(w), _) => batt(&self.curve, w),
             (None, Some(a)) => cloud(&self.curve, a),
             (None, None) => self.curve.points(),

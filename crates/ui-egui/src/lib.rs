@@ -118,6 +118,7 @@ pub mod recent;
 mod reinforce;
 mod renames;
 mod retained;
+mod revisions;
 pub mod revit;
 mod ribbon;
 mod roof_edges;
@@ -1649,6 +1650,8 @@ pub struct BimApp {
     export_dialog: Option<export::Dialog>,
     /// Print Sets, while it is open.
     print_sets: Option<printsets::Dialog>,
+    /// The Revisions window, while open.
+    revisions: Option<revisions::Dialog>,
     /// The Publisher, while it is open.
     publisher: Option<publisher::Dialog>,
     /// The name asked for a print set of the views picked in the Project Browser.
@@ -2803,6 +2806,7 @@ impl BimApp {
             swapping: swap::Swapping::default(),
             export_dialog: None,
             print_sets: None,
+            revisions: None,
             publisher: None,
             name_set: None,
             browser_picked: Vec::new(),
@@ -7296,6 +7300,10 @@ impl BimApp {
             if r.clicked() {
                 self.title_block_tool();
             }
+            let tip = msg!("Revisions: the list of what was issued, each with its number, date and description, and its clouds");
+            if big_button(ui, Icon::RevisionCloud, "Revisions", self.revisions.is_some(), tip).clicked() {
+                self.open_revisions();
+            }
             let tip = msg!("Put a view on this sheet: one not on a sheet yet");
             let r = ui.add_enabled_ui(sheet.is_some(), |ui| big_button(ui, Icon::PlaceView, "Place View", false, tip)).inner;
             if let Some(sheet) = sheet {
@@ -10170,6 +10178,7 @@ impl BimApp {
         self.export_window(ctx);
         self.publisher_window(ctx);
         self.print_sets_window(ctx);
+        self.revisions_window(ctx);
         self.name_set_window(ctx);
         if self.pending.is_none() {
             self.recovery_window(ctx);

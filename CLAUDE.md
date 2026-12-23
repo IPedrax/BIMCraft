@@ -102,6 +102,7 @@ One line per module: what it owns. Read its file and the named write-ups in `doc
 - `memory.rs`: what reading a file may take of memory, a budget from what's free, checked as the reader goes;
   whether the machine swaps (`SwapWatch`). `progress.rs`: a long command's progress and Cancel. `bimc.rs`: a project's zip.
 - `scope_box.rs`: [scope boxes](docs/areas/scope-boxes.md), and the grids, levels and views that follow them.
+- `revisions.rs`: [revisions](docs/areas/revisions.md).
 - `site.rs`: property boundary bearings and validation ([property boundaries](docs/areas/property-boundaries.md)); toposolids:
   `model.rs`, `site/*.rs` ([site](docs/areas/site.md), [planting](docs/areas/planting.md), [LandXML](docs/areas/landxml.md)).
 - `background_grid.rs`: view-owned canvas lattices, rotated drawing and grid snapping. `drawing_plane.rs`: a section's or an elevation's drawing plane, its points and the references dimensions measure there ([the desktop](docs/areas/desktop.md)).
