@@ -1238,10 +1238,8 @@ shapes stand in a gallery five across and three down in a darker well, the rest 
 core's face and not the finish's, and Offset), a roof footprint's Slope (Define Slope: whether the lines picked from now on, and the ones
 selected, slope) and Create Roof (Extend Into Wall, Overhang, from the same face). Pick Roof Edges brings none. A sketched roof's lines are
 its edges: Finish sends `overhang` 0 and the sketch's Options Bar has no Overhang of its own, Pick Walls' Overhang being what sets a line out
-from its wall (the Roof tool that takes its outline from walls keeps its Overhang). A roof whose lines were all picked with one Overhang
-is the exception, as Revit's: Finish sends the lines on their walls' faces and that Overhang as the roof's own (`picked_overhang`), so the
-roof meets its walls at its base height and its eaves hang lower. Lines picked with overhangs that differ stay the roof's edges, at its
-base height, and the status bar says so, until a roof's edges have overhangs of their own. A picked line run on to its neighbour's at a
+from its wall (the Roof tool that takes its outline from walls keeps its Overhang). A picked line keeps that overhang as its offset, so the
+roof follows its walls, and Rafter or Truss says where its plate height is measured. A picked line run on to its neighbour's at a
 corner is still its wall's pick (`forget_moved_picks`). In the Tools palette Pick Walls' options stay on the
 Options Bar. A button's tooltip written as "Name: what it does" shows the name in bold over the description (`tooltip` in `lib.rs`); any
 other tip shows as written. The Line Style lists show a sample of each style (`linestyles::style_row`): the Options Bar's, Properties', and the patterns of the
