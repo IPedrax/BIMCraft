@@ -3156,7 +3156,7 @@ msgstr "Poutre"
 msgid "Beam (BM): click its start and its end; a chain of clicks makes a beam for each step"
 msgstr "Poutre (BM): cliquer sur son début et sa fin; une chaîne de clics crée une poutre par segment"
 
-#: crates/core/src/tag_types.rs:913
+#: crates/core/src/tag_types.rs:914
 msgid "Beam Tag"
 msgstr ""
 
@@ -4229,7 +4229,7 @@ msgstr "Plan de plafond: {}"
 msgid "Ceiling Plans"
 msgstr "Plans de plafond"
 
-#: crates/core/src/tag_types.rs:909
+#: crates/core/src/tag_types.rs:910
 msgid "Ceiling Tag"
 msgstr ""
 
@@ -6258,7 +6258,7 @@ msgstr "Composant (CM): un type de famille, à l'endroit du clic; Espace le tour
 msgid "Component (CM): an instance of a family loaded into this one, placed by a click in a plan or an elevation"
 msgstr "Composant (CM): une instance d'une famille chargée dans celle-ci, placée par un clic dans un plan ou une élévation"
 
-#: crates/core/src/tag_types.rs:911
+#: crates/core/src/tag_types.rs:912
 msgid "Component Tag"
 msgstr ""
 
@@ -8712,7 +8712,7 @@ msgstr ""
 msgid "Door Schedule"
 msgstr "Nomenclature des portes"
 
-#: crates/core/src/tag_types.rs:904
+#: crates/core/src/tag_types.rs:905
 msgid "Door Tag"
 msgstr ""
 
@@ -11305,7 +11305,7 @@ msgstr "Plans d'étage"
 msgid "Floor Schedule"
 msgstr "Nomenclature des sols"
 
-#: crates/core/src/tag_types.rs:908
+#: crates/core/src/tag_types.rs:909
 msgid "Floor Tag"
 msgstr ""
 
@@ -23064,7 +23064,7 @@ msgstr "Toit (la forme que donnent les balises OpenStreetMap, sinon plat)"
 msgid "Roof Profile"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:910
+#: crates/core/src/tag_types.rs:911
 msgid "Roof Tag"
 msgstr ""
 
@@ -23176,11 +23176,11 @@ msgstr ""
 msgid "Room Name"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:918
+#: crates/core/src/tag_types.rs:919
 msgid "Room Name and Area"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:918
+#: crates/core/src/tag_types.rs:919
 msgid "Room Name, Number and Area"
 msgstr ""
 
@@ -23210,7 +23210,7 @@ msgstr ""
 msgid "Room Separator: lines that bound rooms as walls do, to split an open space; click from point to point"
 msgstr "Séparateur de pièces: lignes qui délimitent les pièces comme le font les murs, pour diviser un espace ouvert; cliquer de point en point"
 
-#: crates/core/src/tag_types.rs:906
+#: crates/core/src/tag_types.rs:907
 msgid "Room Tag"
 msgstr ""
 
@@ -26357,7 +26357,7 @@ msgstr "Poteau structurel"
 msgid "Structural Column (CL): click where it stands"
 msgstr "Poteau structurel (CL): cliquer à l'endroit où il se dresse"
 
-#: crates/core/src/tag_types.rs:912
+#: crates/core/src/tag_types.rs:913
 msgid "Structural Column Tag"
 msgstr ""
 
@@ -31254,7 +31254,7 @@ msgstr ""
 msgid "Wall Sweeps ({})"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:907
+#: crates/core/src/tag_types.rs:908
 msgid "Wall Tag"
 msgstr ""
 
@@ -31777,7 +31777,7 @@ msgstr ""
 msgid "Window Schedule"
 msgstr "Nomenclature des fenêtres"
 
-#: crates/core/src/tag_types.rs:905
+#: crates/core/src/tag_types.rs:906
 msgid "Window Tag"
 msgstr ""
 
