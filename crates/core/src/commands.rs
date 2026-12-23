@@ -2651,10 +2651,11 @@ pub static ALL: &[Command] = &[
         "tag_check",
         ui_msg!("Check Tags"),
         "{view? | sheet?, ceiling?} looks over the tags before a set goes out and changes nothing: of the plan `view` (a level or a plan view), \
-         the plans on `sheet`, or, without either, those on every sheet. For each: `overlapping`, pairs of a tag and the tag, note or other \
+         the plans on `sheet`, or, without either, those on every sheet. For each: `missing`, elements of the kinds the plan tags as they are drawn (`graphics` with `tag_new`) \
+         without a tag there; `overlapping`, pairs of a tag and the tag, note or other \
          lettering it lies over; `empty`, tags with nothing to say; `cut`, tags the view's crop cuts; `leader_off`, tags whose leader ends off \
          what they name; and `maybe_missing`, elements without a tag of the kinds the plan tags others of, which may be meant so and aren't in \
-         `count`. `tag_arrange` moves tags clear",
+         `count`. Of a sheet or all: `tagged_nowhere`, those missing that have a tag in none of its plans. `tag_arrange` moves tags clear",
         tag_check,
     ),
     edit(
@@ -19009,11 +19010,16 @@ fn tag_check(s: &mut Session, p: &Value) -> R {
         .map(|&id| {
             let found = crate::tag_spots::check(m, id, ceiling);
             count += found.count();
-            json!({"view": id, "name": m.view_name(id), "count": found.count(), "overlapping": found.overlapping, "empty": found.empty,
+            json!({"view": id, "name": m.view_name(id), "count": found.count(), "missing": found.missing, "overlapping": found.overlapping, "empty": found.empty,
                 "cut": found.cut, "leader_off": found.off, "maybe_missing": found.untagged})
         })
         .collect();
-    Ok(json!({"count": count, "views": views}))
+    let mut reply = json!({"count": count, "views": views});
+    if one.is_none() {
+        let placed: Vec<Id> = placed.into_iter().collect();
+        reply["tagged_nowhere"] = json!(crate::tag_drawn::missing_from(m, &placed));
+    }
+    Ok(reply)
 }
 
 fn tag_arrange(s: &mut Session, p: &Value) -> R {

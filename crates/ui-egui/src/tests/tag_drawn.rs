@@ -67,6 +67,27 @@ fn a_view_template_ticks_kinds_for_its_plans_and_greys_their_row() {
     assert!(ids(&h, "tag").is_empty());
 }
 
+#[test]
+fn check_tags_lists_the_missing_ones_first_with_a_button_that_tags_them_and_export_counts_them() {
+    let mut h = app(DOORS);
+    let level = h.state().session.model.levels()[0].0;
+    h.state_mut().run("graphics", json!({"view": level, "tag_new": ["door"]}));
+    let tags = ids(&h, "tag");
+    h.state_mut().run("delete", json!({"ids": tags}));
+    h.state_mut().open_export(Some("pdf"));
+    h.run();
+    assert!(h.query_by_label("Without a tag in any of these plans: 2").is_some());
+    press(&mut h, "Cancel");
+    h.state_mut().open_tag_check();
+    h.run();
+    assert_eq!(h.get_all_by_role_and_label(Role::Button, "Tag").count(), 2, "a row each");
+    press(&mut h, "Tag All 2");
+    assert_eq!(ids(&h, "tag").len(), 2);
+    assert!(h.query_by_label("Every tag here can be read.").is_some());
+    h.state_mut().run("undo", json!({}));
+    assert!(ids(&h, "tag").is_empty(), "one step");
+}
+
 /// The row and its list in the three looks, to look at: run with `BIMCRAFT_TAG_TYPE_UI_DUMP` a folder.
 #[test]
 fn tag_as_you_draw_in_three_looks() {

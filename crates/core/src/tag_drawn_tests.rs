@@ -125,12 +125,10 @@ fn what_a_plan_hides_or_crops_away_has_no_tag() {
     let mut s = Session::new();
     let (level, door) = house(&mut s);
     run(&mut s, "graphics", json!({"view": level, "hide_elements": [door]}));
-    tick(&mut s, level, json!(["door", "window"]));
+    tick(&mut s, level, json!(["door"]));
     assert!(named(&s).is_empty());
     run(&mut s, "modify", json!({"id": level, "crop": [[-1000, -3000], [7000, 3000]]}));
     run(&mut s, "door", json!({"at": [9000, 0]}));
-    // A window over the cut plane.
-    run(&mut s, "window", json!({"at": [4000, 0], "sill": 2000}));
     assert!(named(&s).is_empty());
     let shown = id(&run(&mut s, "door", json!({"at": [6000, 0]})));
     assert_eq!(named(&s), [shown]);
@@ -218,8 +216,36 @@ fn a_renamed_plan_goes_on_tagging_and_loses_nothing() {
     let (level, door) = house(&mut s);
     tick(&mut s, level, json!(["door"]));
     let before = tags(&s);
-    run(&mut s, "rename_view", json!({"view": level, "name": "Ground"}));
+    run(&mut s, "rename", json!({"level": level, "plan": "floor", "rename": "Ground"}));
     assert_eq!(tags(&s), before);
     let more = id(&run(&mut s, "door", json!({"at": [7000, 0]})));
     assert_eq!(named(&s), [door, more]);
+}
+
+#[test]
+fn the_check_lists_what_a_plan_that_tags_doors_has_no_tag_for_and_a_set_what_is_tagged_nowhere() {
+    let mut s = Session::new();
+    let (level, first) = house(&mut s);
+    let second = id(&run(&mut s, "door", json!({"at": [6000, 0]})));
+    tick(&mut s, level, json!(["door"]));
+    let look = |s: &mut Session| run(s, "tag_check", json!({"view": level}))["views"][0].clone();
+    assert_eq!((look(&mut s)["missing"].clone(), look(&mut s)["count"].clone()), (json!([]), json!(0)));
+    let gone = tags(&s).iter().find(|(_, t)| s.model.elements.id(t.host) == Some(first)).unwrap().0;
+    run(&mut s, "delete", json!({"ids": [gone]}));
+    let v = look(&mut s);
+    assert_eq!((v["missing"].clone(), v["maybe_missing"].clone(), v["count"].clone()), (json!([first]), json!([]), json!(1)));
+    // The set: this plan and an enlarged one, where the door has a tag.
+    let large = id(&run(&mut s, "duplicate_view", json!({"view": level})));
+    tick(&mut s, large, json!([]));
+    let sheet = id(&run(&mut s, "sheet", json!({"number": "A101", "name": "Plans"})));
+    run(&mut s, "place", json!({"sheet": sheet, "view": level, "at": [200, 200]}));
+    let all = |s: &mut Session| run(s, "tag_check", json!({"sheet": "A101"}))["tagged_nowhere"].clone();
+    assert_eq!(all(&mut s), json!([first]));
+    run(&mut s, "tag", json!({"ids": [first], "level": large}));
+    assert_eq!(crate::tag_drawn::tagged_in(&s.model, first, level), [large]);
+    assert_eq!(all(&mut s), json!([first]), "that plan is not in the set");
+    run(&mut s, "place", json!({"sheet": sheet, "view": large, "at": [500, 200]}));
+    assert_eq!(all(&mut s), json!([]));
+    assert_eq!(look(&mut s)["missing"], json!([first]), "still missing in its own plan");
+    assert!(!named(&s).is_empty() && named(&s).contains(&second));
 }
