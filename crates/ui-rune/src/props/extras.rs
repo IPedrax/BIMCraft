@@ -85,7 +85,7 @@ pub fn project_group(m: &Model, ids: &[Id]) -> Option<Group> {
             ParameterKind::Number | ParameterKind::Integer | ParameterKind::Volume | ParameterKind::Angle => {
                 (Kind::Number, Editor::Text { hint: "" })
             }
-            ParameterKind::Text => (Kind::Text, Editor::Text { hint: "" }),
+            ParameterKind::Text | ParameterKind::Key => (Kind::Text, Editor::Text { hint: "" }),
             ParameterKind::Area => (Kind::Number, Editor::Read),
         };
         let editor = if p.read_only { Editor::Read } else { editor };

@@ -335,12 +335,10 @@ impl Paged {
 pub enum Content {
     /// Boxed: a drawing's display list is far bigger than the others.
     Drawing(Box<Paged>),
-    Table(crate::schedule::Table),
+    /// A schedule's table, and the units its file is written in: the project's.
+    Table(crate::schedule::Table, crate::schedule::FileUnits),
     /// The model as its links make it, and the 3D view it is seen through, if it is one's.
-    Model {
-        model: Arc<Model>,
-        view: Option<Id>,
-    },
+    Model { model: Arc<Model>, view: Option<Id> },
 }
 
 /// One source made ready for a writer: its content, its name, and the kind it is.
@@ -473,7 +471,10 @@ pub fn prepare(project: &Arc<Model>, m: &Arc<Model>, id: Option<Id>, takes: Take
     let content = match (takes, id) {
         (Takes::Model, _) => Content::Model { model: project.clone(), view: id.filter(|_| kind == Kind::View3D) },
         (Takes::Table, Some(id)) => match m.elements.get(id) {
-            Some(Element::Schedule(sc)) => Content::Table(crate::schedule::table(m, sc)?),
+            Some(Element::Schedule(sc)) => {
+                let t = crate::schedule::as_printed(m, sc, crate::schedule::table(m, sc)?);
+                Content::Table(t, crate::schedule::FileUnits::of(m))
+            }
             _ => return Err(format!("{title} has no table to write")),
         },
         (Takes::Drawing, Some(id)) if kind == Kind::Sheet => {
