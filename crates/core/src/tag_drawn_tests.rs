@@ -249,3 +249,38 @@ fn the_check_lists_what_a_plan_that_tags_doors_has_no_tag_for_and_a_set_what_is_
     assert_eq!(look(&mut s)["missing"], json!([first]), "still missing in its own plan");
     assert!(!named(&s).is_empty() && named(&s).contains(&second));
 }
+
+#[test]
+fn only_a_plan_and_a_template_for_plans_tag_as_you_draw() {
+    let mut s = Session::new();
+    house(&mut s);
+    let e = s.execute("graphics", &json!({"view": "{3D}", "tag_new": ["door"]})).unwrap_err();
+    assert!(e.contains("the 3D view is none"), "{e}");
+    for kind in ["3d", "section"] {
+        let e = s.execute("template", &json!({"name": "T", "kind": kind, "tag_new": ["door"]})).unwrap_err();
+        assert!(e.contains("is for none"), "{e}");
+    }
+    // One for plans that becomes one for 3D views says no more of tags.
+    run(&mut s, "template", json!({"name": "T", "kind": "plan", "tag_new": ["door"]}));
+    run(&mut s, "template", json!({"name": "T", "kind": "3d"}));
+    assert!(s.model.view_templates["T"].graphics.tag_new.is_empty());
+}
+
+#[test]
+fn an_insert_says_what_came_in_untagged_only_when_something_did() {
+    let mut from = Session::new();
+    house(&mut from);
+    let path = std::env::temp_dir().join(format!("bimcraft-tag-insert-{}.bimc", std::process::id()));
+    run(&mut from, "save", json!({"path": path}));
+    let warned = |v: &Value| v["warnings"].to_string().contains("came in from the file was not tagged");
+    let mut s = Session::new();
+    let level = s.model.lookup().levels().next().unwrap();
+    tick(&mut s, level, json!(["window"]));
+    let v = run(&mut s, "insert", json!({"path": path}));
+    assert!(!warned(&v), "a wall and a door, where windows are tagged: {v}");
+    let mut s = Session::new();
+    let level = s.model.lookup().levels().next().unwrap();
+    tick(&mut s, level, json!(["door"]));
+    let v = run(&mut s, "insert", json!({"path": path}));
+    assert!(warned(&v), "{v}");
+}

@@ -4966,6 +4966,25 @@ fn plan_box(m: &Model, id: Id, e: &Element) -> Option<[f64; 4]> {
     b.filter(|b| b.iter().all(|v| v.is_finite()))
 }
 
+/// Of `also` and what plan `key` finds among everything rather than by where it is (stairs, ramps, imports, the ground) or by its
+/// height (pipes, beams), those that `wanted` takes and whose boxes meet one of `squares` or that have none ([`plan_box`]).
+pub(crate) fn near_in_plan(m: &Model, key: Guid, squares: &[[f64; 4]], also: Vec<Id>, wanted: impl Fn(&Element) -> bool) -> Vec<Id> {
+    let lookup = m.lookup();
+    let level = m.plan_level(key).map_or(key, |l| m.guid(l));
+    let r = plan_range_of(m, key, level, false);
+    let (lo, hi) = (r.depth.min(r.cut).min(r.top), r.cut.max(r.top).max(r.depth));
+    let mut ids: std::collections::BTreeSet<Id> = lookup.other().chain(also).chain(lookup.rare("framingsystem")).collect();
+    for (group, one) in lookup.groups() {
+        if let (crate::derived::Group::Run { .. }, Some(e)) = (group, m.elements.get(one)) {
+            // As `plan_candidates` grows them by their section.
+            let grow = m.run_type(e).map_or(f64::NAN, |t| 2.0 * t.width.abs().max(t.depth.abs()) + 2.0);
+            ids.extend(lookup.group_between(group, lo - grow, hi + grow));
+        }
+    }
+    let meets = |x: [f64; 4]| squares.iter().any(|b| x[0] <= b[2] && b[0] <= x[2] && x[1] <= b[3] && b[1] <= x[3]);
+    ids.into_iter().filter(|id| m.elements.get(*id).is_some_and(|e| wanted(e) && plan_box(m, *id, e).is_none_or(meets))).collect()
+}
+
 /// The reflected ceiling plan of `level` fitted into `width` x `height` px.
 pub fn ceiling_plan(m: &Model, level: impl Key, width: u32, height: u32) -> Drawing {
     let level = m.guid(level);

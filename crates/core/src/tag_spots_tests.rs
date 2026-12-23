@@ -171,3 +171,139 @@ fn a_rooms_tag_stays_in_its_room_and_reads_over_furniture_where_all_of_it_is_fur
     let to = tag(&s, t).offset.unwrap_or(P2(0.0, 0.0));
     assert!(to.0.abs() < 1500.0 && to.1.abs() < 1500.0, "{to:?}");
 }
+
+/// A drawing of one note, METRES, at 5 m by 5 m.
+fn note_dxf() -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("bimcraft-tag-spots-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("note.dxf");
+    let text = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n\
+                0\nTEXT\n8\n0\n10\n5000\n20\n5000\n40\n250\n1\nMETRES\n0\nENDSEC\n0\nEOF\n";
+    std::fs::write(&path, text).unwrap();
+    path
+}
+
+#[test]
+fn a_tag_keeps_clear_of_the_lettering_of_whatever_letters_in_a_plan() {
+    let note = note_dxf();
+    let kinds = [
+        ("stair", json!({"start": [5000, 0], "end": [5000, 4000], "width": 1000})),
+        ("ramp", json!({"start": [3000, 0], "end": [9000, 0], "width": 1500, "height": 600})),
+        ("property_line", json!({"points": [[0, 0], [30000, 0], [30000, 20000], [0, 20000]]})),
+        ("import_cad", json!({"path": note, "position": "origin"})),
+        ("text", json!({"at": [4000, 4000], "text": "SEE DETAIL"})),
+    ];
+    for (command, params) in kinds {
+        let mut s = Session::new();
+        run(&mut s, "tag_type", json!({"name": "On", "of": "component", "position": "centered", "default": true}));
+        let v = run(&mut s, command, params);
+        let level = s.model.lookup().levels().next().unwrap();
+        let d = crate::render::plan(&s.model, level, 1200, 1200);
+        // The middle of the first thing it letters.
+        let lettered = d.prims.iter().zip(&d.parts).filter(|(_, p)| **p == crate::render::Part::Text);
+        let [x0, y0, x1, y1] = lettered.filter_map(|(p, _)| crate::tag_spots::box_of(p)).next().unwrap_or_else(|| panic!("{command} {v}"));
+        let at = d.view.mm(((x0 + x1) / 2.0, (y0 + y1) / 2.0));
+        let desk = id(&run(&mut s, "component", json!({"family": "Desk", "at": [at.0, at.1]})));
+        let r = run(&mut s, "tag", json!({"ids": [desk]}));
+        assert!(tag(&s, id(&r)).found, "{command}: {r}, on its lettering at {at:?}");
+        let found = crate::tag_spots::check(&s.model, level, false);
+        assert!(found.overlapping.is_empty(), "{command}: {found:?}");
+    }
+}
+
+#[test]
+fn the_check_names_what_is_tagged_twice_alike_without_counting_it() {
+    let mut s = Session::new();
+    let (_, w) = window(&mut s);
+    let level = s.model.lookup().levels().next().unwrap();
+    run(&mut s, "tag", json!({"ids": [w]}));
+    // Its height beside its mark is another tag.
+    run(&mut s, "tag_type", json!({"name": "Height", "of": "window", "parts": [{"parameter": "Height"}]}));
+    run(&mut s, "tag", json!({"ids": [w], "type": "Height"}));
+    let twice = |s: &Session| crate::tag_spots::check(&s.model, level, false).twice;
+    assert!(twice(&s).is_empty());
+    run(&mut s, "tag", json!({"ids": [w]}));
+    assert_eq!(twice(&s), [w]);
+    let v = run(&mut s, "tag_check", json!({"view": level}));
+    assert_eq!((&v["views"][0]["maybe_twice"], &v["count"]), (&json!([w]), &json!(0)));
+}
+
+/// A room 8 m by 6 with two doors in its south wall and a window in its east one, everything with its starter's tag type.
+fn room_with_doors(s: &mut Session) -> (Vec<Id>, [Id; 2]) {
+    let v = run(s, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "closed": true, "height": 3000}));
+    let walls: Vec<Id> = v["ids"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap() as Id).collect();
+    let doors = [2000, 5000].map(|at| id(&run(s, "door", json!({"wall": walls[0], "offset": at}))));
+    run(s, "window", json!({"wall": walls[1], "offset": 3000}));
+    run(s, "tag_type", json!({"starters": true}));
+    (walls, doors)
+}
+
+fn tag_of(s: &Session, host: Id) -> (Id, Tag) {
+    let g = s.model.elements.guid(host).unwrap();
+    let tags = s.model.elements.iter().filter_map(|(id, e)| if let Element::Tag(t) = e { Some((*id, t.clone())) } else { None });
+    tags.filter(|(_, t)| t.host == g).max_by_key(|(id, _)| *id).unwrap()
+}
+
+#[test]
+fn a_walls_tag_slides_along_its_wall_before_it_goes_past_an_end() {
+    let mut s = Session::new();
+    let (walls, _) = room_with_doors(&mut s);
+    run(&mut s, "tag", json!({"category": ["door", "window", "wall"]}));
+    // Beside its own wall, between its ends: never past them, where it reads as another's.
+    for (k, w) in walls.iter().enumerate() {
+        let wall = s.model.wall(*w).unwrap().clone();
+        let (_, t) = tag_of(&s, *w);
+        let (_, head) = s.model.tag_head(&t).unwrap();
+        let (along, off) = crate::walls::Axis::of(&wall).project(head);
+        let long = wall.start.dist(wall.end);
+        assert!((0.0..=long).contains(&along) && off.abs() < 1500.0, "wall {k}: {head:?} is {along} along it and {off} off");
+    }
+    // Level tags too, by a wall that runs up the page.
+    run(&mut s, "tag_type", json!({"name": "Level", "of": "wall", "position": "right", "orientation": "horizontal"}));
+    let w = walls[3];
+    for _ in 0..3 {
+        let t = id(&run(&mut s, "tag", json!({"ids": [w], "type": "Level"})));
+        let head = s.model.tag_head(&tag(&s, t)).unwrap().1;
+        assert!((0.0..=6000.0).contains(&head.1), "{head:?}");
+    }
+}
+
+#[test]
+fn doors_in_a_wall_have_their_tags_where_their_type_puts_them_whatever_the_wall_was_given() {
+    let mut s = Session::new();
+    let (walls, doors) = room_with_doors(&mut s);
+    let ids: Vec<Id> = walls.iter().chain(&doors).copied().collect();
+    let made = run(&mut s, "tag", json!({"ids": ids}));
+    for d in doors {
+        assert_eq!(tag_of(&s, d).1.offset, None, "{made}");
+    }
+    // The reply is in the order asked for.
+    for (tag, host) in made["ids"].as_array().unwrap().iter().zip(&ids) {
+        assert_eq!(tag_of(&s, *host).0, tag.as_u64().unwrap() as Id);
+    }
+}
+
+#[test]
+fn a_tag_copied_alone_names_the_door_it_comes_to() {
+    let mut s = Session::new();
+    let (_, [a, b]) = room_with_doors(&mut s);
+    let t = id(&run(&mut s, "tag", json!({"ids": [a]})));
+    let from = s.model.anchor(a).unwrap();
+    let by = s.model.anchor(b).unwrap() - from;
+    let copy = id(&run(&mut s, "copy", json!({"ids": [t], "by": [by.0, by.1]})));
+    let c = tag(&s, copy);
+    assert_eq!((c.host, c.offset), (s.model.elements.guid(b).unwrap(), None));
+    assert_eq!(s.model.tag_text(&c), s.model.tag_text(&tag_of(&s, b).1));
+    // Where there is no door it is another of the same door's, where it was put.
+    let copy = id(&run(&mut s, "copy", json!({"ids": [t], "by": [0, 3000]})));
+    assert_eq!(tag(&s, copy).host, s.model.elements.guid(a).unwrap());
+    assert!(tag(&s, copy).offset.is_some());
+    // With its door, its door's copy.
+    let v = run(&mut s, "copy", json!({"ids": [a, t], "by": [1200, 0]}));
+    let made: Vec<Id> = v["ids"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap() as Id).collect();
+    let (door, tagged) = (
+        made.iter().find(|id| s.model.elements.get(**id).unwrap().category() == "door").unwrap(),
+        made.iter().find(|id| matches!(s.model.elements.get(**id), Some(Element::Tag(_)))).unwrap(),
+    );
+    assert_eq!(tag(&s, *tagged).host, s.model.elements.guid(*door).unwrap());
+}
