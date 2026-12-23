@@ -273,7 +273,7 @@ it ends at the edge's end. Nothing of it is stored, so it follows the wall, and 
 again when a wall changes. A piece too short for its profile's joints is left out and counted in the `note`, never an error, so
 the order of the clicks makes no difference. An edge with no eave's corner at either end is refused. In the desktop the Options
 Bar of Roof: Fascia has Along a gable (Follows Roof, Level Return), the line lit being the one a click makes; a fascia on a
-gable has Along a Gable in Properties, and Return Length ("To wall" when blank) with a level return.
+gable has Along a Gable in Properties, and Return Length (blank, to the wall, as its hint says) with a level return.
 
 At a square corner of two compound walls, one core runs through and the other stops on it (`walls/compound.rs`). It takes
 two walls and nothing else joined there, ending at the same point square to each other, straight, on their centre lines,
