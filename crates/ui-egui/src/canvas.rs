@@ -3050,7 +3050,11 @@ impl BimApp {
                 Tool::SpotSlope => model
                     .spot_host(level, view.mm(q))
                     .filter(|id| matches!(model.elements.get(*id), Some(Element::Floor(_) | Element::Roof(_)))),
-                Tool::Tag => d.pick(q, PICK).filter(|id| model.anchor(*id).is_some()),
+                // With nothing under the pointer, the room whose floor it is.
+                Tool::Tag => match d.pick(q, PICK) {
+                    Some(id) => Some(id).filter(|id| model.anchor(*id).is_some()),
+                    None => model.room_to_tag(key, level, view.mm(q)),
+                },
                 // A linked model's element (its link gives the coordinates) or a CAD drawing.
                 Tool::Acquire => d
                     .pick_all(q, PICK)

@@ -559,7 +559,8 @@ the `Type`), `?` while that has no value. The host is anything `Model::anchor` f
 centre line, a column's, a component's or a room's point, the centre of a floor's, ceiling's or roof's outline, a stair's or ramp's start): a new kind of host is an arm there,
 and `Model::check` refuses a tag whose host has none, or whose `label` isn't a field of it, saying which fields there are. A tag sits `offset` mm from that point (`Model::tag_offset`),
 is drawn in plans only (a door's in a box, a window's in a hexagon, any other's as plain text, with a leader line when it has one), follows its host, and goes
-with it. The Tag tool picks whatever `anchor` finds a point for, and the Options Bar's Label field is the `label` the click passes on; Tag All opens
+with it. The Tag tool picks whatever `anchor` finds a point for, or, with nothing under the pointer, the room whose floor it is
+(`Model::room_to_tag`), and the Options Bar's Label field is the `label` the click passes on; Tag All opens
 a dialog (`TagAllDialog`) listing each kind the plan shows with how many have no tag in it (`tag_types::untagged`), doors and windows ticked;
 `tag` without `ids` takes doors and windows unless given a `category`, or a list of them.
 

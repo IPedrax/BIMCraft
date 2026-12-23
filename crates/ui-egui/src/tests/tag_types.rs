@@ -318,6 +318,25 @@ tag {"category": "room", "type": "Room Name and Area"}
     assert_eq!(h.state().selection, [room]);
 }
 
+#[test]
+fn a_click_on_a_rooms_empty_floor_tags_the_room() {
+    let mut h = app(r#"
+wall {"points": [[0,0],[6000,0],[6000,4000],[0,4000]], "closed": true}
+room {"point": [3000, 2000], "name": "Kitchen", "number": "101"}
+"#);
+    let room = ids(&h, "room")[0];
+    h.state_mut().set_tool(Tool::Tag);
+    h.run();
+    click(&mut h, P2(7500.0, 700.0));
+    assert!(ids(&h, "tag").is_empty(), "outside is no room");
+    click(&mut h, P2(5000.0, 700.0));
+    let tags = ids(&h, "tag");
+    assert_eq!(tags.len(), 1);
+    let m = &h.state().session.model;
+    let Some(Element::Tag(t)) = m.elements.get(tags[0]) else { panic!("a tag") };
+    assert_eq!(m.elements.id(t.host), Some(room));
+}
+
 /// The Tag Type window with a text type for each line, in the three looks, to look at: run with `BIMCRAFT_TAG_TYPE_UI_DUMP` a folder.
 #[test]
 fn the_tag_type_window_in_three_looks() {
