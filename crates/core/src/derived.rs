@@ -828,14 +828,16 @@ type KeptAnchors = (
 );
 /// What tells one tag's words and usual place from another's within one state of the elements: what it names, its plan where it has one
 /// of its own, how it lies and its type. It must name everything `Model::typed_tag` reads of the tag.
-type SpotKey = (Guid, Option<Guid>, u8, String);
+type SpotKey = (Guid, Option<Guid>, u8, String, Option<(Option<Guid>, Option<[u64; 2]>)>);
+/// A typed tag's words, its usual place and, for a material's, its leader's end.
+pub(crate) type TagSpot = (crate::tag_types::Words, crate::geom::P2, Option<crate::tag_parts::End>);
 /// The words and usual places of tags, each with the tag type and text types it was found with: a command may change those midway.
 type KeptSpots = (
     u64,
     u64,
     crate::shared::Identity<crate::model::Types>,
     crate::shared::Identity<BTreeMap<String, crate::family::Family>>,
-    HashMap<SpotKey, (crate::tag_types::TagType, Vec<Option<crate::text::TextType>>, Arc<(crate::tag_types::Words, crate::geom::P2)>)>,
+    HashMap<SpotKey, (crate::tag_types::TagType, Vec<Option<crate::text::TextType>>, Arc<TagSpot>)>,
 );
 type KeptLevelTags = (u64, u64, HashMap<Guid, Arc<BTreeSet<Id>>>);
 
@@ -1062,13 +1064,15 @@ impl Derived {
         m: &crate::model::Model,
         t: &crate::model::Tag,
         ty: &crate::tag_types::TagType,
-        make: impl FnOnce() -> (crate::tag_types::Words, crate::geom::P2),
-    ) -> Arc<(crate::tag_types::Words, crate::geom::P2)> {
+        make: impl FnOnce() -> TagSpot,
+    ) -> Arc<TagSpot> {
         let Some(name) = &t.type_name else { return Arc::new(make()) };
         let (token, version) = m.elements.state();
         let current =
             |(a, b, types, families, _): &KeptSpots| (*a, *b) == (token, version) && types.is_of(&m.types) && families.is_of(&m.families);
-        let key = (t.host, t.view, t.orientation as u8, name.clone());
+        let material = ty.of == crate::tag_parts::KIND;
+        let layer = material.then(|| (t.part, t.leader_end.map(|p| [p.0.to_bits(), p.1.to_bits()])));
+        let key = (t.host, t.view, t.orientation as u8, name.clone(), layer);
         if let Ok(now) = self.tag_spots.lock()
             && let Some(kept) = now.as_ref().filter(|k| current(k))
             && let Some((of, with, spot)) = kept.4.get(&key)

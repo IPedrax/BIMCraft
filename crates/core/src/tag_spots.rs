@@ -192,6 +192,9 @@ pub(crate) fn clear(m: &Model, tags: &[&Tag], moving: &BTreeSet<Id>) -> Vec<Opti
     let Some(first) = tags.first() else { return Vec::new() };
     let Some(plan) = first.view.or_else(|| m.elements.get(first.host).and_then(|e| m.level_of(e))) else { return none() };
     let spots: Vec<Vec<P2>> = tags.iter().map(|t| m.tag_spots(t)).collect();
+    if m.vertical_view(plan) {
+        return in_column(m, plan, tags, &spots, moving);
+    }
     let mut around = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
     for (t, spots) in tags.iter().zip(&spots) {
         let Some(anchor) = m.anchor(t.host) else { continue };
@@ -218,6 +221,35 @@ pub(crate) fn clear(m: &Model, tags: &[&Tag], moving: &BTreeSet<Id>) -> Vec<Opti
     #[cfg(test)]
     assert_eq!(found, whole(), "clear spots among what is by the tags aren't those of the whole plan");
     found
+}
+
+/// [`clear`] in section or elevation `plan`: each clear of the view's other tags, one under another by what they name.
+fn in_column(m: &Model, plan: Guid, tags: &[&Tag], spots: &[Vec<P2>], moving: &BTreeSet<Id>) -> Vec<Option<Found>> {
+    let scale = DENSITY / crate::graphics::scale_of(m, plan);
+    if !scale.is_finite() || scale <= 0.0 {
+        return tags.iter().map(|_| None).collect();
+    }
+    let d = Drawing::new(View { cx: 0.0, cy: 0.0, scale, width: 1, height: 1, angle: 0.0 });
+    let rooms = Rooms::new(m);
+    let mut taken = Taken::default();
+    for id in m.lookup().referrers(&plan).filter(|id| !moving.contains(id)) {
+        if let Some(Element::Tag(t)) = m.elements.get(id)
+            && let Some(anchor) = m.tag_anchor(t)
+        {
+            taken.take(placed(&d, m, t, &rooms, anchor, m.tag_place(t)), Some(id), false);
+        }
+    }
+    (tags.iter().zip(spots))
+        .map(|(t, spots)| {
+            let anchor = m.tag_anchor(t)?;
+            let boxes: Vec<(usize, P2, Rect)> =
+                spots.iter().enumerate().map(|(k, s)| (k, *s, placed(&d, m, t, &rooms, anchor, *s))).collect();
+            let found = boxes.iter().copied().find(|(_, _, b)| taken.free(*b, None, false));
+            let (k, s, b) = found.or_else(|| boxes.first().copied())?;
+            taken.take(b, None, false);
+            Some(Found { offset: (k > 0).then_some(s), clear: found.is_some() })
+        })
+        .collect()
 }
 
 /// [`clear`] in drawing `d` of their plan, which draws what may be in their way: `spots` are those each may take, in order.
@@ -307,7 +339,9 @@ pub fn check(m: &Model, plan: Id, ceiling: bool) -> Checked {
     let mut kinds: BTreeSet<String> = BTreeSet::new();
     let mut around = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
     for (_, t) in &tags {
-        kinds.extend(m.tag_kinds(t.host).into_iter().next());
+        if !m.tags_material(t) {
+            kinds.extend(m.tag_kinds(t.host).into_iter().next());
+        }
         for p in m.tag_head(t).map(|(a, h)| [a, h]).into_iter().flatten() {
             around = [around[0].min(p.0), around[1].min(p.1), around[2].max(p.0), around[3].max(p.1)];
         }
@@ -340,7 +374,8 @@ pub fn check(m: &Model, plan: Id, ceiling: bool) -> Checked {
         if silent(m, id) {
             found.empty.push(id);
         }
-        if let (Some(host), Some(anchor), Some(end)) = (m.elements.id(t.host), m.anchor(t.host), t.leader_end)
+        if let (Some(host), Some(anchor), Some(end)) =
+            (m.elements.id(t.host), m.anchor(t.host), t.leader_end.filter(|_| !m.tags_material(t)))
             && crate::tag_hosts::on_element(m, host, anchor + end).is_none()
         {
             found.off.push(id);
@@ -394,7 +429,7 @@ pub(crate) fn arrange(m: &mut Model, ids: &[Id], moved: bool) -> (Vec<Id>, Vec<I
     for &id in ids {
         if let Some(Element::Tag(t)) = m.elements.get(id)
             && m.tag_type(t).is_some()
-            && !t.view.is_some_and(|v| m.vertical_view(v))
+            && (m.tags_material(t) || !t.view.is_some_and(|v| m.vertical_view(v)))
             && (moved || t.found || t.offset.is_none())
         {
             let plan = t.view.or_else(|| m.elements.get(t.host).and_then(|e| m.level_of(e)));
@@ -427,7 +462,7 @@ pub(crate) fn arrange(m: &mut Model, ids: &[Id], moved: bool) -> (Vec<Id>, Vec<I
 impl Model {
     /// Where new tag `t` would be put: none, where its type puts it; else the clear spot found for it.
     pub fn clear_spot(&self, t: &Tag) -> Option<P2> {
-        if t.offset.is_some() || t.view.is_some_and(|v| self.vertical_view(v)) {
+        if t.offset.is_some() || (t.view.is_some_and(|v| self.vertical_view(v)) && !self.tags_material(t)) {
             return t.offset;
         }
         clear(self, &[t], &BTreeSet::new()).into_iter().flatten().next().and_then(|found| found.offset)
