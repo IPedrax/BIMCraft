@@ -848,7 +848,7 @@ impl BimApp {
             && !self.passive
             && let Some(q) = local
             && let Some(on) = hovered
-            && let Ok(tag) = self.material_tag(on, id, at(q))
+            && let Ok(tag) = self.material_tag(on, id, view.mm(q))
             && let Some(sketched) = render::section_tag_sketch(&model, id, view, &self.tag_placed(tag))
         {
             let (p, place) = (ui.painter_at(rect), crate::canvas::Place::at(rect.min));
@@ -917,7 +917,7 @@ impl BimApp {
             }
             (Some(q), Tool::MaterialTag) => {
                 if let Some(host) = hovered {
-                    self.place_material_tag(host, id, at(q));
+                    self.place_material_tag(host, id, view.mm(q));
                 }
             }
             (Some(_), _) => {
