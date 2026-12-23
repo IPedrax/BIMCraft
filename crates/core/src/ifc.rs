@@ -3437,7 +3437,8 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         if let Some(r) = relating {
             w.add(format!("IFCRELASSOCIATESMATERIAL({},$,$,$,(#{ent}),#{r})", w.guid(COMPONENT_MATERIALS, id)));
         }
-        contained.entry(wl.level).or_default().push(ent);
+        // In its own level's storey: an upper floor's door in a wall that runs past it is on that floor.
+        contained.entry(o.level.unwrap_or(wl.level)).or_default().push(ent);
         products.insert(id, ent);
     }
     // Compound types' layers: a layer set for each type used, each layer's material once, with its

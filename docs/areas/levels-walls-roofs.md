@@ -369,8 +369,14 @@ native `Opening::sill`, which remains relative to `Model::own_base` of the host;
 a level at 3400 mm and a window sill of 900 mm give a window at 4300 mm even in a wall starting at ground level.
 With no requested level, or with the host's own level requested, placement keeps its host-base-relative meaning, including
 raised wall base offsets. A supplied level is validated even with an explicit `wall`. Existing host-fit checks and rollback
-still refuse a sill below the host base or at/above its top. This is a placement conversion, with no native format change;
-moving a level later does not rehost an existing opening.
+still refuse a sill below the host base or at/above its top. Moving a level later does not rehost an existing opening.
+The level asked for is kept (`Opening::level`) where it isn't the host wall's, so an upper floor's door in a wall two stories
+tall is on its own floor: `Model::level_of` answers it, and schedules, Tag All, filters and IFC's storeys follow. None means
+the wall's level, which the opening then follows. `Opening::sill` stays above the wall's base whatever the level; what people
+read and type (`elements`, schedules, Properties, `modify`) is above the opening's level: `Model::sill_height` is the only
+place that turns one into the other. `modify` with `level` alone changes the floor it counts on, not where it stands. A wall
+put a level up takes its openings' own levels up as far, or leaves them on the wall's where no level is there; deleting the
+level leaves them on the wall's; a tag may stand in a plan of either level.
 
 Select one native roof by extrusion and use **Edit Profile**. The desktop opens 3D facing the roof's upright reference
 plane: local X is distance along `extrusion.line`, local Y is height above its reference level plus offset. The profile
