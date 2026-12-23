@@ -77,12 +77,14 @@ impl TagTypeDialog {
     }
 }
 
-/// The kind of what tags `ids` name, while they name one: components' family category's when it is one, else their category.
+/// The kind of what tags `ids` name, while they name one: a material's for those of materials, components' family category's when it is
+/// one, else their category.
 pub(crate) fn tagged_kind(m: &Model, ids: &[Id]) -> Option<String> {
     let mut kinds: Option<Vec<String>> = None;
     for id in ids {
         let Some(Element::Tag(t)) = m.elements.get(*id) else { continue };
-        let own = m.tag_kinds(t.host);
+        // A material's says what its layer is made of, whatever its host is.
+        let own = if m.tags_material(t) { vec![tag_parts::KIND.to_string()] } else { m.tag_kinds(t.host) };
         match &mut kinds {
             None => kinds = Some(own),
             Some(k) => k.retain(|x| own.contains(x)),
