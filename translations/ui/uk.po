@@ -8301,7 +8301,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr "Щільність: `{}` не кг/м³"
 
-#: crates/core/src/commands.rs:24096
+#: crates/core/src/commands.rs:24099
 msgid "Dependent"
 msgstr "Залежний"
 
@@ -8407,7 +8407,7 @@ msgstr "Відʼєднайте верх/основу"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr "Відʼєднайте верх/основу: вершини та основи стін і колон знову належать"
 
-#: crates/core/src/commands.rs:23889
+#: crates/core/src/commands.rs:23892
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -31059,7 +31059,7 @@ msgstr "Розблокувати"
 msgid "Unlock alignment"
 msgstr "Розблокування"
 
-#: crates/core/src/commands.rs:24474
+#: crates/core/src/commands.rs:24477
 msgid "Unnamed"
 msgstr "Без назви"
 
