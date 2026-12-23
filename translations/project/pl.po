@@ -66,7 +66,7 @@ msgstr "Wanna"
 msgid "Beam"
 msgstr "Belka"
 
-#: crates/core/src/tag_types.rs:906
+#: crates/core/src/tag_types.rs:916
 msgid "Beam Tag"
 msgstr ""
 
@@ -123,7 +123,7 @@ msgstr "Oprawa sufitowa"
 msgid "Ceiling Plan"
 msgstr "Rzut sufitów"
 
-#: crates/core/src/tag_types.rs:902
+#: crates/core/src/tag_types.rs:912
 msgid "Ceiling Tag"
 msgstr ""
 
@@ -181,7 +181,7 @@ msgstr ""
 msgid "Comparative"
 msgstr "Porównawcze"
 
-#: crates/core/src/tag_types.rs:904
+#: crates/core/src/tag_types.rs:914
 msgid "Component Tag"
 msgstr ""
 
@@ -328,7 +328,7 @@ msgstr "System dystrybucyjny"
 msgid "Door Schedule"
 msgstr "Zestawienie drzwi"
 
-#: crates/core/src/tag_types.rs:897
+#: crates/core/src/tag_types.rs:907
 msgid "Door Tag"
 msgstr ""
 
@@ -429,7 +429,7 @@ msgstr "Wpust podłogowy"
 msgid "Floor Schedule"
 msgstr "Zestawienie podłóg"
 
-#: crates/core/src/tag_types.rs:901
+#: crates/core/src/tag_types.rs:911
 msgid "Floor Tag"
 msgstr ""
 
@@ -1041,7 +1041,7 @@ msgstr "Rola"
 msgid "Roller"
 msgstr "Roleta"
 
-#: crates/core/src/tag_types.rs:903
+#: crates/core/src/tag_types.rs:913
 msgid "Roof Tag"
 msgstr ""
 
@@ -1061,11 +1061,11 @@ msgstr "Pomieszczenie"
 msgid "Room Name"
 msgstr "Nazwa pomieszczenia"
 
-#: crates/core/src/tag_types.rs:911
+#: crates/core/src/tag_types.rs:921
 msgid "Room Name and Area"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:911
+#: crates/core/src/tag_types.rs:921
 msgid "Room Name, Number and Area"
 msgstr ""
 
@@ -1077,7 +1077,7 @@ msgstr "Numer pomieszczenia"
 msgid "Room Schedule"
 msgstr "Zestawienie pomieszczeń"
 
-#: crates/core/src/tag_types.rs:899
+#: crates/core/src/tag_types.rs:909
 msgid "Room Tag"
 msgstr ""
 
@@ -1288,7 +1288,7 @@ msgstr "Podsumowanie stali"
 msgid "Stock Length"
 msgstr "Długość handlowa"
 
-#: crates/core/src/tag_types.rs:905
+#: crates/core/src/tag_types.rs:915
 msgid "Structural Column Tag"
 msgstr ""
 
@@ -1455,7 +1455,7 @@ msgstr ""
 msgid "Wall Sweep Properties"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:900
+#: crates/core/src/tag_types.rs:910
 msgid "Wall Tag"
 msgstr ""
 
@@ -1516,7 +1516,7 @@ msgstr "Szerokość"
 msgid "Window Schedule"
 msgstr "Zestawienie okien"
 
-#: crates/core/src/tag_types.rs:898
+#: crates/core/src/tag_types.rs:908
 msgid "Window Tag"
 msgstr ""
 
