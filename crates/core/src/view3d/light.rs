@@ -146,7 +146,9 @@ impl Moment {
         // Project north, clockwise from true north: where a step north in the model leads on Earth.
         let frames = m.frames();
         let step = frames.convert([0.0, 100_000.0, 0.0], Frame::Internal, Frame::Wgs84)?;
-        let north = ((step[0] - longitude) * latitude.to_radians().cos()).atan2(step[1] - latitude);
+        // The step's change of longitude, the short way round: at the 180th meridian the two differ by nearly a whole turn.
+        let east = (step[0] - longitude + 540.0).rem_euclid(360.0) - 180.0;
+        let north = (east * latitude.to_radians().cos()).atan2(step[1] - latitude);
         let (a, e) = (azimuth.unwrap_or(0.0).to_radians() - north, altitude.to_radians());
         let toward = [a.sin() * e.cos(), a.cos() * e.cos(), e.sin()];
         if toward.iter().any(|x| !x.is_finite()) {

@@ -137,6 +137,20 @@ fn the_sun_lights_a_view_from_where_it_stands_at_the_projects_place() {
     run(&mut turned, "graphic_display_options", json!({"light": {"date": "2026-12-21", "time": "12:50", "utc_offset_minutes": 60}}));
     let Lit::From(l) = Look::of_3d(&turned.model).lit() else { panic!("lit by the sun") };
     assert!(l[0] < -0.9 && l[1].abs() < 0.1, "{l:?}");
+    // At the 180th meridian a step north crosses the date line: the light comes from where it does a degree away.
+    let at = |longitude: f64, angle: f64| {
+        let mut s = room();
+        let name = s.model.coordinates.active.clone();
+        let code = if longitude > 0.0 { "EPSG:32760" } else { "EPSG:32701" };
+        run(&mut s, "location", json!({"name": name, "crs": code, "latitude": -17.0, "longitude": longitude, "angle": angle}));
+        run(&mut s, "graphic_display_options", json!({"light": {"date": "2026-06-21", "time": "10:00", "utc_offset_minutes": 720}}));
+        let Lit::From(l) = Look::of_3d(&s.model).lit() else { panic!("lit by the sun") };
+        l
+    };
+    for (near, off, angle) in [(179.9995, 179.0, -90.0), (-179.9995, -179.0, 90.0)] {
+        let (a, b) = (at(near, angle), at(off, angle));
+        assert!(crate::view3d::dot(a, b) > 0.99, "{near} {angle}: {a:?} against {b:?}");
+    }
     // South of the equator the noon sun stands in the north.
     let mut south = room();
     let name = south.model.coordinates.active.clone();
