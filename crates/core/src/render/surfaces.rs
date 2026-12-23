@@ -207,7 +207,7 @@ struct Told {
 
 /// What wall `w` says of the pattern on its face of `tris`.
 fn told(m: &Model, w: &Wall, tris: &[[P3; 3]]) -> Told {
-    let Some(tri) = tris.first().filter(|_| !w.surface_patterns.is_none() && w.slant == 0.0 && w.arc == 0.0) else {
+    let Some(tri) = tris.first().filter(|_| !w.surface_patterns.is_none() && w.arc == 0.0) else {
         return Told::default();
     };
     let n = cross(sub(tri[1], tri[0]), sub(tri[2], tri[0]));
@@ -215,7 +215,7 @@ fn told(m: &Model, w: &Wall, tris: &[[P3; 3]]) -> Told {
     // Its exterior is to its left.
     let side = if along.cross(P2(n[0], n[1])) > 0.0 { Side::Exterior } else { Side::Interior };
     let is = w.surface_patterns.of(side);
-    Told { at: is.start.0.map(|a| w.start + along * a), up: is.start.1.map(|up| m.own_base(w) + up), angle: is.angle }
+    Told { at: is.start.0.map(|a| w.start + along * a), up: is.start.1.map(|up| crate::fills::side::height(m, w, up)), angle: is.angle }
 }
 
 /// What a roof of slopes `slopes` says of the pattern on its face of `tris`, one of their tops: where it starts on that slope and up
