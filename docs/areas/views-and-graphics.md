@@ -959,8 +959,8 @@ fascias, framing members, curtain walls and curved faces show none, nor a wall s
   behind something nearer is right to a pixel, and a post a pixel wide cuts it.
 - **When it is too fine.** Lines under a pixel apart at the view's scale, foreshortened, are left out, as in plans, and a face
   within about 10° of edge on (`FACING`) shows none. A view's faces share 50,000 lines:
-  a pattern that would pass them is on none of its faces, and one note names it and says how many elements it is left out of. A
-  drafting pattern's spacing is foreshortened like a model one's.
+  each pattern's lines are counted over all its faces, and patterns are let in from the fewest lines up. One with no room left is
+  on none of its faces, and one note names it and says how many elements it is left out of. A drafting pattern's spacing is foreshortened like a model one's.
 - **In a PNG** a level or upright line lies on whole pixels and ends square (`surfaces::on_pixels`), as the picture under it.
 - **Overrides.** An element's or a category's projection patterns (`Style::foreground`, `background`) replace the material's; one
   with no pattern hides it. They reach the same faces whose material has no pattern, or that have no material.

@@ -309,6 +309,38 @@ fn a_pattern_past_a_views_budget_is_left_out_of_every_wall() {
     assert!(fine.iter().any(|id| lines(&d, *id).len() > 2900), "{:?}", d.notes);
 }
 
+/// Which pattern is left out when two are too many together is the one with more lines, whichever was drawn first.
+#[test]
+fn the_pattern_left_out_does_not_depend_on_the_order_drawn() {
+    for coarse_first in [false, true] {
+        let mut s = clad();
+        for (name, spacing) in [("Fine", 1.0), ("Coarse", 1.2)] {
+            run(&mut s, "fill_pattern", json!({"name": name, "target": "model", "lines": [{"angle": 0, "spacing": spacing}]}));
+            run(&mut s, "material", json!({"name": name, "surface": name}));
+            run(
+                &mut s,
+                "type",
+                json!({"category": "wall", "name": name, "layers": [{"function": "finish", "material": name, "thickness": 100}]}),
+            );
+        }
+        // 3000 lines a fine wall, 48,000 on 16; 2500 on the coarse one: each fits, and both together don't.
+        let mut types = vec!["Fine"; 16];
+        types.insert(if coarse_first { 0 } else { 16 }, "Coarse");
+        for (k, name) in types.iter().enumerate() {
+            let x = 150.0 * k as f64;
+            run(&mut s, "wall", json!({"points": [[x + 100.0, 0], [x, 0]], "type": name, "height": 3000}));
+        }
+        let walls: Vec<Id> = s.model.elements.iter().filter(|(_, e)| e.category() == "wall").map(|(id, _)| *id).collect();
+        let south = from_south(&mut s);
+        let view = View { angle: 0.0, scale: 1.1, cx: 1500.0, cy: 1500.0, width: 3400, height: 3400 };
+        let d = render::section_picture_and_over(&s.model, south, view, view, &[]).1;
+        let hatched = walls.iter().filter(|id| !lines(&d, **id).is_empty()).count();
+        assert_eq!(hatched, 1, "coarse first: {coarse_first}, {:?}", d.notes);
+        let notes: Vec<_> = d.notes.iter().filter(|n| n.contains("too fine")).collect();
+        assert!(notes.len() == 1 && notes[0].contains("pattern Fine ") && notes[0].contains("all 16 elements"), "{notes:?}");
+    }
+}
+
 /// In a picture, level lines lie on whole pixels, each as dark as the next, however they fall between them.
 #[test]
 fn a_pictures_courses_are_all_as_dark() {
