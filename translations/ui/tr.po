@@ -51,8 +51,8 @@ msgstr "(adsız)"
 #: crates/ui-egui/src/editor.rs:1473
 #: crates/ui-egui/src/editor.rs:1476
 #: crates/ui-egui/src/filter.rs:64
-#: crates/ui-egui/src/properties.rs:6171
-#: crates/ui-egui/src/properties.rs:8262
+#: crates/ui-egui/src/properties.rs:6179
+#: crates/ui-egui/src/properties.rs:8270
 #: crates/ui-rune/src/discipline/subset.rs:22
 #: crates/ui-rune/src/family/dialogs/category.rs:326
 #: crates/ui-rune/src/family/dialogs/types.rs:214
@@ -183,7 +183,7 @@ msgid "3D"
 msgstr "3B"
 
 #: crates/ui-egui/src/plant_pick.rs:181
-#: crates/ui-egui/src/properties.rs:6408
+#: crates/ui-egui/src/properties.rs:6416
 msgid "3D Model"
 msgstr ""
 
@@ -239,7 +239,7 @@ msgid "; and {} more"
 msgstr "; ve {} tane daha"
 
 #: crates/ui-egui/src/linestyles.rs:404
-#: crates/ui-egui/src/properties.rs:6397
+#: crates/ui-egui/src/properties.rs:6405
 msgid "<By Category>"
 msgstr "<Kategoriye Göre>"
 
@@ -381,7 +381,7 @@ msgstr "Kaydedilmiş her proje için bir sohbet bu bilgisayarda, settings.json d
 msgid "A chord such as Ctrl+D, or two keys such as WA. Esc cancels; Backspace clears."
 msgstr "Ctrl+D gibi bir tuş birleşimi ya da WA gibi iki tuş. Esc iptal eder; Backspace temizler."
 
-#: crates/ui-egui/src/properties.rs:6631
+#: crates/ui-egui/src/properties.rs:6639
 msgid "A circle's, an ellipse's or an arc's points along its axes: east, north, west and south"
 msgstr "Bir dairenin, elipsin veya yayın eksenleri boyunca noktaları: doğu, kuzey, batı ve güney"
 
@@ -454,7 +454,7 @@ msgstr "Bunu bir ölçü belirliyor: burada değiştirmek için kilidini açın.
 msgid "A dimension's value is more than 0."
 msgstr "Ölçünün değeri 0'dan büyük olmalı."
 
-#: crates/ui-egui/src/properties.rs:6651
+#: crates/ui-egui/src/properties.rs:6659
 msgid "A direction from the last point sticks to multiples of this angle, from east and from the line before; a dashed guide shows it"
 msgstr "Son noktadan bir yön, bu açının katlarına ve önceki çizgiye yapışır; kesikli bir kılavuz bunu gösterir"
 
@@ -596,7 +596,7 @@ msgstr "Bir çizgi çok kısa: uçları arasında 1 mm veya daha az var."
 msgid "A line isn't one that can be drawn: two of its points lie on each other."
 msgstr "Bir çizgi çizilebilir değil: iki noktası üst üste."
 
-#: crates/ui-egui/src/properties.rs:8770
+#: crates/ui-egui/src/properties.rs:8778
 msgid "A line style of the project draws this rule in: its pen, colour and dash pattern. Use all-lines style follows the Border Line Style above."
 msgstr ""
 
@@ -811,7 +811,7 @@ msgstr "Kaydedilmiş bir anahtar kilitli. Bu oturumda kullanmak için parolasın
 msgid "A scan's points darkened where they lie behind their neighbours, so its edges read"
 msgstr "Bir taramanın noktaları, kenarları belirginleşsin diye komşularının arkasında kaldıkları yerlerde koyulaştırılır"
 
-#: crates/ui-egui/src/properties.rs:6635
+#: crates/ui-egui/src/properties.rs:6643
 msgid "A scan's points where the plan's cut plane cuts it, to trace what was measured"
 msgstr "Bir taramanın, planın kesme düzleminin kestiği noktaları; ölçülenin üzerinden geçmek için"
 
@@ -861,7 +861,7 @@ msgstr "Dolu dolgunun çizgisi yoktur."
 msgid "A station"
 msgstr "Bir istasyon"
 
-#: crates/ui-egui/src/properties.rs:6677
+#: crates/ui-egui/src/properties.rs:6685
 msgid "A structural grid near the cursor lends its own line and direction; off, grids cast nothing"
 msgstr "İmlecin yakınındaki bir taşıyıcı aks kendi çizgisini ve yönünü verir; kapalıyken akslar bir şey vermez"
 
@@ -912,7 +912,7 @@ msgstr ""
 msgid "A toposolid takes walls' bases: choose Base, with walls selected."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:6021
+#: crates/ui-egui/src/properties.rs:6029
 msgid "A type needs a name"
 msgstr "Bir tipin adı olmalı"
 
@@ -946,7 +946,7 @@ msgstr "Duvarın çekirdeği yok: dış hat bitmiş yüzünü izler."
 msgid "A wall stands here: select it, or delete it to have the panel back."
 msgstr "Burada bir duvar duruyor: seçin ya da paneli geri almak için silin."
 
-#: crates/ui-egui/src/properties.rs:6633
+#: crates/ui-egui/src/properties.rs:6641
 msgid "A wall's centre line, so a wall drawn on it meets it"
 msgstr "Bir duvarın orta çizgisi; üzerine çizilen duvar ona oturur"
 
@@ -1127,7 +1127,7 @@ msgstr "Uyarlanabilir nokta {} yerleştirildi: {} numaralı noktaya tıklayın (
 
 #: crates/ui-egui/src/groups.rs:333
 #: crates/ui-egui/src/materials.rs:845
-#: crates/ui-egui/src/properties.rs:7221
+#: crates/ui-egui/src/properties.rs:7229
 #: crates/ui-egui/src/railingtype.rs:722
 #: crates/ui-egui/src/site/surface.rs:331
 msgid "Add"
@@ -1167,7 +1167,7 @@ msgstr "Dağıtım Sistemi Ekle"
 msgid "Add Family Parameters"
 msgstr "Aile Parametreleri Ekle"
 
-#: crates/ui-egui/src/properties.rs:6793
+#: crates/ui-egui/src/properties.rs:6801
 msgid "Add Filter"
 msgstr "Filtre Ekle"
 
@@ -1247,7 +1247,7 @@ msgstr "Baskı Kümesi Ekle"
 msgid "Add Row"
 msgstr "Satır Ekle"
 
-#: crates/ui-egui/src/properties.rs:8189
+#: crates/ui-egui/src/properties.rs:8197
 msgid "Add Rule"
 msgstr ""
 
@@ -1268,7 +1268,7 @@ msgstr "Seçileni Ekle"
 msgid "Add Size"
 msgstr "Boyut Ekle"
 
-#: crates/ui-egui/src/properties.rs:7393
+#: crates/ui-egui/src/properties.rs:7401
 msgid "Add Sort"
 msgstr "Sıralama Ekle"
 
@@ -1399,7 +1399,7 @@ msgstr "Sık Kullanılanlara Ekle"
 msgid "Add to Favorites: the family to your Favorites"
 msgstr "Sık Kullanılanlara Ekle: aileyi Sık Kullanılanlarınıza ekleyin"
 
-#: crates/core/src/commands.rs:4214
+#: crates/core/src/commands.rs:4215
 msgid "Add to Group"
 msgstr "Gruba Ekle"
 
@@ -1426,7 +1426,7 @@ msgstr "Seçime ekle"
 msgid "Add {}"
 msgstr "{} Ekle"
 
-#: crates/core/src/commands.rs:3947
+#: crates/core/src/commands.rs:3948
 msgid "Add/Delete Vertex"
 msgstr "Köşe Ekle/Sil"
 
@@ -1732,15 +1732,15 @@ msgstr "Hizalandı."
 msgid "Aligned: let go, then click the padlock to lock it there."
 msgstr "Hizalandı: bırakın, sonra orada kilitlemek için kilide tıklayın."
 
-#: crates/ui-egui/src/properties.rs:7731
-#: crates/ui-egui/src/properties.rs:8376
+#: crates/ui-egui/src/properties.rs:7739
+#: crates/ui-egui/src/properties.rs:8384
 msgid "Alignment"
 msgstr ""
 
 #: crates/core/src/shortcuts.rs:37
 #: crates/ui-egui/src/editor.rs:1024
 #: crates/ui-egui/src/lib.rs:645
-#: crates/ui-egui/src/properties.rs:6657
+#: crates/ui-egui/src/properties.rs:6665
 msgid "Alignment Guides"
 msgstr "Hizalama Kılavuzları"
 
@@ -2039,7 +2039,7 @@ msgstr ""
 msgid "Anchor"
 msgstr "Ankraj"
 
-#: crates/ui-egui/src/properties.rs:6717
+#: crates/ui-egui/src/properties.rs:6725
 msgid "And:"
 msgstr "Ve:"
 
@@ -2048,7 +2048,7 @@ msgstr "Ve:"
 #: crates/ui-egui/src/coordinates.rs:625
 #: crates/ui-egui/src/editor/nested.rs:304
 #: crates/ui-egui/src/orbit/fascias.rs:330
-#: crates/ui-egui/src/orbit/gutters.rs:243
+#: crates/ui-egui/src/orbit/gutters.rs:230
 #: crates/ui-egui/src/parameters.rs:34
 #: crates/ui-egui/src/parameters.rs:47
 #: crates/ui-egui/src/properties.rs:879
@@ -2070,7 +2070,7 @@ msgid "Angle From Vertical (°)"
 msgstr "Düşeyden Açı (°)"
 
 #: crates/ui-egui/src/editor.rs:1012
-#: crates/ui-egui/src/properties.rs:6642
+#: crates/ui-egui/src/properties.rs:6650
 #: crates/ui-rune/src/discipline/snapset.rs:97
 #: crates/ui-rune/src/discipline/snapset.rs:124
 msgid "Angle steps"
@@ -2203,7 +2203,7 @@ msgstr ""
 msgid "Apparent Load (VA)"
 msgstr "Görünür Yük (VA)"
 
-#: crates/ui-egui/src/properties.rs:6811
+#: crates/ui-egui/src/properties.rs:6819
 msgid "Appearance"
 msgstr ""
 
@@ -2228,7 +2228,7 @@ msgid "Applied on top of the code. A rule in an amendment replaces the code's ru
 msgstr "Yönetmeliğin üzerine uygulanır. Bir ek hükümdeki kural yönetmeliğin kuralının yerini alır."
 
 #: crates/ui-egui/src/footer.rs:490
-#: crates/ui-egui/src/properties.rs:6685
+#: crates/ui-egui/src/properties.rs:6693
 #: crates/ui-rune/src/discipline/snapset.rs:107
 msgid "Applies to all views; snaps to the active view's enabled main grid or subgrid, even when hidden"
 msgstr "Tüm görünümlere uygulanır; gizli olsa bile etkin görünümün etkinleştirilmiş ana ızgarasına veya alt ızgarasına yakalar"
@@ -2322,7 +2322,7 @@ msgstr "Uygula, {} değerlerini kaldırır. Değeri olan elemanlar: {}."
 msgid "Apply slope"
 msgstr "Eğimi uygula"
 
-#: crates/ui-egui/src/properties.rs:8271
+#: crates/ui-egui/src/properties.rs:8279
 msgid "Apply style"
 msgstr ""
 
@@ -2423,7 +2423,7 @@ msgstr ""
 msgid "Area Measured At"
 msgstr ""
 
-#: crates/core/src/commands.rs:4384
+#: crates/core/src/commands.rs:4385
 msgid "Area and Volume Computations"
 msgstr "Alan ve Hacim Hesapları"
 
@@ -2492,6 +2492,10 @@ msgstr "Tipteki Gibi"
 msgid "As in the type"
 msgstr "Tipteki gibi"
 
+#: crates/ui-egui/src/properties.rs:5817
+msgid "As its roof"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:3338
 #: crates/ui-rune/src/props/extras.rs:272
 msgid "As placed"
@@ -2514,12 +2518,12 @@ msgstr "İskelet tipinin yerleştirdiği gibi"
 msgid "As the units show"
 msgstr "Birimlerin gösterdiği gibi"
 
-#: crates/ui-egui/src/properties.rs:6190
+#: crates/ui-egui/src/properties.rs:6198
 msgid "As thick as the framing type's Depth"
 msgstr "İskelet tipinin Derinliği kadar kalın"
 
 #: crates/ui-egui/src/editor/types_dialog.rs:493
-#: crates/ui-egui/src/properties.rs:7373
+#: crates/ui-egui/src/properties.rs:7381
 #: crates/ui-rune/src/family/dialogs/types.rs:295
 msgid "Ascending"
 msgstr "Artan"
@@ -2771,7 +2775,7 @@ msgstr "Otomatik Kayıt"
 msgid "Autosave in the background"
 msgstr "Arka planda otomatik kaydet"
 
-#: crates/ui-egui/src/properties.rs:7205
+#: crates/ui-egui/src/properties.rs:7213
 msgid "Available fields:"
 msgstr "Kullanılabilir alanlar:"
 
@@ -2784,7 +2788,7 @@ msgstr "Eksen Çizgisi"
 msgid "Axis Line: the line the profile turns about, drawn by two clicks or picked"
 msgstr "Eksen Çizgisi: profilin etrafında döndüğü çizgi; iki tıklamayla çizilir veya seçilir"
 
-#: crates/core/src/commands.rs:4982
+#: crates/core/src/commands.rs:4983
 #: crates/ui-egui/src/camera.rs:26
 #: crates/ui-egui/src/view_house.rs:1021
 #: crates/ui-rune/src/ui/topbar.rs:107
@@ -2954,11 +2958,11 @@ msgstr "Tipe dön"
 msgid "Back to {}"
 msgstr "{} Görünümüne Dön"
 
-#: crates/core/src/commands.rs:5014
+#: crates/core/src/commands.rs:5015
 #: crates/ui-egui/src/background.rs:202
 #: crates/ui-egui/src/background.rs:231
 #: crates/ui-egui/src/materials.rs:333
-#: crates/ui-egui/src/properties.rs:8500
+#: crates/ui-egui/src/properties.rs:8508
 msgid "Background"
 msgstr "Arka Plan"
 
@@ -3259,7 +3263,7 @@ msgstr "Levhalar"
 #: crates/ui-egui/src/dimtypes.rs:172
 #: crates/ui-egui/src/gridtypes.rs:132
 #: crates/ui-egui/src/leveltypes.rs:79
-#: crates/ui-egui/src/properties.rs:8177
+#: crates/ui-egui/src/properties.rs:8185
 #: crates/ui-egui/src/sectiontypes.rs:46
 #: crates/ui-egui/src/spots.rs:302
 #: crates/ui-egui/src/standards.rs:310
@@ -3280,7 +3284,7 @@ msgstr "Alt Kenar"
 msgid "Border Left"
 msgstr "Sol Kenar"
 
-#: crates/ui-egui/src/properties.rs:8670
+#: crates/ui-egui/src/properties.rs:8678
 msgid "Border Line Style"
 msgstr ""
 
@@ -3298,11 +3302,11 @@ msgstr "Sağ Kenar"
 msgid "Border Top"
 msgstr "Üst Kenar"
 
-#: crates/ui-egui/src/properties.rs:8700
+#: crates/ui-egui/src/properties.rs:8708
 msgid "Border Width"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7886
+#: crates/ui-egui/src/properties.rs:7894
 msgid "Border Width (mm)"
 msgstr ""
 
@@ -3371,8 +3375,8 @@ msgstr "Alt uçlar yukarı kıvrık"
 msgid "Bottom left"
 msgstr "Sol alt"
 
-#: crates/ui-egui/src/properties.rs:8818
-#: crates/ui-egui/src/properties.rs:8844
+#: crates/ui-egui/src/properties.rs:8826
+#: crates/ui-egui/src/properties.rs:8852
 msgid "Bottom line"
 msgstr ""
 
@@ -3529,11 +3533,11 @@ msgstr "Yönetmelik"
 msgid "Building Code Check"
 msgstr "Yönetmelik Denetimi"
 
-#: crates/core/src/commands.rs:4543
+#: crates/core/src/commands.rs:4544
 msgid "Building Code Rules"
 msgstr "Yönetmelik Kuralları"
 
-#: crates/core/src/commands.rs:4486
+#: crates/core/src/commands.rs:4487
 #: crates/core/src/shortcuts.rs:82
 #: crates/ui-egui/src/codes.rs:1719
 #: crates/ui-egui/src/lib.rs:7600
@@ -3550,7 +3554,7 @@ msgid "Building Codes…"
 msgstr "Yönetmelikler…"
 
 #: crates/core/src/codes.rs:531
-#: crates/core/src/commands.rs:5419
+#: crates/core/src/commands.rs:5420
 msgid "Building Demand"
 msgstr "Bina Talebi"
 
@@ -3585,7 +3589,7 @@ msgstr "Yerleşik"
 msgid "Built-in heads"
 msgstr "Yerleşik baş simgeleri"
 
-#: crates/ui-egui/src/properties.rs:8282
+#: crates/ui-egui/src/properties.rs:8290
 msgid "Built-in lettering"
 msgstr ""
 
@@ -3769,20 +3773,20 @@ msgstr "Kablolama (CB): başlangıcına ve sonuna tıklayın; art arda tıklamal
 msgid "Calculate"
 msgstr "Hesapla"
 
-#: crates/ui-egui/src/properties.rs:7289
-#: crates/ui-egui/src/properties.rs:7292
+#: crates/ui-egui/src/properties.rs:7297
+#: crates/ui-egui/src/properties.rs:7300
 msgid "Calculate totals"
 msgstr "Toplamları hesapla"
 
-#: crates/ui-egui/src/properties.rs:7313
+#: crates/ui-egui/src/properties.rs:7321
 msgid "Calculated Value"
 msgstr "Hesaplanan Değer"
 
-#: crates/ui-egui/src/properties.rs:7239
+#: crates/ui-egui/src/properties.rs:7247
 msgid "Calculated Value…"
 msgstr "Hesaplanan Değer…"
 
-#: crates/ui-egui/src/properties.rs:7914
+#: crates/ui-egui/src/properties.rs:7922
 msgid "Calculation"
 msgstr ""
 
@@ -3817,7 +3821,7 @@ msgstr "Detay Çıkışları"
 msgid "Came in: {}"
 msgstr "Gelenler: {}"
 
-#: crates/core/src/commands.rs:5033
+#: crates/core/src/commands.rs:5034
 #: crates/ui-egui/src/camera.rs:43
 #: crates/ui-egui/src/lib.rs:7296
 #: crates/ui-egui/src/properties.rs:483
@@ -3897,8 +3901,8 @@ msgstr "Kamera: gözün duracağı yere, sonra baktığı yere tıklayın; orada
 #: crates/ui-egui/src/project_units.rs:462
 #: crates/ui-egui/src/projectinfo.rs:157
 #: crates/ui-egui/src/properties.rs:4414
-#: crates/ui-egui/src/properties.rs:7121
-#: crates/ui-egui/src/properties.rs:7333
+#: crates/ui-egui/src/properties.rs:7129
+#: crates/ui-egui/src/properties.rs:7341
 #: crates/ui-egui/src/publisher.rs:634
 #: crates/ui-egui/src/publisher.rs:924
 #: crates/ui-egui/src/publisher.rs:971
@@ -4001,7 +4005,7 @@ msgstr "Düzenleme Kipini İptal Et: profil eski hâline döner, süpürmeye ger
 msgid "Cancel Export"
 msgstr "Dışa Aktarmayı İptal Et"
 
-#: crates/core/src/commands.rs:4235
+#: crates/core/src/commands.rs:4236
 msgid "Cancel Group"
 msgstr "Grubu İptal Et"
 
@@ -4072,8 +4076,8 @@ msgstr ""
 msgid "Carry the stringers on round the free edges of each landing, so a landing is framed like its flights."
 msgstr "Merdiven kirişlerini her sahanlığın serbest kenarları boyunca sürdür; böylece sahanlık da kolları gibi kirişlerle çevrilir."
 
-#: crates/ui-egui/src/properties.rs:7445
-#: crates/ui-egui/src/properties.rs:8468
+#: crates/ui-egui/src/properties.rs:7453
+#: crates/ui-egui/src/properties.rs:8476
 msgid "Case"
 msgstr ""
 
@@ -4161,7 +4165,7 @@ msgstr "Kategori adı arama:"
 
 #: crates/ui-egui/src/editor/types_dialog.rs:666
 #: crates/ui-egui/src/editor.rs:2090
-#: crates/ui-egui/src/properties.rs:7097
+#: crates/ui-egui/src/properties.rs:7105
 #: crates/ui-egui/src/table_edit.rs:329
 #: crates/ui-rune/src/family/dialogs/param.rs:207
 msgid "Category:"
@@ -4220,19 +4224,19 @@ msgstr "Tavan Planları"
 msgid "Ceiling: click inside a room for a ceiling out to its walls"
 msgstr "Tavan: bir mahalin içine tıklayın; tavan duvarlarına kadar uzanır"
 
-#: crates/ui-egui/src/properties.rs:7555
+#: crates/ui-egui/src/properties.rs:7563
 msgid "Cell orientation"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7629
+#: crates/ui-egui/src/properties.rs:7637
 msgid "Cells Text Type"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7701
+#: crates/ui-egui/src/properties.rs:7709
 msgid "Cells case"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:8227
+#: crates/ui-egui/src/properties.rs:8235
 msgid "Cells whose value is 0 are left empty."
 msgstr ""
 
@@ -4338,7 +4342,7 @@ msgstr "Zincir: {} çizgi"
 msgid "Chair"
 msgstr "Sandalye"
 
-#: crates/core/src/commands.rs:3854
+#: crates/core/src/commands.rs:3855
 #: crates/ui-egui/src/context.rs:138
 msgid "Change Base Level"
 msgstr "Taban Katını Değiştir"
@@ -4425,11 +4429,11 @@ msgstr "Tüm Aileleri İşaretle"
 msgid "Check All Parameters"
 msgstr "Tüm Parametreleri İşaretle"
 
-#: crates/core/src/commands.rs:5330
+#: crates/core/src/commands.rs:5331
 msgid "Check Bathroom Volumes"
 msgstr "Banyo Hacimlerini Denetle"
 
-#: crates/core/src/commands.rs:4565
+#: crates/core/src/commands.rs:4566
 msgid "Check Building Codes"
 msgstr "Yönetmelikleri Denetle"
 
@@ -4437,7 +4441,7 @@ msgstr "Yönetmelikleri Denetle"
 msgid "Check Classification"
 msgstr "Sınıflandırmayı Denetle"
 
-#: crates/core/src/commands.rs:5558
+#: crates/core/src/commands.rs:5559
 msgid "Check Measured Carrier Fill"
 msgstr "Ölçülen Taşıyıcı Doluluğunu Denetle"
 
@@ -4453,15 +4457,15 @@ msgstr "Hiçbirini İşaretleme"
 msgid "Check Override Formatting in the Options Bar to make a part bold, italic or underlined."
 msgstr "Bir bölümü kalın, italik veya altı çizili yapmak için Seçenekler Çubuğu'nda Biçimlendirmeyi Geçersiz Kıl'ı işaretleyin."
 
-#: crates/core/src/commands.rs:5310
+#: crates/core/src/commands.rs:5311
 msgid "Check Residual-Current Protection"
 msgstr "Kaçak Akım Korumasını Denetle"
 
-#: crates/core/src/commands.rs:4609
+#: crates/core/src/commands.rs:4610
 msgid "Check Stairs"
 msgstr "Merdivenleri Denetle"
 
-#: crates/core/src/commands.rs:5354
+#: crates/core/src/commands.rs:5355
 msgid "Check Surge Protection"
 msgstr "Aşırı Gerilim Korumasını Denetle"
 
@@ -4558,7 +4562,7 @@ msgstr "Kontrol eden"
 msgid "Checking for updates…"
 msgstr "Güncellemeler denetleniyor…"
 
-#: crates/core/src/commands.rs:7509
+#: crates/core/src/commands.rs:7510
 #: crates/core/src/import.rs:5837
 msgid "Checking the model"
 msgstr "Model denetleniyor"
@@ -4663,7 +4667,7 @@ msgstr "Daire Bayrak"
 msgid "Circle: click its centre, then a point on it (or only its centre, with Radius)"
 msgstr "Çember: merkezine, sonra üzerinde bir noktaya tıklayın (ya da Yarıçap ile yalnızca merkezine)"
 
-#: crates/core/src/commands.rs:5179
+#: crates/core/src/commands.rs:5180
 msgid "Circuit"
 msgstr "Devre"
 
@@ -4692,7 +4696,7 @@ msgstr "Dıştan Teğet Çokgen"
 msgid "Circumscribed Polygon: click its centre, then the middle of a side; Sides on the Options Bar"
 msgstr "Dıştan Teğet Çokgen: merkezine, sonra bir kenarın ortasına tıklayın; Seçenekler Çubuğu'nda Yanlar"
 
-#: crates/core/src/commands.rs:5615
+#: crates/core/src/commands.rs:5616
 #: crates/ui-egui/src/coordination.rs:174
 msgid "Clash Detection"
 msgstr "Çakışma Tespiti"
@@ -4747,7 +4751,7 @@ msgstr "Claude Code ve Codex, BIMCraft'ın becerisiyle sizin için PyAddins yaza
 
 #: crates/ui-egui/src/coordinates.rs:985
 #: crates/ui-egui/src/parameters.rs:913
-#: crates/ui-egui/src/properties.rs:6982
+#: crates/ui-egui/src/properties.rs:6990
 #: crates/ui-egui/src/publisher.rs:891
 #: crates/ui-rune/src/discipline/mapsystem.rs:172
 msgid "Clear"
@@ -4808,7 +4812,7 @@ msgstr "Seçenekler Çubuğu'ndaki malzemeyle boyamak için bir yüze tıklayın
 msgid "Click a face, an axis or a corner to add it, the same one again to take it out; Tab steps over the references of the element under the cursor. Enter or the button confirms, Esc cancels."
 msgstr "Eklemek için bir yüze, bir eksene veya köşeye tıklayın; aynısına yeniden tıklamak çıkarır. Tab, imlecin altındaki elemanın referanslarını sırayla gezer. Enter veya düğme onaylar, Esc iptal eder."
 
-#: crates/ui-egui/src/orbit/gutters.rs:283
+#: crates/ui-egui/src/orbit/gutters.rs:270
 msgid "Click a fascia's edge or a roof's level eave to hang the gutter on it."
 msgstr ""
 
@@ -5857,8 +5861,8 @@ msgstr "Saat yönünde"
 #: crates/ui-egui/src/plugins.rs:566
 #: crates/ui-egui/src/plugins.rs:687
 #: crates/ui-egui/src/popup.rs:142
-#: crates/ui-egui/src/properties.rs:6688
-#: crates/ui-egui/src/properties.rs:8954
+#: crates/ui-egui/src/properties.rs:6696
+#: crates/ui-egui/src/properties.rs:8962
 #: crates/ui-egui/src/publisher.rs:476
 #: crates/ui-egui/src/pyaddins.rs:618
 #: crates/ui-egui/src/rebar_detail.rs:190
@@ -6143,7 +6147,7 @@ msgstr "Sütun Hizalaması"
 msgid "Column headings, separated by |:"
 msgstr "Sütun başlıkları, | ile ayrılmış:"
 
-#: crates/ui-egui/src/properties.rs:7854
+#: crates/ui-egui/src/properties.rs:7862
 msgid "Column width (mm)"
 msgstr ""
 
@@ -6209,7 +6213,7 @@ msgstr "Sıkı"
 msgid "Comparative"
 msgstr "Karşılaştırmalı"
 
-#: crates/core/src/commands.rs:4078
+#: crates/core/src/commands.rs:4079
 msgid "Compare Cross-Check"
 msgstr "Çapraz Denetimi Karşılaştır"
 
@@ -6217,7 +6221,7 @@ msgstr "Çapraz Denetimi Karşılaştır"
 msgid "Compare the checked parameters with the project's, then import them."
 msgstr "İşaretli parametreleri projedekilerle karşılaştırın, sonra içe aktarın."
 
-#: crates/ui-egui/src/properties.rs:6744
+#: crates/ui-egui/src/properties.rs:6752
 msgid "Comparison"
 msgstr "Karşılaştırma"
 
@@ -6269,11 +6273,11 @@ msgstr "Beton blok"
 msgid "Concrete cover by exposure class, steel ratios, bars, stirrups and skin bars, used by the reinforcement check."
 msgstr "Çevresel etki sınıfına göre pas payı, donatı oranları, çubuklar, etriyeler ve gövde donatıları; donatı denetiminde kullanılır."
 
-#: crates/ui-egui/src/properties.rs:8124
+#: crates/ui-egui/src/properties.rs:8132
 msgid "Conditional Formatting…"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:8132
+#: crates/ui-egui/src/properties.rs:8140
 msgid "Conditional formats for {}"
 msgstr ""
 
@@ -6291,7 +6295,7 @@ msgid "Conduit (CN): click its start and its end; a chain of clicks makes a cond
 msgstr "Kablo Borusu (CN): başlangıcına ve sonuna tıklayın; art arda tıklamalar her adım için bir boru oluşturur"
 
 #: crates/core/src/codes.rs:587
-#: crates/core/src/commands.rs:5214
+#: crates/core/src/commands.rs:5215
 msgid "Conduit Fill"
 msgstr "Kablo Borusu Doluluğu"
 
@@ -6414,7 +6418,7 @@ msgstr "Kısıtlı"
 #: crates/ui-egui/src/editor/sketch.rs:2302
 #: crates/ui-egui/src/editor.rs:1644
 #: crates/ui-egui/src/orbit/fascias.rs:326
-#: crates/ui-egui/src/orbit/gutters.rs:239
+#: crates/ui-egui/src/orbit/gutters.rs:226
 #: crates/ui-egui/src/orbit/sweep_edit.rs:642
 #: crates/ui-egui/src/properties.rs:213
 #: crates/ui-egui/src/properties.rs:841
@@ -6467,7 +6471,7 @@ msgstr "Sürekli"
 msgid "Continuous (joined on a slope)"
 msgstr "Sürekli (eğimde birleştirilmiş)"
 
-#: crates/ui-egui/src/properties.rs:5842
+#: crates/ui-egui/src/properties.rs:5850
 msgid "Contour Display"
 msgstr ""
 
@@ -6520,7 +6524,7 @@ msgstr "Çizgileri Dönüştür"
 msgid "Convert Lines: make the selected folding lines split lines, so the top keeps folding along them"
 msgstr "Çizgileri Dönüştür: seçili kırılma çizgilerini bölme çizgisi yapın; yüzey bunların boyunca kırılmaya devam eder"
 
-#: crates/core/src/commands.rs:3957
+#: crates/core/src/commands.rs:3958
 #: crates/ui-egui/src/draw.rs:1174
 msgid "Convert Spline"
 msgstr "Eğriyi Dönüştür"
@@ -6529,7 +6533,7 @@ msgstr "Eğriyi Dönüştür"
 msgid "Convert Spline: a spline through points becomes the same curve by its control points, or one by its control points a spline through points"
 msgstr "Eğriyi Dönüştür: noktalardan geçen bir eğri, kontrol noktalarıyla tanımlanan aynı eğriye; kontrol noktalarıyla tanımlanan bir eğri de noktalardan geçen bir eğriye dönüşür"
 
-#: crates/core/src/commands.rs:4576
+#: crates/core/src/commands.rs:4577
 msgid "Convert Stair to Sketch"
 msgstr "Merdiveni Taslağa Dönüştür"
 
@@ -6637,7 +6641,7 @@ msgstr "Dosyayı aynı klasöre kopyalar; böylece her projenin kendi dosyası o
 msgid "Copper"
 msgstr "Bakır"
 
-#: crates/core/src/commands.rs:3799
+#: crates/core/src/commands.rs:3800
 #: crates/ui-egui/src/clouds.rs:403
 #: crates/ui-egui/src/clouds.rs:415
 #: crates/ui-egui/src/codes/tree.rs:460
@@ -6699,7 +6703,7 @@ msgstr "Kimlikleri Kopyala"
 msgid "Copy IFC GlobalIds"
 msgstr "IFC GlobalId'leri Kopyala"
 
-#: crates/core/src/commands.rs:5586
+#: crates/core/src/commands.rs:5587
 msgid "Copy ODT Document Set"
 msgstr "ODT Belge Kümesini Kopyala"
 
@@ -6707,7 +6711,7 @@ msgstr "ODT Belge Kümesini Kopyala"
 msgid "Copy Report"
 msgstr "Raporu Kopyala"
 
-#: crates/ui-egui/src/properties.rs:8066
+#: crates/ui-egui/src/properties.rs:8074
 msgid "Copy formatting to all fields"
 msgstr ""
 
@@ -6719,7 +6723,7 @@ msgstr "Kimliğini, GUID'ini ve IFC GlobalId'sini kopyala"
 msgid "Copy the table to paste it into a spreadsheet"
 msgstr "Bir hesap tablosuna yapıştırmak için tabloyu kopyala"
 
-#: crates/core/src/commands.rs:3808
+#: crates/core/src/commands.rs:3809
 #: crates/ui-egui/src/clipboard.rs:136
 #: crates/ui-egui/src/context.rs:136
 msgid "Copy to Clipboard"
@@ -7031,7 +7035,7 @@ msgstr "Form Oluştur"
 msgid "Create Form: a solid or a void of the lines selected: one closed profile extruded, two or more lofted"
 msgstr "Form Oluştur: seçili çizgilerden bir katı veya boşluk: tek kapalı profil ekstrüde edilir, iki veya daha fazlası arasında geçiş yapılır"
 
-#: crates/core/src/commands.rs:4120
+#: crates/core/src/commands.rs:4121
 #: crates/core/src/shortcuts.rs:112
 #: crates/ui-egui/src/context.rs:119
 #: crates/ui-egui/src/groups.rs:132
@@ -7369,7 +7373,7 @@ msgstr "Özel ({} tabanlı)"
 msgid "Custom ({} × {} mm)"
 msgstr "Özel ({} × {} mm)"
 
-#: crates/core/src/commands.rs:4428
+#: crates/core/src/commands.rs:4429
 msgid "Custom Technical Standard"
 msgstr "Özel Teknik Standart"
 
@@ -7381,7 +7385,7 @@ msgstr "Özel bölge"
 msgid "Custom size"
 msgstr "Özel boyut"
 
-#: crates/ui-egui/src/properties.rs:7990
+#: crates/ui-egui/src/properties.rs:7998
 msgid "Custom text"
 msgstr ""
 
@@ -7540,7 +7544,7 @@ msgstr ""
 msgid "Cut is earth dug out, fill is earth brought in; net is fill less cut, so a minus means earth to take away."
 msgstr ""
 
-#: crates/core/src/commands.rs:3818
+#: crates/core/src/commands.rs:3819
 #: crates/ui-egui/src/clipboard.rs:130
 #: crates/ui-egui/src/context.rs:135
 msgid "Cut to Clipboard"
@@ -7668,7 +7672,7 @@ msgstr "Depolanan suyun gün sayısı, yeniden dolma süresi, bölmeler ve pompa
 msgid "Decimal Places"
 msgstr "Ondalık Basamak"
 
-#: crates/ui-egui/src/properties.rs:7016
+#: crates/ui-egui/src/properties.rs:7024
 msgid "Decimal places"
 msgstr ""
 
@@ -7724,7 +7728,7 @@ msgstr "Varsayılan Pafta Boyutu:"
 msgid "Default Sill Height"
 msgstr "Varsayılan Denizlik Yüksekliği"
 
-#: crates/ui-egui/src/properties.rs:8285
+#: crates/ui-egui/src/properties.rs:8293
 msgid "Default Text Type"
 msgstr ""
 
@@ -7782,7 +7786,7 @@ msgstr "Derece, 6:12 veya %50"
 msgid "Degrees, 6:12 or 50%. Press Enter, then Apply. Blank/0 uses the default."
 msgstr "Derece, 6:12 veya %50. Enter'a, sonra Uygula'ya basın. Boş/0 varsayılanı kullanır."
 
-#: crates/core/src/commands.rs:3973
+#: crates/core/src/commands.rs:3974
 #: crates/core/src/shortcuts.rs:118
 #: crates/ui-egui/src/adaptive_editor.rs:813
 #: crates/ui-egui/src/browser.rs:230
@@ -7809,7 +7813,7 @@ msgstr "Derece, 6:12 veya %50. Enter'a, sonra Uygula'ya basın. Boş/0 varsayıl
 #: crates/ui-egui/src/presets.rs:331
 #: crates/ui-egui/src/properties.rs:2248
 #: crates/ui-egui/src/properties.rs:2372
-#: crates/ui-egui/src/properties.rs:6223
+#: crates/ui-egui/src/properties.rs:6231
 #: crates/ui-egui/src/shortcuts.rs:3290
 #: crates/ui-egui/src/site/contour_display.rs:119
 #: crates/ui-egui/src/standards.rs:920
@@ -7918,7 +7922,7 @@ msgstr "Kümeyi Sil: küme ve seçeneklerindeki her eleman kaldırılır"
 msgid "Delete Them Too"
 msgstr "Onları da Sil"
 
-#: crates/core/src/commands.rs:4285
+#: crates/core/src/commands.rs:4286
 #: crates/ui-egui/src/browser.rs:229
 #: crates/ui-egui/src/editor/types_dialog.rs:254
 #: crates/ui-rune/src/family/dialogs/types.rs:246
@@ -8020,7 +8024,7 @@ msgstr "Talep Katsayısı"
 msgid "Demand Factors"
 msgstr "Talep Katsayıları"
 
-#: crates/core/src/commands.rs:5376
+#: crates/core/src/commands.rs:5377
 msgid "Demand and Service Category"
 msgstr "Talep ve Hizmet Kategorisi"
 
@@ -8069,7 +8073,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:23332
+#: crates/core/src/commands.rs:23333
 msgid "Dependent"
 msgstr "Bağımlı"
 
@@ -8118,7 +8122,7 @@ msgid "Depth:"
 msgstr "Derinlik:"
 
 #: crates/ui-egui/src/editor/types_dialog.rs:496
-#: crates/ui-egui/src/properties.rs:7373
+#: crates/ui-egui/src/properties.rs:7381
 #: crates/ui-rune/src/family/dialogs/types.rs:296
 msgid "Descending"
 msgstr "Azalan"
@@ -8146,7 +8150,7 @@ msgstr "Tasarım Koşulları"
 msgid "Design Option"
 msgstr "Tasarım Seçeneği"
 
-#: crates/core/src/commands.rs:5152
+#: crates/core/src/commands.rs:5153
 #: crates/core/src/shortcuts.rs:66
 #: crates/ui-egui/src/lib.rs:7707
 #: crates/ui-egui/src/phasing.rs:459
@@ -8176,7 +8180,7 @@ msgstr "Üst/Alt Ayır"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr "Üst/Alt Ayır: duvar ve kolonların üst ve alt uçları yeniden kendilerine ait olur"
 
-#: crates/core/src/commands.rs:23125
+#: crates/core/src/commands.rs:23126
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -8223,7 +8227,7 @@ msgstr "Detay Düzeyi: ailenin her görünümünün çizdiği formlar ve simgele
 msgid "Detail Levels"
 msgstr "Detay Düzeyleri"
 
-#: crates/core/src/commands.rs:4250
+#: crates/core/src/commands.rs:4251
 #: crates/core/src/shortcuts.rs:110
 #: crates/ui-egui/src/draw.rs:718
 msgid "Detail Line"
@@ -8436,7 +8440,7 @@ msgstr "{} ölçüsü zaten `{}` raporluyor: bir raporlama parametresi yalnızca
 #: crates/ui-egui/src/editor/sketch_dims.rs:461
 #: crates/ui-egui/src/lang.rs:37
 #: crates/ui-egui/src/orbit/fascias.rs:338
-#: crates/ui-egui/src/orbit/gutters.rs:251
+#: crates/ui-egui/src/orbit/gutters.rs:238
 #: crates/ui-egui/src/orbit/sweep_edit.rs:653
 #: crates/ui-egui/src/properties.rs:839
 msgid "Dimensions"
@@ -9347,11 +9351,11 @@ msgid "Edit Family: this shared nested family isn't loaded in the project on its
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4127
-#: crates/ui-egui/src/properties.rs:5891
+#: crates/ui-egui/src/properties.rs:5899
 msgid "Edit Framing Type"
 msgstr "İskelet Tipini Düzenle"
 
-#: crates/core/src/commands.rs:4200
+#: crates/core/src/commands.rs:4201
 #: crates/ui-egui/src/context.rs:121
 #: crates/ui-egui/src/groups.rs:330
 #: crates/ui-egui/src/groups.rs:403
@@ -9507,7 +9511,7 @@ msgstr "Üstü Düzenle: karışımın üstünü İkinci Uç'ta çizin"
 #: crates/ui-egui/src/browser.rs:1861
 #: crates/ui-egui/src/editor/text_types.rs:157
 #: crates/ui-egui/src/orbit/fascias.rs:311
-#: crates/ui-egui/src/orbit/gutters.rs:224
+#: crates/ui-egui/src/orbit/gutters.rs:211
 #: crates/ui-egui/src/orbit/sweep_edit.rs:615
 #: crates/ui-egui/src/properties.rs:3079
 #: crates/ui-rune/src/ui/properties/selector.rs:90
@@ -9613,9 +9617,9 @@ msgstr "Düzenleyici"
 #: crates/ui-egui/src/graphics.rs:819
 #: crates/ui-egui/src/properties.rs:3942
 #: crates/ui-egui/src/properties.rs:5620
-#: crates/ui-egui/src/properties.rs:5834
-#: crates/ui-egui/src/properties.rs:5843
-#: crates/ui-egui/src/properties.rs:5852
+#: crates/ui-egui/src/properties.rs:5842
+#: crates/ui-egui/src/properties.rs:5851
+#: crates/ui-egui/src/properties.rs:5860
 #: crates/ui-egui/src/templates.rs:670
 #: crates/ui-egui/src/underlay.rs:321
 #: crates/ui-rune/src/discipline/codecheck.rs:527
@@ -9679,7 +9683,7 @@ msgstr "Elektrik Ayarları: devre ve panoların başvurduğu gerilimler, dağıt
 msgid "Element {}"
 msgstr "Eleman {}"
 
-#: crates/core/src/commands.rs:5540
+#: crates/core/src/commands.rs:5541
 msgid "Elements"
 msgstr "Elemanlar"
 
@@ -10074,7 +10078,7 @@ msgstr ""
 msgid "Excel workbook"
 msgstr "Excel çalışma kitabı"
 
-#: crates/core/src/commands.rs:4184
+#: crates/core/src/commands.rs:4185
 #: crates/ui-egui/src/context.rs:122
 #: crates/ui-egui/src/framing_members.rs:140
 #: crates/ui-egui/src/groups.rs:419
@@ -10134,7 +10138,7 @@ msgstr "Şeridi Genişlet"
 msgid "Experimental: its files have not yet been proven in the programs that read them."
 msgstr "Deneysel: dosyaları onları okuyan programlarda henüz denenmedi."
 
-#: crates/core/src/commands.rs:3965
+#: crates/core/src/commands.rs:3966
 #: crates/core/src/shortcuts.rs:117
 #: crates/ui-egui/src/lib.rs:7935
 msgid "Explode Polyline"
@@ -10164,19 +10168,19 @@ msgstr "Varlıkları Dışa Aktar"
 msgid "Export BCF"
 msgstr "BCF Dışa Aktar"
 
-#: crates/core/src/commands.rs:4519
+#: crates/core/src/commands.rs:4520
 msgid "Export Building Code"
 msgstr "Yönetmeliği Dışa Aktar"
 
-#: crates/core/src/commands.rs:5608
+#: crates/core/src/commands.rs:5609
 msgid "Export Clash Report"
 msgstr "Çakışma Raporunu Dışa Aktar"
 
-#: crates/core/src/commands.rs:4069
+#: crates/core/src/commands.rs:4070
 msgid "Export Cross-Check"
 msgstr "Çapraz Denetimi Dışa Aktar"
 
-#: crates/core/src/commands.rs:4088
+#: crates/core/src/commands.rs:4089
 msgid "Export Fill Patterns"
 msgstr "Tarama Desenlerini Dışa Aktar"
 
@@ -10188,7 +10192,7 @@ msgstr "Dışa Aktarma Biçimleri"
 msgid "Export LandXML"
 msgstr ""
 
-#: crates/core/src/commands.rs:5564
+#: crates/core/src/commands.rs:5565
 msgid "Export ODS Catalogue"
 msgstr "ODS Kataloğunu Dışa Aktar"
 
@@ -10200,7 +10204,7 @@ msgstr "Parametreleri Dışa Aktar"
 msgid "Export Plant Database"
 msgstr ""
 
-#: crates/core/src/commands.rs:4450
+#: crates/core/src/commands.rs:4451
 msgid "Export Standard"
 msgstr "Standardı Dışa Aktar"
 
@@ -10391,7 +10395,7 @@ msgstr "Paralel çizgi aileleri: çizim desenleri kâğıtta mm'dir, her ölçek
 #: crates/ui-egui/src/parameters.rs:1687
 #: crates/ui-egui/src/parameters.rs:1748
 #: crates/ui-egui/src/plants.rs:598
-#: crates/ui-egui/src/properties.rs:9045
+#: crates/ui-egui/src/properties.rs:9053
 #: crates/ui-egui/src/site/landscape.rs:560
 #: crates/ui-rune/src/finder.rs:93
 msgid "Family"
@@ -10579,23 +10583,23 @@ msgstr "Getiriliyor"
 msgid "Fetching buildings from OpenStreetMap…"
 msgstr "Binalar OpenStreetMap'ten getiriliyor…"
 
-#: crates/ui-egui/src/properties.rs:8576
+#: crates/ui-egui/src/properties.rs:8584
 msgid "Field"
 msgstr "Alan"
 
-#: crates/ui-egui/src/properties.rs:8048
+#: crates/ui-egui/src/properties.rs:8056
 msgid "Field Formatting"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:8033
+#: crates/ui-egui/src/properties.rs:8041
 msgid "Field formatting…"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:6811
+#: crates/ui-egui/src/properties.rs:6819
 msgid "Fields"
 msgstr "Alanlar"
 
-#: crates/ui-egui/src/properties.rs:7485
+#: crates/ui-egui/src/properties.rs:7493
 msgid "Fields:"
 msgstr ""
 
@@ -10636,12 +10640,12 @@ msgstr "Bu türdeki dosyalar"
 #: crates/core/src/schedule.rs:914
 #: crates/ui-egui/src/materials.rs:569
 #: crates/ui-egui/src/properties.rs:360
-#: crates/ui-egui/src/properties.rs:8171
+#: crates/ui-egui/src/properties.rs:8179
 #: crates/ui-egui/src/site/landscape.rs:501
 msgid "Fill"
 msgstr "Dolgu"
 
-#: crates/core/src/commands.rs:5579
+#: crates/core/src/commands.rs:5580
 msgid "Fill ODT Template"
 msgstr "ODT Şablonunu Doldur"
 
@@ -10649,7 +10653,7 @@ msgstr "ODT Şablonunu Doldur"
 msgid "Fill Pattern Lines"
 msgstr "Tarama Deseni Çizgileri"
 
-#: crates/core/src/commands.rs:4007
+#: crates/core/src/commands.rs:4008
 #: crates/ui-egui/src/asset_manager.rs:20
 #: crates/ui-egui/src/fillpatterns.rs:706
 msgid "Fill Patterns"
@@ -10694,7 +10698,7 @@ msgstr "Görünümü doldur"
 msgid "Fill what the section box cuts"
 msgstr "Kesit kutusunun kestiğini doldur"
 
-#: crates/core/src/commands.rs:4108
+#: crates/core/src/commands.rs:4109
 #: crates/core/src/shortcuts.rs:111
 #: crates/ui-egui/src/editor/document.rs:928
 #: crates/ui-egui/src/editor/document.rs:975
@@ -10708,7 +10712,7 @@ msgstr "Dolgulu Bölge"
 msgid "Filled Region (FR): sketch an area filled with a pattern, in this view"
 msgstr "Dolgulu Bölge (FR): bu görünümde desenle doldurulmuş bir alan çizin"
 
-#: crates/core/src/commands.rs:4096
+#: crates/core/src/commands.rs:4097
 msgid "Filled Region Types"
 msgstr "Dolgulu Bölge Tipleri"
 
@@ -10724,7 +10728,7 @@ msgstr "Dolgulu Bölge: konturunun köşelerine, sonra yeniden ilk köşesine t�
 msgid "Filled region"
 msgstr "Dolgulu bölge"
 
-#: crates/core/src/commands.rs:3939
+#: crates/core/src/commands.rs:3940
 msgid "Fillet Arc"
 msgstr "Yuvarlatma Yayı"
 
@@ -10736,7 +10740,7 @@ msgstr "Yuvarlatma Yayı: iki çizgi seçin, sonra yayı boyutlandırmak için t
 msgid "Fills"
 msgstr "Dolgular"
 
-#: crates/core/src/commands.rs:5530
+#: crates/core/src/commands.rs:5531
 #: crates/ui-egui/src/assistant.rs:590
 #: crates/ui-egui/src/editor/document.rs:2937
 #: crates/ui-egui/src/editor/selection.rs:200
@@ -10762,7 +10766,7 @@ msgid "Filter Selection"
 msgstr "Seçimi Filtrele"
 
 #: crates/ui-egui/src/filter.rs:103
-#: crates/ui-egui/src/properties.rs:6717
+#: crates/ui-egui/src/properties.rs:6725
 #: crates/ui-rune/src/discipline/subset.rs:72
 #: crates/ui-rune/src/discipline/subset.rs:97
 msgid "Filter by:"
@@ -10835,7 +10839,7 @@ msgstr "Bir araç, görünüm veya ayar bul"
 msgid "Find a tool, a view or a setting (Ctrl+K)"
 msgstr "Bir araç, görünüm veya ayar bul (Ctrl+K)"
 
-#: crates/ui-egui/src/properties.rs:6681
+#: crates/ui-egui/src/properties.rs:6689
 msgid "Find guides from every wall and corner in the model, not only the drawing's own context and marked references"
 msgstr "Modeldeki her duvar ve köşeden kılavuz bulun; yalnızca çizimin kendi bağlamından ve işaretli referanslardan değil"
 
@@ -10954,7 +10958,7 @@ msgstr "Bitmiş Yüz: Dış"
 msgid "Finish Face: Interior"
 msgstr "Bitmiş Yüz: İç"
 
-#: crates/core/src/commands.rs:4227
+#: crates/core/src/commands.rs:4228
 msgid "Finish Group"
 msgstr "Grubu Bitir"
 
@@ -11150,7 +11154,7 @@ msgid "Flip (Space): the walls' exterior sides go to the other side of their loc
 msgstr "Çevir (Boşluk): duvarların dış yüzleri, konum çizgilerinin öbür tarafına geçer"
 
 #: crates/ui-egui/src/orbit/fascias.rs:263
-#: crates/ui-egui/src/orbit/gutters.rs:320
+#: crates/ui-egui/src/orbit/gutters.rs:307
 msgid "Flip About Horizontal Axis"
 msgstr ""
 
@@ -11158,17 +11162,17 @@ msgstr ""
 msgid "Flip About Horizontal Axis: the profile turned upside down about the fascia's run"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/gutters.rs:319
+#: crates/ui-egui/src/orbit/gutters.rs:306
 msgid "Flip About Horizontal Axis: the profile turned upside down about the gutter's run"
 msgstr ""
 
 #: crates/ui-egui/src/orbit/fascias.rs:267
-#: crates/ui-egui/src/orbit/gutters.rs:324
+#: crates/ui-egui/src/orbit/gutters.rs:311
 msgid "Flip About Vertical Axis"
 msgstr ""
 
 #: crates/ui-egui/src/orbit/fascias.rs:266
-#: crates/ui-egui/src/orbit/gutters.rs:323
+#: crates/ui-egui/src/orbit/gutters.rs:310
 msgid "Flip About Vertical Axis: the profile turned to face the other way, in toward the roof or out"
 msgstr ""
 
@@ -11507,7 +11511,7 @@ msgstr ""
 msgid "Format"
 msgstr "Biçim"
 
-#: crates/ui-egui/src/properties.rs:6811
+#: crates/ui-egui/src/properties.rs:6819
 msgid "Formatting"
 msgstr ""
 
@@ -11530,8 +11534,8 @@ msgstr ""
 #: crates/ui-egui/src/editor/types_dialog.rs:271
 #: crates/ui-egui/src/parameters.rs:1666
 #: crates/ui-egui/src/parameters.rs:1752
-#: crates/ui-egui/src/properties.rs:7300
-#: crates/ui-egui/src/properties.rs:7327
+#: crates/ui-egui/src/properties.rs:7308
+#: crates/ui-egui/src/properties.rs:7335
 #: crates/ui-rune/src/family/dialogs/types.rs:257
 msgid "Formula"
 msgstr "Formül"
@@ -11585,7 +11589,7 @@ msgstr "Kasa Malzemesi"
 msgid "Frame Width"
 msgstr "Kasa Genişliği"
 
-#: crates/ui-egui/src/properties.rs:8814
+#: crates/ui-egui/src/properties.rs:8822
 msgid "Frame border lines"
 msgstr ""
 
@@ -11605,21 +11609,21 @@ msgstr "Duvarı bu eleman olmadan iskeletle (Delete)"
 msgid "Frame: the selected walls, floors and roofs framed, a wall's studs, plates and headers, a floor's joists, rims and trimmers and a roof's rafters and ridge boards worked out from each"
 msgstr "İskeletle: seçili duvar, döşeme ve çatılar iskeletlenir: duvarın dikmeleri, kuşakları ve lentoları, döşemenin ahşap kirişleri, çevre kirişleri ve destekleri, çatının mertekleri ve mahya tahtaları her birinden hesaplanır"
 
-#: crates/ui-egui/src/properties.rs:6210
+#: crates/ui-egui/src/properties.rs:6218
 #: crates/ui-rune/src/ui/types.rs:132
 msgid "Framed"
 msgstr "İskeletli"
 
-#: crates/ui-egui/src/properties.rs:5903
+#: crates/ui-egui/src/properties.rs:5911
 msgid "Framed, but no layer is marked Framed: tick Framed on a Structure layer, or set Framing to None"
 msgstr "İskeletli, ama hiçbir katman İskeletli işaretli değil: bir Yapı katmanında İskeletli'yi işaretleyin veya İskeleti Yok yapın"
 
-#: crates/core/src/commands.rs:4618
+#: crates/core/src/commands.rs:4619
 #: crates/core/src/graphics.rs:169
 #: crates/core/src/graphics.rs:173
 #: crates/core/src/graphics.rs:178
-#: crates/ui-egui/src/properties.rs:5873
-#: crates/ui-egui/src/properties.rs:6157
+#: crates/ui-egui/src/properties.rs:5881
+#: crates/ui-egui/src/properties.rs:6165
 #: crates/ui-egui/src/structure.rs:139
 #: crates/ui-rune/src/props/table.rs:26
 #: crates/ui-rune/src/ui/types.rs:108
@@ -11632,7 +11636,7 @@ msgstr "İskelet"
 msgid "Framing Lines"
 msgstr "İskelet Çizgileri"
 
-#: crates/core/src/commands.rs:4726
+#: crates/core/src/commands.rs:4727
 msgid "Framing Member"
 msgstr "İskelet Elemanı"
 
@@ -11644,8 +11648,8 @@ msgstr "İskelet Elemanı {}"
 msgid "Framing Member: {}"
 msgstr "İskelet Elemanı: {}"
 
-#: crates/core/src/commands.rs:4671
-#: crates/core/src/commands.rs:4692
+#: crates/core/src/commands.rs:4672
+#: crates/core/src/commands.rs:4693
 #: crates/ui-egui/src/framing_ui.rs:564
 #: crates/ui-rune/src/discipline/framing_members.rs:217
 msgid "Framing Members"
@@ -11667,7 +11671,7 @@ msgstr "İskelet Elemanları"
 msgid "Framing Rule"
 msgstr "İskelet Kuralı"
 
-#: crates/core/src/commands.rs:4652
+#: crates/core/src/commands.rs:4653
 #: crates/ui-egui/src/browser.rs:1703
 #: crates/ui-egui/src/framing_ui.rs:563
 #: crates/ui-egui/src/structure.rs:165
@@ -11826,7 +11830,7 @@ msgid "Full Screen {}"
 msgstr "{} Tam Ekran"
 
 #: crates/core/src/takeoff.rs:321
-#: crates/ui-egui/src/properties.rs:6150
+#: crates/ui-egui/src/properties.rs:6158
 #: crates/ui-rune/src/ui/types.rs:129
 msgid "Function"
 msgstr "İşlev"
@@ -12030,7 +12034,7 @@ msgstr ""
 msgid "Gradient"
 msgstr "Geçişli"
 
-#: crates/core/src/commands.rs:5000
+#: crates/core/src/commands.rs:5001
 #: crates/core/src/shortcuts.rs:76
 #: crates/core/src/shortcuts.rs:120
 #: crates/ui-egui/src/display.rs:67
@@ -12169,7 +12173,7 @@ msgid "Grid settings…"
 msgstr "Izgara ayarları…"
 
 #: crates/ui-egui/src/footer.rs:489
-#: crates/ui-egui/src/properties.rs:6684
+#: crates/ui-egui/src/properties.rs:6692
 #: crates/ui-rune/src/messages.rs:164
 msgid "Grid snapping"
 msgstr "Izgara yakalama"
@@ -12255,7 +12259,7 @@ msgstr "{} için grup değerleri"
 msgid "Group:"
 msgstr "Grup:"
 
-#: crates/core/src/commands.rs:4175
+#: crates/core/src/commands.rs:4176
 msgid "Groups"
 msgstr "Gruplar"
 
@@ -12276,18 +12280,18 @@ msgstr "Konuklar düzenleyebilir"
 msgid "Guests without an AI key may use mine"
 msgstr "Yapay zekâ anahtarı olmayan konuklar benimkini kullanabilir"
 
-#: crates/ui-egui/src/properties.rs:6666
+#: crates/ui-egui/src/properties.rs:6674
 msgid "Guide style"
 msgstr "Kılavuz stili"
 
 #: crates/ui-egui/src/editor.rs:1030
-#: crates/ui-egui/src/properties.rs:6676
+#: crates/ui-egui/src/properties.rs:6684
 #: crates/ui-rune/src/messages.rs:166
 msgid "Guides from grids"
 msgstr "Akslardan kılavuzlar"
 
 #: crates/ui-egui/src/editor.rs:1032
-#: crates/ui-egui/src/properties.rs:6680
+#: crates/ui-egui/src/properties.rs:6688
 #: crates/ui-rune/src/messages.rs:167
 msgid "Guides from the whole model"
 msgstr "Tüm modelden kılavuzlar"
@@ -12341,7 +12345,7 @@ msgstr ""
 msgid "Halftone"
 msgstr "Yarı Ton"
 
-#: crates/core/src/commands.rs:4332
+#: crates/core/src/commands.rs:4333
 #: crates/ui-egui/src/halftone.rs:27
 msgid "Halftone/Underlay"
 msgstr "Yarı Ton/Altlık"
@@ -12415,8 +12419,8 @@ msgstr "Başlık:"
 msgid "Headers"
 msgstr "Lentolar"
 
-#: crates/ui-egui/src/properties.rs:7280
-#: crates/ui-egui/src/properties.rs:7517
+#: crates/ui-egui/src/properties.rs:7288
+#: crates/ui-egui/src/properties.rs:7525
 msgid "Heading"
 msgstr "Başlık"
 
@@ -12434,23 +12438,23 @@ msgstr "Başlık Ailesi (Bitiş İşareti)"
 msgid "Heading Family (Start Marker)"
 msgstr "Başlık Ailesi (Başlangıç İşareti)"
 
-#: crates/ui-egui/src/properties.rs:7589
+#: crates/ui-egui/src/properties.rs:7597
 msgid "Heading Text Type"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7791
+#: crates/ui-egui/src/properties.rs:7799
 msgid "Heading alignment"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7669
+#: crates/ui-egui/src/properties.rs:7677
 msgid "Heading case"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7527
+#: crates/ui-egui/src/properties.rs:7535
 msgid "Heading orientation"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7819
+#: crates/ui-egui/src/properties.rs:7827
 msgid "Heading vertical alignment"
 msgstr ""
 
@@ -12473,7 +12477,7 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:854
 #: crates/ui-egui/src/properties.rs:860
 #: crates/ui-egui/src/properties.rs:4218
-#: crates/ui-egui/src/properties.rs:5856
+#: crates/ui-egui/src/properties.rs:5864
 #: crates/ui-egui/src/railingtype.rs:997
 #: crates/ui-rune/src/options.rs:406
 msgid "Height"
@@ -12563,8 +12567,8 @@ msgstr "Gizli Çizgi ve Tel Kafes kenarlarını her zaman çizer"
 msgid "Hidden Lines"
 msgstr "Gizli Çizgiler"
 
-#: crates/ui-egui/src/properties.rs:7903
-#: crates/ui-egui/src/properties.rs:7906
+#: crates/ui-egui/src/properties.rs:7911
+#: crates/ui-egui/src/properties.rs:7914
 msgid "Hidden field"
 msgstr ""
 
@@ -12613,7 +12617,7 @@ msgstr "Seçili Olmayanları Gizle"
 msgid "Hide annotation"
 msgstr "Notları gizle"
 
-#: crates/ui-egui/src/properties.rs:7043
+#: crates/ui-egui/src/properties.rs:7051
 msgid "Hide units"
 msgstr ""
 
@@ -12699,7 +12703,7 @@ msgid "Horizontal Mullions"
 msgstr "Yatay Doğramalar"
 
 #: crates/ui-egui/src/orbit/fascias.rs:329
-#: crates/ui-egui/src/orbit/gutters.rs:242
+#: crates/ui-egui/src/orbit/gutters.rs:229
 msgid "Horizontal Profile Offset"
 msgstr ""
 
@@ -12707,7 +12711,7 @@ msgstr ""
 msgid "Horizontal mullions"
 msgstr "Yatay doğramalar"
 
-#: crates/ui-egui/src/properties.rs:8346
+#: crates/ui-egui/src/properties.rs:8354
 msgid "Horizontal writes the text across; Vertical turns it a quarter turn counter-clockwise, reading bottom to top."
 msgstr ""
 
@@ -12728,7 +12732,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:7738
 #: crates/ui-egui/src/properties.rs:431
 #: crates/ui-egui/src/properties.rs:440
-#: crates/ui-egui/src/properties.rs:9045
+#: crates/ui-egui/src/properties.rs:9053
 #: crates/ui-rune/src/app/cowork.rs:130
 #: crates/ui-rune/src/discipline/framing_system.rs:245
 #: crates/ui-rune/src/family/props/form.rs:145
@@ -12981,7 +12985,7 @@ msgstr "Kimlik"
 msgid "ID {}"
 msgstr "Kimlik {}"
 
-#: crates/core/src/commands.rs:5513
+#: crates/core/src/commands.rs:5514
 #: crates/ui-egui/src/editor/selection.rs:277
 #: crates/ui-egui/src/editor/selection.rs:367
 #: crates/ui-egui/src/inquiry.rs:168
@@ -13043,7 +13047,7 @@ msgstr "Kimlik"
 #: crates/ui-egui/src/editor/sketch.rs:2328
 #: crates/ui-egui/src/materials.rs:804
 #: crates/ui-egui/src/orbit/fascias.rs:333
-#: crates/ui-egui/src/orbit/gutters.rs:246
+#: crates/ui-egui/src/orbit/gutters.rs:233
 #: crates/ui-egui/src/orbit/sweep_edit.rs:661
 #: crates/ui-egui/src/projectinfo.rs:114
 #: crates/ui-egui/src/properties.rs:239
@@ -13119,7 +13123,7 @@ msgstr "Tümünü İçe Aktar…"
 msgid "Import Assets"
 msgstr "Varlıkları İçe Aktar"
 
-#: crates/core/src/commands.rs:4530
+#: crates/core/src/commands.rs:4531
 msgid "Import Building Code"
 msgstr "Yönetmeliği İçe Aktar"
 
@@ -13137,7 +13141,7 @@ msgstr "CAD İçe Aktar: projeye getirilen bir DWG veya DXF çizimi; bir katın 
 msgid "Import CSV…"
 msgstr "CSV İçe Aktar…"
 
-#: crates/core/src/commands.rs:4056
+#: crates/core/src/commands.rs:4057
 msgid "Import Fill Patterns"
 msgstr "Tarama Desenlerini İçe Aktar"
 
@@ -13162,7 +13166,7 @@ msgstr ""
 msgid "Import Mesh"
 msgstr "Ağ İçe Aktar"
 
-#: crates/core/src/commands.rs:5571
+#: crates/core/src/commands.rs:5572
 msgid "Import ODS Catalogue"
 msgstr "ODS Kataloğunu İçe Aktar"
 
@@ -13187,7 +13191,7 @@ msgstr "Parametreleri İçe Aktar"
 msgid "Import Plant Database"
 msgstr ""
 
-#: crates/core/src/commands.rs:4458
+#: crates/core/src/commands.rs:4459
 msgid "Import Standard"
 msgstr "Standardı İçe Aktar"
 
@@ -13296,7 +13300,7 @@ msgstr "{} içe aktarılıyor"
 msgid "Import…"
 msgstr "İçe Aktar…"
 
-#: crates/ui-egui/src/properties.rs:5913
+#: crates/ui-egui/src/properties.rs:5921
 msgid "In"
 msgstr "İçeri"
 
@@ -13450,7 +13454,7 @@ msgstr "Sonrasına Ekle"
 msgid "Insert Before"
 msgstr "Öncesine Ekle"
 
-#: crates/ui-egui/src/properties.rs:6250
+#: crates/ui-egui/src/properties.rs:6258
 msgid "Insert Layer"
 msgstr "Katman Ekle"
 
@@ -13477,7 +13481,7 @@ msgstr "Dosyadan Ekle"
 msgid "Inside the rules"
 msgstr "Kuralların içinde"
 
-#: crates/core/src/commands.rs:4749
+#: crates/core/src/commands.rs:4750
 msgid "Inspect"
 msgstr "İncele"
 
@@ -13727,7 +13731,7 @@ msgstr "Ailenin çalışma kopyasından çıkar; Projeye Yükle onu projeninkind
 msgid "It goes up by one each time the file is saved, so a project can tell when it is out of date."
 msgstr "Dosya her kaydedildiğinde bir artar; böylece bir proje güncel olmadığını anlayabilir."
 
-#: crates/ui-egui/src/properties.rs:9057
+#: crates/ui-egui/src/properties.rs:9065
 msgid "It goes with its host: move the host, or change the instance in its family."
 msgstr ""
 
@@ -13770,7 +13774,7 @@ msgstr "İtalik"
 msgid "Italic (Ctrl+I)"
 msgstr "İtalik (Ctrl+I)"
 
-#: crates/ui-egui/src/properties.rs:7404
+#: crates/ui-egui/src/properties.rs:7412
 msgid "Itemize every instance"
 msgstr "Her örneği ayrı listele"
 
@@ -13778,7 +13782,7 @@ msgstr "Her örneği ayrı listele"
 msgid "Items, one in a line:"
 msgstr "Öğeler, her satıra bir tane:"
 
-#: crates/ui-egui/src/properties.rs:6482
+#: crates/ui-egui/src/properties.rs:6490
 msgid "Its 3D model and plan symbol; OK or Apply keeps them"
 msgstr ""
 
@@ -13909,7 +13913,7 @@ msgstr ""
 msgid "Join a session"
 msgstr "Bir oturuma katıl"
 
-#: crates/core/src/commands.rs:3929
+#: crates/core/src/commands.rs:3930
 #: crates/core/src/shortcuts.rs:116
 #: crates/ui-egui/src/lib.rs:7931
 msgid "Join into Polyline"
@@ -14309,7 +14313,7 @@ msgstr "Katman"
 msgid "Layer {}"
 msgstr "Katman {}"
 
-#: crates/ui-egui/src/properties.rs:6144
+#: crates/ui-egui/src/properties.rs:6152
 #: crates/ui-egui/src/site/toposolid.rs:429
 #: crates/ui-rune/src/messages.rs:194
 msgid "Layers"
@@ -14326,7 +14330,7 @@ msgstr "Katmanlar, yukarıdan aşağı"
 
 #: crates/ui-egui/src/framing_diagram.rs:50
 #: crates/ui-egui/src/properties.rs:1985
-#: crates/ui-egui/src/properties.rs:5833
+#: crates/ui-egui/src/properties.rs:5841
 #: crates/ui-egui/src/settings.rs:840
 msgid "Layout"
 msgstr "Düzen"
@@ -14414,8 +14418,8 @@ msgstr "Dosyanın parametresini dışarıda bırak."
 msgid "Left"
 msgstr "Sol"
 
-#: crates/ui-egui/src/properties.rs:8823
-#: crates/ui-egui/src/properties.rs:8849
+#: crates/ui-egui/src/properties.rs:8831
+#: crates/ui-egui/src/properties.rs:8857
 msgid "Left line"
 msgstr ""
 
@@ -14441,7 +14445,7 @@ msgstr "Dışarıda bırakılan: {}"
 msgid "Left out: {}."
 msgstr "Dışarıda bırakılan: {}."
 
-#: crates/ui-egui/src/properties.rs:7732
+#: crates/ui-egui/src/properties.rs:7740
 msgid "Left, centre or right for this column's cells. Use schedule setting follows the Cells alignment in Appearance."
 msgstr ""
 
@@ -14489,7 +14493,7 @@ msgstr "Yapay zekâ anahtarınızı ödünç verir misiniz?"
 #: crates/ui-egui/src/linestyles/creator.rs:148
 #: crates/ui-egui/src/materials.rs:835
 #: crates/ui-egui/src/orbit/fascias.rs:340
-#: crates/ui-egui/src/orbit/gutters.rs:253
+#: crates/ui-egui/src/orbit/gutters.rs:240
 #: crates/ui-egui/src/orbit/sweep_edit.rs:660
 #: crates/ui-egui/src/parameters.rs:31
 #: crates/ui-egui/src/parameters.rs:45
@@ -14565,15 +14569,15 @@ msgstr "Onları yalnızca ekranlarında bu aynı rakamlar görünüyorsa içeri 
 msgid "Let this session's chat use your AI key for others who have none? What they ask is billed to your account."
 msgstr "Bu oturumun sohbeti, anahtarı olmayan diğerleri için yapay zekâ anahtarınızı kullansın mı? Onların sorduklarının ücreti hesabınıza yansır."
 
-#: crates/ui-egui/src/properties.rs:7702
+#: crates/ui-egui/src/properties.rs:7710
 msgid "Letters this column's cells as typed, in capitals or in lowercase on the sheet. Use schedule setting follows Cells > Case in Appearance."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7670
+#: crates/ui-egui/src/properties.rs:7678
 msgid "Letters this column's heading as typed, in capitals or in lowercase on the sheet. Use schedule setting follows Heading > Case in Appearance."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:8469
+#: crates/ui-egui/src/properties.rs:8477
 msgid "Letters this zone as typed, in capitals or in lowercase. It applies to the sheet and PDF; a unit symbol keeps the project's own lettering."
 msgstr ""
 
@@ -14647,7 +14651,7 @@ msgstr "Kat:"
 msgid "Levels"
 msgstr "Katlar"
 
-#: crates/core/src/commands.rs:5491
+#: crates/core/src/commands.rs:5492
 #: crates/ui-egui/src/plants.rs:558
 #: crates/ui-rune/src/discipline/codecheck.rs:439
 msgid "Library"
@@ -14721,7 +14725,7 @@ msgstr "Çizgi Deseni"
 msgid "Line Pattern Creator"
 msgstr "Çizgi Deseni Oluşturucu"
 
-#: crates/core/src/commands.rs:3982
+#: crates/core/src/commands.rs:3983
 #: crates/ui-egui/src/asset_manager.rs:21
 msgid "Line Patterns"
 msgstr "Çizgi Desenleri"
@@ -14734,7 +14738,7 @@ msgstr "Çizgi Desenleri: çizgilerin çizildiği çizgiler, noktalar, boşlukla
 #: crates/ui-egui/src/editor.rs:1694
 #: crates/ui-egui/src/linestyles.rs:423
 #: crates/ui-egui/src/linestyles.rs:440
-#: crates/ui-egui/src/properties.rs:8769
+#: crates/ui-egui/src/properties.rs:8777
 #: crates/ui-egui/src/sketch.rs:1961
 #: crates/ui-rune/src/messages.rs:200
 msgid "Line Style"
@@ -14746,7 +14750,7 @@ msgstr "Çizgi Stili"
 msgid "Line Style:"
 msgstr "Çizgi Stili:"
 
-#: crates/core/src/commands.rs:3995
+#: crates/core/src/commands.rs:3996
 #: crates/ui-egui/src/asset_manager.rs:22
 #: crates/ui-egui/src/linestyles.rs:329
 msgid "Line Styles"
@@ -14767,7 +14771,7 @@ msgstr "Çizgi Geçişi"
 msgid "Line Weight"
 msgstr "Çizgi Kalınlığı"
 
-#: crates/core/src/commands.rs:4316
+#: crates/core/src/commands.rs:4317
 #: crates/ui-egui/src/lineweights.rs:130
 msgid "Line Weights"
 msgstr "Çizgi Kalınlıkları"
@@ -14857,7 +14861,7 @@ msgstr "{} çizgileri"
 msgid "Lines overlap ({}): one lies along another, or a line is drawn twice."
 msgstr "Çizgiler çakışıyor ({}): biri diğerinin üzerinde uzanıyor ya da bir çizgi iki kez çizilmiş."
 
-#: crates/core/src/commands.rs:4044
+#: crates/core/src/commands.rs:4045
 #: crates/core/src/shortcuts.rs:114
 #: crates/ui-egui/src/lib.rs:7870
 msgid "Linework"
@@ -14899,7 +14903,7 @@ msgstr "Modeli Bağla (LK): başka bir proje, bir BIMCraft dosyası veya IFC; bu
 msgid "Link PDF…"
 msgstr "PDF Bağla…"
 
-#: crates/ui-egui/src/properties.rs:6470
+#: crates/ui-egui/src/properties.rs:6478
 msgid "Link Plant…"
 msgstr ""
 
@@ -15412,7 +15416,7 @@ msgstr "Aileyi Uyarlanabilir Yap"
 msgid "Make Family Adaptive: its points are placed where each instance is clicked, as Revit's Generic Model Adaptive"
 msgstr "Aileyi Uyarlanabilir Yap: noktaları, Revit'in Generic Model Adaptive şablonundaki gibi, her örneğin tıklandığı yere yerleştirilir"
 
-#: crates/core/src/commands.rs:4024
+#: crates/core/src/commands.rs:4025
 msgid "Make Fill Pattern"
 msgstr "Tarama Deseni Yap"
 
@@ -15425,7 +15429,7 @@ msgstr ""
 msgid "Make Host"
 msgstr "Oturum Sahibi Yap"
 
-#: crates/core/src/commands.rs:4037
+#: crates/core/src/commands.rs:4038
 msgid "Make Line Pattern"
 msgstr "Çizgi Deseni Yap"
 
@@ -15569,7 +15573,7 @@ msgstr "Kenar boşluğu"
 #: crates/core/src/materials.rs:21
 #: crates/core/src/model.rs:2751
 #: crates/ui-egui/src/orbit/fascias.rs:333
-#: crates/ui-egui/src/orbit/gutters.rs:246
+#: crates/ui-egui/src/orbit/gutters.rs:233
 #: crates/ui-egui/src/orbit/sweep_edit.rs:663
 #: crates/ui-egui/src/steel.rs:188
 msgid "Mark"
@@ -15589,7 +15593,7 @@ msgid "Mark as Spare"
 msgstr "Yedek Olarak İşaretle"
 
 #: crates/ui-egui/src/editor.rs:1031
-#: crates/ui-egui/src/properties.rs:6678
+#: crates/ui-egui/src/properties.rs:6686
 msgid "Mark on hover (0.45 s)"
 msgstr "Üzerine gelince işaretle (0,45 s)"
 
@@ -15697,8 +15701,9 @@ msgstr "Özellikler eşlendi: '{}' tipi {} elemana uygulandı"
 #: crates/ui-egui/src/properties.rs:374
 #: crates/ui-egui/src/properties.rs:2132
 #: crates/ui-egui/src/properties.rs:2268
-#: crates/ui-egui/src/properties.rs:5815
-#: crates/ui-egui/src/properties.rs:6151
+#: crates/ui-egui/src/properties.rs:5820
+#: crates/ui-egui/src/properties.rs:5823
+#: crates/ui-egui/src/properties.rs:6159
 #: crates/ui-egui/src/railingtype.rs:325
 #: crates/ui-egui/src/railingtype.rs:326
 #: crates/ui-egui/src/railingtype.rs:444
@@ -15819,7 +15824,7 @@ msgstr ""
 msgid "Mean slope"
 msgstr ""
 
-#: crates/core/src/commands.rs:5168
+#: crates/core/src/commands.rs:5169
 #: crates/ui-egui/src/editor/document.rs:1211
 #: crates/ui-egui/src/editor/document.rs:1215
 #: crates/ui-egui/src/editor/document.rs:1219
@@ -16061,7 +16066,7 @@ msgstr "En küçük artık parça"
 msgid "Minutes"
 msgstr "Dakika"
 
-#: crates/core/src/commands.rs:3866
+#: crates/core/src/commands.rs:3867
 #: crates/ui-egui/src/editor/modify.rs:1563
 #: crates/ui-rune/src/family/tools/edit.rs:517
 msgid "Mirror"
@@ -16595,7 +16600,7 @@ msgstr "Uyarlanabilir Noktayı Taşı"
 #: crates/ui-egui/src/editor/edit_label.rs:512
 #: crates/ui-egui/src/editor/types_dialog.rs:490
 #: crates/ui-egui/src/project_templates.rs:332
-#: crates/ui-egui/src/properties.rs:7265
+#: crates/ui-egui/src/properties.rs:7273
 #: crates/ui-rune/src/family/dialogs/types.rs:294
 #: crates/ui-rune/src/ui/family/panel/browser.rs:64
 msgid "Move Down"
@@ -16613,7 +16618,7 @@ msgstr "Altlığı Taşı: o noktanın gideceği yere tıklayın"
 #: crates/ui-egui/src/editor/edit_label.rs:505
 #: crates/ui-egui/src/editor/types_dialog.rs:487
 #: crates/ui-egui/src/project_templates.rs:332
-#: crates/ui-egui/src/properties.rs:7258
+#: crates/ui-egui/src/properties.rs:7266
 #: crates/ui-rune/src/family/dialogs/types.rs:293
 #: crates/ui-rune/src/ui/family/panel/browser.rs:59
 msgid "Move Up"
@@ -16748,7 +16753,7 @@ msgstr "Birden Çok Kategori ({})"
 msgid "Multiple Values"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7951
+#: crates/ui-egui/src/properties.rs:7959
 msgid "Multiple values indication"
 msgstr ""
 
@@ -16798,7 +16803,7 @@ msgstr "KAPALI DEĞİL"
 #: crates/ui-egui/src/printsets.rs:123
 #: crates/ui-egui/src/printsets.rs:290
 #: crates/ui-egui/src/properties.rs:5140
-#: crates/ui-egui/src/properties.rs:7315
+#: crates/ui-egui/src/properties.rs:7323
 #: crates/ui-egui/src/pyaddins.rs:1116
 #: crates/ui-egui/src/railingtype.rs:300
 #: crates/ui-egui/src/railingtype.rs:346
@@ -16846,7 +16851,7 @@ msgstr "Önce yönetmeliğe ad verin"
 #: crates/ui-egui/src/lib.rs:8741
 #: crates/ui-egui/src/phasing.rs:491
 #: crates/ui-egui/src/phasing.rs:677
-#: crates/ui-egui/src/properties.rs:7116
+#: crates/ui-egui/src/properties.rs:7124
 #: crates/ui-egui/src/takeoff.rs:91
 #: crates/ui-egui/src/templates.rs:516
 #: crates/ui-egui/src/texttypes.rs:330
@@ -16917,7 +16922,7 @@ msgstr "İç İçe Aileler"
 msgid "Nested Instances"
 msgstr "İç İçe Örnekler"
 
-#: crates/ui-egui/src/properties.rs:9051
+#: crates/ui-egui/src/properties.rs:9059
 msgid "Nested in"
 msgstr ""
 
@@ -17024,7 +17029,7 @@ msgstr "Yeni Baskı Kümesi…"
 msgid "New Project"
 msgstr "Yeni Proje"
 
-#: crates/ui-egui/src/properties.rs:7094
+#: crates/ui-egui/src/properties.rs:7102
 msgid "New Schedule"
 msgstr "Yeni Metraj Tablosu"
 
@@ -17193,7 +17198,7 @@ msgstr "Kesme Yok"
 msgid "No area: its points aren't in one plane"
 msgstr "Alan yok: noktaları tek bir düzlemde değil"
 
-#: crates/ui-egui/src/properties.rs:7916
+#: crates/ui-egui/src/properties.rs:7924
 msgid "No calculation shows each row's value. Calculate totals sums this numeric field over each group and in the totals row. Calculate middle shows the arithmetic mean (average) there instead."
 msgstr ""
 
@@ -17478,7 +17483,7 @@ msgstr "Normalleştirilmemiş Eğri Parametresi"
 #: crates/ui-egui/src/properties.rs:4107
 #: crates/ui-egui/src/properties.rs:5202
 #: crates/ui-egui/src/properties.rs:5542
-#: crates/ui-egui/src/properties.rs:5874
+#: crates/ui-egui/src/properties.rs:5882
 #: crates/ui-egui/src/pyaddins.rs:902
 #: crates/ui-egui/src/railingtype.rs:250
 #: crates/ui-egui/src/railingtype.rs:285
@@ -17970,8 +17975,8 @@ msgstr "Sayısal"
 #: crates/ui-egui/src/project_units.rs:319
 #: crates/ui-egui/src/project_units.rs:463
 #: crates/ui-egui/src/projectinfo.rs:158
-#: crates/ui-egui/src/properties.rs:7122
-#: crates/ui-egui/src/properties.rs:7332
+#: crates/ui-egui/src/properties.rs:7130
+#: crates/ui-egui/src/properties.rs:7340
 #: crates/ui-egui/src/publisher.rs:925
 #: crates/ui-egui/src/publisher.rs:972
 #: crates/ui-egui/src/pyaddins.rs:1088
@@ -18029,12 +18034,12 @@ msgid "OSB"
 msgstr "OSB"
 
 #: crates/ui-egui/src/editor.rs:971
-#: crates/ui-egui/src/properties.rs:6623
+#: crates/ui-egui/src/properties.rs:6631
 #: crates/ui-rune/src/discipline/snapset.rs:110
 msgid "Object Snaps"
 msgstr "Nesne Yakalama"
 
-#: crates/core/src/commands.rs:4343
+#: crates/core/src/commands.rs:4344
 #: crates/ui-egui/src/editor/document.rs:1039
 #: crates/ui-egui/src/objectstyles.rs:65
 msgid "Object Styles"
@@ -18081,8 +18086,8 @@ msgstr "Seçtiğiniz bir kategoriden."
 
 #: crates/ui-egui/src/editor.rs:1013
 #: crates/ui-egui/src/editor.rs:1016
-#: crates/ui-egui/src/properties.rs:6643
-#: crates/ui-egui/src/properties.rs:6646
+#: crates/ui-egui/src/properties.rs:6651
+#: crates/ui-egui/src/properties.rs:6654
 #: crates/ui-rune/src/discipline/snapset.rs:53
 #: crates/ui-rune/src/ui/topbar.rs:113
 #: crates/ui-rune/src/ui/topbar.rs:119
@@ -18115,7 +18120,7 @@ msgstr "Kapalı: yakalanacak bir şeyi olmayan nokta imleci tam olarak izler. A�
 msgid "Off: no agent can reach this window"
 msgstr "Kapalı: hiçbir ajan bu pencereye ulaşamaz"
 
-#: crates/core/src/commands.rs:3901
+#: crates/core/src/commands.rs:3902
 #: crates/core/src/schedule.rs:892
 #: crates/core/src/shortcuts.rs:26
 #: crates/ui-egui/src/curtain.rs:390
@@ -18311,7 +18316,7 @@ msgstr "Yalnızca devralınan eğimler değişir. Ayrı eğimler açılarını k
 msgid "Only its members can be picked and changed; the rest is greyed"
 msgstr "Yalnızca üyeleri seçilip değiştirilebilir; gerisi grileştirilir"
 
-#: crates/ui-egui/src/properties.rs:8627
+#: crates/ui-egui/src/properties.rs:8635
 msgid "Only number, length, area and volume fields calculate totals."
 msgstr ""
 
@@ -18348,7 +18353,7 @@ msgstr "Yalnızca seçili elemanlar"
 msgid "Opaque"
 msgstr "Opak"
 
-#: crates/ui-egui/src/properties.rs:7887
+#: crates/ui-egui/src/properties.rs:7895
 msgid "Opaque width on paper overriding the line style's pen (or the table rules without one) for this column's own cell borders only."
 msgstr ""
 
@@ -18372,7 +18377,7 @@ msgstr "Aç"
 msgid "Open Arrow"
 msgstr "Açık Ok"
 
-#: crates/core/src/commands.rs:5600
+#: crates/core/src/commands.rs:5601
 msgid "Open BCF Viewpoint"
 msgstr "BCF Bakış Noktasını Aç"
 
@@ -18592,7 +18597,7 @@ msgstr "Ya da bir yanıt yapıştırın:"
 msgid "Orbit with the primary button and"
 msgstr "Döndürme için birincil düğme ve"
 
-#: crates/ui-egui/src/properties.rs:7382
+#: crates/ui-egui/src/properties.rs:7390
 msgid "Order"
 msgstr "Sıra"
 
@@ -18614,7 +18619,7 @@ msgstr "Kuruluş Açıklaması"
 msgid "Organization Name"
 msgstr "Kuruluş Adı"
 
-#: crates/core/src/commands.rs:4954
+#: crates/core/src/commands.rs:4955
 #: crates/ui-egui/src/view_house.rs:1037
 msgid "Orient to View"
 msgstr ""
@@ -18624,7 +18629,7 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:420
 #: crates/ui-egui/src/properties.rs:494
 #: crates/ui-egui/src/properties.rs:504
-#: crates/ui-egui/src/properties.rs:8345
+#: crates/ui-egui/src/properties.rs:8353
 #: crates/ui-rune/src/props/table.rs:169
 msgid "Orientation"
 msgstr "Yönelim"
@@ -18701,7 +18706,7 @@ msgstr "Bu ağdakiler oturumu Katıl listelerinde görür: adınızı ve projeni
 msgid "Otherwise a file already there is kept and the new one is numbered"
 msgstr "Aksi hâlde zaten orada olan bir dosya korunur ve yenisi numaralandırılır"
 
-#: crates/ui-egui/src/properties.rs:5913
+#: crates/ui-egui/src/properties.rs:5921
 msgid "Out"
 msgstr "Dışarı"
 
@@ -19132,7 +19137,7 @@ msgstr "Kısmi güvenlik katsayıları, kullanıma göre hareketli yükler ve bi
 msgid "Passphrase:"
 msgstr "Parola:"
 
-#: crates/core/src/commands.rs:3826
+#: crates/core/src/commands.rs:3827
 #: crates/ui-egui/src/clipboard.rs:56
 #: crates/ui-egui/src/clipboard.rs:115
 #: crates/ui-egui/src/context.rs:137
@@ -19338,7 +19343,7 @@ msgstr ""
 msgid "Persistent ID: {}"
 msgstr "Kalıcı Kimlik: {}"
 
-#: crates/core/src/commands.rs:4969
+#: crates/core/src/commands.rs:4970
 #: crates/ui-egui/src/camera.rs:26
 #: crates/ui-egui/src/camera.rs:109
 #: crates/ui-egui/src/view_house.rs:1015
@@ -19372,7 +19377,7 @@ msgstr "Oluşturulduğu Evre"
 msgid "Phase Demolished"
 msgstr "Yıkıldığı Evre"
 
-#: crates/core/src/commands.rs:5140
+#: crates/core/src/commands.rs:5141
 #: crates/ui-egui/src/phasing.rs:579
 #: crates/ui-egui/src/templates.rs:716
 msgid "Phase Filter"
@@ -19407,7 +19412,7 @@ msgstr "Evreler"
 msgid "Phases, in order:"
 msgstr "Evreler, sırayla:"
 
-#: crates/core/src/commands.rs:5104
+#: crates/core/src/commands.rs:5105
 #: crates/core/src/shortcuts.rs:65
 #: crates/ui-egui/src/lib.rs:7701
 #: crates/ui-egui/src/orbit/sweep_edit.rs:671
@@ -19612,7 +19617,7 @@ msgstr "Bir düzlem seçin: bir noktanın düzlemlerinden biri, kat veya bir ref
 msgid "Pick a plant in the Plant Database, then Place Plant there"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:6471
+#: crates/ui-egui/src/properties.rs:6479
 msgid "Pick a plant in the Plant Database; its values fill these rows"
 msgstr ""
 
@@ -20031,7 +20036,7 @@ msgstr "Boru Bağlantı Parçası"
 msgid "Pipe Fitting (PF): an elbow or a tee, where you click on a pipe's height; Space turns it"
 msgstr "Boru Bağlantı Parçası (PF): bir borunun yüksekliğinde tıkladığınız yere bir dirsek veya te; Boşluk tuşu onu döndürür"
 
-#: crates/core/src/commands.rs:5268
+#: crates/core/src/commands.rs:5269
 msgid "Pipe Network"
 msgstr "Boru Ağı"
 
@@ -20119,7 +20124,7 @@ msgstr "Cephe Izgarası Yerleştir"
 msgid "Place Data Outlet"
 msgstr "Data Prizi Yerleştir"
 
-#: crates/core/src/commands.rs:4136
+#: crates/core/src/commands.rs:4137
 #: crates/ui-egui/src/lib.rs:3061
 msgid "Place Detail Group"
 msgstr "Detay Grubu Yerleştir"
@@ -20229,7 +20234,7 @@ msgstr "Elemanları Yerleştir"
 msgid "Place Members: make or change framing members by key, as `framing_members` does; the selected member's values are filled in"
 msgstr "Elemanları Yerleştir: iskelet elemanlarını `framing_members` gibi anahtarla yapın veya değiştirin; seçili elemanın değerleri doldurulur"
 
-#: crates/core/src/commands.rs:4146
+#: crates/core/src/commands.rs:4147
 #: crates/ui-egui/src/lib.rs:3062
 msgid "Place Model Group"
 msgstr "Model Grubu Yerleştir"
@@ -20387,7 +20392,7 @@ msgstr "{}, {} üzerine yerleştirildi: {}"
 
 #: crates/ui-egui/src/export/mod.rs:839
 #: crates/ui-egui/src/orbit/fascias.rs:276
-#: crates/ui-egui/src/orbit/gutters.rs:333
+#: crates/ui-egui/src/orbit/gutters.rs:320
 #: crates/ui-egui/src/orbit/sweep_edit.rs:449
 msgid "Placement"
 msgstr "Yerleşim"
@@ -20462,7 +20467,7 @@ msgstr "Düzlem"
 msgid "Plans"
 msgstr "Planlar"
 
-#: crates/ui-egui/src/properties.rs:6450
+#: crates/ui-egui/src/properties.rs:6458
 msgid "Plant"
 msgstr ""
 
@@ -20489,7 +20494,7 @@ msgstr ""
 msgid "Plant Library: Sources and Licences"
 msgstr ""
 
-#: crates/core/src/commands.rs:8736
+#: crates/core/src/commands.rs:8737
 msgid "Plant List"
 msgstr ""
 
@@ -20884,7 +20889,7 @@ msgstr "Güç Katsayısı"
 #: crates/ui-egui/src/parameters.rs:1009
 #: crates/ui-egui/src/parameters.rs:1797
 #: crates/ui-egui/src/properties.rs:413
-#: crates/ui-egui/src/properties.rs:8011
+#: crates/ui-egui/src/properties.rs:8019
 #: crates/ui-egui/src/sectiontypes.rs:67
 #: crates/ui-egui/src/site/landscape.rs:691
 #: crates/ui-egui/src/spots.rs:353
@@ -21056,10 +21061,10 @@ msgstr "Ürün Bilgisi"
 #: crates/core/src/schedule.rs:903
 #: crates/ui-egui/src/editor/extrusion.rs:219
 #: crates/ui-egui/src/orbit/fascias.rs:254
-#: crates/ui-egui/src/orbit/gutters.rs:318
+#: crates/ui-egui/src/orbit/gutters.rs:305
 #: crates/ui-egui/src/presets.rs:391
 #: crates/ui-egui/src/properties.rs:5767
-#: crates/ui-egui/src/properties.rs:5828
+#: crates/ui-egui/src/properties.rs:5836
 #: crates/ui-egui/src/settings.rs:777
 #: crates/ui-rune/src/ui/settings.rs:121
 msgid "Profile"
@@ -21154,7 +21159,7 @@ msgstr "Proje Bilgileri: projenin adı, numarası, işvereni, adresi, durumu ve 
 msgid "Project Issue Date"
 msgstr "Proje Yayın Tarihi"
 
-#: crates/core/src/commands.rs:4418
+#: crates/core/src/commands.rs:4419
 #: crates/ui-egui/src/lib.rs:7654
 msgid "Project Language"
 msgstr "Proje Dili"
@@ -21163,7 +21168,7 @@ msgstr "Proje Dili"
 msgid "Project Language: what the drawings say and how new things are named; now {}"
 msgstr "Proje Dili: çizimlerin ne dediği ve yeni şeylerin nasıl adlandırıldığı; şimdi {}"
 
-#: crates/core/src/commands.rs:4396
+#: crates/core/src/commands.rs:4397
 #: crates/ui-egui/src/lib.rs:7671
 msgid "Project Location"
 msgstr "Proje Konumu"
@@ -21213,7 +21218,7 @@ msgstr "Proje Durumu"
 msgid "Project Templates"
 msgstr "Proje Şablonları"
 
-#: crates/core/src/commands.rs:4359
+#: crates/core/src/commands.rs:4360
 #: crates/core/src/shortcuts.rs:119
 #: crates/ui-egui/src/editor/document.rs:1049
 #: crates/ui-egui/src/lib.rs:7632
@@ -21306,7 +21311,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr "Proje Ağacı'nın üzerinde solda Özellikler; her panel ve araç ilk baştaki gibi yeniden gösterilir"
 
 #: crates/core/src/commands.rs:1007
-#: crates/core/src/commands.rs:14695
+#: crates/core/src/commands.rs:14696
 #: crates/ui-egui/src/site/toposolid.rs:111
 msgid "Property Line"
 msgstr "Mülkiyet Sınırı"
@@ -21377,7 +21382,7 @@ msgstr "Yayın kümeleri {} konumuna kaydedildi"
 msgid "Purge Parameters"
 msgstr "Parametreleri Temizle"
 
-#: crates/core/src/commands.rs:4305
+#: crates/core/src/commands.rs:4306
 #: crates/core/src/shortcuts.rs:121
 #: crates/ui-egui/src/editor/document.rs:1057
 #: crates/ui-egui/src/editor/purge.rs:46
@@ -21636,7 +21641,7 @@ msgstr "Oku"
 msgid "Read Answer"
 msgstr "Yanıtı Oku"
 
-#: crates/core/src/commands.rs:5593
+#: crates/core/src/commands.rs:5594
 msgid "Read BCF Issues"
 msgstr "BCF Sorunlarını Oku"
 
@@ -21728,8 +21733,8 @@ msgstr ""
 msgid "Reading the IFC file"
 msgstr "IFC dosyası okunuyor"
 
-#: crates/core/src/commands.rs:7441
-#: crates/core/src/commands.rs:7466
+#: crates/core/src/commands.rs:7442
+#: crates/core/src/commands.rs:7467
 msgid "Reading the file"
 msgstr "Dosya okunuyor"
 
@@ -22003,7 +22008,7 @@ msgstr "Referanslar"
 msgid "Refined"
 msgstr "Rafine"
 
-#: crates/ui-egui/src/properties.rs:6674
+#: crates/ui-egui/src/properties.rs:6682
 msgid "Refined draws solid plum guides and a pill badge; Classic the dashed magenta and its squares"
 msgstr "Rafine, düz erik rengi kılavuzlar ve hap biçimli rozet çizer; Klasik kesikli macenta çizgileri ve karelerini"
 
@@ -22181,10 +22186,10 @@ msgstr "Anahtarı hatırla"
 #: crates/ui-egui/src/materials.rs:914
 #: crates/ui-egui/src/project_templates.rs:323
 #: crates/ui-egui/src/properties.rs:4683
-#: crates/ui-egui/src/properties.rs:6783
-#: crates/ui-egui/src/properties.rs:7230
-#: crates/ui-egui/src/properties.rs:7383
-#: crates/ui-egui/src/properties.rs:8180
+#: crates/ui-egui/src/properties.rs:6791
+#: crates/ui-egui/src/properties.rs:7238
+#: crates/ui-egui/src/properties.rs:7391
+#: crates/ui-egui/src/properties.rs:8188
 #: crates/ui-egui/src/publisher.rs:818
 #: crates/ui-egui/src/railingtype.rs:274
 #: crates/ui-egui/src/railingtype.rs:726
@@ -22238,7 +22243,7 @@ msgstr ""
 msgid "Remove Fascia"
 msgstr ""
 
-#: crates/core/src/commands.rs:4684
+#: crates/core/src/commands.rs:4685
 #: crates/ui-egui/src/structure.rs:159
 msgid "Remove Framing"
 msgstr "İskeleti Kaldır"
@@ -22300,7 +22305,7 @@ msgstr "Dosyanın listelemediği kategorileri kaldır"
 msgid "Remove from Edges"
 msgstr ""
 
-#: crates/core/src/commands.rs:4220
+#: crates/core/src/commands.rs:4221
 msgid "Remove from Group"
 msgstr "Gruptan Çıkar"
 
@@ -22367,7 +22372,7 @@ msgstr "{} çubuk kaldırıldı."
 msgid "Removing: click members to take them out"
 msgstr "Kaldırılıyor: çıkarmak için üyelere tıklayın"
 
-#: crates/core/src/commands.rs:4271
+#: crates/core/src/commands.rs:4272
 #: crates/ui-egui/src/browser.rs:772
 #: crates/ui-egui/src/parameters.rs:1019
 #: crates/ui-egui/src/phasing.rs:695
@@ -22396,7 +22401,7 @@ msgstr "Ön Ayarı Yeniden Adlandır…"
 msgid "Rename Set"
 msgstr "Kümeyi Yeniden Adlandır"
 
-#: crates/core/src/commands.rs:4295
+#: crates/core/src/commands.rs:4296
 #: crates/ui-egui/src/editor/types_dialog.rs:251
 #: crates/ui-rune/src/family/dialogs/types.rs:245
 msgid "Rename Type"
@@ -22413,11 +22418,11 @@ msgstr "Yeni ad"
 msgid "Rename…"
 msgstr "Yeniden Adlandır…"
 
-#: crates/core/src/commands.rs:4757
+#: crates/core/src/commands.rs:4758
 msgid "Render"
 msgstr "Görselleştir"
 
-#: crates/core/src/commands.rs:5123
+#: crates/core/src/commands.rs:5124
 #: crates/ui-egui/src/dock.rs:184
 #: crates/ui-egui/src/phasing.rs:222
 msgid "Renovation"
@@ -22447,7 +22452,7 @@ msgstr "Son Komutu Yinele: bu ailede henüz hiçbir araç seçilmedi."
 msgid "Repeat the stair on every level on the way up, each storey with as many risers as its height needs"
 msgstr "Merdiveni yukarı çıkarken yoldaki her katta, her kat yüksekliğinin gerektirdiği kadar basamakla tekrarlayın"
 
-#: crates/core/src/commands.rs:4157
+#: crates/core/src/commands.rs:4158
 #: crates/ui-egui/src/draw.rs:746
 msgid "Repeating Detail"
 msgstr "Tekrarlayan Detay"
@@ -22641,7 +22646,7 @@ msgstr "Geçici Gizle/Yalıt Ayarını Sıfırla (HR)"
 msgid "Reset Text"
 msgstr "Metni Sıfırla"
 
-#: crates/ui-egui/src/properties.rs:8107
+#: crates/ui-egui/src/properties.rs:8115
 msgid "Reset field"
 msgstr ""
 
@@ -22667,11 +22672,11 @@ msgstr "Projenin koordinatları sıfırlansın mı?"
 msgid "Reset to Standard View"
 msgstr "Standart Düzene Sıfırla"
 
-#: crates/ui-egui/src/properties.rs:8109
+#: crates/ui-egui/src/properties.rs:8117
 msgid "Resets the selected field to its defaults: heading, text, formatting, orientation, alignment, width, text type, borders, visibility, calculation and multiple values. Formula and result type are kept."
 msgstr ""
 
-#: crates/core/src/commands.rs:5286
+#: crates/core/src/commands.rs:5287
 msgid "Residential Load Points"
 msgstr "Konut Yük Noktaları"
 
@@ -22683,7 +22688,7 @@ msgstr "Kaçak Akım Koruma Cihazları"
 msgid "Resolution"
 msgstr "Çözünürlük"
 
-#: crates/core/src/commands.rs:4241
+#: crates/core/src/commands.rs:4242
 msgid "Resolve Group Conflict"
 msgstr "Grup Çakışmasını Çöz"
 
@@ -22695,11 +22700,11 @@ msgstr ""
 msgid "Restart Fascia: the next click starts a new fascia, rather than going on with the last one"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/gutters.rs:335
+#: crates/ui-egui/src/orbit/gutters.rs:322
 msgid "Restart Gutter"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/gutters.rs:334
+#: crates/ui-egui/src/orbit/gutters.rs:321
 msgid "Restart Gutter: the next click starts a new gutter, rather than going on with the last one"
 msgstr ""
 
@@ -22733,11 +22738,11 @@ msgstr "Yeniden Başlat: son betiği aynı değerlerle yeniden çalıştır"
 msgid "Restart: run {} again, with the same values"
 msgstr "Yeniden Başlat: {} betiğini aynı değerlerle yeniden çalıştır"
 
-#: crates/ui-egui/src/properties.rs:6679
+#: crates/ui-egui/src/properties.rs:6687
 msgid "Resting the pointer on a point or an edge marks it as a snap reference; Q does it at once"
 msgstr "İmleci bir noktanın veya kenarın üzerinde bekletmek onu yakalama referansı yapar; Q hemen yapar"
 
-#: crates/core/src/commands.rs:4193
+#: crates/core/src/commands.rs:4194
 #: crates/ui-egui/src/context.rs:123
 #: crates/ui-egui/src/groups.rs:412
 msgid "Restore All Excluded"
@@ -22895,8 +22900,8 @@ msgstr "Mahya Tahtası"
 msgid "Right"
 msgstr "Sağ"
 
-#: crates/ui-egui/src/properties.rs:8828
-#: crates/ui-egui/src/properties.rs:8854
+#: crates/ui-egui/src/properties.rs:8836
+#: crates/ui-egui/src/properties.rs:8862
 msgid "Right line"
 msgstr ""
 
@@ -23077,7 +23082,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:3730
 #: crates/ui-egui/src/lib.rs:2370
-#: crates/ui-egui/src/orbit/gutters.rs:296
+#: crates/ui-egui/src/orbit/gutters.rs:283
 msgid "Roof: Gutter"
 msgstr ""
 
@@ -23186,7 +23191,7 @@ msgstr "Dönme Y (derece)"
 msgid "RotZ (degrees)"
 msgstr "Dönme Z (derece)"
 
-#: crates/core/src/commands.rs:3844
+#: crates/core/src/commands.rs:3845
 #: crates/ui-egui/src/editor/document.rs:1167
 #: crates/ui-egui/src/underlay.rs:444
 #: crates/ui-rune/src/family/tools/edit.rs:516
@@ -23362,7 +23367,7 @@ msgstr "Satır Hizalaması"
 msgid "Row heights (0: automatic):"
 msgstr "Satır yükseklikleri (0: otomatik):"
 
-#: crates/ui-egui/src/properties.rs:8526
+#: crates/ui-egui/src/properties.rs:8534
 msgid "Row stripe"
 msgstr ""
 
@@ -23565,7 +23570,7 @@ msgstr "Kaydet ve Farklı Kaydet projeyi sıkıştırılmış olarak yazar: dosy
 msgid "Save and restart"
 msgstr "Kaydet ve yeniden başlat"
 
-#: crates/ui-egui/src/properties.rs:8274
+#: crates/ui-egui/src/properties.rs:8282
 #: crates/ui-egui/src/templates.rs:236
 #: crates/ui-rune/src/discipline/codecheck.rs:506
 #: crates/ui-rune/src/discipline/codecheck.rs:507
@@ -23593,7 +23598,7 @@ msgstr "Değişiklikleri {} içine kaydet"
 msgid "Save changes to {}?"
 msgstr "Değişiklikler {} dosyasına kaydedilsin mi?"
 
-#: crates/ui-egui/src/properties.rs:8276
+#: crates/ui-egui/src/properties.rs:8284
 msgid "Save style"
 msgstr ""
 
@@ -23650,7 +23655,7 @@ msgstr "Parolayla şifrelenerek kaydedildi."
 msgid "Saving"
 msgstr "Kaydetme"
 
-#: crates/core/src/commands.rs:3874
+#: crates/core/src/commands.rs:3875
 #: crates/core/src/title_starters.rs:41
 #: crates/core/src/title_starters.rs:66
 #: crates/core/src/title_starters.rs:81
@@ -23771,7 +23776,7 @@ msgstr ""
 msgid "Scatter: components over the selected toposolid or sub-division, on a grid or at random, each standing on the ground"
 msgstr ""
 
-#: crates/core/src/commands.rs:4775
+#: crates/core/src/commands.rs:4776
 #: crates/ui-rune/src/views.rs:369
 #: crates/ui-rune/src/views.rs:371
 msgid "Schedule"
@@ -23782,7 +23787,7 @@ msgstr "Metraj Tablosu"
 msgid "Schedule Level"
 msgstr "Metraj Tablosu Katı"
 
-#: crates/ui-egui/src/properties.rs:7170
+#: crates/ui-egui/src/properties.rs:7178
 msgid "Schedule Properties: {}"
 msgstr "Metraj Tablosu Özellikleri: {}"
 
@@ -23796,7 +23801,7 @@ msgstr "Metraj Tablosu/Miktarlar…"
 msgid "Schedule: {}"
 msgstr "Metraj Tablosu: {}"
 
-#: crates/ui-egui/src/properties.rs:7245
+#: crates/ui-egui/src/properties.rs:7253
 msgid "Scheduled fields (in order):"
 msgstr "Tablodaki alanlar (sırasıyla):"
 
@@ -23972,7 +23977,7 @@ msgstr "Kesit (CR): başına, sonra sonuna tıklayın; çizdiğiniz çizginin so
 msgid "Section Area"
 msgstr "Kesit Alanı"
 
-#: crates/core/src/commands.rs:4942
+#: crates/core/src/commands.rs:4943
 #: crates/core/src/shortcuts.rs:75
 #: crates/ui-egui/src/section_box.rs:73
 #: crates/ui-rune/src/ui/topbar.rs:120
@@ -24102,7 +24107,7 @@ msgstr "Seç"
 msgid "Select All"
 msgstr "Tümünü Seç"
 
-#: crates/core/src/commands.rs:5521
+#: crates/core/src/commands.rs:5522
 #: crates/core/src/shortcuts.rs:36
 #: crates/ui-egui/src/browser.rs:1824
 #: crates/ui-egui/src/context.rs:26
@@ -24198,7 +24203,7 @@ msgstr "Özelliklerini eşlemek için önce bir eleman seçin"
 msgid "Select an item in the Project Browser to rename."
 msgstr "Yeniden adlandırmak için Proje Ağacı'nda bir öğe seçin."
 
-#: crates/core/src/commands.rs:5503
+#: crates/core/src/commands.rs:5504
 #: crates/ui-egui/src/editor/document.rs:2360
 #: crates/ui-egui/src/editor/selection.rs:229
 #: crates/ui-egui/src/editor/selection.rs:361
@@ -24435,7 +24440,7 @@ msgstr "Katları Ayır"
 msgid "Separate Storeys: make each storey its own stair, so you can change one without the others"
 msgstr "Katları Ayır: her katı kendi merdiveni yapın; böylece birini ötekiler değişmeden değiştirebilirsiniz"
 
-#: crates/ui-egui/src/properties.rs:8606
+#: crates/ui-egui/src/properties.rs:8614
 msgid "Separate format for totals"
 msgstr ""
 
@@ -24608,7 +24613,7 @@ msgstr "Paylaşılan Kot"
 msgid "Shared Family Already Loaded"
 msgstr "Paylaşılan Aile Zaten Yüklü"
 
-#: crates/ui-egui/src/properties.rs:9033
+#: crates/ui-egui/src/properties.rs:9041
 msgid "Shared Nested Instance"
 msgstr ""
 
@@ -24888,7 +24893,7 @@ msgstr ""
 msgid "Show shortcut keys in tooltips"
 msgstr "Araç ipuçlarında kısayol tuşlarını göster"
 
-#: crates/ui-egui/src/properties.rs:6658
+#: crates/ui-egui/src/properties.rs:6666
 msgid "Show temporary alignment guides (smart snapping) when drawing"
 msgstr "Çizerken geçici hizalama kılavuzlarını (akıllı yakalama) göster"
 
@@ -24900,11 +24905,11 @@ msgstr "Panelleri göster"
 msgid "Show the view's name in the corner of plans"
 msgstr "Planlarda görünümün adını köşede göster"
 
-#: crates/ui-egui/src/properties.rs:8511
+#: crates/ui-egui/src/properties.rs:8519
 msgid "Show title"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7042
+#: crates/ui-egui/src/properties.rs:7050
 msgid "Show units"
 msgstr ""
 
@@ -24912,11 +24917,11 @@ msgstr ""
 msgid "Show units in values"
 msgstr "Değerlerde birimleri göster"
 
-#: crates/ui-egui/src/properties.rs:7077
+#: crates/ui-egui/src/properties.rs:7085
 msgid "Show units puts the unit in the cell and removes it from the heading; Hide units puts it in the heading (its symbol as in the project); Use project settings follows Show units in values in Manage > Project Units for the quantity, hiding units in cells and heading alike when that is off."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7038
+#: crates/ui-egui/src/properties.rs:7046
 msgid "Show units writes the unit in the cell and removes it from the heading; Hide units writes it in the heading (its symbol as in the project); Use project settings follows Show units in values in Manage > Project Units for the quantity, hiding units in cells and heading alike when that is off."
 msgstr ""
 
@@ -24961,11 +24966,11 @@ msgstr ""
 msgid "Shown Spread"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:8004
+#: crates/ui-egui/src/properties.rs:8012
 msgid "Shown only in grouped schedules where the group's values differ (turn off Itemize every instance in Sorting/Grouping)."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:8217
+#: crates/ui-egui/src/properties.rs:8225
 msgid "Shows an empty cell instead of 0 when a numeric field's value is zero (e.g. a parameter with no value); the sheet, PDF, on-screen table and CSV/XLSX exports all leave those cells empty."
 msgstr ""
 
@@ -25083,7 +25088,7 @@ msgstr ""
 msgid "Site"
 msgstr ""
 
-#: crates/core/src/commands.rs:4553
+#: crates/core/src/commands.rs:4554
 #: crates/ui-egui/src/codes.rs:1436
 #: crates/ui-rune/src/discipline/codecheck.rs:559
 msgid "Site and Climate"
@@ -25102,27 +25107,27 @@ msgstr "Boyut"
 msgid "Size (mm)"
 msgstr ""
 
-#: crates/core/src/commands.rs:5445
+#: crates/core/src/commands.rs:5446
 msgid "Size Cold Water Pipes"
 msgstr "Soğuk Su Borularını Boyutlandır"
 
-#: crates/core/src/commands.rs:5252
+#: crates/core/src/commands.rs:5253
 msgid "Size Hydrants"
 msgstr "Yangın Hidrantlarını Boyutlandır"
 
-#: crates/core/src/commands.rs:5460
+#: crates/core/src/commands.rs:5461
 msgid "Size Water Reservation"
 msgstr "Su Deposunu Boyutlandır"
 
-#: crates/core/src/commands.rs:5228
+#: crates/core/src/commands.rs:5229
 msgid "Size a Sanitary Drain"
 msgstr "Pis Su Giderini Boyutlandır"
 
-#: crates/core/src/commands.rs:5243
+#: crates/core/src/commands.rs:5244
 msgid "Size a Sanitary Vent"
 msgstr "Pis Su Havalandırmasını Boyutlandır"
 
-#: crates/core/src/commands.rs:5477
+#: crates/core/src/commands.rs:5478
 msgid "Size a Storm Drain"
 msgstr "Yağmur Suyu Giderini Boyutlandır"
 
@@ -25413,7 +25418,7 @@ msgid "Snap to coordinates"
 msgstr "Koordinatlara yakala"
 
 #: crates/ui-egui/src/editor.rs:1027
-#: crates/ui-egui/src/properties.rs:6662
+#: crates/ui-egui/src/properties.rs:6670
 #: crates/ui-rune/src/discipline/snapset.rs:100
 #: crates/ui-rune/src/discipline/snapset.rs:129
 msgid "Snap tolerance"
@@ -25426,7 +25431,7 @@ msgstr "Yakalama: {} (sonraki nokta)"
 
 #: crates/ui-egui/src/editor/document.rs:1053
 #: crates/ui-egui/src/editor.rs:968
-#: crates/ui-egui/src/properties.rs:6620
+#: crates/ui-egui/src/properties.rs:6628
 #: crates/ui-rune/src/discipline/snapset.rs:74
 msgid "Snaps"
 msgstr "Yakalamalar"
@@ -25516,7 +25521,7 @@ msgstr "Kata Kadar Dolu"
 msgid "Solid/Void"
 msgstr "Katı/Boşluk"
 
-#: crates/core/src/commands.rs:4598
+#: crates/core/src/commands.rs:4599
 msgid "Solve Stair"
 msgstr "Merdiveni Çöz"
 
@@ -25529,7 +25534,7 @@ msgstr "Birisi katılmak istiyor"
 msgid "Something overhead is too low. Cut it open over the stair with Cut Opening below, or raise what is in the way."
 msgstr "Yukarıdaki bir şey çok alçak. Aşağıdaki Boşluk Aç ile merdivenin üzerinde açın ya da yoldakini yükseltin."
 
-#: crates/ui-egui/src/properties.rs:7362
+#: crates/ui-egui/src/properties.rs:7370
 msgid "Sort by:"
 msgstr "Sırala:"
 
@@ -25545,7 +25550,7 @@ msgstr "Her grubun parametrelerini ada göre sırala, Z'den A'ya"
 msgid "Sorting the points"
 msgstr "Noktalar sıralanıyor"
 
-#: crates/ui-egui/src/properties.rs:6811
+#: crates/ui-egui/src/properties.rs:6819
 msgid "Sorting/Grouping"
 msgstr "Sıralama/Gruplama"
 
@@ -25697,7 +25702,7 @@ msgstr "Noktalardan Geçen Eğri: geçtiği noktalara tıklayın; Enter bitirir"
 msgid "Spline: click its control points; Enter finishes it"
 msgstr "Eğri: kontrol noktalarına tıklayın; Enter bitirir"
 
-#: crates/core/src/commands.rs:3919
+#: crates/core/src/commands.rs:3920
 #: crates/ui-egui/src/lib.rs:8260
 msgid "Split"
 msgstr "Böl"
@@ -25840,7 +25845,7 @@ msgstr "Merdiven"
 msgid "Stair Display"
 msgstr "Merdiven Gösterimi"
 
-#: crates/core/src/commands.rs:4587
+#: crates/core/src/commands.rs:4588
 msgid "Stair Opening"
 msgstr "Merdiven Boşluğu"
 
@@ -25901,8 +25906,8 @@ msgstr "Standart Ön Ayar:"
 msgid "Standard name"
 msgstr "Standart adı"
 
-#: crates/ui-egui/src/properties.rs:8669
-#: crates/ui-egui/src/properties.rs:8678
+#: crates/ui-egui/src/properties.rs:8677
+#: crates/ui-egui/src/properties.rs:8686
 msgid "Standard rule pens"
 msgstr ""
 
@@ -26298,7 +26303,7 @@ msgstr "Taşıyıcı Kolon (CL): durduğu yere tıklayın"
 #: crates/core/src/graphics.rs:218
 #: crates/ui-egui/src/lib.rs:2291
 #: crates/ui-egui/src/properties.rs:1610
-#: crates/ui-egui/src/properties.rs:5851
+#: crates/ui-egui/src/properties.rs:5859
 #: crates/ui-egui/src/stairtype.rs:623
 #: crates/ui-rune/src/discipline/ramptype.rs:158
 msgid "Structure"
@@ -26392,7 +26397,7 @@ msgstr "Alt Zemin"
 #: crates/ui-egui/src/parameters.rs:1010
 #: crates/ui-egui/src/parameters.rs:1799
 #: crates/ui-egui/src/properties.rs:414
-#: crates/ui-egui/src/properties.rs:8021
+#: crates/ui-egui/src/properties.rs:8029
 #: crates/ui-egui/src/sectiontypes.rs:68
 #: crates/ui-egui/src/site/landscape.rs:692
 #: crates/ui-egui/src/spots.rs:353
@@ -26409,7 +26414,7 @@ msgstr "Sonek:"
 msgid "Suggested"
 msgstr "Önerilen"
 
-#: crates/core/src/commands.rs:5621
+#: crates/core/src/commands.rs:5622
 msgid "Sun Position"
 msgstr "Güneş Konumu"
 
@@ -26433,7 +26438,7 @@ msgstr "Boşlukları gizle"
 msgid "Suppress trailing 0's"
 msgstr "Sondaki sıfırları gizle"
 
-#: crates/ui-egui/src/properties.rs:8215
+#: crates/ui-egui/src/properties.rs:8223
 msgid "Suppress zero"
 msgstr ""
 
@@ -26885,7 +26890,7 @@ msgstr ""
 msgid "Takes out what nothing in the project uses. Each category keeps a type; Undo brings it back."
 msgstr "Projede hiçbir şeyin kullanmadığını çıkarır. Her kategori bir tip korur; Geri Al onu geri getirir."
 
-#: crates/ui-egui/src/properties.rs:6198
+#: crates/ui-egui/src/properties.rs:6206
 msgid "Takes up a shaped top's falls: one layer at most"
 msgstr "Biçimli bir üstün eğimlerini üstlenir: en fazla bir katman"
 
@@ -26922,7 +26927,7 @@ msgstr "Hedef Yüksekliği:"
 msgid "Team"
 msgstr "Ekip"
 
-#: crates/core/src/commands.rs:4468
+#: crates/core/src/commands.rs:4469
 #: crates/ui-egui/src/lib.rs:7593
 #: crates/ui-egui/src/standards.rs:779
 #: crates/ui-rune/src/discipline/standards.rs:40
@@ -27044,7 +27049,7 @@ msgstr "Deneme Yerleşimi"
 #: crates/ui-egui/src/notes.rs:635
 #: crates/ui-egui/src/parameters.rs:28
 #: crates/ui-egui/src/parameters.rs:44
-#: crates/ui-egui/src/properties.rs:8165
+#: crates/ui-egui/src/properties.rs:8173
 #: crates/ui-rune/src/family/props/symbol.rs:37
 msgid "Text"
 msgstr "Metin"
@@ -27108,8 +27113,8 @@ msgstr "Metin Döndürme"
 msgid "Text Size"
 msgstr "Metin Boyutu"
 
-#: crates/ui-egui/src/properties.rs:7413
-#: crates/ui-egui/src/properties.rs:8435
+#: crates/ui-egui/src/properties.rs:7421
+#: crates/ui-egui/src/properties.rs:8443
 msgid "Text Type"
 msgstr "Metin Tipi"
 
@@ -27131,15 +27136,15 @@ msgstr "İşaretin yanındaki metin"
 msgid "Text colour"
 msgstr "Metin rengi"
 
-#: crates/ui-egui/src/properties.rs:8022
+#: crates/ui-egui/src/properties.rs:8030
 msgid "Text put after each non-empty cell of this field, whatever it holds (text, numbers, yes/no); total rows included."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:8012
+#: crates/ui-egui/src/properties.rs:8020
 msgid "Text put before each non-empty cell of this field, whatever it holds (text, numbers, yes/no); total rows included."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7991
+#: crates/ui-egui/src/properties.rs:7999
 msgid "Text shown in grouped cells whose values differ, when Display custom text is chosen."
 msgstr ""
 
@@ -27337,7 +27342,7 @@ msgstr "Proje Taban Noktası ve Ölçüm Noktası iç başlangıç noktasına ge
 msgid "The Survey Point's shared coordinates, in the active location."
 msgstr "Ölçüm Noktası'nın etkin konumdaki paylaşılan koordinatları."
 
-#: crates/ui-egui/src/properties.rs:8321
+#: crates/ui-egui/src/properties.rs:8329
 msgid "The Totals style formats the totals row, which appears only when a field has Calculation set to Calculate totals."
 msgstr ""
 
@@ -27444,7 +27449,7 @@ msgstr "Yerleşik antet kutusu"
 msgid "The canvas's own colour, as in every other view."
 msgstr "Tuvalin kendi rengi, diğer her görünümde olduğu gibi."
 
-#: crates/ui-egui/src/properties.rs:6629
+#: crates/ui-egui/src/properties.rs:6637
 msgid "The centre of a curved wall, a column or a component"
 msgstr "Eğri bir duvarın, kolonun veya bileşenin merkezi"
 
@@ -27627,7 +27632,7 @@ msgstr ""
 msgid "The ends of symbols and reference lines, and the points picked so far"
 msgstr "Simgelerin ve referans çizgilerinin uçları ile şimdiye kadar seçilen noktalar"
 
-#: crates/ui-egui/src/properties.rs:6626
+#: crates/ui-egui/src/properties.rs:6634
 msgid "The ends of walls, grids and what else is drawn, and the points picked so far"
 msgstr "Duvarların, aksların ve çizilen diğer şeylerin uçları ve şimdiye kadar seçilen noktalar"
 
@@ -27739,7 +27744,7 @@ msgstr "Akış yöntemi, en yüksek hız, bir armatürdeki en düşük basınç 
 msgid "The foot of the perpendicular from the last point"
 msgstr "Son noktadan inilen dikin ayağı"
 
-#: crates/ui-egui/src/properties.rs:6630
+#: crates/ui-egui/src/properties.rs:6638
 msgid "The foot of the perpendicular from the last point to a wall or grid"
 msgstr "Son noktadan bir duvara veya aksa inilen dikin ayağı"
 
@@ -27747,7 +27752,7 @@ msgstr "Son noktadan bir duvara veya aksa inilen dikin ayağı"
 msgid "The forms changed while they were cut: nothing was done."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:6211
+#: crates/ui-egui/src/properties.rs:6219
 msgid "The framing members stand in this structure layer: one layer at most"
 msgstr "İskelet elemanları bu yapı katmanında durur: en fazla bir katman"
 
@@ -27832,7 +27837,7 @@ msgstr ""
 msgid "The line of the stair your clicks follow. It stays put when you change the width."
 msgstr "Tıklamalarınızın izlediği merdiven çizgisi. Genişliği değiştirseniz de yerinde kalır."
 
-#: crates/ui-egui/src/properties.rs:8671
+#: crates/ui-egui/src/properties.rs:8679
 msgid "The line style (pen, colour and dash pattern) every table line draws in when it has no style of its own. Each line can set its own Line Style below."
 msgstr ""
 
@@ -27884,7 +27889,7 @@ msgstr "Eleman reddedildi."
 msgid "The middle of a symbolic line"
 msgstr "Simgesel bir çizginin ortası"
 
-#: crates/ui-egui/src/properties.rs:6627
+#: crates/ui-egui/src/properties.rs:6635
 msgid "The middle of a wall, along its arc"
 msgstr "Bir duvarın ortası, yayı boyunca"
 
@@ -28200,11 +28205,11 @@ msgstr "Proje bıraktığınız gibi kalır."
 msgid "The project stops using the active dictionary. The file is not deleted."
 msgstr "Proje etkin sözlüğü kullanmayı bırakır. Dosya silinmez."
 
-#: crates/ui-egui/src/properties.rs:7414
+#: crates/ui-egui/src/properties.rs:7422
 msgid "The project text type the schedule title is lettered in: its font, size, bold/italic/underline, width factor and colour. Use schedule text type follows the schedule's Default Text Type."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:8436
+#: crates/ui-egui/src/properties.rs:8444
 msgid "The project text type this zone is lettered in: its font, size, bold/italic/underline, width factor and colour. Use schedule text type follows the schedule's Default Text Type."
 msgstr ""
 
@@ -28324,7 +28329,7 @@ msgstr "Mahal tipinin oluşturacağı bir şey yok"
 msgid "The room's windows are too small for its floor. Add a window, or use larger windows."
 msgstr "Mahallin pencereleri taban alanına göre çok küçük. Bir pencere ekleyin ya da daha büyük pencereler kullanın."
 
-#: crates/ui-egui/src/properties.rs:6475
+#: crates/ui-egui/src/properties.rs:6483
 msgid "The rows empty, to be typed"
 msgstr ""
 
@@ -28462,15 +28467,15 @@ msgstr "Bir panoyu besleyen sistemler: fazlar ve iletkenler, gerilimler ve topra
 msgid "The template {} isn't there any more; it was taken off the list."
 msgstr "{} şablonu artık yok; listeden çıkarıldı."
 
-#: crates/ui-egui/src/properties.rs:8286
+#: crates/ui-egui/src/properties.rs:8294
 msgid "The text type every column is lettered in unless the field sets its own Text Type in Formatting."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7630
+#: crates/ui-egui/src/properties.rs:7638
 msgid "The text type this column's cells and totals alone are lettered in. Use schedule text type follows the Cells zone Text Type in Appearance, then the schedule's Default Text Type."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7590
+#: crates/ui-egui/src/properties.rs:7598
 msgid "The text type this column's heading alone is lettered in. Use schedule text type follows the Heading zone Text Type in Appearance, then the schedule's Default Text Type."
 msgstr ""
 
@@ -28495,7 +28500,7 @@ msgstr "Üst kapandı: Düzenleme Kipini Bitir karışımı oluşturur; tabanın
 msgid "The topic is about the {} elements selected."
 msgstr "Konu seçili {} eleman hakkında."
 
-#: crates/ui-egui/src/properties.rs:8546
+#: crates/ui-egui/src/properties.rs:8554
 msgid "The totals row appears when a field's Calculation is Calculate totals or Calculate middle (Formatting)."
 msgstr ""
 
@@ -28588,7 +28593,7 @@ msgstr "Tüm proje: {}"
 msgid "The width \"{}\" isn't a length. Type a number, such as 1200."
 msgstr "Genişlik \"{}\" bir uzunluk değil. 1200 gibi bir sayı yazın."
 
-#: crates/ui-egui/src/properties.rs:8701
+#: crates/ui-egui/src/properties.rs:8709
 msgid "The width on paper every table line draws at when it has no width of its own. Each line can set its own width below."
 msgstr ""
 
@@ -28638,7 +28643,7 @@ msgstr "Birimleri, hassasiyetleri, işaretleri ve yazıları burada düzenlenir;
 msgid "Theme"
 msgstr "Tema"
 
-#: crates/ui-egui/src/properties.rs:7362
+#: crates/ui-egui/src/properties.rs:7370
 msgid "Then by:"
 msgstr "Sonra:"
 
@@ -28817,8 +28822,8 @@ msgstr "Görünümün çalışma düzlemi üzerinde imleci izlerler; gidecekleri
 #: crates/ui-egui/src/properties.rs:877
 #: crates/ui-egui/src/properties.rs:1954
 #: crates/ui-egui/src/properties.rs:2612
-#: crates/ui-egui/src/properties.rs:5838
-#: crates/ui-egui/src/properties.rs:6152
+#: crates/ui-egui/src/properties.rs:5846
+#: crates/ui-egui/src/properties.rs:6160
 #: crates/ui-egui/src/railingtype.rs:453
 #: crates/ui-rune/src/app/types.rs:255
 #: crates/ui-rune/src/discipline/framing_system.rs:144
@@ -28974,7 +28979,7 @@ msgstr "Bu modelin 3B görünümü yaklaşık {} gerektiriyor; bu, makinenin aç
 msgid "This outline is already in the sketch: the same outline is not drawn twice."
 msgstr "Bu dış hat zaten taslakta: aynı dış hat iki kez çizilmez."
 
-#: crates/ui-egui/src/properties.rs:6479
+#: crates/ui-egui/src/properties.rs:6487
 msgid "This plant grows as a {}."
 msgstr ""
 
@@ -29020,7 +29025,7 @@ msgstr "Bu satır bu sütunlar için tek bir değer verir"
 msgid "This row gives this value in the columns after it"
 msgstr "Bu satır, ardındaki sütunlarda bu değeri verir"
 
-#: crates/ui-egui/src/properties.rs:7477
+#: crates/ui-egui/src/properties.rs:7485
 msgid "This schedule has no fields."
 msgstr ""
 
@@ -29093,7 +29098,7 @@ msgstr "Bu pencere işlemcide çizilir: {}"
 msgid "Those points make no shape."
 msgstr "Bu noktalardan biçim olmaz."
 
-#: crates/ui-egui/src/properties.rs:7067
+#: crates/ui-egui/src/properties.rs:7075
 msgid "Thousands separator"
 msgstr ""
 
@@ -29125,7 +29130,7 @@ msgstr "Yıldırım (AQ)"
 msgid "Tick"
 msgstr "Çentik"
 
-#: crates/ui-egui/src/properties.rs:5890
+#: crates/ui-egui/src/properties.rs:5898
 msgid "Tick Framed on a Structure layer below to frame this type"
 msgstr "Bu tipi iskeletlemek için aşağıda bir Yapı katmanında İskeletli'yi işaretleyin"
 
@@ -29223,7 +29228,7 @@ msgstr "Pencereleri Döşe: bu ailenin açık görünümlerini birlikte göster"
 msgid "Timber"
 msgstr "Ahşap"
 
-#: crates/core/src/commands.rs:4741
+#: crates/core/src/commands.rs:4742
 msgid "Timber Wall Framing"
 msgstr "Ahşap Duvar İskeleti"
 
@@ -29236,7 +29241,7 @@ msgstr ""
 #: crates/core/src/title_starters.rs:76
 #: crates/ui-egui/src/classification.rs:797
 #: crates/ui-egui/src/export/mod.rs:947
-#: crates/ui-egui/src/properties.rs:7412
+#: crates/ui-egui/src/properties.rs:7420
 msgid "Title"
 msgstr "Başlık"
 
@@ -29282,7 +29287,7 @@ msgstr ""
 msgid "Title bar"
 msgstr "Başlık çubuğu"
 
-#: crates/ui-egui/src/properties.rs:8836
+#: crates/ui-egui/src/properties.rs:8844
 msgid "Title border lines"
 msgstr ""
 
@@ -29422,7 +29427,7 @@ msgstr "Üst Bağlı"
 msgid "Top left"
 msgstr "Sol üst"
 
-#: crates/ui-egui/src/properties.rs:8839
+#: crates/ui-egui/src/properties.rs:8847
 msgid "Top line"
 msgstr ""
 
@@ -29458,11 +29463,11 @@ msgstr "Üst, çubuklar doğu yönünde"
 msgid "Top, bars along north"
 msgstr "Üst, çubuklar kuzey yönünde"
 
-#: crates/ui-egui/src/properties.rs:7762
+#: crates/ui-egui/src/properties.rs:7770
 msgid "Top, middle or bottom placement of this column's cell text. Use schedule setting follows the Cells vertical alignment in Appearance."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7820
+#: crates/ui-egui/src/properties.rs:7828
 msgid "Top, middle or bottom placement of this column's heading. Use schedule setting follows Heading, then Cells, vertical alignment in Appearance."
 msgstr ""
 
@@ -29471,7 +29476,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr "Topoloji: {} ({} üçgen)"
 
 #: crates/core/src/commands.rs:1057
-#: crates/core/src/commands.rs:14778
+#: crates/core/src/commands.rs:14779
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -29512,7 +29517,7 @@ msgstr "Toplam"
 msgid "Total Length"
 msgstr "Toplam Uzunluk"
 
-#: crates/ui-egui/src/properties.rs:8560
+#: crates/ui-egui/src/properties.rs:8568
 msgid "Total label"
 msgstr ""
 
@@ -29525,7 +29530,7 @@ msgstr "Seçili toplam öğe: {}"
 msgid "Total {}"
 msgstr "Toplam {}"
 
-#: crates/ui-egui/src/properties.rs:8536
+#: crates/ui-egui/src/properties.rs:8544
 msgid "Totals formatting"
 msgstr ""
 
@@ -29637,7 +29642,7 @@ msgstr "Birden Çok Elemanı Kırp/Uzat: sınır çizgisini, sonra kırpılacak 
 msgid "Trim/Extend Multiple Elements: pick the line to trim or extend to, then each line to change, on the part to keep"
 msgstr "Birden Çok Elemanı Kırp/Uzat: kırpılacak veya uzatılacak çizgiyi, sonra değişecek her çizgiyi, kalacak parçasından seçin"
 
-#: crates/core/src/commands.rs:3910
+#: crates/core/src/commands.rs:3911
 #: crates/ui-egui/src/editor/modify.rs:73
 #: crates/ui-egui/src/editor/modify.rs:105
 #: crates/ui-egui/src/lib.rs:7877
@@ -29654,7 +29659,7 @@ msgstr "Tek Elemanı Kırp/Uzat: sınır çizgisini, sonra kırpılacak veya uza
 msgid "Trim/Extend Single Element: pick the line to trim or extend to, then the line to change, on the part to keep"
 msgstr "Tek Elemanı Kırp/Uzat: kırpılacak veya uzatılacak çizgiyi, sonra değişecek çizgiyi, kalacak parçasından seçin"
 
-#: crates/core/src/commands.rs:3893
+#: crates/core/src/commands.rs:3894
 #: crates/ui-egui/src/editor/document.rs:1126
 #: crates/ui-egui/src/editor/sketch.rs:2169
 #: crates/ui-egui/src/sketch.rs:1555
@@ -29807,11 +29812,10 @@ msgstr "İki ve üç tuşlu kısayollar düz yazılır, Duvar için W sonra A. B
 #: crates/ui-egui/src/framing_ui.rs:496
 #: crates/ui-egui/src/framing_ui.rs:844
 #: crates/ui-egui/src/orbit/fascias.rs:292
-#: crates/ui-egui/src/orbit/gutters.rs:205
 #: crates/ui-egui/src/parameters.rs:59
 #: crates/ui-egui/src/parameters.rs:1767
-#: crates/ui-egui/src/properties.rs:7318
-#: crates/ui-egui/src/properties.rs:9045
+#: crates/ui-egui/src/properties.rs:7326
+#: crates/ui-egui/src/properties.rs:9053
 #: crates/ui-egui/src/site/landscape.rs:573
 #: crates/ui-rune/src/ui/family/dims.rs:348
 #: crates/ui-rune/src/ui/types.rs:28
@@ -29843,7 +29847,7 @@ msgstr "Tip Parametreleri"
 #: crates/ui-egui/src/lib.rs:7760
 #: crates/ui-egui/src/notes.rs:626
 #: crates/ui-egui/src/properties.rs:5661
-#: crates/ui-egui/src/properties.rs:6389
+#: crates/ui-egui/src/properties.rs:6397
 #: crates/ui-egui/src/sectiontypes.rs:192
 #: crates/ui-egui/src/sectiontypes.rs:326
 #: crates/ui-egui/src/spots.rs:132
@@ -30135,7 +30139,7 @@ msgstr "{} Adım Geri Al"
 msgid "Unfold"
 msgstr "Genişlet"
 
-#: crates/core/src/commands.rs:4168
+#: crates/core/src/commands.rs:4169
 #: crates/core/src/shortcuts.rs:113
 #: crates/ui-egui/src/context.rs:120
 #: crates/ui-egui/src/groups.rs:407
@@ -30201,7 +30205,7 @@ msgstr "Birim: {}"
 #: crates/ui-egui/src/project_units.rs:400
 #: crates/ui-egui/src/project_units.rs:403
 #: crates/ui-egui/src/project_units.rs:406
-#: crates/ui-egui/src/properties.rs:7037
+#: crates/ui-egui/src/properties.rs:7045
 #: crates/ui-egui/src/site/toposolid.rs:412
 #: crates/ui-rune/src/ui/settings.rs:93
 msgid "Units"
@@ -30262,7 +30266,7 @@ msgstr "Bilinmeyen değiştirici tuş: \"{}\""
 msgid "Unlimited"
 msgstr "Sınırsız"
 
-#: crates/ui-egui/src/properties.rs:6474
+#: crates/ui-egui/src/properties.rs:6482
 msgid "Unlink"
 msgstr ""
 
@@ -30294,11 +30298,11 @@ msgstr "Kilidi Aç"
 msgid "Unlock alignment"
 msgstr "Hizalama kilidini aç"
 
-#: crates/core/src/commands.rs:23705
+#: crates/core/src/commands.rs:23706
 msgid "Unnamed"
 msgstr "Adsız"
 
-#: crates/core/src/commands.rs:7483
+#: crates/core/src/commands.rs:7484
 msgid "Unpacking the project"
 msgstr "Proje açılıyor"
 
@@ -30422,8 +30426,8 @@ msgstr "Proje Ayarlarını Kullan"
 msgid "Use This Box"
 msgstr "Bu Kutuyu Kullan"
 
-#: crates/ui-egui/src/properties.rs:8775
-#: crates/ui-egui/src/properties.rs:8781
+#: crates/ui-egui/src/properties.rs:8783
+#: crates/ui-egui/src/properties.rs:8789
 msgid "Use all-lines style"
 msgstr ""
 
@@ -30439,25 +30443,25 @@ msgstr "Bu görünümde çizilen detay biçimlerini kullanın; Çizgileri Seç v
 msgid "Use for Type"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7017
-#: crates/ui-egui/src/properties.rs:7022
-#: crates/ui-egui/src/properties.rs:7041
+#: crates/ui-egui/src/properties.rs:7025
+#: crates/ui-egui/src/properties.rs:7030
+#: crates/ui-egui/src/properties.rs:7049
 msgid "Use project settings"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7420
-#: crates/ui-egui/src/properties.rs:7426
-#: crates/ui-egui/src/properties.rs:7594
-#: crates/ui-egui/src/properties.rs:7600
-#: crates/ui-egui/src/properties.rs:7634
-#: crates/ui-egui/src/properties.rs:7640
-#: crates/ui-egui/src/properties.rs:8441
-#: crates/ui-egui/src/properties.rs:8447
+#: crates/ui-egui/src/properties.rs:7428
+#: crates/ui-egui/src/properties.rs:7434
+#: crates/ui-egui/src/properties.rs:7602
+#: crates/ui-egui/src/properties.rs:7608
+#: crates/ui-egui/src/properties.rs:7642
+#: crates/ui-egui/src/properties.rs:7648
+#: crates/ui-egui/src/properties.rs:8449
+#: crates/ui-egui/src/properties.rs:8455
 msgid "Use schedule text type"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:6930
-#: crates/ui-egui/src/properties.rs:6933
+#: crates/ui-egui/src/properties.rs:6938
+#: crates/ui-egui/src/properties.rs:6941
 msgid "Use table lines"
 msgstr ""
 
@@ -30482,7 +30486,7 @@ msgid "Use this to reshape the ground and see how much earth must be moved."
 msgstr ""
 
 #: crates/ui-egui/src/parameters.rs:1873
-#: crates/ui-egui/src/properties.rs:6481
+#: crates/ui-egui/src/properties.rs:6489
 msgid "Use {}"
 msgstr "Kullan: {}"
 
@@ -30541,7 +30545,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/sketch_dims.rs:471
 #: crates/ui-egui/src/editor/types_dialog.rs:271
 #: crates/ui-egui/src/parameters.rs:1665
-#: crates/ui-egui/src/properties.rs:8153
+#: crates/ui-egui/src/properties.rs:8161
 #: crates/ui-egui/src/templates.rs:580
 #: crates/ui-egui/src/typeprops.rs:166
 #: crates/ui-rune/src/family/dialogs/types.rs:256
@@ -30561,8 +30565,8 @@ msgstr "Değerler"
 msgid "Values: {}, schedules: {}, filters: {}, tags: {}, formulas: {}"
 msgstr "Değerler: {}, metraj tabloları: {}, filtreler: {}, etiketler: {}, formüller: {}"
 
-#: crates/ui-egui/src/properties.rs:6154
-#: crates/ui-egui/src/properties.rs:6198
+#: crates/ui-egui/src/properties.rs:6162
+#: crates/ui-egui/src/properties.rs:6206
 msgid "Variable"
 msgstr "Değişken"
 
@@ -30640,12 +30644,12 @@ msgid "Vertical Offset"
 msgstr ""
 
 #: crates/ui-egui/src/orbit/fascias.rs:328
-#: crates/ui-egui/src/orbit/gutters.rs:241
+#: crates/ui-egui/src/orbit/gutters.rs:228
 msgid "Vertical Profile Offset"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7761
-#: crates/ui-egui/src/properties.rs:8408
+#: crates/ui-egui/src/properties.rs:7769
+#: crates/ui-egui/src/properties.rs:8416
 msgid "Vertical alignment"
 msgstr ""
 
@@ -30653,11 +30657,11 @@ msgstr ""
 msgid "Vertical mullions"
 msgstr "Düşey doğramalar"
 
-#: crates/ui-egui/src/properties.rs:7556
+#: crates/ui-egui/src/properties.rs:7564
 msgid "Vertical turns this column's cell text on its side. Use schedule setting follows the Cells orientation in Appearance."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7528
+#: crates/ui-egui/src/properties.rs:7536
 msgid "Vertical turns this column's heading on its side. Use schedule setting follows the Heading orientation in Appearance."
 msgstr ""
 
@@ -30680,7 +30684,7 @@ msgstr "Görünüm"
 msgid "View Depth"
 msgstr "Görünüm Derinliği"
 
-#: crates/core/src/commands.rs:5068
+#: crates/core/src/commands.rs:5069
 msgid "View Filter"
 msgstr "Görünüm Filtresi"
 
@@ -30739,7 +30743,7 @@ msgstr "Görünüm Ölçeği (1 : n)"
 msgid "View Specific Display"
 msgstr "Görünüme Özgü Gösterim"
 
-#: crates/core/src/commands.rs:5081
+#: crates/core/src/commands.rs:5082
 #: crates/ui-egui/src/graphics.rs:808
 #: crates/ui-egui/src/graphics.rs:812
 msgid "View Template"
@@ -30819,7 +30823,7 @@ msgstr "Görünürlük Ayarları"
 msgid "Visibility Settings: the views it is drawn in (Plan/RCP, Front/Back, Left/Right, only when cut) and at which detail levels"
 msgstr "Görünürlük Ayarları: çizildiği görünümler (Plan/TTP, Ön/Arka, Sol/Sağ, yalnızca kesildiğinde) ve hangi detay düzeylerinde"
 
-#: crates/core/src/commands.rs:4877
+#: crates/core/src/commands.rs:4878
 #: crates/core/src/shortcuts.rs:49
 #: crates/core/src/shortcuts.rs:50
 #: crates/ui-egui/src/editor/document.rs:1006
@@ -30857,7 +30861,7 @@ msgstr "Görünürlük/Grafik: gösterilen görünümün her kategoriden çizdi�
 #: crates/ui-egui/src/editor.rs:1518
 #: crates/ui-egui/src/editor.rs:1815
 #: crates/ui-egui/src/properties.rs:671
-#: crates/ui-egui/src/properties.rs:8762
+#: crates/ui-egui/src/properties.rs:8770
 #: crates/ui-rune/src/messages.rs:385
 msgid "Visible"
 msgstr "Görünür"
@@ -31275,7 +31279,7 @@ msgstr "Dalga"
 msgid "Weight"
 msgstr "Ağırlık"
 
-#: crates/ui-egui/src/properties.rs:8805
+#: crates/ui-egui/src/properties.rs:8813
 msgid "Weight (mm)"
 msgstr ""
 
@@ -31291,7 +31295,7 @@ msgstr "Batı"
 msgid "What High Contrast Point Clouds, on the view control bar, draws a view's scans in"
 msgstr "Görünüm kontrol çubuğundaki Yüksek Karşıtlıklı Nokta Bulutları'nın bir görünümün taramalarını çizdiği renk"
 
-#: crates/ui-egui/src/properties.rs:7952
+#: crates/ui-egui/src/properties.rs:7960
 msgid "What a grouped row shows when its cells hold different values. It affects grouped schedules only: when Itemize every instance is on in Sorting/Grouping, every row is one element."
 msgstr ""
 
@@ -31411,7 +31415,7 @@ msgstr "Geriye yalnızca noktalar kalırdı; bunlar boyunca ölçülecek bir yö
 msgid "What's new"
 msgstr "Yenilikler"
 
-#: crates/ui-egui/src/properties.rs:8139
+#: crates/ui-egui/src/properties.rs:8147
 msgid "When"
 msgstr ""
 
@@ -31431,7 +31435,7 @@ msgstr "Yinelenenleri içe aktarırken:"
 msgid "When it moves"
 msgstr "Taşındığında"
 
-#: crates/ui-egui/src/properties.rs:8608
+#: crates/ui-egui/src/properties.rs:8616
 msgid "When on, the totals/middle row uses its own format instead of the cells' format. The row is shown when Calculation is Calculate totals or Calculate middle."
 msgstr ""
 
@@ -31447,7 +31451,7 @@ msgstr ""
 msgid "Where a label is placed"
 msgstr "Bir yazının yerleştirildiği yer"
 
-#: crates/ui-egui/src/properties.rs:6632
+#: crates/ui-egui/src/properties.rs:6640
 msgid "Where a line from the last point touches a circle or an arc"
 msgstr "Son noktadan çıkan bir çizginin bir daireye veya yaya değdiği yer"
 
@@ -31455,7 +31459,7 @@ msgstr "Son noktadan çıkan bir çizginin bir daireye veya yaya değdiği yer"
 msgid "Where a line from the last point touches an arc"
 msgstr "Son noktadan çizilen bir çizginin bir yaya değdiği yer"
 
-#: crates/ui-egui/src/properties.rs:6634
+#: crates/ui-egui/src/properties.rs:6642
 msgid "Where a note, dimension, tag, spot elevation, section or elevation mark, detail group or repeating detail is placed"
 msgstr "Bir notun, ölçünün, etiketin, nokta kotunun, kesit veya görünüş işaretinin, detay grubunun veya tekrarlayan detayın yerleştirildiği yer"
 
@@ -31504,7 +31508,7 @@ msgstr "Bulundukları yerde, kendi katlarında: Aynı Yere Hizalı"
 msgid "Where two symbolic lines cross"
 msgstr "İki simgesel çizginin kesiştiği yer"
 
-#: crates/ui-egui/src/properties.rs:6628
+#: crates/ui-egui/src/properties.rs:6636
 msgid "Where two walls or grids cross"
 msgstr "İki duvarın veya aksın kesiştiği yer"
 
@@ -31748,7 +31752,7 @@ msgstr "Ölçü Yardımcı Çizgisi Uzunluğu"
 msgid "Wood"
 msgstr "Ahşap"
 
-#: crates/ui-egui/src/properties.rs:8558
+#: crates/ui-egui/src/properties.rs:8566
 msgid "Words the first empty cell of the totals row. The row appears because a field's Calculation is set to Calculate totals."
 msgstr ""
 
@@ -31756,7 +31760,7 @@ msgstr ""
 msgid "Work Out"
 msgstr ""
 
-#: crates/core/src/commands.rs:5049
+#: crates/core/src/commands.rs:5050
 #: crates/ui-egui/src/adaptive_editor.rs:594
 #: crates/ui-egui/src/editor/document.rs:3110
 #: crates/ui-egui/src/editor/document.rs:3128
@@ -31843,7 +31847,7 @@ msgstr "Şuraya kaydedilecek: {}."
 msgid "Wrap Width"
 msgstr "Metin Kaydırma Genişliği"
 
-#: crates/ui-egui/src/properties.rs:8520
+#: crates/ui-egui/src/properties.rs:8528
 msgid "Wrap text"
 msgstr ""
 
@@ -32128,7 +32132,7 @@ msgstr "`{}` bir yükseklik değil"
 #: crates/ui-egui/src/properties.rs:4631
 #: crates/ui-egui/src/properties.rs:4765
 #: crates/ui-egui/src/properties.rs:4782
-#: crates/ui-egui/src/properties.rs:6879
+#: crates/ui-egui/src/properties.rs:6887
 #: crates/ui-egui/src/scale.rs:230
 #: crates/ui-egui/src/section_box.rs:101
 #: crates/ui-egui/src/workplane.rs:382
@@ -32157,8 +32161,8 @@ msgstr "`{}` bir parametrenin alabileceği bir ad değil"
 #: crates/ui-egui/src/properties.rs:4748
 #: crates/ui-egui/src/properties.rs:5479
 #: crates/ui-egui/src/properties.rs:5489
-#: crates/ui-egui/src/properties.rs:6882
-#: crates/ui-egui/src/properties.rs:6884
+#: crates/ui-egui/src/properties.rs:6890
+#: crates/ui-egui/src/properties.rs:6892
 #: crates/ui-egui/src/site/landscape.rs:101
 #: crates/ui-rune/src/family/props/num.rs:88
 #: crates/ui-rune/src/props/kind.rs:228
@@ -32224,7 +32228,7 @@ msgid "`{}` is not a spacing"
 msgstr "`{}` bir aralık değil"
 
 #: crates/ui-egui/src/orbit/fascias.rs:359
-#: crates/ui-egui/src/orbit/gutters.rs:272
+#: crates/ui-egui/src/orbit/gutters.rs:259
 msgid "`{}` is not a value here"
 msgstr ""
 
@@ -32480,7 +32484,7 @@ msgstr "konum"
 msgid "bedroom, dormitório"
 msgstr "yatak odası, bedroom"
 
-#: crates/ui-egui/src/properties.rs:6856
+#: crates/ui-egui/src/properties.rs:6864
 msgid "begins with"
 msgstr "ile başlar"
 
@@ -32573,7 +32577,7 @@ msgstr "kolon: {}"
 msgid "connector {}"
 msgstr "bağlayıcı {}"
 
-#: crates/ui-egui/src/properties.rs:6854
+#: crates/ui-egui/src/properties.rs:6862
 msgid "contains"
 msgstr "içerir"
 
@@ -32608,19 +32612,19 @@ msgstr "dağıtım sistemi"
 msgid "distribution systems"
 msgstr "dağıtım sistemleri"
 
-#: crates/ui-egui/src/properties.rs:6857
+#: crates/ui-egui/src/properties.rs:6865
 msgid "does not begin with"
 msgstr "ile başlamaz"
 
-#: crates/ui-egui/src/properties.rs:6855
+#: crates/ui-egui/src/properties.rs:6863
 msgid "does not contain"
 msgstr "içermez"
 
-#: crates/ui-egui/src/properties.rs:6859
+#: crates/ui-egui/src/properties.rs:6867
 msgid "does not end with"
 msgstr "ile bitmez"
 
-#: crates/ui-egui/src/properties.rs:6849
+#: crates/ui-egui/src/properties.rs:6857
 msgid "does not equal"
 msgstr "eşit değil"
 
@@ -32642,11 +32646,11 @@ msgstr "elips"
 msgid "end"
 msgstr "bitiş"
 
-#: crates/ui-egui/src/properties.rs:6858
+#: crates/ui-egui/src/properties.rs:6866
 msgid "ends with"
 msgstr "ile biter"
 
-#: crates/ui-egui/src/properties.rs:6727
+#: crates/ui-egui/src/properties.rs:6735
 msgid "equals"
 msgstr "eşittir"
 
@@ -32713,7 +32717,7 @@ msgstr "elle oluşturulan bir sistemin kesik çizgili dış hattı için"
 msgid "for reference only"
 msgstr "yalnızca bilgi amaçlı"
 
-#: crates/ui-egui/src/properties.rs:8049
+#: crates/ui-egui/src/properties.rs:8057
 msgid "for {}"
 msgstr ""
 
@@ -32754,11 +32758,11 @@ msgstr ""
 msgid "gutter"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:6860
+#: crates/ui-egui/src/properties.rs:6868
 msgid "has a value"
 msgstr "değeri var"
 
-#: crates/ui-egui/src/properties.rs:6861
+#: crates/ui-egui/src/properties.rs:6869
 msgid "has no value"
 msgstr "değeri yok"
 
@@ -32770,19 +32774,19 @@ msgstr "tarihsel"
 msgid "interior"
 msgstr "iç"
 
-#: crates/ui-egui/src/properties.rs:6850
+#: crates/ui-egui/src/properties.rs:6858
 msgid "is greater than"
 msgstr "büyüktür"
 
-#: crates/ui-egui/src/properties.rs:6851
+#: crates/ui-egui/src/properties.rs:6859
 msgid "is greater than or equal to"
 msgstr "büyük veya eşittir"
 
-#: crates/ui-egui/src/properties.rs:6852
+#: crates/ui-egui/src/properties.rs:6860
 msgid "is less than"
 msgstr "küçüktür"
 
-#: crates/ui-egui/src/properties.rs:6853
+#: crates/ui-egui/src/properties.rs:6861
 msgid "is less than or equal to"
 msgstr "küçük veya eşittir"
 
@@ -33512,7 +33516,7 @@ msgstr "{} = {}"
 msgid "{} BCF components could not be located."
 msgstr "{} BCF bileşeninin yeri bulunamadı."
 
-#: crates/ui-egui/src/properties.rs:7104
+#: crates/ui-egui/src/properties.rs:7112
 msgid "{} Schedule"
 msgstr "{} Metraj Tablosu"
 
@@ -34522,7 +34526,7 @@ msgstr "{}: `{}` bir yükseklik değil"
 #: crates/ui-egui/src/properties.rs:2322
 #: crates/ui-egui/src/properties.rs:2612
 #: crates/ui-egui/src/properties.rs:2644
-#: crates/ui-egui/src/properties.rs:6353
+#: crates/ui-egui/src/properties.rs:6361
 #: crates/ui-egui/src/railingtype.rs:876
 #: crates/ui-egui/src/site/contour_display.rs:195
 #: crates/ui-egui/src/site/hardscape.rs:69
@@ -34534,8 +34538,8 @@ msgstr "{}: `{}` bir uzunluk değil"
 #: crates/ui-egui/src/panelsched.rs:178
 #: crates/ui-egui/src/parameters.rs:498
 #: crates/ui-egui/src/properties.rs:5190
-#: crates/ui-egui/src/properties.rs:6356
-#: crates/ui-egui/src/properties.rs:6359
+#: crates/ui-egui/src/properties.rs:6364
+#: crates/ui-egui/src/properties.rs:6367
 #: crates/ui-egui/src/site/landscape.rs:628
 #: crates/ui-egui/src/site/mod.rs:191
 #: crates/ui-egui/src/stairtype.rs:236

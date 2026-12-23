@@ -132,6 +132,19 @@ fn a_click_on_a_gutter_selects_it_with_its_properties_and_delete_takes_it_alone(
     }
     press(&mut h, "Flip About Vertical Axis");
     assert!(the_roof(&h).gutters[0].flip);
+    // Its type is picked from the card every element's is, and with no material the type says whose look it has.
+    let was = the_roof(&h).gutters[0].type_name.clone();
+    press(&mut h, "Type Selector");
+    press(&mut h, "Half Round 5 in");
+    assert_eq!(the_roof(&h).gutters[0].type_name, "Half Round 5 in");
+    h.state_mut().run("gutter_modify", json!({"roof": id, "gutter": 0, "type": was}));
+    h.run();
+    press(&mut h, "Edit Type");
+    let material = |h: &Harness<BimApp>| h.get_by_role_and_label(Role::ComboBox, "Material").value();
+    assert_eq!(material(&h).as_deref(), Some("As its roof"));
+    press(&mut h, "OK");
+    let ty = h.state().session.model.types.gutter[&was].clone();
+    assert!(ty.material.is_empty(), "{ty:?}");
     // Its downspout goes with it, and a note says so.
     h.state_mut().run("downspout", json!({"roof": id, "at": [4000, 0]}));
     assert_eq!(ids(&h, "downspout").len(), 1);
@@ -230,5 +243,16 @@ roof {"boundary": [[-600, -600], [8600, -600], [8600, 6600], [-600, 6600]], "slo
         hover(&mut h, [8640.0, 3000.0, z]);
         let shot = h.render().unwrap();
         let _ = shot.save(std::path::Path::new(&folder).join(format!("gutter-corner-{name}.png")));
+        // One picked: its Properties, and its type's with no material of its own.
+        h.state_mut().set_tool(Tool::Modify);
+        h.state_mut().run("type", json!({"category": "gutter", "name": "Half Round 5 in", "material": ""}));
+        h.state_mut().selection = vec![id];
+        h.state_mut().gutter_sel = Some((id, 0));
+        h.run();
+        let shot = h.render().unwrap();
+        let _ = shot.save(std::path::Path::new(&folder).join(format!("gutter-picked-{name}.png")));
+        press(&mut h, "Edit Type");
+        let shot = h.render().unwrap();
+        let _ = shot.save(std::path::Path::new(&folder).join(format!("gutter-type-{name}.png")));
     }
 }

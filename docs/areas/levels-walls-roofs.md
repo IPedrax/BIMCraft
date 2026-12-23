@@ -287,7 +287,8 @@ at, type?, wall?, back?, level?, offset?, mark?}`. One keeps the place on the ea
 `downspout::shape` works out the rest whenever it is drawn: out of the lowest of the gutter's trough (`gutter::outlet`), down
 clear of the gutter and of the fascia and the roof's edge behind it, back through two 60° elbows (less where it goes back too little for two such bends, `turn`) to 25 mm off the wall's face, down it, and out
 at the foot, whose mouth (`Shape::foot`) is the one point a drain could take on later. The wall is the one standing farthest
-out behind the gutter, so the pipe clears a lower wall that stands proud; with none it runs straight down. How far back from the outlet the pipe runs,
+out behind the gutter, so the pipe clears a lower wall that stands proud; with none it runs straight down. Asked for in a corner's
+overhang, past the wall's end, it is put before the wall's end instead (`onto_wall`), which the lit line shows before the click. How far back from the outlet the pipe runs,
 centre to centre, is `back`: none until it's given, so it follows the wall, and then kept as typed, wall or no wall (a porch's
 column), with a note where it runs into its wall. Properties shows it filled in (Distance Back from Gutter); cleared, it is
 worked out again. After every command

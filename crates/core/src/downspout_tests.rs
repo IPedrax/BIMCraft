@@ -208,6 +208,43 @@ fn a_downspouts_note_is_said_when_it_comes_and_not_after_every_command() {
 }
 
 #[test]
+fn a_downspout_asked_for_in_a_corners_overhang_stands_before_the_walls_end() {
+    // The house's walls end 100 past their lines, at -100 and 8100; the eaves 500 past.
+    for (asked, stands) in [(8450.0, 8061.9), (8101.0 + 1.0, 8061.9), (-480.0, -61.9), (8090.0, 8090.0)] {
+        let (mut s, walls, roof) = house();
+        let r = run(&mut s, "downspout", json!({"roof": roof, "at": [asked, -500]}));
+        assert!((r["at"][0].as_f64().unwrap() - stands).abs() < 1.5, "{asked}: {r}");
+        assert_eq!(r["wall"], json!(walls[0]), "{r}");
+    }
+    let (mut s, _, roof) = house();
+    // Told to have no wall, it is where it was put.
+    let r = run(&mut s, "downspout", json!({"roof": roof, "at": [8450, -500], "wall": null}));
+    assert_eq!(r["at"], json!([8450.0, -500.0]));
+    // Far past the wall's end, as on a porch, too.
+    let porch = id_of(&run(
+        &mut s,
+        "roof",
+        json!({"boundary": [[20000, -500], [28500, -500], [28500, 6500], [20000, 6500]], "slope": 30, "level": "Level 2"}),
+    ));
+    run(&mut s, "gutter", json!({"roof": porch, "type": "Half Round 5 in"}));
+    run(&mut s, "wall", json!({"points": [[24000, 0], [28000, 0]], "height": 3000}));
+    let r = run(&mut s, "downspout", json!({"roof": porch, "at": [22000, -500]}));
+    assert_eq!((&r["at"], &r["wall"]), (&json!([22000.0, -500.0]), &json!(null)), "{r}");
+}
+
+#[test]
+fn a_worked_out_downspout_says_when_its_wall_leaves_it_no_room() {
+    let (mut s, _, roof) = house();
+    let id = id_of(&run(&mut s, "downspout", json!({"roof": roof, "at": [2000, -500]})));
+    assert_eq!(shape(&s, id).note, None);
+    let out = shape(&s, id).centre()[0][1];
+    // A wall whose face is 28 mm behind the outlet's middle: the pipe, 38 mm from its middle to its side, is in it.
+    run(&mut s, "wall", json!({"points": [[0, out + 128.0], [8000, out + 128.0]], "height": 2600}));
+    let id = id_of(&run(&mut s, "downspout", json!({"roof": roof, "at": [5000, -500]})));
+    assert!(shape(&s, id).note.is_some_and(|n| n.contains("into its wall")), "{:?}", shape(&s, id).note);
+}
+
+#[test]
 fn a_downspout_with_no_wall_goes_as_far_back_as_it_is_told() {
     let (mut s, _, roof) = house();
     let r = run(&mut s, "downspout", json!({"roof": roof, "at": [2000, -500], "wall": null}));
@@ -262,8 +299,9 @@ fn a_downspout_follows_its_roof_and_its_wall() {
     let (mut s, _, roof) = house();
     let id = id_of(&run(&mut s, "downspout", json!({"roof": roof, "at": [8080, -500]})));
     assert!(spout(&s, id).wall.is_some());
-    let id = id_of(&run(&mut s, "downspout", json!({"roof": roof, "at": [8300, -500]})));
-    assert_eq!(spout(&s, id).wall, None);
+    // Farther out it would go onto the wall's end, where that one is already.
+    let e = err(&mut s, "downspout", json!({"roof": roof, "at": [8300, -500]}));
+    assert!(e.contains("already there"), "{e}");
     // The house moved, its downspout with it.
     let (mut s, walls, roof) = house();
     let id = id_of(&run(&mut s, "downspout", json!({"roof": roof, "at": [1000, -500]})));
