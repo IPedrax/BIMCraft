@@ -127,7 +127,7 @@ fn aliased(name: String) -> String {
     if name.contains("dubai local tm") {
         extra.push_str(" dltm");
     }
-    name + &extra
+    name + extra.as_str()
 }
 
 /// A projected CRS ready to take many points: its definitions read once, where [`to_wgs84`] and [`from_wgs84`] read them for each.

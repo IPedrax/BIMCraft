@@ -165,7 +165,8 @@ pub struct Mark {
 }
 
 /// What a session makes things in ([`Session::made_in`]): its phase and design option, and the phase they come down in.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct MadeIn {
     pub phase: Option<String>,
     pub option: Option<String>,
@@ -245,6 +246,10 @@ pub struct Session {
     /// Whether a Co-Work guest's command is running ([`crate::cowork::run_for_guest`]): then no command may read or write a file, so a
     /// guest never reaches the host's disk.
     pub(crate) no_files: bool,
+    /// Folder sessions permit only validated, portable reads within this root.
+    pub(crate) central_root: Option<PathBuf>,
+    /// Private, content-addressed imports of this replica, never another writer's staging area.
+    pub(crate) central_staging: Option<PathBuf>,
     /// What Copy to Clipboard or Cut last kept (`clipboard.rs`'s text), which `paste` takes when it isn't given one.
     pub clipboard: Option<Arc<str>>,
     /// How many steps were made, which numbers them.
@@ -460,6 +465,8 @@ impl Session {
             index_dir: None,
             index_built: None,
             no_files: false,
+            central_root: None,
+            central_staging: None,
             clipboard: None,
             steps_made: 0,
             dry_run: false,
@@ -545,6 +552,18 @@ impl Session {
     /// How many undo steps there are.
     pub(crate) fn undo_len(&self) -> usize {
         self.undo.len()
+    }
+
+    /// Forgets the history: the model as the session's commands left it is where the user starts, with nothing to undo and
+    /// nothing unsaved (the desktop's arguments, `--tower` or a file). Checked if those commands checked it, so the first edit
+    /// checks only what it changes.
+    pub fn start_here(&mut self) {
+        let (model, path) = (Arc::clone(&self.model), self.path.clone());
+        let checked = self.verified.as_ref().is_some_and(|v| Arc::ptr_eq(v, &model));
+        self.reset_shared(model, path);
+        if !checked {
+            self.verified = None;
+        }
     }
 
     /// [`Session::reset`] to a model already shared: one read on another session (a window's open on a thread of its own).
@@ -724,18 +743,27 @@ impl Session {
 
     /// [`Session::execute`] of a command in the static list, refused or taken back when the session may only read.
     fn execute_found(&mut self, cmd: &'static Command, params: &Value) -> Result<Value, String> {
-        if let Some(what) = dry_run_refuses(cmd, params).filter(|_| self.dry_run) {
+        // A central dry run can read exactly the same fenced inputs as the real script.
+        // Commands touching the project or history stay forbidden.
+        if self.dry_run
+            && let Some(what) = dry_run_refuses(cmd, params)
+            && !(self.no_files && self.central_root.is_some() && crate::central::folder::files::check(cmd.id, params).is_ok())
+        {
             return Err(format!(
                 "`{}` would {what}, and a dry run touches no file and keeps the history: run the script without `dry_run`",
                 cmd.id
             ));
         }
         if self.no_files && (touches_files(cmd, params).is_some() || file_key(params).is_some()) {
-            return Err(format!(
-                "`{}` would read or write a file on the host's machine, which a Co-Work guest never does: the host opens, imports \
+            if self.central_root.is_some() {
+                crate::central::folder::files::check(cmd.id, params)?;
+            } else {
+                return Err(format!(
+                    "`{}` would read or write a file on the host's machine, which a Co-Work guest never does: the host opens, imports \
                  and saves",
-                cmd.id
-            ));
+                    cmd.id
+                ));
+            }
         }
         let Some(how) = self.read_only else { return self.perform(cmd, params) };
         self.may_read(cmd, params).map_err(|what| format!("`{}` would {what}, {READ_ONLY}: {how}", cmd.id))?;
@@ -766,6 +794,71 @@ impl Session {
         }
     }
 
+    /// Each component's face paint that names a face its family no longer has, or a material the library hasn't, taken off
+    ///: of the components the command changed, or of all that have some where it changed a family. What went.
+    fn drop_dead_face_paint(&mut self, before: &Model) -> Vec<Value> {
+        let painted = |e: &Element| matches!(e, Element::Component(c) if !c.face_paint.is_empty());
+        let ids: Vec<Id> = match (self.model.families.same_allocation(&before.families), self.model.changed_since(before)) {
+            (true, crate::ids::Changed::Ids(ids)) => {
+                ids.into_iter().filter(|id| self.model.elements.get(*id).is_some_and(painted)).collect()
+            }
+            _ => self.model.elements.iter().filter(|(_, e)| painted(e)).map(|(id, _)| *id).collect(),
+        };
+        let dead: Vec<(Id, Vec<usize>)> = ids
+            .into_iter()
+            .filter_map(|id| match self.model.elements.get(id) {
+                Some(Element::Component(c)) => Some((id, self.model.dead_face_paint_since(c, before))).filter(|(_, d)| !d.is_empty()),
+                _ => None,
+            })
+            .collect();
+        let mut out = Vec::new();
+        // A model group type's components too, where a family changed, so its groups stay as their type has them.
+        let typed: Vec<(String, usize, Vec<usize>)> = if self.model.families.same_allocation(&before.families) {
+            Vec::new()
+        } else {
+            self.model
+                .model_groups
+                .iter()
+                .flat_map(|(name, t)| {
+                    t.members.iter().enumerate().filter_map(move |(i, x)| match &x.element {
+                        Element::Component(c) if !c.face_paint.is_empty() => Some((name.clone(), i, c)),
+                        _ => None,
+                    })
+                })
+                .map(|(name, i, c)| (name, i, self.model.dead_face_paint_since(c, before)))
+                .filter(|(_, _, d)| !d.is_empty())
+                .collect()
+        };
+        if dead.is_empty() && typed.is_empty() {
+            return out;
+        }
+        let m = self.model_mut();
+        for (id, gone) in dead {
+            let Some(Element::Component(c)) = m.elements.get_mut(id) else { continue };
+            let mut said = Vec::new();
+            for i in gone.into_iter().rev() {
+                if i < c.face_paint.len() {
+                    said.push(crate::paint::dropped_entry(json!({"id": id}), &c.face_paint.remove(i)));
+                }
+            }
+            out.extend(said.into_iter().rev());
+        }
+        // A type's member, which may stand in no group placed, by its type and the id it has there.
+        for (name, i, gone) in typed {
+            let Some(member) = m.model_groups.get_mut(&name).and_then(|t| t.members.get_mut(i)) else { continue };
+            let whose = json!({"model_group": name, "member": member.id});
+            let Element::Component(c) = &mut member.element else { continue };
+            let mut said = Vec::new();
+            for k in gone.into_iter().rev() {
+                if k < c.face_paint.len() {
+                    said.push(crate::paint::dropped_entry(whose.clone(), &c.face_paint.remove(k)));
+                }
+            }
+            out.extend(said.into_iter().rev());
+        }
+        out
+    }
+
     /// [`Session::execute`] of a command found, as any session runs it.
     fn perform(&mut self, cmd: &'static Command, params: &Value) -> Result<Value, String> {
         // A library entry's GUID, wherever a command takes a name, is that name.
@@ -776,7 +869,7 @@ impl Session {
         let (run, first_new, session) = (cmd.run, self.model.next_id, self.made_in());
         let result = catch_unwind(AssertUnwindSafe(|| run(self, params)))
             .unwrap_or_else(|p| Err(format!("internal error in `{}`: {}", cmd.id, panic_text(p.as_ref()))))
-            .and_then(|v| {
+            .and_then(|mut v| {
                 if Arc::ptr_eq(&before, &self.model) {
                     return Ok(v);
                 }
@@ -832,6 +925,15 @@ impl Session {
                 // A print set deleted leaves the publishing sets it was in.
                 if self.model.publish_sets_dangle() {
                     self.model_mut().prune_publish_sets();
+                }
+                // A symbol-set device's circuit label follows its circuits, whatever changed them (`circuit`, `modify`, `delete`
+                // of a circuit or of the board that takes them): here, after `resolve` gives the circuits' devices as GUIDs, once
+                // for every command, and part of its undo step. Only the circuits the command changed are looked at.
+                if cmd.undoable && !REPLACES.contains(&cmd.id) {
+                    let labels = crate::symbol_set::circuit_labels(&self.model, &before);
+                    if !labels.is_empty() {
+                        crate::symbol_set::write_labels(self.model_mut(), labels);
+                    }
                 }
                 // A library in step needs nothing; after a verified model, what the command changed says whether it is.
                 let in_step = if verified { self.model.library_in_step_since(&before) } else { self.model.library_in_step() };
@@ -902,9 +1004,15 @@ impl Session {
                 }
                 // Locked and equal dimensions moved what they measure to as the command moved it.
                 if cmd.undoable {
+                    // A roof's fascias keep to its eaves where the command changed its footprint: by where they lie where it
+                    // gave the outline again, else travelling with their edges.
+                    let redrawn = cmd.id == "edit_boundary" || (cmd.id == "modify" && params.get("boundary").is_some());
+                    crate::fascia::keep(self, &before, redrawn);
                     crate::constraints::keep(self, &before)?;
                     // A room's own floor and ceiling follow its boundary, on the levels the command changed.
                     crate::rooms::follow(self, &before)?;
+                    // A hardscape on a toposolid lies on it again where the command reshaped the ground.
+                    crate::site::hardscape::follow(self, &before)?;
                     // Tests hold that to what following every level makes.
                     #[cfg(test)]
                     {
@@ -924,6 +1032,50 @@ impl Session {
                         self.model_mut().sync_library();
                     }
                 }
+                // Paint on a face a family's form no longer has (its line or cutter gone) goes with the edit that took the face
+                // away, in its step: a file never holds a key that names nothing. The reply says what went, as it does a
+                // component's (`paint_dropped`: `{family, at}`, `at` the paint's place in the family, as a file names it).
+                let mut family_dropped: Vec<Value> = Vec::new();
+                if cmd.undoable && !self.model.families.same_allocation(&before.families) {
+                    let painted: Vec<String> = self
+                        .model
+                        .families
+                        .iter()
+                        .filter(|(n, f)| f.painted() && before.families.get(*n) != Some(*f))
+                        .map(|(n, _)| n.clone())
+                        .collect();
+                    for name in painted {
+                        let mut f = self.model.families.get(&name).cloned().unwrap_or_default();
+                        let gone = f.drop_paint_since(before.families.get(&name), &|_| true);
+                        if !gone.is_empty() {
+                            if cmd.id == "family"
+                                && v.get("name").and_then(Value::as_str) == Some(name.as_str())
+                                && v.get("family").is_some()
+                            {
+                                v["family"] = json!(f);
+                            }
+                            family_dropped.extend(gone.iter().map(|at| json!({"family": name, "at": at})));
+                            self.model_mut().families.insert(name, f);
+                        }
+                    }
+                }
+                // A component's paint of a face its family no longer has (the form, its line or its cutter gone, or the
+                // component now of another family) goes in the same step, and the reply says so.
+                let mut dropped = family_dropped;
+                if cmd.undoable {
+                    dropped.extend(self.drop_dead_face_paint(&before));
+                }
+                // Each component's shared nested instances as the elements they are now (T6b).
+                if let Some(c) = self.model.nested_changes_since(Some(&*before)) {
+                    self.model_mut().apply_nested(c);
+                }
+                // Tests hold what was worked out again where the command reached to what working out every component makes.
+                #[cfg(test)]
+                assert!(
+                    self.model.nested_changes().is_none(),
+                    "the shared nested elements worked out where `{}` reached aren't as working out every component makes them",
+                    cmd.id
+                );
                 // What was made or changed must be as a sketch of it solves too (an outline that is simple), which a file
                 // from before may break; Insert from File brings in what it finds.
                 // (Before the check, which would name a bow tie of no area by that, not by what to redraw.)
@@ -949,7 +1101,7 @@ impl Session {
                         checked
                     })
                     .and_then(|()| crate::cowork::leased(self, &before))
-                    .map(|()| crate::curtain::warn_of_lost(v, &lost))
+                    .map(|()| crate::paint::say_dropped(crate::curtain::warn_of_lost(v, &lost), dropped))
             });
         match result {
             Err(e) => {
@@ -1008,6 +1160,16 @@ impl Session {
                     self.model_mut().prune_publish_sets();
                 }
                 self.model_mut().sync_library();
+                if let Some(c) = self.model.nested_changes_since(Some(&*before)) {
+                    self.model_mut().apply_nested(c);
+                }
+                // Tests hold what was worked out again where the command reached to what working out every component makes.
+                #[cfg(test)]
+                assert!(
+                    self.model.nested_changes().is_none(),
+                    "the shared nested elements worked out where `{}` reached aren't as working out every component makes them",
+                    name
+                );
                 self.model.check().and_then(|()| crate::cowork::leased(self, &before)).map(|()| v)
             });
         match result {
@@ -1089,7 +1251,7 @@ impl Session {
     /// [`Session::script_atomic`] tried and taken back: what the script would make, change and take away, element by element,
     /// whether it would change anything else (the library, the phases, the settings), and the warnings the model would then
     /// have, with each line's result. The project, its history, the phase and option things are made in and its file are left
-    /// as they were, and the next id with them. A dry run touches no file and keeps the history: a line that would open, write
+    /// as they were, and the next id with them. Except for validated central-folder inputs, a dry run touches no file and keeps the history: a line that would open, write
     /// or name a file (a `path` or `save`), start or replace the project, save, undo or redo is refused as it comes, with the params
     /// it is given (a named line's and a reference's too), before it runs; the lines before it are taken back with the rest.
     /// It only reads the project, so a session that may only read ([`Session::read_only`]) may try a script too.
@@ -1749,42 +1911,51 @@ impl Session {
     /// A name the project no longer has is left out. A copy is made in them whatever it was copied from,
     /// and isn't taken down with its original; anything else holds the phase or the option it was given.
     fn stamp(&mut self, first: Id, copies: bool) {
+        use crate::phasing::{CREATED, DEMOLISHED, OPTION};
+
         if self.phase.is_none() && self.option.is_none() && self.demolish.is_none() || self.model.next_id <= first {
             return;
         }
-        let m = Arc::make_mut(&mut self.model);
-        let phase = self.phase.clone().filter(|p| m.phases.contains(p));
-        let option = self.option.clone().filter(|o| crate::phasing::option_exists(m, o));
-        let is_first = phase.as_ref() == m.phases.first();
-        let phases = m.phases.clone();
-        let demolish = self.demolish.clone().and_then(|d| phases.iter().position(|x| *x == d).map(|at| (d, at)));
-        for (_, e) in m.elements.range_mut(first..) {
+        let phases = &self.model.phases;
+        let phase = self.phase.as_ref().filter(|p| phases.contains(p));
+        let is_first = phase == phases.first();
+        let phase = phase.cloned().map(Value::String);
+        let option = self.option.as_ref().filter(|o| crate::phasing::option_exists(&self.model, o)).cloned().map(Value::String);
+        // Taken down in the session's phase, unless that comes before the phase it was made in.
+        let demolish = self.demolish.as_ref().and_then(|d| phases.iter().position(|x| x == d).map(|at| (Value::String(d.clone()), at)));
+        if phase.is_none() && option.is_none() && demolish.is_none() {
+            return;
+        }
+
+        // Granting mutable access advances an element's revision. Record actual field changes first.
+        let mut updates = Vec::new();
+        for (&id, e) in self.model.elements.range(first..) {
+            let Some(params) = e.params() else { continue };
             let follows = matches!(e, Element::Door(_) | Element::Window(_));
-            let Some(params) = e.params_mut() else { continue };
-            if let Some(p) = &phase
-                && (copies || !params.contains_key(crate::phasing::CREATED))
-            {
-                if is_first && !follows {
-                    params.remove(crate::phasing::CREATED);
+            let stamp_phase = phase.is_some() && (copies || !params.contains_key(CREATED));
+            let stamp_option = option.is_some() && (copies || !params.contains_key(OPTION));
+            let created = if is_first && !follows { None } else { phase.as_ref() };
+            // The phase it was made in, as stamped: what a demolition in the session's phase is checked against.
+            let made = if stamp_phase { created } else { params.get(CREATED) };
+            let made = made.and_then(Value::as_str).and_then(|n| phases.iter().position(|x| x == n));
+            let (stamp_demolish, demolished) = match &demolish {
+                Some((d, at)) if (copies || !params.contains_key(DEMOLISHED)) && made.unwrap_or(0) <= *at => (true, Some(d)),
+                _ => (stamp_phase && copies, None),
+            };
+            let fields =
+                [(CREATED, stamp_phase, created), (DEMOLISHED, stamp_demolish, demolished), (OPTION, stamp_option, option.as_ref())];
+            let changes = fields.map(|(key, applies, value)| (applies && params.get(key) != value).then_some((key, value)));
+            if changes.iter().any(Option::is_some) {
+                updates.push((id, changes));
+            }
+        }
+        for (id, changes) in updates {
+            let Some(params) = self.model_mut().elements.get_mut(id).and_then(Element::params_mut) else { continue };
+            for (key, value) in changes.into_iter().flatten() {
+                if let Some(value) = value {
+                    params.insert(key.into(), value.clone());
                 } else {
-                    params.insert(crate::phasing::CREATED.into(), json!(p));
-                }
-                if copies {
-                    params.remove(crate::phasing::DEMOLISHED);
-                }
-            }
-            if let Some(o) = &option
-                && (copies || !params.contains_key(crate::phasing::OPTION))
-            {
-                params.insert(crate::phasing::OPTION.into(), json!(o));
-            }
-            // Taken down in the session's phase, unless that comes before the phase it was made in.
-            if let Some((d, at)) = &demolish
-                && (copies || !params.contains_key(crate::phasing::DEMOLISHED))
-            {
-                let made = params.get(crate::phasing::CREATED).and_then(Value::as_str).and_then(|n| phases.iter().position(|x| x == n));
-                if made.unwrap_or(0) <= *at {
-                    params.insert(crate::phasing::DEMOLISHED.into(), json!(d));
+                    params.remove(key);
                 }
             }
         }
@@ -2304,6 +2475,68 @@ fn sync_oracle(m: &Model, before: &Model) -> Option<(Model, Model)> {
     let mut whole = m.clone();
     whole.sync_library_with(&mut counter());
     Some((incremental, whole))
+}
+
+#[cfg(test)]
+mod stamp_tests {
+    use super::Session;
+    use crate::{derived::Lookup, graphics::testing::run, phasing};
+    use serde_json::json;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn phased_walls_keep_the_inserted_ids_and_serialized_undo_history() {
+        let mut s = Session::new();
+        run(&mut s, "phase", json!({"now": "New Construction"}));
+        run(&mut s, "option", json!({"set": "Facade", "options": ["Brick", "Glass"]}));
+        run(&mut s, "option", json!({"now": "Facade: Glass"}));
+        let before = s.model.to_json().unwrap();
+        let _ = s.model.lookup();
+        let reply = run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0], [4000, 3000]]}));
+        let ids: BTreeSet<_> = reply["ids"].as_array().unwrap().iter().map(|id| id.as_u64().unwrap()).collect();
+        assert_eq!(ids.len(), 2);
+        for id in &ids {
+            let params = s.model.elements.get(*id).unwrap().params().unwrap();
+            assert_eq!(params[phasing::CREATED], "New Construction");
+            assert_eq!(params[phasing::OPTION], "Facade: Glass");
+        }
+        let journal = s.model.elements.touched();
+        assert_eq!(*s.model.lookup(), Lookup::of(&s.model.elements));
+        let after = s.model.to_json().unwrap();
+        run(&mut s, "undo", json!({}));
+        assert_eq!(s.model.to_json().unwrap(), before);
+        run(&mut s, "redo", json!({}));
+        assert_eq!(s.model.to_json().unwrap(), after);
+        assert_eq!(journal, Some(ids), "the next lookup needs the two new wall ids");
+    }
+
+    #[test]
+    fn a_stamped_opening_keeps_its_host_reference_in_the_incremental_lookup() {
+        let mut s = Session::new();
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0]]}))["ids"][0].as_u64().unwrap();
+        run(&mut s, "phase", json!({"now": "Existing"}));
+        let guid = s.model.guid(wall);
+        assert_eq!(s.model.lookup().referrers(&guid).count(), 0);
+        let door = run(&mut s, "door", json!({"wall": wall, "offset": 2000}))["id"].as_u64().unwrap();
+        let params = s.model.elements.get(door).unwrap().params().unwrap();
+        assert_eq!(params[phasing::CREATED], "Existing");
+        let lookup = s.model.lookup();
+        assert!(lookup.referrers(&guid).any(|id| id == door));
+        assert_eq!(*lookup, Lookup::of(&s.model.elements));
+        assert!(s.model.elements.touched().is_some_and(|ids| ids.contains(&door)), "the journal must name the opening");
+    }
+
+    #[test]
+    fn stamping_an_already_matching_wall_keeps_its_revision() {
+        let mut s = Session::new();
+        run(&mut s, "phase", json!({"now": "New Construction"}));
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]]}))["ids"][0].as_u64().unwrap();
+        let revision = s.model.elements.revision(wall).unwrap();
+        for copies in [false, true] {
+            s.stamp(wall, copies);
+            assert_eq!(s.model.elements.revision(wall), Some(revision), "unchanged stamp, copies={copies}");
+        }
+    }
 }
 
 #[cfg(test)]

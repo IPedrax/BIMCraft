@@ -6,11 +6,11 @@
 //! each pixel to the box, so moving a face builds nothing. Surfaces seen through come after the opaque ones (from [`Mesh::clear_from`]), as the
 //! processor draws them in a pass of their own.
 
-use std::collections::BTreeMap;
-use std::sync::OnceLock;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, OnceLock};
 
 use super::{
-    BoxStyle, Boxed, Camera, DATUM, EDGE, LevelMarks, NEAR, P3, Scene, Surface, add, box_marks, box_style, cross, dot, level_marks,
+    BoxStyle, Boxed, Camera, Caps, DATUM, EDGE, LevelMarks, NEAR, P3, Scene, Surface, add, box_marks, box_style, cross, dot, level_marks,
     levels_in, mul, on_level, sub, surface_of, unit, weighed,
 };
 use crate::component_geometry::ComponentInstance;
@@ -18,6 +18,11 @@ use crate::geom::{self, P2};
 use crate::graphics::{Look, VisualStyle};
 use crate::model::Id;
 use crate::render::Rgb;
+
+mod patch;
+#[cfg(test)]
+mod patch_tests;
+pub use patch::Patched;
 
 /// One vertex: 52 bytes of 32-bit words here, 44 on the card, which takes the normals as 16-bit fractions.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -335,6 +340,46 @@ pub(super) struct Bvh {
     order: Vec<usize>,
 }
 
+/// The cap triangles the card draws, indexed on the cap worker for picking.
+pub struct CapPicker {
+    caps: Arc<Caps>,
+    bvh: Bvh,
+}
+
+impl CapPicker {
+    /// Index `caps` for ray queries, unless their worker was superseded.
+    pub fn new(caps: Arc<Caps>, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Self> {
+        let boxes: Vec<_> = caps.tris.iter().map(|t| super::bounds(t.p.into_iter()).map(|[lo, hi]| (lo, hi)).unwrap_or_default()).collect();
+        Some(Self { caps, bvh: Bvh::over(&boxes, cancelled)? })
+    }
+
+    /// The same triangles and patterns used by the renderer.
+    pub fn caps(&self) -> &Arc<Caps> {
+        &self.caps
+    }
+
+    fn nearest(&self, cam: &Camera, at: (f64, f64)) -> Found {
+        let project = cam.projector();
+        let misses = |b| outside(&project, b, at, 1e-6);
+        let mut best: Option<(f32, usize)> = None;
+        self.bvh.walk(&|n| (n.lo, n.hi), &misses, &mut |i| {
+            let Some(t) = self.caps.tris.get(i) else { return };
+            let (parts, count) = project.in_front(&t.p);
+            for part in &parts[..count] {
+                if let Some(z) = geom::depth_at(weighed(&t.p, part).map(|p| project.at(p)), at) {
+                    let z = z as f32;
+                    if best.is_none_or(|(d, j)| z > d || z == d && i < j) {
+                        best = Some((z, i));
+                    }
+                }
+            }
+        });
+        let (z, i) = best?;
+        let t = self.caps.tris.get(i)?;
+        Some((z, Hit { id: t.owner, face: "" }, Some(t.p)))
+    }
+}
+
 /// A view's shaded surfaces as a card draws them, with the elements' edge colours, the levels it marks and what picks.
 pub struct Mesh {
     /// The middle of what is drawn, in the model, mm.
@@ -356,6 +401,9 @@ pub struct Mesh {
     locals: Vec<Local>,
     /// Each element a vertex belongs to.
     pub owners: Vec<Owner>,
+    /// What the owners' numbers of its vertices start past: 0, but for a patch's mesh ([`Mesh::patch`]), whose owners are
+    /// numbered on from those of the mesh it is drawn over, so the card draws both with one list of owners.
+    pub owners_from: u32,
     /// The textures, by the number a vertex holds (the first, 0, is none), and their pixels: each a word of red, green and blue.
     pub skins: Vec<Skin>,
     pub texels: Vec<u32>,
@@ -391,6 +439,9 @@ pub struct Mesh {
     pub wires: Vec<Wire>,
     levels: Vec<(Id, String, [P3; 4])>,
     level_colors: BTreeMap<Id, Rgb>,
+    /// The components' model lines (FE-15) the view shows, each with its component and its colour: drawn over the surfaces as
+    /// the marks' lines are.
+    strokes: Vec<(Id, [P3; 2], Rgb)>,
     /// The scope boxes the view shows, and how it draws each's edges.
     boxes: Vec<(Id, Vec<[P3; 2]>)>,
     box_styles: BTreeMap<Id, BoxStyle>,
@@ -655,12 +706,20 @@ impl Mesh {
         let clear_from = shown.iter().filter(|&&i| !clear(i as usize) && !is_taken(i as usize)).count() * 3;
         let drawn = shown.iter().filter(|&&i| !is_taken(i as usize)).count();
         let levels: Vec<_> = scene.levels.iter().filter(|(id, ..)| !wireframe && (plain || look.shows(*id))).cloned().collect();
+        // The model lines those Visibility Settings show in a 3D view, in their colours.
+        let strokes: Vec<(Id, [P3; 2], Rgb)> = scene
+            .strokes
+            .iter()
+            .filter(|st| (plain || look.shows(st.owner)) && look.forms_show(st.vis, false))
+            .filter_map(|st| Some((st.owner, st.ends, look.line_edge(st.owner, st.sub, EDGE)?)))
+            .collect();
         let boxes: Vec<_> = scene.boxes.iter().filter(|(id, _)| !wireframe && (plain || look.shows(*id))).cloned().collect();
-        // The box round what is shown (the box round its elements' boxes) and the levels.
+        // The box round what is shown (the box round its elements' boxes), the levels and the model lines.
         let corners = levels.iter().flat_map(|(.., c)| c.iter());
         let reached = reach.iter().flat_map(|(lo, hi)| [lo, hi]);
         let scanned = scans.iter().flat_map(|s| s.corners.iter());
-        let (lo, hi) = bounds(reached.chain(corners).chain(scanned)).unwrap_or(([0.0; 3], [0.0; 3]));
+        let stroked = strokes.iter().flat_map(|(_, e, _)| e.iter());
+        let (lo, hi) = bounds(reached.chain(corners).chain(scanned).chain(stroked)).unwrap_or(([0.0; 3], [0.0; 3]));
         let origin = mul(add(lo, hi), 0.5);
         let radius = dot(sub(hi, lo), sub(hi, lo)).sqrt() * 0.5;
         let mut mesh = Mesh {
@@ -675,6 +734,7 @@ impl Mesh {
             copies: Vec::new(),
             locals: Vec::new(),
             owners: Vec::new(),
+            owners_from: 0,
             skins: vec![Skin::default(); scene.skins.len()],
             texels: Vec::new(),
             display: look.display(),
@@ -695,6 +755,7 @@ impl Mesh {
             dot_bvh: OnceLock::new(),
             level_colors: levels.iter().map(|(id, ..)| (*id, look.edge(*id, DATUM))).collect(),
             levels,
+            strokes,
             box_styles: boxes.iter().map(|(id, _)| (*id, box_style(look, *id))).collect(),
             boxes,
             tris: Vec::new(),
@@ -1051,6 +1112,14 @@ impl Mesh {
     /// [`visible`](Self::visible), cut to section box `cut` (a box being dragged, or the mesh's own): what lies wholly past one
     /// of its sides leaves no pixel either.
     pub fn visible_cut(&self, cam: &Camera, cut: Option<(P3, P3)>) -> Visible {
+        // Oblique axes are not orthonormal, so the screen-side half-spaces below don't hold; draw all groups and let the
+        // shader project and cut them as the processor does.
+        if cam.lens.is_none() && cam.oblique.is_some() {
+            return Visible {
+                vertices: (!self.vertices.is_empty()).then_some(0..self.vertices.len()).into_iter().collect(),
+                instances: (!self.instances.is_empty()).then_some(0..self.instances.len()).into_iter().collect(),
+            };
+        }
         let view = self.view(cam);
         let f = |v: [f32; 3]| v.map(f64::from);
         let (right, up, back, target) = (f(view.right), f(view.up), f(view.back), f(view.target));
@@ -1284,6 +1353,33 @@ impl Mesh {
         self.marks_cut(cam, tints, self.section_box)
     }
 
+    /// The components' model lines (FE-15) the view shows, cut to section box `cut` as the processor's picture cuts them: each
+    /// line's ends and colour, `tints`' for those selected.
+    pub fn strokes_cut(&self, tints: &[(Id, Rgb)], cut: Option<(P3, P3)>) -> Vec<([P3; 2], Rgb)> {
+        self.strokes_of(&self.strokes, tints, cut)
+    }
+
+    /// [`strokes_cut`](Self::strokes_cut) of model lines `strokes`, this mesh's or a patch's over it.
+    fn strokes_of<'s>(
+        &self,
+        strokes: impl IntoIterator<Item = &'s (Id, [P3; 2], Rgb)>,
+        tints: &[(Id, Rgb)],
+        cut: Option<(P3, P3)>,
+    ) -> Vec<([P3; 2], Rgb)> {
+        let mut strokes: Vec<_> = strokes
+            .into_iter()
+            .filter_map(|(id, [a, b], c)| {
+                let ends = cut.map_or(Some([*a, *b]), |bx| super::within(*a, *b, bx))?;
+                let tint = tints.iter().find(|(t, _)| t == id);
+                Some((tint.is_some(), (ends, tint.map_or(*c, |(_, t)| *t))))
+            })
+            .collect();
+        if self.wireframe && !tints.is_empty() {
+            strokes.sort_by_key(|(selected, _)| *selected);
+        }
+        strokes.into_iter().map(|(_, line)| line).collect()
+    }
+
     /// [`marks`](Self::marks), cut to section box `cut`, as the processor's picture cuts them.
     pub fn marks_cut(&self, cam: &Camera, tints: &[(Id, Rgb)], cut: Option<(P3, P3)>) -> Vec<LevelMarks> {
         let color = |id: Id| {
@@ -1386,7 +1482,19 @@ impl Mesh {
 
     /// [`pick`](Self::pick) through section box `cut`, whichever box the mesh was made under.
     pub fn pick_cut(&self, cam: &Camera, tints: &[(Id, Rgb)], cut: Option<(P3, P3)>, x: f64, y: f64) -> Option<Hit> {
-        self.seen(cam, tints, cut, x, y).map(|(hit, _)| hit).filter(|h| !crate::link::is_linked(h.id))
+        self.pick_capped(cam, tints, cut, None, (x, y))
+    }
+
+    /// What the picture shows through `cut`, including the caps actually drawn with it.
+    pub fn pick_capped(
+        &self,
+        cam: &Camera,
+        tints: &[(Id, Rgb)],
+        cut: Option<(P3, P3)>,
+        caps: Option<&CapPicker>,
+        at: (f64, f64),
+    ) -> Option<Hit> {
+        self.seen(cam, tints, cut, caps, at).map(|(hit, _)| hit).filter(|h| !crate::link::is_linked(h.id))
     }
 
     /// The surface the line of sight through pixel `(x, y)` meets where the picture shows it, as
@@ -1398,15 +1506,34 @@ impl Mesh {
 
     /// [`surface`](Self::surface) through section box `cut`, whichever box the mesh was made under.
     pub fn surface_cut(&self, cam: &Camera, tints: &[(Id, Rgb)], cut: Option<(P3, P3)>, x: f64, y: f64) -> Option<Surface> {
-        match self.seen(cam, tints, cut, x, y)? {
-            (hit, Some(p)) => surface_of(cam, (x, y), hit.id, &p),
-            (hit, None) => on_level(&self.levels, cam, (x, y), hit.id),
+        self.surface_capped(cam, tints, cut, None, (x, y))
+    }
+
+    /// The picked surface of the picture, including its displayed caps.
+    pub fn surface_capped(
+        &self,
+        cam: &Camera,
+        tints: &[(Id, Rgb)],
+        cut: Option<(P3, P3)>,
+        caps: Option<&CapPicker>,
+        at: (f64, f64),
+    ) -> Option<Surface> {
+        match self.seen(cam, tints, cut, caps, at)? {
+            (hit, Some(p)) => surface_of(cam, at, hit.id, &p),
+            (hit, None) => on_level(&self.levels, cam, at, hit.id),
         }
     }
 
     /// What the picture through section box `cut` shows at pixel `(x, y)`, linked or not, and the triangle it is as the picture
     /// places it (none for a level's mark, a scan's point or a wireframe's line).
-    fn seen(&self, cam: &Camera, tints: &[(Id, Rgb)], cut: Option<(P3, P3)>, x: f64, y: f64) -> Option<(Hit, Option<[P3; 3]>)> {
+    fn seen(
+        &self,
+        cam: &Camera,
+        tints: &[(Id, Rgb)],
+        cut: Option<(P3, P3)>,
+        caps: Option<&CapPicker>,
+        (x, y): (f64, f64),
+    ) -> Option<(Hit, Option<[P3; 3]>)> {
         let (w, h) = (f64::from(cam.width), f64::from(cam.height));
         if !(x >= 0.0 && y >= 0.0 && x < w && y < h) {
             return None;
@@ -1415,12 +1542,42 @@ impl Mesh {
             return self.pick_wire(cam, tints, cut, (x.floor() as i64, y.floor() as i64)).map(|hit| (hit, None));
         }
         let centre = (x.floor() + 0.5, y.floor() + 0.5);
-        let (opaque, clear) = self.nearest(cam, cut, centre);
+        let found = self.nearest(cam, cut, centre);
+        self.seen_found(cam, tints, cut, caps, centre, found, &self.strokes)
+    }
+
+    /// What the picture shows at the centre of a pixel from the opaque and see-through candidates found for it, adding the
+    /// caps drawn there, model lines `strokes` (this mesh's, or a patch's over it) and the levels' marks over them.
+    #[allow(clippy::too_many_arguments)]
+    fn seen_found<'s>(
+        &self,
+        cam: &Camera,
+        tints: &[(Id, Rgb)],
+        cut: Option<(P3, P3)>,
+        caps: Option<&CapPicker>,
+        centre: (f64, f64),
+        (mut opaque, clear): (Found, Found),
+        strokes: impl IntoIterator<Item = &'s (Id, [P3; 2], Rgb)>,
+    ) -> Option<(Hit, Option<[P3; 3]>)> {
+        // The card draws caps after its opaque surfaces against the same depth buffer.
+        if let Some(cap) = caps.filter(|_| cut.is_some()).and_then(|caps| caps.nearest(cam, centre))
+            && opaque.is_none_or(|(depth, ..)| cap.0 > depth)
+        {
+            opaque = Some(cap);
+        }
         // A level's mark is hidden by what is opaque only, as the processor's are.
         let behind = opaque.map_or(f64::NEG_INFINITY, |(z, ..)| f64::from(z));
         // A surface seen through shows where it is nearer than anything opaque.
         let seen = clear.filter(|(z, ..)| opaque.is_none_or(|(d, ..)| *z > d)).or(opaque);
         let mut hit = seen.map(|(_, hit, tri)| (hit, tri));
+        // A model line (FE-15) is hidden by what is opaque only, and drawn before the marks, as the processor's are.
+        for (id, ends, _) in strokes {
+            let Some(line) = super::projected_stroke(cam, cut, None, *ends) else { continue };
+            let on_line = covers(line, 1, centre);
+            if on_line.is_some_and(|z| behind <= z + cam.slack(1.5, z)) {
+                hit = Some((Hit { id: *id, face: "" }, None));
+            }
+        }
         for marks in self.marks_cut(cam, tints, cut) {
             let at = P2(centre.0, centre.1);
             let on_line = marks.lines.iter().find_map(|([a, b], wide)| covers((cam.project(*a), cam.project(*b)), *wide, centre));
@@ -1445,6 +1602,17 @@ impl Mesh {
         let misses = |b: (P3, P3)| outside(&project, b, centre, 3.0);
         let owner = |w: &Wire| self.owners.get(w.owner.checked_sub(1)? as usize);
         let tinted = |id: Id| tints.iter().any(|(t, _)| *t == id);
+        // A model line (FE-15) is drawn after every edge, the selected last, and picks within two pixels as an edge does: the
+        // last drawn of those that reach the pixel is what it picks.
+        let reaches = |ends: [P3; 2]| {
+            super::wire_line(cam, cut, ends, size)
+                .is_some_and(|(p, q)| super::wire_pixels(p, q).any(|(px, py)| (px - at.0).abs() <= 2 && (py - at.1).abs() <= 2))
+        };
+        for selected in [true, false] {
+            if let Some((id, ..)) = self.strokes.iter().rev().filter(|(id, ..)| tinted(*id) == selected).find(|(_, e, _)| reaches(*e)) {
+                return Some(Hit { id: *id, face: "" });
+            }
+        }
         let mut best: Option<(bool, usize)> = None;
         self.bvh().walk(&|n| (n.lo, n.hi), &misses, &mut |i| {
             let Some(wire) = self.wires.get(i) else { return };
@@ -1477,7 +1645,12 @@ impl Mesh {
     /// The nearest opaque triangle covering the centre of a pixel, and the nearest seen through, as the CPU's rasterizer finds
     /// them: how near, as an f32 as it keeps it, what it is and its triangle as placed (none for a scan's point). The first of
     /// triangles as near, in the scene, wins.
-    fn nearest(&self, cam: &Camera, cut: Option<(P3, P3)>, (x, y): (f64, f64)) -> (Found, Found) {
+    fn nearest(&self, cam: &Camera, cut: Option<(P3, P3)>, at: (f64, f64)) -> (Found, Found) {
+        self.nearest_except(cam, cut, at, &BTreeSet::new())
+    }
+
+    /// [`nearest`](Self::nearest), skipping the triangles, copies and dots of the elements in `except`.
+    fn nearest_except(&self, cam: &Camera, cut: Option<(P3, P3)>, (x, y): (f64, f64), except: &BTreeSet<Id>) -> (Found, Found) {
         let bvh = self.bvh();
         // Opaque, then seen through.
         let mut found: [Candidate; 2] = [None, None];
@@ -1492,18 +1665,7 @@ impl Mesh {
             // In front of the eye, as the processor cuts it.
             let (parts, count) = project.in_front(p);
             for part in parts.iter().take(count) {
-                let [a, b, c] = weighed(p, part).map(|q| project.at(q));
-                let area = (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0);
-                if area.is_nan() || area.abs() <= 1e-12 {
-                    continue;
-                }
-                let wa = ((b.0 - x) * (c.1 - y) - (b.1 - y) * (c.0 - x)) / area;
-                let wb = ((c.0 - x) * (a.1 - y) - (c.1 - y) * (a.0 - x)) / area;
-                let wc = 1.0 - wa - wb;
-                if wa < -1e-9 || wb < -1e-9 || wc < -1e-9 {
-                    continue;
-                }
-                let z = wa * a.2 + wb * b.2 + wc * c.2;
+                let Some(z) = geom::depth_at(weighed(p, part).map(|q| project.at(q)), (x, y)) else { continue };
                 if cut.as_ref().is_some_and(|k| !k.keeps(x, y, z)) {
                     continue;
                 }
@@ -1517,8 +1679,11 @@ impl Mesh {
         let own = self.tris.len();
         bvh.walk(&|n| (n.lo, n.hi), &misses, &mut |i| {
             if let Some(t) = self.tris.get(i) {
-                test(&t.p, t.clear, t.key as usize, t.hit());
+                if !except.contains(&t.id) {
+                    test(&t.p, t.clear, t.key as usize, t.hit());
+                }
             } else if let Some(copy) = i.checked_sub(own).and_then(|k| self.copies.get(k))
+                && !except.contains(&copy.place.owner)
                 && let Some(local) = self.locals.get(copy.shape)
             {
                 // Its shape's hierarchy, each box placed as the copy is.
@@ -1544,6 +1709,11 @@ impl Mesh {
         let near_dot = |b: (P3, P3)| outside(&project, b, (x, y), 2.0);
         self.dot_bvh().walk(&|n| (n.lo, n.hi), &near_dot, &mut |i| {
             let Some(dot) = self.dots.get(i).filter(|d| cut.as_ref().is_none_or(|k| k.holds(d.at))) else { return };
+            if let Some(owner) = dot.owner.checked_sub(1).and_then(|k| self.owners.get(k as usize))
+                && except.contains(&owner.id)
+            {
+                return;
+            }
             let seen = project.at(dot.at);
             let Some((x0, y0)) = super::dot_at(seen, size) else { return };
             let wide = super::DOT as i64;
@@ -1859,6 +2029,46 @@ mod tests {
         let many = Bvh::over(&boxes, &|| false).unwrap();
         assert!(one.nodes == many.nodes && one.order == many.order, "the same hierarchy");
         assert!(Bvh::over(&boxes, &|| true).is_none(), "abandoned");
+    }
+
+    #[test]
+    fn mesh_picking_uses_the_caps_in_the_drawn_snapshot_at_their_depth() {
+        let mut s = Session::new();
+        for (name, profile, cut) in [
+            ("Enclosing prism", json!([[-500, -500], [500, -500], [500, 500], [-500, 500]]), true),
+            ("Inner prism", json!([[150, 0], [350, 0], [350, 50], [150, 50]]), false),
+        ] {
+            s.execute(
+                "family",
+                &json!({"name":name,"types":{"A":{}},"options":{"cut_in_views":cut},"forms":[{"profile":profile,"to":1000}]}),
+            )
+            .unwrap();
+        }
+        let mut place = |family| s.execute("component", &json!({"family":family,"type":"A","at":[0,0]})).unwrap()["id"].as_u64().unwrap();
+        let enclosing = place("Enclosing prism");
+        let inner = place("Inner prism");
+        let cut = Some(([-400., -300., 100.], [400., 300., 900.]));
+        let look = Look::of_3d(&s.model).with_section_box(cut);
+        let mesh = Mesh::new(&Scene::new(&s.model), &look).unwrap();
+        let mut cam = Camera::at([0., -3000., 500.], [0., 0., 500.], 50., 400, 300);
+        cam.lens = None;
+        cam.scale = 0.3;
+        let owner = |x: f64, caps: Option<&CapPicker>| {
+            let (u, v, _) = cam.project([x, 0., 500.]);
+            mesh.pick_capped(&cam, &[], cut, caps, (u, v)).map(|hit| hit.id)
+        };
+        assert_eq!(owner(0., None), None, "the uncapped mesh has no retained surface there");
+        let caps = crate::view3d::CapSource::new(&s.model).caps_in(&s.model, None, &look);
+        for (cap_y, covering) in [(300., inner), (-300., enclosing)] {
+            let mut face = caps.clone();
+            face.tris.retain(|t| t.p.iter().all(|p| (p[1] - cap_y).abs() < 1e-6));
+            let pick = CapPicker::new(Arc::new(face), &|| false).unwrap();
+            assert_eq!(owner(0., Some(&pick)), Some(enclosing));
+            assert_eq!(owner(250., Some(&pick)), Some(covering), "the nearer of the cap and mesh is picked");
+            let (u, v, _) = cam.project([0., 0., 500.]);
+            let surface = mesh.surface_capped(&cam, &[], cut, Some(&pick), (u, v)).unwrap();
+            assert!((surface.at[1] - cap_y).abs() < 1e-6, "the cap lies on the drawn box face");
+        }
     }
 
     #[test]

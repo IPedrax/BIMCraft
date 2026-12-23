@@ -936,7 +936,7 @@ mod tests {
         let r = run(&mut s, "template", json!({"name": "Survey", "from": 100000}));
         assert_eq!(
             r["controls"],
-            json!(["categories", "filters", "range", "phase", "options", "scale", "detail", "style", "background_grid"])
+            json!(["categories", "filters", "range", "phase", "options", "scale", "detail", "style", "background_grid", "stairs"])
         );
         assert_eq!(
             (r["phase"].clone(), r["phase_filter"].clone(), r["options"].clone()),
@@ -974,13 +974,33 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let in_the_first = shown(&pm);
         assert!(in_the_first > 100, "the walls made in the first phase stand in it, new there");
-        // In the last phase only the second wall is new: less is drawn.
+        // The scene's geometry is the view's own phase: the walls made later aren't in it at all, so they
+        // neither join nor cut the walls that stand there.
+        let owners = |s: &Session| {
+            crate::view3d::solids_cancellable_for_view(&s.model, s.model.default_3d(), &|| false)
+                .unwrap()
+                .iter()
+                .map(|solid| solid.owner())
+                .collect::<std::collections::BTreeSet<_>>()
+        };
+        let standing = owners(&s);
+        assert!(
+            standing.contains(&walls[0]) && standing.contains(&walls[2]) && !standing.contains(&walls[1]) && !standing.contains(&walls[3]),
+            "in the first phase the first and third walls stand, and the later ones aren't built"
+        );
+        // In the last phase only the second wall is new. Its drawn area isn't compared with the first phase's:
+        // built without the walls it joins, it stands whole, and can cover as much of the picture as two walls did.
         run(&mut s, "graphics", json!({"view": "{3D}", "phase": "New Construction"}));
         run(&mut s, "render", json!({"view": "{3D}", "width": 200, "height": 150, "path": path.to_str().unwrap()}));
         let pm = tiny_skia::Pixmap::load_png(&path).unwrap();
         let _ = std::fs::remove_file(&path);
         let in_the_last = shown(&pm);
-        assert!(in_the_last > 0 && in_the_last < in_the_first, "{in_the_last} of the second wall, {in_the_first} of two");
+        assert!(in_the_last > 100, "the second wall stands in the last phase, new there");
+        let standing = owners(&s);
+        assert!(
+            standing.contains(&walls[1]) && !standing.contains(&walls[0]) && !standing.contains(&walls[2]) && !standing.contains(&walls[3]),
+            "in the last phase only the second wall is new, and the others aren't built"
+        );
         // Named in a view, a phase, a filter, a set and its option must be the project's.
         let mut bad = |p: Value, says: &str| {
             let e = s.execute("graphics", &p).unwrap_err();
@@ -1015,7 +1035,8 @@ mod tests {
         let walls = phased_house(&mut s);
         run(&mut s, "sheet", json!({"name": "Plans"}));
         run(&mut s, "place", json!({"sheet": "A101", "view": "Level 1"}));
-        let (sheet, vp) = (100006, 100007);
+        // The sheet, its title block and the viewport.
+        let (sheet, vp) = (100006, 100008);
         let colour = |s: &Session| {
             let d = crate::sheet::draw(&s.model, sheet).unwrap();
             let pm = tiny_skia::Pixmap::decode_png(&crate::render::png(&d).unwrap()).unwrap();

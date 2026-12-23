@@ -20,6 +20,7 @@ files! {
     "architectural/jis.json",
     "architectural/it-dm-1975.json",
     "architectural/it-fvg.json",
+    "architectural/ua-dbn.json",
     "structural/generic.json",
     "structural/nbr-6118.json",
     "structural/eurocode.json",
@@ -43,6 +44,7 @@ files! {
     "plumbing/generic.json",
     "plumbing/nbr.json",
     "plumbing/cbpmesp-it22.json",
+    "plumbing/hec-22.json",
 }
 
 /// Every code the files hold. One that doesn't read is left out, which a test keeps from happening.

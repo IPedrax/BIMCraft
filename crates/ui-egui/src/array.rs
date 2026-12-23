@@ -262,12 +262,12 @@ pub(crate) fn form(ui: &mut Ui, o: &mut Options, modes: &[Mode]) {
     egui::Grid::new("array-fields").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
         if !spread {
             let l = ui.label(t(msg!("Number:")));
-            ui.add_sized(vec2(90.0, 20.0), TextEdit::singleline(&mut o.count).id(egui::Id::new("array-count"))).labelled_by(l.id);
+            ui.add_sized(vec2(90.0, 20.0), TextEdit::singleline(&mut o.count).id(egui::Id::unique("array-count"))).labelled_by(l.id);
             ui.end_row();
         }
         if o.mode == Mode::Matrix && !spread {
             let l = ui.label(t(msg!("Rows:")));
-            ui.add_sized(vec2(90.0, 20.0), TextEdit::singleline(&mut o.rows).id(egui::Id::new("array-rows"))).labelled_by(l.id);
+            ui.add_sized(vec2(90.0, 20.0), TextEdit::singleline(&mut o.rows).id(egui::Id::unique("array-rows"))).labelled_by(l.id);
             ui.end_row();
         }
         let spacing = match (o.mode, spread) {
@@ -278,7 +278,7 @@ pub(crate) fn form(ui: &mut Ui, o: &mut Options, modes: &[Mode]) {
         };
         if let Some(label) = spacing {
             let l = ui.label(t(label));
-            ui.add_sized(vec2(90.0, 20.0), TextEdit::singleline(&mut o.spacing).id(egui::Id::new("array-spacing"))).labelled_by(l.id);
+            ui.add_sized(vec2(90.0, 20.0), TextEdit::singleline(&mut o.spacing).id(egui::Id::unique("array-spacing"))).labelled_by(l.id);
             ui.end_row();
         }
         if o.mode == Mode::Radial {
@@ -287,7 +287,7 @@ pub(crate) fn form(ui: &mut Ui, o: &mut Options, modes: &[Mode]) {
                 Method::Distribute | Method::DistributeLess => msg!("Angle in all:"),
             };
             let l = ui.label(t(label));
-            ui.add_sized(vec2(90.0, 20.0), TextEdit::singleline(&mut o.angle).id(egui::Id::new("array-angle")).hint_text("°"))
+            ui.add_sized(vec2(90.0, 20.0), TextEdit::singleline(&mut o.angle).id(egui::Id::unique("array-angle")).hint_text("°"))
                 .labelled_by(l.id);
             ui.end_row();
         }
@@ -487,7 +487,7 @@ impl BimApp {
         }
         let (mut ok, mut cancel) = (false, false);
         let o = &mut self.arraying;
-        let r = Modal::new(egui::Id::new("array-how"), t("Array")).width(470.0).show(ctx, |ui| {
+        let r = Modal::new(egui::Id::unique("array-how"), t("Array")).width(470.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| form(ui, o, &Mode::ALL));
             crate::popup::footer(ui, |ui| {
                 ui.with_layout(UiLayout::right_to_left(Align::Min), |ui| {
@@ -737,7 +737,13 @@ impl BimApp {
         if click {
             match q {
                 Some(q) => self.array_point(q, under),
-                None => self.status = Status { text: t(msg!("Point at the work plane: Array takes its points on it")).into(), error: true },
+                None => {
+                    self.status = Status {
+                        text: t(msg!("Point at the work plane: Array takes its points on it")).into(),
+                        error: true,
+                        folders: Vec::new(),
+                    }
+                }
             }
         }
     }
@@ -757,6 +763,7 @@ impl BimApp {
                             &[&pv.layout.count.to_string(), &asked.to_string()],
                         ),
                         error: false,
+                        folders: Vec::new(),
                     };
                 }
             }
@@ -765,8 +772,11 @@ impl BimApp {
         let mode = self.arraying.mode;
         // Along a path in a section or an elevation: only what the view draws follows a line drawn in it.
         if mode == Mode::Path && step == Step::Path && matches!(self.sheet, Sheet::Section(_)) && !self.array_detail() {
-            self.status =
-                Status { text: t(msg!("Along Path follows a line in plan: pick it in a plan or in the 3D view")).into(), error: true };
+            self.status = Status {
+                text: t(msg!("Along Path follows a line in plan: pick it in a plan or in the 3D view")).into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return;
         }
         self.tool = Tool::Array(match (mode, step) {
@@ -781,6 +791,7 @@ impl BimApp {
                         ))
                         .into(),
                         error: true,
+                        folders: Vec::new(),
                     };
                     Step::Path
                 }
@@ -852,15 +863,19 @@ impl BimApp {
         self.clear_typed();
         let length = self.session.model.units.parse(&len);
         if !len.is_empty() && length.is_none_or(|l| !(l.is_finite() && l > 0.0 && l <= bimcraft_core::model::MAX_COORD)) {
-            self.status = Status { text: tf("`{}` is not a length", &[&len]), error: true };
+            self.status = Status { text: tf("`{}` is not a length", &[&len]), error: true, folders: Vec::new() };
             return true;
         }
         if !ang.is_empty() && at == aim {
-            self.status = Status { text: tf("`{}` is not an angle", &[&ang]), error: true };
+            self.status = Status { text: tf("`{}` is not an angle", &[&ang]), error: true, folders: Vec::new() };
             return true;
         }
         if at.dist(base) <= TOL {
-            self.status = Status { text: t(msg!("Point the cursor the way the items go, then press Enter")).into(), error: true };
+            self.status = Status {
+                text: t(msg!("Point the cursor the way the items go, then press Enter")).into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return true;
         }
         self.array_point(P2((at.0 * 1e3).round() / 1e3 + 0.0, (at.1 * 1e3).round() / 1e3 + 0.0), None);
@@ -1015,7 +1030,7 @@ fn tile(
     let label = label.into();
     let (r, response) = ui.allocate_exact_size(vec2(84.0, 86.0), Sense::click());
     let name = label.lines().next().unwrap_or_default().to_string();
-    response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::RadioButton, true, on, name.clone()));
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, name.clone()));
     let p = ui.painter_at(r);
     let fill = if on {
         pal().select_fill
@@ -1189,7 +1204,7 @@ impl BimApp {
             Ok(n) => {
                 self.run("edit_array", json!({"id": id, key: n}));
             }
-            Err(_) => self.status = Status { text: tf(msg!("`{}` is not a whole number"), &[typed]), error: true },
+            Err(_) => self.status = Status { text: tf(msg!("`{}` is not a whole number"), &[typed]), error: true, folders: Vec::new() },
         }
     }
 

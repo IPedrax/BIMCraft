@@ -34,6 +34,8 @@ pub(crate) struct FamilyDoc {
     pub(crate) back_to: Sheet,
     /// The file it was opened from, if it was.
     pub(crate) path: Option<PathBuf>,
+    /// When it was opened, in order with the projects: which colour tint its tabs.
+    pub(crate) seq: u64,
 }
 
 /// A document being closed: asked about first, while it has unsaved changes, and what follows once it is closed.
@@ -146,6 +148,11 @@ impl BimApp {
             Sheet::Family(_, _) => kept.contains(&float.sheet),
             _ => true,
         });
+        let views = self.views.clone();
+        self.tabs.retain(|t| match t.owner {
+            crate::projects::TabOwner::Family(_) => views.contains(&t.sheet),
+            _ => true,
+        });
     }
 
     /// `ed` open as a document of its own, opened from file `path` (none: from the project, or new), its view's tab brought
@@ -156,12 +163,14 @@ impl BimApp {
         ed.adopt_text_types(&self.session.model, &default);
         let id = DocId(self.next_doc);
         self.next_doc = self.next_doc.saturating_add(1);
+        let seq = self.next_open_seq;
+        self.next_open_seq = self.next_open_seq.saturating_add(1);
         let back_to = match self.sheet {
             Sheet::Family(d, _) => self.doc(d).map_or(self.front, |d| d.back_to),
             s => s,
         };
         let view = ed.views.shown;
-        self.families.push(FamilyDoc { id, ed: Some(ed), host: None, back_to, path });
+        self.families.push(FamilyDoc { id, ed: Some(ed), host: None, back_to, path, seq });
         self.open_sheet(Sheet::Family(id, view));
         id
     }
@@ -177,10 +186,20 @@ impl BimApp {
 
     /// Document `id` saved to file `path` as draft `saved`: clean as against it, and its file from now on, which Save writes
     /// to without asking. Nothing, when it was closed meanwhile.
+    /// Saved to file `path`, the document takes the file's name, as Revit's: Load into Project then loads it under the name
+    /// loading the file gives it.
     pub(super) fn family_saved_to(&mut self, id: DocId, saved: super::document::Draft, path: PathBuf) {
         let Some(d) = self.doc_mut(id) else { return };
         if let Some(ed) = d.ed.as_mut() {
-            ed.saved_as(saved);
+            let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).filter(|s| !s.trim().is_empty());
+            match stem {
+                // What changed meanwhile stays unsaved; the name is the file's, saved.
+                Some(stem) if stem != ed.name.trim() => {
+                    ed.saved_as(saved.renamed(&stem));
+                    ed.name = stem;
+                }
+                _ => ed.saved_as(saved),
+            }
         }
         d.path = Some(path);
     }
@@ -222,6 +241,7 @@ impl BimApp {
         let Sheet::Family(id, _) = sheet else { return };
         if self.doc_tabs(id).len() > 1 {
             self.views.retain(|v| *v != sheet);
+            self.remove_tab(crate::projects::TabOwner::Family(id), sheet);
             if self.sheet == sheet
                 && let Some(last) = self.doc_tabs(id).last().copied()
             {
@@ -262,6 +282,7 @@ impl BimApp {
         let Some(at) = self.families.iter().position(|d| d.id == id) else { return };
         let doc = self.families.remove(at);
         self.views.retain(|v| !matches!(v, Sheet::Family(d, _) if *d == id));
+        self.remove_owner_tabs(crate::projects::TabOwner::Family(id));
         if matches!(self.sheet, Sheet::Family(d, _) if d == id) {
             let host = doc.host.filter(|h| self.doc(*h).is_some());
             match host {
@@ -273,6 +294,8 @@ impl BimApp {
                     if let Some(sheet) = back.or(last).or_else(|| self.views.last().copied()) {
                         self.open_sheet(sheet);
                     } else {
+                        self.snap_once = None;
+                        self.typed.clear();
                         self.sheet = self.front;
                     }
                 }
@@ -324,7 +347,7 @@ impl BimApp {
         }
         let mut choice = None;
         let load = if nested { msg!("Load into Family and Close") } else { msg!("Load into Project and Close") };
-        let r = Modal::new(UiId::new("family-unsaved"), tf("Save changes to {}?", &[&name])).width(620.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("family-unsaved"), tf("Save changes to {}?", &[&name])).width(620.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(t("The family has changes that are not loaded. If you close it without loading, they are lost."));
             });

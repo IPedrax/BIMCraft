@@ -75,6 +75,8 @@ fn eigen(mut a: [[f64; 3]; 3]) -> ([f64; 3], [[f64; 3]; 3]) {
                 row[p] = c * kp - s * kq;
                 row[q] = s * kp + c * kq;
             }
+            // A column of `a`, not a row: the loop runs over the second index.
+            #[allow(clippy::needless_range_loop)]
             for k in 0..3 {
                 let (pk, qk) = (a[p][k], a[q][k]);
                 a[p][k] = c * pk - s * qk;
@@ -345,7 +347,7 @@ fn beam(
     (width, depth): (f64, f64),
 ) {
     let types = cx.model.types.runs.entry("beam".to_string()).or_default();
-    let new = RunType { width, depth, round: false, material: String::new(), profile: None, clear_section: None };
+    let new = RunType { width, depth, round: false, material: String::new(), profile: None, clear_section: None, lift: 0.0 };
     let same = |t: &RunType| !t.round && (t.width - width).abs() < 0.05 && (t.depth - depth).abs() < 0.05 && t.material.is_empty();
     let type_name = kind(types, &format!("Imported {} x {}", size(width), size(depth)), same, new);
     let run = Run {

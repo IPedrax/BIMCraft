@@ -28,13 +28,14 @@ mod fill_tests;
 /// The categories a plan, a section or a 3D view draws, and so may hide and override: those of the
 /// model, then those of the annotation. A family component is of its family's category (see [`COMPONENTS`]); `component`, which
 /// names them all, is no row of its own (see [`COMPONENT`]).
-pub const MODEL: [&str; 50] = [
+pub const MODEL: [&str; 54] = [
     "wall",
     "floor",
     "ceiling",
     "shaft",
     "mass",
     "toposolid",
+    "toposurface",
     "door",
     "window",
     "room",
@@ -55,6 +56,8 @@ pub const MODEL: [&str; 50] = [
     "downconductor",
     "groundconductor",
     "cable",
+    "curb",
+    "hardscape",
     "rebar",
     "furniture",
     "casework",
@@ -74,6 +77,7 @@ pub const MODEL: [&str; 50] = [
     "voiceoutlet",
     "patchpanel",
     "rack",
+    "planting",
     "stair",
     "ramp",
     "railing",
@@ -86,7 +90,7 @@ pub const MODEL: [&str; 50] = [
 pub const COMPONENT: &str = "component";
 /// The categories of family components, the names a family's category goes by in a file: one row each in Visibility/Graphics
 /// and Object Styles, in [`MODEL`]. A door's or a window's family is placed in a wall as a door or a window, so it has none.
-pub const COMPONENTS: [&str; 18] = [
+pub const COMPONENTS: [&str; 20] = [
     "furniture",
     "casework",
     "plumbing",
@@ -105,8 +109,13 @@ pub const COMPONENTS: [&str; 18] = [
     "voiceoutlet",
     "patchpanel",
     "rack",
+    "planting",
+    // Revit's Site: what stands on a site (a bench, a bollard), and the project's base points drawn there.
+    "site",
 ];
-pub const ANNOTATION: [&str; 15] = [
+/// The categories of annotation a plan, a section or a 3D view draws. `camera` is a camera view's mark on its level's plan
+/// (Revit's Cameras), though the view itself is of category `view3d` ([`category_of`] tells them apart).
+pub const ANNOTATION: [&str; 16] = [
     "dimension",
     "tag",
     "text",
@@ -118,6 +127,7 @@ pub const ANNOTATION: [&str; 15] = [
     "level",
     "section",
     "elevation",
+    "camera",
     "circuit",
     "annotation",
     "northarrow",
@@ -166,6 +176,28 @@ pub const SUBCATEGORIES: &[Sub] = &[
     // `roofframingline`, shown unless a view hides them.
     Sub { key: "roofframing", parent: "roof", name: ui_msg!("Framing"), off: false },
     Sub { key: "roofframingline", parent: "roof", name: ui_msg!("Framing Lines"), off: false },
+    // A toposolid's contour lines, by the subcategory its type's Contour Display puts them in, its labels, and the edges of
+    // its top's facets: Revit's Folding Lines, hidden unless a view shows them.
+    Sub { key: "toposolidprimary", parent: "toposolid", name: ui_msg!("Primary Contours"), off: false },
+    Sub { key: "toposolidsecondary", parent: "toposolid", name: ui_msg!("Secondary Contours"), off: false },
+    Sub { key: "toposolidlabel", parent: "toposolid", name: ui_msg!("Contour Labels"), off: false },
+    Sub { key: "toposolidfolding", parent: "toposolid", name: ui_msg!("Folding Lines"), off: true },
+    // A path's centreline, hidden unless a view shows it.
+    Sub { key: "toposolidpath", parent: "toposolid", name: ui_msg!("Path Centrelines"), off: true },
+    // Where stormwater runs, drawn where a view's `flow` asks: arrows down the slope, the edges water gathers along, and
+    // the low points it stays at.
+    Sub { key: "toposolidflow", parent: "toposolid", name: ui_msg!("Flow Arrows"), off: false },
+    Sub { key: "toposolidvalley", parent: "toposolid", name: ui_msg!("Valleys"), off: false },
+    Sub { key: "toposolidsink", parent: "toposolid", name: ui_msg!("Sinks"), off: false },
+    // A toposurface's contour lines, every fifth a primary one, and its triangles' edges, hidden unless a view shows them.
+    Sub { key: "toposurfaceprimary", parent: "toposurface", name: ui_msg!("Primary Contours"), off: false },
+    Sub { key: "toposurfacesecondary", parent: "toposurface", name: ui_msg!("Secondary Contours"), off: false },
+    Sub { key: "toposurfacefolding", parent: "toposurface", name: ui_msg!("Triangle Edges"), off: true },
+    // A plant's parts: its canopy's outline in plan, its trunk, and its name beside it.
+    Sub { key: "plantingcanopy", parent: "planting", name: ui_msg!("Canopy"), off: false },
+    Sub { key: "plantingtrunk", parent: "planting", name: ui_msg!("Trunk"), off: false },
+    Sub { key: "plantinglabel", parent: "planting", name: ui_msg!("Plant Labels"), off: false },
+    Sub { key: "rooffascia", parent: "roof", name: ui_msg!("Fascias"), off: false },
     // The three origins, as Revit's Site has them: hidden unless a view shows them.
     Sub { key: "internalorigin", parent: "site", name: ui_msg!("Internal Origin"), off: true },
     Sub { key: "projectbasepoint", parent: "site", name: ui_msg!("Project Base Point"), off: true },
@@ -289,8 +321,12 @@ pub fn component_category(category: crate::family::Category) -> Option<&'static 
         C::VoiceOutlet => "voiceoutlet",
         C::PatchPanel => "patchpanel",
         C::Rack => "rack",
+        C::Planting => "planting",
+        // What stands on a site is of Revit's Site category, with the project's base points.
+        C::Site => "site",
         C::Annotation | C::TitleBlock => "annotation",
-        C::Door | C::Window => return None,
+        // A profile is never placed or drawn by itself.
+        C::Door | C::Window | C::Profile => return None,
     })
 }
 
@@ -301,8 +337,15 @@ pub fn category_of(m: &Model, e: &Element) -> &'static str {
         Element::Component(c) => m.families.get(&c.family).and_then(|f| component_category(f.category)).unwrap_or(COMPONENT),
         // A 3D view's dimensions are Dimensions to its Visibility/Graphics.
         Element::Dimension3D(_) => "dimension",
+        // A camera view is drawn as its mark on a plan, one of the Cameras; a 3D view with no camera is drawn nowhere.
+        Element::View3D(v) if v.camera.is_some() => "camera",
         other => other.category(),
     }
+}
+
+/// Whether views draw element `e`, and so may hide it and override it: whether they draw its category ([`category_of`]).
+pub fn draws(m: &Model, e: &Element) -> bool {
+    drawn(category_of(m, e))
 }
 
 /// Whether `category` is one of the model's: a row of [`MODEL`], or `component`, which names the family categories.
@@ -740,6 +783,12 @@ pub struct Graphics {
     /// Which north is up in a plan: project north, or true north (turned by the active location's angle to it).
     #[serde(skip_serializing_if = "Orientation::is_project")]
     pub orientation: Orientation,
+    /// The ground coloured by its elevation, slope or aspect, or by what grading cuts and fills: the view's own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub surface_analysis: Option<crate::site::colours::SurfaceAnalysis>,
+    /// Where stormwater runs on the ground, drawn in this view: arrows down the slope, valleys, low points.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flow: Option<crate::site::flow::Shown>,
 }
 
 /// Which north a plan has up, as Revit's view Orientation: Project North (the model's y), or True North (the active
@@ -788,6 +837,8 @@ impl Graphics {
         let mut g = self.clone();
         if t.controls.contains(&Group::Categories) {
             g.categories = t.graphics.categories.clone();
+        }
+        if t.controls.contains(&Group::Stairs) {
             g.stairs = t.graphics.stairs;
         }
         if t.controls.contains(&Group::Filters) {
@@ -873,6 +924,12 @@ impl Graphics {
     /// there are.
     pub fn check(&self, m: &Model) -> Result<(), String> {
         self.background_grid.check()?;
+        if let Some(a) = &self.surface_analysis {
+            a.check(m)?;
+        }
+        if let Some(f) = &self.flow {
+            f.check()?;
+        }
         if self.categories.len() > MAX_ENTRIES || self.elements.len() > MAX_ENTRIES {
             return Err(format!("it has more than {MAX_ENTRIES} overrides"));
         }
@@ -1042,10 +1099,12 @@ pub enum Group {
     /// The canvas background grid display settings.
     #[serde(rename = "background_grid")]
     BackgroundGrid,
+    /// How a plan shows stairs, on the level below them, their own and the level above.
+    Stairs,
 }
 
 impl Group {
-    pub const ALL: [Group; 9] = [
+    pub const ALL: [Group; 10] = [
         Group::Categories,
         Group::Filters,
         Group::Range,
@@ -1055,6 +1114,7 @@ impl Group {
         Group::Detail,
         Group::Style,
         Group::BackgroundGrid,
+        Group::Stairs,
     ];
 }
 
@@ -1082,8 +1142,8 @@ impl ViewKind {
         }
     }
 
-    /// The groups a template for this kind of view holds: a plan's view range, a 3D view's visual style, the scale, detail
-    /// level and background grids of the others.
+    /// The groups a template for this kind of view holds: a plan's view range and stair display, a 3D view's visual style,
+    /// the scale, detail level and background grids of the others.
     pub fn groups(self) -> Vec<Group> {
         Group::ALL
             .into_iter()
@@ -1091,8 +1151,8 @@ impl ViewKind {
                 !matches!(
                     (self, g),
                     (ViewKind::Plan, Group::Style)
-                        | (ViewKind::Section, Group::Range | Group::Style)
-                        | (ViewKind::ThreeD, Group::Range | Group::Scale | Group::Detail | Group::BackgroundGrid)
+                        | (ViewKind::Section, Group::Range | Group::Style | Group::Stairs)
+                        | (ViewKind::ThreeD, Group::Range | Group::Scale | Group::Detail | Group::BackgroundGrid | Group::Stairs)
                 )
             })
             .collect()
@@ -1184,7 +1244,7 @@ pub(crate) fn check_project(m: &Model) -> Result<(), String> {
 }
 
 /// Whether changing view `old` into `new` leaves be what the view template `new` follows controls:
-/// its categories, its filters, phase, design options, scale, detail level, visual style, a plan's view range.
+/// its categories, its filters, phase, design options, scale, detail level, visual style, a plan's view range and stair display.
 /// (Unfollowing and changing in one go is fine.)
 pub fn check_followed(m: &Model, old: &Element, new: &Element) -> Result<(), String> {
     let (Some(a), Some(b)) = (graphics_of_element(old), graphics_of_element(new)) else { return Ok(()) };
@@ -1203,6 +1263,7 @@ pub fn check_followed(m: &Model, old: &Element, new: &Element) -> Result<(), Str
     follows(Group::Detail, a.detail == b.detail, "detail level")?;
     follows(Group::Style, a.style == b.style, "visual style")?;
     follows(Group::BackgroundGrid, a.background_grid == b.background_grid, "background grids")?;
+    follows(Group::Stairs, a.stairs == b.stairs, "stair display")?;
     if let (Element::Level(x), Element::Level(y)) = (old, new) {
         follows(Group::Range, x.view_range == y.view_range, "view range")?;
     }
@@ -1256,6 +1317,21 @@ pub fn graphics_of(m: &Model, view: impl Key) -> Option<&Graphics> {
     graphics_of_element(m.elements.get(m.plan_source(view))?)
 }
 
+/// Elements absent from a view's phase or phase filter. Geometry uses this set as well as the look:
+/// a hidden opening must not keep cutting its host wall.
+pub(crate) fn omitted_by_phase(m: &Model, own: &Graphics) -> BTreeSet<Id> {
+    let g = own.resolved(m);
+    let each = Each::of(m, &g);
+    m.elements
+        .iter()
+        .filter_map(|(&id, e)| match crate::phasing::status(m, e, each.at) {
+            None if e.params().is_some() => Some(id),
+            Some(status) if each.filter.is_some_and(|filter| filter.of(status) == crate::phasing::Presentation::NotDisplayed) => Some(id),
+            _ => None,
+        })
+        .collect()
+}
+
 /// What a view's graphics come to for each element of the model. Its maps are shared by its copies: a look is kept with the
 /// model ([`crate::derived::Derived::look`]) and brought up to date by what an edit changed.
 #[derive(Clone, Default, PartialEq)]
@@ -1292,6 +1368,11 @@ pub struct Look {
     unframed_floors: bool,
     /// Roofs > Framing hidden: a framed roof's structure layer is drawn in place of its members.
     unframed_roofs: bool,
+    /// The subcategories it hides, those off unless shown among them (Toposolids > Folding Lines): a 3D view's lines in one
+    /// aren't drawn, as a plan's aren't.
+    hidden_subs: Arc<BTreeSet<&'static str>>,
+    /// Roofs > Fascias hidden: no roof's fascias drawn.
+    fascias_hidden: bool,
 }
 
 /// The bits of the stair parts graphics `g` hides; with none, those off unless shown.
@@ -1457,6 +1538,9 @@ impl Look {
         if crate::family::visibility::layer(vis).is_some_and(|f| self.hides_layer(f)) {
             return false;
         }
+        if vis & crate::family::visibility::FASCIA == crate::family::visibility::FASCIA {
+            return !self.fascias_hidden;
+        }
         match crate::family::visibility::framing(vis) {
             Some(member) if vis & crate::family::visibility::FLOOR != 0 => member != self.unframed_floors,
             Some(member) if vis & crate::family::visibility::ROOF != 0 => member != self.unframed_roofs,
@@ -1483,6 +1567,11 @@ impl Look {
     /// Whether it draws a framed floor's structure layer in place of its members: Floors > Framing hidden.
     pub fn unframed_floors(&self) -> bool {
         self.unframed_floors
+    }
+
+    /// Whether it hides roofs' fascias: Roofs > Fascias hidden.
+    pub fn fascias_hidden(&self) -> bool {
+        self.fascias_hidden
     }
 
     /// Whether it draws a framed roof's structure layer in place of its members: Roofs > Framing hidden.
@@ -1551,6 +1640,8 @@ impl Look {
             hidden_functions: WALL_LAYERS.iter().enumerate().filter(|(_, (_, key))| g.hides(key)).fold(0, |bits, (k, _)| bits | 1 << k),
             unframed_floors: g.hides("floorframing"),
             unframed_roofs: g.hides("roofframing"),
+            hidden_subs: Arc::new(SUBCATEGORIES.iter().map(|s| s.key).filter(|k| g.hides(k)).collect()),
+            fascias_hidden: g.hides("rooffascia"),
             ..Look::default()
         };
         look.parts = CURTAIN_PARTS.map(|c| g.categories.get(c).cloned().unwrap_or_default());
@@ -1678,6 +1769,21 @@ impl Look {
         let Some(o) = self.over(id) else { return base };
         let c = o.projection.color.map_or(base, |[r, g, b]| Rgb(r, g, b));
         if o.halftone { self.fade.apply(c) } else { c }
+    }
+
+    /// The colour element `id`'s line in subcategory `sub` is drawn in, in a 3D view or past a section's line (a family's
+    /// model line): its subcategory's row's projection colour where the view gives one, else as [`Look::edge`] says, `base`
+    /// unless something does; none where that row hides it.
+    pub fn line_edge(&self, id: Id, sub: Option<&'static str>, base: Rgb) -> Option<Rgb> {
+        if sub.is_some_and(|k| self.hidden_subs.contains(k)) {
+            return None;
+        }
+        let Some(o) = sub.and_then(|k| self.sub_paint.get(&(id, k))) else { return Some(self.edge(id, base)) };
+        if o.hidden {
+            return None;
+        }
+        let c = o.projection.color.map_or(base, |[r, g, b]| Rgb(r, g, b));
+        Some(if o.halftone { self.fade.apply(c) } else { c })
     }
 
     /// The weight and the pattern the view gives element `id`'s projection lines, where it gives them.
@@ -2145,6 +2251,8 @@ mod tests {
                 .unwrap()
                 .iter()
                 .map(|e| e["id"].as_u64().unwrap())
+                // A sheet's title block is on its sheet, in none of the model's views.
+                .filter(|id| s.model.elements.get(*id).is_none_or(|e| s.model.parameter_category(e) != "titleblock"))
                 .collect()
         };
         let section = ids(&mut s, "sections")[0];
@@ -2184,6 +2292,68 @@ mod tests {
             // Nothing in the setup is left undrawn, or the test would prove nothing.
             assert!(drawn(&s, &of) > 0, "{category} isn't drawn in any of them");
         }
+    }
+
+    /// Cameras are an annotation category, as Revit's: hidden in one plan, they are gone from it, picks and snaps included,
+    /// and every other plan of the level still draws them.
+    #[test]
+    fn hiding_cameras_leaves_them_out_of_that_plan_alone() {
+        let mut s = Session::new();
+        house(&mut s);
+        let camera = |s: &mut Session, eye: [f64; 2]| {
+            run(s, "camera", json!({"eye": [eye[0], eye[1], 1600.0], "target": [4000.0, 3000.0, 1200.0]}))["id"].as_u64().unwrap()
+        };
+        let one = camera(&mut s, [12000.0, 3000.0]);
+        let two = camera(&mut s, [-4000.0, 3000.0]);
+        let copy = run(&mut s, "duplicate_view", json!({"view": 100000}))["id"].as_u64().unwrap();
+        assert!(crate::graphics::ANNOTATION.contains(&"camera"));
+        let d = plan(&s, 100000);
+        assert!(!owned(&d, one).is_empty() && !owned(&d, two).is_empty(), "both are drawn before");
+        let eye = d.view.px(P2(12000.0, 3000.0));
+        assert_eq!(render::camera_at(&s.model, 100000, &d.view, eye).map(|(id, _)| id), Some(one), "and snapped to");
+        run(&mut s, "graphics", json!({"view": 100000, "hide": ["cameras"]}));
+        let d = plan(&s, 100000);
+        assert!(owned(&d, one).is_empty() && owned(&d, two).is_empty(), "Cameras hidden: neither is drawn");
+        assert_eq!(d.pick(eye, 8.0), None, "nor picked");
+        assert_eq!(render::camera_at(&s.model, 100000, &d.view, eye), None, "nor snapped to");
+        let other = plan(&s, copy);
+        assert!(!owned(&other, one).is_empty() && !owned(&other, two).is_empty(), "another plan of the level still draws them");
+    }
+
+    #[test]
+    fn hiding_one_camera_hides_that_one_alone() {
+        let mut s = Session::new();
+        house(&mut s);
+        let one =
+            run(&mut s, "camera", json!({"eye": [12000.0, 3000.0, 1600.0], "target": [4000.0, 3000.0, 1200.0]}))["id"].as_u64().unwrap();
+        let two =
+            run(&mut s, "camera", json!({"eye": [-4000.0, 3000.0, 1600.0], "target": [4000.0, 3000.0, 1200.0]}))["id"].as_u64().unwrap();
+        run(&mut s, "graphics", json!({"view": "Level 1", "hide_elements": [one]}));
+        let d = plan(&s, 100000);
+        assert!(owned(&d, one).is_empty(), "the one hidden is gone");
+        assert!(!owned(&d, two).is_empty(), "the other stays");
+        assert_eq!(render::camera_at(&s.model, 100000, &d.view, d.view.px(P2(12000.0, 3000.0))), None);
+        // And it can be overridden as an element, as a section can.
+        run(&mut s, "graphics", json!({"view": "Level 1", "show_elements": [one], "elements": {one.to_string(): {"halftone": true}}}));
+        assert!(!owned(&plan(&s, 100000), one).is_empty(), "shown again");
+    }
+
+    #[test]
+    fn the_graphics_command_takes_cameras_and_a_camera() {
+        let mut s = Session::new();
+        house(&mut s);
+        let one =
+            run(&mut s, "camera", json!({"eye": [12000.0, 3000.0, 1600.0], "target": [4000.0, 3000.0, 1200.0]}))["id"].as_u64().unwrap();
+        for name in ["camera", "cameras", "Cameras"] {
+            s.execute("graphics", &json!({"view": "Level 1", "hide": [name]})).unwrap_or_else(|e| panic!("{name}: {e}"));
+            s.execute("graphics", &json!({"view": "Level 1", "show": [name]})).unwrap_or_else(|e| panic!("{name}: {e}"));
+        }
+        s.execute("graphics", &json!({"view": "Level 1", "hide_elements": [one]})).unwrap();
+        s.execute("graphics", &json!({"view": "Level 1", "categories": {"camera": {"halftone": true}}})).unwrap();
+        // A 3D view with no camera of its own is no mark on any plan: still nothing views draw.
+        run(&mut s, "graphics", json!({"view": "{3D}", "hide": ["walls"]}));
+        let default = s.model.default_3d().unwrap();
+        assert!(s.execute("graphics", &json!({"view": "Level 1", "hide_elements": [default]})).is_err());
     }
 
     #[test]
@@ -2449,7 +2619,8 @@ mod tests {
         house(&mut s);
         run(&mut s, "sheet", json!({"name": "Views"}));
         run(&mut s, "place", json!({"sheet": "A101", "view": "{3D}", "scale": 200}));
-        let (sheet, vp) = (100006, 100008);
+        // The sheet, its title block, the 3D view and its viewport.
+        let (sheet, vp) = (100006, 100009);
         let shaded = |s: &Session| {
             let d = crate::sheet::draw(&s.model, sheet).unwrap();
             let pm = tiny_skia::Pixmap::decode_png(&render::png(&d).unwrap()).unwrap();
@@ -2461,7 +2632,8 @@ mod tests {
                 .count()
         };
         assert!(shaded(&s) > 100);
-        run(&mut s, "graphics", json!({"view": "{3D}", "hide": ["walls"]}));
+        // Levels still show in a 3D view; hide them too so nothing is drawn, while the fit falls back to the whole model.
+        run(&mut s, "graphics", json!({"view": "{3D}", "hide": ["walls", "levels"]}));
         assert_eq!(shaded(&s), 0);
     }
 
@@ -2585,7 +2757,8 @@ mod tests {
         let walls = house(&mut s);
         run(&mut s, "sheet", json!({"name": "Plans"}));
         run(&mut s, "place", json!({"sheet": "A101", "view": "Level 1"}));
-        let (sheet, vp) = (100006, 100007);
+        // The sheet, its title block and the viewport.
+        let (sheet, vp) = (100006, 100008);
         let at = |s: &Session, p: P2| {
             let (v, (ox, oy)) = crate::sheet::frame(&s.model, vp).unwrap();
             let (x, y) = v.px(p);
@@ -2804,7 +2977,7 @@ mod tests {
         let r = run(&mut s, "template", json!({"name": "Presentation", "from": "Level 1"}));
         assert_eq!(
             r["controls"],
-            json!(["categories", "filters", "range", "phase", "options", "scale", "detail", "style", "background_grid"])
+            json!(["categories", "filters", "range", "phase", "options", "scale", "detail", "style", "background_grid", "stairs"])
         );
         assert_eq!((r["hidden"].clone(), r["categories"]["wall"]["cut"]["color"].clone()), (json!(["grid"]), json!([200, 0, 0])));
         assert!(!owned(&plan(&s, 100001), grid).is_empty() && lines(&plan(&s, 100001), up).iter().all(|l| l.1 != RED));
@@ -2818,7 +2991,7 @@ mod tests {
             (
                 json!("Presentation"),
                 json!(["grid"]),
-                json!(["categories", "filters", "range", "phase", "options", "scale", "detail", "style", "background_grid"])
+                json!(["categories", "filters", "range", "phase", "options", "scale", "detail", "style", "background_grid", "stairs"])
             )
         );
         // Change the template, and its views follow; the view it came from doesn't.

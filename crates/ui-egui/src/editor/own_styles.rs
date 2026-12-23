@@ -142,7 +142,7 @@ impl BimApp {
             }
             Err(e) => {
                 d.error = Some(e.clone());
-                self.status = Status { text: e, error: true };
+                self.status = Status { text: e, error: true, folders: Vec::new() };
                 false
             }
         }
@@ -184,7 +184,7 @@ impl BimApp {
             }
             Err(e) => {
                 d.error = Some(e.clone());
-                self.status = Status { text: e, error: true };
+                self.status = Status { text: e, error: true, folders: Vec::new() };
                 false
             }
         }

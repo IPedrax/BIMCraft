@@ -449,7 +449,7 @@ pub fn sections() -> &'static [SectionDef] {
                 Architectural,
                 "rooms",
                 ui_msg!("Rooms and Habitability"),
-                ui_msg!("Minimum area, width, height and natural light of rooms, by the kind of room its name shows."),
+                ui_msg!("Minimum area, width, height and natural light of rooms, by the kind of room its name shows; where the code measures a room's area and a wall shared by two separate units."),
                 &["code_check"],
                 check_as::<checks::RoomRules>,
             ),
@@ -678,6 +678,14 @@ pub fn sections() -> &'static [SectionDef] {
                 ui_msg!("Rainfall, slopes, roughness, the minimum downpipe and the downpipe charts."),
                 &["storm_size"],
                 check_as::<crate::storm::StormRules>,
+            ),
+            s(
+                Plumbing,
+                "runoff",
+                ui_msg!("Stormwater Runoff"),
+                ui_msg!("How much of the rain runs off each kind of surface, which materials are which, and the least slope of paving."),
+                &["catchments", "drainage_check"],
+                check_as::<crate::site::runoff::RunoffRules>,
             ),
             s(
                 Plumbing,

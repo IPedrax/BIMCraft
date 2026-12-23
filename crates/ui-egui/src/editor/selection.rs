@@ -42,6 +42,9 @@ pub(crate) struct Selecting {
     pub(crate) by_face: bool,
     /// Drag Elements on Selection, as the window has it (`BimApp::drag_on_selection`), given each frame.
     pub(crate) drag_faces: bool,
+    /// Select Pinned Elements (FE-17), as the window has it (`BimApp::select_pinned`), given each frame: off, a click, a box
+    /// and a drag pass over what is pinned.
+    pub(crate) pins: bool,
     /// What IDs of Selection copied last: the clipboard's, for a test to read.
     pub(crate) copied: Option<String>,
 }
@@ -194,7 +197,7 @@ impl FamilyEditor {
         let Some(d) = self.selecting.filter.as_mut() else { return };
         let rows: Vec<(String, usize)> = d.groups.iter().map(|g| (t(g.kind.name()).to_string(), g.items.len())).collect();
         let (mut ok, mut close) = (false, false);
-        let r = Modal::new(UiId::new("family-selection-filter"), t("Filter")).width(380.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("family-selection-filter"), t("Filter")).width(380.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 crate::filter::checklist(ui, "family-selection-filter-grid", t("Category"), &rows, &mut d.on);
@@ -223,7 +226,7 @@ impl FamilyEditor {
         let found = select::find(&family, &d.text);
         let any = !found.picked.is_empty();
         let (mut ok, mut close) = (false, false);
-        let r = Modal::new(UiId::new("family-select-by-id"), t("Select by ID")).width(440.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("family-select-by-id"), t("Select by ID")).width(440.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 let label = ui.label(t("IDs, GUIDs or IFC GlobalIds, as many as you like:"));
@@ -252,8 +255,12 @@ impl FamilyEditor {
             self.selection.apply(&found.picked, if d.add { How::Add } else { How::Replace });
             let n = found.picked.len().to_string();
             return Some(match found.missing.is_empty() {
-                true => Status { text: tf("Selected {}.", &[&n]), error: false },
-                false => Status { text: tf("Selected {}; nothing has these: {}", &[&n, &found.missing.join(", ")]), error: false },
+                true => Status { text: tf("Selected {}.", &[&n]), error: false, folders: Vec::new() },
+                false => Status {
+                    text: tf("Selected {}; nothing has these: {}", &[&n, &found.missing.join(", ")]),
+                    error: false,
+                    folders: Vec::new(),
+                },
             });
         }
         if close || r.should_close() {
@@ -267,7 +274,7 @@ impl FamilyEditor {
         let Some(d) = self.selecting.ids.as_mut() else { return };
         let mut close = false;
         let mut copy: Option<(String, String)> = None;
-        let r = Modal::new(UiId::new("family-ids-of-selection"), t("IDs of Selection")).width(620.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("family-ids-of-selection"), t("IDs of Selection")).width(620.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
@@ -385,13 +392,19 @@ pub(crate) fn drag_toggle(ui: &mut Ui, on: bool) -> egui::Response {
         .on_disabled_hover_text(t(msg!("Drag Elements on Selection is of a family's plans and elevations.")))
 }
 
+/// The status bar's Select Pinned Elements (PE, FE-17), left of Drag Elements on Selection, drawn as they are.
+pub(crate) fn pinned_toggle(ui: &mut Ui, on: bool) -> egui::Response {
+    let tip = msg!("Include pinned elements when selecting by click or box.");
+    status_toggle(ui, on, Icon::Pin, "Select Pinned Elements", tip)
+}
+
 /// A toggle of the status bar's, 16 px square: `icon` lit while it is `on`, crossed out while it is off, greyed while the
 /// `ui` is disabled; `label` and `tip` translated here.
 fn status_toggle(ui: &mut Ui, on: bool, icon: Icon, label: &str, tip: &str) -> egui::Response {
     let label = t(label);
     let (rect, r) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::click());
     let enabled = ui.is_enabled();
-    r.widget_info(|| WidgetInfo::selected(WidgetType::Button, enabled, on, label));
+    r.widget_info(|| WidgetInfo::selected(Role::Button, enabled, on, label));
     let ink = match (enabled, on) {
         (false, _) => pal().icon.gamma_multiply(0.35),
         (true, true) => pal().accent_ink,

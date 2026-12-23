@@ -15,12 +15,12 @@ use crate::lang::{t, tf};
 use crate::style::pal;
 
 /// What the window names each kind it can purge.
-const LABELS: [&str; 7] = ["Types", "Families", "Materials", "Pictures", msg!("View Filters"), "View Templates", msg!("Title Blocks")];
+const LABELS: [&str; 6] = ["Types", "Families", "Materials", "Pictures", msg!("View Filters"), "View Templates"];
 
 /// The Purge Unused window: which kinds are checked, what that would take out (kind and name), and which of those are
 /// unchecked, to keep.
 pub struct PurgeDialog {
-    pub(crate) kinds: [bool; 7],
+    pub(crate) kinds: [bool; 6],
     pub(crate) listed: Vec<(String, String)>,
     pub(crate) keep: Vec<(String, String)>,
 }
@@ -28,7 +28,7 @@ pub struct PurgeDialog {
 impl BimApp {
     /// Opens Purge Unused, as Revit's does: types and families checked.
     pub(crate) fn open_purge(&mut self) {
-        let mut d = PurgeDialog { kinds: [true, true, false, false, false, false, false], listed: Vec::new(), keep: Vec::new() };
+        let mut d = PurgeDialog { kinds: [true, true, false, false, false, false], listed: Vec::new(), keep: Vec::new() };
         self.relist_purge(&mut d);
         self.purge_dialog = Some(d);
     }
@@ -50,7 +50,7 @@ impl BimApp {
     pub(crate) fn purge_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.purge_dialog.take() else { return };
         let (mut close, mut purge, mut changed) = (false, false, false);
-        let r = Modal::new(UiId::new("purge-unused"), t("Purge Unused")).width(520.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("purge-unused"), t("Purge Unused")).width(520.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(4.0);
                 ui.label(
@@ -109,7 +109,7 @@ impl BimApp {
             let keep: Vec<Value> = d.keep.iter().map(|(kind, name)| json!({"kind": kind, "name": name})).collect();
             let done: Option<Value> = self.run("purge", json!({"kinds": kinds, "keep": keep}));
             let count = done.map_or(0, |r| r["count"].as_u64().unwrap_or(0));
-            self.status = crate::Status { text: tf("Purged {} unused.", &[&count.to_string()]), error: false };
+            self.status = crate::Status { text: tf("Purged {} unused.", &[&count.to_string()]), error: false, folders: Vec::new() };
             close = true;
         }
         if !(close || r.should_close()) {

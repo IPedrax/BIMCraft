@@ -64,7 +64,7 @@ pub(super) fn write_table(c: &str, path: &str, t: &schedule::Table, sheet: &str)
 }
 
 pub(super) fn column(heading: &str, kind: schedule::Kind) -> schedule::Column {
-    schedule::Column { heading: heading.to_string(), kind }
+    schedule::Column { heading: heading.to_string(), kind, ..schedule::Column::default() }
 }
 
 /// `steel_list`: every bar's mark, shape, count, length and weight, by host and mark, with the summary by grade and diameter.

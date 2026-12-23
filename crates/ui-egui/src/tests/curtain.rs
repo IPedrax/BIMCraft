@@ -139,7 +139,7 @@ fn edit_pattern_fits_evenly_and_anchors_rows_to_levels() {
     h.state_mut().open_curtain_editor("Loose CW");
     h.run();
     choose(&mut h, "Column Fit", "Fit Evenly");
-    pick(&mut h, egui::accesskit::Role::CheckBox, "Restart pattern at levels crossing");
+    pick(&mut h, Role::CheckBox, "Restart pattern at levels crossing");
     press(&mut h, "OK");
     let l = h.state().session.model.types.wall["Loose CW"].curtain.clone().unwrap();
     assert_eq!(l.columns.fit, bimcraft_core::curtain::Fit::Evenly);
@@ -290,11 +290,27 @@ fn cg_as_and_pw_are_curtain_grid_add_remove_segments_and_replace_panel_with_wall
 }
 
 #[test]
-fn properties_replaces_the_picked_panel_with_a_wall_that_takes_a_door() {
+fn a_door_clicked_on_a_curtain_panel_fills_the_panel_with_the_family() {
+    let mut h = app(TALL);
+    tool(&mut h, "Door");
+    click(&mut h, P2(1000.0, 0.0));
+    let m = &h.state().session.model;
+    let wall = tall_wall(&h);
+    assert!(!walls(&h).iter().any(|x| x.1.panel_of.is_some()), "no panel wall stands there");
+    let door = m.elements.iter().find_map(|(_, e)| match e {
+        Element::Door(o) if o.host == m.guid(wall) && o.cell.is_some() => Some(o),
+        _ => None,
+    });
+    assert!(door.is_some(), "the door fills the panel: {}", h.state().status.text);
+    assert!(h.state().selection.iter().any(|id| matches!(m.elements.get(*id), Some(Element::Door(_)))));
+}
+
+#[test]
+fn a_panel_wall_replaces_the_picked_panel_and_takes_a_door() {
     let mut h = app(TALL);
     let id = tall_wall(&h);
     tab_to(&mut h, 1000.0, 1);
-    press(&mut h, "Replace with Wall");
+    h.state_mut().replace_panel_with_wall();
     let w = walls(&h);
     let (made, wall) = w.iter().find(|x| x.1.panel_of.is_some()).expect("a wall in the cell");
     assert_eq!(wall.panel_of.unwrap().column, 0);
@@ -319,7 +335,7 @@ fn a_merged_panel_picked_is_replaced_with_one_wall_over_all_of_it() {
     // Over the second cell, Tab picks the merged panel, named by its first.
     tab_to(&mut h, 3000.0, 1);
     assert_eq!(h.state().curtain_part, Some((id, bimcraft_core::curtain::Address::Cell { column: 0, row: 0 })));
-    press(&mut h, "Replace with Wall");
+    h.state_mut().replace_panel_with_wall();
     let w = walls(&h);
     let (made, wall) = w.iter().find(|x| x.1.panel_of.is_some()).expect("a wall in the merged panel");
     assert_eq!(h.state().selection, [*made]);
@@ -441,6 +457,69 @@ fn tab_in_a_section_reaches_a_part_of_the_wall_it_looks_at() {
     h.run();
     key(&mut h, Key::Tab);
     assert_eq!(h.state().curtain_part, Some((id, Cell { column: 0, row: 1 })), "the upper row");
+}
+
+// ---------- mixing curtain parts and project owners ----------
+
+const REAR_WALL: &str = r#"wall {"points":[[0,1000],[4000,1000]],"height":6000}"#;
+
+fn mixed_tab_cycle(h: &mut Harness<BimApp>, at: Pos2, view: &str) {
+    use bimcraft_core::curtain::Address::Cell;
+    let front = tall_wall(h);
+    let rear = walls(h).into_iter().find_map(|(id, _)| (id != front).then_some(id)).unwrap();
+    click_at(h, at);
+    assert_eq!(h.state().selection, [front], "the first click takes the curtain wall in {view}");
+
+    key(h, Key::Tab);
+    assert_eq!(h.state().curtain_part, Some((front, Cell { column: 0, row: 1 })));
+
+    key(h, Key::Tab);
+    click_at(h, at);
+    assert_eq!(h.state().selection, [front], "one Tab from the panel takes the whole curtain wall in {view}");
+    assert_eq!(h.state().curtain_part, None, "the whole-wall stop leaves the panel");
+
+    key(h, Key::Tab);
+    assert_eq!(h.state().project_tab.current(), Some(rear), "the next Tab preselects the rear wall in {view}");
+    click_at(h, at);
+    assert_eq!(h.state().selection, [rear], "Tab and click take the rear wall in {view}");
+    assert_eq!(h.state().curtain_part, None);
+
+    key(h, Key::Tab);
+    click_at(h, at);
+    assert_eq!(h.state().selection, [front], "the cycle wraps to the front wall in {view}");
+    assert_eq!(h.state().curtain_part, None);
+
+    key(h, Key::Tab);
+    assert_eq!(h.state().curtain_part, Some((front, Cell { column: 0, row: 1 })), "parts remain reachable after wrapping");
+    key(h, Key::Tab);
+    assert_eq!(h.state().curtain_part, None);
+    h.hover_at(at + vec2(4., 0.));
+    h.run();
+    key(h, Key::Tab);
+    assert_eq!(h.state().curtain_part, Some((front, Cell { column: 0, row: 1 })), "moving within the panel resets the cycle");
+}
+
+#[test]
+fn mixed_curtain_tab_stops_at_the_whole_wall_then_reaches_the_rear_wall_in_a_section() {
+    let mut h = app(&format!("{TALL}\n{REAR_WALL}\nsection {{\"start\":[-1000,-3000],\"end\":[9000,-3000]}}"));
+    let id = find(&h, |e| matches!(e, Element::Section(_)));
+    h.state_mut().open_sheet(Sheet::Section(id));
+    h.run();
+    h.run();
+    let at = h.state().screen(P2(2000., 4500.));
+    mixed_tab_cycle(&mut h, at, "section");
+}
+
+#[test]
+fn mixed_curtain_tab_stops_at_the_whole_wall_then_reaches_the_rear_wall_in_3d() {
+    let mut h =
+        app(&format!("{TALL}\n{REAR_WALL}\ncamera {}", r#"{"name":"Facing curtain","eye":[2000,-12000,3000],"target":[2000,1000,3000]}"#));
+    let id = find(&h, |e| matches!(e, Element::View3D(_)));
+    h.state_mut().open_3d(Some(id));
+    h.run();
+    h.run();
+    let at = h.state().screen3([1000., 0., 4500.]);
+    mixed_tab_cycle(&mut h, at, "3d");
 }
 
 // ---------- grids by hand, and parts by Tab ----------
@@ -821,4 +900,87 @@ fn a_wall_on_its_centre_line_made_a_curtain_wall_asks_which_face_its_line_goes_t
     );
     h.state_mut().session.execute("undo", &json!({})).unwrap();
     assert_eq!(walls(&h)[0].1.type_name, "Generic - 200mm", "one step");
+}
+
+/// A project with the profile family "Mull" (a T, 80 by 100, type `Std`).
+const MULL: &str = r#"family {"name": "Mull", "category": "profile", "types": {"Std": {}}, "profile": [{"start": [-10, -60], "end": [30, -60]}, {"start": [30, -60], "end": [30, 20]}, {"start": [30, 20], "end": [40, 20]}, {"start": [40, 20], "end": [40, 40]}, {"start": [40, 40], "end": [-40, 40]}, {"start": [-40, 40], "end": [-40, 20]}, {"start": [-40, 20], "end": [-10, 20]}, {"start": [-10, 20], "end": [-10, -60]}]}"#;
+
+#[test]
+fn a_mullion_types_profile_is_picked_in_type_properties_and_greys_its_width_and_depth() {
+    let mut h = app(MULL);
+    let mullion = crate::properties::TypeDialog::new(&h.state().session.model, "mullion", "50 x 150".into(), Vec::new(), true);
+    h.state_mut().type_dialog = Some(mullion);
+    h.run();
+    assert_eq!(combo_value(&h, "Profile"), "Default (Rectangular)");
+    choose(&mut h, "Profile", "Mull : Std");
+    press(&mut h, "OK");
+    let m = &h.state().session.model;
+    let t = &m.types.mullion["50 x 150"];
+    assert!(t.is_profiled(), "{}", h.state().status.text);
+    // Opened again: the profile shown, and its width and depth the outline's box, which can't be typed.
+    let again = crate::properties::TypeDialog::new(m, "mullion", "50 x 150".into(), Vec::new(), true);
+    h.state_mut().type_dialog = Some(again);
+    h.run();
+    assert_eq!(combo_value(&h, "Profile"), "Mull : Std");
+    assert!(field_text(&h, "Width").starts_with("80"), "{}", field_text(&h, "Width"));
+    assert!(h.get_by_role_and_label(Role::TextInput, "Width").accesskit_node().is_disabled());
+    // Back to the rectangle, as wide and deep as the box.
+    choose(&mut h, "Profile", "Default (Rectangular)");
+    press(&mut h, "OK");
+    let t = &h.state().session.model.types.mullion["50 x 150"];
+    assert!(!t.is_profiled() && t.width() == 80.0 && t.depth() == 100.0, "{:?} {}", t.profile, h.state().status.text);
+}
+
+#[test]
+fn a_corner_mullion_type_has_no_profile_row() {
+    let mut h = app(MULL);
+    let corner = crate::properties::TypeDialog::new(&h.state().session.model, "cornermullion", "150 x 150".into(), Vec::new(), true);
+    h.state_mut().type_dialog = Some(corner);
+    h.run();
+    assert!(h.query_by_role_and_label(Role::ComboBox, "Profile").is_none());
+    assert!(h.query_by_role_and_label(Role::ComboBox, "Position").is_none(), "not a corner mullion's, as in Revit");
+}
+
+#[test]
+fn a_mullion_types_angle_and_position_are_set_in_type_properties_as_in_revit() {
+    let mut h = app(MULL);
+    let mullion = crate::properties::TypeDialog::new(&h.state().session.model, "mullion", "50 x 150".into(), Vec::new(), true);
+    h.state_mut().type_dialog = Some(mullion);
+    h.run();
+    assert_eq!(combo_value(&h, "Position"), "Perpendicular to Face");
+    choose(&mut h, "Position", "Parallel to Ground");
+    type_into(&mut h, "Angle", "15");
+    press(&mut h, "OK");
+    let t = &h.state().session.model.types.mullion["50 x 150"];
+    assert_eq!(t.position, bimcraft_core::curtain::MullionPosition::ParallelToGround, "{}", h.state().status.text);
+    assert_eq!(t.rotation, 15.0);
+    // Opened again, both as set.
+    let again = crate::properties::TypeDialog::new(&h.state().session.model, "mullion", "50 x 150".into(), Vec::new(), true);
+    h.state_mut().type_dialog = Some(again);
+    h.run();
+    assert_eq!(combo_value(&h, "Position"), "Parallel to Ground");
+    assert!(field_text(&h, "Angle").starts_with("15"), "{}", field_text(&h, "Angle"));
+}
+
+/// Type Properties of a mullion type with its Profile set, for a person to look at: `BIMCRAFT_MULLION_SHOTS=<folder>` writes it in
+/// both layouts, light and dark.
+#[test]
+fn mullion_profile_screenshots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_MULLION_SHOTS") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (prof, own) in [("bimcraft", true), ("rev", false)] {
+        for (dark, look) in [(false, "light"), (true, "dark")] {
+            let mut h = if own { bimcraft(MULL) } else { app(MULL) };
+            h.set_size(egui::vec2(1400.0, 900.0));
+            if dark {
+                h.ctx.set_theme(egui::Theme::Dark);
+            }
+            h.state_mut()
+                .run("type", serde_json::json!({"category": "mullion", "name": "50 x 150", "profile": {"family": "Mull", "type": "Std"}}));
+            let d = crate::properties::TypeDialog::new(&h.state().session.model, "mullion", "50 x 150".into(), Vec::new(), true);
+            h.state_mut().type_dialog = Some(d);
+            h.run_steps(8);
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("type-properties-{prof}-{look}.png"))).unwrap();
+        }
+    }
 }

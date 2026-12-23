@@ -34,6 +34,7 @@ pub(super) struct Kept {
     forms: Vec<FormText>,
     planes: Vec<RefPlane>,
     lines: Vec<RefLine>,
+    model_lines: Vec<bimcraft_core::family::ModelLine>,
     dimensions: Vec<FamilyDimension>,
     symbols: Vec<SymbolText>,
     connectors: Vec<connectors::ConnectorText>,
@@ -49,6 +50,7 @@ impl Kept {
             forms: ed.forms.clone(),
             planes: ed.planes.clone(),
             lines: ed.lines.clone(),
+            model_lines: ed.model_lines.clone(),
             dimensions: ed.dimensions.clone(),
             symbols: ed.symbols.clone(),
             connectors: ed.connectors.clone(),
@@ -62,6 +64,7 @@ impl Kept {
         ed.forms.clone_from(&self.forms);
         ed.planes.clone_from(&self.planes);
         ed.lines.clone_from(&self.lines);
+        ed.model_lines.clone_from(&self.model_lines);
         ed.dimensions.clone_from(&self.dimensions);
         ed.symbols.clone_from(&self.symbols);
         ed.connectors.clone_from(&self.connectors);
@@ -80,7 +83,7 @@ pub(crate) struct MoveDrag {
     /// Where the press snapped: the point the move is measured from.
     pub(super) base: P2,
     pub(super) view: bimcraft_core::render::View,
-    items: Vec<Picked>,
+    pub(super) items: Vec<Picked>,
     before: Kept,
     /// The family as it was: what a copy's points snap to (`snap_in_view`).
     pub(super) began: Result<Family, String>,
@@ -180,11 +183,13 @@ fn stays_said(s: &Stays, names: &Names) -> String {
     let said = |n: &Named| names.said(*n);
     match s {
         Stays::Datum(n) => tf("{} is a datum: it stays where it is.", &[&said(n)]),
+        Stays::Pinned(n) => super::pin::pinned_said(&said(n)),
         Stays::Origin(n) => tf("{} defines the origin: it stays where it is.", &[&said(n)]),
         Stays::Pivot(n) => tf("{} turns about its pivot: turn it by its rotate grip.", &[&said(n)]),
         Stays::Formula(n) => tf("A number of {} the move would change is worked out by a formula: change it in Family Types.", &[&said(n)]),
         Stays::Hosted(n) => tf("{} would leave the plane it is drawn on: move that plane with it.", &[&said(n)]),
         Stays::Mesh(n) => tf("{} is a file's triangles: it has no sketch to move.", &[&said(n)]),
+        Stays::Code(n) => tf("{} stands where its code puts it: change its code to move it.", &[&said(n)]),
     }
 }
 
@@ -295,7 +300,7 @@ impl FamilyEditor {
         let done = done.and_then(|()| {
             // What it leaves must pass the family's checks, a reference line still on its plane among them, if it did before.
             if drag.sound
-                && let Err(e) = self.family().and_then(|f| f.check(&|_| true))
+                && let Err(e) = self.family().and_then(|f| super::checked(&f))
             {
                 return Err(e);
             }
@@ -370,7 +375,11 @@ impl FamilyEditor {
                 && let Some(form) = copies.forms.get(k)
             {
                 moved.push(Picked::Form(forms.len()));
-                forms.push(ft.copied(form));
+                let mut copy = ft.copied(form);
+                // Both voids still follow the copied solid when the copies go beside their originals.
+                copy.original.uncut_by =
+                    ft.original.uncut_by.iter().flat_map(|g| std::iter::once(*g).chain(copies.guids.get(g).copied())).collect();
+                forms.push(copy);
                 was.push(i);
             }
         }
@@ -419,7 +428,18 @@ impl FamilyEditor {
             }
             self.dimensions.push(m);
         }
+        // Where the copies landed, some of what they were told is stale (FE-16).
+        self.tidy_cutting();
         (moved, selected, origin)
+    }
+
+    pub(super) fn pinned_plane_drag(&self, f: &Family, g: Guid, d: [f64; 3]) -> Option<String> {
+        let p = f.planes.iter().find(|p| p.guid == g)?;
+        let n = p.frame().z;
+        if n.iter().zip(d).map(|(n, d)| n * d).sum::<f64>().abs() <= 1e-9 {
+            return None;
+        }
+        self.pinned_refusal(&[Picked::Plane(g)]).or_else(|| f.pinned_hosted_on(g).next().and_then(|p| self.pinned_refusal(&[p])))
     }
 
     /// Plane `g` moved by `d` (the family's axes) as the plane's own drag moves it: along its normal, through the constraints where
@@ -428,6 +448,9 @@ impl FamilyEditor {
     #[allow(clippy::type_complexity)]
     fn plane_dragged(&mut self, g: Guid, d: [f64; 3]) -> Result<(), Result<(Unsat, f64), String>> {
         let f = self.family().map_err(Err)?;
+        if let Some(e) = self.pinned_plane_drag(&f, g, d) {
+            return Err(Err(e));
+        }
         let Some(p) = f.planes.iter().find(|p| p.guid == g) else { return Ok(()) };
         let n = p.frame().z;
         let dot = |a: [f64; 3]| a[0] * n[0] + a[1] * n[1] + a[2] * n[2];
@@ -435,21 +458,27 @@ impl FamilyEditor {
         let held = f.constrained() && f.dimensions.iter().any(|m| m.refs.contains(&DimRef::Plane(g)));
         if held {
             let at = dot(p.start) + along;
-            let edits = f.drag_plane(&self.values(), g, at).map_err(|e| Ok((e, at)))?;
+            let edits = f.drag_plane(&self.values(), g, at).map_err(|e| {
+                if e.dims.is_empty() && !e.message.starts_with(bimcraft_core::family::constraints::NOT_SATISFIED) {
+                    Err(e.message)
+                } else {
+                    Ok((e, at))
+                }
+            })?;
             self.apply_edits(edits);
         } else if let Some(p) = self.planes.iter_mut().find(|p| p.guid == g) {
             for (i, k) in n.iter().enumerate() {
                 p.start[i] += k * along;
                 p.end[i] += k * along;
             }
-            carry_lines(&mut self.lines, g, std::array::from_fn(|i| n[i] * along));
+            carry_lines(&mut self.lines, &mut self.model_lines, g, std::array::from_fn(|i| n[i] * along));
         }
         Ok(())
     }
 
     /// Whether the draft passes the family's checks (`Family::check`, its materials aside): what a drag must leave it doing.
     pub(super) fn sound(&self) -> bool {
-        self.family().is_ok_and(|f| f.check(&|_| true).is_ok())
+        self.family().is_ok_and(|f| super::checked(&f).is_ok())
     }
 
     /// The move given up, the draft put back as it was before it: whether there was one.
@@ -467,6 +496,10 @@ impl FamilyEditor {
     /// then each type solved and built. Refused, why; the caller puts the draft back.
     /// A refusal names what it is about as `names` does.
     pub(super) fn move_picked(&mut self, items: &[Picked], d: [f64; 3], broken: &[String], names: &Names) -> Result<(), String> {
+        // What is pinned keeps its place (FE-17): a copy, made unpinned, moves.
+        if let Some(e) = self.pinned_refusal(items) {
+            return Err(e);
+        }
         let f = self.family()?;
         let values = self.values();
         let mut moving = Moving::default();
@@ -477,6 +510,14 @@ impl FamilyEditor {
                 Picked::Form(i) => moving.forms.push(i),
                 _ => {}
             }
+        }
+        if let Some((i, _)) = f
+            .nested_instances
+            .iter()
+            .enumerate()
+            .find(|(_, n)| n.pinned && moving.host_shift(&f, &n.host, d).iter().any(|d| d.abs() > 1e-9))
+        {
+            return Err(super::pin::pinned_said(&bimcraft_core::family::select::said(&f, Picked::Nested(i))));
         }
         if !moving.is_empty() {
             let edits = f.move_by(&values, &moving, d).map_err(|e| match e {
@@ -628,7 +669,7 @@ impl FamilyEditor {
 }
 
 /// The reference lines drawn on plane `plane`, and on them, moved `by` (the family's axes) with it.
-pub(super) fn carry_lines(lines: &mut [RefLine], plane: Guid, by: [f64; 3]) {
+pub(super) fn carry_lines(lines: &mut [RefLine], model_lines: &mut [bimcraft_core::family::ModelLine], plane: Guid, by: [f64; 3]) {
     let mut moved: Vec<Guid> = Vec::new();
     for l in lines.iter_mut() {
         let on = match l.host {
@@ -641,6 +682,18 @@ pub(super) fn carry_lines(lines: &mut [RefLine], plane: Guid, by: [f64; 3]) {
                 l.end[k] += by;
             }
             moved.push(l.guid);
+        }
+    }
+    for l in model_lines {
+        let on = match l.host {
+            PlaneRef::Plane(h) => h == plane,
+            PlaneRef::Line(h, _) => moved.contains(&h),
+        };
+        if on {
+            for (k, delta) in by.iter().enumerate() {
+                l.start[k] += delta;
+                l.end[k] += delta;
+            }
         }
     }
 }

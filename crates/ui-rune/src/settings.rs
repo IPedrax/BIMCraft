@@ -21,7 +21,7 @@ const MAX_FILE: u64 = 1 << 20;
 pub const SIZES: RangeInclusive<f32> = 300.0..=16_000.0;
 
 /// The interface's languages, each by its code (also the name of its catalog) and in its own words.
-pub const LANGUAGES: [(&str, &str); 12] = [
+pub const LANGUAGES: [(&str, &str); 14] = [
     ("en", "English"),
     ("pt", "Português"),
     ("es", "Español"),
@@ -32,8 +32,10 @@ pub const LANGUAGES: [(&str, &str); 12] = [
     ("nl", "Nederlands"),
     ("it", "Italiano"),
     ("vi", "Tiếng Việt"),
+    ("tr", "Türkçe"),
     ("zh", "简体中文"),
     ("zh_TW", "繁體中文"),
+    ("uk", "Українська"),
 ];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

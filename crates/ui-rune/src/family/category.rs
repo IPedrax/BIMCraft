@@ -45,12 +45,19 @@ pub fn label(c: Category) -> &'static str {
         Category::VoiceOutlet => "Voice Outlets",
         Category::PatchPanel => "Patch Panels",
         Category::Rack => "Racks",
+        // Not offered in New Family yet: Rune has no planting tools.
+        Category::Planting => "Planting",
+        Category::Site => "Site",
         Category::Lighting => "Lighting",
         Category::Generic => "Generic",
         Category::Door => "Door",
         Category::Window => "Window",
         // Not offered in New Family: Rune has no editor for paper symbols yet (#600 drew it in egui).
         Category::Annotation => "Generic Annotation",
+        // Not offered either: a title block is a paper family too.
+        Category::TitleBlock => "Title Block",
+        // Not offered either: a profile is drawn as sketch lines, which Rune's family editor doesn't edit yet.
+        Category::Profile => "Profile",
     }
 }
 

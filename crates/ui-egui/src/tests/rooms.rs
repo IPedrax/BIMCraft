@@ -103,6 +103,28 @@ fn visibility_graphics_folds_a_categorys_subcategories_under_it_indented() {
 }
 
 #[test]
+fn a_walls_room_area_row_is_grey_until_the_project_measures_by_wall() {
+    let mut h = app(&format!("{BOX}\nwall {{\"points\": [[4000,0],[4000,6000]]}}\nroom {{\"point\": [2000, 3000]}}"));
+    click(&mut h, P2(4000.0, 4500.0));
+    let wall = h.state().selection[0];
+    h.get_by_role_and_label(Role::ComboBox, "Area Measured At").scroll_to_me();
+    h.run();
+    assert!(is_disabled(&h, Role::ComboBox, "Area Measured At"), "the project measures every wall one way");
+    assert_eq!(combo_value(&h, "Area Measured At"), "At wall centre line");
+    h.state_mut().run("room_area", json!({"at": "finish"}));
+    h.run();
+    assert!(is_disabled(&h, Role::ComboBox, "Area Measured At"), "still the project's");
+    assert_eq!(combo_value(&h, "Area Measured At"), "At wall finish");
+    // By Wall: the row takes the wall's own measurement, and is editable.
+    h.state_mut().run("room_area", json!({"at": "wall"}));
+    h.run();
+    assert!(!is_disabled(&h, Role::ComboBox, "Area Measured At"), "each wall may say");
+    assert_eq!(combo_value(&h, "Area Measured At"), "At wall finish", "the last setting, now the wall's own");
+    choose(&mut h, "Area Measured At", "At wall centre line");
+    assert_eq!(field(&h, wall, "room_area"), json!("centre"));
+}
+
+#[test]
 fn a_walls_room_bounding_is_switched_off_in_its_properties() {
     let mut h = app(&format!("{BOX}\nwall {{\"points\": [[4000,0],[4000,6000]]}}\nroom {{\"point\": [2000, 3000]}}"));
     let room = find(&h, |e| matches!(e, Element::Room(_)));
@@ -145,6 +167,30 @@ fn a_3d_views_rooms_are_unticked_until_ticked_in_visibility_graphics() {
     pick(&mut h, Role::CheckBox, "Rooms");
     press(&mut h, "OK");
     assert!(shown(&h));
+}
+
+/// A room isn't seen in 3D but while selected, as a see-through solid: only the selection is looked through for one, not every
+/// element of a tower on every frame; with Rooms ticked in Visibility/Graphics, every room is drawn.
+#[test]
+fn a_3d_view_draws_a_selected_room_and_every_room_once_rooms_are_shown() {
+    let mut h = app(&format!(
+        "{BOX}\nwall {{\"points\": [[4000, 0], [4000, 6000]]}}\nroom {{\"point\": [2000, 3000]}}\nroom {{\"point\": [6000, 3000]}}"
+    ));
+    let rooms = ids(&h, "room");
+    assert_eq!(rooms.len(), 2);
+    press(&mut h, "Default 3D View");
+    let drawn = |h: &Harness<BimApp>| -> Vec<Id> {
+        h.state().orbit.rooms.as_ref().map(|(_, solids)| solids.keys().copied().collect()).unwrap_or_default()
+    };
+    assert!(drawn(&h).is_empty(), "none selected, none drawn");
+    h.state_mut().selection = vec![rooms[1]];
+    h.run();
+    assert_eq!(drawn(&h), [rooms[1]], "the selected one");
+    shortcut(&mut h, "VV");
+    pick(&mut h, Role::CheckBox, "Rooms");
+    press(&mut h, "OK");
+    h.run();
+    assert_eq!(drawn(&h), rooms, "every room, shown");
 }
 
 /// The palette reads its elements' JSON every frame, and a component's says the room it stands in, which costs its level's room

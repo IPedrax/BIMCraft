@@ -12,6 +12,8 @@ use crate::geom::{self, P2};
 use crate::model::{Element, Guid, Id, Mass, Model};
 use crate::view3d::P3;
 
+mod blend;
+
 pub const FLOOR: &str = "Mass Floor";
 pub const FACE: &str = "Mass Face";
 
@@ -224,31 +226,76 @@ pub fn follow(e: &mut Element, ms: &Mass, mass: Id, face: Face) -> Result<(), St
     }
 }
 
-/// A mass mirrored in place runs its outline round the other way, so its edge `f` of `n` is edge `n - 2 - f` (mod `n`) now:
-/// the faces its walls were made on, numbered again, so they follow the same edges.
+/// Renumber the walls of a mirrored mass to follow their original edges. Reversing the ring moves edge f to n - 2 - f
+/// (mod n), or n - 1 - f for a blend whose first corner stays at the start.
 pub fn mirrored(m: &mut Model, mass: Id) {
+    let lookup = m.lookup();
+    mirrored_with_lookup(m, mass, &lookup);
+}
+
+// A relocation already has the referrers of every mass it moves. Renumbering edges keeps those links.
+pub(crate) fn mirrored_with_lookup(m: &mut Model, mass: Id, lookup: &crate::derived::Lookup) {
     let (Some(Element::Mass(ms)), Some(guid)) = (m.elements.get(mass), m.elements.guid(mass)) else { return };
     let n = ms.boundary.len();
-    for params in m.elements.values_mut().filter_map(Element::params_mut) {
-        if let Some(o) = params.get_mut(FACE).and_then(Value::as_object_mut)
-            && mark(o, "mass") == Some(guid)
-            && let Some(f) = o.get("face").and_then(Value::as_u64).and_then(|f| usize::try_from(f).ok()).filter(|f| *f < n)
+    let offset = if ms.top.as_ref().is_some_and(|t| t.len() != n) { 1 } else { 2 };
+    for id in lookup.referrers(&guid) {
+        let Some((owner, Face::Edge(face))) = m.elements.get(id).and_then(face_of) else { continue };
+        if owner != guid || face >= n {
+            continue;
+        }
+        let mirrored = (2 * n - offset - face) % n;
+        if mirrored != face
+            && let Some(mark) =
+                m.elements.get_mut(id).and_then(Element::params_mut).and_then(|p| p.get_mut(FACE)).and_then(Value::as_object_mut)
         {
-            o.insert("face".into(), Value::from((2 * n - 2 - f) % n));
+            mark.insert("face".into(), Value::from(mirrored));
         }
     }
 }
 
-/// The outline of a lofted mass a fraction `t` of the way up, from `bottom` (0) to `top` (1): each corner that far along its
-/// straight way to its twin.
+/// A section a fraction `t` of the way up. At the ends of a blend return just the original corners, so a floor or
+/// a snap on a cap sees the outline as drawn.
 pub fn ring_at(bottom: &[P2], top: &[P2], t: f64) -> Vec<P2> {
+    if bottom.len() != top.len() {
+        if t == 0.0 {
+            return bottom.to_vec();
+        }
+        if t == 1.0 {
+            return top.to_vec();
+        }
+        if let Some((a, b)) = blend::pair(bottom, top) {
+            return interpolate(&a.points, &b.points, t);
+        }
+    }
+    interpolate(bottom, top, t)
+}
+
+fn interpolate(bottom: &[P2], top: &[P2], t: f64) -> Vec<P2> {
     bottom.iter().zip(top).map(|(a, b)| *a + (*b - *a) * t).collect()
 }
 
-/// Whether face `f` of a mass stands plumb: its top edge is right over its bottom edge, so a wall of its height fits it.
+/// Whether face `f` of a mass stands plumb over the whole original footprint edge.
 pub fn plumb(bottom: &[P2], top: &[P2], f: usize) -> bool {
-    let n = bottom.len();
-    [f, (f + 1) % n].iter().all(|i| matches!((bottom.get(*i), top.get(*i)), (Some(a), Some(b)) if a.dist(*b) <= 1e-6))
+    if f >= bottom.len() {
+        return false;
+    }
+    if bottom.len() != top.len() {
+        return plumb_faces(bottom, top)[f];
+    }
+    plumb_edge(bottom, top, f)
+}
+
+fn plumb_edge(bottom: &[P2], top: &[P2], f: usize) -> bool {
+    [f, (f + 1) % bottom.len()].iter().all(|&i| bottom[i].dist(top[i]) <= 1e-6)
+}
+
+/// Test all edges against a single pairing. A corner inside an edge can lean even when both ends stand plumb.
+pub(crate) fn plumb_faces(bottom: &[P2], top: &[P2]) -> Vec<bool> {
+    if let Some((a, b)) = blend::pair(bottom, top) {
+        let n = a.points.len();
+        return a.corners.windows(2).map(|edge| (edge[0]..=edge[1]).all(|i| a.points[i % n].dist(b.points[i % n]) <= 1e-6)).collect();
+    }
+    (0..bottom.len()).map(|i| top.len() == bottom.len() && plumb_edge(bottom, top, i)).collect()
 }
 
 /// How many strips up its height a side that isn't flat is cut into. A side is flat when its twin edges are parallel (a sheared
@@ -256,27 +303,45 @@ pub fn plumb(bottom: &[P2], top: &[P2], f: usize) -> bool {
 /// inside it. shortcut: the error shrinks as 1/strips (under 2% of the volume for a 45° turn); raise it if a loft needs finer.
 const STRIPS: usize = 16;
 
-/// The skin of a lofted mass as triangles turned out: `bottom` at height `z.0`, `top` at `z.1` (both counter-clockwise, twin
-/// for twin), a flat side as two triangles, a twisted one as [`STRIPS`] strips of them (fewer when the outline has very many
-/// points), and the two caps.
+/// The outward skin of a lofted mass from its counter-clockwise outlines. A blend uses the same seams on the caps
+/// and sides, and the same number of strips on adjacent sides so every triangle edge has a mate.
 pub fn tris(bottom: &[P2], top: &[P2], z: (f64, f64)) -> Vec<[P3; 3]> {
     let at = |p: P2, z: f64| [p.0, p.1, z];
-    let pt = |ring: &[P2], i: usize, z: f64| at(ring.get(i % ring.len().max(1)).copied().unwrap_or_default(), z);
     let mut out = Vec::new();
-    for [a, b, c] in geom::triangulate(top) {
-        out.push([pt(top, a, z.1), pt(top, b, z.1), pt(top, c, z.1)]);
-    }
-    for [a, b, c] in geom::triangulate(bottom) {
-        out.push([pt(bottom, a, z.0), pt(bottom, c, z.0), pt(bottom, b, z.0)]);
-    }
+    let pair = blend::pair(bottom, top);
+    let (bottom, top) = if let Some((a, b)) = &pair {
+        b.cap(top, |t| out.push(t.map(|p| at(p, z.1))));
+        a.cap(bottom, |[a, b, c]| out.push([a, c, b].map(|p| at(p, z.0))));
+        (a.points.as_slice(), b.points.as_slice())
+    } else {
+        for t in geom::triangulate(top) {
+            out.push(t.map(|i| at(top[i], z.1)));
+        }
+        for [a, b, c] in geom::triangulate(bottom) {
+            out.push([a, c, b].map(|i| at(bottom[i], z.0)));
+        }
+        (bottom, top)
+    };
     let n = bottom.len().min(top.len());
     let strips = (20_000 / n.max(1)).clamp(1, STRIPS);
+    let flat = |i: usize| {
+        let (u, v) = (bottom[(i + 1) % n] - bottom[i], top[(i + 1) % n] - top[i]);
+        u.cross(v).abs() <= 1e-9 * u.length() * v.length() + 1e-9
+    };
+    let split_all = pair.is_some() && (0..n).any(|i| !flat(i));
     for i in 0..n {
         let ((b0, b1), (t0, t1)) = ((bottom[i], bottom[(i + 1) % n]), (top[i], top[(i + 1) % n]));
-        let flat = (b1 - b0).cross(t1 - t0).abs() <= 1e-9 * (b1 - b0).length() * (t1 - t0).length() + 1e-9;
-        let k = if flat { 1 } else { strips };
-        // The side's corners a fraction `f` of the way up.
-        let at = |f: f64| ((b0 + (t0 - b0) * f, b1 + (t1 - b1) * f), z.0 + (z.1 - z.0) * f);
+        let k = if split_all || !flat(i) { strips } else { 1 };
+        // Use the exact top vertices on the last strip of a blend, including for non-integral coordinates.
+        let at = |f: f64| {
+            if pair.is_some() && f == 0.0 {
+                ((b0, b1), z.0)
+            } else if pair.is_some() && f == 1.0 {
+                ((t0, t1), z.1)
+            } else {
+                ((b0 + (t0 - b0) * f, b1 + (t1 - b1) * f), z.0 + (z.1 - z.0) * f)
+            }
+        };
         for j in 0..k {
             let (((l0, l1), zl), ((h0, h1), zh)) = (at(j as f64 / k as f64), at((j + 1) as f64 / k as f64));
             out.push([[l0.0, l0.1, zl], [l1.0, l1.1, zl], [h1.0, h1.1, zh]]);
@@ -349,17 +414,45 @@ pub fn section_lines(skin: &[[P3; 3]], p: P2, u: P2, len: f64) -> Vec<Vec<P2>> {
     lines
 }
 
-/// What is wrong with lofting between `bottom` and `top`, if anything: they pair up one for one, run the same way round, and the
-/// outline between them keeps its area all the way up. (The area is a quadratic of the height, so sixteen steps see it dip to
-/// nothing.)
+/// Both outlines must run the same way round and the section must keep its area all the way up.
 pub fn loft_problem(bottom: &[P2], top: &[P2]) -> Option<String> {
-    if top.len() != bottom.len() {
-        return Some(format!("its top outline has {} points and its footprint {}; they pair up one for one", top.len(), bottom.len()));
-    }
     let base = geom::area(bottom);
-    if geom::area(top) * base <= 0.0 {
+    let crown = geom::area(top);
+    if crown * base <= 0.0 {
         return Some("its top outline runs the other way round from its footprint".into());
     }
+    if bottom.len() != top.len() {
+        // Use the same first corners as Mass::footprint and Mass::top_ring, also on a clockwise edit.
+        let reversed;
+        let (bottom, top) = if base < 0.0 {
+            let reverse = |r: &[P2]| r.iter().rev().copied().collect::<Vec<_>>();
+            reversed = (reverse(bottom), reverse(top));
+            (reversed.0.as_slice(), reversed.1.as_slice())
+        } else {
+            (bottom, top)
+        };
+        let (base, crown) = (base.abs(), crown.abs());
+        if geom::ring_edges(bottom).chain(geom::ring_edges(top)).any(|(a, b)| a.dist(b) < 1e-6) {
+            return Some("its blended outlines need distinct consecutive points".into());
+        }
+        let (a, b) = blend::pair(bottom, top)?;
+        if a.points.len() > crate::model::MAX_POINTS {
+            return Some(format!("its blended outline has more than {} points", crate::model::MAX_POINTS));
+        }
+        // Area is quadratic because the paired corners move linearly. Check its interior minimum directly,
+        // including a collapse between two sixteenths.
+        let area = |t| geom::area(&interpolate(&a.points, &b.points, t));
+        let quadratic = 2.0 * (base + crown - 2.0 * area(0.5));
+        if quadratic > 0.0 {
+            let t = 0.5 + (base - crown) / (2.0 * quadratic);
+            if t > 0.0 && t < 1.0 && area(t) <= crate::model::TOL * crate::model::TOL {
+                return Some(format!("lofted between its outlines it collapses {:.2}% of the way up", t * 100.0));
+            }
+        }
+        return blend::crosses(&a.points, &b.points)
+            .then(|| "the blended outline crosses itself. Check the starting corners of both outlines".into());
+    }
+    // Preserve the existing checks for explicit pairs.
     (1..16).find_map(|k| {
         let ring = ring_at(bottom, top, f64::from(k) / 16.0);
         (geom::area(&ring) * base <= crate::model::TOL * crate::model::TOL)

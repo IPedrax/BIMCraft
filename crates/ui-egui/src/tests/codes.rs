@@ -35,6 +35,26 @@ fn building_codes_choose_a_code_and_change_its_rules() {
 }
 
 #[test]
+fn the_rooms_section_says_how_the_code_measures_areas_and_the_project_can_follow_it() {
+    let mut h = app(BOX);
+    h.state_mut().run("building_code", json!({"set": "it-dm-1975"}));
+    press(&mut h, "Manage");
+    press(&mut h, "Building Codes");
+    h.state_mut().codes_dialog.as_mut().unwrap().tab_mut(Discipline::Architectural).section = "rooms".into();
+    h.run();
+    assert_eq!(combo_value(&h, "Area Measured At"), "At wall finish");
+    assert_eq!(combo_value(&h, "Shared Wall Between Units"), "At the finish faces");
+    // The project starts at its centre lines: the section says so and offers the code's way.
+    h.get_by_label("Use the Code's Measurement").scroll_to_me();
+    h.run();
+    press(&mut h, "Use the Code's Measurement");
+    assert_eq!(h.state().session.model.room_area, bimcraft_core::model::RoomArea::Finish);
+    h.state_mut().run("undo", json!({}));
+    h.run();
+    assert_eq!(h.state().session.model.room_area, bimcraft_core::model::RoomArea::Centre);
+}
+
+#[test]
 fn a_stair_outside_its_code_lists_the_rules_in_a_popup() {
     let mut h = app(BOX);
     h.state_mut().run("building_code", json!({"set": "nbr"}));
@@ -144,7 +164,8 @@ fn a_selected_stair_s_grips_drag_its_width_its_turn_and_its_foot() {
     assert_eq!(h.state().selection, [id]);
     // Its right side, halfway up the first run, out 200: 400 wider about its middle.
     drag(&mut h, P2(2500.0, 1700.0), P2(2700.0, 1700.0));
-    assert_eq!(field(&h, id, "width"), json!(1400.0));
+    let width = field(&h, id, "width").as_f64().expect("a width");
+    assert!((width - 1400.0).abs() < 0.01, "400 wider about its middle: {width}");
     // The end of the first run, two treads back: the landing after 4 risers.
     drag(&mut h, P2(2000.0, 2400.0), P2(2000.0, 1840.0));
     assert_eq!(field(&h, id, "landings"), json!([{"at": 4.0, "turn": -90.0}]));

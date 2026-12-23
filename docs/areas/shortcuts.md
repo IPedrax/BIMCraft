@@ -181,11 +181,15 @@ Help (Markdown)… in the Keyboard Shortcuts dialog writes `bimcraft-shortcuts.m
 - one table per category with exactly two columns: **Command** and **Active**;
 - **Active** lists every combination that currently works, including combinations assigned by the user;
 - a separate reference table of reserved and system combinations;
-- hints in the interface language's layout, such as `Ctrl+Z (Ctrl+Y)` in German, `WA (ZQ)` in French, `Ctrl+1 (Ctrl+Ă)` in Vietnamese or `Ctrl+A (AltGr+Ą)` in Polish.
+- hints in the interface language's layout, such as `Ctrl+Z (Ctrl+Y)` in German, `WA (ZQ)` in French, `Ctrl+1 (Ctrl+Ă)` in Vietnamese, `Ctrl+D (Ctrl+В)` in Russian or `Ctrl+A (AltGr+Ą)` in Polish.
 
 After saving, the dialog shows one clickable link to the file. The link opens the file with the application associated with `.md` in the operating system (for example MarkText), not in a browser.
 
 The file can be opened in GitHub, VS Code, Obsidian, or printed. It cannot be imported; use `.bks`, `.txt`, or `.json` for a backup.
+
+## Fixed keys in Modify
+
+Space acts on the selection, in this order: walls, stairs, doors and windows in it flip; with none of them, one component or column, or a dragged selection, turns a quarter turn; otherwise the selected plan symbols' circuit labels step round (right, above, left, below). `Ctrl+Space` (`Cmd+Space` on macOS, where the system takes it for Spotlight unless that is turned off) always steps the labels of the selected symbols, even beside walls that Space flips. Each press is one Undo step. `Ctrl+Space` is not reserved: an action assigned to it in Keyboard Shortcuts runs instead.
 
 ## Reserved keys
 

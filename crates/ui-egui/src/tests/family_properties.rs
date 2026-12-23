@@ -24,7 +24,7 @@ fn browse(h: &mut Harness<BimApp>, label: &str) {
 }
 
 /// The browser's row `label` right-clicked, then its menu's `item` (the one drawn last, over the palette).
-fn browser_menu(h: &mut Harness<BimApp>, label: &str, item: &str) {
+pub(super) fn browser_menu(h: &mut Harness<BimApp>, label: &str, item: &str) {
     h.get_by_label(label).scroll_to_me();
     h.run();
     h.get_by_label(label).click_secondary();
@@ -96,6 +96,24 @@ fn the_browsers_menu_moves_a_form_down_and_up_deletes_it_and_edits_its_sketch() 
     // Edit Extrusion: its sketch again, sketch mode on.
     browser_menu(&mut h, "1. Extrusion", "Edit Extrusion");
     assert!(editor(&h).sketching(), "{}", h.state().status.text);
+}
+
+#[test]
+fn ctrl_u_in_family_symbol_text_keeps_its_prefix_and_backspace_still_edits() {
+    let mut h = document(Category::Generic);
+    press(&mut h, "Annotate");
+    press(&mut h, "Text");
+    let field = "Symbol Text 1";
+    type_into(&mut h, field, "styles");
+    key(&mut h, Key::Home);
+    for _ in 0..3 {
+        key(&mut h, Key::ArrowRight);
+    }
+    h.key_press_modifiers(Modifiers::CTRL, Key::U);
+    h.run();
+    assert_eq!(h.get_by_label(field).value().as_deref(), Some("styles"));
+    key(&mut h, Key::Backspace);
+    assert_eq!(h.get_by_label(field).value().as_deref(), Some("stles"));
 }
 
 #[test]
@@ -187,7 +205,7 @@ fn rv2_screenshots() {
     h.state_mut().home.shown = false;
     h.run();
     press(&mut h, "File");
-    press(&mut h, "New ⏵");
+    press(&mut h, "New");
     save(&mut h, "file-menu", [40, 40, 290, 240]);
     key(&mut h, Key::Escape);
     key(&mut h, Key::Escape);

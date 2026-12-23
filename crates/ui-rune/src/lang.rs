@@ -14,9 +14,9 @@ thread_local! {
 }
 
 /// The catalog codes the interface has: English, then one for each `translations/ui/<code>.po`.
-const CODES: [&str; 12] = ["en", "pt", "es", "pl", "cs", "fr", "de", "nl", "it", "vi", "zh", "zh_TW"];
+const CODES: [&str; 14] = ["en", "pt", "es", "pl", "cs", "fr", "de", "nl", "it", "vi", "tr", "zh", "zh_TW", "uk"];
 
-/// The code of the catalog a system locale asks for (`pt-BR`, `es_419.UTF-8`, `zh-TW`, `vi_VN`), English when there is none:
+/// The code of the catalog a system locale asks for (`pt-BR`, `es_419.UTF-8`, `zh-TW`, `vi_VN`, `tr_TR`), English when there is none:
 /// the language's two letters, except Chinese, whose traditional locales (TW, HK, MO, Hant) have a catalog of their own.
 pub fn code_of(locale: &str) -> &'static str {
     let lower = locale.trim().to_lowercase();
@@ -66,6 +66,9 @@ mod tests {
         assert_eq!(code_of("pt-BR"), "pt");
         assert_eq!(code_of("es_419.UTF-8"), "es");
         assert_eq!(code_of("vi_VN"), "vi");
+        assert_eq!(code_of("uk"), "uk");
+        assert_eq!(code_of("uk-UA"), "uk");
+        assert_eq!(code_of("uk_UA.UTF-8"), "uk");
         assert_eq!(code_of("zh-CN"), "zh");
         assert_eq!(code_of("zh_TW.UTF-8"), "zh_TW");
         assert_eq!(code_of("zh-Hant"), "zh_TW");

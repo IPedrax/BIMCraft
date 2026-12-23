@@ -74,6 +74,24 @@ its member second, so Tab steps from the group to the element in it. Selecting a
 (`Model::with_members`). `exclude_member {ids}` takes members out of their instances (Revit's Exclude): the elements go, the
 slot remembers them, and `restore_excluded {id}` puts every excluded member of an instance back as its type has it.
 
+## Visibility in a view
+
+A group is hidden and shown in a view as a whole through the `graphics` command's `hide_groups` and `show_groups` lists of group
+instance ids. The command expands each group into its non-excluded, drawable participants (`groups::drawn_members`) and writes
+their existing per-element `Graphics.elements[guid].hidden` overrides: hiding sets `hidden = true` while keeping every other
+member override, and showing clears only `hidden` (dropping empty overrides). Passing a group in both lists hides and then shows
+it, as `hide_elements` followed by `show_elements` does, and one call is one undo step. `hide_elements` and `show_elements`
+refuse group ids and point at `hide_groups`.
+
+A detail group belongs to its `DetailGroup.view`: hiding or showing it in another view is refused with the name of the view where
+it is placed. A model group is independent in every view, so it can be hidden on one plan and remain visible on another plan, a
+section or the 3D view. The `graphics` reply's `hidden_groups` lists the groups that have at least one drawable member in that
+view and all of them hidden by element override; hidden categories and excluded members do not count, and a group with no
+drawable members is never listed. After `restore_excluded` the restored member is visible until the group is hidden again. These
+settings are view-own (`hide_groups` and `show_groups` are refused for templates) and add no fields to the group model or file
+format. On the desktop, Hide in View on a selected group sends `hide_groups`, Hide Category hides its members' categories, and
+Reveal Hidden Elements -> Unhide Element (on the group or a member reached by Tab) sends `show_groups`.
+
 ## Edit Group
 
 `edit_group {id}` starts editing an instance (Revit's Edit Group): while it is on, its members change freely, `edit_group {add:
@@ -102,7 +120,7 @@ Repeating details still draw their type's members, as before.
 
 The Modify tab's Create panel has Create Group (GP), always there: a selection that can't make one group asks which kind to
 make of it (`groups::group_split_window`: Model elements only, Detail elements only, each with how many it takes, or Cancel), and
-runs `create_group {only}`. Model Group (Place Model Group, MG, with the type and Flexible on the Options Bar) is there once there is
+runs `create_group {only}`. Place Group (Place Model Group, MG, with the type and Flexible on the Options Bar) is there once there is
 a model group. Flexible's hover note (`groups::FLEXIBLE_TIP`, on the Options Bar and on the Properties row) says what it does. With a
 group selected, the Group panel has Edit Group (GE), Ungroup (UG) and Restore All Excluded (RA); with a member selected (Tab),
 Exclude (EM), and Properties sets only its parameters that vary by group instance, the rest greyed (`groups::held`).
@@ -118,7 +136,10 @@ with members selected takes those at once). Esc or the button again stops pickin
 it. The right-click menu offers the same. A selected group lights its members, with a dashed frame round them and a cross at its
 origin (`canvas::group_frames`); sections and the 3D view pick a member's group too, and light its members. A group under the
 pointer lights its members in the hover colour (`groups::hover_lit`; in a plan, `canvas::paint_hovered`), so what a click takes
-is seen before Tab steps into it. A command the core refuses as a group
+is seen before Tab steps into it. Move, Copy, Rotate and Mirror show a group where a click would leave it by its members, which
+own its lines and faces (`BimApp::moving`), in a plan, the 3D view and a section; in a section or an elevation a model group moves
+and copies along the view only, as it stands on its level (`move {view}` refuses a rise), so the pointer is held level with the
+base point. `BIMCRAFT_GROUP_MOVE_DUMP=<folder>` with `group_move_previews_in_three_looks` writes the three previews. A command the core refuses as a group
 conflict opens Group Changed (`groups::Conflict`): Ungroup, Create New Type or Cancel, which run it again through
 `resolve_group`. `BIMCRAFT_GROUPS_DUMP=<folder>` with the test
 `group_screenshots` writes pictures of these, light and dark.

@@ -7,6 +7,7 @@
 //! over-constrained. The marks are the core's (`constraints::marks`), painted over the view's picture. Angular Dimension
 //! (F7c) picks lines that cross (reference lines, plane traces, lines of forms) and a click on nothing places its arc; its
 //! label is an Angle parameter.
+use super::select_box::Picked;
 use super::views::{PICKED, Views};
 use super::*;
 pub(super) use bimcraft_core::family::constraints::DimMark;
@@ -688,6 +689,8 @@ impl FamilyEditor {
     pub(super) fn drop_tools(&mut self) {
         self.views.drawing = None;
         self.views.measuring = None;
+        self.views.cutting = None;
+        self.views.painting = None;
         self.views.picking = None;
         self.views.dimensioning = None;
         self.views.witnessing = None;
@@ -864,8 +867,20 @@ impl FamilyEditor {
                             moving.push(l.guid);
                         }
                     }
+                    for line in &mut self.model_lines {
+                        if line.guid == g || matches!(line.host, PlaneRef::Line(host, _) if moving.contains(&host)) {
+                            for (k, delta) in by.iter().enumerate() {
+                                line.start[k] += delta;
+                                line.end[k] += delta;
+                            }
+                        }
+                    }
                 }
                 Edit::LineEnds(g, start, end) => {
+                    if let Some(l) = self.model_lines.iter_mut().find(|l| l.guid == g) {
+                        l.start = start;
+                        l.end = end;
+                    }
                     if let Some(l) = self.lines.iter_mut().find(|l| l.guid == g) {
                         l.start = start;
                         l.end = end;
@@ -937,6 +952,9 @@ impl FamilyEditor {
         let Ok(f) = self.family() else { return };
         match f.drag_plane(&self.values(), g, to) {
             Ok(edits) => self.apply_edits(edits),
+            Err(e) if e.dims.is_empty() && !e.message.starts_with(NOT_SATISFIED) => {
+                self.views.status = Some(e.message);
+            }
             Err(e) => {
                 self.views.drag = None;
                 self.unsatisfied(e, Retry::Drag(g, to));
@@ -947,17 +965,31 @@ impl FamilyEditor {
     /// Align: `target` moved onto `reference`, with its padlock left at `at` (the view's mm) in view `which`.
     pub(super) fn align_through(&mut self, reference: DimRef, target: DimRef, at: P2, which: Which) {
         let Ok(f) = self.family() else { return };
+        // What Align would move, pinned, keeps its place (FE-17).
+        let form = |g: Guid| f.forms.iter().position(|x| x.guid == g).map(Picked::Form);
+        let moved = match target {
+            DimRef::Plane(g) => Some(Picked::Plane(g)),
+            DimRef::Line(g, _) | DimRef::LinePoint(g, _) => Some(Picked::Line(g)),
+            DimRef::ModelLine(_) | DimRef::ModelLinePoint(..) => None,
+            DimRef::Form(g, _) | DimRef::Sketch(g, _) | DimRef::Point(g, _, _) => form(g),
+        };
+        if let Some(e) = moved.and_then(|p| self.pinned_refusal(&[p])) {
+            self.views.status = Some(e);
+            return;
+        }
         match constraints::align(&f, &self.values(), &reference, &target) {
             Ok(edits) => {
                 // What it turned or moved must still build: a draft sound before stays sound, else it is as it was.
-                let sound = |f: &Family| f.check(&|_| true).is_ok();
-                let was = sound(&f)
-                    .then(|| (self.forms.clone(), self.planes.clone(), self.lines.clone(), self.params.clone(), self.types.clone()));
+                let sound = |f: &Family| super::checked(f).is_ok();
+                let was = sound(&f).then(|| {
+                    let lines = (self.lines.clone(), self.model_lines.clone());
+                    (self.forms.clone(), self.planes.clone(), lines, self.params.clone(), self.types.clone())
+                });
                 self.apply_edits(edits);
                 if let Some(was) = was
-                    && let Err(e) = self.family().and_then(|f| f.check(&|_| true))
+                    && let Err(e) = self.family().and_then(|f| super::checked(&f))
                 {
-                    (self.forms, self.planes, self.lines, self.params, self.types) = was;
+                    (self.forms, self.planes, (self.lines, self.model_lines), self.params, self.types) = was;
                     self.views.status = Some(tf("Align can't put it there: {}", &[&e]));
                     return;
                 }
@@ -1000,6 +1032,7 @@ impl FamilyEditor {
         let lock = FamilyDimension {
             id: 0,
             guid: Guid::new(),
+            pinned: false,
             view,
             refs: vec![reference, target],
             at,
@@ -1012,7 +1045,7 @@ impl FamilyEditor {
         let before = self.dimensions.clone();
         if let Err(e) = self.try_dimensions(|dims| dims.push(lock)) {
             self.views.status = Some(said(e));
-        } else if let Err(e) = self.family().and_then(|f| f.check(&|_| true)) {
+        } else if let Err(e) = self.family().and_then(|f| super::checked(&f)) {
             // A lock the family can't keep (references that aren't parallel as drawn) isn't left behind.
             self.dimensions = before;
             self.views.status = Some(e);
@@ -1053,7 +1086,7 @@ impl FamilyEditor {
     pub(crate) fn constraints_dialog(&mut self, ctx: &Context) {
         let Some(u) = self.views.unsatisfied.clone() else { return };
         let (mut remove, mut cancel) = (false, false);
-        let r = Modal::new(UiId::new("family-constraints"), t(UNSATISFIED)).width(480.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("family-constraints"), t(UNSATISFIED)).width(480.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(&u.message);
             });
@@ -1101,7 +1134,7 @@ impl FamilyEditor {
     pub(crate) fn create_parameter_dialog(&mut self, ctx: &Context) {
         let Some(mut c) = self.views.creating.take() else { return };
         let (mut ok, mut cancel) = (false, false);
-        let r = Modal::new(UiId::new("family-dimension-parameter"), t("Parameter Properties")).width(420.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("family-dimension-parameter"), t("Parameter Properties")).width(420.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 Grid::new("family-dimension-parameter-grid").num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
                     let l = ui.label(t("Name"));
@@ -1378,6 +1411,7 @@ pub(super) fn new_dimension(
     FamilyDimension {
         id: 0,
         guid: Guid::new(),
+        pinned: false,
         view: DimView::of(which),
         refs: placed.into_iter().map(|(_, r)| r).collect(),
         at: st.from_view(which, at),

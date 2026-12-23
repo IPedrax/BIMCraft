@@ -288,6 +288,16 @@ impl FamilyEditor {
     /// its end, so the places of the rest hold. Where one can't go (a plane something not selected is drawn on), nothing does,
     /// and the error says why.
     pub(super) fn delete_picked(&mut self) -> Result<(), String> {
+        let items = self.selection.items().to_vec();
+        self.delete_items(&items)
+    }
+
+    /// Delete the given elements, with the same checks for the selection and the Project Browser.
+    pub(super) fn delete_items(&mut self, items: &[Picked]) -> Result<(), String> {
+        let items: Vec<Picked> = items.iter().copied().filter(|p| self.holds(*p)).collect();
+        if let Some(e) = self.deletion_refusal(&items) {
+            return Err(e);
+        }
         let kept = (
             self.forms.clone(),
             self.planes.clone(),
@@ -298,7 +308,6 @@ impl FamilyEditor {
             self.nested_instances.clone(),
             self.selection.clone(),
         );
-        let items: Vec<Picked> = self.selection.items().iter().copied().filter(|p| self.holds(*p)).collect();
         let places = |of: fn(Picked) -> Option<usize>| {
             let mut v: Vec<usize> = items.iter().filter_map(|p| of(*p)).collect();
             v.sort_unstable_by(|a, b| b.cmp(a));
@@ -369,6 +378,7 @@ pub(super) struct Scene<'a> {
     /// The forms the view leaves out, by place: Temporary Hide/Isolate's, and while Preview Visibility is on those their
     /// Visibility Settings hide there (F8). No box takes them, and no click or drag picks them.
     pub(super) hidden: &'a [bool],
+    pub(super) cutting_pieces: &'a std::cell::OnceCell<Vec<(usize, bimcraft_core::family::Piece)>>,
     /// Select Elements by Face (FE-20): a face selects what it is of, by a click and by a crossing box.
     pub(super) by_face: bool,
     /// Drag Elements on Selection: a drag from the face of a form or a nested instance not selected is the element's, as
@@ -587,6 +597,13 @@ impl Scene<'_> {
     pub(super) fn form_hit(&self, q: P2) -> Option<usize> {
         let face = if self.by_face { self.form_face(q) } else { None };
         face.or_else(|| self.form_edge(q, self.reach()))
+    }
+
+    /// The solid form a click at `q` takes with Cut or Join in hand (FE-16b): by its face or by an edge, whether faces select or
+    /// not, as the tool clicks a form rather than an element of any kind.
+    pub(super) fn form_pick(&self, q: P2) -> Option<usize> {
+        let pieces = self.cutting_pieces.get_or_init(|| fv::cutting_pieces(self.staged, self.which));
+        fv::cutting_form_at(pieces, self.staged, self.which, q, self.reach())
     }
 
     /// The nested instance whose face a click at `q` is on, while Select Elements by Face is on: what a click takes before

@@ -112,6 +112,8 @@ pub struct Staged {
     pub room: (P3, P3),
     /// The family's reference lines, each from its start to its end: drawn over every view.
     lines: Vec<(P3, P3)>,
+    /// Its model lines, the same way: drawn over every view, as the family's lines.
+    pub(super) model_lines: Vec<super::ModelLine>,
     /// The heights the floor plan sees, mm, lowest and highest: what its View Range sets. None, every form whatever
     /// its height, as a family's plan sees until its View Range is set.
     pub seen: Option<(f64, f64)>,
@@ -228,7 +230,7 @@ pub fn stage(mut m: Model, family: &Family, values: &BTreeMap<String, Val>, show
     }
     let (mut lo, mut hi) = extents(family, values);
     // The reference lines are in the room too, so the planes' traces and the level run past them.
-    for p in family.lines.iter().flat_map(|l| [l.start, l.end]) {
+    for p in family.lines.iter().map(|l| [l.start, l.end]).chain(family.model_lines.iter().map(|l| [l.start, l.end])).flatten() {
         for i in 0..3 {
             (lo[i], hi[i]) = (lo[i].min(p[i]), hi[i].max(p[i]));
         }
@@ -260,8 +262,9 @@ pub fn stage(mut m: Model, family: &Family, values: &BTreeMap<String, Val>, show
     }
     let mut elevations = Vec::new();
     // A drawing on paper (an annotation family, a title block) has no sides to look at: no elevations, and no marks of them
-    // to frame its plan round.
-    for side in Side::ALL.into_iter().filter(|_| !family.is_paper()) {
+    // to frame its plan round. Nor has a profile, a flat cross-section drawn in its plan alone, as Revit's Profile template is
+    // (the plan framed round it, and its planes' names one size on screen, however small it is).
+    for side in Side::ALL.into_iter().filter(|_| !family.is_paper() && !family.is_profile()) {
         let (l, r) = (side.looking(), side.right());
         let corners = [P2(room.0[0], room.0[1]), P2(room.1[0], room.0[1]), P2(room.1[0], room.1[1]), P2(room.0[0], room.1[1])];
         let back = corners.iter().map(|c| c.dot(l)).fold(f64::INFINITY, f64::min) - OUTSIDE;
@@ -287,7 +290,8 @@ pub fn stage(mut m: Model, family: &Family, values: &BTreeMap<String, Val>, show
         elevations.push((side, m.insert(Element::Elevation(section)), start));
     }
     let lines = family.lines.iter().map(|l| (l.start, l.end)).collect();
-    Staged { model: m, level, elevations, planes, room, lines, seen: None }
+    let model_lines = family.model_lines.iter().filter(|l| shown(l.guid)).cloned().collect();
+    Staged { model: m, level, elevations, planes, room, lines, model_lines, seen: None }
 }
 
 /// What one of a family's views draws, for a front end that paints it as vectors: its frame, its drawing (what picks), and
@@ -504,6 +508,13 @@ impl Staged {
             }
         };
         render::reference_lines(&mut drawing, &lines);
+        // Its model lines; in plan, once its View Range is set, those it sees, as its forms are (one lying on a limit seen too).
+        let seen = |l: &&super::ModelLine| {
+            which != Which::Plan || self.seen.is_none_or(|(lo, hi)| l.start[2].max(l.end[2]) >= lo && l.start[2].min(l.end[2]) <= hi)
+        };
+        let model: Vec<(P2, P2)> =
+            self.model_lines.iter().filter(seen).map(|l| (self.to_view(which, l.start), self.to_view(which, l.end))).collect();
+        render::family_model_lines(&mut drawing, &model);
         Ok(Lines { view, drawing, picture })
     }
 
@@ -590,6 +601,13 @@ pub fn new_line(st: &Staged, which: Which, on: &super::Frame, a: P2, b: P2) -> R
     Ok(Some((onto(a), onto(b))))
 }
 
+/// Where the level plane at height `z` cuts closed mesh `tris`, as its outlines in plan (mm): each loop the plane cuts its
+/// skin in, an outline and its holes alike, what the cut is drawn with ([`view3d::level_outlines`]). A ring's cut is its two
+/// circles, never the pieces a region with a hole is made of ([`plan_cut`]).
+pub fn plan_cut_outlines(tris: &[[P3; 3]], z: f64) -> Vec<Vec<P2>> {
+    view3d::level_outlines(tris, z)
+}
+
 /// Where the level plane at height `z` cuts closed mesh `tris`, as rings in plan (mm). The same slicing a section's cut is
 /// ([`view3d::slice`]), on the mesh turned so its height is the section's depth.
 pub fn plan_cut(tris: &[[P3; 3]], z: f64) -> Vec<Vec<P2>> {
@@ -647,6 +665,74 @@ pub fn form_at_among(
         }
     }
     best.map(|(_, i)| i)
+}
+
+/// The indexed, built form pieces in a scratch view, including the separate components for overridden or halftone forms.
+/// Those families keep the original form order, so an index names the same form in each component and in the editor.
+pub fn cutting_pieces(st: &Staged, which: Which) -> Vec<(usize, super::Piece)> {
+    let m = &st.model;
+    let Some(view) = st.view_id(which) else { return Vec::new() };
+    let look = crate::graphics::Look::of(m, view);
+    let detail = look.forms().detail;
+    let cut = st.cut();
+    let mut pieces = Vec::new();
+    for (_, e) in m.elements.iter().filter(|(id, _)| look.shows(**id)) {
+        let Some((name, type_name)) = e.family() else { continue };
+        let Some(f) = m.families.get(name) else { continue };
+        let (values, place) = match e {
+            // A reflected ceiling plan omits component bodies. Keep the picker in step with the drawing.
+            Element::Component(_) if which == Which::Ceiling => continue,
+            Element::Component(c) => (f.values(type_name, &c.params), m.component_placement(c)),
+            Element::Door(o) | Element::Window(o) => {
+                let (Some(wall), Some(place)) = (m.wall(o.host), m.opening_placement(o)) else { continue };
+                (f.values_in(type_name, &o.params, m.thickness(wall)), place)
+            }
+            _ => continue,
+        };
+        let Ok(values) = values else { continue };
+        let Ok(flexed) = f.flexed(&values) else { continue };
+        let Ok(built) = flexed.build_indexed(&super::MeshKernel, &values, &mut HashMap::new(), &mut crate::csg::Meter::default()) else {
+            continue;
+        };
+        pieces.extend(built.into_iter().filter_map(|(i, piece)| {
+            let piece = place.solid(&piece);
+            (draws_piece(&piece, Some(which), detail, cut)
+                && (which != Which::Plan || st.seen.is_none_or(|(lo, hi)| piece.top > lo && piece.bottom < hi)))
+            .then_some((i, piece))
+        }));
+    }
+    pieces
+}
+
+/// A solid form picked by face or edge while editing cutting relationships, from the forms built for the scratch view.
+pub fn cutting_form_at(pieces: &[(usize, super::Piece)], st: &Staged, which: Which, at: P2, reach: f64) -> Option<usize> {
+    let view = |p: P3| {
+        let q = st.to_view(which, p);
+        let depth = match which {
+            Which::Plan => p[2],
+            Which::Ceiling => -p[2],
+            Which::Elevation(side) => -P2(p[0], p[1]).dot(side.looking()),
+        };
+        (q.0, q.1, depth)
+    };
+    let mut face = None;
+    let mut edge = None;
+    for (i, piece) in pieces {
+        for t in &piece.tris {
+            if let Some(depth) = depth_at(t.map(view), (at.0, at.1))
+                && face.is_none_or(|(best, _)| depth > best)
+            {
+                face = Some((depth, *i));
+            }
+        }
+        if face.is_none()
+            && let Some(distance) = edge_near(&piece.tris, st, which, at, reach)
+            && edge.is_none_or(|(best, _)| distance < best)
+        {
+            edge = Some((distance, *i));
+        }
+    }
+    face.or(edge).map(|(_, i)| i)
 }
 
 /// The nested instance of `family` drawn at point `at` of view `which` (sized by `values`), its place in `nested_instances`:
@@ -958,7 +1044,7 @@ pub fn reference_at_3d(
 }
 
 /// How near the eye triangle `q` (its corners projected: pixel and nearness) is at pixel `p`, where it covers it.
-fn depth_at(q: [(f64, f64, f64); 3], p: (f64, f64)) -> Option<f64> {
+pub(crate) fn depth_at(q: [(f64, f64, f64); 3], p: (f64, f64)) -> Option<f64> {
     if q.iter().any(|(x, y, z)| !(x.is_finite() && y.is_finite() && z.is_finite())) {
         return None;
     }
@@ -1115,6 +1201,7 @@ mod tests {
         f.planes.push(crate::family::RefPlane {
             id: 0,
             guid: Guid::new(),
+            pinned: false,
             name: "Edge".into(),
             start: [-400.0, -2000.0, 0.0],
             end: [-400.0, 2000.0, 0.0],
@@ -1135,6 +1222,70 @@ mod tests {
         s.execute("component", &json!({"family": "Box", "type": "T", "at": [0, 0]})).unwrap();
         let values = f.values("T", &BTreeMap::new()).unwrap();
         stage(std::sync::Arc::unwrap_or_clone(s.model.clone()), f, &values, &|_| true)
+    }
+
+    /// A ring 100 in and 300 out, `high` tall, turned `turn` degrees about the family's up axis.
+    fn revolved(high: f64, turn: f64) -> Family {
+        let corners = [[100.0, 0.0], [300.0, 0.0], [300.0, high], [100.0, high], [100.0, 0.0]];
+        let mut lines: Vec<serde_json::Value> = corners.windows(2).map(|w| json!({"start": w[0], "end": w[1]})).collect();
+        lines.push(json!({"start": [0, 0], "end": [0, 1], "axis": true}));
+        serde_json::from_value(json!({
+            "category": "generic", "types": {"T": {}},
+            "forms": [{"host": {"plane": crate::family::CENTER_FRONT_BACK}, "sketch": lines, "to": turn}],
+        }))
+        .unwrap()
+    }
+
+    /// A plan of a revolve draws its two circles and nothing across its section, below the cut (its flat top: the triangles a
+    /// flat face is made of leave no line inside it) and across it (its cut: two rings, not the pieces of a region with a
+    /// hole), whole and part of a turn.
+    #[test]
+    fn a_revolves_plan_draws_its_rings_and_nothing_across_its_section() {
+        for (high, turn) in [(500.0, 360.0), (2000.0, 360.0), (500.0, 270.0), (2000.0, 270.0)] {
+            let mut st = staged(&revolved(high, turn));
+            let shown = st.draw_lines(Which::Plan, 800, 800, 1.0, P2(0.0, 0.0)).unwrap();
+            let mut across = Vec::new();
+            let mut on_rings = 0;
+            for prim in &shown.drawing.prims {
+                let render::Prim::Line { pts, closed, .. } = prim else { continue };
+                let ends = if *closed { pts.first().map(|&p| (p, *pts.last().unwrap())) } else { None };
+                for (p, q) in pts.windows(2).map(|w| (w[0], w[1])).chain(ends) {
+                    let (a, b) = (shown.view.mm(p), shown.view.mm(q));
+                    let (ra, rb) = (a.0.hypot(a.1), b.0.hypot(b.1));
+                    let ring = |r: f64| (r - 100.0).abs() < 8.0 || (r - 300.0).abs() < 8.0;
+                    // From one ring to the other: only a part turn's ends, which run straight out from the axis.
+                    let radial = (a.1.atan2(a.0) - b.1.atan2(b.0)).abs() < 1e-3;
+                    if ring(ra) && ring(rb) && (ra - rb).abs() > 50.0 && !(turn < 360.0 && radial) {
+                        across.push((a, b));
+                    } else if ring(ra) && ring(rb) {
+                        on_rings += 1;
+                    }
+                }
+            }
+            assert!(on_rings >= 16, "{high} {turn}: its rings drawn: {on_rings}");
+            assert!(across.is_empty(), "{high} {turn}: {} lines across its section: {:?}", across.len(), &across[..across.len().min(4)]);
+        }
+    }
+
+    /// Where a whole revolve crosses the cut, its cut is two loops, the circles 100 and 300 out, where the regions it covers
+    /// are more (a region has no hole); a box's cut is the one loop its region is, as before.
+    #[test]
+    fn a_cut_is_outlined_by_its_loops() {
+        let tris = |f: &Family| f.pieces(&f.values("T", &BTreeMap::new()).unwrap()).unwrap().remove(0).tris;
+        let ring = tris(&revolved(2000.0, 360.0));
+        let outlines = plan_cut_outlines(&ring, 1200.0);
+        assert_eq!(outlines.len(), 2, "two loops: {outlines:?}");
+        // Each loop all on one circle, one the inner, one the outer.
+        let on = |o: &[P2], r: f64| o.iter().all(|q| (q.0.hypot(q.1) - r).abs() < 5.0);
+        assert!(outlines.iter().any(|o| on(o, 100.0)) && outlines.iter().any(|o| on(o, 300.0)), "{outlines:?}");
+        assert!(plan_cut(&ring, 1200.0).len() > 2, "the regions are the ring in pieces");
+        // A box: one loop, the same as its one region.
+        let boxed = tris(&boxed(0.0, 2000.0));
+        let (outlines, regions) = (plan_cut_outlines(&boxed, 1200.0), plan_cut(&boxed, 1200.0));
+        assert_eq!((outlines.len(), regions.len()), (1, 1));
+        assert!((geom::area(&outlines[0]) - geom::area(&regions[0])).abs() < 1e-3);
+        assert!((geom::area(&outlines[0]) - 500.0 * 300.0).abs() < 1e-3, "{}", geom::area(&outlines[0]));
+        assert!(plan_cut_outlines(&boxed, 2500.0).is_empty());
     }
 
     fn pixel(s: &Shown, at: (f32, f32)) -> [u8; 4] {
@@ -1189,6 +1340,34 @@ mod tests {
             set(&mut st, ViewRange { top: Some(3500.0), cut: 3000.0, bottom: 0.0, depth: 0.0, ..ViewRange::default() });
             assert!(dark(&st.draw(Which::Plan, w, h, 1.0, P2(0.0, 0.0)).unwrap()), "{w}: through it");
         }
+    }
+
+    /// Its model lines in plan, as its forms: every one until its View Range is set, then those it sees, one lying on a limit
+    /// of the range too.
+    #[test]
+    fn a_plan_sees_a_model_line_until_its_view_range_leaves_it_out() {
+        use crate::model::ViewRange;
+        let mut f = boxed(0.0, 2000.0);
+        // On the Ref. Level, clear of the box and of every plane's trace.
+        f.model_lines.push(crate::family::ModelLine { start: [-800.0, 900.0, 0.0], end: [-200.0, 900.0, 0.0], ..Default::default() });
+        let mut st = staged(&f);
+        let q = st.to_view(Which::Plan, [-600.0, 900.0, 0.0]);
+        let dark = |s: &Shown| {
+            let (x, y) = s.view.px(q);
+            (-2..=2)
+                .any(|d| (-2..=2).any(|e| pixel(s, (x + d as f32, y + e as f32)).iter().take(3).map(|c| u32::from(*c)).sum::<u32>() < 450))
+        };
+        assert!(dark(&st.draw(Which::Plan, 600, 600, 1.0, P2(0.0, 0.0)).unwrap()), "drawn while no View Range is set");
+        let set = |st: &mut Staged, r: ViewRange| {
+            if let Some(Element::Level(l)) = st.model.elements.get_mut(st.level) {
+                l.view_range = r;
+            }
+            st.seen = Some((r.bottom.min(r.depth), r.top.unwrap_or(f64::INFINITY)));
+        };
+        set(&mut st, ViewRange { top: Some(3500.0), cut: 3000.0, bottom: 2500.0, depth: 2500.0, ..ViewRange::default() });
+        assert!(!dark(&st.draw(Which::Plan, 600, 600, 1.0, P2(0.0, 0.0)).unwrap()), "under the range's depth: left out");
+        set(&mut st, ViewRange { top: Some(2300.0), cut: 1200.0, bottom: 0.0, depth: 0.0, ..ViewRange::default() });
+        assert!(dark(&st.draw(Which::Plan, 600, 600, 1.0, P2(0.0, 0.0)).unwrap()), "on its depth: drawn");
     }
 
     /// FE-20, Select Elements by Face: off, a form or a nested instance is taken by an edge of its outline alone; on,
@@ -1878,6 +2057,7 @@ mod tests {
         let plane = |name: &str, start: [f64; 3], end: [f64; 3], up: [f64; 3]| crate::family::RefPlane {
             id: 0,
             guid: Guid::new(),
+            pinned: false,
             name: name.into(),
             start,
             end,

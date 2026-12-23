@@ -101,6 +101,81 @@ fn a_project_starts_with_text_types_that_are_library_entries_and_text_type_makes
 }
 
 #[test]
+fn text_type_usage_counts_notes_and_family_fallback_labels_and_rename_follows_them() {
+    let mut s = Session::new();
+    let note_id = id_of(&run(&mut s, "text", json!({"text": "Note", "at": [0, 0], "type": "2.5mm"})));
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Tag", "category": "annotation", "types": {"Standard": {}},
+               "symbols": [{"text": {"at": [0, 0], "height": 2.5, "value": "A", "text_type": "2.5mm"}}]}),
+    );
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Own", "category": "annotation", "types": {"Standard": {}},
+               "text_types": {"3.5mm": {"size": 4.0}},
+               "symbols": [{"text": {"at": [0, 0], "height": 4, "value": "B", "text_type": "3.5mm"}}]}),
+    );
+    let listed = run(&mut s, "text_type", json!({}));
+    assert_eq!(listed["usage"]["2.5mm"]["notes"], json!([note_id]));
+    assert_eq!(listed["usage"]["2.5mm"]["families"], json!([{"family": "Tag", "symbol": 0}]));
+    assert_eq!(listed["usage"]["5mm"], json!({"notes": [], "views": [], "families": []}));
+    assert_eq!(listed["usage"]["3.5mm"]["families"], json!([]), "a family's own type is not the project's");
+    run(&mut s, "text_type", json!({"name": "2.5mm", "rename": "Small"}));
+    assert_eq!(note(&s, note_id).type_name, "Small");
+    assert_eq!(s.model.families["Tag"].symbols[0].text.as_ref().and_then(|l| l.text_type.as_deref()), Some("Small"));
+    assert_eq!(s.model.families["Own"].symbols[0].text.as_ref().and_then(|l| l.text_type.as_deref()), Some("3.5mm"));
+    assert!(!s.model.text_types.contains_key("2.5mm"));
+    assert_eq!(s.model.check(), Ok(()));
+}
+
+#[test]
+fn text_type_delete_refuses_notes_and_family_labels_without_changing_the_model_and_unused_ones_undo() {
+    let mut s = Session::new();
+    let note_id = id_of(&run(&mut s, "text", json!({"text": "Note", "at": [0, 0], "type": "2.5mm"})));
+    let e = err(&mut s, "text_type", json!({"name": "2.5mm", "delete": true}));
+    assert!(e.contains(&note_id.to_string()) && e.contains("note"), "{e}");
+    assert!(s.model.text_types.contains_key("2.5mm"));
+    assert_eq!(note(&s, note_id).type_name, "2.5mm");
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Tag", "category": "annotation", "types": {"Standard": {}},
+               "symbols": [{"text": {"at": [0, 0], "height": 2.5, "value": "A", "text_type": "3.5mm"}}]}),
+    );
+    let e = err(&mut s, "text_type", json!({"name": "3.5mm", "delete": true}));
+    assert!(e.contains("Tag") && e.contains("symbol 0"), "{e}");
+    assert!(s.model.text_types.contains_key("3.5mm"));
+    run(&mut s, "text_type", json!({"name": "Spare", "like": "5mm", "size": 7.0}));
+    assert_eq!(run(&mut s, "text_type", json!({"name": "Spare", "delete": true}))["deleted"], "Spare");
+    assert!(!s.model.text_types.contains_key("Spare"));
+    run(&mut s, "undo", json!({}));
+    assert!(s.model.text_types.get("Spare").is_some_and(|t| t.size == 7.0));
+}
+
+#[test]
+fn text_type_checks_names_and_refuses_writes_under_a_built_in_standard() {
+    let mut s = Session::new();
+    let before = s.model.text_types.clone();
+    for (p, why) in [
+        (json!({"name": "2.5mm", "rename": "   "}), "needs a name"),
+        (json!({"name": "2.5mm", "rename": "bad\nname"}), "one line"),
+        (json!({"name": "bad\tname"}), "one line"),
+    ] {
+        let e = err(&mut s, "text_type", p.clone());
+        assert!(e.contains(why), "{p}: {e}");
+        assert_eq!(s.model.text_types, before);
+    }
+    run(&mut s, "standard", json!({"set": "nbr"}));
+    assert!(s.model.standard_locked());
+    for p in [json!({"name": "2.5mm", "size": 3.0}), json!({"name": "2.5mm", "delete": true}), json!({"name": "New", "like": "2.5mm"})] {
+        let e = err(&mut s, "text_type", p.clone());
+        assert!(e.contains("read-only"), "{p}: {e}");
+    }
+}
+
+#[test]
 fn a_note_is_of_a_type_and_its_runs_override_its_formatting_where_it_lets_them() {
     let mut s = Session::new();
     let n = id_of(&run(&mut s, "text", json!({"text": "Bold and plain", "at": [0, 0]})));
@@ -357,4 +432,285 @@ fn glyph_identity_keeps_spaces_and_variable_weight_faces() {
             assert!(bold.advance > chars[0].advance, "synthetic bold adds its stroke width to the advance");
         }
     }
+}
+
+#[test]
+fn letter_spacing_adds_advance_between_characters_only() {
+    use crate::text::{self, TextType};
+    for font in [text::LETTERING, "Arial"] {
+        for letter in [0.0, 1.2, -0.3] {
+            let t = TextType { font: font.into(), size: 5.0, letter_spacing: letter, ..TextType::default() };
+            let l = text::layout(&t, "AB C\tD\n\nEF", &[]);
+            assert_eq!(l.letter_spacing, letter);
+            assert_eq!(l.lines.len(), 3, "two line breaks make an empty line");
+            let mut widest: f64 = 0.0;
+            for (i, line) in l.lines.iter().enumerate() {
+                let mut x = 0.0;
+                for (n, c) in line.chars.iter().enumerate() {
+                    assert!((c.x - x).abs() < 1e-9, "{font} {letter} line {i} char {n}: {} vs {x}", c.x);
+                    assert!(c.advance > 0.0, "{font} {letter} line {i} char {n}");
+                    x += c.advance;
+                    if n + 1 < line.chars.len() {
+                        x += letter;
+                    }
+                }
+                assert!((line.width - x).abs() < 1e-9, "{font} {letter} line {i}: {} vs {x}", line.width);
+                if let Some(last) = line.chars.last() {
+                    assert!(
+                        (last.x + last.advance - line.width).abs() < 1e-9,
+                        "{font} {letter} line {i}: no trailing spacing after the last character"
+                    );
+                } else {
+                    assert_eq!(line.width, 0.0, "an empty line is 0 wide");
+                }
+                widest = widest.max(line.width);
+            }
+            assert!((l.width - widest).abs() < 1e-9, "{font} {letter}: {} vs {widest}", l.width);
+            if font == text::LETTERING {
+                let chars = &l.lines[0].chars;
+                assert_eq!((chars[2].ch, chars[3].ch, chars[4].ch, chars[5].ch), (' ', 'C', '\t', 'D'));
+                assert!(chars[4].advance > chars[2].advance, "a tab is wider than a space");
+                assert!((chars[5].x - (chars[4].x + chars[4].advance) - letter).abs() < 1e-9, "tracking follows a tab");
+            }
+        }
+    }
+    let t0 = TextType { font: text::LETTERING.into(), size: 5.0, ..TextType::default() };
+    let a = text::layout(&t0, "ABCD", &[]);
+    for letter in [1.2, -0.3] {
+        let b = text::layout(&TextType { letter_spacing: letter, ..t0.clone() }, "ABCD", &[]);
+        assert!((b.width - a.width - 3.0 * letter).abs() < 1e-9, "{letter}: {} vs {}", b.width, a.width);
+        for n in 0..4 {
+            let got = b.lines[0].chars[n].x - a.lines[0].chars[n].x;
+            assert!((got - n as f64 * letter).abs() < 1e-9, "{letter} char {n}: {got}");
+        }
+    }
+}
+
+#[test]
+fn letter_spacing_affects_caret_boxes_frame_and_drawn() {
+    use crate::text::{self, Style, TextType};
+    let base = TextType { font: "Arial".into(), size: 5.0, ..TextType::default() };
+    let letter = 1.2;
+    let t = TextType { letter_spacing: letter, ..base.clone() };
+    let styles =
+        [Style::default(), Style { underline: true, ..Style::default() }, Style { underline: true, ..Style::default() }, Style::default()];
+    let l = text::layout(&t, "ABCD", &styles);
+    let line = &l.lines[0];
+    let c = &line.chars;
+    // Caret before every character and after the last.
+    for (i, ch) in c.iter().enumerate() {
+        assert_eq!(l.caret(i).0, ch.x, "caret {i}");
+    }
+    assert_eq!(l.caret(4).0, line.width, "caret at the end");
+    // A click in the gap between B and C selects C, the next character.
+    let gap = c[1].x + c[1].advance + letter / 2.0;
+    assert!(gap > c[1].x + c[1].advance && gap < c[2].x);
+    assert_eq!(l.index_at((gap, line.baseline)), 2);
+    assert_eq!(l.index_at((c[1].x + c[1].advance * 0.25, line.baseline)), 1);
+    // Selection boxes stop at the selected glyph's end, not in the gap before the next character.
+    let b = l.boxes(1, 3);
+    assert_eq!(b.len(), 1);
+    assert!((b[0][0] - c[1].x).abs() < 1e-9);
+    assert!((b[0][2] - (c[2].x + c[2].advance)).abs() < 1e-9, "{} vs {}", b[0][2], c[2].x + c[2].advance);
+    let all = l.boxes(1, 4);
+    assert_eq!(all.len(), 1);
+    assert!((all[0][2] - line.width).abs() < 1e-9, "through the last character there is no trailing spacing");
+    // Border and margins grow with the tracked width, not the height.
+    let f = l.frame(1.5);
+    assert_eq!(f[0], -1.5);
+    assert_eq!(f[1], -0.2 * 5.0 - 1.5);
+    assert_eq!(f[2], line.width + 1.5);
+    assert_eq!(f[3], l.height + 1.5);
+    // Outlines move with their character; the first stays, the last shifts by three gaps.
+    let d = l.drawn();
+    let d0 = text::layout(&base, "ABCD", &styles).drawn();
+    assert_eq!(d.fill.len(), 4, "A, B, C and D outlines");
+    assert_eq!(d.fill[0], d0.fill[0]);
+    for (n, shift) in [(1, letter), (2, 2.0 * letter), (3, 3.0 * letter)] {
+        let got = d.fill[n][0][0].0 - d0.fill[n][0][0].0;
+        assert!((got - shift as f32).abs() < 1e-4, "outline {n}: {got} vs {shift}");
+    }
+    // The underline is one continuous stretch from B to the end of C, across the gap between them only.
+    assert_eq!(d.underlines.len(), 1);
+    let ((a, y), (b, y2)) = d.underlines[0];
+    assert_eq!(y, y2);
+    assert!((a - c[1].x).abs() < 1e-9);
+    assert!((b - (c[2].x + c[2].advance)).abs() < 1e-9);
+    // With 0 spacing the layout is the plain cumulative advance.
+    let z = text::layout(&base, "ABCD", &styles);
+    let lz = &z.lines[0];
+    let mut x = 0.0;
+    for ch in &lz.chars {
+        assert_eq!(ch.x, x);
+        x += ch.advance;
+    }
+    assert_eq!(lz.width, x);
+    assert_eq!(z.boxes(1, 3)[0][2], lz.chars[3].x);
+    assert_eq!(z.index_at((lz.chars[1].x + lz.chars[1].advance + 1.0, lz.baseline)), 2);
+    assert_eq!(z.frame(0.0), [-0.0, -1.0, lz.width, z.height]);
+}
+
+#[test]
+fn text_type_command_sets_letter_spacing_and_persists() {
+    let mut s = Session::new();
+    let created = run(&mut s, "text_type", json!({"name": "Base", "letter_spacing": 1.2}));
+    assert_eq!(created["type"]["letter_spacing"], 1.2);
+    assert_eq!(s.model.text_types["Base"].letter_spacing, 1.2);
+    let listed = run(&mut s, "text_type", json!({}));
+    assert_eq!(listed["types"]["Base"]["letter_spacing"], 1.2);
+    // A type copied from it keeps the spacing; it can be changed to a negative value.
+    let copy = run(&mut s, "text_type", json!({"name": "Copy", "like": "Base"}));
+    assert_eq!(copy["type"]["letter_spacing"], 1.2);
+    run(&mut s, "text_type", json!({"name": "Copy", "letter_spacing": -0.3}));
+    assert_eq!(s.model.text_types["Copy"].letter_spacing, -0.3);
+    run(&mut s, "text_type", json!({"name": "Copy", "rename": "Renamed"}));
+    assert_eq!(s.model.text_types["Renamed"].letter_spacing, -0.3);
+    assert!(!s.model.text_types.contains_key("Copy"));
+    // 0 resets and is left out of the reply and the file.
+    let zero = run(&mut s, "text_type", json!({"name": "Base", "letter_spacing": 0}));
+    assert!(zero["type"].get("letter_spacing").is_none(), "{zero}");
+    assert_eq!(s.model.text_types["Base"].letter_spacing, 0.0);
+    for bad in [-2.01, 20.01] {
+        let e = err(&mut s, "text_type", json!({"name": "Base", "letter_spacing": bad}));
+        assert!(e.contains("Base") && e.contains("letter spacing"), "{bad}: {e}");
+    }
+    assert_eq!(s.model.text_types["Base"].letter_spacing, 0.0, "a refused value changes nothing");
+    run(&mut s, "text_type", json!({"name": "Gone", "letter_spacing": 2.0}));
+    run(&mut s, "text_type", json!({"name": "Gone", "delete": true}));
+    assert!(!s.model.text_types.contains_key("Gone"));
+    // A family's own text types keep the field too, and check its range.
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Tag", "category": "annotation", "types": {"Standard": {}},
+        "text_types": {"Fam": {"size": 5.0, "letter_spacing": 1.5}}}),
+    );
+    assert_eq!(s.model.families["Tag"].text_types["Fam"].letter_spacing, 1.5);
+    let e = s
+        .execute(
+            "family",
+            &json!({"name": "Bad", "category": "annotation", "types": {"Standard": {}},
+        "text_types": {"Fam": {"letter_spacing": 21.0}}}),
+        )
+        .unwrap_err();
+    assert!(e.contains("letter spacing") && e.contains("Fam"), "{e}");
+    // A custom standard made from the project keeps the adopted type's spacing, edits it, exports and imports it.
+    run(&mut s, "text_type", json!({"name": "2.5mm", "letter_spacing": 1.2}));
+    let made = run(&mut s, "custom_standard", json!({"name": "Office", "from_project": true, "set": true}));
+    let owner = made["standard"]["text_types"].as_object().unwrap();
+    let (who, owned) = owner.iter().next().expect("the copy owns the adopted text type");
+    assert_eq!(owned["letter_spacing"], 1.2);
+    let who = who.clone();
+    run(&mut s, "text_type", json!({"name": who, "letter_spacing": -0.4}));
+    assert_eq!(s.model.standards["Office"].text_types[&who].letter_spacing, -0.4);
+    assert_eq!(s.model.text_types[&who].letter_spacing, -0.4);
+    let path = std::env::temp_dir().join(format!("bimcraft-letter-spacing-{}.bimstd", std::process::id()));
+    let path = path.to_string_lossy().to_string();
+    run(&mut s, "custom_standard_export", json!({"name": "Office", "path": path}));
+    assert!(std::fs::read_to_string(&path).unwrap().contains("\"letter_spacing\": -0.4"));
+    run(&mut s, "standard", json!({"set": "iso"}));
+    run(&mut s, "custom_standard", json!({"name": "Office", "delete": true}));
+    run(&mut s, "custom_standard_import", json!({"path": path, "set": true}));
+    assert_eq!(s.model.standards["Office"].text_types[&who].letter_spacing, -0.4);
+    assert_eq!(s.model.text_types[&who].letter_spacing, -0.4);
+    let _ = std::fs::remove_file(&path);
+    // Saved with the field, read back with it, and left out when it is 0.
+    run(&mut s, "text_type", json!({"name": "Base", "letter_spacing": 1.2}));
+    let saved = s.model.to_json().unwrap();
+    assert!(saved.contains("\"letter_spacing\":1.2") || saved.contains("\"letter_spacing\": 1.2"));
+    let (back, left_out) = Model::read(&saved).unwrap();
+    assert!(left_out.is_empty(), "{left_out:?}");
+    assert_eq!(back.text_types["Base"].letter_spacing, 1.2);
+    assert_eq!(back.families["Tag"].text_types["Fam"].letter_spacing, 1.5);
+    let value: Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(value["format"], 22);
+    // An old file (format 21) whose types have no `letter_spacing` opens with 0.
+    fn drop_spacing(v: &mut Value) {
+        match v {
+            Value::Object(o) => {
+                o.remove("letter_spacing");
+                o.values_mut().for_each(drop_spacing);
+            }
+            Value::Array(a) => a.iter_mut().for_each(drop_spacing),
+            _ => {}
+        }
+    }
+    let mut old = value.clone();
+    old["format"] = json!(21);
+    drop_spacing(&mut old);
+    let (was, left_out) = Model::read(&old.to_string()).unwrap();
+    assert!(left_out.is_empty(), "{left_out:?}");
+    assert_eq!(was.text_types["Base"].letter_spacing, 0.0);
+    assert_eq!(was.text_types["Renamed"].letter_spacing, 0.0);
+    assert_eq!(was.families["Tag"].text_types["Fam"].letter_spacing, 0.0);
+}
+
+#[test]
+fn note_rendered_with_letter_spacing_is_wider_and_keeps_last_glyph() {
+    use crate::text;
+    let make = |spacing: f64| -> (Session, Id) {
+        let mut s = Session::new();
+        run(&mut s, "text_type", json!({"name": "Tracked", "font": text::LETTERING, "size": 5.0, "letter_spacing": spacing}));
+        let id = id_of(&run(&mut s, "text", json!({"text": "ABC", "at": [-3000, 500], "type": "Tracked"})));
+        (s, id)
+    };
+    let view = View { angle: 0.0, scale: 0.1, cx: 0.0, cy: 0.0, width: 800, height: 400 };
+    let (s0, n0) = make(0.0);
+    let (s1, n1) = make(1.5);
+    let l0 = render::note_layout(&s0.model, &note(&s0, n0));
+    let l1 = render::note_layout(&s1.model, &note(&s1, n1));
+    assert_eq!(l1.letter_spacing, 1.5);
+    assert!((l1.width - l0.width - 2.0 * 1.5).abs() < 1e-9, "two gaps in ABC: {} vs {}", l1.width, l0.width);
+    let last = l1.lines[0].chars.last().unwrap();
+    assert!((last.x + last.advance - l1.width).abs() < 1e-9, "no trailing spacing after C");
+    let d0 = render::draw(&s0.model, 100_000, view);
+    let d1 = render::draw(&s1.model, 100_000, view);
+    assert!(d0.notes.is_empty() && d1.notes.is_empty(), "{:?} {:?}", d0.notes, d1.notes);
+    let placed = |d: &render::Drawing| {
+        let texts: Vec<_> = d
+            .prims
+            .iter()
+            .filter_map(|p| match p {
+                render::Prim::Text { frame, layout, fallback } => Some((*frame, layout.clone(), fallback.to_vec())),
+                _ => None,
+            })
+            .collect();
+        assert!(!texts.is_empty(), "the note is drawn as lettering");
+        texts
+    };
+    let t0 = placed(&d0);
+    let t1 = placed(&d1);
+    let ((f0, lay0, fb0), (f1, lay1, fb1)) = (&t0[0], &t1[0]);
+    assert_eq!(f0.at, f1.at);
+    assert_eq!(f0.k, f1.k);
+    assert_eq!(lay1.letter_spacing, 1.5);
+    assert_eq!(lay0.letter_spacing, 0.0);
+    // The drawn letters' fallback paint spans wider by the two gaps, at the view's pixels per mm.
+    let bounds = |fallback: &[render::Prim]| -> (f32, f32) {
+        let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+        for p in fallback {
+            let pts: Vec<(f32, f32)> = match p {
+                render::Prim::Fill { rings, .. } => rings.iter().flatten().copied().collect(),
+                render::Prim::Line { pts, .. } => pts.clone(),
+                _ => Vec::new(),
+            };
+            for (x, _) in pts {
+                lo = lo.min(x);
+                hi = hi.max(x);
+            }
+        }
+        (lo, hi)
+    };
+    let (a0, b0) = bounds(fb0);
+    let (a1, b1) = bounds(fb1);
+    assert!((a0 - a1).abs() < 0.01, "the first letter stays put: {a0} vs {a1}");
+    assert!(((b1 - b0) - 3.0 * f1.k).abs() < 0.5, "right edge {}", b1 - b0);
+    // Every export carries the tracked lettering.
+    let png0 = render::png(&d0).unwrap();
+    let png1 = render::png(&d1).unwrap();
+    assert!(!png0.is_empty() && png0 != png1);
+    assert_ne!(render::svg(&d0), render::svg(&d1));
+    let pdf0 = crate::pdf::pdf(&[(&d0, P2(200.0, 200.0))]);
+    let pdf1 = crate::pdf::pdf(&[(&d1, P2(200.0, 200.0))]);
+    assert!(!pdf0.is_empty() && pdf0 != pdf1);
 }

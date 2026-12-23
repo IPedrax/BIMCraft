@@ -292,6 +292,7 @@ fn sill_plane(family: &mut Family) {
     let guid = Guid::new();
     family.planes.push(RefPlane {
         id: 0,
+        pinned: false,
         guid,
         name: crate::lang::t("Sill").to_string(),
         start: [-1500.0, 0.0, 0.0],
@@ -306,6 +307,7 @@ fn sill_plane(family: &mut Family) {
     });
     family.dimensions.push(FamilyDimension {
         id: 0,
+        pinned: false,
         guid: Guid::new(),
         view: DimView::Front,
         refs: vec![DimRef::Plane(REF_LEVEL), DimRef::Plane(guid)],

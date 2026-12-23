@@ -351,6 +351,11 @@ fn open(mut pts: Vec<P2>) -> Vec<P2> {
     pts
 }
 
+/// The same corner to a tenth of a millimetre, ordered south-west first.
+fn loop_key(p: P2) -> (i64, i64) {
+    ((p.1 * 10.0).round() as i64, (p.0 * 10.0).round() as i64)
+}
+
 /// The loops the edges of `faces` no two share make, each face turned counter-clockwise in plan: a
 /// region's outline counter-clockwise, its holes clockwise. An edge with another face's corner on it
 /// is two edges, there. Each loop starts at its south-west corner, and they come in that order: as
@@ -358,7 +363,7 @@ fn open(mut pts: Vec<P2>) -> Vec<P2> {
 fn loops<'a>(faces: impl Iterator<Item = &'a Vec<P3>>) -> Vec<Vec<P2>> {
     // Points by y, then x: in order, south-west first.
     type K = (i64, i64);
-    let key = |p: P2| -> K { ((p.1 * 10.0).round() as i64, (p.0 * 10.0).round() as i64) };
+    let key = loop_key;
     let rings: Vec<Vec<P2>> = faces
         .map(|f| {
             let ring: Vec<P2> = f.iter().map(|p| P2(p[0], p[1])).collect();
@@ -453,6 +458,85 @@ struct ShapedTop {
     corners: Vec<P3>,
     /// Whether its underside is level: a layer of it tapers.
     level_under: bool,
+}
+
+/// What a terrain's body is: its top as a surface, each corner once, and how it is closed under it.
+struct Terrain {
+    points: Vec<P3>,
+    triangles: Vec<[u32; 3]>,
+    /// How thick it is on average, where its body is a closed solid; none, an open surface.
+    depth: Option<f64>,
+}
+
+/// The faces of a terrain's body read as ground: of a closed solid, the faces turned up, which must lie side by side in
+/// plan; of an open surface, every face that is not upright. An error says why it is no ground a toposolid or a
+/// toposurface can hold.
+fn terrain(faces: &[Vec<P3>]) -> Result<Terrain, &'static str> {
+    let tris: Vec<[P3; 3]> = faces.iter().flat_map(|f| triangles(f)).collect();
+    if tris.is_empty() {
+        return Err("it has no faces");
+    }
+    if tris.len() > 2 * crate::site::toposurface::MAX_TIN_POINTS {
+        return Err("it has more triangles than a toposurface holds");
+    }
+    // Every corner once, to the hundredth of a millimetre; an edge two triangles share closes the body there.
+    let mut place: HashMap<[i64; 3], u32> = HashMap::new();
+    let mut points: Vec<P3> = Vec::new();
+    let mut indexed: Vec<[u32; 3]> = Vec::with_capacity(tris.len());
+    for tri in &tris {
+        indexed.push(tri.map(|p| {
+            let next = points.len() as u32;
+            *place.entry(p.map(|v| (v * 100.0).round() as i64)).or_insert_with(|| {
+                points.push(p);
+                next
+            })
+        }));
+    }
+    let mut edges: HashMap<(u32, u32), u32> = HashMap::new();
+    for t in indexed.iter().filter(|t| t[0] != t[1] && t[1] != t[2] && t[0] != t[2]) {
+        for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
+            *edges.entry((a.min(b), a.max(b))).or_default() += 1;
+        }
+    }
+    let closed = !edges.is_empty() && edges.values().all(|n| *n == 2);
+    let up = |tri: &[P3; 3]| normal(tri)[2];
+    let top: Vec<usize> = (0..tris.len())
+        .filter(|i| tris.get(*i).is_some_and(|t| if closed { up(t) > 0.1 } else { up(t).abs() > 0.1 }))
+        .filter(|i| indexed.get(*i).is_some_and(|t| t[0] != t[1] && t[1] != t[2] && t[0] != t[2]))
+        .collect();
+    if top.is_empty() {
+        return Err("it has no face turned up");
+    }
+    // The top's own corners, named anew.
+    let mut renamed: HashMap<u32, u32> = HashMap::new();
+    let mut kept: Vec<P3> = Vec::new();
+    let triangles: Vec<[u32; 3]> = top
+        .iter()
+        .filter_map(|i| indexed.get(*i))
+        .map(|t| {
+            t.map(|k| {
+                let next = kept.len() as u32;
+                *renamed.entry(k).or_insert_with(|| {
+                    kept.push(points.get(k as usize).copied().unwrap_or_default());
+                    next
+                })
+            })
+        })
+        .collect();
+    let flat = |t: &[u32; 3]| geom::area(&t.map(|k| kept.get(k as usize).map_or(P2(0.0, 0.0), |p| P2(p[0], p[1])))).abs() < 1e-3;
+    let triangles: Vec<[u32; 3]> = triangles.into_iter().filter(|t| !flat(t)).collect();
+    if triangles.is_empty() {
+        return Err("its top has no area in plan");
+    }
+    let area: f64 =
+        triangles.iter().map(|t| geom::area(&t.map(|k| kept.get(k as usize).map_or(P2(0.0, 0.0), |p| P2(p[0], p[1])))).abs()).sum();
+    // A closed body's volume, by the tetrahedra its triangles make with the origin.
+    let volume: f64 = tris.iter().map(|[a, b, c]| dot(*a, cross(*b, *c)) / 6.0).sum::<f64>().abs();
+    let depth = closed.then(|| volume / area.max(1.0)).filter(|d| d.is_finite() && *d > 0.0);
+    if closed && depth.is_none() {
+        return Err("its body encloses no volume");
+    }
+    Ok(Terrain { points: kept, triangles, depth })
 }
 
 /// A slab's top that isn't one plane, as a shape reads it. None when its faces turned up lie in one plane, or it has none.
@@ -551,6 +635,38 @@ fn span(xs: impl Iterator<Item = f64>) -> Option<(f64, f64)> {
 /// Whether two rings have the same corners, to the millimetre.
 fn same(a: &[P2], b: &[P2]) -> bool {
     a.len() == b.len() && a.iter().all(|p| b.iter().any(|q| q.dist(*p) < 1.0))
+}
+
+/// Whether a blend's cap matches its authored ring, which can have different points along the same straight runs.
+fn same_blend_cap(authored: &[P2], body: &[P2]) -> bool {
+    if !(3..=MAX_POINTS).contains(&authored.len()) {
+        return false;
+    }
+    let corners = |ring: &[P2]| -> Vec<P2> {
+        geom::ring_edges(ring)
+            .zip(ring.iter().copied().cycle().skip(2))
+            .filter_map(|((a, b), c)| {
+                let ab = b - a;
+                let bc = c - b;
+                // Use the same angle and point-on-edge tolerances as the cap outline and its loop grid.
+                let straight = ab.unit().cross(bc.unit()).abs() <= 1e-6 || geom::dist_to_segment(b, a, c) <= 0.05;
+                (ab.dot(bc) <= 0.0 || !straight).then_some(b)
+            })
+            .collect()
+    };
+    // The body joins corners in the same grid cell. Coalesce them for comparison only.
+    let distinct: Vec<_> = geom::ring_edges(authored).filter_map(|(a, b)| (loop_key(a) != loop_key(b)).then_some(a)).collect();
+    let mut authored = corners(&distinct);
+    let body = corners(body);
+    if authored.len() < 3 || authored.len() != body.len() {
+        return false;
+    }
+    if geom::area(&authored) < 0.0 {
+        authored.reverse();
+    }
+    body.iter()
+        .enumerate()
+        .any(|(i, p)| p.dist(authored[0]) < 1.0 && authored.iter().zip(body.iter().cycle().skip(i)).all(|(p, q)| p.dist(*q) < 1.0))
 }
 
 /// A run found in a body's points.
@@ -1021,6 +1137,7 @@ impl<'a> Reader<'a> {
         let guid = Guid::seeded(seed ^ 0x009e_a1e5, key);
         planes.borrow_mut().entry(guid).or_insert_with(|| crate::family::RefPlane {
             id: 0,
+            pinned: false,
             guid,
             name: String::new(),
             start: [0.0; 3],
@@ -2880,6 +2997,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         let (top_level, height) = topped(w.level, w.z.0, w.z.1);
         let wall = Wall {
             params: Default::default(),
+            void_cuts: Vec::new(),
             type_name: w.type_name,
             level: w.level,
             start: w.start,
@@ -2893,13 +3011,16 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             attach_top: None,
             attach_base: None,
             room_bounding: true,
+            room_area: None,
             join: true,
+            joined_by: Vec::new(),
             curtain: None,
             panel_of: None,
             slant: 0.0,
             profile: Vec::new(),
             framing_edits: Vec::new(),
             imported: None,
+            sweeps: Vec::new(),
         };
         let id = m.insert(Element::Wall(wall));
         from.insert(id, who(w.ifc));
@@ -2924,6 +3045,9 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             let hx = e(h)?;
             let host = hx.name.as_str();
             let o = e(id).filter(|_| SLABS.contains(&host) || matches!(host, "IFCCOVERING" | "IFCROOF"))?;
+            if text(o.args.get(4)) == Some(crate::ifc::PROJECT_VOID) {
+                return None;
+            }
             let faces = r.body(o);
             let (z0, z1) = span(faces.iter().flatten().map(|p| p[2]))?;
             let ring = outline(&faces, Plane::flat(z1), true)?.outer;
@@ -2966,8 +3090,113 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
 
     // Floors: their top outline and the holes in it, and how thick they are below it.
     let in_whole = |id: u64, names: &[&str]| l.whole.get(&id).and_then(|w| e(*w)).is_some_and(|w| names.contains(&w.name.as_str()));
+    // Terrain: a geographic element said to be terrain, IFC2x3's proxy of that object type, and a base slab, as other
+    // tools write the ground. A closed solid with a top that lies side by side in plan is a toposolid; an open surface, a
+    // toposurface; anything else comes in as it did, and why is said.
+    let said_terrain = |x: &Entity| text(x.args.get(4)).is_some_and(|t| t.eq_ignore_ascii_case(crate::ifc::TERRAIN));
+    let mut grounds: HashSet<u64> = HashSet::new();
+    let products: Vec<u64> = named(&["IFCGEOGRAPHICELEMENT"])
+        .into_iter()
+        .filter(|id| e(*id).is_some_and(|x| enumeration(x.args.get(8)) == Some("TERRAIN") || said_terrain(x)))
+        .chain(named(&["IFCBUILDINGELEMENTPROXY"]).into_iter().filter(|id| e(*id).is_some_and(said_terrain)))
+        .chain(named(SLABS).into_iter().filter(|id| {
+            e(*id).is_some_and(|x| enumeration(x.args.get(8)) == Some("BASESLAB")) && !in_whole(*id, &["IFCROOF", "IFCSTAIR", "IFCRAMP"])
+        }))
+        .collect();
+    stage(ui_msg!("Reading terrain"), products.len());
+    r.ahead(&products);
+    for id in products {
+        budget.check()?;
+        step();
+        let Some(x) = e(id) else { continue };
+        let slab = SLABS.contains(&x.name.as_str());
+        let faces = r.body(x);
+        let read = terrain(&faces).and_then(|t| {
+            let points: Vec<[f64; 3]> = t
+                .points
+                .iter()
+                .map(|p| {
+                    let q = micron(r.flat(*p));
+                    [q.0, q.1, (p[2] * 1000.0).round() / 1000.0]
+                })
+                .collect();
+            let surface =
+                crate::site::toposurface::make(points, Some(t.triangles), Vec::new(), "ifc").map_err(|_| "it has too many points")?;
+            match crate::site::toposurface::overlap(&surface) {
+                Some(_) => Err("its top folds over itself in plan"),
+                None => Ok((surface, t.depth)),
+            }
+        });
+        let (mut surface, depth) = match read {
+            Ok(found) => found,
+            // A base slab is read as any slab is, below, and nothing need be said of it.
+            Err(_) if slab => continue,
+            Err(why) => {
+                skipped.push(format!("{}: read as a generic element, not as terrain: {why}", who(id)));
+                continue;
+            }
+        };
+        let name = text(x.args.get(2)).map(clip);
+        let made = match depth {
+            // An open surface: a toposurface, kept as it came. A slab is never one.
+            None if slab => continue,
+            None => {
+                surface.name = crate::site::toposurface::free_name(&m, name.as_deref());
+                m.insert(Element::Toposurface(surface))
+            }
+            Some(depth) => {
+                let t = (depth * 100.0).round() / 100.0;
+                let Some((t, layers)) = top_down(id, t) else { continue };
+                let base = label(id)
+                    .filter(|n| !n.eq_ignore_ascii_case(crate::ifc::TERRAIN))
+                    .unwrap_or_else(|| format!("Imported - {}mm", num(t)));
+                let type_name = kind(
+                    &mut m.types.toposolid,
+                    &base,
+                    |k| (k.thickness - t).abs() < 0.05 && (layers.is_empty() || k.layers == layers),
+                    FloorType {
+                        hardscape: false,
+                        thickness: t,
+                        layers: layers.clone(),
+                        framing: None,
+                        contours: Vec::new(),
+                        contour_datum: Default::default(),
+                    },
+                );
+                let low = surface.range().0;
+                let level = level_for(id, low);
+                let taken: BTreeSet<&str> = m
+                    .elements
+                    .values()
+                    .filter_map(|e| match e {
+                        Element::Toposolid(t) => Some(t.name.as_str()),
+                        _ => None,
+                    })
+                    .collect();
+                let name = name
+                    .filter(|n| !taken.contains(n.as_str()))
+                    .unwrap_or_else(|| (1..).map(|k| format!("Toposolid {k}")).find(|n| !taken.contains(n.as_str())).unwrap_or_default());
+                match crate::site::toposurface::solid_from(&m, &surface, (type_name, level), 100.0, None, name) {
+                    Ok((solid, ..)) => m.insert(Element::Toposolid(solid)),
+                    Err(why) if slab => {
+                        let _ = why;
+                        continue;
+                    }
+                    Err(why) => {
+                        skipped.push(format!("{}: read as a generic element, not as terrain: {why}", who(id)));
+                        continue;
+                    }
+                }
+            }
+        };
+        from.insert(made, who(id));
+        origin.entry(id).or_insert(made);
+        elements_from.entry(id).or_default().push(made);
+        seen.insert(id);
+        grounds.insert(id);
+    }
     let mut roofs: Vec<u64> = named(&["IFCROOF"]).into_iter().filter(|id| !l.whole.contains_key(id)).collect();
-    let products = named(SLABS);
+    let products: Vec<u64> = named(SLABS).into_iter().filter(|id| !grounds.contains(id)).collect();
     stage(ui_msg!("Reading floors"), products.len());
     r.ahead(&products);
     for id in products {
@@ -3004,7 +3233,14 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 &mut m.types.floor,
                 &base,
                 |k| (k.thickness - t).abs() < 0.05 && k.layers == layers,
-                FloorType { thickness: t, layers: layers.clone(), framing: None },
+                FloorType {
+                    hardscape: false,
+                    thickness: t,
+                    layers: layers.clone(),
+                    framing: None,
+                    contours: Vec::new(),
+                    contour_datum: Default::default(),
+                },
             );
             let level = level_near(high).unwrap_or_else(|| level_for(id, high));
             let shape = crate::model::Shape {
@@ -3015,6 +3251,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 lines: creases.into_iter().map(|(a, b)| crate::model::SplitLine { a: flat(a), b: flat(b), ..Default::default() }).collect(),
             };
             let floor = Floor {
+                hardscape: None,
                 imported: None,
                 params: Default::default(),
                 sketch: Vec::new(),
@@ -3029,8 +3266,11 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 slope: 0.0,
                 arrow: None,
                 structural: bearing.contains(&id),
+                exterior: false,
                 pattern_origin: P2(0.0, 0.0),
                 pattern_angle: 0.0,
+                joined_by: Vec::new(),
+                void_cuts: Vec::new(),
             };
             // What doesn't fold into planes, or folds into others (a step, which a shape can't make), comes in as before: by
             // its largest face turned up.
@@ -3074,11 +3314,19 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             &mut m.types.floor,
             &base,
             |k| (k.thickness - t).abs() < 0.05 && k.layers == layers,
-            FloorType { thickness: t, layers: layers.clone(), framing: None },
+            FloorType {
+                hardscape: false,
+                thickness: t,
+                layers: layers.clone(),
+                framing: None,
+                contours: Vec::new(),
+                contour_datum: Default::default(),
+            },
         );
         let z = top.at(tail);
         let level = level_near(z).unwrap_or_else(|| level_for(id, z));
         let floor = Floor {
+            hardscape: None,
             imported: None,
             params: Default::default(),
             sketch: Vec::new(),
@@ -3093,8 +3341,11 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             slope: if arrow.is_some() { (tan.atan().to_degrees() * 1e6).round() / 1e6 } else { 0.0 },
             arrow,
             structural: bearing.contains(&id),
+            exterior: false,
             pattern_origin: P2(0.0, 0.0),
             pattern_angle: 0.0,
+            joined_by: Vec::new(),
+            void_cuts: Vec::new(),
         };
         let fid = m.insert(Element::Floor(floor));
         from.insert(fid, who(id));
@@ -3145,6 +3396,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             boundary,
             openings: openings_of(id, holes),
             offset,
+            joined_by: Vec::new(),
+            void_cuts: Vec::new(),
         }));
         from.insert(cid, who(id));
         origin.entry(id).or_insert(cid);
@@ -3219,6 +3472,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 let (openings, courtyards): (Vec<Vec<P2>>, Vec<Vec<P2>>) =
                     holes.into_iter().map(tidy_ring).partition(|h| cut.iter().any(|c| same(h, c)));
                 let roof = Roof {
+                    fascias: Vec::new(),
                     imported: None,
                     params: Default::default(),
                     sketch: Vec::new(),
@@ -3245,6 +3499,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                             .map(|(a, b)| crate::model::SplitLine { a: flat(a), b: flat(b), ..Default::default() })
                             .collect(),
                     },
+                    joined_by: Vec::new(),
+                    void_cuts: Vec::new(),
                     framing: None,
                 };
                 let proxy = m.roof_as_floor(&roof);
@@ -3282,6 +3538,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 let overhang = if pitched && below > 0.0 { below / rd.slope.to_radians().tan() } else { 0.0 };
                 let offset = if pitched && below > 0.0 { 0.0 } else { -below };
                 let roof = Roof {
+                    fascias: Vec::new(),
                     imported: None,
                     params: Default::default(),
                     sketch: Vec::new(),
@@ -3299,6 +3556,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     join: None,
                     extrusion: rd.extrusion,
                     shape: Default::default(),
+                    joined_by: Vec::new(),
+                    void_cuts: Vec::new(),
                     framing: None,
                 };
                 match m.roof_faces(&roof) {
@@ -3389,6 +3648,12 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         bottom: Vec<P2>,
         top: Vec<P2>,
     }
+    impl Loft {
+        fn matches_caps(&self, bottom: &[P2], top: &[P2]) -> bool {
+            let matches = if self.bottom.len() == self.top.len() { same } else { same_blend_cap };
+            matches(&self.bottom, bottom) && matches(&self.top, top)
+        }
+    }
     let lofts: Vec<(Vec<u64>, Loft)> = named(&["IFCRELDEFINESBYPROPERTIES"])
         .into_iter()
         .filter_map(e)
@@ -3421,9 +3686,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         let base = outline(&faces, Plane::flat(z0), false).filter(|g| g.holes.is_empty()).map(flat);
         let noted = lofts.iter().find(|(on, _)| on.contains(&id)).map(|(_, l)| l);
         let (boundary, top) = match (noted, base) {
-            (Some(l), Some(b))
-                if same(&l.bottom, &b) && same(&l.top, &crown) && crate::massing::loft_problem(&l.bottom, &l.top).is_none() =>
-            {
+            (Some(l), Some(b)) if l.matches_caps(&b, &crown) && crate::massing::loft_problem(&l.bottom, &l.top).is_none() => {
                 (l.bottom.clone(), Some(l.top.clone()))
             }
             (_, Some(b)) if !same(&b, &crown) => {
@@ -3637,7 +3900,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             types,
             &base,
             same,
-            RunType { width: w, depth: d, round, material: material.clone(), profile: profile.clone(), clear_section: None },
+            RunType { width: w, depth: d, round, material: material.clone(), profile: profile.clone(), clear_section: None, lift: 0.0 },
         );
         let height = |z: f64| ((z - elevation(level)) * 1000.0).round() / 1000.0 + 0.0;
         // The body is the centre line; the justification BIMCraft wrote puts the heights back on the line they were typed at.
@@ -3992,6 +4255,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 family.connectors.push(Connector {
                     id: 0,
                     guid: Guid::default(),
+                    pinned: false,
                     name: String::new(),
                     kind,
                     system: Some(system),
@@ -4062,6 +4326,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 params: BTreeMap::new(),
                 host: None,
                 panel: None,
+                void_cuts: Vec::new(),
+                face_paint: Vec::new(),
             };
             let cid = m.insert(Element::Component(c));
             from.insert(cid, who(id));
@@ -4735,6 +5001,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             flip_facing,
             flip_hand,
             slanted: false,
+            cell: None,
         };
         let oid = m.insert(if is_door { Element::Door(op) } else { Element::Window(op) });
         from.insert(oid, who(id));
@@ -4789,7 +5056,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             let at = |ring: &[P2]| ring.iter().map(|p| micron(r.flat([p.0, p.1, 0.0]))).collect::<Vec<P2>>();
             let kept = geom::Region { outer: at(&g.outer), holes: g.holes.iter().map(|h| at(h)).collect() };
             room.frozen = true;
-            room.kept = Some(crate::model::Kept { centre: Some(kept.clone()), finish: Some(kept) });
+            room.kept = Some(crate::model::Kept { centre: Some(kept.clone()), finish: Some(kept.clone()), each_wall: Some(kept) });
             // One the model can't keep (a ring of no area, a corner out of range) is found from the walls as ever, never left out.
             if crate::model::kept("", &room).is_err() {
                 (room.frozen, room.kept) = (false, None);
@@ -4827,8 +5094,11 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     (rooms.holding(room, at).is_none() && rooms.before(room, &g).is_none()).then_some(g)
                 };
                 let (centre, finish) = (walls(crate::model::RoomArea::Centre)?, walls(crate::model::RoomArea::Finish)?);
+                // The per-wall boundary is kept where it closes; a room the walls don't close that way still keeps the other two.
+                let each = walls(crate::model::RoomArea::Wall);
                 let near = |g: &geom::Region| (net(g) - own).abs() <= (own.abs() * 0.005).max(1e4);
-                (near(&centre) || near(&finish)).then_some((rid, crate::model::Kept { centre: Some(centre), finish: Some(finish) }))
+                (near(&centre) || near(&finish))
+                    .then_some((rid, crate::model::Kept { centre: Some(centre), finish: Some(finish), each_wall: each }))
             })
             .collect()
     };
@@ -5047,7 +5317,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         let held = if whole { wholes_of(&mut bodied.iter().chain(elements_from.keys()).copied()) } else { HashSet::new() };
         for &id in &candidates {
             let Some(x) = e(id).filter(|x| !seen.contains(&id) && candidate(x) && l.parts.contains_key(&id) == whole) else { continue };
-            if owned(id, &seen) || held.contains(&id) {
+            // A covering is never its host's body, though IFC4.3 makes it its host's part (a wall's sweep): it comes in too.
+            if (owned(id, &seen) && x.name != "IFCCOVERING") || held.contains(&id) {
                 continue;
             }
             let class = remember(id, x);
@@ -5206,7 +5477,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         let Some(set) = e(set).filter(|x| x.name == "IFCPROPERTYSET") else { continue };
         // What BIMCraft writes in sets of its own, other than the parameters, it reads into fields.
         let called = text(set.args.get(2)).unwrap_or("");
-        let ours = called == crate::ifc::PARAMETERS;
+        let ours = matches!(called, crate::ifc::PARAMETERS | crate::ifc::FAMILY_PARAMETERS);
         if !ours && !crate::ifc::foreign_set(called) {
             continue;
         }
@@ -5424,6 +5695,78 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
     }
     if early > 0 {
         skipped.push(format!("{early} Phase Demolished values: before the phase the element is made in"));
+    }
+
+    // An explicit occurrence cut belongs only to its IfcRelVoidsElement host. The IFC opening
+    // carries the tool shapes, even when its original void-only family has no visible IFC product.
+    // Keep those static shapes as one placed cutting tool; an ordinary shaft still spans storeys.
+    let mut reported_aggregates = BTreeSet::new();
+    let mut family_names: BTreeSet<String> = m.families.keys().cloned().collect();
+    for id in named(&["IFCOPENINGELEMENT", "IFCOPENINGSTANDARDCASE"]) {
+        let Some(opening) = e(id).filter(|o| text(o.args.get(4)) == Some(crate::ifc::PROJECT_VOID)) else { continue };
+        let Some(&target) = l.host.get(&id) else {
+            leave(&mut skipped, &mut seen, id, "the explicit opening has no related product to cut");
+            continue;
+        };
+        let Some(&host) = origin.get(&target).filter(|host| m.elements.get(**host).and_then(Element::void_cuts).is_some()) else {
+            leave(&mut skipped, &mut seen, id, &format!("the explicit opening's target {} has no supported native solid", who(target)));
+            continue;
+        };
+        let frame = r.frame(opening);
+        let at = r.flat(frame.o);
+        let level = level_for(id, frame.o[2]);
+        let forms: Vec<Form> = r
+            .body_items(opening)
+            .into_iter()
+            .map(|(_, faces)| {
+                let mesh = faces.iter().flat_map(|face| triangles(face)).map(|t| t.map(|p| sub(frame.at(p), frame.o))).collect();
+                Form { mesh: Arc::new(mesh), void: true, ..Form::default() }
+            })
+            .collect();
+        let family = Family {
+            forms,
+            cut_with_voids_when_loaded: true,
+            types: BTreeMap::from([("Opening".into(), BTreeMap::new())]),
+            ..Family::default()
+        };
+        if family.forms.is_empty() || family.forms.iter().any(|f| crate::project_geometry::occupied(&f.mesh).is_none()) {
+            leave(&mut skipped, &mut seen, id, "the explicit opening has no complete closed cutting shape");
+            continue;
+        }
+        if let Err(why) = family.check(&|_| true) {
+            leave(&mut skipped, &mut seen, id, &why);
+            continue;
+        }
+        let name = fresh(&mut family_names, &format!("Opening {id}"));
+        m.families.insert(name.clone(), family);
+        let by = m.insert(Element::Component(Component {
+            adaptive: None,
+            family: name,
+            type_name: "Opening".into(),
+            level,
+            at,
+            offset: frame.o[2] - elevation(level),
+            angle: 0.0,
+            mirrored: false,
+            tilt: None,
+            params: BTreeMap::new(),
+            host: None,
+            panel: None,
+            void_cuts: Vec::new(),
+            face_paint: Vec::new(),
+        }));
+        if let Some(cuts) = m.elements.get_mut(host).and_then(Element::void_cuts_mut) {
+            cuts.push(Guid::of_id(by));
+        }
+        if let Some(&whole) = l.whole.get(&target)
+            && e(whole).is_some_and(|p| !SPATIAL.contains(&p.name.as_str()))
+            && reported_aggregates.insert(whole)
+        {
+            skipped.push(format!("{}: aggregate-level Cut Geometry cannot be restored as one editable relationship; the imported material-owning products retain their explicit openings", who(whole)));
+        }
+        origin.insert(id, by);
+        from.insert(by, who(id));
+        seen.insert(id);
     }
 
     // The materials the layers are made of, in the library, shaded as the file shades them.
@@ -6181,7 +6524,7 @@ ENDSEC;END-ISO-10303-21;",
                 );
                 held.push(format!("#{}", b + 4));
             }
-            file + &format!("#30=IFCRELCONTAINEDINSPATIALSTRUCTURE('r',$,$,$,({}),#7);\nENDSEC;END-ISO-10303-21;", held.join(","))
+            file + &*format!("#30=IFCRELCONTAINEDINSPATIALSTRUCTURE('r',$,$,$,({}),#7);\nENDSEC;END-ISO-10303-21;", held.join(","))
         };
         let read = |points: &[usize]| {
             let i = ifc(lines(points).as_bytes(), "x").unwrap();

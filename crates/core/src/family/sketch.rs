@@ -291,6 +291,12 @@ impl Form {
         }
     }
 
+    /// Whether its shape is its sketch's: neither a file's triangles nor made by its code, which stand where they are made
+    /// and have no sketch, ends or plane to move, measure or lock.
+    pub fn sketched(&self) -> bool {
+        self.mesh.is_empty() && self.code.is_empty()
+    }
+
     /// Whether it is a revolve: its sketch has an axis.
     pub fn revolves(&self) -> bool {
         self.axis_line().is_some()
@@ -398,6 +404,29 @@ impl Form {
         self.all_lines().flat_map(FormLine::exprs)
     }
 
+    /// [`Form::loops`], with the face each ring edge sweeps (in the order the regions' rings are walked, each outline then its
+    /// holes): the side of the profile line it lies along, by its GUID ([`super::faces::line_key`]: by its place in the
+    /// profile, where it has none). A circle's every chord is its line's.
+    pub fn loops_tagged<'a>(
+        &'a self,
+        num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>,
+    ) -> Result<(Vec<Region>, Vec<Vec<super::faces::FormFace>>), String> {
+        use super::faces::{Traced, line_key};
+        let regions = self.loops(num)?;
+        let lines: Vec<&'a FormLine> = self.boundary().collect();
+        if let (Some(_), Some(l)) = (self.circle_ref(), lines.first()) {
+            let key = line_key(0, l.guid);
+            let edges = regions.iter().map(|r| vec![key.clone(); r.outer.len()]).collect();
+            return Ok((regions, edges));
+        }
+        let mut drawn = Vec::with_capacity(lines.len());
+        for (i, l) in lines.iter().enumerate() {
+            drawn.push((line_key(i, l.guid), chorded(&l.curve(num)?).points()));
+        }
+        let edges = Traced::new(drawn).rings(&regions);
+        Ok((regions, edges))
+    }
+
     /// The loops its profile makes, read by `num` for a type: each outline counter-clockwise with its holes clockwise, the
     /// first drawn first; an arc cut into chords. Refused, saying why: a number it can't read, more lines than it may have,
     /// and the problems [`crate::sketch::solve`] names (lines that don't close, cross or overlap), each line by its id.
@@ -415,10 +444,9 @@ impl Form {
             if r <= 0.0 {
                 return Err(format!("its circle's radius is {r}; it needs one above zero"));
             }
-            let ring = (0..SEGMENTS)
-                .map(|k| (k as f64 * std::f64::consts::TAU / SEGMENTS as f64).sin_cos())
-                .map(|(s, c)| P2(x + r * c, y + r * s))
-                .collect();
+            let n = super::fineness::ring(r);
+            let ring =
+                (0..n).map(|k| (k as f64 * std::f64::consts::TAU / n as f64).sin_cos()).map(|(s, c)| P2(x + r * c, y + r * s)).collect();
             return Ok(vec![Region { outer: ring, holes: Vec::new() }]);
         }
         if let Some(corners) = self.corner_refs() {
@@ -502,15 +530,15 @@ pub enum Finish {
     CrossesAxis,
 }
 
-/// A line or an arc as straight pieces, an arc's [`SEGMENTS`] to a whole turn (at least one), a circle's all round: what a
+/// A line or an arc as straight pieces, an arc's [`SEGMENTS`] to a whole turn (at least one), or as many as the build's
+/// [`super::Fineness`] needs, a circle's all round: what a
 /// form is built of, and what its loops are found from. It keeps its id and GUID.
 pub(crate) fn chorded(l: &SketchLine) -> SketchLine {
     use crate::curves::Curve;
-    let steps = |turn: f64| ((turn.abs() / 360.0 * SEGMENTS as f64) - 1e-9).ceil().max(1.0) as usize;
     let curve = match &l.curve {
         Curve::Poly { points, arcs, closed: false } if points.len() == 2 && arcs.first().is_some_and(|t| *t != 0.0) => {
             let ax = Axis::new(points[0], points[1], arcs[0]);
-            let n = steps(arcs[0]);
+            let n = super::fineness::steps(arcs[0], ax.radius().unwrap_or(0.0));
             let len = ax.length();
             let mut pts: Vec<P2> = (0..n).map(|k| ax.at(len * k as f64 / n as f64, 0.0)).collect();
             pts[0] = points[0];
@@ -518,8 +546,9 @@ pub(crate) fn chorded(l: &SketchLine) -> SketchLine {
             Curve::Poly { points: pts, arcs: Vec::new(), closed: false }
         }
         Curve::Circle { centre, radius } => {
-            let ring = (0..SEGMENTS)
-                .map(|k| (k as f64 * std::f64::consts::TAU / SEGMENTS as f64).sin_cos())
+            let n = super::fineness::ring(*radius);
+            let ring = (0..n)
+                .map(|k| (k as f64 * std::f64::consts::TAU / n as f64).sin_cos())
                 .map(|(s, c)| P2(centre.0 + radius * c, centre.1 + radius * s))
                 .collect();
             Curve::Poly { points: ring, arcs: Vec::new(), closed: true }

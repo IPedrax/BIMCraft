@@ -250,7 +250,7 @@ impl BimApp {
                     ui.selectable_value(&mut tool.style, name.clone(), name);
                 }
             });
-            c.response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, t("Line Style")));
+            c.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, t("Line Style")));
         });
         let mut picked = None;
         ribbon::panel(ui, msg!("Draw"), |ui| {
@@ -291,7 +291,7 @@ pub(crate) fn options_bar(ui: &mut Ui, tool: &mut LineTool) {
     if matches!(tool.shape, Shape::Inscribed | Shape::Circumscribed | Shape::Circle) {
         ui.checkbox(&mut tool.radius_on, t("Radius"));
         let r = ui.add_enabled(tool.radius_on, TextEdit::singleline(&mut tool.radius).desired_width(70.0));
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, t("Radius")));
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, t("Radius")));
     }
     if tool.shape.takes_offset() {
         let l = ui.label(t("Offset"));

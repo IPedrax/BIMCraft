@@ -38,7 +38,9 @@ pub(crate) fn facing(cam: &Camera) -> Option<(P3, P3, Side)> {
 impl BimApp {
     /// Whether the tool is one this module takes the 3D view's clicks for.
     pub(super) fn edits_3d(&self) -> bool {
-        matches!(self.tool, Tool::Move(_) | Tool::Copy(_) | Tool::Rotate { .. } | Tool::Mirror { .. } | Tool::Level)
+        // While sketching, Move, Copy, Rotate and Mirror take the sketch's picked lines on its plane (`sketch3d.rs`).
+        self.sketch.is_none()
+            && matches!(self.tool, Tool::Move(_) | Tool::Copy(_) | Tool::Rotate { .. } | Tool::Mirror { .. } | Tool::Level)
     }
 
     /// Whether the tool takes its points on the plane facing the camera, where there is one: Move, Copy and Level.
@@ -186,10 +188,12 @@ impl BimApp {
         };
         let m = &self.session.model;
         let Some((_, scene)) = self.orbit.scene.as_ref() else { return Vec::new() };
-        let ids: std::collections::HashSet<Id> = self.selection.iter().copied().collect();
+        // A group selected is shown by its members: it has no faces of its own.
+        let moving = self.moving();
+        let ids: std::collections::HashSet<Id> = moving.iter().copied().collect();
         let boxes = scene.boxes(&ids);
         let mut out = Vec::new();
-        for id in &self.selection {
+        for id in &moving {
             let (ring, bottom, top) = match m.wall(*id) {
                 Some(w) => (bimcraft_core::walls::outline(m, *id), m.base_z(w), m.top_z(w)),
                 None => match boxes.get(id) {
@@ -209,7 +213,8 @@ impl BimApp {
     pub(super) fn edit_click(&mut self, point: Option<EditPoint>, hit: Option<(Id, P3)>) {
         let point = point.map(|e| (e.at, e.plane));
         let need = |app: &mut BimApp| {
-            app.status = Status { text: t("Point at the model, or at a level's plane, to take a point.").into(), error: true };
+            app.status =
+                Status { text: t("Point at the model, or at a level's plane, to take a point.").into(), error: true, folders: Vec::new() };
         };
         match self.tool.clone() {
             Tool::Level => match point {
@@ -217,8 +222,11 @@ impl BimApp {
                     if self.run("level", json!({"elevation": q[2]})).is_some() {
                         let made = self.session.model.levels().into_iter().find(|(_, l)| l.elevation == q[2]);
                         if let Some((_, l)) = made {
-                            self.status =
-                                Status { text: tf("{} made at {}", &[&l.name, &self.session.model.with_unit(q[2])]), error: false };
+                            self.status = Status {
+                                text: tf("{} made at {}", &[&l.name, &self.session.model.with_unit(q[2])]),
+                                error: false,
+                                folders: Vec::new(),
+                            };
                         }
                     }
                 }
@@ -228,14 +236,17 @@ impl BimApp {
                 let axis = hit.and_then(|(id, at)| crate::canvas::nearest_line(&self.session.model, id, P2(at[0], at[1])));
                 match axis {
                     Some(axis) => self.reflect(axis),
-                    None => self.status = Status { text: t("Pick a line, a wall or a grid to mirror about.").into(), error: true },
+                    None => {
+                        self.status =
+                            Status { text: t("Pick a line, a wall or a grid to mirror about.").into(), error: true, folders: Vec::new() }
+                    }
                 }
             }
             tool => {
                 let Some((q, plane)) = point else { return need(self) };
                 let at = P2(q[0], q[1]);
                 if self.selection.is_empty() {
-                    self.status = Status { text: t("Select what to change first.").into(), error: true };
+                    self.status = Status { text: t("Select what to change first.").into(), error: true, folders: Vec::new() };
                     return;
                 }
                 match tool {

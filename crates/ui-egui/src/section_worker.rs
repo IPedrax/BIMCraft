@@ -3,7 +3,7 @@ use crate::view_worker::Cancel;
 use bimcraft_core::model::{Id, Model};
 use bimcraft_core::render::{self, Rgb, View};
 use bimcraft_core::view3d::{Image, MAX_SIDE};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 #[derive(Clone)]
 pub(super) struct Request {
@@ -23,6 +23,7 @@ pub(super) struct Request {
 pub(super) struct Device {
     pub device: eframe::egui_wgpu::wgpu::Device,
     pub queue: eframe::egui_wgpu::wgpu::Queue,
+    pub loss: crate::gpu::DeviceLoss,
 }
 
 impl Request {
@@ -44,8 +45,26 @@ pub(super) struct Frame {
     pub pixels: View,
     pub image: Option<Arc<Image>>,
     pub drawing: render::Drawing,
+    pub picking: PickWork,
     pub rebuilt: bool,
     pub levels: std::collections::BTreeMap<Id, (f64, f64)>,
+}
+
+/// The displayed section may query the worker's prepared geometry. Release the shared
+/// reference before editing it in place for a new model state.
+#[derive(Clone, Default)]
+pub(super) struct PickWork(Arc<Mutex<Option<Arc<render::SectionWork>>>>);
+
+impl PickWork {
+    pub fn get(&self) -> Option<Arc<render::SectionWork>> {
+        self.0.lock().ok()?.clone()
+    }
+
+    fn set(&self, work: Option<Arc<render::SectionWork>>) {
+        if let Ok(mut shared) = self.0.lock() {
+            *shared = work;
+        }
+    }
 }
 
 type Base = (Id, View, View, render::SectionOverlay, Option<Arc<Image>>);
@@ -54,6 +73,7 @@ type Base = (Id, View, View, render::SectionOverlay, Option<Arc<Image>>);
 pub(super) struct Renderer {
     model: Option<Arc<Model>>,
     work: Option<Arc<render::SectionWork>>,
+    picking: PickWork,
     base: Option<Base>,
     /// What the last picture was made of, for the same picture after an edit to be made from it.
     kept: Option<render::SectionKept>,
@@ -132,7 +152,7 @@ fn on_card(
     cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Option<Option<Image>> {
     if gpu.is_none() {
-        *gpu = Some(crate::gpu::Gpu::from_device(device.device.clone(), device.queue.clone()).ok()?);
+        *gpu = Some(crate::gpu::Gpu::from_device(device.device.clone(), device.queue.clone(), device.loss.clone()).ok()?);
     }
     let drawer = gpu.as_mut()?;
     let (cam, cut) = card.through(m, id, pixels)?;
@@ -167,6 +187,7 @@ impl Renderer {
             if let Some(making) = self.card.take() {
                 making.stop();
             }
+            self.picking.set(None);
             // The snapshot before's work brought up to date, where what changed tells what it reaches.
             let again = match (&self.model, self.work.as_mut().and_then(Arc::get_mut)) {
                 (Some(before), Some(work)) => work.update_in_place(before, m, cancelled)?,
@@ -199,8 +220,9 @@ impl Renderer {
             self.base = None;
             // The drawing over the picture beside the picture, which uses the render threads.
             let device = request.card.as_ref().filter(|_| !self.card_failed);
-            // The card's scene of this state and section, where it is made or being made: a pan or a zoom is drawn from it.
-            let card = match (device, &mut self.card) {
+            // A card holds the default mesh. The overlay and raster use the finer mesh together when curves need it.
+            let default = device.is_some() && !render::section_needs_fine_cancellable(m, work, request.id, view, cancelled)?;
+            let card = match (device.filter(|_| default), &mut self.card) {
                 (Some(_), Some(making)) if making.is_of(m, request.id) => making.wait(cancelled)?,
                 _ => None,
             };
@@ -222,7 +244,7 @@ impl Renderer {
                 };
                 let picture = match drawn {
                     Some(picture) => picture,
-                    None => render::section_picture_kept_cancellable(m, work, (request.id, pixels), &[], kept, cancelled)
+                    None => render::section_picture_kept_of_cancellable(m, work, (request.id, view, pixels), &[], kept, cancelled)
                         .map(|(image, kept)| (image, Some(kept))),
                 };
                 (overlay.join().ok().flatten(), picture)
@@ -251,7 +273,17 @@ impl Renderer {
             Arc::make_mut(image).retint_section(&request.tints);
         }
         let drawing = overlay.draw_cancellable(m, picture.as_deref(), cancelled)?;
-        Some(Frame { request, view, pixels, image: picture.clone(), drawing, rebuilt, levels: overlay.levels().clone() })
+        self.picking.set(Some(work_arc));
+        Some(Frame {
+            request,
+            view,
+            pixels,
+            image: picture.clone(),
+            drawing,
+            picking: self.picking.clone(),
+            rebuilt,
+            levels: overlay.levels().clone(),
+        })
     }
 }
 

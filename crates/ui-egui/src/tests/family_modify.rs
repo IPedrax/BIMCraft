@@ -2,7 +2,7 @@
 //! Offset on what is selected in a plan, by clicks and the Options Bar, each one step of the history; what can't be done says
 //! why (a form for Scale, a sketch's tool outside a sketch, a constraint asked about as "Constraints are not satisfied"). In
 //! sketch mode the same on the lines picked, with Trim/Extend Single Element and Split Element.
-use super::family_drag_move::{A, A_LINE, CENTER_LR, EDGE, ed, family, family_with, g, near, pick, plan, plan_of, points, status};
+use super::family_drag_move::{A, A_LINE, CENTER_LR, DIM, EDGE, ed, family, family_with, g, near, pick, plan, plan_of, points, status};
 use super::family_selection::command;
 use super::family_views::editor;
 use super::*;
@@ -254,6 +254,32 @@ fn rotate_mirror_and_scale_with_only_a_dimension_selected_say_why() {
     h.run();
     assert!(status(&h).contains("nothing selected is shown"), "{}", status(&h));
     assert_eq!(editor(&h).steps(), 0);
+}
+
+#[test]
+fn rotate_refuses_to_drop_or_reposition_a_pinned_dimension_even_when_it_is_not_selected() {
+    let other = "fe700000-0000-4000-8000-000000000005";
+    let base = family_with("");
+    let two_planes = base.replace(CENTER_LR, other).replacen(
+        r#""ref_planes": ["#,
+        &format!(r#""ref_planes": [{{"guid": "{other}", "start": [100, -1500, 0], "end": [100, 1500, 0], "up": [0, 0, 1]}}, "#),
+        1,
+    );
+    for (script, items) in [(base, vec![Picked::Plane(g(EDGE))]), (two_planes, vec![Picked::Plane(g(EDGE)), Picked::Plane(g(other))])] {
+        let mut h = plan_of(&script);
+        let dim = Picked::Dimension(g(DIM));
+        pick(&mut h, &[dim]);
+        ed(&mut h).pin_selected(true);
+        h.run();
+        pick(&mut h, &items);
+        let before = family(&h).dimensions;
+        command(&mut h, "Rotate");
+        type_into(&mut h, "Angle:", "45");
+        key(&mut h, Key::Enter);
+        h.run();
+        assert!(status(&h).contains("dimension 1") && status(&h).contains("pinned"), "{}", status(&h));
+        assert_eq!(family(&h).dimensions, before);
+    }
 }
 
 #[test]

@@ -633,7 +633,9 @@ fn rebuild_index_builds_on_a_thread_of_its_own_in_the_reading_box_and_comes_in_a
     let now = id(&h);
     h.get_by_label_contains("survey (").click_secondary();
     h.run();
-    press(&mut h, "Rebuild Index");
+    // Clicked and stepped once, as above: run() would keep repainting until the rebuild ends, past its step limit on a slow machine.
+    h.get_by_label("Rebuild Index").click();
+    h.step();
     if let Some(job) = &h.state().cloud_reading {
         job.progress.cancel();
     }
@@ -753,9 +755,11 @@ fn a_scan_whose_index_is_missing_says_so_in_the_browser_and_find_index_reads_it_
     assert!(h.state_mut().save_to(&project));
     type_into(&mut h, "Search the Project Browser", "survey");
     assert!(h.query_by_label("Point Clouds").is_some(), "the browser lists the scans");
-    // The index is moved away, and the project opened again.
+    // The index is moved away, and the project closed and opened again (opened while open, it would only come forward).
     let (was, moved) = (dir.path().join("house_clouds").join("survey.bimpc"), dir.path().join("moved.bimpc"));
     std::fs::rename(&was, &moved).unwrap();
+    let (uid, ctx) = (h.state().project_seq, h.ctx.clone());
+    h.state_mut().close_project_uid(uid, &ctx);
     assert!(h.state_mut().open_path(&project));
     h.run();
     type_into(&mut h, "Search the Project Browser", "survey");
@@ -848,6 +852,7 @@ fn the_3d_view_streams_the_nodes_of_an_indexed_scan_as_it_moves_and_its_picture_
                 unit: egui::MouseWheelUnit::Point,
                 delta: egui::vec2(0.0, by),
                 modifiers: egui::Modifiers::NONE,
+                source: egui::MouseWheelSource::Unknown,
             });
             h.step();
         }

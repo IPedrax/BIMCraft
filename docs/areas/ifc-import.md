@@ -1,8 +1,10 @@
 # IFC import: bodies, colours, classes
 
 An IFC file becomes a project by File > Open, is shown in one by Insert > Link Model, or has its elements brought into the
-project open by Insert > Import IFC (`insert`, as Insert from File: on the project's levels where they have the same name, the
-file's project information left behind where the project has its own). What `import::ifc` reads of an element's body and look, beside what [families](families.md) says of the generic components
+project open by Insert > Import IFC (`insert`, as Insert from File). A whole-file insert brings the library even when no
+new elements come in. It reuses levels of exactly the same name and elevation only when the source level has default settings,
+no viewport on a sheet or primary plan of its own, and a GUID not already here. The file's project information stays behind
+where the project has its own. What `import::ifc` reads of an element's body and look, beside what [families](families.md) says of the generic components
 it makes and [looking at the result](looking-at-results.md) of checking an import. Each element is measured from its body, so
 how a file builds a body is what decides whether it comes in.
 
@@ -110,6 +112,9 @@ class where it hasn't ([families](families.md)); a class is never forced into an
   floor comes back unframed and its beams are left out, as a framed wall's `IfcMember`s are. A framed roof's rafters, ridge
   and eave boards, headers and blocking (`IfcMember`s aggregated to its `IfcRoof`, as BIMCraft writes them) are its framing
   too: the roof comes back unframed, its shape from its own body, the members neither added to it nor brought in.
+- **A covering that isn't a ceiling comes in generic.** A molding, a skirting board, a fascia: a generic component of
+  `IfcCovering`, also where it is its host's part (IFC4.3 aggregates a wall's sweeps into it), since a covering is never its
+  host's body. BIMCraft's own wall sweeps come back so, as the file holds no profile family to sweep again.
 - **`IfcAirTerminal` stays generic.** BIMCraft's `Category::AirTerminal` is a lightning air terminal (a captor), written as a
   proxy of object type `LightningTerminal`; IFC's is a supply or extract grille or diffuser. Reading one as the other would put
   diffusers in the SPDA tab's category, so it stays a generic component of its class, as Revit's Air Terminals do

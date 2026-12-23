@@ -6,7 +6,8 @@ use bimcraft_core::ids::Id;
 use bimcraft_core::snap;
 
 use super::App;
-use crate::grips::{self, Grip};
+use super::framing::{grip_box, grip_points, system_box};
+use crate::grips::{self, FramingGrip, Grip};
 
 /// How near a grip a press must be to take it, points: its square is nine across.
 const GRIP_REACH: f64 = 8.0;
@@ -27,7 +28,28 @@ impl App {
 
     /// Whether an end is being dragged.
     pub fn gripping(&self) -> bool {
-        self.tooling.grip.is_some() || self.tooling.view_grip.is_some()
+        self.tooling.grip.is_some() || self.tooling.view_grip.is_some() || self.tooling.framing_grip.is_some()
+    }
+
+    /// The framing system whose box grips are drawn: selected alone, with no tool in hand.
+    fn framing_gripped(&self) -> Option<(Id, [f64; 3], [f64; 3])> {
+        if self.tool.is_some() || self.framing.outline.is_some() {
+            return None;
+        }
+        let id = crate::framing::selected_system(&self.session.model, &self.selection)?;
+        let (lo, hi) = system_box(&self.session.model, id)?;
+        Some((id, lo, hi))
+    }
+
+    /// The eight grips of the framing system selected alone, where they stand (the one held where it would go), and which is held.
+    pub fn framing_grips_shown(&self) -> Option<([P2; 8], Option<usize>)> {
+        let (id, lo, hi) = self.framing_gripped()?;
+        let held = self.tooling.framing_grip.filter(|g| g.id == id);
+        let (lo, hi) = match held {
+            Some(g) => grip_box(lo, hi, g.grip, g.to).unwrap_or((lo, hi)),
+            None => (lo, hi),
+        };
+        Some((grip_points(lo, hi), held.map(|g| g.grip)))
     }
 
     /// The grips to draw now, if the element selected alone has any.
@@ -49,6 +71,21 @@ impl App {
         if self.view_grip_down(x, y) {
             return true;
         }
+        // A framing system selected alone has eight grips on its box.
+        if let Some((id, lo, hi)) = self.framing_gripped() {
+            let p = self.camera.view(self.size.0, self.size.1).mm((x, y));
+            let reach = GRIP_REACH / self.camera.scale;
+            if let Some((grip, _)) = grip_points(lo, hi)
+                .iter()
+                .enumerate()
+                .map(|(i, q)| (i, q.dist(p)))
+                .filter(|(_, d)| *d <= reach)
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+            {
+                self.tooling.framing_grip = Some(FramingGrip { id, lo, hi, grip, to: p });
+                return true;
+            }
+        }
         let Some(id) = self.gripped() else { return false };
         let Some(ends) = grips::ends(&self.session.model, id) else { return false };
         let p = self.camera.view(self.size.0, self.size.1).mm((x, y));
@@ -62,6 +99,15 @@ impl App {
     pub fn grip_move(&mut self, x: f32, y: f32, keep_length: bool) {
         if self.tooling.view_grip.is_some() {
             return self.view_grip_move(x, y);
+        }
+        if let Some(grip) = self.tooling.framing_grip {
+            let Some(level) = self.level else { return };
+            let view = self.camera.view(self.size.0, self.size.1);
+            let Some(landing) = self.snapper.land(&self.session.model, level, &view, (x, y), &[], self.square) else { return };
+            if landing.at.is_finite() {
+                self.tooling.framing_grip = Some(FramingGrip { to: landing.at, ..grip });
+            }
+            return;
         }
         let Some(grip) = self.tooling.grip else { return };
         let (Some(ends), Some(level)) = (grips::ends(&self.session.model, grip.id), self.level) else { return };
@@ -78,6 +124,15 @@ impl App {
     pub fn grip_up(&mut self, cancelled: bool) {
         if self.tooling.view_grip.is_some() {
             return self.view_grip_up(cancelled);
+        }
+        if let Some(grip) = self.tooling.framing_grip.take() {
+            if cancelled {
+                return;
+            }
+            if let Some((lo, hi)) = grip_box(grip.lo, grip.hi, grip.grip, grip.to) {
+                self.run("framing_system", &serde_json::json!({"id": grip.id, "envelope": [lo, hi]}));
+            }
+            return;
         }
         let Some(grip) = self.tooling.grip.take() else { return };
         if cancelled {

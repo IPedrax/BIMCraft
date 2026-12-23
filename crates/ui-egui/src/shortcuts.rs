@@ -440,6 +440,11 @@ const TOOL_COMMANDS: &[&str] = &[
     "north_arrow",
     "dimension",
     "paint",
+    "cut_geometry",
+    "uncut_geometry",
+    "join_geometry",
+    "switch_join_order",
+    "unjoin_geometry",
     "linework",
     "detail_line",
     "detail_group",
@@ -525,6 +530,7 @@ const UI_ACTIONS: &[(&str, &str, Category, ActionKind, &str)] = &[
     ("ui.find", "Find", Category::Edit, ActionKind::Dialog, "Find"),
     ("ui.edit.modify", "Modify", Category::Edit, ActionKind::Tool, "Modify"),
     ("ui.edit.select_all_instances", "Select All Instances", Category::Edit, ActionKind::Immediate, "Select All Instances"),
+    ("app.select_pinned", msg!("Select Pinned Elements"), Category::Edit, ActionKind::Immediate, "Select Pinned Elements"),
     ("ui.tool.floor_structural", "Floor: Structural", Category::Structure, ActionKind::Tool, "Floor: Structural"),
     ("ui.tool.mirror_pick", "Mirror Pick Axis", Category::Edit, ActionKind::Tool, "Mirror Pick Axis"),
     ("ui.tool.mirror_draw", "Mirror Draw Axis", Category::Edit, ActionKind::Tool, "Mirror Draw Axis"),
@@ -560,12 +566,13 @@ const UI_ACTIONS: &[(&str, &str, Category, ActionKind, &str)] = &[
     ("ui.palette.properties", "Properties", Category::Palettes, ActionKind::Immediate, "Properties"),
     ("ui.palette.browser", "Project Browser", Category::Palettes, ActionKind::Immediate, "Project Browser"),
     ("ui.assistant", "Assistant", Category::Palettes, ActionKind::Immediate, "Assistant"),
-    ("ui.title_blocks", "Title Blocks", Category::Annotate, ActionKind::Dialog, "Title Blocks"),
     ("ui.snap.endpoints", "Snap to Endpoints", Category::Snaps, ActionKind::Immediate, "Snap to Endpoints"),
     ("ui.snap.midpoints", "Snap to Midpoints", Category::Snaps, ActionKind::Immediate, "Snap to Midpoints"),
     ("ui.snap.intersections", "Snap to Intersections", Category::Snaps, ActionKind::Immediate, "Snap to Intersections"),
     ("ui.snap.centres", "Snap to Centres", Category::Snaps, ActionKind::Immediate, "Snap to Centres"),
     ("ui.snap.perpendiculars", "Snap to Perpendiculars", Category::Snaps, ActionKind::Immediate, "Snap to Perpendiculars"),
+    ("ui.snap.quadrants", "Snap to Quadrants", Category::Snaps, ActionKind::Immediate, "Snap to Quadrants"),
+    ("ui.snap.tangents", "Snap to Tangents", Category::Snaps, ActionKind::Immediate, "Snap to Tangents"),
     ("ui.snap.nearest", "Snap to Nearest", Category::Snaps, ActionKind::Immediate, "Snap to Nearest"),
     ("ui.snap.off", "Snaps Off", Category::Snaps, ActionKind::Immediate, "Snaps Off"),
     ("ui.snap.reset", "Turn Snap Override Off", Category::Snaps, ActionKind::Immediate, "Turn Snap Override Off"),
@@ -607,6 +614,7 @@ const ARCHICAD_CHORDS: &[(&str, &[&str])] = &[("cmd.move", &["Ctrl+D"])];
 
 /// Two-letter bindings the Revit-style table does not have but the command catalog names.
 const EXTRA_SEQUENCES: &[(&str, &str)] = &[
+    ("PE", "Select Pinned Elements"),
     ("DU", "Duct"),
     ("FI", "Isolated Footing"),
     ("FW", "Wall Footing"),
@@ -696,8 +704,7 @@ fn build_registry() -> Registry {
         );
     }
 
-    // The desktop's own table names a few actions the old dialog did not list (Alignment Guides,
-    // the quadrant and tangent snaps): they are actions too, and their sequences must resolve.
+    // The desktop's own table can name actions the old dialog did not list. Their sequences must resolve too.
     for &(_, label) in crate::SHORTCUTS.iter() {
         if actions.iter().any(|a| a.label == label) {
             continue;
@@ -785,7 +792,8 @@ fn command_category(id: &str, menu: Option<&str>) -> Category {
         "undo" | "redo" | "modify" | "move" | "copy" | "rotate" | "array" | "edit_array" | "mirror" | "align" | "offset" | "corner"
         | "split" | "trim_extend" | "delete" | "paint" | "linework" | "match_properties" | "fillet" | "join_polyline" | "explode"
         | "vertex" | "convert_spline" | "create_group" | "ungroup" | "detail_line" | "detail_group" | "repeating_detail" | "flip"
-        | "select_by_id" | "ids_of" | "filter_selection" => Category::Edit,
+        | "select_by_id" | "ids_of" | "filter_selection" | "cut_geometry" | "uncut_geometry" | "join_geometry" | "switch_join_order"
+        | "unjoin_geometry" => Category::Edit,
         "wall" | "door" | "window" | "floor" | "ceiling" | "roof" | "stair" | "ramp" | "railing" | "room" | "room_separator" | "shaft"
         | "mass" | "show_mass" | "mass_floors" | "wall_by_face" | "floor_by_face" | "roof_by_face" | "update_by_face" | "component"
         | "dormer" | "sketch" => Category::Architecture,
@@ -919,6 +927,11 @@ pub const ACTIONS: &[&str] = &[
     "Align",
     "Trim/Extend to Corner",
     "Split",
+    msg!("Cut Geometry"),
+    msg!("Uncut Geometry"),
+    msg!("Join Geometry"),
+    msg!("Switch Join Order"),
+    msg!("Unjoin Geometry"),
     "Offset",
     "Demolish",
     "Match Properties",
@@ -991,18 +1004,27 @@ pub const ACTIONS: &[&str] = &[
     "Snap to Intersections",
     "Snap to Centres",
     "Snap to Perpendiculars",
+    "Snap to Quadrants",
+    "Snap to Tangents",
     "Snap to Nearest",
     "Snaps Off",
     "Turn Snap Override Off",
 ];
 
-/// The action an old id names: the two Run Script actions were once one, under PyAddins.
+/// The current action ID for a saved legacy binding.
 pub(crate) fn canonical_action(action: &str) -> &str {
     match action {
         "legacy.run_script" => "ui.manage.run_script",
         "legacy.run_pyaddin_script" => "ui.pyaddins.run_script",
+        "legacy.snap_to_quadrants" => "ui.snap.quadrants",
+        "legacy.snap_to_tangents" => "ui.snap.tangents",
         _ => action,
     }
+}
+
+/// Whether this action can override the next snap in either the project or a family.
+pub(crate) fn is_snap_override(id: &str) -> bool {
+    registry().get(id).is_some_and(|action| action.category == Category::Snaps)
 }
 
 /// The action a description names: its id, English label, localized label, or old name.
@@ -1048,7 +1070,7 @@ const CYRILLIC: &[(char, Key)] = &[
     ('ё', Key::Backtick),
 ];
 
-/// The Cyrillic letter a physical key carries on the Russian layout, for the `(Ctrl+В)` hint.
+/// The physical key for a typed character in a shortcut.
 pub(crate) fn key_of_char(c: char) -> Option<Key> {
     if c.is_ascii_alphabetic() {
         return Key::from_name(&c.to_ascii_uppercase().to_string());
@@ -1298,6 +1320,9 @@ const ALTGR_LETTERS: &[(Lang, &[(Key, char)])] = &[(
 
 /// What the interface language's layout prints on a physical key, where it is not the US glyph.
 fn layout_glyph(key: Key, lang: Lang) -> Option<char> {
+    if lang == Lang::Russian {
+        return CYRILLIC.iter().find(|(_, k)| *k == key)?.0.to_uppercase().next();
+    }
     LAYOUTS.iter().find(|(l, _)| *l == lang)?.1.iter().find(|(k, _)| *k == key).map(|(_, glyph)| *glyph)
 }
 
@@ -2510,7 +2535,7 @@ fn binding_chip(ui: &mut egui::Ui, text: &str, name: &str, editable: bool) -> (b
     let width = if editable { galley.size().x + 8.0 + pad * 2.0 } else { galley.size().x + 16.0 };
     let sense = if editable { egui::Sense::click() } else { egui::Sense::hover() };
     let (rect, response) = ui.allocate_exact_size(vec2(width, 20.0), sense);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, editable, name));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, editable, name));
     let cross_x = rect.right() - pad;
     let pointer = ui.ctx().pointer_hover_pos();
     let over_cross = editable && response.hovered() && pointer.is_some_and(|p| p.x >= cross_x - 7.0 && p.x <= rect.right());
@@ -2724,6 +2749,18 @@ impl BimApp {
     pub(crate) fn execute_action(&mut self, ctx: &Context, id: &str) -> bool {
         let Some(def) = registry().get(id) else { return false };
         match id {
+            "app.select_pinned" => {
+                if !self.active_family().is_some_and(|ed| ed.adaptive.is_none()) {
+                    return false;
+                }
+                self.select_pinned = !self.select_pinned;
+                true
+            }
+            "cmd.pin" | "cmd.unpin" if let Some(ed) = self.active_family_mut() => {
+                ed.pin_selected(id == "cmd.pin");
+                true
+            }
+            "cmd.measure" | "legacy.create_similar" if self.active_family().is_some() => self.family_find_action(def.label),
             "ui.file.save_as" => {
                 self.save_as(ctx, None);
                 true
@@ -2771,10 +2808,6 @@ impl BimApp {
                 }
                 true
             }
-            "ui.title_blocks" => {
-                self.open_title_blocks(None);
-                true
-            }
             "ui.manage.run_script" => {
                 self.open_run_script();
                 true
@@ -2789,6 +2822,28 @@ impl BimApp {
                 self.execute_shortcut_action(legacy)
             }
         }
+    }
+
+    /// Apply a snap override on the active tab. The family remembers the tool the next point belongs to.
+    fn snap_override(&mut self, action: &str) -> bool {
+        let once = match action {
+            "Snap to Endpoints" => Some(Once::Only(Snap::Endpoint)),
+            "Snap to Midpoints" => Some(Once::Only(Snap::Midpoint)),
+            "Snap to Intersections" => Some(Once::Only(Snap::Intersection)),
+            "Snap to Centres" => Some(Once::Only(Snap::Centre)),
+            "Snap to Perpendiculars" => Some(Once::Only(Snap::Perpendicular)),
+            "Snap to Quadrants" => Some(Once::Only(Snap::Quadrant)),
+            "Snap to Tangents" => Some(Once::Only(Snap::Tangent)),
+            "Snap to Nearest" => Some(Once::Only(Snap::Nearest)),
+            "Snaps Off" => Some(Once::Off),
+            "Turn Snap Override Off" => None,
+            _ => return false,
+        };
+        self.snap_once = once;
+        if let Some(ed) = self.active_family_mut() {
+            ed.snap_override_tool = once.map(|_| ed.snap_tool());
+        }
+        true
     }
 
     fn execute_command(&mut self, ctx: &Context, id: &str) -> bool {
@@ -2826,7 +2881,11 @@ impl BimApp {
                 true
             }
             "title_block" => {
-                self.open_title_blocks(None);
+                self.title_block_tool();
+                true
+            }
+            "toposolid" => {
+                self.toposolid_tool();
                 true
             }
             "graphic_display_options" => {
@@ -2897,6 +2956,11 @@ impl BimApp {
             "Align" => self.set_tool(Tool::Align(None)),
             "Trim/Extend to Corner" => self.set_tool(Tool::Trim(None)),
             "Split" => self.set_tool(Tool::Split),
+            "Cut Geometry" => self.set_tool(Tool::CutGeometry { uncut: false, target: None }),
+            "Uncut Geometry" => self.set_tool(Tool::CutGeometry { uncut: true, target: None }),
+            "Join Geometry" => self.set_tool(Tool::JoinGeometry { mode: crate::JoinMode::Join, first: None }),
+            "Switch Join Order" => self.set_tool(Tool::JoinGeometry { mode: crate::JoinMode::Switch, first: None }),
+            "Unjoin Geometry" => self.set_tool(Tool::JoinGeometry { mode: crate::JoinMode::Unjoin, first: None }),
             "Offset" => self.set_tool(Tool::Offset),
             "Demolish" => self.set_tool(Tool::Demolish),
             "Paint" => self.set_tool(Tool::Paint),
@@ -2931,7 +2995,8 @@ impl BimApp {
             "Reset Temporary Hide/Isolate" => self.temp_reset(),
             "Reveal Hidden Elements" => self.temp_reveal(),
             "Unhide Elements" => {
-                if self.hidden_selection().0.is_empty() {
+                let (elements, groups, _) = self.hidden_selection();
+                if elements.is_empty() && groups.is_empty() {
                     self.open_graphics(graphics::ELEMENTS_TAB);
                 } else {
                     self.unhide_selection(false);
@@ -2982,6 +3047,7 @@ impl BimApp {
             "Building Codes" => {
                 self.codes_dialog = Some(crate::codes::CodesDialog::new(&self.session.model));
             }
+            "Plant Database" => self.open_plant_database(),
             // The stair selected: its code check, or it made a sketch or a stair for each storey.
             "Code Check" => {
                 if let [id] = self.selected_stairs().as_slice() {
@@ -3018,7 +3084,7 @@ impl BimApp {
                 Some(view) => self.underlay_dialog = Some(view),
                 None => {
                     let text = t("Underlay Settings is for a plan, a section or an elevation").to_string();
-                    self.status = crate::Status { text, error: true };
+                    self.status = crate::Status { text, error: true, folders: Vec::new() };
                 }
             },
             "Project Units" => {
@@ -3026,16 +3092,6 @@ impl BimApp {
                 self.open_project_units();
             }
             "Delete" => self.delete(),
-            "Snap to Endpoints" => self.snap_once = Some(Once::Only(Snap::Endpoint)),
-            "Snap to Midpoints" => self.snap_once = Some(Once::Only(Snap::Midpoint)),
-            "Snap to Intersections" => self.snap_once = Some(Once::Only(Snap::Intersection)),
-            "Snap to Centres" => self.snap_once = Some(Once::Only(Snap::Centre)),
-            "Snap to Perpendiculars" => self.snap_once = Some(Once::Only(Snap::Perpendicular)),
-            "Snap to Quadrants" => self.snap_once = Some(Once::Only(Snap::Quadrant)),
-            "Snap to Tangents" => self.snap_once = Some(Once::Only(Snap::Tangent)),
-            "Snap to Nearest" => self.snap_once = Some(Once::Only(Snap::Nearest)),
-            "Snaps Off" => self.snap_once = Some(Once::Off),
-            "Turn Snap Override Off" => self.snap_once = None,
             "Show Mass" => self.show_mass(),
             "Mass Floors" => self.by_mass("mass_floors"),
             "Wall by Face" => self.by_mass("wall_by_face"),
@@ -3065,7 +3121,7 @@ impl BimApp {
             "Isolated Footing" => self.set_tool(Tool::Stand("footing")),
             "Wall Footing" => self.set_tool(Tool::Run("stripfooting", None)),
             "Frame" => self.frame_selection(None),
-            _ => return false,
+            _ => return self.snap_override(action),
         }
         true
     }
@@ -3085,7 +3141,7 @@ impl BimApp {
         // Esc while the preset name field is open closes the field, not the dialog.
         let mut preset_escape = false;
 
-        let r = Modal::new(UiId::new("shortcuts"), t("Keyboard Shortcuts")).width(1280.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("shortcuts"), t("Keyboard Shortcuts")).width(1280.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(4.0);
                 ui.label(

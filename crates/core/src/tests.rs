@@ -246,6 +246,31 @@ fn a_point_knows_how_far_it_stands_from_the_nearest_wall_centre_line_or_grid_eac
     );
 }
 
+/// A selected wall's temporary dimensions are found on every frame, so the lines they measure to come from the lookup (the
+/// walls banded by height, the grids), not from every element of a tower: on each level, the straight walls its plan cuts,
+/// whatever level they stand on, and the grids.
+#[test]
+fn the_lines_temporary_dimensions_measure_to_are_the_walls_a_plan_cuts_and_the_grids_from_the_lookup() {
+    let mut s = Session::new();
+    // Walls 100002 (south, running east) to 100005 on Level 1, up to Level 2 at 3000.
+    house(&mut s);
+    let wall = |s: &mut Session, params: Value| run(s, "wall", params)["ids"][0].as_u64().unwrap();
+    let upper = wall(&mut s, json!({"points": [[0, 2000], [8000, 2000]], "level": "Level 2"}));
+    let tall = wall(&mut s, json!({"points": [[0, 4000], [8000, 4000]], "height": 5000}));
+    let _ = s.model.lookup();
+    assert!(s.model.derived.made(&s.model.elements).is_some(), "the lookup is made");
+    let reach = |s: &Session, id: u64| s.model.wall_clearances(id).map(|c| c.map(|c| (c.distance, s.model.elements.id(c.to.id).unwrap())));
+    // Level 1's plan cuts the house and the tall wall, not the wall standing on Level 2.
+    assert_eq!(reach(&s, 100002), [Some((4000.0, tall)), None]);
+    // Level 2's plan cuts the tall wall from below, not the house's walls, which stop at its floor.
+    assert_eq!(reach(&s, upper), [Some((2000.0, tall)), None]);
+    // A grid is on every level's plan.
+    let g = run(&mut s, "grid", json!({"start": [-500, 1000], "end": [8500, 1000]}))["id"].as_u64().unwrap();
+    let _ = s.model.lookup();
+    assert_eq!(reach(&s, 100002)[0], Some((1000.0, g)));
+    assert_eq!(reach(&s, upper)[1], Some((1000.0, g)));
+}
+
 #[test]
 fn a_straight_wall_knows_how_far_the_nearest_parallel_wall_or_grid_stands_on_each_side() {
     let mut s = Session::new();
@@ -2330,8 +2355,8 @@ fn a_new_project_comes_with_a_library_of_families() {
         let names: Vec<&str> = m.families.keys().map(String::as_str).collect();
         assert_eq!(
             names.len(),
-            10 + 6 + crate::fixtures::library(language).len(),
-            "{names:?}: furniture, fittings, a door's and a window's of three kinds each, and the tabs' fixtures"
+            10 + 6 + crate::fixtures::library(language).len() + 1,
+            "{names:?}: furniture, fittings, a door's and a window's of three kinds each, the tabs' fixtures and the plant family"
         );
         // Every type of every family places and builds: a component's as one, a door's or a window's in a wall's opening.
         let mut s = Session::new();
@@ -2465,6 +2490,24 @@ fn a_mirrored_component_is_its_familys_mirror_image() {
         volume(&s, chair),
         volume(&s, mirrored)
     );
+}
+
+/// `SWEEP_SHARD=1/4`: this run does every fourth command from the second, as one of CI's four sweep jobs. Anything else is all of them.
+fn sweep_shard(v: Option<&str>) -> (usize, usize) {
+    let parsed = v.and_then(|v| {
+        let (a, b) = v.split_once('/')?;
+        Some((a.parse::<usize>().ok()?, b.parse::<usize>().ok()?))
+    });
+    parsed.filter(|&(a, b)| a < b).unwrap_or((0, 1))
+}
+
+#[test]
+fn a_sweep_shard_is_read_strictly() {
+    assert_eq!(sweep_shard(Some("1/4")), (1, 4));
+    assert_eq!(sweep_shard(Some("0/1")), (0, 1));
+    for bad in [None, Some(""), Some("x"), Some("4/4"), Some("1/0"), Some("-1/4"), Some("1/4/2")] {
+        assert_eq!(sweep_shard(bad), (0, 1), "{bad:?}");
+    }
 }
 
 #[test]
@@ -2647,6 +2690,8 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"id": 100000, "view_range": [1, 2]}),
         json!({"name": "T", "from": 1, "scale": 1e300, "detail": 5, "visual_style": []}),
         json!({"name": "T", "controls": ["scale", "scale", "style"], "scale": null, "detail": "coarse"}),
+        json!({"name": "T", "controls": ["stairs"], "stairs": {"below": 5, "same": [], "above": "upside_down", "beyond": true}}),
+        json!({"name": "T", "stairs": "not_shown", "from": 100000}),
         json!({"view": 100000, "scale": [], "detail": {}, "style": 7}),
         json!({"id": 100000, "crop": [[5, 5], [0, 0]]}),
         json!({"view": 100000, "region": [[0, 0], [0, 0]]}),
@@ -2851,6 +2896,13 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"name": "F", "types": {"A": {}}, "symbols": [{"line": [[0, 0], [1e300, 0]], "visibility": {"plan": false, "only_when_cut": true}}, {"dot": {"centre": [0, 0], "radius": 1}, "visibility": "coarse"}]}),
         json!({"name": "F", "types": {"A": {}}, "symbols": [{"arc": {"centre": [0, 0], "radius": 1e300, "from": 0, "to": 90}, "visibility": {"coarse": true, "medium": false, "fine": false}}]}),
         json!({"name": "Generic", "form": {"id": 1, "visibility": {"plan": null, "fine": [], "x": 1}}}),
+        // A form's faces painted.
+        json!({"name": "Generic", "paint": {"form": 1, "face": {"side": "x"}, "material": 5}}),
+        json!({"name": "Generic", "paint": {"form": 1, "face": {"cut": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3", "face": {"cut": 1e300, "face": []}}, "material": null}}),
+        json!({"name": "Generic", "paint": {"form": 1, "face": null, "material": null, "x": 1}}),
+        json!({"name": "Generic", "paint": {"form": 1, "face": "end", "material": "Concrete"}}),
+        json!({"name": "Generic", "paint": [], "form": {"id": 1, "paint": [{"face": "end", "material": "Concrete"}, {"face": "end", "material": "Nope"}]}}),
+        json!({"name": "F", "types": {"A": {}}, "forms": [{"profile": [[0, 0], [1, 0], [0, 1]], "to": 1, "void": true, "paint": [{"face": {"edge": 1e300}, "material": ""}]}]}),
         json!({"name": "Generic", "symbol": {"id": 1, "visibility": {"coarse": "yes"}}, "nested_instance": {"family": "Nope", "type": "A", "visibility": {"plan": 1e300}}}),
         json!({"view": "{3D}", "detail": "ultra"}),
         json!({"view": "{3D}", "detail": ["coarse"]}),
@@ -3100,6 +3152,15 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"name": "T", "drawing_area": [[50, 50], [10, 10]], "template_border": "x"}),
         json!({"name": "T", "drawing_area": [[0, 0], [f64::MAX, 1e300]]}),
         json!({"name": "T", "drawing_area": [[0, 0]], "template_border": true}),
+        // Cut Geometry's pair: a wall cut by itself, by nothing, by what isn't an element.
+        json!({"target": 100002, "cutter": 100002}),
+        json!({"target": 100002, "cutter": u64::MAX, "extra": []}),
+        json!({"target": "x", "cutter": 1e300}),
+        // Join Geometry's pair: an element joined to itself, to nothing, to what isn't an element.
+        json!({"first": 100002, "second": 100002}),
+        json!({"first": 100002, "second": u64::MAX, "extra": []}),
+        json!({"first": "x", "second": 1e300}),
+        json!({"first": 100002, "second": 100003}),
     ];
     let mut base = Session::new();
     house(&mut base);
@@ -3124,6 +3185,42 @@ fn hostile_params_never_panic_or_break_the_model() {
     // A section and an elevation of it, after those, so that no id the payloads name moves: their views are drawn too.
     let section = base.execute("section", &json!({"start": [-1000, 3000], "end": [9000, 3000]})).map_or(Value::Null, |r| r["id"].clone());
     let elevation = base.execute("elevation", &json!({"facing": "south"})).map_or(Value::Null, |r| r["id"].clone());
+    // Model by Code: a family with a form of code, and the code an agent may get wrong or write to do harm. Each runs for
+    // every type, cheaply: the limits that take seconds to reach are `family_code_tests`'.
+    let _ = base.execute(
+        "family",
+        &json!({"name": "Coded", "parameters": [{"name": "W", "value": 500}], "types": {"A": {}, "B": {"W": 900}},
+                "forms": [{"code": "box(p.W, 100, 200)"}]}),
+    );
+    targeted.extend([
+        ("model_by_code", json!({"family": "Coded", "code": "box(1e300, 1, 1)"})),
+        ("model_by_code", json!({"family": "Coded", "code": "[box(1, 1, 1), surface(rect(1, 1))]", "void": true})),
+        ("model_by_code", json!({"family": "Coded", "code": "surface(rect(p.W, 1))", "void": true})),
+        ("model_by_code", json!({"family": "Coded", "form": 999999, "code": 5})),
+        ("model_by_code", json!({"family": "Coded", "form": "x", "material": [], "dry_run": "x"})),
+        ("model_by_code", json!({"family": "Coded", "code": "let a = [1]; for i in 0..40 { a += a; } a"})),
+        ("model_by_code", json!({"family": "Coded", "code": "box(p.Nope, 1, 1)", "dry_run": true})),
+        ("model_by_code", json!({"family": "Coded", "code": "box(100, 100, 100).material(\"Nowhere\")"})),
+        ("model_by_code", json!({"family": "Coded", "code": "\u{0}\u{202e}box(1, 1, 1)"})),
+        ("model_by_code", json!({"family": "Coded", "code": "fn f(x) { f(x + 1) } f(0)"})),
+        ("model_by_code", json!({"family": "Coded", "code": "box(1, 1, 1).move(9e8, 0, 0).scale(1e9)"})),
+        ("model_by_code", json!({"family": "Coded", "code": "mesh([[0, 0, 0]], [[0, 0, 0]])"})),
+        ("model_by_code", json!({"family": "Coded", "code": "box(p.W, 10, 10) - box(p.W, 10, 10)"})),
+        ("model_by_code", json!({"family": "Coded", "code": "sweep(circle(5), [[0, 0, 0], [0, 0, 0]])", "material": "Concrete"})),
+        ("model_by_code", json!({"family": "Coded", "code": "box(1, 1, 1)", "void": true, "material": "Concrete"})),
+        ("family", json!({"name": "Coded", "forms": [{"code": "box(1, 1, 1)", "sketch": [], "mesh": [], "paint": {}}]})),
+        ("family", json!({"name": "Coded", "forms": [{"code": "a".repeat(300_000)}]})),
+        ("family", json!({"name": "Coded", "parameter": {"name": "W", "rename": "Width \"x\""}})),
+        ("family", json!({"name": "Coded", "delete_parameter": ["W"]})),
+    ]);
+    // Orient to View, to each kind of view and to what isn't one, with its box and without.
+    targeted.extend([
+        ("orient_to_view", json!({"to": section.clone()})),
+        ("orient_to_view", json!({"to": elevation.clone(), "box": false})),
+        ("orient_to_view", json!({"to": "Level 1", "ceiling": true, "view": "{3D}"})),
+        ("orient_to_view", json!({"to": 100002, "ceiling": "x", "box": []})),
+        ("orient_to_view", json!({"to": section.clone(), "view": section.clone()})),
+    ]);
     // An elevation looking at a wall's edge or at a line given, and a section's or an elevation's parts moved as their grips in
     // plan move them: what they can't be.
     let marks = [
@@ -3172,6 +3269,9 @@ fn hostile_params_never_panic_or_break_the_model() {
     // that name them.
     targeted.extend(crate::work_plane_tests::sweep_payloads(&mut base));
     targeted.extend(crate::rehost_tests::sweep_payloads(&mut base));
+    // A profile family and two joined walls, and the payloads that sweep them.
+    targeted.extend(crate::wall_sweep_tests::sweep_payloads(&mut base));
+    targeted.extend(crate::fascia_tests::sweep_payloads(&mut base));
     // A floor and a wall with a component on a face of each, and the payloads that place, move and host them.
     targeted.extend(crate::face_host_tests::sweep_payloads(&mut base));
     // A model group of walls and a door, and the payloads that place, break, edit and mend groups.
@@ -3262,6 +3362,16 @@ fn hostile_params_never_panic_or_break_the_model() {
             json!({"name": "F", "types": {"A": {}}, "nest": {"path": "/nonexistent/x.json", "definition": {}, "overwrite": "maybe", "shared_nested": 5}}),
             json!({"definition": {"name": "S", "types": {"A": {}}, "nested": [{"name": "L", "family": {"shared": true, "types": {"A": {}}}}]}, "shared_nested": {"L": "neither"}}),
             json!({"name": "F", "types": {"A": {}}, "nested": "x", "nested_instances": [{"family": 5}], "nested_instance": {"id": u64::MAX}}),
+            // T24: family type values, labels, choice formulas and associations, hostile.
+            json!({"name": "F", "types": {"A": {"H": {"family": "L", "type": "A"}}},
+                   "parameters": [{"name": "H", "kind": "familytype", "of": "generic", "value": {"family": "L", "type": "A", "x": 1}},
+                                  {"name": "G", "kind": "familytype", "of": "generic", "formula": "if(1e308 * 10, G, if(H, H, 5))"}],
+                   "nested": [{"name": "L", "family": leaf}],
+                   "nested_instances": [{"family": "L", "type": "A", "label": "G", "params": {"X": "H", "H": 1e300}}]}),
+            json!({"name": "F", "types": {"A": {"H": {"family": "\u{0}", "type": 5}}}, "nested": [{"name": "L", "family": leaf}],
+                   "nested_instance": {"family": "L", "type": "A", "label": 5}}),
+            json!({"name": "F", "types": {"A": {}}, "parameter": {"name": "H", "kind": "familytype", "of": "generic", "value": [1, {"family": {}}]},
+                   "nested_instance": {"family": "L", "type": "A", "label": "\u{0}H"}}),
         ]
     };
     // A strip footing of the runs' own: its gripped end, an end that isn't one, an end for a wall and a
@@ -3367,6 +3477,28 @@ fn hostile_params_never_panic_or_break_the_model() {
             ];
         }
     }
+    // A face of the second luminaire painted in the project, and what is thrown at it.
+    let mut face_paints: Vec<Value> = Vec::new();
+    if let Some(l) = ids[1] {
+        let form = match base.model.elements.get(l) {
+            Some(crate::model::Element::Component(c)) => base.model.families.get(&c.family).and_then(|f| f.forms.first()).map(|f| f.guid),
+            _ => None,
+        };
+        if let Some(form) = form {
+            let _ = base.execute("paint", &json!({"id": l, "form": form, "face": "start", "material": "Concrete"}));
+            face_paints = vec![
+                json!({"id": l, "form": form, "face": "end", "material": "Concrete"}),
+                json!({"id": l, "form": form, "face": {"cut": form, "face": {"cut": 1e300, "face": []}}, "material": null}),
+                json!({"id": l, "form": form, "face": null, "material": null, "nested": [form, form, form, form, form, form, form, form]}),
+                json!({"id": l, "form": form, "face": {"edge": u64::MAX}, "material": "Concrete", "nested": "x"}),
+                json!({"id": l, "form": f64::NAN, "face": "end", "material": "Nope"}),
+                json!({"id": l, "form": form, "face": "all", "material": ["Concrete"]}),
+                json!({"ids": [l, l, 100000], "form": form, "face": "start", "material": "Concrete"}),
+                json!({"id": l, "form": form, "nested": [null], "face": "end", "material": "Concrete"}),
+                json!({"id": l, "type": "Nope", "family": "Outlet"}),
+            ];
+        }
+    }
     // A panel schedule of that board, after the circuit, and what is thrown at it and at the demand factors.
     let mut schedules: Vec<Value> = vec![
         json!({"class": "lighting", "factor": 1e300}),
@@ -3420,6 +3552,7 @@ fn hostile_params_never_panic_or_break_the_model() {
         .chain(scopes)
         .chain(marks)
         .chain(circuits)
+        .chain(face_paints)
         .chain(schedules)
         .collect();
     // A room with a floor and a ceiling of its own, last so that no id moves: one placed in the house and the starter room
@@ -3471,8 +3604,16 @@ fn hostile_params_never_panic_or_break_the_model() {
     // A beam armed by `reinforce`, and `rebar_detail`'s payloads.
     targeted.extend(crate::rebar_detail_tests::sweep_payloads(&mut base));
     let hostile: Vec<Value> = hostile.into_iter().chain(finishes).collect();
-    // Each command against each value, on a copy of the same session; the commands shared out between the cores.
-    let cmds: Vec<_> = commands().iter().filter(|c| !matches!(c.id, "open" | "save")).collect();
+    // Each command against each value, on a copy of the same session; the commands shared out between the cores, and in CI between
+    // jobs too (`sweep_shard`): the first shard also runs the rest of the test, after the commands.
+    let (shard, shards) = sweep_shard(std::env::var("SWEEP_SHARD").ok().as_deref());
+    let cmds: Vec<_> = commands()
+        .iter()
+        .filter(|c| !matches!(c.id, "open" | "save"))
+        .enumerate()
+        .filter(|(i, _)| i % shards == shard)
+        .map(|(_, c)| c)
+        .collect();
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
     std::thread::scope(|scope| {
         for share in 0..threads {
@@ -3505,6 +3646,9 @@ fn hostile_params_never_panic_or_break_the_model() {
             });
         }
     });
+    if shard != 0 {
+        return;
+    }
     // A typed stair of two storeys, last so that no id moves, and the payloads aimed at it and at stairs along a path: made
     // after the sweep of every command, which drawing it after each would slow by a sixth.
     targeted.extend(crate::codes::tests::sweep_payloads(&mut base));
@@ -3775,6 +3919,21 @@ fn spot_elevations_read_the_height_of_what_they_stand_on() {
     assert_eq!(element(&mut s, spot["id"].as_u64().unwrap())["elevation"], 100.0);
     run(&mut s, "delete", json!({"ids": [floor]}));
     assert_eq!(count(&mut s, "spot"), 2);
+}
+
+#[test]
+fn a_3d_view_may_look_straight_down_or_up_but_no_further() {
+    // The top and bottom views look straight along z (#858).
+    for (elevation, ok) in [(90.0, true), (-90.0, true), (90.5, false), (-91.0, false)] {
+        let mut s = Session::new();
+        house(&mut s);
+        run(&mut s, "sheet", json!({}));
+        let r = s.execute("place", &json!({"sheet": "A101", "view": "{3D}", "elevation": elevation}));
+        assert_eq!(r.is_ok(), ok, "{elevation}: {r:?}");
+        if let Err(e) = r {
+            assert!(e.contains("-90° and 90°"), "{e}");
+        }
+    }
 }
 
 #[test]
@@ -4913,8 +5072,8 @@ fn a_project_in_dutch_names_what_it_makes_in_dutch_and_keeps_its_language_in_a_f
     assert_eq!(element(&mut s, room)["name"], "Ruimte");
     let sheet = run(&mut s, "sheet", json!({}))["id"].as_u64().unwrap();
     assert_eq!(element(&mut s, sheet)["name"], "Naamloos");
-    let vp = run(&mut s, "place", json!({"sheet": "A101", "view": "ruimtelijst"}))["id"].as_u64().unwrap();
-    assert_eq!(element(&mut s, vp)["title"], "Ruimtelijst");
+    let vp = run(&mut s, "place", json!({"sheet": "A101", "view": "ruimtestaat"}))["id"].as_u64().unwrap();
+    assert_eq!(element(&mut s, vp)["title"], "Ruimtestaat");
     // Sides are named in any language there is.
     assert_eq!([Facing::parse("Zuid"), Facing::parse("oost")], [Some(Facing::South), Some(Facing::East)]);
     // The language is the file's `nl`, and a file of it opens in Dutch again.
@@ -5074,6 +5233,57 @@ fn walls_attached_to_a_roof_follow_its_underside() {
     run(&mut s, "delete", json!({"ids": [low]}));
     assert_eq!(element(&mut s, part).get("attach_base"), None);
     assert!(s.execute("modify", &json!({"id": part, "attach_top": ids[0]})).unwrap_err().contains("roof or a floor"));
+}
+
+#[test]
+fn a_wall_attached_to_a_roof_works_the_roof_out_once_until_the_model_changes() {
+    let mut s = Session::new();
+    let ids = house(&mut s);
+    let roof = run(&mut s, "roof", json!({"gable": true}))["id"].as_u64().unwrap();
+    run(&mut s, "modify", json!({"ids": ids, "attach_top": roof}));
+    let Some(crate::model::Element::Wall(w)) = s.model.elements.get(ids[1] as crate::model::Id) else { panic!("no wall") };
+    let w = w.clone();
+    let first = s.model.top_z(&w);
+    let before = crate::model::roof_prisms_made();
+    for _ in 0..50 {
+        assert_eq!(s.model.top_z(&w), first);
+    }
+    // Asking a wall's height again and again (joins, bounds, every piece of its solid) reads the roof's shape kept.
+    assert_eq!(crate::model::roof_prisms_made(), before, "the roof was worked out again for each height asked");
+    // Nor is the wall's height measured against the roof again: once for the model as it is.
+    let measured = crate::walls::heights_measured();
+    for _ in 0..50 {
+        assert_eq!(s.model.top_z(&w), first);
+    }
+    assert_eq!(crate::walls::heights_measured(), measured, "the wall's height was measured again for each time it was asked");
+    // The roof changed, the wall follows it.
+    run(&mut s, "modify", json!({"id": roof, "slope": 45}));
+    let Some(crate::model::Element::Wall(w)) = s.model.elements.get(ids[1] as crate::model::Id) else { panic!("no wall") };
+    let steeper = s.model.top_z(&w.clone());
+    assert!(steeper > first + 500.0, "{first} then {steeper}");
+    // Undone, the wall is as it was under the roof as it was.
+    run(&mut s, "undo", json!({}));
+    let Some(crate::model::Element::Wall(w)) = s.model.elements.get(ids[1] as crate::model::Id) else { panic!("no wall") };
+    assert_eq!(s.model.top_z(&w.clone()), first);
+}
+
+#[test]
+fn walls_attached_to_a_roof_told_apart_only_by_their_location_line_have_their_own_heights() {
+    let mut s = Session::new();
+    let ids = house(&mut s);
+    let roof = run(&mut s, "roof", json!({"gable": true}))["id"].as_u64().unwrap();
+    run(&mut s, "modify", json!({"ids": ids, "attach_top": roof}));
+    // The south wall, under the slope: its face nearer the ridge reaches higher.
+    let Some(crate::model::Element::Wall(w)) = s.model.elements.get(ids[0] as crate::model::Id) else { panic!("no wall") };
+    let mut outer = w.clone();
+    outer.location = crate::model::Location::ExteriorFinish;
+    let mut inner = w.clone();
+    inner.location = crate::model::Location::InteriorFinish;
+    // Asked in one state of the model, as a tool asks of a wall it hasn't placed yet: each as a model of its own measures it.
+    let (a, b) = (s.model.top_z(&outer), s.model.top_z(&inner));
+    let fresh = |w: &crate::model::Wall| (*s.model).clone().top_z(w);
+    assert_eq!((a, b), (fresh(&outer), fresh(&inner)));
+    assert!((a - b).abs() > 1.0, "{a} and {b}: a location line moves the wall under the slope");
 }
 
 #[test]
@@ -5949,6 +6159,19 @@ fn a_doors_family_sizes_its_opening_and_a_windows_gives_it_its_sill() {
 }
 
 #[test]
+fn a_door_takes_a_sill_raising_it_off_the_floor_as_revit_lets_it() {
+    let mut s = family_house();
+    let sill = |s: &Session, id: u64| crate::element_json(&s.model, id)["sill"].clone();
+    let raised = run(&mut s, "door", json!({"at": [5000, 0], "family": "Single Door", "sill": 300}))["id"].as_u64().unwrap();
+    assert_eq!(sill(&s, raised), json!(300.0), "placed 300 up");
+    run(&mut s, "modify", json!({"id": raised, "sill": 450}));
+    assert_eq!(sill(&s, raised), json!(450.0), "raised further in its properties");
+    assert_eq!(sill(&s, 100006), json!(0.0), "without `sill`, a door stands on the floor");
+    let e = s.execute("door", &json!({"at": [6500, 0], "family": "Single Door", "sill": 5000})).unwrap_err();
+    assert!(e.contains("sill") && e.contains("top"), "{e}");
+}
+
+#[test]
 fn a_door_familys_instance_parameters_are_its_own_and_its_type_parameters_its_types() {
     let mut s = family_house();
     run(
@@ -6249,20 +6472,21 @@ fn paint_gives_a_face_a_material_and_takes_it_off_and_a_material_painted_on_stay
     house(&mut s);
     let floor = run(&mut s, "floor", json!({}))["id"].as_u64().unwrap();
     let paint = |s: &Session, id: u64| crate::element_json(&s.model, id)["params"]["Paint"].clone();
-    // A wall's faces are its exterior and its interior; paint a face, or all of them.
+    // Paint one wall face, or all six.
     run(&mut s, "paint", json!({"id": 100002, "face": "exterior", "material": "Brick"}));
     assert_eq!(paint(&s, 100002), json!({"exterior": "Brick"}));
     run(&mut s, "PT", json!({"ids": [100002, 100003], "material": "Plaster"}));
-    assert_eq!(
-        (paint(&s, 100002), paint(&s, 100003)),
-        (json!({"exterior": "Plaster", "interior": "Plaster"}), json!({"exterior": "Plaster", "interior": "Plaster"}))
-    );
+    let mut all = json!({"exterior": "Plaster", "interior": "Plaster", "top": "Plaster", "bottom": "Plaster",
+        "start": "Plaster", "end": "Plaster"});
+    assert_eq!(paint(&s, 100002), all);
+    assert_eq!(paint(&s, 100003), all);
     // A floor's: its top and its bottom.
     run(&mut s, "paint", json!({"id": floor, "face": "top", "material": "Ceramic tile"}));
     assert_eq!(paint(&s, floor), json!({"top": "Ceramic tile"}));
     // Taken off one face; off the last, the paint's gone.
     run(&mut s, "paint", json!({"id": 100002, "face": "interior", "material": null}));
-    assert_eq!(paint(&s, 100002), json!({"exterior": "Plaster"}));
+    all.as_object_mut().unwrap().remove("interior");
+    assert_eq!(paint(&s, 100002), all);
     run(&mut s, "paint", json!({"id": 100002, "material": null}));
     assert!(paint(&s, 100002).is_null() && crate::element_json(&s.model, 100002)["params"].is_null());
     // A material in use by paint can't go, and a rename follows it.
@@ -6272,7 +6496,7 @@ fn paint_gives_a_face_a_material_and_takes_it_off_and_a_material_painted_on_stay
     assert_eq!(paint(&s, floor), json!({"top": "Glazed"}));
     // What can't be painted, or painted so, is refused; so is a hand-written value that isn't a paint.
     for (p, says) in [
-        (json!({"id": 100002, "face": "top", "material": "Brick"}), "no face `top`"),
+        (json!({"id": 100002, "face": "side", "material": "Brick"}), "no face `side`"),
         (json!({"id": 100002, "material": "Nope"}), "no `Nope`"),
         (json!({"id": 100002}), "`material` is required"),
         (json!({"id": 100002, "material": 5}), "a material's name"),
@@ -6360,7 +6584,7 @@ fn favorites_keep_materials_and_families_for_every_project() {
         (json!({"action": "save", "path": file}), "`name` is required"),
         (json!({"action": "delete", "name": "Nothing", "path": file}), "no favorite"),
         (json!({"action": "keep", "path": file}), "list, save, load or delete"),
-        (json!({"kind": "texture", "path": file}), "material, family or title_block"),
+        (json!({"kind": "texture", "path": file}), "material or family"),
     ] {
         let e = b.execute("favorite", &p).unwrap_err();
         assert!(e.contains(says), "{p}: {e}");
@@ -6570,6 +6794,41 @@ fn element_level(s: &Session, id: u64) -> u64 {
     match &s.model.elements[&id] {
         crate::model::Element::Floor(f) => s.model.elements.id(f.level).unwrap(),
         other => panic!("{other:?} isn't a floor"),
+    }
+}
+
+#[test]
+fn makemut_mirror_without_copy_changes_only_renumbered_mass_faces() {
+    let mut s = Session::new();
+    let mass = run(&mut s, "mass", json!({"boundary": block(), "height": 3000}))["id"].as_u64().unwrap();
+    let wall = ids_of(&run(&mut s, "wall_by_face", json!({"mass": mass, "faces": [0]}))["ids"])[0];
+    s.model_mut().next_id += 2048;
+    let kept_edge = ids_of(&run(&mut s, "wall_by_face", json!({"mass": mass, "faces": [1]}))["ids"])[0];
+    let top = run(&mut s, "floor_by_face", json!({"mass": mass}))["id"].as_u64().unwrap();
+    let level_floor = ids_of(&run(&mut s, "mass_floors", json!({"mass": mass}))["ids"])[0];
+    let before = s.model.clone();
+
+    run(&mut s, "mirror", json!({"ids": [mass], "axis": [[-1000, 0], [-1000, 1000]], "copy": false}));
+    let after = s.model.clone();
+    let face = |id| crate::massing::face_of(&after.elements[&id]).unwrap().1;
+    assert_eq!(
+        (face(wall), face(kept_edge), face(top)),
+        (crate::massing::Face::Edge(2), crate::massing::Face::Edge(1), crate::massing::Face::Top)
+    );
+    for id in [kept_edge, top, level_floor] {
+        assert_eq!(after.elements[&id], before.elements[&id]);
+    }
+    run(&mut s, "undo", json!({}));
+    assert_eq!(s.model.to_json().unwrap(), before.to_json().unwrap());
+    run(&mut s, "redo", json!({}));
+    assert_eq!(s.model.to_json().unwrap(), after.to_json().unwrap());
+    let detached = after.elements.detached_chunks_from(&before.elements);
+    let touched = after.elements.touched();
+    println!("mirror mass: {detached} pre-existing chunks detached; touched {touched:?}");
+    assert_eq!(detached, 1);
+    assert_eq!(touched, Some([mass, wall].into_iter().collect()));
+    for id in [kept_edge, top, level_floor] {
+        assert_eq!(after.elements.revision(id), before.elements.revision(id), "unchanged mass dependent {id}");
     }
 }
 
@@ -6900,12 +7159,13 @@ fn top_ccw() -> Value {
 }
 
 #[test]
-fn a_top_outline_pairs_up_with_the_footprint_point_for_point_and_never_collapses_the_mass() {
+fn a_top_outline_runs_the_same_way_as_the_footprint_and_never_collapses_the_mass() {
     let mut s = Session::new();
     let before = s.model.clone();
     let l2 = 2;
     for (p, says) in [
-        (json!({"boundary": block(), "height": 3000, "top": [[0, 0], [1, 0], [1, 1]]}), "points"),
+        (json!({"boundary": block(), "height": 3000, "top": [[0, 0], [1, 0]]}), "points"),
+        (json!({"boundary": block(), "height": 3000, "top": [[0, 0], [1, 0], [1, 1]]}), "area"),
         (json!({"boundary": block(), "height": 3000, "top": "x"}), "top"),
         (json!({"boundary": block(), "height": 3000, "top": [[0, 0], [1e300, 0], [1, 1], [0, 1]]}), "top"),
         // Clockwise where the footprint runs counter-clockwise, or collapsing halfway up: each corner meets the opposite one.
@@ -6926,9 +7186,9 @@ fn a_top_outline_pairs_up_with_the_footprint_point_for_point_and_never_collapses
     let e = element(&mut s, id);
     assert_eq!(e["volume_m3"].as_f64(), Some(200.0));
     assert_eq!((e["boundary"][1].clone(), e["top"][1].clone()), (json!([10000.0, 6000.0]), json!([8000.0, 4000.0])));
-    // A change to the footprint's corners alone leaves the top outline short.
-    let e = s.execute("modify", &json!({"id": id, "boundary": [[0, 0], [100, 0], [0, 100]]})).unwrap_err();
-    assert!(e.contains("points"), "{e}");
+    // Editing just the footprint can change the number of corners without rewriting the top.
+    run(&mut s, "modify", json!({"id": id, "boundary": [[10000, 0], [10000, 6000], [0, 6000]]}));
+    assert_eq!(element(&mut s, id)["top"], e["top"]);
     // The same top outline as its footprint is no loft.
     let flat = run(&mut s, "mass", json!({"boundary": block(), "height": 3000, "top": block()}))["id"].as_u64().unwrap();
     assert!(element(&mut s, flat).get("top").is_none_or(Value::is_null));
@@ -7267,10 +7527,17 @@ fn a_file_from_before_guids_opens_with_guids_and_six_digit_ids() {
 #[test]
 fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_refused_as_newer() {
     // The Family Editor took the format from 17 to 32 a step at a time before it was released, and none of that was. 0.12's
-    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 21 is
-    // the next release's, and what is past it, up to 32, is refused as any newer file is.
+    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 23 is
+    // this release's, and what is past it, up to 32, is refused as any newer file is.
     use crate::model::{FORMAT, Model};
-    assert_eq!(FORMAT, 21);
+    // 22 is title block families' (a sheet's title block a family placed on it). Text types' letter spacing, a viewport
+    // title's own fields and oblique parallel 3D views are 22's too: a file of 21 opens as it is, without them.
+    // Russian as a project language (`ru`) is 22's too.
+    // Ukrainian as a project language (`uk`) is 22's too.
+    // Curtain walls' panel openings and a type's typical panel are 22's too.
+    // The Site tab's toposolids (sub-divisions, contour labels, holes, excavation, grading, paths, curbs, terraces),
+    // toposurfaces, exterior floors, a view's stormwater flow, planting and plant databases are 22's too.
+    assert_eq!(FORMAT, 22);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();
@@ -7294,8 +7561,8 @@ fn a_project_is_saved_in_the_current_format_and_one_of_format_4_up_opens_as_it_i
     // repeating details, line and fill styles); 7 its CAD drawings and the imports that place them; 8 text types; 9 graphic line patterns; 10 dimensions to points and linear ones; 11 and 12 the project languages Swedish, Czech and French, and Dutch;
     // 13 floors' and flat roofs' shapes; 14 the categories of family components, which the starter view templates name; 15 a roof's slope for each
     // edge and a wall's top offset; 16 dimensions in 3D views and the locks Align leaves; 17 multi-category schedules and Italian projects; 18 a wall or a run
-    // that refuses to join, circuits and panel schedules; 19 a sheet list. Nothing in a file of 4
-    // to 7 that holds no notes changes.
+    // that refuses to join, circuits and panel schedules; 19 a sheet list; 20 rooms' types. Format 22 includes title block families
+    // and explicit project cuts and joins. Nothing in a file of 4 to 7 that holds no notes changes.
     let mut s = Session::new();
     let empty = serde_json::to_value(&*s.model).unwrap();
     house(&mut s);
@@ -7637,7 +7904,7 @@ fn rooms_measure_at_the_wall_centre_lines_or_at_their_faces() {
     // It is kept with the project and undone like any change.
     let file = serde_json::to_value(&*s.model).unwrap();
     assert_eq!(file["room_area"], "finish");
-    assert!(s.execute("room_area", &json!({"at": "core"})).unwrap_err().contains("centre or finish"));
+    assert!(s.execute("room_area", &json!({"at": "core"})).unwrap_err().contains("centre, finish or wall"));
     assert!(s.execute("room_area", &json!({"to": "finish"})).is_err());
 
     // IFC: the space follows the setting; its quantities give both, gross at the centre lines and net at the faces.
@@ -7847,27 +8114,19 @@ fn the_ukrainian_standard_applies_its_types_and_locks_them() {
     let a4 = s.model.standard_margins("A4");
     assert_eq!((a4.left, a4.top, a4.right, a4.bottom), (20.0, 5.0, 5.0, 5.0));
     assert_eq!((a4.title_width, a4.title_height), (185.0, 55.0));
-    // A sheet that names none draws the standard's ДСТУ form 3 basic inscription.
+    // A sheet that names none has the standard's ДСТУ form 3 basic inscription, a title block family of its own.
     let sheet = run(&mut s, "sheet", json!({"name": "Plan", "size": "A4"}))["id"].as_u64().unwrap();
-    let (block_name, block) = s.model.title_block_of(s.model.sheet(sheet).unwrap()).unwrap();
-    assert_eq!(block_name, "UA – Title Block");
-    assert_eq!((block.width, block.height), (185.0, 55.0));
-    // Every field of the stamp is the sheet's to fill, including the automatic values it overrides.
-    run(
-        &mut s,
-        "modify",
-        json!({"id": sheet, "fields": {
-            "STAGE": "П", "DEVELOPED_BY": "Іваненко І.І.", "CHECKED_BY": "Петренко П.П.",
-            "PROJECT_NUMBER": "1234-АР-2026", "BUILDING": "Житловий будинок",
-            "ORGANIZATION": "Проектний інститут"
-        }}),
-    );
-    let values = crate::sheet::title_values(&s.model, sheet);
-    assert_eq!(values["STAGE"], "П");
-    assert_eq!(values["DEVELOPED_BY"], "Іваненко І.І.");
-    assert_eq!(values["PROJECT_NUMBER"], "1234-АР-2026");
-    assert_eq!(values["BUILDING"], "Житловий будинок");
-    assert_eq!(values["ORGANIZATION"], "Проектний інститут");
+    let (tb, placed) = s.model.title_block_on(sheet).map(|(id, a)| (id, a.family.clone())).unwrap();
+    assert_eq!(placed, "UA – Title Block");
+    assert_eq!(s.model.sheet_paper(sheet), Some(crate::geom::P2(297.0, 210.0)));
+    // Its fields are the title block's parameters, the information's the project's.
+    run(&mut s, "modify", json!({"id": tb, "params": {"Стадія": "П", "Розробив ПІБ": "Іваненко І.І."}}));
+    run(&mut s, "project_info", json!({"number": "1234-АР-2026", "building": "Житловий будинок", "organization": "Проектний інститут"}));
+    let said = crate::family::title_block::lettered(&s.model, sheet).unwrap();
+    for want in ["П", "Іваненко І.І.", "1234-АР-2026", "Житловий будинок", "Проектний інститут"]
+    {
+        assert!(said.iter().any(|t| t == want), "{want}: {said:?}");
+    }
     // The built-in standard locks the types it owns, and lists what it owns.
     let e = s.execute("section_type", &json!({"name": "UA – Section", "text_size": 3.0})).unwrap_err();
     assert!(e.contains("read-only"), "{e}");
@@ -8371,9 +8630,20 @@ fn plot() -> Value {
     json!([[0, 0], [10000, 0], [10000, 10000], [0, 10000]])
 }
 
+/// A new project whose ground type is one plain solid with no Contour Display, as the toposolid tests here were written
+/// for; a new project's own is grass on variable gravel, with contours every metre (`site_tests`).
+fn plain_ground() -> Session {
+    let mut s = Session::new();
+    if let Some(t) = s.model_mut().types.toposolid.get_mut("Generic - 300mm") {
+        t.layers.clear();
+        t.contours.clear();
+    }
+    s
+}
+
 #[test]
 fn a_toposolid_is_made_from_a_sketch_and_its_points_shape_its_top() {
-    let mut s = Session::new();
+    let mut s = plain_ground();
     // A 10 x 10 m plot, 300 mm thick, one corner 2 m up: its bottom follows its top, so 100 m2 x 0.3 m.
     let r = run(&mut s, "toposolid", json!({"boundary": plot(), "points": [[0, 0, 2000]]}));
     assert_eq!(r["area_m2"], 100.0);
@@ -8384,13 +8654,18 @@ fn a_toposolid_is_made_from_a_sketch_and_its_points_shape_its_top() {
     let plot = json!([{"points": [[0, 0], [5000, 0], [5000, 4000], [0, 4000]], "closed": true}]);
     let r = run(&mut s, "toposolid", json!({"sketch": plot}));
     assert_eq!((r["area_m2"].clone(), r["thickness"].clone()), (json!(20.0), json!(300.0)));
-    // A loop inside the outline would be a hole, which a toposolid has none of.
+    // A loop inside the outline is a hole through it: half a square metre less.
     let mut holed = plot.clone();
     if let Some(a) = holed.as_array_mut() {
         a.push(json!({"points": [[1000, 1000], [2000, 1000], [2000, 2000]], "closed": true}));
     }
-    let e = s.execute("toposolid", &json!({"sketch": holed})).unwrap_err();
-    assert!(e.contains("one ring"), "{e}");
+    let r = run(&mut s, "toposolid", json!({"sketch": holed}));
+    assert_eq!(r["area_m2"], json!(19.5), "{r}");
+    let holes = match s.model.elements.get(r["id"].as_u64().unwrap()) {
+        Some(crate::model::Element::Toposolid(t)) => t.openings.len(),
+        _ => 0,
+    };
+    assert_eq!(holes, 1);
 }
 
 #[test]
@@ -8433,10 +8708,10 @@ fn a_toposolid_shows_its_types_surface_pattern_in_plan_and_its_texture_in_3d() {
     assert!(drawn > 1, "the paving is drawn over the shaped top, {drawn} lines");
     // The pixels put a line within a pixel's worth of millimetres of the lattice, no more.
     assert!(off_lattice.iter().all(|d| d.abs() < 60.0), "off the element's pattern lattice: {off_lattice:?}");
-    // In 3D, its top's pieces take that material's texture.
+    // In 3D, its top takes that material's texture.
     let textured = crate::view3d::shaded(&s.model)
         .iter()
-        .filter(|x| matches!(x, crate::view3d::Solid::Slab { owner, tex, .. } if *owner == t && tex & 0x00ff_ffff != 0))
+        .filter(|x| matches!(x, crate::view3d::Solid::Mesh { owner, tex, .. } if *owner == t && tex & 0x00ff_ffff != 0))
         .count();
     assert!(textured > 0, "the toposolid's pieces are textured");
 }
@@ -8502,7 +8777,7 @@ fn a_toposolid_refuses_a_boundary_that_crosses_and_a_point_outside_it() {
 
 #[test]
 fn a_toposolid_point_is_in_project_coordinates_over_its_level() {
-    let mut s = Session::new();
+    let mut s = plain_ground();
     // Level 2 is 3 m up: a survey point at 5 m is 2 m over the flat top.
     let r = run(&mut s, "toposolid", json!({"boundary": plot(), "points": [[0, 0, 5000]], "level": "Level 2"}));
     assert_eq!(r["top"], json!([3000.0, 5000.0]));
@@ -8511,7 +8786,7 @@ fn a_toposolid_point_is_in_project_coordinates_over_its_level() {
 
 #[test]
 fn contours_cut_a_toposolid_at_each_interval() {
-    let mut s = Session::new();
+    let mut s = plain_ground();
     let id = run(&mut s, "toposolid", json!({"boundary": plot(), "points": [[0, 0, 2000]], "interval": 500}))["id"].clone();
     // Its top rises from its lowest to its highest by 2 m: a line at 500, 1000 and 1500, one cut through its one raised half.
     let c = run(&mut s, "contours", json!({"id": id}));
@@ -8522,7 +8797,7 @@ fn contours_cut_a_toposolid_at_each_interval() {
 
 #[test]
 fn a_toposolid_draws_its_boundary_and_contours_in_plan_and_its_solid_in_3d() {
-    let mut s = Session::new();
+    let mut s = plain_ground();
     let id = run(&mut s, "toposolid", json!({"boundary": plot(), "points": [[0, 0, 2000]], "interval": 500}))["id"].as_u64().unwrap();
     let view = crate::render::View { scale: 0.05, cx: 5000.0, cy: 5000.0, width: 1000, height: 1000, angle: 0.0 };
     let d = crate::render::draw(&s.model, 100000, view);
@@ -8541,20 +8816,23 @@ fn a_toposolid_draws_its_boundary_and_contours_in_plan_and_its_solid_in_3d() {
     for ([a, b], want) in segments.iter().zip([7500.0, 5000.0, 2500.0]) {
         assert!(((a.0 + a.1) - want).abs() < 1.0 && ((b.0 + b.1) - want).abs() < 1.0, "{a:?} {b:?} {want}");
     }
-    // In 3D: its top's two pieces, each a slab down to the plane under it.
+    // In 3D: one mesh of its top's two pieces, each a slab down to the plane under it, its top one face of flat facets.
     let solids = crate::view3d::shaded(&s.model);
-    assert_eq!(solids.iter().filter(|x| x.owner() == id).count(), 2);
+    let mine: Vec<&crate::view3d::Solid> = solids.iter().filter(|x| x.owner() == id).collect();
+    assert_eq!(mine.len(), 1);
+    assert!(matches!(mine[0], crate::view3d::Solid::Mesh { flat_top: true, round: false, .. }));
 }
 
 #[test]
-fn a_toposolid_goes_to_ifc_as_a_terrain_slab_and_comes_back_from_the_file() {
+fn a_toposolid_goes_to_ifc_as_terrain_and_comes_back_from_the_file() {
     let mut s = Session::new();
     run(&mut s, "toposolid", json!({"boundary": plot(), "points": [[0, 0, 2000]], "interval": 500}));
-    // IFC: one terrain slab, its top a closed Brep, its quantities under the slab's.
+    // IFC: one geographic element said to be terrain, its body a closed Brep, with its quantities.
     let ifc = crate::ifc::export(&s.model);
-    assert_eq!(ifc.lines().filter(|l| l.contains("=IFCSLAB(")).count(), 1);
-    assert!(ifc.contains(".BASESLAB.") && ifc.contains("IFCFACETEDBREP"), "a slab of a closed solid");
-    assert!(ifc.contains("Qto_SlabBaseQuantities") && ifc.contains("IFCQUANTITYVOLUME"));
+    assert_eq!(ifc.lines().filter(|l| l.contains("=IFCGEOGRAPHICELEMENT(")).count(), 1);
+    assert!(!ifc.contains("=IFCSLAB("));
+    assert!(ifc.contains(".TERRAIN.") && ifc.contains("IFCFACETEDBREP"), "terrain of a closed solid");
+    assert!(ifc.contains("'BaseQuantities'") && ifc.contains("IFCQUANTITYVOLUME"));
     // The file: the element as it was made, its shape's point too.
     let was = serde_json::to_string(&*s.model).unwrap();
     assert!(was.contains("\"toposolid\""));
@@ -8596,6 +8874,25 @@ fn a_model_opened_on_another_session_is_taken_as_checked() {
     let mut window = Session::new();
     window.reset_shared(Arc::clone(&read.model), None);
     assert!(window.checked(), "the model read isn't taken as checked");
+}
+
+/// The desktop starts on what its arguments built (`--tower`, a file) with nothing to undo and nothing unsaved. Their commands
+/// checked the model, so the first edit in the window checks what it changes: the tower's first edit checked its million
+/// elements and looked through them all for rooms, scope boxes and elevations to keep, 2.4 s, where the next took 0.25 s.
+#[test]
+fn a_session_started_where_its_commands_left_it_keeps_the_model_checked() {
+    let mut s = Session::new();
+    run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]]}));
+    let model = Arc::clone(&s.model);
+    s.start_here();
+    assert!(Arc::ptr_eq(&s.model, &model), "the same model");
+    assert!(s.checked(), "the commands' check is kept");
+    assert!(!s.dirty(), "nothing unsaved");
+    assert_eq!(s.undo_len(), 0, "nothing to undo");
+    // A session no command checked stays so: its first command checks every element.
+    let mut fresh = Session::new();
+    fresh.start_here();
+    assert!(!fresh.checked());
 }
 
 /// #609: a family renders in a project of another language. The preview stands in a scratch project of its own, whose starter
@@ -8670,4 +8967,38 @@ fn a_property_line_is_made_from_a_sketch_as_the_desktops_tool_draws_it() {
     assert!(e.contains("one ring"), "{e}");
     let e = s.execute("property_line", &json!({"sketch": lot, "points": [[0, 0], [1000, 0], [0, 1000]]})).unwrap_err();
     assert!(e.contains("not both"), "{e}");
+}
+
+#[test]
+fn a_project_in_ukrainian_names_what_it_makes_in_ukrainian() {
+    let mut s = Session::new();
+    let made = run(&mut s, "new", json!({"language": "uk"}));
+    assert_eq!((&made["name"], &made["language"]), (&json!("Проєкт"), &json!("uk")));
+    let i = run(&mut s, "inspect", json!({}));
+    assert_eq!(
+        [&i["name"], &i["levels"][0]["name"], &i["levels"][1]["name"], &i["language"]],
+        [&json!("Проєкт"), &json!("Рівень 1"), &json!("Рівень 2"), &json!("uk")]
+    );
+    assert_eq!(s.model.standard(), crate::standards::TechnicalStandard::Ua);
+    assert_eq!(crate::titleblock::date(crate::language::Language::Ukrainian, 2026, 11, 7), "07.11.2026");
+    house(&mut s);
+    assert_eq!(run(&mut s, "section", json!({"start": [-1000, 3000], "end": [9000, 3000]}))["name"], "Розріз 1");
+    let ids = run(&mut s, "elevation", json!({}))["ids"].clone();
+    let names: Vec<Value> = ids.as_array().unwrap().iter().map(|id| element(&mut s, id.as_u64().unwrap())["name"].clone()).collect();
+    assert_eq!(names, ["Північ", "Південь", "Схід", "Захід"]);
+    let room = run(&mut s, "room", json!({"point": [4000, 3000]}))["id"].as_u64().unwrap();
+    assert_eq!(element(&mut s, room)["name"], "Приміщення");
+    run(&mut s, "sheet", json!({}));
+    let vp = run(&mut s, "place", json!({"sheet": "A101", "view": "Відомість приміщень"}))["id"].as_u64().unwrap();
+    assert_eq!(element(&mut s, vp)["title"], "Відомість приміщень");
+    run(&mut s, "language", json!({"code": "uk-UA"}));
+    assert_eq!(run(&mut s, "language", json!({}))["language"], "uk");
+    let e = s.execute("language", &json!({"code": "klingon"})).unwrap_err();
+    assert!(e.contains("uk"), "{e}");
+    let path = temp("ukrainian.bimc");
+    run(&mut s, "save", json!({"path": path}));
+    let mut t = Session::new();
+    run(&mut t, "open", json!({"path": path}));
+    assert_eq!(run(&mut t, "inspect", json!({}))["language"], "uk");
+    let _ = std::fs::remove_file(path);
 }
