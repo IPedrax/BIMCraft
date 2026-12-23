@@ -13,8 +13,8 @@ and `area_tools.rs`.
   every command works in unless told another.
 - An **area line** (`area_line`, `Element::AreaLine`) bounds the areas of its set on its level and nothing else: no wall,
   room or floor reads it. It is any shape a detail line is. One taken from a wall keeps the wall's GUID, the face and the
-  offset (`Picked`). It doesn't follow its wall yet: `on_wall` says whether it is still on that face, and a new area, area
-  plan or Area Summary warns of the lines that aren't. Taking the walls again brings them back (below). Moved or redrawn
+  offset (`Picked`). It goes where its wall goes (below). `on_wall` says whether it is on that face, and a new area, area
+  plan or Area Summary warns of the lines that aren't, as a file from before lines followed may have. Moved or redrawn
   off the face, or with the wall deleted, it forgets the wall and stays where it is.
 - An **area** (`area`, `Element::Area`) is placed at a point, and covers the smallest loop of its set's lines round it
   less the loops standing free inside. Loops are found as rooms' are (`geom::faces`), among area lines alone. Two areas
@@ -59,9 +59,15 @@ lines taken from walls to their walls' other faces, over the same stretch, and w
 
 ## Checks and what a window asks
 
-A command that leaves area lines off their walls, a wall moved or its type changed, says so in its reply's `warnings`
-(`areas::warn_of_left`), once: until those walls are taken again their areas keep the number they had (`areas::out_of_date`,
-`Look::out_of_date`).
+**Lines follow their walls** (`areas/follow.rs`), in the step of the command that moved a wall, flipped it or changed its type, and
+its reply names them (`area_lines`). Where a set has the building's whole outline, it is taken again as `area_line {walls:
+"exterior"}` takes it. Any other line is carried with its own wall: its face's whole line stays that, a stretch stays that
+stretch. A wall turned round keeps its line on the same side of the building, so on its other face. A line the command itself
+changed, one drawn, and one that was off its wall before are left alone. A new wall outside the outline is not taken in: that
+is All Exterior Walls.
+
+What can't follow is said, once, in the reply's `warnings` (`areas::warn_of_left`): its area keeps the number it had
+(`areas::out_of_date`, `Look::out_of_date`) until those walls are taken again.
 
 `area_check` says what is wrong on a level: areas no loop closes round and where each loop is broken (`gaps`), second areas
 in a loop, loops inside the building with no area, and lines off their walls. It changes nothing.
@@ -147,5 +153,4 @@ What the pointer asks each frame (`areas::Look` and `areas::WallLines`) is made 
 A tag is refused on an area until it has its own. A schedule saved as CSV or a workbook writes m², as every schedule does.
 The summary's rows go by type, then name, not level by level from the bottom.
 
-Still to come: a styled area tag, lines that follow their walls,
-lines along floors' edges, colour legends, and IFC.
+Still to come: a styled area tag, lines along floors' edges, colour legends, and IFC.
