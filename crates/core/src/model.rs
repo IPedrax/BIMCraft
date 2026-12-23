@@ -347,10 +347,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 22 also: a tag may lie vertical or along what it names (`Tag.orientation`, issue 873). An earlier build of 22 refuses a tag
 /// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
 /// 22 also: a project may hold tag types (`Model::tag_types`, library entries of kind `tag-type`), and a tag be of one
-/// (`Tag.type_name`) and hold no `offset` while it stands where its type puts it. An earlier build of 22 leaves such tags and
-/// the types out of a file and lists them; a file without them needs no step.
+/// (`Tag.type_name`) and hold no `offset` while it stands where its type puts it. An earlier build of 22 leaves the types out and
+/// lists them, and refuses a file with a tag that holds none ("missing field `offset`"); a file without them needs no step.
 /// 22 also: a tag's leader may bend, end elsewhere and leave from a side of its words (`Tag.leader_bend`, `leader_end`,
-/// `leader_side`). An earlier build of 22 leaves such tags out of a file and lists them; a file without them needs no step.
+/// `leader_side`). An earlier build of 22 leaves these out of a file and lists them; a file without them needs no step.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
