@@ -369,6 +369,8 @@ pub mod render;
 mod renovation_tests;
 pub mod reservoir;
 #[cfg(test)]
+mod roof_plan_tests;
+#[cfg(test)]
 mod roof_slopes_tests;
 #[cfg(test)]
 mod room_area_tests;

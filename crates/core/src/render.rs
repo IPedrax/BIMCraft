@@ -48,6 +48,7 @@ pub(crate) use joins::{joint_work, joint_work_reset};
 mod regions;
 mod section_again;
 mod spots;
+mod under_roofs;
 
 pub use again::PlanKept;
 pub use spots::leader_end;
@@ -6544,13 +6545,8 @@ pub(crate) fn plan_raw(
             // the view range's top. Under the cut plane, another level's roof is seen from above, as a roof is on its own
             // level's plan: in projection down to the bottom, past it in the underlay.
             Element::Roof(r) => {
-                let (eave, ridge) = m
-                    .roof_faces(r)
-                    .into_iter()
-                    .flatten()
-                    .flat_map(|(loops, p)| loops.into_iter().flatten().map(move |q| p.at(q)))
-                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)));
-                if matches!(range.zone(eave, ridge), Some(Zone::Projection | Zone::Underlay)) {
+                let (eave, ridge) = eave_and_ridge(m, r);
+                if roof_from_above(&range, (eave, ridge)) {
                     if range.under(ridge) {
                         underlay.insert(id);
                     }
@@ -6588,6 +6584,10 @@ pub(crate) fn plan_raw(
     // Where stormwater runs on the ground this plan shows, where the view asks for it.
     if let Some(flow) = resolved.flow.filter(|f| f.any() && !up) {
         stormwater(&mut d, m, &flow, crate::graphics::scale_of(m, key), &shown, &|sub| resolved.hides(sub));
+    }
+    // What stands under a roof seen from above is hidden by it. Of every element: a roof not drawn again may hide one that is.
+    if !up {
+        under_roofs::Roofs::new(m, &elements, |id, r| shown(id) && roof_from_above(&range, eave_and_ridge(m, r))).hide(&mut d);
     }
     // A name slid in along its own trace cuts it, as an elevation's names do; one beside it leaves it whole.
     cut_traces(&mut d, &lettered.on_trace);
@@ -9360,6 +9360,20 @@ fn arrow(d: &mut Drawing, a: (f32, f32), b: (f32, f32)) -> (f32, f32) {
     let head = vec![b, (b.0 - x * long - y * wide, b.1 - y * long + x * wide), (b.0 - x * long + y * wide, b.1 - y * long - x * wide)];
     d.push(Prim::Fill { rings: vec![head], color: INK });
     (x, y)
+}
+
+/// The lowest and the highest a roof's underside reaches: its eaves' height and its ridge's.
+fn eave_and_ridge(m: &Model, r: &Roof) -> (f64, f64) {
+    m.roof_faces(r)
+        .into_iter()
+        .flatten()
+        .flat_map(|(loops, p)| loops.into_iter().flatten().map(move |q| p.at(q)))
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)))
+}
+
+/// Whether a plan of `range` draws a roof reaching from `eave` to `ridge` as seen from above: it is under the cut plane.
+fn roof_from_above(range: &PlanRange, (eave, ridge): (f64, f64)) -> bool {
+    matches!(range.zone(eave, ridge), Some(Zone::Projection | Zone::Underlay))
 }
 
 /// A roof in the plan of its level: its outline, and where its slopes meet, its ridges, hips and
