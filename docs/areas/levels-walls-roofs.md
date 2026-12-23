@@ -235,9 +235,72 @@ are its own (the fascia type, picked there, Edit Type, Vertical and Horizontal P
 only), Delete takes the fascia and not the roof, the Profile panel's Flip About Horizontal Axis and Flip About Vertical
 Axis turn it (Revit flips with arrows on the canvas, which BIMCraft doesn't draw yet), and Add/Remove Segments lights each
 eave of its roof on the fascia's own line, a click adding the eave to it or taking it off (its last taken off, the fascia
-goes); Esc ends it with the fascia still selected. Left out: gutters, soffits, rake fascias and their cornice returns, a
+goes); Esc ends it with the fascia still selected. Left out: soffits, rake fascias and their cornice returns, a
 fascia's end cuts (Vertical, Horizontal, Perpendicular), fascias on roofs by extrusion and on shaped roofs, segments on
 another roof than the fascia's, and IFC.
+
+Gutters (Revit's Roof: Gutter; `gutter.rs`) run along a roof's level eaves as fascias do, from the same profile families.
+As in Revit, a gutter is of a gutter type (`types.gutter`, `gutter::GutterType`: `type {category: gutter, name, profile,
+profile_type, material?}`), which holds the profile family's type it carries and its material. A gutter hangs on the
+horizontal edge given, as Revit hangs one on the edge clicked: `on: bottom` (the default), the roof's edge at the underside
+of its build-up, the user's practice of fascia and gutter fixed under the deck; `top`, its edge at the top of its build-up;
+or `fascia`, an edge of the fascia that runs along that eave, `corner` naming a corner of its placed outline
+(`fascia::corners`; each corner is an edge along the eave), its outermost (the highest of those) when none. A gutter on a
+fascia moves with the fascia's type, offsets, angle and flips. A command that sets `on`, `corner` or `edges` refuses a
+fascia that isn't there or a corner it hasn't (`gutter::unhung`); a fascia edited later under a corner it no longer has
+hangs the gutter on its outermost. As in Revit, a gutter on a fascia goes with it: `gutter::keep` takes it off each eave
+a command left with no fascia (the fascia removed, or its segments) and deletes it when it is left on none, which
+`fascia_remove` warns of. Offsets are
+held to `gutter::MAX_OFFSET` (10 m) either way, and the same gutter twice along one eave is refused (it would lie in
+itself). `Roof::gutters` holds each as `{type, edges, on?, corner?, horizontal?, vertical?, angle?, flip?, upside_down?,
+mark?}`: `angle` from -360° to 360°, `flip` and `upside_down` Revit's flips about the vertical and horizontal axes, as a
+fascia's. `gutter`, `gutter_modify` and `gutter_remove` work as the fascia's three (each gutter a part, "gutter", named by
+its index, id or GUID); the first two return its `length` (`gutter::length`, along its eaves), and `elements` shows it on
+each gutter. After every command `gutter::keep` numbers a changed footprint's edges again with `fascia::remap_edges`, as
+`fascia::keep` does a fascia's, and a gutter left on none goes. Two gutter runs mitre only when they are the same gutter
+(type, `on`, `corner`, offsets, angle and flips) and their origins meet at the same x, y and z (`gutter::meeting`, over
+every roof's gutters worked out once a build): a gutter never mitres with a fascia or a wall sweep, and there is no join
+switch, as in Revit. They draw, cut and are checked as fascias are (`gutter::check`, `gutter::check_types`, `MAX_GUTTERS`,
+`MAX_GUTTER_TRIANGLES`). Gutters are Roofs > Gutters (`roofgutter`), a subcategory a view shows or hides as Revit's
+(`Look::gutters_hidden`, the pieces packed as `visibility::GUTTER`), and `schedule {category: gutter}` lists them, a row for
+each (type, length, mark, roof, level). In the desktop, Roof: Gutter is the row after Fascia under Roof
+(`orbit/gutters.rs`): the edge nearest the cursor (`gutter::host_at`), a roof's eave at its underside or top or any edge of
+a fascia, lights along its whole length in the pre-selection colour, as Fascia's does, with no halftone. The Type Selector
+picks the gutter type and Edit Type sets its Profile and Material (Gutter Type Properties); the Options Bar has nothing of
+its own, as Revit's. The first click starts a gutter of that type on that edge and the clicks after add their eaves to it,
+until Restart Gutter (the Placement panel); a click on an eave that a gutter of that type and edge has already lights it in
+the error colour and takes it off. Each end that isn't mitred is closed by an end cap, a 2 mm plate inside the end of the run
+(`gutter::CAP`) across what the placed profile holds water in (`gutter::trough`: filled up to the lower lip, only the largest
+trough, and only where it is a fair share of the profile's height), so a profile drawn solid, or upside down, has none. There
+is no setting for it. A new project has four gutter types in copper (`gutter/starters.rs`): Half Round 5 in, the first and so
+the tool's default, Half Round 6 in, K-Style 5 in and K-Style 6 in. A project without them
+takes them with `gutter_starters`, which the tool's first click runs where the project has no gutter type. A click on a placed gutter in the 3D view picks it and
+not its roof (`gutter::which`), as a fascia is picked: its Properties, the two flips, and
+Delete, which takes it alone and leaves nothing selected. It lights under the pointer in place of its roof, and Tab goes on to
+the roof. A note says how many downspouts went with a gutter. The tool
+keeps to the edge the run hangs on (underside, top or fascia corner) from eave to eave, and starts on the underside, unless the
+cursor is right on another (`gutter::host_for`). Left
+out: gutters on model lines, soffits and sloped edges, and IFC.
+
+Downspouts (`downspout.rs`) are elements of their own, `Element::Downspout`, hosted on a roof by its GUID: `downspout {roof,
+at, type?, wall?, back?, level?, offset?, mark?}`. One keeps the place on the eave (`at`), its wall and its foot's level and offset;
+`downspout::shape` works out the rest whenever it is drawn: out of the lowest of the gutter's trough (`gutter::outlet`), down
+clear of the gutter and of the fascia and the roof's edge behind it, back through two 60° elbows (less where it goes back too little for two such bends, `turn`) to 25 mm off the wall's face, down it, and out
+at the foot, whose mouth (`Shape::foot`) is the one point a drain could take on later. The wall is the one standing farthest
+out behind the gutter, so the pipe clears a lower wall that stands proud; with none it runs straight down. How far back from the outlet the pipe runs,
+centre to centre, is `back`: none until it's given, so it follows the wall, and then kept as typed, wall or no wall (a porch's
+column), with a note where it runs into its wall. Properties shows it filled in (Distance Back from Gutter); cleared, it is
+worked out again. After every command
+`downspout::keep` carries it with its eave at its distance from the nearer end, slides one that was moved along the gutter
+nearest, finds its wall again where its own is gone, and deletes it where its gutter is; the reply lists what happened in
+`downspouts`, `{id, note}`; a pinned one stays, not drawn, until its eave has a gutter again. Copied with its house it is on
+the copy's roof and wall; two can't be placed within a pipe's width of each other. On a slanted wall it drops plumb. It goes
+with its roof when that is deleted, and stays out of groups. Its type (`types.downspout`)
+is round or rectangular, a size and a material; a new project has Round 3 in. It draws in 3D, sections and plans, is a
+category of its own with a schedule (type, level, length, mark), and exports as an IfcPipeSegment. In the desktop, Roof:
+Downspout follows Gutter under Roof (`orbit/downspouts.rs`): in a 3D view the line it will run down lights where the cursor
+is on a gutter, and a click places it. Left out: hangers and straps, conductor heads, any sizing or slope check, drains
+beyond the foot, and trim or sweeps on the wall in its way.
 
 At a square corner of two compound walls, one core runs through and the other stops on it (`walls/compound.rs`). It takes
 two walls and nothing else joined there, ending at the same point square to each other, straight, on their centre lines,

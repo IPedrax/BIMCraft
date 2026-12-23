@@ -5959,28 +5959,50 @@ pub(crate) fn plan_raw(
     // plane, in projection, but where what is cut covers them.
     d.stage(stage::SLANT);
     for (&id, e) in all().filter(|_| !up).filter(|(id, _)| shown(**id)) {
-        // A roof's fascias ([`crate::fascia`]), as a wall's sweeps: cut, or seen from above down to the view depth.
+        // A roof's fascias and gutters ([`crate::fascia`], [`crate::gutter`]), as a wall's sweeps: cut, or seen from above down to the view depth.
         if let Element::Roof(_) = e {
-            // Roofs > Fascias hidden: none drawn.
-            if resolved.hides("rooffascia") {
-                continue;
-            }
             d.drawing(Some(id));
-            d.sub(Some("rooffascia"));
-            for b in crate::fascia::built(m, id) {
-                if b.top <= range.depth - TOL || b.bottom > range.cut {
+            // Each in its subcategory of Roofs (Fascias, Gutters), none drawn where it is hidden.
+            type Builds = fn(&Model, Id) -> Vec<walls::sweeps::Built>;
+            let parts: [(&'static str, Builds); 2] = [("rooffascia", crate::fascia::built), ("roofgutter", crate::gutter::built)];
+            for (sub, built) in parts {
+                if resolved.hides(sub) {
                     continue;
                 }
-                d.owner = Some(id);
-                if b.bottom < range.cut && b.top > range.cut {
-                    for ring in crate::family::views::plan_cut_outlines(&b.tris, range.cut) {
-                        d.line(&ring, Pen::CUT, INK, true);
+                d.sub(Some(sub));
+                for b in built(m, id) {
+                    if b.top <= range.depth - TOL || b.bottom > range.cut {
+                        continue;
                     }
-                } else {
-                    d.line(&b.footprint, BY_CATEGORY, INK, true);
+                    d.owner = Some(id);
+                    if b.bottom < range.cut && b.top > range.cut {
+                        for ring in crate::family::views::plan_cut_outlines(&b.tris, range.cut) {
+                            d.line(&ring, Pen::CUT, INK, true);
+                        }
+                    } else {
+                        d.line(&b.footprint, BY_CATEGORY, INK, true);
+                    }
                 }
             }
             d.sub(None);
+            continue;
+        }
+        // A downspout: cut, its pipe's outline in the cut pen; under the cut, what it covers seen from above.
+        if let Element::Downspout(ds) = e {
+            let Ok(shape) = crate::downspout::shape(m, ds) else { continue };
+            let (lo, hi) = shape.span();
+            if hi <= range.depth - TOL || lo > range.cut {
+                continue;
+            }
+            d.drawing(Some(id));
+            d.owner = Some(id);
+            if hi > range.cut {
+                for ring in crate::family::views::plan_cut_outlines(&shape.tris(), range.cut) {
+                    d.line(&ring, Pen::CUT, INK, true);
+                }
+            } else {
+                d.line(&shape.plan(), BY_CATEGORY, INK, true);
+            }
             continue;
         }
         let Element::Wall(w) = e else { continue };

@@ -399,6 +399,22 @@ fn bring_library(to: &mut Model, from: &Model, bring: bool, out: &mut Inserted) 
                         here(&Kind::Material, &mut x.material);
                     }
                 }
+                // A downspout type's material.
+                if c == "downspout"
+                    && let Some(x) = t.downspout.get_mut(&name)
+                    && !x.material.is_empty()
+                {
+                    here(&Kind::Material, &mut x.material);
+                }
+                // A gutter type's too.
+                if c == "gutter"
+                    && let Some(x) = t.gutter.get_mut(&name)
+                {
+                    here(&Kind::Family, &mut x.profile);
+                    if !x.material.is_empty() {
+                        here(&Kind::Material, &mut x.material);
+                    }
+                }
             }
             _ => {}
         }
@@ -614,6 +630,8 @@ fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &str, as_nam
             "mullion" => one(&mut t.mullion, Some(&f.mullion), name),
             "cornermullion" => one(&mut t.corner_mullion, Some(&f.corner_mullion), name),
             "fascia" => one(&mut t.fascia, Some(&f.fascia), name),
+            "gutter" => one(&mut t.gutter, Some(&f.gutter), name),
+            "downspout" => one(&mut t.downspout, Some(&f.downspout), name),
             "framing" => one(&mut t.framing, Some(&f.framing), name),
             run => one(t.runs.entry(run.to_string()).or_default(), f.runs.get(run), name),
         },
