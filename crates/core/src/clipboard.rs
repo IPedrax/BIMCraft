@@ -185,6 +185,8 @@ fn view_of(m: &Model, e: &Element) -> Option<Guid> {
 /// Where a view-specific element may be pasted: the frames it has a meaning in.
 fn fits(e: &Element, to: &Frame) -> bool {
     match e {
+        // A note on a place is of its view, plan or section.
+        Element::Tag(t) if t.note.is_some() => matches!(to, Frame::Plan { .. } | Frame::Section { .. }),
         // A plan's: measured, named or drawn over a plan.
         Element::Dimension(_) | Element::Tag(_) | Element::CadImport(_) | Element::NorthArrow(_) => matches!(to, Frame::Plan { .. }),
         Element::Dimension3D(_) => matches!(to, Frame::ThreeD),
@@ -206,6 +208,7 @@ fn into_view(e: &mut Element, view: Guid, frame: &Frame) {
                 *v = (l != view).then_some(view);
             }
         }
+        Element::Tag(t) if t.note.is_some() => (t.host, t.view) = (view, Some(view)),
         Element::Tag(Tag { view: v, .. }) => *v = plan(frame).filter(|l| *l != view).map(|_| view),
         Element::Dimension3D(d) => d.view = view,
         Element::CadImport(ci) => {
@@ -749,8 +752,14 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
                     }
                 };
                 into_view(&mut e, *view, frame);
+                if let (Some(Element::Tag(Tag { note: Some(was), .. })), Element::Tag(Tag { note: Some(now), .. })) =
+                    (from.elements.get(id), &mut e)
+                {
+                    now.at = crate::geom::micron(map(was.at));
+                }
                 // A tag without what it names, moved or in another plan or project, names the one of its kind it comes to.
                 if let (Some(Element::Tag(was)), Element::Tag(now), Frame::Plan { level, .. }) = (from.elements.get(id), &mut e, frame)
+                    && now.note.is_none()
                     && !asked_guids.contains(&was.host)
                     && !(t.in_place && to.elements.contains_key(was.host))
                 {

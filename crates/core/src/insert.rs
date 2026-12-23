@@ -427,6 +427,18 @@ fn bring_parameters(
     same: &BTreeSet<String>,
     out: &mut Inserted,
 ) -> Result<BTreeMap<String, String>, String> {
+    // The numbers its notes on places say, which are picked as an element's are.
+    let notes: BTreeSet<String> = (take.iter())
+        .filter_map(|id| match from.elements.get(*id) {
+            Some(Element::Tag(crate::model::Tag { note: Some(n), .. })) => Some(n.key.clone()),
+            _ => None,
+        })
+        .collect();
+    let keynote = crate::keynotes::parameter(from).map(|(n, _)| n.to_string());
+    if let (false, None, Some((list, _))) = (notes.is_empty(), &keynote, crate::keynotes::list(from)) {
+        let into = crate::keynotes::list(to).map(|(n, _)| n.clone());
+        crate::key_tables::bring(to, from, list, Some(&notes), into.as_deref(), &[], &mut out.library)?;
+    }
     // Links run this for every model they draw: one with no parameters has nothing to bring.
     if from.parameters.is_empty() {
         if whole {
@@ -439,6 +451,9 @@ fn bring_parameters(
     // What's used, and the categories of what holds a value of each.
     let mut used: BTreeSet<String> = if whole { from.parameters.keys().cloned().collect() } else { BTreeSet::new() };
     let mut holders: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    if !notes.is_empty() {
+        used.extend(keynote.clone());
+    }
     for &id in take {
         let Some(e) = from.elements.get(id) else { continue };
         // A type parameter comes along with an element whose type has a value of it.
@@ -551,6 +566,7 @@ fn bring_parameters(
                         .filter(|(n, x)| to.materials.get(*n).is_some_and(|y| y.parameters == x.parameters))
                         .filter_map(|(_, x)| Some(x.parameters.get(name)?.as_str()?.to_string())),
                 )
+                .chain(notes.iter().filter(|_| keynote.as_ref() == Some(name)).cloned())
                 .collect(),
             None => BTreeSet::new(),
         };

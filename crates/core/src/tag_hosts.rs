@@ -38,6 +38,10 @@ struct Lost {
 
 impl Lost {
     fn of(m: &Model, t: &Tag) -> Option<Lost> {
+        // A note on a place names no element to lose.
+        if t.note.is_some() {
+            return None;
+        }
         let host = m.elements.get(t.host)?;
         let (anchor, head) = m.tag_head(t)?;
         // In a section or an elevation, the place in plan of what it named, which another there now has.
@@ -134,7 +138,7 @@ impl Model {
     /// The element of its host's kind that tag `t` would name if its leader ended at `p`: none where
     /// there is none, or its own host is.
     pub fn tag_host_at(&self, t: &Tag, p: P2) -> Option<Id> {
-        let own = self.elements.id(t.host)?;
+        let own = self.elements.id(t.host).filter(|_| t.note.is_none())?;
         let host = self.elements.get(own)?;
         let level = self.level_of(host)?;
         // Its points are the drawing plane's there, not the plan's.

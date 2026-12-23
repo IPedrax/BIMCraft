@@ -835,6 +835,7 @@ impl BimApp {
                 leader_side: None,
                 found: false,
                 by_view: false,
+                note: None,
                 part: None,
                 label,
             };

@@ -445,6 +445,11 @@ pub fn used(m: &Model, table: &str) -> BTreeMap<String, usize> {
             *out.entry(key.to_string()).or_insert(0) += 1;
         }
     }
+    if crate::keynotes::listed_in(m, table) {
+        for (_, note) in crate::keynotes::on_places(m) {
+            *out.entry(note.key.clone()).or_insert(0) += 1;
+        }
+    }
     out
 }
 
@@ -461,7 +466,9 @@ pub fn picking(m: &Model, table: &str, key: &str) -> Vec<Id> {
             .iter()
             .any(|(pick, p)| crate::parameters::value_of(m, e, pick, p).and_then(Value::as_str) == Some(key) && !family_holds(m, e, pick))
     };
-    m.elements.iter().filter(|(_, e)| picked(e)).map(|(id, _)| *id).collect()
+    let noted = crate::keynotes::listed_in(m, table);
+    let says = |e: &Element| noted && matches!(e, Element::Tag(crate::model::Tag { note: Some(n), .. }) if n.key == key);
+    m.elements.iter().filter(|(_, e)| picked(e) || says(e)).map(|(id, _)| *id).collect()
 }
 
 /// Who picks `key` of `table`: how many of each category, a type counted as one.
@@ -483,10 +490,17 @@ pub fn pickers(m: &Model, table: &str, key: &str) -> BTreeMap<String, usize> {
             }
         }
     }
+    if crate::keynotes::listed_in(m, table) {
+        let notes = crate::keynotes::on_places(m).filter(|(_, n)| n.key == key).count();
+        if notes > 0 {
+            *out.entry("tag".to_string()).or_insert(0) += notes;
+        }
+    }
     out
 }
 
-/// Each pick of `table` of a key `to` names, given what it says instead: another key, or none.
+/// Each pick of `table` of a key `to` names, given what it says instead: another key, or none. A note on a place given none has nothing
+/// left to say, and goes.
 fn swap_picks(m: &mut Model, table: &str, to: &BTreeMap<String, Option<String>>) {
     if to.is_empty() {
         return;
@@ -500,6 +514,19 @@ fn swap_picks(m: &mut Model, table: &str, to: &BTreeMap<String, Option<String>>)
                 params.remove(pick);
             }
             None => {}
+        }
+    }
+    if crate::keynotes::listed_in(m, table) {
+        let notes: Vec<(Id, Option<String>)> =
+            crate::keynotes::on_places(m).filter_map(|(id, n)| Some((id, to.get(&n.key)?.clone()))).collect();
+        for (id, new) in notes {
+            let Some(new) = new else {
+                m.elements.remove(id);
+                continue;
+            };
+            if let Some(Element::Tag(t)) = m.elements.get_mut(id) {
+                t.note.iter_mut().for_each(|n| n.key.clone_from(&new));
+            }
         }
     }
     for pick in picks_of(m, table) {
@@ -565,6 +592,13 @@ impl Model {
                         *v = Value::String(new);
                     }
                 }
+            }
+        }
+        let Some(table) = crate::keynotes::list(self).map(|(n, _)| n.clone()) else { return };
+        let notes: Vec<(Id, String)> = crate::keynotes::on_places(self).filter_map(|(id, n)| Some((id, row(&table, &n.key)?))).collect();
+        for (id, new) in notes {
+            if let Some(Element::Tag(t)) = self.elements.get_mut(id) {
+                t.note.iter_mut().for_each(|n| n.key.clone_from(&new));
             }
         }
     }
@@ -853,6 +887,10 @@ pub(crate) fn key_table(s: &mut Session, p: &Value) -> R {
                 }
             }
         }
+    }
+    // The list of keynotes has its notes' column from the start, for its first rows to say something in.
+    if name == crate::keynotes::TABLE && t.columns.is_empty() && !m.key_tables.contains_key(&name) {
+        t.columns.push(crate::keynotes::text());
     }
     // Those named first, in that order; the others after them as they were.
     let order = list_of(c, p, "column_order")?;

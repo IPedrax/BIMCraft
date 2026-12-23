@@ -6,12 +6,13 @@
 use std::collections::BTreeMap;
 
 use bimcraft_i18n::msg;
+use serde::{Deserialize, Serialize};
 
 use crate::family::Align;
 use crate::geom::P2;
 use crate::key_tables::{self, Column, KeyTable};
 use crate::library::{Entry, Kind as LibKind};
-use crate::model::{Guid, Model, ParameterKind, ProjectParameter, Scope, Tag};
+use crate::model::{Element, Guid, Id, Model, ParameterKind, ProjectParameter, Scope, Tag};
 use crate::parameters::value_of;
 use crate::schedule::Kind;
 use crate::tag_types::{TagShape, TagType, part};
@@ -31,6 +32,11 @@ pub fn parameter(m: &Model) -> Option<(&str, &ProjectParameter)> {
     m.parameters.get_key_value(name).filter(|(_, p)| p.kind == ParameterKind::Key).map(|(n, p)| (n.as_str(), p))
 }
 
+/// The column of notes.
+pub(crate) fn text() -> Column {
+    Column { name: TEXT.into(), kind: ParameterKind::Text }
+}
+
 /// Key table `name` has just been made: where it is the list of keynotes, its `Text` column and the parameter that picks from it are
 /// made with it. A project with a `Keynote` of its own keeps that one alone, and so does one where the new fields would take
 /// another's name.
@@ -39,7 +45,7 @@ pub(crate) fn made(m: &mut Model, name: &str) -> Result<(), String> {
         return Ok(());
     }
     if let Some(t) = m.key_tables.get_mut(name).filter(|t| t.columns.is_empty()) {
-        t.columns.push(Column { name: TEXT.into(), kind: ParameterKind::Text });
+        t.columns.push(text());
     }
     if m.library.by_guid(GUID).is_some() || m.parameters.contains_key(KEYNOTE) || m.parameters.len() >= crate::model::MAX_PROJECT_PARAMETERS
     {
@@ -78,6 +84,39 @@ pub const WIDTH: f64 = 45.0;
 pub enum From {
     Type,
     Material,
+    /// None: the tag names the number itself, a note on a place.
+    Place,
+}
+
+impl From {
+    pub fn name(self) -> &'static str {
+        match self {
+            From::Type => "type",
+            From::Material => "material",
+            From::Place => "place",
+        }
+    }
+}
+
+/// A note on a place: number `key` of the list, and the point it is of, in its view (along its line and up, in a section).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Note {
+    pub key: String,
+    pub at: P2,
+}
+
+/// The notes on places, each with its element's id.
+pub(crate) fn on_places(m: &Model) -> impl Iterator<Item = (Id, &Note)> {
+    m.elements.iter().filter_map(|(id, e)| match e {
+        Element::Tag(Tag { note: Some(note), .. }) => Some((*id, note)),
+        _ => None,
+    })
+}
+
+/// Whether the notes on places pick from table `table`.
+pub(crate) fn listed_in(m: &Model, table: &str) -> bool {
+    list(m).is_some_and(|(name, _)| name == table)
 }
 
 /// The list keynotes are picked from; none while the project has none.
@@ -136,8 +175,11 @@ impl Model {
     }
 
     /// The number keynote tag `t` is of and what has it: a layer's or a trim's its material; an element's its type, else its
-    /// material. None where neither has one.
-    pub fn tagged_keynote(&self, t: &Tag) -> Option<(&str, From)> {
+    /// material; a place's the tag itself. None where none has one.
+    pub fn tagged_keynote<'a>(&'a self, t: &'a Tag) -> Option<(&'a str, From)> {
+        if let Some(note) = &t.note {
+            return Some((&note.key, From::Place));
+        }
         let (pick, p) = parameter(self)?;
         let of_type = || value_of(self, self.elements.get(t.host).filter(|_| t.part.is_none())?, pick, p)?.as_str();
         if let Some(key) = of_type() {
@@ -164,6 +206,43 @@ impl Model {
             tag.leader_end = Some(settled(self.tag_end(&tag, anchor) - anchor));
         }
         Ok(tag)
+    }
+
+    /// What is wrong with `note`, which tag `t` is: it is of the view it is in, says a number of the list, and has a type to say it by.
+    pub(crate) fn check_place_note(&self, t: &Tag, note: &Note) -> Result<(), String> {
+        if t.view != Some(t.host) {
+            return Err("a note on a place names no element: its `host` is the view it is in, as its `view` is".into());
+        }
+        if self.vertical_view(t.host) {
+            if t.ceiling {
+                return Err("a section or an elevation has no ceiling plan to put it in".into());
+            }
+        } else if self.plan_level(t.host).is_none() {
+            return Err(format!("{} is not a plan, a section or an elevation, or a detail of one", self.shown(t.host)));
+        }
+        if t.part.is_some() || t.by_view {
+            return Err("a note on a place is of no layer, and no view places it by itself".into());
+        }
+        if !self.tags_keynote(t) {
+            return Err("a note on a place needs a tag type for keynotes".into());
+        }
+        crate::model::point("`note`", note.at)?;
+        match list(self) {
+            Some((_, rows)) if rows.rows.contains_key(&note.key) => Ok(()),
+            _ => Err(self.no_number(&note.key)),
+        }
+    }
+
+    /// Why `key` is no number of the list, with the first that are.
+    pub(crate) fn no_number(&self, key: &str) -> String {
+        let key: String = key.chars().take(80).collect();
+        let Some((name, rows)) = list(self) else {
+            return format!("there's no keynote `{key}`: the project has no list; `key_table {{name: \"{TABLE}\", rows}}` makes one");
+        };
+        let there: Vec<&str> = rows.in_order().into_iter().take(30).map(|(k, _)| k.as_str()).collect();
+        let more = rows.rows.len().saturating_sub(there.len());
+        let more = if more > 0 { format!(" and {more} more") } else { String::new() };
+        format!("there's no keynote `{key}` in table `{name}`; there are: {}{more}", there.join(", "))
     }
 
     /// Field `name` of keynote tag `t`; none where it has no number, or its row says nothing there.

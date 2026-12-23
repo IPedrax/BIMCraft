@@ -4791,7 +4791,9 @@ fn cut_traces(d: &mut Drawing, names: &[[f32; 4]]) {
 /// tool shows before the click. None where the view doesn't see what it names.
 pub fn section_tag_sketch(m: &Model, id: Id, view: View, t: &Tag) -> Option<Drawing> {
     m.section_geometry(id)?;
-    m.elements.id(t.host).filter(|h| m.tag_seen_in(id, *h))?;
+    if t.note.is_none() {
+        m.elements.id(t.host).filter(|h| m.tag_seen_in(id, *h))?;
+    }
     let anchor = m.tag_anchor(t)?;
     let mut d = Drawing::new(view);
     d.owner = Some(m.next_id);
@@ -4859,7 +4861,10 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
                 detail_mark(&mut d, dv);
             }
             // A tag of what the view sees, pointing at it in the view's drawing plane.
-            Element::Tag(t) if t.view.is_some_and(|v| m.same(v, id)) && m.elements.id(t.host).is_some_and(|h| m.tag_seen_in(id, h)) => {
+            Element::Tag(t)
+                if t.view.is_some_and(|v| m.same(v, id))
+                    && (t.note.is_some() || m.elements.id(t.host).is_some_and(|h| m.tag_seen_in(id, h))) =>
+            {
                 if let Some(anchor) = m.tag_anchor(t) {
                     let rooms = rooms.get_or_insert_with(|| crate::rooms::Rooms::new(m));
                     tag_at(&mut d, m, t, rooms, (anchor, tag_turn(m, t, 0.0)), false);
@@ -6809,7 +6814,7 @@ pub(crate) fn plan_raw(
             Element::Dimension(dm) if m.annotation_in(e, key, up) && inside(dm.at) => dimension(&mut d, m, dm),
             Element::Tag(t)
                 if m.annotation_in(e, key, up)
-                    && m.elements.id(t.host).is_some_and(shown)
+                    && (t.note.is_some() || m.elements.id(t.host).is_some_and(shown))
                     && m.tag_head(t).is_some_and(|(_, head)| inside(head)) =>
             {
                 tag(&mut d, m, t, &rooms, false)

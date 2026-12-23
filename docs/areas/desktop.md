@@ -666,6 +666,9 @@ types for them are of the kind `keynote`, whose fields are `Number` and the list
 Keynote (the number in a hexagon) and Keynote with Text. Every number drawn is asked of `keynotes::label`, by view, so that a sheet may number
 its own later. Like a material's it is never the element's own tag (`Model::tags_note`). A tag type's `width` breaks its long lines
 (`TagType::wrapped`) and its `align` says how they stand; any kind may have them.
+A keynote of a place (`tag {note, at}`, `keynotes::Note`) names no element but a number of the list itself: `Tag::note` holds that and its
+point, and its `host` and its `view` are the view it is in, a level for its own plan. A row given another key takes it along, as it does a pick;
+one taken out with nothing instead takes it away. Moved alone its words go, with something else its place does, and a copy has its own.
 
 A tag's `orientation` is Revit's (issue 873): `horizontal`, the default and what a file without one holds; `vertical`, a quarter turn
 counter-clockwise; or `model`, along what it names (`Model::tag_direction`: a door's or window's wall at the opening, a curved one's tangent, a
