@@ -15,13 +15,17 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::commands::{category, element_json_with};
+use self::rows::Key;
+use crate::commands::{Parts, category, element_json_parts};
 use crate::family::{self, MAX_FORMULA};
 use crate::language::Language;
 use crate::model::{Element, Id, MAX_COORD, MAX_TEXT, Model, ParameterKind, Schedule};
 use crate::phasing;
 use crate::rooms::Rooms;
 use crate::units::Units;
+
+mod depends;
+pub(crate) mod rows;
 
 /// What a field holds, and so how a schedule shows it and a formula reads it: text, a number, a
 /// length (mm), an area (m²), a volume (m³), or yes or no (1 or 0 to a formula).
@@ -1628,7 +1632,8 @@ pub(crate) fn field_value_with(m: &Model, id: impl crate::ids::Key, name: &str, 
     let cat = e.category();
     let kind = fields(m, cat).into_iter().find(|(n, _)| n == name)?.1;
     let formulas = BTreeMap::new();
-    let mut row = Row { m, e, cat, json: element_json_with(m, id, rooms), formulas: &formulas, done: BTreeMap::new() };
+    let parts = Parts { told: false, quantities: measured(name) };
+    let mut row = Row { m, e, cat, json: element_json_parts(m, id, rooms, parts), formulas: &formulas, done: BTreeMap::new() };
     match row.get(name) {
         Value::Null => None,
         v => Some((kind, v)),
@@ -2184,9 +2189,11 @@ pub fn picks(m: &Model, cats: &[String], rules: &[Filter]) -> BTreeSet<Id> {
     let formulas = BTreeMap::new();
     let mut out = BTreeSet::new();
     let rooms = Rooms::new(m);
+    let parts = Parts { told: false, quantities: rules.iter().any(|f| measured(&f.field)) };
     for (&id, e) in &m.elements {
         let Some(of) = kinds.get(e.category()) else { continue };
-        let mut row = Row { m, e, cat: e.category(), json: element_json_with(m, id, &rooms), formulas: &formulas, done: BTreeMap::new() };
+        let mut row =
+            Row { m, e, cat: e.category(), json: element_json_parts(m, id, &rooms, parts), formulas: &formulas, done: BTreeMap::new() };
         if rules.iter().all(|f| keeps(f, &row.get(&f.field), of.get(&f.field).copied(), m.units)) {
             out.insert(id);
         }
@@ -2432,7 +2439,7 @@ fn fine(x: f64) -> f64 {
 /// What schedule `sc` of category `cat` has a row for, each with its JSON: an element of the category, or of the categories
 /// a multi-category one lists. Of mass floors, a mass at each level it crosses, with its floor area there, its perimeter
 /// and the volume up to the next such level or its top.
-fn sources<'a>(m: &'a Model, sc: &Schedule, cat: &str) -> Vec<(Id, &'a Element, Value)> {
+fn sources<'a>(m: &'a Model, cat: &str) -> Vec<(Id, &'a Element, Value)> {
     if matches!(cat, "curtainpanel" | "mullion") {
         return curtain_parts(m, cat);
     }
@@ -2442,25 +2449,11 @@ fn sources<'a>(m: &'a Model, sc: &Schedule, cat: &str) -> Vec<(Id, &'a Element, 
     if cat == "wallsweep" {
         return wall_sweeps(m);
     }
-    if cat == MULTI {
-        let cats = listed(sc);
-        let rooms = Rooms::new(m);
-        return m
-            .elements
-            .iter()
-            .filter(|(_, e)| cats.iter().any(|c| c == e.category()))
-            .map(|(id, e)| (*id, e, element_json_with(m, *id, &rooms)))
-            .collect();
-    }
     if cat == "framingmember" {
         return framing_members(m);
     }
     if cat == "planting" {
         return crate::plants::schedule::rows(m);
-    }
-    if cat != "massfloor" {
-        let rooms = Rooms::new(m);
-        return m.elements.iter().filter(|(_, e)| e.category() == cat).map(|(id, e)| (*id, e, element_json_with(m, *id, &rooms))).collect();
     }
     let mut out = Vec::new();
     for (&id, e) in &m.elements {
@@ -2554,22 +2547,26 @@ fn wall_sweeps(m: &Model) -> Vec<(Id, &Element, Value)> {
 /// the schedule `sc` is: the element's id, or `None` for a schedule every project has. A command's copy of the model makes
 /// the table again.
 pub fn table_kept(m: &Model, view: Option<Id>, sc: &Schedule) -> Result<Arc<Table>, String> {
-    // A takeoff reads the materials' densities and the types' layers, which an edit to them doesn't reach through the
-    // elements' state the cache is kept by: it is worked out each time.
-    if let Some(t) = &sc.takeoff {
-        return crate::takeoff::table(m, t).map(Arc::new);
-    }
-    // The sweep's profile family and its wall type, a fascia's profile family and type, can change without an element
-    // revision.
-    if matches!(category(&sc.of).as_str(), "wallsweep" | "fascia") {
-        return table(m, sc).map(Arc::new);
-    }
     let key = match view {
         Some(id) => TableKey::Element(m.guid(id)),
         None => TableKey::Builtin(sc.of.clone()),
     };
-    m.derived.kept_table(&m.elements, key, || table(m, sc))
+    // A takeoff reads the materials' densities and the types' layers, a sweep and a fascia their profile's family and their
+    // type: an edit to one doesn't reach them through the elements' state this cache is kept by, but [`rows`] is told of it.
+    if sc.takeoff.is_some() || matches!(category(&sc.of).as_str(), "wallsweep" | "fascia") {
+        return rows::settled(m, &key, sc);
+    }
+    m.derived.kept_table(&m.elements, key.clone(), || rows::table(m, &key, sc))
 }
+
+/// Whether field `name` is measured from solids or from the bars and members round its element ([`crate::commands::Parts`]).
+fn measured(name: &str) -> bool {
+    let from = |own: &[Own]| own.iter().any(|(n, _, from)| *n == name && matches!(from, From::Key(k) if MEASURED.contains(k)));
+    from(SHARED.2) || OWN.iter().any(|(_, _, own)| from(own))
+}
+
+/// The values of an element's JSON [`measured`] says.
+const MEASURED: &[&str] = &["area_m2", "openings_area_m2", "plan_area_m2", "volume_m3", "formwork_m2", "rebar_kg", "rebar_ratio"];
 
 /// A row for each member of each framed wall, floor and roof, each its host's: what the member is, its section as sawn (`38 x 89`,
 /// a header of two plies `2 x 38 x 184`, in mm whatever the project's units), its cut length to the millimetre and the stock
@@ -2611,6 +2608,11 @@ fn framing_members(m: &Model) -> Vec<(Id, &Element, Value)> {
 /// sorted by its sort fields (by its first column unless it says; a phase field in the project's
 /// order of phases) or, grouped, a row for each set of their values; its totals under them.
 pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
+    table_of(m, sc, &mut |maker| maker.all())
+}
+
+/// [`table`], of the rows `made` gives, sorted: every one made now, or those kept from before an edit ([`rows`]).
+fn table_of(m: &Model, sc: &Schedule, made: &mut dyn FnMut(&rows::Maker) -> Vec<Arc<rows::Made>>) -> Result<Table, String> {
     if let Some(t) = &sc.takeoff {
         return crate::takeoff::table(m, t);
     }
@@ -2682,7 +2684,6 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
             }
         })
         .collect();
-    let kind_of = |n: &str| formulas.get(n).map(|(_, k)| *k).or_else(|| available.iter().find(|(a, _)| a == n).map(|(_, k)| *k));
     let sort: Vec<(&str, bool)> = match (sc.sort.is_empty(), sc.grouped, fields.first()) {
         // A framing schedule grouped with no sort fields is the cut list: one row per role, section and length.
         (true, true, Some(_)) if cat == "structuralframing" => {
@@ -2692,23 +2693,8 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
         _ => sc.sort.iter().map(|s| (s.field.as_str(), s.descending)).collect(),
     };
     // Each element its filters keep: its cells, its sort fields' values, and itself.
-    let mut rows: Vec<(Vec<Value>, Vec<Value>, Id)> = Vec::new();
-    for (id, e, json) in sources(m, sc, &cat) {
-        let mut row = Row { m, e, cat: &cat, json, formulas: &formulas, done: BTreeMap::new() };
-        if sc.filters.iter().all(|f| keeps(f, &row.get(&f.field), kind_of(&f.field), m.units)) {
-            let cells = fields.iter().map(|f| row.get(&f.name)).collect();
-            rows.push((cells, sort.iter().map(|(n, _)| sorts_as(m, &cat, n, row.get(n))).collect(), id));
-        }
-    }
-    rows.sort_by(|(_, a, _), (_, b, _)| {
-        for ((_, down), (x, y)) in sort.iter().zip(a.iter().zip(b)) {
-            let o = natural(x, y);
-            if o != Ordering::Equal {
-                return if *down { o.reverse() } else { o };
-            }
-        }
-        Ordering::Equal
-    });
+    let holds: BTreeMap<&str, Kind> = available.iter().map(|(n, k)| (n.as_str(), *k)).collect();
+    let rows = made(&rows::Maker { m, sc, cat: &cat, fields: &fields, formulas: &formulas, available: &holds, sort: &sort });
     let summed = |f: &Field| f.total || (f.formula.is_none() && f.name == "Count");
     let totals = fields.iter().any(|f| f.total || f.middle).then(|| {
         fields
@@ -2716,9 +2702,9 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
             .enumerate()
             .map(|(i, f)| {
                 if f.total {
-                    sum(rows.iter().map(|(cells, ..)| &cells[i]))
+                    sum(rows.iter().filter_map(|r| r.cells.get(i)))
                 } else if f.middle {
-                    average(rows.iter().map(|(cells, ..)| &cells[i]))
+                    average(rows.iter().filter_map(|r| r.cells.get(i)))
                 } else {
                     Value::Null
                 }
@@ -2726,27 +2712,22 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
             .collect()
     });
     let (rows, ids) = if sc.grouped {
-        let mut groups: Vec<(Vec<Vec<Value>>, Vec<Id>)> = Vec::new();
-        let mut last: Option<&Vec<Value>> = None;
-        for (cells, keys, id) in &rows {
-            match (groups.last_mut(), last) {
-                (Some((g, ids)), Some(k)) if k.iter().zip(keys).all(|(a, b)| natural(a, b) == Ordering::Equal) => {
-                    g.push(cells.clone());
-                    ids.push(*id);
-                }
-                _ => groups.push((vec![cells.clone()], vec![*id])),
+        let mut groups: Vec<Vec<&rows::Made>> = Vec::new();
+        for made in &rows {
+            match groups.last_mut() {
+                Some(g) if g.last().is_some_and(|last| last.groups_with(made)) => g.push(made),
+                _ => groups.push(vec![made]),
             }
-            last = Some(keys);
         }
-        let ids = groups.iter().map(|(_, ids)| ids.clone()).collect();
+        let ids = groups.iter().map(|g| g.iter().map(|r| r.id).collect()).collect();
         let rows: Vec<Vec<Value>> = groups
             .into_iter()
-            .map(|(g, _)| {
+            .map(|g| {
                 fields
                     .iter()
                     .enumerate()
                     .map(|(i, f)| {
-                        let column = g.iter().filter_map(|cells| cells.get(i));
+                        let column = g.iter().filter_map(|r| r.cells.get(i));
                         if f.middle {
                             average(column)
                         } else if summed(f) {
@@ -2771,7 +2752,7 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
             .collect();
         (rows, ids)
     } else {
-        rows.into_iter().map(|(cells, _, id)| (cells, vec![id])).unzip()
+        rows.iter().map(|r| (r.cells.clone(), vec![r.id])).unzip()
     };
     let shown: Vec<usize> = fields.iter().enumerate().filter(|(_, f)| !f.hidden).map(|(i, _)| i).collect();
     let (mut columns, mut rows) = (columns, rows);
@@ -3168,16 +3149,7 @@ pub fn natural_text(a: &str, b: &str) -> Ordering {
 /// Numbers (and numeric text such as marks "2" and "10") by value first, then other text, in any
 /// case first.
 fn natural(a: &Value, b: &Value) -> Ordering {
-    let key = |v: &Value| {
-        let s = cell(v);
-        (s.trim().parse::<f64>().ok(), s.to_lowercase(), s)
-    };
-    match (key(a), key(b)) {
-        ((Some(x), _, _), (Some(y), _, _)) => x.total_cmp(&y),
-        ((Some(_), _, _), (None, _, _)) => Ordering::Less,
-        ((None, _, _), (Some(_), _, _)) => Ordering::Greater,
-        ((None, x, s), (None, y, t)) => x.cmp(&y).then(s.cmp(&t)),
-    }
+    Key::of(a).order(&Key::of(b))
 }
 
 fn cell(v: &Value) -> String {
@@ -3239,6 +3211,9 @@ fn cells(t: &Table) -> (Vec<String>, Vec<Vec<crate::xlsx::Cell>>) {
 
 #[cfg(test)]
 mod sweep_tests;
+
+#[cfg(test)]
+mod rows_tests;
 
 #[cfg(test)]
 mod tests {
