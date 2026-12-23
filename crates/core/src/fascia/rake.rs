@@ -4,14 +4,16 @@
 //!
 //! At a peak the two boards meet on the plane that halves their angle, plumb where the pitches are equal ([`peak_plane`]). The
 //! lower end is cut as the fascia's [`RakeCut`] says ([`lower_end`]): vertical and perpendicular, the board runs on past the
-//! roof's corner to the face of the eave's fascia there and covers its end ([`eave_reach`]); horizontal, it stops on a level
-//! plane at the height of its line at the corner. A rake never mitres with an eave.
+//! roof's corner to the face of the eave's fascia there and covers its end ([`eave_stand`]); horizontal, it stops on a level
+//! plane at the height of the roof's corner. A rake never mitres with an eave; on a two cut its level foot does, and the rake goes
+//! on from that ([`super::level`]).
 
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Fascia, FasciaAt, not_an_eave, section};
+use super::level::{self, AtFoot};
+use super::{Fascia, FasciaAt, GableRun, not_an_eave, section};
 use crate::geom::{P2, Region};
 use crate::ids::Id;
 use crate::model::{Element, Model, Roof, Slope, TOL};
@@ -69,7 +71,7 @@ pub fn edges(m: &Model, r: &Roof, wanted: &dyn Fn(Kind) -> bool) -> Vec<usize> {
 
 /// Whether fascia `f` of roof `r` runs up a rake of it: what its end cut is for.
 pub fn climbs(m: &Model, r: &Roof, f: &Fascia) -> bool {
-    f.edges.iter().any(|k| edge_kind(m, r, *k) == Ok(Kind::Rake))
+    f.gable == GableRun::Roof && f.edges.iter().any(|k| edge_kind(m, r, *k) == Ok(Kind::Rake))
 }
 
 /// Whether fascia `n` of roof `id` asks for a horizontal cut on a gable too flat for one ([`MIN_LEVEL_CUT`]).
@@ -100,16 +102,16 @@ pub(crate) fn told(m: &Model, id: Id, n: usize) -> (Vec<String>, Vec<Id>) {
 }
 
 /// The way from `a` to `b`, of length 1.
-fn direction(a: P3, b: P3) -> P3 {
+pub(super) fn direction(a: P3, b: P3) -> P3 {
     unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]])
 }
 
-fn level(d: P3) -> bool {
+pub(super) fn level(d: P3) -> bool {
     d[2].abs() < 1e-4
 }
 
 /// `p` moved `t` along `d`.
-fn along(p: P3, d: P3, t: f64) -> P3 {
+pub(super) fn along(p: P3, d: P3, t: f64) -> P3 {
     [p[0] + d[0] * t, p[1] + d[1] * t, p[2] + d[2] * t]
 }
 
@@ -218,18 +220,20 @@ pub(super) struct RakeRun {
 
 /// The plane two boards meet in at a peak, or any break of a rake's line, the first running `d1` and the next `d2`: the one
 /// that halves their angle, so their sections meet in it whole. Plumb where the pitches are equal.
-fn peak_plane(d1: P3, d2: P3) -> P3 {
+pub(super) fn peak_plane(d1: P3, d2: P3) -> P3 {
     unit([d1[0] + d2[0], d1[1] + d2[1], d1[2] + d2[2]])
 }
 
 /// Where a board of fascia `f` running `d` ends and the plane it is cut in there, its line coming down to the roof's corner `p`
-/// the way `away`, the eave's fascia there standing `on` along that line past the corner. `land` is the height a horizontal cut
-/// is made at, its offset over it.
-fn lower_end(f: &Fascia, p: P3, d: P3, away: P3, on: f64, land: f64) -> (P3, P3) {
+/// the way `away`, `stand` being what is on the eave there. `land` is the height a
+/// horizontal cut is made at, its offset over it.
+fn lower_end(f: &Fascia, p: P3, d: P3, away: P3, land: f64, stand: Option<Stand>) -> (P3, P3) {
+    let flat = P2(away[0], away[1]);
+    let plumb = stand.map_or(0.0, |s| s.level) / flat.dot(flat).sqrt().max(1e-6);
     match f.rake_cut {
         RakeCut::Horizontal if cuts_level(d) => (along(p, d, (land - p[2] + f.rake_cut_offset) / d[2]), LEVEL),
-        RakeCut::Perpendicular => (along(p, away, on), d),
-        _ => (along(p, away, on), unit([d[0], d[1], 0.0])),
+        RakeCut::Perpendicular => (along(p, away, stand.and_then(|s| s.square).unwrap_or(plumb)), d),
+        _ => (along(p, away, plumb), unit([d[0], d[1], 0.0])),
     }
 }
 
@@ -274,17 +278,48 @@ fn landing(m: &Model, r: &Roof, p: P3, w: P2, depth: f64) -> Option<(Id, f64)> {
     best
 }
 
-/// How far out from level edge `k` of roof `r` the fascias on it stand, mm: the reach of the one that stands out farthest, 0 with
-/// none.
-fn eave_reach(m: &Model, r: &Roof, k: usize) -> f64 {
-    let on = r.fascias.iter().filter(|g| g.edges.contains(&k));
-    let placed = on.filter_map(|g| Some(super::on_eave(&section(m, g).ok()?.0, super::eave_origin(m, r, k, g.at))));
-    let reach = placed.map(|g| super::reach(&g).hi).fold(0.0, f64::max);
-    if reach > 0.0 && matches!(edge_kind(m, r, k), Ok(Kind::Eave | Kind::High)) { reach } else { 0.0 }
+/// How far on from a roof's corner a board along the gable goes to the face of what is on the eave round it.
+#[derive(Clone, Copy)]
+pub(super) struct Stand {
+    /// In plan along the gable, to a plumb end: to the farthest any fascia on the eave stands out, or back to the foot of the eave's
+    /// square face where it has none.
+    pub level: f64,
+    /// Along the slope, to an end square to it, on a Two Cut - Square eave: to the outer face of the fascia turned on it, or to the
+    /// square face itself.
+    square: Option<f64>,
+}
+
+/// How far on past roof `r`'s corner a board hanging at `at` goes `away` along the gable to cover what is on edge `j` round it.
+/// None where the edge isn't level, or the two are nearly in line.
+pub(super) fn eave_stand(m: &Model, r: &Roof, j: usize, at: FasciaAt, away: P2) -> Option<Stand> {
+    let out = edge_run(r, j).map(|(a, b)| crate::walls::sweeps::right((b - a).unit()))?;
+    let c = out.dot(away);
+    let kind = edge_kind(m, r, j).ok().filter(|k| *k != Kind::Rake && c > 0.05)?;
+    let own = match kind {
+        Kind::Eave => super::eave_origin(m, r, j, at),
+        _ => super::EaveOrigin { z: 0.0, inward: 0.0, tilt: 0.0 },
+    };
+    let on = r.fascias.iter().filter(|g| g.edges.contains(&j));
+    let sections: Vec<_> = on
+        .filter_map(|g| {
+            let (regions, whole) = section(m, g).ok()?;
+            let on = if kind == Kind::Eave { super::eave_origin(m, r, j, g.at) } else { own };
+            Some((super::reach(&super::on_eave(&regions, on)).hi, whole.hi, on))
+        })
+        .collect();
+    let level = sections.iter().map(|s| s.0).fold(-own.inward, f64::max);
+    // From where the board's line comes to the roof's plumb line at the corner, down the slope to each face square to it.
+    let (sin, cos) = own.tilt.to_radians().sin_cos();
+    let corner = if at == FasciaAt::Bottom { m.eave_height(r, j) } else { own.z };
+    let square = (own.tilt != 0.0).then(|| {
+        let face = |on: super::EaveOrigin, hi: f64| hi - on.inward * cos - (on.z - corner) * sin;
+        sections.iter().map(|(_, hi, on)| face(*on, *hi)).fold(face(own, 0.0), f64::max)
+    });
+    Some(Stand { level: level / c, square: square.map(|s| s / c) })
 }
 
 /// The edges of roof `r` either side of edge `k`, the one it starts at first, the way a fascia runs along it.
-fn beside(r: &Roof, k: usize) -> Option<(usize, usize)> {
+pub(super) fn beside(r: &Roof, k: usize) -> Option<(usize, usize)> {
     let mut first = 0;
     for ring in std::iter::once(&r.boundary).chain(&r.courtyards) {
         let n = ring.len();
@@ -297,6 +332,26 @@ fn beside(r: &Roof, k: usize) -> Option<(usize, usize)> {
         first += n;
     }
     None
+}
+
+/// What is at the foot of each of fascia `f`'s boards up a gable of roof `r` that comes down to a corner of it.
+pub(super) fn feet(m: &Model, r: &Roof, f: &Fascia) -> Vec<AtFoot> {
+    let Some(faces) = Faces::of(m, r) else { return Vec::new() };
+    let mut out = Vec::new();
+    for &k in f.edges.iter().filter(|k| not_an_eave(m, r, **k).is_some()) {
+        let (Some((a, b)), Some((before, after))) = (edge_run(r, k), beside(r, k)) else { continue };
+        for line in faces.lines(r, k, f.at) {
+            let mut at = |p: Option<&P3>, next: Option<&P3>, corner: P2, j: usize, starts: bool| {
+                let (Some(&p), Some(&next)) = (p, next) else { return };
+                if corner.dist(P2(p[0], p[1])) <= 2.0 * TOL && next[2] > p[2] {
+                    out.push(level::foot(m, r, f, j, [p, next], starts));
+                }
+            };
+            at(line.first(), line.get(1), a, before, true);
+            at(line.last(), line.len().checked_sub(2).and_then(|i| line.get(i)), b, after, false);
+        }
+    }
+    out
 }
 
 /// Fascia `f`'s boards up a roof's gables, and what its command says of them.
@@ -317,7 +372,7 @@ pub(super) fn runs(m: &Model, r: &Roof, f: &Fascia) -> Vec<RakeRun> {
 /// [`runs`], with what was left out and what they land on.
 pub(super) fn boards(m: &Model, r: &Roof, f: &Fascia) -> Boards {
     let up = match m.roof_uprights(r) {
-        Ok(up) if r.slope != 0.0 && f.edges.iter().any(|k| up.get(*k) == Some(&true)) => up,
+        Ok(up) if f.gable == GableRun::Roof && r.slope != 0.0 && f.edges.iter().any(|k| up.get(*k) == Some(&true)) => up,
         _ => return Boards::default(),
     };
     let Some(faces) = Faces::of(m, r) else { return Boards::default() };
@@ -327,7 +382,7 @@ pub(super) fn boards(m: &Model, r: &Roof, f: &Fascia) -> Boards {
     for &k in f.edges.iter().filter(|k| up.get(**k) == Some(&true)) {
         let (Some((a, b)), Some((before, after))) = (edge_run(r, k), beside(r, k)) else { continue };
         // The end at `p` of a run going `d`, `away` out of it: where it is, and the plane it is cut in.
-        let mut end = |p: P3, d: P3, away: P3| -> (P3, P3) {
+        let mut end = |p: P3, d: P3, away: P3, from: P3| -> (P3, P3) {
             let near = |c: P2| c.dist(P2(p[0], p[1])) <= 2.0 * TOL;
             let corner = if near(a) && dot(away, d) < 0.0 {
                 Some(before)
@@ -356,17 +411,25 @@ pub(super) fn boards(m: &Model, r: &Roof, f: &Fascia) -> Boards {
                 return (p, d);
             }
             let Some(j) = corner else { return (p, unit([d[0], d[1], 0.0])) };
-            // How far along the line the face of the fascia on the edge round the corner is.
-            let out = edge_run(r, j).map(|(a, b)| crate::walls::sweeps::right((b - a).unit())).unwrap_or(P2(0.0, 0.0));
-            let c = out.dot(P2(away[0], away[1]));
-            let on = if c > 0.05 { eave_reach(m, r, j) / c } else { 0.0 };
+            let stand = eave_stand(m, r, j, f.at, P2(away[0], away[1]).unit());
             if away[2] >= 0.0 {
+                let flat = P2(away[0], away[1]);
+                let on = stand.map_or(0.0, |s| s.level) / flat.dot(flat).sqrt().max(1e-6);
                 return (along(p, away, on), unit([d[0], d[1], 0.0]));
             }
-            let up = P2(-away[0], -away[1]).unit();
-            let low = if level_cut && cuts_level(d) { landing(m, r, p, up, depth) } else { None };
+            let up = [-away[0], -away[1], -away[2]];
+            if let AtFoot::Level(foot) = level::foot(m, r, f, j, [p, from], dot(away, d) < 0.0) {
+                return (foot.bend, foot.cut);
+            }
+            // A two cut's own corner stands over the slope's line there.
+            let over = match f.at {
+                FasciaAt::Bottom if not_an_eave(m, r, j).is_none() => (super::eave_origin(m, r, j, f.at).z - p[2]).max(0.0),
+                _ => 0.0,
+            };
+            let low =
+                if level_cut && cuts_level(d) { landing(m, r, [p[0], p[1], p[2] + over], P2(up[0], up[1]).unit(), depth) } else { None };
             on_roofs.extend(low.map(|(id, _)| id));
-            lower_end(f, p, d, away, on, low.map_or(p[2], |(_, z)| z))
+            lower_end(f, p, d, away, low.map_or(p[2] + over, |(_, z)| z), stand)
         };
         for line in faces.lines(r, k, f.at) {
             let ways: Vec<P3> = line.windows(2).map(|w| direction(w[0], w[1])).collect();
@@ -374,11 +437,11 @@ pub(super) fn boards(m: &Model, r: &Roof, f: &Fascia) -> Boards {
             for (i, (w, &d)) in line.windows(2).zip(&ways).enumerate() {
                 let (a, cut_a) = match i.checked_sub(1).and_then(|i| ways.get(i)) {
                     Some(&before) => (w[0], peak_plane(before, d)),
-                    None => end(w[0], d, [-d[0], -d[1], -d[2]]),
+                    None => end(w[0], d, [-d[0], -d[1], -d[2]], w[1]),
                 };
                 let (b, cut_b) = match ways.get(i + 1) {
                     Some(&after) => (w[1], peak_plane(d, after)),
-                    None => end(w[1], d, d),
+                    None => end(w[1], d, d, w[0]),
                 };
                 out.push(RakeRun { a, b, d, cut_a, cut_b });
             }
@@ -417,7 +480,7 @@ fn held_under(runs: &mut Vec<RakeRun>, first: usize) -> usize {
 
 /// Edge `k` of roof `r`'s footprint the way a fascia runs along it: the roof on its left, so the profile's +x (out from the
 /// roof) is to its right.
-fn edge_run(r: &Roof, k: usize) -> Option<(P2, P2)> {
+pub(super) fn edge_run(r: &Roof, k: usize) -> Option<(P2, P2)> {
     let mut first = 0;
     for (ring, outer) in std::iter::once((&r.boundary, true)).chain(r.courtyards.iter().map(|c| (c, false))) {
         let n = ring.len();

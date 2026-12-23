@@ -3706,7 +3706,7 @@ pub static ALL: &[Command] = &[
         msg!("Roof: Fascia"),
         &[],
         "{roof: id, type?, edges?: [edge, …], horizontal?, vertical?, at?: bottom|top, flip?, upside_down?, angle?, mark?, \
-         rake_cut?: vertical|horizontal|perpendicular, rake_cut_offset?} \
+         rake_cut?: vertical|horizontal|perpendicular, rake_cut_offset?, gable?: roof|return, return_length?} \
          runs a fascia along a roof's level eaves and up its gables, as Revit's Roof: Fascia. `type` is a fascia type (`type {category: fascia, \
          name, profile, profile_type, material?}`: a profile family's type, `family {category: profile}`, and the fascias' \
          material, else the roof's look), as Revit's type holds the profile and material; left out, the project's first (a new \
@@ -3717,7 +3717,10 @@ pub static ALL: &[Command] = &[
          the peak on the line that halves their angle, and `rake_cut` cuts their lower ends: vertical (the default) and \
          perpendicular (square to the slope) run on past the roof's corner to the face of the eave's fascia there and cover its \
          end; horizontal stops level, on the top of another roof under the board's foot (a pediment's low roof across the gable; \
-         `lands_on` in the reply) or else at the height of the roof's corner, `rake_cut_offset` mm over either (within 3000). A rake never mitres with an eave. The numbers follow the footprint when \
+         `lands_on` in the reply) or else at the height of the roof's corner, `rake_cut_offset` mm over either (within 3000). A rake never mitres with an eave, but on a roof with a two cut, level underneath at \
+         its foot, the board runs level there first, mitred with the eave's, and turns up from it. `gable: return` runs no board up \
+         the gable: the eave's fascia turns the corner and runs level to the wall behind, as a half dormer's does, or `return_length` \
+         mm from the corner (null, to the wall; the edge's end where there is none). The numbers follow the footprint when \
          a command changes it. Its origin sits on the roof's outer edge at the underside of its build-up (`at: top`, at its \
          top: Revit's two edges of an eave), moved `horizontal` mm out from the edge and `vertical` mm up (each within 3000); \
          the profile's +x points out from the roof and +y up, so a cornice drawn under its origin hangs under the deck. \
@@ -3743,7 +3746,7 @@ pub static ALL: &[Command] = &[
         msg!("Modify Fascia"),
         &[],
         "{roof: id, fascia, edges?, type?, horizontal?, vertical?, at?, flip?, upside_down?, angle?, mark?, rake_cut?, \
-         rake_cut_offset?} changes a roof's \
+         rake_cut_offset?, gable?, return_length?} changes a roof's \
          fascia `fascia` (its index in the roof's `fascias`, 0 first, or its own id or GUID): a key left out is kept; `edges` \
          sets the edges it runs along again (Revit's Add/Remove Segments); `type` another fascia type. \
          Returns {roof, fascia, edges, length}",
@@ -30686,10 +30689,44 @@ fn fascia_rake_cut(c: &str, p: &Value, was: crate::fascia::RakeCut) -> Result<cr
     found.ok_or_else(|| bad(c, format!("`rake_cut` is \"vertical\", \"horizontal\" or \"perpendicular\" (to the slope), not {name:?}")))
 }
 
-/// What a fascia's command answers: its edges and length, and a note where its horizontal cut can't be made.
+/// A fascia's `gable`: what it does along a gable's edge.
+fn fascia_gable(c: &str, p: &Value, was: crate::fascia::GableRun) -> Result<crate::fascia::GableRun, String> {
+    use crate::fascia::GableRun;
+    let Some(name) = string(c, p, "gable")? else { return Ok(was) };
+    let found = GableRun::ALL.iter().find(|(_, n)| *n == name).map(|(run, _)| *run);
+    found.ok_or_else(|| bad(c, format!("`gable` is \"roof\" (up the slope) or \"return\" (level round the corner), not {name:?}")))
+}
+
+/// The edges fascia `f` runs along, a level return's held to those with an eave's corner to turn round: one named without it is
+/// refused, one of "rakes" or "all" left out.
+fn fascia_returns(c: &str, m: &Model, id: Id, p: &Value, f: &crate::fascia::Fascia) -> Result<Vec<usize>, String> {
+    use crate::fascia::{GableRun, Kind, edge_kind, level::can_return};
+    let Some(Element::Roof(r)) = m.elements.get(id) else { return Ok(f.edges.clone()) };
+    if f.gable == GableRun::Roof {
+        return Ok(f.edges.clone());
+    }
+    let starts = |k: &usize| edge_kind(m, r, *k) == Ok(Kind::Eave) || can_return(m, r, *k);
+    let edges: Vec<usize> = f.edges.iter().copied().filter(starts).collect();
+    let named = !matches!(p.get("edges"), Some(Value::String(_)));
+    match f.edges.iter().find(|k| !edges.contains(k)) {
+        Some(k) if named || edges.is_empty() => Err(bad(
+            c,
+            format!(
+                "edge {k} has no level eave at either end, so there is no corner for a level return to turn round; `gable: \"roof\"` runs it up the slope"
+            ),
+        )),
+        _ => Ok(edges),
+    }
+}
+
+/// What a fascia's command answers: its edges and length, and a note where its horizontal cut or a level piece can't be made.
 fn fascia_reply(m: &Model, id: Id, n: usize, edges: &[usize]) -> Value {
     let mut out = json!({"roof": id, "fascia": n, "edges": edges, "length": crate::fascia::length(m, id, n)});
-    let (notes, on) = crate::fascia::rake::told(m, id, n);
+    let (mut notes, on) = crate::fascia::rake::told(m, id, n);
+    let short = crate::fascia::left_out(m, id, n);
+    if short > 0 {
+        notes.push(format!("{short} of its level pieces along a gable too short for the profile's joints: left out"));
+    }
     if !notes.is_empty() {
         out["note"] = json!(notes.join("; "));
     }
@@ -30772,7 +30809,22 @@ fn fascia(s: &mut Session, p: &Value) -> R {
     only(
         c,
         p,
-        &["roof", "edges", "type", "horizontal", "vertical", "at", "flip", "upside_down", "angle", "mark", "rake_cut", "rake_cut_offset"],
+        &[
+            "roof",
+            "edges",
+            "type",
+            "horizontal",
+            "vertical",
+            "at",
+            "flip",
+            "upside_down",
+            "angle",
+            "mark",
+            "rake_cut",
+            "rake_cut_offset",
+            "gable",
+            "return_length",
+        ],
     )?;
     let id = element_id(c, &s.model, p.get("roof").unwrap_or(&Value::Null))?;
     let Some(Element::Roof(r)) = s.model.elements.get(id) else {
@@ -30802,7 +30854,11 @@ fn fascia(s: &mut Session, p: &Value) -> R {
         mark: string(c, p, "mark")?.unwrap_or_default(),
         rake_cut: fascia_rake_cut(c, p, crate::fascia::RakeCut::Vertical)?,
         rake_cut_offset: num(c, p, "rake_cut_offset")?.unwrap_or(0.0),
+        gable: fascia_gable(c, p, crate::fascia::GableRun::Roof)?,
+        return_length: num(c, p, "return_length")?,
     };
+    let edges = fascia_returns(c, &s.model, id, p, &f)?;
+    let f = crate::fascia::Fascia { edges: edges.clone(), ..f };
     let (id, r) = fascia_roof(c, s, p)?;
     r.fascias.push(f);
     let n = r.fascias.len() - 1;
@@ -30830,6 +30886,8 @@ fn fascia_modify(s: &mut Session, p: &Value) -> R {
             "mark",
             "rake_cut",
             "rake_cut_offset",
+            "gable",
+            "return_length",
         ],
     )?;
     let id = element_id(c, &s.model, p.get("roof").unwrap_or(&Value::Null))?;
@@ -30870,6 +30928,13 @@ fn fascia_modify(s: &mut Session, p: &Value) -> R {
     f.rake_cut = fascia_rake_cut(c, p, f.rake_cut)?;
     if let Some(v) = num(c, p, "rake_cut_offset")? {
         f.rake_cut_offset = v;
+    }
+    f.gable = fascia_gable(c, p, f.gable)?;
+    if p.get("return_length").is_some() {
+        f.return_length = num(c, p, "return_length")?;
+    }
+    if ["edges", "gable"].iter().any(|k| p.get(k).is_some_and(|v| !v.is_null())) {
+        f.edges = fascia_returns(c, &s.model, id, p, &f)?;
     }
     let edges = f.edges.clone();
     let (id, r) = fascia_roof(c, s, p)?;

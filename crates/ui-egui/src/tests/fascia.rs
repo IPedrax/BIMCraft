@@ -625,6 +625,65 @@ fn a_click_on_a_gables_edge_runs_a_board_up_both_slopes_and_the_ribbon_and_prope
     assert!(named_node(&h, "Horizontal").accesskit_node().is_disabled());
 }
 
+/// A half dormer: the south eave broken from x 3000 to 5000, back to a wall behind it. Edges 0 and 4 the eave, 1 and 3 the
+/// short edges back.
+fn half_dormer(h: &mut Harness<BimApp>) -> (Id, f64) {
+    let (id, _) = the_roof(h);
+    h.state_mut().run("delete", serde_json::json!({"ids": [id]})).expect("the plain roof gone");
+    let p = serde_json::json!({"boundary": [[0, 0], [3000, 0], [3000, 1000], [5000, 1000], [5000, 0], [8000, 0], [8000, 6000], [0, 6000]],
+        "slope": 30, "gables": [1, 2, 3, 5, 7], "offset": 2500});
+    h.state_mut().run("roof", p).expect("a roof with a notch in its eave");
+    h.state_mut().run("wall", serde_json::json!({"points": [[2000, 1200], [6000, 1200]], "height": 9000})).expect("its wall");
+    let (id, r) = the_roof(h);
+    (id, h.state().session.model.roof_eave_height(&r))
+}
+
+#[test]
+fn level_return_takes_the_fascia_round_a_half_dormers_corner_to_the_wall_in_any_order() {
+    use bimcraft_core::fascia::GableRun;
+    let mut h = app(ROOF);
+    let (id, z) = half_dormer(&mut h);
+    press(&mut h, "Default 3D View");
+    cornice_tool(&mut h);
+    h.run();
+    // The short edge first, then the eave it turns from.
+    h.state_mut().fascia_gable = GableRun::Return;
+    h.run();
+    assert!(h.query_all_by_label("Along a gable:").next().is_some());
+    let edge = [3000.0, 300.0, z + 300.0 * 30f64.to_radians().tan()];
+    let at = hover(&mut h, edge);
+    let (line, _, removing) = h.state().fascia_lit().expect("the return lights");
+    assert!(!removing && line.iter().all(|p| (p[2] - z).abs() < 1e-6), "level at the eave's height: {line:?}");
+    assert!(line.iter().any(|p| p[1] > 1000.0), "on to the wall: {line:?}");
+    click_at(&mut h, at);
+    let at = hover(&mut h, [1500.0, 0.0, z]);
+    click_at(&mut h, at);
+    let f = the_roof(&h).1.fascias;
+    assert_eq!(f.len(), 1, "one fascia: {f:?}");
+    let mut edges = f[0].edges.clone();
+    edges.sort_unstable();
+    assert_eq!((edges, f[0].gable), (vec![0, 1], GableRun::Return));
+    // Following the roof now, a click on that edge says where the way it goes is changed, and changes nothing.
+    h.state_mut().fascia_gable = GableRun::Roof;
+    let at = hover(&mut h, edge);
+    click_at(&mut h, at);
+    assert!(h.state().status.error && h.state().status.text.contains("Along a Gable"), "{}", h.state().status.text);
+    assert_eq!(the_roof(&h).1.fascias[0].edges.len(), 2);
+    // In Properties: its way and its length, to the wall until one is typed.
+    press(&mut h, "Modify");
+    h.state_mut().select_fascia(id, 0);
+    h.run();
+    assert!(h.query_all_by_label("Along a Gable").next().is_some());
+    let field = |h: &Harness<BimApp>| h.get_by_role_and_label(Role::TextInput, "Return Length").value();
+    assert_eq!(field(&h).as_deref(), Some("To wall"));
+    h.state_mut().run("fascia_modify", serde_json::json!({"roof": id, "fascia": 0, "return_length": 600})).unwrap();
+    h.run();
+    assert!(field(&h).is_some_and(|v| v.contains("600")));
+    h.state_mut().run("fascia_modify", serde_json::json!({"roof": id, "fascia": 0, "gable": "roof"})).unwrap();
+    h.run();
+    assert!(h.query_all_by_label("Return Length").next().is_none(), "only a level return has it");
+}
+
 /// Pictures of End Cut for looking at, in both looks and layouts: a board on a gable, one on an eave (greyed) and a narrow
 /// window. `BIMCRAFT_SHOTS=/dir cargo test -p bimcraft-ui-egui fascia_end_cut_shots -- --ignored`.
 #[test]
@@ -660,5 +719,43 @@ fn fascia_end_cut_shots() {
             h.run();
         }
         let _ = h.render().unwrap().save(std::path::Path::new(&folder).join(format!("end-cut-{name}.png")));
+    }
+}
+
+/// Pictures of the level return for looking at: the Options Bar's choice with the return lit over a half dormer's short edge, and
+/// the fascia placed with its Properties. `BIMCRAFT_SHOTS=/dir cargo test -p bimcraft-ui-egui fascia_level_return_shots -- --ignored`.
+#[test]
+#[ignore]
+fn fascia_level_return_shots() {
+    use crate::style::Profile;
+    let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
+    let looks = [("rev-light", Profile::Rev, false), ("rev-dark", Profile::Rev, true), ("bimcraft-light", Profile::BimCraft, false)];
+    for (name, profile, dark) in looks {
+        let mut h = super::software::drawn(ROOF, profile, dark, false);
+        h.set_size(vec2(1920.0, 900.0));
+        let (id, z) = half_dormer(&mut h);
+        h.state_mut().open_sheet(Sheet::View3D);
+        for _ in 0..4 {
+            h.run();
+        }
+        h.state_mut().set_tool(Tool::Fascia);
+        h.state_mut().types.insert("fascia", "Cornice".into());
+        h.state_mut().fascia_gable = bimcraft_core::fascia::GableRun::Return;
+        h.run();
+        let at = hover(&mut h, [1500.0, 0.0, z]);
+        click_at(&mut h, at);
+        let at = hover(&mut h, [3000.0, 300.0, z + 300.0 * 30f64.to_radians().tan()]);
+        h.run();
+        let shot = |h: &mut Harness<BimApp>, what: &str| {
+            let _ = h.render().unwrap().save(std::path::Path::new(&folder).join(format!("level-return-{what}-{name}.png")));
+        };
+        shot(&mut h, "lit");
+        click_at(&mut h, at);
+        press(&mut h, "Modify");
+        h.state_mut().select_fascia(id, 0);
+        for _ in 0..4 {
+            h.run();
+        }
+        shot(&mut h, "placed");
     }
 }

@@ -250,17 +250,30 @@ stretch for each, and none where a roof this one joins hides the edge. The profi
 its depth and `vertical` is measured square to it. At the peak, and at any other bend, two boards meet on the plane that halves
 their angle (`peak_plane`): plumb where the pitches are equal. `rake_cut` cuts the lower ends (`lower_end`), one setting for
 the fascia: `vertical` (the default) and `perpendicular` run on past the roof's corner to the face of the fascia on the eave
-there (`eave_reach`, the largest x of its placed profile; nothing is stored, so it follows) and cover its end; `horizontal`
+there (`eave_stand`: the largest x of its placed profile, or along the slope to the face of the one turned on a square cut;
+nothing is stored, so it follows) and cover its end; `horizontal`
 stops on a level plane and covers nothing. So a pediment is two roofs: the gable's, its rakes cut horizontal, and a small
 one across its foot with the same fascia on its eave. The plane is that small roof's top at the corner (`landing`: another roof
 over the corner, its top within the board's depth of the corner's height; `lands_on` in the reply), else the height of the line
 at the corner, moved up by `rake_cut_offset` over either; it is found as the board is built, and a scene brought up to date
 makes such boards again when a roof changes. A stretch the plane is at or over the top of isn't built and is counted in the
-`note` (`held_under`).
-Under 3° a horizontal cut is made plumb, with a `note`. A shed's high side takes a level run, whose ends the boards up the
+`note` (`held_under`). Under 3° a horizontal cut is made plumb, with a `note`. A shed's high side takes a level run, whose ends the boards up the
 sides cover. A rake never mitres with an eave, `Fascia::same` leaves the cut out, and `length` counts a rake from cut to cut
 along the slope. In the desktop a gable's edge lights up both its slopes and one click places both boards; a fascia with a rake
 has an End Cut panel on Modify | Fascias, and End Cut and End Cut Offset in its Properties.
+
+Along a gable a fascia also has level pieces (`fascia/level.rs`), runs like an eave's, so `meeting` mitres them round the
+corner with the same fascia on the eave. On a roof with a two cut the underside is level at its foot, so a rake board there
+runs level from the corner first and turns up where the slope begins (`foot`, cut with the board on the plane halfway between
+the two); at the roof's top, with a horizontal cut and where the cut is as deep as the roof there is none. `gable: return`
+(`GableRun::Return`) builds no board up the gable: the eave's fascia turns the corner at its own height and runs level to the
+wall behind (`returns`), as the cornice of a half dormer does. `wall_ahead` finds the first finished wall face the line goes in
+through, up to 600 mm past the edge, and the end is cut on its plane; `return_length` sets the length instead, and with no wall
+it ends at the edge's end. Nothing of it is stored, so it follows the wall, and a scene brought up to date makes such roofs
+again when a wall changes. A piece too short for its profile's joints is left out and counted in the `note`, never an error, so
+the order of the clicks makes no difference. An edge with no eave's corner at either end is refused. In the desktop the Options
+Bar of Roof: Fascia has Along a gable (Follows Roof, Level Return), the line lit being the one a click makes; a fascia on a
+gable has Along a Gable in Properties, and Return Length ("To wall" when blank) with a level return.
 
 At a square corner of two compound walls, one core runs through and the other stops on it (`walls/compound.rs`). It takes
 two walls and nothing else joined there, ending at the same point square to each other, straight, on their centre lines,
