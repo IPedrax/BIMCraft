@@ -22,6 +22,7 @@ use bimcraft_core::model::{
 use bimcraft_core::rooms::Rooms;
 use bimcraft_core::schedule::{self, Field, Filter, Op, Sort};
 use bimcraft_core::snap::Kind as Snap;
+use bimcraft_core::type_mark::TYPE_MARK;
 use bimcraft_core::units::{AreaUnit, Units, VolumeUnit};
 use egui::{
     Align, Align2, Button, Checkbox, ComboBox, Context, FontId, Frame, Grid, Id as UiId, Key, Layout, Margin, Popup, Rect, RichText, Role,
@@ -1799,6 +1800,15 @@ fn value_shown(kind: ParameterKind, v: &Value, f: &Format) -> String {
 /// The project's type parameters for types of `category`, with what the type `guid` holds of each.
 fn type_values(m: &Model, category: &str, guid: Option<Guid>, show_units: bool) -> Vec<TypeValue> {
     let f = Format::of(m, show_units);
+    // The type mark stands there before any type has one.
+    let mark = bimcraft_core::type_mark::unset(m, category, TYPE_MARK).then(|| TypeValue {
+        name: TYPE_MARK.into(),
+        kind: ParameterKind::Text,
+        group: "Identity Data".into(),
+        read_only: false,
+        was: String::new(),
+        typed: String::new(),
+    });
     m.parameters
         .iter()
         .filter(|(_, p)| p.scope == Scope::Type && p.categories.iter().any(|c| c == category))
@@ -1818,6 +1828,7 @@ fn type_values(m: &Model, category: &str, guid: Option<Guid>, show_units: bool) 
                 typed,
             }
         })
+        .chain(mark)
         .collect()
 }
 

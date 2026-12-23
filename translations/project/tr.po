@@ -2157,6 +2157,14 @@ msgstr "Pafta Başlığı"
 msgid "Title"
 msgstr "Başlık"
 
+#: crates/core/src/type_mark.rs:19
+msgid "A short name for the type, which tags and schedules show"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:15
+msgid "Type Mark"
+msgstr ""
+
 #: crates/core/src/title_starters.rs:76
 #~ msgid "Address"
 #~ msgstr "Adres"
