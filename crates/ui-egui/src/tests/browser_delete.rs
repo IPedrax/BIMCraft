@@ -10,6 +10,8 @@ const SHEETS: &str = "sheet {\"name\": \"Plans\"}\nsheet {\"name\": \"Sections\"
 const SPARE: &str = r#"type {"category": "wall", "name": "Spare 100", "thickness": 100}"#;
 const USED: &str = r#"type {"category": "wall", "name": "Used 100", "thickness": 100}
 wall {"points": [[0, 1000], [4000, 1000]], "type": "Used 100"}"#;
+const CHAIR: &str = r#"family {"name": "Chair", "category": "furniture", "types": {"Small": {}}, "forms": [{"plane": "xy", "profile": [[-200, -200], [200, -200], [200, 200], [-200, 200]], "to": 450}]}
+component {"family": "Chair", "type": "Small", "at": [1000, 1000]}"#;
 
 /// The first entry named `label` in the Project Browser: a button left of the views' tabs.
 fn in_browser<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<'a> {
@@ -87,6 +89,25 @@ fn del_deletes_a_spare_type_and_the_right_click_names_it_delete_type() {
     assert!(h.query_by_label("Delete Type").is_some(), "a type's menu names it Delete Type");
     press(&mut h, "Delete Type");
     assert!(!h.state().session.model.types.wall.contains_key("Spare 100"));
+}
+
+#[test]
+fn deleting_a_used_family_in_the_browser_shows_which_element_uses_it() {
+    let mut h = app(CHAIR);
+    let id = find(&h, |e| matches!(e, Element::Component(_)));
+    press(&mut h, "List Families");
+    type_into(&mut h, FIND, "Chair");
+    in_browser(&h, "Chair").scroll_to_me();
+    h.run();
+    in_browser(&h, "Chair").click_secondary();
+    h.run();
+    press(&mut h, "Delete Family");
+    let status = &h.state().status;
+    assert!(status.error, "{}", status.text);
+    assert!(status.text.contains("family `Chair` is used 1 time"), "{}", status.text);
+    assert!(status.text.contains(&format!("component {id}")), "{}", status.text);
+    assert!(status.text.contains("Chair: Small"), "{}", status.text);
+    assert!(h.state().session.model.families.contains_key("Chair"), "the family stayed");
 }
 
 #[test]

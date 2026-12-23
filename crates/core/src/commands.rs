@@ -4822,7 +4822,9 @@ pub static ALL: &[Command] = &[
         &[],
         "{category?: wall|floor|door|window|column|roof|ceiling|railing|…|grid, family?, type?} deletes a type of a category \
          (`category` and `type`), a family (`family`) or one of a family's types (`family` and `type`), as Revit's Delete on one \
-         in the Project Browser does; refused while an element uses it (it says how many), and for the last type of a \
+         in the Project Browser does; refused while something uses it (it says how many, and names who: an element's \
+         category and id with its family, type, level and position, or the type heading, standard, type or group that holds \
+         it, up to 5 and then `and N more`; find an element by its id in Manage > Select by ID), and for the last type of a \
          category or of a family",
         delete_type,
     ),
@@ -35901,10 +35903,13 @@ fn delete_type(s: &mut Session, p: &Value) -> R {
     let label = kind.label();
     let used = m.library_uses().get(&(kind.clone(), name.clone())).copied().unwrap_or(0);
     if used > 0 {
-        return Err(bad(
-            c,
-            format!("{label} `{name}` is used {used} time{}: change or delete what uses it first", if used == 1 { "" } else { "s" }),
-        ));
+        let mut msg =
+            format!("{label} `{name}` is used {used} time{}: change or delete what uses it first", if used == 1 { "" } else { "s" });
+        if let Some(list) = crate::used_by::refusal(m, &kind, &name) {
+            msg.push_str(": ");
+            msg.push_str(&list);
+        }
+        return Err(bad(c, msg));
     }
     match &kind {
         // A project needs no framing type: `frame` makes one again.
