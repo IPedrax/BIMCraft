@@ -98,21 +98,81 @@ fn a_revision_is_put_on_a_sheet_and_taken_off_it() {
 }
 
 #[test]
-fn a_numbering_of_ones_own_is_made_and_picked_and_the_arcs_are_typed_in_the_projects_units() {
-    let mut h = opened(&format!("units {{\"length\": \"ft-in\"}}\n{BOX}\n{TWO}"));
-    press(&mut h, "Numbering Styles\u{2026}");
-    press(&mut h, "New Numbering\u{2026}");
+fn numbering_sequences_are_made_edited_duplicated_and_given_to_a_row() {
+    let mut h = opened(&format!("{BOX}\n{TWO}"));
+    press(&mut h, "Numbering\u{2026}");
+    press(&mut h, "New\u{2026}");
     type_into(&mut h, "Numbering Name", "Bulletins");
-    type_into(&mut h, "Before It", "B-");
+    type_into(&mut h, "Prefix", "B-");
     press(&mut h, "Save Numbering");
-    press(&mut h, "Revision 2");
-    choose(&mut h, "This revision's numbers", "Bulletins (B-1, B-2, B-3)");
-    assert_eq!(rows(&h), [row("1", "Permit set"), row("B-1", "Porch")]);
+    assert!(h.query_by_label("B-1, B-2, B-3").is_some(), "listed with a sample");
+    // The one just made is picked; a copy starts as it is, and its type stays.
+    press(&mut h, "Duplicate\u{2026}");
+    assert_eq!(field_text(&h, "Numbering Name"), "Bulletins 2");
+    assert!(h.get_by_role_and_label(Role::ComboBox, "Type").accesskit_node().is_disabled());
+    type_into(&mut h, "Prefix", "C-");
+    press(&mut h, "Save Numbering");
+    press(&mut h, "Edit\u{2026}");
+    type_into(&mut h, "Numbering Name", "Changes");
+    press(&mut h, "Save Numbering");
+    press(&mut h, "New\u{2026}");
+    type_into(&mut h, "Numbering Name", "Changes");
+    press(&mut h, "Save Numbering");
+    assert!(h.query_by_label("There's a numbering `Changes` already").is_some(), "a new one never writes over another");
+    press(&mut h, "Cancel");
+    press(&mut h, "New\u{2026}");
+    type_into(&mut h, "Numbering Name", "Sets");
+    choose(&mut h, "Type", "Alphanumeric");
+    type_into(&mut h, "Values, by commas", "Bid, Permit");
+    press(&mut h, "Save Numbering");
+    press(&mut h, "Done");
+    let names: Vec<String> = h.state().session.model.revision_numberings.keys().cloned().collect();
+    assert_eq!(names, ["Bulletins", "Changes", "Letters", "Numbers", "Sets"]);
+    choose(&mut h, "Numbering 1", "Sets (Bid, Permit)");
+    choose(&mut h, "Numbering 2", "Changes (C-1, C-2, C-3)");
+    assert_eq!(rows(&h), [row("Bid", "Permit set"), row("C-1", "Porch")]);
+    choose(&mut h, "Numbering 2", "None");
+    assert_eq!(rows(&h)[1].0, "");
+    press(&mut h, "Issued 1");
+    assert!(h.get_by_role_and_label(Role::ComboBox, "Numbering 1").accesskit_node().is_disabled());
+}
+
+#[test]
+fn the_arcs_are_typed_in_the_projects_units() {
+    let mut h = opened(&format!("units {{\"length\": \"ft-in\"}}\n{BOX}\n{TWO}"));
     cell(&mut h, "Cloud arcs on paper", "1/2\"");
     assert_eq!(h.state().session.model.cloud_arc, 12.7);
     cell(&mut h, "Cloud arcs on paper", "wide");
     assert_eq!(h.state().session.model.cloud_arc, 12.7);
     assert!(h.query_by_label("`wide` is not a length").is_some());
+}
+
+/// Row `label` clicked with `keys` held.
+fn click_with(h: &mut Harness<BimApp>, label: &str, keys: egui::Modifiers) {
+    h.get_by_label(label).click_modifiers(keys);
+    h.run();
+}
+
+#[test]
+fn several_rows_are_picked_and_deleted_with_their_clouds_once_asked() {
+    use egui::Modifiers;
+    let cloud = "detail_line {\"centre\": [3000, 3000], \"radius\": 1000, \"cloud\": \"paper\", \"revision\": \"2\"}";
+    let mut h = opened(&format!("{BOX}\n{TWO}\nrevision {{\"description\": \"Stair\"}}\nrevision {{\"description\": \"Roof\"}}\n{cloud}"));
+    let steps = h.state().session.history().len();
+    press(&mut h, "Revision 1");
+    click_with(&mut h, "Revision 3", Modifiers::SHIFT);
+    assert!(h.query_by_label("3 revisions picked").is_some());
+    click_with(&mut h, "Revision 1", Modifiers::COMMAND);
+    assert!(h.query_by_label("2 revisions picked").is_some());
+    press(&mut h, "Delete");
+    assert!(h.query_by_label("Revision clouds deleted with them: 1, and their tags.").is_some());
+    press(&mut h, "Cancel");
+    assert_eq!((rows(&h).len(), ids(&h, "revisioncloud").len()), (4, 1), "nothing went");
+    press(&mut h, "Delete");
+    press(&mut h, "Delete Revisions and Clouds");
+    assert_eq!(rows(&h), [row("1", "Permit set"), row("2", "Roof")]);
+    assert!(ids(&h, "revisioncloud").is_empty() && ids(&h, "tag").is_empty());
+    assert_eq!(h.state().session.history().len(), steps + 1, "one step of Undo");
 }
 
 #[test]
@@ -246,7 +306,7 @@ fn revision_screenshots() {
         press(&mut h, "Close");
         h.state_mut().edit_family("Office");
         h.run();
-        press(&mut h, "Annotate");
+        press(&mut h, "Create");
         press(&mut h, "Revision Table");
         super::family_views::click_family(&mut h, [100.0, 60.0, 0.0]);
         save(&mut h, "table-family");

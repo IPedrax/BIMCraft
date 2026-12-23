@@ -227,25 +227,57 @@ pub(super) fn revision_merge(s: &mut Session, p: &Value) -> R {
 
 pub(super) fn revision_delete(s: &mut Session, p: &Value) -> R {
     let c = "revision_delete";
-    only(c, p, &["id"])?;
-    let g = listed(c, &s.model, p, "id")?;
-    let Some((_, r)) = s.model.revision(g) else { return Err(bad(c, "there's no such revision")) };
-    let id = r.id;
-    if r.issued {
-        return Err(bad(c, format!("revision {id} is issued: clear its `issued` first")));
+    only(c, p, &["id", "ids", "clouds"])?;
+    let m = &s.model;
+    let named: Vec<Value> = match (p.get("id"), p.get("ids")) {
+        (Some(v), ids) if !v.is_null() && absent(ids) => vec![v.clone()],
+        (id, Some(Value::Array(a))) if absent(id) && !a.is_empty() && a.len() <= crate::revisions::MAX_REVISIONS => a.clone(),
+        _ => return Err(bad(c, "give `id`, a revision, or `ids`, a list of them")),
+    };
+    let mut gone: Vec<Guid> = Vec::new();
+    for v in named {
+        let g = listed(c, m, &json!({"id": v}), "id")?;
+        if !gone.contains(&g) {
+            gone.push(g);
+        }
     }
-    if s.model.revision_clouded(g) {
-        return Err(bad(c, format!("revision {id} has clouds: delete them, or merge it into another (`revision_merge`)")));
+    let with = flag(c, p, "clouds")?;
+    let mut ids = Vec::new();
+    let mut clouds: Vec<Id> = Vec::new();
+    for g in &gone {
+        let Some((_, r)) = m.revision(*g) else { return Err(bad(c, "there's no such revision")) };
+        let id = r.id;
+        if r.issued {
+            return Err(bad(c, format!("revision {id} is issued: clear its `issued` first")));
+        }
+        if !with && m.revision_clouded(*g) {
+            return Err(bad(
+                c,
+                format!("revision {id} has clouds: `clouds: true` deletes them too, and `revision_merge` moves them to another"),
+            ));
+        }
+        if let Some(name) = m.group_with_cloud_of(*g) {
+            return Err(bad(
+                c,
+                format!("group type `{name}` has a cloud of revision {id}: take it out of the group, or merge the revision"),
+            ));
+        }
+        clouds.extend(m.clouds_of(*g, None));
+        ids.push(id);
+    }
+    // A cloud's tags go with it.
+    if !clouds.is_empty() {
+        delete_ids(s, &clouds)?;
     }
     let m = s.model_mut();
-    m.untick_revision(g);
-    m.revisions.retain(|r| r.guid != g);
-    Ok(json!({"deleted": id}))
+    gone.iter().for_each(|g| m.untick_revision(*g));
+    m.revisions.retain(|r| !gone.contains(&r.guid));
+    Ok(json!({"deleted": ids, "clouds": clouds.len()}))
 }
 
 pub(super) fn revision_numbering(s: &mut Session, p: &Value) -> R {
     let c = "revision_numbering";
-    only(c, p, &["name", "count", "start", "digits", "prefix", "suffix", "skip", "values", "rename", "delete"])?;
+    only(c, p, &["name", "count", "start", "digits", "prefix", "suffix", "skip", "values", "rename", "duplicate", "delete"])?;
     let Some(name) = name_param(c, p, "name")? else {
         return Ok(json!({"numberings": s.model.revision_numberings}));
     };
@@ -258,8 +290,23 @@ pub(super) fn revision_numbering(s: &mut Session, p: &Value) -> R {
             None => Err(bad(c, format!("there's no revision numbering `{name}`"))),
         };
     }
-    let mut n: Numbering = s.model.revision_numberings.get(&name).cloned().unwrap_or_default();
+    let was = s.model.revision_numberings.get(&name).cloned();
+    let copy = name_param(c, p, "duplicate")?;
+    if copy.is_some() && was.is_none() {
+        return Err(bad(c, format!("there's no revision numbering `{name}` to duplicate")));
+    }
+    if copy.is_some() && !absent(p.get("rename")) {
+        return Err(bad(c, "`duplicate` names the copy, and `rename` the one there is: give one of them"));
+    }
+    let mut n: Numbering = was.clone().unwrap_or_default();
     if let Some(count) = one_of(c, p, "count", &Count::ALL)? {
+        // Revisions issued by it keep the kind of number they went out with.
+        if let Some(was) = &was
+            && was.count != count
+        {
+            let now = Count::ALL.iter().find(|(_, x)| *x == was.count).map_or("", |(k, _)| k);
+            return Err(bad(c, format!("`{name}` counts by {now}, which stays as it was made: make a new one to count another way")));
+        }
         n.count = count;
     }
     let small = |key: &str, most: u64| -> Result<Option<u64>, String> {
@@ -294,7 +341,7 @@ pub(super) fn revision_numbering(s: &mut Session, p: &Value) -> R {
         _ => return Err(bad(c, format!("`values` is a list of up to {} texts", crate::revisions::MAX_VALUES))),
     }
     let rename = name_param(c, p, "rename")?.filter(|to| *to != name);
-    if let Some(to) = &rename
+    if let Some(to) = rename.as_ref().or(copy.as_ref())
         && s.model.revision_numberings.contains_key(to)
     {
         return Err(bad(c, format!("there's a revision numbering `{to}` already")));
@@ -307,7 +354,7 @@ pub(super) fn revision_numbering(s: &mut Session, p: &Value) -> R {
             }
             to
         }
-        None => name,
+        None => copy.unwrap_or(name),
     };
     m.revision_numberings.insert(kept.clone(), n);
     Ok(json!({"name": kept, "first": m.revision_numberings.get(&kept).and_then(|n| n.text(0))}))

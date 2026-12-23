@@ -4312,17 +4312,20 @@ pub static ALL: &[Command] = &[
         "revision_delete",
         ui_msg!("Delete Revision"),
         &[],
-        "{id} a revision taken off the list. One issued, or with clouds, is refused: merge it into another (`revision_merge`)",
+        "{id | ids: [revision, …], clouds?: true} revisions taken off the list (by id, GUID or number), all or none. One issued is \
+         refused, and one with clouds unless `clouds` is true, which deletes its clouds and their tags too (`revision_merge` moves \
+         them to another revision). One with a cloud in a group type is refused. Returns {deleted, clouds}, `clouds` how many went",
         revisions::revision_delete,
     ),
     edit(
         "revision_numbering",
         ui_msg!("Revision Numbering"),
         &[],
-        "{name?, count?: numbers|letters|list, start?, digits?, prefix?, suffix?, skip?, values?, rename?, delete?: true} how \
+        "{name?, count?: numbers|letters|list, start?, digits?, prefix?, suffix?, skip?, values?, rename?, duplicate?, delete?: true} how \
          revisions are numbered: `numbers` from `start` with at least `digits` digits, `letters` from the `start`th (A, B … Z, AA) \
          leaving out those in `skip` (`IO`), or the `values` listed, in order; each between `prefix` and `suffix`. One changed \
-         keeps what isn't given. Without `name`, lists them. One in use isn't deleted",
+         keeps what isn't given, and its `count`, which can't change once it is made; `duplicate` makes a copy of that name, with \
+         what else is given changed. Without `name`, lists them. One in use isn't deleted",
         revisions::revision_numbering,
     ),
     edit(
