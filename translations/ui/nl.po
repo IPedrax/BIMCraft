@@ -20971,7 +20971,7 @@ msgstr "Profiel 2"
 msgid "Profile 2: sketch the profile at the path's end, square to it"
 msgstr "Profiel 2: schets het profiel aan het einde van het pad, haaks erop"
 
-#: crates/ui-egui/src/profile_pick.rs:48
+#: crates/ui-egui/src/profile_pick.rs:47
 msgid "Profile:"
 msgstr ""
 
@@ -32705,7 +32705,7 @@ msgstr "geen"
 msgid "none for this code"
 msgstr "geen voor dit bouwvoorschrift"
 
-#: crates/ui-egui/src/profile_pick.rs:49
+#: crates/ui-egui/src/profile_pick.rs:48
 msgid "none in the project"
 msgstr ""
 
