@@ -5,7 +5,7 @@
 //! without a word here.
 
 use crate::geom::P2;
-use crate::ids::Id;
+use crate::ids::{Guid, Id};
 use crate::model::{Element, Model, Tag};
 use crate::render::{self, Drawing, Part, Prim, View};
 use crate::rooms::Rooms;
@@ -15,9 +15,16 @@ use std::collections::{BTreeMap, BTreeSet};
 /// How far boxes may lie over each other and still read, pixels of a sheet's drawing.
 const LAP: f32 = 0.5;
 
+/// How far from a point an element drawn at it may reach, mm; and how far the words of a tag or a room from where they stand, pixels.
+const REACH: f64 = 4000.0;
+const WORDS: f64 = 400.0;
+
 /// The side of a cell of [`Taken`], the same pixels, and the most cells a side of a box may take before it is looked at for every tag.
 const CELL: f32 = 60.0;
 const MAX_CELLS: i32 = 40;
+
+/// The most tags placed at once for which only what is by each is drawn: past that, all that is about them is.
+const FEW: usize = 40;
 
 /// Left, top, right, bottom.
 type Rect = [f32; 4];
@@ -122,7 +129,55 @@ fn reads_over(m: &Model, owner: Option<Id>, part: Part) -> bool {
     part != Part::Text && owner.is_some_and(|id| matches!(m.elements.get(id), Some(Element::Component(_))))
 }
 
+/// The elements of plan `plan` that may draw something in one of `boxes` of `view`: the openings, columns and components near them, and
+/// the annotation and marks the plan draws. Found without looking at the rest of the storey.
+fn by(m: &Model, plan: Guid, view: &View, boxes: &[Rect]) -> BTreeSet<Id> {
+    let lookup = m.lookup();
+    let level = m.plan_level(plan).map_or(plan, |l| m.guid(l));
+    // In the model: each box's own, and a door's swing or a component's size about it.
+    let near: Vec<(P2, f64)> = (boxes.iter())
+        .map(|b| {
+            (view.mm(((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0)), f64::from((b[2] - b[0]).hypot(b[3] - b[1])) / 2.0 / view.scale + REACH)
+        })
+        .filter(|(at, r)| at.0.is_finite() && at.1.is_finite() && r.is_finite())
+        .collect();
+    let close = |p: P2, more: f64| near.iter().any(|(at, r)| at.dist(p) <= r + more);
+    let squares: Vec<[f64; 4]> = near.iter().map(|(at, r)| [at.0 - r, at.1 - r, at.0 + r, at.1 + r]).collect();
+    let thickest = m.types.wall.values().map(|t| t.thickness.abs()).filter(|t| t.is_finite()).fold(0.0, f64::max);
+    let mut out: BTreeSet<Id> = BTreeSet::new();
+    for wall in lookup.walls_near_any(&squares, thickest + 1.0) {
+        out.extend(lookup.referrers(&m.guid(wall)).filter(|id| matches!(m.elements.get(*id), Some(Element::Door(_) | Element::Window(_)))));
+    }
+    for on in lookup.levels() {
+        for (at, r) in &near {
+            out.extend(lookup.components_near(m.guid(on), *at, *r));
+        }
+    }
+    out.extend(
+        lookup.columns_between(f64::NEG_INFINITY, f64::INFINITY).into_iter().filter(|id| m.anchor(*id).is_none_or(|p| close(p, 0.0))),
+    );
+    // The plan's own annotation, and its level's or its parent's.
+    let parent = match m.elements.get(plan) {
+        Some(Element::PlanView(v)) => v.parent,
+        _ => None,
+    };
+    out.extend([plan, level].into_iter().chain(parent).flat_map(|v| lookup.referrers(&v).collect::<Vec<_>>()).filter(|id| {
+        m.elements
+            .get(*id)
+            .is_some_and(|e| matches!(e, Element::Room(r) if close(r.point, WORDS / view.scale)) || m.annotation_plan(e).is_some())
+    }));
+    out.extend(crate::render::tags_of_level(m, &lookup, level));
+    out.retain(|id| match m.elements.get(*id) {
+        Some(Element::Tag(t)) => m.tag_head(t).is_some_and(|(_, head)| close(head, WORDS / view.scale)),
+        _ => true,
+    });
+    out.extend(["section", "elevation", "detail"].into_iter().flat_map(|c| lookup.rare(c)));
+    out.extend(lookup.grids());
+    out
+}
+
 /// Where a tag stands: `offset`, or where its type puts it; and whether nothing is in its way there.
+#[derive(Debug, PartialEq)]
 pub(crate) struct Found {
     pub offset: Option<P2>,
     pub clear: bool,
@@ -145,7 +200,30 @@ pub(crate) fn clear(m: &Model, tags: &[&Tag], moving: &BTreeSet<Id>) -> Vec<Opti
         }
     }
     let Some(view) = paper(m, plan, around) else { return none() };
-    let d = render::draw_just(m, plan, view, first.ceiling);
+    let whole = || among(m, tags, &spots, moving, &render::draw_just(m, plan, view, first.ceiling));
+    if tags.len() > FEW {
+        return whole();
+    }
+    let rooms = Rooms::new(m);
+    let blank = render::draw_only(m, plan, view, first.ceiling, &BTreeSet::new());
+    let boxes: Vec<Rect> = (tags.iter().zip(&spots))
+        .filter_map(|(t, spots)| {
+            let anchor = m.anchor(t.host)?;
+            let each = spots.iter().map(|s| placed(&blank, m, t, &rooms, anchor, *s));
+            each.reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])])
+        })
+        .collect();
+    let found = among(m, tags, &spots, moving, &render::draw_only(m, plan, view, first.ceiling, &by(m, plan, &view, &boxes)));
+    // Its twin, which tests hold it to: the same spots, looked for in all the plan draws there.
+    #[cfg(test)]
+    assert_eq!(found, whole(), "clear spots among what is by the tags aren't those of the whole plan");
+    found
+}
+
+/// [`clear`] in drawing `d` of their plan, which draws what may be in their way: `spots` are those each may take, in order.
+fn among(m: &Model, tags: &[&Tag], spots: &[Vec<P2>], moving: &BTreeSet<Id>, d: &Drawing) -> Vec<Option<Found>> {
+    let Some(first) = tags.first() else { return Vec::new() };
+    let Some(plan) = first.view.or_else(|| m.elements.get(first.host).and_then(|e| m.level_of(e))) else { return Vec::new() };
     let rooms = Rooms::new(m);
     // A room tagged says no more itself.
     let tagged: BTreeSet<Id> = tags.iter().filter_map(|t| m.elements.id(t.host)).collect();
@@ -159,13 +237,13 @@ pub(crate) fn clear(m: &Model, tags: &[&Tag], moving: &BTreeSet<Id>) -> Vec<Opti
             taken.take(b, *owner, reads_over(m, *owner, *part));
         }
     }
-    let edge = page(m, plan, &view);
+    let edge = page(m, plan, &d.view);
     (tags.iter().zip(spots))
         .map(|(t, spots)| {
             let anchor = m.anchor(t.host)?;
             let id = m.elements.id(t.host)?;
-            let at = view.px(anchor);
-            let boxed = |s: P2| placed(&d, m, t, &rooms, anchor, s);
+            let at = d.view.px(anchor);
+            let boxed = |s: P2| placed(d, m, t, &rooms, anchor, s);
             // Within the crop, when what it names is.
             let edge = edge.filter(|e| (e[0]..=e[2]).contains(&at.0) && (e[1]..=e[3]).contains(&at.1));
             let on = |b: Rect| edge.is_none_or(|e| b[0] >= e[0] && b[1] >= e[1] && b[2] <= e[2] && b[3] <= e[3]);

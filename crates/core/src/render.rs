@@ -1468,6 +1468,21 @@ fn plan_filter<'a>(
         .collect()
 }
 
+/// Those of elements `ids` that floor plan `key` shows: by its view range, its graphics and its crop, without drawing it. What a tag may
+/// name there.
+pub(crate) fn shown_in_plan(m: &Model, key: impl Key, ids: impl IntoIterator<Item = Id>) -> std::collections::BTreeSet<Id> {
+    let key = m.guid(key);
+    let level = m.plan_level(key).map_or(key, |l| m.guid(l));
+    let view = View { scale: 1.0, cx: 0.0, cy: 0.0, width: 1, height: 1, angle: 0.0 };
+    let mut components = crate::component_geometry::Components::for_view(m, &view);
+    let look = Look::of(m, key);
+    let crop = Crop::of(m, key);
+    let inside = |id: Id| crop.is_none_or(|c| m.anchor(id).is_none_or(|p| c.inside(p)));
+    let range = plan_range_of(m, key, level, false);
+    let asked = ids.into_iter().filter(|id| look.shows(*id) && inside(*id)).filter_map(|id| Some((id, m.elements.get(id)?)));
+    plan_filter(m, key, level, &range, &mut components, asked).into_iter().map(|(id, _)| id).collect()
+}
+
 /// The cut outlines `look` fills in the same colour, together, so no seam shows where two fills
 /// meet: each colour, and the outlines it fills.
 fn cut_unions(look: &Look, outlines: impl Iterator<Item = (Id, Vec<P2>)>) -> Vec<(Rgb, Vec<Vec<P2>>)> {
@@ -4829,6 +4844,22 @@ pub fn draw_ceiling_near(m: &Model, level: impl Key, view: View) -> Drawing {
 /// [`draw_near`], or [`draw_ceiling_near`] where `ceiling`, of what may show in `view` alone, for a view nothing pans.
 pub(crate) fn draw_just(m: &Model, level: impl Key, view: View, ceiling: bool) -> Drawing {
     draw_plan_near(m, level, view, ceiling, annotation(m, level, view), scale_of(m, level), false, grown_box(&view, 0.0))
+}
+
+/// [`draw_just`] of elements `ids` alone, those of them the plan shows by their heights: what the whole plan draws of them, but for the
+/// joins of walls left out.
+pub(crate) fn draw_only(m: &Model, level: impl Key, view: View, ceiling: bool, ids: &std::collections::BTreeSet<Id>) -> Drawing {
+    let key = m.guid(level);
+    let of = m.plan_level(key).map_or(key, |l| m.guid(l));
+    m.lookup();
+    let mut components = crate::component_geometry::Components::for_view(m, &view);
+    let asked = ids.iter().filter_map(|id| Some((*id, m.elements.get(*id)?)));
+    let elements: Vec<(Id, &Element)> =
+        if ceiling { asked.collect() } else { plan_filter(m, key, of, &plan_range_of(m, key, of, false), &mut components, asked) };
+    let only = elements.iter().map(|(id, _)| *id).collect();
+    let redraw = Redraw { elements, only, outlines: Vec::new(), coloured: false, under: false, base: None };
+    let raw = plan_raw(m, key, view, ceiling, annotation(m, key, view), scale_of(m, key), true, None, Some(redraw));
+    plan_finish(m, key, ceiling, false, raw.d, &raw.underlay)
 }
 
 /// How far past its box an element may draw in a plan, mm: a door's swing, a mitre, a symbol past its form.

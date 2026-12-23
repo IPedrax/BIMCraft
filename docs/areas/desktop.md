@@ -616,12 +616,23 @@ stands (`tag_hosts::turn`).
 
 A new tag of a type whose place is taken goes to the first clear spot (`tag_spots.rs`): the other sides of what it names, its middle, then
 the sides again with room for one more tag between, and for two. What is in the way is read from the plan itself, drawn as it prints and only near
-the tags (`render::draw_near`): all lettering, other tags' boxes, doors, windows, columns and components, the heads of marks, and the crop's edge; walls' lines
+the tags (`render::draw_just`): all lettering, other tags' boxes, doors, windows, columns and components, the heads of marks, and the crop's edge; walls' lines
 and hatching read under a tag. A spot found is an `offset` with `found: true`, which `tag_arrange` (Arrange Tags) may change again and a drag
 clears; an `offset` someone gave stays, unless the tag is among those selected (`moved: true`). It is worked out when a tag is placed or arranged, never while
 drawing; the Tag tool's preview keeps the spot it found until the tag or the model changes (`BimApp::tag_placed`). `tag_check` (Check Tags,
 `tagcheck.rs`) lists a plan's tags that lie over lettering, say nothing, are cut by the crop or whose leader ends off what they name, and, apart from the
 count, what has no tag among the kinds the plan tags.
+
+Tag as You Draw (`tag_drawn.rs`, `tagdrawn.rs`): a plan names kinds (`Graphics.tag_new`, `graphics {tag_new}`), or its view template does
+(`controls: tags`), and what a command makes of them on its level, drawn in whichever view, has a tag in that plan in the same step: the kind's
+default type (or the one named beside the kind) at the first clear spot. It answers changes and keeps no state true: an element made, a kind
+ticked (which tags what is there), a view made. So a tag deleted stays deleted, and what comes into sight otherwise is for Tag All. What the plan
+shows is asked of its range, graphics and crop (`render::shown_in_plan`), as Tag All asks, without drawing it. A tag so placed is `by_view`
+until someone moves or changes it (`tag_drawn::touched`; arranging doesn't count, and a copy is the copier's); unticking its kind, or a
+template that doesn't tick it, takes those away and no others. It runs after the groups' and the tags' own `keep`, so an instance's door
+placed again and a window put where another was have one tag. Opening and inserting files tag nothing. For a few tags the spots are looked for in what
+stands by them alone (`tag_spots::by`, `render::draw_only`), found through the lookup, so a door costs the same on a large storey; tests hold it to
+the whole plan's.
 
 A tag's `orientation` is Revit's (issue 873): `horizontal`, the default and what a file without one holds; `vertical`, a quarter turn
 counter-clockwise; or `model`, along what it names (`Model::tag_direction`: a door's or window's wall at the opening, a curved one's tangent, a

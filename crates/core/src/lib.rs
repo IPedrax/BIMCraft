@@ -522,6 +522,9 @@ mod structure_tests;
 pub mod survey;
 #[cfg(test)]
 mod survey_tests;
+pub mod tag_drawn;
+#[cfg(test)]
+mod tag_drawn_tests;
 pub(crate) mod tag_hosts;
 #[cfg(test)]
 mod tag_hosts_tests;

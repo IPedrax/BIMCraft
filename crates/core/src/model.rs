@@ -355,6 +355,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// of a file, lists it and letters the line in the tag type's own; a file without it needs no step.
 /// 22 also: a tag may stand at a clear spot found for it (`Tag.found`). An earlier build of 22 leaves it out of a file, lists it and
 /// keeps the tag there as if put by hand; a file without it needs no step.
+/// 22 also: a plan or a view template may name kinds it tags as they are drawn (`Graphics.tag_new`, `controls: "tags"`), and a tag be one
+/// its view placed (`Tag.by_view`). An earlier build of 22 leaves these out of a file and lists them: its views tag nothing by themselves,
+/// and every tag is the user's. A file without them needs no step.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -2730,6 +2733,10 @@ pub struct Tag {
     /// Whether `offset` is a clear spot found for it (`tag_spots.rs`), which arranging tags may change again, not where someone put it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub found: bool,
+    /// Whether the view it is in placed it ([`crate::tag_drawn`]) and nobody has changed it since: such a one goes when the view no longer
+    /// tags its kind.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_view: bool,
     /// Its type (`Model::tag_types`): what it says and how it is drawn. None, one field, as `label` says.
     #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
     pub type_name: Option<String>,
