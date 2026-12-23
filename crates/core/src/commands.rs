@@ -3688,13 +3688,19 @@ pub static ALL: &[Command] = &[
         "fascia",
         msg!("Roof: Fascia"),
         &[],
-        "{roof: id, type?, edges?: [edge, …], horizontal?, vertical?, at?: bottom|top, flip?, upside_down?, angle?, mark?} \
-         runs a fascia along a roof's level eaves, as Revit's Roof: Fascia. `type` is a fascia type (`type {category: fascia, \
+        "{roof: id, type?, edges?: [edge, …], horizontal?, vertical?, at?: bottom|top, flip?, upside_down?, angle?, mark?, \
+         rake_cut?: vertical|horizontal|perpendicular, rake_cut_offset?} \
+         runs a fascia along a roof's level eaves and up its gables, as Revit's Roof: Fascia. `type` is a fascia type (`type {category: fascia, \
          name, profile, profile_type, material?}`: a profile family's type, `family {category: profile}`, and the fascias' \
          material, else the roof's look), as Revit's type holds the profile and material; left out, the project's first (a new \
          project's 1x6; `fascia_starters` where it has none). `edges` are numbered as `gables` \
-         numbers them (edge i from point i to the next, the courtyards' after the boundary's), every level eave when left out; \
-         a gable's upright edge is a rake, refused; an eave takes the same fascia once. The numbers follow the footprint when \
+         numbers them (edge i from point i to the next, the courtyards' after the boundary's), every level eave when left out, \
+         \"rakes\" for every gable's sloping edge, \"all\" for both; an edge takes the same fascia once. \
+         Up a gable the profile is held square to the slope (`vertical` is measured square to it too), the two boards meet at \
+         the peak on the line that halves their angle, and `rake_cut` cuts their lower ends: vertical (the default) and \
+         perpendicular (square to the slope) run on past the roof's corner to the face of the eave's fascia there and cover its \
+         end; horizontal stops level with the roof's corner, `rake_cut_offset` mm over it (within 3000), so that the board \
+         lands on another roof's level cornice. A rake never mitres with an eave. The numbers follow the footprint when \
          a command changes it. Its origin sits on the roof's outer edge at the underside of its build-up (`at: top`, at its \
          top: Revit's two edges of an eave), moved `horizontal` mm out from the edge and `vertical` mm up (each within 3000); \
          the profile's +x points out from the roof and +y up, so a cornice drawn under its origin hangs under the deck. \
@@ -3719,9 +3725,10 @@ pub static ALL: &[Command] = &[
         "fascia_modify",
         msg!("Modify Fascia"),
         &[],
-        "{roof: id, fascia, edges?, type?, horizontal?, vertical?, at?, flip?, upside_down?, angle?, mark?} changes a roof's \
+        "{roof: id, fascia, edges?, type?, horizontal?, vertical?, at?, flip?, upside_down?, angle?, mark?, rake_cut?, \
+         rake_cut_offset?} changes a roof's \
          fascia `fascia` (its index in the roof's `fascias`, 0 first, or its own id or GUID): a key left out is kept; `edges` \
-         sets the eaves it runs along again (Revit's Add/Remove Segments); `type` another fascia type. \
+         sets the edges it runs along again (Revit's Add/Remove Segments); `type` another fascia type. \
          Returns {roof, fascia, edges, length}",
         fascia_modify,
     ),
@@ -30284,7 +30291,8 @@ fn wall_sweep_remove(s: &mut Session, p: &Value) -> R {
     Ok(json!({"wall": id, "removed": n}))
 }
 
-/// The edges a fascia names in `v`: each a level eave of roof `id`, none twice; every level eave when left out.
+/// The edges a fascia names in `v`: each of roof `id`'s that can carry one, none twice; every level eave when left out, every
+/// rake for "rakes", every edge for "all".
 fn fascia_edges(c: &str, m: &Model, id: Id, r: &crate::model::Roof, v: Option<&Value>) -> Result<Vec<usize>, String> {
     let list = match v {
         None | Some(Value::Null) => {
@@ -30296,7 +30304,21 @@ fn fascia_edges(c: &str, m: &Model, id: Id, r: &crate::model::Roof, v: Option<&V
             return Ok(all);
         }
         Some(Value::Array(list)) => list,
-        Some(other) => return Err(bad(c, format!("`edges` is a list of the roof's edge numbers, not {other}"))),
+        Some(Value::String(which)) => {
+            use crate::fascia::{Kind, rake::edges};
+            let found = match which.as_str() {
+                "rakes" => edges(m, r, &|k| k == Kind::Rake),
+                "all" => edges(m, r, &|_| true),
+                _ => return Err(bad(c, format!("`edges` is a list of the roof's edge numbers, \"rakes\" or \"all\", not {which:?}"))),
+            };
+            if found.is_empty() {
+                return Err(bad(c, format!("roof {id} has no edge for a fascia there; `edges: \"rakes\"` are its gables' sloping edges")));
+            }
+            return Ok(found);
+        }
+        Some(other) => {
+            return Err(bad(c, format!("`edges` is a list of the roof's edge numbers, \"rakes\" or \"all\", not {other}")));
+        }
     };
     if list.is_empty() || list.len() > crate::model::MAX_ROOF_POINTS {
         return Err(bad(c, format!("`edges` names 1 to {} of the roof's edges", crate::model::MAX_ROOF_POINTS)));
@@ -30307,7 +30329,7 @@ fn fascia_edges(c: &str, m: &Model, id: Id, r: &crate::model::Roof, v: Option<&V
         if out.contains(&k) {
             return Err(bad(c, format!("edge {k} is named twice")));
         }
-        if let Some(why) = crate::fascia::not_an_eave(m, r, k) {
+        if let Err(why) = crate::fascia::edge_kind(m, r, k) {
             return Err(bad(c, format!("roof {id}: {why}")));
         }
         out.push(k);
@@ -30324,6 +30346,26 @@ fn fascia_at(c: &str, p: &Value, was: crate::fascia::FasciaAt) -> Result<crate::
         Some("top") => Ok(FasciaAt::Top),
         Some(other) => Err(bad(c, format!("`at` is \"bottom\" (the underside of the roof's edge) or \"top\", not {other:?}"))),
     }
+}
+
+/// A fascia's `rake_cut`: how its boards up a gable are cut at the lower end.
+fn fascia_rake_cut(c: &str, p: &Value, was: crate::fascia::RakeCut) -> Result<crate::fascia::RakeCut, String> {
+    use crate::fascia::RakeCut;
+    let Some(name) = string(c, p, "rake_cut")? else { return Ok(was) };
+    let found = RakeCut::ALL.iter().find(|(_, n)| *n == name).map(|(cut, _)| *cut);
+    found.ok_or_else(|| bad(c, format!("`rake_cut` is \"vertical\", \"horizontal\" or \"perpendicular\" (to the slope), not {name:?}")))
+}
+
+/// What a fascia's command answers: its edges and length, and a note where its horizontal cut can't be made.
+fn fascia_reply(m: &Model, id: Id, n: usize, edges: &[usize]) -> Value {
+    let mut out = json!({"roof": id, "fascia": n, "edges": edges, "length": crate::fascia::length(m, id, n)});
+    if crate::fascia::rake::too_flat(m, id, n) {
+        out["note"] = json!(format!(
+            "a gable under {}° is too flat for a horizontal cut: its boards end in a vertical one",
+            crate::fascia::rake::MIN_LEVEL_CUT
+        ));
+    }
+    out
 }
 
 /// The roof `p` names in `roof`, for changing its fascias.
@@ -30396,7 +30438,11 @@ fn fascia_starters(s: &mut Session, p: &Value) -> R {
 /// their origins meet.
 fn fascia(s: &mut Session, p: &Value) -> R {
     let c = "fascia";
-    only(c, p, &["roof", "edges", "type", "horizontal", "vertical", "at", "flip", "upside_down", "angle", "mark"])?;
+    only(
+        c,
+        p,
+        &["roof", "edges", "type", "horizontal", "vertical", "at", "flip", "upside_down", "angle", "mark", "rake_cut", "rake_cut_offset"],
+    )?;
     let id = element_id(c, &s.model, p.get("roof").unwrap_or(&Value::Null))?;
     let Some(Element::Roof(r)) = s.model.elements.get(id) else {
         return Err(bad(c, format!("{} {id} isn't a roof", s.model.elements.get(id).map_or("nothing", Element::category))));
@@ -30423,18 +30469,38 @@ fn fascia(s: &mut Session, p: &Value) -> R {
         upside_down: flag(c, p, "upside_down")?,
         angle: num(c, p, "angle")?.unwrap_or(0.0),
         mark: string(c, p, "mark")?.unwrap_or_default(),
+        rake_cut: fascia_rake_cut(c, p, crate::fascia::RakeCut::Vertical)?,
+        rake_cut_offset: num(c, p, "rake_cut_offset")?.unwrap_or(0.0),
     };
     let (id, r) = fascia_roof(c, s, p)?;
     r.fascias.push(f);
     let n = r.fascias.len() - 1;
     fascia_triangles(c, &s.model, id)?;
-    Ok(json!({"roof": id, "fascia": n, "edges": edges, "length": crate::fascia::length(&s.model, id, n)}))
+    Ok(fascia_reply(&s.model, id, n, &edges))
 }
 
 /// Modify Fascia: a fascia's eaves, profile, offsets, flip and material changed, the rest kept.
 fn fascia_modify(s: &mut Session, p: &Value) -> R {
     let c = "fascia_modify";
-    only(c, p, &["roof", "fascia", "edges", "type", "horizontal", "vertical", "at", "flip", "upside_down", "angle", "mark"])?;
+    only(
+        c,
+        p,
+        &[
+            "roof",
+            "fascia",
+            "edges",
+            "type",
+            "horizontal",
+            "vertical",
+            "at",
+            "flip",
+            "upside_down",
+            "angle",
+            "mark",
+            "rake_cut",
+            "rake_cut_offset",
+        ],
+    )?;
     let id = element_id(c, &s.model, p.get("roof").unwrap_or(&Value::Null))?;
     let Some(Element::Roof(r)) = s.model.elements.get(id) else {
         return Err(bad(c, format!("{} {id} isn't a roof", s.model.elements.get(id).map_or("nothing", Element::category))));
@@ -30470,13 +30536,17 @@ fn fascia_modify(s: &mut Session, p: &Value) -> R {
     if let Some(v) = string(c, p, "mark")? {
         f.mark = v;
     }
+    f.rake_cut = fascia_rake_cut(c, p, f.rake_cut)?;
+    if let Some(v) = num(c, p, "rake_cut_offset")? {
+        f.rake_cut_offset = v;
+    }
     let edges = f.edges.clone();
     let (id, r) = fascia_roof(c, s, p)?;
     if let Some(slot) = r.fascias.get_mut(n) {
         *slot = f;
     }
     fascia_triangles(c, &s.model, id)?;
-    Ok(json!({"roof": id, "fascia": n, "edges": edges, "length": crate::fascia::length(&s.model, id, n)}))
+    Ok(fascia_reply(&s.model, id, n, &edges))
 }
 
 /// Remove Fascia: take one of a roof's fascias off.

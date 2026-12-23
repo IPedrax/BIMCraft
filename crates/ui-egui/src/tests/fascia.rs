@@ -569,3 +569,87 @@ fn fascia_no_type_shots() {
         shoot(&mut h, "placed");
     }
 }
+
+#[test]
+fn a_click_on_a_gables_edge_runs_a_board_up_both_slopes_and_the_ribbon_and_properties_cut_its_foot() {
+    let mut h = app(ROOF);
+    // Room for End Cut, which folds to its list before the other panels of a full tab.
+    h.set_size(vec2(2200.0, 900.0));
+    h.run();
+    let (id, _) = the_roof(&h);
+    h.state_mut().run("modify", serde_json::json!({"id": id, "gables": [1, 3]})).expect("a gable at each end");
+    press(&mut h, "Default 3D View");
+    cornice_tool(&mut h);
+    h.run();
+    let (_, r) = the_roof(&h);
+    let z = h.state().session.model.roof_eave_height(&r);
+    // The south eave, then the east gable, pointed at half way up its south slope: both slopes light.
+    let at = hover(&mut h, [4000.0, 0.0, z]);
+    click_at(&mut h, at);
+    let at = hover(&mut h, [8000.0, 1500.0, z + 1500.0 * 30f64.to_radians().tan()]);
+    assert_eq!(h.state().fascia_lit().map(|g| (g.1, g.2)), Some((FasciaAt::Bottom, false)));
+    assert_eq!(h.state().fascia_lit_stretches(), 2, "the whole edge, up one slope and down the other");
+    click_at(&mut h, at);
+    let f = the_roof(&h).1.fascias;
+    assert_eq!(f.iter().map(|f| f.edges.clone()).collect::<Vec<_>>(), vec![vec![0, 1]], "one fascia, eave and gable");
+    hover(&mut h, [8000.0, 4500.0, z + 1500.0 * 30f64.to_radians().tan()]);
+    assert_eq!(h.state().fascia_lit().map(|g| g.2), Some(true), "on its other slope, the same edge: a click takes it off");
+    // Picked in Modify, it has an End Cut, on the ribbon and in Properties, with the level one's height.
+    press(&mut h, "Modify");
+    let at = hover(&mut h, [8060.0, 1500.0, z - 100.0 + 1500.0 * 30f64.to_radians().tan()]);
+    click_at(&mut h, at);
+    h.run();
+    assert_eq!(h.state().fascia_selected(), Some((id, 0)));
+    assert!(h.query_all_by_label("End Cut Offset").next().is_none());
+    let cut = |h: &Harness<BimApp>| the_roof(h).1.fascias[0].rake_cut;
+    press(&mut h, "Horizontal");
+    assert_eq!(cut(&h), bimcraft_core::fascia::RakeCut::Horizontal);
+    h.run();
+    assert!(h.query_all_by_label("End Cut Offset").next().is_some());
+    press(&mut h, "Perpendicular");
+    assert_eq!(cut(&h), bimcraft_core::fascia::RakeCut::Perpendicular);
+    press(&mut h, "Horizontal");
+    // Off the gable, it has none: the ribbon's buttons stay in their place, greyed.
+    h.state_mut().run("fascia_modify", serde_json::json!({"roof": id, "fascia": 0, "edges": [0]})).unwrap();
+    h.run();
+    assert!(h.query_all_by_label("End Cut Offset").next().is_none());
+    assert!(named_node(&h, "Horizontal").accesskit_node().is_disabled());
+}
+
+/// Pictures of End Cut for looking at, in both looks and layouts: a board on a gable, one on an eave (greyed) and a narrow
+/// window. `BIMCRAFT_SHOTS=/dir cargo test -p bimcraft-ui-egui fascia_end_cut_shots -- --ignored`.
+#[test]
+#[ignore]
+fn fascia_end_cut_shots() {
+    use crate::style::Profile;
+    let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
+    let looks = [
+        ("rev-light", Profile::Rev, false, 1920.0, 1),
+        ("rev-dark", Profile::Rev, true, 1920.0, 1),
+        ("rev-eave", Profile::Rev, false, 1920.0, 0),
+        ("rev-1280", Profile::Rev, false, 1280.0, 1),
+        ("bimcraft-light", Profile::BimCraft, false, 1920.0, 1),
+        ("bimcraft-dark", Profile::BimCraft, true, 1920.0, 1),
+    ];
+    for (name, profile, dark, width, edge) in looks {
+        let mut h = super::software::drawn(ROOF, profile, dark, false);
+        h.set_size(vec2(width, 900.0));
+        let (id, _) = the_roof(&h);
+        h.state_mut().run("modify", serde_json::json!({"id": id, "gables": [1, 3]})).expect("a gable at each end");
+        h.state_mut().run("fascia", serde_json::json!({"roof": id, "edges": [edge], "type": "Cornice"})).expect("a fascia");
+        h.state_mut().open_sheet(Sheet::View3D);
+        for _ in 0..4 {
+            h.run();
+        }
+        h.state_mut().selection = vec![id];
+        h.state_mut().fascia_sel = Some((id, 0));
+        h.run();
+        if matches!(profile, Profile::Rev) {
+            press(&mut h, "Modify | Fascias");
+        }
+        for _ in 0..3 {
+            h.run();
+        }
+        let _ = h.render().unwrap().save(std::path::Path::new(&folder).join(format!("end-cut-{name}.png")));
+    }
+}
