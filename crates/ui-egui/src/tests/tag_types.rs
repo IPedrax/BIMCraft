@@ -625,3 +625,25 @@ tag {"category": "window", "type": "Mine"}
         assert_eq!(h.state().session.model.tag_types["Mine"].whole_unit, whole);
     }
 }
+
+#[test]
+fn a_window_schedule_has_a_row_for_each_unit_when_ticked() {
+    let mut h = app(r#"
+wall {"points": [[0,0],[8000,0]]}
+type {"category": "window", "name": "Each", "width": 900, "height": 1500}
+window {"at": [2000, 0], "type": "Each"}
+window {"at": [2900, 0], "type": "Each"}
+schedule {"name": "Windows", "category": "windows", "fields": ["Unit Size", "Count"]}
+"#);
+    let sc = ids(&h, "schedule")[0];
+    h.state_mut().open_sheet(Sheet::Table(sc));
+    h.run();
+    h.get_by_label("Edit Sorting/Grouping").click_accesskit();
+    h.run();
+    h.get_by_role_and_label(Role::CheckBox, "One row per unit").click_accesskit();
+    h.run();
+    let m = &h.state().session.model;
+    let Some(Element::Schedule(s)) = m.elements.get(sc) else { panic!("no schedule") };
+    assert!(s.by_unit);
+    assert_eq!(bimcraft_core::schedule::table(m, s).unwrap().rows, [vec![json!("(2) 900 x 1500"), json!(1)]]);
+}
