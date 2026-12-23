@@ -66,14 +66,15 @@ impl PlacementDrag {
     }
 
     pub(super) fn window(base: &Arc<Model>, hit: Surface, cam: &Camera, pixel: (f64, f64)) -> Option<Self> {
-        let Element::Window(w) = base.elements.get(hit.id)? else { return None };
+        let e = base.elements.get(hit.id)?;
+        let Element::Window(w) = e else { return None };
         let wall = base.wall(w.host)?;
         let axis = (wall.end - wall.start).unit();
         if wall.arc != 0.0 {
             return None;
         }
         cam.on(pixel, hit.at, [-axis.1, axis.0, 0.0])?;
-        Some(Self::new(base, hit.id, Picked::Window { offset: w.offset, sill: base.sill_height(w) }, hit.at, axis))
+        Some(Self::new(base, hit.id, Picked::Window { offset: w.offset, sill: base.sill_height(e) }, hit.at, axis))
     }
 
     pub(super) fn wall(base: &Arc<Model>, id: Id, grab: P3) -> Option<Self> {

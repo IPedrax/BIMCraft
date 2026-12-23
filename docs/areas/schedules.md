@@ -8,11 +8,31 @@ Managing parameters as a set (dictionaries, import and export, batch changes): [
 A project parameter (`Model::parameters`) is a value each element of its categories may hold in its `params`, of its kind;
 a component's `params` hold its family's instance values too, so a parameter for components can't take a family
 parameter's name, nor any category's own field's (`schedule::own_field`). A schedule's fields are its category's own
-(`OWN` in `schedule.rs`, read from `element_json`), the project parameters for it and, for components, the families'
-parameters, or calculated: a formula over the row's others ([below](#formulas-and-the-numbers-shown)), a field with no value leaving it with none (an unset yes or no is no). Filters compare numbers as the schedule shows
+(`OWN` in `schedule.rs`, read from `element_json`), the project parameters for it and, for components, doors and windows, the
+parameters of their families (an element's own family's first, so `parameter` and `parameter_import` make no new one for doors
+or windows under a name one of their families uses, unless it is that shared parameter), or calculated: a formula over the row's
+others ([below](#formulas-and-the-numbers-shown)), a field with no value leaving it with none (an unset yes or no is no). Filters compare numbers as the schedule shows
 them, so two that show the same are equal. The seven schedules every project has (`schedule::VIEWS`) aren't elements
 until changed or placed (`schedule::standard`), and a schedule named as one of them, in any language or case, is that one; renaming a parameter renames it in schedules and in the formulas naming it. The last of them is the sheet list (`of: "sheet"`), the project's sheets by their numbers, a category
 no view draws.
+
+A door's or a window's Head Height (`schedule::HEAD_HEIGHT`, `head_height` in its JSON and in `modify`) is how high its head
+stands over its level: its wall's base offset, its sill and its height. It is worked out, never stored: Properties shows it
+under Sill Height, schedules and tags read it, and setting it moves the sill (`heads_at` in `commands.rs`). Sill Height is
+measured from the wall's base, so the two differ by more than the height where a wall starts below its floor. A project
+parameter, a family parameter or a schedule's calculated field that has the name already keeps it, so a file made before
+this opens and reads as it did; no new project parameter of the name is made for doors or windows (`parameter`,
+`parameter_import`). A family's own Head Height and the worked-out one share a schedule's column: each element shows its own.
+
+A type's Type Mark (`type_mark.rs`), W1 for every wall of one build-up, is a text project parameter of the types, under one
+GUID in every project. Every category with types has the field from the start; the parameter itself is made when a type is
+first given a mark (`type_parameter {category, type, values: {"Type Mark": "W1"}}`, or its row in Type Properties), so a
+project that uses none holds nothing for it. It can be renamed or deleted as any parameter can; renamed, a command that names
+`Type Mark` still means it (`type_mark::read`), unless the project has another parameter of that name. A project that made its
+own Type Mark keeps that one, under the GUID it was made with, and a component family with a Type Mark of its own reads that.
+
+A ramp's Slope is a percentage in its schedule and, with nothing over it to say so, `8.33%` in a tag, `1 : 12` where the
+project is in feet and inches, or degrees where its units say slopes are (`schedule::field_text_with`).
 
 A wall sweep schedule (`of: "wallsweep"`) has one row per sweep with a measurable run. It lists Wall, Profile,
 Type, Level, Length and Volume by default. Id identifies the sweep itself. Selecting the row selects its wall.
@@ -161,7 +181,8 @@ Each field also carries its own formatting, as Revit's Formatting tab has it:
   follows the project's `Show units in values` for that quantity, Manage > Project Units → Format, and hides units in
   both cells and heading when that is off; an explicit Hide units keeps it in the heading as `Width (mm)` or `Area (m²)`
   with the project's own symbol, never the heading's case), `thousands` (a comma every three digits
-  before the point in plain decimal numbers), and `prefix` and `suffix` around a non-empty value. The sheet, PDF,
+  before the point in plain decimal numbers), `feet_inches` (a length as window and door tags letter one, `size_text.rs`:
+  3⁰ for 3'-0", 2⁹⁻⁷⁄¹⁶ to 1/64", in a project in feet or inches; a metric one's lengths read as they do without it), and `prefix` and `suffix` around a non-empty value. The sheet, PDF,
   on-screen table and totals all read it. `total_format` is the same for the totals row alone, where it differs.
 - `varies` says what a grouped cell shows when its rows hold several values: the word `<varies>` (`"varies"`) or custom
   text (`{"custom": "text"}`); none leaves it empty.
