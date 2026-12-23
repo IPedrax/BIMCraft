@@ -21,7 +21,7 @@ use crate::walls;
 pub const DEFAULT_TYPE: &str = "Round 3 in";
 /// The clear space between a downspout and the wall behind it, mm.
 pub const GAP: f64 = 25.0;
-/// How far an elbow turns the pipe from plumb, degrees.
+/// How far an elbow turns the pipe from plumb, degrees; less where it goes back too little for two such bends ([`turn`]).
 pub const ELBOW: f64 = 60.0;
 /// How near an eave's end the tool puts a downspout, mm.
 const CORNER: f64 = 50.0;
@@ -286,15 +286,24 @@ pub(crate) fn ground(m: &Model, z: f64) -> Option<Id> {
     under.min_by(|(_, a), (_, b)| a.elevation.abs().total_cmp(&b.elevation.abs())).map(|(id, _)| id)
 }
 
-/// The centre line `points` with each corner bent round a radius of `r`, or as much of one as its two legs have room for.
+/// How far, in radians, the two elbows turn a pipe `depth` deep that goes back `off`: [`ELBOW`], or as much less as lets both
+/// bends keep a radius of `depth` where it goes back less than that takes. Tighter, their insides would fold.
+fn turn(off: f64, depth: f64) -> f64 {
+    (1.0 - off / (2.0 * depth)).clamp(-1.0, 1.0).acos().min(ELBOW.to_radians())
+}
+
+/// The centre line `points` with each corner bent round a radius of `r`, or as much of one as its two legs have room for: half
+/// of a leg with a bend at each end, all of the first and the last. No two points it gives are within [`TOL`] of each other,
+/// but for its ends: between two such, the pipe's way would be chance.
 fn bent(points: &[P2], r: f64) -> Vec<P2> {
     let mut out: Vec<P2> = points.first().copied().into_iter().collect();
-    for w in points.windows(3) {
+    for (i, w) in points.windows(3).enumerate() {
         let [a, b, c] = w else { continue };
         let (d, e) = ((*b - *a).unit(), (*c - *b).unit());
         let turn = d.cross(e).atan2(d.dot(e));
         let half = (turn.abs() / 2.0).tan();
-        let room = a.dist(*b).min(b.dist(*c)) / 2.0;
+        let share = |whole: bool| if whole { 1.0 } else { 0.5 };
+        let room = (a.dist(*b) * share(i == 0)).min(b.dist(*c) * share(i + 3 == points.len()));
         let back = (r * half).min(room);
         if half < 1e-6 || back <= TOL {
             out.push(*b);
@@ -305,7 +314,10 @@ fn bent(points: &[P2], r: f64) -> Vec<P2> {
         for k in 0..=BEND {
             let (s, c) = (turn * k as f64 / BEND as f64).sin_cos();
             let v = to_centre * -1.0;
-            out.push(start + to_centre + P2(v.0 * c - v.1 * s, v.0 * s + v.1 * c));
+            let p = start + to_centre + P2(v.0 * c - v.1 * s, v.0 * s + v.1 * c);
+            if out.last().is_none_or(|q| q.dist(p) > TOL) {
+                out.push(p);
+            }
         }
     }
     out.extend(points.last().copied());
@@ -344,7 +356,7 @@ pub fn shape(m: &Model, d: &Downspout) -> Result<Shape, &'static str> {
     let mut line = vec![P2(o.out, o.z)];
     let (mut down, mut note) = (o.out, None);
     if let Some(by) = by {
-        let fall = (o.out - by) * cos / sin;
+        let fall = (o.out - by) / turn(o.out - by, depth).tan();
         if neck - fall >= shoe + depth {
             line.extend([P2(o.out, neck), P2(by, neck - fall)]);
             down = by;
@@ -414,7 +426,9 @@ pub(crate) fn check(m: &Model, d: &Downspout, who: &str) -> Result<(), String> {
     crate::model::point(&format!("{who} at"), d.at)?;
     crate::model::coord(&format!("{who} offset"), d.offset)?;
     if d.back.is_some_and(|b| !(0.0..=REACH).contains(&b)) {
-        return Err(format!("{who}: `back`, how far back from the gutter it runs, is 0 to {REACH} mm; give null to have it worked out"));
+        let most = m.units.length_with_unit(REACH);
+        let mm = if m.units.imperial() { format!(" ({REACH} mm)") } else { String::new() };
+        return Err(format!("{who}: its distance back from the gutter (`back`) is 0 to {most}{mm}; clear it (null) to have it worked out"));
     }
     if d.mark.len() > crate::model::MAX_TEXT {
         return Err(format!("{who}: `mark` is up to {} bytes", crate::model::MAX_TEXT));
@@ -501,9 +515,12 @@ pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model, redrawn: bool
                 notes.push(serde_json::json!({"id": id, "note": "runs straight down: its wall is no longer behind it"}));
             }
         }
-        match shape(m, &next) {
-            Ok(Shape { note: Some(why), .. }) | Err(why) => notes.push(serde_json::json!({"id": id, "note": why})),
-            Ok(_) => {}
+        // What was so before the command, of a downspout it left as it was, was said then.
+        let why = |m: &Model, d: &Downspout| shape(m, d).map_or_else(Some, |s| s.note);
+        let said = was.filter(|was| *was == d).and_then(|was| why(before, was));
+        match why(m, &next) {
+            Some(why) if said != Some(why) => notes.push(serde_json::json!({"id": id, "note": why})),
+            _ => {}
         }
         if next != *d {
             changes.push((id, Some(next)));
