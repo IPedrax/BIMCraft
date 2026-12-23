@@ -64,15 +64,19 @@ pub(crate) fn by_changed_lines(m: &Model, before: &Model) -> Vec<Id> {
     all.filter(there).collect()
 }
 
+/// A line's id and its pieces.
+type Pieces = (Id, Vec<(P2, P2)>);
+
 /// The lines of each level and set that there are both `before` and now, with their pieces, found once for each.
 struct Lasting<'a> {
     m: &'a Model,
     before: &'a Model,
-    found: BTreeMap<(bool, Guid, String), Vec<(Id, Vec<(P2, P2)>)>>,
+    found: BTreeMap<(bool, Guid, String), Vec<Pieces>>,
 }
 
 impl Lasting<'_> {
     /// Those of them round `ring`, as they lay before where `old`. A joint across two walls' faces comes and goes, and is left out.
+    /// `ring` is a loop's outside alone: an area round an island is told by its own lines, not by the island's.
     fn round(&mut self, old: bool, level: Guid, set: &str, ring: &[P2]) -> BTreeSet<Id> {
         let (m, before) = (self.m, self.before);
         let there = self.found.entry((old, level, set.to_string())).or_insert_with(|| {
