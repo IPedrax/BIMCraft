@@ -220,9 +220,9 @@ fn a_point_just_off_a_cut_wall_names_its_nearest_layer_and_one_farther_off_nothi
 fn a_view_that_does_not_see_a_wall_does_not_tag_its_material() {
     let mut s = Session::new();
     house(&mut s);
-    // Behind the section's line, which looks west.
-    let behind = run(&mut s, "wall", json!({"points": [[5000, -500], [5000, -2500]], "type": "T"}))["ids"][0].as_u64().unwrap();
-    let section = run(&mut s, "section", json!({"name": "West", "start": [3000, 3000], "end": [3000, -4000]}))["id"].clone();
+    // Behind the section's line, which looks east.
+    let behind = run(&mut s, "wall", json!({"points": [[1000, -500], [1000, -2500]], "type": "T"}))["ids"][0].as_u64().unwrap();
+    let section = run(&mut s, "section", json!({"name": "East", "start": [3000, 3000], "end": [3000, -4000]}))["id"].clone();
     let plain = s.execute("tag", &json!({"ids": [behind], "view": section})).unwrap_err();
     let material = s.execute("tag", &json!({"ids": [behind], "view": section, "material": true, "at": [4500, 1500]})).unwrap_err();
     assert!(plain.contains("doesn't see") && material.contains("doesn't see"), "{plain} / {material}");
