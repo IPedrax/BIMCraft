@@ -2248,7 +2248,7 @@ pub(crate) fn mm_text(x: f64) -> String {
 }
 
 /// The family in the file at `path`: its name (its own, else the file's), and what it holds.
-fn read_family_file(path: &std::path::Path) -> Result<(String, Family), String> {
+pub(crate) fn read_family_file(path: &std::path::Path) -> Result<(String, Family), String> {
     let text = bimcraft_core::files::read_family_text(path)?;
     let mut v: Value = serde_json::from_str(&text).map_err(|e| format!("{} isn't a family: {e}", path.display()))?;
     let name = v.as_object_mut().and_then(|o| o.remove("name")).and_then(|n| n.as_str().map(String::from));
@@ -2259,6 +2259,15 @@ fn read_family_file(path: &std::path::Path) -> Result<(String, Family), String> 
     // A `.bimf` is named by its file, as Revit's `.rfa` is and as loading it names it; another file keeps the name it holds.
     let by_file = path.extension().is_some_and(|e| e.eq_ignore_ascii_case(bimcraft_core::files::FAMILY)) && !stem.is_empty();
     Ok((if by_file { stem } else { name.unwrap_or(stem) }, family))
+}
+
+/// Writes family `name`'s definition to `path` as the `family` command's `save` does: plain JSON with its `name` field.
+/// Local to the window, never through the session or a Co-Work host; the project is not touched.
+fn write_family_file(path: &std::path::Path, name: &str, family: &Family) -> Result<(), String> {
+    let mut v = serde_json::to_value(family).map_err(|e| e.to_string())?;
+    v["name"] = json!(name);
+    let text = serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?;
+    std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 impl BimApp {
@@ -2283,6 +2292,26 @@ impl BimApp {
             }
             self.open_family_document(editor, None);
         }
+    }
+
+    /// Project Browser's Save Family As…: takes the project's definition of family `name` now, asks for a file, and writes
+    /// that definition to it later, whichever tab is active by then. The project, its history and any open draft stay as
+    /// they are, and Family Editor is not opened.
+    pub(crate) fn save_family_as(&mut self, ctx: &Context, name: &str) {
+        let Some(family) = self.session.model.families.get(name).cloned() else {
+            self.status = Status { text: format!("there's no family `{name}` to save"), error: true, folders: Vec::new() };
+            return;
+        };
+        let name = name.to_string();
+        let dialog = rfd::AsyncFileDialog::new()
+            .add_filter(t("BIMCraft family"), &[bimcraft_core::files::FAMILY])
+            .set_file_name(bimcraft_core::files::file_name(&name, bimcraft_core::files::FAMILY));
+        self.ask_file(ctx, dialog, true, move |app, path| {
+            let path = bimcraft_core::files::named(path, &[bimcraft_core::files::FAMILY]);
+            if let Err(text) = write_family_file(&path, &name, &family) {
+                app.status = Status { text, error: true, folders: Vec::new() };
+            }
+        });
     }
 
     /// Open the Family Editor on a new family of `category`: "Family1", "Family2" and so on.

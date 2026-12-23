@@ -56,6 +56,8 @@ fn select_instances_browser_family_types_do_not_select_another_familys_same_name
     }
     h.run();
     type_into(&mut h, "Search the Project Browser", "First A");
+    h.get_by_label("A").scroll_to_me();
+    h.run();
     let at = h.get_by_label("A").rect().center();
     right_click_at(&mut h, at);
     choose_item(&mut h, "Select All Instances");
