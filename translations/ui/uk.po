@@ -125,6 +125,10 @@ msgstr "1 зіткнення"
 msgid "1 element"
 msgstr "1 елемент"
 
+#: crates/ui-egui/src/tagcheck.rs:198
+msgid "1 finding in 1 plan"
+msgstr ""
+
 #: crates/ui-egui/src/plugins.rs:809
 #: crates/ui-rune/src/discipline/plugins.rs:95
 msgid "1 function"
@@ -4490,8 +4494,8 @@ msgstr "Перевірте захист від перенапруги"
 
 #: crates/core/src/commands.rs:2652
 #: crates/ui-egui/src/lib.rs:7131
-#: crates/ui-egui/src/tagcheck.rs:148
-#: crates/ui-egui/src/tagcheck.rs:149
+#: crates/ui-egui/src/tagcheck.rs:162
+#: crates/ui-egui/src/tagcheck.rs:163
 msgid "Check Tags"
 msgstr ""
 
@@ -7565,7 +7569,7 @@ msgstr ""
 msgid "Cut and Join require a model family with editable forms."
 msgstr "Для вирізання та зʼєднання потрібне сімейство моделі з редагованими формами."
 
-#: crates/ui-egui/src/tagcheck.rs:101
+#: crates/ui-egui/src/tagcheck.rs:114
 msgid "Cut by the crop: {}"
 msgstr ""
 
@@ -9713,7 +9717,7 @@ msgstr "Елемент {}"
 msgid "Elements"
 msgstr "Елементи"
 
-#: crates/ui-egui/src/tagcheck.rs:266
+#: crates/ui-egui/src/tagcheck.rs:285
 msgid "Elements of the kinds these plans tag as you draw. Annotate > Check Tags lists them."
 msgstr ""
 
@@ -10052,7 +10056,7 @@ msgstr "Кожен край, що визначає нахил, використ�
 msgid "Every tag is clear already"
 msgstr ""
 
-#: crates/ui-egui/src/tagcheck.rs:157
+#: crates/ui-egui/src/tagcheck.rs:171
 msgid "Every tag reads and none overlap."
 msgstr ""
 
@@ -10918,10 +10922,6 @@ msgstr "Знайти/замінити: {} замінено"
 #: crates/ui-egui/src/parameters.rs:1800
 msgid "Find:"
 msgstr "знайти:"
-
-#: crates/ui-egui/src/tagcheck.rs:183
-msgid "Findings: {}. Plans: {}."
-msgstr ""
 
 #: crates/ui-egui/src/inquiry.rs:139
 msgid "Finds {} in the library, not elements."
@@ -14404,7 +14404,7 @@ msgstr "Вага лінії виноски"
 msgid "Leader Type:"
 msgstr "Тип лідера:"
 
-#: crates/ui-egui/src/tagcheck.rs:102
+#: crates/ui-egui/src/tagcheck.rs:115
 msgid "Leader ends off what it names: {}"
 msgstr ""
 
@@ -17379,7 +17379,7 @@ msgstr ""
 msgid "No place, and no projected system of EPSG's, matches."
 msgstr "Жодне місце та жодна проєктована система EPSG не відповідає."
 
-#: crates/ui-egui/src/tagcheck.rs:155
+#: crates/ui-egui/src/tagcheck.rs:169
 msgid "No plan is on a sheet. Open a plan to check its tags."
 msgstr ""
 
@@ -17455,15 +17455,15 @@ msgstr "Джерело не вказано."
 msgid "No surface: its {} points come in as one, triangulated."
 msgstr ""
 
-#: crates/ui-egui/src/tagcheck.rs:89
+#: crates/ui-egui/src/tagcheck.rs:102
 msgid "No tag here: {} (tagged in {})"
 msgstr ""
 
-#: crates/ui-egui/src/tagcheck.rs:104
+#: crates/ui-egui/src/tagcheck.rs:117
 msgid "No tag, others here have one: {}"
 msgstr ""
 
-#: crates/ui-egui/src/tagcheck.rs:86
+#: crates/ui-egui/src/tagcheck.rs:99
 msgid "No tag: {}"
 msgstr ""
 
@@ -18867,7 +18867,7 @@ msgstr "Звис:"
 msgid "Overhead Lines"
 msgstr "Повітряні лінії"
 
-#: crates/ui-egui/src/tagcheck.rs:96
+#: crates/ui-egui/src/tagcheck.rs:109
 msgid "Overlapping: {} and {}"
 msgstr ""
 
@@ -23724,7 +23724,7 @@ msgstr "Збережено, зашифровано за допомогою па�
 msgid "Saving"
 msgstr "Економія"
 
-#: crates/ui-egui/src/tagcheck.rs:100
+#: crates/ui-egui/src/tagcheck.rs:113
 msgid "Says nothing: {}"
 msgstr ""
 
@@ -25052,7 +25052,7 @@ msgstr ""
 msgid "Shows an empty cell instead of 0 when a numeric field's value is zero (e.g. a parameter with no value); the sheet, PDF, on-screen table and CSV/XLSX exports all leave those cells empty."
 msgstr ""
 
-#: crates/ui-egui/src/tagcheck.rs:110
+#: crates/ui-egui/src/tagcheck.rs:123
 msgid "Shows its own label, others here have a tag: {}"
 msgstr ""
 
@@ -26934,7 +26934,7 @@ msgid "Tabs"
 msgstr "Вкладки"
 
 #: crates/ui-egui/src/lang.rs:38
-#: crates/ui-egui/src/tagcheck.rs:165
+#: crates/ui-egui/src/tagcheck.rs:179
 #: crates/ui-rune/src/messages.rs:358
 msgid "Tag"
 msgstr "Навігація"
@@ -26944,7 +26944,7 @@ msgstr "Навігація"
 msgid "Tag All"
 msgstr "Показати всі"
 
-#: crates/ui-egui/src/tagcheck.rs:174
+#: crates/ui-egui/src/tagcheck.rs:188
 msgid "Tag All {}"
 msgstr ""
 
@@ -26970,7 +26970,7 @@ msgstr "Мітки за категоріями"
 msgid "Tag by Category (TG): click an element to tag it with its type, a door's or window's mark, or the field in Label"
 msgstr "Тег за категоріями (TG): натисніть елемент, щоб тегувати його з його типом, позначкою дверей або вікном, або поле на етикетці"
 
-#: crates/ui-egui/src/tagcheck.rs:165
+#: crates/ui-egui/src/tagcheck.rs:179
 msgid "Tag it at the first clear spot"
 msgstr ""
 
@@ -26987,7 +26987,7 @@ msgstr ""
 msgid "Tagged Element"
 msgstr "позначений елемент"
 
-#: crates/ui-egui/src/tagcheck.rs:103
+#: crates/ui-egui/src/tagcheck.rs:116
 msgid "Tagged twice: {}"
 msgstr ""
 
@@ -31922,7 +31922,7 @@ msgstr "Дріт рамки"
 msgid "Wires"
 msgstr "Дріт"
 
-#: crates/ui-egui/src/tagcheck.rs:265
+#: crates/ui-egui/src/tagcheck.rs:284
 msgid "Without a tag in any of these plans: {}"
 msgstr ""
 
@@ -33938,9 +33938,17 @@ msgstr "{} файли"
 msgid "{} files, brought in as one scan's stations"
 msgstr "{} файли, введені в якості однієї станції сканування"
 
+#: crates/ui-egui/src/tagcheck.rs:199
+msgid "{} findings in 1 plan"
+msgstr ""
+
 #: crates/ui-rune/src/discipline/codecheck.rs:460
 msgid "{} findings in {} elements"
 msgstr "{} знахідки в {} елементи"
+
+#: crates/ui-egui/src/tagcheck.rs:200
+msgid "{} findings in {} plans"
+msgstr ""
 
 #: crates/ui-egui/src/structure.rs:241
 msgid "{} floors and {} roofs framed as {}: {} members."
@@ -36284,4 +36292,7 @@ msgstr "Верх"
 #~ msgstr ""
 #: crates/ui-egui/src/tagcheck.rs:122
 #~ msgid "Every tag here can be read."
+#~ msgstr ""
+#: crates/ui-egui/src/tagcheck.rs:183
+#~ msgid "Findings: {}. Plans: {}."
 #~ msgstr ""

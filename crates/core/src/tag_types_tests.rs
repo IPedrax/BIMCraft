@@ -623,11 +623,12 @@ fn each_line_of_a_tag_is_lettered_in_its_own_text_type() {
     let t = placed(&mut s, r, "Room Name and Area");
     let text = s.model.tag_text(&tag(&s, t));
     assert!(text.starts_with("Kitchen\n"), "{text}");
-    // The ready-made one in our own lettering, as tags are: the name larger, the area as any tag says it.
+    // The ready-made one in our own lettering, as tags are: the name as large as in the label it takes the place of (13 px at
+    // 5 px to the millimetre), the area as any tag says it.
     let drawn = prims(&s, t);
     let said: Vec<(String, f64)> = lettered(&drawn).into_iter().map(|(t, size, _)| (t, size)).collect();
-    assert_eq!(said, [("Kitchen".to_string(), 3.5)]);
-    assert_eq!(s.model.text_types["BIMCraft Lettering 3.5mm"].font, crate::text::LETTERING);
+    assert_eq!(said, [("Kitchen".to_string(), 2.6)]);
+    assert_eq!(s.model.text_types["BIMCraft Lettering 2.6mm"].font, crate::text::LETTERING);
     let lines = drawn.iter().filter(|p| matches!(p, Prim::Line { .. })).count();
     assert_eq!(lines, strokes(text.trim_start_matches("Kitchen\n")));
     // Whole square feet, where the project shows them so.
