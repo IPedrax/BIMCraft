@@ -37,12 +37,15 @@ icon_names! {
     Wall,
     CurtainWall,
     WallSweep,
+    WallReveal,
     Fascia,
     Gutter,
     Soffit,
     SweepHorizontal,
     SweepVertical,
     SweepRestart,
+    RevealVertical,
+    RevealRestart,
     SweepAddRemove,
     SweepReturns,
     Door,
@@ -2610,6 +2613,12 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.closed(&[(5.0, 10.0), (20.0, 10.0), (20.0, 14.0), (5.0, 14.0)]);
             g.closed(&[(5.0, 10.0), (3.0, 10.0), (2.0, 11.0), (3.0, 12.0), (2.5, 13.0), (3.0, 14.0), (5.0, 14.0)]);
         }
+        Icon::WallReveal => {
+            // A wall's face with a groove cut across it, notched into its end.
+            g.closed(&[(4.0, 4.0), (20.0, 4.0), (20.0, 20.0), (4.0, 20.0), (4.0, 14.0), (7.0, 14.0), (7.0, 10.0), (4.0, 10.0)]);
+            g.line(&[(7.0, 10.0), (20.0, 10.0)]);
+            g.line(&[(7.0, 14.0), (20.0, 14.0)]);
+        }
         Icon::Fascia => {
             // A roof's eave in section: the deck sloping down to its edge, and a moulding hung under its end.
             g.closed(&[(2.0, 9.0), (17.0, 3.0), (17.0, 5.5), (2.0, 11.5)]);
@@ -2659,6 +2668,20 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             // A wall with its sweep, and an arrow coming round to start again.
             g.closed(&[(3.0, 3.0), (16.0, 3.0), (16.0, 15.0), (3.0, 15.0)]);
             g.closed(&[(3.0, 7.5), (16.0, 7.5), (16.0, 10.5), (3.0, 10.5)]);
+            g.arc((18.0, 18.0), 3.8, -60.0, 240.0);
+            g.line(&[(14.6, 14.9), (15.1, 18.4), (18.4, 17.4)]);
+        }
+        Icon::RevealVertical => {
+            // A wall's face, a groove up it that notches its top.
+            g.closed(&[(4.0, 4.0), (9.0, 4.0), (9.0, 8.0), (15.0, 8.0), (15.0, 4.0), (20.0, 4.0), (20.0, 20.0), (4.0, 20.0)]);
+            g.line(&[(9.0, 8.0), (9.0, 20.0)]);
+            g.line(&[(15.0, 8.0), (15.0, 20.0)]);
+        }
+        Icon::RevealRestart => {
+            // A wall with its groove, and an arrow coming round to start again.
+            g.closed(&[(3.0, 3.0), (16.0, 3.0), (16.0, 15.0), (3.0, 15.0), (3.0, 10.5), (5.5, 10.5), (5.5, 7.5), (3.0, 7.5)]);
+            g.line(&[(5.5, 7.5), (16.0, 7.5)]);
+            g.line(&[(5.5, 10.5), (16.0, 10.5)]);
             g.arc((18.0, 18.0), 3.8, -60.0, 240.0);
             g.line(&[(14.6, 14.9), (15.1, 18.4), (18.4, 17.4)]);
         }

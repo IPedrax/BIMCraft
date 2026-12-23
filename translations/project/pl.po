@@ -1960,6 +1960,22 @@ msgstr "Grupa sumy"
 msgid "Head Height"
 msgstr ""
 
+#: crates/core/src/commands.rs:3718
+msgid "Remove Wall Reveal"
+msgstr ""
+
+#: crates/core/src/walls/sweeps/reveals.rs:436
+msgid "Reveal"
+msgstr ""
+
+#: crates/core/src/commands.rs:3690
+msgid "Wall Reveal"
+msgstr ""
+
+#: crates/core/src/commands.rs:3708
+msgid "Wall Reveal Properties"
+msgstr ""
+
 #: crates/core/src/loads.rs:83
 #~ msgid "bath"
 #~ msgstr "Łazienka"

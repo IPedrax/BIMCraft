@@ -29,7 +29,9 @@ mod openings;
 mod placement;
 mod sweep_edit;
 pub(crate) use sweep_edit::ReturnOptions;
+pub(crate) mod reveals;
 mod sweeps;
+pub(crate) use reveals::RevealUi;
 mod tools3d;
 mod wall_drag;
 use placement::PlacementDrag;
@@ -2488,6 +2490,7 @@ impl BimApp {
             self.gutter_hover(&model, on_view);
             self.hold_sweep_height(&model);
             self.sweep_edit_hover(&model, on_view);
+            self.reveal_hover(&model, on_view);
         }
         // Move, Copy, Rotate, Mirror and Level: the point a click takes.
         let edit_point = self.edit_point(&model, on_view, shift);
@@ -2585,7 +2588,7 @@ impl BimApp {
         // A sweep or a fascia picked is lit alone, over its wall or its roof (`sweep_edit.rs`, `fascias.rs`), which neither the
         // selection's tint nor the hover's takes.
         let mut lit_ids = self.lit_in_3d();
-        let lit_alone = [self.sweep_in_hand().map(|(wall, _)| wall), self.fascia_lit_alone().map(|(roof, _)| roof)];
+        let lit_alone = [self.sweep_in_hand().or(self.reveal.sel).map(|(wall, _)| wall), self.fascia_lit_alone().map(|(roof, _)| roof)];
         lit_ids.extend_from_slice(self.coordination_lights(active));
         // In Edit Group only the group's own lights and picks, and the rest is greyed.
         let (scope, pick_mode) = (self.session.group_scope(), self.group_pick());
@@ -2775,7 +2778,7 @@ impl BimApp {
         // from one changes that, and the command runs when the drag ends (`handles.rs`).
         let single = match selection.as_slice() {
             // A sweep picked is what's selected, not its wall: the wall's handles stay away.
-            &[id] if modify && !lifting && sketch_z.is_none() && self.sweep_sel.is_none() => Some(id),
+            &[id] if modify && !lifting && sketch_z.is_none() && self.sweep_sel.is_none() && self.reveal.sel.is_none() => Some(id),
             _ => None,
         };
         let wall_line = single.filter(|id| !picking && self.sketch.is_none() && self.session.model.wall(*id).is_some()).and_then(|id| {
@@ -3119,6 +3122,7 @@ impl BimApp {
         // Shift+Tab adds the member the cycle stops on to those picked, where a provider takes more than one.
         let add_member = reverse;
         let mut tabbed = (hooked || back || tab || pending.is_some()) && !self.passive && hover.is_some();
+        tabbed = tabbed && !(modify && self.reveal.tab());
         let current_picker = if let (Some(mesh), Some(_)) = (&mesh, &self.card.gpu) {
             match &o.picker {
                 Some(Picker::Mesh(m, _, cut, cap)) => {
@@ -3315,6 +3319,12 @@ impl BimApp {
         let hot_sweep = on_sweep.filter(|_| o.sweep_edit.passed.is_none());
         o.sweep_edit.hot = hot_sweep;
         if let Some((wall, _)) = hot_sweep {
+            hover_lit.retain(|id| *id != wall);
+        }
+        // A reveal under the pointer lights the same way, its strip in place of its wall (`reveals.rs`).
+        if !self.passive
+            && let Some(wall) = self.reveal.light(hovered, modify && hot_sweep.is_none())
+        {
             hover_lit.retain(|id| *id != wall);
         }
         for id in self.canvas.chain_members() {
@@ -3951,6 +3961,7 @@ impl BimApp {
                 let found = self.group_picks(&model, &picked, true);
                 self.pick_up(found.clone(), click_modifiers(ui));
                 self.sweep_pick_up(&model, &found);
+                self.reveal_pick_up(&found);
                 self.fascia_pick_up(&model, &found);
                 self.canvas.chain_clear();
             }
@@ -3999,6 +4010,7 @@ impl BimApp {
             }
             Some(_) if matches!(self.tool, Tool::Door | Tool::Window) => self.place_opening_3d(),
             Some(_) if self.tool == Tool::WallSweep => self.place_sweep_held(),
+            Some(_) if self.tool == Tool::WallReveal => self.place_reveal(),
             Some(_) if self.tool == Tool::Fascia => self.place_fascia_3d(),
             Some(_) if matches!(self.tool, Tool::FasciaSegments { .. }) => self.fascia_segments_click(),
             Some(_) if self.tool == Tool::Gutter => self.place_gutter_3d(),
@@ -4080,6 +4092,7 @@ impl BimApp {
         // The opening the Door or Window tool would place, as a shadow.
         self.paint_opening(&p, &screen);
         self.paint_sweep(&p, &screen);
+        self.paint_reveal(&p, &screen);
         self.paint_fascia_selected(&p, &screen);
         self.paint_fascia(&p, &screen);
         self.paint_gutter(&p, &screen);

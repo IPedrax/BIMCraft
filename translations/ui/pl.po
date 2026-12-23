@@ -39564,6 +39564,104 @@ msgstr ""
 msgid "Top Margin"
 msgstr ""
 
+#: crates/ui-egui/src/orbit/reveals.rs:318
+msgid "As the last"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/reveals.rs:318
+msgid "At cursor"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/reveals.rs:270
+msgid "Cut in {} of {} walls. Wall {} can't take it: {}"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/reveals.rs:344
+msgid "Horizontal: the groove runs along the wall at the cursor's height"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9240
+msgid "In a 3D view, a section or an elevation, click a wall to cut a groove along it."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/reveals.rs:381
+msgid "New Wall Reveal"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:3033
+msgid "Place Wall Reveal"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9153
+msgid "Point to a wall: the groove lights up where a click would cut it. Click off the walls or press Esc to finish."
+msgstr ""
+
+#: crates/core/src/commands.rs:3718
+msgid "Remove Wall Reveal"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/reveals.rs:355
+msgid "Restart Wall Reveal"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/reveals.rs:353
+msgid "Restart Wall Reveal: the next click starts a new groove at the cursor's height, rather than going on at the last one's"
+msgstr ""
+
+#: crates/core/src/walls/sweeps/reveals.rs:436
+msgid "Reveal"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/reveals.rs:348
+msgid "Vertical: the groove runs up the wall from its base to its top where the cursor is"
+msgstr ""
+
+#: crates/core/src/commands.rs:3690
+#: crates/ui-egui/src/orbit/reveals.rs:377
+#: crates/ui-egui/src/orbit/reveals.rs:421
+msgid "Wall Reveal"
+msgstr ""
+
+#: crates/core/src/commands.rs:3708
+msgid "Wall Reveal Properties"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/reveals.rs:367
+msgid "Wall Reveal · {} : {}, in Wall {}"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:3095
+msgid "Wall Reveals"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/reveals.rs:427
+msgid "Wall Reveals ({})"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/reveals.rs:259
+msgid "Wall {} can't take the groove there: {}"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2360
+msgid "Wall: Reveal"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/reveals.rs:15
+msgid "Wall: Reveal places in a 3D view, a section or an elevation: open one and click a wall."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2362
+msgid "Wall: Reveal: in a 3D view, a section or an elevation, click a wall to cut a groove along it with a profile"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/reveals.rs:194
+msgid "it stands on another base"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/reveals.rs:231
+msgid "{} · level with Wall {}"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "margines wiązania 0,75 in (19,05 mm)"
@@ -51733,4 +51831,10 @@ msgstr ""
 #~ msgstr ""
 #: crates/ui-egui/src/properties.rs:658
 #~ msgid "Annotation Margin Top"
+#~ msgstr ""
+#: crates/ui-egui/src/orbit/reveals.rs:206
+#~ msgid "at the cursor"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:9121
+#~ msgid "Point to a wall: the strip a click cuts lights on its face. Click to cut it, or off the walls to finish; Esc ends."
 #~ msgstr ""

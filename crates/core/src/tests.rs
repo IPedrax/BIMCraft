@@ -3304,6 +3304,7 @@ fn hostile_params_never_panic_or_break_the_model() {
     targeted.extend(crate::rehost_tests::sweep_payloads(&mut base));
     // A profile family and two joined walls, and the payloads that sweep them.
     targeted.extend(crate::wall_sweep_tests::sweep_payloads(&mut base));
+    targeted.extend(crate::wall_reveal_tests::sweep_payloads(&mut base));
     targeted.extend(crate::fascia_tests::sweep_payloads(&mut base));
     targeted.extend(crate::gutter_tests::sweep_payloads(&mut base));
     targeted.extend(crate::soffit_tests::sweep_payloads(&mut base));

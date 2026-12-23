@@ -4935,6 +4935,7 @@ impl BimApp {
     pub(crate) fn pick_up(&mut self, found: Vec<Id>, mods: Modifiers) {
         // A wall sweep is picked only in the 3D view, after this (`orbit/sweep_edit.rs`).
         self.sweep_sel = None;
+        self.reveal.sel = None;
         self.fascia_sel = None;
         // Edit Hosts' Add or Remove: the stair, ramp or floor picked joins the railing's hosts or leaves them.
         if self.railing_host_pick_up(&found) {
@@ -5090,6 +5091,9 @@ impl BimApp {
                     error: true,
                     folders: Vec::new(),
                 };
+            }
+            Tool::WallReveal => {
+                self.status = Status { text: t(crate::orbit::reveals::REVEAL_ELSEWHERE).into(), error: true, folders: Vec::new() };
             }
             Tool::Fascia => {
                 self.status = Status {

@@ -3066,6 +3066,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             framing_edits: Vec::new(),
             imported: None,
             sweeps: Vec::new(),
+            reveals: Vec::new(),
         };
         let id = m.insert(Element::Wall(wall));
         from.insert(id, who(w.ifc));

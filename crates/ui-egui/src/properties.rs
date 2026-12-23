@@ -3242,7 +3242,10 @@ impl BimApp {
         if self.roof_edge_launcher(ui) {
             return;
         }
-        // A wall's sweep picked: its own Properties, as Revit's Wall Sweeps, not its wall's.
+        // A wall's reveal picked: its own Properties, not its wall's; and a wall's sweep the same.
+        if self.reveal_properties(ui) {
+            return;
+        }
         if self.sweep_properties(ui) {
             return;
         }

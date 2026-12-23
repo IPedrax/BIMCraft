@@ -297,6 +297,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 22 also: a family may be a profile family (`category: profile`, its `profile` lines), a family's Sweep may take its profile
 /// from one it nests (`sweep.family`), and a wall may carry sweeps of one (`Wall::sweeps`); a build that reads up to 21 would
 /// refuse the category and leave the others out as fields it doesn't know. A file of 21 needs no step: it holds none.
+/// 22 also: a wall may have reveals (`Wall::reveals`), grooves cut by the same profiles; an earlier reader of 22 lists them as left
+/// out and shows the wall whole.
 /// 22 also: families can hold straight model lines (`model_lines`). A dimension can measure to a line
 /// (`{"model_line": guid}`) or to an end (with `point`). Readers through 21 refuse a file of 22 as newer.
 /// An earlier reader of 22 lists `model_lines` as left out and loses them on save. It refuses a file with
@@ -881,6 +883,9 @@ pub struct Wall {
     /// Its sweeps (Revit's Wall Sweep): profile families' cross-sections carried along its faces ([`crate::walls::sweeps`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sweeps: Vec<crate::walls::sweeps::WallSweep>,
+    /// Its reveals: grooves the same profile families cut along its faces ([`crate::walls::sweeps::reveals`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reveals: Vec<crate::walls::sweeps::reveals::WallReveal>,
 }
 
 /// An element's shape as another program drew it: its triangles in the model's axes, mm, by the material each is in, and the key
@@ -14841,6 +14846,7 @@ impl Model {
                 _ => None,
             }
         }));
+        out.extend(walls::sweeps::reveals::warnings(self));
         out.extend(crate::electrical::circuit_warnings(self));
         out.extend(crate::curtain::malformed_walls(self).into_iter().map(|id| format!("curtain wall {id}: {}", crate::curtain::MALFORMED)));
         out
@@ -19063,6 +19069,7 @@ mod tests {
             framing_edits: Vec::new(),
             imported: None,
             sweeps: Vec::new(),
+            reveals: Vec::new(),
         })
     }
 

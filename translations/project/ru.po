@@ -1643,6 +1643,22 @@ msgstr "Группа итога"
 msgid "Head Height"
 msgstr "Высота верха"
 
+#: crates/core/src/commands.rs:3718
+msgid "Remove Wall Reveal"
+msgstr "Удалить паз стены"
+
+#: crates/core/src/walls/sweeps/reveals.rs:436
+msgid "Reveal"
+msgstr "Паз"
+
+#: crates/core/src/commands.rs:3690
+msgid "Wall Reveal"
+msgstr "Паз стены"
+
+#: crates/core/src/commands.rs:3708
+msgid "Wall Reveal Properties"
+msgstr "Свойства паза стены"
+
 #: crates/core/src/title_starters.rs:76
 #~ msgid "Address"
 #~ msgstr "Адрес"
