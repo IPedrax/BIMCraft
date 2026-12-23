@@ -6807,9 +6807,9 @@ fn toposolid_zone(m: &Model, t: &crate::model::Toposolid, r: &PlanRange) -> Opti
 
 /// A family's plan marks, in the model's axes, each in its symbol's colour (none, ink): its fills first, under the
 /// rest, as a drafting filled region's patterns are drawn (`fill_pattern`); then its lines in their line styles (none, the
-/// category's pen), its lettering in the category's pen, its dots solid. A view's override of the element or its subcategory that sets a colour
-/// recolours them all
-/// ([`crate::graphics::Look::dress`]), a symbol's colour included, and halftone fades them.
+/// category's pen), its lettering in the category's pen, its dots solid. A view's override of the element or its subcategory
+/// that sets a colour recolours them all ([`crate::graphics::Look::dress`]), a symbol's colour included, and halftone
+/// fades them.
 fn marks(d: &mut Drawing, m: &Model, marks: &[(crate::family::Mark, Option<[u8; 3]>)]) {
     use crate::family::Mark;
     let ink = |c: &Option<[u8; 3]>| c.map_or(INK, |[r, g, b]| Rgb(r, g, b));
