@@ -841,7 +841,7 @@ msgstr ""
 msgid "New Construction"
 msgstr "Nová výstavba"
 
-#: crates/core/src/schedule.rs:3568
+#: crates/core/src/schedule.rs:3569
 msgid "No"
 msgstr "Ne"
 
@@ -1618,7 +1618,7 @@ msgstr "Pracovní deska"
 msgid "Years to Maturity"
 msgstr ""
 
-#: crates/core/src/schedule.rs:3568
+#: crates/core/src/schedule.rs:3569
 msgid "Yes"
 msgstr "Ano"
 
