@@ -244,11 +244,11 @@ msgid "4. BIMCraft compares the two grounds. Cut is the earth to dig out; fill i
 msgstr ""
 
 #: crates/ui-egui/src/editor/revision_table.rs:253
-msgid "90° Clockwise"
+msgid "90° Left"
 msgstr ""
 
 #: crates/ui-egui/src/editor/revision_table.rs:253
-msgid "90° Counterclockwise"
+msgid "90° Right"
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:833
@@ -37233,4 +37233,10 @@ msgstr "Верх"
 #~ msgstr ""
 #: crates/ui-egui/src/editor/revision_table.rs:183
 #~ msgid "Upward from its corner, the latest on top; downward, the latest at the bottom"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/revision_table.rs:253
+#~ msgid "90° Clockwise"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/revision_table.rs:253
+#~ msgid "90° Counterclockwise"
 #~ msgstr ""

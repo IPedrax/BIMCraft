@@ -168,7 +168,7 @@ fn a_revision_table_is_sorted_turned_hides_a_column_and_is_dragged_to_a_height()
     drag_family(&mut h, [300.0, 90.0, 0.0], [303.0, 102.0, 0.0], Modifiers::NONE, egui::PointerButton::Primary);
     assert!((tall(&h) - 42.0).abs() < 1.0, "{}", tall(&h));
     assert_eq!(serde_json::to_value(&table(&h).at).unwrap(), serde_json::json!([250.0, 60.0]), "its corner stays");
-    choose(&mut h, "Rotation on Sheet", "90° Counterclockwise");
+    choose(&mut h, "Rotation on Sheet", "90° Left");
     assert_eq!(table(&h).rotation, 90);
     h.get_by_label("Hide Date").scroll_to_me();
     h.run();
