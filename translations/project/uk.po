@@ -9,7 +9,7 @@ msgstr "Коротка назва типу, яку показують марки
 
 #: crates/core/src/type_mark.rs:70
 msgid "A short name for this one, which tags and schedules show"
-msgstr ""
+msgstr "Коротка назва цього елемента, яку показують марки й специфікації"
 
 #: crates/core/src/sheet.rs:1802
 msgid "AS INDICATED"
@@ -108,7 +108,7 @@ msgstr "Цегла 225 x 75"
 
 #: crates/core/src/schedule.rs:1585
 msgid "Building Story"
-msgstr ""
+msgstr "Поверх будівлі"
 
 #: crates/core/src/commands.rs:10313
 msgid "Camera"
@@ -183,7 +183,7 @@ msgstr "Колона"
 
 #: crates/core/src/type_mark.rs:20
 msgid "Comments"
-msgstr ""
+msgstr "Коментарі"
 
 #: crates/core/src/schedule.rs:1408
 msgid "Common Name"
@@ -398,7 +398,7 @@ msgstr "Фасад"
 
 #: crates/core/src/schedule.rs:1663
 msgid "Elevation from Level"
-msgstr ""
+msgstr "Висота від рівня"
 
 #: crates/core/src/panel_schedule.rs:391
 msgid "Estimated Current (A)"
@@ -1555,7 +1555,7 @@ msgstr "Захід"
 
 #: crates/core/src/type_mark.rs:77
 msgid "What there is to say of this one"
-msgstr ""
+msgstr "Що варто сказати про цей елемент"
 
 #: crates/core/src/tag_types.rs:176
 msgid "When Moved Away"

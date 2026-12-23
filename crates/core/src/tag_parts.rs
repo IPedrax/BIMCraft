@@ -458,7 +458,7 @@ impl Model {
         }
         let held = self.materials.get(material)?.parameters.get(name)?;
         let kind = materials::built_in(name).or_else(|| self.parameters.get(name).map(|p| p.kind))?;
-        Some(crate::schedule::shown_to(self.units, self.decimals, crate::schedule::kind_of(kind), held)).filter(|v| !v.trim().is_empty())
+        Some(crate::schedule::shown_to(self.units, self.decimals, crate::schedule::held(kind), held)).filter(|v| !v.trim().is_empty())
     }
 
     /// Where material tag `t`'s leader ends: in the middle of its layer, `leader_end` from the point it names, whatever the thickness of
