@@ -1183,11 +1183,11 @@ msgstr "Elenco delle tavole"
 
 #: crates/core/src/schedule.rs:1561
 msgid "Sheet Name"
-msgstr ""
+msgstr "Nome layout"
 
 #: crates/core/src/schedule.rs:1555
 msgid "Sheet Number"
-msgstr ""
+msgstr "Numero layout"
 
 #: crates/core/src/family/title_block.rs:24
 msgid "Sheet Right"
@@ -1453,7 +1453,7 @@ msgstr "Verticale"
 
 #: crates/core/src/schedule.rs:1562
 msgid "View Name"
-msgstr ""
+msgstr "Nome vista"
 
 #: crates/core/src/fixtures.rs:478
 msgid "Voice Outlet"

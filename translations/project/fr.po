@@ -1183,11 +1183,11 @@ msgstr ""
 
 #: crates/core/src/schedule.rs:1561
 msgid "Sheet Name"
-msgstr ""
+msgstr "Nom de la feuille"
 
 #: crates/core/src/schedule.rs:1555
 msgid "Sheet Number"
-msgstr ""
+msgstr "Numéro de la feuille"
 
 #: crates/core/src/family/title_block.rs:24
 msgid "Sheet Right"
@@ -1453,7 +1453,7 @@ msgstr "Vertical"
 
 #: crates/core/src/schedule.rs:1562
 msgid "View Name"
-msgstr ""
+msgstr "Nom de la vue"
 
 #: crates/core/src/fixtures.rs:478
 msgid "Voice Outlet"
