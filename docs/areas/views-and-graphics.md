@@ -177,7 +177,8 @@ paper mm to a front end's preview.
 
 A section's picture on a sheet has five pixels to the millimetre, and one picture has at most `view3d::MAX_SIDE` pixels
 a side, 819 mm of paper. `section_picture_in` draws a longer one in parts and joins them, each drawn a few pixels past its
-seam so that an edge on the seam is whole; past `MAX_PARTED` pixels in all it is drawn coarser, never cut short.
+seam so that an edge on the seam is whole; `MAX_PARTED`, the most
+pixels so joined, is more than the largest custom sheet has.
 
 A detail of a section or an elevation is seen along a line of its own, which starts where its region does, so on a sheet
 its frame is measured from there, not from the start of the view it is a detail of.

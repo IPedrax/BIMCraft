@@ -12,13 +12,21 @@ const EDGE: f64 = 0.5;
 /// The shortest piece of a line worth drawing, pixels.
 const SPECK: f32 = 0.05;
 
+/// A face of a roof's top: its ring in plan and the box round it, the plane of its underside, and how high the top is over that.
+struct Face {
+    ring: Vec<P2>,
+    bounds: (P2, P2),
+    plane: walls::Plane,
+    rise: f64,
+}
+
 /// A roof as it is seen from above: its top's faces, each a convex or simple ring in plan with the height of the top over it.
 struct Top {
     id: Id,
     /// The roof it runs into, whose top it ends at: neither hides the other.
     joins: Option<Id>,
     bounds: (P2, P2),
-    faces: Vec<(Vec<P2>, (P2, P2), walls::Plane, f64)>,
+    faces: Vec<Face>,
 }
 
 impl Top {
@@ -28,18 +36,17 @@ impl Top {
             .ok()?
             .into_iter()
             .filter_map(|(ring, plane)| {
-                let b = bounds(&ring)?;
                 let rise = m.roof_rise(r, &plane);
-                Some((ring, b, plane, rise))
+                Some(Face { bounds: bounds(&ring)?, ring, plane, rise })
             })
             .collect();
-        let all: Vec<P2> = faces.iter().flat_map(|(_, (lo, hi), _, _)| [*lo, *hi]).collect();
+        let all: Vec<P2> = faces.iter().flat_map(|f| [f.bounds.0, f.bounds.1]).collect();
         Some(Top { id, joins: r.join.and_then(|g| m.elements.id(g)), bounds: bounds(&all)?, faces })
     }
 
     /// How high its top is over `q`: the highest of the faces there, where they meet; none beside it or in a hole.
     fn at(&self, q: P2) -> Option<f64> {
-        self.faces.iter().filter(|(ring, b, _, _)| on(ring, *b, q)).map(|(_, _, plane, rise)| plane.at(q) + rise).reduce(f64::max)
+        self.faces.iter().filter(|f| on(&f.ring, f.bounds, q)).map(|f| f.plane.at(q) + f.rise).reduce(f64::max)
     }
 }
 
@@ -229,7 +236,7 @@ fn hidden(near: &[&Top], h: &Height, a: P2, b: P2) -> Vec<[f64; 2]> {
     for roof in near {
         // Where it passes from one face to the next, or off the roof.
         let mut cuts = vec![0.0, 1.0];
-        for (ring, _, _, _) in &roof.faces {
+        for Face { ring, .. } in &roof.faces {
             for (p, q) in geom::ring_edges(ring) {
                 let e = q - p;
                 let across = d.cross(e);
