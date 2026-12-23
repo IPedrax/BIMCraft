@@ -201,6 +201,15 @@ fn a_point_just_off_a_cut_wall_names_its_nearest_layer_and_one_farther_off_nothi
         let v = run(&mut s, "tag", json!({"ids": [wall], "view": section, "material": true, "at": [3000.0 - y, 1500]}));
         assert_eq!(v["materials"], json!([material]));
     }
+    // Just over its top and under its foot, the layer there, and the leader ends in it.
+    let top = s.model.top_z(&w);
+    for (z, k, material) in [(top + 50.0, 1, "Timber"), (top + 90.0, 2, "Plaster"), (-50.0, 0, "Brick")] {
+        let mid = 3000.0 - (bounds[k] + bounds[k + 1]) / 2.0;
+        let v = run(&mut s, "tag", json!({"ids": [wall], "view": section, "material": true, "at": [mid, z]}));
+        assert_eq!(v["materials"], json!([material]), "at {z}");
+        let id = v["ids"][0].as_u64().unwrap();
+        assert!(tag(&s, id).part.is_some() && (0.0..=top).contains(&end(&s, id).1), "{:?}", end(&s, id));
+    }
     let mut no = |p: Value, why: &str| {
         let e = s.execute("tag", &p).unwrap_err();
         assert!(e.contains(why), "{p}: {e}");
@@ -269,6 +278,8 @@ fn an_assembly_turned_inside_out_and_a_tag_given_another_wall_keep_their_materia
         let e = s.execute("modify", &json!({"id": tags[2], "part": part})).unwrap_err();
         assert!(e.contains("has no layer"), "{e}");
     }
+    let e = s.execute("modify", &json!({"id": tags[2], "part": null})).unwrap_err();
+    assert!(e.contains("names a layer"), "{e}");
     run(&mut s, "modify", json!({"id": tags[2], "part": last[1]}));
     assert_eq!(says(&s, tags[2]), "Timber");
 }
