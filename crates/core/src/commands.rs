@@ -3529,7 +3529,7 @@ pub static ALL: &[Command] = &[
          `pattern_angle`, degrees counter-clockwise (both shown by `elements`); to put a pattern line of one on a reference \
          line, or lock it there (`pattern_lock`, null to unlock), use `align_pattern`. A wall's surface patterns lie as `surface_patterns` \
          says, {exterior?, interior?}, each {start?: [mm along from its start end | null, mm up from its base | null], angle?: degrees as \
-         that side is seen, lock?}; a side given without the lock it had is unlocked, and what it doesn't say starts at the project's zero. A sheet's `orientation` is landscape or portrait: \
+         that side is seen, lock?}: what a side doesn't give stays, `lock: null` unlocks it, and a side null lies from the project's zero again. A sheet's `orientation` is landscape or portrait: \
          portrait swaps its paper's width and height, and the views on it keep their paper coordinates. A floor's, a \
          ceiling's, a roof's or a shaft's outline it sets is held to what `floor` says of it. For a footprint roof with \
          individual pitches, changing `slope` requires \

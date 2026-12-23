@@ -220,7 +220,7 @@ fn told(m: &Model, w: &Wall, tris: &[[P3; 3]]) -> Told {
 
 /// The fill pattern of lines wall `id` shows on `side`, the one in front where there are two.
 pub(crate) fn surface_pattern(m: &Model, id: Id, side: Side) -> Option<&str> {
-    let x = m.materials.get(material_of(m, id, m.elements.get(id)?, side.name())??)?;
+    let x = m.materials.get(material_of(m, id, m.elements.get(id)?, side.name())??).filter(|x| x.surface_image.is_none())?;
     let back = x.surface_background.as_ref().and_then(|b| b.fill.as_ref());
     x.surface_pattern.iter().chain(back).find(|n| m.fill_patterns.get(*n).is_some_and(|p| !p.is_solid())).map(String::as_str)
 }

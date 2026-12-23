@@ -314,7 +314,8 @@ fn relaid(m: &Model, id: Id, at: Place, lock: &PatternLock) -> Result<(P2, f64),
 
 /// Whether the pattern `at` on element `id` lies as `lock` has it.
 pub(crate) fn holds(m: &Model, id: Id, at: Place, lock: &PatternLock) -> bool {
-    (m.elements.get(id).and_then(|e| of(m, e, at))).is_some_and(|(p, angle, _)| relaid(m, id, at, lock).is_ok_and(|to| same(to, (p, angle))))
+    (m.elements.get(id).and_then(|e| of(m, e, at)))
+        .is_some_and(|(p, angle, _)| relaid(m, id, at, lock).is_ok_and(|to| same(to, (p, angle))))
 }
 
 /// `lock` of the pattern `at` on element `id` once the wall it is locked to ran back the other way, as Flip turns it: to the face that

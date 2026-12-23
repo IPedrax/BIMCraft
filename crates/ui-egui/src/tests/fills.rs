@@ -725,3 +725,103 @@ elevation {"facing": "south", "name": "South"}"#;
     // The other two are the levels' lines.
     assert!(single >= 15 && runs.len() - single <= 2, "{runs:?}");
 }
+
+/// A roof rising north at 30 degrees and a dormer's side wall on it, sided, seen from the west in a section drawn on screen.
+fn cheek() -> (Harness<'static, BimApp>, Id, Id) {
+    let house = r#"fill_pattern {"name": "Siding", "target": "model", "lines": [{"angle": 0, "spacing": 400}]}
+material {"name": "Boards", "surface": "Siding"}
+type {"category": "wall", "name": "Boards", "layers": [{"function": "structure", "material": "Boards", "thickness": 100}]}
+roof {"boundary": [[0, 0], [8000, 0], [8000, 8000], [0, 8000]], "slope": 30, "gables": [1, 3], "level": "Level 1"}
+wall {"points": [[3000, 500], [3000, 3500]], "type": "Boards", "height": 5000, "level": "Level 1"}
+section {"start": [-2000, 6000], "end": [-2000, 0]}"#;
+    let mut h = app(house);
+    let (roof, wall, view) = (ids(&h, "roof")[0], ids(&h, "wall")[0], ids(&h, "section")[0]);
+    h.state_mut().open_sheet(Sheet::Section(view));
+    h.run();
+    h.run();
+    (h, roof, wall)
+}
+
+/// How far the pattern on the side of `wall` seen from the west is turned, degrees, and whether it is locked.
+fn cheek_lies(h: &Harness<BimApp>, wall: Id) -> (f64, bool) {
+    let is = h.state().session.model.wall(wall).unwrap().surface_patterns.exterior;
+    (is.angle, is.lock.is_some())
+}
+
+/// A point on the main roof's slope over the south eave, clear of the wall, and one on a line of the wall's siding, in the view's terms.
+fn on_slope_and_siding(h: &Harness<BimApp>, roof: Id, wall: Id) -> (P2, P2) {
+    let m = &h.state().session.model;
+    let Sheet::Section(view) = h.state().sheet else { panic!() };
+    let (_, (a, b)) = bimcraft_core::fills::side::slopes(m, view, roof)
+        .into_iter()
+        .find(|(_, (a, b))| a.1 > b.1 && b.0 > 5000.0)
+        .expect("the south slope falls to the right");
+    let on = b + (a - b) * 0.03;
+    let d = &h.state().cut.drawn.as_ref().unwrap().4;
+    let line = (0..200)
+        .map(|i| d.view.px(P2(4000.0, 2600.0 + 12.0 * f64::from(i))))
+        .find_map(|q| d.pattern_line(q, 2.0).filter(|(of, _)| *of == wall))
+        .expect("a line of the siding");
+    (on, P2(4000.0, line.1.0.1))
+}
+
+#[test]
+fn a_dormers_siding_is_aligned_to_the_main_roofs_slope_in_a_section_locked_by_the_padlock_and_follows_the_pitch() {
+    let (mut h, roof, wall) = cheek();
+    let (slope, siding) = on_slope_and_siding(&h, roof, wall);
+    shortcut(&mut h, "AL");
+    click(&mut h, slope);
+    assert!(matches!(h.state().tool, Tool::Align(Some(_))), "{}", h.state().status.text);
+    click(&mut h, siding);
+    let (angle, locked) = cheek_lies(&h, wall);
+    assert!((angle.abs() - 30.0).abs() < 0.01 && !locked, "{angle} {locked} {}", h.state().status.text);
+    press(&mut h, "Lock pattern");
+    assert!(cheek_lies(&h, wall).1, "{}", h.state().status.text);
+    h.state_mut().run("modify", json!({"id": roof, "slope": 40}));
+    h.run();
+    let (angle, locked) = cheek_lies(&h, wall);
+    assert!((angle.abs() - 40.0).abs() < 0.01 && locked, "{angle} {locked}");
+    // The padlock shows shut, and a click on it lets the pattern stay as it lies.
+    press(&mut h, "Unlock pattern");
+    let (angle, locked) = cheek_lies(&h, wall);
+    assert!((angle.abs() - 40.0).abs() < 0.01 && !locked, "{angle} {locked}");
+    assert!(h.state().status.text.contains("unlocked"), "{}", h.state().status.text);
+}
+
+#[test]
+fn the_options_bars_lock_locks_a_walls_pattern_in_a_section_in_the_one_step() {
+    let (mut h, roof, wall) = cheek();
+    let (slope, siding) = on_slope_and_siding(&h, roof, wall);
+    shortcut(&mut h, "AL");
+    press(&mut h, "Lock to the line picked");
+    click(&mut h, slope);
+    click(&mut h, siding);
+    assert!(cheek_lies(&h, wall).1, "{}", h.state().status.text);
+    assert!(h.query_by_label("Lock pattern").is_none());
+    h.state_mut().run("undo", json!({}));
+    assert_eq!(cheek_lies(&h, wall), (0.0, false));
+}
+
+#[test]
+fn tab_picks_a_walls_pattern_in_a_section_and_rotate_and_delete_change_that_side_alone() {
+    let (mut h, roof, wall) = cheek();
+    let (_, siding) = on_slope_and_siding(&h, roof, wall);
+    h.state_mut().selection = vec![wall];
+    h.run();
+    hover(&mut h, siding);
+    key(&mut h, Key::Tab);
+    assert_eq!(h.state().pattern_picked, Some(wall), "{}", h.state().status.text);
+    shortcut(&mut h, "RO");
+    let Tool::Rotate { centre, .. } = h.state().tool else { panic!("{:?}", h.state().tool) };
+    click(&mut h, centre + P2(1000.0, 0.0));
+    click(&mut h, centre + P2(1000.0, 1000.0));
+    let (angle, _) = cheek_lies(&h, wall);
+    assert!((angle - 45.0).abs() < 1.0, "{angle} {}", h.state().status.text);
+    let w = h.state().session.model.wall(wall).unwrap();
+    assert_eq!((w.surface_patterns.interior, w.start), (Default::default(), P2(3000.0, 500.0)));
+    // Delete puts the pattern back and leaves the wall.
+    key(&mut h, Key::Delete);
+    assert_eq!((cheek_lies(&h, wall), ids(&h, "wall").len()), ((0.0, false), 1), "{}", h.state().status.text);
+    key(&mut h, Key::Escape);
+    assert_eq!((h.state().pattern_picked, h.state().selection.as_slice()), (None, [wall].as_slice()));
+}
