@@ -385,6 +385,7 @@ pub fn transformed(s: &Symbol, f: &dyn Fn(P2) -> P2, turn: f64, k: f64, values: 
     }
     if let Some(t) = &mut out.revisions {
         t.at = to(&t.at[0], &t.at[1]);
+        t.turn(turn);
         if k != 1.0 {
             for e in t.sizes_mut() {
                 *e = Expr::Number(num(e) * k);

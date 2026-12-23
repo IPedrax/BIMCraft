@@ -3309,9 +3309,11 @@ pub static ALL: &[Command] = &[
          on: Edit Vertices' Twist), code?: a script (Model by Code: its shape made by the code from the family's parameters, \
          in place of a sketch; see `model_by_code`)}], profile?: [sketch lines] (a profile family's cross-section: closed loops in its x and y, \
          its origin what a sweep places, the host's face along y and the shape toward +x), symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right, valign?: top|middle|bottom, text_type?, wrap?, angle?, parts?: [{parameter, prefix?, suffix?, sample?, break?}] (a label: its value becomes their {Parameter} text)} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?} | revisions?: {at: [x, y], columns: [{say: number|date|description|sequence|issued_to|issued_by, \
-         width, heading?, align?}], row, height, text_type?, up?, headings?, rows?, blank?} (a title block's table of its sheet's revisions, on a \
-         corner that stays: `up`, from its bottom left with the latest on top, else down from its top left; `row` and `height` \
-         mm; `rows` the most it shows, 10 unless it says, the latest; `blank` rules them all), style?, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
+         width, heading?, align?, hidden?}], row, height, text_type?, up?, headings?, rows?, blank?, descending?, tall?, \
+         rotation?: 0|90|180|-90} (a title block's table of its sheet's revisions, on a \
+         corner that stays: `up`, from its bottom left, else down from its top left, the latest farthest from the headings, or \
+         by them with `descending`; `row` and `height` mm; `rows` the most it shows, 10 unless it says, the latest, or with \
+         `tall`, mm, those that fit that height; `blank` rules it all; turned `rotation` degrees counter-clockwise about its corner), style?, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
          form's fields}, text_types?: {name: {font?, size?, bold?, italic?, underline?, width_factor?, letter_spacing?, color?, border?, \
          border_offset?, border_pen?}} (an annotation family's own text types, the whole map replaced: a text's `text_type` \
          names one, else the project's of that name; its size is the text's height), groups?: [{guid?, name, symbols: [guid, …], \

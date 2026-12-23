@@ -149,8 +149,13 @@ impl SymbolDraw {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SymbolNode {
     Line(usize),
-    Ring { ring: usize, point: usize },
+    Ring {
+        ring: usize,
+        point: usize,
+    },
     ArcGrip(usize),
+    /// A revision table's far edge, which sets its height.
+    Height,
 }
 
 /// A symbol coordinate moved by `d`: a number by adding it, a formula by adding it to the formula, so the expression stays
@@ -1423,6 +1428,12 @@ impl FamilyEditor {
     /// model, finds it.
     fn symbol_at(&self, m: &bimcraft_core::model::Model, q: P2, reach: f64) -> Option<(usize, Option<SymbolNode>)> {
         let f = self.shown_family().ok()?;
+        // The grip of a selected revision table's height, before the rule it stands on.
+        if let Some(i) = self.selected_symbol()
+            && self.table_grip(i).is_some_and(|(p, _)| p.dist(q) <= reach)
+        {
+            return Some((i, Some(SymbolNode::Height)));
+        }
         let marks = bimcraft_core::family::annotation::marks_indexed(&f, &self.values()).unwrap_or_default();
         for (i, mark) in marks {
             match mark {
@@ -1490,6 +1501,9 @@ impl FamilyEditor {
     }
 
     fn drag_symbol(&mut self, i: usize, node: Option<SymbolNode>, d: P2) {
+        if node == Some(SymbolNode::Height) {
+            return self.drag_table(i, d);
+        }
         let Some(y) = self.symbols.get_mut(i) else { return };
         shift_symbol(y, node, d);
     }
@@ -1505,6 +1519,9 @@ impl FamilyEditor {
             painter.circle_stroke(screen(p), 4.0, Stroke::new(1.0, Color32::WHITE));
         };
         let selected = self.selected_symbol().and_then(|i| self.symbols.get(i));
+        if let Some((p, _)) = self.selected_symbol().and_then(|i| self.table_grip(i)) {
+            grip(p);
+        }
         // The selection's own highlight is `select_box`'s, for every element; here are the grips a drag takes.
         match mark {
             PaperMark::Line { pts, .. } => match selected.map(|y| y.part) {

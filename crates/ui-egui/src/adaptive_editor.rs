@@ -345,6 +345,8 @@ pub(crate) enum Slot {
     Rotation,
     /// A revision table's row height.
     Row,
+    /// A revision table's height, User Defined.
+    Tall,
     /// The width of a revision table's column, by its place.
     Column(usize),
 }
