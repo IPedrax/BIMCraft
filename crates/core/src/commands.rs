@@ -3527,7 +3527,7 @@ pub static ALL: &[Command] = &[
          `keep: body` it stays where it is and its line moves across it instead. \
          A filled region's, a floor's or a toposolid's model pattern is set by `pattern_origin` [x, y], plan mm, where its lines start, and \
          `pattern_angle`, degrees counter-clockwise (both shown by `elements`); to put a pattern line of one on a reference \
-         line, Model::align_pattern gives the `pattern_origin` that does. A sheet's `orientation` is landscape or portrait: \
+         line, or lock it there (`pattern_lock`, null to unlock), use `align_pattern`. A sheet's `orientation` is landscape or portrait: \
          portrait swaps its paper's width and height, and the views on it keep their paper coordinates. A floor's, a \
          ceiling's, a roof's or a shaft's outline it sets is held to what `floor` says of it. For a footprint roof with \
          individual pitches, changing `slope` requires \
@@ -3962,6 +3962,26 @@ pub static ALL: &[Command] = &[
          default) is as drawn; a drafting one is the drawing on paper, at the view's scale. The tile is 0.05 to 100000 \
          each way, and holds at most 256 lines. It returns the pattern's `name` and the `pattern`",
         make_fill_pattern,
+    ),
+    edit(
+        "align_pattern",
+        ui_msg!("Align Pattern"),
+        &[],
+        "{id, line?: [[x, y], [x, y]], to?: [[x, y], [x, y]], lock?: {id, face?}} lays the pattern of a filled region, a floor or a toposolid so \
+         that its line `line` lies on the line `to`, plan mm: the whole pattern turns the short way where they don't run the same way, then \
+         moves across. With `lock`, a line of another element as a dimension names it, the pattern is then locked to that line and \
+         follows it when it moves or turns; without `line` and `to` it is locked as it lies. A detail line locks only the pattern of a \
+         region of its own view. A locked pattern moved or turned by itself is unlocked, as one is whose line is deleted: the reply of \
+         any command says so as `unlocked`, [{id, from}]. Returns `pattern_origin`, `pattern_angle` and `pattern_lock`",
+        align_pattern,
+    ),
+    edit(
+        "rotate_pattern",
+        ui_msg!("Rotate Pattern"),
+        &[],
+        "{id, about: [x, y], angle} turns the pattern of a filled region, a floor or a toposolid by `angle` degrees counter-clockwise \
+         about the point `about`, plan mm, the element staying as it is. Returns `pattern_origin` and `pattern_angle`",
+        rotate_pattern,
     ),
     edit(
         "make_line_pattern",
@@ -14706,6 +14726,7 @@ fn toposolid(s: &mut Session, p: &Value) -> R {
         interval,
         pattern_origin: P2(0.0, 0.0),
         pattern_angle: 0.0,
+        pattern_lock: None,
         name: name.clone(),
         params: BTreeMap::new(),
         host: None,
@@ -16696,6 +16717,7 @@ fn floor(s: &mut Session, p: &Value) -> R {
         framing_angle: None,
         pattern_origin: P2(0.0, 0.0),
         pattern_angle: 0.0,
+        pattern_lock: None,
         joined_by: Vec::new(),
         void_cuts: Vec::new(),
     }));
@@ -27650,6 +27672,7 @@ const PLACED_BY: &[&str] = &[
     "section_box",
     "pattern_origin",
     "pattern_angle",
+    "pattern_lock",
     "join",
     "attach_top",
     "attach_base",
@@ -29454,6 +29477,10 @@ fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
         // Copied with what cuts it, a copy is cut by that one's copy; copied alone, by nothing.
         if let Some(list) = m.elements.get_mut(id).and_then(Element::joined_by_mut) {
             list.retain_mut(|g| hosts.get(g).map(|to| *g = *to).is_some());
+        }
+        // Its pattern keeps to the copy of what it is locked to, and lets go of what wasn't copied with it.
+        if let Some(e) = m.elements.get_mut(id) {
+            crate::fills::lock::copied(e, |g| hosts.get(g).copied());
         }
         let ties = match m.elements.get_mut(id) {
             Some(Element::Wall(w)) => vec![&mut w.attach_top, &mut w.attach_base],
@@ -34219,6 +34246,61 @@ fn make_fill_pattern(s: &mut Session, p: &Value) -> R {
     Ok(json!({"name": name, "pattern": pattern}))
 }
 
+/// The element `id` of `p` whose pattern a command turns.
+fn pattern_of(c: &str, m: &Model, p: &Value) -> Result<(Id, P2, f64), String> {
+    let id = p.get("id").filter(|v| !v.is_null()).ok_or_else(|| bad(c, "`id`, whose pattern it is, is required"))?;
+    let id = element_id(c, m, id)?;
+    refuse_pinned(c, m, &[id], "align")?;
+    let (at, angle, _) = (m.elements.get(id).and_then(crate::fills::lock::of))
+        .ok_or_else(|| bad(c, format!("{id} has no pattern to turn; a filled region, a floor or a toposolid has")))?;
+    Ok((id, at, angle))
+}
+
+fn align_pattern(s: &mut Session, p: &Value) -> R {
+    use crate::fills::lock;
+    let c = "align_pattern";
+    only(c, p, &["id", "line", "to", "lock"])?;
+    let (id, mut at, mut angle) = pattern_of(c, &s.model, p)?;
+    let to = shaped::<Reference>(c, p, "lock", "{id, face?}, a line as a dimension names it")?.map(|r| resolved_reference(&s.model, r));
+    let aligning = !(absent(p.get("line")) && absent(p.get("to")));
+    if !aligning && to.is_none() {
+        return Err(bad(c, "give the `line` of the pattern and the line `to` lay it on, or what to `lock` it to"));
+    }
+    let mut now = s.model.elements.get(id).and_then(lock::of).and_then(|(.., l)| l);
+    if aligning {
+        let line = |key: &str| match points(c, p, key)?.as_slice() {
+            &[a, b] => Ok((a, b)),
+            _ => Err(bad(c, format!("`{key}` is a line, by two points of it"))),
+        };
+        (at, angle) = s.model.align_pattern(id, line("to")?, line("line")?).map_err(|e| bad(c, e))?;
+    }
+    if let Some(e) = s.model_mut().elements.get_mut(id) {
+        lock::put(e, (at, angle, now));
+    }
+    if let Some(to) = to {
+        now = Some(lock::lock(&s.model, id, to).map_err(|e| bad(c, e))?);
+        if let Some(e) = s.model_mut().elements.get_mut(id) {
+            lock::put(e, (at, angle, now));
+        }
+    }
+    Ok(json!({"ids": [id], "pattern_origin": at, "pattern_angle": angle, "pattern_lock": now}))
+}
+
+fn rotate_pattern(s: &mut Session, p: &Value) -> R {
+    use crate::fills::lock;
+    let c = "rotate_pattern";
+    only(c, p, &["id", "about", "angle"])?;
+    let (id, at, angle) = pattern_of(c, &s.model, p)?;
+    let about = point_req(c, p, "about")?;
+    let by = num(c, p, "angle")?.filter(|a| a.abs() <= 360.0).ok_or_else(|| bad(c, "`angle` is degrees between -360 and 360"))?;
+    let (at, angle) = (micron(lock::turned_about(at, about, by.to_radians())), lock::half_turn(angle + by));
+    if let Some(e) = s.model_mut().elements.get_mut(id) {
+        let now = lock::of(e).and_then(|(.., l)| l);
+        lock::put(e, (at, angle, now));
+    }
+    Ok(json!({"ids": [id], "pattern_origin": at, "pattern_angle": angle}))
+}
+
 fn make_line_pattern(s: &mut Session, p: &Value) -> R {
     let c = "make_line_pattern";
     only(c, p, &["ids", "from", "to", "name"])?;
@@ -34343,6 +34425,7 @@ fn filled_region(s: &mut Session, p: &Value) -> R {
         sketch: lines,
         pattern_origin: P2(0.0, 0.0),
         pattern_angle: 0.0,
+        pattern_lock: None,
     };
     let id = s.model_mut().insert(Element::FilledRegion(r));
     Ok(json!({"id": id, "area_m2": m2(profile.area())}))

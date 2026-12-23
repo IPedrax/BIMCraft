@@ -31,6 +31,8 @@ pub struct Lookup {
     walls: Arc<BTreeSet<Id>>,
     /// The dimensions.
     dimensions: Arc<BTreeSet<Id>>,
+    /// The elements whose pattern is locked to something ([`crate::fills::lock`]).
+    pattern_locked: Arc<BTreeSet<Id>>,
     /// The grids.
     grids: Arc<BTreeSet<Id>>,
     /// Each plan tile's walls, by band of height: those whose location line's box reaches into it (an arc's, its circle's)
@@ -352,6 +354,9 @@ impl Lookup {
             }
             _ => {}
         }
+        if crate::fills::lock::locked(e) {
+            Arc::make_mut(&mut self.pattern_locked).insert(id);
+        }
         if let Some(cat) = RARE.iter().find(|c| **c == e.category()) {
             Arc::make_mut(self.rare.entry(cat).or_default()).insert(id);
         }
@@ -435,6 +440,7 @@ impl Lookup {
         for set in [
             &mut self.walls,
             &mut self.dimensions,
+            &mut self.pattern_locked,
             &mut self.grids,
             &mut self.everywhere,
             &mut self.levels,
@@ -571,6 +577,11 @@ impl Lookup {
             }
         }
         out
+    }
+
+    /// The elements whose pattern is locked to something, by id.
+    pub fn pattern_locked(&self) -> impl Iterator<Item = Id> + '_ {
+        self.pattern_locked.iter().copied()
     }
 
     /// The dimensions, by id.
