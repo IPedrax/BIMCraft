@@ -783,6 +783,8 @@ pub(crate) enum TableKey {
     Element(crate::ids::Guid),
     /// One every project has, by its category ([`VIEWS`]), while it is not the project's own.
     Builtin(String),
+    /// Either, with the columns it hides ([`table_with_hidden`]).
+    WithHidden(Box<TableKey>),
 }
 
 /// The schedules every project has, as views: each one's category, and its name. Each is the
@@ -2547,16 +2549,37 @@ fn wall_sweeps(m: &Model) -> Vec<(Id, &Element, Value)> {
 /// the schedule `sc` is: the element's id, or `None` for a schedule every project has. A command's copy of the model makes
 /// the table again.
 pub fn table_kept(m: &Model, view: Option<Id>, sc: &Schedule) -> Result<Arc<Table>, String> {
-    let key = match view {
-        Some(id) => TableKey::Element(m.guid(id)),
-        None => TableKey::Builtin(sc.of.clone()),
-    };
+    let key = key_of(m, view, sc);
     // A takeoff reads the materials' densities and the types' layers, a sweep and a fascia their profile's family and their
     // type: an edit to one doesn't reach them through the elements' state this cache is kept by, but [`rows`] is told of it.
     if sc.takeoff.is_some() || matches!(category(&sc.of).as_str(), "wallsweep" | "fascia") {
         return rows::settled(m, &key, sc);
     }
     m.derived.kept_table(&m.elements, key.clone(), || rows::table(m, &key, sc))
+}
+
+fn key_of(m: &Model, view: Option<Id>, sc: &Schedule) -> TableKey {
+    match view {
+        Some(id) => TableKey::Element(m.guid(id)),
+        None => TableKey::Builtin(sc.of.clone()),
+    }
+}
+
+/// [`table_kept`] with the columns its hidden fields would have, a column for each of [`fields_of`] in turn: what a window shows
+/// while the schedule is worked on, the hidden ones dimmed. No sheet or file has them.
+pub fn table_with_hidden(m: &Model, view: Option<Id>, sc: &Schedule) -> Result<Arc<Table>, String> {
+    if sc.takeoff.is_some() || !sc.fields.iter().any(|f| f.hidden) {
+        return table_kept(m, view, sc);
+    }
+    let mut all = sc.clone();
+    all.fields.iter_mut().for_each(|f| f.hidden = false);
+    let key = TableKey::WithHidden(Box::new(key_of(m, view, sc)));
+    m.derived.kept_table(&m.elements, key.clone(), || rows::table(m, &key, &all))
+}
+
+/// The fields of schedule `sc`, hidden ones too: those it chose, or its category's.
+pub fn fields_of(sc: &Schedule) -> Vec<Field> {
+    chosen(sc, &category(&sc.of))
 }
 
 /// Whether field `name` is measured from solids or from the bars and members round its element ([`crate::commands::Parts`]).

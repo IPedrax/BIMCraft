@@ -1,0 +1,241 @@
+//! The schedule's grid: what is laid out, its columns moved, resized, sorted, hidden and renamed at their headings, its cells
+//! picked in ranges, found and added up. Every change goes through the `schedule` command, as one undo step.
+
+use super::*;
+
+/// A box with eight doors marked D-1 to D-8 in it, and a schedule of them.
+fn doors() -> Harness<'static, BimApp> {
+    let mut script = BOX.to_string();
+    for i in 0..8 {
+        script += &format!("\ndoor {{\"at\": [{}, {}]}}", 1000 + (i % 4) * 1900, if i < 4 { 0 } else { 6000 });
+    }
+    let mut h = app(&script);
+    for (i, id) in ids(&h, "door").into_iter().enumerate() {
+        h.state_mut().session.execute("modify", &json!({"id": id, "mark": format!("D-{}", i + 1)})).unwrap();
+    }
+    h.state_mut()
+        .session
+        .execute("schedule", &json!({"name": "Doors", "category": "door", "fields": ["Mark", "Type", "Width", "Height"], "sort": ["Mark"]}))
+        .unwrap();
+    h.run();
+    browse(&mut h, "Doors");
+    h
+}
+
+/// The schedule on screen, as the model has it.
+fn on_screen(h: &Harness<BimApp>) -> bimcraft_core::model::Schedule {
+    h.state().shown_schedule().expect("a schedule on screen").1
+}
+
+fn names(h: &Harness<BimApp>) -> Vec<String> {
+    on_screen(h).fields.iter().map(|f| f.name.clone()).collect()
+}
+
+/// The heading `label` in the schedule: Properties and the browser may say the same.
+fn heading(h: &Harness<BimApp>, label: &str) -> egui::Rect {
+    let view = h.state().view_rect;
+    h.get_all_by_label(label).map(|n| n.rect()).find(|r| view.contains(r.center())).unwrap_or_else(|| panic!("no heading {label}"))
+}
+
+fn drag(h: &mut Harness<BimApp>, from: Pos2, to: Pos2) {
+    h.hover_at(from);
+    h.run();
+    let press = |pos, pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    h.event(press(from, true));
+    h.run_steps(1);
+    for i in 1..=4 {
+        h.event(Event::PointerMoved(from + (to - from) * (i as f32 / 4.0)));
+        h.run_steps(1);
+    }
+    h.event(press(to, false));
+    h.run();
+}
+
+/// Opens the menu of column `label` and picks `item`.
+fn column(h: &mut Harness<BimApp>, label: &str, item: &str) {
+    let at = h.get_by_label(&format!("Column: {label}")).rect().center();
+    click_at(h, at);
+    choose_item(h, item);
+}
+
+#[test]
+fn the_grid_lays_out_only_the_rows_in_sight() {
+    let mut script = BOX.to_string();
+    for i in 0..400 {
+        script += &format!("\nlevel {{\"name\": \"Storey {i}\", \"elevation\": {}}}", 4000 + i * 3000);
+    }
+    let mut h = app(&script);
+    browse(&mut h, "Level Schedule");
+    let laid = h.state().schedule_rows.len();
+    assert!((5..80).contains(&laid), "{laid} rows of 400 are laid out");
+    // The last comes into sight with the keys, and its element is picked.
+    let first = h.state().schedule_rows[0].1.center();
+    click_at(&mut h, first);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::End);
+    h.run();
+    let last = ids(&h, "level").len() - 1;
+    assert_eq!(h.state_mut().schedule_view().range().map(|[r, _]| r), Some((last, last)));
+    assert_eq!(h.state().selection.len(), 1);
+    assert!(h.query_by_label("Storey 399").is_some(), "the last row is drawn");
+}
+
+#[test]
+fn a_heading_dragged_moves_its_column_as_one_undo_step() {
+    let mut h = doors();
+    let (width, mark) = (heading(&h, "Width (mm)"), heading(&h, "Mark"));
+    drag(&mut h, width.center(), pos2(mark.left() + 3.0, mark.center().y));
+    assert_eq!(names(&h), ["Width", "Mark", "Type", "Height"]);
+    h.state_mut().run("undo", json!({}));
+    h.run();
+    assert_eq!(names(&h), ["Mark", "Type", "Width", "Height"]);
+}
+
+#[test]
+fn a_columns_right_edge_dragged_gives_it_a_width_on_paper_and_a_double_click_fits_it() {
+    let mut h = doors();
+    let edge = h.get_by_label("Width of Type").rect().center();
+    drag(&mut h, edge, edge + vec2(60.0, 0.0));
+    let wide = on_screen(&h).fields[1].width_mm.expect("a width of its own");
+    let was = heading(&h, "Type").width();
+    assert!((f64::from(was) / 5.0 - wide).abs() < 1.0, "{wide} mm shows {was} wide");
+    let edge = h.get_by_label("Width of Type").rect().center();
+    double_click_at(&mut h, edge);
+    h.run();
+    assert_eq!(on_screen(&h).fields[1].width_mm, None, "fitted to its cells again");
+}
+
+#[test]
+fn a_columns_menu_sorts_totals_hides_and_inserts() {
+    let mut h = doors();
+    column(&mut h, "Mark", "Sort Descending");
+    assert!(on_screen(&h).sort[0].descending);
+    let top = h.state().schedule_rows[0].2.clone();
+    let Some(Element::Door(d)) = h.state().session.model.elements.get(top[0]) else { panic!("a door") };
+    assert_eq!(d.mark, "D-8");
+    column(&mut h, "Width (mm)", "Calculate Total");
+    assert!(on_screen(&h).fields[2].total);
+    column(&mut h, "Type", "Hide Column");
+    assert!(on_screen(&h).fields[1].hidden);
+    assert!(h.query_by_label("Column: Type").is_none(), "the column is gone");
+    // The hidden one shows, dimmed, when asked for, and the sheet's table is without it still.
+    h.get_by_label("Hidden Columns").click();
+    h.run();
+    h.get_by_label("Column: Type");
+    column(&mut h, "Type", "Unhide Column");
+    assert!(!on_screen(&h).fields[1].hidden);
+}
+
+#[test]
+fn a_heading_is_renamed_where_it_stands() {
+    let mut h = doors();
+    column(&mut h, "Type", "Rename Heading");
+    h.run();
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    h.event(Event::Text("Kind of door".into()));
+    h.run();
+    h.key_press(Key::Enter);
+    h.run();
+    assert_eq!(on_screen(&h).fields[1].heading.as_deref(), Some("Kind of door"));
+    heading(&h, "Kind of door");
+}
+
+#[test]
+fn a_cells_value_filters_and_the_columns_menu_clears_it() {
+    let mut h = doors();
+    let at = h.get_by_label("D-3").rect().center();
+    right_click_at(&mut h, at);
+    choose_item(&mut h, "Leave Out This Value");
+    assert_eq!(on_screen(&h).filters.len(), 1);
+    assert!(h.query_by_label("D-3").is_none());
+    column(&mut h, "Mark", "Clear This Field's Filters");
+    assert!(on_screen(&h).filters.is_empty());
+    h.get_by_label("D-3");
+}
+
+#[test]
+fn cells_dragged_over_are_added_up_and_their_rows_picked() {
+    let mut h = doors();
+    let (d2, d4) = (h.get_by_label("D-2").rect(), h.get_by_label("D-4").rect());
+    let width = heading(&h, "Width (mm)").center().x;
+    drag(&mut h, pos2(width, d2.center().y), pos2(width, d4.center().y));
+    let [rows, columns] = h.state_mut().schedule_view().range().expect("a range");
+    assert_eq!((rows, columns), ((1, 3), (2, 2)));
+    assert_eq!(h.state().selection.len(), 3, "the doors of the three rows");
+    let said = h.query_all_by(|n| n.label().is_some_and(|l| l.contains("Sum:"))).count();
+    assert_eq!(said, 1, "what they come to is said");
+    // Shift with an arrow makes it longer.
+    h.key_press_modifiers(Modifiers::SHIFT, Key::ArrowDown);
+    h.run();
+    assert_eq!(h.state_mut().schedule_view().range().unwrap()[0], (1, 4));
+    assert_eq!(h.state().selection.len(), 4);
+}
+
+#[test]
+fn what_is_typed_in_find_is_gone_to_with_enter() {
+    let mut h = doors();
+    h.get_by_label("Find in schedule").click();
+    h.run();
+    h.event(Event::Text("D-6".into()));
+    h.run();
+    h.key_press(Key::Enter);
+    h.run();
+    assert_eq!(h.state_mut().schedule_view().at, Some((5, 0)));
+    let Some(Element::Door(d)) = h.state().session.model.elements.get(h.state().selection[0]) else { panic!("a door") };
+    assert_eq!(d.mark, "D-6");
+}
+
+#[test]
+fn a_door_picked_elsewhere_comes_into_sight_and_selected_only_leaves_the_rest_out() {
+    let mut h = doors();
+    let door = ids(&h, "door")[4];
+    h.state_mut().selection = vec![door];
+    h.run();
+    assert_eq!(h.state_mut().schedule_view().at, Some((4, 0)));
+    h.get_by_label("Selected Only").click();
+    h.run();
+    assert_eq!(h.state().schedule_rows.iter().map(|r| r.2.clone()).collect::<Vec<_>>(), [vec![door]]);
+}
+
+#[test]
+fn ctrl_and_the_wheel_zoom_the_grid_and_ctrl_0_puts_it_back() {
+    let mut h = doors();
+    let at = h.get_by_label("D-1").rect();
+    h.hover_at(at.center());
+    h.event(Event::Zoom(1.5));
+    h.run();
+    let big = h.get_by_label("D-1").rect();
+    assert!((big.height() / at.height() - 1.5).abs() < 0.1, "{} to {}", at.height(), big.height());
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Num0);
+    h.run();
+    assert!((h.get_by_label("D-1").rect().height() - at.height()).abs() < 0.5);
+}
+
+/// Screenshots of the grid in the three looks, to be looked at: `SHOTS=<folder> cargo test … schedgrid_shots -- --ignored`.
+#[test]
+#[ignore = "needs a graphics card or Mesa, and someone to look"]
+fn schedgrid_shots() {
+    let folder = std::env::var("SHOTS").expect("SHOTS names a folder");
+    for (look, dark) in [("light", false), ("dark", true)] {
+        for dressed in [false, true] {
+            let mut h = doors();
+            h.set_size(vec2(1500.0, 800.0));
+            if dark {
+                h.ctx.set_theme(egui::Theme::Dark);
+            }
+            h.state_mut().run(
+                "schedule",
+                json!({"name": "Doors", "appearance": {"stripe": [235, 241, 250], "heading": {"background": [205, 217, 235]}},
+                       "fields": ["Mark", "Type", {"name": "Width", "total": true, "alignment": "right"}, {"name": "Height", "hidden": true}, "Level", "Wall"],
+                       "conditional": [{"field": "Mark", "op": "equals", "value": "D-2", "text_color": [200, 0, 0], "bold": true}]}),
+            );
+            h.state_mut().schedule_view().dressed = dressed;
+            h.state_mut().schedule_view().hidden = true;
+            h.run();
+            let (a, b) = (h.get_by_label("D-2").rect().center(), h.get_by_label("D-5").rect().center());
+            let x = heading(&h, "Width (mm)").center().x;
+            drag(&mut h, pos2(x, a.y), pos2(x, b.y));
+            h.run_steps(3);
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("schedgrid-{look}-{dressed}.png"))).unwrap();
+        }
+    }
+}

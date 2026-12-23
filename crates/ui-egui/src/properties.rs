@@ -5614,6 +5614,11 @@ impl BimApp {
         }
     }
 
+    /// Schedule Properties of the schedule on screen, at its `tab`, with its field `field` picked.
+    pub(crate) fn open_schedule_properties(&mut self, tab: usize, field: Option<usize>) {
+        self.schedule_dialog = Some(ScheduleDialog { tab, scheduled: field, ..ScheduleDialog::default() });
+    }
+
     /// The Type Properties dialog, while it's open: the type's parameters, Duplicate, and OK,
     /// Cancel and Apply. Changing a type changes every element of it.
     pub(crate) fn type_properties(&mut self, ctx: &Context) {

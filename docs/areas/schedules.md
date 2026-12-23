@@ -73,6 +73,26 @@ activates the schedule and picks the row. Ctrl adds, Shift removes, as on the ca
 ground, outside its table, drops the pick as Escape does, and the Properties palette shows the schedule again. A schedule
 placed on a sheet is a picture and is opened by a double click, as before.
 
+## The grid on screen
+
+A schedule in the window is a grid (`ui-egui/src/schedgrid.rs`) that lays out only the rows and columns in sight. Its headings and
+its first column stay while the rest scrolls; the ones that stay are dropped where they would take more than half the window.
+How each view of a schedule is scrolled, zoomed and picked (`schedgrid::View`, by `Sheet`) is the window's, never the project's;
+every change to the schedule itself goes through the `schedule` command (`BimApp::change_schedule`), so it is one undo step.
+
+| At | What it does |
+|---|---|
+| A cell | A click picks it and its row's elements; a drag, or Shift with the arrows, a range, whose count, sum and average are said below. A right click filters by its value or leaves it out |
+| A row's number | Picks the whole row |
+| A heading | A click picks the column's cells; a drag moves the column. Its arrow or a right click opens the menu: sort, rename, total, format, insert, hide, freeze |
+| A heading's right edge | A drag sets the width on paper (`Field::width_mm`, 5 px a millimetre at zoom 1); a double click lets go of it, and the column fits its cells |
+| The keyboard | Arrows, Tab, Home, End and the Page keys move; with Ctrl to the ends; Ctrl+A every cell; Ctrl+F the search, whose Enter goes to the next match and Shift+Enter to the one before; Ctrl with the wheel zooms, Ctrl+0 puts it back; Escape lets go |
+
+**As on Sheet** shows the fills, stripes, conditional looks and letter case the sheet has. **Hidden Columns** shows the fields the
+schedule hides, dimmed (`schedule::table_with_hidden`): a sheet and an export never have them. **Selected Only** leaves the rows of
+what is selected; a selection made in another view brings its first row into sight. **Highlight in Model** opens the plan the
+selected elements are in. The Modify tab's Schedule panel opens Schedule Properties at each of its tabs.
+
 ## How a table is kept
 
 A schedule makes a row once and keeps it (`schedule/rows.rs`). After an edit, only the rows the edit reaches are made again and

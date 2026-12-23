@@ -247,7 +247,11 @@ pub(super) fn settled(m: &Model, key: &TableKey, sc: &Schedule) -> Result<Arc<Ta
 
 /// Whether the schedule at `key` is still the project's.
 fn standing(m: &Model, key: &TableKey) -> bool {
-    !matches!(key, TableKey::Element(g) if m.elements.id(*g).is_none())
+    match key {
+        TableKey::Element(g) => m.elements.id(*g).is_some(),
+        TableKey::Builtin(_) => true,
+        TableKey::WithHidden(key) => standing(m, key),
+    }
 }
 
 /// The most bytes of rows kept; a schedule past what is left is made whole each time.
