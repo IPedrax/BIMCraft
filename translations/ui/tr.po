@@ -995,7 +995,7 @@ msgstr "Üstünde"
 msgid "Above Leader"
 msgstr "Çıkma Çizgisinin Üstünde"
 
-#: crates/ui-egui/src/dock.rs:1644
+#: crates/ui-egui/src/dock.rs:1646
 msgid "Above {}"
 msgstr "{} üstünde"
 
@@ -5920,8 +5920,8 @@ msgstr "Bu görünüm dışındaki her görünümü kapat"
 msgid "Close the table and draw a member from its start to its end in the plan"
 msgstr "Tabloyu kapatın ve planda başlangıcından sonuna bir eleman çizin"
 
-#: crates/ui-egui/src/dock.rs:957
-#: crates/ui-egui/src/dock.rs:1528
+#: crates/ui-egui/src/dock.rs:959
+#: crates/ui-egui/src/dock.rs:1530
 #: crates/ui-egui/src/lib.rs:9653
 msgid "Close {}"
 msgstr "{} Kapat"
@@ -8558,24 +8558,24 @@ msgstr "Tüm Görünümleri Yerleştir"
 msgid "Dock All Views: every floating view back onto the tab bar, in one view under the tabs"
 msgstr "Tüm Görünümleri Yerleştir: yüzen her görünüm sekme çubuğuna geri döner, sekmelerin altında tek bir görünümde"
 
-#: crates/ui-egui/src/dock.rs:1626
+#: crates/ui-egui/src/dock.rs:1628
 msgid "Dock Bottom"
 msgstr "Alta Yerleştir"
 
-#: crates/ui-egui/src/dock.rs:1616
+#: crates/ui-egui/src/dock.rs:1618
 msgid "Dock Left"
 msgstr "Sola Yerleştir"
 
-#: crates/ui-egui/src/dock.rs:1621
+#: crates/ui-egui/src/dock.rs:1623
 msgid "Dock Right"
 msgstr "Sağa Yerleştir"
 
-#: crates/ui-egui/src/dock.rs:1659
+#: crates/ui-egui/src/dock.rs:1661
 msgid "Dock in the Views"
 msgstr "Görünümlere Yerleştir"
 
-#: crates/ui-egui/src/dock.rs:960
-#: crates/ui-egui/src/dock.rs:1531
+#: crates/ui-egui/src/dock.rs:962
+#: crates/ui-egui/src/dock.rs:1533
 msgid "Dock {}"
 msgstr "{} Yerleştir"
 
@@ -10069,7 +10069,7 @@ msgstr "Uyumlu tipteki mevcut aile parametreleri:"
 msgid "Exit"
 msgstr "Çıkış"
 
-#: crates/ui-egui/src/dock.rs:1540
+#: crates/ui-egui/src/dock.rs:1542
 msgid "Exit Full Screen {}"
 msgstr "{} Tam Ekrandan Çık"
 
@@ -11147,8 +11147,8 @@ msgstr "Bakışı çevrilmiş"
 msgid "Flipped hand"
 msgstr "Yönü çevrilmiş"
 
-#: crates/ui-egui/src/dock.rs:1017
-#: crates/ui-egui/src/dock.rs:1716
+#: crates/ui-egui/src/dock.rs:1019
+#: crates/ui-egui/src/dock.rs:1718
 #: crates/ui-egui/src/lib.rs:2226
 msgid "Float"
 msgstr "Yüzdür"
@@ -11762,7 +11762,7 @@ msgstr "Dondurulmuş"
 msgid "Full"
 msgstr "Tam"
 
-#: crates/ui-egui/src/dock.rs:1542
+#: crates/ui-egui/src/dock.rs:1544
 msgid "Full Screen {}"
 msgstr "{} Tam Ekran"
 
@@ -14332,7 +14332,7 @@ msgstr "Sol"
 msgid "Left line"
 msgstr ""
 
-#: crates/ui-egui/src/dock.rs:1640
+#: crates/ui-egui/src/dock.rs:1642
 msgid "Left of {}"
 msgstr "{} solunda"
 
@@ -15934,7 +15934,7 @@ msgstr "Şeridi Küçült"
 msgid "Minimize the ribbon to its tabs"
 msgstr "Şeridi sekmelerine küçült"
 
-#: crates/ui-egui/src/dock.rs:1551
+#: crates/ui-egui/src/dock.rs:1553
 msgid "Minimize {}"
 msgstr "{} Küçült"
 
@@ -18804,7 +18804,7 @@ msgstr "Boya"
 msgid "Paint (PT): lay a material, and its texture, over the face you click in the 3D view"
 msgstr "Boya (PT): 3B görünümde tıkladığınız yüze bir malzeme ve dokusunu uygulayın"
 
-#: crates/ui-egui/src/dock.rs:978
+#: crates/ui-egui/src/dock.rs:980
 #: crates/ui-egui/src/lib.rs:6145
 #: crates/ui-egui/src/presets.rs:406
 #: crates/ui-egui/src/settings.rs:869
@@ -20466,7 +20466,7 @@ msgstr "Katman Ekseni"
 msgid "Plies:"
 msgstr "Katlar:"
 
-#: crates/ui-egui/src/dock.rs:921
+#: crates/ui-egui/src/dock.rs:923
 msgid "Plugin panel: {}"
 msgstr "Eklenti paneli: {}"
 
@@ -22628,7 +22628,7 @@ msgstr "Önceki Boyut"
 msgid "Restore Panel"
 msgstr ""
 
-#: crates/ui-egui/src/dock.rs:1551
+#: crates/ui-egui/src/dock.rs:1553
 msgid "Restore {}"
 msgstr "{} Geri Yükle"
 
@@ -25176,15 +25176,15 @@ msgstr ""
 msgid "Smooth lines (anti-aliasing)"
 msgstr "Yumuşak çizgiler (kenar yumuşatma)"
 
-#: crates/ui-egui/src/dock.rs:1669
+#: crates/ui-egui/src/dock.rs:1671
 msgid "Snap Bottom"
 msgstr "Alta Yakala"
 
-#: crates/ui-egui/src/dock.rs:1660
+#: crates/ui-egui/src/dock.rs:1662
 msgid "Snap Left"
 msgstr "Sola Yakala"
 
-#: crates/ui-egui/src/dock.rs:1664
+#: crates/ui-egui/src/dock.rs:1666
 msgid "Snap Right"
 msgstr "Sağa Yakala"
 
@@ -26641,7 +26641,7 @@ msgstr "Sekmeli Pencereler: ailenin görünümlerini birer birer göster"
 msgid "Tab to a member of a group and select it to exclude it"
 msgstr "Hariç tutmak için Tab ile bir grubun üyesine geçin ve onu seçin"
 
-#: crates/ui-egui/src/dock.rs:1634
+#: crates/ui-egui/src/dock.rs:1636
 msgid "Tab with {}"
 msgstr "{} ile Sekmele"
 

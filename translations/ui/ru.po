@@ -995,7 +995,7 @@ msgstr "Выше"
 msgid "Above Leader"
 msgstr "Над выноской"
 
-#: crates/ui-egui/src/dock.rs:1644
+#: crates/ui-egui/src/dock.rs:1646
 msgid "Above {}"
 msgstr "Выше «{}»"
 
@@ -5920,8 +5920,8 @@ msgstr "Закрыть остальные виды"
 msgid "Close the table and draw a member from its start to its end in the plan"
 msgstr "Закройте таблицу и укажите начало и конец элемента на плане"
 
-#: crates/ui-egui/src/dock.rs:957
-#: crates/ui-egui/src/dock.rs:1528
+#: crates/ui-egui/src/dock.rs:959
+#: crates/ui-egui/src/dock.rs:1530
 #: crates/ui-egui/src/lib.rs:9653
 msgid "Close {}"
 msgstr "Закрыть {}"
@@ -8558,24 +8558,24 @@ msgstr "Закрепить все виды"
 msgid "Dock All Views: every floating view back onto the tab bar, in one view under the tabs"
 msgstr "Вернуть все плавающие виды на общую панель вкладок с одним видимым видом"
 
-#: crates/ui-egui/src/dock.rs:1626
+#: crates/ui-egui/src/dock.rs:1628
 msgid "Dock Bottom"
 msgstr "Закрепить снизу"
 
-#: crates/ui-egui/src/dock.rs:1616
+#: crates/ui-egui/src/dock.rs:1618
 msgid "Dock Left"
 msgstr "Закрепить слева"
 
-#: crates/ui-egui/src/dock.rs:1621
+#: crates/ui-egui/src/dock.rs:1623
 msgid "Dock Right"
 msgstr "Закрепить справа"
 
-#: crates/ui-egui/src/dock.rs:1659
+#: crates/ui-egui/src/dock.rs:1661
 msgid "Dock in the Views"
 msgstr "Закрепить среди видов"
 
-#: crates/ui-egui/src/dock.rs:960
-#: crates/ui-egui/src/dock.rs:1531
+#: crates/ui-egui/src/dock.rs:962
+#: crates/ui-egui/src/dock.rs:1533
 msgid "Dock {}"
 msgstr "Закрепить «{}»"
 
@@ -10069,7 +10069,7 @@ msgstr "Совместимые параметры семейства:"
 msgid "Exit"
 msgstr "Выход"
 
-#: crates/ui-egui/src/dock.rs:1540
+#: crates/ui-egui/src/dock.rs:1542
 msgid "Exit Full Screen {}"
 msgstr "Выйти из полноэкранного режима {}"
 
@@ -11147,8 +11147,8 @@ msgstr "Изменено направление открывания"
 msgid "Flipped hand"
 msgstr "Изменена сторона навески"
 
-#: crates/ui-egui/src/dock.rs:1017
-#: crates/ui-egui/src/dock.rs:1716
+#: crates/ui-egui/src/dock.rs:1019
+#: crates/ui-egui/src/dock.rs:1718
 #: crates/ui-egui/src/lib.rs:2226
 msgid "Float"
 msgstr "Открепить"
@@ -11762,7 +11762,7 @@ msgstr "Зафиксировано"
 msgid "Full"
 msgstr "Полный"
 
-#: crates/ui-egui/src/dock.rs:1542
+#: crates/ui-egui/src/dock.rs:1544
 msgid "Full Screen {}"
 msgstr "Во весь экран {}"
 
@@ -14332,7 +14332,7 @@ msgstr "Слева"
 msgid "Left line"
 msgstr ""
 
-#: crates/ui-egui/src/dock.rs:1640
+#: crates/ui-egui/src/dock.rs:1642
 msgid "Left of {}"
 msgstr "Слева от «{}»"
 
@@ -15934,7 +15934,7 @@ msgstr "Свернуть ленту"
 msgid "Minimize the ribbon to its tabs"
 msgstr "Свернуть ленту до вкладок"
 
-#: crates/ui-egui/src/dock.rs:1551
+#: crates/ui-egui/src/dock.rs:1553
 msgid "Minimize {}"
 msgstr "Свернуть «{}»"
 
@@ -18804,7 +18804,7 @@ msgstr "Окраска"
 msgid "Paint (PT): lay a material, and its texture, over the face you click in the 3D view"
 msgstr "Окраска (PT). Нанести материал с текстурой на выбранную в 3D грань"
 
-#: crates/ui-egui/src/dock.rs:978
+#: crates/ui-egui/src/dock.rs:980
 #: crates/ui-egui/src/lib.rs:6145
 #: crates/ui-egui/src/presets.rs:406
 #: crates/ui-egui/src/settings.rs:869
@@ -20466,7 +20466,7 @@ msgstr "Ось слоёв"
 msgid "Plies:"
 msgstr "Досок в пакете:"
 
-#: crates/ui-egui/src/dock.rs:921
+#: crates/ui-egui/src/dock.rs:923
 msgid "Plugin panel: {}"
 msgstr "Панель плагина: {}"
 
@@ -22628,7 +22628,7 @@ msgstr "Восстановить"
 msgid "Restore Panel"
 msgstr ""
 
-#: crates/ui-egui/src/dock.rs:1551
+#: crates/ui-egui/src/dock.rs:1553
 msgid "Restore {}"
 msgstr "Восстановить «{}»"
 
@@ -25176,15 +25176,15 @@ msgstr ""
 msgid "Smooth lines (anti-aliasing)"
 msgstr "Сглаживание линий"
 
-#: crates/ui-egui/src/dock.rs:1669
+#: crates/ui-egui/src/dock.rs:1671
 msgid "Snap Bottom"
 msgstr "Прижать к нижнему краю"
 
-#: crates/ui-egui/src/dock.rs:1660
+#: crates/ui-egui/src/dock.rs:1662
 msgid "Snap Left"
 msgstr "Прижать к левому краю"
 
-#: crates/ui-egui/src/dock.rs:1664
+#: crates/ui-egui/src/dock.rs:1666
 msgid "Snap Right"
 msgstr "Прижать к правому краю"
 
@@ -26641,7 +26641,7 @@ msgstr "Вкладки. Показывать по одному виду семе
 msgid "Tab to a member of a group and select it to exclude it"
 msgstr "Нажмите Tab для перехода к элементу группы и выберите его для исключения."
 
-#: crates/ui-egui/src/dock.rs:1634
+#: crates/ui-egui/src/dock.rs:1636
 msgid "Tab with {}"
 msgstr "Вкладка с {}"
 

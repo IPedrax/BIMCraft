@@ -995,7 +995,7 @@ msgstr "Powyżej"
 msgid "Above Leader"
 msgstr "Nad linią odniesienia"
 
-#: crates/ui-egui/src/dock.rs:1644
+#: crates/ui-egui/src/dock.rs:1646
 msgid "Above {}"
 msgstr "Powyżej {}"
 
@@ -5920,8 +5920,8 @@ msgstr "Zamknij wszystkie widoki oprócz tego"
 msgid "Close the table and draw a member from its start to its end in the plan"
 msgstr "Zamknij tabelę i narysuj element konstrukcyjny od początku do końca w rzucie"
 
-#: crates/ui-egui/src/dock.rs:957
-#: crates/ui-egui/src/dock.rs:1528
+#: crates/ui-egui/src/dock.rs:959
+#: crates/ui-egui/src/dock.rs:1530
 #: crates/ui-egui/src/lib.rs:9653
 msgid "Close {}"
 msgstr "Zamknij {}"
@@ -8558,24 +8558,24 @@ msgstr "Zadokuj wszystkie widoki"
 msgid "Dock All Views: every floating view back onto the tab bar, in one view under the tabs"
 msgstr "Zadokuj wszystkie widoki: przenieś wszystkie pływające widoki z powrotem na pasek kart, aby utworzyć jeden widok pod kartami"
 
-#: crates/ui-egui/src/dock.rs:1626
+#: crates/ui-egui/src/dock.rs:1628
 msgid "Dock Bottom"
 msgstr "Zadokuj na dole"
 
-#: crates/ui-egui/src/dock.rs:1616
+#: crates/ui-egui/src/dock.rs:1618
 msgid "Dock Left"
 msgstr "Zadokuj po lewej"
 
-#: crates/ui-egui/src/dock.rs:1621
+#: crates/ui-egui/src/dock.rs:1623
 msgid "Dock Right"
 msgstr "Zadokuj po prawej"
 
-#: crates/ui-egui/src/dock.rs:1659
+#: crates/ui-egui/src/dock.rs:1661
 msgid "Dock in the Views"
 msgstr "Zadokuj w widokach"
 
-#: crates/ui-egui/src/dock.rs:960
-#: crates/ui-egui/src/dock.rs:1531
+#: crates/ui-egui/src/dock.rs:962
+#: crates/ui-egui/src/dock.rs:1533
 msgid "Dock {}"
 msgstr "Zadokuj {}"
 
@@ -10069,7 +10069,7 @@ msgstr "Istniejące parametry rodziny zgodnego typu:"
 msgid "Exit"
 msgstr "Wyjście"
 
-#: crates/ui-egui/src/dock.rs:1540
+#: crates/ui-egui/src/dock.rs:1542
 msgid "Exit Full Screen {}"
 msgstr "Wyjdź z trybu pełnoekranowego {}"
 
@@ -11147,8 +11147,8 @@ msgstr "Odwrócono orientację"
 msgid "Flipped hand"
 msgstr "Odwrócono stronę"
 
-#: crates/ui-egui/src/dock.rs:1017
-#: crates/ui-egui/src/dock.rs:1716
+#: crates/ui-egui/src/dock.rs:1019
+#: crates/ui-egui/src/dock.rs:1718
 #: crates/ui-egui/src/lib.rs:2226
 msgid "Float"
 msgstr "Liczba zmiennoprzecinkowa"
@@ -11762,7 +11762,7 @@ msgstr "Zamrożony"
 msgid "Full"
 msgstr "Pełny"
 
-#: crates/ui-egui/src/dock.rs:1542
+#: crates/ui-egui/src/dock.rs:1544
 msgid "Full Screen {}"
 msgstr "Pełny ekran {}"
 
@@ -14332,7 +14332,7 @@ msgstr "Lewo"
 msgid "Left line"
 msgstr ""
 
-#: crates/ui-egui/src/dock.rs:1640
+#: crates/ui-egui/src/dock.rs:1642
 msgid "Left of {}"
 msgstr "Na lewo od {}"
 
@@ -15934,7 +15934,7 @@ msgstr "Minimalizuj wstążkę"
 msgid "Minimize the ribbon to its tabs"
 msgstr "Minimalizuj wstążkę do kart"
 
-#: crates/ui-egui/src/dock.rs:1551
+#: crates/ui-egui/src/dock.rs:1553
 msgid "Minimize {}"
 msgstr "Minimalizuj {}"
 
@@ -18804,7 +18804,7 @@ msgstr "Maluj"
 msgid "Paint (PT): lay a material, and its texture, over the face you click in the 3D view"
 msgstr "Malowanie (PT): nałóż materiał i jego teksturę na powierzchnię klikniętą w widoku 3D"
 
-#: crates/ui-egui/src/dock.rs:978
+#: crates/ui-egui/src/dock.rs:980
 #: crates/ui-egui/src/lib.rs:6145
 #: crates/ui-egui/src/presets.rs:406
 #: crates/ui-egui/src/settings.rs:869
@@ -20466,7 +20466,7 @@ msgstr "Oś warstw"
 msgid "Plies:"
 msgstr "Warstwy:"
 
-#: crates/ui-egui/src/dock.rs:921
+#: crates/ui-egui/src/dock.rs:923
 msgid "Plugin panel: {}"
 msgstr "Panel wtyczki: {}"
 
@@ -22628,7 +22628,7 @@ msgstr "Przywróć w dół"
 msgid "Restore Panel"
 msgstr ""
 
-#: crates/ui-egui/src/dock.rs:1551
+#: crates/ui-egui/src/dock.rs:1553
 msgid "Restore {}"
 msgstr "Przywróć {}"
 
@@ -25176,15 +25176,15 @@ msgstr ""
 msgid "Smooth lines (anti-aliasing)"
 msgstr "Wygładzanie linii (antyaliasing)"
 
-#: crates/ui-egui/src/dock.rs:1669
+#: crates/ui-egui/src/dock.rs:1671
 msgid "Snap Bottom"
 msgstr "Przyciągaj do dołu"
 
-#: crates/ui-egui/src/dock.rs:1660
+#: crates/ui-egui/src/dock.rs:1662
 msgid "Snap Left"
 msgstr "Przyciągaj do lewej"
 
-#: crates/ui-egui/src/dock.rs:1664
+#: crates/ui-egui/src/dock.rs:1666
 msgid "Snap Right"
 msgstr "Przyciągaj do prawej"
 
@@ -26641,7 +26641,7 @@ msgstr "Okna kart: wyświetlaj jednocześnie jeden widok rodziny"
 msgid "Tab to a member of a group and select it to exclude it"
 msgstr "Przejdź klawiszem Tab do elementu grupy i zaznacz go, aby go wykluczyć"
 
-#: crates/ui-egui/src/dock.rs:1634
+#: crates/ui-egui/src/dock.rs:1636
 msgid "Tab with {}"
 msgstr "Karta z {}"
 
