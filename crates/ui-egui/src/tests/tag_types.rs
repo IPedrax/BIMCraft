@@ -659,3 +659,91 @@ schedule {"name": "Windows", "category": "windows", "fields": ["Unit Size", "Cou
     assert!(s.by_unit);
     assert_eq!(bimcraft_core::schedule::table(m, s).unwrap().rows, [vec![json!("(2) 900 x 1500"), json!(1.0)]]);
 }
+
+/// The keynotes the tool picks from: brick has one, timber and plaster none yet.
+const KEYNOTES: &str = r#"
+key_table {"name": "Keynotes", "rows": [{"key": "W-01", "values": {"Text": "BRICK VENEER"}}, {"key": "W-02", "values": {"Text": "WOOD STUDS"}}, {"key": "P-01", "values": {"Text": "PATCH TO MATCH"}}]}
+material {"name": "Brick", "parameters": {"Keynote": "W-01"}}
+"#;
+
+fn pick_number(h: &mut Harness<'_, BimApp>, label: &str, number: &str) {
+    let combo = h.query_all_by_role_and_label(Role::ComboBox, label).last().unwrap();
+    combo.click();
+    h.run();
+    h.query_all_by_label(number).last().unwrap().click();
+    h.run();
+}
+
+#[test]
+fn the_keynote_tool_numbers_what_is_clicked_and_asks_for_a_number_where_there_is_none() {
+    let mut h = app(&format!("{LAYERS}{KEYNOTES}"));
+    press(&mut h, "Annotate");
+    press_in_panel(&mut h, "Tag", "Keynote");
+    let (brick, timber) = (layer_at(&h, 0), layer_at(&h, 1));
+    click(&mut h, P2(1500.0, brick));
+    assert_eq!(said(&h), ["W-01"], "{}", h.state().status.text);
+    // Timber has none: it is asked for, and every tag of it says it.
+    click(&mut h, P2(2200.0, timber));
+    assert_eq!(said(&h).len(), 1);
+    h.get_by_label("Material “Timber”");
+    pick_number(&mut h, "Number:", "W-02");
+    press(&mut h, "OK");
+    assert_eq!(said(&h), ["W-01", "W-02"], "{}", h.state().status.text);
+    assert_eq!(h.state().session.model.materials["Timber"].parameters["Keynote"], json!("W-02"));
+    // For this place alone, the material is left as it is.
+    click(&mut h, P2(2800.0, layer_at(&h, 2)));
+    pick_number(&mut h, "Number:", "P-01");
+    h.get_by_label("This place only").click();
+    h.run();
+    press(&mut h, "OK");
+    assert_eq!(said(&h), ["W-01", "W-02", "P-01"], "{}", h.state().status.text);
+    assert!(!h.state().session.model.materials["Plaster"].parameters.contains_key("Keynote"));
+    // Changed on one, for all of the material.
+    let first = ids(&h, "tag")[0];
+    h.state_mut().set_tool(Tool::Modify);
+    h.state_mut().selection = vec![first];
+    h.state_mut().act(crate::context::Action::ChangeKeynote);
+    h.run();
+    pick_number(&mut h, "Number:", "P-01");
+    press(&mut h, "OK");
+    assert_eq!(said(&h), ["P-01", "W-02", "P-01"], "{}", h.state().status.text);
+    assert_eq!(h.state().session.model.materials["Brick"].parameters["Keynote"], json!("P-01"));
+}
+
+#[test]
+fn the_keynote_tool_takes_the_whole_element_by_tab_and_a_place_by_the_options_bar_in_a_section() {
+    let mut h = app(&format!("{LAYERS}{KEYNOTES}"));
+    let section = ids(&h, "section")[0];
+    h.state_mut().run("type_parameter", json!({"category": "wall", "type": "T", "values": {"Keynote": "P-01"}}));
+    h.state_mut().open_sheet(Sheet::Section(section));
+    h.run();
+    h.state_mut().set_tool(Tool::Keynote);
+    h.run();
+    let brick = P2(1500.0 - layer_at(&h, 0), 1200.0);
+    click(&mut h, brick);
+    assert_eq!(said(&h), ["W-01"], "{}", h.state().status.text);
+    let at = h.state().screen(P2(1500.0 - layer_at(&h, 1), 1800.0));
+    h.hover_at(at);
+    h.run();
+    h.key_press(Key::Tab);
+    h.run();
+    assert!(h.state().keynote_whole);
+    click(&mut h, P2(1500.0 - layer_at(&h, 1), 1800.0));
+    assert_eq!(said(&h), ["W-01", "P-01"], "{}", h.state().status.text);
+    pick_number(&mut h, "Note:", "W-02");
+    assert!(h.state().prompt().contains("place"), "{}", h.state().prompt());
+    click(&mut h, P2(600.0, 900.0));
+    assert_eq!(said(&h), ["W-01", "P-01", "W-02"], "{}", h.state().status.text);
+}
+
+#[test]
+fn the_keynote_tool_opens_the_list_where_there_is_none() {
+    let mut h = app(LAYERS);
+    h.state_mut().set_tool(Tool::Keynote);
+    h.run();
+    press(&mut h, "Import or Write Keynotes…");
+    assert!(h.state().key_tables_dialog.is_some());
+    let m = &h.state().session.model;
+    assert!(m.key_tables.contains_key("Keynotes") && m.parameters.contains_key("Keynote"));
+    assert!(m.tag_defaults.contains_key("keynote"), "types to say them by");
+}
