@@ -293,8 +293,9 @@ fn a_units_tag_stays_with_what_is_left_of_it() {
     let (_, ids) = joined(&mut s);
     let made = tags(&run(&mut s, "tag", json!({"category": "window"})));
     // The window it is on goes: the tag names the two that stay, from their middle.
+    let guid = s.model.guid(made[0]);
     run(&mut s, "delete", json!({"ids": [ids[0]]}));
-    let t = tag_at(&s, made[0]);
+    let t = tag_at(&s, s.model.elements.id(guid).unwrap());
     assert_eq!(s.model.tag_text(&t), "900 x 1500, 1500 x 1500");
     assert!((s.model.tag_head(&t).unwrap().0.0 - 3650.0).abs() < 1e-6);
     // One pulled away has no tag: nothing was added for it, and Check Tags says so where the plan tags windows.
