@@ -416,6 +416,10 @@ msgstr "Лінія розташування навісної стіни - це �
 msgid "A curtain wall's profile takes straight lines only: its grid is cut along them"
 msgstr "Профіль навісної стіни має тільки прямі лінії: уздовж них розрізається його сітка"
 
+#: crates/ui-egui/src/pattern_pick.rs:220
+msgid "A curved or slanted wall's pattern can't be aligned yet."
+msgstr "Візерунок вигнутої або похилої стіни поки не можна вирівняти."
+
 #: crates/ui-rune/src/family/props/plane.rs:56
 msgid "A datum is pinned: it can't be changed"
 msgstr "Дані закріплені: їх не можна змінити"
@@ -1724,13 +1728,17 @@ msgstr "Вирівняно за вибраними рівнями"
 msgid "Aligned to Selected Views"
 msgstr "Вирівняно за вибраними видами"
 
-#: crates/ui-egui/src/pattern_pick.rs:272
+#: crates/ui-egui/src/pattern_pick.rs:301
 msgid "Aligned, but not locked: one of the two has no line a lock can hold."
 msgstr "Вирівняно, але не зафіксовано: в одного з двох немає лінії, на яку можна поставити замок."
 
 #: crates/ui-egui/src/editor/handles3d.rs:265
 msgid "Aligned."
 msgstr "Вирівняні."
+
+#: crates/ui-egui/src/pattern_pick.rs:244
+msgid "Aligned. Another pattern's line holds no lock: pick an edge or a level for one."
+msgstr "Вирівняно. До лінії іншого візерунка не можна прив'язати: виберіть край або рівень."
 
 #: crates/ui-egui/src/editor/views.rs:2993
 msgid "Aligned: let go, then click the padlock to lock it there."
@@ -12477,7 +12485,7 @@ msgstr "Утримуючи його основною кнопкою, він по
 msgid "Help (Markdown)…"
 msgstr "Довідка (Markdown)…"
 
-#: crates/ui-egui/src/pattern_pick.rs:201
+#: crates/ui-egui/src/pattern_pick.rs:222
 msgid "Here Align moves a straight wall's pattern: pick one of its lines, zooming in to see them."
 msgstr "Тут «Вирівняти» рухає візерунок прямої стіни: виберіть одну з його ліній, наблизивши вид, щоб їх побачити."
 
@@ -19195,7 +19203,7 @@ msgstr "Назва візерунка"
 msgid "Pattern offset"
 msgstr "Зсув візерунка"
 
-#: crates/ui-egui/src/pattern_pick.rs:96
+#: crates/ui-egui/src/pattern_pick.rs:112
 msgid "Pattern picked: Rotate turns it, Delete resets it."
 msgstr "Візерунок вибрано: «Повернути» повертає його, Delete скидає."
 
@@ -19203,11 +19211,11 @@ msgstr "Візерунок вибрано: «Повернути» поверта
 msgid "Pattern preview"
 msgstr "Попередній перегляд шаблону"
 
-#: crates/ui-egui/src/pattern_pick.rs:341
+#: crates/ui-egui/src/pattern_pick.rs:373
 msgid "Pattern unlocked: it no longer follows {}."
 msgstr "Візерунок відв'язано: він більше не слідує за «{}»."
 
-#: crates/ui-egui/src/pattern_pick.rs:342
+#: crates/ui-egui/src/pattern_pick.rs:374
 msgid "Pattern unlocked: it stays where it is."
 msgstr "Візерунок розблоковано: він лишається на місці."
 
@@ -19679,7 +19687,7 @@ msgid "Pick an asset to see where it's used."
 msgstr "Виберіть актив, щоб побачити, де він використовується."
 
 #: crates/ui-egui/src/lib.rs:9104
-#: crates/ui-egui/src/pattern_pick.rs:198
+#: crates/ui-egui/src/pattern_pick.rs:214
 msgid "Pick an edge, a level, a grid, a roof's slope or a pattern's line to line a wall's pattern up with."
 msgstr "Виберіть край, рівень, вісь, схил даху або лінію візерунка, за якою вирівняти візерунок стіни."
 
@@ -32396,7 +32404,7 @@ msgid "circle"
 msgstr "коло"
 
 #: crates/ui-egui/src/clipboard.rs:587
-#: crates/ui-egui/src/section.rs:881
+#: crates/ui-egui/src/section.rs:886
 msgid "click a level line"
 msgstr "натисніть рядок рівня"
 
@@ -33180,7 +33188,7 @@ msgstr "Цей проєкт не має рівня або довідкова п�
 
 #: crates/ui-egui/src/orbit.rs:3824
 #: crates/ui-egui/src/paper.rs:327
-#: crates/ui-egui/src/section.rs:888
+#: crates/ui-egui/src/section.rs:893
 msgid "this tool works in plan views: open one from the Project Browser"
 msgstr "Цей інструмент працює в планах перегляди: відкрити один з Project Browser"
 

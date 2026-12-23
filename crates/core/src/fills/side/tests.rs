@@ -296,3 +296,33 @@ fn a_view_sees_the_main_roofs_slope_edge_on_and_a_side_is_changed_with_the_other
     let e = s.execute("modify", &json!({"id": left, "surface_patterns": {"exterior": {"lock": lock}}})).unwrap_err();
     assert!(e.contains("`align_pattern` with `lock`"), "{e}");
 }
+
+#[test]
+fn a_line_with_a_lock_alone_is_laid_on_the_slope_itself_and_a_view_and_a_side_may_agree() {
+    let (mut s, roof, [left, _], [west, _]) = dormer(37.0);
+    let slope = json!({"id": roof, "face": {"edge": 0}});
+    let line = json!([[1000, 3900], [2000, 3900]]);
+    let e = s.execute("align_pattern", &json!({"id": left, "view": west, "side": "interior", "line": line, "lock": slope})).unwrap_err();
+    assert!(e.contains("shows the exterior side"), "{e}");
+    let r = run(&mut s, "align_pattern", json!({"id": left, "view": west, "side": "exterior", "line": line, "lock": slope}));
+    assert_eq!((r["angle"].clone(), r["pattern_lock"]["turned"].clone()), (json!(-37.0), json!(null)), "{r}");
+    let e = s.execute("rotate_pattern", &json!({"id": left, "about": [0, 0], "angle": 5})).unwrap_err();
+    assert!(e.contains("`view`") && !e.contains("`side`"), "{e}");
+}
+
+/// A start told stays on the building where a locked dimension moves the wall joined at this one's start, as where it is moved by hand.
+#[test]
+fn a_start_stays_put_when_a_locked_dimension_stretches_the_wall() {
+    let (mut s, _, [left, _], _) = dormer(30.0);
+    run(&mut s, "modify", json!({"id": left, "surface_patterns": {"exterior": {"start": [700, null]}}}));
+    let wall = |s: &mut Session, points: Value| id(&run(s, "wall", json!({"points": points, "level": "Level 1"})));
+    let front = wall(&mut s, json!([[1000, 500], [3000, 500]]));
+    let post = wall(&mut s, json!([[0, -2000], [8000, -2000]]));
+    let refs = json!([{"id": post, "face": "centre"}, {"id": front, "face": "centre"}]);
+    let d = id(&run(&mut s, "dimension", json!({"refs": refs, "at": [2000, -500], "level": "Level 1"})));
+    run(&mut s, "dimension_constraint", json!({"id": d, "locked": [0]}));
+    run(&mut s, "move", json!({"ids": [post], "by": [0, 300]}));
+    let w = s.model.wall(left).unwrap();
+    assert_eq!((w.start, w.end), (P2(3000.0, 800.0), P2(3000.0, 3500.0)), "stretched");
+    assert_eq!(w.surface_patterns.exterior.start.0, Some(400.0));
+}

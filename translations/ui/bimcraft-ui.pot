@@ -416,6 +416,10 @@ msgstr ""
 msgid "A curtain wall's profile takes straight lines only: its grid is cut along them"
 msgstr ""
 
+#: crates/ui-egui/src/pattern_pick.rs:220
+msgid "A curved or slanted wall's pattern can't be aligned yet."
+msgstr ""
+
 #: crates/ui-rune/src/family/props/plane.rs:56
 msgid "A datum is pinned: it can't be changed"
 msgstr ""
@@ -1724,12 +1728,16 @@ msgstr ""
 msgid "Aligned to Selected Views"
 msgstr ""
 
-#: crates/ui-egui/src/pattern_pick.rs:272
+#: crates/ui-egui/src/pattern_pick.rs:301
 msgid "Aligned, but not locked: one of the two has no line a lock can hold."
 msgstr ""
 
 #: crates/ui-egui/src/editor/handles3d.rs:265
 msgid "Aligned."
+msgstr ""
+
+#: crates/ui-egui/src/pattern_pick.rs:244
+msgid "Aligned. Another pattern's line holds no lock: pick an edge or a level for one."
 msgstr ""
 
 #: crates/ui-egui/src/editor/views.rs:2993
@@ -12477,7 +12485,7 @@ msgstr ""
 msgid "Help (Markdown)…"
 msgstr ""
 
-#: crates/ui-egui/src/pattern_pick.rs:201
+#: crates/ui-egui/src/pattern_pick.rs:222
 msgid "Here Align moves a straight wall's pattern: pick one of its lines, zooming in to see them."
 msgstr ""
 
@@ -19195,7 +19203,7 @@ msgstr ""
 msgid "Pattern offset"
 msgstr ""
 
-#: crates/ui-egui/src/pattern_pick.rs:96
+#: crates/ui-egui/src/pattern_pick.rs:112
 msgid "Pattern picked: Rotate turns it, Delete resets it."
 msgstr ""
 
@@ -19203,11 +19211,11 @@ msgstr ""
 msgid "Pattern preview"
 msgstr ""
 
-#: crates/ui-egui/src/pattern_pick.rs:341
+#: crates/ui-egui/src/pattern_pick.rs:373
 msgid "Pattern unlocked: it no longer follows {}."
 msgstr ""
 
-#: crates/ui-egui/src/pattern_pick.rs:342
+#: crates/ui-egui/src/pattern_pick.rs:374
 msgid "Pattern unlocked: it stays where it is."
 msgstr ""
 
@@ -19679,7 +19687,7 @@ msgid "Pick an asset to see where it's used."
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:9104
-#: crates/ui-egui/src/pattern_pick.rs:198
+#: crates/ui-egui/src/pattern_pick.rs:214
 msgid "Pick an edge, a level, a grid, a roof's slope or a pattern's line to line a wall's pattern up with."
 msgstr ""
 
@@ -32396,7 +32404,7 @@ msgid "circle"
 msgstr ""
 
 #: crates/ui-egui/src/clipboard.rs:587
-#: crates/ui-egui/src/section.rs:881
+#: crates/ui-egui/src/section.rs:886
 msgid "click a level line"
 msgstr ""
 
@@ -33180,7 +33188,7 @@ msgstr ""
 
 #: crates/ui-egui/src/orbit.rs:3824
 #: crates/ui-egui/src/paper.rs:327
-#: crates/ui-egui/src/section.rs:888
+#: crates/ui-egui/src/section.rs:893
 msgid "this tool works in plan views: open one from the Project Browser"
 msgstr ""
 

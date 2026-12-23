@@ -972,8 +972,9 @@ fascias, framing members, curtain walls and curved faces show none, nor a wall s
   two show different lines for one roof.
 - **A wall's side may say it itself** (`fills/side.rs`): `Wall::surface_patterns` holds for the exterior and the interior where the
   pattern starts, along the wall from its start end and up from its base (either may be left to the project's zero, so a course
-  lined up says nothing of the joints), how far it is turned, and its lock. Moving, stretching, flipping, mirroring, scaling and
-  splitting the wall keep it where it was on the building. Straight upright walls only.
+  lined up says nothing of the joints), how far it is turned, and its lock. It goes with the wall when that is moved, mirrored or
+  scaled, and stays where it was on the building when the wall is stretched, flipped or split. A side never told counts from the
+  project's zero, so untouched walls line up with each other wherever they stand. Straight upright walls only.
 - **Align, Rotate and the padlock** work there as in a plan, on the side the view sees, `align_pattern` and `rotate_pattern` taking the
   `view` and points in its terms. Align's reference (`side::reference_at`) is what a dimension measures to there, another pattern's
   line, or a roof's slope seen edge on, its top or its underside (`side::slopes`). So the siding on a dormer's side wall is laid along

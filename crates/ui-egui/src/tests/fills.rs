@@ -781,8 +781,13 @@ fn a_dormers_siding_is_aligned_to_the_main_roofs_slope_in_a_section_locked_by_th
     h.run();
     let (angle, locked) = cheek_lies(&h, wall);
     assert!((angle.abs() - 40.0).abs() < 0.01 && locked, "{angle} {locked}");
-    // The padlock shows shut, and a click on it lets the pattern stay as it lies.
+    // The padlock shows shut, and a click on it lets the pattern stay as it lies, taking nothing behind it.
+    key(&mut h, Key::Escape);
+    key(&mut h, Key::Escape);
+    h.state_mut().selection = vec![wall];
+    h.run();
     press(&mut h, "Unlock pattern");
+    assert_eq!(h.state().selection, [wall]);
     let (angle, locked) = cheek_lies(&h, wall);
     assert!((angle.abs() - 40.0).abs() < 0.01 && !locked, "{angle} {locked}");
     assert!(h.state().status.text.contains("unlocked"), "{}", h.state().status.text);
@@ -808,7 +813,19 @@ fn tab_picks_a_walls_pattern_in_a_section_and_rotate_and_delete_change_that_side
     let (_, siding) = on_slope_and_siding(&h, roof, wall);
     h.state_mut().selection = vec![wall];
     h.run();
-    hover(&mut h, siding);
+    // An angle typed with no pattern picked turns nothing here.
+    shortcut(&mut h, "RO");
+    h.state_mut().typed_length = "30".into();
+    key(&mut h, Key::Enter);
+    assert_eq!(h.state().session.model.wall(wall).unwrap().end, P2(3000.0, 3500.0));
+    // Esc drops what is typed, then the tool.
+    key(&mut h, Key::Escape);
+    key(&mut h, Key::Escape);
+    assert_eq!(h.state().tool, Tool::Modify);
+    h.state_mut().selection = vec![wall];
+    h.run();
+    // Between two lines of it too: below this one, as Level 2's line is over it and is what's picked near it.
+    hover(&mut h, siding - P2(0.0, 200.0));
     key(&mut h, Key::Tab);
     assert_eq!(h.state().pattern_picked, Some(wall), "{}", h.state().status.text);
     shortcut(&mut h, "RO");

@@ -1009,7 +1009,6 @@ impl Session {
                     let redrawn = cmd.id == "edit_boundary" || (cmd.id == "modify" && params.get("boundary").is_some());
                     crate::fascia::keep(self, &before, redrawn);
                     crate::fills::lock::by_hand(self, &before);
-                    crate::fills::side::keep(self, &before);
                     crate::constraints::keep(self, &before)?;
                     // A room's own floor and ceiling follow its boundary, on the levels the command changed.
                     crate::rooms::follow(self, &before)?;
@@ -1027,6 +1026,7 @@ impl Session {
                         );
                     }
                     // A pattern locked to a line goes where that is now, after all that may move it.
+                    crate::fills::side::keep(self, &before);
                     crate::fills::lock::keep(self, &before, redrawn);
                     // A group moved is placed again from its type; one changed from inside is a conflict.
                     // What it placed has parts and members of types to give ids.

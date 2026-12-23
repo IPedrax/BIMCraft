@@ -458,12 +458,13 @@ impl BimApp {
                 }
             });
         }
-        // The pattern of the wall selected, picked by the line of it there.
+        // The pattern of the wall selected, picked anywhere on the side that shows it.
         let tab = tab
             && !(modifying
                 && local.is_some_and(|q| {
                     let line = d.pattern_line(unproject(q), PICK / k);
-                    self.pattern_tab(&model, |id| line.is_some_and(|(of, _)| of == id))
+                    let shows = |id| d.owners.iter().zip(&d.parts).any(|(of, part)| *of == Some(id) && *part == render::Part::Pattern);
+                    self.pattern_tab(&model, |id| line.is_some_and(|(of, _)| of == id) || hovered == Some(id) && shows(id))
                 }));
         let nested = |host| render::section_nested(&model, id, source, host);
         let candidates = |front| {
@@ -546,6 +547,8 @@ impl BimApp {
         let scope = self.session.group_scope();
         let mut hover_lit = match self.tool {
             Tool::Modify => crate::groups::hover_lit(&model, hovered, scope.as_ref(), self.group_pick()),
+            // Align lights the one line it would take.
+            Tool::Align(_) => Vec::new(),
             _ => hovered.into_iter().collect(),
         };
         for id in self.canvas.chain_members() {
@@ -824,9 +827,11 @@ impl BimApp {
         }
         self.over_dimension_control = false;
         self.pattern_locks(ui, &model, rect, &|q| rect.min + egui::vec2(view.px(q).0, view.px(q).1), &d);
+        // A click on a padlock takes nothing behind it.
+        let clicked = clicked.filter(|_| !self.over_dimension_control);
         let turning = matches!(self.tool, Tool::Rotate { .. }) && self.picked_pattern().is_some();
         if turning || matches!(self.tool, Tool::Align(_)) {
-            let (cursor, pick) = (local.map(|q| view.mm(q)), clicked.is_some() && fresh && !self.over_dimension_control);
+            let (cursor, pick) = (local.map(|q| view.mm(q)), clicked.is_some() && fresh);
             if turning {
                 self.section_turn(&p, rect, view, place, &d, cursor, pick);
             } else {
