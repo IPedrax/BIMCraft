@@ -358,4 +358,14 @@ fn a_part_s_buttons_keep_clear_of_its_new_line_after() {
     let words = h.get_by_label("New line after 2").rect();
     let button = h.get_by_label("Move Up 2").rect();
     assert!(words.right() <= button.left(), "{words:?} runs under {button:?}");
+    // The lines' drop-downs are as wide as each other, whatever they say.
+    h.state_mut().run("text_type", json!({"name": "Room names, large and bold for presentation plans", "size": 5}));
+    h.get_by_label("New line after 1").click();
+    h.run();
+    h.get_by_label("Line's Text Type 1").click();
+    h.run();
+    h.get_by_label("Room names, large and bold for presentation plans (5 mm)").click();
+    h.run();
+    let wide = |label: &str| h.get_by_label(label).rect().width();
+    assert_eq!(wide("Line's Text Type 1"), wide("Line's Text Type 2"));
 }
