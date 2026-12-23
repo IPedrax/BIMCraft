@@ -883,7 +883,7 @@ msgstr "Символ малюється тільки в плані: змінює
 msgid "A table of your own: code, name, #rrggbb"
 msgstr "Власна таблиця: код, назва, #rrggbb"
 
-#: crates/ui-egui/src/tagtypes.rs:336
+#: crates/ui-egui/src/tagtypes.rs:338
 msgid "A tag type for each common kind, the default of kinds that have none."
 msgstr ""
 
@@ -1222,7 +1222,7 @@ msgid "Add Option"
 msgstr "Додати варіант"
 
 #: crates/ui-egui/src/materials.rs:823
-#: crates/ui-egui/src/tagtypes.rs:208
+#: crates/ui-egui/src/tagtypes.rs:210
 msgid "Add Parameter"
 msgstr "Додати параметр"
 
@@ -2476,7 +2476,7 @@ msgid "Arrow Filled"
 msgstr "Стрілка заповнена"
 
 #: crates/ui-egui/src/spots.rs:287
-#: crates/ui-egui/src/tagtypes.rs:431
+#: crates/ui-egui/src/tagtypes.rs:433
 msgid "Arrowhead Size"
 msgstr "Розмір наконечника стріли"
 
@@ -3157,7 +3157,7 @@ msgstr "Балка"
 msgid "Beam (BM): click its start and its end; a chain of clicks makes a beam for each step"
 msgstr "Промінь (BM): клацніть його початок і кінець; ланцюжок клацань робить промінь для кожного кроку"
 
-#: crates/core/src/tag_types.rs:903
+#: crates/core/src/tag_types.rs:913
 msgid "Beam Tag"
 msgstr ""
 
@@ -3950,7 +3950,7 @@ msgstr "Камера: клацніть там, де стоїть її око, а
 #: crates/ui-egui/src/standards.rs:879
 #: crates/ui-egui/src/standards.rs:935
 #: crates/ui-egui/src/tagdrawn.rs:178
-#: crates/ui-egui/src/tagtypes.rs:339
+#: crates/ui-egui/src/tagtypes.rs:341
 #: crates/ui-egui/src/takeoff.rs:96
 #: crates/ui-egui/src/templates.rs:781
 #: crates/ui-egui/src/texttypes.rs:433
@@ -4231,7 +4231,7 @@ msgstr "План стелі: {}"
 msgid "Ceiling Plans"
 msgstr "Плани стелі"
 
-#: crates/core/src/tag_types.rs:899
+#: crates/core/src/tag_types.rs:909
 msgid "Ceiling Tag"
 msgstr ""
 
@@ -6261,7 +6261,7 @@ msgstr "Компонент (CM): тип сімейства, де ви клаца
 msgid "Component (CM): an instance of a family loaded into this one, placed by a click in a plan or an elevation"
 msgstr "Компонент (CM): екземпляр сімейства, завантажений у цей, розміщений клацанням миші на плані чи фасаді"
 
-#: crates/core/src/tag_types.rs:901
+#: crates/core/src/tag_types.rs:911
 msgid "Component Tag"
 msgstr ""
 
@@ -7774,7 +7774,7 @@ msgstr "Основний напис за замовчуванням"
 msgid "Default Units"
 msgstr "Одиниці за замовчуванням"
 
-#: crates/ui-egui/src/tagtypes.rs:400
+#: crates/ui-egui/src/tagtypes.rs:402
 msgid "Default for {}"
 msgstr ""
 
@@ -8715,7 +8715,7 @@ msgstr "Грубий отвір дверей: додана ширина"
 msgid "Door Schedule"
 msgstr "Відомість дверей"
 
-#: crates/core/src/tag_types.rs:894
+#: crates/core/src/tag_types.rs:904
 msgid "Door Tag"
 msgstr ""
 
@@ -9003,7 +9003,7 @@ msgstr "Область малювання"
 msgid "Drawing the preview…"
 msgstr "Малювання попереднього перегляду…"
 
-#: crates/ui-egui/src/tagtypes.rs:402
+#: crates/ui-egui/src/tagtypes.rs:404
 msgid "Drawing's lettering"
 msgstr ""
 
@@ -10048,7 +10048,7 @@ msgstr "Кожен набір для друку тут, як і кожен фо�
 msgid "Every slope-defining edge uses the new pitch. Upright edges keep their settings."
 msgstr "Кожен край, що визначає нахил, використовує новий крок. Вертикальні краї зберігають свої налаштування."
 
-#: crates/ui-egui/src/tagtypes.rs:270
+#: crates/ui-egui/src/tagtypes.rs:272
 msgid "Every tag is clear already"
 msgstr ""
 
@@ -10068,7 +10068,7 @@ msgstr "Кожен вид на аркуші."
 msgid "Every view of the print set, a page each"
 msgstr "Кожен перегляд набору для друку, кожна сторінка"
 
-#: crates/ui-egui/src/tagtypes.rs:306
+#: crates/ui-egui/src/tagtypes.rs:308
 msgid "Everything in this view has a tag"
 msgstr ""
 
@@ -11317,7 +11317,7 @@ msgstr "Плани поверхів"
 msgid "Floor Schedule"
 msgstr "Відомість підлог"
 
-#: crates/core/src/tag_types.rs:898
+#: crates/core/src/tag_types.rs:908
 msgid "Floor Tag"
 msgstr ""
 
@@ -11924,7 +11924,7 @@ msgstr "Розрив на стовпах"
 msgid "Gap at the top"
 msgstr "Розрив вгорі"
 
-#: crates/ui-egui/src/tagtypes.rs:419
+#: crates/ui-egui/src/tagtypes.rs:421
 msgid "Gap on Paper"
 msgstr ""
 
@@ -12730,7 +12730,7 @@ msgstr "Горизонт"
 #: crates/ui-egui/src/materials.rs:48
 #: crates/ui-egui/src/orbit/sweep_edit.rs:451
 #: crates/ui-egui/src/orbit/sweeps.rs:167
-#: crates/ui-egui/src/tagtypes.rs:422
+#: crates/ui-egui/src/tagtypes.rs:424
 #: crates/ui-rune/src/discipline/curtain.rs:79
 msgid "Horizontal"
 msgstr "Горизонтальна"
@@ -14370,7 +14370,7 @@ msgstr "Макет"
 #: crates/ui-egui/src/lib.rs:8732
 #: crates/ui-egui/src/lib.rs:8766
 #: crates/ui-egui/src/properties.rs:432
-#: crates/ui-egui/src/tagtypes.rs:427
+#: crates/ui-egui/src/tagtypes.rs:429
 #: crates/ui-rune/src/props/table.rs:185
 msgid "Leader"
 msgstr "Лідер"
@@ -14858,7 +14858,7 @@ msgstr "Вага лінії"
 msgid "Line {}"
 msgstr "Рядок {}"
 
-#: crates/ui-egui/src/tagtypes.rs:152
+#: crates/ui-egui/src/tagtypes.rs:154
 msgid "Line's Text Type"
 msgstr ""
 
@@ -15059,7 +15059,7 @@ msgstr "Завантажити словник параметрів"
 msgid "Load Parameters"
 msgstr "Параметри навантаження"
 
-#: crates/ui-egui/src/tagtypes.rs:335
+#: crates/ui-egui/src/tagtypes.rs:337
 msgid "Load Starter Types"
 msgstr ""
 
@@ -16226,7 +16226,7 @@ msgstr "Режим"
 #: crates/ui-egui/src/fillpatterns.rs:548
 #: crates/ui-egui/src/lib.rs:8721
 #: crates/ui-egui/src/stairtype.rs:292
-#: crates/ui-egui/src/tagtypes.rs:424
+#: crates/ui-egui/src/tagtypes.rs:426
 #: crates/ui-rune/src/discipline/framing_system.rs:272
 #: crates/ui-rune/src/discipline/stairtype.rs:439
 #: crates/ui-rune/src/ui/assistant/page.rs:192
@@ -16667,8 +16667,8 @@ msgstr "Перемістити підкладку: клацніть туди, к
 #: crates/ui-egui/src/editor/types_dialog.rs:487
 #: crates/ui-egui/src/project_templates.rs:332
 #: crates/ui-egui/src/properties.rs:7319
-#: crates/ui-egui/src/tagtypes.rs:193
-#: crates/ui-egui/src/tagtypes.rs:194
+#: crates/ui-egui/src/tagtypes.rs:195
+#: crates/ui-egui/src/tagtypes.rs:196
 #: crates/ui-rune/src/family/dialogs/types.rs:293
 #: crates/ui-rune/src/ui/family/panel/browser.rs:59
 msgid "Move Up"
@@ -17171,9 +17171,9 @@ msgstr "Нове з цього перегляду…"
 msgid "New length:"
 msgstr "Нова довжина:"
 
-#: crates/ui-egui/src/tagtypes.rs:160
-#: crates/ui-egui/src/tagtypes.rs:183
-#: crates/ui-egui/src/tagtypes.rs:184
+#: crates/ui-egui/src/tagtypes.rs:162
+#: crates/ui-egui/src/tagtypes.rs:185
+#: crates/ui-egui/src/tagtypes.rs:186
 msgid "New line after"
 msgstr ""
 
@@ -17261,7 +17261,7 @@ msgid "No Clip"
 msgstr "Немає кліпу"
 
 #: crates/ui-egui/src/properties.rs:3679
-#: crates/ui-egui/src/tagtypes.rs:325
+#: crates/ui-egui/src/tagtypes.rs:327
 msgid "No Type"
 msgstr ""
 
@@ -18086,7 +18086,7 @@ msgstr "Числовий"
 #: crates/ui-egui/src/stairdisplay.rs:137
 #: crates/ui-egui/src/standards.rs:936
 #: crates/ui-egui/src/tagdrawn.rs:180
-#: crates/ui-egui/src/tagtypes.rs:340
+#: crates/ui-egui/src/tagtypes.rs:342
 #: crates/ui-egui/src/takeoff.rs:97
 #: crates/ui-egui/src/templates.rs:782
 #: crates/ui-egui/src/texttypes.rs:434
@@ -18725,7 +18725,7 @@ msgstr "Орієнтувати на перегляд"
 msgid "Orientation"
 msgstr "Орієнтація"
 
-#: crates/ui-egui/src/tagtypes.rs:426
+#: crates/ui-egui/src/tagtypes.rs:428
 msgid "Orientation of New Tags"
 msgstr ""
 
@@ -19095,7 +19095,7 @@ msgstr ""
 #: crates/ui-egui/src/parameters.rs:1531
 #: crates/ui-egui/src/parameters.rs:1980
 #: crates/ui-egui/src/site/landscape.rs:680
-#: crates/ui-egui/src/tagtypes.rs:181
+#: crates/ui-egui/src/tagtypes.rs:183
 #: crates/ui-egui/src/templates.rs:597
 #: crates/ui-egui/src/typeprops.rs:166
 #: crates/ui-rune/src/family/dialogs/types.rs:255
@@ -20897,7 +20897,7 @@ msgstr "Портретна"
 #: crates/ui-egui/src/properties.rs:712
 #: crates/ui-egui/src/properties.rs:5830
 #: crates/ui-egui/src/railingtype.rs:315
-#: crates/ui-egui/src/tagtypes.rs:415
+#: crates/ui-egui/src/tagtypes.rs:417
 #: crates/ui-egui/src/underlay.rs:439
 #: crates/ui-rune/src/discipline/underlayset.rs:153
 #: crates/ui-rune/src/props/table.rs:416
@@ -21058,7 +21058,7 @@ msgstr ""
 #: crates/ui-egui/src/sectiontypes.rs:80
 #: crates/ui-egui/src/standards.rs:700
 #: crates/ui-egui/src/standards.rs:727
-#: crates/ui-egui/src/tagtypes.rs:398
+#: crates/ui-egui/src/tagtypes.rs:400
 #: crates/ui-rune/src/discipline/patternlines.rs:135
 msgid "Preview"
 msgstr "Попередній перегляд"
@@ -22358,8 +22358,8 @@ msgstr "Видалити фарбу"
 msgid "Remove Paint: take the paint off the face you click in the 3D view"
 msgstr "Видалити фарбу: видалити фарбу з грані, на яку ви натискаєте у 3D-вигляді"
 
-#: crates/ui-egui/src/tagtypes.rs:188
-#: crates/ui-egui/src/tagtypes.rs:189
+#: crates/ui-egui/src/tagtypes.rs:190
+#: crates/ui-egui/src/tagtypes.rs:191
 msgid "Remove Parameter"
 msgstr ""
 
@@ -23090,7 +23090,7 @@ msgstr "Дах (форма, яку надають теги OpenStreetMap, іна
 msgid "Roof Profile"
 msgstr "Профіль даху"
 
-#: crates/core/src/tag_types.rs:900
+#: crates/core/src/tag_types.rs:910
 msgid "Roof Tag"
 msgstr ""
 
@@ -23202,11 +23202,11 @@ msgstr "Оздоблення приміщення"
 msgid "Room Name"
 msgstr "Назва приміщення"
 
-#: crates/core/src/tag_types.rs:908
+#: crates/core/src/tag_types.rs:918
 msgid "Room Name and Area"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:908
+#: crates/core/src/tag_types.rs:918
 msgid "Room Name, Number and Area"
 msgstr ""
 
@@ -23236,7 +23236,7 @@ msgstr "Перегородка для кімнати"
 msgid "Room Separator: lines that bound rooms as walls do, to split an open space; click from point to point"
 msgstr "Роздільник приміщень: лінії, які обмежують приміщення, як стіни, щоб розділити відкритий простір; натискайте від точки до точки"
 
-#: crates/core/src/tag_types.rs:896
+#: crates/core/src/tag_types.rs:906
 msgid "Room Tag"
 msgstr ""
 
@@ -24644,7 +24644,7 @@ msgstr "Відкриваємо вал: натискаємо два протил�
 #: crates/ui-egui/src/railingtype.rs:356
 #: crates/ui-egui/src/railingtype.rs:452
 #: crates/ui-egui/src/steel.rs:191
-#: crates/ui-egui/src/tagtypes.rs:409
+#: crates/ui-egui/src/tagtypes.rs:411
 msgid "Shape"
 msgstr "Форма"
 
@@ -26387,7 +26387,7 @@ msgstr "Структурні стовпці"
 msgid "Structural Column (CL): click where it stands"
 msgstr "Структурні стовпці (CL): натисніть, де він стоїть"
 
-#: crates/core/src/tag_types.rs:902
+#: crates/core/src/tag_types.rs:912
 msgid "Structural Column Tag"
 msgstr ""
 
@@ -26835,7 +26835,7 @@ msgstr "Система"
 #: crates/ui-egui/src/sectiontypes.rs:205
 #: crates/ui-egui/src/sectiontypes.rs:338
 #: crates/ui-egui/src/spots.rs:137
-#: crates/ui-egui/src/tagtypes.rs:381
+#: crates/ui-egui/src/tagtypes.rs:383
 msgid "System Family: {}"
 msgstr "Сімʼя системи: {}"
 
@@ -26940,7 +26940,7 @@ msgid "Tag"
 msgstr "Навігація"
 
 #: crates/ui-egui/src/lib.rs:7119
-#: crates/ui-egui/src/tagtypes.rs:317
+#: crates/ui-egui/src/tagtypes.rs:319
 msgid "Tag All"
 msgstr "Показати всі"
 
@@ -26978,7 +26978,7 @@ msgstr ""
 msgid "Tag what has no tag in this view: doors, windows and the kinds you tick"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:136
+#: crates/ui-egui/src/tagtypes.rs:138
 msgid "Tag's Text Type"
 msgstr ""
 
@@ -26991,11 +26991,11 @@ msgstr "позначений елемент"
 msgid "Tagged twice: {}"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:271
+#: crates/ui-egui/src/tagtypes.rs:273
 msgid "Tags moved to a clear spot: {}"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:272
+#: crates/ui-egui/src/tagtypes.rs:274
 msgid "Tags moved to a clear spot: {}. With no clear spot near: {}"
 msgstr ""
 
@@ -27261,8 +27261,8 @@ msgstr "Розмір тексту"
 
 #: crates/ui-egui/src/properties.rs:7474
 #: crates/ui-egui/src/properties.rs:8497
-#: crates/ui-egui/src/tagtypes.rs:135
-#: crates/ui-egui/src/tagtypes.rs:405
+#: crates/ui-egui/src/tagtypes.rs:137
+#: crates/ui-egui/src/tagtypes.rs:407
 msgid "Text Type"
 msgstr ""
 
@@ -28084,7 +28084,7 @@ msgstr "Найближча точка символічної лінії"
 msgid "The new version takes effect at the next start. The old folder is kept as a backup."
 msgstr "Нова версія діє на наступному старті. Стара папка зберігається як резервне копіювання."
 
-#: crates/ui-egui/src/tagtypes.rs:185
+#: crates/ui-egui/src/tagtypes.rs:187
 msgid "The next parameter starts a new line."
 msgstr ""
 
@@ -29738,7 +29738,7 @@ msgstr "Прозорість"
 msgid "Transparent"
 msgstr "Прозорий"
 
-#: crates/ui-egui/src/tagtypes.rs:412
+#: crates/ui-egui/src/tagtypes.rs:414
 msgid "Transparent Background"
 msgstr ""
 
@@ -30024,7 +30024,7 @@ msgstr "Параметри типу"
 #: crates/ui-egui/src/sectiontypes.rs:192
 #: crates/ui-egui/src/sectiontypes.rs:326
 #: crates/ui-egui/src/spots.rs:132
-#: crates/ui-egui/src/tagtypes.rs:379
+#: crates/ui-egui/src/tagtypes.rs:381
 #: crates/ui-rune/src/finder.rs:169
 #: crates/ui-rune/src/ui/types.rs:264
 msgid "Type Properties"
@@ -30790,7 +30790,7 @@ msgstr "Версія {} → {}"
 #: crates/ui-egui/src/materials.rs:49
 #: crates/ui-egui/src/orbit/sweep_edit.rs:455
 #: crates/ui-egui/src/orbit/sweeps.rs:170
-#: crates/ui-egui/src/tagtypes.rs:423
+#: crates/ui-egui/src/tagtypes.rs:425
 #: crates/ui-rune/src/discipline/curtain.rs:78
 msgid "Vertical"
 msgstr "Вертикальна"
@@ -31326,7 +31326,7 @@ msgstr ""
 msgid "Wall Sweeps ({})"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:897
+#: crates/core/src/tag_types.rs:907
 msgid "Wall Tag"
 msgstr ""
 
@@ -31503,7 +31503,7 @@ msgstr "Що малює вікно. Автоматичні креслення н
 msgid "What each pen draws on paper, mm. The built-in numbers are read-only; a copy of the project's keeps its own."
 msgstr "Що кожен ручка малює на папері, мм. Змонтовані номери прочитано-тільки, копія проєкту зберігає власну."
 
-#: crates/ui-egui/src/tagtypes.rs:319
+#: crates/ui-egui/src/tagtypes.rs:321
 msgid "What has no tag in this view yet. Each gets its kind's default tag type."
 msgstr ""
 
@@ -31853,7 +31853,7 @@ msgstr "Відкриття вікна: Додана ширина"
 msgid "Window Schedule"
 msgstr "Відомість вікон"
 
-#: crates/core/src/tag_types.rs:895
+#: crates/core/src/tag_types.rs:905
 msgid "Window Tag"
 msgstr ""
 
@@ -33726,8 +33726,8 @@ msgstr "Відомість {}"
 msgid "{} Settings"
 msgstr "{} Налаштування"
 
-#: crates/ui-egui/src/tagtypes.rs:104
-#: crates/ui-egui/src/tagtypes.rs:381
+#: crates/ui-egui/src/tagtypes.rs:106
+#: crates/ui-egui/src/tagtypes.rs:383
 msgid "{} Tag"
 msgstr ""
 
