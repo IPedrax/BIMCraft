@@ -189,7 +189,8 @@ pub(crate) fn follow(s: &mut Session, before: &Model, mut v: Value) -> Value {
         }
     }
     let all = areas::follow(&s.model, before);
-    if all.is_empty() {
+    let walls_went = !all.is_empty();
+    if !walls_went && (s.model.lookup().rare("area").next().is_none() || !areas::lines_changed(&s.model, before)) {
         return v;
     }
     // First, so that no side of a porch that went with its house is run on to meet it.
@@ -241,7 +242,7 @@ pub(crate) fn follow(s: &mut Session, before: &Model, mut v: Value) -> Value {
         if let Some(list) = o.get_mut("area_lines").and_then(Value::as_array_mut) {
             list.retain(|id| id.as_u64().and_then(|id| Id::try_from(id).ok()).is_some_and(|id| s.model.elements.contains_key(id)));
         }
-        let (lost, said): (Vec<Value>, Vec<Value>) = lost_loops(&s.model, before).into_iter().unzip();
+        let (lost, said): (Vec<Value>, Vec<Value>) = if walls_went { lost_loops(&s.model, before) } else { Vec::new() }.into_iter().unzip();
         add(o, "areas_lost", &lost);
         add(o, "warnings", said.get(..10).unwrap_or(&said));
     }

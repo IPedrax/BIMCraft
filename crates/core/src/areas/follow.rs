@@ -36,6 +36,17 @@ fn walls_changed(m: &Model, before: &Model) -> bool {
     }
 }
 
+/// Whether a command drew, changed or took away an area line.
+pub(crate) fn lines_changed(m: &Model, before: &Model) -> bool {
+    match m.elements.changed_since(&before.elements) {
+        crate::ids::Changed::All => true,
+        crate::ids::Changed::Ids(ids) => {
+            let line = |of: &Model, id: Id| matches!(of.elements.get(id), Some(Element::AreaLine(_)));
+            ids.into_iter().any(|id| line(m, id) || line(before, id))
+        }
+    }
+}
+
 /// Whether `now` is `was` drawn from its other end, as flipping a wall leaves it: its left is what its right was.
 fn turned(was: &crate::model::Wall, now: &crate::model::Wall) -> bool {
     was.start.dist(now.end) <= TOL && was.end.dist(now.start) <= TOL && was.start.dist(was.end) > TOL
@@ -361,9 +372,15 @@ pub(crate) fn labels_back_in(m: &Model, before: &Model) -> Vec<(Id, P2)> {
     m.lookup().rare("area").filter_map(back).collect()
 }
 
-/// A place in `g` for a label of `size` near `p`, and whether it fits there: level with it, straight above or below, or where `g` is
-/// widest.
+/// A place in `g` for a label of `size` near `p`, and whether it fits there: slid just clear of what it lies across; failing that,
+/// the middle of `g` level with it, straight above or below, or where `g` is widest.
 fn place_in(g: &Region, p: P2, size: (f64, f64)) -> Option<(P2, bool)> {
+    let step = size.0.max(size.1) / 8.0;
+    let ways = [P2(1.0, 0.0), P2(-1.0, 0.0), P2(0.0, 1.0), P2(0.0, -1.0), P2(1.0, 1.0), P2(-1.0, 1.0), P2(1.0, -1.0), P2(-1.0, -1.0)];
+    let slid = (1..=24).flat_map(|k| ways.map(|w| geom::micron(p + w * (step * f64::from(k))))).find(|q| holds_box(g, *q, size));
+    if let Some(q) = slid.filter(|q| q.is_finite()) {
+        return Some((q, true));
+    }
     let places: Vec<P2> = [middle_by(g, p, false), middle_by(g, p, true), geom::inner_point(g)]
         .into_iter()
         .flatten()
@@ -383,7 +400,7 @@ pub(crate) fn label_clear(m: &Model, a: &Area, g: &Region) -> Option<P2> {
     place_in(g, a.point, size).filter(|(_, fits)| *fits).map(|(q, _)| q)
 }
 
-/// The areas whose loop still closes, round the same lines, and is no longer where their point is, a wall having passed it: each with
+/// The areas whose loop still closes, round the same lines, and is no longer where their point is, a wall or a line having passed it: each with
 /// a point in that loop, and its label where that is still inside. Not those the command itself changed.
 pub(crate) fn kept_loops(m: &Model, before: &Model) -> Vec<(Id, P2, Option<P2>)> {
     let (was, now) = (Areas::new(before), Areas::new(m));
