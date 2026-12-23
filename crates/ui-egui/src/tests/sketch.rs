@@ -502,9 +502,9 @@ fn a_floor_picked_on_the_walls_follows_them_and_edit_boundary_picks_its_lines_ag
 #[test]
 fn a_roof_picked_on_the_walls_follows_them_and_takes_rafter_or_truss() {
     let mut h = app(&core_box());
-    h.state_mut().roof_overhang = "600".into();
     press(&mut h, "Roof");
     press(&mut h, "Pick Walls");
+    type_into(&mut h, "Overhang:", "600");
     for p in [P2(4000.0, -50.0), P2(8050.0, 3000.0), P2(4000.0, 6050.0), P2(-50.0, 3000.0)] {
         click(&mut h, p);
     }
