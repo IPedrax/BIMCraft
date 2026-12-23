@@ -373,15 +373,17 @@ pub fn parts(m: &Model, rl: &Railing) -> Vec<Part> {
     let ground = Ground::of(m, &hosts(rl), &plan, rl.base_offset);
     let (t, sections) = profiled(m, t);
     let mut out = build(m, &t, &sections, line, &ground, rl.flip).0;
-    edited(m, &mut out, &rl.parts);
+    edited(m, &t, &mut out, &rl.parts);
     out
 }
 
 /// `parts` as `edits` change them: one left out gone, another material, a post's or a baluster's height from its bottom,
-/// a rail's ends run on.
-pub fn edited(m: &Model, parts: &mut Vec<Part>, edits: &[RailingPartEdit]) {
+/// a rail's ends run on. How many of a family's couldn't be
+/// built at the height given and are plain.
+pub fn edited(m: &Model, t: &RailingType, parts: &mut Vec<Part>, edits: &[RailingPartEdit]) -> usize {
+    let mut plain_ones = 0;
     if edits.is_empty() {
-        return;
+        return plain_ones;
     }
     parts.retain(|p| !edits.iter().any(|e| e.excluded && e.at == p.at));
     // A family's upright of another height is built again at that height, so its turning keeps its shape.
@@ -390,13 +392,27 @@ pub fn edited(m: &Model, parts: &mut Vec<Part>, edits: &[RailingPartEdit]) {
         let Some(i) = parts.iter().position(|p| p.at == e.at) else { continue };
         let Some(Part { piece: Piece::Upright(u), which, own, .. }) = parts.get(i) else { continue };
         let (which, own) = (*which, own.clone());
-        let forms = uprights::stand(m, &u.family, u.foot, u.along, h);
-        if forms.is_empty() {
+        let (foot, along) = (u.foot, u.along);
+        let forms = uprights::stand(m, &u.family, foot, along, h);
+        let plain = match which {
+            Which::Post(pi) if forms.is_empty() => t.posts.get(pi),
+            _ => None,
+        };
+        let made: Vec<Part> = match plain {
+            // Too short or too tall for its family: plain, as one the type itself asks for would be.
+            Some(p) => {
+                plain_ones += 1;
+                let piece = plain_upright(p, P2(foot[0], foot[1]), along, foot[2], foot[2] + h);
+                vec![Part { piece, material: own.clone(), which, at: e.at.clone(), own }]
+            }
+            None => forms.into_iter().map(|(u, material)| upright_part(u, material, &own, which, &e.at)).collect(),
+        };
+        if made.is_empty() {
             continue;
         }
         parts.retain(|p| p.at != e.at);
         let i = i.min(parts.len());
-        parts.splice(i..i, forms.into_iter().map(|(u, material)| upright_part(u, material, &own, which, &e.at)));
+        parts.splice(i..i, made);
     }
     for p in parts.iter_mut() {
         let Some(e) = edits.iter().find(|e| e.at == p.at) else { continue };
@@ -418,6 +434,18 @@ pub fn edited(m: &Model, parts: &mut Vec<Part>, edits: &[RailingPartEdit]) {
                 *path = path::extended(path, e.extend_start, e.extend_end);
             }
             Piece::Upright(_) => {}
+        }
+    }
+    plain_ones
+}
+
+/// A post or a baluster of its type's own shape, standing at `c` with its depth along unit `u`, from `bottom` up to `up`.
+fn plain_upright(p: &PostPart, c: P2, u: P2, bottom: f64, up: f64) -> Piece {
+    match p.shape {
+        PartShape::Circle => Piece::Tube(Geom { a: [c.0, c.1, bottom], b: [c.0, c.1, up], width: p.width, depth: p.width, round: true }),
+        PartShape::Rectangle => {
+            let (a, n) = (u * (section(p.shape, p.width, p.depth) / 2.0), u.perp() * (p.width / 2.0));
+            Piece::Prism(vec![c - a - n, c + a - n, c + a + n, c - a + n], Plane::flat(bottom), Plane::flat(up))
         }
     }
 }
@@ -747,15 +775,7 @@ pub fn build(
                 continue;
             }
         }
-        let piece = match p.shape {
-            PartShape::Circle => {
-                Piece::Tube(Geom { a: [c.0, c.1, bottom], b: [c.0, c.1, up], width: p.width, depth: p.width, round: true })
-            }
-            PartShape::Rectangle => {
-                let (a, n) = (u * (section(p.shape, p.width, p.depth) / 2.0), u.perp() * (p.width / 2.0));
-                Piece::Prism(vec![c - a - n, c + a - n, c + a + n, c - a + n], Plane::flat(bottom), Plane::flat(up))
-            }
-        };
+        let piece = plain_upright(p, c, u, bottom, up);
         out.push(Part { piece, material: p.material.clone(), which: Which::Post(pi), at: named, own: p.material.clone() });
     }
     if let Some(pn) = &panel {
@@ -1482,7 +1502,9 @@ pub fn fit(m: &Model, rl: &Railing) -> uprights::Fit {
     let line = crate::stairs::railing(m, rl);
     let plan: Vec<P2> = line.iter().map(|(p, _)| *p).collect();
     let (t, sections) = profiled(m, t);
-    build(m, &t, &sections, line, &Ground::of(m, &hosts(rl), &plan, rl.base_offset), rl.flip).1
+    let (mut parts, mut fit) = build(m, &t, &sections, line, &Ground::of(m, &hosts(rl), &plan, rl.base_offset), rl.flip);
+    fit.plain += edited(m, &t, &mut parts, &rl.parts);
+    fit
 }
 
 /// Part `at` of railing `rl` as it stands: its pieces' edges, each a closed or open line of points, for a view to mark it.
