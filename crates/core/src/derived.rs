@@ -829,13 +829,13 @@ type KeptAnchors = (
 /// What tells one tag's words and usual place from another's within one state of the elements: what it names, its plan where it has one
 /// of its own, how it lies and its type. It must name everything `Model::typed_tag` reads of the tag.
 type SpotKey = (Guid, Option<Guid>, u8, String);
-/// The words and usual places of tags, each with the tag type and text type it was found with: a command may change those midway.
+/// The words and usual places of tags, each with the tag type and text types it was found with: a command may change those midway.
 type KeptSpots = (
     u64,
     u64,
     crate::shared::Identity<crate::model::Types>,
     crate::shared::Identity<BTreeMap<String, crate::family::Family>>,
-    HashMap<SpotKey, (crate::tag_types::TagType, Option<crate::text::TextType>, Arc<(String, crate::geom::P2)>)>,
+    HashMap<SpotKey, (crate::tag_types::TagType, Vec<Option<crate::text::TextType>>, Arc<(crate::tag_types::Words, crate::geom::P2)>)>,
 );
 type KeptLevelTags = (u64, u64, HashMap<Guid, Arc<BTreeSet<Id>>>);
 
@@ -1055,26 +1055,25 @@ impl Derived {
     }
 
     /// What `make` finds a tag like `t`, of type `ty`, says and where it stands by its type: kept until the elements, the types, the
-    /// families, `ty` or its text type change. The project's other settings reach it as they do a schedule's table: a
+    /// families, `ty` or a text type it letters in change. The project's other settings reach it as they do a schedule's table: a
     /// command's copy of the model finds it again.
     pub(crate) fn typed_tag(
         &self,
         m: &crate::model::Model,
         t: &crate::model::Tag,
         ty: &crate::tag_types::TagType,
-        make: impl FnOnce() -> (String, crate::geom::P2),
-    ) -> Arc<(String, crate::geom::P2)> {
+        make: impl FnOnce() -> (crate::tag_types::Words, crate::geom::P2),
+    ) -> Arc<(crate::tag_types::Words, crate::geom::P2)> {
         let Some(name) = &t.type_name else { return Arc::new(make()) };
         let (token, version) = m.elements.state();
         let current =
             |(a, b, types, families, _): &KeptSpots| (*a, *b) == (token, version) && types.is_of(&m.types) && families.is_of(&m.families);
-        let text = ty.text_type.as_ref().and_then(|n| m.text_types.get(n));
         let key = (t.host, t.view, t.orientation as u8, name.clone());
         if let Ok(now) = self.tag_spots.lock()
             && let Some(kept) = now.as_ref().filter(|k| current(k))
             && let Some((of, with, spot)) = kept.4.get(&key)
             && of == ty
-            && with.as_ref() == text
+            && with.iter().map(Option::as_ref).eq(ty.lettering(m))
         {
             return Arc::clone(spot);
         }
@@ -1084,7 +1083,7 @@ impl Derived {
                 *now = Some((token, version, m.types.identity(), m.families.identity(), HashMap::new()));
             }
             if let Some((.., all)) = now.as_mut() {
-                all.insert(key, (ty.clone(), text.cloned(), Arc::clone(&spot)));
+                all.insert(key, (ty.clone(), ty.lettering(m).map(|t| t.cloned()).collect(), Arc::clone(&spot)));
             }
         }
         spot

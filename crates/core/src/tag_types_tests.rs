@@ -595,3 +595,141 @@ fn a_room_s_tag_says_its_area_with_the_unit() {
     };
     assert!(e.contains("tag type `R`"), "{e}");
 }
+
+/// A room 6 by 4 m in walls, and its id.
+fn room(s: &mut Session) -> u64 {
+    run(s, "wall", json!({"points": [[0, 0], [6000, 0], [6000, 4000], [0, 4000]], "closed": true}));
+    run(s, "room", json!({"point": [3000, 2000], "name": "Kitchen", "number": "101"}))["id"].as_u64().unwrap()
+}
+
+/// The text types' sizes and tops, px down the plan, of the lettering `prims` hold.
+fn lettered(prims: &[Prim]) -> Vec<(String, f64, f32)> {
+    let mut out: Vec<(String, f64, f32)> = (prims.iter())
+        .filter_map(|p| match p {
+            Prim::Text { layout, frame, .. } => {
+                Some((layout.lines.iter().flat_map(|l| l.chars.iter().map(|c| c.ch)).collect(), layout.size, frame.at.1))
+            }
+            _ => None,
+        })
+        .collect();
+    out.sort_by(|a, b| a.2.total_cmp(&b.2));
+    out
+}
+
+#[test]
+fn each_line_of_a_tag_is_lettered_in_its_own_text_type() {
+    let mut s = Session::new();
+    let r = room(&mut s);
+    let t = placed(&mut s, r, "Room Name and Area");
+    let text = s.model.tag_text(&tag(&s, t));
+    let area = text.strip_prefix("Kitchen\n").unwrap_or_else(|| panic!("{text}")).to_string();
+    let drawn = lettered(&prims(&s, t));
+    let said: Vec<(&str, f64)> = drawn.iter().map(|(t, size, _)| (t.as_str(), *size)).collect();
+    assert_eq!(said, [("Kitchen", 3.5), (area.as_str(), 2.5)]);
+    // Its first line without a value, the next keeps its own size.
+    run(&mut s, "parameter", json!({"name": "Finish", "categories": ["room"]}));
+    run(
+        &mut s,
+        "tag_type",
+        json!({"name": "Finishes", "of": "room", "text_type": "2.5mm", "parts": [
+            {"parameter": "Finish", "break": true, "text_type": "5mm"}, {"parameter": "Name", "text_type": "3.5mm"}, {"parameter": "Number"}]}),
+    );
+    run(&mut s, "modify", json!({"ids": [t], "type": "Finishes"}));
+    let says = |s: &Session| lettered(&prims(s, t)).into_iter().map(|(t, size, _)| (t, size)).collect::<Vec<_>>();
+    assert_eq!(says(&s), [("Kitchen 101".to_string(), 3.5)]);
+    run(&mut s, "modify", json!({"ids": [r], "params": {"Finish": "OAK"}}));
+    assert_eq!(says(&s), [("OAK".to_string(), 5.0), ("Kitchen 101".to_string(), 3.5)]);
+    // A text type a line is in changed, the line follows; renamed, so does the type; deleted, it is refused.
+    run(&mut s, "text_type", json!({"name": "5mm", "size": 7}));
+    assert_eq!(says(&s)[0].1, 7.0);
+    run(&mut s, "text_type", json!({"name": "5mm", "rename": "Huge"}));
+    assert_eq!(s.model.tag_types["Finishes"].parts[0].text_type.as_deref(), Some("Huge"));
+    assert!(s.execute("text_type", &json!({"name": "Huge", "delete": true})).unwrap_err().contains("Finishes"));
+}
+
+#[test]
+fn a_line_s_text_type_goes_on_the_part_that_starts_it() {
+    let mut s = Session::new();
+    let no = |s: &mut Session, parts: Value, why: &str| {
+        let e = s.execute("tag_type", &json!({"name": "X", "of": "room", "parts": parts})).unwrap_err();
+        assert!(e.contains(why), "{e}");
+    };
+    no(&mut s, json!([{"parameter": "Name"}, {"parameter": "Area", "text_type": "5mm"}]), "`Area`");
+    no(&mut s, json!([{"parameter": "Name", "text_type": "Nope"}]), "no text type `Nope`");
+}
+
+#[test]
+fn a_room_with_a_tag_in_a_plan_gives_up_its_own_label_there() {
+    let mut s = Session::new();
+    let r = room(&mut s);
+    let own = prims(&s, r).len();
+    assert!(own > 0);
+    let t = placed(&mut s, r, "Room Name and Area");
+    assert!(prims(&s, r).is_empty(), "the tag says it");
+    // In a plan the tag isn't in, the label stays.
+    let level = s.model.levels()[0].0;
+    let other = run(&mut s, "duplicate_view", json!({"view": level, "name": "Other"}))["id"].as_u64().unwrap();
+    let d = render::plan(&s.model, other as Id, 1200, 900);
+    assert_eq!(d.owners.iter().filter(|o| **o == Some(r as Id)).count(), own);
+    run(&mut s, "delete", json!({"ids": [t]}));
+    assert_eq!(prims(&s, r).len(), own, "its label is back");
+    // Hidden with its category it isn't back: whoever hides tags wants fewer words.
+    let t = placed(&mut s, r, "Room Name and Area");
+    run(&mut s, "graphics", json!({"view": level, "hide_elements": [t]}));
+    assert!(prims(&s, t).is_empty() && prims(&s, r).is_empty());
+    run(&mut s, "delete", json!({"ids": [t]}));
+    // It has a switch of its own.
+    run(&mut s, "graphics", json!({"view": level, "hide": ["roomlabel"]}));
+    assert!(prims(&s, r).is_empty());
+    run(&mut s, "graphics", json!({"view": level, "show": ["roomlabel"]}));
+    assert_eq!(prims(&s, r).len(), own);
+}
+
+/// The words of the drawing's own lettering `prims` hold are strokes; how many lines `word` alone takes.
+fn strokes(word: &str) -> usize {
+    let mut d = render::Drawing::new(render::View { angle: 0.0, scale: 1.0, cx: 0.0, cy: 0.0, width: 400, height: 200 });
+    d.text(word, (200.0, 100.0), 10.0, render::Rgb(0, 0, 0));
+    d.prims.len()
+}
+
+#[test]
+fn a_room_that_is_not_enclosed_says_so_once_whatever_its_tag_says() {
+    let mut s = Session::new();
+    let r = run(&mut s, "room", json!({"point": [3000, 2000], "name": "Kitchen", "number": "101"}))["id"].as_u64().unwrap();
+    for (kind, says) in [("Room Name and Area", "Kitchen"), ("Room Tag", "Kitchen")] {
+        let t = placed(&mut s, r, kind);
+        assert_eq!(prims(&s, r).len(), strokes("NOT ENCLOSED"), "{kind}");
+        assert_eq!(s.model.tag_text(&tag(&s, t)), says, "{kind}");
+        run(&mut s, "delete", json!({"ids": [t]}));
+    }
+}
+
+#[test]
+fn a_small_line_sits_close_under_a_big_one_and_lines_of_one_text_type_as_always() {
+    let mut s = Session::new();
+    let r = room(&mut s);
+    let kind = |s: &mut Session, name: &str, first: Value| {
+        run(
+            s,
+            "tag_type",
+            json!({"name": name, "of": "room", "position": "centered", "text_type": "2.5mm",
+            "parts": [{"parameter": "Name", "break": true, "text_type": first}, {"parameter": "Number"}]}),
+        );
+    };
+    kind(&mut s, "Plain", Value::Null);
+    kind(&mut s, "Same", json!("2.5mm"));
+    kind(&mut s, "Big", json!("5mm"));
+    let t = placed(&mut s, r, "Plain");
+    let one = prims(&s, t);
+    let [Prim::Text { layout, frame, .. }] = &one[1..] else { panic!("one text") };
+    let tops: Vec<f32> = layout.lines.iter().map(|l| frame.at.1 + l.top as f32 * frame.k).collect();
+    run(&mut s, "modify", json!({"ids": [t], "type": "Same"}));
+    let same = lettered(&prims(&s, t));
+    assert!(same.iter().zip(&tops).all(|(a, b)| (a.2 - b).abs() < 1e-3), "{same:?} {tops:?}");
+    run(&mut s, "modify", json!({"ids": [t], "type": "Big"}));
+    let big = lettered(&prims(&s, t));
+    let k = f64::from(frame.k);
+    let between = f64::from(big[1].2 - big[0].2) / k - 5.0;
+    let usual = crate::text::LINE_PITCH - 1.0;
+    assert!((between - usual * (5.0 + 2.5) / 2.0).abs() < 1e-3, "{between} mm of white between them");
+}

@@ -255,3 +255,61 @@ fn a_tag_s_drag_shows_its_leader_as_the_drop_leaves_it_and_esc_on_a_grip_keeps_t
     super::key(&mut h, Key::Escape);
     assert!(h.state().selection.is_empty(), "Esc again lets the tag go");
 }
+
+#[test]
+fn a_line_of_a_tag_type_is_given_its_own_text_type() {
+    let mut h = app(r#"
+wall {"points": [[0,0],[6000,0],[6000,4000],[0,4000]], "closed": true}
+room {"point": [3000, 2000], "name": "Kitchen", "number": "101"}
+tag {"category": "room", "type": null}
+"#);
+    h.state_mut().selection = vec![ids(&h, "tag")[0]];
+    h.run();
+    press(&mut h, "Edit Type");
+    assert!(h.query_by_label("Line's Text Type 1").is_none(), "one line is in the type's own");
+    h.get_by_label("New line after 1").click();
+    h.run();
+    press(&mut h, "Add Parameter");
+    h.run();
+    assert!(h.query_by_label("Line's Text Type 2").is_some());
+    h.get_by_label("Line's Text Type 1").click();
+    h.run();
+    h.get_by_label("5mm").click();
+    h.run();
+    press(&mut h, "Apply");
+    let lines = |h: &Harness<BimApp>| -> Vec<Option<String>> {
+        h.state().session.model.tag_types["Room Tag 2"].parts.iter().map(|p| p.text_type.clone()).collect()
+    };
+    assert_eq!(lines(&h), [Some("5mm".to_string()), None]);
+    h.get_by_label("Line's Text Type 2").click();
+    h.run();
+    h.get_by_label("3.5mm").click();
+    h.run();
+    // The second no longer starting a line, the line it joins keeps its own.
+    h.get_by_label("New line after 1").click();
+    h.run();
+    press(&mut h, "OK");
+    assert_eq!(lines(&h), [Some("5mm".to_string()), None]);
+}
+
+#[test]
+fn a_tagged_room_is_selected_by_a_click_on_its_tag_and_tab_or_the_menu() {
+    let mut h = app(r#"
+wall {"points": [[0,0],[6000,0],[6000,4000],[0,4000]], "closed": true}
+room {"point": [3000, 2000], "name": "Kitchen", "number": "101"}
+tag {"category": "room", "type": "Room Name and Area"}
+"#);
+    let (tag, room) = (ids(&h, "tag")[0], ids(&h, "room")[0]);
+    let at = P2(3000.0, 2000.0);
+    click(&mut h, at);
+    assert_eq!(h.state().selection, [tag]);
+    h.state_mut().act(crate::context::Action::SelectRoom);
+    h.run();
+    assert_eq!(h.state().selection, [room]);
+    h.state_mut().selection.clear();
+    h.hover_at(h.state().screen(at));
+    h.run();
+    key(&mut h, Key::Tab);
+    click(&mut h, at);
+    assert_eq!(h.state().selection, [room]);
+}

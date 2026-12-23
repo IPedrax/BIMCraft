@@ -255,6 +255,50 @@ impl Reach {
     }
 }
 
+/// What a tag says, and what its lines are lettered in.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Words {
+    /// Its lines, a line's end between two.
+    pub text: String,
+    /// The text type of its own each line has; none for the tag type's. Empty when no line has one.
+    pub types: Vec<Option<String>>,
+}
+
+impl From<String> for Words {
+    fn from(text: String) -> Words {
+        Words { text, types: Vec::new() }
+    }
+}
+
+/// A tag's words laid out, mm on paper.
+pub(crate) enum Lettering {
+    /// In the drawing's own lettering, as a tag of no type.
+    Drawing,
+    /// In one text type.
+    One(crate::text::Layout),
+    /// Each line in its own.
+    Lines(Stack),
+}
+
+/// Lines of several sizes, one under another.
+pub(crate) struct Stack {
+    pub lines: Vec<StackLine>,
+    pub width: f64,
+    pub height: f64,
+    /// The size of its biggest lettering.
+    size: f64,
+}
+
+/// A line of a [`Stack`].
+pub(crate) struct StackLine {
+    pub text: String,
+    /// How far its top is under the stack's.
+    pub top: f64,
+    pub width: f64,
+    /// Laid out in its text type, and that type's colour; none in the drawing's own lettering.
+    pub typed: Option<(crate::text::Layout, [u8; 3])>,
+}
+
 /// A tag type.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -339,15 +383,20 @@ impl TagType {
                 return Err(format!("{who}: `sample` is a family's label's; a tag type shows what is there"));
             }
         }
+        if let Some(p) = self.parts.windows(2).filter(|w| !w[0].line_break).find_map(|w| w[1].text_type.as_ref().map(|_| &w[1])) {
+            return Err(format!(
+                "{who}: a line has one text type, so `text_type` goes on the part that starts it, not on `{}`; give the part before it \
+                 `break` to start a line there",
+                p.parameter
+            ));
+        }
         if !(0.0..=MAX_GAP).contains(&self.gap) {
             return Err(format!("{who}: `gap` is 0 to {MAX_GAP} mm on paper"));
         }
         if !(0.0..=MAX_HEAD).contains(&self.arrowhead_size) {
             return Err(format!("{who}: `arrowhead_size` is 0 to {MAX_HEAD} mm on paper"));
         }
-        if let Some(t) = &self.text_type
-            && !m.text_types.contains_key(t)
-        {
+        if let Some(t) = self.text_types().find(|t| !m.text_types.contains_key(*t)) {
             let there: Vec<&str> = m.text_types.keys().map(String::as_str).collect();
             return Err(format!("{who}: there's no text type `{t}` (there are: {})", there.join(", ")));
         }
@@ -357,8 +406,21 @@ impl TagType {
     /// What a tag of it says of `host`: each part that has a value, its words round it, a space between two on a line; empty
     /// when none has one. A part without a value takes its words with it, and a line of such parts isn't there.
     pub fn text(&self, m: &Model, host: Guid, rooms: &Rooms) -> String {
+        self.words(m, host, rooms).text
+    }
+
+    /// [`TagType::text`], and what each of its lines is lettered in.
+    pub(crate) fn words(&self, m: &Model, host: Guid, rooms: &Rooms) -> Words {
         let mut lines = vec![String::new()];
+        let mut types = Vec::new();
+        let mut starts = true;
         for p in &self.parts {
+            // A line is in the text type of the part that starts it, whether that has a value or not.
+            if starts {
+                types.truncate(lines.len() - 1);
+                types.push(p.text_type.clone());
+            }
+            starts = p.line_break;
             let value = crate::schedule::field_said_with(m, host, &p.parameter, rooms).filter(|v| !v.trim().is_empty());
             if let (Some(v), Some(line)) = (value, lines.last_mut()) {
                 if !line.is_empty() {
@@ -373,34 +435,83 @@ impl TagType {
         if lines.last().is_some_and(String::is_empty) {
             lines.pop();
         }
-        lines.join("\n")
+        types.truncate(lines.len());
+        if types.iter().all(Option::is_none) {
+            types.clear();
+        }
+        Words { text: lines.join("\n"), types }
     }
 
-    /// `text` laid out in its text type, a line's words centred; none when it is lettered as a tag of no type is.
-    pub(crate) fn layout(&self, m: &Model, text: &str) -> Option<crate::text::Layout> {
-        let tt = m.text_types.get(self.text_type.as_ref()?)?;
-        let mut layout = crate::text::layout(tt, text, &crate::text::styles(tt, text, false, &[]));
-        crate::render::align_lines(&mut layout, crate::family::Align::Center);
-        Some(layout)
+    /// The names of the text types it letters in.
+    fn text_types(&self) -> impl Iterator<Item = &String> {
+        self.text_type.iter().chain(self.parts.iter().filter_map(|p| p.text_type.as_ref()))
     }
 
-    /// From the middle of a tag of it that says `text`, laid out so, to the sides of its box, and how far a hexagon's points
+    /// Whether text type `name` letters any of it.
+    pub(crate) fn letters_in(&self, name: &str) -> bool {
+        self.text_types().any(|t| t == name)
+    }
+
+    /// The text types it letters in, as they are in `m`: with the type itself, all its tags' looks come of.
+    pub(crate) fn lettering<'a>(&'a self, m: &'a Model) -> impl Iterator<Item = Option<&'a crate::text::TextType>> + 'a {
+        self.text_types().map(|n| m.text_types.get(n))
+    }
+
+    /// `words` laid out, each line centred.
+    pub(crate) fn layout(&self, m: &Model, words: &Words) -> Lettering {
+        let centred = |tt: &crate::text::TextType, text: &str| {
+            let mut layout = crate::text::layout(tt, text, &crate::text::styles(tt, text, false, &[]));
+            crate::render::align_lines(&mut layout, crate::family::Align::Center);
+            layout
+        };
+        let own = self.text_type.as_ref().and_then(|n| m.text_types.get(n));
+        if words.types.is_empty() {
+            return own.map_or(Lettering::Drawing, |tt| Lettering::One(centred(tt, &words.text)));
+        }
+        let mut stack = Stack { lines: Vec::new(), width: 0.0, height: 0.0, size: 0.0 };
+        // Each line stands in the middle of the space its own text type gives a line, so a small one sits close under a big one,
+        // and lines of one text type stand as they do in a layout of their own.
+        let mut top = 0.0;
+        let mut under = None;
+        for (k, text) in words.text.split('\n').enumerate() {
+            let named = words.types.get(k).and_then(Option::as_ref).and_then(|n| m.text_types.get(n)).or(own);
+            let typed = named.map(|tt| (centred(tt, text), tt.color));
+            let (size, width, height, pitch) = match &typed {
+                Some((l, _)) => (l.size, l.width, l.height, crate::text::LINE_PITCH * l.size),
+                None => {
+                    let size = SIZE / DENSITY;
+                    (size, f64::from(crate::font::width(text, SIZE as f32)) / DENSITY, size, PITCH / DENSITY)
+                }
+            };
+            let spare = (pitch - size) / 2.0;
+            top += under.replace(size + spare).map_or(0.0, |above| above + spare);
+            stack.lines.push(StackLine { text: text.to_string(), top, width, typed });
+            stack.width = stack.width.max(width);
+            stack.height = stack.height.max(top + height);
+            stack.size = stack.size.max(size);
+        }
+        Lettering::Lines(stack)
+    }
+
+    /// From the middle of a tag of it that says `words`, laid out so, to the sides of its box, and how far a hexagon's points
     /// reach past them, mm on paper.
-    pub(crate) fn half(&self, m: &Model, text: &str, layout: Option<&crate::text::Layout>) -> (f64, f64, f64) {
-        match (layout, self.text_type.as_ref().and_then(|n| m.text_types.get(n))) {
-            (Some(l), Some(tt)) => ((l.width / 2.0 + tt.size * 0.5).max(tt.size * 0.8), l.height / 2.0 + tt.size * 0.3, tt.size * 0.4),
-            _ => {
-                let wide = text.split('\n').map(|r| f64::from(crate::font::width(r, SIZE as f32))).fold(0.0, f64::max);
-                let rows = text.split('\n').count() - 1;
+    pub(crate) fn half(words: &Words, laid: &Lettering) -> (f64, f64, f64) {
+        let about = |w: f64, h: f64, size: f64| ((w / 2.0 + size * 0.5).max(size * 0.8), h / 2.0 + size * 0.3, size * 0.4);
+        match laid {
+            Lettering::One(l) => about(l.width, l.height, l.size),
+            Lettering::Lines(s) => about(s.width, s.height, s.size),
+            Lettering::Drawing => {
+                let wide = words.text.split('\n').map(|r| f64::from(crate::font::width(r, SIZE as f32))).fold(0.0, f64::max);
+                let rows = words.text.split('\n').count() - 1;
                 let px = ((wide / 2.0 + 5.0).max(8.0), 8.0 + PITCH * rows as f64 / 2.0, 4.0);
                 (px.0 / DENSITY, px.1 / DENSITY, px.2 / DENSITY)
             }
         }
     }
 
-    /// Half the width and height of a tag of it that says `text`, its shape's, mm on paper.
-    fn size(&self, m: &Model, text: &str) -> P2 {
-        let (w, h, out) = self.half(m, text, self.layout(m, text).as_ref());
+    /// Half the width and height of a tag of it that says `words`, its shape's, mm on paper.
+    fn size(&self, m: &Model, words: &Words) -> P2 {
+        let (w, h, out) = Self::half(words, &self.layout(m, words));
         match self.shape {
             TagShape::None | TagShape::Box => P2(w, h),
             TagShape::Hexagon => P2(w + out, h),
@@ -442,7 +553,14 @@ fn is_kind(kind: &str) -> bool {
 
 /// `parameter` alone, no words round it.
 pub fn part(parameter: &str) -> LabelPart {
-    LabelPart { parameter: parameter.to_string(), prefix: String::new(), suffix: String::new(), sample: String::new(), line_break: false }
+    LabelPart {
+        parameter: parameter.to_string(),
+        prefix: String::new(),
+        suffix: String::new(),
+        sample: String::new(),
+        line_break: false,
+        text_type: None,
+    }
 }
 
 impl Model {
@@ -505,15 +623,15 @@ impl Model {
 
     /// What tag `t` of type `ty` says and where it stands while nobody has moved it, kept by the model
     /// ([`crate::derived::Derived::typed_tag`]).
-    pub(crate) fn typed_tag(&self, t: &Tag, ty: &TagType, rooms: Option<&Rooms>) -> Arc<(String, P2)> {
+    pub(crate) fn typed_tag(&self, t: &Tag, ty: &TagType, rooms: Option<&Rooms>) -> Arc<(Words, P2)> {
         let find = || {
-            let text = match rooms {
-                Some(rooms) => ty.text(self, t.host, rooms),
-                None => ty.text(self, t.host, &Rooms::new(self)),
+            let words = match rooms {
+                Some(rooms) => ty.words(self, t.host, rooms),
+                None => ty.words(self, t.host, &Rooms::new(self)),
             };
-            let text = if text.is_empty() { "?".to_string() } else { text };
-            let spot = self.find_tag_spot(t, ty, &text);
-            (text, spot)
+            let words = if words.text.is_empty() { "?".to_string().into() } else { words };
+            let spot = self.find_tag_spot(t, ty, &words);
+            (words, spot)
         };
         let kept = self.derived.typed_tag(self, t, ty, find);
         #[cfg(test)]
@@ -521,18 +639,18 @@ impl Model {
         kept
     }
 
-    /// Where a tag like `t` of type `ty`, saying `text`, stands.
-    fn find_tag_spot(&self, t: &Tag, ty: &TagType, text: &str) -> P2 {
+    /// Where a tag like `t` of type `ty`, saying `words`, stands.
+    fn find_tag_spot(&self, t: &Tag, ty: &TagType, words: &Words) -> P2 {
         let (Some(way), Some((view, scale, reach))) = (ty.position.way(), self.tag_surroundings(t)) else {
             return if ty.position == TagPosition::Centered { P2(0.0, 0.0) } else { self.tag_offset(t.host) };
         };
-        let words = ty.size(self, text);
+        let half = ty.size(self, words);
         // The way it reads and the way it stands, in the model: its view turned back.
         let turn = crate::render::tag_turn(self, t, view) - view;
         let right = heading(turn);
         let frame = if t.orientation == TagOrientation::Model { right } else { heading(-view) };
         let way = frame * way.0 + frame.perp() * way.1;
-        let d = reach.clear(way, right, words * scale, ty.gap * scale);
+        let d = reach.clear(way, right, half * scale, ty.gap * scale);
         if d.is_finite() { P2(way.0 * d + 0.0, way.1 * d + 0.0) } else { self.tag_offset(t.host) }
     }
 
@@ -545,8 +663,8 @@ impl Model {
         Some((view, scale, self.tag_reach(t.host)?))
     }
 
-    /// Whether a line runs from tag `t`, standing `place` from the point it names and saying `text`, to that point.
-    pub(crate) fn tag_leads(&self, t: &Tag, place: P2, text: &str) -> bool {
+    /// Whether a line runs from tag `t`, standing `place` from the point it names and saying `words`, to that point.
+    pub(crate) fn tag_leads(&self, t: &Tag, place: P2, words: &Words) -> bool {
         if let Some(told) = t.leader {
             return told;
         }
@@ -564,7 +682,7 @@ impl Model {
                 }
                 let Some((view, scale, reach)) = self.tag_surroundings(t) else { return false };
                 let right = heading(crate::render::tag_turn(self, t, view) - view);
-                let half = ty.size(self, text) * scale;
+                let half = ty.size(self, words) * scale;
                 let near = place.dist(self.tag_usual_place(t)) <= CLEAR * scale;
                 !near && far > reach.clear(place * (1.0 / far), right, half, CLEAR * scale)
             }
@@ -712,7 +830,7 @@ impl Model {
     }
 }
 
-/// The starter types, each drawing what a tag of no type draws: their names, in English, and kinds.
+/// The starter types that are their kinds' defaults, each drawing what a tag of no type draws: their names, in English, and kinds.
 const STARTERS: [(&str, &str); 10] = [
     (msg!("Door Tag"), "door"),
     (msg!("Window Tag"), "window"),
@@ -726,6 +844,25 @@ const STARTERS: [(&str, &str); 10] = [
     (msg!("Beam Tag"), "beam"),
 ];
 
+/// The starter room types that say more than a name: their names, in English, and the fields under the name.
+const ROOM_STARTERS: [(&str, &[&str]); 2] =
+    [(msg!("Room Name and Area"), &["Area"]), (msg!("Room Name, Number and Area"), &["Number", "Area"])];
+
+/// A room's name, large, over `under`, each on a line of its own, on the middle of the room.
+fn room_label(m: &Model, under: &[&str]) -> TagType {
+    let lettered = |name: &str| m.text_types.contains_key(name).then(|| name.to_string());
+    let mut name = part("Name");
+    name.text_type = lettered("3.5mm");
+    let mut parts = vec![name];
+    for field in under {
+        if let Some(over) = parts.last_mut() {
+            over.line_break = true;
+        }
+        parts.push(part(field));
+    }
+    TagType { parts, text_type: lettered("2.5mm"), position: TagPosition::Centered, ..TagType::new("room") }
+}
+
 /// Give `m` the starter types it has none of the names of, each the default of a kind that has none; their names.
 pub(crate) fn load_starters(m: &mut Model) -> Vec<String> {
     let mut made = Vec::new();
@@ -737,6 +874,13 @@ pub(crate) fn load_starters(m: &mut Model) -> Vec<String> {
         }
         if m.tag_types.get(&name).is_some_and(|t| t.of == kind) {
             m.tag_defaults.entry(kind.to_string()).or_insert(name);
+        }
+    }
+    for (name, under) in ROOM_STARTERS {
+        let name = m.language.word(name).to_string();
+        if !m.tag_types.contains_key(&name) && m.tag_types.len() < MAX_TYPES {
+            m.tag_types.insert(name.clone(), room_label(m, under));
+            made.push(name);
         }
     }
     made

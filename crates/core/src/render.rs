@@ -30,6 +30,7 @@ use crate::model::{
 };
 use crate::pen::{Pen, Weights};
 use crate::styles::{BY_CATEGORY, ObjectStyle};
+use crate::tag_types::{Lettering, Words};
 use crate::texture::Sampler;
 use crate::view_range::Zone;
 use crate::view3d::{self, Camera, Clip, Image, Scene};
@@ -6306,7 +6307,7 @@ pub(crate) fn plan_raw(
     // How the view shows a stair's parts: its subcategories, each hidden or overridden, and the plan display it may set.
     let stair_subs = StairSubs::of(m, key);
     // Rooms > Reference and Site's three origins: off unless the view shows them.
-    let reference = !graphics.hides("roomreference");
+    let (reference, room_label) = (!graphics.hides("roomreference"), !graphics.hides("roomlabel"));
     // Bars seen from above that lie where another was drawn (a column's stirrups, up its height) are drawn once.
     let mut bars_seen: std::collections::HashSet<Vec<(i64, i64)>> = std::collections::HashSet::new();
     // The reference planes' names lettered so far, among every upright plane's trace: one crowded goes elsewhere.
@@ -6378,10 +6379,7 @@ pub(crate) fn plan_raw(
                 let (region, redundant) = bounded.remove(&id).unwrap_or_default();
                 let area = region.as_ref().map_or_else(
                     || m.language.word(if redundant { msg!("REDUNDANT") } else { msg!("NOT ENCLOSED") }).to_string(),
-                    |g| {
-                        let (area, unit) = m.area(g.area());
-                        format!("{area:.2} {unit}")
-                    },
+                    |g| crate::schedule::area_said(m, g.area()),
                 );
                 // Its reference, as Revit's: a cross from the point it was placed at, out along the diagonals to its boundary
                 // (the square an unbounded room covers), the room's own lines, so a click on it picks the room.
@@ -6403,9 +6401,21 @@ pub(crate) fn plan_raw(
                 }
                 let (x, y) = d.view.px(r.point);
                 let from = d.prims.len();
-                d.text(&r.name, (x, y - 16.0), 13.0, INK);
-                d.text(&r.number, (x, y), 10.0, INK);
-                d.text(&area, (x, y + 14.0), 10.0, INK);
+                // A tag of it in this plan says what somebody chose to say of it, so its own label would say it twice; one hidden
+                // here was hidden for fewer words. That it has no area is said here alone, whatever its tag says.
+                let tagged = || {
+                    m.lookup().referrers(&m.guid(id)).any(|tag| match m.elements.get(tag) {
+                        Some(e @ Element::Tag(_)) => m.annotation_in(e, key, up),
+                        _ => false,
+                    })
+                };
+                if room_label && !tagged() {
+                    d.text(&r.name, (x, y - 16.0), 13.0, INK);
+                    d.text(&r.number, (x, y), 10.0, INK);
+                    d.text(&area, (x, y + 14.0), 10.0, INK);
+                } else if room_label && region.is_none() {
+                    d.text(&area, (x, y + 14.0), 10.0, INK);
+                }
                 d.grow(from, (x, y));
                 if let Some(bounds) = text_bounds(&d.prims[from..]) {
                     room_labels.push(bounds);
@@ -10545,14 +10555,14 @@ pub fn tag_turn(m: &Model, t: &Tag, view_angle: f64) -> f64 {
 /// Tag `t`, pointing at `anchor` (a point of the drawing's view), its head at `anchor` and its offset, its lettering turned
 /// `turn` degrees counter-clockwise on the view, its box or hexagon with it.
 fn tag_at(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, anchor: P2, turn: f64) {
-    let text = m.tag_text_with(t, rooms);
+    let words = m.tag_words(t, rooms);
     let place = t.offset.unwrap_or_else(|| m.tag_usual_place(t));
     let head = anchor + place;
-    let ring = tag_ring(m, t, &text);
+    let ring = tag_ring(m, t, &words);
     let mm = spots::paper_mm(d);
     // On clear paper the leader stops at the words' outline; on solid paper their background hides the rest.
     let clear = m.tag_type(t).is_some_and(|ty| ty.background == crate::tag_types::TagBackground::Clear);
-    if let Some(line) = tag_leader_line(m, t, &text, (anchor, place), &ring, (mm, turn - d.view.angle), clear) {
+    if let Some(line) = tag_leader_line(m, t, &words, (anchor, place), &ring, (mm, turn - d.view.angle), clear) {
         d.line(&line, Pen::PROJECTION, INK, false);
         if let (Some(ty), &[end, next, ..]) = (m.tag_type(t), line.as_slice())
             && end.dist(next) > 1e-9
@@ -10564,7 +10574,7 @@ fn tag_at(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, anch
     let (x, y) = d.view.px(head);
     let from = d.prims.len();
     if let Some(ty) = m.tag_type(t) {
-        typed_tag(d, m, ty, &text, (x, y), turn, &ring);
+        typed_tag(d, m, ty, &words, (x, y), turn, &ring);
         d.grow(from, (x, y));
         return;
     }
@@ -10576,21 +10586,21 @@ fn tag_at(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, anch
     if matches!(m.elements.get(t.host), Some(Element::Door(_) | Element::Window(_))) {
         d.stroke(ring, Pen::PROJECTION, INK, None, true);
     }
-    d.text_turned(&text, (x, y), 10.0, -(turn.to_radians() as f32), INK);
+    d.text_turned(&words.text, (x, y), 10.0, -(turn.to_radians() as f32), INK);
     d.grow(from, (x, y));
 }
 
-/// The outline of tag `t`'s words `text`, its shape's or a box about them, from their middle: pixels of a sheet's drawing, right and
+/// The outline of tag `t`'s words `words`, its shape's or a box about them, from their middle: pixels of a sheet's drawing, right and
 /// down as they read.
-fn tag_ring(m: &Model, t: &Tag, text: &str) -> Vec<(f32, f32)> {
+fn tag_ring(m: &Model, t: &Tag, words: &Words) -> Vec<(f32, f32)> {
     let boxed = |w: f32, h: f32| vec![(-w, -h), (w, -h), (w, h), (-w, h)];
     if let Some(ty) = m.tag_type(t) {
         const K: f32 = sheet::DENSITY as f32;
-        let (w, h, out) = ty.half(m, text, ty.layout(m, text).as_ref());
+        let (w, h, out) = crate::tag_types::TagType::half(words, &ty.layout(m, words));
         let (w, h, out) = (w as f32 * K, h as f32 * K, out as f32 * K);
         return ty.shape.outline(w, h, out).unwrap_or_else(|| boxed(w, h));
     }
-    let (w, h) = ((font::width(text, 10.0) / 2.0 + 5.0).max(8.0), 8.0);
+    let (w, h) = ((font::width(&words.text, 10.0) / 2.0 + 5.0).max(8.0), 8.0);
     if matches!(m.elements.get(t.host), Some(Element::Window(_))) {
         vec![(-w - 4.0, 0.0), (-w, -h), (w, -h), (w + 4.0, 0.0), (w, h), (-w, h)]
     } else {
@@ -10599,18 +10609,18 @@ fn tag_ring(m: &Model, t: &Tag, text: &str) -> Vec<(f32, f32)> {
 }
 
 /// Tag `t`'s leader from its end to its words, by its bend: points of the view its anchor is in. None when it draws none. Its words
-/// `text`, about `anchor` + `place` and turned `turn` degrees counter-clockwise there, have the outline `ring` ([`tag_ring`]), and `mm`
+/// `words`, about `anchor` + `place` and turned `turn` degrees counter-clockwise there, have the outline `ring` ([`tag_ring`]), and `mm`
 /// is what a mm on paper is. With `clip` it stops at that outline, else in the middle of the words.
 fn tag_leader_line(
     m: &Model,
     t: &Tag,
-    text: &str,
+    words: &Words,
     (anchor, place): (P2, P2),
     ring: &[(f32, f32)],
     (mm, turn): (f64, f64),
     clip: bool,
 ) -> Option<Vec<P2>> {
-    if !m.tag_leads(t, place, text) {
+    if !m.tag_leads(t, place, words) {
         return None;
     }
     let end = anchor + t.leader_end.unwrap_or(P2(0.0, 0.0));
@@ -10652,10 +10662,10 @@ fn tag_leader_line(
 /// The leader tag `t` draws in the plan `view` shows, from its end to its words' outline: what a front end puts its grips on.
 pub fn tag_leader(m: &Model, view: View, t: &Tag, plan: Id) -> Option<Vec<P2>> {
     let anchor = m.anchor(t.host)?;
-    let text = m.tag_text(t);
+    let words = m.tag_words(t, &crate::rooms::Rooms::new(m));
     let place = t.offset.unwrap_or_else(|| m.tag_usual_place(t));
     let mm = f64::from(annotation(m, plan, view)) / view.scale * sheet::DENSITY;
-    tag_leader_line(m, t, &text, (anchor, place), &tag_ring(m, t, &text), (mm, tag_turn(m, t, view.angle) - view.angle), true)
+    tag_leader_line(m, t, &words, (anchor, place), &tag_ring(m, t, &words), (mm, tag_turn(m, t, view.angle) - view.angle), true)
 }
 
 /// The side of tag `t`'s words that `way`, from their middle in the plan `view` shows, points to.
@@ -10664,13 +10674,21 @@ pub fn tag_side(m: &Model, view: View, t: &Tag, way: P2) -> crate::model::TagSid
     crate::model::TagSide::toward(P2(way.dot(along), way.dot(along.perp())))
 }
 
-/// The words `text` of a tag of type `ty` about pixel `(x, y)`, turned `turn` degrees counter-clockwise, on its background and
+/// The words `words` of a tag of type `ty` about pixel `(x, y)`, turned `turn` degrees counter-clockwise, on its background and
 /// in its shape, whose outline is `ring`: in its text type at that type's size on paper, or, with none, as a tag without a type is lettered.
-fn typed_tag(d: &mut Drawing, m: &Model, ty: &crate::tag_types::TagType, text: &str, (x, y): (f32, f32), turn: f64, ring: &[(f32, f32)]) {
+fn typed_tag(
+    d: &mut Drawing,
+    m: &Model,
+    ty: &crate::tag_types::TagType,
+    words: &Words,
+    (x, y): (f32, f32),
+    turn: f64,
+    ring: &[(f32, f32)],
+) {
     let (s, c) = sin_cos_degrees(turn);
     // Counter-clockwise on a screen whose y runs down.
     let at = |(a, b): (f32, f32)| (x + a * c + b * s, y - a * s + b * c);
-    let layout = ty.layout(m, text);
+    let laid = ty.layout(m, words);
     let tt = ty.text_type.as_ref().and_then(|n| m.text_types.get(n));
     // One pixel to the pixel, as `Drawing::grow` makes the whole tag as big as the view's scale says.
     const K: f32 = sheet::DENSITY as f32;
@@ -10682,17 +10700,33 @@ fn typed_tag(d: &mut Drawing, m: &Model, ty: &crate::tag_types::TagType, text: &
     if ty.shape != crate::tag_types::TagShape::None {
         d.stroke(ring, Pen::PROJECTION, ink, None, true);
     }
-    match &layout {
-        Some(l) => {
+    let angle = -(turn.to_radians() as f32);
+    match &laid {
+        Lettering::One(l) => {
             let top_left = at((-(l.width as f32) * K / 2.0, -(l.height as f32) * K / 2.0));
-            lettering(d, l, NoteFrame { at: top_left, k: K, angle: -(turn.to_radians() as f32) }, ink);
+            lettering(d, l, NoteFrame { at: top_left, k: K, angle }, ink);
         }
-        None => {
-            let rows: Vec<&str> = text.split('\n').collect();
+        Lettering::Lines(stack) => {
+            for line in &stack.lines {
+                let top = (line.top - stack.height / 2.0) as f32 * K;
+                match &line.typed {
+                    Some((l, [r, g, b])) => {
+                        let top_left = at((-(line.width as f32) * K / 2.0, top));
+                        lettering(d, l, NoteFrame { at: top_left, k: K, angle }, Rgb(*r, *g, *b));
+                    }
+                    None => {
+                        let size = crate::tag_types::SIZE as f32;
+                        d.text_turned(&line.text, at((0.0, top + size / 2.0)), size, angle, ink);
+                    }
+                }
+            }
+        }
+        Lettering::Drawing => {
+            let rows: Vec<&str> = words.text.split('\n').collect();
             let (size, pitch) = (crate::tag_types::SIZE as f32, crate::tag_types::PITCH as f32);
             let first = -pitch * (rows.len().saturating_sub(1)) as f32 / 2.0;
             for (i, row) in rows.iter().enumerate() {
-                d.text_turned(row, at((0.0, first + pitch * i as f32)), size, -(turn.to_radians() as f32), ink);
+                d.text_turned(row, at((0.0, first + pitch * i as f32)), size, angle, ink);
             }
         }
     }

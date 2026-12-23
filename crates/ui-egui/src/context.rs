@@ -59,6 +59,8 @@ pub(crate) enum Action {
     EditType,
     /// Tags moved by hand, back where their types put them.
     PutTagBack,
+    /// The rooms the tags selected name, selected instead: a room with a tag has no label of its own to click.
+    SelectRoom,
     /// Tags' leaders bent, straight again.
     StraightenLeader,
     /// Tags' leaders ended elsewhere, on what they name again.
@@ -117,6 +119,7 @@ impl Action {
             Action::EditFamily => "Edit Family",
             Action::EditType => "Edit Type",
             Action::PutTagBack => msg!("Put Tag Back"),
+            Action::SelectRoom => msg!("Select Room"),
             Action::StraightenLeader => msg!("Straighten Leader"),
             Action::ReattachLeader => msg!("Reattach Leader"),
             Action::PickNewHost => msg!("Pick New Host"),
@@ -282,6 +285,9 @@ impl BimApp {
                 if !self.moved_tags().is_empty() {
                     edits.push(Item::new(Action::PutTagBack, true));
                 }
+                if !self.tagged_rooms(&self.selection).is_empty() {
+                    edits.push(Item::new(Action::SelectRoom, true));
+                }
                 for (action, field) in [(Action::StraightenLeader, "leader_bend"), (Action::ReattachLeader, "leader_end")] {
                     if !self.led_tags(field).is_empty() {
                         edits.push(Item::new(action, true));
@@ -398,6 +404,7 @@ impl BimApp {
                 let ids = self.moved_tags();
                 self.run("modify", json!({"ids": ids, "offset": null}));
             }
+            Action::SelectRoom => self.selection = self.tagged_rooms(&self.selection),
             Action::StraightenLeader | Action::ReattachLeader => {
                 let field = if action == Action::StraightenLeader { "leader_bend" } else { "leader_end" };
                 self.run("modify", json!({"ids": self.led_tags(field), field: null}));
