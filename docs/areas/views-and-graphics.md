@@ -1295,7 +1295,7 @@ A sheet's title block is a family of the Title Blocks category ([annotation fami
 placed on the sheet as Revit's: an `Element::Annotation` of that family, at the paper's origin, unturned, one to a sheet
 (`Model::title_block_on`; `Model::check` refuses it moved, turned or doubled). The sheet's paper is its type's Sheet Width by
 Sheet Height (`Model::sheet_paper`); a sheet with none keeps its own `size` and `orientation` (`Sheet::paper`), which Properties
-shows only then. Everything the old fixed title box drew (border, lines, fills, lettering) is the family's symbols now, drawn by
+shows only then. `modify` of a titled sheet's `size` or `orientation` puts on the family's type of that paper, as `sheet` does. Everything the old fixed title box drew (border, lines, fills, lettering) is the family's symbols now, drawn by
 `sheet::draw` as any annotation is, and exported on the `titleblock` layer (`Model::parameter_category`).
 
 - **A new sheet** takes a title block: `sheet {title_block}` names the type (`"Family: Type"`, or a family for its type of the
