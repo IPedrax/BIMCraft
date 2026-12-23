@@ -275,6 +275,55 @@ fn a_pattern_leaves_the_picture_untouched() {
     assert!(with.rgba == without.rgba);
 }
 
+/// Past what a view holds, a pattern is on none of its walls, never on the first of them alone, and one note says so; another
+/// pattern beside it still draws.
+#[test]
+fn a_pattern_past_a_views_budget_is_left_out_of_every_wall() {
+    let mut s = clad();
+    // 3000 lines a wall of 3000, 20 walls: over 50,000 between them, and each under it.
+    run(&mut s, "fill_pattern", json!({"name": "Fine", "target": "model", "lines": [{"angle": 0, "spacing": 1}]}));
+    run(&mut s, "material", json!({"name": "Fine", "surface": "Fine"}));
+    run(
+        &mut s,
+        "type",
+        json!({"category": "wall", "name": "Fine", "layers": [{"function": "finish", "material": "Fine", "thickness": 100}]}),
+    );
+    for k in 0..20 {
+        let x = 150.0 * f64::from(k);
+        run(&mut s, "wall", json!({"points": [[x + 100.0, 0], [x, 0]], "type": "Fine", "height": 3000}));
+    }
+    let fine: Vec<Id> = s.model.elements.iter().filter(|(_, e)| e.category() == "wall").map(|(id, _)| *id).collect();
+    let clad = wall(&mut s, [4000.0, 0.0], [3500.0, 0.0]);
+    let south = from_south(&mut s);
+    let shown = |s: &Session, scale: f64, width: u32| {
+        let view = View { angle: 0.0, scale, cx: 2000.0, cy: 1500.0, width, height: 3400 };
+        render::section_picture_and_over(&s.model, south, view, view, &[]).1
+    };
+    let d = shown(&s, 1.1, 4600);
+    assert!(fine.iter().all(|id| lines(&d, *id).is_empty()));
+    assert!(!lines(&d, clad).is_empty(), "the coarser pattern still shows");
+    let notes: Vec<_> = d.notes.iter().filter(|n| n.contains("too fine")).collect();
+    assert!(notes.len() == 1 && notes[0].contains("Fine") && notes[0].contains("20 elements"), "{notes:?}");
+    // Nearer, fewer of them are in the view, and those are whole.
+    let d = shown(&s, 1.1, 1000);
+    assert!(fine.iter().any(|id| lines(&d, *id).len() > 2900), "{:?}", d.notes);
+}
+
+/// In a picture, level lines lie on whole pixels, each as dark as the next, however they fall between them.
+#[test]
+fn a_pictures_courses_are_all_as_dark() {
+    let mut s = clad();
+    wall(&mut s, [7000.0, 0.0], [1000.0, 0.0]);
+    let south = from_south(&mut s);
+    // 12.5 pixels apart.
+    run(&mut s, "fill_pattern", json!({"name": "Courses", "target": "model", "lines": [{"angle": 0, "spacing": 125}]}));
+    let over = drawn(&s, south);
+    let rgba = render::raster(&over, VIEW.width, VIEW.height, 1.0, (0.0, 0.0), None).unwrap();
+    let dark: Vec<u8> = (0..VIEW.height as usize).map(|y| rgba[4 * (y * VIEW.width as usize + 450)]).filter(|c| *c < 250).collect();
+    let courses: Vec<u8> = dark.iter().copied().filter(|c| *c > 60).collect();
+    assert!(courses.len() >= 20 && courses.iter().all(|c| *c == courses[0]), "{dark:?}");
+}
+
 /// The card's scene names the same faces, by plane, so its picture shows the same patterns.
 #[test]
 fn a_card_can_draw_a_patterned_elevation() {

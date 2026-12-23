@@ -1175,6 +1175,10 @@ pub(crate) fn paint_prim(
                 None if *closed => {
                     out(Shape::closed_line(pts, stroke));
                 }
+                // A pattern's lines one by one: egui lays a level or upright one on whole pixels, so each is as dark as the next.
+                None if part == render::Part::Pattern && pts.len() == 2 => {
+                    out(Shape::line_segment([pts[0], pts[1]], stroke));
+                }
                 None => {
                     out(Shape::line(pts, stroke));
                 }
