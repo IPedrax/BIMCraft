@@ -11930,7 +11930,7 @@ msgstr "Pobieranie"
 msgid "Fetching buildings from OpenStreetMap…"
 msgstr "Pobieranie budynków z OpenStreetMap…"
 
-#: crates/ui-egui/src/properties.rs:9124
+#: crates/ui-egui/src/titleblocks.rs:212
 msgid "Field"
 msgstr "Pole"
 
@@ -12852,7 +12852,7 @@ msgstr "Podążaj za widokiem"
 msgid "Followed By"
 msgstr "Następnie"
 
-#: crates/ui-egui/src/texttypes.rs:362
+#: crates/ui-egui/src/titleblocks.rs:370
 msgid "Font"
 msgstr "Czcionka"
 
@@ -30440,8 +30440,7 @@ msgstr "Obrót tekstu"
 msgid "Text Size"
 msgstr "Rozmiar tekstu"
 
-#: crates/ui-egui/src/properties.rs:7961
-#: crates/ui-egui/src/properties.rs:8983
+#: crates/ui-egui/src/editor.rs:1536
 msgid "Text Type"
 msgstr "Typ tekstu"
 

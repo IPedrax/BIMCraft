@@ -8660,7 +8660,7 @@ msgstr "Giorni di riserva d'acqua, tempo di riempimento, comparti e pompe."
 msgid "Decimal Places"
 msgstr "Cifre decimali"
 
-#: crates/ui-egui/src/properties.rs:7546
+#: crates/ui-egui/src/lib.rs:6053
 msgid "Decimal places"
 msgstr "Cifre decimali"
 
@@ -11930,7 +11930,7 @@ msgstr ""
 msgid "Fetching buildings from OpenStreetMap…"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:9124
+#: crates/ui-egui/src/titleblocks.rs:212
 msgid "Field"
 msgstr "Campo"
 
@@ -12852,7 +12852,7 @@ msgstr "Segue la vista"
 msgid "Followed By"
 msgstr ""
 
-#: crates/ui-egui/src/texttypes.rs:362
+#: crates/ui-egui/src/titleblocks.rs:370
 msgid "Font"
 msgstr "Carattere"
 

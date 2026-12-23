@@ -2497,7 +2497,7 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
     (d.weights, d.paper) = (m.line_weights().at(n), paper_of(n, view.scale));
     match e {
         Element::Dimension(dm) => dimension(&mut d, m, dm),
-        Element::Tag(t) => tag(&mut d, m, t, &crate::rooms::Rooms::new(m)),
+        Element::Tag(t) => tag(&mut d, m, t, &crate::rooms::Rooms::new(m), true),
         Element::Text(n) => note(&mut d, m, n),
         Element::Annotation(a) => annotation_symbol(&mut d, m, a, false),
         Element::Table(t) => table::draw(&mut d, m, t),
@@ -5307,7 +5307,7 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
             Element::Tag(t) if t.view.is_some_and(|v| m.same(v, id)) && m.elements.id(t.host).is_some_and(|h| m.tag_seen_in(id, h)) => {
                 if let Some(anchor) = m.tag_anchor(t) {
                     let rooms = rooms.get_or_insert_with(|| crate::rooms::Rooms::new(m));
-                    tag_at(&mut d, m, t, rooms, anchor, tag_turn_in(m, t, &v));
+                    tag_at(&mut d, m, t, rooms, (anchor, tag_turn_in(m, t, &v)), false);
                 }
             }
             // A spot slope reads a plan's floor or roof; a section has none to show.
@@ -7630,7 +7630,7 @@ fn plan_raw_capturing<'m>(
             }
             Element::Dimension(dm) if m.annotation_in(e, key, up) && noted.dimension(m, dm) => dimension(&mut d, m, dm),
             Element::Tag(t) if m.annotation_in(e, key, up) && m.elements.id(t.host).is_some_and(shown) && noted.tag(m, t) => {
-                tag(&mut d, m, t, &rooms)
+                tag(&mut d, m, t, &rooms, false)
             }
             // A circuit, on the plan of its board's level, which is none of an annotation's own views.
             Element::Circuit(c) if !up && m.level_of(e) == Some(level) => circuit_mark(&mut d, m, c),
@@ -12440,13 +12440,13 @@ fn level_marker(d: &mut Drawing, (x, y): (f32, f32), t: &crate::elevation_types:
 
 /// A tag: a door's mark in a box, a window's in a hexagon, over a paper fill; any other element's label as plain
 /// text over a paper fill; with a leader, a line to the point it names.
-fn tag(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms) {
+fn tag(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, preview: bool) {
     if let Some(span) = t.span {
         return framing_callout(d, m, t, span);
     }
     let Some(anchor) = m.tag_anchor(t) else { return };
     let turn = tag_turn(m, t, d.view.angle);
-    tag_at(d, m, t, rooms, anchor, turn);
+    tag_at(d, m, t, rooms, (anchor, turn), preview);
 }
 
 /// How far a tag's lettering is turned on its view, degrees counter-clockwise: none when it is Horizontal, a right angle when
@@ -12485,14 +12485,15 @@ fn tag_turn_in(m: &Model, t: &Tag, v: &Section) -> f64 {
 
 /// Tag `t`, pointing at `anchor` (a point of the drawing's view), its head at `anchor` and its offset, its lettering turned
 /// `turn` degrees counter-clockwise on the view, its box or hexagon with it.
-fn tag_at(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, anchor: P2, turn: f64) {
+fn tag_at(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, (anchor, turn): (P2, f64), preview: bool) {
     let text = m.tag_text_with(t, rooms);
     let place = t.offset.unwrap_or_else(|| m.tag_usual_place(t));
     let head = anchor + place;
     let ring = tag_ring(m, t, &text);
     let mm = spots::paper_mm(d);
-    // On clear paper the leader stops at the words' outline; on solid paper their background hides the rest.
-    let clear = m.tag_type(t).is_some_and(|ty| ty.background == crate::tag_types::TagBackground::Clear);
+    // On clear paper the leader stops at the words' outline; on solid paper their background hides the rest, but for a preview's, which
+    // is drawn as outlines alone.
+    let clear = preview || m.tag_type(t).is_some_and(|ty| ty.background == crate::tag_types::TagBackground::Clear);
     if let Some(line) = tag_leader_line(m, t, &text, (anchor, place), &ring, (mm, turn - d.view.angle), clear) {
         d.line(&line, Pen::PROJECTION, INK, false);
         if let (Some(ty), &[end, next, ..]) = (m.tag_type(t), line.as_slice())
