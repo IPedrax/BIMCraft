@@ -288,7 +288,7 @@ fn a_clouds_mark_and_comments_are_typed_in_properties() {
     assert!(h.query_by_label("Revision Date").is_some(), "its revision's own, to read");
 }
 
-/// The Revisions window, the clouds and their tags in a plan, and the tag's Type Properties, light and dark: `revisions-*.png`
+/// The Revisions window, the clouds and their tags in a plan, and the tag's Type Properties, in the three looks: `revisions-*.png`
 /// where `BIMCRAFT_REVISION_SHOTS` says (only then).
 #[test]
 fn revision_screenshots() {
@@ -299,9 +299,11 @@ fn revision_screenshots() {
     let clouds = "detail_line {\"points\": [[500, 500], [3500, 500], [3500, 2500], [500, 2500]], \"closed\": true, \"cloud\": \"paper\", \
                   \"revision\": \"2\"}\n\
                   detail_line {\"centre\": [6000, 3500], \"radius\": 1200, \"cloud\": \"paper\"}";
-    for (look, theme) in [("light", egui::ThemePreference::Light), ("dark", egui::ThemePreference::Dark)] {
+    let (light, dark) = (egui::ThemePreference::Light, egui::ThemePreference::Dark);
+    for (look, theme, light_canvas) in [("light", light, false), ("dark", dark, false), ("mixed", dark, true)] {
         let mut h = app(&format!("units {{\"length\": \"ft-in\"}}\n{BOX}\n{rows}\n{clouds}"));
         h.ctx.set_theme(theme);
+        h.state_mut().light_canvas = light_canvas;
         let save = |h: &mut Harness<BimApp>, name: &str| {
             h.run();
             h.render().unwrap().save(std::path::Path::new(&folder).join(format!("revisions-{name}-{look}.png"))).unwrap();
@@ -335,6 +337,7 @@ fn revision_screenshots() {
              place {{\"sheet\": \"A101\", \"view\": \"Revision Schedule\", \"at\": [365, 230]}}"
         ));
         h.ctx.set_theme(theme);
+        h.state_mut().light_canvas = light_canvas;
         let paper = ids(&h, "sheet")[0];
         h.state_mut().open_sheet(Sheet::Paper(paper));
         save(&mut h, "sheet");
@@ -345,12 +348,22 @@ fn revision_screenshots() {
         open(&mut h);
         press(&mut h, "Revision 2");
         save(&mut h, "window-sheets");
+        press(&mut h, "Numbering…");
+        save(&mut h, "numbering");
         press(&mut h, "Close");
+        h.state_mut().revisions = None;
+        let sheets = ids(&h, "sheet");
+        h.state_mut().open_sheet_revisions(&sheets[..2]);
+        save(&mut h, "on-sheet");
+        press(&mut h, "Cancel");
+        h.set_size(vec2(1600.0, 1000.0));
         h.state_mut().edit_family("Office");
         h.run();
         press(&mut h, "Create");
         press(&mut h, "Revision Table");
         super::family_views::click_family(&mut h, [100.0, 60.0, 0.0]);
+        choose(&mut h, "Height", "User Defined");
+        choose(&mut h, "Rotation on Sheet", "90° Left");
         save(&mut h, "table-family");
         h.set_size(vec2(1280.0, 1200.0));
         h.run();

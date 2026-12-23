@@ -250,7 +250,7 @@ pub(super) fn properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: 
         choice(ui, t("Sort by Sequence").to_string(), &mut table.descending, &ways, w);
         ui.end_row();
         ui.label(t("Rotation on Sheet"));
-        let turns = [(0, msg!("None")), (90, msg!("90° Counterclockwise")), (-90, msg!("90° Clockwise")), (180, msg!("180°"))];
+        let turns = [(0, msg!("None")), (90, msg!("90° Left")), (-90, msg!("90° Right")), (180, msg!("180°"))];
         choice(ui, t("Rotation on Sheet").to_string(), &mut table.rotation, &turns, w);
         ui.end_row();
         ui.label(t("Row Height"));
