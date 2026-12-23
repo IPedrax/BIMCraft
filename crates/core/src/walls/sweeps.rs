@@ -830,6 +830,11 @@ pub(super) fn pieces(m: &Model, w: &Wall, path: Run, (origin, span): (f64, (f64,
             // the rest. It laps them by a hair, so no origin falls between the two.
             let h = o.hole;
             let floor = levels.iter().copied().filter(|z| *z <= h.bottom + OPENING_EDGE).fold(foot, f64::max);
+            // A subfloor, a level or the wall's own foot, lies less than the baseboard's own height under that floor: one that
+            // stands on it (its origin between the two) and reaches over the floor is that floor's baseboard. A band from lower
+            // down runs on.
+            let stands_on = |z: f64| z < floor && floor - z < span.1 - origin && origin >= z - OPENING_EDGE && span.1 > floor + TOL;
+            let floor = levels.iter().copied().chain([foot]).filter(|z| stands_on(*z)).fold(floor, f64::min);
             Some(super::Hole { bottom: h.bottom.min(floor), top: o.voided.map_or(h.top, |from| from + 3.0 * OPENING_EDGE), ..h })
         })
         .filter(|h| origin_crosses(h.bottom, h.top, origin, span, true))
