@@ -130,7 +130,7 @@ impl Gutter {
 /// One straight run of a gutter: where its eave starts and ends, how far out from it its origin stands (on a fascia), and
 /// how high.
 #[derive(Clone, Copy)]
-struct Run {
+pub(crate) struct Run {
     a: P2,
     b: P2,
     out: f64,
@@ -229,12 +229,12 @@ pub fn which(m: &Model, id: Id, p: P3, reach: f64) -> Option<usize> {
 
 /// The gutters a build of roof `r`'s may mitre with, with their runs, worked out once for the build rather than again at
 /// each end it mitres.
-type Everyone<'a> = Vec<(&'a Gutter, Vec<Run>)>;
+pub(crate) type Everyone<'a> = Vec<(&'a Gutter, Vec<Run>)>;
 
 /// The gutters, on any roof, that the gutters `ours` of roof `r` may meet: the same as one of `ours` (only those mitre), on
 /// a roof whose footprint's box reaches `r`'s (a run's ends are its footprint's corners, so a roof apart has none to meet).
 /// So building every roof costs as the roofs and their neighbours do, not the square of the roofs.
-fn everyone<'a>(m: &'a Model, r: &Roof, ours: &[&Gutter]) -> Everyone<'a> {
+pub(crate) fn everyone<'a>(m: &'a Model, r: &Roof, ours: &[&Gutter]) -> Everyone<'a> {
     let boxed = |ring: &[P2]| {
         ring.iter()
             .fold((f64::MAX, f64::MAX, f64::MIN, f64::MIN), |(x0, y0, x1, y1), p| (x0.min(p.0), y0.min(p.1), x1.max(p.0), y1.max(p.1)))
@@ -331,13 +331,12 @@ fn shore(low: P2, way: &[P2], level: f64) -> Vec<P2> {
 /// and closed by an end cap.
 fn mesh(m: &Model, all: &Everyone<'_>, r: &Roof, g: &Gutter) -> Result<Vec<Built>, String> {
     let t = m.types.gutter.get(&g.type_name).ok_or("no gutter type")?;
-    let fam = m.families.get(&t.profile).ok_or("no profile")?;
-    let regions: Vec<Region> = fam.profile_regions(&t.profile_type, &Default::default())?;
+    let regions = m.profile_outline(&t.profile, &t.profile_type).ok_or("no profile")??;
     let (angle, flip) = turned(g);
     let mut out = Vec::new();
     let mine = runs(m, r, g);
     for run in &mine {
-        let placed = crate::family::profile::placed(regions.clone(), P2(run.out + g.horizontal, g.vertical), angle, flip);
+        let placed = crate::family::profile::placed(regions.to_vec(), P2(run.out + g.horizontal, g.vertical), angle, flip);
         let (lo, hi, bottom, top) = placed
             .iter()
             .flat_map(|x| x.outer.iter())
@@ -387,7 +386,7 @@ fn mesh(m: &Model, all: &Everyone<'_>, r: &Roof, g: &Gutter) -> Result<Vec<Built
 /// Where the gutter of roof `r` nearest `at` in plan (along eave `edge`, when given) lets its water out there: the middle of the
 /// lowest of its trough, or of its underside where it holds none.
 pub(crate) fn outlet(m: &Model, r: &Roof, at: P2, edge: Option<usize>) -> Option<crate::downspout::Outlet> {
-    let mut best: Option<(f64, &Gutter, usize, Run)> = None;
+    let mut best: Option<(f64, &Gutter, usize, (P2, P2))> = None;
     for g in &r.gutters {
         for &k in g.edges.iter().filter(|k| edge.is_none_or(|e| e == **k)) {
             if crate::fascia::not_an_eave(m, r, k).is_some() {
@@ -396,16 +395,21 @@ pub(crate) fn outlet(m: &Model, r: &Roof, at: P2, edge: Option<usize>) -> Option
             let Some((a, b)) = crate::fascia::edge_run(r, k).filter(|(a, b)| a.dist(*b) > TOL) else { continue };
             let gap = crate::geom::dist_to_segment(at, a, b);
             if best.as_ref().is_none_or(|(near, ..)| gap < near - TOL) {
-                let (out, z) = origin(m, r, k, g.on, g.corner);
-                best = Some((gap, g, k, Run { a, b, out, z }));
+                best = Some((gap, g, k, (a, b)));
             }
         }
     }
-    let (_, g, k, run) = best?;
+    let (_, g, k, eave) = best?;
+    Some(outlet_on(m, r, g, k, eave, mouth(m, g)?, at))
+}
+
+/// Where gutter `g`'s profile lets its water out, from its origin: the middle of the lowest of its trough, or of its underside
+/// where it holds none; and the lowest of its underside. The same along each of its eaves, so worked out once for them all.
+pub(crate) fn mouth(m: &Model, g: &Gutter) -> Option<(P2, P2)> {
     let t = m.types.gutter.get(&g.type_name)?;
-    let regions = m.families.get(&t.profile)?.profile_regions(&t.profile_type, &Default::default()).ok()?;
+    let regions = m.profile_outline(&t.profile, &t.profile_type)?.ok()?.to_vec();
     let (angle, flip) = turned(g);
-    let placed = crate::family::profile::placed(regions, P2(run.out + g.horizontal, g.vertical), angle, flip);
+    let placed = crate::family::profile::placed(regions, P2(g.horizontal, g.vertical), angle, flip);
     let under = placed.iter().flat_map(|x| x.outer.iter().copied()).collect::<Vec<P2>>();
     let lowest = |ring: &[P2]| {
         let low = ring.iter().map(|q| q.1).fold(f64::MAX, f64::min);
@@ -414,19 +418,33 @@ pub(crate) fn outlet(m: &Model, r: &Roof, at: P2, edge: Option<usize>) -> Option
         (low < f64::MAX).then_some(P2((x0 + x1) / 2.0, low))
     };
     let base = lowest(&under)?;
-    let water = trough(&placed).as_deref().and_then(lowest).unwrap_or(base);
-    let fascia = crate::fascia::corners(m, r, k).iter().map(|c| c.1).fold(f64::MAX, f64::min);
+    Some((trough(&placed).as_deref().and_then(lowest).unwrap_or(base), base))
+}
+
+/// [`outlet`] of gutter `g` along its eave `k`, whose run from `a` to `b` and whose [`mouth`] are known already.
+pub(crate) fn outlet_on(
+    m: &Model,
+    r: &Roof,
+    g: &Gutter,
+    k: usize,
+    (a, b): (P2, P2),
+    (water, base): (P2, P2),
+    at: P2,
+) -> crate::downspout::Outlet {
+    let corners = crate::fascia::corners(m, r, k);
+    let (out, z) = origin_among(m, r, k, g.on, g.corner, &corners);
+    let fascia = corners.iter().map(|c| c.1).fold(f64::MAX, f64::min);
     // Hung on the roof's top edge or high on a fascia, the gutter stands above the roof's underside there.
     let (_, roof) = origin(m, r, k, GutterOn::Bottom, None);
-    let (d, len) = ((run.b - run.a).unit(), run.a.dist(run.b));
-    Some(crate::downspout::Outlet {
+    let (d, len) = ((b - a).unit(), a.dist(b));
+    crate::downspout::Outlet {
         edge: k,
-        ends: [run.a, run.b],
-        at: run.a + d * (at - run.a).dot(d).clamp(0.0, len),
-        out: water.0,
-        z: run.z + water.1,
-        bottom: (run.z + base.1).min(fascia).min(roof),
-    })
+        ends: [a, b],
+        at: a + d * (at - a).dot(d).clamp(0.0, len),
+        out: out + water.0,
+        z: z + water.1,
+        bottom: (z + base.1).min(fascia).min(roof),
+    }
 }
 
 /// How gutter `g`'s profile is turned and whether it is mirrored: upside down is mirrored across its x axis, which is turned
@@ -638,7 +656,7 @@ pub(crate) fn check_types(m: &Model) -> Result<(), String> {
             let names: Vec<&str> = fam.types.keys().map(String::as_str).collect();
             return Err(format!("{what}: profile `{}` has no type `{}` (there are: {})", t.profile, t.profile_type, names.join(", ")));
         }
-        match fam.profile_regions(&t.profile_type, &Default::default()) {
+        match m.profile_outline(&t.profile, &t.profile_type).unwrap_or_else(|| Err("no profile".into())) {
             Ok(g) if !g.is_empty() => {}
             Ok(_) => {
                 return Err(format!(

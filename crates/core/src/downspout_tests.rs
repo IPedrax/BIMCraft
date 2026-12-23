@@ -233,6 +233,28 @@ fn a_downspout_asked_for_in_a_corners_overhang_stands_before_the_walls_end() {
 }
 
 #[test]
+fn pointing_at_gutters_and_downspouts_works_no_profile_out_again() {
+    let (mut s, _, roof) = house();
+    run(&mut s, "wall", json!({"points": [[20000, 0], [21000, 0]], "height": 1000}));
+    let m = &s.model;
+    let Some(Element::Roof(r)) = m.elements.get(roof) else { panic!("no roof") };
+    let r = r.clone();
+    let cam = crate::view3d::Scene::new(m).fit(-60.0, 20.0, 800, 600);
+    let point = |m: &crate::model::Model| {
+        let all = &|_| true;
+        let seen = (0..40).filter(|i| crate::downspout::pick(m, &cam, (f64::from(*i) * 20.0, 300.0), 400.0, all).is_some()).count();
+        assert!(seen > 0, "a gutter is pointed at");
+        assert!(crate::gutter::host_at(m, &cam, (400.0, 300.0), 400.0, all).is_some());
+        assert!(crate::downspout::preview(m, roof, P2(2000.0, -500.0), "Round 3 in").is_ok());
+        assert!(!crate::gutter::preview(m, roof, &r.gutters[0]).is_empty());
+    };
+    point(m);
+    let before = crate::family::profile::evals();
+    point(m);
+    assert_eq!(crate::family::profile::evals(), before, "the outlines are kept");
+}
+
+#[test]
 fn a_worked_out_downspout_says_when_its_wall_leaves_it_no_room() {
     let (mut s, _, roof) = house();
     let id = id_of(&run(&mut s, "downspout", json!({"roof": roof, "at": [2000, -500]})));

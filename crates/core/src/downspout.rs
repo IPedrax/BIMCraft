@@ -594,10 +594,19 @@ pub fn pick(m: &Model, cam: &crate::view3d::Camera, at: (f64, f64), within: f64,
         if r.gutters.is_empty() || !shown(id) {
             continue;
         }
-        let edges: std::collections::BTreeSet<usize> = r.gutters.iter().flat_map(|g| g.edges.iter().copied()).collect();
-        for k in edges {
-            let Some((a, b)) = crate::fascia::edge_run(r, k) else { continue };
-            let Some(o) = crate::gutter::outlet(m, r, a, Some(k)) else { continue };
+        // The first gutter along each eave, with where its profile lets the water out.
+        let mut edges = std::collections::BTreeMap::new();
+        for (g, mouth) in r.gutters.iter().filter_map(|g| Some((g, crate::gutter::mouth(m, g)?))) {
+            for k in &g.edges {
+                edges.entry(*k).or_insert((g, mouth));
+            }
+        }
+        for (k, (g, mouth)) in edges {
+            let Some((a, b)) = crate::fascia::edge_run(r, k).filter(|(a, b)| a.dist(*b) > TOL) else { continue };
+            if crate::fascia::not_an_eave(m, r, k).is_some() {
+                continue;
+            }
+            let o = crate::gutter::outlet_on(m, r, g, k, (a, b), mouth, a);
             let lift = |q: P2| {
                 let q = q + o.outward() * o.out;
                 cam.project([q.0, q.1, o.z])
