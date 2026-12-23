@@ -847,3 +847,35 @@ fn the_fascia_tool_keeps_to_the_edge_the_run_is_on_unless_right_on_the_other() {
     // Near a fascia already there, that one, to be taken off, though no run is going on.
     assert_eq!(found(&s, 0, FasciaAt::Top, 5.0, None), Some((0, FasciaAt::Top)));
 }
+
+#[test]
+fn a_fascia_hangs_from_a_two_cuts_face_square_to_the_slope_on_two_cut_square() {
+    // Two Cut - Plumb: the fascia's top at the foot of the plumb face, Fascia Depth down from the roof's top at the edge.
+    // Two Cut - Square: at the foot of the square face, in from the edge, its profile turned square to the slope.
+    let (mut s, id) = hip();
+    let thick = s.model.types.roof.get(&roof(&s.model, id).type_name).map_or(0.0, |t| t.thickness);
+    let (sin, cos) = (30f64.to_radians().sin(), 30f64.to_radians().cos());
+    let top = eave(&s.model, id) + thick / cos;
+    run(&mut s, "fascia", json!({"roof": id, "type": "Small"}));
+    run(&mut s, "modify", json!({"id": id, "rafter_cut": "two_cut_plumb", "fascia_depth": 100}));
+    let tris = all(&s.model, id);
+    let high = tris.iter().flatten().map(|q| q[2]).fold(f64::MIN, f64::max);
+    assert!((high - (top - 100.0)).abs() < 1e-6, "under the plumb face: {high} vs {}", top - 100.0);
+    assert!(has(&tris, [-100.0, -100.0, top - 100.0]), "mitred at the corner, as on a plumb eave");
+    run(&mut s, "modify", json!({"id": id, "rafter_cut": "two_cut_square", "fascia_depth": 100}));
+    let tris = all(&s.model, id);
+    let (inward, z) = (100.0 * sin, top - 100.0 * cos);
+    assert!(has(&tris, [inward, inward, z]), "its origin at the square face's foot, at the mitred corner");
+    // The profile's outer top corner: 100 out along the slope's fall, square to the face.
+    let out = [inward - 100.0 * cos, inward - 100.0 * cos, z - 100.0 * sin];
+    assert!(tris.iter().flatten().any(|q| (q[2] - out[2]).abs() < 1e-6), "turned square to the slope: {out:?}");
+    // What the tool lights is where the fascia hangs, and its length is its origin's path, in from the edge.
+    let line = crate::fascia::eave_line(&s.model, id, 0, crate::fascia::FasciaAt::Bottom).unwrap();
+    assert!(line.iter().all(|q| (q[1] - inward).abs() < 1e-6 && (q[2] - z).abs() < 1e-6), "{line:?}");
+    assert!((crate::fascia::length(&s.model, id, 0) - 4.0 * (4000.0 - 2.0 * inward)).abs() < 1e-6);
+    // Past the roof's thickness, both cuts are all of it: the fascia hangs where the plumb face or the square one ends.
+    run(&mut s, "modify", json!({"id": id, "fascia_depth": 5000}));
+    assert!(has(&all(&s.model, id), [thick * sin, thick * sin, top - thick * cos]));
+    run(&mut s, "modify", json!({"id": id, "rafter_cut": "two_cut_plumb"}));
+    assert!(has(&all(&s.model, id), [0.0, 0.0, top - thick / cos]), "at the underside, as a plumb cut's");
+}
