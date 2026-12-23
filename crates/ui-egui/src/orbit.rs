@@ -27,7 +27,7 @@ mod openings;
 mod placement;
 mod sweep_edit;
 pub(crate) use sweep_edit::ReturnOptions;
-mod reveals;
+pub(crate) mod reveals;
 mod sweeps;
 pub(crate) use reveals::RevealUi;
 mod tools3d;

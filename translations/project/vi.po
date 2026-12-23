@@ -951,7 +951,7 @@ msgstr ""
 msgid "Rev."
 msgstr "Phiên bản"
 
-#: crates/core/src/walls/sweeps/reveals.rs:423
+#: crates/core/src/walls/sweeps/reveals.rs:437
 msgid "Reveal"
 msgstr ""
 
