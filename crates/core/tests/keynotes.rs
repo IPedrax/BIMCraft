@@ -335,6 +335,15 @@ mod tests {
             p["id"] = id.clone();
             fails(&mut s, "modify", p);
         }
+        let e = fails(&mut s, "modify", json!({"id": id, "note": null}));
+        assert!(e.contains("can't go without its `note`"), "{e}");
+        assert!(fails(&mut s, "tag", json!({"note": "W-01", "at": [0, 0], "type": null})).contains("leave `type` out"));
+        // Its words stand up and right of the spot, its leader in sight.
+        let (spot, words) = match s.model.elements.get(id.as_u64().unwrap()) {
+            Some(bimcraft_core::model::Element::Tag(t)) => s.model.tag_head(t).unwrap(),
+            _ => panic!("no tag"),
+        };
+        assert!(words.0 > spot.0 + 100.0 && words.1 > spot.1 + 100.0, "{spot:?} {words:?}");
         // Without a list there is nothing to say.
         let mut s = Session::new();
         run(&mut s, "tag_type", json!({"starters": true}));

@@ -19369,6 +19369,9 @@ fn keynote_type(c: &str, m: &Model, p: &Value, asked: Option<String>) -> Result<
             Some(t) => Err(bad(c, format!("tag type `{n}` is for a {}, not a {of}", t.of))),
             None => Ok(n),
         },
+        None if p.get("type").is_some_and(Value::is_null) => {
+            Err(bad(c, "a keynote tag needs a type for keynotes: leave `type` out for the default one"))
+        }
         None => m.tag_defaults.get(of).filter(|_| p.get("type").is_none()).cloned().ok_or_else(|| {
             bad(c, "there's no tag type for keynotes: `tag_type {starters: true}` makes them, or `tag_type {name, of: \"keynote\"}` one")
         }),
