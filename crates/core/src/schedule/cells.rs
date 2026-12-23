@@ -52,7 +52,8 @@ const BY_LEVEL: &str = msg!("Its height is up to a level: change its top constra
 /// Where field `name` of element `e` is kept, or why it can't be written.
 fn kept(m: &Model, e: &Element, name: &str) -> Result<Kept, &'static str> {
     let cat = e.category();
-    if let Some((_, _, from)) = own(cat).1.iter().find(|(n, _, _)| *n == name).or_else(|| own(MULTI).1.iter().find(|(n, _, _)| *n == name)) {
+    if let Some((_, _, from)) = own(cat).1.iter().find(|(n, _, _)| *n == name).or_else(|| own(MULTI).1.iter().find(|(n, _, _)| *n == name))
+    {
         return match from {
             From::Param => Ok(Kept::Params),
             From::Level if !matches!(e, Element::Door(_) | Element::Window(_) | Element::Nested(_)) => Ok(Kept::Own("level")),
@@ -132,7 +133,11 @@ fn key(m: &Model, e: &Element, key: &str) -> Result<Kept, &'static str> {
         })),
         ("type", _) if crate::parameters::type_entry(e).is_some() => Ok(Kept::Own("type")),
         ("height", Element::Wall(w)) => {
-            if w.top_level.is_some() || w.attach_top.is_some() || w.attach_base.is_some() { Err(BY_LEVEL) } else { Ok(Kept::Own("height")) }
+            if w.top_level.is_some() || w.attach_top.is_some() || w.attach_base.is_some() {
+                Err(BY_LEVEL)
+            } else {
+                Ok(Kept::Own("height"))
+            }
         }
         ("height", Element::Column(c) | Element::StructuralColumn(c)) => {
             if c.top_level.is_some() || c.attach_top.is_some() || c.attach_base.is_some() { Err(BY_LEVEL) } else { Ok(Kept::Own("height")) }
@@ -311,9 +316,7 @@ fn run(s: &mut Session, id: &str, p: &Value) -> R {
 /// Writes `value`, as the model keeps it, in field `name` of element `id`, where `at` says it is kept.
 fn write(s: &mut Session, id: Id, name: &str, at: &Kept, value: &Value) -> Result<(), String> {
     let map = |k: &str, v: Value| Value::Object(Map::from_iter([(k.to_string(), v)]));
-    let family_kind = |m: &Model| {
-        Some(m.family_of(m.elements.get(id)?)?.parameters.iter().find(|p| p.name == name)?.kind)
-    };
+    let family_kind = |m: &Model| Some(m.family_of(m.elements.get(id)?)?.parameters.iter().find(|p| p.name == name)?.kind);
     // A family's areas and volumes are in mm² and mm³.
     let stored = match (family_kind(&s.model), value.as_f64()) {
         (Some(family::Kind::Area), Some(x)) => json!(x * 1e6),
@@ -430,9 +433,9 @@ pub(crate) fn schedule_edit(s: &mut Session, p: &Value) -> R {
         }
         for id in ids {
             let Some(e) = m.elements.get(id) else { continue };
-            let known = kinds
-                .entry((e.category().to_string(), field.to_string()))
-                .or_insert_with(|| super::fields(m, e.category()).into_iter().chain(super::fields(m, MULTI)).find(|(n, _)| n == field).map(|(_, k)| k));
+            let known = kinds.entry((e.category().to_string(), field.to_string())).or_insert_with(|| {
+                super::fields(m, e.category()).into_iter().chain(super::fields(m, MULTI)).find(|(n, _)| n == field).map(|(_, k)| k)
+            });
             let ready = || -> Result<Option<Cell>, String> {
                 editable(m, &sc, id, field).map_err(String::from)?;
                 let at = kept(m, e, field)?;

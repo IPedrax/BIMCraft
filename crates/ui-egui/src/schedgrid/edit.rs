@@ -100,7 +100,12 @@ pub(super) fn field(ui: &mut Ui, cells: &Response, lay: &Lay, shown: &Shown, vie
     // Before the field sees them.
     let (enter, tab, back, escape) = ui.input_mut(|i| {
         let back = i.consume_key(Modifiers::SHIFT, Key::Tab);
-        (i.consume_key(Modifiers::NONE, Key::Enter), i.consume_key(Modifiers::NONE, Key::Tab), back, i.consume_key(Modifiers::NONE, Key::Escape))
+        (
+            i.consume_key(Modifiers::NONE, Key::Enter),
+            i.consume_key(Modifiers::NONE, Key::Tab),
+            back,
+            i.consume_key(Modifiers::NONE, Key::Escape),
+        )
     });
     if escape {
         cells.request_focus();
@@ -114,7 +119,11 @@ pub(super) fn field(ui: &mut Ui, cells: &Response, lay: &Lay, shown: &Shown, vie
         TextEdit::singleline(&mut edit.text)
     };
     let name = tf("Cell: {}", &[t(&column.field)]);
-    let out = ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| writing.id(id).desired_width(area.width()).margin(vec2(5.0, 2.0)).show(ui)).inner;
+    let out = ui
+        .scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
+            writing.id(id).desired_width(area.width()).margin(vec2(5.0, 2.0)).show(ui)
+        })
+        .inner;
     let response = out.response.response;
     response.widget_info(|| WidgetInfo::text_edit(true, "", &edit.text, &name));
     if !edit.begun {
@@ -361,9 +370,8 @@ pub(super) fn replace(shown: &Shown, reads: &Reads, what: &str, with: &str) -> V
 fn replaced(text: &str, what: &str, with: &str) -> Option<String> {
     let what: Vec<char> = what.chars().flat_map(char::to_lowercase).collect();
     let chars: Vec<char> = text.chars().collect();
-    let same = |at: usize| {
-        chars.get(at..at + what.len()).is_some_and(|s| s.iter().zip(&what).all(|(a, b)| a.to_lowercase().next() == Some(*b)))
-    };
+    let same =
+        |at: usize| chars.get(at..at + what.len()).is_some_and(|s| s.iter().zip(&what).all(|(a, b)| a.to_lowercase().next() == Some(*b)));
     let (mut out, mut i, mut found) = (String::new(), 0, false);
     while i < chars.len() {
         if !what.is_empty() && same(i) {

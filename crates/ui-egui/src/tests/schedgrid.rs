@@ -375,6 +375,13 @@ fn schedgrid_shots() {
             drag(&mut h, pos2(x, a.y), pos2(x, b.y));
             h.run_steps(3);
             h.render().unwrap().save(std::path::Path::new(&folder).join(format!("schedgrid-{look}-{dressed}.png"))).unwrap();
+            // Typing in a cell, with what may be chosen there under it.
+            let level = h.get_by_label("D-3").rect().center().y;
+            let x = heading(&h, "Type").center().x;
+            click_at(&mut h, pos2(x, level));
+            h.key_press(Key::F2);
+            h.run_steps(3);
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("schedgrid-typing-{look}-{dressed}.png"))).unwrap();
         }
     }
 }
