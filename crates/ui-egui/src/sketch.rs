@@ -1617,7 +1617,8 @@ impl BimApp {
         // Pushed to the right end by the room the rest leaves: its width as it was last drawn.
         ribbon::push_right(ui, self.mode_width);
         let drawn = ui.scope(|ui| {
-            panel(ui, "Mode", |ui| {
+            // While something is edited its Finish and Cancel stay in sight, whatever else the tab has.
+            let tools = |ui: &mut Ui| {
                 if points {
                     let tip = msg!("Finish Edit Mode: make the toposolid of the points clicked, at their heights");
                     if inked_button(ui, Icon::Check, "Finish Edit Mode", false, tip, Some(pal().context)).clicked() {
@@ -1678,7 +1679,8 @@ impl BimApp {
                         self.edit_family(f);
                     }
                 }
-            });
+            };
+            if points || sketching { ribbon::kept(ui, "Mode", tools) } else { panel(ui, "Mode", tools) }
         });
         let width = drawn.response.rect.width() + ui.spacing().item_spacing.x;
         if (width - self.mode_width).abs() > 0.5 {
