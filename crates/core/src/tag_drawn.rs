@@ -274,8 +274,9 @@ pub(crate) fn keep(s: &mut Session, before: &Model, command: &str) -> Did {
         let asked: BTreeSet<Id> = if old == Some(*ticks) {
             made.iter().copied().filter(|id| entry(m, ticks, *id).is_some() && of_level(id)).collect()
         } else {
+            // The level first: asking each element of the project for its kinds takes far longer.
             (m.elements.keys().copied())
-                .filter(|id| (made.contains(id) && entry(m, ticks, *id).is_some() || fresh(*id)) && of_level(id))
+                .filter(|id| of_level(id) && (made.contains(id) && entry(m, ticks, *id).is_some() || fresh(*id)))
                 .collect()
         };
         if asked.is_empty() {

@@ -15,13 +15,13 @@ door {"at": [5000, 0]}
 fn to_row(h: &mut Harness<BimApp>) {
     h.state_mut().selection.clear();
     h.run();
-    h.get_by_label("Tag as You Draw").scroll_to_me();
+    h.get_by_label("Edit Tag as You Draw").scroll_to_me();
     h.run();
 }
 
 fn open(h: &mut Harness<BimApp>) {
     to_row(h);
-    pick(h, Role::Button, "Tag as You Draw");
+    press(h, "Edit Tag as You Draw");
 }
 
 #[test]
@@ -37,7 +37,7 @@ fn a_kind_ticked_tags_what_is_there_and_what_is_drawn_next() {
     h.state_mut().run("door", json!({"at": [7500, 0]}));
     assert_eq!((ids(&h, "tag").len(), h.state().status.text.as_str()), (3, ""), "one in sight needs no saying");
     to_row(&mut h);
-    assert!(h.get_by_role_and_label(Role::Button, "Tag as You Draw").accesskit_node().value().is_some_and(|v| v == "Doors"));
+    assert!(h.get_by_label("Edit Tag as You Draw").accesskit_node().value().is_some_and(|v| v == "Doors"));
     // One moved by hand stays when the tick goes.
     let one = ids(&h, "tag")[0];
     h.state_mut().run("modify", json!({"id": one, "offset": [0, 2000]}));
@@ -56,9 +56,9 @@ fn a_view_template_ticks_kinds_for_its_plans_and_greys_their_row() {
     ));
     assert_eq!(ids(&h, "tag").len(), 2);
     to_row(&mut h);
-    assert!(h.get_by_role_and_label(Role::Button, "Tag as You Draw").accesskit_node().is_disabled(), "the template's to say");
+    assert!(h.get_by_label("Edit Tag as You Draw").accesskit_node().is_disabled(), "the template's to say");
     shortcut(&mut h, "VT");
-    h.get_by_label("Edit Tag as You Draw").click();
+    h.get_all_by_label("Edit Tag as You Draw").find(|n| !n.accesskit_node().is_disabled()).expect("the template's row").click();
     h.run();
     pick(&mut h, Role::CheckBox, "Doors");
     press(&mut h, "OK");
