@@ -1,0 +1,206 @@
+//! Material tags: a layer or a face, what it says, where its leader ends, and what a changed type does to it.
+use crate::engine::Session;
+use crate::geom::P2;
+use crate::ids::{Guid, Id};
+use crate::model::{Element, Tag};
+use crate::render;
+use serde_json::{Value, json};
+
+fn run(s: &mut Session, command: &str, params: Value) -> Value {
+    s.execute(command, &params).unwrap_or_else(|e| panic!("{command} {params}: {e}"))
+}
+
+fn layer(function: &str, material: &str, thickness: f64) -> Value {
+    json!({"function": function, "material": material, "thickness": thickness})
+}
+
+fn typed(s: &mut Session, category: &str, layers: Value) {
+    run(s, "type", json!({"category": category, "name": "T", "layers": layers}));
+}
+
+/// A wall 6 m along x, 100 mm of brick outside (north), 140 of timber and 15 of plaster, a floor under it of concrete under plaster, and a
+/// section across both looking west. The wall, the floor and the section.
+fn house(s: &mut Session) -> (Id, Id, Id) {
+    typed(s, "wall", json!([layer("finish", "Brick", 100.0), layer("structure", "Timber", 140.0), layer("finish", "Plaster", 15.0)]));
+    typed(s, "floor", json!([layer("finish", "Plaster", 20.0), layer("structure", "Concrete", 200.0)]));
+    let wall = run(s, "wall", json!({"points": [[0, 0], [6000, 0]], "type": "T"}))["ids"][0].as_u64().unwrap();
+    let floor = run(s, "floor", json!({"boundary": [[0, -3000], [6000, -3000], [6000, 0], [0, 0]], "type": "T"}))["id"].as_u64().unwrap();
+    let section = run(s, "section", json!({"name": "Across", "start": [3000, 3000], "end": [3000, -4000]}))["id"].as_u64().unwrap();
+    (wall, floor, section)
+}
+
+fn tag(s: &Session, id: Id) -> &Tag {
+    match s.model.elements.get(id) {
+        Some(Element::Tag(t)) => t,
+        e => panic!("{id} is no tag: {e:?}"),
+    }
+}
+
+fn says(s: &Session, id: Id) -> String {
+    s.model.tag_text(tag(s, id))
+}
+
+/// Where tag `id`'s leader ends, in its view.
+fn end(s: &Session, id: Id) -> P2 {
+    let t = tag(s, id);
+    s.model.tag_end(t, s.model.tag_anchor(t).unwrap())
+}
+
+fn guids(s: &Session, category: &str) -> Vec<Guid> {
+    s.model.type_layers(category, "T").iter().map(|l| l.guid).collect()
+}
+
+#[test]
+fn a_click_in_a_cut_wall_tags_the_layer_there_with_a_leader_to_its_middle() {
+    let mut s = Session::new();
+    let (wall, _, _) = house(&mut s);
+    let w = s.model.wall(wall).unwrap().clone();
+    let bounds = crate::walls::boundaries(&s.model, &w);
+    let of = guids(&s, "wall");
+    for (k, material) in ["Brick", "Timber", "Plaster"].into_iter().enumerate() {
+        let mid = (bounds[k] + bounds[k + 1]) / 2.0;
+        // Near one side of the layer: the leader ends in its middle.
+        let v = run(&mut s, "tag", json!({"ids": [wall], "material": true, "at": [2000, bounds[k] - 3.0]}));
+        assert_eq!(v["materials"], json!([material]));
+        let id = v["ids"][0].as_u64().unwrap();
+        assert_eq!((says(&s, id).as_str(), tag(&s, id).part), (material, Some(of[k])));
+        assert!(end(&s, id).dist(P2(2000.0, mid)) < 0.01, "{material}: {:?}, not {mid}", end(&s, id));
+    }
+    // None of them is the wall's own tag: Tag All still finds it without one.
+    let v = run(&mut s, "tag", json!({"category": "wall"}));
+    assert_eq!(v["ids"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn in_a_section_a_walls_and_a_floors_layers_are_tagged_off_to_the_nearer_side_one_under_another() {
+    let mut s = Session::new();
+    let (wall, floor, section) = house(&mut s);
+    // Along the section's line, from 3 m north of the wall.
+    let w = s.model.wall(wall).unwrap().clone();
+    let bounds: Vec<f64> = crate::walls::boundaries(&s.model, &w).into_iter().map(|b| 3000.0 - b).collect();
+    let mut heads: Vec<(P2, Id)> = Vec::new();
+    for (k, material) in ["Brick", "Timber", "Plaster"].into_iter().enumerate() {
+        let at = (bounds[k] + bounds[k + 1]) / 2.0;
+        let v = run(&mut s, "tag", json!({"ids": [wall], "view": section, "material": true, "at": [at, 1500]}));
+        assert_eq!(v["materials"], json!([material]));
+        let id = v["ids"][0].as_u64().unwrap();
+        assert!(end(&s, id).dist(P2(at, 1500.0)) < 0.01, "{material}: {:?}", end(&s, id));
+        let head = s.model.tag_head(tag(&s, id)).unwrap().1;
+        assert!(head.0 < bounds[0] || head.0 > bounds[3], "{material}: its words {head:?} are off the wall");
+        heads.push((head, id));
+    }
+    // Brick is by the outside, plaster by the inside.
+    assert!(heads[0].0.0 < bounds[0] && heads[2].0.0 > bounds[3], "{heads:?}");
+    // Another of the brick at the same height goes under or over the first, not on it.
+    let again = run(&mut s, "tag", json!({"ids": [wall], "view": section, "material": true, "at": [(bounds[0] + bounds[1]) / 2.0, 1500]}));
+    let id = again["ids"][0].as_u64().unwrap();
+    let head = s.model.tag_head(tag(&s, id)).unwrap().1;
+    assert!((head.0 - heads[0].0.0).abs() < 1e-3 && (head.1 - heads[0].0.1).abs() > 100.0, "{head:?} by {:?}", heads[0]);
+    // A floor's, by height.
+    for (z, material) in [(-10.0, "Plaster"), (-120.0, "Concrete")] {
+        let v = run(&mut s, "tag", json!({"ids": [floor], "view": section, "material": true, "at": [4500, z]}));
+        assert_eq!(v["materials"], json!([material]));
+        let id = v["ids"][0].as_u64().unwrap();
+        assert!(end(&s, id).dist(P2(4500.0, z)) < 0.01, "{material}: {:?}", end(&s, id));
+        let pixels = render::section_fit(&s.model, section, 1200, 800);
+        assert!(render::section(&s.model, section, pixels).owners.contains(&Some(id)), "{material}: drawn");
+    }
+}
+
+#[test]
+fn a_layer_made_thicker_or_moved_keeps_its_tag_in_its_middle() {
+    let mut s = Session::new();
+    let (wall, _, _) = house(&mut s);
+    let brick = guids(&s, "wall")[0];
+    let id = run(&mut s, "tag", json!({"ids": [wall], "layer": brick, "at": [1000, 0]}))["ids"][0].as_u64().unwrap();
+    typed(
+        &mut s,
+        "wall",
+        json!([
+            layer("finish", "Plaster", 30.0),
+            layer("finish", "Brick", 200.0),
+            layer("structure", "Timber", 140.0),
+            layer("finish", "Plaster", 15.0)
+        ]),
+    );
+    assert_eq!((says(&s, id).as_str(), tag(&s, id).part), ("Brick", Some(brick)));
+    let w = s.model.wall(wall).unwrap();
+    let b = crate::walls::boundaries(&s.model, w);
+    assert!(end(&s, id).dist(P2(1000.0, (b[1] + b[2]) / 2.0)) < 0.01, "{:?} in {b:?}", end(&s, id));
+}
+
+#[test]
+fn another_type_gives_the_tag_the_same_layer_or_says_that_it_names_another_or_none() {
+    let mut s = Session::new();
+    let (wall, _, _) = house(&mut s);
+    let of = guids(&s, "wall");
+    let mut at =
+        |s: &mut Session, k: usize| run(s, "tag", json!({"ids": [wall], "layer": of[k], "at": [1000, 0]}))["ids"][0].as_u64().unwrap();
+    let (brick, timber, plaster) = (at(&mut s, 0), at(&mut s, 1), at(&mut s, 2));
+    // Timber as sheathing here, and no brick or plaster but one finish of concrete.
+    run(
+        &mut s,
+        "type",
+        json!({"category": "wall", "name": "Other", "layers": [layer("substrate", "Timber", 20.0), layer("structure", "Concrete", 200.0)]}),
+    );
+    let v = run(&mut s, "modify", json!({"id": wall, "type": "Other"}));
+    assert_eq!(says(&s, timber), "Timber", "the only one of its material, whatever it does");
+    for lost in [brick, plaster] {
+        assert_eq!(says(&s, lost), "?");
+        assert!(s.model.tag_lost_part(tag(&s, lost)));
+        assert!(v["now_names"].as_array().unwrap().contains(&json!({"tag": lost, "material": null})), "{v}");
+    }
+    // They are what Check Tags says are empty.
+    let level = s.model.levels()[0].0;
+    let found = crate::tag_spots::check(&s.model, level, false);
+    assert!(found.empty.contains(&brick) && found.empty.contains(&plaster), "{found:?}");
+    // Back to the first type, they name what they did.
+    run(&mut s, "modify", json!({"id": wall, "type": "T"}));
+    assert_eq!([brick, timber, plaster].map(|id| says(&s, id)), ["Brick", "Timber", "Plaster"]);
+}
+
+#[test]
+fn a_type_for_materials_says_their_parameters_and_an_elevation_tags_the_face_it_sees() {
+    let mut s = Session::new();
+    let (wall, _, _) = house(&mut s);
+    run(&mut s, "material", json!({"name": "Brick", "parameters": {"Mark": "BR-1"}}));
+    run(
+        &mut s,
+        "tag_type",
+        json!({"name": "Finish", "of": "material", "parts": [{"parameter": "Mark", "suffix": " -"}, {"parameter": "Name"}]}),
+    );
+    let north = run(&mut s, "elevation", json!({"name": "North", "start": [6000, 3000], "end": [0, 3000], "depth": 9000}))["id"].clone();
+    let south = run(&mut s, "elevation", json!({"name": "South", "start": [0, -5000], "end": [6000, -5000], "depth": 9000}))["id"].clone();
+    let on = |s: &mut Session, view: &Value| {
+        run(s, "tag", json!({"ids": [wall], "view": view, "type": "Finish", "at": [2000, 1200]}))["ids"][0].as_u64().unwrap()
+    };
+    let (n, so) = (on(&mut s, &north), on(&mut s, &south));
+    assert_eq!((says(&s, n).as_str(), says(&s, so).as_str()), ("BR-1 - Brick", "Plaster"));
+    assert_eq!(end(&s, n), P2(2000.0, 1200.0));
+    // Painted, it says the paint.
+    run(&mut s, "paint", json!({"id": wall, "face": "exterior", "material": "Concrete"}));
+    assert_eq!((says(&s, n).as_str(), says(&s, so).as_str()), ("Concrete", "Plaster"));
+    // Turned round, it says what is seen there now.
+    run(&mut s, "flip", json!({"ids": [wall]}));
+    assert_eq!((says(&s, n).as_str(), says(&s, so).as_str()), ("Plaster", "Concrete"));
+    let field = s.execute("tag_type", &json!({"name": "Bad", "of": "material", "parts": [{"parameter": "Height"}]})).unwrap_err();
+    assert!(field.contains("has no field `Height`"), "{field}");
+}
+
+#[test]
+fn what_has_no_layer_there_is_refused_with_what_to_do() {
+    let mut s = Session::new();
+    let (wall, floor, section) = house(&mut s);
+    let e = s.execute("tag", &json!({"ids": [wall], "layer": 5})).unwrap_err();
+    assert!(e.contains("has no layer 5") && e.contains("Timber"), "{e}");
+    let e = s.execute("tag", &json!({"ids": [wall], "at": [0, 0]})).unwrap_err();
+    assert!(e.contains("`material: true`"), "{e}");
+    let e = s.execute("tag", &json!({"ids": [wall], "material": true, "type": "Wall Tag"})).unwrap_err();
+    assert!(e.contains("not a material"), "{e}");
+    // A plan sees the top of a floor, not its layers.
+    let v = run(&mut s, "tag", json!({"ids": [floor], "material": true, "at": [3000, -1500]}));
+    assert_eq!(v["materials"], json!(["Plaster"]));
+    assert_eq!(tag(&s, v["ids"][0].as_u64().unwrap()).part, None);
+    let v = run(&mut s, "tag", json!({"ids": [floor], "view": section, "layer": guids(&s, "floor")[1]}));
+    assert_eq!(v["materials"], json!(["Concrete"]));
+}

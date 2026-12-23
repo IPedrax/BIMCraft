@@ -573,7 +573,7 @@ impl<'a> Scene<'a> {
                         if t.leader.unwrap_or_else(|| {
                             t.type_name.is_some() && m.tag_leads(t, head - host, &m.tag_words(t, &crate::rooms::Rooms::new(m)))
                         }) {
-                            s.points.push((host + t.leader_end.unwrap_or(P2(0.0, 0.0)), Kind::Anchor, of));
+                            s.points.push((m.tag_end(t, host), Kind::Anchor, of));
                         }
                     }
                 }

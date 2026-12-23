@@ -832,6 +832,7 @@ impl BimApp {
                 leader_side: None,
                 found: false,
                 by_view: false,
+                part: None,
                 label,
             };
             if let Some(sketched) = render::section_tag_sketch(&model, id, view, &tag) {

@@ -329,6 +329,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 22 also: a mullion type may be shaped by a profile family (`MullionProfile::Family`, `{kind: "family", family, type}`). A
 /// build that reads up to 21 refuses a file of 22 as newer, and an earlier build of 22 lists such a type as left out (and its
 /// walls' mullions with it). A file of 21 needs no step: its mullions are all rectangles.
+/// 22 also: a tag may name a layer of its host's type (`Tag::part`) and say its material, and a tag type may be for materials. An
+/// earlier build of 22 would leave the part out and have the tag say what its host does; a file of 21 holds none, and needs no step.
 /// 22 also: a family's form may be made by its code (`Form::code`, Model by Code: `family::code`), its shapes worked out
 /// from the family's parameters whenever it is built. A build that reads up to 21 refuses a file of 22 as newer, and an earlier
 /// build of 22 would leave the code out and refuse the form, which then has nothing to make it of; a file of 21 holds none,
@@ -2723,6 +2725,10 @@ pub struct Tag {
     /// The plan view of its host's level it is in, when not the level's own plan.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub view: Option<Guid>,
+    /// The part of `host` it names, by its GUID: a layer of its type, whose material it says ([`crate::tag_parts`]). One that is not there
+    /// (its layer deleted, its host of a type without one like it) is kept so, saying nothing, and names it again should it come back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<Guid>,
     /// In its plan's reflected ceiling plan rather than its floor plan.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ceiling: bool,
@@ -11912,6 +11918,7 @@ impl Model {
     /// plan; in a section or an elevation on a door or a window, as window marks are there, else a little up and to the right.
     pub fn tag_rest(&self, t: &Tag) -> P2 {
         match self.elements.get(t.host) {
+            _ if self.tags_material(t) => self.material_rest(t),
             _ if !t.view.is_some_and(|v| self.vertical_view(v)) => self.tag_offset(t.host),
             Some(Element::Door(_) | Element::Window(_)) => P2(0.0, 0.0),
             _ => P2(400.0, 400.0),
@@ -11940,6 +11947,11 @@ impl Model {
     pub(crate) fn tag_words(&self, t: &Tag, rooms: &crate::rooms::Rooms) -> crate::tag_types::Words {
         if let Some(ty) = self.tag_type(t) {
             return self.typed_tag(t, ty, Some(rooms)).0.clone();
+        }
+        if self.tags_material(t) {
+            let field = t.label.as_deref().unwrap_or(crate::tag_parts::NAME);
+            let said = self.tagged_material(t).and_then(|(material, _)| self.material_field(&material, field));
+            return said.unwrap_or_else(|| "?".into()).into();
         }
         let field = t.label.clone().or_else(|| self.elements.get(t.host).map(|e| Tag::usual(e.category()).to_string()));
         field
@@ -16631,7 +16643,7 @@ impl Model {
                     }
                 }
                 if let Some(label) = &t.label {
-                    let cat = host.category();
+                    let cat = if self.tags_material(t) { crate::tag_parts::KIND } else { host.category() };
                     let fields = crate::schedule::fields(self, cat);
                     if !fields.iter().any(|(name, _)| name == label) {
                         let names: Vec<String> = fields.into_iter().map(|(name, _)| name).collect();
@@ -16644,7 +16656,10 @@ impl Model {
                 match &t.type_name {
                     Some(name) => {
                         let ty = known(&who, name, &self.tag_types)?;
-                        if ty.of != host.category() && !self.tag_kinds(t.host).contains(&ty.of) {
+                        if t.part.is_some() && ty.of != crate::tag_parts::KIND {
+                            return Err(format!("{who}: it names a layer, so its type is for a material, not `{name}`, for a {}", ty.of));
+                        }
+                        if ty.of != host.category() && ty.of != crate::tag_parts::KIND && !self.tag_kinds(t.host).contains(&ty.of) {
                             return Err(format!("{who}: tag type `{name}` is for a {}, not {} {}", ty.of, host.category(), t.host));
                         }
                         if t.label.is_some() {

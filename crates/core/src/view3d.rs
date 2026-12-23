@@ -780,7 +780,6 @@ impl Solid {
     }
 
     /// Its triangles, as the scene would take them.
-    #[cfg(test)]
     pub(crate) fn triangles(&self) -> Vec<[P3; 3]> {
         let mut made = Vec::new();
         self.tris(&mut made);
@@ -2821,6 +2820,12 @@ fn curtain_copies(
         first += 12;
     }
     out
+}
+
+/// Element `id`'s solids, as every view has them.
+pub(crate) fn solids_of(m: &Model, id: Id) -> Vec<Solid> {
+    let Some(e) = m.elements.get(id) else { return Vec::new() };
+    solids_in(m, &[(id, e)], Some(&*m.wall_index()))
 }
 
 fn solids_in(m: &Model, elements: &[(Id, &Element)], index: Option<&walls::Index>) -> Vec<Solid> {

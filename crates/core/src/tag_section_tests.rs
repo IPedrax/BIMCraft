@@ -203,6 +203,7 @@ fn a_tag_sketched_before_the_click_is_drawn_where_the_one_placed_will_be() {
                 leader_side: None,
                 found: false,
                 by_view: false,
+                part: None,
                 label: None,
                 orientation: Default::default(),
                 // As `tag` gives it: its kind's default, if the project has one.

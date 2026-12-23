@@ -26,7 +26,7 @@ use crate::spots::Arrowhead;
 pub const MAX_TYPES: usize = 1000;
 
 /// The categories whose elements can be tagged: what has a place in a plan and fields to read.
-pub const CATEGORIES: [&str; 28] = [
+pub const CATEGORIES: [&str; 29] = [
     "door",
     "window",
     "room",
@@ -55,6 +55,7 @@ pub const CATEGORIES: [&str; 28] = [
     "railing",
     "mass",
     "rebar",
+    crate::tag_parts::KIND,
 ];
 
 /// The shape round a tag's words.
@@ -194,6 +195,10 @@ const CLEAR: f64 = 2.0;
 
 /// How near where its type puts it a tag dragged by hand goes back there, mm on paper.
 const HOME: f64 = 1.5;
+
+/// The least a material tag stands off its element, so that its leader shows, mm on paper, and how many rows up and down its column goes.
+const LEAD: f64 = 6.0;
+const MAX_ROWS: i32 = 12;
 
 /// The longest arrowhead, mm on paper.
 pub const MAX_HEAD: f64 = 50.0;
@@ -340,6 +345,8 @@ impl TagType {
     /// A new type for `kind`: what a tag of it without a type draws.
     pub fn new(kind: &str) -> TagType {
         let category = category_of(kind);
+        // A material's is a note with a line to a dot in it.
+        let material = kind == crate::tag_parts::KIND;
         TagType {
             of: kind.to_string(),
             parts: vec![part(Tag::usual(category))],
@@ -349,9 +356,9 @@ impl TagType {
             position: TagPosition::Beside,
             gap: GAP,
             orientation: TagOrientation::Horizontal,
-            leader: TagLeader::Auto,
-            leader_arrowhead: no_head(),
-            arrowhead_size: head_size(),
+            leader: if material { TagLeader::Always } else { TagLeader::Auto },
+            leader_arrowhead: if material { Arrowhead::Dot } else { no_head() },
+            arrowhead_size: if material { 1.5 } else { head_size() },
         }
     }
 
@@ -414,6 +421,11 @@ impl TagType {
 
     /// [`TagType::text`], and what each of its lines is lettered in.
     pub(crate) fn words(&self, m: &Model, host: Guid, rooms: &Rooms) -> Words {
+        self.words_of(|field| crate::schedule::field_said_with(m, host, field, rooms))
+    }
+
+    /// [`TagType::words`] of what says `value` for each of its fields.
+    fn words_of(&self, value: impl Fn(&str) -> Option<String>) -> Words {
         let mut lines = vec![String::new()];
         let mut types = Vec::new();
         let mut starts = true;
@@ -424,7 +436,7 @@ impl TagType {
                 types.push(p.text_type.clone());
             }
             starts = p.line_break;
-            let value = crate::schedule::field_said_with(m, host, &p.parameter, rooms).filter(|v| !v.trim().is_empty());
+            let value = value(&p.parameter).filter(|v| !v.trim().is_empty());
             if let (Some(v), Some(line)) = (value, lines.last_mut()) {
                 if !line.is_empty() {
                     line.push(' ');
@@ -606,6 +618,7 @@ impl Model {
     pub fn tag_usual_place(&self, t: &Tag) -> P2 {
         let Some(ty) = self.tag_type(t) else { return self.tag_rest(t) };
         match ty.position {
+            _ if ty.of == crate::tag_parts::KIND => self.typed_tag(t, ty, None).1,
             TagPosition::Centered => P2(0.0, 0.0),
             _ if ty.position.way().is_none() => self.tag_rest(t),
             _ => self.typed_tag(t, ty, None).1,
@@ -625,15 +638,23 @@ impl Model {
 
     /// What tag `t` of type `ty` says and where it stands while nobody has moved it, kept by the model
     /// ([`crate::derived::Derived::typed_tag`]).
-    pub(crate) fn typed_tag(&self, t: &Tag, ty: &TagType, rooms: Option<&Rooms>) -> Arc<(Words, P2)> {
+    pub(crate) fn typed_tag(&self, t: &Tag, ty: &TagType, rooms: Option<&Rooms>) -> Arc<crate::derived::TagSpot> {
         let find = || {
+            if ty.of == crate::tag_parts::KIND {
+                let material = self.tagged_material(t).map(|(name, _)| name);
+                let words = ty.words_of(|field| self.material_field(material.as_ref()?, field));
+                let words = if words.text.is_empty() { "?".to_string().into() } else { words };
+                let end = self.find_material_end(t);
+                let spot = self.beside_material(t, ty, &words, end, (ty.gap, 0.0, false));
+                return (words, spot, end);
+            }
             let words = match rooms {
                 Some(rooms) => ty.words(self, t.host, rooms),
                 None => ty.words(self, t.host, &Rooms::new(self)),
             };
             let words = if words.text.is_empty() { "?".to_string().into() } else { words };
             let spot = self.find_tag_spot(t, ty, &words);
-            (words, spot)
+            (words, spot, None)
         };
         let kept = self.derived.typed_tag(self, t, ty, find);
         #[cfg(test)]
@@ -668,6 +689,14 @@ impl Model {
         let Some(ty) = self.tag_type(t) else { return Vec::new() };
         let words = self.tag_words(t, &Rooms::new(self));
         let step = 2.0 * ty.size(self, &words).1 + ty.gap;
+        if ty.of == crate::tag_parts::KIND {
+            // In a column by what it names, up and down from its place; then the same on the other side.
+            let end = self.typed_tag(t, ty, None).2;
+            let rows = std::iter::once(0.0).chain((1..=MAX_ROWS).flat_map(|n| [-f64::from(n), f64::from(n)]));
+            let at = |other: bool| rows.clone().map(move |n| (ty.gap, n * step, other));
+            let place = |how| self.beside_material(t, ty, &words, end, how);
+            return at(false).chain(at(true)).map(place).map(|p| P2((p.0 * 1e3).round() / 1e3, (p.1 * 1e3).round() / 1e3)).collect();
+        }
         let sides = [Above, Below, Right, Left];
         let near = sides.iter().chain([&Centered]).map(|p| (*p, ty.gap));
         let far = [1.0, 2.0].into_iter().flat_map(|n| sides.map(|p| (p, ty.gap + n * step)));
@@ -682,16 +711,75 @@ impl Model {
         spots
     }
 
+    /// Where a material tag of type `ty` that says `words` and ends its leader at `end` stands, from the point it names: off the nearer side
+    /// of its element, or the `other`, `gap` mm on paper clear, and `row` mm on paper up from there; on a face, up and to the right.
+    fn beside_material(
+        &self,
+        t: &Tag,
+        ty: &TagType,
+        words: &Words,
+        end: Option<crate::tag_parts::End>,
+        (gap, row, other): (f64, f64, bool),
+    ) -> P2 {
+        let (Some(end), Some(anchor)) = (end, self.tag_anchor(t)) else { return self.tag_offset(t.host) };
+        let Some((view, scale)) = self.tag_scale(t) else { return end.at - anchor + P2(400.0, 400.0) };
+        let half = ty.size(self, words) * scale;
+        let turn = crate::render::tag_turn(self, t, view) - view;
+        let (right, up) = (heading(turn), heading(-view).perp());
+        let place = match end.off {
+            Some(off) => {
+                let (way, far) = if other { (off.way * -1.0, off.other) } else { (off.way, off.near) };
+                let text = half.0 * way.dot(right).abs() + half.1 * way.dot(right.perp()).abs();
+                // Along the element, up in the view or, where the words go up or down from it, across.
+                let along = if way.dot(up).abs() > 0.7 { up.perp() * -1.0 } else { up };
+                let step = if way.dot(up).abs() > 0.7 { row * (half.0 / half.1.max(1e-9)).max(1.0) } else { row };
+                way * (far + gap.max(LEAD) * scale + text) + along * (step * scale)
+            }
+            None => {
+                let side = if other { -1.0 } else { 1.0 };
+                right * (side * (half.0 + LEAD * scale)) + up * (half.1 + (LEAD + row) * scale)
+            }
+        };
+        end.at - anchor + place + P2(0.0, 0.0)
+    }
+
+    /// Where a material tag of no type stands from the point it names, and [`Model::tag_rest`] is for the rest.
+    pub(crate) fn material_rest(&self, t: &Tag) -> P2 {
+        let mut ty = TagType::new(crate::tag_parts::KIND);
+        ty.gap = LEAD;
+        let bare = Tag { offset: Some(P2(0.0, 0.0)), ..t.clone() };
+        let words = self.tag_words(&bare, &Rooms::new(self));
+        self.beside_material(t, &ty, &words, self.find_material_end(t), (ty.gap, 0.0, false))
+    }
+
+    /// Where the leader of tag `t` ends, from `anchor`, the point it names.
+    pub(crate) fn tag_end(&self, t: &Tag, anchor: P2) -> P2 {
+        let own = || anchor + t.leader_end.unwrap_or(P2(0.0, 0.0));
+        if !self.tags_material(t) {
+            return own();
+        }
+        let end = match self.tag_type(t) {
+            Some(ty) => self.typed_tag(t, ty, None).2,
+            None => self.find_material_end(t),
+        };
+        end.map_or_else(own, |end| end.at)
+    }
+
+    /// The turn and scale of the view tag `t` is in.
+    fn tag_scale(&self, t: &Tag) -> Option<(f64, f64)> {
+        let plan = t.view.or_else(|| self.elements.get(t.host).and_then(|e| self.level_of(e)))?;
+        let view = if self.vertical_view(plan) { 0.0 } else { crate::render::view_angle(self, plan) };
+        let scale = crate::graphics::scale_of(self, plan);
+        (view.is_finite() && scale.is_finite()).then_some((view, scale))
+    }
+
     /// The turn and scale of the view tag `t` is in, and what it names as its anchor sees it there.
     fn tag_surroundings(&self, t: &Tag) -> Option<(f64, f64, Reach)> {
         if let Some(v) = t.view.filter(|v| self.vertical_view(*v)) {
             let scale = crate::graphics::scale_of(self, v);
             return scale.is_finite().then_some((0.0, scale, self.tag_reach_in(v, t)?));
         }
-        let plan = t.view.or_else(|| self.elements.get(t.host).and_then(|e| self.level_of(e)))?;
-        let view = crate::render::view_angle(self, plan);
-        let scale = crate::graphics::scale_of(self, plan);
-        (view.is_finite() && scale.is_finite()).then_some(())?;
+        let (view, scale) = self.tag_scale(t)?;
         Some((view, scale, self.tag_reach(t.host)?))
     }
 
@@ -700,7 +788,7 @@ impl Model {
         if let Some(told) = t.leader {
             return told;
         }
-        let Some(ty) = self.tag_type(t) else { return false };
+        let Some(ty) = self.tag_type(t) else { return self.tags_material(t) };
         match ty.leader {
             TagLeader::Always => true,
             TagLeader::Never => false,
@@ -737,7 +825,7 @@ impl Model {
                     })
                     .into()
             }
-            _ => match crate::bounds::primitive(self, t.host) {
+            _ => match crate::bounds::primitive(self, self.elements.id(t.host)?) {
                 crate::bounds::Bounds::Box(b) => (0..8usize).map(|k| [b[k & 1][0], b[(k >> 1) & 1][1], b[k >> 2][2]]).collect(),
                 _ => Vec::new(),
             },
@@ -822,7 +910,8 @@ impl Model {
     /// it names has no place.
     pub(crate) fn tag_points(&self, t: &Tag) -> Vec<P2> {
         let Some((anchor, head)) = self.tag_head(t) else { return Vec::new() };
-        [anchor, head].into_iter().chain([t.leader_bend, t.leader_end].into_iter().flatten().map(|p| anchor + p)).collect()
+        let end = (t.leader_end.is_some() || self.tags_material(t)).then(|| self.tag_end(t, anchor));
+        [anchor, head].into_iter().chain(t.leader_bend.map(|p| anchor + p)).chain(end).collect()
     }
 
     /// What kinds `host` is, the narrowest first: a component's family category's, then its category.
@@ -902,7 +991,7 @@ impl Model {
 }
 
 /// The starter types that are their kinds' defaults, each drawing what a tag of no type draws: their names, in English, and kinds.
-const STARTERS: [(&str, &str); 10] = [
+const STARTERS: [(&str, &str); 11] = [
     (msg!("Door Tag"), "door"),
     (msg!("Window Tag"), "window"),
     (msg!("Room Tag"), "room"),
@@ -913,6 +1002,7 @@ const STARTERS: [(&str, &str); 10] = [
     (msg!("Component Tag"), "component"),
     (msg!("Structural Column Tag"), "structuralcolumn"),
     (msg!("Beam Tag"), "beam"),
+    (msg!("Material Tag"), crate::tag_parts::KIND),
 ];
 
 /// The starter room types that say more than a name: their names, in English, and the fields under the name.
@@ -987,7 +1077,7 @@ pub(crate) fn untagged_in(m: &Model, plan: impl crate::ids::Key, level: Guid, ce
         .elements
         .values()
         .filter_map(|e| match e {
-            Element::Tag(t) if m.annotation_in(e, plan, ceiling) => Some(t.host),
+            Element::Tag(t) if m.annotation_in(e, plan, ceiling) && !m.tags_material(t) => Some(t.host),
             _ => None,
         })
         .collect();

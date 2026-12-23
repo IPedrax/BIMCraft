@@ -1093,6 +1093,8 @@ impl Session {
                     crate::tag_drawn::touched(self, &before, cmd.id);
                 }
                 let retyped = if cmd.undoable { crate::tag_types::keep(self, &before) } else { None };
+                // A material's names the layer that is the same in its host's type now.
+                let layered = if cmd.undoable { crate::tag_parts::keep(self, &before) } else { Vec::new() };
                 // A tag whose host went names another of its kind there, as does one a delete took that can still be undone.
                 let mut retagged = Vec::new();
                 let mut drawn = crate::tag_drawn::Did::default();
@@ -1144,6 +1146,7 @@ impl Session {
                     })
                     .and_then(|()| crate::cowork::leased(self, &before))
                     .map(|()| crate::paint::say_dropped(crate::curtain::warned(crate::curtain::warn_of_lost(v, &lost), retyped), dropped))
+                    .map(|v| crate::tag_parts::say(v, &layered))
                     .map(|v| crate::tag_drawn::say(crate::tag_hosts::say(v, &retagged), &self.model, &drawn))
             });
         let tags = std::mem::take(&mut self.tags_gone);
