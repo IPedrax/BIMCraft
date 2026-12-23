@@ -690,8 +690,8 @@ fn pull_box(s: &mut Session, name: &str) {
 fn a_component_with_a_nested_part_that_has_no_exact_solid_is_a_solid_model_its_cut_a_csg_solid_and_the_part_a_brep() {
     let mut s = Session::new();
     pull_box(&mut s, "Pull Box");
-    for mirrored in [false, true] {
-        exec(&mut s, "component", json!({"family": "Pull Box", "type": "A", "at": [0, 0], "angle": 30, "mirrored": mirrored}));
+    for (x, mirrored) in [(0, false), (5000, true)] {
+        exec(&mut s, "component", json!({"family": "Pull Box", "type": "A", "at": [x, 0], "angle": 30, "mirrored": mirrored}));
     }
     let f = export_as(&s.model, Origin::Internal, Schema::Ifc4);
     assert_eq!(count(&f, "IFCTRIANGULATEDFACESET"), 0, "no face set in a body of solids");
@@ -708,6 +708,15 @@ fn a_component_with_a_nested_part_that_has_no_exact_solid_is_a_solid_model_its_c
     assert_eq!([count(&flat, "IFCFACETEDBREP"), count(&flat, "IFCCSGSOLID"), count(&flat, "IFCTRIANGULATEDFACESET")], [0, 0, 4]);
     let old = export_as(&s.model, Origin::Internal, Schema::Ifc2x3);
     assert_eq!([count(&old, "IFCFACETEDBREP"), count(&old, "IFCCSGSOLID")], [4, 0]);
+    // Read back, both are of one type, the second mirrored, each with its cut and its pull.
+    let was: f64 = s.model.component_local_pieces(components(&s.model)[0]).iter().map(|p| crate::ifc_geometry_tests::volume(&p.tris)).sum();
+    let cut = std::f64::consts::PI * 50.0 * 50.0 * 100.0;
+    let back = came_back(&f);
+    assert_eq!(back.iter().map(|c| (c.1.as_str(), c.2)).collect::<Vec<_>>(), [("A", false), ("A", true)], "{back:?}");
+    for c in &back {
+        // Well within the cut, 1.1 % of the whole.
+        assert!((c.3 - was).abs() < 0.05 * cut, "{c:?} for {was}");
+    }
 }
 
 #[test]
