@@ -38736,6 +38736,230 @@ msgctxt "side"
 msgid "Top"
 msgstr "Верх"
 
+#: crates/ui-egui/src/editor/sketch.rs:1061
+msgid "A filled region takes up to {} loops of up to {} points each: draw fewer, or with fewer arcs."
+msgstr "Заповнена область займає до {} петель до {} точок кожна: намалюйте менше або з меншою кількістю дуг."
+
+#: crates/ui-egui/src/editor/document.rs:789
+msgid "A title block is two-dimensional: draw it with Symbolic Line, Text, Label and Filled Region."
+msgstr "Блок заголовка є двовимірним: намалюйте його за допомогою символічної лінії, тексту, напису та заповненої області."
+
+#: crates/core/src/title_starters.rs:76
+msgid "Address"
+msgstr "Адреса"
+
+#: crates/ui-egui/src/editor/document.rs:791
+msgid "An annotation family is two-dimensional: draw it with Symbolic Line, Text and Filled Region."
+msgstr "Сімейство анотацій є двовимірним: намалюйте його за допомогою символічної лінії, тексту та заповненої області."
+
+#: crates/core/src/title_starters.rs:45
+#: crates/core/src/title_starters.rs:126
+msgid "Approved by"
+msgstr "Затвердив"
+
+#: crates/ui-egui/src/editor/document.rs:906
+msgid "Arc: click its start and its end, then a point the arc passes through"
+msgstr "Дуга: клацніть її початок і кінець, потім точку, через яку проходить дуга"
+
+#: crates/ui-egui/src/editor/views.rs:1161
+msgid "Arc: click the third point off the line through the first two"
+msgstr "Дуга: клацніть третю точку від лінії, що проходить через перші дві"
+
+#: crates/core/src/title_starters.rs:65
+#: crates/core/src/title_starters.rs:85
+#: crates/core/src/title_starters.rs:126
+msgid "Checked by"
+msgstr "Перевірив"
+
+#: crates/ui-egui/src/orbit/fascias.rs:181
+msgid "Click a roof's level eave to run the fascia along it."
+msgstr ""
+
+#: crates/core/src/title_starters.rs:35
+#: crates/core/src/title_starters.rs:57
+#: crates/core/src/title_starters.rs:75
+msgid "Client"
+msgstr "Замовник"
+
+#: crates/core/src/title_starters.rs:44
+msgid "Created by"
+msgstr "Створив"
+
+#: crates/ui-egui/src/properties.rs:4158
+msgid "Custom ({} × {} mm)"
+msgstr "Спеціальний ({} × {} мм)"
+
+#: crates/ui-egui/src/properties.rs:4154
+msgid "Custom…"
+msgstr "Спеціальний…"
+
+#: crates/core/src/family/title_block.rs:276
+#: crates/ui-egui/src/select_title_block.rs:62
+msgid "Default Title Block"
+msgstr "Основний напис за замовчуванням"
+
+#: crates/core/src/title_starters.rs:64
+#: crates/core/src/title_starters.rs:84
+msgid "Drawn by"
+msgstr "Розробив"
+
+#: crates/ui-egui/src/properties.rs:5393
+msgid "Edit Type…"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1667
+msgid "Fill Type"
+msgstr "Тип заливки"
+
+#: crates/ui-egui/src/editor/document.rs:927
+msgid "Filled Region: click its ring's corners, then its first corner again or Enter"
+msgstr "Заповнена область: клацніть кути її кільця, потім знову перший кут або натисніть Enter"
+
+#: crates/ui-egui/src/railingtype.rs:356
+msgid "Height of its origin"
+msgstr ""
+
+#: crates/ui-egui/src/materials.rs:463
+msgid "Identity"
+msgstr "Ідентичність"
+
+#: crates/ui-egui/src/editor/document.rs:902
+msgid "Line: click its points in the plan; Enter or a double-click closes it"
+msgstr "Лінія: клацніть її точки на плані; Enter або подвійне клацання закриває його"
+
+#: crates/ui-egui/src/orbit/fascias.rs:173
+msgid "Make a fascia type first: load a profile family (category Profile), then a fascia type of it."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:936
+msgid "Masking Region: a filled region that hides the model under it"
+msgstr "Область маскування: заповнена область, яка приховує під собою модель"
+
+#: crates/ui-egui/src/editor/options.rs:137
+msgid "On: 1 × 1 at 1:100 becomes 100 × 100 in the model. Off: it stays 1 × 1 in the model."
+msgstr "Увімкнено: 1 × 1 при 1:100 стає 100 × 100 у моделі. Вимкнено: у моделі залишається 1 × 1."
+
+#: crates/core/src/title_starters.rs:36
+msgid "Organization"
+msgstr "Організація"
+
+#: crates/ui-egui/src/properties.rs:5346
+msgid "Parameters you can put in braces (for example {View Name}), with this view's values:"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9300
+msgid "Pick a wall face, centre line or end, a door, a window, a grid, or an endpoint to measure from."
+msgstr "Виберіть поверхню стіни, центральну лінію або торець, двері, вікно, сітку або кінцеву точку для вимірювання."
+
+#: crates/ui-egui/src/properties.rs:2637
+msgid "Pick the fascia's Profile"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:56
+msgid "Project no."
+msgstr "Номер проєкту"
+
+#: crates/core/src/title_starters.rs:43
+#: crates/core/src/title_starters.rs:67
+#: crates/core/src/title_starters.rs:83
+msgid "Rev."
+msgstr "Ред."
+
+#: crates/ui-egui/src/properties.rs:5534
+msgid "Select Title Block…"
+msgstr "Вибрати основний штамп…"
+
+#: crates/ui-egui/src/reinforce.rs:421
+#: crates/ui-rune/src/discipline/reinforce.rs:248
+msgid "Select a beam, a column, a footing or a floor to reinforce first."
+msgstr "Спочатку виберіть балку, колону, фундамент або підлогу, які потрібно армувати."
+
+#: crates/ui-egui/src/reinforce.rs:429
+#: crates/ui-rune/src/discipline/reinforce.rs:251
+msgid "Select elements of one kind: all beams, all columns, all footings or all floors."
+msgstr "Виберіть елементи одного типу: усі балки, усі колони, усі фундаменти або всі перекриття."
+
+#: crates/ui-egui/src/properties.rs:5538
+msgid "Select the title block: its own parameters and Edit Family"
+msgstr "Виберіть основний штамп: його власні параметри та пункт «Редагувати сімейство»."
+
+#: crates/ui-egui/src/select_title_block.rs:57
+msgid "Select titleblocks:"
+msgstr "Виберіть заголовки:"
+
+#: crates/ui-egui/src/materials.rs:473
+msgid "Shading"
+msgstr "Штани"
+
+#: crates/core/src/title_starters.rs:68
+msgid "Sheet no."
+msgstr "Номер аркуша"
+
+#: crates/core/src/title_starters.rs:60
+msgid "Sheet title"
+msgstr "Назва аркуша"
+
+#: crates/ui-egui/src/properties.rs:4180
+#: crates/ui-egui/src/properties.rs:4198
+msgid "Size is {} to {} mm"
+msgstr "Розмір {} до {} mm"
+
+#: crates/ui-egui/src/editor.rs:1671
+msgid "Symbol Fill Type"
+msgstr "Тип заповнення символів"
+
+#: crates/ui-egui/src/editor.rs:1803
+msgid "Symbol Wrap Width"
+msgstr "Ширина упаковки символів"
+
+#: crates/ui-egui/src/editor/document.rs:946
+msgid "Symbolic Line: a line or an arc the family's plans draw, not part of its forms (a door's swing)"
+msgstr "Символічна лінія: лінія або дуга, плани сімʼї, не частина його форми (від дверей)"
+
+#: crates/ui-egui/src/lib.rs:7076
+msgid "Tag every door and window in this view that has no tag"
+msgstr "Позначте всі двері і вікно в цьому виді, що не має тегу"
+
+#: crates/ui-egui/src/standards.rs:674
+msgid "The built-in title box"
+msgstr "Вбудована названа коробка"
+
+#: crates/core/src/codes.rs:653
+msgid "The flow method, the maximum speed, the minimum pressure at a fixture, and the equivalent lengths of pipes and fittings."
+msgstr "Метод потоку, максимальна швидкість, мінімальний тиск на фіксацію, а еквівалентні довжини труб і фітингів."
+
+#: crates/ui-egui/src/editor/edit_label.rs:328
+msgid "The project has no parameters: make them in Manage > Project Parameters."
+msgstr "Проєкт не має параметрів: змусити їх керувати > Параметри проєкту."
+
+#: crates/ui-egui/src/properties.rs:5373
+msgid "Title Text Type"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1124
+msgid "Trim/Extend to Corner works on a sketch's lines: edit a form's sketch (double-click the form) first."
+msgstr "Трим/Екстенд до Corner працює на лініях ескізу: відредагувати ескіз форми (подвійне клацання форми) спочатку."
+
+#: crates/ui-egui/src/editor.rs:1802
+msgid "Wrap Width"
+msgstr "Ширина упаковки"
+
+#: crates/ui-egui/src/properties.rs:1537
+msgid "`{}` is not a number from {} to {}"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1509
+msgid "`{}` is not a pen from 0 to {}"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:3508
+msgid "open a sheet to drop a schedule on it"
+msgstr "Відкрийте аркуш, щоб зменшити розклад на ньому"
+
+#: crates/ui-egui/src/editor/modify.rs:611
+msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
+msgstr "{} працює на ескізних лініях: відредагувати ескіз форми (подвійне клацання форми) спочатку."
+
 #: crates/ui-egui/src/notes.rs:614
 #~ msgid "Border Line Weight"
 #~ msgstr "Вага межі"
