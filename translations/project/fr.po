@@ -66,7 +66,7 @@ msgstr "Baignoire"
 msgid "Beam"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:882
+#: crates/core/src/tag_types.rs:903
 msgid "Beam Tag"
 msgstr ""
 
@@ -123,7 +123,7 @@ msgstr "Luminaire de plafond"
 msgid "Ceiling Plan"
 msgstr "Plan de plafond"
 
-#: crates/core/src/tag_types.rs:878
+#: crates/core/src/tag_types.rs:899
 msgid "Ceiling Tag"
 msgstr ""
 
@@ -181,7 +181,7 @@ msgstr ""
 msgid "Comparative"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:880
+#: crates/core/src/tag_types.rs:901
 msgid "Component Tag"
 msgstr ""
 
@@ -328,7 +328,7 @@ msgstr ""
 msgid "Door Schedule"
 msgstr "Nomenclature des portes"
 
-#: crates/core/src/tag_types.rs:873
+#: crates/core/src/tag_types.rs:894
 msgid "Door Tag"
 msgstr ""
 
@@ -429,7 +429,7 @@ msgstr "Siphon de sol"
 msgid "Floor Schedule"
 msgstr "Nomenclature des sols"
 
-#: crates/core/src/tag_types.rs:877
+#: crates/core/src/tag_types.rs:898
 msgid "Floor Tag"
 msgstr ""
 
@@ -1041,7 +1041,7 @@ msgstr ""
 msgid "Roller"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:879
+#: crates/core/src/tag_types.rs:900
 msgid "Roof Tag"
 msgstr ""
 
@@ -1061,11 +1061,11 @@ msgstr "Pièce"
 msgid "Room Name"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:887
+#: crates/core/src/tag_types.rs:908
 msgid "Room Name and Area"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:887
+#: crates/core/src/tag_types.rs:908
 msgid "Room Name, Number and Area"
 msgstr ""
 
@@ -1077,7 +1077,7 @@ msgstr ""
 msgid "Room Schedule"
 msgstr "Nomenclature des pièces"
 
-#: crates/core/src/tag_types.rs:875
+#: crates/core/src/tag_types.rs:896
 msgid "Room Tag"
 msgstr ""
 
@@ -1288,7 +1288,7 @@ msgstr ""
 msgid "Stock Length"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:881
+#: crates/core/src/tag_types.rs:902
 msgid "Structural Column Tag"
 msgstr ""
 
@@ -1455,7 +1455,7 @@ msgstr ""
 msgid "Wall Sweep Properties"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:876
+#: crates/core/src/tag_types.rs:897
 msgid "Wall Tag"
 msgstr ""
 
@@ -1516,7 +1516,7 @@ msgstr "Largeur"
 msgid "Window Schedule"
 msgstr "Nomenclature des fenêtres"
 
-#: crates/core/src/tag_types.rs:874
+#: crates/core/src/tag_types.rs:895
 msgid "Window Tag"
 msgstr ""
 
