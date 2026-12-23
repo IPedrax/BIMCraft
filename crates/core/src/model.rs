@@ -329,6 +329,20 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 22 also: a mullion type may be shaped by a profile family (`MullionProfile::Family`, `{kind: "family", family, type}`). A
 /// build that reads up to 21 refuses a file of 22 as newer, and an earlier build of 22 lists such a type as left out (and its
 /// walls' mullions with it). A file of 21 needs no step: its mullions are all rectangles.
+/// 22 also: a railing type's rail may be shaped by a profile family (`RailPart.profile`, `{family, type}`). A build that
+/// reads up to 21 refuses a file of 22 as newer, and an earlier build of 22 lists such a type as left out (and its railings
+/// with it). A file of 21 needs no step: its rails are all rectangles and circles.
+/// 22 also: a railing type's post or baluster may be shaped by a family of the new category `baluster` (`PostPart.family`,
+/// `start_family`, `end_family`: `{family, type}`). An earlier build of 22 leaves both out; a file of 21 holds neither, and needs no step.
+/// 22 also: a railing's balusters may be so many on each tread (`PostPart.per_tread`). A build that reads 22 without it spaces
+/// them, and leaves it out when it saves.
+/// 22 also: a stair type's sides may be open or have no stringer (`StairType.left_stringer`, `right_stringer`), with
+/// `nosing_return` and `nosing_cove`, the sides swapped on a stair (`Stair.swap_stringers`); a type's `finish_profile` shapes
+/// a free-standing tread with no finish too, which it left square before. A build that reads 22 without them draws closed
+/// stringers, and leaves them out when it saves.
+/// 22 also: a stair type's nosing and cove may be drawn by profile families and have materials of their own
+/// (`StairType.nosing_profile`, `nosing_material`, `cove_profile`, `cove_material`). A build of 22 without them draws the shapes
+/// its sizes give, which the profiles set, and leaves them out when it saves.
 /// 22 also: a family's form may be made by its code (`Form::code`, Model by Code: `family::code`), its shapes worked out
 /// from the family's parameters whenever it is built. A build that reads up to 21 refuses a file of 22 as newer, and an earlier
 /// build of 22 would leave the code out and refuse the form, which then has nothing to make it of; a file of 21 holds none,
@@ -2945,6 +2959,10 @@ pub struct Stair {
     /// The line `start` is on: the stair's left edge, its middle or its right edge.
     #[serde(default, skip_serializing_if = "StairLine::is_centre")]
     pub line: StairLine,
+    /// Its type's left and right stringers the other way round: one type makes a stair open on its left and one open on its
+    /// right, and a mirrored stair keeps the side that was open.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub swap_stringers: bool,
     /// How far the stair stands to the left of that line.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub offset: f64,
@@ -4965,9 +4983,36 @@ pub struct StairType {
     /// flights are; else a landing stands on its own.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub landing_stringers: bool,
-    /// The shape of the tread finish's front edge, seen from the side.
+    /// The shape of the tread finish's front edge, seen from the side; of a free-standing tread's own, with no finish.
     #[serde(default, skip_serializing_if = "FinishProfile::is_square")]
     pub finish_profile: FinishProfile,
+    /// The stringer on its left side, looking up it, and on its right, where it is carried on `stringers`: closed (the
+    /// treads between them), open (cut under the treads, which run out over it) or none.
+    #[serde(default, skip_serializing_if = "StringerSide::is_closed")]
+    pub left_stringer: StringerSide,
+    #[serde(default, skip_serializing_if = "StringerSide::is_closed")]
+    pub right_stringer: StringerSide,
+    /// How far a tread stands out past a side that isn't closed, its nosing returned round that end and run back as far past
+    /// the riser over it. 0: flush.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub nosing_return: f64,
+    /// A cove this high and wide under the nosing, against the riser, returned with it (not on a monolithic stair). 0: none.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub nosing_cove: f64,
+    /// The profile family its nosing is drawn by, in place of `finish_profile`: everything past the riser's (finished) face,
+    /// its origin there at the tread's top. It sets how far the nosing, and its return, stand out. Not on a monolithic stair.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nosing_profile: Option<RailProfile>,
+    /// What its nosing is made of, as a piece of its own; none for the tread's.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub nosing_material: String,
+    /// The profile family its cove is drawn by, its origin where the tread's underside meets the riser's face. It sets
+    /// `nosing_cove`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cove_profile: Option<RailProfile>,
+    /// What its cove is made of; none for the riser's.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub cove_material: String,
     /// In plan: the head at the top of the walk line, the mark at its foot, and the break mark where the cut plane
     /// passes.
     #[serde(default, skip_serializing_if = "ArrowHead::is_usual")]
@@ -4998,6 +5043,26 @@ pub enum Construction {
 
 impl Construction {
     pub const ALL: [Construction; 4] = [Construction::Monolithic, Construction::Stringers, Construction::Carriage, Construction::Treads];
+}
+
+/// The stringer on one side of a stair.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StringerSide {
+    /// A board the treads stop at.
+    #[default]
+    Closed,
+    /// Cut to the steps, the treads on it and out over it.
+    Open,
+    /// None: the treads run to the stair's edge.
+    None,
+}
+
+impl StringerSide {
+    pub const ALL: [StringerSide; 3] = [StringerSide::Closed, StringerSide::Open, StringerSide::None];
+    pub fn is_closed(&self) -> bool {
+        *self == StringerSide::Closed
+    }
 }
 
 /// The front edge of a tread's finish, seen from the side.
@@ -5108,6 +5173,11 @@ impl CutMark {
 }
 
 impl StairType {
+    /// The materials it names, each none (empty) or a name.
+    pub fn materials_mut(&mut self) -> [&mut String; 4] {
+        [&mut self.material, &mut self.cover_material, &mut self.nosing_material, &mut self.cove_material]
+    }
+
     /// What carries its treads: as it says, else as its sizes say.
     pub fn built(&self) -> Construction {
         self.construction.unwrap_or(if self.waist > 0.0 {
@@ -5604,14 +5674,22 @@ pub enum PartShape {
 }
 
 /// A rail along a railing: `name`d, so posts and balusters can stand on it or go up to it; its section `width` across
-/// and `depth` high (a circle's diameter is its width); its top `height` over what the railing runs along, `offset` mm
-/// to the left of the railing's line, going along it; of `material` ("" for the railing's grey).
+/// and `depth` high (a circle's diameter is its width), or a profile family's (`profile`); its top `height` over what the
+/// railing runs along, `offset` mm to the left of the railing's line, going along it; of `material` ("" for the railing's
+/// grey).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RailPart {
     pub name: String,
     #[serde(default)]
     pub shape: PartShape,
+    /// A profile family's type shaping it, as Revit's rail Profile does, in place of `shape`, `width` and `depth`: the
+    /// profile's origin at the rail's `height` on the rail's line, its x across (to the left of the railing's line), its y
+    /// up, so a profile drawn hanging from its origin (as Revit's are) has its top at `height`; how wide and deep the outline
+    /// reaches are the rail's width and depth.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<RailProfile>,
+    #[serde(default)]
     pub width: f64,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub depth: f64,
@@ -5633,6 +5711,15 @@ pub struct RailPart {
     /// Its values of the project's type parameters for rails (`railingrail`), by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
+}
+
+/// The profile family a rail is shaped by, or the baluster family a post or a baluster is, and its type of it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RailProfile {
+    pub family: String,
+    #[serde(rename = "type")]
+    pub type_name: String,
 }
 
 /// How a railing's line goes from a landing up to a flight that starts a riser above it (or down from one): climbing to
@@ -5683,6 +5770,17 @@ pub struct PostPart {
     pub kind: PostKind,
     #[serde(default)]
     pub shape: PartShape,
+    /// A baluster family's type shaping it (a turned baluster, a newel), in place of `shape`, `width` and `depth`: standing
+    /// on its origin, its x along the railing, its `Height` parameter what the railing asks of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub family: Option<RailProfile>,
+    /// The family of the post at the railing's start, and of the one at its end, where they are not as the others are (a
+    /// post only): the newels at the foot and at the head of a stair.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_family: Option<RailProfile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_family: Option<RailProfile>,
+    #[serde(default)]
     pub width: f64,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub depth: f64,
@@ -5708,6 +5806,10 @@ pub struct PostPart {
     pub shift: f64,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub single: bool,
+    /// On a stair, this many balusters on each tread, evenly along the flight, the first one's face over the riser's (0:
+    /// off); off the flights, at most `spacing` apart.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub per_tread: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bottom: Option<String>,
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -5723,6 +5825,18 @@ pub struct PostPart {
     /// Its values of the project's type parameters for its category (`railingpost` or `railingbaluster`), by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
+}
+
+impl PostPart {
+    /// The families that shape it: its own, and those of the ones at the railing's start and end.
+    pub fn families(&self) -> impl Iterator<Item = &RailProfile> {
+        [&self.family, &self.start_family, &self.end_family].into_iter().flatten()
+    }
+
+    /// [`PostPart::families`], to change.
+    pub fn families_mut(&mut self) -> impl Iterator<Item = &mut RailProfile> {
+        [&mut self.family, &mut self.start_family, &mut self.end_family].into_iter().flatten()
+    }
 }
 
 /// A panel in each bay between posts (along the whole railing, without posts): `thickness` thick, `offset` to the left of
@@ -13298,6 +13412,8 @@ impl Model {
             ("riser_cover", t.riser_cover),
             ("cover_nosing", t.cover_nosing),
             ("cover_side", t.cover_side),
+            ("nosing_return", t.nosing_return),
+            ("nosing_cove", t.nosing_cove),
         ];
         for (what, v) in parts {
             if !(0.0..=5000.0).contains(&v) {
@@ -13330,15 +13446,44 @@ impl Model {
                 return Err(format!("stair type `{n}`: `{what}` names a pattern in {MAX_TEXT} characters at most"));
             }
         }
-        for (what, name) in [("material", &t.material), ("cover_material", &t.cover_material)] {
+        let materials = [
+            ("material", &t.material),
+            ("cover_material", &t.cover_material),
+            ("nosing_material", &t.nosing_material),
+            ("cove_material", &t.cove_material),
+        ];
+        for (what, name) in materials {
             if !name.is_empty() && !self.materials.contains_key(name) {
                 return Err(format!("stair type `{n}`: `{what}` `{name}` isn't in the library; add it with `material`"));
             }
         }
+        crate::stairs::trim::check(self, t).map_err(|e| format!("stair type `{n}`: {e}"))?;
         if t.profile == StepProfile::Slanted && (!t.monolithic() || t.nosing <= 0.0) {
             return Err(format!(
                 "stair type `{n}`: only a monolithic stair can have slanted risers, and they lean back by the `nosing`, so give it a nosing too"
             ));
+        }
+        if t.nosing_return > 0.0 && t.cover_side > 0.0 {
+            return Err(format!(
+                "stair type `{n}`: `cover_side` and `nosing_return` both say how far a tread stands out past an open side; set one of them to 0"
+            ));
+        }
+        if t.nosing_cove > 0.0 && !t.monolithic() {
+            let nosing = crate::stairs::reach(t);
+            for (what, v) in [("nosing", nosing), ("nosing_return", t.nosing_return)] {
+                if v > 0.0 && t.nosing_cove > v {
+                    return Err(format!(
+                        "stair type `{n}`: its `nosing_cove`, {} mm, stands out past the treads over it; make it no more than its `{what}`, {v} mm",
+                        t.nosing_cove
+                    ));
+                }
+            }
+            if nosing <= 0.0 || t.riser_thickness <= 0.0 {
+                let missing = if nosing <= 0.0 { "nosing" } else { "riser_thickness" };
+                return Err(format!(
+                    "stair type `{n}`: a `nosing_cove` stands under the `nosing`, against the riser; give it a `{missing}`"
+                ));
+            }
         }
         if t.construction.is_none() && t.waist == 0.0 && t.tread_thickness == 0.0 {
             return Err(format!(
@@ -15704,6 +15849,13 @@ impl Model {
                         c.family
                     ));
                 }
+                if f.category == crate::family::Category::Baluster {
+                    return Err(format!(
+                        "{who}: family `{}` is a baluster or a newel: a railing type's posts and balusters are shaped by it \
+                         (`family`), it isn't placed on its own",
+                        c.family
+                    ));
+                }
                 level_ok(c.level)?;
                 point(&who, c.at)?;
                 coord(&format!("{who} angle"), c.angle)?;
@@ -16054,7 +16206,7 @@ impl Model {
                 if length <= TOL {
                     return Err(format!("{who}: its path has no length"));
                 }
-                crate::railings::check_count(&who, t, length)?;
+                crate::railings::check_count(self, &who, t, length)?;
                 crate::railings::check_edits(self, &who, rl)?;
             }
             Element::Roof(r) => {

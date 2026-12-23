@@ -589,6 +589,7 @@ fn rows(category: &str) -> &'static [Row] {
             ),
             ("Constraints", "offset", msg!("Location Line Offset"), Length),
             ("Constraints", "multistorey", msg!("Multistorey"), Flag),
+            ("Construction", "swap_stringers", msg!("Swap Stringer Sides"), Flag),
             ("Dimensions", "lock_going", msg!("Lock Tread Depth"), Flag),
             ("Dimensions", "width", msg!("Actual Run Width"), Length),
             ("Dimensions", "spiral.radius", msg!("Spiral Radius"), LengthIf),
@@ -857,6 +858,8 @@ fn type_rows(category: &str) -> &'static [(&'static str, &'static str, &'static 
             (C, "nosing", msg!("Nosing Length")),
             (C, "stringer_width", msg!("Stringer Width")),
             (C, "stringer_depth", msg!("Stringer Depth")),
+            (C, "nosing_return", msg!("Tread Return")),
+            (C, "nosing_cove", msg!("Cove Under Nosing")),
             (C, "carriage_width", msg!("Middle Stringer Width")),
             (C, "carriage_depth", msg!("Middle Stringer Depth")),
             (C, "post", msg!("Spiral Post Diameter")),
@@ -3612,7 +3615,7 @@ impl BimApp {
             .iter()
             .filter(|(_, x)| match (category, &self.tool) {
                 ("component", Tool::Fixture(key)) => crate::mep::kinds(key).contains(&x.category),
-                ("component", _) => !x.category.hosted() && !x.is_profile(),
+                ("component", _) => !x.category.hosted() && !x.is_profile() && x.category != bimcraft_core::family::Category::Baluster,
                 ("annotation", _) => title_block && x.is_title_block(),
                 _ => hosted == Some(x.category),
             })
@@ -3866,6 +3869,17 @@ impl BimApp {
                             let said = said.split_once(" : ").map_or(said.clone(), |(what, name)| format!("{} : {name}", t(what)));
                             ui.label(RichText::new(said).color(pal().muted));
                         }
+                        // A stair inside its building code whose flights are in each other's way: that, not that all is well.
+                        Shown
+                            if key == "code_check"
+                                && ids.len() == 1
+                                && first["flights_overlap"].is_number()
+                                && first["code_findings"].as_array().is_none_or(Vec::is_empty) =>
+                        {
+                            let by = first["flights_overlap"].as_f64().unwrap_or(0.0);
+                            ui.label(RichText::new(crate::codes::overlap_label(model, by)).color(crate::codes::OUTSIDE))
+                                .on_hover_text(t("Move the flights apart, or make the stair narrower"));
+                        }
                         // A stair outside its building code: how many rules, and a click lists them.
                         Shown
                             if key == "code_check"
@@ -3874,6 +3888,11 @@ impl BimApp {
                         {
                             let n = first["code_findings"].as_array().map_or(0, Vec::len);
                             let said = if n == 1 { t("Outside 1 rule").to_string() } else { tf("Outside {} rules", &[&n.to_string()]) };
+                            // Its flights in each other's way too.
+                            let said = match first["flights_overlap"].as_f64() {
+                                Some(by) => format!("{said}; {}", crate::codes::overlap_label(model, by)),
+                                None => said,
+                            };
                             let r = ui
                                 .add(Button::new(RichText::new(said).color(crate::codes::OUTSIDE)).small())
                                 .on_hover_text(t("Click to see which rules, and what would bring it inside them"));

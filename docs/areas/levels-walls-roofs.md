@@ -571,7 +571,9 @@ over the lower part until it meets that part's line, higher there than it need b
 `extra`, 200 mm, the most it allows) and within a going and a half; where it would not meet (an inner corner's flight
 running beside the other) a joining slope steeper than the lower line meets it instead (`railings::envelope`). A
 `gooseneck` runs level to the step and goes straight up or down there, the higher side running on over the lower by
-`extension`; `separate` ends each rail there. Past a stair's flights, landings and winders the stair is no host; over a
+`extension`; `separate` ends each rail there. Two flights across each other, one less than the headroom over the other, are
+warned of (`stairs::crowded`; `flights_overlap` and `warnings` in the stair's facts, "Flights overlap by" in the desktop in
+place of "Inside the rules"). Past a stair's flights, landings and winders the stair is no host; over a
 floor, a roof or a toposolid it is their top as the 3D view has it (`view3d::top_solids`: slopes, shape points and survey
 points). Posts and balusters on the host stand on the tread, landing or surface under them (`railings::Ground`), or one
 moved past a stair's side on the tread the railing's line is over there; lifted by a `bottom_offset`, they stand that far
@@ -582,7 +584,8 @@ its corner), on each flight's first and last step with `flight_ends`, and with `
 starting again after each post; between, off the steps it lines up with, at most `spacing` apart. A panel's bottom follows
 the nosing line, not the rail's (which runs higher where it joins two heights). A type has one kind of post; balusters are
 spread evenly in each bay, or their spacing apart from its start, centre or end (`justify`), moved by `shift`, or one only
-(`single`). A railing's `flip` mirrors every offset. In plan each part is drawn as it covers the floor, those under the cut
+(`single`), or `per_tread` to a tread. Edit Railing asks which as one choice, Space by (Distance, Number per tread, One in each bay;
+`SpaceBy`), and shows only the rows of the one picked. A railing's `flip` mirrors every offset. In plan each part is drawn as it covers the floor, those under the cut
 plane in the type's visible line style; over it only the rails, in its hidden one, and each rail filled white over what
 is under it, as its `plan` says on the level below, its own
 and the level above (the stair's ways). Each rail is solved, then swept (`railings/path.rs`): the solver keeps the points where the line
@@ -592,10 +595,31 @@ stretch a straight prism of the section, level across (unturned up an upright st
 (`path::stretches`), so a bend that turns in plan and in slope at once is a clean mitre, each side closed on it. A new project has three railing types (`model::starter_railings`): Railing - 1000mm, the plain one a railing takes
 when none is named; Stick Railing - 1000mm, a top rail, a rail 150 up with balusters standing on it and a post every third
 tread; and Panel Railing - 1000mm, glass between the same posts; both of RAL 7035 Light grey, a material of their own. A railing type stacks its parts (`railings.rs`, the desktop's Edit Railing):
-named rails, each a rectangle or a circle, its top `height` over the line and `offset` to its left; posts on the host at the
+named rails, each a rectangle, a circle or a profile family's type (`profile`: {family, type}, Revit's rail Profile), its top
+`height` over the line and `offset` to its left; posts on the host at the
 ends, the corners and at most `spacing` apart; balusters between the posts, from the host or a rail's top up to a rail's
-underside or the railing's top; and a panel in each bay. A rail runs on, level, `extend_start` and `extend_end` past the
-railing's ends (`path::extended`). Its `height` is worked out, the top of its highest rail; a type
+underside or the railing's top; and a panel in each bay. A post or a baluster may be shaped by a family of category
+`baluster` ("Balusters and Newels", `PostPart.family`: {family, type}, `railings/uprights.rs`): it stands on the family's
+origin, its x along the railing, and the railing sets the family's `Height` parameter to the height each one has there, so
+the family's formulas say what stretches (a square end) and what keeps its size (a turning). Its width and depth are what
+the family builds. The posts at a railing's start and end may be of other families (`start_family`, `end_family`): the
+newels at the foot and the head of a stair. On a slope it stands where the line is lowest under it and goes up to where it is highest over it, so
+neither end leaves a gap; what is over is inside the rail. Each height is built once and kept (`Derived::shape`), up to
+`MAX_HEIGHTS` in one railing. What doesn't fit is said (`railings::fit`, `warnings` in the replies of `railing` and of the
+element): a height the family can't be built at (that one is drawn plain), a family without a `Height` that ends over or
+under, or a top that may come out through a sloped rail (a true cut there is still to do). IFC has each as a face set of its
+own shape. Balusters may instead stand so many on each tread (`PostPart.per_tread`, `railings::on_treads`): spread evenly along
+the flight, the first one's face over the riser's, each tread the same; on landings and off the stair they keep their
+spacing. A railing's line down a stair's side is 50 mm in from its edge, so balusters meant to stand over an open stringer take
+an `offset` outward: 31 mm centres them on one 38 mm thick. A rail runs on, level, `extend_start` and `extend_end` past the
+railing's ends (`path::extended`). A profiled rail (`railings::profiled`, `profile_section`) is its profile's outlines swept:
+the profile's x across, to the left of the railing's line, its y up, and its origin at the rail's `height` on the rail's line
+(plus its `offset`), as Revit sweeps a rail's profile (its stock profiles hang from their origin, so their top is the
+height). The railing type's `height` is the top of its highest rail as placed. The outlines' box is the rail's width and depth, so balusters and panels that
+go up to it meet its underside, and the plan and IFC draw it (IFC as boxes along it, as every rail is for now). A flipped
+railing mirrors the profile. Holes in a profile are left out (a rail is closed). The sweep closes the ends of a section that
+isn't convex by ears (`geom::triangulate`), a convex one's by a fan. The profile must be the project's, a profile family,
+and of that type, or the type is refused; renaming the family or its type follows into the rail, and Purge keeps it. Its `height` is worked out, the top of its highest rail; a type
 without parts is the older one rail and balusters (`railings::stack`). Each part of a railing is the `index`th of its type's
 part along it (`PartAt`: a rail's pieces, a post's or a baluster's places, a panel's bays), and the railing may change one
 apart from its type (`Railing::parts`, `railing_part`; in the desktop, Tab over the selected railing picks one, Delete
@@ -636,7 +660,23 @@ next riser or its own outline; `stair_sketch` (`stairs::as_sketch`) makes one of
 treads are pieces of a ring (`stairs::spiral`), all of them `Layout::pads`. A stair type's `construction` (`Construction`: monolithic, stringers, a centre
 stringer or treads fixed in a wall; none, read from its sizes by `StairType::built`) says what carries its treads, and
 `landing_stringers` runs a stringed stair's stringers round its landings' free edges; `stairs::parts_tagged` names each solid's
-part (`graphics::StairPart`: runs, risers, landings, supports, finishes, headroom), which a view's stair subcategories hide and
+part, and `stairs::solids` the same as they are built (`stairs::Shape`: a prism, or a mesh for what no prism is), which the 3D
+view and IFC read. Each side of a stringed stair is its own (`left_stringer`, `right_stringer`, `StringerSide`): closed, the
+treads between the boards; open, cut under the treads, the risers mitred to it; or none, the treads running to the edge. A
+stair's `swap_stringers` has them the other way round, so one type does for both hands, and mirroring or flipping a stair
+sets it, so the side that was open stays open. Past an open side a tread stands out `nosing_return`, its nosing (in its
+`finish_profile`) carried round that end and run back as far past the riser over it, with the `nosing_cove` under it
+(`stairs/treads.rs`). Winders and curved flights have the open side but no returns yet: their treads end flush. A landing over
+an open side has its stringer under it, and the nosing and the cove go on round its edge there in one piece with the front the
+flight climbs onto, as far as the next flight (`stairs/trim.rs`, `fronts`; the cove where `landing_stringers` gives it a board
+to stand against). The nosing and the cove may each be drawn by a profile family (`nosing_profile`, `cove_profile`), carried along the
+same lines with their corners mitred (`trim::along`): both origins are on the riser's finished face, the nosing's at the tread's
+top and the cove's at its underside, and both are drawn to the right. A drawn nosing is everything past that face, a solid of its
+own, and its family's `Thickness` parameter, where it has one, is set to the tread's (or its cover's), so one profile does for
+every type. How far they reach sets the sizes the rules, the plans and the railings read (`trim::sized`, after any command that
+changed a family or a type). `nosing_material` and `cove_material` are theirs, the tread's and the riser's with none
+(`Solid::material`); a nosing with a material is a piece of its own with no profile drawn too. In IFC
+each that has its own material is an `IfcCovering .MOLDING.` of the stair's, with that material. A solid's part (`graphics::StairPart`: runs, risers, landings, supports, finishes, headroom), which a view's stair subcategories hide and
 override (Visibility/Graphics, `graphics::STAIR_SUBS`; Headroom, `stairs::clearance`, off until shown). A finish's front edge
 takes the type's `finish_profile` (`stairs::profiled`); its plan symbol, its `arrow`, `walk_start`, `cut_mark` and
 `walk_rounded`; a plan view may show every stair its own way (`stair_display`, `Graphics::stairs`): in the desktop, one Stair

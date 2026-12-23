@@ -24,6 +24,9 @@ fn edit_railing_adds_parts_in_three_columns_and_keeps_its_size() {
     assert!(h.query_by_label("Top Rail").is_some() && h.query_by_label("Baluster").is_some());
     press(&mut h, "+ Post");
     assert!(h.query_by_label("Line up with steps").is_some(), "a post's parameters");
+    assert!(h.query_by_label("Space by").is_none(), "for balusters only");
+    press(&mut h, "Baluster");
+    assert!(h.query_by_label("Space by").is_some());
     press(&mut h, "+ Panel");
     assert!(h.query_by_label("Gap at the posts").is_some(), "the panel's parameters");
     press(&mut h, "Top Rail");
@@ -32,6 +35,41 @@ fn edit_railing_adds_parts_in_three_columns_and_keeps_its_size() {
     press(&mut h, "OK");
     let t = h.state().session.model.types.railing.get("Railing - 1000mm").cloned().unwrap();
     assert_eq!((t.rails.len(), t.posts.len(), t.panel.is_some()), (1, 2, true));
+}
+
+#[test]
+fn balusters_are_spaced_by_one_choice_that_shows_its_own_rows() {
+    let mut h = app(BOX);
+    edit_railing(&mut h);
+    press(&mut h, "Baluster");
+    let choose = |h: &mut Harness<BimApp>, from: &str, to: &str| {
+        h.get_all_by_role(Role::ComboBox).find(|c| c.value().as_deref() == Some(from)).unwrap().click_accesskit();
+        h.run();
+        press(h, to);
+        h.run();
+    };
+    let shown = |h: &Harness<BimApp>| {
+        ["Space between", "Placing", "Balusters per tread", "Space between on landings", "Pattern offset"]
+            .map(|l| h.query_by_label(l).is_some())
+    };
+    assert_eq!(shown(&h), [true, true, false, false, false]);
+    choose(&mut h, "Distance", "Number per tread");
+    assert_eq!(shown(&h), [false, false, true, true, false]);
+    press(&mut h, "Apply");
+    let baluster = |h: &Harness<BimApp>| {
+        let t = &h.state().session.model.types.railing["Railing - 1000mm"];
+        let p = t.posts.iter().find(|p| p.name == "Baluster").unwrap();
+        (p.per_tread, p.single)
+    };
+    assert_eq!(baluster(&h), (2, false));
+    // One or the other, never both, which the engine refuses.
+    choose(&mut h, "Number per tread", "One in each bay");
+    assert_eq!(shown(&h), [false, true, false, false, true]);
+    press(&mut h, "Apply");
+    assert_eq!(baluster(&h), (0, true));
+    choose(&mut h, "One in each bay", "Distance");
+    press(&mut h, "Apply");
+    assert_eq!(baluster(&h), (0, false));
 }
 
 /// What Edit Railing looks like: `BIMCRAFT_RAILING_DUMP=<folder>` writes it with a rail, a post and a baluster picked, in
@@ -52,6 +90,83 @@ fn edit_railing_screenshots() {
             h.run_steps(6);
             h.render().unwrap().save(std::path::Path::new(&folder).join(format!("railing-{name}-{look}.png"))).unwrap();
         }
+    }
+}
+
+/// A project with the box and an L-shaped profile family "Shoe" (type `Std`), its top on its origin.
+fn with_shoe() -> String {
+    let pts = [[-20, -60], [40, -60], [40, -40], [0, -40], [0, 0], [-20, 0]];
+    let lines: Vec<String> = (0..pts.len())
+        .map(|i| {
+            let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
+            format!("{{\"start\": [{}, {}], \"end\": [{}, {}]}}", a[0], a[1], b[0], b[1])
+        })
+        .collect();
+    format!(
+        "{BOX}\nfamily {{\"name\": \"Shoe\", \"category\": \"profile\", \"types\": {{\"Std\": {{}}}}, \"profile\": [{}]}}",
+        lines.join(", ")
+    )
+}
+
+#[test]
+fn edit_railing_shapes_a_rail_by_a_profile_family() {
+    let mut h = app(&with_shoe());
+    edit_railing(&mut h);
+    press(&mut h, "Top Rail");
+    assert!(h.query_by_label("Diameter").is_some() || h.query_by_label("Width").is_some(), "its own shape first");
+    assert!(h.query_by_label("Height of its top").is_some());
+    // One list of shapes, the rail's first drop-down: Rectangle, Circle, then each profile family's types.
+    let shapes = |h: &mut Harness<BimApp>, reads: &str| {
+        h.get_all_by_role(Role::ComboBox)
+            .filter(|n| n.value().as_deref() == Some(reads))
+            .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+            .unwrap_or_else(|| panic!("the Shape drop-down, reading {reads}"))
+            .click_accesskit();
+        h.run();
+    };
+    let own = if h.query_by_label("Diameter").is_some() { "Circle" } else { "Rectangle" };
+    let other = if own == "Circle" { "Rectangle" } else { "Circle" };
+    shapes(&mut h, own);
+    press(&mut h, "Shoe : Std");
+    assert!(h.query_by_label("Width").is_none() && h.query_by_label("Diameter").is_none(), "the profile takes the shape's place");
+    // The height is its origin's now, not its top's.
+    assert!(h.query_by_label("Height of its origin").is_some() && h.query_by_label("Height of its top").is_none());
+    // The other plain shape, and the profile again.
+    shapes(&mut h, "Shoe : Std");
+    press(&mut h, other);
+    assert_eq!(h.query_by_label("Diameter").is_some(), other == "Circle");
+    assert!(h.query_by_label("Height of its top").is_some());
+    shapes(&mut h, other);
+    press(&mut h, "Shoe : Std");
+    press(&mut h, "OK");
+    let t = h.state().session.model.types.railing.get("Railing - 1000mm").cloned().unwrap();
+    let p = t.rails[0].profile.clone().expect("the rail's profile");
+    assert_eq!((p.family.as_str(), p.type_name.as_str()), ("Shoe", "Std"));
+}
+
+/// Edit Railing with the top rail shaped by a profile: `BIMCRAFT_RAILING_DUMP=<folder>` writes it in light and dark.
+#[test]
+fn edit_railing_profile_screenshots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_RAILING_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (dark, look) in [(false, "light"), (true, "dark")] {
+        let mut h = app(&with_shoe());
+        if dark {
+            h.ctx.set_theme(egui::Theme::Dark);
+        }
+        h.state_mut()
+            .session
+            .execute(
+                "type",
+                &serde_json::json!({"category": "railing", "name": "Railing - 1000mm",
+                    "rails": [{"name": "Top Rail", "profile": {"family": "Shoe", "type": "Std"}, "height": 1000}],
+                    "posts": [{"name": "Baluster", "kind": "baluster", "width": 20, "spacing": 120, "top": "Top Rail"}]}),
+            )
+            .unwrap();
+        edit_railing(&mut h);
+        press(&mut h, "Top Rail");
+        h.run_steps(6);
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("railing-profile-{look}.png"))).unwrap();
     }
 }
 
@@ -148,4 +263,30 @@ fn undo_in_edit_path_takes_back_the_last_change_to_the_path_not_the_model() {
     assert_eq!(lines(&h), Some(1), "the toolbar's Undo takes back the line");
     assert_eq!(h.state().session.history().len(), steps, "and the model is as it was");
     assert!(h.state().sketch.is_some(), "still editing the path");
+}
+
+#[test]
+fn edit_railing_shapes_a_baluster_by_a_family() {
+    let mut h = app(BOX);
+    // A new family of the category starts as a turned baluster a railing can use.
+    let family = crate::editor::FamilyEditor::blank(bimcraft_core::family::Category::Baluster);
+    let mut json = serde_json::to_value(family.family().unwrap()).unwrap();
+    json["name"] = serde_json::json!("Spindle");
+    h.state_mut().session.execute("family", &json).unwrap();
+    edit_railing(&mut h);
+    press(&mut h, "Baluster");
+    assert!(h.query_by_label("Width (across)").is_some());
+    h.get_all_by_role(Role::ComboBox).find(|c| c.value().as_deref() == Some("Rectangle")).unwrap().click_accesskit();
+    h.run();
+    assert!(h.query_by_label("Circle").is_some(), "the plain shapes stay in the list");
+    press(&mut h, "Spindle : Standard");
+    assert!(h.query_by_label("Width (across)").is_none(), "its family sizes it");
+    if let Ok(folder) = std::env::var("BIMCRAFT_RAILING_DUMP") {
+        std::fs::create_dir_all(&folder).unwrap();
+        h.run_steps(6);
+        h.render().unwrap().save(std::path::Path::new(&folder).join("railing-family.png")).unwrap();
+    }
+    press(&mut h, "OK");
+    let t = h.state().session.model.types.railing.get("Railing - 1000mm").cloned().unwrap();
+    assert_eq!(t.posts[0].family.as_ref().map(|f| (f.family.as_str(), f.type_name.as_str())), Some(("Spindle", "Standard")));
 }

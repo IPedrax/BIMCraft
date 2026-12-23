@@ -75,6 +75,8 @@ pub(crate) struct StairDraft {
     construction: &'static str,
     /// Whether a stringed stair's stringers go round its landings too.
     landing_stringers: bool,
+    /// Its left and its right stringer, as the core names them.
+    sides: [&'static str; 2],
     /// The front edge of its tread finish, the head and the foot of its walk line in plan, and its break mark, as the core
     /// names each.
     finish_profile: &'static str,
@@ -92,6 +94,9 @@ const CONSTRUCTIONS: [(&str, &str, &str); 4] = [
     ("carriage", "Centre Stringer", "Treads resting on a single stringer down the middle."),
     ("treads", "Treads Fixed in a Wall", "Each tread fixed into the wall beside it, with nothing underneath."),
 ];
+
+/// What a side of a stringed stair may be.
+const SIDES: [(&str, &str); 3] = [("closed", "Closed"), ("open", "Open (Cut to the Steps)"), ("none", "None")];
 
 /// The front edges a tread finish may have.
 const FINISH_PROFILES: [(&str, &str); 4] =
@@ -193,6 +198,7 @@ impl StairDraft {
                 CONSTRUCTIONS.iter().find(|(k, ..)| *k == w).map_or("monolithic", |(k, ..)| k)
             },
             landing_stringers: kind.landing_stringers,
+            sides: [kind.left_stringer, kind.right_stringer].map(|s| key_of(&SIDES, serde_json::to_value(s))),
             finish_profile: key_of(&FINISH_PROFILES, serde_json::to_value(kind.finish_profile)),
             arrow: key_of(&ARROWS, serde_json::to_value(kind.arrow)),
             walk_start: key_of(&WALK_STARTS, serde_json::to_value(kind.walk_start)),
@@ -256,6 +262,8 @@ impl StairDraft {
         });
         p["construction"] = json!(self.construction);
         p["landing_stringers"] = json!(self.landing_stringers && matches!(self.construction, "stringers" | "carriage"));
+        p["left_stringer"] = json!(self.sides[0]);
+        p["right_stringer"] = json!(self.sides[1]);
         p["finish_profile"] = json!(self.finish_profile);
         p["arrow"] = json!(self.arrow);
         p["walk_start"] = json!(self.walk_start);
@@ -275,9 +283,15 @@ impl StairDraft {
             "nosing" => c != "monolithic" || self.slanted(),
             "stringer_width" | "stringer_depth" => c == "stringers",
             "carriage_width" | "carriage_depth" => matches!(c, "stringers" | "carriage"),
-            "cover_side" => c != "stringers",
+            "cover_side" | "nosing_return" => self.has_open_side(),
+            "nosing_cove" => c != "monolithic",
             _ => true,
         }
+    }
+
+    /// Whether its treads run out to a side: past a stringer that isn't closed, or where none stands along the sides.
+    fn has_open_side(&self) -> bool {
+        self.construction != "stringers" || self.sides.iter().any(|s| *s != "closed")
     }
 
     /// The whole of the type table for a stair type, in two parts: the Model (what carries it, its sizes, its finishes, its
@@ -312,7 +326,18 @@ impl StairDraft {
                 size(tb, "tread_thickness", msg!("Tread Thickness"), msg!("How thick each tread is."));
                 size(tb, "riser_thickness", msg!("Riser Thickness"), msg!("How thick each riser board is. Leave it at 0 for open risers."));
                 size(tb, "nosing", msg!("Nosing"), msg!("How far each tread reaches out over the riser below it."));
+                size(
+                    tb,
+                    "nosing_cove",
+                    msg!("Cove Under Nosing"),
+                    msg!("How high and deep the cove under the nosing is, against the riser. It is returned with the nosing. 0 for none."),
+                );
                 if c == "stringers" {
+                    choose(tb, t("Left Side"), &mut self.sides[0], &SIDES);
+                    choose(tb, t("Right Side"), &mut self.sides[1], &SIDES);
+                    tb.note(t(
+                        "Left and right are as you walk up. An open side's stringer is cut under the treads, which run out over it. A stair can have the two the other way round: Swap Stringer Sides in its properties.",
+                    ));
                     size(tb, "stringer_width", msg!("Stringer Width"), msg!("How thick each side stringer is."));
                     size(
                         tb,
@@ -333,6 +358,14 @@ impl StairDraft {
                 }
             }
         }
+        if self.has_open_side() {
+            size(
+                tb,
+                "nosing_return",
+                msg!("Tread Return"),
+                msg!("How far each tread stands out past an open side, its nosing carried round that end. 0 for flush."),
+            );
+        }
         size(tb, "post", msg!("Centre Post Diameter"), msg!("For spiral stairs: the post at the centre. Leave it at 0 for none."));
         tb.group(msg!("Steps"));
         tb.check_about(
@@ -350,7 +383,7 @@ impl StairDraft {
         size(tb, "tread_cover", msg!("Tread Finish Thickness"), msg!("How thick the finish on each tread and landing is. 0 for none."));
         size(tb, "riser_cover", msg!("Riser Finish Thickness"), msg!("How thick the finish on the face of each riser is. 0 for none."));
         size(tb, "cover_nosing", msg!("Finish Nosing"), msg!("How far the tread finish stands out past the riser finish below it."));
-        if self.construction != "stringers" {
+        if self.has_open_side() {
             size(tb, "cover_side", msg!("Finish Side Overhang"), msg!("How far the tread finish stands out past an open side."));
         }
         choose(tb, t("Finish Edge Profile"), &mut self.finish_profile, &FINISH_PROFILES);
