@@ -22,6 +22,7 @@ use crate::style::pal;
 /// How tall the list is before it scrolls.
 const LIST: f32 = 300.0;
 
+mod add_to_sheets;
 pub(crate) mod on_sheet;
 
 /// What a row's cell holds: the command's key, the column's name and how wide it is.
@@ -48,6 +49,8 @@ pub(crate) struct Dialog {
     sequences: Option<Sequences>,
     /// The revisions Delete was pressed for that have clouds: it asks first.
     asks: Option<Vec<Guid>>,
+    /// Add to Sheet, while it is open over the window.
+    adding: Option<add_to_sheets::Adding>,
     error: Option<String>,
 }
 
@@ -351,6 +354,7 @@ impl BimApp {
         if !(close || r.should_close()) {
             self.numbering_dialog(ctx, &mut d);
             self.ask_delete_revisions(ctx, &mut d);
+            self.add_to_sheets(ctx, &mut d);
             self.revisions = Some(d);
         }
     }
@@ -646,19 +650,11 @@ impl Dialog {
                 // Apart from the next sheet's name.
                 ui.add_space(8.0);
             }
-            let mut rest: Vec<(String, Guid)> =
-                m.sheets().into_iter().map(|id| m.guid(id)).filter(|g| !on.contains(g)).filter_map(named).collect();
-            rest.sort();
-            let add = ui.add_enabled(!r.issued && !rest.is_empty(), egui::Button::new(t("Add to Sheet…")));
-            egui::Popup::menu(&add).show(|ui| {
-                egui::ScrollArea::vertical().max_height(LIST).show(ui, |ui| {
-                    for (name, g) in &rest {
-                        if ui.selectable_label(false, name).clicked() {
-                            run.push(("revision", json!({"id": r.guid, "add_to": [g]})));
-                        }
-                    }
-                });
-            });
+            let rest = m.sheets().len() > on.len();
+            let add = ui.add_enabled(!r.issued && rest, egui::Button::new(t("Add to Sheet…")));
+            if add.clicked() {
+                self.adding = Some(add_to_sheets::Adding::new(r.guid));
+            }
             add.on_hover_text(t("For a sheet with a change and no cloud"));
         });
     }
