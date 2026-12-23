@@ -14978,23 +14978,31 @@ impl Model {
                     }
                     // Its sill in the wall: on or over its base, and under its top all across it (which a roof it's attached to may
                     // raise). Its head may rise past the top, as Revit lets it: the wall is cut up to its top, a notch open there.
+                    // Told as it is typed: above the level it is on.
+                    let datum = self.sill_datum(o);
+                    let typed = |z: f64| ((z - datum) * 100.0).round() / 100.0 + 0.0;
+                    let over = match self.level_of(e).filter(|_| datum != 0.0).and_then(|l| self.level(l)) {
+                        Some(l) => format!(" above {}", l.name),
+                        None => String::new(),
+                    };
                     if sill < 0.0 {
                         return Err(format!(
-                            "{who}: sill {} is under wall {}'s base; give it a sill of 0 or more",
-                            sill,
-                            self.shown(o.host)
+                            "{who}: sill {}{over} is under wall {}'s base; give it a sill of {} or more",
+                            typed(sill),
+                            self.shown(o.host),
+                            typed(0.0)
                         ));
                     }
                     let top = [a, middle, b].map(|s| crate::walls::top_at(self, w, s)).into_iter().fold(f64::INFINITY, f64::min)
                         - self.own_base(w);
                     if sill > top - TOL {
                         return Err(format!(
-                            "{who}: sill {} is at or over the top of wall {}, {} mm up from its base there, so nothing of it is in the \
-                         wall; lower its sill to {} or less, or raise the wall's top",
-                            sill,
+                            "{who}: sill {}{over} is at or over the top of wall {}, {} mm up from its base there, so nothing of it is \
+                         in the wall; lower its sill to {} or less, or raise the wall's top",
+                            typed(sill),
                             self.shown(o.host),
                             (top * 100.0).round() / 100.0,
-                            ((top - TOL) * 100.0).round() / 100.0
+                            typed(top - TOL)
                         ));
                     }
                     let span = OpeningSpan { start: a, end: b, sill, head: sill + t.height, id };
