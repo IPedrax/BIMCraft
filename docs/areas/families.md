@@ -1537,6 +1537,8 @@ undo too, so a profile family opened there and loaded back keeps its outline; a 
   its family.
 - **Wall sweeps** name a profile family of the project (`walls/sweeps.rs`, [levels, walls and roofs](levels-walls-roofs.md)).
 - **Mullion types** may name a profile family's type in place of a rectangle (`MullionProfile::Family`, [curtain walls](curtain-walls.md#profiled-mullions)).
+- **Rails** of a railing type name a profile family of the project and its type (`RailPart.profile`, `railings.rs`,
+  [levels, walls and roofs](levels-walls-roofs.md)); Edit Railing picks one from the project's profile families.
 
 ### A profile's dimensions, Align and locks
 

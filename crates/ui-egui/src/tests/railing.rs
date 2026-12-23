@@ -55,6 +55,83 @@ fn edit_railing_screenshots() {
     }
 }
 
+/// A project with the box and an L-shaped profile family "Shoe" (type `Std`), its top on its origin.
+fn with_shoe() -> String {
+    let pts = [[-20, -60], [40, -60], [40, -40], [0, -40], [0, 0], [-20, 0]];
+    let lines: Vec<String> = (0..pts.len())
+        .map(|i| {
+            let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
+            format!("{{\"start\": [{}, {}], \"end\": [{}, {}]}}", a[0], a[1], b[0], b[1])
+        })
+        .collect();
+    format!(
+        "{BOX}\nfamily {{\"name\": \"Shoe\", \"category\": \"profile\", \"types\": {{\"Std\": {{}}}}, \"profile\": [{}]}}",
+        lines.join(", ")
+    )
+}
+
+#[test]
+fn edit_railing_shapes_a_rail_by_a_profile_family() {
+    let mut h = app(&with_shoe());
+    edit_railing(&mut h);
+    press(&mut h, "Top Rail");
+    assert!(h.query_by_label("Diameter").is_some() || h.query_by_label("Width").is_some(), "its own shape first");
+    assert!(h.query_by_label("Height of its top").is_some());
+    // One list of shapes, the rail's first drop-down: Rectangle, Circle, then each profile family's types.
+    let shapes = |h: &mut Harness<BimApp>, reads: &str| {
+        h.get_all_by_role(Role::ComboBox)
+            .filter(|n| n.value().as_deref() == Some(reads))
+            .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+            .unwrap_or_else(|| panic!("the Shape drop-down, reading {reads}"))
+            .click_accesskit();
+        h.run();
+    };
+    let own = if h.query_by_label("Diameter").is_some() { "Circle" } else { "Rectangle" };
+    let other = if own == "Circle" { "Rectangle" } else { "Circle" };
+    shapes(&mut h, own);
+    press(&mut h, "Shoe : Std");
+    assert!(h.query_by_label("Width").is_none() && h.query_by_label("Diameter").is_none(), "the profile takes the shape's place");
+    // The height is its origin's now, not its top's.
+    assert!(h.query_by_label("Height of its origin").is_some() && h.query_by_label("Height of its top").is_none());
+    // The other plain shape, and the profile again.
+    shapes(&mut h, "Shoe : Std");
+    press(&mut h, other);
+    assert_eq!(h.query_by_label("Diameter").is_some(), other == "Circle");
+    assert!(h.query_by_label("Height of its top").is_some());
+    shapes(&mut h, other);
+    press(&mut h, "Shoe : Std");
+    press(&mut h, "OK");
+    let t = h.state().session.model.types.railing.get("Railing - 1000mm").cloned().unwrap();
+    let p = t.rails[0].profile.clone().expect("the rail's profile");
+    assert_eq!((p.family.as_str(), p.type_name.as_str()), ("Shoe", "Std"));
+}
+
+/// Edit Railing with the top rail shaped by a profile: `BIMCRAFT_RAILING_DUMP=<folder>` writes it in light and dark.
+#[test]
+fn edit_railing_profile_screenshots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_RAILING_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (dark, look) in [(false, "light"), (true, "dark")] {
+        let mut h = app(&with_shoe());
+        if dark {
+            h.ctx.set_theme(egui::Theme::Dark);
+        }
+        h.state_mut()
+            .session
+            .execute(
+                "type",
+                &serde_json::json!({"category": "railing", "name": "Railing - 1000mm",
+                    "rails": [{"name": "Top Rail", "profile": {"family": "Shoe", "type": "Std"}, "height": 1000}],
+                    "posts": [{"name": "Baluster", "kind": "baluster", "width": 20, "spacing": 120, "top": "Top Rail"}]}),
+            )
+            .unwrap();
+        edit_railing(&mut h);
+        press(&mut h, "Top Rail");
+        h.run_steps(6);
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("railing-profile-{look}.png"))).unwrap();
+    }
+}
+
 #[test]
 fn a_railing_selected_offers_edit_path_and_edit_hosts() {
     let mut h = app(&format!("{BOX}\nstair {{\"start\": [2000, 1000], \"angle\": 90}}\nrailing {{\"path\": [[1000, 500], [1000, 5500]]}}"));
