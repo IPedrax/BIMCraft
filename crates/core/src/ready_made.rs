@@ -1,0 +1,377 @@
+//! Ready-made schedules: a door, window, room finish or room areas schedule whole, by `schedule {template}`. Each is a
+//! row of [`ALL`]: its columns, how it is sorted, and the project parameters it reads, which are made where the project has
+//! none. What it makes is a schedule like any other, changed after as one likes.
+//!
+//! A parameter it makes has one GUID in every project, as Type Mark's has (`type_mark.rs`), so two files that both made it
+//! agree on it. One the project has under the name already is used as it is and never made another kind.
+
+use bimcraft_i18n::{msg, ui_msg};
+use serde_json::{Map, Value, json};
+
+use crate::family::{Group, Under};
+use crate::library::Kind as LibKind;
+use crate::model::{Guid, Model, ParameterKind, ProjectParameter, Schedule, Scope};
+use crate::schedule::{self, Field, Sort};
+use crate::type_mark;
+
+/// A parameter a ready-made schedule reads that no project has from the start: text of each element.
+struct Wanted {
+    name: &'static str,
+    guid: Guid,
+    group: Group,
+}
+
+const FIRE_RATING: Wanted =
+    Wanted { name: msg!("Fire Rating"), guid: Guid::from_u128(0x4c1e_7a92_08db_4f35_9d60_e2b7_51c8_3fa4), group: Group::IdentityData };
+const HARDWARE_SET: Wanted =
+    Wanted { name: msg!("Hardware Set"), guid: Guid::from_u128(0x93b5_d60f_2e47_4a18_b7c3_0f8a_6d29_e15b), group: Group::IdentityData };
+const FLOOR_FINISH: Wanted = Wanted {
+    name: msg!("Floor Finish"),
+    guid: Guid::from_u128(0x0ad8_4f63_b19c_4e72_85fd_71c6_3e0b_a294),
+    group: Group::MaterialsAndFinishes,
+};
+const BASE_FINISH: Wanted = Wanted {
+    name: msg!("Base Finish"),
+    guid: Guid::from_u128(0xd72c_95e1_640a_4b8f_a3e9_18d4_fb57_0c36),
+    group: Group::MaterialsAndFinishes,
+};
+const WALL_FINISH: Wanted = Wanted {
+    name: msg!("Wall Finish"),
+    guid: Guid::from_u128(0x5e81_0b3d_f7a6_4c29_92b4_c60d_18ea_7f53),
+    group: Group::MaterialsAndFinishes,
+};
+const CEILING_FINISH: Wanted = Wanted {
+    name: msg!("Ceiling Finish"),
+    guid: Guid::from_u128(0xb846_2fd9_1c70_4d5e_8a1b_9e35_a7f2_64c8),
+    group: Group::MaterialsAndFinishes,
+};
+
+/// A column: a field there is, one with a total, or one a parameter gives.
+enum Col {
+    Own(&'static str),
+    Total(&'static str),
+    Needs(&'static Wanted),
+}
+
+/// What a ready-made schedule is made of.
+struct Recipe {
+    columns: &'static [Col],
+    /// By these, in turn.
+    sort: &'static [&'static str],
+    grouped: bool,
+}
+
+/// A schedule `template` makes.
+pub struct Ready {
+    /// What `template` calls it.
+    pub key: &'static str,
+    /// Its schedule's name, in English.
+    pub name: &'static str,
+    /// What it is for, in a line.
+    pub says: &'static str,
+    pub category: &'static str,
+    /// None for those with a command of their own behind them: bars, quantities and plants.
+    recipe: Option<Recipe>,
+}
+
+impl Ready {
+    /// Whether New Schedule offers it: those that take nothing but a click.
+    pub fn offered(&self) -> bool {
+        self.recipe.is_some()
+    }
+}
+
+/// All of them, in the order they are offered.
+pub static ALL: [Ready; 8] = [
+    Ready {
+        key: "door_schedule",
+        name: "Door Schedule",
+        says: ui_msg!("One row for each door, by its mark"),
+        category: "door",
+        recipe: Some(Recipe {
+            columns: &[
+                Col::Own("Mark"),
+                Col::Own("Width"),
+                Col::Own("Height"),
+                Col::Own("Type"),
+                Col::Own("Operation"),
+                Col::Needs(&FIRE_RATING),
+                Col::Needs(&HARDWARE_SET),
+                Col::Own("Comments"),
+            ],
+            sort: &["Mark"],
+            grouped: false,
+        }),
+    },
+    Ready {
+        key: "window_schedule",
+        name: "Window Schedule",
+        says: ui_msg!("One row for each window size, with how many there are"),
+        category: "window",
+        recipe: Some(Recipe {
+            columns: &[
+                Col::Own("Type Mark"),
+                Col::Total("Count"),
+                Col::Own("Width"),
+                Col::Own("Height"),
+                Col::Own("Head Height"),
+                Col::Own("Operation"),
+                Col::Own("Type"),
+                Col::Own("Comments"),
+            ],
+            sort: &["Type Mark", "Type", "Width", "Height", "Head Height"],
+            grouped: true,
+        }),
+    },
+    Ready {
+        key: "room_finish_schedule",
+        name: msg!("Room Finish Schedule"),
+        says: ui_msg!("One row for each room, by its number, with its finishes"),
+        category: "room",
+        recipe: Some(Recipe {
+            columns: &[
+                Col::Own("Number"),
+                Col::Own("Name"),
+                Col::Needs(&FLOOR_FINISH),
+                Col::Needs(&BASE_FINISH),
+                Col::Needs(&WALL_FINISH),
+                Col::Needs(&CEILING_FINISH),
+                Col::Own("Comments"),
+            ],
+            sort: &["Number"],
+            grouped: false,
+        }),
+    },
+    Ready {
+        key: "room_areas",
+        name: msg!("Room Areas"),
+        says: ui_msg!("Each room's area inside its walls, added up. The building's square footage is more"),
+        category: "room",
+        recipe: Some(Recipe {
+            columns: &[Col::Own("Level"), Col::Own("Number"), Col::Own("Name"), Col::Total("Area")],
+            sort: &["Level", "Number"],
+            grouped: false,
+        }),
+    },
+    Ready {
+        key: "plant_list",
+        name: "Plant List",
+        says: ui_msg!("The plants by botanical name, with how many there are of each"),
+        category: "planting",
+        recipe: None,
+    },
+    Ready {
+        key: "materials_summary",
+        name: "Materials Summary",
+        says: ui_msg!("Concrete, formwork and reinforcement, by level and category"),
+        category: schedule::MULTI,
+        recipe: None,
+    },
+    Ready {
+        key: "steel_list",
+        name: "Steel List",
+        says: ui_msg!("The reinforcing bars by host and mark, with their lengths and weights"),
+        category: "rebar",
+        recipe: None,
+    },
+    Ready {
+        key: "steel_summary",
+        name: "Steel Summary",
+        says: ui_msg!("The reinforcing bars by level, grade and diameter"),
+        category: "rebar",
+        recipe: None,
+    },
+];
+
+/// The one `template` calls `key`, where it is made here.
+pub fn of(key: &str) -> Option<&'static Ready> {
+    ALL.iter().find(|r| r.key == key && r.recipe.is_some())
+}
+
+/// What making `ready` in a project would do, worked out before anything is changed: what a window shows of it, and what
+/// `schedule` then does.
+pub struct Plan {
+    /// Its name: the project's own Door Schedule while that is as every project has it, else one not taken.
+    pub name: String,
+    /// Whether that is one the project has, to be filled.
+    pub fills: bool,
+    pub fields: Vec<Field>,
+    pub sort: Vec<Sort>,
+    pub grouped: bool,
+    /// The parameters it adds, by name.
+    pub adds: Vec<String>,
+    /// The parameters there are that come to be for its category too.
+    pub widens: Vec<String>,
+    /// What it had to leave out, and why.
+    pub notes: Vec<String>,
+}
+
+/// Where a wanted parameter comes from.
+enum Source {
+    /// A field its category has, by this name.
+    There(String),
+    /// A parameter of other categories, by this name, which can be this one's too.
+    Widen(String),
+    Make(String),
+    /// None: a parameter in the way, and why.
+    Not(String),
+}
+
+fn source(m: &Model, w: &Wanted, has: &dyn Fn(&str) -> bool) -> Source {
+    let ours = m.library.by_guid(w.guid).filter(|(_, e)| e.kind == LibKind::Parameter).map(|(_, e)| e.name.clone());
+    let word = m.language.word(w.name).to_string();
+    let names: Vec<String> = match ours {
+        Some(n) => vec![n],
+        None => vec![word.clone(), w.name.to_string()],
+    };
+    if let Some(n) = names.iter().find(|n| has(n)) {
+        return Source::There(n.clone());
+    }
+    match names.iter().find_map(|n| m.parameters.get(n).map(|p| (n, p))) {
+        Some((n, p)) if p.scope == Scope::Instance && p.kind == ParameterKind::Text => Source::Widen(n.clone()),
+        Some((n, _)) => Source::Not(in_the_way(n)),
+        None => Source::Make(word),
+    }
+}
+
+/// Why there's no column `name`, and what to do for one.
+fn in_the_way(name: &str) -> String {
+    format!(
+        "{name} is left out. The project already has a {name} parameter of another kind; rename it or change its kind to get the column."
+    )
+}
+
+/// What making `ready` in `m` does.
+pub fn plan(m: &Model, ready: &Ready) -> Plan {
+    let there = schedule::fields(m, ready.category);
+    let has = |name: &str| there.iter().any(|(n, _)| n == name);
+    let (name, fills) = free_name(m, ready);
+    let mut plan =
+        Plan { name, fills, fields: Vec::new(), sort: Vec::new(), grouped: false, adds: Vec::new(), widens: Vec::new(), notes: Vec::new() };
+    let Some(recipe) = &ready.recipe else { return plan };
+    plan.grouped = recipe.grouped;
+    for col in recipe.columns {
+        let (name, total) = match col {
+            Col::Own(name) | Col::Total(name) => {
+                // Type Mark and Comments, by what the project calls them.
+                let name = type_mark::named(m, name).unwrap_or(name).to_string();
+                if !has(&name) {
+                    plan.notes.push(in_the_way(&name));
+                    continue;
+                }
+                (name, matches!(col, Col::Total(_)))
+            }
+            Col::Needs(w) => match source(m, w, &has) {
+                Source::There(name) => (name, false),
+                Source::Widen(name) => {
+                    plan.widens.push(name.clone());
+                    (name, false)
+                }
+                Source::Make(name) => {
+                    plan.adds.push(name.clone());
+                    (name, false)
+                }
+                Source::Not(why) => {
+                    plan.notes.push(why);
+                    continue;
+                }
+            },
+        };
+        plan.fields.push(Field { name, total, ..Field::default() });
+    }
+    plan.sort = recipe
+        .sort
+        .iter()
+        .map(|name| type_mark::named(m, name).unwrap_or(name).to_string())
+        .filter(|name| plan.fields.iter().any(|f| f.name == *name))
+        .map(|field| Sort { field, descending: false })
+        .collect();
+    plan
+}
+
+/// Whether `sc` is as every project has it in its language: placed on a sheet or not, nothing of it has been changed.
+fn untouched(m: &Model, sc: &Schedule) -> bool {
+    let name = schedule::builtin(None, Some(&sc.of)).map(|(_, n)| m.language.word(n).to_string());
+    name.is_some_and(|name| *sc == Schedule { name, of: sc.of.clone(), standard: sc.standard, ..Schedule::default() })
+}
+
+/// A name for a new one, its own or with a number after it where the project has a view of that name, and whether it is
+/// no new one: a schedule every project has is filled while it is untouched.
+fn free_name(m: &Model, ready: &Ready) -> (String, bool) {
+    let base = m.language.word(ready.name).to_string();
+    let standard = schedule::builtin(Some(ready.name), None);
+    if let Some((cat, _)) = standard {
+        let (_, sc) = schedule::standard(m, cat);
+        if untouched(m, &sc) {
+            return (sc.name, true);
+        }
+    }
+    let taken = |n: &str| schedule::builtin(Some(n), None).is_some() || m.elements.keys().any(|id| m.view_name(id) == Some(n));
+    let name = std::iter::once(base.clone()).chain((2..).map(|n| format!("{base} {n}"))).find(|n| !taken(n)).unwrap_or(base);
+    (name, false)
+}
+
+/// `p`, a call of `schedule` with template `ready`, as the call without one that makes it, its parameters made in `m`; and
+/// what the reply says besides.
+pub(crate) fn fill(m: &mut Model, ready: &Ready, p: &Value) -> Result<(Value, Map<String, Value>), String> {
+    let mut plan = plan(m, ready);
+    let mut q = p.as_object().cloned().unwrap_or_default();
+    q.remove("template");
+    let given = |key: &str| q.get(key).is_some_and(|v| !v.is_null());
+    let mut says = Map::new();
+    let name = q.get("name").and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty());
+    let fills = name.map_or(plan.fills, |n| schedule::builtin(Some(n), None).is_some() || schedule::named(m, n).is_some());
+    says.insert(if fills { "filled" } else { "made" }.into(), json!(name.unwrap_or(&plan.name)));
+    if given("fields") {
+        // Its own columns gone, so is what they need.
+        (plan.adds, plan.widens, plan.notes) = Default::default();
+    }
+    for name in &plan.widens {
+        if let Some(param) = m.parameters.get_mut(name) {
+            param.categories.push(ready.category.to_string());
+            param.categories.sort();
+        }
+    }
+    for (name, w) in wanted(m, ready, &plan.adds) {
+        let param = ProjectParameter {
+            kind: ParameterKind::Text,
+            categories: vec![ready.category.to_string()],
+            group: Some(Under::Group(w.group)),
+            ..ProjectParameter::default()
+        };
+        type_mark::make(m, name, w.guid, param)?;
+    }
+    if !plan.adds.is_empty() {
+        says.insert("parameters_added".into(), json!(plan.adds));
+    }
+    if !plan.notes.is_empty() {
+        says.insert("notes".into(), json!(plan.notes));
+    }
+    let sorts = !given("fields") || given("sort");
+    let mut or = |key: &str, v: Value| {
+        if q.get(key).is_none_or(Value::is_null) {
+            q.insert(key.into(), v);
+        }
+    };
+    or("name", json!(plan.name));
+    or("fields", serde_json::to_value(&plan.fields).map_err(|e| e.to_string())?);
+    if sorts {
+        or("sort", serde_json::to_value(&plan.sort).map_err(|e| e.to_string())?);
+        or("grouped", json!(plan.grouped));
+    }
+    or("calculate", json!("shown"));
+    q.insert("category".into(), json!(ready.category));
+    Ok((Value::Object(q), says))
+}
+
+/// Which of `ready`'s wanted parameters `adds` names.
+fn wanted<'a>(m: &Model, ready: &Ready, adds: &'a [String]) -> Vec<(&'a str, &'static Wanted)> {
+    let columns = ready.recipe.as_ref().map_or(&[][..], |r| r.columns);
+    let of = |name: &str| {
+        columns.iter().find_map(|c| match c {
+            Col::Needs(w) if m.language.word(w.name) == name => Some(*w),
+            _ => None,
+        })
+    };
+    adds.iter().filter_map(|name| Some((name.as_str(), of(name)?))).collect()
+}
