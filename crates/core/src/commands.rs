@@ -3034,13 +3034,28 @@ pub static ALL: &[Command] = &[
         &[],
         "{name?, like?, rename?, delete?: true, …values} a level type of the project's: `units` (mm, cm, m, in, ft, ft-in; \
          null for the project's), `decimals` (0 to 6; null for the project's precision; not in inches or feet and inches), \
-         `show_name` (true), `symbol` none|triangle|circle|annotation_family, `symbol_size` (5), `heading` {family?, type?, offset?, \
-         params?, bindings?, text_offset?, label?}, and its text's `font` (BIMCraft Lettering), `text_size` (2.0), \
+         `show_name` (true), `symbol` none|triangle|circle|annotation_family, `symbol_size` (5), `heads` left|right|both (right: the \
+         ends of its line that have a head, as a view is seen, where `level_head` says nothing else in that view), `heading` \
+         {family?, type?, offset?, params?, bindings?, text_offset?, label?}, and its text's `font` (BIMCraft Lettering), `text_size` (2.0), \
          `bold`, `italic`, `underline`, `width_factor` (1) and `text_color`. A new one starts as `like` says, else as \
          the default. A project starts with `Level Head`. `rename` renames it, its levels following; `delete` takes it away \
          while no level is of it. Without `name`, it lists every type and the system's fonts. Under a built-in technical \
          standard its level types are read-only: `custom_standard` makes a copy",
         level_type,
+    ),
+    edit(
+        "level_head",
+        ui_msg!("Level Heads"),
+        &[],
+        "{view, levels: [id | name, …] | all, end?: left|right|both, on?: true|false|null, heads?: left|right|both|none|type, jog?: true|false|{bend?, knee?, up?}} the \
+         heads (name and height) at the ends of levels' lines in one section, elevation or callout of one, left and right as it is \
+         seen. `on` shows or hides the head at `end` (both, unless given) in that view alone; null puts it back as the level's \
+         type has it (`level_type`'s `heads`). `heads` sets both ends at once instead of `on`: which have a head, or `type` for the \
+         type's. `jog` steps the line up or down to its head, clear of a neighbour's: true starts one \
+         that clears it (of several levels, at those whose heads overlap), false takes it away, and an object says where, mm on paper: the line leaves its height `bend` in from its \
+         end, reaches its head's `knee` in, `up` higher (negative, lower). The level stays at its height, which its head still \
+         reads. A view on a sheet keeps its place there. Without `on`, `heads` and `jog` it only says what the view has",
+        level_head,
     ),
     edit(
         "section_type",
@@ -22804,6 +22819,136 @@ fn level_type(s: &mut Session, p: &Value) -> R {
     Ok(json!({"name": name, "type": t, "owned": owned}))
 }
 
+/// The levels `levels` names, by name, id or GUID, each once: every one with `all`.
+fn levels_param(c: &str, m: &Model, p: &Value) -> Result<Vec<Id>, String> {
+    let there = m.levels();
+    let one = |v: &Value| -> Result<Id, String> {
+        let found = match v.as_str().filter(|n| Guid::parse(n).is_none()) {
+            Some(n) => there.iter().find(|(_, l)| l.name == n).map(|(id, _)| *id),
+            None => element_id(c, m, v).ok().filter(|id| m.level(*id).is_some()),
+        };
+        found.ok_or_else(|| {
+            let names: Vec<&str> = there.iter().map(|(_, l)| l.name.as_str()).collect();
+            bad(c, format!("`levels`: {v} isn't a level (the levels are: {})", names.join(", ")))
+        })
+    };
+    let ids: Vec<Id> = match p.get("levels") {
+        Some(Value::String(all)) if all == "all" => return Ok(there.iter().map(|(id, _)| *id).collect()),
+        Some(Value::Array(a)) if !a.is_empty() && a.len() <= MAX_POINTS => a.iter().map(one).collect::<Result<_, _>>()?,
+        Some(v @ (Value::String(_) | Value::Number(_))) => vec![one(v)?],
+        _ => return Err(bad(c, "`levels` is a list of levels, by name or id, or `all`")),
+    };
+    let mut seen = BTreeSet::new();
+    Ok(ids.into_iter().filter(|id| seen.insert(*id)).collect())
+}
+
+/// The heads at the ends of levels' lines in one view: shown or hidden, and jogged.
+fn level_head(s: &mut Session, p: &Value) -> R {
+    use crate::level_heads::{self, End, Jog};
+    let c = "level_head";
+    let m = &s.model;
+    if absent(p.get("view")) {
+        return Err(bad(c, "`view` is required: a section, an elevation or a callout of one, by name or id"));
+    }
+    let view = view_param(c, m, p, false)?;
+    if m.section_geometry(view).is_none() {
+        return Err(bad(
+            c,
+            format!("{} isn't a section, an elevation or a callout of one; only those draw level heads", view_title(m, view)),
+        ));
+    }
+    let levels = levels_param(c, m, p)?;
+    let ends: &[End] = match string(c, p, "end")?.as_deref() {
+        None | Some("both") => &End::ALL,
+        Some("left") => &[End::Left],
+        Some("right") => &[End::Right],
+        Some(other) => return Err(bad(c, format!("`end` is left, right or both, not `{other}`"))),
+    };
+    let on = match p.get("on") {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(Value::Bool(on)) => Some(Some(*on)),
+        Some(v) => return Err(bad(c, format!("`on` is true, false, or null for what the level's type says, not {v}"))),
+    };
+    // Which ends have a head, both said at once: `Some(None)` leaves them to the type.
+    let both = match string(c, p, "heads")?.as_deref() {
+        None => None,
+        Some("type") => Some(None),
+        Some("none") => Some(Some([false, false])),
+        Some("left") => Some(Some([true, false])),
+        Some("right") => Some(Some([false, true])),
+        Some("both") => Some(Some([true, true])),
+        Some(other) => return Err(bad(c, format!("`heads` is left, right, both, none or type, not `{other}`"))),
+    };
+    if both.is_some() && (on.is_some() || !absent(p.get("end"))) {
+        return Err(bad(c, "`heads` sets both ends: leave out `on` and `end`, or use them instead of it"));
+    }
+    let was = m.elements.get(view).and_then(level_heads::of_element).cloned().unwrap_or_default();
+    let mut heads = was.clone();
+    // Several asked for a jog at once are placed together, after what else is asked of them.
+    let several = levels.len() > 1;
+    for &level in &levels {
+        let Some(l) = m.level(level) else { continue };
+        let t = m.level_type(l);
+        for &end in ends {
+            let so_far = heads.clone();
+            let e = heads.entry(m.guid(level)).or_default().end_mut(end);
+            let on = both.map_or(on, |both| Some(both.map(|sides| sides[usize::from(end == End::Right)])));
+            if let Some(on) = on {
+                // What the type says already is left to the type.
+                e.on = on.filter(|on| *on != t.heads.has(end));
+            }
+            match p.get("jog") {
+                v if absent(v) => {}
+                Some(Value::Bool(false)) => e.jog = None,
+                Some(Value::Bool(true)) => {
+                    if !several && e.jog.is_none() && e.on.unwrap_or(t.heads.has(end)) {
+                        e.jog = level_heads::start_jog(m, view, level, end, &so_far);
+                    }
+                }
+                Some(Value::Object(o)) => {
+                    if let Some(k) = o.keys().find(|k| !matches!(k.as_str(), "bend" | "knee" | "up")) {
+                        return Err(bad(c, format!("`jog` takes `bend`, `knee` and `up`, not `{k}`")));
+                    }
+                    let start = e.jog.or_else(|| level_heads::start_jog(m, view, level, end, &so_far));
+                    let mut jog = start.unwrap_or(Jog { bend: 10.0, knee: 5.0, up: 5.0 });
+                    for (key, slot) in [("bend", &mut jog.bend), ("knee", &mut jog.knee), ("up", &mut jog.up)] {
+                        if let Some(v) = o.get(key) {
+                            *slot = v.as_f64().ok_or_else(|| bad(c, format!("`jog`: `{key}` is mm on paper, not {v}")))?;
+                        }
+                    }
+                    e.jog = Some(jog);
+                }
+                Some(v) => return Err(bad(c, format!("`jog` is true, false or {{bend?, knee?, up?}}, not {v}"))),
+                None => {}
+            }
+        }
+    }
+    if several && p.get("jog") == Some(&Value::Bool(true)) {
+        for &end in ends {
+            level_heads::spread(m, view, &levels, end, &mut heads);
+        }
+    }
+    heads.retain(|_, ends| !ends.is_default());
+    level_heads::check(m, &heads).map_err(|e| bad(c, e))?;
+    if heads != was
+        && let Some(slot) = s.model_mut().elements.get_mut(view).and_then(level_heads::of_element_mut)
+    {
+        *slot = heads.clone();
+    }
+    let m = &s.model;
+    let said: Vec<Value> = levels
+        .iter()
+        .filter_map(|&level| {
+            let l = m.level(level)?;
+            let (t, own) = (m.level_type(l), heads.get(&m.guid(level)).copied().unwrap_or_default());
+            let end = |end: End| json!({"on": own.shows(&t, end), "own": own.end(end).on.is_some(), "jog": own.end(end).jog});
+            Some(json!({"level": level, "name": l.name, "left": end(End::Left), "right": end(End::Right)}))
+        })
+        .collect();
+    Ok(json!({"view": view, "name": m.view_name(view), "levels": said}))
+}
+
 /// A spot slope: in a plan, how steeply the top of the floor or roof at `at` (or `host`) falls there, and which way.
 fn spot_slope(s: &mut Session, p: &Value) -> R {
     let c = "spot_slope";
@@ -25495,6 +25640,7 @@ fn section(s: &mut Session, p: &Value) -> R {
         name: name.clone(),
         type_name: type_name.clone(),
         number: number.clone(),
+        level_heads: Default::default(),
         start,
         end,
         near,
@@ -25588,6 +25734,7 @@ fn elevation(s: &mut Session, p: &Value) -> R {
             name: name.clone(),
             type_name: type_name.clone(),
             number: number.clone(),
+            level_heads: Default::default(),
             start: micron(start),
             end: micron(end),
             near,
@@ -25643,6 +25790,7 @@ fn elevation(s: &mut Session, p: &Value) -> R {
                 name: name.clone(),
                 type_name: type_name.clone(),
                 number: number.clone(),
+                level_heads: Default::default(),
                 start,
                 end,
                 near,
@@ -25826,6 +25974,7 @@ fn detail_view(s: &mut Session, p: &Value) -> R {
             name: name.clone(),
             parent: parent_guid,
             region,
+            level_heads: Default::default(),
             scale,
             number: number.clone(),
             mark: None,
@@ -25867,6 +26016,7 @@ fn detail_view(s: &mut Session, p: &Value) -> R {
         name: name.clone(),
         parent: parent_guid,
         region,
+        level_heads: Default::default(),
         scale,
         number,
         mark: None,
@@ -36552,6 +36702,7 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
             e.and_then(graphics::graphics_of_element)
                 .is_some_and(|g| g.elements.keys().any(|id| gone.contains(id)) || g.linework.iter().any(|l| gone.contains(&l.element)))
                 || e.and_then(crate::underlay::of_element).is_some_and(|u| gone.contains(&u.view))
+                || e.and_then(crate::level_heads::of_element).is_some_and(|h| h.keys().any(|l| gone.contains(l)))
         })
         .collect();
     // A plan whose view range is measured from a level that goes is measured from its own level, at the height it was.
@@ -36576,6 +36727,9 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
         if let Some(g) = m.elements.get_mut(id).and_then(graphics::graphics_mut) {
             g.elements.retain(|id, _| !gone.contains(id));
             g.linework.retain(|l| !gone.contains(&l.element));
+        }
+        if let Some(e) = m.elements.get_mut(id) {
+            crate::level_heads::forget(e, &gone);
         }
         // A view whose underlay's view goes shows none.
         if let Some(slot) = m.elements.get_mut(id).and_then(crate::underlay::slot)
@@ -36827,6 +36981,9 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
     for g in m.elements.values_mut().filter_map(graphics::graphics_mut) {
         g.elements.retain(|id, _| !gone.contains(id));
         g.linework.retain(|l| !gone.contains(&l.element));
+    }
+    for e in m.elements.values_mut() {
+        crate::level_heads::forget(e, &gone);
     }
     for slot in m.elements.values_mut().filter_map(crate::underlay::slot) {
         if slot.as_ref().is_some_and(|u| gone.contains(&u.view)) {

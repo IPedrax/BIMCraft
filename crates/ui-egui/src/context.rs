@@ -99,6 +99,11 @@ pub(crate) enum Action {
     /// Change Base Level: the selection put on a level where it stands (`change_level`). `None` is the item that opens the
     /// list of levels; `Some` the level picked from it.
     ChangeLevel(Option<bimcraft_core::model::Id>),
+    /// Show Level Head: the selected levels' heads in this section or elevation (`levelheads.rs`). `None` is the item that
+    /// opens the list.
+    LevelHeads(Option<crate::levelheads::Heads>),
+    AddJog,
+    RemoveJog,
     /// The selection to the clipboard, taken away or kept; and the clipboard pasted by hand (`clipboard.rs`).
     Cut,
     CopyToClipboard,
@@ -159,6 +164,9 @@ impl Action {
             Action::ChangeLevel(_) => msg!("Change Base Level"),
             Action::Repeat => msg!("Repeat"),
             Action::Recent(_) => msg!("Recent Commands"),
+            Action::LevelHeads(_) => msg!("Show Level Head"),
+            Action::AddJog => msg!("Add Jog"),
+            Action::RemoveJog => msg!("Remove Jog"),
         }
     }
 
@@ -260,6 +268,17 @@ pub(crate) fn menu(response: &Response, groups: &[Vec<Item>], lists: &Lists, cho
                                 }
                             }
                         });
+                    });
+                    continue;
+                }
+                if item.action == Action::LevelHeads(None) {
+                    ui.menu_button(t(item.action.label()), |ui| {
+                        for heads in crate::levelheads::Heads::ALL {
+                            if ui.button(heads.label()).clicked() {
+                                *chosen = Some(Action::LevelHeads(Some(heads)));
+                                ui.close();
+                            }
+                        }
                     });
                     continue;
                 }
@@ -386,6 +405,15 @@ impl BimApp {
             if bimcraft_core::relevel::can_change_level(m, &self.selection) {
                 groups.push(vec![Item::new(Action::ChangeLevel(None), true)]);
             }
+            // Levels in a section or an elevation: their heads there, and the jogs of those that have one.
+            if self.level_heads_in_hand().is_some() {
+                let (jogged, straight) = self.level_jogs();
+                groups.push(vec![
+                    Item::new(Action::LevelHeads(None), true),
+                    Item::new(Action::AddJog, straight),
+                    Item::new(Action::RemoveJog, jogged),
+                ]);
+            }
             if !joins.is_empty() {
                 groups.push(vec![
                     Item::new(Action::DisallowJoin, joins.iter().any(|j| *j)),
@@ -500,7 +528,10 @@ impl BimApp {
             Action::Repeat => self.repeat_tool(0),
             Action::Recent(None) => {}
             Action::Recent(Some(i)) => self.repeat_tool(usize::from(i)),
-            Action::ChangeLevel(None) => {}
+            Action::ChangeLevel(None) | Action::LevelHeads(None) => {}
+            Action::LevelHeads(Some(heads)) => self.set_level_heads(heads),
+            Action::AddJog => self.set_level_jogs(true),
+            Action::RemoveJog => self.set_level_jogs(false),
             Action::ChangeLevel(Some(level)) => {
                 self.run("change_level", serde_json::json!({"ids": self.selection, "level": level}));
             }

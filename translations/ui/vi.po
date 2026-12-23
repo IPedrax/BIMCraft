@@ -39442,6 +39442,86 @@ msgstr ""
 msgid "{} runs into this one: select that roof to unjoin it"
 msgstr ""
 
+#: crates/ui-egui/src/context.rs:145
+msgid "Add Jog"
+msgstr ""
+
+#: crates/ui-egui/src/levelheads.rs:220
+msgid "Adds a jog: a step in the line that moves the head clear of the next one. The level stays at its height."
+msgstr ""
+
+#: crates/ui-egui/src/levelheads.rs:52
+msgid "As Type"
+msgstr ""
+
+#: crates/ui-egui/src/leveltypes.rs:24
+msgid "Both"
+msgstr ""
+
+#: crates/ui-egui/src/levelheads.rs:270
+msgid "Drag along the line to move where the jog starts."
+msgstr ""
+
+#: crates/ui-egui/src/levelheads.rs:271
+msgid "Drag to move the jog and its head. Back level with the line, the jog is taken away."
+msgstr ""
+
+#: crates/ui-egui/src/levelheads.rs:156
+msgid "Head at the left of {}"
+msgstr ""
+
+#: crates/ui-egui/src/levelheads.rs:157
+msgid "Head at the right of {}"
+msgstr ""
+
+#: crates/ui-egui/src/leveltypes.rs:383
+msgid "Heads"
+msgstr ""
+
+#: crates/ui-egui/src/levelheads.rs:310
+msgid "Heads in This View"
+msgstr ""
+
+#: crates/ui-egui/src/levelheads.rs:208
+msgid "Jog the left end of {}"
+msgstr ""
+
+#: crates/ui-egui/src/levelheads.rs:209
+msgid "Jog the right end of {}"
+msgstr ""
+
+#: crates/ui-egui/src/levelheads.rs:325
+msgid "Left Head"
+msgstr ""
+
+#: crates/core/src/commands.rs:2579
+msgid "Level Heads"
+msgstr ""
+
+#: crates/ui-egui/src/context.rs:146
+msgid "Remove Jog"
+msgstr ""
+
+#: crates/ui-egui/src/levelheads.rs:326
+msgid "Right Head"
+msgstr ""
+
+#: crates/ui-egui/src/context.rs:144
+msgid "Show Level Head"
+msgstr ""
+
+#: crates/ui-egui/src/levelheads.rs:176
+msgid "Shows or hides the level's head at this end, in this view only. Set as the level's type has it, it follows the type again."
+msgstr ""
+
+#: crates/ui-egui/src/levelheads.rs:236
+msgid "Where the jog of {} leaves its line"
+msgstr ""
+
+#: crates/ui-egui/src/levelheads.rs:237
+msgid "Where the jog of {} meets its head"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "Lề đóng gáy 0,75 in (19,05 mm)"

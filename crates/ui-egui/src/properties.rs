@@ -3369,6 +3369,7 @@ impl BimApp {
             self.subdivide_offset_field(ui);
             if !ids.is_empty() {
                 self.parameters(ui, &model, &ids, rows);
+                self.level_head_rows(ui, &model, &ids);
                 if let Subject::Element(id) = subject {
                     self.stair_turns(ui, &model, id);
                     self.stair_flights(ui, &model, id);

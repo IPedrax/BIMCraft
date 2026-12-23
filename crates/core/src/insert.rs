@@ -220,7 +220,9 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
 /// What `e` can't be without: what it points at, but the elements its view's graphics override and what Join Geometry cuts
 /// it with (T23), which are left behind.
 fn needs(e: &Element) -> Vec<Guid> {
-    let overridden: BTreeSet<Guid> = graphics::graphics_of_element(e).map(|g| g.elements.keys().copied().collect()).unwrap_or_default();
+    let mut overridden: BTreeSet<Guid> = graphics::graphics_of_element(e).map(|g| g.elements.keys().copied().collect()).unwrap_or_default();
+    // Nor does it need the levels whose heads it draws otherwise.
+    overridden.extend(crate::level_heads::of_element(e).into_iter().flat_map(|h| h.keys().copied()));
     let has_cuts = !matches!(e, Element::Wall(_)) && e.void_cuts().is_some_and(|cuts| !cuts.is_empty());
     if e.joined_by().is_empty() && !has_cuts {
         return e.refs().into_iter().filter(|g| !overridden.contains(g)).collect();
@@ -758,6 +760,20 @@ impl Names {
 
 /// Each view's overrides of elements the project hasn't, dropped: what an inserted view overrode that wasn't brought in.
 fn tidy_graphics(m: &mut Model) {
+    let heads: Vec<(Id, BTreeSet<Guid>)> = m
+        .elements
+        .iter()
+        .filter_map(|(&view, e)| {
+            let levels = crate::level_heads::of_element(e)?.keys();
+            let missing: BTreeSet<Guid> = levels.copied().filter(|guid| m.elements.guid(*guid) != Some(*guid)).collect();
+            (!missing.is_empty()).then_some((view, missing))
+        })
+        .collect();
+    for (view, missing) in heads {
+        if let Some(e) = m.elements.get_mut(view) {
+            crate::level_heads::forget(e, &missing);
+        }
+    }
     let repairs: Vec<_> = m
         .elements
         .iter()
