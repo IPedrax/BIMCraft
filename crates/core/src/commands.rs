@@ -2618,7 +2618,7 @@ pub static ALL: &[Command] = &[
         "tag",
         ui_msg!("Tag by Category"),
         &["TG"],
-        "{ids?: [id,…], label?, type?, level?, ceiling?, category?, offset?: [dx, dy], leader?, orientation?} tags elements with a field of theirs: a door's or \
+        "{ids?: [id,…], label?, type?, level?, view?, ceiling?, category?, offset?: [dx, dy], leader?, orientation?} tags elements with a field of theirs: a door's or \
          window's mark, a room's, terrain's or mass's name, a stair's risers, a ramp's slope, else the type, or `label`, any field its category's schedule has (`Height`, `Area`, a \
          project parameter); doors, windows, walls, columns, components, floors, ceilings, roofs, toposolids, rooms, runs, stairs, railings, masses and bars. `offset` \
          mm from the point it names (beside the wall for a door or window, else up and right); without ids, every door and window \
@@ -2633,7 +2633,12 @@ pub static ALL: &[Command] = &[
          back where it belongs; `leader_bend: [dx, dy]` bends its leader there, `leader_end` ends it there (both mm from the point it \
          names, and going with it) and `leader_side` left|right|top|bottom is the side of its words it leaves from, null for each as at \
          first; `host: id` has it name another element, its words where they are. Its element deleted, a tag names another of the kind at \
-         that place, there already or made while the delete can be undone: the reply's `retagged` lists them",
+         that place, there already or made while the delete can be undone: the reply's `retagged` lists them. \
+         `view` names a section, an elevation or a detail of one instead of a plan: the \
+         tag is drawn there alone, pointing at its element's middle as the view sees it (a door's or window's half way up it), \
+         `offset` along the view's line and up, mm (none: where its type puts it, one of no type on a door or window, else up and right); it goes with its element, \
+         and only what the view sees (along its line, between its clips, in its crop) is tagged; without ids, every door and \
+         window it sees not tagged in it yet, or of `category`, but none hidden behind something or edge-on (`ids` tags those)",
         tag,
     ),
     edit(
@@ -18869,7 +18874,7 @@ fn dimension_edit(s: &mut Session, p: &Value, g: Guid) -> R {
 fn tag(s: &mut Session, p: &Value) -> R {
     let c = "tag";
     let p = &*crate::type_mark::read(&s.model, p);
-    only(c, p, &["ids", "id", "label", "level", "ceiling", "category", "offset", "leader", "orientation", "type"])?;
+    only(c, p, &["ids", "id", "label", "level", "view", "ceiling", "category", "offset", "leader", "orientation", "type"])?;
     let m = &s.model;
     let offset = point_opt(c, p, "offset")?;
     let leader = if absent(p.get("leader")) { None } else { Some(flag(c, p, "leader")?) };
@@ -18894,25 +18899,103 @@ fn tag(s: &mut Session, p: &Value) -> R {
     if typed.is_some() && label.is_some() {
         return Err(bad(c, "give `type` or `label`, not both: a type says what its tags show"));
     }
-    let (level, view) = annotation_plan_param(c, m, p, "level")?;
-    let ceiling = ceiling_param(c, m, p, view.unwrap_or(level))?;
-    let hosts = if absent(p.get("ids")) && absent(p.get("id")) {
-        // Tag All: the plan's doors and windows, or its `category` (one kind or several), that have no tag in it.
-        let of: Option<Vec<String>> = match p.get("category") {
+    // The kinds asked for: `category`, one or several, else the type's.
+    let kinds_asked = || -> Result<Option<Vec<String>>, String> {
+        Ok(match p.get("category") {
             Some(Value::Array(list)) => Some(
                 list.iter()
                     .map(|v| v.as_str().map(tag_kind).ok_or_else(|| bad(c, format!("`category` is a kind or a list of them, not {v}"))))
                     .collect::<Result<_, _>>()?,
             ),
             _ => string(c, p, "category")?.map(|s| vec![tag_kind(&s)]).or_else(|| typed.map(|t| vec![t.of.clone()])),
+        })
+    };
+    let of_kinds = |of: &Option<Vec<String>>, id: Id, e: &Element| {
+        of.as_ref().map_or(matches!(e, Element::Door(_) | Element::Window(_)), |kinds| {
+            kinds.iter().any(|k| k == e.category() || m.tag_kinds(id).contains(k))
+        })
+    };
+    let new_tag = |host: Id, view: Option<Guid>, ceiling: bool| {
+        let type_name = if by_kind { m.default_tag_type(host).cloned() } else { type_name.clone() };
+        let mut tag = Tag {
+            host: m.guid(host),
+            view,
+            ceiling,
+            // As told, else as its type starts one.
+            orientation: m.new_tag_orientation(type_name.as_ref(), orientation),
+            offset,
+            type_name,
+            leader,
+            leader_bend: None,
+            leader_end: None,
+            leader_side: None,
+            found: false,
+            by_view: false,
+            label: label.clone(),
         };
+        if tag.type_name.is_none() && tag.offset.is_none() {
+            tag.offset = Some(m.tag_rest(&tag));
+        }
+        tag
+    };
+    // In a section, an elevation or a detail of one: tags in its drawing plane, of what it sees.
+    if !absent(p.get("view")) {
+        let v = view_param(c, m, p, false)?;
+        if !m.vertical_view(v) {
+            return Err(bad(c, "`view` is a section, an elevation or a detail of one; a plan's tags go by `level`"));
+        }
+        if !absent(p.get("level")) {
+            return Err(bad(c, "give `view` (a section or an elevation) or `level` (a plan), not both"));
+        }
+        if flag(c, p, "ceiling")? {
+            return Err(bad(c, "`ceiling`: only a level's plan or a plan view has a ceiling plan to put it in"));
+        }
+        let name = m.view_name(v).unwrap_or_default().to_string();
+        let hosts = if absent(p.get("ids")) && absent(p.get("id")) {
+            // Tag All: what the view sees of its category (doors and windows by default) that has no tag in it.
+            let of = kinds_asked()?;
+            let kind = of.as_ref().map_or_else(|| "door and window".into(), |k| k.join(", "));
+            let tagged: BTreeSet<Guid> = m
+                .elements
+                .values()
+                .filter_map(|e| match e {
+                    Element::Tag(t) if t.view.is_some_and(|tv| m.same(tv, v)) => Some(t.host),
+                    _ => None,
+                })
+                .collect();
+            let open: Vec<Id> = m
+                .elements
+                .iter()
+                .filter(|(id, e)| of_kinds(&of, **id, e) && !tagged.contains(&m.guid(*id)) && m.tag_seen_in(v, **id))
+                .map(|(id, _)| *id)
+                .collect();
+            // What stands behind something, or edge-on, isn't tagged: its tag would sit on what hides it.
+            let open = crate::tag_sight::in_sight(m, v, &open);
+            if open.is_empty() {
+                return Err(bad(c, format!("nothing to tag: {name} sees no {kind} without a tag (give `ids` to tag one it hides)")));
+            }
+            open
+        } else {
+            let ids = ids_param(c, m, p)?;
+            if let Some(unseen) = ids.iter().find(|id| !m.tag_seen_in(v, **id)) {
+                return Err(bad(c, format!("{name} doesn't see element {unseen}: tag what lies inside its line, depth and crop")));
+            }
+            ids
+        };
+        // Where its type puts it; one of no type on a door or a window, as an elevation's window marks are, else a little up and right.
+        let tags: Vec<Tag> = hosts.iter().map(|&host| new_tag(host, Some(m.guid(v)), false)).collect();
+        let m = s.model_mut();
+        let ids: Vec<Id> = tags.into_iter().map(|t| m.insert(Element::Tag(t))).collect();
+        return Ok(json!({"ids": ids}));
+    }
+    let (level, view) = annotation_plan_param(c, m, p, "level")?;
+    let ceiling = ceiling_param(c, m, p, view.unwrap_or(level))?;
+    let hosts = if absent(p.get("ids")) && absent(p.get("id")) {
+        // Tag All: the plan's doors and windows, or its `category` (one kind or several), that have no tag in it.
+        let of = kinds_asked()?;
         let kind = of.as_ref().map_or_else(|| "door and window".into(), |k| k.join(", "));
         let plan = view.unwrap_or(level);
-        let open = crate::tag_types::untagged_in(m, plan, level, ceiling, &|id, e| {
-            of.as_ref().map_or(matches!(e, Element::Door(_) | Element::Window(_)), |kinds| {
-                kinds.iter().any(|k| k == e.category() || m.tag_kinds(id).contains(k))
-            })
-        });
+        let open = crate::tag_types::untagged_in(m, plan, level, ceiling, &|id, e| of_kinds(&of, id, e));
         if open.is_empty() {
             return Err(bad(c, format!("nothing to tag: {} has no {kind} without a tag", level_name(m, level))));
         }
@@ -18920,28 +19003,7 @@ fn tag(s: &mut Session, p: &Value) -> R {
     } else {
         ids_param(c, m, p)?
     };
-    let tags: Vec<Tag> = hosts
-        .iter()
-        .map(|&host| {
-            let type_name = if by_kind { m.default_tag_type(host).cloned() } else { type_name.clone() };
-            Tag {
-                host: m.guid(host),
-                view,
-                ceiling,
-                // As told, else as its type starts one.
-                orientation: m.new_tag_orientation(type_name.as_ref(), orientation),
-                offset: offset.or_else(|| type_name.is_none().then(|| m.tag_offset(host))),
-                type_name,
-                leader,
-                leader_bend: None,
-                leader_end: None,
-                leader_side: None,
-                found: false,
-                by_view: false,
-                label: label.clone(),
-            }
-        })
-        .collect();
+    let tags: Vec<Tag> = hosts.iter().map(|&host| new_tag(host, view, ceiling)).collect();
     // A Model tag of what runs no way (a room, a floor) reads level: say so, as Revit leaves such tags to be turned by hand.
     let level_ones: Vec<Id> = if orientation == Some(TagOrientation::Model) {
         hosts.iter().copied().filter(|h| m.tag_direction(*h).is_none()).collect()
@@ -29060,6 +29122,10 @@ fn tag_moves(m: &Model, ids: &[Id], mo: &Motion) -> Vec<(Id, TagMove)> {
     ids.iter()
         .filter_map(|id| {
             let Some(Element::Tag(t)) = m.elements.get(id) else { return None };
+            // One in a section or an elevation goes with its element, whichever way that went in plan.
+            if t.view.is_some_and(|v| m.vertical_view(v)) && m.elements.id(t.host).is_some_and(|h| ids.contains(&h)) {
+                return None;
+            }
             let (anchor, head) = m.tag_head(t)?;
             let to = |p: P2| (mo.map)(anchor + p);
             let way = |s: crate::model::TagSide| {
@@ -29076,7 +29142,7 @@ fn tag_moves(m: &Model, ids: &[Id], mo: &Motion) -> Vec<(Id, TagMove)> {
 /// what it names went with it; moved without it, it stays where it was put, its leader's bend and end where they were.
 fn place_tag(m: &mut Model, id: Id, to: TagMove) {
     let Some(Element::Tag(t)) = m.elements.get(id) else { return };
-    let Some(a) = m.anchor(t.host) else { return };
+    let Some(a) = m.tag_anchor(t) else { return };
     let along = a.dist(to.anchor) < 0.01;
     // The side its leader left from is on the same side of the page's things, whichever that is of its words now.
     let x = heading(render::tag_turn(m, t, 0.0));

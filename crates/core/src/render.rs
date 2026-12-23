@@ -4709,6 +4709,25 @@ fn cut_traces(d: &mut Drawing, names: &[[f32; 4]]) {
     }
 }
 
+/// Tag `t`, not in the model yet, as section or elevation `id` seen through `view` would draw it, owned by the next id: what a
+/// tool shows before the click. None where the view doesn't see what it names.
+pub fn section_tag_sketch(m: &Model, id: Id, view: View, t: &Tag) -> Option<Drawing> {
+    let v = m.section_geometry(id)?;
+    m.elements.id(t.host).filter(|h| m.tag_seen_in(id, *h))?;
+    let anchor = m.tag_anchor(t)?;
+    let mut d = Drawing::new(view);
+    d.owner = Some(m.next_id);
+    d.k = annotation(m, id, view);
+    let n = scale_of(m, id);
+    (d.weights, d.paper) = (m.line_weights().at(n), paper_of(n, view.scale));
+    // In its parent's coordinates, as `section_finish_cancellable` draws what a detail holds.
+    if let Some(Element::DetailView(dv)) = m.elements.get(id) {
+        d.view.cx += dv.region[0].0;
+    }
+    tag_at(&mut d, m, t, &crate::rooms::Rooms::new(m), anchor, tag_turn(m, t, 0.0));
+    Some(d)
+}
+
 fn section_finish(m: &Model, id: Id, d: Drawing) -> Drawing {
     let view = d.view;
     section_finish_cancellable(m, id, d, &|| false).unwrap_or_else(|| Drawing::new(view))
@@ -4730,6 +4749,8 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
     // What is drawn in it, from what points at it: its regions, notes, details and spot elevations.
     let own: Vec<(Id, &Element)> =
         lookup.referrers(&m.guid(id)).filter(|id| look.shows(*id)).filter_map(|id| Some((id, m.elements.get(id)?))).collect();
+    // The rooms its tags name, found once and only when one does.
+    let mut rooms = None;
     // Filled regions over the model, under the annotation.
     for &(nid, e) in &own {
         if cancelled() {
@@ -4758,6 +4779,13 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
             Element::DetailView(dv) if m.same(dv.parent, id) => {
                 detail_boundary(&mut d, dv);
                 detail_mark(&mut d, dv);
+            }
+            // A tag of what the view sees, pointing at it in the view's drawing plane.
+            Element::Tag(t) if t.view.is_some_and(|v| m.same(v, id)) && m.elements.id(t.host).is_some_and(|h| m.tag_seen_in(id, h)) => {
+                if let Some(anchor) = m.tag_anchor(t) {
+                    let rooms = rooms.get_or_insert_with(|| crate::rooms::Rooms::new(m));
+                    tag_at(&mut d, m, t, rooms, anchor, tag_turn(m, t, 0.0));
+                }
             }
             // A spot slope reads a plan's floor or roof; a section has none to show.
             Element::Spot(sp) if m.same(sp.view, id) && !sp.slope => {
@@ -4950,6 +4978,7 @@ fn plan_box(m: &Model, id: Id, e: &Element) -> Option<[f64; 4]> {
         Element::Ceiling(c) => of_ring(&c.boundary),
         Element::Roof(r) => of_ring(&r.boundary),
         // A tag stands at its host's anchor and its own offset from it; its lettering past that is the slack's.
+        Element::Tag(t) if t.view.is_some_and(|v| m.vertical_view(v)) => None,
         Element::Tag(t) => {
             let points = m.tag_points(t);
             let (&first, rest) = points.split_first()?;
@@ -10583,7 +10612,7 @@ fn level_marker(d: &mut Drawing, (x, y): (f32, f32), t: &crate::elevation_types:
 /// A tag: a door's mark in a box, a window's in a hexagon, over a paper fill; any other element's label as plain
 /// text over a paper fill; with a leader, a line to the point it names.
 fn tag(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms) {
-    let Some(anchor) = m.anchor(t.host) else { return };
+    let Some(anchor) = m.tag_anchor(t) else { return };
     let turn = tag_turn(m, t, d.view.angle);
     tag_at(d, m, t, rooms, anchor, turn);
 }
@@ -10591,8 +10620,13 @@ fn tag(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms) {
 /// How far a tag's lettering is turned on its view, degrees counter-clockwise: none when it is Horizontal, a right angle when
 /// Vertical, and for Model its host's direction ([`Model::tag_direction`]; level in the model without one), as the view turns
 /// the model. Read from the bottom or the
-/// right, it is never upside down ([`upright`]).
+/// right, it is never upside down ([`upright`]). In a section or an elevation Model is along its host as the view sees it.
 pub fn tag_turn(m: &Model, t: &Tag, view_angle: f64) -> f64 {
+    if t.orientation == TagOrientation::Model
+        && let Some(v) = t.view.filter(|v| m.vertical_view(*v)).and_then(|v| m.section_geometry(v))
+    {
+        return tag_turn_in(m, t, &v);
+    }
     let turn = match t.orientation {
         TagOrientation::Horizontal => 0.0,
         TagOrientation::Vertical => 90.0,
@@ -10601,6 +10635,20 @@ pub fn tag_turn(m: &Model, t: &Tag, view_angle: f64) -> f64 {
             along + if view_angle.is_finite() { view_angle } else { 0.0 }
         }
     };
+    if turn.is_finite() { upright(turn) } else { 0.0 }
+}
+
+/// [`tag_turn`] of a Model tag in section or elevation `v`: along its host as the view sees it, which for a run (a raked beam, a sloped pipe) is its slope and for anything that runs level is level.
+fn tag_turn_in(m: &Model, t: &Tag, v: &Section) -> f64 {
+    let along = (v.end - v.start).unit();
+    let turn = m
+        .elements
+        .get(t.host)
+        .and_then(|e| m.run_geom(e))
+        .map(|g| (g.b[0] - g.a[0], g.b[1] - g.a[1], g.b[2] - g.a[2]))
+        .map(|(dx, dy, dz)| (P2(dx, dy).dot(along), dz))
+        .filter(|(x, z)| x.hypot(*z) > TOL)
+        .map_or(0.0, |(x, z)| z.atan2(x).to_degrees());
     if turn.is_finite() { upright(turn) } else { 0.0 }
 }
 
@@ -10724,7 +10772,7 @@ fn tag_leader_line(
 
 /// The leader tag `t` draws in the plan `view` shows, from its end to its words' outline: what a front end puts its grips on.
 pub fn tag_leader(m: &Model, view: View, t: &Tag, plan: Id) -> Option<Vec<P2>> {
-    let anchor = m.anchor(t.host)?;
+    let anchor = m.tag_anchor(t)?;
     let words = m.tag_words(t, &crate::rooms::Rooms::new(m));
     let place = t.offset.unwrap_or_else(|| m.tag_usual_place(t));
     let mm = f64::from(annotation(m, plan, view)) / view.scale * sheet::DENSITY;
