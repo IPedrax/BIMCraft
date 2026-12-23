@@ -28,7 +28,7 @@ mod fill_tests;
 /// The categories a plan, a section or a 3D view draws, and so may hide and override: those of the
 /// model, then those of the annotation. A family component is of its family's category (see [`COMPONENTS`]); `component`, which
 /// names them all, is no row of its own (see [`COMPONENT`]).
-pub const MODEL: [&str; 59] = [
+pub const MODEL: [&str; 61] = [
     "wall",
     "floor",
     "ceiling",
@@ -41,6 +41,8 @@ pub const MODEL: [&str; 59] = [
     "window",
     "room",
     "roomseparator",
+    "area",
+    "arealine",
     "propertyline",
     "column",
     "structuralcolumn",
@@ -169,6 +171,7 @@ pub struct Sub {
 pub const SUBCATEGORIES: &[Sub] = &[
     Sub { key: "roomreference", parent: "room", name: ui_msg!("Reference"), off: true },
     Sub { key: "roomseparator", parent: "room", name: ui_msg!("Room Separation Lines"), off: false },
+    Sub { key: "arealine", parent: "area", name: ui_msg!("Area Lines"), off: false },
     // A door's swing and a window's opening lines: the family symbols that name it (`subcategory: "Opening"`), and a door
     // of the project's own type's swing.
     Sub { key: "dooropening", parent: "door", name: ui_msg!("Opening"), off: false },

@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 
+use crate::areas::AreaLine;
 use crate::cad::{Cad, Colors};
 use crate::cloud::{self, Cloud};
 use crate::engine::{Command, Files, Run, Session, same_file};
@@ -43,6 +44,7 @@ use crate::walls::{self, Axis, Face as WallFace, stacked};
 use crate::workplane::{Surface, WorkPlane};
 use crate::{pdf, render, schedule, sheet, snap, stairs, view3d};
 
+mod areas;
 mod bars;
 mod carrier;
 mod catalogue;
@@ -1910,6 +1912,69 @@ pub static ALL: &[Command] = &[
          to the first): they bound rooms as walls do, to split an open space (a living room and its corridor) into rooms, \
          and are nothing else, with no solid, no cut and no area. Returns their ids",
         room_separator,
+    ),
+    edit(
+        "area_line",
+        ui_msg!("Area Line"),
+        &[],
+        "{level?, set?, points: [[x,y],…], closed? | walls: \"exterior\" | [id, …], face?, offset?, side?: [x,y], flip?} area lines on \
+         `level` (a level or an area plan of it, whose set they are then of), of area set `set` (the one sheets read unless told \
+         another): they bound that set's areas and are nothing else. With `points`, a line for each stretch (`closed` joins the last \
+         to the first); or one line of any shape `detail_line` takes (start, end, arc, centre, radius, …). With `walls`, lines on \
+         walls' faces: `exterior`, round the outside of the walls the level's plan cuts, closed at its corners, whichever way round \
+         each wall was drawn; or the walls given, each on the side that faces out of the building (its own exterior side for one \
+         inside), on the side `side` is on, or `flip`ped to the other. `face` is exterior-core (the outside of the studs), \
+         exterior-finish, centre, interior-core or interior-finish, the set's own unless given, `offset` mm out from it. A wall type \
+         with no structural layer is measured at its finish, with a warning. A line there already is not made again \
+         (`already_there`), and a wall's own line on that face goes where the wall is now: after walls move, take them again. A wall's line that stops just short of another is run on to meet it, and a step between two walls' \
+         faces is closed by a short line of no wall. Returns ids (the new lines), set, warnings, `refreshed` (lines there \
+         brought back to their walls), `removed` (lines and joints these take the place of), `extended` (other lines there before that \
+         ran on to meet these) and `joints` (the short lines, among the ids)",
+        areas::area_line,
+    ),
+    edit(
+        "area",
+        ui_msg!("Area"),
+        &[],
+        "{point: [x,y], name, type?, level?, set?, comments?} an area of the building, for its square footage: what the smallest loop \
+         of its set's area lines round `point` covers, less the loops standing apart inside it. `name` is free text (MAIN LEVEL, DECK); \
+         `type` is its area type, which says its set, its colour and the group it is totalled in, and may be left out for a name in use \
+         or a type's own name. Walls don't bound it: only `area_line`s do. A loop with no area in it is a void. Returns id, name, type, \
+         set, group, enclosed, area_m2 (null when no loop closes round it), perimeter_m, shown (the area as its plan writes it, \
+         rounded) and warnings. Schedules of category `area` list them, and `schedule {template: \"area_summary\"}` totals them",
+        areas::area,
+    ),
+    edit(
+        "area_type",
+        ui_msg!("Area Types"),
+        &[],
+        "{name?, set?, color?: \"#rrggbb\" | [r, g, b], group?, rename?, delete?: true} an area type: the area set its areas are in, \
+         the colour area plans fill them with, and the total group a summary adds them in (its own name unless told). A project starts \
+         with Livable, Garage, Patio and Porch in Gross Building (Livable totalled as Livable, the rest as Other) and Rentable and \
+         Common in Rentable. `rename` renames it, its areas following; `delete` takes it away, while no area is of it. Without `name`, \
+         it lists every type",
+        areas::area_type,
+    ),
+    edit(
+        "area_set",
+        ui_msg!("Area Sets"),
+        &[],
+        "{name?, face?, sheet?, rename?, delete?: true} an area set, one way to measure the building (Gross Building and Rentable to \
+         start with), with area lines, areas, area types and area plans of its own. `face` is where its lines go on walls unless told \
+         another (exterior-core, the outside of the studs; exterior-finish, centre, interior-core, interior-finish); `sheet` marks the \
+         one set the Area Summary reads. `rename` renames it, all that is of it following; `delete` takes it away with its types, while \
+         no area, area line or area plan is of it. Without `name`, it lists every set",
+        areas::area_set,
+    ),
+    edit(
+        "area_plan",
+        ui_msg!("Area Plan"),
+        &[],
+        "{level?, set?, name?} an area plan: a plan view of `level` that shows the areas and area lines of area set `set` (the one \
+         sheets read unless told another), each area filled in its type's colour with its name over its area, and the building behind \
+         them in halftone, its rooms hidden (`graphics` changes that). Other plans show no areas. Named `<level> Area Plan` unless \
+         given a name. Returns id, name and set",
+        areas::area_plan,
     ),
     edit(
         "rebar",
@@ -5426,7 +5491,10 @@ pub static ALL: &[Command] = &[
          given with it replace the template's. `template` \"materials_summary\" (`level` a level's name or id) makes a \
          schedule of beams, columns, structural columns, footings, strip footings and floors, by level and category, with their count, \
          volume, formwork area and rebar weight, each totalled, as `quantities` works them out; it cannot split by a project parameter, \
-         which `quantities` with `by` does",
+         which `quantities` with `by` does. `template` \"area_summary\" lists the areas of area set `set` (the one sheets read unless \
+         told another), a row for each name and a total for each group, which add areas each rounded to the whole square foot (the \
+         hundredth of a square metre), as their labels read. A sort field with `footer: true` ends each run of its value in a row \
+         of totals; `grand_total: false` leaves the totals row out",
         schedule,
         Files::Write,
     ),
@@ -7365,6 +7433,14 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             // Where its top's model pattern starts and how far it's turned: shown at their defaults too, to be set by modify.
             extra.insert("pattern_origin".into(), json!(t.pattern_origin));
             extra.insert("pattern_angle".into(), json!(t.pattern_angle));
+        }
+        Element::Area(a) => areas::describe(m, rooms.areas(), id, a, &mut extra),
+        Element::AreaLine(l) => {
+            extra.insert("length".into(), json!(hundredth(l.curve.length())));
+            // Off it, the wall has moved since: its areas are what they were before.
+            if let Some(on) = crate::areas::on_wall(m, l) {
+                extra.insert("on_wall".into(), json!(on));
+            }
         }
         Element::RoomSeparator(rs) => {
             extra.insert("length".into(), json!(hundredth(rs.start.dist(rs.end))));
@@ -9652,7 +9728,10 @@ fn with_notes(mut reply: Value, notes: &[String]) -> Value {
 fn schedule(s: &mut Session, p: &Value) -> R {
     let c = "schedule";
     // A steel template is this same call, a schedule of bars, with its fields, filters and sort filled in where the call gives none.
-    let template = choice(c, p, "template", &["steel_list", "steel_summary", "materials_summary", "plant_list"], "")?;
+    let template = choice(c, p, "template", &["steel_list", "steel_summary", "materials_summary", "plant_list", "area_summary"], "")?;
+    if template == "area_summary" {
+        return areas::area_summary(s, p);
+    }
     if template == "materials_summary" {
         return quantities::materials_summary(s, p);
     }
@@ -9756,6 +9835,9 @@ fn schedule(s: &mut Session, p: &Value) -> R {
     }
     if let Some(v) = p.get("grouped").filter(|v| !v.is_null()) {
         (sc.grouped, changed) = (v.as_bool().ok_or_else(|| bad(c, format!("`grouped` is true or false, not {v}")))?, true);
+    }
+    if let Some(on) = optional_flag(c, p, "grand_total")? {
+        (sc.no_grand_total, changed) = (!on, true);
     }
     // Its formatting: a text type the project has (none, the built-in single-stroke lettering), the border's pen or
     // exact width on paper in mm (none, the standard rule pens), and whether zero cells are left empty. `show_zero`
@@ -9893,6 +9975,10 @@ fn schedule(s: &mut Session, p: &Value) -> R {
     let mut out = json!({"id": id, "name": sc.name, "category": category(&sc.of), "columns": columns, "rows": t.rows, "elements": t.ids, "available": available});
     if category(&sc.of) == schedule::MULTI {
         out["categories"] = json!(schedule::listed(&sc));
+    }
+    // Which rows are a group's totals.
+    if !t.footers.is_empty() {
+        out["footers"] = json!(t.footers);
     }
     if let Some(totals) = t.totals {
         out["totals"] = json!(totals);
@@ -20471,6 +20557,9 @@ fn tag(s: &mut Session, p: &Value) -> R {
     } else {
         ids_param(c, m, p)?
     };
+    if let Some(id) = hosts.iter().find(|id| matches!(m.elements.get(**id), Some(Element::Area(_) | Element::AreaLine(_)))) {
+        return Err(bad(c, format!("element {id} is of an area plan, which writes each area's name and size itself: it takes no tag")));
+    }
     let tags: Vec<Tag> = hosts
         .iter()
         .map(|&host| Tag {
@@ -26167,6 +26256,11 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
             Some(Element::PlanView(v)) => v.scope_box,
             _ => None,
         },
+        // An area plan's duplicate is one too; a dependent follows its parent.
+        area_set: match held {
+            Some(Element::PlanView(v)) if !dependent => v.area_set.clone(),
+            _ => None,
+        },
     };
     // With detailing, what is annotated in the source itself (not in its parent) is copied into the new view.
     let notes: Vec<Element> =
@@ -31729,6 +31823,21 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
                 }
             }
         }
+        // Drawn off its wall by hand, an area line is no longer that wall's; made shorter or longer along it, it still is.
+        if let Element::AreaLine(l) = &mut e2
+            && fields.keys().any(|k| CURVE_KEYS.contains(&k.as_str()))
+            && !fields.contains_key("picked")
+            && crate::areas::on_wall(m, l) == Some(false)
+        {
+            l.picked = None;
+        }
+        // An area is among the lines of its set: a type of another would leave it in no loop, without a word.
+        if let (Element::Area(old), Element::Area(new)) = (e, &e2)
+            && let (Some(from), Some(to)) = (old.set(m), new.set(m))
+            && from != to
+        {
+            return Err(bad(c, format!("area {id}: area type `{}` is of area set `{to}`, not `{from}`", new.type_name)));
+        }
         // A note's new text keeps its runs on what didn't change, unless it is given runs of its own.
         if let (Element::Text(old), Element::Text(n)) = (e, &mut e2)
             && old.text != n.text
@@ -32033,6 +32142,12 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
         }
         Element::NorthArrow(n) => n.at = f(n.at),
         Element::DetailLine(l) => l.curve = l.curve.map(|p| micron(f(p))),
+        // Moved without its wall, it is no longer that wall's line.
+        Element::AreaLine(l) => {
+            l.curve = l.curve.map(|p| micron(f(p)));
+            l.picked = l.picked.filter(|p| within(p.wall));
+        }
+        Element::Area(a) => a.point = micron(f(a.point)),
         // Its sketch went with it, above; its pattern goes too.
         Element::FilledRegion(r) => (r.pattern_origin, r.pattern_angle) = turned(f, r.pattern_origin, r.pattern_angle),
         // Its members go with it; a mirror image is its type's, flipped.
@@ -33246,6 +33361,10 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
         };
         for at in ties {
             *at = at.map(|a| hosts.get(&a).copied().unwrap_or(a));
+        }
+        // An area line copied with its wall is the copy's.
+        if let Some(Element::AreaLine(AreaLine { picked: Some(p), .. })) = m.elements.get_mut(id) {
+            p.wall = hosts.get(&p.wall).copied().unwrap_or(p.wall);
         }
     }
     for (from, mut e) in notes {
@@ -35975,6 +36094,7 @@ fn rename(s: &mut Session, p: &Value) -> R {
                     section_box: l.section_box,
                     underlay: l.underlay.clone(),
                     scope_box: l.view_scope_box,
+                    area_set: None,
                 };
                 id = Some(s.model_mut().insert(Element::PlanView(view)));
                 created = true;
@@ -36358,6 +36478,8 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
             Some(Element::View3D(v)) => v.work_plane.as_ref().is_some_and(|wp| wp.level.is_some_and(|l| gone.contains(&l))),
             // A board supplied by one that goes is left without a supply.
             Some(Element::Component(c)) => c.panel.as_ref().and_then(|p| p.supply_from).is_some_and(|up| gone.contains(&up)),
+            // An area line taken from a wall that goes stays where it is, no wall's.
+            Some(Element::AreaLine(l)) => l.picked.is_some_and(|p| gone.contains(&p.wall)),
             // A circuit loses the devices that go, and stays, a spare, when none is left.
             Some(Element::Circuit(x)) => x.devices.iter().any(|d| gone.contains(d)),
             // A framing system loses the members that go; a member gone directly leaves its system.
@@ -36428,6 +36550,7 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
             crate::scope_box::release(e, &gone);
         }
     }
+    let mut let_go = 0usize;
     for id in ties {
         if let Some(joins) = m.elements.get_mut(id).and_then(Element::joined_by_mut) {
             joins.retain(|g| !gone.contains(g));
@@ -36474,13 +36597,21 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
                 }
             }
             Some(Element::Circuit(x)) => x.devices.retain(|d| !gone.contains(d)),
+            Some(Element::AreaLine(l)) => {
+                l.picked = None;
+                let_go += 1;
+            }
             // A system loses the members that go; a member gone directly leaves its system.
             Some(Element::FramingSystem(sys)) => sys.members.retain(|g| !gone.contains(g)),
             Some(Element::Railing(r)) => r.hosts.retain(|g| !gone.contains(g)),
             _ => {}
         }
     }
-    Ok(json!({"deleted": deleted, "removed_systems": removed_systems, "removed_members": removed_members}))
+    let mut out = json!({"deleted": deleted, "removed_systems": removed_systems, "removed_members": removed_members});
+    if let_go > 0 {
+        out["warnings"] = json!([format!("{let_go} area line(s) taken from what was deleted stay where they are, no wall's now")]);
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -36577,6 +36708,16 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
             emptied.push((id, x));
         }
     }
+    // An area line taken from a wall that goes stays where it is, no wall's.
+    let mut loose = Vec::new();
+    for (id, guid, e) in m.elements.with_guids() {
+        if let Element::AreaLine(l) = e
+            && !gone.contains(&guid)
+            && l.picked.is_some_and(|p| gone.contains(&p.wall))
+        {
+            loose.push((id, AreaLine { picked: None, ..l.clone() }));
+        }
+    }
     // A board that was supplied by one that goes is left without a supply, with the rest of its data.
     let mut unfed = Vec::new();
     for (id, guid, e) in m.elements.with_guids() {
@@ -36623,6 +36764,11 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
     }
     for (id, c) in unfed {
         m.elements.insert(id, Element::Component(c));
+    }
+    let mut let_go = 0usize;
+    for (id, l) in loose {
+        m.elements.insert(id, Element::AreaLine(l));
+        let_go += 1;
     }
     for (id, x) in emptied {
         m.elements.insert(id, Element::Circuit(x));
@@ -36693,7 +36839,11 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
             sys.members.retain(|g| !gone.contains(g));
         }
     }
-    Ok(json!({"deleted": deleted, "removed_systems": removed_systems, "removed_members": removed_members}))
+    let mut out = json!({"deleted": deleted, "removed_systems": removed_systems, "removed_members": removed_members});
+    if let_go > 0 {
+        out["warnings"] = json!([format!("{let_go} area line(s) taken from what was deleted stay where they are, no wall's now")]);
+    }
+    Ok(out)
 }
 
 // ---------- reading ----------

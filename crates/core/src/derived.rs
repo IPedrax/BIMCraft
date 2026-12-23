@@ -183,6 +183,9 @@ const MAX_BANDS: i64 = 64;
 pub const RARE: &[&str] = &[
     "refplane",
     "toposolid",
+    // Areas and the lines that bound them: a house has tens, a tower a few to a storey.
+    "area",
+    "arealine",
     // Roofs: a fascia's ends look for the same fascia on any roof.
     "roof",
     // Soffits: each command looks for the ones whose lines are locked to what it changed.

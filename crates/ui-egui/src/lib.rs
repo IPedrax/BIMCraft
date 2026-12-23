@@ -11258,7 +11258,15 @@ impl BimApp {
                                     ui.label(RichText::new(text).strong());
                                 }
                                 ui.end_row();
-                                for ((row, ids), &selected) in table.rows.iter().zip(&table.ids).zip(&selected) {
+                                for (k, ((row, ids), &selected)) in table.rows.iter().zip(&table.ids).zip(&selected).enumerate() {
+                                    // A group's totals: read as the table's own are, and nothing to pick.
+                                    if table.footers.contains(&k) {
+                                        for (v, c) in row.iter().zip(&table.columns) {
+                                            ui.label(RichText::new(said_total(c, v)).strong());
+                                        }
+                                        ui.end_row();
+                                        continue;
+                                    }
                                     let mut bounds = Rect::NOTHING;
                                     for (v, c) in row.iter().zip(&table.columns) {
                                         let text = said(c, v);

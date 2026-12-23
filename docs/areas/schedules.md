@@ -247,8 +247,12 @@ own fields — Show title for Title, Wrap text/Row stripe for Cells, the legacy 
 zones and the Default Text Type untouched; **Reset Table** resets the five row heights and cell padding; **Reset Lines**
 resets all line rules, the title's frame lines and the fallback border line style and width.
 
+A sort field with `footer: true` ends each run of its value in a row of totals (`Total Livable`, then the fields that are
+totalled), and `schedule {grand_total: false}` leaves out the row of totals under everything. The command lists which rows are
+such totals in `footers`; on a sheet they are dressed as the totals row is.
+
 Not part of this model yet: splitting a long table into side-by-side column blocks on a sheet, fitting a table to the
-sheet's width, hiding a placed schedule only on sheets, subtotal rows between grouped rows, date formats (schedules have
+sheet's width, hiding a placed schedule only on sheets, date formats (schedules have
 no date fields), per-column unit overrides (project units apply; `show_units` toggles the unit's display), and deleting
 or renaming named styles.
 

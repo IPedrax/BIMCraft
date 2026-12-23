@@ -1826,6 +1826,136 @@ msgstr "Tak"
 msgid "spatial"
 msgstr "przestrzenny"
 
+#: crates/core/src/title_starters.rs:76
+msgid "Address"
+msgstr "Adres"
+
+#: crates/core/src/title_starters.rs:45
+#: crates/core/src/title_starters.rs:126
+msgid "Approved by"
+msgstr "Zatwierdził"
+
+#: crates/core/src/commands/areas.rs:456
+msgid "Area Plan"
+msgstr "Plan powierzchni"
+
+#: crates/core/src/schedule.rs:980
+msgid "Area Set"
+msgstr "Zestaw powierzchni"
+
+#: crates/core/src/commands/areas.rs:497
+msgid "Area Summary"
+msgstr "Zestawienie powierzchni"
+
+#: crates/core/src/title_starters.rs:65
+#: crates/core/src/title_starters.rs:85
+#: crates/core/src/title_starters.rs:126
+msgid "Checked by"
+msgstr "Sprawdził"
+
+#: crates/core/src/title_starters.rs:35
+#: crates/core/src/title_starters.rs:57
+#: crates/core/src/title_starters.rs:75
+msgid "Client"
+msgstr "Klient"
+
+#: crates/core/src/schedule.rs:982
+msgid "Comments"
+msgstr "Komentarze"
+
+#: crates/core/src/areas.rs:158
+msgid "Common"
+msgstr "Wspólna"
+
+#: crates/core/src/title_starters.rs:44
+msgid "Created by"
+msgstr "Utworzył"
+
+#: crates/core/src/family/title_block.rs:276
+msgid "Default Title Block"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:64
+#: crates/core/src/title_starters.rs:84
+msgid "Drawn by"
+msgstr "Wykonał"
+
+#: crates/core/src/areas.rs:161
+msgid "Garage"
+msgstr "Garaż"
+
+#: crates/core/src/areas.rs:149
+#: crates/core/src/areas.rs:157
+msgid "Gross Building"
+msgstr "Powierzchnia brutto budynku"
+
+#: crates/core/src/areas.rs:158
+msgid "Livable"
+msgstr "Mieszkalna"
+
+#: crates/core/src/title_starters.rs:36
+msgid "Organization"
+msgstr "Organizacja"
+
+#: crates/core/src/areas.rs:158
+msgid "Other"
+msgstr "Inne"
+
+#: crates/core/src/title_starters.rs:46
+#: crates/core/src/title_starters.rs:69
+#: crates/core/src/title_starters.rs:86
+msgid "Page"
+msgstr "Strona"
+
+#: crates/core/src/areas.rs:162
+msgid "Patio"
+msgstr "Patio"
+
+#: crates/core/src/areas.rs:163
+msgid "Porch"
+msgstr "Ganek"
+
+#: crates/core/src/family/title_block.rs:283
+msgid "Portrait"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:56
+msgid "Project no."
+msgstr "Nr projektu"
+
+#: crates/core/src/areas.rs:149
+#: crates/core/src/areas.rs:157
+msgid "Rentable"
+msgstr "Najmowana"
+
+#: crates/core/src/title_starters.rs:43
+#: crates/core/src/title_starters.rs:67
+#: crates/core/src/title_starters.rs:83
+msgid "Rev."
+msgstr "Wyd."
+
+#: crates/core/src/title_starters.rs:40
+#: crates/core/src/title_starters.rs:80
+msgid "Sheet"
+msgstr "Arkusz"
+
+#: crates/core/src/title_starters.rs:68
+msgid "Sheet no."
+msgstr "Nr arkusza"
+
+#: crates/core/src/title_starters.rs:60
+msgid "Sheet title"
+msgstr "Tytuł arkusza"
+
+#: crates/core/src/title_starters.rs:36
+#: crates/core/src/title_starters.rs:76
+msgid "Title"
+msgstr "Tytuł"
+
+#: crates/core/src/schedule.rs:981
+msgid "Total Group"
+msgstr "Grupa sumy"
+
 #: crates/core/src/loads.rs:83
 #~ msgid "bath"
 #~ msgstr "Łazienka"

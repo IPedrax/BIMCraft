@@ -401,6 +401,8 @@ fn random_edits_of_the_other_kinds_check_sync_and_draw_the_same_by_what_changed_
 /// computation for the kinds the oracles edit, so a kind named here needs its own oracle before such a cache reads it.
 const NOT_EDITED_AT_RANDOM: &[&str] = &[
     "annotation",
+    "area",
+    "arealine",
     "cable",
     "cadimport",
     "circuit",

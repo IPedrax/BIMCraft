@@ -7832,7 +7832,7 @@ impl BimApp {
                         if ui.button(t("Add Sort")).clicked()
                             && let Some(first) = fields.first()
                         {
-                            sort.push(Sort { field: first.name.clone(), descending: false });
+                            sort.push(Sort { field: first.name.clone(), descending: false, footer: false });
                             edited = true;
                         }
                         if edited {

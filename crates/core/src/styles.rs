@@ -53,6 +53,8 @@ impl ObjectStyle {
 pub fn default_of(category: &str) -> ObjectStyle {
     match category {
         "propertyline" => ObjectStyle::pens(Pen::MEDIUM, Pen::MEDIUM),
+        // An area's outline is what its plan is read for: heavier than the building behind it.
+        "arealine" => ObjectStyle::pens(Pen::HEAVY, Pen::HEAVY),
         "mass" => ObjectStyle::pens(Pen::PROJECTION, Pen::PROJECTION),
         "door" | "window" => ObjectStyle::pens(Pen::PROJECTION, Pen::MEDIUM),
         "railing" => ObjectStyle::pens(Pen::MEDIUM, Pen::CUT),

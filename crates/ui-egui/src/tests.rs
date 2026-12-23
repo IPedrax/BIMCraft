@@ -5280,7 +5280,7 @@ fn the_new_schedule_dialog_lists_categories_alphabetically() {
         .collect();
     assert_eq!(actual, expected);
     assert_eq!(actual.first().map(String::as_str), Some("Multi-Category"), "Multi-Category stays first");
-    assert_eq!(actual.get(1).map(String::as_str), Some("Beams"), "the first category after it");
+    assert_eq!(actual.get(1).map(String::as_str), Some("Areas"), "the first category after it");
 
     // The dialog draws its first rows in the same order.
     let mut h = app(BOX);
@@ -5288,8 +5288,8 @@ fn the_new_schedule_dialog_lists_categories_alphabetically() {
     press(&mut h, "Schedules");
     press(&mut h, "Schedule/Quantities…");
     let top = |label: &str| h.get_by_role_and_label(Role::Button, label).rect().top();
-    let (multi, beams, trays) = (top("Multi-Category"), top("Beams"), top("Cable Trays"));
-    assert!(multi < beams && beams < trays, "{multi} {beams} {trays}");
+    let (multi, areas, beams, trays) = (top("Multi-Category"), top("Areas"), top("Beams"), top("Cable Trays"));
+    assert!(multi < areas && areas < beams && beams < trays, "{multi} {areas} {beams} {trays}");
 }
 
 #[test]
@@ -5362,10 +5362,10 @@ fn every_schedule_category_starts_with_a_capital_in_every_interface_language() {
 #[test]
 fn the_core_category_list_keeps_the_models_order_and_keys() {
     let categories = bimcraft_core::schedule::categories();
-    assert_eq!(categories.len(), 48, "with Fascias, Gutters, Soffits, Wall Sweeps and the routed categories");
+    assert_eq!(categories.len(), 49, "with Areas, Fascias, Gutters, Soffits, Wall Sweeps and the routed categories");
     assert!(categories.contains(&"wallsweep"));
-    assert_eq!(categories.first().copied(), Some("propertyline"));
-    assert_eq!(&categories[..4], ["propertyline", "room", "door", "window"]);
+    assert_eq!(categories.first().copied(), Some("area"));
+    assert_eq!(&categories[..5], ["area", "propertyline", "room", "door", "window"]);
     assert!(categories.iter().all(|key| key.chars().all(|c| !c.is_uppercase())));
 }
 
@@ -5509,7 +5509,7 @@ room {"point": [2000, 3000], "name": "Living"}"#;
     press(&mut h, "Descending");
     pick(&mut h, Role::CheckBox, "Itemize every instance");
     let s = schedule(&h);
-    assert_eq!((s.sort, s.grouped), (vec![Sort { field: "Area".into(), descending: true }], true));
+    assert_eq!((s.sort, s.grouped), (vec![Sort { field: "Area".into(), descending: true, footer: false }], true));
     press(&mut h, "Close");
     // The view: the room its filter keeps, its cost, and the totals.
     assert!(h.query_by_label("Living").is_some() && h.query_by_label("Kitchen").is_none());

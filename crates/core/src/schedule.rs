@@ -713,6 +713,9 @@ pub struct Sort {
     pub field: String,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub descending: bool,
+    /// Whether each run of rows that share this field's value (and the sort fields' before it) ends in a row of its totals.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub footer: bool,
 }
 
 /// The most fields, filters or sort fields a schedule has.
@@ -728,6 +731,8 @@ pub struct Column {
     pub field: String,
     pub heading: String,
     pub kind: Kind,
+    /// The word its heading writes its unit as, where that isn't the unit's own.
+    pub unit: Option<String>,
     pub alignment: Alignment,
     pub cell_orientation: HeadingOrientation,
     pub vertical_alignment: VerticalAlignment,
@@ -770,6 +775,9 @@ pub struct Table {
     pub ids: Vec<Vec<Id>>,
     /// Its total fields' sums, each under its column, `null` under the rest; none without one.
     pub totals: Option<Vec<Value>>,
+    /// The rows among `rows`, in order, that are a group's totals ([`Sort::footer`]): each has a label, no elements, and its
+    /// total fields' sums.
+    pub footers: Vec<usize>,
 }
 
 /// What a table is of: a schedule element, or one every project has, by its category.
@@ -990,6 +998,23 @@ const SHARED: (&str, usize, &[Own]) = (
 /// Each category's own fields, and how many of them, from the first, its schedule shows unless it
 /// chooses.
 const OWN: &[(&str, usize, &[Own])] = &[
+    (
+        "area",
+        5,
+        &[
+            // As its set first spelled it, so a name in other capitals is no other row.
+            ("Name", Kind::Text, From::Key("spelled")),
+            TYPE,
+            LEVEL,
+            AREA,
+            (msg!("Perimeter"), Kind::Length, From::Metres("perimeter_m")),
+            (msg!("Area Set"), Kind::Text, From::Key("set")),
+            (msg!("Total Group"), Kind::Text, From::Key("group")),
+            (msg!("Comments"), Kind::Text, From::Key("comments")),
+            COUNT,
+            ID,
+        ],
+    ),
     ("propertyline", 4, &[NAME, LEVEL, AREA, (msg!("Perimeter"), Kind::Length, From::Metres("perimeter_m")), COUNT]),
     (
         "room",
@@ -1694,6 +1719,7 @@ pub fn built() -> Vec<&'static str> {
             !matches!(
                 *c,
                 "room"
+                    | "area"
                     | "level"
                     | "mass"
                     | "massfloor"
@@ -2469,6 +2495,8 @@ impl Row<'_> {
                     Some(v) => v.clone(),
                     None => Value::Null,
                 },
+                // An area no loop closes round has no number, which is no zero.
+                From::Key(k) if matches!(self.e, Element::Area(_)) && j.get(k).is_none_or(Value::is_null) => Value::Null,
                 From::Key(k) => serde_json::json!(number(j.get(k))),
                 From::Ref(k) => {
                     let to = j.get(k).and_then(|g| serde_json::from_value::<crate::model::Guid>(g.clone()).ok());
@@ -2787,9 +2815,10 @@ pub fn table_kept(m: &Model, view: Option<Id>, sc: &Schedule) -> Result<Arc<Tabl
     if let Some(t) = &sc.takeoff {
         return crate::takeoff::table(m, t).map(Arc::new);
     }
+    // An area's type, its set and its group are the project's, no elements.
     // The sweep's profile family and its wall type, a fascia's profile family and type, can change without an element
     // revision.
-    if matches!(category(&sc.of).as_str(), "wallsweep" | "fascia") {
+    if matches!(category(&sc.of).as_str(), "wallsweep" | "fascia" | "area") {
         return table(m, sc).map(Arc::new);
     }
     let key = match view {
@@ -2898,6 +2927,8 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
                     Some(_) => f.kind.unwrap_or_default(),
                     None => available.iter().find(|(n, _)| *n == f.name).map_or(Kind::Text, |(_, k)| *k),
                 },
+                // An area's labels and its schedule say one unit.
+                unit: (cat == "area" && f.formula.is_none() && f.name == "Area").then(|| crate::areas::unit(m)),
                 alignment: cell_alignment,
                 cell_orientation,
                 vertical_alignment: f.vertical_alignment.unwrap_or(default_cell_vertical),
@@ -2929,6 +2960,11 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
         })
         .collect();
     let kind_of = |n: &str| formulas.get(n).map(|(_, k)| *k).or_else(|| available.iter().find(|(a, _)| a == n).map(|(_, k)| *k));
+    // An area is shown rounded, by the one rule its plan's label and every total go by ([`crate::areas`]).
+    let areas: Vec<usize> = match cat.as_str() {
+        "area" => (0..fields.len()).filter(|i| fields.get(*i).is_some_and(|f| f.formula.is_none() && f.name == "Area")).collect(),
+        _ => Vec::new(),
+    };
     let sort: Vec<(&str, bool)> = match (sc.sort.is_empty(), sc.grouped, fields.first()) {
         // A framing schedule grouped with no sort fields is the cut list: one row per role, section and length.
         (true, true, Some(_)) if cat == "structuralframing" => {
@@ -2942,7 +2978,15 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
     for (id, e, json) in sources(m, sc, &cat) {
         let mut row = Row { m, e, cat: &cat, json, formulas: &formulas, done: BTreeMap::new() };
         if sc.filters.iter().all(|f| keeps(f, &row.get(&f.field), kind_of(&f.field), m.units)) {
-            let cells = fields.iter().map(|f| row.get(&f.name)).collect();
+            let mut cells: Vec<Value> = fields.iter().map(|f| row.get(&f.name)).collect();
+            // An area with no loop round it says so, and so does each total it would be in. A second area in a loop counts nothing.
+            if matches!(e, Element::Area(_)) && row.json.get("shares_loop_with").is_none() {
+                for &i in &areas {
+                    if let Some(v) = cells.get_mut(i).filter(|v| v.is_null()) {
+                        *v = Value::String(crate::areas::open_word(m));
+                    }
+                }
+            }
             rows.push((cells, sort.iter().map(|(n, _)| sorts_as(m, &cat, n, row.get(n))).collect(), id));
         }
     }
@@ -2956,7 +3000,19 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
         Ordering::Equal
     });
     let summed = |f: &Field| f.total || (f.formula.is_none() && f.name == "Count");
-    let totals = fields.iter().any(|f| f.total || f.middle).then(|| {
+    // What each row sorts by, to know where a group of rows ends.
+    let mut keyed: Vec<Vec<Value>> = Vec::new();
+    let footed = sc.sort.iter().any(|s| s.footer);
+    // Areas in m², added as areas are: each rounded, as its label reads.
+    let area_total = |column: &mut dyn Iterator<Item = &Value>| -> Value {
+        let column: Vec<&Value> = column.collect();
+        if let Some(open) = open_area(m, column.iter().copied()) {
+            return open;
+        }
+        let parts: Vec<f64> = column.into_iter().filter_map(|v| Some(v.as_f64()? * 1e6)).collect();
+        if parts.is_empty() { Value::Null } else { serde_json::json!(fine(crate::areas::total(m, parts) / 1e6)) }
+    };
+    let totals = (!sc.no_grand_total && fields.iter().any(|f| f.total || f.middle)).then(|| {
         fields
             .iter()
             .enumerate()
@@ -2980,7 +3036,12 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
                     g.push(cells.clone());
                     ids.push(*id);
                 }
-                _ => groups.push((vec![cells.clone()], vec![*id])),
+                _ => {
+                    groups.push((vec![cells.clone()], vec![*id]));
+                    if footed {
+                        keyed.push(keys.clone());
+                    }
+                }
             }
             last = Some(keys);
         }
@@ -2995,6 +3056,8 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
                         let column = g.iter().filter_map(|cells| cells.get(i));
                         if f.middle {
                             average(column)
+                        } else if areas.contains(&i) && f.total {
+                            area_total(&mut { column })
                         } else if summed(f) {
                             sum(column)
                         } else {
@@ -3017,17 +3080,83 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
             .collect();
         (rows, ids)
     } else {
-        rows.into_iter().map(|(cells, _, id)| (cells, vec![id])).unzip()
+        if footed {
+            keyed = rows.iter().map(|(_, keys, _)| keys.clone()).collect();
+        }
+        rows.into_iter()
+            .map(|(mut cells, _, id)| {
+                for &i in &areas {
+                    if let Some(v) = cells.get_mut(i)
+                        && let Some(m2) = v.as_f64()
+                    {
+                        *v = serde_json::json!(fine(crate::areas::rounded(m, m2 * 1e6) / 1e6));
+                    }
+                }
+                (cells, vec![id])
+            })
+            .unzip()
     };
     let shown: Vec<usize> = fields.iter().enumerate().filter(|(_, f)| !f.hidden).map(|(i, _)| i).collect();
     let (mut columns, mut rows) = (columns, rows);
     let mut totals: Option<Vec<Value>> = totals;
+    // The grand total of areas adds the rows as they are shown.
+    if let Some(totals) = &mut totals {
+        for &i in areas.iter().filter(|i| fields.get(**i).is_some_and(|f| f.total)) {
+            if let Some(v) = totals.get_mut(i) {
+                let column = || rows.iter().filter_map(|r: &Vec<Value>| r.get(i));
+                *v = open_area(m, column()).unwrap_or_else(|| sum(column()));
+            }
+        }
+    }
     if shown.len() < fields.len() {
         columns = shown.iter().map(|&i| columns[i].clone()).collect();
         rows = rows.iter().map(|row| shown.iter().map(|&i| row.get(i).cloned().unwrap_or(Value::Null)).collect()).collect();
         totals = totals.map(|totals| shown.iter().map(|&i| totals.get(i).cloned().unwrap_or(Value::Null)).collect());
     }
-    Ok(Table { columns, rows, ids, totals })
+    let mut table = Table { columns, rows, ids, totals, footers: Vec::new() };
+    if footed {
+        let summed: Vec<bool> = shown.iter().filter_map(|i| fields.get(*i)).map(summed).collect();
+        foot(m, sc, &mut table, &keyed, &summed);
+    }
+    Ok(table)
+}
+
+/// Puts a row of totals under each group of `t`'s rows that its schedule's sort fields say to foot: rows whose `keys` are the
+/// same up to that field. Each adds the rows it stands under, as they are shown, in the `summed` columns.
+fn foot(m: &Model, sc: &Schedule, t: &mut Table, keys: &[Vec<Value>], summed: &[bool]) {
+    let same = |a: usize, b: usize, upto: usize| match (keys.get(a), keys.get(b)) {
+        (Some(x), Some(y)) => x.iter().zip(y).take(upto + 1).all(|(x, y)| natural(x, y) == Ordering::Equal),
+        _ => false,
+    };
+    let (rows, ids) = (std::mem::take(&mut t.rows), std::mem::take(&mut t.ids));
+    let mut starts = vec![0usize; sc.sort.len()];
+    for (k, (row, of)) in rows.iter().zip(ids).enumerate() {
+        t.rows.push(row.clone());
+        t.ids.push(of);
+        // The innermost group's first.
+        for (level, _) in sc.sort.iter().enumerate().rev().filter(|(_, s)| s.footer) {
+            if same(k, k + 1, level) {
+                continue;
+            }
+            let from = starts.get(level).copied().unwrap_or(0);
+            let group = rows.get(from..=k).unwrap_or_default();
+            let mut foot: Vec<Value> = summed
+                .iter()
+                .enumerate()
+                .map(|(i, s)| if *s { sum_known(m, group.iter().filter_map(|r| r.get(i))) } else { Value::Null })
+                .collect();
+            let of = keys.get(k).and_then(|x| x.get(level)).map(cell).unwrap_or_default();
+            if let Some(label) = foot.first_mut().filter(|v| v.is_null()) {
+                *label = Value::String(format!("{} {of}", m.language.word(msg!("Total"))).trim().to_string());
+            }
+            t.footers.push(t.rows.len());
+            t.rows.push(foot);
+            t.ids.push(Vec::new());
+            if let Some(s) = starts.get_mut(level) {
+                *s = k + 1;
+            }
+        }
+    }
 }
 
 /// What field `name` of category `cat` sorts and groups by, where a row's value for it is `v`: a phase, its place
@@ -3042,6 +3171,24 @@ fn sorts_as(m: &Model, cat: &str, name: &str, v: Value) -> Value {
 /// The numbers among `values`, summed.
 fn sum<'a>(values: impl Iterator<Item = &'a Value>) -> Value {
     serde_json::json!(fine(values.filter_map(Value::as_f64).sum::<f64>()))
+}
+
+/// [`crate::areas::open_word`] where one of an areas column's `values` is it: the column's total is that, not the rest.
+fn open_area<'a>(m: &Model, values: impl Iterator<Item = &'a Value>) -> Option<Value> {
+    let mut words = values.filter_map(Value::as_str).peekable();
+    words.peek()?;
+    let open = crate::areas::open_word(m);
+    words.any(|w| w == open).then_some(Value::String(open))
+}
+
+/// [`sum`], but nothing where none of `values` is a number: what isn't known is no zero. An open area among them is the total ([`open_area`]).
+fn sum_known<'a>(m: &Model, values: impl Iterator<Item = &'a Value>) -> Value {
+    let values: Vec<&Value> = values.collect();
+    if let Some(word) = open_area(m, values.iter().copied()) {
+        return word;
+    }
+    let numbers: Vec<&Value> = values.into_iter().filter(|v| v.is_number()).collect();
+    if numbers.is_empty() { Value::Null } else { sum(numbers.into_iter()) }
 }
 
 /// The arithmetic mean of the numbers among `values`; null when there are none.
@@ -3133,7 +3280,7 @@ pub fn heading_shown(units: Units, display: &crate::units::DisplayUnits, show: U
         },
         _ => None,
     };
-    match unit {
+    match unit.map(|u| column.unit.as_deref().unwrap_or(u)) {
         Some(unit) => format!(ui_msg!("{} ({})"), heading, unit),
         None => heading,
     }
@@ -3644,6 +3791,7 @@ mod tests {
     #[test]
     fn csv_leaves_no_text_a_spreadsheet_would_take_for_a_formula() {
         let t = Table {
+            footers: Vec::new(),
             columns: vec![
                 Column { heading: "Name".into(), kind: Kind::Text, ..Column::default() },
                 Column { heading: "Offset".into(), kind: Kind::Length, ..Column::default() },
@@ -3699,7 +3847,7 @@ mod tests {
     fn a_multi_category_schedule_filters_groups_and_totals_as_any_other() {
         let m = house().model;
         let mut sc = multi(&[], &["Category", "Type", "Count"]);
-        sc.sort = vec![Sort { field: "Category".into(), descending: false }];
+        sc.sort = vec![Sort { field: "Category".into(), descending: false, footer: false }];
         sc.grouped = true;
         let t = table(&m, &sc).unwrap();
         assert_eq!(
@@ -3725,7 +3873,7 @@ mod tests {
         .unwrap();
         let mut sc = multi(&["wall"], &["Type", "Material"]);
         sc.grouped = true;
-        sc.sort = vec![Sort { field: "Type".into(), descending: false }];
+        sc.sort = vec![Sort { field: "Type".into(), descending: false, footer: false }];
         let t = table(&s.model, &sc).unwrap();
         let material = |ty: &str| t.rows.iter().find(|r| r[0] == ty).map(|r| r[1].clone());
         assert_eq!(material("Cavity"), Some(json!("Concrete block")), "its structure layer's");
@@ -3749,6 +3897,7 @@ mod tests {
     fn csv_quotes_the_cells_that_need_it_and_ends_with_the_totals() {
         let column = |h: &str, kind| Column { heading: h.into(), kind, ..Column::default() };
         let t = Table {
+            footers: Vec::new(),
             columns: vec![column("Name", Kind::Text), column("Area", Kind::Area)],
             rows: vec![vec![json!("A, B"), json!(1.5)], vec![json!("say \"hi\""), Value::Null]],
             ids: Vec::new(),

@@ -487,6 +487,8 @@ const BY_ENTRY: &[&str] = &[
     "line_styles",
     "fill_patterns",
     "region_types",
+    "area_sets",
+    "area_types",
     "text_types",
     "viewport_types",
     "dimension_types",
