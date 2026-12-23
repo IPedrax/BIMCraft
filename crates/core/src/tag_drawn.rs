@@ -312,6 +312,7 @@ pub(crate) fn keep(s: &mut Session, before: &Model, command: &str) -> Did {
                 leader_end: None,
                 leader_side: None,
                 part: None,
+                note: None,
                 label: None,
             });
         }
