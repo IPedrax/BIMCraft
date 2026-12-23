@@ -9159,7 +9159,7 @@ impl BimApp {
                 msg!("Space flips the hand or facing; the flip controls on the plan do the same.")
             }
             Tool::Modify if self.selection_is_curbs() => {
-                msg!("Space mirrors the curb: to the other side of its edges, or about its own line where it was drawn free.")
+                msg!("Space mirrors the curb where it stands: its splay, batter or rounded corner goes to its other side.")
             }
             Tool::Modify if self.selection_has_no_swing() => msg!("This door has no swing to flip."),
             Tool::Modify => msg!("Click to select, Tab for what's underneath, Ctrl adds, Shift takes away; drag to box or to move."),

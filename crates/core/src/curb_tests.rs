@@ -192,35 +192,118 @@ fn two_types_of_curb_meet_in_a_mitre_at_a_corner() {
     assert!(mesh(&s, a).iter().flatten().any(|p| (p[0] - 5150.0).abs() < 0.01 && (p[1] - 850.0).abs() < 0.01), "out to the corner");
 }
 
+/// How far the top of curb `id`, at height `z`, reaches along y at x = `x`: from, to.
+fn top_at(s: &Session, id: Id, x: f64, z: f64) -> (f64, f64) {
+    let on = |t: &[P3; 3]| t.iter().all(|p| (p[2] - z).abs() < 0.01);
+    let ys: Vec<f64> = mesh(s, id)
+        .iter()
+        .filter(|t| on(t))
+        .flat_map(|t| [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])])
+        .filter(|(a, b)| (a[0] - x) * (b[0] - x) < 0.0)
+        .map(|(a, b)| a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]))
+        .collect();
+    (ys.iter().copied().fold(f64::INFINITY, f64::min).round(), ys.iter().copied().fold(f64::NEG_INFINITY, f64::max).round())
+}
+
 #[test]
-fn space_mirrors_a_curb_across_its_edge_and_back() {
+fn space_mirrors_a_curb_where_it_stands() {
     let mut s = Session::new();
     let f = floor(&mut s, square(1000.0, 5000.0));
-    let one = ids(&run(&mut s, "curb", json!({"host": f, "type": "Splayed 150 x 300"})))[0];
+    let one = ids(&run(&mut s, "curb", json!({"host": f, "edges": [0], "type": "Splayed 150 x 300"})))[0];
     let was = line(&mut s, one);
-    // The top's inner edge is cut back by its splay, on the floor's side.
+    // Between y 850 and 1000, against the floor's edge, its splay on the floor's side.
+    assert_eq!(top_at(&s, one, 3000.0, 100.0), (850.0, 925.0));
     let r = run(&mut s, "flip", json!({"ids": [one], "cycle": "auto"}));
     assert_eq!(r["flipped"], json!([one]), "{r}");
-    assert_eq!(line(&mut s, one), vec![[1075, 1075, 100], [4925, 1075, 100], [4925, 4925, 100], [1075, 4925, 100]]);
-    let tris = mesh(&s, one);
-    let want = 4.0 * 3850.0 * (150.0 * 300.0 - 75.0 * 75.0 / 2.0);
-    assert!((volume(&tris) / want - 1.0).abs() < 0.02);
-    // Mirrored, the splay is still on the edge's side: its top stands 75 clear of the floor's edge.
-    let top = tris.iter().flatten().filter(|p| (p[2] - 100.0).abs() < 0.01).map(|p| p[1]).fold(f64::INFINITY, f64::min);
-    assert!((top - 1075.0).abs() < 0.01, "{top}");
-    run(&mut s, "flip", json!({"ids": [one]}));
+    // It hasn't moved: its splay is on the other side.
     assert_eq!(line(&mut s, one), was);
-    // Drawn free, its section is mirrored about its own line; a square one would look the same, and says so.
+    assert_eq!(top_at(&s, one, 3000.0, 100.0), (925.0, 1000.0));
+    volume(&mesh(&s, one));
+    // It stays so as the floor changes, and is turned back by the same.
+    run(&mut s, "modify", json!({"id": f, "boundary": [[1000, 0], [5000, 0], [5000, 5000], [1000, 5000]]}));
+    assert_eq!(top_at(&s, one, 3000.0, 100.0), (-75.0, 0.0));
+    run(&mut s, "flip", json!({"ids": [one]}));
+    assert_eq!(top_at(&s, one, 3000.0, 100.0), (-150.0, -75.0));
+    // Drawn free, the same.
     let free = ids(&run(&mut s, "curb", json!({"points": [[0, 9000], [4000, 9000]], "type": "Splayed 150 x 300"})))[0];
-    let side = |s: &Session| {
-        let top: Vec<f64> = mesh(s, free).iter().flatten().filter(|p| p[2].abs() < 0.01).map(|p| p[1]).collect();
-        (top.iter().copied().fold(f64::INFINITY, f64::min).round(), top.iter().copied().fold(f64::NEG_INFINITY, f64::max).round())
-    };
-    assert_eq!(side(&s), (8925.0, 9000.0));
+    assert_eq!(top_at(&s, free, 2000.0, 0.0), (8925.0, 9000.0));
     run(&mut s, "flip", json!({"ids": [free]}));
-    assert_eq!(side(&s), (9000.0, 9075.0));
+    assert_eq!(top_at(&s, free, 2000.0, 0.0), (9000.0, 9075.0));
+    // A square one would look the same, on an edge or off it, and says so.
     let plain = ids(&run(&mut s, "curb", json!({"points": [[0, 12000], [4000, 12000]]})))[0];
-    assert!(refused(&mut s, "flip", json!({"ids": [plain]})).contains("the same either way"));
+    let square = ids(&run(&mut s, "curb", json!({"host": f, "edges": [2]})))[0];
+    for id in [plain, square] {
+        assert!(refused(&mut s, "flip", json!({"ids": [id]})).contains("the same either way"));
+    }
+}
+
+/// How far from (10 m, 10 m) the points of curb `id`'s line are: the least, the most.
+fn radii(s: &mut Session, id: Id) -> (i64, i64) {
+    let of: Vec<f64> = line(s, id).iter().map(|p| (p[0] as f64 - 10000.0).hypot(p[1] as f64 - 10000.0)).collect();
+    (of.iter().copied().fold(f64::INFINITY, f64::min).round() as i64, of.iter().copied().fold(0.0, f64::max).round() as i64)
+}
+
+#[test]
+fn a_curb_goes_round_a_circular_hole_in_a_hardscape() {
+    let mut s = Session::new();
+    let f = id(&run(&mut s, "hardscape", json!({"boundary": square(4000.0, 16000.0), "openings": [round(48, 2000.0)]})));
+    // A click on the hole's edge takes the whole circle; its edges are counted on from the outline's.
+    let at = P2(10000.0 + 2000.0 * 0.0654f64.cos(), 10000.0 + 2000.0 * 0.0654f64.sin());
+    let picked = crate::site::curb::edges_at(&s.model, at, 50.0, false).expect("the hole's edge");
+    assert_eq!((picked.host, picked.edges.clone()), (f, (4..52).collect::<Vec<usize>>()));
+    let one = ids(&run(&mut s, "curb", json!({"host": f, "edges": picked.edges})));
+    assert_eq!(one.len(), 1, "one curb all the way round it");
+    // Inside the hole and against its edge.
+    let (from, to) = radii(&mut s, one[0]);
+    assert!(from >= 1920 && to <= 1926, "{from} to {to}");
+    assert_eq!(line(&mut s, one[0]).len(), 48);
+    volume(&mesh(&s, one[0]));
+    assert!(crate::site::curb::edges_at(&s.model, at, 50.0, true).is_some_and(|p| p.edges.len() == 48), "Remove from Edges takes it");
+    // Every edge that has none yet: the outline's, a curb of its own.
+    let rest = ids(&run(&mut s, "curb", json!({"host": f})));
+    assert_eq!((rest.len(), curbs(&s).len()), (1, 2));
+    assert_eq!(line(&mut s, rest[0])[0], [3925, 3925, 100]);
+    assert!(refused(&mut s, "curb", json!({"host": f})).contains("already"));
+    assert!(refused(&mut s, "curb", json!({"host": f, "edges": [52]})).contains("52"));
+    // Its splay is on the paving's side, as round the outline.
+    let hole = curbs(&s)[0];
+    run(&mut s, "modify", json!({"id": hole, "type": "Splayed 150 x 300"}));
+    let tops: Vec<f64> =
+        mesh(&s, hole).iter().flatten().filter(|p| (p[2] - 100.0).abs() < 0.01).map(|p| (p[0] - 10000.0).hypot(p[1] - 10000.0)).collect();
+    assert!(tops.iter().all(|r| *r < 1930.0), "the splay is cut from the edge's side");
+    run(&mut s, "curb", json!({"host": f, "edges": (4..52).collect::<Vec<usize>>(), "remove": true}));
+    assert_eq!(curbs(&s), rest);
+}
+
+#[test]
+fn a_curb_round_a_hole_follows_it() {
+    let mut s = Session::new();
+    let small = json!([[5000, 5000], [6000, 5000], [6000, 6000], [5000, 6000]]);
+    let f = id(&run(&mut s, "hardscape", json!({"boundary": square(4000.0, 16000.0), "openings": [small, round(24, 2000.0)]})));
+    let all = ids(&run(&mut s, "curb", json!({"host": f})));
+    assert_eq!(all.len(), 3);
+    let [outer, square_one, hole] = [all[0], all[1], all[2]];
+    let (_, was) = radii(&mut s, hole);
+    // Made bigger, by another count of sides.
+    run(&mut s, "modify", json!({"id": f, "openings": [small, round(48, 3000.0)]}));
+    let (from, to) = radii(&mut s, hole);
+    assert!(was < 1935 && from > 2900 && to <= 2930, "{was}, {from} to {to}");
+    // The other hole filled in: its curb goes with it, the rest stay where they are.
+    let outline = line(&mut s, outer);
+    run(&mut s, "modify", json!({"id": f, "openings": [round(48, 3000.0)]}));
+    assert_eq!(curbs(&s), vec![outer, hole], "not {square_one}");
+    assert_eq!((radii(&mut s, hole), line(&mut s, outer)), ((from, to), outline.clone()));
+    // A corner put in the outline: the hole's edges are counted from another number, and its curb is where it was.
+    run(&mut s, "modify", json!({"id": f, "boundary": [[4000, 4000], [10000, 3000], [16000, 4000], [16000, 16000], [4000, 16000]]}));
+    assert_eq!((radii(&mut s, hole), line(&mut s, outer).len()), ((from, to), 5));
+    // Moved with the hardscape, and copied with it.
+    run(&mut s, "move", json!({"ids": [f], "by": [1000, 0]}));
+    assert!(line(&mut s, hole).iter().all(|p| ((p[0] as f64 - 11000.0).hypot(p[1] as f64 - 10000.0) - 2925.0).abs() < 8.0));
+    let made = ids(&run(&mut s, "copy", json!({"ids": [f, outer, hole], "by": [30000, 0]})));
+    let on: Vec<Id> = made.iter().copied().filter(|x| curbs(&s).contains(x)).collect();
+    assert!(on.len() == 2 && on.iter().all(|x| !element(&mut s, *x)["host"].is_null()), "{made:?}");
+    run(&mut s, "mirror", json!({"ids": [f], "axis": [[0, 0], [0, 1000]], "copy": false}));
+    assert!(line(&mut s, hole).iter().all(|p| ((p[0] as f64 + 11000.0).hypot(p[1] as f64 - 10000.0) - 2925.0).abs() < 8.0));
 }
 
 #[test]
@@ -356,6 +439,28 @@ fn a_curb_round_a_floor_is_drawn_picked_cut_and_exported_as_a_ring() {
     let (read, left_out) = crate::model::Model::read(&text).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");
     assert_eq!(read.elements.get(one), s.model.elements.get(one));
+}
+
+#[test]
+fn a_curb_all_round_fills_only_itself_in_plan() {
+    let mut s = Session::new();
+    let f = floor(&mut s, square(1000.0, 5000.0));
+    let one = ids(&run(&mut s, "curb", json!({"host": f})))[0];
+    let level = s.model.levels()[0].0;
+    run(&mut s, "detail", json!({"view": level, "detail": "fine"}));
+    let view = crate::render::View { angle: 0.0, scale: 0.1, cx: 3000.0, cy: 3000.0, width: 600, height: 600 };
+    let drawing = crate::render::draw(&s.model, level, view);
+    // A canvas fills each ring of a fill by itself: none of the curb's may go round the floor's middle.
+    let mut filled = 0;
+    for (prim, _) in drawing.prims.iter().zip(&drawing.owners).filter(|(_, owner)| **owner == Some(one)) {
+        let crate::render::Prim::Fill { rings, .. } = prim else { continue };
+        for ring in rings {
+            let ring: Vec<P2> = ring.iter().map(|q| P2(f64::from(q.0), f64::from(q.1))).collect();
+            assert!(!geom::contains(&ring, P2(300.0, 300.0)), "{ring:?}");
+            filled += 1;
+        }
+    }
+    assert!(filled >= 4, "its four sides are filled: {filled}");
 }
 
 #[test]

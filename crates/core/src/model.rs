@@ -2879,11 +2879,11 @@ pub struct CurbLine {
     /// Whether its end goes on to its start.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub closed: bool,
-    /// Turned over: on a host, on the other side of its edges; drawn free, its section mirrored about its line.
+    /// Turned over where it stands: its section mirrored about its line.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub flip: bool,
-    /// The floor, hardscape or toposolid it stands along, which it follows, and which of its outline's edges, counted from 0
-    /// counter-clockwise, in order along it.
+    /// The floor, hardscape or toposolid it stands along, which it follows, and which of its edges, in order along it: its
+    /// outline's, counted from 0 counter-clockwise, then those of each hole in it, clockwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub host: Option<Guid>,
     #[serde(skip_serializing_if = "Vec::is_empty")]

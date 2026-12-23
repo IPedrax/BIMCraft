@@ -5697,7 +5697,7 @@ pub(crate) fn plan_raw(
                 for (a, b) in crate::site::excavate::outlines(m, t) {
                     d.line(&[a, b], BY_CATEGORY, FAINT, false);
                 }
-                for c in crate::site::contours::lines(m, t) {
+                for c in crate::site::contours::shown(m, t) {
                     // Over the cut plane the ground is cut, not seen: no contour of it there.
                     if !topo_subs(c.sub.key()) || cut_at.is_some_and(|z| c.z >= z) {
                         continue;
@@ -5711,7 +5711,7 @@ pub(crate) fn plan_raw(
                 // Its folding lines: where its top's planes meet, inside its outline; none with Smooth Shading.
                 if topo_subs("toposolidfolding") {
                     d.sub(Some("toposolidfolding"));
-                    for [a, b] in crate::site::topo::folds(m, t) {
+                    for [a, b] in crate::site::topo::folds_shown(m, t) {
                         d.line(&[P2(a[0], a[1]), P2(b[0], b[1])], BY_CATEGORY, FAINT, false);
                     }
                     d.sub(None);
@@ -5952,7 +5952,8 @@ pub(crate) fn plan_raw(
                 && let Some(x) = m.types.runs.get("curb").and_then(|t| t.get(&run.type_name)).and_then(|t| m.materials.get(&t.material))
             {
                 let [r, g, b] = x.color;
-                d.fill(&rings, Rgb(r, g, b));
+                // Not by its rings: a canvas fills each ring of a fill by itself, and the inner one is what the curb goes round.
+                d.fill(&pieces, Rgb(r, g, b));
                 for piece in &pieces {
                     material_surface(&mut d, m, x, piece, FAINT, (P2(0.0, 0.0), 0.0));
                 }

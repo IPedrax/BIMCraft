@@ -4362,12 +4362,12 @@ const OVER_GROUND: f64 = 5.0;
 /// subcategory, so a view shows or hides them as Visibility/Graphics says. Its contour labels are a plan's alone.
 fn toposolid_strokes(m: &Model, owner: Id, t: &crate::model::Toposolid, out: &mut Vec<Stroke>) {
     let lift = |p: P2, z: f64| [p.0, p.1, z + OVER_GROUND];
-    for c in crate::site::contours::lines(m, t) {
+    for c in crate::site::contours::shown(m, t) {
         for (a, b) in c.lines {
             out.push(Stroke { owner, ends: [lift(a, c.z), lift(b, c.z)], vis: 0, sub: Some(c.sub.key()) });
         }
     }
-    for [a, b] in crate::site::topo::folds(m, t) {
+    for [a, b] in crate::site::topo::folds_shown(m, t) {
         out.push(Stroke { owner, ends: [lift(P2(a[0], a[1]), a[2]), lift(P2(b[0], b[1]), b[2])], vis: 0, sub: Some("toposolidfolding") });
     }
 }

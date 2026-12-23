@@ -1451,13 +1451,14 @@ pub static ALL: &[Command] = &[
          top over `level` (`end_offset`, of its far end, for one of 2 points that slopes). Points that start where a curb of \
          the type ends, drawn free at that height, make that one longer (its id is returned), and closed when they come back \
          to its start. Or {host, edges?: [i,…], type?} curbs along the edges \
-         of `host`'s outline, a floor's, a hardscape's or a toposolid's (a sub-division's too): edge i runs from corner i \
-         to the next, counted from 0; without `edges`, every edge that has none yet. Each stands outside the edge, against \
-         it, its top the host's top there raised by its type's Vertical Offset (`lift`). Edges beside each other with the same \
+         of `host`, a floor, a hardscape or a toposolid (a sub-division too): edge i runs from corner i of its outline \
+         to the next, counted from 0, and those of each hole in it (its `openings`) are counted on from there; without `edges`, \
+         every edge that has none yet. Each stands off the host (outside its outline, inside its hole) and against the edge, \
+         its top the host's top there raised by its type's Vertical Offset (`lift`). Edges beside each other with the same \
          type have one curb, its section swept along them all and mitred at each corner; an edge put beside a curb makes that \
          one longer. They are elements of their own, of the `curb` category (Visibility/Graphics, Object Styles, schedules), \
          and follow their host: its edges, its top and its deletion, after which they stay as curbs drawn free. One moved by \
-         itself is off its host from then on; `flip` puts it on the other side of its edges. \
+         itself is off its host from then on; `flip` mirrors its section where it stands. \
          {host, edges?, remove: true} takes the curbs off those edges (every edge's without `edges`), which leaves what is \
          along the others. A curb \
          type (`type {category: curb, name, width, depth, material?, shape?: square|splayed|half_battered|bullnose, web?, \
@@ -3517,8 +3518,8 @@ pub static ALL: &[Command] = &[
          other way: from where its top was, down the same runs, landings and winders, to where its foot was. A door or a window in \
          `ids` turns over as `hand` (the hinge) or `facing` (the side it opens to or faces) says, or by `cycle`: `hand` steps a \
          door's four Opens positions, `facing` turns its face, `auto` turns each opening by what it can flip (a swing door's hand, a \
-         window's face); a sliding or fixed door flips nothing. A curb along a host's edges goes over to their other side, its \
-         section mirrored; one drawn free has its section mirrored about its line. One call is one Undo step. Returns {flipped: [id,…], states: {id: \
+         window's face); a sliding or fixed door flips nothing. A curb stays where it is, its section \
+         mirrored: its splay, batter or rounded corner is on its other side. One call is one Undo step. Returns {flipped: [id,…], states: {id: \
          {hand, facing}}}",
         flip,
     ),

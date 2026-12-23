@@ -3652,8 +3652,15 @@ impl BimApp {
             StrokeKind::Inside,
         );
         let swatch = Rect::from_min_size(rect.min + vec2(5.0, 5.0), vec2(40.0, 40.0));
-        p.rect_filled(swatch, 2.0, pal().bar);
-        icons::paint(p, icon(category), swatch.shrink(8.0), pal().icon);
+        // A curb type's own section, where its type is known.
+        let curb = |n: &str| if category == "curb" { crate::site::curb_pick::type_of(model, n) } else { None };
+        match current.as_deref().and_then(curb) {
+            Some(of) => crate::site::curb_pick::swatch(p, swatch, of),
+            None => {
+                p.rect_filled(swatch, 2.0, pal().bar);
+                icons::paint(p, icon(category), swatch.shrink(8.0), pal().icon);
+            }
+        }
         let x = swatch.right() + 10.0;
         let family = match subject {
             Subject::Plan(_) => t("Floor Plan").to_string(),
@@ -3702,6 +3709,12 @@ impl BimApp {
                             if walls {
                                 let (swatch, sample) = ui.allocate_exact_size(LAYERS, Sense::click());
                                 wall_type_sample(ui, swatch, model, n);
+                                clicked |= sample.clicked();
+                            }
+                            if let Some(of) = curb(n) {
+                                let side = crate::site::curb_pick::LISTED;
+                                let (picture, sample) = ui.allocate_exact_size(vec2(side, side), Sense::click());
+                                crate::site::curb_pick::card(ui.painter(), picture, of);
                                 clicked |= sample.clicked();
                             }
                             let row = egui::Button::selectable(current.as_ref() == Some(n), (n.as_str(), egui::Atom::grow())).truncate();
@@ -5770,17 +5783,8 @@ impl BimApp {
                             && let Some(shape) = &mut d.curb_shape
                         {
                             tb.row(t(msg!("Shape")), |ui, l| {
-                                let shown = CURB_SHAPES.iter().find(|(k, ..)| k == shape).map_or("", |(_, n, _)| *n);
-                                egui::ComboBox::from_id_salt("curb-type-shape")
-                                    .selected_text(t(shown))
-                                    .width(ui.available_width())
-                                    .show_ui(ui, |ui| {
-                                        for (k, n, _) in CURB_SHAPES {
-                                            ui.selectable_value(shape, k, t(n));
-                                        }
-                                    })
-                                    .response
-                                    .labelled_by(l)
+                                let shapes = CURB_SHAPES.map(|(k, n, _)| (k, n));
+                                crate::site::curb_pick::shape_combo(ui, &model, l, shape, &shapes)
                             });
                         }
                         match (g, &mut d.shape) {

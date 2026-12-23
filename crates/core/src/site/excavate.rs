@@ -267,20 +267,87 @@ pub fn outlines(m: &Model, t: &Toposolid) -> Vec<(P2, P2)> {
         return Vec::new();
     }
     let mut out = Vec::new();
-    for (ring, plane) in topo::top(m, t) {
-        let on_own = |q: P2| geom::ring_edges(&ring).any(|(a, b)| geom::dist_to_segment(q, a, b) <= 0.01);
-        for (around, low, high) in &cutters {
-            for piece in topo::inside(&ring, around) {
-                // Open where the prism's bottom is under the top and its top at the top or over it.
-                let under = |q: P2| plane.at(q) - low.at(q) - TOUCH;
-                let Some(open) = where_over(&piece, under).and_then(|r| where_over(&r, |q| high.at(q) - plane.at(q) + TOUCH)) else {
-                    continue;
-                };
-                out.extend(geom::ring_edges(&open).filter(|(a, b)| !on_own(P2((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0))));
-            }
+    for piece in topo::top(m, t) {
+        let on_own = |q: P2| geom::ring_edges(&piece.0).any(|(a, b)| geom::dist_to_segment(q, a, b) <= 0.01);
+        for open in opened(&piece, &cutters) {
+            out.extend(geom::ring_edges(&open).filter(|(a, b)| !on_own(P2((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0))));
         }
     }
     out
+}
+
+/// Where `cutters` open a piece of a top, in convex rings: where a prism's bottom is under the top, and its own top at the
+/// top or over it.
+fn opened((ring, plane): &topo::Piece, cutters: &[Prism]) -> Vec<Vec<P2>> {
+    let mut out = Vec::new();
+    for (around, low, high) in cutters {
+        for piece in topo::inside(ring, around) {
+            let under = |q: P2| plane.at(q) - low.at(q) - TOUCH;
+            out.extend(where_over(&piece, under).and_then(|r| where_over(&r, |q| high.at(q) - plane.at(q) + TOUCH)));
+        }
+    }
+    out
+}
+
+/// The open part of toposolid `t`'s top: what a line on the ground, a contour or a fold, isn't drawn over.
+pub struct Pits {
+    /// Each a convex ring, counter-clockwise, with the box round it: its least corner and its greatest.
+    rings: Vec<(Vec<P2>, P2, P2)>,
+}
+
+impl Pits {
+    pub fn of(m: &Model, t: &Toposolid) -> Pits {
+        let cutters = cutters(m, t);
+        if cutters.is_empty() {
+            return Pits { rings: Vec::new() };
+        }
+        let boxed = |mut ring: Vec<P2>| {
+            if geom::area(&ring) < 0.0 {
+                ring.reverse();
+            }
+            let lo = ring.iter().fold(P2(f64::INFINITY, f64::INFINITY), |b, q| P2(b.0.min(q.0), b.1.min(q.1)));
+            let hi = ring.iter().fold(P2(f64::NEG_INFINITY, f64::NEG_INFINITY), |b, q| P2(b.0.max(q.0), b.1.max(q.1)));
+            (ring, lo, hi)
+        };
+        Pits { rings: topo::top(m, t).iter().flat_map(|piece| opened(piece, &cutters)).map(boxed).collect() }
+    }
+
+    /// The stretches of a–b that are on the ground still, each from and to as parts of its length, 0 to 1.
+    pub fn clear(&self, a: P2, b: P2) -> Vec<(f64, f64)> {
+        let (lo, hi) = (P2(a.0.min(b.0), a.1.min(b.1)), P2(a.0.max(b.0), a.1.max(b.1)));
+        let mut over: Vec<(f64, f64)> = Vec::new();
+        for (ring, least, most) in &self.rings {
+            if least.0 > hi.0 || least.1 > hi.1 || most.0 < lo.0 || most.1 < lo.1 {
+                continue;
+            }
+            // Inside a convex ring: to the left of each of its edges.
+            let mut span = (0.0f64, 1.0f64);
+            for (p, q) in geom::ring_edges(ring) {
+                let way = (q - p).unit();
+                let (from, to) = (way.cross(a - p), way.cross(b - p));
+                if from < 0.0 && to < 0.0 {
+                    span = (1.0, 0.0);
+                } else if from < 0.0 {
+                    span.0 = span.0.max(from / (from - to));
+                } else if to < 0.0 {
+                    span.1 = span.1.min(from / (from - to));
+                }
+            }
+            if span.1 > span.0 {
+                over.push(span);
+            }
+        }
+        over.sort_by(|x, y| x.0.total_cmp(&y.0));
+        let least = TOL / a.dist(b).max(TOL);
+        let (mut out, mut at) = (Vec::new(), 0.0);
+        for (from, to) in over.into_iter().chain([(1.0, 1.0)]) {
+            if from - at > least {
+                out.push((at, from));
+            }
+            at = f64::max(at, to);
+        }
+        out
+    }
 }
 
 /// How much the cutters take out of toposolid `t`, mm³: of it as it stands filled under them and carried down round them.

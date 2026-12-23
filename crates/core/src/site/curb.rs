@@ -1,6 +1,6 @@
 //! Curbs (kerbs): elements of their own category, each a run whose section is a curb's
 //! ([the site](../../../../docs/areas/site.md#curbs)). Drawn free as a beam is, or placed along the edges of a host's
-//! outline (a floor's, a hardscape's, a toposolid's): outside the edge and against it, its top the host's top there
+//! outline and of the holes in it (a floor's, a hardscape's, a toposolid's): off the host and against its edge, its top the host's top there
 //! raised by its type's Vertical Offset. Along edges beside each other it is one curb with one line ([`CurbLine`]), its
 //! section swept along it and mitred at each bend ([`Swept`]), and it follows its host's edges ([`follow`]).
 
@@ -19,6 +19,8 @@ use crate::walls::Plane;
 /// The most edges of one outline curbs are placed along at once, and the most pieces one edge's curb is in.
 const MAX_EDGES: usize = 2_000;
 const MAX_PIECES: usize = 200;
+/// The most pairs of holes, those there were with those there are, that are held to each other.
+const MAX_PAIRS: usize = 250_000;
 /// One and the cosine of the sharpest turn two stretches meet in a mitre at: past it (about 143 degrees) each ends square.
 const SHARP: f64 = 0.2;
 /// How far past its end the point a neighbour runs to is held, mm: only its direction counts.
@@ -26,31 +28,76 @@ const PAST: f64 = 1000.0;
 /// The most degrees a curve's facets turn, one to the next.
 const FACET: f64 = 30.0;
 
-/// A host's outline, counter-clockwise, the level it is on and that level's height, and its top in pieces.
+/// A host's edges, the level it is on and that level's height, and its top in pieces.
 struct Host {
-    ring: Vec<P2>,
+    /// Its outline, counter-clockwise, then its holes, clockwise: the host is to the left of each edge, a curb to the right.
+    loops: Vec<Vec<P2>>,
     level: Guid,
     base: f64,
     top: Vec<(Vec<P2>, Plane)>,
 }
 
 fn host(c: &str, m: &Model, id: Id) -> Result<Host, String> {
-    let (ring, level, top) = match m.elements.get(id) {
-        Some(Element::Floor(f)) => (f.boundary.clone(), f.level, m.floor_faces(f)),
-        Some(Element::Toposolid(t)) => (t.boundary.clone(), t.level, crate::site::topo::top(m, t)),
+    let (level, top) = match m.elements.get(id) {
+        Some(Element::Floor(f)) => (f.level, m.floor_faces(f)),
+        Some(Element::Toposolid(t)) => (t.level, crate::site::topo::top(m, t)),
         Some(e) => {
             return Err(bad(c, format!("{id} is a {}: curbs stand along a floor's, a hardscape's or a toposolid's outline", e.category())));
         }
         None => return Err(bad(c, format!("no element {id}"))),
     };
-    let ring = counted(&ring);
-    if ring.len() < 3 {
+    let loops: Vec<Vec<P2>> = m.elements.get(id).map(|e| loops(e).map(counted).collect()).unwrap_or_default();
+    if loops.is_empty() {
         return Err(bad(c, format!("{id} has no outline to put curbs along")));
     }
-    Ok(Host { ring, level, base: m.elevation(level), top })
+    Ok(Host { loops, level, base: m.elevation(level), top })
+}
+
+/// The loops a curb's host has edges in, as they are held, each with whether it is held the other way round from how its edges
+/// are counted ([`counted`]): its outline, then the holes in it. None for an element no curb stands along.
+fn loops(e: &Element) -> impl Iterator<Item = (&[P2], bool)> {
+    let holes = match e {
+        Element::Floor(f) => f.openings.as_slice(),
+        Element::Toposolid(t) => t.openings.as_slice(),
+        _ => &[],
+    };
+    let holes = holes.iter().map(Vec::as_slice).filter(|r| r.len() >= 3).map(|r| (r, geom::area(r) > 0.0));
+    let outline = outline(e);
+    let holes = outline.is_some().then_some(holes).into_iter().flatten();
+    outline.map(|r| (r, geom::area(r) < 0.0)).into_iter().chain(holes)
+}
+
+/// A loop as `curb` counts its edges: an outline counter-clockwise, a hole clockwise.
+fn counted((ring, turned): (&[P2], bool)) -> Vec<P2> {
+    if turned { ring.iter().rev().copied().collect() } else { ring.to_vec() }
+}
+
+/// Each of `loops` with the number of its first edge: edges are counted on from one to the next.
+fn numbered(loops: &[Vec<P2>]) -> impl Iterator<Item = (usize, &Vec<P2>)> {
+    loops.iter().scan(0, |at, ring| {
+        let first = *at;
+        *at += ring.len();
+        Some((first, ring))
+    })
+}
+
+/// Edge `i` of `loops`: the number of its loop's first edge, that loop, and its place in it.
+fn place_of(loops: &[Vec<P2>], i: usize) -> Option<(usize, &Vec<P2>, usize)> {
+    numbered(loops).find(|(first, ring)| i < first + ring.len()).map(|(first, ring)| (first, ring, i - first))
+}
+
+/// The ends of edge `i` of `loops`.
+fn ends_of(loops: &[Vec<P2>], i: usize) -> Option<(P2, P2)> {
+    let (_, ring, k) = place_of(loops, i)?;
+    Some((*ring.get(k)?, *ring.get((k + 1) % ring.len())?))
 }
 
 impl Host {
+    /// How many edges it has.
+    fn edges(&self) -> usize {
+        self.loops.iter().map(Vec::len).sum()
+    }
+
     /// How high its top is at `q`, a point of its outline: of the piece `q` is in or on, the highest where pieces meet.
     fn height(&self, q: P2) -> Option<f64> {
         let near = |ring: &[P2]| geom::contains(ring, q) || geom::ring_edges(ring).any(|(a, b)| geom::dist_to_segment(q, a, b) <= TOL);
@@ -203,19 +250,18 @@ struct Laid {
     ends: [Option<P2>; 2],
 }
 
-/// A curb `half` its width from the edge, `lift` over the top, along `chain`'s edges of `h`: out from each edge, or in from
-/// it when `flip`; one line, its corners where the edges' own lines meet, its heights the top's wherever that changes slope.
+/// A curb `reach`, half its width, out from the edge and `lift` over the top, along `chain`'s edges of `ring`, one of `h`'s
+/// loops; one line, its corners where the edges' own lines meet, its heights the top's wherever that changes slope.
 /// `beside`: whether another curb stands on the edge before the first and on that after the last. None without a top there.
 fn laid(
     h: &Host,
+    ring: &[P2],
     (chain, closed): (&[usize], bool),
-    (half, lift): (f64, f64),
-    flip: bool,
+    (reach, lift): (f64, f64),
     beside: [bool; 2],
 ) -> Result<Option<Laid>, String> {
-    let n = h.ring.len();
-    let face = |i: usize| Face::of(*h.ring.get(i % n)?, *h.ring.get((i + 1) % n)?);
-    let reach = if flip { -half } else { half };
+    let n = ring.len().max(1);
+    let face = |i: usize| Face::of(*ring.get(i % n)?, *ring.get((i + 1) % n)?);
     let mut faces: Vec<Face> = chain.iter().filter_map(|i| face(*i)).collect();
     let (Some(first), Some(last)) = (chain.first(), chain.last()) else { return Ok(None) };
     let beside = [beside.first() == Some(&true), beside.last() == Some(&true)];
@@ -257,6 +303,8 @@ fn laid(
             Some((i, _)) if k > least => {
                 faces.remove(i);
             }
+            // Nothing is left of a hole once the curb stands all round inside it.
+            Some(_) if closed => return Err("a hole is too small for a curb of that width round it".into()),
             _ => break spans,
         }
     };
@@ -341,14 +389,19 @@ struct Placed {
     run: Run,
 }
 
-/// The curbs `marks` ask for on host `id`'s outline: one for each run of edges, the curb of the lowest id among those that
+/// The curbs `marks` ask for on host `guid`'s edges: one for each run of edges, the curb of the lowest id among those that
 /// stood there, its values kept. Edges with no top to stand a curb at get none.
 fn arranged(m: &Model, guid: Guid, h: &Host, marks: &[Option<Mark>]) -> Result<Vec<Placed>, String> {
-    let n = marks.len();
     let unhosted = loose(m);
     let mut used: BTreeSet<Id> = BTreeSet::new();
     let mut out = Vec::new();
-    for (chain, closed) in chains(marks) {
+    // Loop by loop, the edges of each counted from its own first.
+    let of_loops = numbered(&h.loops).flat_map(|(from, ring)| {
+        let marks = marks.get(from..from + ring.len()).unwrap_or_default();
+        chains(marks).into_iter().map(move |(chain, closed)| (from, ring, marks, chain, closed))
+    });
+    for (from, ring, marks, chain, closed) in of_loops {
+        let n = ring.len();
         let of_chain = || chain.iter().filter_map(|i| marks.get(*i)?.as_ref());
         let (Some(mark), Some(first), Some(last)) = (of_chain().next(), chain.first(), chain.last()) else { continue };
         let Some(t) = m.types.runs.get("curb").and_then(|x| x.get(&mark.type_name)) else { continue };
@@ -356,10 +409,10 @@ fn arranged(m: &Model, guid: Guid, h: &Host, marks: &[Option<Mark>]) -> Result<V
             !closed && {
                 let i = i % n;
                 marks.get(i).is_some_and(Option::is_some)
-                    || h.ring.get(i).zip(h.ring.get((i + 1) % n)).is_some_and(|(a, b)| !along(&unhosted, *a, *b).is_empty())
+                    || ring.get(i).zip(ring.get((i + 1) % n)).is_some_and(|(a, b)| !along(&unhosted, *a, *b).is_empty())
             }
         };
-        let Some(line) = laid(h, (&chain, closed), (t.width / 2.0, t.lift), mark.flip, [beside(first + n - 1), beside(last + 1)])? else {
+        let Some(line) = laid(h, ring, (&chain, closed), (t.width / 2.0, t.lift), [beside(first + n - 1), beside(last + 1)])? else {
             continue;
         };
         let id = of_chain().filter_map(|x| x.owner).filter(|id| !used.contains(id)).min();
@@ -374,7 +427,7 @@ fn arranged(m: &Model, guid: Guid, h: &Host, marks: &[Option<Mark>]) -> Result<V
             closed: line.closed,
             flip: mark.flip,
             host: Some(guid),
-            edges: chain,
+            edges: chain.iter().map(|i| from + i).collect(),
             before,
             after,
         }));
@@ -479,7 +532,7 @@ pub fn curb(s: &mut Session, p: &Value) -> Result<Value, String> {
     let m = &s.model;
     let id = element_id(c, m, p.get("host").unwrap_or(&Value::Null))?;
     let h = host(c, m, id)?;
-    let (n, guid) = (h.ring.len(), m.guid(id));
+    let (n, guid) = (h.edges(), m.guid(id));
     let remove = flag(c, p, "remove")?;
     let edges: Option<Vec<usize>> = match p.get("edges") {
         v if absent(v) => None,
@@ -490,13 +543,20 @@ pub fn curb(s: &mut Session, p: &Value) -> Result<Value, String> {
                     Some(i) if !out.contains(&i) => out.push(i),
                     Some(_) => {}
                     None => {
-                        return Err(bad(c, format!("`edges` are edges of the outline, counted from 0: {id}'s has {n}, and {v} is none")));
+                        return Err(bad(
+                            c,
+                            format!(
+                                "`edges` are edges of the outline and then of the holes in it, counted from 0: {id} has {n}, and {v} is none"
+                            ),
+                        ));
                     }
                 }
             }
             Some(out)
         }
-        Some(_) => return Err(bad(c, format!("`edges` is a list of 1 to {MAX_EDGES} edges of the outline, counted from 0"))),
+        Some(_) => {
+            return Err(bad(c, format!("`edges` is a list of 1 to {MAX_EDGES} edges of the outline and the holes in it, counted from 0")));
+        }
         None => None,
     };
     // What stands on each edge now. A curb put beside one of its type is one with it, so all of them may be one.
@@ -511,7 +571,7 @@ pub fn curb(s: &mut Session, p: &Value) -> Result<Value, String> {
     }
     let was = marks.clone();
     let unhosted = loose(m);
-    let free = |i: usize| h.ring.get(i % n).zip(h.ring.get((i + 1) % n)).map_or_else(Vec::new, |(a, b)| along(&unhosted, *a, *b));
+    let free = |i: usize| ends_of(&h.loops, i).map_or_else(Vec::new, |(a, b)| along(&unhosted, a, b));
     let mut taken_free: Vec<Id> = Vec::new();
     let wanted: Vec<usize>;
     if remove {
@@ -554,6 +614,7 @@ pub fn curb(s: &mut Session, p: &Value) -> Result<Value, String> {
                 *mark = Some(Mark { owner: None, type_name: type_name.clone(), flip: false, one: 0 });
             }
         }
+        turned_as_beside(&h.loops, &mut marks);
     }
     let placed = arranged(m, guid, &h, &marks).map_err(|e| bad(c, format!("{id}: {e}")))?;
     let touches = |r: &Run| r.curb.as_ref().is_some_and(|l| l.edges.iter().any(|i| wanted.contains(i)));
@@ -632,18 +693,42 @@ fn drawn(s: &mut Session, p: &Value) -> Result<Value, String> {
     Ok(json!({"ids": [id]}))
 }
 
-/// Curb `r` turned over: one on a host to the other side of its edges, where [`follow`] lays it; one drawn free about its own
-/// line. An error for a free one whose section is the same either way round.
+/// The new ones of `marks` (no curb's yet) turned over where they go on from a curb of their type that is, so that the two are
+/// one: whichever they meet first, going round their loop one way and then the other.
+fn turned_as_beside(loops: &[Vec<P2>], marks: &mut [Option<Mark>]) {
+    for (from, ring) in numbered(loops) {
+        let Some(own) = marks.get_mut(from..from + ring.len()) else { continue };
+        let n = own.len();
+        let mut settled: Vec<bool> = own.iter().map(|x| x.as_ref().is_some_and(|x| x.owner.is_some())).collect();
+        let onward = (0..2 * n).map(|k| (k % n, (k + 1) % n));
+        let back = (0..2 * n).rev().map(|k| ((k + 1) % n, k % n));
+        for (at, next) in onward.chain(back) {
+            let known = settled.get(at) == Some(&true) && settled.get(next) == Some(&false);
+            let Some((kind, flip)) = own.get(at).and_then(Option::as_ref).filter(|_| known).map(|x| (x.type_name.clone(), x.flip)) else {
+                continue;
+            };
+            if let (Some(Some(x)), Some(done)) = (own.get_mut(next), settled.get_mut(next))
+                && x.type_name == kind
+            {
+                (x.flip, *done) = (flip, true);
+            }
+        }
+    }
+}
+
+/// Curb `r` mirrored where it stands: its line stays, and its section is turned over about it, so that its splay, its batter or
+/// its rounded corner is on the other side. An error where the section is the same either way round.
 pub fn flipped(m: &Model, id: Id, r: &Run) -> Result<Run, String> {
     let mut line = r.curb.as_deref().cloned().unwrap_or_default();
     let even = |t: &RunType| {
         t.profile.as_ref().is_none_or(|p| {
             let ring = p.rings(t.width, t.depth).into_iter().next().unwrap_or_default();
-            ring.iter().all(|q| ring.iter().any(|o| o.dist(P2(-q.0, q.1)) <= 0.01))
+            // Mirrored, its corners are its own: a rounded one's points may lie otherwise along the same arc.
+            ring.iter().all(|q| geom::ring_edges(&ring).any(|(a, b)| geom::dist_to_segment(P2(-q.0, q.1), a, b) <= 0.01))
         })
     };
-    if line.host.is_none() && m.types.runs.get("curb").and_then(|x| x.get(&r.type_name)).is_none_or(even) {
-        return Err(format!("curb {id} is on no edge and its section is the same either way round: there is nothing to flip"));
+    if m.types.runs.get("curb").and_then(|x| x.get(&r.type_name)).is_none_or(even) {
+        return Err(format!("the section of curb {id} is the same either way round: there is nothing to flip"));
     }
     line.flip = !line.flip;
     Ok(Run { curb: Some(Box::new(line)).filter(|l| **l != CurbLine::default()), imported: None, ..r.clone() })
@@ -743,8 +828,8 @@ pub fn follow(s: &mut Session, before: &Model, change: Change) -> Result<(), Str
             free.extend(ids);
             continue;
         };
-        let n = h.ring.len();
-        let edges_now = then.and_then(outline).zip(outline(now)).map(|(old, new)| carried(old, new, then, now, change));
+        let n = h.edges();
+        let edges_now = then.filter(|e| outline(e).is_some()).map(|then| all_carried(then, now, change));
         let mut marks: Vec<Option<Mark>> = vec![None; n];
         let mut left: BTreeSet<Id> = BTreeSet::new();
         // Those that were there first, then the new ones: an edge has one curb.
@@ -768,7 +853,11 @@ pub fn follow(s: &mut Session, before: &Model, change: Change) -> Result<(), Str
                 },
                 // A copy: on its host if it lies along those edges, counted either way round (a mirrored outline's are).
                 None => {
-                    let other: Vec<usize> = l.edges.iter().rev().filter(|i| **i < n).map(|i| (2 * n - 2 - i) % n).collect();
+                    let turned = |i: &usize| {
+                        let (from, ring, k) = place_of(&h.loops, *i)?;
+                        Some(from + (2 * ring.len() - 2 - k) % ring.len())
+                    };
+                    let other: Vec<usize> = l.edges.iter().rev().filter_map(turned).collect();
                     let lies = |edges: &[usize]| lies_along(m, &h, r, l, edges);
                     match [l.edges.clone(), other].into_iter().find(|x| lies(x)) {
                         Some(x) => x,
@@ -817,23 +906,76 @@ fn outline(e: &Element) -> Option<&[P2]> {
     .filter(|ring| ring.len() >= 3)
 }
 
-/// An outline as `curb` counts its edges: counter-clockwise.
-fn counted(ring: &[P2]) -> Vec<P2> {
-    if geom::area(ring) < 0.0 { ring.iter().rev().copied().collect() } else { ring.to_vec() }
-}
-
 /// Whether curb `r` lies along `edges` of `h`: its line is theirs, but at its ends, which a neighbour's mitre may move.
 fn lies_along(m: &Model, h: &Host, r: &Run, l: &CurbLine, edges: &[usize]) -> bool {
-    if edges.iter().any(|i| *i >= h.ring.len()) {
+    let Some((from, ring, _)) = edges.first().and_then(|i| place_of(&h.loops, *i)) else { return false };
+    if edges.iter().any(|i| !(from..from + ring.len()).contains(i)) {
         return false;
     }
+    let edges: Vec<usize> = edges.iter().map(|i| i - from).collect();
     let Some(t) = m.types.runs.get("curb").and_then(|x| x.get(&r.type_name)) else { return false };
-    let Ok(Some(line)) = laid(h, (edges, l.closed), (t.width / 2.0, t.lift), l.flip, [l.before.is_some(), l.after.is_some()]) else {
+    let Ok(Some(line)) = laid(h, ring, (&edges, l.closed), (t.width / 2.0, t.lift), [l.before.is_some(), l.after.is_some()]) else {
         return false;
     };
     let own = points(r);
     let near = |a: &P3, b: &P3| a.iter().zip(b).all(|(x, y)| (x - y).abs() <= 1.0);
     own.len() == line.points.len() && own.iter().zip(&line.points).all(|(a, b)| near(a, b))
+}
+
+/// For each edge of host `now`, as `curb` counts them, the edge of it as it was, `then`, that it was ([`carried`]), loop by
+/// loop: its outline is its outline, and a hole is the hole it was ([`same_holes`]); a new hole's edges are new.
+fn all_carried(then: &Element, now: &Element, change: Change) -> Vec<Option<usize>> {
+    // A hole goes round the other way from an outline: seen in a mirror it is one, counted from the same corner.
+    let seen = |e: &Element| -> Vec<Vec<P2>> {
+        let mirrored = |(i, (r, _)): (usize, (&[P2], bool))| r.iter().map(|q| if i > 0 { P2(q.0, -q.1) } else { *q }).collect();
+        loops(e).enumerate().map(mirrored).collect()
+    };
+    let (old, new) = (seen(then), seen(now));
+    let holes = same_holes(old.get(1..).unwrap_or_default(), new.get(1..).unwrap_or_default(), change);
+    let firsts: Vec<usize> = numbered(&old).map(|(first, _)| first).collect();
+    let mut out = Vec::new();
+    for (j, ring) in new.iter().enumerate() {
+        let was = if j == 0 { Some(0) } else { holes.get(j - 1).copied().flatten().map(|i| i + 1) };
+        match was.and_then(|i| old.get(i).zip(firsts.get(i))) {
+            Some((before, first)) => {
+                out.extend(carried(before, ring, Some(then), now, change).into_iter().map(|i| i.map(|i| first + i)));
+            }
+            None => out.extend(std::iter::repeat_n(None, ring.len())),
+        }
+    }
+    out
+}
+
+/// For each hole of `new`, the one of `old` it was. As many as there were, and not drawn again, are the same in their order;
+/// otherwise each is the one nearest it that it lies over, and of as many holes the ones left over are each other.
+fn same_holes(old: &[Vec<P2>], new: &[Vec<P2>], change: Change) -> Vec<Option<usize>> {
+    let (n, k) = (old.len(), new.len());
+    if n == k && change != Change::Redrawn || n.saturating_mul(k) > MAX_PAIRS {
+        return (0..k).map(|j| (j < n).then_some(j)).collect();
+    }
+    let about = |ring: &Vec<P2>| {
+        let c = geom::centroid(ring);
+        (c, ring.iter().map(|q| q.dist(c)).fold(0.0, f64::max))
+    };
+    let (from, to): (Vec<_>, Vec<_>) = (old.iter().map(about).collect(), new.iter().map(about).collect());
+    let mut pairs: Vec<(f64, usize, usize)> = Vec::new();
+    for (i, (a, ra)) in from.iter().enumerate() {
+        pairs.extend(to.iter().enumerate().filter(|(_, (b, rb))| a.dist(*b) <= ra.max(*rb)).map(|(j, (b, _))| (a.dist(*b), i, j)));
+    }
+    pairs.sort_by(|x, y| x.0.total_cmp(&y.0).then((x.1, x.2).cmp(&(y.1, y.2))));
+    let (mut out, mut taken) = (vec![None; k], vec![false; n]);
+    for (_, i, j) in pairs {
+        if let (Some(slot @ None), Some(used @ false)) = (out.get_mut(j), taken.get_mut(i)) {
+            (*slot, *used) = (Some(i), true);
+        }
+    }
+    if n == k {
+        let mut left = (0..n).filter(|i| taken.get(*i) == Some(&false));
+        for slot in out.iter_mut().filter(|x| x.is_none()) {
+            *slot = left.next();
+        }
+    }
+    out
 }
 
 /// For each edge of the outline `new`, the edge of `old` it was (each counted counter-clockwise, as `curb` counts them), or
@@ -850,7 +992,7 @@ fn carried(old: &[P2], new: &[P2], then: Option<&Element>, now: &Element, change
         let back = change == Change::Mirrored && turned(old) == turned(new);
         return (0..k).map(|i| Some(other(other(i, k, turned(new) != back), n, turned(old)))).collect();
     }
-    let (old, new) = (counted(old), counted(new));
+    let (old, new) = (counted((old, turned(old))), counted((new, turned(new))));
     let edge = |ring: &[P2], i: usize| {
         let at = |i: usize| ring.get(i % ring.len().max(1)).copied().unwrap_or(P2(0.0, 0.0));
         (at(i), at(i + 1))
@@ -968,6 +1110,14 @@ pub fn check(who: &str, m: &Model, r: &Run) -> Result<(), String> {
     }
 }
 
+/// A curb type's section about its middle: its width along x, the paving's side at +x, and its depth up y; counter-clockwise.
+/// What a curb is swept with, and what a picture of its type shows.
+pub fn section(t: &RunType) -> Vec<P2> {
+    let (hw, hd) = (t.width / 2.0, t.depth / 2.0);
+    let own = t.profile.as_ref().and_then(|p| p.rings(t.width, t.depth).into_iter().next()).filter(|r| r.len() >= 3);
+    own.unwrap_or_else(|| vec![P2(-hw, -hd), P2(hw, -hd), P2(hw, hd), P2(-hw, hd)])
+}
+
 /// A curb with a line of its own ([`CurbLine`]) worked out: one section carried upright along its line, as a railing's rail is,
 /// mitred on the plane halving each bend, so that each stretch ends in the very corners the next starts in.
 pub struct Swept {
@@ -1021,9 +1171,8 @@ impl Swept {
                 [mitre(prev, way(i)), mitre(next, way(i))]
             })
             .collect();
-        let (hw, hd) = (t.width / 2.0, t.depth / 2.0);
-        let mut section = t.profile.as_ref().and_then(|p| p.rings(t.width, t.depth).into_iter().next()).filter(|r| r.len() >= 3);
-        let section = section.get_or_insert_with(|| vec![P2(-hw, -hd), P2(hw, -hd), P2(hw, hd), P2(-hw, hd)]);
+        let hd = t.depth / 2.0;
+        let section = section(t);
         let up = match r.justify {
             Justify::Top => -hd,
             Justify::Centre => 0.0,
@@ -1177,7 +1326,7 @@ impl Swept {
     }
 }
 
-/// The edges a click on edge `edge` of the outline `ring` means: that one or, on a curve, which an outline holds as short
+/// The edges a click on edge `edge` of the loop `ring` means: that one or, on a curve, which an outline holds as short
 /// straight edges, the whole curve: those going on from it either way that turn a little each and are about as long.
 fn curve_at(ring: &[P2], edge: usize) -> Vec<usize> {
     let n = ring.len().max(1);
@@ -1204,7 +1353,7 @@ fn curve_at(ring: &[P2], edge: usize) -> Vec<usize> {
     out
 }
 
-/// The edge of a host's outline nearest `q`, within `reach` of it: the host, the edge as `curb` counts it, and its ends.
+/// The edge of a host, of its outline or of a hole in it, nearest `q`, within `reach` of it: the host, the edge as `curb` counts it, and its ends.
 /// What a front end picks an edge to curb with. Of hosts as near, a floor or a hardscape comes before a sub-division,
 /// and a sub-division before its toposolid: paving's edge lies on the ground's.
 pub fn edge_at(m: &Model, q: P2, reach: f64) -> Option<(Id, usize, P2, P2)> {
@@ -1213,34 +1362,33 @@ pub fn edge_at(m: &Model, q: P2, reach: f64) -> Option<(Id, usize, P2, P2)> {
     }
     let mut best: Option<(f64, u8, Id, usize, P2, P2)> = None;
     for (id, e) in m.elements.iter() {
-        let (ring, rank) = match e {
-            Element::Floor(f) => (&f.boundary, 0),
-            Element::Toposolid(t) if t.host.is_some() => (&t.boundary, 1),
-            Element::Toposolid(t) => (&t.boundary, 2),
+        let rank = match e {
+            Element::Floor(_) => 0,
+            Element::Toposolid(t) if t.host.is_some() => 1,
+            Element::Toposolid(_) => 2,
             _ => continue,
         };
-        let n = ring.len();
-        if n < 3 {
-            continue;
-        }
-        // As `curb` counts them: the outline counter-clockwise.
-        let turned = geom::area(ring) < 0.0;
-        let at = |i: usize| if turned { ring[n - 1 - i % n] } else { ring[i % n] };
-        for i in 0..n {
-            let (a, b) = (at(i), at(i + 1));
-            let d = geom::dist_to_segment(q, a, b);
-            if d <= reach && best.is_none_or(|(bd, br, ..)| d < bd - 1.0 || ((d - bd).abs() <= 1.0 && rank < br)) {
-                best = Some((d, rank, *id, i, a, b));
+        let mut first = 0;
+        for (ring, turned) in loops(e) {
+            let n = ring.len();
+            let at = |i: usize| ring.get(if turned { n - 1 - i % n } else { i % n }).copied();
+            for i in 0..n {
+                let (Some(a), Some(b)) = (at(i), at(i + 1)) else { continue };
+                let d = geom::dist_to_segment(q, a, b);
+                if d <= reach && best.is_none_or(|(bd, br, ..)| d < bd - 1.0 || ((d - bd).abs() <= 1.0 && rank < br)) {
+                    best = Some((d, rank, *id, first + i, a, b));
+                }
             }
+            first += n;
         }
     }
     best.map(|(_, _, id, i, a, b)| (id, i, a, b))
 }
 
-/// Which edges of the outline `ring` of host `id` have a curb, those edges counted as `curb` counts them.
-fn curbed(m: &Model, id: Id, ring: &[P2]) -> Vec<bool> {
+/// Which edges of host `id`, those of its `loops`, have a curb, counted as `curb` counts them.
+fn curbed(m: &Model, id: Id, loops: &[Vec<P2>]) -> Vec<bool> {
     let unhosted = loose(m);
-    let mut out: Vec<bool> = geom::ring_edges(ring).map(|(a, b)| !along(&unhosted, a, b).is_empty()).collect();
+    let mut out: Vec<bool> = loops.iter().flat_map(|r| geom::ring_edges(r)).map(|(a, b)| !along(&unhosted, a, b).is_empty()).collect();
     for i in hosted(m, m.guid(id)).iter().flat_map(|(_, _, l)| &l.edges) {
         if let Some(x) = out.get_mut(*i) {
             *x = true;
@@ -1262,13 +1410,14 @@ pub struct Picked {
 /// have none to take off; the edge clicked alone when that leaves it out, for the command to say why.
 pub fn edges_at(m: &Model, q: P2, reach: f64, remove: bool) -> Option<Picked> {
     let (id, edge, a, b) = edge_at(m, q, reach)?;
-    let ring: Vec<P2> = m.elements.get(id).and_then(outline).map(counted)?;
-    let has = curbed(m, id, &ring);
-    let mut edges = curve_at(&ring, edge);
+    let loops: Vec<Vec<P2>> = m.elements.get(id).map(|e| loops(e).map(counted).collect())?;
+    let has = curbed(m, id, &loops);
+    let (first, ring, at) = place_of(&loops, edge)?;
+    let mut edges: Vec<usize> = curve_at(ring, at).into_iter().map(|i| first + i).collect();
     edges.retain(|i| has.get(*i) == Some(&remove));
     if !edges.contains(&edge) {
         return Some(Picked { host: id, edges: vec![edge], lines: vec![(a, b)] });
     }
-    let lines = edges.iter().filter_map(|i| Some((*ring.get(*i)?, *ring.get((i + 1) % ring.len())?))).collect();
+    let lines = edges.iter().filter_map(|i| ends_of(&loops, *i)).collect();
     Some(Picked { host: id, edges, lines })
 }

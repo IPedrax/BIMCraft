@@ -38,7 +38,8 @@ pub struct CapSource {
 }
 
 /// A triangle of a cap: its corners (wound so that its face turns out of the box), the element it cuts, the colour it is filled with, the box's face it is on (its normal, out
-/// of the box) and which cap it is of, each its own plane, so an edge shows between two.
+/// of the box) and which cap it is of, each its own plane, so an edge shows between two: what is cut in pieces that are one
+/// (the ground's slabs in a layer) is one cap.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CapTri {
     pub p: [P3; 3],
@@ -239,6 +240,9 @@ impl CapSource {
         }
         let plain = look.is_plain();
         let mut seams: Vec<Outline> = Vec::new();
+        // The caps numbered so far, and those made of more than one piece: whose, in which layer, of which part, on which face.
+        let mut count = 0u32;
+        let mut whole: std::collections::BTreeMap<_, u32> = std::collections::BTreeMap::new();
         for axis in 0..3 {
             let (a, b) = plane_of(axis);
             for (at, out_of_box) in [(lo[axis], -1.0), (hi[axis], 1.0)] {
@@ -269,7 +273,15 @@ impl CapSource {
                     let u = if axis == 2 { p.along } else { P2(1.0, 0.0) };
                     let (base, strokes) = crate::render::cap_fill(m, look, (owner, layer), &ring, u, (n, detail));
                     let color = base.unwrap_or_else(|| if plain { p.solid_color() } else { look.cut_fill(owner, p.solid_color()) });
-                    let cap = out.tris.len() as u32;
+                    // What is cut in pieces that are one (the ground's slabs, a mesh's cut round a hole) is one cap, outlined as one.
+                    let ground = matches!(m.elements.get(owner), Some(Element::Toposolid(_)));
+                    let part = if ground { None } else { Some(*i) };
+                    let mut number = || {
+                        count = count.saturating_add(1);
+                        count
+                    };
+                    let one = ground || matches!(p.solid, Solid::Mesh { .. });
+                    let cap = if one { *whole.entry((owner, p.layer, part, axis, at.to_bits())).or_insert_with(number) } else { number() };
                     let at3 = |q: P2| lift(axis, at, q);
                     for [x, y, z] in geom::triangulate(&ring) {
                         let (Some(x), Some(y), Some(z)) = (ring.get(x), ring.get(y), ring.get(z)) else { continue };
@@ -279,10 +291,7 @@ impl CapSource {
                         out.tris.push(CapTri { p, owner, color, normal, cap });
                     }
                     let edge = if plain { EDGE } else { look.edge(owner, EDGE) };
-                    // What is cut in pieces that are one (the ground's slabs, a mesh's cut round a hole) is outlined as one, below.
-                    let ground = matches!(m.elements.get(owner), Some(Element::Toposolid(_)));
-                    if ground || matches!(p.solid, Solid::Mesh { .. }) {
-                        let part = if ground { None } else { Some(*i) };
+                    if one {
                         seams.push(Outline { owner, layer: p.layer, part, face: (axis, at), edge, ring: ring.clone() });
                     } else {
                         out.lines.extend(geom::ring_edges(&ring).map(|(x, y)| ([at3(x), at3(y)], edge, owner)));
