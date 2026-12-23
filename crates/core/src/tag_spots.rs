@@ -130,7 +130,8 @@ fn reads_over(m: &Model, owner: Option<Id>, part: Part) -> bool {
 }
 
 /// The elements of plan `plan` that may draw something in one of `boxes` of `view`: the openings, columns and components near them, and
-/// the annotation and marks the plan draws. Found without looking at the rest of the storey.
+/// whatever else the plan draws there but walls, which letter nothing: a kind is left out by name, so one that comes to letter in plans
+/// is kept clear of without a word here. Found by place, without looking at the rest of the storey.
 fn by(m: &Model, plan: Guid, view: &View, boxes: &[Rect]) -> BTreeSet<Id> {
     let lookup = m.lookup();
     let level = m.plan_level(plan).map_or(plan, |l| m.guid(l));
@@ -161,10 +162,13 @@ fn by(m: &Model, plan: Guid, view: &View, boxes: &[Rect]) -> BTreeSet<Id> {
         Some(Element::PlanView(v)) => v.parent,
         _ => None,
     };
-    out.extend([plan, level].into_iter().chain(parent).flat_map(|v| lookup.referrers(&v).collect::<Vec<_>>()).filter(|id| {
-        m.elements
-            .get(*id)
-            .is_some_and(|e| matches!(e, Element::Room(r) if close(r.point, WORDS / view.scale)) || m.annotation_plan(e).is_some())
+    let of_plan: Vec<Id> = [plan, level].into_iter().chain(parent).flat_map(|v| lookup.referrers(&v).collect::<Vec<_>>()).collect();
+    out.extend(crate::render::near_in_plan(m, plan, &squares, of_plan, |e| match e {
+        // Found above, those there are.
+        Element::Door(_) | Element::Window(_) | Element::Component(_) | Element::Column(_) | Element::StructuralColumn(_) => false,
+        Element::Wall(_) | Element::Tag(_) => false,
+        Element::Room(r) => close(r.point, WORDS / view.scale),
+        _ => true,
     }));
     out.extend(crate::render::tags_of_level(m, &lookup, level));
     out.retain(|id| match m.elements.get(*id) {
@@ -312,6 +316,8 @@ pub struct Checked {
     pub missing: Vec<Id>,
     /// What has no tag, of the other kinds the plan tags some of: perhaps meant so, so out of [`Checked::count`].
     pub untagged: Vec<Id>,
+    /// What two of its tags name that say the same, of one type: perhaps meant so too, one at each end of a long wall.
+    pub twice: Vec<Id>,
 }
 
 impl Checked {
@@ -370,6 +376,13 @@ pub fn check(m: &Model, plan: Id, ceiling: bool) -> Checked {
             }
         }
     }
+    let mut seen: BTreeMap<_, usize> = BTreeMap::new();
+    for (_, t) in &tags {
+        *seen.entry((t.host, &t.type_name, &t.label)).or_default() += 1;
+    }
+    found.twice = seen.into_iter().filter(|(_, n)| *n > 1).filter_map(|((host, ..), _)| m.elements.id(host)).collect();
+    found.twice.sort_unstable();
+    found.twice.dedup();
     for &(id, t) in &tags {
         if silent(m, id) {
             found.empty.push(id);
@@ -422,6 +435,16 @@ fn page(m: &Model, plan: impl crate::ids::Key, view: &View) -> Option<Rect> {
     Some([x0, y0, x1, y1])
 }
 
+/// How freely tag `t` may stand elsewhere than where its type puts it: by a thing at a point least, along a wall or a run more, in a room
+/// most.
+fn slack(m: &Model, t: &Tag) -> u8 {
+    match m.elements.get(t.host) {
+        Some(Element::Room(_)) => 2,
+        Some(e) if matches!(e, Element::Wall(_)) || e.run().is_some() => 1,
+        _ => 0,
+    }
+}
+
 /// Tags `ids` each put in its first clear spot, those of a type that nobody has moved, or all of a type where `moved`. The ones
 /// that went somewhere else, and the ones for which there is no clear spot.
 pub(crate) fn arrange(m: &mut Model, ids: &[Id], moved: bool) -> (Vec<Id>, Vec<Id>) {
@@ -437,7 +460,12 @@ pub(crate) fn arrange(m: &mut Model, ids: &[Id], moved: bool) -> (Vec<Id>, Vec<I
         }
     }
     let (mut went, mut crowded) = (Vec::new(), Vec::new());
-    for among in plans.into_values() {
+    for mut among in plans.into_values() {
+        // Those with the fewest good spots first: a wall's tag can go along its wall, and stands clear of its doors'.
+        among.sort_by_key(|id| match m.elements.get(*id) {
+            Some(Element::Tag(t)) => slack(m, t),
+            _ => 0,
+        });
         let moving: BTreeSet<Id> = among.iter().copied().collect();
         let tags: Vec<&Tag> =
             among.iter().filter_map(|id| if let Some(Element::Tag(t)) = m.elements.get(*id) { Some(t) } else { None }).collect();

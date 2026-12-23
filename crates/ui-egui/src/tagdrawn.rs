@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use crate::BimApp;
 use crate::lang::{t, tf};
 use crate::popup::Modal;
+use crate::style::pal;
 use crate::tagtypes::kind_words;
 
 /// What the dialog ticks kinds for: a plan, or a view template in the View Templates dialog, whose draft it writes.
@@ -31,7 +32,31 @@ pub(crate) struct TagDrawnDialog {
     draft: Ticks,
     kinds: Vec<String>,
     waiting: BTreeMap<String, usize>,
+    /// How many of the kinds stand first, over a line: those ticked as it opened, or there to tag.
+    first: usize,
     error: Option<String>,
+}
+
+/// `kinds` with those `first` says ahead of the rest, and how many they are: the list is longer than the window.
+fn ordered(mut kinds: Vec<String>, first: impl Fn(&String) -> bool) -> (Vec<String>, usize) {
+    kinds.sort_by_key(|k| !first(k));
+    let count = kinds.iter().filter(|k| first(k)).count();
+    (kinds, count)
+}
+
+/// A kind's words, how many have no tag in a weaker ink after its name.
+fn kind_label(ui: &egui::Ui, name: &str, open: usize) -> egui::text::LayoutJob {
+    let text = match open {
+        0 => name.to_string(),
+        n => tf("{} ({} without a tag)", &[name, &n.to_string()]),
+    };
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let format = |ink| egui::TextFormat::simple(font.clone(), ink);
+    let mut job = egui::text::LayoutJob::default();
+    let (name, rest) = text.split_at(if text.starts_with(name) { name.len() } else { text.len() });
+    job.append(name, 0.0, format(pal().text));
+    job.append(rest, 0.0, format(pal().muted));
+    job
 }
 
 /// The kinds to offer: those a new tag has a type for, components' by the categories of the project's families; and any ticked already.
@@ -84,18 +109,17 @@ impl BimApp {
     pub(crate) fn open_tag_drawn(&mut self, view: Id) {
         let m = &self.session.model;
         let own = tag_drawn::ticks_of(m, view).cloned().unwrap_or_default();
-        let (mut kinds, waiting) = (kinds(m, &own), tag_drawn::waiting(m, view));
-        // Those ticked and those there to tag first, as the list is longer than the window.
-        kinds.sort_by_key(|k| !own.contains_key(k) && !waiting.contains_key(k));
-        self.tag_drawn_dialog = Some(TagDrawnDialog { target: Target::View(view), draft: own.clone(), own, kinds, waiting, error: None });
+        let waiting = tag_drawn::waiting(m, view);
+        let (kinds, first) = ordered(kinds(m, &own), |k| own.contains_key(k) || waiting.contains_key(k));
+        let (target, draft) = (Target::View(view), own.clone());
+        self.tag_drawn_dialog = Some(TagDrawnDialog { target, draft, own, kinds, waiting, first, error: None });
     }
 
     /// Tag as You Draw for view template `name`, which ticks `own` as the View Templates dialog has it.
     pub(crate) fn open_template_tag_drawn(&mut self, name: String, own: Ticks) {
-        let mut kinds = kinds(&self.session.model, &own);
-        kinds.sort_by_key(|k| !own.contains_key(k));
-        let (draft, waiting) = (own.clone(), BTreeMap::new());
-        self.tag_drawn_dialog = Some(TagDrawnDialog { target: Target::Template(name), own, draft, kinds, waiting, error: None });
+        let (kinds, first) = ordered(kinds(&self.session.model, &own), |k| own.contains_key(k));
+        let (target, draft, waiting) = (Target::Template(name), own.clone(), BTreeMap::new());
+        self.tag_drawn_dialog = Some(TagDrawnDialog { target, own, draft, kinds, waiting, first, error: None });
     }
 
     /// Whether the dialog is open on a view template, standing in the View Templates dialog's place.
@@ -121,7 +145,7 @@ impl BimApp {
                 if let Some(note) = &controlled {
                     ui.label(note);
                 }
-                let muted = |s: &str| RichText::new(s).color(crate::style::pal().muted);
+                let muted = |s: &str| RichText::new(s).color(pal().muted);
                 ui.label(muted(t("What you draw of these kinds has a tag. Ticking one tags what is there already.")));
                 ui.add_space(6.0);
                 if dialog.kinds.is_empty() {
@@ -129,13 +153,12 @@ impl BimApp {
                 }
                 ui.add_enabled_ui(controlled.is_none(), |ui| {
                     egui::ScrollArea::vertical().max_height(360.0).auto_shrink([false, true]).show(ui, |ui| {
-                        for kind in &dialog.kinds {
-                            let name = kind_words(kind, true);
+                        for (i, kind) in dialog.kinds.iter().enumerate() {
+                            if i > 0 && i == dialog.first {
+                                ui.separator();
+                            }
                             let open = dialog.waiting.get(kind).copied().unwrap_or(0);
-                            let label = match open {
-                                0 => name,
-                                n => tf("{} ({} without a tag)", &[&name, &n.to_string()]),
-                            };
+                            let label = kind_label(ui, &kind_words(kind, true), open);
                             let mut on = dialog.draft.contains_key(kind);
                             if ui.checkbox(&mut on, label).changed() {
                                 if on {

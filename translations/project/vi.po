@@ -11,7 +11,7 @@ msgstr ""
 msgid "AS INDICATED"
 msgstr "NHƯ GHI CHÚ"
 
-#: crates/core/src/tag_types.rs:136
+#: crates/core/src/tag_types.rs:139
 msgid "Above"
 msgstr ""
 
@@ -27,7 +27,7 @@ msgstr ""
 msgid "Air Terminal"
 msgstr "Kim thu sét"
 
-#: crates/core/src/tag_types.rs:173
+#: crates/core/src/tag_types.rs:176
 msgid "Always"
 msgstr ""
 
@@ -66,7 +66,7 @@ msgstr "Bồn tắm"
 msgid "Beam"
 msgstr "Dầm"
 
-#: crates/core/src/tag_types.rs:882
+#: crates/core/src/tag_types.rs:885
 msgid "Beam Tag"
 msgstr ""
 
@@ -74,11 +74,11 @@ msgstr ""
 msgid "Bed"
 msgstr "Giường"
 
-#: crates/core/src/tag_types.rs:138
+#: crates/core/src/tag_types.rs:141
 msgid "Below"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:135
+#: crates/core/src/tag_types.rs:138
 msgid "Beside"
 msgstr ""
 
@@ -90,7 +90,7 @@ msgstr ""
 msgid "Botanical Name"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:74
+#: crates/core/src/tag_types.rs:77
 msgid "Box"
 msgstr ""
 
@@ -123,11 +123,11 @@ msgstr "Đèn trần"
 msgid "Ceiling Plan"
 msgstr "Mặt bằng trần"
 
-#: crates/core/src/tag_types.rs:878
+#: crates/core/src/tag_types.rs:881
 msgid "Ceiling Tag"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:137
+#: crates/core/src/tag_types.rs:140
 msgid "Centered"
 msgstr ""
 
@@ -153,7 +153,7 @@ msgstr "Ghế"
 msgid "Checked by"
 msgstr "Người kiểm tra"
 
-#: crates/core/src/tag_types.rs:76
+#: crates/core/src/tag_types.rs:79
 msgid "Circle"
 msgstr ""
 
@@ -181,7 +181,7 @@ msgstr ""
 msgid "Comparative"
 msgstr "So sánh hiện trạng"
 
-#: crates/core/src/tag_types.rs:880
+#: crates/core/src/tag_types.rs:883
 msgid "Component Tag"
 msgstr ""
 
@@ -328,7 +328,7 @@ msgstr "Hệ thống phân phối"
 msgid "Door Schedule"
 msgstr "Bảng thống kê cửa đi"
 
-#: crates/core/src/tag_types.rs:873
+#: crates/core/src/tag_types.rs:876
 msgid "Door Tag"
 msgstr ""
 
@@ -429,7 +429,7 @@ msgstr "Phễu thu sàn"
 msgid "Floor Schedule"
 msgstr "Bảng thống kê sàn"
 
-#: crates/core/src/tag_types.rs:877
+#: crates/core/src/tag_types.rs:880
 msgid "Floor Tag"
 msgstr ""
 
@@ -586,7 +586,7 @@ msgstr "Chiều cao đầu giường"
 msgid "Height"
 msgstr "Chiều cao"
 
-#: crates/core/src/tag_types.rs:75
+#: crates/core/src/tag_types.rs:78
 msgid "Hexagon"
 msgstr ""
 
@@ -654,7 +654,7 @@ msgstr ""
 msgid "Leaf Thickness"
 msgstr "Chiều dày cánh"
 
-#: crates/core/src/tag_types.rs:139
+#: crates/core/src/tag_types.rs:142
 msgid "Left"
 msgstr ""
 
@@ -804,7 +804,7 @@ msgstr ""
 msgid "Net Cut/Fill"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:174
+#: crates/core/src/tag_types.rs:177
 msgid "Never"
 msgstr ""
 
@@ -821,7 +821,7 @@ msgstr "Không"
 msgid "No Clip"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:73
+#: crates/core/src/tag_types.rs:76
 msgid "None"
 msgstr ""
 
@@ -1019,7 +1019,7 @@ msgstr ""
 msgid "Rev."
 msgstr "Phiên bản"
 
-#: crates/core/src/tag_types.rs:140
+#: crates/core/src/tag_types.rs:143
 msgid "Right"
 msgstr ""
 
@@ -1041,7 +1041,7 @@ msgstr "Vai trò"
 msgid "Roller"
 msgstr "Cửa cuốn"
 
-#: crates/core/src/tag_types.rs:879
+#: crates/core/src/tag_types.rs:882
 msgid "Roof Tag"
 msgstr ""
 
@@ -1061,11 +1061,11 @@ msgstr "Phòng"
 msgid "Room Name"
 msgstr "Tên phòng"
 
-#: crates/core/src/tag_types.rs:887
+#: crates/core/src/tag_types.rs:890
 msgid "Room Name and Area"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:887
+#: crates/core/src/tag_types.rs:890
 msgid "Room Name, Number and Area"
 msgstr ""
 
@@ -1077,7 +1077,7 @@ msgstr "Số phòng"
 msgid "Room Schedule"
 msgstr "Bảng thống kê phòng"
 
-#: crates/core/src/tag_types.rs:875
+#: crates/core/src/tag_types.rs:878
 msgid "Room Tag"
 msgstr ""
 
@@ -1288,7 +1288,7 @@ msgstr "Tổng hợp cốt thép"
 msgid "Stock Length"
 msgstr "Chiều dài cây thép"
 
-#: crates/core/src/tag_types.rs:881
+#: crates/core/src/tag_types.rs:884
 msgid "Structural Column Tag"
 msgstr ""
 
@@ -1455,7 +1455,7 @@ msgstr ""
 msgid "Wall Sweep Properties"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:876
+#: crates/core/src/tag_types.rs:879
 msgid "Wall Tag"
 msgstr ""
 
@@ -1500,7 +1500,7 @@ msgstr "Khối lượng trên mét"
 msgid "West"
 msgstr "Tây"
 
-#: crates/core/src/tag_types.rs:172
+#: crates/core/src/tag_types.rs:175
 msgid "When Moved Away"
 msgstr ""
 
@@ -1516,7 +1516,7 @@ msgstr "Chiều rộng"
 msgid "Window Schedule"
 msgstr "Bảng thống kê cửa sổ"
 
-#: crates/core/src/tag_types.rs:874
+#: crates/core/src/tag_types.rs:877
 msgid "Window Tag"
 msgstr ""
 

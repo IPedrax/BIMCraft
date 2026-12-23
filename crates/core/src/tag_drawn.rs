@@ -256,16 +256,20 @@ pub(crate) fn keep(s: &mut Session, before: &Model, command: &str) -> Did {
             }
         }
     }
-    did.came = command == "insert" && !now.is_empty();
-    let made: BTreeSet<Id> = if NOT_DRAWING.contains(&command) {
-        BTreeSet::new()
-    } else {
+    let new = || -> BTreeSet<Id> {
         let new = |id: &Id| m.elements.guid(*id).is_some_and(|g| m.elements.contains_key(*id) && before.elements.id(g).is_none());
         match m.elements.changed_since(&before.elements) {
             Changed::Ids(ids) => ids.into_iter().filter(new).collect(),
             Changed::All => m.elements.keys().copied().filter(new).collect(),
         }
     };
+    let made = if NOT_DRAWING.contains(&command) { BTreeSet::new() } else { new() };
+    let came = if command == "insert" { new() } else { BTreeSet::new() };
+    did.came = now.values().any(|(plan, ticks)| {
+        let of_level = |id: &Id| m.elements.get(*id).and_then(|e| m.level_of(e)) == Some(plan.level);
+        let asked: BTreeSet<Id> = came.iter().copied().filter(|id| entry(m, ticks, *id).is_some() && of_level(id)).collect();
+        !asked.is_empty() && plan.shows(m, &asked).into_iter().any(|id| !plan.tags(m, id))
+    });
     let mut tags: Vec<Tag> = Vec::new();
     for (at, (plan, ticks)) in &now {
         let old = was.get(at).map(|(_, ticks)| *ticks);

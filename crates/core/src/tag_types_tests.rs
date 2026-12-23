@@ -817,3 +817,13 @@ fn a_railing_a_mass_and_a_bar_have_tags_that_stand_by_them_and_lie_along_them() 
     let shaft = one(run(&mut s, "shaft", json!({"boundary": [[0, 20000], [1000, 20000], [1000, 21000], [0, 21000]]})));
     assert!(s.execute("tag", &json!({"ids": [shaft]})).is_err());
 }
+
+#[test]
+fn the_tag_of_a_mass_shaped_like_an_l_points_inside_it() {
+    let mut s = Session::new();
+    let ring = [[0, 0], [12000, 0], [12000, 2000], [2000, 2000], [2000, 12000], [0, 12000]];
+    let mass = run(&mut s, "mass", json!({"boundary": ring, "height": 3000}))["id"].as_u64().unwrap();
+    let at = s.model.anchor(mass).unwrap();
+    let Some(Element::Mass(ms)) = s.model.elements.get(mass) else { panic!("a mass") };
+    assert!(crate::geom::contains(&ms.boundary, at), "{at:?}");
+}

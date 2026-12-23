@@ -83,9 +83,11 @@ fn check_tags_lists_the_missing_ones_first_with_a_button_that_tags_them_and_expo
     h.state_mut().open_tag_check();
     h.run();
     assert_eq!(h.get_all_by_role_and_label(Role::Button, "Tag").count(), 2, "a row each");
+    assert!(h.query_by_label("Level 1 (2)").is_some());
+    assert!(h.query_by_label("Findings: 2. Plans: 1.").is_some());
     press(&mut h, "Tag All 2");
     assert_eq!(ids(&h, "tag").len(), 2);
-    assert!(h.query_by_label("Every tag here can be read.").is_some());
+    assert!(h.query_by_label("Every tag reads and none overlap.").is_some());
     h.state_mut().run("undo", json!({}));
     assert!(ids(&h, "tag").is_empty(), "one step");
 }

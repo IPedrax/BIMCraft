@@ -4,13 +4,15 @@
 use bimcraft_core::model::{Element, Id, Model};
 use bimcraft_core::tag_drawn;
 use bimcraft_i18n::msg;
-use egui::{Context, RichText, ScrollArea};
+use egui::accesskit::Role;
+use egui::{Color32, Context, CursorIcon, FontId, Pos2, RichText, ScrollArea, Sense, StrokeKind, Ui, WidgetInfo, vec2};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Weak};
 
 use crate::classification::category_label;
 use crate::lang::{t, tf};
+use crate::popup::Modal;
 use crate::style::pal;
 use crate::{BimApp, Sheet};
 
@@ -34,6 +36,29 @@ pub(crate) struct TagCheck {
     model: Weak<Model>,
     /// The name of each plan, and what it found there.
     found: Vec<(Id, String, Vec<Finding>)>,
+    /// Where it stands; none until it's shown.
+    at: Option<Pos2>,
+}
+
+/// A finding's row, across the window: it lights under the cursor, a hand, and stays lit while what it names is selected, `active`.
+fn finding_row(ui: &mut Ui, text: &str, active: bool) -> egui::Response {
+    let pad = vec2(8.0, 4.0);
+    let width = ui.available_width();
+    let ink = if active { pal().accent_ink } else { pal().text };
+    let words = ui.painter().layout(text.to_string(), FontId::proportional(13.0), ink, (width - 2.0 * pad.x).max(40.0));
+    let (rect, r) = ui.allocate_exact_size(vec2(width, words.size().y + 2.0 * pad.y), Sense::click());
+    r.widget_info(|| WidgetInfo::selected(Role::Button, true, active, text));
+    let fill = match (active, r.hovered()) {
+        (true, _) => pal().select_fill,
+        (false, true) => pal().hover_fill,
+        (false, false) => Color32::TRANSPARENT,
+    };
+    ui.painter().rect_filled(rect, 4.0, fill);
+    if r.has_focus() {
+        ui.painter().rect_stroke(rect, 4.0, crate::style::focus_ring(), StrokeKind::Inside);
+    }
+    ui.painter().galley(rect.min + pad, words, ink);
+    r.on_hover_cursor(CursorIcon::PointingHand)
 }
 
 /// Element `id` as a finding names it: a tag by what it says and names, a door by its mark.
@@ -75,10 +100,16 @@ fn findings(m: &Model, plan: Id, v: &Value) -> Vec<Finding> {
         ("empty", msg!("Says nothing: {}")),
         ("cut", msg!("Cut by the crop: {}")),
         ("leader_off", msg!("Leader ends off what it names: {}")),
+        ("maybe_twice", msg!("Tagged twice: {}")),
         ("maybe_missing", msg!("No tag, others here have one: {}")),
     ];
     for (key, text) in kinds {
-        rows.extend(list(key).filter_map(id).map(|a| Finding::new(tf(text, &[&named(m, a)]), vec![a])));
+        rows.extend(list(key).filter_map(id).map(|a| {
+            // A room says its own name where it has no tag: it isn't without words.
+            let room = key == "maybe_missing" && matches!(m.elements.get(a), Some(Element::Room(_)));
+            let text = if room { msg!("Shows its own label, others here have a tag: {}") } else { text };
+            Finding::new(tf(text, &[&named(m, a)]), vec![a])
+        }));
     }
     rows
 }
@@ -91,7 +122,7 @@ impl BimApp {
             Sheet::Ceiling(id) => Some((id, true)),
             _ => None,
         };
-        self.tag_check = Some(TagCheck { view, model: Weak::new(), found: Vec::new() });
+        self.tag_check = Some(TagCheck { view, model: Weak::new(), found: Vec::new(), at: None });
     }
 
     pub(crate) fn tag_check_window(&mut self, ctx: &Context) {
@@ -113,17 +144,21 @@ impl BimApp {
         let ceiling = d.view.is_some_and(|(_, ceiling)| ceiling);
         let (mut open, mut go, mut tag) = (true, None, Vec::<(Id, Id)>::new());
         // Over the plan to start with, clear of the ribbon and the views' tabs.
-        let at = self.canvas.rect.min + egui::vec2(24.0, 60.0);
-        egui::Window::new(t("Check Tags")).open(&mut open).default_pos(at).default_width(420.0).collapsible(false).show(ctx, |ui| {
+        let at = d.at.unwrap_or(self.canvas.rect.min + vec2(24.0, 60.0));
+        let head = Modal::new(egui::Id::unique("check-tags"), t("Check Tags"));
+        let window = egui::Window::new(t("Check Tags")).title_bar(false).current_pos(at).default_width(420.0).max_width(640.0);
+        let shown = window.show(ctx, |ui| {
+            let (close, drag) = head.title_bar(ui, f32::from(ui.spacing().window_margin.right));
+            open = !close;
             let count: usize = d.found.iter().map(|(_, _, rows)| rows.len()).sum();
             if d.found.is_empty() {
                 ui.label(RichText::new(t("No plan is on a sheet. Open a plan to check its tags.")).color(pal().muted));
             } else if count == 0 {
-                ui.label(RichText::new(t("Every tag here can be read.")).color(pal().muted));
+                ui.label(RichText::new(t("Every tag reads and none overlap.")).color(pal().muted));
             }
             ScrollArea::vertical().max_height(320.0).auto_shrink([false, true]).show(ui, |ui| {
                 for (plan, name, rows) in d.found.iter().filter(|(_, _, rows)| !rows.is_empty()) {
-                    ui.label(RichText::new(name).strong());
+                    ui.label(RichText::new(format!("{name} ({})", rows.len())).strong());
                     let untagged = rows.iter().filter(|r| r.untagged).count();
                     for (i, row) in rows.iter().enumerate() {
                         ui.horizontal(|ui| {
@@ -131,7 +166,7 @@ impl BimApp {
                             if row.untagged && button(ui).clicked() {
                                 tag.extend(row.ids.iter().map(|id| (*plan, *id)));
                             }
-                            if ui.selectable_label(self.selection == row.ids, &row.text).clicked() {
+                            if finding_row(ui, &row.text, self.selection == row.ids).clicked() {
                                 go = Some((*plan, row.ids.clone()));
                             }
                         });
@@ -142,7 +177,17 @@ impl BimApp {
                     }
                 }
             });
+            if count > 0 {
+                let plans = d.found.iter().filter(|(_, _, rows)| !rows.is_empty()).count();
+                ui.add_space(4.0);
+                ui.label(RichText::new(tf("Findings: {}. Plans: {}.", &[&count.to_string(), &plans.to_string()])).color(pal().muted));
+            }
+            drag.drag_delta()
         });
+        // Where egui put it, as it keeps a window on screen, and what its title was dragged by.
+        if let Some(r) = shown {
+            d.at = Some(r.response.rect.min + r.inner.unwrap_or_default());
+        }
         if let Some((plan, ids)) = go {
             self.go_to_tags(plan, ceiling, ids);
         }

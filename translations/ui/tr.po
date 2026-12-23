@@ -992,7 +992,7 @@ msgstr "API anahtarı:"
 msgid "AS INDICATED"
 msgstr "GÖSTERİLDİĞİ GİBİ"
 
-#: crates/core/src/tag_types.rs:136
+#: crates/core/src/tag_types.rs:139
 #: crates/ui-egui/src/properties.rs:412
 #: crates/ui-egui/src/reinforce.rs:121
 #: crates/ui-egui/src/reinforce.rs:145
@@ -1913,7 +1913,7 @@ msgstr "Alternatif Birim Soneki"
 msgid "Altitude"
 msgstr "Rakım"
 
-#: crates/core/src/tag_types.rs:173
+#: crates/core/src/tag_types.rs:176
 #: crates/ui-egui/src/adaptive_editor.rs:269
 #: crates/ui-egui/src/cowork/chat.rs:55
 #: crates/ui-rune/src/messages.rs:26
@@ -2257,7 +2257,7 @@ msgstr "Tüm görünümlere uygulanır; gizli olsa bile etkin görünümün etki
 #: crates/ui-egui/src/stairdisplay.rs:136
 #: crates/ui-egui/src/standards.rs:934
 #: crates/ui-egui/src/table_edit.rs:357
-#: crates/ui-egui/src/tagdrawn.rs:153
+#: crates/ui-egui/src/tagdrawn.rs:156
 #: crates/ui-egui/src/texttypes.rs:437
 #: crates/ui-egui/src/typeprops.rs:403
 #: crates/ui-egui/src/viewrange.rs:261
@@ -3157,7 +3157,7 @@ msgstr "Kiriş"
 msgid "Beam (BM): click its start and its end; a chain of clicks makes a beam for each step"
 msgstr "Kiriş (BM): başına ve sonuna tıklayın; bir tıklama zinciri her adım için bir kiriş yapar"
 
-#: crates/core/src/tag_types.rs:882
+#: crates/core/src/tag_types.rs:885
 msgid "Beam Tag"
 msgstr ""
 
@@ -3174,7 +3174,7 @@ msgstr "Basamak Yüzüyle Başla"
 msgid "Behind the view"
 msgstr "Görünümün arkasında"
 
-#: crates/core/src/tag_types.rs:138
+#: crates/core/src/tag_types.rs:141
 #: crates/ui-egui/src/properties.rs:413
 #: crates/ui-egui/src/reinforce.rs:121
 #: crates/ui-egui/src/reinforce.rs:145
@@ -3196,7 +3196,7 @@ msgstr "Altında:"
 msgid "Bent-up bars"
 msgstr "Pilye"
 
-#: crates/core/src/tag_types.rs:135
+#: crates/core/src/tag_types.rs:138
 msgid "Beside"
 msgstr ""
 
@@ -3438,7 +3438,7 @@ msgstr "Sınır Çizgisi: profilin çizgileri"
 msgid "Boundary: the lines drawn next are the ramp's two sides, each from its start line to its end line"
 msgstr "Sınır: bundan sonra çizilen çizgiler rampanın iki yanıdır; her biri başlangıç çizgisinden bitiş çizgisine"
 
-#: crates/core/src/tag_types.rs:74
+#: crates/core/src/tag_types.rs:77
 msgid "Box"
 msgstr ""
 
@@ -3949,7 +3949,7 @@ msgstr "Kamera: gözün duracağı yere, sonra baktığı yere tıklayın; orada
 #: crates/ui-egui/src/stairdisplay.rs:135
 #: crates/ui-egui/src/standards.rs:879
 #: crates/ui-egui/src/standards.rs:935
-#: crates/ui-egui/src/tagdrawn.rs:152
+#: crates/ui-egui/src/tagdrawn.rs:155
 #: crates/ui-egui/src/tagtypes.rs:339
 #: crates/ui-egui/src/takeoff.rs:96
 #: crates/ui-egui/src/templates.rs:781
@@ -4231,7 +4231,7 @@ msgstr "Tavan Planı: {}"
 msgid "Ceiling Plans"
 msgstr "Tavan Planları"
 
-#: crates/core/src/tag_types.rs:878
+#: crates/core/src/tag_types.rs:881
 msgid "Ceiling Tag"
 msgstr ""
 
@@ -4283,7 +4283,7 @@ msgstr "Merkez-Uç Yayı"
 msgid "Center-ends Arc: click its centre, its start, then where it ends"
 msgstr "Merkez-Uç Yayı: merkezine, başlangıcına, sonra bittiği yere tıklayın"
 
-#: crates/core/src/tag_types.rs:137
+#: crates/core/src/tag_types.rs:140
 msgid "Centered"
 msgstr ""
 
@@ -4490,7 +4490,7 @@ msgstr "Aşırı Gerilim Korumasını Denetle"
 
 #: crates/core/src/commands.rs:2652
 #: crates/ui-egui/src/lib.rs:7131
-#: crates/ui-egui/src/tagcheck.rs:115
+#: crates/ui-egui/src/tagcheck.rs:117
 msgid "Check Tags"
 msgstr ""
 
@@ -4675,7 +4675,7 @@ msgstr "Seç…"
 msgid "Chord Length"
 msgstr "Kord Uzunluğu"
 
-#: crates/core/src/tag_types.rs:76
+#: crates/core/src/tag_types.rs:79
 #: crates/ui-egui/src/leveltypes.rs:346
 #: crates/ui-egui/src/leveltypes.rs:352
 #: crates/ui-egui/src/leveltypes.rs:361
@@ -6260,7 +6260,7 @@ msgstr "Bileşen (CM): bir ailenin tipi, tıkladığınız yere; Boşluk tuşu o
 msgid "Component (CM): an instance of a family loaded into this one, placed by a click in a plan or an elevation"
 msgstr "Bileşen (CM): bu aileye yüklenmiş bir ailenin örneği; planda veya görünüşte tıklayarak yerleştirilir"
 
-#: crates/core/src/tag_types.rs:880
+#: crates/core/src/tag_types.rs:883
 msgid "Component Tag"
 msgstr ""
 
@@ -8714,7 +8714,7 @@ msgstr "Kapı Kaba Boşluğu: Eklenen Genişlik"
 msgid "Door Schedule"
 msgstr "Kapı Metraj Tablosu"
 
-#: crates/core/src/tag_types.rs:873
+#: crates/core/src/tag_types.rs:876
 msgid "Door Tag"
 msgstr ""
 
@@ -9598,6 +9598,7 @@ msgid "Edit the type"
 msgstr "Tipi düzenle"
 
 #: crates/ui-egui/src/graphics.rs:799
+#: crates/ui-egui/src/graphics.rs:814
 #: crates/ui-egui/src/graphics.rs:839
 #: crates/ui-egui/src/properties.rs:3981
 #: crates/ui-egui/src/properties.rs:5669
@@ -9711,7 +9712,7 @@ msgstr "Eleman {}"
 msgid "Elements"
 msgstr "Elemanlar"
 
-#: crates/ui-egui/src/tagcheck.rs:219
+#: crates/ui-egui/src/tagcheck.rs:221
 msgid "Elements of the kinds these plans tag as you draw. Annotate > Check Tags lists them."
 msgstr ""
 
@@ -10046,7 +10047,7 @@ msgstr "Her baskı kümesi burada zaten her biçimde var"
 msgid "Every slope-defining edge uses the new pitch. Upright edges keep their settings."
 msgstr "Eğimi belirleyen her kenar yeni eğimi kullanır. Dik kenarlar ayarlarını korur."
 
-#: crates/ui-egui/src/tagcheck.rs:120
+#: crates/ui-egui/src/tagcheck.rs:122
 msgid "Every tag here can be read."
 msgstr ""
 
@@ -11311,7 +11312,7 @@ msgstr "Kat Planları"
 msgid "Floor Schedule"
 msgstr "Döşeme Metraj Tablosu"
 
-#: crates/core/src/tag_types.rs:877
+#: crates/core/src/tag_types.rs:880
 msgid "Floor Tag"
 msgstr ""
 
@@ -12580,7 +12581,7 @@ msgstr "Birincil düğmeyle basılı tutulduğunda 3B görünümü imlecin altı
 msgid "Help (Markdown)…"
 msgstr "Yardım (Markdown)…"
 
-#: crates/core/src/tag_types.rs:75
+#: crates/core/src/tag_types.rs:78
 msgid "Hexagon"
 msgstr ""
 
@@ -14446,7 +14447,7 @@ msgstr ""
 msgid "Leave the file's parameter out."
 msgstr "Dosyanın parametresini dışarıda bırak."
 
-#: crates/core/src/tag_types.rs:139
+#: crates/core/src/tag_types.rs:142
 #: crates/ui-egui/src/editor/options.rs:121
 #: crates/ui-egui/src/editor.rs:1785
 #: crates/ui-egui/src/export/mod.rs:992
@@ -16992,7 +16993,7 @@ msgstr ""
 msgid "Net Cut/Fill"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:174
+#: crates/core/src/tag_types.rs:177
 #: crates/ui-egui/src/adaptive_editor.rs:269
 #: crates/ui-egui/src/cowork/chat.rs:56
 #: crates/ui-rune/src/messages.rs:258
@@ -17328,7 +17329,7 @@ msgstr ""
 msgid "No host on this network has that code: type the host's address too"
 msgstr "Bu ağda bu kodu taşıyan bir oturum sahibi yok: oturum sahibinin adresini de yazın"
 
-#: crates/ui-egui/src/tagdrawn.rs:125
+#: crates/ui-egui/src/tagdrawn.rs:128
 msgid "No kind has a tag type yet. Make one with Edit Type on a tag."
 msgstr ""
 
@@ -17373,7 +17374,7 @@ msgstr ""
 msgid "No place, and no projected system of EPSG's, matches."
 msgstr "Hiçbir yer ve EPSG'nin hiçbir projeksiyonlu sistemi eşleşmiyor."
 
-#: crates/ui-egui/src/tagcheck.rs:118
+#: crates/ui-egui/src/tagcheck.rs:120
 msgid "No plan is on a sheet. Open a plan to check its tags."
 msgstr ""
 
@@ -17523,7 +17524,7 @@ msgstr "Anma"
 msgid "Non-Normalized Curve Parameter"
 msgstr "Normalleştirilmemiş Eğri Parametresi"
 
-#: crates/core/src/tag_types.rs:73
+#: crates/core/src/tag_types.rs:76
 #: crates/ui-egui/src/adaptive_editor.rs:271
 #: crates/ui-egui/src/background.rs:20
 #: crates/ui-egui/src/curtain.rs:330
@@ -18079,7 +18080,7 @@ msgstr "Sayısal"
 #: crates/ui-egui/src/site/toposurface.rs:178
 #: crates/ui-egui/src/stairdisplay.rs:137
 #: crates/ui-egui/src/standards.rs:936
-#: crates/ui-egui/src/tagdrawn.rs:154
+#: crates/ui-egui/src/tagdrawn.rs:157
 #: crates/ui-egui/src/tagtypes.rs:340
 #: crates/ui-egui/src/takeoff.rs:97
 #: crates/ui-egui/src/templates.rs:782
@@ -22971,7 +22972,7 @@ msgstr "Şerit paneli"
 msgid "Ridge Board"
 msgstr "Mahya Tahtası"
 
-#: crates/core/src/tag_types.rs:140
+#: crates/core/src/tag_types.rs:143
 #: crates/ui-egui/src/editor/options.rs:121
 #: crates/ui-egui/src/editor.rs:1785
 #: crates/ui-egui/src/export/mod.rs:994
@@ -23084,7 +23085,7 @@ msgstr "Çatı (OpenStreetMap etiketlerinin verdiği biçim, yoksa düz)"
 msgid "Roof Profile"
 msgstr "Çatı Profili"
 
-#: crates/core/src/tag_types.rs:879
+#: crates/core/src/tag_types.rs:882
 msgid "Roof Tag"
 msgstr ""
 
@@ -23196,11 +23197,11 @@ msgstr "Mahal Kaplaması"
 msgid "Room Name"
 msgstr "Mahal Adı"
 
-#: crates/core/src/tag_types.rs:887
+#: crates/core/src/tag_types.rs:890
 msgid "Room Name and Area"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:887
+#: crates/core/src/tag_types.rs:890
 msgid "Room Name, Number and Area"
 msgstr ""
 
@@ -23230,7 +23231,7 @@ msgstr "Mahal Ayırıcı"
 msgid "Room Separator: lines that bound rooms as walls do, to split an open space; click from point to point"
 msgstr "Mahal Ayırıcı: açık bir alanı bölmek için, duvarlar gibi mahalleri sınırlayan çizgiler; noktadan noktaya tıklayın"
 
-#: crates/core/src/tag_types.rs:875
+#: crates/core/src/tag_types.rs:878
 msgid "Room Tag"
 msgstr ""
 
@@ -26377,7 +26378,7 @@ msgstr "Taşıyıcı Kolon"
 msgid "Structural Column (CL): click where it stands"
 msgstr "Taşıyıcı Kolon (CL): durduğu yere tıklayın"
 
-#: crates/core/src/tag_types.rs:881
+#: crates/core/src/tag_types.rs:884
 msgid "Structural Column Tag"
 msgstr ""
 
@@ -26924,7 +26925,7 @@ msgid "Tabs"
 msgstr ""
 
 #: crates/ui-egui/src/lang.rs:38
-#: crates/ui-egui/src/tagcheck.rs:128
+#: crates/ui-egui/src/tagcheck.rs:130
 #: crates/ui-rune/src/messages.rs:358
 msgid "Tag"
 msgstr "Etiket"
@@ -26934,7 +26935,7 @@ msgstr "Etiket"
 msgid "Tag All"
 msgstr "Hepsini Etiketle"
 
-#: crates/ui-egui/src/tagcheck.rs:137
+#: crates/ui-egui/src/tagcheck.rs:139
 msgid "Tag All {}"
 msgstr ""
 
@@ -26945,7 +26946,7 @@ msgstr ""
 #: crates/ui-egui/src/graphics.rs:129
 #: crates/ui-egui/src/graphics.rs:810
 #: crates/ui-egui/src/graphics.rs:814
-#: crates/ui-egui/src/tagdrawn.rs:115
+#: crates/ui-egui/src/tagdrawn.rs:118
 #: crates/ui-egui/src/templates.rs:731
 msgid "Tag as You Draw"
 msgstr ""
@@ -26960,7 +26961,7 @@ msgstr "Kategoriye Göre Etiketle"
 msgid "Tag by Category (TG): click an element to tag it with its type, a door's or window's mark, or the field in Label"
 msgstr "Kategoriye Göre Etiketle (TG): bir elemanı tipiyle, kapı veya pencerenin işaretiyle ya da Etiket alanıyla etiketlemek için tıklayın"
 
-#: crates/ui-egui/src/tagcheck.rs:128
+#: crates/ui-egui/src/tagcheck.rs:130
 msgid "Tag it at the first clear spot"
 msgstr ""
 
@@ -27954,7 +27955,7 @@ msgstr "Anahtar bu bilgisayarda kalır: istek buradan yapılır. Yanıt bu oturu
 msgid "The kinds of wire, by material and insulation, and the current each size carries."
 msgstr "Malzemeye ve yalıtıma göre iletken türleri ve her kesitin taşıdığı akım."
 
-#: crates/ui-egui/src/tagdrawn.rs:187
+#: crates/ui-egui/src/tagdrawn.rs:190
 msgid "The kinds this plan tags: what you draw of them has a tag, and ticking a kind tags what is there already"
 msgstr ""
 
@@ -30925,7 +30926,7 @@ msgstr "Görünüm Şablonları (VT): bir görünümün ayarları bir ad altınd
 
 #: crates/ui-egui/src/background_grid.rs:95
 #: crates/ui-egui/src/stairdisplay.rs:87
-#: crates/ui-egui/src/tagdrawn.rs:112
+#: crates/ui-egui/src/tagdrawn.rs:115
 msgid "View template {}"
 msgstr "Görünüm şablonu {}"
 
@@ -31312,7 +31313,7 @@ msgstr ""
 msgid "Wall Sweeps ({})"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:876
+#: crates/core/src/tag_types.rs:879
 msgid "Wall Tag"
 msgstr ""
 
@@ -31578,7 +31579,7 @@ msgstr ""
 msgid "What would be left are points alone, which face no way to measure along."
 msgstr "Geriye yalnızca noktalar kalırdı; bunlar boyunca ölçülecek bir yöne bakmaz."
 
-#: crates/ui-egui/src/tagdrawn.rs:122
+#: crates/ui-egui/src/tagdrawn.rs:125
 msgid "What you draw of these kinds has a tag. Ticking one tags what is there already."
 msgstr ""
 
@@ -31592,7 +31593,7 @@ msgstr "Yenilikler"
 msgid "When"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:172
+#: crates/core/src/tag_types.rs:175
 msgid "When Moved Away"
 msgstr ""
 
@@ -31839,7 +31840,7 @@ msgstr "Pencere Kaba Boşluğu: Eklenen Genişlik"
 msgid "Window Schedule"
 msgstr "Pencere Metraj Tablosu"
 
-#: crates/core/src/tag_types.rs:874
+#: crates/core/src/tag_types.rs:877
 msgid "Window Tag"
 msgstr ""
 
@@ -31908,7 +31909,7 @@ msgstr "Tel Kafes"
 msgid "Wires"
 msgstr "İletkenler"
 
-#: crates/ui-egui/src/tagcheck.rs:218
+#: crates/ui-egui/src/tagcheck.rs:220
 msgid "Without a tag in any of these plans: {}"
 msgstr ""
 
@@ -33666,7 +33667,7 @@ msgstr "{} (planlanan)"
 msgid "{} (primary)"
 msgstr "{} (birincil)"
 
-#: crates/ui-egui/src/tagdrawn.rs:134
+#: crates/ui-egui/src/tagdrawn.rs:137
 msgid "{} ({} without a tag)"
 msgstr ""
 
