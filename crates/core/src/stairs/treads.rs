@@ -274,19 +274,22 @@ fn upright(f: &Frame, side: &[(f64, f64)], y0: f64, y1: f64) -> Vec<[P3; 3]> {
 struct Flight {
     each: f64,
     going: f64,
+    /// Whether it stands on a floor, not on a landing.
+    standing: bool,
     /// How low its stringers go at its foot.
     floor: f64,
 }
 
 /// A cut stringer's side: flat under each tread, upright behind each riser, its underside `deep` from the notches' outside
-/// corners, square to the slope, cut level at the floor.
+/// corners, square to the slope, cut level at the floor it stands on.
 fn notched(run: &Run, t: &StairType, at: &Flight, deep: f64) -> Vec<(f64, f64)> {
     let rt = t.riser_thickness.max(0.0).min(at.going * 0.5);
     let under = |k: u32| run.z.0 + f64::from(k) * at.each - t.tread_cover.max(0.0) - t.tread();
     let slope = at.each / at.going;
     let deep = upright_depth(deep, at.each, at.going);
     let low = |x: f64| (under(1) - deep + slope * (x - rt)).max(at.floor);
-    let (foot, head) = (rt, run.length);
+    // Off a landing it starts at the riser's face, under the riser, against what carries the landing.
+    let (foot, head) = (if at.standing { rt } else { 0.0 }, run.length);
     let mut side = vec![(foot, low(foot))];
     let bend = rt + (at.floor - under(1) + deep) / slope;
     if bend > foot + 1e-6 && bend < head - 1e-6 {
@@ -297,6 +300,9 @@ fn notched(run: &Run, t: &StairType, at: &Flight, deep: f64) -> Vec<(f64, f64)> 
         let (a, b) = (f64::from(k - 1) * at.going + rt, (f64::from(k) * at.going + rt).min(head));
         side.push((b, under(k)));
         side.push((a, under(k)));
+    }
+    if !at.standing {
+        side.extend([(rt, run.z.0), (0.0, run.z.0)]);
     }
     side.dedup_by(|a, b| (a.0 - b.0).abs() < 1e-9 && (a.1 - b.1).abs() < 1e-9);
     side
@@ -407,7 +413,7 @@ pub fn shaped(m: &Model, st: &Stair) -> Vec<Solid> {
             continue;
         }
         let standing = floors.iter().any(|z| (run.z.0 - z).abs() < 1e-6);
-        let at = Flight { each, going, floor: if standing { run.z.0 } else { run.z.0 - t.tread() - fin } };
+        let at = Flight { each, going, standing, floor: if standing { run.z.0 } else { run.z.0 - t.tread() - fin } };
         let ends = edges(t, sides(t, st), run.width);
         if ends[0].to + ends[1].to <= 1e-6 {
             continue;

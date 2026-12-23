@@ -4225,6 +4225,11 @@ fn section_base_cancellable(
             ground_layers(&mut d, m, t, rings, v.start + u.perp() * 0.013, u);
             continue;
         }
+        if let Some(Element::Stair(st)) = m.elements.get(owner) {
+            d.owner = Some(owner);
+            stair_pieces(&mut d, m, st, &look, (v.start + u * first, u, last - first), first);
+            continue;
+        }
         let layers = match m.elements.get(owner) {
             Some(Element::Floor(f)) => m.type_layers("floor", &f.type_name),
             Some(Element::Roof(r)) => m.type_layers("roof", &r.type_name),
@@ -7429,6 +7434,54 @@ fn leaning_layers(
             }
         }
     }
+}
+
+/// What a section cuts of stair `st` along unit `u` from `p`, `len` long, drawn `first` along it, told apart: its structure,
+/// its finishes, its nosings and its coves, each group of a material its material's cut pattern, with a thin line round it. A
+/// stair all of one material and one group stays as it is cut.
+fn stair_pieces(d: &mut Drawing, m: &Model, st: &Stair, look: &Look, (p, u, len): (P2, P2, f64), first: f64) {
+    let (Some(owner), Some(t)) = (d.owner, m.types.stair.get(&st.type_name)) else { return };
+    let mut groups: Vec<((String, stairs::Role), Vec<Vec<P2>>)> = Vec::new();
+    for solid in stairs::solids(m, st).unwrap_or_default() {
+        // An edge shaped on its own tread is that board's: only one of a profile or a material is a piece on it.
+        let own = t.nosing_profile.is_some() || !t.nosing_material.is_empty();
+        let role = if solid.role == stairs::Role::Nosing && !own { stairs::Role::Body } else { solid.role };
+        let key = (solid.material(t).to_string(), role);
+        let solid = view3d::Solid::of_stair(owner, &solid);
+        if !solid.seen_in(look) {
+            continue;
+        }
+        let rings: Vec<Vec<P2>> =
+            solid.section_cuts(p, u, len).into_iter().map(|r| r.into_iter().map(|q| P2(q.0 + first, q.1)).collect()).collect();
+        match groups.iter_mut().find(|(k, _)| *k == key) {
+            _ if rings.is_empty() => {}
+            Some((_, all)) => all.extend(rings),
+            None => groups.push((key, rings)),
+        }
+    }
+    if groups.len() < 2 {
+        return;
+    }
+    for ((material, role), rings) in &groups {
+        let structure = *role == stairs::Role::Body && *material == t.material;
+        let function = if structure { Function::Structure } else { Function::Finish };
+        let layer = Layer { function, material: material.clone(), ..Default::default() };
+        for ring in rings {
+            let (lo, hi) = ring.iter().fold((P2(f64::MAX, f64::MAX), P2(f64::MIN, f64::MIN)), |(lo, hi), q| {
+                (P2(lo.0.min(q.0), lo.1.min(q.1)), P2(hi.0.max(q.0), hi.1.max(q.1)))
+            });
+            let room = (hi.0 - lo.0).min(hi.1 - lo.1) * d.view.scale;
+            cut_layer(d, m, &layer, ring, P2(1.0, 0.0), room);
+        }
+    }
+    d.part(Part::Pattern);
+    for (_, rings) in groups.into_iter().filter(|((material, role), _)| *role != stairs::Role::Body || *material != t.material) {
+        let pieces: Vec<(Id, Vec<P2>)> = rings.into_iter().map(|r| (owner, r)).collect();
+        for run in union_edges(&pieces, 1.0, None, &|_| true).into_iter().flat_map(|(_, runs)| runs) {
+            d.line(&run, Pen::PROJECTION, INK, false);
+        }
+    }
+    d.part(Part::Cut);
 }
 
 /// A layer where it's cut, along `ring`: where it's `room` px wide or more, its material's cut

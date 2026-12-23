@@ -319,3 +319,47 @@ fn a_section_snaps_to_a_cut_stringer_as_it_is_drawn_and_not_to_the_box_round_it(
     let f = snap(&s.model, section, P2(1000.0 + head + 5.0, top - 5.0), reached, &[], false, &Snaps::default());
     assert_eq!(f.kind, Kind::Endpoint, "{f:?}");
 }
+
+#[test]
+fn a_cut_stringer_off_a_landing_starts_at_its_riser_s_face() {
+    let path = json!([{"to": [2240, 0]}, {"to": [3240, 0], "landing": true}, {"to": [5480, 0]}]);
+    let mut s = Session::new();
+    run(&mut s, "type", typed(json!({})));
+    let id =
+        run(&mut s, "stair", json!({"start": [0, 0], "path": path, "height": 3000, "width": 1000, "type": "Cut"}))["id"].as_u64().unwrap();
+    let l = stairs::stair(&s.model, &of(&s, id));
+    let up = &l.runs[1];
+    let cut = meshes(&s, id, K::Supports);
+    let upper = cut.iter().find(|c| reach(c, 0).1 > up.start.0 + 500.0).expect("the upper flight's");
+    closed(upper);
+    assert!(near(reach(upper, 0).0, up.start.0), "no slot under the riser: {:?}", reach(upper, 0));
+    let foot = upper.iter().flatten().filter(|p| near(p[0], up.start.0)).fold(f64::MIN, |a, p| a.max(p[2]));
+    assert!(near(foot, up.z.0), "up to the riser standing on the landing: {foot}");
+    // One off the floor still starts behind its riser, which stands on the floor.
+    let lower = cut.iter().find(|c| near(reach(c, 0).0, 19.0));
+    assert!(lower.is_some());
+}
+
+#[test]
+fn a_section_tells_a_nosing_and_a_cove_from_the_tread_they_are_on() {
+    use crate::render::{LIGHT_POCHE, Prim};
+    let light = |own: Value| {
+        let (mut s, id) = stair(json!({}), json!({}));
+        run(&mut s, "material", json!({"name": "Oak"}));
+        let t = typed(own);
+        run(&mut s, "type", t);
+        let v = run(&mut s, "section", json!({"start": [-1000, 0], "end": [6000, 0], "depth": 2000}))["id"].as_u64().unwrap();
+        let view = crate::render::section_fit(&s.model, v, 2400, 1200);
+        let d = crate::render::section(&s.model, v, view);
+        d.prims
+            .iter()
+            .zip(&d.owners)
+            .filter(|(p, o)| **o == Some(id) && matches!(p, Prim::Fill { color, .. } if *color == LIGHT_POCHE))
+            .count()
+    };
+    assert_eq!(light(json!({"nosing_cove": 0})), 0, "all of one piece and one material: as it is cut");
+    let (s, id) = stair(json!({}), json!({}));
+    let risers = stairs::stair(&s.model, &of(&s, id)).runs[0].risers as usize;
+    assert!(light(json!({})) >= risers - 1, "a cove under each tread");
+    assert!(light(json!({"nosing_cove": 0, "tread_cover": 10, "cover_material": "Oak"})) >= risers - 1, "a finish on each tread");
+}
