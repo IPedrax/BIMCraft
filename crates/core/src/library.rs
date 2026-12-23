@@ -416,9 +416,19 @@ fn in_order(n: usize, m: usize, weigh: impl Fn(usize, usize) -> Option<u32>) -> 
 }
 
 /// [`keep_parts`] for a type's layers: each of `new` without an id of its own takes those of the layer of `old` it is, by what it does and is
-/// made of before by its place, so a layer put in before others leaves them theirs, and what names one (a dimension, a tag) names it still.
+/// made of before by its place, so a layer put in before others leaves them theirs, and what names one (a dimension, a tag) names it still. Layers alike are told
+/// apart by their order: a list read back with its ids or GUIDs is exact.
 pub fn keep_layers(old: &[crate::model::Layer], new: &mut [crate::model::Layer]) {
     use crate::model::Layer;
+    // One named by its id alone or its GUID alone is that layer in both.
+    for o in old {
+        let (id, guid) = (|l: &Layer| !crate::ids::unset(&l.id) && l.id == o.id, |l: &Layer| !l.guid.is_nil() && l.guid == o.guid);
+        if new.iter().filter(|l| id(l) || guid(l)).count() == 1
+            && let Some(l) = new.iter_mut().find(|l| (id(l) && l.guid.is_nil()) || (guid(l) && crate::ids::unset(&l.id)))
+        {
+            (l.id, l.guid) = (o.id, o.guid);
+        }
+    }
     let free = |l: &Layer| crate::ids::unset(&l.id) && l.guid.is_nil();
     // A layer given by its id or GUID is that one, and no other's.
     let given = |o: &Layer| new.iter().any(|n| (!crate::ids::unset(&n.id) && n.id == o.id) || (!n.guid.is_nil() && n.guid == o.guid));
@@ -2565,6 +2575,16 @@ mod tests {
         let named = give(json!([own, layer("finish", "Concrete", 90.0)]));
         assert_eq!(named[0], b);
         assert_ne!(named[1], b);
+        // Named by its id alone or by its GUID alone, wherever it stands, it is that one in both.
+        let held = |s: &Session| s.model.types.wall["T"].layers.iter().map(|l| (l.id, l.guid)).collect::<Vec<_>>();
+        let mut s = Session::new();
+        s.execute("type", &json!({"category": "wall", "name": "T", "layers": [brick(), stud()]})).unwrap();
+        let were = held(&s);
+        let (mut by_id, mut by_guid) = (brick(), stud());
+        (by_id["id"], by_guid["guid"]) = (json!(were[0].0), json!(were[1].1));
+        s.execute("type", &json!({"category": "wall", "name": "T", "layers": [by_guid, gyp(), by_id]})).unwrap();
+        let now = held(&s);
+        assert_eq!([now[0], now[2]], [were[1], were[0]]);
     }
 
     #[test]
