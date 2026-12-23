@@ -58,6 +58,14 @@ const VERTICAL: &str = msg!("Vertical");
 const HORIZONTAL: &str = msg!("Horizontal");
 const PERPENDICULAR: &str = msg!("Perpendicular");
 
+fn cut_label(cut: RakeCut) -> &'static str {
+    match cut {
+        RakeCut::Vertical => VERTICAL,
+        RakeCut::Horizontal => HORIZONTAL,
+        RakeCut::Perpendicular => PERPENDICULAR,
+    }
+}
+
 /// Over the loaded profiles in a list of fascia types: picking one makes its type.
 pub(crate) const FROM_PROFILES: &str = msg!("New type from a loaded profile");
 
@@ -400,7 +408,8 @@ impl BimApp {
             });
             // Greyed on a board with no gable to climb, so that the ribbon keeps its shape from one fascia to the next.
             let climbs = self.fascia_climbs(roof, n);
-            crate::ribbon::yielding(ui, msg!("End Cut"), |ui| {
+            let chosen = climbs.then(|| cut_label(f.rake_cut));
+            crate::ribbon::yielding_choice(ui, msg!("End Cut"), chosen, |ui| {
                 ui.add_enabled_ui(climbs, |ui| {
                     for (cut, name) in RakeCut::ALL {
                         let (icon, label, tip) = match cut {
@@ -512,11 +521,7 @@ impl BimApp {
         egui::Grid::new(("fascia-properties", roof, n)).num_columns(2).show(ui, |ui| {
             if climbs {
                 let l = ui.label(t("End Cut"));
-                let label = |c: RakeCut| match c {
-                    RakeCut::Vertical => t(VERTICAL),
-                    RakeCut::Horizontal => t(HORIZONTAL),
-                    RakeCut::Perpendicular => t(PERPENDICULAR),
-                };
+                let label = |c: RakeCut| t(cut_label(c));
                 let list = egui::ComboBox::from_id_salt(("fascia-cut", roof, n)).selected_text(label(f.rake_cut)).show_ui(ui, |ui| {
                     for (c, name) in RakeCut::ALL {
                         if ui.selectable_label(c == f.rake_cut, label(c)).clicked() && c != f.rake_cut {

@@ -7,11 +7,14 @@
 //! roof's corner to the face of the eave's fascia there and covers its end ([`eave_reach`]); horizontal, it stops on a level
 //! plane at the height of its line at the corner. A rake never mitres with an eave.
 
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 
 use super::{Fascia, FasciaAt, edge_run, not_an_eave, section};
 use crate::geom::{P2, Region};
-use crate::model::{Model, Roof, Slope, TOL};
+use crate::ids::Id;
+use crate::model::{Element, Model, Roof, Slope, TOL};
 use crate::view3d::{P3, cross, dot, unit};
 use crate::walls::Plane;
 use crate::walls::sweeps::Built;
@@ -70,10 +73,30 @@ pub fn climbs(m: &Model, r: &Roof, f: &Fascia) -> bool {
 }
 
 /// Whether fascia `n` of roof `id` asks for a horizontal cut on a gable too flat for one ([`MIN_LEVEL_CUT`]).
-pub(crate) fn too_flat(m: &Model, id: crate::ids::Id, n: usize) -> bool {
-    let Some(crate::model::Element::Roof(r)) = m.elements.get(id) else { return false };
+fn too_flat(m: &Model, id: Id, n: usize) -> bool {
+    let Some(Element::Roof(r)) = m.elements.get(id) else { return false };
     let Some(f) = r.fascias.get(n).filter(|f| f.rake_cut == RakeCut::Horizontal) else { return false };
     runs(m, r, f).iter().any(|run| !level(run.d) && run.d[2].abs() < MIN_LEVEL_CUT.to_radians().sin())
+}
+
+/// What a fascia's command says of its boards up the gables: a note for each thing they couldn't be, and the roofs they land on.
+pub(crate) fn told(m: &Model, id: Id, n: usize) -> (Vec<String>, Vec<Id>) {
+    let Some(Element::Roof(r)) = m.elements.get(id) else { return Default::default() };
+    let Some(f) = r.fascias.get(n) else { return Default::default() };
+    let boards = boards(m, r, f);
+    let mut notes = Vec::new();
+    if too_flat(m, id, n) {
+        notes.push(format!("a gable under {MIN_LEVEL_CUT}° is too flat for a horizontal cut: its boards end in a vertical one"));
+    }
+    if boards.over > 0 {
+        let what = "the horizontal cut is at or over the top of the gable's slope";
+        notes.push(format!("{what}: {} of its boards left out; lower `rake_cut_offset`", boards.over));
+    }
+    let short = section(m, f).map_or(0, |(regions, _)| boards.runs.iter().filter(|run| run.crossed(&regions)).count());
+    if short > 0 {
+        notes.push(format!("{short} of its boards too short for the cuts at both ends: cut square"));
+    }
+    (notes, boards.on)
 }
 
 /// The way from `a` to `b`, of length 1.
@@ -200,13 +223,55 @@ fn peak_plane(d1: P3, d2: P3) -> P3 {
 }
 
 /// Where a board of fascia `f` running `d` ends and the plane it is cut in there, its line coming down to the roof's corner `p`
-/// the way `away` and the eave's fascia there standing `on` along that line past the corner.
-fn lower_end(f: &Fascia, p: P3, d: P3, away: P3, on: f64) -> (P3, P3) {
+/// the way `away`, the eave's fascia there standing `on` along that line past the corner. `land` is the height a horizontal cut
+/// is made at, its offset over it.
+fn lower_end(f: &Fascia, p: P3, d: P3, away: P3, on: f64, land: f64) -> (P3, P3) {
     match f.rake_cut {
-        RakeCut::Horizontal if d[2].abs() >= MIN_LEVEL_CUT.to_radians().sin() => (along(p, d, f.rake_cut_offset / d[2]), [0.0, 0.0, 1.0]),
+        RakeCut::Horizontal if cuts_level(d) => (along(p, d, (land - p[2] + f.rake_cut_offset) / d[2]), LEVEL),
         RakeCut::Perpendicular => (along(p, away, on), d),
         _ => (along(p, away, on), unit([d[0], d[1], 0.0])),
     }
+}
+
+/// The normal of a horizontal cut's plane.
+const LEVEL: P3 = [0.0, 0.0, 1.0];
+
+/// Whether a board running `d` is steep enough for a horizontal cut.
+fn cuts_level(d: P3) -> bool {
+    d[2].abs() >= MIN_LEVEL_CUT.to_radians().sin()
+}
+
+/// Whether `e` is a roof with a board whose horizontal cut may land on another roof (`landing`).
+pub(crate) fn lands(e: &Element) -> bool {
+    matches!(e, Element::Roof(r) if r.fascias.iter().any(|f| f.rake_cut == RakeCut::Horizontal))
+}
+
+/// The roof a horizontal cut of a board of roof `r` lands on, at its corner `p`, the way up the gable in plan being `w`: another
+/// roof that lies under the board's foot, its top there within `depth` of the corner's height, as the low roof across a
+/// pediment does. Its id, and that top's height at the corner.
+fn landing(m: &Model, r: &Roof, p: P3, w: P2, depth: f64) -> Option<(Id, f64)> {
+    /// How far a corner drawn on the low roof's own edge may miss it, mm.
+    const NEAR: f64 = 1.0;
+    let (at, foot) = (P2(p[0], p[1]), P2(p[0], p[1]) + w * (5.0 * NEAR));
+    let mut best: Option<(Id, f64)> = None;
+    for id in m.rare("roof") {
+        let Some(Element::Roof(o)) = m.elements.get(id) else { continue };
+        let b = crate::geom::ring_box(&o.boundary, NEAR);
+        if std::ptr::eq(o, r) || at.0 < b[0] || at.0 > b[2] || at.1 < b[1] || at.1 > b[3] {
+            continue;
+        }
+        for (ring, _, top) in m.roof_prisms(o) {
+            let over = |q: P2| {
+                crate::geom::contains(&ring, q)
+                    || crate::geom::ring_edges(&ring).any(|(a, b)| crate::geom::dist_to_segment(q, a, b) <= NEAR)
+            };
+            let z = top.at(at);
+            if over(at) && over(foot) && (z - p[2]).abs() <= depth && best.is_none_or(|(_, b)| z > b) {
+                best = Some((id, z));
+            }
+        }
+    }
+    best
 }
 
 /// How far out from level edge `k` of roof `r` the fascias on it stand, mm: the reach of the one that stands out farthest, 0 with
@@ -233,18 +298,35 @@ fn beside(r: &Roof, k: usize) -> Option<(usize, usize)> {
     None
 }
 
+/// Fascia `f`'s boards up a roof's gables, and what its command says of them.
+#[derive(Default)]
+pub(super) struct Boards {
+    pub runs: Vec<RakeRun>,
+    /// How many stretches a horizontal cut at or over their top leaves nothing of.
+    pub over: usize,
+    /// The roofs its horizontal cuts land on.
+    pub on: Vec<Id>,
+}
+
 /// Fascia `f`'s runs up the upright edges of roof `r` it names: a board for each pitch of each edge.
 pub(super) fn runs(m: &Model, r: &Roof, f: &Fascia) -> Vec<RakeRun> {
+    boards(m, r, f).runs
+}
+
+/// [`runs`], with what was left out and what they land on.
+pub(super) fn boards(m: &Model, r: &Roof, f: &Fascia) -> Boards {
     let up = match m.roof_uprights(r) {
         Ok(up) if r.slope != 0.0 && f.edges.iter().any(|k| up.get(*k) == Some(&true)) => up,
-        _ => return Vec::new(),
+        _ => return Boards::default(),
     };
-    let Some(faces) = Faces::of(m, r) else { return Vec::new() };
-    let mut out = Vec::new();
+    let Some(faces) = Faces::of(m, r) else { return Boards::default() };
+    let (mut out, mut over, mut on_roofs) = (Vec::new(), 0, BTreeSet::new());
+    let level_cut = f.rake_cut == RakeCut::Horizontal;
+    let depth = if level_cut { section(m, f).map_or(0.0, |(_, s)| s.top - s.bottom) } else { 0.0 };
     for &k in f.edges.iter().filter(|k| up.get(**k) == Some(&true)) {
         let (Some((a, b)), Some((before, after))) = (edge_run(r, k), beside(r, k)) else { continue };
         // The end at `p` of a run going `d`, `away` out of it: where it is, and the plane it is cut in.
-        let end = |p: P3, d: P3, away: P3| -> (P3, P3) {
+        let mut end = |p: P3, d: P3, away: P3| -> (P3, P3) {
             let near = |c: P2| c.dist(P2(p[0], p[1])) <= 2.0 * TOL;
             let corner = if near(a) && dot(away, d) < 0.0 {
                 Some(before)
@@ -277,10 +359,17 @@ pub(super) fn runs(m: &Model, r: &Roof, f: &Fascia) -> Vec<RakeRun> {
             let out = edge_run(r, j).map(|(a, b)| crate::walls::sweeps::right((b - a).unit())).unwrap_or(P2(0.0, 0.0));
             let c = out.dot(P2(away[0], away[1]));
             let on = if c > 0.05 { eave_reach(m, r, j) / c } else { 0.0 };
-            if away[2] < 0.0 { lower_end(f, p, d, away, on) } else { (along(p, away, on), unit([d[0], d[1], 0.0])) }
+            if away[2] >= 0.0 {
+                return (along(p, away, on), unit([d[0], d[1], 0.0]));
+            }
+            let up = P2(-away[0], -away[1]).unit();
+            let low = if level_cut && cuts_level(d) { landing(m, r, p, up, depth) } else { None };
+            on_roofs.extend(low.map(|(id, _)| id));
+            lower_end(f, p, d, away, on, low.map_or(p[2], |(_, z)| z))
         };
         for line in faces.lines(r, k, f.at) {
             let ways: Vec<P3> = line.windows(2).map(|w| direction(w[0], w[1])).collect();
+            let first = out.len();
             for (i, (w, &d)) in line.windows(2).zip(&ways).enumerate() {
                 let (a, cut_a) = match i.checked_sub(1).and_then(|i| ways.get(i)) {
                     Some(&before) => (w[0], peak_plane(before, d)),
@@ -292,9 +381,37 @@ pub(super) fn runs(m: &Model, r: &Roof, f: &Fascia) -> Vec<RakeRun> {
                 };
                 out.push(RakeRun { a, b, d, cut_a, cut_b });
             }
+            if level_cut {
+                over += held_under(&mut out, first);
+            }
         }
     }
-    out
+    Boards { runs: out, over, on: on_roofs.into_iter().collect() }
+}
+
+/// The stretches of a gable's line from `first` on, held to its horizontal cuts' planes: one the plane is at or over the top of
+/// is taken out, and the next up the same side starts at the plane instead. How many were taken out.
+fn held_under(runs: &mut Vec<RakeRun>, first: usize) -> usize {
+    let had = runs.len();
+    // Nothing left of a run: its cut, from one end, is at or past its other end.
+    let gone = |run: &RakeRun| dot([run.b[0] - run.a[0], run.b[1] - run.a[1], run.b[2] - run.a[2]], run.d) <= TOL;
+    while let Some(low) = runs.get(first).filter(|run| run.cut_a == LEVEL && gone(run)) {
+        let z = low.a[2];
+        runs.remove(first);
+        match runs.get_mut(first).filter(|next| next.d[2] > 0.0 && cuts_level(next.d)) {
+            Some(next) => (next.a, next.cut_a) = (along(next.a, next.d, (z - next.a[2]) / next.d[2]), LEVEL),
+            None => break,
+        }
+    }
+    while runs.len() > first && runs.last().is_some_and(|run| run.cut_b == LEVEL && gone(run)) {
+        let Some(low) = runs.pop() else { break };
+        let left = runs.len() > first;
+        match runs.last_mut().filter(|_| left).filter(|next| next.d[2] < 0.0 && cuts_level(next.d)) {
+            Some(next) => (next.b, next.cut_b) = (along(next.b, next.d, (low.b[2] - next.b[2]) / next.d[2]), LEVEL),
+            None => break,
+        }
+    }
+    had - runs.len()
 }
 
 fn dist(a: P3, b: P3) -> f64 {
@@ -307,8 +424,8 @@ impl RakeRun {
         dist(self.a, self.b)
     }
 
-    /// The piece it is, of a profile of `regions` whose x goes from `lo` to `hi`.
-    pub(super) fn built(&self, regions: &[Region], (lo, hi): (f64, f64), material: &str) -> Result<Built, String> {
+    /// Its two ends as frames of its profile: where its origin is, and the profile's axes there, sheared into the cut's plane.
+    fn frames(&self) -> [(P3, P3, P3); 2] {
         let d = self.d;
         let right = crate::walls::sweeps::right(P2(d[0], d[1]).unit());
         let x = [right.0, right.1, 0.0];
@@ -319,11 +436,25 @@ impl RakeRun {
             let n = if dot(d, n).abs() < 0.05 { d } else { n };
             (at, into(x, n), into(y, n))
         };
-        let (mut start, mut end) = (frame(self.a, self.cut_a), frame(self.b, self.cut_b));
-        // Two cuts that cross on a short run leave no board between them: cut square, as an eave's are.
-        let reach = |(at, x, y): (P3, P3, P3), q: P2| dot(at, d) + dot(x, d) * q.0 + dot(y, d) * q.1;
-        if regions.iter().flat_map(|g| &g.outer).any(|q| reach(end, *q) - reach(start, *q) <= TOL) {
-            (start, end) = (frame(self.a, d), frame(self.b, d));
+        [frame(self.a, self.cut_a), frame(self.b, self.cut_b)]
+    }
+
+    /// Whether its two cuts cross within a profile of `regions`, leaving no board between them there: it is cut square instead,
+    /// as an eave's run is.
+    pub(super) fn crossed(&self, regions: &[Region]) -> bool {
+        let reach = |(at, x, y): (P3, P3, P3), q: P2| dot(at, self.d) + dot(x, self.d) * q.0 + dot(y, self.d) * q.1;
+        let [start, end] = self.frames();
+        regions.iter().flat_map(|g| &g.outer).any(|q| reach(end, *q) - reach(start, *q) <= TOL)
+    }
+
+    /// The piece it is, of a profile of `regions` whose x goes from `lo` to `hi`.
+    pub(super) fn built(&self, regions: &[Region], (lo, hi): (f64, f64), material: &str) -> Result<Built, String> {
+        let d = self.d;
+        let right = crate::walls::sweeps::right(P2(d[0], d[1]).unit());
+        let [mut start, mut end] = self.frames();
+        if self.crossed(regions) {
+            let square = RakeRun { cut_a: d, cut_b: d, ..*self };
+            [start, end] = square.frames();
         }
         let tris = crate::family::forms::sweep_cut(regions, &[start, end])?;
         let u = P2(d[0], d[1]).unit();
@@ -347,9 +478,7 @@ impl RakeRun {
 pub(crate) fn turned(m: &Model, before: &Model) -> Vec<serde_json::Value> {
     let mut out = Vec::new();
     for id in m.rare("roof") {
-        let (Some(crate::model::Element::Roof(now)), Some(crate::model::Element::Roof(old))) =
-            (m.elements.get(id), before.elements.get(id))
-        else {
+        let (Some(Element::Roof(now)), Some(Element::Roof(old))) = (m.elements.get(id), before.elements.get(id)) else {
             continue;
         };
         if now.fascias.is_empty()
