@@ -7780,6 +7780,7 @@ mod spacemouse;
 mod spots;
 mod standards;
 mod start;
+mod starter_library;
 mod starting_view;
 mod status_links;
 mod steel;

@@ -1,0 +1,125 @@
+//! A small picture of a library's entry, for a front end's list: a profile's shape, a family standing on its own, a type's
+//! profile. An entry with nothing of its own to show (a wall type) has none, and the front end shows its category's icon.
+
+use super::{Item, Library, bare, needs};
+use crate::family::{Family, annotation};
+use crate::geom::P2;
+use crate::library::Kind;
+use crate::model::Element;
+use crate::view3d::{AZIMUTH, ELEVATION, Scene};
+
+/// The longest side a picture is made at, px.
+const MAX_SIDE: u32 = 512;
+/// Samples along each side of a pixel of a profile's shape, for smooth edges.
+const SAMPLES: u32 = 4;
+
+/// Pixels, row by row: red, green, blue and alpha.
+pub struct Picture {
+    pub side: u32,
+    pub rgba: Vec<u8>,
+    /// A shape in white on nothing, to be tinted with the front end's ink; else a picture as it is.
+    pub ink: bool,
+}
+
+/// The picture of `item`, `side` px square; none for what has nothing of its own to show.
+pub fn picture(library: &Library, item: &Item, side: u32) -> Option<Picture> {
+    let side = side.clamp(8, MAX_SIDE);
+    let m = &*library.model;
+    match &item.kind {
+        Kind::Family => {
+            let family = m.families.get(&item.name)?;
+            let ty = family.types.keys().next()?;
+            if family.is_profile() { shape(family, ty, side) } else { alone(library, &item.name, ty, side) }
+        }
+        // A type made with a profile shows it: a fascia, a gutter, a mullion.
+        Kind::Type(_) => {
+            let mut one = bare(m);
+            crate::insert::copy_definition(&mut one, m, &item.kind, &item.name, &item.name).then_some(())?;
+            needs(&one).into_keys().filter(|(k, _)| *k == Kind::FamilyType).find_map(|(_, n)| {
+                let (family, ty) = m.families.iter().filter(|(_, f)| f.is_profile()).find_map(|(f, family)| {
+                    let ty = n.strip_prefix(f.as_str())?.strip_prefix(": ")?;
+                    family.types.contains_key(ty).then_some((family, ty))
+                })?;
+                shape(family, ty, side)
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Profile family `family`'s type `ty`, filled, as large as the square takes with a margin.
+fn shape(family: &Family, ty: &str, side: u32) -> Option<Picture> {
+    let regions = family.profile_regions(ty, &Default::default()).ok()?;
+    let rings: Vec<&[P2]> = regions.iter().flat_map(|r| std::iter::once(&r.outer).chain(&r.holes)).map(Vec::as_slice).collect();
+    let (mut lo, mut hi) = (P2(f64::INFINITY, f64::INFINITY), P2(f64::NEG_INFINITY, f64::NEG_INFINITY));
+    for p in rings.iter().copied().flatten() {
+        (lo, hi) = (P2(lo.0.min(p.0), lo.1.min(p.1)), P2(hi.0.max(p.0), hi.1.max(p.1)));
+    }
+    let size = (hi.0 - lo.0).max(hi.1 - lo.1);
+    if !size.is_finite() || size <= 0.0 {
+        return None;
+    }
+    let n = side * SAMPLES;
+    let step = size / 0.84 / f64::from(n);
+    let (left, top) = ((lo.0 + hi.0 - step * f64::from(n)) / 2.0, (lo.1 + hi.1 + step * f64::from(n)) / 2.0);
+    let mut hits = vec![0u32; (side * side) as usize];
+    // Row by row, what lies between each odd crossing of the outlines and the next.
+    for row in 0..n {
+        let y = top - (f64::from(row) + 0.5) * step;
+        let mut at: Vec<f64> = Vec::new();
+        for ring in &rings {
+            for (a, b) in ring.iter().zip(ring.iter().cycle().skip(1)) {
+                if (a.1 > y) != (b.1 > y) {
+                    at.push(a.0 + (y - a.1) / (b.1 - a.1) * (b.0 - a.0));
+                }
+            }
+        }
+        at.sort_by(f64::total_cmp);
+        for pair in at.chunks_exact(2) {
+            let sample = |x: f64| ((x - left) / step - 0.5).ceil().clamp(0.0, f64::from(n)) as u32;
+            for col in sample(pair[0])..sample(pair[1]) {
+                if let Some(h) = hits.get_mut((row / SAMPLES * side + col / SAMPLES) as usize) {
+                    *h += 1;
+                }
+            }
+        }
+    }
+    let full = SAMPLES * SAMPLES;
+    let rgba = hits.iter().flat_map(|h| [255, 255, 255, (h.min(&full) * 255 / full) as u8]).collect();
+    Some(Picture { side, rgba, ink: true })
+}
+
+/// Family `name`'s type `ty` as `render` previews it: standing in 3D, or on its paper when it is a drawing.
+fn alone(library: &Library, name: &str, ty: &str, side: u32) -> Option<Picture> {
+    let family = library.model.families.get(name)?;
+    let s = crate::commands::family_alone(&library.model, name, ty, crate::family::DEFAULT_WALL).ok()?;
+    let m = &*s.model;
+    if !family.is_paper() {
+        let scene = Scene::new(m);
+        let image = scene.render(&scene.fit(AZIMUTH, ELEVATION, side, side), &[]);
+        return Some(Picture { side, rgba: image.rgba, ink: false });
+    }
+    let (id, paper) = m.elements.iter().find_map(|(id, e)| match e {
+        Element::Sheet(sh) => Some((*id, sh.paper()?)),
+        _ => None,
+    })?;
+    let d = crate::sheet::draw(m, id)?;
+    // What the symbol takes of its sheet, or all of a title block's, in the drawing's pixels.
+    let per_mm = f64::from(d.view.width) / paper.0;
+    let (at, size) = if family.paper(ty).is_some() {
+        (P2(0.0, 0.0), paper)
+    } else {
+        let values = family.values_in(ty, &Default::default(), crate::family::DEFAULT_WALL).ok()?;
+        let [lo, hi] = annotation::bounds(family, &values).ok()??;
+        (P2(30.0, 40.0), P2(hi.0 - lo.0, hi.1 - lo.1))
+    };
+    let across = size.0.max(size.1) / 0.84 * per_mm;
+    if !across.is_finite() || across <= 0.0 {
+        return None;
+    }
+    let k = f64::from(side) / across;
+    let (cx, cy) = ((at.0 + size.0 / 2.0) * per_mm, f64::from(d.view.height) - (at.1 + size.1 / 2.0) * per_mm);
+    let half = f64::from(side) / 2.0;
+    let rgba = crate::render::raster(&d, side, side, k as f32, ((half - cx * k) as f32, (half - cy * k) as f32), None).ok()?;
+    Some(Picture { side, rgba, ink: false })
+}

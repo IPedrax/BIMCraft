@@ -140,6 +140,7 @@ pub mod spacemouse;
 mod spots;
 mod standards;
 mod start;
+mod starter_library;
 mod starting_view;
 mod status;
 mod steel;
@@ -1370,6 +1371,10 @@ pub struct BimApp {
     family_dialog: Option<properties::FamilyDialog>,
     /// The Favorites window, while it's open; where the favorites file is, when the app was told (else the usual place).
     favorites_dialog: Option<favorites::FavoritesDialog>,
+    /// The Starter Library, while it's open; the projects kept as libraries, and the one shown last (none for BIMCraft's own).
+    pub(crate) starter_library: Option<starter_library::StarterLibrary>,
+    pub(crate) library_files: Vec<std::path::PathBuf>,
+    pub(crate) library_shown: Option<std::path::PathBuf>,
     /// The family documents open, each a tab or more beside the project's (`editor/tabs.rs`), and the next one's id.
     families: Vec<editor::tabs::FamilyDoc>,
     next_doc: u32,
@@ -2660,6 +2665,9 @@ impl BimApp {
             materials_dialog: None,
             family_dialog: None,
             favorites_dialog: None,
+            starter_library: None,
+            library_files: Vec::new(),
+            library_shown: None,
             families: Vec::new(),
             next_doc: 1,
             projects: Vec::new(),
@@ -3653,6 +3661,7 @@ impl BimApp {
             || self.materials_dialog.is_some()
             || self.family_dialog.is_some()
             || self.favorites_dialog.is_some()
+            || self.starter_library.is_some()
             || self.parameter_manager.is_some()
             || self.classification.is_some()
             || self.schedule_dialog.is_some()
@@ -5924,6 +5933,7 @@ impl BimApp {
         fresh.family_loading = self.family_loading.take();
         fresh.family_decided = self.family_decided.take();
         fresh.favorites_path = self.favorites_path.take();
+        (fresh.library_files, fresh.library_shown) = (std::mem::take(&mut self.library_files), self.library_shown.take());
         fresh.family_clip = self.family_clip.take();
         fresh.paste_asked = self.paste_asked.take();
         fresh
@@ -7442,6 +7452,7 @@ impl BimApp {
                 }
             });
         });
+        panel(ui, msg!("Load from Library"), |ui| self.starter_library_button(ui));
     }
 
     /// Collaborate: Co-Work, others working on this project live.
@@ -7465,6 +7476,7 @@ impl BimApp {
             if big_button(ui, Icon::Favorite, "Favorites", self.favorites_dialog.is_some(), tip).clicked() {
                 self.open_favorites();
             }
+            self.starter_library_button(ui);
             let tip =
                 msg!("Plugins: the WASM extensions in your plugin folder, what became of each, their log, and switching them on and off");
             if big_button(ui, Icon::Code, "Plugins", self.plugins_dialog, tip).clicked() {
@@ -10118,6 +10130,7 @@ impl BimApp {
         self.manage_links_window(ctx);
         self.coordination_window(ctx);
         self.asset_manager_window(ctx);
+        self.starter_library_window(ctx);
         self.pdf_page_window(ctx);
         self.purge_window(ctx);
         self.cowork_window(ctx);

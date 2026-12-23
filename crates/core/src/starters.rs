@@ -8,6 +8,8 @@
 //! What a project has, it keeps: nothing here overwrites. What an entry needs is read off [`Model::lib_refs_mut`], the list
 //! rename and purge go by, with the entry alone in a bare model: a new kind of type that follows renames is carried whole.
 
+mod picture;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -21,6 +23,8 @@ use crate::insert::{Wanted, copy_definition, insert_entries};
 use crate::language::Language;
 use crate::library::{Entry, Kind};
 use crate::model::Model;
+
+pub use picture::{Picture, picture};
 
 /// A library: a model whose families, types and materials are offered. Its elements, if it has any, are not.
 #[derive(Clone)]

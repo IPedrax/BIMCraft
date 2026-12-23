@@ -1,0 +1,213 @@
+//! The Starter Library's window, driven as a user drives it: from Manage, Load Family and Select Title Block, on BIMCraft's own
+//! library and on a file.
+
+use bimcraft_core::starters::Have;
+
+use super::*;
+
+fn open(h: &mut Harness<BimApp>) {
+    press(h, "Manage");
+    press(h, "Starter Library");
+    assert!(h.state().starter_library.is_some());
+}
+
+/// Frames until the library is read and every picture of the rows shown is drawn.
+fn settle(h: &mut Harness<BimApp>) {
+    for _ in 0..2000 {
+        h.step();
+        if h.state().starter_library.as_ref().is_none_or(|d| d.settled()) {
+            h.run();
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("the pictures never came");
+}
+
+/// The category at the left called `label`, whatever its count.
+fn category(h: &mut Harness<BimApp>, label: &str) {
+    let start = format!("{label} ");
+    h.get_by(|n| n.label().is_some_and(|l| l.strip_prefix(&start).is_some_and(|c| c.parse::<usize>().is_ok()))).click();
+    h.run();
+}
+
+/// A project of the user's with a bench in it, saved.
+fn library(dir: &std::path::Path) -> std::path::PathBuf {
+    let mut s = Session::new();
+    for (id, p) in [
+        ("material", json!({"name": "Teak", "color": "#8b5a2b"})),
+        (
+            "family",
+            json!({"name": "Garden Bench", "category": "furniture", "parameters": [],
+                "types": {"Long": {}, "Short": {}},
+                "forms": [{"kind": "extrusion", "profile": [[0, 0], [1200, 0], [1200, 400], [0, 400]], "from": 0, "to": 450, "material": "Teak"}]}),
+        ),
+    ] {
+        s.execute(id, &p).unwrap_or_else(|e| panic!("{id}: {e}"));
+    }
+    let path = dir.join("Our Library.bimc");
+    s.execute("save", &json!({"path": path})).unwrap();
+    path
+}
+
+#[test]
+fn what_an_emptied_project_lacks_comes_back_in_one_step() {
+    let mut h = app("");
+    // A project with none of its curtain panel types, as one from before them.
+    let had: Vec<String> = h.state().session.model.types.curtain_panel.keys().cloned().collect();
+    assert!(!had.is_empty());
+    let mut m = (*h.state().session.model).clone();
+    m.types.curtain_panel.clear();
+    m.sync_library();
+    h.state_mut().session.reset(m, None);
+    h.run();
+    open(&mut h);
+    category(&mut h, "Curtain Panels");
+    settle(&mut h);
+    for name in &had {
+        press(&mut h, name);
+    }
+    assert_eq!(h.state().starter_library.as_ref().unwrap().chosen.len(), had.len());
+    assert!(h.query_by_label(&format!("{} chosen", had.len())).is_some());
+    press(&mut h, "Add to Project");
+    assert_eq!(h.state().session.model.types.curtain_panel.keys().cloned().collect::<Vec<_>>(), had);
+    assert!(h.state().status.text.starts_with("Added "), "{}", h.state().status.text);
+    // It stays open, with nothing chosen, and says they are in the project now.
+    let d = h.state().starter_library.as_ref().unwrap();
+    assert!(d.chosen.is_empty() && d.rows().iter().all(|i| i.have == Have::Same));
+    // What is in the project can't be chosen again.
+    press(&mut h, &had[0]);
+    assert!(h.state().starter_library.as_ref().unwrap().chosen.is_empty());
+    press(&mut h, "Close");
+    assert!(h.state().starter_library.is_none());
+    h.state_mut().run("undo", json!({}));
+    assert!(h.state().session.model.types.curtain_panel.is_empty(), "one step");
+}
+
+#[test]
+fn a_file_of_the_users_is_a_library_searched_pictured_and_kept_for_the_next_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = library(dir.path());
+    let settings = dir.path().join("settings.json");
+    std::fs::write(&settings, "{}").unwrap();
+    let mut h = app("");
+    h.state_mut().use_settings(settings.clone());
+    open(&mut h);
+    let ctx = h.ctx.clone();
+    h.state_mut().add_library_file(&ctx, path.clone());
+    settle(&mut h);
+    category(&mut h, "Furniture");
+    settle(&mut h);
+    // Searched for, in every category.
+    h.state_mut().starter_library.as_mut().unwrap().search = "teak".into();
+    settle(&mut h);
+    let names: Vec<String> = h.state().starter_library.as_ref().unwrap().rows().iter().map(|i| i.name.clone()).collect();
+    assert_eq!(names, ["Teak"]);
+    h.state_mut().starter_library.as_mut().unwrap().search = "short".into();
+    settle(&mut h);
+    // A double click brings one in, with its material.
+    let at = h.get_by_label("Garden Bench").rect().center();
+    h.hover_at(at);
+    h.step();
+    for _ in 0..2 {
+        for pressed in [true, false] {
+            h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+        }
+    }
+    h.run();
+    let m = &h.state().session.model;
+    assert!(m.families.contains_key("Garden Bench") && m.materials.contains_key("Teak"));
+    assert_eq!(h.state().status.text, "Added Garden Bench to the project");
+    assert!(h.state().session.ready.is_none());
+    press(&mut h, "Close");
+    // The next start has it, and opens on it.
+    let mut next = app("");
+    next.state_mut().use_settings(settings);
+    assert_eq!(next.state().library_files, [path]);
+    open(&mut next);
+    settle(&mut next);
+    let d = next.state().starter_library.as_ref().unwrap();
+    assert!(d.items.iter().any(|i| i.name == "Garden Bench"));
+    // Taken off the list, the file stays, and BIMCraft's own is shown.
+    press(&mut next, "Remove");
+    settle(&mut next);
+    assert!(next.state().library_files.is_empty() && dir.path().join("Our Library.bimc").exists());
+    assert!(!next.state().starter_library.as_ref().unwrap().items.iter().any(|i| i.name == "Garden Bench"));
+}
+
+#[test]
+fn a_file_that_cant_be_read_is_said_in_the_window() {
+    let mut h = app("");
+    open(&mut h);
+    let ctx = h.ctx.clone();
+    h.state_mut().add_library_file(&ctx, "/nowhere/library.bimc".into());
+    settle(&mut h);
+    assert!(h.state().starter_library.as_ref().unwrap().error.is_some());
+    assert!(h.query_by_label_contains("/nowhere/library.bimc").is_some());
+}
+
+#[test]
+fn a_different_one_of_the_same_name_comes_in_beside_the_projects() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = library(dir.path());
+    let mut h = app("material {\"name\": \"Teak\", \"color\": \"#000000\"}");
+    open(&mut h);
+    let ctx = h.ctx.clone();
+    h.state_mut().add_library_file(&ctx, path);
+    settle(&mut h);
+    category(&mut h, "Materials");
+    settle(&mut h);
+    press(&mut h, "Teak");
+    press(&mut h, "Add to Project");
+    let m = &h.state().session.model;
+    assert_eq!((m.materials["Teak"].color, m.materials["Teak 2"].color), ([0; 3], [0x8b, 0x5a, 0x2b]));
+    assert_eq!(h.state().status.text, "Added Teak 2 to the project");
+}
+
+#[test]
+fn select_title_block_takes_what_was_added_and_comes_back() {
+    let mut h = app("");
+    h.state_mut().open_select_title_block(None);
+    h.run();
+    press(&mut h, "Starter Library…");
+    settle(&mut h);
+    assert!(h.state().select_title_block.is_none());
+    let d = h.state().starter_library.as_ref().unwrap();
+    assert_eq!(d.category, "title_block");
+    let name = d.rows()[0].name.clone();
+    press(&mut h, &name);
+    press(&mut h, "Add to Project");
+    assert!(h.state().starter_library.is_none());
+    let picked = h.state().select_title_block.as_ref().unwrap().picked.clone().unwrap();
+    assert!(picked.starts_with(&format!("{name}: ")), "{picked}");
+    press(&mut h, "OK");
+    assert!(h.state().session.model.families.contains_key(&name));
+}
+
+#[test]
+fn placing_a_component_takes_the_family_added() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = library(dir.path());
+    let mut h = app("");
+    let ctx = h.ctx.clone();
+    h.state_mut().open_starter_library(&ctx, Some("furniture"), crate::starter_library::Back::Component);
+    h.state_mut().add_library_file(&ctx, path);
+    settle(&mut h);
+    press(&mut h, "Garden Bench");
+    press(&mut h, "Add to Project");
+    assert!(h.state().starter_library.is_none());
+    assert_eq!(h.state().component, Some(("Garden Bench".to_string(), "Long".to_string())));
+}
+
+#[test]
+fn nothing_is_listed_or_drawn_again_while_nothing_changes() {
+    let mut h = app("");
+    open(&mut h);
+    settle(&mut h);
+    let first = h.state().starter_library.as_ref().unwrap().items.as_ptr();
+    for _ in 0..5 {
+        h.step();
+    }
+    assert_eq!(h.state().starter_library.as_ref().unwrap().items.as_ptr(), first, "the list is kept between frames");
+    assert!(h.state().starter_library.as_ref().unwrap().settled());
+}
