@@ -645,5 +645,5 @@ schedule {"name": "Windows", "category": "windows", "fields": ["Unit Size", "Cou
     let m = &h.state().session.model;
     let Some(Element::Schedule(s)) = m.elements.get(sc) else { panic!("no schedule") };
     assert!(s.by_unit);
-    assert_eq!(bimcraft_core::schedule::table(m, s).unwrap().rows, [vec![json!("(2) 900 x 1500"), json!(1)]]);
+    assert_eq!(bimcraft_core::schedule::table(m, s).unwrap().rows, [vec![json!("(2) 900 x 1500"), json!(1.0)]]);
 }
