@@ -41,15 +41,23 @@ fn turned(was: &crate::model::Wall, now: &crate::model::Wall) -> bool {
     was.start.dist(now.end) <= TOL && was.end.dist(now.start) <= TOL && was.start.dist(was.end) > TOL
 }
 
-/// What the lines of walls the command turned round are on now: the same side of the building, the wall's other face.
+/// What the lines of walls the command turned round are on now: the same side of the building, the wall's other face. Not of a wall
+/// that is turned round where it stands because its building was mirrored about it: the building is on its other side then, and the
+/// line stays on the face it was on.
 pub(crate) fn turned_ties(m: &Model, before: &Model) -> Vec<(Id, Picked)> {
     if m.lookup().rare("arealine").next().is_none() || !walls_changed(m, before) {
         return Vec::new();
     }
+    let walls = |p: &Picked| Some((before.wall(p.wall)?, m.wall(p.wall)?));
+    let mirrored = |l: &AreaLine, this: (&crate::model::Wall, &crate::model::Wall)| {
+        let others = lines(before, l.level, &l.set).filter_map(|(_, o)| walls(&o.picked?));
+        others.filter(|(a, b)| a != b).any(|other| one_motion(&[this, other]).is_some_and(|w| w.mirrored))
+    };
     let tie = |id: Id| {
         let (Some(Element::AreaLine(l)), Some(Element::AreaLine(old))) = (m.elements.get(id), before.elements.get(id)) else { return None };
         let p = l.picked.filter(|_| l == old)?;
-        turned(before.wall(p.wall)?, m.wall(p.wall)?).then(|| {
+        let this = walls(&p)?;
+        (turned(this.0, this.1) && !mirrored(l, this)).then(|| {
             // On the centre line, what was out to one side is out to the other.
             let offset = if p.face == Face::Centre { -p.offset } else { p.offset };
             (id, Picked { face: p.face.flipped(), offset, ..p })

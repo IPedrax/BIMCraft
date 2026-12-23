@@ -118,6 +118,17 @@ mod tests {
     }
 
     #[test]
+    fn every_wall_flipped_at_once_leaves_the_lines_where_they_are() {
+        let mut s = Session::new();
+        let walls = house(&mut s);
+        run(&mut s, "area_line", json!({"walls": "exterior", "face": "centre"}));
+        run(&mut s, "area", json!({"point": [2_000, 2_000], "name": "MAIN", "type": "Livable"}));
+        let was = sound(&s, P2(2_000.0, 2_000.0));
+        run(&mut s, "flip", json!({"ids": walls}));
+        near(sound(&s, P2(2_000.0, 2_000.0)) / 1e4, was / 1e4);
+    }
+
+    #[test]
     fn a_line_drawn_or_let_go_stays_and_one_flipped_stays_flipped() {
         let mut s = Session::new();
         let walls = house(&mut s);
@@ -283,6 +294,10 @@ mod tests {
             ("rotate", json!({"angle": 180, "about": [5_000, 4_000]})),
             ("rotate", json!({"angle": 37, "about": [-20_000, 0]})),
             ("mirror", json!({"axis": [[13_000, 0], [13_000, 1_000]], "copy": false})),
+            // About a wall's own line, which lands on itself: an outside one and the partition.
+            ("mirror", json!({"axis": [[0, 0], [0, 1_000]], "copy": false})),
+            ("mirror", json!({"axis": [[4_000, 0], [4_000, 1_000]], "copy": false})),
+            ("mirror", json!({"axis": [[0, 8_000], [1_000, 8_000]], "copy": false})),
         ];
         for ((c, p), with_areas) in motions.iter().flat_map(|x| [(x.clone(), true), (x.clone(), false)]) {
             let mut s = Session::new();
@@ -324,6 +339,7 @@ mod tests {
             ("move", json!({"by": [20_000, 1_000]})),
             ("rotate", json!({"angle": 90, "about": [0, 0]})),
             ("mirror", json!({"axis": [[0, -9_000], [1_000, -9_000]], "copy": false})),
+            ("mirror", json!({"axis": [[0, 0], [1_000, 0]], "copy": false})),
         ] {
             let mut t = Session::new();
             t.model = s.model.clone();
