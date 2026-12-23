@@ -47,6 +47,46 @@ pub(crate) fn lines_changed(m: &Model, before: &Model) -> bool {
     }
 }
 
+/// The areas whose loops a command may have changed: those of the levels and sets whose lines it drew, changed or took away.
+pub(crate) fn by_changed_lines(m: &Model, before: &Model) -> Vec<Id> {
+    let lookup = m.lookup();
+    let all = lookup.rare("area");
+    let crate::ids::Changed::Ids(ids) = m.elements.changed_since(&before.elements) else { return all.collect() };
+    let mut on: BTreeSet<(Guid, &str)> = BTreeSet::new();
+    for id in ids {
+        for of in [m, before] {
+            if let Some(Element::AreaLine(l)) = of.elements.get(id) {
+                on.insert((l.level, l.set.as_str()));
+            }
+        }
+    }
+    let there = |id: &Id| matches!(m.elements.get(*id), Some(Element::Area(a)) if a.set(m).is_some_and(|set| on.contains(&(a.level, set))));
+    all.filter(there).collect()
+}
+
+/// The lines of each level and set that there are both `before` and now, with their pieces, found once for each.
+struct Lasting<'a> {
+    m: &'a Model,
+    before: &'a Model,
+    found: BTreeMap<(bool, Guid, String), Vec<(Id, Vec<(P2, P2)>)>>,
+}
+
+impl Lasting<'_> {
+    /// Those of them round `ring`, as they lay before where `old`. A joint across two walls' faces comes and goes, and is left out.
+    fn round(&mut self, old: bool, level: Guid, set: &str, ring: &[P2]) -> BTreeSet<Id> {
+        let (m, before) = (self.m, self.before);
+        let there = self.found.entry((old, level, set.to_string())).or_insert_with(|| {
+            lines(if old { before } else { m }, level, set)
+                .filter(|(id, _)| m.elements.contains_key(*id) && before.elements.contains_key(*id))
+                .map(|(id, l)| (id, segments(&l.curve)))
+                .collect()
+        });
+        let middles: Vec<P2> = geom::ring_edges(ring).map(|(a, b)| (a + b) * 0.5).collect();
+        let on = |s: &[(P2, P2)]| s.iter().any(|(c, d)| middles.iter().any(|p| geom::dist_to_segment(*p, *c, *d) <= TOL));
+        there.iter().filter(|(_, s)| on(s)).map(|(id, _)| *id).collect()
+    }
+}
+
 /// Whether `now` is `was` drawn from its other end, as flipping a wall leaves it: its left is what its right was.
 fn turned(was: &crate::model::Wall, now: &crate::model::Wall) -> bool {
     was.start.dist(now.end) <= TOL && was.end.dist(now.start) <= TOL && was.start.dist(was.end) > TOL
@@ -307,7 +347,7 @@ fn label_size(m: &Model, a: &Area, covers: &str) -> (f64, f64) {
     let wide = crate::font::width(&a.name, name.1).max(crate::font::width(covers, number.1)) / 2.0;
     let tall = (name.0.abs() + name.1 / 2.0).max(number.0.abs() + number.1 / 2.0);
     let mm = scale / crate::sheet::DENSITY;
-    (f64::from(wide + 3.0) * mm, f64::from(tall + 3.0) * mm)
+    (f64::from(wide + 6.0) * mm, f64::from(tall + 4.0) * mm)
 }
 
 /// Whether a box `wide` and `tall` each way from `p` is inside `g`, no edge of it in the box.
@@ -351,7 +391,8 @@ fn middle_by(g: &Region, p: P2, upright: bool) -> Option<P2> {
 
 /// The areas whose name stood inside them `before` and now stands across an edge or outside, a wall having moved over it: each with
 /// a place inside for it, near where it was. One the command itself placed is left.
-pub(crate) fn labels_back_in(m: &Model, before: &Model) -> Vec<(Id, P2)> {
+/// Only `of` are looked at.
+pub(crate) fn labels_back_in(m: &Model, before: &Model, of: &[Id]) -> Vec<(Id, P2)> {
     let (was, now) = (Areas::new(before), Areas::new(m));
     let back = |id: Id| {
         let (Some(Element::Area(old)), Some(Element::Area(a))) = (before.elements.get(id), m.elements.get(id)) else { return None };
@@ -369,7 +410,7 @@ pub(crate) fn labels_back_in(m: &Model, before: &Model) -> Vec<(Id, P2)> {
         }
         place_in(&g, p, size).map(|(q, _)| (id, q))
     };
-    m.lookup().rare("area").filter_map(back).collect()
+    of.iter().copied().filter_map(back).collect()
 }
 
 /// A place in `g` for a label of `size` near `p`, and whether it fits there: slid just clear of what it lies across; failing that,
@@ -401,46 +442,33 @@ pub(crate) fn label_clear(m: &Model, a: &Area, g: &Region) -> Option<P2> {
 }
 
 /// The areas whose loop still closes, round the same lines, and is no longer where their point is, a wall or a line having passed it: each with
-/// a point in that loop, and its label where that is still inside. Not those the command itself changed.
-pub(crate) fn kept_loops(m: &Model, before: &Model) -> Vec<(Id, P2, Option<P2>)> {
+/// a point in that loop, and its label where that is still inside. Not those the command itself changed, nor one whose loop was
+/// divided by a new line: that one is on the side its point is. Only `of` are looked at.
+pub(crate) fn kept_loops(m: &Model, before: &Model, of: &[Id]) -> Vec<(Id, P2, Option<P2>)> {
     let (was, now) = (Areas::new(before), Areas::new(m));
-    // The lines round a loop that there are both before and now: a joint across two walls' faces comes and goes.
-    let round = |of: &Model, level: Guid, set: &str, ring: &[P2]| -> BTreeSet<Id> {
-        let there: Vec<(Id, Vec<(P2, P2)>)> = lines(of, level, set)
-            .filter(|(id, _)| m.elements.contains_key(*id) && before.elements.contains_key(*id))
-            .map(|(id, l)| (id, segments(&l.curve)))
-            .collect();
-        let on = |(a, b): (P2, P2)| {
-            let middle = (a + b) * 0.5;
-            there
-                .iter()
-                .filter(|(_, s)| s.iter().any(|(c, d)| geom::dist_to_segment(middle, *c, *d) <= TOL))
-                .map(|(id, _)| *id)
-                .collect::<Vec<_>>()
-        };
-        geom::ring_edges(ring).flat_map(on).collect()
-    };
+    let mut lasting = Lasting { m, before, found: BTreeMap::new() };
     let kept = |id: Id| {
         let (Some(Element::Area(old)), Some(Element::Area(a))) = (before.elements.get(id), m.elements.get(id)) else { return None };
         if old != a {
             return None;
         }
         let set = a.set(m)?;
-        let own = round(before, old.level, set, &was.bound(id, old).ok()?.outer);
+        let own = lasting.round(true, old.level, set, &was.bound(id, old).ok()?.outer);
         let loops = now.loops(a.level, set);
         let clean = |g: Region| Region { outer: without_spurs(g.outer), holes: g.holes.into_iter().map(without_spurs).collect() };
-        let same = |g: &Region| !own.is_empty() && round(m, a.level, set, &g.outer) == own;
-        if loops.faces.region_in(a.point, TOL).map(clean).is_some_and(|g| same(&g)) {
+        // A wall or a line that passed the point leaves it with a neighbour, some line of which was never this area's.
+        let here = loops.faces.region_in(a.point, TOL).map(clean);
+        if own.is_empty() || here.is_some_and(|g| lasting.round(false, a.level, set, &g.outer).is_subset(&own)) {
             return None;
         }
-        let mut found = loops.faces.regions(TOL).into_iter().map(clean).filter(same);
+        let mut found = loops.faces.regions(TOL).into_iter().map(clean).filter(|g| lasting.round(false, a.level, set, &g.outer) == own);
         // Two loops round the same lines tell nothing.
         let (Some(g), None) = (found.next(), found.next()) else { return None };
         let p = a.label.unwrap_or(a.point);
         let (point, _) = place_in(&g, p, label_size(m, a, &shown(m, g.area())))?;
         Some((id, point, a.label.filter(|l| crate::model::region_holds(&g, *l))))
     };
-    m.lookup().rare("area").filter_map(kept).collect()
+    of.iter().copied().filter_map(kept).collect()
 }
 
 /// How far along its wall now each end of area line `t` is: as far from the end of the wall it was near as it was, or as far along.

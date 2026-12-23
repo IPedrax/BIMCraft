@@ -556,7 +556,28 @@ mod tests {
         run(&mut s, "undo", json!({}));
         assert_eq!(sums(&s), was);
         // With the line gone the two are one loop, and nothing is made up.
-        run(&mut s, "delete", json!({"ids": [across]}));
+        let told = run(&mut s, "delete", json!({"ids": [across]}));
         assert_eq!(sums(&s).0[1].1, -1);
+        assert_eq!(told["areas_lost"].as_array().map(Vec::len), Some(1), "said though no wall moved: {told}");
+    }
+
+    #[test]
+    fn a_new_line_round_an_areas_point_leaves_the_area_where_it_was_clicked() {
+        let mut s = Session::new();
+        run(&mut s, "area_line", json!({"points": [[0, 0], [4_000, 0], [4_000, 6_000], [0, 6_000], [0, 0]]}));
+        run(&mut s, "area", json!({"point": [500, 500], "name": "A", "type": "Livable"}));
+        let point =
+            |s: &Session| s.model.elements.iter().find_map(|(_, e)| if let Element::Area(a) = e { Some(a.point) } else { None }).unwrap();
+        let cuts = [
+            (json!([[0, 2_000], [2_000, 0]]), 200),
+            (json!([[0, 1_500], [1_500, 1_500], [1_500, 0]]), 225),
+            (json!([[200, 200], [1_200, 200], [1_200, 1_200], [200, 1_200], [200, 200]]), 100),
+            (json!([[0, 3_000], [4_000, 3_000]]), 1_200),
+        ];
+        for (points, covers) in cuts {
+            run(&mut s, "area_line", json!({"points": points}));
+            assert_eq!((point(&s), sums(&s).0[0].1), (P2(500.0, 500.0), covers), "{points}");
+            run(&mut s, "undo", json!({}));
+        }
     }
 }

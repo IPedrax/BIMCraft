@@ -2452,7 +2452,7 @@ msgstr ""
 msgid "Area Measured At"
 msgstr ""
 
-#: crates/core/src/commands/areas.rs:656
+#: crates/core/src/commands/areas.rs:659
 #: crates/core/src/commands.rs:1746
 #: crates/ui-egui/src/areas.rs:203
 #: crates/ui-egui/src/areas.rs:728
@@ -2480,7 +2480,7 @@ msgstr ""
 msgid "Area Sets"
 msgstr ""
 
-#: crates/core/src/commands/areas.rs:697
+#: crates/core/src/commands/areas.rs:700
 #: crates/ui-egui/src/areas.rs:186
 msgid "Area Summary"
 msgstr ""
@@ -6282,7 +6282,7 @@ msgstr "Příkazy, jeden na řádek (id {parametry json}; # začíná komentář
 msgid "Comments"
 msgstr ""
 
-#: crates/core/src/areas.rs:166
+#: crates/core/src/areas.rs:168
 #: crates/ui-egui/src/project_units.rs:285
 #: crates/ui-egui/src/project_units.rs:286
 msgid "Common"
@@ -11964,7 +11964,7 @@ msgstr ""
 msgid "Gap to Element"
 msgstr "Mezera od prvku"
 
-#: crates/core/src/areas.rs:169
+#: crates/core/src/areas.rs:171
 msgid "Garage"
 msgstr ""
 
@@ -12263,8 +12263,8 @@ msgstr "Přichytávání k mřížce"
 msgid "Grids start at 0, 0 in each view and rotate together."
 msgstr "Mřížky začínají v každém pohledu v bodě 0, 0 a otáčejí se společně."
 
-#: crates/core/src/areas.rs:157
-#: crates/core/src/areas.rs:165
+#: crates/core/src/areas.rs:159
+#: crates/core/src/areas.rs:167
 msgid "Gross Building"
 msgstr ""
 
@@ -15031,7 +15031,7 @@ msgstr "Naslouchat na:"
 msgid "Listening on 127.0.0.1, port {}: agents connect with bimcraft-cli mcp --connect {}"
 msgstr "Naslouchá na 127.0.0.1, port {}: agenti se připojují příkazem bimcraft-cli mcp --connect {}"
 
-#: crates/core/src/areas.rs:166
+#: crates/core/src/areas.rs:168
 #: crates/ui-egui/src/areas.rs:273
 msgid "Livable"
 msgstr ""
@@ -16848,7 +16848,7 @@ msgstr ""
 msgid "N/S"
 msgstr ""
 
-#: crates/core/src/areas.rs:455
+#: crates/core/src/areas.rs:457
 #: crates/core/src/render.rs:6403
 msgid "NOT ENCLOSED"
 msgstr "NEUZAVŘENÝ OBVOD"
@@ -18755,7 +18755,7 @@ msgstr ""
 msgid "Orthogonal Guides"
 msgstr "Ortogonální vodítka"
 
-#: crates/core/src/areas.rs:166
+#: crates/core/src/areas.rs:168
 #: crates/core/src/family.rs:472
 #: crates/ui-egui/src/editor/document.rs:1542
 #: crates/ui-egui/src/editor/document.rs:3160
@@ -19349,7 +19349,7 @@ msgstr ""
 msgid "Path to Python"
 msgstr ""
 
-#: crates/core/src/areas.rs:170
+#: crates/core/src/areas.rs:172
 msgid "Patio"
 msgstr ""
 
@@ -20904,7 +20904,7 @@ msgstr ""
 msgid "Porcelain"
 msgstr "Porcelán"
 
-#: crates/core/src/areas.rs:171
+#: crates/core/src/areas.rs:173
 msgid "Porch"
 msgstr ""
 
@@ -22544,8 +22544,8 @@ msgstr ""
 msgid "Renovation: which phase of the work this view shows: all of it, what stood before, what comes down, or what is built"
 msgstr "Rekonstrukce: kterou fázi prací tento pohled zobrazuje: všechno, co stávalo dříve, co se bourá, nebo co se staví"
 
-#: crates/core/src/areas.rs:157
-#: crates/core/src/areas.rs:165
+#: crates/core/src/areas.rs:159
+#: crates/core/src/areas.rs:167
 msgid "Rentable"
 msgstr ""
 

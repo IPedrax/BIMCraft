@@ -2453,7 +2453,7 @@ msgstr ""
 msgid "Area Measured At"
 msgstr "Уровень измерения площади"
 
-#: crates/core/src/commands/areas.rs:656
+#: crates/core/src/commands/areas.rs:659
 #: crates/core/src/commands.rs:1746
 #: crates/ui-egui/src/areas.rs:203
 #: crates/ui-egui/src/areas.rs:728
@@ -2481,7 +2481,7 @@ msgstr ""
 msgid "Area Sets"
 msgstr ""
 
-#: crates/core/src/commands/areas.rs:697
+#: crates/core/src/commands/areas.rs:700
 #: crates/ui-egui/src/areas.rs:186
 msgid "Area Summary"
 msgstr ""
@@ -6283,7 +6283,7 @@ msgstr "По одной команде в строке (id {json params}, # в �
 msgid "Comments"
 msgstr "Комментарии"
 
-#: crates/core/src/areas.rs:166
+#: crates/core/src/areas.rs:168
 #: crates/ui-egui/src/project_units.rs:285
 #: crates/ui-egui/src/project_units.rs:286
 msgid "Common"
@@ -11965,7 +11965,7 @@ msgstr "Зазор сверху"
 msgid "Gap to Element"
 msgstr "Отступ от элемента"
 
-#: crates/core/src/areas.rs:169
+#: crates/core/src/areas.rs:171
 msgid "Garage"
 msgstr ""
 
@@ -12264,8 +12264,8 @@ msgstr "Привязка к сетке"
 msgid "Grids start at 0, 0 in each view and rotate together."
 msgstr "На каждом виде сетки начинаются в точке (0, 0) и поворачиваются вместе."
 
-#: crates/core/src/areas.rs:157
-#: crates/core/src/areas.rs:165
+#: crates/core/src/areas.rs:159
+#: crates/core/src/areas.rs:167
 msgid "Gross Building"
 msgstr ""
 
@@ -15032,7 +15032,7 @@ msgstr "Прослушивать адрес:"
 msgid "Listening on 127.0.0.1, port {}: agents connect with bimcraft-cli mcp --connect {}"
 msgstr "Прослушивается 127.0.0.1, порт {}. Команда для подключения агентов: bimcraft-cli mcp --connect {}"
 
-#: crates/core/src/areas.rs:166
+#: crates/core/src/areas.rs:168
 #: crates/ui-egui/src/areas.rs:273
 msgid "Livable"
 msgstr ""
@@ -16849,7 +16849,7 @@ msgstr "Мои наборы"
 msgid "N/S"
 msgstr "С/Ю"
 
-#: crates/core/src/areas.rs:455
+#: crates/core/src/areas.rs:457
 #: crates/core/src/render.rs:6403
 msgid "NOT ENCLOSED"
 msgstr "НЕ ЗАМКНУТО"
@@ -18756,7 +18756,7 @@ msgstr "Исходный"
 msgid "Orthogonal Guides"
 msgstr "Ортогональные направляющие"
 
-#: crates/core/src/areas.rs:166
+#: crates/core/src/areas.rs:168
 #: crates/core/src/family.rs:472
 #: crates/ui-egui/src/editor/document.rs:1542
 #: crates/ui-egui/src/editor/document.rs:3160
@@ -19350,7 +19350,7 @@ msgstr "Тип пути"
 msgid "Path to Python"
 msgstr "Путь к Python"
 
-#: crates/core/src/areas.rs:170
+#: crates/core/src/areas.rs:172
 msgid "Patio"
 msgstr ""
 
@@ -20905,7 +20905,7 @@ msgstr ""
 msgid "Porcelain"
 msgstr "Фарфор"
 
-#: crates/core/src/areas.rs:171
+#: crates/core/src/areas.rs:173
 msgid "Porch"
 msgstr ""
 
@@ -22545,8 +22545,8 @@ msgstr "Палитра реконструкции. Статус новых и в
 msgid "Renovation: which phase of the work this view shows: all of it, what stood before, what comes down, or what is built"
 msgstr "Реконструкция. Показать все элементы, исходное состояние, снос или новое строительство"
 
-#: crates/core/src/areas.rs:157
-#: crates/core/src/areas.rs:165
+#: crates/core/src/areas.rs:159
+#: crates/core/src/areas.rs:167
 msgid "Rentable"
 msgstr ""
 
