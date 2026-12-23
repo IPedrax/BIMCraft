@@ -48,6 +48,8 @@ pub(crate) use joins::{joint_work, joint_work_reset};
 mod regions;
 mod section_again;
 mod spots;
+mod surfaces;
+pub(crate) use surfaces::surface_pattern;
 
 pub use again::PlanKept;
 pub use spots::leader_end;
@@ -85,6 +87,9 @@ pub enum Part {
     Cut,
     Text,
     Pattern,
+    /// A ceiling's tiles: lines of the model like its outline, picked, snapped to and overridden as those are, and laid as a
+    /// pattern is ([`Part::laid`]).
+    Tiles,
     /// Stroke-like pattern graphics: filled dots and font outlines take line colour overrides.
     LinePattern,
     /// What a placed image or PDF draws: its fills by the non-zero rule (a letter's counters and a frame's opening stay open),
@@ -97,6 +102,11 @@ impl Part {
     /// turn round, so a V's point doesn't stick out.
     pub(crate) fn mitred(self) -> bool {
         self != Part::Text
+    }
+
+    /// Whether this part's lines are laid: Align, Move and Rotate on one move them all.
+    pub fn laid(self) -> bool {
+        matches!(self, Part::Pattern | Part::Tiles)
     }
 }
 
@@ -620,6 +630,23 @@ impl Drawing {
     pub(crate) fn model_under_regions(&mut self, section: Option<Id>) {
         self.linked_under();
         self.regions = regions::Layers::new(self.prims.len(), section);
+    }
+    /// `under`'s primitives and notes put before this section's, as part of the model layer its regions are over.
+    fn put_under(&mut self, under: &Drawing) {
+        let n = under.prims.len();
+        self.notes.extend(under.notes.iter().cloned());
+        if n == 0 {
+            return;
+        }
+        self.subs.resize(self.prims.len(), None);
+        self.prims.splice(0..0, under.prims.iter().cloned());
+        self.owners.splice(0..0, under.owners.iter().copied());
+        self.parts.splice(0..0, under.parts.iter().copied());
+        self.pens.splice(0..0, under.pens.iter().copied());
+        self.subs.splice(0..0, under.subs.iter().copied().chain(std::iter::repeat(None)).take(n));
+        if self.regions.on() {
+            self.regions = regions::Layers::new(self.regions.end() + n, self.regions.section());
+        }
     }
     /// The picture the section drawn under the regions is over, which they keep the ink of: given by whoever has it, else drawn
     /// when a region first wants it.
@@ -3212,67 +3239,8 @@ pub fn section_image(m: &Model, scene: &Scene, id: impl Key, view: View, tints: 
     let look = Look::of(m, id);
     let detail = scan_detail_for(m, &cam, &look);
     let mut picture = scene.cut_detailed(&cam, &clip, tints, &look, &detail);
-    painted_fronts(m, scene, &cam, &mut picture);
+    surfaces::attach(m, scene, &look, &cam, &mut picture);
     Some(picture)
-}
-
-/// Over a section's or an elevation's picture `img` of `scene` through `cam`, each component face that faces the
-/// camera within a degree and is painted (its own paint in the project, else the whole component's, else its family's) a
-/// material of a surface fill pattern: that pattern, inked only on the pixels where the picture shows the face frontmost.
-/// Its lattice is the model's, in the view's plane. Nothing where no component is painted.
-fn painted_fronts(m: &Model, scene: &Scene, cam: &Camera, img: &mut Image) {
-    use std::collections::BTreeMap;
-    let painted: std::collections::BTreeSet<Id> = m
-        .elements
-        .iter()
-        .filter(|(_, e)| matches!(e, Element::Component(c) if crate::paint::painted_at_all(m, c)))
-        .map(|(id, _)| *id)
-        .collect();
-    if painted.is_empty() {
-        return;
-    }
-    let (back, right, up) = cam.axes();
-    // Each shown triangle of a painted face facing the camera, by its element and its material, read from the triangle itself.
-    let mut groups: BTreeMap<(Id, u32), std::collections::BTreeSet<u32>> = BTreeMap::new();
-    for (t, owner) in img.shown_of(scene, &painted) {
-        let paint = scene.paint_of(t);
-        let Some(corners) = scene.corners_of(t).filter(|_| paint != 0) else { continue };
-        if !crate::component_geometry::facing(view3d::cross(view3d::sub(corners[1], corners[0]), view3d::sub(corners[2], corners[0])), back)
-        {
-            continue;
-        }
-        groups.entry((owner, paint)).or_default().insert(t);
-    }
-    let flat = |p: [f64; 3]| P2(view3d::dot(p, right), view3d::dot(p, up));
-    for ((_, paint), on) in groups {
-        let material = m.materials.values().nth((paint as usize).saturating_sub(1));
-        let Some(pattern) = material.and_then(|x| x.surface_pattern.as_ref()).and_then(|n| m.fill_patterns.get(n)) else {
-            continue;
-        };
-        if pattern.is_solid() {
-            continue;
-        }
-        let k = match pattern.target {
-            crate::fills::Target::Drafting => sheet::DENSITY / cam.scale,
-            crate::fills::Target::Model => 1.0,
-        };
-        if pattern.lines.iter().map(|l| l.spacing).fold(f64::INFINITY, f64::min) * k * cam.scale < 1.0 {
-            continue;
-        }
-        for &t in &on {
-            let Some(corners) = scene.corners_of(t) else { continue };
-            let ring: Vec<P2> = corners.iter().map(|p| flat(*p)).collect();
-            let Some((lo, hi)) = bounds(&ring) else { continue };
-            let Some(strokes) = crate::fills::strokes_placed(pattern, &[ring], k, (lo, hi), 50_000, (P2(0.0, 0.0), 0.0)) else { continue };
-            let at = |q: P2| {
-                let (x, y, _) = cam.project(view3d::add(view3d::mul(right, q.0), view3d::mul(up, q.1)));
-                (x, y)
-            };
-            for [a, b] in strokes {
-                img.ink(at(a), at(b), &on, FAINT);
-            }
-        }
-    }
 }
 
 /// What section or elevation `id` sees past its line through `view`, in hidden line, as [`section_image`] draws it from
@@ -3385,14 +3353,13 @@ pub fn section_picture_kept_of_cancellable(
     if cancelled() {
         return None;
     }
-    painted_fronts(m, &scene, &cam, &mut image);
+    surfaces::attach(m, &scene, &look, &cam, &mut image);
     // Its twin, which tests hold it to: the picture of the scene made whole.
     #[cfg(test)]
     {
         let solids = (&work.solids, &work.ranges, &work.placed[..], &work.boxes[..]);
         let whole = Scene::section(m, solids, (&cam, &clip, fine), &look);
-        let mut twin = whole.cut_detailed(&cam, &clip, tints, &look, &detail);
-        painted_fronts(m, &whole, &cam, &mut twin);
+        let twin = whole.cut_detailed(&cam, &clip, tints, &look, &detail);
         if let Err(e) = image.same_as(&twin) {
             panic!("a section's picture from the one before an edit isn't the picture made whole: {e}");
         }
@@ -3484,17 +3451,8 @@ pub fn section_card_cancellable(m: &Model, work: &SectionWork, id: Id, cancelled
     }
     let fit = section_fit_cancellable(m, work, id, CARD_FIT, CARD_FIT, cancelled)?;
     let SceneKept { scene, cam, look, .. } = section_scene_kept(m, work, (id, fit, fit), None, None, cancelled)?;
-    // Painted surface patterns use the CPU picture's frontmost triangle at each pixel.
-    let patterned: Vec<_> = m
-        .materials
-        .values()
-        .map(|material| {
-            material.surface_pattern.as_ref().and_then(|name| m.fill_patterns.get(name)).is_some_and(|pattern| !pattern.is_solid())
-        })
-        .collect();
-    if patterned.iter().any(|&p| p) && scene.has_painted_front(&patterned, cam.axes().0) {
-        return None;
-    }
+    // The faces that show a pattern, as they stand before the scene is turned.
+    let surfaces = surfaces::of_card(m, &scene, &look, cam.axes().0)?;
     let pivot = cam.target;
     let scene = scene.turned(pivot, -cam.azimuth);
     if cancelled() {
@@ -3504,7 +3462,7 @@ pub fn section_card_cancellable(m: &Model, work: &SectionWork, id: Id, cancelled
     let mut mesh = view3d::gpu::Mesh::new_cancellable(&scene, &look, cancelled).ok()??;
     // A section's picture draws its edges and nothing else of what a 3D view's display adds.
     mesh.display = view3d::DisplayOptions::default();
-    let faces = view3d::CardFaces::of(&scene);
+    let faces = view3d::CardFaces::of(&scene, surfaces);
     Some(SectionCard { mesh: std::sync::Arc::new(mesh), scene: std::sync::Arc::new(scene), faces: std::sync::Arc::new(faces), look, pivot })
 }
 
@@ -3546,7 +3504,7 @@ pub fn section_picture_of_cancellable(
     let detail = scan_detail_for(m, &cam, &look);
     let mut image = scene.cut_detailed_cancellable((&cam, &clip), tints, &look, cancelled, &detail);
     if !cancelled() {
-        painted_fronts(m, &scene, &cam, &mut image);
+        surfaces::attach(m, &scene, &look, &cam, &mut image);
     }
     (!cancelled()).then_some(image)
 }
@@ -3572,7 +3530,7 @@ fn section_picture_of_in(m: &Model, w: &SectionWork, id: impl Key, view: View, p
             panic!("a section's picture from what can show in it isn't the whole scene's: {e}");
         }
     }
-    painted_fronts(m, &scene, &cam, &mut picture);
+    surfaces::attach(m, &scene, &look, &cam, &mut picture);
     Some(picture)
 }
 
@@ -3612,6 +3570,7 @@ pub struct SectionOverlay {
     id: Id,
     base: Drawing,
     levels: std::collections::BTreeMap<Id, (f64, f64)>,
+    patterns: surfaces::Kept,
 }
 
 impl SectionOverlay {
@@ -3623,6 +3582,7 @@ impl SectionOverlay {
             id,
             base: section_base(m, work, id, view, annotation(m, id, view), scale_of(m, id)),
             levels: section_level_ends(m, work, id, &|| false).unwrap_or_default(),
+            patterns: surfaces::Kept::default(),
         }
     }
 
@@ -3641,7 +3601,7 @@ impl SectionOverlay {
             return None;
         }
         let levels = section_level_ends(m, work, id, cancelled)?;
-        (!cancelled()).then_some(Self { id, base, levels })
+        (!cancelled()).then_some(Self { id, base, levels, patterns: surfaces::Kept::default() })
     }
 
     pub fn draw(&self, m: &Model, picture: Option<&Image>) -> Drawing {
@@ -3680,6 +3640,7 @@ impl SectionOverlay {
             drawer: None,
         };
         if let Some(image) = picture {
+            self.patterns.draw(&mut d, m, self.id, image);
             d.picture(m, self.id, image);
         }
         section_finish_cancellable(m, self.id, d, cancelled)
@@ -3707,6 +3668,7 @@ fn section_in(m: &Model, work: &SectionWork, id: impl Key, view: View, k: f32, n
     let mut d = section_base(m, work, id, view, k, n);
     let Some(id) = m.elements.id(id) else { return d };
     if let Some(image) = picture {
+        surfaces::draw(&mut d, m, id, image);
         d.picture(m, id, image);
     }
     section_finish(m, id, d)
@@ -7814,19 +7776,20 @@ fn hatching(d: &mut Drawing, ring: &[P2], pattern: Pattern, u: P2, color: Rgb, g
 }
 
 /// A ceiling in its reflected ceiling plan: its outline and its openings', the holes shafts cut in
-/// it, and with a grid, its tiles: lines through its middle, a tile apart, stopping at the holes.
+/// it, and with a grid, its tiles: lines a tile apart, stopping at the holes, from where its pattern starts, its middle unless laid.
 fn ceiling(d: &mut Drawing, m: &Model, id: Id, c: &Ceiling, no_fill: bool, omitted: Option<&std::collections::BTreeSet<Id>>) {
     let slabs = m.ceiling_slabs(c);
     // Its bottom layer's surface pattern, or the view's foreground and background.
     let material = m.type_layers("ceiling", &c.type_name).last().and_then(|l| m.materials.get(&l.material));
     // The holes the voids of what is on its faces cut it with, where they are just over its underside (T16b).
     let cut_by = slab_holes(m, id, crate::hosting::FaceRole::Bottom, omitted);
+    let start = crate::fills::lock::ceiling_start(m, c);
     if !no_fill {
         for (face, rise) in &slabs {
             for piece in less_holes(m.less_shafts(face, *rise).0, &cut_by) {
-                let replaced = override_patterns(d, m, std::slice::from_ref(&piece), false, (P2(0.0, 0.0), 0.0));
+                let replaced = override_patterns(d, m, std::slice::from_ref(&piece), false, (start, c.pattern_angle));
                 if !replaced && let Some(x) = material {
-                    material_surface(d, m, x, &piece, INK, (P2(0.0, 0.0), 0.0));
+                    material_surface(d, m, x, &piece, INK, (start, c.pattern_angle));
                 }
             }
         }
@@ -7839,20 +7802,23 @@ fn ceiling(d: &mut Drawing, m: &Model, id: Id, c: &Ceiling, no_fill: bool, omitt
         return;
     }
     let (Some(t), Some((lo, hi))) = (m.types.ceiling.get(&c.type_name), bounds(&c.boundary)) else { return };
-    // ponytail: tiles square to the axes; a ceiling's own grid angle when rooms turn.
     if t.grid <= 0.0 || (hi.0 - lo.0).max(hi.1 - lo.1) / t.grid > 2000.0 {
         return;
     }
     let pieces: Vec<Vec<P2>> = slabs.iter().flat_map(|(face, rise)| less_holes(m.less_shafts(face, *rise).0, &cut_by)).collect();
-    let mid = (lo + hi) * 0.5;
-    for (u, across, (a, b)) in
-        [(P2(0.0, 1.0), P2(1.0, 0.0), (lo.0 - mid.0, hi.0 - mid.0)), (P2(1.0, 0.0), P2(0.0, 1.0), (lo.1 - mid.1, hi.1 - mid.1))]
-    {
+    let (sin, cos) = c.pattern_angle.to_radians().sin_cos();
+    let part = std::mem::replace(&mut d.part, Part::Tiles);
+    for across in [P2(cos, sin), P2(-sin, cos)] {
+        let u = across.perp();
+        let far = c.boundary.iter().map(|p| (*p - start).dot(across));
+        let (a, b) = far.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), x| (a.min(x), b.max(x)));
+        // The line over the middle of the ceiling, so its ends stand clear of it wherever its tiles start.
+        let along = u * ((lo + hi) * 0.5 - start).dot(u);
         let n = ((a / t.grid).ceil() as i64, (b / t.grid).floor() as i64);
         for k in n.0..=n.1 {
             // A micron off the grid: a line along an edge between two pieces (where a hole cuts the
             // ceiling up) pairs with neither and would vanish.
-            let from = mid + across * (k as f64 * t.grid + 1e-3) - u * (hi - lo).length();
+            let from = start + along + across * (k as f64 * t.grid + 1e-3) - u * (hi - lo).length();
             for piece in &pieces {
                 for (s0, s1) in view3d::crossings(piece, from, u) {
                     d.line(&[from + u * s0, from + u * s1], Pen::PROJECTION, INK, false);
@@ -7860,6 +7826,7 @@ fn ceiling(d: &mut Drawing, m: &Model, id: Id, c: &Ceiling, no_fill: bool, omitt
             }
         }
     }
+    d.part(part);
 }
 
 /// The corners of the box around `ring`.
@@ -9506,8 +9473,29 @@ pub fn edges_at(m: &Model, key: Id, id: Id, at: P2, reach: f64) -> Vec<(P2, P2)>
     lines_at(m, key, id, at, reach, false).into_iter().map(|(_, a, b)| (a, b)).collect()
 }
 
+impl Drawing {
+    /// The straight pattern line nearest `at`, within `tol` px, of those this drawing shows: whose pattern it is, and the line's
+    /// ends in the view's mm. What Align moves a wall's pattern by in a section or an elevation.
+    pub fn pattern_line(&self, at: (f32, f32), tol: f32) -> Option<(Id, (P2, P2))> {
+        let q = P2(f64::from(at.0), f64::from(at.1));
+        let mut best: Option<(f64, Id, (P2, P2))> = None;
+        for ((prim, part), owner) in self.prims.iter().zip(&self.parts).zip(&self.owners) {
+            let (Prim::Line { pts, .. }, true, Some(id)) = (prim, part.laid(), owner) else { continue };
+            for w in pts.windows(2) {
+                let [a, b] = [w[0], w[1]].map(|p| P2(f64::from(p.0), f64::from(p.1)));
+                let d = geom::dist_to_segment(q, a, b);
+                // A piece shorter than this is a dot.
+                if a.dist(b) >= 4.0 && d <= f64::from(tol) && best.as_ref().is_none_or(|(e, ..)| d < *e) {
+                    best = Some((d, *id, (self.view.mm(w[0]), self.view.mm(w[1]))));
+                }
+            }
+        }
+        best.map(|(_, id, line)| (id, line))
+    }
+}
+
 /// The line of element `id`'s fill pattern in plan `key` nearest `at`, within `reach` mm, its ends in plan mm: what Align
-/// moves a region's or a floor's model pattern by.
+/// moves a region's or a floor's model pattern by; of a ceiling, a line of its tiles too, in its ceiling plan.
 pub fn pattern_line_at(m: &Model, key: Id, id: Id, at: P2, reach: f64) -> Option<(P2, P2)> {
     line_at(m, key, id, at, reach, true)
 }
@@ -9552,13 +9540,13 @@ fn lines_at(m: &Model, key: Id, id: Id, at: P2, reach: f64, pattern: bool) -> Ve
         }
         None => m,
     };
-    let d = draw(m, key, view);
+    // A ceiling is drawn in the ceiling plan alone.
+    let up = pattern && matches!(m.elements.get(id), Some(Element::Ceiling(_)));
+    let d = if up { draw_ceiling(m, key, view) } else { draw(m, key, view) };
     let q = view.px(at);
     let near = |a: (f32, f32), b: (f32, f32)| geom::dist_to_segment(P2(f64::from(q.0), f64::from(q.1)), pt(a), pt(b));
     let mut out: Vec<_> = (d.prims.iter().zip(&d.owners).zip(&d.parts))
-        .filter(|((_, o), part)| {
-            **o == Some(id) && if pattern { **part == Part::Pattern } else { !matches!(part, Part::Text | Part::Pattern) }
-        })
+        .filter(|((_, o), part)| **o == Some(id) && if pattern { part.laid() } else { !matches!(part, Part::Text | Part::Pattern) })
         .flat_map(|((p, _), _)| match p {
             Prim::Line { pts, closed, .. } => segments(pts, *closed),
             _ => Vec::new(),
@@ -11254,9 +11242,15 @@ fn paint(pm: &mut Pixmap, d: &Drawing, t: Transform, clip: Option<&tiny_skia::Ma
             }
             Prim::Line { pts, width, color, dash, closed } => {
                 paint.set_color_rgba8(color.0, color.1, color.2, 255);
+                // A surface's lines over a section's picture lie on its pixels, as the picture's own lines do: each as dark as the
+                // next, and none over the edge of what cuts it short.
+                let whole = (d.regions.section().is_some() && t.is_identity() && d.parts.get(i) == Some(&Part::Pattern))
+                    .then(|| surfaces::on_pixels(pts))
+                    .flatten();
+                let pts = whole.as_ref().map_or(pts.as_slice(), |l| l.as_slice());
                 let stroke = Stroke {
                     width: *width,
-                    line_cap: LineCap::Round,
+                    line_cap: if whole.is_some() { LineCap::Butt } else { LineCap::Round },
                     line_join: if d.mitred(i) { LineJoin::Miter } else { LineJoin::Round },
                     dash: dash.clone().and_then(|d| StrokeDash::new(d, 0.0)),
                     ..Stroke::default()

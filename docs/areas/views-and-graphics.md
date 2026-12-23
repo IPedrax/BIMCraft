@@ -931,12 +931,76 @@ origin, not along the wall (`render::cut_layer` takes `P2(1, 0)` there, as a sec
 one hatch that runs on through their corners whichever way each wall runs; a floor's or a roof's layer in a section still runs along
 its slope. A model pattern is aligned and
 rotated as Revit's: a filled region and a floor hold `pattern_origin` and `pattern_angle` (`fills::strokes_placed`), which
-Move, Rotate and Mirror carry with the element; Align with a pattern line picked second (`render::pattern_line_at`) moves the
-origin so that line lies on the reference, and Properties shows Pattern Angle. `Model::align_pattern(id, reference, line)` is
-that arithmetic (the origin moved across by the gap between the two parallel lines, to the micron; the error says when the
-element has no model pattern, or the lines aren't parallel or have no length), so every front end gets the same answer and
-sets it with `modify`. `pattern_origin` and `pattern_angle` are in the `modify`, `filled_region` and `floor` command docs, and
+Move, Rotate and Mirror carry with the element, and Properties shows Pattern Angle. Align with a pattern line picked second
+(`render::pattern_line_at`) lays that line on the reference, the whole pattern with it: it turns the short way when the two lines
+don't run the same way, then moves across the reference alone, so its joints along it stay where they were
+(`Model::align_pattern`, `fills::lock::onto`, to the micron; the error says when the element has no model pattern or a line has no
+length). `align_pattern` is the command, and `rotate_pattern` turns a pattern about a point. `pattern_origin` and `pattern_angle` are in the `modify`, `filled_region` and `floor` command docs, and
 `elements` shows them for a region and a floor even at their defaults.
+
+**A pattern locked to a line** (`fills/lock.rs`): `pattern_lock` on a filled region, a floor or a toposolid names a line of another
+element as a dimension does, and how the pattern lies on it (degrees from it, mm across it). `lock::keep`, after all a command
+moved, lays each locked pattern again, so paving stays square to a wall that is moved or turned; the wall never follows the
+pattern. The lock holds the angle and the distance across, not the place along: turned away and back, the joints along the line may
+lie elsewhere in their module. A flipped wall's lock goes to the face now where its line was. It reads only the patterns that are locked (`derived::pattern_locked`). A pattern is locked only when asked: `align_pattern`
+with `lock`, the open padlock Align shows after its second pick, or the Options Bar's Lock to the line picked, which is off at first, stays as it was
+left, and locks elements Align lines up too. A lock ends when the pattern alone is moved or turned off its line
+(`lock::by_hand`), when its line's element is deleted, on a copy whose reference wasn't copied with it, or by a click on its shut
+padlock (`modify` with `pattern_lock: null`), which shows while its element is selected or Align is on. The pattern then stays as
+it lies, and the command's reply and the status line say so (`unlocked`). A detail line locks only a region of its own view.
+Not lockable: floors' edges and reference planes, which give dimensions no line in plan either.
+
+With a region, a floor, a toposolid or a ceiling selected alone, Tab over a line of its pattern picks the pattern (`pattern_pick.rs`): all its
+lines light, Move, a drag and the arrow keys shift it (`move_pattern`), Rotate turns it, and Delete puts it back level from the project's zero, a ceiling's through its middle, never deleting the element.
+
+**A ceiling's tiles** are laid the same way: `Ceiling::pattern_origin` (none: they run through the middle of the box round it,
+`lock::ceiling_start`), `pattern_angle` and `pattern_lock`. The tiles of its type and its material's pattern start at one place and turn
+together, in the ceiling plan and in the 3D view's textures (`view3d::pattern_frame`). The tile lines are a part of the drawing of their own
+(`Part::Tiles`), which picks and overrides as the ceiling's projection lines do. Turned about their middle, tiles never laid go on running
+through it. They are picked in a ceiling plan alone, as a floor plan draws none.
+
+## Surface patterns in elevations
+
+Sections and elevations show the surface patterns of what lies past the cut (`render/surfaces.rs`): a wall's outermost layer on
+its exterior and its interior, a roof's, a floor's or a ceiling's on its top and bottom, or the paint over them, and a
+component's painted faces. The material must name a fill pattern (`Material::surface_pattern`, or its background's `fill`); its
+built-in hatch shows in plans only. Every detail level shows them. A wall's ends and openings' sides, a slab's edge, sweeps,
+fascias, framing members, curtain walls and curved faces show none, nor a wall some of whose layers the view hides.
+
+- **Lines, not pixels.** The picture (`Image`) is as it was. Whoever draws it, the processor (`surfaces::attach`) or the card
+  (`surfaces::of_card`, `CardFaces`), leaves with it the patterned faces it shows (`view3d::Surfaces`), and `surfaces::draw`
+  puts their lines under the drawing's cut, thin, in the material's surface colour, owned by their element (`Part::Pattern`). So they
+  stay sharp on a sheet, take the element's halftone, and pick as it. `SectionOverlay` keeps them (`surfaces::Kept`) while the
+  picture's faces are the same, so a selection doesn't find them again.
+- **In the face's plane.** `Frame::of` says where a pattern starts, and nothing else does. Across is level, from the project's
+  zero; up is up the face, from the project's zero for a wall, so courses are level round corners, and from the face's eave for a
+  roof. It is then projected, so an angled wall's or a roof's is foreshortened. A plan lays a roof's pattern flat instead, so the
+  two show different lines for one roof.
+- **A wall's side may say it itself** (`fills/side.rs`): `Wall::surface_patterns` holds for the exterior and the interior where the
+  pattern starts, along the wall from its start end and up from its base (either may be left to the project's zero, so a course
+  lined up says nothing of the joints), how far it is turned, and its lock. It goes with the wall when that is moved, mirrored or
+  scaled, and stays where it was on the building when the wall is stretched, flipped or split. A side never told counts from the
+  project's zero, so untouched walls line up with each other wherever they stand. Straight upright walls only.
+- **Align, Rotate and the padlock** work there as in a plan, on the side the view sees, `align_pattern`, `rotate_pattern` and `move_pattern` taking the
+  `view` and points in its terms. Align's reference (`side::reference_at`) is what a dimension measures to there, another pattern's
+  line, or a roof's slope seen edge on, its top or its underside (`side::slopes`). So the siding on a dormer's side wall is laid along
+  the main roof's slope.
+- **Locked** (`fills/lock.rs`), the line is where the reference's plane meets the wall's side (`on_side`): a roof's slope is named by its
+  footprint's edge, `{id, face: {edge}}`, and is followed when the pitch, the height or the footprint changes. A slope that becomes a
+  gable, or a roof deleted, ends the lock and the pattern stays as it lies.
+- **What hides it.** A line is cut to its face's outline exactly, then kept where the picture's pixels show that face, so an end
+  behind something nearer is right to a pixel, and a post a pixel wide cuts it.
+- **When it is too fine.** Lines under a pixel apart at the view's scale, foreshortened, are left out, as in plans, and a face
+  within about 10° of edge on (`FACING`) shows none. A view's faces share 50,000 lines:
+  each pattern's lines are counted over all its faces, and patterns are let in from the fewest lines up. One with no room left is
+  on none of its faces, and one note names it and says how many elements it is left out of. A drafting pattern's spacing is foreshortened like a model one's.
+- **In a PNG** a level or upright line lies on whole pixels and ends square (`surfaces::on_pixels`), as the picture under it.
+- **Overrides.** An element's or a category's projection patterns (`Style::foreground`, `background`) replace the material's; one
+  with no pattern hides it. They reach the same faces whose material has no pattern, or that have no material.
+- **The card** draws a patterned view too, but for one where a plane of an element shows two materials, which its picture can't
+  tell apart: the processor draws that.
+
+Tests: `surface_pattern_tests.rs`, `component_paint_plan_tests.rs`.
 
 ## A 3D view's background
 
