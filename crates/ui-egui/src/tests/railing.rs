@@ -24,6 +24,9 @@ fn edit_railing_adds_parts_in_three_columns_and_keeps_its_size() {
     assert!(h.query_by_label("Top Rail").is_some() && h.query_by_label("Baluster").is_some());
     press(&mut h, "+ Post");
     assert!(h.query_by_label("Line up with steps").is_some(), "a post's parameters");
+    assert!(h.query_by_label("On each tread").is_none(), "for balusters only");
+    press(&mut h, "Baluster");
+    assert!(h.query_by_label("On each tread").is_some());
     press(&mut h, "+ Panel");
     assert!(h.query_by_label("Gap at the posts").is_some(), "the panel's parameters");
     press(&mut h, "Top Rail");
