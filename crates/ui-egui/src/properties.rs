@@ -307,6 +307,14 @@ fn rows(category: &str) -> &'static [Row] {
             ("Dimensions", "volume_m3", "Volume", VolumeShown),
             ("Dimensions", "thickness", "Thickness", LengthShown),
         ],
+        "downspout" => &[
+            ("Constraints", "level", "Base Level", Level),
+            ("Constraints", "offset", "Base Offset", Length),
+            ("Constraints", "wall", "Host Wall", Link),
+            ("Constraints", "back", msg!("Distance Back from Gutter"), Limit(msg!("Automatic"))),
+            ("Dimensions", "length", "Length", LengthShown),
+            ("Identity Data", "mark", "Mark", Text),
+        ],
         "hardscape" => &[
             ("Constraints", "level", "Level", Level),
             ("Constraints", "host", msg!("Toposolid"), Shown),
@@ -955,6 +963,7 @@ fn type_rows(category: &str) -> &'static [(&'static str, &'static str, &'static 
         "door" | "window" => &[(D, "width", msg!("Width")), (D, "height", msg!("Height")), (C, "sill", msg!("Default Sill Height"))],
         "column" | "structuralcolumn" | "footing" => &[(D, "width", msg!("Width")), (D, "depth", msg!("Depth"))],
         run if bimcraft_core::model::RUN_CATEGORIES.contains(&run) => &[(D, "width", msg!("Width")), (D, "depth", msg!("Depth"))],
+        "downspout" => &[(D, "width", msg!("Width")), (D, "depth", msg!("Depth"))],
         "roof" => &[(C, "thickness", msg!("Thickness"))],
         "soffit" => &[(C, "thickness", msg!("Thickness"))],
         "ceiling" => &[(C, "thickness", msg!("Thickness")), (C, "grid", msg!("Tile Size"))],
@@ -1028,6 +1037,7 @@ fn icon(category: &str) -> Icon {
         "tag" => Icon::Tag,
         "fascia" => Icon::Fascia,
         "gutter" => Icon::Gutter,
+        "downspout" => Icon::Downspout,
         "schedule" => Icon::Schedule,
         "3d view" => Icon::View3D,
         "column" | "structuralcolumn" => Icon::Column,
@@ -2643,6 +2653,9 @@ impl TypeDialog {
                 m.types.corner_mullion.get(&name).or_else(|| m.types.corner_mullion.values().next()).map(|t| (false, t.material.clone()))
             }
             "fascia" => Some((false, m.types.fascia.get(&name).map(|t| t.material.clone()).unwrap_or_default())),
+            "downspout" => {
+                m.types.downspout.get(&name).or_else(|| m.types.downspout.values().next()).map(|t| (t.round, t.material.clone()))
+            }
             "gutter" => Some((false, m.types.gutter.get(&name).map(|t| t.material.clone()).unwrap_or_default())),
             _ => shape,
         };
@@ -3023,6 +3036,7 @@ impl BimApp {
             ([], Tool::Roof | Tool::ExtrusionRoof(_), _) => Subject::New("roof"),
             ([], Tool::Fascia, _) => Subject::New("fascia"),
             ([], Tool::Gutter, _) => Subject::New("gutter"),
+            ([], Tool::Downspout, _) => Subject::New("downspout"),
             ([], Tool::Dormer, _) => Subject::New("wall"),
             ([], Tool::Floor, _) => Subject::New("floor"),
             ([], Tool::Ceiling, _) => Subject::New("ceiling"),
@@ -3087,6 +3101,10 @@ impl BimApp {
         if let Some((roof, n)) = self.fascia_in_hand() {
             let Some(Element::Roof(r)) = m.elements.get(roof) else { return None };
             return r.fascias.get(n).map(|f| ("fascia", f.type_name.clone(), Vec::new()));
+        }
+        if let Some((roof, n)) = self.gutter_sel {
+            let Some(Element::Roof(r)) = m.elements.get(roof) else { return None };
+            return r.gutters.get(n).map(|g| ("gutter", g.type_name.clone(), Vec::new()));
         }
         let category = match self.subject() {
             Subject::Element(id) => m.elements.get(id)?.category(),
@@ -3237,6 +3255,10 @@ impl BimApp {
         // A fascia picked (Modify | Fascias): its own Properties, not its roof's.
         if let Some((roof, n)) = self.fascia_in_hand() {
             self.fascia_properties(ui, roof, n);
+            return;
+        }
+        if let Some((roof, n)) = self.gutter_sel {
+            self.gutter_properties(ui, roof, n);
             return;
         }
         if self.roof_edge_launcher(ui) {

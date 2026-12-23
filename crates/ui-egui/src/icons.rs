@@ -41,6 +41,7 @@ icon_names! {
     Fascia,
     Gutter,
     Soffit,
+    Downspout,
     SweepHorizontal,
     SweepVertical,
     SweepRestart,
@@ -2637,6 +2638,12 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
                 g.line(&[(4.0, 15.0), (4.0, 21.0)]);
                 g.line(&[(4.0, 15.0), (13.0, 15.0)]);
             }
+        }
+        Icon::Downspout => {
+            // The gutter's trough, and its pipe back to the wall, down it and out at the foot.
+            g.line(&[(13.0, 3.0), (13.0, 6.0), (21.0, 6.0), (21.0, 3.0)]);
+            g.line(&[(17.0, 6.0), (17.0, 9.0), (9.0, 13.0), (9.0, 19.0), (13.0, 21.0)]);
+            g.line(&[(5.0, 9.0), (5.0, 21.0)]);
         }
         Icon::Gutter => {
             // A roof's eave in section: the deck sloping down to its edge, a fascia board under its end, and the gutter's

@@ -13,7 +13,10 @@
 //! The profile's origin sits on that edge, +x out from the roof and +y up. Two gutter runs mitre where their ends meet when
 //! they are the same gutter (the same gutter type, host, flips, angle and offsets) and their origins are at the
 //! same place (x, y and z). They may be runs of one gutter, of two on one roof, or of gutters on two roofs. A gutter never
-//! mitres with a fascia or a wall sweep. There is no switch for it: anything else is cut square to the run.
+//! mitres with a fascia or a wall sweep. There is no switch for it: anything else is cut square to the run, and closed by an
+//! end cap: a plate across the trough, what the profile holds water in, up to its lower lip ([`trough`]).
+
+pub(crate) mod starters;
 
 use serde::{Deserialize, Serialize};
 
@@ -28,6 +31,11 @@ use crate::walls::sweeps::{Built, across};
 pub const MAX_GUTTERS: usize = 64;
 /// The most triangles a roof's gutters make together, as many as a family may have: past it, the gutters after are left out.
 pub const MAX_GUTTER_TRIANGLES: usize = crate::family::MAX_TRIANGLES;
+
+/// How thick an end cap is drawn, in mm, inside the end of the run it closes: a sheet, which adds nothing to its length.
+pub const CAP: f64 = 2.0;
+/// The least of its profile's height a trough is deep: less is a groove of the profile's, not a trough.
+const TROUGH_SHARE: f64 = 0.125;
 
 /// The horizontal edge a gutter hangs on along an eave: the roof's edge at its underside or at its top, or an edge (a
 /// corner of the outline) of the fascia that runs there.
@@ -201,6 +209,25 @@ pub fn length(m: &Model, id: Id, n: usize) -> f64 {
     r.gutters.get(n).map_or(0.0, |g| runs(m, r, g).iter().map(|x| x.a.dist(x.b)).sum())
 }
 
+/// Which of roof `id`'s gutters point `p` lies on, within `reach` mm (at most 1 m) of one of its triangles: the nearest, as a
+/// click in a 3D view selects a gutter rather than its roof. None off them all, or of a point not finite.
+pub fn which(m: &Model, id: Id, p: P3, reach: f64) -> Option<usize> {
+    let Some(Element::Roof(r)) = m.elements.get(id) else { return None };
+    if !reach.is_finite() || p.iter().any(|v| !v.is_finite()) {
+        return None;
+    }
+    let mut best: Option<(f64, usize)> = None;
+    for (i, g) in r.gutters.iter().enumerate() {
+        for t in preview(m, id, g) {
+            let miss = crate::fascia::tri_distance(p, &t);
+            if miss <= reach.clamp(0.0, 1000.0) && best.is_none_or(|(d, _)| miss < d) {
+                best = Some((miss, i));
+            }
+        }
+    }
+    best.map(|(_, i)| i)
+}
+
 /// The gutters a build of roof `r`'s may mitre with, with their runs, worked out once for the build rather than again at
 /// each end it mitres.
 type Everyone<'a> = Vec<(&'a Gutter, Vec<Run>)>;
@@ -242,13 +269,72 @@ fn meeting(mine: &[Run], all: &Everyone<'_>, g: &Gutter, (at, d): (P2, P2), out:
     })
 }
 
-/// Gutter `g` of roof `r`, worked out: one piece for each run, its ends mitred where the same gutter meets them, else square.
+/// The trough of a gutter's profile as it is `placed` (its +y up): what water would fill in it, up to the lower of its two
+/// lips, counter-clockwise. The largest where the profile has several. None where it holds none that is a fair share of the
+/// profile's height ([`TROUGH_SHARE`]): a profile drawn solid, even with a groove in its top, turned over or open at the back.
+///
+/// From each low point of an outline the water rises until it spills over the lower of the highest points either way along the
+/// outline, before the outline goes down past that low point again.
+fn trough(placed: &[Region]) -> Option<Vec<P2>> {
+    let ys = || placed.iter().flat_map(|r| r.outer.iter().map(|q| q.1));
+    let height = ys().fold(f64::MIN, f64::max) - ys().fold(f64::MAX, f64::min);
+    let mut best: Option<(f64, Vec<P2>)> = None;
+    for region in placed {
+        let mut ring = region.outer.clone();
+        if crate::geom::area(&ring) < 0.0 {
+            ring.reverse();
+        }
+        let n = ring.len();
+        for (i, low) in ring.iter().enumerate() {
+            // The outline from its low point round to it again, forwards and backwards.
+            let ways = [true, false].map(|on| (1..n).map(move |k| if on { (i + k) % n } else { (i + n - k) % n }));
+            let [ahead, back] = ways.map(|w| w.filter_map(|k| ring.get(k).copied()).collect::<Vec<P2>>());
+            if [&ahead, &back].iter().any(|w| w.first().is_none_or(|q| q.1 < low.1 - 1e-9)) {
+                continue;
+            }
+            let rise = |way: &[P2]| way.iter().take_while(|q| q.1 >= low.1 - 1e-9).fold(low.1, |t, q| t.max(q.1));
+            let level = rise(&ahead).min(rise(&back));
+            if level - low.1 < TROUGH_SHARE * height {
+                continue;
+            }
+            let mut pool = shore(*low, &back, level);
+            pool.reverse();
+            pool.push(*low);
+            pool.extend(shore(*low, &ahead, level));
+            // The outline goes counter-clockwise round the metal, so clockwise round the water in it.
+            let size = -crate::geom::area(&pool);
+            if size > TOL && best.as_ref().is_none_or(|(s, _)| size > *s) {
+                pool.reverse();
+                best = Some((size, pool));
+            }
+        }
+    }
+    best.map(|(_, pool)| pool)
+}
+
+/// The outline along `way` from `low` up to where it first reaches `level`, that point included.
+fn shore(low: P2, way: &[P2], level: f64) -> Vec<P2> {
+    let mut out = Vec::new();
+    let mut from = low;
+    for q in way {
+        if q.1 >= level - 1e-9 {
+            let t = if q.1 - from.1 > 1e-9 { ((level - from.1) / (q.1 - from.1)).clamp(0.0, 1.0) } else { 1.0 };
+            out.push(from + (*q - from) * t);
+            break;
+        }
+        out.push(*q);
+        from = *q;
+    }
+    out
+}
+
+/// Gutter `g` of roof `r`, worked out: one piece for each run, its ends mitred where the same gutter meets them, else square
+/// and closed by an end cap.
 fn mesh(m: &Model, all: &Everyone<'_>, r: &Roof, g: &Gutter) -> Result<Vec<Built>, String> {
     let t = m.types.gutter.get(&g.type_name).ok_or("no gutter type")?;
     let fam = m.families.get(&t.profile).ok_or("no profile")?;
     let regions: Vec<Region> = fam.profile_regions(&t.profile_type, &Default::default())?;
-    // Upside down is mirrored across its x axis: turned half round and mirrored across its y, as a fascia is.
-    let (angle, flip) = (g.angle + if g.upside_down { 180.0 } else { 0.0 }, g.flip != g.upside_down);
+    let (angle, flip) = turned(g);
     let mut out = Vec::new();
     let mine = runs(m, r, g);
     for run in &mine {
@@ -269,13 +355,27 @@ fn mesh(m: &Model, all: &Everyone<'_>, r: &Roof, g: &Gutter) -> Result<Vec<Built
             |xa: P2, xb: P2| crate::family::forms::sweep_run(&placed, (at(run.a), flat(xa)), (at(run.b), flat(xb)), [0.0, 0.0, 1.0]);
         // A mitre that can't be swept (a run met at too sharp a turn) leaves that run cut square, not the whole gutter unbuilt.
         let (mut xa, mut xb) = (across(before.unwrap_or(d), d), across(d, after.unwrap_or(d)));
-        let tris = match sweep(xa, xb) {
+        let mut free = (before.is_none(), after.is_none());
+        let mut tris = match sweep(xa, xb) {
             Ok(t) => t,
             Err(_) => {
+                free = (true, true);
                 (xa, xb) = (across(d, d), across(d, d));
                 sweep(xa, xb)?
             }
         };
+        if (free.0 || free.1)
+            && let Some(outer) = trough(&placed)
+        {
+            let plate = [Region { outer, holes: Vec::new() }];
+            let x = flat(across(d, d));
+            let thick = d * CAP.min(run.a.dist(run.b) / 2.0);
+            for (closes, from, to) in [(free.0, run.a, run.a + thick), (free.1, run.b - thick, run.b)] {
+                if closes {
+                    tris.extend(crate::family::forms::sweep_run(&plate, (at(from), x), (at(to), x), [0.0, 0.0, 1.0])?);
+                }
+            }
+        }
         let mut footprint = vec![run.a + xa * lo, run.b + xb * lo, run.b + xb * hi, run.a + xa * hi];
         if crate::geom::area(&footprint) < 0.0 {
             footprint.reverse();
@@ -283,6 +383,57 @@ fn mesh(m: &Model, all: &Everyone<'_>, r: &Roof, g: &Gutter) -> Result<Vec<Built
         out.push(Built { tris, material: t.material.clone(), footprint, bottom: run.z + bottom, top: run.z + top, arc: None });
     }
     Ok(out)
+}
+
+/// Where the gutter of roof `r` nearest `at` in plan (along eave `edge`, when given) lets its water out there: the middle of the
+/// lowest of its trough, or of its underside where it holds none.
+pub(crate) fn outlet(m: &Model, r: &Roof, at: P2, edge: Option<usize>) -> Option<crate::downspout::Outlet> {
+    let mut best: Option<(f64, &Gutter, usize, Run)> = None;
+    for g in &r.gutters {
+        for &k in g.edges.iter().filter(|k| edge.is_none_or(|e| e == **k)) {
+            if crate::fascia::not_an_eave(m, r, k).is_some() {
+                continue;
+            }
+            let Some((a, b)) = crate::fascia::edge_run(r, k).filter(|(a, b)| a.dist(*b) > TOL) else { continue };
+            let gap = crate::geom::dist_to_segment(at, a, b);
+            if best.as_ref().is_none_or(|(near, ..)| gap < near - TOL) {
+                let (out, z) = origin(m, r, k, g.on, g.corner);
+                best = Some((gap, g, k, Run { a, b, out, z }));
+            }
+        }
+    }
+    let (_, g, k, run) = best?;
+    let t = m.types.gutter.get(&g.type_name)?;
+    let regions = m.families.get(&t.profile)?.profile_regions(&t.profile_type, &Default::default()).ok()?;
+    let (angle, flip) = turned(g);
+    let placed = crate::family::profile::placed(regions, P2(run.out + g.horizontal, g.vertical), angle, flip);
+    let under = placed.iter().flat_map(|x| x.outer.iter().copied()).collect::<Vec<P2>>();
+    let lowest = |ring: &[P2]| {
+        let low = ring.iter().map(|q| q.1).fold(f64::MAX, f64::min);
+        let flat = ring.iter().filter(|q| q.1 <= low + 1.0).map(|q| q.0);
+        let (x0, x1) = flat.fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(x), b.max(x)));
+        (low < f64::MAX).then_some(P2((x0 + x1) / 2.0, low))
+    };
+    let base = lowest(&under)?;
+    let water = trough(&placed).as_deref().and_then(lowest).unwrap_or(base);
+    let fascia = crate::fascia::corners(m, r, k).iter().map(|c| c.1).fold(f64::MAX, f64::min);
+    // Hung on the roof's top edge or high on a fascia, the gutter stands above the roof's underside there.
+    let (_, roof) = origin(m, r, k, GutterOn::Bottom, None);
+    let (d, len) = ((run.b - run.a).unit(), run.a.dist(run.b));
+    Some(crate::downspout::Outlet {
+        edge: k,
+        ends: [run.a, run.b],
+        at: run.a + d * (at - run.a).dot(d).clamp(0.0, len),
+        out: water.0,
+        z: run.z + water.1,
+        bottom: (run.z + base.1).min(fascia).min(roof),
+    })
+}
+
+/// How gutter `g`'s profile is turned and whether it is mirrored: upside down is mirrored across its x axis, which is turned
+/// half round and mirrored across its y, as a fascia is.
+fn turned(g: &Gutter) -> (f64, bool) {
+    (g.angle + if g.upside_down { 180.0 } else { 0.0 }, g.flip != g.upside_down)
 }
 
 /// Roof `id`'s gutters worked out ([`Built`], a piece for each run): those that can't be built left out, and those past
@@ -373,6 +524,43 @@ pub fn host_at(
         }
     }
     best.map(|(.., id, k, on, corner)| (id, k, on, corner))
+}
+
+/// How near an edge, in pixels, the cursor is right on it: it is the edge meant, whichever the run is on.
+const RIGHT_ON: f64 = 3.0;
+
+/// What a click at pixel `at` hangs a gutter of type `type_name` on: the edge [`host_at`] finds, but on the same edge of its
+/// eave (its underside, its top or its fascia's corner) as the gutter `hung` the clicks go on with, and else on its underside
+/// rather than its top, so that the gutters of neighbouring eaves meet at the corner. Right on another edge, or where that
+/// edge has a gutter of the type already, which the click takes off, it is the edge found.
+pub fn host_for(
+    m: &Model,
+    cam: &crate::view3d::Camera,
+    at: (f64, f64),
+    within: f64,
+    shown: &dyn Fn(Id) -> bool,
+    type_name: &str,
+    hung: Option<(Id, crate::ids::Guid)>,
+) -> Option<(Id, usize, GutterOn, Option<usize>)> {
+    let found = host_at(m, cam, at, within, shown)?;
+    let (id, k, on, corner) = found;
+    let Some(Element::Roof(r)) = m.elements.get(id) else { return Some(found) };
+    let run = hung.filter(|(roof, _)| *roof == id).and_then(|(_, guid)| r.gutters.iter().find(|g| g.guid == guid));
+    let same = match run.filter(|g| g.type_name == type_name) {
+        Some(g) => (g.on, g.corner),
+        None if on == GutterOn::Top => (GutterOn::Bottom, None),
+        None => return Some(found),
+    };
+    let has = r.gutters.iter().any(|g| g.type_name == type_name && g.on == on && g.corner == corner && g.edges.contains(&k));
+    let gap = |on, corner| -> Option<f64> {
+        let [p, q] = host_line(m, id, k, on, corner)?.map(|p| cam.project(p));
+        let gap = crate::geom::dist_to_segment(P2(at.0, at.1), P2(p.0, p.1), P2(q.0, q.1));
+        gap.is_finite().then_some(gap)
+    };
+    if has || gap(on, corner).is_some_and(|g| g <= RIGHT_ON) || gap(same.0, same.1).is_none_or(|g| g > 3.0 * within) {
+        return Some(found);
+    }
+    Some((id, k, same.0, same.1))
 }
 
 /// Why roof `r`'s gutters can't be, if they can't: too many, a number out of the model's limits, an edge named twice or

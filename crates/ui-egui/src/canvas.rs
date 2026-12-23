@@ -4937,6 +4937,7 @@ impl BimApp {
         self.sweep_sel = None;
         self.reveal.sel = None;
         self.fascia_sel = None;
+        self.gutter_sel = None;
         // Edit Hosts' Add or Remove: the stair, ramp or floor picked joins the railing's hosts or leaves them.
         if self.railing_host_pick_up(&found) {
             return;
@@ -5098,6 +5099,13 @@ impl BimApp {
             Tool::Fascia => {
                 self.status = Status {
                     text: t("Roof: Fascia places in a 3D view: open one and click a roof's eave.").into(),
+                    error: true,
+                    folders: Vec::new(),
+                };
+            }
+            Tool::Downspout => {
+                self.status = Status {
+                    text: t("Roof: Downspout places in a 3D view: open one and click a gutter.").into(),
                     error: true,
                     folders: Vec::new(),
                 };

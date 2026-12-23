@@ -39662,6 +39662,117 @@ msgstr ""
 msgid "{} · level with Wall {}"
 msgstr ""
 
+#: crates/core/src/commands.rs:3754
+msgid "Add Starter Gutters"
+msgstr ""
+
+#: crates/core/src/gutter/starters.rs:105
+msgid "Back Height"
+msgstr ""
+
+#: crates/core/src/gutter/starters.rs:78
+msgid "Back Rise"
+msgstr ""
+
+#: crates/core/src/gutter/starters.rs:78
+msgid "Bead"
+msgstr ""
+
+#: crates/core/src/gutter/starters.rs:105
+msgid "Bottom Width"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/gutters.rs:283
+msgid "Click a fascia's edge or a roof's level eave to hang the gutter on it."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/downspouts.rs:57
+msgid "Click a roof's gutter to run a downspout from it."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:296
+msgid "Distance Back from Gutter"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2900
+msgid "Downspout {}: {}"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/gutters.rs:184
+msgid "Downspouts deleted with their gutter: {}"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/gutters.rs:319
+msgid "Flip About Horizontal Axis: the profile turned upside down about the gutter's run"
+msgstr ""
+
+#: crates/core/src/gutter/starters.rs:105
+msgid "Front Height"
+msgstr ""
+
+#: crates/core/src/gutter/starters.rs:24
+#: crates/core/src/gutter/starters.rs:25
+#: crates/core/src/gutter/starters.rs:99
+msgid "Half Round Gutter"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9237
+msgid "In a 3D view, click a gutter to run a downspout from it."
+msgstr ""
+
+#: crates/core/src/gutter/starters.rs:26
+#: crates/core/src/gutter/starters.rs:27
+#: crates/core/src/gutter/starters.rs:141
+msgid "K-Style Gutter"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/downspouts.rs:72
+msgid "No wall stands behind the gutter here, so the downspout runs straight down."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:3047
+msgid "Place Downspout"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9152
+msgid "Point to a gutter: the line its downspout will run down lights. Click to place it; Esc ends."
+msgstr ""
+
+#: crates/core/src/commands.rs:3782
+#: crates/ui-egui/src/lib.rs:2373
+msgid "Roof: Downspout"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:4180
+msgid "Roof: Downspout places in a 3D view: open one and click a gutter."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9155
+msgid "Roof: Downspout works in 3D views: open one from the Project Browser."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2375
+msgid "Roof: Downspout: in a 3D view, click a gutter to run a pipe from it back to the wall and down to the ground"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/gutters.rs:156
+msgid "gutter"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/gutters.rs:156
+msgid "roof"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:346
+msgctxt "category"
+msgid "Downspout"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:346
+msgctxt "category-plural"
+msgid "Downspouts"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "Marge de reliure de 0,75 po (19,05 mm)"

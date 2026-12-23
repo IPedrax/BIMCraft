@@ -190,6 +190,8 @@ pub const RARE: &[&str] = &[
     "roof",
     // Soffits: each command looks for the ones whose lines are locked to what it changed.
     "soffit",
+    // Downspouts: each command looks for the ones on what it changed.
+    "downspout",
     "pointcloud",
     "cadimport",
     "image",

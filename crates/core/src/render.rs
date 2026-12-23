@@ -6514,6 +6514,24 @@ fn plan_raw_capturing<'m>(
             d.sub(None);
             continue;
         }
+        // A downspout: cut, its pipe's outline in the cut pen; under the cut, what it covers seen from above.
+        if let Element::Downspout(ds) = e {
+            let Ok(shape) = crate::downspout::shape(m, ds) else { continue };
+            let (lo, hi) = shape.span();
+            if hi <= range.depth - TOL || lo > range.cut {
+                continue;
+            }
+            d.drawing(Some(id));
+            d.owner = Some(id);
+            if hi > range.cut {
+                for ring in crate::family::views::plan_cut_outlines(&shape.tris(), range.cut) {
+                    d.line(&ring, Pen::CUT, INK, true);
+                }
+            } else {
+                d.line(&shape.plan(), BY_CATEGORY, INK, true);
+            }
+            continue;
+        }
         let Element::Wall(w) = e else { continue };
         d.drawing(Some(id));
         // Its sweeps ([`walls::sweeps`]): one the cut plane crosses, its cut outline in the cut pen; one under it, down to the

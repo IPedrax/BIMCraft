@@ -2546,6 +2546,34 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 products.insert(id, ent);
                 w.quantities(ent, TERRAIN_QUANTITIES, &[("GrossArea", "AREA", t.area() / 1e6)], id);
             }
+            // A downspout: a pipe segment, bent at its elbows, so its body is a closed face set.
+            Element::Downspout(d) => {
+                let (Some(&(_, storey)), Ok(shape)) = (storeys.get(&d.level), crate::downspout::shape(m, d)) else { continue };
+                let base = m.elevation(d.level);
+                let at = w.place(Some(storey), (0.0, 0.0, 0.0), None);
+                let tris: Vec<[P3; 3]> = shape.tris().into_iter().map(|t| t.map(|p| [p[0], p[1], p[2] - base])).collect();
+                let item = w.faceset(&tris);
+                let material = m.types.downspout.get(&d.type_name).map(|t| t.material.as_str()).filter(|x| !x.is_empty());
+                let made = material.map(|x| w.material_style(m, x));
+                if let Some((_, Some(style))) = made {
+                    w.add(format!("IFCSTYLEDITEM(#{item},(#{style}),$)"));
+                }
+                let body = w.tessellated(&[item]);
+                let ent = w.add(format!(
+                    "IFCPIPESEGMENT({},$,{},$,{},#{at},#{body},'{id}',.RIGIDSEGMENT.)",
+                    w.guid(ELEMENT, id),
+                    s(&d.type_name),
+                    s("Downspout")
+                ));
+                contained.entry(d.level).or_default().push(ent);
+                products.insert(id, ent);
+                w.typed("IFCPIPESEGMENTTYPE", ".RIGIDSEGMENT.", &d.type_name, ent);
+                if let Some((material, _)) = made {
+                    w.add(format!("IFCRELASSOCIATESMATERIAL({},$,$,$,(#{ent}),#{material})", w.guid(RUN_MATERIALS, id)));
+                }
+                let values = [("Length", "LENGTH", shape.length()), ("GrossCrossSectionArea", "AREA", shape.area() / 1e6)];
+                w.quantities(ent, "Qto_PipeSegmentBaseQuantities", &values, id);
+            }
             Element::Ceiling(c) => {
                 let Some(&(_, storey)) = storeys.get(&c.level) else { continue };
                 let at = w.place(Some(storey), (0.0, 0.0, 0.0), None);

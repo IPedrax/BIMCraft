@@ -426,7 +426,7 @@ pub fn which(m: &Model, id: Id, p: P3, reach: f64) -> Option<usize> {
 }
 
 /// How far point `p` is from triangle `t`: to its plane where it stands over the triangle, else to its nearest side.
-fn tri_distance(p: P3, t: &[P3; 3]) -> f64 {
+pub(crate) fn tri_distance(p: P3, t: &[P3; 3]) -> f64 {
     let sub = |a: P3, b: P3| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
     let dot = |a: P3, b: P3| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     let cross = |a: P3, b: P3| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];

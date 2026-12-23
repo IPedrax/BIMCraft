@@ -1088,6 +1088,7 @@ const OWN: &[(&str, usize, &[Own])] = &[
     ("fascia", 4, &[TYPE, LENGTH, MARK, ("Roof", Kind::Number, From::Key("roof")), LEVEL, COUNT]),
     // A roof's gutters (Revit's Roofs > Gutters), a row each.
     ("gutter", 4, &[TYPE, LENGTH, MARK, ("Roof", Kind::Number, From::Key("roof")), LEVEL, COUNT]),
+    ("downspout", 5, &[ID, TYPE, LEVEL, OFFSET, LENGTH, MARK, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION]),
     (
         "floor",
         5,

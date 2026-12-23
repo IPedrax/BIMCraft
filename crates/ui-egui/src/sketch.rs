@@ -1966,8 +1966,8 @@ impl BimApp {
     pub(crate) fn mode_panel(&mut self, ui: &mut Ui) {
         let sketching = self.sketch.is_some();
         let points = matches!(self.tool, Tool::ToposolidPoints { .. });
-        // A fascia picked is what's selected, as Revit's Modify | Fascias: none of its roof's tools.
-        let fascia = self.fascia_in_hand().is_some();
+        // A fascia or a gutter picked is what's selected: none of its roof's tools.
+        let fascia = self.fascia_in_hand().is_some() || self.gutter_sel.is_some();
         let boundary = self.boundary_selected() && self.tool == Tool::Modify && !fascia;
         let profile = self.roof_profile_selected().is_some() && self.tool == Tool::Modify && !fascia;
         // Placing a component: Load Family and Edit Family (Modify | Place Component); a family's instance selected, Edit

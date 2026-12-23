@@ -2292,6 +2292,26 @@ fn fascia_solids(m: &Model, id: Id) -> Vec<Solid> {
         .collect()
 }
 
+/// Downspout `id` ([`crate::downspout`]), a mesh in its type's material's colour; none where it can't be worked out.
+fn downspout_solid(m: &Model, id: Id, d: &crate::downspout::Downspout) -> Option<Solid> {
+    let shape = crate::downspout::shape(m, d).ok()?;
+    let material = &m.types.downspout.get(&d.type_name)?.material;
+    Some(Solid::Mesh {
+        owner: id,
+        color: m.materials.get(material).map_or(ROOF, |x| Rgb(x.color[0], x.color[1], x.color[2])),
+        tex: skin(m, material),
+        caps: 0,
+        round: shape.round(),
+        shared: false,
+        cut: true,
+        tris: shape.tris(),
+        vis: 0,
+        part: 0,
+        flat_top: false,
+        details: None,
+    })
+}
+
 /// Wall `id`'s sweeps ([`walls::sweeps`]), each a mesh in its material's colour (none, the wall's), with the circular
 /// geometry retained for section cuts.
 fn sweep_solids(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<Solid> {
@@ -3688,6 +3708,7 @@ fn solids_in_capturing(
             Element::Ceiling(_) => out.extend(host_slab_solids(m, id, e, index)),
             Element::Toposolid(_) | Element::Soffit(_) => out.extend(host_slab_solids(m, id, e, index)),
             Element::Toposurface(_) => out.extend(slab_solids(m, id, e)),
+            Element::Downspout(d) => out.extend(downspout_solid(m, id, d)),
             Element::Column(_) | Element::StructuralColumn(_) | Element::Footing(_) => {
                 let color = if matches!(e, Element::Column(_)) { WALL } else { STRUCTURE };
                 // Attached, its top follows what's over it, however that slopes: prisms, as a wall's.

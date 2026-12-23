@@ -38682,6 +38682,117 @@ msgstr ""
 msgid "{} · level with Wall {}"
 msgstr ""
 
+#: crates/core/src/commands.rs:3754
+msgid "Add Starter Gutters"
+msgstr "Добавить начальные жёлоба"
+
+#: crates/core/src/gutter/starters.rs:105
+msgid "Back Height"
+msgstr "Высота задней стенки"
+
+#: crates/core/src/gutter/starters.rs:78
+msgid "Back Rise"
+msgstr "Подъём задней стенки"
+
+#: crates/core/src/gutter/starters.rs:78
+msgid "Bead"
+msgstr "Валик"
+
+#: crates/core/src/gutter/starters.rs:105
+msgid "Bottom Width"
+msgstr "Ширина дна"
+
+#: crates/ui-egui/src/orbit/gutters.rs:283
+msgid "Click a fascia's edge or a roof's level eave to hang the gutter on it."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/downspouts.rs:57
+msgid "Click a roof's gutter to run a downspout from it."
+msgstr "Щёлкните жёлоб крыши, чтобы провести от него водосточную трубу."
+
+#: crates/ui-egui/src/properties.rs:296
+msgid "Distance Back from Gutter"
+msgstr "Отступ назад от жёлоба"
+
+#: crates/ui-egui/src/lib.rs:2900
+msgid "Downspout {}: {}"
+msgstr "Водосточная труба {}: {}"
+
+#: crates/ui-egui/src/orbit/gutters.rs:184
+msgid "Downspouts deleted with their gutter: {}"
+msgstr "Водосточные трубы, удалённые вместе с жёлобом: {}"
+
+#: crates/ui-egui/src/orbit/gutters.rs:319
+msgid "Flip About Horizontal Axis: the profile turned upside down about the gutter's run"
+msgstr "Перевернуть относительно горизонтальной оси: профиль перевёрнут вверх дном относительно линии жёлоба"
+
+#: crates/core/src/gutter/starters.rs:105
+msgid "Front Height"
+msgstr "Высота передней стенки"
+
+#: crates/core/src/gutter/starters.rs:24
+#: crates/core/src/gutter/starters.rs:25
+#: crates/core/src/gutter/starters.rs:99
+msgid "Half Round Gutter"
+msgstr "Полукруглый жёлоб"
+
+#: crates/ui-egui/src/lib.rs:9237
+msgid "In a 3D view, click a gutter to run a downspout from it."
+msgstr "В 3D-виде щёлкните жёлоб, чтобы провести от него водосточную трубу."
+
+#: crates/core/src/gutter/starters.rs:26
+#: crates/core/src/gutter/starters.rs:27
+#: crates/core/src/gutter/starters.rs:141
+msgid "K-Style Gutter"
+msgstr "Жёлоб K-типа"
+
+#: crates/ui-egui/src/orbit/downspouts.rs:72
+msgid "No wall stands behind the gutter here, so the downspout runs straight down."
+msgstr "За жёлобом здесь нет стены, поэтому водосточная труба идёт прямо вниз."
+
+#: crates/ui-egui/src/lib.rs:3047
+msgid "Place Downspout"
+msgstr "Разместить водосточную трубу"
+
+#: crates/ui-egui/src/lib.rs:9152
+msgid "Point to a gutter: the line its downspout will run down lights. Click to place it; Esc ends."
+msgstr "Наведите на жёлоб: подсветится линия, по которой пройдёт водосточная труба. Щёлкните, чтобы разместить её; Esc завершает."
+
+#: crates/core/src/commands.rs:3782
+#: crates/ui-egui/src/lib.rs:2373
+msgid "Roof: Downspout"
+msgstr "Крыша: водосточная труба"
+
+#: crates/ui-egui/src/canvas.rs:4180
+msgid "Roof: Downspout places in a 3D view: open one and click a gutter."
+msgstr "«Крыша: водосточная труба» размещает в 3D-виде: откройте его и щёлкните жёлоб."
+
+#: crates/ui-egui/src/lib.rs:9155
+msgid "Roof: Downspout works in 3D views: open one from the Project Browser."
+msgstr "«Крыша: водосточная труба» работает в 3D-видах: откройте один из диспетчера проекта."
+
+#: crates/ui-egui/src/lib.rs:2375
+msgid "Roof: Downspout: in a 3D view, click a gutter to run a pipe from it back to the wall and down to the ground"
+msgstr "Крыша: водосточная труба: в 3D-виде щёлкните жёлоб, чтобы провести от него трубу к стене и вниз до земли"
+
+#: crates/ui-egui/src/orbit/gutters.rs:156
+msgid "gutter"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/gutters.rs:156
+msgid "roof"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:346
+msgctxt "category"
+msgid "Downspout"
+msgstr "Водосточная труба"
+
+#: crates/ui-egui/src/lang.rs:346
+msgctxt "category-plural"
+msgid "Downspouts"
+msgstr "Водосточные трубы"
+
 #: crates/ui-egui/src/notes.rs:614
 #~ msgid "Border Line Weight"
 #~ msgstr "Толщина линии рамки"

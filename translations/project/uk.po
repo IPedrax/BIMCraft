@@ -1659,6 +1659,46 @@ msgstr "Паз стіни"
 msgid "Wall Reveal Properties"
 msgstr "Властивості паза стіни"
 
+#: crates/core/src/commands.rs:3754
+msgid "Add Starter Gutters"
+msgstr "Додати початкові жолоби"
+
+#: crates/core/src/gutter/starters.rs:105
+msgid "Back Height"
+msgstr "Висота задньої стінки"
+
+#: crates/core/src/gutter/starters.rs:78
+msgid "Back Rise"
+msgstr "Підйом задньої стінки"
+
+#: crates/core/src/gutter/starters.rs:78
+msgid "Bead"
+msgstr "Валик"
+
+#: crates/core/src/gutter/starters.rs:105
+msgid "Bottom Width"
+msgstr "Ширина дна"
+
+#: crates/core/src/gutter/starters.rs:105
+msgid "Front Height"
+msgstr "Висота передньої стінки"
+
+#: crates/core/src/gutter/starters.rs:24
+#: crates/core/src/gutter/starters.rs:25
+#: crates/core/src/gutter/starters.rs:99
+msgid "Half Round Gutter"
+msgstr "Напівкруглий жолоб"
+
+#: crates/core/src/gutter/starters.rs:26
+#: crates/core/src/gutter/starters.rs:27
+#: crates/core/src/gutter/starters.rs:141
+msgid "K-Style Gutter"
+msgstr "Жолоб K-типу"
+
+#: crates/core/src/commands.rs:3782
+msgid "Roof: Downspout"
+msgstr "Дах: водостічна труба"
+
 #: crates/core/src/title_starters.rs:76
 #~ msgid "Address"
 #~ msgstr "Адреса"

@@ -4464,6 +4464,11 @@ macro_rules! visit_refs {
                 f(& $($m)? so.level);
                 for k in & $($m)? so.locks { f(& $($m)? k.host) }
             }
+            Element::Downspout(d) => {
+                f(& $($m)? d.roof);
+                f(& $($m)? d.level);
+                if let Some(g) = & $($m)? d.wall { f(g) }
+            }
             Element::Circuit(c) => {
                 f(& $($m)? c.panel);
                 for g in & $($m)? c.devices {
@@ -4822,6 +4827,8 @@ pub enum Element {
     Toposolid(Toposolid),
     /// A roof soffit (Revit's Roof: Soffit, category Roof Soffits): a sketched slab under a roof's eaves ([`crate::soffit`]).
     Soffit(crate::soffit::Soffit),
+    /// A downspout: a pipe from a roof's gutter down to the ground ([`crate::downspout`]).
+    Downspout(crate::downspout::Downspout),
     Door(Opening),
     Window(Opening),
     Room(Room),
@@ -4950,6 +4957,7 @@ impl Element {
             | Element::Mass(Mass { params, .. })
             | Element::Toposolid(Toposolid { params, .. })
             | Element::Soffit(crate::soffit::Soffit { params, .. })
+            | Element::Downspout(crate::downspout::Downspout { params, .. })
             | Element::Toposurface(crate::site::toposurface::Toposurface { params, .. })
             | Element::Door(Opening { params, .. })
             | Element::Window(Opening { params, .. })
@@ -5032,6 +5040,7 @@ impl Element {
             | Element::Mass(Mass { params, .. })
             | Element::Toposolid(Toposolid { params, .. })
             | Element::Soffit(crate::soffit::Soffit { params, .. })
+            | Element::Downspout(crate::downspout::Downspout { params, .. })
             | Element::Toposurface(crate::site::toposurface::Toposurface { params, .. })
             | Element::Door(Opening { params, .. })
             | Element::Window(Opening { params, .. })
@@ -5252,6 +5261,7 @@ impl Element {
             Element::Mass(_) => "mass",
             Element::Toposolid(_) => "toposolid",
             Element::Soffit(_) => "soffit",
+            Element::Downspout(_) => "downspout",
             Element::Toposurface(_) => "toposurface",
             Element::Door(_) => "door",
             Element::Window(_) => "window",
@@ -6592,6 +6602,9 @@ pub struct Types {
     /// Gutter types (Revit's Gutter system family): the profile each carries along a roof's eaves, and its material.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub gutter: BTreeMap<String, crate::gutter::GutterType>,
+    /// Downspout types: round or rectangular, their size and their material.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub downspout: BTreeMap<String, crate::downspout::DownspoutType>,
     /// Framing types: how a framed wall's studs, plates and headers go. A new project has none; `frame` makes one.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub framing: BTreeMap<String, crate::framing::FramingType>,
@@ -6696,12 +6709,13 @@ pub struct Classification {
 pub const MAX_PROJECT_PARAMETERS: usize = 4096;
 
 /// The categories project parameters are for.
-pub const PARAMETER_CATEGORIES: [&str; 37] = [
+pub const PARAMETER_CATEGORIES: [&str; 38] = [
     "wall",
     "floor",
     "ceiling",
     "roof",
     "soffit",
+    "downspout",
     "toposolid",
     "door",
     "window",
@@ -8343,6 +8357,9 @@ impl Model {
         }
         crate::routing::starters::complete(&mut m);
         crate::fascia::starters::types(&mut m, language);
+        crate::gutter::starters::types(&mut m, language);
+        let downspout = crate::downspout::default_type(&m);
+        m.types.downspout.insert(crate::downspout::DEFAULT_TYPE.into(), downspout);
         let level = language.word("Level");
         m.insert(Element::Level(Level::new(format!("{level} 1"), 0.0)));
         m.insert(Element::Level(Level::new(format!("{level} 2"), 3000.0)));
@@ -10417,6 +10434,7 @@ impl Model {
             "cornermullion" => names(&self.types.corner_mullion),
             "fascia" => names(&self.types.fascia),
             "gutter" => names(&self.types.gutter),
+            "downspout" => names(&self.types.downspout),
             "framing" => names(&self.types.framing),
             "framingsystem" => names(&self.types.framing_system),
             run if RUN_CATEGORIES.contains(&run) => self.types.runs.get(run).map(names).unwrap_or_default(),
@@ -10443,6 +10461,7 @@ impl Model {
             "wall" | "floor" => "Generic - 200mm",
             "toposolid" => "Generic - 300mm",
             "soffit" => crate::soffit::DEFAULT_TYPE,
+            "downspout" => crate::downspout::DEFAULT_TYPE,
             "door" => "Single 900 x 2100",
             "column" => "Rectangular 400 x 400",
             "roof" => "Generic - 300mm",
@@ -11015,6 +11034,7 @@ impl Model {
             Element::Mass(ms) => Some(ms.level),
             Element::Toposolid(t) => Some(t.level),
             Element::Soffit(so) => Some(so.level),
+            Element::Downspout(d) => Some(d.level),
             Element::Room(r) => Some(r.level),
             Element::RoomSeparator(rs) => Some(rs.level),
             Element::Area(a) => Some(a.level),
@@ -14956,6 +14976,7 @@ impl Model {
     pub fn check(&self) -> Result<(), String> {
         crate::fascia::check_types(self)?;
         crate::gutter::check_types(self)?;
+        crate::downspout::check_types(self)?;
         if let Some(g) = self.pinned.iter().find(|g| self.elements.id(**g).is_none()) {
             return Err(format!("`pinned` names an element that is gone ({g})"));
         }
@@ -15739,6 +15760,7 @@ impl Model {
         // Fascia types are few, and read profile families: held to them on every change.
         crate::fascia::check_types(self)?;
         crate::gutter::check_types(self)?;
+        crate::downspout::check_types(self)?;
         // Circuits are held to each other, their boards and their devices, so all of them are checked, as `check` does before
         // the elements.
         crate::electrical::check_circuits(self)?;
@@ -16503,6 +16525,7 @@ impl Model {
                 }
                 crate::soffit::check(self, so, &who)?;
             }
+            Element::Downspout(d) => crate::downspout::check(self, d, &who)?,
             Element::Shaft(sh) => {
                 level_ok(sh.level)?;
                 boundary(&who, &sh.boundary)?;
@@ -18630,7 +18653,7 @@ fn size(what: &str, v: f64) -> Result<(), String> {
     if v > 0.0 { Ok(()) } else { Err(format!("{what} must be above zero, got {v}")) }
 }
 
-fn point(who: &str, p: P2) -> Result<(), String> {
+pub(crate) fn point(who: &str, p: P2) -> Result<(), String> {
     coord(&format!("{who} x"), p.0)?;
     coord(&format!("{who} y"), p.1)
 }

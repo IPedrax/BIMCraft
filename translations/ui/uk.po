@@ -1,7 +1,7 @@
 # BIMCraft ui translation for Ukrainian.
 # SPDX-License-Identifier: MIT OR Apache-2.0
 msgid ""
-msgstr "Project-Id-Version: BIMCraft\\nLast-Translator: BIMCraft contributors\\nLanguage: uk\\nMIME-Version: 1.0\\nContent-Type: text/plain; charset=UTF-8\\nContent-Transfer-Encoding: 8bit\\n"
+msgstr "Project-Id-Version: BIMCraft\\nLast-Translator: BIMCraft contributors\\nLanguage: uk\\nMIME-Version: 1.0\\nContent-Type: text/plain; charset=UTF-8\\nContent-Transfer-Encoding: 8bit\\n\n"
 
 #: crates/ui-egui/src/lib.rs:869
 msgid " Left out: {}{}."
@@ -38448,6 +38448,117 @@ msgstr ""
 #: crates/ui-egui/src/orbit/reveals.rs:231
 msgid "{} · level with Wall {}"
 msgstr ""
+
+#: crates/core/src/commands.rs:3754
+msgid "Add Starter Gutters"
+msgstr "Додати початкові жолоби"
+
+#: crates/core/src/gutter/starters.rs:105
+msgid "Back Height"
+msgstr "Висота задньої стінки"
+
+#: crates/core/src/gutter/starters.rs:78
+msgid "Back Rise"
+msgstr "Підйом задньої стінки"
+
+#: crates/core/src/gutter/starters.rs:78
+msgid "Bead"
+msgstr "Валик"
+
+#: crates/core/src/gutter/starters.rs:105
+msgid "Bottom Width"
+msgstr "Ширина дна"
+
+#: crates/ui-egui/src/orbit/gutters.rs:283
+msgid "Click a fascia's edge or a roof's level eave to hang the gutter on it."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/downspouts.rs:57
+msgid "Click a roof's gutter to run a downspout from it."
+msgstr "Клацніть жолоб даху, щоб провести від нього водостічну трубу."
+
+#: crates/ui-egui/src/properties.rs:296
+msgid "Distance Back from Gutter"
+msgstr "Відстань назад від жолоба"
+
+#: crates/ui-egui/src/lib.rs:2900
+msgid "Downspout {}: {}"
+msgstr "Водостічна труба {}: {}"
+
+#: crates/ui-egui/src/orbit/gutters.rs:184
+msgid "Downspouts deleted with their gutter: {}"
+msgstr "Водостічні труби, видалені разом із жолобом: {}"
+
+#: crates/ui-egui/src/orbit/gutters.rs:319
+msgid "Flip About Horizontal Axis: the profile turned upside down about the gutter's run"
+msgstr "Перевернути відносно горизонтальної осі: профіль перевернуто догори дном відносно лінії жолоба"
+
+#: crates/core/src/gutter/starters.rs:105
+msgid "Front Height"
+msgstr "Висота передньої стінки"
+
+#: crates/core/src/gutter/starters.rs:24
+#: crates/core/src/gutter/starters.rs:25
+#: crates/core/src/gutter/starters.rs:99
+msgid "Half Round Gutter"
+msgstr "Напівкруглий жолоб"
+
+#: crates/ui-egui/src/lib.rs:9237
+msgid "In a 3D view, click a gutter to run a downspout from it."
+msgstr "У 3D-виді клацніть жолоб, щоб провести від нього водостічну трубу."
+
+#: crates/core/src/gutter/starters.rs:26
+#: crates/core/src/gutter/starters.rs:27
+#: crates/core/src/gutter/starters.rs:141
+msgid "K-Style Gutter"
+msgstr "Жолоб K-типу"
+
+#: crates/ui-egui/src/orbit/downspouts.rs:72
+msgid "No wall stands behind the gutter here, so the downspout runs straight down."
+msgstr "За жолобом тут немає стіни, тож водостічна труба йде прямо вниз."
+
+#: crates/ui-egui/src/lib.rs:3047
+msgid "Place Downspout"
+msgstr "Розмістити водостічну трубу"
+
+#: crates/ui-egui/src/lib.rs:9152
+msgid "Point to a gutter: the line its downspout will run down lights. Click to place it; Esc ends."
+msgstr "Наведіть на жолоб: підсвітиться лінія, якою пройде водостічна труба. Клацніть, щоб розмістити її; Esc завершує."
+
+#: crates/core/src/commands.rs:3782
+#: crates/ui-egui/src/lib.rs:2373
+msgid "Roof: Downspout"
+msgstr "Дах: водостічна труба"
+
+#: crates/ui-egui/src/canvas.rs:4180
+msgid "Roof: Downspout places in a 3D view: open one and click a gutter."
+msgstr "«Дах: водостічна труба» розміщує в 3D-виді: відкрийте його й клацніть жолоб."
+
+#: crates/ui-egui/src/lib.rs:9155
+msgid "Roof: Downspout works in 3D views: open one from the Project Browser."
+msgstr "«Дах: водостічна труба» працює в 3D-видах: відкрийте один із диспетчера проєкту."
+
+#: crates/ui-egui/src/lib.rs:2375
+msgid "Roof: Downspout: in a 3D view, click a gutter to run a pipe from it back to the wall and down to the ground"
+msgstr "Дах: водостічна труба: у 3D-виді клацніть жолоб, щоб провести від нього трубу до стіни й униз до землі"
+
+#: crates/ui-egui/src/orbit/gutters.rs:156
+msgid "gutter"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/gutters.rs:156
+msgid "roof"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:346
+msgctxt "category"
+msgid "Downspout"
+msgstr "Водостічна труба"
+
+#: crates/ui-egui/src/lang.rs:346
+msgctxt "category-plural"
+msgid "Downspouts"
+msgstr "Водостічні труби"
 
 #: crates/ui-egui/src/notes.rs:614
 #~ msgid "Border Line Weight"

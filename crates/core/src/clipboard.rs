@@ -772,6 +772,12 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
                     *at = at.filter(|g| copied(g) || here(g));
                 }
             }
+            Element::Downspout(d) => {
+                if !copied(&d.roof) && !here(&d.roof) && to.elements.id(d.roof).is_none() {
+                    need = Some("it goes with the gutter it drains; copy its roof too");
+                }
+                d.wall = d.wall.filter(|g| copied(g) || to.elements.contains_key(*g));
+            }
             // A roof or a floor pasted without the walls it was picked on lets them go: its edges stay where they are, drawn.
             Element::Roof(r) => {
                 r.join = r.join.filter(|g| copied(g) || here(g));

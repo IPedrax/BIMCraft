@@ -3390,7 +3390,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Edit Type"),
         &[],
         "{category: wall|floor|ceiling|door|window|column|structuralcolumn|footing|roof|railing|room|toposolid|framing|beam|stripfooting|pipe|duct|conduit|\
-         cabletray|wire|downconductor|groundconductor|cable|curtainpanel|mullion|cornermullion|sheet|fascia|gutter, name, title_block? | thickness? | width?, height?, sill?, operation? | width?, depth?, round?, \
+         cabletray|wire|downconductor|groundconductor|cable|curtainpanel|mullion|cornermullion|sheet|fascia|gutter|downspout, name, title_block? | thickness? | width?, height?, sill?, operation? | width?, depth?, round?, \
          material?, profile?, shape?, web?, flange?, radius?, clear_section?, routing?, system?, insulation? | height?, spacing?, rails?, posts?, panel?, transition?, extra?, extension?, plan?, line_visible?, line_hidden? | floor?, floor_offset?, ceiling?, ceiling_offset?, colour?\
          | spacing?, layout?, thickness?, depth?, material?, bottom_plates?, top_plates?, kings?, jacks?, window_rough?, door_rough?, headers?, \
          sill_plates?, corner?, tee?, blocking?, stock?, rim?, lap?, bridging?, trimmers?, under_partitions?, ridge?} creates the type, or \
@@ -4420,6 +4420,15 @@ pub static ALL: &[Command] = &[
         gutter,
     ),
     edit(
+        "gutter_starters",
+        msg!("Add Starter Gutters"),
+        &[],
+        "{} gives the project the gutter types a new one starts with, those it hasn't: Half Round and K-Style, 5 and 6 in, in \
+         copper where the library has it, with their profile families. One it has by the name stays as it is. Returns \
+         {types: the ones added}",
+        gutter_starters,
+    ),
+    edit(
         "gutter_modify",
         msg!("Modify Gutter"),
         &[],
@@ -4437,6 +4446,23 @@ pub static ALL: &[Command] = &[
         "{roof: id, gutter} takes a roof's gutter off: its index in `gutters` (0 first), or its own id or GUID. \
          Returns {roof, removed}",
         gutter_remove,
+    ),
+    edit(
+        "downspout",
+        msg!("Roof: Downspout"),
+        &[],
+        "{roof: id, at: [x, y], type?, wall?, back?, level?, offset?, mark?} runs a downspout from the roof's gutter nearest `at` down \
+         to the ground: out of the bottom of the trough, back through two elbows to the wall behind, down it, and out at the \
+         foot. `at` is a place in plan, taken onto the gutter's eave. `type` is a downspout type (`type {category: downspout, \
+         name, round?, width, depth?, material?}`, round or `width` along the wall by `depth`). The `wall` is found, the one \
+         standing farthest out behind the gutter; name another, or null to run straight down. `back` is how far back from \
+         the gutter the pipe runs, mm, centre to centre, 0 to 3000: worked out from the wall when left out or null (0 with \
+         no wall), and kept as given whatever the wall, for a porch's column, say (`elements` says which as `back_given`). The foot is `offset` mm above \
+         `level` (the level nearest 0 under the gutter when left out). It follows its roof, gutter, fascia and wall: it keeps its \
+         distance from the nearer end of its eave, goes when its gutter does, and runs straight down when its wall is gone; \
+         such a command's reply lists it in `downspouts` as {id, note}. `modify` changes type, at, wall, back, level, offset \
+         and mark. Returns {id, at, wall, back, level, foot: [x, y, z], length}",
+        downspout,
     ),
     edit(
         "copy",
@@ -8170,6 +8196,22 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("count".into(), json!(sys.members.len()));
             extra.insert("mass_kg".into(), json!(m.framing_system_mass(m.guid(id)).map(|x| (x * 1000.0).round() / 1000.0)));
         }
+        // As it is worked out now: how long it is, its foot, and why it can't be, where it can't.
+        Element::Downspout(d) => match crate::downspout::shape(m, d) {
+            Ok(shape) => {
+                extra.insert("length".into(), json!(hundredth(shape.length())));
+                extra.insert("foot".into(), json!(shape.foot().map(hundredth)));
+                // Its own as given; else as it is worked out.
+                extra.insert("back".into(), json!(d.back.unwrap_or(hundredth(shape.back))));
+                extra.insert("back_given".into(), json!(d.back.is_some()));
+                if let Some(note) = shape.note {
+                    extra.insert("note".into(), json!(note));
+                }
+            }
+            Err(why) => {
+                extra.insert("note".into(), json!(why));
+            }
+        },
         // Its points and triangles are told as how many there are: a survey's hundreds of thousands are no reply.
         Element::Toposurface(t) => {
             let (lo, hi) = t.range();
@@ -27706,6 +27748,7 @@ fn material(s: &mut Session, p: &Value) -> R {
             m.rename_material_in_families(&name, &to);
             m.types.gutter.values_mut().filter(|t| t.material == name).for_each(|t| t.material.clone_from(&to));
             m.types.fascia.values_mut().filter(|t| t.material == name).for_each(|t| t.material.clone_from(&to));
+            m.types.downspout.values_mut().filter(|t| t.material == name).for_each(|t| t.material.clone_from(&to));
             to
         }
         None => name,
@@ -31186,13 +31229,31 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
             m.types.gutter.insert(name.clone(), t.clone());
             json!(t)
         }
+        // A downspout type: round, or rectangular, its size and its material.
+        "downspout" => {
+            let old = m.types.downspout.get(&name).cloned();
+            let round = match p.get("round").filter(|v| !v.is_null()) {
+                Some(_) => flag(c, p, "round")?,
+                None => old.as_ref().is_some_and(|t| t.round),
+            };
+            let width = width.or(old.as_ref().map(|t| t.width)).ok_or_else(|| need("width"))?;
+            let depth = num(c, p, "depth")?.or(old.as_ref().map(|t| t.depth));
+            let t = crate::downspout::DownspoutType {
+                round,
+                width,
+                depth: if round { width } else { depth.ok_or_else(|| need("depth"))? },
+                material: string(c, p, "material")?.or(old.map(|t| t.material)).unwrap_or_default(),
+            };
+            m.types.downspout.insert(name.clone(), t.clone());
+            json!(t)
+        }
         other => {
             return Err(bad(
                 c,
                 format!(
                     "`{other}` has no types; use wall, floor, ceiling, door, window, column, structural column, footing, beam, \
                      strip footing, pipe, conduit, cable tray, wire, down conductor, earthing conductor, cable, roof, railing, room, \
-                     curtain panel, mullion, corner mullion, fascia, gutter or framing"
+                     curtain panel, mullion, corner mullion, fascia, gutter, downspout or framing"
                 ),
             ));
         }
@@ -32744,6 +32805,8 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             _ => return Err(bad(c, format!("{category} {id} turns and mirrors only with its wall; select the wall too"))),
         },
         Element::Door(_) | Element::Window(_) => {}
+        // It slides along its gutter (`downspout::keep`).
+        Element::Downspout(d) => d.at = f(d.at),
         Element::Dimension(d) => d.at = f(d.at),
         // In plan, its points and edges; their heights stay.
         Element::Dimension3D(d) => {
@@ -33702,6 +33765,11 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
         // An area line copied with its wall is the copy's.
         if let Some(Element::AreaLine(AreaLine { picked: Some(p), .. })) = m.elements.get_mut(id) {
             p.wall = hosts.get(&p.wall).copied().unwrap_or(p.wall);
+        }
+        // A downspout copied with its roof or its wall is on their copies; copied alone, on the roof it was on.
+        if let Some(Element::Downspout(d)) = m.elements.get_mut(id) {
+            d.roof = hosts.get(&d.roof).copied().unwrap_or(d.roof);
+            d.wall = d.wall.map(|w| hosts.get(&w).copied().unwrap_or(w));
         }
     }
     for (from, mut e) in notes {
@@ -35136,6 +35204,77 @@ fn gutter_modify(s: &mut Session, p: &Value) -> R {
     }
     gutter_triangles(c, &s.model, id)?;
     Ok(json!({"roof": id, "gutter": n, "edges": edges, "length": crate::gutter::length(&s.model, id, n)}))
+}
+
+/// Roof: Downspout: a pipe from a roof's gutter down to the ground, back against the wall behind it.
+fn downspout(s: &mut Session, p: &Value) -> R {
+    let c = "downspout";
+    only(c, p, &["roof", "at", "type", "wall", "back", "level", "offset", "mark"])?;
+    // A project from before downspouts has no type of them: it gets the one a new project has.
+    if s.model.types.downspout.is_empty() {
+        let t = crate::downspout::default_type(&s.model);
+        s.model_mut().types.downspout.insert(crate::downspout::DEFAULT_TYPE.into(), t);
+    }
+    let m = &s.model;
+    let id = element_id(c, m, p.get("roof").unwrap_or(&Value::Null))?;
+    let at = p.get("at").and_then(point).ok_or_else(|| bad(c, "`at`, a point [x, y] by the gutter, is required"))?;
+    crate::model::point("at", at).map_err(|e| bad(c, e))?;
+    let type_name = type_param(c, p, m, "downspout")?;
+    if !m.types.downspout.contains_key(&type_name) {
+        let names: Vec<&str> = m.types.downspout.keys().map(String::as_str).collect();
+        return Err(bad(c, format!("there's no downspout type `{type_name}` (there are: {})", names.join(", "))));
+    }
+    let wall = match p.get("wall") {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(v) => {
+            let w = element_id(c, m, v)?;
+            if m.wall(w).is_none() {
+                return Err(bad(c, format!("{w} isn't a wall")));
+            }
+            Some(Some(m.guid(w)))
+        }
+    };
+    let level = if absent(p.get("level")) { None } else { Some(level_param(c, m, p, "level")?) };
+    let offset = num(c, p, "offset")?.unwrap_or(0.0);
+    let mut d = crate::downspout::place(m, id, at, type_name, wall, num(c, p, "back")?, (level, offset)).map_err(|e| bad(c, e))?;
+    d.mark = string(c, p, "mark")?.unwrap_or_default();
+    let shape = crate::downspout::shape(m, &d).map_err(|e| bad(c, e))?;
+    let reply = json!({
+        "at": [d.at.0, d.at.1], "wall": d.wall.and_then(|w| m.elements.id(w)), "back": hundredth(shape.back),
+        "level": m.elements.id(d.level), "foot": shape.foot().map(hundredth), "length": hundredth(shape.length()),
+    });
+    let id = s.model_mut().insert(Element::Downspout(d));
+    let mut reply = reply;
+    if let Some(o) = reply.as_object_mut() {
+        o.insert("id".into(), json!(id));
+    }
+    Ok(reply)
+}
+
+/// Add Starter Gutters: the gutter types a new project has, for one without them.
+fn gutter_starters(s: &mut Session, p: &Value) -> R {
+    use crate::gutter::starters;
+    let c = "gutter_starters";
+    only(c, p, &[])?;
+    let language = s.model.language;
+    if starters::missing(&s.model).is_empty() {
+        return Ok(json!({"types": []}));
+    }
+    for (name, family) in starters::library(language) {
+        match s.model.families.get(&name) {
+            Some(f) if !starters::has_sizes(f) => {
+                return Err(bad(c, format!("the project has another family named `{name}`; rename it first (`rename`)")));
+            }
+            Some(_) => {}
+            None => {
+                let family: crate::family::Family =
+                    serde_json::from_value(family).map_err(|e| bad(c, format!("the starter profile: {e}")))?;
+                s.model_mut().families.insert(name, family);
+            }
+        }
+    }
+    Ok(json!({"types": starters::types(s.model_mut(), language)}))
 }
 
 /// Remove Gutter: take one of a roof's gutters off.
@@ -36936,6 +37075,8 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
                 Some(Element::Wall(w)) => w.panel_of.is_some_and(|q| gone.contains(&q.host)),
                 Some(Element::Door(o) | Element::Window(o)) => gone.contains(&o.host),
                 Some(Element::Railing(r)) => r.host.is_some_and(|h| gone.contains(&h)),
+                // A downspout goes with its roof.
+                Some(Element::Downspout(d)) => gone.contains(&d.roof),
                 Some(Element::Rebar(rb)) => rb.host.is_some_and(|h| gone.contains(&h)),
                 // A sub-division goes with its toposolid.
                 Some(Element::Toposolid(t)) => t.host.is_some_and(|h| gone.contains(&h)),
@@ -37193,6 +37334,7 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
                         Element::Door(o) | Element::Window(o) => gone.contains(&o.host),
                         Element::Wall(w) => w.panel_of.is_some_and(|q| gone.contains(&q.host)),
                         Element::Railing(r) => r.host.is_some_and(|h| gone.contains(&h)),
+                        Element::Downspout(d) => gone.contains(&d.roof),
                         Element::Rebar(rb) => rb.host.is_some_and(|h| gone.contains(&h)),
                         Element::Toposolid(t) => t.host.is_some_and(|h| gone.contains(&h)),
                         Element::Component(cp) => cp.host.is_some_and(|h| gone.contains(&h.host.guid())),
