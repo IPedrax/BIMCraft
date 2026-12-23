@@ -1811,6 +1811,9 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
         return crate::takeoff::check(m, t);
     }
     let cat = category(&sc.of);
+    if sc.by_unit && cat != "window" {
+        return Err(format!("`by_unit` is of windows joined into one, not of `{}`", sc.of));
+    }
     if own(&cat).1.is_empty() {
         return Err(format!("there's no schedule of `{}`; there are schedules of: {}, {MULTI}", sc.of, categories().join(", ")));
     }
@@ -2820,13 +2823,16 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
         _ => sc.sort.iter().map(|s| (s.field.as_str(), s.descending)).collect(),
     };
     // Each element its filters keep: its cells, its sort fields' values, and itself.
-    let mut rows: Vec<(Vec<Value>, Vec<Value>, Id)> = Vec::new();
+    let mut rows: Vec<(Vec<Value>, Vec<Value>, Vec<Id>)> = Vec::new();
     for (id, e, json) in sources(m, sc, &cat) {
         let mut row = Row { m, e, cat: &cat, json, formulas: &formulas, done: BTreeMap::new() };
         if sc.filters.iter().all(|f| keeps(f, &row.get(&f.field), kind_of(&f.field), m.units)) {
             let cells = fields.iter().map(|f| row.get(&f.name)).collect();
-            rows.push((cells, sort.iter().map(|(n, _)| sorts_as(m, &cat, n, row.get(n))).collect(), id));
+            rows.push((cells, sort.iter().map(|(n, _)| sorts_as(m, &cat, n, row.get(n))).collect(), vec![id]));
         }
+    }
+    if sc.by_unit {
+        rows = by_unit(m, &fields, rows);
     }
     rows.sort_by(|(_, a, _), (_, b, _)| {
         for ((_, down), (x, y)) in sort.iter().zip(a.iter().zip(b)) {
@@ -2856,13 +2862,13 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
     let (rows, ids) = if sc.grouped {
         let mut groups: Vec<(Vec<Vec<Value>>, Vec<Id>)> = Vec::new();
         let mut last: Option<&Vec<Value>> = None;
-        for (cells, keys, id) in &rows {
+        for (cells, keys, of) in &rows {
             match (groups.last_mut(), last) {
                 (Some((g, ids)), Some(k)) if k.iter().zip(keys).all(|(a, b)| natural(a, b) == Ordering::Equal) => {
                     g.push(cells.clone());
-                    ids.push(*id);
+                    ids.extend(of);
                 }
-                _ => groups.push((vec![cells.clone()], vec![*id])),
+                _ => groups.push((vec![cells.clone()], of.clone())),
             }
             last = Some(keys);
         }
@@ -2899,7 +2905,7 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
             .collect();
         (rows, ids)
     } else {
-        rows.into_iter().map(|(cells, _, id)| (cells, vec![id])).unzip()
+        rows.into_iter().map(|(cells, _, ids)| (cells, ids)).unzip()
     };
     let shown: Vec<usize> = fields.iter().enumerate().filter(|(_, f)| !f.hidden).map(|(i, _)| i).collect();
     let (mut columns, mut rows) = (columns, rows);
@@ -3319,6 +3325,42 @@ fn cell(v: &Value) -> String {
         Value::Null => String::new(),
         v => v.to_string(),
     }
+}
+
+/// `rows` of windows, with those of one unit made one: what is the unit's, or alike in its windows, is said once; a totalled field adds
+/// them up, but Count, which counts the unit; and what differs says so. It sorts as the first of them.
+fn by_unit(m: &Model, fields: &[Field], rows: Vec<(Vec<Value>, Vec<Value>, Vec<Id>)>) -> Vec<(Vec<Value>, Vec<Value>, Vec<Id>)> {
+    let mut units: BTreeMap<Id, Vec<(Vec<Value>, Vec<Value>, Vec<Id>)>> = BTreeMap::new();
+    for row in rows {
+        let Some(id) = row.2.first().copied() else { continue };
+        let first = m.window_unit(id).and_then(|u| u.members.first().copied()).unwrap_or(id);
+        units.entry(first).or_default().push(row);
+    }
+    let one = |(first, mut rows): (Id, Vec<(Vec<Value>, Vec<Value>, Vec<Id>)>)| {
+        // The unit's first window where the filters keep it, else the first they do.
+        rows.sort_by_key(|(_, _, ids)| ids.first() != Some(&first));
+        let cells = (fields.iter().enumerate())
+            .map(|(i, f)| {
+                let mut column = rows.iter().filter_map(|(cells, ..)| cells.get(i));
+                let own = f.formula.is_none() && (f.name == "Count" || crate::window_units::is_field(m, &f.name));
+                if f.total && !own {
+                    return sum(column);
+                }
+                let first = column.next().cloned().unwrap_or(Value::Null);
+                if own || column.all(|v| natural(v, &first) == Ordering::Equal) {
+                    return first;
+                }
+                Value::String(match &f.varies {
+                    Some(Varies::Custom(text)) => text.clone(),
+                    _ => "<varies>".into(),
+                })
+            })
+            .collect();
+        let ids = rows.iter().flat_map(|(_, _, ids)| ids).copied().collect();
+        let keys = rows.into_iter().next().map(|(_, keys, _)| keys).unwrap_or_default();
+        (cells, keys, ids)
+    };
+    units.into_iter().map(one).collect()
 }
 
 /// The table as CSV: its headings (in metric), its rows, then its totals. Text a spreadsheet would
