@@ -3787,7 +3787,7 @@ pub static ALL: &[Command] = &[
          name, round?, width, depth?, material?}`, round or `width` along the wall by `depth`). The `wall` is found, the one \
          standing farthest out behind the gutter; name another, or null to run straight down. `back` is how far back from \
          the gutter the pipe runs, mm, centre to centre, 0 to 3000: worked out from the wall when left out or null (0 with \
-         no wall), and kept as given whatever the wall, for a porch's column, say. The foot is `offset` mm above \
+         no wall), and kept as given whatever the wall, for a porch's column, say (`elements` says which as `back_given`). The foot is `offset` mm above \
          `level` (the level nearest 0 under the gutter when left out). It follows its roof, gutter, fascia and wall: it keeps its \
          distance from the nearer end of its eave, goes when its gutter does, and runs straight down when its wall is gone; \
          such a command's reply lists it in `downspouts` as {id, note}. `modify` changes type, at, wall, back, level, offset \
@@ -7158,6 +7158,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
                 extra.insert("foot".into(), json!(shape.foot().map(hundredth)));
                 // Its own as given; else as it is worked out.
                 extra.insert("back".into(), json!(d.back.unwrap_or(hundredth(shape.back))));
+                extra.insert("back_given".into(), json!(d.back.is_some()));
                 if let Some(note) = shape.note {
                     extra.insert("note".into(), json!(note));
                 }

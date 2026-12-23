@@ -141,8 +141,70 @@ fn a_downspouts_distance_back_is_worked_out_until_it_is_given_and_again_when_it_
     assert!((back(&mut s) - worked_out - 100.0).abs() < 0.5 && spout(&s, id).back.is_none());
     // Not outward, nor past what it reaches.
     for bad in [-1.0, 3001.0] {
-        assert!(err(&mut s, "modify", json!({"id": id, "back": bad})).contains("back"));
+        assert!(err(&mut s, "modify", json!({"id": id, "back": bad})).contains("0 to 3000 mm"));
     }
+    run(&mut s, "units", json!({"length": "ft-in"}));
+    assert!(err(&mut s, "modify", json!({"id": id, "back": 3001})).contains("9'-10"));
+}
+
+/// The farthest any middle of a triangle's side is from the pipe's centre line.
+fn strays(shape: &crate::downspout::Shape) -> f64 {
+    let line = shape.centre();
+    let sub = |a: P3, b: P3| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    let dot = |a: P3, b: P3| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let off = |p: P3| {
+        let to = line.windows(2).map(|w| {
+            let (d, v) = (sub(w[1], w[0]), sub(p, w[0]));
+            let t = (dot(v, d) / dot(d, d)).clamp(0.0, 1.0);
+            let r = sub(v, [d[0] * t, d[1] * t, d[2] * t]);
+            dot(r, r).sqrt()
+        });
+        to.fold(f64::MAX, f64::min)
+    };
+    shape.tris().iter().flatten().map(|p| off(*p)).fold(0.0, f64::max)
+}
+
+#[test]
+fn a_downspout_that_goes_back_a_little_bends_without_spikes_or_folds() {
+    let (mut s, _, roof) = house();
+    run(&mut s, "type", json!({"category": "downspout", "name": "Rect", "round": false, "width": 101.6, "depth": 76.2}));
+    for kind in ["Round 3 in", "Rect"] {
+        let id =
+            id_of(&run(&mut s, "downspout", json!({"roof": roof, "at": [if kind == "Rect" { 5000 } else { 2000 }, -500], "type": kind})));
+        let mut d = spout(&s, id).clone();
+        for back in 0..=200 {
+            d.back = Some(f64::from(back));
+            let made = crate::downspout::shape(&s.model, &d).unwrap();
+            assert!((made.back - f64::from(back)).abs() <= 1.0, "{kind} {back}: {}", made.back);
+            assert!(strays(&made) < 76.2, "{kind} {back}: {}", strays(&made));
+            // As much as its section carried along its centre line: nothing folded into itself, nor pulled out.
+            let (v, want) = (volume(&made.tris()).abs(), made.area() * made.length());
+            assert!((v / want - 1.0).abs() < 0.03, "{kind} {back}: {v} against {want}");
+            // Never up, and never sharper than an elbow's piece at a turn.
+            let c = made.centre();
+            assert!(c.windows(2).all(|w| w[1][2] < w[0][2]), "{kind} {back}");
+        }
+    }
+    // Worked out, from a wall moved in under the gutter.
+    for y in [-440, -420, -400, -380, -360, -340, -320, -300] {
+        let (mut s, _, roof) = house();
+        run(&mut s, "wall", json!({"points": [[0, y], [8000, y]], "height": 2800}));
+        let id = id_of(&run(&mut s, "downspout", json!({"roof": roof, "at": [2000, -500]})));
+        let made = shape(&s, id);
+        assert!(strays(&made) < 76.2, "{y}, {} back: {}", made.back, strays(&made));
+    }
+}
+
+#[test]
+fn a_downspouts_note_is_said_when_it_comes_and_not_after_every_command() {
+    let (mut s, _, roof) = house();
+    let id = id_of(&run(&mut s, "downspout", json!({"roof": roof, "at": [2000, -500]})));
+    let r = run(&mut s, "modify", json!({"id": id, "back": 600}));
+    assert!(r["downspouts"][0]["note"].is_string(), "{r}");
+    let r = run(&mut s, "modify", json!({"id": roof, "slope": 31}));
+    assert!(r["downspouts"].is_null(), "it was so already: {r}");
+    let r = run(&mut s, "modify", json!({"id": id, "back": 700}));
+    assert!(r["downspouts"][0]["note"].is_string(), "asked for again: {r}");
 }
 
 #[test]
