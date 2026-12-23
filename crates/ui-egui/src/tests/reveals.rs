@@ -123,7 +123,7 @@ fn started_in_a_plan_the_tool_says_where_it_places_and_goes_on_in_the_3d_view() 
     h.state_mut().set_tool(Tool::WallReveal);
     h.run();
     let said = &h.state().status;
-    assert!(said.error && said.text.contains("open one and click a wall"), "{}", said.text);
+    assert!(!said.error && said.text.contains("Open one to go on"), "{}", said.text);
     press(&mut h, "Default 3D View");
     assert_eq!((h.state().tool.clone(), h.state().status.text.as_str()), (Tool::WallReveal, ""));
     click_on(&mut h, front, 4000.0, 1200.0);
@@ -131,7 +131,7 @@ fn started_in_a_plan_the_tool_says_where_it_places_and_goes_on_in_the_3d_view() 
     // Back in the plan it says so again.
     let plan = h.state().views.iter().copied().find(|s| matches!(s, Sheet::Plan(_))).unwrap();
     h.state_mut().open_sheet(plan);
-    assert!(h.state().status.text.contains("open one and click a wall"), "{}", h.state().status.text);
+    assert!(h.state().status.text.contains("Open one to go on"), "{}", h.state().status.text);
 }
 
 #[test]

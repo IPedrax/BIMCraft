@@ -5516,7 +5516,7 @@ impl BimApp {
             self.status = Status { text: t(SOFFIT_IN_PLAN).into(), error: true, folders: Vec::new() };
         }
         if self.tool == Tool::WallReveal && !matches!(self.sheet, Sheet::View3D | Sheet::Section(_)) {
-            self.status = Status { text: t(orbit::reveals::REVEAL_ELSEWHERE).into(), error: true, folders: Vec::new() };
+            self.status = Status { text: t(orbit::reveals::REVEAL_ELSEWHERE).into(), error: false, folders: Vec::new() };
         }
         // In the 3D view the tools that sketch an outline sketch it on the work plane at once.
         if self.sheet == Sheet::View3D
@@ -6564,7 +6564,7 @@ impl BimApp {
             Tool::WallReveal => {
                 self.reveal.aim = None;
                 if matches!(sheet, Sheet::Plan(_) | Sheet::Ceiling(_)) {
-                    self.status = Status { text: t(orbit::reveals::REVEAL_ELSEWHERE).into(), error: true, folders: Vec::new() };
+                    self.status = Status { text: t(orbit::reveals::REVEAL_ELSEWHERE).into(), error: false, folders: Vec::new() };
                 }
             }
             Tool::InterpolatePoint(_, picked) => picked.clear(),
