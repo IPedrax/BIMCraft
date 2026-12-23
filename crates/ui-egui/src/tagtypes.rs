@@ -127,6 +127,10 @@ fn parts_rows(ui: &mut Ui, parts: &mut Vec<LabelPart>, fields: &[String], texts:
     for (k, p) in parts.iter_mut().enumerate() {
         let n = (k + 1).to_string();
         if lines && starts {
+            // A line's text type and its parameters read as one.
+            if k > 0 {
+                ui.add_space(6.0);
+            }
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new(t("Text Type")).color(crate::style::pal().muted));
                 let as_tag = t("Tag's Text Type");
