@@ -176,12 +176,12 @@ pub(crate) fn minimize(ui: &Ui) {
 fn edges(ui: &mut Ui, min: Vec2) {
     let ctx = ui.ctx().clone();
     let w = ctx.content_rect();
-    let layer = LayerId::new(Order::Foreground, Id::new("own-window-frame"));
+    let layer = LayerId::new(Order::Foreground, Id::unique("own-window-frame"));
     let top = ui.new_child(UiBuilder::new().layer_id(layer).max_rect(w));
     top.painter().rect_stroke(w, 0.0, Stroke::new(1.0, pal().border), StrokeKind::Inside);
-    let held = Id::new("own-window-resize");
+    let held = Id::unique("own-window-resize");
     for (i, (r, dir, cursor)) in crate::titlebar::zones(w, EDGE, None).into_iter().enumerate() {
-        let resp = top.interact(r, Id::new(("own-window-edge", i)), Sense::DRAG).on_hover_cursor(cursor);
+        let resp = top.interact(r, Id::unique(("own-window-edge", i)), Sense::DRAG).on_hover_cursor(cursor);
         if !resp.drag_started_by(PointerButton::Primary) && !resp.dragged() {
             continue;
         }

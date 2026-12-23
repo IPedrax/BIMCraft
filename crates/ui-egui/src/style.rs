@@ -11,7 +11,6 @@ use std::cell::Cell;
 use std::sync::Arc;
 
 use bimcraft_i18n::msg;
-use egui::epaint::text::VariationCoords;
 use egui::{
     Color32, Context, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Frame, Margin, Shadow, Stroke, TextStyle, Theme,
     ThemePreference, Ui, vec2,
@@ -562,7 +561,7 @@ pub fn follow(ctx: &Context, look: Look) {
     REV.with(|r| r.set(look.profile == Profile::Rev));
     CURRENT.with(|c| c.set(palette(dark(), look)));
     // The widgets' look is the context's, set for both themes: again only when the look changes (the profile, the colours).
-    let styled = egui::Id::new("styled-look");
+    let styled = egui::Id::unique("styled-look");
     if ctx.data(|d| d.get_temp::<Look>(styled)) != Some(look) {
         visuals(ctx, look);
         ctx.data_mut(|d| d.insert_temp(styled, look));
@@ -607,10 +606,12 @@ pub const ERROR_HEIGHT: f32 = 40.0;
 
 /// The height a dialog gives a part of it that scrolls: the window's, less the dialog's frame, what `ui` has drawn so far, and
 /// `below`, what the dialog draws under that part (its notes, its row of buttons: [`dialog_row`] is one). Never under a few rows, so
-/// a window too small for a dialog scrolls it, and its buttons stay in reach.
+/// a window too small for a dialog scrolls it, and its buttons stay in reach. The window is the main one, also for a dialog in a
+/// window of its own ([`crate::popup::room`]): that window is only as tall as the dialog, so a part sized from it came out a
+/// little shorter each frame, the window was asked for that much less, and the dialog folded up row by row.
 pub fn dialog_room(ui: &Ui, below: f32) -> f32 {
     let used = ui.cursor().top() - ui.min_rect().top();
-    (ui.ctx().content_rect().height() - DIALOG_MARGIN - used - below).min(ui.available_height() - below).max(80.0)
+    (crate::popup::room(ui.ctx()).y - DIALOG_MARGIN - used - below).min(ui.available_height() - below).max(80.0)
 }
 
 /// The height of a row of buttons or fields in a dialog, with the gap above it.
@@ -651,17 +652,26 @@ pub fn families() -> [FontFamily; 3] {
     [FontFamily::Proportional, FontFamily::Monospace, FontFamily::Name(SEMIBOLD.into())]
 }
 // The core's, which text types letter notes in: the window holds one copy.
-use bimcraft_core::text::{PLEX_MONO, PLEX_SANS};
+use bimcraft_core::text::PLEX_MONO;
+
+/// The UI's own two faces: **static** instances of IBM Plex Sans — the regular and the semibold — rather than the variable face the
+/// core draws its plans with. The renderer deforms the letters when it is asked for a varied instance of that font; a static face is
+/// drawn as it is.
+const PLEX_SANS_REGULAR: &[u8] = include_bytes!("../../../assets/fonts/ibm-plex-sans/IBMPlexSans-Regular.ttf");
+const PLEX_SANS_SEMIBOLD: &[u8] = include_bytes!("../../../assets/fonts/ibm-plex-sans/IBMPlexSans-SemiBold.ttf");
 
 /// IBM Plex Sans (regular, and semibold as a family of its own) and Plex Mono first, egui's own faces behind them for the
 /// symbols Plex hasn't.
+///
+/// Two **static** instances of Plex Sans, not the variable face the core draws its plans with: the renderer draws a varied instance
+/// of this font with the letters deformed — the semibold one worst of all — and a static face is drawn as it is.
 fn fonts() -> FontDefinitions {
     let mut fonts = FontDefinitions::default();
     let behind = fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
-    for (name, weight, family) in [("plex-sans", 400.0, FontFamily::Proportional), (SEMIBOLD, 600.0, FontFamily::Name(SEMIBOLD.into()))] {
-        let mut data = FontData::from_static(PLEX_SANS);
-        data.tweak.coords = VariationCoords::new([(b"wght", weight)]);
-        fonts.font_data.insert(name.to_owned(), Arc::new(data));
+    for (name, bytes, family) in
+        [("plex-sans", PLEX_SANS_REGULAR, FontFamily::Proportional), (SEMIBOLD, PLEX_SANS_SEMIBOLD, FontFamily::Name(SEMIBOLD.into()))]
+    {
+        fonts.font_data.insert(name.to_owned(), Arc::new(FontData::from_static(bytes)));
         fonts.families.insert(family, std::iter::once(name.to_owned()).chain(behind.iter().cloned()).collect());
     }
     fonts.font_data.insert("plex-mono".to_owned(), Arc::new(FontData::from_static(PLEX_MONO)));
@@ -709,6 +719,9 @@ fn visuals(ctx: &Context, look: Look) {
             v.window_stroke = Stroke::new(1.0, pal.border);
             v.window_corner_radius = CornerRadius::same(WINDOW_RADIUS);
             v.menu_corner_radius = CornerRadius::same(WINDOW_RADIUS);
+            // egui 0.38 stripes grids and tables by default; the window's properties and schedules keep their plain rows.
+            v.grid.striped = false;
+            v.table.striped = false;
             v.window_shadow = Shadow { offset: [0, 10], blur: 32, spread: 0, color: pal.shadow };
             v.popup_shadow = Shadow { offset: [0, 8], blur: 24, spread: 0, color: pal.shadow };
             v.hyperlink_color = pal.accent;

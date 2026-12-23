@@ -207,7 +207,7 @@ fn manage_links_is_of_one_size_whatever_its_tab() {
     h.state_mut().link_path(&path);
     h.state_mut().open_manage_links();
     h.run();
-    let rect = |h: &Harness<BimApp>| h.ctx.memory(|m| m.area_rect(egui::Id::new("manage-links"))).expect("the window");
+    let rect = |h: &Harness<BimApp>| h.ctx.memory(|m| m.area_rect(egui::Id::unique("manage-links"))).expect("the window");
     let first = rect(&h);
     for i in 0..crate::manage_links::TABS.len() {
         h.state_mut().manage_links.as_mut().unwrap().tab = i;

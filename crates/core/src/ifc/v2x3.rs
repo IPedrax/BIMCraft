@@ -49,6 +49,9 @@ const BOARD_FUNCTIONS: [&str; 11] = [
     "NOTDEFINED",
 ];
 
+/// The kinds of covering IFC4 and IFC4.3 added, which IFC2x3's `IfcCoveringTypeEnum` hasn't.
+const NEWER_COVERINGS: [&str; 4] = ["MOLDING", "SKIRTINGBOARD", "COPING", "TOPPING"];
+
 /// An entity's name and its attributes as written, split at the commas between them.
 pub(super) fn split(entity: &str) -> Option<(&str, Vec<&str>)> {
     let open = entity.find('(')?;
@@ -128,6 +131,22 @@ pub(super) fn downgrade(entity: &str, owner: u64) -> String {
             args.push(".NOTDEFINED.".into());
             "IFCSURFACESTYLERENDERING"
         }
+        // A covering of a kind IFC4 added (a molding, a skirting board) is one of the user's there, its object type (a type
+        // object's element type) saying which, as IFC2x3 requires of USERDEFINED.
+        "IFCCOVERING" | "IFCCOVERINGTYPE" => {
+            let (kind_at, says_at) = if name == "IFCCOVERING" { (8, 4) } else { (9, 8) };
+            let kind = at(&args, kind_at);
+            if let Some(newer) = kind.strip_prefix('.').and_then(|k| k.strip_suffix('.')).filter(|k| NEWER_COVERINGS.contains(k)) {
+                args.resize(args.len().max(kind_at + 1), "$".to_string());
+                if let Some(a) = args.get_mut(kind_at) {
+                    *a = ".USERDEFINED.".into();
+                }
+                if let Some(a) = args.get_mut(says_at).filter(|a| *a == "$") {
+                    *a = format!("'{newer}'");
+                }
+            }
+            name
+        }
         other => other,
     };
     by_rule(name, args, owner)
@@ -205,6 +224,20 @@ mod tests {
         assert_eq!(downgrade("IFCMATERIAL('Oak',$,$)", 9), "IFCMATERIAL('Oak')");
         assert_eq!(downgrade("IFCCARTESIANPOINT((0.,0.))", 9), "IFCCARTESIANPOINT((0.,0.))");
         assert_eq!(downgrade("IFCQUANTITYAREA('NetArea',$,$,2.,$)", 9), "IFCQUANTITYAREA('NetArea',$,$,2.)");
+    }
+
+    #[test]
+    fn an_element_connection_has_owner_history_in_ifc2x3() {
+        assert_eq!(
+            downgrade("IFCRELCONNECTSELEMENTS('g',$,'BIMCraft Join Geometry',$,$,#1,#2)", 9),
+            "IFCRELCONNECTSELEMENTS('g',#9,'BIMCraft Join Geometry',$,$,#1,#2)"
+        );
+    }
+
+    #[test]
+    fn length_and_volume_quantities_have_no_formula_in_ifc2x3() {
+        assert_eq!(downgrade("IFCQUANTITYLENGTH('Width',$,$,200.,$)", 9), "IFCQUANTITYLENGTH('Width',$,$,200.)");
+        assert_eq!(downgrade("IFCQUANTITYVOLUME('GrossVolume',$,$,4.8,$)", 9), "IFCQUANTITYVOLUME('GrossVolume',$,$,4.8)");
     }
 
     #[test]

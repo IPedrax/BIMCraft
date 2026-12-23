@@ -58,7 +58,7 @@ pub(super) fn host_param(c: &str, m: &Model, p: &Value) -> Result<Option<Given>,
             c,
             format!(
                 "`host` is {{\"level\": name | id}}, {{\"plane\": name | id | GUID}} (a reference plane) or {{\"face\": {{\"element\": \
-                 id | GUID, \"face\": exterior | interior | top | bottom}}}} (a face of a wall, a floor, a ceiling or a roof), not {v}"
+                 id | GUID, \"face\": exterior | interior | top | bottom}}}} (a face of a wall, a floor, a ceiling, a roof or a toposolid), not {v}"
             ),
         )
     };
@@ -74,17 +74,25 @@ pub(super) fn host_param(c: &str, m: &Model, p: &Value) -> Result<Option<Given>,
         let face: FaceRole = serde_json::from_value(f["face"].clone())
             .map_err(|_| bad(c, format!("`host` `face` is exterior, interior, top or bottom, not {}", f["face"])))?;
         let e = m.elements.get(id).ok_or_else(|| bad(c, format!("no element {id}")))?;
-        if !matches!(e.category(), "wall" | "floor" | "ceiling" | "roof") {
+        if !matches!(e.category(), "wall" | "floor" | "hardscape" | "ceiling" | "roof" | "toposolid") {
             return Err(bad(
                 c,
                 format!(
-                    "`host`: {} {id} has no faces to host on: a component goes on a face of a wall, a floor, a ceiling or a roof",
+                    "`host`: {} {id} has no faces to host on: a component goes on a face of a wall, a floor, a ceiling, a roof or a toposolid",
                     e.category()
                 ),
             ));
         }
+        // What stands on the ground stands on the toposolid itself, read with its sub-divisions.
+        if matches!(e, Element::Toposolid(t) if t.host.is_some()) {
+            return Err(bad(c, format!("`host`: {id} is a sub-division: host on its toposolid, whose top is the sub-division's there")));
+        }
         if !face.of(e.category()) {
-            let has = if e.category() == "wall" { "exterior and interior" } else { "top and bottom" };
+            let has = match e.category() {
+                "wall" => "exterior and interior",
+                "toposolid" => "top alone",
+                _ => "top and bottom",
+            };
             return Err(bad(c, format!("`host`: {} {id} has no face `{}`; its faces are {has}", e.category(), face.name())));
         }
         return Ok(Some(Given::Face(m.guid(id), face)));
@@ -139,7 +147,7 @@ fn on_face(c: &str, m: &Model, element: Guid, face: FaceRole, given: (bool, P3))
 /// The `component` command: a family's type placed on a level, or on a reference plane (`host`).
 pub(super) fn component(s: &mut Session, p: &Value) -> R {
     let c = "component";
-    only(c, p, &["family", "type", "at", "level", "angle", "offset", "mirrored", "params", "adaptive", "host"])?;
+    only(c, p, &["family", "type", "at", "level", "angle", "offset", "mirrored", "params", "adaptive", "host", "age", "planted_height"])?;
     let m = &s.model;
     let family = string(c, p, "family")?.ok_or_else(|| bad(c, "`family` is required; `inspect` lists the families"))?;
     let f = m.families.get(&family).ok_or_else(|| {
@@ -150,11 +158,22 @@ pub(super) fn component(s: &mut Session, p: &Value) -> R {
         Some(t) => t,
         None => f.types.keys().next().cloned().ok_or_else(|| bad(c, format!("family `{family}` has no type")))?,
     };
-    let params = match p.get("params") {
+    let mut params: BTreeMap<String, Value> = match p.get("params") {
         Some(Value::Object(o)) => o.iter().filter(|(_, v)| !v.is_null()).map(|(k, v)| (k.clone(), v.clone())).collect(),
         v if absent(v) => BTreeMap::new(),
         v => return Err(bad(c, format!("`params` is {{parameter: value}}, not {}", v.unwrap_or(&Value::Null)))),
     };
+    // A plant's age or the height it is planted at: its `Age` and `Planted Height`, by a shorter name.
+    for (key, name) in [("age", crate::plants::generic::AGE), ("planted_height", crate::plants::generic::PLANTED_HEIGHT)] {
+        let Some(x) = num(c, p, key)? else { continue };
+        if !f.parameters.iter().any(|q| q.name == name && q.instance) {
+            return Err(bad(c, format!("`{key}`: family `{family}` has no `{name}` to take it: only a plant that grows has one")));
+        }
+        if x < 0.0 {
+            return Err(bad(c, format!("`{key}` is 0 (not said) or more, not {x}")));
+        }
+        params.insert(name.to_string(), json!(x));
+    }
     let adaptive = p
         .get("adaptive")
         .filter(|v| !v.is_null())
@@ -187,6 +206,8 @@ pub(super) fn component(s: &mut Session, p: &Value) -> R {
                 params,
                 host: Some(hosted),
                 panel: None,
+                void_cuts: Vec::new(),
+                face_paint: Vec::new(),
             }
         }
         Some(Given::Face(element, face)) => {
@@ -211,6 +232,8 @@ pub(super) fn component(s: &mut Session, p: &Value) -> R {
                 params,
                 host: Some(hosted),
                 panel: None,
+                void_cuts: Vec::new(),
+                face_paint: Vec::new(),
             }
         }
         given => {
@@ -234,6 +257,8 @@ pub(super) fn component(s: &mut Session, p: &Value) -> R {
                 params,
                 host: None,
                 panel: None,
+                void_cuts: Vec::new(),
+                face_paint: Vec::new(),
             };
             comp.offset = match offset {
                 Some(o) => o,

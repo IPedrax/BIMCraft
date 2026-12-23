@@ -126,6 +126,40 @@ fn the_reference_line_rig_turns_its_fin_through_its_angles_as_drawn_by_hand() {
 }
 
 #[test]
+fn a_nested_family_type_choice_uses_the_angle_reported_on_the_authored_rig() {
+    let mut rig = the_rig();
+    rig["types"] = json!({"Zero": {"Angle": 0, "Height": 300}});
+    rig["parameters"].as_array_mut().unwrap().extend([
+        json!({"name": "Measured", "kind": "angle", "reporting": true, "value": 73}),
+        json!({"name": "Handle", "kind": "familytype", "of": "generic", "instance": true, "value": {"family": "Lever", "type": "L"}}),
+    ]);
+    let mut reported = rig["dimensions"][0].clone();
+    reported["label"] = json!("Measured");
+    rig["dimensions"].as_array_mut().unwrap().push(reported);
+    let profile = json!([[0, 0], [40, 0], [40, 20], [0, 20]]);
+    rig["nested"] = json!([
+        {"name": "Lever", "family": {"category": "generic", "types": {"L": {}}, "forms": [{"profile": profile, "to": 30}]}},
+        {"name": "Pull", "family": {"category": "generic", "parameters": [{"name": "Recess", "value": 2}],
+            "types": {"Shallow": {}}, "forms": [{"profile": profile, "to": "10 - Recess"}]}}
+    ]);
+    rig["nested_instances"] = json!([{"family": "Lever", "type": "L", "label": "Handle"}]);
+    let mut s = Session::new();
+    run(&mut s, "family", rig);
+    let summary = run(&mut s, "family", json!({"name": "Rig"}));
+    assert_eq!(summary["values"]["Zero"]["Measured"], 0.0);
+    let guid = s.model.families["Rig"].nested_instances[0].guid;
+    run(&mut s, "family", json!({"name": "Rig", "nested_instance": {"guid": guid, "params": {"Recess": "if(Measured > 70, 10, 2)"}}}));
+    let pull = json!({"family": "Pull", "type": "Shallow"});
+    run(&mut s, "component", json!({"family": "Rig", "type": "Zero", "at": [0, 0], "params": {"Handle": pull}}));
+    let f = &s.model.families["Rig"];
+    let values = f.values("Zero", &BTreeMap::from([("Handle".into(), pull)])).unwrap();
+    let pieces = f.instance_pieces(0, &values);
+    assert_eq!(pieces.len(), 1);
+    let top = pieces[0].tris.iter().flatten().map(|v| v[2]).fold(f64::NEG_INFINITY, f64::max);
+    assert_eq!(top, 8.0);
+}
+
+#[test]
 fn angles_that_repeat_others_are_over_constrained_and_what_cant_hold_is_refused() {
     let mut s = rig();
     // A second angle between the same two, locked: the label holds it already.

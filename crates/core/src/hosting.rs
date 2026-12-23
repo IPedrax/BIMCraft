@@ -119,11 +119,12 @@ impl FaceRole {
     }
 
     /// Whether an element of `category` has it to host on: a wall its two sides; a floor, a ceiling or a roof its top and
-    /// bottom.
+    /// bottom; a toposolid its top, the ground.
     pub fn of(self, category: &str) -> bool {
         match category {
             "wall" => matches!(self, FaceRole::Exterior | FaceRole::Interior),
-            "floor" | "ceiling" | "roof" => matches!(self, FaceRole::Top | FaceRole::Bottom),
+            "floor" | "hardscape" | "ceiling" | "roof" => matches!(self, FaceRole::Top | FaceRole::Bottom),
+            "toposolid" => self == FaceRole::Top,
             _ => false,
         }
     }
@@ -252,6 +253,12 @@ impl Placement {
         std::array::from_fn(|i| self.origin[i] + p[0] * a[i] + p[1] * b[i] + p[2] * c[i])
     }
 
+    /// A model point expressed in these orthonormal occurrence axes.
+    pub(crate) fn local(&self, p: P3) -> P3 {
+        let d = sub(p, self.origin);
+        self.axes.map(|axis| dot(d, axis))
+    }
+
     /// [`Placement::piece`] as the 3D view draws it: its triangles placed, its bottom and top theirs, and no outline in plan
     /// (none, and no holes), which a tilted piece would find as the hull of every triangle, for nothing.
     pub fn solid(&self, pc: &Piece) -> Piece {
@@ -340,7 +347,8 @@ impl Model {
         }
         let Some(h) = c.host else { return (upright, true) };
         let Some(at) = self.host_at(&h) else { return (upright, true) };
-        let always_vertical = self.families.get(&c.family).is_none_or(|f| f.always_vertical);
+        // A family that isn't work plane-based stands on the ground plumb, as on a level.
+        let always_vertical = self.families.get(&c.family).is_none_or(|f| f.always_vertical || !f.work_plane_based);
         let z = vertical_z(at.normal, always_vertical).unwrap_or(at.normal);
         let up = z[0].abs() < 1e-12 && z[1].abs() < 1e-12 && z[2] > 0.0;
         match at.across {
@@ -478,6 +486,15 @@ impl Model {
                 let t = self.types.ceiling.get(&c.type_name).map_or(0.0, |t| t.thickness);
                 vec![(c.boundary.clone(), under, walls::Plane::flat(under.z + t))]
             }
+            // The ground as it lies: a toposolid's own top and its sub-divisions', each raised by its offset, so what
+            // stands on a toposolid rises with a sub-division made under it.
+            Element::Toposolid(t) => {
+                let thickness = self.toposolid_thickness(t);
+                crate::site::cutfill::ground(self, t)
+                    .into_iter()
+                    .map(|(ring, top)| (ring, walls::Plane { z: top.z - thickness, ..top }, top))
+                    .collect()
+            }
             _ => Vec::new(),
         }
     }
@@ -494,6 +511,8 @@ impl Model {
                 Element::Ceiling(c) => ceiling_plan && c.level == level,
                 Element::Floor(f) => !ceiling_plan && f.level == level,
                 Element::Roof(r) => !ceiling_plan && r.level == level,
+                // The ground of the level: a toposolid of its own, read with its sub-divisions.
+                Element::Toposolid(t) => !ceiling_plan && t.level == level && t.host.is_none(),
                 _ => false,
             };
             let Some(at) = ok.then(|| self.face_at(self.guid(*id), face, [q.0, q.1])).flatten().filter(|a| a.on) else { continue };
@@ -513,7 +532,8 @@ impl Model {
                 let axis = Axis::of(w);
                 wall_side(view3d_unit(normal), axis.tangent(axis.project(P2(at[0], at[1])).0).perp())
             }
-            e if matches!(e.category(), "floor" | "ceiling" | "roof") => slab_side(view3d_unit(normal)),
+            e if matches!(e.category(), "floor" | "hardscape" | "ceiling" | "roof") => slab_side(view3d_unit(normal)),
+            Element::Toposolid(_) => slab_side(view3d_unit(normal)).filter(|f| *f == FaceRole::Top),
             _ => None,
         }
     }
@@ -541,6 +561,7 @@ impl Model {
                     Some(Element::Floor(f)) => ("Floor", f.type_name.as_str()),
                     Some(Element::Ceiling(c)) => ("Ceiling", c.type_name.as_str()),
                     Some(Element::Roof(r)) => ("Roof", r.type_name.as_str()),
+                    Some(Element::Toposolid(t)) => ("Toposolid", t.type_name.as_str()),
                     _ => ("Face", ""),
                 };
                 let role = face.name();
@@ -571,14 +592,48 @@ impl Model {
     /// component on a level or a plane, of a family with none, or one that doesn't build. Whether each reaches its host is
     /// for the host's solids to find: one that doesn't cuts nothing.
     pub fn face_voids(&self, c: &Component) -> Vec<Vec<P3Tri>> {
-        if !matches!(c.host, Some(Hosted { host: HostRef::Face { .. }, .. })) || self.placed_by_points(c) {
+        if !matches!(c.host, Some(Hosted { host: HostRef::Face { .. }, .. })) {
+            return Vec::new();
+        }
+        self.placed_host_voids(c)
+    }
+
+    /// The voids component `c` supplies when a project occurrence names it in `void_cuts`: its family's
+    /// voids that cut a host ([`Model::placed_host_voids`]), while the family is set to Cut with Voids When Loaded; none when it isn't.
+    pub fn cut_voids(&self, c: &Component) -> Vec<Vec<P3Tri>> {
+        if !self.families.get(&c.family).is_some_and(|f| f.cut_with_voids_when_loaded) {
+            return Vec::new();
+        }
+        self.placed_host_voids(c)
+    }
+
+    /// New project targets use bounded, outward-facing tools. Keep old wall and implicit face cuts as authored.
+    pub(crate) fn target_voids(&self, c: &Component, require_closed: bool) -> Vec<Vec<P3Tri>> {
+        let mut voids = self.cut_voids(c);
+        if require_closed {
+            voids.retain_mut(|tris| {
+                let Some(volume) = crate::project_geometry::occupied(tris) else { return false };
+                if volume < 0.0 {
+                    tris.iter_mut().for_each(|t| t.swap(1, 2));
+                }
+                true
+            });
+        }
+        voids
+    }
+
+    /// Component `c`'s family's voids that cut a host (`cuts` `both` or `host`: [`crate::family::Family::face_voids`]), in the
+    /// model's axes: mirrored if it is and placed where it stands ([`Model::component_placement`]). None for a component
+    /// placed by its points, of a family with none, or one that doesn't build.
+    pub fn placed_host_voids(&self, c: &Component) -> Vec<Vec<P3Tri>> {
+        if self.placed_by_points(c) {
             return Vec::new();
         }
         let Some(f) = self.families.get(&c.family) else { return Vec::new() };
         if !f.forms.iter().any(|x| x.void) {
             return Vec::new();
         }
-        let Ok(voids) = f.values(&c.type_name, &c.params).and_then(|v| f.face_voids(&v)) else { return Vec::new() };
+        let Ok(voids) = self.component_values(f, c).and_then(|v| f.face_voids(&v)) else { return Vec::new() };
         let placed = self.component_placement(c);
         let place = |p: P3| placed.place(if c.mirrored { [p[0], -p[1], p[2]] } else { p });
         voids
@@ -596,14 +651,16 @@ impl Model {
     /// ([`Model::face_voids`]); none for another kind of element, or one nothing with voids is placed on.
     pub fn hosted_voids(&self, host: Id) -> Vec<(Id, Vec<Vec<P3Tri>>)> {
         let (Some(e), Some(g)) = (self.elements.get(host), self.elements.guid(host)) else { return Vec::new() };
-        if !matches!(e.category(), "wall" | "floor" | "ceiling" | "roof") {
-            return Vec::new();
+        let Some(cuts) = e.void_cuts() else { return Vec::new() };
+        if matches!(e, Element::Component(_)) {
+            return self.explicit_voids(cuts, true).collect();
         }
         let lookup = self.lookup();
         let mut ids: Vec<Id> = lookup.referrers(&g).collect();
         ids.sort_unstable();
         ids.dedup();
-        ids.into_iter()
+        let mut out: Vec<(Id, Vec<Vec<P3Tri>>)> = ids
+            .into_iter()
             .filter_map(|id| match self.elements.get(id) {
                 Some(Element::Component(c)) if matches!(c.host, Some(Hosted { host: HostRef::Face { element, .. }, .. }) if element == g) =>
                 {
@@ -612,7 +669,29 @@ impl Model {
                 }
                 _ => None,
             })
-            .collect()
+            .collect();
+        // A wall that changed to a curtain type keeps its explicit cuts, even across a reload.
+        // Leave them dormant until its own solid is back.
+        if !cuts.is_empty() && self.curtain_refusal(host).is_some() {
+            return out;
+        }
+        for (id, voids) in self.explicit_voids(cuts, !matches!(e, Element::Wall(_))) {
+            if !out.iter().any(|(by, _)| *by == id) {
+                out.push((id, voids));
+            }
+        }
+        out
+    }
+
+    /// Read the cutting family's own authored voids. Its instance may itself be cut by other
+    /// occurrences; those relationships never change its tools or recurse through the project.
+    pub(crate) fn explicit_voids<'a>(&'a self, cuts: &'a [Guid], require_closed: bool) -> impl Iterator<Item = (Id, Vec<Vec<P3Tri>>)> + 'a {
+        cuts.iter().filter_map(move |g| {
+            let id = self.elements.id(*g)?;
+            let Element::Component(c) = self.elements.get(id)? else { return None };
+            let voids = self.target_voids(c, require_closed);
+            (!voids.is_empty()).then_some((id, voids))
+        })
     }
 
     /// The hosted components' `at` and `offset` worked out again from their hosts, and their place on the host from their
@@ -643,10 +722,18 @@ impl Model {
                 let mut out = std::collections::BTreeSet::new();
                 for id in ids {
                     out.insert(id);
+                    // A sub-division made, changed or taken away moves what stands on its toposolid there.
+                    let ground = |m: &Model| match m.elements.get(id) {
+                        Some(Element::Toposolid(t)) => t.host,
+                        _ => None,
+                    };
+                    for h in [ground(self), before.and_then(ground)].into_iter().flatten() {
+                        out.extend(lookup.referrers(&h));
+                    }
                     let Some(g) = self.elements.guid(id) else { continue };
                     for r in lookup.referrers(&g) {
                         out.insert(r);
-                        if self.elements.get(r).is_some_and(|e| matches!(e.category(), "wall" | "floor" | "ceiling" | "roof"))
+                        if self.elements.get(r).is_some_and(|e| matches!(e.category(), "wall" | "floor" | "hardscape" | "ceiling" | "roof"))
                             && let Some(rg) = self.elements.guid(r)
                         {
                             out.extend(lookup.referrers(&rg));

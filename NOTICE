@@ -69,6 +69,23 @@ hashbrown (MIT OR Apache-2.0), foldhash (Zlib), spin (MIT), string-interner
 (MIT OR Apache-2.0), leb128fmt (MIT OR Apache-2.0), bumpalo (MIT OR Apache-2.0)
 and libm (MIT). The guest SDK (crates/plugin-sdk) has no runtime of its own.
 
+A family's Model by Code forms run their scripts in Rhai 1.27, an embedded
+scripting language in Rust (MIT OR Apache-2.0, https://rhai.rs), with its
+rhai_codegen (MIT OR Apache-2.0). Its own dependencies are thin-vec, const-random,
+const-random-macro, ahash, num-traits, bitflags, smallvec, once_cell,
+static_assertions and getrandom (MIT OR Apache-2.0), tiny-keccak (CC0-1.0),
+crunchy (MIT), zerocopy (BSD-2-Clause OR Apache-2.0 OR MIT), and smartstring 1.0.1
+(MPL-2.0), unmodified, as a separate library:
+
+  smartstring  MPL-2.0  compact inlined strings
+    by Bodil Stokke
+    https://github.com/bodil/smartstring
+    https://crates.io/crates/smartstring/1.0.1
+
+The Mozilla Public License 2.0 applies to smartstring's own files only. Their
+source, unchanged, is at the addresses above; the licence's text is at
+https://mozilla.org/MPL/2.0/.
+
 The update archive is read by zip 9.9 (MIT), which brings flate2, crc32fast,
 indexmap, typed-path, zeroize and zeroize_derive (MIT OR Apache-2.0),
 constant_time_eq (CC0-1.0 OR MIT-0 OR Apache-2.0), memchr (Unlicense OR MIT),
@@ -395,3 +412,33 @@ feature:
 
 Its own dependencies are byteorder (Unlicense OR MIT) and num-traits (MIT OR
 Apache-2.0). The Apache License 2.0's text is in LICENSE-APACHE.
+
+==============================================================================
+The plant library
+==============================================================================
+
+The core (bimcraft-core) holds a library of plants, crates/core/data/plants/
+library.json.gz, made by tools/plants/collect.py from these sources. Each value
+of each plant names the source it is from; crates/core/data/plants/SOURCES.md
+says what was taken from each and what its licence says.
+
+  The World Checklist of Vascular Plants (WCVP), version 16, Royal Botanic
+    Gardens, Kew: life form and native range.
+    Licensed under CC BY 3.0, http://creativecommons.org/licenses/by/3.0
+    https://powo.science.kew.org/about-wcvp
+    Changed: read for the plants of the library only, the regions turned into
+    the library's lists.
+
+  GBIF Secretariat (2023). GBIF Backbone Taxonomy. Checklist dataset
+    https://doi.org/10.15468/39omei accessed via GBIF.org: accepted names and
+    families.
+    Licensed under CC BY 4.0, http://creativecommons.org/licenses/by/4.0/legalcode
+
+  USDA, NRCS. The PLANTS Database (http://plants.usda.gov). National Plant
+    Data Team, Greensboro, NC 27401-4901 USA: the plants' characteristics.
+    Not copyrighted; cited as it asks.
+
+  Wikidata (https://www.wikidata.org): common names and uses.
+    Dedicated to the public domain under CC0 1.0,
+    https://creativecommons.org/publicdomain/zero/1.0/; credited here as a
+    courtesy.
