@@ -2408,7 +2408,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Text Types"),
         &[],
         "{name?, font?, size?, bold?, italic?, underline?, width_factor?, letter_spacing?, color?, border?, border_offset?, \
-         border_pen?, like?, rename?, delete?: true} a text type of the project's: its `font`, any the system has, or one \
+         border_pen?, leader_arrowhead?, arrowhead_size?, like?, rename?, delete?: true} a text type of the project's: its `font`, any the system has, or one \
          BIMCraft carries (IBM Plex Sans, IBM Plex Mono, BIMCraft Lettering: single-stroke capitals); Arial, the default, \
          letters on any system (where it isn't installed, Liberation Sans, Arimo, Helvetica or the like stands in, else IBM \
          Plex Sans), and a font a file names that this system hasn't is stood in for likewise. Its capitals' height on paper \
@@ -2416,7 +2416,8 @@ pub static ALL: &[Command] = &[
          them), `width_factor` (1: as the font draws it), `letter_spacing` (mm on paper added after every character of a \
          line except the last; 0, from -2 to 20, negative tightens), its colour (\"#rrggbb\" or [r, g, b], black unless \
          told), and whether a border is drawn round its notes, `border_offset` mm on paper out from their text (where a \
-         leader starts too; 1), in pen `border_pen` (0 to 16; 1). A new one starts as `like` says, or as 2.5mm Arial. A \
+         leader starts too; 1), in pen `border_pen` (0 to 16; 1). Its notes' leaders end with `leader_arrowhead` \
+         filled|filled_wide|empty|dot|empty_dot|none (filled_wide), `arrowhead_size` mm on paper long (2; 0 to 50). A new one starts as `like` says, or as 2.5mm Arial. A \
          project starts with 2.5mm, 3.5mm and 5mm. `rename` renames it, its notes, viewport titles and annotation-family \
          labels that fall back to it following; `delete` takes it away while no note, viewport title or annotation-family \
          label uses it. Without `name`, it lists every type, the fonts this system has, the font that letters each type here \
@@ -2529,7 +2530,7 @@ pub static ALL: &[Command] = &[
         &[],
         "{name?, like?, rename?, delete?: true, …values} a spot coordinate type of the project's, as Revit's type \
          parameters, lengths mm on paper. Constraints: `rotate_with_component` (its text turns with the component it reads). \
-         Graphics: `leader_arrowhead` filled|empty|dot|empty_dot|none, `arrowhead_size` (2.5), `leader_pen` and \
+         Graphics: `leader_arrowhead` filled|filled_wide|empty|dot|empty_dot|none, `arrowhead_size` (2.5), `leader_pen` and \
          `arrowhead_pen` (0 to 16; 1), `leader_color` (\"#rrggbb\" or [r, g, b]), `symbol` none|cross|target, \
          `symbol_size` (3). Text: `font` (Arial), `text_size` (2.5), `bold`, `italic`, `underline`, `width_factor` (1), \
          `text_color`, `text_offset_leader` (1), `text_offset_symbol` (1), `text_location` above_leader|below_leader, \
@@ -2648,7 +2649,7 @@ pub static ALL: &[Command] = &[
          `position` beside|above|centered|below|left|right is where its tags stand until moved, `gap` mm on paper clear of what \
          they name (beside, as a tag of no type goes; above is up in the view, or, for a tag whose orientation is model, up from its words), \
          `orientation` how a new tag of it lies, and `leader` auto|always|never: auto, once it is moved clear by hand. `leader_arrowhead` \
-         filled|empty|dot|empty_dot|none (none) ends its leaders, `arrowhead_size` mm on paper (2.5). A \
+         filled|filled_wide|empty|dot|empty_dot|none (none) ends its leaders, `arrowhead_size` mm on paper (2.5). A \
          new one starts as `like` says, else as a tag of no type draws. `rename` renames it, its tags following; `delete` takes it \
          away while no tag is of it. `default: true` makes it the type new tags of its kind take. `starters: true` alone gives the \
          project the starter types it lacks and makes them the defaults of kinds that have none, as a new project has them. Without \
@@ -3307,7 +3308,7 @@ pub static ALL: &[Command] = &[
          in place of a sketch; see `model_by_code`)}], profile?: [sketch lines] (a profile family's cross-section: closed loops in its x and y, \
          its origin what a sweep places, the host's face along y and the shape toward +x), symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right, valign?: top|middle|bottom, text_type?, wrap?, angle?, parts?: [{parameter, prefix?, suffix?, sample?, break?}] (a label: its value becomes their {Parameter} text)} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
          form's fields}, text_types?: {name: {font?, size?, bold?, italic?, underline?, width_factor?, letter_spacing?, color?, border?, \
-         border_offset?, border_pen?}} (an annotation family's own text types, the whole map replaced: a text's `text_type` \
+         border_offset?, border_pen?, leader_arrowhead?, arrowhead_size?}} (an annotation family's own text types, the whole map replaced: a text's `text_type` \
          names one, else the project's of that name; its size is the text's height), symbol?: {id | guid, …a symbol's fields}, delete_form?: [id | guid, …], delete_symbol?: [id | guid, …], \
          paint?: {form: id | guid, face: key | null, material: name | null} (the face of the form whose key is `face` \
          (\"start\", \"end\", \"all\", {\"side\": line GUID}, {\"side\": L, \"along\": path line}, {\"top_side\": T}, {\"edge\": i}, \
@@ -19481,8 +19482,21 @@ fn check_text_type_name(c: &str, raw: &str) -> Result<String, String> {
 
 fn text_type(s: &mut Session, p: &Value) -> R {
     let c = "text_type";
-    let keys =
-        ["font", "size", "bold", "italic", "underline", "width_factor", "letter_spacing", "color", "border", "border_offset", "border_pen"];
+    let keys = [
+        "font",
+        "size",
+        "bold",
+        "italic",
+        "underline",
+        "width_factor",
+        "letter_spacing",
+        "color",
+        "border",
+        "border_offset",
+        "border_pen",
+        "leader_arrowhead",
+        "arrowhead_size",
+    ];
     only(c, p, &[&["name", "like", "rename", "delete"][..], &keys[..]].concat())?;
     let Some(name) = name_param(c, p, "name")? else {
         // What letters each type here: its font, or what stands in for it.
@@ -19575,6 +19589,7 @@ fn text_type(s: &mut Session, p: &Value) -> R {
         ("width_factor", &mut t.width_factor),
         ("letter_spacing", &mut t.letter_spacing),
         ("border_offset", &mut t.border_offset),
+        ("arrowhead_size", &mut t.arrowhead_size),
     ] {
         if let Some(x) = num(c, p, key)? {
             *slot = x;
@@ -19590,6 +19605,9 @@ fn text_type(s: &mut Session, p: &Value) -> R {
     }
     if let Some(v) = p.get("border_pen").filter(|v| !v.is_null()) {
         t.border_pen = serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`border_pen`: {e}")))?;
+    }
+    if let Some(v) = p.get("leader_arrowhead").filter(|v| !v.is_null()) {
+        t.leader_arrowhead = serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`leader_arrowhead`: {e}")))?;
     }
     let name = match rename_to {
         Some(to) if to != name => {

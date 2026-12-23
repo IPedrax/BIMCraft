@@ -96,13 +96,13 @@ fn circle(c: P2, r: f64) -> Vec<P2> {
     (0..32).map(|i| c + P2((f64::from(i) * PI / 16.0).cos(), (f64::from(i) * PI / 16.0).sin()) * r).collect()
 }
 
-/// An arrowhead `size` long on point `p`, the leader coming to it along `dir`: a triangle 15° either side of it, filled or
-/// outlined in the pen given, or a dot `size` / 2 across, filled or outlined.
+/// An arrowhead `size` long on point `p`, the leader coming to it along `dir`: a triangle 15° either side of it (a wide
+/// one 22°), filled or outlined in the pen given, or a dot `size` / 2 across, filled or outlined.
 pub(super) fn arrowhead(d: &mut Drawing, (kind, pen): (Arrowhead, Pen), p: P2, dir: P2, size: f64, ink: Rgb) {
-    let (back, wide) = (p - dir * size, dir.perp() * (size * 0.268));
+    let (back, wide) = (p - dir * size, dir.perp() * (size * kind.half_width()));
     match kind {
         Arrowhead::None => {}
-        Arrowhead::Filled => d.fill(&[vec![p, back + wide, back - wide]], ink),
+        Arrowhead::Filled | Arrowhead::FilledWide => d.fill(&[vec![p, back + wide, back - wide]], ink),
         Arrowhead::Empty => {
             // The paper inside, so the leader doesn't show through it.
             d.fill(&[vec![p, back + wide, back - wide]], PAPER);

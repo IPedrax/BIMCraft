@@ -9318,14 +9318,37 @@ fn stormwater(
     d.owner = None;
 }
 
-/// An arrowhead at pixel `b`, pointing from `a`; the way it points, on screen.
+/// An arrowhead 2 mm long at pixel `b`, pointing from `a`; the way it points, on screen.
 fn arrow(d: &mut Drawing, a: (f32, f32), b: (f32, f32)) -> (f32, f32) {
+    arrow_long(d, a, b, crate::text::ARROWHEAD_SIZE)
+}
+
+/// [`arrow`], `size` mm on paper long.
+fn arrow_long(d: &mut Drawing, a: (f32, f32), b: (f32, f32), size: f64) -> (f32, f32) {
     let len = (b.0 - a.0).hypot(b.1 - a.1).max(1e-3);
     let (x, y) = ((b.0 - a.0) / len, (b.1 - a.1) / len);
-    let (long, wide) = (d.px(10.0), d.px(4.0));
+    let size = size * sheet::DENSITY;
+    let (long, wide) = (d.px(size as f32), d.px((size * crate::spots::Arrowhead::FilledWide.half_width()) as f32));
     let head = vec![b, (b.0 - x * long - y * wide, b.1 - y * long + x * wide), (b.0 - x * long + y * wide, b.1 - y * long - x * wide)];
     d.push(Prim::Fill { rings: vec![head], color: INK });
     (x, y)
+}
+
+/// What ends a note's leader at pixel `to`, coming from `from`: the arrowhead its text type says, as long as it says.
+fn note_head(d: &mut Drawing, t: &crate::text::TextType, from: (f32, f32), to: (f32, f32)) {
+    use crate::spots::Arrowhead;
+    if t.arrowhead_size <= 0.0 {
+        return;
+    }
+    if t.leader_arrowhead == Arrowhead::FilledWide {
+        arrow_long(d, from, to, t.arrowhead_size);
+        return;
+    }
+    let (a, b) = (d.view.mm(from), d.view.mm(to));
+    if a.dist(b) > 1e-9 {
+        let mm = spots::paper_mm(d);
+        spots::arrowhead(d, (t.leader_arrowhead, Pen::PROJECTION), b, (b - a).unit(), t.arrowhead_size * mm, INK);
+    }
 }
 
 /// A roof in the plan of its level: its outline, and where its slopes meet, its ridges, hips and
@@ -9795,7 +9818,7 @@ impl Drawing {
 }
 
 /// A text note: its lines down from its top left corner in its type's lettering, turned as it is, its border when its
-/// type has one, and its leader with an arrow at its end.
+/// type has one, and its leader with its type's arrowhead at its end.
 pub(crate) fn note(d: &mut Drawing, m: &Model, n: &Note) {
     let t = m.text_types.get(&n.type_name).cloned().unwrap_or_default();
     let layout = note_layout(m, n);
@@ -9823,11 +9846,11 @@ pub(crate) fn note(d: &mut Drawing, m: &Model, n: &Note) {
         match n.leader_kind {
             LeaderKind::Straight => {
                 d.stroke(vec![from, to], Pen::PROJECTION, INK, None, false);
-                arrow(d, from, to);
+                note_head(d, &t, from, to);
             }
             LeaderKind::TwoSegment => {
                 d.stroke(vec![from, elbow, to], Pen::PROJECTION, INK, None, false);
-                arrow(d, elbow, to);
+                note_head(d, &t, elbow, to);
             }
             LeaderKind::Curved => {
                 // A quadratic curve from the note's side, level out of it and turned toward the point by the shoulder's
@@ -9839,7 +9862,7 @@ pub(crate) fn note(d: &mut Drawing, m: &Model, n: &Note) {
                     arc.push((a * from.0 + b * elbow.0 + c * to.0, a * from.1 + b * elbow.1 + c * to.1));
                 }
                 d.stroke(arc, Pen::PROJECTION, INK, None, false);
-                arrow(d, elbow, to);
+                note_head(d, &t, elbow, to);
             }
         }
     }
