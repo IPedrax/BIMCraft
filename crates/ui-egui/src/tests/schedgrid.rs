@@ -76,13 +76,14 @@ fn the_grid_lays_out_only_the_rows_in_sight() {
     let last = ids(&h, "level").len() - 1;
     assert_eq!(h.state_mut().schedule_view().range().map(|[r, _]| r), Some((last, last)));
     assert_eq!(h.state().selection.len(), 1);
-    assert!(h.query_by_label("Storey 399").is_some(), "the last row is drawn");
+    let view = h.state().view_rect;
+    assert!(h.get_all_by_label("Storey 399").any(|n| view.contains(n.rect().center())), "the last row is drawn");
 }
 
 #[test]
 fn a_heading_dragged_moves_its_column_as_one_undo_step() {
     let mut h = doors();
-    let (width, mark) = (heading(&h, "Width (mm)"), heading(&h, "Mark"));
+    let (width, mark) = (heading(&h, "Width"), heading(&h, "Mark"));
     drag(&mut h, width.center(), pos2(mark.left() + 3.0, mark.center().y));
     assert_eq!(names(&h), ["Width", "Mark", "Type", "Height"]);
     h.state_mut().run("undo", json!({}));
@@ -112,7 +113,7 @@ fn a_columns_menu_sorts_totals_hides_and_inserts() {
     let top = h.state().schedule_rows[0].2.clone();
     let Some(Element::Door(d)) = h.state().session.model.elements.get(top[0]) else { panic!("a door") };
     assert_eq!(d.mark, "D-8");
-    column(&mut h, "Width (mm)", "Calculate Total");
+    column(&mut h, "Width", "Calculate Total");
     assert!(on_screen(&h).fields[2].total);
     column(&mut h, "Type", "Hide Column");
     assert!(on_screen(&h).fields[1].hidden);
@@ -156,18 +157,29 @@ fn a_cells_value_filters_and_the_columns_menu_clears_it() {
 fn cells_dragged_over_are_added_up_and_their_rows_picked() {
     let mut h = doors();
     let (d2, d4) = (h.get_by_label("D-2").rect(), h.get_by_label("D-4").rect());
-    let width = heading(&h, "Width (mm)").center().x;
+    let width = heading(&h, "Width").center().x;
     drag(&mut h, pos2(width, d2.center().y), pos2(width, d4.center().y));
     let [rows, columns] = h.state_mut().schedule_view().range().expect("a range");
     assert_eq!((rows, columns), ((1, 3), (2, 2)));
     assert_eq!(h.state().selection.len(), 3, "the doors of the three rows");
-    let said = h.query_all_by(|n| n.label().is_some_and(|l| l.contains("Sum:"))).count();
+    let said = h.query_all_by_label_contains("Sum:").count();
     assert_eq!(said, 1, "what they come to is said");
     // Shift with an arrow makes it longer.
     h.key_press_modifiers(Modifiers::SHIFT, Key::ArrowDown);
     h.run();
     assert_eq!(h.state_mut().schedule_view().range().unwrap()[0], (1, 4));
     assert_eq!(h.state().selection.len(), 4);
+}
+
+#[test]
+fn the_grids_controls_stay_in_reach_while_rows_are_picked() {
+    let mut h = doors();
+    let at = h.get_by_label("D-2").rect().center();
+    click_at(&mut h, at);
+    assert_eq!(h.state().options_rect, egui::Rect::NOTHING, "no bar over them");
+    h.get_by_label("Fields…").click();
+    h.run();
+    assert!(h.state().schedule_dialog.is_some());
 }
 
 #[test]
@@ -207,7 +219,8 @@ fn ctrl_and_the_wheel_zoom_the_grid_and_ctrl_0_puts_it_back() {
     assert!((big.height() / at.height() - 1.5).abs() < 0.1, "{} to {}", at.height(), big.height());
     h.key_press_modifiers(Modifiers::COMMAND, Key::Num0);
     h.run();
-    assert!((h.get_by_label("D-1").rect().height() - at.height()).abs() < 0.5);
+    let (back, zoom) = (h.get_by_label("D-1").rect(), h.state_mut().schedule_view().zoom);
+    assert!((back.height() - at.height()).abs() < 0.5, "{} is {} at {zoom}", at.height(), back.height());
 }
 
 /// What the doors' field `name` says, in the schedule's order.
@@ -340,13 +353,14 @@ fn replace_all_turns_what_is_found_in_one_step() {
 #[ignore = "needs a graphics card or Mesa, and someone to look"]
 fn schedgrid_shots() {
     let folder = std::env::var("SHOTS").expect("SHOTS names a folder");
-    for (look, dark) in [("light", false), ("dark", true)] {
+    for (look, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui-light-canvas", true, true)] {
         for dressed in [false, true] {
             let mut h = doors();
             h.set_size(vec2(1500.0, 800.0));
             if dark {
                 h.ctx.set_theme(egui::Theme::Dark);
             }
+            h.state_mut().light_canvas = light_canvas;
             h.state_mut().run(
                 "schedule",
                 json!({"name": "Doors", "appearance": {"stripe": [235, 241, 250], "heading": {"background": [205, 217, 235]}},
@@ -357,7 +371,7 @@ fn schedgrid_shots() {
             h.state_mut().schedule_view().hidden = true;
             h.run();
             let (a, b) = (h.get_by_label("D-2").rect().center(), h.get_by_label("D-5").rect().center());
-            let x = heading(&h, "Width (mm)").center().x;
+            let x = heading(&h, "Width").center().x;
             drag(&mut h, pos2(x, a.y), pos2(x, b.y));
             h.run_steps(3);
             h.render().unwrap().save(std::path::Path::new(&folder).join(format!("schedgrid-{look}-{dressed}.png"))).unwrap();

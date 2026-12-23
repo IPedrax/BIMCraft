@@ -86,7 +86,7 @@ every change to the schedule itself goes through the `schedule` command (`BimApp
 | A row's number | Picks the whole row |
 | A heading | A click picks the column's cells; a drag moves the column. Its arrow or a right click opens the menu: sort, rename, total, format, insert, hide, freeze |
 | A heading's right edge | A drag sets the width on paper (`Field::width_mm`, 5 px a millimetre at zoom 1); a double click lets go of it, and the column fits its cells |
-| The keyboard | Arrows, Tab, Home, End and the Page keys move; with Ctrl to the ends; Ctrl+A every cell; Ctrl+F the search, whose Enter goes to the next match and Shift+Enter to the one before; Ctrl with the wheel zooms, Ctrl+0 puts it back; Escape lets go |
+| The keyboard | Arrows, Tab, Home, End and the Page keys move; with Ctrl to the ends; Ctrl+A every cell; Ctrl+F the search, whose Enter goes to the next match and Shift+Enter to the one before; Ctrl with the wheel zooms, Zoom to Fit (Ctrl+0) puts it back; Escape lets go |
 
 **As on Sheet** shows the fills, stripes, conditional looks and letter case the sheet has. **Hidden Columns** shows the fields the
 schedule hides, dimmed (`schedule::table_with_hidden`): a sheet and an export never have them. **Selected Only** leaves the rows of

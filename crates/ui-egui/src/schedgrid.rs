@@ -351,7 +351,7 @@ struct Added {
 
 fn added(table: &Table, rows: &[usize], [(r0, r1), (c0, c1)]: [(usize, usize); 2]) -> Option<Added> {
     let cells = (r1 - r0 + 1).checked_mul(c1 - c0 + 1)?;
-    if cells < 2 || cells > ADDED {
+    if !(2..=ADDED).contains(&cells) {
         return None;
     }
     let mut out = Added { filled: 0, numbers: 0, sum: 0.0, column: None };
@@ -443,7 +443,7 @@ impl Shown<'_> {
     fn heading_menu(&self, ui: &mut Ui, c: usize, view: &mut View, asked: &mut Asked) {
         let Some((i, f)) = self.field(c) else { return };
         let sorted = self.sc.sort.first().filter(|s| s.field == f.name).map(|s| s.descending);
-        let mut item = |ui: &mut Ui, on: bool, enabled: bool, label: &str| {
+        let item = |ui: &mut Ui, on: bool, enabled: bool, label: &str| {
             let hit = ui.add_enabled(enabled, egui::Button::new(t(label)).selected(on)).clicked();
             if hit {
                 ui.close();
@@ -663,7 +663,10 @@ impl BimApp {
             }
             let find = UiId::unique("schedule-find");
             let typed = ui.add(TextEdit::singleline(&mut view.find).id(find).desired_width(150.0).hint_text(t(msg!("Find in schedule"))));
-            typed.widget_info(|| WidgetInfo::text_edit(true, "", &view.find, t(msg!("Find in schedule"))));
+            typed.widget_info(|| WidgetInfo {
+                label: Some(t(msg!("Find in schedule")).to_string()),
+                ..WidgetInfo::text_edit(true, "", &view.find, "")
+            });
             let again = typed.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
             if again && let Some(table) = table {
                 let model = Arc::clone(&self.session.model);
@@ -893,7 +896,9 @@ impl BimApp {
         }
         // Where the columns that stay end.
         if lay.frozen > 0 && lay.held() < edge {
-            ui.painter().vline(lay.held(), lay.clip.y_range(), Stroke::new(1.5, pal().muted));
+            let last = if table.totals.is_some() { lay.rows } else { lay.rows.saturating_sub(1) };
+            let foot = lay.cell(last, 0).bottom().min(lay.clip.bottom());
+            ui.painter().vline(lay.held(), lay.clip.top()..=foot, Stroke::new(1.5, pal().muted));
         }
     }
 
@@ -988,7 +993,7 @@ impl BimApp {
                 continue;
             }
             let grab = ui.interact(area, id, Sense::click_and_drag());
-            grab.widget_info(|| WidgetInfo::labeled(Role::Button, true, &said));
+            grab.widget_info(|| WidgetInfo::labeled(Role::ColumnHeader, true, &said));
             let button = 15.0 * k;
             let label = Rect::from_min_max(cell.min, pos2(cell.right() - button, cell.bottom()));
             write(ui, label, sight, &said, 13.0 * k, if hidden { pal().muted } else { text }, column.heading_alignment, true);
@@ -1074,15 +1079,12 @@ fn arrow(ui: &Ui, at: Pos2, half: f32, down: bool, color: Color32) {
 }
 
 /// The keys the grid takes while it has them: arrows, Tab, Home, End and the Page keys move the cell, with Shift the range's
-/// corner; Ctrl+A takes every cell, Escape lets go; Ctrl with the wheel, and Ctrl+0, zoom.
+/// corner; Ctrl+A takes every cell, Escape lets go; Ctrl with the wheel zooms, and Zoom to Fit (Ctrl+0) puts it back.
 fn keys(ui: &mut Ui, cells: &Response, lay: &Lay, shown: &Shown, view: &mut View, asked: &mut Asked) {
     if cells.contains_pointer() || cells.has_focus() {
         let zoom = ui.input(|i| i.zoom_delta());
         if zoom != 1.0 {
             view.zoom = (view.zoom * zoom).clamp(*ZOOM.start(), *ZOOM.end());
-        }
-        if ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Num0)) {
-            view.zoom = 1.0;
         }
     }
     if !cells.has_focus() || lay.rows == 0 || view.rename.is_some() || view.edit.is_some() {
@@ -1095,7 +1097,8 @@ fn keys(ui: &mut Ui, cells: &Response, lay: &Lay, shown: &Shown, view: &mut View
     let (r, c) = view.to;
     let mut go: Option<((usize, usize), bool)> = None;
     ui.input_mut(|i| {
-        for further in [false, true] {
+        // Shift first: a key asked for without it is taken with it too.
+        for further in [true, false] {
             let with = if further { Modifiers::SHIFT } else { Modifiers::NONE };
             let far = with | Modifiers::COMMAND;
             for (keys, key, to) in [
