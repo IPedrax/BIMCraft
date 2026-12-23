@@ -123,6 +123,14 @@ pub struct Step {
     inverse: bool,
     /// Whether a later step of its author's took it back.
     undone: bool,
+    /// The tags it took away, which another element made at their place takes back while the step stands
+    /// ([`crate::tag_hosts`]).
+    tags: Vec<crate::tag_hosts::Gone>,
+}
+
+/// The tags `steps` took away, in order, for the one step made of them.
+fn tags_of(steps: impl Iterator<Item = (Step, Arc<Model>)>) -> Vec<crate::tag_hosts::Gone> {
+    steps.flat_map(|(st, _)| st.tags).collect()
 }
 
 impl Step {
@@ -147,7 +155,18 @@ impl Step {
         } else {
             Vec::new()
         };
-        Step { label: label.to_string(), made, removed, by: None, checked: false, n: 0, undoes: None, inverse: false, undone: false }
+        Step {
+            label: label.to_string(),
+            made,
+            removed,
+            by: None,
+            checked: false,
+            n: 0,
+            undoes: None,
+            inverse: false,
+            undone: false,
+            tags: Vec::new(),
+        }
     }
 }
 
@@ -192,6 +211,10 @@ pub struct Session {
     /// The phase what a command makes is taken down in (its `Phase Demolished`), a renovation palette's "to be demolished";
     /// none: it stands on. Set with `renovation`; `phase {now}` clears it.
     pub demolish: Option<String>,
+    /// The tags the command running took away, for its undo step.
+    tags_gone: Vec<crate::tag_hosts::Gone>,
+    /// Those the steps before a transaction remember, the latest first, while it runs.
+    tags_before: Vec<crate::tag_hosts::Gone>,
     undo: Vec<(Step, Arc<Model>)>,
     redo: Vec<(Step, Arc<Model>)>,
     /// How many times a command's model was checked, for tests that it was or wasn't.
@@ -446,6 +469,8 @@ impl Session {
             demolish: None,
             undo: Vec::new(),
             redo: Vec::new(),
+            tags_gone: Vec::new(),
+            tags_before: Vec::new(),
             #[cfg(test)]
             checks: 0,
             resets: 0,
@@ -1065,6 +1090,17 @@ impl Session {
                 }
                 // A tag whose host is of another kind now takes that kind's type.
                 let retyped = if cmd.undoable { crate::tag_types::keep(self, &before) } else { None };
+                // A tag whose host went names another of its kind there, as does one a delete took that can still be undone.
+                let mut retagged = Vec::new();
+                if cmd.undoable && !REPLACES.contains(&cmd.id) {
+                    let named = if cmd.id == "delete" {
+                        crate::commands::ids_param("delete", &before, params).unwrap_or_default().into_iter().collect()
+                    } else {
+                        std::collections::BTreeSet::new()
+                    };
+                    crate::tag_hosts::turn(self, &before);
+                    (retagged, self.tags_gone) = crate::tag_hosts::keep(self, &before, &named);
+                }
                 // Each component's shared nested instances as the elements they are now (T6b).
                 if let Some(c) = self.model.nested_changes_since(Some(&*before)) {
                     self.model_mut().apply_nested(c);
@@ -1102,7 +1138,9 @@ impl Session {
                     })
                     .and_then(|()| crate::cowork::leased(self, &before))
                     .map(|()| crate::paint::say_dropped(crate::curtain::warned(crate::curtain::warn_of_lost(v, &lost), retyped), dropped))
+                    .map(|v| crate::tag_hosts::say(v, &retagged))
             });
+        let tags = std::mem::take(&mut self.tags_gone);
         match result {
             Err(e) => {
                 // A refused command changes nothing: not the model, nor the phase and the option it asked the session for.
@@ -1123,7 +1161,7 @@ impl Session {
                     self.mark_saved();
                 }
                 if cmd.undoable && !Arc::ptr_eq(&before, &self.model) {
-                    let step = self.stamped(Step { checked: verified, ..Step::new(cmd.label, &before, &self.model) });
+                    let step = self.stamped(Step { checked: verified, tags, ..Step::new(cmd.label, &before, &self.model) });
                     before.derived.forget();
                     self.undo.push((step, before));
                     if self.undo.len() > UNDO_LIMIT {
@@ -1833,9 +1871,12 @@ impl Session {
         let before = Arc::clone(&self.model);
         let checked = self.verified.as_ref().is_some_and(|v| Arc::ptr_eq(v, &before));
         let (path, saved, made_in) = (self.path.clone(), self.saved.clone(), self.made_in());
+        let remembered = self.tags_gone().cloned().collect();
+        let tags_before = std::mem::replace(&mut self.tags_before, remembered);
         let (mut undo, redo, resets) = (std::mem::take(&mut self.undo), std::mem::take(&mut self.redo), self.resets);
         let result = catch_unwind(AssertUnwindSafe(|| f(self)))
             .unwrap_or_else(|p| Err(format!("internal error in `{label}`: {}", panic_text(p.as_ref()))));
+        self.tags_before = tags_before;
         match result {
             Err(e) => {
                 (self.model, self.path, self.saved) = (before, path, saved);
@@ -1849,7 +1890,8 @@ impl Session {
                 if self.undo.is_empty() {
                     self.redo = redo;
                 } else {
-                    let step = self.stamped(Step { checked, ..Step::new(label, &before, &self.model) });
+                    let tags = tags_of(self.undo.drain(..));
+                    let step = self.stamped(Step { checked, tags, ..Step::new(label, &before, &self.model) });
                     before.derived.forget();
                     undo.push((step, before));
                     if undo.len() > UNDO_LIMIT {
@@ -1871,11 +1913,19 @@ impl Session {
         let run = self.undo.iter().rev().take_while(|(step, _)| step.label == from).count();
         let at = self.undo.len() - run;
         let mut steps = self.undo.drain(at..);
-        let Some((first, before)) = steps.next() else { return };
-        drop(steps);
-        let step = Step { checked: first.checked, by: first.by, ..self.stamped(Step::new(to, &before, &self.model)) };
+        let Some((mut first, before)) = steps.next() else { return };
+        let mut tags = std::mem::take(&mut first.tags);
+        tags.extend(tags_of(steps));
+        let step = Step { checked: first.checked, by: first.by, tags, ..self.stamped(Step::new(to, &before, &self.model)) };
         before.derived.forget();
         self.undo.push((step, before));
+    }
+
+    /// The tags the author's steps took away, the latest first. A step taken back has given its own back; in a Co-Work session,
+    /// another person's are theirs.
+    pub(crate) fn tags_gone(&self) -> impl Iterator<Item = &crate::tag_hosts::Gone> {
+        let steps = self.undo.iter().rev().filter(|(st, _)| !st.undone && st.by == self.author);
+        steps.flat_map(|(st, _)| st.tags.iter().rev()).chain(&self.tags_before)
     }
 
     /// `step` numbered, and by the session's author.
@@ -1900,8 +1950,9 @@ impl Session {
             return;
         }
         let mut squashed = self.undo.split_off(at);
+        let tags = squashed.iter_mut().flat_map(|(st, _)| std::mem::take(&mut st.tags)).collect();
         let (first, before) = squashed.swap_remove(0);
-        let step = Step { checked: first.checked, by: first.by, ..self.stamped(Step::new(label, &before, &self.model)) };
+        let step = Step { checked: first.checked, by: first.by, tags, ..self.stamped(Step::new(label, &before, &self.model)) };
         self.undo.push((step, before));
     }
 

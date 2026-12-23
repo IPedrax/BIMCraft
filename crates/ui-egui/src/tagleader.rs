@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::canvas::SNAP;
 use crate::style::canvas_pal;
-use crate::{BimApp, Tool};
+use crate::{BimApp, Status, Tool};
 
 /// How near a grip a press takes it, points.
 const REACH: f32 = 8.0;
@@ -58,7 +58,8 @@ impl BimApp {
         let (&end, &words) = (line.first()?, line.last()?);
         Some(match part {
             Part::End if to.dist(anchor) <= near => json!({"leader_end": null}),
-            Part::End => json!({"leader_end": by(to)}),
+            // On another of the kind, it names that one.
+            Part::End => m.tag_host_at(t, to).map_or_else(|| json!({"leader_end": by(to)}), |other| json!({"host": other})),
             Part::Bend if off_line(to, end, words) <= near => json!({"leader_bend": null}),
             Part::Bend => json!({"leader_bend": by(to)}),
             Part::Words => json!({"leader_side": render::tag_side(m, *view, t, to - head)}),
@@ -107,10 +108,23 @@ impl BimApp {
                 self.snap_once = None;
                 if let Some(mut p) = ask {
                     p["id"] = json!(id);
-                    self.run("modify", p);
+                    let other = p["host"].as_u64().map(|other| other as Id);
+                    if self.run("modify", p).is_some()
+                        && let Some(text) = other.and_then(|other| self.names_now(other))
+                    {
+                        self.status = Status { text, error: false, folders: Vec::new() };
+                    }
                 }
             }
         }
+    }
+
+    /// What the tag whose leader's end is dragged to `q` on the screen would name there instead, to light.
+    pub(crate) fn led_to_name(&self, rect: Rect, view: &View, (level, key): (Id, Id), q: (f32, f32)) -> Option<Id> {
+        let (id, t, line) = self.led_tag(view, key)?;
+        self.tag_grip.filter(|grip| *grip == (id, Part::End))?;
+        let to = self.led_at(rect, view, level, Part::End, q);
+        self.led_to(t, &line, Part::End, to, view)?["host"].as_u64().map(|other| other as Id)
     }
 
     /// Esc while a grip is held lets it go, its tag still selected. Whether one was.
@@ -144,7 +158,7 @@ impl BimApp {
             if let (Some(ask), Some((anchor, _))) = (self.led_to(t, &line, part, to, view), self.session.model.tag_head(t)) {
                 let by = Some(to - anchor);
                 match part {
-                    Part::End => next.leader_end = by.filter(|_| !ask["leader_end"].is_null()),
+                    Part::End => next.leader_end = by.filter(|_| ask["leader_end"].is_array() || ask["host"].is_number()),
                     Part::Bend => next.leader_bend = by.filter(|_| !ask["leader_bend"].is_null()),
                     Part::Words => next.leader_side = serde_json::from_value(ask["leader_side"].clone()).ok(),
                 }

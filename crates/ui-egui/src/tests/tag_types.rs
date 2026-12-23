@@ -389,3 +389,37 @@ fn a_part_moved_up_leaves_the_lines_where_they_break() {
     press(&mut h, "OK");
     assert_eq!(says(&h, tag), "D1\n2100\n900");
 }
+
+#[test]
+fn a_leader_s_end_dropped_on_another_door_has_the_tag_name_that_one() {
+    let mut h = app(WALL);
+    let tags = ids(&h, "tag");
+    h.state_mut().run("delete", json!({"ids": tags}));
+    let (door, other) = (ids(&h, "door")[0], ids(&h, "door")[1]);
+    h.state_mut().run("tag", json!({"ids": [door], "offset": [1500, 1800], "leader": true}));
+    let id = ids(&h, "tag")[0];
+    h.state_mut().selection = vec![id];
+    h.run();
+    let named = |h: &Harness<BimApp>| match h.state().session.model.elements.get(id) {
+        Some(Element::Tag(t)) => (h.state().session.model.elements.id(t.host).unwrap(), t.offset.unwrap()),
+        other => panic!("{other:?}"),
+    };
+    let head = P2(2000.0, 0.0) + named(&h).1;
+    drag(&mut h, P2(2000.0, 0.0), P2(6100.0, 0.0));
+    assert_eq!(named(&h).0, other);
+    assert!((P2(6000.0, 0.0) + named(&h).1).dist(head) < 1.0, "the words stay: {:?}", named(&h).1);
+    assert_eq!(h.state().status.text, format!("The tag now names Door {other}."));
+}
+
+#[test]
+fn a_door_put_where_one_was_deleted_has_its_tag_and_the_status_line_says_so() {
+    let mut h = app(WALL);
+    let door = ids(&h, "door")[0];
+    let before = ids(&h, "tag").len();
+    h.state_mut().run("delete", json!({"ids": [door]}));
+    assert_eq!(ids(&h, "tag").len(), before - 1);
+    h.state_mut().run("door", json!({"at": [2050, 0], "mark": "D3"}));
+    assert_eq!(ids(&h, "tag").len(), before);
+    let new = *ids(&h, "door").last().unwrap();
+    assert_eq!(h.state().status.text, format!("The tag now names Door {new}."));
+}

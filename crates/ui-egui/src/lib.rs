@@ -2888,7 +2888,7 @@ impl BimApp {
         }
         match self.exec(id, &params) {
             Ok(v) => {
-                self.status = Status::default();
+                self.status = self.retagged(&v).map_or_else(Status::default, |text| Status { text, error: false, folders: Vec::new() });
                 Some(v)
             }
             // A group conflict is asked about in its own dialog (`group_conflict_window`), not said again in the corner.
@@ -2898,6 +2898,21 @@ impl BimApp {
                 None
             }
         }
+    }
+
+    /// What a command's reply says of the tags that lost what they named and name something else now.
+    fn retagged(&self, reply: &Value) -> Option<String> {
+        match reply["retagged"].as_array()?.as_slice() {
+            [] => None,
+            [one] => self.names_now(one["element"].as_u64()? as Id),
+            many => Some(tf("{} tags now name what is there instead.", &[&many.len().to_string()])),
+        }
+    }
+
+    /// The status line for a tag that names element `id` now.
+    pub(crate) fn names_now(&self, id: Id) -> Option<String> {
+        let e = self.session.model.elements.get(id)?;
+        Some(tf("The tag now names {}.", &[&format!("{} {id}", classification::category_label(e.category()))]))
     }
 
     /// Run a command on the project, in the view's phase and option: the one way the interface changes it, so that a Co-Work
