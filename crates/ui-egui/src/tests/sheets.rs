@@ -228,7 +228,7 @@ fn a_dragged_schedule_snaps_its_corner_to_a_title_block_corner() {
         let top = in_box.clone().map(|p| p.1).fold(f64::MIN, f64::max);
         let lo = *in_box.filter(|p| p.1 == top).min_by(|a, b| a.0.total_cmp(&b.0)).expect("a title box");
         let sc = bimcraft_core::schedule::standard(m, "room").1;
-        let size = bimcraft_core::sheet::schedule_size(m, &sc);
+        let size = bimcraft_core::sheet::schedule_size(m, &sc, None);
         (lo, P2(size.0 / 2.0, size.1 / 2.0))
     };
     // Its bottom left corner would meet the title block's, with the pointer a little off.
@@ -253,7 +253,7 @@ fn a_dragged_schedule_snaps_its_corner_to_the_sheet_border_too() {
         let lo =
             bimcraft_core::sheet::title_corners(m, sheet).into_iter().min_by(|a, b| (a.0 + a.1).total_cmp(&(b.0 + b.1))).expect("a border");
         let sc = bimcraft_core::schedule::standard(m, "door").1;
-        let size = bimcraft_core::sheet::schedule_size(m, &sc);
+        let size = bimcraft_core::sheet::schedule_size(m, &sc, None);
         (lo, P2(size.0 / 2.0, size.1 / 2.0))
     };
     let target = P2(border.0 + half.0, border.1 + half.1);
@@ -283,7 +283,7 @@ fn a_dragged_schedule_snaps_its_corner_to_another_schedule_on_the_sheet() {
     let door = {
         let m = &h.state().session.model;
         let sc = bimcraft_core::schedule::standard(m, "door").1;
-        bimcraft_core::sheet::schedule_size(m, &sc)
+        bimcraft_core::sheet::schedule_size(m, &sc, None)
     };
     // The dragged schedule's bottom left meets the placed one's top right, the pointer a little off.
     let target = P2(x + size.0 / 2.0 + door.0 / 2.0, y + size.1 / 2.0 + door.1 / 2.0);

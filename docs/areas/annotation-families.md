@@ -91,12 +91,16 @@ annotation family: it is two-dimensional.
 The category is called **Generic Annotation** everywhere: New Family, the Project Browser and the
 family document's title.
 
-In Annotate:
+On the Create tab (a 2D family has no Annotate tab), its Detail panel:
 
-- **Line** — click its points in the plan; Enter or a double-click ends it.
-- **Arc** — the first click sets the start, the second the end, the third a point the arc passes
-  through; the centre and radius are computed. The start, middle and end are grips: drag one and the
-  arc is rebuilt through the other two.
+- **Line** — the project's Detail Line (`editor/line_tool.rs`): its contextual tab "Modify | Place Lines" has Line Style
+  (the family's own and the project's) and the Draw panel's shapes (Line, Rectangle, Inscribed and Circumscribed Polygon,
+  Circle, Start-End-Radius, Center-ends and Tangent End Arc, Pick Lines), the Options Bar Chain, Sides, Radius and Offset.
+  Each shape is made the moment it has its points: a straight run is a line symbol, an arc or a circle an arc symbol (a
+  circle all the way round). Chained, the next starts where the last ended; Enter, a double-click or Escape ends a chain,
+  and Escape again puts the tool down. Pick Lines copies the reference plane, reference line or line clicked. The family
+  holds no spline or ellipse, so the gallery has none, as a form's sketch hasn't. An arc's start, middle and end are grips:
+  drag one and the arc is rebuilt through the other two.
 - **Text** — a click places a text in the text type new texts take and opens it for writing where it stands, as a
   project's note is: typing writes, Shift+Enter breaks the line, Enter, Esc or a click outside finishes, and a new text
   left empty goes. A double click on a text opens it again, its whole text selected; one written over and left empty says
@@ -126,7 +130,9 @@ In Annotate:
   takes in as its own the project's text types its texts name, and a family with none the project's default text type, so
   a new Generic Annotation family starts with the type the project's notes are written in.
 - **Dot** — a click places a dot; it is drawn as a disc (1 mm radius by default).
-- **Filled Region** — click the contour's corners; the first corner again or Enter closes the fill.
+- **Filled Region** — the project's sketched region: sketch mode on the plan (`region_sketch`), its outline and holes drawn
+  with the Draw panel's shapes and Finish making them one region, of the Fill Type its Properties pick while it is sketched.
+  A selected region's Edit Boundary sketches its loops again; its corners also drag by their grips.
 - **Masking Region** — the same with the `Masking` type: it hides the model under it.
 - A filled region's boundary is invisible in a project (as in Revit); the family editor shows it as
   a dashed hint. That line never reaches the family, a sheet or the project.
@@ -141,7 +147,42 @@ first change.
 otherwise rounds a free point to 10 mm, which is far too coarse in a family, so its Snaps has a
 separate **Snap to coordinates** with a **Step** in millimetres. The step is **1 mm** by default and
 the switch is off: with nothing to snap to, a point follows the cursor exactly. Turn it on to round
-free points to the chosen step.
+free points to the chosen step. The same holds on an angle guide (the dashed line along 0°, 45° and the
+rest from the last point), which the engine rounds to the nearest 10 mm along it: a family's point
+there is as far along as the cursor, or the step's multiple with the switch on; and in a sketch
+(Filled Region, Masking Region, a form's), whose free points had kept the engine's 10 mm
+(`views::family_found`, which every snap in the family's plan and sketches goes through). Each lands
+on a micron, so a pixel's floating noise is no length.
+
+What a point snaps to among the symbols is one list for every tool in the plan (`views::snap_targets`, from the core's
+`Family::snap_shapes`): a line by its ends, middles and along it; an arc as an arc, by its ends, middle, centre and
+quadrants (not the chords it is drawn with); a dot as its circle; a region by its rings; a text's or a label's point
+(the Snaps dialog's annotation switch); an array's items, and nested instances. The Line tool, Move, Copy, Rotate, Mirror,
+Scale, Array and Measure take it, and mark what the point would land on, named, as the project's snaps do; a line's or a
+region's grip snaps to it while it is dragged (to everything but its own symbol), and a sketch on Ref. Level (Filled and
+Masking Region) has it too (`Targets::curves`, `anchors`). A press on a symbol lying on a datum takes the symbol, selected
+or not, so a symbol drawn round the origin drags (its whole group with it, moving as it goes) instead of the datum, which
+never moves. Align takes a symbol's straight line (a line's or a region's edge): as the reference where nothing else is
+under the pointer, and as what moves, its whole symbol (its whole group) sliding square onto the reference, which it must
+run along (`align_symbol`). While a line's end is dragged, Shift keeps it level or upright from its other end (a
+region's corner, from the corner before it).
+
+The project's rest marks are there too (`editor/rest_marks.rs`): with the Line tool, a Modify tool or Measure in hand,
+the pointer resting on a point it snaps to (an end, a middle, a centre, a crossing, a text's point) fills a small ring,
+and once it closes the point is marked (a rest on it again takes the mark off; three at most). A marked point, and the
+points the tool has picked so far, lend guides level and upright through them, which a free point and a dragged grip
+snap along, two of them crossing where they cross (`AlignmentGuideService::from_context`, the project's); the Snaps
+dialog's Mark on Hover and Alignment Guides turn them off.
+
+The Modify tab's tools take the symbols in the plan as they take a project's detail lines. Rotate, Mirror and Scale map
+each symbol selected (`groups::transformed`: an arc's sweep turned over by a mirror, a text turned with a rotation, an
+arc's, a dot's and a text's size scaled; a formula in one becomes its number). Offset picks a symbol's line or arc,
+shows where it would go as the pointer moves, and makes it (or, with Copy, a copy) its distance off: a line moved square
+to each of its pieces, mitred at its corners, an arc its radius more or less; in a 2D family the distance starts at 2 mm,
+its size on paper. Trim/Extend Single and Multiple take a boundary (a symbol's straight line, a reference line, a plane's
+trace or a form's edge), then each line to cut back or run on to it, the part clicked kept; Trim/Extend to Corner (TR)
+takes two lines to where they cross; Split Element cuts a line in two where it is clicked, the second part in the same
+groups (`editor/symbol_edit.rs`). They take straight lines of two points; in an elevation they work on a sketch alone.
 
 Symbols in the plan are selected by clicking and moved by dragging. The selected symbol shows its
 grips: every point of a line, every corner of each ring of a region (both Filled and Masking), and
@@ -149,6 +190,11 @@ the start, middle and end of an arc. Drag a grip to change only it, or the symbo
 all its grips. The selected symbol's Properties are shown in Properties. A label naming a parameter
 the family does not have no longer blanks the view: it draws `{Parameter}` as a placeholder, and
 Properties shows a red message listing the parameters that exist, under the Text field.
+
+A 2D family has no Annotate tab: Line, Text, Label, Dot, Filled Region and Masking Region are on its
+Create tab's Detail panel. Symbols group and array as the project's details do: Create Group (GP) and Array (AR), with Group and Associate an array
+whose Number may be a parameter of the family, so a tag's ticks or a north arrow's rays come in as many as its type says
+([groups and arrays](families.md)).
 
 **Move, Copy, Rotate, Mirror, Measure and Create Similar** in this branch are PR #598's tools; there
 are no copies of them here. Annotation symbols take part in its selection (click, box, highlight),
@@ -185,6 +231,12 @@ A family carries its own line styles, line patterns, fill patterns and filled re
   family's own and the project's. Save, Favorites and Load into Project keep a copy of each of the project's it uses
   (`styles::keep_used`), so the family takes them to another project. Its canvas draws it in its own, over the
   project's of the same name (`styles::lay_over`).
+- **Manage > Additional Settings** in the Family Editor (`editor/own_styles.rs`) opens the project's Line Styles, Line
+  Patterns and Fill Patterns dialogs on what the family carries: its own, with a copy of the project's its symbols are drawn
+  in and of the patterns those and its own name (`styles::keep_used`). OK and Apply put the draft in the family, one step of
+  its document's history, and never change the project. A style, a filled region type or a fill pattern renamed is renamed
+  in the symbols drawn in it; one deleted that the project hasn't either leaves them in the default. What picks lines in a
+  project's plan (From Drawn Lines, Custom, Redefine) is off there.
 - Each is checked as a project's is, at most 256 of a kind. A style's pattern it doesn't carry is the project's, which
   the project's check reads once it is loaded.
 

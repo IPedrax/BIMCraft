@@ -27,6 +27,7 @@ pub mod constraints;
 pub mod cutting;
 pub mod faces;
 pub mod forms;
+pub mod groups;
 pub mod handles;
 pub(crate) mod kernel;
 #[cfg(test)]
@@ -39,6 +40,7 @@ mod planes;
 pub mod profile;
 pub mod purge;
 pub(crate) mod reload;
+pub mod revision_table;
 pub mod select;
 pub mod sketch;
 pub mod styles;
@@ -956,6 +958,29 @@ pub enum Mark {
     Fill { rings: Vec<Vec<P2>>, pattern: Option<String>, origin: P2, x: P2 },
 }
 
+/// What a family's plan snaps to of a symbol ([`Family::snap_shapes`]): a curve, by its ends, middles, centre and
+/// quadrants and along it; or a point an annotation is placed by, which the Snaps dialog's annotation switch turns off.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SnapShape {
+    Curve(crate::curves::Curve),
+    Anchor(P2),
+}
+
+impl SnapShape {
+    /// The same shape moved without turning it over (a rigid motion: an array's step): its points through `f`.
+    pub fn moved(&self, f: impl Fn(P2) -> P2) -> SnapShape {
+        use crate::curves::Curve;
+        match self {
+            SnapShape::Anchor(p) => SnapShape::Anchor(f(*p)),
+            SnapShape::Curve(Curve::Poly { points, arcs, closed }) => {
+                SnapShape::Curve(Curve::Poly { points: points.iter().map(|p| f(*p)).collect(), arcs: arcs.clone(), closed: *closed })
+            }
+            SnapShape::Curve(Curve::Circle { centre, radius }) => SnapShape::Curve(Curve::Circle { centre: f(*centre), radius: *radius }),
+            SnapShape::Curve(c) => SnapShape::Curve(c.clone()),
+        }
+    }
+}
+
 /// A mark, the subcategory key it is drawn in (`dooropening`; none, its family's category) and the colour its symbol gives
 /// it (none, the element's).
 pub type Tagged = (Mark, Option<&'static str>, Option<[u8; 3]>);
@@ -1027,6 +1052,9 @@ pub struct Symbol {
     /// A filled area; none for a line, an arc, a text or a dot.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fill: Option<Fill>,
+    /// The revisions of the sheet a title block is on, in a table; none for any other symbol.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revisions: Option<revision_table::RevisionTable>,
     /// The project's line style its line or arc is drawn in; none, `Thin Lines`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<String>,
@@ -1581,6 +1609,12 @@ pub struct Family {
     pub fill_patterns: BTreeMap<String, crate::fills::FillPattern>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub region_types: BTreeMap<String, crate::fills::FilledRegionType>,
+    /// Its groups of symbols (Create Group) and the arrays that repeat a group (`family/groups.rs`): an array's items but
+    /// the first are worked out wherever it is drawn, so its count may be a formula of its parameters.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<groups::Group>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub arrays: Vec<groups::GroupArray>,
     /// Its labels' parts that say nothing show their samples (`LabelPart::sample`): the Family Editor's drawing of it, never a
     /// project's, and never kept in a file.
     #[serde(skip)]
@@ -1628,6 +1662,8 @@ impl Default for Family {
             line_patterns: BTreeMap::new(),
             fill_patterns: BTreeMap::new(),
             region_types: BTreeMap::new(),
+            groups: Vec::new(),
+            arrays: Vec::new(),
             samples: false,
         }
     }
@@ -2599,6 +2635,9 @@ impl Family {
             if let Some(f) = &mut sym.fill {
                 f.exprs_mut().for_each(&mut expr);
             }
+            if let Some(t) = &mut sym.revisions {
+                t.exprs_mut().for_each(&mut expr);
+            }
             sym.visible.iter_mut().for_each(&mut expr);
         }
         self.room_calculation_point.iter_mut().flatten().for_each(&mut expr);
@@ -3114,6 +3153,7 @@ impl Family {
                 .chain(label)
                 .chain(dot)
                 .chain(y.fill.iter().flat_map(Fill::exprs))
+                .chain(y.revisions.iter().flat_map(revision_table::RevisionTable::exprs))
         });
         if symbol_exprs.into_iter().any(|e| matches!(e, Expr::Formula(f) if long(f))) {
             return Err(format!("a formula of a symbol is longer than {MAX_FORMULA} characters"));
@@ -3134,6 +3174,7 @@ impl Family {
         }
         annotation::check_text_types(self)?;
         self.check_styles()?;
+        self.check_groups()?;
         if self.is_paper() {
             annotation::check(self)?;
         }
@@ -3484,8 +3525,14 @@ impl Family {
     ) -> Result<Vec<Tagged>, String> {
         let mut read = HashMap::new();
         let mut out = Vec::new();
+        // An array's items but the first: its group's symbols drawn again where each stands.
+        let copies = if self.arrays.is_empty() { HashMap::new() } else { self.arrayed(values)? };
         for i in 0..self.symbols.len() {
-            out.extend(self.symbol_read(i, values, detail, &mut read)?);
+            let Some((mark, sub, colour)) = self.symbol_read(i, values, detail, &mut read)? else { continue };
+            if let Some(motions) = self.symbols.get(i).and_then(|s| copies.get(&s.guid)) {
+                out.extend(motions.iter().map(|r| (mark.map(|p| r.map(p)), sub, colour)));
+            }
+            out.push((mark, sub, colour));
         }
         out.extend(self.nested_marks(values, detail, meter)?);
         Ok(out)
@@ -3503,6 +3550,98 @@ impl Family {
         Ok(self.symbol_read(i, values, detail, &mut HashMap::new())?.map(|(mark, ..)| mark))
     }
 
+    /// What a point picked on the family's plan snaps to among its symbols, each by its place in the list: a line by its
+    /// points, an arc as an arc (its ends, middle, centre and quadrants, not the chords it is drawn with), a dot as its
+    /// circle, a region by its rings, a text or a label by its point; an array's items with its first. Then its nested
+    /// instances' marks, which are no symbol's (`None`). A symbol its Visible leaves out lends nothing.
+    pub fn snap_shapes<'a>(&'a self, values: &BTreeMap<String, Val>) -> Result<Vec<(Option<usize>, SnapShape)>, String> {
+        use crate::curves::Curve;
+        let copies = if self.arrays.is_empty() { HashMap::new() } else { self.arrayed(values)? };
+        let mut read = HashMap::new();
+        let mut out = Vec::new();
+        let of_mark = |mark: &Mark| -> Vec<SnapShape> {
+            match mark {
+                Mark::Line(pts) if pts.len() >= 2 => {
+                    vec![SnapShape::Curve(Curve::Poly { points: pts.clone(), arcs: Vec::new(), closed: false })]
+                }
+                Mark::Line(_) => Vec::new(),
+                Mark::Dot { centre, radius } => vec![SnapShape::Curve(Curve::Circle { centre: *centre, radius: *radius })],
+                Mark::Label { at, .. } => vec![SnapShape::Anchor(*at)],
+                Mark::Fill { rings, .. } => rings
+                    .iter()
+                    .filter(|r| r.len() >= 2)
+                    .map(|r| SnapShape::Curve(Curve::Poly { points: r.clone(), arcs: Vec::new(), closed: true }))
+                    .collect(),
+            }
+        };
+        for i in 0..self.symbols.len() {
+            let sym = &self.symbols[i];
+            let said = |e: String| format!("symbol {}: {e}", i + 1);
+            let shapes = match self.symbol_read(i, values, None, &mut read)? {
+                // An arc by its centre and its two angles, which its chords would lose.
+                Some(_) if let Some(c) = &sym.arc => {
+                    let mut n = |e: &'a Expr| number(e, values, &mut read).map_err(said);
+                    let (centre, r, from, to) = (P2(n(&c.centre[0])?, n(&c.centre[1])?), n(&c.radius)?, n(&c.from)?, n(&c.to)?);
+                    let at = |deg: f64| {
+                        let (s, c) = deg.to_radians().sin_cos();
+                        P2(centre.0 + r * c, centre.1 + r * s)
+                    };
+                    if (to - from).abs() >= 360.0 - 1e-9 {
+                        vec![SnapShape::Curve(Curve::Circle { centre, radius: r })]
+                    } else {
+                        vec![SnapShape::Curve(Curve::arc(at(from), at(to), to - from))]
+                    }
+                }
+                Some((mark, ..)) => of_mark(&mark),
+                // An annotation family's region, which `annotation::marks` draws: its rings as they stand.
+                None if self.is_paper()
+                    && let Some(f) = &sym.fill =>
+                {
+                    let mut n = |e: &'a Expr| number(e, values, &mut read).map_err(said);
+                    if let Some(v) = &sym.visible
+                        && n(v)? == 0.0
+                    {
+                        continue;
+                    }
+                    let mut rings = Vec::with_capacity(f.rings.len());
+                    for l in &f.rings {
+                        let mut ring = Vec::with_capacity(l.len());
+                        for [a, b] in l {
+                            ring.push(P2(n(a)?, n(b)?));
+                        }
+                        rings.push(ring);
+                    }
+                    of_mark(&Mark::Fill { rings, pattern: None, origin: P2(0.0, 0.0), x: P2(1.0, 0.0) })
+                }
+                // A title block's revision table: its rules, by their ends and along them.
+                None if let Some(t) = &sym.revisions => {
+                    let mut n = |e: &'a Expr| number(e, values, &mut read).map_err(said);
+                    if let Some(v) = &sym.visible
+                        && n(v)? == 0.0
+                    {
+                        continue;
+                    }
+                    let rule = |m: annotation::PaperMark| match m {
+                        annotation::PaperMark::Line { pts, .. } => of_mark(&Mark::Line(pts)),
+                        _ => Vec::new(),
+                    };
+                    t.marks(self, values, None, &mut n)?.into_iter().flat_map(rule).collect()
+                }
+                None => continue,
+            };
+            if let Some(motions) = copies.get(&sym.guid) {
+                for r in motions {
+                    out.extend(shapes.iter().map(|s| (Some(i), s.moved(|p| r.map(p)))));
+                }
+            }
+            out.extend(shapes.into_iter().map(|s| (Some(i), s)));
+        }
+        for (mark, ..) in self.nested_marks(values, None, &mut nested::Meter::default())? {
+            out.extend(of_mark(&mark).into_iter().map(|s| (None, s)));
+        }
+        Ok(out)
+    }
+
     /// [`Family::symbol_mark`] with its subcategory, `read` holding the formulas read already.
     fn symbol_read<'a>(
         &'a self,
@@ -3517,14 +3656,15 @@ impl Family {
             + usize::from(sym.arc.is_some())
             + usize::from(sym.text.is_some())
             + usize::from(sym.dot.is_some())
-            + usize::from(sym.fill.is_some());
+            + usize::from(sym.fill.is_some())
+            + usize::from(sym.revisions.is_some());
         if ways != 1 || sym.line.len() > MAX_PROFILE {
             return Err(said(format!(
                 "it takes a `line` of up to {MAX_PROFILE} points, an `arc`, a `text`, a `dot` or a `fill`, one of them"
             )));
         }
-        // An annotation family's fill is `annotation::marks`' to draw, as its filled region type says.
-        if sym.fill.is_some() && self.is_paper() {
+        // An annotation family's fill is `annotation::marks`' to draw, as its filled region type says; and a title block's table.
+        if (sym.fill.is_some() || sym.revisions.is_some()) && self.is_paper() {
             return Ok(None);
         }
         if let Some(f) = &sym.fill
@@ -4140,7 +4280,7 @@ pub fn lettering(text: &str, at: P2, height: f64, align: Align) -> Vec<Vec<P2>> 
 }
 
 /// What `e` is worth for `values`: a number, or a formula worked out.
-pub(crate) fn worth(e: &Expr, values: &BTreeMap<String, Val>) -> Result<f64, String> {
+pub fn worth(e: &Expr, values: &BTreeMap<String, Val>) -> Result<f64, String> {
     number(e, values, &mut HashMap::new())
 }
 

@@ -452,6 +452,7 @@ const TOOL_COMMANDS: &[&str] = &[
     "move",
     "copy",
     "rotate",
+    "array",
     "mirror",
     "align",
     "offset",
@@ -556,6 +557,8 @@ const UI_ACTIONS: &[(&str, &str, Category, ActionKind, &str)] = &[
     ("ui.view.shaded", "Shaded", Category::View, ActionKind::Immediate, "Shaded"),
     ("ui.view.filters", "Filters", Category::View, ActionKind::Dialog, "Filters"),
     ("ui.view.templates", "View Templates", Category::View, ActionKind::Dialog, "View Templates"),
+    ("ui.view.revisions", "Revisions", Category::View, ActionKind::Dialog, "Revisions"),
+    ("ui.tool.revision_cloud", "Revision Cloud", Category::Annotate, ActionKind::Tool, "Revision Cloud"),
     ("ui.manage.phasing", "Phasing", Category::Manage, ActionKind::Dialog, "Phasing"),
     ("ui.manage.design_options", "Design Options", Category::Manage, ActionKind::Dialog, "Design Options"),
     ("ui.manage.run_script", msg!("Run Script"), Category::Manage, ActionKind::Dialog, "Run Script"),
@@ -788,12 +791,11 @@ fn command_category(id: &str, menu: Option<&str>) -> Category {
         | "import_cad"
         | "reload_cad"
         | "point_cloud" => Category::File,
-        "undo" | "redo" | "modify" | "move" | "copy" | "rotate" | "mirror" | "align" | "offset" | "corner" | "split" | "trim_extend"
-        | "delete" | "paint" | "linework" | "match_properties" | "fillet" | "join_polyline" | "explode" | "vertex" | "convert_spline"
-        | "create_group" | "ungroup" | "detail_line" | "detail_group" | "repeating_detail" | "flip" | "select_by_id" | "ids_of"
-        | "filter_selection" | "cut_geometry" | "uncut_geometry" | "join_geometry" | "switch_join_order" | "unjoin_geometry" => {
-            Category::Edit
-        }
+        "undo" | "redo" | "modify" | "move" | "copy" | "rotate" | "array" | "edit_array" | "mirror" | "align" | "offset" | "corner"
+        | "split" | "trim_extend" | "delete" | "paint" | "linework" | "match_properties" | "fillet" | "join_polyline" | "explode"
+        | "vertex" | "convert_spline" | "create_group" | "ungroup" | "detail_line" | "detail_group" | "repeating_detail" | "flip"
+        | "select_by_id" | "ids_of" | "filter_selection" | "cut_geometry" | "uncut_geometry" | "join_geometry" | "switch_join_order"
+        | "unjoin_geometry" => Category::Edit,
         "wall" | "door" | "window" | "floor" | "ceiling" | "roof" | "stair" | "ramp" | "railing" | "room" | "room_separator" | "shaft"
         | "mass" | "show_mass" | "mass_floors" | "wall_by_face" | "floor_by_face" | "roof_by_face" | "update_by_face" | "component"
         | "dormer" | "sketch" => Category::Architecture,
@@ -941,6 +943,7 @@ pub const ACTIONS: &[&str] = &[
     "Copy",
     "Rotate",
     "Scale",
+    "Array",
     "Mirror Pick Axis",
     "Mirror Draw Axis",
     "Zoom to Fit",
@@ -967,6 +970,8 @@ pub const ACTIONS: &[&str] = &[
     "Duplicate View",
     "Filters",
     "View Templates",
+    "Revisions",
+    "Revision Cloud",
     "Phasing",
     "Design Options",
     "Wireframe",
@@ -2967,6 +2972,7 @@ impl BimApp {
             "Copy" => self.set_tool(Tool::Copy(None)),
             "Rotate" => self.set_tool(Tool::Rotate { centre: P2(0.0, 0.0), start: None, place: false }),
             "Scale" => self.set_tool(Tool::Scale(crate::scale::Step::Choose)),
+            "Array" => self.set_tool(Tool::Array(crate::array::Step::Choose)),
             "Mirror Pick Axis" => self.set_tool(Tool::Mirror { draw: false, start: None }),
             "Mirror Draw Axis" => self.set_tool(Tool::Mirror { draw: true, start: None }),
             "Mirror" => self.set_tool(Tool::Mirror { draw: false, start: None }),
@@ -3007,6 +3013,8 @@ impl BimApp {
             "Duplicate View" => self.duplicate_plan("duplicate"),
             "Filters" => self.filters_dialog = Some(graphics::FiltersDialog::default()),
             "View Templates" => self.open_templates(),
+            "Revisions" => self.open_revisions(),
+            "Revision Cloud" => self.revision_cloud_tool(),
             "Phasing" => self.phasing_dialog = Some(phasing::PhasingDialog::default()),
             "Design Options" => self.options_dialog = Some(phasing::OptionsDialog::default()),
             "Section Box" => self.toggle_section_box(),

@@ -31,7 +31,7 @@ impl FamilyEditor {
         if !self.category.is_paper() {
             return;
         }
-        for y in self.symbols.iter().filter(|y| y.part == Part::Text) {
+        for y in self.symbols.iter().filter(|y| y.part.lettered()) {
             if !y.text_type.is_empty()
                 && !self.text_types.contains_key(&y.text_type)
                 && let Some(t) = project.text_types.get(&y.text_type)
@@ -75,7 +75,7 @@ impl FamilyEditor {
             return;
         }
         for &i in symbols {
-            if let Some(y) = self.symbols.get_mut(i).filter(|y| y.part == Part::Text) {
+            if let Some(y) = self.symbols.get_mut(i).filter(|y| y.part.lettered()) {
                 y.text_type = name.to_string();
             }
         }
@@ -86,7 +86,7 @@ impl FamilyEditor {
     /// Each text in one of its text types as tall as the type says: the height a build without the family's types, and the
     /// editor's own picking, read.
     pub(crate) fn sized_by_text_types(&mut self) {
-        for y in self.symbols.iter_mut().filter(|y| y.part == Part::Text) {
+        for y in self.symbols.iter_mut().filter(|y| y.part.lettered()) {
             if let Some(typed) = self.text_types.get(&y.text_type) {
                 y.radius = number(typed.size);
             }
@@ -95,7 +95,7 @@ impl FamilyEditor {
 
     /// Whether its symbol `i` is a text lettered in one of its own text types, whose height is the type's.
     pub(crate) fn typed_text(&self, i: usize) -> bool {
-        self.symbols.get(i).is_some_and(|y| y.part == Part::Text && self.text_types.contains_key(&y.text_type))
+        self.symbols.get(i).is_some_and(|y| y.part.lettered() && self.text_types.contains_key(&y.text_type))
     }
 
     /// A new text or label, symbol `i`, in the text type new texts are placed in, as tall as it says.
@@ -146,7 +146,13 @@ impl BimApp {
     /// Type, which opens Text Type Properties on the family's own type it is in.
     pub(super) fn text_type_head(&mut self, ui: &mut Ui, ed: &mut FamilyEditor, i: usize) {
         let Some(y) = ed.symbols.get(i) else { return };
-        let what = if ed.is_label(i) || y.value.contains('{') { t("Label") } else { t("Text") };
+        let what = if y.part == Part::Revisions {
+            t("Revision Table")
+        } else if ed.is_label(i) || y.value.contains('{') {
+            t("Label")
+        } else {
+            t("Text")
+        };
         let names: Vec<String> = ed.text_types.keys().cloned().collect();
         if let Some(name) = type_selector(ui, what, &y.text_type.clone(), &names) {
             ed.put_on_text_type(&[i], &name);

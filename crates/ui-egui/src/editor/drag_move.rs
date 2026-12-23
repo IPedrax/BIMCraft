@@ -406,6 +406,8 @@ impl FamilyEditor {
             moved.push(Picked::Symbol(self.symbols.len()));
             self.symbols.push(SymbolText::of(y));
         }
+        // A group all of whose symbols were copied: another of its name.
+        self.groups.extend(copies.groups.iter().cloned());
         origin.connectors = (self.connectors.len(), c.connectors.clone());
         for k in &copies.connectors {
             moved.push(Picked::Connector(self.connectors.len()));
@@ -575,6 +577,9 @@ impl FamilyEditor {
                     // A filled area goes with it: every point of every ring.
                     if let Some(f) = y.fill.as_mut() {
                         ok &= f.rings.iter_mut().flatten().all(by);
+                    }
+                    if let Some(t) = y.revisions.as_mut() {
+                        ok &= by(&mut t.at);
                     }
                     if !ok {
                         let was = Origin::back(&names.origin.symbols, i);

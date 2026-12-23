@@ -148,6 +148,12 @@ fn browser_delete_refuses_pinned_parts_without_changing_the_selection() {
     pick(&mut h, &[other]);
     let steps = editor(&h).steps();
 
+    // The browser folds the symbols by line style: unfolded, each has its row.
+    let (style, of) = editor(&h).symbol_groups().remove(0);
+    let folded = format!("{style} ({})", of.len());
+    h.get_by_label(&folded).scroll_to_me();
+    h.run();
+    press(&mut h, &folded);
     let rows = ["1. Extrusion".to_string(), editor(&h).symbol_name(0), editor(&h).connector_name(0)];
     for (row, part) in rows.iter().zip(parts) {
         h.get_by_label(row).scroll_to_me();

@@ -22,7 +22,9 @@ pub fn scaled(e: &Element, about: P2, k: f64) -> Result<Element, &'static str> {
             l.curve = l.curve.scaled(about, k).map(micron);
             // Its insulation's width and its cloud's scallops are lengths in the view, as its points are.
             l.insulation = l.insulation.map(|w| w * k);
-            l.cloud = l.cloud.map(|s| s * k);
+            if let Some(crate::revisions::CloudArc::View(s)) = &mut l.cloud {
+                *s *= k;
+            }
         }
         Element::FilledRegion(r) => {
             r.sketch.iter_mut().for_each(|line| line.curve = line.curve.scaled(about, k).map(micron));

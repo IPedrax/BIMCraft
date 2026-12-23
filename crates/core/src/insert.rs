@@ -181,6 +181,9 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
         for (i, (_, new)) in moves.iter().enumerate() {
             crate::parameters::rename_values(&mut e, &format!("\u{1}{i}"), new);
         }
+        if let Element::DetailLine(l) = &mut e {
+            out.library.extend(crate::revisions::bring(to, from, l).map(|r| format!("revision: {r}")));
+        }
         let mut left = phasing_here(to, &mut e);
         left.extend(values_here(to, from, id, &mut e));
         let taken = to.elements.contains_key(id) || to.library.get(id).is_some();
@@ -634,6 +637,7 @@ fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &str, as_nam
         Kind::DimensionType => one(&mut to.dimension_types, Some(&from.dimension_types), name),
         Kind::SpotCoordinateType => one(&mut to.spot_coordinate_types, Some(&from.spot_coordinate_types), name),
         Kind::SpotElevationType => one(&mut to.spot_elevation_types, Some(&from.spot_elevation_types), name),
+        Kind::TagType => one(&mut to.tag_types, Some(&from.tag_types), name),
         Kind::LevelType => one(&mut to.level_types, Some(&from.level_types), name),
         Kind::SectionType => one(&mut to.section_types, Some(&from.section_types), name),
         Kind::ElevationType => one(&mut to.elevation_types, Some(&from.elevation_types), name),
@@ -654,6 +658,7 @@ fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &str, as_nam
         },
         Kind::PrintSet => one(&mut to.print_sets, Some(&from.print_sets), name),
         Kind::PublishSet => one(&mut to.publish_sets, Some(&from.publish_sets), name),
+        Kind::RevisionNumbering => one(&mut to.revision_numberings, Some(&from.revision_numberings), name),
         Kind::Dictionary => one(&mut to.dictionaries, Some(&from.dictionaries), name),
         Kind::Classification => one(&mut to.classification.tables, Some(&from.classification.tables), name),
         _ => false,

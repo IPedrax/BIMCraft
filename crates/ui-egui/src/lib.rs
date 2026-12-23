@@ -68,6 +68,7 @@ mod stairgrips;
 mod stairtype;
 mod viewrange;
 pub use gpu::{features_for, limits_for, points_drawn_by};
+mod array;
 mod asset_manager;
 mod coordination;
 mod graphics;
@@ -118,6 +119,7 @@ pub mod recent;
 mod reinforce;
 mod renames;
 mod retained;
+mod revisions;
 pub mod revit;
 mod ribbon;
 mod roof_edges;
@@ -149,6 +151,8 @@ mod style;
 mod swap;
 mod tabcolors;
 mod table_edit;
+mod tagleader;
+mod tagtypes;
 mod takeoff;
 mod templates;
 #[cfg(test)]
@@ -323,6 +327,8 @@ pub enum Tool {
     /// Scale the selection's annotation, CAD drawings, images and PDFs: how (`scale.rs`), then the point that stays or two
     /// points and the length between them.
     Scale(scale::Step),
+    /// Array the selection: how (`array.rs`), then the clicks its layout takes.
+    Array(array::Step),
     /// Mirror the selection across a line picked, or with `draw`, a line drawn from `start`.
     Mirror {
         draw: bool,
@@ -608,7 +614,7 @@ pub enum OsEvent {
 }
 
 /// The schedules: the category `schedule` takes, and the view's name.
-pub(crate) const SCHEDULES: [(&str, &str); 7] = schedule::VIEWS;
+pub(crate) const SCHEDULES: [(&str, &str); 8] = schedule::VIEWS;
 
 /// Ribbon buttons that pick tools: icon, label, tooltip, tool.
 type Tools<'a> = &'a [(Icon, &'a str, &'a str, Tool)];
@@ -1170,7 +1176,7 @@ pub struct BimApp {
     /// Tags placed with a leader.
     tag_leader: bool,
     /// How the Tag tool's tags lie: Horizontal, Vertical or Model (Revit's Orientation).
-    tag_orientation: bimcraft_core::model::TagOrientation,
+    tag_orientation: Option<bimcraft_core::model::TagOrientation>,
     /// The field the Tag tool's tags show; blank for the category's usual one.
     tag_label: String,
     /// What the Text tool writes.
@@ -1195,16 +1201,24 @@ pub struct BimApp {
     spot_elevation_type_dialog: Option<leveltypes::SpotElevationTypeDialog>,
     /// Level Type Properties, while it's open.
     level_type_dialog: Option<leveltypes::LevelTypeDialog>,
+    /// Tag Type Properties, while it is open.
+    tag_type_dialog: Option<tagtypes::TagTypeDialog>,
+    /// Tag All, while it asks what to tag.
+    tag_all_dialog: Option<tagtypes::TagAllDialog>,
     /// Section Type Properties, while it's open.
     section_type_dialog: Option<sectiontypes::SectionTypeDialog>,
     /// Elevation Type Properties, while it's open.
     elevation_type_dialog: Option<sectiontypes::ElevationTypeDialog>,
     /// The spot coordinate whose leader's end is being dragged.
     spot_grip: Option<Id>,
+    /// The selected tag's leader's grip being dragged.
+    tag_grip: Option<(Id, tagleader::Part)>,
     /// The selected image's corner being dragged: the image, and which corner.
     pub(crate) image_grip: Option<(Id, usize)>,
     /// The selected scope box's grip being dragged (`scope_box.rs`).
     pub(crate) scope_box_grip: Option<(Id, crate::scope_box::Grip)>,
+    /// The array whose spacing grip is being dragged (`array.rs`).
+    pub(crate) array_grip: Option<Id>,
     /// Insert > PDF's page picker, while a PDF of several pages waits for its page.
     pub(crate) pdf_page_box: Option<mesh::PdfPageBox>,
     curtain_editor: Option<curtain::CurtainEditor>,
@@ -1535,6 +1549,8 @@ pub struct BimApp {
     pub(crate) paste_where: Option<clipboard::Pasting>,
     /// Scale's popups: how it scales, the percentage and the length typed.
     pub(crate) scaling: scale::Options,
+    /// The Array dialog's choices, kept from one Array to the next.
+    pub(crate) arraying: array::Options,
     active_option: Option<String>,
     /// The Renovation palette's status of the work new elements are drawn in (existing, demolished, new); none follows
     /// the view, as the tools always have. The window's, not the project's: `made_in` gives it to each command.
@@ -1649,6 +1665,10 @@ pub struct BimApp {
     export_dialog: Option<export::Dialog>,
     /// Print Sets, while it is open.
     print_sets: Option<printsets::Dialog>,
+    /// The Revisions window, while open.
+    revisions: Option<revisions::Dialog>,
+    /// Revisions on Sheet, while open.
+    sheet_revisions: Option<revisions::on_sheet::Dialog>,
     /// The Publisher, while it is open.
     publisher: Option<publisher::Dialog>,
     /// The name asked for a print set of the views picked in the Project Browser.
@@ -2544,7 +2564,7 @@ impl BimApp {
             offset: units.length(1000.0),
             offset_copy: true,
             tag_leader: false,
-            tag_orientation: Default::default(),
+            tag_orientation: None,
             tag_label: String::new(),
             note_text: String::new(),
             note_leader: false,
@@ -2558,11 +2578,15 @@ impl BimApp {
             spot_type_dialog: None,
             spot_elevation_type_dialog: None,
             level_type_dialog: None,
+            tag_type_dialog: None,
+            tag_all_dialog: None,
             section_type_dialog: None,
             elevation_type_dialog: None,
             spot_grip: None,
+            tag_grip: None,
             image_grip: None,
             scope_box_grip: None,
+            array_grip: None,
             pdf_page_box: None,
             curtain_editor: None,
             railing_editor: None,
@@ -2751,6 +2775,7 @@ impl BimApp {
             paste_choose: None,
             paste_where: None,
             scaling: scale::Options { percent: "100".into(), ..Default::default() },
+            arraying: array::Options::default(),
             active_option: None,
             drawn_as: None,
             new_schedule: None,
@@ -2803,6 +2828,8 @@ impl BimApp {
             swapping: swap::Swapping::default(),
             export_dialog: None,
             print_sets: None,
+            revisions: None,
+            sheet_revisions: None,
             publisher: None,
             name_set: None,
             browser_picked: Vec::new(),
@@ -2987,6 +3014,7 @@ impl BimApp {
             | Tool::Rotate { .. }
             | Tool::RotateNorth { .. }
             | Tool::Scale(_)
+            | Tool::Array(_)
             | Tool::Mirror { .. }
             | Tool::Align(_)
             | Tool::Trim(_)
@@ -3642,6 +3670,8 @@ impl BimApp {
             || self.spot_type_dialog.is_some()
             || self.spot_elevation_type_dialog.is_some()
             || self.level_type_dialog.is_some()
+            || self.tag_type_dialog.is_some()
+            || self.tag_all_dialog.is_some()
             || self.section_type_dialog.is_some()
             || self.elevation_type_dialog.is_some()
             || self.curtain_editor.is_some()
@@ -3663,6 +3693,7 @@ impl BimApp {
             || self.display_dialog.is_some()
             || self.background_dialog.is_some()
             || self.view_range_dialog.is_some()
+            || self.sheet_revisions.is_some()
             || self.halftone_dialog.is_some()
             || self.project_info_dialog.is_some()
             || self.project_units.is_some()
@@ -3885,8 +3916,8 @@ impl BimApp {
         // Contextual keys of a tool: Esc, Enter, Tab, Backspace, Space and the arrows are reserved.
         if pressed(Modifiers::NONE, Key::Escape) {
             self.typed.clear();
-            // A custom fill pattern picked is brought back, as Underlay Settings' Move or Rotate is stopped.
-            if !self.cancel_pattern_pick() && !self.cancel_underlay_edit() {
+            // A tag's leader's grip is let go; a custom fill pattern picked is brought back, as Underlay Settings' Move or Rotate is stopped.
+            if !self.cancel_tag_grip() && !self.cancel_pattern_pick() && !self.cancel_underlay_edit() {
                 self.escape();
             }
         }
@@ -3907,7 +3938,7 @@ impl BimApp {
             enter = false;
         }
         // Scale's length is typed in its own popup, which takes its Enter.
-        if matches!(self.tool, Tool::Scale(_)) {
+        if matches!(self.tool, Tool::Scale(_) | Tool::Array(crate::array::Step::Choose)) {
             enter = false;
         }
         // Enter takes the chain Tab lit, as a click on it would, before a tool's own chain. Modes that own Enter for
@@ -3942,6 +3973,11 @@ impl BimApp {
                 ed.views.chain_clear();
                 enter = false;
             }
+        }
+        // Array takes a length typed in any view: the next point that far toward the cursor.
+        let typing = !self.typed_length.trim().is_empty() || !self.drawing.other.trim().is_empty();
+        if enter && typing && self.array_enter() {
+            enter = false;
         }
         if enter && let Sheet::Section(view) = self.sheet {
             self.vertical_enter(view);
@@ -4542,9 +4578,20 @@ impl BimApp {
             tool = Tool::Scale(scale::Step::Choose);
             (self.scaling.error, self.scaling.focused) = (None, false);
         }
+        // Array asks how first, as Archicad's Multiply does.
+        if let Tool::Array(_) = tool {
+            if let Some(why) = self.array_refused() {
+                self.status = Status { text: why, error: true, folders: Vec::new() };
+                return;
+            }
+            tool = Tool::Array(array::Step::Choose);
+            self.arraying.error = None;
+        }
         // Move, Copy, Rotate, Scale and Mirror take the selection; Align, Trim, Split and Offset pick walls, Demolish anything.
-        let edits =
-            matches!(tool, Tool::PickNewHost | Tool::Move(_) | Tool::Copy(_) | Tool::Rotate { .. } | Tool::Scale(_) | Tool::Mirror { .. });
+        let edits = matches!(
+            tool,
+            Tool::PickNewHost | Tool::Move(_) | Tool::Copy(_) | Tool::Rotate { .. } | Tool::Scale(_) | Tool::Array(_) | Tool::Mirror { .. }
+        );
         let picks = matches!(
             tool,
             Tool::Align(_)
@@ -4849,7 +4896,7 @@ impl BimApp {
         use bimcraft_core::model::TagOrientation::{Horizontal, Vertical};
         let next = |o| if o == Vertical { Horizontal } else { Vertical };
         match self.tool {
-            Tool::Tag => self.tag_orientation = next(self.tag_orientation),
+            Tool::Tag => self.tag_orientation = Some(next(self.tag_orientation.unwrap_or_default())),
             Tool::Modify if self.sketch.is_none() => {
                 let m = &self.session.model;
                 let tags: Vec<_> = self
@@ -5019,7 +5066,7 @@ impl BimApp {
                 Some(Element::Door(_) | Element::Window(_)) => pts.extend(m.anchor(*id)),
                 Some(Element::Dimension(d)) => pts.push(d.at),
                 Some(Element::Section(v) | Element::Elevation(v)) => pts.extend([v.start, v.end]),
-                Some(Element::Tag(t)) => pts.extend(m.anchor(t.host).map(|a| a + t.offset)),
+                Some(Element::Tag(t)) => pts.extend(m.tag_head(t).map(|(_, head)| head)),
                 Some(Element::Column(c)) => pts.push(c.at),
                 Some(Element::Component(c)) => pts.push(c.at),
                 Some(e @ (Element::Stair(_) | Element::Ramp(_))) => {
@@ -5066,6 +5113,7 @@ impl BimApp {
             | Tool::SlopeArrow(start)
             | Tool::AddSplitLine(start) => *start,
             Tool::Scale(scale::Step::Second(a)) => Some(*a),
+            Tool::Array(step) => BimApp::array_from(*step),
             Tool::Stair(pts) | Tool::Ramp(pts) | Tool::Railing(pts) | Tool::Mass(pts) | Tool::DetailLine(pts) | Tool::SketchLine(pts) => {
                 pts.last().copied()
             }
@@ -5529,6 +5577,7 @@ impl BimApp {
             Tool::Move(_)
             | Tool::Copy(_)
             | Tool::Scale(_)
+            | Tool::Array(_)
             | Tool::SlopeArrow(_)
             | Tool::ModifySubElements
             | Tool::AddPoint
@@ -7073,7 +7122,9 @@ impl BimApp {
             if big_button(ui, Icon::Tag, "Tag by Category", self.tool == Tool::Tag, tip).clicked() {
                 self.set_tool(Tool::Tag);
             }
-            if big_button(ui, Icon::TagAll, "Tag All", false, "Tag every door and window in this view that has no tag").clicked() {
+            if big_button(ui, Icon::TagAll, "Tag All", false, "Tag what has no tag in this view: doors, windows and the kinds you tick")
+                .clicked()
+            {
                 self.tag_all();
             }
         });
@@ -7144,13 +7195,6 @@ impl BimApp {
             } else {
                 Sheet::Plan(id)
             });
-        }
-    }
-
-    /// Tag All: the doors and windows of the plan's level that have no tag yet.
-    fn tag_all(&mut self) {
-        if let Sheet::Plan(level) | Sheet::Ceiling(level) = self.sheet {
-            self.run("tag", json!({"level": level, "leader": self.tag_leader, "orientation": self.tag_orientation}));
         }
     }
 
@@ -7315,6 +7359,10 @@ impl BimApp {
                         }
                     }
                 });
+            }
+            let tip = msg!("Revisions: the list of what was issued, each with its number, date and description, and its clouds");
+            if big_button(ui, Icon::RevisionCloud, "Revisions", self.revisions.is_some(), tip).clicked() {
+                self.open_revisions();
             }
         });
         panel(ui, "Windows", |ui| {
@@ -7847,6 +7895,13 @@ impl BimApp {
                     "Scale",
                     msg!("Scale (RE): annotation, CAD drawings, images and PDFs, by a percentage or by a length between two points"),
                     Some(Tool::Scale(scale::Step::Choose)),
+                    some,
+                ),
+                (
+                    Icon::Array,
+                    "Array",
+                    msg!("Array (AR): copies in a row, round a centre, in rows and columns, along a path or stacked up, kept as an array"),
+                    Some(Tool::Array(array::Step::Choose)),
                     some,
                 ),
                 (
@@ -8667,9 +8722,10 @@ impl BimApp {
                 Tool::Tag => {
                     use bimcraft_core::model::TagOrientation;
                     let names = [
-                        (TagOrientation::Horizontal, msg!("Horizontal")),
-                        (TagOrientation::Vertical, msg!("Vertical")),
-                        (TagOrientation::Model, msg!("Model")),
+                        (None, msg!("By Type")),
+                        (Some(TagOrientation::Horizontal), msg!("Horizontal")),
+                        (Some(TagOrientation::Vertical), msg!("Vertical")),
+                        (Some(TagOrientation::Model), msg!("Model")),
                     ];
                     let shown = names.iter().find(|(o, _)| *o == self.tag_orientation).map_or("", |(_, n)| *n);
                     let l = ui.label(t("Orientation:"));
@@ -9215,6 +9271,7 @@ impl BimApp {
             Tool::RotateNorth { start: Some(_), .. } => {
                 msg!("Click the end of the angle: the model turns, and true north with it, so nothing moves in the world. Esc cancels.")
             }
+            Tool::Array(step) => self.array_prompt(*step),
             Tool::Scale(scale::Step::Choose) => msg!("Scale: choose by a percentage or by a length between two points, then OK."),
             Tool::Scale(scale::Step::Base(_)) => msg!("Click the point that stays: the selection grows or shrinks about it. Esc cancels."),
             Tool::Scale(scale::Step::First) => msg!("Click the first point, the one that stays. Esc cancels."),
@@ -10101,6 +10158,8 @@ impl BimApp {
         self.spot_type_window(ctx);
         self.spot_elevation_type_window(ctx);
         self.level_type_window(ctx);
+        self.tag_type_window(ctx);
+        self.tag_all_window(ctx);
         self.section_type_window(ctx);
         self.elevation_type_window(ctx);
         self.curtain_editor_window(ctx);
@@ -10143,6 +10202,7 @@ impl BimApp {
         self.ids_of_selection_window(ctx);
         self.paste_window(ctx);
         self.scale_window(ctx);
+        self.array_window(ctx);
         self.selection_filter_window(ctx);
         self.shortcuts_window(ctx);
         // The preset editor is the dialog on top: Escape closes it alone, leaving the Settings window behind it open.
@@ -10170,6 +10230,8 @@ impl BimApp {
         self.export_window(ctx);
         self.publisher_window(ctx);
         self.print_sets_window(ctx);
+        self.revisions_window(ctx);
+        self.sheet_revisions_window(ctx);
         self.name_set_window(ctx);
         if self.pending.is_none() {
             self.recovery_window(ctx);

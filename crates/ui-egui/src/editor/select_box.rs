@@ -264,7 +264,11 @@ impl FamilyEditor {
     pub(crate) fn click_select(&mut self, hit: Option<Picked>, mods: Modifiers) {
         self.views.chain_clear();
         match (hit, How::of(mods)) {
-            (Some(p), how) => self.selection.apply(&[p], how),
+            (Some(p), how) => {
+                // A symbol in a group takes the whole group.
+                let taken = self.whole_groups(&[p]);
+                self.selection.apply(&taken, how)
+            }
             (None, How::Replace) => self.let_everything_go(),
             (None, _) => {}
         }
@@ -660,15 +664,23 @@ impl Scene<'_> {
         }
         let line = self.staged.line_at(self.which, q, self.reach()).and_then(|i| self.family.lines.get(i)).map(|l| Picked::Line(l.guid));
         let body = || self.body_hit(q);
-        let symbol = || {
-            selected.iter().copied().filter(|s| matches!(s, Picked::Symbol(_))).find(|s| {
-                self.pieces(*s).iter().any(|[a, b]| {
-                    let (a, b, c) = (P2(a.x.into(), a.y.into()), P2(b.x.into(), b.y.into()), P2(p.x.into(), p.y.into()));
-                    bimcraft_core::geom::dist_to_segment(c, a, b) <= 6.0
-                })
+        let on = |s: &Picked| {
+            self.pieces(*s).iter().any(|[a, b]| {
+                let (a, b, c) = (P2(a.x.into(), a.y.into()), P2(b.x.into(), b.y.into()), P2(p.x.into(), p.y.into()));
+                bimcraft_core::geom::dist_to_segment(c, a, b) <= 6.0
             })
         };
-        line.or(plane.map(Picked::Plane)).or_else(body).or_else(|| self.held_face(q, selected)).or_else(symbol)
+        // A selected symbol under the pointer is what a drag from there takes, over a plane or a line under it too: an
+        // annotation's lines sit on the datums, which never move.
+        if let Some(s) = selected.iter().copied().filter(|s| matches!(s, Picked::Symbol(_))).find(on) {
+            return Some(s);
+        }
+        // A datum is no more than the family's axes: a symbol on it is what is under the pointer.
+        let datum = plane.is_some_and(|g| bimcraft_core::family::datums().iter().any(|d| d.guid == g));
+        if datum && let Some(s) = (0..self.family.symbols.len()).map(Picked::Symbol).find(on) {
+            return Some(s);
+        }
+        line.or(plane.map(Picked::Plane)).or_else(body).or_else(|| self.held_face(q, selected))
     }
 
     /// What is selected, over the picture, as one selected alone is drawn: a form's and a nested instance's edges as seen, a

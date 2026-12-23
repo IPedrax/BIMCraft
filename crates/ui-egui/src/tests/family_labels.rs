@@ -13,7 +13,7 @@ fn labelled() -> Harness<'static, BimApp> {
     h.set_size(vec2(1600., 1000.));
     h.state_mut().new_family(Category::Annotation);
     h.run();
-    press(&mut h, "Annotate");
+    press(&mut h, "Create");
     h.get_all_by_label("Label").find(|n| n.accesskit_node().role() == Role::Button).unwrap().click();
     h.run();
     click_family(&mut h, [20.0, 10.0, 0.0]);
@@ -291,7 +291,7 @@ fn edit_label_in_three_looks() {
         h.run();
         save(&mut h, "label-properties");
         // A new label: Edit Label of no part, and the label saying so behind it.
-        press(&mut h, "Annotate");
+        press(&mut h, "Create");
         h.get_all_by_label("Label").find(|n| n.accesskit_node().role() == Role::Button).unwrap().click();
         h.run();
         click_family(&mut h, [20.0, 10.0, 0.0]);

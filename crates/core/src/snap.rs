@@ -567,10 +567,11 @@ impl<'a> Scene<'a> {
                 // The rest is a plan's: a section has none of it.
                 _ if !plan => {}
                 Element::Tag(t) if in_either(m, e, view) && m.elements.id(t.host).is_some_and(|id| look.shows(id)) => {
-                    if let Some(host) = m.anchor(t.host) {
-                        s.points.push((host + t.offset, Kind::Anchor, of));
-                        if t.leader {
-                            s.points.push((host, Kind::Anchor, of));
+                    if let Some((host, head)) = m.tag_head(t) {
+                        s.points.push((head, Kind::Anchor, of));
+                        // Typed, its leader comes as its type says too; what it says is kept.
+                        if t.leader.unwrap_or_else(|| t.type_name.is_some() && m.tag_leads(t, head - host, &m.tag_text(t))) {
+                            s.points.push((host + m.tag_leader_end(t, t.leader_bend.unwrap_or(head - host)), Kind::Anchor, of));
                         }
                     }
                 }
@@ -1406,8 +1407,26 @@ pub fn among(
     square: bool,
     o: &Snaps,
 ) -> Found {
+    among_points(traces, segments, curves, &[], p, reach, from, square, o)
+}
+
+/// [`among`] with `anchors` too: points that are snapped to as an annotation's (a text's or a label's point), which the
+/// Snaps dialog's annotation switch turns off.
+#[allow(clippy::too_many_arguments)]
+pub fn among_points(
+    traces: &[(P2, P2)],
+    segments: &[(P2, P2)],
+    curves: &[Curve],
+    anchors: &[P2],
+    p: P2,
+    reach: Reach,
+    from: &[P2],
+    square: bool,
+    o: &Snaps,
+) -> Found {
     let window = reach.point.max(reach.line);
     let mut scene = Scene { points: Vec::new(), lines: Vec::new(), walls: Vec::new(), curves: Vec::new(), chords: Vec::new(), cloud: None };
+    scene.points.extend(anchors.iter().filter(|a| a.dist(p) <= window).map(|a| (*a, Kind::Anchor, None)));
     scene.lines.extend(traces.iter().filter(|(a, b)| geom::dist_to_segment(p, *a, *b) <= window).map(|(a, b)| (*a, *b, None)));
     for (a, b) in segments.iter().filter(|(a, b)| geom::dist_to_segment(p, *a, *b) <= window) {
         scene.segment(*a, *b, None);
@@ -2883,7 +2902,7 @@ mod tests {
             })
             .expect("the tag the command made");
         let host = s.model.anchor(tag.host).unwrap();
-        let head = host + tag.offset;
+        let head = s.model.tag_head(tag).unwrap().1;
         let o = Snaps::default();
         assert_eq!(
             at(&s.model, host + P2(20.0, 20.0), &[], &o),
@@ -2926,6 +2945,8 @@ mod tests {
                 centre_mark: false,
                 cloud: None,
                 revision: None,
+                mark: String::new(),
+                comments: String::new(),
             }),
         };
         s.model_mut().detail_groups.insert("G".into(), crate::groups::GroupType { members: vec![member], ..Default::default() });

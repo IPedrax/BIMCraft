@@ -313,6 +313,22 @@ impl BimApp {
     /// Whether the two letters in `typed` are one of the family document's shortcuts, which it then does.
     fn family_shortcut(&mut self, ctx: &Context) -> bool {
         let action = self.shortcuts.action_for_text(&self.typed);
+        // Create Group, Array and Ungroup, on the symbols selected (`groups.rs`).
+        if matches!(self.typed.as_str(), "GP" | "AR" | "UG")
+            && let Some(ed) = super::tabs::active_in(&mut self.families, self.sheet)
+            && ed.adaptive.is_none()
+            && ed.sketch.is_none()
+        {
+            let said = match self.typed.as_str() {
+                "GP" => ed.create_group().err(),
+                "AR" => ed.array_start().err(),
+                _ => ed.ungroup(),
+            };
+            if let Some(e) = said {
+                self.status = crate::Status { text: e, error: true, folders: Vec::new() };
+            }
+            return true;
+        }
         if let Some(id) = action.as_deref()
             && (crate::shortcuts::is_snap_override(id) || Self::FAMILY_EDIT_SHORTCUTS.contains(&id))
         {
@@ -343,6 +359,15 @@ impl BimApp {
         {
             s.trim_tool();
             ed.views.aligning = None;
+            return true;
+        }
+        // And in the plan, on the symbols' lines.
+        if self.typed == "TR"
+            && let Some(ed) = super::tabs::active_in(&mut self.families, self.sheet)
+            && ed.adaptive.is_none()
+            && ed.views.shown == Some(bimcraft_core::family::views::Which::Plan)
+        {
+            ed.corner_start();
             return true;
         }
         // Aligned Dimension and Align there too (F7).

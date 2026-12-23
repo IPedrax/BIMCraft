@@ -69,10 +69,11 @@ fn a_detail_line_shows_the_rows_that_mean_something_for_it() {
     // An arc has a centre to mark.
     parameters(&mut h, lines[1]);
     assert!(shown(&h, "Center Mark Visible") && !shown(&h, "Revision"));
-    // A cloud has an arc length and a revision.
-    parameters(&mut h, lines[2]);
+    // A cloud has an arc length and a revision, one of the project's list.
+    let cloud = ids(&h, "revisioncloud")[0];
+    parameters(&mut h, cloud);
     assert!(shown(&h, "Revision") && shown(&h, "Arc Length") && !shown(&h, "Center Mark Visible"));
-    assert_eq!(field_text(&h, "Revision"), "R1");
+    assert_eq!(combo_value(&h, "Revision"), "R1");
 }
 
 #[test]

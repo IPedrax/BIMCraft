@@ -15,23 +15,29 @@ pub(crate) mod edit_label;
 pub(crate) mod exists;
 mod extrusion;
 mod find_replace;
+pub(crate) mod groups;
 pub(crate) mod handle_params;
 pub(crate) mod handles3d;
+pub(crate) mod line_tool;
 pub(crate) mod lit3d;
 mod measure;
 pub(crate) mod modify;
 mod nested;
 pub(crate) mod options;
 pub(crate) mod origin_mark;
+pub(crate) mod own_styles;
 pub(crate) mod paint;
 mod pin;
 mod pivot;
 mod purge;
+pub(crate) mod rest_marks;
+mod revision_table;
 pub(crate) mod select_box;
 pub(crate) mod selection;
 pub(crate) mod shape_handles;
 pub(crate) mod sketch;
 mod sketch_dims;
+pub(crate) mod symbol_edit;
 pub(crate) mod tabs;
 mod temp_hide;
 pub(crate) mod text_types;
@@ -442,6 +448,15 @@ pub(crate) enum Part {
     Text,
     Dot,
     Fill,
+    /// A title block's revision table.
+    Revisions,
+}
+
+impl Part {
+    /// Whether it is lettered in one of the family's text types.
+    pub(crate) fn lettered(self) -> bool {
+        matches!(self, Part::Text | Part::Revisions)
+    }
 }
 
 /// A symbol as typed. `line` is a line's points; `centre` is an arc's or a dot's centre or a label's point; `radius` an arc's or a dot's radius or a label's height.
@@ -484,6 +499,8 @@ struct SymbolText {
     pattern: String,
     /// The colour it is drawn in; none, the element's.
     color: Option<[u8; 3]>,
+    /// A revision table's columns and rows; its corner is `centre`, its words' height `radius`.
+    table: Option<revision_table::TableText>,
 }
 
 impl SymbolText {
@@ -513,6 +530,7 @@ impl SymbolText {
             visibility: None,
             pattern: String::new(),
             color: None,
+            table: None,
         };
         match part {
             Part::Line => SymbolText { line: s("0, 0\n0, 900"), ..base },
@@ -520,6 +538,7 @@ impl SymbolText {
             Part::Text => SymbolText { centre: [s("0"), s("0")], radius: s("100"), value: s("A"), ..base },
             Part::Dot => SymbolText { centre: [s("0"), s("0")], radius: s("20"), ..base },
             Part::Fill => SymbolText { fill: s("0, 0\n300, 0\n300, 300\n0, 300"), ..base },
+            Part::Revisions => SymbolText { centre: [s("0"), s("0")], radius: s("2.5"), ..base },
         }
     }
 
@@ -554,6 +573,10 @@ impl SymbolText {
             t.fill = loops_text(&f.rings);
             t.fill_type = f.type_name.clone().unwrap_or_default();
             t.pattern = f.pattern.clone().unwrap_or_default();
+        } else if let Some(r) = &y.revisions {
+            (t.part, t.centre, t.radius) = (Part::Revisions, [ex(&r.at[0]), ex(&r.at[1])], ex(&r.height));
+            t.text_type = r.text_type.clone().unwrap_or_default();
+            t.table = Some(revision_table::TableText::of(r));
         }
         t
     }
@@ -600,6 +623,10 @@ impl SymbolText {
                 let type_name = (!self.fill_type.trim().is_empty()).then(|| self.fill_type.clone());
                 let pattern = (!self.pattern.trim().is_empty()).then(|| self.pattern.trim().to_string());
                 Symbol { fill: Some(bimcraft_core::family::Fill { rings: text_loops(&self.fill)?, type_name, pattern }), ..base }
+            }
+            Part::Revisions => {
+                let text_type = (!self.text_type.trim().is_empty()).then(|| self.text_type.clone());
+                Symbol { revisions: self.table.as_ref().map(|t| t.table(centre, text_expr(&self.radius), text_type)), ..base }
             }
             Part::Line => Symbol { line: text_profile(&self.line)?, ..base },
         })
@@ -752,6 +779,14 @@ pub(crate) struct FamilyEditor {
     pub(crate) writing: Option<writing::Writing>,
     /// Edit Label, open on one of its labels (`edit_label.rs`).
     pub(crate) label_dialog: Option<edit_label::EditLabel>,
+    /// Its groups of symbols (Create Group) and the arrays that repeat them (`family/groups.rs`, `editor/groups.rs`).
+    pub(crate) groups: Vec<bimcraft_core::family::groups::Group>,
+    pub(crate) arrays: Vec<bimcraft_core::family::groups::GroupArray>,
+    /// Edit Group, on: the group edited, and the draft as it was when the edit began.
+    pub(crate) group_edit: Option<groups::GroupEdit>,
+    /// Array's dialog and what it holds, kept from one Array to the next as the project's; `array_asking` while it is open.
+    pub(crate) arraying: crate::array::Options,
+    pub(crate) array_asking: bool,
     /// The code window of a Model by Code form (`code_window.rs`), while it is open.
     pub(crate) code: Option<Box<code_window::CodeWindow>>,
 }
@@ -854,6 +889,10 @@ pub(crate) enum Manage {
     ObjectStyles,
     Materials,
     Purge,
+    /// Additional Settings: the family's own line styles, line patterns and fill patterns (`own_styles.rs`).
+    LineStyles,
+    LinePatterns,
+    FillPatterns,
 }
 
 impl FamilyEditor {
@@ -943,11 +982,20 @@ impl FamilyEditor {
             text_type_open: false,
             writing: None,
             label_dialog: None,
+            groups: f.groups.clone(),
+            arrays: f.arrays.clone(),
+            group_edit: None,
+            arraying: Default::default(),
+            array_asking: false,
             code: None,
         };
         if f.category.is_paper() || f.is_profile() {
             // Its one view is the plan, drawn in its own millimetres; a profile's x and y are the plan's.
             ed.views.show(Some(bimcraft_core::family::views::Which::Plan));
+        }
+        // A 2D family is drawn at the size it prints: Offset's 300 mm would put a copy off the paper.
+        if ed.category.is_paper() {
+            ed.views.modify_options.offset = "2".into();
         }
         ed
     }
@@ -1211,8 +1259,12 @@ impl FamilyEditor {
             line_patterns: self.styles.line_patterns.clone(),
             fill_patterns: self.styles.fill_patterns.clone(),
             region_types: self.styles.region_types.clone(),
+            groups: self.groups.clone(),
+            arrays: self.arrays.clone(),
             ..Family::default()
         };
+        // A symbol deleted is gone from its group; a group left empty goes, with its array.
+        family.prune_groups();
         self.options.apply(&mut family);
         Ok(family)
     }
@@ -1246,6 +1298,8 @@ impl FamilyEditor {
             map.insert("line_patterns".into(), json!(family.line_patterns));
             map.insert("fill_patterns".into(), json!(family.fill_patterns));
             map.insert("region_types".into(), json!(family.region_types));
+            map.insert("groups".into(), json!(family.groups));
+            map.insert("arrays".into(), json!(family.arrays));
             for (k, key) in [("planes", "ref_planes"), ("lines", "ref_lines")] {
                 let v = map.remove(k).unwrap_or_else(|| json!([]));
                 map.insert(key.into(), v);
@@ -1920,9 +1974,34 @@ impl FamilyEditor {
             Some(Part::Text) => t("Text"),
             Some(Part::Dot) => t("Dot"),
             Some(Part::Fill) => t("Filled Region"),
+            Some(Part::Revisions) => t("Revision Table"),
             _ => t("Symbolic Line"),
         };
         format!("{}. {what}", i + 1)
+    }
+
+    /// The symbols as the browser lists them: one entry for each line style (a line's or an arc's; blank, Thin Lines), each
+    /// region's type (Masking Region on its own), and texts, labels and dots, each with the symbols in it by place. A family
+    /// made from a CAD drawing has thousands of lines: listed one by one, they buried the rest.
+    pub(crate) fn symbol_groups(&self) -> Vec<(String, Vec<usize>)> {
+        let mut out: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+        for (i, y) in self.symbols.iter().enumerate() {
+            let named = |s: &str, none: &str| if s.trim().is_empty() { t(none).to_string() } else { s.to_string() };
+            let key = match y.part {
+                Part::Line | Part::Arc => named(&y.style, "Thin Lines"),
+                Part::Fill if y.fill_type == bimcraft_core::fills::MASKING => t("Masking Region").to_string(),
+                Part::Fill => {
+                    let kind = if y.fill_type.trim().is_empty() { &y.pattern } else { &y.fill_type };
+                    format!("{}: {}", t("Filled Region"), named(kind, "Solid fill"))
+                }
+                Part::Text if !y.parts.is_empty() => t("Label").to_string(),
+                Part::Text => t("Text").to_string(),
+                Part::Dot => t("Dot").to_string(),
+                Part::Revisions => t("Revision Table").to_string(),
+            };
+            out.entry(key).or_default().push(i);
+        }
+        out.into_iter().collect()
     }
 
     /// Form `i` taken one place up (`by` -1) or down (1) the list, which says what a void cuts (the forms listed above it),
@@ -2126,6 +2205,9 @@ impl BimApp {
         // A shared nested instance's family is opened as the project has it loaded; one it hasn't on its own isn't offered.
         let selected = self.selection.iter().find_map(|id| {
             let e = m.elements.get(id)?;
+            if let bimcraft_core::model::Element::Tag(tag) = e {
+                return m.tag_type(tag)?.family.as_ref().map(|f| f.family.clone());
+            }
             let (f, _) = e.family()?;
             if matches!(e, bimcraft_core::model::Element::Nested(_)) && !m.families.contains_key(f) {
                 return None;
@@ -2183,9 +2265,10 @@ impl BimApp {
     /// Manage's `m` from family document `ed` (FE-19): the project's Object Styles at the family's category, the project's
     /// Materials, each saying it changes the project now; or Purge Unused on the draft, leaving out what a placed component of
     /// the project's holds a value of.
-    fn family_manage(&mut self, ed: &mut FamilyEditor, m: Manage) {
+    fn family_manage(&mut self, ed: &mut FamilyEditor, m: Manage, doc: tabs::DocId) {
         let model = Arc::clone(&self.session.model);
         match m {
+            Manage::LineStyles | Manage::LinePatterns | Manage::FillPatterns => self.family_styles_dialog(ed, doc, m),
             Manage::ObjectStyles => {
                 self.object_styles_dialog =
                     Some(crate::objectstyles::ObjectStylesDialog::for_family(&model, ed.category.graphics_category()));
@@ -2229,7 +2312,7 @@ impl BimApp {
             return;
         };
         if let Some(m) = ask.manage {
-            self.family_manage(&mut ed, m);
+            self.family_manage(&mut ed, m, doc);
         }
         let base = Arc::clone(&self.session.model);
         let Asked {
