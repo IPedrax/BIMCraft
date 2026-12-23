@@ -4871,7 +4871,11 @@ pub static ALL: &[Command] = &[
          the bands in force, and `legend {view, at, kind: surface_analysis}` lists them), flow?: {arrows?, valleys?, sinks?, spacing?} | null (where stormwater runs, \
          drawn in a plan as `flow` works it out: an arrow down the slope at each point of a grid `spacing` mm apart, 10 mm on the view's paper \
          without one; the valleys, a heavier line; the sinks, a circle with a cross and the area of the water that stands there; in the \
-         subcategories Flow Arrows, Valleys and Sinks of toposolids, which a view may hide or restyle), reset?: true} what a view hides and how it draws the rest, as Revit's Visibility/Graphics does; with \
+         subcategories Flow Arrows, Valleys and Sinks of toposolids, which a view may hide or restyle), tag_new?: [kind, …] | \
+         {kind: tag type | null, …} (a plan's: the kinds it tags as they are drawn, `door`, `window`, `room`, `component/furniture`…, each with \
+         its default tag type unless named, at the first clear spot; [] for none. What a command then makes of them on its level, in any \
+         view, has a tag in this one, and a kind added tags what is there already; a kind left out takes away the tags the view placed that \
+         nobody has changed, and no others. The reply of any command says `tagged`, `untagged` and `kept_tags`), reset?: true} what a view hides and how it draws the rest, as Revit's Visibility/Graphics does; with \
          none of those, the view's settings as they are. A category hidden (walls, floors, rooms, grids, dimensions, levels…, \
          in any case, singular or plural) leaves all its elements out of that view, and `hide_elements` the elements given. \
          `hide_groups` and `show_groups` take group instance ids and expand each group into its participants, setting or \
@@ -5062,18 +5066,18 @@ pub static ALL: &[Command] = &[
         &[],
         "{name, from?: a level's, section's, elevation's or 3D view's name or id, like?: another template's name, \
          kind?: plan | section | 3d | null, rename?, controls?: [categories, filters, range, \
-         phase, options, scale, detail, style, background_grid, stairs], stairs?: {below?, same?, above?} | null, view_range?: {top?, cut?, bottom?, depth?, top_from?, bottom_from?, depth_from?}, phase?, phase_filter?, options?, \
+         phase, options, scale, detail, style, background_grid, stairs, tags], tag_new?: as `graphics` takes it, stairs?: {below?, same?, above?} | null, view_range?: {top?, cut?, bottom?, depth?, top_from?, bottom_from?, depth_from?}, phase?, phase_filter?, options?, \
          scale?: 1 | … | 100000, detail?: coarse | medium | fine, visual_style?: shaded | hidden_line | wireframe, \
          background_grid?: grid settings as in graphics, hide?, show?, categories?, filters?, reset?, delete?: true} a view template, as Revit's: settings under a name for \
          views to follow with `graphics {template}`. `kind` is the views it is for (plans, elevations and sections, or 3D \
          views; null, any), which `from` sets; `like` makes a new one a copy of another (Duplicate); `rename` names it anew, \
          and its views follow it under that name. `from` takes a view's categories (hidden and overridden), filters and, a \
          plan's, view range and stair display, its phase and phase filter, its design options, its scale, detail level and visual style; \
-         `controls` is what views following it get from it (all ten unless it says) and cannot change for themselves: its \
+         `controls` is what views following it get from it (all unless it says, `tags` only when it has `tag_new`) and cannot change for themselves: its \
          categories, its filters, a plan's view range, its phase with its phase filter, its design options, its scale (`scale` \
-         command), its detail level (`detail`), its visual style (`visual_style`), a plan's stair display (`stair_display`). `stairs` merges \
+         command), its detail level (`detail`), its visual style (`visual_style`), a plan's stair display (`stair_display`), the kinds a plan tags as they are drawn (`tag_new`). `stairs` merges \
          into how its plans show stairs as `stair_display` takes them (null: as each type says). `hide`, `show`, `categories`, `filters`, \
-         `phase`, `phase_filter`, `options`, `scale`, `detail`, `visual_style`, `background_grid` and `reset` change it as they change a view; \
+         `phase`, `phase_filter`, `options`, `scale`, `detail`, `visual_style`, `background_grid`, `tag_new` and `reset` change it as they change a view; \
          `view_range` merges into its range, its planes measured from the level of each plan that follows it (associated, \
          above, below or unlimited; never a level named, as `modify` may give a plan's). Changed, every view following it follows. Gone, they keep their own settings. \
          `name` alone reads one",
@@ -9197,6 +9201,7 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
             (touches_phase, Group::Phase, "phase and phase filter"),
             (touches_options, Group::Options, "design options"),
             (p.get("background_grid").is_some(), Group::BackgroundGrid, "background grids"),
+            (given("tag_new"), Group::Tags, "tagging as you draw"),
         ] {
             if touches && let Some(t) = follows(group) {
                 return Err(bad(
@@ -9267,6 +9272,12 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
         } else {
             return Err(bad(c, "`background_grid` is an object, or null to restore defaults"));
         }
+    }
+    if given("tag_new") {
+        if let Some(id) = view.filter(|id| m.elements.get(*id).and_then(graphics::ViewKind::of) != Some(graphics::ViewKind::Plan)) {
+            return Err(bad(c, format!("`tag_new` is a plan's, and {} is none", view_title(m, id))));
+        }
+        g.tag_new = tag_ticks(c, m, &p["tag_new"])?;
     }
     for name in drawn_categories(c, p, "hide")? {
         let o = g.categories.entry(name).or_default();
@@ -9436,8 +9447,38 @@ fn graphics_reply(g: &Graphics) -> Value {
         "hidden": hidden, "categories": g.categories, "filters": g.filters, "layers": g.layers,
         "phase": g.phase, "phase_filter": g.phase_filter, "options": g.options,
         "scale": g.scale, "detail": g.detail, "visual_style": g.style,
-        "background_grid": g.background_grid, "orientation": g.orientation,
+        "background_grid": g.background_grid, "orientation": g.orientation, "tag_new": g.tag_new,
     })
+}
+
+/// `tag_new` as a command gives it: a list of kinds, or an object of kinds each with a tag type or null for the kind's default.
+fn tag_ticks(c: &str, m: &Model, v: &Value) -> Result<crate::tag_drawn::Ticks, String> {
+    let wrong = || bad(c, format!("`tag_new` is a list of kinds, or {{kind: tag type or null}}, not {v}"));
+    let given: Vec<(&str, Option<String>)> = match v {
+        Value::Array(a) => a.iter().map(|k| k.as_str().map(|k| (k, None)).ok_or_else(wrong)).collect::<Result<_, _>>()?,
+        Value::Object(o) => o
+            .iter()
+            .map(|(k, t)| match t {
+                Value::Null => Ok((k.as_str(), None)),
+                Value::String(t) => Ok((k.as_str(), Some(t.clone()))),
+                _ => Err(wrong()),
+            })
+            .collect::<Result<_, _>>()?,
+        _ => return Err(wrong()),
+    };
+    let ticks: crate::tag_drawn::Ticks = given.into_iter().map(|(k, t)| (tag_kind(k), t)).collect();
+    crate::tag_drawn::check(m, &ticks).map_err(|e| bad(c, e))?;
+    // Ticked without a type it would do nothing, and say nothing.
+    for kind in ticks.iter().filter(|(_, t)| t.is_none()).map(|(k, _)| k) {
+        let category = crate::tag_types::category_of(kind);
+        if !m.tag_defaults.contains_key(kind) && !m.tag_defaults.contains_key(category) {
+            return Err(bad(
+                c,
+                format!("`tag_new`: there's no default tag type for {kind}; make one with `tag_type` (`default: true`), or name one"),
+            ));
+        }
+    }
+    Ok(ticks)
 }
 
 /// Group instances hidden as a whole in `view`'s graphics `g`: those with at least one member the view draws, and all
@@ -10257,6 +10298,7 @@ fn view_template(s: &mut Session, p: &Value) -> R {
         "visual_style",
         "background_grid",
         "stairs",
+        "tag_new",
     ];
     let makes = keys.iter().any(|k| !absent(p.get(k))) || p.get("template").is_some();
     if was.is_none() && !makes {
@@ -10302,6 +10344,7 @@ fn view_template(s: &mut Session, p: &Value) -> R {
             style: resolved.style,
             background_grid: resolved.background_grid,
             stairs: resolved.stairs,
+            tag_new: resolved.tag_new.clone(),
             ..Graphics::default()
         };
         t.view_range = match m.elements.get(view) {
@@ -10345,6 +10388,10 @@ fn view_template(s: &mut Session, p: &Value) -> R {
         None => {}
     }
     edit_graphics(c, m, p, &mut t.graphics, true, None)?;
+    // A new one that says nothing of tags leaves its views' ticks alone, unless told to rule them.
+    if was.is_none() && absent(p.get("like")) && absent(p.get("controls")) && t.graphics.tag_new.is_empty() {
+        t.controls.remove(&Group::Tags);
+    }
     if let Some(scale) = scale_param(c, p)? {
         t.graphics.scale = Some(scale);
     }
@@ -18889,6 +18936,7 @@ fn tag(s: &mut Session, p: &Value) -> R {
                 leader_end: None,
                 leader_side: None,
                 found: false,
+                by_view: false,
                 label: label.clone(),
             }
         })
@@ -19049,6 +19097,7 @@ fn tag_type(s: &mut Session, p: &Value) -> R {
         }
         m.tag_types.remove(&name);
         m.tag_defaults.retain(|_, n| *n != name);
+        crate::tag_drawn::forget_type(m, &name);
         return Ok(json!({"deleted": name}));
     }
     let t = match (m.tag_types.get(&name), name_param(c, p, "like")?) {
@@ -19083,6 +19132,7 @@ fn tag_type(s: &mut Session, p: &Value) -> R {
             return Err(bad(c, format!("tags are of `{name}`, so it stays for a {}; make another type for a {of}", t.of)));
         }
         m.tag_defaults.retain(|_, n| *n != name);
+        crate::tag_drawn::forget_type(m, &name);
         t.of = of;
     }
     let name = match name_param(c, p, "rename")? {

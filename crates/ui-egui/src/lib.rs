@@ -150,6 +150,7 @@ mod swap;
 mod tabcolors;
 mod table_edit;
 mod tagcheck;
+mod tagdrawn;
 mod tagleader;
 mod tagtypes;
 mod takeoff;
@@ -929,6 +930,8 @@ pub struct BimApp {
     background_grid_dialog: Option<background_grid::GridDialog>,
     /// Stair Display, on a plan or a view template, while it's open.
     stair_dialog: Option<stairdisplay::StairDialog>,
+    /// Tag as You Draw, on a plan or a view template, while it's open.
+    tag_drawn_dialog: Option<tagdrawn::TagDrawnDialog>,
     /// The underlay of the view on screen, made and kept on the card (`underlay.rs`).
     pub(crate) underlay: underlay::Layer,
     /// Underlay Settings, open for this view.
@@ -2427,6 +2430,7 @@ impl BimApp {
             scan_points: None,
             background_grid_dialog: None,
             stair_dialog: None,
+            tag_drawn_dialog: None,
             underlay: Default::default(),
             underlay_dialog: None,
             underlay_edit: None,
@@ -2894,7 +2898,12 @@ impl BimApp {
         }
         match self.exec(id, &params) {
             Ok(v) => {
-                self.status = self.retagged(&v).map_or_else(Status::default, |text| Status { text, error: false, folders: Vec::new() });
+                let here = match self.sheet {
+                    Sheet::Plan(id) | Sheet::Ceiling(id) => Some(id),
+                    _ => None,
+                };
+                let said = self.retagged(&v).or_else(|| tagdrawn::told(&self.session.model, &v, here));
+                self.status = said.map_or_else(Status::default, |text| Status { text, error: false, folders: Vec::new() });
                 Some(v)
             }
             // A group conflict is asked about in its own dialog (`group_conflict_window`), not said again in the corner.
@@ -10205,6 +10214,7 @@ impl BimApp {
         self.plugin_form_window(ctx);
         self.background_grid_window(ctx);
         self.stair_display_window(ctx);
+        self.tag_drawn_window(ctx);
         self.underlay_window(ctx);
         self.installing_box(ctx);
         self.importing_box(ctx);

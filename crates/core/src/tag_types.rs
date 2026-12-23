@@ -529,7 +529,7 @@ pub fn category_of(kind: &str) -> &str {
 }
 
 /// The kind of components of families of `category`; none for families that aren't components.
-fn component_kind(category: Category) -> Option<String> {
+pub fn component_kind(category: Category) -> Option<String> {
     if !(Category::PLACED.contains(&category) || category == Category::Casework) {
         return None;
     }
@@ -546,7 +546,7 @@ pub fn kinds() -> Vec<String> {
     CATEGORIES.iter().flat_map(|c| of(c)).collect()
 }
 
-fn is_kind(kind: &str) -> bool {
+pub(crate) fn is_kind(kind: &str) -> bool {
     CATEGORIES.contains(&kind) || (kind.starts_with("component/") && kinds().iter().any(|k| k == kind))
 }
 
@@ -958,12 +958,14 @@ pub(crate) fn untagged_in(m: &Model, plan: impl crate::ids::Key, level: Guid, ce
             _ => None,
         })
         .collect();
-    let look = crate::graphics::Look::of(m, plan);
-    m.elements
-        .iter()
-        .filter(|(id, e)| of(**id, e) && !tagged.contains(&m.guid(**id)) && m.level_of(e) == Some(level) && look.shows(**id))
-        .map(|(id, _)| *id)
-        .collect()
+    let open = (m.elements.iter())
+        .filter(|(id, e)| of(**id, e) && !tagged.contains(&m.guid(**id)) && m.level_of(e) == Some(level))
+        .map(|(id, _)| *id);
+    if ceiling {
+        let look = crate::graphics::Look::of(m, plan);
+        return open.filter(|id| look.shows(*id)).collect();
+    }
+    crate::render::shown_in_plan(m, plan, open).into_iter().collect()
 }
 
 /// Put each tag whose type isn't for what its host has become (a component swapped for one of another family category, a

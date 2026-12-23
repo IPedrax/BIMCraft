@@ -1567,6 +1567,9 @@ pub(crate) fn graphics_refs(g: &mut crate::graphics::Graphics, f: &mut dyn FnMut
     if let Some(p) = &mut g.phase_filter {
         f(&Kind::PhaseFilter, p);
     }
+    for name in g.tag_new.values_mut().flatten() {
+        f(&Kind::TagType, name);
+    }
     for l in &mut g.linework {
         if let Some(s) = &mut l.style {
             f(&Kind::LineStyle, s);

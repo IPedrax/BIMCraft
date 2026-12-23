@@ -7668,6 +7668,7 @@ impl BimApp {
                         leader_end: None,
                         leader_side: None,
                         found: false,
+                        by_view: false,
                         label,
                     })));
                 }

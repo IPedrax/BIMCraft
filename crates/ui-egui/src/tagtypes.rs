@@ -94,7 +94,7 @@ pub(crate) fn tagged_room(m: &Model, id: Id) -> Option<Id> {
 }
 
 /// Kind `kind` in words, one or many: `Door`, `Plumbing Fixtures`.
-fn kind_words(kind: &str, many: bool) -> String {
+pub(crate) fn kind_words(kind: &str, many: bool) -> String {
     let own = kind.strip_prefix("component/").and_then(|c| serde_json::from_value(json!(c)).ok());
     own.map_or_else(|| lang::category(kind, many), crate::editor::category_label)
 }

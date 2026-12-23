@@ -8957,6 +8957,7 @@ fn a_grids_type_is_chosen_in_the_type_selector_and_edited_in_its_type_properties
 }
 mod background_grid;
 mod stair_display;
+mod tag_drawn;
 
 mod extrusion_properties;
 mod family_align_forms;

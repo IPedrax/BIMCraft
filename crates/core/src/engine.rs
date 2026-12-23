@@ -1089,9 +1089,13 @@ impl Session {
                     dropped.extend(self.drop_dead_face_paint(&before));
                 }
                 // A tag whose host is of another kind now takes that kind's type.
+                if cmd.undoable && !REPLACES.contains(&cmd.id) {
+                    crate::tag_drawn::touched(self, &before, cmd.id);
+                }
                 let retyped = if cmd.undoable { crate::tag_types::keep(self, &before) } else { None };
                 // A tag whose host went names another of its kind there, as does one a delete took that can still be undone.
                 let mut retagged = Vec::new();
+                let mut drawn = crate::tag_drawn::Did::default();
                 if cmd.undoable && !REPLACES.contains(&cmd.id) {
                     let named = if cmd.id == "delete" {
                         crate::commands::ids_param("delete", &before, params).unwrap_or_default().into_iter().collect()
@@ -1100,6 +1104,8 @@ impl Session {
                     };
                     crate::tag_hosts::turn(self, &before);
                     (retagged, self.tags_gone) = crate::tag_hosts::keep(self, &before, &named);
+                    // What was drawn in a plan that tags its kind has a tag there, unless it has one by now.
+                    drawn = crate::tag_drawn::keep(self, &before, cmd.id);
                 }
                 // Each component's shared nested instances as the elements they are now (T6b).
                 if let Some(c) = self.model.nested_changes_since(Some(&*before)) {
@@ -1138,7 +1144,7 @@ impl Session {
                     })
                     .and_then(|()| crate::cowork::leased(self, &before))
                     .map(|()| crate::paint::say_dropped(crate::curtain::warned(crate::curtain::warn_of_lost(v, &lost), retyped), dropped))
-                    .map(|v| crate::tag_hosts::say(v, &retagged))
+                    .map(|v| crate::tag_drawn::say(crate::tag_hosts::say(v, &retagged), &self.model, &drawn))
             });
         let tags = std::mem::take(&mut self.tags_gone);
         match result {
