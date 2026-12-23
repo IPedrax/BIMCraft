@@ -580,7 +580,9 @@ crop, and shown by the view's graphics); a callout of the section is its own vie
 tags what the view sees, refusing what it doesn't, and Tag All there takes the doors and windows (or `category`) it sees with no tag in
 it, but none a reader can't see (`tag_sight.rs`, from the view's hidden-line picture): hidden behind something, or a door or window
 edge-on; `ids`, or a click, still tags those. A door's or window's tag sits on it by default. Horizontal and Vertical are as in a plan; Model lies along a run's slope as the view
-sees it, and level for the rest. The Tag tool works in a section's or elevation's canvas (`section.rs`): a click on an element tags it there.
+sees it, and level for the rest. The Tag tool works in a section's or elevation's canvas (`section.rs`): a click on an element tags it there. Before
+the click the tag it would place is sketched with its head at the cursor, words, box and leader alike (`render::section_tag_sketch`, which
+draws that one tag only, so its cost doesn't grow with the project); nothing is sketched over what the view doesn't see.
 
 Type Properties (`typeprops.rs`). Every kind of type opens in one dialog, after Revit's: the shared title bar, then `head` (Family, shown and not picked, and
 Type, with Duplicate… and Rename… beside it; either opens a Name row under it, Enter or its button doing it), then `table` (Parameter and Value

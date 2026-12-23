@@ -7548,8 +7548,8 @@ msgstr "Cilindro"
 msgid "Cyrillic Upper"
 msgstr ""
 
-#: crates/core/src/render.rs:8722
-#: crates/core/src/render.rs:9238
+#: crates/core/src/render.rs:8741
+#: crates/core/src/render.rs:9257
 msgid "DN"
 msgstr "GIÙ"
 
@@ -16676,7 +16676,7 @@ msgstr ""
 msgid "N/S"
 msgstr "N/S"
 
-#: crates/core/src/render.rs:6382
+#: crates/core/src/render.rs:6401
 msgid "NOT ENCLOSED"
 msgstr "NON CHIUSA"
 
@@ -21340,7 +21340,7 @@ msgstr "Interroga"
 msgid "Query used"
 msgstr ""
 
-#: crates/core/src/render.rs:6382
+#: crates/core/src/render.rs:6401
 msgid "REDUNDANT"
 msgstr "RIDONDANTE"
 
@@ -29836,8 +29836,8 @@ msgstr ""
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:8722
-#: crates/core/src/render.rs:9238
+#: crates/core/src/render.rs:8741
+#: crates/core/src/render.rs:9257
 msgid "UP"
 msgstr "SU"
 
@@ -32347,7 +32347,7 @@ msgid "circle"
 msgstr "cerchio"
 
 #: crates/ui-egui/src/clipboard.rs:587
-#: crates/ui-egui/src/section.rs:856
+#: crates/ui-egui/src/section.rs:879
 msgid "click a level line"
 msgstr "clicca la linea di un piano"
 
@@ -33131,7 +33131,7 @@ msgstr ""
 
 #: crates/ui-egui/src/orbit.rs:3824
 #: crates/ui-egui/src/paper.rs:327
-#: crates/ui-egui/src/section.rs:878
+#: crates/ui-egui/src/section.rs:898
 msgid "this tool works in plan views: open one from the Project Browser"
 msgstr "questo strumento funziona nelle piante: aprine una dal Browser di progetto"
 
