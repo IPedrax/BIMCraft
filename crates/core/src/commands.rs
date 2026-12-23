@@ -8577,7 +8577,7 @@ fn render_view(s: &mut Session, p: &Value) -> R {
         view.and_then(Value::as_str).is_some_and(|n| n == sh.number || n == sh.name) || view.and_then(Value::as_u64) == Some(*id)
     };
     let paper_of = m.elements.iter().find_map(|(id, e)| match e {
-        Element::Sheet(sh) if !level && named(id, sh) => Some((*id, sh.number.clone(), sh.paper()?)),
+        Element::Sheet(sh) if !level && named(id, sh) => Some((*id, sh.number.clone(), m.sheet_paper(*id)?)),
         _ => None,
     });
     if let Some((id, number, size)) = paper_of {
