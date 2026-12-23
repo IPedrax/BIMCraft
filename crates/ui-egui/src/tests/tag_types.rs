@@ -580,6 +580,16 @@ fn the_material_tag_tool_names_the_layer_clicked_in_a_plan_and_in_a_section() {
     // Off the wall there is nothing to name.
     click(&mut h, P2(400.0, 1200.0));
     assert_eq!(said(&h).len(), 2);
+    // One picked has the types for materials to change to, not its wall's.
+    h.state_mut().run("tag_type", json!({"name": "Material Mark", "of": "material"}));
+    h.state_mut().set_tool(Tool::Modify);
+    let tag = ids(&h, "tag")[0];
+    h.state_mut().selection = [tag].into();
+    h.run();
+    press(&mut h, "Type Selector");
+    assert!(h.query_all_by_label("Wall Tag").next().is_none());
+    press(&mut h, "Material Mark");
+    assert!(matches!(h.state().session.model.elements.get(tag), Some(Element::Tag(t)) if t.type_name.as_deref() == Some("Material Mark")));
 }
 
 /// The Material Tag tool over a layer of a wall in a section, and its tags placed, to look at: run with `BIMCRAFT_TAG_TYPE_UI_DUMP` a folder.
