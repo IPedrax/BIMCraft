@@ -699,6 +699,9 @@ pub struct Orbit {
     /// A drag under way: whether it orbits (else it pans), where the pointer was last, and the model point it orbits about,
     /// the one under the pointer where it began (none: the target).
     drag: Option<(bool, Pos2, Option<P3>)>,
+    /// What an orbit turns about rather than the point under the pointer: the middle of what is selected, set by the view
+    /// for the frame a drag begins in (`Scene::orbit_pivot`), none while nothing selected is in the picture.
+    pub(crate) about: Option<P3>,
     /// A selection box being dragged with Shift and the primary button: where it began.
     select: Option<Pos2>,
     /// The camera as that drag found it, for a drag that turns out a click.
@@ -838,6 +841,7 @@ impl Default for Orbit {
             fit_requested: None,
             fit_from: None,
             drag: None,
+            about: None,
             select: None,
             before: None,
             grip: None,
@@ -1903,7 +1907,10 @@ impl Orbit {
                 self.select = Some(origin);
             } else if (primary && self.hand_orbits) || middle {
                 let orbit = (primary && self.hand_orbits) || input.shift || turns;
-                let pivot = orbit.then(|| self.picker.as_ref()?.surface(scene, &cam, input.px(origin))).flatten().map(|s| s.at);
+                // Round what is selected, while that is in the picture; else round the point under the pointer.
+                let pivot = orbit
+                    .then(|| self.about.or_else(|| self.picker.as_ref()?.surface(scene, &cam, input.px(origin)).map(|s| s.at)))
+                    .flatten();
                 self.drag = Some((orbit, origin, pivot));
                 self.before = Some(cam);
             }
@@ -2918,6 +2925,10 @@ impl BimApp {
                 o.placement_drag = Some(drag);
                 ui.ctx().request_repaint();
             }
+        }
+        // An orbit begun with something selected turns about it.
+        if response.drag_started() {
+            o.about = scene.orbit_pivot(&cam, &self.selection);
         }
         let Nav { cam, settled, selected_box } = o.navigate(
             ui,
