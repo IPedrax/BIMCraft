@@ -515,7 +515,8 @@ fn check_tags_lists_what_overlaps_and_a_click_goes_to_it() {
     // Moved off, it is still one too many; without it there is nothing more to say.
     h.state_mut().run("modify", json!({"id": second, "offset": [0, 3000]}));
     h.run();
-    h.get_by_label(&format!("Tagged twice: Door {door}"));
+    h.get_by_label("Tagged twice: Door “D1”");
+    h.get_by_label("1 finding in 1 plan");
     h.state_mut().run("delete", json!({"ids": [second]}));
     h.run();
     h.get_by_label("Every tag reads and none overlap.");
