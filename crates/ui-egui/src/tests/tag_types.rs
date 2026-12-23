@@ -62,6 +62,23 @@ fn edit_type_on_a_tag_starts_a_type_and_the_type_selector_changes_it() {
 }
 
 #[test]
+fn a_type_whose_tags_lie_along_what_they_name_goes_back_to_level() {
+    let mut h = app(WALL);
+    h.state_mut().run("tag_type", json!({"name": "Along", "of": "door", "orientation": "model"}));
+    let first = ids(&h, "tag")[0];
+    h.state_mut().run("modify", json!({"id": first, "type": "Along"}));
+    h.state_mut().selection = vec![first];
+    h.run();
+    press(&mut h, "Edit Type");
+    h.get_by_label("Orientation of New Tags").click();
+    h.run();
+    h.get_by_label("Horizontal").click();
+    h.run();
+    press(&mut h, "OK");
+    assert_eq!(h.state().session.model.tag_types["Along"].orientation, bimcraft_core::model::TagOrientation::Horizontal);
+}
+
+#[test]
 fn the_tag_tool_gives_each_kind_its_default_and_a_type_picked_where_it_fits() {
     let mut h = app(WALL);
     let tags = ids(&h, "tag");
@@ -494,8 +511,11 @@ fn check_tags_lists_what_overlaps_and_a_click_goes_to_it() {
     h.get_by_label("Overlapping: tag “D1” (Door) and tag “D1” (Door)").click();
     h.run();
     assert_eq!(h.state().selection, vec![second, first]);
-    // Moved off, there is nothing more to say.
+    // Moved off, it is still one too many; without it there is nothing more to say.
     h.state_mut().run("modify", json!({"id": second, "offset": [0, 3000]}));
+    h.run();
+    h.get_by_label(&format!("Tagged twice: Door {door}"));
+    h.state_mut().run("delete", json!({"ids": [second]}));
     h.run();
     h.get_by_label("Every tag reads and none overlap.");
 }
@@ -587,16 +607,14 @@ fn material_tags_in_two_looks() {
 
 #[test]
 fn a_window_type_is_set_to_tag_joined_windows_once_and_back() {
-    let mut h = app(
-        r#"
+    let mut h = app(r#"
 wall {"points": [[0,0],[8000,0]]}
 type {"category": "window", "name": "Each", "width": 900, "height": 1500}
 window {"at": [2000, 0], "type": "Each"}
 window {"at": [2900, 0], "type": "Each"}
 tag_type {"name": "Mine", "of": "window", "parts": [{"parameter": "Unit Count"}]}
 tag {"category": "window", "type": "Mine"}
-"#,
-    );
+"#);
     for whole in [true, false] {
         h.state_mut().selection = vec![ids(&h, "tag")[0]];
         h.run();
