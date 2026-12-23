@@ -4857,7 +4857,9 @@ pub(crate) fn draw_only(m: &Model, level: impl Key, view: View, ceiling: bool, i
     let elements: Vec<(Id, &Element)> =
         if ceiling { asked.collect() } else { plan_filter(m, key, of, &plan_range_of(m, key, of, false), &mut components, asked) };
     let only = elements.iter().map(|(id, _)| *id).collect();
-    let redraw = Redraw { elements, only, outlines: Vec::new(), coloured: false, under: false, base: None };
+    // A drawing brought in is drawn with what lies under the rest, and letters as any other.
+    let under = ids.iter().any(|id| matches!(m.elements.get(*id), Some(Element::CadImport(_))));
+    let redraw = Redraw { elements, only, outlines: Vec::new(), coloured: false, under, base: None };
     let raw = plan_raw(m, key, view, ceiling, annotation(m, key, view), scale_of(m, key), true, None, Some(redraw));
     plan_finish(m, key, ceiling, false, raw.d, &raw.underlay)
 }
