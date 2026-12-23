@@ -675,7 +675,7 @@ fn level_return_takes_the_fascia_round_a_half_dormers_corner_to_the_wall_in_any_
     h.run();
     assert!(h.query_all_by_label("Along a Gable").next().is_some());
     let field = |h: &Harness<BimApp>| h.get_by_role_and_label(Role::TextInput, "Return Length").value();
-    assert_eq!(field(&h).as_deref(), Some("To wall"));
+    assert_eq!(field(&h).unwrap_or_default(), "", "blank: its hint says to the wall");
     h.state_mut().run("fascia_modify", serde_json::json!({"roof": id, "fascia": 0, "return_length": 600})).unwrap();
     h.run();
     assert!(field(&h).is_some_and(|v| v.contains("600")));

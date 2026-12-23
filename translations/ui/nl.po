@@ -1854,7 +1854,7 @@ msgstr ""
 msgid "Along Y"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:597
+#: crates/ui-egui/src/orbit/fascias.rs:596
 msgid "Along a Gable"
 msgstr ""
 
@@ -2067,7 +2067,7 @@ msgstr "En:"
 #: crates/ui-egui/src/adaptive_editor.rs:538
 #: crates/ui-egui/src/coordinates.rs:625
 #: crates/ui-egui/src/editor/nested.rs:304
-#: crates/ui-egui/src/orbit/fascias.rs:584
+#: crates/ui-egui/src/orbit/fascias.rs:583
 #: crates/ui-egui/src/parameters.rs:34
 #: crates/ui-egui/src/parameters.rs:47
 #: crates/ui-egui/src/properties.rs:881
@@ -9819,11 +9819,11 @@ msgid "End Angle"
 msgstr "Eindhoek"
 
 #: crates/ui-egui/src/orbit/fascias.rs:474
-#: crates/ui-egui/src/orbit/fascias.rs:609
+#: crates/ui-egui/src/orbit/fascias.rs:608
 msgid "End Cut"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:588
+#: crates/ui-egui/src/orbit/fascias.rs:587
 msgid "End Cut Offset"
 msgstr ""
 
@@ -12754,7 +12754,7 @@ msgstr "Horizontale regel"
 msgid "Horizontal Mullions"
 msgstr "Horizontale regels"
 
-#: crates/ui-egui/src/orbit/fascias.rs:583
+#: crates/ui-egui/src/orbit/fascias.rs:582
 msgid "Horizontal Profile Offset"
 msgstr ""
 
@@ -15615,7 +15615,7 @@ msgstr "Marge"
 #: crates/core/src/materials.rs:21
 #: crates/core/src/model.rs:2794
 #: crates/core/src/schedule.rs:1499
-#: crates/ui-egui/src/orbit/fascias.rs:585
+#: crates/ui-egui/src/orbit/fascias.rs:584
 #: crates/ui-egui/src/orbit/sweep_edit.rs:619
 #: crates/ui-egui/src/steel.rs:188
 msgid "Mark"
@@ -22814,7 +22814,7 @@ msgstr ""
 msgid "Return"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:592
+#: crates/ui-egui/src/orbit/fascias.rs:591
 msgid "Return Length"
 msgstr ""
 
@@ -30700,7 +30700,7 @@ msgstr "Verticale stijlen"
 msgid "Vertical Offset"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:582
+#: crates/ui-egui/src/orbit/fascias.rs:581
 msgid "Vertical Profile Offset"
 msgstr ""
 

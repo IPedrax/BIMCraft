@@ -568,10 +568,9 @@ impl BimApp {
         let angle = |s: &str| s.trim().trim_end_matches('°').trim().parse::<f64>().ok().filter(|v| v.is_finite()).map(|v| json!(v));
         let mark = |s: &str| Some(json!(s.trim()));
         type Read<'a> = &'a dyn Fn(&str) -> Option<Value>;
-        // To the wall when blank, or left as it says so.
+        // To the wall when blank, as its hint says.
         let to_wall = |s: &str| match s.trim() {
             "" => Some(Value::Null),
-            s if s == t(TO_WALL) => Some(Value::Null),
             s => units.parse(s).map(|v| json!(v)),
         };
         let climbs = self.fascia_climbs(roof, n);
@@ -588,7 +587,7 @@ impl BimApp {
             rows.push(("rake_cut_offset", msg!("End Cut Offset"), units.length(f.rake_cut_offset), &length));
         }
         if on_gable && f.gable == GableRun::Return {
-            let shown = f.return_length.map_or_else(|| t(TO_WALL).to_string(), |l| units.length(l));
+            let shown = f.return_length.map_or_else(String::new, |l| units.length(l));
             rows.push(("return_length", msg!("Return Length"), shown, &to_wall));
         }
         let mut change = None;
@@ -620,7 +619,8 @@ impl BimApp {
             }
             for (key, label, current, read) in rows {
                 let l = ui.label(t(label));
-                if let Some(typed) = self.field(ui, roof, &format!("fascia-{n}-{key}"), current, l.id, "") {
+                let hint = if key == "return_length" { t(TO_WALL) } else { "" };
+                if let Some(typed) = self.field(ui, roof, &format!("fascia-{n}-{key}"), current, l.id, hint) {
                     change = Some((key, read(&typed), typed));
                 }
                 ui.end_row();
