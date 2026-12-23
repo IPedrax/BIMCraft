@@ -91,6 +91,11 @@ enum Contour {
 impl BimApp {
     /// Begin a contour from nothing (or, for a Framing System, on the one it redraws): Boundary Line at once.
     pub(crate) fn begin_contour(&mut self, target: ContourTarget) {
+        // A height an eave gave was that soffit's own; one typed is kept for the next.
+        self.soffit_typed = false;
+        if self.soffit_eave.take().is_some() {
+            self.soffit_offset = self.session.model.units.length(0.0);
+        }
         self.start_sketch(Of::Contour(ContourDraft::new(target)), Vec::new());
     }
 
@@ -225,8 +230,32 @@ impl BimApp {
         Some(([[a.0, a.1], [b.0, b.1]], slope))
     }
 
+    /// A roof's edge picked for a new soffit: its Height Offset From Level starts at the underside of the first eave picked,
+    /// unless one was typed in this sketch.
+    pub(crate) fn soffit_to_eave(&mut self) {
+        let Some(sk) = self.sketch.as_ref().filter(|_| !self.soffit_typed) else { return };
+        let Of::Contour(ContourDraft { target: ContourTarget::Soffit { level }, .. }) = sk.of else { return };
+        let hosts: Vec<_> = sk.lines.iter().filter_map(|l| sk.hosts.get(&l.guid).cloned()).collect();
+        let m = &self.session.model;
+        if let Some(z) = bimcraft_core::soffit::eave_offset(m, m.guid(level), &hosts) {
+            let shown = m.units.length(z);
+            // Eaves at two heights: the first has it, and the one just picked says so.
+            if let Some(other) = hosts.last().and_then(|k| bimcraft_core::soffit::eave_offset(m, m.guid(level), std::slice::from_ref(k)))
+                && (other - z).abs() > 1.0
+            {
+                let text = tf("This eave is at {}; the soffit stays at the first eave picked, {}.", &[&m.units.length(other), &shown]);
+                self.status = Status { text, error: false, folders: Vec::new() };
+            }
+            self.soffit_offset = shown;
+            self.soffit_eave = Some(z);
+        }
+    }
+
     /// A soffit's Height Offset From Level, as its Options Bar has it; none, and the status says why, when it isn't a length.
     fn soffit_height(&mut self) -> Option<f64> {
+        if let Some(z) = self.soffit_eave {
+            return Some(z);
+        }
         let text = self.soffit_offset.trim();
         let parsed = if text.is_empty() { Some(0.0) } else { self.session.model.units.parse(text) };
         if parsed.is_none() {

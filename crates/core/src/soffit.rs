@@ -305,6 +305,13 @@ pub fn locks_kept(m: &Model, sketch: &[SketchLine], locks: &[Lock]) -> Vec<Lock>
         .collect()
 }
 
+/// Whether the command turned wall `host` to run the other way along the same direction, as Flip does.
+fn reversed(m: &Model, before: &Model, host: Guid) -> bool {
+    let (Some(now), Some(was)) = (m.wall(host), before.wall(host)) else { return false };
+    let (u, v) = ((now.end - now.start).unit(), (was.end - was.start).unit());
+    u.dot(v) < 0.0 && u.cross(v).abs() < 1e-6
+}
+
 /// After a command: every soffit whose locked lines' hosts moved follows them, its sketch redrawn ([`followed`]) and its
 /// outline solved again from it; one whose sketch would no longer close keeps its outline. A lock whose host is gone goes.
 pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model, redrawn: bool) {
@@ -365,12 +372,23 @@ pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model, redrawn: bool
         } else if was.is_some_and(|w| w != &Element::Soffit(so.clone())) {
             // The command moved or redrew the soffit itself: what it left off its hosts is no longer locked to them.
             next.locks = locks_kept(m, &next.sketch, &next.locks);
-        } else if let Some(lines) = followed(m, &next.sketch, &next.locks)
-            && let Ok(r) = crate::sketch::solve_one(&lines)
-        {
-            next.boundary = crate::model::ccw(&r.outer);
-            next.openings = r.holes;
-            next.sketch = lines;
+        } else {
+            // A wall run the other way (flipped) has its faces swapped: the soffit stays on the side it was on, as a floor
+            // picked on the wall does.
+            for k in &mut next.locks {
+                if reversed(m, before, k.host)
+                    && let Some(face) = k.face.as_deref().and_then(walls::Face::parse)
+                {
+                    k.face = Some(face.flipped().named().to_string());
+                }
+            }
+            if let Some(lines) = followed(m, &next.sketch, &next.locks)
+                && let Ok(r) = crate::sketch::solve_one(&lines)
+            {
+                next.boundary = crate::model::ccw(&r.outer);
+                next.openings = r.holes;
+                next.sketch = lines;
+            }
         }
         if next != *so {
             changes.push((id, next));
@@ -607,6 +625,15 @@ pub fn lines_of_loops(m: &Model, loops: &[Vec<Pick>], id_of: &dyn Fn(&serde_json
         }
     }
     Ok((out, picked, hosts))
+}
+
+/// The Height Offset From Level, from `level`, a soffit picked on `hosts` starts at: the underside of the roof at the first of
+/// them that is a level eave, so the soffit hangs at the roof and not at the level. None without one (only walls or rakes).
+pub fn eave_offset(m: &Model, level: Guid, hosts: &[Lock]) -> Option<f64> {
+    hosts.iter().find_map(|k| {
+        let Some(Element::Roof(r)) = m.elements.id(k.host).and_then(|id| m.elements.get(id)) else { return None };
+        crate::fascia::not_an_eave(m, r, k.edge?).is_none().then(|| m.roof_eave_height(r) - m.elevation(level))
+    })
 }
 
 /// The roof edge nearest plan point `p`, within `within` mm: the roof, the edge's number (as `Roof::edges` numbers them) and its

@@ -1284,7 +1284,8 @@ pub static ALL: &[Command] = &[
         &[],
         "{sketch?: [[[x,y],[x,y]],…] | loops?: [[pick, …], …] | boundary?: [[x,y],…], openings?, level?, type?, offset?, slope?, \
          arrow?: [[x,y],[x,y]]} a roof soffit (Revit's Roof: Soffit, category Roof Soffits): a slab sketched under a roof's eaves, \
-         its underside at its level, or `offset` mm above it (Height Offset From Level), its `type`'s layers under it (`type \
+         its underside `offset` mm above its level (Height Offset From Level; left out, at the underside of the first eave picked, \
+         else at the level), its `type`'s layers under it (`type \
          {category: soffit, …}`). Its outline is a `sketch` (an outline and its holes, as a floor's), or `loops` of picks as \
          Pick Roof Edges and Pick Walls make them, each pick a roof's edge `{roof, edge}` (numbered as `gables` numbers them), \
          a wall's face `{wall, face?}` (exterior-finish when left out; interior-finish, exterior-core, interior-core) or a \
@@ -16052,7 +16053,7 @@ fn soffit(s: &mut Session, p: &Value) -> R {
         None => said.map(|(_, a)| a),
     };
     let slope = num(c, p, "slope")?.or(said.map(|(s, _)| s)).unwrap_or(0.0);
-    let offset = num(c, p, "offset")?.unwrap_or(0.0);
+    let offset = num(c, p, "offset")?.or_else(|| crate::soffit::eave_offset(m, level, &hosts)).unwrap_or(0.0);
     if slope.abs() > MAX_SLOPE {
         return Err(bad(c, format!("`slope` must be from -{MAX_SLOPE}° to {MAX_SLOPE}°")));
     }

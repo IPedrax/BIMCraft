@@ -571,6 +571,86 @@ impl Sketch {
         }
     }
 
+    /// A soffit's strip closed without trims: a wall's line picked across two of a roof's edges that other lines already join
+    /// at one end each (the eave between them) runs on to both, and each of those is cut there, its joined part kept. Lines
+    /// that make no such loop are left as picked: a ring of roof edges round a ring of walls has no loose end to cut.
+    pub(crate) fn close_on_roof(&mut self) {
+        let straight = |l: &SketchLine| (l.curve.kind() == "line").then(|| (l.curve.start(), l.curve.end()));
+        let ends: Vec<Option<(P2, P2)>> = self.lines.iter().map(straight).collect();
+        // The one line with an end at `p` besides `not`: none when nothing or more than one line is there.
+        let at = |p: P2, not: usize| {
+            let mut found = self
+                .lines
+                .iter()
+                .enumerate()
+                .filter(|(i, l)| *i != not && (l.curve.start().dist(p) <= TOL || l.curve.end().dist(p) <= TOL))
+                .map(|(i, _)| i);
+            found.next().filter(|_| found.next().is_none())
+        };
+        let on_roof = |i: usize| self.lines.get(i).and_then(|l| self.hosts.get(&l.guid)).is_some_and(|k| k.edge.is_some());
+        // Each roof line loose at one end: its place, the end joined and the loose one.
+        let loose: Vec<(usize, P2, P2)> = (0..ends.len())
+            .filter(|i| on_roof(*i))
+            .filter_map(|i| {
+                let (a, b) = ends.get(i).copied().flatten()?;
+                match (at(a, i), at(b, i)) {
+                    (Some(_), None) => Some((i, a, b)),
+                    (None, Some(_)) => Some((i, b, a)),
+                    _ => None,
+                }
+            })
+            .collect();
+        // Whether the lines run on from the joined end `p` of line `i` to the joined end `q` of line `j`.
+        let joined = |i: usize, p: P2, j: usize, q: P2| {
+            let (mut from, mut p) = (i, p);
+            for _ in 0..ends.len() {
+                let Some(next) = at(p, from) else { return false };
+                if next == j {
+                    return p.dist(q) <= TOL;
+                }
+                let Some(l) = self.lines.get(next) else { return false };
+                p = if l.curve.start().dist(p) <= TOL { l.curve.end() } else { l.curve.start() };
+                from = next;
+            }
+            false
+        };
+        let mut found = None;
+        for w in self.picks.keys().copied() {
+            let Some((a, b)) = ends.get(w).copied().flatten() else { continue };
+            if at(a, w).is_some() || at(b, w).is_some() {
+                continue;
+            }
+            // Where the wall's line, run on, crosses each loose roof line, and how far along the wall's line that is.
+            let along = |x: P2| (x - a).dot((b - a).unit());
+            let half = a.dist(b) / 2.0;
+            let mut crossed: Vec<(f64, P2, usize, P2)> = loose
+                .iter()
+                .filter_map(|&(i, kept, end)| {
+                    let x = geom::line_intersection(a, b, kept, end)?;
+                    let inside = geom::dist_to_segment(x, kept, end) <= TOL && x.dist(kept) > TOL;
+                    inside.then(|| (along(x) - half, x, i, kept))
+                })
+                .collect();
+            crossed.sort_by(|x, y| x.0.total_cmp(&y.0));
+            // The nearest on either side of its middle.
+            let before = crossed.iter().rev().find(|c| c.0 < 0.0);
+            let after = crossed.iter().find(|c| c.0 > 0.0);
+            if let (Some(&(_, x, i, p)), Some(&(_, y, j, q))) = (before, after)
+                && joined(i, p, j, q)
+            {
+                found = Some([(w, a, x, y), (i, p, p, x), (j, q, q, y)]);
+                break;
+            }
+        }
+        // Each line keeps its direction.
+        for (i, first, from, to) in found.into_iter().flatten() {
+            if let Some(l) = self.lines.get_mut(i) {
+                let ahead = l.curve.start().dist(first) <= TOL;
+                l.curve = if ahead { bimcraft_core::curves::Curve::line(from, to) } else { bimcraft_core::curves::Curve::line(to, from) };
+            }
+        }
+    }
+
     /// The lines at `drop` taken out, the picks after them moved to their new places.
     fn remove_lines(&mut self, drop: &BTreeSet<usize>) {
         if drop.is_empty() {
@@ -1309,6 +1389,10 @@ impl BimApp {
             if matches!(self.tool, Tool::Align(Some(_))) {
                 self.tool = Tool::Align(None);
             }
+            // What was wrong was said of the lines as they were.
+            if self.status.error {
+                self.status = Status::default();
+            }
         }
         if let Tool::SketchLine(chain) = &mut self.tool {
             chain.clear();
@@ -1479,7 +1563,9 @@ impl BimApp {
                             sk.locked.insert(l.guid);
                         }
                     }
+                    sk.close_on_roof();
                     self.status = Status::default();
+                    self.soffit_to_eave();
                 }
             }
             // A line on the wall's face under the cursor: its core or its finish, out by the Options Bar's offset.
@@ -1556,6 +1642,8 @@ impl BimApp {
                         };
                     }
                 }
+                // Once the whole chain is in, joined to one another.
+                sk.close_on_roof();
             }
             _ => {}
         }
@@ -2242,7 +2330,10 @@ impl BimApp {
             Some(ContourTarget::Soffit { .. }) => {
                 let l = ui.label(t("Height Offset From Level:"));
                 let hint = self.session.model.units.name();
-                ui.add(TextEdit::singleline(&mut self.soffit_offset).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
+                let field = ui.add(TextEdit::singleline(&mut self.soffit_offset).desired_width(84.0).hint_text(hint)).labelled_by(l.id);
+                if field.changed() {
+                    (self.soffit_typed, self.soffit_eave) = (true, None);
+                }
             }
             Some(ContourTarget::Ceiling { .. }) => {
                 let l = ui.label(t("Height Offset:"));
