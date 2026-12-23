@@ -286,3 +286,19 @@ fn only_windows_have_a_whole_unit() {
     let e = s.execute("tag_type", &json!({"name": "D", "of": "door", "whole_unit": true})).unwrap_err();
     assert!(e.contains("whole_unit"), "{e}");
 }
+
+#[test]
+fn a_units_tag_stays_with_what_is_left_of_it() {
+    let mut s = Session::new();
+    let (_, ids) = joined(&mut s);
+    let made = tags(&run(&mut s, "tag", json!({"category": "window"})));
+    // The window it is on goes: the tag names the two that stay, from their middle.
+    run(&mut s, "delete", json!({"ids": [ids[0]]}));
+    let t = tag_at(&s, made[0]);
+    assert_eq!(s.model.tag_text(&t), "900 x 1500, 1500 x 1500");
+    assert!((s.model.tag_head(&t).unwrap().0.0 - 3650.0).abs() < 1e-6);
+    // One pulled away has no tag: nothing was added for it, and Check Tags says so where the plan tags windows.
+    run(&mut s, "modify", json!({"id": ids[2], "offset": 6000}));
+    let level = s.model.lookup().levels().next().unwrap();
+    assert_eq!(crate::tag_spots::check(&s.model, level, false).untagged, [ids[2]]);
+}
