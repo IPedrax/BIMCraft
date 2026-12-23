@@ -1,0 +1,272 @@
+//! Walls' patterns by where their lines come out in an elevation: beds 100 mm apart, head joints 250.
+
+use serde_json::{Value, json};
+
+use crate::engine::Session;
+use crate::geom::P2;
+use crate::render::{Part, Prim, View};
+
+fn run(s: &mut Session, id: &str, p: Value) -> Value {
+    s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
+}
+
+fn id(v: &Value) -> u64 {
+    v["id"].as_u64().or_else(|| v["ids"][0].as_u64()).unwrap_or_else(|| panic!("{v}"))
+}
+
+/// A project with a wall type whose sides show the grid.
+fn gridded() -> Session {
+    let mut s = Session::new();
+    let lines = json!([{"angle": 0, "spacing": 100}, {"angle": 90, "spacing": 250}]);
+    run(&mut s, "fill_pattern", json!({"name": "Grid", "target": "model", "lines": lines}));
+    run(&mut s, "material", json!({"name": "Gridded", "surface": "Grid"}));
+    let layers = json!([{"function": "structure", "material": "Gridded", "thickness": 200}]);
+    run(&mut s, "type", json!({"category": "wall", "name": "Gridded", "layers": layers}));
+    s
+}
+
+/// A house 6 x 4 m of four walls, their exteriors out: the south one first, then west, north and east.
+fn house() -> (Session, Vec<u64>, u64) {
+    let mut s = gridded();
+    let points = json!([[6000, 0], [0, 0], [0, 4000], [6000, 4000]]);
+    let ids = run(&mut s, "wall", json!({"points": points, "closed": true, "type": "Gridded", "height": 3000}))["ids"].clone();
+    let south = id(&run(&mut s, "section", json!({"start": [0, -2000], "end": [6000, -2000]})));
+    (s, ids.as_array().unwrap().iter().map(|v| v.as_u64().unwrap()).collect(), south)
+}
+
+/// Where, in elevation `view`, the head joints of wall `wall` are over 250 mm and its beds over 100.
+fn phase(s: &Session, view: u64, wall: u64) -> (Vec<i64>, Vec<i64>) {
+    let v = View { angle: 0.0, scale: 0.25, cx: 3000.0, cy: 1500.0, width: 3000, height: 1200 };
+    let d = crate::render::section_picture_and_over(&s.model, view, v, v, &[]).1;
+    let (mut heads, mut beds) = (Vec::new(), Vec::new());
+    for ((p, part), owner) in d.prims.iter().zip(&d.parts).zip(&d.owners) {
+        let Prim::Line { pts, .. } = p else { continue };
+        if *part != Part::Pattern || *owner != Some(wall) {
+            continue;
+        }
+        let q: Vec<P2> = pts.iter().map(|q| d.view.mm(*q)).collect();
+        let (a, b) = (q[0], q[q.len() - 1]);
+        if (a.1 - b.1).abs() < 1.0 && (a.0 - b.0).abs() > 50.0 {
+            beds.push((a.1.round() as i64).rem_euclid(100));
+        } else if (a.0 - b.0).abs() < 1.0 && (a.1 - b.1).abs() > 50.0 {
+            heads.push((a.0.round() as i64).rem_euclid(250));
+        }
+    }
+    for x in [&mut heads, &mut beds] {
+        x.sort_unstable();
+        x.dedup();
+    }
+    (heads, beds)
+}
+
+/// The same to a mm: a line's place in the picture is a float's.
+fn is(s: &Session, view: u64, wall: u64, head: i64, bed: i64, when: &str) {
+    let (heads, beds) = phase(s, view, wall);
+    let near = |x: &[i64], want: i64, over: i64| {
+        !x.is_empty() && x.iter().all(|a| (a - want).rem_euclid(over).min((want - a).rem_euclid(over)) <= 1)
+    };
+    assert!(near(&heads, head, 250) && near(&beds, bed, 100), "{when}: heads {heads:?}, beds {beds:?}, not {head} and {bed}");
+}
+
+#[test]
+fn a_wall_told_where_its_pattern_starts_moves_its_own_lines_and_no_others() {
+    let (mut s, w, view) = house();
+    is(&s, view, w[0], 0, 0, "from the project's zero");
+    // The south wall runs from its east end to its west: 120 along is 5880.
+    run(&mut s, "modify", json!({"id": w[0], "surface_patterns": {"exterior": {"start": [120, 30]}}}));
+    is(&s, view, w[0], 5880 % 250, 30, "told");
+    let north = id(&run(&mut s, "section", json!({"start": [6000, 6000], "end": [0, 6000]})));
+    is(&s, north, w[2], 6000 % 250, 0, "another wall");
+    let (m, left) = crate::model::Model::read(&s.model.to_json().unwrap()).unwrap();
+    assert!(left.is_empty() && m.wall(w[0]) == s.model.wall(w[0]), "{left:?}");
+    run(&mut s, "undo", json!({}));
+    run(&mut s, "undo", json!({}));
+    is(&s, view, w[0], 0, 0, "undone");
+    run(&mut s, "modify", json!({"id": w[0], "surface_patterns": {"exterior": {"start": [120, 30]}}}));
+    run(&mut s, "modify", json!({"id": w[0], "surface_patterns": null}));
+    assert!(s.model.wall(w[0]).unwrap().surface_patterns.is_none());
+    for bad in [
+        json!({"exterior": {"start": [1e300, 0]}}),
+        json!({"exterior": {"start": [1, 2, 3]}}),
+        json!({"top": {}}),
+        json!({"exterior": {"angle": 1e9}}),
+        json!([1, 2]),
+        json!("x"),
+    ] {
+        assert!(s.execute("modify", &json!({"id": w[0], "surface_patterns": bad})).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn a_start_goes_with_the_wall_however_it_is_edited() {
+    let mut s = gridded();
+    let view = id(&run(&mut s, "section", json!({"start": [0, -2000], "end": [6000, -2000]})));
+    let w = id(&run(&mut s, "wall", json!({"points": [[5000, 0], [1000, 0]], "type": "Gridded", "height": 3000})));
+    let start = json!({"exterior": {"start": [110, 40]}, "interior": {"start": [60, 70]}});
+    let other = id(&run(&mut s, "section", json!({"start": [6000, 2000], "end": [0, 2000]})));
+    run(&mut s, "modify", json!({"id": w, "surface_patterns": start}));
+    is(&s, view, w, 4890 % 250, 40, "as told");
+    // Moved, lines and all; up with its base.
+    run(&mut s, "move", json!({"ids": [w], "by": [30, 0]}));
+    is(&s, view, w, 4920 % 250, 40, "moved");
+    run(&mut s, "modify", json!({"id": w, "base_offset": 25}));
+    is(&s, view, w, 4920 % 250, 65, "raised");
+    // Stretched by its start, its joints stay on the building, as its windows do; by its end, too.
+    run(&mut s, "modify", json!({"id": w, "start": [5500, 0]}));
+    is(&s, view, w, 4920 % 250, 65, "its start stretched");
+    run(&mut s, "modify", json!({"id": w, "end": [900, 0]}));
+    is(&s, view, w, 4920 % 250, 65, "its end stretched");
+    is(&s, other, w, (6000 - 4970) % 250, 95, "the other side");
+    // Turned round where it stands, its finishes change places, and each finish's pattern goes with it.
+    run(&mut s, "flip", json!({"ids": [w]}));
+    is(&s, view, w, 4970 % 250, 95, "flipped, the interior's");
+    is(&s, other, w, (6000 - 4920) % 250, 65, "flipped, the exterior's");
+    run(&mut s, "flip", json!({"ids": [w]}));
+    // Cut in two, the pattern runs on through.
+    let two = run(&mut s, "split", json!({"id": w, "at": [3333, 0]}))["ids"].clone();
+    for part in two.as_array().unwrap() {
+        is(&s, view, part.as_u64().unwrap(), 4920 % 250, 65, "split");
+    }
+    run(&mut s, "undo", json!({}));
+    // Its mirror image, from the mirrored end.
+    let image = run(&mut s, "mirror", json!({"ids": [w], "axis": [[3000, 0], [3000, 1000]], "copy": false}));
+    is(&s, view, w, (6000 - 4920) % 250, 65, &format!("mirrored: {image}"));
+}
+
+#[test]
+fn a_wall_whose_base_alone_goes_down_keeps_its_courses() {
+    let (mut s, w, view) = house();
+    run(&mut s, "modify", json!({"id": w[0], "surface_patterns": {"exterior": {"start": [null, 30]}}}));
+    is(&s, view, w[0], 0, 30, "told its height alone");
+    run(&mut s, "modify", json!({"id": w[0], "base_offset": -140, "height": 3140}));
+    is(&s, view, w[0], 0, 30, "its base down, its top where it was");
+    run(&mut s, "modify", json!({"id": w[0], "base_offset": -100}));
+    is(&s, view, w[0], 0, 70, "raised whole");
+}
+
+#[test]
+fn a_pattern_line_lies_on_a_line_of_the_elevation_and_its_wall_alone_moves() {
+    let (mut s, w, view) = house();
+    let align = |s: &mut Session, line: Value, to: Value| run(s, "align_pattern", json!({"view": view, "id": w[0], "line": line, "to": to}));
+    // A head joint to a window's jamb at 1333, its beds as they were and told nothing of.
+    let r = align(&mut s, json!([[1250, 100], [1250, 200]]), json!([[1333, 900], [1333, 2000]]));
+    assert_eq!((r["ids"].clone(), r["side"].clone(), r["start"][1].clone()), (json!([w[0]]), json!("exterior"), json!(null)), "{r}");
+    is(&s, view, w[0], 1333 % 250, 0, "a head joint");
+    align(&mut s, json!([[0, 200], [900, 200]]), json!([[4000, 245], [5000, 245]]));
+    is(&s, view, w[0], 1333 % 250, 45, "a bed joint");
+    assert!(w[1..].iter().all(|w| s.model.wall(*w).unwrap().surface_patterns.is_none()));
+    // Turned about a point of the view and back.
+    let angle = |s: &Session| s.model.wall(w[0]).unwrap().surface_patterns.exterior.angle;
+    run(&mut s, "rotate_pattern", json!({"view": view, "id": w[0], "about": [2000, 1000], "angle": 30}));
+    assert_eq!(angle(&s), 30.0);
+    run(&mut s, "rotate_pattern", json!({"view": view, "id": w[0], "about": [2000, 1000], "angle": -30}));
+    is(&s, view, w[0], 1333 % 250, 45, "turned and back");
+    for (bad, why) in [
+        (json!({"view": view, "id": w[1], "line": [[0, 0], [100, 0]], "to": [[0, 5], [9, 5]]}), "away from this view"),
+        (json!({"view": view, "id": w[0], "line": [[0, 0], [0, 0]], "to": [[0, 5], [9, 5]]}), "no length"),
+        (json!({"view": view, "id": w[0], "line": [[0, 0]], "to": [[0, 5], [9, 5]]}), "two points"),
+        (json!({"id": w[0], "line": [[0, 0], [100, 0]], "to": [[0, 5], [9, 5]]}), "give the section or elevation `view`"),
+        (json!({"id": w[0], "side": "exterior", "line": [[0, 0], [100, 0]], "to": [[0, 5], [9, 5]]}), "`view` that `line`"),
+        (json!({"id": w[0], "side": "top", "lock": {"id": w[1]}}), "exterior or interior"),
+        (json!({"view": view, "id": w[0], "lock": {"id": w[0]}}), "own lines"),
+        (json!({"view": view, "id": w[0], "lock": {"id": w[2]}}), "never meets it"),
+    ] {
+        let e = s.execute("align_pattern", &bad).unwrap_err();
+        assert!(e.contains(why), "{bad}: {e}");
+    }
+}
+
+/// How steep the pattern lines of `wall` that aren't upright are in elevation `view`, as `phase` finds them: rise over run.
+fn slopes(s: &Session, view: u64, wall: u64) -> Vec<f64> {
+    let v = View { angle: 0.0, scale: 0.25, cx: 3000.0, cy: 4000.0, width: 3000, height: 2400 };
+    let d = crate::render::section_picture_and_over(&s.model, view, v, v, &[]).1;
+    let mut out = Vec::new();
+    for ((p, part), owner) in d.prims.iter().zip(&d.parts).zip(&d.owners) {
+        let Prim::Line { pts, .. } = p else { continue };
+        let q: Vec<P2> = pts.iter().map(|q| d.view.mm(*q)).collect();
+        let (a, b) = (q[0], q[q.len() - 1]);
+        if *part == Part::Pattern && *owner == Some(wall) && a.dist(b) > 300.0 {
+            out.push((b.1 - a.1) / (b.0 - a.0));
+        }
+    }
+    out
+}
+
+/// A roof rising north from its south eave at `pitch` degrees, and on it a dormer's two side walls, running up the slope, sided.
+fn dormer(pitch: f64) -> (Session, u64, [u64; 2], [u64; 2]) {
+    let mut s = Session::new();
+    run(&mut s, "fill_pattern", json!({"name": "Siding", "target": "model", "lines": [{"angle": 0, "spacing": 150}]}));
+    run(&mut s, "material", json!({"name": "Sided", "surface": "Siding"}));
+    let layers = json!([{"function": "structure", "material": "Sided", "thickness": 100}]);
+    run(&mut s, "type", json!({"category": "wall", "name": "Sided", "layers": layers}));
+    let boundary = json!([[0, 0], [8000, 0], [8000, 8000], [0, 8000]]);
+    let roof = id(&run(&mut s, "roof", json!({"boundary": boundary, "slope": pitch, "gables": [1, 3], "level": "Level 1"})));
+    let wall = |s: &mut Session, x: f64| {
+        id(&run(s, "wall", json!({"points": [[x, 500], [x, 3500]], "type": "Sided", "height": 5000, "level": "Level 1"})))
+    };
+    let walls = [wall(&mut s, 3000.0), wall(&mut s, 5000.0)];
+    // From the west and from the east.
+    let west = id(&run(&mut s, "section", json!({"start": [-2000, 6000], "end": [-2000, 0]})));
+    let east = id(&run(&mut s, "section", json!({"start": [10000, 0], "end": [10000, 6000]})));
+    (s, roof, walls, [west, east])
+}
+
+fn all_slope(s: &Session, view: u64, wall: u64, want: f64, when: &str) {
+    let got = slopes(s, view, wall);
+    assert!(!got.is_empty() && got.iter().all(|x| (x - want).abs() < 0.01), "{when}: {got:?}, not {want}");
+}
+
+#[test]
+fn a_dormers_siding_locked_to_the_main_roofs_slope_follows_its_pitch() {
+    let (mut s, roof, [left, right], [west, east]) = dormer(30.0);
+    let rise = |pitch: f64| pitch.to_radians().tan();
+    all_slope(&s, west, left, 0.0, "level at first");
+    // Seen from the west the roof falls to the right, and from the east to the left.
+    let slope = |view: u64| if view == west { -1.0 } else { 1.0 };
+    for (view, wall) in [(west, left), (east, right)] {
+        let to = json!([[1000, 4000], [2000, 4000.0 + slope(view) * 1000.0 * rise(30.0)]]);
+        let lock = json!({"id": roof, "face": {"edge": 0}});
+        let r = run(&mut s, "align_pattern", json!({"view": view, "id": wall, "line": [[0, 3900], [1000, 3900]], "to": to, "lock": lock}));
+        assert!(!r["pattern_lock"].is_null() && r["pattern_lock"]["turned"].as_f64().unwrap_or(0.0).abs() < 0.01, "{r}");
+        all_slope(&s, view, wall, slope(view) * rise(30.0), "aligned");
+    }
+    // The other side of a cheek keeps its level lines.
+    all_slope(&s, east, left, 0.0, "its other side");
+    run(&mut s, "modify", json!({"id": roof, "slope": 40}));
+    all_slope(&s, west, left, -rise(40.0), "the pitch changed");
+    all_slope(&s, east, right, rise(40.0), "the pitch changed");
+    run(&mut s, "undo", json!({}));
+    all_slope(&s, west, left, -rise(30.0), "one step back");
+    // Saved and read back.
+    let (m, left_out) = crate::model::Model::read(&s.model.to_json().unwrap()).unwrap();
+    assert!(left_out.is_empty() && m.wall(left) == s.model.wall(left), "{left_out:?}");
+    // Turned round where it stands, its finishes change places, and the slope goes with the finish it was on.
+    run(&mut s, "flip", json!({"ids": [left]}));
+    all_slope(&s, east, left, rise(30.0), "flipped, seen from behind");
+    run(&mut s, "modify", json!({"id": roof, "slope": 35}));
+    all_slope(&s, east, left, rise(35.0), "still locked");
+    // By hand, it lets go, and says from what.
+    let r = run(&mut s, "rotate_pattern", json!({"view": west, "id": right, "about": [0, 0], "angle": 5, "side": null}));
+    assert!(r.get("unlocked").is_none(), "the side seen from the west was never locked: {r}");
+    let r = run(&mut s, "rotate_pattern", json!({"view": east, "id": right, "about": [0, 0], "angle": 5}));
+    assert_eq!((r["unlocked"][0]["from"].clone(), r["unlocked"][0]["side"].clone()), (json!(roof), json!("exterior")), "{r}");
+    // The roof gone, the other lets go too and lies as it lay.
+    let r = run(&mut s, "delete", json!({"ids": [roof]}));
+    assert_eq!(r["unlocked"][0]["id"], json!(left), "{r}");
+    assert!((s.model.wall(left).unwrap().surface_patterns.exterior.angle.abs() - 35.0).abs() < 0.01);
+}
+
+#[test]
+fn a_slopes_lock_keeps_to_its_edge_when_the_footprint_is_redrawn_and_ends_with_the_slope() {
+    let (mut s, roof, [left, _], [west, _]) = dormer(30.0);
+    run(&mut s, "align_pattern", json!({"id": left, "side": "exterior", "lock": {"id": roof, "face": {"edge": 0}}}));
+    // A corner added on the north side renumbers nothing south; one before the south eave does.
+    let boundary = json!([[0, 8000], [0, 0], [8000, 0], [8000, 8000]]);
+    run(&mut s, "modify", json!({"id": roof, "boundary": boundary, "gables": [0, 2]}));
+    let to = |s: &Session| s.model.wall(left).unwrap().surface_patterns.exterior.lock.map(|l| l.to.face);
+    assert_eq!(to(&s), Some(crate::model::Face::Edge(1)));
+    let _ = west;
+    let r = run(&mut s, "modify", json!({"id": roof, "gables": [0, 1, 2]}));
+    assert_eq!(to(&s), None, "{r}");
+    assert_eq!(r["unlocked"][0]["id"], json!(left), "{r}");
+}

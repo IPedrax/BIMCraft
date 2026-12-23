@@ -2884,7 +2884,7 @@ impl BimApp {
         }
         match self.exec(id, &params) {
             Ok(v) => {
-                let text = pattern_pick::unlocked(&v).unwrap_or_default();
+                let text = pattern_pick::unlocked(&self.session.model, &v).unwrap_or_default();
                 self.status = Status { text, error: false, folders: Vec::new() };
                 Some(v)
             }
@@ -3896,7 +3896,11 @@ impl BimApp {
         if pressed(Modifiers::NONE, Key::Escape) {
             self.typed.clear();
             // A custom fill pattern picked is brought back, as Underlay Settings' Move or Rotate is stopped.
-            if !self.cancel_pattern_pick() && !self.cancel_underlay_edit() {
+            // A pattern picked is let go of first, its element staying selected.
+            let picked = matches!(self.tool, Tool::Modify) && self.picked_pattern().is_some();
+            if picked {
+                (self.pattern_picked, self.status) = (None, Status::default());
+            } else if !self.cancel_pattern_pick() && !self.cancel_underlay_edit() {
                 self.escape();
             }
         }

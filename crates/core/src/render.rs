@@ -49,6 +49,7 @@ mod regions;
 mod section_again;
 mod spots;
 mod surfaces;
+pub(crate) use surfaces::surface_pattern;
 
 pub use again::PlanKept;
 pub use spots::leader_end;

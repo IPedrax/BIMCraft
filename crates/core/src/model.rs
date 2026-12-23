@@ -346,7 +346,7 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// uncut and without its plants, and lose them on save; a file of 21 holds none of them and needs no step.
 /// 22 also: a tag may lie vertical or along what it names (`Tag.orientation`, issue 873). An earlier build of 22 refuses a tag
 /// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
-/// 22 also: a floor's, a toposolid's or a filled region's pattern may be locked to a line (`pattern_lock`). An earlier build of 22
+/// 22 also: a wall may say how the patterns on its sides lie (`Wall::surface_patterns`), and a floor's, a toposolid's or a filled region's pattern may be locked to a line (`pattern_lock`). An earlier build of 22
 /// would leave the lock out, the pattern staying where it lies; a file without one needs no step.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -755,6 +755,9 @@ pub struct Wall {
     /// Its framing members edited by hand ([`crate::framing::edit`]): each by its key, given another size or left out.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub framing_edits: Vec<crate::framing::edit::MemberEdit>,
+    /// Where the surface pattern on each of its sides starts, how far it is turned and what it is locked to, for one that says so.
+    #[serde(default, deserialize_with = "crate::fills::side::or_none", skip_serializing_if = "crate::fills::side::SidePatterns::is_none")]
+    pub surface_patterns: crate::fills::side::SidePatterns,
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
@@ -3834,6 +3837,8 @@ macro_rules! visit_refs {
                 for g in & $($m)? w.void_cuts { f(g) }
                 for g in & $($m)? w.joined_by { f(g) }
                 if let Some(p) = & $($m)? w.panel_of { f(& $($m)? p.host) }
+                if let Some(l) = & $($m)? w.surface_patterns.exterior.lock { f(& $($m)? l.to.id) }
+                if let Some(l) = & $($m)? w.surface_patterns.interior.lock { f(& $($m)? l.to.id) }
             }
             Element::Floor(Floor { level, joined_by, void_cuts, hardscape, pattern_lock, .. }) => {
                 f(level);
@@ -8872,7 +8877,7 @@ impl Model {
     pub fn align_pattern(&self, id: Id, reference: (P2, P2), line: (P2, P2)) -> Result<(P2, f64), String> {
         use crate::fills::lock;
         let e = self.elements.get(id).ok_or_else(|| format!("no element {id}"))?;
-        let (origin, angle, _) = lock::of(e)
+        let (origin, angle, _) = lock::of(self, e, lock::Place::Plan)
             .ok_or_else(|| format!("{} {id} has no model pattern to align; a filled region, a floor or a toposolid has", e.category()))?;
         if [reference, line].iter().any(|(a, b)| !(a.is_finite() && b.is_finite()) || a.dist(*b) < TOL) {
             return Err("align: a line of no length, or no number, can't be aligned to".into());
@@ -14750,6 +14755,7 @@ impl Model {
                 }
                 coord(&format!("{who} top offset"), w.top_offset)?;
                 walls::sweeps::check(self, w, &who)?;
+                w.surface_patterns.check(&who)?;
                 if !(w.slant.is_finite() && w.slant.abs() <= walls::MAX_SLANT) {
                     return Err(format!("{who}: slant {}° isn't between -{max}° and {max}° from upright", w.slant, max = walls::MAX_SLANT));
                 }
@@ -17246,6 +17252,7 @@ mod tests {
             slant: 0.0,
             profile: Vec::new(),
             framing_edits: Vec::new(),
+            surface_patterns: Default::default(),
             imported: None,
             sweeps: Vec::new(),
         })

@@ -21,6 +21,7 @@ use crate::language::Language;
 use crate::sketch::SketchLine;
 
 pub mod lock;
+pub mod side;
 pub mod make;
 
 /// What a pattern's lengths are measured in: mm on paper (drafting), or mm in the building (model).
