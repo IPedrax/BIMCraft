@@ -353,7 +353,7 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// `leader_side`). An earlier build of 22 leaves these out of a file and lists them; a file without them needs no step.
 /// 26: the project's revisions, in order, and the numberings they go by (`Model::revisions`, `Model::revision_numberings`), a
 /// cloud's revision one of them by GUID, a cloud's arcs as long on paper as the project says (`cloud: paper`), the revisions
-/// ticked for a sheet, and clouds a category of their own (`revisioncloud`). A cloud of a file of 22 names its revision as
+/// ticked for a sheet, and clouds a category of their own (`revisioncloud`) with a mark and comments. A cloud of a file of 22 names its revision as
 /// text: each text becomes a revision of that number, and a view that hid or overrode `line` does the same to clouds. A build
 /// that reads up to 22 would leave the list out and letter a GUID.
 pub const FORMAT: u32 = 26;

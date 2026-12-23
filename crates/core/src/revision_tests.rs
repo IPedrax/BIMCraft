@@ -510,3 +510,96 @@ fn a_revision_with_a_cloud_in_a_group_type_isnt_deleted_with_its_clouds() {
     let e = refused(&mut s, "revision_delete", json!({"id": a, "clouds": true}));
     assert!(e.contains("`Bay`"), "{e}");
 }
+
+#[test]
+fn revisions_are_put_on_several_sheets_at_once_and_taken_off() {
+    let (mut s, level) = sheets();
+    let [a, b, c] = ["a", "b", "c"].map(|d| revision(&mut s, d));
+    cloud(&mut s, json!(level), 0.0, 0.0, json!({"revision": a}));
+    let steps = s.history().len();
+    run(&mut s, "sheet_revisions", json!({"sheets": ["A1", "A2"], "add": [b, "3"]}));
+    assert_eq!(s.history().len(), steps + 1, "one step of Undo");
+    assert_eq!((on(&mut s, "A1"), on(&mut s, "A2")), (vec!["a".into(), "b".into(), "c".into()], vec!["b".into(), "c".into()]));
+    // The one a cloud puts there stays, and the answer says why.
+    let out = run(&mut s, "sheet_revisions", json!({"sheets": ["A1", "A2"], "remove": [a, b]}));
+    assert_eq!(out["sheets"][0]["number"], "A1");
+    assert_eq!(out["sheets"][0]["revisions"][0], json!({"id": a, "number": "1", "by": ["cloud"]}));
+    assert_eq!((on(&mut s, "A1"), on(&mut s, "A2")), (vec!["a".into(), "c".into()], vec!["c".to_string()]));
+    run(&mut s, "revision", json!({"id": c, "issued": true}));
+    assert!(refused(&mut s, "sheet_revisions", json!({"sheets": ["A2"], "remove": [c]})).contains("issued"));
+    run(&mut s, "revision", json!({"id": c, "issued": false}));
+    run(&mut s, "sheet_revisions", json!({"sheets": ["A2"], "remove": [c]}));
+    assert!(on(&mut s, "A2").is_empty(), "off the sheets it was issued with too, once Issued is cleared");
+    for p in [
+        json!({}),
+        json!({"sheets": []}),
+        json!({"sheets": ["A1"], "add": [b], "remove": [b]}),
+        json!({"sheets": ["Z9"], "add": [b]}),
+        json!({"sheets": ["A1"], "add": ["nine"]}),
+        json!({"sheets": ["A1"], "add": b}),
+    ] {
+        refused(&mut s, "sheet_revisions", p);
+    }
+}
+
+#[test]
+fn a_sheet_says_its_current_revision_in_its_properties_and_in_a_sheet_list() {
+    let (mut s, _) = sheets();
+    let a = revision(&mut s, "a");
+    run(&mut s, "revision", json!({"id": a, "date": "1/2/26", "issued_to": "City", "issued_by": "Us", "add_to": ["A2"]}));
+    let sheet = s.model.sheet_numbered("A2").expect("a sheet");
+    let said = crate::commands::element_json(&s.model, sheet);
+    let keys = ["", "_date", "_description", "_issued_to", "_issued_by"].map(|k| said[format!("current_revision{k}")].clone());
+    assert_eq!(json!(keys), json!(["1", "1/2/26", "a", "City", "Us"]));
+    let fields = [
+        "Number",
+        "Current Revision",
+        "Current Revision Date",
+        "Current Revision Description",
+        "Current Revision Issued To",
+        "Current Revision Issued By",
+    ];
+    run(&mut s, "schedule", json!({"category": "sheets", "name": "Issues", "fields": fields}));
+    let rows = |s: &Session| {
+        let of = |e: &Element| match e {
+            Element::Schedule(sc) if sc.name == "Issues" => Some(sc.clone()),
+            _ => None,
+        };
+        let (id, sc) = s.model.elements.iter().find_map(|(id, e)| Some((*id, of(e)?))).expect("the schedule");
+        json!(crate::schedule::table_kept(&s.model, Some(id), &sc).expect("a table").rows)
+    };
+    assert_eq!(rows(&s), json!([["A1", null, null, null, null, null], ["A2", "1", "1/2/26", "a", "City", "Us"]]));
+    // The list of revisions isn't an element's: a table kept for the elements as they are would miss this.
+    run(&mut s, "revision", json!({"id": a, "date": "3/4/26"}));
+    assert_eq!(rows(&s)[1][2], "3/4/26");
+}
+
+#[test]
+fn a_cloud_has_a_mark_and_comments_and_a_schedule() {
+    let (mut s, level) = sheets();
+    let [a, b] = ["a", "b"].map(|d| revision(&mut s, d));
+    let one = cloud(&mut s, json!(level), 0.0, 0.0, json!({"revision": a, "mark": "C1", "comments": "Moved the door"}));
+    let two = cloud(&mut s, json!("A2"), 50.0, 50.0, json!({"revision": b}));
+    run(&mut s, "modify", json!({"id": two, "comments": "New detail"}));
+    let l = line(&s, one);
+    assert_eq!((l.mark.as_str(), l.comments.as_str()), ("C1", "Moved the door"));
+    assert_eq!(line(&session(read(&s.model)), two).comments, "New detail", "saved and read");
+    let fields = ["Revision", "Revision Description", "Mark", "Comments", "Sheet Number", "Sheet Name", "View Name"];
+    let plan = s.model.view_name(s.model.guid(level)).expect("a name").to_string();
+    let p = json!({"category": "revisioncloud", "fields": fields});
+    let rows = |s: &mut Session| run(s, "schedule", p.clone())["rows"].clone();
+    assert_eq!(
+        rows(&mut s),
+        json!([["1", "a", "C1", "Moved the door", "A1", "A1", plan], ["2", "b", null, "New detail", "A2", "A2", null]])
+    );
+    let counted = run(
+        &mut s,
+        "schedule",
+        json!({"category": "revisioncloud", "fields": ["Revision", "Count"], "sort": [{"field": "Revision"}], "grouped": true}),
+    )["rows"]
+        .clone();
+    assert_eq!(counted, json!([["1", 1.0], ["2", 1.0]]));
+    // A line that is no cloud has neither.
+    refused(&mut s, "detail_line", json!({"view": level, "start": [0, 0], "end": [1000, 0], "mark": "x"}));
+    refused(&mut s, "modify", json!({"id": one, "comments": "two\nlines"}));
+}

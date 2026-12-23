@@ -79,6 +79,8 @@ enum Kind {
     CloudArc,
     /// The revision a cloud is of, one of the project's list.
     OfRevision,
+    /// A sheet's revisions: Edit… opens Revisions on Sheet.
+    SheetRevisions,
     /// Whether a view is cropped: on crops it to what it shows (`crop`), off uncrops it.
     Crop,
     /// A plan's view range: Edit… opens the View Range dialog.
@@ -450,6 +452,12 @@ fn rows(category: &str) -> &'static [Row] {
         ],
         "revisioncloud" => &[
             ("Identity Data", "revision", msg!("Revision"), OfRevision),
+            ("Identity Data", "revision_number", msg!("Revision Number"), Shown),
+            ("Identity Data", "revision_date", msg!("Revision Date"), Shown),
+            ("Identity Data", "issued_to", msg!("Issued To"), Shown),
+            ("Identity Data", "issued_by", msg!("Issued By"), Shown),
+            ("Identity Data", "mark", "Mark", Text),
+            ("Identity Data", "comments", msg!("Comments"), Text),
             ("Graphics", "style", "Line Style", LineStyle),
             ("Dimensions", "cloud", msg!("Arc Length"), CloudArc),
             ("Dimensions", "length", "Length", LengthShown),
@@ -518,6 +526,12 @@ fn rows(category: &str) -> &'static [Row] {
         "sheet" => &[
             ("Identity Data", "number", msg!("Sheet Number"), Text),
             ("Identity Data", "name", msg!("Sheet Name"), Text),
+            ("Identity Data", "revisions", msg!("Revisions on Sheet"), SheetRevisions),
+            ("Identity Data", "current_revision", msg!("Current Revision"), Shown),
+            ("Identity Data", "current_revision_date", msg!("Current Revision Date"), Shown),
+            ("Identity Data", "current_revision_description", msg!("Current Revision Description"), Shown),
+            ("Identity Data", "current_revision_issued_to", msg!("Current Revision Issued To"), Shown),
+            ("Identity Data", "current_revision_issued_by", msg!("Current Revision Issued By"), Shown),
             ("Other", "size", msg!("Size"), PaperSize),
             ("Other", "orientation", msg!("Orientation"), PaperOrientation),
         ],
@@ -3876,6 +3890,7 @@ impl BimApp {
         let mut also: Option<(&str, Value)> = None;
         let mut crop = None;
         let mut range = false;
+        let mut sheet_revisions = false;
         // An element a link was clicked for: the selection.
         let mut select = None;
         // A view named in a view or a viewport's rows: its own properties replace this element's.
@@ -3994,6 +4009,11 @@ impl BimApp {
                             let r = wide_button(ui, t("Edit…"));
                             r.widget_info(|| WidgetInfo::labeled(Role::Button, true, tf("Edit {}", &[label])));
                             range |= r.clicked();
+                        }
+                        SheetRevisions => {
+                            let r = wide_button(ui, t("Edit…"));
+                            r.widget_info(|| WidgetInfo::labeled(Role::Button, true, tf("Edit {}", &[label])));
+                            sheet_revisions |= r.clicked();
                         }
                         Crop => {
                             let mut on = !val.is_null();
@@ -4371,6 +4391,9 @@ impl BimApp {
         }
         if range {
             self.open_view_ranges(ids);
+        }
+        if sheet_revisions {
+            self.open_sheet_revisions(ids);
         }
         if let Some(name) = edit_framing {
             self.type_dialog = Some(TypeDialog::new(model, "framing", name, ids.to_vec(), self.show_units));

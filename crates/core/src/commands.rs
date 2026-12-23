@@ -4261,7 +4261,7 @@ pub static ALL: &[Command] = &[
          (arcs as long on paper as `revision_settings` says) or an arc length in mm, it draws as a revision cloud's scallops \
          along it (outward round a loop, a scallop ending at each corner), of category `revisioncloud`. It is of `revision`, one \
          of the project's (`revisions`) by id, GUID or number: by default the last not issued, or a new one where there is none; \
-         a number the list hasn't is a new revision of that number, and null is no revision. A cloud gets a tag, the reply's `tag`, \
+         a number the list hasn't is a new revision of that number, and null is no revision. A cloud may have a `mark` and `comments`. It gets a tag, the reply's `tag`, \
          of the default tag type for `revisioncloud` (the first makes `Revision Tag`, a triangle drawn by the annotation family of \
          that name), unless `tag` is false or clouds have no default. A line is insulation or a cloud, \
          not both. An \
@@ -4292,6 +4292,15 @@ pub static ALL: &[Command] = &[
          false`. `add_to` puts it on sheets (ids or numbers) with no cloud of it, `remove_from` takes that back and, once `issued` is \
          cleared, takes it off those it was issued with. Returns its row",
         revisions::revision,
+    ),
+    edit(
+        "sheet_revisions",
+        ui_msg!("Revisions on Sheet"),
+        &[],
+        "{sheets: [sheet, …], add?: [revision, …], remove?: [revision, …]} puts revisions (ids, GUIDs or numbers) on sheets (ids, \
+         GUIDs or numbers) with no cloud of them, or takes that back, all in one step. One a cloud puts on a sheet stays on it, and an \
+         issued one is refused. Returns `sheets`, each with its `revisions` as they now are and why (`by`, as `revisions` says it)",
+        revisions::sheet_revisions,
     ),
     edit(
         "revision_move",
@@ -6916,6 +6925,18 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             let on: Vec<Id> =
                 m.elements.iter().filter(|(_, e)| matches!(e, Element::Viewport(v) if m.same(v.sheet, id))).map(|(id, _)| *id).collect();
             extra.insert("viewports".into(), json!(on));
+            // The last of its revisions, as its title block says it.
+            let last = m.revisions_on(id).last().and_then(|i| m.revisions.get(*i));
+            let said = |f: fn(&crate::revisions::Revision) -> &String| last.map(f).cloned().unwrap_or_default();
+            for (key, v) in [
+                ("current_revision", last.and_then(|r| m.revision_number(r.guid, id)).unwrap_or_default()),
+                ("current_revision_date", said(|r| &r.date)),
+                ("current_revision_description", said(|r| &r.description)),
+                ("current_revision_issued_to", said(|r| &r.issued_to)),
+                ("current_revision_issued_by", said(|r| &r.issued_by)),
+            ] {
+                extra.insert(key.into(), json!(v));
+            }
         }
         Element::Viewport(v) => {
             extra.insert("title".into(), json!(m.view_name(v.view)));
@@ -7117,6 +7138,15 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
                         extra.insert(key.into(), json!(said));
                     }
                 }
+                extra.insert("mark".into(), json!(l.mark));
+                extra.insert("comments".into(), json!(l.comments));
+                extra.insert("view_name".into(), json!(m.view_name(l.view)));
+                // The sheets it shows on: one, but for a view that goes on several.
+                let mut on: Vec<_> = m.sheets_of_cloud(l).into_iter().filter_map(|g| m.sheet(g)).collect();
+                on.sort_by(|a, b| a.number.cmp(&b.number));
+                let said = |f: fn(&crate::model::Sheet) -> &str| on.iter().map(|s| f(s)).collect::<Vec<_>>().join(", ");
+                extra.insert("sheet_number".into(), json!(said(|s| &s.number)));
+                extra.insert("sheet_name".into(), json!(said(|s| &s.name)));
             }
         }
         Element::Spot(sp) if sp.slope => {
@@ -34441,7 +34471,12 @@ fn rounded(c: crate::curves::Curve) -> crate::curves::Curve {
 
 fn detail_line(s: &mut Session, p: &Value) -> R {
     let c = "detail_line";
-    only(c, p, &[&["view", "level", "ceiling", "style", "insulation", "centre_mark", "cloud", "revision", "tag"], CURVE_KEYS].concat())?;
+    only(
+        c,
+        p,
+        &[&["view", "level", "ceiling", "style", "insulation", "centre_mark", "cloud", "revision", "mark", "comments", "tag"], CURVE_KEYS]
+            .concat(),
+    )?;
     let m = &s.model;
     let curve = curve_param(c, p)?;
     let insulation = num(c, p, "insulation")?;
@@ -34458,7 +34493,11 @@ fn detail_line(s: &mut Session, p: &Value) -> R {
     let ceiling = ceiling_param(c, m, p, view)?;
     let view = m.guid(view);
     let revision = if cloud.is_some() { revisions::of_new_cloud(c, s, p)? } else { None };
-    let l = DetailLine { view, ceiling, curve, style, insulation, centre_mark, cloud, revision };
+    let (mark, comments) = (string(c, p, "mark")?.unwrap_or_default(), string(c, p, "comments")?.unwrap_or_default());
+    if cloud.is_none() && !(mark.is_empty() && comments.is_empty()) {
+        return Err(bad(c, "`mark` and `comments` are a revision cloud's: give `cloud` too"));
+    }
+    let l = DetailLine { view, ceiling, curve, style, insulation, centre_mark, cloud, revision, mark, comments };
     let tagged = l.cloud.is_some() && (absent(p.get("tag")) || flag(c, p, "tag")?);
     let m = s.model_mut();
     let id = m.insert(Element::DetailLine(l));

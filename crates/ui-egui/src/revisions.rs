@@ -22,6 +22,8 @@ use crate::style::pal;
 /// How tall the list is before it scrolls.
 const LIST: f32 = 300.0;
 
+pub(crate) mod on_sheet;
+
 /// What a row's cell holds: the command's key, the column's name and how wide it is.
 const TEXTS: [(&str, &str, f32); 5] = [
     ("number", msg!("No."), 64.0),

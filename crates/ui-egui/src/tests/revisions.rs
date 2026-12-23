@@ -246,6 +246,48 @@ fn find_has_the_window_and_the_cloud() {
     assert!(h.state().revisions.is_some(), "the window is open");
 }
 
+#[test]
+fn revisions_are_ticked_for_the_sheets_picked_from_their_properties() {
+    let sheets = "sheet {\"number\": \"A1\", \"name\": \"Plans\"}\nsheet {\"number\": \"A2\", \"name\": \"Details\"}\n\
+                  place {\"sheet\": \"A1\", \"view\": \"Level 1\"}";
+    let cloud = "detail_line {\"centre\": [3000, 3000], \"radius\": 1000, \"cloud\": \"paper\", \"revision\": \"1\"}";
+    let mut h = app(&format!("{BOX}\n{TWO}\n{sheets}\n{cloud}"));
+    let [one, two] = ids(&h, "sheet")[..] else { panic!("two sheets") };
+    let on = |h: &Harness<BimApp>, id| h.state().session.model.revisions_on(id);
+    h.state_mut().open_sheet(Sheet::Paper(one));
+    h.run();
+    let steps = h.state().session.history().len();
+    press(&mut h, "Edit Revisions on Sheet");
+    assert!(h.query_by_label("Revisions on Sheet A1").is_some());
+    let first = h.get_by_role_and_label(Role::CheckBox, "1 - Permit set").accesskit_node();
+    assert!(first.is_disabled() && first.toggled() == Some(egui::accesskit::Toggled::True), "a cloud puts it there");
+    press(&mut h, "2 - Porch");
+    press(&mut h, "OK");
+    assert_eq!((on(&h, one), h.state().session.history().len()), (vec![0, 1], steps + 1));
+    // Both sheets: on one of them, it is mixed; ticked, it goes on both.
+    h.state_mut().open_sheet_revisions(&[one, two]);
+    h.run();
+    let mixed = h.get_by_role_and_label(Role::CheckBox, "2 - Porch").accesskit_node().toggled();
+    assert_eq!(mixed, Some(egui::accesskit::Toggled::Mixed));
+    press(&mut h, "2 - Porch");
+    press(&mut h, "OK");
+    assert_eq!((on(&h, one), on(&h, two)), (vec![0, 1], vec![1]));
+    assert_eq!(field(&h, one, "current_revision"), json!("2"));
+}
+
+#[test]
+fn a_clouds_mark_and_comments_are_typed_in_properties() {
+    let cloud = "detail_line {\"start\": [0, 0], \"end\": [3000, 0], \"cloud\": \"paper\"}";
+    let mut h = app(&format!("{BOX}\n{TWO}\n{cloud}"));
+    let id = ids(&h, "revisioncloud")[0];
+    h.state_mut().selection = vec![id];
+    h.run();
+    cell(&mut h, "Mark", "C1");
+    cell(&mut h, "Comments", "Moved the door");
+    assert_eq!((field(&h, id, "mark"), field(&h, id, "comments")), (json!("C1"), json!("Moved the door")));
+    assert!(h.query_by_label("Revision Date").is_some(), "its revision's own, to read");
+}
+
 /// The Revisions window, the clouds and their tags in a plan, and the tag's Type Properties, light and dark: `revisions-*.png`
 /// where `BIMCRAFT_REVISION_SHOTS` says (only then).
 #[test]
