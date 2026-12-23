@@ -180,7 +180,7 @@ pub(super) fn area_check(s: &mut Session, p: &Value) -> R {
 }
 
 /// Takes area lines after the walls the command moved from under them, in its own step, and adds to its reply `v` the lines that
-/// went (`area_lines`), the areas whose whole loop went (`areas`), those whose label a wall went over (`area_labels`), those left with no loop (`areas_lost`) and what they no longer reach. Where they can't be laid the walls still move, and the reply says which
+/// went (`area_lines`), the areas that went with their loop (`areas`), those whose label a wall went over (`area_labels`), those left with no loop (`areas_lost`) and what they no longer reach. Where they can't be laid the walls still move, and the reply says which
 /// lines are off them.
 pub(crate) fn follow(s: &mut Session, before: &Model, mut v: Value) -> Value {
     for (id, picked) in areas::turned_ties(&s.model, before) {
@@ -194,14 +194,14 @@ pub(crate) fn follow(s: &mut Session, before: &Model, mut v: Value) -> Value {
     }
     // First, so that no side of a porch that went with its house is run on to meet it.
     let drawn = areas::carried_drawn(&s.model, before);
-    let mut went: Vec<Value> = Vec::new();
+    let mut lines: Vec<Value> = Vec::new();
     for d in &drawn {
         if matches!(s.model.elements.get(d.id), Some(Element::AreaLine(l)) if areas::same_line(&l.curve, &d.curve)) {
             continue;
         }
         if let Some(Element::AreaLine(l)) = s.model_mut().elements.get_mut(d.id) {
             l.curve = d.curve.clone();
-            went.push(json!(d.id));
+            lines.push(json!(d.id));
         }
     }
     for again in all {
@@ -222,12 +222,11 @@ pub(crate) fn follow(s: &mut Session, before: &Model, mut v: Value) -> Value {
             }
         }
     }
-    let names = areas::carried_areas(&s.model, before, &drawn);
-    for (id, point, label) in &names {
-        if let Some(Element::Area(a)) = s.model_mut().elements.get_mut(*id) {
-            (a.point, a.label) = (*point, *label);
-        }
-    }
+    let mut names: Vec<Value> = Vec::new();
+    let went = areas::carried_areas(&s.model, before, &drawn);
+    place(s, went, &mut names);
+    let kept = areas::kept_loops(&s.model, before);
+    place(s, kept, &mut names);
     let labels = areas::labels_back_in(&s.model, before);
     for (id, at) in &labels {
         if let Some(Element::Area(a)) = s.model_mut().elements.get_mut(*id) {
@@ -236,8 +235,8 @@ pub(crate) fn follow(s: &mut Session, before: &Model, mut v: Value) -> Value {
     }
     if let Some(o) = v.as_object_mut() {
         add(o, "area_labels", &labels.iter().map(|(id, _)| json!(id)).collect::<Vec<_>>());
-        add(o, "area_lines", &went);
-        add(o, "areas", &names.iter().map(|(id, ..)| json!(id)).collect::<Vec<_>>());
+        add(o, "area_lines", &lines);
+        add(o, "areas", &names);
         // A joint of one round may be gone with the next.
         if let Some(list) = o.get_mut("area_lines").and_then(Value::as_array_mut) {
             list.retain(|id| id.as_u64().and_then(|id| Id::try_from(id).ok()).is_some_and(|id| s.model.elements.contains_key(id)));
@@ -247,6 +246,16 @@ pub(crate) fn follow(s: &mut Session, before: &Model, mut v: Value) -> Value {
         add(o, "warnings", said.get(..10).unwrap_or(&said));
     }
     v
+}
+
+/// Each area of `to` put at its point, its label where that says, and named in `names`.
+fn place(s: &mut Session, to: Vec<(Id, P2, Option<P2>)>, names: &mut Vec<Value>) {
+    for (id, point, label) in to {
+        if let Some(Element::Area(a)) = s.model_mut().elements.get_mut(id) {
+            (a.point, a.label) = (point, label);
+            names.push(json!(id));
+        }
+    }
 }
 
 /// `more` put into list `key` of `o`, less what it holds already.
@@ -456,6 +465,16 @@ pub(super) fn area(s: &mut Session, p: &Value) -> R {
     set = m.area_types.get(&type_name).map(|t| t.set.clone());
     let area = Area { level, name, type_name, point, label: None, comments: string(c, p, "comments")?.unwrap_or_default() };
     let id = s.model_mut().insert(Element::Area(area));
+    // Clicked close to a wall, its name still stands clear of it.
+    let clear = match s.model.elements.get(id) {
+        Some(Element::Area(a)) => Areas::new(&s.model).bound(id, a).ok().and_then(|g| areas::label_clear(&s.model, a, &g)),
+        _ => None,
+    };
+    if clear.is_some()
+        && let Some(Element::Area(a)) = s.model_mut().elements.get_mut(id)
+    {
+        a.label = clear;
+    }
     let m = &s.model;
     let mut out = told(m, id);
     out["id"] = json!(id);
