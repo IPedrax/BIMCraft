@@ -287,6 +287,30 @@ pub(crate) fn pasted(to: &Model, from: &Model, t: &Tag, now: &Tag, level: Guid, 
     }
 }
 
+/// Of tags `ids`, copied to where `to` takes them while what each names stays: those that come to another of its kind, each as it names
+/// that one.
+pub(crate) fn landed(m: &Model, ids: impl IntoIterator<Item = Id>, to: &dyn Fn(P2) -> P2) -> BTreeMap<Id, Tag> {
+    let copied: Vec<(Id, Lost)> = (ids.into_iter())
+        .filter_map(|id| match m.elements.get(id) {
+            Some(Element::Tag(t)) => Some((id, Lost::of(m, t)?)),
+            _ => None,
+        })
+        .map(|(id, lost)| (id, Lost { at: lost.at.map(to), head: to(lost.head), ..lost }))
+        .collect();
+    let kinds: BTreeSet<&str> = copied.iter().map(|(_, lost)| lost.category).collect();
+    let there: Vec<Spot> = if kinds.is_empty() {
+        Vec::new()
+    } else {
+        m.elements.iter().filter(|(_, e)| kinds.contains(e.category())).filter_map(|(id, _)| Spot::of(m, *id)).collect()
+    };
+    (copied.into_iter())
+        .filter_map(|(id, lost)| {
+            let on = lost.found(m, &there, |_| true).filter(|on| m.elements.guid(*on) != Some(lost.was.host))?;
+            Some((id, lost.on(m, on)?))
+        })
+        .collect()
+}
+
 /// The way the things of door, window or component `e` go in plan, along it and across it; none for anything else.
 fn ways(m: &Model, e: &Element) -> Option<[P2; 2]> {
     let side = |flipped: bool| if flipped { -1.0 } else { 1.0 };
