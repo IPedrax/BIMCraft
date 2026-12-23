@@ -2,7 +2,7 @@
 //! are the call's parameters. The schema is free JSON, so what the window doesn't understand is a text field that says
 //! so: it never refuses a plugin whose parameters it can't read.
 
-use bimcraft_core::model::Model;
+use bimcraft_core::model::{Element, Model};
 use bimcraft_plugin::{Choice, Function};
 use egui::{Align, ComboBox, Context, Id as UiId, Label, Layout, RichText, TextEdit, Ui};
 use serde_json::{Map, Value, json};
@@ -45,6 +45,7 @@ enum Kind {
     Text,
     Choice(Vec<Choice>),
     Level,
+    View3D,
     Length,
     Area,
     Volume,
@@ -239,7 +240,7 @@ impl PluginForm {
                     field.text =
                         field.choice.as_ref().map_or_else(String::new, |v| v.as_str().map_or_else(|| v.to_string(), str::to_string));
                 }
-                Kind::Level | Kind::Library(_) | Kind::Text | Kind::Path => {
+                Kind::Level | Kind::Library(_) | Kind::View3D | Kind::Text | Kind::Path => {
                     if let Some(text) = value.as_str() {
                         field.text = text.to_string();
                     }
@@ -317,7 +318,7 @@ impl PluginForm {
                     .clone()
                     .or_else(|| options.iter().find(|c| c.label == field.text).map(|c| c.value.clone()))
                     .ok_or_else(|| tf("{}: This field is required", &[what]))?,
-                Kind::Level | Kind::Library(_) | Kind::Text | Kind::Path => {
+                Kind::Level | Kind::Library(_) | Kind::View3D | Kind::Text | Kind::Path => {
                     let text = field.text.trim();
                     if text.is_empty() {
                         if field.required {
@@ -365,6 +366,15 @@ fn field_of(
         }
         Kind::Level => {
             let value = default.and_then(Value::as_str).map(str::to_string).or_else(|| levels.first().cloned());
+            (value.unwrap_or_default(), None)
+        }
+        Kind::View3D => {
+            let views = view3d_names(model);
+            let value = default
+                .and_then(Value::as_str)
+                .filter(|name| !name.is_empty())
+                .map(str::to_string)
+                .or_else(|| if views.iter().any(|name| name == "{3D}") { Some("{3D}".to_string()) } else { views.first().cloned() });
             (value.unwrap_or_default(), None)
         }
         Kind::Library(kind) => {
@@ -427,6 +437,7 @@ fn kind_of(property: &Value) -> Kind {
     if let Some(kind) = property.get("x-bimcraft").and_then(|x| x.get("kind")).and_then(Value::as_str) {
         return match kind {
             "level" => Kind::Level,
+            "view3d" => Kind::View3D,
             "length" => Kind::Length,
             "area" => Kind::Area,
             "volume" => Kind::Volume,
@@ -522,14 +533,28 @@ fn plain_number(text: &str) -> Option<f64> {
 /// What the form's fields are drawn against: the project's levels and library, and its units.
 struct FormInfo {
     model_levels: Vec<String>,
+    model_views: Vec<String>,
     library: Vec<(String, String)>,
     units: bimcraft_core::units::Units,
+}
+
+/// The names of the model's 3D views, in model order: what a `view3d` field lists.
+fn view3d_names(model: &Model) -> Vec<String> {
+    model
+        .lookup()
+        .rare("view3d")
+        .filter_map(|id| match model.elements.get(id) {
+            Some(Element::View3D(view)) => Some(view.name.clone()),
+            _ => None,
+        })
+        .collect()
 }
 
 impl FormInfo {
     fn of(model: &Model) -> FormInfo {
         FormInfo {
             model_levels: model.levels().iter().map(|(_, level)| level.name.clone()).collect(),
+            model_views: view3d_names(model),
             library: model.library.entries().map(|(_, e)| (e.kind.to_string(), e.name.clone())).collect(),
             units: model.units,
         }
@@ -634,10 +659,11 @@ fn field_ui(ui: &mut Ui, field: &mut PluginField, info: &FormInfo) {
                 .response
                 .labelled_by(named);
         }
-        Kind::Level | Kind::Library(_) => {
+        Kind::Level | Kind::Library(_) | Kind::View3D => {
             let named = caption(ui, field);
             let names: Vec<String> = match &field.kind {
                 Kind::Level => info.model_levels.clone(),
+                Kind::View3D => info.model_views.clone(),
                 Kind::Library(kind) => info.of_kind(kind).into_iter().map(str::to_string).collect(),
                 _ => Vec::new(),
             };

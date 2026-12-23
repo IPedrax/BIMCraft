@@ -1371,6 +1371,22 @@ The window still draws on the real card; only the presentation is virtual. To se
 main thread while the scenario runs (`eu-stack -p PID`, which needs no privileges where `perf` does): the frames named in the
 samples are the ones to fix. Measured with it on the annotated 100-storey tower (2026-11-14): [large projects](../large-project-files-todo.md).
 
+## LuxCoreRender settings and render windows
+
+File > Settings > Rendering (`settings.rs`, `Page::Rendering`) keeps the host's LuxCoreRender settings in
+`settings.json` under `render.luxcore`: `console` (the `luxcoreconsole` path; empty searches `PATH` and standard
+folders, and headless hosts also read `BIMCRAFT_LUXCORE_CONSOLE`), `keep_temp`, `threads` (0 = auto), `max_triangles`
+(default 10,000,000) and `sun_latitude`/`sun_longitude` (55.75/37.62, used by `sun_sky` when the project has no WGS84
+position). Test calls `luxcore_render_info` and shows the version, engines, OpenCL availability, device count and
+binary. The settings are mirrored into the session, whose `luxcore` jobs build scenes from the current view, run
+`luxcoreconsole` without a shell and remove their temporary folders when done (or on failure/cancel/session exit).
+
+`ui-egui/src/luxcore.rs` polls `bimcraft_core::luxcore::ui_jobs` each frame: a new active job opens a native
+progress dialog with phase, percentage, samples, elapsed time and Cancel (closing it leaves the render running),
+while the status stays queryable through `luxcore_render_status`. A finished job with `open: true` opens a PNG
+viewer with **Open Folder** and **Close**; failures show the error in the status bar and, if the progress dialog is
+open, there with a button to Settings > Rendering. Headless/CLI/MCP hosts have no windows and use the commands alone.
+
 ## Compressed save
 
 File > Settings > Files has **Compressed save** (a tick in the File menu too), off at first and kept in `settings.json`: on, Save

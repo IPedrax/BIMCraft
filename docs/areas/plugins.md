@@ -125,7 +125,7 @@ BIMCraft commands, but not the commands of other plugins.
 "selection":[100123,100124],"selection_guids":["6f5e7e2a-1d3b-4c0a-9a55-0f3e5d7c8b91","a1b2c3d4-e5f6-4789-8abc-def012345678"],
 "markdown_reports":true,"plugin_dialogs":true,"dialog_links":true,"dialog_tones":true,"progress_batches":true,
 "elements_options":{"count_only":true,"only":true,"categories":true},"box_hits":true,"room_dimension_plan":true,
-"door_dimension_plan":true,"building_dimension_plan":true,"building_dimension_axes":true,
+"door_dimension_plan":true,"building_dimension_plan":true,"building_dimension_axes":true,"luxcore_render":true,
 "host_id":"64f1c0de9a7b4e2d8c3f5a6b7d8e9f00","host_binding":true,"trusted_clock":true,"plugin_failures":true,
 "limits":{"profile":"default","fuel":500000000,"commands":5000,"batch_seconds":1800},
 "now":{"unix":1765454531,"text":"2026-12-11 14:02:11","monotonic_ms":184500}}`. The `limits` field is an
@@ -162,8 +162,11 @@ dimensions" below). `building_dimension_axes` is `true` when the host accepts `a
 installation's stable 32-hex id (see "ABI 5" below), `host_binding` is `true` when it is stable between restarts
 (saved in `host.json` or derived from the system's installation id), `trusted_clock` is `true` when the clock's
 high-water mark can be kept in `clock.json`, and `plugin_failures` is `true` when the host records sandbox failures
-under the reserved `host.errors` storage key. They are extensions of ABI 5 with no new imports; an older host leaves
-them out, so a plugin checks each and keeps its earlier calls.
+under the reserved `host.errors` storage key. `luxcore_render` is `true` when the host runs the LuxCoreRender
+commands (`luxcore_render_info`, `luxcore_render`, `luxcore_render_status` and `luxcore_render_cancel`, see
+"LuxCoreRender: hybrid render commands" below); a plugin checks it before calling them, and an older host leaves it
+out. They are extensions of ABI 5 with no new imports; an older host leaves them out, so a plugin checks each and
+keeps its earlier calls.
 
 A handler error in the SDK arrives as `{"bimcraftError": "..."}`: the host turns it into a call error, and the
 transaction rolls back everything that changed.
@@ -286,7 +289,8 @@ For a plugin that asks, the window shows a "File access" row, the plugin's own d
 Which command touches the disk is said by a **core label**, not by a list in the plugin: every command in
 `crates/core/src/commands.rs` has a `files` field — `Read`, `Write`, `None`, or `Conditional` for one that takes a
 path only with some parameters (`render` with `path`, `family` with `path`/`save`, `material` with `texture.path`,
-`favorite` with any action except `list`). The decision on the parameters is made by `engine::touches_files`. In the
+`favorite` with any action except `list`, `luxcore_render` always as `Write`). The decision on the parameters is made by
+`engine::touches_files`. In the
 agent catalog such commands gain a `"files": "read"|"write"|"conditional"` field, and the guard test
 `a_command_that_takes_a_path_is_marked_as_touching_files` fails when a command gains a `path`, `save` or
 `texture.path` parameter without the label.
@@ -626,6 +630,59 @@ annotations, furniture or other levels don't trigger replanning. Reopening a pro
 Files with `{"layer": k}` or `building_chain` are format 22; earlier builds of 22 may refuse them (`unknown
 variant`/`unknown field`), while older files open unchanged.
 
+## LuxCoreRender: hybrid render commands
+
+The host can build a LuxCoreRender scene from the current model's 3D view and run an external `luxcoreconsole` in a
+background job, writing a PNG. The plugin passes only parameters; it never passes the executable path, arguments or
+environment variables. The four commands are advertised by `host_info().luxcore_render`:
+
+| Command | Files permission | Purpose |
+|---|---|---|
+| `luxcore_render_info {}` | none | availability, version, engines, OpenCL devices and defaults; a missing LuxCore is a normal `available: false` answer |
+| `luxcore_render {view?, path?, width?, height?, engine?, samples?, denoise?, exposure?, lighting?, hdri_path?, hdri_rotation?, sun_date?, sun_time?, interior_fill?, interior_intensity?, background?, background_color?, glass_preset?, glass_ior?, glass_roughness?, open?, timeout_s?}` | `Write` | validate, build the scene snapshot and start the job; answers `{job, state: "queued", output: {path, width, height}}` |
+| `luxcore_render_status {job}` | none | `{job, state, phase, progress, samples_done, samples_total, elapsed_ms, output, warnings, error}` |
+| `luxcore_render_cancel {job}` | none | cancel a queued/running job idempotently; answers `{job, state}` |
+
+Defaults are 1920×1080, `PATHCPU`, 128 samples, denoise on, exposure 0 EV, `sun_sky`, 3600 s timeout and interior
+intensity 10 W/m². `view` is a 3D view's name or GUID (empty or `{3D}` is the default 3D view); plans, sections and
+sheets answer `unsupported_view`. `path` defaults to `<project-or-temp>-luxcore.png` and must end in `.png`. Image
+sizes are 64–8192, samples 1–100000, exposure −5…5, `hdri_rotation` 0…360, `interior_intensity` 0…100, timeout 1–86400.
+`lighting: "hdri"` requires a readable `.hdr`/`.exr` at `hdri_path` or fails with `hdri_missing` before a process runs.
+`sun_date` and `sun_time` are `YYYY-MM-DD` and `HH:MM[:SS]`; the host uses the project's WGS84 position, or the
+settings' default coordinates (55.75° N, 37.62° E) when it has none. `background` is `scene` (default: the lighting
+background), `view` (the selected 3D view's fill and ground, painted into `background.png`; a view with no background
+falls back to `scene` with a warning), `solid` (one colour `background_color`, `#rrggbb`, default `#78a6d6`) or
+`transparent` (an RGBA PNG with alpha 0 where nothing is drawn). `view`/`solid` use LuxCore's `BACKGROUND_IMG` plugin
+and the film's alpha channel; `transparent` writes `RGBA_IMAGEPIPELINE`. Glass material overrides: `glass_preset` is
+`auto` (the transparency mapping below), `clear` (smooth `glass`) or `frosted` (`roughglass` with `glass_roughness`,
+0–1, default 0.15); `glass_ior` (1–3, default 1.5) sets the glass IOR for every transparent material.
+
+The scene uses the same visibility, phases, design options and section box as the 3D view, in metres with Z up (no
+axis swap or mirror), with the section box clipping geometry. Materials keep their sRGB colours (linearised for
+LuxCore), transparency (opaque matte, mix diffuse/glass below 50%, glass or rough glass from 50% to 100%, IOR 1.5
+unless `glass_ior` changes it; `glass_preset` can force smooth `glass` or `roughglass` with `glass_roughness`),
+and textures: project pictures become `imagemap` textures with generated box/triplanar UVs honouring tile size,
+angle and offset; brick/block/boards/roof kinds map to procedural `brick` and tile to `checkerboard2d`; kinds without
+a close equivalent fall back to the base colour once per material with a warning. Point clouds are skipped with
+`point clouds are not rendered`. The camera follows the 3D view's perspective or parallel projection; perspective
+keeps the horizontal field of view and parallel uses the same frame scale. `interior_fill: true` adds one ceiling
+emissive quad per closed room at ceiling height minus 100 mm, with power `room area (m²) × interior_intensity` W;
+rooms without a closed outline are skipped with a warning, and no closed rooms yields `no closed rooms for interior
+fill`.
+
+A second `luxcore_render` while a job is queued/running fails with `render_busy` naming the active job. Unknown or
+expired job ids answer `job_unknown` (terminal jobs are kept at least 10 minutes). Errors from `luxcore_render` begin
+with their code (`bad_param`, `unsupported_view`, `unsupported_format`, `luxcore_missing`, `luxcore_version`,
+`luxcore_start_failed`, `luxcore_failed`, `opencl_unavailable`, `render_busy`, `scene_empty`, `scene_too_large`,
+`no_camera`, `hdri_missing`, `write_failed`, `timeout`, `internal`); a job's `error` is `{code, message}` with the same
+codes. The render changes no model, history, selection, active view or camera. `luxcore_render` writes through the
+same write policy as other file commands; a successful job installs its PNG atomically and removes its temporary
+folder (unless Settings > Rendering keeps temp files). `open: true` shows the result in the desktop's native viewer;
+headless hosts ignore it. The host resolves the console from Settings > Rendering (which also has Test, keep temp
+files, threads, the triangle limit and default sun coordinates) or, for headless hosts, `BIMCRAFT_LUXCORE_CONSOLE`,
+then PATH and standard installation folders. The scene is deterministic for the same model, view, parameters and
+LuxCore version.
+
 ## CLI, MCP and agents
 
 Plugins are read at the start of `bimcraft-cli run`, `bimcraft-cli mcp` (the server's own session) and the desktop
@@ -773,6 +830,7 @@ BIMCraft extensions live in the `x-bimcraft` namespace so they don't clash with 
   "type": "object",
   "properties": {
     "level": {"type": "string", "x-bimcraft": {"kind": "level"}},
+    "view":  {"type": "string", "x-bimcraft": {"kind": "view3d"}},
     "width": {"type": "number", "x-bimcraft": {"kind": "length"}},
     "wall":  {"type": "string", "x-bimcraft": {"kind": "library:type:wall"}},
     "ids":   {"type": "array",  "x-bimcraft": {"kind": "selection"}},
@@ -783,6 +841,7 @@ BIMCraft extensions live in the `x-bimcraft` namespace so they don't clash with 
 ```
 
 - `level` — a drop-down list of the project's levels.
+- `view3d` — a drop-down list of the project's 3D views by name; a view list names the existing `View3D` elements only.
 - `length` — input in the project's units; the call gets a number in mm (as with PyAddins).
 - `library:<kind>` — a list of library names of the requested kind.
 - `selection` — the current selection, read-only; not sent.
@@ -1473,6 +1532,6 @@ them gives arbitrary UI, HTML/webview, windows of its own, arbitrary static icon
 limits. A function's `dialog` answer and `host_info().plugin_dialogs`, `dialog_links` and `dialog_tones` are optional
 extensions of ABI 5 with no new imports: a plugin checks the flags and falls back to its panel list or a plain dialog
 on an older host. `host_info().elements_options`, `box_hits`, `room_dimension_plan`, `door_dimension_plan`,
-`building_dimension_plan`, `building_dimension_axes`, `host_id`, `host_binding`, `trusted_clock`, `plugin_failures`
+`building_dimension_plan`, `building_dimension_axes`, `luxcore_render`, `host_id`, `host_binding`, `trusted_clock`, `plugin_failures`
 and `now.monotonic_ms` are extensions of the same kind: a plugin checks them and keeps its earlier calls when they are
 absent. There is one budget: 500 million fuel and 5000 commands per batch; the batch emergency guard is 30 minutes.

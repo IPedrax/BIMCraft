@@ -139,6 +139,13 @@ pub struct Settings {
     pub cloud_points_3d: Option<u32>,
     /// The folder scans' indexes are kept in, and looked for in: none for beside each project.
     pub cloud_index_dir: Option<String>,
+    /// LuxCoreRender: the console executable when the user picked one, its diagnostic switches and defaults.
+    pub luxcore_console: Option<String>,
+    pub luxcore_keep_temp: bool,
+    pub luxcore_threads: u32,
+    pub luxcore_max_triangles: u64,
+    pub luxcore_sun_latitude: f64,
+    pub luxcore_sun_longitude: f64,
     /// Grid snapping applies to every view, using the active view's enabled lattice.
     pub grid_snapping: bool,
     /// Select Elements by Face, in a family document's plans and elevations: a face selects what it is of.
@@ -226,6 +233,14 @@ impl Settings {
             "window": self.window.to_json(),
             "high_contrast": self.high_contrast,
             "point_clouds": {"memory_mb": self.cloud_memory_mb, "points_3d": self.cloud_points_3d, "index_dir": self.cloud_index_dir},
+            "render": {"luxcore": {
+                "console": self.luxcore_console,
+                "keep_temp": self.luxcore_keep_temp,
+                "threads": self.luxcore_threads,
+                "max_triangles": self.luxcore_max_triangles,
+                "sun_latitude": self.luxcore_sun_latitude,
+                "sun_longitude": self.luxcore_sun_longitude,
+            }},
             "grid_snapping": self.grid_snapping,
             "guide_style": self.guide_style.code(),
             "tab_colors": tab_colors,
@@ -300,6 +315,33 @@ impl Settings {
                 serde_json::Value::String(d) if !d.trim().is_empty() && d.len() <= 4096 => Some(d.clone()),
                 _ => base.cloud_index_dir.clone(),
             },
+            luxcore_console: match v.pointer("/render/luxcore/console") {
+                Some(Value::Null) => None,
+                Some(Value::String(s)) if s.trim().is_empty() => None,
+                Some(Value::String(s)) if s.len() <= 4096 => Some(s.clone()),
+                _ => base.luxcore_console.clone(),
+            },
+            luxcore_keep_temp: v.pointer("/render/luxcore/keep_temp").and_then(Value::as_bool).unwrap_or(base.luxcore_keep_temp),
+            luxcore_threads: v
+                .pointer("/render/luxcore/threads")
+                .and_then(Value::as_u64)
+                .filter(|n| *n <= 1024)
+                .map_or(base.luxcore_threads, |n| n as u32),
+            luxcore_max_triangles: v
+                .pointer("/render/luxcore/max_triangles")
+                .and_then(Value::as_u64)
+                .filter(|n| (1..=1_000_000_000).contains(n))
+                .unwrap_or(base.luxcore_max_triangles),
+            luxcore_sun_latitude: v
+                .pointer("/render/luxcore/sun_latitude")
+                .and_then(Value::as_f64)
+                .filter(|n| n.is_finite() && (-90.0..=90.0).contains(n))
+                .unwrap_or(base.luxcore_sun_latitude),
+            luxcore_sun_longitude: v
+                .pointer("/render/luxcore/sun_longitude")
+                .and_then(Value::as_f64)
+                .filter(|n| n.is_finite() && (-180.0..=180.0).contains(n))
+                .unwrap_or(base.luxcore_sun_longitude),
             grid_snapping: v["grid_snapping"].as_bool().unwrap_or(base.grid_snapping),
             guide_style: v["guide_style"].as_str().and_then(GuideStyle::from_code).unwrap_or(base.guide_style),
             tab_colors: crate::tabcolors::TabColors::from_json(&v["tab_colors"], base.tab_colors),
@@ -395,6 +437,7 @@ pub enum Page {
     Interface,
     Performance,
     Graphics,
+    Rendering,
     Files,
     Templates,
     Agents,
@@ -404,10 +447,11 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Page; 9] = [
+    pub const ALL: [Page; 10] = [
         Page::Interface,
         Page::Performance,
         Page::Graphics,
+        Page::Rendering,
         Page::Files,
         Page::Templates,
         Page::Agents,
@@ -421,6 +465,7 @@ impl Page {
             Page::Interface => "User Interface",
             Page::Performance => msg!("Performance"),
             Page::Graphics => "Graphics",
+            Page::Rendering => msg!("Rendering"),
             Page::Files => msg!("Files"),
             Page::Templates => msg!("Templates"),
             Page::Agents => msg!("Agents"),
@@ -554,6 +599,14 @@ impl BimApp {
         (self.scan_memory_mb, self.scan_points) = (kept.cloud_memory_mb, kept.cloud_points_3d);
         self.use_scan_memory();
         self.session.index_dir = kept.cloud_index_dir.as_ref().map(std::path::PathBuf::from);
+        self.luxcore_path = kept.luxcore_console.clone().unwrap_or_default();
+        self.luxcore_keep_temp = kept.luxcore_keep_temp;
+        self.luxcore_threads = kept.luxcore_threads;
+        self.luxcore_max_triangles = kept.luxcore_max_triangles;
+        self.luxcore_sun_latitude = kept.luxcore_sun_latitude;
+        self.luxcore_sun_longitude = kept.luxcore_sun_longitude;
+        self.sync_luxcore_settings();
+        bimcraft_core::luxcore::invalidate_probe(&self.session);
         self.grid_snapping = kept.grid_snapping;
         self.guide_style = kept.guide_style;
         self.tab_colors = kept.tab_colors.clone();
@@ -633,6 +686,12 @@ impl BimApp {
             cloud_memory_mb: self.scan_memory_mb,
             cloud_points_3d: self.scan_points,
             cloud_index_dir: self.session.index_dir.as_ref().map(|d| d.to_string_lossy().into_owned()),
+            luxcore_console: if self.luxcore_path.trim().is_empty() { None } else { Some(self.luxcore_path.clone()) },
+            luxcore_keep_temp: self.luxcore_keep_temp,
+            luxcore_threads: self.luxcore_threads,
+            luxcore_max_triangles: self.luxcore_max_triangles,
+            luxcore_sun_latitude: self.luxcore_sun_latitude,
+            luxcore_sun_longitude: self.luxcore_sun_longitude,
             grid_snapping: self.grid_snapping,
             guide_style: self.guide_style,
             tab_colors: self.tab_colors.clone(),
@@ -697,6 +756,7 @@ impl BimApp {
                             Page::Interface => self.interface_page(ui, ctx),
                             Page::Performance => self.performance_page(ui),
                             Page::Graphics => self.graphics_page(ui),
+                            Page::Rendering => self.rendering_page(ui, ctx),
                             Page::Files => self.files_page(ui),
                             Page::Templates => self.templates_page(ui, ctx),
                             Page::Agents => self.agents_page(ui),
@@ -1121,6 +1181,114 @@ fn graphics_later(ui: &mut Ui) {
 }
 
 impl BimApp {
+    fn rendering_page(&mut self, ui: &mut Ui, ctx: &Context) {
+        heading(ui, "LuxCore");
+        ui.label(
+            RichText::new(t("LuxCoreRender is an external renderer. BIMCraft runs luxcoreconsole from this path, or finds it on PATH \
+                 and in the usual installation folders; plugins only start the host's LuxCore job."))
+            .small()
+            .color(pal().muted),
+        );
+        ui.horizontal(|ui| {
+            let l = ui.label(t("luxcoreconsole executable"));
+            ui.add(
+                egui::TextEdit::singleline(&mut self.luxcore_path)
+                    .desired_width(300.0)
+                    .hint_text(t("Auto (search PATH and standard folders)")),
+            )
+            .labelled_by(l.id);
+            if ui.button(t("Choose…")).clicked() {
+                let dialog = rfd::AsyncFileDialog::new().set_title(t("Choose luxcoreconsole"));
+                self.ask_file(ctx, dialog, false, |app, path| {
+                    app.luxcore_path = path.to_string_lossy().into_owned();
+                    app.luxcore_test = None;
+                    app.sync_luxcore_settings();
+                });
+            }
+        });
+        let mut test = false;
+        let mut clear = false;
+        ui.horizontal(|ui| {
+            if ui.button(t("Test")).clicked() {
+                test = true;
+            }
+            if self.luxcore_test.is_some() && ui.button(t("Clear")).clicked() {
+                clear = true;
+            }
+        });
+        if clear {
+            self.luxcore_test = None;
+        }
+        if let Some((ok, message)) = &self.luxcore_test {
+            ui.add(egui::Label::new(RichText::new(message).color(if *ok { pal().success } else { pal().error })).selectable(true));
+        }
+        ui.add_space(8.0);
+        ui.checkbox(&mut self.luxcore_keep_temp, t("Keep render temp files"))
+            .on_hover_text(t("Leave the scene, config, mesh and log files of each LuxCore render in its temporary folder for debugging."));
+        ui.horizontal(|ui| {
+            let l = ui.label(t("Render threads"));
+            ui.add(egui::DragValue::new(&mut self.luxcore_threads).range(0..=1024))
+                .labelled_by(l.id)
+                .on_hover_text(t("CPU threads for LuxCore; 0 lets LuxCore choose."));
+            ui.label(t("0 = auto"));
+        });
+        ui.horizontal(|ui| {
+            let l = ui.label(t("Triangle limit"));
+            ui.add(egui::DragValue::new(&mut self.luxcore_max_triangles).range(1..=1_000_000_000).speed(100_000.0))
+                .labelled_by(l.id)
+                .on_hover_text(t("A LuxCore scene with more triangles than this is refused before the render starts."));
+        });
+        heading(ui, "Sun without a project position");
+        ui.horizontal(|ui| {
+            let l = ui.label(t("Latitude"));
+            ui.add(egui::DragValue::new(&mut self.luxcore_sun_latitude).range(-90.0..=90.0).suffix("°"))
+                .labelled_by(l.id)
+                .on_hover_text(t("WGS84 latitude used by sun_sky when the project has no georeferenced position."));
+        });
+        ui.horizontal(|ui| {
+            let l = ui.label(t("Longitude"));
+            ui.add(egui::DragValue::new(&mut self.luxcore_sun_longitude).range(-180.0..=180.0).suffix("°"))
+                .labelled_by(l.id)
+                .on_hover_text(t("WGS84 longitude used by sun_sky when the project has no georeferenced position."));
+        });
+        self.sync_luxcore_settings();
+        if test {
+            let result = match self.session.execute("luxcore_render_info", &json!({})) {
+                Ok(info) => {
+                    let ok = info["available"].as_bool().unwrap_or(false);
+                    let message = if ok {
+                        let version = info["version"].as_str().unwrap_or("unknown version");
+                        let engines: Vec<String> = info["engines"]
+                            .as_array()
+                            .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+                            .unwrap_or_default();
+                        let opencl = info["opencl"]["available"].as_bool().unwrap_or(false);
+                        let devices = info["opencl"]["devices"].as_array().map_or(0, Vec::len);
+                        let binary = info["binary"].as_str().unwrap_or("");
+                        format!(
+                            "LuxCore {version}: {}; OpenCL: {} ({devices} device(s)); {binary}",
+                            engines.join(", "),
+                            if opencl { "available" } else { "not available" }
+                        )
+                    } else {
+                        let reason = info["reason"].as_str().unwrap_or("luxcore_missing");
+                        if reason == "luxcore_version" {
+                            format!(
+                                "LuxCore {reason}: this version is too old; install LuxCore 2.6 or newer and choose luxcoreconsole here."
+                            )
+                        } else {
+                            "LuxCore isn't available: luxcoreconsole wasn't found; choose its path above or install LuxCoreRender."
+                                .to_string()
+                        }
+                    };
+                    (ok, message)
+                }
+                Err(e) => (false, e),
+            };
+            self.luxcore_test = Some(result);
+        }
+    }
+
     fn files_page(&mut self, ui: &mut Ui) {
         heading(ui, msg!("Saving"));
         self.compressed_save_box(ui);

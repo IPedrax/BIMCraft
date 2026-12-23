@@ -272,6 +272,19 @@ pub struct Session {
     pub(crate) group_fix: Option<crate::groups::commands::Fix>,
     /// The group in Edit Group, if one is: its members change freely until Finish or Cancel.
     pub(crate) group_edit: Option<Box<crate::groups::commands::GroupEdit>>,
+    /// LuxCore's console executable when set in Settings (none: host search, then `BIMCRAFT_LUXCORE_CONSOLE`).
+    pub luxcore_console: Option<PathBuf>,
+    /// Keep a LuxCore job's temporary scene and log after it ends, instead of removing them.
+    pub luxcore_keep_temp: bool,
+    /// CPU render threads a LuxCore job asks for; 0 lets LuxCore choose.
+    pub luxcore_threads: u32,
+    /// The most triangles a LuxCore scene may hold.
+    pub luxcore_max_triangles: u64,
+    /// Latitude and longitude, degrees, for `sun_sky` when the project has no WGS84 position.
+    pub luxcore_sun_latitude: f64,
+    pub luxcore_sun_longitude: f64,
+    /// LuxCore jobs and the cached probe of the console binary.
+    pub(crate) luxcore: crate::luxcore::Jobs,
     /// What the views draw of the model, with what its links build ([`Session::seen`]), kept from one model to the next.
     pub views: crate::link::Views,
 }
@@ -493,10 +506,59 @@ impl Session {
             verified: None,
             group_fix: None,
             group_edit: None,
+            luxcore_console: None,
+            luxcore_keep_temp: false,
+            luxcore_threads: 0,
+            luxcore_max_triangles: crate::luxcore::DEFAULT_MAX_TRIANGLES,
+            luxcore_sun_latitude: crate::luxcore::DEFAULT_SUN_LATITUDE,
+            luxcore_sun_longitude: crate::luxcore::DEFAULT_SUN_LONGITUDE,
+            luxcore: crate::luxcore::Jobs::default(),
             views: crate::link::Views::default(),
         }
     }
+}
 
+/// A window's LuxCore configuration and shared job registry, handed to a worker session that runs plugin commands:
+/// the worker finds the configured console and starts/polls jobs in the same registry as the window, so a render
+/// survives across plugin batches and its progress/result windows work.
+#[derive(Clone)]
+pub struct LuxCoreHandle {
+    console: Option<PathBuf>,
+    keep_temp: bool,
+    threads: u32,
+    max_triangles: u64,
+    sun_latitude: f64,
+    sun_longitude: f64,
+    jobs: crate::luxcore::Jobs,
+}
+
+impl Session {
+    /// A snapshot of this session's LuxCore configuration and a shared handle to its jobs, for a worker session.
+    pub fn luxcore_handle(&self) -> LuxCoreHandle {
+        LuxCoreHandle {
+            console: self.luxcore_console.clone(),
+            keep_temp: self.luxcore_keep_temp,
+            threads: self.luxcore_threads,
+            max_triangles: self.luxcore_max_triangles,
+            sun_latitude: self.luxcore_sun_latitude,
+            sun_longitude: self.luxcore_sun_longitude,
+            jobs: self.luxcore.clone(),
+        }
+    }
+
+    /// Gives this session the LuxCore configuration and shared job registry from a handle.
+    pub fn use_luxcore_handle(&mut self, handle: &LuxCoreHandle) {
+        self.luxcore_console = handle.console.clone();
+        self.luxcore_keep_temp = handle.keep_temp;
+        self.luxcore_threads = handle.threads;
+        self.luxcore_max_triangles = handle.max_triangles;
+        self.luxcore_sun_latitude = handle.sun_latitude;
+        self.luxcore_sun_longitude = handle.sun_longitude;
+        self.luxcore = handle.jobs.clone();
+    }
+}
+
+impl Session {
     /// The model the views draw: this one with what its links build ([`crate::link::seen`]), brought up to date from the one
     /// before by what changed since, where it can be.
     pub fn seen(&self) -> Arc<Model> {

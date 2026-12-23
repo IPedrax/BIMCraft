@@ -4780,6 +4780,31 @@ pub static ALL: &[Command] = &[
         render_view,
         Files::Conditional,
     ),
+    other(
+        "luxcore_render_info",
+        ui_msg!("LuxCore Render Info"),
+        "{} LuxCore availability, version, render engines, OpenCL devices and render defaults from the host's configured or found luxcoreconsole; never fails when LuxCore isn't installed",
+        crate::luxcore::info,
+    ),
+    other_files(
+        "luxcore_render",
+        ui_msg!("LuxCore Render"),
+        "{view?, path?, width?, height?, engine?, samples?, denoise?, exposure?, lighting?, hdri_path?, hdri_rotation?, sun_date?, sun_time?, interior_fill?, interior_intensity?, background?, background_color?, glass_preset?, glass_ior?, glass_roughness?, open?, timeout_s?} start a background LuxCore render of a 3D view as a PNG: the scene (current model, visibility, phases, options and section box), camera, materials, textures, sun/sky or HDRI light are built by the host and rendered by luxcoreconsole in a temporary folder; returns a job id and output path immediately. `engine` is PATHCPU or PATHOCL; `lighting` is sun_sky or hdri; `background` is scene, view, solid or transparent; `background_color` is #rrggbb; `glass_preset` is auto, clear or frosted; `glass_ior` 1–3; `glass_roughness` 0–1; `width`/`height` 64–8192; `samples` 1–100000; `exposure` −5…5 EV; `timeout_s` 1–86400; with `open: true` the desktop shows the PNG when done",
+        crate::luxcore::render,
+        Files::Write,
+    ),
+    other(
+        "luxcore_render_status",
+        ui_msg!("LuxCore Render Status"),
+        "{job} state, phase, progress, samples, elapsed time, output path, warnings and structured error of a LuxCore render job; unknown or expired job ids answer job_unknown",
+        crate::luxcore::status,
+    ),
+    other(
+        "luxcore_render_cancel",
+        ui_msg!("Cancel LuxCore Render"),
+        "{job} cancel a queued or running LuxCore render job, stopping luxcoreconsole and removing its temporary files; returns the job's current state and is idempotent for finished jobs",
+        crate::luxcore::cancel,
+    ),
     edit_files(
         "schedule",
         ui_msg!("Schedule"),

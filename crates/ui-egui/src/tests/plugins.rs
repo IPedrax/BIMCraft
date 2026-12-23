@@ -800,6 +800,21 @@ fn a_running_panel_keeps_its_progress_bar_across_batches_and_never_goes_back() {
 }
 
 #[test]
+fn a_view3d_field_offers_the_models_3d_views() {
+    use crate::plugin_form::PluginForm;
+    let mut h = app(SAMPLE);
+    h.state_mut().run("camera", json!({"view": "{3D}", "eye": [-6000.0, -9000.0, 6000.0], "target": [4000.0, 3000.0, 1500.0]}));
+    h.state_mut().run("camera", json!({"name": "Walk", "eye": [4000.0, -8000.0, 1500.0], "target": [4000.0, 3000.0, 1500.0]}));
+    let model = h.state().session.model.clone();
+    let fields = json!([{"id": "view", "type": "string", "title": "3D view", "default": "",
+                         "x-bimcraft": {"kind": "view3d"}}]);
+    let mut form = PluginForm::from_field_list(fields.as_array().unwrap(), &model);
+    assert_eq!(form.resolve_values(&model).unwrap()["view"], json!("{3D}"), "the default 3D view is picked");
+    form.set_text("view", "Walk");
+    assert_eq!(form.resolve_values(&model).unwrap()["view"], json!("Walk"), "a named 3D view is sent");
+}
+
+#[test]
 fn a_row_whose_fields_change_gets_a_new_form_and_keeps_the_values_of_the_fields_that_remain() {
     let dir = tempfile::tempdir().unwrap();
     let Some(()) = folder(dir.path()) else { return };

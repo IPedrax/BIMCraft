@@ -83,6 +83,7 @@ mod leveltypes;
 mod linestyles;
 mod lineweights;
 mod links;
+mod luxcore;
 mod manage_links;
 mod markdown;
 mod materials;
@@ -1500,6 +1501,15 @@ pub struct BimApp {
     pub(crate) plugin_settings_open: Option<plugins::PluginSettingsDialog>,
     /// The plugin call running on a worker thread, if one is: its panel, its progress and its reply.
     pub(crate) plugin_job: Option<crate::plugin_panels::PanelJob>,
+    /// LuxCore console settings mirrored in the session, its Test result, and the progress/result windows.
+    pub(crate) luxcore_path: String,
+    pub(crate) luxcore_keep_temp: bool,
+    pub(crate) luxcore_threads: u32,
+    pub(crate) luxcore_max_triangles: u64,
+    pub(crate) luxcore_sun_latitude: f64,
+    pub(crate) luxcore_sun_longitude: f64,
+    pub(crate) luxcore_test: Option<(bool, String)>,
+    pub(crate) luxcore_ui: crate::luxcore::LuxcoreUi,
     /// The folder being read on a thread of its own, so the first frame isn't kept waiting by it.
     plugins_job: Option<std::sync::mpsc::Receiver<bimcraft_plugin::Plugins>>,
     /// Manage > Coordinates, while it is open.
@@ -2377,6 +2387,12 @@ impl BimApp {
     pub fn new(session: Session) -> BimApp {
         let first = Sheet::Plan(session.model.levels().first().map_or(0, |(id, _)| *id));
         let units = session.model.units;
+        let luxcore_path = session.luxcore_console.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+        let luxcore_keep_temp = session.luxcore_keep_temp;
+        let luxcore_threads = session.luxcore_threads;
+        let luxcore_max_triangles = session.luxcore_max_triangles;
+        let luxcore_sun_latitude = session.luxcore_sun_latitude;
+        let luxcore_sun_longitude = session.luxcore_sun_longitude;
         let mut app = BimApp {
             project: session.model.uid,
             autosave: autosave::State::default(),
@@ -2743,6 +2759,14 @@ impl BimApp {
             plugin_form_open: None,
             plugin_settings_open: None,
             plugin_job: None,
+            luxcore_path,
+            luxcore_keep_temp,
+            luxcore_threads,
+            luxcore_max_triangles,
+            luxcore_sun_latitude,
+            luxcore_sun_longitude,
+            luxcore_test: None,
+            luxcore_ui: Default::default(),
             plugins_job: None,
             coordinates_dialog: None,
             survey_moves: bimcraft_core::coordinates::Move::Point,
@@ -3283,6 +3307,7 @@ impl BimApp {
         self.poll_plugins(&ctx);
         self.poll_site(&ctx);
         self.poll_plugin_job(&ctx);
+        self.poll_luxcore_render(&ctx);
         self.poll_autosave(&ctx);
         self.fly_frame(&ctx);
         // Technical Standards closes on Escape before any field or list can take the key: the panel never saves on it.
@@ -5935,6 +5960,14 @@ impl BimApp {
         fresh.plugin_form_open = self.plugin_form_open.take();
         fresh.plugin_settings_open = self.plugin_settings_open.take();
         fresh.plugin_job = self.plugin_job.take();
+        fresh.luxcore_path = self.luxcore_path.clone();
+        fresh.luxcore_keep_temp = self.luxcore_keep_temp;
+        fresh.luxcore_threads = self.luxcore_threads;
+        fresh.luxcore_max_triangles = self.luxcore_max_triangles;
+        fresh.luxcore_sun_latitude = self.luxcore_sun_latitude;
+        fresh.luxcore_sun_longitude = self.luxcore_sun_longitude;
+        fresh.luxcore_test = self.luxcore_test.take();
+        fresh.sync_luxcore_settings();
         fresh.plugins.register(&mut fresh.session);
         fresh.plugin_tabs = fresh.plugins.tabs();
         // A new window starts with no plugin palettes, but this one keeps them: they are the user's folder, as the tabs are.
@@ -10191,6 +10224,7 @@ impl BimApp {
         self.new_project_window(ctx);
         self.plugins_window(ctx);
         self.plugin_report_window(ctx);
+        self.luxcore_windows(ctx);
         self.plugin_dialog_window(ctx);
         self.plugin_update_window(ctx);
         self.plugin_data_window(ctx);

@@ -539,6 +539,7 @@ dependencies = [
  "jxl-oxide",
  "krilla",
  "laz",
+ "log",
  "proj4rs",
  "quick-xml",
  "rayon",

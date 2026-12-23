@@ -8,7 +8,7 @@ use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
-use bimcraft_core::engine::Session;
+use bimcraft_core::engine::{LuxCoreHandle, Session};
 use bimcraft_core::model::Model;
 use bimcraft_core::progress::Progress;
 use bimcraft_core::units::Units;
@@ -148,6 +148,9 @@ pub(crate) struct PanelJob {
     /// The window's selection when this run started: the same snapshot for every batch of the run.
     selection: Vec<bimcraft_core::model::Id>,
     plugins: Plugins,
+    /// The window's LuxCore settings and shared job registry, so plugin calls see the configured console and their
+    /// render jobs stay alive across batches and visible to the window.
+    luxcore: LuxCoreHandle,
     /// The read-only reason a worker's session carries: a window that lets agents only read, or an agent that asked
     /// to only read (`plugin_script_run` through `mcp --connect`). None for a panel's own call.
     read_only: Option<&'static str>,
@@ -200,6 +203,7 @@ impl PanelJob {
         batch: usize,
         progress: Arc<Progress>,
         read_only: Option<&'static str>,
+        luxcore: LuxCoreHandle,
     ) -> PanelJob {
         let (tx, rx) = mpsc::channel();
         spawn_job(
@@ -214,6 +218,7 @@ impl PanelJob {
             params.clone(),
             Arc::clone(&progress),
             read_only,
+            luxcore.clone(),
             tx,
         );
         PanelJob {
@@ -233,6 +238,7 @@ impl PanelJob {
             demolish,
             selection,
             plugins,
+            luxcore,
             read_only,
             mcp: None,
             report: String::new(),
@@ -267,6 +273,7 @@ impl PanelJob {
                 params.clone(),
                 Arc::clone(&self.progress),
                 self.read_only,
+                self.luxcore.clone(),
                 tx,
             );
             None
@@ -284,6 +291,7 @@ impl PanelJob {
             params.clone(),
             Arc::clone(&self.progress),
             self.read_only,
+            self.luxcore.clone(),
             tx,
         );
         PanelJob {
@@ -303,6 +311,7 @@ impl PanelJob {
             demolish: self.demolish.clone(),
             selection: self.selection.clone(),
             plugins: self.plugins.clone(),
+            luxcore: self.luxcore.clone(),
             read_only: self.read_only,
             mcp: None,
             report: self.report.clone(),
@@ -334,12 +343,14 @@ fn spawn_job(
     params: Map<String, Value>,
     progress: Arc<Progress>,
     read_only: Option<&'static str>,
+    luxcore: LuxCoreHandle,
     tx: mpsc::Sender<JobReply>,
 ) {
     let fail = tx.clone();
     let spawned = std::thread::Builder::new().name("plugin-call".into()).spawn(move || {
         let mut session = Session::new();
         session.reset_shared(model, path);
+        session.use_luxcore_handle(&luxcore);
         session.read_only = read_only;
         (session.phase, session.option, session.demolish) = (phase, option, demolish);
         session.selection = selection;
@@ -398,6 +409,7 @@ impl BimApp {
             demolish: self.session.demolish.clone(),
             selection: self.selection.clone(),
             plugins: self.plugins.clone(),
+            luxcore: self.session.luxcore_handle(),
             read_only: None,
             mcp: None,
             report: String::new(),
@@ -644,6 +656,7 @@ impl BimApp {
             1,
             progress.clone(),
             None,
+            self.session.luxcore_handle(),
         );
         if let Some(state) = self.plugin_panel_states.get_mut(name) {
             state.running = true;
@@ -720,6 +733,7 @@ impl BimApp {
             1,
             progress,
             how,
+            self.session.luxcore_handle(),
         );
         job.mcp = Some(McpJob { reply, abandoned, plan, reports: Reports::default() });
         self.plugin_job = Some(job);

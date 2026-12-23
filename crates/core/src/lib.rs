@@ -290,6 +290,7 @@ mod link_dims_tests;
 #[cfg(test)]
 mod links_tests;
 pub mod loads;
+pub mod luxcore;
 #[cfg(test)]
 mod macro_files_tests;
 pub mod map;
