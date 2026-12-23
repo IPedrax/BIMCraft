@@ -71,7 +71,8 @@ fn everything_comes_into_an_emptied_project_as_a_new_one_has_it_in_every_languag
         }
         let count = |m: &Model| {
             let mut n = std::collections::BTreeMap::new();
-            for (_, e) in m.library.entries() {
+            // The filled region types and the patterns nothing in it uses are not offered.
+            for (_, e) in m.library.entries().filter(|(_, e)| !matches!(e.kind, Kind::FilledRegionType | Kind::FillPattern)) {
                 *n.entry(e.kind.to_string()).or_insert(0) += 1;
             }
             n
@@ -146,7 +147,7 @@ fn a_family_whose_spare_types_were_purged_gets_them_back() {
     let mut s = Session::new();
     run(&mut s, "wall", json!({"points": [[0, 0], [5000, 0]]}));
     let wall = s.model.elements.keys().last().copied().unwrap();
-    run(&mut s, "window", json!({"wall": wall, "offset": 2000, "type": "Casement Window: 600 x 900"}));
+    run(&mut s, "window", json!({"wall": wall, "offset": 2000, "family": "Casement Window", "type": "600 x 900"}));
     run(&mut s, "purge", json!({}));
     assert_eq!(s.model.families["Casement Window"].types.keys().collect::<Vec<_>>(), ["600 x 900"]);
     let row = listed(&mut s, None, "window", "Casement Window");
@@ -249,7 +250,7 @@ fn a_profile_less_its_type_gets_it_with_the_type_that_needs_it() {
     run(&mut s, "starters", json!({"path": path, "names": ["House Board"]}));
     run(&mut s, "family", json!({"name": "House Board", "types": {"8 in": {}, "6 in": null}}));
     let r = run(&mut s, "starters", json!({"path": path, "category": "fascia"}));
-    assert_eq!(names(&r["with"]).contains(&"House Board: 6 in"), true, "{r}");
+    assert!(names(&r["with"]).contains(&"House Board: 6 in"), "{r}");
     assert_eq!(s.model.families["House Board"].types.keys().collect::<Vec<_>>(), ["6 in", "8 in"]);
     std::fs::remove_dir_all(folder).unwrap();
 }

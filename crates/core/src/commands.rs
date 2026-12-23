@@ -8351,14 +8351,8 @@ pub(crate) fn family_alone(base: &Model, name: &str, ty: &str, wall: f64) -> Res
         m.preview_library(base);
         // The preview stands the family at its own size: an annotation's paper scaling is a view's, not a preview's.
         let mut shown = family.clone();
-        if shown.is_paper() {
+        if shown.category.is_annotation() {
             shown.scale_with_view = false;
-        }
-        // A title block is shown on its paper as an annotation symbol is, until sheets take it (stage 2 of the title block
-        // families plan).
-        if shown.paper(ty).is_some() {
-            shown.category = crate::family::Category::Annotation;
-            (shown.drawing_area, shown.folding_marks) = (None, true);
         }
         m.families.insert(name.to_string(), shown);
         m.adopt_materials();
@@ -8383,16 +8377,12 @@ pub(crate) fn family_alone(base: &Model, name: &str, ty: &str, wall: f64) -> Res
         )?;
         let kind = if family.category == crate::family::Category::Door { "door" } else { "window" };
         made(scratch.execute(kind, &json!({"at": [0.0, 0.0], "family": name, "type": ty})), "the opening")?;
-    } else if let Some(P2(w, h)) = family.paper(ty) {
-        // A title block on a sheet of its own paper, its 0,0 the paper's corner.
+    } else if family.paper(ty).is_some() {
+        // A title block on a sheet of its own, its type's paper, its 0,0 the paper's corner.
         made(
-            scratch.execute(
-                "sheet",
-                &json!({"number": "PREVIEW", "name": "Title Block Preview", "size": format!("{w} x {h}"), "title_block": "none"}),
-            ),
+            scratch.execute("sheet", &json!({"number": "PREVIEW", "name": "Title Block Preview", "title_block": format!("{name}: {ty}")})),
             "a sheet of its paper",
         )?;
-        made(scratch.execute("annotation", &json!({"family": name, "type": ty, "sheet": "PREVIEW", "at": [0.0, 0.0]})), "the title block")?;
     } else if family.is_paper() {
         // Its symbols on a sheet of paper, where a millimetre of the family is a millimetre of the sheet.
         made(
@@ -8400,7 +8390,7 @@ pub(crate) fn family_alone(base: &Model, name: &str, ty: &str, wall: f64) -> Res
                 .execute("sheet", &json!({"number": "PREVIEW", "name": "Annotation Preview", "size": "100 x 100", "title_block": "none"})),
             "a sheet",
         )?;
-        let [lo, _hi] = crate::family::annotation::bounds(&family, &values).ok().flatten().unwrap_or([P2(0.0, 0.0), P2(100.0, 50.0)]);
+        let [lo, _hi] = crate::family::annotation::bounds(family, &values).ok().flatten().unwrap_or([P2(0.0, 0.0), P2(100.0, 50.0)]);
         made(
             scratch.execute("annotation", &json!({"family": name, "type": ty, "sheet": "PREVIEW", "at": [30.0 - lo.0, 40.0 - lo.1]})),
             "the annotation",

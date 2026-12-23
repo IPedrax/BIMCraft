@@ -4,9 +4,10 @@
 use super::{Item, Library, bare, needs};
 use crate::family::{Family, annotation};
 use crate::geom::P2;
+use crate::graphics::Look;
 use crate::library::Kind;
 use crate::model::Element;
-use crate::view3d::{AZIMUTH, ELEVATION, Scene};
+use crate::view3d::Scene;
 
 /// The longest side a picture is made at, px.
 const MAX_SIDE: u32 = 512;
@@ -95,18 +96,20 @@ fn alone(library: &Library, name: &str, ty: &str, side: u32) -> Option<Picture> 
     let s = crate::commands::family_alone(&library.model, name, ty, crate::family::DEFAULT_WALL).ok()?;
     let m = &*s.model;
     if !family.is_paper() {
-        let scene = Scene::new(m);
-        let image = scene.render(&scene.fit(AZIMUTH, ELEVATION, side, side), &[]);
+        // It alone: not the wall or the floor it stands in, nor the levels.
+        let others = m.elements.iter().filter(|(_, e)| e.family().is_none()).map(|(id, _)| *id).collect();
+        let (scene, look) = (Scene::new(m), Look::without(others));
+        let image = scene.render_in(&scene.fill(side, &look), &[], &look);
         return Some(Picture { side, rgba: image.rgba, ink: false });
     }
-    let (id, paper) = m.elements.iter().find_map(|(id, e)| match e {
+    let (id, sheet) = m.elements.iter().find_map(|(id, e)| match e {
         Element::Sheet(sh) => Some((*id, sh.paper()?)),
         _ => None,
     })?;
     let d = crate::sheet::draw(m, id)?;
     // What the symbol takes of its sheet, or all of a title block's, in the drawing's pixels.
-    let per_mm = f64::from(d.view.width) / paper.0;
-    let (at, size) = if family.paper(ty).is_some() {
+    let per_mm = f64::from(d.view.width) / sheet.0;
+    let (at, size) = if let Some(paper) = family.paper(ty) {
         (P2(0.0, 0.0), paper)
     } else {
         let values = family.values_in(ty, &Default::default(), crate::family::DEFAULT_WALL).ok()?;
@@ -117,9 +120,21 @@ fn alone(library: &Library, name: &str, ty: &str, side: u32) -> Option<Picture> 
     if !across.is_finite() || across <= 0.0 {
         return None;
     }
-    let k = f64::from(side) / across;
+    // Drawn larger, then each pixel takes the darkest of its samples: a thin line of a large sheet stays a line.
+    let n = side * SAMPLES;
+    let k = f64::from(n) / across;
     let (cx, cy) = ((at.0 + size.0 / 2.0) * per_mm, f64::from(d.view.height) - (at.1 + size.1 / 2.0) * per_mm);
-    let half = f64::from(side) / 2.0;
-    let rgba = crate::render::raster(&d, side, side, k as f32, ((half - cx * k) as f32, (half - cy * k) as f32), None).ok()?;
+    let half = f64::from(n) / 2.0;
+    let fine = crate::render::raster(&d, n, n, k as f32, ((half - cx * k) as f32, (half - cy * k) as f32), None).ok()?;
+    let mut rgba = vec![255u8; (side * side * 4) as usize];
+    for (i, px) in fine.chunks_exact(4).enumerate() {
+        let (x, y) = (i as u32 % n / SAMPLES, i as u32 / n / SAMPLES);
+        let at = ((y * side + x) * 4) as usize;
+        if let Some(out) = rgba.get_mut(at..at + 4) {
+            for (o, v) in out.iter_mut().zip(px) {
+                *o = (*o).min(*v);
+            }
+        }
+    }
     Some(Picture { side, rgba, ink: false })
 }

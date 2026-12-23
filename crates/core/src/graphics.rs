@@ -1476,6 +1476,11 @@ impl LookOf {
 }
 
 impl Look {
+    /// A 3D view as it starts that draws none of `ids`.
+    pub(crate) fn without(ids: BTreeSet<Id>) -> Look {
+        Look { hidden: Arc::new(ids), ..Look::default() }
+    }
+
     /// What the view says of element `id`: its own override, or for what a link builds, halftone.
     fn over(&self, id: Id) -> Option<&Override> {
         match self.paint.get(&id) {

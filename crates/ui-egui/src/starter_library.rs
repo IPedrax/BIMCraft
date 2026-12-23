@@ -68,14 +68,19 @@ pub(crate) struct StarterLibrary {
     /// The project the entries were last held against.
     listed: Weak<Model>,
     pub(crate) category: String,
+    /// Whether the list of categories has yet to be scrolled to the one shown.
+    reveal: bool,
     pub(crate) search: String,
     pub(crate) chosen: BTreeSet<Key>,
     /// Each entry's picture; none for one with nothing to show.
     pictures: HashMap<Key, Option<(TextureHandle, bool)>>,
     /// What the thread that draws them has done, and the rows it was started for.
-    drawing: Option<(Receiver<(Key, Option<Drawn>)>, Vec<Key>)>,
+    drawing: Option<Drawing>,
     back: Back,
 }
+
+/// What the thread that draws pictures sends, and the entries it was started for.
+type Drawing = (Receiver<(Key, Option<Drawn>)>, Vec<Key>);
 
 /// A picture as the thread hands it back; `true` for a shape to be tinted with the ink.
 type Drawn = (ColorImage, bool);
@@ -281,6 +286,7 @@ impl BimApp {
             items: Vec::new(),
             listed: Weak::new(),
             category: category.unwrap_or_default().to_string(),
+            reveal: true,
             search: String::new(),
             chosen: BTreeSet::new(),
             pictures: HashMap::new(),
@@ -386,14 +392,19 @@ impl BimApp {
                     });
                 });
                 ui.separator();
-                ui.horizontal_top(|ui| {
-                    ui.allocate_ui(vec2(CATEGORIES, LIST), |ui| {
+                ui.allocate_ui_with_layout(vec2(ui.available_width(), LIST), Layout::left_to_right(Align::Min), |ui| {
+                    ui.allocate_ui_with_layout(vec2(CATEGORIES, LIST), Layout::top_down(Align::Min), |ui| {
                         ui.set_min_size(vec2(CATEGORIES, LIST));
                         ScrollArea::vertical().id_salt("starter-categories").auto_shrink([false, false]).show(ui, |ui| {
                             ui.spacing_mut().item_spacing.y = 0.0;
                             for (category, label, n) in d.categories() {
                                 let on = d.search.trim().is_empty() && d.category == category;
-                                if category_row(ui, &label, n, on).clicked() {
+                                let r = category_row(ui, &label, n, on);
+                                // Opened on a category further down, the list shows it.
+                                if on && std::mem::take(&mut d.reveal) {
+                                    r.scroll_to_me(Some(Align::Center));
+                                }
+                                if r.clicked() {
                                     d.category = category;
                                     d.search.clear();
                                 }
@@ -401,7 +412,7 @@ impl BimApp {
                         });
                     });
                     ui.separator();
-                    ui.allocate_ui(vec2(ui.available_width(), LIST), |ui| {
+                    ui.allocate_ui_with_layout(vec2(ui.available_width(), LIST), Layout::top_down(Align::Min), |ui| {
                         ui.set_min_height(LIST);
                         let salt = ("starter-entries", &d.category, d.search.is_empty());
                         ScrollArea::vertical().id_salt(salt).auto_shrink([false, false]).show(ui, |ui| {
@@ -583,7 +594,9 @@ fn entry(ui: &mut Ui, i: &Item, held: &Held, picture: Option<&(TextureHandle, bo
         let at = Rect::from_center_size(pos2(rect.left() + 16.0, y), Vec2::splat(18.0));
         let mut on = on;
         let mut child = ui.new_child(UiBuilder::new().max_rect(at).id_salt(("tick", &i.category, &i.name)));
-        ticked = child.add(Checkbox::without_text(&mut on)).clicked();
+        let tick = child.add(Checkbox::without_text(&mut on));
+        tick.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, tf("Choose {}", &[&i.name])));
+        ticked = tick.clicked();
     }
     let square = Rect::from_center_size(pos2(rect.left() + 34.0 + PICTURE / 2.0, y), Vec2::splat(PICTURE));
     paint_picture(ui, i, held, picture, square);
@@ -614,7 +627,7 @@ fn entry(ui: &mut Ui, i: &Item, held: &Held, picture: Option<&(TextureHandle, bo
     // The whole of what the row may cut short, and what adding does.
     let r = r.on_hover_ui(|ui| {
         ui.label(RichText::new(&i.name).strong());
-        for text in [under.as_str(), t(tip)].into_iter().filter(|s| !s.is_empty()) {
+        for text in [under.as_str(), if tip.is_empty() { "" } else { t(tip) }].into_iter().filter(|s| !s.is_empty()) {
             ui.label(text);
         }
     });

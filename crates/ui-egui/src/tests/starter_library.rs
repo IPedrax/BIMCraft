@@ -40,7 +40,7 @@ fn library(dir: &std::path::Path) -> std::path::PathBuf {
             "family",
             json!({"name": "Garden Bench", "category": "furniture", "parameters": [],
                 "types": {"Long": {}, "Short": {}},
-                "forms": [{"kind": "extrusion", "profile": [[0, 0], [1200, 0], [1200, 400], [0, 400]], "from": 0, "to": 450, "material": "Teak"}]}),
+                "forms": [{"profile": [[0, 0], [1200, 0], [1200, 400], [0, 400]], "from": 0, "to": 450, "material": "Teak"}]}),
         ),
     ] {
         s.execute(id, &p).unwrap_or_else(|e| panic!("{id}: {e}"));
@@ -53,16 +53,16 @@ fn library(dir: &std::path::Path) -> std::path::PathBuf {
 #[test]
 fn what_an_emptied_project_lacks_comes_back_in_one_step() {
     let mut h = app("");
-    // A project with none of its curtain panel types, as one from before them.
-    let had: Vec<String> = h.state().session.model.types.curtain_panel.keys().cloned().collect();
+    // A project with none of its ceiling types, as one from before them.
+    let had: Vec<String> = h.state().session.model.types.ceiling.keys().cloned().collect();
     assert!(!had.is_empty());
     let mut m = (*h.state().session.model).clone();
-    m.types.curtain_panel.clear();
+    m.types.ceiling.clear();
     m.sync_library();
     h.state_mut().session.reset(m, None);
     h.run();
     open(&mut h);
-    category(&mut h, "Curtain Panels");
+    category(&mut h, "Ceilings");
     settle(&mut h);
     for name in &had {
         press(&mut h, name);
@@ -70,7 +70,7 @@ fn what_an_emptied_project_lacks_comes_back_in_one_step() {
     assert_eq!(h.state().starter_library.as_ref().unwrap().chosen.len(), had.len());
     assert!(h.query_by_label(&format!("{} chosen", had.len())).is_some());
     press(&mut h, "Add to Project");
-    assert_eq!(h.state().session.model.types.curtain_panel.keys().cloned().collect::<Vec<_>>(), had);
+    assert_eq!(h.state().session.model.types.ceiling.keys().cloned().collect::<Vec<_>>(), had);
     assert!(h.state().status.text.starts_with("Added "), "{}", h.state().status.text);
     // It stays open, with nothing chosen, and says they are in the project now.
     let d = h.state().starter_library.as_ref().unwrap();
@@ -80,8 +80,8 @@ fn what_an_emptied_project_lacks_comes_back_in_one_step() {
     assert!(h.state().starter_library.as_ref().unwrap().chosen.is_empty());
     press(&mut h, "Close");
     assert!(h.state().starter_library.is_none());
-    h.state_mut().run("undo", json!({}));
-    assert!(h.state().session.model.types.curtain_panel.is_empty(), "one step");
+    assert!(h.state_mut().run("undo", json!({})).is_some(), "{}", h.state().status.text);
+    assert!(h.state().session.model.types.ceiling.is_empty(), "one step");
 }
 
 #[test]
@@ -107,14 +107,7 @@ fn a_file_of_the_users_is_a_library_searched_pictured_and_kept_for_the_next_star
     settle(&mut h);
     // A double click brings one in, with its material.
     let at = h.get_by_label("Garden Bench").rect().center();
-    h.hover_at(at);
-    h.step();
-    for _ in 0..2 {
-        for pressed in [true, false] {
-            h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
-        }
-    }
-    h.run();
+    double_click_at(&mut h, at);
     let m = &h.state().session.model;
     assert!(m.families.contains_key("Garden Bench") && m.materials.contains_key("Teak"));
     assert_eq!(h.state().status.text, "Added Garden Bench to the project");
@@ -155,7 +148,7 @@ fn a_different_one_of_the_same_name_comes_in_beside_the_projects() {
     let ctx = h.ctx.clone();
     h.state_mut().add_library_file(&ctx, path);
     settle(&mut h);
-    category(&mut h, "Materials");
+    h.state_mut().starter_library.as_mut().unwrap().search = "teak".into();
     settle(&mut h);
     press(&mut h, "Teak");
     press(&mut h, "Add to Project");

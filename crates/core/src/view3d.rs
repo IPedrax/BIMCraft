@@ -6007,6 +6007,23 @@ impl Scene {
         self.fit_from(cam, look)
     }
 
+    /// What `look` shows of the model from the 3D view's usual side, filling a small square picture: no margin for a view's
+    /// marks, and as near as a small thing needs.
+    pub(crate) fn fill(&self, side: u32, look: &Look) -> Camera {
+        let cam = Camera {
+            azimuth: AZIMUTH,
+            elevation: ELEVATION,
+            scale: 1.0,
+            target: [0.0; 3],
+            width: side,
+            height: side,
+            lens: None,
+            oblique: None,
+        };
+        let Some((target, w, h)) = extent(&cam, &self.fitting_points(look)) else { return cam };
+        Camera { target, scale: (0.88 * f64::from(side) / w.max(h).max(1.0)).clamp(1e-6, 50.0), ..cam }
+    }
+
     fn fitting_points(&self, look: &Look) -> Vec<P3> {
         let cut = look.section_box();
         let mut pts = Vec::new();
