@@ -2,7 +2,8 @@
 //! cursor, broken and empty loops, the line a wall would give, and the line tools on area lines.
 #[cfg(test)]
 mod tests {
-    use bimcraft_core::areas::{self, Look, Side, WallLines};
+    use bimcraft_core::areas::{self, AreaLine, Look, Side, WallLines};
+    use bimcraft_core::curves::Curve;
     use bimcraft_core::engine::Session;
     use bimcraft_core::geom::P2;
     use bimcraft_core::model::{Element, Guid, Id};
@@ -139,7 +140,7 @@ mod tests {
     }
 
     #[test]
-    fn a_wall_that_leaves_its_area_line_says_so_and_which_areas_are_out_of_date() {
+    fn a_line_found_off_its_wall_says_which_areas_are_out_of_date() {
         let mut s = Session::new();
         let walls = house(&mut s);
         run(&mut s, "area_line", json!({"walls": "exterior"}));
@@ -147,34 +148,28 @@ mod tests {
         let main = area(&mut s, 2_000, 2_000, "MAIN");
         let garage = area(&mut s, 8_000, 2_000, "GARAGE");
         assert!(areas::out_of_date(&s.model, SET).is_empty());
-        // Something else moved, or changed, says nothing of areas.
-        let other = ids(&run(&mut s, "wall", json!({"points": [[20_000, 0], [25_000, 0]], "type": "Framed"}))["ids"])[0];
-        assert_eq!(run(&mut s, "move", json!({"ids": [other], "by": [0, 500]}))["warnings"], Value::Null);
-        // The east wall is the garage's alone; the two it meets go with it, longer on the lines they had.
-        let told = run(&mut s, "move", json!({"ids": [walls[1]], "by": [600, 0]}));
-        let said = told["warnings"].as_array().unwrap();
-        assert!(said.len() == 1 && said[0].as_str().unwrap().contains("1 area line(s) of `Gross Building` are off the walls"), "{told}");
-        assert_eq!((look(&s).out_of_date(), areas::out_of_date(&s.model, SET)), (vec![garage], vec![garage]));
+        // As a file from before lines followed their walls may have them: the garage's own line, then the one along both.
+        let off = |s: &mut Session, wall: Id, by: P2| {
+            let mut m = (*s.model).clone();
+            let tied = |l: &AreaLine| l.picked.is_some_and(|p| m.elements.id(p.wall) == Some(wall));
+            let id = m.elements.iter().find(|(_, e)| matches!(e, Element::AreaLine(l) if tied(l))).map(|(id, _)| *id).unwrap();
+            let Some(Element::AreaLine(l)) = m.elements.get_mut(id) else { panic!() };
+            l.curve = Curve::line(l.curve.start() + by, l.curve.end() + by);
+            s.model = std::sync::Arc::new(m);
+            id
+        };
+        let east = off(&mut s, walls[1], P2(-600.0, 0.0));
+        assert_eq!((look(&s).off_walls(), areas::out_of_date(&s.model, SET)), (vec![east], vec![garage]));
+        let south = off(&mut s, walls[0], P2(0.0, 300.0));
+        let mut both = look(&s).off_walls();
+        both.sort_unstable();
+        let mut want = vec![east, south];
+        want.sort_unstable();
+        assert_eq!((both, look(&s).out_of_date()), (want, vec![main, garage]));
         let check = run(&mut s, "area_check", json!({"level": "Level 1"}));
-        assert_eq!((&check["off_walls"], &check["out_of_date"]), (&json!(look(&s).off_walls()), &json!([garage])));
-        assert_eq!(look(&s).off_walls().len(), 1);
-        // Said once, not after every command that follows.
-        assert_eq!(run(&mut s, "move", json!({"ids": [other], "by": [0, 500]}))["warnings"], Value::Null);
-        // A wall of both.
-        let told = run(&mut s, "move", json!({"ids": [walls[0]], "by": [0, -300]}));
-        assert!(told["warnings"][0].as_str().unwrap().starts_with("1 area line(s)"), "{told}");
-        assert_eq!(look(&s).out_of_date(), [main, garage]);
+        assert_eq!((&check["off_walls"], &check["out_of_date"]), (&json!(look(&s).off_walls()), &json!([main, garage])));
         run(&mut s, "area_line", json!({"walls": "exterior"}));
         assert!(look(&s).out_of_date().is_empty() && look(&s).off_walls().is_empty());
-        // A type that is thicker outside the studs' line moves none; one with thicker studs does.
-        let told = run(
-            &mut s,
-            "type",
-            json!({"category": "wall", "name": "Framed", "layers": [
-            {"function": "finish", "thickness": 10}, {"function": "substrate", "thickness": 12},
-            {"function": "structure", "thickness": 140}, {"function": "finish", "thickness": 13}]}),
-        );
-        assert!(told["warnings"][0].as_str().unwrap().contains("off the walls"), "{told}");
     }
 
     #[test]

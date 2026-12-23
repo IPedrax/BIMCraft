@@ -179,6 +179,37 @@ pub(super) fn area_check(s: &mut Session, p: &Value) -> R {
     }))
 }
 
+/// Takes area lines after the walls the command moved from under them, in its own step, and adds to its reply `v` the lines that
+/// went (`area_lines`) and what they no longer reach. Where they can't be laid the walls still move, and the reply says which
+/// lines are off them.
+pub(crate) fn follow(s: &mut Session, before: &Model, mut v: Value) -> Value {
+    for (id, picked) in areas::turned_ties(&s.model, before) {
+        if let Some(Element::AreaLine(l)) = s.model_mut().elements.get_mut(id) {
+            l.picked = Some(picked);
+        }
+    }
+    for again in areas::follow(&s.model, before) {
+        let was = std::sync::Arc::clone(&s.model);
+        for (made, exterior) in [(again.outline, true), (again.carried, false)] {
+            if made.is_empty() {
+                continue;
+            }
+            let Ok(told) = lay(s, again.level, &again.set, made, exterior, Vec::new()) else {
+                s.model = std::sync::Arc::clone(&was);
+                break;
+            };
+            let Some(o) = v.as_object_mut() else { continue };
+            for (from, to) in [("refreshed", "area_lines"), ("warnings", "warnings")] {
+                let Some(more) = told.get(from).and_then(Value::as_array).filter(|l| !l.is_empty()) else { continue };
+                if let Some(list) = o.entry(to).or_insert_with(|| json!([])).as_array_mut() {
+                    list.extend(more.iter().filter(|x| !list.contains(x)).cloned().collect::<Vec<_>>());
+                }
+            }
+        }
+    }
+    v
+}
+
 /// Lays `made` among the lines of `set` on `level`, and says what came of it: `area_line`'s reply.
 fn lay(s: &mut Session, level: Guid, set: &str, made: Vec<Taken>, exterior: bool, mut warnings: Vec<String>) -> R {
     let mut done = Drawn::default();
