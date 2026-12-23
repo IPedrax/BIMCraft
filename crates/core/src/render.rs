@@ -6810,14 +6810,15 @@ pub(crate) fn plan_finish(
 /// Whether element `e`, its lowest point at `bottom`, is one a plan of range `r` shows over its cut plane: of a category it
 /// shows there (casework, generic models), all of it over the cut and some under the top.
 fn over_cut(m: &Model, e: &Element, r: &PlanRange, bottom: f64) -> bool {
-    r.cut < bottom && bottom <= r.top && crate::view_range::shown_over_cut(crate::graphics::category_of(m, e))
+    r.cut < bottom && bottom < r.top && crate::view_range::shown_over_cut(crate::graphics::category_of(m, e))
 }
 
 /// A door or a window all of it over a plan's cut plane and under its top, in a wall the plane cuts: seen from below, its
 /// jambs across the wall and a line along it between them, in projection; the wall isn't opened.
 fn opening_over(d: &mut Drawing, m: &Model, e: &Element, o: &Opening, w: &Wall, r: &PlanRange) {
     let Some(h) = walls::hole(m, w, e, o) else { return };
-    if !(r.cut < h.bottom && h.bottom <= r.top) {
+    // One standing right on the top is the floor above's.
+    if !(r.cut < h.bottom && h.bottom < r.top) {
         return;
     }
     let (axis, (ext, int)) = (Axis::of(w), walls::faces(m, w));

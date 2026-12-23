@@ -184,6 +184,12 @@ pub fn unset(m: &Model, cat: &str, name: &str) -> bool {
     })
 }
 
+/// What the project calls the one of these first called `name`: that, until it is renamed.
+pub(crate) fn named<'a>(m: &'a Model, name: &'a str) -> Option<&'a str> {
+    let g = ALL.iter().find(|g| g.name == name)?;
+    Some(m.library.by_guid(g.guid).map_or(name, |(_, e)| e.name.as_str()))
+}
+
 /// Whether parameter `name` is one of these by its first name, not one the project made or renamed: the app's own word, which an
 /// interface may translate.
 pub fn is_given(m: &Model, name: &str) -> bool {

@@ -1008,7 +1008,7 @@ const SHARED: (&str, usize, &[Own]) = (
         OPENINGS_AREA,
         (msg!("Material"), Kind::Text, From::Material),
         ID,
-        MARK,
+        (crate::type_mark::MARK, Kind::Text, From::Shared),
         NAME,
         PHASE_CREATED,
         PHASE_DEMOLISHED,
@@ -1017,6 +1017,8 @@ const SHARED: (&str, usize, &[Own]) = (
         FORMWORK,
         REBAR_WEIGHT,
         REBAR_RATIO,
+        (crate::type_mark::COMMENTS, Kind::Text, From::Shared),
+        (FROM_LEVEL, Kind::Length, From::Shared),
     ],
 );
 
@@ -1745,6 +1747,10 @@ fn families<'a>(m: &'a Model, cat: &'a str) -> impl Iterator<Item = &'a family::
 fn taken(m: &Model, cat: &str, name: &str) -> bool {
     if crate::key_tables::look(m, cat, name).is_some() {
         return true;
+    }
+    // Fields a multi-category schedule didn't have at first: a calculated one of the name stays.
+    if cat == MULTI && matches!(name, crate::type_mark::COMMENTS | FROM_LEVEL) {
+        return false;
     }
     !(matches!(cat, "door" | "window")
         || crate::type_mark::unset(m, cat, name)
@@ -2719,7 +2725,6 @@ impl Row<'_> {
         {
             return serde_json::json!(fine(x / 1e6));
         }
-        let cat = self.cat;
         if let Some(p) = m.parameters.get(name).filter(|p| p.categories.iter().any(|c| c == cat)) {
             return match crate::parameters::value_of(m, self.e, name, p) {
                 Some(v) => v.clone(),
@@ -2752,6 +2757,13 @@ impl Row<'_> {
     fn shared(&self, name: &str, kind: Kind, exact: bool) -> Value {
         let cat = self.e.category();
         if own(cat).1.iter().any(|(n, k, _)| *n == name && *k == kind) {
+            return self.field_of(cat, name, exact);
+        }
+        // Its mark and comments by what the project calls them, and how high it is over its level.
+        if let Some(name) = crate::type_mark::named(self.m, name) {
+            return self.field_of(cat, name, exact);
+        }
+        if name == FROM_LEVEL {
             return self.field_of(cat, name, exact);
         }
         let by = |a: &str, b: &str| match (self.field_of(cat, a, exact).as_f64(), self.field_of(cat, b, exact).as_f64()) {

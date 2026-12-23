@@ -80,6 +80,12 @@ mod tests {
         let high = id(&run(&mut s, "window", json!({"wall": wall, "at": [5000, 0], "width": 900, "height": 1200, "sill": 3900})));
         run(&mut s, "schedule", json!({"name": "Windows", "category": "window", "fields": ["Mark"], "visible_in": [one]}));
         assert_eq!(listed(&mut s, "Windows", Value::Null), [low], "not {high}, whose wall the plan cuts too");
+        // A door stands right on its level, where the plan below ends.
+        let below = id(&run(&mut s, "door", json!({"wall": wall, "at": [7000, 0], "level": one})));
+        let two = *s.model.elements.iter().filter(|(_, e)| e.category() == "level").nth(1).unwrap().0;
+        let above = id(&run(&mut s, "door", json!({"wall": wall, "at": [8500, 0], "level": two})));
+        run(&mut s, "schedule", json!({"name": "Doors", "category": "door", "fields": ["Mark"], "visible_in": [one]}));
+        assert_eq!(listed(&mut s, "Doors", Value::Null), [below], "not {above}");
     }
 
     #[test]

@@ -190,6 +190,22 @@ mod tests {
     }
 
     #[test]
+    fn grouped_rows_and_listed_ones_have_one_total() {
+        // Three of 450.4 square feet, each shown as 450.
+        let mut s = lot(15.0, 450.4 / 15.0);
+        property(&mut s, "Lot", 40.0, 15.0, 450.4 / 15.0);
+        property(&mut s, "Lot", 80.0, 15.0, 450.4 / 15.0);
+        let fields = json!([{"name": "Name"}, {"name": "Area", "total": true, "format": {"decimals": 0}}]);
+        let total = |s: &mut Session, grouped: bool| {
+            run(s, "schedule", json!({"name": "A", "category": "mass", "fields": fields, "sort": ["Name"], "grouped": grouped}));
+            file(s, "A", json!({})).lines().last().unwrap().to_string()
+        };
+        let listed = total(&mut s, false);
+        assert_eq!(listed, total(&mut s, true));
+        assert_eq!(listed, ",1350.0", "what the rows add to, not the exact 1351");
+    }
+
+    #[test]
     fn a_size_in_small_inches_is_reckoned_to_the_fraction_it_shows() {
         let mut s = Session::new();
         run(&mut s, "units", json!({"length": "ft-in"}));

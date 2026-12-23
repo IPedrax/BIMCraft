@@ -1819,9 +1819,10 @@ pub static ALL: &[Command] = &[
         ui_msg!("Key Tables"),
         &[],
         "{name?, columns?: [{name, kind?: text|number|integer|length|area|volume|angle|yesno}], rows?: [{key, values?: {column: value | \
-         null}}], remove_rows?: [keys], replace?: key | null, remove_columns?: [names], rename_rows?: {old: new}, rename_columns?: \
-         {old: new}, rename?, delete?: true} a table of your own: what goes with each key (a use and its area for each person, a \
-         finish and its maker). Columns and rows given are added, or change the ones of their name; the rest stay. Lengths are in mm, \
+         null}, before?: key}], remove_rows?: [keys], replace?: key | null, remove_columns?: [names], rename_rows?: {old: new}, rename_columns?: \
+         {old: new}, column_order?: [names], rename?, delete?: true} a table of your own: what goes with each key (a use and its area for each person, a \
+         finish and its maker). Columns and rows given are added, or change the ones of their name; the rest stay. \
+         A row goes in front of the one `before` names. Lengths are in mm, \
          areas in m². Elements pick a row by a project parameter of kind `key` (`parameter {name, kind: \"key\", table, categories}`, \
          then `modify {id, params: {name: key}}`), and each column is then a field of theirs that schedules, formulas, filters and \
          tags read: under the column's name where the parameter is named as the table is, else with the parameter's name in front \
@@ -1833,10 +1834,10 @@ pub static ALL: &[Command] = &[
         "key_table_import",
         ui_msg!("Import Key Table"),
         &[],
-        "{path, name?, replace?: true} a key table read from a .csv or an .xlsx: the first column is the key, the others by their \
+        "{path, name?, replace?: true, check?: true} a key table read from a .csv or an .xlsx: the first column is the key, the others by their \
          headings, a unit in parentheses (`Width (ft)`) being what its numbers are in. Rows are matched by key: changed, added, and with \
          `replace` the ones not in the file taken out. A heading the table hasn't is a new column. Without `name`, the file's name. \
-         Returns how many rows were added, changed and unchanged, and those refused with why",
+         Returns how many rows were added, changed and unchanged, and those refused with why; with `check`, that alone, nothing changed",
         crate::key_tables::import,
         Files::Read,
     ),
@@ -8707,7 +8708,14 @@ fn with_notes(mut reply: Value, notes: &[String]) -> Value {
 
 fn schedule(s: &mut Session, p: &Value) -> R {
     let c = "schedule";
-    let p = &*crate::type_mark::read(&s.model, p);
+    // A schedule of many kinds has Mark and Comments by those names, whatever the project calls the parameters.
+    let multi = p.get("category").and_then(Value::as_str).is_some_and(|k| category(k) == schedule::MULTI)
+        || p.get("name")
+            .and_then(Value::as_str)
+            .and_then(|n| schedule::named(&s.model, n.trim()))
+            .is_some_and(|id| matches!(s.model.elements.get(id), Some(Element::Schedule(sc)) if category(&sc.of) == schedule::MULTI));
+    let meant = if multi { std::borrow::Cow::Borrowed(p) } else { crate::type_mark::read(&s.model, p) };
+    let p = &*meant;
     // A steel template is this same call, a schedule of bars, with its fields, filters and sort filled in where the call gives none.
     let template = choice(c, p, "template", &["steel_list", "steel_summary", "materials_summary", "plant_list"], "")?;
     if template == "materials_summary" {
@@ -8982,7 +8990,7 @@ fn schedule(s: &mut Session, p: &Value) -> R {
     }
     let columns: Vec<String> = t.columns.iter().map(|col| crate::schedule::heading(Units::Millimetres, col)).collect();
     let available: Vec<String> = crate::schedule::fields(m, &category(&sc.of)).into_iter().map(|(n, _)| n).collect();
-    let mut out = json!({"id": id, "name": sc.name, "category": category(&sc.of), "columns": columns, "rows": t.rows, "elements": t.ids, "available": available});
+    let mut out = json!({"id": id, "name": sc.name, "category": category(&sc.of), "columns": columns, "rows": t.rows, "elements": t.ids, "available": available, "calculate": sc.calculate});
     if category(&sc.of) == schedule::MULTI {
         out["categories"] = json!(schedule::listed(&sc));
     }
