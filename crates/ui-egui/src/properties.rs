@@ -7077,7 +7077,10 @@ impl BimApp {
                         if ui.selectable_label(d.category == Some(cat), lang::category(cat, true)).clicked() {
                             d.category = Some(cat);
                             // Named after it, as one of its kind there isn't yet.
-                            let base = tf("{} Schedule", &[&lang::category(cat, false)]);
+                            let base = match cat {
+                                "keynote" => t("Keynote Legend").to_string(),
+                                _ => tf("{} Schedule", &[&lang::category(cat, false)]),
+                            };
                             d.name = std::iter::once(base.clone())
                                 .chain((2..).map(|n| format!("{base} {n}")))
                                 .find(|n| {

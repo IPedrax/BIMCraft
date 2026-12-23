@@ -173,6 +173,11 @@ The grid marks what fails in red with a corner, what changed in amber, saying wh
 snapshots; **Problems** goes to the next one, **Changed since** lists what changed, rows that are gone too. A sheet has the marks only
 when asked (`on_sheet`, `mark: "sheet"`), as fills of its cells, over the conditional ones (`snapshot::mark`).
 
+## Keynote legends
+
+A schedule of `keynotes` lists the keynotes in use by key, each once with its text; New Schedule names it Keynote Legend.
+Its table, file and fields are in [classification](classification.md#keynotes).
+
 ## How a table is kept
 
 A schedule makes a row once and keeps it (`schedule/rows.rs`). After an edit, only the rows the edit reaches are made again and

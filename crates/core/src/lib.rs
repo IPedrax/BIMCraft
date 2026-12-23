@@ -263,6 +263,8 @@ mod join_cleanup_tests;
 #[cfg(test)]
 mod join_geometry_tests;
 #[cfg(test)]
+mod keynote_tests;
+#[cfg(test)]
 mod landscape_tests;
 #[cfg(test)]
 mod landxml_tests;

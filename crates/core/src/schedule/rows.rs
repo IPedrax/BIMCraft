@@ -76,7 +76,7 @@ const SPREAD: usize = 256;
 impl Maker<'_> {
     /// Whether each of its rows is one element's, read from its JSON ([`element_json_parts`]).
     fn plain(&self) -> bool {
-        !matches!(self.cat, "curtainpanel" | "mullion" | "fascia" | "wallsweep" | "framingmember" | "planting" | "massfloor")
+        !matches!(self.cat, "curtainpanel" | "mullion" | "fascia" | "wallsweep" | "framingmember" | "planting" | "massfloor" | "keynote")
     }
 
     /// Every field it reads: its columns', its filters' and its sort's, and those its formulas read.
