@@ -2419,6 +2419,9 @@ pub struct Schedule {
     /// Whether its formulas and totals take the numbers its cells show or the exact ones: exact in a file that doesn't say.
     #[serde(default, skip_serializing_if = "crate::schedule::Calculate::is_exact")]
     pub calculate: crate::schedule::Calculate,
+    /// Lists only what plans show: those on the sheet it stands on, or these. Its filters apply as well.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visible_in: Option<crate::schedule::VisibleIn>,
     /// A material takeoff's view: what it counts and how it groups it, where `of` is `takeoff`. Its rows are
     /// worked out from the model each time it is drawn (`crate::takeoff`), so an edit changes them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3829,6 +3832,9 @@ macro_rules! visit_refs {
                     && let Some(g) = & $($m)? t.level
                 {
                     f(g)
+                }
+                if let Some(crate::schedule::VisibleIn::Views(views)) = & $($m)? sc.visible_in {
+                    for g in views { f(g) }
                 }
             }
             Element::Grid(g) => {
@@ -15096,7 +15102,7 @@ impl Model {
                     // Its sill in the wall: on or over its base, and under its top all across it (which a roof it's attached to may
                     // raise). Its head may rise past the top, as Revit lets it: the wall is cut up to its top, a notch open there.
                     // Told as it is typed: above the level it is on.
-                    let datum = self.sill_datum(o);
+                    let datum = self.sill_datum(e);
                     let typed = |z: f64| ((z - datum) * 100.0).round() / 100.0 + 0.0;
                     let over = match self.level_of(e).filter(|_| datum != 0.0).and_then(|l| self.level(l)) {
                         Some(l) => format!(" above {}", l.name),

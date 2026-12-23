@@ -9902,6 +9902,10 @@ impl BimApp {
             context::menu(&ground, &groups, &levels, &mut chosen);
             let name = self.view_name(self.sheet);
             ui.label(RichText::new(&name).heading());
+            // Its own page lists everything; its sheets, less.
+            if sc.visible_in.as_ref().is_some_and(schedule::VisibleIn::is_sheet) {
+                ui.label(RichText::new(t("On a sheet, this lists only what that sheet's plans show.")).color(pal().muted));
+            }
             ui.add_space(8.0);
             match schedule::table_kept(&self.session.model, id, &sc) {
                 Err(e) => {

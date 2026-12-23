@@ -1462,6 +1462,84 @@ fn plan_filter<'a>(
         .collect()
 }
 
+/// The elements plan `key` shows (its reflected ceiling plan, `up`): what a schedule that lists only what plans show lists.
+///
+/// The plan says it itself: its own passes draw the elements, cropped as the plan is, and what they leave ink of is shown, so
+/// its range, its graphics, its filters, its phase and its detail level all count, and a door in a tall wall shows on the floor
+/// whose cut plane reaches it and not on its wall's others. Not a pixel is asked for: what something else covers shows still.
+/// A room shows where any of its area is, wherever its label stands. Annotation and what links build are left out. Kept with
+/// the model for the state of its elements.
+pub(crate) fn shown_in_plan(m: &Model, key: impl Key, up: bool) -> std::sync::Arc<std::collections::BTreeSet<Id>> {
+    let key = m.guid(key);
+    m.derived.plan_list(&m.elements, (key, up), || find_shown_in_plan(m, key, up))
+}
+
+/// [`shown_in_plan`] found.
+fn find_shown_in_plan(m: &Model, key: Guid, up: bool) -> std::collections::BTreeSet<Id> {
+    let Some(level) = m.plan_level(key).map(|l| m.guid(l)) else { return Default::default() };
+    let n = scale_of(m, key);
+    let Some(view) = sheet::framing(m, key, if n.is_finite() && n > 0.0 { n } else { 100.0 }) else { return Default::default() };
+    // The crop's corners stand square in the view, which is turned with its scope box.
+    let crop = Crop::of(m, key).filter(|_| !up);
+    let near = crop.map(|c| {
+        c.corners().iter().fold([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], |b, p| {
+            [b[0].min(p.0), b[1].min(p.1), b[2].max(p.0), b[3].max(p.1)]
+        })
+    });
+    let look = Look::of(m, key);
+    let range = plan_range_of(m, key, level, up);
+    let mut components = crate::component_geometry::Components::for_view(m, &view);
+    let elements = plan_elements(m, key, level, &range, up, &mut components, near);
+    let (mut rooms, mut bars, mut only) = (Vec::new(), Vec::new(), std::collections::HashSet::new());
+    for &(id, e) in elements.iter().filter(|(id, _)| look.shows(*id) && !crate::link::is_linked(*id)) {
+        match e {
+            // A room by its area, not by its label; a bar by itself, where the plan draws one of those that lie together.
+            Element::Room(r) if !up => rooms.push((id, r)),
+            Element::Rebar(rb) if !up => bars.push((id, rb)),
+            Element::Room(_) | Element::Rebar(_) => {}
+            _ if annotates(m, Some(id)) => {}
+            _ => {
+                only.insert(id);
+            }
+        }
+    }
+    let redraw = Redraw { elements, only, outlines: Vec::new(), coloured: false, under: false, base: None };
+    let raw = plan_raw(m, key, view, up, 1.0, n, true, near, Some(redraw));
+    let mut d = raw.d;
+    let found = crate::rooms::Rooms::new(m);
+    for (id, r) in rooms.into_iter().filter(|(_, r)| r.level == level) {
+        let region = match &r.kept {
+            Some(k) => k.at(m.room_area).cloned(),
+            None => found.loop_at(r.level, m.room_area, r.point).filter(|g| found.before(r, g).is_none()),
+        };
+        d.owner = Some(id);
+        match region {
+            Some(g) => d.fill(&std::iter::once(g.outer.clone()).chain(g.holes.iter().cloned()).collect::<Vec<_>>(), INK),
+            // One not enclosed has no area: where it was placed.
+            None => d.line(&[r.point, r.point], Pen::FINE, INK, false),
+        }
+    }
+    for (id, rb) in bars {
+        let lowest = rb.path.iter().map(|p| m.elevation(level) + p[2]).fold(f64::INFINITY, f64::min);
+        if lowest <= range.top {
+            d.owner = Some(id);
+            d.line(&rb.path.iter().map(|p| P2(p[0], p[1])).collect::<Vec<_>>(), Pen::FINE, INK, false);
+        }
+    }
+    d.owner = None;
+    let nested = std::mem::take(&mut d.nested);
+    if let Some(c) = crop {
+        let px = c.corners().map(|p| d.view.px(p));
+        let lo = px.iter().fold((f32::INFINITY, f32::INFINITY), |a, p| (a.0.min(p.0), a.1.min(p.1)));
+        let hi = px.iter().fold((f32::NEG_INFINITY, f32::NEG_INFINITY), |a, p| (a.0.max(p.0), a.1.max(p.1)));
+        d.crop(lo, hi, |_| false);
+    }
+    let mut out: std::collections::BTreeSet<Id> = d.owners.into_iter().flatten().filter(|id| m.elements.contains_key(id)).collect();
+    // A shared nested instance shows with its host.
+    out.extend(nested.into_iter().filter(|n| out.contains(&n.host)).map(|n| n.id).collect::<Vec<_>>());
+    out
+}
+
 /// The cut outlines `look` fills in the same colour, together, so no seam shows where two fills
 /// meet: each colour, and the outlines it fills.
 fn cut_unions(look: &Look, outlines: impl Iterator<Item = (Id, Vec<P2>)>) -> Vec<(Rgb, Vec<Vec<P2>>)> {
