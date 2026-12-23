@@ -427,6 +427,8 @@ pub mod snap;
 #[cfg(test)]
 mod spot_coordinate_tests;
 pub mod spots;
+#[cfg(test)]
+mod stair_side_tests;
 pub mod stairs;
 pub mod standards;
 pub mod starting_view;

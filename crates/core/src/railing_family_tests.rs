@@ -373,6 +373,34 @@ fn railing_family_shots() {
         run(&mut s, "undo", json!({}));
         run(&mut s, "undo", json!({}));
     }
+    // Three to a tread over a cut stringer, the oak treads returned over it.
+    run(
+        &mut s,
+        "type",
+        json!({"category": "stair", "name": "Cut", "construction": "stringers", "tread_thickness": 12, "riser_thickness": 19,
+            "stringer_width": 38, "stringer_depth": 286, "right_stringer": "open", "tread_cover": 27, "cover_nosing": 32,
+            "finish_profile": "bullnose", "nosing_return": 32, "nosing_cove": 20, "material": "Paint", "cover_material": "Oak"}),
+    );
+    let mut posts = s.model.types.railing.get("Turned").map(|t| json!(t.posts)).unwrap();
+    for (k, v) in [("per_tread", json!(3)), ("offset", json!(31))] {
+        posts[1][k] = v;
+    }
+    posts[0]["offset"] = json!(31);
+    let rails = json!([{"name": "Top", "width": 64, "depth": 56, "height": 900, "offset": 31, "material": "Oak"}]);
+    run(&mut s, "type", json!({"category": "railing", "name": "Three", "rails": rails, "posts": posts}));
+    let st = run(&mut s, "stair", json!({"start": [0, 0], "end": [4000, 0], "width": 1000, "type": "Cut"}))["id"].clone();
+    run(&mut s, "railing", json!({"host": st, "side": "right", "type": "Three", "flip": true}));
+    // As a building model too, to check with IfcOpenShell.
+    run(&mut s, "export", json!({"format": "ifc4", "path": std::path::Path::new(&folder).join("open.ifc")}));
+    for (name, eye, target) in [
+        ("open", [500.0, -4200.0, 2000.0], [2000.0, 0.0, 1450.0]),
+        ("return", [450.0, -1700.0, 1150.0], [900.0, -480.0, 640.0]),
+        ("under", [2100.0, -1500.0, 700.0], [1500.0, -480.0, 900.0]),
+    ] {
+        run(&mut s, "camera", json!({"view": "{3D}", "eye": eye, "target": target, "lens": 50}));
+        let out = std::path::Path::new(&folder).join(format!("{name}.png"));
+        run(&mut s, "render", json!({"view": "{3D}", "path": out, "width": 1600, "height": 1200}));
+    }
 }
 
 /// A plain railing of 20 mm balusters, `per` on each tread, on a straight stair; its line's parts.

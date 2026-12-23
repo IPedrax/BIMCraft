@@ -3,8 +3,10 @@
 //! in from a side.
 
 use crate::geom::{self, P2};
-use crate::model::{Element, Model, RAILING_INSET, Railing, Ramp, Side, Stair, heading};
+use crate::model::{Element, Model, RAILING_INSET, Railing, Ramp, Side, Stair, StringerSide, heading};
 use crate::walls::Plane;
+
+pub mod treads;
 
 /// A run: from the middle of its foot, `start`, along unit `u`, `length` long, from height `z.0`
 /// up to `z.1`. A stair's has `risers` risers, its first at its start and its last at its end.
@@ -1322,6 +1324,7 @@ pub fn flipped(m: &Model, st: &Stair) -> Option<Stair> {
         // Its path the other way round: each segment back to where it came from, arcs turning the other way, the winders
         // of a corner on the flight that now comes after it.
         let mut out = st.clone();
+        out.swap_stringers = !st.swap_stringers;
         let points: Vec<P2> = std::iter::once(st.start).chain(st.path.iter().map(|s| s.to)).collect();
         out.start = *points.last()?;
         let count = st.path.len();
@@ -1354,6 +1357,7 @@ pub fn flipped(m: &Model, st: &Stair) -> Option<Stair> {
     if !st.sketch.is_empty() {
         // Its risers the other way round, each with its ends swapped; a tread's outline goes to the riser now before it.
         let mut out = st.clone();
+        out.swap_stringers = !st.swap_stringers;
         let count = st.sketch.len();
         out.sketch = (0..count)
             .filter_map(|j| {
@@ -1376,6 +1380,7 @@ pub fn flipped(m: &Model, st: &Stair) -> Option<Stair> {
         let back = (centre - top).unit().perp() * if sp.radius < 0.0 { -1.0 } else { 1.0 };
         let _ = before;
         let mut out = st.clone();
+        out.swap_stringers = !st.swap_stringers;
         out.angle = (back.1.atan2(back.0).to_degrees() * 1e9).round() / 1e9;
         out.spiral = Some(crate::model::Spiral { radius: -sp.radius, sweep: sp.sweep });
         out.offset = -st.offset + 0.0;
@@ -1392,6 +1397,7 @@ pub fn flipped(m: &Model, st: &Stair) -> Option<Stair> {
     let last = l.runs.last()?;
     let u = last.u * -1.0;
     let mut out = st.clone();
+    out.swap_stringers = !st.swap_stringers;
     out.angle = (u.1.atan2(u.0).to_degrees() * 1e9).round() / 1e9;
     out.offset = -st.offset + 0.0;
     out.line = match st.line {
@@ -1951,7 +1957,7 @@ fn run_stringers(run: &Run, t: &crate::model::StairType) -> Option<(f64, f64)> {
 /// A stair's solids as its type builds it, each a ring in plan between two planes; none for a stair of no type, which is
 /// solid down to its level. With a waist: each tread from its top down to the slab's sloping underside, and each landing
 /// that thick. With none: treads standing free, risers between them where the type has any, and a stringer down each
-/// side of each run where it has those.
+/// side of each run where it has those. What of it is a mesh ([`solids`]) is here as the plain solid it stands in.
 pub fn parts(m: &Model, st: &Stair) -> Option<Vec<(Vec<P2>, Plane, Plane)>> {
     parts_tagged(m, st).map(|v| v.into_iter().map(|(_, ring, lo, hi)| (ring, lo, hi)).collect())
 }
@@ -1962,8 +1968,68 @@ pub use crate::graphics::StairPart as PartKind;
 /// A solid of a stair with the part of it it is: a ring in plan between two planes.
 pub type Tagged = (PartKind, Vec<P2>, Plane, Plane);
 
+/// One solid of a stair: what part of it it is, and its shape.
+#[derive(Clone, Debug)]
+pub struct Solid {
+    pub kind: PartKind,
+    pub shape: Shape,
+}
+
+/// The shape of a stair's solid.
+#[derive(Clone, Debug)]
+pub enum Shape {
+    /// A ring in plan between two planes.
+    Prism(Vec<P2>, Plane, Plane),
+    /// A closed mesh, with the plain solid it stands in.
+    Mesh { tris: Vec<[crate::view3d::P3; 3]>, plain: (Vec<P2>, Plane, Plane) },
+}
+
+impl Shape {
+    /// It as a ring in plan between two planes: a mesh's plain solid.
+    pub fn plain(&self) -> (&[P2], &Plane, &Plane) {
+        match self {
+            Shape::Prism(ring, low, high) => (ring, low, high),
+            Shape::Mesh { plain: (ring, low, high), .. } => (ring, low, high),
+        }
+    }
+
+    /// Its triangles, turned out.
+    pub fn tris(&self) -> Vec<[crate::view3d::P3; 3]> {
+        match self {
+            Shape::Prism(ring, low, high) => crate::railings::prism_tris(ring, low, high),
+            Shape::Mesh { tris, .. } => tris.clone(),
+        }
+    }
+}
+
+/// Every solid of a stair as its type builds it, its structure's and the finishes over it (of kind `Finishes`): the one list
+/// the 3D view and IFC read. None for a stair of no type, which is solid down to its level.
+pub fn solids(m: &Model, st: &Stair) -> Option<Vec<Solid>> {
+    let prism = |(kind, ring, low, high): Tagged| Solid { kind, shape: Shape::Prism(ring, low, high) };
+    let mut out: Vec<Solid> = structure(m, st)?.into_iter().map(prism).collect();
+    out.extend(treads::shaped(m, st));
+    out.extend(flat_covers(m, st).into_iter().map(|(ring, low, high)| prism((PartKind::Finishes, ring, low, high))));
+    Some(out)
+}
+
+/// The meshes of `st`'s finishes, or of the rest of it, as plain solids.
+fn plain(m: &Model, st: &Stair, finishes: bool) -> Vec<Tagged> {
+    let flat = |s: Solid| {
+        let (ring, low, high) = s.shape.plain();
+        (s.kind, ring.to_vec(), *low, *high)
+    };
+    treads::shaped(m, st).into_iter().filter(|s| (s.kind == PartKind::Finishes) == finishes).map(flat).collect()
+}
+
 /// [`parts`], each with what part of the stair it is (its run, a riser, a landing, a support).
 pub fn parts_tagged(m: &Model, st: &Stair) -> Option<Vec<Tagged>> {
+    let mut out = structure(m, st)?;
+    out.extend(plain(m, st, false));
+    Some(out)
+}
+
+/// What of a stair's structure is rings in plan between two planes.
+fn structure(m: &Model, st: &Stair) -> Option<Vec<Tagged>> {
     // Each solid's part, as the solids are pushed: those pushed since the last call are `p`.
     fn tag(out: &[(Vec<P2>, Plane, Plane)], tags: &mut Vec<PartKind>, p: PartKind) {
         tags.resize(out.len(), p);
@@ -1985,8 +2051,12 @@ pub fn parts_tagged(m: &Model, st: &Stair) -> Option<Vec<Tagged>> {
     for run in &l.runs {
         let half = run.width / 2.0;
         let stringers = run_stringers(run, t);
+        // Each side of its treads and risers; with a side open, those treads and that side's stringer are meshes.
+        let sides = treads::edges(t, treads::sides(t, st), run.width);
+        let cut = open && treads::made(t, st);
         let step_half = half - stringers.map_or(0.0, |(w, _)| w);
-        let steps_fit = stringers.is_none() || step_half > 1e-6;
+        let (step_right, step_left) = if cut { (-sides[1].to, sides[0].to) } else { (-step_half, step_half) };
+        let steps_fit = stringers.is_none() || step_left - step_right > 1e-6;
         // Each riser of this run, which a storey of its own height makes its own; and how far a sloping slab reaches
         // down under the corner of a step.
         let each = if run.risers > 0 { (run.z.1 - run.z.0) / f64::from(run.risers) } else { first_each };
@@ -2023,11 +2093,20 @@ pub fn parts_tagged(m: &Model, st: &Stair) -> Option<Vec<Tagged>> {
                     continue;
                 }
                 // The tread, out over the one below by its nosing; and the riser under its front edge.
-                out.push((rect(a - t.nosing, b, -step_half, step_half), Plane::flat(top - t.tread()), Plane::flat(top)));
-                tag(&out, &mut tags, PartKind::Runs);
+                if !cut {
+                    out.push((rect(a - t.nosing, b, -step_half, step_half), Plane::flat(top - t.tread()), Plane::flat(top)));
+                    tag(&out, &mut tags, PartKind::Runs);
+                }
                 if t.riser_thickness > 0.0 {
-                    let from = if k > 1.0 { top - each } else { run.z.0 };
-                    out.push((rect(a, a + t.riser_thickness, -step_half, step_half), Plane::flat(from), Plane::flat(top - t.tread())));
+                    // Over a cut stringer, down behind the tread under it, whose back edge it closes.
+                    let from = if k <= 1.0 {
+                        run.z.0
+                    } else if cut {
+                        top - each - t.tread()
+                    } else {
+                        top - each
+                    };
+                    out.push((rect(a, a + t.riser_thickness, step_right, step_left), Plane::flat(from), Plane::flat(top - t.tread())));
                     tag(&out, &mut tags, PartKind::Risers);
                 }
             } else {
@@ -2053,9 +2132,13 @@ pub fn parts_tagged(m: &Model, st: &Stair) -> Option<Vec<Tagged>> {
         if open {
             // Narrow the last riser of a straight flight between side stringers to match the treads above it.
             if t.riser_thickness > 0.0 && run.risers > 0 && steps_fit {
-                let from = if run.risers > 1 { run.z.1 - each - fin } else { run.z.0 };
+                let from = match run.risers {
+                    0 | 1 => run.z.0,
+                    _ if cut => run.z.1 - each - fin - t.tread(),
+                    _ => run.z.1 - each - fin,
+                };
                 out.push((
-                    rect(run.length, run.length + t.riser_thickness, -step_half, step_half),
+                    rect(run.length, run.length + t.riser_thickness, step_right, step_left),
                     Plane::flat(from),
                     Plane::flat(run.z.1 - flat - fin),
                 ));
@@ -2064,7 +2147,12 @@ pub fn parts_tagged(m: &Model, st: &Stair) -> Option<Vec<Tagged>> {
             // A stringer down each side of a straight flight: its top 50 over the nosings' line, its underside its depth below that.
             if let Some((sw, sd)) = stringers {
                 let top = run.z.0 + each + 50.0;
-                for (c, d) in [(-half, -half + sw), (half - sw, half)] {
+                let shut = |e: &treads::Edge| !cut || matches!(e.stringer, Some((.., false)));
+                for (c, d) in [(-half, -half + sw), (half - sw, half)]
+                    .into_iter()
+                    .zip([&sides[1], &sides[0]])
+                    .filter_map(|(at, e)| shut(e).then_some(at))
+                {
                     under(&mut out, 0.0, run.length, c, d, top - sd, floor, sloping(top));
                 }
             }
@@ -2089,7 +2177,12 @@ pub fn parts_tagged(m: &Model, st: &Stair) -> Option<Vec<Tagged>> {
     {
         for pad in l.pads.iter().filter(|p| !p.tread) {
             for (a, b) in landing_stringers(&l, pad, sw) {
-                out.push((ccw(vec![a.0, a.1, b.1, b.0]), Plane::flat((pad.z + 50.0 - sd).max(base)), Plane::flat(pad.z + 50.0)));
+                // Its flights' stringers cut, it is under the landing as they are under the treads.
+                let top = if treads::sides(t, st).contains(&StringerSide::Open) { pad.z - flat - fin } else { pad.z + 50.0 };
+                let low = (top - sd).max(base);
+                if top - low > 1.0 {
+                    out.push((ccw(vec![a.0, a.1, b.1, b.0]), Plane::flat(low), Plane::flat(top)));
+                }
             }
         }
     }
@@ -2409,6 +2502,13 @@ pub fn reach(t: &crate::model::StairType) -> f64 {
 /// and landing, its top the finished step, standing out at the front past the riser's cover; and a cover on the face of
 /// each riser. None for a stair of no type, or a type with no covers.
 pub fn covers(m: &Model, st: &Stair) -> Vec<(Vec<P2>, Plane, Plane)> {
+    let mut out = flat_covers(m, st);
+    out.extend(plain(m, st, true).into_iter().map(|(_, ring, low, high)| (ring, low, high)));
+    out
+}
+
+/// What of [`covers`] is rings in plan between two planes.
+fn flat_covers(m: &Model, st: &Stair) -> Vec<(Vec<P2>, Plane, Plane)> {
     let Some(t) = m.types.stair.get(&st.type_name) else { return Vec::new() };
     let (fin, rc) = (t.tread_cover.max(0.0), t.riser_cover.max(0.0));
     if fin <= 0.0 && rc <= 0.0 {
@@ -2428,7 +2528,11 @@ pub fn covers(m: &Model, st: &Stair) -> Vec<(Vec<P2>, Plane, Plane)> {
     for run in &l.runs {
         let stringers = run_stringers(run, t);
         let half = run.width / 2.0 - stringers.map_or(0.0, |(w, _)| w);
-        if stringers.is_some() && half <= 1e-6 {
+        // With a side open, its treads' covers are meshes ([`treads::shaped`]), and a riser's goes to that side.
+        let cut = t.tread_cover > 0.0 && treads::made(t, st);
+        let sides = treads::edges(t, treads::sides(t, st), run.width);
+        let (right, left) = if cut { (-sides[1].to, sides[0].to) } else { (-half, half) };
+        if stringers.is_some() && left - right <= 1e-6 {
             continue;
         }
         let each = if run.risers > 0 { (run.z.1 - run.z.0) / f64::from(run.risers) } else { 0.0 };
@@ -2440,7 +2544,7 @@ pub fn covers(m: &Model, st: &Stair) -> Vec<(Vec<P2>, Plane, Plane)> {
         for k in 1..run.risers {
             let k = f64::from(k);
             let (a, b, top) = ((k - 1.0) * going, k * going, run.z.0 + k * each);
-            if fin > 0.0 {
+            if fin > 0.0 && !cut {
                 let ring = |x0: f64, x1: f64| rect(a - front + x0, a - front + x1, -half - side, half + side);
                 profiled(&mut out, profile, fin, top, b - a + front, ring);
             }
@@ -2453,14 +2557,14 @@ pub fn covers(m: &Model, st: &Stair) -> Vec<(Vec<P2>, Plane, Plane)> {
                     let section = [(face(zb) - rc, zb), (face(zb), zb), (face(zt), zt), (face(zt) - rc, zt)];
                     out.extend(extrude(run, &section, -half, half));
                 } else {
-                    out.push((rect(a - rc, a, -half, half), Plane::flat(from), Plane::flat(top - fin)));
+                    out.push((rect(a - rc, a, right, left), Plane::flat(from), Plane::flat(top - fin)));
                 }
             }
         }
         // What the last riser climbs onto (a landing, the floor, a tread level with it) stands out over it as a tread
         // does, the finish's nosing.
         if fin > 0.0 && run.risers > 0 {
-            let ring = |x0: f64, x1: f64| rect(run.length - front + x0, run.length - front + x1, -half - side, half + side);
+            let ring = |x0: f64, x1: f64| rect(run.length - front + x0, run.length - front + x1, right - side, left + side);
             profiled(&mut out, profile, fin, run.z.1, front, ring);
         }
         // The last riser, up to that nosing.
@@ -2474,7 +2578,7 @@ pub fn covers(m: &Model, st: &Stair) -> Vec<(Vec<P2>, Plane, Plane)> {
                 let section = [(face(from) - rc, from), (face(from), from), (face(onto), onto), (face(onto) - rc, onto)];
                 out.extend(extrude(run, &section, -half, half));
             } else {
-                out.push((rect(at - rc, at, -half, half), Plane::flat(from), Plane::flat(onto)));
+                out.push((rect(at - rc, at, right, left), Plane::flat(from), Plane::flat(onto)));
             }
         }
     }
@@ -2610,13 +2714,28 @@ fn winding_parts(m: &Model, st: &Stair, t: &crate::model::StairType, l: &Layout,
         };
         let c = geom::centroid(&pad.ring);
         if let Some((sw, sd)) = side {
+            let mid = |es: &[(P2, P2)]| es.iter().fold(P2(0.0, 0.0), |s, (a, b)| s + *a + *b) * (1.0 / (2 * es.len()) as f64);
+            let (foot, on) = (mid(&fronts), mid(&backs) - mid(&fronts));
             for (a, b) in &sides {
+                let left = on.cross((*a + *b) * 0.5 - foot) > 0.0;
+                let kind = if left { treads::sides(t, st)[0] } else { treads::sides(t, st)[1] };
+                if kind == StringerSide::None {
+                    continue;
+                }
                 let (za, zb) = (pad.z + 50.0 + next * along(*a), pad.z + 50.0 + next * along(*b));
                 let mut n = (*b - *a).unit().perp();
                 if n.dot(c - *a) < 0.0 {
                     n = n * -1.0;
                 }
                 let w = sw.min(l.width / 2.0);
+                if kind == StringerSide::Open {
+                    // Cut: flat under its tread, its underside sloping on to the next one's.
+                    let top = pad.z - fin - t.tread();
+                    let deep = treads::upright_depth(sd, next, a.dist(*b));
+                    let under = bottom(*a, top + next * along(*a), *b, top + next * along(*b), deep);
+                    supports.push((ccw(vec![*a, *b, *b + n * w, *a + n * w]), under, Plane::flat(top)));
+                    continue;
+                }
                 supports.push((ccw(vec![*a, *b, *b + n * w, *a + n * w]), bottom(*a, za, *b, zb, sd), plane_along(*a, za, *b, zb)));
             }
         }

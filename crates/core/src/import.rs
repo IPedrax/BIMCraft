@@ -4656,6 +4656,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             landings,
             line: Default::default(),
             offset: 0.0,
+            swap_stringers: false,
             spiral: None,
             sketch: Vec::new(),
             path: Vec::new(),

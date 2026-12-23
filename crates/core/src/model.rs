@@ -336,6 +336,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// `start_family`, `end_family`: `{family, type}`). An earlier build of 22 leaves both out; a file of 21 holds neither, and needs no step.
 /// 22 also: a railing's balusters may be so many on each tread (`PostPart.per_tread`). A build that reads 22 without it spaces
 /// them, and leaves it out when it saves.
+/// 22 also: a stair type's sides may be open or have no stringer (`StairType.left_stringer`, `right_stringer`), with
+/// `nosing_return` and `nosing_cove`, the sides swapped on a stair (`Stair.swap_stringers`); a type's `finish_profile` shapes
+/// a free-standing tread with no finish too, which it left square before. A build that reads 22 without them draws closed
+/// stringers, and leaves them out when it saves.
 /// 22 also: a family's form may be made by its code (`Form::code`, Model by Code: `family::code`), its shapes worked out
 /// from the family's parameters whenever it is built. A build that reads up to 21 refuses a file of 22 as newer, and an earlier
 /// build of 22 would leave the code out and refuse the form, which then has nothing to make it of; a file of 21 holds none,
@@ -2952,6 +2956,10 @@ pub struct Stair {
     /// The line `start` is on: the stair's left edge, its middle or its right edge.
     #[serde(default, skip_serializing_if = "StairLine::is_centre")]
     pub line: StairLine,
+    /// Its type's left and right stringers the other way round: one type makes a stair open on its left and one open on its
+    /// right, and a mirrored stair keeps the side that was open.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub swap_stringers: bool,
     /// How far the stair stands to the left of that line.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub offset: f64,
@@ -4972,9 +4980,22 @@ pub struct StairType {
     /// flights are; else a landing stands on its own.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub landing_stringers: bool,
-    /// The shape of the tread finish's front edge, seen from the side.
+    /// The shape of the tread finish's front edge, seen from the side; of a free-standing tread's own, with no finish.
     #[serde(default, skip_serializing_if = "FinishProfile::is_square")]
     pub finish_profile: FinishProfile,
+    /// The stringer on its left side, looking up it, and on its right, where it is carried on `stringers`: closed (the
+    /// treads between them), open (cut under the treads, which run out over it) or none.
+    #[serde(default, skip_serializing_if = "StringerSide::is_closed")]
+    pub left_stringer: StringerSide,
+    #[serde(default, skip_serializing_if = "StringerSide::is_closed")]
+    pub right_stringer: StringerSide,
+    /// How far a tread stands out past a side that isn't closed, its nosing returned round that end and run back as far past
+    /// the riser over it. 0: flush.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub nosing_return: f64,
+    /// A cove this high and wide under the nosing, against the riser, returned with it (not on a monolithic stair). 0: none.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub nosing_cove: f64,
     /// In plan: the head at the top of the walk line, the mark at its foot, and the break mark where the cut plane
     /// passes.
     #[serde(default, skip_serializing_if = "ArrowHead::is_usual")]
@@ -5005,6 +5026,26 @@ pub enum Construction {
 
 impl Construction {
     pub const ALL: [Construction; 4] = [Construction::Monolithic, Construction::Stringers, Construction::Carriage, Construction::Treads];
+}
+
+/// The stringer on one side of a stair.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StringerSide {
+    /// A board the treads stop at.
+    #[default]
+    Closed,
+    /// Cut to the steps, the treads on it and out over it.
+    Open,
+    /// None: the treads run to the stair's edge.
+    None,
+}
+
+impl StringerSide {
+    pub const ALL: [StringerSide; 3] = [StringerSide::Closed, StringerSide::Open, StringerSide::None];
+    pub fn is_closed(&self) -> bool {
+        *self == StringerSide::Closed
+    }
 }
 
 /// The front edge of a tread's finish, seen from the side.
@@ -13349,6 +13390,8 @@ impl Model {
             ("riser_cover", t.riser_cover),
             ("cover_nosing", t.cover_nosing),
             ("cover_side", t.cover_side),
+            ("nosing_return", t.nosing_return),
+            ("nosing_cove", t.nosing_cove),
         ];
         for (what, v) in parts {
             if !(0.0..=5000.0).contains(&v) {
@@ -13390,6 +13433,25 @@ impl Model {
             return Err(format!(
                 "stair type `{n}`: only a monolithic stair can have slanted risers, and they lean back by the `nosing`, so give it a nosing too"
             ));
+        }
+        if t.nosing_return > 0.0 && t.cover_side > 0.0 {
+            return Err(format!(
+                "stair type `{n}`: `cover_side` and `nosing_return` both say how far a tread stands out past an open side; set one of them to 0"
+            ));
+        }
+        if t.nosing_cove > 0.0 && !t.monolithic() {
+            let nosing = crate::stairs::reach(t);
+            for (what, v) in [("nosing", nosing), ("nosing_return", t.nosing_return)] {
+                if v > 0.0 && t.nosing_cove > v {
+                    return Err(format!(
+                        "stair type `{n}`: its `nosing_cove`, {} mm, stands out past the treads over it; make it no more than its `{what}`, {v} mm",
+                        t.nosing_cove
+                    ));
+                }
+            }
+            if nosing <= 0.0 || t.riser_thickness <= 0.0 {
+                return Err(format!("stair type `{n}`: a `nosing_cove` stands under the `nosing`, against the riser; give it both"));
+            }
         }
         if t.construction.is_none() && t.waist == 0.0 && t.tread_thickness == 0.0 {
             return Err(format!(
