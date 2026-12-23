@@ -94,6 +94,29 @@ fn a_picture_says_which_materials_its_texture_is() {
     assert_eq!(oak["size"], json!([2, 1]));
 }
 
+#[test]
+fn a_picture_says_which_families_and_components_hold_it_as_an_image_value_and_is_not_deleted() {
+    let bytes = tiny_skia::Pixmap::new(2, 1).unwrap().encode_png().unwrap();
+    let picture = crate::texture::Picture::import("label.png", &bytes).unwrap();
+    let key = picture.id();
+    let mut s = Session::new();
+    let family = json!({"name": "Box", "types": {"A": {}}, "forms": [{"profile": [[0, 0], [100, 0], [100, 100], [0, 100]], "to": 100}],
+        "images": {(key.clone()): picture},
+        "parameters": [{"name": "Plate", "kind": "image", "value": key}, {"name": "Photo", "kind": "image", "instance": true}]});
+    run(&mut s, "family", family);
+    let id = run(&mut s, "component", json!({"family": "Box", "type": "A", "at": [0, 0]}))["id"].as_u64().unwrap();
+    run(&mut s, "modify", json!({"id": id, "params": {"Photo": key}}));
+    let v = run(&mut s, "assets", json!({"kind": "pictures"}));
+    let picture = v["pictures"].as_array().unwrap().iter().find(|p| p["name"] == key.as_str()).cloned().unwrap();
+    assert_eq!(picture["uses"], json!(2), "{picture}");
+    let users = picture["used_by"].as_array().unwrap();
+    assert!(users.iter().any(|u| u["kind"] == "family" && u["name"] == "Box"), "{picture}");
+    assert!(users.iter().any(|u| u["kind"] == "element"), "{picture}");
+    let e = s.execute("delete_assets", &json!({"pictures": [key]})).unwrap_err();
+    assert!(e.contains("is used by"), "{e}");
+    assert!(s.model.images.contains_key(&key));
+}
+
 /// A folder of this test's own, empty.
 fn dir(test: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("bimcraft-bima-{}-{test}", std::process::id()));

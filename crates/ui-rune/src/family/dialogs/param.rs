@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use bimcraft_core::family::{Category, Family, Group, Kind, Parameter, Under};
+use bimcraft_core::family::{Category, Currency, Family, Group, Kind, Parameter, Under, multiline};
 use bimcraft_core::ids::Guid;
 use bimcraft_core::shared_parameters::SharedFile;
 use rune::TextEdit;
@@ -13,6 +13,7 @@ use serde_json::{Map, Value, json};
 
 use crate::discipline::{Cell, Choice, Section};
 use crate::family::category::{CATEGORIES, label};
+use crate::family::props::associate::kind_name;
 use crate::lang::{t, tf};
 
 /// The places of the boxes Family Types shares with its Parameter Properties page: the name, the heading of its own, the shared file.
@@ -27,7 +28,7 @@ pub(super) const GROUP_PICK: usize = 3;
 pub(super) const SHARED_PICK: usize = 4;
 
 /// Every kind a parameter may be, in the order the dialog offers them.
-pub(super) const KINDS: [Kind; 11] = [
+pub(super) const KINDS: [Kind; 14] = [
     Kind::Length,
     Kind::Number,
     Kind::Integer,
@@ -39,29 +40,16 @@ pub(super) const KINDS: [Kind; 11] = [
     Kind::Url,
     Kind::Material,
     Kind::FamilyType,
+    Kind::MultilineText,
+    Kind::Image,
+    Kind::Currency,
 ];
-
-/// The name a parameter's kind goes by, in English.
-pub(super) fn kind_name(k: Kind) -> &'static str {
-    match k {
-        Kind::Length => "Length",
-        Kind::Number => "Number",
-        Kind::Angle => "Angle",
-        Kind::YesNo => "Yes/No",
-        Kind::Material => "Material",
-        Kind::Text => "Text",
-        Kind::Integer => "Integer",
-        Kind::Area => "Area",
-        Kind::Volume => "Volume",
-        Kind::Url => "URL",
-        Kind::FamilyType => "Family Type",
-    }
-}
 
 /// A stored value, as typed for a parameter of `kind`.
 pub(super) fn value_text(kind: Kind, v: &Value) -> String {
     match (kind, v) {
         (Kind::YesNo, Value::Bool(b)) => (if *b { "1" } else { "0" }).into(),
+        (Kind::Currency, Value::Number(n)) => n.to_string(),
         (_, Value::Number(n)) => n.as_f64().map(|x| format!("{x}")).unwrap_or_default(),
         (_, Value::String(s)) => s.clone(),
         _ => String::new(),
@@ -70,12 +58,14 @@ pub(super) fn value_text(kind: Kind, v: &Value) -> String {
 
 /// What was typed for a parameter of `kind`, as the value it stores; none for blank, where a type goes by the family's.
 pub(super) fn text_value(kind: Kind, s: &str, who: &str) -> Result<Option<Value>, String> {
-    let s = s.trim();
-    if s.is_empty() {
+    let s = if kind == Kind::MultilineText { s } else { s.trim() };
+    if s.is_empty() && kind != Kind::MultilineText {
         return Ok(None);
     }
     Ok(Some(match kind {
-        Kind::Material | Kind::Text | Kind::Url | Kind::FamilyType => json!(s),
+        Kind::Material | Kind::Text | Kind::Image | Kind::Url | Kind::FamilyType => json!(s),
+        Kind::MultilineText => json!(multiline(s).map_err(|why| format!("{who}: {why}"))?),
+        Kind::Currency => json!(Currency::parse(s).map_err(|why| format!("{who}: {why}"))?),
         Kind::YesNo => json!(matches!(s, "1" | "true" | "yes" | "Yes")),
         Kind::Length | Kind::Number | Kind::Angle | Kind::Integer | Kind::Area | Kind::Volume => {
             json!(s.parse::<f64>().ok().filter(|x| x.is_finite()).ok_or_else(|| tf("{}: `{}` isn't a number", &[who, s]))?)
@@ -86,8 +76,9 @@ pub(super) fn text_value(kind: Kind, s: &str, who: &str) -> Result<Option<Value>
 /// The value a parameter of `kind` starts with, or goes back to when its kind changes.
 pub(super) fn default_value(kind: Kind) -> Value {
     match kind {
-        Kind::Material | Kind::Text | Kind::Url => json!(""),
-        Kind::FamilyType => Value::Null,
+        Kind::Material | Kind::Text | Kind::MultilineText | Kind::Url => json!(""),
+        Kind::FamilyType | Kind::Image => Value::Null,
+        Kind::Currency => json!("0.0000"),
         Kind::YesNo => json!(false),
         _ => json!(0.0),
     }

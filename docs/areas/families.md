@@ -2340,6 +2340,9 @@ refused, and the elements and tags stay as they were), so a file, and what a Co-
   A child without authored parameters carries its family and type names in `BIMCraft_NestedFamily`. Where the IFC schema
   provides a type class, `IfcRelDefinesByType` links occurrences to the shared type object. Its `HasPropertySets` carries
   the family's declared type values. A host binding can give two instances of that type different values.
+  Multiline Text carries its line breaks and whitespace in `IfcText`. Currency travels as an exact signed four-place
+  decimal in `IfcText`. Embedded Image values are portable in native families. Generic IFC reimport stores scalar
+  family properties as project parameters, whose text fields hold up to 256 characters.
 - **Edits.** It goes with its host: a move, a rotation or a mirror of the host takes it along, and deleting the host deletes
   it and its tags. Moved, turned, mirrored, deleted, changed (`modify`), pinned or copied apart from its host, it is
   refused, saying it is part of it; named with its host, deleting or copying the host takes it along, and a copy of the host
@@ -2477,6 +2480,18 @@ Load matches family and type names exactly, including case. The caller's `name` 
 creates a separate library definition; imported part identities are reconciled by the normal library sync and do not rename
 or replace an existing family by GUID. A renamed type is added while the old type and its placed instances remain. Switching
 instances to the new family or type is a separate explicit edit.
+
+## Multiline Text, Image and Currency
+
+Family Types and instance Properties support three additional parameter kinds, written in file format 23 (provisional).
+
+| Kind in a command | Value | Editing and portability |
+| --- | --- | --- |
+| `multilinetext` | A string up to 4,000 characters | Enter inserts a line break. CRLF and CR become LF. Blank lines and leading and trailing spaces are retained. Other control characters are rejected. |
+| `image` | An embedded picture identifier such as `img-…`, or null | Choose an existing picture, browse for a PNG/JPEG, or select **(none)**. Family files carry one copy of each referenced picture, including images used by nested families. A project stores one canonical picture and shares it among parameters and materials. |
+| `currency` | A signed decimal string such as `"132.4950"` | The amount is stored in ten-thousandths, from `-922337203685477.5808` to `922337203685477.5807`. Whole JSON integers also work. Formulas use the family's numeric evaluator and round the result at assignment, with halfway values rounded away from zero. A typed amount uses a decimal point and shows four places; a calculated one is shown in the project's Currency format (its places, grouping and symbol), rounded on the exact decimal. |
+
+For example, a type may set `"Unit Price": "89.9500"`, while an instance supplies its own installation instructions or photograph. The family's shared-parameter dictionary can declare these kinds as `MULTILINETEXT`, `IMAGE` and `CURRENCY`. Existing Text fields retain their single-line rules.
 
 ## Exit test (F10)
 

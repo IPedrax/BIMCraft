@@ -35,6 +35,7 @@ const LOCK_NONE: &str = msg!("Only a parameter that labels a dimension, and that
 /// Name and Parameter Properties dialogs it opens over itself.
 #[derive(Default)]
 pub(crate) struct TypesDialog {
+    pictures: super::parameter_image::Picker,
     search: String,
     collapsed: BTreeSet<Under>,
     /// The parameter selected, by name: what Edit, Delete, Move Up and Move Down act on.
@@ -47,6 +48,13 @@ pub(crate) struct TypesDialog {
     refused: Option<(super::document::Draft, String)>,
     /// The type's picture on the right, and the scene it was taken of.
     preview: Option<(u64, egui::TextureHandle)>,
+}
+
+impl TypesDialog {
+    /// The picture Browse… of its table asked for this frame, for the app's file dialog.
+    pub(super) fn picture_browse(&mut self) -> Option<std::sync::mpsc::SyncSender<Result<bimcraft_core::texture::Picture, String>>> {
+        self.pictures.take_browse()
+    }
 }
 
 /// The Name dialog, for New Type (a copy of the type shown) or Rename Type.
@@ -182,6 +190,7 @@ impl FamilyEditor {
     /// Family Types closed: what it opened over itself goes with it.
     pub(super) fn types_closed(&mut self) {
         let d = &mut self.types_dialog;
+        d.pictures = Default::default();
         (d.naming, d.editing, d.said, d.refused) = (None, None, None, None);
     }
 
@@ -215,6 +224,7 @@ impl FamilyEditor {
 /// Family Types' body: the Type name row, then the table's column and, as the Studio dialog sets it, the type's picture in an
 /// aside that runs from the row's hairline down to the footer and out to the window's edge, with a hairline at its left.
 pub(super) fn body(ed: &mut FamilyEditor, ui: &mut Ui, base: &Arc<Model>, materials: &[String], show_units: bool) {
+    ed.types_dialog.pictures.advance(ui.ctx().cumulative_frame_nr());
     ed.picked = ed.picked.min(ed.types.len().saturating_sub(1));
     type_row(ed, ui);
     ui.add_space(12.0);
@@ -346,7 +356,7 @@ fn main_column(ed: &mut FamilyEditor, ui: &mut Ui, base: &Arc<Model>, materials:
     }
     let f = crate::properties::Format::of(base, show_units);
     ui.add_space(6.0);
-    table(ed, ui, materials, &f);
+    table(ed, ui, materials, &f, base);
     ui.add_space(10.0);
     buttons(ed, ui, base);
     // Said in the dialog: the view's would be under it. One line, the most pressing.
@@ -484,18 +494,18 @@ fn with_icon(ui: &mut Ui, icon: Icon, label: &str, enabled: bool) -> egui::Respo
 }
 
 /// The table: a heading per group with rows, in the palette's order, each heading folding its rows.
-fn table(ed: &mut FamilyEditor, ui: &mut Ui, materials: &[String], f: &crate::properties::Format) {
+fn table(ed: &mut FamilyEditor, ui: &mut Ui, materials: &[String], f: &crate::properties::Format, base: &Model) {
     // In a box with a hairline round it and rounded corners, as the Studio dialogs hold their table.
     let right = ui.max_rect().right();
     ui.data_mut(|d| d.insert_temp(UiId::unique("family-types-table-right"), right));
     egui::Frame::new().stroke(Stroke::new(1.0, pal().border)).corner_radius(5).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
-        table_inside(ed, ui, materials, f);
+        table_inside(ed, ui, materials, f, base);
     });
 }
 
 /// The table's heading, on a band, and what is under it.
-fn table_inside(ed: &mut FamilyEditor, ui: &mut Ui, materials: &[String], f: &crate::properties::Format) {
+fn table_inside(ed: &mut FamilyEditor, ui: &mut Ui, materials: &[String], f: &crate::properties::Format, base: &Model) {
     let values = ed.values();
     let band = ui.painter().add(egui::Shape::Noop);
     let top = ui.cursor().top();
@@ -541,7 +551,7 @@ fn table_inside(ed: &mut FamilyEditor, ui: &mut Ui, materials: &[String], f: &cr
                 Grid::new(("family-types-group", g.label())).num_columns(4).striped(false).spacing(vec2(COLUMN_GAP, 11.0)).show(ui, |ui| {
                     let last = rows.len().saturating_sub(1);
                     for (k, i) in rows.into_iter().enumerate() {
-                        if row(ed, ui, i, &values, materials, f, k < last) {
+                        if row(ed, ui, i, &values, materials, f, (k < last, base)) {
                             select = Some(ed.params[i].name.trim().to_string());
                         }
                         ui.end_row();
@@ -578,11 +588,12 @@ fn row(
     values: &BTreeMap<String, Val>,
     materials: &[String],
     f: &crate::properties::Format,
-    more: bool,
+    (more, base): (bool, &Model),
 ) -> bool {
     let (units, show_units, display) = (f.units, f.show_units, &f.display);
     let h = ui.spacing().interact_size.y;
-    let FamilyEditor { params, types, picked, types_dialog, dimensions, nested, .. } = ed;
+    let owner = egui::IdSalt::new((&ed.name, ed.types.get(ed.picked).map(|(name, _)| name)));
+    let FamilyEditor { params, types, picked, types_dialog, dimensions, nested, images, .. } = ed;
     let p = &mut params[i];
     let name = p.name.trim().to_string();
     if p.derived {
@@ -677,11 +688,33 @@ fn row(
                         text = m;
                     }
                 }
+                Holds::MultilineText => {
+                    cell(ui, VALUE_W, |ui| {
+                        let r = ui.add(TextEdit::multiline(&mut text).desired_rows(2).desired_width(VALUE_W));
+                        r.widget_info(|| WidgetInfo::labeled(Role::MultilineTextInput, true, value_label.as_str()));
+                    });
+                }
+                Holds::Image => {
+                    if let Some(result) = cell(ui, VALUE_W, |ui| {
+                        super::parameter_image::pick(ui, &mut types_dialog.pictures, owner, &value_label, &text, &base.images, images)
+                    }) {
+                        match result {
+                            Ok(selection) => {
+                                text = selection.key;
+                                if let Some(picture) = selection.picture {
+                                    images.insert(text.clone(), picture);
+                                }
+                            }
+                            Err(e) => types_dialog.said = Some(e),
+                        }
+                    }
+                }
                 _ => field(ui, value_label, &mut text, VALUE_W),
             }
             if text != before {
-                // The field reads in the project's units; the family stores mm, mm² or mm³.
-                let raw = crate::properties::family_typed(kind, &text, units).unwrap_or(text);
+                // The field reads in the project's units; the family stores mm, mm² or mm³. Multiline text keeps its spaces.
+                let raw =
+                    if kind == Holds::MultilineText { text } else { crate::properties::family_typed(kind, &text, units).unwrap_or(text) };
                 match own {
                     Some((_, set)) => {
                         set.insert(name.clone(), raw);

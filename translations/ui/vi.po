@@ -38989,6 +38989,18 @@ msgstr ""
 msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
 msgstr ""
 
+#: crates/ui-egui/src/editor.rs:346
+#: crates/ui-egui/src/parameters.rs:47
+#: crates/ui-rune/src/family/props/associate.rs:47
+msgid "Currency"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:345
+#: crates/ui-egui/src/parameters.rs:45
+#: crates/ui-rune/src/family/props/associate.rs:45
+msgid "Multiline Text"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "Lề đóng gáy 0,75 in (19,05 mm)"

@@ -1414,6 +1414,8 @@ pub struct BimApp {
     autosave: autosave::State,
     /// The palette field being typed in: element, field, text so far.
     edit: Option<(Id, String, String)>,
+    property_picture: editor::parameter_image::Picker,
+    property_notes: HashMap<egui::Id, (u64, String)>,
     /// The Level tool's elevation and name, as typed in the Options Bar.
     new_level: (String, String),
     /// The letters typed without a modifier, for the two- and three-key sequences (`WA` for Wall): one waits for the next
@@ -2796,6 +2798,8 @@ impl BimApp {
             minimap: minimap::Minimap::default(),
             paper: paper::Papers::default(),
             edit: None,
+            property_picture: Default::default(),
+            property_notes: HashMap::new(),
             new_level: (String::new(), String::new()),
             typed: String::new(),
             typed_at: 0.0,
@@ -3392,6 +3396,9 @@ impl BimApp {
         let ctx = ui.ctx().clone();
         self.card.watch_window(&ctx);
         self.in_frame = true;
+        let frame_nr = ctx.cumulative_frame_nr();
+        self.property_picture.advance(frame_nr);
+        self.property_notes.retain(|_, (seen, _)| frame_nr.saturating_sub(*seen) <= 1);
         // What `pace` held is for the next frame, which a window with nothing new to say won't run.
         if !self.held.is_empty() {
             ctx.request_repaint();

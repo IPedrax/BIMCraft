@@ -40,6 +40,8 @@ pub mod nested;
 pub mod options;
 mod origin;
 mod paint;
+mod parameter_values;
+pub use parameter_values::{Currency, multiline};
 mod planes;
 pub mod profile;
 pub mod purge;
@@ -445,6 +447,9 @@ pub enum Kind {
     Material,
     /// Words, up to [`MAX_TEXT`] characters: no formula reads them, and none works them out.
     Text,
+    MultilineText,
+    Image,
+    Currency,
     /// A whole number; a formula's result is rounded half away from zero.
     Integer,
     /// Square millimetres, as a formula over lengths in mm works it out; schedules and labels show m².
@@ -461,7 +466,7 @@ pub enum Kind {
 impl Kind {
     /// Whether its values are words (a material's name, text, a URL, a family type), which no formula reads or works out.
     pub fn text(self) -> bool {
-        matches!(self, Kind::Material | Kind::Text | Kind::Url | Kind::FamilyType)
+        matches!(self, Kind::Material | Kind::Text | Kind::MultilineText | Kind::Image | Kind::Url | Kind::FamilyType)
     }
 
     /// What it holds, as messages say: `a length`, `text`.
@@ -473,6 +478,9 @@ impl Kind {
             Kind::YesNo => "yes or no",
             Kind::Material => "a material",
             Kind::Text => "text",
+            Kind::MultilineText => "multiline text",
+            Kind::Image => "an image",
+            Kind::Currency => "a currency amount",
             Kind::Integer => "a whole number",
             Kind::Area => "an area",
             Kind::Volume => "a volume",
@@ -1789,6 +1797,9 @@ pub struct Family {
     pub ifc: Option<IfcClass>,
     #[serde(default)]
     pub parameters: Vec<Parameter>,
+    /// Pictures embedded in a standalone family. In a project, these are interned in its picture table.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", deserialize_with = "crate::texture::deserialize_images")]
+    pub images: BTreeMap<String, crate::texture::Picture>,
     #[serde(default)]
     pub types: BTreeMap<String, BTreeMap<String, Value>>,
     /// A planting family's types' plants, by the type's name: the plant of the database each is, or the values typed
@@ -1921,6 +1932,7 @@ impl Default for Family {
             kind: None,
             ifc: None,
             parameters: Vec::new(),
+            images: BTreeMap::new(),
             types: BTreeMap::new(),
             plants: BTreeMap::new(),
             planes: datums(),
@@ -2018,6 +2030,8 @@ impl IfcClass {
 pub enum Val {
     Number(f64),
     Text(String),
+    Currency(Currency),
+    Empty,
     Choice {
         family: String,
         #[serde(rename = "type")]
@@ -2031,6 +2045,8 @@ pub enum Val {
 enum ChoiceTrialInput {
     Number(u64),
     Text(String),
+    Currency(Currency),
+    Empty,
     Choice(String, String),
 }
 
@@ -2039,6 +2055,8 @@ impl From<Val> for ChoiceTrialInput {
         match value {
             Val::Number(n) => Self::Number(n.to_bits()),
             Val::Text(text) => Self::Text(text),
+            Val::Currency(amount) => Self::Currency(amount),
+            Val::Empty => Self::Empty,
             Val::Choice { family, type_name } => Self::Choice(family, type_name),
         }
     }
@@ -2589,10 +2607,25 @@ pub(crate) fn not_a_parameter(name: &str, parameters: &[Parameter]) -> String {
     format!("the following is not a valid parameter: {name}. Note that parameter names are case sensitive{near}.")
 }
 
+fn computed_value(kind: Kind, number: f64) -> Result<Val, String> {
+    Ok(match kind {
+        Kind::Currency => Val::Currency(Currency::rounded(number)?),
+        Kind::Integer => Val::Number(number.round()),
+        _ => Val::Number(number),
+    })
+}
+
 /// A stored value read as parameter `p` holds it.
 pub(crate) fn read(p: &Parameter, v: &Value) -> Result<Val, String> {
     let bad = |what: &str| format!("parameter `{}` holds {what}, not {v}", p.name);
     match p.kind {
+        Kind::MultilineText => match v {
+            Value::Null => Ok(Val::Text(String::new())),
+            Value::String(s) => multiline(s).map(Val::Text),
+            _ => Err(bad("multiline text")),
+        },
+        Kind::Image => parameter_values::image_value(v).map(|s| s.map_or(Val::Empty, |k| Val::Text(k.to_string()))),
+        Kind::Currency => Currency::from_value(v).map(Val::Currency).map_err(|e| format!("parameter `{}`: {e}", p.name)),
         Kind::Material => match v {
             Value::String(s) => Ok(Val::Text(s.clone())),
             Value::Null => Ok(Val::Text(String::new())),
@@ -2662,6 +2695,7 @@ fn choice_node<'a>(n: &'a Node, get: &mut dyn FnMut(&str) -> Result<Val, String>
             [c, a, b] => {
                 let x = value(c, &mut |n: &str| match get(n)? {
                     Val::Number(x) => Ok(x),
+                    Val::Currency(n) => Ok(n.number()),
                     _ => Err(format!("`{n}` isn't a number")),
                 })?;
                 choice_node(if x != 0.0 { a } else { b }, get)
@@ -3157,11 +3191,23 @@ impl Family {
                 path.pop();
                 v.map_err(|e| format!("parameter `{name}`: {e}"))?
             }
+            // A currency reference carries its stored decimal intact. Arithmetic still uses the numeric formula evaluator.
+            Some(f)
+                if p.kind == Kind::Currency
+                    && nameable(f.trim())
+                    && self.parameters.iter().any(|q| q.kind == Kind::Currency && q.name == f.trim()) =>
+            {
+                path.push(name.to_string());
+                let result = self.resolve(f.trim(), set, instance, done, path);
+                path.pop();
+                result.map_err(|e| format!("parameter `{name}`: {e}"))?
+            }
             Some(f) => {
                 path.push(name.to_string());
                 let x = eval(f, &mut |n: &str| match self.resolve(n, set, instance, done, path)? {
                     Val::Number(x) => Ok(x),
-                    Val::Text(_) | Val::Choice { .. } => {
+                    Val::Currency(n) => Ok(n.number()),
+                    Val::Text(_) | Val::Empty | Val::Choice { .. } => {
                         let kind = self.parameters.iter().find(|q| q.name == n).map_or(Kind::Material, |q| q.kind);
                         Err(format!("`{n}` is {}, not a number", kind.said()))
                     }
@@ -3169,7 +3215,7 @@ impl Family {
                 path.pop();
                 let x = x.map_err(|e| format!("parameter `{name}`: {e}"))?;
                 // A whole number's formula rounds half away from zero, as Revit's does.
-                Val::Number(if p.kind == Kind::Integer { x.round() } else { x })
+                computed_value(p.kind, x)?
             }
             None => read(p, if p.instance { instance.get(name) } else { set.get(name) }.unwrap_or(&p.value))?,
         };
@@ -4643,6 +4689,8 @@ fn said_text_in(
                 out.push_str(plain.trim_end_matches('0').trim_end_matches('.'));
             }
             Some(Val::Text(t)) => out.push_str(t),
+            Some(Val::Currency(n)) => out.push_str(&n.to_string()),
+            Some(Val::Empty) => {}
             Some(v @ Val::Choice { .. }) => out.push_str(&said_choice(v)),
             None if placeholder => out.push_str(&format!("{{{name}}}")),
             None => return Err(format!("its text reads `{{{name}}}`, which isn't one of the family's parameters")),
@@ -4689,7 +4737,8 @@ fn number<'a>(e: &'a Expr, values: &BTreeMap<String, Val>, read: &mut HashMap<&'
         Expr::Formula(f) => match read.entry(f.as_str()).or_insert_with(|| parse(f)) {
             Ok(node) => worked(f, node, &mut |n: &str| match values.get(n) {
                 Some(Val::Number(x)) => Ok(*x),
-                Some(Val::Text(_)) => Err(format!("`{n}` is words (a material, text, a URL), not a number")),
+                Some(Val::Currency(n)) => Ok(n.number()),
+                Some(Val::Empty | Val::Text(_)) => Err(format!("`{n}` is words (a material, text, a URL), not a number")),
                 Some(Val::Choice { .. }) => Err(format!("`{n}` is a family type, not a number")),
                 None => Err(format!("`{n}` isn't one of its parameters")),
             })?,
@@ -5834,5 +5883,22 @@ mod tests {
             .check(&|_| true)
             .unwrap_err();
         assert!(e.contains("balanced"), "{e}");
+    }
+
+    #[test]
+    fn bound_choice_trial_keys_keep_exact_currency_and_empty_images_distinct() {
+        use std::collections::HashSet;
+
+        let lower = Currency::parse("922337203685477.5806").unwrap();
+        let upper = Currency::parse("922337203685477.5807").unwrap();
+        assert_ne!(lower, upper);
+        assert_eq!(lower.number().to_bits(), upper.number().to_bits());
+        let prices = HashSet::from([lower, upper].map(|price| ChoiceTrialInput::from(Val::Currency(price))));
+        assert_eq!(prices.len(), 2, "exact prices need separate trial keys even when their numeric projections coincide");
+
+        let empty_image = ChoiceTrialInput::from(Val::Empty);
+        let zero = ChoiceTrialInput::from(Val::Number(0.0));
+        let empty_text = ChoiceTrialInput::from(Val::Text(String::new()));
+        assert_eq!(HashSet::from([empty_image, zero, empty_text]).len(), 3);
     }
 }

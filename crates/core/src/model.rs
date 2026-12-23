@@ -438,7 +438,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// an unknown variant or field; a file of 21 holds none, and needs no step.
 /// 22 also: an aligned or linear dimension may reference an element's midpoint (`midpoint`). An earlier build of 22 leaves
 /// such a dimension out (an unknown reference); a file of 21 holds none, and needs no step.
-pub const FORMAT: u32 = 22;
+/// 23 (provisional): a family parameter may hold multiline text, an image or a currency amount (`multilinetext`, `image` and
+/// `currency`), and a standalone family file may carry the pictures its image parameters name (`images`, left out when empty).
+/// A build that reads up to 22 refuses a file of 23 as newer, where it would otherwise fail on a parameter kind it doesn't
+/// know. A file of 22 holds none of them and needs no step.
+pub const FORMAT: u32 = 23;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -6923,7 +6927,7 @@ pub struct Model {
     #[serde(default)]
     pub materials: Shared<BTreeMap<String, Material>>,
     /// The pictures its materials' textures are made of, by id.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", deserialize_with = "crate::texture::deserialize_images")]
     pub images: BTreeMap<String, Picture>,
     /// The PDFs' pages its images place, drawn as lines and fills: by the id of the picture of each in `images`, which an
     /// older version, leaving this out of a file, shows instead.
@@ -8387,6 +8391,12 @@ impl Model {
             if p.reporting {
                 return Err(format!("{who}: `{k}` is a reporting parameter: its dimension says what it is, and nothing sets it"));
             }
+            if p.kind == crate::family::Kind::Image
+                && let Some(id) = v.as_str()
+                && !self.images.contains_key(id)
+            {
+                return Err(format!("{who}: image `{id}` is missing from the picture library"));
+            }
             // A family type, a family it nests of its category (T24).
             f.choice_ok(p, v).map_err(|e| format!("{who}: {e}"))?;
             // A pivot's swing within its limits (F7d).
@@ -9195,6 +9205,7 @@ impl Model {
     /// (`1` is `100000`, `7` is `100006`).
     pub fn migrate(&mut self) {
         // 21 to 22 (Ukrainian as a project's language) has no step: a file of 21 holds none.
+        // 22 to 23 (multiline text, image and currency family parameters) has no step: a file of 22 holds none.
         self.codes_from_386();
         self.cold_water_from_29();
         // A material's patterns behind its foreground and its parameters need no step: a file without them has none. A file
@@ -9600,13 +9611,25 @@ impl Model {
     }
 
     fn resolve_in(&mut self, among: Option<BTreeSet<Id>>) {
-        let pending = |e: &Element| e.refs().iter().any(|g| g.pending().is_some());
-        let ids: Vec<Id> = match among {
-            Some(touched) => touched.into_iter().filter(|id| self.elements.get(*id).is_some_and(pending)).collect(),
-            None => self.elements.iter().filter(|(_, e)| pending(e)).map(|(id, _)| *id).collect(),
+        let edits = |id: Id, e: &Element| {
+            let values = e
+                .family()
+                .and_then(|(name, _)| self.families.get(name))
+                .zip(e.params())
+                .map_or_else(Vec::new, |(family, params)| family.normalize_overrides(params));
+            (!values.is_empty() || e.refs().iter().any(|g| g.pending().is_some())).then_some((id, values))
         };
-        for id in ids {
+        let changes: Vec<_> = match among {
+            Some(touched) => touched.into_iter().filter_map(|id| edits(id, self.elements.get(id)?)).collect(),
+            None => self.elements.iter().filter_map(|(id, e)| edits(*id, e)).collect(),
+        };
+        for (id, values) in changes {
             let Some(mut e) = self.elements.get(id).cloned() else { continue };
+            if !values.is_empty()
+                && let Some(params) = e.params_mut()
+            {
+                params.extend(values);
+            }
             e.refs_mut(&mut |g| {
                 if let Some(guid) = g.pending().and_then(|i| self.elements.guid(i)) {
                     *g = guid;
@@ -15212,6 +15235,7 @@ impl Model {
             }
         }
         for (n, f) in &self.families {
+            f.check_images(|id| self.images.contains_key(id)).map_err(|e| format!("family `{n}`: {e}"))?;
             text(&format!("family `{n}`"), "name", n)?;
             if n.trim().is_empty() {
                 return Err("a family needs a name".into());

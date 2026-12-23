@@ -763,7 +763,25 @@ impl Model {
     pub fn library_uses(&self) -> BTreeMap<(Kind, String), usize> {
         let mut uses = BTreeMap::new();
         self.clone().lib_refs_mut(&mut |kind, name| *uses.entry((kind.clone(), name.clone())).or_insert(0) += 1);
+        self.instance_image_ids(|id| *uses.entry((Kind::Picture, id.to_string())).or_default() += 1);
         uses
+    }
+
+    /// Pictures held by an occurrence, including group members stored for future placement.
+    pub(crate) fn instance_image_ids(&self, mut visit: impl FnMut(&str)) {
+        let members = self.model_groups.values().chain(self.detail_groups.values()).flat_map(|t| t.members.iter().map(|m| &m.element));
+        for e in self.elements.values().chain(members) {
+            if let Some((name, _)) = e.family()
+                && let Some(f) = self.families.get(name)
+                && let Some(params) = e.params()
+            {
+                for p in f.parameters.iter().filter(|p| p.kind == crate::family::Kind::Image) {
+                    if let Some(id) = params.get(&p.name).and_then(serde_json::Value::as_str) {
+                        visit(id);
+                    }
+                }
+            }
+        }
     }
 
     /// Takes entry `name` of `kind` out of the project: false where there is none, or where it isn't one a project can lose
@@ -2086,6 +2104,7 @@ impl Model {
         }
         for fam in self.families.values_mut() {
             fam.material_refs_mut(&mut |m| f(&Kind::Material, m));
+            fam.image_refs_mut(&mut |id| f(&Kind::Picture, id));
         }
         for t in self.region_types.values_mut() {
             for p in [&mut t.foreground, &mut t.background].into_iter().flatten() {
@@ -2148,9 +2167,14 @@ impl Model {
 
     /// Each component's and family door's or window's values of its family's instance parameters, keyed by what `key`
     /// makes of `family: parameter` (a GUID in a file); a material parameter's value, by what `material` makes of it.
-    fn rekey_family_params(&mut self, key: &dyn Fn(&str, &str) -> Option<String>, material: &dyn Fn(&str) -> Option<String>) {
+    fn rekey_family_params(&mut self, key: &dyn Fn(&str, &str) -> Option<String>, reference: &dyn Fn(&Kind, &str) -> Option<String>) {
         let families = &self.families;
-        for e in self.elements.values_mut() {
+        let members = self
+            .model_groups
+            .values_mut()
+            .chain(self.detail_groups.values_mut())
+            .flat_map(|t| t.members.iter_mut().map(|m| &mut m.element));
+        for e in self.elements.values_mut().chain(members) {
             let Some((family, _)) = e.family() else { continue };
             let Some(fam) = families.get(family) else { continue };
             let family = family.to_string();
@@ -2162,8 +2186,12 @@ impl Model {
                 // The parameter, by its name: the one given, or the one the key is.
                 let named = fam.parameters.iter().find(|p| p.name == n || p.name == k);
                 if let (Some(p), Value::String(m)) = (named, &mut v)
-                    && p.kind == crate::family::Kind::Material
-                    && let Some(to) = material(m)
+                    && let Some(kind) = match p.kind {
+                        crate::family::Kind::Material => Some(Kind::Material),
+                        crate::family::Kind::Image => Some(Kind::Picture),
+                        _ => None,
+                    }
+                    && let Some(to) = reference(&kind, m)
                 {
                     *m = to;
                 }
@@ -2201,9 +2229,10 @@ impl Model {
         m.sync_library();
         let lib = m.library.clone();
         // While the families have their names: their instance parameters' values, by the parameters' GUIDs.
-        m.rekey_family_params(&|family, n| lib.guid(&Kind::FamilyParameter, &format!("{family}: {n}")).map(|g| g.to_string()), &|name| {
-            lib.guid(&Kind::Material, name).map(|g| g.to_string())
-        });
+        m.rekey_family_params(
+            &|family, n| lib.guid(&Kind::FamilyParameter, &format!("{family}: {n}")).map(|g| g.to_string()),
+            &|kind, name| lib.guid(kind, name).map(|g| g.to_string()),
+        );
         m.lib_refs_mut(&mut |kind, name| {
             if let Some(g) = lib.guid(kind, name) {
                 *name = g.to_string();
@@ -2230,7 +2259,7 @@ impl Model {
         self.rekey_params(&|k| name(&Kind::Parameter, k));
         self.rekey_family_params(
             &|family, k| name(&Kind::FamilyParameter, k).and_then(|n| n.strip_prefix(&format!("{family}: ")).map(String::from)),
-            &|m| name(&Kind::Material, m),
+            &name,
         );
         self.sync_library();
     }

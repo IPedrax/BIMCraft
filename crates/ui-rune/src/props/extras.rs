@@ -114,16 +114,22 @@ pub fn family_groups(m: &Model, ids: &[Id], all: &[Value]) -> Vec<Group> {
             Holds::Length => (Kind::Length, Editor::Text { hint: "" }),
             Holds::Number | Holds::Angle | Holds::Integer | Holds::Area | Holds::Volume => (Kind::Number, Editor::Text { hint: "" }),
             Holds::Text | Holds::Url => (Kind::Text, Editor::Text { hint: "" }),
+            Holds::Currency => (Kind::Currency, Editor::Text { hint: "" }),
             Holds::YesNo => (Kind::Flag, Editor::Check(val.as_f64().is_some_and(|x| x != 0.0))),
             Holds::Material => {
                 (Kind::Text, Editor::Choice { current: materials.iter().position(|o| o.value == val), options: materials.clone() })
             }
-            Holds::FamilyType => (Kind::Text, Editor::Read),
+            Holds::FamilyType | Holds::MultilineText | Holds::Image => (Kind::Text, Editor::Read),
         };
         let editor = if p.formula.is_some() || p.reporting { Editor::Read } else { editor };
         let heading = match p.group() {
             Under::Group(g) => g.label(),
             Under::Own(_) => "Other",
+        };
+        let val = if p.kind == Holds::Image {
+            val.as_str().and_then(|key| m.images.get(key)).map(|picture| json!(picture.name())).unwrap_or(val)
+        } else {
+            val
         };
         let row = text_row(key, &p.name, kind, editor, &val, m.units);
         match groups.iter_mut().find(|g| g.key == heading) {

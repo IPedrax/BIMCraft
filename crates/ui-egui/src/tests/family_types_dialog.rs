@@ -2,6 +2,7 @@
 //! search, one table (Parameter, Value, Formula, Lock) under the groups' headings, and New, Edit and Delete Parameter under it.
 //! Everything goes to the draft; Cancel puts back what the dialog began from.
 use super::*;
+use crate::dock::{Palette, Side};
 use bimcraft_core::family::{Expr, Family, Group};
 use egui_kittest::kittest::NodeT;
 
@@ -231,6 +232,37 @@ fn a_parameter_renamed_in_edit_parameter_loads_into_the_project_renamed() {
 }
 
 #[test]
+fn a_currency_parameter_added_with_no_value_loads_into_the_project() {
+    let mut h = opened();
+    press(&mut h, "New Parameter");
+    type_into(&mut h, "Name:", "Price");
+    pick(&mut h, Role::ComboBox, "Type of Parameter:");
+    // The kinds list is longer than its popup: scrolled to, as a user would.
+    h.get_by_label("Currency").scroll_to_me();
+    h.run();
+    press(&mut h, "Currency");
+    assert_eq!(h.get_by_role_and_label(Role::ComboBox, "Type of Parameter:").value().as_deref(), Some("Currency"));
+    ok_over(&mut h);
+    let price = draft(&h).parameters.iter().find(|p| p.name == "Price").cloned().unwrap();
+    assert_eq!(price.kind, bimcraft_core::family::Kind::Currency);
+    assert_eq!(price.value, Value::Null, "a price left blank holds none");
+    press(&mut h, "OK");
+    press(&mut h, "Load into Project");
+    if h.query_by_label("Family Already Exists").is_some() {
+        press(&mut h, "Overwrite the existing version and its parameter values");
+    }
+    let m = &h.state().session.model;
+    let f = &m.families["Cabinet"];
+    assert!(
+        f.parameters.iter().any(|p| p.name == "Price" && p.kind == bimcraft_core::family::Kind::Currency),
+        "{:?}",
+        h.state().status.text
+    );
+    let values = f.values("A", &Default::default()).unwrap();
+    assert_eq!(serde_json::to_value(&values["Price"]).unwrap(), "0.0000");
+}
+
+#[test]
 fn move_up_and_sort_order_a_groups_rows_and_the_family_keeps_the_order() {
     let mut h = opened();
     press(&mut h, "Depth");
@@ -322,4 +354,222 @@ fn a_shared_parameter_is_picked_from_a_loaded_dictionary_and_edited_from_it() {
     press(&mut h, "Edit Parameter");
     assert_eq!(value(&h, "Path").as_deref(), Some(path.as_str()));
     press_near(&mut h, "Cancel", "Name:");
+}
+
+fn kinds_script(instance: bool) -> String {
+    use bimcraft_core::texture::Picture;
+    let mut png = std::io::Cursor::new(Vec::new());
+    let tile =
+        image::RgbImage::from_fn(
+            36,
+            24,
+            |x, y| {
+                if (x / 6 + y / 6) % 2 == 0 { image::Rgb([186, 116, 64]) } else { image::Rgb([104, 60, 36]) }
+            },
+        );
+    tile.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    let pic = Picture::import("Walnut sample", png.get_ref()).unwrap();
+    let key = pic.id();
+    let definition = json!({"name":"Sample cabinet","parameters":[
+        {"name":"Installation","kind":"multilinetext","instance":instance,"value":"Anchor to backing.\nLeave clearance."},
+        {"name":"Sample","kind":"image","instance":instance,"value":key},
+        {"name":"Unit Price","kind":"currency","instance":instance,"value":"134.8500"}],
+        "images":{(key):pic}, "types":{"Standard":{}},
+        "forms":[{"profile":[[0,0],[750,0],[750,450],[0,450]],"to":700}]});
+    format!("family {definition}\ncomponent {{\"family\":\"Sample cabinet\",\"type\":\"Standard\",\"at\":[0,0]}}")
+}
+
+fn instance_panel(h: &Harness<BimApp>) -> egui::Rect {
+    let side = h.state().docking.docked(Palette::Properties).unwrap();
+    let stack = egui::Id::unique(("dock", side, Palette::Properties));
+    h.ctx.data(|d| d.get_temp(egui::Id::unique(("dock-stack-rect", stack)))).unwrap()
+}
+
+fn instance_dock(h: &Harness<BimApp>) -> egui::Rect {
+    let name = match h.state().docking.docked(Palette::Properties) {
+        Some(Side::Left) => "left",
+        Some(Side::Right) => "right",
+        side => panic!("expected the profile's side dock, got {side:?}"),
+    };
+    panel_rect(h, name)
+}
+
+fn widen_instance_dock(h: &mut Harness<BimApp>) {
+    let dock = instance_dock(h);
+    let left = h.state().docking.docked(Palette::Properties) == Some(Side::Left);
+    let (edge, delta) = if left { (dock.right() - 2.0, 80.0) } else { (dock.left() + 2.0, -80.0) };
+    let from = pos2(edge, instance_panel(h).center().y);
+    drag_screen(h, from, from + vec2(delta, 0.0), PointerButton::Primary);
+}
+
+fn make_instance_panel_taller(h: &mut Harness<BimApp>) {
+    let from = instance_panel(h).center_bottom();
+    drag_screen(h, from, from + vec2(0.0, 140.0), PointerButton::Primary);
+    h.run();
+}
+
+fn assert_instance_fields_visible(h: &Harness<BimApp>, context: &str) {
+    let panel = instance_panel(h);
+    for (role, label, text) in [
+        (Role::MultilineTextInput, "Installation", "Anchor to backing.\nLeave clearance."),
+        (Role::ComboBox, "Sample", "Walnut sample"),
+        (Role::TextInput, "Unit Price", "134.8500"),
+    ] {
+        let node = h
+            .query_by_role_and_label(role, label)
+            .unwrap_or_else(|| panic!("{context}: missing {role:?} {label:?}, panel {panel:?}, selection {:?}", h.state().selection));
+        assert_eq!(node.value().as_deref(), Some(text), "{context}: {label} at {:?} in {panel:?}", node.rect());
+        assert!(panel.contains_rect(node.rect()), "{context}: {label} is clipped: {:?} outside {panel:?}", node.rect());
+    }
+}
+
+fn assert_picture_is_painted(h: &Harness<BimApp>, label: &str, context: &str) {
+    fn scan(shape: &egui::Shape, clip: egui::Rect, button: egui::Rect, name: &str, text: &mut Option<bool>, thumbnail: &mut bool) {
+        match shape {
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    scan(shape, clip, button, name, text, thumbnail);
+                }
+            }
+            egui::Shape::Text(t) if t.galley.text() == name && button.contains(t.visual_bounding_rect().center()) => {
+                *text = Some(!t.galley.elided && clip.intersect(button).contains_rect(t.visual_bounding_rect()));
+            }
+            _ if shape.texture_id() != egui::TextureId::default() => {
+                let bounds = shape.visual_bounding_rect();
+                let gap = button.left() - bounds.right();
+                *thumbnail |= (0.0..=16.0).contains(&gap)
+                    && (button.top()..=button.bottom()).contains(&bounds.center().y)
+                    && bounds.width() >= 10.0
+                    && clip.contains_rect(bounds);
+            }
+            _ => {}
+        }
+    }
+    let picker = h.get_by_role_and_label(Role::ComboBox, label);
+    let button = picker.rect();
+    let (mut text, mut thumbnail) = (None, false);
+    for paint in &h.output().shapes {
+        scan(&paint.shape, paint.clip_rect, button, "Walnut sample", &mut text, &mut thumbnail);
+    }
+    assert_eq!(text, Some(true), "{context}: the picture name is missing, elided or clipped within {button:?}");
+    assert!(thumbnail, "{context}: no thumbnail was painted next to {button:?}");
+}
+
+#[test]
+fn family_types_edit_a_note_and_a_price_and_clear_a_picture() {
+    let mut h = app(&kinds_script(true));
+    h.set_size(vec2(1600.0, 1000.0));
+    h.state_mut().edit_family("Sample cabinet");
+    h.run();
+    press(&mut h, "Family Types");
+    assert_eq!(value(&h, "Parameter Value Unit Price").as_deref(), Some("134.8500"));
+    type_into(&mut h, "Parameter Value Installation", "Fasten to wall.\n\nCheck plumb.");
+    type_into(&mut h, "Parameter Value Unit Price", "-0.7654");
+    press(&mut h, "Parameter Value Sample");
+    press(&mut h, "(none)");
+    press(&mut h, "Apply");
+    let f = draft(&h);
+    let v = f.values("Standard", &Default::default()).unwrap();
+    assert_eq!(v["Installation"], bimcraft_core::family::Val::Text("Fasten to wall.\n\nCheck plumb.".into()));
+    assert_eq!(serde_json::to_value(&v["Unit Price"]).unwrap(), "-0.7654");
+    assert_eq!(serde_json::to_value(&v["Sample"]).unwrap(), Value::Null);
+}
+
+#[test]
+fn note_picture_and_price_show_in_family_types_and_instance_properties() {
+    let script = kinds_script(true);
+    for profile in [crate::style::Profile::BimCraft, crate::style::Profile::Rev] {
+        let mut h = harness(&script, 0.25, profile);
+        h.set_size(vec2(1600.0, 1000.0));
+        h.run();
+        let (old_dock, old_panel) = (instance_dock(&h), instance_panel(&h));
+        widen_instance_dock(&mut h);
+        make_instance_panel_taller(&mut h);
+        let id = find(&h, |e| matches!(e, Element::Component(_)));
+        click(&mut h, P2(750.0, 225.0));
+        h.event(Event::PointerGone);
+        h.run();
+        let (dock, panel) = (instance_dock(&h), instance_panel(&h));
+        let context = format!("{profile:?}, dock {old_dock:?} → {dock:?}, panel {old_panel:?} → {panel:?}");
+        assert!(dock.width() >= old_dock.width() + 60.0, "{context}: the dock did not widen");
+        assert!(panel.height() >= old_panel.height() + 120.0, "{context}: the Properties panel did not grow");
+        assert_eq!(h.state().selection, [id], "{context}: the cabinet outline was not selected");
+        assert_instance_fields_visible(&h, &context);
+        assert_picture_is_painted(&h, "Sample", &context);
+        h.state_mut().edit_family("Sample cabinet");
+        h.run();
+        press(&mut h, "Family Types");
+        h.run();
+        assert_picture_is_painted(&h, "Parameter Value Sample", &format!("{context}, Family Types"));
+    }
+}
+
+#[test]
+fn placed_instance_properties_edit_its_note_price_and_picture() {
+    let mut h = app(&kinds_script(true));
+    h.set_size(vec2(1600.0, 1000.0));
+    let id = find(&h, |e| matches!(e, Element::Component(_)));
+    h.state_mut().selection = vec![id];
+    h.run();
+    widen_instance_dock(&mut h);
+    make_instance_panel_taller(&mut h);
+    assert_instance_fields_visible(&h, "default profile");
+    type_into(&mut h, "Installation", "North wall\n\nAlign shelf.");
+    type_into(&mut h, "Unit Price", "-9.8765");
+    h.key_press(Key::Enter);
+    h.run();
+    pick(&mut h, Role::ComboBox, "Sample");
+    press(&mut h, "(none)");
+    let current = bimcraft_core::element_json(&h.state().session.model, id);
+    assert_eq!(current["values"]["Installation"], "North wall\n\nAlign shelf.");
+    assert_eq!(current["values"]["Unit Price"], "-9.8765");
+    assert_eq!(current["values"].get("Sample"), Some(&Value::Null));
+    let family = &h.state().session.model.families["Sample cabinet"];
+    assert_eq!(family.parameters[0].value, "Anchor to backing.\nLeave clearance.");
+}
+
+#[test]
+fn edit_type_leaves_inherited_values_and_keeps_edited_values_exact() {
+    let mut h = app(&kinds_script(false));
+    h.set_size(vec2(1600.0, 1000.0));
+    let id = find(&h, |e| matches!(e, Element::Component(_)));
+    h.state_mut().selection = vec![id];
+    h.run();
+    press(&mut h, "Edit Type");
+    press(&mut h, "OK");
+    assert!(h.state().session.model.families["Sample cabinet"].types["Standard"].is_empty());
+
+    press(&mut h, "Edit Type");
+    type_into(&mut h, "Installation", "Level cabinet.\n\nCheck shelf.");
+    let note = h.get_by_role_and_label(Role::MultilineTextInput, "Installation").rect();
+    let picture = h.get_by_role_and_label(Role::ComboBox, "Sample");
+    assert!(note.bottom() <= picture.rect().top(), "the note overlaps the picture selector");
+    assert_eq!(picture.value().as_deref(), Some("Walnut sample"));
+    type_into(&mut h, "Unit Price", "922337203685477.5807");
+    pick(&mut h, Role::ComboBox, "Sample");
+    press(&mut h, "(none)");
+    press(&mut h, "OK");
+    let values = &h.state().session.model.families["Sample cabinet"].types["Standard"];
+    assert_eq!(values["Installation"], "Level cabinet.\n\nCheck shelf.");
+    assert_eq!(values["Unit Price"], "922337203685477.5807");
+    assert_eq!(values.get("Sample"), Some(&Value::Null));
+}
+
+#[test]
+fn an_uncommitted_note_expires_when_its_properties_row_disappears() {
+    let mut h = app(&kinds_script(true));
+    h.set_size(vec2(1600.0, 1000.0));
+    let id = find(&h, |e| matches!(e, Element::Component(_)));
+    h.state_mut().selection = vec![id];
+    h.run();
+    h.run();
+    type_into(&mut h, "Installation", "Uncommitted note");
+    assert_eq!(value(&h, "Installation").as_deref(), Some("Uncommitted note"));
+    h.state_mut().selection.clear();
+    h.run();
+    h.run();
+    h.state_mut().selection = vec![id];
+    h.run();
+    h.run();
+    assert_eq!(value(&h, "Installation").as_deref(), Some("Anchor to backing.\nLeave clearance."));
 }

@@ -29,6 +29,7 @@ pub(crate) mod options;
 pub(crate) mod origin_mark;
 pub(crate) mod own_styles;
 pub(crate) mod paint;
+pub(crate) mod parameter_image;
 mod pin;
 mod pivot;
 mod purge;
@@ -327,6 +328,9 @@ pub(crate) fn kind_name(k: Holds) -> &'static str {
         Holds::YesNo => msg!("Yes/No"),
         Holds::Material => "Material",
         Holds::Text => msg!("Text"),
+        Holds::MultilineText => msg!("Multiline Text"),
+        Holds::Currency => msg!("Currency"),
+        Holds::Image => msg!("Image"),
         Holds::Integer => msg!("Integer"),
         Holds::Area => msg!("Area"),
         Holds::Volume => msg!("Volume"),
@@ -336,7 +340,7 @@ pub(crate) fn kind_name(k: Holds) -> &'static str {
 }
 
 /// Every kind a parameter may be, in the order the editor offers them.
-const KINDS: [Holds; 11] = [
+const KINDS: [Holds; 14] = [
     Holds::Length,
     Holds::Number,
     Holds::Integer,
@@ -345,6 +349,9 @@ const KINDS: [Holds; 11] = [
     Holds::Volume,
     Holds::YesNo,
     Holds::Text,
+    Holds::MultilineText,
+    Holds::Currency,
+    Holds::Image,
     Holds::Url,
     Holds::Material,
     Holds::FamilyType,
@@ -374,13 +381,20 @@ pub(crate) fn text_choice(s: &str) -> Value {
 
 /// What was typed for a parameter of `kind`, as the value it stores; none for blank, where a type goes by the family's.
 fn text_value(kind: Holds, s: &str, who: &str) -> Result<Option<Value>, String> {
+    if kind == Holds::Image && s.is_empty() {
+        return Ok(Some(Value::Null));
+    }
+    if kind == Holds::MultilineText {
+        return bimcraft_core::family::multiline(s).map(|text| Some(json!(text)));
+    }
     let s = s.trim();
     if s.is_empty() {
         return Ok(None);
     }
     Ok(Some(match kind {
-        Holds::Material | Holds::Text | Holds::Url => json!(s),
+        Holds::Material | Holds::Text | Holds::Url | Holds::MultilineText | Holds::Image => json!(s),
         Holds::FamilyType => text_choice(s),
+        Holds::Currency => json!(bimcraft_core::family::Currency::parse(s)?),
         Holds::YesNo => json!(matches!(s, "1" | "true" | "yes" | "Yes")),
         Holds::Length | Holds::Number | Holds::Angle | Holds::Integer | Holds::Area | Holds::Volume => {
             json!(s.parse::<f64>().ok().filter(|x| x.is_finite()).ok_or_else(|| tf("{}: `{}` isn't a number", &[who, s]))?)
@@ -417,7 +431,8 @@ impl ParamText {
     fn parameter(&self) -> Result<Parameter, String> {
         let value = text_value(self.kind, &self.value, &self.name)?.unwrap_or(match self.kind {
             Holds::Material | Holds::Text | Holds::Url => json!(""),
-            Holds::FamilyType => Value::Null,
+            // A price left blank is none, which reads as zero; a picture left blank is none.
+            Holds::FamilyType | Holds::Currency | Holds::Image => Value::Null,
             Holds::YesNo => json!(false),
             _ => json!(0.0),
         });
@@ -674,6 +689,7 @@ pub(crate) struct FamilyEditor {
     name: String,
     category: Category,
     params: Vec<ParamText>,
+    images: BTreeMap<String, bimcraft_core::texture::Picture>,
     /// Each type's name, and for each parameter of its own what's typed (blank: the family's).
     types: Vec<(String, BTreeMap<String, String>)>,
     forms: Vec<FormText>,
@@ -1001,6 +1017,7 @@ impl FamilyEditor {
             find_replace: None,
             cad_dialog: None,
             outline_picks: None,
+            images: f.images.clone(),
             nested_instances: f.nested_instances.clone(),
             placing: None,
             into_host: false,
@@ -1335,6 +1352,7 @@ impl FamilyEditor {
             model_lines: self.model_lines.clone(),
             dimensions: self.dimensions.clone(),
             nested: self.nested.clone(),
+            images: self.images.clone(),
             nested_instances: self.nested_instances.clone(),
             text_types: self.text_types.clone(),
             profile: self.profile.clone(),
@@ -1443,6 +1461,8 @@ impl FamilyEditor {
             }
             // A label's part that says nothing shows its Sample Value here, as Revit's Family Editor does.
             scratch.samples = true;
+            // The pictures its image parameters name go into the scratch project's picture table.
+            scratch.intern_pictures(&mut m.images)?;
             m.families.insert(name.to_string(), scratch);
             // A material the project hasn't, a plain stand-in, so the family is still drawn and can be mended (#608).
             m.adopt_materials();
@@ -1702,6 +1722,8 @@ fn computed(
     let mut text = match value {
         Some(Val::Number(x)) => crate::properties::family_shown(kind, &format!("{x}"), units, show_units, display),
         Some(Val::Text(t)) => t.clone(),
+        Some(Val::Currency(n)) => crate::properties::currency_shown(&serde_json::json!(n), f),
+        Some(Val::Empty) => String::new(),
         Some(v @ Val::Choice { .. }) => bimcraft_core::family::said_choice(v),
         None => "?".into(),
     };
@@ -2227,7 +2249,7 @@ pub(crate) fn mm_text(x: f64) -> String {
 
 /// The family in the file at `path`: its name (its own, else the file's), and what it holds.
 fn read_family_file(path: &std::path::Path) -> Result<(String, Family), String> {
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let text = bimcraft_core::files::read_family_text(path)?;
     let mut v: Value = serde_json::from_str(&text).map_err(|e| format!("{} isn't a family: {e}", path.display()))?;
     let name = v.as_object_mut().and_then(|o| o.remove("name")).and_then(|n| n.as_str().map(String::from));
     let stem = path.file_stem().map(|s| s.to_string_lossy().trim().to_string()).unwrap_or_default();

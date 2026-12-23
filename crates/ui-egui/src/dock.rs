@@ -860,10 +860,12 @@ impl BimApp {
                 Side::Bottom => Panel::left(id).default_size(ui.available_width() * share),
                 _ => Panel::top(id).default_size(ui.available_height() * share).max_size(most.max(80.0)),
             };
-            panel.frame(frame).show_separator_line(false).resizable(true).min_size(80.0).show(ui, |ui| {
+            let _shown = panel.frame(frame).show_separator_line(false).resizable(true).min_size(80.0).show(ui, |ui| {
                 ui.set_min_size(ui.available_size());
                 self.stack_ui(ui, stack, false);
             });
+            #[cfg(test)]
+            ui.ctx().data_mut(|d| d.insert_temp(UiId::unique(("dock-stack-rect", id)), _shown.response.rect));
         }
     }
 

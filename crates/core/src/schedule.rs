@@ -1756,11 +1756,17 @@ pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
                 &p.name,
                 match p.kind {
                     family::Kind::Length => Kind::Length,
-                    family::Kind::Number | family::Kind::Angle | family::Kind::Integer => Kind::Number,
+                    // A price is a number here, so a schedule sorts and totals it.
+                    family::Kind::Number | family::Kind::Angle | family::Kind::Integer | family::Kind::Currency => Kind::Number,
                     family::Kind::Volume => Kind::Volume,
                     family::Kind::Area => Kind::Area,
                     family::Kind::YesNo => Kind::YesNo,
-                    family::Kind::Material | family::Kind::Text | family::Kind::Url | family::Kind::FamilyType => Kind::Text,
+                    family::Kind::Material
+                    | family::Kind::Text
+                    | family::Kind::MultilineText
+                    | family::Kind::Image
+                    | family::Kind::Url
+                    | family::Kind::FamilyType => Kind::Text,
                 },
             );
         }
@@ -2521,6 +2527,13 @@ impl Row<'_> {
                 // A family's areas and volumes are in mm² and mm³; schedules show m² and m³.
                 (family::Kind::Area, Some(x)) => serde_json::json!(fine(x / 1e6)),
                 (family::Kind::Volume, Some(x)) => serde_json::json!(fine(x / 1e9)),
+                // A price, its exact decimal as a number; a picture, by the name it came in with.
+                (family::Kind::Currency, _) => {
+                    v.as_str().and_then(|a| family::Currency::parse(a).ok()).map_or(Value::Null, |a| serde_json::json!(a.number()))
+                }
+                (family::Kind::Image, _) => {
+                    v.as_str().and_then(|k| m.images.get(k)).map_or(Value::Null, |p| Value::String(p.name().to_string()))
+                }
                 // A family type (T24) as `Family : Type`.
                 (family::Kind::FamilyType, _) => match (v.get("family").and_then(Value::as_str), v.get("type").and_then(Value::as_str)) {
                     (Some(f), Some(t)) => Value::String(format!("{f} : {t}")),

@@ -7555,10 +7555,55 @@ fn a_file_from_before_guids_opens_with_guids_and_six_digit_ids() {
 }
 
 #[test]
+fn a_file_without_the_new_parameter_kinds_reads_as_before_and_one_with_them_takes_the_format_step() {
+    use crate::model::{FORMAT, Model};
+
+    let mut s = Session::new();
+    desk(&mut s);
+    run(&mut s, "family", json!({"name": "Work Desk", "parameter": {"name": "Label", "kind": "text", "value": "Worktop"}}));
+    // A file of the format before: nothing in it changes but its number, and it writes back the same.
+    let mut old: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
+    old["format"] = json!(FORMAT - 1);
+    let (migrated, left_out) = Model::read(&old.to_string()).unwrap();
+    assert_eq!(migrated.format, FORMAT);
+    assert!(left_out.is_empty(), "{left_out:?}");
+    assert_eq!(migrated.families["Work Desk"], s.model.families["Work Desk"]);
+    let mut again: Value = serde_json::from_str(&migrated.to_json().unwrap()).unwrap();
+    again["format"] = json!(FORMAT - 1);
+    assert_eq!(again, old, "a file without the new kinds round-trips unchanged");
+    s.model = migrated.into();
+
+    for parameter in [
+        json!({"name": "Instructions", "kind": "multilinetext", "value": "First line\nSecond line"}),
+        json!({"name": "Illustration", "kind": "image", "value": null}),
+        json!({"name": "Price", "kind": "currency", "value": "9.4321"}),
+    ] {
+        run(&mut s, "family", json!({"name": "Work Desk", "parameter": parameter}));
+    }
+    let text = s.model.to_json().unwrap();
+    let mut file: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(file["format"], FORMAT);
+    let parameters = &file["families"]["Work Desk"]["parameters"];
+    for kind in ["text", "multilinetext", "image", "currency"] {
+        assert!(parameters.as_array().unwrap().iter().any(|p| p["kind"] == kind), "{parameters}");
+    }
+    let (opened, left_out) = Model::read(&text).unwrap();
+    assert!(left_out.is_empty(), "{left_out:?}");
+    assert_eq!(opened.families["Work Desk"], s.model.families["Work Desk"]);
+
+    // A reader one step behind says the file is newer before it reads a parameter kind it doesn't know.
+    file["format"] = json!(FORMAT + 1);
+    file["families"]["Work Desk"]["parameters"][0]["kind"] = json!("future_parameter_kind");
+    let err = Model::read(&file.to_string()).unwrap_err();
+    let said = format!("saved by a newer BIMCraft (file format {}; this one reads up to {FORMAT})", FORMAT + 1);
+    assert!(err.contains(&said) && !err.contains("unknown variant"), "{err}");
+}
+
+#[test]
 fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_refused_as_newer() {
     // The Family Editor took the format from 17 to 32 a step at a time before it was released, and none of that was. 0.12's
-    // format is 20, so a file of those builds stamped 20 opens as one of 0.12's. Files past the current format, through
-    // 32, are refused as newer files.
+    // format is 20, so a file of those builds stamped 20 opens as one of 0.12's. A file of a format past the current one is
+    // refused as a newer file.
     use crate::model::{FORMAT, Model};
     // 22 is title block families' (a sheet's title block a family placed on it). Text types' letter spacing, a viewport
     // title's own fields and oblique parallel 3D views are 22's too: a file of 21 opens as it is, without them.
@@ -7571,7 +7616,8 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // So are sheet types (a sheet's title block is its type's) and a family's region as a sketch.
     // Fitting contracts, placed fittings, rolls, bends in the run and run types' systems and insulation are 22's too.
     // Graphic legends and graphic schedules are 22's too.
-    assert_eq!(FORMAT, 22);
+    // 23 (provisional) is family parameters' multiline text, images and currency amounts.
+    assert_eq!(FORMAT, 23);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

@@ -302,3 +302,65 @@ fn nested_ifc_metadata_keeps_the_family_name_boundary_in_equal_display_labels() 
     assert_ne!(both[&left.name].0, both[&right.name].0);
     assert_ne!(both[&left.name].1, both[&right.name].1);
 }
+
+#[test]
+fn nested_ifc_metadata_keeps_exact_prices_and_multiline_type_and_occurrence_text() {
+    let mut child = handle(true);
+    let pic = crate::texture::Picture::import("sample.png", &tiny_skia::Pixmap::new(2, 2).unwrap().encode_png().unwrap()).unwrap();
+    let key = pic.id();
+    child["images"] = json!({(key.clone()): pic});
+    child["parameters"].as_array_mut().unwrap().extend([
+        json!({"name":"Instructions","kind":"multilinetext","value":"  Common\n\n  "} ),
+        json!({"name":"Price","kind":"currency","value":"4.2500"}),
+        json!({"name":"Photograph","kind":"image","value":key}),
+    ]);
+    let (mut session, _) = cabinet_with(child);
+    let note = format!("  Préparer\n\n{}\n  ", "A".repeat(300));
+    let price = "-922337203685477.5808";
+    for parameter in [
+        json!({"name":"Delivery Notes","kind":"multilinetext","value":note}),
+        json!({"name":"Contract Price","kind":"currency","value":price}),
+    ] {
+        run(&mut session, "family", json!({"name":"Cabinet","parameter":parameter}));
+    }
+    run(
+        &mut session,
+        "family",
+        json!({"name":"Cabinet","nested_instance":{
+        "family":"Handle","type":"Lever","at":[200,50],"params":{"Instructions":"Delivery Notes","Price":"Contract Price"}}}),
+    );
+    let parent = &session.model.families["Cabinet"];
+    assert!(parent.portable(&session.model.images).images.contains_key(&key));
+    let second = parent.nested_instances[1].guid;
+    let children = nested(&session.model);
+    assert_eq!(children.len(), 2);
+    let text = |s: &str| V::Typed("IFCTEXT".into(), Box::new(V::Str(s.into())));
+    for schema in [Schema::Ifc4, Schema::Ifc2x3, Schema::Ifc4x3] {
+        let exchange = crate::ifc::export_as(&session.model, Origin::Internal, schema);
+        let file = crate::step::parse(exchange.as_bytes()).unwrap();
+        let imported = crate::import::ifc(exchange.as_bytes(), "Family parameters").unwrap().model;
+        let mut types = Vec::new();
+        for (id, instance) in &children {
+            let part = occurrence(&file, &session.model, *id);
+            let props = properties(&file, &related(&file, part, "IFCRELDEFINESBYPROPERTIES"));
+            let (info, amount) = if instance.path == [second] { (note.as_str(), price) } else { ("  Common\n\n  ", "4.2500") };
+            assert_eq!(props.get("Instructions"), Some(&text(info)), "{schema:?}: occurrence instructions");
+            assert_eq!(props.get("Price"), Some(&text(amount)), "{schema:?}: the full four-place decimal");
+            assert!(!props.contains_key("Photograph"));
+            let imported_part = imported.elements.get(session.model.guid(*id)).unwrap().params().unwrap();
+            assert_eq!(imported_part["Instructions"], info.chars().take(crate::model::MAX_TEXT).collect::<String>());
+            assert_eq!(imported_part["Price"], amount);
+            let assigned = related(&file, part, "IFCRELDEFINESBYTYPE");
+            assert_eq!(assigned.len(), 1);
+            types.push(assigned[0]);
+        }
+        assert_eq!(types[0], types[1]);
+        let V::List(psets) = &file.entities[&types[0]].args[5] else { panic!("type property sets") };
+        let ids: Vec<u64> = psets.iter().filter_map(|v| if let V::Ref(i) = v { Some(*i) } else { None }).collect();
+        let declared = properties(&file, &ids);
+        assert_eq!(declared.get("Instructions"), Some(&text("  Common\n\n  ")));
+        assert_eq!(declared.get("Price"), Some(&text("4.2500")));
+        assert!(!declared.contains_key("Photograph") && !exchange.contains(&key));
+        assert!(file.entities.values().all(|e| e.name != "IFCDOCUMENTREFERENCE" && e.name != "IFCMONETARYUNIT"));
+    }
+}
