@@ -409,6 +409,8 @@ pub struct Mesh {
     pub texels: Vec<u32>,
     /// The view's edges, silhouettes and ambient shadows, which the card draws as the processor does.
     pub display: super::DisplayOptions,
+    /// Where the view's light comes from, worked out: the card shades with it as the processor does.
+    pub light: super::light::Lit,
     /// The triangles drawn of their own, in runs a view can leave out.
     pub groups: Vec<Group>,
     /// Each group's and each copy's middle, from the origin, and how far from it it reaches (a copy's shape as the card places
@@ -738,6 +740,7 @@ impl Mesh {
             skins: vec![Skin::default(); scene.skins.len()],
             texels: Vec::new(),
             display: look.display(),
+            light: look.lit(),
             groups: Vec::new(),
             cube: 0..0,
             cube_planes: 0,

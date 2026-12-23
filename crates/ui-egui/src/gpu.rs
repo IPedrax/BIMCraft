@@ -39,8 +39,8 @@ const TEXTURED: u32 = 1 << 31;
 fn look(color: u32, tex: u32) -> u32 {
     if tex == 0 { color & !TEXTURED } else { TEXTURED | tex }
 }
-/// The view's 11 vec4s, and its two marks' 7 each.
-const GLOBALS: u64 = (11 + MARKS as u64 * 7) * 16;
+/// The view's 11 vec4s, its two marks' 7 each, and its light.
+const GLOBALS: u64 = (12 + MARKS as u64 * 7) * 16;
 /// How many marks a picture has room for: the work plane and its patch.
 pub(crate) const MARKS: usize = 2;
 /// The prefix of a device-loss error.
@@ -2319,6 +2319,14 @@ impl Gpu {
             }
         }
         let marked = !self.marks.is_empty();
+        // The view's light, where it stands in the model: after the marks, so nothing before it moves.
+        let light = match mesh.light {
+            bimcraft_core::view3d::light::Lit::Viewer => [0.0; 4],
+            bimcraft_core::view3d::light::Lit::From(l) => {
+                [l[0] as f32, l[1] as f32, l[2] as f32, bimcraft_core::view3d::light::FILL as f32]
+            }
+        };
+        put(&mut globals, &light);
         write(&self.globals, &globals);
         // Nodes of scans' indexes the picture draws and the targets don't hold yet are drawn over them; but the picture is drawn
         // again where the view sees through something (what is seen through lies over what is opaque in front of it), and
@@ -4800,6 +4808,45 @@ floor {}"#,
         let darker = a.iter().zip(b).filter(|(p, q)| (0..3).all(|i| q[i] < p[i])).count();
         let lighter = a.iter().zip(b).filter(|(p, q)| (0..3).any(|i| q[i] > p[i])).count();
         assert!(darker > 500 && lighter == 0, "{darker} pixels darker, {lighter} lighter");
+    }
+
+    /// A view's own light, a fixed one or the sun's, shades on the card as on the processor, from the lit side and the shaded.
+    #[test]
+    fn the_card_lights_a_view_from_a_light_in_the_model_as_the_processor_does() {
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here: the card's light is not compared");
+            return;
+        };
+        let mut s = sample();
+        let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
+        gpu.draw(&Arc::new(Mesh::new(&scene, &look).unwrap()), &scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look), &[], PAPER).unwrap();
+        let viewer = read(&gpu);
+        for light in [
+            serde_json::json!({"azimuth": 200, "altitude": 35}),
+            serde_json::json!({"azimuth": 20, "altitude": 10}),
+            serde_json::json!({"azimuth": 0, "altitude": 90}),
+        ] {
+            s.execute("graphic_display_options", &serde_json::json!({"light": light})).unwrap();
+            draws_as_the_processor(&mut gpu, &s, &[]);
+            let look = Look::of_3d(&s.model);
+            for azimuth in [AZIMUTH + 90.0, AZIMUTH + 180.0] {
+                draws_through(&mut gpu, &s, &[], scene.fit_in(azimuth, ELEVATION, 640, 480, &look));
+            }
+            draws_through(
+                &mut gpu,
+                &s,
+                &[],
+                scene.fit_from(
+                    Camera { lens: Some(bimcraft_core::view3d::LENS), ..scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look) },
+                    &look,
+                ),
+            );
+        }
+        // And it is another picture than the viewer's light gives.
+        draws_as_the_processor(&mut gpu, &s, &[]);
+        let lit = read(&gpu);
+        let changed = viewer.as_chunks::<4>().0.iter().zip(lit.as_chunks::<4>().0).filter(|(a, b)| a != b).count();
+        assert!(changed > 2000, "{changed} pixels changed with the light");
     }
 
     #[test]
