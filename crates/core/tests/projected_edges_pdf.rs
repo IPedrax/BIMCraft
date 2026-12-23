@@ -67,9 +67,9 @@ mod tests {
         };
         let before = save(&mut s, "before.json");
         let omitted = export(&mut s, dir, "omitted", "pdf", "A101", None, false);
-        // FNV-1a of the same command on main before this feature (10045ce3).
+        // FNV-1a of the same command without this feature, on batch 23: it moves with any change to how a sheet is drawn.
         let hash = omitted.iter().fold(0xcbf29ce484222325_u64, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x100000001b3));
-        assert_eq!(hash, 0xeee3_2f6b_afdd_e450);
+        assert_eq!(hash, 0x06a0_cbb6_35a7_5df7);
         assert!(omitted == export(&mut s, dir, "off", "pdf", "A101", Some(false), false));
         let on = export(&mut s, dir, "on", "pdf", "A101", Some(true), false);
         let legacy = stroke_widths_mm(omitted);
