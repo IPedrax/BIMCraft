@@ -6189,7 +6189,7 @@ impl Scene {
 
     /// A trace groups the sides of each stock round column without changing legacy picture planes.
     pub(crate) fn traced_section(m: &Model, work: Work<'_>, view: SectionView<'_>, look: &Look) -> Scene {
-        Self::section_tris(m, work, view, look, None, true, &|| false, None)
+        Self::section_tris(m, work, view, (look, None), None, true, &|| false)
             .and_then(|tris| Self::section_of(m, tris, &|| false))
             .unwrap_or_else(|| Self::bare(Vec::new()))
     }
@@ -6202,7 +6202,7 @@ impl Scene {
         cancelled: &(dyn Fn() -> bool + Sync),
         capture: Option<&crate::render::ElevationCapture>,
     ) -> Option<Scene> {
-        let tris = Self::section_tris(m, work, view, look, None, false, cancelled, capture)?;
+        let tris = Self::section_tris(m, work, view, (look, capture), None, false, cancelled)?;
         Self::section_of(m, tris, cancelled)
     }
 
@@ -6215,11 +6215,10 @@ impl Scene {
         m: &Model,
         (solids, ranges, placed, boxes): Work<'_>,
         (cam, clip, fine): SectionView<'_>,
-        look: &Look,
+        (look, capture): (&Look, Option<&crate::render::ElevationCapture>),
         again: Option<SectionAgain<'_>>,
         round_sides: bool,
         cancelled: &(dyn Fn() -> bool + Sync),
-        capture: Option<&crate::render::ElevationCapture>,
     ) -> Option<Vec<Tri>> {
         if cancelled() {
             return None;

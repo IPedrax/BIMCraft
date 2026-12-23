@@ -21,8 +21,8 @@ const NAME_W: f32 = 170.0;
 const CELL_PAD: f32 = 12.0;
 /// How far a parameter's name stands in from its cell's left edge.
 const NAME_INDENT: f32 = 18.0;
-const VALUE_W: f32 = 130.0;
-const FORMULA_W: f32 = 227.0;
+const VALUE_W: f32 = 160.0;
+const FORMULA_W: f32 = 197.0;
 /// The gap between the table's columns: 11 of padding at each side of a cell, with the divider in the middle.
 const COLUMN_GAP: f32 = 22.0;
 const LOCK_W: f32 = 40.0;

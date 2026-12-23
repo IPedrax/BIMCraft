@@ -419,7 +419,10 @@ fn long_names_are_shown_whole_and_the_status_line_says_what_is_left() {
     let second = format!("{long} : 5 1/2 by 1 3/16");
     let row = h.get_by_role_and_label(Role::Button, &second);
     assert!(row.rect().width() > closed + 100.0, "the list is as wide as its longest name");
-    row.click();
+    // The last of the list, below the starter profiles every project has.
+    row.scroll_to_me();
+    h.run();
+    h.get_by_role_and_label(Role::Button, &second).click();
     h.run();
     h.run();
     let said = h.state().family_prompt().unwrap();

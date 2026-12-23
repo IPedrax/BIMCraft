@@ -173,6 +173,17 @@ impl DisplayedForms {
         self.pieces.iter().filter(|p| p.part(st) == Some(part)).flat_map(|p| self.edges(st, which, p).iter().copied()).collect()
     }
 
+    /// The triangles the view drew of each form and nested instance, those of each together.
+    pub(super) fn parts(&self, st: &Staged) -> BTreeMap<Part, Vec<[P3; 3]>> {
+        let mut out: BTreeMap<Part, Vec<[P3; 3]>> = BTreeMap::new();
+        for piece in &self.pieces {
+            if let Some(part) = piece.part(st) {
+                out.entry(part).or_default().extend_from_slice(&piece.tris);
+            }
+        }
+        out
+    }
+
     /// Whether `boxed` takes `part` by what the view drew of it, as [`face_in_box`] says.
     pub(super) fn in_box(&self, st: &Staged, which: Which, part: Part, boxed: &geom::SelectBox) -> bool {
         let mut tris = self.pieces.iter().filter(|p| p.part(st) == Some(part)).flat_map(|p| &p.tris).peekable();

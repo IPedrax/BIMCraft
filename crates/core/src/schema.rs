@@ -212,6 +212,14 @@ pub static WALL_FIELDS: &[FieldSchema] = &[
         since: "1.0",
     },
     FieldSchema {
+        name: "reveals",
+        kind: "array",
+        writable: true,
+        constraint: "its reveals, each a groove a profile cuts along a face; [] clears",
+        example: Some("[]"),
+        since: "1.0",
+    },
+    FieldSchema {
         name: "void_cuts",
         kind: "array",
         writable: true,

@@ -70,6 +70,9 @@ fn a_type_whose_tags_lie_along_what_they_name_goes_back_to_level() {
     h.state_mut().selection = vec![first];
     h.run();
     press(&mut h, "Edit Type");
+    // The row lies below what the dialog shows at first: scrolled to, as a person does.
+    h.get_by_label("Orientation of New Tags").scroll_to_me();
+    h.run();
     h.get_by_label("Orientation of New Tags").click();
     h.run();
     h.get_by_label("Horizontal").click();

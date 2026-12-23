@@ -86,7 +86,7 @@ fn delete_type_of_a_used_family_lists_every_user_in_order_and_caps_the_list() {
 fn delete_type_of_a_used_family_names_a_used_type_heading_and_a_standard() {
     let mut s = Session::new();
     tag(&mut s, "Head");
-    run(&mut s, "section_type", json!({"name": "Section 1", "heading": {"family": "Head"}}));
+    run(&mut s, "section_type", json!({"name": "Section 1", "heading": {"family": {"family": "Head"}}}));
     let e = refused(&mut s, "delete_type", json!({"family": "Head"}));
     assert!(e.contains(&format!("is used {} time", used(&s, Kind::Family, "Head"))), "{e}");
     assert!(e.contains("section type \"Section 1\" (heading family)"), "{e}");
@@ -111,14 +111,14 @@ fn delete_type_of_a_family_names_an_annotation_a_door_a_planting_mix_and_a_wall_
     run(
         &mut s,
         "family",
-        json!({"name": "Tree", "category": "planting", "types": {"Maple": {}},
+        json!({"name": "Tree", "category": "planting", "types": {"Maple": {}, "Oak": {}},
             "forms": [{"profile": [[-100, -100], [100, -100], [100, 100], [-100, 100]], "to": 3000}]}),
     );
     let planting = run(
         &mut s,
         "planting_area",
         json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]],
-            "mix": [{"family": "Tree", "type": "Maple"}, {"family": "Tree", "type": "Maple"}], "density": 1}),
+            "mix": [{"family": "Tree", "type": "Maple"}, {"family": "Tree", "type": "Oak"}], "density": 1}),
     )["id"]
         .as_u64()
         .unwrap();
@@ -211,17 +211,17 @@ fn the_used_by_list_and_library_uses_agree_for_a_family() {
     run(
         &mut s,
         "family",
-        json!({"name": "Tree", "category": "planting", "types": {"Maple": {}},
+        json!({"name": "Tree", "category": "planting", "types": {"Maple": {}, "Oak": {}},
             "forms": [{"profile": [[-100, -100], [100, -100], [100, 100], [-100, 100]], "to": 3000}]}),
     );
     run(
         &mut s,
         "planting_area",
         json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]],
-            "mix": [{"family": "Tree", "type": "Maple"}, {"family": "Tree", "type": "Maple"}], "density": 1}),
+            "mix": [{"family": "Tree", "type": "Maple"}, {"family": "Tree", "type": "Oak"}], "density": 1}),
     );
     tag(&mut s, "Head");
-    run(&mut s, "section_type", json!({"name": "Section 1", "heading": {"family": "Head"}}));
+    run(&mut s, "section_type", json!({"name": "Section 1", "heading": {"family": {"family": "Head"}}}));
     for family in ["Chair", "Tree", "Head"] {
         let used = used(&s, Kind::Family, family);
         assert!(used > 0, "{family} is used");

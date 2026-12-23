@@ -16201,9 +16201,10 @@ impl Model {
     /// checked with the whole drawing set.
     pub fn check_changed(&self, before: &Model) -> Result<(), String> {
         let Changed::Ids(changed) = self.changed_since(before) else { return self.check_all() };
-        // Fascia types are few, and read profile families: held to them on every change.
+        // Fascia types are few, and read profile families: held to them on every change. Gutter types, which every new
+        // project starts with and whose profiles are solved to be checked, are not: they, the families they read and the
+        // materials are settings, so a change to any of them came to `check_all` above.
         crate::fascia::check_types(self)?;
-        crate::gutter::check_types(self)?;
         crate::downspout::check_types(self)?;
         // Circuits are held to each other, their boards and their devices, so all of them are checked, as `check` does before
         // the elements.

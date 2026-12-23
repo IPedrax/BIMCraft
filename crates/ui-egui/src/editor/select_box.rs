@@ -412,6 +412,22 @@ impl Scene<'_> {
         edges.into_iter().map(|(a, b)| [self.screen(a), self.screen(b)]).collect()
     }
 
+    /// [`pieces`](Self::pieces), or, for a form or a nested instance the view covers wholly (Tab comes to it, and it is
+    /// selected and dragged as any other), the edges it would be seen with alone.
+    pub(super) fn held_pieces(&self, p: Picked) -> Vec<[Pos2; 2]> {
+        let drawn = self.pieces(p);
+        let part = match p {
+            Picked::Form(i) => fv::Part::Form(i),
+            Picked::Nested(i) => fv::Part::Nested(i),
+            _ => return drawn,
+        };
+        if !drawn.is_empty() {
+            return drawn;
+        }
+        let alone = fv::draft_outline_edges(self.family, self.values, self.staged, self.which, part);
+        alone.into_iter().map(|(a, b)| [self.screen(a), self.screen(b)]).collect()
+    }
+
     /// What `p` is drawn with on screen, as segments (a point, one of no length): what a box takes it by, and what lights it.
     pub(super) fn pieces(&self, p: Picked) -> Vec<[Pos2; 2]> {
         let open = |pts: &[P2]| -> Vec<[Pos2; 2]> {
@@ -800,7 +816,7 @@ impl Scene<'_> {
                     }
                 }
                 Picked::Form(_) | Picked::Nested(_) => {
-                    for s in self.edges(*p) {
+                    for s in self.held_pieces(*p) {
                         painter.line_segment(s, Stroke::new(2.0, picked));
                     }
                 }

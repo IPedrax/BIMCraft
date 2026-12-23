@@ -17,8 +17,6 @@ use crate::{BimApp, Sheet, Status};
 
 /// How wide the drop-down of a part's parameter is.
 const PARAMETER_WIDTH: f32 = 150.0;
-/// How wide a part's Move Up and Remove buttons are, at most.
-const ROW_BUTTON: f32 = 28.0;
 
 /// One tag type's values, and the tags it opened for, which OK puts on the type shown.
 #[derive(Clone, Debug, PartialEq)]
@@ -111,13 +109,13 @@ fn parts_rows(ui: &mut Ui, parts: &mut Vec<LabelPart>, fields: &[String]) {
         let n = (k + 1).to_string();
         ui.horizontal(|ui| {
             // The words before and after share what the row's other fields leave.
-            let after = ui
-                .painter()
-                .layout_no_wrap(t("New line after").into(), TextStyle::Button.resolve(ui.style()), egui::Color32::PLACEHOLDER)
-                .size()
-                .x;
+            let width =
+                |s: &str| ui.painter().layout_no_wrap(s.into(), TextStyle::Button.resolve(ui.style()), egui::Color32::PLACEHOLDER).size().x;
+            let after = width(t("New line after"));
+            // Move Up and Remove, as wide as the look makes a button of one character.
+            let buttons: f32 = ["↑", "×"].iter().map(|s| (width(s) + 2.0 * ui.spacing().button_padding.x).max(24.0)).sum();
             let gaps = ui.spacing().item_spacing.x * 5.0 + ui.spacing().icon_width + ui.spacing().icon_spacing;
-            let wide = ((ui.available_width() - PARAMETER_WIDTH - after - 2.0 * ROW_BUTTON - gaps) / 2.0).clamp(72.0, 240.0);
+            let wide = ((ui.available_width() - PARAMETER_WIDTH - after - buttons - gaps) / 2.0).clamp(72.0, 240.0);
             let words = |ui: &mut Ui, what: &str, typed: &mut String| {
                 let r = ui.add_sized(
                     vec2(wide, 22.0),

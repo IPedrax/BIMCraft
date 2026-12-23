@@ -177,7 +177,7 @@ impl TagLeader {
 }
 
 /// The drawing's own lettering in a tag: how tall it is and from line to line, pixels of a sheet's drawing.
-pub(crate) const SIZE: f64 = 10.0;
+pub(crate) const SIZE: f64 = crate::render::LABEL as f64;
 pub(crate) const PITCH: f64 = 14.0;
 
 /// The farthest a type keeps its tags from what they name, mm on paper.

@@ -899,7 +899,11 @@ impl BimApp {
                 return;
             }
             // A sheet: a `+` unfolds the views placed on it, and its row is a row as any other.
-            let id = ui.make_persistent_id(("browser-sheet", &path));
+            // By the sheet itself, not its place in the tree, which differs from tab to tab: it stays unfolded across them.
+            let id = match &node.act {
+                Act::Open(sheet) => egui::Id::unique(("browser-sheet", sheet)),
+                _ => ui.make_persistent_id(("browser-sheet", &path)),
+            };
             let mut state = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, false);
             let shows: Vec<&Node> = node.kids.iter().filter(|k| k.shows(&left)).collect();
             if !words.is_empty() && !left.is_empty() && !shows.is_empty() {
@@ -2233,7 +2237,7 @@ impl BimApp {
         let mut categories: Vec<Node> = system.collect();
         categories.extend(curtain);
         for (key, (label, nodes)) in families_by_category {
-            categories.push(Node::group(&label, key == "annotation", nodes));
+            categories.push(Node::group(&label, matches!(key, "annotation" | "titleblock"), nodes));
         }
         if !details.is_empty() {
             details.sort_by_cached_key(|n| crate::lang::sort_key(&n.label));

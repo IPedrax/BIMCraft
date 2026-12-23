@@ -375,7 +375,7 @@ mod tests {
     fn the_drawing_and_its_title_stay_where_they_are_on_a_sheet() {
         for angle in [0, 90] {
             let mut h = house();
-            run(&mut h.s, "sheet", json!({"number": "A1", "name": "Sections", "size": "A1", "title_block": "none"}));
+            run(&mut h.s, "sheet", json!({"number": "A1", "name": "Sections", "title_block": "none"}));
             run(&mut h.s, "place", json!({"sheet": "A1", "view": h.section, "at": [400, 300], "angle": angle}));
             let id = *h.s.model.elements.iter().find(|(_, e)| matches!(e, Element::Viewport(_))).unwrap().0;
             let (model, title, was) = on_paper(&h.s, id);
@@ -407,7 +407,7 @@ mod tests {
             run(&mut h.s, "wall", json!({"points": [[0, 3000], [2000, 3000]], "height": 5000}));
             run(&mut h.s, "level_type", json!({"name": "Both Ends", "like": "Level Head", "heads": "both"}));
             run(&mut h.s, "level_head", json!({"view": h.section, "levels": [upper], "end": "right", "jog": {"up": 80, "bend": 90}}));
-            run(&mut h.s, "sheet", json!({"number": "A1", "name": "Sections", "size": "A1", "title_block": "none"}));
+            run(&mut h.s, "sheet", json!({"number": "A1", "name": "Sections", "title_block": "none"}));
             run(&mut h.s, "place", json!({"sheet": "A1", "view": h.section, "at": [400, 300], "angle": angle}));
             let id = *h.s.model.elements.iter().find(|(_, e)| matches!(e, Element::Viewport(_))).unwrap().0;
             let (model, title, mut was) = on_paper(&h.s, id);

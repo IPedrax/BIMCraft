@@ -2472,7 +2472,7 @@ impl FamilyEditor {
                 .items()
                 .iter()
                 .copied()
-                .filter(|p| !matches!(p, Picked::Form(i) if hidden.get(*i).copied().unwrap_or(false)) && !s.pieces(*p).is_empty())
+                .filter(|p| !matches!(p, Picked::Form(i) if hidden.get(*i).copied().unwrap_or(false)) && !s.held_pieces(*p).is_empty())
                 .collect(),
             _ => Vec::new(),
         };
@@ -3294,7 +3294,7 @@ impl FamilyEditor {
                 .iter()
                 .copied()
                 .chain([hit])
-                .filter(|p| !matches!(p, Picked::Form(i) if hidden.get(*i).copied().unwrap_or(false)) && !s.pieces(*p).is_empty())
+                .filter(|p| !matches!(p, Picked::Form(i) if hidden.get(*i).copied().unwrap_or(false)) && !s.held_pieces(*p).is_empty())
                 .collect(),
             _ => Vec::new(),
         };

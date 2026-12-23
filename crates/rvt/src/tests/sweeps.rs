@@ -114,6 +114,12 @@ fn components(i: &bimcraft_core::import::Imported) -> usize {
     i.model.elements.values().filter(|e| matches!(e, Element::Component(_))).count()
 }
 
+/// The families of `category` the import brought in, besides a new project's own.
+fn imported(i: &bimcraft_core::import::Imported, category: Category) -> Vec<&String> {
+    let starter = Model::new("").families;
+    i.model.families.iter().filter(|(n, f)| f.category == category && !starter.contains_key(*n)).map(|(n, _)| n).collect()
+}
+
 fn outline(f: &Family, t: &str) -> Vec<P2> {
     let r = f.profile_regions(t, &Default::default()).unwrap();
     let [region] = &r[..] else { panic!("{r:?}") };
@@ -185,8 +191,7 @@ fn a_mirrored_sweep_of_a_profile_already_made_is_that_profile_flipped_and_an_unn
     assert_eq!((a.profile.as_str(), a.flip), ("Cornice", false));
     assert_eq!((b.profile.as_str(), b.flip, b.offset), ("Cornice", true, 150.0), "{b:?}");
     assert_eq!(c.profile, "Revit sweep profile 302");
-    let profiles = i.model.families.values().filter(|f| f.category == Category::Profile).count();
-    assert_eq!(profiles, 2);
+    assert_eq!(imported(&i, Category::Profile).len(), 2);
 }
 
 #[test]
@@ -209,7 +214,7 @@ fn a_sweep_whose_shape_its_rebuilt_sweep_isnt_comes_in_as_its_shape_with_the_rea
     assert!(notes.contains("isn't rebuilt as a wall sweep, its host wall isn't named"), "{notes}");
     assert!(notes.contains("comes in with its shape"), "{notes}");
     // No profile family is left over from the one that fell back.
-    assert!(i.model.families.values().all(|f| f.category != Category::Profile), "{:?}", i.model.families.keys().collect::<Vec<_>>());
+    assert!(imported(&i, Category::Profile).is_empty(), "{:?}", i.model.families.keys().collect::<Vec<_>>());
 }
 
 #[test]
@@ -374,8 +379,7 @@ fn a_sweep_that_fails_only_beside_a_neighbour_that_falls_back_comes_in_and_names
     assert_eq!(i.model.families["Wall Sweeps"].category, Category::Profile);
     // The one that fell back is a component, in a family of its own name.
     assert_eq!(components(&i), 1, "{:?}", i.skipped);
-    let generic: Vec<&String> = i.model.families.iter().filter(|(_, f)| f.category == Category::Generic).map(|(n, _)| n).collect();
-    assert_eq!(generic, ["Wall Sweeps (2)"], "{:?}", i.model.families.keys().collect::<Vec<_>>());
+    assert_eq!(imported(&i, Category::Generic), ["Wall Sweeps (2)"], "{:?}", i.model.families.keys().collect::<Vec<_>>());
     let notes = i.skipped.join("\n");
     assert!(notes.contains("isn't rebuilt as a wall sweep, the sweep rebuilt from it doesn't"), "{notes}");
 }

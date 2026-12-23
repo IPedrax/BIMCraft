@@ -269,6 +269,9 @@ fn a_project_with_no_profile_gets_the_starter_groove_in_its_units() {
     let r = run(&mut s, "wall", json!({"points": [[0, 0], [5000, 0]], "height": 3000}));
     let w = r["ids"][0].as_u64().unwrap() as Id;
     let whole = volume(&s.model, w);
+    // A new project has the starter gutters' profiles: the groove's comes besides them.
+    let profiles = |s: &Session| s.model.families.values().filter(|f| f.is_profile()).count();
+    let before = profiles(&s);
     run(&mut s, "wall_reveal", json!({"walls": [w], "height": 1000}));
     let r = s.model.wall(w).unwrap().reveals[0].clone();
     assert!(s.model.families[&r.profile].is_profile());
@@ -278,10 +281,10 @@ fn a_project_with_no_profile_gets_the_starter_groove_in_its_units() {
     assert!(whole - volume(&s.model, w) > 1.0e6);
     // Again, and it is the same family; undone, the first took both the groove and its family.
     run(&mut s, "wall_reveal", json!({"walls": [w], "height": 2000}));
-    assert_eq!(s.model.families.values().filter(|f| f.is_profile()).count(), 1);
+    assert_eq!(profiles(&s), before + 1);
     run(&mut s, "undo", json!({}));
     run(&mut s, "undo", json!({}));
-    assert_eq!(s.model.families.values().filter(|f| f.is_profile()).count(), 0);
+    assert_eq!(profiles(&s), before);
 }
 
 #[test]

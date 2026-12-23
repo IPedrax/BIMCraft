@@ -80,7 +80,7 @@ const SCOPE_BOX_DASH: [f32; 4] = [12.0, 3.0, 2.0, 3.0];
 /// Room for grid bubbles and the view title around the drawing, px.
 const MARGIN: f64 = 70.0;
 /// The size of the lettering of marks, bubbles and tags, px: the DTG's smallest label.
-const LABEL: f32 = 11.0;
+pub(crate) const LABEL: f32 = 11.0;
 /// The radius of a door tag's corners, px.
 const TAG_RADIUS: f32 = 4.0;
 
@@ -3720,12 +3720,12 @@ fn section_scene_kept(
             match work.along(&edit.regions, back, room) {
                 Some(candidates) => {
                     let again = view3d::SectionAgain { old: k.tris, regions: &edit.regions, made: &edit.made, candidates: &candidates };
-                    (Scene::section_tris(m, solids, (&cam, &clip, fine), &look, Some(again), false, cancelled, None)?, true)
+                    (Scene::section_tris(m, solids, (&cam, &clip, fine), (&look, None), Some(again), false, cancelled)?, true)
                 }
-                None => (Scene::section_tris(m, solids, (&cam, &clip, fine), &look, None, false, cancelled, None)?, false),
+                None => (Scene::section_tris(m, solids, (&cam, &clip, fine), (&look, None), None, false, cancelled)?, false),
             }
         }
-        _ => (Scene::section_tris(m, solids, (&cam, &clip, fine), &look, None, false, cancelled, None)?, false),
+        _ => (Scene::section_tris(m, solids, (&cam, &clip, fine), (&look, None), None, false, cancelled)?, false),
     };
     let scene = Scene::section_of(m, tris, cancelled)?;
     Some(SceneKept { scene, cam, clip, look, again })
@@ -12592,6 +12592,10 @@ fn tag_ring(m: &Model, t: &Tag, text: &str) -> Vec<(f32, f32)> {
         const K: f32 = sheet::DENSITY as f32;
         let (w, h, out) = ty.half(m, text, ty.layout(m, text).as_ref());
         let (w, h, out) = (w as f32 * K, h as f32 * K, out as f32 * K);
+        // A door's box has the DTG's small radius on its corners, of a type or of none.
+        if ty.shape == crate::tag_types::TagShape::Box && matches!(m.elements.get(t.host), Some(Element::Door(_))) {
+            return rounded_box(-w, -h, w, h, TAG_RADIUS);
+        }
         return ty.shape.outline(w, h, out).unwrap_or_else(|| boxed(w, h));
     }
     let (w, h) = ((font::width(text, LABEL) / 2.0 + 5.0).max(8.0), 8.0);

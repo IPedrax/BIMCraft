@@ -901,24 +901,38 @@ struct PickPiece {
     part: Part,
     tris: Vec<[P3; 3]>,
     bounds: (P2, P2),
+    /// Whether `tris` are what the view drew of the part, whose edges as drawn are then its rim.
+    drawn: bool,
     rims: OnceLock<Vec<(P2, P2)>>,
     isolated_rims: OnceLock<Vec<(P2, P2)>>,
 }
 
 impl PickGeometry {
-    /// Keep the built geometry for the life of the view drawing. Its cuts and visibility determine what can be picked.
+    /// Keep the built geometry for the life of the view drawing. Its cuts and visibility determine what can be picked. What
+    /// the view drew (`st`, once it has) is taken as drawn, so a click and Tab find what a click took before them: a curve at
+    /// the zoom's refinement, a plan's piece as cut. Only what a drawing leaves out, a void, is built from the family.
     pub fn new(family: &Family, values: &BTreeMap<String, Val>, st: &Staged, which: Which, shown: impl Fn(Part) -> bool) -> Self {
+        let drawn = st.displayed(which).map(|d| d.parts(st));
+        let built = |part: Part| match (&drawn, part) {
+            (None, _) => true,
+            (Some(_), Part::Form(i)) => family.forms.get(i).is_some_and(|f| f.void),
+            (Some(_), Part::Nested(_)) => false,
+        };
         let solids =
             family.build_indexed(&super::kernel::MeshKernel, values, &mut HashMap::new(), &mut Default::default()).unwrap_or_default();
-        let forms =
-            solids.into_iter().filter(|(i, p)| shown(Part::Form(*i)) && in_view_range(p, st, which)).map(|(i, p)| (Part::Form(i), p.tris));
+        let forms = solids
+            .into_iter()
+            .filter(|(i, p)| built(Part::Form(*i)) && shown(Part::Form(*i)) && in_view_range(p, st, which))
+            .map(|(i, p)| (Part::Form(i), p.tris, false));
         let nested = (0..family.nested_instances.len())
-            .filter(|i| shown(Part::Nested(*i)))
-            .map(|i| (Part::Nested(i), nested_drawn(family, values, st, which, i)));
-        let pieces = forms
+            .filter(|i| built(Part::Nested(*i)) && shown(Part::Nested(*i)))
+            .map(|i| (Part::Nested(i), nested_drawn(family, values, st, which, i), false));
+        let as_drawn = drawn.iter().flatten().filter(|(part, _)| shown(**part)).map(|(part, tris)| (*part, tris.clone(), true));
+        let pieces = as_drawn
+            .chain(forms)
             .chain(nested)
-            .filter(|(_, tris)| !tris.is_empty())
-            .map(|(part, tris)| {
+            .filter(|(_, tris, _)| !tris.is_empty())
+            .map(|(part, tris, drawn)| {
                 let bounds = tris
                     .iter()
                     .flatten()
@@ -926,7 +940,7 @@ impl PickGeometry {
                     .fold((P2(f64::INFINITY, f64::INFINITY), P2(f64::NEG_INFINITY, f64::NEG_INFINITY)), |(lo, hi), p| {
                         (P2(lo.0.min(p.0), lo.1.min(p.1)), P2(hi.0.max(p.0), hi.1.max(p.1)))
                     });
-                PickPiece { part, tris, bounds, rims: OnceLock::new(), isolated_rims: OnceLock::new() }
+                PickPiece { part, tris, bounds, drawn, rims: OnceLock::new(), isolated_rims: OnceLock::new() }
             })
             .collect();
         Self { pieces }
@@ -984,6 +998,11 @@ impl PickGeometry {
 
     fn rim<'a>(&self, st: &Staged, which: Which, piece: &'a PickPiece) -> &'a [(P2, P2)] {
         piece.rims.get_or_init(|| {
+            if piece.drawn
+                && let Some(drawn) = st.displayed(which)
+            {
+                return drawn.outline(st, which, piece.part);
+            }
             let occluders: Vec<_> = if matches!(which, Which::Elevation(_)) {
                 self.pieces.iter().filter(|p| p.part != piece.part).map(|p| p.tris.as_slice()).collect()
             } else {

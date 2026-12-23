@@ -253,7 +253,7 @@ fn delete_assets_keeps_its_message_and_assets_json_is_unchanged() {
     run(&mut s, "line_pattern", json!({"name": "Fence", "segments": [{"dash": 4}, {"space": 1}]}));
     run(&mut s, "line_style", json!({"name": "Boundary", "pen": 2, "pattern": "Fence"}));
     let e = s.execute("delete_assets", &json!({"line_patterns": ["Fence"]})).unwrap_err();
-    assert_eq!(e, "line pattern `Fence` is used by line style Boundary: take it off them first");
+    assert_eq!(e, "delete_assets: line pattern `Fence` is used by line style Boundary: take it off them first");
     let v = run(&mut s, "assets", json!({"kind": "line_patterns"}));
     assert_eq!(row(&v, "line_patterns", "Fence")["used_by"], json!([{"kind": "line_style", "name": "Boundary"}]));
 }

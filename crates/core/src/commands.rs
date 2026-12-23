@@ -21076,7 +21076,11 @@ fn tag(s: &mut Session, p: &Value) -> R {
     if !absent(p.get("slope")) {
         return Err(bad(c, "`slope` picks a roof's slope for a framing callout: give it with `span`"));
     }
-    if string(c, p, "category")?.is_some_and(|k| category(&k) == "structuralframing" || k.trim().eq_ignore_ascii_case("framing")) {
+    // A list of kinds is Tag All's, read below; one kind may be framing's.
+    if p.get("category")
+        .and_then(Value::as_str)
+        .is_some_and(|k| category(k) == "structuralframing" || k.trim().eq_ignore_ascii_case("framing"))
+    {
         let tags = framing_tag_all(c, m, p, level, view, ceiling, offset, leader, orientation.unwrap_or_default())?;
         let mut warnings = unmarked(m, &tags);
         warnings.extend(upright_members(m, &tags));
