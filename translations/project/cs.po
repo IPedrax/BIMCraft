@@ -250,7 +250,7 @@ msgstr ""
 msgid "Density"
 msgstr ""
 
-#: crates/core/src/commands.rs:23403
+#: crates/core/src/commands.rs:23407
 msgid "Dependent"
 msgstr "Závislý"
 
@@ -268,7 +268,7 @@ msgid "Desk"
 msgstr "Pracovní stůl"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:23196
+#: crates/core/src/commands.rs:23200
 msgid "Detail"
 msgstr ""
 
@@ -345,9 +345,9 @@ msgstr "Elektroinstalace – osvětlení"
 msgid "Electrical Power"
 msgstr "Elektroinstalace – napájení"
 
-#: crates/core/src/commands.rs:23035
-#: crates/core/src/commands.rs:23063
-#: crates/core/src/commands.rs:29807
+#: crates/core/src/commands.rs:23039
+#: crates/core/src/commands.rs:23067
+#: crates/core/src/commands.rs:29811
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Pohled"
@@ -725,7 +725,7 @@ msgid "Membrane"
 msgstr "Hydroizolační fólie"
 
 #: crates/core/src/commands.rs:6765
-#: crates/core/src/commands.rs:27699
+#: crates/core/src/commands.rs:27703
 #: crates/core/src/curtain.rs:319
 #: crates/core/src/family.rs:4643
 #: crates/core/src/model.rs:10038
@@ -1036,8 +1036,8 @@ msgstr "Potěr"
 msgid "Seat Height"
 msgstr "Výška sedáku"
 
-#: crates/core/src/commands.rs:22923
-#: crates/core/src/commands.rs:29806
+#: crates/core/src/commands.rs:22927
+#: crates/core/src/commands.rs:29810
 #: crates/core/src/schedule.rs:1550
 #: crates/core/src/schedule.rs:1569
 msgid "Section"
@@ -1326,7 +1326,7 @@ msgstr "Neohraničená výška"
 msgid "Unclassified"
 msgstr ""
 
-#: crates/core/src/commands.rs:23776
+#: crates/core/src/commands.rs:23780
 msgid "Unnamed"
 msgstr "Nepojmenovaný"
 

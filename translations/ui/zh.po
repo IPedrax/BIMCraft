@@ -8192,7 +8192,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:23403
+#: crates/core/src/commands.rs:23407
 msgid "Dependent"
 msgstr "相关"
 
@@ -8298,7 +8298,7 @@ msgstr "分离顶部/底部"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:23196
+#: crates/core/src/commands.rs:23200
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -30554,7 +30554,7 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr "解锁对齐"
 
-#: crates/core/src/commands.rs:23776
+#: crates/core/src/commands.rs:23780
 msgid "Unnamed"
 msgstr "未命名"
 

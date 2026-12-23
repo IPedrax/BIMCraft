@@ -22265,7 +22265,11 @@ fn dormer(s: &mut Session, p: &Value) -> R {
         r.openings.push(hole);
     }
     let window = match string(c, p, "window")? {
-        Some(ty) => Some(opening(s, &json!({"wall": walls[0], "type": ty, "sill": 100}), false)?["id"].clone()),
+        Some(ty) => {
+            // 100 over the front's base; a sill is given over the level the front has an opening on.
+            let sill = s.model.wall(walls[0]).map_or(100.0, |w| 100.0 - s.model.sill_from(w, s.model.base_story(w)));
+            Some(opening(s, &json!({"wall": walls[0], "type": ty, "sill": sill}), false)?["id"].clone())
+        }
         None => None,
     };
     Ok(json!({"roof": roof, "walls": walls, "window": window}))
