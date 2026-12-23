@@ -118,7 +118,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr "Deckenleuchte"
 
-#: crates/core/src/render.rs:6750
+#: crates/core/src/render.rs:6760
 msgid "Ceiling Plan"
 msgstr "Deckenspiegel"
 
@@ -237,8 +237,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr ""
 
-#: crates/core/src/render.rs:8741
-#: crates/core/src/render.rs:9257
+#: crates/core/src/render.rs:8751
+#: crates/core/src/render.rs:9267
 msgid "DN"
 msgstr "AB"
 
@@ -787,7 +787,7 @@ msgstr ""
 msgid "Mounting Height"
 msgstr "Montagehöhe"
 
-#: crates/core/src/render.rs:6381
+#: crates/core/src/render.rs:6391
 msgid "NOT ENCLOSED"
 msgstr "NICHT UMSCHLOSSEN"
 
@@ -984,7 +984,7 @@ msgstr ""
 msgid "Property Line"
 msgstr ""
 
-#: crates/core/src/render.rs:6381
+#: crates/core/src/render.rs:6391
 msgid "REDUNDANT"
 msgstr "REDUNDANT"
 
@@ -1383,8 +1383,8 @@ msgstr "Typ"
 msgid "Type Mark"
 msgstr ""
 
-#: crates/core/src/render.rs:8741
-#: crates/core/src/render.rs:9257
+#: crates/core/src/render.rs:8751
+#: crates/core/src/render.rs:9267
 msgid "UP"
 msgstr "AUF"
 

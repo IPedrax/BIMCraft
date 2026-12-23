@@ -7606,8 +7606,8 @@ msgstr "Hình trụ"
 msgid "Cyrillic Upper"
 msgstr ""
 
-#: crates/core/src/render.rs:8741
-#: crates/core/src/render.rs:9257
+#: crates/core/src/render.rs:8751
+#: crates/core/src/render.rs:9267
 msgid "DN"
 msgstr "XUỐNG"
 
@@ -16813,7 +16813,7 @@ msgstr ""
 msgid "N/S"
 msgstr ""
 
-#: crates/core/src/render.rs:6381
+#: crates/core/src/render.rs:6391
 msgid "NOT ENCLOSED"
 msgstr "KHÔNG KHÉP KÍN"
 
@@ -21519,7 +21519,7 @@ msgstr ""
 msgid "Query used"
 msgstr ""
 
-#: crates/core/src/render.rs:6381
+#: crates/core/src/render.rs:6391
 msgid "REDUNDANT"
 msgstr "THỪA"
 
@@ -30103,8 +30103,8 @@ msgstr ""
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:8741
-#: crates/core/src/render.rs:9257
+#: crates/core/src/render.rs:8751
+#: crates/core/src/render.rs:9267
 msgid "UP"
 msgstr "LÊN"
 
