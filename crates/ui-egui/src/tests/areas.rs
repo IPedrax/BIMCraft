@@ -152,14 +152,10 @@ fn tab_takes_the_walls_joined_to_the_one_under_the_pointer() {
 }
 
 #[test]
-fn all_exterior_walls_brings_the_lines_along_after_a_wall_moves() {
+fn all_exterior_walls_brings_lines_off_their_walls_back() {
     let mut h = planned();
     let wall = h.state().session.model.rare("arealine").len();
-    let right = {
-        let m = &h.state().session.model;
-        m.elements.iter().find_map(|(id, e)| matches!(e, Element::Wall(w) if w.start.0 == 10000.0 && w.end.0 == 10000.0).then_some(*id))
-    };
-    h.state_mut().run("move", json!({"ids": [right.unwrap()], "by": [500, 0]}));
+    shove_from_under(&mut h, 10_000.0, 500.0);
     press(&mut h, "Area Line");
     press(&mut h, "All Exterior Walls");
     assert_eq!(count(&h, "arealine"), wall, "{}", h.state().status.text);
@@ -502,26 +498,64 @@ fn a_selected_area_line_is_lit_wider_than_its_stroke() {
     assert!(after > before + 15, "the glow round a selected area line: blue over red {before} then {after}");
 }
 
-/// The house planned, MAIN named in its left part, and then the left wall moved half a metre out.
-fn moved() -> Harness<'static, BimApp> {
+/// The house planned, and MAIN named in its left part.
+fn named() -> Harness<'static, BimApp> {
     let mut h = planned();
     let key = h.state().plan_key().unwrap();
     let placed = h.state_mut().run("area", json!({"level": key, "point": [3000, 4000], "name": "MAIN", "type": "Livable"}));
     assert!(placed.is_some(), "{}", h.state().status.text);
-    let left = {
+    h
+}
+
+/// The wall standing at `x`, moved `by` along x.
+fn shove(h: &mut Harness<BimApp>, x: f64, by: f64) {
+    let wall = {
         let m = &h.state().session.model;
-        m.elements.iter().find_map(|(id, e)| matches!(e, Element::Wall(w) if w.start.0 == 0.0 && w.end.0 == 0.0).then_some(*id))
+        m.elements.iter().find_map(|(id, e)| matches!(e, Element::Wall(w) if w.start.0 == x && w.end.0 == x).then_some(*id))
     };
-    let gone = h.state_mut().run("move", json!({"ids": [left.unwrap()], "by": [-500, 0]}));
+    let gone = h.state_mut().run("move", json!({"ids": [wall.unwrap()], "by": [by, 0]}));
     assert!(gone.is_some(), "{}", h.state().status.text);
     h.run();
+}
+
+/// The same with the area lines left where they were, as a file from before lines followed their walls has them.
+fn shove_from_under(h: &mut Harness<BimApp>, x: f64, by: f64) {
+    let old = std::sync::Arc::clone(&h.state().session.model);
+    shove(h, x, by);
+    let mut m = (*h.state().session.model).clone();
+    for id in old.rare("arealine") {
+        *m.elements.get_mut(id).unwrap() = old.elements.get(id).unwrap().clone();
+    }
+    h.state_mut().session.model = std::sync::Arc::new(m);
+    h.run();
+}
+
+/// MAIN named and then the left wall half a metre out of its area line.
+fn moved() -> Harness<'static, BimApp> {
+    let mut h = named();
+    shove_from_under(&mut h, 0.0, -500.0);
     h
 }
 
 #[test]
-fn a_wall_moved_from_under_its_area_line_is_said_on_the_plan_and_one_button_brings_the_line_along() {
+fn a_moved_wall_takes_its_area_line_and_the_number_along_with_nothing_to_press() {
+    let mut h = named();
+    let before = areas(&h)[0].2.as_f64().unwrap();
+    shove(&mut h, 0.0, -500.0);
+    let after = areas(&h)[0].2.as_f64().unwrap();
+    assert!(after > before + 3.0, "MAIN grew with its wall: {before} then {after} m2");
+    assert!(!h.state().status.text.contains("no longer follow"), "{}", h.state().status.text);
+    assert!(h.query_by_label("Update Area Lines").is_none());
+    // The wall and its line go back together.
+    h.state_mut().run("undo", json!({}));
+    h.run();
+    assert_eq!(areas(&h)[0].2.as_f64(), Some(before));
+    assert!(h.query_by_label("Update Area Lines").is_none());
+}
+
+#[test]
+fn an_area_line_off_its_wall_is_said_on_the_plan_and_one_button_brings_the_line_along() {
     let mut h = moved();
-    assert!(h.state().status.text.contains("no longer follow the walls"), "{}", h.state().status.text);
     let before = areas(&h)[0].2.as_f64().unwrap();
     // No area tool in hand: the plan says it all the same.
     assert_eq!(h.state().tool, Tool::Modify);
@@ -546,8 +580,7 @@ fn update_area_lines_brings_an_inside_walls_line_along_too_and_makes_no_second_l
     };
     assert!(h.state_mut().run("area_line", json!({"level": key, "walls": [across.unwrap()]})).is_some(), "{}", h.state().status.text);
     let lines = count(&h, "arealine");
-    assert!(h.state_mut().run("move", json!({"ids": [across.unwrap()], "by": [300, 0]})).is_some());
-    h.run();
+    shove_from_under(&mut h, 6000.0, 300.0);
     assert!(h.query_by_label_contains("Walls moved: 1 area line is off its wall.").is_some());
     press(&mut h, "Update Area Lines");
     assert!(h.query_by_label_contains("Walls moved").is_none(), "{}", h.state().status.text);
