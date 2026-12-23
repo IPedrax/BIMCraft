@@ -256,7 +256,15 @@ fn a_walls_tag_slides_along_its_wall_before_it_goes_past_an_end() {
         let (_, head) = s.model.tag_head(&t).unwrap();
         let (along, off) = crate::walls::Axis::of(&wall).project(head);
         let long = wall.start.dist(wall.end);
-        assert!((0.0..=long).contains(&along) && off.abs() < 2000.0, "wall {k}: {head:?} is {along} along it and {off} off");
+        // Nor do its words.
+        let half = s.model.tag_type(&t).map_or(0.0, |ty| {
+            let words = s.model.tag_words(&t, &crate::rooms::Rooms::new(&s.model));
+            ty.size(&s.model, &words).0 * crate::graphics::scale_of(&s.model, s.model.level_of(&s.model.elements[w]).unwrap())
+        });
+        assert!(
+            (half - 1.0..=long - half + 1.0).contains(&along) && off.abs() < 2000.0,
+            "wall {k}: {head:?} is {along} along it and {off} off"
+        );
     }
     // Level tags too, by a wall that runs up the page.
     run(&mut s, "tag_type", json!({"name": "Level", "of": "wall", "position": "right", "orientation": "horizontal"}));
@@ -266,6 +274,34 @@ fn a_walls_tag_slides_along_its_wall_before_it_goes_past_an_end() {
         let head = s.model.tag_head(&tag(&s, t)).unwrap().1;
         assert!((0.0..=6000.0).contains(&head.1), "{head:?}");
     }
+}
+
+#[test]
+fn a_walls_tag_makes_way_for_its_doors_drawn_after_it_unless_someone_put_it_there() {
+    let mut s = Session::new();
+    let (walls, doors) = room_with_doors(&mut s);
+    run(&mut s, "tag", json!({"category": ["wall"]}));
+    // Wherever the walls' tags went, each door's tag, given one by one, stands where its type puts it.
+    for d in doors {
+        let first = tag_of(&s, walls[0]).1.offset;
+        let t = id(&run(&mut s, "tag", json!({"ids": [d]})));
+        assert_eq!(tag(&s, t).offset, None, "the wall's was at {first:?}");
+    }
+    let level = s.model.lookup().levels().next().unwrap();
+    assert_eq!(crate::tag_spots::check(&s.model, level, false).count(), 0);
+    let mut s = Session::new();
+    let (walls, doors) = room_with_doors(&mut s);
+    // Where the door's goes with no other there.
+    let d = id(&run(&mut s, "tag", json!({"ids": [doors[0]]})));
+    let (_, place) = s.model.tag_head(&tag(&s, d)).unwrap();
+    run(&mut s, "delete", json!({"ids": [d]}));
+    let t = id(&run(&mut s, "tag", json!({"ids": [walls[0]]})));
+    let off = place - s.model.anchor(walls[0]).unwrap();
+    // Put over the door's place by hand, it stays, and the door's goes elsewhere.
+    run(&mut s, "modify", json!({"id": t, "offset": [off.0, off.1]}));
+    let d = id(&run(&mut s, "tag", json!({"ids": [doors[0]]})));
+    assert!(tag(&s, d).offset.is_some());
+    assert!(tag(&s, t).offset.is_some_and(|p| p.dist(off) < 1e-6));
 }
 
 #[test]

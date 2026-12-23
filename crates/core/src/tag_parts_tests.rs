@@ -220,7 +220,7 @@ fn a_walls_trim_is_tagged_by_its_own_material_and_the_leader_follows_it() {
     let mut s = Session::new();
     let (wall, _, section) = house(&mut s);
     board(&mut s);
-    run(&mut s, "wall_sweep", json!({"walls": [wall], "profile": "Board", "height": 1000, "material": "Metal"}));
+    run(&mut s, "wall_sweep", json!({"walls": [wall], "profile": "Board", "type": "T", "height": 1000, "material": "Metal"}));
     let north = run(&mut s, "elevation", json!({"name": "North", "start": [6000, 3000], "end": [0, 3000], "depth": 9000}))["id"].clone();
     run(&mut s, "tag_type", json!({"name": "Finish", "of": "material", "parts": [{"parameter": "Name"}]}));
     let on = |s: &mut Session, view: &Value, at: [f64; 2]| {
@@ -251,7 +251,7 @@ fn a_walls_trim_is_tagged_by_its_own_material_and_the_leader_follows_it() {
 fn a_roofs_fascia_is_tagged_by_its_types_material() {
     let mut s = Session::new();
     board(&mut s);
-    run(&mut s, "type", json!({"category": "fascia", "name": "Trim", "profile": "Board", "material": "Metal"}));
+    run(&mut s, "type", json!({"category": "fascia", "name": "Trim", "profile": "Board", "profile_type": "T", "material": "Metal"}));
     let roof = run(&mut s, "roof", json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]], "slope": 30}))["id"].as_u64().unwrap();
     run(&mut s, "fascia", json!({"roof": roof, "type": "Trim"}));
     let south = run(&mut s, "elevation", json!({"name": "South", "start": [0, -2000], "end": [4000, -2000], "depth": 9000}))["id"].clone();
