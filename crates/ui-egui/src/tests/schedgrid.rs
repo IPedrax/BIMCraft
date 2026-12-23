@@ -581,13 +581,14 @@ fn a_snapshot_is_taken_and_what_changed_since_is_marked_and_listed() {
 #[ignore = "needs a graphics card or Mesa, and someone to look"]
 fn schedcheck_shots() {
     let folder = std::env::var("SHOTS").expect("SHOTS names a folder");
-    for (look, dark) in [("light", false), ("dark", true)] {
+    for (look, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui-light-canvas", true, true)] {
         let mut h = doors();
         h.set_size(vec2(1500.0, 850.0));
         if dark {
             h.ctx.set_theme(egui::Theme::Dark);
         }
-        let mut shot = |h: &mut Harness<BimApp>, name: &str| {
+        h.state_mut().light_canvas = light_canvas;
+        let shot = |h: &mut Harness<BimApp>, name: &str| {
             h.run_steps(3);
             h.render().unwrap().save(std::path::Path::new(&folder).join(format!("schedcheck-{name}-{look}.png"))).unwrap();
         };
