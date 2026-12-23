@@ -469,10 +469,10 @@ impl TagType {
             return own.map_or(Lettering::Drawing, |tt| Lettering::One(centred(tt, &words.text)));
         }
         let mut stack = Stack { lines: Vec::new(), width: 0.0, height: 0.0, size: 0.0 };
-        // Each line stands in the middle of the space its own text type gives a line, so a small one sits close under a big one,
+        // The space over each line is its own text type's, whatever stands above, so small lines under a big one are evenly spaced
         // and lines of one text type stand as they do in a layout of their own.
         let mut top = 0.0;
-        let mut under = None;
+        let mut above = None;
         for (k, text) in words.text.split('\n').enumerate() {
             let named = words.types.get(k).and_then(Option::as_ref).and_then(|n| m.text_types.get(n)).or(own);
             let typed = named.map(|tt| (centred(tt, text), tt.color));
@@ -483,8 +483,7 @@ impl TagType {
                     (size, f64::from(crate::font::width(text, SIZE as f32)) / DENSITY, size, PITCH / DENSITY)
                 }
             };
-            let spare = (pitch - size) / 2.0;
-            top += under.replace(size + spare).map_or(0.0, |above| above + spare);
+            top += above.replace(size).map_or(0.0, |above| above + pitch - size);
             stack.lines.push(StackLine { text: text.to_string(), top, width, typed });
             stack.width = stack.width.max(width);
             stack.height = stack.height.max(top + height);
@@ -848,19 +847,19 @@ const STARTERS: [(&str, &str); 10] = [
 const ROOM_STARTERS: [(&str, &[&str]); 2] =
     [(msg!("Room Name and Area"), &["Area"]), (msg!("Room Name, Number and Area"), &["Number", "Area"])];
 
-/// A room's name, large, over `under`, each on a line of its own, on the middle of the room.
-fn room_label(m: &Model, under: &[&str]) -> TagType {
-    let lettered = |name: &str| m.text_types.contains_key(name).then(|| name.to_string());
-    let mut name = part("Name");
-    name.text_type = lettered("3.5mm");
-    let mut parts = vec![name];
+/// The text type the starters letter a room's name in: our own lettering, larger than a tag's.
+const ROOM_NAME_TEXT: &str = "BIMCraft Lettering 3.5mm";
+
+/// A room's name, large, over `under`, each on a line of its own, on the middle of the room. All in our own lettering, as tags are.
+fn room_label(under: &[&str]) -> TagType {
+    let mut parts = vec![LabelPart { text_type: Some(ROOM_NAME_TEXT.into()), ..part("Name") }];
     for field in under {
         if let Some(over) = parts.last_mut() {
             over.line_break = true;
         }
         parts.push(part(field));
     }
-    TagType { parts, text_type: lettered("2.5mm"), position: TagPosition::Centered, ..TagType::new("room") }
+    TagType { parts, position: TagPosition::Centered, ..TagType::new("room") }
 }
 
 /// Give `m` the starter types it has none of the names of, each the default of a kind that has none; their names.
@@ -879,7 +878,12 @@ pub(crate) fn load_starters(m: &mut Model) -> Vec<String> {
     for (name, under) in ROOM_STARTERS {
         let name = m.language.word(name).to_string();
         if !m.tag_types.contains_key(&name) && m.tag_types.len() < MAX_TYPES {
-            m.tag_types.insert(name.clone(), room_label(m, under));
+            m.text_types.entry(ROOM_NAME_TEXT.into()).or_insert_with(|| crate::text::TextType {
+                font: crate::text::LETTERING.into(),
+                size: 3.5,
+                ..crate::text::TextType::default()
+            });
+            m.tag_types.insert(name.clone(), room_label(under));
             made.push(name);
         }
     }

@@ -17,6 +17,8 @@ use crate::{BimApp, Sheet, Status};
 
 /// How wide the drop-down of a part's parameter is.
 const PARAMETER_WIDTH: f32 = 150.0;
+/// How wide the drop-down of a line's text type is.
+const LINE_WIDTH: f32 = 240.0;
 
 /// One tag type's values, and the tags it opened for, which OK puts on the type shown.
 #[derive(Clone, Debug, PartialEq)]
@@ -106,8 +108,8 @@ fn one_of<T: Copy + PartialEq>(tb: &mut typeprops::Table<'_>, label: &str, now: 
 }
 
 /// The parts of `parts`, each its parameter (one of `fields`), its words, whether the next starts a line, and, where it starts one, the
-/// text type of that line (one of `texts`).
-fn parts_rows(ui: &mut Ui, parts: &mut Vec<LabelPart>, fields: &[String], texts: &[String]) {
+/// text type of that line (one of `texts`, each a name and what the list says).
+fn parts_rows(ui: &mut Ui, parts: &mut Vec<LabelPart>, fields: &[String], texts: &[(String, String)]) {
     let (mut gone, mut up) = (None, None);
     let count = parts.len();
     // One line has the type's own Text Type, under Graphics: to set it here too would say one thing twice.
@@ -121,11 +123,12 @@ fn parts_rows(ui: &mut Ui, parts: &mut Vec<LabelPart>, fields: &[String], texts:
                 let as_tag = t("Tag's Text Type");
                 let c = ComboBox::from_id_salt(("tag-type-line", k))
                     .selected_text(p.text_type.as_deref().unwrap_or(as_tag))
-                    .width(PARAMETER_WIDTH)
+                    .width(LINE_WIDTH)
+                    .truncate()
                     .show_ui(ui, |ui| {
                         ui.selectable_value(&mut p.text_type, None, as_tag);
-                        for name in texts {
-                            ui.selectable_value(&mut p.text_type, Some(name.clone()), name);
+                        for (name, said) in texts {
+                            ui.selectable_value(&mut p.text_type, Some(name.clone()), said);
                         }
                     });
                 c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, format!("{} {n}", t("Line's Text Type"))));
@@ -326,7 +329,14 @@ impl BimApp {
                 let below = typeprops::foot_height(ui, d.error.is_some());
                 typeprops::table(ui, "tag-type", below, |tb| {
                     tb.group("Label");
-                    let texts: Vec<String> = model.text_types.keys().cloned().collect();
+                    // With its size, where the name doesn't say it.
+                    let texts: Vec<(String, String)> = (model.text_types.iter())
+                        .map(|(name, tt)| {
+                            let size = tt.size.to_string();
+                            let said = if name.contains(&size) { name.clone() } else { format!("{name} ({size} mm)") };
+                            (name.clone(), said)
+                        })
+                        .collect();
                     tb.full(|ui| parts_rows(ui, &mut d.t.parts, &fields, &texts));
                     if let Some(host) = host {
                         let says = d.t.text(&model, host, &Rooms::new(&model)).replace('\n', " / ");
