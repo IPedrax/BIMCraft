@@ -7587,8 +7587,8 @@ msgstr "Cilinder"
 msgid "Cyrillic Upper"
 msgstr "Cyrillisch hoofdletters"
 
-#: crates/core/src/render.rs:8730
-#: crates/core/src/render.rs:9246
+#: crates/core/src/render.rs:8741
+#: crates/core/src/render.rs:9257
 msgid "DN"
 msgstr "DN"
 
@@ -17194,7 +17194,7 @@ msgstr "Breedte volgende trap"
 msgid "Next Unclassified"
 msgstr "Volgende niet-geclassificeerde"
 
-#: crates/core/src/schedule.rs:3074
+#: crates/core/src/schedule.rs:3076
 #: crates/ui-egui/src/properties.rs:1646
 #: crates/ui-egui/src/properties.rs:4003
 #: crates/ui-rune/src/props/panel.rs:460
@@ -30039,8 +30039,8 @@ msgstr "Types, gescheiden door komma's (leeg: alle):"
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:8730
-#: crates/core/src/render.rs:9246
+#: crates/core/src/render.rs:8741
+#: crates/core/src/render.rs:9257
 msgid "UP"
 msgstr "OMHOOG"
 
@@ -31987,7 +31987,7 @@ msgstr ""
 msgid "Years to Maturity"
 msgstr ""
 
-#: crates/core/src/schedule.rs:3074
+#: crates/core/src/schedule.rs:3076
 #: crates/ui-egui/src/properties.rs:1645
 #: crates/ui-egui/src/properties.rs:4003
 #: crates/ui-rune/src/discipline/codecheck.rs:520
@@ -33532,9 +33532,9 @@ msgstr "{} (gepland)"
 msgid "{} (primary)"
 msgstr "{} (primair)"
 
-#: crates/core/src/schedule.rs:2944
-#: crates/core/src/schedule.rs:2945
-#: crates/core/src/schedule.rs:2984
+#: crates/core/src/schedule.rs:2946
+#: crates/core/src/schedule.rs:2947
+#: crates/core/src/schedule.rs:2986
 #: crates/ui-egui/src/chain.rs:73
 #: crates/ui-egui/src/steel.rs:338
 #: crates/ui-rune/src/discipline/quantities.rs:282

@@ -700,6 +700,18 @@ fn a_room_that_is_not_enclosed_says_so_once_whatever_its_tag_says() {
         let t = placed(&mut s, r, kind);
         assert_eq!(prims(&s, r).len(), strokes("NOT ENCLOSED"), "{kind}");
         assert_eq!(s.model.tag_text(&tag(&s, t)), says, "{kind}");
+        // Clear of the tag, whose background would hide it.
+        let ys = |prims: &[Prim]| -> Vec<f32> {
+            let points = |p: &Prim| match p {
+                Prim::Line { pts, .. } => pts.iter().map(|p| p.1).collect(),
+                Prim::Fill { rings, .. } => rings.iter().flatten().map(|p| p.1).collect::<Vec<f32>>(),
+                _ => Vec::new(),
+            };
+            prims.iter().flat_map(points).collect()
+        };
+        let top = ys(&prims(&s, r)).into_iter().fold(f32::MAX, f32::min);
+        let bottom = ys(&prims(&s, t)).into_iter().fold(f32::MIN, f32::max);
+        assert!(kind != "Room Name and Area" || top >= bottom, "{kind}: said from {top}, the tag to {bottom}");
         run(&mut s, "delete", json!({"ids": [t]}));
     }
 }
