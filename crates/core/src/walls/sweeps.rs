@@ -534,7 +534,8 @@ pub(crate) fn spans_measured() -> usize {
     SPANS.with(|n| n.get())
 }
 
-/// The project's profile families and their types, by name: what a sweep may name.
+/// The project's profile families and their types, by name: what a sweep may name. The same profiles as every tool's list
+/// ([`crate::family::profile::choices`]), by family.
 pub fn profiles(m: &Model) -> Vec<(String, Vec<String>)> {
     m.families.iter().filter(|(_, f)| f.is_profile()).map(|(name, f)| (name.clone(), f.types.keys().cloned().collect())).collect()
 }
