@@ -172,6 +172,7 @@ fn a_through_void_on_an_opposite_plane_keeps_its_shape_and_position() {
     let forms = [
         slab(),
         json!({
+            "guid": "1b2c3d4e-5f60-4a71-8b92-a3b4c5d6e7f9",
             "host": {"plane": plane}, "profile": [[200, -200], [350, -200], [350, -400], [200, -400]],
             "from": -10, "to": 110, "void": true
         }),
@@ -185,13 +186,23 @@ fn a_through_void_on_an_opposite_plane_keeps_its_shape_and_position() {
     )
     .unwrap();
     let f = &s.model.families["S"];
-    let tris = &f.pieces(&f.values("A", &BTreeMap::new()).unwrap()).unwrap()[0].tris;
+    let pieces = f.pieces(&f.values("A", &BTreeMap::new()).unwrap()).unwrap();
+    let piece = &pieces[0];
+    let tris = &piece.tris;
     assert_eq!(tris.len(), 32);
     assert!(drill::watertight(tris));
     assert!((volume(tris) - (1e8 - 150.0 * 200.0 * 100.0)).abs() < 1e-3);
     let points = corners(tris);
     assert!(points.contains(&[200_000, 400_000, 0]));
     assert!(points.contains(&[350_000, 200_000, 100_000]));
+    let cutter = &f.forms[1];
+    for (i, (axis, at)) in [(1, 200.0), (0, 350.0), (1, 400.0), (0, 200.0)].into_iter().enumerate() {
+        let face = FormFace::Cut { by: cutter.guid, face: Box::new(faces::line_key(i, cutter.sketch[i].guid)) };
+        let tag = piece.keys.iter().position(|key| *key == face).expect("void face key") as u32;
+        let sides: Vec<_> = tris.iter().zip(&piece.faces).filter_map(|(t, key)| (*key == tag).then_some(t)).collect();
+        assert_eq!(sides.len(), 2);
+        assert!(sides.into_iter().flatten().all(|p| p[axis] == at), "{face:?}");
+    }
 }
 
 #[test]

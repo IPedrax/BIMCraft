@@ -277,7 +277,7 @@ impl BimApp {
         let model = std::sync::Arc::clone(&self.session.model);
         let mut close = false;
         let mut pick = None;
-        let r = Modal::new(UiId::new("project-units"), t("Project Units")).width(560.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("project-units"), t("Project Units")).width(560.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
@@ -326,7 +326,7 @@ impl BimApp {
             d.open(q, &model);
         }
         if let Some(said) = d.said.take() {
-            self.status = crate::Status { text: said, error: true };
+            self.status = crate::Status { text: said, error: true, folders: Vec::new() };
         }
         if close || r.should_close() {
             self.project_units = None;
@@ -346,7 +346,7 @@ impl BimApp {
         let global_show = self.show_units;
         let mut ok = false;
         let mut cancel = false;
-        let r = Modal::new(UiId::new("project-units-format"), t("Format")).width(420.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("project-units-format"), t("Format")).width(420.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(4.0);
                 ui.label(RichText::new(t(quantity.label())).strong());

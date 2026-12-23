@@ -11,11 +11,12 @@ use super::num::{self, worth};
 use super::{Ctx, Edit, Field, Group, Panel, Press, Row, part, stale, visible_json};
 use crate::lang::{t, tf};
 
-/// What it says it is, for its heading and the browser: a mesh, a blend, a sweep, a swept blend, a revolve or a revolved circle, an
-/// extrusion or a cylinder, and a void says so.
+/// What it says it is, for its heading and the browser: a mesh, a form made by code, a blend, a sweep, a swept blend, a revolve or a
+/// revolved circle, an extrusion or a cylinder, and a void says so.
 pub fn describe(f: &Form) -> String {
     let what = match f.kind() {
         _ if !f.mesh.is_empty() => t("Mesh"),
+        FormKind::Code => t("Model by Code"),
         FormKind::Blend => t("Blend"),
         FormKind::Sweep => t("Sweep"),
         FormKind::SweptBlend => t("Swept Blend"),
@@ -35,6 +36,7 @@ pub fn edit_label(kind: FormKind) -> &'static str {
         FormKind::Sweep => "Edit Sweep",
         FormKind::SweptBlend => "Edit Swept Blend",
         FormKind::Extrusion => "Edit Extrusion",
+        FormKind::Code => "Edit Code",
     }
 }
 
@@ -78,6 +80,9 @@ pub fn panel(ctx: &Ctx, i: usize) -> Option<Panel> {
     let mut constraints = Vec::new();
     if !f.mesh.is_empty() {
         constraints.push(Row::read("Mesh", tf("{} triangles, from a file", &[&f.mesh.len().to_string()])));
+    } else if kind == FormKind::Code {
+        // Its code makes it and says where it stands: no ends, no sketch and no work plane to edit (the desktop's code window edits it).
+        constraints.push(Row::read("Model by Code", tf("{} lines of code", &[&f.code.lines().count().to_string()])));
     } else {
         if kind.swept() {
             // A sweep has no ends of its own: its path says where it goes, and its profiles what it sweeps, each a sketch.

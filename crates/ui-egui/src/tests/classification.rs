@@ -109,7 +109,7 @@ fn giving_codes_by_hand_again_and_again_keeps_the_windows_height() {
     h.state_mut().selection = vec![wall];
     h.run();
     press(&mut h, "By Hand");
-    let window = || egui::Id::new("classification-manager");
+    let window = || egui::Id::unique("classification-manager");
     let height = |h: &Harness<BimApp>| h.ctx.memory(|m| m.area_rect(window())).map(|r| r.height()).unwrap();
     let before = height(&h);
     for code in ["Ss_25_10_30_35  Brick and block wall systems", "Ss_25_10  Framed wall systems", "Ss_25  Wall and barrier systems"] {
@@ -216,12 +216,18 @@ fn cancel_gives_up_on_the_request_and_its_answer_goes_nowhere() {
     let answer =
         json!({"rows": [{"key": type_key(&h, wall), "table": "Uniclass Ss", "code": "Ss_25", "confidence": 0.9, "reason": "Wall"}]});
     let fake = Arc::new(Fake::default().reply(200, says(&answer.to_string())));
-    let gate = Arc::new(super::assistant::Gated { open: false.into(), inner: fake.clone() });
+    let gate = Arc::new(super::assistant::Gated { open: false.into(), held: 0.into(), inner: fake.clone() });
     ready(&mut h, gate.clone());
     h.get_by_label("Agree and Ask the Agent").click();
     h.step();
     h.step();
     assert!(busy(&h), "asking");
+    // The worker thread looks at Cancel before it posts: a click ahead of it (a fast frame, a slow thread start) leaves nothing to give up on.
+    let until = Instant::now() + Duration::from_secs(20);
+    while gate.held.load(std::sync::atomic::Ordering::SeqCst) == 0 {
+        assert!(Instant::now() < until, "the request reaches the network");
+        std::thread::sleep(Duration::from_millis(2));
+    }
     h.get_by_label("Cancel").click();
     h.step();
     h.step();

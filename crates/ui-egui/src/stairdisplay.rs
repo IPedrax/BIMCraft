@@ -88,7 +88,7 @@ impl BimApp {
         };
         let ways = crate::stairtype::plan_ways();
         let (mut ok, mut apply, mut cancel) = (false, false, false);
-        let r = Modal::new(egui::Id::new("stair-display"), t("Stair Display")).width(460.0).show(ctx, |ui| {
+        let r = Modal::new(egui::Id::unique("stair-display"), t("Stair Display")).width(460.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(&title);
                 if let Some(note) = &controlled {

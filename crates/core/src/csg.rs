@@ -49,22 +49,23 @@ impl Meter {
 }
 
 /// A convex polygon, its corners counter-clockwise seen from where its normal `n` points, in the
-/// plane of the points `p` where `n · p = w`.
+/// plane of the points `p` where `n · p = w`; `tag`, the face of the triangle it was cut from, which its parts keep.
 #[derive(Clone)]
 struct Poly {
     v: Vec<P3>,
     n: P3,
     w: f64,
+    tag: u32,
 }
 
 impl Poly {
     /// A triangle as a polygon; none for one too small to have a plane.
-    fn of(t: &[P3; 3]) -> Option<Poly> {
+    fn of(t: &[P3; 3], tag: u32) -> Option<Poly> {
         let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
         let len = dot(n, n).sqrt();
         (len > 2.0 * SLIVER).then(|| {
             let n = mul(n, 1.0 / len);
-            Poly { v: t.to_vec(), n, w: dot(n, t[0]) }
+            Poly { v: t.to_vec(), n, w: dot(n, t[0]), tag }
         })
     }
 
@@ -137,7 +138,7 @@ fn divide(n: P3, w: f64, p: Poly) -> Side {
                     back.push(c);
                 }
             }
-            let part = |v: Vec<P3>| (v.len() >= 3).then_some(Poly { v, n: p.n, w: p.w });
+            let part = |v: Vec<P3>| (v.len() >= 3).then_some(Poly { v, n: p.n, w: p.w, tag: p.tag });
             Side::Across(part(front), part(back))
         }
     }
@@ -158,9 +159,10 @@ struct Bsp {
 }
 
 impl Bsp {
-    fn of(tris: &[[P3; 3]], meter: &mut Meter) -> Result<Bsp, String> {
+    fn of(tris: &[[P3; 3]], tags: &[u32], meter: &mut Meter) -> Result<Bsp, String> {
         let mut bsp = Bsp { nodes: Vec::new() };
-        bsp.build(tris.iter().filter_map(Poly::of).collect(), meter)?;
+        let tag = |i: usize| tags.get(i).copied().unwrap_or_default();
+        bsp.build(tris.iter().enumerate().filter_map(|(i, t)| Poly::of(t, tag(i))).collect(), meter)?;
         Ok(bsp)
     }
 
@@ -283,15 +285,28 @@ pub(crate) fn bounds_miss((lo_s, hi_s): (P3, P3), (lo_v, hi_v): (P3, P3)) -> boo
 /// `solid` less what `void` takes of it: each a closed surface of triangles turned outward; what's
 /// left, as triangles, none if the void swallows it. A void away from it leaves it as it was.
 pub fn subtract(solid: &[[P3; 3]], void: &[[P3; 3]], meter: &mut Meter) -> Result<Vec<[P3; 3]>, String> {
+    subtract_tagged(solid, &[], void, &[], meter).map(|(tris, _)| tris)
+}
+
+/// [`subtract`], each triangle tagged (the face of its form it is): `solid`'s and `void`'s each by its tag in `solid_tags`
+/// and `void_tags` (one it lacks, 0), and what is left by the tag of the triangle it was cut from, one per triangle. The
+/// triangles are [`subtract`]'s, bit for bit.
+pub fn subtract_tagged(
+    solid: &[[P3; 3]],
+    solid_tags: &[u32],
+    void: &[[P3; 3]],
+    void_tags: &[u32],
+    meter: &mut Meter,
+) -> Result<(Vec<[P3; 3]>, Vec<u32>), String> {
     for (what, n) in [("the form cut", solid.len()), ("the void", void.len())] {
         if n > MAX_TRIANGLES {
             return Err(format!("{what} has {n} triangles; it can't have more than {MAX_TRIANGLES} to cut"));
         }
     }
     if bounds_miss(bounds(solid), bounds(void)) {
-        return Ok(solid.to_vec());
+        return Ok((solid.to_vec(), (0..solid.len()).map(|i| solid_tags.get(i).copied().unwrap_or_default()).collect()));
     }
-    let (mut a, mut b) = (Bsp::of(solid, meter)?, Bsp::of(void, meter)?);
+    let (mut a, mut b) = (Bsp::of(solid, solid_tags, meter)?, Bsp::of(void, void_tags, meter)?);
     a.invert();
     a.clip_to(&b, meter)?;
     b.clip_to(&a, meter)?;
@@ -300,6 +315,28 @@ pub fn subtract(solid: &[[P3; 3]], void: &[[P3; 3]], meter: &mut Meter) -> Resul
     b.invert();
     a.build(b.polygons(), meter)?;
     a.invert();
+    Ok(a.polygons().iter().flat_map(|p| p.triangles().map(move |t| (t, p.tag))).unzip())
+}
+
+/// The volume either of two closed, outward-facing meshes fills, as one surface: what they share counted once. Two apart
+/// are both, as they are.
+pub fn union(a: &[[P3; 3]], b: &[[P3; 3]], meter: &mut Meter) -> Result<Vec<[P3; 3]>, String> {
+    for (what, n) in [("the first solid", a.len()), ("the second solid", b.len())] {
+        if n > MAX_TRIANGLES {
+            return Err(format!("{what} has {n} triangles; it can't have more than {MAX_TRIANGLES} to join"));
+        }
+    }
+    let ((lo_a, hi_a), (lo_b, hi_b)) = (bounds(a), bounds(b));
+    if (0..3).any(|k| lo_b[k] > hi_a[k] + EPS || hi_b[k] < lo_a[k] - EPS) {
+        return Ok(a.iter().chain(b).copied().collect());
+    }
+    let (mut a, mut b) = (Bsp::of(a, &[], meter)?, Bsp::of(b, &[], meter)?);
+    a.clip_to(&b, meter)?;
+    b.clip_to(&a, meter)?;
+    b.invert();
+    b.clip_to(&a, meter)?;
+    b.invert();
+    a.build(b.polygons(), meter)?;
     Ok(a.polygons().iter().flat_map(Poly::triangles).collect())
 }
 
@@ -309,7 +346,7 @@ pub(crate) fn intersect(a: &[[P3; 3]], b: &[[P3; 3]], meter: &mut Meter) -> Resu
     if a.len().max(b.len()) > MAX_TRIANGLES {
         return Err(TOO_MUCH.to_string());
     }
-    let (mut a, mut b) = (Bsp::of(a, meter)?, Bsp::of(b, meter)?);
+    let (mut a, mut b) = (Bsp::of(a, &[], meter)?, Bsp::of(b, &[], meter)?);
     a.invert();
     b.clip_to(&a, meter)?;
     b.invert();
@@ -376,6 +413,22 @@ mod tests {
             let got = cut(&slab, &cuboid(lo, hi));
             assert!((volume(&got) - left).abs() < 1e-3, "{what}: {} left, not {left}", volume(&got));
             assert!((area(&got) - surface).abs() < 1e-3, "{what}: {} of surface, not {surface}", area(&got));
+        }
+    }
+
+    #[test]
+    fn a_union_counts_what_two_solids_share_once() {
+        let a = cuboid([0.0; 3], [100.0; 3]);
+        let join = |b: &[[P3; 3]]| union(&a, b, &mut Meter::default()).unwrap();
+        // Overlapping by half, side by side, apart, and one inside the other.
+        for (what, lo, hi, both) in [
+            ("overlapping", [50.0, 0.0, 0.0], [150.0, 100.0, 100.0], 1.5e6),
+            ("touching", [100.0, 0.0, 0.0], [200.0, 100.0, 100.0], 2e6),
+            ("apart", [300.0, 0.0, 0.0], [400.0, 100.0, 100.0], 2e6),
+            ("inside", [10.0, 10.0, 10.0], [20.0, 20.0, 20.0], 1e6),
+        ] {
+            let got = join(&cuboid(lo, hi));
+            assert!((volume(&got) - both).abs() < 1e-3, "{what}: {} not {both}", volume(&got));
         }
     }
 

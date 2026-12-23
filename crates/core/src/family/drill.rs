@@ -1,6 +1,8 @@
 //! Extrusion voids that can be included in the body's profile before sweeping.
 
-use super::{Expr, Family, Form, Frame, Node, Val, forms::FormKind, kernel::MeshCutter, number, rings, sweep};
+use super::faces::FormFace;
+use super::kernel::{Mesh, MeshCutter, cut_key};
+use super::{Expr, Family, Form, Frame, Node, Val, forms::FormKind, number, rings, sweep};
 use crate::csg;
 use crate::geom::{self, P2, Region};
 use crate::view3d::{P3, cross, dot, sub};
@@ -13,9 +15,15 @@ const END_TOL: f64 = 1e-6;
 
 struct Extrusion {
     regions: Vec<Region>,
+    edges: Vec<Vec<FormFace>>,
     frame: Frame,
     from: f64,
     to: f64,
+}
+
+struct Hole {
+    ring: Vec<P2>,
+    edges: Vec<FormFace>,
 }
 
 fn plain(form: &Form) -> bool {
@@ -43,8 +51,8 @@ impl<'a, 'r> Profiles<'a, 'r> {
                 let mut num = |e: &'a Expr| number(e, self.values, self.read);
                 let frame = self.family.frame(&form.host).ok()?;
                 let (from, to) = (num(&form.from).ok()?, num(&form.to).ok()?);
-                let regions = form.loops(&mut num).ok()?;
-                Some(Extrusion { regions, frame, from, to })
+                let (regions, edges) = form.loops_tagged(&mut num).ok()?;
+                Some(Extrusion { regions, edges, frame, from, to })
             })
             .as_ref()
     }
@@ -56,12 +64,7 @@ impl<'a, 'r> Profiles<'a, 'r> {
 
     /// Every void that can reach the body must pass through it and leave an independent hole.
     /// Returning None keeps the original meshes for the ordered subtraction pass.
-    pub(super) fn mesh<'c>(
-        &mut self,
-        i: usize,
-        body: &[[P3; 3]],
-        cutters: impl Iterator<Item = (usize, &'c MeshCutter)>,
-    ) -> Option<Vec<[P3; 3]>> {
+    pub(super) fn mesh<'c>(&mut self, i: usize, body: &[[P3; 3]], cutters: impl Iterator<Item = (usize, &'c MeshCutter)>) -> Option<Mesh> {
         if self.checks == 0 || !plain(self.family.forms.get(i)?) || body.len() > csg::MAX_TRIANGLES {
             return None;
         }
@@ -72,6 +75,8 @@ impl<'a, 'r> Profiles<'a, 'r> {
         cutters.peek()?;
         let body = self.profile(i)?;
         let mut regions = body.regions.clone();
+        let mut edges = body.edges.iter();
+        let mut region_edges: Vec<Vec<_>> = regions.iter().map(|r| edges.by_ref().take(1 + r.holes.len()).cloned().collect()).collect();
         let (frame, from, to) = (body.frame, body.from, body.to);
         let mut points: usize = rings(&regions).map(Vec::len).sum();
         for (i, cutter) in cutters {
@@ -79,43 +84,47 @@ impl<'a, 'r> Profiles<'a, 'r> {
                 return None;
             }
             self.spend(cutter.tris.len())?;
+            let by = self.family.forms[i].guid;
             let void = self.profile(i)?;
             let holes = void.through(&frame, from, to)?;
-            for ring in holes {
+            for Hole { ring, edges } in holes {
                 // Both containment and boundary comparisons scale with the product of the ring sizes.
                 self.spend(points.saturating_mul(ring.len()))?;
                 points += ring.len();
-                let host = regions.iter_mut().find(|r| geom::contains(&r.outer, ring[0]) && !rings_meet(&r.outer, &ring))?;
+                let (host, host_edges) = regions
+                    .iter_mut()
+                    .zip(&mut region_edges)
+                    .find(|(r, _)| geom::contains(&r.outer, ring[0]) && !rings_meet(&r.outer, &ring))?;
                 if host.holes.iter().any(|h| geom::contains(h, ring[0]) || geom::contains(&ring, h[0]) || rings_meet(h, &ring)) {
                     return None;
                 }
                 host.holes.push(ring);
+                host_edges.push(edges.iter().map(|face| cut_key(by, face)).collect());
             }
         }
         self.spend(points.saturating_mul(points))?;
-        let (tris, _) = sweep(&regions, from, to, &frame).ok()?;
+        let edges: Vec<_> = region_edges.into_iter().flatten().collect();
+        let mesh = sweep(&regions, &edges, from, to, &frame).ok()?;
         // Caps can merge or split edges when corners project close together. Use mesh subtraction
         // if the resulting cap edges cannot join the swept walls.
-        (tris.len() <= csg::MAX_TRIANGLES && watertight(&tris)).then_some(tris)
+        (mesh.tris.len() <= csg::MAX_TRIANGLES && watertight(&mesh.tris)).then_some(mesh)
     }
 }
 
 impl Extrusion {
     /// The void's outlines in the body's plane, when both ends clear the body's caps.
-    fn through(&self, frame: &Frame, from: f64, to: f64) -> Option<Vec<Vec<P2>>> {
+    fn through(&self, frame: &Frame, from: f64, to: f64) -> Option<Vec<Hole>> {
         let along = dot(frame.z, self.frame.z);
         let tilt = cross(frame.z, self.frame.z);
         let sine = dot(tilt, tilt).sqrt();
-        if sine > 1e-12 || sine * self.from.abs().max(self.to.abs()) > END_TOL {
+        if sine > 1e-12 || sine * self.from.abs().max(self.to.abs()) > END_TOL || self.regions.iter().any(|r| !r.holes.is_empty()) {
             return None;
         }
         let (a, b) = (along * self.from, along * self.to);
         self.regions
             .iter()
-            .map(|region| {
-                if !region.holes.is_empty() {
-                    return None;
-                }
+            .zip(&self.edges)
+            .map(|(region, edges)| {
                 let mut ring = Vec::with_capacity(region.outer.len());
                 for &p in &region.outer {
                     let (p, z) = frame.local(self.frame.point(p, 0.0));
@@ -124,10 +133,14 @@ impl Extrusion {
                     }
                     ring.push(p);
                 }
+                let mut edges = edges.clone();
                 if geom::area(&ring) > 0.0 {
                     ring.reverse();
+                    // Keys index the edge starting at each vertex. Reversing the vertices shifts those indices by one.
+                    edges.reverse();
+                    edges.rotate_left(1);
                 }
-                Some(ring)
+                Some(Hole { ring, edges })
             })
             .collect()
     }

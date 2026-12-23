@@ -8,10 +8,10 @@ use bimcraft_i18n::msg;
 
 use egui::text::{CCursor, CCursorRange, LayoutJob, TextFormat};
 use egui::{
-    Align, Button, CollapsingHeader, Key, Layout, Rect, Sense, Stroke, StrokeKind, TextEdit, TextStyle, Ui, WidgetInfo, WidgetType, vec2,
+    Align, Button, CollapsingHeader, Key, Layout, Rect, Role, Sense, Stroke, StrokeKind, TextEdit, TextStyle, Ui, WidgetInfo, vec2,
 };
 
-use bimcraft_core::model::{Element, Id, MAX_TEXT};
+use bimcraft_core::model::{Element, Id, MAX_TEXT, Model};
 use bimcraft_core::schedule;
 
 use crate::icons::{self, Icon};
@@ -162,6 +162,19 @@ impl Pick {
             Pick::View3D(id) => crate::find::Found::View3D(id),
         })
     }
+
+    /// The view element `view` as its Project Browser row picks it, whichever group lists it.
+    pub(crate) fn of_view(m: &Model, view: Id) -> Option<Pick> {
+        Some(match m.elements.get(view)? {
+            Element::View3D(_) => Pick::View3D(Some(view)),
+            Element::PlanView(v) => Pick::View(if v.ceiling { Sheet::Ceiling(view) } else { Sheet::Plan(view) }),
+            Element::Level(_) => Pick::View(Sheet::Plan(view)),
+            Element::Section(_) | Element::Elevation(_) => Pick::View(Sheet::Section(view)),
+            Element::DetailView(_) => Pick::View(if m.plan_level(view).is_some() { Sheet::Plan(view) } else { Sheet::Section(view) }),
+            Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_) => Pick::View(Sheet::Table(view)),
+            _ => return None,
+        })
+    }
 }
 
 /// A row picked in the Project Browser, as any list picks one: a view or sheet, a link, or a type.
@@ -255,6 +268,8 @@ enum Act {
     Choose(BrowserSel, bool, bool),
     /// Create Print Set…, of these.
     NewSet(Vec<Pick>),
+    /// Make Starting View: the view the project opens on, framed as it was last shown.
+    StartingView(Pick),
     /// Open the Publisher from the browser's right-click menu.
     Publisher,
     /// Expand All, or Collapse All.
@@ -503,7 +518,7 @@ impl BimApp {
                 let width = 26.0 + text.as_ref().map_or(0.0, |g| g.size().x + 6.0);
                 let sense = if tab.ready() { Sense::click() } else { Sense::hover() };
                 let (rect, r) = ui.allocate_exact_size(vec2(width, 24.0), sense);
-                r.widget_info(|| WidgetInfo::selected(WidgetType::Button, tab.ready(), on, &what));
+                r.widget_info(|| WidgetInfo::selected(Role::Button, tab.ready(), on, &what));
                 let p = ui.painter();
                 let fill = if on {
                     pal().select_fill
@@ -561,7 +576,7 @@ impl BimApp {
                         .frame(egui::Frame::NONE)
                         .char_limit(MAX_FIND)
                         .desired_width(ui.available_width());
-                    ui.add(edit).widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, t("Search the Project Browser")));
+                    ui.add(edit).widget_info(|| WidgetInfo::labeled(Role::TextInput, true, t("Search the Project Browser")));
                 });
             });
         });
@@ -578,7 +593,7 @@ impl BimApp {
         if let Some(edit) = &self.browser_edit
             && !self.ren_exists(&edit.target)
         {
-            let id = edit.id.unwrap_or_else(|| egui::Id::new(("browser-rename", edit.target.key())));
+            let id = edit.id.unwrap_or_else(|| egui::Id::unique(("browser-rename", edit.target.key())));
             self.browser_edit = None;
             ui.memory_mut(|m| m.surrender_focus(id));
         }
@@ -618,7 +633,7 @@ impl BimApp {
             if let Some(edit) = &self.browser_edit
                 && ren.as_ref() != Some(&edit.target)
             {
-                let id = edit.id.unwrap_or_else(|| egui::Id::new(("browser-rename", edit.target.key())));
+                let id = edit.id.unwrap_or_else(|| egui::Id::unique(("browser-rename", edit.target.key())));
                 self.finish_browser_rename(false);
                 if self.browser_edit.is_none() {
                     ui.memory_mut(|m| m.surrender_focus(id));
@@ -681,12 +696,13 @@ impl BimApp {
                     }
                 }
                 if views.is_empty() {
-                    self.status = crate::Status { text: t("None of these can be printed yet.").into(), error: true };
+                    self.status = crate::Status { text: t("None of these can be printed yet.").into(), error: true, folders: Vec::new() };
                 } else {
                     self.name_set = Some(crate::printsets::NameSet { name: self.free_set_name(), views, error: None });
                 }
             }
             Some(Act::Fold(open)) => self.browser_fold = Some(open),
+            Some(Act::StartingView(pick)) => self.make_starting_view(pick),
             Some(Act::Publisher) => self.open_publisher(),
             Some(Act::Place(family, ty)) => {
                 self.component = Some((family, ty));
@@ -759,6 +775,14 @@ impl BimApp {
                 }
                 if response.clicked() {
                     *act = Some(Act::Rename(ren.clone()));
+                    ui.close();
+                }
+                ui.separator();
+            }
+            // A view of the project's (not a family document's) can be the one it opens on.
+            if let Some(pick) = node.pick().filter(|p| !matches!(p, Pick::View(Sheet::Family(..)))) {
+                if ui.button(t("Make Starting View")).clicked() {
+                    *act = Some(Act::StartingView(pick));
                     ui.close();
                 }
                 ui.separator();
@@ -836,8 +860,8 @@ impl BimApp {
             // A drag's release can still report a click on the row. Remember that a drag is in
             // progress and ignore the click; the flag is cleared on the next frame after release.
             let (row_clicked, row_double) = if node.drag.is_some() {
-                let dragging_key = egui::Id::new("schedule-dragging");
-                let release_key = egui::Id::new("schedule-drag-release");
+                let dragging_key = egui::Id::unique("schedule-dragging");
+                let release_key = egui::Id::unique("schedule-drag-release");
                 let pressed = ui.input(|i| i.pointer.any_pressed());
                 let released = ui.input(|i| i.pointer.any_released());
                 if pressed {
@@ -881,11 +905,17 @@ impl BimApp {
                 self.browser_focus = true;
                 let mods = ui.input(|i| i.modifiers);
                 if let Some(s) = sel.clone().filter(|_| mods.command || mods.shift) {
+                    if matches!(s, BrowserSel::View(_)) {
+                        self.selection.clear();
+                    }
                     *act = Some(Act::Choose(s, mods.shift, mods.command));
                 } else {
                     if let Some(s) = sel.clone() {
                         self.browser_sel = vec![s.clone()];
                         self.browser_anchor = Some(s);
+                        if view_row {
+                            self.selection.clear();
+                        }
                         self.sync_browser_picked();
                     }
                     // A view or a sheet is picked by a click and opened by a double click.
@@ -1019,9 +1049,9 @@ impl BimApp {
                 let selection = &mut self.selection;
                 selection.retain(|id| model.elements.get(*id).is_some());
                 self.leave_deleted_view();
-                self.status = crate::Status { text: tf("Deleted {} items", &[&count.to_string()]), error: false };
+                self.status = crate::Status { text: tf("Deleted {} items", &[&count.to_string()]), error: false, folders: Vec::new() };
             }
-            Err(e) => self.status = crate::Status { text: e, error: true },
+            Err(e) => self.status = crate::Status { text: e, error: true, folders: Vec::new() },
         }
     }
 
@@ -1047,6 +1077,35 @@ impl BimApp {
                 _ => None,
             })
             .collect();
+    }
+
+    /// Whether the single view picked in the Project Browser is the one the window shows now, so Properties shows its full
+    /// palette (Graphics, View Scale, Focal Length and the rest) as it does for the active view alone.
+    pub(crate) fn browser_pick_shows_active(&self) -> bool {
+        let [pick] = self.browser_picked.as_slice() else { return false };
+        match *pick {
+            Pick::View(Sheet::View3D) => self.sheet == Sheet::View3D,
+            Pick::View(sheet) => self.sheet == sheet,
+            Pick::View3D(id) => {
+                self.sheet == Sheet::View3D
+                    && match (id, self.active_3d()) {
+                        (None, None) => true,
+                        (Some(a), Some(b)) => a == b,
+                        _ => false,
+                    }
+            }
+        }
+    }
+
+    /// Picks the view `view` in the Project Browser as its row's click does: the selection lets go, and Properties shows the
+    /// view's own parameters.
+    pub(crate) fn show_view_properties(&mut self, view: Id) {
+        let Some(pick) = Pick::of_view(&self.session.model, view) else { return };
+        self.selection.clear();
+        let picked = BrowserSel::View(pick);
+        self.browser_sel = vec![picked.clone()];
+        self.browser_anchor = Some(picked);
+        self.sync_browser_picked();
     }
 
     /// A deletion that took the view on screen opens the first plan, or the 3D view when the project has no level left.
@@ -1086,7 +1145,7 @@ impl BimApp {
         let mut text = edit.text.clone();
         let r = ui.add(TextEdit::singleline(&mut text).id(id).desired_width(ui.available_width()).char_limit(MAX_TEXT));
         let accessible = t("New name").to_string();
-        r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, accessible.clone()));
+        r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, accessible.clone()));
         if focus {
             r.request_focus();
             if let Some(mut state) = TextEdit::load_state(ui.ctx(), id) {
@@ -1179,13 +1238,14 @@ impl BimApp {
     /// Opens the name editor on `target`, or on the row picked when it is none. A second F2 on the same row selects the name.
     pub(crate) fn begin_browser_rename(&mut self, target: Option<Ren>) {
         let Some(ren) = target.or_else(|| self.browser_ren.clone()) else {
-            self.status = crate::Status { text: t("Select an item in the Project Browser to rename.").into(), error: false };
+            self.status =
+                crate::Status { text: t("Select an item in the Project Browser to rename.").into(), error: false, folders: Vec::new() };
             return;
         };
         if !self.ren_exists(&ren) {
             self.browser_ren = None;
             self.browser_edit = None;
-            self.status = crate::Status { text: t("This item can't be renamed.").into(), error: true };
+            self.status = crate::Status { text: t("This item can't be renamed.").into(), error: true, folders: Vec::new() };
             return;
         }
         self.browser_ren = Some(ren.clone());
@@ -1247,7 +1307,7 @@ impl BimApp {
             self.status = crate::Status::default();
         } else {
             self.browser_edit = None;
-            self.status = crate::Status { text: error, error: true };
+            self.status = crate::Status { text: error, error: true, folders: Vec::new() };
         }
     }
 
@@ -1429,10 +1489,10 @@ impl BimApp {
     fn legends_node(&self) -> Node {
         let m = &self.session.model;
         let mut items: Vec<(Id, String, Sheet)> = m
-            .elements
-            .iter()
-            .filter_map(|(id, e)| {
-                let Element::Table(tb) = e else { return None };
+            .rare("table")
+            .into_iter()
+            .filter_map(|id| {
+                let Some(Element::Table(tb)) = m.elements.get(id) else { return None };
                 let host = m.elements.id(tb.view)?;
                 let sheet = match m.elements.get(host) {
                     Some(Element::Sheet(_)) => Sheet::Paper(host),
@@ -1446,7 +1506,7 @@ impl BimApp {
                     bimcraft_core::table::TableKind::Notes => t("Note Block"),
                 };
                 let title = if tb.title.trim().is_empty() { kind.to_string() } else { format!("{kind}: {}", tb.title) };
-                Some((*id, title, sheet))
+                Some((id, title, sheet))
             })
             .collect();
         items.sort_by(|a, b| a.1.cmp(&b.1));
@@ -1653,12 +1713,12 @@ impl BimApp {
         let mut kids: Vec<Node> = systems.into_iter().map(|(_, _, node)| node).collect();
         // A member in no system: one made by hand, or left out of a system's list.
         let free: Vec<Node> = m
-            .elements
-            .iter()
-            .filter_map(|(id, e)| match e {
-                Element::FramingMember(mb) if mb.system.is_none() => Some(
-                    Node::leaf(&format!("{} ({})", mb.key, mb.role.name()), Act::Select(*id), self.selection == [*id])
-                        .with_menu(member_menu(*id)),
+            .rare("structuralframing")
+            .into_iter()
+            .filter_map(|id| match m.elements.get(id) {
+                Some(Element::FramingMember(mb)) if mb.system.is_none() => Some(
+                    Node::leaf(&format!("{} ({})", mb.key, mb.role.name()), Act::Select(id), self.selection == [id])
+                        .with_menu(member_menu(id)),
                 ),
                 _ => None,
             })
@@ -1792,12 +1852,15 @@ impl BimApp {
             .into_iter()
             .filter_map(|(category, family)| {
                 let names = m.type_names(category);
-                let leaves = names
+                let leaves: Vec<Node> = names
                     .iter()
                     .map(|ty| {
                         let on = self.types.get(category).is_some_and(|t| t == ty);
                         Node::leaf(ty, Act::Pick(category, ty.to_string()), on)
-                            .with_menu(vec![(msg!("Edit Type"), Act::EditType(category, ty.to_string()))])
+                            .with_menu(vec![
+                                (msg!("Edit Type"), Act::EditType(category, ty.to_string())),
+                                ("New Type", Act::NewType(category)),
+                            ])
                             .renamed(Ren::Type { category: Some(category), family: None, name: ty.to_string() })
                     })
                     .collect();

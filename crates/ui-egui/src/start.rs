@@ -14,8 +14,8 @@ use bimcraft_core::view3d::{AZIMUTH, ELEVATION, Scene};
 use bimcraft_update::State;
 use egui::epaint::{Mesh, PathShape, Shadow};
 use egui::{
-    Align, Align2, Color32, ColorImage, Context, CornerRadius, FontId, Frame, Layout, OpenUrl, Panel, Pos2, Rect, Response, RichText,
-    ScrollArea, Sense, Shape, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, UiBuilder, WidgetInfo, WidgetType, pos2, vec2,
+    Align, Align2, Color32, ColorImage, Context, CornerRadius, FontId, Frame, Layout, OpenUrl, Panel, Pos2, Rect, Response, RichText, Role,
+    ScrollArea, Sense, Shape, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, UiBuilder, WidgetInfo, pos2, vec2,
 };
 
 use crate::icons::{self, Icon};
@@ -130,7 +130,7 @@ fn back(ui: &mut Ui) -> Response {
     let font = FontId::proportional(14.0);
     let text = ui.painter().layout_no_wrap(label.to_string(), font.clone(), pal().text).size();
     let (rect, r) = ui.allocate_exact_size(vec2(text.x + 46.0, 32.0), Sense::click());
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, label));
+    r.widget_info(|| WidgetInfo::labeled(Role::Button, true, label));
     let fill = if r.hovered() { pal().hover_fill } else { pal().surface };
     ui.painter().rect(rect, 6.0, fill, Stroke::new(1.0, pal().border), StrokeKind::Inside);
     let icon = Rect::from_center_size(pos2(rect.left() + 20.0, rect.center().y), vec2(18.0, 18.0));
@@ -467,7 +467,7 @@ impl BimApp {
         let (rect, r) = ui.allocate_exact_size(vec2(TILE, thumb_h + 62.0), Sense::click());
         let fact = self.home.facts.get(path).copied();
         let missing = fact.is_some_and(|f| !f.found);
-        r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, label));
+        r.widget_info(|| WidgetInfo::labeled(Role::Button, true, label));
         let r = r.on_hover_text(path.to_string_lossy());
         let hot = r.hovered() || r.has_focus();
         let rect = if hot { rect.translate(vec2(0.0, -2.0)) } else { rect };
@@ -606,7 +606,7 @@ fn heading(ui: &mut Ui, text: &str) {
 fn action(ui: &mut Ui, icon: Icon, title: &str, hint: &str, keys: &str) -> Response {
     let title = t(title).to_string();
     let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 72.0), Sense::click());
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &title));
+    r.widget_info(|| WidgetInfo::labeled(Role::Button, true, &title));
     let hot = r.hovered() || r.has_focus();
     let p = ui.painter();
     let round = CornerRadius::same(12);
@@ -744,7 +744,7 @@ mod tests {
         let project = dir.join("walls.bimcraft");
         s.execute("save", &serde_json::json!({"path": project})).unwrap();
         let image = picture(&project).unwrap();
-        assert_eq!(image.size, [THUMB[0] as usize * 2, THUMB[1] as usize * 2]);
+        assert_eq!(image.resolution(), [THUMB[0] as usize * 2, THUMB[1] as usize * 2]);
         let empty = dir.join("empty.bimcraft");
         bimcraft_core::engine::Session::new().execute("save", &serde_json::json!({"path": empty})).unwrap();
         assert!(picture(&empty).is_none(), "nothing to see");

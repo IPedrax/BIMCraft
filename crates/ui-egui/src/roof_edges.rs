@@ -130,7 +130,7 @@ impl BimApp {
                 self.roof_edge_edit = Some(edit);
                 self.status = Status::default();
             }
-            Err(text) => self.status = Status { text, error: true },
+            Err(text) => self.status = Status { text, error: true, folders: Vec::new() },
         }
         true
     }
@@ -159,16 +159,24 @@ impl BimApp {
     pub(crate) fn check_roof_edge_edit(&mut self) {
         if self.roof_edge_edit.is_some() && !self.selection.is_empty() {
             self.roof_edge_edit = None;
-            self.status = Status { text: t("Pitch edits cancelled because the selection changed.").into(), error: false };
+            self.status =
+                Status { text: t("Pitch edits cancelled because the selection changed.").into(), error: false, folders: Vec::new() };
         }
         if self.roof_edge_edit.is_some() && !matches!(self.sheet, Sheet::Plan(_) | Sheet::View3D) {
             self.cancel_roof_edge_edit();
-            self.status = Status { text: t("Pitch edits cancelled. Edit roof pitches in a plan or 3D view.").into(), error: false };
+            self.status = Status {
+                text: t("Pitch edits cancelled. Edit roof pitches in a plan or 3D view.").into(),
+                error: false,
+                folders: Vec::new(),
+            };
         }
         if self.roof_edge_edit.as_ref().is_some_and(|edit| !Arc::ptr_eq(&edit.before, &self.session.model)) {
             self.cancel_roof_edge_edit();
-            self.status =
-                Status { text: t("The project changed; select the roof edges again before editing their pitches.").into(), error: true };
+            self.status = Status {
+                text: t("The project changed; select the roof edges again before editing their pitches.").into(),
+                error: true,
+                folders: Vec::new(),
+            };
         }
     }
 

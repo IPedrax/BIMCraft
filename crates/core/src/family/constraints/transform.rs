@@ -70,6 +70,8 @@ pub struct Transformed {
     pub family: Family,
     pub planes: Vec<Guid>,
     pub lines: Vec<Guid>,
+    /// The model lines drawn on what it took, which went with it.
+    pub model_lines: Vec<Guid>,
     pub forms: Vec<usize>,
     pub dimensions: Vec<Guid>,
     /// The dimensions deleted: each measured between what is taken and what isn't, and no longer could.
@@ -204,6 +206,9 @@ impl Family {
         for g in &taking.planes {
             let said = Named::Plane(*g);
             let Some(p) = self.planes.iter().find(|p| p.guid == *g && !p.datum()) else { return stays(Stays::Datum(said)) };
+            if p.pinned {
+                return stays(Stays::Pinned(said));
+            }
             if p.defines_origin {
                 return stays(Stays::Origin(said));
             }
@@ -227,22 +232,33 @@ impl Family {
             PlaneRef::Plane(h) => planes.contains(h),
             PlaneRef::Line(h, _) => lines.contains(h),
         };
+        let model_lines: Vec<Guid> = self.model_lines.iter().filter(|l| taken(&l.host)).map(|l| l.guid).collect();
         let turning = |host: &PlaneRef| match host {
             PlaneRef::Plane(h) => self.planes.iter().any(|p| p.guid == *h && p.pivot.is_some()),
             PlaneRef::Line(h, _) => self.lines.iter().any(|l| l.guid == *h && l.pivot.is_some()),
         };
         for l in self.lines.iter().filter(|l| lines.contains(&l.guid)) {
+            if l.pinned {
+                return stays(Stays::Pinned(Named::Line(l.guid)));
+            }
             if l.pivot.is_some() || turning(&l.host) {
                 return stays(Stays::Pivot(Named::Line(l.guid)));
             }
         }
         let mut forms: Vec<usize> = (0..self.forms.len()).filter(|i| taking.forms.contains(i) || taken(&self.forms[*i].host)).collect();
         forms.dedup();
+        // A pinned form keeps its place, taken itself or drawn on what is.
+        if let Some(&i) = forms.iter().find(|i| self.forms[**i].pinned) {
+            return stays(Stays::Pinned(Named::Form(i)));
+        }
         for &i in &forms {
             let form = &self.forms[i];
             let said = Named::Form(i);
             if !form.mesh.is_empty() {
                 return stays(Stays::Mesh(said));
+            }
+            if !form.code.is_empty() {
+                return stays(Stays::Code(said));
             }
             if turning(&form.host) {
                 return stays(Stays::Pivot(said));
@@ -267,6 +283,9 @@ impl Family {
             if !finite(p.start) || !finite(p.end) {
                 return Err(TransformRefused::Bad(format!("{} would go past {MAX_COORD} mm", self.said(Named::Plane(p.guid)))));
             }
+        }
+        for l in out.model_lines.iter_mut().filter(|l| model_lines.contains(&l.guid)) {
+            (l.start, l.end) = (t.point(l.start), t.point(l.end));
         }
         for l in out.lines.iter_mut().filter(|l| lines.contains(&l.guid)) {
             (l.start, l.end) = (t.point(l.start), t.point(l.end));
@@ -355,6 +374,7 @@ impl Family {
             DimRef::Plane(g) => planes.contains(&g),
             DimRef::Form(g, _) | DimRef::Sketch(g, _) | DimRef::Point(g, ..) => form_guids.contains(&g),
             DimRef::Line(g, _) | DimRef::LinePoint(g, _) => lines.contains(&g),
+            DimRef::ModelLine(g) | DimRef::ModelLinePoint(g, _) => model_lines.contains(&g),
         };
         let scaling = matches!(t, Transform::Scale { factor, .. } if (factor - 1.0).abs() > 1e-12);
         let mut held: Vec<usize> = Vec::new();
@@ -393,6 +413,6 @@ impl Family {
             }
         }
         out.dimensions.retain(|d| !dropped.contains(&d.guid));
-        Ok(Transformed { family: out, planes, lines, forms, dimensions, dropped })
+        Ok(Transformed { family: out, planes, lines, model_lines, forms, dimensions, dropped })
     }
 }

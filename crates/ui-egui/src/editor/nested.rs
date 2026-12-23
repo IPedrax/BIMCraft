@@ -157,7 +157,7 @@ impl Tied for NestedRows<'_> {
 
 /// How wide a row's field is beside its "=".
 fn width(ui: &Ui) -> f32 {
-    let column = ui.ctx().data(|w| w.get_temp::<f32>(UiId::new("family-group-column"))).unwrap_or(160.0);
+    let column = ui.ctx().data(|w| w.get_temp::<f32>(UiId::unique("family-group-column"))).unwrap_or(160.0);
     (column - 34.0).max(40.0)
 }
 
@@ -345,6 +345,7 @@ impl BimApp {
                         let mut value = e.take().unwrap_or_else(|| match own.get(&p.name) {
                             Some(Val::Number(x)) => Expr::Number(*x),
                             Some(Val::Text(s)) => Expr::Formula(s.clone()),
+                            Some(v @ Val::Choice { .. }) => Expr::Formula(bimcraft_core::family::said_choice(v)),
                             None => Expr::Number(0.0),
                         });
                         let before = value.clone();
@@ -409,7 +410,7 @@ impl BimApp {
             Some((name, true)) => ed.open_nested = Some(name),
             Some((name, false)) => {
                 if let Err(text) = ed.delete_nested_family(&name) {
-                    self.status = Status { text, error: true };
+                    self.status = Status { text, error: true, folders: Vec::new() };
                 }
             }
             None => {}
@@ -448,7 +449,7 @@ impl BimApp {
         }
         match read_family_file(path) {
             Ok((name, family)) => self.nest_family(name, family, exists::After::Nest { doc }),
-            Err(text) => self.status = Status { text, error: true },
+            Err(text) => self.status = Status { text, error: true, folders: Vec::new() },
         }
     }
 }
