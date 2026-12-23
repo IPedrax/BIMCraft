@@ -658,6 +658,15 @@ that say something else now (`now_names`). A layer taken out and put back later 
 never the element's own tag: Tag All and Tag as You Draw don't count it. A wall's sweeps and a roof's fascias are tagged the same way, `Tag.part` being the sweep's or
 the fascia's own GUID, and the leader ends on the piece shown there (`tag_parts::trim_at`, `trim_end`). The Material Tag tool lights the layer under the cursor.
 
+Keynote tags (`keynotes.rs`, `tests/keynotes.rs`): a number on the drawing that a list explains. The list is key table `Keynotes`, its key the
+number and its column `Text` the note; making it, by `key_table` or an import, makes the type parameter `Keynote` with it, under a GUID of its own,
+for every category with types and for materials (`keynotes::made`). `tag {keynote: true}` with `at` or `layer` is of a layer or a trim, as a material
+tag is, and says its material's keynote; with neither it is of the element, and says its type's, else its material's (`Model::tagged_keynote`). Tag
+types for them are of the kind `keynote`, whose fields are `Number` and the list's columns, `Text` even before there is a list; the starters are
+Keynote (the number in a hexagon) and Keynote with Text. Every number drawn is asked of `keynotes::label`, by view, so that a sheet may number
+its own later. Like a material's it is never the element's own tag (`Model::tags_note`). A tag type's `width` breaks its long lines
+(`TagType::wrapped`) and its `align` says how they stand; any kind may have them.
+
 A tag's `orientation` is Revit's (issue 873): `horizontal`, the default and what a file without one holds; `vertical`, a quarter turn
 counter-clockwise; or `model`, along what it names (`Model::tag_direction`: a door's or window's wall at the opening, a curved one's tangent, a
 wall's or a run's line, a column's or component's angle), turning as that turns. Horizontal and Vertical are the view's, so a plan turned to true

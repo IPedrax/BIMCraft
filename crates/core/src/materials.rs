@@ -44,7 +44,7 @@ pub fn holds(m: &Model, name: &str, v: &Value) -> bool {
     match built_in(name) {
         Some(ParameterKind::Number) => v.as_f64().is_some_and(|x| x.is_finite() && x >= 0.0),
         Some(_) => v.as_str().is_some_and(|t| t.chars().count() <= MAX_TEXT),
-        None => m.parameters.get(name).is_some_and(|p| p.holds(v)),
+        None => m.parameters.get(name).is_some_and(|p| p.holds(v) && crate::key_tables::picks(m, p, v)),
     }
 }
 
@@ -62,6 +62,8 @@ pub(crate) fn set_values(m: &Model, material: &mut Material, values: &serde_json
             material.parameters.remove(name);
         } else if holds(m, name, v) {
             material.parameters.insert(name.clone(), v.clone());
+        } else if let Some(p) = m.parameters.get(name).filter(|p| p.kind == ParameterKind::Key) {
+            return Err(format!("`parameters`: {}", crate::key_tables::no_row(m, name, p, v)));
         } else {
             return Err(format!("`parameters`: {v} isn't a value of `{name}`"));
         }

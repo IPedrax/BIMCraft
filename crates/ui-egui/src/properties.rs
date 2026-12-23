@@ -3735,7 +3735,9 @@ impl BimApp {
             let of = crate::tagtypes::tagged_kind(model, ids);
             of.as_deref().map(|of| std::iter::once(no_type.clone()).chain(model.tag_types_for(of).cloned()).collect()).unwrap_or_default()
         } else if tool {
-            let of = |t: &bimcraft_core::tag_types::TagType| (t.of == bimcraft_core::tag_parts::KIND) == materials;
+            let of = |t: &bimcraft_core::tag_types::TagType| {
+                (t.of == bimcraft_core::tag_parts::KIND) == materials && t.of != bimcraft_core::keynotes::KIND
+            };
             let fit = model.tag_types.iter().filter(|(_, t)| of(t)).map(|(name, _)| name.clone());
             std::iter::once(by_kind.clone()).chain(fit).collect()
         } else if category == "component" || annotation.is_some() {

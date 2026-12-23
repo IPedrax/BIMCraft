@@ -1083,8 +1083,7 @@ impl Derived {
         let (token, version) = m.elements.state();
         let current =
             |(a, b, types, families, _): &KeptSpots| (*a, *b) == (token, version) && types.is_of(&m.types) && families.is_of(&m.families);
-        let material = ty.of == crate::tag_parts::KIND;
-        let layer = material.then(|| (t.part, t.leader_end.map(|p| [p.0.to_bits(), p.1.to_bits()])));
+        let layer = m.by_part(t, ty).then(|| (t.part, t.leader_end.map(|p| [p.0.to_bits(), p.1.to_bits()])));
         let key = (t.host, t.view, t.orientation as u8, name.clone(), layer);
         if let Ok(now) = self.tag_spots.lock()
             && let Some(kept) = now.as_ref().filter(|k| current(k))

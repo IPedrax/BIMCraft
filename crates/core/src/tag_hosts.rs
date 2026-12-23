@@ -220,7 +220,7 @@ fn tagged(m: &Model, id: Id, plan: (Guid, bool), level: Guid) -> bool {
     let Some(g) = m.elements.guid(id) else { return false };
     m.lookup()
         .referrers(&g)
-        .any(|t| matches!(m.elements.get(t), Some(Element::Tag(t)) if t.host == g && !m.tags_material(t) && plan_of(t, level) == plan))
+        .any(|t| matches!(m.elements.get(t), Some(Element::Tag(t)) if t.host == g && !m.tags_note(t) && plan_of(t, level) == plan))
 }
 
 /// Give the tags that lost what they named, to the command that turned `before` into the session's model or to one that can still
@@ -255,7 +255,7 @@ pub(crate) fn keep(s: &mut Session, before: &Model, named: &BTreeSet<Id>) -> (Ve
         let free = |id: Id| match taken.get(&(id, plan)) {
             Some(host) => *host == lost.was.host,
             // Any number of material tags may be on one.
-            None => lost.was.part.is_some() || !tagged(m, id, plan, lost.level),
+            None => m.tags_note(&lost.was) || !tagged(m, id, plan, lost.level),
         };
         let Some((id, t)) = lost.found(m, among, free).and_then(|id| Some((id, lost.on(m, id)?))) else { return false };
         taken.insert((id, plan), lost.was.host);
