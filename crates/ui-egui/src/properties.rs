@@ -23,6 +23,7 @@ use bimcraft_core::model::{
 use bimcraft_core::rooms::Rooms;
 use bimcraft_core::schedule::{self, Field, Filter, Op, Sort};
 use bimcraft_core::snap::Kind as Snap;
+use bimcraft_core::type_mark::TYPE_MARK;
 use bimcraft_core::units::{AreaUnit, Units, VolumeUnit};
 use egui::{
     Align, Align2, Button, Checkbox, ComboBox, Context, FontId, Frame, Grid, Id as UiId, Key, Layout, Margin, Popup, Rect, RichText, Role,
@@ -58,6 +59,8 @@ enum Kind {
     /// A mass's top outline: corners as `x, y`, parted by `;`, or blank for none.
     Outline,
     Flag,
+    /// A flag its type sets, unless it says yes or no itself: a drop-down, By Type first; a flag alone where it has no type.
+    TypedFlag,
     Level,
     /// A level, shown by name; read only.
     LevelName,
@@ -233,6 +236,7 @@ fn rows(category: &str) -> &'static [Row] {
         "door" => &[
             ("Constraints", "level", "Level", LevelName),
             ("Constraints", "sill", "Sill Height", Length),
+            ("Constraints", "head_height", msg!("Head Height"), Length),
             ("Dimensions", "width", "Width", LengthShown),
             ("Dimensions", "height", "Height", LengthShown),
             ("Dimensions", "values.Opening Area", msg!("Opening Area"), Mm2Shown),
@@ -247,6 +251,7 @@ fn rows(category: &str) -> &'static [Row] {
         "window" => &[
             ("Constraints", "level", "Level", LevelName),
             ("Constraints", "sill", "Sill Height", Length),
+            ("Constraints", "head_height", msg!("Head Height"), Length),
             ("Dimensions", "width", "Width", LengthShown),
             ("Dimensions", "height", "Height", LengthShown),
             ("Dimensions", "values.Opening Area", msg!("Opening Area"), Mm2Shown),
@@ -479,7 +484,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Extents", "scope_box", "Scope Box", ScopeBox),
         ],
         "tag" => &[
-            ("Graphics", "leader", msg!("Leader Line"), Flag),
+            ("Graphics", "leader", msg!("Leader Line"), TypedFlag),
             (
                 "Graphics",
                 "orientation",
@@ -1639,6 +1644,15 @@ fn value_shown(kind: ParameterKind, v: &Value, f: &Format) -> String {
 /// The project's type parameters for types of `category`, with what the type `guid` holds of each.
 fn type_values(m: &Model, category: &str, guid: Option<Guid>, show_units: bool) -> Vec<TypeValue> {
     let f = Format::of(m, show_units);
+    // The type mark stands there before any type has one.
+    let mark = bimcraft_core::type_mark::unset(m, category, TYPE_MARK).then(|| TypeValue {
+        name: TYPE_MARK.into(),
+        kind: ParameterKind::Text,
+        group: "Identity Data".into(),
+        read_only: false,
+        was: String::new(),
+        typed: String::new(),
+    });
     m.parameters
         .iter()
         .filter(|(_, p)| p.scope == Scope::Type && p.categories.iter().any(|c| c == category))
@@ -1658,6 +1672,7 @@ fn type_values(m: &Model, category: &str, guid: Option<Guid>, show_units: bool) 
                 typed,
             }
         })
+        .chain(mark)
         .collect()
 }
 
@@ -2781,6 +2796,11 @@ impl BimApp {
         if names.len() == 1 { names.into_iter().next() } else { None }
     }
 
+    /// Whether every tag the palette shows is of no type.
+    fn untyped_tags(&self, m: &Model) -> bool {
+        self.palette_ids().iter().all(|id| matches!(m.elements.get(*id), Some(Element::Tag(t)) if t.type_name.is_none()))
+    }
+
     /// The family and type of the components the palette shows, while they share them; with none selected,
     /// the Component tool's.
     pub(crate) fn component_type(&self) -> Option<(String, String)> {
@@ -2831,6 +2851,11 @@ impl BimApp {
         // A door or window of a family: that family's type.
         if let Some((_, ty)) = self.opening_pair(m, self.subject(), category) {
             return Some((category, ty, ids));
+        }
+        // Tags of no type start one of what they name; tags of several kinds share no type.
+        if category == "tag" && !ids.is_empty() {
+            crate::tagtypes::tagged_kind(m, &ids)?;
+            return Some((category, self.shared_type(m).unwrap_or_default(), ids));
         }
         let name = match ids.is_empty() {
             false => self.shared_type(m),
@@ -2897,6 +2922,10 @@ impl BimApp {
             if category == "spot" {
                 self.spot_elevation_type_dialog =
                     Some(crate::leveltypes::SpotElevationTypeDialog::new(&self.session.model, name, elements));
+                return;
+            }
+            if category == "tag" {
+                self.tag_type_dialog = crate::tagtypes::TagTypeDialog::new(&self.session.model, &name, elements);
                 return;
             }
             if category == "level" {
@@ -3576,6 +3605,8 @@ impl BimApp {
             },
             Subject::Elements(category) => (category, self.shared_type(model)),
             Subject::Mixed(_) => ("multiple categories", None),
+            // The Tag tool has none of its own until one is picked: each kind's default.
+            Subject::New("tag") => ("tag", self.types.get("tag").cloned()),
             Subject::New(category) => {
                 (category, self.types.get(category).cloned().or_else(|| model.default_type(category).map(String::from)))
             }
@@ -3631,7 +3662,20 @@ impl BimApp {
             None if category == "component" => None,
             None => current,
         };
-        let names: Vec<String> = if category == "component" || annotation.is_some() {
+        // A tag's: the types for what it names, and none.
+        let tags = (category == "tag" && !self.palette_ids().is_empty()).then(|| self.palette_ids());
+        let no_type = t("No Type").to_string();
+        let current = if tags.is_some() && current.is_none() && self.untyped_tags(model) { Some(no_type.clone()) } else { current };
+        // The Tag tool's: each kind's default, or one type where it fits.
+        let tool = matches!(subject, Subject::New("tag"));
+        let by_kind = t("By Category").to_string();
+        let current = if tool { current.or_else(|| Some(by_kind.clone())) } else { current };
+        let names: Vec<String> = if let Some(ids) = &tags {
+            let of = crate::tagtypes::tagged_kind(model, ids);
+            of.as_deref().map(|of| std::iter::once(no_type.clone()).chain(model.tag_types_for(of).cloned()).collect()).unwrap_or_default()
+        } else if tool {
+            std::iter::once(by_kind.clone()).chain(model.tag_types.keys().cloned()).collect()
+        } else if category == "component" || annotation.is_some() {
             pairs.iter().map(label).collect()
         } else {
             model.type_names(category).into_iter().map(String::from).chain(pairs.iter().map(label)).collect()
@@ -3641,6 +3685,11 @@ impl BimApp {
         let enabled = !names.is_empty() && !followed;
         let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 50.0), if enabled { Sense::click() } else { Sense::hover() });
         r.widget_info(|| WidgetInfo::labeled(Role::ComboBox, enabled, t("Type Selector")));
+        let r = if tags.is_some() && names.is_empty() {
+            r.on_hover_text(t("These tags name different kinds of element, and a tag type is for one."))
+        } else {
+            r
+        };
         let p = ui.painter();
         p.rect(
             rect,
@@ -3737,6 +3786,9 @@ impl BimApp {
             (Some(n), Subject::Element(_) | Subject::Elements(_)) if current.as_ref() != Some(&n) => {
                 // One of the project's own types takes a door or window off the family it was of.
                 let mut p = json!({"ids": self.palette_ids(), "type": n});
+                if tags.is_some() && n == no_type {
+                    p["type"] = Value::Null;
+                }
                 if hosted.is_some() {
                     p["family"] = Value::Null;
                 }
@@ -3747,6 +3799,9 @@ impl BimApp {
                     sk.region.0 = n.clone();
                 }
                 self.types.insert("region", n);
+            }
+            (Some(n), Subject::New("tag")) if n == by_kind => {
+                self.types.remove("tag");
             }
             (Some(n), Subject::New(category)) => {
                 self.opening_families.remove(category);
@@ -3934,7 +3989,16 @@ impl BimApp {
                                 change = Some((key, Ok(json!(v.round().clamp(0.0, 100.0) as u8))));
                             }
                         }
-                        Flag => {
+                        TypedFlag if matches!(model.elements.get(id), Some(Element::Tag(t)) if t.type_name.is_some()) => {
+                            let names = [t("By Type").to_string(), t("Yes").to_string(), t("No").to_string()];
+                            let now = val.as_bool().map_or(0, |on| if on { 1 } else { 2 });
+                            if let Some(i) =
+                                combo(ui, (id, key), name.id, &names[now], &names).and_then(|j| names.iter().position(|n| *n == j))
+                            {
+                                change = Some((key, Ok([Value::Null, json!(true), json!(false)][i].clone())));
+                            }
+                        }
+                        Flag | TypedFlag => {
                             let mut on = val.as_bool().unwrap_or(false);
                             let r = ui.checkbox(&mut on, "");
                             // A checkbox without text names itself "" for screen readers: give it its row's name.
@@ -6975,8 +7039,9 @@ pub(crate) fn new_schedule_categories() -> Vec<&'static str> {
 }
 
 /// The rows of a field format panel: Decimal places, Units (when the field's kind has units) and Thousands separator.
-/// `salt` tells the cells' panel from the totals' panel. Whether anything changed.
-fn format_controls(ui: &mut Ui, salt: &'static str, index: usize, fmt: &mut schedule::FieldFormat, has_units: bool) -> bool {
+/// A length of a project in feet or inches (`sizes`) may also read as tags letter sizes. `salt` tells the cells' panel from the
+/// totals' panel. Whether anything changed.
+fn format_controls(ui: &mut Ui, salt: &'static str, index: usize, fmt: &mut schedule::FieldFormat, has_units: bool, sizes: bool) -> bool {
     let mut edited = false;
     Grid::new((salt, "grid", index))
         .num_columns(2)
@@ -7040,6 +7105,19 @@ fn format_controls(ui: &mut Ui, salt: &'static str, index: usize, fmt: &mut sche
                 edited = true;
             }
             ui.end_row();
+
+            if sizes {
+                ui.label("");
+                let mut raised = fmt.feet_inches.unwrap_or(false);
+                let r = ui
+                    .checkbox(&mut raised, t("Feet and small inches"))
+                    .on_hover_text(t("Writes 3'-0\" as 3⁰, the way window and door sizes are lettered."));
+                if r.changed() {
+                    fmt.feet_inches = raised.then_some(true);
+                    edited = true;
+                }
+                ui.end_row();
+            }
         });
     if has_units {
         ui.add(
@@ -7479,6 +7557,7 @@ impl BimApp {
                                         schedule::Kind::Number | schedule::Kind::Length | schedule::Kind::Area | schedule::Kind::Volume
                                     );
                                     let has_units = matches!(kind, schedule::Kind::Length | schedule::Kind::Area | schedule::Kind::Volume);
+                                    let imperial_length = kind == schedule::Kind::Length && model.units.imperial();
                                     Grid::new("schedule-formatting-field")
                                         .num_columns(2)
                                         .spacing(vec2(12.0, 6.0))
@@ -8021,7 +8100,7 @@ impl BimApp {
                                                 });
                                                 if numeric {
                                                     let mut fmt = fields[i].format.clone().unwrap_or_default();
-                                                    if format_controls(ui, "schedule-cells-format", i, &mut fmt, has_units) {
+                                                    if format_controls(ui, "schedule-cells-format", i, &mut fmt, has_units, imperial_length) {
                                                         fields[i].format = (!fmt.is_empty()).then_some(fmt);
                                                         change = Some(json!({"fields": fields}));
                                                     }
@@ -8571,6 +8650,7 @@ impl BimApp {
                                             );
                                             let has_units =
                                                 matches!(kind, schedule::Kind::Length | schedule::Kind::Area | schedule::Kind::Volume);
+                                            let imperial_length = kind == schedule::Kind::Length && model.units.imperial();
                                             if numeric {
                                                 let mut sep = fields[picked].total_format.is_some();
                                                 if ui
@@ -8588,7 +8668,7 @@ impl BimApp {
                                                     totals_fields_changed = true;
                                                 }
                                                 if let Some(mut fmt) = fields[picked].total_format.clone()
-                                                    && format_controls(ui, "schedule-total-format", picked, &mut fmt, has_units)
+                                                    && format_controls(ui, "schedule-total-format", picked, &mut fmt, has_units, imperial_length)
                                                 {
                                                     fields[picked].total_format = (!fmt.is_empty()).then_some(fmt);
                                                     totals_fields_changed = true;

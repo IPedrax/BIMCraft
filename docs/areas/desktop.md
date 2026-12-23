@@ -559,14 +559,42 @@ the `Type`), `?` while that has no value. The host is anything `Model::anchor` f
 centre line, a column's, a component's or a room's point, the centre of a floor's, ceiling's or roof's outline, a stair's or ramp's start): a new kind of host is an arm there,
 and `Model::check` refuses a tag whose host has none, or whose `label` isn't a field of it, saying which fields there are. A tag sits `offset` mm from that point (`Model::tag_offset`),
 is drawn in plans only (a door's in a box, a window's in a hexagon, any other's as plain text, with a leader line when it has one), follows its host, and goes
-with it. The Tag tool picks whatever `anchor` finds a point for, and the Options Bar's Label field is the `label` the click passes on; Tag All (`tag` without `ids`)
-still takes doors and windows unless given a `category`.
+with it. The Tag tool picks whatever `anchor` finds a point for, and the Options Bar's Label field is the `label` the click passes on; Tag All opens
+a dialog (`TagAllDialog`) listing each kind the plan shows with how many have no tag in it (`tag_types::untagged`), doors and windows ticked;
+`tag` without `ids` takes doors and windows unless given a `category`, or a list of them.
+
+A tag may be of a tag type (`tag_types.rs`, `Model::tag_types`, the `tag_type` command), for one category: `parts`, the fields it
+says in order with words before and after each and line breaks between (one without a value is left out with its words), the text
+type it is lettered in, its shape (none, box, hexagon or circle) and a solid or clear background. A new type draws what a tag of
+no type draws. Edit Type on a tag opens Tag Type Properties (`tagtypes.rs`; on one of no type it starts one), the Type Selector
+lists No Type and the types for what the selected tags name, and picked while the Tag tool is on, a type goes on what it is for.
+Such a tag holds no `offset` until it is moved by hand: `Model::tag_head` says where any tag stands, and every reader goes through
+it. It writes nothing when it moves, turns or is copied with what it names (`place_tag`), and `modify {offset: null}` puts it back.
+
+Where a type puts its tags is its `position`: `beside`, where a tag of no type goes, or `above`, `centered`, `below`, `left` or
+`right`, `gap` mm on paper clear of what they name. `Model::tag_usual_place` works it out, kept for one state of the model with what the tag says (`Derived::typed_tag`) and never saved, from the tag, its host's own
+plan box (`tag_reach`: a wall's faces and length, an opening's stretch of wall and what its door's leaf sweeps or its family draws off it, a family's bounds; a room or a floor is a point), its type and its plan's scale and
+turn, and from nothing else drawn there. Up is up in the view, but for a tag whose Orientation is Model, whose own up it is. `orientation` is
+how a new tag of the type starts; the Tag tool's Options Bar says By Type, or another for the tags to come. `leader` is `auto` (once
+moved by hand clear of its host), `always` or `never`; a tag's own `leader`, true or false, wins over its type's (Leader Line in Properties: By Type, Yes or No). Dragging a tag to
+within 1.5 mm on paper of where its type puts it snaps it there, marked with a ringed cross, and let go it holds no `offset` again
+(`Model::tag_home`); Put Tag Back in its menu does the same from anywhere. `move` and the arrow keys never do.
+Tags don't make room for each other yet, a centered room tag lies on the room's own label, and a
+viewport at another scale than its view's keeps each tag where the view has it, so the gap on paper is that much more or less.
+
+Each kind of element has a default tag type (`Model::tag_defaults`): a category, or, for components, `component/` and the family's
+category before plain `component` (`Model::tag_kinds`). A new tag takes its element's (`Model::default_tag_type`) unless it is given a
+`type` (null for none) or a `label`; new projects start with a type for each common kind (`load_starters`, also `tag_type {starters:
+true}`), each drawing what a tag of no type draws. A project saved before there were tag types has none, and its tags stay as they were.
+With the Tag tool, a type picked in the Type Selector goes on the elements it is for, the others get their default; "By Category" gives
+all theirs. A component swapped for a family of another category has its tag put on that kind's default in the same step, with a warning
+(`tag_types::keep`).
 
 A tag's `orientation` is Revit's (issue 873): `horizontal`, the default and what a file without one holds; `vertical`, a quarter turn
 counter-clockwise; or `model`, along what it names (`Model::tag_direction`: a door's or window's wall at the opening, a curved one's tangent, a
 wall's or a run's line, a column's or component's angle), turning as that turns. Horizontal and Vertical are the view's, so a plan turned to true
 north reads them level and upright; Model turns with the view. `render::tag_turn` works the turn out for every caller and keeps the lettering
-readable from the bottom or the right (`upright`), never upside down; the box or hexagon turns with it, and picking hits the turned box. Revit's
+readable from the bottom or the right (`upright`), never upside down, and one within a degree of vertical always reads from the bottom up; the box or hexagon turns with it, and picking hits the turned box. Revit's
 family switch Rotate with Component is the same thing here, since tags have no families. What runs no way (a room, a floor) reads level, and
 `tag`'s reply warns of it. Revit's free Angle is not built: Model and readable lettering cover the issue. The Tag tool's Options Bar has
 Orientation, Properties has it under Graphics, and Space switches Horizontal and Vertical in the Tag tool and on a selection of tags only.
