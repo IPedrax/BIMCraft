@@ -69,6 +69,8 @@ pub(crate) struct View {
     rename: Option<(usize, String)>,
     /// The cell being written.
     edit: Option<edit::Edit>,
+    /// Give the grid the keyboard back on the next frame.
+    back: bool,
     pub(crate) replace: String,
     /// The cell a right click was on.
     menu_at: Option<(usize, usize)>,
@@ -91,6 +93,7 @@ impl Default for View {
             wide: None,
             rename: None,
             edit: None,
+            back: false,
             replace: String::new(),
             menu_at: None,
         }
@@ -552,14 +555,17 @@ impl BimApp {
 
     /// Whether something is being written in the schedule on screen.
     pub(crate) fn schedule_writes(&self) -> bool {
-        self.schedule_views.get(&self.sheet).is_some_and(|v| v.rename.is_some())
+        self.schedule_views.get(&self.sheet).is_some_and(|v| v.rename.is_some() || v.edit.is_some())
     }
 
     /// Escape in the schedule on screen: what is being written is given up, else the cells picked are let go. (A field has
     /// lost the keyboard by then, and left to itself would write what it holds.)
     pub(crate) fn schedule_escape(&mut self) {
         let Some(view) = self.schedule_views.get_mut(&self.sheet) else { return };
-        if view.rename.take().is_none() {
+        let (heading, cell) = (view.rename.take(), view.edit.take());
+        // The keys go on from the cell left.
+        view.back = cell.is_some();
+        if heading.is_none() && cell.is_none() {
             view.at = None;
         }
     }
@@ -792,6 +798,9 @@ impl BimApp {
             }
             let body = Rect::from_min_max(pos2(lay.clip.left(), lay.clip.top() + head), rect.max);
             let cells = ui.interact(body, grid, Sense::click_and_drag());
+            if std::mem::take(&mut view.back) {
+                cells.request_focus();
+            }
             self.schedule_body(ui, &lay, shown, reads, view);
             self.schedule_pointer(ui, &lay, shown, &cells, view, asked);
             if cells.double_clicked() && !self.passive {

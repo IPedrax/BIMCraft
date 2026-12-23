@@ -91,7 +91,8 @@ pub(super) fn begin(shown: &Shown, reads: &Reads, view: &mut View, typed: Option
 }
 
 /// The field over the cell being written, and the list of what may be chosen under it. Enter writes and goes down, Tab along the
-/// row, Shift+Enter starts a line in a text, Escape leaves it as it was; a click elsewhere writes.
+/// row, Shift+Enter starts a line in a text; a click elsewhere writes. Escape, which leaves it as it was, is
+/// `BimApp::schedule_escape`'s.
 pub(super) fn field(ui: &mut Ui, cells: &Response, lay: &Lay, shown: &Shown, view: &mut View, asked: &mut Asked) {
     let Some(mut edit) = view.edit.take() else { return };
     let (r, c) = edit.cell;
@@ -100,19 +101,10 @@ pub(super) fn field(ui: &mut Ui, cells: &Response, lay: &Lay, shown: &Shown, vie
     let (sight, id) = (lay.seen(c, true), cells.id.with("cell being written"));
     let area = Rect::from_min_max(rect.min.max(sight.min), pos2(rect.right().max(rect.left() + 90.0), rect.bottom()));
     // Before the field sees them.
-    let (enter, tab, back, escape) = ui.input_mut(|i| {
+    let (enter, tab, back) = ui.input_mut(|i| {
         let back = i.consume_key(Modifiers::SHIFT, Key::Tab);
-        (
-            i.consume_key(Modifiers::NONE, Key::Enter),
-            i.consume_key(Modifiers::NONE, Key::Tab),
-            back,
-            i.consume_key(Modifiers::NONE, Key::Escape),
-        )
+        (i.consume_key(Modifiers::NONE, Key::Enter), i.consume_key(Modifiers::NONE, Key::Tab), back)
     });
-    if escape {
-        cells.request_focus();
-        return;
-    }
     ui.painter().rect_filled(area.expand(1.0), 2.0, pal().surface);
     let shift_enter = KeyboardShortcut::new(Modifiers::SHIFT, Key::Enter);
     let writing = if column.kind == Kind::Text {
