@@ -8250,6 +8250,7 @@ impl Model {
             m.types.runs.entry(category.to_string()).or_default().insert(name.to_string(), t);
         }
         crate::routing::starters::complete(&mut m);
+        crate::fascia::starters::types(&mut m, language);
         let level = language.word("Level");
         m.insert(Element::Level(Level::new(format!("{level} 1"), 0.0)));
         m.insert(Element::Level(Level::new(format!("{level} 2"), 3000.0)));

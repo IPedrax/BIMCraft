@@ -24,6 +24,7 @@
 
 mod fascias;
 mod gutters;
+pub(crate) use fascias::FROM_PROFILES;
 mod openings;
 mod placement;
 mod sweep_edit;

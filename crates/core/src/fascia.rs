@@ -20,6 +20,8 @@ use crate::model::{Element, Model, RafterCut, Roof, TOL};
 use crate::view3d::P3;
 use crate::walls::sweeps::{Built, across};
 
+pub(crate) mod starters;
+
 /// How many fascias one roof holds.
 pub const MAX_FASCIAS: usize = 64;
 /// The most triangles a roof's fascias make together, as many as a family may have: past it, the fascias after are left out.
@@ -695,10 +697,11 @@ pub(crate) fn check(m: &Model, r: &Roof, who: &str) -> Result<(), String> {
         }
         if !m.types.fascia.contains_key(&f.type_name) {
             let names: Vec<&str> = m.types.fascia.keys().map(String::as_str).collect();
+            let there = if names.is_empty() { "the project has none".to_string() } else { format!("there are: {}", names.join(", ")) };
             return Err(format!(
-                "{what}: there's no fascia type `{}` (there are: {}); make one with `type {{category: fascia, name, profile, profile_type}}`",
-                f.type_name,
-                names.join(", ")
+                "{what}: there's no fascia type `{}` ({there}); make one with `type {{category: fascia, name, profile, profile_type}}`, \
+                 or `fascia_starters` for plain boards",
+                f.type_name
             ));
         }
     }

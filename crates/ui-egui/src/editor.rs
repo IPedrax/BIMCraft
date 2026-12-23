@@ -2959,7 +2959,7 @@ mod tests {
             .unwrap();
         m.families.insert("System Panel".into(), panel);
         for (name, f) in &m.families {
-            let back = FamilyEditor::of(name, f).family().unwrap_or_else(|e| panic!("{name}: {e}"));
+            let back = FamilyEditor::of(name, f).stored().unwrap_or_else(|e| panic!("{name}: {e}"));
             let (back, was) = (alike(serde_json::to_value(&back).unwrap()), alike(serde_json::to_value(f).unwrap()));
             assert_eq!(first_diff(name.clone(), &back, &was), None);
         }

@@ -317,7 +317,7 @@ impl BimApp {
                     edits.push(Item::new(Action::EditFamily, self.family_in_hand().is_some()));
                 }
                 edits.extend([
-                    Item::new(Action::EditType, self.type_subject().is_some()),
+                    Item::new(Action::EditType, self.can_edit_type()),
                     Item::new(
                         Action::SelectAllInstances,
                         self.selection

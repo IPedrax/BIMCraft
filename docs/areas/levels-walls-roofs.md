@@ -203,7 +203,7 @@ Vertical Axis) and across x when `upside_down` (Flip About Horizontal Axis), and
 out to its mitres (`fascia::length`, Revit's Length). So a cornice drawn under its origin hangs under the deck and the deck
 and its finish run over it, as when a roof type is the deck with its finish on top and the roof's lines are drawn to the
 exterior face of stud. Only level eaves take one: a gable's upright edge is a rake, and a roof by extrusion or a shaped flat
-roof has none yet (`fascia::not_an_eave`). `fascia {roof, type, edges?, …}` adds one (every level eave when `edges` is left
+roof has none yet (`fascia::not_an_eave`). `fascia {roof, type?, edges?, …}` adds one, of the project's first type when `type` is left out (every level eave when `edges` is left
 out), `fascia_modify` changes its edges (Revit's Add/Remove Segments), type, offsets, `at`, flips, angle or mark, and
 `fascia_remove` takes it off; each is a part of its roof (`HasPart`, listed as "fascia") named by its index, its id or its
 GUID. An eave takes the same fascia once (another type, or the same at another offset, is another fascia). After every
@@ -235,7 +235,12 @@ Fascia works in a 3D view
 (`orbit/fascias.rs`): the level eave nearest the cursor, within 10 pixels (`fascia::eave_at`), over both of the eave's lines
 (its underside and its top, as Revit offers a roof edge's two), lights along the whole eave in the canvas's pre-selection
 colour, as Revit lights what a click picks, with no halftone. The Type Selector picks the fascia type and Edit Type sets its
-Profile and Material (Fascia Type Properties); the Options Bar has nothing of its own, as Revit's. The first click starts a
+Profile and Material (Fascia Type Properties); the Options Bar has nothing of its own, as Revit's. A new project has two
+fascia types, 1x6 and 1x8 (`fascia/starters.rs`: the profile family Fascia Board, 3/4 in thick, its origin at its top back
+edge). A project without a fascia type (an older one, an import) is told so as the tool starts, not after a click: the
+Options Bar then has Add 1x6 and 1x8 (`fascia_starters`), the first click makes a type of the first loaded profile, and Edit
+Type makes one to open. The Type Selector and a placed fascia's Type also list the loaded profiles no fascia type carries,
+under New type from a loaded profile; one picked makes its type, named `Family : Type`. The first click starts a
 fascia of that type on that line and the clicks after it add their eaves to it on that roof, until Restart Fascia (the
 Placement panel, as Revit's) starts another; a click on an eave that a fascia of that type has already lights it in the
 error colour and takes it off. Revit's help says a restarted fascia doesn't mitre with others; in Revit 2027 it does when

@@ -39227,6 +39227,42 @@ msgstr ""
 msgid "{} no longer has {}, which sweeps of this family set ({}): they follow its types now."
 msgstr ""
 
+#: crates/ui-egui/src/orbit/fascias.rs:137
+msgid "Add 1x6 and 1x8"
+msgstr ""
+
+#: crates/core/src/commands.rs:3712
+msgid "Add Starter Fascias"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:139
+msgid "Added fascia types 1x6 and 1x8. Click a roof's level eave to run a fascia along it."
+msgstr ""
+
+#: crates/core/src/fascia/starters.rs:35
+msgid "Fascia Board"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:415
+msgid "Fascia Type"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:48
+msgid "New type from a loaded profile"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:136
+msgid "No fascia type in this project yet."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:121
+msgid "This project has no fascia type yet. Click Add 1x6 and 1x8 on the Options Bar to start with plain boards."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:124
+msgid "This project has no fascia type yet: the first click on an eave makes one of the profile {}. Pick another at the top of Properties, or click Add 1x6 and 1x8 on the Options Bar."
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "Margine di rilegatura 0,75 in (19,05 mm)"

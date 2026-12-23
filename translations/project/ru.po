@@ -1575,6 +1575,15 @@ msgstr "Название листа"
 msgid "Title"
 msgstr "Заголовок"
 
+#: crates/core/src/commands.rs:3712
+msgid "Add Starter Fascias"
+msgstr "Добавить начальные лобовые доски"
+
+#: crates/core/src/fascia/starters.rs:35
+#: crates/core/src/fascia/starters.rs:49
+msgid "Fascia Board"
+msgstr "Лобовая доска"
+
 #: crates/core/src/title_starters.rs:76
 #~ msgid "Address"
 #~ msgstr "Адрес"

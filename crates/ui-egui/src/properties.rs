@@ -3069,7 +3069,16 @@ impl BimApp {
         }
     }
 
+    /// Whether Edit Type has a type to open, or makes one: Roof: Fascia's in a project with no fascia type.
+    pub(crate) fn can_edit_type(&self) -> bool {
+        self.type_subject().is_some() || self.fascia_wants_type()
+    }
+
     pub(crate) fn edit_type(&mut self) {
+        // Roof: Fascia in a project with no fascia type: one is made, and opened.
+        if self.fascia_wants_type() && !self.ensure_fascia_type() {
+            return;
+        }
         if let Some((category, name, elements)) = self.type_subject() {
             if category == "region" {
                 self.fill_patterns_dialog = Some(crate::fillpatterns::FillPatternsDialog::edit(&self.session.model, &name, elements));
@@ -3262,7 +3271,7 @@ impl BimApp {
                 ui.label(&filter);
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.add_enabled(self.type_subject().is_some(), Button::new(t("Edit Type"))).clicked() {
+                if ui.add_enabled(self.can_edit_type(), Button::new(t("Edit Type"))).clicked() {
                     self.edit_type();
                 }
                 // Of several categories, the filter is a drop-down of them, as Revit's is: one picked is what the palette shows
@@ -3910,9 +3919,11 @@ impl BimApp {
         } else {
             model.type_names(category).into_iter().map(String::from).chain(pairs.iter().map(label)).collect()
         };
+        // The Fascia tool's also lists the loaded profiles no type carries, under a heading: one picked makes its type.
+        let profiles = if matches!(subject, Subject::New("fascia")) { self.fascia_profiles() } else { Vec::new() };
         // A floor or a ceiling that follows a room is of the type the room's type names.
         let followed = matches!(subject, Subject::Element(_) | Subject::Elements(_)) && self.follows_a_room(&self.palette_ids());
-        let enabled = !names.is_empty() && !followed;
+        let enabled = !(names.is_empty() && profiles.is_empty()) && !followed;
         let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 50.0), if enabled { Sense::click() } else { Sense::hover() });
         r.widget_info(|| WidgetInfo::labeled(Role::ComboBox, enabled, t("Type Selector")));
         let p = ui.painter();
@@ -3940,6 +3951,7 @@ impl BimApp {
         };
         let (family, below) = match &picked_pair {
             Some((f, t)) => (f.clone(), Some(t.clone())),
+            None if names.is_empty() && !profiles.is_empty() => (family, profiles.first().cloned()),
             None => (family, current.clone()),
         };
         let first = if below.is_some() { rect.top() + 16.0 } else { rect.center().y };
@@ -3967,7 +3979,10 @@ impl BimApp {
         Popup::menu(&r).width(inside).show(|ui| {
             ui.set_max_width(inside);
             let walls = category == "wall";
-            let sections = if walls { type_sections(&names, |n| curtain_type(model, n)) } else { vec![(None, names.clone())] };
+            let mut sections = if walls { type_sections(&names, |n| curtain_type(model, n)) } else { vec![(None, names.clone())] };
+            if !profiles.is_empty() {
+                sections.push((Some(crate::orbit::FROM_PROFILES), profiles.clone()));
+            }
             egui::ScrollArea::vertical().max_height(room.max(100.0)).auto_shrink([false, true]).show(ui, |ui| {
                 if legend {
                     for (heading, entries) in &legend_sections {
@@ -4067,6 +4082,11 @@ impl BimApp {
                     sk.region.0 = n.clone();
                 }
                 self.types.insert("region", n);
+            }
+            (Some(n), Subject::New("fascia")) if profiles.contains(&n) => {
+                if let Some(name) = self.fascia_type_from(&n) {
+                    self.types.insert("fascia", name);
+                }
             }
             (Some(n), Subject::New(category)) => {
                 self.opening_families.remove(category);

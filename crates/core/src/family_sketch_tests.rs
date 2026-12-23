@@ -181,8 +181,10 @@ fn a_file_of_17_reads_as_sketches_and_builds_the_same_triangles_and_ifc() {
 fn a_sketch_saved_and_read_again_is_the_same_each_line_keeping_its_id_and_guid() {
     let (m, _) = Model::read(&file_of_17()).unwrap();
     let text = m.to_json().unwrap();
-    // The families' forms, that is: a mullion type has a profile of its own.
-    let families = serde_json::from_str::<Value>(&text).unwrap()["families"].to_string();
+    // The families' forms, that is: a mullion type has a profile of its own, and so has a profile family (the fascias' board).
+    let mut families = serde_json::from_str::<Value>(&text).unwrap()["families"].take();
+    families.as_object_mut().unwrap().retain(|_, f| f["category"] != "profile");
+    let families = families.to_string();
     assert!(!families.contains("\"profile\"") && !families.contains("\"circle\"") && families.contains("\"sketch\""));
     let (again, left_out) = Model::read(&text).unwrap();
     assert!(left_out.is_empty());

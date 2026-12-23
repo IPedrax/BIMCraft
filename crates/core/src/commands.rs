@@ -4216,10 +4216,11 @@ pub static ALL: &[Command] = &[
         "fascia",
         msg!("Roof: Fascia"),
         &[],
-        "{roof: id, type, edges?: [edge, …], horizontal?, vertical?, at?: bottom|top, flip?, upside_down?, angle?, mark?} \
+        "{roof: id, type?, edges?: [edge, …], horizontal?, vertical?, at?: bottom|top, flip?, upside_down?, angle?, mark?} \
          runs a fascia along a roof's level eaves, as Revit's Roof: Fascia. `type` is a fascia type (`type {category: fascia, \
          name, profile, profile_type, material?}`: a profile family's type, `family {category: profile}`, and the fascias' \
-         material, else the roof's look), as Revit's type holds the profile and material. `edges` are numbered as `gables` \
+         material, else the roof's look), as Revit's type holds the profile and material; left out, the project's first (a new \
+         project's 1x6; `fascia_starters` where it has none). `edges` are numbered as `gables` \
          numbers them (edge i from point i to the next, the courtyards' after the boundary's), every level eave when left out; \
          a gable's upright edge is a rake, refused; an eave takes the same fascia once. The numbers follow the footprint when \
          a command changes it. Its origin sits on the roof's outer edge at the underside of its build-up (`at: top`, at its \
@@ -4233,6 +4234,14 @@ pub static ALL: &[Command] = &[
          (`elements` shows them in `fascias`). Returns {roof, fascia: its index in the roof's `fascias`, edges, length: mm \
          along its origin, out to its mitres (Revit's Length)}",
         fascia,
+    ),
+    edit(
+        "fascia_starters",
+        msg!("Add Starter Fascias"),
+        &[],
+        "{} gives the project the fascia types a new one starts with, those it hasn't: 1x6 and 1x8 boards (3/4 in thick, \
+         5 1/2 and 7 1/4 in deep), with their profile family. One it has by the name stays as it is. Returns {types: the ones added}",
+        fascia_starters,
     ),
     edit(
         "fascia_modify",
@@ -27320,6 +27329,7 @@ fn material(s: &mut Session, p: &Value) -> R {
             m.layers_mut().filter(|l| l.material == name).for_each(|l| l.material.clone_from(&to));
             m.rename_material_in_families(&name, &to);
             m.types.gutter.values_mut().filter(|t| t.material == name).for_each(|t| t.material.clone_from(&to));
+            m.types.fascia.values_mut().filter(|t| t.material == name).for_each(|t| t.material.clone_from(&to));
             to
         }
         None => name,
@@ -34127,6 +34137,28 @@ fn fascia_triangles(c: &str, m: &Model, id: Id) -> Result<(), String> {
     Ok(())
 }
 
+/// Add Starter Fascias: the board fascia types a new project has, for one without them.
+fn fascia_starters(s: &mut Session, p: &Value) -> R {
+    let c = "fascia_starters";
+    only(c, p, &[])?;
+    let language = s.model.language;
+    if crate::fascia::starters::missing(&s.model).is_empty() {
+        return Ok(json!({"types": []}));
+    }
+    let (name, family) = crate::fascia::starters::family(language);
+    match s.model.families.get(&name) {
+        Some(f) if !f.is_profile() || !crate::fascia::starters::SIZES.iter().all(|(t, _)| f.types.contains_key(*t)) => {
+            return Err(bad(c, format!("the project has another family named `{name}`; rename it first (`rename`)")));
+        }
+        Some(_) => {}
+        None => {
+            let family: crate::family::Family = serde_json::from_value(family).map_err(|e| bad(c, format!("the starter profile: {e}")))?;
+            s.model_mut().families.insert(name, family);
+        }
+    }
+    Ok(json!({"types": crate::fascia::starters::types(s.model_mut(), language)}))
+}
+
 /// Roof: Fascia: a profile family's type run along a roof's level eaves, its ends mitred with the same fascia wherever
 /// their origins meet.
 fn fascia(s: &mut Session, p: &Value) -> R {
@@ -34140,7 +34172,16 @@ fn fascia(s: &mut Session, p: &Value) -> R {
     let f = crate::fascia::Fascia {
         id: 0,
         guid: Guid::default(),
-        type_name: string(c, p, "type")?.ok_or_else(|| bad(c, "`type`, a fascia type's name (`type {category: fascia}`), is required"))?,
+        type_name: match string(c, p, "type")? {
+            Some(name) => name,
+            None => s.model.default_type("fascia").map(String::from).ok_or_else(|| {
+                bad(
+                    c,
+                    "the project has no fascia type; make one with `type {category: fascia, name, profile, profile_type}`, \
+                     or `fascia_starters` for plain boards",
+                )
+            })?,
+        },
         edges: edges.clone(),
         horizontal: num(c, p, "horizontal")?.unwrap_or(0.0),
         vertical: num(c, p, "vertical")?.unwrap_or(0.0),

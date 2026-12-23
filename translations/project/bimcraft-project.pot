@@ -1891,3 +1891,12 @@ msgstr ""
 #: crates/core/src/title_starters.rs:76
 msgid "Title"
 msgstr ""
+
+#: crates/core/src/commands.rs:3712
+msgid "Add Starter Fascias"
+msgstr ""
+
+#: crates/core/src/fascia/starters.rs:35
+#: crates/core/src/fascia/starters.rs:49
+msgid "Fascia Board"
+msgstr ""
