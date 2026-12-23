@@ -3776,6 +3776,11 @@ impl BimApp {
             self.status = Status::default();
             return;
         }
+        // So it does the heading or the cell being written in a schedule.
+        if self.schedule_writes() && pressed(Modifiers::NONE, Key::Escape) {
+            self.schedule_escape();
+            return;
+        }
         // Space in Walls' Outline's Offset field turns a centre-line offset from the inside to the outside, instead of
         // typing a space.
         if self.outline_pending
@@ -3889,6 +3894,7 @@ impl BimApp {
         // Contextual keys of a tool: Esc, Enter, Tab, Backspace, Space and the arrows are reserved.
         if pressed(Modifiers::NONE, Key::Escape) {
             self.typed.clear();
+            self.schedule_escape();
             // A custom fill pattern picked is brought back, as Underlay Settings' Move or Rotate is stopped.
             if !self.cancel_pattern_pick() && !self.cancel_underlay_edit() {
                 self.escape();
