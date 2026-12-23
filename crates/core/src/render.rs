@@ -10128,22 +10128,17 @@ pub fn annotation_symbols(
     d
 }
 
-/// How far past vertical, degrees, lettering still reads from the bottom up: a wall drawn a hair off vertical, or turned there
-/// by rounding, reads as the vertical ones beside it do, whichever way it was drawn.
-const VERTICAL: f64 = 1.0;
-
-/// Lettering's angle kept readable, and never turned from the line it lies along: its top points up, or left when it is
-/// vertical (within [`VERTICAL`]), so all vertical lettering reads from the bottom up, never down, whatever side an elevation
-/// looks from.
+/// An annotation family's angle kept readable: its top points up, or left at exactly 90°, never
+/// down or right, whatever side an elevation looks from.
 fn upright(mut angle: f64) -> f64 {
     angle %= 360.0;
     if angle > 180.0 {
         angle -= 360.0;
     }
-    if angle > 90.0 + VERTICAL {
+    if angle > 90.0 {
         angle -= 180.0;
     }
-    if angle <= -90.0 + VERTICAL {
+    if angle <= -90.0 {
         angle += 180.0;
     }
     angle

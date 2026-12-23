@@ -346,7 +346,14 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// uncut and without its plants, and lose them on save; a file of 21 holds none of them and needs no step.
 /// 22 also: a tag may lie vertical or along what it names (`Tag.orientation`, issue 873). An earlier build of 22 refuses a tag
 /// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
-pub const FORMAT: u32 = 22;
+/// 22 also: a door or a window keeps the level it was placed on where that isn't its wall's (`Opening.level`). An earlier build
+/// of 22 leaves the field out and lists it on its wall's level, as it did; where it stands is the same. A file without it holds
+/// openings on their walls' levels, as before, and needs no step.
+/// 23: a schedule's formula keeps the units its bare numbers are in (`Field.units`), and a schedule may calculate with the
+/// numbers it shows (`Schedule.calculate`). A build that reads up to 22 would drop both and work the formulas out in mm and
+/// m², so it refuses a file of 23 as newer. A file of 22 has neither: its formulas and totals come to what they did, and need
+/// no step.
+pub const FORMAT: u32 = 23;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -1513,7 +1520,12 @@ pub struct Opening {
     pub family: Option<String>,
     pub host: Guid,
     pub offset: f64,
-    /// Height of its bottom above the wall's base (0 for doors).
+    /// The level it was placed on, where that isn't its wall's: an upper floor's door or window in a wall that runs past it.
+    /// None, its wall's (`Model::level_of`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<Guid>,
+    /// Height of its bottom above the wall's base (0 for doors), whatever its level: what people read and type is measured
+    /// from its level (`Model::sill_height`).
     #[serde(default)]
     pub sill: f64,
     #[serde(default)]
@@ -2392,6 +2404,9 @@ pub struct Schedule {
     pub sort: Vec<crate::schedule::Sort>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub grouped: bool,
+    /// Whether its formulas and totals take the numbers its cells show or the exact ones: exact in a file that doesn't say.
+    #[serde(default, skip_serializing_if = "crate::schedule::Calculate::is_exact")]
+    pub calculate: crate::schedule::Calculate,
     /// A material takeoff's view: what it counts and how it groups it, where `of` is `takeoff`. Its rows are
     /// worked out from the model each time it is drawn (`crate::takeoff`), so an edit changes them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2745,15 +2760,11 @@ impl TagOrientation {
 }
 
 impl Tag {
-    /// The field a tag of category `cat` shows unless it names one: a door's, window's or bar's mark, a room's or terrain's name, a stair's
-    /// risers, a ramp's slope, else the type.
+    /// The field a tag of category `cat` shows unless it names one: a door's, window's or bar's mark, a room's name, else the type.
     pub fn usual(cat: &str) -> &'static str {
         match cat {
             "door" | "window" | "rebar" => msg!("Mark"),
-            // What has no type says what it is called, or how it climbs.
-            "room" | "toposolid" | "toposurface" | "propertyline" => msg!("Name"),
-            "stair" => msg!("Risers"),
-            "ramp" => msg!("Slope"),
+            "room" => msg!("Name"),
             _ => msg!("Type"),
         }
     }
@@ -3863,7 +3874,10 @@ macro_rules! visit_refs {
                 if let Some(g) = & $($m)? c.attach_top { f(g) }
                 if let Some(g) = & $($m)? c.attach_base { f(g) }
             }
-            Element::Door(o) | Element::Window(o) => f(& $($m)? o.host),
+            Element::Door(o) | Element::Window(o) => {
+                f(& $($m)? o.host);
+                if let Some(g) = & $($m)? o.level { f(g) }
+            }
             Element::Dimension(d) => {
                 f(& $($m)? d.level);
                 if let Some(g) = & $($m)? d.view { f(g) }
@@ -9203,6 +9217,25 @@ impl Model {
         self.types.wall.get(&w.type_name).map_or(0.0, |t| t.thickness)
     }
 
+    /// How far above its wall's base the level a door or a window is measured from is, mm: 0 for one on its wall's level,
+    /// whose sill is measured from that base. The one place that knows the two heights apart.
+    pub fn sill_datum(&self, o: &Opening) -> f64 {
+        match (o.level, self.wall(o.host)) {
+            (Some(l), Some(w)) => self.elevation(l) - self.own_base(w),
+            _ => 0.0,
+        }
+    }
+
+    /// A door's or a window's sill as people read and type it, mm: above the level it was placed on, else above its wall's
+    /// base. What it stores (`Opening::sill`) is always above the wall's base.
+    pub fn sill_height(&self, o: &Opening) -> f64 {
+        match o.level {
+            // To the micron: no float noise from the two elevations.
+            Some(_) => ((o.sill - self.sill_datum(o)) * 1e3).round() / 1e3,
+            None => o.sill,
+        }
+    }
+
     /// Its base by its level and offset, whatever it's attached to: where its doors' and windows'
     /// sills are measured from.
     pub fn own_base(&self, w: &Wall) -> f64 {
@@ -10098,7 +10131,6 @@ impl Model {
     }
 
     pub fn level_of(&self, e: &Element) -> Option<Guid> {
-        let wall_level = |o: &Opening| self.wall(o.host).map(|w| w.level);
         match e {
             Element::PointCloud(pc) => Some(pc.level),
             Element::CadImport(ci) => Some(ci.level),
@@ -10128,7 +10160,8 @@ impl Model {
             // On a stair or a ramp, its host's.
             Element::Railing(r) => r.host.and_then(|h| self.elements.get(h)).and_then(|e| self.level_of(e)).or(Some(r.level)),
             Element::Roof(r) => Some(r.level),
-            Element::Door(o) | Element::Window(o) => wall_level(o),
+            // The one it was placed on, else its wall's.
+            Element::Door(o) | Element::Window(o) => o.level.or_else(|| self.wall(o.host).map(|w| w.level)),
             Element::Tag(t) => self.elements.get(t.host).filter(|h| !matches!(h, Element::Tag(_))).and_then(|h| self.level_of(h)),
             // On the board's level: its plan is where it is drawn.
             Element::Circuit(c) => self.elements.get(c.panel).filter(|h| matches!(h, Element::Component(_))).and_then(|h| self.level_of(h)),
@@ -14887,6 +14920,9 @@ impl Model {
             }
             Element::Door(o) | Element::Window(o) => {
                 let w = self.wall(o.host).ok_or(format!("{who}: host wall {} doesn't exist", self.shown(o.host)))?;
+                if let Some(l) = o.level {
+                    level_ok(l)?;
+                }
                 if let Some(cell) = o.cell {
                     if crate::curtain::pattern(self, w).is_none() {
                         return Err(format!("{who}: its host {} isn't a curtain wall, so it has no panel to fill", self.shown(o.host)));
@@ -16394,10 +16430,17 @@ impl Model {
                 };
                 if let Some(v) = t.view {
                     // A plan view of its host's level, or a detail (callout) of one of that level's plans.
-                    let level = self.level_of(e);
-                    let detail = matches!(self.elements.get(v), Some(Element::DetailView(_)))
-                        && level.is_some_and(|l| self.plan_level(v).is_some_and(|p| self.same(p, l)));
-                    if !detail && level.and_then(|l| self.plan_view_of(v, l)).is_none() {
+                    // A door or window of an upper floor may keep its tag in a plan of its wall's level.
+                    let walls = match host {
+                        Element::Door(o) | Element::Window(o) => self.wall(o.host).map(|w| w.level),
+                        _ => None,
+                    };
+                    let fits = |l: Guid| {
+                        let detail = matches!(self.elements.get(v), Some(Element::DetailView(_)))
+                            && self.plan_level(v).is_some_and(|p| self.same(p, l));
+                        detail || self.plan_view_of(v, l).is_some()
+                    };
+                    if !self.level_of(e).into_iter().chain(walls).any(fits) {
                         return Err(format!("{who}: view {} isn't a plan view of its host's level, or a detail of one", self.shown(v)));
                     }
                 }
@@ -17261,6 +17304,7 @@ mod tests {
             type_name: "Single 900 x 2100".into(),
             host,
             offset,
+            level: None,
             sill: 0.0,
             mark: String::new(),
             flip_facing: false,
