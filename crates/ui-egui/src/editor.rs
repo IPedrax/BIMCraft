@@ -2369,10 +2369,15 @@ impl BimApp {
                     .collect();
                 // Two columns, read down the first and then the second, so the whole list shows without scrolling.
                 let rows = templates.len().div_ceil(2);
+                // Where Profiles stands, for its templates to be indented under it.
+                let mut profiles_left = None;
                 egui::Grid::new("new-family-categories").num_columns(2).min_col_width(210.0).show(ui, |ui| {
                     for r in 0..rows {
                         for (template, label) in [templates.get(r), templates.get(r + rows)].into_iter().flatten() {
                             let row = ui.selectable_label(picked == *template, label.as_str());
+                            if *template == Template::Of(Category::Profile) {
+                                profiles_left = Some(row.rect.left());
+                            }
                             if row.clicked() {
                                 picked = *template;
                             }
@@ -2383,12 +2388,13 @@ impl BimApp {
                         ui.end_row();
                     }
                 });
-                // Profiles go on to their templates, under the categories: Profile alone is blank.
+                // Profiles go on to their templates, under the categories, in its column: Profile alone is blank.
                 if picked == Template::Of(Category::Profile) {
                     for template in PROFILE_TEMPLATES {
                         let row = ui
                             .horizontal(|ui| {
-                                ui.add_space(18.0);
+                                let indent = profiles_left.map_or(0.0, |left| left - ui.cursor().left()) + 18.0;
+                                ui.add_space(indent.max(18.0));
                                 ui.selectable_label(self.new_profile_template == template, t(template))
                             })
                             .inner;
