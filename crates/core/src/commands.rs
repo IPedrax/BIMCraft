@@ -3529,7 +3529,7 @@ pub static ALL: &[Command] = &[
          `pattern_angle`, degrees counter-clockwise (both shown by `elements`); a ceiling's tiles lie with it, and with `pattern_origin` null run through its middle; to put a pattern line of one on a reference \
          line, or lock it there (`pattern_lock`, null to unlock), use `align_pattern`. A wall's surface patterns lie as `surface_patterns` \
          says, {exterior?, interior?}, each {start?: [mm along from its start end | null, mm up from its base | null], angle?: degrees as \
-         that side is seen, lock?}: what a side doesn't give stays, `lock: null` unlocks it, and a side null lies from the project's zero again. A \
+         that side is seen, lock?}: what a side doesn't give stays, `lock: null` unlocks it, and a side null lies from the project's zero again, a curved wall's along from its middle. A \
          pitched roof's are `surface_patterns` too, [{edge, start?: [mm along that edge from its start | null, mm up the slope from its eave \
          | null], angle?}], by the footprint's edge each slope rises from: a slope left out keeps its own, and so does what a slope doesn't give, `start: null` has its courses start at the eave again, and [] does so for them all. A sheet's `orientation` is landscape or portrait: \
          portrait swaps its paper's width and height, and the views on it keep their paper coordinates. A floor's, a \
@@ -3977,7 +3977,7 @@ pub static ALL: &[Command] = &[
          moves across. With `lock`, a line of another element as a dimension names it, the pattern is then locked to that line and \
          follows it when it moves or turns; without `to`, `line` is laid on the lock's own line, and without `line` too it is locked as it lies. A detail line locks only the pattern of a \
          region of its own view, and a wall's pattern locks to a roof's slope too, {id, face: {edge: n}} by the edge of its footprint it \
-         rises from. A wall is locked as it lies on the `side` given, exterior or interior, or the one `view` sees. A locked pattern moved or turned by itself is unlocked, as one is whose line is deleted: the reply of \
+         rises from. Round an upright curved wall `to` is level or upright and a lock level, and the side `view` sees is the one that faces it the squarest. A wall is locked as it lies on the `side` given, exterior or interior, or the one `view` sees. A locked pattern moved or turned by itself is unlocked, as one is whose line is deleted: the reply of \
          any command says so as `unlocked`, [{id, side?, from}]. A pitched roof's pattern is laid one slope at a time, the one `line` lies \
          on or that of the footprint's `edge` it rises from, plan mm or in the `view`: every view of the roof shows it so. It isn't \
          locked, as it goes with its slope. Returns `pattern_origin`, `pattern_angle` and `pattern_lock`; of a wall the `side`, `start`, `angle` and `pattern_lock`; of a roof \

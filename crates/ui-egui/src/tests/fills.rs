@@ -1063,3 +1063,46 @@ section {"start": [0, -3000], "end": [8000, -3000]}"#);
     assert!((now - is - 200.0).abs() < 25.0, "{is} {now}");
     assert_eq!((h.state().pattern_picked, h.state().selection.as_slice()), (Some(roof), [roof].as_slice()));
 }
+
+#[test]
+fn a_bays_courses_are_picked_aligned_to_a_level_and_locked_in_an_elevation() {
+    let mut h =
+        app(r#"fill_pattern {"name": "Siding", "target": "model", "lines": [{"angle": 0, "spacing": 400}, {"angle": 90, "spacing": 900}]}
+material {"name": "Boards", "surface": "Siding"}
+type {"category": "wall", "name": "Boards", "layers": [{"function": "structure", "material": "Boards", "thickness": 100}]}
+wall {"points": [[6000, 0], [2000, 0]], "arc": -120, "type": "Boards", "height": 5000, "level": "Level 1"}
+section {"start": [0, -5000], "end": [9000, -5000]}"#);
+    let (wall, view) = (ids(&h, "wall")[0], ids(&h, "section")[0]);
+    h.state_mut().open_sheet(Sheet::Section(view));
+    h.run();
+    h.run();
+    let is = |h: &Harness<BimApp>| h.state().session.model.wall(wall).unwrap().surface_patterns;
+    // A course away from the bay's middle, clear of its joints and of Level 2.
+    let d = &h.state().cut.drawn.as_ref().unwrap().4;
+    let course = (0..150)
+        .map(|i| P2(3300.0, 1200.0 + 10.0 * f64::from(i)))
+        .find_map(|q| {
+            d.pattern_line(d.view.px(q), 1.0).filter(|(of, (a, b))| *of == wall && (a.1 - b.1).abs() < 1.0).map(|l| P2(q.0, l.1.0.1))
+        })
+        .expect("a course of the bay");
+    h.state_mut().selection = vec![wall];
+    h.run();
+    hover(&mut h, course);
+    key(&mut h, Key::Tab);
+    assert_eq!(h.state().pattern_picked, Some(wall), "{}", h.state().status.text);
+    key(&mut h, Key::ArrowUp);
+    assert!(is(&h).exterior.start.1.is_some() && is(&h).interior == Default::default(), "{:?}", is(&h));
+    key(&mut h, Key::Delete);
+    assert!(is(&h).is_none() && ids(&h, "wall") == [wall]);
+    key(&mut h, Key::Escape);
+    key(&mut h, Key::Escape);
+    // Level 2 is at 3000: its line right of the bay, then the course.
+    shortcut(&mut h, "AL");
+    click(&mut h, P2(8000.0, 3000.0));
+    assert!(matches!(h.state().tool, Tool::Align(Some(_))), "{}", h.state().status.text);
+    click(&mut h, course);
+    let up = is(&h).exterior.start.1.expect("aligned");
+    assert!(((up - 3000.0 + 200.0).rem_euclid(400.0) - 200.0).abs() < 0.01, "{up} {}", h.state().status.text);
+    press(&mut h, "Lock pattern");
+    assert!(is(&h).exterior.lock.is_some(), "{}", h.state().status.text);
+}

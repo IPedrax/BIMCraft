@@ -416,10 +416,6 @@ msgstr ""
 msgid "A curtain wall's profile takes straight lines only: its grid is cut along them"
 msgstr ""
 
-#: crates/ui-egui/src/pattern_pick.rs:374
-msgid "A curved wall's pattern can't be aligned yet."
-msgstr ""
-
 #: crates/ui-rune/src/family/props/plane.rs:56
 msgid "A datum is pinned: it can't be changed"
 msgstr ""
@@ -1728,7 +1724,7 @@ msgstr ""
 msgid "Aligned to Selected Views"
 msgstr ""
 
-#: crates/ui-egui/src/pattern_pick.rs:455
+#: crates/ui-egui/src/pattern_pick.rs:450
 msgid "Aligned, but not locked: one of the two has no line a lock can hold."
 msgstr ""
 
@@ -1736,7 +1732,7 @@ msgstr ""
 msgid "Aligned."
 msgstr ""
 
-#: crates/ui-egui/src/pattern_pick.rs:399
+#: crates/ui-egui/src/pattern_pick.rs:394
 msgid "Aligned. The line it was lined up with holds no lock: pick an edge or a level for one."
 msgstr ""
 
@@ -3439,7 +3435,7 @@ msgstr ""
 msgid "Brick"
 msgstr "Brique"
 
-#: crates/core/src/fills.rs:427
+#: crates/core/src/fills.rs:428
 msgid "Brick 225 x 75"
 msgstr "Brique 225 x 75"
 
@@ -7225,7 +7221,7 @@ msgstr ""
 msgid "Cross-Section"
 msgstr "Section"
 
-#: crates/core/src/fills.rs:420
+#: crates/core/src/fills.rs:421
 #: crates/ui-egui/src/materials.rs:47
 msgid "Crosshatch"
 msgstr "Hachures croisées"
@@ -8239,15 +8235,15 @@ msgstr ""
 msgid "Diagonal"
 msgstr "Diagonale"
 
-#: crates/core/src/fills.rs:419
+#: crates/core/src/fills.rs:420
 msgid "Diagonal Crosshatch"
 msgstr "Hachures croisées diagonales"
 
-#: crates/core/src/fills.rs:418
+#: crates/core/src/fills.rs:419
 msgid "Diagonal Down"
 msgstr "Diagonale descendante"
 
-#: crates/core/src/fills.rs:417
+#: crates/core/src/fills.rs:418
 msgid "Diagonal Up"
 msgstr "Diagonale montante"
 
@@ -12036,7 +12032,7 @@ msgstr "Carte graphique"
 msgid "Graphics follow parent view {}"
 msgstr "Les graphismes suivent la vue parente {}"
 
-#: crates/core/src/fills.rs:407
+#: crates/core/src/fills.rs:408
 #: crates/core/src/model.rs:7307
 #: crates/core/src/model.rs:7436
 msgid "Grass"
@@ -12618,7 +12614,7 @@ msgid "Horizon"
 msgstr ""
 
 #: crates/core/src/alignment.rs:70
-#: crates/core/src/fills.rs:421
+#: crates/core/src/fills.rs:422
 #: crates/ui-egui/src/curtain.rs:221
 #: crates/ui-egui/src/lib.rs:8712
 #: crates/ui-egui/src/lib.rs:8745
@@ -15550,7 +15546,7 @@ msgstr ""
 msgid "Marker"
 msgstr ""
 
-#: crates/core/src/fills.rs:405
+#: crates/core/src/fills.rs:406
 #: crates/ui-egui/src/fillpatterns.rs:479
 msgid "Masking"
 msgstr "Masquage"
@@ -19211,11 +19207,11 @@ msgstr ""
 msgid "Pattern preview"
 msgstr "Aperçu du motif"
 
-#: crates/ui-egui/src/pattern_pick.rs:536
+#: crates/ui-egui/src/pattern_pick.rs:531
 msgid "Pattern unlocked: it no longer follows {}."
 msgstr ""
 
-#: crates/ui-egui/src/pattern_pick.rs:537
+#: crates/ui-egui/src/pattern_pick.rs:532
 msgid "Pattern unlocked: it stays where it is."
 msgstr ""
 
@@ -19530,7 +19526,7 @@ msgstr "Choisir un paramètre du fichier de paramètres partagés."
 msgid "Pick a part on the left or in the picture to change it."
 msgstr ""
 
-#: crates/ui-egui/src/pattern_pick.rs:376
+#: crates/ui-egui/src/pattern_pick.rs:372
 msgid "Pick a pattern line of a wall or a roof to align it. Zoom in if the lines are hidden."
 msgstr ""
 
@@ -23384,7 +23380,7 @@ msgstr ""
 msgid "Sample house"
 msgstr ""
 
-#: crates/core/src/fills.rs:424
+#: crates/core/src/fills.rs:425
 #: crates/ui-egui/src/properties.rs:1833
 msgid "Sand"
 msgstr "Sable"
@@ -25371,7 +25367,7 @@ msgstr ""
 msgid "Solid"
 msgstr "Continu"
 
-#: crates/core/src/fills.rs:404
+#: crates/core/src/fills.rs:405
 msgid "Solid Black"
 msgstr "Noir plein"
 
@@ -25398,7 +25394,7 @@ msgstr ""
 msgid "Solid all the way down to its level, as Revit's Shape: Solid. Off, it is a slab of the layers above under its slope."
 msgstr ""
 
-#: crates/core/src/fills.rs:402
+#: crates/core/src/fills.rs:403
 msgid "Solid fill"
 msgstr "Remplissage plein"
 
@@ -29089,7 +29085,7 @@ msgstr "Épingles"
 msgid "Tile"
 msgstr "Carrelage"
 
-#: crates/core/src/fills.rs:433
+#: crates/core/src/fills.rs:434
 msgid "Tile 300"
 msgstr "Carreau 300"
 
@@ -30506,7 +30502,7 @@ msgid "Version {} → {}"
 msgstr ""
 
 #: crates/core/src/alignment.rs:69
-#: crates/core/src/fills.rs:422
+#: crates/core/src/fills.rs:423
 #: crates/ui-egui/src/curtain.rs:220
 #: crates/ui-egui/src/lib.rs:8713
 #: crates/ui-egui/src/lib.rs:8746
@@ -45773,10 +45769,16 @@ msgstr "Dessus"
 #: crates/ui-egui/src/pattern_pick.rs:308
 #~ msgid "A curved or slanted wall's pattern can't be aligned yet."
 #~ msgstr ""
+#: crates/ui-egui/src/pattern_pick.rs:308
+#~ msgid "A curved wall's pattern can't be aligned yet."
+#~ msgstr ""
 #: crates/ui-egui/src/pattern_pick.rs:310
 #~ msgid "Here Align moves the pattern of a straight wall or a roof: pick one of its lines, zooming in to see them."
 #~ msgstr ""
-#: crates/ui-egui/src/pattern_pick.rs:332
+#: crates/ui-egui/src/pattern_pick.rs:306
+#~ msgid "Here Align moves the pattern of a wall or a roof: pick one of its lines, zooming in to see them."
+#~ msgstr ""
+#: crates/ui-egui/src/pattern_pick.rs:327
 #~ msgid "Aligned. Another pattern's line holds no lock: pick an edge or a level for one."
 #~ msgstr ""
 #: crates/ui-egui/src/lib.rs:9114

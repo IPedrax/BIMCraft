@@ -965,7 +965,7 @@ Sections and elevations show the surface patterns of what lies past the cut (`re
 its exterior and its interior, a roof's, a floor's or a ceiling's on its top and bottom, or the paint over them, and a
 component's painted faces. The material must name a fill pattern (`Material::surface_pattern`, or its background's `fill`); its
 built-in hatch shows in plans only. Every detail level shows them. A wall's ends and openings' sides, a slab's edge, sweeps,
-fascias, framing members, curtain walls and curved faces show none, nor a wall some of whose layers the view hides.
+fascias, framing members, curtain walls and curved faces but an upright curved wall's sides show none, nor a wall some of whose layers the view hides.
 
 - **Lines, not pixels.** The picture (`Image`) is as it was. Whoever draws it, the processor (`surfaces::attach`) or the card
   (`surfaces::of_card`, `CardFaces`), leaves with it the patterned faces it shows (`view3d::Surfaces`), and `surfaces::draw`
@@ -991,8 +991,14 @@ fascias, framing members, curtain walls and curved faces show none, nor a wall s
   pattern starts, along the wall from its start end and up from its base (either may be left to the project's zero, so a course
   lined up says nothing of the joints), how far it is turned, and its lock. It goes with the wall when that is moved, mirrored or
   scaled, and stays where it was on the building when the wall is stretched, flipped or split. A side never told counts from the
-  project's zero, so untouched walls line up with each other wherever they stand. Straight walls only; a slanted
-  one's courses are laid up its side, as they are built.
+  project's zero, so untouched walls line up with each other wherever they stand. A slanted
+  wall's courses are laid up its side, as they are built.
+- **Round a curved wall** (`fills/round.rs`) each side is rolled out by its own radius, its pattern laid on that and bent back (`Round`,
+  the one place that says so): courses are level with the walls beside it, and joints crowd as it turns away until they would be under a
+  pixel and a half apart, where they end. Never told, a joint stands at the wall's middle, so a bay is the same to either side. A view shows
+  the side that faces it the squarest. Align takes a level or an upright line there, an upright one as far round the wall as it stands;
+  the padlock takes a level one. A pattern turned climbs round the wall in chords within a quarter pixel of the curve. A wall both curved
+  and slanted shows none. A drum's flanks are picked in the elevation beside. Its start end moved, the joints go round with it.
 - **Align, Rotate and the padlock** work there as in a plan, on the side the view sees, `align_pattern`, `rotate_pattern` and `move_pattern` taking the
   `view` and points in its terms. Align's reference (`side::reference_at`) is what a dimension measures to there, another pattern's
   line, or a roof's slope seen edge on, its top or its underside (`side::slopes`). So the siding on a dormer's side wall is laid along

@@ -8,6 +8,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::lock::PatternLock;
+use super::round::Round;
 use crate::commands::micron;
 use crate::drawing_plane::DrawingPlane;
 use crate::engine::Session;
@@ -72,9 +73,9 @@ pub struct SidePatterns {
 }
 
 impl SidePattern {
-    /// This, starting at `at` across and up ([`lies`]), measured along `way` ([`Side::way`]), and turned `angle` degrees.
+    /// This, starting at `at` across and up ([`lies`]), measured along `way` ([`way`]), and turned `angle` degrees.
     pub(super) fn at(self, way: f64, at: P2, angle: f64) -> SidePattern {
-        SidePattern { start: Start(Some(way * at.0 + 0.0), Some(at.1)), angle: super::lock::half_turn(angle), ..self }
+        SidePattern { start: Start(Some(micron(P2(at.0 / way, 0.0)).0 + 0.0), Some(at.1)), angle: super::lock::half_turn(angle), ..self }
     }
 }
 
@@ -180,8 +181,19 @@ pub(crate) fn height(m: &Model, w: &Wall, up: f64) -> f64 {
     m.own_base(w) + up * lean(w).cos()
 }
 
-/// Where the project's zero, which a pattern starts at unless told, is on wall `w` as a [`Start`] measures it.
+/// How far across `side` of wall `w` a mm along the wall goes, to the right of whoever looks at it: round a curved wall more on the
+/// outside than on the inside.
+pub(super) fn way(m: &Model, w: &Wall, side: Side) -> f64 {
+    let round = Round::of(m, w, side).zip(walls::Axis::of(w).radius());
+    side.way() * round.map_or(1.0, |(side, wall)| side.radius() / wall)
+}
+
+/// Where a pattern starts on wall `w` unless told, as a [`Start`] measures it: at the project's zero; along a curved wall, which has no
+/// joints to share with one in line, at its middle, so a bay's are the same to either side.
 pub(super) fn unset(m: &Model, w: &Wall) -> P2 {
+    if w.arc != 0.0 {
+        return P2(walls::Axis::of(w).length() / 2.0, -m.own_base(w));
+    }
     P2(-(w.end - w.start).unit().dot(w.start), -m.own_base(w) / lean(w).cos())
 }
 
@@ -214,19 +226,41 @@ pub(crate) fn keep(s: &mut Session, before: &Model) {
     }
 }
 
-/// The side of straight wall `id` that section or elevation `view` sees, and how far across the view a mm along the wall goes.
+/// The side of wall `id` that section or elevation `view` sees, and how far across the view a mm across the side goes there. Of a curved
+/// wall it is the side that faces the view the squarest somewhere, the nearer of two alike, and there.
 pub fn seen(m: &Model, view: Id, id: Id) -> Result<(Side, f64), String> {
     let w = m.wall(id).ok_or_else(|| format!("{} is no wall; in an elevation a wall's pattern is lined up", m.shown(id)))?;
-    if w.arc != 0.0 {
-        return Err(format!("wall {id} is curved: its pattern can't be turned or lined up"));
-    }
     let plane = DrawingPlane::of(m, view).filter(|p| p.up[2] == 1.0).ok_or("`view` is a section or an elevation")?;
+    let away = || format!("wall {id} runs nearly away from this view, which shows none of its pattern");
+    if w.arc != 0.0 {
+        let (side, _, square) = round_seen(m, w, plane)?;
+        return if square < FACING { Err(away()) } else { Ok((side, side.way() * square)) };
+    }
     let across = (w.end - w.start).unit().dot(P2(plane.right[0], plane.right[1]));
     if across.abs() < FACING {
-        return Err(format!("wall {id} runs nearly away from this view, which shows none of its pattern"));
+        return Err(away());
     }
     // The exterior is to a wall's left: whoever stands there sees it run to the left.
     Ok((if across < 0.0 { Side::Exterior } else { Side::Interior }, across))
+}
+
+/// The side of curved wall `w` that `view` sees, the place across it that faces the view the squarest, and how square.
+fn round_seen(m: &Model, w: &Wall, view: DrawingPlane) -> Result<(Side, f64, f64), String> {
+    if w.slant != 0.0 {
+        return Err("a wall both curved and slanted shows no pattern to lay".into());
+    }
+    let of = |side: Side| {
+        let round = Round::of(m, w, side)?;
+        let (across, square) = round.squarest(view);
+        Some((side, across, square, round.away(view, across)))
+    };
+    let mut sides = [Side::Exterior, Side::Interior].into_iter().filter_map(of);
+    let first = sides.next().ok_or("the wall's curve is too tight to lay a pattern on")?;
+    let best = sides.fold(first, |a, b| {
+        let nearer = if (a.2 - b.2).abs() < 1e-3 { b.3 < a.3 } else { b.2 > a.2 };
+        if nearer { b } else { a }
+    });
+    Ok((best.0, best.1, best.2))
 }
 
 /// What a view shows of the plane a pattern lies in, a wall's side or a roof's slope: points of that plane, across it to the right of
@@ -252,9 +286,26 @@ impl Shown {
         (shown.from.is_finite() && shown.x.cross(shown.y) >= FACING).then_some(shown)
     }
 
-    fn of(m: &Model, view: Id, id: Id) -> Result<(Side, Shown), String> {
+    /// The same, points of the plane counted from `across` further left.
+    pub(super) fn counted_from(self, across: f64) -> Shown {
+        Shown { from: self.from - self.x * across, ..self }
+    }
+
+    /// Of the side of wall `id` that `view` sees. Round a curved wall it holds about `x` along the view's line alone, by default where the
+    /// side faces the view the squarest.
+    fn of(m: &Model, view: Id, id: Id, x: Option<f64>) -> Result<(Side, Shown), String> {
         let (side, _) = seen(m, view, id)?;
         let (Some(w), Some(plane)) = (m.wall(id), DrawingPlane::of(m, view)) else { return Err(format!("no wall {id}")) };
+        if w.arc != 0.0 {
+            let (_, squarest, _) = round_seen(m, w, plane)?;
+            let round = Round::of(m, w, side).ok_or_else(|| format!("wall {id} has no side to lay a pattern on"))?;
+            let shown = match x {
+                Some(x) => round.across(plane, x).and_then(|at| round.shown(plane, at)),
+                None => round.shown(plane, squarest),
+            };
+            let shown = shown.ok_or_else(|| format!("wall {id} shows none of its {} side's pattern there", side.name()))?;
+            return Ok((side, shown));
+        }
         let (at, x, y) = plane_of(m, w, side);
         let shown =
             Shown::on(plane, at, x, y).ok_or_else(|| format!("wall {id} leans away from this view, which shows none of its pattern"))?;
@@ -278,7 +329,7 @@ impl Shown {
     /// How the pattern that starts at `lies` as `was` says lies once its line `line` lies on the line `to`, both in the view's terms: the
     /// whole pattern turned the short way where they don't run the same way, then moved across. A line level on the plane moves the
     /// pattern up or down alone, and one straight up it along, so the other joints stay in line with the next one's. `way` says which way
-    /// its start is measured along ([`Side::way`]).
+    /// its start is measured along ([`way`]).
     pub(super) fn aligned(&self, was: SidePattern, lies: P2, way: f64, line: Line, to: Line) -> SidePattern {
         let (line, to) = ((self.on_side(line.0), self.on_side(line.1)), (self.on_side(to.0), self.on_side(to.1)));
         let (at, turn) = super::lock::onto(lies, line, to);
@@ -314,7 +365,7 @@ impl Shown {
 
 /// The line `on` of the side of wall `id` that `view` sees (across it and up from its base, as [`super::lock`] lays it) in the view.
 pub fn in_view(m: &Model, view: Id, id: Id, on: Line) -> Option<Line> {
-    let (_, shown) = Shown::of(m, view, id).ok()?;
+    let (_, shown) = Shown::of(m, view, id, None).ok()?;
     Some((shown.in_view(on.0), shown.in_view(on.1)))
 }
 
@@ -374,8 +425,9 @@ pub fn reference_at(m: &Model, view: Id, hovered: Option<Id>, at: P2, near: f64)
 /// How the pattern that section or elevation `view` shows of wall `id` lies once its line `line` lies on the line `to`, both in the
 /// view's terms (along its line, and up): the whole pattern turned the short way where they don't run the same way, then moved across.
 /// A level line moves the pattern up or down alone, and an upright one along, so the other joints stay in line with the next walls'.
+/// Round a curved wall `to` is level or upright, and the pattern turns as it runs where `line` is.
 pub fn align(m: &Model, view: Id, id: Id, line: Line, to: Line) -> Result<(Side, SidePattern), String> {
-    let (side, shown) = Shown::of(m, view, id)?;
+    let (side, _) = seen(m, view, id)?;
     if crate::render::surface_pattern(m, id, side).is_none() {
         return Err(format!("wall {id}'s {} shows no pattern of lines", side.name()));
     }
@@ -383,29 +435,50 @@ pub fn align(m: &Model, view: Id, id: Id, line: Line, to: Line) -> Result<(Side,
         return Err("a line of no length, or no number, can't be lined up".into());
     }
     let Some(w) = m.wall(id) else { return Err(format!("no wall {id}")) };
-    Ok((side, shown.aligned(w.surface_patterns.of(side), lies(m, w, side), side.way(), line, to)))
+    let (_, shown) = Shown::of(m, view, id, Some((line.0.0 + line.1.0) / 2.0))?;
+    let to = if w.arc == 0.0 {
+        to
+    } else if geom::parallel(to.0, to.1, P2(0.0, 0.0), P2(1.0, 0.0)) {
+        // Level, it is as high wherever it lies.
+        (P2(line.0.0, to.0.1), P2(line.0.0 + 1000.0, to.0.1))
+    } else if geom::parallel(to.0, to.1, P2(0.0, 0.0), P2(0.0, 1.0)) {
+        // As far round the wall as it is, not as far as it looks from where the line is.
+        let there = DrawingPlane::of(m, view).and_then(|plane| Round::of(m, w, side)?.across(plane, to.0.0));
+        let x = shown
+            .in_view(P2(
+                there.ok_or_else(|| {
+                    format!("that line passes beside wall {id}, which curves: pick an upright line that crosses its {}", side.name())
+                })?,
+                0.0,
+            ))
+            .0;
+        (P2(x, 0.0), P2(x, 1000.0))
+    } else {
+        return Err(format!("wall {id} is curved: its pattern is lined up with a level or an upright line"));
+    };
+    Ok((side, shown.aligned(w.surface_patterns.of(side), lies(m, w, side), way(m, w, side), line, to)))
 }
 
 /// The pattern `view` shows of wall `id`, turned `by` degrees counter-clockwise about the view's point `about`.
 pub fn turned(m: &Model, view: Id, id: Id, about: P2, by: f64) -> Result<(Side, SidePattern), String> {
-    let (side, shown) = Shown::of(m, view, id)?;
+    let (side, shown) = Shown::of(m, view, id, Some(about.0)).or_else(|_| Shown::of(m, view, id, None))?;
     let Some(w) = m.wall(id) else { return Err(format!("no wall {id}")) };
-    Ok((side, shown.turned(w.surface_patterns.of(side), lies(m, w, side), side.way(), about, by)))
+    Ok((side, shown.turned(w.surface_patterns.of(side), lies(m, w, side), way(m, w, side), about, by)))
 }
 
 /// The pattern `view` shows of wall `id`, moved `by` mm across the view and up it. Moved along or up alone, it says nothing of the
 /// other way, as [`align`] doesn't.
 pub fn moved(m: &Model, view: Id, id: Id, by: P2) -> Result<(Side, SidePattern), String> {
-    let (side, shown) = Shown::of(m, view, id)?;
+    let (side, shown) = Shown::of(m, view, id, None)?;
     let Some(w) = m.wall(id) else { return Err(format!("no wall {id}")) };
-    Ok((side, shown.moved(w.surface_patterns.of(side), lies(m, w, side), side.way(), by)))
+    Ok((side, shown.moved(w.surface_patterns.of(side), lies(m, w, side), way(m, w, side), by)))
 }
 
 /// Where the pattern on `side` of wall `w` starts: across that side from the wall's start end, to the right of whoever looks at it, and
 /// up from the wall's base.
-pub(super) fn lies(m: &Model, w: &Wall, side: Side) -> P2 {
+pub(crate) fn lies(m: &Model, w: &Wall, side: Side) -> P2 {
     let (start, zero) = (w.surface_patterns.of(side).start, unset(m, w));
-    P2(side.way() * start.0.unwrap_or(zero.0), start.1.unwrap_or(zero.1))
+    P2(way(m, w, side) * start.0.unwrap_or(zero.0), start.1.unwrap_or(zero.1))
 }
 
 #[cfg(test)]

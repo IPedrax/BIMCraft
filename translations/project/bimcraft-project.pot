@@ -70,7 +70,7 @@ msgstr ""
 msgid "Brick"
 msgstr ""
 
-#: crates/core/src/fills.rs:427
+#: crates/core/src/fills.rs:428
 msgid "Brick 225 x 75"
 msgstr ""
 
@@ -174,7 +174,7 @@ msgstr ""
 msgid "Created by"
 msgstr ""
 
-#: crates/core/src/fills.rs:420
+#: crates/core/src/fills.rs:421
 msgid "Crosshatch"
 msgstr ""
 
@@ -256,15 +256,15 @@ msgstr ""
 msgid "Detail"
 msgstr ""
 
-#: crates/core/src/fills.rs:419
+#: crates/core/src/fills.rs:420
 msgid "Diagonal Crosshatch"
 msgstr ""
 
-#: crates/core/src/fills.rs:418
+#: crates/core/src/fills.rs:419
 msgid "Diagonal Down"
 msgstr ""
 
-#: crates/core/src/fills.rs:417
+#: crates/core/src/fills.rs:418
 msgid "Diagonal Up"
 msgstr ""
 
@@ -435,7 +435,7 @@ msgstr ""
 msgid "Glass"
 msgstr ""
 
-#: crates/core/src/fills.rs:407
+#: crates/core/src/fills.rs:408
 #: crates/core/src/model.rs:7307
 #: crates/core/src/model.rs:7436
 msgid "Grass"
@@ -538,7 +538,7 @@ msgstr ""
 msgid "Hidden Lines"
 msgstr ""
 
-#: crates/core/src/fills.rs:421
+#: crates/core/src/fills.rs:422
 msgid "Horizontal"
 msgstr ""
 
@@ -657,7 +657,7 @@ msgstr ""
 msgid "Mark"
 msgstr ""
 
-#: crates/core/src/fills.rs:405
+#: crates/core/src/fills.rs:406
 msgid "Masking"
 msgstr ""
 
@@ -988,7 +988,7 @@ msgstr ""
 msgid "Room Schedule"
 msgstr ""
 
-#: crates/core/src/fills.rs:424
+#: crates/core/src/fills.rs:425
 msgid "Sand"
 msgstr ""
 
@@ -1158,11 +1158,11 @@ msgstr ""
 msgid "Soil pH"
 msgstr ""
 
-#: crates/core/src/fills.rs:404
+#: crates/core/src/fills.rs:405
 msgid "Solid Black"
 msgstr ""
 
-#: crates/core/src/fills.rs:402
+#: crates/core/src/fills.rs:403
 msgid "Solid fill"
 msgstr ""
 
@@ -1231,7 +1231,7 @@ msgstr ""
 msgid "Three-Phase Outlet"
 msgstr ""
 
-#: crates/core/src/fills.rs:433
+#: crates/core/src/fills.rs:434
 msgid "Tile 300"
 msgstr ""
 
@@ -1307,7 +1307,7 @@ msgstr ""
 msgid "VA"
 msgstr ""
 
-#: crates/core/src/fills.rs:422
+#: crates/core/src/fills.rs:423
 msgid "Vertical"
 msgstr ""
 
