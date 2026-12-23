@@ -351,11 +351,12 @@ a door's or a window's jamb toward its wall's start, its middle, or the other ja
 its own axis, or its insertion point; a wall's exterior finish face, centre line or interior finish face (its Location Line).
 Another tool starts from the centre again. With a local origin set, a door's or a window's preview stands where the
 origin's table puts it (redrawn as its numbers change), and its temporary dimension runs from the origin to the point the
-menu chose, along its wall, rather than from the wall's ends; a column's and a component's preview stands there too. The
-origin's table has the same choice as three buttons along its top, a bar with its start, middle or end marked. Beside
-them, **Align to Wall** turns the table's X along the wall at the origin (from its start to its end) and Y square to it,
-on its left, for a slanted wall: X, Y, the ticks and the angle are the turned axes', and the origin's cross turns with
-them. Pressed again it takes the next wall meeting there, and after the last, east again (`canvas::wall_axes_at`).
+menu chose, along its wall, rather than from the wall's ends. Columns and components preview at the table's point as
+well, with a temporary dimension from the origin to the chosen start, centre or end. The origin's table has the same
+choice as three buttons along its top, a bar with its start, middle or end marked. Beside them, **Align to Wall** turns
+the table's X along the wall at the origin (from its start to its end) and Y square to it, on its left, for a slanted
+wall: X, Y, the ticks and the angle are the turned axes', and the origin's cross turns with them. Pressed again it takes
+the next wall meeting there, and after the last, east again (`canvas::wall_axes_at`).
 
 Revit's Quadrants (SQ) and Tangents (ST) are snaps of their own, in Manage > Snaps with the rest. The desktop's `BimApp::snap` gives
 it the reach in px (`SNAP`, `PICK`) and the snaps in force (Manage > Snaps, kept while the window is open, or for one point

@@ -6180,6 +6180,54 @@ fn the_menu_places_a_door_by_its_jamb_and_a_column_by_its_far_side() {
 }
 
 #[test]
+fn snap_from_places_and_dimensions_a_column_from_its_selected_anchor() {
+    let mut h = app(BOX);
+    tool(&mut h, "Column");
+    let base = P2(1200.0, 1400.0);
+    hover(&mut h, base);
+    key(&mut h, Key::O);
+    h.run();
+    h.get_by_label("Place by End").click();
+    h.run();
+    origin_field(&mut h, "X", "1000");
+    origin_field(&mut h, "Y", "500");
+    let target = P2(2200.0, 1900.0);
+    assert_eq!(h.state().origin_target(h.state().canvas.cursor), Some(Ok(target)));
+    key(&mut h, Key::Enter);
+
+    let state = h.state();
+    let m = &state.session.model;
+    let column = m.elements.values().find(|e| matches!(e, Element::Column(_))).expect("a placed column");
+    let anchor = state.anchor_point(m, column).expect("the column's selected anchor");
+    assert!(anchor.dist(target) < 0.01, "{anchor:?} != {target:?}");
+}
+
+#[test]
+fn snap_from_places_and_dimensions_a_component_from_its_selected_anchor() {
+    let mut h = app(BOX);
+    tool(&mut h, "Component");
+    press(&mut h, "Type Selector");
+    press(&mut h, "Bed: 900 x 2000");
+    let base = P2(1200.0, 1400.0);
+    hover(&mut h, base);
+    key(&mut h, Key::O);
+    h.run();
+    h.get_by_label("Place by End").click();
+    h.run();
+    origin_field(&mut h, "X", "1500");
+    origin_field(&mut h, "Y", "-500");
+    let target = P2(2700.0, 900.0);
+    assert_eq!(h.state().origin_target(h.state().canvas.cursor), Some(Ok(target)));
+    key(&mut h, Key::Enter);
+
+    let state = h.state();
+    let m = &state.session.model;
+    let component = m.elements.values().find(|e| matches!(e, Element::Component(_))).expect("a placed component");
+    let anchor = state.anchor_point(m, component).expect("the component's selected anchor");
+    assert!(anchor.dist(target) < 0.01, "{anchor:?} != {target:?}");
+}
+
+#[test]
 fn align_to_wall_turns_the_local_origin_s_axes_along_a_slanted_wall() {
     let mut h = app(r#"wall {"points": [[0,0],[3000,4000]]}"#);
     shortcut(&mut h, "ME");
