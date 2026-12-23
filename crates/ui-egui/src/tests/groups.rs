@@ -36,7 +36,8 @@ fn ug_takes_every_group_selected_apart_in_one_undo_step() {
 
 #[test]
 fn a_spacing_that_is_not_a_length_makes_no_repeating_detail_and_says_so() {
-    let mut h = app(&format!("{BOX}\ndetail_line {{\"start\": [1000, 1000], \"end\": [1000, 1200]}}"));
+    // The Annotate tab's panels fold into lists at 1280.
+    let mut h = wide(&format!("{BOX}\ndetail_line {{\"start\": [1000, 1000], \"end\": [1000, 1200]}}"));
     grouped(&mut h, P2(1000.0, 1100.0));
     press(&mut h, "Annotate");
     press(&mut h, "Repeating Detail");

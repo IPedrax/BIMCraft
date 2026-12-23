@@ -611,7 +611,8 @@ fn show_centre_marks_new_arcs_and_circles_and_properties_turns_it_off() {
 
 #[test]
 fn a_revision_cloud_is_sketched_round_a_rectangle_or_the_points_clicked_of_the_revision_typed() {
-    let mut h = app(BOX);
+    // The Annotate tab's panels fold into lists at 1280.
+    let mut h = wide(BOX);
     press(&mut h, "Annotate");
     press(&mut h, "Revision Cloud");
     assert!(h.query_by_label("Modify | Place Revision Cloud").is_some(), "its contour sketch, not Properties");
