@@ -811,7 +811,7 @@ impl BimApp {
                 let now = crate::tagdrawn::said(&shown.tag_new);
                 let r = ui.add_enabled_ui(note.is_none(), |ui| crate::properties::wide_button(ui, &now)).inner;
                 r.widget_info(|| {
-                    let mut info = WidgetInfo::labeled(Role::Button, note.is_none(), t("Tag as You Draw"));
+                    let mut info = WidgetInfo::labeled(Role::Button, note.is_none(), tf("Edit {}", &[t("Tag as You Draw")]));
                     info.current_text_value = Some(now.clone());
                     info
                 });

@@ -959,7 +959,7 @@ pub(crate) fn untagged_in(m: &Model, plan: impl crate::ids::Key, level: Guid, ce
         })
         .collect();
     let open = (m.elements.iter())
-        .filter(|(id, e)| of(**id, e) && !tagged.contains(&m.guid(**id)) && m.level_of(e) == Some(level))
+        .filter(|(id, e)| m.level_of(e) == Some(level) && of(**id, e) && !tagged.contains(&m.guid(**id)))
         .map(|(id, _)| *id);
     if ceiling {
         let look = crate::graphics::Look::of(m, plan);
