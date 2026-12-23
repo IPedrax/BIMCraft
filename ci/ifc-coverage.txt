@@ -128,3 +128,14 @@ component {"family": "Exact Panel", "type": "B", "at": [92000, 0], "mirrored": t
 # A door written exactly in IFC4, flipped to the other jamb: a mirror image of its family's forms.
 @doors = wall {"points":[[0,50000],[6000,50000]],"height":3000}
 door {"wall":"@doors.ids.0","offset":1500,"family":"Single Door","type":"800 x 2100","flip_hand":true}
+# A cabinet with nested families: a knob, an exact solid in the cabinet's body; a tapered pull (a blend, which has no exact
+# solid), a closed B-rep beside it; and a shared rail, an element of its own. The second copy is mirrored.
+family {"name": "Nested Cabinet", "category": "furniture", "types": {"A": {}}, "forms": [{"profile": [[0, 0], [600, 0], [600, 400], [0, 400]], "to": 800, "material": "Timber"}]}
+family {"name": "Nested Cabinet", "nest": {"definition": {"category": "generic", "types": {"K": {}}, "forms": [{"sketch": [{"centre": [0, 0], "radius": 15}], "from": 0, "to": 20, "material": "Metal"}]}, "name": "Knob"}}
+family {"name": "Nested Cabinet", "nest": {"definition": {"category": "generic", "types": {"P": {}}, "forms": [{"sketch": [{"start": [-20, -20], "end": [20, -20]}, {"start": [20, -20], "end": [20, 20]}, {"start": [20, 20], "end": [-20, 20]}, {"start": [-20, 20], "end": [-20, -20]}], "top": [{"centre": [0, 0], "radius": 12}], "from": 0, "to": 40, "material": "Metal"}]}, "name": "Pull"}}
+family {"name": "Nested Cabinet", "nest": {"definition": {"category": "generic", "shared": true, "types": {"R": {}}, "forms": [{"profile": [[0, 0], [300, 0], [300, 20], [0, 20]], "to": 20, "material": "Metal"}]}, "name": "Rail"}}
+family {"name": "Nested Cabinet", "nested_instance": {"family": "Knob", "type": "K", "at": [100, 200], "offset": 800}}
+family {"name": "Nested Cabinet", "nested_instance": {"family": "Pull", "type": "P", "at": [300, 200], "offset": 800, "angle": 30}}
+family {"name": "Nested Cabinet", "nested_instance": {"family": "Rail", "type": "R", "at": [150, 300], "offset": 800}}
+component {"family": "Nested Cabinet", "type": "A", "at": [94000, 0], "angle": 30}
+component {"family": "Nested Cabinet", "type": "A", "at": [96000, 0], "mirrored": true}

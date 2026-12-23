@@ -742,9 +742,45 @@ fn curtains() -> Session {
     s
 }
 
+/// `n` components whose families nest, and doors with nested parts: cabinets ([`cabinet`]) three levels deep, half of
+/// them with their parts shared (each an element of its own), and a box with a nested blend beside its cut, every fifth
+/// component mirrored; and in walls, lever doors ([`lever_door`]) flipped each of the four ways in turn, every third one with a nested
+/// blend.
+fn nested(n: usize) -> Session {
+    let mut s = Session::new();
+    cabinet(&mut s, "Cabinet", false);
+    cabinet(&mut s, "Shared Cabinet", true);
+    pull_box(&mut s, "Pull Box");
+    lever_door(&mut s, "Lever Door", false, &[]);
+    lever_door(&mut s, "Pull Door", false, &[("Pull", tapered_pull(false))]);
+    let grid = |i: usize| [(i % 20) as f64 * 1500.0, (i / 20) as f64 * 1500.0];
+    for i in 0..n {
+        let family = ["Cabinet", "Shared Cabinet", "Pull Box"][i % 3];
+        let ty = if family == "Pull Box" || i % 2 == 0 { "A" } else { "B" };
+        let c = json!({"family": family, "type": ty, "at": grid(i), "angle": (i * 13) % 360, "mirrored": i % 5 == 1});
+        exec(&mut s, "component", c);
+    }
+    s.script(r#"type {"category": "wall", "name": "W200", "thickness": 200}"#).unwrap();
+    let per = 16;
+    let doors = n / 2;
+    for k in 0..doors.div_ceil(per) {
+        let y = -4000.0 - k as f64 * 4000.0;
+        let w = json!({"points": [[0, y], [per as f64 * 2600.0, y]], "type": "W200", "height": 3200});
+        let id = exec(&mut s, "wall", w)["ids"][0].as_u64().unwrap();
+        for j in 0..per.min(doors - k * per) {
+            let i = k * per + j;
+            let (hand, facing) = [(false, false), (true, false), (false, true), (true, true)][i % 4];
+            let family = if i % 3 == 2 { "Pull Door" } else { "Lever Door" };
+            let o = json!({"wall": id, "offset": 1300.0 + 2600.0 * j as f64, "family": family, "flip_hand": hand, "flip_facing": facing});
+            exec(&mut s, "door", o);
+        }
+    }
+    s
+}
+
 /// Synthetic models for [`write_and_time_exact_against_faceted`]: `n` panels and `n` posts, of twenty sizes, `n` of the
-/// library's families, the sample house, CI's IFC coverage, the doors and windows of [`doors`] and the curtain walls of
-/// [`curtains`].
+/// library's families, the sample house, CI's IFC coverage, the doors and windows of [`doors`], the curtain walls of
+/// [`curtains`] and the nesting components and doors of [`nested`].
 fn bench_models(n: usize) -> Vec<(&'static str, Session)> {
     let grid = |i: usize| [(i % 20) as f64 * 1500.0, (i / 20) as f64 * 1500.0];
     let family = |s: &mut Session, name: &str, forms: Json| {
@@ -772,6 +808,7 @@ fn bench_models(n: usize) -> Vec<(&'static str, Session)> {
     out.push(("library", s));
     out.push(("doors", doors(n)));
     out.push(("curtains", curtains()));
+    out.push(("nested", nested(n)));
     // The sample house and CI's IFC coverage, as CI writes them.
     let mut s = Session::new();
     s.script(crate::sample::SAMPLE).unwrap();

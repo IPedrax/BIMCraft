@@ -26,9 +26,9 @@ then builds every represented product's shape (`ci/validate_ifc.py`). This adds 
 
 ## Family forms from their recipe
 
-IFC4 and IFC4.3 write a component's forms from their recipe where every piece of it has an exact solid
-(`family::exact`, `ifc/exact.rs`), and as closed face sets otherwise, as before. `ExactKernel` builds the triangles exactly
-as `MeshKernel` does (bit for bit) and carries beside each piece:
+IFC4 and IFC4.3 write a component's forms from their recipe where its pieces have exact solids (`family::exact`,
+`ifc/exact.rs`), and as closed face sets otherwise, as before. `ExactKernel` builds the triangles exactly as `MeshKernel`
+does (bit for bit) and carries beside each piece:
 
 - an Extrusion as an `IfcExtrudedAreaSolid`, a Revolve as an `IfcRevolvedAreaSolid` (its axis an `IfcAxis1Placement` in
   the profile's plane, its angle in radians, its placement the sketch plane turned to its `from`);
@@ -42,18 +42,31 @@ as `MeshKernel` does (bit for bit) and carries beside each piece:
   angle, a revolved void, Cut Geometry, Join) as an `IfcBooleanResult` `.DIFFERENCE.`, in the order the build cuts. A cut
   that takes nothing away from the triangles is left out.
 
-The body's representation type is `SweptSolid` when nothing is cut, `CSG` when every solid is, else `SolidModel`, each
-difference then held by an `IfcCsgSolid`. A component falls back to face sets when any of its pieces is a Blend, a Sweep,
-a Swept Blend, Model by Code, a mesh, a nested family's or an adaptive family's, is cut by one of those, or has a profile
-the solver's loops don't map back onto its lines. A mirrored copy is written on a reflected place, a revolve turning the
-other way round its axis, so the solid is the mirror image.
+A nested family's pieces carry their exact solids into their host: each instance's solids are placed by its origin and
+axes in the host, as its triangles are (`Family::solids_metered`, `nested::nested_solids`), through every level of
+nesting, its type's values and a family type parameter's choice included, whether the nested family is shared or not.
+One instance builds both ways in one pass of the same code, so the pieces, their order and the build errors are those of
+`pieces_at`. An instance whose axes aren't square (a reference line's face that leans off the plane the line is drawn on)
+keeps its triangles only.
 
-Doors and windows of a family follow the same rule, in a wall and in a curtain wall's cell: every piece exact, flipped as
-the opening is (a flip of the hand or the facing alone is a mirror image), or every piece as face sets. A slanted door or
-window in a slanted wall stays face sets (it leans at each height, which no placement carries); a vertical one in a
-slanted wall is exact, moved across to where the wall has leant halfway up it. A family with a nested part, and an
-industrial project door, stay face sets. A family's voids that cut the wall are the opening's body as swept solids where
-each is one in an upright wall; face sets where the wall leans or any void isn't. A curtain wall's mitred mullion (its
+The body's representation type is `SweptSolid` when nothing is cut, `CSG` when every solid is, else `SolidModel`, each
+difference then held by an `IfcCsgSolid`. A piece has no exact solid when it is a Blend, a Sweep, a Swept Blend, Model by
+Code, a mesh or an adaptive family's, is cut by one of those, or has a profile the solver's loops don't map back onto its
+lines. Where some pieces have one and each other is one closed shell, the body is a `SolidModel`: the exact solids (each
+difference in an `IfcCsgSolid`) beside an `IfcFacetedBrep` of one `IfcClosedShell` for each other piece, its triangles
+facing out (`Step::solid_bodies`), as IFC4 takes no tessellated item in a body of solids. Where one of them isn't one
+closed shell (open, in several parts, or with corners part way along another triangle's edge: each edge must be two
+triangles'), the whole body is face sets. A mirrored copy is written on a reflected place, a revolve
+turning the other way round its axis, so the solid is the mirror image. A shared nested part, written as an element of
+its own that its host aggregates, takes its solids the same way.
+
+Doors and windows of a family follow the same rule, in a wall and in a curtain wall's cell, their nested parts (hardware,
+frames) included: exact pieces, flipped as the opening is (a flip of the hand or the facing alone is a mirror image),
+beside closed B-reps of the others, or every piece as face sets. A slanted door or window in a slanted wall stays face
+sets (it leans at each height, which no placement carries); a vertical one in a slanted wall is exact, moved across to
+where the wall has leant halfway up it. An industrial project door stays face sets. A family's voids that cut the wall
+are the opening's body as swept solids where each is one in an upright wall; face sets where the wall leans or any void
+isn't. Only the family's own voids cut the wall, not its nested families'. A curtain wall's mitred mullion (its
 plan swept up) and a panel or mullion a shaped wall's region cuts (its face and holes swept across the wall) are
 `IfcExtrudedAreaSolid`s. Face-hosted voids and Cut Geometry openings, shafts and slab openings are written as before.
 IFC2x3 is written as before. `ifc::exact::faceted` runs an export with face sets only, which the tests compare against.
