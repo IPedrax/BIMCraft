@@ -1,20 +1,23 @@
-//! A model pattern picked by Tab from the filled region, floor or toposolid selected: Rotate turns it and Delete puts it back, the
-//! element staying as it is; and the padlocks of Align on a pattern (`bimcraft_core::fills::lock`).
+//! A model pattern picked by Tab from the filled region, floor or toposolid selected, or in a section or an elevation from the wall:
+//! Rotate turns it and Delete puts it back, the element staying as it is; and the padlocks of Align on a pattern
+//! (`bimcraft_core::fills::lock`).
 
-use bimcraft_core::fills::lock;
+use bimcraft_core::drawing_plane::DrawingPlane;
+use bimcraft_core::fills::{lock, side};
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, Id, Model};
-use bimcraft_core::render::{Drawing, Part, Prim};
+use bimcraft_core::render::{Drawing, Part, Prim, View};
+use bimcraft_i18n::msg;
 use egui::{Painter, Pos2, Rect, Role, Sense, Shape, Stroke, Ui, WidgetInfo, pos2, vec2};
-use serde_json::json;
+use serde_json::{Value, json};
 
-use crate::canvas::{Place, padlock_on};
+use crate::canvas::{self, padlock_on};
 use crate::lang::{t, tf};
 use crate::style::canvas_pal;
 use crate::{BimApp, Sheet, Status, Tool};
 
 /// The lines of element `id`'s pattern, each point where `f` puts it, in `stroke`.
-pub(crate) fn paint(p: &Painter, place: Place, d: &Drawing, id: Id, stroke: Stroke, f: &dyn Fn(Pos2) -> Pos2) {
+pub(crate) fn paint(p: &Painter, place: canvas::Place, d: &Drawing, id: Id, stroke: Stroke, f: &dyn Fn(Pos2) -> Pos2) {
     for ((prim, owner), part) in d.prims.iter().zip(&d.owners).zip(&d.parts) {
         if let (Prim::Line { pts, .. }, Some(o), Part::Pattern) = (prim, owner, part)
             && *o == id
@@ -37,8 +40,14 @@ fn badge(p: &Painter, at: Pos2, shut: bool, hovered: bool) {
     padlock_on(p, at - vec2(0.0, 0.5), shut, lock, ground);
 }
 
-/// About the middle of element `e`'s outline.
-fn middle(e: &Element) -> Option<P2> {
+/// About the middle of element `id`'s outline in plan, or of a wall as section or elevation `view` shows it, in the view's terms.
+pub(crate) fn middle(m: &Model, view: Option<Id>, id: Id) -> Option<P2> {
+    let e = m.elements.get(id)?;
+    if let (Some(view), Element::Wall(w)) = (view, e) {
+        let c = (w.start + w.end) * 0.5;
+        let up = (m.base_z(w) + m.top_z(w)) / 2.0;
+        return Some(DrawingPlane::of(m, view)?.project([c.0, c.1, up])).filter(|p| p.is_finite());
+    }
     let pts: Vec<P2> = match e {
         Element::FilledRegion(r) => r.sketch.iter().flat_map(|l| l.points()).collect(),
         Element::Floor(f) => f.boundary.clone(),
@@ -53,19 +62,34 @@ fn middle(e: &Element) -> Option<P2> {
 }
 
 impl BimApp {
-    /// The element whose pattern is picked: it is selected alone, in a plan.
-    pub(crate) fn picked_pattern(&self) -> Option<Id> {
-        self.pattern_picked.filter(|id| self.selection == [*id] && matches!(self.sheet, Sheet::Plan(_) | Sheet::Ceiling(_)))
+    /// The section or elevation on screen.
+    fn upright_view(&self) -> Option<Id> {
+        match self.sheet {
+            Sheet::Section(view) => Some(view),
+            _ => None,
+        }
     }
 
-    /// Tab over a line of the pattern of the element selected alone picks the pattern; again, it goes on to what else is there.
-    /// Whether this Tab picked it.
-    pub(crate) fn pattern_tab(&mut self, m: &Model, key: Id, at: P2, near: f64) -> bool {
+    /// Which pattern of element `id` the view on screen shows: the one in plan, or that of the side of a wall it sees.
+    fn pattern_place(&self, m: &Model, id: Id) -> Option<lock::Place> {
+        let at = match self.upright_view() {
+            Some(view) => lock::Place::Side(side::seen(m, view, id).ok()?.0),
+            None => lock::Place::Plan,
+        };
+        lock::of(m, m.elements.get(id)?, at).map(|_| at)
+    }
+
+    /// The element whose pattern is picked: it is selected alone, in a view that shows it.
+    pub(crate) fn picked_pattern(&self) -> Option<Id> {
+        let here = matches!(self.sheet, Sheet::Plan(_) | Sheet::Ceiling(_) | Sheet::Section(_));
+        self.pattern_picked.filter(|id| here && self.selection == [*id] && self.pattern_place(&self.session.model, *id).is_some())
+    }
+
+    /// Tab over a line of the pattern of the element selected alone (`over` it) picks the pattern; again, it goes on to what else is
+    /// there. Whether this Tab picked it.
+    pub(crate) fn pattern_tab(&mut self, m: &Model, over: impl Fn(Id) -> bool) -> bool {
         let &[id] = self.selection.as_slice() else { return false };
-        if self.pattern_picked.take() == Some(id) || !m.elements.get(id).is_some_and(|e| lock::of(e).is_some()) {
-            return false;
-        }
-        if bimcraft_core::render::pattern_line_at(m, key, id, at, near).is_none() {
+        if self.pattern_picked.take() == Some(id) || self.pattern_place(m, id).is_none() || !over(id) {
             return false;
         }
         self.pattern_picked = Some(id);
@@ -77,7 +101,11 @@ impl BimApp {
     /// With a pattern picked, Rotate turns it about `centre`. Whether one was.
     pub(crate) fn turn_pattern(&mut self, centre: P2, angle: f64) -> bool {
         let Some(id) = self.picked_pattern() else { return false };
-        if self.run("rotate_pattern", json!({"id": id, "about": [centre.0, centre.1], "angle": angle})).is_some() {
+        let mut params = json!({"id": id, "about": [centre.0, centre.1], "angle": angle});
+        if let Some(view) = self.upright_view() {
+            params["view"] = json!(view);
+        }
+        if self.run("rotate_pattern", params).is_some() {
             self.tool = Tool::Modify;
         }
         true
@@ -86,8 +114,18 @@ impl BimApp {
     /// With a pattern picked, Delete puts it back from the project's zero, level, and never takes its element. Whether one was.
     pub(crate) fn reset_picked_pattern(&mut self) -> bool {
         let Some(id) = self.picked_pattern() else { return false };
-        self.run("modify", json!({"id": id, "pattern_origin": [0, 0], "pattern_angle": 0}));
+        let at = self.pattern_place(&self.session.model, id);
+        self.change_pattern(id, at, json!({"id": id, "pattern_origin": [0, 0], "pattern_angle": 0}), Value::Null);
         true
+    }
+
+    /// The pattern `at` on element `id` changed by `modify`: a wall's side by `side`, its other side left as it is; else by `plan`.
+    fn change_pattern(&mut self, id: Id, at: Option<lock::Place>, plan: Value, side: Value) {
+        let params = match at {
+            Some(lock::Place::Side(of)) => json!({"id": id, "surface_patterns": {of.name(): side}}),
+            _ => plan,
+        };
+        self.run("modify", params);
     }
 
     /// Align on a pattern: element `id`'s whole pattern turned and moved so its `line` lies on `reference`, a line of element `to`;
@@ -109,6 +147,125 @@ impl BimApp {
         self.drawing.pattern_offer = on.filter(|_| !self.align_locks).map(|on| (id, on, reference));
     }
 
+    /// Align in section or elevation `view`: a reference (an edge a dimension measures to, a roof's slope, or a pattern's line), then
+    /// the line of a wall's pattern, `line` under the cursor, that goes onto it, the whole pattern turning with it.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn section_align(
+        &mut self,
+        p: &Painter,
+        rect: Rect,
+        v: View,
+        view: Id,
+        cursor: Option<P2>,
+        clicked: bool,
+        hovered: Option<Id>,
+        line: Option<(Id, (P2, P2))>,
+    ) {
+        let Tool::Align(reference) = self.tool else { return };
+        let model = std::sync::Arc::clone(&self.session.model);
+        let m = &*model;
+        let screen = |q: P2| {
+            let (x, y) = v.px(q);
+            rect.min + vec2(x, y)
+        };
+        let near = 2.0 * f64::from(canvas::PICK) / v.scale;
+        let to = cursor.filter(|_| reference.is_none()).and_then(|q| side::reference_at(m, view, hovered, q, near));
+        let lit = match reference {
+            None => to.map(|(_, l)| l).or(line.map(|(_, l)| l)),
+            Some((a, b)) => {
+                // The reference, drawn on past its ends.
+                let (a, b) = (screen(a), screen(b));
+                let u = (b - a).normalized() * 2000.0;
+                p.extend(Shape::dashed_line(&[a - u, b + u], Stroke::new(1.5, canvas_pal().accent), 8.0, 4.0));
+                line.filter(|(id, _)| self.pattern_place(m, *id).is_some()).map(|(_, l)| l)
+            }
+        };
+        if let Some((a, b)) = lit {
+            p.line_segment([screen(a), screen(b)], Stroke::new(4.0, canvas_pal().hover));
+        }
+        if !clicked {
+            return;
+        }
+        let say = |text: &'static str| Status { text: t(text).into(), error: true, folders: Vec::new() };
+        match (reference, lit, line) {
+            (None, Some(l), _) => {
+                self.status = Status::default();
+                (self.drawing.pattern_to, self.drawing.pattern_offer) = (to.map(|(r, _)| r), None);
+                self.tool = Tool::Align(Some(l));
+            }
+            (None, None, _) => {
+                self.status =
+                    say(msg!("Pick an edge, a level, a grid, a roof's slope or a pattern's line to line a wall's pattern up with."));
+            }
+            (Some(to), Some(l), Some((id, _))) => self.align_side(m, view, to, id, l),
+            _ => self.status = say(msg!("Here Align moves a straight wall's pattern: pick one of its lines, zooming in to see them.")),
+        }
+    }
+
+    /// The pattern `view` shows of wall `id` aligned by its `line` to `reference`, and locked or offering to be as [`Self::align_pattern`]
+    /// has it.
+    fn align_side(&mut self, m: &Model, view: Id, reference: (P2, P2), id: Id, line: (P2, P2)) {
+        let at = self.pattern_place(m, id);
+        let on = self.drawing.pattern_to.filter(|r| at.is_some_and(|at| lock::lock(m, id, at, *r).is_ok()));
+        let point = |p: P2| json!([p.0, p.1]);
+        let mut params =
+            json!({"view": view, "id": id, "line": [point(line.0), point(line.1)], "to": [point(reference.0), point(reference.1)]});
+        if let Some(on) = on.filter(|_| self.align_locks) {
+            params["lock"] = json!(on);
+        }
+        if self.run("align_pattern", params).is_none() {
+            return;
+        }
+        if on.is_none() {
+            self.say_unlockable();
+        }
+        self.tool = Tool::Align(None);
+        self.drawing.pattern_to = None;
+        self.drawing.pattern_offer = on.filter(|_| !self.align_locks).map(|on| (id, on, reference));
+    }
+
+    /// Rotate in a section or an elevation, on the pattern picked there: a click for each ray of the angle, about the middle of the wall's
+    /// side or where Place Centre puts it, the pattern shown as it would lie.
+    pub(crate) fn section_turn(
+        &mut self,
+        p: &Painter,
+        rect: Rect,
+        v: View,
+        place: canvas::Place,
+        d: &Drawing,
+        cursor: Option<P2>,
+        clicked: bool,
+    ) {
+        let (&Tool::Rotate { centre, start, place: placing }, Some(id)) = (&self.tool, self.picked_pattern()) else { return };
+        let Some(q) = cursor else { return };
+        let screen = |q: P2| {
+            let (x, y) = v.px(q);
+            rect.min + vec2(x, y)
+        };
+        let (thin, stroke) = (Stroke::new(1.0, canvas_pal().accent), Stroke::new(2.0, canvas_pal().accent));
+        let c = screen(if placing { q } else { centre });
+        p.circle_stroke(c, 5.0, stroke);
+        p.line_segment([c - vec2(8.0, 0.0), c + vec2(8.0, 0.0)], thin);
+        p.line_segment([c - vec2(0.0, 8.0), c + vec2(0.0, 8.0)], thin);
+        let turned = start.map(|from| canvas::angle_between(centre, from, q, 0.0));
+        if let Some(angle) = self.typed_angle().or(turned).filter(|_| !placing) {
+            if let Some(from) = start {
+                p.line_segment([c, screen(from)], thin);
+            }
+            p.line_segment([c, screen(q)], stroke);
+            paint(p, place, d, id, thin, &canvas::turned(c, angle));
+            canvas::tag(p, screen(q) + vec2(12.0, -12.0), egui::Align2::LEFT_BOTTOM, format!("{}°", (angle * 100.0).round() / 100.0));
+        }
+        if !clicked {
+            return;
+        }
+        match (placing, turned) {
+            (true, _) => self.tool = Tool::Rotate { centre: q, start: None, place: false },
+            (false, None) => self.tool = Tool::Rotate { centre, start: Some(q), place: false },
+            (false, Some(angle)) => self.turn(centre, angle),
+        }
+    }
+
     /// With Align's Lock ticked, that what it lined up isn't locked, for want of a line a lock holds to.
     pub(crate) fn say_unlockable(&mut self) {
         if self.align_locks {
@@ -117,14 +274,15 @@ impl BimApp {
         }
     }
 
-    /// The padlocks of patterns in plan `key`: a shut one where a pattern on show is locked, while its element is selected or Align is
+    /// The padlocks of patterns in the view on screen: a shut one where a pattern on show is locked, while its element is selected or Align is
     /// on, a click on which unlocks it; and the open one Align offers, a click on which locks it.
     pub(crate) fn pattern_locks(&mut self, ui: &mut Ui, m: &Model, rect: Rect, on_screen: &dyn Fn(P2) -> Pos2, shown: &Drawing) {
         let p = ui.painter_at(rect);
         let aligning = matches!(self.tool, Tool::Align(_));
+        let view = self.upright_view();
         // Off the line on the pattern's side, clear of a wall's fill, where the line passes the middle of the element.
         let spot = |id: Id, (a, b): (P2, P2)| {
-            let c = middle(m.elements.get(id)?)?;
+            let c = middle(m, view, id)?;
             let u = (b - a).unit();
             let foot = on_screen(a + u * (c - a).dot(u));
             let to = on_screen(c) - foot;
@@ -146,22 +304,31 @@ impl BimApp {
             if !(aligning || self.selection.contains(&id)) || !shown.owners.contains(&Some(id)) {
                 continue;
             }
-            let Some((.., Some(l))) = m.elements.get(id).and_then(lock::of) else { continue };
-            let Some(at) = m.reference_line(&l.to).ok().and_then(|line| spot(id, line)) else { continue };
+            let Some(place) = self.pattern_place(m, id) else { continue };
+            let Some(l) = m.elements.get(id).and_then(|e| lock::lock_of(e, place)) else { continue };
+            let line = match view {
+                Some(view) => lock::follows(m, id, place, l).and_then(|line| side::in_view(m, view, id, line)),
+                None => m.reference_line(&l.to).ok(),
+            };
+            let Some(at) = line.and_then(|line| spot(id, line)) else { continue };
             let (hovered, clicked) = click(id, at, true, "Unlock pattern");
             self.over_dimension_control |= hovered;
             if clicked {
-                unlock = Some(id);
+                unlock = Some((id, place));
             }
         }
-        if let Some(id) = unlock {
-            self.run("modify", json!({"id": id, "pattern_lock": null}));
+        if let Some((id, at)) = unlock {
+            self.change_pattern(id, Some(at), json!({"id": id, "pattern_lock": null}), json!({"lock": null}));
         }
         let Some((id, on, line)) = self.drawing.pattern_offer.filter(|_| aligning) else { return };
         let Some(at) = spot(id, line) else { return };
         let (hovered, clicked) = click(id, at, false, "Lock pattern");
         self.over_dimension_control |= hovered;
-        if clicked && self.run("align_pattern", json!({"id": id, "lock": on})).is_some() {
+        let mut params = json!({"id": id, "lock": on});
+        if let Some(view) = view {
+            params["view"] = json!(view);
+        }
+        if clicked && self.run("align_pattern", params).is_some() {
             self.drawing.pattern_offer = None;
         }
     }

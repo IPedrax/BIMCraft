@@ -39,7 +39,7 @@ pub struct Cut {
     generation: u64,
     /// The drawing over the picture and its generation, model, view and framing.
     /// Region ink is repainted on interaction from retained model cuts and the tinted picture.
-    drawn: Option<Drawn>,
+    pub(crate) drawn: Option<Drawn>,
     /// What every section of a model asks of all of it, kept with the model (a snapshot) it was made of.
     #[cfg(test)]
     work: Option<(Arc<Model>, render::SectionWork)>,
@@ -378,6 +378,7 @@ impl BimApp {
             Tool::Modify
                 | Tool::Demolish
                 | Tool::Dimension(..)
+                | Tool::Align(_)
                 | Tool::Move(_)
                 | Tool::Copy(_)
                 | Tool::Level
@@ -457,6 +458,13 @@ impl BimApp {
                 }
             });
         }
+        // The pattern of the wall selected, picked by the line of it there.
+        let tab = tab
+            && !(modifying
+                && local.is_some_and(|q| {
+                    let line = d.pattern_line(unproject(q), PICK / k);
+                    self.pattern_tab(&model, |id| line.is_some_and(|(of, _)| of == id))
+                }));
         let nested = |host| render::section_nested(&model, id, source, host);
         let candidates = |front| {
             let (Some(at), Some((view, pixels))) = (local.map(unproject), shown_view) else { return (vec![front], Vec::new()) };
@@ -811,6 +819,24 @@ impl BimApp {
         // Only edit through the model generation being displayed. A stale picture must never
         // lend a reference to geometry from a newer snapshot.
         let fresh = self.cut.shown.as_ref().is_some_and(|(m, v, ..)| *v == id && Arc::ptr_eq(m, &model));
+        if let Some(picked) = self.picked_pattern() {
+            crate::pattern_pick::paint(&p, place, &d, picked, egui::Stroke::new(2.0, canvas_pal().hover), &|q| q);
+        }
+        self.over_dimension_control = false;
+        self.pattern_locks(ui, &model, rect, &|q| rect.min + egui::vec2(view.px(q).0, view.px(q).1), &d);
+        let turning = matches!(self.tool, Tool::Rotate { .. }) && self.picked_pattern().is_some();
+        if turning || matches!(self.tool, Tool::Align(_)) {
+            let (cursor, pick) = (local.map(|q| view.mm(q)), clicked.is_some() && fresh && !self.over_dimension_control);
+            if turning {
+                self.section_turn(&p, rect, view, place, &d, cursor, pick);
+            } else {
+                let line = local.filter(|_| fresh).and_then(|q| d.pattern_line(unproject(q), PICK / k));
+                self.section_align(&p, rect, view, id, cursor, pick, hovered, line);
+            }
+            self.context_menu(&response);
+            self.nav_bar(ui, rect, id);
+            return;
+        }
         if self.vertical_tools(ui, &p, rect, view, id, local, clicked.filter(|_| fresh), hovered) {
             self.context_menu(&response);
             self.nav_bar(ui, rect, id);

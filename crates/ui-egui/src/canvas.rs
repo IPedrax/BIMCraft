@@ -1852,7 +1852,7 @@ pub(crate) fn angle_between(centre: P2, from: P2, to: P2, inc: f64) -> f64 {
 
 /// A turn of `degrees` counter-clockwise in the model, about `c`, as the screen sees it (its y
 /// runs down, so the turn runs the other way).
-fn turned(c: Pos2, degrees: f64) -> impl Fn(Pos2) -> Pos2 {
+pub(crate) fn turned(c: Pos2, degrees: f64) -> impl Fn(Pos2) -> Pos2 {
     let (s, k) = (-degrees.to_radians()).sin_cos();
     let (s, k) = (s as f32, k as f32);
     move |q| {
@@ -2893,7 +2893,7 @@ impl BimApp {
             && !sketching
             && !self.canvas.chain_active
             && let Some(q) = local
-            && self.pattern_tab(&model, key, view.mm(q), f64::from(PICK) / view.scale)
+            && self.pattern_tab(&model, |id| render::pattern_line_at(&model, key, id, view.mm(q), f64::from(PICK) / view.scale).is_some())
         {
             // The pattern of the element selected, picked by the line of it there.
         } else if tabbed && !reference_tabbed && !segment_tabbed && !self.canvas.under.is_empty() {

@@ -3958,7 +3958,13 @@ impl BimApp {
             }
         }
         if enter && let Sheet::Section(view) = self.sheet {
-            self.vertical_enter(view);
+            match (&self.tool, self.typed_angle()) {
+                (&Tool::Rotate { centre, .. }, Some(angle)) => {
+                    self.typed_length.clear();
+                    self.turn(centre, angle);
+                }
+                _ => self.vertical_enter(view),
+            }
             enter = false;
         }
         if enter && self.dimension_refs_edit.is_some() {
@@ -4621,6 +4627,13 @@ impl BimApp {
         }
         if let Tool::Rotate { centre, .. } = &mut tool
             && let Some(middle) = self.middle()
+        {
+            *centre = middle;
+        }
+        // A pattern picked in a section or an elevation turns about the middle of its wall's side there.
+        if let Tool::Rotate { centre, .. } = &mut tool
+            && let Sheet::Section(view) = self.sheet
+            && let Some(middle) = self.picked_pattern().and_then(|id| pattern_pick::middle(&self.session.model, Some(view), id))
         {
             *centre = middle;
         }
@@ -9087,6 +9100,13 @@ impl BimApp {
                     "Pick a base and destination in this view. Move supports its annotations, straight-wall openings, unhosted components and model groups (along the view)."
                 );
             }
+            (Sheet::Section(_), Tool::Align(None)) => {
+                return msg!("Pick an edge, a level, a grid, a roof's slope or a pattern's line to line a wall's pattern up with.");
+            }
+            (Sheet::Section(_), Tool::Align(Some(_))) => {
+                return msg!("Pick a line of a wall's pattern: the whole pattern turns and moves onto the reference.");
+            }
+            (Sheet::Section(_), Tool::Rotate { .. }) if self.picked_pattern().is_some() => {}
             (Sheet::Section(_), Tool::DetailLine(_) | Tool::Trim(_) | Tool::TrimTo { .. }) => {}
             // Demolish picks in these views as it does in a plan; Paint in the 3D view alone.
             (Sheet::View3D | Sheet::Section(_), Tool::Demolish) | (Sheet::View3D, Tool::Paint | Tool::Unpaint) => {}

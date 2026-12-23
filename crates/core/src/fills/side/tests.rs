@@ -147,7 +147,8 @@ fn a_wall_whose_base_alone_goes_down_keeps_its_courses() {
 #[test]
 fn a_pattern_line_lies_on_a_line_of_the_elevation_and_its_wall_alone_moves() {
     let (mut s, w, view) = house();
-    let align = |s: &mut Session, line: Value, to: Value| run(s, "align_pattern", json!({"view": view, "id": w[0], "line": line, "to": to}));
+    let align =
+        |s: &mut Session, line: Value, to: Value| run(s, "align_pattern", json!({"view": view, "id": w[0], "line": line, "to": to}));
     // A head joint to a window's jamb at 1333, its beds as they were and told nothing of.
     let r = align(&mut s, json!([[1250, 100], [1250, 200]]), json!([[1333, 900], [1333, 2000]]));
     assert_eq!((r["ids"].clone(), r["side"].clone(), r["start"][1].clone()), (json!([w[0]]), json!("exterior"), json!(null)), "{r}");
@@ -230,8 +231,8 @@ fn a_dormers_siding_locked_to_the_main_roofs_slope_follows_its_pitch() {
         assert!(!r["pattern_lock"].is_null() && r["pattern_lock"]["turned"].as_f64().unwrap_or(0.0).abs() < 0.01, "{r}");
         all_slope(&s, view, wall, slope(view) * rise(30.0), "aligned");
     }
-    // The other side of a cheek keeps its level lines.
-    all_slope(&s, east, left, 0.0, "its other side");
+    // The other side of a cheek, which the other cheek hides, keeps its level lines.
+    assert_eq!(s.model.wall(left).unwrap().surface_patterns.interior, super::SidePattern::default());
     run(&mut s, "modify", json!({"id": roof, "slope": 40}));
     all_slope(&s, west, left, -rise(40.0), "the pitch changed");
     all_slope(&s, east, right, rise(40.0), "the pitch changed");
@@ -242,14 +243,16 @@ fn a_dormers_siding_locked_to_the_main_roofs_slope_follows_its_pitch() {
     assert!(left_out.is_empty() && m.wall(left) == s.model.wall(left), "{left_out:?}");
     // Turned round where it stands, its finishes change places, and the slope goes with the finish it was on.
     run(&mut s, "flip", json!({"ids": [left]}));
-    all_slope(&s, east, left, rise(30.0), "flipped, seen from behind");
+    let turned = |s: &Session| s.model.wall(left).unwrap().surface_patterns.exterior.angle;
+    assert!((turned(&s) - 30.0).abs() < 0.01, "flipped, seen from behind: {}", turned(&s));
+    all_slope(&s, west, left, 0.0, "the other finish");
     run(&mut s, "modify", json!({"id": roof, "slope": 35}));
-    all_slope(&s, east, left, rise(35.0), "still locked");
+    assert!((turned(&s) - 35.0).abs() < 0.01, "still locked: {}", turned(&s));
     // By hand, it lets go, and says from what.
-    let r = run(&mut s, "rotate_pattern", json!({"view": west, "id": right, "about": [0, 0], "angle": 5, "side": null}));
+    let r = run(&mut s, "rotate_pattern", json!({"view": west, "id": right, "about": [0, 0], "angle": 5}));
     assert!(r.get("unlocked").is_none(), "the side seen from the west was never locked: {r}");
     let r = run(&mut s, "rotate_pattern", json!({"view": east, "id": right, "about": [0, 0], "angle": 5}));
-    assert_eq!((r["unlocked"][0]["from"].clone(), r["unlocked"][0]["side"].clone()), (json!(roof), json!("exterior")), "{r}");
+    assert_eq!((r["unlocked"][0]["from"].clone(), r["unlocked"][0]["side"].clone()), (json!(roof), json!("interior")), "{r}");
     // The roof gone, the other lets go too and lies as it lay.
     let r = run(&mut s, "delete", json!({"ids": [roof]}));
     assert_eq!(r["unlocked"][0]["id"], json!(left), "{r}");
@@ -269,4 +272,27 @@ fn a_slopes_lock_keeps_to_its_edge_when_the_footprint_is_redrawn_and_ends_with_t
     let r = run(&mut s, "modify", json!({"id": roof, "gables": [0, 1, 2]}));
     assert_eq!(to(&s), None, "{r}");
     assert_eq!(r["unlocked"][0]["id"], json!(left), "{r}");
+}
+
+#[test]
+fn a_view_sees_the_main_roofs_slope_edge_on_and_a_side_is_changed_with_the_others_lock_left() {
+    let (mut s, roof, [left, _], [west, _]) = dormer(45.0);
+    let slopes = super::slopes(&s.model, west, roof);
+    // The slopes north and south, each its top and its underside; the gables have none.
+    assert_eq!(slopes.len(), 4, "{slopes:?}");
+    let (r, (a, b)) = slopes[0];
+    assert!((((b.1 - a.1) / (b.0 - a.0)).abs() - 1.0).abs() < 1e-6, "{a:?} {b:?}");
+    let mid = (a + b) * 0.5;
+    assert_eq!(super::reference_at(&s.model, west, None, mid, 20.0).map(|(r, _)| r), Some(r));
+    assert!(super::reference_at(&s.model, west, None, mid + P2(0.0, 2000.0), 20.0).is_none());
+    run(&mut s, "align_pattern", json!({"id": left, "side": "exterior", "lock": {"id": roof, "face": {"edge": 0}}}));
+    run(&mut s, "modify", json!({"id": left, "surface_patterns": {"interior": {"angle": 10}}}));
+    let now = s.model.wall(left).unwrap().surface_patterns;
+    assert!(now.exterior.lock.is_some() && now.interior.angle == 10.0, "{now:?}");
+    run(&mut s, "modify", json!({"id": left, "surface_patterns": {"exterior": {"lock": null}}}));
+    let now = s.model.wall(left).unwrap().surface_patterns.exterior;
+    assert!(now.lock.is_none(), "{now:?}");
+    let lock = json!({"to": {"id": s.model.guid(roof), "face": {"edge": 0}}});
+    let e = s.execute("modify", &json!({"id": left, "surface_patterns": {"exterior": {"lock": lock}}})).unwrap_err();
+    assert!(e.contains("`align_pattern` with `lock`"), "{e}");
 }

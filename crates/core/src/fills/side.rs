@@ -13,7 +13,7 @@ use crate::drawing_plane::DrawingPlane;
 use crate::engine::Session;
 use crate::geom::{self, P2};
 use crate::ids::Changed;
-use crate::model::{Element, Id, Line, MAX_COORD, Model, TOL, Wall};
+use crate::model::{Element, Face, Id, Line, MAX_COORD, Model, Reference, TOL, Wall};
 
 /// A side of a wall.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -229,6 +229,57 @@ impl Shown {
 pub fn in_view(m: &Model, view: Id, id: Id, on: Line) -> Option<Line> {
     let (_, shown) = Shown::of(m, view, id).ok()?;
     Some((shown.in_view(on.0), shown.in_view(on.1)))
+}
+
+/// The slopes of roof `id` that section or elevation `view` sees edge on, by the footprint's edge each rises from: the line of its top
+/// there and that of its underside, in the view's terms. What siding on a dormer's cheek is laid along.
+pub fn slopes(m: &Model, view: Id, id: Id) -> Vec<(Reference, Line)> {
+    let (Some(Element::Roof(roof)), Some(plane)) = (m.elements.get(id), DrawingPlane::of(m, view).filter(|p| p.up[2] == 1.0)) else {
+        return Vec::new();
+    };
+    let right = P2(plane.right[0], plane.right[1]);
+    let mut out = Vec::new();
+    for (edge, (rings, p)) in m.roof_faces_by_edge(roof).unwrap_or_default() {
+        let along = p.g.dot(right);
+        // Level across what the view looks along, and not flat.
+        if along.abs() < 1e-6 || p.g.cross(right).abs() > 1e-6 * along.abs() {
+            continue;
+        }
+        let ends = rings.iter().flatten().map(|q| (q.dot(right), p.z + p.g.dot(*q)));
+        let Some((lo, hi)) = ends.fold(None, |at: Option<((f64, f64), (f64, f64))>, q| {
+            let (lo, hi) = at.unwrap_or((q, q));
+            Some((if q.0 < lo.0 { q } else { lo }, if q.0 > hi.0 { q } else { hi }))
+        }) else {
+            continue;
+        };
+        let zero = P2(plane.origin[0], plane.origin[1]).dot(right);
+        let to = Reference::line(m.guid(id), Face::Edge(edge as u32));
+        for over in [m.roof_rise(roof, &p), 0.0] {
+            out.push((to, (P2(lo.0 - zero, lo.1 + over), P2(hi.0 - zero, hi.1 + over))));
+        }
+    }
+    out
+}
+
+/// What a pattern is lined up with at `at` in section or elevation `view`, within `near` mm: a line of `hovered`, the element under
+/// the cursor, or of a roof's slope the view shows edge on.
+pub fn reference_at(m: &Model, view: Id, hovered: Option<Id>, at: P2, near: f64) -> Option<(Reference, Line)> {
+    let of = m.guid(view);
+    let lines = hovered.into_iter().flat_map(|id| crate::drawing_plane::references(m, of, id)).filter(|(r, _)| r.point.is_none());
+    // A grid's line, and a level's, is as long as the view.
+    let away = |(r, (a, b)): &(Reference, Line)| {
+        let datum = matches!(m.elements.get(r.id), Some(Element::Grid(_) | Element::Level(_)));
+        if datum { (at - *a).cross((*b - *a).unit()).abs() } else { geom::dist_to_segment(at, *a, *b) }
+    };
+    let nearest = |lines: Vec<(Reference, Line)>| {
+        lines.into_iter().map(|l| (away(&l), l)).filter(|(d, _)| *d <= near).min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, l)| l)
+    };
+    let slope = || {
+        let roofs = m.lookup().other().filter(|id| matches!(m.elements.get(*id), Some(Element::Roof(_)))).collect::<Vec<_>>();
+        nearest(roofs.into_iter().flat_map(|id| slopes(m, view, id)).collect())
+            .filter(|(r, _)| m.elements.id(r.id).is_some_and(|id| crate::graphics::Look::of(m, view).shows(id)))
+    };
+    nearest(lines.collect()).or_else(slope)
 }
 
 /// How the pattern that section or elevation `view` shows of wall `id` lies once its line `line` lies on the line `to`, both in the

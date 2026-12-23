@@ -970,6 +970,17 @@ fascias, framing members, curtain walls and curved faces show none, nor a wall s
   zero; up is up the face, from the project's zero for a wall, so courses are level round corners, and from the face's eave for a
   roof. It is then projected, so an angled wall's or a roof's is foreshortened. A plan lays a roof's pattern flat instead, so the
   two show different lines for one roof.
+- **A wall's side may say it itself** (`fills/side.rs`): `Wall::surface_patterns` holds for the exterior and the interior where the
+  pattern starts, along the wall from its start end and up from its base (either may be left to the project's zero, so a course
+  lined up says nothing of the joints), how far it is turned, and its lock. Moving, stretching, flipping, mirroring, scaling and
+  splitting the wall keep it where it was on the building. Straight upright walls only.
+- **Align, Rotate and the padlock** work there as in a plan, on the side the view sees, `align_pattern` and `rotate_pattern` taking the
+  `view` and points in its terms. Align's reference (`side::reference_at`) is what a dimension measures to there, another pattern's
+  line, or a roof's slope seen edge on, its top or its underside (`side::slopes`). So the siding on a dormer's side wall is laid along
+  the main roof's slope.
+- **Locked** (`fills/lock.rs`), the line is where the reference's plane meets the wall's side (`on_side`): a roof's slope is named by its
+  footprint's edge, `{id, face: {edge}}`, and is followed when the pitch, the height or the footprint changes. A slope that becomes a
+  gable, or a roof deleted, ends the lock and the pattern stays as it lies.
 - **What hides it.** A line is cut to its face's outline exactly, then kept where the picture's pixels show that face, so an end
   behind something nearer is right to a pixel, and a post a pixel wide cuts it.
 - **When it is too fine.** Lines under a pixel apart at the view's scale, foreshortened, are left out, as in plans, and a face
