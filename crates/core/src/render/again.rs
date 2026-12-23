@@ -595,15 +595,23 @@ mod tests {
         s.script(
             r#"wall {"points": [[60000, 0], [60000, 5000], [84000, 5000], [84000, 0]], "closed": true, "type": "Exterior - 300mm"}
             wall {"points": [[64000, 0], [64000, 5000]], "type": "Interior - 100mm"}
-            wall {"points": [[72000, 0], [72000, 5000]], "type": "Interior - 100mm"}
+            wall {"points": [[72000, 0], [72000, 5000]], "type": "Timber Frame - 134mm"}
             door {"at": [62000, 0], "type": "Single 800 x 2100"}
             door {"at": [64000, 2500], "type": "Single 800 x 2100"}
-            floor {"boundary": [[60000, 0], [84000, 0], [84000, 5000], [60000, 5000]]}
+            type {"category": "floor", "name": "Joists", "layers": [{"function": "substrate", "material": "Timber", "thickness": 18}, {"function": "structure", "material": "Timber", "thickness": 184}]}
+            type {"category": "roof", "name": "Rafters", "layers": [{"function": "substrate", "material": "Timber", "thickness": 18}, {"function": "structure", "material": "Timber", "thickness": 184}]}
+            floor {"boundary": [[60000, 0], [84000, 0], [84000, 5000], [60000, 5000]], "type": "Joists"}
+            roof {"footprint": [[60000, 0], [84000, 0], [84000, 5000], [60000, 5000]], "type": "Rafters", "offset": 2400}
             room {"point": [62000, 2500], "name": "Far"}
             room {"point": [78000, 2500], "name": "Farther"}
             tag {}"#,
         )
         .unwrap();
+        // The far building's wall, floor and roof are framed: their members are drawn again with them.
+        for kind in ["wall", "floor", "roof"] {
+            let last = of_kind(&s, kind).last().copied().unwrap();
+            s.execute("frame", &json!({"id": last, "type": crate::framing::DEFAULT_TYPE})).unwrap();
+        }
         let level = s.model.levels().into_iter().next().unwrap().0;
         (s, level)
     }
@@ -727,5 +735,35 @@ mod tests {
         assert!(first_difference(&d_square, &d_diamond).is_some(), "cap change must be detected by first_difference");
         assert!(first_difference(&d_diamond, &whole).is_none(), "cached redraw must match whole plan after cap change");
         assert!(rgba(&d_diamond, None).unwrap() == rgba(&whole, None).unwrap());
+    }
+
+    /// A framed wall's studs are drawn after every wall's layers: an edit away from the wall keeps them, and one that draws the
+    /// wall again draws them once.
+    #[test]
+    fn framed_walls_keep_their_studs_when_a_plan_is_drawn_again() {
+        let mut s = Session::new();
+        s.script(
+            r#"wall {"points": [[0, 0], [6000, 0], [6000, 4000], [0, 4000]], "closed": true, "type": "Timber Frame - 134mm"}
+            window {"at": [3000, 0]}
+            door {"at": [6000, 2000]}"#,
+        )
+        .unwrap();
+        let walls = of_kind(&s, "wall");
+        for wall in walls {
+            s.execute("frame", &json!({"id": wall, "type": crate::framing::DEFAULT_TYPE})).unwrap();
+        }
+        let level = s.model.levels().into_iter().next().unwrap().0;
+        let view = plan_fit(&s.model, level, 900, 600, false);
+        let studs = |d: &Drawing| d.subs.iter().filter(|s| s.is_some()).count();
+        assert!(studs(&draw_near(&s.model, level, view)) > 0, "the plan draws no studs to lose");
+        let (window, door) = (of_kind(&s, "window")[0], of_kind(&s, "door")[0]);
+        let list = [
+            ("tag", json!({"ids": [window]})),
+            ("tag", json!({"ids": [door]})),
+            ("undo", json!({})),
+            ("text", json!({"at": [3000, 2000], "text": "Kitchen"})),
+            ("move", json!({"ids": [window], "by": [400, 0]})),
+        ];
+        assert!(edits(&mut s, level, view, false, &list) > 0, "every edit drew the whole plan");
     }
 }
