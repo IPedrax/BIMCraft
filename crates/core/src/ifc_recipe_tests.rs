@@ -297,27 +297,70 @@ const GOLDEN_FAMILY: &str = r#"family {"name": "Golden", "category": "furniture"
 component {"family": "Golden", "type": "A", "at": [20000, 0], "angle": 30}
 component {"family": "Golden", "type": "B", "at": [22000, 0], "mirrored": true}"#;
 
+/// Families with nested ones: a cabinet with a handle two levels deep, a tapered pull (a blend) and a shared rail of two
+/// materials, placed as it is and mirrored; a box with a knob; one that is a shared rail alone; and a door with a lever, in a
+/// wall as it is and flipped. One shared part to a host: several come in either order run to run.
+fn golden_nested_model() -> crate::engine::Session {
+    let mut s = crate::engine::Session::new();
+    s.script(GOLDEN_NESTED).unwrap();
+    s
+}
+
+const GOLDEN_NESTED: &str = r#"family {"name": "Nest Cabinet", "category": "furniture", "types": {"A": {}}, "forms": [{"profile": [[0, 0], [600, 0], [600, 400], [0, 400]], "to": 800, "material": "Timber"}]}
+family {"name": "Nest Cabinet", "nest": {"name": "Handle", "definition": {"category": "generic", "types": {"H": {}}, "forms": [{"profile": [[0, 0], [200, 0], [200, 30], [0, 30]], "to": 20, "material": "Metal"}], "nested": [{"name": "Knob", "family": {"category": "generic", "types": {"K": {}}, "forms": [{"sketch": [{"centre": [0, 0], "radius": 12}], "from": 0, "to": 20, "material": "Glass"}]}}], "nested_instances": [{"family": "Knob", "type": "K", "at": [20, 15], "offset": 20}, {"family": "Knob", "type": "K", "at": [180, 15], "offset": 20}]}}}
+family {"name": "Nest Cabinet", "nest": {"name": "Pull", "definition": {"category": "generic", "types": {"P": {}}, "forms": [{"sketch": [{"start": [-20, -20], "end": [20, -20]}, {"start": [20, -20], "end": [20, 20]}, {"start": [20, 20], "end": [-20, 20]}, {"start": [-20, 20], "end": [-20, -20]}], "top": [{"centre": [0, 0], "radius": 12}], "from": 0, "to": 40, "material": "Metal"}]}}}
+family {"name": "Nest Cabinet", "nest": {"name": "Rail", "definition": {"category": "generic", "shared": true, "types": {"R": {}}, "forms": [{"profile": [[0, 0], [300, 0], [300, 20], [0, 20]], "to": 20, "material": "Metal"}, {"profile": [[0, 0], [300, 0], [300, 20], [0, 20]], "from": 20, "to": 25, "material": "Timber"}]}}}
+family {"name": "Nest Cabinet", "nested_instance": {"family": "Handle", "type": "H", "at": [100, 300], "offset": 800, "angle": 30}}
+family {"name": "Nest Cabinet", "nested_instance": {"family": "Pull", "type": "P", "at": [400, 150], "offset": 800, "angle": 15}}
+family {"name": "Nest Cabinet", "nested_instance": {"family": "Rail", "type": "R", "at": [150, 50], "offset": 800}}
+family {"name": "Nest Box", "category": "furniture", "types": {"A": {}}, "forms": [{"profile": [[0, 0], [300, 0], [300, 200], [0, 200]], "to": 100, "material": "Timber"}]}
+family {"name": "Nest Box", "nest": {"name": "Knob", "definition": {"category": "generic", "types": {"K": {}}, "forms": [{"sketch": [{"centre": [0, 0], "radius": 12}], "from": 0, "to": 20, "material": "Glass"}]}}}
+family {"name": "Nest Box", "nested_instance": {"family": "Knob", "type": "K", "at": [60, 40], "offset": 100}}
+family {"name": "Nest Rails", "category": "furniture", "types": {"A": {}}, "forms": []}
+family {"name": "Nest Rails", "nest": {"name": "Rail", "definition": {"category": "generic", "shared": true, "types": {"R": {}}, "forms": [{"profile": [[0, 0], [300, 0], [300, 20], [0, 20]], "to": 20, "material": "Metal"}]}}}
+family {"name": "Nest Rails", "nested_instance": {"family": "Rail", "type": "R", "at": [0, 0], "angle": 10}}
+family {"name": "Nest Door", "category": "door", "types": {"A": {}}, "parameters": [{"name": "Width", "value": 900}, {"name": "Height", "value": 2100}], "forms": [{"profile": [[-450, -25], [450, -25], [450, 25], [-450, 25]], "to": 2100, "material": "Timber"}]}
+family {"name": "Nest Door", "nest": {"name": "Lever", "definition": {"category": "generic", "types": {"L": {}}, "forms": [{"sketch": [{"start": [0, -10], "end": [120, -10]}, {"start": [120, -10], "end": [120, 10], "turn": 180}, {"start": [120, 10], "end": [0, 10]}, {"start": [0, 10], "end": [0, -10], "turn": 180}], "from": 0, "to": 20, "material": "Metal"}]}}}
+family {"name": "Nest Door", "nested_instance": {"family": "Lever", "type": "L", "at": [250, 40], "offset": 1000, "angle": 20}}
+component {"family": "Nest Cabinet", "type": "A", "at": [0, 0], "angle": 30}
+component {"family": "Nest Cabinet", "type": "A", "at": [3000, 0], "mirrored": true}
+component {"family": "Nest Box", "type": "A", "at": [6000, 0]}
+component {"family": "Nest Rails", "type": "A", "at": [8000, 0], "mirrored": true}
+@doors = wall {"points": [[0, 5000], [6000, 5000]], "height": 3000}
+door {"wall": "@doors.ids.0", "offset": 1500, "family": "Nest Door", "type": "A"}
+door {"wall": "@doors.ids.0", "offset": 4000, "family": "Nest Door", "type": "A", "flip_hand": true}"#;
+
+/// A model, and what each schema's text of it was: its hash and length.
+type Before = (fn() -> crate::engine::Session, [(Schema, u64, usize); 2]);
+
 /// What the writer before exact solids wrote of [`golden_model`] (the sample house and a family of arcs, holes, a void part
-/// way and a revolve, one type mirrored), its run-to-run parts and order taken out ([`steady`], [`unordered`]): its hash and
-/// length, IFC2x3 and IFC4.
-/// Made on the parent commit's code by the same functions.
-const BEFORE: [(Schema, u64, usize); 2] = [(Schema::Ifc2x3, GOLDEN_2X3.0, GOLDEN_2X3.1), (Schema::Ifc4, GOLDEN_4.0, GOLDEN_4.1)];
+/// way and a revolve, one type mirrored) and of [`golden_nested_model`] (nested parts, shared and not), its run-to-run parts
+/// and order taken out ([`steady`], [`unordered`]): its hash and length, IFC2x3 and IFC4.
+/// Made by the same functions on the code before each: before exact solids, and before nested parts had theirs.
+const BEFORE: [Before; 2] = [
+    (golden_model, [(Schema::Ifc2x3, GOLDEN_2X3.0, GOLDEN_2X3.1), (Schema::Ifc4, GOLDEN_4.0, GOLDEN_4.1)]),
+    (golden_nested_model, [(Schema::Ifc2x3, NESTED_2X3.0, NESTED_2X3.1), (Schema::Ifc4, NESTED_4.0, NESTED_4.1)]),
+];
 const GOLDEN_2X3: (u64, usize) = (0xed27_f950_6497_54f8, 1_020_664);
 const GOLDEN_4: (u64, usize) = (0xb466_0222_9292_54d7, 290_123);
+const NESTED_2X3: (u64, usize) = (0x015e_0cb3_918a_b8bd, 143_973);
+const NESTED_4: (u64, usize) = (0xae76_b616_85e2_ac88, 40_918);
 
 #[test]
 fn ifc2x3_and_faceted_ifc4_are_what_the_writer_wrote_before_exact_solids() {
-    for (schema, hash, len) in BEFORE {
-        let text = steady(&faceted(|| export_as(&golden_model().model, Origin::Internal, schema)));
-        // To see what changed: the text, written where `GOLDEN_OUT` says.
-        if let Ok(dir) = std::env::var("GOLDEN_OUT") {
-            std::fs::write(format!("{dir}/{schema:?}.txt"), &text).unwrap();
-        }
-        let text = unordered(&text);
-        assert_eq!((fnv(&text), text.len()), (hash, len), "{schema:?}");
-        if schema == Schema::Ifc2x3 {
-            // And IFC2x3 doesn't need the switch: it is written so anyway.
-            assert_eq!(unordered(&steady(&export_as(&golden_model().model, Origin::Internal, schema))), text);
+    for (k, (model, schemas)) in BEFORE.into_iter().enumerate() {
+        for (schema, hash, len) in schemas {
+            let text = steady(&faceted(|| export_as(&model().model, Origin::Internal, schema)));
+            // To see what changed: the text, written where `GOLDEN_OUT` says.
+            if let Ok(dir) = std::env::var("GOLDEN_OUT") {
+                std::fs::write(format!("{dir}/{k}-{schema:?}.txt"), &text).unwrap();
+            }
+            let text = unordered(&text);
+            assert_eq!((fnv(&text), text.len()), (hash, len), "model {k}, {schema:?}");
+            if schema == Schema::Ifc2x3 {
+                // And IFC2x3 doesn't need the switch: it is written so anyway.
+                assert_eq!(unordered(&steady(&export_as(&model().model, Origin::Internal, schema))), text);
+            }
         }
     }
 }
