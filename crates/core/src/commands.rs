@@ -650,7 +650,7 @@ pub static ALL: &[Command] = &[
          whose plan cuts a wall there, then the highest below 0; with `family`, a door family's `type` (its first by default), \
          which sizes the opening and draws the door; `sill` is above `level`, and it is on that level from then on: it schedules there, and `elements` and \
          `modify` read its `sill` from there (`modify` with `level` alone changes the level it is on, not where it stands; null, \
-         the one it stands on); without `level`, `sill` is above the wall's level, and it is on the highest building story at or below it; in a wall that starts over its level, a sill under its base is above the base instead, \
+         the one it stands on); without `level`, `sill` is above the wall's level, and it is on the highest building story at or below it; in a wall that starts over its level, a `sill` under its base is refused, and with none given the type's is above the base there; the reply's `sill` is over the `level` it is on, \
          a door by half its height; it may rise past a low wall's top, as Revit lets it. In a slanted \
          wall it stands upright (Revit's Vertical) unless `slanted`, when it leans with the wall; the wall is cut the same. In a \
          curtain wall, `wall` with `column` and `row` (or `at`) puts the door into that panel: its panel goes, and the door family \
@@ -3564,6 +3564,10 @@ pub static ALL: &[Command] = &[
          them (Revit's Disallow Join). A wall given another `location` keeps that line where it is and moves across it; with \
          `keep: body` it stays where it is and its line moves across it instead. \
          A door's or a window's `head_height`, how high its head stands over its level, sets its `sill` (its size is its type's). \
+         A wall's `base_offset` leaves its doors and windows at their height over their level (`openings_kept`, how many); one the wall \
+         no longer reaches there goes onto its base, and one on a base over its level comes down with it, as low as the level \
+         (`openings_with_base`, their ids). A level's `elevation` takes the doors and windows on it along (`openings_moved`, how many), \
+         but those their wall has no room for (`openings_left`, their ids). \
          A filled region's, a floor's or a toposolid's model pattern is set by `pattern_origin` [x, y], plan mm, where its lines start, and \
          `pattern_angle`, degrees counter-clockwise (both shown by `elements`); to put a pattern line of one on a reference \
          line, Model::align_pattern gives the `pattern_origin` that does. A sheet's `orientation` is landscape or portrait: \
@@ -16607,8 +16611,11 @@ fn opening(s: &mut Session, p: &Value, is_door: bool) -> R {
         let wall = o.host;
         s.model_mut().set_panel_opening(wall, cell, true);
     }
+    // Its sill as `elements` has it, over the level it is on, which needn't be the one its number was given over.
+    let sill = s.model.sill_height(&e);
+    let level = s.model.level_of(&e).and_then(|l| s.model.level(l)).map(|l| l.name.clone());
     let id = s.model_mut().insert(e);
-    Ok(json!({"id": id, "host": host, "offset": offset, "mark": mark}))
+    Ok(json!({"id": id, "host": host, "offset": offset, "mark": mark, "level": level, "sill": sill}))
 }
 
 /// The door or window `p` asks for, before it is in the model: what the `door` and `window` commands insert, and what
@@ -16719,12 +16726,22 @@ fn build_opening(m: &Model, p: &Value, is_door: bool) -> Result<Element, String>
         Some(_) => 900.0,
         None => types.get(&type_name).map_or(0.0, |t| t.sill),
     });
-    let sill = num(c, p, "sill")?.unwrap_or(default_sill);
+    let given_sill = num(c, p, "sill")?;
+    let sill = given_sill.unwrap_or(default_sill);
     // Files and all geometry keep the sill relative to the host's own base; it is given above its level. In a wall that starts
-    // over its own level, so high that this is under it, it is given above the wall's base.
+    // over its own level, a type's sill that is under the base is taken above the base; one given is refused there.
     let level = requested_level.or_else(|| m.wall(host).map(|w| m.base_story(w)));
     let mut sill = match (level, m.wall(host)) {
         (Some(level), Some(w)) => match m.sill_from(w, level) + sill {
+            under if under < -TOL && given_sill.is_some() && crate::curtain::pattern(m, w).is_none() => {
+                let (host, over) = (m.elements.id(host), m.own_base(w) - m.elevation(level));
+                let level = m.level(m.elements.id(level).unwrap_or_default()).map_or("its level", |l| l.name.as_str());
+                let least = (over * 10.0).ceil() / 10.0;
+                let starts = format!("{} {}", least.abs(), if over < 0.0 { "below" } else { "above" });
+                let wall = host.map_or_else(|| "the wall".into(), |h| format!("wall {h}"));
+                return Err(bad(c, format!("{wall} starts {starts} {level}: give a `sill` of {least} or more")));
+            }
+            under if (-TOL..0.0).contains(&under) => 0.0,
             under if under < 0.0 && level == w.level && sill >= 0.0 => sill,
             z => z,
         },
@@ -28412,8 +28429,14 @@ fn modify(s: &mut Session, p: &Value) -> R {
         _ => None,
     });
     // Doors and windows stand over their level: where it goes up or down, or their wall's base does on the level it is on, how
-    // far each has to go in its wall.
-    let mut lifted: Vec<(Id, f64)> = Vec::new();
+    // far each has to go in its wall. Where the base moved, what stands on a base over its level goes with it, as low as the level.
+    struct Lift {
+        id: Id,
+        by: f64,
+        base_moved: bool,
+        on_base: bool,
+    }
+    let mut lifted: Vec<Lift> = Vec::new();
     {
         let m = &*s.model;
         let rises: BTreeMap<Guid, f64> = edited
@@ -28445,7 +28468,9 @@ fn modify(s: &mut Session, p: &Value) -> R {
                 let rise = |l: Guid| rises.get(&l).copied().unwrap_or(0.0);
                 let by = m.level_of(e).map_or(0.0, rise) - rise(wall.level) - bases.get(&o.host).copied().unwrap_or(0.0);
                 if by.abs() > TOL && !edited.iter().any(|(other, _)| other == id) {
-                    lifted.push((*id, by));
+                    let over = m.level_of(e).is_some_and(|l| m.own_base(wall) > m.elevation(l) + TOL);
+                    let on_base = over && m.opening_middle(o).1.abs() <= TOL;
+                    lifted.push(Lift { id: *id, by, base_moved: bases.contains_key(&o.host), on_base });
                 }
             }
         }
@@ -28455,29 +28480,41 @@ fn modify(s: &mut Session, p: &Value) -> R {
         m.elements.insert(id, e);
     }
     let (mut moved, mut left) = (0, Vec::new());
-    for (id, by) in lifted {
-        let fits = match m.elements.get(id) {
-            Some(Element::Door(o) | Element::Window(o)) => m.wall(o.host).is_some_and(|w| {
-                let (sill, top) = (m.opening_middle(o).1 + by, m.own_top(w) - m.own_base(w));
-                sill >= 0.0 && sill < top - TOL
-            }),
-            _ => false,
+    let (mut kept, mut with_base) = (0, Vec::new());
+    for Lift { id, by, base_moved, on_base } in lifted {
+        let Some(e) = m.elements.get(id) else { continue };
+        let (Element::Door(o) | Element::Window(o)) = e else { continue };
+        let Some(w) = m.wall(o.host) else { continue };
+        let was = m.opening_middle(o).1;
+        // Its bottom over the wall's base as it is now.
+        let sill = match m.level_of(e) {
+            Some(l) if base_moved && on_base => (m.elevation(l) - m.own_base(w)).max(0.0),
+            _ if base_moved => (was + by).max(0.0),
+            _ => was + by,
         };
-        match m.elements.get_mut(id) {
-            Some(Element::Door(o) | Element::Window(o)) if fits => {
-                o.sill += by;
-                moved += 1;
-            }
-            _ => left.push(id),
+        let fits = sill >= 0.0 && sill < m.own_top(w) - m.own_base(w) - TOL;
+        if fits && let Some(Element::Door(o) | Element::Window(o)) = m.elements.get_mut(id) {
+            o.sill += sill - was;
+        }
+        match base_moved {
+            true if fits && (sill - was - by).abs() <= TOL => kept += 1,
+            true => with_base.push(id),
+            false if fits => moved += 1,
+            false => left.push(id),
         }
     }
-    // What went up or down with its level, and what stayed for want of wall there.
+    // What went up or down with its level, and what stayed for want of wall there; and what a moved base left where it stands,
+    // and what went with it.
     let with_level = |mut out: Value| {
-        if moved > 0 {
-            out["openings_moved"] = json!(moved);
+        for (key, n) in [("openings_moved", moved), ("openings_kept", kept)] {
+            if n > 0 {
+                out[key] = json!(n);
+            }
         }
-        if !left.is_empty() {
-            out["openings_left"] = json!(left);
+        for (key, ids) in [("openings_left", &left), ("openings_with_base", &with_base)] {
+            if !ids.is_empty() {
+                out[key] = json!(ids);
+            }
         }
         out
     };

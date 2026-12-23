@@ -130,7 +130,7 @@ mod tests {
         let door = place(&mut s, "door", 2500.0, json!({}));
         // The wall dropped to cover the rim: nothing in it goes down, and what is put in it stands on the floor.
         let r = run(&mut s, "modify", json!({"id": wall, "base_offset": -300}));
-        assert_eq!(r["openings_moved"], 3, "{r}");
+        assert_eq!((&r["openings_kept"], r.get("openings_with_base"), r.get("openings_moved")), (&json!(3), None, None), "{r}");
         let after = place(&mut s, "window", 6000.0, json!({"level": "Level 1", "sill": 900}));
         let another = place(&mut s, "door", 7200.0, json!({}));
         for (id, sill, z) in
@@ -140,10 +140,41 @@ mod tests {
         }
         // Raised onto a curb: the windows stay, and the doors go up with it, for the wall has nothing under them.
         let r = run(&mut s, "modify", json!({"id": wall, "base_offset": 150}));
-        assert_eq!((&r["openings_moved"], r["openings_left"].as_array().map(Vec::len)), (&json!(3), Some(2)), "{r}");
+        assert_eq!((&r["openings_kept"], &r["openings_with_base"]), (&json!(3), &json!([door, another])), "{r}");
         assert_eq!((get(&mut s, &before)["sill"].clone(), stored(&s, &before)), (json!(900.0), 750.0));
+        // Onto the curb and no higher; higher with it, then down with it again, as low as the floor.
+        for (base, sill, z) in [
+            (150, 150.0, 0.0),
+            (400, 400.0, 0.0),
+            (100, 100.0, 0.0),
+            (0, 0.0, 0.0),
+            (-300, 0.0, 300.0),
+            (150, 150.0, 0.0),
+            (-300, 0.0, 300.0),
+        ] {
+            run(&mut s, "modify", json!({"id": wall, "base_offset": base}));
+            assert_eq!((get(&mut s, &door)["sill"].clone(), stored(&s, &door)), (json!(sill), z), "a base at {base}");
+            assert_eq!(get(&mut s, &before)["sill"], 900.0, "a base at {base}");
+        }
         run(&mut s, "undo", json!({}));
-        assert_eq!((stored(&s, &before), stored(&s, &door)), (1200.0, 300.0), "one step");
+        assert_eq!((stored(&s, &before), stored(&s, &door)), (750.0, 0.0), "one step");
+    }
+
+    #[test]
+    fn a_sill_given_under_the_walls_base_is_refused_and_a_types_stands_on_it() {
+        let (mut s, wall) = house();
+        run(&mut s, "modify", json!({"id": wall, "base_offset": 200}));
+        for (kind, more) in
+            [("window", json!({"sill": 100})), ("window", json!({"sill": 190, "level": "Level 1"})), ("door", json!({"sill": 0}))]
+        {
+            let mut p = json!({"wall": wall, "at": [1000, 0]});
+            p.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            let e = s.execute(kind, &p).unwrap_err();
+            assert!(e.contains(&format!("wall {wall} starts 200 above Level 1: give a `sill` of 200 or more")), "{e}");
+        }
+        assert_eq!(run(&mut s, "window", json!({"wall": wall, "at": [1000, 0], "sill": 200}))["sill"], 200.0);
+        assert_eq!(run(&mut s, "door", json!({"wall": wall, "at": [2500, 0]}))["sill"], 200.0, "on the curb");
+        assert_eq!(run(&mut s, "window", json!({"wall": wall, "at": [4000, 0], "level": "Level 2", "sill": 900}))["sill"], 900.0);
     }
 
     #[test]

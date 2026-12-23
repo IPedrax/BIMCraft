@@ -246,7 +246,9 @@ impl Cells {
         let clicked = ui.input(|i| i.pointer.any_click() && i.pointer.interact_pos().is_some_and(|p| outer.contains(p)));
         self.take_keys |= clicked && self.at.is_some();
         ui.painter().rect_filled(outer, 0.0, pal().surface);
-        let mut inside = ui.new_child(UiBuilder::new().id_salt(id).max_rect(outer.shrink(1.0)));
+        // A few pixels short of the frame, so a column cut there reads as one to scroll to.
+        let within = Rect::from_min_max(outer.min + vec2(1.0, 1.0), outer.max - vec2(5.0, 1.0));
+        let mut inside = ui.new_child(UiBuilder::new().id_salt(id).max_rect(within));
         ScrollArea::both().id_salt((id, "scroll")).auto_shrink([false, false]).show_viewport(&mut inside, |ui, view| {
             self.draw(ui, id, view, grid, typed_in, &mut did);
         });
