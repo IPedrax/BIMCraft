@@ -571,7 +571,7 @@ impl<'a> Scene<'a> {
                         s.points.push((head, Kind::Anchor, of));
                         // Typed, its leader comes as its type says too; what it says is kept.
                         if t.leader.unwrap_or_else(|| t.type_name.is_some() && m.tag_leads(t, head - host, &m.tag_text(t))) {
-                            s.points.push((host, Kind::Anchor, of));
+                            s.points.push((host + t.leader_end.unwrap_or(P2(0.0, 0.0)), Kind::Anchor, of));
                         }
                     }
                 }

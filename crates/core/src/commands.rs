@@ -2630,14 +2630,16 @@ pub static ALL: &[Command] = &[
          never upside down. `type` names a tag type (`tag_type`), which says what the tag shows and its shape (without one, or a `label`, what it names \
          has its kind's default; null, no type); `category` may list several kinds; such a tag \
          stands where its type puts it until it is moved. `leader` runs a line to what it names, or none; without it, or null, as its type says. `modify` changes it: `type` (null for none), and `offset: null` puts it \
-         back where it belongs",
+         back where it belongs; `leader_bend: [dx, dy]` bends its leader there, `leader_end` ends it there (both mm from the point it \
+         names, and going with it) and `leader_side` left|right|top|bottom is the side of its words it leaves from, null for each as at \
+         first",
         tag,
     ),
     edit(
         "tag_type",
         ui_msg!("Tag Types"),
         &[],
-        "{name?, of?, like?, rename?, delete?: true, parts?, text_type?, shape?, background?, position?, gap?, orientation?, leader?, default?, starters?: true} a tag type of \
+        "{name?, of?, like?, rename?, delete?: true, parts?, text_type?, shape?, background?, position?, gap?, orientation?, leader?, leader_arrowhead?, arrowhead_size?, default?, starters?: true} a tag type of \
          the project's: `of` the kind its tags name (door, window, wall, room, floor, component…, or component/plumbing and the \
          other family categories for components of those families alone), `parts` what they say, in order: \
          [{parameter, prefix?, suffix?, break?}], each a field a schedule of `of` has or a project parameter, the words before and \
@@ -2645,7 +2647,8 @@ pub static ALL: &[Command] = &[
          type of the project's (null, the drawing's own lettering), `shape` none|box|hexagon|circle and `background` solid|clear. \
          `position` beside|above|centered|below|left|right is where its tags stand until moved, `gap` mm on paper clear of what \
          they name (beside, as a tag of no type goes; above is up in the view, or, for a tag whose orientation is model, up from its words), \
-         `orientation` how a new tag of it lies, and `leader` auto|always|never: auto, once it is moved clear by hand. A \
+         `orientation` how a new tag of it lies, and `leader` auto|always|never: auto, once it is moved clear by hand. `leader_arrowhead` \
+         filled|empty|dot|empty_dot|none (none) ends its leaders, `arrowhead_size` mm on paper (2.5). A \
          new one starts as `like` says, else as a tag of no type draws. `rename` renames it, its tags following; `delete` takes it \
          away while no tag is of it. `default: true` makes it the type new tags of its kind take. `starters: true` alone gives the \
          project the starter types it lacks and makes them the defaults of kinds that have none, as a new project has them. Without \
@@ -18858,6 +18861,9 @@ fn tag(s: &mut Session, p: &Value) -> R {
                 offset: offset.or_else(|| type_name.is_none().then(|| m.tag_offset(host))),
                 type_name,
                 leader,
+                leader_bend: None,
+                leader_end: None,
+                leader_side: None,
                 label: label.clone(),
             }
         })
@@ -18912,6 +18918,8 @@ fn tag_type(s: &mut Session, p: &Value) -> R {
             "gap",
             "orientation",
             "leader",
+            "leader_arrowhead",
+            "arrowhead_size",
             "default",
             "starters",
         ],
@@ -18955,7 +18963,9 @@ fn tag_type(s: &mut Session, p: &Value) -> R {
     };
     let mut v = serde_json::to_value(&t).map_err(|e| bad(c, e.to_string()))?;
     if let Some(o) = v.as_object_mut() {
-        for key in ["parts", "text_type", "shape", "background", "position", "gap", "orientation", "leader"] {
+        for key in
+            ["parts", "text_type", "shape", "background", "position", "gap", "orientation", "leader", "leader_arrowhead", "arrowhead_size"]
+        {
             match p.get(key) {
                 None => {}
                 Some(Value::Null) if key != "text_type" => {}
@@ -27849,6 +27859,9 @@ const PLACED_BY: &[&str] = &[
     "curve",
     "path",
     "leader",
+    "leader_bend",
+    "leader_end",
+    "leader_side",
     "justification",
     "extrusion",
     "parent",
@@ -28874,26 +28887,49 @@ fn turned(f: &dyn Fn(P2) -> P2, at: P2, angle: f64) -> (P2, f64) {
     (a, degrees((b.1 - a.1).atan2(b.0 - a.0).to_degrees()))
 }
 
-/// Where `mo` takes the heads of the tags among `ids`, and the points they name.
-fn tag_heads(m: &Model, ids: &[Id], mo: &Motion) -> Vec<(Id, (P2, P2))> {
+/// Where a motion takes a tag's words, the point it names, its leader's bend and end, and the way to the side its leader leaves from.
+#[derive(Clone, Copy)]
+struct TagMove {
+    head: P2,
+    anchor: P2,
+    bend: Option<P2>,
+    end: Option<P2>,
+    side: Option<P2>,
+}
+
+/// Where `mo` takes the tags among `ids`.
+fn tag_moves(m: &Model, ids: &[Id], mo: &Motion) -> Vec<(Id, TagMove)> {
     ids.iter()
-        .filter_map(|id| match m.elements.get(id) {
-            Some(Element::Tag(t)) => m.tag_head(t).map(|(anchor, head)| (*id, ((mo.map)(head), (mo.map)(anchor)))),
-            _ => None,
+        .filter_map(|id| {
+            let Some(Element::Tag(t)) = m.elements.get(id) else { return None };
+            let (anchor, head) = m.tag_head(t)?;
+            let to = |p: P2| (mo.map)(anchor + p);
+            let way = |s: crate::model::TagSide| {
+                let (x, y) = (heading(render::tag_turn(m, t, 0.0)), s.way());
+                to(x * y.0 + x.perp() * y.1) - to(P2(0.0, 0.0))
+            };
+            let (bend, end) = (t.leader_bend.map(to), t.leader_end.map(to));
+            Some((*id, TagMove { head: (mo.map)(head), anchor: (mo.map)(anchor), bend, end, side: t.leader_side.map(way) }))
         })
         .collect()
 }
 
-/// Tag `id`, its head put at `head` whatever its door or window did. One that stands where its type puts it still does when
-/// what it names went with it, to `anchor`; moved without it, it stays where it was put.
-fn place_tag(m: &mut Model, id: Id, (head, anchor): (P2, P2)) {
+/// Tag `id`, its words put where `to` says whatever its door or window did. One that stands where its type puts it still does when
+/// what it names went with it; moved without it, it stays where it was put, its leader's bend and end where they were.
+fn place_tag(m: &mut Model, id: Id, to: TagMove) {
     let Some(Element::Tag(t)) = m.elements.get(id) else { return };
     let Some(a) = m.anchor(t.host) else { return };
-    if t.offset.is_none() && a.dist(anchor) < 0.01 {
-        return;
-    }
+    let along = a.dist(to.anchor) < 0.01;
+    // The side its leader left from is on the same side of the page's things, whichever that is of its words now.
+    let x = heading(render::tag_turn(m, t, 0.0));
+    let side = to.side.map(|w| crate::model::TagSide::toward(P2(w.dot(x), w.dot(x.perp()))));
     if let Some(Element::Tag(t)) = m.elements.get_mut(id) {
-        t.offset = Some(micron(head - a));
+        if along {
+            (t.leader_bend, t.leader_end, t.leader_side) = (to.bend.map(|p| micron(p - a)), to.end.map(|p| micron(p - a)), side);
+        }
+        if t.offset.is_some() || !along {
+            t.offset = Some(micron(to.head - a));
+        }
     }
 }
 
@@ -29062,7 +29098,7 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
         with_openings.extend(hosted_openings(m, &moving_guids));
     }
     refuse_pinned(c, m, &with_openings, "move")?;
-    let heads = tag_heads(m, ids, mo);
+    let tags = tag_moves(m, ids, mo);
     // Doors and windows of walls taken whole ride along.
     let carried = |host: Guid| moving_guids.contains(&host) && end.is_none();
     let mut walls: BTreeMap<Id, Wall> = BTreeMap::new();
@@ -29512,8 +29548,8 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
             }
         }
     }
-    for (id, head) in heads {
-        place_tag(m, id, head);
+    for (id, to) in tags {
+        place_tag(m, id, to);
     }
     Ok(())
 }
@@ -29550,7 +29586,7 @@ fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
     let hosts_copied = copying_guids.clone();
     let panel = |e: &Element| matches!(e, Element::Wall(Wall { panel_of: Some(q), .. }) if hosts_copied.contains(&q.host));
     copying_guids.extend(m.elements.iter().filter(|(_, e)| panel(e)).map(|(id, _)| m.guid(*id)));
-    let heads: BTreeMap<Id, (P2, P2)> = tag_heads(m, ids, mo).into_iter().collect();
+    let tags: BTreeMap<Id, TagMove> = tag_moves(m, ids, mo).into_iter().collect();
     let mut copies = Vec::new();
     // Dimensions and tags, copied last: they may refer to copies.
     let mut notes = Vec::new();
@@ -29704,8 +29740,8 @@ fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
             _ => {}
         }
         let id = m.insert(e);
-        if let Some(&head) = heads.get(&from) {
-            place_tag(m, id, head);
+        if let Some(&to) = tags.get(&from) {
+            place_tag(m, id, to);
         }
         made.push(id);
     }
