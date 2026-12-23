@@ -1966,6 +1966,7 @@ pub(crate) fn draw_traced(m: &Model, id: impl Key) -> Option<(Drawing, Vec<(usiz
     d.weights = m.line_weights().at(m.units.default_scale());
     d.own(m.elements.id(id));
     folding_marks(&mut d, m, id, paper);
+    d.notes.extend(crate::family::revision_table::left_out(m, guid));
     let mut scene = None;
     let mut drawn = Vec::new();
     let work = Work::new();

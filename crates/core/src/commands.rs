@@ -4237,8 +4237,9 @@ pub static ALL: &[Command] = &[
         ui_msg!("Revisions"),
         "{sheet?: id, GUID or number} the project's revisions in order, as `revisions`, or those of one sheet: each its `sequence` \
          (its place in the project's list, from 1), `id`, `guid`, `number`, `numbering`, `date`, `description`, `issued`, \
-         `issued_to`, `issued_by`, `show`, how many `clouds` it has and the `sheets` it is on. A sheet's are those of the clouds \
-         on it and in its views, those ticked for it and those it was issued with. Also `numberings` and `cloud_arc`",
+         `issued_to`, `issued_by`, `show`, how many `clouds` it has and the `sheets` it is on (`{id, number, by}`, `by` why: \
+         `cloud`, one it shows; `added`, by `add_to`; `issued`, issued with it). A sheet's are those of the clouds on it and in \
+         its views, those added to it and those it was issued with. Also `numberings` and `cloud_arc`",
         revisions::revisions,
     ),
     edit(
@@ -4248,9 +4249,10 @@ pub static ALL: &[Command] = &[
         "{id?, number?, numbering?, date?, description?, issued?, issued_to?, issued_by?, show?: cloud_and_tag|tag|none, add_to?: \
          [sheet, …], remove_from?: [sheet, …]} without `id`, a new revision, last in the list; with it (an id, a GUID or a \
          number), that one's row changed by what is given. Its `number` is worked out by its `numbering` (`revision_numbering`; \
-         null, none) from its place unless one is typed (null goes back). `date` is kept as typed. `show` says what of it views \
+         null, none) from its place unless one is typed (null goes back; one another revision has is refused). `date` is kept as typed. `show` says what of it views \
          draw. `issued: true` keeps the sheets it is on, and from then on its row, number and clouds can't change until `issued: \
-         false`. `add_to` puts it on sheets (ids or numbers) with no cloud of it, `remove_from` takes that back. Returns its row",
+         false`. `add_to` puts it on sheets (ids or numbers) with no cloud of it, `remove_from` takes that back and, once `issued` is \
+         cleared, takes it off those it was issued with. Returns its row",
         revisions::revision,
     ),
     edit(

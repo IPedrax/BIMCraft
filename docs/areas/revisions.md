@@ -19,20 +19,25 @@ numbering counts its own rows. A number typed for a row stands in its place, and
 `Model::revision_number(guid, view or sheet)` for one. Numbers run through the project; with `revisions_by_sheet`
 (`revision_settings` `by_sheet`) a revision's number is its place among its sheet's, so the first on every sheet is 1. A view
 is numbered as the sheet it is on, and one on no sheet as a sheet of its own. The project's list then has no number for a row
-but one typed, which is its number on every sheet. An issued revision keeps the number it has on each sheet it was issued with.
+but one typed, which is its number on every sheet. An issued revision keeps the number it has on each sheet it was issued with, so by sheet a command that would shift one is
+refused: an earlier revision added to that sheet, or a view with a cloud of one placed on it or taken off. Two revisions can't be
+typed the same number.
 
 ## Clouds
 
 A cloud is a detail line with `cloud`, of the category `revisioncloud`: views hide and override clouds apart from lines. Its
 arcs are `paper`, as long on paper as `Model::cloud_arc` says at the view's scale, or a length in the view's own terms. A new
-one is on the last revision not issued, or on one made for it where the project has none. `cloud` text naming no revision makes
+one is on the last revision not issued, or on one made for it where the project has none; so is a copy of an issued
+revision's cloud. A group with one is not copied: its members follow its type. A cloud brought from another project keeps its
+revision by GUID, else brings its row, last in the list and not issued. `cloud` text naming no revision makes
 one of that number (`Model::settle_revisions`), which is also how a file from before the list (FORMAT 22) gets its rows.
 
 ## Sheets
 
 `Model::revisions_on(sheet)` is what a title block and a revision table show: the revisions of the clouds the sheet shows (its
 own and its views', where the crop leaves any of them, hidden or not), those ticked for it by hand (`revision` `add_to`), and
-those it was issued with. Title blocks have Current Revision, its Date, its Description, Issued To and Issued By.
+those it was issued with, which stay after Issued is cleared until `remove_from` takes them off (`Model::why_on_sheet` says which
+of the three it is). Title blocks have Current Revision, its Date, its Description, Issued To and Issued By.
 
 ## Tags
 
@@ -54,7 +59,8 @@ Two, both the revisions of the sheet they are on (`revision_table_tests.rs`):
 - A **title block's table** (`family/revision_table.rs`): a symbol, `revisions`, of a title block family, so nobody places it
   sheet by sheet. Its corner never moves: it grows up from its bottom left, the latest on top, or down from its top left. Its
   columns, widths, row and text heights are numbers or formulas of the family's parameters; a description too long for its
-  column takes more lines and its row grows; past its most rows it shows the latest. The rows come with the title block's
+  column takes more lines and its row grows; past its most rows it shows the latest, and
+  the drawing's notes say so. A word wider than its column runs over the rule. The rows come with the title block's
   values (`title_block::values_on`), and the Family Editor, where there are none, draws two samples. Annotate > Detail >
   Revision Table places one (`editor/revision_table.rs`).
 

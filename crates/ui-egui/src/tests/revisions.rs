@@ -82,14 +82,31 @@ fn the_picked_row_moves_merges_and_is_deleted() {
 }
 
 #[test]
+fn a_revision_is_put_on_a_sheet_and_taken_off_it() {
+    let mut h = opened(&format!("{BOX}\n{TWO}\nsheet {{\"number\": \"A1\", \"name\": \"Plans\"}}"));
+    press(&mut h, "Revision 2");
+    assert!(h.query_by_label("On no sheet yet").is_some());
+    press(&mut h, "Add to Sheet…");
+    press(&mut h, "A1 Plans");
+    let sheet = ids(&h, "sheet")[0];
+    assert_eq!(h.state().session.model.revisions_on(sheet), [1]);
+    press(&mut h, "Issued 2");
+    assert!(h.query_by_label("Take off A1 Plans").is_none(), "issued with it");
+    press(&mut h, "Issued 2");
+    press(&mut h, "Take off A1 Plans");
+    assert!(h.state().session.model.revisions_on(sheet).is_empty());
+}
+
+#[test]
 fn a_numbering_of_ones_own_is_made_and_picked_and_the_arcs_are_typed_in_the_projects_units() {
     let mut h = opened(&format!("units {{\"length\": \"ft-in\"}}\n{BOX}\n{TWO}"));
-    choose(&mut h, "Numberings", "New Numbering\u{2026}");
+    press(&mut h, "Numbering Styles\u{2026}");
+    press(&mut h, "New Numbering\u{2026}");
     type_into(&mut h, "Numbering Name", "Bulletins");
     type_into(&mut h, "Before It", "B-");
     press(&mut h, "Save Numbering");
     press(&mut h, "Revision 2");
-    choose(&mut h, "Numbered with", "Bulletins (B-1, B-2, B-3)");
+    choose(&mut h, "This revision's numbers", "Bulletins (B-1, B-2, B-3)");
     assert_eq!(rows(&h), [row("1", "Permit set"), row("B-1", "Porch")]);
     cell(&mut h, "Cloud arcs on paper", "1/2\"");
     assert_eq!(h.state().session.model.cloud_arc, 12.7);
@@ -151,6 +168,24 @@ fn the_tags_family_opens_at_a_size_to_work_at() {
     assert!(lo[0] < -5.0 && hi[0] > 5.0 && hi[0] - lo[0] < 40.0, "the triangle with room round it, no sheet: {lo:?} {hi:?}");
 }
 
+#[test]
+fn find_has_the_window_and_the_cloud() {
+    let mut h = app(BOX);
+    let found = |h: &Harness<BimApp>, q: &str| h.state().find_matches(q).into_iter().map(|(label, ..)| label).collect::<Vec<_>>();
+    let all = found(&h, "revision");
+    assert!(all.iter().any(|l| l == "Revisions") && all.iter().any(|l| l == "Revision Cloud"), "{all:?}");
+    assert!(found(&h, "cloud").iter().any(|l| l == "Revision Cloud"));
+    let id = |h: &Harness<BimApp>, name: &str| h.state().find_matches(name).into_iter().find(|(l, ..)| l == name).unwrap().2;
+    for name in ["Revision Cloud", "Revisions"] {
+        let crate::find::Found::Action(a) = id(&h, name) else { panic!("{name} is an action") };
+        let ctx = h.ctx.clone();
+        h.state_mut().execute_action(&ctx, &a);
+        h.run();
+    }
+    assert!(h.state().drawing.cloud.is_some(), "the tool draws clouds");
+    assert!(h.state().revisions.is_some(), "the window is open");
+}
+
 /// The Revisions window, the clouds and their tags in a plan, and the tag's Type Properties, light and dark: `revisions-*.png`
 /// where `BIMCRAFT_REVISION_SHOTS` says (only then).
 #[test]
@@ -207,6 +242,10 @@ fn revision_screenshots() {
         press(&mut h, "Revision Table");
         super::family_views::click_family(&mut h, [100.0, 60.0, 0.0]);
         save(&mut h, "table-family");
+        h.set_size(vec2(1280.0, 1200.0));
+        h.run();
+        h.get_by_label("Issued By").scroll_to_me();
+        save(&mut h, "table-columns");
     }
 }
 
@@ -214,10 +253,10 @@ fn revision_screenshots() {
 fn numbered_by_sheet_the_list_says_so_and_the_schedule_opens_on_the_project() {
     let mut h = opened("");
     press(&mut h, "New Revision");
-    press(&mut h, "Numbered");
+    press(&mut h, "Count revisions");
     press(&mut h, "By sheet");
     assert!(h.state().session.model.revisions_by_sheet);
-    press(&mut h, "Numbered");
+    press(&mut h, "Count revisions");
     press(&mut h, "By project");
     assert!(!h.state().session.model.revisions_by_sheet);
     h.state_mut().revisions = None;

@@ -106,6 +106,17 @@ impl Revision {
     }
 }
 
+/// Why a sheet lists a revision ([`Model::why_on_sheet`]); more than one can hold.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Why {
+    /// It shows a cloud of it.
+    pub cloud: bool,
+    /// It was put on the sheet by hand.
+    pub ticked: bool,
+    /// It was issued with the sheet.
+    pub issued: bool,
+}
+
 /// How a numbering counts.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -451,6 +462,25 @@ impl Model {
         Revision { guid: self.elements.fresh(), numbering, ..Revision::default() }
     }
 
+    /// [`Model::next_revision`] put in the list: what a cloud goes on where no revision is open.
+    pub(crate) fn start_revision(&mut self) -> Guid {
+        let r = self.next_revision();
+        let g = r.guid;
+        self.revisions.push(r);
+        g
+    }
+
+    /// Why revision `g` is on sheet `sheet`: of a cloud it shows, ticked for it, issued with it.
+    pub fn why_on_sheet(&self, g: Guid, sheet: Guid) -> Why {
+        Why {
+            cloud: self
+                .clouds_drawn()
+                .any(|(_, l)| l.revision == Some(RevisionRef::Of(g)) && self.sheets_of_cloud_in(l, &self.on_sheet(sheet)).contains(&sheet)),
+            ticked: self.sheet(sheet).is_some_and(|s| s.revisions.contains(&g)),
+            issued: self.revision(g).is_some_and(|(_, r)| r.issued_sheets.contains(&sheet)),
+        }
+    }
+
     /// Every cloud placed in a view or on a sheet.
     pub fn clouds_drawn(&self) -> impl Iterator<Item = (Id, &DetailLine)> {
         self.rare(CLOUD).into_iter().filter_map(|id| match self.elements.get(id) {
@@ -780,13 +810,16 @@ impl Model {
 }
 
 /// What a command left of the clouds' revisions put right, from `before`: text made the revision it means; a cloud copied
-/// from an issued one, which holds its clouds as issued, on the open revision or none; sheets gone out of the records.
+/// from an issued one, which holds its clouds as issued, on the open revision, or one made for it as for a new cloud; sheets gone out of the records.
 pub(crate) fn settle(s: &mut crate::engine::Session, before: &Model) {
     let m = &s.model;
     // A cloud made a plain line again has nothing to tag.
-    let was = |t: &Tag| matches!(m.elements.get(t.host), Some(Element::DetailLine(l)) if l.cloud.is_none());
-    if !before.rare(CLOUD).is_empty() {
-        let gone: Vec<Id> = m.elements.iter().filter(|(_, e)| matches!(e, Element::Tag(t) if was(t))).map(|(id, _)| *id).collect();
+    let plain = |id: &Id| matches!(m.elements.get(*id), Some(Element::DetailLine(l)) if l.cloud.is_none());
+    let plain: Vec<Guid> = before.rare(CLOUD).into_iter().filter(plain).map(|id| m.guid(id)).collect();
+    if !plain.is_empty() {
+        let lookup = m.lookup();
+        let tags = plain.iter().flat_map(|g| lookup.referrers(g));
+        let gone: BTreeSet<Id> = tags.filter(|id| matches!(m.elements.get(*id), Some(Element::Tag(_)))).collect();
         for id in gone {
             s.model_mut().elements.remove(id);
         }
@@ -808,15 +841,18 @@ pub(crate) fn settle(s: &mut crate::engine::Session, before: &Model) {
         .filter(|(id, l)| !before.elements.contains_key(*id) && l.revision.as_ref().and_then(RevisionRef::guid).is_some_and(held))
         .map(|(id, _)| id)
         .collect();
-    let open = m.open_revision().map(RevisionRef::Of);
+    let open = m.open_revision();
     let dangle = m.revision_sheets_dangle();
     if copied.is_empty() && !dangle {
         return;
     }
     let m = s.model_mut();
-    for id in copied {
-        if let Some(Element::DetailLine(l)) = m.elements.get_mut(id) {
-            l.revision = open.clone();
+    if !copied.is_empty() {
+        let on = open.unwrap_or_else(|| m.start_revision());
+        for id in copied {
+            if let Some(Element::DetailLine(l)) = m.elements.get_mut(id) {
+                l.revision = Some(RevisionRef::Of(on));
+            }
         }
     }
     let Model { revisions, elements, .. } = m;
@@ -825,16 +861,54 @@ pub(crate) fn settle(s: &mut crate::engine::Session, before: &Model) {
     }
 }
 
+/// Whether element `id` can change which revisions a sheet has: a cloud, a sheet, or what puts a view on one and crops it.
+fn places_revisions(m: &Model, id: Id) -> bool {
+    match m.elements.get(id) {
+        Some(Element::DetailLine(l)) => l.cloud.is_some(),
+        Some(
+            Element::Sheet(_)
+            | Element::Viewport(_)
+            | Element::Level(_)
+            | Element::PlanView(_)
+            | Element::Section(_)
+            | Element::Elevation(_)
+            | Element::DetailView(_),
+        ) => true,
+        _ => false,
+    }
+}
+
+/// Whether the number a revision has on a sheet may differ in `now`: numbered by sheet in either, and more changed than what
+/// no sheet's revisions come from.
+pub(crate) fn sheet_numbers_may_differ(before: &Model, now: &Model) -> bool {
+    if !(before.revisions_by_sheet || now.revisions_by_sheet) {
+        return false;
+    }
+    if before.revisions_by_sheet != now.revisions_by_sheet
+        || before.revisions != now.revisions
+        || before.revision_numberings != now.revision_numberings
+    {
+        return true;
+    }
+    match now.elements.changed_since(&before.elements) {
+        crate::ids::Changed::Ids(ids) => ids.into_iter().any(|id| places_revisions(before, id) || places_revisions(now, id)),
+        crate::ids::Changed::All => true,
+    }
+}
+
 /// An error unless what was issued in `before` is in `now` as it was: each revision issued in both, its row, its number
-/// and its clouds' shape and revision. Clearing `issued` lets go of it; its clouds may be deleted, the sheets they were on
-/// being kept by the revision ([`Revision::issued_sheets`]).
+/// and its clouds' shape and revision, no cloud having joined it. Clearing `issued` lets go of it; its clouds may be deleted,
+/// the sheets they were on being kept by the revision ([`Revision::issued_sheets`]).
 pub(crate) fn guard(before: &Model, now: &Model) -> Result<(), String> {
     if !before.revisions.iter().any(|r| r.issued) {
         return Ok(());
     }
+    let by_sheet = before.revisions_by_sheet || now.revisions_by_sheet;
     let same_list = before.revisions == now.revisions && before.revision_numberings == now.revision_numberings;
-    let (was, is) = if same_list { Default::default() } else { (before.revision_numbers(), now.revision_numbers()) };
+    let (was, is) = if same_list || by_sheet { Default::default() } else { (before.revision_numbers(), now.revision_numbers()) };
     let mut held = BTreeMap::new();
+    // The sheets the held ones were issued with, each with their places in the lists of `before` and `now`.
+    let mut sheets: BTreeMap<Guid, Vec<(usize, usize, Id)>> = BTreeMap::new();
     let release = "clear its `issued` first (`revision {id, issued: false}`)";
     for (i, r) in before.revisions.iter().enumerate().filter(|(_, r)| r.issued) {
         let Some((j, n)) = now.revision(r.guid) else {
@@ -848,22 +922,26 @@ pub(crate) fn guard(before: &Model, now: &Model) -> Result<(), String> {
         }
         if let (Some(a), Some(b)) = (was.get(i), is.get(j))
             && a != b
-            && !(before.revisions_by_sheet || now.revisions_by_sheet)
         {
             return Err(format!("revision {} was issued as `{a}`, and this would make it `{b}`: {release}", r.id));
         }
-        // Numbered by sheet, on each it was issued with.
-        if before.revisions_by_sheet || now.revisions_by_sheet {
-            for sheet in r.issued_sheets.iter().filter(|s| now.sheet(**s).is_some()) {
-                let (a, b) =
-                    (before.revision_number(r.guid, *sheet).unwrap_or_default(), now.revision_number(r.guid, *sheet).unwrap_or_default());
+        for sheet in &r.issued_sheets {
+            sheets.entry(*sheet).or_default().push((i, j, r.id));
+        }
+        held.insert(r.guid, r.id);
+    }
+    // Numbered by sheet, on each it was issued with: a sheet's numbers are worked out once, and only where they may differ.
+    if sheet_numbers_may_differ(before, now) {
+        for (sheet, on) in &sheets {
+            let Some(name) = now.sheet(*sheet).map(|s| s.number.as_str()) else { continue };
+            let (was, is) = (before.revision_numbers_on(*sheet), now.revision_numbers_on(*sheet));
+            for (i, j, id) in on {
+                let (a, b) = (was.get(*i).map_or("", String::as_str), is.get(*j).map_or("", String::as_str));
                 if a != b {
-                    let sheet = now.sheet(*sheet).map_or("", |s| s.number.as_str());
-                    return Err(format!("revision {} was issued as `{a}` on sheet {sheet}, and this would make it `{b}`: {release}", r.id));
+                    return Err(format!("revision {id} was issued as `{a}` on sheet {name}, and this would make it `{b}`: {release}"));
                 }
             }
         }
-        held.insert(r.guid, r.id);
     }
     let of = |l: &DetailLine| l.revision.as_ref().and_then(RevisionRef::guid).and_then(|g| held.get(&g).copied());
     for (id, l) in before.clouds_drawn() {
@@ -875,39 +953,37 @@ pub(crate) fn guard(before: &Model, now: &Model) -> Result<(), String> {
         }
     }
     for (id, l) in now.clouds_drawn() {
-        if let Some(r) = of(l)
-            && let Some(Element::DetailLine(o)) = before.elements.get(id)
-            && o.revision != l.revision
-        {
-            return Err(format!("revision {r} is issued, so cloud {id} can't join it: {release}"));
+        let Some(r) = of(l) else { continue };
+        match before.elements.get(id) {
+            Some(Element::DetailLine(o)) if o.cloud.is_some() && o.revision == l.revision => {}
+            Some(_) => return Err(format!("revision {r} is issued, so cloud {id} can't join it: {release}")),
+            // `settle` puts a cloud copied by itself on the open revision; one still of it was placed by its group's type.
+            None => {
+                return Err(format!(
+                    "revision {r} is issued, and this would place another cloud of it with its group: ungroup it, or {release}"
+                ));
+            }
         }
     }
     Ok(())
 }
 
-/// The revision cloud `l` of `from` is of in `to`, the project it is brought into: the same one, one of its number, or a copy
-/// of it, not issued, last in the list and keeping the number it had.
-pub(crate) fn bring(to: &mut Model, from: &Model, l: &mut DetailLine) {
-    let Some(g) = l.revision.as_ref().and_then(RevisionRef::guid) else { return };
+/// Puts cloud `l` of `from` on its revision in `to`, the project it is brought into: the same one by its GUID, or a copy of
+/// it, not issued and last in the list. Numbers are each project's own, so one of the same number here is another revision.
+/// Returns what the list calls the copy it made, if it made one.
+pub(crate) fn bring(to: &mut Model, from: &Model, l: &mut DetailLine) -> Option<String> {
+    let g = l.revision.as_ref().and_then(RevisionRef::guid)?;
     if to.revision(g).is_some() {
-        return;
+        return None;
     }
-    let Some((i, r)) = from.revision(g) else {
+    let Some((_, r)) = from.revision(g) else {
         l.revision = None;
-        return;
+        return None;
     };
-    let number = from.revision_numbers().into_iter().nth(i).unwrap_or_default();
-    if let Some(here) = to.revision_named(&number) {
-        l.revision = Some(RevisionRef::Of(here));
-        return;
-    }
+    // A number typed for it comes too, where none here has it.
+    let number = r.number.clone().filter(|n| !to.revision_numbers().contains(n));
     let next = to.next_revision();
-    to.revisions.push(Revision {
-        id: 0,
-        number: (!number.is_empty()).then_some(number),
-        numbering: next.numbering,
-        issued: false,
-        issued_sheets: BTreeSet::new(),
-        ..r.clone()
-    });
+    to.revisions.push(Revision { id: 0, number, numbering: next.numbering, issued: false, issued_sheets: BTreeSet::new(), ..r.clone() });
+    let number = to.revision_numbers().pop().unwrap_or_default();
+    Some([number, r.description.clone()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" - "))
 }

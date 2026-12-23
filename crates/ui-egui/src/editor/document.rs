@@ -3187,17 +3187,22 @@ fn selector(ui: &mut Ui, icon: Icon, what: &str) {
 
 /// A group of Properties as Revit's palette has one: its header, folding, over rows of a label and a value.
 pub(crate) fn group(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui)) {
+    wide_group(ui, title, |ui| {
+        let half = ((ui.available_width() + 12.0) / 2.0 - 12.0).max(60.0);
+        ui.ctx().data_mut(|w| w.insert_temp(UiId::unique("family-group-column"), half));
+        Grid::new(UiId::unique(("family-group", title))).num_columns(2).striped(true).min_col_width(half).max_col_width(half).show(ui, add);
+    });
+}
+
+/// A group whose rows take the palette's whole width, each laid out as it needs.
+pub(crate) fn wide_group(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui)) {
     let key = UiId::unique(("family-group", title));
     let open = ui.ctx().data(|w| w.get_temp::<bool>(key)).unwrap_or(true);
     if group_header(ui, t(title), open) {
         ui.ctx().data_mut(|w| w.insert_temp(key, !open));
     }
     if open {
-        let half = (ui.available_width() / 2.0 - 12.0).max(60.0);
-        ui.ctx().data_mut(|w| w.insert_temp(UiId::unique("family-group-column"), half));
-        Frame::new().inner_margin(Margin { left: 8, right: 4, top: 2, bottom: 4 }).show(ui, |ui| {
-            Grid::new(key).num_columns(2).striped(true).min_col_width(half).max_col_width(half).show(ui, add);
-        });
+        Frame::new().inner_margin(Margin { left: 8, right: 4, top: 2, bottom: 4 }).show(ui, add);
     }
 }
 

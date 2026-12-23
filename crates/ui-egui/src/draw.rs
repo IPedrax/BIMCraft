@@ -708,6 +708,16 @@ impl BimApp {
             && (self.shape() == Shape::Polyline || (self.drawing.cloud.is_some() && self.shape() == Shape::Line))
     }
 
+    /// Revision Cloud: the Detail Line tool drawing clouds, a rectangle until another shape is picked.
+    pub(crate) fn revision_cloud_tool(&mut self) {
+        self.set_tool(Tool::DetailLine(Vec::new()));
+        (self.drawing.insulation, self.drawing.cloud) = (None, Some(Default::default()));
+        self.drawing.detail = Shape::Rectangle;
+        if let Some(view) = self.plan_key() {
+            self.begin_contour(crate::contour::ContourTarget::RevisionCloud { view });
+        }
+    }
+
     /// Annotate's Detail panel: Detail Line, Insulation (detail lines drawn as batt insulation), Revision Cloud, and detail
     /// groups.
     pub(crate) fn detail_panel(&mut self, ui: &mut Ui) {
@@ -730,12 +740,7 @@ impl BimApp {
                 "Revision Cloud: a cloud round what changed, of the revision on the Options Bar; a rectangle by default, any shape from the Draw panel"
             );
             if crate::big_button(ui, Icon::RevisionCloud, "Revision Cloud", drawing && self.drawing.cloud.is_some(), tip).clicked() {
-                self.set_tool(Tool::DetailLine(Vec::new()));
-                (self.drawing.insulation, self.drawing.cloud) = (None, Some(Default::default()));
-                self.drawing.detail = Shape::Rectangle;
-                if let Some(view) = self.plan_key() {
-                    self.begin_contour(crate::contour::ContourTarget::RevisionCloud { view });
-                }
+                self.revision_cloud_tool();
             }
             // Groups, stacked three high as Revit's small buttons are.
             crate::stacked(ui, |ui| {

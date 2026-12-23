@@ -349,10 +349,107 @@ fn a_cloud_brought_from_another_project_brings_its_revision() {
     let r = revision(&mut from, "b");
     let id = cloud(&mut from, json!(level), 0.0, 0.0, json!({}));
     run(&mut from, "revision", json!({"id": r, "issued": true}));
-    let mut to = Session::new().model.as_ref().clone();
-    crate::insert::insert(&mut to, &from.model, &[id]).unwrap_or_else(|e| panic!("{e}"));
+    // The other project's own 1 and 2 are other revisions, whatever their numbers.
+    let mut other = Session::new();
+    revision(&mut other, "theirs");
+    let issued = revision(&mut other, "theirs, issued");
+    run(&mut other, "revision", json!({"id": issued, "issued": true}));
+    let mut to = other.model.as_ref().clone();
+    let made = crate::insert::insert(&mut to, &from.model, &[id]).unwrap_or_else(|e| panic!("{e}"));
     to.sync_library();
     to.check().unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!((to.revision_numbers(), to.revisions[0].issued), (vec!["2".to_string()], false));
-    assert!(to.revisions[0].guid != Guid::default() && to.revisions[0].id != 0);
+    assert_eq!(to.revision_numbers(), ["1", "2", "3"], "counted on from what is there");
+    assert_eq!((to.revisions[2].description.as_str(), to.revisions[2].issued), ("b", false));
+    assert!(to.revisions[2].guid != Guid::default() && to.revisions[2].id != 0);
+    assert!(made.library.contains(&"revision: 3 - b".to_string()), "{:?}", made.library);
+    let of = to.clouds_drawn().next().and_then(|(_, l)| l.revision.clone());
+    assert_eq!(of, Some(RevisionRef::Of(to.revisions[2].guid)));
+}
+
+#[test]
+fn a_copied_group_adds_no_cloud_to_an_issued_revision() {
+    let (mut s, level) = sheets();
+    let a = revision(&mut s, "a");
+    let c = cloud(&mut s, json!(level), 0.0, 0.0, json!({}));
+    let l = id_of(&run(&mut s, "detail_line", json!({"view": level, "start": [0, 0], "end": [1000, 0]})));
+    let g = id_of(&run(&mut s, "create_group", json!({"ids": [c, l]})));
+    run(&mut s, "copy", json!({"ids": [g], "by": [2000, 0]}));
+    run(&mut s, "revision", json!({"id": a, "issued": true}));
+    let e = refused(&mut s, "copy", json!({"ids": [g], "by": [4000, 0]}));
+    assert!(e.contains("issued") && e.contains("ungroup"), "{e}");
+    // A line of the group's alone, and a wall, go on as before.
+    run(&mut s, "copy", json!({"ids": [l], "by": [0, 9000]}));
+    run(&mut s, "revision", json!({"id": a, "issued": false}));
+    run(&mut s, "copy", json!({"ids": [g], "by": [4000, 0]}));
+    assert_eq!(s.model.clouds_drawn().count(), 3);
+}
+
+#[test]
+fn a_copy_of_an_issued_cloud_starts_a_revision_where_none_is_open() {
+    let (mut s, level) = sheets();
+    let a = revision(&mut s, "a");
+    let c = cloud(&mut s, json!(level), 0.0, 0.0, json!({}));
+    run(&mut s, "revision", json!({"id": a, "issued": true}));
+    run(&mut s, "copy", json!({"ids": [c], "by": [3000, 0]}));
+    assert_eq!(numbers(&s), ["1", "2"]);
+    let next = s.model.revisions[1].clone();
+    assert!(next.id != 0 && !next.issued);
+    assert_eq!(s.model.clouds_of(next.guid, None).len(), 1);
+}
+
+#[test]
+fn a_row_says_why_it_is_on_each_sheet_and_comes_off_what_it_was_issued_with() {
+    let (mut s, level) = sheets();
+    let a = revision(&mut s, "a");
+    let c = cloud(&mut s, json!(level), 0.0, 0.0, json!({}));
+    let by = |r: &Value| -> Vec<(String, Value)> {
+        r["sheets"].as_array().into_iter().flatten().map(|s| (s["number"].as_str().unwrap_or_default().into(), s["by"].clone())).collect()
+    };
+    let r = run(&mut s, "revision", json!({"id": a, "add_to": ["A2"]}));
+    assert_eq!(by(&r), [("A1".into(), json!(["cloud"])), ("A2".into(), json!(["added"]))]);
+    let r = run(&mut s, "revision", json!({"id": a, "issued": true}));
+    assert_eq!(by(&r), [("A1".into(), json!(["cloud", "issued"])), ("A2".into(), json!(["added", "issued"]))]);
+    run(&mut s, "delete", json!({"id": c}));
+    let r = run(&mut s, "revision", json!({"id": a, "issued": false}));
+    assert_eq!(by(&r)[0], ("A1".into(), json!(["issued"])), "kept after Issued is cleared");
+    let r = run(&mut s, "revision", json!({"id": a, "remove_from": ["A1", "A2"]}));
+    assert_eq!(by(&r), []);
+}
+
+#[test]
+fn two_revisions_cannot_be_typed_one_number() {
+    let mut s = Session::new();
+    let [a, b] = ["a", "b"].map(|d| revision(&mut s, d));
+    let e = refused(&mut s, "revision", json!({"id": b, "number": "1"}));
+    assert!(e.contains("already"), "{e}");
+    run(&mut s, "revision", json!({"id": b, "number": "3"}));
+    // One counted into it is kept, and says so.
+    let c = run(&mut s, "revision", json!({"description": "c"}));
+    assert_eq!(c["number"], "3");
+    assert!(c["note"].as_str().is_some_and(|n| n.contains(&b.to_string())), "{c}");
+    assert!(run(&mut s, "revision", json!({"id": a, "description": "A"}))["note"].is_null());
+}
+
+#[test]
+fn an_edit_is_no_dearer_for_the_revisions_issued_by_sheet() {
+    let (mut s, level) = sheets();
+    let a = revision(&mut s, "a");
+    cloud(&mut s, json!(level), 0.0, 0.0, json!({}));
+    run(&mut s, "revision_settings", json!({"by_sheet": true}));
+    run(&mut s, "revision", json!({"id": a, "issued": true}));
+    let differ = |s: &mut Session, id: &str, p: Value| {
+        let before = s.model.clone();
+        run(s, id, p);
+        crate::revisions::sheet_numbers_may_differ(&before, &s.model)
+    };
+    assert!(!differ(&mut s, "wall", json!({"points": [[0, 9000], [3000, 9000]]})), "a wall moves no revision");
+    assert!(!differ(&mut s, "detail_line", json!({"view": level, "start": [0, 0], "end": [1000, 0]})), "nor does a line");
+    assert!(differ(&mut s, "crop", json!({"view": level, "region": [[-2000, -2000], [10000, 10000]]})));
+    assert!(differ(&mut s, "revision", json!({"description": "b"})));
+    let b = s.model.revisions[1].id;
+    assert!(differ(&mut s, "revision", json!({"id": b, "add_to": ["A1"]})));
+    // And one that would shift the issued number is still caught.
+    run(&mut s, "revision", json!({"id": b, "remove_from": ["A1"]}));
+    run(&mut s, "revision_move", json!({"id": b, "to": 1}));
+    assert!(refused(&mut s, "revision", json!({"id": b, "add_to": ["A1"]})).contains("on sheet A1"));
 }

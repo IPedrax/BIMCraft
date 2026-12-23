@@ -1,10 +1,10 @@
 //! A title block's revision table in its family's document (`family::revision_table`): placed by a click where its corner
 //! stands, then its Properties say what its columns are, how wide, and which way it grows. The Family Editor draws it with
 //! sample rows; on a sheet it lists that sheet's revisions.
-use super::document::group;
+use super::document::{group, wide_group};
 use super::extrusion::typed_field;
 use super::*;
-use crate::adaptive_editor::{Field, Slot, worth};
+use crate::adaptive_editor::{EQUALS_WIDTH, Field, Slot, worth};
 use bimcraft_core::family::Align as Side;
 use bimcraft_core::family::revision_table::{Column, RevisionTable, Say};
 use bimcraft_core::geom::P2;
@@ -99,6 +99,36 @@ impl FamilyEditor {
     }
 }
 
+/// The width of a column's Width field, and of the small buttons at its row's end.
+const WIDTH_FIELD: f32 = 56.0;
+const SMALL: f32 = 26.0;
+/// What the buttons' frames take past their sizes.
+const SLACK: f32 = 4.0;
+
+/// A button showing how a column's words line up, as lines of text do; its menu has the three ways.
+fn side_button(ui: &mut Ui, label: &str, side: &mut Side) {
+    let sides = [(Side::Left, msg!("Left")), (Side::Center, msg!("Centre")), (Side::Right, msg!("Right"))];
+    let shown = sides.iter().find(|(s, _)| s == side).map_or("", |(_, n)| t(n));
+    let r = ui.add_sized([SMALL, ui.spacing().interact_size.y], egui::Button::new(""));
+    r.widget_info(|| WidgetInfo { current_text_value: Some(shown.to_string()), ..WidgetInfo::labeled(Role::Button, true, label) });
+    let area = r.rect.shrink2(egui::vec2(6.0, 0.0));
+    for (k, share) in [1.0, 0.55, 0.8].into_iter().enumerate() {
+        let (y, long) = (area.center().y + (k as f32 - 1.0) * 4.0, area.width() * share);
+        let from = match side {
+            Side::Left => area.left(),
+            Side::Center => area.center().x - long / 2.0,
+            Side::Right => area.right() - long,
+        };
+        ui.painter().hline(from..=from + long, y, egui::Stroke::new(1.5, crate::style::pal().icon));
+    }
+    egui::Popup::menu(&r).show(|ui| {
+        for (s, name) in sides {
+            ui.selectable_value(side, s, t(name));
+        }
+    });
+    r.on_hover_text(shown);
+}
+
 /// A length, in the project's units on paper, and its "=": tied to a parameter, it shows what that comes to. Its field is
 /// `label` to a screen reader.
 fn length_row(
@@ -150,14 +180,8 @@ pub(super) fn properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: 
             length_row(ui, units, t(label), &mut y.centre[k], w, &mut links, (&values, Slot::Centre(k), i));
             ui.end_row();
         }
-        ui.label(t("Grows"));
-        choice(
-            ui,
-            t("Grows").to_string(),
-            &mut table.up,
-            &[(true, msg!("Up, latest on top")), (false, msg!("Down, latest at the bottom"))],
-            w,
-        );
+        ui.label(t("Grows")).on_hover_text(t("Upward from its corner, the latest on top; downward, the latest at the bottom"));
+        choice(ui, t("Grows").to_string(), &mut table.up, &[(true, msg!("Upward")), (false, msg!("Downward"))], w);
         ui.end_row();
         ui.label(t("Row Height"));
         length_row(ui, units, t("Row Height"), &mut table.row, w, &mut links, (&values, Slot::Row, i));
@@ -174,36 +198,38 @@ pub(super) fn properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: 
             ui.end_row();
         }
     });
-    group(ui, msg!("Columns"), |ui| {
-        let w = crate::adaptive_editor::field_width(ui);
-        let mut up = None;
-        let mut gone = None;
+    wide_group(ui, msg!("Columns"), |ui| {
+        ui.spacing_mut().item_spacing.x = 3.0;
+        // Before the first row, so that none makes the next one wider.
+        let full = ui.available_width();
+        let (mut up, mut gone) = (None, None);
         let last = table.columns.len() == 1;
         for (k, c) in table.columns.iter_mut().enumerate() {
             let name = t(c.say.heading()).to_string();
-            let mut on = true;
-            let shown = ui.add_enabled(!last, egui::Checkbox::new(&mut on, &name));
-            if shown.changed() {
-                gone = Some(k);
-            }
-            length_row(ui, units, &tf("{} Width", &[&name]), &mut c.width, w, &mut links, (&values, Slot::Column(k), i));
-            ui.end_row();
-            if k > 0 {
-                if ui.small_button(t("Move Before")).on_hover_text(t("Before the column above it here")).clicked() {
-                    up = Some(k);
-                }
-            } else {
-                ui.label("");
-            }
             ui.horizontal(|ui| {
+                let mut on = true;
+                let tick = ui.add_enabled(!last, egui::Checkbox::without_text(&mut on)).on_hover_text(&name);
+                tick.widget_info(|| WidgetInfo::selected(Role::CheckBox, !last, true, &name));
+                if tick.changed() {
+                    gone = Some(k);
+                }
+                // The heading takes what the row's other fields leave.
+                let rest = tick.rect.width() + WIDTH_FIELD + EQUALS_WIDTH + 2.0 * SMALL + 5.0 * ui.spacing().item_spacing.x + SLACK;
                 let label = tf("{} Heading", &[&name]);
                 let edit = TextEdit::singleline(&mut c.heading).hint_text(&name).id_salt(&label);
-                let r = ui.add_sized([w * 0.55, ui.spacing().interact_size.y], edit);
+                let r = ui.add_sized([(full - rest).max(40.0), ui.spacing().interact_size.y], edit);
                 r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, label.as_str()));
-                let sides = [(Side::Left, msg!("Left")), (Side::Center, msg!("Centre")), (Side::Right, msg!("Right"))];
-                choice(ui, tf("{} Align", &[&name]), &mut c.align, &sides, w * 0.4);
+                r.on_hover_text(tf("Heading of the column that says: {}", &[&name]));
+                let width = tf("{} Width", &[&name]);
+                length_row(ui, units, &width, &mut c.width, WIDTH_FIELD, &mut links, (&values, Slot::Column(k), i));
+                side_button(ui, &tf("{} Align", &[&name]), &mut c.align);
+                let before = ui.add_enabled(k > 0, egui::Button::new("↑").min_size(egui::vec2(SMALL, 0.0)));
+                let label = tf("Move {} Before", &[&name]);
+                before.widget_info(|| WidgetInfo::labeled(Role::Button, k > 0, label.as_str()));
+                if before.on_hover_text(t("Before the column above it here")).clicked() {
+                    up = Some(k);
+                }
             });
-            ui.end_row();
         }
         for (say, heading) in Say::ALL {
             if table.columns.iter().any(|c| c.say == say) {
@@ -213,7 +239,6 @@ pub(super) fn properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: 
             if ui.checkbox(&mut on, t(heading)).changed() {
                 table.columns.push(ColumnText { say, width: "25.4".into(), heading: String::new(), align: Side::Left });
             }
-            ui.end_row();
         }
         if let Some(k) = up {
             table.columns.swap(k - 1, k);

@@ -6,6 +6,7 @@
 use super::family_views::{click_family, editor};
 use super::*;
 use bimcraft_core::family::Category;
+use bimcraft_core::family::revision_table::Say;
 use bimcraft_core::family::title_block::{SHEET_RIGHT, SHEET_TOP};
 use bimcraft_core::geom::P2;
 use egui_kittest::kittest::NodeT;
@@ -167,6 +168,19 @@ fn a_revision_table_is_placed_by_its_corner_and_its_properties_say_the_rest() {
     assert_eq!(serde_json::to_value(&table(&h).columns[1].width).unwrap(), 80.0);
     type_into(&mut h, "Description Heading", "REVISION");
     assert_eq!(table(&h).columns[1].heading.as_deref(), Some("REVISION"));
+    // A column's row: its alignment's menu, and the button that moves it before the one above.
+    h.get_by_label("Move Date Before").scroll_to_me();
+    h.run();
+    press(&mut h, "Date Align");
+    press(&mut h, "Right");
+    press(&mut h, "Move Date Before");
+    let said: Vec<_> = table(&h).columns.iter().map(|c| c.say).collect();
+    assert_eq!(said, [Say::Number, Say::Date, Say::Description]);
+    assert_eq!(table(&h).columns[1].align, bimcraft_core::family::Align::Right);
+    // The whole row is in the palette, none of it past its edge.
+    let row = h.get_by_label("Move Date Before").rect();
+    let edge = h.get_by_role_and_label(Role::Button, "Edit Type").rect().right();
+    assert!(row.right() <= edge + 1.0, "{row:?} past {edge}");
     h.get_by_label("Issued By").scroll_to_me();
     h.run();
     press(&mut h, "Issued By");
@@ -174,7 +188,7 @@ fn a_revision_table_is_placed_by_its_corner_and_its_properties_say_the_rest() {
     h.get_all_by_label("Grows").last().unwrap().scroll_to_me();
     h.run();
     press(&mut h, "Grows");
-    press(&mut h, "Down, latest at the bottom");
+    press(&mut h, "Downward");
     assert!(!table(&h).up);
     press(&mut h, "Load into Project");
     let m = &h.state().session.model;

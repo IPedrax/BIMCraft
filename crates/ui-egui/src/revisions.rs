@@ -195,8 +195,8 @@ impl Dialog {
         let numbers = m.revision_numbers();
         egui::ScrollArea::vertical().id_salt("revision-list").max_height(LIST).show(ui, |ui| {
             Grid::new("revision-rows").num_columns(8).spacing([8.0, 6.0]).striped(true).show(ui, |ui| {
-                ui.label("");
                 let head = |ui: &mut Ui, text: &str| ui.label(RichText::new(t(text)).color(pal().muted));
+                head(ui, msg!("Order"));
                 for (key, name, _) in TEXTS {
                     if key == "issued_to" {
                         head(ui, msg!("Issued"));
@@ -303,11 +303,21 @@ impl Dialog {
                     run.push(("revision_move", json!({"id": r.guid, "to": to})));
                 }
             }
-            for (text, other) in
-                [(msg!("Merge Up"), i.checked_sub(1).and_then(|k| m.revisions.get(k))), (msg!("Merge Down"), m.revisions.get(i + 1))]
-            {
+            let merges = [
+                (
+                    msg!("Merge Up"),
+                    msg!("Its clouds and sheets go to the revision above, whose words are kept; this row goes"),
+                    i.checked_sub(1).and_then(|k| m.revisions.get(k)),
+                ),
+                (
+                    msg!("Merge Down"),
+                    msg!("Its clouds and sheets go to the revision below, whose words are kept; this row goes"),
+                    m.revisions.get(i + 1),
+                ),
+            ];
+            for (text, tip, other) in merges {
                 let other = other.filter(|o| !o.issued && !r.issued);
-                if ui.add_enabled(other.is_some(), egui::Button::new(t(text))).clicked()
+                if ui.add_enabled(other.is_some(), egui::Button::new(t(text))).on_hover_text(t(tip)).clicked()
                     && let Some(o) = other
                 {
                     run.push(("revision_merge", json!({"id": r.guid, "into": o.guid})));
@@ -321,6 +331,8 @@ impl Dialog {
             } else {
                 ""
             };
+            // Apart from the rest: the others can be taken for each other, never for this.
+            ui.add_space(24.0);
             let b = ui.add_enabled(!r.issued && !clouded, egui::Button::new(t("Delete")));
             if b.clicked() {
                 run.push(("revision_delete", json!({"id": r.guid})));
@@ -330,7 +342,7 @@ impl Dialog {
             }
         });
         ui.horizontal(|ui| {
-            let l = ui.label(t("Numbered with"));
+            let l = ui.label(t("This revision's numbers"));
             let none = t("No number").to_string();
             let said = |name: &str| m.revision_numberings.get(name).map_or(String::new(), |n| format!("{name} ({})", sample(n)));
             let shown = r.numbering.as_deref().map_or(none.clone(), said);
@@ -348,15 +360,58 @@ impl Dialog {
                 c.response.labelled_by(l.id);
             });
         });
-        let mut on: Vec<String> = m
-            .sheets_of_revision(r.guid)
-            .into_iter()
-            .filter_map(|g| m.sheet(g))
-            .map(|s| if s.name.is_empty() { s.number.clone() } else { format!("{} {}", s.number, s.name) })
-            .collect();
-        on.sort();
-        let said = if on.is_empty() { t("On no sheet yet").to_string() } else { tf("On: {}", &[&on.join(", ")]) };
-        ui.label(RichText::new(said).color(pal().muted));
+        self.sheets(ui, m, r, run);
+    }
+
+    /// The sheets revision `r` is on, each saying why, with a cross to take it off one it was put on by hand or issued with;
+    /// and Add to Sheet, for one with no cloud of it.
+    fn sheets(&mut self, ui: &mut Ui, m: &Model, r: &bimcraft_core::revisions::Revision, run: &mut Vec<(&'static str, Value)>) {
+        let named = |g: Guid| {
+            let s = m.sheet(g)?;
+            Some((if s.name.is_empty() { s.number.clone() } else { format!("{} {}", s.number, s.name) }, g))
+        };
+        let on = m.sheets_of_revision(r.guid);
+        let mut shown: Vec<(String, Guid)> = on.iter().filter_map(|g| named(*g)).collect();
+        shown.sort();
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(if shown.is_empty() { t("On no sheet yet") } else { t("On sheets") }).color(pal().muted));
+            for (name, g) in &shown {
+                let why = m.why_on_sheet(r.guid, *g);
+                let mut said = Vec::new();
+                for (is, text) in [
+                    (why.cloud, msg!("It shows a cloud of this revision")),
+                    (why.ticked, msg!("Added to the sheet by hand")),
+                    (why.issued, msg!("Issued with this sheet")),
+                ] {
+                    if is {
+                        said.push(t(text));
+                    }
+                }
+                ui.label(name).on_hover_text(said.join("\n"));
+                if !why.cloud && !r.issued {
+                    let b = ui.small_button("×").on_hover_text(t("Take it off this sheet"));
+                    let label = tf("Take off {}", &[name]);
+                    b.widget_info(|| WidgetInfo::labeled(Role::Button, true, &label));
+                    if b.clicked() {
+                        run.push(("revision", json!({"id": r.guid, "remove_from": [g]})));
+                    }
+                }
+            }
+            let mut rest: Vec<(String, Guid)> =
+                m.sheets().into_iter().map(|id| m.guid(id)).filter(|g| !on.contains(g)).filter_map(named).collect();
+            rest.sort();
+            let add = ui.add_enabled(!r.issued && !rest.is_empty(), egui::Button::new(t("Add to Sheet…")));
+            egui::Popup::menu(&add).show(|ui| {
+                egui::ScrollArea::vertical().max_height(LIST).show(ui, |ui| {
+                    for (name, g) in &rest {
+                        if ui.selectable_label(false, name).clicked() {
+                            run.push(("revision", json!({"id": r.guid, "add_to": [g]})));
+                        }
+                    }
+                });
+            });
+            add.on_hover_text(t("For a sheet with a change and no cloud"));
+        });
     }
 
     /// What every revision shares: the clouds' arcs on paper and the numberings.
@@ -376,7 +431,7 @@ impl Dialog {
                 }
             }
             ui.add_space(16.0);
-            let l = ui.label(t("Numbered"));
+            let l = ui.label(t("Count revisions"));
             let ways = [(false, msg!("By project")), (true, msg!("By sheet"))];
             let shown = ways.iter().find(|(by, _)| *by == m.revisions_by_sheet).map_or("", |(_, n)| *n);
             let c = ComboBox::from_id_salt("revision-by-sheet").selected_text(t(shown)).width(110.0).show_ui(ui, |ui| {
@@ -388,8 +443,8 @@ impl Dialog {
             });
             c.response.labelled_by(l.id).on_hover_text(t("By sheet, the first revision on every sheet is number 1"));
             ui.add_space(16.0);
-            let l = ui.label(t("Numberings"));
-            let c = ComboBox::from_id_salt("revision-numberings").selected_text(t("Edit…")).width(160.0).show_ui(ui, |ui| {
+            let styles = ui.button(t("Numbering Styles…")).on_hover_text(t("The ways of numbering this project has, and new ones"));
+            egui::Popup::menu(&styles).show(|ui| {
                 for (name, n) in &m.revision_numberings {
                     if ui.selectable_label(false, format!("{name} ({})", sample(n))).clicked() {
                         self.numbering = Some((name.clone(), name.clone(), n.clone(), n.values.join(", ")));
@@ -400,7 +455,6 @@ impl Dialog {
                     self.numbering = Some(Default::default());
                 }
             });
-            c.response.labelled_by(l.id);
         });
         let Some((was, name, n, values)) = &mut self.numbering else { return };
         let mut done = false;
