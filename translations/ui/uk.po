@@ -3157,7 +3157,7 @@ msgstr "Балка"
 msgid "Beam (BM): click its start and its end; a chain of clicks makes a beam for each step"
 msgstr "Промінь (BM): клацніть його початок і кінець; ланцюжок клацань робить промінь для кожного кроку"
 
-#: crates/core/src/tag_types.rs:1037
+#: crates/core/src/tag_types.rs:1045
 msgid "Beam Tag"
 msgstr ""
 
@@ -4234,7 +4234,7 @@ msgstr "План стелі: {}"
 msgid "Ceiling Plans"
 msgstr "Плани стелі"
 
-#: crates/core/src/tag_types.rs:1033
+#: crates/core/src/tag_types.rs:1041
 msgid "Ceiling Tag"
 msgstr ""
 
@@ -6272,7 +6272,7 @@ msgstr "Компонент (CM): тип сімейства, де ви клаца
 msgid "Component (CM): an instance of a family loaded into this one, placed by a click in a plan or an elevation"
 msgstr "Компонент (CM): екземпляр сімейства, завантажений у цей, розміщений клацанням миші на плані чи фасаді"
 
-#: crates/core/src/tag_types.rs:1035
+#: crates/core/src/tag_types.rs:1043
 msgid "Component Tag"
 msgstr ""
 
@@ -8726,7 +8726,7 @@ msgstr "Грубий отвір дверей: додана ширина"
 msgid "Door Schedule"
 msgstr "Відомість дверей"
 
-#: crates/core/src/tag_types.rs:1028
+#: crates/core/src/tag_types.rs:1036
 msgid "Door Tag"
 msgstr ""
 
@@ -11328,7 +11328,7 @@ msgstr "Плани поверхів"
 msgid "Floor Schedule"
 msgstr "Відомість підлог"
 
-#: crates/core/src/tag_types.rs:1032
+#: crates/core/src/tag_types.rs:1040
 msgid "Floor Tag"
 msgstr ""
 
@@ -15781,7 +15781,7 @@ msgstr "Відповідні властивості: застосовано ти
 msgid "Material"
 msgstr "Матеріал"
 
-#: crates/core/src/tag_types.rs:1038
+#: crates/core/src/tag_types.rs:1046
 #: crates/ui-egui/src/lib.rs:3101
 #: crates/ui-egui/src/lib.rs:7128
 msgid "Material Tag"
@@ -23111,7 +23111,7 @@ msgstr "Дах (форма, яку надають теги OpenStreetMap, іна
 msgid "Roof Profile"
 msgstr "Профіль даху"
 
-#: crates/core/src/tag_types.rs:1034
+#: crates/core/src/tag_types.rs:1042
 msgid "Roof Tag"
 msgstr ""
 
@@ -23223,11 +23223,11 @@ msgstr "Оздоблення приміщення"
 msgid "Room Name"
 msgstr "Назва приміщення"
 
-#: crates/core/src/tag_types.rs:1043
+#: crates/core/src/tag_types.rs:1051
 msgid "Room Name and Area"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1043
+#: crates/core/src/tag_types.rs:1051
 msgid "Room Name, Number and Area"
 msgstr ""
 
@@ -23257,7 +23257,7 @@ msgstr "Перегородка для кімнати"
 msgid "Room Separator: lines that bound rooms as walls do, to split an open space; click from point to point"
 msgstr "Роздільник приміщень: лінії, які обмежують приміщення, як стіни, щоб розділити відкритий простір; натискайте від точки до точки"
 
-#: crates/core/src/tag_types.rs:1030
+#: crates/core/src/tag_types.rs:1038
 msgid "Room Tag"
 msgstr ""
 
@@ -26408,7 +26408,7 @@ msgstr "Структурні стовпці"
 msgid "Structural Column (CL): click where it stands"
 msgstr "Структурні стовпці (CL): натисніть, де він стоїть"
 
-#: crates/core/src/tag_types.rs:1036
+#: crates/core/src/tag_types.rs:1044
 msgid "Structural Column Tag"
 msgstr ""
 
@@ -31347,7 +31347,7 @@ msgstr ""
 msgid "Wall Sweeps ({})"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1031
+#: crates/core/src/tag_types.rs:1039
 msgid "Wall Tag"
 msgstr ""
 
@@ -31874,7 +31874,7 @@ msgstr "Відкриття вікна: Додана ширина"
 msgid "Window Schedule"
 msgstr "Відомість вікон"
 
-#: crates/core/src/tag_types.rs:1029
+#: crates/core/src/tag_types.rs:1037
 msgid "Window Tag"
 msgstr ""
 

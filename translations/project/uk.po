@@ -66,7 +66,7 @@ msgstr "Ванна"
 msgid "Beam"
 msgstr "Балка"
 
-#: crates/core/src/tag_types.rs:1037
+#: crates/core/src/tag_types.rs:1045
 msgid "Beam Tag"
 msgstr "Марка балки"
 
@@ -123,7 +123,7 @@ msgstr "Стельовий світильник"
 msgid "Ceiling Plan"
 msgstr "План стелі"
 
-#: crates/core/src/tag_types.rs:1033
+#: crates/core/src/tag_types.rs:1041
 msgid "Ceiling Tag"
 msgstr "Марка стелі"
 
@@ -181,7 +181,7 @@ msgstr "Поширена назва"
 msgid "Comparative"
 msgstr "Порівняльний"
 
-#: crates/core/src/tag_types.rs:1035
+#: crates/core/src/tag_types.rs:1043
 msgid "Component Tag"
 msgstr "Марка компонента"
 
@@ -328,7 +328,7 @@ msgstr "Система розподілу"
 msgid "Door Schedule"
 msgstr "Відомість дверей"
 
-#: crates/core/src/tag_types.rs:1028
+#: crates/core/src/tag_types.rs:1036
 msgid "Door Tag"
 msgstr "Марка дверей"
 
@@ -429,7 +429,7 @@ msgstr "Підлоговий трап"
 msgid "Floor Schedule"
 msgstr "Відомість підлог"
 
-#: crates/core/src/tag_types.rs:1032
+#: crates/core/src/tag_types.rs:1040
 msgid "Floor Tag"
 msgstr "Марка підлоги"
 
@@ -739,7 +739,7 @@ msgstr "Маса (кг)"
 msgid "Material"
 msgstr "Матеріал"
 
-#: crates/core/src/tag_types.rs:1038
+#: crates/core/src/tag_types.rs:1046
 msgid "Material Tag"
 msgstr "Марка матеріалу"
 
@@ -1045,7 +1045,7 @@ msgstr "Роль"
 msgid "Roller"
 msgstr "Рулонні"
 
-#: crates/core/src/tag_types.rs:1034
+#: crates/core/src/tag_types.rs:1042
 msgid "Roof Tag"
 msgstr "Марка даху"
 
@@ -1065,11 +1065,11 @@ msgstr "Приміщення"
 msgid "Room Name"
 msgstr "Назва приміщення"
 
-#: crates/core/src/tag_types.rs:1043
+#: crates/core/src/tag_types.rs:1051
 msgid "Room Name and Area"
 msgstr "Назва та площа приміщення"
 
-#: crates/core/src/tag_types.rs:1043
+#: crates/core/src/tag_types.rs:1051
 msgid "Room Name, Number and Area"
 msgstr "Назва, номер та площа приміщення"
 
@@ -1081,7 +1081,7 @@ msgstr "Номер приміщення"
 msgid "Room Schedule"
 msgstr "Відомість приміщень"
 
-#: crates/core/src/tag_types.rs:1030
+#: crates/core/src/tag_types.rs:1038
 msgid "Room Tag"
 msgstr "Марка приміщення"
 
@@ -1292,7 +1292,7 @@ msgstr "Зведення сталі"
 msgid "Stock Length"
 msgstr "Довжина хлиста"
 
-#: crates/core/src/tag_types.rs:1036
+#: crates/core/src/tag_types.rs:1044
 msgid "Structural Column Tag"
 msgstr "Марка несучої колони"
 
@@ -1459,7 +1459,7 @@ msgstr "Кінці профілю стіни"
 msgid "Wall Sweep Properties"
 msgstr "Властивості профілю стіни"
 
-#: crates/core/src/tag_types.rs:1031
+#: crates/core/src/tag_types.rs:1039
 msgid "Wall Tag"
 msgstr "Марка стіни"
 
@@ -1520,7 +1520,7 @@ msgstr "Ширина"
 msgid "Window Schedule"
 msgstr "Відомість вікон"
 
-#: crates/core/src/tag_types.rs:1029
+#: crates/core/src/tag_types.rs:1037
 msgid "Window Tag"
 msgstr "Марка вікна"
 
