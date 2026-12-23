@@ -11710,7 +11710,7 @@ impl Model {
             Element::Component(c) => Some(c.at),
             Element::Nested(n) => Some(P2(n.origin[0], n.origin[1])),
             Element::Room(r) => Some(r.point),
-            Element::Area(a) => Some(a.point),
+            Element::Area(a) => Some(a.label.unwrap_or(a.point)),
             Element::NorthArrow(n) => Some(n.at),
             Element::PropertyLine(pl) => Some(geom::centroid(&pl.points)),
             Element::PlantingArea(a) => Some(geom::centroid(&a.boundary)),
@@ -14717,6 +14717,7 @@ impl Model {
             Element::Area(a) => {
                 level_ok(a.level)?;
                 point(&who, a.point)?;
+                a.label.map_or(Ok(()), |p| point(&who, p))?;
                 a.check(self, &who)?;
             }
             Element::Rebar(rb) => {

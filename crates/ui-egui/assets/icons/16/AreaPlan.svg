@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>AreaPlan</title>
+<g transform="translate(-0.93 -0.93) scale(0.7444)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4 4h16v16H4z" fill="none"/>
+<path d="M8 8h8v4h-4v4H8Z" fill="#c9d6e6" stroke-width="1.5"/>
+</g>
+</g>
+</svg>
