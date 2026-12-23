@@ -83,7 +83,9 @@ fn field(cat: &str, name: &str) -> Reach {
     match from {
         // A project parameter's value is its element's, or its type's; a family's is worked out from its own parameters.
         None => Reach::Near,
-        Some(From::Level | From::Count | From::Param | From::Category | From::Material | From::Flag(_) | From::Operation) => Reach::Near,
+        Some(
+            From::Level | From::Count | From::Param | From::Category | From::Material | From::Flag(_) | From::Placed | From::Operation,
+        ) => Reach::Near,
         Some(From::FamilyArea(_)) => Reach::Near,
         Some(From::Ref(k)) if matches!(*k, "host" | "host_element" | "supply_from") => Reach::Near,
         // As its own category has it; a wall's and an opening's area with none of its own is their sizes'.

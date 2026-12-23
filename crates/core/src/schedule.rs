@@ -878,6 +878,8 @@ enum From {
     Count,
     /// A yes or no in the element's JSON under a key (no where it has none).
     Flag(&'static str),
+    /// Whether a room has a place, or is only in the schedule.
+    Placed,
     /// A value among the element's parameters, under the field's own name (its phases, its design option).
     Param,
     /// A family's value, under a key of its `values`, mm²: an area shown in m².
@@ -993,6 +995,7 @@ const OWN: &[(&str, usize, &[Own])] = &[
             COUNT,
             (msg!("Unbounded Height"), Kind::Length, From::Key("unbounded_height")),
             VOLUME,
+            (msg!("Placed"), Kind::YesNo, From::Placed),
             PHASE_CREATED,
             PHASE_DEMOLISHED,
             DESIGN_OPTION,
@@ -2342,7 +2345,13 @@ impl Row<'_> {
         let (m, j) = (self.m, &self.json);
         if let Some((_, kind, from)) = own(cat).1.iter().find(|(n, _, _)| *n == name) {
             let number = |v: Option<&Value>| v.and_then(Value::as_f64).unwrap_or(0.0);
+            // A room without a place has no size, rather than one of zero.
+            let unplaced = matches!(self.e, Element::UnplacedRoom(_));
+            if unplaced && *kind != Kind::Text && matches!(from, From::Key(_) | From::Metres(_)) {
+                return Value::Null;
+            }
             return match *from {
+                From::Placed => Value::Bool(!unplaced),
                 From::Key(k) if matches!(kind, Kind::Text) => match j.get(k) {
                     Some(Value::String(s)) if s.is_empty() => Value::Null,
                     Some(v) => v.clone(),

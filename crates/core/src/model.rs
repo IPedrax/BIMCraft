@@ -348,6 +348,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
 /// 22 also: a schedule may have checks (`checks`, `checks_on_sheet`) and be compared with a snapshot (`compared`), and a project
 /// keeps snapshots of its schedules (`schedule_snapshots`). An earlier build leaves them out, says so, and lists the same rows.
+/// 22 also: a project may hold rooms not placed yet (the `unplacedroom` category). An earlier build of 22 refuses a file with one
+/// (an unknown variant); a file without them needs no step.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -3818,6 +3820,7 @@ macro_rules! visit_refs {
                 for g in & $($m)? b.shown_in { f(g) }
             }
             Element::RefPlane(_) | Element::Sheet(_) | Element::Link(_) | Element::ProjectInfo(_) | Element::Toposurface(_) => {}
+            Element::UnplacedRoom(_) => {}
             Element::PlanView(v) => {
                 f(& $($m)? v.level);
                 if let Some(g) = & $($m)? v.scope_box { f(g) }
@@ -4330,6 +4333,9 @@ pub enum Element {
     Door(Opening),
     Window(Opening),
     Room(Room),
+    /// A room of the programme, not placed yet: on no level, drawn nowhere.
+    #[serde(rename = "unplacedroom")]
+    UnplacedRoom(crate::rooms::unplaced::UnplacedRoom),
     /// A room separation line: it bounds rooms and builds nothing.
     #[serde(rename = "roomseparator")]
     RoomSeparator(RoomSeparator),
@@ -4445,6 +4451,7 @@ impl Element {
             | Element::Door(Opening { params, .. })
             | Element::Window(Opening { params, .. })
             | Element::Room(Room { params, .. })
+            | Element::UnplacedRoom(crate::rooms::unplaced::UnplacedRoom { params, .. })
             | Element::Column(Column { params, .. })
             | Element::StructuralColumn(Column { params, .. })
             | Element::Footing(Column { params, .. })
@@ -4526,6 +4533,7 @@ impl Element {
             | Element::Door(Opening { params, .. })
             | Element::Window(Opening { params, .. })
             | Element::Room(Room { params, .. })
+            | Element::UnplacedRoom(crate::rooms::unplaced::UnplacedRoom { params, .. })
             | Element::Column(Column { params, .. })
             | Element::StructuralColumn(Column { params, .. })
             | Element::Footing(Column { params, .. })
@@ -4728,7 +4736,7 @@ impl Element {
             Element::Toposurface(_) => "toposurface",
             Element::Door(_) => "door",
             Element::Window(_) => "window",
-            Element::Room(_) => "room",
+            Element::Room(_) | Element::UnplacedRoom(_) => "room",
             Element::RoomSeparator(_) => "roomseparator",
             Element::PropertyLine(_) => "propertyline",
             Element::PlantingArea(_) => "planting",
@@ -10166,6 +10174,7 @@ impl Model {
             | Element::RebarDetail(_)
             | Element::Link(_)
             | Element::ProjectInfo(_)
+            | Element::UnplacedRoom(_)
             | Element::Dimension3D(_)
             | Element::DetailView(_)
             | Element::ScopeBox(_)
@@ -14985,6 +14994,7 @@ impl Model {
                     list.insert(at, span);
                 }
             }
+            Element::UnplacedRoom(r) => r.check(self, &who)?,
             Element::Room(r) => {
                 level_ok(r.level)?;
                 point(&who, r.point)?;

@@ -7,6 +7,7 @@
 pub(crate) mod checks;
 mod edit;
 pub(crate) mod exchange;
+mod rooms;
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -698,6 +699,7 @@ impl BimApp {
                 self.highlight_in_model();
             }
             self.spreadsheet_menu(ui, &name);
+            self.rooms_menu(ui, sc, asked);
             self.check_menus(ui, sc, view, table, asked);
             let find = UiId::unique("schedule-find");
             let typed = ui.add(TextEdit::singleline(&mut view.find).id(find).desired_width(150.0).hint_text(t(msg!("Find in schedule"))));

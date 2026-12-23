@@ -1741,6 +1741,7 @@ impl crate::model::Element {
                 }
             }
             Element::Room(x) => f(&Kind::Type(category), &mut x.type_name),
+            Element::UnplacedRoom(x) => f(&Kind::Type(category), &mut x.type_name),
             // A stair of no type names none.
             Element::Stair(x) if !x.type_name.is_empty() => f(&Kind::Type(category), &mut x.type_name),
             Element::Ramp(x) if !x.type_name.is_empty() => f(&Kind::Type(category), &mut x.type_name),

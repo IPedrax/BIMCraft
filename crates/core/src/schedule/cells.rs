@@ -116,8 +116,10 @@ fn key(m: &Model, e: &Element, key: &str) -> Result<Kept, &'static str> {
     match (key, e) {
         ("mark", Element::Door(_) | Element::Window(_)) => Ok(Kept::Own("mark")),
         ("name", Element::Level(_) | Element::Sheet(_)) => Ok(Kept::Name),
-        ("name", Element::Room(_) | Element::Grid(_) | Element::Mass(_) | Element::Toposolid(_)) => Ok(Kept::Own("name")),
-        ("number", Element::Room(_) | Element::Sheet(_)) => Ok(Kept::Own("number")),
+        ("name", Element::Room(_) | Element::UnplacedRoom(_) | Element::Grid(_) | Element::Mass(_) | Element::Toposolid(_)) => {
+            Ok(Kept::Own("name"))
+        }
+        ("number", Element::Room(_) | Element::UnplacedRoom(_) | Element::Sheet(_)) => Ok(Kept::Own("number")),
         ("sill", Element::Window(o)) if o.cell.is_none() => Ok(Kept::Own("sill")),
         ("text", Element::Text(_)) => Ok(Kept::Own("text")),
         ("offset", Element::Floor(_) | Element::Ceiling(_) | Element::Roof(_)) => Ok(Kept::Own("offset")),
@@ -209,6 +211,7 @@ pub fn choices(m: &Model, id: Id, name: &str) -> Vec<String> {
             for x in m.elements.values().filter(|x| x.category() == e.category()) {
                 let own = match x {
                     Element::Room(r) if name == "Name" => Some(r.name.as_str()),
+                    Element::UnplacedRoom(r) if name == "Name" => Some(r.name.as_str()),
                     _ => match m.parameters.get(name) {
                         Some(p) => crate::parameters::value_of(m, x, name, p).and_then(Value::as_str),
                         None => x.params().and_then(|p| p.get(name)).and_then(Value::as_str),

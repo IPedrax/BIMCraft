@@ -1447,6 +1447,8 @@ pub struct BimApp {
     schedule_text: Option<schedgrid::exchange::TextFile>,
     schedule_review: Option<schedgrid::exchange::Review>,
     schedule_dialogs: schedgrid::checks::Dialogs,
+    /// The unplaced room the Room tool's next click places; none, a new one.
+    room_to_place: Option<Id>,
     detail_dialog: Option<rebar_detail::DetailDialog>,
     reinforce_kept: BTreeMap<reinforce::Form, BTreeMap<&'static str, String>>,
     /// The slot picked in the panel schedule on screen.
@@ -2712,6 +2714,7 @@ impl BimApp {
             schedule_text: None,
             schedule_review: None,
             schedule_dialogs: Default::default(),
+            room_to_place: None,
             detail_dialog: None,
             reinforce_kept: BTreeMap::new(),
             panel_slot: None,
@@ -8718,6 +8721,7 @@ impl BimApp {
                     let l = ui.label(t("Number:"));
                     ui.add(egui::TextEdit::singleline(&mut self.drawing.detail_number).desired_width(70.0)).labelled_by(l.id);
                 }
+                Tool::Room => self.room_options(ui),
                 Tool::DetailLine(_) => self.line_style_options(ui),
                 // Between endpoints: as the cursor lies, aligned, horizontal or vertical (Space steps them).
                 Tool::Dimension(mode, _) => {

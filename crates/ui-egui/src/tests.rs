@@ -7800,6 +7800,7 @@ mod trim;
 mod typed;
 mod typeprops;
 mod underlay;
+mod unplaced_rooms;
 mod vertical_tools;
 mod view_controls;
 mod view_house;
