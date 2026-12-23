@@ -2259,7 +2259,6 @@ msgstr "Dotyczy wszystkich widoków; przyciąga do aktywnej głównej siatki lub
 #: crates/ui-egui/src/parameters.rs:910
 #: crates/ui-egui/src/parameters.rs:929
 #: crates/ui-egui/src/properties.rs:1454
-#: crates/ui-egui/src/schedgrid/exchange.rs:270
 #: crates/ui-egui/src/stairdisplay.rs:136
 #: crates/ui-egui/src/standards.rs:934
 #: crates/ui-egui/src/table_edit.rs:357
@@ -13214,6 +13213,7 @@ msgstr "Obrazy (PNG, JPEG)"
 #: crates/ui-egui/src/lib.rs:7417
 #: crates/ui-egui/src/materials.rs:929
 #: crates/ui-egui/src/parameters.rs:900
+#: crates/ui-egui/src/schedgrid/exchange.rs:270
 #: crates/ui-rune/src/messages.rs:174
 msgid "Import"
 msgstr "Import"

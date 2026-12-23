@@ -267,7 +267,7 @@ impl BimApp {
                     ui.label(tf("Cells to write: {}", &[&ticked.len().to_string()]));
                     ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                         close = ui.button(t("Cancel")).clicked();
-                        apply = ui.add_enabled(!ticked.is_empty(), egui::Button::new(t("Apply"))).clicked();
+                        apply = ui.add_enabled(!ticked.is_empty(), egui::Button::new(t("Import"))).clicked();
                     });
                 });
             });

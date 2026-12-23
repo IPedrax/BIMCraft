@@ -434,7 +434,7 @@ fn a_file_brought_back_is_reviewed_and_only_what_is_ticked_is_written() {
     h.run();
     assert!(h.query_by_label("Cells to write: 1").is_some());
     // The file is read again when it is applied: here it is gone, and the window says so and stays.
-    h.get_by_role_and_label(Role::Button, "Apply").click();
+    h.get_by_role_and_label(Role::Button, "Import").click();
     h.run();
     assert!(h.state().schedule_review.is_some());
     let path = a_file_brought_back(&mut h);
@@ -442,7 +442,7 @@ fn a_file_brought_back_is_reviewed_and_only_what_is_ticked_is_written() {
     h.run();
     h.get_by_role_and_label(Role::CheckBox, &format!("Take {second}")).click();
     h.run();
-    h.get_by_role_and_label(Role::Button, "Apply").click();
+    h.get_by_role_and_label(Role::Button, "Import").click();
     h.run();
     let _ = std::fs::remove_file(&path);
     assert!(h.state().schedule_review.is_none());

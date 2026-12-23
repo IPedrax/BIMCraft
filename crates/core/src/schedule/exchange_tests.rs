@@ -169,6 +169,7 @@ fn what_was_typed_comes_back_by_element_in_one_undo_step_whatever_the_order() {
     let changed = out["changed"].as_array().unwrap();
     assert_eq!(changed.len(), 2, "{out}");
     assert_eq!((&changed[0]["at"], &changed[0]["was"], &changed[0]["file"]), (&json!("Mine!E2"), &json!(900.0), &json!(1000.0)));
+    assert_eq!((&changed[1]["row"], &changed[1]["file"]), (&json!("D-1"), &json!("A-1")), "a row is called what it was");
     assert_eq!(out["types"][0]["elements"], json!(3));
     assert_eq!((&out["refused"][0]["field"], &out["absent_rows"]), (&json!("Count"), &json!(1)), "{out}");
     assert_eq!(out["left_out"], json!(["sheet `Mine`: column `Note` isn't the schedule's"]));
@@ -277,6 +278,7 @@ fn a_text_file_is_written_as_asked_and_comes_back_by_its_guids() {
     assert!(s.execute("schedule_import", &json!({"path": f.path()})).unwrap_err().contains("`schedule`"));
     let out = run(&mut s, "schedule_import", json!({"path": f.path(), "schedule": "Doors"}));
     assert_eq!((&out["conflicts"], &out["refused"]), (&json!([]), &json!([])), "{out}");
+    assert!(out["changed"][0]["at"].as_str().unwrap().starts_with("Doors!"), "{out}");
     assert_eq!((cell(&s, doors[1], "Mark"), cell(&s, doors[0], "Width")), (json!("A, 2"), json!(950.0)));
     for (key, v) in [("separator", "x"), ("quotes", "x"), ("values", "x"), ("title", "x")] {
         assert!(s.execute("schedule_export", &json!({"path": f.path(), "schedules": "Doors", key: v})).is_err(), "{key}");
@@ -286,7 +288,7 @@ fn a_text_file_is_written_as_asked_and_comes_back_by_its_guids() {
 #[test]
 fn a_file_of_every_category_comes_back_as_it_went() {
     let mut s = Session::new();
-    run(&mut s, "sample", json!({}));
+    s.script(crate::sample::SAMPLE).unwrap();
     let f = File::new("every.xlsx");
     for cat in super::categories() {
         run(&mut s, "schedule_export", json!({"path": f.path(), "schedules": cat}));

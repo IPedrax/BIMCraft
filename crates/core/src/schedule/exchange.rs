@@ -637,13 +637,7 @@ fn from_workbook(m: &Model, sheets: Vec<book::Read>, left_out: &mut Vec<String>)
 }
 
 /// A table with a column of GUIDs, as [`text_file`] writes one, for schedule `named`: held to what the project says now.
-fn from_table(
-    m: &Model,
-    name: String,
-    rows: Vec<(usize, Vec<Said>)>,
-    named: Option<&Value>,
-    left_out: &mut Vec<String>,
-) -> Result<Sheet, String> {
+fn from_table(m: &Model, rows: Vec<(usize, Vec<Said>)>, named: Option<&Value>, left_out: &mut Vec<String>) -> Result<Sheet, String> {
     let named = named.ok_or("it doesn't say which schedule it is of: give `schedule`")?;
     let (view, schedule) = cells::find_schedule(m, named).ok_or_else(|| format!("there's no schedule {named}"))?;
     let (i, key_at) = rows
@@ -685,7 +679,16 @@ fn from_table(
         base.insert(key.clone(), known.iter().zip(&place).map(|((.., per), i)| of(*i, *per)).collect());
         elements.insert(key, ids.iter().map(|id| m.guid(*id)).collect());
     }
-    Ok(Sheet { name, schedule, key_at, rows: rows.into_iter().skip(i + 1).collect(), columns, base, elements, dated: false })
+    Ok(Sheet {
+        name: schedule.name.clone(),
+        schedule,
+        key_at,
+        rows: rows.into_iter().skip(i + 1).collect(),
+        columns,
+        base,
+        elements,
+        dated: false,
+    })
 }
 
 /// A number a text says, its decimals after a point or a comma.
@@ -734,7 +737,7 @@ struct Change {
     /// Its sheet among the file's, and its cell there.
     sheet: usize,
     at: String,
-    /// What its row is called: the first thing it says.
+    /// What its row is called.
     row: String,
     ids: Vec<Id>,
     field: String,
@@ -770,15 +773,18 @@ struct Asked {
 fn compare(m: &Model, i: usize, s: &Sheet, rooms: &Rooms, asked: &mut Asked) {
     let place = |r: usize, c: usize| format!("{}!{}", s.name, book::place(r, c));
     let mut seen: BTreeMap<String, usize> = BTreeMap::new();
-    let named =
-        |cells: &[Said]| s.columns.iter().filter_map(|a| cells.get(a.at)).find(|c| !c.is_empty()).map(Said::text).unwrap_or_default();
+    // What a row is called: the first thing it said when the file was written, else the first it says now.
+    let named = |key: &str, cells: &[Said]| {
+        let base = s.base.get(key).and_then(|b| s.columns.iter().filter_map(|a| b.get(a.was)).find(|c| !c.is_empty()));
+        base.or_else(|| s.columns.iter().filter_map(|a| cells.get(a.at)).find(|c| !c.is_empty())).map(Said::text).unwrap_or_default()
+    };
     for (r, cells) in &s.rows {
         let key = cells.get(s.key_at).map(Said::text).unwrap_or_default();
         let key = key.trim();
         if key == TOTAL || cells.iter().all(Said::is_empty) {
             continue;
         }
-        let row = named(cells);
+        let row = named(key, cells);
         if key.is_empty() {
             // One with nothing under the schedule's own columns is a note of the user's.
             if !row.is_empty() && asked.new.len() < MAX_NAMED {
@@ -885,14 +891,14 @@ pub(crate) fn schedule_import(s: &mut Session, p: &Value) -> R {
             Some(sheets) => sheets,
             None => {
                 let first = first.ok_or_else(|| of_file("it has no sheet in sight".into()))?;
-                vec![from_table(&m, first.name, first.rows, named, &mut asked.left_out).map_err(of_file)?]
+                vec![from_table(&m, first.rows, named, &mut asked.left_out).map_err(of_file)?]
             }
         }
     } else if lower.ends_with(".csv") || lower.ends_with(".txt") {
         let rows = read_separated(&decode(&bytes)).into_iter().enumerate();
         let said = |t: String| if t.is_empty() { Said::Empty } else { Said::Text(t) };
         let rows = rows.map(|(i, row)| (i, row.into_iter().map(said).collect())).collect();
-        vec![from_table(&m, crate::parameters::table::stem(&path), rows, named, &mut asked.left_out).map_err(of_file)?]
+        vec![from_table(&m, rows, named, &mut asked.left_out).map_err(of_file)?]
     } else {
         return Err(bad(c, format!("{path}: a path ending .xlsx, .csv or .txt")));
     };
