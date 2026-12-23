@@ -17615,7 +17615,7 @@ msgstr ""
 msgid "Next Unclassified"
 msgstr ""
 
-#: crates/core/src/schedule.rs:3568
+#: crates/core/src/schedule.rs:3569
 #: crates/ui-egui/src/properties.rs:1651
 #: crates/ui-egui/src/properties.rs:4058
 #: crates/ui-rune/src/props/panel.rs:460
@@ -32789,7 +32789,7 @@ msgstr ""
 msgid "Years to Maturity"
 msgstr ""
 
-#: crates/core/src/schedule.rs:3568
+#: crates/core/src/schedule.rs:3569
 #: crates/ui-egui/src/properties.rs:1650
 #: crates/ui-egui/src/properties.rs:4058
 #: crates/ui-rune/src/discipline/codecheck.rs:520
@@ -34352,10 +34352,10 @@ msgstr "{} (principale)"
 msgid "{} ({} without a tag)"
 msgstr ""
 
-#: crates/core/src/schedule.rs:3438
 #: crates/core/src/schedule.rs:3439
-#: crates/core/src/schedule.rs:3478
-#: crates/core/src/schedule.rs:3848
+#: crates/core/src/schedule.rs:3440
+#: crates/core/src/schedule.rs:3479
+#: crates/core/src/schedule.rs:3849
 #: crates/ui-egui/src/chain.rs:73
 #: crates/ui-egui/src/steel.rs:338
 #: crates/ui-rune/src/discipline/quantities.rs:282
