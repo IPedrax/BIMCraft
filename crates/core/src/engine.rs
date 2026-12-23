@@ -1013,6 +1013,13 @@ impl Session {
                     crate::rooms::follow(self, &before)?;
                     // A hardscape on a toposolid lies on it again where the command reshaped the ground.
                     crate::site::hardscape::follow(self, &before)?;
+                    // The curbs along a host's edges go with them.
+                    let change = match cmd.id {
+                        _ if redrawn => crate::site::curb::Change::Redrawn,
+                        "mirror" => crate::site::curb::Change::Mirrored,
+                        _ => crate::site::curb::Change::Other,
+                    };
+                    crate::site::curb::follow(self, &before, change)?;
                     // Tests hold that to what following every level makes.
                     #[cfg(test)]
                     {

@@ -351,6 +351,7 @@ fn beam(
     let same = |t: &RunType| !t.round && (t.width - width).abs() < 0.05 && (t.depth - depth).abs() < 0.05 && t.material.is_empty();
     let type_name = kind(types, &format!("Imported {} x {}", size(width), size(depth)), same, new);
     let run = Run {
+        curb: None,
         imported: None,
         type_name,
         level,

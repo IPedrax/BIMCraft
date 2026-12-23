@@ -2889,6 +2889,24 @@ fn solids_in_with(
             // section cuts; a round one a tube, its ends cut by the same planes, shown beyond its line; a steel
             // section, its pieces swept along it and cut by those planes too, which a section cuts.
             crate::model::run_arm!(_) => {
+                // A curb with a line of its own is one mesh along it, which a section cuts.
+                if let (Some(t), Some(b)) = (m.run_type(e), crate::site::curb::Swept::of(m, e)) {
+                    let (tris, caps) = b.mesh();
+                    out.push(Solid::Mesh {
+                        owner: id,
+                        color: m.materials.get(&t.material).map_or(STRUCTURE, |x| Rgb(x.color[0], x.color[1], x.color[2])),
+                        tex: skin(m, &t.material),
+                        tris,
+                        caps,
+                        round: false,
+                        shared: false,
+                        cut: true,
+                        vis: 0,
+                        part: 0,
+                        flat_top: false,
+                        details: None,
+                    });
+                }
                 if let (Some(t), Some(g)) = (m.run_type(e), m.run_geom(e)) {
                     let color = m.materials.get(&t.material).map_or(STRUCTURE, |x| Rgb(x.color[0], x.color[1], x.color[2]));
                     let tex = skin(m, &t.material);
@@ -4344,12 +4362,12 @@ const OVER_GROUND: f64 = 5.0;
 /// subcategory, so a view shows or hides them as Visibility/Graphics says. Its contour labels are a plan's alone.
 fn toposolid_strokes(m: &Model, owner: Id, t: &crate::model::Toposolid, out: &mut Vec<Stroke>) {
     let lift = |p: P2, z: f64| [p.0, p.1, z + OVER_GROUND];
-    for c in crate::site::contours::lines(m, t) {
+    for c in crate::site::contours::shown(m, t) {
         for (a, b) in c.lines {
             out.push(Stroke { owner, ends: [lift(a, c.z), lift(b, c.z)], vis: 0, sub: Some(c.sub.key()) });
         }
     }
-    for [a, b] in crate::site::topo::folds(m, t) {
+    for [a, b] in crate::site::topo::folds_shown(m, t) {
         out.push(Stroke { owner, ends: [lift(P2(a[0], a[1]), a[2]), lift(P2(b[0], b[1]), b[2])], vis: 0, sub: Some("toposolidfolding") });
     }
 }

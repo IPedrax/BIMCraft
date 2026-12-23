@@ -67,7 +67,7 @@ const TILE: f32 = ENTRY + 22.0;
 
 /// A picker's list as tiles, [`COLUMNS`] to a row, each its picture over its name, so all of them show at once under the
 /// field, with no scrolling: the one clicked, if any. `on` says which is the type's now, `name` and `paint` what each is.
-fn tiles(
+pub(crate) fn tiles(
     ui: &mut Ui,
     n: usize,
     on: impl Fn(usize) -> bool,
@@ -117,7 +117,7 @@ fn tiles(
 }
 
 /// How tall a picker's list may grow: every tile of the longer list, with room to spare, so none scrolls.
-fn list_height(n: usize) -> f32 {
+pub(crate) fn list_height(n: usize) -> f32 {
     n.div_ceil(COLUMNS) as f32 * (TILE + 8.0) + 16.0
 }
 

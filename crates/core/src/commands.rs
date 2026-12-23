@@ -1446,19 +1446,25 @@ pub static ALL: &[Command] = &[
         "curb",
         ui_msg!("Curb"),
         &[],
-        "{points: [[x,y],…], closed?, type?, level?, offset?, end_offset?, justify?} curbs (kerbs) drawn as a beam is: one \
-         for each segment, of a curb `type` (the project's first when not given), `offset` the height of its top over \
-         `level` (`end_offset`, of its far end, for one that slopes). Or {host, edges?: [i,…], type?} curbs along the edges \
-         of `host`'s outline, a floor's, a hardscape's or a toposolid's (a sub-division's too): edge i runs from corner i \
-         to the next, counted from 0; without `edges`, every edge that has none yet. Each stands outside the edge, against \
-         it, its top the host's top there raised by its type's Vertical Offset (`lift`), in as many pieces as the host's \
-         top has slopes along the edge, mitred where two meet at a corner. They are elements of their own, of the `curb` \
-         category (Visibility/Graphics, Object Styles, schedules), and stay where they were placed when the host changes. \
-         {host, edges?, remove: true} deletes the curbs that lie along those edges (every edge's without `edges`). A curb \
+        "{points: [[x,y],…], closed?, type?, level?, offset?, end_offset?, justify?} a curb (kerb) along the points: one \
+         element, mitred where it bends, of a curb `type` (the project's first when not given), `offset` the height of its \
+         top over `level` (`end_offset`, of its far end, for one of 2 points that slopes). Points that start where a curb of \
+         the type ends, drawn free at that height, make that one longer (its id is returned), and closed when they come back \
+         to its start. Or {host, edges?: [i,…], type?} curbs along the edges \
+         of `host`, a floor, a hardscape or a toposolid (a sub-division too): edge i runs from corner i of its outline \
+         to the next, counted from 0, and those of each hole in it (its `openings`) are counted on from there; without `edges`, \
+         every edge that has none yet. Each stands off the host (outside its outline, inside its hole) and against the edge, \
+         its top the host's top there raised by its type's Vertical Offset (`lift`). Edges beside each other with the same \
+         type have one curb, its section swept along them all and mitred at each corner; an edge put beside a curb makes that \
+         one longer. They are elements of their own, of the `curb` category (Visibility/Graphics, Object Styles, schedules), \
+         and follow their host: its edges, its top and its deletion, after which they stay as curbs drawn free. One moved by \
+         itself is off its host from then on; `flip` mirrors its section where it stands. \
+         {host, edges?, remove: true} takes the curbs off those edges (every edge's without `edges`), which leaves what is \
+         along the others. A curb \
          type (`type {category: curb, name, width, depth, material?, shape?: square|splayed|half_battered|bullnose, web?, \
          flange?, radius?, lift?}`) is its section: `width` across by `depth` deep; a splayed or half battered one's top \
          corner on the paving's side is cut `web` across and `flange` down, a bullnose's rounded by `radius`; changing \
-         `lift` moves the curbs of the type by as much. Returns ids (made), and with `host`: host, edges and removed",
+         `lift` moves the curbs of the type by as much. Returns ids (made or changed), and with `host`: host, edges and removed (the curbs deleted)",
         crate::site::curb::curb,
     ),
     edit(
@@ -3507,12 +3513,13 @@ pub static ALL: &[Command] = &[
         "flip",
         ui_msg!("Flip"),
         &[],
-        "{ids: [wall | stair | door | window, …], hand?, facing?, cycle?} turns walls round about their location lines, as Revit's \
+        "{ids: [wall | stair | door | window | curb, …], hand?, facing?, cycle?} turns walls round about their location lines, as Revit's \
          flip arrows do: their exterior sides go to the other side, their doors and windows stay where they are. A stair climbs the \
          other way: from where its top was, down the same runs, landings and winders, to where its foot was. A door or a window in \
          `ids` turns over as `hand` (the hinge) or `facing` (the side it opens to or faces) says, or by `cycle`: `hand` steps a \
          door's four Opens positions, `facing` turns its face, `auto` turns each opening by what it can flip (a swing door's hand, a \
-         window's face); a sliding or fixed door flips nothing. One call is one Undo step. Returns {flipped: [id,…], states: {id: \
+         window's face); a sliding or fixed door flips nothing. A curb stays where it is, its section \
+         mirrored: its splay, batter or rounded corner is on its other side. One call is one Undo step. Returns {flipped: [id,…], states: {id: \
          {hand, facing}}}",
         flip,
     ),
@@ -6666,6 +6673,20 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
                     // shortcut: a beam of no material is weighed as steel too, until materials carry a density.
                     let steel = t.material.is_empty() || t.material == m.language.word("Metal");
                     steel_take_off(&mut extra, pr, (t.width, t.depth), g.length(), steel);
+                }
+            }
+            if let Element::Curb(r) = e {
+                // The points its line runs through, each with its height over its level; and what it stands along.
+                extra.insert("points".into(), json!(crate::site::curb::points(r).iter().map(|p| p.map(hundredth)).collect::<Vec<_>>()));
+                extra.insert("host".into(), json!(r.curb.as_ref().and_then(|l| l.host).and_then(|g| m.elements.id(g))));
+                if let (Some(t), Some(b)) = (m.run_type(e), crate::site::curb::Swept::of(m, e)) {
+                    extra.insert("width".into(), json!(t.width));
+                    extra.insert("depth".into(), json!(t.depth));
+                    extra.insert("round".into(), json!(false));
+                    extra.insert("length".into(), json!(hundredth(b.length())));
+                    if let Some(pr) = &t.profile {
+                        steel_take_off(&mut extra, pr, (t.width, t.depth), b.length(), false);
+                    }
                 }
             }
         }
@@ -16307,12 +16328,12 @@ fn flip(s: &mut Session, p: &Value) -> R {
     if cycle.is_some() && (hand.is_some() || facing.is_some()) {
         return Err(bad(c, "`cycle` turns an opening by its own rule, so it takes neither `hand` nor `facing`"));
     }
-    let stair = |id: &Id| matches!(m.elements.get(id), Some(Element::Stair(_) | Element::Ramp(_)));
+    let stair = |id: &Id| matches!(m.elements.get(id), Some(Element::Stair(_) | Element::Ramp(_) | Element::Curb(_)));
     let walls: Vec<Id> = ids.iter().copied().filter(|id| m.wall(*id).is_some()).collect();
     let openings: Vec<Id> = ids.iter().copied().filter(|id| m.wall(*id).is_none() && !stair(id)).collect();
     if let Some(id) = openings.iter().find(|id| m.elements.get(**id).is_none_or(|e| m.opening_flips(e).is_none())) {
         let what = m.elements.get(*id).map_or("nothing", Element::category);
-        return Err(bad(c, format!("{what} {id} isn't a wall, a stair, a ramp, a door or a window")));
+        return Err(bad(c, format!("{what} {id} isn't a wall, a stair, a ramp, a curb, a door or a window")));
     }
     // What each opening can turn: a flag it doesn't have is refused, and one given without `cycle` needs its own.
     let mut capable: BTreeMap<Id, Flips> = BTreeMap::new();
@@ -16353,6 +16374,17 @@ fn flip(s: &mut Session, p: &Value) -> R {
             _ => None,
         })
         .collect();
+    let curbs = ids
+        .iter()
+        .filter_map(|id| match m.elements.get(id) {
+            Some(Element::Curb(r)) => match crate::site::curb::flipped(m, *id, r) {
+                Ok(r) => Some(Ok((*id, r))),
+                // Among others, one there is nothing to flip of is left as it is.
+                Err(e) => (ids.len() == 1).then(|| Err(bad(c, e))),
+            },
+            _ => None,
+        })
+        .collect::<Result<Vec<_>, String>>()?;
     let lengths: BTreeMap<Guid, f64> = walls.iter().filter_map(|id| Some((m.guid(*id), Axis::of(m.wall(*id)?).length()))).collect();
     let opening_guids: BTreeSet<_> = carried.iter().map(|&id| m.guid(id)).collect();
     let mut dimensions = Vec::new();
@@ -16401,6 +16433,11 @@ fn flip(s: &mut Session, p: &Value) -> R {
     for (id, st) in flipped {
         if let Some(Element::Stair(old)) = m.elements.get_mut(id) {
             *old = st;
+        }
+    }
+    for (id, r) in curbs {
+        if let Some(Element::Curb(old)) = m.elements.get_mut(id) {
+            *old = r;
         }
     }
     // A ramp climbs the other way along what was drawn.
@@ -21431,6 +21468,7 @@ pub fn runs_of(m: &Model, p: &Value, category: &str) -> Result<Vec<Element>, Str
             [a, b] => Element::of_run(
                 category,
                 crate::model::Run {
+                    curb: None,
                     imported: None,
                     type_name: type_name.clone(),
                     level,
@@ -27029,6 +27067,8 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 for e in m.elements.values_mut() {
                     if let Element::Curb(r) = e
                         && r.type_name == name
+                        // One along a host's edges is laid there again.
+                        && r.curb.as_ref().is_none_or(|l| l.host.is_none())
                     {
                         r.offset += rise;
                         r.end_offset = r.end_offset.map(|z| z + rise);
@@ -28237,6 +28277,7 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
     if let Some(lines) = e.sketch_mut() {
         lines.iter_mut().for_each(|l| *l = l.map(f));
     }
+    let curb = matches!(e, Element::Curb(_));
     match &mut e {
         Element::Level(_) => return Err(bad(c, format!("level {id} has no place in plan; change its elevation, or add a level"))),
         Element::Sheet(_) => return Err(bad(c, format!("sheet {id} has no place in plan; move the views on it"))),
@@ -28364,6 +28405,8 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             }
         }
         // A run keeps its heights at its ends; its section is the same either way round.
+        // A curb's sides differ, so its mirror image runs the other way.
+        crate::model::run_arm!(r) if curb => crate::site::curb::moved(r, f, mo.mirror),
         crate::model::run_arm!(r) => (r.start, r.end) = (f(r.start), f(r.end)),
         // A shared nested instance goes with its host, worked out again from it; never on its own.
         Element::Nested(n) => {
@@ -28765,7 +28808,7 @@ fn hosted_openings(m: &Model, hosts: &BTreeSet<Guid>) -> Vec<Id> {
 
 /// An error naming the pinned elements among `ids`, which command `c` would `verb`; a command that changes where an
 /// element is calls this before it touches the model.
-fn refuse_pinned(c: &str, m: &Model, ids: &[Id], verb: &str) -> Result<(), String> {
+pub(crate) fn refuse_pinned(c: &str, m: &Model, ids: &[Id], verb: &str) -> Result<(), String> {
     let mut pinned: Vec<Id> = ids.iter().copied().filter(|id| m.is_pinned(*id)).collect();
     pinned.sort_unstable();
     pinned.dedup();
@@ -29344,6 +29387,8 @@ fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
             e => copies.push((id, e)),
         }
     }
+    // A curb after the floor it is on, whose copy it is put on.
+    copies.sort_by_key(|(_, e)| matches!(e, Element::Curb(_)));
     let hosted: Vec<(Id, Element)> = m
         .elements
         .iter()
@@ -29393,6 +29438,12 @@ fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
                     Element::Room(r) => Some(r.number.as_str()),
                     _ => None,
                 }))
+            }
+            // On the copy of its host; without one, `curb::follow` makes it a curb drawn free.
+            Element::Curb(r) => {
+                if let Some(l) = r.curb.as_deref_mut() {
+                    l.host = l.host.map(|h| hosts.get(&h).copied().unwrap_or(h));
+                }
             }
             Element::Railing(r) => {
                 r.host = r.host.map(|h| hosts.get(&h).copied().unwrap_or(h));

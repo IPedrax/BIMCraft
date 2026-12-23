@@ -112,17 +112,107 @@ fn hardscape_by_area_lies_on_the_ground_and_curbs_go_on_its_edges_and_come_off_b
     click(&mut h, P2(7000.0, 4000.0));
     assert_eq!(ids(&h, "curb").len(), 1, "{}", h.state().status.text);
     click(&mut h, P2(10000.0, 6000.0));
+    // The next edge's is the same curb, round the corner.
     let curbs = ids(&h, "curb");
-    assert_eq!(curbs.len(), 2, "{}", h.state().status.text);
+    assert_eq!(curbs.len(), 1, "{}", h.state().status.text);
+    let bends =
+        |h: &Harness<BimApp>, id: Id| h.state().session.model.run_of(id).map_or(0, |r| r.curb.as_ref().map_or(0, |l| l.bends.len()));
+    assert_eq!(bends(&h, curbs[0]), 1);
     assert_eq!(h.state().tool, Tool::CurbEdges(false), "the tool stays on for the next edge");
     // An edge that has one is said to have one.
     click(&mut h, P2(7000.0, 4000.0));
     assert!(h.state().status.error, "{}", h.state().status.text);
-    assert_eq!(ids(&h, "curb").len(), 2);
-    // Remove from Edges takes the one along the edge clicked.
+    assert_eq!(ids(&h, "curb").len(), 1);
+    // Remove from Edges takes it off the edge clicked, and leaves the rest.
     press(&mut h, "Remove from Edges");
     click(&mut h, P2(7000.0, 4000.0));
-    assert_eq!(ids(&h, "curb"), vec![curbs[1]], "{}", h.state().status.text);
+    assert_eq!((ids(&h, "curb"), bends(&h, curbs[0])), (curbs.clone(), 0), "{}", h.state().status.text);
+}
+
+#[test]
+fn one_click_curbs_a_whole_curve_and_space_mirrors_the_curb_selected() {
+    // A half-round end on a straight-sided floor.
+    let arc: Vec<[f64; 2]> = (0..=12)
+        .map(|k| {
+            let a = -std::f64::consts::FRAC_PI_2 + std::f64::consts::PI * f64::from(k) / 12.0;
+            [10000.0 + 3000.0 * a.cos(), 3000.0 + 3000.0 * a.sin()]
+        })
+        .collect();
+    let mut ring = vec![[0.0, 6000.0], [0.0, 0.0]];
+    ring.extend(arc);
+    let mut h = app(&format!("floor {}", json!({"boundary": ring})));
+    h.state_mut().fit();
+    h.run();
+    press(&mut h, "Site");
+    press(&mut h, "Curb");
+    press(&mut h, "Add to Edges");
+    h.state_mut().types.insert("curb", "Splayed 150 x 300".into());
+    click(&mut h, P2(10000.0 + 3000.0 * (7.5f64).to_radians().cos(), 3000.0 + 3000.0 * (7.5f64).to_radians().sin()));
+    let curbs = ids(&h, "curb");
+    let edges = |h: &Harness<BimApp>| h.state().session.model.run_of(curbs[0]).and_then(|r| r.curb.clone()).unwrap().edges.len();
+    assert_eq!((curbs.len(), edges(&h)), (1, 12), "{}", h.state().status.text);
+    key(&mut h, Key::Escape);
+    key(&mut h, Key::Escape);
+    // Selected, Space mirrors it where it stands, in one Undo step, and back.
+    h.state_mut().selection = curbs.clone();
+    h.run();
+    assert!(h.state().prompt().contains("Space mirrors the curb"), "{}", h.state().prompt());
+    let at = |h: &Harness<BimApp>| {
+        let r = h.state().session.model.run_of(curbs[0]).unwrap();
+        (r.start, r.curb.as_ref().is_some_and(|l| l.flip))
+    };
+    let (stands, _) = at(&h);
+    assert!(stands.1 < -70.0 && !at(&h).1, "outside the floor: {stands:?}");
+    key(&mut h, Key::Space);
+    assert_eq!((h.state().session.history().last(), h.state().selection.clone()), (Some(&"Flip"), curbs.clone()));
+    assert_eq!(at(&h), (stands, true));
+    key(&mut h, Key::Space);
+    assert_eq!(at(&h), (stands, false));
+}
+
+#[test]
+fn a_click_on_a_circular_hole_curbs_all_round_it() {
+    let hole: Vec<[f64; 2]> = (0..36)
+        .map(|k| {
+            let a = std::f64::consts::TAU * f64::from(k) / 36.0;
+            [5000.0 + 1500.0 * a.cos(), 5000.0 + 1500.0 * a.sin()]
+        })
+        .collect();
+    let paving = json!({"boundary": [[0, 0], [10000, 0], [10000, 10000], [0, 10000]], "openings": [hole]});
+    let mut h = app(&format!("hardscape {paving}"));
+    h.state_mut().fit();
+    h.run();
+    press(&mut h, "Site");
+    press(&mut h, "Curb");
+    press(&mut h, "Add to Edges");
+    let a = 5.0f64.to_radians();
+    click(&mut h, P2(5000.0 + 1500.0 * a.cos(), 5000.0 + 1500.0 * a.sin()));
+    let curbs = ids(&h, "curb");
+    assert_eq!(curbs.len(), 1, "{}", h.state().status.text);
+    let line = h.state().session.model.run_of(curbs[0]).and_then(|r| r.curb.clone()).unwrap();
+    assert!(line.closed && line.edges == (4..40).collect::<Vec<usize>>(), "{line:?}");
+    press(&mut h, "Remove from Edges");
+    click(&mut h, P2(5000.0 + 1500.0 * a.cos(), 5000.0 + 1500.0 * a.sin()));
+    assert!(ids(&h, "curb").is_empty(), "{}", h.state().status.text);
+}
+
+#[test]
+fn a_curb_types_shape_is_picked_from_pictures() {
+    let mut h = app(r#"curb {"points": [[0, 0], [4000, 0]]}"#);
+    h.state_mut().selection = ids(&h, "curb");
+    h.run();
+    press(&mut h, "Edit Type");
+    let shape = |h: &Harness<BimApp>| h.state().session.model.types.runs["curb"]["Curb 150 x 300"].profile.as_ref().map(|p| p.shape.word());
+    assert_eq!(shape(&h), None);
+    h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Shape").click();
+    h.run();
+    for name in ["Square", "Splayed", "Half Battered", "Bullnose"] {
+        assert!(h.query_by_role_and_label(egui::accesskit::Role::Button, name).is_some(), "no picture of {name}");
+    }
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Bullnose").click();
+    h.run();
+    press(&mut h, "OK");
+    assert_eq!(shape(&h), Some("Bullnose"));
 }
 
 #[test]
@@ -255,6 +345,7 @@ fn hardscape_screenshots() {
     press(&mut h, "Add to Edges");
     click(&mut h, P2(15000.0, 13000.0));
     click(&mut h, P2(18000.0, 15000.0));
+    h.hover_at(h.state().screen(P2(15000.0, 18000.0)));
     save(&mut h, "curb-edges");
     key(&mut h, Key::Escape);
     // A curb's Type Properties: its shape, sizes, Vertical Offset and material.
@@ -263,7 +354,15 @@ fn hardscape_screenshots() {
     h.run();
     press(&mut h, "Edit Type");
     save(&mut h, "curb-type");
+    h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Shape").click();
+    h.run();
+    save(&mut h, "curb-shapes");
+    key(&mut h, Key::Escape);
     press(&mut h, "Cancel");
+    h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Type Selector").click();
+    h.run();
+    save(&mut h, "curb-types");
+    key(&mut h, Key::Escape);
     press(&mut h, "Default 3D View");
     h.run_steps(6);
     save(&mut h, "3d");
