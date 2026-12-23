@@ -184,7 +184,7 @@ fn a_section_cuts_the_form_in_its_subcategorys_cut_pen_and_a_3d_view_edges_it_in
 fn the_familys_own_plan_cuts_the_form_in_its_subcategorys_cut_pen() {
     let mut s = Session::new();
     let id = place(&mut s);
-    let d = render::family_plan(&s.model, 100000, view(), None);
+    let d = render::family_plan(&s.model, 100000, view(), None).0;
     let glass: Vec<_> = lines(&d, id, Some(GLASS)).into_iter().filter(|(part, ..)| *part == Part::Cut).collect();
     assert!(!glass.is_empty() && glass.iter().all(|(_, c, p, _)| *c == Rgb(RED[0], RED[1], RED[2]) && *p == Some(Pen(7))), "{glass:?}");
     let body: Vec<_> = lines(&d, id, None).into_iter().filter(|(part, ..)| *part == Part::Cut).collect();
@@ -203,7 +203,7 @@ fn the_family_plan_cuts_a_hollow_form_in_two_loops_with_its_subcategory_pen() {
     }]);
     run(&mut s, "family", ring);
     let id = run(&mut s, "component", json!({"family": "Cabinet", "at": [500, 300]}))["id"].as_u64().unwrap();
-    let d = render::family_plan(&s.model, 100000, view(), None);
+    let d = render::family_plan(&s.model, 100000, view(), None).0;
     let cut: Vec<_> = lines(&d, id, Some(GLASS)).into_iter().filter(|(part, ..)| *part == Part::Cut).collect();
     assert_eq!(cut.len(), 2, "one inner and one outer outline, with no seams across the ring");
     assert!(cut.iter().all(|(_, c, p, _)| *c == Rgb(RED[0], RED[1], RED[2]) && *p == Some(Pen(7))), "{cut:?}");

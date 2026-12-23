@@ -20,6 +20,7 @@ use std::fmt::Write;
 
 use tiny_skia::{Color, FillRule, IntSize, LineCap, LineJoin, Paint, PathBuilder, Pixmap, PixmapPaint, Stroke, StrokeDash, Transform};
 
+use crate::family::views::DisplayedForms;
 use crate::geom::{self, P2};
 use crate::graphics::{Detail, Look, scale_of};
 use crate::model::{
@@ -40,6 +41,8 @@ use crate::{font, massing, sheet, stairs, table};
 mod again;
 mod crop;
 mod dimensions;
+mod family_elevation;
+pub(crate) use family_elevation::{ElevationCapture, family_elevation};
 mod joins;
 mod pick;
 use dimensions::dimension;
@@ -2471,7 +2474,7 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
             if let Some(w) = m.wall(o.host) {
                 // A selected one's model lines, all of them, as a component's are.
                 let all = (f64::NEG_INFINITY, f64::INFINITY);
-                opening(&mut d, m, e, o, w, m.own_base(w) + o.sill, all, true, &|_| false, true);
+                opening(&mut d, m, e, o, w, m.own_base(w) + o.sill, all, true, &|_| false, true, None);
             }
         }
         Element::Stair(st) => stair(&mut d, m, st, st.level, &StairSubs::default(), false),
@@ -2768,7 +2771,11 @@ fn next_generation() -> u64 {
 
 impl SectionWork {
     pub fn new(m: &Model) -> Self {
-        let (solids, placed, boxes) = view3d::solids_and_extremes(m);
+        Self::from_geometry(m, view3d::solids_and_extremes(m))
+    }
+
+    /// The work of model `m`'s solids and extremes `made`, as [`SectionWork::new`] makes them.
+    fn from_geometry(m: &Model, (solids, placed, boxes): view3d::Made) -> Self {
         let solids = view3d::PreparedSolids::Owned(solids);
         // Each element's solids lie together, in the order of the elements.
         let mut ranges: std::collections::HashMap<Id, std::ops::Range<usize>> = std::collections::HashMap::new();
@@ -3588,12 +3595,12 @@ fn section_scene_kept(
             match work.along(&edit.regions, back, room) {
                 Some(candidates) => {
                     let again = view3d::SectionAgain { old: k.tris, regions: &edit.regions, made: &edit.made, candidates: &candidates };
-                    (Scene::section_tris(m, solids, (&cam, &clip, fine), &look, Some(again), false, cancelled)?, true)
+                    (Scene::section_tris(m, solids, (&cam, &clip, fine), &look, Some(again), false, cancelled, None)?, true)
                 }
-                None => (Scene::section_tris(m, solids, (&cam, &clip, fine), &look, None, false, cancelled)?, false),
+                None => (Scene::section_tris(m, solids, (&cam, &clip, fine), &look, None, false, cancelled, None)?, false),
             }
         }
-        _ => (Scene::section_tris(m, solids, (&cam, &clip, fine), &look, None, false, cancelled)?, false),
+        _ => (Scene::section_tris(m, solids, (&cam, &clip, fine), &look, None, false, cancelled, None)?, false),
     };
     let scene = Scene::section_of(m, tris, cancelled)?;
     Some(SceneKept { scene, cam, clip, look, again })
@@ -3692,8 +3699,14 @@ pub fn section_picture_of_cancellable(
     let fine = section_fine_of(m, id, view);
     let (cam, clip) = section_camera(m, id, pixels)?;
     let look = Look::of(m, id);
-    let scene =
-        Scene::section_cancellable(m, (&work.solids, &work.ranges, &work.placed, &work.boxes), (&cam, &clip, fine), &look, cancelled)?;
+    let scene = Scene::section_cancellable(
+        m,
+        (&work.solids, &work.ranges, &work.placed, &work.boxes),
+        (&cam, &clip, fine),
+        &look,
+        cancelled,
+        None,
+    )?;
     let detail = scan_detail_for(m, &cam, &look);
     let mut image = scene.cut_detailed_cancellable((&cam, &clip), tints, &look, cancelled, &detail);
     if !cancelled() {
@@ -3708,12 +3721,24 @@ pub(crate) fn section_picture_in(m: &Model, w: &SectionWork, id: impl Key, view:
 }
 
 fn section_picture_of_in(m: &Model, w: &SectionWork, id: impl Key, view: View, pixels: View, tints: &[(Id, Rgb)]) -> Option<Image> {
+    section_picture_capturing(m, w, id, (view, pixels), tints, None)
+}
+
+/// [`section_picture_of_in`], what its scene builds of each component, door and window kept in `capture`.
+fn section_picture_capturing(
+    m: &Model,
+    w: &SectionWork,
+    id: impl Key,
+    (view, pixels): (View, View),
+    tints: &[(Id, Rgb)],
+    capture: Option<&ElevationCapture>,
+) -> Option<Image> {
     let fine = section_fine_of(m, id, view);
     let (cam, clip) = section_camera(m, id, pixels)?;
     let look = Look::of(m, id);
     let detail = scan_detail_for(m, &cam, &look);
     let work: view3d::Work<'_> = (&w.solids, &w.ranges, &w.placed, &w.boxes);
-    let scene = Scene::section(m, work, (&cam, &clip, fine), &look);
+    let scene = Scene::section_capturing(m, work, (&cam, &clip, fine), &look, capture);
     let mut picture = scene.cut_detailed(&cam, &clip, tints, &look, &detail);
     // Its twin, which tests hold it to: the picture of the whole scene.
     #[cfg(test)]
@@ -5801,12 +5826,30 @@ fn draw_plan(m: &Model, plan: impl Key, view: View, up: bool, k: f32, n: f64, ti
 /// [`draw_plan`] of the elements whose boxes in plan meet `near` (mm, `[x0, y0, x1, y1]`) and those of no box; all, none.
 #[allow(clippy::too_many_arguments)]
 fn draw_plan_near(m: &Model, plan: impl Key, view: View, up: bool, k: f32, n: f64, titled: bool, near: Option<[f64; 4]>) -> Drawing {
+    draw_plan_capturing(m, plan, view, up, k, n, titled, near, &mut crate::component_geometry::Components::for_view(m, &view), None)
+}
+
+/// The plan and, where requested by the family editor, the forms it drew.
+#[allow(clippy::too_many_arguments)]
+fn draw_plan_capturing<'m>(
+    m: &'m Model,
+    plan: impl Key,
+    view: View,
+    up: bool,
+    k: f32,
+    n: f64,
+    titled: bool,
+    near: Option<[f64; 4]>,
+    components: &mut crate::component_geometry::Components<'m>,
+    picks: Option<&mut DisplayedForms>,
+) -> Drawing {
     let key = m.guid(plan);
-    let d = draw_plan_among(m, key, view, up, k, n, titled, true, near);
+    let d = draw_plan_among(m, key, view, up, k, n, titled, true, near, components, picks);
     // Its twin, which tests hold it to: every element looked at, the walls joined through an index of every wall.
     #[cfg(test)]
     {
-        let every = regions::uncounted(|| draw_plan_among(m, key, view, up, k, n, titled, false, near));
+        let mut fresh = crate::component_geometry::Components::for_view(m, &view);
+        let every = regions::uncounted(|| draw_plan_among(m, key, view, up, k, n, titled, false, near, &mut fresh, None));
         let same = d.prims.len() == every.prims.len()
             && d.owners == every.owners
             && d.parts == every.parts
@@ -5820,8 +5863,8 @@ fn draw_plan_near(m: &Model, plan: impl Key, view: View, up: bool, k: f32, n: f6
 /// ([`plan_elements`]), its walls joined through the model's lookup when it is made; else at every element, through an
 /// index of every wall.
 #[allow(clippy::too_many_arguments)]
-fn draw_plan_among(
-    m: &Model,
+fn draw_plan_among<'m>(
+    m: &'m Model,
     key: Guid,
     view: View,
     up: bool,
@@ -5830,8 +5873,10 @@ fn draw_plan_among(
     titled: bool,
     among: bool,
     near: Option<[f64; 4]>,
+    components: &mut crate::component_geometry::Components<'m>,
+    picks: Option<&mut DisplayedForms>,
 ) -> Drawing {
-    let raw = plan_raw(m, key, view, up, k, n, among, near, None);
+    let raw = plan_raw_capturing(m, key, view, up, k, n, among, near, None, components, picks);
     plan_finish(m, key, up, titled, raw.d, &raw.underlay)
 }
 
@@ -5921,6 +5966,24 @@ pub(crate) fn plan_raw(
     near: Option<[f64; 4]>,
     redraw: Option<Redraw<'_, '_>>,
 ) -> Raw {
+    let mut components = crate::component_geometry::Components::for_view(m, &view);
+    plan_raw_capturing(m, key, view, up, k, n, among, near, redraw, &mut components, None)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn plan_raw_capturing<'m>(
+    m: &'m Model,
+    key: Guid,
+    view: View,
+    up: bool,
+    k: f32,
+    n: f64,
+    among: bool,
+    near: Option<[f64; 4]>,
+    redraw: Option<Redraw<'m, '_>>,
+    components: &mut crate::component_geometry::Components<'m>,
+    mut picks: Option<&mut DisplayedForms>,
+) -> Raw {
     // The plan's own guid says what it is: its graphics, range, crop and annotation; its level is what it shows of the model.
     let level = m.plan_level(key).map_or(key, |l| m.guid(l));
     let graphics = crate::graphics::graphics_of(m, key).map_or_else(Default::default, |g| g.resolved(m).into_owned());
@@ -5937,11 +6000,10 @@ pub(crate) fn plan_raw(
     let shown = |id: Id| look.shows(id);
     d.pattern_styles = look.pattern_styles();
     let range = plan_range_of(m, key, level, up);
-    let mut components = crate::component_geometry::Components::for_view(m, &view);
     let (elements, only, kept, coloured_others, under_again, base) = match redraw {
         Some(r) => (r.elements, Some(r.only), Some(r.outlines), r.coloured, r.under, r.base),
         // Near the view only, where it asks: what lies farther draws nothing it shows.
-        None if among => (plan_elements(m, key, level, &range, up, &mut components, near), None, None, false, true, None),
+        None if among => (plan_elements(m, key, level, &range, up, components, near), None, None, false, true, None),
         None => (near_only(m, m.elements.iter().map(|(id, e)| (*id, e)).collect(), near), None, None, false, true, None),
     };
     let drawn = |id: Id| only.as_ref().is_none_or(|o| o.contains(&id));
@@ -6279,7 +6341,7 @@ pub(crate) fn plan_raw(
                 };
                 if d.detail == Detail::Fine && crate::paint::painted_at_all(m, c) && seen() {
                     // A project cut changes this occurrence's geometry even when it leaves the piece count alone.
-                    let local = (c.void_cuts.is_empty() && pieces.len() == piece_count).then_some(&mut components);
+                    let local = (c.void_cuts.is_empty() && pieces.len() == piece_count).then_some(&mut *components);
                     painted.draw(&mut d, m, local, c, &pieces, (range.cut, range.depth));
                 }
             } else {
@@ -6726,7 +6788,19 @@ pub(crate) fn plan_raw(
         {
             d.owner = Some(id);
             let paint_gap = !look.no_fill(host, true);
-            opening(&mut d, m, e, o, w, range.cut, (range.depth, range.cut), shown(id), &|sub| graphics.hides(sub), paint_gap);
+            opening(
+                &mut d,
+                m,
+                e,
+                o,
+                w,
+                range.cut,
+                (range.depth, range.cut),
+                shown(id),
+                &|sub| graphics.hides(sub),
+                paint_gap,
+                picks.as_deref_mut(),
+            );
             if shown(id) && !up {
                 opening_over(&mut d, m, e, o, w, &range);
             }
@@ -8725,10 +8799,15 @@ const MAX_BELOW: usize = 600;
 /// says covers a point: the wall cut round the opening) or the part below the cut of a piece reaching higher covers both
 /// sides of it. An edge is the shadow's where one side of it is in the
 /// shadow and the other not, so the triangles a cut leaves split along a face draw nothing between them.
-fn below_cut(pieces: &[&crate::family::Piece], cut_rings: &[Vec<P2>], (over, over_edges): Cover, cut: f64) -> Vec<(P2, P2)> {
+fn below_cut(
+    pieces: &[(usize, &crate::family::Piece)],
+    cut_rings: &[Vec<P2>],
+    (over, over_edges): Cover,
+    cut: f64,
+) -> Vec<(usize, P2, P2)> {
     let shadows: Vec<(Vec<[P2; 3]>, f64)> = pieces
         .iter()
-        .map(|p| {
+        .map(|(_, p)| {
             let tris = below_tris(&p.tris, cut);
             let top = tris.iter().flatten().map(|q| q[2]).fold(f64::NEG_INFINITY, f64::max);
             let flat = tris.iter().map(|t| t.map(|q| P2(q[0], q[1]))).filter(|t| (t[1] - t[0]).cross(t[2] - t[0]).abs() > 1e-6).collect();
@@ -8738,8 +8817,8 @@ fn below_cut(pieces: &[&crate::family::Piece], cut_rings: &[Vec<P2>], (over, ove
     let mut out = Vec::new();
     if shadows.iter().map(|(t, _)| t.len()).sum::<usize>() > MAX_BELOW {
         // Too many to sort out: each one's outline, as a component's is drawn.
-        for p in pieces {
-            out.extend(geom::ring_edges(&p.outline));
+        for &(i, p) in pieces {
+            out.extend(geom::ring_edges(&p.outline).map(|(a, b)| (i, a, b)));
         }
         return out;
     }
@@ -8805,7 +8884,7 @@ fn below_cut(pieces: &[&crate::family::Piece], cut_rings: &[Vec<P2>], (over, ove
                 let (kp, kq) = (key(p), key(q));
                 let k = if kp < kq { [kp[0], kp[1], kq[0], kq[1]] } else { [kq[0], kq[1], kp[0], kp[1]] };
                 if seen.insert(k) {
-                    out.push((p, q));
+                    out.push((pieces[i].0, p, q));
                 }
             }
         }
@@ -8889,7 +8968,8 @@ fn outline_gaps(
 }
 
 /// A door or window the cut plane at height `cut` passes through: a gap in the wall, jambs, and
-/// a leaf with its swing, or glass.
+/// a leaf with its swing, or glass. With `picks` (a family's plan), a family's forms are kept there as the plan
+/// sees them, each with the strokes it is drawn with: what of it lies below the cut and outside the wall, and where it is cut.
 #[allow(clippy::too_many_arguments)]
 fn opening(
     d: &mut Drawing,
@@ -8902,6 +8982,7 @@ fn opening(
     shown: bool,
     hides: &dyn Fn(&str) -> bool,
     paint_gap: bool,
+    picks: Option<&mut DisplayedForms>,
 ) {
     let Some(h) = m.opening_hole(e, cut) else { return };
     // A slanted wall's faces where the plane cuts it.
@@ -8942,18 +9023,32 @@ fn opening(
         // outlined whole); its outline where the cut finds no ring.
         let pieces = m.opening_pieces(e);
         let mut cut_rings: Vec<Vec<P2>> = Vec::new();
-        for piece in pieces.iter().filter(|p| p.bottom <= cut && cut < p.top && drawn(p)) {
-            let outlines = view3d::level_outlines(&piece.tris, cut);
-            let rings = view3d::regions(&outlines);
-            if rings.is_empty() {
+        // Kept for `picks`: each piece's strokes, and the regions where it is cut.
+        let mut strokes = picks.is_some().then(|| vec![Vec::new(); pieces.len()]);
+        let mut caps = picks.is_some().then(|| vec![Vec::new(); pieces.len()]);
+        for (i, piece) in pieces.iter().enumerate().filter(|(_, p)| p.bottom <= cut && cut < p.top && drawn(p)) {
+            // An open skin the plane crosses has no outline of its own there: its outline instead. Where the plane meets
+            // none of it (between two closed parts of it), nothing is cut, and what lies below is seen.
+            let Some(outlines) = view3d::level_outlines(&piece.tris, cut) else {
                 d.line(&piece.outline, BY_CATEGORY, INK, true);
+                if let (Some(strokes), Some(caps)) = (&mut strokes, &mut caps) {
+                    strokes[i].extend(geom::ring_edges(&piece.outline));
+                    caps[i].push(piece.outline.clone());
+                }
                 cut_rings.push(piece.outline.clone());
                 continue;
-            }
+            };
+            let rings = view3d::regions(&outlines);
             // Drawn by its outlines (a frame's cut round its opening is two rings, not the pieces it is covered by); what
             // it covers by its regions.
-            for ring in &outlines {
-                d.line(ring, BY_CATEGORY, INK, true);
+            for ring in outlines {
+                d.line(&ring, BY_CATEGORY, INK, true);
+                if let Some(strokes) = &mut strokes {
+                    strokes[i].extend(geom::ring_edges(&ring));
+                }
+            }
+            if let Some(caps) = &mut caps {
+                caps[i].extend(rings.iter().cloned());
             }
             cut_rings.extend(rings);
         }
@@ -8965,7 +9060,8 @@ fn opening(
             Some(v) => v.in_plan(detail, p.bottom <= cut && cut < p.top),
             None => detail != Detail::Coarse,
         };
-        let below: Vec<&crate::family::Piece> = pieces.iter().filter(|p| p.bottom < cut - 1e-6 && seen(p)).collect();
+        let below: Vec<(usize, &crate::family::Piece)> =
+            pieces.iter().enumerate().filter(|(_, p)| p.bottom < cut - 1e-6 && seen(p)).collect();
         // The wall cut round the opening covers what lies under it: within its faces, but where the opening clears it.
         let void_rings: Vec<Vec<P2>> = voids.iter().flat_map(|v| view3d::level_slice(v, cut)).collect();
         let (lo, hi) = (ext.min(int), ext.max(int));
@@ -8985,8 +9081,32 @@ fn opening(
         } else {
             edges.extend(void_rings.iter().flat_map(|r| geom::ring_edges(r)));
         }
-        for (a, b) in below_cut(&below, &cut_rings, (&wall_covers, &edges), cut) {
+        for (i, a, b) in below_cut(&below, &cut_rings, (&wall_covers, &edges), cut) {
             d.line(&[a, b], BY_CATEGORY, INK, false);
+            if let Some(strokes) = &mut strokes {
+                strokes[i].push((a, b));
+            }
+        }
+        // What the plan sees of each form: below the cut, less the wall round the opening (where the opening or its voids
+        // don't clear it), and its cut's regions at the cut.
+        if let (Some(picks), Some(strokes), Some(caps)) = (picks, strokes, caps) {
+            let strip = |from: f64, to: f64| axis.points(from, to, ext).into_iter().chain(axis.points(to, from, int)).collect::<Vec<_>>();
+            let wall = vec![strip(0.0, axis.length())];
+            let wall = if voids.is_empty() {
+                walls::minus(&wall, &strip(s0, s1))
+            } else {
+                void_rings.iter().fold(wall, |parts, ring| walls::minus(&parts, ring))
+            };
+            for ((mut piece, strokes), caps) in pieces.into_iter().zip(strokes).zip(caps) {
+                if !seen(&piece) || piece.bottom > cut {
+                    continue;
+                }
+                piece.tris = crate::family::views::exposed_below(below_tris(&piece.tris, cut), &wall);
+                for r in caps {
+                    piece.tris.extend(geom::triangulate(&r).into_iter().map(|t| t.map(|k| [r[k].0, r[k].1, cut])));
+                }
+                picks.push_plan(piece, strokes);
+            }
         }
         // Each in its subcategory, which the view may hide (Doors > Opening: the swing) or draw its own way.
         // Their fills first, under every line of them.
@@ -12321,17 +12441,29 @@ pub fn rgba(d: &Drawing, under: Option<&view3d::Image>) -> Result<Vec<u8>, Strin
     Ok(pm.take())
 }
 
-/// A family's floor plan (F4), as Revit's family editor draws it: the project's plan of `level` (`draw`), and over it each
-/// component's forms seen from above whatever their height (a family's plan sees all of it), and where a form crosses the
-/// cut plane, its cut outline in the cut pen ([`crate::family::views::plan_cut_outlines`]). Project plans never cut a component.
-/// Once its View Range is set, `seen` the heights it sees, lowest and highest: a form wholly below or above them is left out.
-pub(crate) fn family_plan(m: &Model, level: Id, view: View, seen: Option<(f64, f64)>) -> Drawing {
-    let mut d = draw(m, level, view);
+/// A family's floor plan (F4) overlays each component's projection and cut outlines on the plan of `level`.
+/// With a View Range, `seen` gives its lowest and highest visible heights. Each drawn piece and its strokes retain
+/// their form and nested instance identity for point, edge and box selection.
+pub(crate) fn family_plan(m: &Model, level: Id, view: View, seen: Option<(f64, f64)>) -> (Drawing, DisplayedForms) {
+    let mut picks = DisplayedForms::default();
+    // One cache for the project's plan and its own pass over the components: each built once.
+    let mut components = crate::component_geometry::Components::for_view(m, &view);
+    let mut d = draw_plan_capturing(
+        m,
+        level,
+        view,
+        false,
+        annotation(m, level, view),
+        scale_of(m, level),
+        false,
+        None,
+        &mut components,
+        Some(&mut picks),
+    );
     let cut = m.level(level).map_or(crate::model::CUT_HEIGHT, |l| l.view_range.cut);
     let look = Look::of(m, level);
     let mut extra = Drawing::new(view);
     (extra.k, extra.paper, extra.detail, extra.weights) = (d.k, d.paper, d.detail, d.weights);
-    let mut components = crate::component_geometry::Components::for_view(m, &view);
     for (&id, e) in m.elements.iter() {
         let Element::Component(c) = e else { continue };
         if !look.shows(id) {
@@ -12345,16 +12477,21 @@ pub(crate) fn family_plan(m: &Model, level: Id, view: View, seen: Option<(f64, f
         });
         extra.owner = Some(id);
         extra.part(Part::Projection);
-        component(&mut extra, m, &pieces, false, |_, _, _| {});
+        let mut strokes = vec![Vec::new(); pieces.len()];
+        component(&mut extra, m, &pieces, false, |i, a, b| strokes[i].push((a, b)));
         extra.part(Part::Cut);
-        // A form drawn in a subcategory is cut in that subcategory's cut pen; the rest in the cut pen.
-        for p in pieces.iter().filter(|p| p.bottom < cut && p.top > cut) {
-            extra.sub(p.sub);
-            let pen = if p.sub.is_some() { BY_CATEGORY } else { Pen::CUT };
-            // Draw each boundary once, including the inner loop of a hollow form.
-            for ring in crate::family::views::plan_cut_outlines(&p.tris, cut) {
-                extra.line(&ring, pen, INK, true);
+        for (p, mut strokes) in pieces.into_iter().zip(strokes) {
+            if p.bottom < cut && p.top > cut {
+                // A form drawn in a subcategory is cut in that subcategory's cut pen; the rest in the cut pen.
+                extra.sub(p.sub);
+                let pen = if p.sub.is_some() { BY_CATEGORY } else { Pen::CUT };
+                // Draw each boundary once, including the inner loop of a hollow form.
+                for ring in crate::family::views::plan_cut_outlines(&p.tris, cut) {
+                    extra.line(&ring, pen, INK, true);
+                    strokes.extend(geom::ring_edges(&ring));
+                }
             }
+            picks.push_plan(p, strokes);
         }
         extra.sub(None);
     }
@@ -12380,7 +12517,7 @@ pub(crate) fn family_plan(m: &Model, level: Id, view: View, seen: Option<(f64, f
         d.parts.push(part);
         d.pens.push(pen);
     }
-    d
+    (d, picks)
 }
 
 /// A picture of `width` x `height` premultiplied RGBA pixels as a PNG: what a front end's screenshot is written as.
