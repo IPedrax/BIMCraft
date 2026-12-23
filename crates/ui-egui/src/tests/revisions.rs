@@ -20,9 +20,13 @@ fn row(n: &str, d: &str) -> (String, String) {
     (n.into(), d.into())
 }
 
-/// Typed into the cell named `label`, and Enter.
+/// Typed into the cell named `label`, and Enter; nothing typed clears it.
 fn cell(h: &mut Harness<BimApp>, label: &str, text: &str) {
     type_into(h, label, text);
+    if text.is_empty() {
+        // All of it is selected.
+        key(h, Key::Backspace);
+    }
     key(h, Key::Enter);
 }
 
