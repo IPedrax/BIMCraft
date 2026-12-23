@@ -44,7 +44,7 @@ pub(crate) struct Dialog {
 
 /// The project's arcs on paper, as a field that is blank says it.
 pub(crate) fn paper_arc(m: &Model) -> String {
-    tf("{} on paper", &[&m.units.length(m.cloud_arc)])
+    tf("{} on paper", &[&m.units.paper(m.cloud_arc)])
 }
 
 /// Revision `i` of the list as a list names it: its number and what it is.
@@ -358,14 +358,14 @@ impl Dialog {
     fn shared(&mut self, ui: &mut Ui, m: &Model, run: &mut Vec<(&'static str, Value)>) {
         ui.horizontal(|ui| {
             let l = ui.label(t("Cloud arcs on paper"));
-            let now = m.units.length(m.cloud_arc);
+            let now = m.units.paper(m.cloud_arc);
             let mut text = self.arc.clone().unwrap_or_else(|| now.clone());
             let cell = ui.add(TextEdit::singleline(&mut text).desired_width(80.0)).labelled_by(l.id);
             if cell.changed() {
                 self.arc = Some(text.clone());
             }
             if cell.lost_focus() && self.arc.take().is_some() && text != now {
-                match m.units.parse(&text) {
+                match m.units.parse_paper(&text) {
                     Some(a) => run.push(("revision_settings", json!({"cloud_arc": a}))),
                     None => self.error = Some(tf("`{}` is not a length", &[text.trim()])),
                 }

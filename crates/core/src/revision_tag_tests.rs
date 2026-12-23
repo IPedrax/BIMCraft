@@ -38,9 +38,10 @@ fn said(s: &Session, id: Id) -> String {
 fn drawn(s: &Session, view: &str, id: Id) -> usize {
     let m = &s.model;
     let d = match m.sheet_numbered(view) {
-        Some(sheet) => crate::sheet::draw(m, sheet, None),
-        None => crate::render::draw(m, m.view_named(view).expect("a view"), None),
-    };
+        Some(sheet) => crate::sheet::draw(m, sheet),
+        None => crate::sheet::draw_view(m, m.view_named(view).expect("a view"), 0.02),
+    }
+    .expect("a drawing");
     d.owners.iter().filter(|o| **o == Some(id)).count()
 }
 

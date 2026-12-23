@@ -105,3 +105,61 @@ fn a_clouds_revision_and_arcs_are_changed_in_properties() {
     cell(&mut h, "Arc Length", "");
     assert_eq!(field(&h, id, "cloud"), json!("paper"));
 }
+
+#[test]
+fn a_cloud_gets_its_tag_whose_family_opens_and_whose_type_is_drawn_by_another() {
+    let cloud = "detail_line {\"centre\": [3000, 3000], \"radius\": 1000, \"cloud\": \"paper\"}";
+    let round = "family {\"name\": \"Round\", \"category\": \"annotation\", \"types\": {\"Standard\": {}}, \"parameters\": \
+                 [{\"name\": \"Revision\", \"kind\": \"text\", \"instance\": true, \"value\": \"\"}], \"symbols\": \
+                 [{\"arc\": {\"centre\": [0, 0], \"radius\": 4, \"from\": 0, \"to\": 360}}, \
+                 {\"text\": {\"at\": [0, 0], \"height\": 2.5, \"value\": \"{Revision}\"}}]}";
+    let mut h = app(&format!("units {{\"length\": \"ft-in\"}}\n{BOX}\n{TWO}\n{cloud}\n{round}"));
+    let tag = ids(&h, "tag")[0];
+    assert_eq!(field(&h, tag, "text"), json!("2"));
+    h.state_mut().selection = vec![tag];
+    h.run();
+    h.state_mut().edit_type();
+    h.run();
+    assert_eq!(combo_value(&h, "Drawn By"), "Revision Tag");
+    choose(&mut h, "Drawn By", "Round");
+    press(&mut h, "OK");
+    let name = h.state().session.model.tag_types["Revision Tag"].family.as_ref().map(|f| f.family.clone());
+    assert_eq!((name.as_deref(), field(&h, tag, "text")), (Some("Round"), json!("2")));
+    press(&mut h, "Edit Family");
+    assert!(h.state().active_family().is_some(), "the family of the tag selected, in its editor");
+}
+
+/// The Revisions window, the clouds and their tags in a plan, and the tag's Type Properties, light and dark: `revisions-*.png`
+/// where `BIMCRAFT_REVISION_SHOTS` says (only then).
+#[test]
+fn revision_screenshots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_REVISION_SHOTS") else { return };
+    let rows = "revision {\"description\": \"Permit set\", \"date\": \"2/3/2026\", \"issued_to\": \"City\", \"issued\": true}\n\
+                revision {\"description\": \"Porch columns\", \"date\": \"3/16/2026\", \"issued_to\": \"Builder\"}\n\
+                revision {\"description\": \"Stair and hall\", \"date\": \"4/2/2026\"}";
+    let clouds = "detail_line {\"points\": [[500, 500], [3500, 500], [3500, 2500], [500, 2500]], \"closed\": true, \"cloud\": \"paper\", \
+                  \"revision\": \"2\"}\n\
+                  detail_line {\"centre\": [6000, 3500], \"radius\": 1200, \"cloud\": \"paper\"}";
+    for (look, theme) in [("light", egui::ThemePreference::Light), ("dark", egui::ThemePreference::Dark)] {
+        let mut h = app(&format!("units {{\"length\": \"ft-in\"}}\n{BOX}\n{rows}\n{clouds}"));
+        h.ctx.set_theme(theme);
+        let save = |h: &mut Harness<BimApp>, name: &str| {
+            h.run();
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("revisions-{name}-{look}.png"))).unwrap();
+        };
+        save(&mut h, "plan");
+        press(&mut h, "View");
+        press(&mut h, "Revisions");
+        press(&mut h, "Revision 2");
+        save(&mut h, "window");
+        press(&mut h, "Close");
+        h.state_mut().selection = vec![ids(&h, "tag")[0]];
+        h.run();
+        h.state_mut().edit_type();
+        save(&mut h, "tag-type");
+        press(&mut h, "Cancel");
+        h.state_mut().edit_family("Revision Tag");
+        h.run();
+        save(&mut h, "tag-family");
+    }
+}
