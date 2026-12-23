@@ -681,7 +681,10 @@ impl BimApp {
             }
             if !view.find.trim().is_empty() && sc.takeoff.is_none() {
                 let with = ui.add(TextEdit::singleline(&mut view.replace).desired_width(110.0).hint_text(t(msg!("Replace with"))));
-                with.widget_info(|| WidgetInfo::text_edit(true, "", &view.replace, t(msg!("Replace with"))));
+                with.widget_info(|| WidgetInfo {
+                    label: Some(t(msg!("Replace with")).to_string()),
+                    ..WidgetInfo::text_edit(true, "", &view.replace, "")
+                });
                 let tip = t(msg!("Replace it in every cell that can be typed in, as one undo step"));
                 asked.replace = ui.button(t(msg!("Replace All"))).on_hover_text(tip).clicked();
             }

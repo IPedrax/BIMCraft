@@ -241,6 +241,7 @@ fn a_cell_is_typed_in_and_enter_goes_down() {
     let at = h.get_by_label("D-2").rect().center();
     click_at(&mut h, at);
     types(&mut h, "D-2");
+    assert!(h.query_by_label("Cell: Mark").is_some(), "typing opens the field");
     types(&mut h, "b");
     h.key_press(Key::Enter);
     h.run();
@@ -259,7 +260,7 @@ fn a_cell_is_typed_in_and_enter_goes_down() {
 #[test]
 fn a_length_typed_in_metres_is_the_types_and_the_window_says_how_many_it_reaches() {
     let mut h = doors();
-    let (y, x) = (h.get_by_label("D-1").rect().center().y, heading(&h, "Width (mm)").center().x);
+    let (y, x) = (h.get_by_label("D-1").rect().center().y, heading(&h, "Width").center().x);
     click_at(&mut h, pos2(x, y));
     h.key_press(Key::F2);
     h.run();
@@ -278,8 +279,8 @@ fn the_fill_handle_goes_on_in_the_series_and_ctrl_d_repeats() {
     types(&mut h, "X-01");
     h.key_press(Key::Enter);
     h.run();
-    // Sorted by its new mark it is last: take it from there.
-    h.state_mut().run("schedule", json!({"name": "Doors", "sort": []}));
+    // Sorted by its new mark it is last: sorted by the level they share, it is back among the rest.
+    h.state_mut().run("schedule", json!({"name": "Doors", "sort": ["Level"]}));
     h.run();
     let first = h.get_by_label("X-01").rect();
     click_at(&mut h, first.center());

@@ -27,6 +27,8 @@ pub(super) struct Edit {
     /// What it said before: left so, nothing is written.
     was: String,
     choices: Vec<String>,
+    /// Opened by typing, which goes on from what was typed.
+    typed: bool,
     /// Drawn once already, so it has the keyboard.
     begun: bool,
 }
@@ -85,7 +87,7 @@ pub(super) fn begin(shown: &Shown, reads: &Reads, view: &mut View, typed: Option
         _ => Vec::new(),
     };
     view.at = Some((r, c));
-    view.edit = Some(Edit { cell: (r, c), text: typed.unwrap_or_else(|| was.clone()), was, choices, begun: false });
+    view.edit = Some(Edit { cell: (r, c), typed: typed.is_some(), text: typed.unwrap_or_else(|| was.clone()), was, choices, begun: false });
 }
 
 /// The field over the cell being written, and the list of what may be chosen under it. Enter writes and goes down, Tab along the
@@ -125,14 +127,14 @@ pub(super) fn field(ui: &mut Ui, cells: &Response, lay: &Lay, shown: &Shown, vie
         })
         .inner;
     let response = out.response.response;
-    response.widget_info(|| WidgetInfo::text_edit(true, "", &edit.text, &name));
+    response.widget_info(|| WidgetInfo { label: Some(name.clone()), ..WidgetInfo::text_edit(true, "", &edit.text, "") });
     if !edit.begun {
         edit.begun = true;
         response.request_focus();
         // All of it picked, so typing replaces it; what was typed to open it is gone on from.
         let mut state = out.state;
         let end = egui::text::CCursor::new(edit.text.chars().count());
-        let from = if edit.text == edit.was { egui::text::CCursor::new(0) } else { end };
+        let from = if edit.typed { end } else { egui::text::CCursor::new(0) };
         state.cursor.set_char_range(Some(egui::text::CCursorRange::two(from, end)));
         state.store(ui.ctx(), id);
     }
@@ -184,7 +186,7 @@ pub(super) fn field(ui: &mut Ui, cells: &Response, lay: &Lay, shown: &Shown, vie
 /// What of the choices goes with what is typed: all of them until something is.
 fn listed(edit: &Edit) -> Vec<&String> {
     let typed = edit.text.trim().to_lowercase();
-    let all = edit.text == edit.was || typed.is_empty();
+    let all = (edit.text == edit.was && !edit.typed) || typed.is_empty();
     edit.choices.iter().filter(|c| all || c.to_lowercase().contains(&typed)).take(LISTED).collect()
 }
 

@@ -29,7 +29,7 @@ fn house() -> Session {
         run(&mut s, "door", json!({"at": [x, 0]}));
     }
     run(&mut s, "window", json!({"at": [4000, 6000]}));
-    run(&mut s, "room", json!({"at": [4000, 3000], "name": "Hall"}));
+    run(&mut s, "room", json!({"point": [4000, 3000], "name": "Hall"}));
     s
 }
 
