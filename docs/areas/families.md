@@ -1548,7 +1548,7 @@ name, one not drawn yet included (it is refused where it is used, with the reaso
 by splitting it, so a family's or a type's name may hold ` : `.
 
 The window picks a profile through one module, `crates/ui-egui/src/profile_pick.rs` (`Profiles::of` a model): a tool's Options
-Bar (`bar`: `Profile:` and a drop-down as wide as its longest name, the whole name under the pointer), a row of a type's
+Bar (`bar`: `Profile:` and a drop-down whose list is as wide as its longest name), a row of a type's
 properties (`row`, under a first entry where the row may have no profile, as a mullion type's Default (Rectangular)), and a
 placed piece's type selector in Properties (`card`). Wall: Sweep's Options Bar, a wall sweep's Properties, a fascia type's
 Profile and a mullion type's Profile use it; a tool that takes a profile adds a call, never a list of its own. A Sweep in the
