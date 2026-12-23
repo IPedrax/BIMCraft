@@ -4488,7 +4488,7 @@ msgstr "Проверить защиту от перенапряжений"
 
 #: crates/core/src/commands.rs:2652
 #: crates/ui-egui/src/lib.rs:7122
-#: crates/ui-egui/src/tagcheck.rs:89
+#: crates/ui-egui/src/tagcheck.rs:91
 msgid "Check Tags"
 msgstr ""
 
@@ -10040,7 +10040,7 @@ msgstr "Все наборы для печати уже добавлены во �
 msgid "Every slope-defining edge uses the new pitch. Upright edges keep their settings."
 msgstr "Новый уклон применяется ко всем рёбрам, задающим уклон. Настройки вертикальных рёбер сохраняются."
 
-#: crates/ui-egui/src/tagcheck.rs:94
+#: crates/ui-egui/src/tagcheck.rs:96
 msgid "Every tag here can be read."
 msgstr ""
 
@@ -17363,7 +17363,7 @@ msgstr ""
 msgid "No place, and no projected system of EPSG's, matches."
 msgstr "Подходящих мест и проекционных систем EPSG не найдено."
 
-#: crates/ui-egui/src/tagcheck.rs:92
+#: crates/ui-egui/src/tagcheck.rs:94
 msgid "No plan is on a sheet. Open a plan to check its tags."
 msgstr ""
 
