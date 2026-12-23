@@ -251,7 +251,7 @@ pub enum Tool {
     Window,
     /// Wall: Sweep: the sweep a click adds to the wall under the cursor, at its height, shown halftone before (`orbit/sweeps.rs`).
     WallSweep,
-    /// Roof: Fascia: a click on a line of a roof's level eave (its underside or its top, as Revit's), lit before,
+    /// Roof: Fascia: a click on a line of a roof's level eave or gable edge (its underside or its top, as Revit's), lit before,
     /// runs the profile along it; a click on one that has it takes it off (`orbit/fascias.rs`).
     Fascia,
     /// Modify Returns on wall `wall`'s sweep `sweep`: a click returns the end under the cutter, or cuts it straight (`orbit/sweep_edit.rs`).
@@ -2357,7 +2357,7 @@ const BY_FACE_TOOL: &str = msg!("Roof by Face");
 const BY_FACE_TIP: &str = msg!("Roof by Face (RB): a roof on the selected masses' top faces");
 const FASCIA_TOOL: &str = msg!("Roof: Fascia");
 const FASCIA_TIP: &str =
-    msg!("Roof: Fascia: in a 3D view, click a roof's level eaves to run a profile along them under the deck; corners mitre");
+    msg!("Roof: Fascia: in a 3D view, click a roof's eaves and gable edges to run a profile along them under the deck; corners mitre");
 const FOOTPRINT_TOOL: &str = msg!("Roof by Footprint");
 const EXTRUSION_TOOL: &str = msg!("Roof by Extrusion");
 
@@ -9181,7 +9181,7 @@ impl BimApp {
             Tool::WallSweep => {
                 msg!("In a 3D view, point to a wall: the sweep follows the cursor's height on the face it is on. Click to place it.")
             }
-            Tool::Fascia => msg!("In a 3D view, click a roof's level eaves to run a fascia along them."),
+            Tool::Fascia => msg!("In a 3D view, click a roof's eaves and gable edges to run a fascia along them."),
             Tool::Room => msg!("Click inside walls to place a room; the outline shows the room you'd get."),
             Tool::RoomSeparator(None) => msg!("Click the separation line's start."),
             Tool::RoomSeparator(Some(_)) => msg!("Click the line's next point; each click places a line. Esc ends the chain."),

@@ -346,6 +346,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// uncut and without its plants, and lose them on save; a file of 21 holds none of them and needs no step.
 /// 22 also: a tag may lie vertical or along what it names (`Tag.orientation`, issue 873). An earlier build of 22 refuses a tag
 /// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
+/// 22 also: a fascia may run up a gable's edge, its lower ends cut as `Fascia::rake_cut` and `rake_cut_offset` say. An earlier
+/// build of 22 leaves that run out and refuses a fascia with either field (vertical and 0 aren't written); no step.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;

@@ -190,9 +190,9 @@ Vertical Axis) and across x when `upside_down` (Flip About Horizontal Axis), and
 (Revit's Angle, -360 to 360); `mark` is Revit's Mark, and `fascia` and `fascia_modify` return its `length` along its origin
 out to its mitres (`fascia::length`, Revit's Length). So a cornice drawn under its origin hangs under the deck and the deck
 and its finish run over it, as when a roof type is the deck with its finish on top and the roof's lines are drawn to the
-exterior face of stud. Only level eaves take one: a gable's upright edge is a rake, and a roof by extrusion or a shaped flat
-roof has none yet (`fascia::not_an_eave`). `fascia {roof, type?, edges?, …}` adds one, of the project's first type when `type` is left out (every level eave when `edges` is left
-out), `fascia_modify` changes its edges (Revit's Add/Remove Segments), type, offsets, `at`, flips, angle or mark, and
+exterior face of stud. A roof by extrusion or a shaped flat
+roof has none yet (`fascia::edge_kind`: an eave, a rake, or a shed's level high side; `not_an_eave` is what a gutter goes by). `fascia {roof, type?, edges?, …}` adds one, of the project's first type when `type` is left out (every level eave when `edges` is left
+out, `"rakes"` every gable's sloping edge, `"all"` both), `fascia_modify` changes its edges (Revit's Add/Remove Segments), type, offsets, `at`, flips, angle or mark, and
 `fascia_remove` takes it off; each is a part of its roof (`HasPart`, listed as "fascia") named by its index, its id or its
 GUID. An eave takes the same fascia once (another type, or the same at another offset, is another fascia). After every
 command, `fascia::keep` numbers a changed footprint's edges again (`fascia::remap_edges`, which gutters can use too): a
@@ -207,7 +207,7 @@ once for a fascia: the same fascias on roofs whose footprint's box touches its r
 their own and never with a run going back along the shared edge; a run whose mitres can't be swept is cut square rather
 than lost): that is the only rule, as in Revit, with no join switch; anything else is cut square to the run. A fascia
 never mitres with a wall sweep (the user's rule): each looks only at its own kind. A roof edited under a fascia so that an
-edge is a gable now is no error: that run isn't built until it is an eave again. The 3D view draws each run as a mesh of
+edge is a gable now is no error: the fascia runs up it, and the reply says so (`fascias_on_rakes`). The 3D view draws each run as a mesh of
 the roof's in its type's material's colour (else the roof's), also on a roof another program drew; a plan draws one it cuts
 in the cut pen and one below the cut, down to the view depth, as what it covers, as a wall's sweeps. Fascias are Roofs >
 Fascias (`rooffascia`), a subcategory a view shows or hides as Revit's (`Look::fascias_hidden`, the pieces packed as
@@ -241,9 +241,22 @@ are its own (the fascia type, picked there, Edit Type, Vertical and Horizontal P
 only), Delete takes the fascia and not the roof, the Profile panel's Flip About Horizontal Axis and Flip About Vertical
 Axis turn it (Revit flips with arrows on the canvas, which BIMCraft doesn't draw yet), and Add/Remove Segments lights each
 eave of its roof on the fascia's own line, a click adding the eave to it or taking it off (its last taken off, the fascia
-goes); Esc ends it with the fascia still selected. Left out: gutters, soffits, rake fascias and their cornice returns, a
-fascia's end cuts (Vertical, Horizontal, Perpendicular), fascias on roofs by extrusion and on shaped roofs, segments on
+goes); Esc ends it with the fascia still selected. Left out: gutters, soffits, cornice returns, a rake mitred with an eave, fascias on roofs by extrusion and on shaped roofs, segments on
 another roof than the fascia's, and IFC.
+
+Up a gable a fascia is a rake board (`fascia/rake.rs`). Its line is read from the roof's faces as built (`rake::Faces::lines`:
+the sides of `roof_faces_by_edge`'s rings that lie on the edge, `roof_tops` for `at: top`), so it has the roof's pitches, one
+stretch for each, and none where a roof this one joins hides the edge. The profile is held square to the slope, so a 1x8 keeps
+its depth and `vertical` is measured square to it. At the peak, and at any other bend, two boards meet on the plane that halves
+their angle (`peak_plane`): plumb where the pitches are equal. `rake_cut` cuts the lower ends (`lower_end`), one setting for
+the fascia: `vertical` (the default) and `perpendicular` run on past the roof's corner to the face of the fascia on the eave
+there (`eave_reach`, the largest x of its placed profile; nothing is stored, so it follows) and cover its end; `horizontal`
+stops on a level plane at the height of the line at the corner, moved up by `rake_cut_offset`, and covers nothing. So a
+pediment is two roofs: the gable's, its rakes cut horizontal, and a small one across its foot with the same fascia on its eave.
+Under 3° a horizontal cut is made plumb, with a `note`. A shed's high side takes a level run, whose ends the boards up the
+sides cover. A rake never mitres with an eave, `Fascia::same` leaves the cut out, and `length` counts a rake from cut to cut
+along the slope. In the desktop a gable's edge lights up both its slopes and one click places both boards; a fascia with a rake
+has an End Cut panel on Modify | Fascias, and End Cut and End Cut Offset in its Properties.
 
 At a square corner of two compound walls, one core runs through and the other stops on it (`walls/compound.rs`). It takes
 two walls and nothing else joined there, ending at the same point square to each other, straight, on their centre lines,

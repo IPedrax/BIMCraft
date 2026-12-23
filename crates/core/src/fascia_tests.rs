@@ -11,11 +11,11 @@ use crate::ids::Id;
 use crate::model::{Element, Model, Roof};
 use crate::view3d::P3;
 
-fn run(s: &mut Session, id: &str, p: Value) -> Value {
+pub(crate) fn run(s: &mut Session, id: &str, p: Value) -> Value {
     s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
 }
 
-fn err(s: &mut Session, id: &str, p: Value) -> String {
+pub(crate) fn err(s: &mut Session, id: &str, p: Value) -> String {
     let before = s.model.clone();
     match s.execute(id, &p) {
         Ok(r) => panic!("{id} {p} should have been refused, and did {r}"),
@@ -28,7 +28,7 @@ fn err(s: &mut Session, id: &str, p: Value) -> String {
 
 /// The profile family "Cornice": a 100 wide by 200 deep box hanging under its origin and standing out from it (type
 /// `Small`), 150 by 300 (`Large`); and a fascia type of each, named as it.
-fn cornice(s: &mut Session) {
+pub(crate) fn cornice(s: &mut Session) {
     run(
         s,
         "family",
@@ -53,31 +53,31 @@ fn hip() -> (Session, Id) {
     (s, id)
 }
 
-fn roof(m: &Model, id: Id) -> &Roof {
+pub(crate) fn roof(m: &Model, id: Id) -> &Roof {
     let Some(Element::Roof(r)) = m.elements.get(id) else { panic!("no roof {id}") };
     r
 }
 
 /// Roof `id`'s fascias' triangles, each as it is built.
-fn fascias(m: &Model, id: Id) -> Vec<Vec<[P3; 3]>> {
+pub(crate) fn fascias(m: &Model, id: Id) -> Vec<Vec<[P3; 3]>> {
     crate::fascia::built(m, id).into_iter().map(|b| b.tris).collect()
 }
 
-fn all(m: &Model, id: Id) -> Vec<[P3; 3]> {
+pub(crate) fn all(m: &Model, id: Id) -> Vec<[P3; 3]> {
     fascias(m, id).into_iter().flatten().collect()
 }
 
-fn has(tris: &[[P3; 3]], p: [f64; 3]) -> bool {
+pub(crate) fn has(tris: &[[P3; 3]], p: [f64; 3]) -> bool {
     tris.iter().flatten().any(|q| (0..3).all(|k| (q[k] - p[k]).abs() < 1e-6))
 }
 
-fn volume(tris: &[[P3; 3]]) -> f64 {
+pub(crate) fn volume(tris: &[[P3; 3]]) -> f64 {
     use crate::view3d::{cross, dot};
     tris.iter().map(|[a, b, c]| dot(*a, cross(*b, *c)) / 6.0).sum()
 }
 
 /// The underside of roof `id`'s build-up at its eaves.
-fn eave(m: &Model, id: Id) -> f64 {
+pub(crate) fn eave(m: &Model, id: Id) -> f64 {
     m.roof_eave_height(roof(m, id))
 }
 
@@ -101,17 +101,15 @@ fn a_fascia_round_a_hip_roof_hangs_under_its_eaves_and_mitres_at_every_corner() 
 }
 
 #[test]
-fn a_fascia_runs_only_along_level_eaves() {
+fn a_fascia_with_no_edge_named_runs_along_the_level_eaves() {
     let mut s = Session::new();
     cornice(&mut s);
-    // A gable roof: its short ends (east 1, west 3) stand upright, rakes, not eaves.
+    // A gable roof: its short ends (east 1, west 3) stand upright, rakes, which a fascia takes only when named.
     let id = run(&mut s, "roof", json!({"boundary": [[0, 0], [6000, 0], [6000, 4000], [0, 4000]], "slope": 30, "gables": [1, 3]}))["id"]
         .as_u64()
         .unwrap() as Id;
     let r = run(&mut s, "fascia", json!({"roof": id, "type": "Small"}));
     assert_eq!(r["edges"], json!([0, 2]));
-    let e = err(&mut s, "fascia", json!({"roof": id, "edges": [1], "type": "Small"}));
-    assert!(e.contains("rake") || e.contains("upright"), "{e}");
     let e = err(&mut s, "fascia", json!({"roof": id, "edges": [7], "type": "Small"}));
     assert!(e.contains("edge 7"), "{e}");
     // A free end, at the rake, is cut square to the run: nothing past the gable's line.
@@ -465,11 +463,13 @@ fn a_fascia_names_a_profile_family_of_the_project_and_one_of_its_types() {
 fn a_roof_edited_under_its_fascia_keeps_it_and_builds_what_still_fits() {
     let (mut s, id) = hip();
     run(&mut s, "fascia", json!({"roof": id, "edges": [3], "type": "Small"}));
-    // A gable made of the edge the fascia runs on: no error, the fascia kept, and nothing built there until it's an eave again.
-    run(&mut s, "modify", json!({"id": id, "gables": [1, 3]}));
+    // A gable made of the edge the fascia runs on: it runs up it now, a board each side of the peak, and the reply says so.
+    let r = run(&mut s, "modify", json!({"id": id, "gables": [1, 3]}));
+    assert_eq!(r["fascias_on_rakes"], json!([{"roof": id, "fascia": 0, "edges": [3]}]));
     assert_eq!(roof(&s.model, id).fascias.len(), 1);
-    assert!(fascias(&s.model, id).is_empty());
-    run(&mut s, "modify", json!({"id": id, "gables": []}));
+    assert_eq!(fascias(&s.model, id).len(), 2);
+    let r = run(&mut s, "modify", json!({"id": id, "gables": []}));
+    assert!(r.get("fascias_on_rakes").is_none(), "{r}");
     assert_eq!(fascias(&s.model, id).len(), 1);
 }
 
@@ -485,6 +485,12 @@ pub(crate) fn sweep_payloads(base: &mut Session) -> Vec<(&'static str, Value)> {
     );
     let r = run(base, "roof", json!({"boundary": [[40000, -40000], [44000, -40000], [44000, -36000], [40000, -36000]], "slope": 35}));
     let roof = r["id"].clone();
+    let r = run(
+        base,
+        "roof",
+        json!({"boundary": [[50000, -40000], [54000, -40000], [54000, -36000], [50000, -36000]], "slope": 35, "gables": [1, 3]}),
+    );
+    let gable = r["id"].clone();
     run(base, "type", json!({"category": "fascia", "name": "Board", "profile": "Fascia Board", "profile_type": "A"}));
     vec![
         ("fascia", json!({"roof": roof, "type": "Board"})),
@@ -512,6 +518,11 @@ pub(crate) fn sweep_payloads(base: &mut Session) -> Vec<(&'static str, Value)> {
         ("fascia_modify", json!({"roof": roof, "fascia": 0, "upside_down": true, "angle": 359.9})),
         ("fascia", json!({"roof": roof, "type": "Board", "at": {"layer": 1}})),
         ("fascia_modify", json!({"roof": roof, "fascia": 0, "at": "middle"})),
+        ("fascia", json!({"roof": gable, "edges": "rakes", "type": "Board", "rake_cut": "horizontal", "rake_cut_offset": -3000})),
+        ("fascia", json!({"roof": gable, "edges": "all", "type": "Board", "rake_cut": "perpendicular", "horizontal": 3000})),
+        ("fascia", json!({"roof": gable, "edges": [1], "type": "Board", "rake_cut": "level", "rake_cut_offset": 1e300})),
+        ("fascia", json!({"roof": gable, "edges": "eaves", "type": "Board", "rake_cut_offset": f64::NAN})),
+        ("fascia", json!({"roof": gable, "edges": [1], "type": "Board", "at": "top", "angle": 90, "vertical": -3000})),
         ("fascia_remove", json!({"roof": roof, "fascia": 0})),
         ("fascia_remove", json!({"roof": roof, "fascia": -1})),
         ("fascia_remove", json!({"roof": roof, "fascia": "00000000-0000-0000-0000-000000000000"})),

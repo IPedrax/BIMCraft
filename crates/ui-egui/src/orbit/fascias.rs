@@ -1,5 +1,5 @@
-//! Roof: Fascia in the 3D view, as Revit's Place Fascia: the line of a level eave under the cursor lights along the whole
-//! eave in the pre-selection colour, the line being the roof's underside or its top (Revit's two edges of an eave):
+//! Roof: Fascia in the 3D view, as Revit's Place Fascia: the line of a level eave or of a gable's edge under the cursor lights
+//! along the whole eave, or up both slopes of the gable, in the pre-selection colour, the line being the roof's underside or its top (Revit's two edges of an eave):
 //! the one the fascia going on is on, unless the cursor is right on the other; a click hangs a fascia from it, and a click on an eave that has it already takes it off
 //! (Revit's Add/Remove Segments), lit in the error colour. The first click starts a fascia and the clicks after it go on with it on that
 //! roof, until Restart Fascia (the Placement panel) starts another; fascias mitre with any other of the same profile whose
@@ -14,7 +14,7 @@
 //! it off.
 
 use super::*;
-use bimcraft_core::fascia::{self, Fascia, FasciaAt};
+use bimcraft_core::fascia::{self, Fascia, FasciaAt, RakeCut};
 use serde_json::Value;
 
 /// How near the eave's line, in pixels, the cursor must be to pick it.
@@ -36,7 +36,7 @@ pub(super) fn hovered(m: &Model, hovered: Option<Id>, h: &sweep_edit::Hover) -> 
 fn segment_aim(base: &Model, roof: Id, n: usize, edge: usize) -> Option<FasciaAim> {
     let Some(Element::Roof(r)) = base.elements.get(roof) else { return None };
     let f = r.fascias.get(n)?;
-    let line = fascia::eave_line(base, roof, edge, f.at)?;
+    let line = Some(fascia::edge_line(base, roof, edge, f.at)).filter(|l| !l.is_empty())?;
     let removing = f.edges.contains(&edge);
     let (command, params) = match (removing, f.edges.len()) {
         (true, 1) => ("fascia_remove", json!({"roof": roof, "fascia": n})),
@@ -53,6 +53,11 @@ fn segment_aim(base: &Model, roof: Id, n: usize, edge: usize) -> Option<FasciaAi
     Some(FasciaAim { roof, edge, at: f.at, line, command, params, removing })
 }
 
+/// The three ways the foot of a board up a gable is cut, as its End Cut lists them.
+const VERTICAL: &str = msg!("Vertical");
+const HORIZONTAL: &str = msg!("Horizontal");
+const PERPENDICULAR: &str = msg!("Perpendicular");
+
 /// Over the loaded profiles in a list of fascia types: picking one makes its type.
 pub(crate) const FROM_PROFILES: &str = msg!("New type from a loaded profile");
 
@@ -61,7 +66,8 @@ pub(crate) struct FasciaAim {
     pub(crate) roof: Id,
     pub(crate) edge: usize,
     pub(crate) at: FasciaAt,
-    pub(crate) line: [P3; 2],
+    /// Stretch by stretch: a level eave's one, a gable's one up each slope.
+    pub(crate) line: Vec<[P3; 2]>,
     pub(crate) command: &'static str,
     pub(crate) params: Value,
     pub(crate) removing: bool,
@@ -145,7 +151,7 @@ impl BimApp {
         ui.label(t("No fascia type in this project yet."));
         if ui.button(t("Add 1x6 and 1x8")).clicked() && self.run("fascia_starters", json!({})).is_some() {
             self.status = Status {
-                text: t("Added fascia types 1x6 and 1x8. Click a roof's level eave to run a fascia along it.").into(),
+                text: t("Added fascia types 1x6 and 1x8. Click a roof's eave or gable edge to run a fascia along it.").into(),
                 error: false,
                 folders: Vec::new(),
             };
@@ -182,7 +188,7 @@ impl BimApp {
         let Some(Element::Roof(r)) = base.elements.get(roof) else { return None };
         // With no type yet the eave lights all the same; the click makes one or says what is missing (`place_fascia_3d`).
         let type_name = self.fascia_type().unwrap_or_default();
-        let line = fascia::eave_line(base, roof, edge, at)?;
+        let line = Some(fascia::edge_line(base, roof, edge, at)).filter(|l| !l.is_empty())?;
         let this_profile = |f: &Fascia| f.type_name == type_name && f.at == at;
         // A fascia of this profile with the eave already: a click takes it off. Else the one the clicks go on with, on this
         // roof: a click adds the eave to it.
@@ -253,12 +259,12 @@ impl BimApp {
     /// pre-selection colour, or the error colour where the click takes a fascia off.
     pub(crate) fn paint_fascia(&self, p: &egui::Painter, screen: &dyn Fn(P3) -> Pos2) {
         let Some(aim) = self.orbit.fascia.as_ref() else { return };
-        let [a, b] = aim.line.map(screen);
-        if a.is_finite() && b.is_finite() {
-            // The canvas's pre-selection colour, a 6 px strip with a translucent halo, as Roof: Gutter lights its edge.
-            let ink = if aim.removing { canvas_pal().error } else { canvas_pal().hover };
-            p.line_segment([a, b], Stroke::new(12.0, ink.gamma_multiply(0.3)));
-            p.line_segment([a, b], Stroke::new(6.0, ink));
+        // The canvas's pre-selection colour, a 6 px strip with a translucent halo, as Roof: Gutter lights its edge.
+        let ink = if aim.removing { canvas_pal().error } else { canvas_pal().hover };
+        for stroke in [Stroke::new(12.0, ink.gamma_multiply(0.3)), Stroke::new(6.0, ink)] {
+            for [a, b] in aim.line.iter().map(|s| s.map(screen)).filter(|s| s.iter().all(|p| p.is_finite())) {
+                p.line_segment([a, b], stroke);
+            }
         }
     }
 
@@ -272,8 +278,11 @@ impl BimApp {
             return;
         }
         let Some(aim) = self.orbit.fascia.take() else {
-            self.status =
-                Status { text: t("Click a roof's level eave to run the fascia along it.").into(), error: true, folders: Vec::new() };
+            self.status = Status {
+                text: t("Click a roof's eave or gable edge to run the fascia along it.").into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return;
         };
         let _ = (aim.edge, aim.at);
@@ -333,7 +342,8 @@ impl BimApp {
         let Tool::FasciaSegments { roof, .. } = self.tool else { return };
         let Some(aim) = self.orbit.fascia.take() else {
             self.status = Status {
-                text: t("Click an eave of the fascia's roof to add it to the fascia, or one it runs on to take it off.").into(),
+                text: t("Click an eave or gable edge of the fascia's roof to add it to the fascia, or one it runs on to take it off.")
+                    .into(),
                 error: true,
                 folders: Vec::new(),
             };
@@ -346,6 +356,12 @@ impl BimApp {
             self.set_tool(Tool::Modify);
             self.selection = vec![roof];
         }
+    }
+
+    /// Whether fascia `n` of roof `roof` runs up a gable, so that it has an end cut.
+    fn fascia_climbs(&self, roof: Id, n: usize) -> bool {
+        let m = &self.session.model;
+        matches!(m.elements.get(roof), Some(Element::Roof(r)) if r.fascias.get(n).is_some_and(|f| fascia::rake::climbs(m, r, f)))
     }
 
     /// Fascia `n` of roof `roof` with `key` set to `value`, one `fascia_modify`.
@@ -381,6 +397,35 @@ impl BimApp {
                 if crate::big_button(ui, Icon::Flip, msg!("Flip About Vertical Axis"), f.flip, tip).clicked() {
                     self.fascia_set(roof, n, "flip", json!(!f.flip));
                 }
+            });
+            // Greyed on a board with no gable to climb, so that the ribbon keeps its shape from one fascia to the next.
+            let climbs = self.fascia_climbs(roof, n);
+            crate::ribbon::yielding(ui, msg!("End Cut"), |ui| {
+                ui.add_enabled_ui(climbs, |ui| {
+                    for (cut, name) in RakeCut::ALL {
+                        let (icon, label, tip) = match cut {
+                            RakeCut::Vertical => (
+                                Icon::CutVertical,
+                                VERTICAL,
+                                msg!("Vertical (plumb cut): the foot of a board up a gable, covering the end of the eave's fascia"),
+                            ),
+                            RakeCut::Horizontal => (
+                                Icon::CutHorizontal,
+                                HORIZONTAL,
+                                msg!("Horizontal (level cut): the foot of a board up a gable, to land on a level cornice"),
+                            ),
+                            RakeCut::Perpendicular => (
+                                Icon::CutPerpendicular,
+                                PERPENDICULAR,
+                                msg!("Perpendicular (square cut): the foot of a board up a gable, square to its length"),
+                            ),
+                        };
+                        let r = crate::big_button(ui, icon, label, climbs && f.rake_cut == cut, tip);
+                        if r.on_disabled_hover_text(t("End Cut is for a board up a gable edge")).clicked() && f.rake_cut != cut {
+                            self.fascia_set(roof, n, "rake_cut", json!(name));
+                        }
+                    }
+                });
             });
             return;
         }
@@ -452,14 +497,36 @@ impl BimApp {
         let angle = |s: &str| s.trim().trim_end_matches('°').trim().parse::<f64>().ok().filter(|v| v.is_finite()).map(|v| json!(v));
         let mark = |s: &str| Some(json!(s.trim()));
         type Read<'a> = &'a dyn Fn(&str) -> Option<Value>;
-        let rows: [(&str, &str, String, Read); 4] = [
+        let climbs = self.fascia_climbs(roof, n);
+        let mut cut = None;
+        let mut rows: Vec<(&str, &str, String, Read)> = vec![
             ("vertical", msg!("Vertical Profile Offset"), units.length(f.vertical), &length),
             ("horizontal", msg!("Horizontal Profile Offset"), units.length(f.horizontal), &length),
             ("angle", msg!("Angle"), format!("{}°", f.angle), &angle),
             ("mark", msg!("Mark"), f.mark.clone(), &mark),
         ];
+        if climbs && f.rake_cut == RakeCut::Horizontal {
+            rows.push(("rake_cut_offset", msg!("End Cut Offset"), units.length(f.rake_cut_offset), &length));
+        }
         let mut change = None;
         egui::Grid::new(("fascia-properties", roof, n)).num_columns(2).show(ui, |ui| {
+            if climbs {
+                let l = ui.label(t("End Cut"));
+                let label = |c: RakeCut| match c {
+                    RakeCut::Vertical => t(VERTICAL),
+                    RakeCut::Horizontal => t(HORIZONTAL),
+                    RakeCut::Perpendicular => t(PERPENDICULAR),
+                };
+                let list = egui::ComboBox::from_id_salt(("fascia-cut", roof, n)).selected_text(label(f.rake_cut)).show_ui(ui, |ui| {
+                    for (c, name) in RakeCut::ALL {
+                        if ui.selectable_label(c == f.rake_cut, label(c)).clicked() && c != f.rake_cut {
+                            cut = Some(name);
+                        }
+                    }
+                });
+                list.response.labelled_by(l.id);
+                ui.end_row();
+            }
             for (key, label, current, read) in rows {
                 let l = ui.label(t(label));
                 if let Some(typed) = self.field(ui, roof, &format!("fascia-{n}-{key}"), current, l.id, "") {
@@ -471,6 +538,9 @@ impl BimApp {
             ui.label(units.length(fascia::length(&m, roof, n)));
             ui.end_row();
         });
+        if let Some(name) = cut {
+            self.fascia_set(roof, n, "rake_cut", json!(name));
+        }
         match change {
             Some((key, Some(v), _)) => self.fascia_set(roof, n, key, v),
             Some((_, None, typed)) => {
@@ -489,6 +559,12 @@ impl BimApp {
     /// The line a click would hang a fascia from (or take one off), lit, and whether it would take one off.
     #[cfg(test)]
     pub(crate) fn fascia_lit(&self) -> Option<([P3; 2], FasciaAt, bool)> {
-        self.orbit.fascia.as_ref().map(|a| (a.line, a.at, a.removing))
+        self.orbit.fascia.as_ref().and_then(|a| Some((*a.line.first()?, a.at, a.removing)))
+    }
+
+    /// How many stretches of an edge are lit: a gable's two slopes.
+    #[cfg(test)]
+    pub(crate) fn fascia_lit_stretches(&self) -> usize {
+        self.orbit.fascia.as_ref().map_or(0, |a| a.line.len())
     }
 }
