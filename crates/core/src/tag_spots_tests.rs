@@ -150,3 +150,23 @@ fn the_check_finds_tags_over_each_other_empty_cut_and_pointing_at_nothing() {
     assert_eq!(lettered(&crate::render::draw(&s.model, level, view)), [true; 2], "a question mark each");
     assert_eq!(lettered(&crate::sheet::draw(&s.model, sheet).unwrap()), [false; 2]);
 }
+
+#[test]
+fn a_rooms_tag_stays_in_its_room_and_reads_over_furniture_where_all_of_it_is_furnished() {
+    let mut s = Session::new();
+    run(&mut s, "wall", json!({"points": [[0, 0], [3000, 0], [3000, 3000], [0, 3000]], "closed": true}));
+    let room = id(&run(&mut s, "room", json!({"point": [1500, 1500], "name": "Office"})));
+    let desk = json!({"name": "Desk", "category": "furniture", "solids": [{"name": "Top", "kind": "extrusion", "profile": {"rectangle": [2800, 2800]}, "height": 700}]});
+    run(&mut s, "family", desk);
+    let desk = id(&run(&mut s, "component", json!({"family": "Desk", "at": [1500, 1500]})));
+    // Nowhere in the room is clear of the desk: the tag lies over it, where its type puts it, and that is no fault.
+    let r = run(&mut s, "tag", json!({"ids": [room]}));
+    let t = id(&r);
+    assert_eq!((tag(&s, t).offset, r.get("crowded")), (None, None));
+    // Of a note it does keep clear, but not by leaving the room.
+    run(&mut s, "delete", json!({"ids": [desk]}));
+    run(&mut s, "text", json!({"at": [1500, 1500], "text": "NOTE"}));
+    run(&mut s, "tag_arrange", json!({"ids": [t]}));
+    let to = tag(&s, t).offset.unwrap_or(P2(0.0, 0.0));
+    assert!(to.0.abs() < 1500.0 && to.1.abs() < 1500.0, "{to:?}");
+}

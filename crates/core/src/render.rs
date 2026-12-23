@@ -4826,16 +4826,26 @@ pub fn draw_ceiling_near(m: &Model, level: impl Key, view: View) -> Drawing {
     draw_plan_near(m, level, view, true, annotation(m, level, view), scale_of(m, level), false, near_box(&view))
 }
 
+/// [`draw_near`], or [`draw_ceiling_near`] where `ceiling`, of what may show in `view` alone, for a view nothing pans.
+pub(crate) fn draw_just(m: &Model, level: impl Key, view: View, ceiling: bool) -> Drawing {
+    draw_plan_near(m, level, view, ceiling, annotation(m, level, view), scale_of(m, level), false, grown_box(&view, 0.0))
+}
+
 /// How far past its box an element may draw in a plan, mm: a door's swing, a mitre, a symbol past its form.
 const NEAR_SLACK: f64 = 3000.0;
 
 /// What `view` shows in plan, grown by its own size each way and [`NEAR_SLACK`]; none where it isn't finite.
 fn near_box(view: &View) -> Option<[f64; 4]> {
+    grown_box(view, 1.0)
+}
+
+/// What `view` shows in plan, grown by `times` its own size each way and [`NEAR_SLACK`].
+fn grown_box(view: &View, times: f64) -> Option<[f64; 4]> {
     let (w, h) = (view.width as f32, view.height as f32);
     let corners = [view.mm((0.0, 0.0)), view.mm((w, 0.0)), view.mm((0.0, h)), view.mm((w, h))];
     let lo = corners.iter().fold(P2(f64::INFINITY, f64::INFINITY), |a, p| P2(a.0.min(p.0), a.1.min(p.1)));
     let hi = corners.iter().fold(P2(f64::NEG_INFINITY, f64::NEG_INFINITY), |a, p| P2(a.0.max(p.0), a.1.max(p.1)));
-    let (gx, gy) = (hi.0 - lo.0 + NEAR_SLACK, hi.1 - lo.1 + NEAR_SLACK);
+    let (gx, gy) = (times * (hi.0 - lo.0) + NEAR_SLACK, times * (hi.1 - lo.1) + NEAR_SLACK);
     let b = [lo.0 - gx, lo.1 - gy, hi.0 + gx, hi.1 + gy];
     b.iter().all(|v| v.is_finite()).then_some(b)
 }

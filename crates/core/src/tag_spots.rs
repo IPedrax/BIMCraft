@@ -1,7 +1,7 @@
 //! Clear spots for tags: where a tag's words stand when what is drawn there already is in their way.
 //!
 //! Worked out when a tag is placed and when asked (`tag_arrange`), never while drawing. The plan about the tags alone is drawn, as it
-//! prints ([`render::draw_near`]), and what it draws is what is in the way: so whatever comes to be drawn in a plan is kept clear of
+//! prints ([`render::draw_just`]), and what it draws is what is in the way: so whatever comes to be drawn in a plan is kept clear of
 //! without a word here.
 
 use crate::geom::P2;
@@ -22,8 +22,8 @@ const MAX_CELLS: i32 = 40;
 /// Left, top, right, bottom.
 type Rect = [f32; 4];
 
-/// A box taken, and by what element.
-type Held = (Rect, Option<Id>);
+/// A box taken, by what element, and whether a tag may lie over it where no other spot is clear: over furniture and fixtures, words read.
+type Held = (Rect, Option<Id>, bool);
 
 fn over(a: Rect, b: Rect) -> bool {
     a[0] + LAP < b[2] && b[0] + LAP < a[2] && a[1] + LAP < b[3] && b[1] + LAP < a[3]
@@ -42,7 +42,7 @@ impl Taken {
         (x1.saturating_sub(x0) < MAX_CELLS && y1.saturating_sub(y0) < MAX_CELLS).then_some((x0..=x1, y0..=y1))
     }
 
-    fn take(&mut self, r: Rect, by: Option<Id>) {
+    fn take(&mut self, r: Rect, by: Option<Id>, loose: bool) {
         if !r.iter().all(|v| v.is_finite()) {
             return;
         }
@@ -50,11 +50,11 @@ impl Taken {
             Some((xs, ys)) => {
                 for x in xs {
                     for y in ys.clone() {
-                        self.cells.entry((x, y)).or_default().push((r, by));
+                        self.cells.entry((x, y)).or_default().push((r, by, loose));
                     }
                 }
             }
-            None => self.wide.push((r, by)),
+            None => self.wide.push((r, by, loose)),
         }
     }
 
@@ -64,12 +64,12 @@ impl Taken {
             Some((xs, ys)) => xs.flat_map(|x| ys.clone().map(move |y| (x, y))).filter_map(|c| self.cells.get(&c)).flatten().collect(),
             None => self.cells.values().flatten().collect(),
         };
-        near.into_iter().chain(&self.wide).filter(|(t, _)| over(*t, r)).filter_map(|(_, by)| *by).collect()
+        near.into_iter().chain(&self.wide).filter(|(t, ..)| over(*t, r)).filter_map(|(_, by, _)| *by).collect()
     }
 
-    /// Whether nothing but `own` takes any of `r`.
-    fn free(&self, r: Rect, own: Option<Id>) -> bool {
-        let lies = |(t, by): &Held| (own.is_none() || *by != own) && over(*t, r);
+    /// Whether nothing but `own` takes any of `r`, or nothing that a tag may not lie over where `loosely`.
+    fn free(&self, r: Rect, own: Option<Id>, loosely: bool) -> bool {
+        let lies = |(t, by, loose): &Held| (own.is_none() || *by != own) && !(loosely && *loose) && over(*t, r);
         !self.wide.iter().any(lies)
             && match Taken::cells(r) {
                 Some((mut xs, ys)) => !xs.any(|x| ys.clone().any(|y| self.cells.get(&(x, y)).is_some_and(|there| there.iter().any(lies)))),
@@ -117,6 +117,11 @@ fn in_the_way(m: &Model, owner: Option<Id>, part: Part, prim: &Prim) -> bool {
     }
 }
 
+/// Whether a tag reads over `part` of `owner`, where no spot is clear of it: a component, but for its lettering.
+fn reads_over(m: &Model, owner: Option<Id>, part: Part) -> bool {
+    part != Part::Text && owner.is_some_and(|id| matches!(m.elements.get(id), Some(Element::Component(_))))
+}
+
 /// Where a tag stands: `offset`, or where its type puts it; and whether nothing is in its way there.
 pub(crate) struct Found {
     pub offset: Option<P2>,
@@ -124,8 +129,9 @@ pub(crate) struct Found {
 }
 
 /// The first clear spot of each of `tags`, all in one plan: where its type puts it, else the other sides of what it names, else farther
-/// out. They keep clear of what the plan draws and of each other, in order; `moving` are those of them in the model already. One with
-/// nothing clear stands where its type puts it. None of a tag of no type, or whose element has no place.
+/// out, a room's within the room. They keep clear of what the plan draws and of each other, in order; `moving` are those of them in the
+/// model already. With no such spot, the first over nothing but furniture and fixtures, as in a furnished room; with none of those
+/// either, where its type puts it, not clear. None of a tag of no type, or whose element has no place.
 pub(crate) fn clear(m: &Model, tags: &[&Tag], moving: &BTreeSet<Id>) -> Vec<Option<Found>> {
     let none = || tags.iter().map(|_| None).collect();
     let Some(first) = tags.first() else { return Vec::new() };
@@ -139,7 +145,7 @@ pub(crate) fn clear(m: &Model, tags: &[&Tag], moving: &BTreeSet<Id>) -> Vec<Opti
         }
     }
     let Some(view) = paper(m, plan, around) else { return none() };
-    let d = if first.ceiling { render::draw_ceiling_near(m, plan, view) } else { render::draw_near(m, plan, view) };
+    let d = render::draw_just(m, plan, view, first.ceiling);
     let rooms = Rooms::new(m);
     // A room tagged says no more itself.
     let tagged: BTreeSet<Id> = tags.iter().filter_map(|t| m.elements.id(t.host)).collect();
@@ -150,7 +156,7 @@ pub(crate) fn clear(m: &Model, tags: &[&Tag], moving: &BTreeSet<Id>) -> Vec<Opti
             && in_the_way(m, *owner, *part, prim)
             && let Some(b) = box_of(prim)
         {
-            taken.take(b, *owner);
+            taken.take(b, *owner, reads_over(m, *owner, *part));
         }
     }
     let edge = page(m, plan, &view);
@@ -163,13 +169,19 @@ pub(crate) fn clear(m: &Model, tags: &[&Tag], moving: &BTreeSet<Id>) -> Vec<Opti
             // Within the crop, when what it names is.
             let edge = edge.filter(|e| (e[0]..=e[2]).contains(&at.0) && (e[1]..=e[3]).contains(&at.1));
             let on = |b: Rect| edge.is_none_or(|e| b[0] >= e[0] && b[1] >= e[1] && b[2] <= e[2] && b[3] <= e[3]);
-            let found = spots.iter().enumerate().find_map(|(k, s)| {
-                let b = boxed(*s);
-                // Its type may put it over what it names, in the middle of it; no other spot is.
-                (on(b) && taken.free(b, (k == 0).then_some(id))).then_some((k, *s, b))
-            });
-            let (k, s, b) = found.or_else(|| spots.first().map(|s| (0, *s, boxed(*s))))?;
-            taken.take(b, None);
+            let within = match m.elements.get(id) {
+                Some(Element::Room(r)) => rooms.region(r),
+                _ => None,
+            };
+            let boxes: Vec<(usize, P2, Rect)> = (spots.iter().enumerate())
+                .filter(|(k, s)| *k == 0 || within.as_ref().is_none_or(|g| crate::geom::contains(&g.outer, anchor + **s)))
+                .map(|(k, s)| (k, *s, boxed(*s)))
+                .collect();
+            // Its type may put it over what it names, in the middle of it; no other spot is.
+            let clear = |loosely| boxes.iter().copied().find(|(k, _, b)| on(*b) && taken.free(*b, (*k == 0).then_some(id), loosely));
+            let found = clear(false).or_else(|| clear(true));
+            let (k, s, b) = found.or_else(|| boxes.first().copied())?;
+            taken.take(b, None, false);
             Some(Found { offset: (k > 0).then_some(s), clear: found.is_some() })
         })
         .collect()
@@ -221,7 +233,7 @@ pub fn check(m: &Model, plan: Id, ceiling: bool) -> Checked {
         }
     }
     if let Some(view) = paper(m, plan, around) {
-        let d = if ceiling { render::draw_ceiling_near(m, plan, view) } else { render::draw_near(m, plan, view) };
+        let d = render::draw_just(m, plan, view, ceiling);
         let rooms = Rooms::new(m);
         let mut lettered = Taken::default();
         let ours: BTreeSet<Id> = tags.iter().map(|(id, _)| *id).collect();
@@ -230,7 +242,7 @@ pub fn check(m: &Model, plan: Id, ceiling: bool) -> Checked {
                 && (*part == Part::Text || matches!(prim, Prim::Text { .. }))
                 && let Some(b) = box_of(prim)
             {
-                lettered.take(b, *owner);
+                lettered.take(b, *owner, false);
             }
         }
         let edge = page(m, plan, &view);
@@ -238,7 +250,7 @@ pub fn check(m: &Model, plan: Id, ceiling: bool) -> Checked {
             let Some(anchor) = m.anchor(t.host) else { continue };
             let b = placed(&d, m, t, &rooms, anchor, m.tag_place(t));
             found.overlapping.extend(lettered.over(b).into_iter().map(|other| (id, other)));
-            lettered.take(b, Some(id));
+            lettered.take(b, Some(id), false);
             if edge.is_some_and(|e| b[0] < e[0] - LAP || b[1] < e[1] - LAP || b[2] > e[2] + LAP || b[3] > e[3] + LAP) {
                 found.cut.push(id);
             }
