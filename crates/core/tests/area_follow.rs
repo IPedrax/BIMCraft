@@ -300,27 +300,59 @@ mod tests {
     }
 
     #[test]
-    fn a_moved_house_takes_its_areas_names_and_labels_but_not_a_porch_drawn_by_hand() {
+    fn a_moved_house_takes_its_areas_names_and_labels_and_the_porch_drawn_by_hand() {
         let mut s = Session::new();
         let walls = house(&mut s);
         run(&mut s, "area_line", json!({"walls": "exterior"}));
         run(&mut s, "area_line", json!({"points": [[1_000, -40.5], [1_000, -2_500], [5_000, -2_500], [5_000, -40.5]]}));
+        // One that hangs together with nothing stays where it is.
+        let alone = ids(&run(&mut s, "area_line", json!({"points": [[-9_000, 0], [-9_000, 3_000]]}))["ids"])[0];
         let main = ids(&json!([run(&mut s, "area", json!({"point": [2_000, 2_000], "name": "MAIN", "type": "Livable"}))["id"]]))[0];
         let porch = ids(&json!([run(&mut s, "area", json!({"point": [2_000, -1_500], "name": "PORCH", "type": "Porch"}))["id"]]))[0];
         run(&mut s, "modify", json!({"id": main, "label": [7_000, 7_000]}));
-        // One wall is no house: the names stay.
-        assert!(run(&mut s, "move", json!({"ids": [walls[1]], "by": [-300, 0]})).get("areas").is_none());
-        let told = run(&mut s, "move", json!({"ids": walls, "by": [20_000, 1_000]}));
-        assert_eq!(told["areas"], json!([main]), "{told}");
-        assert!(told["warnings"].to_string().contains("`PORCH` is no longer enclosed"), "{told}");
         let at = |s: &Session, id: Id| match s.model.elements.get(id) {
             Some(Element::Area(a)) => (a.point, a.label),
+            Some(Element::AreaLine(l)) => (l.curve.start(), None),
             _ => panic!(),
         };
+        // One wall is no house: the names stay, and so does the porch.
+        let told = run(&mut s, "move", json!({"ids": [walls[1]], "by": [-300, 0]}));
+        assert!(told.get("areas").is_none(), "{told}");
+        let was = sums(&s);
+        for (c, p) in [
+            ("move", json!({"by": [0, 3_000]})),
+            ("move", json!({"by": [20_000, 1_000]})),
+            ("rotate", json!({"angle": 90, "about": [0, 0]})),
+            ("mirror", json!({"axis": [[0, -9_000], [1_000, -9_000]], "copy": false})),
+        ] {
+            let mut t = Session::new();
+            t.model = s.model.clone();
+            let mut p = p;
+            p["ids"] = json!(walls);
+            let told = run(&mut t, c, p.clone());
+            assert_eq!(told["areas"], json!([main, porch]), "{c} {p}: {told}");
+            assert!(told.get("warnings").is_none_or(|w| w == &json!([])), "{c} {p}: {told}");
+            assert_eq!(sums(&t), was, "{c} {p}");
+            assert_eq!(at(&t, alone), at(&s, alone));
+        }
+        run(&mut s, "move", json!({"ids": walls, "by": [20_000, 1_000]}));
         assert_eq!(at(&s, main), (P2(22_000.0, 3_000.0), Some(P2(27_000.0, 8_000.0))));
-        assert_eq!(at(&s, porch).0, P2(2_000.0, -1_500.0));
         run(&mut s, "undo", json!({}));
         assert_eq!(at(&s, main), (P2(2_000.0, 2_000.0), Some(P2(7_000.0, 7_000.0))));
+        assert_eq!(sums(&s), was);
+    }
+
+    #[test]
+    fn a_porch_drawn_a_little_past_the_line_it_closes_on_is_run_on_to_it_too() {
+        let mut s = Session::new();
+        let [south, ..] = house(&mut s);
+        run(&mut s, "area_line", json!({"walls": "exterior"}));
+        run(&mut s, "area_line", json!({"points": [[1_000, 0], [1_000, -2_500], [5_000, -2_500], [5_000, 0]]}));
+        run(&mut s, "area", json!({"point": [2_000, 2_000], "name": "MAIN", "type": "Livable"}));
+        run(&mut s, "area", json!({"point": [2_000, -1_500], "name": "PORCH", "type": "Porch"}));
+        let told = run(&mut s, "move", json!({"ids": [south], "by": [0, 500]}));
+        assert!(told.get("warnings").is_none_or(|w| w == &json!([])), "{told}");
+        near(sound(&s, P2(2_000.0, -1_500.0)) / 4_000.0, 2_959.5);
     }
 
     #[test]
