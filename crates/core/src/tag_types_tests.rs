@@ -538,6 +538,16 @@ fn a_leader_stops_at_the_outline_of_words_on_clear_paper() {
     assert!(gap(&s) > 5.0, "{}", gap(&s));
     run(&mut s, "tag_type", json!({"name": "D", "background": "solid"}));
     assert!(gap(&s) < 0.02, "under its background, as ever");
+    // What a tool previews is drawn as outlines alone, so its line stops there too.
+    let view = render::plan(&s.model, s.model.levels()[0].0, 1200, 900).view;
+    let d = render::sketch(&s.model, view, 999, &s.model.elements[&(t as Id)]);
+    let head = view.px(s.model.tag_head(&tag(&s, t)).unwrap().1);
+    let end = d.prims.iter().find_map(|p| match p {
+        Prim::Line { pts, closed: false, .. } if pts.len() == 2 => pts.last().copied(),
+        _ => None,
+    });
+    let end = end.unwrap();
+    assert!((end.0 - head.0).hypot(end.1 - head.1) > 5.0, "{end:?} is under the words at {head:?}");
 }
 
 #[test]

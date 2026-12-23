@@ -540,6 +540,8 @@ impl BimApp {
         let scope = self.session.group_scope();
         let mut hover_lit = match self.tool {
             Tool::Modify => crate::groups::hover_lit(&model, hovered, scope.as_ref(), self.group_pick()),
+            // It lights the layer alone.
+            Tool::MaterialTag => Vec::new(),
             _ => hovered.into_iter().collect(),
         };
         for id in self.canvas.chain_members() {
@@ -547,7 +549,7 @@ impl BimApp {
                 hover_lit.push(id);
             }
         }
-        let lit_hover = crate::curtain::tinted_hover(&model, &self.selection, hovered);
+        let lit_hover = crate::curtain::tinted_hover(&model, &self.selection, hovered).filter(|_| self.tool != Tool::MaterialTag);
         let mut tints: Vec<(Id, Rgb)> = lit
             .iter()
             .map(|id| (*id, rgb(canvas_pal().accent)))

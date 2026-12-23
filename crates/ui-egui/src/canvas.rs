@@ -3384,7 +3384,8 @@ impl BimApp {
             draw::Picked::Sketch(_) => None,
         }));
         let sketch_trim = self.sketch.is_some() && matches!(self.tool, Tool::Trim(_) | Tool::TrimTo { .. });
-        let painted_hover = if matches!(self.tool, Tool::Align(_)) || sketch_trim {
+        // Material Tag lights the layer alone.
+        let painted_hover = if matches!(self.tool, Tool::Align(_) | Tool::MaterialTag) || sketch_trim {
             None
         } else {
             crate::curtain::tinted_hover(&model, &self.selection, hovered)

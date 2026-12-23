@@ -552,6 +552,7 @@ fn the_material_tag_tool_names_the_layer_clicked_in_a_plan_and_in_a_section() {
     h.run();
     h.state_mut().set_tool(Tool::MaterialTag);
     h.run();
+    assert!(h.state().prompt().starts_with("Click a layer"), "{}", h.state().prompt());
     click(&mut h, P2(1500.0 - plaster, 1200.0));
     assert_eq!(said(&h), ["Brick", "Plaster"], "{}", h.state().status.text);
     // Off the wall there is nothing to name.
