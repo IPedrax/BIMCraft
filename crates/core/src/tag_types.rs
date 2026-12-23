@@ -678,7 +678,8 @@ impl Model {
             let two = [at(sides[0], ty.gap), at(sides[1], ty.gap)];
             // Never so far that its words pass the wall's end and read as the next one's.
             let room = 0.5 - self.tag_along(t, ty, &words, run.unit()) / run.length();
-            slid = [0.25_f64, -0.25, 0.375, -0.375].into_iter().filter(|f| f.abs() <= room).flat_map(|f| two.map(|p| p + run * f)).collect();
+            let slides = [0.25, -0.25, room.min(0.375), -room.min(0.375), 0.125, -0.125].into_iter().filter(|f: &f64| f.abs() <= room);
+            slid = slides.flat_map(|f| two.map(|p| p + run * f)).collect();
         }
         let (across, ends) = sides.split_at(if long.is_some() { 2 } else { sides.len() });
         let far = [1.0, 2.0].into_iter().flat_map(|n| sides.map(|p| at(p, ty.gap + n * step)));
