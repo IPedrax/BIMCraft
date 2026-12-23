@@ -1035,7 +1035,7 @@ impl FamilyEditor {
             }
             if let Ok(marks) = f.marks(&values) {
                 for mark in marks {
-                    if let bimcraft_core::family::Mark::Line(pts) = mark {
+                    if let bimcraft_core::family::Mark::Line { pts, .. } = mark {
                         for w in pts.windows(2) {
                             segments.push((w[0], w[1]));
                         }
@@ -3252,7 +3252,7 @@ fn snap_targets(
     let (traces, mut segments) = reference_snap_targets(f, st, which, |picked| !avoid.contains(&picked));
     if let Ok(marks) = f.marks(values) {
         for mark in marks {
-            if let bimcraft_core::family::Mark::Line(pts) = mark {
+            if let bimcraft_core::family::Mark::Line { pts, .. } = mark {
                 for w in pts.windows(2) {
                     segments.push((w[0], w[1]));
                 }

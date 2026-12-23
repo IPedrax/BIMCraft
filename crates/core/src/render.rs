@@ -6773,8 +6773,9 @@ fn toposolid_zone(m: &Model, t: &crate::model::Toposolid, r: &PlanRange) -> Opti
 }
 
 /// A family's plan marks, in the model's axes, each in its symbol's colour (none, ink): its fills first, under the
-/// rest, as a drafting filled region's patterns are drawn (`fill_pattern`); then its lines and lettering in the category's pen,
-/// its dots solid. A view's override of the element or its subcategory that sets a colour recolours them all
+/// rest, as a drafting filled region's patterns are drawn (`fill_pattern`); then its lines in their line styles (none, the
+/// category's pen), its lettering in the category's pen, its dots solid. A view's override of the element or its subcategory that sets a colour
+/// recolours them all
 /// ([`crate::graphics::Look::dress`]), a symbol's colour included, and halftone fades them.
 fn marks(d: &mut Drawing, m: &Model, marks: &[(crate::family::Mark, Option<[u8; 3]>)]) {
     use crate::family::Mark;
@@ -6788,7 +6789,15 @@ fn marks(d: &mut Drawing, m: &Model, marks: &[(crate::family::Mark, Option<[u8; 
         let ink = ink(color);
         match mark {
             Mark::Fill { .. } => {}
-            Mark::Line(pts) => d.line(pts, BY_CATEGORY, ink, false),
+            // In its symbol's line style, under the symbol's own colour; with none, or one the project doesn't have, the category's.
+            Mark::Line { pts, style } => match style.as_deref().and_then(|n| m.line_styles.get(n)) {
+                Some(st) => {
+                    let mut st = st.clone();
+                    st.color = color.unwrap_or(st.color);
+                    d.styled(m, &st, pts.iter().map(|p| d.view.px(*p)).collect(), false);
+                }
+                None => d.line(pts, BY_CATEGORY, ink, false),
+            },
             Mark::Label { at, height, text, align } => {
                 for line in crate::family::lettering(text, *at, *height, *align) {
                     d.line(&line, BY_CATEGORY, ink, false);
@@ -6829,7 +6838,7 @@ fn plant_marks(
         }
         d.sub(sub);
         match (&mark, st) {
-            (crate::family::Mark::Line(pts), Some(st)) => {
+            (crate::family::Mark::Line { pts, .. }, Some(st)) => {
                 let px: Vec<(f32, f32)> = pts.iter().map(|p| d.view.px(*p)).collect();
                 d.styled(m, st, px, false);
             }
@@ -7166,7 +7175,7 @@ fn nested_picks(d: &mut Drawing, m: &Model, (host, c): (Id, &crate::model::Compo
                 .marks
                 .iter()
                 .filter_map(|k| match k {
-                    crate::family::Mark::Line(pts) => Some(pts.iter().map(|q| d.view.px(*q)).collect()),
+                    crate::family::Mark::Line { pts, .. } => Some(pts.iter().map(|q| d.view.px(*q)).collect()),
                     _ => None,
                 })
                 .collect(),

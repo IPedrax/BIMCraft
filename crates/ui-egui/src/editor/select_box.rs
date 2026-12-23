@@ -486,7 +486,7 @@ impl Scene<'_> {
                 }
                 use bimcraft_core::family::Mark;
                 match self.family.symbol_mark(i, self.values, Some(self.detail)) {
-                    Ok(Some(Mark::Line(pts))) => open(&pts),
+                    Ok(Some(Mark::Line { pts, .. })) => open(&pts),
                     Ok(Some(Mark::Dot { centre, radius })) => {
                         let ring: Vec<P2> = (0..=12)
                             .map(|k| {
