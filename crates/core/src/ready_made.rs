@@ -202,7 +202,7 @@ pub struct Plan {
     pub adds: Vec<String>,
     /// The parameters there are that come to be for its category too.
     pub widens: Vec<String>,
-    /// What it had to leave out, and why.
+    /// What it had to leave out and why, and what to look at first.
     pub notes: Vec<String>,
 }
 
@@ -217,7 +217,7 @@ enum Source {
     Not(String),
 }
 
-fn source(m: &Model, w: &Wanted, has: &dyn Fn(&str) -> bool) -> Source {
+fn source(m: &Model, cat: &str, w: &Wanted, has: &dyn Fn(&str) -> bool) -> Source {
     let ours = m.library.by_guid(w.guid).filter(|(_, e)| e.kind == LibKind::Parameter).map(|(_, e)| e.name.clone());
     let word = m.language.word(w.name).to_string();
     let names: Vec<String> = match ours {
@@ -229,15 +229,22 @@ fn source(m: &Model, w: &Wanted, has: &dyn Fn(&str) -> bool) -> Source {
     }
     match names.iter().find_map(|n| m.parameters.get(n).map(|p| (n, p))) {
         Some((n, p)) if p.scope == Scope::Instance && p.kind == ParameterKind::Text => Source::Widen(n.clone()),
-        Some((n, _)) => Source::Not(in_the_way(n)),
+        Some((n, _)) => Source::Not(in_the_way(m, cat, n)),
         None => Source::Make(word),
     }
 }
 
 /// Why there's no column `name`, and what to do for one.
-fn in_the_way(name: &str) -> String {
+fn in_the_way(m: &Model, cat: &str, name: &str) -> String {
+    let Some(p) = m.parameters.get(name) else { return format!("{name} is left out: {cat}s have none") };
+    let kind = if p.scope == Scope::Type { "type" } else { crate::parameters::kind_word(p.kind) };
+    let of = match p.categories.as_slice() {
+        [one] => format!("{one}s"),
+        [one, two] => format!("{one}s and {two}s"),
+        _ => "other elements".to_string(),
+    };
     format!(
-        "{name} is left out. The project already has a {name} parameter of another kind; rename it or change its kind to get the column."
+        "{name} is left out. The project's {name} is a {kind} parameter of {of}. To get the column, add {cat}s to it in Project Parameters."
     )
 }
 
@@ -245,6 +252,11 @@ fn in_the_way(name: &str) -> String {
 pub fn plan(m: &Model, ready: &Ready) -> Plan {
     let there = schedule::fields(m, ready.category);
     let has = |name: &str| there.iter().any(|(n, _)| n == name);
+    // What a door's family has of its own is that family's doors' alone: the others have the project's.
+    let every = |name: &str| {
+        schedule::own_field(ready.category, name)
+            || m.parameters.get(name).is_some_and(|p| p.categories.iter().any(|c| c == ready.category))
+    };
     let (name, fills) = free_name(m, ready);
     let mut plan =
         Plan { name, fills, fields: Vec::new(), sort: Vec::new(), grouped: false, adds: Vec::new(), widens: Vec::new(), notes: Vec::new() };
@@ -256,12 +268,12 @@ pub fn plan(m: &Model, ready: &Ready) -> Plan {
                 // Type Mark and Comments, by what the project calls them.
                 let name = type_mark::named(m, name).unwrap_or(name).to_string();
                 if !has(&name) {
-                    plan.notes.push(in_the_way(&name));
+                    plan.notes.push(in_the_way(m, ready.category, &name));
                     continue;
                 }
                 (name, matches!(col, Col::Total(_)))
             }
-            Col::Needs(w) => match source(m, w, &has) {
+            Col::Needs(w) => match source(m, ready.category, w, &every) {
                 Source::There(name) => (name, false),
                 Source::Widen(name) => {
                     plan.widens.push(name.clone());
@@ -278,6 +290,10 @@ pub fn plan(m: &Model, ready: &Ready) -> Plan {
             },
         };
         plan.fields.push(Field { name, total, ..Field::default() });
+    }
+    if !plan.adds.is_empty() && !m.dictionaries.is_empty() {
+        let names: Vec<&str> = m.dictionaries.keys().map(String::as_str).collect();
+        plan.notes.push(format!("If the {} dictionary has {}, import from it first.", names.join(" or "), plan.adds.join(" or ")));
     }
     plan.sort = recipe
         .sort
@@ -343,6 +359,9 @@ pub(crate) fn fill(m: &mut Model, ready: &Ready, p: &Value) -> Result<(Value, Ma
     }
     if !plan.adds.is_empty() {
         says.insert("parameters_added".into(), json!(plan.adds));
+    }
+    if !plan.widens.is_empty() {
+        says.insert("parameters_widened".into(), json!(plan.widens));
     }
     if !plan.notes.is_empty() {
         says.insert("notes".into(), json!(plan.notes));
