@@ -4488,7 +4488,7 @@ msgstr "Перевірте захист від перенапруги"
 
 #: crates/core/src/commands.rs:2652
 #: crates/ui-egui/src/lib.rs:7122
-#: crates/ui-egui/src/tagcheck.rs:89
+#: crates/ui-egui/src/tagcheck.rs:91
 msgid "Check Tags"
 msgstr ""
 
@@ -10040,7 +10040,7 @@ msgstr "Кожен набір для друку тут, як і кожен фо�
 msgid "Every slope-defining edge uses the new pitch. Upright edges keep their settings."
 msgstr "Кожен край, що визначає нахил, використовує новий крок. Вертикальні краї зберігають свої налаштування."
 
-#: crates/ui-egui/src/tagcheck.rs:94
+#: crates/ui-egui/src/tagcheck.rs:96
 msgid "Every tag here can be read."
 msgstr ""
 
@@ -17363,7 +17363,7 @@ msgstr ""
 msgid "No place, and no projected system of EPSG's, matches."
 msgstr "Жодне місце та жодна проєктована система EPSG не відповідає."
 
-#: crates/ui-egui/src/tagcheck.rs:92
+#: crates/ui-egui/src/tagcheck.rs:94
 msgid "No plan is on a sheet. Open a plan to check its tags."
 msgstr ""
 
