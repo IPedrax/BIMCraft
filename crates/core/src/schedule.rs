@@ -2823,7 +2823,7 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
         _ => sc.sort.iter().map(|s| (s.field.as_str(), s.descending)).collect(),
     };
     // Each element its filters keep: its cells, its sort fields' values, and itself.
-    let mut rows: Vec<(Vec<Value>, Vec<Value>, Vec<Id>)> = Vec::new();
+    let mut rows: Vec<Listed> = Vec::new();
     for (id, e, json) in sources(m, sc, &cat) {
         let mut row = Row { m, e, cat: &cat, json, formulas: &formulas, done: BTreeMap::new() };
         if sc.filters.iter().all(|f| keeps(f, &row.get(&f.field), kind_of(&f.field), m.units)) {
@@ -3327,16 +3327,19 @@ fn cell(v: &Value) -> String {
     }
 }
 
+/// A row as its table is worked out: its cells, its sort fields' values, and the elements it lists.
+type Listed = (Vec<Value>, Vec<Value>, Vec<Id>);
+
 /// `rows` of windows, with those of one unit made one: what is the unit's, or alike in its windows, is said once; a totalled field adds
 /// them up, but Count, which counts the unit; and what differs says so. It sorts as the first of them.
-fn by_unit(m: &Model, fields: &[Field], rows: Vec<(Vec<Value>, Vec<Value>, Vec<Id>)>) -> Vec<(Vec<Value>, Vec<Value>, Vec<Id>)> {
-    let mut units: BTreeMap<Id, Vec<(Vec<Value>, Vec<Value>, Vec<Id>)>> = BTreeMap::new();
+fn by_unit(m: &Model, fields: &[Field], rows: Vec<Listed>) -> Vec<Listed> {
+    let mut units: BTreeMap<Id, Vec<Listed>> = BTreeMap::new();
     for row in rows {
         let Some(id) = row.2.first().copied() else { continue };
         let first = m.window_unit(id).and_then(|u| u.members.first().copied()).unwrap_or(id);
         units.entry(first).or_default().push(row);
     }
-    let one = |(first, mut rows): (Id, Vec<(Vec<Value>, Vec<Value>, Vec<Id>)>)| {
+    let one = |(first, mut rows): (Id, Vec<Listed>)| {
         // The unit's first window where the filters keep it, else the first they do.
         rows.sort_by_key(|(_, _, ids)| ids.first() != Some(&first));
         let cells = (fields.iter().enumerate())

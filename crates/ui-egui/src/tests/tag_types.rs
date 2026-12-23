@@ -355,6 +355,7 @@ room {"point": [3000, 2000], "name": "Kitchen", "number": "101"}
     // Clicked again where the pointer still is: it has its tag.
     click(&mut h, P2(5000.0, 700.0));
     assert_eq!(ids(&h, "tag").len(), 1);
+    assert_eq!(h.state().status.text, "This room has its tag in this view.");
 }
 
 /// The Tag Type window with a text type for each line, in the three looks, to look at: run with `BIMCRAFT_TAG_TYPE_UI_DUMP` a folder.

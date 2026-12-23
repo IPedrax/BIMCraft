@@ -4782,6 +4782,11 @@ impl BimApp {
                     let mut p = self.tag_asked(id);
                     p["level"] = json!(key);
                     self.run("tag", p);
+                } else if bimcraft_core::rooms::Rooms::new(m)
+                    .room_at(m.guid(level), v.mm(at))
+                    .is_some_and(|r| m.room_has_tag(r, key, level))
+                {
+                    self.status = Status { text: t("This room has its tag in this view.").into(), error: false, folders: Vec::new() };
                 }
             }
             Tool::MaterialTag => {
