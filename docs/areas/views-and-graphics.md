@@ -938,6 +938,34 @@ element has no model pattern, or the lines aren't parallel or have no length), s
 sets it with `modify`. `pattern_origin` and `pattern_angle` are in the `modify`, `filled_region` and `floor` command docs, and
 `elements` shows them for a region and a floor even at their defaults.
 
+## Surface patterns in elevations
+
+Sections and elevations show the surface patterns of what lies past the cut (`render/surfaces.rs`): a wall's outermost layer on
+its exterior and its interior, a roof's, a floor's or a ceiling's on its top and bottom, or the paint over them, and a
+component's painted faces. The material must name a fill pattern (`Material::surface_pattern`, or its background's `fill`); its
+built-in hatch shows in plans only. Every detail level shows them. A wall's ends and openings' sides, a slab's edge, sweeps,
+fascias, framing members, curtain walls and curved faces show none, nor a wall some of whose layers the view hides.
+
+- **Lines, not pixels.** The picture (`Image`) is as it was. Whoever draws it, the processor (`surfaces::attach`) or the card
+  (`surfaces::of_card`, `CardFaces`), leaves with it the patterned faces it shows (`view3d::Surfaces`), and `surfaces::draw`
+  puts their lines under the drawing's cut, thin, in the material's surface colour, owned by their element (`Part::Pattern`). So they
+  stay sharp on a sheet, take the element's halftone, and pick as it. `SectionOverlay` keeps them (`surfaces::Kept`) while the
+  picture's faces are the same, so a selection doesn't find them again.
+- **In the face's plane.** `Frame::of` says where a pattern starts, and nothing else does. Across is level, from the project's
+  zero; up is up the face, from the project's zero for a wall, so courses are level round corners, and from the face's eave for a
+  roof. It is then projected, so an angled wall's or a roof's is foreshortened. A plan lays a roof's pattern flat instead, so the
+  two show different lines for one roof.
+- **What hides it.** A line is cut to its face's outline exactly, then kept where the picture's pixels show that face, so an end
+  behind something nearer is right to a pixel, and a post a pixel wide cuts it.
+- **When it is too fine.** Lines under a pixel apart at the view's scale, foreshortened, are left out, as in plans, and a face
+  within about 10° of edge on (`FACING`) shows none. A view's faces share 50,000 lines; past them a note names the element.
+- **Overrides.** An element's or a category's projection patterns (`Style::foreground`, `background`) replace the material's; one
+  with no pattern hides it. They reach the same faces whose material has no pattern, or that have no material.
+- **The card** draws a patterned view too, but for one where a plane of an element shows two materials, which its picture can't
+  tell apart: the processor draws that.
+
+Tests: `surface_pattern_tests.rs`, `component_paint_plan_tests.rs`.
+
 ## A 3D view's background
 
 A 3D view may show something of its own where the model doesn't, as Revit's Graphic Display Options > Background
