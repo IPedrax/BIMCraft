@@ -27,8 +27,24 @@ pub(crate) fn paint(p: &Painter, place: canvas::Place, d: &Drawing, id: Id, stro
     }
 }
 
+/// What the lines of element `id`'s pattern take up on screen.
+fn reach(place: canvas::Place, d: &Drawing, id: Id) -> Rect {
+    let mut out = Rect::NOTHING;
+    for ((prim, owner), part) in d.prims.iter().zip(&d.owners).zip(&d.parts) {
+        if let (Prim::Line { pts, .. }, Some(o), Part::Pattern) = (prim, owner, part)
+            && *o == id
+        {
+            pts.iter().for_each(|q| out.extend_with(place.pos(*q)));
+        }
+    }
+    out
+}
+
 /// How big a pattern's padlock's round ground is, its radius in points.
 const BADGE: f32 = 10.0;
+
+/// How far over the bottom of a view a padlock keeps, points, clear of the bar of the view's scale and detail there.
+const BAR: f32 = 64.0;
 
 /// A pattern's padlock on a round ground of its own, so it reads over a wall's fill, a pattern or bare canvas: open, in the accent
 /// on the canvas's surface; shut, the other way round.
@@ -170,15 +186,15 @@ impl BimApp {
         };
         let near = 2.0 * f64::from(canvas::PICK) / v.scale;
         let to = cursor.filter(|_| reference.is_none()).and_then(|q| side::reference_at(m, view, hovered, q, near));
+        // The reference, or the one a pattern was just laid on, drawn on past its ends: the pattern's lines show parallel to it.
+        if let Some((a, b)) = reference.or(self.drawing.pattern_offer.map(|(.., line)| line)) {
+            let (a, b) = (screen(a), screen(b));
+            let u = (b - a).normalized() * 2000.0;
+            p.extend(Shape::dashed_line(&[a - u, b + u], Stroke::new(1.5, canvas_pal().accent), 8.0, 4.0));
+        }
         let lit = match reference {
             None => to.map(|(_, l)| l).or(line.map(|(_, l)| l)),
-            Some((a, b)) => {
-                // The reference, drawn on past its ends.
-                let (a, b) = (screen(a), screen(b));
-                let u = (b - a).normalized() * 2000.0;
-                p.extend(Shape::dashed_line(&[a - u, b + u], Stroke::new(1.5, canvas_pal().accent), 8.0, 4.0));
-                line.filter(|(id, _)| self.pattern_place(m, *id).is_some()).map(|(_, l)| l)
-            }
+            Some(_) => line.filter(|(id, _)| self.pattern_place(m, *id).is_some()).map(|(_, l)| l),
         };
         if let Some((a, b)) = lit {
             p.line_segment([screen(a), screen(b)], Stroke::new(4.0, canvas_pal().hover));
@@ -198,7 +214,15 @@ impl BimApp {
                     say(msg!("Pick an edge, a level, a grid, a roof's slope or a pattern's line to line a wall's pattern up with."));
             }
             (Some(to), Some(l), Some((id, _))) => self.align_side(m, view, to, id, l),
-            _ => self.status = say(msg!("Here Align moves a straight wall's pattern: pick one of its lines, zooming in to see them.")),
+            _ => {
+                let bent = hovered.and_then(|id| m.wall(id)).is_some_and(|w| w.arc != 0.0 || w.slant != 0.0);
+                let text = if bent {
+                    msg!("A curved or slanted wall's pattern can't be aligned yet.")
+                } else {
+                    msg!("Here Align moves a straight wall's pattern: pick one of its lines, zooming in to see them.")
+                };
+                self.status = Status { text: t(text).into(), error: false, folders: Vec::new() };
+            }
         }
     }
 
@@ -216,7 +240,10 @@ impl BimApp {
         if self.run("align_pattern", params).is_none() {
             return;
         }
-        if on.is_none() {
+        if on.is_none() && self.drawing.pattern_to.is_none() {
+            let text = t("Aligned. Another pattern's line holds no lock: pick an edge or a level for one.").into();
+            self.status = Status { text, error: false, folders: Vec::new() };
+        } else if on.is_none() {
             self.say_unlockable();
         }
         self.tool = Tool::Align(None);
@@ -226,6 +253,7 @@ impl BimApp {
 
     /// Rotate in a section or an elevation, on the pattern picked there: a click for each ray of the angle, about the middle of the wall's
     /// side or where Place Centre puts it, the pattern shown as it would lie.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn section_turn(
         &mut self,
         p: &Painter,
@@ -253,7 +281,8 @@ impl BimApp {
                 p.line_segment([c, screen(from)], thin);
             }
             p.line_segment([c, screen(q)], stroke);
-            paint(p, place, d, id, thin, &canvas::turned(c, angle));
+            // No further than the side reaches: a turned line's ends stand outside it.
+            paint(&p.with_clip_rect(p.clip_rect().intersect(reach(place, d, id))), place, d, id, thin, &canvas::turned(c, angle));
             canvas::tag(p, screen(q) + vec2(12.0, -12.0), egui::Align2::LEFT_BOTTOM, format!("{}°", (angle * 100.0).round() / 100.0));
         }
         if !clicked {
@@ -287,7 +316,10 @@ impl BimApp {
             let foot = on_screen(a + u * (c - a).dot(u));
             let to = on_screen(c) - foot;
             let at = foot + if to.length() > 1.0 { to.normalized() } else { vec2(0.0, -1.0) } * (BADGE + 4.0);
-            Some(pos2(at.x.clamp(rect.left() + 12.0, rect.right() - 12.0), at.y.clamp(rect.top() + 12.0, rect.bottom() - 12.0)))
+            Some(pos2(
+                at.x.clamp(rect.left() + 12.0, rect.right() - 12.0),
+                at.y.clamp(rect.top() + 12.0, (rect.bottom() - BAR).max(rect.top() + 12.0)),
+            ))
         };
         let click = |id: Id, at: Pos2, shut: bool, name: &str| {
             let r = ui.interact(

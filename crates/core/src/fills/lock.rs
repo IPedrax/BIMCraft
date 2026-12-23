@@ -282,16 +282,23 @@ fn on_side(m: &Model, w: &Wall, side: Side, (p, n): ([f64; 3], [f64; 3])) -> Opt
     Some(On { at: out * far, way, out })
 }
 
-/// The line a lock on the pattern `at` of element `id` follows, in the terms its pattern is laid in, as two points of it.
+/// The line `to` gives the pattern `at` of element `id`, in the terms that pattern is laid in, as two points of it.
+pub fn line_on(m: &Model, id: Id, at: Place, to: &Reference) -> Result<Line, String> {
+    line(m, id, at, to).map(|on| (on.at, on.at + on.way * 1000.0))
+}
+
+/// The line a lock on the pattern `at` of element `id` follows, as [`line_on`] gives it.
 pub fn follows(m: &Model, id: Id, at: Place, lock: &PatternLock) -> Option<Line> {
-    line(m, id, at, &lock.to).ok().map(|on| (on.at, on.at + on.way * 1000.0))
+    line_on(m, id, at, &lock.to).ok()
 }
 
 /// The pattern `at` on element `id` locked to `to` as it lies now.
 pub fn lock(m: &Model, id: Id, at: Place, to: Reference) -> Result<PatternLock, String> {
     let (p, angle, _) = m.elements.get(id).and_then(|e| of(m, e, at)).ok_or_else(|| format!("{id} has no pattern to lock"))?;
     let on = line(m, id, at, &to)?;
-    Ok(PatternLock { to, turned: half_turn(angle - on.angle()), across: micron(P2(on.across(p), 0.0)).0 })
+    // What rounding left of a line laid on the reference isn't kept for good.
+    let turned = Some(half_turn(angle - on.angle())).filter(|t| t.abs() > 1e-3).unwrap_or(0.0);
+    Ok(PatternLock { to, turned, across: micron(P2(on.across(p), 0.0)).0 })
 }
 
 /// The line of element `of` that `line` in plan lies along, for the pattern of element `id` to be locked to.

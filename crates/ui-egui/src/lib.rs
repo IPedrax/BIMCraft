@@ -3959,7 +3959,7 @@ impl BimApp {
         }
         if enter && let Sheet::Section(view) = self.sheet {
             match (&self.tool, self.typed_angle()) {
-                (&Tool::Rotate { centre, .. }, Some(angle)) => {
+                (&Tool::Rotate { centre, .. }, Some(angle)) if self.picked_pattern().is_some() => {
                     self.typed_length.clear();
                     self.turn(centre, angle);
                 }

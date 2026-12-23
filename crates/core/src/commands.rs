@@ -3973,7 +3973,7 @@ pub static ALL: &[Command] = &[
          toposolid or a wall's side so that its line `line` lies on the line `to`, plan mm, or of a wall mm along and up the section or \
          elevation `view` that shows it: the whole pattern turns the short way where they don't run the same way, then \
          moves across. With `lock`, a line of another element as a dimension names it, the pattern is then locked to that line and \
-         follows it when it moves or turns; without `line` and `to` it is locked as it lies. A detail line locks only the pattern of a \
+         follows it when it moves or turns; without `to`, `line` is laid on the lock's own line, and without `line` too it is locked as it lies. A detail line locks only the pattern of a \
          region of its own view, and a wall's pattern locks to a roof's slope too, {id, face: {edge: n}} by the edge of its footprint it \
          rises from. A wall is locked as it lies on the `side` given, exterior or interior, or the one `view` sees. A locked pattern moved or turned by itself is unlocked, as one is whose line is deleted: the reply of \
          any command says so as `unlocked`, [{id, side?, from}]. Returns `pattern_origin`, `pattern_angle` and `pattern_lock`; of a wall the `side`, `start`, `angle` and `pattern_lock`",
@@ -34284,9 +34284,21 @@ fn pattern_of(c: &str, m: &Model, p: &Value) -> Result<(Id, crate::fills::lock::
     let side = shaped::<Side>(c, p, "side", "exterior or interior")?;
     if m.wall(id).is_some() {
         let at = match (view, side) {
-            (Some(view), None) => seen(m, view, id).map_err(|e| bad(c, e))?.0,
+            (Some(view), asked) => {
+                let shown = seen(m, view, id).map_err(|e| bad(c, e))?.0;
+                if asked.is_some_and(|side| side != shown) {
+                    return Err(bad(
+                        c,
+                        format!("{} shows the {} side of wall {id}", m.view_name(view).unwrap_or("the view"), shown.name()),
+                    ));
+                }
+                shown
+            }
             (None, Some(side)) => side,
-            _ => return Err(bad(c, format!("{id} is a wall: give the section or elevation `view` that shows its pattern, or its `side`"))),
+            (None, None) => {
+                let or_side = if c == "align_pattern" { ", or its `side`" } else { "" };
+                return Err(bad(c, format!("{id} is a wall: give the section or elevation `view` that shows its pattern{or_side}")));
+            }
         };
         return Ok((id, Place::Side(at), view));
     }
@@ -34329,8 +34341,16 @@ fn align_pattern(s: &mut Session, p: &Value) -> R {
             &[a, b] => Ok((a, b)),
             _ => Err(bad(c, format!("`{key}` is a line, by two points of it"))),
         };
-        let (line, onto) = (line("line")?, line("to")?);
         let m = &s.model;
+        // Laid on what it is locked to, unless told where.
+        let onto = match to.as_ref().filter(|_| absent(p.get("to"))) {
+            Some(to) => {
+                let on = lock::line_on(m, id, at, to).map_err(|e| bad(c, e))?;
+                view.map_or(Some(on), |view| side::in_view(m, view, id, on)).ok_or_else(|| bad(c, "`lock` gives no line there"))?
+            }
+            None => line("to")?,
+        };
+        let line = line("line")?;
         if at == lock::Place::Plan {
             let (origin, angle) = m.align_pattern(id, onto, line).map_err(|e| bad(c, e))?;
             let now = m.elements.get(id).and_then(|e| lock::lock_of(e, at)).copied();
