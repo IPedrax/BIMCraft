@@ -19,6 +19,9 @@ const LAP: f32 = 0.5;
 const REACH: f64 = 4000.0;
 const WORDS: f64 = 400.0;
 
+/// How many tags sent from their usual place have others make way, at most: what a hand draws or a paste brings.
+const WAYS: usize = 64;
+
 /// The side of a cell of [`Taken`], the same pixels, and the most cells a side of a box may take before it is looked at for every tag.
 const CELL: f32 = 60.0;
 const MAX_CELLS: i32 = 40;
@@ -412,7 +415,7 @@ fn slack(m: &Model, t: &Tag) -> u8 {
 
 /// Tags `ids` each put in its first clear spot, those of a type that nobody has moved, or all of a type where `moved`. The ones
 /// that went somewhere else, and the ones for which there is no clear spot.
-pub(crate) fn arrange(m: &mut Model, ids: &[Id], moved: bool) -> (Vec<Id>, Vec<Id>) {
+fn arrange_these(m: &mut Model, ids: &[Id], moved: bool) -> (Vec<Id>, Vec<Id>) {
     let mut plans: BTreeMap<(Option<crate::ids::Guid>, bool), Vec<Id>> = BTreeMap::new();
     for &id in ids {
         if let Some(Element::Tag(t)) = m.elements.get(id)
@@ -451,12 +454,84 @@ pub(crate) fn arrange(m: &mut Model, ids: &[Id], moved: bool) -> (Vec<Id>, Vec<I
     (went, crowded)
 }
 
+/// [`arrange_these`]; and where one of them by a door or another thing at a point had to leave its usual place to tags that can stand
+/// elsewhere along their wall or in their room, which nobody has moved, those make way: so a wall's tag, there before its doors were
+/// drawn, does not send theirs off.
+pub(crate) fn arrange(m: &mut Model, ids: &[Id], moved: bool) -> (Vec<Id>, Vec<Id>) {
+    let (mut went, mut crowded) = arrange_these(m, ids, moved);
+    let sent: Vec<Id> =
+        ids.iter().copied().filter(|id| matches!(m.elements.get(*id), Some(Element::Tag(t)) if t.found && slack(m, t) == 0)).collect();
+    // As many as a hand or a paste makes; past that Arrange Tags looks at them together.
+    for id in sent.into_iter().take(WAYS) {
+        let Some(Element::Tag(t)) = m.elements.get(id) else { continue };
+        let Some(way) = make_way(m, t, Some(id)) else { continue };
+        for (id, offset) in way.into_iter().chain([(id, None)]) {
+            if let Some(Element::Tag(t)) = m.elements.get_mut(id) {
+                (t.offset, t.found) = (offset, offset.is_some());
+                went.push(id);
+            }
+        }
+        crowded.retain(|c| *c != id);
+    }
+    went.sort_unstable();
+    went.dedup();
+    (went, crowded)
+}
+
+/// Where the tags over the place tag `t`'s type gives it (`t` is `id` where the model has it) go for `t` to stand there: each its first
+/// other clear spot. None where nothing has to, or one of them can't.
+fn make_way(m: &Model, t: &Tag, id: Option<Id>) -> Option<Vec<(Id, Option<P2>)>> {
+    let those = in_place_of(m, t, id);
+    if those.is_empty() {
+        return None;
+    }
+    let others = those.iter().filter_map(|id| if let Some(Element::Tag(t)) = m.elements.get(*id) { Some(t) } else { None });
+    let tags: Vec<&Tag> = std::iter::once(t).chain(others).collect();
+    let found = clear(m, &tags, &those.iter().copied().chain(id).collect());
+    let mut found = found.into_iter().map(|f| f.filter(|f| f.clear).map(|f| f.offset));
+    (found.next()? == Some(None)).then_some(())?;
+    those.into_iter().zip(found).map(|(id, f)| Some((id, f?))).collect()
+}
+
+/// The tags over the place tag `t`'s type gives it, when each of them has more room to stand elsewhere and nobody has moved it.
+fn in_place_of(m: &Model, t: &Tag, id: Option<Id>) -> Vec<Id> {
+    let level = m.elements.get(t.host).and_then(|e| m.level_of(e));
+    let (Some(plan), Some(anchor)) = (t.view.or(level), m.anchor(t.host)) else { return Vec::new() };
+    let usual = m.tag_usual_place(t);
+    let at = anchor + usual;
+    let Some(view) = paper(m, plan, [at.0, at.1, at.0, at.1]) else { return Vec::new() };
+    let (d, rooms) = (Drawing::new(view), Rooms::new(m));
+    let ours = placed(&d, m, t, &rooms, anchor, usual);
+    let lookup = m.lookup();
+    let mut near: BTreeSet<Id> = lookup.referrers(&plan).collect();
+    if let Some(level) = m.plan_level(plan).map(|l| m.guid(l)) {
+        near.extend(render::tags_of_level(m, &lookup, level));
+    }
+    let mut out = Vec::new();
+    for other in near {
+        let Some(Element::Tag(o)) = m.elements.get(other).filter(|e| Some(other) != id && m.annotation_in(e, plan, t.ceiling)) else {
+            continue;
+        };
+        let Some((from, head)) = m.tag_head(o).filter(|(_, head)| head.dist(at) <= WORDS / view.scale) else { continue };
+        if !over(placed(&d, m, o, &rooms, from, head - from), ours) {
+            continue;
+        }
+        if slack(m, o) == 0 || m.tag_type(o).is_none() || !(o.found || o.offset.is_none()) || o.ceiling != t.ceiling {
+            return Vec::new();
+        }
+        out.push(other);
+    }
+    out
+}
+
 impl Model {
     /// Where new tag `t` would be put: none, where its type puts it; else the clear spot found for it.
     pub fn clear_spot(&self, t: &Tag) -> Option<P2> {
         if t.offset.is_some() {
             return t.offset;
         }
-        clear(self, &[t], &BTreeSet::new()).into_iter().flatten().next().and_then(|found| found.offset)
+        let offset = clear(self, &[t], &BTreeSet::new()).into_iter().flatten().next()?.offset?;
+        // What is there makes way for it, as [`arrange`] has it.
+        (slack(self, t) > 0 || make_way(self, t, None).is_none()).then_some(offset)
     }
 }
