@@ -1,0 +1,196 @@
+//! Cells written through `schedule_edit`: where each value goes, what is refused and why, and that it is one undo step.
+
+use serde_json::{Value, json};
+
+use super::cells::{choices, editable, shared_with};
+use super::{fields, standard, table};
+use crate::engine::Session;
+use crate::model::{Element, Id};
+use crate::units::Units;
+
+fn run(s: &mut Session, cmd: &str, p: Value) -> Value {
+    s.execute(cmd, &p).unwrap_or_else(|e| panic!("{cmd} {p}: {e}"))
+}
+
+fn of(s: &Session, cat: &str) -> Vec<Id> {
+    s.model.elements.iter().filter(|(_, e)| e.category() == cat).map(|(id, _)| *id).collect()
+}
+
+/// Field `name` of element `id`, as a schedule of its category has it.
+fn cell(s: &Session, id: Id, name: &str) -> Value {
+    super::field_value_with(&s.model, id, name, &crate::rooms::Rooms::new(&s.model)).map_or(Value::Null, |(_, v)| v)
+}
+
+/// A box 8 m by 6 m with three doors of one type, a window and a room.
+fn house() -> Session {
+    let mut s = Session::new();
+    run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "closed": true, "height": 3000}));
+    for x in [1000, 3500, 6000] {
+        run(&mut s, "door", json!({"at": [x, 0]}));
+    }
+    run(&mut s, "window", json!({"at": [4000, 6000]}));
+    run(&mut s, "room", json!({"at": [4000, 3000], "name": "Hall"}));
+    s
+}
+
+#[test]
+fn a_mark_typed_is_the_doors_in_one_undo_step() {
+    let mut s = house();
+    let doors = of(&s, "door");
+    let set = json!([{"id": doors[0], "field": "Mark", "value": "A-1"}, {"id": doors[1], "field": "Mark", "value": "A-2"}]);
+    let out = run(&mut s, "schedule_edit", json!({"schedule": "door", "set": set}));
+    assert_eq!(out["changed"].as_array().unwrap().len(), 2);
+    assert_eq!((cell(&s, doors[0], "Mark"), cell(&s, doors[1], "Mark")), (json!("A-1"), json!("A-2")));
+    run(&mut s, "undo", json!({}));
+    assert_ne!(cell(&s, doors[0], "Mark"), json!("A-1"));
+    assert_ne!(cell(&s, doors[1], "Mark"), json!("A-2"), "both went back with one undo");
+}
+
+#[test]
+fn a_width_typed_is_the_types_and_says_how_many_it_reaches() {
+    let mut s = house();
+    let doors = of(&s, "door");
+    assert_eq!(shared_with(&s.model, doors[0], "Width").map(|(_, n)| n), Some(3));
+    assert_eq!(shared_with(&s.model, doors[0], "Mark"), None);
+    let out = run(&mut s, "schedule_edit", json!({"schedule": "door", "set": [{"id": doors[0], "field": "Width", "value": "0.95 m"}]}));
+    assert_eq!(out["types"][0]["elements"], json!(3), "{out}");
+    for d in &doors {
+        assert_eq!(cell(&s, *d, "Width"), json!(950.0));
+    }
+}
+
+#[test]
+fn two_cells_of_one_type_that_disagree_refuse_the_second() {
+    let mut s = house();
+    let doors = of(&s, "door");
+    let set = json!([{"id": doors[0], "field": "Width", "value": 950}, {"id": doors[1], "field": "Width", "value": 1000}]);
+    let out = run(&mut s, "schedule_edit", json!({"schedule": "door", "set": set}));
+    assert_eq!((out["changed"].as_array().unwrap().len(), out["refused"][0]["id"].clone()), (1, json!(doors[1])), "{out}");
+    assert_eq!(cell(&s, doors[1], "Width"), json!(950.0));
+}
+
+#[test]
+fn a_cell_worked_out_is_refused_with_its_reason_and_the_rest_are_written() {
+    let mut s = house();
+    let room = of(&s, "room")[0];
+    let set = json!([{"id": room, "field": "Area", "value": 12}, {"id": room, "field": "Name", "value": "Lobby"}]);
+    let out = run(&mut s, "schedule_edit", json!({"schedule": "room", "set": set}));
+    assert_eq!(cell(&s, room, "Name"), json!("Lobby"));
+    assert_eq!((out["refused"][0]["field"].clone(), out["refused"][0]["set"].clone()), (json!("Area"), json!(0)));
+    assert!(out["refused"][0]["reason"].as_str().unwrap().starts_with("Worked out"), "{out}");
+    let before = std::sync::Arc::clone(&s.model);
+    let e = s.execute("schedule_edit", &json!({"schedule": "room", "set": [{"id": room, "field": "Area", "value": 12}]})).unwrap_err();
+    assert!(e.contains("no cell was changed"), "{e}");
+    assert!(std::sync::Arc::ptr_eq(&before, &s.model), "and nothing is");
+}
+
+#[test]
+fn a_value_that_leaves_the_project_wrong_is_left_out_alone() {
+    let mut s = house();
+    let window = of(&s, "window")[0];
+    let set = json!([{"id": window, "field": "Sill", "value": 1.0e12}, {"id": window, "field": "Mark", "value": "W-1"}]);
+    let out = run(&mut s, "schedule_edit", json!({"schedule": "window", "set": set}));
+    assert_eq!(cell(&s, window, "Mark"), json!("W-1"), "{out}");
+    assert_eq!(out["refused"].as_array().unwrap().len(), 1, "{out}");
+}
+
+#[test]
+fn project_parameters_go_to_the_element_or_its_type() {
+    let mut s = house();
+    let doors = of(&s, "door");
+    run(&mut s, "parameter", json!({"name": "Fire Rating", "kind": "text", "categories": ["door"], "scope": "type"}));
+    run(&mut s, "parameter", json!({"name": "Clearance", "kind": "length", "categories": ["door"]}));
+    run(&mut s, "parameter", json!({"name": "Checked", "kind": "yesno", "categories": ["door"]}));
+    let set = json!([
+        {"id": doors[0], "field": "Fire Rating", "value": "EI 30"}, {"id": doors[0], "field": "Clearance", "value": "1.2 m"},
+        {"id": doors[0], "field": "Checked", "value": "Yes"}
+    ]);
+    run(&mut s, "schedule_edit", json!({"schedule": "door", "set": set}));
+    assert_eq!(cell(&s, doors[2], "Fire Rating"), json!("EI 30"), "the type's is every door's");
+    assert_eq!((cell(&s, doors[0], "Clearance"), cell(&s, doors[1], "Clearance")), (json!(1200.0), Value::Null));
+    assert_eq!(cell(&s, doors[0], "Checked"), json!(true));
+    // Let go of, it has none.
+    run(&mut s, "schedule_edit", json!({"schedule": "door", "set": [{"id": doors[0], "field": "Clearance", "value": ""}]}));
+    assert_eq!(cell(&s, doors[0], "Clearance"), Value::Null);
+}
+
+#[test]
+fn a_type_a_level_and_a_name_are_chosen_from_what_there_is() {
+    let mut s = house();
+    run(&mut s, "level", json!({"name": "Upper", "elevation": 4000}));
+    run(&mut s, "type", json!({"category": "door", "name": "Wide", "width": 1100, "height": 2100}));
+    let (door, wall) = (of(&s, "door")[0], of(&s, "wall")[0]);
+    assert!(choices(&s.model, door, "Type").contains(&"Wide".to_string()));
+    assert!(choices(&s.model, wall, "Level").contains(&"Upper".to_string()));
+    run(&mut s, "schedule_edit", json!({"schedule": "door", "set": [{"id": door, "field": "Type", "value": "Wide"}]}));
+    assert_eq!(cell(&s, door, "Width"), json!(1100.0));
+    let level = s.model.elements.iter().find(|(_, e)| matches!(e, Element::Level(l) if l.name == "Upper")).map(|(id, _)| *id).unwrap();
+    run(&mut s, "schedule_edit", json!({"schedule": "level", "set": [{"id": level, "field": "Name", "value": "First"}]}));
+    assert_eq!(cell(&s, level, "Name"), json!("First"));
+}
+
+#[test]
+fn a_length_is_read_in_the_projects_units_and_an_area_back_from_them() {
+    let mut s = house();
+    run(&mut s, "parameter", json!({"name": "Share", "kind": "area", "categories": ["room"]}));
+    s.model_mut().units = Units::Feet;
+    let window = of(&s, "window")[0];
+    run(&mut s, "schedule_edit", json!({"schedule": "window", "set": [{"id": window, "field": "Sill", "value": "3'"}]}));
+    assert!((cell(&s, window, "Sill").as_f64().unwrap() - 914.4).abs() < 1e-6);
+    let room = of(&s, "room")[0];
+    run(&mut s, "schedule_edit", json!({"schedule": "room", "set": [{"id": room, "field": "Share", "value": "100 ft²"}]}));
+    assert!((cell(&s, room, "Share").as_f64().unwrap() - 9.290304).abs() < 1e-6);
+}
+
+#[test]
+fn a_dry_run_answers_and_changes_nothing() {
+    let mut s = house();
+    let door = of(&s, "door")[0];
+    let before = std::sync::Arc::clone(&s.model);
+    let set = json!([{"id": door, "field": "Mark", "value": "Z"}]);
+    let out = run(&mut s, "schedule_edit", json!({"schedule": "door", "set": set, "dry_run": true}));
+    assert_eq!(out["changed"][0]["value"], json!("Z"));
+    assert!(std::sync::Arc::ptr_eq(&before, &s.model));
+}
+
+/// Every cell of every category said to take a value takes the one it has: typed back, it is not refused, and it stays.
+#[test]
+fn every_cell_that_can_be_typed_takes_its_own_value() {
+    let mut s = Session::new();
+    s.script(crate::sample::SAMPLE).unwrap();
+    let (mut wrote, mut wrong) = (0, Vec::new());
+    for cat in super::categories() {
+        let (_, sc) = standard(&s.model, cat);
+        let Some(id) = of(&s, cat).first().copied() else { continue };
+        for (name, _) in fields(&s.model, cat) {
+            let v = cell(&s, id, &name);
+            if v.is_null() || editable(&s.model, &sc, id, &name).is_err() {
+                continue;
+            }
+            wrote += 1;
+            let set = json!([{"id": id, "field": name, "value": v}]);
+            match s.execute("schedule_edit", &json!({"schedule": cat, "set": set})) {
+                Ok(_) if cell(&s, id, &name) == v => {}
+                Ok(_) => wrong.push(format!("{cat} {name}: {v} became {}", cell(&s, id, &name))),
+                Err(e) => wrong.push(format!("{cat} {name} {v}: {e}")),
+            }
+        }
+        table(&s.model, &sc).unwrap();
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!(wrote > 40, "{wrote} cells were tried");
+}
+
+#[test]
+fn a_series_goes_on_and_what_is_none_repeats() {
+    let on = |from: &[&str], n: usize| super::cells::series(&from.iter().map(|s| s.to_string()).collect::<Vec<_>>(), n);
+    assert_eq!(on(&["D-01"], 2), ["D-02", "D-03"]);
+    assert_eq!(on(&["D-09"], 1), ["D-10"]);
+    assert_eq!(on(&["10", "20"], 2), ["30", "40"]);
+    assert_eq!(on(&["900"], 2), ["900", "900"], "one number is copied");
+    assert_eq!(on(&["a", "b"], 3), ["a", "b", "a"]);
+    assert_eq!(on(&["2.10"], 1), ["2.10"], "a decimal is no counter");
+    assert_eq!(on(&["A1", "B2"], 2), ["A1", "B2"]);
+    assert_eq!(on(&["3", "2"], 5), ["3", "2", "3", "2", "3"], "never below zero");
+    assert!(on(&[], 4).is_empty());
+}

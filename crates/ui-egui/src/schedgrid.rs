@@ -4,6 +4,8 @@
 //! of the schedule goes through the `schedule` command ([`BimApp::change_schedule`]); how each view of one is scrolled, zoomed
 //! and picked is the window's ([`View`]), never the project's.
 
+mod edit;
+
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -65,6 +67,9 @@ pub(crate) struct View {
     wide: Option<(usize, f32)>,
     /// The heading being written: which column's, and what is typed.
     rename: Option<(usize, String)>,
+    /// The cell being written.
+    edit: Option<edit::Edit>,
+    pub(crate) replace: String,
     /// The cell a right click was on.
     menu_at: Option<(usize, usize)>,
 }
@@ -85,6 +90,8 @@ impl Default for View {
             fitted: None,
             wide: None,
             rename: None,
+            edit: None,
+            replace: String::new(),
             menu_at: None,
         }
     }
@@ -117,6 +124,12 @@ struct Asked {
     /// Schedule Properties at this tab, with this field picked.
     dialog: Option<(usize, Option<usize>)>,
     action: Option<context::Action>,
+    /// Cells to write.
+    set: Vec<edit::Set>,
+    /// What to say in the status bar.
+    said: Option<String>,
+    /// Turn what is found into what is typed beside it, throughout.
+    replace: bool,
 }
 
 /// How a cell's value reads: in the project's units, or the field's own, with its prefix and suffix.
@@ -582,6 +595,9 @@ impl BimApp {
                     ui.allocate_ui(size, |ui| {
                         table_rect = self.schedule_cells(ui, &shown, &reads, &mut view, &mut asked, &groups, &levels);
                     });
+                    if asked.replace {
+                        asked.set.extend(edit::replace(&shown, &reads, &view.find, &view.replace));
+                    }
                     status(ui, &shown, &reads, &view);
                 }
             }
@@ -607,6 +623,13 @@ impl BimApp {
             && self.change_schedule(change)
         {
             ui.ctx().request_repaint();
+        }
+        if !asked.set.is_empty() {
+            self.write_cells(&asked.set);
+            ui.ctx().request_repaint();
+        }
+        if let Some(said) = asked.said {
+            self.status = crate::Status { text: said, error: false, folders: Vec::new() };
         }
         if let Some(action) = asked.action {
             self.act(action);
@@ -652,6 +675,12 @@ impl BimApp {
                     asked.pick = table.ids.get(at.0).map(|ids| (ids.clone(), Modifiers::NONE));
                 }
                 typed.request_focus();
+            }
+            if !view.find.trim().is_empty() && sc.takeoff.is_none() {
+                let with = ui.add(TextEdit::singleline(&mut view.replace).desired_width(110.0).hint_text(t(msg!("Replace with"))));
+                with.widget_info(|| WidgetInfo::text_edit(true, "", &view.replace, t(msg!("Replace with"))));
+                let tip = t(msg!("Replace it in every cell that can be typed in, as one undo step"));
+                asked.replace = ui.button(t(msg!("Replace All"))).on_hover_text(tip).clicked();
             }
             ui.label(RichText::new(format!("{:.0} %", view.zoom * 100.0)).color(pal().muted));
         });
@@ -745,12 +774,22 @@ impl BimApp {
             let cells = ui.interact(body, grid, Sense::click_and_drag());
             self.schedule_body(ui, &lay, shown, reads, view);
             self.schedule_pointer(ui, &lay, shown, &cells, view, asked);
+            if cells.double_clicked() && !self.passive {
+                edit::begin(shown, reads, view, None, asked);
+            }
             cells.context_menu(|ui| {
                 shown.cell_menu(ui, view, asked);
                 context::menu_body(ui, groups, levels, &mut asked.action);
             });
+            if !self.passive {
+                edit::handle(ui, &cells, &lay, shown, reads, view, asked);
+                edit::field(ui, &cells, &lay, shown, view, asked);
+            }
             self.schedule_headings(ui, &lay, shown, reads, view, asked);
             if !self.passive {
+                if cells.has_focus() && view.edit.is_none() && view.rename.is_none() {
+                    edit::keys(ui, shown, reads, view, asked);
+                }
                 keys(ui, &cells, &lay, shown, view, asked);
             }
         });
@@ -811,14 +850,19 @@ impl BimApp {
                     painter.rect_filled(area.shrink(1.0), 2.0, Color32::from_rgb(255, 214, 64).gamma_multiply(0.45));
                 }
                 let color = if hidden { dim } else { look.text_color.map_or(text, ink) };
+                let can = shown.can(r, c);
+                let color = if can.is_err() && !view.dressed { edit::muted(color) } else { color };
                 let whole = write(ui, cell, sight, &said, size, color, column.alignment, look.bold || picked);
                 ui.painter().vline(area.right(), area.y_range(), rule);
                 ui.painter().hline(area.x_range(), area.bottom(), rule);
                 let about = ui.interact(area, ui.scope_id().with(("cell", r, c)), Sense::hover());
                 about.widget_info(|| WidgetInfo::selected(Role::Button, true, picked, &said));
-                if !whole {
-                    about.on_hover_text(&said);
-                }
+                match can {
+                    Err(why) if !whole => about.on_hover_text(format!("{said}\n{}", t(why))),
+                    Err(why) => about.on_hover_text(t(why)),
+                    Ok(()) if !whole => about.on_hover_text(&said),
+                    Ok(()) => about,
+                };
             }
             // Its number down the side, which picks the whole row.
             let number = Rect::from_min_max(pos2(lay.clip.left(), y0), pos2(lay.clip.left() + lay.gutter, y1));
@@ -1041,7 +1085,7 @@ fn keys(ui: &mut Ui, cells: &Response, lay: &Lay, shown: &Shown, view: &mut View
             view.zoom = 1.0;
         }
     }
-    if !cells.has_focus() || lay.rows == 0 || view.rename.is_some() {
+    if !cells.has_focus() || lay.rows == 0 || view.rename.is_some() || view.edit.is_some() {
         return;
     }
     let held = EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true };

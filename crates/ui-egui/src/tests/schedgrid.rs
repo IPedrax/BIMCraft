@@ -210,6 +210,131 @@ fn ctrl_and_the_wheel_zoom_the_grid_and_ctrl_0_puts_it_back() {
     assert!((h.get_by_label("D-1").rect().height() - at.height()).abs() < 0.5);
 }
 
+/// What the doors' field `name` says, in the schedule's order.
+fn column_of(h: &Harness<BimApp>, c: usize) -> Vec<String> {
+    let (id, sc) = h.state().shown_schedule().unwrap();
+    let table = bimcraft_core::schedule::table_kept(&h.state().session.model, id, &sc).unwrap();
+    table.rows.iter().map(|r| r[c].as_str().map_or_else(|| r[c].to_string(), String::from)).collect()
+}
+
+fn types(h: &mut Harness<BimApp>, text: &str) {
+    h.event(Event::Text(text.into()));
+    h.run();
+}
+
+#[test]
+fn a_cell_is_typed_in_and_enter_goes_down() {
+    let mut h = doors();
+    let at = h.get_by_label("D-2").rect().center();
+    click_at(&mut h, at);
+    types(&mut h, "D-2");
+    types(&mut h, "b");
+    h.key_press(Key::Enter);
+    h.run();
+    assert_eq!(column_of(&h, 0)[1], "D-2b");
+    assert_eq!(h.state_mut().schedule_view().at, Some((2, 0)));
+    // Escape leaves the next as it was.
+    types(&mut h, "x");
+    h.key_press(Key::Escape);
+    h.run();
+    assert_eq!(column_of(&h, 0)[2], "D-3");
+    h.state_mut().run("undo", json!({}));
+    h.run();
+    assert_eq!(column_of(&h, 0)[1], "D-2", "one undo step");
+}
+
+#[test]
+fn a_length_typed_in_metres_is_the_types_and_the_window_says_how_many_it_reaches() {
+    let mut h = doors();
+    let (y, x) = (h.get_by_label("D-1").rect().center().y, heading(&h, "Width (mm)").center().x);
+    click_at(&mut h, pos2(x, y));
+    h.key_press(Key::F2);
+    h.run();
+    types(&mut h, "0.95 m");
+    h.key_press(Key::Enter);
+    h.run();
+    assert!(column_of(&h, 2).iter().all(|w| w == "950.0"), "{:?}", column_of(&h, 2));
+    assert!(h.state().status.text.contains("8 elements"), "{:?}", h.state().status);
+}
+
+#[test]
+fn the_fill_handle_goes_on_in_the_series_and_ctrl_d_repeats() {
+    let mut h = doors();
+    let (d1, d5) = (h.get_by_label("D-1").rect(), h.get_by_label("D-5").rect());
+    click_at(&mut h, d1.center());
+    types(&mut h, "X-01");
+    h.key_press(Key::Enter);
+    h.run();
+    // Sorted by its new mark it is last: take it from there.
+    h.state_mut().run("schedule", json!({"name": "Doors", "sort": []}));
+    h.run();
+    let first = h.get_by_label("X-01").rect();
+    click_at(&mut h, first.center());
+    let grip = h.get_by_label("Fill Down").rect().center();
+    drag(&mut h, grip, pos2(grip.x, d5.center().y));
+    let row = column_of(&h, 0);
+    let at = row.iter().position(|m| m == "X-01").unwrap();
+    assert_eq!(&row[at..at + 5], ["X-01", "X-02", "X-03", "X-04", "X-05"], "{row:?}");
+}
+
+#[test]
+fn a_range_is_copied_as_a_spreadsheet_takes_it_and_pasted_back_over_one() {
+    let mut h = doors();
+    let (d1, d3) = (h.get_by_label("D-1").rect().center(), h.get_by_label("D-3").rect().center());
+    drag(&mut h, d1, d3);
+    h.event(Event::Copy);
+    h.run_steps(1);
+    let copied = h.output().platform_output.commands.iter().find_map(|c| match c {
+        egui::OutputCommand::CopyText(s) => Some(s.clone()),
+        _ => None,
+    });
+    assert_eq!(copied.as_deref(), Some("D-1\nD-2\nD-3"));
+    h.event(Event::Paste("P-1\r\nP-2\r\nP-3\r\n".into()));
+    h.run();
+    let marks = column_of(&h, 0);
+    assert!(["P-1", "P-2", "P-3"].iter().all(|m| marks.contains(&m.to_string())), "{marks:?}");
+}
+
+#[test]
+fn delete_clears_the_cells_and_not_the_doors() {
+    let mut h = doors();
+    let at = h.get_by_label("D-4").rect().center();
+    click_at(&mut h, at);
+    h.key_press(Key::Delete);
+    h.run();
+    assert_eq!(ids(&h, "door").len(), 8, "no door is deleted");
+    assert!(!column_of(&h, 0).contains(&"D-4".to_string()));
+}
+
+#[test]
+fn a_cell_worked_out_says_why_and_takes_nothing() {
+    let mut h = doors();
+    h.state_mut().run("schedule", json!({"name": "Doors", "fields": ["Mark", "Level"]}));
+    h.run();
+    let (y, x) = (h.get_by_label("D-1").rect().center().y, heading(&h, "Level").center().x);
+    click_at(&mut h, pos2(x, y));
+    types(&mut h, "Roof");
+    assert!(h.state().status.text.starts_with("Worked out"), "{:?}", h.state().status);
+    assert!(h.query_by_label("Cell: Level").is_none(), "no field opens");
+}
+
+#[test]
+fn replace_all_turns_what_is_found_in_one_step() {
+    let mut h = doors();
+    h.get_by_label("Find in schedule").click();
+    h.run();
+    types(&mut h, "d-");
+    h.get_by_label("Replace with").click();
+    h.run();
+    types(&mut h, "Door ");
+    h.get_by_label("Replace All").click();
+    h.run();
+    assert_eq!(column_of(&h, 0), (1..=8).map(|i| format!("Door {i}")).collect::<Vec<_>>());
+    h.state_mut().run("undo", json!({}));
+    h.run();
+    assert_eq!(column_of(&h, 0)[0], "D-1");
+}
+
 /// Screenshots of the grid in the three looks, to be looked at: `SHOTS=<folder> cargo test … schedgrid_shots -- --ignored`.
 #[test]
 #[ignore = "needs a graphics card or Mesa, and someone to look"]

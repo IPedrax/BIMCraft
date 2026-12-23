@@ -1779,6 +1779,20 @@ pub static ALL: &[Command] = &[
         menu: None,
         files: Files::Conditional,
     },
+    edit(
+        "schedule_edit",
+        ui_msg!("Edit Schedule Cells"),
+        &[],
+        "{schedule, set: [{ids | id, field, value}, …], dry_run?: bool} writes cells of a schedule, as typing in it does: `schedule` by \
+         name, id or category; each of `set` writes `value` in `field` (a field's name, scheduled or not) of the elements `ids`, those \
+         of a row. A value is a number in mm, m² or m³, true or false, or a text read as typed in the window (`900`, `2.1 m`, `Yes`); \
+         null or an empty text lets go of it. It goes where the value is kept: the element, its type (every element of the type \
+         changes: `types` says which and how many), its family's type, or a parameter. A cell that can't be written (worked out from \
+         the model, a formula's, set by a level) is left out and said in `refused` with its reason, the rest are written, all in one \
+         undo step; with none written it fails and changes nothing. `dry_run` answers the same and changes nothing. Returns schedule, \
+         changed: [{id, field, value}], types: [{type, elements}], refused: [{set, id, field, reason}], dry_run",
+        schedule::cells::schedule_edit,
+    ),
     edit_files(
         "takeoff",
         ui_msg!("Material Takeoff"),
