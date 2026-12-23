@@ -320,12 +320,12 @@ fn a_window_schedule_has_a_row_for_each_unit() {
     assert_eq!(
         table.rows,
         [
-            [json!("900 x 1500"), json!("3050"), json!(1), json!(1), json!(900.0)],
-            [json!("(2) 900 x 1500, 1500 x 1500"), json!("<varies>"), json!(1), json!(3), json!(3300.0)],
+            [json!("900 x 1500"), json!("3050"), json!(1.0), json!(1), json!(900.0)],
+            [json!("(2) 900 x 1500, 1500 x 1500"), json!("<varies>"), json!(1.0), json!(3), json!(3300.0)],
         ]
     );
     assert_eq!(table.ids, [vec![ids[3]], vec![ids[0], ids[1], ids[2]]]);
-    assert_eq!(table.totals.unwrap()[2..], [json!(2), json!(4), json!(4200.0)]);
+    assert_eq!(table.totals.unwrap()[2..], [json!(2.0), json!(4.0), json!(4200.0)]);
     let e = s.execute("schedule", &json!({"name": "D", "category": "doors", "by_unit": true})).unwrap_err();
     assert!(e.contains("by_unit"), "{e}");
 }
