@@ -387,6 +387,7 @@ impl BimApp {
                 | Tool::Text
                 | Tool::Spot
                 | Tool::Tag
+                | Tool::MaterialTag
         );
         // The level line under the cursor, though a wall or a floor lies nearer: what Aligned to Picked Level takes.
         let pick_level =
@@ -840,6 +841,18 @@ impl BimApp {
                 crate::canvas::ghost(&ui.painter_at(rect), crate::canvas::Place::at(rect.min), &sketched, &owner, &|pt| pt);
             }
         }
+        // The material tag a click would place, and the layer it names, lit.
+        if self.tool == Tool::MaterialTag
+            && !self.passive
+            && let Some(q) = local
+            && let Some(on) = hovered
+            && let Ok(tag) = self.material_tag(on, id, at(q))
+            && let Some(sketched) = render::section_tag_sketch(&model, id, view, &self.tag_placed(tag))
+        {
+            let (p, place) = (ui.painter_at(rect), crate::canvas::Place::at(rect.min));
+            crate::canvas::light_layer(&p, &d, place, on, place.pos(q));
+            crate::canvas::ghost(&p, place, &sketched, &[model.next_id], &|pt| pt);
+        }
         // Only edit through the model generation being displayed. A stale picture must never
         // lend a reference to geometry from a newer snapshot.
         let fresh = self.cut.shown.as_ref().is_some_and(|(m, v, ..)| *v == id && Arc::ptr_eq(m, &model));
@@ -898,6 +911,11 @@ impl BimApp {
                         p["offset"] = json!(offset);
                     }
                     self.run("tag", p);
+                }
+            }
+            (Some(q), Tool::MaterialTag) => {
+                if let Some(host) = hovered {
+                    self.place_material_tag(host, id, at(q));
                 }
             }
             (Some(_), _) => {

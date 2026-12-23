@@ -519,3 +519,67 @@ fn check_tags_in_two_looks() {
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("check-tags-{name}.png"))).unwrap();
     }
 }
+
+/// A wall of three layers along x, one of the ground's two storeys, with a section across it; its own view and the wall.
+const LAYERS: &str = r#"
+type {"category": "wall", "name": "T", "layers": [{"function": "finish", "material": "Brick", "thickness": 100}, {"function": "structure", "material": "Timber", "thickness": 140}, {"function": "finish", "material": "Plaster", "thickness": 15}]}
+wall {"points": [[0,0],[6000,0]], "type": "T"}
+section {"name": "Across", "start": [3000, 1500], "end": [3000, -1500]}
+"#;
+
+fn layer_at(h: &Harness<'_, BimApp>, k: usize) -> f64 {
+    let m = &h.state().session.model;
+    let b = bimcraft_core::walls::boundaries(m, m.wall(ids(h, "wall")[0]).unwrap());
+    (b[k] + b[k + 1]) / 2.0
+}
+
+fn said(h: &Harness<'_, BimApp>) -> Vec<String> {
+    let m = &h.state().session.model;
+    ids(h, "tag").iter().filter_map(|id| if let Some(Element::Tag(t)) = m.elements.get(*id) { Some(m.tag_text(t)) } else { None }).collect()
+}
+
+#[test]
+fn the_material_tag_tool_names_the_layer_clicked_in_a_plan_and_in_a_section() {
+    let mut h = app(LAYERS);
+    h.state_mut().run("tag_type", json!({"starters": true}));
+    press(&mut h, "Annotate");
+    press_in_panel(&mut h, "Tag", "Material Tag");
+    let (brick, plaster) = (layer_at(&h, 0), layer_at(&h, 2));
+    click(&mut h, P2(1500.0, brick));
+    assert_eq!(said(&h), ["Brick"], "{}", h.state().status.text);
+    let section = ids(&h, "section")[0];
+    h.state_mut().open_sheet(Sheet::Section(section));
+    h.run();
+    h.state_mut().set_tool(Tool::MaterialTag);
+    h.run();
+    click(&mut h, P2(1500.0 - plaster, 1200.0));
+    assert_eq!(said(&h), ["Brick", "Plaster"], "{}", h.state().status.text);
+    // Off the wall there is nothing to name.
+    click(&mut h, P2(400.0, 1200.0));
+    assert_eq!(said(&h).len(), 2);
+}
+
+/// The Material Tag tool over a layer of a wall in a section, and its tags placed, to look at: run with `BIMCRAFT_TAG_TYPE_UI_DUMP` a folder.
+#[test]
+fn material_tags_in_two_looks() {
+    let Ok(folder) = std::env::var("BIMCRAFT_TAG_TYPE_UI_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (name, dark) in [("light", false), ("dark", true)] {
+        let mut h = app(LAYERS);
+        h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+        h.set_size(vec2(1920., 1000.));
+        h.state_mut().run("tag_type", json!({"starters": true}));
+        let section = ids(&h, "section")[0];
+        h.state_mut().open_sheet(Sheet::Section(section));
+        h.run();
+        h.state_mut().set_tool(Tool::MaterialTag);
+        press(&mut h, "Annotate");
+        let (brick, plaster) = (1500.0 - layer_at(&h, 0), 1500.0 - layer_at(&h, 2));
+        click(&mut h, P2(brick, 2200.0));
+        click(&mut h, P2(plaster, 1800.0));
+        let at = h.state().screen(P2(1500.0 - layer_at(&h, 1), 1200.0));
+        h.hover_at(at);
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("material-tag-{name}.png"))).unwrap();
+    }
+}

@@ -2826,7 +2826,7 @@ impl Tag {
         match cat {
             "door" | "window" | "rebar" => msg!("Mark"),
             // What has no type says what it is called, or how it climbs.
-            "room" | "toposolid" | "toposurface" | "propertyline" | "mass" => msg!("Name"),
+            "room" | "toposolid" | "toposurface" | "propertyline" | "mass" | "material" => msg!("Name"),
             "stair" => msg!("Risers"),
             "ramp" => msg!("Slope"),
             _ => msg!("Type"),

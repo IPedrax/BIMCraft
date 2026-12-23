@@ -65,7 +65,7 @@ changes. A copy is a new element: a new id and a new GUID. IFC writes the GUID a
 | Schedules and project parameters | [schedules](../../docs/areas/schedules.md), [parameters](../../docs/areas/parameters.md) |
 | A type's mark, a reserved project parameter (`type_mark.rs`) | [schedules](../../docs/areas/schedules.md) |
 | Sizes written as window and door tags letter them, 3⁰5⁰ (`size_text.rs`) | [schedules](../../docs/areas/schedules.md) |
-| Tag types: what tags say and how they draw (`tag_types.rs`); tags that lose what they name find another (`tag_hosts.rs`); clear spots for tags, and the check of them (`tag_spots.rs`); views that tag what is drawn in them (`tag_drawn.rs`) | [the desktop](../../docs/areas/desktop.md) |
+| Tag types: what tags say and how they draw (`tag_types.rs`); tags that lose what they name find another (`tag_hosts.rs`); clear spots for tags, and the check of them (`tag_spots.rs`); views that tag what is drawn in them (`tag_drawn.rs`); tags of a layer or a face, saying its material (`tag_parts.rs`) | [the desktop](../../docs/areas/desktop.md) |
 | Phases and design options | [phasing](../../docs/areas/phasing.md) |
 | Masses and what they make | [masses](../../docs/areas/massing.md) |
 | Families, forms, materials, textures, paint, favorites | [families](../../docs/areas/families.md) |

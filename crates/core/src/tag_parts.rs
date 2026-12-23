@@ -26,6 +26,8 @@ const ON: f64 = 0.5;
 pub enum From {
     /// The layer it names is of it.
     Layer,
+    /// The wall sweep or fascia it names is of it.
+    Trim,
     /// The face it is on is painted with it.
     Paint,
     /// It is the outermost layer's on the side seen.
@@ -38,6 +40,7 @@ impl From {
     pub fn name(self) -> &'static str {
         match self {
             From::Layer => "layer",
+            From::Trim => "trim",
             From::Paint => "paint",
             From::Face => "face",
             From::Whole => "element",
@@ -154,6 +157,94 @@ fn across(m: &Model, id: Id, view: Guid, p: P2) -> Option<Across> {
     (!whole.is_empty()).then_some(Across { way, spans: whole })
 }
 
+/// The trim run along element `e`, each its GUID and its material's name (none, its element's look): a wall's sweeps, a roof's fascias.
+fn trims<'a>(m: &'a Model, e: &'a Element) -> Vec<(Guid, &'a str)> {
+    match e {
+        Element::Wall(w) => w.sweeps.iter().map(|s| (s.guid, s.material.as_str())).collect(),
+        Element::Roof(r) => {
+            let of = |f: &'a crate::fascia::Fascia| m.types.fascia.get(&f.type_name).map_or("", |t| t.material.as_str());
+            r.fascias.iter().map(|f| (f.guid, of(f))).collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// The pieces of the trim of element `id` as it is built, each by the GUID of its trim.
+fn trim_pieces(m: &Model, id: Id) -> Vec<(Guid, Vec<[view3d::P3; 3]>)> {
+    match m.elements.get(id) {
+        Some(Element::Wall(w)) if !w.sweeps.is_empty() => {
+            let built = crate::walls::sweeps::built_each(m, id, Some(&*m.wall_index()));
+            let of = |(i, pieces): (usize, Vec<crate::walls::sweeps::Built>)| {
+                let guid = w.sweeps.get(i).map(|s| s.guid);
+                pieces.into_iter().filter_map(move |b| Some((guid?, b.tris)))
+            };
+            built.into_iter().flat_map(of).collect()
+        }
+        Some(Element::Roof(r)) => (r.fascias.iter())
+            .flat_map(|f| crate::fascia::mesh(m, r, f).unwrap_or_default().into_iter().map(|b| (f.guid, b.tris)))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Point `p` of view `view` in the model, and the way the view looks: down from where a plan cuts, or straight at an elevation.
+fn sight(m: &Model, view: Guid, p: P2) -> Option<([f64; 3], [f64; 3])> {
+    if !p.0.is_finite() || !p.1.is_finite() {
+        return None;
+    }
+    if m.vertical_view(view) {
+        let to = m.section_geometry(view)?.looking();
+        return Some((crate::drawing_plane::DrawingPlane::of(m, view)?.point(p), [to.0, to.1, 0.0]));
+    }
+    let z = m.elevation(m.plan_level(view)?) + m.view_range_of(view).cut;
+    Some(([p.0, p.1, z], [0.0, 0.0, -1.0]))
+}
+
+/// The trim of element `id` that view `view` shows at point `p`: the one it cuts there, else the first it looks at, before the element's
+/// own body.
+fn trim_at(m: &Model, id: Id, view: Guid, p: P2) -> Option<Guid> {
+    let pieces = trim_pieces(m, id);
+    if pieces.is_empty() {
+        return None;
+    }
+    let (at, way) = sight(m, view, p)?;
+    // How far along the way it looks something starts; what the view's own plane goes through starts at it.
+    let starts = |tris: &[[view3d::P3; 3]]| through(tris, at, way).into_iter().filter(|(_, out)| *out > 0.0).map(|(into, _)| into.max(0.0));
+    let (guid, first) = (pieces.iter())
+        .filter_map(|(guid, tris)| Some((*guid, starts(tris).min_by(f64::total_cmp)?)))
+        .min_by(|a, b| a.1.total_cmp(&b.1))?;
+    let body = view3d::solids_of(m, id)
+        .into_iter()
+        .filter(|s| s.vis() & (crate::family::visibility::SWEEP | crate::family::visibility::FASCIA) == 0)
+        .flat_map(|s| starts(&s.triangles()).min_by(f64::total_cmp))
+        .min_by(f64::total_cmp);
+    body.is_none_or(|b| first <= b + 1e-6).then_some(guid)
+}
+
+/// Where the leader of a tag of trim `part` of element `id` ends for `at` in view `view`: there while the trim is, else in the middle of
+/// the nearest of it, where the trim went.
+fn trim_end(m: &Model, id: Id, part: Guid, view: Guid, at: P2) -> Option<P2> {
+    let pieces = trim_pieces(m, id);
+    let plane = if m.vertical_view(view) { Some(crate::drawing_plane::DrawingPlane::of(m, view)?) } else { None };
+    let seen = |p: [f64; 3]| plane.map_or(P2(p[0], p[1]), |plane| plane.project(p));
+    let mut near: Option<(f64, P2)> = None;
+    for t in pieces.iter().filter(|(g, _)| *g == part).flat_map(|(_, tris)| tris) {
+        let t = t.map(seen);
+        if crate::geom::area(&t).abs() < 1e-6 {
+            continue;
+        }
+        if crate::geom::contains(&t, at) {
+            return Some(at);
+        }
+        let mid = (t[0] + t[1] + t[2]) * (1.0 / 3.0);
+        let far = mid.dist(at);
+        if far.is_finite() && near.is_none_or(|(d, _)| far < d) {
+            near = Some((far, mid));
+        }
+    }
+    near.map(|(_, p)| p)
+}
+
 /// Where the leader of a material tag ends, and the way its words go from there to be off what it names, and how far that is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct End {
@@ -181,6 +272,12 @@ impl Model {
         t.view.or_else(|| self.elements.get(t.host).and_then(|e| self.level_of(e)))
     }
 
+    /// The part of element `id` at point `p` of plan, section or elevation `view` that has a material of its own: its trim there, or the
+    /// layer the view cuts; none where the view cuts none.
+    pub fn part_at(&self, id: Id, view: Guid, p: P2) -> Option<Guid> {
+        trim_at(self, id, view, p).or_else(|| self.layer_at(id, view, p))
+    }
+
     /// The layer of element `id` at point `p` of plan, section or elevation `view`; none where the view cuts none of its there.
     pub fn layer_at(&self, id: Id, view: Guid, p: P2) -> Option<Guid> {
         let found = across(self, id, view, p)?;
@@ -193,7 +290,7 @@ impl Model {
     /// view cuts none there, the face it sees. Or why there is nothing to name.
     pub fn material_tag(&self, tag: Tag, shown: Guid, at: Option<P2>, layer: Option<Guid>) -> Result<Tag, String> {
         let id = self.elements.id(tag.host).ok_or("what it names doesn't exist")?;
-        let part = layer.or_else(|| at.and_then(|at| self.layer_at(id, shown, at)));
+        let part = layer.or_else(|| at.and_then(|at| self.part_at(id, shown, at)));
         let mut tag = Tag { part, ..tag };
         let anchor = self.tag_anchor(&tag).ok_or_else(|| format!("element {id} has no place in this view"))?;
         if let Some(at) = at {
@@ -217,9 +314,15 @@ impl Model {
         layers(self, self.elements.get(t.host)?).iter().find(|l| l.guid == part)
     }
 
-    /// Whether tag `t` names a layer its host no longer has.
+    /// The name of the material of the trim tag `t` names (none, the look of what it runs along); none when it names no trim there is.
+    fn tagged_trim(&self, t: &Tag) -> Option<&str> {
+        let part = t.part?;
+        trims(self, self.elements.get(t.host)?).into_iter().find(|(g, _)| *g == part).map(|(_, material)| material)
+    }
+
+    /// Whether tag `t` names a layer or a trim its host no longer has.
     pub fn tag_lost_part(&self, t: &Tag) -> bool {
-        t.part.is_some() && self.tagged_layer(t).is_none()
+        t.part.is_some() && self.tagged_layer(t).is_none() && self.tagged_trim(t).is_none()
     }
 
     /// The material tag `t` names and why: its layer's; else, on a face, the paint there, the outermost layer's on the side its view sees, or
@@ -227,7 +330,10 @@ impl Model {
     pub fn tagged_material(&self, t: &Tag) -> Option<(String, From)> {
         let said = |name: &str, from: From| (!name.trim().is_empty()).then(|| (name.to_string(), from));
         if t.part.is_some() {
-            return said(&self.tagged_layer(t)?.material, From::Layer);
+            return match self.tagged_layer(t) {
+                Some(l) => said(&l.material, From::Layer),
+                None => said(self.tagged_trim(t)?, From::Trim),
+            };
         }
         let e = self.elements.get(t.host)?;
         let face = self.face_seen(t, e);
@@ -282,6 +388,9 @@ impl Model {
         let anchor = self.tag_anchor(t)?;
         let at = anchor + t.leader_end.unwrap_or(P2(0.0, 0.0));
         let id = self.elements.id(t.host)?;
+        if let Some(part) = t.part.filter(|_| self.tagged_trim(t).is_some()) {
+            return Some(End { at: trim_end(self, id, part, self.tag_view(t)?, at).unwrap_or(at), off: None });
+        }
         let place = t.part.and_then(|part| {
             let of = layers(self, self.elements.get(id)?);
             let k = of.iter().position(|l| l.guid == part)?;
@@ -344,6 +453,10 @@ pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model) -> Vec<Named>
     for id in tags {
         let Some(Element::Tag(t)) = m.elements.get(id) else { continue };
         if !m.tag_lost_part(t) {
+            continue;
+        }
+        if before.tagged_trim(t).is_some() {
+            moved.push((id, None, Named { tag: id, now: None }));
             continue;
         }
         // One lost already stays so, unless its layer comes back.

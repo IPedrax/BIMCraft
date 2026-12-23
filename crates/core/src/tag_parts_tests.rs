@@ -134,8 +134,7 @@ fn another_type_gives_the_tag_the_same_layer_or_says_that_it_names_another_or_no
     let mut s = Session::new();
     let (wall, _, _) = house(&mut s);
     let of = guids(&s, "wall");
-    let mut at =
-        |s: &mut Session, k: usize| run(s, "tag", json!({"ids": [wall], "layer": of[k], "at": [1000, 0]}))["ids"][0].as_u64().unwrap();
+    let at = |s: &mut Session, k: usize| run(s, "tag", json!({"ids": [wall], "layer": of[k], "at": [1000, 0]}))["ids"][0].as_u64().unwrap();
     let (brick, timber, plaster) = (at(&mut s, 0), at(&mut s, 1), at(&mut s, 2));
     // Timber as sheathing here, and no brick or plaster but one finish of concrete.
     run(
@@ -201,6 +200,63 @@ fn what_has_no_layer_there_is_refused_with_what_to_do() {
     let v = run(&mut s, "tag", json!({"ids": [floor], "material": true, "at": [3000, -1500]}));
     assert_eq!(v["materials"], json!(["Plaster"]));
     assert_eq!(tag(&s, v["ids"][0].as_u64().unwrap()).part, None);
-    let v = run(&mut s, "tag", json!({"ids": [floor], "view": section, "layer": guids(&s, "floor")[1]}));
+    let concrete = guids(&s, "floor")[1];
+    let v = run(&mut s, "tag", json!({"ids": [floor], "view": section, "layer": concrete}));
     assert_eq!(v["materials"], json!(["Concrete"]));
+}
+
+/// A family "Board", 25 mm out and 200 mm up from its origin, for a sweep or a fascia.
+fn board(s: &mut Session) {
+    run(
+        s,
+        "family",
+        json!({"name": "Board", "category": "profile", "types": {"T": {}}, "profile": [{"start": [0, 0], "end": [25, 0]}, {"start": [25, 0], "end": [25, 200]},
+               {"start": [25, 200], "end": [0, 200]}, {"start": [0, 200], "end": [0, 0]}]}),
+    );
+}
+
+#[test]
+fn a_walls_trim_is_tagged_by_its_own_material_and_the_leader_follows_it() {
+    let mut s = Session::new();
+    let (wall, _, section) = house(&mut s);
+    board(&mut s);
+    run(&mut s, "wall_sweep", json!({"walls": [wall], "profile": "Board", "height": 1000, "material": "Metal"}));
+    let north = run(&mut s, "elevation", json!({"name": "North", "start": [6000, 3000], "end": [0, 3000], "depth": 9000}))["id"].clone();
+    run(&mut s, "tag_type", json!({"name": "Finish", "of": "material", "parts": [{"parameter": "Name"}]}));
+    let on = |s: &mut Session, view: &Value, at: [f64; 2]| {
+        run(s, "tag", json!({"ids": [wall], "view": view, "type": "Finish", "at": at}))["ids"][0].as_u64().unwrap()
+    };
+    // Seen in an elevation, beside the wall's own face; cut in a section, and the brick behind it.
+    let (seen, face) = (on(&mut s, &north, [2000.0, 1100.0]), on(&mut s, &north, [2000.0, 2000.0]));
+    assert_eq!((says(&s, seen).as_str(), says(&s, face).as_str()), ("Metal", "Brick"));
+    let w = s.model.wall(wall).unwrap().clone();
+    let out = 3000.0 - crate::walls::boundaries(&s.model, &w)[0];
+    let (cut, brick) = (on(&mut s, &json!(section), [out - 12.0, 1100.0]), on(&mut s, &json!(section), [out + 50.0, 1100.0]));
+    assert_eq!((says(&s, cut).as_str(), says(&s, brick).as_str()), ("Metal", "Brick"));
+    assert_eq!(end(&s, seen), P2(2000.0, 1100.0));
+    // Put higher, both leaders go up to it.
+    run(&mut s, "wall_sweep_set", json!({"wall": wall, "sweep": 0, "height": 1800}));
+    for t in [seen, cut] {
+        assert!((1800.0..=2000.0).contains(&end(&s, t).1), "{:?}", end(&s, t));
+        assert_eq!(says(&s, t), "Metal");
+    }
+    // Taken away, its tags say so.
+    let v = run(&mut s, "wall_sweep_remove", json!({"wall": wall, "sweep": 0}));
+    assert_eq!(says(&s, seen), "?");
+    assert!(v["now_names"].as_array().unwrap().contains(&json!({"tag": seen, "material": null})), "{v}");
+    assert_eq!(says(&s, brick), "Brick");
+}
+
+#[test]
+fn a_roofs_fascia_is_tagged_by_its_types_material() {
+    let mut s = Session::new();
+    board(&mut s);
+    run(&mut s, "type", json!({"category": "fascia", "name": "Trim", "profile": "Board", "material": "Metal"}));
+    let roof = run(&mut s, "roof", json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]], "slope": 30}))["id"].as_u64().unwrap();
+    run(&mut s, "fascia", json!({"roof": roof, "type": "Trim"}));
+    let south = run(&mut s, "elevation", json!({"name": "South", "start": [0, -2000], "end": [4000, -2000], "depth": 9000}))["id"].clone();
+    let built = crate::fascia::built(&s.model, roof);
+    let z = (built[0].bottom + built[0].top) / 2.0;
+    let v = run(&mut s, "tag", json!({"ids": [roof], "view": south, "material": true, "at": [2000, z]}));
+    assert_eq!(v["materials"], json!(["Metal"]));
 }

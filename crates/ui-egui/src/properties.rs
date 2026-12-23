@@ -2782,7 +2782,7 @@ impl BimApp {
             ([], Tool::DetailLine(_), _) => Subject::New("line"),
             ([], Tool::Spot | Tool::SpotSlope, _) => Subject::New("spot"),
             ([], Tool::SpotCoordinate(_), _) => Subject::New("spotcoordinate"),
-            ([], Tool::Tag, _) => Subject::New("tag"),
+            ([], Tool::Tag | Tool::MaterialTag, _) => Subject::New("tag"),
             ([], Tool::Section(_), _) => Subject::New("section"),
             ([], Tool::Elevation, _) => Subject::New("elevation"),
             ([], Tool::Camera(_), _) => Subject::View3D,
@@ -3631,7 +3631,7 @@ impl BimApp {
             Subject::Elements(category) => (category, self.shared_type(model)),
             Subject::Mixed(_) => ("multiple categories", None),
             // The Tag tool has none of its own until one is picked: each kind's default.
-            Subject::New("tag") => ("tag", self.types.get("tag").cloned()),
+            Subject::New("tag") => ("tag", self.tag_type_picked().cloned()),
             Subject::New(category) => {
                 (category, self.types.get(category).cloned().or_else(|| model.default_type(category).map(String::from)))
             }
@@ -3693,13 +3693,16 @@ impl BimApp {
         let current = if tags.is_some() && current.is_none() && self.untyped_tags(model) { Some(no_type.clone()) } else { current };
         // The Tag tool's: each kind's default, or one type where it fits.
         let tool = matches!(subject, Subject::New("tag"));
-        let by_kind = t("By Category").to_string();
+        let materials = self.tool == Tool::MaterialTag;
+        let by_kind = t(if materials { msg!("By Default") } else { "By Category" }).to_string();
         let current = if tool { current.or_else(|| Some(by_kind.clone())) } else { current };
         let names: Vec<String> = if let Some(ids) = &tags {
             let of = crate::tagtypes::tagged_kind(model, ids);
             of.as_deref().map(|of| std::iter::once(no_type.clone()).chain(model.tag_types_for(of).cloned()).collect()).unwrap_or_default()
         } else if tool {
-            std::iter::once(by_kind.clone()).chain(model.tag_types.keys().cloned()).collect()
+            let of = |t: &bimcraft_core::tag_types::TagType| (t.of == bimcraft_core::tag_parts::KIND) == materials;
+            let fit = model.tag_types.iter().filter(|(_, t)| of(t)).map(|(name, _)| name.clone());
+            std::iter::once(by_kind.clone()).chain(fit).collect()
         } else if category == "component" || annotation.is_some() {
             pairs.iter().map(label).collect()
         } else {
