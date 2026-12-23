@@ -621,7 +621,8 @@ and hatching read under a tag. A spot found is an `offset` with `found: true`, w
 clears; an `offset` someone gave stays, unless the tag is among those selected (`moved: true`). It is worked out when a tag is placed or arranged, never while
 drawing; the Tag tool's preview keeps the spot it found until the tag or the model changes (`BimApp::tag_placed`). `tag_check` (Check Tags,
 `tagcheck.rs`) lists a plan's tags that lie over lettering, say nothing, are cut by the crop or whose leader ends off what they name, and, apart from the
-count, what has no tag among the kinds the plan tags.
+count, what has no tag among the kinds the plan tags (a room says its own label then, and the line says so) and what two tags of one type name.
+The Tag tool offers no second tag on a room that has one (`Model::room_has_tag`).
 
 Tag as You Draw (`tag_drawn.rs`, `tagdrawn.rs`): a plan names kinds (`Graphics.tag_new`, `graphics {tag_new}`), or its view template does
 (`controls: tags`), and what a command makes of them on its level, drawn in whichever view, has a tag in that plan in the same step: the kind's
@@ -631,7 +632,8 @@ shows is asked of its range, graphics and crop (`render::shown_in_plan`), as Tag
 until someone moves or changes it (`tag_drawn::touched`; arranging doesn't count, and a copy is the copier's); unticking its kind, or a
 template that doesn't tick it, takes those away and no others. It runs after the groups' and the tags' own `keep`, so an instance's door
 placed again and a window put where another was have one tag. Opening and inserting files tag nothing. For a few tags the spots are looked for in what
-stands by them alone (`tag_spots::by`, `render::draw_only`), found through the lookup, so a door costs the same on a large storey; tests hold it to
+stands by them alone (`tag_spots::by`, `render::draw_only`), all of it but walls, so that whatever comes to letter in a plan is kept clear of; found
+through the lookup, so a door costs the same on a large storey; tests hold it to
 the whole plan's.
 
 A tag's `orientation` is Revit's (issue 873): `horizontal`, the default and what a file without one holds; `vertical`, a quarter turn
