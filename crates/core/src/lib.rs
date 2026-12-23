@@ -350,6 +350,7 @@ pub mod ral;
 pub mod ramps;
 #[cfg(test)]
 mod read_only_tests;
+pub mod ready_made;
 pub mod rebar;
 pub mod rebar_detail;
 #[cfg(test)]

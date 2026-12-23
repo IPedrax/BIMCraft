@@ -264,13 +264,18 @@ pub(crate) fn declare(m: &mut Model, cat: &str, name: &str) -> Result<(), String
         p.categories.sort();
         return Ok(());
     }
+    let p = g.parameter(m);
+    make(m, name, g.guid, p)
+}
+
+/// Add parameter `p` as `name`, under the GUID it has in every project.
+pub(crate) fn make(m: &mut Model, name: &str, guid: Guid, p: ProjectParameter) -> Result<(), String> {
     if m.parameters.len() >= crate::model::MAX_PROJECT_PARAMETERS {
         return Err("the project has as many parameters as it holds".into());
     }
-    let p = g.parameter(m);
     m.parameters.insert(name.into(), p);
     let id = m.fresh_library_id();
-    m.library.insert(id, Entry { kind: LibKind::Parameter, name: name.into(), guid: g.guid })
+    m.library.insert(id, Entry { kind: LibKind::Parameter, name: name.into(), guid })
 }
 
 /// Which of these `params`, values `ids` are about to be given, need making first: each with the category it is for. What an

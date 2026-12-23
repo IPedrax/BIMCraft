@@ -1544,6 +1544,8 @@ pub struct BimApp {
     /// the view, as the tools always have. The window's, not the project's: `made_in` gives it to each command.
     pub(crate) drawn_as: Option<bimcraft_core::phasing::Status>,
     new_schedule: Option<properties::NewSchedule>,
+    /// What a ready-made schedule just made had to leave out, over its table until it is dismissed.
+    schedule_notes: Option<(Sheet, Vec<String>)>,
     /// The Material Takeoff dialog, while it's open.
     new_takeoff: Option<takeoff::NewTakeoff>,
     /// The material the Paint tool lays; the first of the library's while it isn't one it has.
@@ -2759,6 +2761,7 @@ impl BimApp {
             active_option: None,
             drawn_as: None,
             new_schedule: None,
+            schedule_notes: None,
             new_takeoff: None,
             component: None,
             component_angle: 0.0,
@@ -7271,7 +7274,7 @@ impl BimApp {
             let r = big_button(ui, Icon::Schedule, "Schedules", false, "Make a schedule, or open one");
             ribbon::choices(ui, &r, false, |ui| {
                 if ui.button(t("Schedule/Quantities…")).clicked() {
-                    self.new_schedule = Some(properties::NewSchedule::default());
+                    self.new_schedule = Some(properties::NewSchedule::new(&self.session.model));
                 }
                 if ui.button(t("Material Takeoff…")).clicked() {
                     self.new_takeoff = Some(takeoff::NewTakeoff::new(&self.session.model));
@@ -9916,6 +9919,31 @@ impl BimApp {
             // Its own page lists everything; its sheets, less.
             if sc.visible_in.as_ref().is_some_and(schedule::VisibleIn::is_sheet) {
                 ui.label(RichText::new(t("On a sheet, this lists only what that sheet's plans show.")).color(pal().muted));
+            }
+            if let Some((_, notes)) = self.schedule_notes.as_ref().filter(|(sheet, _)| *sheet == self.sheet) {
+                let (mut seen, mut parameters) = (false, false);
+                ui.add_space(6.0);
+                Frame::new().fill(ui.visuals().faint_bg_color).stroke(egui::Stroke::new(1.0, pal().border)).inner_margin(8.0).show(
+                    ui,
+                    |ui| {
+                        ui.horizontal(|ui| {
+                            ui.vertical(|ui| {
+                                for note in notes {
+                                    ui.label(RichText::new(note).color(pal().error));
+                                }
+                                parameters = ui.link(t("Project Parameters")).clicked();
+                            });
+                            ui.add_space(12.0);
+                            seen = ui.button(t("Dismiss")).clicked();
+                        });
+                    },
+                );
+                if seen {
+                    self.schedule_notes = None;
+                }
+                if parameters {
+                    self.parameter_manager = Some(crate::parameters::ParameterManager::new(&self.session.model));
+                }
             }
             ui.add_space(8.0);
             match schedule::table_kept(&self.session.model, id, &sc) {

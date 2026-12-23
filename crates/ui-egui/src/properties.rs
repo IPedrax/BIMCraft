@@ -21,6 +21,7 @@ use bimcraft_core::model::{
     Element, Function, Guid, Id, Layer, Location, MAX_PAPER, MIN_PAPER, Model, PAPER_SIZES, ParameterKind, ProjectParameter, RoomArea,
     Scope, WallArea, named_paper, paper as paper_mm,
 };
+use bimcraft_core::ready_made;
 use bimcraft_core::rooms::Rooms;
 use bimcraft_core::schedule::{self, Field, Filter, Op, Sort};
 use bimcraft_core::snap::Kind as Snap;
@@ -6872,11 +6873,97 @@ fn counted_in(units: Option<schedule::reckon::FormulaUnits>) -> String {
     }
 }
 
-/// View > Schedules > Schedule/Quantities: the category picked, and the name typed.
+/// View > Schedules > Schedule/Quantities: the ready-made schedule or the category picked, and the name typed.
 #[derive(Default)]
 pub(crate) struct NewSchedule {
     category: Option<&'static str>,
+    /// A ready-made one, and what making it would do, worked out when it was picked: nothing changes behind the window.
+    ready: Option<(&'static ready_made::Ready, ready_made::Plan)>,
     name: String,
+    /// The ready-made ones the project has a schedule named as, worked out when the window opened.
+    there: Vec<&'static str>,
+}
+
+impl NewSchedule {
+    pub(crate) fn new(model: &Model) -> NewSchedule {
+        let named = |r: &&'static ready_made::Ready| schedule::named(model, model.language.word(r.name)).is_some();
+        NewSchedule {
+            there: ready_made::ALL.iter().filter(|r| r.offered()).filter(named).map(|r| r.key).collect(),
+            ..NewSchedule::default()
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn there(&self) -> &[&'static str] {
+        &self.there
+    }
+
+    fn pick_ready(&mut self, model: &Model, ready: &'static ready_made::Ready) {
+        let plan = ready_made::plan(model, ready);
+        (self.category, self.name) = (None, plan.name.clone());
+        self.ready = Some((ready, plan));
+    }
+
+    fn pick_category(&mut self, model: &Model, cat: &'static str) {
+        (self.category, self.ready) = (Some(cat), None);
+        // Named after it, as one of its kind there isn't yet.
+        let base = tf("{} Schedule", &[&lang::category(cat, false)]);
+        self.name = std::iter::once(base.clone())
+            .chain((2..).map(|n| format!("{base} {n}")))
+            .find(|n| {
+                schedule::builtin(Some(n), None).is_none() && !model.elements.keys().any(|id| model.view_name(*id) == Some(n.as_str()))
+            })
+            .unwrap_or(base);
+    }
+}
+
+/// What a ready-made schedule is, beside its name: what it is for, its headings over a few empty rows, and what it adds. Whether
+/// Project Parameters was asked for.
+fn ready_made_sample(ui: &mut Ui, ready: &ready_made::Ready, plan: &ready_made::Plan) -> bool {
+    ui.add(egui::Label::new(RichText::new(t(ready.says)).weak()).wrap());
+    ui.add_space(8.0);
+    ScrollArea::horizontal().id_salt(("ready-made", ready.key)).show(ui, |ui| {
+        let stroke = Stroke::new(1.0, pal().border);
+        let font = FontId::proportional(11.0);
+        let headings: Vec<_> = plan
+            .fields
+            .iter()
+            .map(|f| ui.painter().layout_no_wrap(t(&f.name).to_string(), font.clone(), ui.visuals().strong_text_color()))
+            .collect();
+        let (pad, high) = (7.0, 20.0);
+        let wide: f32 = headings.iter().map(|g| g.size().x + 2.0 * pad).sum();
+        let (r, sample) = ui.allocate_exact_size(vec2(wide + 1.0, high * 4.0 + 1.0), Sense::hover());
+        let columns: Vec<&str> = plan.fields.iter().map(|f| t(&f.name)).collect();
+        sample.widget_info(|| WidgetInfo::labeled(Role::Label, true, columns.join(", ")));
+        let table = Rect::from_min_size(r.min, vec2(wide, high * 4.0));
+        ui.painter().rect_filled(Rect::from_min_size(table.min, vec2(wide, high)), 0.0, ui.visuals().faint_bg_color);
+        for row in 0..=4 {
+            ui.painter().hline(table.x_range(), table.top() + high * row as f32, stroke);
+        }
+        let mut x = table.left();
+        ui.painter().vline(x, table.y_range(), stroke);
+        for g in headings {
+            let size = g.size();
+            ui.painter().galley(pos2(x + pad, table.top() + (high - size.y) / 2.0), g, ui.visuals().strong_text_color());
+            x += size.x + 2.0 * pad;
+            ui.painter().vline(x, table.y_range(), stroke);
+        }
+        ui.add_space(8.0);
+    });
+    let line = |ui: &mut Ui, text: String, ink: egui::Color32| {
+        ui.add_space(4.0);
+        ui.add(egui::Label::new(RichText::new(text).color(ink)).wrap());
+    };
+    if !plan.adds.is_empty() {
+        line(ui, tf("Adds to the project: {}", &[&plan.adds.join(", ")]), pal().muted);
+    }
+    if !plan.widens.is_empty() {
+        line(ui, tf("Uses what the project has: {}", &[&plan.widens.join(", ")]), pal().muted);
+    }
+    for note in &plan.notes {
+        line(ui, note.clone(), pal().error);
+    }
+    !plan.notes.is_empty() && ui.link(t("Project Parameters")).clicked()
 }
 
 /// Schedule Properties' tabs.
@@ -7228,63 +7315,115 @@ fn format_controls(ui: &mut Ui, salt: &'static str, index: usize, fmt: &mut sche
 }
 
 impl BimApp {
-    /// View > Schedules > Schedule/Quantities: a category and a name, and OK makes the schedule,
-    /// opens it, and opens its properties on Fields.
+    /// View > Schedules > Schedule/Quantities: a ready-made schedule, or a category and a name. OK makes the schedule and
+    /// opens it; one by category opens its properties on Fields too, a ready-made one having nothing left to choose.
     pub(crate) fn new_schedule_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.new_schedule.take() else { return };
-        let (mut ok, mut cancel) = (false, false);
+        let (mut ok, mut cancel, mut parameters) = (false, false, false);
         let model = Arc::clone(&self.session.model);
-        let r = Modal::new(UiId::unique("new-schedule"), t("New Schedule")).width(340.0).show(ctx, |ui| {
+        // A row of the list, picked across its whole width.
+        let wide = |ui: &mut Ui, on: bool, name: &str| {
+            ui.with_layout(Layout::top_down_justified(Align::LEFT), |ui| ui.selectable_label(on, name)).inner
+        };
+        let r = Modal::new(UiId::unique("new-schedule"), t("New Schedule")).width(760.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
-                ui.label(t("Category:"));
-                ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
-                    // Multi-Category first, as Revit's list has it; the rest as the window names them.
-                    for cat in std::iter::once(schedule::MULTI).chain(new_schedule_categories()) {
-                        if ui.selectable_label(d.category == Some(cat), lang::category(cat, true)).clicked() {
-                            d.category = Some(cat);
-                            // Named after it, as one of its kind there isn't yet.
-                            let base = tf("{} Schedule", &[&lang::category(cat, false)]);
-                            d.name = std::iter::once(base.clone())
-                                .chain((2..).map(|n| format!("{base} {n}")))
-                                .find(|n| {
-                                    schedule::builtin(Some(n), None).is_none()
-                                        && !model.elements.keys().any(|id| model.view_name(*id) == Some(n.as_str()))
-                                })
-                                .unwrap_or(base);
+                ui.horizontal_top(|ui| {
+                    ui.vertical(|ui| {
+                        ui.set_width(230.0);
+                        ScrollArea::vertical().id_salt("new-schedule-list").max_height(330.0).auto_shrink([false, false]).show(ui, |ui| {
+                            ui.label(RichText::new(t("Ready-made")).color(pal().muted));
+                            for ready in ready_made::ALL.iter().filter(|r| r.offered()) {
+                                let picked = d.ready.as_ref().is_some_and(|(r, _)| r.key == ready.key);
+                                let r = wide(ui, picked, t(ready.name));
+                                if d.there.contains(&ready.key) {
+                                    let at = r.rect.right_center() - vec2(8.0, 0.0);
+                                    let font = egui::TextStyle::Body.resolve(ui.style());
+                                    ui.painter().text(at, Align2::RIGHT_CENTER, t("In project"), font, pal().muted);
+                                }
+                                if r.clicked() {
+                                    d.pick_ready(&model, ready);
+                                }
+                                ok |= r.double_clicked();
+                            }
+                            ui.separator();
+                            ui.label(RichText::new(t("By category")).color(pal().muted));
+                            // Multi-Category first, as Revit's list has it; the rest as the window names them.
+                            for cat in std::iter::once(schedule::MULTI).chain(new_schedule_categories()) {
+                                let r = wide(ui, d.category == Some(cat), &lang::category(cat, true));
+                                if r.clicked() {
+                                    d.pick_category(&model, cat);
+                                }
+                                ok |= r.double_clicked();
+                            }
+                        });
+                    });
+                    ui.add_space(12.0);
+                    ui.vertical(|ui| {
+                        let l = ui.label(t("Name:"));
+                        ui.add(TextEdit::singleline(&mut d.name).desired_width(300.0)).labelled_by(l.id);
+                        ui.add_space(8.0);
+                        if let Some((ready, plan)) = &d.ready {
+                            parameters = ready_made_sample(ui, ready, plan);
                         }
-                    }
+                    });
                 });
-                ui.add_space(6.0);
-                let l = ui.label(t("Name:"));
-                ui.add(TextEdit::singleline(&mut d.name).desired_width(300.0)).labelled_by(l.id);
             });
             crate::popup::footer(ui, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                    let picked = d.category.is_some() || d.ready.is_some();
                     cancel = ui.button(t("Cancel")).clicked();
-                    ok = ui.add_enabled(d.category.is_some() && !d.name.trim().is_empty(), Button::new(t("OK"))).clicked();
+                    let line = Stroke::new(1.0, pal().accent);
+                    let button = Button::new(RichText::new(t("OK")).color(pal().accent_ink)).fill(pal().select_fill).stroke(line);
+                    ok |= ui.add_enabled(picked && !d.name.trim().is_empty(), button).clicked();
+                    ok |= picked && ui.input(|i| i.key_pressed(Key::Enter));
                 });
             });
         });
-        if ok && let Some(cat) = d.category {
-            let name = d.name.trim().to_string();
-            if let Some(made) = self.run("schedule", json!({"name": name, "category": cat})) {
-                let sheet = match (schedule::builtin(Some(&name), None), made["id"].as_u64()) {
-                    (Some((cat, _)), _) => crate::SCHEDULES.iter().find(|(c, _)| *c == cat).map(|(c, _)| Sheet::Schedule(c)),
-                    (None, Some(id)) => Some(Sheet::Table(id)),
-                    (None, None) => None,
-                };
-                if let Some(sheet) = sheet {
-                    self.open_sheet(sheet);
-                    self.schedule_dialog = Some(ScheduleDialog::default());
-                }
-                return;
-            }
+        if ok && !cancel && !d.name.trim().is_empty() && self.make_new_schedule(&d) {
+            return;
+        }
+        if parameters {
+            self.parameter_manager = Some(crate::parameters::ParameterManager::new(&model));
+            return;
         }
         // Refused, it stays open, the status saying why, to be named again.
         if !(cancel || r.should_close()) {
             self.new_schedule = Some(d);
         }
+    }
+
+    /// Make the schedule New Schedule's `d` says and open it. Whether it could.
+    fn make_new_schedule(&mut self, d: &NewSchedule) -> bool {
+        let name = d.name.trim().to_string();
+        let made = match (&d.ready, d.category) {
+            // Under its own name it is made or fills the one there; under another, only a new one, never one there is.
+            (Some((ready, plan)), _) if name == plan.name => self.run("schedule", json!({"template": ready.key})),
+            (Some((ready, _)), _) => {
+                if schedule::builtin(Some(&name), None).is_some() || self.session.model.view_named(&name).is_some() {
+                    self.status = Status { text: tf("There's a view named {} already", &[&name]), error: true, folders: Vec::new() };
+                    return false;
+                }
+                self.run("schedule", json!({"template": ready.key, "name": name}))
+            }
+            (None, Some(cat)) => self.run("schedule", json!({"name": name, "category": cat})),
+            (None, None) => None,
+        };
+        let Some(made) = made else { return false };
+        let sheet = match (schedule::builtin(Some(&name), None), made["id"].as_u64()) {
+            (Some((cat, _)), _) => crate::SCHEDULES.iter().find(|(c, _)| *c == cat).map(|(c, _)| Sheet::Schedule(c)),
+            (None, Some(id)) => Some(Sheet::Table(id)),
+            (None, None) => None,
+        };
+        if let Some(sheet) = sheet {
+            self.open_sheet(sheet);
+            if d.ready.is_none() {
+                self.schedule_dialog = Some(ScheduleDialog::default());
+            }
+            let notes: Vec<String> = made["notes"].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect();
+            self.schedule_notes = (!notes.is_empty()).then_some((sheet, notes));
+        }
+        true
     }
 
     /// Schedule Properties, for the schedule on screen: its Fields (its category's, and calculated

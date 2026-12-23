@@ -143,6 +143,30 @@ written in other units than the project now shows has no shown number to read th
 A file (`FileUnits`) has the project's units, as numbers, with the unit in the heading; feet and inches are counted in feet.
 `units: "metric"` on the `schedule` command writes mm, m² and m³, as the command's reply always is. The bar lists' files are metric.
 
+## Ready-made schedules
+
+`schedule {template}` makes a schedule whole, and `schedule {templates: true}` lists what there is, from one table
+(`ready_made::ALL`): Door, Window and Room Finish Schedules and Room Areas, beside the bar lists, the Materials Summary and the
+Plant List, which keep code of their own. New Schedule lists the first four at its head, over the categories, with each one's
+headings and what it adds shown before it is made. What it makes is a schedule like any other, changed after as one likes.
+
+- `ready_made::plan` works out what making one would do and changes nothing, so the window shows it; `fill` does it.
+- The Door and Window Schedule every project has are filled while they are as a new project has them, placed or not. Once
+  changed, they are left alone and another is made with a number after its name. The reply says `filled` or `made`.
+- The parameters its columns read (Fire Rating, Hardware Set, the rooms' four finishes) are text of each element, each under
+  one GUID in every project, as Type Mark is, and named in the project's language: two projects of two languages agree on
+  them. One the project has already is used as it is; text of other categories' elements is given this category too. One in the
+  way (a number, or a type's) is never changed: its column is left out, the reply's `notes` say so, and the window keeps the
+  note over the schedule until it is dismissed.
+- The finishes stay text: a kind can't change once there are values. An office that wants finish codes with a legend makes a
+  key table and a parameter of its own for it, under another name (`Floor Finish Code`).
+- Room Areas adds up the rooms, inside their walls. It is less than a building's square footage.
+
+A new one is a row of the table, with its translation in the project's catalogs; nothing else needs to know it.
+
+A file inserted into a project that has its own Door Schedule brings its Door Schedule as an ordinary one, numbered
+(`insert.rs`, `second_standard`).
+
 ## Your own tables
 
 A key table (`key_tables.rs`, `Model::key_tables`) says what goes with a word: a use and its area for each person, a finish and

@@ -54,6 +54,10 @@ msgstr ""
 msgid "Base Cabinet"
 msgstr ""
 
+#: crates/core/src/ready_made.rs:34
+msgid "Base Finish"
+msgstr ""
+
 #: crates/core/src/family.rs:4604
 msgid "Bathtub"
 msgstr ""
@@ -86,7 +90,7 @@ msgstr ""
 msgid "Building Story"
 msgstr ""
 
-#: crates/core/src/commands.rs:10193
+#: crates/core/src/commands.rs:10223
 msgid "Camera"
 msgstr ""
 
@@ -97,6 +101,10 @@ msgstr ""
 #: crates/core/src/schedule.rs:998
 #: crates/core/src/takeoff.rs:317
 msgid "Category"
+msgstr ""
+
+#: crates/core/src/ready_made.rs:44
+msgid "Ceiling Finish"
 msgstr ""
 
 #: crates/core/src/fixtures.rs:319
@@ -250,7 +258,7 @@ msgstr ""
 msgid "Density"
 msgstr ""
 
-#: crates/core/src/commands.rs:23407
+#: crates/core/src/commands.rs:23437
 msgid "Dependent"
 msgstr ""
 
@@ -268,7 +276,7 @@ msgid "Desk"
 msgstr ""
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:23200
+#: crates/core/src/commands.rs:23230
 msgid "Detail"
 msgstr ""
 
@@ -345,9 +353,9 @@ msgstr ""
 msgid "Electrical Power"
 msgstr ""
 
-#: crates/core/src/commands.rs:23039
-#: crates/core/src/commands.rs:23067
-#: crates/core/src/commands.rs:29811
+#: crates/core/src/commands.rs:23069
+#: crates/core/src/commands.rs:23097
+#: crates/core/src/commands.rs:29841
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr ""
@@ -381,6 +389,10 @@ msgstr ""
 msgid "Fill"
 msgstr ""
 
+#: crates/core/src/ready_made.rs:25
+msgid "Fire Rating"
+msgstr ""
+
 #: crates/core/src/model.rs:5945
 msgid "Fixed"
 msgstr ""
@@ -395,6 +407,10 @@ msgstr ""
 
 #: crates/core/src/fixtures.rs:195
 msgid "Floor Drain"
+msgstr ""
+
+#: crates/core/src/ready_made.rs:29
+msgid "Floor Finish"
 msgstr ""
 
 #: crates/core/src/schedule.rs:855
@@ -542,6 +558,10 @@ msgstr ""
 msgid "Hardiness Zones"
 msgstr ""
 
+#: crates/core/src/ready_made.rs:27
+msgid "Hardware Set"
+msgstr ""
+
 #: crates/core/src/schedule.rs:1652
 msgid "Head Height"
 msgstr ""
@@ -626,7 +646,7 @@ msgstr ""
 msgid "Length"
 msgstr ""
 
-#: crates/core/src/commands.rs:13316
+#: crates/core/src/commands.rs:13346
 #: crates/core/src/model.rs:7614
 #: crates/core/src/takeoff.rs:314
 msgid "Level"
@@ -686,7 +706,7 @@ msgstr ""
 msgid "Masking"
 msgstr ""
 
-#: crates/core/src/commands.rs:16970
+#: crates/core/src/commands.rs:17000
 #: crates/core/src/schedule.rs:1572
 msgid "Mass"
 msgstr ""
@@ -724,8 +744,8 @@ msgstr ""
 msgid "Membrane"
 msgstr ""
 
-#: crates/core/src/commands.rs:6765
-#: crates/core/src/commands.rs:27703
+#: crates/core/src/commands.rs:6769
+#: crates/core/src/commands.rs:27733
 #: crates/core/src/curtain.rs:319
 #: crates/core/src/family.rs:4643
 #: crates/core/src/model.rs:10038
@@ -888,7 +908,7 @@ msgstr ""
 msgid "Plant Family"
 msgstr ""
 
-#: crates/core/src/commands.rs:8747
+#: crates/core/src/commands.rs:8777
 msgid "Plant List"
 msgstr ""
 
@@ -921,8 +941,8 @@ msgstr ""
 msgid "Profile"
 msgstr ""
 
-#: crates/core/src/commands.rs:7256
-#: crates/core/src/commands.rs:7291
+#: crates/core/src/commands.rs:7260
+#: crates/core/src/commands.rs:7295
 #: crates/core/src/engine.rs:1608
 #: crates/core/src/title_starters.rs:35
 #: crates/core/src/title_starters.rs:55
@@ -934,7 +954,7 @@ msgstr ""
 msgid "Project no."
 msgstr ""
 
-#: crates/core/src/commands.rs:14747
+#: crates/core/src/commands.rs:14777
 msgid "Property Line"
 msgstr ""
 
@@ -998,8 +1018,16 @@ msgstr ""
 msgid "Roof: Fascia"
 msgstr ""
 
-#: crates/core/src/commands.rs:18405
+#: crates/core/src/commands.rs:18435
 msgid "Room"
+msgstr ""
+
+#: crates/core/src/ready_made.rs:147
+msgid "Room Areas"
+msgstr ""
+
+#: crates/core/src/ready_made.rs:128
+msgid "Room Finish Schedule"
 msgstr ""
 
 #: crates/core/src/schedule.rs:974
@@ -1036,8 +1064,8 @@ msgstr ""
 msgid "Seat Height"
 msgstr ""
 
-#: crates/core/src/commands.rs:22927
-#: crates/core/src/commands.rs:29810
+#: crates/core/src/commands.rs:22957
+#: crates/core/src/commands.rs:29840
 #: crates/core/src/schedule.rs:1550
 #: crates/core/src/schedule.rs:1569
 msgid "Section"
@@ -1271,7 +1299,7 @@ msgstr ""
 msgid "Title"
 msgstr ""
 
-#: crates/core/src/commands.rs:14830
+#: crates/core/src/commands.rs:14860
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -1326,7 +1354,7 @@ msgstr ""
 msgid "Unclassified"
 msgstr ""
 
-#: crates/core/src/commands.rs:23780
+#: crates/core/src/commands.rs:23810
 msgid "Unnamed"
 msgstr ""
 
@@ -1366,6 +1394,10 @@ msgstr ""
 
 #: crates/core/src/commands.rs:627
 msgid "Wall"
+msgstr ""
+
+#: crates/core/src/ready_made.rs:39
+msgid "Wall Finish"
 msgstr ""
 
 #: crates/core/src/schedule.rs:854
