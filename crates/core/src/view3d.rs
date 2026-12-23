@@ -923,6 +923,30 @@ impl Solid {
         }
     }
 
+    /// Stair `owner`'s solid `s`, of no colour: to be cut.
+    pub(crate) fn of_stair(owner: Id, s: &stairs::Solid) -> Solid {
+        let (color, tex, part, vis) = (SLAB, 0, s.kind.tag(), 0);
+        match &s.shape {
+            stairs::Shape::Prism(ring, bottom, top) => {
+                Solid::Prism { owner, color, tex, ring: ring.clone(), bottom: *bottom, top: *top, curve: None, part, vis }
+            }
+            stairs::Shape::Mesh { tris, .. } => Solid::Mesh {
+                owner,
+                color,
+                tex,
+                tris: tris.clone(),
+                caps: 0,
+                round: false,
+                shared: false,
+                cut: true,
+                vis,
+                part,
+                flat_top: false,
+                details: None,
+            },
+        }
+    }
+
     /// The cut of a section drawing, using the circular sweep's profile where available.
     pub(crate) fn section_cuts(&self, p: P2, u: P2, len: f64) -> Vec<Vec<P2>> {
         if let Solid::Mesh { cut: true, details: Some(details), .. } = self
