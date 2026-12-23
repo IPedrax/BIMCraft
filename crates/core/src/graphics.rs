@@ -1591,6 +1591,13 @@ impl Look {
         self.lit
     }
 
+    /// Whether it looks as `other` does but for where the light comes from: what the card draws with the mesh it holds,
+    /// handed the other light.
+    pub fn same_but_light(&self, other: &Look) -> bool {
+        let display = crate::view3d::DisplayOptions { light: other.display.light, ..self.display };
+        Look { display, lit: other.lit, ..self.clone() } == *other
+    }
+
     /// The section box the view is cut to, its min and max corners: none unless it's a 3D view with one turned on.
     pub fn section_box(&self) -> Option<([f64; 3], [f64; 3])> {
         self.section

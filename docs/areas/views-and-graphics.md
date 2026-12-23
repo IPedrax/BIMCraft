@@ -721,8 +721,8 @@ for a project with no place. `Light::lit` works the light out as `Lit` (the view
 anything kept by its look is kept by the vector. `Shade` is the one formula for the processor's picture, a section box's caps
 and the card (`gpu.wgsl`'s `lit`, given the vector in the globals' `light`): 62% edge on, 100% square to the light, and under
 a light in the model a face loses up to 10% as it turns its back, so two shaded walls at a corner are still two tones. The
-light is one vector a frame: turning the camera rebuilds nothing, and changing the light remakes the card's mesh as any other
-display option does. A section's picture and a family's 3D view keep the viewer's light. Cast shadows are not drawn yet. The desktop's dialog (`display.rs`) opens by GD and from the view control bar's Visual Style
+light is one vector a frame: turning the camera rebuilds nothing, and neither does changing the light, since the card keeps its
+mesh (`Look::same_but_light`) and is handed the light as it draws (`Gpu::light`). A section's picture and a family's 3D view keep the viewer's light. Cast shadows are not drawn yet. The desktop's dialog (`display.rs`) opens by GD and from the view control bar's Visual Style
 menu, alike in both looks of the window, and runs the command on the 3D view on screen.
 
 The 3D scene can be exported as glTF 2.0 binary, for Blender and other viewers (`gltf.rs`: `save` to a `.glb`, which the CLI's `--save` and

@@ -231,8 +231,9 @@ fn patch_scene(job: &SceneJob, cancel: &crate::view_worker::Cancel) -> Result<Op
     let Some((base_model, base, mesh)) = job.patch_over.as_ref().filter(|_| job.card && job.scene.is_none() && !job.fit) else {
         return Ok(None);
     };
+    // A change of light alone keeps the mesh: the card is handed the light as it draws (`Orbit::paint`).
     let look = Look::of_3d_view(&job.model, job.view);
-    if look != Look::of_3d_view(base_model, job.view) {
+    if !look.same_but_light(&Look::of_3d_view(base_model, job.view)) {
         return Ok(None);
     }
     let cancelled = || cancel.cancelled();
@@ -2106,6 +2107,8 @@ impl Orbit {
                 // An edit's patch over this mesh, drawn and picked with it.
                 let patched = self.patched.as_ref().filter(|p| Arc::ptr_eq(&p.base, mesh));
                 gpu.set_patch(patched);
+                // The view's light as the model has it now: the mesh may have been made under another.
+                gpu.light = Some(self.look(model).lit());
                 match gpu.draw_capped(mesh, &cam, tints, rgb(color(render::PAPER)), cut, caps.as_ref()) {
                     Ok(whole) => {
                         self.picker = Some(match patched {

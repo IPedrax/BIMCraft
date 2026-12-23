@@ -783,6 +783,8 @@ pub struct Gpu {
     pub(crate) full_at: Option<u64>,
     /// Hidden line is drawn as a section is, paper and ink swapped on a dark canvas (`canvas::color`).
     pub(crate) swapped_ink: bool,
+    /// The view's light the next picture is drawn with, where the mesh was made under another: none, the mesh's own.
+    pub(crate) light: Option<bimcraft_core::view3d::light::Lit>,
     /// The view has a background of its own (`view3d::background`): where nothing is drawn the picture is left clear, for the
     /// window to paint it under.
     pub(crate) see_through: bool,
@@ -1604,6 +1606,7 @@ impl Gpu {
             card_bytes: u64::MAX,
             full_at: None,
             swapped_ink: false,
+            light: None,
             see_through: false,
             marks: Vec::new(),
             marking,
@@ -2320,7 +2323,7 @@ impl Gpu {
         }
         let marked = !self.marks.is_empty();
         // The view's light, where it stands in the model: after the marks, so nothing before it moves.
-        let light = match mesh.light {
+        let light = match self.light.unwrap_or(mesh.light) {
             bimcraft_core::view3d::light::Lit::Viewer => [0.0; 4],
             bimcraft_core::view3d::light::Lit::From(l) => {
                 [l[0] as f32, l[1] as f32, l[2] as f32, bimcraft_core::view3d::light::FILL as f32]
@@ -4847,6 +4850,19 @@ floor {}"#,
         let lit = read(&gpu);
         let changed = viewer.as_chunks::<4>().0.iter().zip(lit.as_chunks::<4>().0).filter(|(a, b)| a != b).count();
         assert!(changed > 2000, "{changed} pixels changed with the light");
+        // A mesh made under one light draws under another it is handed, as a mesh made under that one does.
+        let old = Arc::new(Mesh::new(&scene, &Look::of_3d(&s.model)).unwrap());
+        s.execute("graphic_display_options", &serde_json::json!({"light": {"azimuth": 120, "altitude": 50}})).unwrap();
+        let look = Look::of_3d(&s.model);
+        let cam = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
+        gpu.light = Some(look.lit());
+        gpu.draw(&old, &cam, &[], PAPER).unwrap();
+        let handed = read(&gpu);
+        gpu.light = None;
+        gpu.draw(&Arc::new(Mesh::new(&scene, &look).unwrap()), &cam, &[], PAPER).unwrap();
+        assert!(handed == read(&gpu), "the light handed over draws as the mesh's own");
+        gpu.draw(&old, &cam, &[], PAPER).unwrap();
+        assert!(handed != read(&gpu), "and the old mesh alone still draws under its own");
     }
 
     #[test]
