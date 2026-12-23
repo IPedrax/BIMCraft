@@ -1,5 +1,6 @@
 //! Named paper dimensions are checked in the PDF written by save, not through paper().
 use bimcraft_core::engine::Session;
+use bimcraft_core::geom::P2;
 use serde_json::json;
 
 fn save_pdf(session: &mut Session, path: &std::path::Path) -> Result<Vec<u8>, String> {
@@ -81,6 +82,13 @@ fn a_sheet_whose_title_block_is_of_another_paper_prints_on_that_paper() {
     session.execute("export", &json!({"format": "pdf", "view": sheet, "path": path})).unwrap();
     let text = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned();
     assert!(media_box_is(&text, "2383.937 1683.780"), "the page is the title block's A1");
+    // A new size goes to the page and the title block together, the family kept.
+    session.execute("modify", &json!({"id": sheet, "size": "A2"})).unwrap();
+    assert_eq!(session.model.sheet_paper(sheet), Some(P2(594.0, 420.0)));
+    assert_eq!(session.model.title_block_on(sheet).unwrap().1.family, family);
+    session.execute("export", &json!({"format": "pdf", "view": sheet, "path": path})).unwrap();
+    let text = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned();
+    assert!(media_box_is(&text, "1683.780 1190.551"), "the page is A2");
 }
 
 #[test]
