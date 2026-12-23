@@ -7441,7 +7441,8 @@ fn leaning_layers(
 /// stair all of one material and one group stays as it is cut.
 fn stair_pieces(d: &mut Drawing, m: &Model, st: &Stair, look: &Look, (p, u, len): (P2, P2, f64), first: f64) {
     let (Some(owner), Some(t)) = (d.owner, m.types.stair.get(&st.type_name)) else { return };
-    let mut groups: Vec<((String, stairs::Role), Vec<Vec<P2>>)> = Vec::new();
+    type Group = ((String, stairs::Role), Vec<Vec<P2>>);
+    let mut groups: Vec<Group> = Vec::new();
     for solid in stairs::solids(m, st).unwrap_or_default() {
         // An edge shaped on its own tread is that board's: only one of a profile or a material is a piece on it.
         let own = t.nosing_profile.is_some() || !t.nosing_material.is_empty();
