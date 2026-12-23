@@ -714,8 +714,8 @@ fn a_component_with_a_nested_part_that_has_no_exact_solid_is_a_solid_model_its_c
     let back = came_back(&f);
     assert_eq!(back.iter().map(|c| (c.1.as_str(), c.2)).collect::<Vec<_>>(), [("A", false), ("A", true)], "{back:?}");
     for c in &back {
-        // Well within the cut, 1.1 % of the whole.
-        assert!((c.3 - was).abs() < 0.05 * cut, "{c:?} for {was}");
+        // Well within the cut, and the pull, a twentieth of it.
+        assert!((c.3 - was).abs() < 0.02 * cut, "{c:?} for {was}");
     }
 }
 
