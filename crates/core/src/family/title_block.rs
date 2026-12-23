@@ -237,6 +237,7 @@ pub fn values_on(m: &Model, a: &crate::model::Annotation, f: &Family) -> Result<
     for (name, key) in BUILT_IN {
         values.insert((*name).to_string(), Val::Text(said.get(*key).cloned().unwrap_or_default()));
     }
+    super::revision_table::tell(m, m.guid(a.view), f, &mut values);
     let info = m.project_info().map(|(_, i)| &i.params);
     for p in &f.parameters {
         let Some(pp) = m.parameters.get(&p.name) else { continue };

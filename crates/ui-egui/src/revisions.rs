@@ -233,7 +233,12 @@ impl Dialog {
                             _ => &r.issued_by,
                         };
                         // A number that isn't typed shows as the hint, so clearing the cell goes back to it.
-                        let hint = if key == "number" { numbers.get(i).map_or("", String::as_str) } else { "" };
+                        // Numbered by sheet, each sheet has its own.
+                        let hint = match key {
+                            "number" if m.revisions_by_sheet && r.numbering.is_some() => t("By sheet"),
+                            "number" => numbers.get(i).map_or("", String::as_str),
+                            _ => "",
+                        };
                         let mut text = match &self.typed {
                             Some((g, k, typed)) if *g == r.guid && *k == key => typed.clone(),
                             _ => now.to_string(),
@@ -370,6 +375,18 @@ impl Dialog {
                     None => self.error = Some(tf("`{}` is not a length", &[text.trim()])),
                 }
             }
+            ui.add_space(16.0);
+            let l = ui.label(t("Numbered"));
+            let ways = [(false, msg!("By project")), (true, msg!("By sheet"))];
+            let shown = ways.iter().find(|(by, _)| *by == m.revisions_by_sheet).map_or("", |(_, n)| *n);
+            let c = ComboBox::from_id_salt("revision-by-sheet").selected_text(t(shown)).width(110.0).show_ui(ui, |ui| {
+                for (by, name) in ways {
+                    if ui.selectable_label(m.revisions_by_sheet == by, t(name)).clicked() && m.revisions_by_sheet != by {
+                        run.push(("revision_settings", json!({"by_sheet": by})));
+                    }
+                }
+            });
+            c.response.labelled_by(l.id).on_hover_text(t("By sheet, the first revision on every sheet is number 1"));
             ui.add_space(16.0);
             let l = ui.label(t("Numberings"));
             let c = ComboBox::from_id_salt("revision-numberings").selected_text(t("Edit…")).width(160.0).show_ui(ui, |ui| {

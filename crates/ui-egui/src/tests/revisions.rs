@@ -163,3 +163,19 @@ fn revision_screenshots() {
         save(&mut h, "tag-family");
     }
 }
+
+#[test]
+fn numbered_by_sheet_the_list_says_so_and_the_schedule_opens_on_the_project() {
+    let mut h = opened("");
+    press(&mut h, "New Revision");
+    press(&mut h, "Numbered");
+    press(&mut h, "By sheet");
+    assert!(h.state().session.model.revisions_by_sheet);
+    press(&mut h, "Numbered");
+    press(&mut h, "By project");
+    assert!(!h.state().session.model.revisions_by_sheet);
+    h.state_mut().revisions = None;
+    h.state_mut().open_sheet(Sheet::Schedule("revision"));
+    h.run();
+    assert!(h.query_all_by_label("Revision Schedule").next().is_some(), "opened as a view");
+}

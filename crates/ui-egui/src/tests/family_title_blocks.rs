@@ -148,3 +148,31 @@ fn a_title_block_in_three_looks() {
         save(&mut h, "title-block-text-tool");
     }
 }
+
+#[test]
+fn a_revision_table_is_placed_by_its_corner_and_its_properties_say_the_rest() {
+    let mut h = opened();
+    press(&mut h, "Annotate");
+    press(&mut h, "Revision Table");
+    click_family(&mut h, [250.0, 60.0, 0.0]);
+    assert!(editor(&h).views.symbol.is_none(), "one click places it");
+    let table = |h: &Harness<BimApp>| draft(h).symbols.last().and_then(|s| s.revisions.clone()).expect("a revision table");
+    let t = table(&h);
+    assert!(t.up && t.headings, "up, with headings");
+    assert_eq!(t.columns.len(), 3);
+    assert!(t.text_type.is_some(), "in one of the family's text types");
+    // Selected: its columns and which way it grows are its Properties'.
+    type_into(&mut h, "Description Width", "80");
+    key(&mut h, egui::Key::Enter);
+    assert_eq!(serde_json::to_value(&table(&h).columns[1].width).unwrap(), 80.0);
+    type_into(&mut h, "Description Heading", "REVISION");
+    assert_eq!(table(&h).columns[1].heading.as_deref(), Some("REVISION"));
+    press(&mut h, "Issued By");
+    assert_eq!(table(&h).columns.len(), 4, "a column more");
+    press(&mut h, "Grows");
+    press(&mut h, "Down, latest at the bottom");
+    assert!(!table(&h).up);
+    press(&mut h, "Load into Project");
+    let m = &h.state().session.model;
+    assert!(m.families.values().any(|f| f.symbols.iter().any(|s| s.revisions.is_some())), "in the project");
+}

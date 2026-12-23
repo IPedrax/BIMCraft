@@ -60,6 +60,8 @@ pub(crate) enum SymbolKind {
     Label,
     Text,
     Dot,
+    /// A title block's revision table, sized for a project in these units.
+    Revisions(bimcraft_core::units::Units),
 }
 
 #[derive(Clone, Debug)]
@@ -1109,7 +1111,7 @@ impl FamilyEditor {
         for p in &draw.points {
             painter.circle_filled(screen(*p), 3.0, PICKED);
         }
-        if matches!(draw.kind, SymbolKind::Label | SymbolKind::Text)
+        if matches!(draw.kind, SymbolKind::Label | SymbolKind::Text | SymbolKind::Revisions(_))
             && let Some(p) = hover
         {
             let at = screen(p);
@@ -1150,6 +1152,10 @@ impl FamilyEditor {
                     self.place_dot(p);
                     return None;
                 }
+                SymbolKind::Revisions(units) => {
+                    self.place_revision_table(p, units);
+                    return None;
+                }
                 SymbolKind::Arc => match draw.points.as_slice() {
                     // Start, then end, then a point the arc passes through.
                     [] | [_] => draw.points.push(p),
@@ -1184,7 +1190,7 @@ impl FamilyEditor {
             match draw.kind {
                 SymbolKind::Line if draw.points.len() >= 2 => self.place_line(&draw.points),
                 SymbolKind::Fill if draw.points.len() >= 3 => self.place_fill(&draw.points, &draw.fill_type),
-                SymbolKind::Label | SymbolKind::Text | SymbolKind::Dot | SymbolKind::Arc => {}
+                SymbolKind::Label | SymbolKind::Text | SymbolKind::Dot | SymbolKind::Arc | SymbolKind::Revisions(_) => {}
                 _ => self.views.symbol = Some(draw),
             }
             self.views.symbol = None;

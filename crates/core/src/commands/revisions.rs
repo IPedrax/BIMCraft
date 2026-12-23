@@ -51,20 +51,20 @@ pub(super) fn of_new_cloud(c: &str, s: &mut Session, p: &Value) -> Result<Option
 }
 
 /// The row of revision `g`, as `revisions` lists it.
-fn row(m: &Model, g: Guid) -> Value {
+fn row(m: &Model, g: Guid, numbers: &[String]) -> Value {
     let Some((i, r)) = m.revision(g) else { return Value::Null };
     let clouds = m.clouds_drawn().filter(|(_, l)| l.revision == Some(RevisionRef::Of(g))).count();
     let sheets: Vec<Id> = m.sheets_of_revision(g).into_iter().filter_map(|s| m.elements.id(s)).collect();
     let show = Show::ALL.iter().find(|(_, s)| *s == r.show).map_or("", |(n, _)| n);
     json!({
-        "sequence": i + 1, "id": r.id, "guid": r.guid, "number": m.revision_numbers().get(i), "typed": r.number.is_some(),
+        "sequence": i + 1, "id": r.id, "guid": r.guid, "number": numbers.get(i), "typed": r.number.is_some(),
         "numbering": r.numbering, "date": r.date, "description": r.description, "issued": r.issued, "issued_to": r.issued_to,
         "issued_by": r.issued_by, "show": show, "clouds": clouds, "sheets": sheets,
     })
 }
 
 /// The sheet `v` names: its id, GUID or number.
-fn sheet_named(c: &str, m: &Model, v: &Value) -> Result<Guid, String> {
+pub(super) fn sheet_named(c: &str, m: &Model, v: &Value) -> Result<Guid, String> {
     let id = match v {
         Value::Number(n) => n.as_u64().filter(|id| m.sheet(*id).is_some()),
         Value::String(t) => match Guid::parse(t).filter(|g| g.pending().is_none()) {
@@ -89,12 +89,16 @@ pub(super) fn revisions(s: &mut Session, p: &Value) -> R {
     only(c, p, &["sheet"])?;
     let m = &s.model;
     let all: Vec<Guid> = m.revisions.iter().map(|r| r.guid).collect();
-    let shown = match p.get("sheet") {
-        Some(v) if !v.is_null() => m.revisions_on(sheet_named(c, m, v)?).into_iter().filter_map(|i| all.get(i).copied()).collect(),
-        _ => all,
+    let (shown, numbers) = match p.get("sheet") {
+        Some(v) if !v.is_null() => {
+            let sheet = sheet_named(c, m, v)?;
+            (m.revisions_on(sheet).into_iter().filter_map(|i| all.get(i).copied()).collect(), m.revision_numbers_on(sheet))
+        }
+        _ => (all, m.revision_numbers()),
     };
-    let rows: Vec<Value> = shown.into_iter().map(|g| row(m, g)).collect();
-    Ok(json!({"revisions": rows, "numberings": m.revision_numberings, "cloud_arc": m.cloud_arc}))
+    let rows: Vec<Value> = shown.into_iter().map(|g| row(m, g, &numbers)).collect();
+    Ok(json!({"revisions": rows, "numberings": m.revision_numberings, "cloud_arc": m.cloud_arc,
+        "by_sheet": m.revisions_by_sheet}))
 }
 
 /// One of `all` named under `key`.
@@ -164,7 +168,7 @@ pub(super) fn revision(s: &mut Session, p: &Value) -> R {
     }
     // Its id is given now, for the row to say.
     m.sync_library();
-    Ok(row(m, g))
+    Ok(row(m, g, &m.revision_numbers()))
 }
 
 pub(super) fn revision_move(s: &mut Session, p: &Value) -> R {
@@ -183,7 +187,7 @@ pub(super) fn revision_move(s: &mut Session, p: &Value) -> R {
         let r = m.revisions.remove(from);
         m.revisions.insert(to - 1, r);
     }
-    Ok(row(m, g))
+    Ok(row(m, g, &m.revision_numbers()))
 }
 
 pub(super) fn revision_merge(s: &mut Session, p: &Value) -> R {
@@ -202,7 +206,7 @@ pub(super) fn revision_merge(s: &mut Session, p: &Value) -> R {
     }
     let m = s.model_mut();
     m.merge_revisions(from, into);
-    Ok(row(m, into))
+    Ok(row(m, into, &m.revision_numbers()))
 }
 
 pub(super) fn revision_delete(s: &mut Session, p: &Value) -> R {
@@ -295,9 +299,12 @@ pub(super) fn revision_numbering(s: &mut Session, p: &Value) -> R {
 
 pub(super) fn revision_settings(s: &mut Session, p: &Value) -> R {
     let c = "revision_settings";
-    only(c, p, &["cloud_arc"])?;
+    only(c, p, &["cloud_arc", "by_sheet"])?;
     if let Some(a) = num(c, p, "cloud_arc")? {
         s.model_mut().cloud_arc = a;
     }
-    Ok(json!({"cloud_arc": s.model.cloud_arc}))
+    if let Some(on) = optional_flag(c, p, "by_sheet")? {
+        s.model_mut().revisions_by_sheet = on;
+    }
+    Ok(json!({"cloud_arc": s.model.cloud_arc, "by_sheet": s.model.revisions_by_sheet}))
 }

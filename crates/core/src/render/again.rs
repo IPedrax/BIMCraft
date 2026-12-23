@@ -267,6 +267,10 @@ fn again(m: &Arc<Model>, kept: PlanKept) -> Option<(Raw, BTreeMap<Id, [f64; 4]>)
     if changed.is_empty() {
         return Some((old, boxes));
     }
+    // Numbered by sheet, a cloud anywhere on this view's sheet, or the view put on another, may change what its tags say.
+    if m.revisions_by_sheet && m.revision_numbers_on(how.key) != before.revision_numbers_on(how.key) {
+        return None;
+    }
     if changed.len() > MOST {
         return None;
     }

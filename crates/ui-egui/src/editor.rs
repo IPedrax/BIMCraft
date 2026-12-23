@@ -27,6 +27,7 @@ pub(crate) mod paint;
 mod pin;
 mod pivot;
 mod purge;
+mod revision_table;
 pub(crate) mod select_box;
 pub(crate) mod selection;
 pub(crate) mod shape_handles;
@@ -442,6 +443,15 @@ pub(crate) enum Part {
     Text,
     Dot,
     Fill,
+    /// A title block's revision table.
+    Revisions,
+}
+
+impl Part {
+    /// Whether it is lettered in one of the family's text types.
+    pub(crate) fn lettered(self) -> bool {
+        matches!(self, Part::Text | Part::Revisions)
+    }
 }
 
 /// A symbol as typed. `line` is a line's points; `centre` is an arc's or a dot's centre or a label's point; `radius` an arc's or a dot's radius or a label's height.
@@ -484,6 +494,8 @@ struct SymbolText {
     pattern: String,
     /// The colour it is drawn in; none, the element's.
     color: Option<[u8; 3]>,
+    /// A revision table's columns and rows; its corner is `centre`, its words' height `radius`.
+    table: Option<revision_table::TableText>,
 }
 
 impl SymbolText {
@@ -513,6 +525,7 @@ impl SymbolText {
             visibility: None,
             pattern: String::new(),
             color: None,
+            table: None,
         };
         match part {
             Part::Line => SymbolText { line: s("0, 0\n0, 900"), ..base },
@@ -520,6 +533,7 @@ impl SymbolText {
             Part::Text => SymbolText { centre: [s("0"), s("0")], radius: s("100"), value: s("A"), ..base },
             Part::Dot => SymbolText { centre: [s("0"), s("0")], radius: s("20"), ..base },
             Part::Fill => SymbolText { fill: s("0, 0\n300, 0\n300, 300\n0, 300"), ..base },
+            Part::Revisions => SymbolText { centre: [s("0"), s("0")], radius: s("2.5"), ..base },
         }
     }
 
@@ -554,6 +568,10 @@ impl SymbolText {
             t.fill = loops_text(&f.rings);
             t.fill_type = f.type_name.clone().unwrap_or_default();
             t.pattern = f.pattern.clone().unwrap_or_default();
+        } else if let Some(r) = &y.revisions {
+            (t.part, t.centre, t.radius) = (Part::Revisions, [ex(&r.at[0]), ex(&r.at[1])], ex(&r.height));
+            t.text_type = r.text_type.clone().unwrap_or_default();
+            t.table = Some(revision_table::TableText::of(r));
         }
         t
     }
@@ -600,6 +618,10 @@ impl SymbolText {
                 let type_name = (!self.fill_type.trim().is_empty()).then(|| self.fill_type.clone());
                 let pattern = (!self.pattern.trim().is_empty()).then(|| self.pattern.trim().to_string());
                 Symbol { fill: Some(bimcraft_core::family::Fill { rings: text_loops(&self.fill)?, type_name, pattern }), ..base }
+            }
+            Part::Revisions => {
+                let text_type = (!self.text_type.trim().is_empty()).then(|| self.text_type.clone());
+                Symbol { revisions: self.table.as_ref().map(|t| t.table(centre, text_expr(&self.radius), text_type)), ..base }
             }
             Part::Line => Symbol { line: text_profile(&self.line)?, ..base },
         })
@@ -1920,6 +1942,7 @@ impl FamilyEditor {
             Some(Part::Text) => t("Text"),
             Some(Part::Dot) => t("Dot"),
             Some(Part::Fill) => t("Filled Region"),
+            Some(Part::Revisions) => t("Revision Table"),
             _ => t("Symbolic Line"),
         };
         format!("{}. {what}", i + 1)

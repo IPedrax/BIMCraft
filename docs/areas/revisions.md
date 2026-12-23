@@ -2,7 +2,7 @@
 
 What was issued, in order, and the clouds round what changed. Code: `crates/core/src/revisions.rs` (the model's part),
 `commands/revisions.rs` (the commands), `crates/ui-egui/src/revisions.rs` (the window). Tests: `revision_tests.rs` and
-`tests/revisions.rs`.
+the window's `tests/revisions.rs`.
 
 ## The list
 
@@ -16,8 +16,10 @@ different rows both stand.
 A number is worked out from the row's place by its numbering (`Model::revision_numberings`, library entries): numbers from a
 start with a least count of digits, letters without those left out, or a list of values, between a prefix and a suffix. Each
 numbering counts its own rows. A number typed for a row stands in its place, and the row still counts. Ask
-`Model::revision_number(guid, view or sheet)` for one: numbers run through the project now, and the sheet is asked for so that
-numbering by sheet needs no caller changed.
+`Model::revision_number(guid, view or sheet)` for one. Numbers run through the project; with `revisions_by_sheet`
+(`revision_settings` `by_sheet`) a revision's number is its place among its sheet's, so the first on every sheet is 1. A view
+is numbered as the sheet it is on, and one on no sheet as a sheet of its own. The project's list then has no number for a row
+but one typed, which is its number on every sheet. An issued revision keeps the number it has on each sheet it was issued with.
 
 ## Clouds
 
@@ -32,6 +34,30 @@ one of that number (`Model::settle_revisions`), which is also how a file from be
 own and its views', where the crop leaves any of them, hidden or not), those ticked for it by hand (`revision` `add_to`), and
 those it was issued with. Title blocks have Current Revision, its Date, its Description, Issued To and Issued By.
 
+## Tags
+
+A cloud's tag is a `Tag` of a tag type for the category `revisioncloud`, and the type names the annotation family that draws it
+(`TagType::family`, any tag type may). The first cloud makes `Revision Tag`, the type and its family: a triangle and a label of
+the number, in a text type of the family's own. Edit Family opens it as any annotation family: lines, fills, labels of the date
+or the description, fonts and sizes are the office's. A new cloud gets a tag of the default type; none by default, none is made.
+The tag lives in its cloud's view, stands past its top right corner, and goes with it. Code: `tag_types.rs`,
+`revisions.rs` (`tag_family`), `revision_tag_tests.rs`.
+
+## Tables
+
+Two, both the revisions of the sheet they are on (`revision_table_tests.rs`):
+
+- A **revision schedule**, of the category `revision` (`Revision Schedule` is one every project has): the fields, sorts, filters
+  and looks of any schedule, in the list's order unless sorted. It is the one view that goes on many sheets, once each
+  (`Schedule::by_sheet`), and `schedule::table_on` lists that sheet's; opened, it lists the project's. A row's elements are
+  its clouds.
+- A **title block's table** (`family/revision_table.rs`): a symbol, `revisions`, of a title block family, so nobody places it
+  sheet by sheet. Its corner never moves: it grows up from its bottom left, the latest on top, or down from its top left. Its
+  columns, widths, row and text heights are numbers or formulas of the family's parameters; a description too long for its
+  column takes more lines and its row grows; past its most rows it shows the latest. The rows come with the title block's
+  values (`title_block::values_on`), and the Family Editor, where there are none, draws two samples. Annotate > Detail >
+  Revision Table places one (`editor/revision_table.rs`).
+
 ## Issued
 
 `issued: true` records the sheets the revision is on (`issued_sheets`), so a cloud deleted for the next issue doesn't take the
@@ -42,9 +68,10 @@ allowed. A copy of an issued cloud goes on the open revision.
 ## The window
 
 View > Sheet Composition > Revisions: a row for each revision, typed into where it stands; under it what the picked row can do
-and the sheets it is on; at the foot the clouds' arcs on paper and the numberings. Each change is one step of Undo. The cloud
+and the sheets it is on; at the foot the clouds' arcs on paper, whether they are numbered by project or by
+sheet, and the numberings. Each change is one step of Undo. The cloud
 tool's Options Bar picks among the revisions not issued.
 
 ## Not done yet
 
-Tags of clouds, a revision table (a schedule and a title block's), numbers counted by sheet, and a format for dates.
+A format for dates, and a revision table in the title blocks a new project starts with.

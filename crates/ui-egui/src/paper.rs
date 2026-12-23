@@ -159,7 +159,7 @@ impl BimApp {
         // by its corners to the sheet border's or the title block's when one is near.
         if let Some(drag) = egui::DragAndDrop::payload::<DragSchedule>(ui.ctx())
             && let Some(q) = now.filter(|q| (0.0..=size.0).contains(&q.0) && (0.0..=size.1).contains(&q.1))
-            && let Some(sz) = schedule_size(&model, &drag)
+            && let Some(sz) = schedule_size(&model, id, &drag)
         {
             let (at, snapped) = schedule_target(&model, id, &drag, q, view.scale, snap);
             let frame =
@@ -433,13 +433,14 @@ impl BimApp {
 
 /// How much paper a schedule being dragged would take: a built-in one's own table's size even
 /// before `place` makes it the project's, else its view's size.
-fn schedule_size(m: &Model, drag: &DragSchedule) -> Option<P2> {
+fn schedule_size(m: &Model, sheet: Id, drag: &DragSchedule) -> Option<P2> {
+    let on = Some(m.guid(sheet));
     match drag {
         DragSchedule::Builtin(cat) => match schedule::standard(m, cat) {
-            (Some(id), _) => sheet::size(m, id, 1.0),
-            (None, sc) => Some(sheet::schedule_size(m, &sc)),
+            (Some(id), _) => sheet::size_on(m, id, on, 1.0),
+            (None, sc) => Some(sheet::schedule_size(m, &sc, on)),
         },
-        DragSchedule::Schedule(id) => sheet::size(m, *id, 1.0),
+        DragSchedule::Schedule(id) => sheet::size_on(m, *id, on, 1.0),
     }
 }
 
@@ -453,7 +454,7 @@ fn placed_schedule_frames(m: &Model, sheet: Id) -> Vec<[P2; 2]> {
             if !matches!(m.elements.get(vp.view), Some(Element::Schedule(_))) {
                 return None;
             }
-            let size = sheet::size(m, vp.view, vp.scale)?;
+            let size = sheet::size_on(m, vp.view, Some(vp.sheet), vp.scale)?;
             let half = P2(size.0 / 2.0, size.1 / 2.0);
             Some([P2(vp.at.0 - half.0, vp.at.1 - half.1), P2(vp.at.0 + half.0, vp.at.1 + half.1)])
         })
@@ -468,7 +469,7 @@ fn schedule_target(m: &Model, sheet: Id, drag: &DragSchedule, raw: P2, scale: f6
     if !snap {
         return (fallback, None);
     }
-    let Some(size) = schedule_size(m, drag) else { return (fallback, None) };
+    let Some(size) = schedule_size(m, sheet, drag) else { return (fallback, None) };
     // The ends and corners of the title block's lines (its border, its title box), as Revit snaps to a title block's lines,
     // and the corners of the schedules already placed on the sheet, so they line up.
     let mut corners = sheet::title_corners(m, sheet);
