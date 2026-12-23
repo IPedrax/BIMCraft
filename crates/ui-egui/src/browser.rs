@@ -252,6 +252,8 @@ enum Act {
     Place(String, String),
     /// A view's right-click menu: a duplicate of it, in a mode of the command's.
     Duplicate(Id, &'static str),
+    /// A 3D view's: a duplicate of it, none for the default `{3D}` before anything has made it.
+    Duplicate3D(Option<Id>, &'static str),
     /// A right-click menu's Delete: what the browser's selection holds goes, as Delete takes it.
     DeleteSel,
     /// A right-click menu's command, with its parameters: Delete Type.
@@ -709,6 +711,7 @@ impl BimApp {
                 self.set_tool(Tool::Component);
             }
             Some(Act::Duplicate(view, mode)) => self.duplicate_view_of(view, mode),
+            Some(Act::Duplicate3D(view, mode)) => self.duplicate_3d(view, mode),
             Some(Act::Underlay(source)) => self.show_as_underlay(source),
             Some(Act::DeleteSel) => self.browser_delete(),
             Some(Act::Do(command, params)) => {
@@ -1570,19 +1573,30 @@ impl BimApp {
                 // The 3D tab is the one on screen: `active_3d` alone names the view it would show, even from a plan.
                 let open = self.sheet == Sheet::View3D;
                 let active = self.active_3d();
+                let menu = |id: Option<Id>| {
+                    vec![
+                        (msg!("Duplicate"), Act::Duplicate3D(id, "duplicate")),
+                        (msg!("Duplicate with Detailing"), Act::Duplicate3D(id, "detailing")),
+                    ]
+                };
                 let mut three: Vec<Node> = vec![
                     match m.default_3d() {
                         Some(id) => Node::leaf("{3D}", Act::Open3D(Some(id)), open && active == Some(id)).renamed(Ren::View(id)),
                         None => Node::leaf("{3D}", Act::Open3D(None), open && active.is_none()).renamed(Ren::Default3D),
                     }
-                    .not_deletable(),
+                    .not_deletable()
+                    .with_menu(menu(m.default_3d())),
                 ];
                 // A rare kind, kept by the lookup: the browser is built every frame.
-                three.extend(m.lookup().rare("view3d").filter_map(|id| Some((id, m.elements.get(id)?))).filter_map(|(id, e)| match e {
-                    Element::View3D(v) if v.name != "{3D}" => {
-                        Some(Node::leaf(&v.name, Act::Open3D(Some(id)), open && active == Some(id)).renamed(Ren::View(id)))
+                three.extend(m.lookup().rare("view3d").filter_map(|id| Some((id, m.elements.get(id)?))).filter_map(|(id, e)| {
+                    match e {
+                        Element::View3D(v) if v.name != "{3D}" => Some(
+                            Node::leaf(&v.name, Act::Open3D(Some(id)), open && active == Some(id))
+                                .renamed(Ren::View(id))
+                                .with_menu(menu(Some(id))),
+                        ),
+                        _ => None,
                     }
-                    _ => None,
                 }));
                 three
             }),
