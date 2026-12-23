@@ -2155,6 +2155,10 @@ msgstr "Tiempo de riego por semana"
 msgid "Sprinklers"
 msgstr "Aspersores"
 
+#: crates/core/src/irrigation/symbol.rs:23
+msgid "Not to scale"
+msgstr "Sin escala"
+
 #: crates/core/src/loads.rs:83
 #~ msgid "bath"
 #~ msgstr "baño"

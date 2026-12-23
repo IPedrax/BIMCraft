@@ -40123,9 +40123,9 @@ msgstr "Bomba de riego"
 msgid "Irrigation Valve"
 msgstr "Válvula de riego"
 
-#: crates/ui-egui/src/site/irrigation.rs:119
+#: crates/ui-egui/src/site/irrigation.rs:171
 msgid "Irrigation Valve (VI): click an irrigation pipe to put a valve in it, or the ground for a valve box or a quick coupler. A zone valve's zone is what its water reaches; name it on the Options Bar"
-msgstr ""
+msgstr "Válvula de riego (VI): haga clic en una tubería de riego para poner en ella una válvula, o en el terreno para una arqueta de válvulas o un acople rápido. La zona de una válvula de zona es lo que alcanza su agua; nómbrela en la barra de opciones"
 
 #: crates/core/src/irrigation/starters.rs:146
 msgid "Mains Tap"
@@ -40334,6 +40334,90 @@ msgstr "Zona de riego"
 msgctxt "category-plural"
 msgid "Irrigation Zones"
 msgstr "Zonas de riego"
+
+#: crates/ui-egui/src/site/irrigation.rs:304
+#: crates/ui-egui/src/site/irrigation.rs:431
+msgid "Box Depth:"
+msgstr "Profundidad de la arqueta:"
+
+#: crates/ui-egui/src/site/irrigation.rs:345
+#: crates/ui-egui/src/site/irrigation.rs:446
+msgid "Box Depth: `{}` is not a length"
+msgstr "Profundidad de la arqueta: `{}` no es una longitud"
+
+#: crates/ui-egui/src/site/irrigation.rs:454
+msgid "Built {} by {}. Its symbol in plan is not to scale"
+msgstr "Construida de {} por {}. Su símbolo en planta no está a escala"
+
+#: crates/ui-egui/src/site/irrigation.rs:457
+msgid "Doesn't fit: {}"
+msgstr "No cabe: {}"
+
+#: crates/ui-egui/src/site/irrigation.rs:80
+msgid "How deep the box is, from its lid to its foot. Blank, 150 mm under its pipes"
+msgstr "Profundidad de la arqueta, de la tapa al pie. En blanco, 150 mm por debajo de sus tuberías"
+
+#: crates/ui-egui/src/site/irrigation.rs:87
+msgid "How many zone valves stand in the box, each with an outlet of its own to draw its zone's pipe from"
+msgstr "Cuántas válvulas de zona hay en la arqueta, cada una con su propia salida desde la que dibujar la tubería de su zona"
+
+#: crates/ui-egui/src/site/irrigation.rs:92
+msgid "Layout:"
+msgstr "Disposición:"
+
+#: crates/core/src/irrigation/symbol.rs:23
+msgid "Not to scale"
+msgstr "Sin escala"
+
+#: crates/ui-egui/src/site/irrigation_check.rs:160
+msgid "Select this zone and go to it in the view"
+msgstr "Seleccionar esta zona e ir a ella en la vista"
+
+#: crates/ui-egui/src/site/irrigation_check.rs:190
+msgid "Select what warning {} is about and go to it"
+msgstr "Seleccionar aquello de lo que trata la advertencia {} e ir allí"
+
+#: crates/ui-egui/src/site/irrigation.rs:455
+msgid "The plan draws every valve large enough to read, whatever the box's size, which its type gives"
+msgstr "La planta dibuja cada válvula con un tamaño legible, sea cual sea el tamaño de la arqueta, que lo da su tipo"
+
+#: crates/ui-egui/src/site/irrigation.rs:282
+msgid "To Hold Its Valves"
+msgstr "Según sus válvulas"
+
+#: crates/ui-egui/src/site/irrigation.rs:84
+msgid "Valves:"
+msgstr "Válvulas:"
+
+#: crates/ui-egui/src/connectors.rs:117
+msgctxt "connector"
+msgid "Inlet"
+msgstr "Entrada"
+
+#: crates/ui-egui/src/connectors.rs:118
+msgctxt "connector"
+msgid "Outlet"
+msgstr "Salida"
+
+#: crates/ui-egui/src/connectors.rs:126
+msgctxt "connector"
+msgid "connected"
+msgstr "conectada"
+
+#: crates/ui-egui/src/connectors.rs:126
+msgctxt "connector"
+msgid "open"
+msgstr "abierta"
+
+#: crates/ui-egui/src/site/irrigation.rs:93
+msgctxt "valve box"
+msgid "Branching"
+msgstr "A ambos lados"
+
+#: crates/ui-egui/src/site/irrigation.rs:93
+msgctxt "valve box"
+msgid "In a Row"
+msgstr "En fila"
 
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
@@ -52669,4 +52753,10 @@ msgstr "Zonas de riego"
 #~ msgstr ""
 #: crates/ui-egui/src/editor/modify.rs:611
 #~ msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
+#~ msgstr ""
+#: crates/ui-egui/src/connectors.rs:119
+#~ msgid "connected"
+#~ msgstr ""
+#: crates/ui-egui/src/connectors.rs:119
+#~ msgid "open"
 #~ msgstr ""

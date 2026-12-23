@@ -1235,6 +1235,18 @@ impl Orbit {
         Orbit { name, hand_orbits: true, ..Orbit::default() }
     }
 
+    /// The camera brought to the box from `lo` to `hi`, looking the way it does, with room round it and no closer than a 2 m cube
+    /// fills the view.
+    pub(crate) fn show(&mut self, lo: P3, hi: P3) {
+        let Some(cam) = self.camera else { return };
+        let across = (0..3).map(|i| (hi[i] - lo[i]).powi(2)).sum::<f64>().sqrt().max(2000.0);
+        let scale = (0.7 * f64::from(cam.width.min(cam.height)) / across).clamp(1e-6, 50.0);
+        let target = std::array::from_fn(|i| (lo[i] + hi[i]) / 2.0);
+        if scale.is_finite() && target.iter().all(|x: &f64| x.is_finite()) {
+            self.camera = Some(Camera { scale, target, ..cam });
+        }
+    }
+
     /// Zoom to Fit: all the view shows of its model, from where the camera is, fitted on the worker.
     pub(crate) fn fit(&mut self) {
         if let Some(c) = self.camera {
@@ -2437,6 +2449,7 @@ impl BimApp {
     pub(crate) fn view3d(&mut self, ui: &mut Ui) {
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
         self.canvas.track(ui, &response);
+        self.press_connector(ui, &response, &|q| P2(q[0], q[1]));
         // What the hand, the wheel, the 3D mouse and the navigation triad did; what the triad asks for is done below. The 3D
         // mouse's cap, while it is held off rest (`spacemouse.rs`), moves the camera when this is the active view and the window
         // has focus; a 3D view drawn beside the active one it leaves alone, as the hand does.
@@ -3758,7 +3771,15 @@ impl BimApp {
         // A pipe, a duct, a cable tray or a conduit goes on the active work plane, whatever its angle.
         let routed = |at: Pos2| {
             let r = route.as_ref()?.as_ref().ok()?;
-            r.land(&model, &cam, px(at), f64::from(ppp), shift, &|id| look3.shows(id))
+            r.land(
+                &model,
+                &cam,
+                px(at),
+                f64::from(ppp),
+                shift,
+                &|id| look3.shows(id),
+                crate::connectors::marked(&self.routing, &self.tool, at, r.carrier),
+            )
         };
         if let Some(Ok(r)) = &route
             && let Some(l) = hover.filter(|_| sketch_z.is_none() && o.drag.is_none()).and_then(routed)
@@ -3891,6 +3912,8 @@ impl BimApp {
         }
         // A click on a grip picks nothing behind it.
         let click = response.clicked().then(|| response.interact_pointer_pos()).flatten().or(self.canvas.quick_press());
+        // Drawn out of a connector: let go where the run goes.
+        let click = if self.canvas.pull.on() { self.canvas.pull.let_go(&self.tool, ui.ctx()) } else { click };
         let click = click.filter(|_| !placement_captured);
         let click = click.filter(|at| !boxed.is_some_and(|b| modify && crate::section_box::grip_at(b, *at, screen).is_some()));
         let click = click.filter(|at| handle_at(&cam, *at).is_none());
@@ -4131,6 +4154,8 @@ impl BimApp {
         self.paint_gutter(&p, &screen);
         self.paint_downspout(&p, &screen);
         self.paint_sweep_edit(ui, &p, &screen, hover);
+        let marks = self.connector_marks(ui, &model, hovered, None, &|q| Some(screen(q)).filter(|at| at.is_finite()));
+        crate::connectors::paint(&p, &marks, hover);
         // The edit tool's point, the shadow of what it would move and the line to it; on a plane facing the camera, a word saying so.
         if editing {
             self.paint_edit(&p, edit_point, &screen);

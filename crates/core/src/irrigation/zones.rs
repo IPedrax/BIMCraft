@@ -147,7 +147,7 @@ pub fn source(m: &Model, id: Id) -> Option<Source> {
     is_source(f).then(|| Source { id, flow_l_min: x(FLOW), pressure_kpa: x(SUPPLY) })
 }
 
-/// Whether point `p` is in component `c`'s outline in plan.
+/// Whether point `p` is in valve box `c` in plan, by its outline: for one of a family without a length and a width.
 fn inside(m: &Model, c: &Component, p: P2) -> bool {
     m.component_pieces(c).iter().any(|piece| geom::contains(&piece.outline, p))
 }
@@ -271,6 +271,10 @@ fn work_out(m: &Model) -> Result<Water, String> {
             if component(m, *v).is_some_and(|(vc, _)| inside(m, c, vc.at)) {
                 mine.push(*v);
             }
+        }
+        // One of a family that gives its size says which are its valves.
+        if super::boxes::Frame::at(m, *id, 0).is_some() {
+            mine = super::boxes::valves_in(m, *id);
         }
         for v in &mine {
             boxed.insert(*v, *id);

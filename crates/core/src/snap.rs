@@ -1398,10 +1398,49 @@ pub fn snap_without(
     avoid: &BTreeSet<Id>,
 ) -> Found {
     let look = Look::of(m, level);
+    let found = nearest_in(m, level, p, reach, from, square, o, under, avoid, &look);
+    // A pipe's tool on the symbol of a sprinkler or an irrigation valve: the connector on that side of it, which at a plan's
+    // scale is a point or two from its middle.
+    if !o.run_centres || !o.endpoint || square || found.kind == Kind::Connector {
+        return found;
+    }
+    let shown = |id: Id| look.shows(id) && !avoid.contains(&id);
+    let side = crate::irrigation::symbol::connector_under(m, level, crate::graphics::scale_of(m, level), p, &shown);
+    match side.map(|u| (P2(u.at[0], u.at[1]), u)) {
+        Some((at, u))
+            if from.iter().all(|q| q.dist(at) > TOL)
+                && (matches!(found.kind, Kind::Free | Kind::Angle) || found.source == Some(u.id) || m.ports().near(u.at).len() < 2) =>
+        {
+            Found { at, kind: Kind::Connector, guide: None, source: Some(u.id), face: None }
+        }
+        _ => found,
+    }
+}
+
+/// The connector on the side of a sprinkler's or an irrigation valve's symbol that `p` of plan `view` is on, of those it shows.
+pub fn symbol_side(m: &Model, view: Id, p: P2) -> Option<crate::irrigation::symbol::Under> {
+    let look = Look::of(m, view);
+    crate::irrigation::symbol::connector_under(m, view, crate::graphics::scale_of(m, view), p, &|id| look.shows(id))
+}
+
+/// [`snap_without`] but for the symbols' sides.
+#[allow(clippy::too_many_arguments)]
+fn nearest_in(
+    m: &Model,
+    level: Id,
+    p: P2,
+    reach: Reach,
+    from: &[P2],
+    square: bool,
+    o: &Snaps,
+    under: &[(P2, P2)],
+    avoid: &BTreeSet<Id>,
+    look: &Look,
+) -> Found {
     let window = reach.point.max(reach.line) + MAX_HALF_THICKNESS;
-    let mut scene = Scene::of(m, level, p, window, &look, None, avoid, o.stair_corners);
+    let mut scene = Scene::of(m, level, p, window, look, None, avoid, o.stair_corners);
     // The faces of the walls near: a stair or a wall drawn along a room's side starts at its face, not at the wall's middle.
-    outlines(m, level, p, window, &look, None, avoid, false, &mut scene);
+    outlines(m, level, p, window, look, None, avoid, false, &mut scene);
     let near = reach.point.max(reach.line);
     for (a, b) in under.iter().filter(|(a, b)| geom::dist_to_segment(p, *a, *b) <= near).take(MAX_UNDER) {
         scene.segment(*a, *b, None);

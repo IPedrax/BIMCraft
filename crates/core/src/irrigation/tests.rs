@@ -916,6 +916,54 @@ fn random_edits_of_sprinklers_leave_the_plan_as_made_whole() {
 }
 
 #[test]
+fn random_edits_of_valve_boxes_leave_the_plan_as_made_whole() {
+    use crate::oracle_tests::Dice;
+    for seed in [3u64, 17, 29] {
+        let mut s = plain();
+        let level = s.model.levels()[0].0;
+        let view = crate::render::View { cx: 3000.0, cy: 3000.0, scale: 0.1, width: 600, height: 600, angle: 0.0 };
+        let mut dice = Dice(seed);
+        let (mut kept, mut done) = (None, 0);
+        for step in 0..40 {
+            let all: Vec<Id> = s.model.elements.iter().filter(|(_, e)| matches!(e, Element::Component(_))).map(|(id, _)| *id).collect();
+            let boxed: Vec<Id> = all.iter().copied().filter(|id| super::zones::valve_kind(&s.model, *id) == Some("valve_box")).collect();
+            let (one, hub) = (all.get(dice.below(all.len())).copied(), boxed.get(dice.below(boxed.len())).copied());
+            let at = json!([500 * dice.below(13), 500 * dice.below(13)]);
+            let scale = [20, 50, 100, 200][dice.below(4)];
+            let types = ["250 x 250", "430 x 300", "630 x 400", "1200 x 600"];
+            let (cmd, p) = match (dice.below(10), one, hub) {
+                (0, Some(id), _) => ("move", json!({"ids": [id], "by": [500, -500]})),
+                (1, Some(id), _) => ("delete", json!({"ids": [id]})),
+                (2, _, Some(id)) => ("modify", json!({"id": id, "type": types[dice.below(4)]})),
+                (3, _, Some(id)) => ("modify", json!({"id": id, "angle": 30 * dice.below(12)})),
+                (4, _, Some(id)) => ("copy", json!({"ids": [id], "by": [1500, 0]})),
+                (5, _, Some(id)) if step % 2 == 0 => {
+                    ("modify", json!({"id": id, "params": {"Valves": dice.below(9), "Branching": dice.below(2) == 0}}))
+                }
+                (5, _, Some(id)) => (
+                    "valve",
+                    json!({"at": s.model.elements.get(id).and_then(|e| match e {
+                        Element::Component(c) => Some([c.at.0, c.at.1]),
+                        _ => None,
+                    })}),
+                ),
+                (6, _, _) => ("scale", json!({"view": level, "scale": scale})),
+                _ => ("valve", json!({"at": at, "kind": "valve_box", "zones": dice.below(7)})),
+            };
+            let before = std::sync::Arc::clone(&s.model);
+            if s.execute(cmd, &p).is_err() {
+                assert!(s.model == before, "seed {seed}, step {step}: a refused {cmd} changes nothing");
+                continue;
+            }
+            done += 1;
+            let (_, now) = crate::render::draw_near_kept(&s.model, level, view, false, kept.take());
+            kept = Some(now);
+        }
+        assert!(done > 25, "seed {seed}: only {done} edits went through");
+    }
+}
+
+#[test]
 fn a_throw_shows_in_a_plan_zoomed_in_off_its_head() {
     let mut s = Session::new();
     head(&mut s, json!({"at": [0, 0], "kind": "rotor", "radius": 9000}));
@@ -1118,32 +1166,33 @@ fn drip_lines_give_their_water_in_their_zone_and_count_as_no_sprinklers() {
 }
 
 #[test]
-fn a_valve_box_holds_its_valves_and_warns_past_its_capacity() {
+fn a_valve_boxs_valves_take_their_water_from_its_inlet() {
     let (mut s, pump) = garden(100.0, 2715.0);
-    // The main ends at the box's inlet, 300 under its lid; the valves stand in it with no pipe before them.
-    let bx = run(&mut s, "valve", json!({"at": [3000, 0], "kind": "valve_box", "type": "250 x 250", "host": {"level": "Level 1"}}))["id"]
-        .clone();
-    run(&mut s, "modify", json!({"id": bx, "type": "630 x 400", "offset": 300}));
-    let place = |s: &mut Session, y: f64, name: &str| {
-        let p = json!({"family": "Zone Valve", "type": "DN 25", "at": [3150, y], "offset": 300, "params": {"Zone": name}});
-        run(s, "component", p)["id"].as_u64().unwrap()
-    };
-    let mut valves = Vec::new();
-    for (i, y) in [-150.0, 0.0, 150.0].into_iter().enumerate() {
-        valves.push(place(&mut s, y, &format!("Z{i}")));
-        run(&mut s, "irrigation_pipe", json!({"points": [[3200, y], [6000, y * 20.0]], "offset": 0, "size": 25}));
-        spray(&mut s, 6000.0, y * 20.0);
+    // The main ends at the box's inlet, 300 under its lid; its valves have no pipe before them.
+    let bx = run(
+        &mut s,
+        "valve",
+        json!({"at": [3000, 0], "kind": "valve_box", "type": "630 x 400", "zones": ["Z0", "Z1", "Z2"], "host": {"level": "Level 1"}}),
+    );
+    let (bx, valves) = (bx["id"].clone(), bx["valves"].clone());
+    run(&mut s, "modify", json!({"id": bx, "offset": 300}));
+    for (i, v) in valves.as_array().unwrap().iter().enumerate() {
+        let (o, y) = (outlet(&s, v.as_u64().unwrap()), 3000.0 + 3000.0 * i as f64);
+        run(&mut s, "irrigation_pipe", json!({"points": [[o[0], o[1]], [o[0], y]], "offset": o[2], "size": 25}));
+        spray(&mut s, o[0], y);
     }
     let r = run(&mut s, "irrigation_check", json!({}));
-    assert_eq!(r["boxes"], json!([{"id": bx, "valves": valves, "holds": 6}]), "{r}");
+    assert_eq!(r["boxes"], json!([{"id": bx, "valves": valves, "fits": true}]), "{r}");
     for i in 0..3 {
         let z = zone_of(&r, &format!("Z{i}"));
         assert_eq!((&z["source"], &z["box"], &z["sprinklers"]), (&json!(pump), &bx, &json!(1)), "{z}");
     }
     assert_eq!(r["ok"], json!(true), "{r}");
-    run(&mut s, "family", json!({"name": "Valve Box", "types": {"630 x 400": {"Length": 630, "Width": 400, "Valves": 2}}}));
+    // A box too short for them still has them, each fed, and the check says so.
+    run(&mut s, "modify", json!({"id": bx, "type": "250 x 250"}));
     let r = run(&mut s, "irrigation_check", json!({}));
-    assert_eq!(faults(&r), ["box_full"], "{r}");
+    assert!(faults(&r).contains(&"box_tight".to_string()) || faults(&r).iter().any(|f| *f == "box_tight"), "{r}");
+    assert_eq!((&r["boxes"][0]["valves"], &r["boxes"][0]["fits"]), (&valves, &json!(false)), "{r}");
 }
 
 #[test]
@@ -1558,4 +1607,456 @@ fn drip_lines_water_the_bed_they_run_through_and_say_when_there_is_none() {
     let z = zone_of(&r, "Drip");
     // 32 L an hour over 16 m²: 2 mm an hour.
     assert!((n(&z["area_m2"]) - 16.0).abs() < 0.2 && (n(&z["minutes_week"]) - 600.0).abs() < 15.0, "{z}");
+}
+
+// ---- Valve boxes with their own valves, and connectors one can find ----
+
+/// A valve box of `zones` at the origin turned `angle`, its id and its valves'.
+fn boxed(s: &mut Session, zones: Value, more: Value) -> (Id, Vec<Id>) {
+    let mut p = json!({"kind": "valve_box", "at": [0, 0], "zones": zones});
+    for (k, v) in more.as_object().into_iter().flatten() {
+        p[k] = v.clone();
+    }
+    let made = run(s, "valve", p);
+    (made["id"].as_u64().unwrap(), made["valves"].as_array().unwrap().iter().filter_map(Value::as_u64).collect())
+}
+
+fn outlet(s: &Session, id: Id) -> crate::view3d::P3 {
+    let Some(Element::Component(c)) = s.model.elements.get(id) else { panic!() };
+    s.model.component_connectors(c).into_iter().find(|(k, ..)| k.name == "Outlet").and_then(|(_, at, _)| at).unwrap()
+}
+
+#[test]
+fn a_valve_box_is_placed_with_its_valves_in_a_row_each_an_outlet_of_its_own() {
+    let mut s = Session::new();
+    let (id, valves) = boxed(&mut s, json!(3), json!({}));
+    assert_eq!(json_of(&s, id)["type"], "430 x 300", "the smallest that holds three");
+    assert_eq!(valves.len(), 3);
+    let outs: Vec<_> = valves.iter().map(|v| outlet(&s, *v)).collect();
+    // All out of the same long side, from the inlet's end on, evenly apart.
+    assert!(outs.iter().all(|p| (p[1] - outs[0][1]).abs() < 1e-6 && p[1] > 0.0 && p[1] <= 150.0), "{outs:?}");
+    assert!((outs[1][0] - outs[0][0] - 430.0 / 3.0).abs() < 1e-3 && (outs[2][0] - outs[1][0] - 430.0 / 3.0).abs() < 1e-3, "{outs:?}");
+    let w = s.model.irrigation().unwrap();
+    assert_eq!(w.boxes[&id], valves);
+    assert_eq!(w.zones.iter().map(|z| z.name.as_str()).collect::<Vec<_>>(), ["Zone 1", "Zone 2", "Zone 3"]);
+    // Water into the box reaches every loop drawn from an outlet.
+    let pump = json!({"family": "Irrigation Pump", "type": "DN 50", "at": [-2200, 0], "offset": -440, "params": {"Available Flow": 90, "Available Pressure": 400}});
+    run(&mut s, "component", pump);
+    run(&mut s, "irrigation_pipe", json!({"points": [[-2000, 0], [-215, 0]], "offset": -300, "size": 32}));
+    for (k, p) in outs.iter().enumerate() {
+        let end = [p[0], 3000.0 + 1000.0 * k as f64];
+        run(&mut s, "irrigation_pipe", json!({"points": [[p[0], p[1]], end], "offset": p[2], "size": 25}));
+        run(&mut s, "sprinkler", json!({"at": end}));
+    }
+    let w = s.model.irrigation().unwrap();
+    assert!(w.zones.iter().all(|z| z.heads.len() == 1 && z.source.is_some()), "{:?}", w.zones);
+}
+
+#[test]
+fn a_valve_box_takes_names_a_size_and_warns_where_its_valves_dont_fit() {
+    let mut s = Session::new();
+    let (_, valves) = boxed(&mut s, json!(["Lawn", "Roses"]), json!({"type": "630 x 400", "size": 32, "depth": 400}));
+    assert_eq!(valves.iter().map(|v| super::zones::zone_name(&s.model, *v)).collect::<Vec<_>>(), ["Lawn", "Roses"]);
+    assert_eq!(json_of(&s, valves[0])["type"], "DN 32");
+    assert!((outlet(&s, valves[1])[2] + 400.0).abs() < 1e-6);
+    // The names go on from what there is.
+    let (_, more) = boxed(&mut s, json!(1), json!({"at": [5000, 0]}));
+    assert_eq!(super::zones::zone_name(&s.model, more[0]), "Zone 1");
+    let (_, more) = boxed(&mut s, json!(1), json!({"at": [9000, 0]}));
+    assert_eq!(super::zones::zone_name(&s.model, more[0]), "Zone 2");
+    // More than fit are made all the same, and the reply, the project's warnings and the check say so.
+    let tight = run(&mut s, "valve", json!({"kind": "valve_box", "type": "430 x 300", "at": [0, 9000], "zones": 6}));
+    assert_eq!(tight["valves"].as_array().unwrap().len(), 6);
+    let said = tight["warnings"][0].as_str().unwrap();
+    assert!(said.contains("6 valves") && said.contains("Branching"), "{said}");
+    assert!(s.model.warnings().iter().any(|w| w.contains(&format!("valve box {}", tight["id"]))), "{:?}", s.model.warnings());
+    let frame = super::boxes::over(&s.model, P2(0.0, 9000.0)).unwrap().1;
+    for v in tight["valves"].as_array().unwrap() {
+        let o = outlet(&s, v.as_u64().unwrap());
+        assert!(frame.holds(P2(o[0], o[1])), "in the box, close together: {o:?}");
+    }
+    // Room enough on both sides of the manifold, or in the type taken when none is named.
+    run(&mut s, "modify", json!({"id": tight["id"], "params": {"Branching": true}}));
+    assert!(super::boxes::tight(&s.model, tight["id"].as_u64().unwrap()).is_empty(), "{:?}", s.model.warnings());
+    let (id, _) = boxed(&mut s, json!(6), json!({"at": [0, 12000]}));
+    assert_eq!(json_of(&s, id)["type"], "1000 x 500");
+    let (id, _) = boxed(&mut s, json!(6), json!({"at": [0, 15000], "branching": true}));
+    assert_eq!(json_of(&s, id)["type"], "430 x 300");
+    // None long enough: the longest.
+    let (id, valves) = boxed(&mut s, json!(30), json!({"at": [0, 18000]}));
+    assert_eq!((&json_of(&s, id)["type"], valves.len()), (&json!("1200 x 600"), 30));
+    for bad in [json!(-1), json!(1.5), json!("x"), json!([1]), json!(1e300), json!(101)] {
+        refused(&mut s, "valve", json!({"kind": "valve_box", "at": [0, 21000], "zones": bad}));
+    }
+    refused(&mut s, "valve", json!({"at": [0, 21000], "zones": 2}));
+    for bad in [json!(-1), json!(2.5), json!(101), json!(1e300)] {
+        refused(&mut s, "modify", json!({"id": id, "params": {"Valves": bad}}));
+    }
+    let (_, none) = boxed(&mut s, json!(0), json!({"at": [0, 24000]}));
+    assert!(none.is_empty());
+}
+
+#[test]
+fn a_zone_valve_placed_in_a_box_is_the_boxs_next() {
+    let mut s = Session::new();
+    let (id, valves) = boxed(&mut s, json!(1), json!({"type": "430 x 300", "angle": 90}));
+    let v = run(&mut s, "valve", json!({"at": [10, 120], "zone": "Beds"}))["id"].as_u64().unwrap();
+    let (a, b) = (outlet(&s, valves[0]), outlet(&s, v));
+    // The box turned a quarter: its row runs north, its outlets west; the two share its length.
+    assert!((a[0] - b[0]).abs() < 1e-3 && (b[1] - a[1] - 215.0).abs() < 1e-3, "{a:?} {b:?}");
+    assert_eq!(super::boxes::seat(&s.model, v).map(|x| (x.id, x.number)), Some((id, 2)));
+    assert_eq!(json_of(&s, id)["params"]["Valves"], json!(2.0), "the box says how many it has");
+    // Named by the box, wherever the click was; as a component placed there too.
+    let w = run(&mut s, "valve", json!({"at": [2000, 0], "box": id}))["id"].as_u64().unwrap();
+    let c = run(&mut s, "component", json!({"family": "Zone Valve", "type": "DN 25", "at": [0, 50]}))["id"].as_u64().unwrap();
+    assert_eq!(super::boxes::valves_in(&s.model, id), [valves[0], v, w, c]);
+    assert!((outlet(&s, c)[0] - a[0]).abs() < 1e-3, "in the row with the others");
+    // One moved out is out, one deleted is gone: the rest close up.
+    run(&mut s, "move", json!({"ids": [w], "by": [5000, 0]}));
+    run(&mut s, "delete", json!({"ids": [valves[0]]}));
+    assert_eq!(super::boxes::valves_in(&s.model, id), [v, c]);
+    assert_eq!(super::boxes::seat(&s.model, v).map(|x| x.number), Some(1));
+    assert!(super::boxes::seat(&s.model, w).is_none() && json_of(&s, id)["params"]["Valves"] == json!(2.0));
+    refused(&mut s, "valve", json!({"at": [0, 0], "box": v}));
+    refused(&mut s, "valve", json!({"at": [0, 0], "box": id, "kind": "backflow"}));
+}
+
+#[test]
+fn a_branching_box_has_its_valves_in_pairs_out_of_both_sides() {
+    let mut s = Session::new();
+    let (id, valves) = boxed(&mut s, json!(5), json!({"branching": true, "type": "630 x 400"}));
+    let outs: Vec<_> = valves.iter().map(|v| outlet(&s, *v)).collect();
+    for (k, o) in outs.iter().enumerate() {
+        assert!(if k % 2 == 0 { o[1] > 50.0 } else { o[1] < -50.0 }, "{k}: {outs:?}");
+        assert!((o[0] - outs[k - k % 2][0]).abs() < 1e-6, "back to back: {outs:?}");
+    }
+    assert!((outs[2][0] - outs[0][0] - 210.0).abs() < 1e-6 && (outs[4][0] - outs[2][0] - 210.0).abs() < 1e-6, "{outs:?}");
+    // Its symbol has them on both sides too, each number once.
+    assert_eq!(numbers_drawn(&s, id, 100.0), (1..=5).map(|k| Some(k.to_string())).collect::<Vec<_>>());
+    run(&mut s, "modify", json!({"id": id, "params": {"Branching": false}}));
+    assert!(valves.iter().all(|v| outlet(&s, *v)[1] > 0.0), "in a row again");
+}
+
+#[test]
+fn a_boxs_pipes_stay_joined_as_it_is_recounted_resized_and_branched() {
+    let mut s = Session::new();
+    let (id, valves) = boxed(&mut s, json!(3), json!({"type": "630 x 400"}));
+    for (k, v) in valves.iter().enumerate() {
+        let o = outlet(&s, *v);
+        run(&mut s, "irrigation_pipe", json!({"points": [[o[0], o[1]], [o[0], 3000.0 + 500.0 * k as f64]], "offset": o[2], "size": 25}));
+    }
+    let joined = |s: &Session| {
+        valves
+            .iter()
+            .filter(|v| s.model.elements.contains_key(**v))
+            .all(|v| crate::routing::offered::offered(&s.model, *v).iter().all(|o| o.joined))
+    };
+    assert!(joined(&s));
+    for change in [json!({"params": {"Valves": 6}}), json!({"type": "1000 x 500"}), json!({"params": {"Valves": 2}})] {
+        let mut p = change.clone();
+        p["id"] = json!(id);
+        run(&mut s, "modify", p);
+        assert!(joined(&s), "{change}");
+    }
+    assert_eq!(super::boxes::valves_in(&s.model, id), valves[..2], "the last ones go");
+}
+
+#[test]
+fn a_box_says_how_deep_it_is_and_warns_of_pipes_under_it() {
+    let mut s = Session::new();
+    let (id, _) = boxed(&mut s, json!(2), json!({}));
+    let foot = |s: &Session| {
+        let Some(Element::Component(c)) = s.model.elements.get(id) else { panic!() };
+        s.model.component_pieces(c).iter().map(|p| p.bottom).fold(0.0, f64::min)
+    };
+    assert!((foot(&s) + 450.0).abs() < 1e-6, "{}", foot(&s));
+    run(&mut s, "modify", json!({"id": id, "params": {"Box Depth": 900}}));
+    assert!((foot(&s) + 900.0).abs() < 1e-6);
+    assert!(super::boxes::tight(&s.model, id).is_empty());
+    run(&mut s, "modify", json!({"id": id, "params": {"Box Depth": 250}}));
+    assert!(super::boxes::tight(&s.model, id)[0].contains("Box Depth"), "{:?}", super::boxes::tight(&s.model, id));
+    // Placed: as deep as asked, else as far under its pipes as ever.
+    let depth = |s: &Session, more: Value| json_of(s, more.as_u64().unwrap())["params"]["Box Depth"].as_f64().unwrap();
+    let a = run(&mut s, "valve", json!({"at": [5000, 0], "kind": "valve_box", "box_depth": 700}))["id"].clone();
+    let b = run(&mut s, "valve", json!({"at": [9000, 0], "kind": "valve_box", "depth": 600}))["id"].clone();
+    assert_eq!((depth(&s, a), depth(&s, b)), (700.0, 750.0));
+    for bad in [json!(0), json!(-5), json!(1e9)] {
+        refused(&mut s, "modify", json!({"id": id, "params": {"Box Depth": bad}}));
+    }
+}
+
+#[test]
+fn a_box_placed_as_a_component_has_the_valves_it_says_and_one_of_an_older_project_keeps_working() {
+    let mut s = Session::new();
+    let id = run(&mut s, "component", json!({"family": "Valve Box", "type": "430 x 300", "at": [0, 0]}))["id"].as_u64().unwrap();
+    assert_eq!(super::boxes::valves_in(&s.model, id).len(), 3);
+    // Before a box had a number of its own, its type said how many it holds.
+    let of_type = |n: usize| json!({"430 x 300": {"Length": 430, "Width": 300, "Valves": n}});
+    let number = |name: &str, x: f64| json!({"name": name, "kind": if name == "Valves" { "number" } else { "length" }, "value": x});
+    let old = json!({
+        "name": "Old Box", "category": "irrigationvalve", "kind": "valve_box", "types": of_type(3),
+        "parameters": [number("Length", 430.0), number("Width", 300.0), number("Valves", 3.0)],
+        "forms": [{"profile": [["-Length / 2", "-Width / 2"], ["Length / 2", "-Width / 2"], ["Length / 2", "Width / 2"], ["-Length / 2", "Width / 2"]], "from": -400, "to": 0}]
+    });
+    run(&mut s, "family", old);
+    let made = run(&mut s, "valve", json!({"family": "Old Box", "type": "430 x 300", "at": [5000, 0], "zones": 2}));
+    let id = made["id"].as_u64().unwrap();
+    assert_eq!(super::boxes::valves_in(&s.model, id).len(), 2);
+    run(&mut s, "family", json!({"name": "Old Box", "types": of_type(6)}));
+    assert_eq!(super::boxes::valves_in(&s.model, id).len(), 6);
+    assert!(refused(&mut s, "valve", json!({"family": "Old Box", "at": [9000, 0], "branching": true})).contains("Branching"));
+}
+
+#[test]
+fn a_valve_stands_level_with_its_manifold_on_sloping_ground() {
+    let mut s = plain();
+    ridge(&mut s);
+    let made = run(&mut s, "valve", json!({"kind": "valve_box", "at": [4000, 4000], "zones": 6, "angle": 30}));
+    let Some(Element::Component(b)) = s.model.elements.get(made["id"].as_u64().unwrap()) else { panic!() };
+    let inlet = s.model.component_connectors(b)[0].1.unwrap()[2];
+    for v in made["valves"].as_array().unwrap() {
+        let z = outlet(&s, v.as_u64().unwrap())[2];
+        assert!((z - inlet).abs() < 0.01, "{z} {inlet}");
+    }
+    // On the ground as on a level: found, recounted, and its connectors under the pointer.
+    let id = made["id"].as_u64().unwrap();
+    assert_eq!(super::boxes::over(&s.model, P2(4000.0, 4000.0)).map(|x| x.0), Some(id));
+    run(&mut s, "modify", json!({"id": id, "params": {"Valves": 7}}));
+    let seventh = *super::boxes::valves_in(&s.model, id).last().unwrap();
+    assert!((outlet(&s, seventh)[2] - inlet).abs() < 0.01);
+    let level = s.model.levels()[0].0;
+    let at = super::symbol::shown_at(&s.model, seventh, 1, 100.0).unwrap();
+    assert_eq!(super::symbol::connector_under(&s.model, level, 100.0, at, &|_| true).map(|u| u.id), Some(seventh));
+}
+
+/// The numbers a plan at 1 : `n` letters on the valves of box `id`, by valve; none for one it draws nothing of.
+fn numbers_drawn(s: &Session, id: Id, n: f64) -> Vec<Option<String>> {
+    let label = |v: &Id| {
+        let Some(Element::Component(c)) = s.model.elements.get(*v) else { panic!() };
+        let marks = super::symbol::of_component(&s.model, c, n).unwrap();
+        marks.into_iter().find_map(|(k, ..)| if let crate::family::Mark::Label { text, .. } = k { Some(text) } else { None })
+    };
+    super::boxes::valves_in(&s.model, id).iter().map(label).collect()
+}
+
+#[test]
+fn a_boxs_number_of_valves_changed_makes_that_many_and_its_length_changed_loses_none() {
+    let mut s = Session::new();
+    let (id, _) = boxed(&mut s, json!(3), json!({}));
+    let one_to = |n: usize| (1..=n).map(|k| Some(k.to_string())).collect::<Vec<_>>();
+    // As Properties and Type Properties change them.
+    run(&mut s, "modify", json!({"id": id, "params": {"Valves": 6}}));
+    assert_eq!(numbers_drawn(&s, id, 100.0), one_to(6));
+    run(&mut s, "family", json!({"name": "Valve Box", "types": {"430 x 300": {"Length": 1200, "Width": 300}}}));
+    for n in [10.0, 50.0, 100.0, 500.0] {
+        assert_eq!(numbers_drawn(&s, id, n), one_to(6), "1 : {n}");
+    }
+}
+
+#[test]
+fn a_box_takes_its_valves_along() {
+    let mut s = Session::new();
+    let (id, valves) = boxed(&mut s, json!(3), json!({}));
+    let place = |s: &Session, id: Id| outlet(s, id);
+    let was: Vec<_> = valves.iter().map(|v| place(&s, *v)).collect();
+    run(&mut s, "move", json!({"ids": [id], "by": [1000, 500, 100]}));
+    for (v, w) in valves.iter().zip(&was) {
+        let p = place(&s, *v);
+        assert!((p[0] - w[0] - 1000.0).abs() < 1e-6 && (p[1] - w[1] - 500.0).abs() < 1e-6 && (p[2] - w[2] - 100.0).abs() < 1e-6, "{p:?}");
+    }
+    // Selected with some of them, no valve goes twice.
+    run(&mut s, "move", json!({"ids": [id, valves[0]], "by": [-1000, -500, -100]}));
+    run(&mut s, "rotate", json!({"ids": [id], "about": [0, 0], "angle": 180}));
+    let p = place(&s, valves[0]);
+    assert!((p[0] + was[0][0]).abs() < 1e-3 && (p[1] + was[0][1]).abs() < 1e-3, "{p:?}");
+    run(&mut s, "mirror", json!({"ids": [id], "axis": [[0, 0], [1000, 0]]}));
+    assert!((place(&s, valves[0])[1] - was[0][1]).abs() < 1e-3);
+    assert_eq!(super::boxes::seat(&s.model, valves[2]).map(|x| x.number), Some(3));
+    let before = s.model.irrigation().unwrap().zones.len();
+    let copied = run(&mut s, "copy", json!({"ids": [id], "by": [3000, 0]}));
+    assert_eq!(copied["ids"].as_array().unwrap().len(), 4, "{copied}");
+    let w = s.model.irrigation().unwrap();
+    assert_eq!((before, w.zones.len()), (3, 6));
+    let mut names: Vec<_> = w.zones.iter().map(|z| z.name.clone()).collect();
+    names.sort();
+    names.dedup();
+    assert_eq!(names.len(), 6, "a copy's zones are zones of their own: {names:?}");
+    run(&mut s, "delete", json!({"ids": [id]}));
+    assert!(valves.iter().all(|v| s.model.elements.get(*v).is_none()), "deleted with its box");
+    assert_eq!(s.model.irrigation().unwrap().zones.len(), 3);
+}
+
+#[test]
+fn a_box_made_larger_or_turned_keeps_each_valve_in_its_slot() {
+    let mut s = Session::new();
+    let (id, valves) = boxed(&mut s, json!(3), json!({}));
+    run(&mut s, "modify", json!({"id": id, "type": "630 x 400"}));
+    let numbers = |s: &Session| valves.iter().map(|v| super::boxes::seat(&s.model, *v).map(|x| x.number)).collect::<Vec<_>>();
+    assert_eq!(numbers(&s), [Some(1), Some(2), Some(3)]);
+    run(&mut s, "modify", json!({"id": id, "angle": 90}));
+    assert_eq!(numbers(&s), [Some(1), Some(2), Some(3)]);
+    assert!(outlet(&s, valves[0])[0] < 0.0, "turned with it");
+    // Too small for them, it keeps them all.
+    run(&mut s, "modify", json!({"id": id, "type": "250 x 250"}));
+    assert_eq!(numbers(&s), [Some(1), Some(2), Some(3)]);
+    assert_eq!(s.model.irrigation().unwrap().boxes[&id], valves);
+}
+
+#[test]
+fn a_valve_boxs_symbol_has_room_for_every_valve_whatever_the_box_and_says_when_it_isnt_to_scale() {
+    use crate::family::Mark;
+    let mut s = Session::new();
+    let (id, _) = boxed(&mut s, json!(10), json!({"type": "430 x 300"}));
+    let marks = |s: &Session, id: Id, n: f64| {
+        let Some(Element::Component(c)) = s.model.elements.get(id) else { panic!() };
+        super::symbol::of_component(&s.model, c, n).unwrap()
+    };
+    let text = |s: &Session, n: f64| {
+        let label = |(k, ..): crate::family::Tagged| if let Mark::Label { text, .. } = k { Some(text) } else { None };
+        marks(s, id, n).into_iter().find_map(label)
+    };
+    let reach = |k: &[crate::family::Tagged]| {
+        k.iter().filter(|(m, ..)| matches!(m, Mark::Fill { .. })).flat_map(|(m, ..)| m.points()).map(|p| p.0).fold(0.0, f64::max)
+    };
+    // 4 mm valves a column of 3.8 mm of paper each at the least.
+    for (branching, columns) in [(false, 10.0), (true, 5.0)] {
+        run(&mut s, "modify", json!({"id": id, "params": {"Branching": branching}}));
+        for n in [50.0, 100.0, 200.0, 500.0] {
+            assert_eq!(numbers_drawn(&s, id, n).iter().flatten().count(), 10, "1 : {n}");
+            let half = reach(&marks(&s, id, n));
+            assert!((half - (columns * 3.8 * n / 2.0).max(215.0)).abs() < 1e-6, "1 : {n}: {half}");
+            assert_eq!(text(&s, n).as_deref(), Some("Not to scale"));
+        }
+    }
+    // As large on paper as a symbol or larger, it is drawn as it is, and says nothing.
+    run(&mut s, "modify", json!({"id": id, "type": "1200 x 600"}));
+    assert_eq!((reach(&marks(&s, id, 20.0)), text(&s, 20.0)), (600.0, None));
+    // Each valve's line leaves the symbol over the outlet its pipe is on.
+    for n in [20.0, 100.0] {
+        for (k, v) in super::boxes::valves_in(&s.model, id).into_iter().enumerate() {
+            let o = outlet(&s, v);
+            let at = super::symbol::shown_at(&s.model, v, 1, n).unwrap();
+            assert!((at.0 - o[0]).abs() < 1e-6 && (at.1 > 0.0) == (k % 2 == 0), "{at:?} {o:?}");
+            assert!(marks(&s, v, n).iter().any(|(m, ..)| m.points().iter().any(|p| p.dist(at) < 1e-6)));
+        }
+    }
+}
+
+#[test]
+fn a_valve_boxs_symbol_covers_the_pipes_under_it_whichever_was_made_first() {
+    let mut s = Session::new();
+    // A pipe through where the box will be, and one after it.
+    run(&mut s, "irrigation_pipe", json!({"points": [[-3000, 100], [3000, 100]], "offset": -900, "size": 25}));
+    let (id, _) = boxed(&mut s, json!(4), json!({"at": [0, 0]}));
+    run(&mut s, "irrigation_pipe", json!({"points": [[-3000, 250], [3000, 250]], "offset": -900, "size": 25}));
+    let level = s.model.levels()[0].0;
+    let view = crate::render::View { cx: 0.0, cy: 0.0, scale: 0.2, width: 400, height: 400, angle: 0.0 };
+    let d = crate::render::draw(&s.model, level, view);
+    // Between two valves' columns, the top thing drawn is the box, not a pipe.
+    for y in [100.0, 250.0] {
+        assert_eq!(d.pick(d.view.px(P2(0.0, y)), 1.0).map(|x| x == id || super::boxes::seat(&s.model, x).is_some()), Some(true), "{y}");
+    }
+}
+
+#[test]
+fn a_through_valves_symbol_has_a_stub_each_side_and_says_which_way_it_goes() {
+    use crate::family::Mark;
+    for kind in ["zone_valve", "master_valve", "backflow"] {
+        let marks = super::symbol::marks(kind, 400.0, 0.0, std::f64::consts::TAU);
+        let xs = marks.iter().flat_map(|m| m.points()).map(|p| p.0);
+        assert!(xs.clone().fold(0.0, f64::min) < -201.0 && xs.fold(0.0, f64::max) > 201.0, "{kind}");
+        let arrow = |m: &Mark| matches!(m, Mark::Line(p) if p.len() == 4 && p.iter().all(|p| p.0 > 200.0));
+        assert_eq!(marks.iter().filter(|m| arrow(m)).count(), 1, "{kind}: an arrowhead at its outlet alone");
+    }
+}
+
+#[test]
+fn a_point_on_either_side_of_a_valves_symbol_is_that_sides_connector() {
+    let mut s = Session::new();
+    let v = run(&mut s, "valve", json!({"at": [0, 0], "angle": 90}))["id"].as_u64().unwrap();
+    let level = s.model.levels()[0].0;
+    let under = |s: &Session, q: P2| super::symbol::connector_under(&s.model, level, 100.0, q, &|_| true).map(|c| (c.id, c.name, c.at));
+    let (id, name, at) = under(&s, P2(30.0, 180.0)).expect("on its outlet's side");
+    assert_eq!((id, name.as_str()), (v, "Outlet"));
+    assert!((at[1] - outlet(&s, v)[1]).abs() < 1e-6);
+    assert_eq!(under(&s, P2(0.0, -230.0)).map(|x| x.1).as_deref(), Some("Inlet"));
+    assert!(under(&s, P2(900.0, 0.0)).is_none());
+    assert!(super::symbol::connector_under(&s.model, level, 100.0, P2(0.0, 100.0), &|id| id != v).is_none(), "not one that is hidden");
+    // A sprinkler's one connector, from anywhere on its symbol.
+    let h = run(&mut s, "sprinkler", json!({"at": [5000, 0]}))["id"].as_u64().unwrap();
+    assert_eq!(under(&s, P2(5080.0, 60.0)).map(|x| x.0), Some(h));
+    // A box's slots: each its own valve's outlet; its other end, its inlet.
+    let (b, valves) = boxed(&mut s, json!(3), json!({"at": [0, 5000]}));
+    for (k, v) in valves.iter().enumerate() {
+        let x = (k as f64 - 1.0) * 380.0;
+        assert_eq!(under(&s, P2(x + 100.0, 5000.0 + 300.0)).map(|x| (x.0, x.1)), Some((*v, "Outlet".into())));
+    }
+    assert_eq!(under(&s, P2(-600.0, 4950.0)).map(|x| (x.0, x.1)), Some((b, "Inlet".into())));
+}
+
+#[test]
+fn the_valve_boxs_lid_comes_off() {
+    let mut s = Session::new();
+    let (id, _) = boxed(&mut s, json!(3), json!({}));
+    let pieces = |s: &Session| {
+        let Some(Element::Component(c)) = s.model.elements.get(id) else { panic!() };
+        s.model.component_pieces(c).len()
+    };
+    let closed = pieces(&s);
+    run(&mut s, "modify", json!({"id": id, "params": {"Lid": false}}));
+    assert_eq!(pieces(&s), closed - 1);
+    assert_eq!(s.model.irrigation().unwrap().boxes[&id].len(), 3, "it holds them open or shut");
+}
+
+#[test]
+fn a_pipes_tool_lands_on_the_connector_of_the_side_of_a_valve_it_is_on() {
+    use crate::snap::{Kind, Reach, Snaps, snap_with};
+    let mut s = Session::new();
+    let v = run(&mut s, "valve", json!({"at": [1000, 1000]}))["id"].as_u64().unwrap();
+    let level = s.model.levels()[0].0;
+    let at = |s: &Session, q: P2, routes: bool| {
+        let o = Snaps { run_centres: routes, ..Snaps::default() };
+        snap_with(&s.model, level, q, Reach { point: 20.0, line: 20.0 }, &[], false, &o, &[])
+    };
+    let out = outlet(&s, v);
+    let f = at(&s, P2(1240.0, 1070.0), true);
+    assert_eq!((f.kind, f.source), (Kind::Connector, Some(v)));
+    assert!(f.at.dist(P2(out[0], out[1])) < 1e-6, "{f:?}");
+    // Another tool's snaps are what they were.
+    assert_ne!(at(&s, P2(1240.0, 1070.0), false).kind, Kind::Connector);
+}
+
+#[test]
+fn a_component_offers_its_connectors_and_a_box_each_valves_outlet() {
+    use crate::routing::offered::offered;
+    let mut s = Session::new();
+    let v = run(&mut s, "valve", json!({"at": [0, 3000]}))["id"].as_u64().unwrap();
+    let got = offered(&s.model, v);
+    assert_eq!(got.iter().map(|o| (o.name.as_str(), o.joined)).collect::<Vec<_>>(), [("Inlet", false), ("Outlet", false)]);
+    assert!(got.iter().all(|o| o.category() == "irrigationpipe" && o.size.is_some()));
+    let p = got[1].at;
+    run(&mut s, "irrigation_pipe", json!({"points": [[p[0], p[1]], [3000, 3000]], "offset": p[2], "size": 20}));
+    assert_eq!(offered(&s.model, v).iter().map(|o| o.joined).collect::<Vec<_>>(), [false, true]);
+    let (id, valves) = boxed(&mut s, json!(["Lawn", "Beds"]), json!({}));
+    let got = offered(&s.model, id);
+    assert_eq!(got[0].name, "Inlet");
+    assert_eq!(got[1..].iter().map(|o| o.slot.clone().unwrap()).collect::<Vec<_>>(), [(1, "Lawn".to_string()), (2, "Beds".to_string())]);
+    assert_eq!(got[1..].iter().map(|o| o.id).collect::<Vec<_>>(), valves);
+    assert_eq!(offered(&s.model, valves[0]).len(), 1, "its inlet is the manifold's");
+}
+
+#[test]
+fn a_box_in_a_group_has_its_own_valves_in_every_instance() {
+    let mut s = Session::new();
+    let (id, _) = boxed(&mut s, json!(3), json!({}));
+    let made = run(&mut s, "create_group", json!({"ids": [id], "name": "Valves"}));
+    let placed = run(&mut s, "copy", json!({"ids": [made["id"]], "by": [5000, 0]}));
+    assert!(!placed.is_null());
+    let all = super::boxes::boxes(&s.model);
+    assert_eq!(all.len(), 2);
+    for (b, frame) in all {
+        let mine = super::boxes::valves_in(&s.model, b);
+        assert_eq!(mine.len(), 3, "box {b}");
+        assert!(mine.iter().all(|v| frame.holds(P2(outlet(&s, *v)[0], outlet(&s, *v)[1]))), "in its own box");
+    }
 }

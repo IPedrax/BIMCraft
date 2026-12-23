@@ -66,11 +66,22 @@ fn sizes() -> Value {
     Value::Object(SIZES.iter().map(|dn| (format!("DN {dn}"), json!({CONNECTION: dn}))).collect())
 }
 
+/// How thick a valve box's walls and its lid are, mm: a body for the drawings, no maker's.
+pub const WALL: u32 = 15;
+const LID: u32 = 25;
+
 /// How far under the ground it stands on a valve's pipe lies, mm: the instance parameter every valve has.
 pub const PIPE_DEPTH: &str = "Pipe Depth";
+/// How deep a valve box is, from its lid to its foot, mm: its own, as risers make it deeper.
+pub const BOX_DEPTH: &str = "Box Depth";
+/// Whether a valve box's valves branch off both sides of its manifold: its own.
+pub const BRANCHING: &str = "Branching";
+/// How far a box goes under its pipes where nobody says how deep it is, mm.
+pub const UNDER_PIPES: f64 = 150.0;
 
 /// The valves, each standing on the ground with its body `Pipe Depth` straight under it, so on a slope it stays on its pipe:
-/// water goes through from its inlet, on the side its x comes from, to its outlet. A valve box's lid is flush with the ground.
+/// water goes through from its inlet, on the side its x comes from, to its outlet. A valve box is four walls, a manifold down its
+/// middle that its valves stand on, `Box Depth` deep, and a lid flush with the ground, which its `Lid` takes off.
 fn valves(language: Language) -> Vec<(String, Value)> {
     let (c, material) = (CONNECTION, json!({"name": "Material", "kind": "material", "value": language.word("PVC")}));
     let depth = json!({"name": PIPE_DEPTH, "kind": "length", "instance": true, "value": 300.0});
@@ -88,22 +99,34 @@ fn valves(language: Language) -> Vec<(String, Value)> {
     };
     let zone = json!({"name": zones::ZONE, "kind": "text", "instance": true, "value": ""});
     let boxes = json!({
-        "250 x 250": {"Length": 250, "Width": 250, zones::CAPACITY: 1},
-        "430 x 300": {"Length": 430, "Width": 300, zones::CAPACITY: 3},
-        "630 x 400": {"Length": 630, "Width": 400, zones::CAPACITY: 6},
-        "1000 x 500": {"Length": 1000, "Width": 500, zones::CAPACITY: 10}
+        "250 x 250": {"Length": 250, "Width": 250},
+        "430 x 300": {"Length": 430, "Width": 300},
+        "630 x 400": {"Length": 630, "Width": 400},
+        "1000 x 500": {"Length": 1000, "Width": 500},
+        "1200 x 600": {"Length": 1200, "Width": 600}
     });
-    let floor = format!("-({PIPE_DEPTH} + 150)");
+    let floor = format!("-({BOX_DEPTH})");
+    let (long, wide) = (["-Length / 2", "Length / 2"], ["-Width / 2", "Width / 2"]);
+    let mut lid = body(long, wide, [&format!("-{LID}"), "0"]);
+    lid["visible"] = json!("Lid");
+    let side = |x: [&str; 2], y: [&str; 2]| body(x, y, [&floor, &format!("-{LID}")]);
+    let ends = [format!("-Length / 2 + {WALL}"), format!("Length / 2 - {WALL}")];
+    let sides = [format!("-Width / 2 + {WALL}"), format!("Width / 2 - {WALL}")];
+    let between = [sides[0].as_str(), sides[1].as_str()];
     let valve_box = json!({
         "category": "irrigationvalve", "kind": "valve_box", "work_plane_based": true,
-        "parameters": [length("Length", 430.0), length("Width", 300.0), number(zones::CAPACITY, false, 3.0), length(c, 32.0), depth.clone(),
-                       material.clone()],
+        "parameters": [length("Length", 430.0), length("Width", 300.0), number(zones::CAPACITY, true, 3.0),
+                       {"name": BRANCHING, "kind": "yesno", "instance": true, "value": false},
+                       {"name": BOX_DEPTH, "kind": "length", "instance": true, "value": 300.0 + UNDER_PIPES}, length(c, 32.0), depth.clone(),
+                       {"name": "Lid", "kind": "yesno", "instance": true, "value": true}, material.clone()],
         "types": boxes,
         "forms": [
-            body(["-Length / 2", "Length / 2"], ["-Width / 2", "Width / 2"], [&floor, "0"]),
-            {"profile": [["-Length / 2 + 15", "-Width / 2 + 15"], ["Length / 2 - 15", "-Width / 2 + 15"],
-                         ["Length / 2 - 15", "Width / 2 - 15"], ["-Length / 2 + 15", "Width / 2 - 15"]],
-             "from": floor, "to": -25, "void": true}
+            side(long, [wide[0], &sides[0]]),
+            side(long, [&sides[1], wide[1]]),
+            side([long[0], &ends[0]], between),
+            side([&ends[1], long[1]], between),
+            body([long[0], &ends[1]], [&format!("-({c} / 2)"), &format!("{c} / 2")], [&up(-0.5), &up(0.5)]),
+            lid
         ],
         "connectors": [pipe("Inlet", "in", ["-Length / 2", "0", &axis], [-1, 0, 0])]
     });

@@ -40334,6 +40334,90 @@ msgctxt "category-plural"
 msgid "Irrigation Zones"
 msgstr ""
 
+#: crates/ui-egui/src/site/irrigation.rs:304
+#: crates/ui-egui/src/site/irrigation.rs:431
+msgid "Box Depth:"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:345
+#: crates/ui-egui/src/site/irrigation.rs:446
+msgid "Box Depth: `{}` is not a length"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:454
+msgid "Built {} by {}. Its symbol in plan is not to scale"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:457
+msgid "Doesn't fit: {}"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:80
+msgid "How deep the box is, from its lid to its foot. Blank, 150 mm under its pipes"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:87
+msgid "How many zone valves stand in the box, each with an outlet of its own to draw its zone's pipe from"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:92
+msgid "Layout:"
+msgstr ""
+
+#: crates/core/src/irrigation/symbol.rs:23
+msgid "Not to scale"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation_check.rs:160
+msgid "Select this zone and go to it in the view"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation_check.rs:190
+msgid "Select what warning {} is about and go to it"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:455
+msgid "The plan draws every valve large enough to read, whatever the box's size, which its type gives"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:282
+msgid "To Hold Its Valves"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:84
+msgid "Valves:"
+msgstr ""
+
+#: crates/ui-egui/src/connectors.rs:117
+msgctxt "connector"
+msgid "Inlet"
+msgstr ""
+
+#: crates/ui-egui/src/connectors.rs:118
+msgctxt "connector"
+msgid "Outlet"
+msgstr ""
+
+#: crates/ui-egui/src/connectors.rs:126
+msgctxt "connector"
+msgid "connected"
+msgstr ""
+
+#: crates/ui-egui/src/connectors.rs:126
+msgctxt "connector"
+msgid "open"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:93
+msgctxt "valve box"
+msgid "Branching"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:93
+msgctxt "valve box"
+msgid "In a Row"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0.75 英寸 (19.05 mm) 装订边距"
@@ -52650,4 +52734,10 @@ msgstr ""
 #~ msgstr ""
 #: crates/ui-egui/src/editor/modify.rs:611
 #~ msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
+#~ msgstr ""
+#: crates/ui-egui/src/connectors.rs:119
+#~ msgid "connected"
+#~ msgstr ""
+#: crates/ui-egui/src/connectors.rs:119
+#~ msgid "open"
 #~ msgstr ""

@@ -5985,14 +5985,17 @@ pub(crate) mod stage {
     pub(crate) const INFILL: u16 = 19;
     pub(crate) const OPENING: u16 = 20;
     pub(crate) const PROJECTION: u16 = 21;
-    pub(crate) const PROPERTY: u16 = 22;
+    /// Valve boxes' symbols, over the pipes in them, and then their valves'.
+    pub(crate) const BOX: u16 = 22;
+    pub(crate) const BOXED: u16 = 23;
+    pub(crate) const PROPERTY: u16 = 24;
     /// Pictures in front of the model.
-    pub(crate) const FRONT: u16 = 23;
+    pub(crate) const FRONT: u16 = 25;
     /// The first pass over the model's layer ([`super::Drawing::model_under_regions`]).
-    pub(crate) const REGION: u16 = 24;
+    pub(crate) const REGION: u16 = 26;
     /// Site's origins: of no element a pass draws for.
-    pub(crate) const ORIGIN: u16 = 25;
-    pub(crate) const ANNOTATION: u16 = 26;
+    pub(crate) const ORIGIN: u16 = 27;
+    pub(crate) const ANNOTATION: u16 = 28;
 }
 
 /// What a plan's draw makes before it is finished ([`plan_finish`]): its primitives, each of its pass and the element that pass
@@ -6407,6 +6410,7 @@ fn plan_raw_capturing<'m>(
     // (casework, generic models); and the symbols of those on its level.
     d.stage(stage::COMPONENT);
     let mut painted = PaintedTops::default();
+    let mut boxed: [Vec<Id>; 2] = Default::default();
     for (&id, e) in all().filter(|(id, _)| shown(**id)) {
         let Element::Component(c) = e else { continue };
         d.drawing(Some(id));
@@ -6464,7 +6468,10 @@ fn plan_raw_capturing<'m>(
         d.sub(None);
         // Its symbols are annotation of its level: in that level's plan and ceiling plan, whatever height its forms reach, at
         // the detail levels their Visibility Settings say (Medium and Fine, unless they say).
-        if c.level == level {
+        if let Some(valve) = crate::irrigation::symbol::in_a_box(m, c).filter(|_| c.level == level) {
+            // Over the pipes, once they are drawn.
+            boxed[usize::from(valve)].push(id);
+        } else if c.level == level {
             // A plant's canopy and trunk are subcategories of Planting, which a view hides and restyles apart; its lines in
             // its type's line style where it names one.
             if let Some(plant) = m.plant_marks(c, m.guid(id)) {
@@ -7274,6 +7281,18 @@ fn plan_raw_capturing<'m>(
     }
     // A name slid in along its own trace cuts it, as an elevation's names do; one beside it leaves it whole.
     cut_traces(&mut d, &lettered.on_trace);
+    // The valve boxes, opaque, and their valves on them: a symbol of its own size on paper, not a drawing of what is in the box.
+    for (stage, ids) in [stage::BOX, stage::BOXED].into_iter().zip(&boxed) {
+        d.stage(stage);
+        for &id in ids {
+            let Some(Element::Component(c)) = m.elements.get(id) else { continue };
+            d.drawing(Some(id));
+            d.owner = Some(id);
+            if let Some(shown) = crate::irrigation::symbol::of_component(m, c, crate::graphics::scale_of(m, key)) {
+                plant_marks(&mut d, m, shown, None, &|s| resolved.hides(s), false);
+            }
+        }
+    }
     // Property text waits for room bounds, independent of element creation order. Hidden,
     // other-level and cropped-out room tags never take space here.
     room_labels.sort_by(|a, b| b[3].total_cmp(&a[3]));

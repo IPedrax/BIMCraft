@@ -665,6 +665,8 @@ pub struct Canvas {
     /// The primary button's release this frame: where it went down, and whether it came up within
     /// [`QUICK`] of that, so it was a click whatever the hand did between.
     lifted: Option<(Pos2, bool)>,
+    /// A press on a connector's mark, till the button comes up: the run begun there is drawn by the drag (`connectors.rs`).
+    pub(crate) pull: crate::connectors::Pull,
     /// The frame (its input's time) in which a floating view was made the active one by a press or the wheel over it
     /// ([`BimApp::wake_floating`]): that press and that wheel are the view's, though its widget is a frame too new to have
     /// been hit by them.
@@ -743,6 +745,7 @@ impl Default for Canvas {
             framing_grip: None,
             press: None,
             lifted: None,
+            pull: crate::connectors::Pull::default(),
             woke: None,
             prior: None,
             found: Cell::new(None),
@@ -926,6 +929,9 @@ impl Canvas {
         } else if pressed && self.woken(ui) {
             // A press and its release in one frame leave egui no origin: where the pointer pressed is.
             self.press = ui.input(|i| i.pointer.press_origin().or_else(|| i.pointer.interact_pos())).map(|at| (at, now));
+        }
+        if !released && !ui.input(|i| i.pointer.primary_down()) {
+            self.pull = crate::connectors::Pull::default();
         }
         self.lifted = if released { self.press.take().map(|(at, began)| (at, now - began <= QUICK)) } else { None };
     }
@@ -2434,6 +2440,7 @@ impl BimApp {
             }
             Tool::Component | Tool::Fixture(_) => {
                 let (family, type_name) = self.placing()?;
+                let params = self.box_params(&family);
                 Some(Element::Component(Component {
                     tilt: None,
                     adaptive: None,
@@ -2444,16 +2451,28 @@ impl BimApp {
                     angle: self.component_angle,
                     offset: 0.0,
                     mirrored: false,
-                    params: Default::default(),
+                    params,
                     host: None,
                     panel: None,
                     void_cuts: Vec::new(),
                     face_paint: Vec::new(),
                     fitting: None,
+                    in_box: None,
                 }))
             }
             _ => None,
         }
+    }
+
+    /// Component `e` moved into the place it would take in a valve box under it: a zone valve over a box, or its symbol.
+    fn in_box_slot(&self, m: &Model, e: Element) -> Element {
+        let Element::Component(mut c) = e else { return e };
+        let typed = (!self.site.irrigation.as_pipe).then_some(c.type_name.as_str());
+        let slot = bimcraft_core::irrigation::commands::slot_at(m, &c.family, typed, c.at, self.box_symbol(c.at));
+        if let Some((type_name, at, angle)) = slot {
+            (c.type_name, c.at, c.angle) = (type_name, at, angle);
+        }
+        Element::Component(c)
     }
 
     /// Where a column or a component goes for the point the menu chose to stand at `pt`: its start or end is the extent
@@ -2719,6 +2738,10 @@ impl BimApp {
         if self.passive {
             return None;
         }
+        // Drawn out of a connector: let go where the run goes, not where it was pressed.
+        if self.canvas.pull.on() {
+            return self.canvas.pull.let_go(&self.tool, &response.ctx);
+        }
         if response.clicked() {
             return response.interact_pointer_pos();
         }
@@ -2772,6 +2795,13 @@ impl BimApp {
             && start.dist(v.mm(at)) <= reach.point
         {
             return Found { at: start, kind: Kind::Endpoint, guide: None, source: None, face: None };
+        }
+        // On a connector's mark: on the connector.
+        if let Tool::Run(category, _) = self.tool
+            && let Some(carrier) = bimcraft_core::routing::Carrier::of(category)
+            && let Some(c) = crate::connectors::marked(&self.routing, &self.tool, self.canvas.rect.min + vec2(at.0, at.1), carrier)
+        {
+            return Found { at: P2(c.at[0], c.at[1]), kind: c.kind, guide: None, source: Some(c.id), face: None };
         }
         let view = self.plan_key().unwrap_or(level);
         let found = match &self.sketch {
@@ -3765,6 +3795,18 @@ impl BimApp {
 
         // While a note is written here, the pointer is its editor's.
         let writing = self.writing_in(key);
+        // The connectors of what is selected alone, or of what the pointer is over while a pipe is drawn; a press on one draws from it.
+        self.press_connector(ui, &response, &|q| P2(q[0], q[1]));
+        let on_plan = |q: bimcraft_core::view3d::P3| Some(pos(rect.min, view.px(P2(q[0], q[1]))));
+        let over = if crate::route_draw::routes(&tool) {
+            let part = |q| d.pick_all(q, PICK).into_iter().find(|id| matches!(model.elements.get(*id), Some(Element::Component(_))));
+            let look = |q| bimcraft_core::snap::symbol_side(&model, key, view.mm(q)).map(|u| u.id);
+            local.and_then(|q| look(q).or_else(|| part(q)))
+        } else {
+            hovered
+        };
+        let connectors =
+            self.connector_marks(ui, &model, over.filter(|_| !writing), Some(bimcraft_core::graphics::scale_of(&model, key)), &on_plan);
         let mut crop = self.crop_grips(ui, &response, rect, &view, key);
         // A ceiling plan isn't cropped, nor is its annotation.
         if !matches!(self.sheet, Sheet::Ceiling(_)) {
@@ -4437,6 +4479,7 @@ impl BimApp {
         self.image_frames(&ui.painter_at(rect), rect, &view, hovered);
         self.image_grip_overlay(ui, &ui.painter_at(rect), rect, &view);
         self.routing_overlay(&ui.painter_at(rect), rect, level, &|q| view.px(q));
+        crate::connectors::paint(&ui.painter_at(rect), &connectors, ui.input(|i| i.pointer.latest_pos()));
         self.layout_overlay(&ui.painter_at(rect), rect, &|q| view.px(q));
         self.scope_box_grip_overlay(ui, &ui.painter_at(rect), rect, &view, level);
         self.shape_overlay(ui, &model, &view, rect, level);
@@ -9014,7 +9057,9 @@ impl BimApp {
                 // An adaptive instance shows only the points clicked for it (`adaptive_overlay`), until its last places it.
                 if self.adaptive_count().is_none()
                     && let Some(at) = self.placing().map(|_| self.found(sc, q, &[], false))
-                    && let Some(e) = self.placed_sketch(m, level, self.anchored(m, level, self.origin_point_or(v.mm(q), at)))
+                    && let Some(e) = self
+                        .placed_sketch(m, level, self.anchored(m, level, self.origin_point_or(v.mm(q), at)))
+                        .map(|e| self.in_box_slot(m, e))
                 {
                     sketched(&e);
                     if let Some(FromSnap::Origin { base, .. }) = &self.from_snap

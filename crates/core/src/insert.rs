@@ -160,6 +160,9 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
         if let Some(list) = e.joined_by_mut() {
             list.retain(|g| coming.contains(g));
         }
+        if let Element::Component(c) = &mut e {
+            c.in_box = c.in_box.filter(|b| coming.contains(&b.of));
+        }
         e.refs_mut(&mut |r| {
             if let Some(n) = instead.get(r) {
                 *r = *n;

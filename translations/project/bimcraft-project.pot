@@ -2154,3 +2154,7 @@ msgstr ""
 #: crates/core/src/schedule.rs:254
 msgid "Sprinklers"
 msgstr ""
+
+#: crates/core/src/irrigation/symbol.rs:23
+msgid "Not to scale"
+msgstr ""

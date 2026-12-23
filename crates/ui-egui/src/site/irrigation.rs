@@ -8,13 +8,15 @@ use bimcraft_core::family::Category;
 use bimcraft_core::geom::P2;
 use bimcraft_core::graphics::graphics_of;
 use bimcraft_core::irrigation::colours::By;
-use bimcraft_core::irrigation::{head, symbol, zones};
-use bimcraft_core::model::{Id, Model};
+use bimcraft_core::irrigation::commands::box_options;
+use bimcraft_core::irrigation::{boxes, head, starters, symbol, zones};
+use bimcraft_core::model::{Element, Id, Model};
 use bimcraft_i18n::msg;
 use egui::{TextEdit, Ui};
 use serde_json::{Value, json};
 
-use crate::lang::{t, tf};
+use crate::lang::{t, tc, tf};
+use crate::style::pal;
 use crate::{BimApp, Icon, Status, Tool, big_button, panel, ribbon};
 
 /// The Irrigation Pipe tool's Options Bar: whether a pipe follows the ground, and how deep its top lies, as typed.
@@ -29,12 +31,33 @@ pub(crate) struct IrrigationOptions {
     pub(crate) zone: String,
     /// Whether a new valve takes the size of the pipe it goes on, not the type picked.
     pub(crate) as_pipe: bool,
+    /// How many zone valves a new valve box gets, and whether it is of the smallest type they fit in, not the one picked.
+    pub(crate) valves: usize,
+    pub(crate) fit_box: bool,
+    /// Whether they branch off both sides of its manifold, and how deep it is, as typed.
+    pub(crate) branching: bool,
+    pub(crate) box_depth: String,
+    /// The Box Depth being typed for the box selected, and which box that is.
+    typed_depth: Option<(Id, String)>,
 }
 
 impl Default for IrrigationOptions {
     fn default() -> Self {
         let none = String::new;
-        IrrigationOptions { follow: true, depth: "300".into(), radius: none(), arc: none(), start: none(), zone: none(), as_pipe: true }
+        IrrigationOptions {
+            follow: true,
+            depth: "300".into(),
+            radius: none(),
+            arc: none(),
+            start: none(),
+            zone: none(),
+            as_pipe: true,
+            valves: 3,
+            fit_box: true,
+            branching: false,
+            box_depth: none(),
+            typed_depth: None,
+        }
     }
 }
 
@@ -51,6 +74,26 @@ fn list(ui: &mut Ui, id: &str, label: egui::Id, width: f32, now: &str, names: &[
     });
     r.response.labelled_by(label);
     picked
+}
+
+/// What Box Depth says.
+const DEEP: &str = msg!("How deep the box is, from its lid to its foot. Blank, 150 mm under its pipes");
+
+/// The number of valves of a box.
+fn valves_field(ui: &mut Ui, valves: &mut usize) -> egui::Response {
+    let l = ui.label(t("Valves:"));
+    ui.add(egui::DragValue::new(valves).range(0..=boxes::MOST).speed(0.1))
+        .labelled_by(l.id)
+        .on_hover_text(t("How many zone valves stand in the box, each with an outlet of its own to draw its zone's pipe from"))
+}
+
+/// How the valves of a box stand along its manifold.
+fn layout_field(ui: &mut Ui, id: &str, branching: &mut bool) {
+    let l = ui.label(t("Layout:"));
+    let names = [tc("valve box", "In a Row").to_string(), tc("valve box", "Branching").to_string()];
+    if let Some(n) = list(ui, id, l.id, 100.0, &names[usize::from(*branching)], &names) {
+        *branching = n == names[1];
+    }
 }
 
 impl BimApp {
@@ -233,14 +276,34 @@ impl BimApp {
             self.place_valve(n);
             return;
         }
-        let as_pipe = t("As Its Pipe").to_string();
-        let now = if through && self.site.irrigation.as_pipe { as_pipe.clone() } else { ty };
-        let names: Vec<String> = through.then(|| as_pipe.clone()).into_iter().chain(types).collect();
+        // The first of the sizes: a valve's its pipe's, a box's the smallest the valves it gets fit in.
+        let boxed = box_options(f);
+        let own = match boxed {
+            Some(_) => Some((t("To Hold Its Valves").to_string(), self.site.irrigation.fit_box)),
+            None => through.then(|| (t("As Its Pipe").to_string(), self.site.irrigation.as_pipe)),
+        };
+        let now = own.as_ref().filter(|(_, on)| *on).map_or(ty, |(n, _)| n.clone());
+        let names: Vec<String> = own.iter().map(|(n, _)| n.clone()).chain(types).collect();
         let l = ui.label(t("Size:"));
-        if let Some(n) = list(ui, "irrigation-valve-size", l.id, 110.0, &now, &names) {
-            self.site.irrigation.as_pipe = n == as_pipe;
-            if n != as_pipe {
+        if let Some(n) = list(ui, "irrigation-valve-size", l.id, 130.0, &now, &names) {
+            let first = own.is_some_and(|(own, _)| own == n);
+            if boxed.is_some() {
+                self.site.irrigation.fit_box = first;
+            } else {
+                self.site.irrigation.as_pipe = first;
+            }
+            if !first {
                 self.component = Some((family, n));
+            }
+        }
+        if let Some(branches) = boxed {
+            let o = &mut self.site.irrigation;
+            valves_field(ui, &mut o.valves);
+            if branches {
+                layout_field(ui, "irrigation-box-layout", &mut o.branching);
+                let l = ui.label(t("Box Depth:"));
+                let hint = self.session.model.units.name();
+                ui.add(TextEdit::singleline(&mut o.box_depth).desired_width(56.0).hint_text(hint)).labelled_by(l.id).on_hover_text(t(DEEP));
             }
         }
         if zoned {
@@ -268,8 +331,23 @@ impl BimApp {
                 out[key] = v.clone();
             }
         }
-        if !(through && o.as_pipe) {
+        let boxed = family.kind.as_deref() == Some("valve_box");
+        if !(through && o.as_pipe || boxed && o.fit_box) {
             out["type"] = params["type"].clone();
+        }
+        if boxed {
+            out["zones"] = json!(o.valves);
+            if box_options(family) == Some(true) {
+                out["branching"] = json!(o.branching);
+                let text = o.box_depth.trim();
+                if !text.is_empty() {
+                    let Some(d) = self.session.model.units.parse(text) else {
+                        self.status = Status { text: tf("Box Depth: `{}` is not a length", &[text]), error: true, folders: Vec::new() };
+                        return None;
+                    };
+                    out["box_depth"] = json!(d);
+                }
+            }
         }
         if zoned && !o.zone.trim().is_empty() {
             out["zone"] = json!(o.zone.trim());
@@ -282,7 +360,105 @@ impl BimApp {
             };
             out["depth"] = json!(d);
         }
+        // Over a valve box, or its symbol, it is the box's next, turned and as deep as the box says.
+        let at = params["at"].as_array().and_then(|a| Some(P2(a.first()?.as_f64()?, a.get(1)?.as_f64()?)));
+        if zoned
+            && let Some(id) = at.and_then(|q| self.box_symbol(q))
+            && let Some(o) = out.as_object_mut()
+        {
+            o.insert("box".into(), json!(id));
+            o.retain(|k, _| !matches!(k.as_str(), "angle" | "depth" | "level" | "host"));
+        }
         Some(out)
+    }
+
+    /// The valve box at `q` of the plan on screen, by its symbol there or itself; none on a pipe, which a valve parts.
+    pub(crate) fn box_symbol(&self, q: P2) -> Option<Id> {
+        let (m, key) = (&self.session.model, self.plan_key()?);
+        if bimcraft_core::irrigation::commands::on_pipe(m, q) {
+            return None;
+        }
+        let n = bimcraft_core::graphics::scale_of(m, key);
+        bimcraft_core::irrigation::symbol::box_under(m, key, n, q).or_else(|| boxes::over(m, q).map(|(id, _)| id))
+    }
+
+    /// What a valve box of `family` being placed is given: its number of valves and how they stand; nothing for another family.
+    pub(crate) fn box_params(&self, family: &str) -> std::collections::BTreeMap<String, Value> {
+        let o = &self.site.irrigation;
+        match self.session.model.families.get(family).and_then(box_options) {
+            Some(true) => [(zones::CAPACITY.into(), json!(o.valves as f64)), (starters::BRANCHING.into(), json!(o.branching))].into(),
+            _ => Default::default(),
+        }
+    }
+
+    /// The valve box selected alone, with Modify, of a family whose boxes have a number of valves of their own.
+    pub(crate) fn box_selected(&self) -> Option<Id> {
+        let (Tool::Modify, &[id]) = (&self.tool, self.selection.as_slice()) else { return None };
+        let m = &self.session.model;
+        let Some(Element::Component(c)) = m.elements.get(id) else { return None };
+        m.families.get(&c.family).and_then(box_options).filter(|own| *own).map(|_| id)
+    }
+
+    /// The Options Bar with a valve box selected: its valves, how they stand and how deep it is, each changed there; the size it
+    /// is built at, which its symbol isn't drawn at; and what doesn't fit in it.
+    pub(crate) fn box_options(&mut self, ui: &mut Ui) {
+        let Some(id) = self.box_selected() else { return };
+        let model = std::sync::Arc::clone(&self.session.model);
+        let m = &*model;
+        let Some(Element::Component(c)) = m.elements.get(id) else { return };
+        let Some(frame) = boxes::Frame::of(m, c) else { return };
+        let mut change = None;
+        let mut valves = frame.count;
+        // Typed or dragged, once it is done: each change is a step of Undo.
+        let kept = ui.make_persistent_id(("irrigation-box-valves", id));
+        if let Some(n) = ui.data(|d| d.get_temp::<usize>(kept)) {
+            valves = n;
+        }
+        let r = valves_field(ui, &mut valves);
+        if r.dragged() || r.has_focus() {
+            ui.data_mut(|d| d.insert_temp(kept, valves));
+        } else {
+            ui.data_mut(|d| d.remove::<usize>(kept));
+            if valves != frame.count {
+                change = Some((zones::CAPACITY, json!(valves as f64)));
+            }
+        }
+        let mut branching = frame.branching;
+        layout_field(ui, "irrigation-box-layout", &mut branching);
+        if branching != frame.branching {
+            change = Some((starters::BRANCHING, json!(branching)));
+        }
+        let l = ui.label(t("Box Depth:"));
+        let deep = boxes::depth(m, id).unwrap_or(0.0);
+        let mut text = match &self.site.irrigation.typed_depth {
+            Some((of, typed)) if *of == id => typed.clone(),
+            _ => m.length(deep),
+        };
+        let field = ui.add(TextEdit::singleline(&mut text).desired_width(64.0)).labelled_by(l.id).on_hover_text(t(DEEP));
+        if field.has_focus() {
+            self.site.irrigation.typed_depth = Some((id, text));
+        } else if field.lost_focus() {
+            self.site.irrigation.typed_depth = None;
+            match m.units.parse(text.trim()) {
+                Some(d) if (d - deep).abs() > 1e-6 && text != m.length(deep) => change = Some((starters::BOX_DEPTH, json!(d))),
+                Some(_) => {}
+                None => {
+                    let text = tf("Box Depth: `{}` is not a length", &[text.trim()]);
+                    self.status = Status { text, error: true, folders: Vec::new() };
+                }
+            }
+        } else {
+            self.site.irrigation.typed_depth = None;
+        }
+        let size = [m.length(2.0 * frame.half.0), m.length(2.0 * frame.half.1)];
+        ui.label(tf("Built {} by {}. Its symbol in plan is not to scale", &[&size[0], &size[1]]))
+            .on_hover_text(t("The plan draws every valve large enough to read, whatever the box's size, which its type gives"));
+        for why in boxes::tight(m, id) {
+            ui.colored_label(pal().error, tf("Doesn't fit: {}", &[&why]));
+        }
+        if let Some((name, value)) = change {
+            self.run("modify", json!({"id": id, "params": {name: value}}));
+        }
     }
 
     /// The project's types of the families `is` picks, by family.

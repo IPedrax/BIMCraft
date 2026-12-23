@@ -457,8 +457,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// opens with the sets and types a new project starts with.
 /// 23 also: irrigation pipes (`Element::IrrigationPipe`), a run that follows the ground at a depth (`Run::follow`), drip lines
 /// (`RunType::drip`, `Run::drip`), and the Irrigation Sprinkler and Irrigation Valve family categories. A build that reads up
-/// to 22 would leave irrigation pipes out, draw a following pipe at its stored offsets, and lose drip rates on save; a file of
-/// 22 holds none of them and needs no step.
+/// to 22 would leave irrigation pipes out, draw a following pipe at its stored offsets, lose drip rates on save, and leave a zone
+/// valve's place in its valve box (`Component::in_box`) out; a file of 22 holds none of them and needs no step.
 pub const FORMAT: u32 = 23;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -3217,6 +3217,10 @@ pub struct Component {
     /// (`routing::FittingOf`). None for a component that is no fitting, or a fitting nothing joins.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fitting: Option<crate::routing::FittingOf>,
+    /// A zone valve's place in a valve box (`irrigation::boxes`): the box and its number there. None for any other component, and
+    /// a valve in no box.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub in_box: Option<crate::irrigation::boxes::InBox>,
 }
 
 /// A stair from `level` up to `top_level` (or `height` mm), climbing from the middle of its first
@@ -4394,6 +4398,7 @@ macro_rules! visit_refs {
                 if let Some(fit) = & $($m)? c.fitting {
                     for slot in & $($m)? fit.joins { if let Some(g) = slot { f(g) } }
                 }
+                if let Some(b) = & $($m)? c.in_box { f(& $($m)? b.of) }
             }
             Element::Railing(r) => {
                 f(& $($m)? r.level);
@@ -14849,6 +14854,7 @@ impl Model {
         // A joint that wants a fitting and has none (a run too short for its take-off, no rule for the size): left mitred.
         out.extend(crate::routing::solve::warnings(self));
         out.extend(crate::irrigation::follow::warnings(self));
+        out.extend(crate::irrigation::boxes::warnings(self));
         // A face-hosted component its face no longer reaches (Revit's lost association): it keeps to the face's plane.
         out.extend(self.off_their_faces().into_iter().map(|(id, on)| {
             format!(
@@ -17517,6 +17523,7 @@ impl Model {
                 crate::paint::check_faces(self, &who, c, f)?;
                 crate::plants::generic::check_component(&who, f, c)?;
                 crate::irrigation::head::check_component(&who, f, c)?;
+                crate::irrigation::boxes::check_component(&who, f, c)?;
                 crate::routing::fitting::check(self, &who, c, f)?;
                 if f.category.hosted() {
                     return Err(format!(
