@@ -11,8 +11,8 @@ use bimcraft_core::walls::{self, Axis};
 use egui::ComboBox;
 use serde_json::Value;
 
-/// Said in a view the tool can't place in, at the start of it and at each click.
-pub(crate) const REVEAL_ELSEWHERE: &str = msg!("Wall: Reveal places in a 3D view, a section or an elevation: open one and click a wall.");
+/// Said in a view the tool can't place in: a note when it starts or arrives there, an error at a click.
+pub(crate) const REVEAL_ELSEWHERE: &str = msg!("Wall: Reveal places in a 3D view, a section or an elevation. Open one to go on.");
 
 /// The reveal a click would cut: what `wall_reveal` would be given, the walls it names, its strip on each, and its origin's
 /// height in the model (none for a vertical one).
