@@ -3156,7 +3156,7 @@ msgstr "Průvlak"
 msgid "Beam (BM): click its start and its end; a chain of clicks makes a beam for each step"
 msgstr "Průvlak (BM): klikněte na jeho počátek a konec; řetězec kliknutí vytvoří průvlak pro každý krok"
 
-#: crates/core/src/tag_types.rs:916
+#: crates/core/src/tag_types.rs:924
 msgid "Beam Tag"
 msgstr ""
 
@@ -4230,7 +4230,7 @@ msgstr "Půdorys podhledu: {}"
 msgid "Ceiling Plans"
 msgstr "Půdorysy podhledů"
 
-#: crates/core/src/tag_types.rs:912
+#: crates/core/src/tag_types.rs:920
 msgid "Ceiling Tag"
 msgstr ""
 
@@ -6260,7 +6260,7 @@ msgstr "Komponenta (CM): typ rodiny v místě kliknutí; Mezerník jej otočí"
 msgid "Component (CM): an instance of a family loaded into this one, placed by a click in a plan or an elevation"
 msgstr "Komponenta (CM): instance rodiny načtené do této rodiny, umístěná kliknutím v půdorysu nebo pohledu"
 
-#: crates/core/src/tag_types.rs:914
+#: crates/core/src/tag_types.rs:922
 msgid "Component Tag"
 msgstr ""
 
@@ -8714,7 +8714,7 @@ msgstr ""
 msgid "Door Schedule"
 msgstr "Výkaz dveří"
 
-#: crates/core/src/tag_types.rs:907
+#: crates/core/src/tag_types.rs:915
 msgid "Door Tag"
 msgstr ""
 
@@ -11316,7 +11316,7 @@ msgstr "Půdorysy"
 msgid "Floor Schedule"
 msgstr "Výkaz podlah"
 
-#: crates/core/src/tag_types.rs:911
+#: crates/core/src/tag_types.rs:919
 msgid "Floor Tag"
 msgstr ""
 
@@ -23089,7 +23089,7 @@ msgstr ""
 msgid "Roof Profile"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:913
+#: crates/core/src/tag_types.rs:921
 msgid "Roof Tag"
 msgstr ""
 
@@ -23201,11 +23201,11 @@ msgstr ""
 msgid "Room Name"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:921
+#: crates/core/src/tag_types.rs:929
 msgid "Room Name and Area"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:921
+#: crates/core/src/tag_types.rs:929
 msgid "Room Name, Number and Area"
 msgstr ""
 
@@ -23235,7 +23235,7 @@ msgstr ""
 msgid "Room Separator: lines that bound rooms as walls do, to split an open space; click from point to point"
 msgstr "Oddělovač místností: čáry, které místnosti ohraničují stejně jako stěny a rozdělují otevřený prostor; klikejte od bodu k bodu"
 
-#: crates/core/src/tag_types.rs:909
+#: crates/core/src/tag_types.rs:917
 msgid "Room Tag"
 msgstr ""
 
@@ -26386,7 +26386,7 @@ msgstr "Konstrukční sloup"
 msgid "Structural Column (CL): click where it stands"
 msgstr "Konstrukční sloup (CL): klikněte na místo umístění"
 
-#: crates/core/src/tag_types.rs:915
+#: crates/core/src/tag_types.rs:923
 msgid "Structural Column Tag"
 msgstr ""
 
@@ -31325,7 +31325,7 @@ msgstr ""
 msgid "Wall Sweeps ({})"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:910
+#: crates/core/src/tag_types.rs:918
 msgid "Wall Tag"
 msgstr ""
 
@@ -31852,7 +31852,7 @@ msgstr ""
 msgid "Window Schedule"
 msgstr "Výkaz oken"
 
-#: crates/core/src/tag_types.rs:908
+#: crates/core/src/tag_types.rs:916
 msgid "Window Tag"
 msgstr ""
 
