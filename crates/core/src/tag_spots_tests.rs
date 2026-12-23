@@ -1,0 +1,142 @@
+//! Clear spots for tags.
+use crate::engine::Session;
+use crate::geom::P2;
+use crate::model::{Element, Id, Tag};
+use serde_json::{Value, json};
+
+fn run(s: &mut Session, command: &str, params: Value) -> Value {
+    s.execute(command, &params).unwrap_or_else(|e| panic!("{command}: {e}"))
+}
+
+fn id(v: &Value) -> Id {
+    (v["id"].as_u64().or(v["ids"][0].as_u64())).unwrap_or_else(|| panic!("{v}")) as Id
+}
+
+fn tag(s: &Session, id: Id) -> Tag {
+    match s.model.elements.get(id) {
+        Some(Element::Tag(t)) => t.clone(),
+        e => panic!("{e:?}"),
+    }
+}
+
+/// A wall 8 m long with a window in its middle, its tag type putting its tags above.
+fn window(s: &mut Session) -> (Id, Id) {
+    run(s, "tag_type", json!({"name": "Over", "of": "window", "position": "above", "default": true}));
+    let wall = id(&run(s, "wall", json!({"points": [[0, 0], [8000, 0]]})));
+    (wall, id(&run(s, "window", json!({"wall": wall, "offset": 4000, "mark": "W1"}))))
+}
+
+#[test]
+fn a_tag_with_nothing_in_its_way_stands_where_its_type_puts_it() {
+    let mut s = Session::new();
+    let (_, w) = window(&mut s);
+    let r = run(&mut s, "tag", json!({"ids": [w]}));
+    let t = tag(&s, id(&r));
+    assert_eq!((t.offset, t.found, r.get("crowded")), (None, false, None));
+}
+
+#[test]
+fn a_tag_goes_to_the_first_side_with_nothing_there() {
+    let mut s = Session::new();
+    let (_, w) = window(&mut s);
+    let first = id(&run(&mut s, "tag", json!({"ids": [w]})));
+    let usual = s.model.tag_usual_place(&tag(&s, first));
+    run(&mut s, "delete", json!({"ids": [first]}));
+    run(&mut s, "text", json!({"at": [4000.0 + usual.0, usual.1], "text": "SEE DETAIL"}));
+    let a = id(&run(&mut s, "tag", json!({"ids": [w]})));
+    let t = tag(&s, a);
+    assert!(t.found && t.offset.unwrap().1 < 0.0, "below: {:?}", t.offset);
+    // A second is clear of the first, and of the window.
+    let b = id(&run(&mut s, "tag", json!({"ids": [w]})));
+    let u = tag(&s, b);
+    assert!(u.found && u.offset.unwrap().dist(t.offset.unwrap()) > 200.0, "{:?} {:?}", u.offset, t.offset);
+    // Arranged again, nothing moves; the note gone, the first goes home.
+    assert_eq!(run(&mut s, "tag_arrange", json!({}))["arranged"], json!([]));
+    let note = *s.model.elements.iter().find(|(_, e)| matches!(e, Element::Text(_))).unwrap().0;
+    run(&mut s, "delete", json!({"ids": [note]}));
+    let r = run(&mut s, "tag_arrange", json!({}));
+    assert_eq!((tag(&s, a).offset, tag(&s, a).found), (None, false), "{r}");
+}
+
+#[test]
+fn arranging_leaves_a_tag_someone_moved_unless_told() {
+    let mut s = Session::new();
+    let (_, w) = window(&mut s);
+    let a = id(&run(&mut s, "tag", json!({"ids": [w]})));
+    run(&mut s, "modify", json!({"id": a, "offset": [100, 50]}));
+    run(&mut s, "tag_arrange", json!({"ids": [a]}));
+    assert_eq!((tag(&s, a).offset, tag(&s, a).found), (Some(P2(100.0, 50.0)), false));
+    run(&mut s, "tag_arrange", json!({"ids": [a], "moved": true}));
+    assert_eq!(tag(&s, a).offset, None);
+    // One found, then dragged, is where it was dragged.
+    let usual = s.model.tag_usual_place(&tag(&s, a));
+    run(&mut s, "text", json!({"at": [4000.0 + usual.0, usual.1], "text": "SEE DETAIL"}));
+    run(&mut s, "tag_arrange", json!({}));
+    assert!(tag(&s, a).found);
+    run(&mut s, "move", json!({"ids": [a], "by": [10, 0]}));
+    assert!(!tag(&s, a).found);
+    assert!(s.execute("tag_arrange", &json!({"ids": [w]})).unwrap_err().contains("isn't a tag"));
+}
+
+#[test]
+fn tags_of_windows_side_by_side_keep_clear_of_each_other() {
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "tag_type",
+        json!({"name": "Wide", "of": "window", "position": "above", "default": true,
+        "parts": [{"parameter": "Mark", "prefix": "WINDOW NUMBER "}]}),
+    );
+    let wall = id(&run(&mut s, "wall", json!({"points": [[0, 0], [9000, 0]]})));
+    for (k, at) in [1500, 3000, 4500, 6000, 7500].into_iter().enumerate() {
+        run(&mut s, "window", json!({"wall": wall, "offset": at, "mark": format!("W{k}")}));
+    }
+    let r = run(&mut s, "tag", json!({"category": "window"}));
+    assert!(r.get("crowded").is_none(), "{r}");
+    let level = s.model.levels()[0].0;
+    let view = crate::render::View { scale: 0.1, cx: 4500.0, cy: 0.0, width: 1600, height: 1600, angle: 0.0 };
+    let d = crate::render::draw(&s.model, level, view);
+    let mut boxes: std::collections::BTreeMap<Id, [f32; 4]> = std::collections::BTreeMap::new();
+    for ((prim, owner), part) in d.prims.iter().zip(&d.owners).zip(&d.parts) {
+        let Some(id) = owner.filter(|id| matches!(s.model.elements.get(*id), Some(Element::Tag(_)))) else { continue };
+        if *part != crate::render::Part::Text {
+            continue;
+        }
+        let Some(b) = crate::tag_spots::box_of(prim) else { continue };
+        let all = boxes.entry(id).or_insert(b);
+        *all = [all[0].min(b[0]), all[1].min(b[1]), all[2].max(b[2]), all[3].max(b[3])];
+    }
+    let boxes: Vec<_> = boxes.into_values().collect();
+    assert_eq!(boxes.len(), 5);
+    for (i, a) in boxes.iter().enumerate() {
+        for b in &boxes[i + 1..] {
+            assert!(!(a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]), "{a:?} {b:?}");
+        }
+    }
+}
+
+#[test]
+fn the_check_finds_tags_over_each_other_empty_cut_and_pointing_at_nothing() {
+    let mut s = Session::new();
+    let (wall, w) = window(&mut s);
+    let other = id(&run(&mut s, "window", json!({"wall": wall, "offset": 6500})));
+    let level = s.model.levels()[0].0;
+    let a = id(&run(&mut s, "tag", json!({"ids": [w]})));
+    let seen = |s: &mut Session| run(s, "tag_check", json!({"view": level}))["views"][0].clone();
+    let r = seen(&mut s);
+    assert_eq!((r["count"].clone(), r["maybe_missing"].clone()), (json!(0), json!([other])), "{r}");
+    // Another put right on it, a leader ending in the air, a crop through it.
+    let place = s.model.tag_usual_place(&tag(&s, a));
+    let b = id(&run(&mut s, "tag", json!({"ids": [w], "offset": [place.0 + 20.0, place.1]})));
+    assert_eq!(seen(&mut s)["overlapping"], json!([[b, a]]));
+    run(&mut s, "modify", json!({"id": b, "offset": [0, 3000], "leader_end": [0, 900]}));
+    let r = seen(&mut s);
+    assert_eq!((r["overlapping"].clone(), r["leader_off"].clone()), (json!([]), json!([b])), "{r}");
+    run(&mut s, "modify", json!({"id": level, "crop": [[-1000, -1000], [9000, 3000]]}));
+    assert_eq!(seen(&mut s)["cut"], json!([b]));
+    // One with nothing to say.
+    run(&mut s, "tag_type", json!({"name": "Over", "parts": [{"parameter": "Type Mark"}]}));
+    assert_eq!(seen(&mut s)["empty"], json!([a, b]));
+    // Nothing on a sheet, nothing to look over; then its plan.
+    assert_eq!(run(&mut s, "tag_check", json!({})), json!({"count": 0, "views": []}));
+}

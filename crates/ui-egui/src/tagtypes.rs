@@ -2,7 +2,7 @@
 //! shape and its background. Edit Type opens it for a tag; for a tag of no type it starts one that draws the same.
 
 use bimcraft_core::family::{LabelPart, MAX_LABEL_PARTS};
-use bimcraft_core::model::{Element, Id, Model, TagOrientation};
+use bimcraft_core::model::{Element, Id, Model, Tag, TagOrientation};
 use bimcraft_core::rooms::Rooms;
 use bimcraft_core::spots::Arrowhead;
 use bimcraft_core::tag_types::{MAX_GAP, MAX_HEAD, TagBackground, TagLeader, TagPosition, TagShape, TagType, category_of, part};
@@ -32,6 +32,13 @@ pub(crate) struct TagTypeDialog {
     default: bool,
     naming: Naming,
     error: Option<String>,
+}
+
+/// The clear spot found for the tag the Tag tool shows, and what it was found for.
+pub(crate) struct KeptSpot {
+    tag: Tag,
+    model: std::sync::Weak<bimcraft_core::model::Model>,
+    offset: Option<bimcraft_core::geom::P2>,
 }
 
 /// Tag All, open on a plan: the kinds of what has no tag there, how many of each, and which are ticked.
@@ -241,6 +248,41 @@ impl BimApp {
         let m = &self.session.model;
         let picked = self.types.get("tag").filter(|n| m.tag_types.get(*n).is_some_and(|t| m.tag_kinds(host).contains(&t.of)));
         picked.or_else(|| m.default_tag_type(host)).cloned()
+    }
+
+    /// Arrange Tags: the tags selected, wherever they were put, else those of the view nobody placed by hand, each at its first clear spot.
+    pub(crate) fn arrange_tags(&mut self) {
+        let (Sheet::Plan(plan) | Sheet::Ceiling(plan)) = self.sheet else { return };
+        let m = &self.session.model;
+        let picked: Vec<Id> = self.selection.iter().copied().filter(|id| matches!(m.elements.get(*id), Some(Element::Tag(_)))).collect();
+        let ask = if picked.is_empty() {
+            json!({"view": plan, "ceiling": matches!(self.sheet, Sheet::Ceiling(_))})
+        } else {
+            json!({"ids": picked, "moved": true})
+        };
+        let Some(done) = self.run("tag_arrange", ask) else { return };
+        let count = |key: &str| done[key].as_array().map_or(0, Vec::len);
+        let text = match (count("arranged"), count("crowded")) {
+            (0, 0) => t("Every tag is clear already").to_string(),
+            (n, 0) => tf("Tags moved to a clear spot: {}", &[&n.to_string()]),
+            (n, crowded) => tf("Tags moved to a clear spot: {}. With no clear spot near: {}", &[&n.to_string(), &crowded.to_string()]),
+        };
+        self.status = Status { text, error: false, folders: Vec::new() };
+    }
+
+    /// `tag` as the Tag tool would place it: at its first clear spot.
+    pub(crate) fn tag_placed(&self, tag: Tag) -> Tag {
+        let mut kept = self.tag_spot.borrow_mut();
+        let model = &self.session.model;
+        if let Some(k) = kept.as_ref()
+            && k.tag == tag
+            && std::sync::Weak::ptr_eq(&k.model, &std::sync::Arc::downgrade(model))
+        {
+            return Tag { offset: k.offset, ..tag };
+        }
+        let offset = model.clear_spot(&tag);
+        *kept = Some(KeptSpot { tag: tag.clone(), model: std::sync::Arc::downgrade(model), offset });
+        Tag { offset, ..tag }
     }
 
     /// Tag All: asks which kinds of what this plan has no tag of to tag, doors and windows ticked; the kinds there are none left

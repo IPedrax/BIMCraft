@@ -2637,6 +2637,27 @@ pub static ALL: &[Command] = &[
         tag,
     ),
     edit(
+        "tag_arrange",
+        ui_msg!("Arrange Tags"),
+        &[],
+        "{ids? | view?, ceiling?, moved?: true} puts each tag of a type at the first clear spot: where its type puts it, else another side of \
+         what it names, else farther out, with a leader as its type says. Clear of lettering, other tags, doors, windows, columns, components, \
+         the heads of marks and the view's crop; walls' lines and hatching read under a tag. Tags `ids`, or all in `view` (a level or a plan view; \
+         `ceiling: true`, its ceiling plan). A tag someone put where it is stays, unless `moved: true`. New tags are placed so by `tag`. Returns \
+         `arranged`, those that went elsewhere, and `crowded`, those with no clear spot, left where their type puts them",
+        tag_arrange,
+    ),
+    other(
+        "tag_check",
+        ui_msg!("Check Tags"),
+        "{view? | sheet?, ceiling?} looks over the tags before a set goes out and changes nothing: of the plan `view` (a level or a plan view), \
+         the plans on `sheet`, or, without either, those on every sheet. For each: `overlapping`, pairs of a tag and the tag, note or other \
+         lettering it lies over; `empty`, tags with nothing to say; `cut`, tags the view's crop cuts; `leader_off`, tags whose leader ends off \
+         what they name; and `maybe_missing`, elements without a tag of the kinds the plan tags others of, which may be meant so and aren't in \
+         `count`. `tag_arrange` moves tags clear",
+        tag_check,
+    ),
+    edit(
         "tag_type",
         ui_msg!("Tag Types"),
         &[],
@@ -18867,6 +18888,7 @@ fn tag(s: &mut Session, p: &Value) -> R {
                 leader_bend: None,
                 leader_end: None,
                 leader_side: None,
+                found: false,
                 label: label.clone(),
             }
         })
@@ -18879,17 +18901,94 @@ fn tag(s: &mut Session, p: &Value) -> R {
     };
     let m = s.model_mut();
     let ids: Vec<Id> = tags.into_iter().map(|t| m.insert(Element::Tag(t))).collect();
-    if level_ones.is_empty() {
-        return Ok(json!({"ids": ids}));
+    // Each where its type puts it, or, with something drawn there, at the next clear spot.
+    let (_, crowded) = crate::tag_spots::arrange(m, &ids, false);
+    let mut reply = json!({"ids": ids});
+    if !crowded.is_empty() {
+        reply["crowded"] = json!(crowded);
     }
-    let shown: Vec<String> = level_ones.iter().map(|h| h.to_string()).collect();
-    Ok(json!({"ids": ids, "warnings": [format!(
-        "{} {} no direction to lie along, so {} Model tag reads level: {}",
-        if shown.len() == 1 { "element" } else { "elements" },
-        if shown.len() == 1 { "has" } else { "have" },
-        if shown.len() == 1 { "its" } else { "their" },
-        shown.join(", ")
-    )]}))
+    if !level_ones.is_empty() {
+        let shown: Vec<String> = level_ones.iter().map(|h| h.to_string()).collect();
+        reply["warnings"] = json!([format!(
+            "{} {} no direction to lie along, so {} Model tag reads level: {}",
+            if shown.len() == 1 { "element" } else { "elements" },
+            if shown.len() == 1 { "has" } else { "have" },
+            if shown.len() == 1 { "its" } else { "their" },
+            shown.join(", ")
+        )]);
+    }
+    Ok(reply)
+}
+
+fn tag_check(s: &mut Session, p: &Value) -> R {
+    let c = "tag_check";
+    only(c, p, &["view", "ceiling", "sheet"])?;
+    let m = &s.model;
+    let (one, ceiling) = if absent(p.get("view")) {
+        (None, false)
+    } else {
+        let (level, view) = annotation_plan_param(c, m, p, "view")?;
+        (m.elements.id(view.unwrap_or(level)), ceiling_param(c, m, p, view.unwrap_or(level))?)
+    };
+    let sheet = match p.get("sheet") {
+        v if absent(v) => None,
+        Some(Value::String(n)) => Some(m.guid(m.sheet_numbered(n).ok_or_else(|| bad(c, format!("no sheet numbered `{n}`")))?)),
+        Some(v) => Some(
+            v.as_u64()
+                .map(|id| id as Id)
+                .filter(|id| m.sheet(*id).is_some())
+                .map(|id| m.guid(id))
+                .ok_or_else(|| bad(c, format!("`sheet`: {v} is not a sheet")))?,
+        ),
+        None => None,
+    };
+    if one.is_some() && sheet.is_some() {
+        return Err(bad(c, "give `view` or `sheet`, not both"));
+    }
+    // The plans on that sheet, or on any: what is issued.
+    let placed: BTreeSet<Id> = match one {
+        Some(id) => [id].into(),
+        None => (m.elements.values())
+            .filter_map(|e| match e {
+                Element::Viewport(v) if sheet.is_none_or(|s| s == v.sheet) => m.elements.id(v.view),
+                _ => None,
+            })
+            .filter(|id| m.plan_level(*id).is_some())
+            .collect(),
+    };
+    let mut count = 0;
+    let views: Vec<Value> = (placed.iter())
+        .map(|&id| {
+            let found = crate::tag_spots::check(m, id, ceiling);
+            count += found.count();
+            json!({"view": id, "name": m.view_name(id), "count": found.count(), "overlapping": found.overlapping, "empty": found.empty,
+                "cut": found.cut, "leader_off": found.off, "maybe_missing": found.untagged})
+        })
+        .collect();
+    Ok(json!({"count": count, "views": views}))
+}
+
+fn tag_arrange(s: &mut Session, p: &Value) -> R {
+    let c = "tag_arrange";
+    only(c, p, &["ids", "id", "view", "ceiling", "moved"])?;
+    let moved = flag(c, p, "moved")?;
+    let m = &s.model;
+    let ids = if absent(p.get("ids")) && absent(p.get("id")) {
+        let (level, view) = annotation_plan_param(c, m, p, "view")?;
+        let plan = m.guid(view.unwrap_or(level));
+        let ceiling = ceiling_param(c, m, p, view.unwrap_or(level))?;
+        let within = |t: &Tag| t.ceiling == ceiling && t.view.or_else(|| m.elements.get(t.host).and_then(|e| m.level_of(e))) == Some(plan);
+        m.elements.iter().filter(|(_, e)| matches!(e, Element::Tag(t) if within(t))).map(|(id, _)| *id).collect()
+    } else {
+        let ids = ids_param(c, m, p)?;
+        if let Some(id) = ids.iter().find(|id| !matches!(m.elements.get(**id), Some(Element::Tag(_)))) {
+            return Err(bad(c, format!("element {id} isn't a tag")));
+        }
+        ids
+    };
+    let ids: Vec<Id> = ids.into_iter().filter(|id| !m.is_pinned(*id)).collect();
+    let (arranged, crowded) = crate::tag_spots::arrange(s.model_mut(), &ids, moved);
+    Ok(json!({"arranged": arranged, "crowded": crowded}))
 }
 
 /// The kind of element `text` names, as [`category`] reads it, after a slash a family category of components.
@@ -28933,6 +29032,8 @@ fn place_tag(m: &mut Model, id: Id, to: TagMove) {
         if t.offset.is_some() || !along {
             t.offset = Some(micron(to.head - a));
         }
+        // Moved by itself, it is where someone put it.
+        t.found &= along;
     }
 }
 

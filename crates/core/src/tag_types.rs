@@ -640,8 +640,13 @@ impl Model {
 
     /// Where a tag like `t` of type `ty`, saying `words`, stands.
     fn find_tag_spot(&self, t: &Tag, ty: &TagType, words: &Words) -> P2 {
-        let (Some(way), Some((view, scale, reach))) = (ty.position.way(), self.tag_surroundings(t)) else {
-            return if ty.position == TagPosition::Centered { P2(0.0, 0.0) } else { self.tag_offset(t.host) };
+        self.tag_spot(t, ty, words, (ty.position, ty.gap))
+    }
+
+    /// The same, were its type to put it at `position` and `gap` mm on paper clear.
+    fn tag_spot(&self, t: &Tag, ty: &TagType, words: &Words, (position, gap): (TagPosition, f64)) -> P2 {
+        let (Some(way), Some((view, scale, reach))) = (position.way(), self.tag_surroundings(t)) else {
+            return if position == TagPosition::Centered { P2(0.0, 0.0) } else { self.tag_offset(t.host) };
         };
         let half = ty.size(self, words);
         // The way it reads and the way it stands, in the model: its view turned back.
@@ -649,8 +654,29 @@ impl Model {
         let right = heading(turn);
         let frame = if t.orientation == TagOrientation::Model { right } else { heading(-view) };
         let way = frame * way.0 + frame.perp() * way.1;
-        let d = reach.clear(way, right, half * scale, ty.gap * scale);
+        let d = reach.clear(way, right, half * scale, gap * scale);
         if d.is_finite() { P2(way.0 * d + 0.0, way.1 * d + 0.0) } else { self.tag_offset(t.host) }
+    }
+
+    /// The spots tag `t` may stand at, from the point it names, the first the best: where its type puts it; the sides of what it
+    /// names and its middle; then the sides again with room for one more tag between, and for two. None for a tag of no type.
+    pub(crate) fn tag_spots(&self, t: &Tag) -> Vec<P2> {
+        use TagPosition::{Above, Below, Centered, Left, Right};
+        let Some(ty) = self.tag_type(t) else { return Vec::new() };
+        let words = self.tag_words(t, &Rooms::new(self));
+        let step = 2.0 * ty.size(self, &words).1 + ty.gap;
+        let sides = [Above, Below, Right, Left];
+        let near = sides.iter().chain([&Centered]).map(|p| (*p, ty.gap));
+        let far = [1.0, 2.0].into_iter().flat_map(|n| sides.map(|p| (p, ty.gap + n * step)));
+        let mut spots = vec![self.tag_usual_place(t)];
+        for at in near.chain(far) {
+            let p = self.tag_spot(t, ty, &words, at);
+            let p = P2((p.0 * 1e3).round() / 1e3, (p.1 * 1e3).round() / 1e3);
+            if spots.iter().all(|q| q.dist(p) > 1.0) {
+                spots.push(p);
+            }
+        }
+        spots
     }
 
     /// The turn and scale of the plan tag `t` is in, and what it names as its anchor sees it.
@@ -824,6 +850,8 @@ impl Model {
                 t.offset = None;
             }
         }
+        // Put somewhere by hand, it is no spot found for it.
+        t.found &= t.offset.is_some() && (t.offset == before.offset || t.host != before.host);
         // Put back where it belongs, its leader is as it was at first, but for what the same change says of it.
         if t.offset.is_none() && before.offset.is_some() {
             t.leader_bend = t.leader_bend.filter(|_| t.leader_bend != before.leader_bend);

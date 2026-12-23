@@ -50,7 +50,7 @@ fn a_window_deleted_and_another_put_there_has_its_tag_back() {
     assert_eq!((tag.offset, &tag.type_name), (Some(P2(-100.0, 700.0)), &was.type_name));
     assert_eq!(s.model.tag_text(tag), "W2");
     run(&mut s, "undo", json!({}));
-    assert!(tags(&s).is_empty() && !s.model.elements.contains_key(&new));
+    assert!(tags(&s).is_empty() && !s.model.elements.contains_key(new));
     // Remembered still: put there again, it is back again; and once only.
     let new = id(&run(&mut s, "window", json!({"wall": wall, "offset": 4100})));
     assert_eq!(tags(&s).len(), 1);

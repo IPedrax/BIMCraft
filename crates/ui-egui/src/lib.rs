@@ -149,6 +149,7 @@ mod style;
 mod swap;
 mod tabcolors;
 mod table_edit;
+mod tagcheck;
 mod tagleader;
 mod tagtypes;
 mod takeoff;
@@ -1201,6 +1202,8 @@ pub struct BimApp {
     tag_type_dialog: Option<tagtypes::TagTypeDialog>,
     /// Tag All, while it asks what to tag.
     tag_all_dialog: Option<tagtypes::TagAllDialog>,
+    /// The clear spot of the tag the Tag tool shows, kept while the tag and the model are the same.
+    tag_spot: RefCell<Option<tagtypes::KeptSpot>>,
     /// Section Type Properties, while it's open.
     section_type_dialog: Option<sectiontypes::SectionTypeDialog>,
     /// Elevation Type Properties, while it's open.
@@ -1509,6 +1512,7 @@ pub struct BimApp {
     pub(crate) survey_moves: bimcraft_core::coordinates::Move,
     options_dialog: Option<phasing::OptionsDialog>,
     purge_dialog: Option<purge::PurgeDialog>,
+    tag_check: Option<tagcheck::TagCheck>,
     pub(crate) manage_links: Option<manage_links::ManageLinks>,
     coordination: Option<coordination::Coordination>,
     pub(crate) asset_manager: Option<asset_manager::AssetManager>,
@@ -2568,6 +2572,7 @@ impl BimApp {
             level_type_dialog: None,
             tag_type_dialog: None,
             tag_all_dialog: None,
+            tag_spot: RefCell::new(None),
             section_type_dialog: None,
             elevation_type_dialog: None,
             spot_grip: None,
@@ -2743,6 +2748,7 @@ impl BimApp {
             survey_moves: bimcraft_core::coordinates::Move::Point,
             options_dialog: None,
             purge_dialog: None,
+            tag_check: None,
             manage_links: None,
             coordination: None,
             asset_manager: None,
@@ -7106,6 +7112,16 @@ impl BimApp {
             {
                 self.tag_all();
             }
+            let tip = msg!(
+                "Move the tags that lie on something to the nearest clear spot: those selected, or all in this view but the ones you placed yourself"
+            );
+            if big_button(ui, Icon::ArrangeTags, "Arrange Tags", false, tip).clicked() {
+                self.arrange_tags();
+            }
+            let tip = msg!("List the tags that overlap, say nothing or are cut off in this view, or from another view, on every sheet");
+            if big_button(ui, Icon::CheckTags, "Check Tags", self.tag_check.is_some(), tip).clicked() {
+                self.open_tag_check();
+            }
         });
         // Revit's Symbol panel is the tab's last, so it gives way before Tag when the ribbon is narrow.
         ui.add_enabled_ui(self.plan_key().is_some(), |ui| {
@@ -10130,6 +10146,7 @@ impl BimApp {
         self.level_type_window(ctx);
         self.tag_type_window(ctx);
         self.tag_all_window(ctx);
+        self.tag_check_window(ctx);
         self.section_type_window(ctx);
         self.elevation_type_window(ctx);
         self.curtain_editor_window(ctx);

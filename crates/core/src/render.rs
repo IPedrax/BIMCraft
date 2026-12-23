@@ -10603,7 +10603,7 @@ fn tag_at(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, anch
 
 /// The box [left, top, right, bottom] about tag `t`'s words as drawing `d` shows them, from the point `at` it names, y down: in the
 /// pixels its annotation is drawn in before [`Drawing::grow`] scales it.
-fn tag_box(d: &Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, at: P2) -> [f32; 4] {
+pub(crate) fn tag_box(d: &Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, at: P2) -> [f32; 4] {
     let (from, to) = (d.view.px(at), d.view.px(at + m.tag_place(t)));
     let k = if d.k > 0.0 { d.k } else { 1.0 };
     let (x, y) = ((to.0 - from.0) / k, (to.1 - from.1) / k);
