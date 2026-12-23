@@ -139,6 +139,7 @@ fn enter_makes_it_and_the_way_to_the_parameter_is_beside_what_is_left_out() {
 fn a_column_left_out_is_added_in_its_place_once_there_can_be_one() {
     let mut h = open(|run| {
         run("parameter", json!({"name": "Fire Rating", "kind": "number", "categories": ["wall"]}));
+        run("door", json!({"at": [1500, 0], "mark": "101"}));
     });
     choose(&mut h, "Door Schedule");
     h.get_by_label("Fills the project's Door Schedule.");
@@ -149,21 +150,23 @@ fn a_column_left_out_is_added_in_its_place_once_there_can_be_one() {
     press(&mut h, "OK");
     h.state_mut().open_sheet(Sheet::Schedule("door"));
     h.run();
-    assert!(h.query_by_label("Add the Column").is_none());
+    assert!(h.query_by_label("Add Column").is_none());
     h.state_mut()
         .run("schedule", json!({"name": "Door Schedule", "fields": ["Mark", "Type", "Operation", "Comments"], "calculate": "exact"}));
     h.state_mut().run("parameter", json!({"name": "Fire Rating", "categories": ["door", "wall"]}));
     h.run();
-    h.get_by_label("There can be a column now: Fire Rating");
-    press(&mut h, "Add the Column");
+    h.get_by_label("Fire Rating can be a column now.");
+    press(&mut h, "Add Column");
+    // In the table drawn, not only in its fields.
+    h.get_by_label("Fire Rating");
     let sc = h.state().shown_schedule().unwrap().1;
     let names: Vec<&str> = sc.fields.iter().map(|f| f.name.as_str()).collect();
     assert_eq!(names, ["Mark", "Type", "Operation", "Fire Rating", "Comments"]);
-    assert!(h.query_by_label("Add the Column").is_none() && h.query_by_label("Dismiss").is_none());
+    assert!(h.query_by_label("Add Column").is_none() && h.query_by_label("Dismiss").is_none());
     // One step back and it is offered again; back to before the schedule, there is nothing to say of it.
     h.state_mut().run("undo", json!({}));
     h.run();
-    h.get_by_label("Add the Column");
+    h.get_by_label("Add Column");
 }
 
 #[test]

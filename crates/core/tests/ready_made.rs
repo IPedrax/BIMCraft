@@ -265,4 +265,15 @@ mod tests {
         let (_, sc) = bimcraft_core::schedule::standard(&s.model, "door");
         assert_ne!(serde_json::to_value(&sc).unwrap().get("calculate"), Some(&json!("shown")));
     }
+
+    #[test]
+    fn no_columns_given_are_its_own_and_one_that_cannot_be_is_refused_with_its_reason() {
+        let mut s = house();
+        assert_eq!(run(&mut s, "schedule", json!({"template": "door_schedule", "fields": []}))["columns"].as_array().unwrap().len(), 8);
+        let mut s = house();
+        run(&mut s, "parameter", json!({"name": "Fire Rating", "kind": "number", "categories": ["wall"]}));
+        let e = s.execute("schedule", &json!({"template": "door_schedule", "fields": ["Mark", "Fire Rating"]})).unwrap_err();
+        assert!(e.to_string().contains("number parameter of walls"), "{e}");
+        assert_eq!(parameters(&s), ["Fire Rating"]);
+    }
 }

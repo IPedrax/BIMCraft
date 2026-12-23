@@ -376,7 +376,8 @@ pub(crate) fn fill(m: &mut Model, ready: &Ready, p: &Value) -> Result<(Value, Ma
     let mut plan = plan(m, ready);
     let mut q = p.as_object().cloned().unwrap_or_default();
     q.remove("template");
-    let given = |key: &str| q.get(key).is_some_and(|v| !v.is_null());
+    // No columns at all is not a choice of them.
+    let given = |key: &str| q.get(key).is_some_and(|v| !v.is_null() && !(key == "fields" && v.as_array().is_some_and(Vec::is_empty)));
     let mut says = Map::new();
     let name = q.get("name").and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty());
     let fills = name.map_or(plan.fills, |n| schedule::builtin(Some(n), None).is_some() || schedule::named(m, n).is_some());
@@ -387,6 +388,16 @@ pub(crate) fn fill(m: &mut Model, ready: &Ready, p: &Value) -> Result<(Value, Ma
         let named = |n: &String| {
             q.get("fields").and_then(Value::as_array).into_iter().flatten().any(|f| f.as_str().or_else(|| f["name"].as_str()) == Some(n))
         };
+        // One that can't be is refused with its reason, unless a family's own is meant.
+        let there = schedule::fields(m, ready.category);
+        let is = |n: &str| there.iter().any(|(t, _)| t == n);
+        if let Some((_, why)) = plan
+            .left
+            .iter()
+            .find(|(column, _)| [column.to_string(), m.language.word(column).to_string()].iter().any(|n| named(n) && !is(n)))
+        {
+            return Err(why.clone());
+        }
         plan.adds.retain(named);
         plan.widens.retain(named);
         (plan.left, plan.first) = Default::default();
@@ -417,7 +428,7 @@ pub(crate) fn fill(m: &mut Model, ready: &Ready, p: &Value) -> Result<(Value, Ma
     }
     let sorts = !given("fields") || given("sort");
     let mut or = |key: &str, v: Value| {
-        if q.get(key).is_none_or(Value::is_null) {
+        if q.get(key).is_none_or(|v| v.is_null() || v.as_array().is_some_and(Vec::is_empty)) {
             q.insert(key.into(), v);
         }
     };
