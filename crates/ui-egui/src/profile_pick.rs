@@ -11,8 +11,7 @@ use bimcraft_core::family::profile::{self, Choice};
 use bimcraft_core::model::{Id, Model};
 use egui::{ComboBox, Id as UiId, Ui};
 
-/// How wide the Options Bar's drop-down is: a long name is cut on the button, and shown whole in its list and under the
-/// pointer.
+/// The least width of the Options Bar's drop-down: it grows to a long name, which its list shows whole too.
 const BAR: f32 = 160.0;
 
 /// The project's profiles as every tool lists them.
