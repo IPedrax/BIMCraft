@@ -40,6 +40,8 @@ fn with_group(members: usize) -> Session {
             centre_mark: false,
             cloud: None,
             revision: None,
+            mark: String::new(),
+            comments: String::new(),
         }),
     };
     s.model_mut().detail_groups.insert("G".into(), GroupType { members: (0..members).map(line).collect(), ..Default::default() });

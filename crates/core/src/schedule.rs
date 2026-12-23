@@ -1531,26 +1531,47 @@ const OWN: &[(&str, usize, &[Own])] = &[
         ],
     ),
     ("level", 2, &[("Elevation", Kind::Length, From::Key("elevation_shown")), NAME, COUNT]),
-    ("sheet", 2, &[("Number", Kind::Text, From::Key("number")), NAME]),
+    (
+        "sheet",
+        2,
+        &[
+            ("Number", Kind::Text, From::Key("number")),
+            NAME,
+            // The last of its revisions, as a title block's labels name it.
+            ("Current Revision", Kind::Text, From::Key("current_revision")),
+            ("Current Revision Date", Kind::Text, From::Key("current_revision_date")),
+            ("Current Revision Description", Kind::Text, From::Key("current_revision_description")),
+            ("Current Revision Issued To", Kind::Text, From::Key("current_revision_issued_to")),
+            ("Current Revision Issued By", Kind::Text, From::Key("current_revision_issued_by")),
+        ],
+    ),
+    // The revision clouds of the project's own views and sheets, never a linked model's.
+    (
+        crate::revisions::CLOUD,
+        4,
+        &[
+            (ui_msg!("Revision"), Kind::Text, From::Key("revision_number")),
+            (ui_msg!("Revision Description"), Kind::Text, From::Key("revision_description")),
+            (msg!("Sheet Number"), Kind::Text, From::Key("sheet_number")),
+            (msg!("Comments"), Kind::Text, From::Key("comments")),
+            (ui_msg!("Revision Date"), Kind::Text, From::Key("revision_date")),
+            (ui_msg!("Issued To"), Kind::Text, From::Key("issued_to")),
+            (ui_msg!("Issued By"), Kind::Text, From::Key("issued_by")),
+            MARK,
+            (msg!("Sheet Name"), Kind::Text, From::Key("sheet_name")),
+            (msg!("View Name"), Kind::Text, From::Key("view_name")),
+            ("Line Style", Kind::Text, From::Key("style")),
+            LENGTH,
+            ID,
+            COUNT,
+        ],
+    ),
 ];
 
 /// The fields of what schedules aren't of: annotation and views, what Filter on a selection goes by
 /// (`selection::common`) and a tag may show. Each one's count is 0: no schedule shows them.
 const MORE: &[(&str, usize, &[Own])] = &[
     ("line", 0, &[("Line Style", Kind::Text, From::Key("style")), LENGTH]),
-    (
-        crate::revisions::CLOUD,
-        0,
-        &[
-            (ui_msg!("Revision"), Kind::Text, From::Key("revision_number")),
-            (ui_msg!("Revision Date"), Kind::Text, From::Key("revision_date")),
-            (ui_msg!("Revision Description"), Kind::Text, From::Key("revision_description")),
-            (ui_msg!("Issued To"), Kind::Text, From::Key("issued_to")),
-            (ui_msg!("Issued By"), Kind::Text, From::Key("issued_by")),
-            ("Line Style", Kind::Text, From::Key("style")),
-            LENGTH,
-        ],
-    ),
     ("region", 0, &[TYPE, ("Line Style", Kind::Text, From::Key("line_style"))]),
     ("detailgroup", 0, &[TYPE]),
     ("repeatingdetail", 0, &[TYPE, LENGTH]),
@@ -1592,6 +1613,7 @@ pub fn built() -> Vec<&'static str> {
                     | "planting"
                     | "sheet"
                     | crate::revisions::LIST
+                    | crate::revisions::CLOUD
             )
         })
         .collect()
@@ -1824,7 +1846,12 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
     if !sc.categories.is_empty() {
         let there: Vec<&str> = categories()
             .into_iter()
-            .filter(|c| !matches!(*c, "massfloor" | "framingmember" | "wallsweep" | "fascia" | "sheet" | crate::revisions::LIST))
+            .filter(|c| {
+                !matches!(
+                    *c,
+                    "massfloor" | "framingmember" | "wallsweep" | "fascia" | "sheet" | crate::revisions::LIST | crate::revisions::CLOUD
+                )
+            })
             .collect();
         if let Some(c) = sc.categories.iter().find(|c| !there.contains(&category(c).as_str())) {
             return Err(format!("`{c}` isn't a category a multi-category schedule lists; there are: {}", there.join(", ")));
@@ -2721,6 +2748,16 @@ pub(crate) fn table_kept_on(m: &Model, view: Option<Id>, sc: &Schedule, on: Opti
     // revision.
     if matches!(category(&sc.of).as_str(), "wallsweep" | "fascia") {
         return table(m, sc).map(Arc::new);
+    }
+    // Nor is an edit to the list of revisions an element's: the clouds' tables, and a list of sheets that says their revisions.
+    let revised = || {
+        let named = sc.fields.iter().map(|f| &f.name).chain(sc.filters.iter().map(|f| &f.field)).chain(sc.sort.iter().map(|s| &s.field));
+        sc.fields.iter().any(|f| f.formula.is_some()) || named.into_iter().any(|n| n.starts_with("Current Revision"))
+    };
+    match category(&sc.of).as_str() {
+        crate::revisions::CLOUD => return table(m, sc).map(Arc::new),
+        "sheet" if revised() => return table(m, sc).map(Arc::new),
+        _ => {}
     }
     let key = match view {
         Some(id) => TableKey::Element(m.guid(id)),

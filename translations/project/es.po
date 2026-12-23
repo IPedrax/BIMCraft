@@ -102,7 +102,7 @@ msgstr "Ladrillo"
 msgid "Brick 225 x 75"
 msgstr "Ladrillo 225 x 75"
 
-#: crates/core/src/commands.rs:10217
+#: crates/core/src/commands.rs:10247
 msgid "Camera"
 msgstr "Cámara"
 
@@ -172,6 +172,10 @@ msgstr ""
 #: crates/core/src/commands/rebar_detail.rs:158
 msgid "Column"
 msgstr "Columna"
+
+#: crates/core/src/schedule.rs:1556
+msgid "Comments"
+msgstr ""
 
 #: crates/core/src/schedule.rs:1363
 msgid "Common Name"
@@ -280,7 +284,7 @@ msgstr ""
 msgid "Density"
 msgstr ""
 
-#: crates/core/src/commands.rs:23549
+#: crates/core/src/commands.rs:23579
 msgid "Dependent"
 msgstr "Dependiente"
 
@@ -300,7 +304,7 @@ msgid "Desk"
 msgstr "Escritorio"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:23342
+#: crates/core/src/commands.rs:23372
 msgid "Detail"
 msgstr "Detalle"
 
@@ -381,9 +385,9 @@ msgstr "Iluminación eléctrica"
 msgid "Electrical Power"
 msgstr "Fuerza eléctrica"
 
-#: crates/core/src/commands.rs:23181
-#: crates/core/src/commands.rs:23209
-#: crates/core/src/commands.rs:29853
+#: crates/core/src/commands.rs:23211
+#: crates/core/src/commands.rs:23239
+#: crates/core/src/commands.rs:29883
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Elevación"
@@ -578,7 +582,7 @@ msgstr "Línea capilar"
 msgid "Hardiness Zones"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1621
+#: crates/core/src/schedule.rs:1643
 msgid "Head Height"
 msgstr "Altura de dintel"
 
@@ -674,7 +678,7 @@ msgstr "Longitud"
 msgid "Letters"
 msgstr ""
 
-#: crates/core/src/commands.rs:13340
+#: crates/core/src/commands.rs:13370
 #: crates/core/src/model.rs:7661
 #: crates/core/src/takeoff.rs:314
 msgid "Level"
@@ -733,7 +737,7 @@ msgstr "Marca"
 msgid "Masking"
 msgstr "Máscara"
 
-#: crates/core/src/commands.rs:16973
+#: crates/core/src/commands.rs:17003
 #: crates/core/src/schedule.rs:1527
 msgid "Mass"
 msgstr "Masa"
@@ -771,8 +775,8 @@ msgstr "Líneas medias"
 msgid "Membrane"
 msgstr "Lámina impermeable"
 
-#: crates/core/src/commands.rs:6816
-#: crates/core/src/commands.rs:27855
+#: crates/core/src/commands.rs:6825
+#: crates/core/src/commands.rs:27885
 #: crates/core/src/curtain.rs:319
 #: crates/core/src/family.rs:4776
 #: crates/core/src/model.rs:9989
@@ -820,7 +824,7 @@ msgstr ""
 msgid "New Construction"
 msgstr "Nueva construcción"
 
-#: crates/core/src/schedule.rs:3153
+#: crates/core/src/schedule.rs:3190
 msgid "No"
 msgstr "No"
 
@@ -952,7 +956,7 @@ msgstr "Área en planta"
 msgid "Plant Family"
 msgstr ""
 
-#: crates/core/src/commands.rs:8803
+#: crates/core/src/commands.rs:8833
 msgid "Plant List"
 msgstr ""
 
@@ -985,8 +989,8 @@ msgstr ""
 msgid "Profile"
 msgstr ""
 
-#: crates/core/src/commands.rs:7319
-#: crates/core/src/commands.rs:7354
+#: crates/core/src/commands.rs:7349
+#: crates/core/src/commands.rs:7384
 #: crates/core/src/engine.rs:1622
 #: crates/core/src/title_starters.rs:35
 #: crates/core/src/title_starters.rs:55
@@ -998,7 +1002,7 @@ msgstr "Proyecto"
 msgid "Project no."
 msgstr ""
 
-#: crates/core/src/commands.rs:14770
+#: crates/core/src/commands.rs:14800
 msgid "Property Line"
 msgstr ""
 
@@ -1082,7 +1086,7 @@ msgstr "Tejas"
 msgid "Roof: Fascia"
 msgstr ""
 
-#: crates/core/src/commands.rs:18407
+#: crates/core/src/commands.rs:18437
 msgid "Room"
 msgstr "Habitación"
 
@@ -1124,8 +1128,8 @@ msgstr "Recrecido"
 msgid "Seat Height"
 msgstr "Altura del asiento"
 
-#: crates/core/src/commands.rs:23069
-#: crates/core/src/commands.rs:29852
+#: crates/core/src/commands.rs:23099
+#: crates/core/src/commands.rs:29882
 #: crates/core/src/schedule.rs:1505
 #: crates/core/src/schedule.rs:1524
 msgid "Section"
@@ -1175,6 +1179,14 @@ msgstr ""
 
 #: crates/core/src/schedule.rs:798
 msgid "Sheet List"
+msgstr ""
+
+#: crates/core/src/schedule.rs:1561
+msgid "Sheet Name"
+msgstr ""
+
+#: crates/core/src/schedule.rs:1555
+msgid "Sheet Number"
 msgstr ""
 
 #: crates/core/src/family/title_block.rs:24
@@ -1368,7 +1380,7 @@ msgstr "Madera"
 msgid "Title"
 msgstr ""
 
-#: crates/core/src/commands.rs:14853
+#: crates/core/src/commands.rs:14883
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -1423,7 +1435,7 @@ msgstr "Altura no delimitada"
 msgid "Unclassified"
 msgstr ""
 
-#: crates/core/src/commands.rs:23937
+#: crates/core/src/commands.rs:23967
 msgid "Unnamed"
 msgstr "Sin nombre"
 
@@ -1438,6 +1450,10 @@ msgstr ""
 #: crates/core/src/fills.rs:416
 msgid "Vertical"
 msgstr "Vertical"
+
+#: crates/core/src/schedule.rs:1562
+msgid "View Name"
+msgstr ""
 
 #: crates/core/src/fixtures.rs:478
 msgid "Voice Outlet"
@@ -1558,7 +1574,7 @@ msgstr "Encimera"
 msgid "Years to Maturity"
 msgstr ""
 
-#: crates/core/src/schedule.rs:3153
+#: crates/core/src/schedule.rs:3190
 msgid "Yes"
 msgstr "Sí"
 

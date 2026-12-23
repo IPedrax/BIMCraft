@@ -554,7 +554,7 @@ impl Model {
     }
 
     /// The sheets that show cloud `l`: its own, or those its view is on, where their crop leaves any of it.
-    fn sheets_of_cloud(&self, l: &DetailLine) -> BTreeSet<Guid> {
+    pub fn sheets_of_cloud(&self, l: &DetailLine) -> BTreeSet<Guid> {
         self.sheets_of_cloud_in(l, &self.rare("viewport"))
     }
 
@@ -700,6 +700,20 @@ impl Model {
         );
     }
 
+    /// Revision `g` put on sheet `sheet` by hand, or taken off it: what was ticked, and the record of being issued with it.
+    pub(crate) fn tick_revision(&mut self, g: Guid, sheet: Guid, on: bool) {
+        if let Some(Element::Sheet(s)) = self.elements.id(sheet).and_then(|id| self.elements.get_mut(id)) {
+            if on {
+                s.revisions.insert(g);
+            } else {
+                s.revisions.remove(&g);
+            }
+        }
+        if !on && let Some(r) = self.revisions.iter_mut().find(|r| r.guid == g) {
+            r.issued_sheets.remove(&sheet);
+        }
+    }
+
     /// Revision `g` ticked for no sheet.
     pub(crate) fn untick_revision(&mut self, g: Guid) {
         for id in self.sheets().into_iter().filter(|id| self.sheet(*id).is_some_and(|s| s.revisions.contains(&g))).collect::<Vec<_>>() {
@@ -806,6 +820,9 @@ impl Model {
 
     /// Detail line `who`'s revision is one of the list.
     pub(crate) fn check_cloud(&self, who: &str, l: &DetailLine) -> Result<(), String> {
+        for (what, text) in [("mark", &l.mark), ("comments", &l.comments)] {
+            line(who, what, text)?;
+        }
         match &l.revision {
             Some(r) if r.guid().and_then(|g| self.revision(g)).is_none() => {
                 Err(format!("{who}: its revision isn't in the project's list; see `revisions`"))

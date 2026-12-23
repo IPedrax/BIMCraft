@@ -47,16 +47,17 @@ pub(super) fn of_new_cloud(c: &str, s: &mut Session, p: &Value) -> Result<Option
     Ok(Some(RevisionRef::Of(g)))
 }
 
+/// Why revision `g` is on sheet `sheet`, as an answer says it.
+fn by(m: &Model, g: Guid, sheet: Guid) -> Vec<&'static str> {
+    let why = m.why_on_sheet(g, sheet);
+    [("cloud", why.cloud), ("added", why.ticked), ("issued", why.issued)].into_iter().filter(|(_, on)| *on).map(|(n, _)| n).collect()
+}
+
 /// The row of revision `g`, as `revisions` lists it.
 fn row(m: &Model, g: Guid, numbers: &[String]) -> Value {
     let Some((i, r)) = m.revision(g) else { return Value::Null };
     let clouds = m.clouds_drawn().filter(|(_, l)| l.revision == Some(RevisionRef::Of(g))).count();
-    let on = |s: Guid| {
-        let why = m.why_on_sheet(g, s);
-        let by = [("cloud", why.cloud), ("added", why.ticked), ("issued", why.issued)];
-        let by: Vec<&str> = by.into_iter().filter(|(_, on)| *on).map(|(n, _)| n).collect();
-        Some(json!({"id": m.elements.id(s)?, "number": m.sheet(s)?.number, "by": by}))
-    };
+    let on = |s: Guid| Some(json!({"id": m.elements.id(s)?, "number": m.sheet(s)?.number, "by": by(m, g, s)}));
     let mut sheets: Vec<Value> = m.sheets_of_revision(g).into_iter().filter_map(on).collect();
     sheets.sort_by(|a, b| a["number"].as_str().cmp(&b["number"].as_str()));
     let show = Show::ALL.iter().find(|(_, s)| *s == r.show).map_or("", |(n, _)| n);
@@ -147,23 +148,14 @@ pub(super) fn revision(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, "it is issued, so its sheets stay as they are: clear its `issued` first"));
     }
     r.issued = issued;
-    r.issued_sheets.retain(|g| !remove.contains(g));
     let g = r.guid;
     let m = s.model_mut();
     match m.revisions.iter_mut().find(|o| o.guid == g) {
         Some(o) => *o = r,
         None => m.revisions.push(r),
     }
-    for sheet in add.iter().chain(&remove) {
-        let Some(id) = m.elements.id(*sheet) else { continue };
-        if let Some(Element::Sheet(sh)) = m.elements.get_mut(id) {
-            if remove.contains(sheet) {
-                sh.revisions.remove(&g);
-            } else {
-                sh.revisions.insert(g);
-            }
-        }
-    }
+    add.iter().for_each(|sheet| m.tick_revision(g, *sheet, true));
+    remove.iter().for_each(|sheet| m.tick_revision(g, *sheet, false));
     if now {
         let on = m.sheets_of_revision(g);
         if let Some(r) = m.revisions.iter_mut().find(|o| o.guid == g) {
@@ -185,6 +177,44 @@ pub(super) fn revision(s: &mut Session, p: &Value) -> R {
         out["note"] = json!(format!("revision {} is `{number}` too: type another number for one of them", o.id));
     }
     Ok(out)
+}
+
+pub(super) fn sheet_revisions(s: &mut Session, p: &Value) -> R {
+    let c = "sheet_revisions";
+    only(c, p, &["sheets", "add", "remove"])?;
+    let m = &s.model;
+    let sheets = sheets_param(c, m, p, "sheets")?;
+    if sheets.is_empty() {
+        return Err(bad(c, "give `sheets`, a list of sheets by id or number"));
+    }
+    let named = |key: &str| -> Result<Vec<Guid>, String> {
+        match p.get(key) {
+            v if absent(v) => Ok(Vec::new()),
+            Some(Value::Array(a)) => a.iter().map(|v| listed(c, m, &json!({"id": v}), "id")).collect(),
+            _ => Err(bad(c, format!("`{key}` is a list of revisions, by id, GUID or number"))),
+        }
+    };
+    let (add, remove) = (named("add")?, named("remove")?);
+    if let Some(g) = add.iter().chain(&remove).find(|g| m.revision(**g).is_some_and(|(_, r)| r.issued)) {
+        let id = m.revision(*g).map_or(0, |(_, r)| r.id);
+        return Err(bad(c, format!("revision {id} is issued, so its sheets stay as they are: clear its `issued` first")));
+    }
+    if add.iter().any(|g| remove.contains(g)) {
+        return Err(bad(c, "`add` and `remove` name the same revision"));
+    }
+    let m = s.model_mut();
+    for sheet in &sheets {
+        add.iter().for_each(|g| m.tick_revision(*g, *sheet, true));
+        remove.iter().for_each(|g| m.tick_revision(*g, *sheet, false));
+    }
+    let m = &s.model;
+    let said = |sheet: &Guid| {
+        let numbers = m.revision_numbers_on(*sheet);
+        let of = |i: usize| m.revisions.get(i).map(|r| json!({"id": r.id, "number": numbers.get(i), "by": by(m, r.guid, *sheet)}));
+        let on: Vec<Value> = m.revisions_on(*sheet).into_iter().filter_map(of).collect();
+        Some(json!({"id": m.elements.id(*sheet)?, "number": m.sheet(*sheet)?.number, "revisions": on}))
+    };
+    Ok(json!({"sheets": sheets.iter().filter_map(said).collect::<Vec<_>>()}))
 }
 
 pub(super) fn revision_move(s: &mut Session, p: &Value) -> R {

@@ -32,12 +32,22 @@ revision's cloud. A group with one is not copied: its members follow its type. A
 revision by GUID, else brings its row, last in the list and not issued. `cloud` text naming no revision makes
 one of that number (`Model::settle_revisions`), which is also how a file from before the list (FORMAT 22) gets its rows.
 
+A cloud has a Mark and Comments (`DetailLine::mark`, `comments`), and its Properties show its revision's number, date and whom it
+was issued to and by. A schedule of the category `revisioncloud` lists the project's own clouds, never a linked model's, with
+these, the sheets each shows on and its view. No element changes when the list of revisions does, so the tables of clouds, and
+those of sheets that say a revision, are never the kept ones (`schedule::table_kept_on`).
+
 ## Sheets
 
 `Model::revisions_on(sheet)` is what a title block and a revision table show: the revisions of the clouds the sheet shows (its
 own and its views', where the crop leaves any of them, hidden or not), those ticked for it by hand (`revision` `add_to`), and
 those it was issued with, which stay after Issued is cleared until `remove_from` takes them off (`Model::why_on_sheet` says which
-of the three it is). Title blocks have Current Revision, its Date, its Description, Issued To and Issued By.
+of the three it is). Title blocks have Current Revision, its Date, its Description, Issued To and Issued By; a sheet's
+Properties show the same, read only, and a sheet list has them as fields.
+
+`sheet_revisions` puts revisions on several sheets, or takes them off, in one step. Its dialog is **Revisions on Sheet**, from
+Edit… in a sheet's Properties (`revisions/on_sheet.rs`), for the sheets picked: one a cloud puts on all of them is ticked and
+fixed, an issued one is fixed as it is, and one on some of them shows as mixed.
 
 ## Tags
 
