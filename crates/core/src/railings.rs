@@ -97,8 +97,10 @@ pub fn profile_section(m: &Model, p: &RailProfile) -> Result<Section, String> {
         let names: Vec<&str> = f.types.keys().map(String::as_str).collect();
         return Err(format!("profile `{}` has no type `{}` (there are: {})", p.family, p.type_name, names.join(", ")));
     }
-    let regions = f
-        .profile_regions(&p.type_name, &Default::default())
+    // Kept until the families change: a railing is made again at every edit near it and every snap over it.
+    let regions = m
+        .profile_outline(&p.family, &p.type_name)
+        .unwrap_or_else(|| Ok(Default::default()))
         .map_err(|e| format!("profile `{}` type `{}` doesn't make an outline: {e}", p.family, p.type_name))?;
     let rings: Vec<&Vec<P2>> = regions.iter().map(|r| &r.outer).filter(|r| r.len() >= 3).collect();
     if rings.is_empty() {

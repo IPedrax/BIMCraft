@@ -272,6 +272,32 @@ fn hostile_rail_profiles_never_panic() {
     assert!(!s.model.types.railing.contains_key("X"));
 }
 
+#[test]
+fn a_rail_s_outline_is_kept_until_the_families_change() {
+    let (mut s, id) = session();
+    parts(&s, id);
+    let before = crate::family::profile::evals();
+    for _ in 0..5 {
+        assert!(!parts(&s, id).is_empty());
+    }
+    assert_eq!(crate::family::profile::evals(), before, "a railing drawn again works no profile out again");
+    run(&mut s, "move", json!({"ids": [id], "by": [100, 0]}));
+    // (The command checked every family, each type's profile among it.)
+    let before = crate::family::profile::evals();
+    parts(&s, id);
+    assert_eq!(crate::family::profile::evals(), before, "nor does one moved");
+    let (mesh, _) = rail_mesh(&s, id);
+    let lines: Vec<Value> = (0..SHOE.len())
+        .map(|i| json!({"start": SHOE[i], "end": SHOE[(i + 1) % SHOE.len()]}))
+        .map(|l| {
+            let wide = |q: &Value| json!([q[0].as_f64().unwrap() * 2.0, q[1]]);
+            json!({"start": wide(&l["start"]), "end": wide(&l["end"])})
+        })
+        .collect();
+    run(&mut s, "family", json!({"name": "Shoe", "category": "profile", "types": {"Std": {}, "Spare": {}}, "profile": lines}));
+    assert_ne!(rail_mesh(&s, id).0, mesh, "a family redrawn is worked out again");
+}
+
 /// Pictures of a stair with a moulded handrail, for a person to look at: `BIMCRAFT_RAILING_SHOTS=<folder>` writes its 3D view,
 /// a section across the rail at 1:2, and the plan.
 #[test]
