@@ -684,7 +684,7 @@ impl Model {
 
     /// The spots tag `t` may stand at, from the point it names, the first the best: where its type puts it; the sides of what it
     /// names and its middle; then the sides again with room for one more tag between, and for two. By something long (a wall, a run) it
-    /// slides along its two sides before it goes past the ends, where it reads as another's. None for a tag of no type.
+    /// slides along its two sides, and stands farther off them, before it goes past the ends, where it reads as another's. None for a tag of no type.
     pub(crate) fn tag_spots(&self, t: &Tag) -> Vec<P2> {
         use TagPosition::{Above, Below, Centered, Left, Right};
         let Some(ty) = self.tag_type(t) else { return Vec::new() };
@@ -711,10 +711,17 @@ impl Model {
             slid = slides.flat_map(|f| two.map(|p| p + run * f)).collect();
         }
         let (across, ends) = sides.split_at(if long.is_some() { 2 } else { sides.len() });
-        let far = [1.0, 2.0].into_iter().flat_map(|n| sides.map(|p| at(p, ty.gap + n * step)));
-        let near = (across.iter().map(|p| at(*p, ty.gap))).chain(slid).chain(ends.iter().chain([&Centered]).map(|p| at(*p, ty.gap)));
+        let row = |s: &[TagPosition], n: f64| s.iter().map(|p| at(*p, ty.gap + n * step)).collect::<Vec<P2>>();
         let mut spots = vec![self.tag_usual_place(t)];
-        for p in near.chain(far) {
+        let mut near = row(across, 0.0);
+        near.extend(slid);
+        if long.is_some() {
+            near.extend([1.0, 2.0].into_iter().flat_map(|n| row(across, n)));
+        }
+        near.extend(row(ends, 0.0));
+        near.push(at(Centered, ty.gap));
+        near.extend([1.0, 2.0].into_iter().flat_map(|n| row(&sides, n)));
+        for p in near {
             let p = P2((p.0 * 1e3).round() / 1e3, (p.1 * 1e3).round() / 1e3);
             if spots.iter().all(|q| q.dist(p) > 1.0) {
                 spots.push(p);
