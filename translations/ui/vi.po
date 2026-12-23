@@ -438,7 +438,7 @@ msgstr ""
 msgid "A dictionary is a file of parameter definitions that projects can share. Load one, then choose the active one to work with below."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:7223
+#: crates/ui-egui/src/canvas.rs:7260
 msgid "A dimension has two references at least."
 msgstr ""
 
@@ -1433,7 +1433,7 @@ msgstr ""
 msgid "Add/Remove Segments"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:4759
+#: crates/ui-egui/src/canvas.rs:4796
 msgid "Add/Remove Segments works in a 3D view."
 msgstr ""
 
@@ -1645,7 +1645,7 @@ msgstr "Căn các đường theo những gì mặt bằng thể hiện: trong kh
 msgid "Align takes a form's straight edge, a side the view sees edge on, or its end: click on its outline."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:2539
+#: crates/ui-egui/src/canvas.rs:2576
 msgid "Align to Wall"
 msgstr ""
 
@@ -2045,7 +2045,7 @@ msgstr "Và:"
 
 #: crates/core/src/snap.rs:82
 #: crates/ui-egui/src/adaptive_editor.rs:538
-#: crates/ui-egui/src/canvas.rs:2513
+#: crates/ui-egui/src/canvas.rs:2550
 #: crates/ui-egui/src/coordinates.rs:625
 #: crates/ui-egui/src/editor/nested.rs:304
 #: crates/ui-egui/src/orbit/fascias.rs:326
@@ -4174,7 +4174,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr "Đèn trần"
 
-#: crates/ui-egui/src/canvas.rs:3975
+#: crates/ui-egui/src/canvas.rs:4012
 #: crates/ui-egui/src/properties.rs:3658
 #: crates/ui-rune/src/views.rs:358
 msgid "Ceiling Plan"
@@ -4293,7 +4293,7 @@ msgstr ""
 msgid "Centre Stringer Width (Optional)"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8771
+#: crates/ui-egui/src/canvas.rs:8818
 msgid "Centreline"
 msgstr ""
 
@@ -4849,7 +4849,7 @@ msgstr ""
 msgid "Click a painted face to take its paint off."
 msgstr "Nhấp một mặt đã sơn để bỏ lớp sơn."
 
-#: crates/ui-egui/src/canvas.rs:4819
+#: crates/ui-egui/src/canvas.rs:4856
 msgid "Click a panel of the curtain wall to put the opening in."
 msgstr ""
 
@@ -4944,7 +4944,7 @@ msgstr ""
 msgid "Click a stair or a ramp for a railing down each side, or the start of a path."
 msgstr "Nhấp một cầu thang hoặc đường dốc để tạo lan can xuống mỗi bên, hoặc điểm đầu của một đường dẫn."
 
-#: crates/ui-egui/src/canvas.rs:4846
+#: crates/ui-egui/src/canvas.rs:4883
 #: crates/ui-egui/src/lib.rs:9417
 msgid "Click a straight wall, a line or a slab's edge for the elevation to look at."
 msgstr ""
@@ -5051,7 +5051,7 @@ msgstr ""
 msgid "Click away from the origin."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5677
+#: crates/ui-egui/src/canvas.rs:5714
 msgid "Click both ends of each riser. A stair needs two risers at least."
 msgstr ""
 
@@ -5728,7 +5728,7 @@ msgstr ""
 msgid "Click where the north arrow goes. Esc cancels."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:6116
+#: crates/ui-egui/src/canvas.rs:6153
 msgid "Click where the note goes: its top left corner."
 msgstr ""
 
@@ -8389,12 +8389,12 @@ msgstr ""
 msgid "Dimension label {} sets this end: change it in Family Types."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:6988
+#: crates/ui-egui/src/canvas.rs:7025
 msgid "Dimension text"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:6997
-#: crates/ui-egui/src/canvas.rs:7059
+#: crates/ui-egui/src/canvas.rs:7034
+#: crates/ui-egui/src/canvas.rs:7096
 msgid "Dimension {}"
 msgstr ""
 
@@ -9646,7 +9646,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:2645
 #: crates/core/src/site/colours.rs:51
-#: crates/ui-egui/src/canvas.rs:7896
+#: crates/ui-egui/src/canvas.rs:7933
 #: crates/ui-egui/src/clouds.rs:516
 #: crates/ui-egui/src/coordinates.rs:576
 #: crates/ui-egui/src/coordinates.rs:793
@@ -9903,7 +9903,7 @@ msgstr ""
 msgid "Envelope and Energy"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:7153
+#: crates/ui-egui/src/canvas.rs:7190
 msgid "Equal"
 msgstr "Bằng nhau"
 
@@ -10247,7 +10247,7 @@ msgstr "Phạm vi"
 msgid "Exterior"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8769
+#: crates/ui-egui/src/canvas.rs:8816
 #: crates/ui-egui/src/sketch.rs:112
 msgid "Exterior Face"
 msgstr ""
@@ -13396,7 +13396,7 @@ msgstr ""
 msgid "Insert from File"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:7748
+#: crates/ui-egui/src/canvas.rs:7785
 #: crates/ui-egui/src/stairgrips.rs:152
 msgid "Inside the rules"
 msgstr ""
@@ -13523,7 +13523,7 @@ msgstr "Tỷ lệ giao diện"
 msgid "Interior"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8770
+#: crates/ui-egui/src/canvas.rs:8817
 #: crates/ui-egui/src/sketch.rs:111
 msgid "Interior Face"
 msgstr ""
@@ -13843,7 +13843,7 @@ msgstr "Nối thành đường đa tuyến"
 msgid "Join into Polyline (PJ): the lines selected, meeting end to end, become one polyline"
 msgstr "Nối thành đường đa tuyến (PJ): các đường đã chọn, nối đầu với đầu, trở thành một đường đa tuyến"
 
-#: crates/ui-egui/src/canvas.rs:5057
+#: crates/ui-egui/src/canvas.rs:5094
 msgid "Joined: {} cuts {}."
 msgstr ""
 
@@ -14398,7 +14398,7 @@ msgid "Lend your AI key?"
 msgstr "Cho mượn khóa AI của bạn?"
 
 #: crates/core/src/family.rs:4406
-#: crates/ui-egui/src/canvas.rs:2512
+#: crates/ui-egui/src/canvas.rs:2549
 #: crates/ui-egui/src/framing_members.rs:134
 #: crates/ui-egui/src/framing_ui.rs:508
 #: crates/ui-egui/src/framing_ui.rs:528
@@ -15040,7 +15040,7 @@ msgstr ""
 msgid "Load…"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:2529
+#: crates/ui-egui/src/canvas.rs:2566
 msgid "Local Origin"
 msgstr ""
 
@@ -15155,7 +15155,7 @@ msgstr ""
 msgid "Lock Tread Depth: keep every tread the same depth. Turn it off to let each flight stretch or squeeze its treads, within the rules, so it ends exactly where you click."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:7339
+#: crates/ui-egui/src/canvas.rs:7376
 msgid "Lock alignment"
 msgstr ""
 
@@ -15163,11 +15163,11 @@ msgstr ""
 msgid "Lock locks a line picked with no Offset, in a plan or an elevation"
 msgstr "Khóa chỉ khóa một đường được chọn khi không có Độ lệch, trong mặt bằng hoặc mặt đứng"
 
-#: crates/ui-egui/src/canvas.rs:6952
+#: crates/ui-egui/src/canvas.rs:6989
 msgid "Lock segment {}"
 msgstr "Khóa đoạn {}"
 
-#: crates/ui-egui/src/canvas.rs:6965
+#: crates/ui-egui/src/canvas.rs:7002
 msgid "Lock segment {} at its length, so what it measures to moves together"
 msgstr ""
 
@@ -15179,7 +15179,7 @@ msgstr "Khóa: mỗi đường được chọn sẽ được khóa vào đối t
 msgid "Lock: the dimensions this parameter labels keep its value when planes are dragged"
 msgstr "Khóa: các kích thước được gắn nhãn bằng tham số này giữ nguyên giá trị khi kéo các mặt phẳng"
 
-#: crates/ui-egui/src/canvas.rs:7318
+#: crates/ui-egui/src/canvas.rs:7355
 msgid "Locked segment {}"
 msgstr ""
 
@@ -15321,7 +15321,7 @@ msgstr ""
 msgid "Make Checked Type"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:7413
+#: crates/ui-egui/src/canvas.rs:7450
 msgid "Make Dimension Permanent"
 msgstr ""
 
@@ -16209,7 +16209,7 @@ msgstr ""
 msgid "Modify Returns"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:4756
+#: crates/ui-egui/src/canvas.rs:4793
 msgid "Modify Returns and Add/Remove Walls work in a 3D view."
 msgstr ""
 
@@ -17051,7 +17051,7 @@ msgstr "Mẫu mới từ các đường"
 msgid "New pitch: {}°"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:7808
+#: crates/ui-egui/src/canvas.rs:7845
 msgid "New point: {}"
 msgstr ""
 
@@ -18654,13 +18654,13 @@ msgstr ""
 msgid "Outline Offset: a number in {}"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:7749
+#: crates/ui-egui/src/canvas.rs:7786
 #: crates/ui-egui/src/properties.rs:3876
 #: crates/ui-egui/src/stairgrips.rs:153
 msgid "Outside 1 rule"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:7750
+#: crates/ui-egui/src/canvas.rs:7787
 #: crates/ui-egui/src/properties.rs:3876
 #: crates/ui-egui/src/stairgrips.rs:154
 msgid "Outside {} rules"
@@ -19341,7 +19341,7 @@ msgstr "Chọn lại"
 msgid "Pick Faces"
 msgstr "Chọn mặt"
 
-#: crates/ui-egui/src/canvas.rs:4870
+#: crates/ui-egui/src/canvas.rs:4907
 msgid "Pick Faces: click a face of a mass"
 msgstr "Chọn mặt: nhấp một mặt của khối"
 
@@ -21081,8 +21081,8 @@ msgstr ""
 msgid "Project Name"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8033
-#: crates/ui-egui/src/canvas.rs:8045
+#: crates/ui-egui/src/canvas.rs:8070
+#: crates/ui-egui/src/canvas.rs:8082
 #: crates/ui-egui/src/graphics.rs:735
 #: crates/ui-rune/src/messages.rs:295
 msgid "Project North"
@@ -22943,7 +22943,7 @@ msgstr ""
 msgid "Roof: Fascia"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:4749
+#: crates/ui-egui/src/canvas.rs:4786
 msgid "Roof: Fascia places in a 3D view: open one and click a roof's eave."
 msgstr ""
 
@@ -23925,7 +23925,7 @@ msgstr "Khoảng cách đoạn {}"
 msgid "Segment {} Text"
 msgstr "Văn bản đoạn {}"
 
-#: crates/ui-egui/src/canvas.rs:6963
+#: crates/ui-egui/src/canvas.rs:7000
 msgid "Segment {} is locked at its length: what it measures to moves together. Click to unlock it"
 msgstr ""
 
@@ -25221,15 +25221,15 @@ msgstr ""
 msgid "Snap Right"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8613
+#: crates/ui-egui/src/canvas.rs:8660
 msgid "Snap reference cleared"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8612
+#: crates/ui-egui/src/canvas.rs:8659
 msgid "Snap reference marked"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8614
+#: crates/ui-egui/src/canvas.rs:8661
 msgid "Snap reference moved"
 msgstr ""
 
@@ -26003,7 +26003,7 @@ msgstr ""
 msgid "Step in"
 msgstr "Thụt vào"
 
-#: crates/ui-egui/src/canvas.rs:7720
+#: crates/ui-egui/src/canvas.rs:7757
 msgid "Step {} of {} - {}"
 msgstr ""
 
@@ -26474,7 +26474,7 @@ msgstr ""
 msgid "Switch Join Order: click the form it is joined to. Esc lets the first form go."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5058
+#: crates/ui-egui/src/canvas.rs:5095
 msgid "Switched: {} now cuts {}."
 msgstr ""
 
@@ -26686,7 +26686,7 @@ msgstr ""
 msgid "Tab: select the chain, Shift+Tab: previous"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:7760
+#: crates/ui-egui/src/canvas.rs:7797
 msgid "Tab: {} risers of {}, treads {}"
 msgstr ""
 
@@ -26877,7 +26877,7 @@ msgstr "Cô lập cấu kiện tạm thời"
 msgid "Temporary dimension"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:6881
+#: crates/ui-egui/src/canvas.rs:6918
 msgid "Temporary dimension {}"
 msgstr "Kích thước tạm thời {}"
 
@@ -27164,7 +27164,7 @@ msgstr ""
 msgid "That symbol is gone."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8966
+#: crates/ui-egui/src/canvas.rs:9013
 msgid "That would close a loop of joins, each cutting the next: {}. Join these two the other way round, or unjoin one of the loop first."
 msgstr ""
 
@@ -27385,19 +27385,19 @@ msgstr ""
 msgid "The colours of the view house in the corner of the 3D views."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8991
+#: crates/ui-egui/src/canvas.rs:9038
 msgid "The component cuts this wall already."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8993
+#: crates/ui-egui/src/canvas.rs:9040
 msgid "The component doesn't cut this wall: there is nothing to uncut."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8989
+#: crates/ui-egui/src/canvas.rs:9036
 msgid "The component stands on a face of this wall and cuts it already."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8987
+#: crates/ui-egui/src/canvas.rs:9034
 msgid "The component's voids don't reach the wall. Move it so they pass into the wall, then cut."
 msgstr ""
 
@@ -27801,7 +27801,7 @@ msgstr ""
 msgid "The numbers each standard sets (margins, folds, pens) came with a contribution and have not been checked against the standards named."
 msgstr "Các thông số trong từng tiêu chuẩn (lề giấy, dấu gấp, nét bút) được đóng góp từ cộng đồng và chưa đối soát chính thức với văn bản gốc."
 
-#: crates/ui-egui/src/canvas.rs:8971
+#: crates/ui-egui/src/canvas.rs:9018
 msgid "The one to cut is joined to {} that cut it already, the most there may be. Unjoin one of them first."
 msgstr ""
 
@@ -28454,7 +28454,7 @@ msgstr ""
 msgid "The whole project: {}"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5637
+#: crates/ui-egui/src/canvas.rs:5674
 msgid "The width \"{}\" isn't a length. Type a number, such as 1200."
 msgstr ""
 
@@ -28649,15 +28649,15 @@ msgstr "Các mẫu này ra tệp PAT, trừ các mẫu tô đặc"
 msgid "These rooms have floors or ceilings connected to them. Delete those too, or keep them as ordinary floors and ceilings?"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8959
+#: crates/ui-egui/src/canvas.rs:9006
 msgid "These two are joined already. Switch Join Order changes which cuts which."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8961
+#: crates/ui-egui/src/canvas.rs:9008
 msgid "These two aren't joined."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8957
+#: crates/ui-egui/src/canvas.rs:9004
 msgid "These two don't meet. Move one so they overlap or share a face, then join them."
 msgstr ""
 
@@ -29039,7 +29039,7 @@ msgstr ""
 msgid "Tick the tools and panels this window shows; Done keeps them, and the palette layout, in the selected preset; Find still has the others"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:2557
+#: crates/ui-egui/src/canvas.rs:2594
 msgid "Tick to move along this axis alone"
 msgstr ""
 
@@ -29563,8 +29563,8 @@ msgstr ""
 msgid "Trip"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8034
-#: crates/ui-egui/src/canvas.rs:8046
+#: crates/ui-egui/src/canvas.rs:8071
+#: crates/ui-egui/src/canvas.rs:8083
 #: crates/ui-egui/src/graphics.rs:736
 #: crates/ui-rune/src/messages.rs:377
 msgid "True North"
@@ -29606,11 +29606,11 @@ msgstr "Từ chối"
 msgid "Turn Snap Override Off"
 msgstr "Tắt ghi đè bắt điểm"
 
-#: crates/ui-egui/src/canvas.rs:2543
+#: crates/ui-egui/src/canvas.rs:2580
 msgid "Turn X along the wall at the origin; again for east"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:2541
+#: crates/ui-egui/src/canvas.rs:2578
 msgid "Turn X along the wall at the origin; again for the next wall there, then back to east"
 msgstr ""
 
@@ -29618,7 +29618,7 @@ msgstr ""
 msgid "Turn the underlay about a point picked in the view"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:6845
+#: crates/ui-egui/src/canvas.rs:6882
 msgid "Turn the wall about its {}: {}"
 msgstr "Xoay tường quanh {} của nó: {}"
 
@@ -29740,7 +29740,7 @@ msgstr "Thuộc tính kiểu"
 msgid "Type Selector"
 msgstr "Bộ chọn kiểu"
 
-#: crates/ui-egui/src/canvas.rs:2487
+#: crates/ui-egui/src/canvas.rs:2524
 msgid "Type a length in each field, or a length and an angle."
 msgstr ""
 
@@ -30120,7 +30120,7 @@ msgstr ""
 msgid "Unjoin Geometry: click the form it is joined to. Esc lets the first form go."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5059
+#: crates/ui-egui/src/canvas.rs:5096
 msgid "Unjoined: {} and {}."
 msgstr ""
 
@@ -30175,7 +30175,7 @@ msgstr "Đã gỡ tải"
 msgid "Unlock"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:7296
+#: crates/ui-egui/src/canvas.rs:7333
 msgid "Unlock alignment"
 msgstr ""
 
@@ -31061,7 +31061,7 @@ msgstr ""
 msgid "Wall: Sweep"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:4742
+#: crates/ui-egui/src/canvas.rs:4779
 msgid "Wall: Sweep places in a 3D view, a section or an elevation: open one and click a wall."
 msgstr ""
 
@@ -31756,7 +31756,7 @@ msgstr ""
 msgid "Wrote {} surfaces to {}"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:2509
+#: crates/ui-egui/src/canvas.rs:2546
 #: crates/ui-egui/src/editor/nested.rs:301
 #: crates/ui-egui/src/editor/options.rs:174
 #: crates/ui-egui/src/fillpatterns.rs:380
@@ -31781,7 +31781,7 @@ msgstr ""
 msgid "X, Y, Z"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:2510
+#: crates/ui-egui/src/canvas.rs:2547
 #: crates/ui-egui/src/editor/nested.rs:302
 #: crates/ui-egui/src/editor/options.rs:174
 #: crates/ui-egui/src/fillpatterns.rs:380
@@ -31889,7 +31889,7 @@ msgstr "Tên gọi riêng cho phiên bản này, ví dụ Tiêu chuẩn 2026. Đ
 msgid "Your text colour was too close to the panels: it is made darker or lighter to read at 4.5:1"
 msgstr "Màu chữ của bạn quá gần với màu bảng điều khiển: nó được làm tối hơn hoặc sáng hơn để đạt độ tương phản 4,5:1"
 
-#: crates/ui-egui/src/canvas.rs:2511
+#: crates/ui-egui/src/canvas.rs:2548
 #: crates/ui-egui/src/editor/options.rs:174
 #: crates/ui-rune/src/messages.rs:406
 msgid "Z"
@@ -31922,7 +31922,7 @@ msgstr ""
 msgid "Zoom"
 msgstr "Thu phóng"
 
-#: crates/ui-egui/src/canvas.rs:4255
+#: crates/ui-egui/src/canvas.rs:4292
 #: crates/ui-rune/src/ui/topbar.rs:99
 msgid "Zoom In"
 msgstr "Phóng to"
@@ -31936,7 +31936,7 @@ msgstr ""
 msgid "Zoom In Region: drag a rectangle over the view to fit it. Esc cancels."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:4258
+#: crates/ui-egui/src/canvas.rs:4295
 #: crates/ui-rune/src/ui/topbar.rs:100
 msgid "Zoom Out"
 msgstr "Thu nhỏ"
@@ -31956,7 +31956,7 @@ msgstr ""
 #: crates/core/src/shortcuts.rs:28
 #: crates/core/src/shortcuts.rs:29
 #: crates/core/src/shortcuts.rs:30
-#: crates/ui-egui/src/canvas.rs:4252
+#: crates/ui-egui/src/canvas.rs:4289
 #: crates/ui-egui/src/editor/document.rs:2040
 #: crates/ui-egui/src/orbit.rs:4137
 #: crates/ui-egui/src/view_house.rs:1010
@@ -31991,13 +31991,13 @@ msgstr "`{}` không phải là chiều cao"
 
 #: crates/ui-egui/src/camera.rs:168
 #: crates/ui-egui/src/camera.rs:185
-#: crates/ui-egui/src/canvas.rs:6394
-#: crates/ui-egui/src/canvas.rs:7004
-#: crates/ui-egui/src/canvas.rs:7063
-#: crates/ui-egui/src/canvas.rs:7444
-#: crates/ui-egui/src/canvas.rs:7461
-#: crates/ui-egui/src/canvas.rs:7578
-#: crates/ui-egui/src/canvas.rs:7600
+#: crates/ui-egui/src/canvas.rs:6431
+#: crates/ui-egui/src/canvas.rs:7041
+#: crates/ui-egui/src/canvas.rs:7100
+#: crates/ui-egui/src/canvas.rs:7481
+#: crates/ui-egui/src/canvas.rs:7498
+#: crates/ui-egui/src/canvas.rs:7615
+#: crates/ui-egui/src/canvas.rs:7637
 #: crates/ui-egui/src/curtain.rs:171
 #: crates/ui-egui/src/curtain.rs:185
 #: crates/ui-egui/src/draw.rs:308
@@ -32125,8 +32125,8 @@ msgid "`{}` is not a {}"
 msgstr ""
 
 #: crates/ui-egui/src/camera.rs:139
-#: crates/ui-egui/src/canvas.rs:6398
-#: crates/ui-egui/src/canvas.rs:6872
+#: crates/ui-egui/src/canvas.rs:6435
+#: crates/ui-egui/src/canvas.rs:6909
 #: crates/ui-egui/src/curtain.rs:187
 #: crates/ui-egui/src/properties.rs:1114
 #: crates/ui-egui/src/properties.rs:1178
@@ -32231,7 +32231,7 @@ msgstr "họ cần có một kiểu"
 msgid "a field, such as Type or Height"
 msgstr "một trường, chẳng hạn Kiểu hoặc Chiều cao"
 
-#: crates/ui-egui/src/canvas.rs:4728
+#: crates/ui-egui/src/canvas.rs:4765
 msgid "a horizontal grid is placed in a section, an elevation or the 3D view"
 msgstr ""
 
@@ -32269,7 +32269,7 @@ msgstr "một điểm gồm ba chiều dài, `x, y, z`"
 msgid "a scale such as 50"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:4719
+#: crates/ui-egui/src/canvas.rs:4756
 msgid "a segment is picked in a section, an elevation or the 3D view"
 msgstr ""
 
@@ -32399,11 +32399,11 @@ msgstr "đường tròn"
 msgid "click a level line"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5214
+#: crates/ui-egui/src/canvas.rs:5251
 msgid "click a level line in a section or an elevation"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5590
+#: crates/ui-egui/src/canvas.rs:5627
 msgid "click its line's end"
 msgstr "nhấp điểm cuối của đường"
 
@@ -32423,20 +32423,20 @@ msgstr "nhấp trên mặt trên của sàn"
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5809
+#: crates/ui-egui/src/canvas.rs:5846
 msgid "click the middle of its foot"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5734
-#: crates/ui-egui/src/canvas.rs:5829
+#: crates/ui-egui/src/canvas.rs:5771
+#: crates/ui-egui/src/canvas.rs:5866
 msgid "click where its first stretch ends"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5614
+#: crates/ui-egui/src/canvas.rs:5651
 msgid "click where its run ends"
 msgstr "nhấp chỗ vế kết thúc"
 
-#: crates/ui-egui/src/canvas.rs:5790
+#: crates/ui-egui/src/canvas.rs:5827
 msgid "click where the ramp starts"
 msgstr ""
 
@@ -32509,7 +32509,7 @@ msgstr "không kết thúc bằng"
 msgid "does not equal"
 msgstr "không bằng"
 
-#: crates/ui-egui/src/canvas.rs:5451
+#: crates/ui-egui/src/canvas.rs:5488
 msgid "dormer: the width `{}`, the height `{}` and the slope `{}` must be numbers"
 msgstr "cửa mái: chiều rộng `{}`, chiều cao `{}` và độ dốc `{}` phải là số"
 
@@ -32692,7 +32692,7 @@ msgstr ""
 msgid "location"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:6102
+#: crates/ui-egui/src/canvas.rs:6139
 msgid "mass: {}"
 msgstr "khối: {}"
 
@@ -32796,12 +32796,12 @@ msgstr ""
 msgid "not read: {}"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5083
-#: crates/ui-egui/src/canvas.rs:6217
+#: crates/ui-egui/src/canvas.rs:5120
+#: crates/ui-egui/src/canvas.rs:6254
 msgid "offset: `{}` is not a distance"
 msgstr "song song: `{}` không phải là khoảng cách"
 
-#: crates/ui-egui/src/canvas.rs:6213
+#: crates/ui-egui/src/canvas.rs:6250
 msgid "offset: it offsets straight walls"
 msgstr "song song: chỉ áp dụng cho tường thẳng"
 
@@ -32871,19 +32871,19 @@ msgstr ""
 msgid "publishing set"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5784
+#: crates/ui-egui/src/canvas.rs:5821
 msgid "ramp: `{}` is not a slope from 1 to 50%"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5785
+#: crates/ui-egui/src/canvas.rs:5822
 msgid "ramp: `{}` is not a width"
 msgstr "đường dốc: `{}` không phải là chiều rộng"
 
-#: crates/ui-egui/src/canvas.rs:5812
+#: crates/ui-egui/src/canvas.rs:5849
 msgid "ramp: its centre is {} from its middle line at least, half its width"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5786
+#: crates/ui-egui/src/canvas.rs:5823
 msgid "ramp: {}"
 msgstr "đường dốc: {}"
 
@@ -32899,7 +32899,7 @@ msgstr ""
 msgid "requirement"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5591
+#: crates/ui-egui/src/canvas.rs:5628
 msgid "roof: `{}` is not a slope"
 msgstr "mái: `{}` không phải là độ dốc"
 
@@ -33018,7 +33018,7 @@ msgstr ""
 msgid "shaft: {}"
 msgstr "lỗ thông tầng: {}"
 
-#: crates/ui-egui/src/canvas.rs:5536
+#: crates/ui-egui/src/canvas.rs:5573
 msgid "slope arrow: `{}` is not a slope"
 msgstr "mũi tên dốc: `{}` không phải là độ dốc"
 
@@ -33038,11 +33038,11 @@ msgstr "tây nam"
 msgid "spline"
 msgstr "spline"
 
-#: crates/ui-egui/src/canvas.rs:5693
+#: crates/ui-egui/src/canvas.rs:5730
 msgid "stair: its centre is {} from its middle line at least, half its width"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5642
+#: crates/ui-egui/src/canvas.rs:5679
 msgid "stair: {}"
 msgstr ""
 
@@ -33100,7 +33100,7 @@ msgstr ""
 msgid "the next free name"
 msgstr "tên chưa dùng tiếp theo"
 
-#: crates/ui-egui/src/canvas.rs:7575
+#: crates/ui-egui/src/canvas.rs:7612
 #: crates/ui-rune/src/tempdim.rs:142
 msgid "the opening has to stay on its wall"
 msgstr "lỗ mở phải nằm trên tường của nó"
@@ -33248,7 +33248,7 @@ msgstr "điện áp"
 msgid "voltages"
 msgstr "điện áp"
 
-#: crates/ui-egui/src/canvas.rs:6536
+#: crates/ui-egui/src/canvas.rs:6573
 msgid "wall: {}"
 msgstr "tường: {}"
 
@@ -33654,7 +33654,7 @@ msgstr ""
 msgid "{} h ago"
 msgstr "{} giờ trước"
 
-#: crates/ui-egui/src/canvas.rs:8985
+#: crates/ui-egui/src/canvas.rs:9032
 msgid "{} has no void that cuts a host. Give it one in the Family Editor (a void that cuts the host, or both), then cut."
 msgstr ""
 
@@ -33689,7 +33689,7 @@ msgstr "{} đang chủ trì phiên: những người khác đã chuyển sang đ
 msgid "{} in · {} out · {} total"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8949
+#: crates/ui-egui/src/canvas.rs:8996
 msgid "{} is a curtain wall: its panels and mullions can't be joined or cut."
 msgstr ""
 
@@ -33828,7 +33828,7 @@ msgstr "{} không song song với khung nhìn này. Hãy mở một khung nhìn 
 msgid "{} isn't scaled: Scale takes reference planes and reference lines; a form is sized by its dimensions and parameters."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8983
+#: crates/ui-egui/src/canvas.rs:9030
 msgid "{} isn't set to Cut with Voids When Loaded. Turn it on in the family's Family Category and Parameters, then cut."
 msgstr ""
 
@@ -33956,16 +33956,16 @@ msgstr ""
 msgid "{} of {} pages ({} × {})"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:7723
+#: crates/ui-egui/src/canvas.rs:7760
 #: crates/ui-egui/src/stairgrips.rs:140
 msgid "{} of {} risers"
 msgstr "{} trên {} bậc đứng"
 
-#: crates/ui-egui/src/canvas.rs:7735
+#: crates/ui-egui/src/canvas.rs:7772
 msgid "{} of {} up, at {}"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8774
+#: crates/ui-egui/src/canvas.rs:8821
 #: crates/ui-egui/src/orbit.rs:3552
 msgid "{} of {} {}"
 msgstr "{} của {} {}"
@@ -34106,7 +34106,7 @@ msgstr "Đã chọn {}."
 msgid "{} solids, {} triangles"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8948
+#: crates/ui-egui/src/canvas.rs:8995
 msgid "{} stands in a curtain wall's panel: it can't be joined or cut."
 msgstr ""
 
