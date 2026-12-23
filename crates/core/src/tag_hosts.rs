@@ -33,7 +33,7 @@ struct Lost {
     /// Where its words stood.
     head: P2,
     /// The layer it named, of a material tag.
-    layer: Option<crate::model::Layer>,
+    layer: Option<crate::tag_parts::Placed>,
 }
 
 impl Lost {
@@ -51,7 +51,7 @@ impl Lost {
             level: m.level_of(host)?,
             at: [end, anchor],
             head,
-            layer: m.tagged_layer(t).cloned(),
+            layer: m.placed_layer(t),
         })
     }
 
