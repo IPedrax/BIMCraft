@@ -6717,8 +6717,12 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             if !outside.is_empty() {
                 extra.insert("code_findings".into(), json!(outside));
             }
-            if let Some(w) = stairs::treads::left_out(m, st) {
-                extra.insert("warnings".into(), json!([w]));
+            if let Some(by) = stairs::crowded(m, st) {
+                extra.insert("flights_overlap".into(), json!(hundredth(by)));
+            }
+            let warnings = stair_warnings(m, st);
+            if !warnings.is_empty() {
+                extra.insert("warnings".into(), json!(warnings));
             }
             runs(&mut extra, &stairs::stair(m, st));
         }
@@ -21571,14 +21575,26 @@ fn stair(s: &mut Session, p: &Value) -> R {
     }
     let (n, _, length) = m.flight(&st);
     let level = st.level;
-    let flush = stairs::treads::left_out(&s.model, &st);
+    let warnings = stair_warnings(&s.model, &st);
     let id = s.model_mut().insert(Element::Stair(st));
     let railings = sides(c, s, p, id, level)?;
     let mut reply = json!({"id": id, "risers": n, "length": length, "railings": railings});
-    if let Some(w) = flush {
-        reply["warnings"] = json!([w]);
+    if !warnings.is_empty() {
+        reply["warnings"] = json!(warnings);
     }
     Ok(reply)
+}
+
+/// What to know of stair `st` as it is built, a line each: what of its type its treads don't have, and flights in each
+/// other's way.
+fn stair_warnings(m: &Model, st: &Stair) -> Vec<String> {
+    let crowded = stairs::crowded(m, st).map(|by| {
+        format!(
+            "two of its flights overlap by {}: move them apart, or make the stair narrower (`width`), so that neither is in the way of the other",
+            m.with_unit(by)
+        )
+    });
+    stairs::treads::left_out(m, st).into_iter().chain(crowded).collect()
 }
 
 /// With `railings`, a railing of the default type down each side of stair or ramp `id`: their ids.

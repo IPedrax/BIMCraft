@@ -3869,6 +3869,17 @@ impl BimApp {
                             let said = said.split_once(" : ").map_or(said.clone(), |(what, name)| format!("{} : {name}", t(what)));
                             ui.label(RichText::new(said).color(pal().muted));
                         }
+                        // A stair inside its building code whose flights are in each other's way: that, not that all is well.
+                        Shown
+                            if key == "code_check"
+                                && ids.len() == 1
+                                && first["flights_overlap"].is_number()
+                                && first["code_findings"].as_array().is_none_or(Vec::is_empty) =>
+                        {
+                            let by = first["flights_overlap"].as_f64().unwrap_or(0.0);
+                            ui.label(RichText::new(crate::codes::overlap_label(model, by)).color(crate::codes::OUTSIDE))
+                                .on_hover_text(t("Move the flights apart, or make the stair narrower"));
+                        }
                         // A stair outside its building code: how many rules, and a click lists them.
                         Shown
                             if key == "code_check"
@@ -3877,6 +3888,11 @@ impl BimApp {
                         {
                             let n = first["code_findings"].as_array().map_or(0, Vec::len);
                             let said = if n == 1 { t("Outside 1 rule").to_string() } else { tf("Outside {} rules", &[&n.to_string()]) };
+                            // Its flights in each other's way too.
+                            let said = match first["flights_overlap"].as_f64() {
+                                Some(by) => format!("{said}; {}", crate::codes::overlap_label(model, by)),
+                                None => said,
+                            };
                             let r = ui
                                 .add(Button::new(RichText::new(said).color(crate::codes::OUTSIDE)).small())
                                 .on_hover_text(t("Click to see which rules, and what would bring it inside them"));
