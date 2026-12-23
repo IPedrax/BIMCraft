@@ -4003,7 +4003,7 @@ msgstr "Укажите положение камеры и цель для соз
 #: crates/ui-egui/src/halftone.rs:66
 #: crates/ui-egui/src/inquiry.rs:151
 #: crates/ui-egui/src/key_tables.rs:830
-#: crates/ui-egui/src/keynote_tool.rs:266
+#: crates/ui-egui/src/keynote_tool.rs:299
 #: crates/ui-egui/src/linestyles.rs:358
 #: crates/ui-egui/src/lineweights.rs:160
 #: crates/ui-egui/src/lineweights.rs:164
@@ -4491,7 +4491,7 @@ msgid "Change Folder…"
 msgstr "Изменить папку…"
 
 #: crates/core/src/commands.rs:2708
-#: crates/ui-egui/src/keynote_tool.rs:229
+#: crates/ui-egui/src/keynote_tool.rs:257
 msgid "Change Keynote"
 msgstr ""
 
@@ -10241,6 +10241,18 @@ msgstr "Рассчитать адаптивное размещение"
 msgid "Evaluation and host references"
 msgstr "Расчёт и привязки к основе"
 
+#: crates/ui-egui/src/keynote_tool.rs:83
+msgid "Every keynote on this element shows {}, in every view."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:77
+msgid "Every keynote on this material shows {}, in every view."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:80
+msgid "Every keynote on this type shows {}, in every view."
+msgstr ""
+
 #: crates/ui-egui/src/site/landscape.rs:594
 msgid "Every other row shifted half a place"
 msgstr ""
@@ -10267,14 +10279,6 @@ msgstr "Новый уклон применяется ко всем рёбрам,
 
 #: crates/ui-egui/src/tagtypes.rs:377
 msgid "Every tag is clear already"
-msgstr ""
-
-#: crates/ui-egui/src/keynote_tool.rs:254
-msgid "Every tag of it, now and later"
-msgstr ""
-
-#: crates/ui-egui/src/keynote_tool.rs:255
-msgid "Every tag of it: {} now, and any later"
 msgstr ""
 
 #: crates/ui-egui/src/tagcheck.rs:171
@@ -12226,6 +12230,15 @@ msgstr "Сначала задайте область. Список систем 
 msgid "Give the selection this code"
 msgstr "Присвоить выбранным элементам этот код"
 
+#: crates/ui-egui/src/keynote_tool.rs:83
+msgid "Give this number to this element"
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:77
+#: crates/ui-egui/src/keynote_tool.rs:80
+msgid "Give this number to “{}” everywhere"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:911
 msgid "Gives every dimension the standard's dimension type, puts its level heads and spot elevation types into the project, refuses another dimension type while it is on, and keeps that state with the project."
 msgstr "Присваивает всем размерам тип из стандарта и добавляет в проект маркеры уровней и типы высотных отметок. Пока этот режим включён, выбрать другой тип размера нельзя. Настройка сохраняется в проекте."
@@ -13512,7 +13525,7 @@ msgstr "Загрузить через Overpass здания рядом с уча
 msgid "Import from {}"
 msgstr "Импорт из «{}»"
 
-#: crates/ui-egui/src/keynote_tool.rs:193
+#: crates/ui-egui/src/keynote_tool.rs:222
 msgid "Import or Write Keynotes…"
 msgstr ""
 
@@ -13520,7 +13533,7 @@ msgstr ""
 msgid "Import units"
 msgstr "Единицы импорта"
 
-#: crates/ui-egui/src/keynote_tool.rs:164
+#: crates/ui-egui/src/keynote_tool.rs:193
 msgid "Import your keynotes here, or write them, then number the drawing."
 msgstr ""
 
@@ -14396,7 +14409,7 @@ msgid "Keyboard shortcuts applied."
 msgstr "Сочетания клавиш применены."
 
 #: crates/core/src/tag_types.rs:1132
-#: crates/ui-egui/src/keynote_tool.rs:229
+#: crates/ui-egui/src/keynote_tool.rs:257
 #: crates/ui-egui/src/lib.rs:3120
 #: crates/ui-egui/src/lib.rs:7158
 msgid "Keynote"
@@ -18168,8 +18181,9 @@ msgid "Note Block: click a sheet to write a numbered list of notes"
 msgstr "Щёлкните на листе для создания нумерованного списка примечаний"
 
 #: crates/ui-egui/src/electrical.rs:440
-#: crates/ui-egui/src/keynote_tool.rs:198
-#: crates/ui-egui/src/keynote_tool.rs:203
+#: crates/ui-egui/src/keynote_tool.rs:231
+#: crates/ui-egui/src/keynote_tool.rs:236
+#: crates/ui-egui/src/keynote_tool.rs:279
 #: crates/ui-rune/src/messages.rs:260
 msgid "Note:"
 msgstr "Примечание:"
@@ -18365,12 +18379,12 @@ msgstr "Нумеровать ступени на плане снизу ввер�
 msgid "Number of Poles"
 msgstr "Число полюсов"
 
-#: crates/ui-egui/src/keynote_tool.rs:215
+#: crates/ui-egui/src/keynote_tool.rs:229
 msgid "Number the element, not the layer under the pointer. Tab switches between them."
 msgstr ""
 
-#: crates/ui-egui/src/keynote_tool.rs:239
-#: crates/ui-egui/src/keynote_tool.rs:240
+#: crates/ui-egui/src/keynote_tool.rs:269
+#: crates/ui-egui/src/keynote_tool.rs:270
 #: crates/ui-egui/src/lib.rs:8798
 msgid "Number:"
 msgstr "Номер:"
@@ -18438,7 +18452,8 @@ msgstr "Числом"
 #: crates/ui-egui/src/halftone.rs:67
 #: crates/ui-egui/src/inquiry.rs:152
 #: crates/ui-egui/src/key_tables.rs:839
-#: crates/ui-egui/src/keynote_tool.rs:267
+#: crates/ui-egui/src/keynote_tool.rs:301
+#: crates/ui-egui/src/keynote_tool.rs:302
 #: crates/ui-egui/src/linestyles.rs:359
 #: crates/ui-egui/src/lineweights.rs:165
 #: crates/ui-egui/src/links.rs:113
@@ -18839,6 +18854,10 @@ msgstr "Показаны только первые строки."
 msgid "Only the selected elements"
 msgstr "Только выбранные элементы"
 
+#: crates/ui-egui/src/keynote_tool.rs:290
+msgid "Only this keynote"
+msgstr ""
+
 #: crates/ui-egui/src/dimtypes.rs:180
 #: crates/ui-egui/src/spots.rs:334
 #: crates/ui-egui/src/standards.rs:533
@@ -19131,7 +19150,7 @@ msgstr "Ориентация"
 msgid "Orientation of New Tags"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:8770
+#: crates/ui-egui/src/lib.rs:8774
 msgid "Orientation:"
 msgstr ""
 
@@ -19175,6 +19194,10 @@ msgstr "Прочее"
 #: crates/ui-egui/src/ribbon.rs:226
 msgid "Other Tabs"
 msgstr "Другие вкладки"
+
+#: crates/ui-egui/src/keynote_tool.rs:291
+msgid "Other keynotes on it are unchanged."
+msgstr ""
 
 #: crates/ui-egui/src/standards.rs:625
 msgid "Other level types stay with the project and are not edited here."
@@ -28788,7 +28811,7 @@ msgstr "В проекте нет образцов штриховки."
 msgid "The project has no framing rule yet: Frame makes one."
 msgstr "В проекте ещё нет правила построения каркаса. Его создаст команда «Каркас»."
 
-#: crates/ui-egui/src/keynote_tool.rs:192
+#: crates/ui-egui/src/keynote_tool.rs:221
 msgid "The project has no keynotes yet."
 msgstr ""
 
@@ -29634,7 +29657,7 @@ msgstr "Марш слишком высокий. Добавьте площадк�
 msgid "This format has no settings."
 msgstr "У этого формата нет настроек."
 
-#: crates/ui-egui/src/keynote_tool.rs:235
+#: crates/ui-egui/src/keynote_tool.rs:265
 msgid "This has no type or material to keep a number."
 msgstr ""
 
@@ -29661,10 +29684,6 @@ msgstr "Для 3D-вида требуется около {}, а после от�
 #: crates/ui-egui/src/sketch.rs:1859
 msgid "This outline is already in the sketch: the same outline is not drawn twice."
 msgstr "Этот контур уже есть в эскизе. Повторно он не добавляется."
-
-#: crates/ui-egui/src/keynote_tool.rs:258
-msgid "This place only"
-msgstr ""
 
 #: crates/ui-egui/src/properties.rs:6621
 msgid "This plant grows as a {}."
@@ -32057,7 +32076,7 @@ msgstr "Запад"
 msgid "What High Contrast Point Clouds, on the view control bar, draws a view's scans in"
 msgstr "Цвет сканов при включении высокой контрастности облаков точек на панели управления видом"
 
-#: crates/ui-egui/src/keynote_tool.rs:200
+#: crates/ui-egui/src/keynote_tool.rs:233
 msgid "What Is Under the Pointer"
 msgstr ""
 
@@ -32322,7 +32341,7 @@ msgstr ""
 msgid "Whoever has a key of their own always uses it. Off, one who has none uses a key a guest lends"
 msgstr "При наличии собственного ключа участник всегда использует его. Если отключить эту возможность, участник без ключа может использовать ключ другого гостя"
 
-#: crates/ui-egui/src/keynote_tool.rs:214
+#: crates/ui-egui/src/keynote_tool.rs:228
 msgid "Whole Element"
 msgstr ""
 
@@ -34662,6 +34681,14 @@ msgstr "{} присвоено {}."
 msgid "{} h ago"
 msgstr "{} ч назад"
 
+#: crates/ui-egui/src/keynote_tool.rs:68
+msgid "{} has keynote number {}."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:69
+msgid "{} has no keynote number yet."
+msgstr ""
+
 #: crates/ui-egui/src/canvas.rs:8598
 msgid "{} has no void that cuts a host. Give it one in the Family Editor (a void that cuts the host, or both), then cut."
 msgstr ""
@@ -36996,3 +37023,12 @@ msgstr "Верх"
 #: crates/ui-egui/src/lib.rs:7359
 #~ msgid "Put a view on this sheet: one not on a sheet yet"
 #~ msgstr "Разместить на листе вид, ещё не добавленный ни на один лист"
+#: crates/ui-egui/src/keynote_tool.rs:254
+#~ msgid "Every tag of it, now and later"
+#~ msgstr ""
+#: crates/ui-egui/src/keynote_tool.rs:255
+#~ msgid "Every tag of it: {} now, and any later"
+#~ msgstr ""
+#: crates/ui-egui/src/keynote_tool.rs:258
+#~ msgid "This place only"
+#~ msgstr ""
