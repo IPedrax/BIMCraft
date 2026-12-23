@@ -3157,7 +3157,7 @@ msgstr "梁"
 msgid "Beam (BM): click its start and its end; a chain of clicks makes a beam for each step"
 msgstr "梁 (BM)：單擊起點和終點；連續單擊可為每一段創建一根梁"
 
-#: crates/core/src/tag_types.rs:1037
+#: crates/core/src/tag_types.rs:1045
 msgid "Beam Tag"
 msgstr ""
 
@@ -4234,7 +4234,7 @@ msgstr "天花板平面：{}"
 msgid "Ceiling Plans"
 msgstr "天花板平面"
 
-#: crates/core/src/tag_types.rs:1033
+#: crates/core/src/tag_types.rs:1041
 msgid "Ceiling Tag"
 msgstr ""
 
@@ -6272,7 +6272,7 @@ msgstr "構件 (CM)：在單擊處放置族的類型；按空格鍵旋轉"
 msgid "Component (CM): an instance of a family loaded into this one, placed by a click in a plan or an elevation"
 msgstr "構件 (CM)：載入到此族中的族的實例，在平面或立面中單擊放置"
 
-#: crates/core/src/tag_types.rs:1035
+#: crates/core/src/tag_types.rs:1043
 msgid "Component Tag"
 msgstr ""
 
@@ -8726,7 +8726,7 @@ msgstr ""
 msgid "Door Schedule"
 msgstr "門明細表"
 
-#: crates/core/src/tag_types.rs:1028
+#: crates/core/src/tag_types.rs:1036
 msgid "Door Tag"
 msgstr ""
 
@@ -11328,7 +11328,7 @@ msgstr "樓層平面"
 msgid "Floor Schedule"
 msgstr "樓板明細表"
 
-#: crates/core/src/tag_types.rs:1032
+#: crates/core/src/tag_types.rs:1040
 msgid "Floor Tag"
 msgstr ""
 
@@ -15781,7 +15781,7 @@ msgstr "已符合屬性：將類型“{}”應用於 {} 個元素"
 msgid "Material"
 msgstr "材質"
 
-#: crates/core/src/tag_types.rs:1038
+#: crates/core/src/tag_types.rs:1046
 #: crates/ui-egui/src/lib.rs:3101
 #: crates/ui-egui/src/lib.rs:7128
 msgid "Material Tag"
@@ -23111,7 +23111,7 @@ msgstr ""
 msgid "Roof Profile"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1034
+#: crates/core/src/tag_types.rs:1042
 msgid "Roof Tag"
 msgstr ""
 
@@ -23223,11 +23223,11 @@ msgstr ""
 msgid "Room Name"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1043
+#: crates/core/src/tag_types.rs:1051
 msgid "Room Name and Area"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1043
+#: crates/core/src/tag_types.rs:1051
 msgid "Room Name, Number and Area"
 msgstr ""
 
@@ -23257,7 +23257,7 @@ msgstr ""
 msgid "Room Separator: lines that bound rooms as walls do, to split an open space; click from point to point"
 msgstr "房間分隔線：像牆一樣圍合房間的線，用於分隔開放空間；依次單擊各點"
 
-#: crates/core/src/tag_types.rs:1030
+#: crates/core/src/tag_types.rs:1038
 msgid "Room Tag"
 msgstr ""
 
@@ -26408,7 +26408,7 @@ msgstr "結構柱"
 msgid "Structural Column (CL): click where it stands"
 msgstr "結構柱 (CL)：單擊柱的位置"
 
-#: crates/core/src/tag_types.rs:1036
+#: crates/core/src/tag_types.rs:1044
 msgid "Structural Column Tag"
 msgstr ""
 
@@ -31347,7 +31347,7 @@ msgstr ""
 msgid "Wall Sweeps ({})"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1031
+#: crates/core/src/tag_types.rs:1039
 msgid "Wall Tag"
 msgstr ""
 
@@ -31874,7 +31874,7 @@ msgstr ""
 msgid "Window Schedule"
 msgstr "窗明細表"
 
-#: crates/core/src/tag_types.rs:1029
+#: crates/core/src/tag_types.rs:1037
 msgid "Window Tag"
 msgstr ""
 

@@ -3157,7 +3157,7 @@ msgstr "Viga"
 msgid "Beam (BM): click its start and its end; a chain of clicks makes a beam for each step"
 msgstr "Viga (BM): haz clic en el inicio y el final; una cadena de clics hace una viga por tramo"
 
-#: crates/core/src/tag_types.rs:1037
+#: crates/core/src/tag_types.rs:1045
 msgid "Beam Tag"
 msgstr ""
 
@@ -4234,7 +4234,7 @@ msgstr "Plano de cielo raso: {}"
 msgid "Ceiling Plans"
 msgstr "Planos de cielo raso"
 
-#: crates/core/src/tag_types.rs:1033
+#: crates/core/src/tag_types.rs:1041
 msgid "Ceiling Tag"
 msgstr ""
 
@@ -6272,7 +6272,7 @@ msgstr "Componente (CM): un tipo de familia, donde haga clic; Espacio lo gira"
 msgid "Component (CM): an instance of a family loaded into this one, placed by a click in a plan or an elevation"
 msgstr "Componente (CM): una instancia de una familia cargada en esta, colocada con un clic en una planta o una elevación"
 
-#: crates/core/src/tag_types.rs:1035
+#: crates/core/src/tag_types.rs:1043
 msgid "Component Tag"
 msgstr ""
 
@@ -8726,7 +8726,7 @@ msgstr "Vano en bruto de puerta: ancho añadido"
 msgid "Door Schedule"
 msgstr "Tabla de puertas"
 
-#: crates/core/src/tag_types.rs:1028
+#: crates/core/src/tag_types.rs:1036
 msgid "Door Tag"
 msgstr ""
 
@@ -11328,7 +11328,7 @@ msgstr "Plantas"
 msgid "Floor Schedule"
 msgstr "Tabla de pisos"
 
-#: crates/core/src/tag_types.rs:1032
+#: crates/core/src/tag_types.rs:1040
 msgid "Floor Tag"
 msgstr ""
 
@@ -15781,7 +15781,7 @@ msgstr "Propiedades igualadas: tipo '{}' aplicado a {} elemento(s)"
 msgid "Material"
 msgstr "Material"
 
-#: crates/core/src/tag_types.rs:1038
+#: crates/core/src/tag_types.rs:1046
 #: crates/ui-egui/src/lib.rs:3101
 #: crates/ui-egui/src/lib.rs:7128
 msgid "Material Tag"
@@ -23111,7 +23111,7 @@ msgstr "Cubierta (la forma que dan las etiquetas de OpenStreetMap, si no plana)"
 msgid "Roof Profile"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1034
+#: crates/core/src/tag_types.rs:1042
 msgid "Roof Tag"
 msgstr ""
 
@@ -23223,11 +23223,11 @@ msgstr ""
 msgid "Room Name"
 msgstr "Nombre de habitación"
 
-#: crates/core/src/tag_types.rs:1043
+#: crates/core/src/tag_types.rs:1051
 msgid "Room Name and Area"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1043
+#: crates/core/src/tag_types.rs:1051
 msgid "Room Name, Number and Area"
 msgstr ""
 
@@ -23257,7 +23257,7 @@ msgstr ""
 msgid "Room Separator: lines that bound rooms as walls do, to split an open space; click from point to point"
 msgstr "Separador de habitaciones: líneas que delimitan habitaciones como los muros, para dividir un espacio abierto; haz clic de punto en punto"
 
-#: crates/core/src/tag_types.rs:1030
+#: crates/core/src/tag_types.rs:1038
 msgid "Room Tag"
 msgstr ""
 
@@ -26408,7 +26408,7 @@ msgstr "Columna estructural"
 msgid "Structural Column (CL): click where it stands"
 msgstr "Columna estructural (CL): haz clic donde va"
 
-#: crates/core/src/tag_types.rs:1036
+#: crates/core/src/tag_types.rs:1044
 msgid "Structural Column Tag"
 msgstr ""
 
@@ -31347,7 +31347,7 @@ msgstr ""
 msgid "Wall Sweeps ({})"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1031
+#: crates/core/src/tag_types.rs:1039
 msgid "Wall Tag"
 msgstr ""
 
@@ -31874,7 +31874,7 @@ msgstr "Vano en bruto de ventana: ancho añadido"
 msgid "Window Schedule"
 msgstr "Tabla de ventanas"
 
-#: crates/core/src/tag_types.rs:1029
+#: crates/core/src/tag_types.rs:1037
 msgid "Window Tag"
 msgstr ""
 
