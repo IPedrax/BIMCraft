@@ -299,15 +299,26 @@ impl Model {
     }
 
     /// The part a new `tag` of element `id` means at `at` of view `view` (none, wherever it is): what is there, or the nearest layer
-    /// within [`REACH`]; none, the face the view sees, and only where it cuts none of its layers. Or why there is nothing there.
-    fn part_meant(&self, tag: &Tag, id: Id, view: Guid, at: Option<P2>) -> Result<Option<Guid>, String> {
+    /// within [`REACH`]; none, the face the view sees, and only where it cuts none of its layers. With it the point its leader is to end
+    /// at: `at`, or the nearest on what is cut. Or why there is nothing there.
+    fn part_meant(&self, tag: &Tag, id: Id, view: Guid, at: Option<P2>) -> Result<(Option<Guid>, Option<P2>), String> {
         if let Some(part) = at.and_then(|at| self.part_at(id, view, at)) {
-            return Ok(Some(part));
+            return Ok((Some(part), at));
         }
         let of = self.elements.get(id).map_or(&[][..], |e| layers(self, e));
         let reach = REACH * crate::graphics::scale_of(self, view);
-        let cut = at.or_else(|| self.tag_anchor(tag)).and_then(|p| across(self, id, view, p));
-        if let Some(found) = cut {
+        let mut cut = at.or_else(|| self.tag_anchor(tag)).and_then(|p| Some((p, across(self, id, view, p)?)));
+        // Just past the end of what a section cuts (over a wall's top, off a floor's edge) is on it still.
+        if let (None, Some(at)) = (&cut, at)
+            && self.vertical_view(view)
+            && !of.is_empty()
+            && !in_sight(self, id, view, at, 0.0)
+        {
+            let ways = [P2(0.0, -1.0), P2(0.0, 1.0), P2(-1.0, 0.0), P2(1.0, 0.0)];
+            let near = (1..=4).flat_map(|k| ways.map(|way| at + way * (reach * f64::from(k) / 4.0)));
+            cut = near.into_iter().find_map(|p| Some((p, across(self, id, view, p)?)));
+        }
+        if let Some((there, found)) = cut {
             if at.is_none() {
                 return Err(format!("element {id}: the view cuts its layers, so say which: `layer`, or `at` a point on it"));
             }
@@ -315,7 +326,7 @@ impl Model {
             let near = found.spans.iter().min_by(|a, b| off(a).total_cmp(&off(b))).filter(|s| off(s) <= reach);
             let part = near.and_then(|s| of.get(s.layer)).map(|l| l.guid);
             return part
-                .map(Some)
+                .map(|part| (Some(part), at.map(|_| there)))
                 .ok_or_else(|| format!("element {id} isn't there: give `at` a point on one of its layers, or its `layer`"));
         }
         // A wall stands across a plan: a face of it is never what is seen.
@@ -325,15 +336,15 @@ impl Model {
         if at.is_some_and(|at| self.vertical_view(view) && !in_sight(self, id, view, at, reach)) {
             return Err(format!("element {id} isn't there in this view: give `at` a point on it"));
         }
-        Ok(None)
+        Ok((None, at))
     }
 
     /// `tag`, a new one, naming what is at `at` of plan, section or elevation `shown`, or its host's layer `layer`: that layer or, where the
     /// view cuts none there, the face it sees. Or why there is nothing to name.
     pub fn material_tag(&self, tag: Tag, shown: Guid, at: Option<P2>, layer: Option<Guid>) -> Result<Tag, String> {
         let id = self.elements.id(tag.host).ok_or("what it names doesn't exist")?;
-        let part = match layer {
-            Some(layer) => Some(layer),
+        let (part, at) = match layer {
+            Some(layer) => (Some(layer), at),
             None => self.part_meant(&tag, id, shown, at)?,
         };
         let mut tag = Tag { part, ..tag };
