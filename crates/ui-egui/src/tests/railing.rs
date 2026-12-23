@@ -76,15 +76,30 @@ fn edit_railing_shapes_a_rail_by_a_profile_family() {
     edit_railing(&mut h);
     press(&mut h, "Top Rail");
     assert!(h.query_by_label("Diameter").is_some() || h.query_by_label("Width").is_some(), "its own shape first");
-    // The Profile drop-down, the rail's first that reads None (above its material's): None, then each profile family's types.
-    h.get_all_by_role(Role::ComboBox)
-        .filter(|n| n.value().as_deref() == Some("None"))
-        .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
-        .expect("the Profile drop-down, reading None")
-        .click_accesskit();
-    h.run();
+    assert!(h.query_by_label("Height of its top").is_some());
+    // One list of shapes, the rail's first drop-down: Rectangle, Circle, then each profile family's types.
+    let shapes = |h: &mut Harness<BimApp>, reads: &str| {
+        h.get_all_by_role(Role::ComboBox)
+            .filter(|n| n.value().as_deref() == Some(reads))
+            .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+            .unwrap_or_else(|| panic!("the Shape drop-down, reading {reads}"))
+            .click_accesskit();
+        h.run();
+    };
+    let own = if h.query_by_label("Diameter").is_some() { "Circle" } else { "Rectangle" };
+    let other = if own == "Circle" { "Rectangle" } else { "Circle" };
+    shapes(&mut h, own);
     press(&mut h, "Shoe : Std");
     assert!(h.query_by_label("Width").is_none() && h.query_by_label("Diameter").is_none(), "the profile takes the shape's place");
+    // The height is its origin's now, not its top's.
+    assert!(h.query_by_label("Height of its origin").is_some() && h.query_by_label("Height of its top").is_none());
+    // The other plain shape, and the profile again.
+    shapes(&mut h, "Shoe : Std");
+    press(&mut h, other);
+    assert_eq!(h.query_by_label("Diameter").is_some(), other == "Circle");
+    assert!(h.query_by_label("Height of its top").is_some());
+    shapes(&mut h, other);
+    press(&mut h, "Shoe : Std");
     press(&mut h, "OK");
     let t = h.state().session.model.types.railing.get("Railing - 1000mm").cloned().unwrap();
     let p = t.rails[0].profile.clone().expect("the rail's profile");

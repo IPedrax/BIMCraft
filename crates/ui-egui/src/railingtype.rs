@@ -95,6 +95,19 @@ fn hint(ui: &mut Ui, text: &str) {
     ui.add(egui::Label::new(RichText::new(t(text)).small().color(pal().muted)).wrap());
 }
 
+/// A profile's outline `ring` filled with `colour`, each point of it where `at` puts it.
+fn filled(ring: &[(f64, f64)], colour: Color32, at: impl Fn(f64, f64) -> egui::Pos2) -> egui::Mesh {
+    let mut mesh = egui::Mesh::default();
+    for &(a, b) in ring {
+        mesh.colored_vertex(at(a, b), colour);
+    }
+    let plan: Vec<P2> = ring.iter().map(|&(a, b)| P2(a, b)).collect();
+    for [a, b, c] in bimcraft_core::geom::triangulate(&plan) {
+        mesh.add_triangle(a as u32, b as u32, c as u32);
+    }
+    mesh
+}
+
 impl RailingEditor {
     pub(crate) fn new(m: &Model, name: &str) -> Option<RailingEditor> {
         let t = m.types.railing.get(name)?;
@@ -286,10 +299,15 @@ impl RailingEditor {
         let materials: Vec<(String, String)> =
             std::iter::once((String::new(), none.clone())).chain(m.materials.keys().map(|k| (k.clone(), k.clone()))).collect();
         let shapes = [(PartShape::Rectangle, t("Rectangle").to_string()), (PartShape::Circle, t("Circle").to_string())];
-        // A rail's profile: none (its own shape), or each type of each profile family the project has, as Revit lists them.
-        let profiles: Vec<(Option<RailProfile>, String)> = std::iter::once((None, none.clone()))
+        // What shapes a rail, in one list: a rectangle, a circle, then each type of each profile family the project has.
+        let rail_shapes: Vec<((PartShape, Option<RailProfile>), String)> = shapes
+            .iter()
+            .map(|(s, label)| ((*s, None), label.clone()))
             .chain(m.families.iter().filter(|(_, f)| f.is_profile()).flat_map(|(name, f)| {
-                f.types.keys().map(move |ty| (Some(RailProfile { family: name.clone(), type_name: ty.clone() }), format!("{name} : {ty}")))
+                f.types.keys().map(move |ty| {
+                    let of = RailProfile { family: name.clone(), type_name: ty.clone() };
+                    ((PartShape::Rectangle, Some(of)), format!("{name} : {ty}"))
+                })
             }))
             .collect();
         let names: Vec<String> = self.rails.iter().map(|r| r.name.clone()).collect();
@@ -311,9 +329,14 @@ impl RailingEditor {
                 });
                 hint(ui, msg!("Posts and balusters can go up to a rail by its name."));
                 section(ui, msg!("Shape"), |ui| {
-                    row(ui, msg!("Profile"), |ui| pick(ui, "rail-profile", &mut r.profile, &profiles));
+                    let mut now = (if r.profile.is_some() { PartShape::Rectangle } else { r.shape }, r.profile.clone());
+                    row(ui, msg!("Shape"), |ui| pick(ui, "rail-shape", &mut now, &rail_shapes));
+                    // A profile leaves the rail's own shape as it was, for when it goes.
+                    if now.1.is_none() && (r.profile.is_some() || now.0 != r.shape) {
+                        r.shape = now.0;
+                    }
+                    r.profile = now.1;
                     if r.profile.is_none() {
-                        row(ui, msg!("Shape"), |ui| pick(ui, "rail-shape", &mut r.shape, &shapes));
                         let round = r.shape == PartShape::Circle;
                         row(ui, if round { msg!("Diameter") } else { msg!("Width") }, |ui| length(ui, &mut r.width, units));
                         if !round {
@@ -330,7 +353,8 @@ impl RailingEditor {
                     );
                 }
                 section(ui, msg!("Position"), |ui| {
-                    row(ui, msg!("Height of its top"), |ui| length(ui, &mut r.height, units));
+                    let height = if r.profile.is_some() { msg!("Height of its origin") } else { msg!("Height of its top") };
+                    row(ui, height, |ui| length(ui, &mut r.height, units));
                     row(ui, msg!("Side offset"), |ui| length(ui, &mut r.offset, units));
                 });
                 hint(
@@ -574,16 +598,8 @@ impl RailingEditor {
                 Some(sec) => {
                     let colour = self.colour(m, Which::Rail(i));
                     for ring in &sec.rings {
-                        let pts: Vec<egui::Pos2> = ring.iter().map(|&(a, b)| pos2(sx(middle + a), z(r.height - d / 2.0 + b))).collect();
-                        let plan: Vec<P2> = ring.iter().map(|&(a, b)| P2(a, b)).collect();
-                        let mut mesh = egui::Mesh::default();
-                        for q in &pts {
-                            mesh.colored_vertex(*q, colour);
-                        }
-                        for [a, b, c] in bimcraft_core::geom::triangulate(&plan) {
-                            mesh.add_triangle(a as u32, b as u32, c as u32);
-                        }
-                        p.add(egui::Shape::mesh(mesh));
+                        let at = |a: f64, b: f64| pos2(sx(middle + a), z(r.height - d / 2.0 + b));
+                        p.add(egui::Shape::mesh(filled(ring, colour, at)));
                     }
                     shaped.push((rc.expand(2.0), Which::Rail(i)));
                 }
@@ -607,6 +623,32 @@ impl RailingEditor {
             draw(rc, Which::Panel, false);
         }
         hits.extend(shaped);
+        // The picked rail's profile large, or the first there is: the cut is too small to tell its shape by.
+        let picked = match self.selected {
+            Some(Which::Rail(i)) => Some(i),
+            _ => None,
+        };
+        let large = picked.into_iter().chain(0..t.rails.len()).find_map(|i| Some((t.rails.get(i)?, i, sections.get(i)?.as_ref()?)));
+        if let Some((r, i, sec)) = large {
+            let d = railings::rail_depth(r);
+            let area = Rect::from_min_size(pos2(rect.right() - 170.0, rect.top() + 30.0), vec2(150.0, 130.0));
+            // No nearer the drawing than its text.
+            let area = Rect::from_min_max(area.min, pos2(area.right(), area.bottom().min(z(top) - 24.0)));
+            if area.height() > 40.0 && r.width > 0.0 && d > 0.0 {
+                let k = (f64::from(area.width()) / r.width).min(f64::from(area.height()) / d);
+                let at = |a: f64, b: f64| pos2(area.center().x - (a * k) as f32, area.center().y - (b * k) as f32);
+                let colour = self.colour(m, Which::Rail(i));
+                for ring in &sec.rings {
+                    p.add(egui::Shape::mesh(filled(ring, colour, at)));
+                }
+                // Its origin, which the height and the offset place.
+                let origin = at(-sec.across, d / 2.0 - sec.top);
+                let ink = Stroke::new(1.5, canvas_pal().text);
+                p.line_segment([origin - vec2(6.0, 0.0), origin + vec2(6.0, 0.0)], ink);
+                p.line_segment([origin - vec2(0.0, 6.0), origin + vec2(0.0, 6.0)], ink);
+                p.text(pos2(area.center().x, area.bottom() + 4.0), egui::Align2::CENTER_TOP, &r.name, font.clone(), canvas_pal().muted);
+            }
+        }
         p.text(
             pos2(rect.left() + 10.0, rect.top() + 8.0),
             egui::Align2::LEFT_TOP,

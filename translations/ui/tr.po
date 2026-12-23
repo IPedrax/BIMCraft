@@ -24,7 +24,7 @@ msgstr "\"{}\" uygulamaya ayrılmış"
 msgid "\"{}\" needs a modifier or a second key"
 msgstr "\"{}\" bir değiştirici tuş veya ikinci bir tuş gerektirir"
 
-#: crates/ui-egui/src/railingtype.rs:865
+#: crates/ui-egui/src/railingtype.rs:907
 msgid "(Default)"
 msgstr "(Varsayılan)"
 
@@ -33,7 +33,7 @@ msgstr "(Varsayılan)"
 msgid "(default)"
 msgstr "(varsayılan)"
 
-#: crates/ui-egui/src/railingtype.rs:257
+#: crates/ui-egui/src/railingtype.rs:270
 msgid "(no name)"
 msgstr "(adsız)"
 
@@ -75,19 +75,19 @@ msgstr "(ref.) yalnızca bilgi içindir: henüz hiçbir denetim bunları kullanm
 msgid "(standard)"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:224
+#: crates/ui-egui/src/railingtype.rs:237
 msgid "+ Baluster"
 msgstr "+ Korkuluk Dikmesi"
 
-#: crates/ui-egui/src/railingtype.rs:227
+#: crates/ui-egui/src/railingtype.rs:240
 msgid "+ Panel"
 msgstr "+ Panel"
 
-#: crates/ui-egui/src/railingtype.rs:218
+#: crates/ui-egui/src/railingtype.rs:231
 msgid "+ Post"
 msgstr "+ Dikme"
 
-#: crates/ui-egui/src/railingtype.rs:214
+#: crates/ui-egui/src/railingtype.rs:227
 msgid "+ Rail"
 msgstr "+ Küpeşte"
 
@@ -737,7 +737,7 @@ msgstr "Eklenti, plugin.json dosyasını ve modülünü içeren bir klasördür;
 msgid "A points file: CSV or text, a point to a line"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:371
+#: crates/ui-egui/src/railingtype.rs:395
 msgid "A post always stands on the floor or the stair. A baluster can also stand on a rail."
 msgstr "Dikme her zaman döşemenin veya merdivenin üzerinde durur. Korkuluk dikmesi bir küpeştenin üzerinde de durabilir."
 
@@ -768,7 +768,7 @@ msgstr "Profil, yoluna dik düzlemde çizilir: süpürmenin çalışma düzlemin
 msgid "A profile is its outline alone: select it and Edit Extrusion to draw it again, and dimension, align and lock its lines to reference planes."
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:328
+#: crates/ui-egui/src/railingtype.rs:351
 msgid "A profile shapes the rail: its origin at the rail's height on the rail's line, drawn as if looking along the railing."
 msgstr ""
 
@@ -780,7 +780,7 @@ msgstr "Yarıçap veya çap, taslağın bir çemberini ölçer."
 msgid "A railing along each top"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:219
+#: crates/ui-egui/src/railingtype.rs:232
 msgid "A railing has one kind of post. Change the one it has."
 msgstr "Korkuluğun tek tür dikmesi olur. Var olanı değiştirin."
 
@@ -1132,7 +1132,7 @@ msgstr "Uyarlanabilir nokta {} yerleştirildi: {} numaralı noktaya tıklayın (
 #: crates/ui-egui/src/groups.rs:333
 #: crates/ui-egui/src/materials.rs:845
 #: crates/ui-egui/src/properties.rs:7192
-#: crates/ui-egui/src/railingtype.rs:760
+#: crates/ui-egui/src/railingtype.rs:802
 #: crates/ui-egui/src/site/surface.rs:331
 msgid "Add"
 msgstr "Ekle"
@@ -1191,7 +1191,7 @@ msgstr "Yatay Izgara Ekle"
 msgid "Add Horizontal Grid: in a section, an elevation or the 3D view, hover over the curtain wall to see where, click to place it with its mullions. A grid added stays when the pattern changes"
 msgstr "Yatay Izgara Ekle: bir kesitte, görünüşte veya 3B görünümde, yerini görmek için imleci cephe duvarının üzerinde tutun, doğramalarıyla birlikte yerleştirmek için tıklayın. Eklenen ızgara, desen değiştiğinde yerinde kalır"
 
-#: crates/ui-egui/src/railingtype.rs:727
+#: crates/ui-egui/src/railingtype.rs:769
 msgid "Add Host: click a stair, ramp, floor, roof or toposolid. The railing will stand on it. Click Add again to stop."
 msgstr "Taşıyıcı Ekle: bir merdivene, rampaya, döşemeye, çatıya veya arazi hacmine tıklayın. Korkuluk onun üzerinde durur. Durdurmak için yeniden Ekle'ye tıklayın."
 
@@ -1329,7 +1329,7 @@ msgstr "Önce bir klasör ve bir baskı kümesi ekleyin"
 msgid "Add a kind of room"
 msgstr "Bir mahal türü ekle"
 
-#: crates/ui-egui/src/railingtype.rs:228
+#: crates/ui-egui/src/railingtype.rs:241
 msgid "Add a panel between the posts"
 msgstr "Dikmelerin arasına bir panel ekle"
 
@@ -1337,7 +1337,7 @@ msgstr "Dikmelerin arasına bir panel ekle"
 msgid "Add a parameter"
 msgstr "Parametre ekle"
 
-#: crates/ui-egui/src/railingtype.rs:214
+#: crates/ui-egui/src/railingtype.rs:227
 msgid "Add a rail"
 msgstr "Bir küpeşte ekle"
 
@@ -1350,7 +1350,7 @@ msgstr "Ek hüküm ekle"
 msgid "Add at End"
 msgstr "Sona Ekle"
 
-#: crates/ui-egui/src/railingtype.rs:224
+#: crates/ui-egui/src/railingtype.rs:237
 msgid "Add balusters"
 msgstr "Korkuluk dikmeleri ekle"
 
@@ -1370,7 +1370,7 @@ msgstr ""
 msgid "Add points whose height lies on a straight line between two points you trust. Click the two points, then click where each new point goes."
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:219
+#: crates/ui-egui/src/railingtype.rs:232
 msgid "Add posts"
 msgstr "Dikmeler ekle"
 
@@ -1461,7 +1461,7 @@ msgstr ""
 msgid "Add: click elements (greyed now) to add them to the group; click Add again to stop. They join at Finish"
 msgstr "Ekle: gruba eklemek için elemanlara (şimdi grileştirilmiş) tıklayın; durdurmak için yeniden Ekle'ye tıklayın. Bitir'de gruba katılırlar"
 
-#: crates/ui-egui/src/railingtype.rs:759
+#: crates/ui-egui/src/railingtype.rs:801
 msgid "Add: click the stairs, floors and other hosts the railing should stand on"
 msgstr "Ekle: korkuluğun üzerinde duracağı merdivenlere, döşemelere ve diğer taşıyıcılara tıklayın"
 
@@ -1823,8 +1823,8 @@ msgstr "İmzasız eklenti güncellemelerine izin ver"
 msgid "Allowed"
 msgstr "İzinli"
 
-#: crates/ui-egui/src/railingtype.rs:890
-#: crates/ui-egui/src/railingtype.rs:912
+#: crates/ui-egui/src/railingtype.rs:932
+#: crates/ui-egui/src/railingtype.rs:954
 msgid "Allowed Extra Height"
 msgstr "İzin Verilen Ek Yükseklik"
 
@@ -2483,11 +2483,11 @@ msgstr "Konuk olarak, yapay zekâ anahtarımı anahtarı olmayanlara ödünç ve
 msgid "As in the Pattern"
 msgstr "Desendeki Gibi"
 
-#: crates/ui-egui/src/railingtype.rs:1096
+#: crates/ui-egui/src/railingtype.rs:1138
 msgid "As in the Type"
 msgstr "Tipteki Gibi"
 
-#: crates/ui-egui/src/railingtype.rs:1038
+#: crates/ui-egui/src/railingtype.rs:1080
 msgid "As in the type"
 msgstr "Tipteki gibi"
 
@@ -2639,7 +2639,7 @@ msgstr ""
 msgid "At the finish faces"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:418
+#: crates/ui-egui/src/railingtype.rs:442
 msgid "At the start and end"
 msgstr "Başta ve sonda"
 
@@ -2993,8 +2993,8 @@ msgstr ""
 msgid "Balanced Treads"
 msgstr "Dengeli Basamaklar"
 
-#: crates/ui-egui/src/railingtype.rs:366
-#: crates/ui-egui/src/railingtype.rs:971
+#: crates/ui-egui/src/railingtype.rs:390
+#: crates/ui-egui/src/railingtype.rs:1013
 msgid "Baluster"
 msgstr "Korkuluk Dikmesi"
 
@@ -3002,16 +3002,16 @@ msgstr "Korkuluk Dikmesi"
 msgid "Baluster Spacing"
 msgstr "Korkuluk Dikmesi Aralığı"
 
-#: crates/ui-egui/src/railingtype.rs:361
+#: crates/ui-egui/src/railingtype.rs:385
 msgid "Baluster: {}"
 msgstr "Korkuluk Dikmesi: {}"
 
 #: crates/core/src/graphics.rs:223
-#: crates/ui-egui/src/railingtype.rs:245
+#: crates/ui-egui/src/railingtype.rs:258
 msgid "Balusters"
 msgstr "Korkuluk Dikmeleri"
 
-#: crates/ui-egui/src/railingtype.rs:457
+#: crates/ui-egui/src/railingtype.rs:481
 msgid "Balusters fill the space between the posts. Spread evenly keeps them no more than this far apart. The other choices keep them exactly this far apart, starting from the start, the centre or the end of each bay, moved by the pattern offset. Only one in each bay places a single baluster, so you can build your own pattern from several."
 msgstr "Korkuluk dikmeleri dikmelerin arasını doldurur. Eşit dağıt, aralarını bundan fazla olmayacak şekilde tutar. Diğer seçenekler, her bölmenin başından, ortasından veya sonundan başlayarak ve desen ötelemesi kadar kaydırılarak aralarını tam bu kadar tutar. Her bölmede yalnızca bir, her bölmeye tek bir korkuluk dikmesi yerleştirir; böylece birkaçından kendi deseninizi kurabilirsiniz."
 
@@ -3307,8 +3307,8 @@ msgstr ""
 #: crates/ui-egui/src/editor.rs:1797
 #: crates/ui-egui/src/export/mod.rs:991
 #: crates/ui-egui/src/properties.rs:397
-#: crates/ui-egui/src/railingtype.rs:380
-#: crates/ui-egui/src/railingtype.rs:472
+#: crates/ui-egui/src/railingtype.rs:404
+#: crates/ui-egui/src/railingtype.rs:496
 #: crates/ui-egui/src/reinforce.rs:186
 #: crates/ui-egui/src/site/landscape.rs:765
 #: crates/ui-egui/src/viewrange.rs:185
@@ -3358,7 +3358,7 @@ msgstr "Sol alt"
 msgid "Bottom line"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:389
+#: crates/ui-egui/src/railingtype.rs:413
 msgid "Bottom offset"
 msgstr "Alt öteleme"
 
@@ -3685,11 +3685,11 @@ msgstr ""
 msgid "By the view's scale"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:1071
+#: crates/ui-egui/src/railingtype.rs:1113
 msgid "By type"
 msgstr "Tipe göre"
 
-#: crates/ui-egui/src/railingtype.rs:1069
+#: crates/ui-egui/src/railingtype.rs:1111
 msgid "By type ({})"
 msgstr "Tipe göre ({})"
 
@@ -4149,7 +4149,7 @@ msgstr "Kategori adı arama:"
 msgid "Category:"
 msgstr "Kategori:"
 
-#: crates/ui-egui/src/railingtype.rs:1024
+#: crates/ui-egui/src/railingtype.rs:1066
 msgid "Category: Railings > {}, in IFC {}"
 msgstr "Kategori: Korkuluklar > {}, IFC'de {}"
 
@@ -4631,7 +4631,7 @@ msgstr "Kord Uzunluğu"
 #: crates/ui-egui/src/leveltypes.rs:346
 #: crates/ui-egui/src/leveltypes.rs:352
 #: crates/ui-egui/src/leveltypes.rs:361
-#: crates/ui-egui/src/railingtype.rs:288
+#: crates/ui-egui/src/railingtype.rs:301
 msgid "Circle"
 msgstr "Daire"
 
@@ -4860,7 +4860,7 @@ msgstr "Tipini ayarlamak için bir panele veya doğramaya tıklayın: yukarıdak
 msgid "Click a panel or a mullion to set its type; Shift adds to the selection."
 msgstr "Tipini ayarlamak için bir panele veya doğramaya tıklayın; Shift seçime ekler."
 
-#: crates/ui-egui/src/railingtype.rs:667
+#: crates/ui-egui/src/railingtype.rs:709
 msgid "Click a part in the picture to change it."
 msgstr "Değiştirmek için resimdeki bir parçaya tıklayın."
 
@@ -6298,7 +6298,7 @@ msgstr "Bağlı Mahal"
 msgid "Connected to"
 msgstr "Bağlı olduğu"
 
-#: crates/ui-egui/src/railingtype.rs:345
+#: crates/ui-egui/src/railingtype.rs:369
 msgid "Connections"
 msgstr "Bağlantılar"
 
@@ -6435,7 +6435,7 @@ msgstr "Çevre"
 msgid "Continuous"
 msgstr "Sürekli"
 
-#: crates/ui-egui/src/railingtype.rs:859
+#: crates/ui-egui/src/railingtype.rs:901
 msgid "Continuous (joined on a slope)"
 msgstr "Sürekli (eğimde birleştirilmiş)"
 
@@ -7489,7 +7489,7 @@ msgstr "Kesim Planı (CU): çubuklar için yazdığınız boyda kaç demir satı
 msgid "Cut Plane"
 msgstr "Kesme Düzlemi"
 
-#: crates/ui-egui/src/railingtype.rs:538
+#: crates/ui-egui/src/railingtype.rs:562
 msgid "Cut across"
 msgstr "Enine kesim"
 
@@ -7910,7 +7910,7 @@ msgstr "Köşeyi Sil: çıkarmak için bir çoklu çizgi köşesine veya eğri n
 msgid "Delete Wire Type"
 msgstr "İletken Tipini Sil"
 
-#: crates/ui-egui/src/railingtype.rs:1093
+#: crates/ui-egui/src/railingtype.rs:1135
 msgid "Delete from Pattern"
 msgstr "Desenden Sil"
 
@@ -8074,7 +8074,7 @@ msgstr "Bağlı olduğu: {}"
 msgid "Depth"
 msgstr "Derinlik"
 
-#: crates/ui-egui/src/railingtype.rs:377
+#: crates/ui-egui/src/railingtype.rs:401
 msgid "Depth (along)"
 msgstr "Derinlik (boyunca)"
 
@@ -8251,8 +8251,8 @@ msgstr "İletişim kutusu"
 #: crates/core/src/fixtures.rs:216
 #: crates/ui-egui/src/editor/document.rs:497
 #: crates/ui-egui/src/lib.rs:6992
-#: crates/ui-egui/src/railingtype.rs:318
-#: crates/ui-egui/src/railingtype.rs:375
+#: crates/ui-egui/src/railingtype.rs:341
+#: crates/ui-egui/src/railingtype.rs:399
 #: crates/ui-egui/src/reinforce.rs:51
 #: crates/ui-egui/src/reinforce.rs:59
 #: crates/ui-egui/src/reinforce.rs:66
@@ -8973,7 +8973,7 @@ msgstr "Deneme Betiği"
 #: crates/ui-egui/src/browser.rs:1598
 #: crates/ui-egui/src/materials.rs:372
 #: crates/ui-egui/src/publisher.rs:621
-#: crates/ui-egui/src/railingtype.rs:271
+#: crates/ui-egui/src/railingtype.rs:284
 #: crates/ui-rune/src/messages.rs:115
 msgid "Duplicate"
 msgstr "Çoğalt"
@@ -9323,11 +9323,11 @@ msgstr "Grubu Düzenle: üyelerini değiştirin; Bitir, tipindeki her grubu değ
 msgid "Edit Group: only the group's members can be picked and changed; the rest is greyed. Finish Edit Group keeps it."
 msgstr "Grubu Düzenle: yalnızca grubun üyeleri seçilip değiştirilebilir; gerisi griye döner. Grup Düzenlemeyi Bitir onu korur."
 
-#: crates/ui-egui/src/railingtype.rs:783
+#: crates/ui-egui/src/railingtype.rs:825
 msgid "Edit Hosts"
 msgstr "Taşıyıcıları Düzenle"
 
-#: crates/ui-egui/src/railingtype.rs:782
+#: crates/ui-egui/src/railingtype.rs:824
 msgid "Edit Hosts: pick the stairs, ramps, floors, roofs and toposolids the railing stands on"
 msgstr "Taşıyıcıları Düzenle: korkuluğun üzerinde durduğu merdivenleri, rampaları, döşemeleri, çatıları ve arazi hacimlerini seçin"
 
@@ -9354,11 +9354,11 @@ msgstr "Seçeneği Düzenle: yeni elemanlar bu seçenekte oluşturulur ve ekrand
 msgid "Edit Parameter"
 msgstr "Parametreyi Düzenle"
 
-#: crates/ui-egui/src/railingtype.rs:779
+#: crates/ui-egui/src/railingtype.rs:821
 msgid "Edit Path"
 msgstr "Yolu Düzenle"
 
-#: crates/ui-egui/src/railingtype.rs:778
+#: crates/ui-egui/src/railingtype.rs:820
 msgid "Edit Path: draw the line the railing follows again, in plan"
 msgstr "Yolu Düzenle: korkuluğun izlediği çizgiyi planda yeniden çizin"
 
@@ -9395,7 +9395,7 @@ msgstr "Profili Düzenle: duvarın dış hattını ve varsa deliklerini yüzü �
 msgid "Edit Railing Path"
 msgstr "Korkuluk Yolunu Düzenle"
 
-#: crates/ui-egui/src/railingtype.rs:643
+#: crates/ui-egui/src/railingtype.rs:685
 msgid "Edit Railing: {}"
 msgstr "Korkuluğu Düzenle: {}"
 
@@ -9844,7 +9844,7 @@ msgstr "Sıklaştırma bölgesi aralığı"
 msgid "Endpoint"
 msgstr "Uç Nokta"
 
-#: crates/ui-egui/src/railingtype.rs:350
+#: crates/ui-egui/src/railingtype.rs:374
 msgid "Ends"
 msgstr "Uçlar"
 
@@ -10220,13 +10220,13 @@ msgstr "Dışa Aktar…"
 msgid "Exposure class"
 msgstr "Çevresel etki sınıfı"
 
-#: crates/ui-egui/src/railingtype.rs:352
-#: crates/ui-egui/src/railingtype.rs:1050
+#: crates/ui-egui/src/railingtype.rs:376
+#: crates/ui-egui/src/railingtype.rs:1092
 msgid "Extend at the end"
 msgstr "Sonda uzat"
 
-#: crates/ui-egui/src/railingtype.rs:351
-#: crates/ui-egui/src/railingtype.rs:1049
+#: crates/ui-egui/src/railingtype.rs:375
+#: crates/ui-egui/src/railingtype.rs:1091
 msgid "Extend at the start"
 msgstr "Başta uzat"
 
@@ -10850,7 +10850,7 @@ msgstr "İnce"
 #: crates/core/src/import.rs:2270
 #: crates/ui-egui/src/notes.rs:491
 #: crates/ui-egui/src/properties.rs:1603
-#: crates/ui-egui/src/railingtype.rs:769
+#: crates/ui-egui/src/railingtype.rs:811
 #: crates/ui-egui/src/sketch.rs:689
 #: crates/ui-egui/src/sketch.rs:1749
 #: crates/ui-egui/src/sketch.rs:1752
@@ -10958,7 +10958,7 @@ msgstr "Önce taslağı bitirin veya iptal edin: desenin çizgileri planda seçi
 msgid "Finish with a riser onto the floor above. Off, the last tread is level with that floor."
 msgstr "Üst kata çıkan bir basamak yüzüyle bitir. Kapalıyken son basamak o döşemeyle aynı seviyededir."
 
-#: crates/ui-egui/src/railingtype.rs:767
+#: crates/ui-egui/src/railingtype.rs:809
 msgid "Finish: stop editing the hosts"
 msgstr "Bitir: taşıyıcıları düzenlemeyi durdur"
 
@@ -11236,8 +11236,8 @@ msgstr "Yüzeyden Döşeme (FB): seçili kütlelerin üst yüzlerinde bir döşe
 msgid "Floor from Toposolid"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:384
-#: crates/ui-egui/src/railingtype.rs:387
+#: crates/ui-egui/src/railingtype.rs:408
+#: crates/ui-egui/src/railingtype.rs:411
 msgid "Floor or stair"
 msgstr "Döşeme veya merdiven"
 
@@ -11726,15 +11726,15 @@ msgstr "Bir Proje Parametresinden"
 msgid "From the Project Base Point"
 msgstr "Proje Taban Noktasından"
 
-#: crates/ui-egui/src/railingtype.rs:404
+#: crates/ui-egui/src/railingtype.rs:428
 msgid "From the centre"
 msgstr "Ortadan"
 
-#: crates/ui-egui/src/railingtype.rs:405
+#: crates/ui-egui/src/railingtype.rs:429
 msgid "From the end"
 msgstr "Sondan"
 
-#: crates/ui-egui/src/railingtype.rs:403
+#: crates/ui-egui/src/railingtype.rs:427
 msgid "From the start"
 msgstr "Baştan"
 
@@ -11814,11 +11814,11 @@ msgstr "Alın Duvarları"
 msgid "Gap"
 msgstr "Boşluk"
 
-#: crates/ui-egui/src/railingtype.rs:480
+#: crates/ui-egui/src/railingtype.rs:504
 msgid "Gap at the posts"
 msgstr "Dikmelerde boşluk"
 
-#: crates/ui-egui/src/railingtype.rs:477
+#: crates/ui-egui/src/railingtype.rs:501
 msgid "Gap at the top"
 msgstr "Üstte boşluk"
 
@@ -11832,8 +11832,8 @@ msgstr "Elemana Boşluk"
 msgid "Gate Valve"
 msgstr "Sürgülü Vana"
 
-#: crates/ui-egui/src/railingtype.rs:305
-#: crates/ui-egui/src/railingtype.rs:362
+#: crates/ui-egui/src/railingtype.rs:323
+#: crates/ui-egui/src/railingtype.rs:386
 msgid "General"
 msgstr "Genel"
 
@@ -11921,12 +11921,12 @@ msgstr ""
 msgid "Go to"
 msgstr "Şuraya git"
 
-#: crates/ui-egui/src/railingtype.rs:392
-#: crates/ui-egui/src/railingtype.rs:476
+#: crates/ui-egui/src/railingtype.rs:416
+#: crates/ui-egui/src/railingtype.rs:500
 msgid "Goes up to"
 msgstr "Şuraya kadar çıkar"
 
-#: crates/ui-egui/src/railingtype.rs:860
+#: crates/ui-egui/src/railingtype.rs:902
 msgid "Gooseneck (level, then up)"
 msgstr "Kaz Boynu (yatay, sonra yukarı)"
 
@@ -12408,7 +12408,7 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:851
 #: crates/ui-egui/src/properties.rs:4189
 #: crates/ui-egui/src/properties.rs:5827
-#: crates/ui-egui/src/railingtype.rs:1035
+#: crates/ui-egui/src/railingtype.rs:1077
 #: crates/ui-rune/src/options.rs:406
 msgid "Height"
 msgstr "Yükseklik"
@@ -12424,7 +12424,7 @@ msgstr "Kattan Yükseklik Ötelemesi"
 msgid "Height Offset:"
 msgstr "Yükseklik Ötelemesi:"
 
-#: crates/ui-egui/src/railingtype.rs:473
+#: crates/ui-egui/src/railingtype.rs:497
 msgid "Height above floor"
 msgstr "Döşemeden yükseklik"
 
@@ -12444,11 +12444,15 @@ msgstr "Yükseklik bilgisi olmayan bir binanın yüksekliği: `{}` bir uzunluk d
 msgid "Height of a level: `{}` is not a length"
 msgstr "Kat yüksekliği: `{}` bir uzunluk değil"
 
-#: crates/ui-egui/src/railingtype.rs:333
+#: crates/ui-egui/src/railingtype.rs:356
+msgid "Height of its origin"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:356
 msgid "Height of its top"
 msgstr "Üstünün yüksekliği"
 
-#: crates/ui-egui/src/railingtype.rs:320
+#: crates/ui-egui/src/railingtype.rs:343
 msgid "Height of the bar"
 msgstr "Çubuğun yüksekliği"
 
@@ -12493,7 +12497,7 @@ msgid "Hidden Line and Wireframe always draw their edges"
 msgstr "Gizli Çizgi ve Tel Kafes kenarlarını her zaman çizer"
 
 #: crates/core/src/lines.rs:216
-#: crates/ui-egui/src/railingtype.rs:901
+#: crates/ui-egui/src/railingtype.rs:943
 msgid "Hidden Lines"
 msgstr "Gizli Çizgiler"
 
@@ -12847,7 +12851,7 @@ msgstr ""
 msgid "How steep this flight is. On a ramp drawn along a line, type it in any of the three: the flight grows or shrinks to climb what it did"
 msgstr "Bu kolun ne kadar dik olduğu. Bir çizgi boyunca çizilen rampada üçünden birine yazın: kol, çıktığı yüksekliği korumak için uzar veya kısalır"
 
-#: crates/ui-egui/src/railingtype.rs:492
+#: crates/ui-egui/src/railingtype.rs:516
 msgid "How the rails connect at a landing, and how the railing shows on plans, are in Type Properties."
 msgstr "Küpeştelerin sahanlıkta nasıl birleştiği ve korkuluğun planlarda nasıl göründüğü Tip Özellikleri'ndedir."
 
@@ -14010,7 +14014,7 @@ msgstr "Kilometre/saat"
 #: crates/ui-egui/src/editor/connectors.rs:245
 #: crates/ui-egui/src/framing_ui.rs:765
 #: crates/ui-egui/src/framing_ui.rs:845
-#: crates/ui-egui/src/railingtype.rs:368
+#: crates/ui-egui/src/railingtype.rs:392
 #: crates/ui-rune/src/discipline/framing_system.rs:243
 #: crates/ui-rune/src/messages.rs:191
 #: crates/ui-rune/src/props/table.rs:106
@@ -14715,7 +14719,7 @@ msgstr "Faz-faz"
 msgid "Line to neutral"
 msgstr "Faz-nötr"
 
-#: crates/ui-egui/src/railingtype.rs:430
+#: crates/ui-egui/src/railingtype.rs:454
 msgid "Line up with steps"
 msgstr "Basamaklarla hizala"
 
@@ -15614,13 +15618,13 @@ msgstr "Özellikler eşlendi: '{}' tipi {} elemana uygulandı"
 #: crates/ui-egui/src/properties.rs:2256
 #: crates/ui-egui/src/properties.rs:5786
 #: crates/ui-egui/src/properties.rs:6122
-#: crates/ui-egui/src/railingtype.rs:342
-#: crates/ui-egui/src/railingtype.rs:343
-#: crates/ui-egui/src/railingtype.rs:461
-#: crates/ui-egui/src/railingtype.rs:462
-#: crates/ui-egui/src/railingtype.rs:484
+#: crates/ui-egui/src/railingtype.rs:366
+#: crates/ui-egui/src/railingtype.rs:367
 #: crates/ui-egui/src/railingtype.rs:485
-#: crates/ui-egui/src/railingtype.rs:1063
+#: crates/ui-egui/src/railingtype.rs:486
+#: crates/ui-egui/src/railingtype.rs:508
+#: crates/ui-egui/src/railingtype.rs:509
+#: crates/ui-egui/src/railingtype.rs:1105
 #: crates/ui-rune/src/discipline/framing_members.rs:248
 #: crates/ui-rune/src/discipline/framing_system.rs:263
 #: crates/ui-rune/src/ui/types.rs:130
@@ -16472,7 +16476,7 @@ msgstr "Monolitik Plak Kalınlığı"
 msgid "More parameters"
 msgstr "Diğer parametreler"
 
-#: crates/ui-egui/src/railingtype.rs:412
+#: crates/ui-egui/src/railingtype.rs:436
 msgid "Most space between"
 msgstr "Aralarında en fazla boşluk"
 
@@ -16710,8 +16714,8 @@ msgstr "KAPALI DEĞİL"
 #: crates/ui-egui/src/properties.rs:5111
 #: crates/ui-egui/src/properties.rs:7286
 #: crates/ui-egui/src/pyaddins.rs:1116
-#: crates/ui-egui/src/railingtype.rs:306
-#: crates/ui-egui/src/railingtype.rs:363
+#: crates/ui-egui/src/railingtype.rs:324
+#: crates/ui-egui/src/railingtype.rs:387
 #: crates/ui-egui/src/texttypes.rs:361
 #: crates/ui-egui/src/workplane.rs:295
 #: crates/ui-rune/src/discipline/framing_system.rs:244
@@ -17386,9 +17390,9 @@ msgstr "Normalleştirilmemiş Eğri Parametresi"
 #: crates/ui-egui/src/properties.rs:5513
 #: crates/ui-egui/src/properties.rs:5845
 #: crates/ui-egui/src/pyaddins.rs:902
-#: crates/ui-egui/src/railingtype.rs:250
-#: crates/ui-egui/src/railingtype.rs:285
-#: crates/ui-egui/src/railingtype.rs:1065
+#: crates/ui-egui/src/railingtype.rs:263
+#: crates/ui-egui/src/railingtype.rs:298
+#: crates/ui-egui/src/railingtype.rs:1107
 #: crates/ui-egui/src/reinforce.rs:524
 #: crates/ui-egui/src/reinforce.rs:526
 #: crates/ui-egui/src/sectiontypes.rs:146
@@ -18153,7 +18157,7 @@ msgstr "OmniClass Başlığı"
 msgid "On"
 msgstr "Açık"
 
-#: crates/ui-egui/src/railingtype.rs:895
+#: crates/ui-egui/src/railingtype.rs:937
 msgid "On Its Own Level"
 msgstr "Kendi Katında"
 
@@ -18165,19 +18169,19 @@ msgstr "Çizgi Üzerinde"
 msgid "On a grid"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:436
+#: crates/ui-egui/src/railingtype.rs:460
 msgid "On every … step"
 msgstr "Her … basamakta"
 
-#: crates/ui-egui/src/railingtype.rs:895
+#: crates/ui-egui/src/railingtype.rs:937
 msgid "On the Level Above"
 msgstr "Üstteki Katta"
 
-#: crates/ui-egui/src/railingtype.rs:895
+#: crates/ui-egui/src/railingtype.rs:937
 msgid "On the Level Below"
 msgstr "Alttaki Katta"
 
-#: crates/ui-egui/src/railingtype.rs:439
+#: crates/ui-egui/src/railingtype.rs:463
 msgid "On the first and last step of each flight"
 msgstr "Her kolun ilk ve son basamağında"
 
@@ -18221,7 +18225,7 @@ msgstr "Yalnızca üyeleri seçilip değiştirilebilir; gerisi grileştirilir"
 msgid "Only number, length, area and volume fields calculate totals."
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:398
+#: crates/ui-egui/src/railingtype.rs:422
 msgid "Only one in each bay"
 msgstr "Her bölmede yalnızca bir"
 
@@ -18820,10 +18824,10 @@ msgstr "Paletler"
 #: crates/ui-egui/src/curtain.rs:219
 #: crates/ui-egui/src/curtain.rs:655
 #: crates/ui-egui/src/properties.rs:5170
-#: crates/ui-egui/src/railingtype.rs:241
-#: crates/ui-egui/src/railingtype.rs:246
-#: crates/ui-egui/src/railingtype.rs:468
-#: crates/ui-egui/src/railingtype.rs:972
+#: crates/ui-egui/src/railingtype.rs:254
+#: crates/ui-egui/src/railingtype.rs:259
+#: crates/ui-egui/src/railingtype.rs:492
+#: crates/ui-egui/src/railingtype.rs:1014
 #: crates/ui-rune/src/discipline/curtain.rs:77
 msgid "Panel"
 msgstr "Pano"
@@ -18970,7 +18974,7 @@ msgstr "Parametre:"
 #: crates/ui-egui/src/parameters.rs:989
 #: crates/ui-egui/src/parameters.rs:1569
 #: crates/ui-egui/src/parameters.rs:1990
-#: crates/ui-egui/src/railingtype.rs:809
+#: crates/ui-egui/src/railingtype.rs:851
 #: crates/ui-rune/src/family/dialogs/purge.rs:79
 msgid "Parameters"
 msgstr "Parametreler"
@@ -19171,7 +19175,7 @@ msgstr "Desen Grafikleri"
 msgid "Pattern Name"
 msgstr "Desen Adı"
 
-#: crates/ui-egui/src/railingtype.rs:409
+#: crates/ui-egui/src/railingtype.rs:433
 msgid "Pattern offset"
 msgstr "Desen ötelemesi"
 
@@ -19482,7 +19486,7 @@ msgstr "Önce bir harita sistemi seçin: enlem ve boylam onun aracılığıyla �
 msgid "Pick a parameter of the shared parameters file."
 msgstr "Paylaşılan parametreler dosyasından bir parametre seçin."
 
-#: crates/ui-egui/src/railingtype.rs:491
+#: crates/ui-egui/src/railingtype.rs:515
 msgid "Pick a part on the left or in the picture to change it."
 msgstr "Değiştirmek için soldan veya resimden bir parça seçin."
 
@@ -20314,7 +20318,7 @@ msgstr ""
 msgid "Places"
 msgstr "Yerler"
 
-#: crates/ui-egui/src/railingtype.rs:407
+#: crates/ui-egui/src/railingtype.rs:431
 msgid "Placing"
 msgstr "Yerleştirme"
 
@@ -20697,7 +20701,7 @@ msgstr "Dikey"
 #: crates/ui-egui/src/properties.rs:676
 #: crates/ui-egui/src/properties.rs:695
 #: crates/ui-egui/src/properties.rs:5754
-#: crates/ui-egui/src/railingtype.rs:332
+#: crates/ui-egui/src/railingtype.rs:355
 #: crates/ui-egui/src/underlay.rs:439
 #: crates/ui-rune/src/discipline/underlayset.rs:153
 #: crates/ui-rune/src/props/table.rs:415
@@ -20722,12 +20726,12 @@ msgstr "Çalışma Düzleminde Konum"
 msgid "Positioning"
 msgstr "Konumlandırma"
 
-#: crates/ui-egui/src/railingtype.rs:366
-#: crates/ui-egui/src/railingtype.rs:970
+#: crates/ui-egui/src/railingtype.rs:390
+#: crates/ui-egui/src/railingtype.rs:1012
 msgid "Post"
 msgstr "Dikme"
 
-#: crates/ui-egui/src/railingtype.rs:361
+#: crates/ui-egui/src/railingtype.rs:385
 msgid "Post: {}"
 msgstr "Dikme: {}"
 
@@ -20737,15 +20741,15 @@ msgid "Postpone"
 msgstr "Ertele"
 
 #: crates/core/src/graphics.rs:222
-#: crates/ui-egui/src/railingtype.rs:244
+#: crates/ui-egui/src/railingtype.rs:257
 msgid "Posts"
 msgstr "Dikmeler"
 
-#: crates/ui-egui/src/railingtype.rs:312
+#: crates/ui-egui/src/railingtype.rs:330
 msgid "Posts and balusters can go up to a rail by its name."
 msgstr "Dikmeler ve korkuluk dikmeleri adıyla belirtilen bir küpeşteye kadar çıkabilir."
 
-#: crates/ui-egui/src/railingtype.rs:450
+#: crates/ui-egui/src/railingtype.rs:474
 msgid "Posts go at the ends, at corners and where landings start, turn and end. Between them they are no more than this far apart. On a stair they can stand on every few steps instead: the count starts again after each post."
 msgstr "Dikmeler uçlara, köşelere ve sahanlıkların başladığı, döndüğü ve bittiği yerlere konur. Aralarında bundan daha uzak olmazlar. Merdivende bunun yerine birkaç basamakta bir durabilirler: sayım her dikmeden sonra yeniden başlar."
 
@@ -20835,7 +20839,7 @@ msgstr "Ön ayar: {}"
 msgid "Presets"
 msgstr "Ön Ayarlar"
 
-#: crates/ui-egui/src/railingtype.rs:1012
+#: crates/ui-egui/src/railingtype.rs:1054
 msgid "Press Tab over a part to pick it alone."
 msgstr "Bir parçayı tek başına seçmek için üzerindeyken Tab'a basın."
 
@@ -20948,7 +20952,6 @@ msgstr "Ürün Bilgisi"
 #: crates/ui-egui/src/presets.rs:391
 #: crates/ui-egui/src/properties.rs:5738
 #: crates/ui-egui/src/properties.rs:5799
-#: crates/ui-egui/src/railingtype.rs:314
 #: crates/ui-egui/src/settings.rs:777
 #: crates/ui-rune/src/ui/settings.rs:121
 msgid "Profile"
@@ -21295,7 +21298,7 @@ msgstr "{} Temizle"
 msgid "Purged {} unused."
 msgstr "Kullanılmayan {} öğe temizlendi."
 
-#: crates/ui-egui/src/railingtype.rs:1009
+#: crates/ui-egui/src/railingtype.rs:1051
 msgid "Put Back Deleted Parts ({})"
 msgstr "Silinen Parçaları Geri Koy ({})"
 
@@ -21396,30 +21399,30 @@ msgstr "Yarıçap:"
 msgid "Rafter"
 msgstr "Mertek"
 
-#: crates/ui-egui/src/railingtype.rs:969
+#: crates/ui-egui/src/railingtype.rs:1011
 msgid "Rail"
 msgstr "Küpeşte"
 
-#: crates/ui-egui/src/railingtype.rs:888
+#: crates/ui-egui/src/railingtype.rs:930
 msgid "Rail Connection"
 msgstr "Küpeşte Bağlantısı"
 
-#: crates/ui-egui/src/railingtype.rs:889
-#: crates/ui-egui/src/railingtype.rs:912
+#: crates/ui-egui/src/railingtype.rs:931
+#: crates/ui-egui/src/railingtype.rs:954
 msgid "Rail Runs On By"
 msgstr "Küpeşte Uzatma Payı"
 
-#: crates/ui-egui/src/railingtype.rs:303
+#: crates/ui-egui/src/railingtype.rs:321
 msgid "Rail: {}"
 msgstr "Küpeşte: {}"
 
 #: crates/core/src/commands.rs:2210
-#: crates/ui-egui/src/railingtype.rs:777
+#: crates/ui-egui/src/railingtype.rs:819
 msgid "Railing"
 msgstr "Korkuluk"
 
 #: crates/core/src/commands.rs:2222
-#: crates/ui-egui/src/railingtype.rs:758
+#: crates/ui-egui/src/railingtype.rs:800
 msgid "Railing Hosts"
 msgstr "Korkuluk Taşıyıcıları"
 
@@ -21427,7 +21430,7 @@ msgstr "Korkuluk Taşıyıcıları"
 msgid "Railing Part"
 msgstr "Korkuluk Parçası"
 
-#: crates/ui-egui/src/railingtype.rs:613
+#: crates/ui-egui/src/railingtype.rs:655
 msgid "Railing height: {}"
 msgstr "Korkuluk yüksekliği: {}"
 
@@ -21442,7 +21445,7 @@ msgid "Railings"
 msgstr "Korkuluklar"
 
 #: crates/core/src/graphics.rs:221
-#: crates/ui-egui/src/railingtype.rs:243
+#: crates/ui-egui/src/railingtype.rs:256
 msgid "Rails"
 msgstr "Küpeşteler"
 
@@ -21750,7 +21753,7 @@ msgstr "Kurtarma kopyası: {}"
 #: crates/ui-egui/src/leveltypes.rs:199
 #: crates/ui-egui/src/leveltypes.rs:205
 #: crates/ui-egui/src/leveltypes.rs:214
-#: crates/ui-egui/src/railingtype.rs:288
+#: crates/ui-egui/src/railingtype.rs:301
 msgid "Rectangle"
 msgstr "Dikdörtgen"
 
@@ -22075,8 +22078,8 @@ msgstr "Anahtarı hatırla"
 #: crates/ui-egui/src/properties.rs:7354
 #: crates/ui-egui/src/properties.rs:8151
 #: crates/ui-egui/src/publisher.rs:818
-#: crates/ui-egui/src/railingtype.rs:274
-#: crates/ui-egui/src/railingtype.rs:764
+#: crates/ui-egui/src/railingtype.rs:287
+#: crates/ui-egui/src/railingtype.rs:806
 #: crates/ui-rune/src/discipline/codecheck.rs:490
 #: crates/ui-rune/src/ui/start.rs:34
 msgid "Remove"
@@ -22136,7 +22139,7 @@ msgstr "İskeleti Kaldır"
 msgid "Remove Framing: the selected walls, floors and roofs framed no more; their framing type stays in the project"
 msgstr "İskeleti Kaldır: seçili duvar, döşeme ve çatılar artık iskeletli değil; iskelet tipleri projede kalır"
 
-#: crates/ui-egui/src/railingtype.rs:730
+#: crates/ui-egui/src/railingtype.rs:772
 msgid "Remove Host: click a highlighted host. The railing will stop following it. Click Remove again to stop."
 msgstr "Taşıyıcı Kaldır: vurgulanan bir taşıyıcıya tıklayın. Korkuluk onu izlemeyi bırakır. Durdurmak için yeniden Kaldır'a tıklayın."
 
@@ -22231,11 +22234,11 @@ msgstr ""
 msgid "Remove this rule from the amendment. The value from the code below it is used again."
 msgstr "Bu kuralı ek hükümden kaldır. Altındaki yönetmeliğin değeri yeniden kullanılır."
 
-#: crates/ui-egui/src/railingtype.rs:254
+#: crates/ui-egui/src/railingtype.rs:267
 msgid "Remove {}"
 msgstr "{} Kaldır"
 
-#: crates/ui-egui/src/railingtype.rs:763
+#: crates/ui-egui/src/railingtype.rs:805
 msgid "Remove: click a highlighted host to take it away from the railing"
 msgstr "Kaldır: korkuluktan çıkarmak için vurgulanan bir taşıyıcıya tıklayın"
 
@@ -23153,7 +23156,7 @@ msgstr "Dönme Z"
 msgid "Round"
 msgstr "Yuvarlak"
 
-#: crates/ui-egui/src/railingtype.rs:347
+#: crates/ui-egui/src/railingtype.rs:371
 msgid "Round at corners"
 msgstr "Köşelerde yuvarlat"
 
@@ -23170,7 +23173,7 @@ msgstr "Yürüyüş çizgisinin döndüğü köşelerini dik döndürmek yerine 
 msgid "Round tops up to"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:346
+#: crates/ui-egui/src/railingtype.rs:370
 msgid "Round where the slope changes"
 msgstr "Eğimin değiştiği yerde yuvarlat"
 
@@ -24263,7 +24266,7 @@ msgstr "Gönder"
 msgid "Sent to {}."
 msgstr "Şuraya gönderildi: {}."
 
-#: crates/ui-egui/src/railingtype.rs:861
+#: crates/ui-egui/src/railingtype.rs:903
 msgid "Separate (each rail ends)"
 msgstr "Ayrı (her küpeşte biter)"
 
@@ -24398,11 +24401,11 @@ msgstr "Şaft Boşluğu: iki karşı köşeye tıklayın; içinden geçtiği dö
 
 #: crates/core/src/schedule.rs:1225
 #: crates/ui-egui/src/properties.rs:5770
-#: crates/ui-egui/src/railingtype.rs:313
-#: crates/ui-egui/src/railingtype.rs:316
-#: crates/ui-egui/src/railingtype.rs:372
-#: crates/ui-egui/src/railingtype.rs:373
-#: crates/ui-egui/src/railingtype.rs:469
+#: crates/ui-egui/src/railingtype.rs:331
+#: crates/ui-egui/src/railingtype.rs:333
+#: crates/ui-egui/src/railingtype.rs:396
+#: crates/ui-egui/src/railingtype.rs:397
+#: crates/ui-egui/src/railingtype.rs:493
 #: crates/ui-egui/src/steel.rs:191
 msgid "Shape"
 msgstr "Biçim"
@@ -24816,18 +24819,18 @@ msgstr ""
 msgid "Side"
 msgstr "Yan"
 
-#: crates/ui-egui/src/railingtype.rs:334
-#: crates/ui-egui/src/railingtype.rs:444
-#: crates/ui-egui/src/railingtype.rs:481
+#: crates/ui-egui/src/railingtype.rs:358
+#: crates/ui-egui/src/railingtype.rs:468
+#: crates/ui-egui/src/railingtype.rs:505
 msgid "Side offset"
 msgstr "Yan öteleme"
 
-#: crates/ui-egui/src/railingtype.rs:537
+#: crates/ui-egui/src/railingtype.rs:561
 msgid "Side view"
 msgstr "Yandan görünüş"
 
 #: crates/ui-egui/src/editor/sketch.rs:1897
-#: crates/ui-egui/src/railingtype.rs:479
+#: crates/ui-egui/src/railingtype.rs:503
 #: crates/ui-egui/src/reinforce.rs:186
 #: crates/ui-rune/src/messages.rs:334
 msgid "Sides"
@@ -25434,7 +25437,7 @@ msgstr "Boş Yer"
 msgid "Space Category from"
 msgstr "Mahal Kategorisi kaynağı"
 
-#: crates/ui-egui/src/railingtype.rs:412
+#: crates/ui-egui/src/railingtype.rs:436
 msgid "Space between"
 msgstr "Aradaki boşluk"
 
@@ -25448,7 +25451,7 @@ msgstr "Boşluk tuşu yönü veya bakışı çevirir; plandaki çevirme denetiml
 #: crates/ui-egui/src/framing_ui.rs:816
 #: crates/ui-egui/src/linestyles/creator.rs:193
 #: crates/ui-egui/src/properties.rs:1941
-#: crates/ui-egui/src/railingtype.rs:396
+#: crates/ui-egui/src/railingtype.rs:420
 #: crates/ui-egui/src/reinforce.rs:67
 #: crates/ui-egui/src/reinforce.rs:89
 #: crates/ui-egui/src/reinforce.rs:151
@@ -25637,7 +25640,7 @@ msgstr "Nokta kotu tipi adı"
 msgid "Spot elevations owned by this standard"
 msgstr "Bu standardın sahip olduğu nokta kotları"
 
-#: crates/ui-egui/src/railingtype.rs:402
+#: crates/ui-egui/src/railingtype.rs:426
 msgid "Spread evenly"
 msgstr "Eşit dağıt"
 
@@ -25748,8 +25751,8 @@ msgstr "Standart adı"
 msgid "Standard rule pens"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:383
-#: crates/ui-egui/src/railingtype.rs:387
+#: crates/ui-egui/src/railingtype.rs:407
+#: crates/ui-egui/src/railingtype.rs:411
 msgid "Stands on"
 msgstr "Üzerinde durduğu"
 
@@ -27629,7 +27632,7 @@ msgstr ""
 msgid "The ground's height, slope and aspect under the cursor"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:339
+#: crates/ui-egui/src/railingtype.rs:363
 msgid "The height is measured from the stair nosing or the floor. A side offset moves it to the left (plus) or right (minus) of the railing line."
 msgstr "Yükseklik basamak burnundan veya döşemeden ölçülür. Yan öteleme onu korkuluk çizgisinin soluna (artı) veya sağına (eksi) taşır."
 
@@ -28080,11 +28083,11 @@ msgstr "Paylaşılan koordinatların ızgarasını oluşturduğu projeksiyonlu k
 msgid "The projects you open or save show here."
 msgstr "Açtığınız veya kaydettiğiniz projeler burada görünür."
 
-#: crates/ui-egui/src/railingtype.rs:349
+#: crates/ui-egui/src/railingtype.rs:373
 msgid "The radius of the curve. 0 makes a sharp corner."
 msgstr "Eğrinin yarıçapı. 0 keskin bir köşe oluşturur."
 
-#: crates/ui-egui/src/railingtype.rs:354
+#: crates/ui-egui/src/railingtype.rs:378
 msgid "The rail goes on past the end of the railing by this much, level. Each railing can add more."
 msgstr "Küpeşte, korkuluğun ucunu bu kadar yatay olarak geçer. Her korkuluk daha fazlasını ekleyebilir."
 
@@ -28567,7 +28570,7 @@ msgstr ""
 msgid "There is no type to pick for this"
 msgstr "Bunun için seçilecek bir tip yok"
 
-#: crates/ui-egui/src/railingtype.rs:483
+#: crates/ui-egui/src/railingtype.rs:507
 msgid "There is one panel between each pair of posts."
 msgstr "Her iki dikme arasında bir panel vardır."
 
@@ -28661,7 +28664,7 @@ msgstr "Görünümün çalışma düzlemi üzerinde imleci izlerler; gidecekleri
 #: crates/ui-egui/src/properties.rs:2593
 #: crates/ui-egui/src/properties.rs:5809
 #: crates/ui-egui/src/properties.rs:6123
-#: crates/ui-egui/src/railingtype.rs:470
+#: crates/ui-egui/src/railingtype.rs:494
 #: crates/ui-rune/src/app/types.rs:255
 #: crates/ui-rune/src/discipline/framing_system.rs:144
 #: crates/ui-rune/src/discipline/framing_system.rs:254
@@ -29191,8 +29194,8 @@ msgstr "Araçlar"
 #: crates/ui-egui/src/export/mod.rs:985
 #: crates/ui-egui/src/lib.rs:8726
 #: crates/ui-egui/src/properties.rs:398
-#: crates/ui-egui/src/railingtype.rs:391
-#: crates/ui-egui/src/railingtype.rs:475
+#: crates/ui-egui/src/railingtype.rs:415
+#: crates/ui-egui/src/railingtype.rs:499
 #: crates/ui-egui/src/reinforce.rs:186
 #: crates/ui-egui/src/viewrange.rs:183
 #: crates/ui-rune/src/messages.rs:370
@@ -29268,12 +29271,12 @@ msgstr "Sol üst"
 msgid "Top line"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:392
-#: crates/ui-egui/src/railingtype.rs:476
+#: crates/ui-egui/src/railingtype.rs:416
+#: crates/ui-egui/src/railingtype.rs:500
 msgid "Top of the railing"
 msgstr "Korkuluğun üstü"
 
-#: crates/ui-egui/src/railingtype.rs:393
+#: crates/ui-egui/src/railingtype.rs:417
 msgid "Top offset"
 msgstr "Üst öteleme"
 
@@ -30186,7 +30189,7 @@ msgstr "Yukarı"
 msgid "Up To"
 msgstr "Üst Sınır"
 
-#: crates/ui-egui/src/railingtype.rs:395
+#: crates/ui-egui/src/railingtype.rs:419
 msgid "Up to a rail means up to the bottom of that rail. Plus offsets move up, minus offsets move down."
 msgstr "Bir küpeşteye kadar, o küpeştenin altına kadar demektir. Artı ötelemeler yukarı, eksi ötelemeler aşağı taşır."
 
@@ -30708,7 +30711,7 @@ msgstr "Görünür"
 msgid "Visible Line Style"
 msgstr "Görünür Çizgi Stili"
 
-#: crates/ui-egui/src/railingtype.rs:900
+#: crates/ui-egui/src/railingtype.rs:942
 msgid "Visible Lines"
 msgstr "Görünen Çizgiler"
 
@@ -31323,7 +31326,7 @@ msgstr "Paylaşılan koordinatlarının onu dünyada koyduğu yer: iki proje ara
 msgid "Where its sheet's views are placed."
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:424
+#: crates/ui-egui/src/railingtype.rs:448
 msgid "Where landings start, turn and end"
 msgstr "Sahanlıkların başladığı, döndüğü ve bittiği yerler"
 
@@ -31416,7 +31419,7 @@ msgstr "Kalın Çizgiler"
 #: crates/ui-egui/src/properties.rs:2309
 #: crates/ui-egui/src/properties.rs:4171
 #: crates/ui-egui/src/properties.rs:4595
-#: crates/ui-egui/src/railingtype.rs:318
+#: crates/ui-egui/src/railingtype.rs:341
 #: crates/ui-rune/src/app/types.rs:283
 #: crates/ui-rune/src/ui/types.rs:170
 #: crates/ui-rune/src/ui/types.rs:208
@@ -31424,7 +31427,7 @@ msgstr "Kalın Çizgiler"
 msgid "Width"
 msgstr "Genişlik"
 
-#: crates/ui-egui/src/railingtype.rs:375
+#: crates/ui-egui/src/railingtype.rs:399
 msgid "Width (across)"
 msgstr "Genişlik (enine)"
 
@@ -34352,7 +34355,7 @@ msgstr "{}: `{}` bir yükseklik değil"
 #: crates/ui-egui/src/properties.rs:2593
 #: crates/ui-egui/src/properties.rs:2625
 #: crates/ui-egui/src/properties.rs:6324
-#: crates/ui-egui/src/railingtype.rs:914
+#: crates/ui-egui/src/railingtype.rs:956
 #: crates/ui-egui/src/site/contour_display.rs:195
 #: crates/ui-egui/src/site/hardscape.rs:69
 #: crates/ui-rune/src/discipline/framing_system.rs:137
