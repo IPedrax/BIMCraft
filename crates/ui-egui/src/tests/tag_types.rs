@@ -641,7 +641,7 @@ schedule {"name": "Windows", "category": "windows", "fields": ["Unit Size", "Cou
     h.run();
     h.get_by_label("Edit Sorting/Grouping").click_accesskit();
     h.run();
-    h.get_by_role_and_label(Role::CheckBox, "One row per unit").click_accesskit();
+    h.get_by_role_and_label(Role::CheckBox, "One Row for Joined Windows").click_accesskit();
     h.run();
     let m = &h.state().session.model;
     let Some(Element::Schedule(s)) = m.elements.get(sc) else { panic!("no schedule") };
