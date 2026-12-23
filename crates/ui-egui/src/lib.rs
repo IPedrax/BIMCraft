@@ -150,6 +150,8 @@ mod style;
 mod swap;
 mod tabcolors;
 mod table_edit;
+mod tagleader;
+mod tagtypes;
 mod takeoff;
 mod templates;
 #[cfg(test)]
@@ -1171,7 +1173,7 @@ pub struct BimApp {
     /// Tags placed with a leader.
     tag_leader: bool,
     /// How the Tag tool's tags lie: Horizontal, Vertical or Model (Revit's Orientation).
-    tag_orientation: bimcraft_core::model::TagOrientation,
+    tag_orientation: Option<bimcraft_core::model::TagOrientation>,
     /// The field the Tag tool's tags show; blank for the category's usual one.
     tag_label: String,
     /// What the Text tool writes.
@@ -1196,12 +1198,18 @@ pub struct BimApp {
     spot_elevation_type_dialog: Option<leveltypes::SpotElevationTypeDialog>,
     /// Level Type Properties, while it's open.
     level_type_dialog: Option<leveltypes::LevelTypeDialog>,
+    /// Tag Type Properties, while it is open.
+    tag_type_dialog: Option<tagtypes::TagTypeDialog>,
+    /// Tag All, while it asks what to tag.
+    tag_all_dialog: Option<tagtypes::TagAllDialog>,
     /// Section Type Properties, while it's open.
     section_type_dialog: Option<sectiontypes::SectionTypeDialog>,
     /// Elevation Type Properties, while it's open.
     elevation_type_dialog: Option<sectiontypes::ElevationTypeDialog>,
     /// The spot coordinate whose leader's end is being dragged.
     spot_grip: Option<Id>,
+    /// The selected tag's leader's grip being dragged.
+    tag_grip: Option<(Id, tagleader::Part)>,
     /// The selected image's corner being dragged: the image, and which corner.
     pub(crate) image_grip: Option<(Id, usize)>,
     /// The selected scope box's grip being dragged (`scope_box.rs`).
@@ -2547,7 +2555,7 @@ impl BimApp {
             offset: units.length(1000.0),
             offset_copy: true,
             tag_leader: false,
-            tag_orientation: Default::default(),
+            tag_orientation: None,
             tag_label: String::new(),
             note_text: String::new(),
             note_leader: false,
@@ -2561,9 +2569,12 @@ impl BimApp {
             spot_type_dialog: None,
             spot_elevation_type_dialog: None,
             level_type_dialog: None,
+            tag_type_dialog: None,
+            tag_all_dialog: None,
             section_type_dialog: None,
             elevation_type_dialog: None,
             spot_grip: None,
+            tag_grip: None,
             image_grip: None,
             scope_box_grip: None,
             pdf_page_box: None,
@@ -3646,6 +3657,8 @@ impl BimApp {
             || self.spot_type_dialog.is_some()
             || self.spot_elevation_type_dialog.is_some()
             || self.level_type_dialog.is_some()
+            || self.tag_type_dialog.is_some()
+            || self.tag_all_dialog.is_some()
             || self.section_type_dialog.is_some()
             || self.elevation_type_dialog.is_some()
             || self.curtain_editor.is_some()
@@ -3889,8 +3902,8 @@ impl BimApp {
         // Contextual keys of a tool: Esc, Enter, Tab, Backspace, Space and the arrows are reserved.
         if pressed(Modifiers::NONE, Key::Escape) {
             self.typed.clear();
-            // A custom fill pattern picked is brought back, as Underlay Settings' Move or Rotate is stopped.
-            if !self.cancel_pattern_pick() && !self.cancel_underlay_edit() {
+            // A tag's leader's grip is let go; a custom fill pattern picked is brought back, as Underlay Settings' Move or Rotate is stopped.
+            if !self.cancel_tag_grip() && !self.cancel_pattern_pick() && !self.cancel_underlay_edit() {
                 self.escape();
             }
         }
@@ -4853,7 +4866,7 @@ impl BimApp {
         use bimcraft_core::model::TagOrientation::{Horizontal, Vertical};
         let next = |o| if o == Vertical { Horizontal } else { Vertical };
         match self.tool {
-            Tool::Tag => self.tag_orientation = next(self.tag_orientation),
+            Tool::Tag => self.tag_orientation = Some(next(self.tag_orientation.unwrap_or_default())),
             Tool::Modify if self.sketch.is_none() => {
                 let m = &self.session.model;
                 let tags: Vec<_> = self
@@ -5023,7 +5036,7 @@ impl BimApp {
                 Some(Element::Door(_) | Element::Window(_)) => pts.extend(m.anchor(*id)),
                 Some(Element::Dimension(d)) => pts.push(d.at),
                 Some(Element::Section(v) | Element::Elevation(v)) => pts.extend([v.start, v.end]),
-                Some(Element::Tag(t)) => pts.extend(m.anchor(t.host).map(|a| a + t.offset)),
+                Some(Element::Tag(t)) => pts.extend(m.tag_head(t).map(|(_, head)| head)),
                 Some(Element::Column(c)) => pts.push(c.at),
                 Some(Element::Component(c)) => pts.push(c.at),
                 Some(e @ (Element::Stair(_) | Element::Ramp(_))) => {
@@ -7077,7 +7090,9 @@ impl BimApp {
             if big_button(ui, Icon::Tag, "Tag by Category", self.tool == Tool::Tag, tip).clicked() {
                 self.set_tool(Tool::Tag);
             }
-            if big_button(ui, Icon::TagAll, "Tag All", false, "Tag every door and window in this view that has no tag").clicked() {
+            if big_button(ui, Icon::TagAll, "Tag All", false, "Tag what has no tag in this view: doors, windows and the kinds you tick")
+                .clicked()
+            {
                 self.tag_all();
             }
         });
@@ -7148,13 +7163,6 @@ impl BimApp {
             } else {
                 Sheet::Plan(id)
             });
-        }
-    }
-
-    /// Tag All: the doors and windows of the plan's level that have no tag yet.
-    fn tag_all(&mut self) {
-        if let Sheet::Plan(level) | Sheet::Ceiling(level) = self.sheet {
-            self.run("tag", json!({"level": level, "leader": self.tag_leader, "orientation": self.tag_orientation}));
         }
     }
 
@@ -8675,9 +8683,10 @@ impl BimApp {
                 Tool::Tag => {
                     use bimcraft_core::model::TagOrientation;
                     let names = [
-                        (TagOrientation::Horizontal, msg!("Horizontal")),
-                        (TagOrientation::Vertical, msg!("Vertical")),
-                        (TagOrientation::Model, msg!("Model")),
+                        (None, msg!("By Type")),
+                        (Some(TagOrientation::Horizontal), msg!("Horizontal")),
+                        (Some(TagOrientation::Vertical), msg!("Vertical")),
+                        (Some(TagOrientation::Model), msg!("Model")),
                     ];
                     let shown = names.iter().find(|(o, _)| *o == self.tag_orientation).map_or("", |(_, n)| *n);
                     let l = ui.label(t("Orientation:"));
@@ -10109,6 +10118,8 @@ impl BimApp {
         self.spot_type_window(ctx);
         self.spot_elevation_type_window(ctx);
         self.level_type_window(ctx);
+        self.tag_type_window(ctx);
+        self.tag_all_window(ctx);
         self.section_type_window(ctx);
         self.elevation_type_window(ctx);
         self.curtain_editor_window(ctx);
