@@ -304,6 +304,72 @@ fn opened_pages(h: &Harness<BimApp>) -> Vec<String> {
 }
 
 #[test]
+fn the_first_click_closes_a_plugin_report_on_a_slow_frame() {
+    let mut h = app_at(SAMPLE, 1.0);
+    open_report(&mut h, "Report", "# Report\n\n- one\n", ReportFormat::Markdown);
+    assert!(h.state().plugin_report.is_some(), "the report is open");
+    let at = named_node(&h, "Close").rect().center();
+    deliver(&mut h, vec![Event::PointerMoved(at), button(at, true), button(at, false)]);
+    assert!(h.state().plugin_report.is_none(), "one click on Close closes the report on a 1 s frame");
+}
+
+#[test]
+fn a_report_click_split_across_two_slow_frames_still_closes_it() {
+    let mut h = app_at(SAMPLE, 1.0);
+    open_report(&mut h, "Report", "plain", ReportFormat::Text);
+    let at = named_node(&h, "Close").rect().center();
+    deliver(&mut h, vec![Event::PointerMoved(at), button(at, true)]);
+    deliver(&mut h, vec![button(at, false)]);
+    assert!(h.state().plugin_report.is_none(), "the release in the next 1 s frame is still a click");
+}
+
+#[test]
+fn escape_closes_a_markdown_report_on_a_slow_frame() {
+    let mut h = app_at(SAMPLE, 1.0);
+    open_report(&mut h, "Report", "# Report\n\n- one\n", ReportFormat::Markdown);
+    assert!(h.state().plugin_report.is_some(), "the report is open");
+    let escape = |pressed| Event::Key { key: Key::Escape, pressed, modifiers: Modifiers::NONE, repeat: false, physical_key: None };
+    deliver(&mut h, vec![escape(true), escape(false)]);
+    assert!(h.state().plugin_report.is_none(), "Escape closes the Markdown report on the first press, even on a 1 s frame");
+}
+
+#[test]
+fn escape_with_the_system_file_dialog_open_leaves_the_report_open() {
+    let mut h = app(SAMPLE);
+    open_report(&mut h, "Report", "# Report\n\n- one\n", ReportFormat::Markdown);
+    let ctx = h.ctx.clone();
+    h.state_mut().ask_file(&ctx, rfd::AsyncFileDialog::new(), true, |_, _| {});
+    let tx = crate::dialog::BEGUN.with(|b| b.borrow_mut().pop()).expect("the system dialog began");
+    h.step();
+    assert!(h.state().dialog.is_some(), "the system dialog is open");
+    let escape = |pressed| Event::Key { key: Key::Escape, pressed, modifiers: Modifiers::NONE, repeat: false, physical_key: None };
+    deliver(&mut h, vec![escape(true), escape(false)]);
+    assert!(h.state().plugin_report.is_some(), "Escape belongs to the system dialog, not the report");
+    tx.send(None).unwrap();
+    h.run();
+    assert!(h.state().dialog.is_none() && h.state().plugin_report.is_some(), "cancelling the system dialog leaves the report open");
+}
+
+#[test]
+fn a_slow_frame_click_runs_a_plugin_button_on_the_first_click() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(()) = folder(dir.path()) else { return };
+    let script = format!("{BOX}\nroom {{\"point\": [4000, 3000], \"name\": \"Hall\"}}");
+    let mut h = app_at(&script, 1.0);
+    h.state_mut().use_plugins(Plugins::load_from(Some(dir.path())));
+    h.run();
+    let tab = named_node(&h, "Areas").rect().center();
+    deliver(&mut h, vec![Event::PointerMoved(tab), button(tab, true), button(tab, false)]);
+    assert!(matches!(h.state().tab, Tab::Plugin(_)), "the plugin tab switches on the first click");
+    h.step();
+    let before = ids(&h, "text").len();
+    let run = named_node(&h, "Write Area Note").rect().center();
+    deliver(&mut h, vec![Event::PointerMoved(run), button(run, true), button(run, false)]);
+    assert!(!h.state().status.error, "{}", h.state().status.text);
+    assert_eq!(ids(&h, "text").len(), before + 1, "one click ran the plugin function and it wrote its note");
+}
+
+#[test]
 fn a_plain_string_report_is_still_text() {
     let mut h = app(SAMPLE);
     open_report(&mut h, "Report", "Levels: 2\nWalls: 12", ReportFormat::Text);

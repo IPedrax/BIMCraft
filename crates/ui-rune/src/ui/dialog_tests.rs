@@ -234,6 +234,21 @@ fn escape_closes_a_dialog() {
 }
 
 #[test]
+fn escape_closes_a_markdown_report_and_the_close_button_closes_it_too() {
+    let mut rt = window();
+    rt.update(|s, _| s.open_report("Report".to_string(), "# Report\n\n- one\n", crate::discipline::report::Format::Markdown));
+    settle(&mut rt);
+    assert!(rt.state.dialogs.discipline.is_some(), "the report opens");
+    assert!(rt.find("discipline-foot-close").is_some(), "the report has its Close button");
+    press(&mut rt, Key::Escape, Mods::default());
+    assert!(rt.state.dialogs.discipline.is_none(), "Escape closes the Markdown report on the first press");
+    rt.update(|s, _| s.open_report("Report".to_string(), "plain", crate::discipline::report::Format::Text));
+    settle(&mut rt);
+    tap(&mut rt, "discipline-foot-close");
+    assert!(rt.state.dialogs.discipline.is_none(), "Close closes the report too");
+}
+
+#[test]
 fn a_form_is_filled_run_and_the_engine_makes_what_it_says() {
     let mut rt = window();
     rt.update(|s, _| {
