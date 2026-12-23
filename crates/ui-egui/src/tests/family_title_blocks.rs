@@ -153,7 +153,7 @@ fn a_title_block_in_three_looks() {
 #[test]
 fn a_revision_table_is_placed_by_its_corner_and_its_properties_say_the_rest() {
     let mut h = opened();
-    press(&mut h, "Annotate");
+    press(&mut h, "Create");
     press(&mut h, "Revision Table");
     click_family(&mut h, [250.0, 60.0, 0.0]);
     assert!(editor(&h).views.symbol.is_none(), "one click places it");
