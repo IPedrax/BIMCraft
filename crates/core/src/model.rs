@@ -13144,7 +13144,7 @@ impl Model {
             Element::FilledRegion(r) => {
                 point(&format!("{who} pattern origin"), r.pattern_origin)?;
                 coord(&format!("{who} pattern angle"), r.pattern_angle)?;
-                r.pattern_lock.map_or(Ok(()), |l| l.check(&who))?;
+                r.pattern_lock.map_or(Ok(()), |l| l.check(who))?;
                 crate::sketch::check(who, &r.sketch)?;
                 if r.sketch.is_empty() {
                     return Err(format!("{who}: a region's sketch has no lines; it needs a loop of them (a circle is one)"));
