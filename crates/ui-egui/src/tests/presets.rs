@@ -487,6 +487,7 @@ fn panel_groups_list_every_tab_once_in_ribbon_order() {
         "Annotate",
         "Massing",
         "Site",
+        "Irrigation",
         "Collaborate",
         "View",
         "Manage",

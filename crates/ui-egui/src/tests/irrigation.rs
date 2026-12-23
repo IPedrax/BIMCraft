@@ -1,0 +1,155 @@
+//! Site > Irrigation: the Irrigation Pipe tool lays a pipe under the toposolid it is drawn over, as deep as the Options Bar
+//! says.
+
+use super::*;
+
+/// A ground rising to the east under the plan's middle.
+const GROUND: &str = r#"toposolid {"boundary": [[-2000, -2000], [8000, -2000], [8000, 8000], [-2000, 8000]], "points": [[-2000, -2000, 0], [8000, -2000, 1000], [8000, 8000, 1000], [-2000, 8000, 0]]}"#;
+
+#[test]
+fn the_irrigation_panels_pipe_tool_lays_a_pipe_following_the_ground_at_the_depth_given() {
+    let mut h = wide(GROUND);
+    press(&mut h, "Irrigation");
+    assert!(h.query_by_label("Irrigation Pipe").is_some(), "the Irrigation panel's tool is on the Site tab");
+    press(&mut h, "Irrigation Pipe");
+    assert!(matches!(h.state().tool, Tool::Run("irrigationpipe", None)), "the tool is on");
+    assert!(h.state().site.irrigation.follow, "it follows the ground unless turned off");
+    h.state_mut().site.irrigation.depth = "400".into();
+    h.run();
+    click(&mut h, P2(0.0, 1000.0));
+    click(&mut h, P2(5000.0, 1000.0));
+    let m = &h.state().session.model;
+    let pipes: Vec<_> = m.elements.iter().filter(|(_, e)| e.category() == "irrigationpipe").collect();
+    assert_eq!(pipes.len(), 1, "one irrigation pipe");
+    let (id, e) = pipes[0];
+    let f = e.run().and_then(|r| r.follow).expect("it follows the ground");
+    assert!((f.depth - 400.0).abs() < 1e-6, "{f:?}");
+    let ground = m.elements.iter().find(|(_, e)| matches!(e, Element::Toposolid(_))).map(|(id, _)| *id).expect("the ground");
+    assert_eq!(f.host, m.guid(ground));
+    // Its start lies 400 under the ground there (0.1 mm a mm up from x = -2000).
+    let j = bimcraft_core::element_json(m, *id);
+    let z = j["axis"][0][2].as_f64().unwrap_or_default();
+    assert!((z - (200.0 - 400.0)).abs() < 0.5, "{j}");
+}
+
+#[test]
+fn with_follow_ground_off_the_pipe_is_laid_at_its_offset() {
+    let mut h = wide(GROUND);
+    shortcut(&mut h, "IP");
+    h.state_mut().site.irrigation.follow = false;
+    click(&mut h, P2(0.0, 1000.0));
+    click(&mut h, P2(5000.0, 1000.0));
+    let m = &h.state().session.model;
+    let r = m.elements.values().find(|e| e.category() == "irrigationpipe").and_then(|e| e.run()).cloned().expect("an irrigation pipe");
+    assert!(r.follow.is_none());
+}
+
+/// The tool on, its Follow Ground on at 400 mm deep, over the ground.
+fn following() -> Harness<'static, BimApp> {
+    let mut h = wide(GROUND);
+    h.state_mut().site.irrigation.depth = "400".into();
+    h
+}
+
+/// The one irrigation pipe there is: how deep it follows, and its line in plan.
+fn laid(h: &Harness<BimApp>) -> (Option<f64>, P2, P2) {
+    let m = &h.state().session.model;
+    let runs: Vec<_> = m.elements.values().filter(|e| e.category() == "irrigationpipe").filter_map(|e| e.run()).collect();
+    assert_eq!(runs.len(), 1, "one irrigation pipe: {}", h.state().status.text);
+    (runs[0].follow.map(|f| f.depth), runs[0].start, runs[0].end)
+}
+
+#[test]
+fn drawn_in_the_3d_view_it_follows_the_ground_under_the_points_clicked() {
+    let mut h = following();
+    shortcut(&mut h, "3D");
+    h.state_mut().set_tool(Tool::Run("irrigationpipe", None));
+    h.run();
+    for p in [[0.0, 1000.0, 0.0], [5000.0, 1000.0, 0.0]] {
+        let at = h.state().screen3(p);
+        click_at(&mut h, at);
+    }
+    let (depth, a, b) = laid(&h);
+    assert_eq!(depth, Some(400.0));
+    assert!(a.dist(P2(0.0, 1000.0)) < 60.0 && b.dist(P2(5000.0, 1000.0)) < 60.0, "{a:?} {b:?}");
+}
+
+#[test]
+fn drawn_in_a_section_it_follows_the_ground_and_straight_up_it_is_a_riser() {
+    let mut h = following();
+    h.state_mut().run("section", json!({"name": "S", "start": [-1000, 1000], "end": [7000, 1000], "depth": 6000}));
+    let s = ids(&h, "section")[0];
+    h.state_mut().open_sheet(Sheet::Section(s));
+    h.state_mut().set_tool(Tool::Run("irrigationpipe", None));
+    h.run();
+    click(&mut h, P2(1000.0, 0.0));
+    click(&mut h, P2(6000.0, 0.0));
+    let (depth, a, b) = laid(&h);
+    assert_eq!(depth, Some(400.0));
+    assert!(a.dist(P2(0.0, 1000.0)) < 1.0 && b.dist(P2(5000.0, 1000.0)) < 1.0, "{a:?} {b:?}");
+    let mut h = following();
+    h.state_mut().run("section", json!({"name": "S", "start": [-1000, 1000], "end": [7000, 1000], "depth": 6000}));
+    let s = ids(&h, "section")[0];
+    h.state_mut().open_sheet(Sheet::Section(s));
+    h.state_mut().set_tool(Tool::Run("irrigationpipe", None));
+    h.run();
+    click(&mut h, P2(1000.0, 0.0));
+    click(&mut h, P2(1000.0, 900.0));
+    let (depth, a, b) = laid(&h);
+    assert_eq!(depth, None, "a riser stands where it is drawn");
+    assert!(a.dist(b) < 0.01);
+}
+
+#[test]
+fn a_selected_irrigation_pipe_shows_its_depth_and_a_drip_lines_flow_and_its_depth_is_typed() {
+    let mut h = following();
+    let host = ids(&h, "toposolid")[0];
+    h.state_mut().run(
+        "irrigation_pipe",
+        json!({"points": [[0, 1000], [5000, 1000]], "type": "Drip Line 16 mm", "follow": {"host": host, "depth": 400}}),
+    );
+    let id = ids(&h, "irrigationpipe")[0];
+    h.state_mut().selection = vec![id];
+    h.run();
+    h.run();
+    for label in ["Reference Level", "Depth Below Ground", "Drip Rate (L/h per m)", "Flow (L/min)", "Length"] {
+        assert!(h.query_all_by_label(label).next().is_some(), "no {label}");
+    }
+    assert!(h.query_all_by_label("Slope Arrow").next().is_none());
+    type_into(&mut h, "Depth Below Ground", "250");
+    h.key_press(Key::Enter);
+    h.run();
+    let m = &h.state().session.model;
+    assert_eq!(m.elements.get(id).and_then(|e| e.run()).and_then(|r| r.follow).map(|f| f.depth), Some(250.0), "{}", h.state().status.text);
+}
+
+#[test]
+fn a_lateral_started_on_a_main_goes_on_at_the_mains_depth_and_joins_it() {
+    let mut h = following();
+    let host = ids(&h, "toposolid")[0];
+    h.state_mut().run("irrigation_pipe", json!({"points": [[0, 1000], [5000, 1000]], "size": 50, "follow": {"host": host, "depth": 700}}));
+    h.state_mut().set_tool(Tool::Run("irrigationpipe", None));
+    h.run();
+    click(&mut h, P2(2000.0, 1000.0));
+    click(&mut h, P2(2000.0, 3000.0));
+    let m = &h.state().session.model;
+    let depths: Vec<_> =
+        m.elements.values().filter(|e| e.category() == "irrigationpipe").filter_map(|e| e.run()?.follow).map(|f| f.depth).collect();
+    assert_eq!(depths, [700.0; 3], "the main in two parts, and the lateral: {}", h.state().status.text);
+    let tees = m.elements.values().filter(|e| matches!(e, Element::Component(c) if c.fitting.is_some())).count();
+    assert_eq!(tees, 1);
+}
+
+#[test]
+fn every_ribbon_tab_stays_in_sight_beside_a_contextual_one_at_the_windows_usual_width() {
+    let mut h = app(BOX);
+    let manage = h.get_by_label("Manage").rect();
+    shortcut(&mut h, "IP");
+    assert!(h.query_by_label("Modify | Place Irrigation Pipe").is_some());
+    assert_eq!(h.get_by_label("Manage").rect(), manage, "a contextual tab moves none of the others");
+    // The first and the last tab, both inside the window.
+    for label in ["Architecture", "Irrigation", "Modify | Place Irrigation Pipe"] {
+        let r = h.get_by_label(label).rect();
+        assert!(r.min.x >= 0.0 && r.max.x <= 1280.0 - 32.0, "{label}: {r:?}");
+    }
+}

@@ -138,6 +138,10 @@ fn press_accesskit(h: &mut Harness<BimApp>, label: &str) {
 }
 
 fn click_named(h: &mut Harness<BimApp>, label: &str, accesskit: bool) {
+    // In a window just resized, a label is where it stood before until the next frame lays it out again.
+    if h.input().screen_rect.is_some_and(|r| r != h.ctx.content_rect()) {
+        h.run();
+    }
     // A dialog is as tall as its window lets it be, so a control may lie below its scrolling form's edge: scrolled to, as a user
     // would.
     named_node(h, label).scroll_to_me();
@@ -5394,7 +5398,11 @@ fn every_schedule_category_starts_with_a_capital_in_every_interface_language() {
 #[test]
 fn the_core_category_list_keeps_the_models_order_and_keys() {
     let categories = bimcraft_core::schedule::categories();
-    assert_eq!(categories.len(), 50, "with Areas, Downspouts, Fascias, Gutters, Soffits, Wall Sweeps and the routed categories");
+    assert_eq!(
+        categories.len(),
+        51,
+        "with Areas, Downspouts, Fascias, Gutters, Irrigation Pipes, Soffits, Wall Sweeps and the routed categories"
+    );
     assert!(categories.contains(&"wallsweep"));
     assert_eq!(categories.first().copied(), Some("area"));
     assert_eq!(&categories[..5], ["area", "propertyline", "room", "door", "window"]);
@@ -8256,6 +8264,7 @@ mod guides;
 mod gutter;
 mod hardscape;
 mod inspector;
+mod irrigation;
 mod join_roofs;
 mod korean;
 mod labels;

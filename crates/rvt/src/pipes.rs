@@ -113,6 +113,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                     system: String::new(),
                     insulation: None,
                     lift: 0.0,
+                    drip: None,
                 },
             );
             let offset = micron(mm(a[2]) - mm(elevation));
@@ -121,6 +122,8 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                 size: None,
                 roll: 0.0,
                 slope_arrow: true,
+                follow: None,
+                drip: None,
                 imported: None,
                 type_name,
                 level,

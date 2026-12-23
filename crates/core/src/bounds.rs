@@ -40,7 +40,8 @@ pub(crate) struct Key {
     own: Option<Revision>,
     levels: [Option<Revision>; 2],
     shape: Shape,
-    /// A component's own adaptive frames, hashed: its box follows its points, as the other component caches key on them.
+    /// A component's own adaptive frames, hashed: its box follows its points, as the other component caches key on them. Of a
+    /// run that follows the ground, its line.
     adaptive: Option<u64>,
     /// How thick the insulation round it is: a run's type's, a fitting's runs'.
     insulation: u64,
@@ -53,6 +54,14 @@ fn insulation(m: &Model, e: &crate::model::Element) -> f64 {
         _ => m.run_insulation(e).map(|i| i.thickness),
     };
     own.unwrap_or(0.0)
+}
+
+/// `x` as the key holds it.
+fn hashed(x: &impl serde::Serialize) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    serde_json::to_string(x).unwrap_or_default().hash(&mut h);
+    h.finish()
 }
 
 impl Key {
@@ -69,6 +78,8 @@ impl Key {
             });
         } else if let Some(r) = e.run() {
             key.levels[0] = m.elements.revision(r.level);
+            // Following the ground, its box is its line's, which its ground moves.
+            key.adaptive = r.follow.as_ref().map(|_| hashed(&crate::irrigation::follow::path(m, id, e)));
             key.shape = m.run_type(e).map_or(Shape::Missing, |t| Shape::Run {
                 dimensions: {
                     let sec = m.run_section(r, t);
@@ -79,12 +90,7 @@ impl Key {
             });
         } else if let crate::model::Element::Component(c) = e {
             key.levels[0] = m.elements.revision(c.level);
-            key.adaptive = c.adaptive.as_ref().map(|a| {
-                use std::hash::{Hash, Hasher};
-                let mut h = std::collections::hash_map::DefaultHasher::new();
-                serde_json::to_string(a).unwrap_or_default().hash(&mut h);
-                h.finish()
-            });
+            key.adaptive = c.adaptive.as_ref().map(hashed);
         }
         key
     }
@@ -225,6 +231,10 @@ pub(crate) fn primitive(m: &Model, id: Id) -> Bounds {
         // Its insulation's shell is round it.
         let shell = 2.0 * insulation(m, e);
         let g = crate::runs::Geom { width: g.width + shell, depth: g.depth + shell, ..g };
+        if let Some(path) = crate::irrigation::follow::path(m, id, e) {
+            // Mitred at a fold, it reaches past its radius there: by no more than its radius again.
+            return padded(path.into_iter().flat_map(|p| [p.map(|x| x - g.width), p.map(|x| x + g.width)]));
+        }
         // Steel sections have upright ends, enclosed by prism(); plain round runs use tube().
         if g.round && m.run_type(e).is_some_and(|t| t.profile.is_none()) {
             // The exact same basis as tube(), but bound all angles without triangles.
@@ -347,6 +357,7 @@ mod tests {
                     system: String::new(),
                     insulation: None,
                     lift: 0.0,
+                    drip: None,
                 },
             );
             for end in [P2(1000.0, 0.0), P2(-1000.0, 370.0), P2(0.0, 0.0), P2(0.5, 0.0), P2(1.01, 0.0)] {
@@ -358,6 +369,8 @@ mod tests {
                                 size: None,
                                 roll: 0.0,
                                 slope_arrow: true,
+                                follow: None,
+                                drip: None,
                                 imported: None,
                                 type_name: "Probe".into(),
                                 level,

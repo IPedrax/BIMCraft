@@ -1377,6 +1377,27 @@ const OWN: &[(&str, usize, &[Own])] = &[
             DESIGN_OPTION,
         ],
     ),
+    // An irrigation pipe's: a pipe's, and what a drip line gives and how deep one that follows the ground lies.
+    (
+        "irrigationpipe",
+        6,
+        &[
+            ID,
+            TYPE,
+            LEVEL,
+            SYSTEM,
+            LENGTH,
+            ("Diameter", Kind::Length, From::Key("width")),
+            COUNT,
+            CENTRE_LINE_LENGTH,
+            (msg!("Depth"), Kind::Length, From::Key("follow_depth")),
+            (msg!("Drip Rate"), Kind::Number, From::Key("drip_l_h_per_m")),
+            (msg!("Flow"), Kind::Number, From::Key("flow_l_min")),
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+        ],
+    ),
     (
         "conduit",
         6,

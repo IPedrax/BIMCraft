@@ -3971,6 +3971,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 system: String::new(),
                 insulation: None,
                 lift: 0.0,
+                drip: None,
             },
         );
         let height = |z: f64| ((z - elevation(level)) * 1000.0).round() / 1000.0 + 0.0;
@@ -3995,6 +3996,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             size: None,
             roll: 0.0,
             slope_arrow: true,
+            follow: None,
+            drip: None,
             imported: None,
             type_name,
             level,

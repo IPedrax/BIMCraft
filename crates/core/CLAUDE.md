@@ -121,6 +121,10 @@ The core caches what it works out from the model and keeps the whole computation
   tests held to the ports made of every element. `routing::ports::dirty` is the joints an edit touched: what routing solves
   after a command, never a scan of the model ([routing](../../docs/areas/routing.md)). `routing/graph.rs`: one carrier's
   network (nodes, edges through fittings, groups, open ends, warnings), worked out on request; `network.rs` answers with it.
+- `irrigation/`: irrigation pipes, a run category of the routing carrier `Pipe`: `irrigation/follow.rs`, a run following the
+  ground at a depth (`Run::follow`, its ends and 3D line worked out from the ground, the runs a ground edit moves, its
+  checks and fold warnings); `irrigation/drip.rs`, drip lines (`RunType::drip`, the code's `drip_lines`, a run's flow)
+  ([irrigation](../../docs/areas/irrigation.md)).
 - `routing/contract.rs`: the fitting contract (`Family::routing`), which `Family::check` holds a fitting family to by working it
   out at two sizes and two angles. `routing/starters.rs`: the built-in fittings for the four carriers, which keep it
   ([routing](../../docs/areas/routing.md#the-fitting-contract)).

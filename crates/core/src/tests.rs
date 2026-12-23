@@ -7743,6 +7743,7 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // Graphic legends and graphic schedules are 22's too.
     // 23 (provisional) is family parameters' multiline text, images and currency amounts.
     // So are areas: area sets, types, lines, areas and area plans, and a schedule's group totals.
+    // So are irrigation pipes, a run following the ground, drip lines and the irrigation categories.
     assert_eq!(FORMAT, 23);
     let mut s = Session::new();
     house(&mut s);

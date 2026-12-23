@@ -6,7 +6,8 @@ transitions, caps, taps) are placed with, after every command, and that auto-rou
 `crates/core/src/routing/`. Pipes, ducts, trays and conduits stay `Run`s (`model.rs`); routing is what they have in common.
 
 The plan, its packages and what is still to come: `~/BIMCraft-flash/plans/routing-execution-plan.md` (R-1 to R-9, then
-irrigation on top).
+irrigation on top: [irrigation](irrigation.md), whose irrigation pipes are pipes of a category of their own,
+`Carrier::of("irrigationpipe")` being `Pipe`).
 
 ## Carriers
 

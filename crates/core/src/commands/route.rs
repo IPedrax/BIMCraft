@@ -134,6 +134,8 @@ pub(crate) fn port(
 /// What a route is of: its carrier, type, size, system, and the section's outside size.
 pub(crate) struct Kind {
     pub carrier: Carrier,
+    /// The category of the runs it makes: the carrier's, or an irrigation pipe's for a type only irrigation pipes have.
+    pub category: &'static str,
     pub type_name: String,
     pub size: Option<Size>,
     pub system: String,
@@ -142,12 +144,15 @@ pub(crate) struct Kind {
 }
 
 fn kind(c: &str, m: &Model, p: &Value, ends: &[&End], carrier: Carrier) -> Result<Kind, String> {
-    let cat = carrier.category();
     let runs: Vec<&Run> = ends.iter().filter_map(|e| e.run.as_ref()).collect();
     let type_name = match string(c, p, "type")? {
         Some(t) => t,
-        None => runs.first().map(|r| r.type_name.clone()).ok_or_else(|| bad(c, format!("give the `type` of {} to route", cat)))?,
+        None => runs
+            .first()
+            .map(|r| r.type_name.clone())
+            .ok_or_else(|| bad(c, format!("give the `type` of {} to route", carrier.category())))?,
     };
+    let cat = carrier.run_category(m, &type_name);
     let t = m.types.runs.get(cat).and_then(|ts| ts.get(&type_name)).ok_or_else(|| {
         let have: Vec<String> = m.types.runs.get(cat).map(|ts| ts.keys().cloned().collect()).unwrap_or_default();
         bad(c, format!("no {cat} type `{type_name}`: there are {}", have.join(", ")))
@@ -184,6 +189,8 @@ fn kind(c: &str, m: &Model, p: &Value, ends: &[&End], carrier: Carrier) -> Resul
         size,
         roll: 0.0,
         slope_arrow: true,
+        follow: None,
+        drip: None,
         imported: None,
         type_name: type_name.clone(),
         level: crate::ids::Guid::default(),
@@ -203,7 +210,7 @@ fn kind(c: &str, m: &Model, p: &Value, ends: &[&End], carrier: Carrier) -> Resul
     if !outer.is_finite() || outer <= 0.0 || outer > 10_000.0 {
         return Err(bad(c, format!("the {cat}'s size must be above 0 and at most 10 m, got {outer}")));
     }
-    Ok(Kind { carrier, type_name, size, system, outer, dn: s.dn.unwrap_or(s.width) })
+    Ok(Kind { carrier, category: cat, type_name, size, system, outer, dn: s.dn.unwrap_or(s.width) })
 }
 
 /// The classification of the system `p` names, if it names one the codes define for `carrier`.
@@ -351,18 +358,20 @@ fn checker(s: &Session) -> impl Fn() -> Result<(), String> + '_ {
 /// Runs of `k` along polyline `pts`, on `level`: one for each leg.
 pub(crate) fn build_runs(m: &Model, k: &Kind, level: crate::ids::Guid, pts: &[P3]) -> Vec<Element> {
     let base = m.elevation(level);
-    let own = m.own_system(k.carrier.category(), &k.type_name, &k.system);
+    let own = m.own_system(k.category, &k.type_name, &k.system);
     pts.windows(2)
         .filter(|w| crate::routing::fitting::dist(w[0], w[1]) > TOL)
         .filter_map(|w| {
             let [u, q] = [w[0], w[1]];
             let (zu, zq) = (u[2] - base, q[2] - base);
             Element::of_run(
-                k.carrier.category(),
+                k.category,
                 Run {
                     size: k.size,
                     roll: 0.0,
                     slope_arrow: true,
+                    follow: None,
+                    drip: None,
                     imported: None,
                     type_name: k.type_name.clone(),
                     level,
@@ -748,14 +757,15 @@ pub(crate) fn connect_path(
         side: Some((g.a, g.b, margin)),
         level: Some(run.level),
     };
-    let t = m.types.runs.get(carrier.category())?.get(&run.type_name)?;
+    let t = m.types.runs.get(carrier.run_category(m, &run.type_name))?.get(&run.type_name)?;
     let probe = Run { size, ..run.clone() };
     let sec = m.run_section(&probe, t);
     let k = Kind {
         carrier,
+        category: carrier.run_category(m, &run.type_name),
         type_name: run.type_name.clone(),
         size,
-        system: m.run_system(carrier.category(), run).to_string(),
+        system: m.run_system(carrier.run_category(m, &run.type_name), run).to_string(),
         outer: sec.width.max(sec.depth),
         dn: sec.dn.unwrap_or(sec.width),
     };

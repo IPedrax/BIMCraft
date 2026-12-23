@@ -7,7 +7,9 @@
 
 use super::Carrier;
 use crate::geom::P2;
+use crate::irrigation::follow;
 use crate::model::{Id, Justify, Model, TOL};
+use crate::runs::Geom;
 use crate::snap::Kind;
 use crate::view3d::{P3, add, dot, mul, sub, unit};
 
@@ -61,29 +63,36 @@ pub fn centre_near(
         if super::preference::routed(e).is_none() {
             continue;
         }
-        let Some(g) = m.run_geom(e) else { continue };
-        let (Some(a), Some(b)) = (project(g.a), project(g.b)) else { continue };
+        // Straight, or stretch by stretch along the ground where it follows it.
+        let Some(course) = follow::course(m, e) else { continue };
         let seen = P2(at.0, at.1);
-        if crate::geom::dist_to_segment(seen, P2(a.0, a.1), P2(b.0, b.1)) > reach.line.max(reach.point) || !shown(id) {
+        let near = |w: &[P3]| {
+            let (Some(a), Some(b)) = (w.first().and_then(|p| project(*p)), w.get(1).and_then(|p| project(*p))) else { return false };
+            crate::geom::dist_to_segment(seen, P2(a.0, a.1), P2(b.0, b.1)) <= reach.line.max(reach.point)
+        };
+        if !course.windows(2).any(near) || !shown(id) {
             continue;
         }
-        let middle = between(g.a, g.b, 0.5);
-        if let Some(d) = far(middle) {
+        let middle = follow::at(&course, follow::length(&course) / 2.0);
+        if let Some((middle, d)) = middle.and_then(|p| Some((p, far(p)?))) {
             keep(&mut point, d, reach.point, Caught { at: middle, id, kind: Kind::Midpoint });
         }
-        // The place along it seen nearest: its distance on screen falls and rises once, in perspective too.
-        let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
-        for _ in 0..60 {
-            let (s, t) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
-            match (far(between(g.a, g.b, s)), far(between(g.a, g.b, t))) {
-                (Some(x), Some(y)) if x <= y => hi = t,
-                (Some(_), Some(_)) => lo = s,
-                _ => break,
+        for w in course.windows(2).filter(|w| near(w)) {
+            let (Some(&from), Some(&to)) = (w.first(), w.get(1)) else { continue };
+            // The place along it seen nearest: its distance on screen falls and rises once, in perspective too.
+            let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
+            for _ in 0..60 {
+                let (s, t) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
+                match (far(between(from, to, s)), far(between(from, to, t))) {
+                    (Some(x), Some(y)) if x <= y => hi = t,
+                    (Some(_), Some(_)) => lo = s,
+                    _ => break,
+                }
             }
-        }
-        let on = between(g.a, g.b, f64::midpoint(lo, hi));
-        if let Some(d) = far(on) {
-            keep(&mut line, d, reach.line, Caught { at: on, id, kind: Kind::Nearest });
+            let on = between(from, to, f64::midpoint(lo, hi));
+            if let Some(d) = far(on) {
+                keep(&mut line, d, reach.line, Caught { at: on, id, kind: Kind::Nearest });
+            }
         }
     }
     point.or(line).map(|(_, c)| c)
@@ -107,7 +116,11 @@ pub fn height_at(m: &Model, level: Id, p: P2, carrier: Carrier, z: f64) -> Optio
                     return (a.dist(p) <= 1.0).then(|| z.clamp(g.a[2].min(g.b[2]), g.a[2].max(g.b[2])));
                 }
                 let t = (p - a).dot(b - a) / (b - a).dot(b - a);
-                ((0.0..=1.0).contains(&t) && crate::geom::dist_to_segment(p, a, b) <= 1.0).then(|| g.a[2] + (g.b[2] - g.a[2]) * t)
+                if !(0.0..=1.0).contains(&t) || crate::geom::dist_to_segment(p, a, b) > 1.0 {
+                    return None;
+                }
+                // Along the ground, as high as it is there.
+                follow::height(&follow::course(m, e)?, p)
             })
             .min_by(nearer)
     })
@@ -224,6 +237,17 @@ pub fn on_frame(cam: &crate::view3d::Camera, at: (f64, f64), f: &crate::workplan
 /// The edges of run `e` as a front end draws it before it is made: its outline at both ends, and lines along it.
 pub fn wire(m: &Model, e: &crate::model::Element) -> Vec<[P3; 2]> {
     let (Some(g), Some(r)) = (m.run_geom(e), e.run()) else { return Vec::new() };
+    // Along the ground where it follows it: each stretch as a run of its own.
+    if r.follow.is_some() {
+        let course = follow::course(m, e).unwrap_or_default();
+        let each = |w: &[P3]| w.first().zip(w.get(1)).map(|(a, b)| wire_of(&Geom { a: *a, b: *b, ..g }, r.roll));
+        return course.windows(2).filter_map(each).flatten().collect();
+    }
+    wire_of(&g, r.roll)
+}
+
+/// [`wire`] of a straight run of geometry `g`, turned `roll` degrees.
+fn wire_of(g: &Geom, roll: f64) -> Vec<[P3; 2]> {
     let d = unit(sub(g.b, g.a));
     let (u, v) = if g.vertical() {
         ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0])
@@ -231,7 +255,7 @@ pub fn wire(m: &Model, e: &crate::model::Element) -> Vec<[P3; 2]> {
         let u = unit([-d[1], d[0], 0.0]);
         (u, crate::view3d::cross(d, u))
     };
-    let (sin, cos) = r.roll.to_radians().sin_cos();
+    let (sin, cos) = roll.to_radians().sin_cos();
     let (u, v) = (add(mul(u, cos), mul(v, sin)), add(mul(v, cos), mul(u, -sin)));
     let (w, h) = (g.width / 2.0, g.depth / 2.0);
     let ring: Vec<P2> = if g.round {
@@ -304,9 +328,16 @@ impl Upright {
         if self.depth(c.at) >= -TOL {
             return Some(c);
         }
-        let g = m.elements.get(c.id).and_then(|e| m.run_geom(e))?;
-        let (a, b) = (self.depth(g.a), self.depth(g.b));
-        ((a - b).abs() > TOL).then(|| Caught { at: between(g.a, g.b, (a / (a - b)).clamp(0.0, 1.0)), id: c.id, kind: Kind::Nearest })
+        let course = m.elements.get(c.id).and_then(|e| follow::course(m, e))?;
+        course.windows(2).find_map(|w| {
+            let (&from, &to) = (w.first()?, w.get(1)?);
+            let (a, b) = (self.depth(from), self.depth(to));
+            ((a - b).abs() > TOL && a.min(b) <= 0.0 && a.max(b) >= 0.0).then(|| Caught {
+                at: between(from, to, (a / (a - b)).clamp(0.0, 1.0)),
+                id: c.id,
+                kind: Kind::Nearest,
+            })
+        })
     }
 }
 

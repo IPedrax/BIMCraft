@@ -9,6 +9,7 @@ mod contour_display;
 mod excavate;
 mod hardscape;
 mod in3d;
+mod irrigation;
 mod landscape;
 mod map;
 mod planting;
@@ -120,6 +121,8 @@ pub(crate) struct Site {
     subdivide_offset: f64,
     /// The Landscape panel's boxes.
     landscape: landscape::Landscape,
+    /// The Irrigation Pipe tool's Follow Ground and Depth.
+    pub(crate) irrigation: irrigation::IrrigationOptions,
     /// The contour label line Tab picked on the toposolid selected alone: the toposolid and the line's place in its
     /// `labels`. Delete takes that line away, never the toposolid.
     pub(crate) label_picked: Option<(Id, usize)>,

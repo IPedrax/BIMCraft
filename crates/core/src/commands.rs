@@ -2422,7 +2422,7 @@ pub static ALL: &[Command] = &[
         "pipe",
         ui_msg!("Pipe"),
         &["PI"],
-        "{points: [[x,y],…] | [[x,y,z],…], closed?, type?, level?, offset?, end_offset?, slope?, justify?: top|centre|bottom, system?, size?, slope_arrow?} a pipe for each \
+        "{points: [[x,y],…] | [[x,y,z],…], closed?, type?, level?, offset?, end_offset?, slope?, justify?: top|centre|bottom, system?, size?, slope_arrow?, follow?} a pipe for each \
          segment of the points: its section the type's (category pipe: round, `width` the outside diameter), its `justify` line \
          (centre by default) `offset` mm over the level at its start (0: at the level) and `end_offset` at its end (the same: level), \
          for a single segment, so a drain falls and a riser rises; the same point twice and two heights make one stand upright. \
@@ -2432,8 +2432,26 @@ pub static ALL: &[Command] = &[
          ended and falls `slope` along its plan length from `offset`, the drawing's way downhill (negative rises); a pipe falling \
          under the plumbing code's least slope is named in the reply's `warnings`. `slope_arrow: false` hides the arrow a plan \
          draws beside it where it falls. Points [x,y,z] (the model's heights, with no `offset`, `end_offset` or `slope`) draw \
-         it in space, a riser and the runs either side of it in one; every run command takes them. Without `system` it is of its type's",
+         it in space, a riser and the runs either side of it in one; every run command takes them. Without `system` it is of its type's. `follow` {host, depth} lays it \
+         under a toposolid's top, as `irrigation_pipe` does",
         pipe,
+    ),
+    edit(
+        "irrigation_pipe",
+        ui_msg!("Irrigation Pipe"),
+        &["IP"],
+        "{points: [[x,y],…], closed?, type?, level?, offset?, end_offset?, slope?, justify?: top|centre|bottom, system?, size?, \
+         follow?: {host, depth}, drip?} an irrigation pipe for each segment of the points, as `pipe` lays a pipe (category \
+         irrigationpipe: a pipe to the routing engine, so it joins pipes and takes their segments, sizes and fittings; \
+         the starter types are \"PE Irrigation\", \"PVC Irrigation Main\" and drip lines). `follow` lays it under the top of \
+         toposolid `host` (its id or GUID): `depth` mm (0 to 5000) from the ground down to the pipe's centre line at every point, \
+         its heights worked out from the ground and never stored, so it breaks where the ground folds and moves when the \
+         ground is edited; `offset` and `end_offset` are not read. `modify {id, follow: null}` freezes it where it stands; \
+         `modify {id, follow: {host, depth}}` lays it again, and `modify {id, follow_depth}` changes its depth alone (null \
+         freezes it; on one that follows nothing, the ground under its start). A drip line type (one with `drip`, L/h a metre) gives water \
+         along its length; `drip` is a run's own rate over its type's. Its reply's ids; `element` gives a drip line's \
+         `flow_l_min` and `drip_l_h_per_m`, and a following one's `follow`",
+        irrigation_pipe,
     ),
     edit(
         "duct",
@@ -3391,7 +3409,7 @@ pub static ALL: &[Command] = &[
         &[],
         "{category: wall|floor|ceiling|door|window|column|structuralcolumn|footing|roof|railing|room|toposolid|framing|beam|stripfooting|pipe|duct|conduit|\
          cabletray|wire|downconductor|groundconductor|cable|curtainpanel|mullion|cornermullion|sheet|fascia|gutter|downspout, name, title_block? | thickness? | width?, height?, sill?, operation? | width?, depth?, round?, \
-         material?, profile?, shape?, web?, flange?, radius?, clear_section?, routing?, system?, insulation? | height?, spacing?, rails?, posts?, panel?, transition?, extra?, extension?, plan?, line_visible?, line_hidden? | floor?, floor_offset?, ceiling?, ceiling_offset?, colour?\
+         material?, profile?, shape?, web?, flange?, radius?, clear_section?, routing?, system?, insulation?, drip? | height?, spacing?, rails?, posts?, panel?, transition?, extra?, extension?, plan?, line_visible?, line_hidden? | floor?, floor_offset?, ceiling?, ceiling_offset?, colour?\
          | spacing?, layout?, thickness?, depth?, material?, bottom_plates?, top_plates?, kings?, jacks?, window_rough?, door_rough?, headers?, \
          sill_plates?, corner?, tee?, blocking?, stock?, rim?, lap?, bridging?, trimmers?, under_partitions?, ridge?} creates the type, or \
          changes it everywhere it's used. \
@@ -3408,6 +3426,8 @@ pub static ALL: &[Command] = &[
          has, and so its paper: changing it swaps the title block on each. \
          A fascia type (Revit's) has `profile` (a profile family) and `profile_type` (its type), and `material?`; a gutter \
          type the same. \
+         An irrigation pipe type's `drip` ({flow_l_h_per_m, spacing_mm?, pressure_kpa?}, or null) makes it a drip line: \
+         each metre of its runs gives that much water. \
          A wall type's `framing` (a framing type's name, null for none) frames every wall of it: one of its structure layers \
          must be marked `framed` (its layers' `framed: true`, one at most), and that layer is kept as thick as the framing \
          type's `depth`. A framing type (see `frame`; all mm, every field optional, a new one starting from 2x4 at 16\" for a bearing wall) has \
@@ -7681,8 +7701,20 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
                 // the joints' points (`routing::fitting`), which a pipe's, duct's, tray's and conduit's schedule lists too.
                 let cut = crate::routing::fitting::cut_length(m, id).unwrap_or_else(|| g.length());
                 extra.insert("length".into(), json!(hundredth(cut)));
-                if (cut - g.length()).abs() > 1e-9 || crate::routing::preference::routed(e).is_some() {
-                    extra.insert("centre_line_length".into(), json!(hundredth(g.length())));
+                // One that follows the ground: its centre line runs along the ground too.
+                let line = e.run().and_then(|r| crate::irrigation::follow::line(m, r));
+                let centre = line.as_deref().map_or_else(|| g.length(), crate::irrigation::follow::length);
+                if (cut - centre).abs() > 1e-9 || crate::routing::preference::routed(e).is_some() {
+                    extra.insert("centre_line_length".into(), json!(hundredth(centre)));
+                }
+                if let Some(f) = e.run().and_then(|r| r.follow) {
+                    extra.insert("follow".into(), json!(f));
+                    extra.insert("follow_depth".into(), json!(f.depth));
+                }
+                // A drip line's rate and what it gives.
+                if let (Some(rate), Some(flow)) = (crate::irrigation::drip::rate(m, id), crate::irrigation::drip::flow_l_min(m, id)) {
+                    extra.insert("drip_l_h_per_m".into(), json!(rate));
+                    extra.insert("flow_l_min".into(), json!((flow * 1000.0).round() / 1000.0));
                 }
                 extra.insert("axis".into(), json!([g.a, g.b].map(|p| p.map(hundredth))));
                 // A duct's or a tray's turn about its axis (`Run::roll`), which Properties edits.
@@ -24037,6 +24069,10 @@ fn duct(s: &mut Session, p: &Value) -> R {
     chain(s, p, "duct")
 }
 
+fn irrigation_pipe(s: &mut Session, p: &Value) -> R {
+    chain(s, p, crate::irrigation::PIPE)
+}
+
 fn conduit(s: &mut Session, p: &Value) -> R {
     chain(s, p, "conduit")
 }
@@ -24066,7 +24102,7 @@ pub(crate) fn chain(s: &mut Session, p: &Value, category: &str) -> R {
     let made = runs_of(&s.model, p, category)?;
     let m = s.model_mut();
     let ids: Vec<Id> = made.into_iter().map(|e| m.insert(e)).collect();
-    if category == "pipe" && !absent(p.get("slope")) {
+    if matches!(category, "pipe" | "irrigationpipe") && !absent(p.get("slope")) {
         let warnings = crate::routing::slope::below_least(&s.model, &ids);
         return Ok(json!({"ids": ids, "warnings": warnings}));
     }
@@ -24126,6 +24162,7 @@ fn from_catalogue(s: &mut Session, p: &Value, category: &str) {
             system: String::new(),
             insulation: None,
             lift: 0.0,
+            drip: None,
         };
         m.types.runs.entry("beam".into()).or_default().insert(name.to_string(), t);
     } else {
@@ -24153,6 +24190,7 @@ pub fn command_of(category: &str) -> &'static str {
         "groundconductor" => "ground_conductor",
         "cable" => "cabling",
         "curb" => "curb",
+        "irrigationpipe" => "irrigation_pipe",
         "footing" => "footing",
         _ => "column",
     }
@@ -24210,7 +24248,7 @@ pub fn runs_of(m: &Model, p: &Value, category: &str) -> Result<Vec<Element>, Str
     let end_extension = end_ext_opt.unwrap_or(0.0);
     let slope = num(c, p, "slope")?;
     if let Some(sl) = slope {
-        if category != "pipe" {
+        if !matches!(category, "pipe" | "irrigationpipe") {
             return Err(bad(c, format!("a {category} takes no `slope`: only a pipe is drawn falling")));
         }
         if !sl.is_finite() || sl.abs() > 100.0 {
@@ -24231,6 +24269,14 @@ pub fn runs_of(m: &Model, p: &Value, category: &str) -> Result<Vec<Element>, Str
     if !slope_arrow && category != "pipe" {
         return Err(bad(c, format!("a {category} has no `slope_arrow`: only a pipe does")));
     }
+    // Following the ground, and a drip line's own rate: an irrigation pipe's (a pipe may follow the ground too); the model's
+    // check says what's wrong with either.
+    let follow = match p.get("follow") {
+        v if absent(v) => None,
+        Some(v) => crate::irrigation::follow::param(m, v).map_err(|e| bad(c, e))?,
+        None => None,
+    };
+    let drip = num(c, p, "drip")?;
     let roll = num(c, p, "roll")?.unwrap_or(0.0);
     if roll != 0.0 {
         if !matches!(category, "duct" | "cabletray") {
@@ -24304,6 +24350,8 @@ pub fn runs_of(m: &Model, p: &Value, category: &str) -> Result<Vec<Element>, Str
                         params: Default::default(),
                         roll: risers.get(k).copied().unwrap_or(roll),
                         slope_arrow,
+                        follow,
+                        drip,
                     },
                 )
             }
@@ -30749,6 +30797,7 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 lift,
                 system: String::new(),
                 insulation: None,
+                drip: None,
             };
             // Its curbs stand as much higher or lower as its Vertical Offset changed.
             let rise = lift - old.as_ref().map_or(lift, |t| t.lift);
@@ -30808,6 +30857,15 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 Some(v) => serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`clear_section`: {e}")))?,
                 None => old.as_ref().and_then(|t| t.clear_section),
             };
+            // A drip line's emitters ({flow_l_h_per_m, spacing_mm?, pressure_kpa?}): an irrigation pipe type's; null, none.
+            let drip = match p.get("drip") {
+                None => old.as_ref().and_then(|t| t.drip.clone()),
+                Some(Value::Null) => None,
+                Some(v) => Some(
+                    serde_json::from_value(v.clone())
+                        .map_err(|e| bad(c, format!("`drip` is {{flow_l_h_per_m, spacing_mm?, pressure_kpa?}}: {e}")))?,
+                ),
+            };
             let material = string(c, p, "material")?.or(old.map(|t| t.material)).or(steel_by_default.flatten()).unwrap_or_default();
             // The system its runs are of, one the codes define; set, its runs take it, whatever they were of.
             let system = match p.get("system") {
@@ -30847,7 +30905,19 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                     }
                 }
             }
-            let t = crate::model::RunType { routing, width, depth, round, material, profile, clear_section, lift: 0.0, system, insulation };
+            let t = crate::model::RunType {
+                routing,
+                width,
+                depth,
+                round,
+                material,
+                profile,
+                clear_section,
+                lift: 0.0,
+                system,
+                insulation,
+                drip,
+            };
             m.types.runs.entry(cat.clone()).or_default().insert(name.clone(), t.clone());
             // Its runs' sizes are still ones it comes in.
             if let Some(Some(t)) = m.types.runs.get(&cat).map(|ts| ts.get(&name)) {
@@ -31647,6 +31717,20 @@ fn pick_new_host(s: &mut Session, p: &Value) -> R {
     modify(s, &json!({"id": id, "host": host, "offset": offset}))
 }
 
+/// Run `e`, following the ground, made to stay where it stands: its offsets `obj` the heights of its ends now.
+fn frozen(m: &Model, e: &Element, obj: &mut serde_json::Map<String, Value>) {
+    let (Some(r), Some(g)) = (e.run().filter(|r| r.follow.is_some()), m.run_geom(e)) else { return };
+    let shift = match r.justify {
+        crate::model::Justify::Top => g.half(),
+        crate::model::Justify::Centre => 0.0,
+        crate::model::Justify::Bottom => -g.half(),
+    };
+    let base = m.elevation(r.level);
+    let round = |z: f64| (z * 1e6).round() / 1e6;
+    obj.insert("offset".into(), json!(round(g.a[2] + shift - base)));
+    obj.insert("end_offset".into(), json!(round(g.b[2] + shift - base)));
+}
+
 /// `modify` of a viewport's title fields from before viewport types: applies them to the viewport type(s) the selected
 /// viewports are of, then hands any other fields to `modify` as before.
 fn modify_viewport_title(s: &mut Session, p: &Value, fields: &serde_json::Map<String, Value>) -> R {
@@ -32099,6 +32183,40 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
                         }
                     };
                     obj.insert("size".into(), json!(size));
+                    continue;
+                }
+                // Following the ground ({host, depth}), replaced whole; null freezes it: its offsets become the heights it
+                // stands at now, so it stays where it is.
+                "follow" if e.run().is_some() => {
+                    if val.is_null() {
+                        frozen(m, e, obj);
+                    }
+                    let follow = crate::irrigation::follow::param(m, val).map_err(|err| bad(c, err))?;
+                    obj.insert("follow".into(), json!(follow));
+                    continue;
+                }
+                // Its depth alone: under the ground it follows, or the ground under its start when it follows none yet; null
+                // freezes it, as `follow: null` does.
+                "follow_depth" if e.run().is_some() => {
+                    let follow = match (val, e.run()) {
+                        (Value::Null, _) | (_, None) => None,
+                        (_, Some(r)) => {
+                            let host = match r.follow {
+                                Some(f) => f.host,
+                                None => crate::irrigation::follow::host_at(m, r.start)
+                                    .map(|g| m.guid(g))
+                                    .ok_or_else(|| bad(c, format!("{} {id}: no toposolid lies under its start to follow", e.category())))?,
+                            };
+                            let depth = val
+                                .as_f64()
+                                .ok_or_else(|| bad(c, "`follow_depth` is how deep the pipe's centre line lies, mm, or null"))?;
+                            Some(crate::irrigation::Follow { host, depth })
+                        }
+                    };
+                    if follow.is_none() {
+                        frozen(m, e, obj);
+                    }
+                    obj.insert("follow".into(), json!(follow));
                     continue;
                 }
                 _ => val.clone(),

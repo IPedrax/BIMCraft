@@ -234,11 +234,11 @@ fn no_rule_for_the_size_warns_naming_the_preference_and_the_size() {
 fn a_flexible_pe_pipe_bends_without_an_elbow_under_its_radius() {
     let mut s = Session::new();
     // PE bends round 25 diameters: 20 × 25 = 500 mm, so over 2 m it bends round 229° and needs no elbow at 30°.
-    run(&mut s, "pipe", json!({"points": [[0, 0], [2000, 0], [3732, 1000]], "type": "PE Irrigation", "size": 20}));
+    run(&mut s, "pipe", json!({"points": [[0, 0], [2000, 0], [3732, 1000]], "type": "PE Water", "size": 20}));
     assert!(fittings(&s).is_empty(), "{:?}", fittings(&s));
     // Over 100 mm it bends round 11°: a 30° turn takes an elbow.
     let mut s = Session::new();
-    run(&mut s, "pipe", json!({"points": [[0, 0], [100, 0], [100 + 1732, 1000]], "type": "PE Irrigation", "size": 20}));
+    run(&mut s, "pipe", json!({"points": [[0, 0], [100, 0], [100 + 1732, 1000]], "type": "PE Water", "size": 20}));
     assert_eq!(fittings(&s).len(), 1);
 }
 

@@ -54,9 +54,33 @@ pub(crate) struct Draft {
     pub(crate) from: Option<RunFrom>,
     /// Whether it stays at its start's height, the Offset box being as it was there.
     held: bool,
+    /// How deep under the ground it lies, an irrigation pipe's with Follow Ground on: over ground, its heights are the ground's.
+    follow: Option<f64>,
 }
 
 impl Draft {
+    /// The command's parameters for a run that follows the ground from over `a` to over `b`, and where it ends. None with Follow
+    /// Ground off, no ground under its start, or `b` straight over `a`: it is then drawn through its points in space.
+    fn following(&self, m: &Model, level: Id, a: P2, b: P2) -> Option<(Value, P3)> {
+        let depth = self.follow.filter(|_| a.dist(b) > TOL)?;
+        let host = bimcraft_core::irrigation::follow::host_at(m, a)?;
+        // Started on another pipe, it goes on at that one's depth, so the two meet.
+        let on = self.from.as_ref().filter(|f| f.caught).and_then(|f| bimcraft_core::irrigation::follow::depth_of(m, host, f.at));
+        let depth = on.unwrap_or(depth);
+        let mut p = self.params.clone();
+        p["points"] = json!([[a.0, a.1], [b.0, b.1]]);
+        p["level"] = json!(level);
+        p["follow"] = json!({"host": m.guid(host).to_string(), "depth": depth});
+        let end = runs_of(m, &p, self.category).ok().and_then(|made| Some(m.run_geom(made.last()?)?.b)).unwrap_or([b.0, b.1, 0.0]);
+        Some((p, end))
+    }
+
+    /// The command's parameters for the runs through `points`, and where they end: along the ground, or as they are.
+    fn through(&self, m: &Model, level: Id, points: &[P3]) -> Option<(Value, P3)> {
+        let (a, b) = (points.first()?, points.last()?);
+        self.following(m, level, P2(a[0], a[1]), P2(b[0], b[1])).or_else(|| Some((self.along(level, points), *b)))
+    }
+
     /// The command's parameters for the runs through `points`.
     fn along(&self, level: Id, points: &[P3]) -> Value {
         let mut p = self.params.clone();
@@ -168,7 +192,7 @@ impl InSpace {
     fn next(&self, m: &Model, to: P3) -> Option<(Value, P3)> {
         let from = self.draft.from.as_ref()?;
         let points = draw::path(from.at, to, self.frame.normal, self.draft.slope)?;
-        Some((self.draft.along(draw::level_of(m, &points)?, &points), *points.last()?))
+        self.draft.through(m, draw::level_of(m, &points)?, &points)
     }
 
     /// The runs a click landing at `l` would make, drawn before it.
@@ -197,7 +221,8 @@ impl BimApp {
         let offset = draw::centre(m, category, &name, size, self.run_justify, z);
         let slope = if category == "pipe" { self.routing.slope_typed()?.unwrap_or(0.0) } else { 0.0 };
         let held = from.as_ref().is_some_and(|f| f.typed == self.beam_offset && (!f.caught || self.routing.inherit_elevation));
-        Ok(Draft { category, params, offset, slope, from, held })
+        let follow = if category == bimcraft_core::irrigation::PIPE { self.irrigation_depth(m)? } else { None };
+        Ok(Draft { category, params, offset, slope, from, held, follow })
     }
 
     /// Where the run under way of `category` whose tool starts at `start` began, where it was picked in the window.
@@ -236,6 +261,9 @@ impl BimApp {
     /// to nothing.
     pub(crate) fn plan_next(&self, m: &Model, category: &'static str, level: Id, a: P2, b: P2) -> Result<Option<(Value, P3)>, String> {
         let d = self.draft(m, category, Some(self.began_in_plan(m, category, level, a)?))?;
+        if let Some(along) = d.following(m, level, a, b) {
+            return Ok(Some(along));
+        }
         let Some(from) = &d.from else { return Ok(None) };
         let said = m.elevation(m.guid(level)) + d.offset;
         let z = if d.held { from.at[2] } else { said };
@@ -304,7 +332,7 @@ impl BimApp {
         if (0..3).all(|k| (to[k] - from.at[k]).abs() <= TOL) {
             return Ok(None);
         }
-        Ok(draw::level_of(m, &points).map(|level| (d.along(level, &points), to)))
+        Ok(draw::level_of(m, &points).and_then(|level| d.through(m, level, &points)))
     }
 
     /// A click of a carrier's tool at `q` of section or elevation `id`, on `caught` where it landed on something.

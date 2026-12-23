@@ -9034,8 +9034,9 @@ msgid "Depth 2"
 msgstr ""
 
 #: crates/ui-egui/src/framing_ui.rs:404
+#: crates/ui-egui/src/site/irrigation.rs:58
 msgid "Depth:"
-msgstr ""
+msgstr "Profundidad:"
 
 #: crates/ui-egui/src/editor/types_dialog.rs:883
 #: crates/ui-egui/src/properties.rs:7906
@@ -39603,6 +39604,333 @@ msgstr "Derecha"
 msgctxt "side"
 msgid "Top"
 msgstr "Superior"
+
+#: crates/ui-egui/src/editor/sketch.rs:1049
+msgid "A filled region takes up to {} loops of up to {} points each: draw fewer, or with fewer arcs."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:779
+msgid "A title block is two-dimensional: draw it with Symbolic Line, Text, Label and Filled Region."
+msgstr ""
+
+#: crates/core/src/title_starters.rs:76
+msgid "Address"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:781
+msgid "An annotation family is two-dimensional: draw it with Symbolic Line, Text and Filled Region."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7209
+msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, halftone, and the Asset Manager"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:45
+#: crates/core/src/title_starters.rs:126
+msgid "Approved by"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:890
+#: crates/ui-egui/src/editor/document.rs:932
+msgid "Arc"
+msgstr "Arco"
+
+#: crates/ui-egui/src/editor/document.rs:889
+msgid "Arc: click its start and its end, then a point the arc passes through"
+msgstr ""
+
+#: crates/ui-egui/src/editor/views.rs:1159
+msgid "Arc: click the third point off the line through the first two"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:567
+msgid "At its offsets"
+msgstr ""
+
+#: crates/ui-egui/src/notes.rs:617
+msgid "Border Line Weight"
+msgstr "Grosor de línea del borde"
+
+#: crates/core/src/title_starters.rs:65
+#: crates/core/src/title_starters.rs:85
+#: crates/core/src/title_starters.rs:126
+msgid "Checked by"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:35
+#: crates/core/src/title_starters.rs:57
+#: crates/core/src/title_starters.rs:75
+msgid "Client"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:44
+msgid "Created by"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3982
+msgid "Custom ({} × {} mm)"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3978
+msgid "Custom…"
+msgstr ""
+
+#: crates/core/src/family/title_block.rs:276
+#: crates/ui-egui/src/select_title_block.rs:62
+msgid "Default Title Block"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:567
+msgid "Depth Below Ground"
+msgstr "Profundidad Bajo el Terreno"
+
+#: crates/core/src/title_starters.rs:64
+#: crates/core/src/title_starters.rs:84
+msgid "Drawn by"
+msgstr ""
+
+#: crates/core/src/graphics.rs:251
+msgid "Drip Line"
+msgstr "Línea de Goteo"
+
+#: crates/core/src/codes.rs:727
+msgid "Drip Lines"
+msgstr "Líneas de Goteo"
+
+#: crates/core/src/schedule.rs:642
+msgid "Drip Rate"
+msgstr "Caudal de Goteo"
+
+#: crates/ui-egui/src/properties.rs:572
+msgid "Drip Rate (L/h per m)"
+msgstr "Caudal de Goteo (L/h por m)"
+
+#: crates/ui-egui/src/editor.rs:1625
+msgid "Fill Type"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:910
+msgid "Filled Region: click its ring's corners, then its first corner again or Enter"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:55
+msgid "Follow Ground"
+msgstr "Seguir el Terreno"
+
+#: crates/ui-egui/src/materials.rs:463
+msgid "Identity"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:711
+msgid "Insert Elbow"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:714
+msgid "Insert Tee"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2254
+msgid "Irrigation"
+msgstr "Riego"
+
+#: crates/core/src/routing/starters.rs:715
+msgid "Irrigation End Cap"
+msgstr "Tapón de Riego"
+
+#: crates/core/src/commands.rs:2061
+msgid "Irrigation Pipe"
+msgstr "Tubería de Riego"
+
+#: crates/ui-egui/src/site/irrigation.rs:33
+msgid "Irrigation Pipe (IP): click its start and its end; a chain of clicks makes a pipe for each step. With Follow Ground on, it lies under the toposolid it is drawn over, as deep as the Options Bar says"
+msgstr "Tubería de Riego (IP): haga clic en su inicio y en su fin; una cadena de clics crea una tubería por tramo. Con Seguir el Terreno activado, queda bajo el sólido topográfico sobre el que se dibuja, a la profundidad que indica la barra de opciones"
+
+#: crates/core/src/routing/starters.rs:717
+msgid "Irrigation Saddle Tap"
+msgstr "Collarín de Toma de Riego"
+
+#: crates/ui-egui/src/site/irrigation.rs:39
+msgid "Irrigation Settings: the drip lines, and the pipe segments and systems, in the plumbing code of Manage > Building Codes"
+msgstr "Configuración de Riego: las líneas de goteo y los segmentos y sistemas de tuberías, en el código de fontanería de Gestionar > Códigos de Edificación"
+
+#: crates/ui-egui/src/editor.rs:1397
+msgid "Irrigation Sprinklers"
+msgstr "Aspersores de Riego"
+
+#: crates/ui-egui/src/editor.rs:1398
+msgid "Irrigation Valves"
+msgstr "Válvulas de Riego"
+
+#: crates/ui-egui/src/notes.rs:620
+msgid "Leader/Border Offset"
+msgstr "Desfase de directriz/borde"
+
+#: crates/ui-egui/src/editor/document.rs:885
+msgid "Line: click its points in the plan; Enter or a double-click closes it"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:919
+msgid "Masking Region: a filled region that hides the model under it"
+msgstr ""
+
+#: crates/ui-egui/src/editor/options.rs:137
+msgid "On: 1 × 1 at 1:100 becomes 100 × 100 in the model. Off: it stays 1 × 1 in the model."
+msgstr ""
+
+#: crates/core/src/title_starters.rs:36
+msgid "Organization"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8955
+msgid "Pick a wall face, centre line or end, a door, a window, a grid, or an endpoint to measure from."
+msgstr "Elija una cara, eje o extremo de muro, una puerta, una ventana, una rejilla o un extremo desde donde medir."
+
+#: crates/ui-egui/src/site/irrigation.rs:28
+msgid "Pipes"
+msgstr "Tuberías"
+
+#: crates/ui-egui/src/structure.rs:37
+msgid "Place Irrigation Pipe"
+msgstr "Colocar Tubería de Riego"
+
+#: crates/core/src/title_starters.rs:56
+msgid "Project no."
+msgstr ""
+
+#: crates/ui-egui/src/curtain.rs:672
+msgid "Replace with Wall"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:43
+#: crates/core/src/title_starters.rs:67
+#: crates/core/src/title_starters.rs:83
+msgid "Rev."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5156
+msgid "Select Title Block…"
+msgstr ""
+
+#: crates/ui-egui/src/reinforce.rs:421
+#: crates/ui-rune/src/discipline/reinforce.rs:248
+msgid "Select a beam, a column, a footing or a floor to reinforce first."
+msgstr "Seleccione primero una viga, un pilar, una zapata o una losa para armar."
+
+#: crates/ui-egui/src/reinforce.rs:429
+#: crates/ui-rune/src/discipline/reinforce.rs:251
+msgid "Select elements of one kind: all beams, all columns, all footings or all floors."
+msgstr "Seleccione elementos de un solo tipo: solo vigas, solo pilares, solo zapatas o solo losas."
+
+#: crates/ui-egui/src/properties.rs:5160
+msgid "Select the title block: its own parameters and Edit Family"
+msgstr ""
+
+#: crates/ui-egui/src/select_title_block.rs:57
+msgid "Select titleblocks:"
+msgstr ""
+
+#: crates/ui-egui/src/materials.rs:473
+msgid "Shading"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:68
+msgid "Sheet no."
+msgstr ""
+
+#: crates/core/src/title_starters.rs:60
+msgid "Sheet title"
+msgstr ""
+
+#: crates/ui-egui/src/notes.rs:618
+msgid "Show Border"
+msgstr "Mostrar borde"
+
+#: crates/ui-egui/src/properties.rs:4004
+#: crates/ui-egui/src/properties.rs:4022
+msgid "Size is {} to {} mm"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:720
+msgid "Swing Joint Riser"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1629
+msgid "Symbol Fill Type"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1761
+msgid "Symbol Wrap Width"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:929
+msgid "Symbolic Line: a line or an arc the family's plans draw, not part of its forms (a door's swing)"
+msgstr "Línea simbólica: una línea o un arco que dibujan las plantas de la familia, no parte de sus formas (el giro de una puerta)"
+
+#: crates/ui-egui/src/standards.rs:674
+msgid "The built-in title box"
+msgstr ""
+
+#: crates/core/src/codes.rs:728
+msgid "The drip lines new projects' drip line types are made from: a pipe size, its emitters' flow and spacing."
+msgstr "Las líneas de goteo de las que se crean los tipos de los proyectos nuevos: un tamaño de tubería, el caudal de sus emisores y su separación."
+
+#: crates/ui-egui/src/editor/edit_label.rs:328
+msgid "The project has no parameters: make them in Manage > Project Parameters."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1105
+msgid "Trim/Extend to Corner works on a sketch's lines: edit a form's sketch (double-click the form) first."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:808
+msgid "Void Forms: a void extrusion, blend, revolve, sweep or swept blend, sketched as a solid one is, which cuts the solids before it"
+msgstr "Formas vacías: una extrusión, un fundido, una revolución, un barrido o un fundido de barrido vacíos, dibujados como uno sólido, que cortan los sólidos anteriores"
+
+#: crates/ui-egui/src/editor.rs:1760
+msgid "Wrap Width"
+msgstr ""
+
+#: crates/ui-egui/src/site/irrigation.rs:70
+msgid "irrigation pipe: `{}` is not a depth"
+msgstr "tubería de riego: `{}` no es una profundidad"
+
+#: crates/ui-egui/src/lib.rs:3440
+msgid "open a sheet to drop a schedule on it"
+msgstr ""
+
+#: crates/ui-egui/src/editor/modify.rs:609
+msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:385
+msgctxt "category"
+msgid "Irrigation Pipe"
+msgstr "Tubería de Riego"
+
+#: crates/ui-egui/src/lang.rs:386
+msgctxt "category"
+msgid "Irrigation Sprinkler"
+msgstr "Aspersor de Riego"
+
+#: crates/ui-egui/src/lang.rs:387
+msgctxt "category"
+msgid "Irrigation Valve"
+msgstr "Válvula de Riego"
+
+#: crates/ui-egui/src/lang.rs:385
+msgctxt "category-plural"
+msgid "Irrigation Pipes"
+msgstr "Tuberías de Riego"
+
+#: crates/ui-egui/src/lang.rs:386
+msgctxt "category-plural"
+msgid "Irrigation Sprinklers"
+msgstr "Aspersores de Riego"
+
+#: crates/ui-egui/src/lang.rs:387
+msgctxt "category-plural"
+msgid "Irrigation Valves"
+msgstr "Válvulas de Riego"
 
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"

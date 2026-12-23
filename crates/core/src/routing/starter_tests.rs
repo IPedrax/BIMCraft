@@ -22,8 +22,12 @@ fn every_built_in_fitting_keeps_the_contract() {
         assert!(library.len() >= 30, "{}", library.len());
         for (name, definition) in library {
             let f: Family = serde_json::from_value(definition).unwrap_or_else(|e| panic!("{name}: {e}"));
-            let role = f.routing.clone().unwrap_or_else(|| panic!("{name} has a contract"));
-            assert_eq!(f.category.fitting_of(), Some(role.carrier), "{name}");
+            // The swing-joint riser keeps none: the solver never places one, a sprinkler is set on it.
+            let riser = name == language.word("Swing Joint Riser");
+            match f.routing.clone() {
+                Some(role) => assert_eq!(f.category.fitting_of(), Some(role.carrier), "{name}"),
+                None => assert!(riser, "{name} has a contract"),
+            }
             f.check(&|m| s.model.materials.contains_key(m)).unwrap_or_else(|e| panic!("{name}: {e}"));
             // Every type builds its forms, and they are something.
             for ty in f.types.keys() {
@@ -35,7 +39,8 @@ fn every_built_in_fitting_keeps_the_contract() {
     }
     // A new project starts with every one of them.
     for (name, _) in starters::library(Language::English) {
-        assert!(s.model.families.get(&name).is_some_and(|f| f.routing.is_some()), "a new project has {name}");
+        let riser = name == "Swing Joint Riser";
+        assert!(s.model.families.get(&name).is_some_and(|f| f.routing.is_some() || riser), "a new project has {name}");
     }
 }
 

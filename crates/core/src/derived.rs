@@ -56,7 +56,7 @@ pub struct Lookup {
     /// Each banded element's group and bands, by chunk of ids.
     banded: BTreeMap<Id, Arc<Banded>>,
     /// What a plan finds no other way: the elements of the kinds it looks for among all of them (grids, floors, roofs,
-    /// stairs, sections…), and the runs too steep to band.
+    /// stairs, sections…), and the runs too steep to band or that follow the ground.
     other: Arc<BTreeSet<Id>>,
     /// Components by their level and the plan tile of the point they stand on (tile [`ANY`] for a point that isn't finite):
     /// what a dimension's point asks of a storey's components, which was every element of the project.
@@ -157,6 +157,10 @@ fn banding(elements: &Elements, e: &Element) -> Option<(Group, f64, f64)> {
         return Some((group, base, base));
     }
     let r = e.run()?;
+    // Following the ground, its heights are the ground's: not banded, looked at wherever heights are asked.
+    if r.follow.is_some() {
+        return None;
+    }
     let base = elevation_in(elements, r.level);
     let (mut z0, mut z1) = (base + r.offset, base + r.end_offset.unwrap_or(r.offset));
     let plan = r.start.dist(r.end);
@@ -755,6 +759,9 @@ pub struct Derived {
     /// Toposolids' whole tops ([`crate::site::topo::whole_top`]) by what they are made of: shared by the model's copies, so a
     /// survey of thousands of points is triangulated once, not at each draw.
     tops: Arc<Mutex<HashMap<u64, Arc<Vec<crate::site::topo::Piece>>>>>,
+    /// The ground under each toposolid a pipe follows, with the toposolids and the levels it was made of as they were: shared
+    /// by the model's copies, whose elements keep their revisions.
+    grounds: Arc<Mutex<HashMap<Id, KeptGround>>>,
     /// Shaped tops' triangulations in plan ([`Model::triangulated`]) by what they are made of there: an outline, its
     /// holes, its points' places and its split lines, never a height. Shared by the model's copies, so the check after a
     /// command and the drawing after it triangulate once between them, and a point moved up or down not at all.
@@ -861,6 +868,7 @@ type KeptBox = (
 #[cfg(model_provider)]
 include!(concat!(env!("BIMCRAFT_PROVIDER_ROOT"), "/cache.rs"));
 
+type KeptGround = (Vec<(Id, crate::ids::Revision)>, Arc<crate::site::ground::Ground>);
 type KeptShafts = (u64, u64, Arc<Vec<ShaftReach>>);
 type KeptFlows = (u64, u64, HashMap<u64, Arc<crate::site::flow::Net>>);
 type KeptIndex = (u64, u64, crate::shared::Identity<crate::model::Types>, Arc<crate::walls::Index>);
@@ -1431,6 +1439,30 @@ impl Derived {
         made
     }
 
+    /// The ground under toposolid `id`, kept while `made_of` (the toposolids and the levels as they are) is the same, or made by
+    /// `make` and kept.
+    pub(crate) fn ground(
+        &self,
+        id: Id,
+        made_of: Vec<(Id, crate::ids::Revision)>,
+        make: impl FnOnce() -> crate::site::ground::Ground,
+    ) -> Arc<crate::site::ground::Ground> {
+        if let Ok(kept) = self.grounds.lock()
+            && let Some((of, ground)) = kept.get(&id)
+            && *of == made_of
+        {
+            return Arc::clone(ground);
+        }
+        let made = Arc::new(make());
+        if let Ok(mut kept) = self.grounds.lock() {
+            if kept.len() >= TOPS_KEPT {
+                kept.clear();
+            }
+            kept.insert(id, (made_of, Arc::clone(&made)));
+        }
+        made
+    }
+
     /// What is kept of the toposurface of stamp `key`, or made by `make` and kept. Few are kept: each may be large.
     pub(crate) fn surface(&self, key: u64, make: impl FnOnce() -> crate::site::toposurface::Kept) -> Arc<crate::site::toposurface::Kept> {
         if let Ok(kept) = self.surfaces.lock()
@@ -1575,6 +1607,7 @@ impl Clone for Derived {
             shapes: Arc::clone(&self.shapes),
             framing: Mutex::new(None),
             tops: Arc::clone(&self.tops),
+            grounds: Arc::clone(&self.grounds),
             top_plans: Arc::clone(&self.top_plans),
             surfaces: Arc::clone(&self.surfaces),
             roof_bounds: Mutex::new(None),

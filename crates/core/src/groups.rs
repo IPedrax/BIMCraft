@@ -98,6 +98,7 @@ pub fn kind_of(_m: &Model, e: &Element) -> Result<Kind, String> {
         | E::GroundConductor(_)
         | E::Cable(_)
         | E::Curb(_)
+        | E::IrrigationPipe(_)
         | E::Rebar(_)
         | E::Stair(_)
         | E::Ramp(_)

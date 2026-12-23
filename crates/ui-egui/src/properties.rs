@@ -79,6 +79,8 @@ enum Kind {
     Range,
     /// Derived from the rest; read only.
     Shown,
+    /// The same, and no row without a value.
+    ShownIf,
     /// A length (or several), read only.
     LengthShown,
     /// A length some elements have and others don't (an extrusion roof's start and end): typed, and
@@ -614,6 +616,19 @@ fn rows(category: &str) -> &'static [Row] {
             ("Other", "start", "Start", Point),
             ("Other", "end", "End", Point),
         ],
+        // Under the ground by its depth, or at its offsets; a drip line's rate and what it gives, worked out.
+        "irrigationpipe" => &[
+            ("Constraints", "level", msg!("Reference Level"), Level),
+            ("Constraints", "follow_depth", msg!("Depth Below Ground"), Limit(msg!("At its offsets"))),
+            ("Constraints", "offset", msg!("Start Level Offset"), Length),
+            ("Constraints", "end_offset", msg!("End Level Offset"), Limit(msg!("Same as start"))),
+            ("Constraints", "justify", msg!("Z Justification"), Justification),
+            ("Dimensions", "length", "Length", LengthShown),
+            ("Dimensions", "drip_l_h_per_m", msg!("Drip Rate (L/h per m)"), ShownIf),
+            ("Dimensions", "flow_l_min", msg!("Flow (L/min)"), ShownIf),
+            ("Other", "start", "Start", Point),
+            ("Other", "end", "End", Point),
+        ],
         "conduit" => &[
             ("Constraints", "level", msg!("Reference Level"), Level),
             ("Constraints", "offset", msg!("Start Level Offset"), Length),
@@ -1044,7 +1059,7 @@ fn icon(category: &str) -> Icon {
         "beam" => Icon::Beam,
         "footing" => Icon::Footing,
         "stripfooting" => Icon::WallFooting,
-        "pipe" => Icon::Pipe,
+        "pipe" | "irrigationpipe" => Icon::Pipe,
         "duct" => Icon::Duct,
         "conduit" => Icon::Conduit,
         "cabletray" => Icon::CableTray,
@@ -4355,7 +4370,7 @@ impl BimApp {
                     }
                     let val = &v[key];
                     // A length one element hasn't got (a straight wall's radius): no row.
-                    if ids.len() == 1 && matches!(kind, LengthShown | LengthIf) && val.is_null() {
+                    if ids.len() == 1 && val.is_null() && matches!(kind, LengthShown | LengthIf | ShownIf) {
                         continue;
                     }
                     // An image has a page, a paper and a scale when it is a PDF's page, and no row of them else; nor does it snap
@@ -4411,7 +4426,7 @@ impl BimApp {
                                 findings = true;
                             }
                         }
-                        Shown => {
+                        Shown | ShownIf => {
                             let said = text(val);
                             ui.label(RichText::new(t(&said)).color(pal().muted));
                         }
