@@ -382,7 +382,7 @@ fn a_stair_s_meshes_are_made_once_until_what_they_are_made_of_changes() {
     look(&s);
     assert_eq!(look(&s), 0, "drawn again, none is made again");
     // An edit elsewhere, and of one stair of the two.
-    run(&mut s, "wall", json!({"start": [0, 9000], "end": [4000, 9000]}));
+    run(&mut s, "wall", json!({"points": [[0, 9000], [4000, 9000]]}));
     assert_eq!(look(&s), 0, "a wall is no part of a stair");
     run(&mut s, "modify", json!({"id": other, "width": 1200}));
     assert!(look(&s) <= 1, "the one changed alone");
