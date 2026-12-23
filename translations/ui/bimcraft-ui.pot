@@ -37237,3 +37237,161 @@ msgctxt "side"
 msgid "Top"
 msgstr ""
 
+#: crates/ui-egui/src/editor/sketch.rs:1065
+msgid "A filled region takes up to {} loops of up to {} points each: draw fewer, or with fewer arcs."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:800
+msgid "A title block is two-dimensional: draw it with Symbolic Line, Text, Label and Filled Region."
+msgstr ""
+
+#: crates/core/src/title_starters.rs:76
+msgid "Address"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:802
+msgid "An annotation family is two-dimensional: draw it with Symbolic Line, Text and Filled Region."
+msgstr ""
+
+#: crates/core/src/title_starters.rs:45
+#: crates/core/src/title_starters.rs:126
+msgid "Approved by"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:931
+#: crates/ui-egui/src/editor/document.rs:973
+msgid "Arc"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:930
+msgid "Arc: click its start and its end, then a point the arc passes through"
+msgstr ""
+
+#: crates/ui-egui/src/editor/views.rs:1161
+msgid "Arc: click the third point off the line through the first two"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:65
+#: crates/core/src/title_starters.rs:85
+#: crates/core/src/title_starters.rs:126
+msgid "Checked by"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:35
+#: crates/core/src/title_starters.rs:57
+#: crates/core/src/title_starters.rs:75
+msgid "Client"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:44
+msgid "Created by"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4134
+msgid "Custom ({} × {} mm)"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4130
+msgid "Custom…"
+msgstr ""
+
+#: crates/core/src/family/title_block.rs:276
+#: crates/ui-egui/src/select_title_block.rs:62
+msgid "Default Title Block"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:64
+#: crates/core/src/title_starters.rs:84
+msgid "Drawn by"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1698
+msgid "Fill Type"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:951
+msgid "Filled Region: click its ring's corners, then its first corner again or Enter"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:926
+msgid "Line: click its points in the plan; Enter or a double-click closes it"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:960
+msgid "Masking Region: a filled region that hides the model under it"
+msgstr ""
+
+#: crates/ui-egui/src/editor/options.rs:137
+msgid "On: 1 × 1 at 1:100 becomes 100 × 100 in the model. Off: it stays 1 × 1 in the model."
+msgstr ""
+
+#: crates/core/src/title_starters.rs:36
+msgid "Organization"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:56
+msgid "Project no."
+msgstr ""
+
+#: crates/core/src/title_starters.rs:43
+#: crates/core/src/title_starters.rs:67
+#: crates/core/src/title_starters.rs:83
+msgid "Rev."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5384
+msgid "Select Title Block…"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5388
+msgid "Select the title block: its own parameters and Edit Family"
+msgstr ""
+
+#: crates/ui-egui/src/select_title_block.rs:57
+msgid "Select titleblocks:"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:68
+msgid "Sheet no."
+msgstr ""
+
+#: crates/core/src/title_starters.rs:60
+msgid "Sheet title"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4156
+#: crates/ui-egui/src/properties.rs:4174
+msgid "Size is {} to {} mm"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1702
+msgid "Symbol Fill Type"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1834
+msgid "Symbol Wrap Width"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:970
+msgid "Symbolic Line: a line or an arc the family's plans draw, not part of its forms (a door's swing)"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:674
+msgid "The built-in title box"
+msgstr ""
+
+#: crates/ui-egui/src/editor/edit_label.rs:328
+msgid "The project has no parameters: make them in Manage > Project Parameters."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1159
+msgid "Trim/Extend to Corner works on a sketch's lines: edit a form's sketch (double-click the form) first."
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1833
+msgid "Wrap Width"
+msgstr ""
+
+#: crates/ui-egui/src/editor/modify.rs:611
+msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
+msgstr ""
