@@ -3974,6 +3974,8 @@ fn section_base_cancellable(
     // The cut pieces of forms drawn in a subcategory, each its owner's, its place among the owner's cuts and that subcategory.
     let mut subbed: Vec<(Id, usize, &'static str)> = Vec::new();
     // A family's form whose Visibility Settings keep it out of this view's cut isn't cut (F8).
+    // Each element's pieces, for what the line cuts of them where two meet.
+    let mut pieces: std::collections::BTreeMap<Id, Vec<&view3d::Solid>> = std::collections::BTreeMap::new();
     for s in near
         .iter()
         .filter(|s| cut_at_line && !matches!(m.elements.get(s.owner()), Some(Element::Mass(_))) && look.forms_show(s.vis(), true))
@@ -4006,6 +4008,15 @@ fn section_base_cancellable(
                 }
                 all.push(ring);
             }
+        }
+        if !bar && !member {
+            pieces.entry(s.owner()).or_default().push(s);
+        }
+    }
+    // A line right along where two of an element's pieces meet crosses neither: a gable roof cut on its ridge.
+    for (id, solids) in &pieces {
+        for ring in view3d::seam_cuts(solids, v.start + u * first, u, last - first) {
+            cuts.entry(*id).or_default().push(ring.into_iter().map(|q| P2(q.0 + first, q.1)).collect());
         }
     }
     // The round runs not made yet, and the components a section cuts (the work holds none of theirs): only those whose

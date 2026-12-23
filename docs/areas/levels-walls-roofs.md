@@ -665,6 +665,11 @@ core and Offset still apply to them. In a command a sketch line takes `picked: {
 given by `picked` alone is that face's line, joined to its neighbours: `floor {sketch: [{picked: {wall: 100001, face:
 "exterior-core"}}, …]}` is Pick Walls for agents. Only floors keep `picked` for now; a ceiling's, a roof's or a shaft's sketch
 refuses it.
+
+A roof's `join` runs it into another: it ends where it meets that one's top, as a dormer's roof does, or a cricket's, a small gable
+roof behind a chimney. In the window it is Join Roofs and Unjoin Roofs on the ribbon's Modify Roof panel (`Tool::JoinRoofs`,
+`BimApp::join_roof_to`), with one roof selected: click the roof it runs into, in a plan (by its edge or anywhere over it) or the 3D view.
+`Model::roof_join_refusal` says why a roof can't be joined, and the tool lights only those that can.
 `Model::roof_faces` are its slopes, each the loops round it in plan (a slope can close round a courtyard whose far side is a
 gable) with the plane of its underside, trimmed where it `join`s another; `Model::roof_pieces` are those less their holes
 and its `openings`, convex where cut. Each slope is its type's thickness square to it, so a steeper one is thicker plumb: where slopes of different

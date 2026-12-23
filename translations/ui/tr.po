@@ -39332,6 +39332,76 @@ msgstr ""
 msgid "Head Height"
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:2369
+msgid "Another roof runs into the selected one, so it can't run into a third. Unjoin that one first."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9265
+msgid "Click the roof this one runs into. Esc cancels."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8260
+#: crates/ui-egui/src/shortcuts.rs:935
+msgid "Join Roofs"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8258
+msgid "Join Roofs: click the roof this one runs into; it ends where it meets that roof's top"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:4773
+msgid "Joined to {}."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8257
+msgid "Modify Roof"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2367
+msgid "Select one roof: the one that runs into another"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:4762
+msgid "That is the selected roof itself. Click the roof it runs into."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:4763
+msgid "That roof runs into another one already. Click the main roof instead."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:4765
+msgid "The selected roof isn't over that one anywhere. Move it, or edit its footprint, so they overlap in plan."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:4761
+msgid "There is no roof there to run into. Click the main roof."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:4805
+msgid "This roof isn't joined to another"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8265
+#: crates/ui-egui/src/shortcuts.rs:936
+msgid "Unjoin Roofs"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8264
+msgid "Unjoin Roofs: the roof is whole again, no longer ending at the other's top"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:4787
+msgid "Unjoined: the roof is whole again."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:4807
+msgid "{} roofs run into this one: select one of them to unjoin it"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:4806
+msgid "{} runs into this one: select that roof to unjoin it"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:6378
 #~ msgid "A new sheet, with a title block"
 #~ msgstr "Antetli yeni bir pafta"
@@ -43151,3 +43221,9 @@ msgstr ""
 #: crates/ui-egui/src/editor/modify.rs:611
 #~ msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
 #~ msgstr "{} bir taslağın çizgileri üzerinde çalışır: önce bir formun taslağını düzenleyin (forma çift tıklayın)."
+#: crates/ui-egui/src/lib.rs:4774
+#~ msgid "Select one roof that is joined to another first."
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:4593
+#~ msgid "Select the one roof that runs into another first."
+#~ msgstr ""
