@@ -3630,6 +3630,8 @@ impl BimApp {
             },
             Subject::Elements(category) => (category, self.shared_type(model)),
             Subject::Mixed(_) => ("multiple categories", None),
+            // The Tag tool has none of its own until one is picked: each kind's default.
+            Subject::New("tag") => ("tag", self.types.get("tag").cloned()),
             Subject::New(category) => {
                 (category, self.types.get(category).cloned().or_else(|| model.default_type(category).map(String::from)))
             }
