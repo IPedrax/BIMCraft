@@ -3256,6 +3256,7 @@ fn solids_in_with(
                         crate::railings::Piece::Upright(u) => {
                             let (tris, caps) = u.mesh();
                             Solid::Mesh {
+                                flat_top: false,
                                 owner: id,
                                 color,
                                 tex,
