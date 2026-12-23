@@ -194,8 +194,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr "Wytnij do schowka"
 
-#: crates/core/src/render.rs:8978
-#: crates/core/src/render.rs:9494
+#: crates/core/src/render.rs:8979
+#: crates/core/src/render.rs:9495
 msgid "DN"
 msgstr "W DÓŁ"
 
@@ -1291,8 +1291,8 @@ msgstr "Prąd wyzwalania"
 msgid "Type"
 msgstr "Typ"
 
-#: crates/core/src/render.rs:8978
-#: crates/core/src/render.rs:9494
+#: crates/core/src/render.rs:8979
+#: crates/core/src/render.rs:9495
 msgid "UP"
 msgstr "W GÓRĘ"
 

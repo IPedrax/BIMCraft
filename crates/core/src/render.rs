@@ -8068,6 +8068,7 @@ fn hatching(d: &mut Drawing, ring: &[P2], pattern: Pattern, u: P2, color: Rgb, g
 
 /// A ceiling in its reflected ceiling plan: its outline and its openings', the holes shafts cut in
 /// it, and with a grid, its tiles: lines through its middle, a tile apart, stopping at the holes.
+#[allow(clippy::too_many_arguments)]
 fn ceiling(
     d: &mut Drawing,
     m: &Model,
