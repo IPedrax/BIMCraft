@@ -3093,7 +3093,9 @@ impl BimApp {
                 // What has a number, or something to keep one.
                 Tool::Keynote => keynote.and_then(|whole| {
                     let on = |id: &Id| crate::keynote_tool::keynote_at(&model, &material, *id, key, view.mm(q), whole).is_some();
-                    d.pick_all(q, PICK).into_iter().find(on)
+                    let under = d.pick_all(q, PICK);
+                    let found = under.iter().copied().find(on);
+                    found.or_else(|| under.into_iter().find(|id| crate::keynote_tool::is_detail(&model, *id)))
                 }),
                 // A linked model's element (its link gives the coordinates) or a CAD drawing.
                 Tool::Acquire => d

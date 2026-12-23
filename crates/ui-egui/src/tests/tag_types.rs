@@ -631,6 +631,8 @@ tag {"category": "window", "type": "Mine"}
         h.state_mut().selection = vec![ids(&h, "tag")[0]];
         h.run();
         press(&mut h, "Edit Type");
+        h.get_by_label("One Tag for Joined Windows").scroll_to_me();
+        h.run();
         h.get_by_label("One Tag for Joined Windows").click();
         h.run();
         press(&mut h, "OK");
@@ -691,7 +693,8 @@ fn the_keynote_tool_numbers_what_is_clicked_and_asks_for_a_number_where_there_is
     assert_eq!(said(&h), ["W-01", "W-02"], "{}", h.state().status.text);
     assert_eq!(h.state().session.model.materials["Timber"].parameters["Keynote"], json!("W-02"));
     // For this place alone, the material is left as it is.
-    click(&mut h, P2(2800.0, layer_at(&h, 2)));
+    let plaster = layer_at(&h, 2);
+    click(&mut h, P2(2800.0, plaster));
     pick_number(&mut h, "Number:", "P-01");
     h.get_by_label("This place only").click();
     h.run();
@@ -722,13 +725,14 @@ fn the_keynote_tool_takes_the_whole_element_by_tab_and_a_place_by_the_options_ba
     let brick = P2(1500.0 - layer_at(&h, 0), 1200.0);
     click(&mut h, brick);
     assert_eq!(said(&h), ["W-01"], "{}", h.state().status.text);
-    let at = h.state().screen(P2(1500.0 - layer_at(&h, 1), 1800.0));
+    let timber = P2(1500.0 - layer_at(&h, 1), 1800.0);
+    let at = h.state().screen(timber);
     h.hover_at(at);
     h.run();
     h.key_press(Key::Tab);
     h.run();
     assert!(h.state().keynote_whole);
-    click(&mut h, P2(1500.0 - layer_at(&h, 1), 1800.0));
+    click(&mut h, timber);
     assert_eq!(said(&h), ["W-01", "P-01"], "{}", h.state().status.text);
     pick_number(&mut h, "Note:", "W-02");
     assert!(h.state().prompt().contains("place"), "{}", h.state().prompt());
@@ -746,4 +750,46 @@ fn the_keynote_tool_opens_the_list_where_there_is_none() {
     let m = &h.state().session.model;
     assert!(m.key_tables.contains_key("Keynotes") && m.parameters.contains_key("Keynote"));
     assert!(m.tag_defaults.contains_key("keynote"), "types to say them by");
+}
+
+#[test]
+fn the_keynote_tool_asks_for_a_note_on_the_place_over_drawn_detail() {
+    let mut h = app(&format!("{LAYERS}{KEYNOTES}"));
+    h.state_mut().run("filled_region", json!({"sketch": [[[1000, 1000], [2000, 1000]], [[2000, 1000], [2000, 1800]], [[2000, 1800], [1000, 1800]], [[1000, 1800], [1000, 1000]]]}));
+    h.state_mut().set_tool(Tool::Keynote);
+    h.run();
+    click(&mut h, P2(1500.0, 1400.0));
+    h.get_by_label("A note on this place");
+    pick_number(&mut h, "Number:", "P-01");
+    press(&mut h, "OK");
+    assert_eq!(said(&h), ["P-01"], "{}", h.state().status.text);
+}
+
+/// The Keynote tool in a section: tags placed, the next one in hand and the question for a number, to look at: run with
+/// `BIMCRAFT_TAG_TYPE_UI_DUMP` a folder.
+#[test]
+fn the_keynote_tool_in_two_looks() {
+    let Ok(folder) = std::env::var("BIMCRAFT_TAG_TYPE_UI_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (name, dark) in [("light", false), ("dark", true)] {
+        let mut h = app(&format!("{LAYERS}{KEYNOTES}"));
+        h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+        h.set_size(vec2(1920., 1000.));
+        h.state_mut().run("tag_type", json!({"name": "Keynote with Text", "default": true}));
+        h.state_mut().run("material", json!({"name": "Plaster", "parameters": {"Keynote": "P-01"}}));
+        let section = ids(&h, "section")[0];
+        h.state_mut().open_sheet(Sheet::Section(section));
+        h.run();
+        h.state_mut().set_tool(Tool::Keynote);
+        press(&mut h, "Annotate");
+        let across = [0, 1, 2].map(|k| 1500.0 - layer_at(&h, k));
+        click(&mut h, P2(across[0], 2200.0));
+        let at = h.state().screen(P2(across[2], 1700.0));
+        h.hover_at(at);
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("keynote-tool-{name}.png"))).unwrap();
+        click(&mut h, P2(across[1], 1200.0));
+        pick_number(&mut h, "Number:", "W-02");
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("keynote-number-{name}.png"))).unwrap();
+    }
 }
