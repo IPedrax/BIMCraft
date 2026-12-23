@@ -94,6 +94,9 @@ fn darkest(s: &Session, id: Id, x: f64, z: f64) -> u32 {
     let view = crate::render::View { angle: 0.0, scale: 0.5, cx: 1500.0, cy: 150.0, width: 800, height: 400 };
     let img = crate::render::section_picture(&s.model, id, view, &[]).unwrap();
     let (px, py) = (400.0 + (x + 1000.0 - 1500.0) * 0.5, 200.0 - (z - 150.0) * 0.5);
+    if let Some(ink) = ink(s, id, view, (px, py)) {
+        return ink;
+    }
     (-2..=2)
         .map(|k| {
             let c = img.color(px, py + f64::from(k));
@@ -123,11 +126,25 @@ fn a_painted_front_face_shows_its_pattern_in_an_elevation_only_where_nothing_nea
     assert!(darkest(&s, section, 300.0, 100.0) > 700, "a face turned away shows no pattern");
 }
 
+/// 0 where a surface pattern's line of the drawing over the picture of `id` passes within two pixels of `(px, py)` up or down.
+fn ink(s: &Session, id: Id, view: crate::render::View, (px, py): (f64, f64)) -> Option<u32> {
+    let (_, d) = crate::render::section_picture_and_over(&s.model, id, view, view, &[]);
+    let near = |q: &[(f32, f32)]| {
+        let [a, b] = [q[0], q[1]].map(|q| crate::geom::P2(f64::from(q.0), f64::from(q.1)));
+        crate::geom::dist_to_segment(crate::geom::P2(px, py), a, b) <= 2.0
+    };
+    let of = |(p, part): (&crate::render::Prim, &crate::render::Part)| matches!(p, crate::render::Prim::Line { pts, .. } if *part == crate::render::Part::Pattern && pts.windows(2).any(near));
+    d.prims.iter().zip(&d.parts).any(of).then_some(0)
+}
+
 /// How dark the picture of section `id` (its line from x = -1000) is at model point `(x, z)`, drawn at `scale` px a mm centred
 /// there: the darkest of the pixels within two of it up and down, as the sum of its channels.
 fn darkest_at(s: &Session, id: Id, scale: f64, x: f64, z: f64) -> u32 {
     let view = crate::render::View { angle: 0.0, scale, cx: x + 1000.0, cy: z, width: 400, height: 400 };
     let img = crate::render::section_picture(&s.model, id, view, &[]).unwrap();
+    if let Some(ink) = ink(s, id, view, (200.0, 200.0)) {
+        return ink;
+    }
     (-2..=2)
         .map(|k| {
             let c = img.color(200.0, 200.0 + f64::from(k));
@@ -165,7 +182,8 @@ fn a_painted_cap_of_a_part_revolve_shows_its_pattern_in_an_elevation_close_up() 
     assert!(darkest_at(&s, section, 4.0, 400.0, 300.0) < 600, "its course at 300, close up");
     assert!(darkest_at(&s, section, 4.0, 400.0, 250.0) > 700, "between courses");
     let work = crate::render::SectionWork::new(&s.model);
-    assert!(crate::render::section_card_cancellable(&s.model, &work, section, &|| false).is_none());
+    // The card draws it too: its picture says which face each pixel shows.
+    assert!(crate::render::section_card_cancellable(&s.model, &work, section, &|| false).is_some());
 }
 
 /// A painted side with a round void through it: the side's triangles round the hole show its pattern, close up.
