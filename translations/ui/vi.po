@@ -996,7 +996,7 @@ msgstr ""
 msgid "AS INDICATED"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:140
+#: crates/core/src/tag_types.rs:141
 #: crates/ui-egui/src/properties.rs:412
 #: crates/ui-egui/src/reinforce.rs:121
 #: crates/ui-egui/src/reinforce.rs:145
@@ -1917,7 +1917,7 @@ msgstr ""
 msgid "Altitude"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:177
+#: crates/core/src/tag_types.rs:178
 #: crates/ui-egui/src/adaptive_editor.rs:269
 #: crates/ui-egui/src/cowork/chat.rs:55
 #: crates/ui-rune/src/messages.rs:26
@@ -3161,7 +3161,7 @@ msgstr "Dầm"
 msgid "Beam (BM): click its start and its end; a chain of clicks makes a beam for each step"
 msgstr "Dầm (BM): nhấp điểm đầu và điểm cuối; một chuỗi lần nhấp tạo một dầm cho mỗi bước"
 
-#: crates/core/src/tag_types.rs:1063
+#: crates/core/src/tag_types.rs:1071
 msgid "Beam Tag"
 msgstr ""
 
@@ -3178,7 +3178,7 @@ msgstr ""
 msgid "Behind the view"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:142
+#: crates/core/src/tag_types.rs:143
 #: crates/ui-egui/src/properties.rs:413
 #: crates/ui-egui/src/reinforce.rs:121
 #: crates/ui-egui/src/reinforce.rs:145
@@ -3200,7 +3200,7 @@ msgstr "Phía dưới:"
 msgid "Bent-up bars"
 msgstr "Thanh thép uốn xiên"
 
-#: crates/core/src/tag_types.rs:139
+#: crates/core/src/tag_types.rs:140
 msgid "Beside"
 msgstr ""
 
@@ -3442,7 +3442,7 @@ msgstr "Đường biên: các đường của biên dạng"
 msgid "Boundary: the lines drawn next are the ramp's two sides, each from its start line to its end line"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:78
+#: crates/core/src/tag_types.rs:79
 msgid "Box"
 msgstr ""
 
@@ -4238,7 +4238,7 @@ msgstr "Mặt bằng trần: {}"
 msgid "Ceiling Plans"
 msgstr "Mặt bằng trần"
 
-#: crates/core/src/tag_types.rs:1059
+#: crates/core/src/tag_types.rs:1067
 msgid "Ceiling Tag"
 msgstr ""
 
@@ -4290,7 +4290,7 @@ msgstr "Cung tâm-đầu mút"
 msgid "Center-ends Arc: click its centre, its start, then where it ends"
 msgstr "Cung tâm-đầu mút: nhấp tâm, điểm đầu, rồi điểm kết thúc"
 
-#: crates/core/src/tag_types.rs:141
+#: crates/core/src/tag_types.rs:142
 msgid "Centered"
 msgstr ""
 
@@ -4683,7 +4683,7 @@ msgstr ""
 msgid "Chord Length"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:80
+#: crates/core/src/tag_types.rs:81
 #: crates/ui-egui/src/leveltypes.rs:346
 #: crates/ui-egui/src/leveltypes.rs:352
 #: crates/ui-egui/src/leveltypes.rs:361
@@ -6276,7 +6276,7 @@ msgstr "Thành phần (CM): một kiểu của họ, tại chỗ bạn nhấp; S
 msgid "Component (CM): an instance of a family loaded into this one, placed by a click in a plan or an elevation"
 msgstr "Thành phần (CM): một đối tượng của họ được nạp vào họ này, đặt bằng một lần nhấp trong mặt bằng hoặc mặt đứng"
 
-#: crates/core/src/tag_types.rs:1061
+#: crates/core/src/tag_types.rs:1069
 msgid "Component Tag"
 msgstr ""
 
@@ -8121,7 +8121,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:23765
+#: crates/core/src/commands.rs:23772
 msgid "Dependent"
 msgstr "Phụ thuộc"
 
@@ -8227,7 +8227,7 @@ msgstr "Tách đỉnh/chân"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:23558
+#: crates/core/src/commands.rs:23565
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -8730,7 +8730,7 @@ msgstr ""
 msgid "Door Schedule"
 msgstr "Bảng thống kê cửa đi"
 
-#: crates/core/src/tag_types.rs:1054
+#: crates/core/src/tag_types.rs:1062
 msgid "Door Tag"
 msgstr ""
 
@@ -11328,7 +11328,7 @@ msgstr "Mặt bằng tầng"
 msgid "Floor Schedule"
 msgstr "Bảng thống kê sàn"
 
-#: crates/core/src/tag_types.rs:1058
+#: crates/core/src/tag_types.rs:1066
 msgid "Floor Tag"
 msgstr ""
 
@@ -12597,7 +12597,7 @@ msgstr ""
 msgid "Help (Markdown)…"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:79
+#: crates/core/src/tag_types.rs:80
 msgid "Hexagon"
 msgstr ""
 
@@ -14463,7 +14463,7 @@ msgstr ""
 msgid "Leave the file's parameter out."
 msgstr ""
 
-#: crates/core/src/tag_types.rs:143
+#: crates/core/src/tag_types.rs:144
 #: crates/ui-egui/src/editor/options.rs:121
 #: crates/ui-egui/src/editor.rs:1785
 #: crates/ui-egui/src/export/mod.rs:992
@@ -15781,7 +15781,7 @@ msgstr "Đã sao chép thuộc tính: áp dụng kiểu “{}” cho {} cấu ki
 msgid "Material"
 msgstr "Vật liệu"
 
-#: crates/core/src/tag_types.rs:1064
+#: crates/core/src/tag_types.rs:1072
 #: crates/ui-egui/src/lib.rs:3101
 #: crates/ui-egui/src/lib.rs:7128
 msgid "Material Tag"
@@ -16795,6 +16795,10 @@ msgstr ""
 msgid "Mullions"
 msgstr ""
 
+#: crates/core/src/tag_types.rs:1076
+msgid "Multi-Category Tag"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:3149
 msgid "Multi-Select"
 msgstr "Chọn nhiều"
@@ -17019,7 +17023,7 @@ msgstr ""
 msgid "Net Cut/Fill"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:178
+#: crates/core/src/tag_types.rs:179
 #: crates/ui-egui/src/adaptive_editor.rs:269
 #: crates/ui-egui/src/cowork/chat.rs:56
 #: crates/ui-rune/src/messages.rs:258
@@ -17262,7 +17266,7 @@ msgstr ""
 msgid "Next Unclassified"
 msgstr ""
 
-#: crates/core/src/schedule.rs:3115
+#: crates/core/src/schedule.rs:3118
 #: crates/ui-egui/src/properties.rs:1646
 #: crates/ui-egui/src/properties.rs:4021
 #: crates/ui-rune/src/props/panel.rs:460
@@ -17550,7 +17554,7 @@ msgstr "Danh định"
 msgid "Non-Normalized Curve Parameter"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:77
+#: crates/core/src/tag_types.rs:78
 #: crates/ui-egui/src/adaptive_editor.rs:271
 #: crates/ui-egui/src/background.rs:20
 #: crates/ui-egui/src/curtain.rs:330
@@ -23006,7 +23010,7 @@ msgstr ""
 msgid "Ridge Board"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:144
+#: crates/core/src/tag_types.rs:145
 #: crates/ui-egui/src/editor/options.rs:121
 #: crates/ui-egui/src/editor.rs:1785
 #: crates/ui-egui/src/export/mod.rs:994
@@ -23119,7 +23123,7 @@ msgstr ""
 msgid "Roof Profile"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1060
+#: crates/core/src/tag_types.rs:1068
 msgid "Roof Tag"
 msgstr ""
 
@@ -23231,11 +23235,11 @@ msgstr ""
 msgid "Room Name"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1069
+#: crates/core/src/tag_types.rs:1080
 msgid "Room Name and Area"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1069
+#: crates/core/src/tag_types.rs:1080
 msgid "Room Name, Number and Area"
 msgstr ""
 
@@ -23265,7 +23269,7 @@ msgstr ""
 msgid "Room Separator: lines that bound rooms as walls do, to split an open space; click from point to point"
 msgstr "Đường phân chia phòng: các đường bao phòng giống như tường, để chia một không gian mở; nhấp từ điểm này sang điểm khác"
 
-#: crates/core/src/tag_types.rs:1056
+#: crates/core/src/tag_types.rs:1064
 msgid "Room Tag"
 msgstr ""
 
@@ -26416,7 +26420,7 @@ msgstr "Cột kết cấu"
 msgid "Structural Column (CL): click where it stands"
 msgstr "Cột kết cấu (CL): nhấp vào chỗ đặt cột"
 
-#: crates/core/src/tag_types.rs:1062
+#: crates/core/src/tag_types.rs:1070
 msgid "Structural Column Tag"
 msgstr ""
 
@@ -30537,7 +30541,7 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr ""
 
-#: crates/core/src/commands.rs:24138
+#: crates/core/src/commands.rs:24145
 msgid "Unnamed"
 msgstr "Chưa đặt tên"
 
@@ -31391,7 +31395,7 @@ msgstr ""
 msgid "Wall Sweeps ({})"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1057
+#: crates/core/src/tag_types.rs:1065
 msgid "Wall Tag"
 msgstr ""
 
@@ -31671,7 +31675,7 @@ msgstr "Có gì mới"
 msgid "When"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:176
+#: crates/core/src/tag_types.rs:177
 msgid "When Moved Away"
 msgstr ""
 
@@ -31918,15 +31922,15 @@ msgstr ""
 msgid "Window Schedule"
 msgstr "Bảng thống kê cửa sổ"
 
-#: crates/core/src/tag_types.rs:1072
+#: crates/core/src/tag_types.rs:1083
 msgid "Window Size"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1072
+#: crates/core/src/tag_types.rs:1083
 msgid "Window Size, Overall"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1055
+#: crates/core/src/tag_types.rs:1063
 msgid "Window Tag"
 msgstr ""
 
@@ -32216,7 +32220,7 @@ msgstr ""
 msgid "Years to Maturity"
 msgstr ""
 
-#: crates/core/src/schedule.rs:3115
+#: crates/core/src/schedule.rs:3118
 #: crates/ui-egui/src/properties.rs:1645
 #: crates/ui-egui/src/properties.rs:4021
 #: crates/ui-rune/src/discipline/codecheck.rs:520
@@ -33769,9 +33773,9 @@ msgstr "{} (chính)"
 msgid "{} ({} without a tag)"
 msgstr ""
 
-#: crates/core/src/schedule.rs:2985
-#: crates/core/src/schedule.rs:2986
-#: crates/core/src/schedule.rs:3025
+#: crates/core/src/schedule.rs:2988
+#: crates/core/src/schedule.rs:2989
+#: crates/core/src/schedule.rs:3028
 #: crates/ui-egui/src/chain.rs:73
 #: crates/ui-egui/src/steel.rs:338
 #: crates/ui-rune/src/discipline/quantities.rs:282
