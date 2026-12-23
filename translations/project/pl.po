@@ -30,7 +30,7 @@ msgstr "Zatwierdził"
 msgid "Area"
 msgstr "Powierzchnia"
 
-#: crates/core/src/commands/areas.rs:626
+#: crates/core/src/commands/areas.rs:636
 msgid "Area Plan"
 msgstr "Plan powierzchni"
 
@@ -38,7 +38,7 @@ msgstr "Plan powierzchni"
 msgid "Area Set"
 msgstr "Zestaw powierzchni"
 
-#: crates/core/src/commands/areas.rs:667
+#: crates/core/src/commands/areas.rs:677
 msgid "Area Summary"
 msgstr "Zestawienie powierzchni"
 
@@ -103,7 +103,7 @@ msgstr "Kategoria"
 msgid "Ceiling Luminaire"
 msgstr "Oprawa sufitowa"
 
-#: crates/core/src/render.rs:6766
+#: crates/core/src/render.rs:6770
 msgid "Ceiling Plan"
 msgstr "Rzut sufitów"
 
@@ -214,8 +214,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr "Wytnij do schowka"
 
-#: crates/core/src/render.rs:8757
-#: crates/core/src/render.rs:9273
+#: crates/core/src/render.rs:8761
+#: crates/core/src/render.rs:9277
 msgid "DN"
 msgstr "W DÓŁ"
 
@@ -758,7 +758,7 @@ msgid "Mounting Height"
 msgstr "Wysokość montażu"
 
 #: crates/core/src/areas.rs:455
-#: crates/core/src/render.rs:6400
+#: crates/core/src/render.rs:6403
 msgid "NOT ENCLOSED"
 msgstr "NIEZAMKNIĘTY OBSZAR"
 
@@ -960,8 +960,8 @@ msgstr "Nr projektu"
 msgid "Property Line"
 msgstr "Linia graniczna działki"
 
-#: crates/core/src/render.rs:6400
-#: crates/core/src/render.rs:6646
+#: crates/core/src/render.rs:6403
+#: crates/core/src/render.rs:6649
 msgid "REDUNDANT"
 msgstr "NADMIAROWE"
 
@@ -1340,8 +1340,8 @@ msgstr "Prąd wyzwalania"
 msgid "Type"
 msgstr "Typ"
 
-#: crates/core/src/render.rs:8757
-#: crates/core/src/render.rs:9273
+#: crates/core/src/render.rs:8761
+#: crates/core/src/render.rs:9277
 msgid "UP"
 msgstr "W GÓRĘ"
 

@@ -30,7 +30,7 @@ msgstr ""
 msgid "Area"
 msgstr ""
 
-#: crates/core/src/commands/areas.rs:626
+#: crates/core/src/commands/areas.rs:636
 msgid "Area Plan"
 msgstr ""
 
@@ -38,7 +38,7 @@ msgstr ""
 msgid "Area Set"
 msgstr ""
 
-#: crates/core/src/commands/areas.rs:667
+#: crates/core/src/commands/areas.rs:677
 msgid "Area Summary"
 msgstr ""
 
@@ -103,7 +103,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr ""
 
-#: crates/core/src/render.rs:6766
+#: crates/core/src/render.rs:6770
 msgid "Ceiling Plan"
 msgstr ""
 
@@ -214,8 +214,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr ""
 
-#: crates/core/src/render.rs:8757
-#: crates/core/src/render.rs:9273
+#: crates/core/src/render.rs:8761
+#: crates/core/src/render.rs:9277
 msgid "DN"
 msgstr ""
 
@@ -758,7 +758,7 @@ msgid "Mounting Height"
 msgstr ""
 
 #: crates/core/src/areas.rs:455
-#: crates/core/src/render.rs:6400
+#: crates/core/src/render.rs:6403
 msgid "NOT ENCLOSED"
 msgstr ""
 
@@ -960,8 +960,8 @@ msgstr ""
 msgid "Property Line"
 msgstr ""
 
-#: crates/core/src/render.rs:6400
-#: crates/core/src/render.rs:6646
+#: crates/core/src/render.rs:6403
+#: crates/core/src/render.rs:6649
 msgid "REDUNDANT"
 msgstr ""
 
@@ -1340,8 +1340,8 @@ msgstr ""
 msgid "Type"
 msgstr ""
 
-#: crates/core/src/render.rs:8757
-#: crates/core/src/render.rs:9273
+#: crates/core/src/render.rs:8761
+#: crates/core/src/render.rs:9277
 msgid "UP"
 msgstr ""
 

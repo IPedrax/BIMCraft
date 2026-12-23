@@ -112,7 +112,7 @@ msgstr "0: hücrelerin gerektirdiği genişlikte"
 msgid "1 :"
 msgstr "1 :"
 
-#: crates/ui-egui/src/areas.rs:519
+#: crates/ui-egui/src/areas.rs:537
 msgid "1 area shows the square footage from before."
 msgstr ""
 
@@ -134,7 +134,7 @@ msgstr "1 eleman"
 msgid "1 function"
 msgstr "1 işlev"
 
-#: crates/ui-egui/src/areas.rs:290
+#: crates/ui-egui/src/areas.rs:308
 msgid "1 line brought back to its wall."
 msgstr ""
 
@@ -1768,11 +1768,11 @@ msgstr "Hizalama kılavuzları açık"
 msgid "All"
 msgstr "Tümü"
 
-#: crates/ui-egui/src/areas.rs:215
+#: crates/ui-egui/src/areas.rs:233
 msgid "All Exterior Walls"
 msgstr ""
 
-#: crates/ui-egui/src/areas.rs:213
+#: crates/ui-egui/src/areas.rs:231
 msgid "All Exterior Walls: area lines round the whole building in one click; again after walls move, it brings their lines along, and puts back wall lines that were trimmed or split"
 msgstr ""
 
@@ -2426,7 +2426,7 @@ msgstr "Arşiv (PDF/A), sürüm ve belgenin başlığı"
 #: crates/core/src/schedule.rs:890
 #: crates/core/src/schedule.rs:951
 #: crates/core/src/takeoff.rs:322
-#: crates/ui-egui/src/areas.rs:198
+#: crates/ui-egui/src/areas.rs:216
 #: crates/ui-egui/src/editor.rs:345
 #: crates/ui-egui/src/parameters.rs:32
 msgid "Area"
@@ -2437,11 +2437,11 @@ msgid "Area (m²)"
 msgstr ""
 
 #: crates/core/src/commands.rs:1693
-#: crates/ui-egui/src/areas.rs:194
+#: crates/ui-egui/src/areas.rs:212
 msgid "Area Line"
 msgstr ""
 
-#: crates/ui-egui/src/areas.rs:193
+#: crates/ui-egui/src/areas.rs:211
 msgid "Area Line: lines that bound areas, drawn with any shape or taken from walls"
 msgstr ""
 
@@ -2453,16 +2453,16 @@ msgstr ""
 msgid "Area Measured At"
 msgstr ""
 
-#: crates/core/src/commands/areas.rs:626
+#: crates/core/src/commands/areas.rs:636
 #: crates/core/src/commands.rs:1746
-#: crates/ui-egui/src/areas.rs:185
-#: crates/ui-egui/src/areas.rs:710
+#: crates/ui-egui/src/areas.rs:203
+#: crates/ui-egui/src/areas.rs:728
 #: crates/ui-egui/src/lib.rs:3162
 #: crates/ui-egui/src/properties.rs:3688
 msgid "Area Plan"
 msgstr ""
 
-#: crates/ui-egui/src/areas.rs:184
+#: crates/ui-egui/src/areas.rs:202
 msgid "Area Plan: a plan of a level for measuring its square footage, with its own lines and areas"
 msgstr ""
 
@@ -2471,8 +2471,8 @@ msgid "Area Plans ({})"
 msgstr ""
 
 #: crates/core/src/schedule.rs:980
-#: crates/ui-egui/src/areas.rs:726
-#: crates/ui-egui/src/areas.rs:732
+#: crates/ui-egui/src/areas.rs:744
+#: crates/ui-egui/src/areas.rs:750
 #: crates/ui-egui/src/properties.rs:276
 msgid "Area Set"
 msgstr ""
@@ -2481,8 +2481,8 @@ msgstr ""
 msgid "Area Sets"
 msgstr ""
 
-#: crates/core/src/commands/areas.rs:667
-#: crates/ui-egui/src/areas.rs:168
+#: crates/core/src/commands/areas.rs:677
+#: crates/ui-egui/src/areas.rs:186
 msgid "Area Summary"
 msgstr ""
 
@@ -2490,11 +2490,11 @@ msgstr ""
 msgid "Area Types"
 msgstr ""
 
-#: crates/ui-egui/src/areas.rs:814
+#: crates/ui-egui/src/areas.rs:832
 msgid "Area Types: {}"
 msgstr ""
 
-#: crates/ui-egui/src/areas.rs:684
+#: crates/ui-egui/src/areas.rs:702
 msgid "Area Types…"
 msgstr ""
 
@@ -2510,7 +2510,7 @@ msgstr ""
 msgid "Area in plan"
 msgstr ""
 
-#: crates/ui-egui/src/areas.rs:147
+#: crates/ui-egui/src/areas.rs:165
 msgid "Area lines no longer follow the walls that moved, so their areas are out of date: the area plan has Update Area Lines."
 msgstr ""
 
@@ -2522,23 +2522,23 @@ msgstr ""
 msgid "Area {}"
 msgstr "Alan {}"
 
-#: crates/ui-egui/src/areas.rs:197
+#: crates/ui-egui/src/areas.rs:215
 msgid "Area: name an area and click inside a loop of area lines"
 msgstr ""
 
-#: crates/ui-egui/src/areas.rs:586
+#: crates/ui-egui/src/areas.rs:604
 msgid "Areas Become One"
 msgstr ""
 
-#: crates/ui-egui/src/areas.rs:713
+#: crates/ui-egui/src/areas.rs:731
 msgid "Areas and their lines are drawn on an area plan. Which one?"
 msgstr ""
 
-#: crates/ui-egui/src/areas.rs:830
+#: crates/ui-egui/src/areas.rs:848
 msgid "Areas are of this type: give them another first"
 msgstr ""
 
-#: crates/ui-egui/src/areas.rs:820
+#: crates/ui-egui/src/areas.rs:838
 msgid "Areas of the same group are added together in the Area Summary"
 msgstr ""
 
@@ -3912,9 +3912,9 @@ msgid "Camera: click where its eye stands, then what it looks at: a 3D view in p
 msgstr "Kamera: gözün duracağı yere, sonra baktığı yere tıklayın; oradan perspektif bir 3B görünüm"
 
 #: crates/ui-egui/src/adaptive_editor.rs:766
-#: crates/ui-egui/src/areas.rs:599
-#: crates/ui-egui/src/areas.rs:747
-#: crates/ui-egui/src/areas.rs:844
+#: crates/ui-egui/src/areas.rs:617
+#: crates/ui-egui/src/areas.rs:765
+#: crates/ui-egui/src/areas.rs:862
 #: crates/ui-egui/src/background.rs:332
 #: crates/ui-egui/src/background_grid.rs:111
 #: crates/ui-egui/src/cad.rs:140
@@ -6155,7 +6155,7 @@ msgstr "Koleksiyon"
 msgid "Collection Name"
 msgstr "Koleksiyon Adı"
 
-#: crates/ui-egui/src/areas.rs:818
+#: crates/ui-egui/src/areas.rs:836
 #: crates/ui-egui/src/background.rs:251
 #: crates/ui-egui/src/colour.rs:53
 #: crates/ui-egui/src/dimtypes.rs:151
@@ -7672,8 +7672,8 @@ msgstr "Silindir"
 msgid "Cyrillic Upper"
 msgstr "Kiril Büyük Harf"
 
-#: crates/core/src/render.rs:8757
-#: crates/core/src/render.rs:9273
+#: crates/core/src/render.rs:8761
+#: crates/core/src/render.rs:9277
 msgid "DN"
 msgstr "İN"
 
@@ -7881,7 +7881,7 @@ msgstr "Derece, 6:12 veya %50. Enter'a, sonra Uygula'ya basın. Boş/0 varsayıl
 #: crates/core/src/commands.rs:3981
 #: crates/core/src/shortcuts.rs:118
 #: crates/ui-egui/src/adaptive_editor.rs:813
-#: crates/ui-egui/src/areas.rs:829
+#: crates/ui-egui/src/areas.rs:847
 #: crates/ui-egui/src/browser.rs:230
 #: crates/ui-egui/src/browser.rs:951
 #: crates/ui-egui/src/clouds.rs:188
@@ -8995,7 +8995,7 @@ msgstr "Çizileceği evre"
 msgid "Draw in Front of Model"
 msgstr "Modelin Önünde Çiz"
 
-#: crates/ui-egui/src/areas.rs:741
+#: crates/ui-egui/src/areas.rs:759
 msgid "Draw lines round the exterior walls"
 msgstr ""
 
@@ -10075,7 +10075,7 @@ msgstr "Uyarlanabilir Yerleşimi Değerlendir"
 msgid "Evaluation and host references"
 msgstr "Değerlendirme ve taşıyıcı referansları"
 
-#: crates/ui-egui/src/areas.rs:871
+#: crates/ui-egui/src/areas.rs:889
 msgid "Every area type needs a name."
 msgstr ""
 
@@ -11851,7 +11851,7 @@ msgstr "Çizilen Çizgilerden"
 msgid "From LandXML…"
 msgstr ""
 
-#: crates/ui-egui/src/areas.rs:205
+#: crates/ui-egui/src/areas.rs:223
 msgid "From Walls"
 msgstr ""
 
@@ -13878,7 +13878,7 @@ msgstr "Projedeki kimliği; her elemanın ve kütüphane kaydının olduğu gibi
 msgid "Its internal origin on this project's: where it was modelled, as it was modelled"
 msgstr "İç başlangıç noktası bu projeninkinin üzerinde: modellendiği yerde, modellendiği gibi"
 
-#: crates/ui-egui/src/areas.rs:410
+#: crates/ui-egui/src/areas.rs:428
 msgid "Its line is there already"
 msgstr ""
 
@@ -14653,8 +14653,8 @@ msgstr ""
 
 #: crates/core/src/commands.rs:384
 #: crates/core/src/takeoff.rs:314
-#: crates/ui-egui/src/areas.rs:717
-#: crates/ui-egui/src/areas.rs:724
+#: crates/ui-egui/src/areas.rs:735
+#: crates/ui-egui/src/areas.rs:742
 #: crates/ui-egui/src/lib.rs:8838
 #: crates/ui-egui/src/orbit/sweep_edit.rs:601
 #: crates/ui-egui/src/orbit/tools3d.rs:128
@@ -14860,11 +14860,11 @@ msgstr "Çizgi rengi"
 msgid "Line dash"
 msgstr "Çizgi deseni"
 
-#: crates/ui-egui/src/areas.rs:629
+#: crates/ui-egui/src/areas.rs:647
 msgid "Line on"
 msgstr ""
 
-#: crates/ui-egui/src/areas.rs:621
+#: crates/ui-egui/src/areas.rs:639
 msgid "Line on:"
 msgstr ""
 
@@ -15033,7 +15033,7 @@ msgid "Listening on 127.0.0.1, port {}: agents connect with bimcraft-cli mcp --c
 msgstr "127.0.0.1, port {} dinleniyor: ajanlar bimcraft-cli mcp --connect {} ile bağlanır"
 
 #: crates/core/src/areas.rs:166
-#: crates/ui-egui/src/areas.rs:255
+#: crates/ui-egui/src/areas.rs:273
 msgid "Livable"
 msgstr ""
 
@@ -16850,14 +16850,14 @@ msgid "N/S"
 msgstr "K/G"
 
 #: crates/core/src/areas.rs:455
-#: crates/core/src/render.rs:6400
+#: crates/core/src/render.rs:6403
 msgid "NOT ENCLOSED"
 msgstr "KAPALI DEĞİL"
 
 #: crates/core/src/model.rs:2763
 #: crates/ui-egui/src/adaptive_editor.rs:672
 #: crates/ui-egui/src/adaptive_editor.rs:811
-#: crates/ui-egui/src/areas.rs:819
+#: crates/ui-egui/src/areas.rs:837
 #: crates/ui-egui/src/cad.rs:89
 #: crates/ui-egui/src/clouds.rs:108
 #: crates/ui-egui/src/codes.rs:975
@@ -16923,12 +16923,12 @@ msgstr "Önce ek hükme ad verin"
 msgid "Name the code first"
 msgstr "Önce yönetmeliğe ad verin"
 
-#: crates/ui-egui/src/areas.rs:825
+#: crates/ui-egui/src/areas.rs:843
 msgid "Name {}"
 msgstr ""
 
 #: crates/ui-egui/src/adaptive_editor.rs:726
-#: crates/ui-egui/src/areas.rs:645
+#: crates/ui-egui/src/areas.rs:663
 #: crates/ui-egui/src/editor/types_dialog.rs:515
 #: crates/ui-egui/src/editor/types_dialog.rs:632
 #: crates/ui-egui/src/editor/work_plane.rs:212
@@ -17142,7 +17142,7 @@ msgstr ""
 msgid "New Style"
 msgstr "Yeni Stil"
 
-#: crates/ui-egui/src/areas.rs:837
+#: crates/ui-egui/src/areas.rs:855
 #: crates/ui-egui/src/browser.rs:1856
 #: crates/ui-egui/src/editor/types_dialog.rs:247
 #: crates/ui-rune/src/family/dialogs/types.rs:244
@@ -17296,7 +17296,7 @@ msgstr "Bu adda bir kategori yok."
 msgid "No channel declared"
 msgstr "Kanal bildirilmemiş"
 
-#: crates/ui-egui/src/areas.rs:418
+#: crates/ui-egui/src/areas.rs:436
 msgid "No closed loop of area lines here"
 msgstr ""
 
@@ -18019,9 +18019,9 @@ msgid "Numerical"
 msgstr "Sayısal"
 
 #: crates/ui-egui/src/adaptive_editor.rs:767
-#: crates/ui-egui/src/areas.rs:598
-#: crates/ui-egui/src/areas.rs:746
-#: crates/ui-egui/src/areas.rs:843
+#: crates/ui-egui/src/areas.rs:616
+#: crates/ui-egui/src/areas.rs:764
+#: crates/ui-egui/src/areas.rs:861
 #: crates/ui-egui/src/background.rs:333
 #: crates/ui-egui/src/background_grid.rs:113
 #: crates/ui-egui/src/cad.rs:141
@@ -18269,7 +18269,7 @@ msgstr ""
 msgid "Offset from Surface:"
 msgstr "Yüzeyden Öteleme:"
 
-#: crates/ui-egui/src/areas.rs:276
+#: crates/ui-egui/src/areas.rs:294
 msgid "Offset isn't a length: {}"
 msgstr ""
 
@@ -18278,7 +18278,7 @@ msgstr ""
 msgid "Offset takes reference planes and reference lines: edit a form's sketch to offset its lines."
 msgstr "Ötele referans düzlemlerini ve referans çizgilerini alır: bir formun çizgilerini ötelemek için taslağını düzenleyin."
 
-#: crates/ui-egui/src/areas.rs:631
+#: crates/ui-egui/src/areas.rs:649
 #: crates/ui-egui/src/draw.rs:414
 #: crates/ui-egui/src/editor/modify.rs:531
 #: crates/ui-egui/src/lib.rs:8603
@@ -19592,7 +19592,7 @@ msgstr "Yolu Seç: referans düzlemlerini, referans çizgilerini veya formların
 msgid "Pick Point and Specify"
 msgstr "Noktayı Seç ve Belirt"
 
-#: crates/ui-egui/src/areas.rs:209
+#: crates/ui-egui/src/areas.rs:227
 #: crates/ui-egui/src/draw.rs:382
 msgid "Pick Walls"
 msgstr "Duvarları Seç"
@@ -19609,7 +19609,7 @@ msgstr "Duvarları Seç: imlecin altındaki duvarın çekirdek yüzünde bir sı
 msgid "Pick Walls: a boundary line on the wall's finish face under the pointer."
 msgstr "Duvarları Seç: imlecin altındaki duvarın bitmiş yüzünde bir sınır çizgisi."
 
-#: crates/ui-egui/src/areas.rs:207
+#: crates/ui-egui/src/areas.rs:225
 msgid "Pick Walls: an area line along the side of each wall clicked; Space turns it to the other side, Tab takes the walls joined to it too"
 msgstr ""
 
@@ -21565,8 +21565,8 @@ msgstr "Sorgu"
 msgid "Query used"
 msgstr "Kullanılan sorgu"
 
-#: crates/core/src/render.rs:6400
-#: crates/core/src/render.rs:6646
+#: crates/core/src/render.rs:6403
+#: crates/core/src/render.rs:6649
 msgid "REDUNDANT"
 msgstr "YİNELENEN"
 
@@ -26957,7 +26957,7 @@ msgstr ""
 msgid "Taken From Wall"
 msgstr ""
 
-#: crates/ui-egui/src/areas.rs:525
+#: crates/ui-egui/src/areas.rs:543
 msgid "Takes each of those lines from its wall again, where the wall is now"
 msgstr ""
 
@@ -27375,7 +27375,7 @@ msgstr "O merdivenin tipi yok: katına kadar dolu."
 msgid "That symbol is gone."
 msgstr "O simge artık yok."
 
-#: crates/ui-egui/src/areas.rs:287
+#: crates/ui-egui/src/areas.rs:305
 msgid "That wall already has its line there."
 msgstr ""
 
@@ -27448,12 +27448,24 @@ msgstr "Ajan yanıt vermedi."
 msgid "The arc doesn't fit: pick two straight lines that meet at an angle, long enough for it."
 msgstr "Yay sığmıyor: bir açıyla buluşan ve yay için yeterince uzun iki düz çizgi seçin."
 
-#: crates/ui-egui/src/areas.rs:502
+#: crates/ui-egui/src/areas.rs:520
 msgid "The area lines are on their walls again, and the areas are up to date."
 msgstr ""
 
 #: crates/ui-egui/src/site/planting.rs:304
 msgid "The area planted with these plants; shares left empty split what is left"
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:153
+msgid "The area {} no longer has a square footage: nothing closes round it alone. Its area plan shows where."
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:158
+msgid "The areas {} and {} more no longer have a square footage: nothing closes round each alone. Their area plan shows where."
+msgstr ""
+
+#: crates/ui-egui/src/areas.rs:155
+msgid "The areas {} no longer have a square footage: nothing closes round each alone. Their area plan shows where."
 msgstr ""
 
 #: crates/ui-egui/src/cowork/chat.rs:193
@@ -27940,7 +27952,7 @@ msgstr "Çizgiler kırmızıyla gösteriliyor."
 msgid "The lines don't meet: they're parallel, or an arc's circle misses the other."
 msgstr "Çizgiler buluşmuyor: paraleller ya da bir yayın çemberi diğerini ıskalıyor."
 
-#: crates/ui-egui/src/areas.rs:358
+#: crates/ui-egui/src/areas.rs:376
 msgid "The lines round {} don't close yet, so it has no square footage."
 msgstr ""
 
@@ -28277,7 +28289,7 @@ msgstr ""
 msgid "The project measures room areas at {}; this code at {}."
 msgstr ""
 
-#: crates/ui-egui/src/areas.rs:695
+#: crates/ui-egui/src/areas.rs:713
 msgid "The project needs a level and an area set before it can have an area plan."
 msgstr ""
 
@@ -28676,7 +28688,7 @@ msgstr "Projenin kullandığı gerilimler; her biri bir cihazın alabileceği en
 msgid "The wall's profile is sketched in a view that looks at it. Pick one to open:"
 msgstr "Duvarın profili ona bakan bir görünümde çizilir. Açmak için birini seçin:"
 
-#: crates/ui-egui/src/areas.rs:789
+#: crates/ui-egui/src/areas.rs:807
 msgid "The walls of this level don't close round the building, so no lines were drawn: pick walls or draw them."
 msgstr ""
 
@@ -29063,7 +29075,7 @@ msgstr "Bu öğe yeniden adlandırılamaz."
 msgid "This kind of entry is not deleted here"
 msgstr "Bu tür kayıt burada silinmez"
 
-#: crates/ui-egui/src/areas.rs:739
+#: crates/ui-egui/src/areas.rs:757
 msgid "This level has one already: OK opens it."
 msgstr ""
 
@@ -29612,12 +29624,12 @@ msgid "Total"
 msgstr "Toplam"
 
 #: crates/core/src/schedule.rs:981
-#: crates/ui-egui/src/areas.rs:820
+#: crates/ui-egui/src/areas.rs:838
 #: crates/ui-egui/src/properties.rs:280
 msgid "Total Group"
 msgstr ""
 
-#: crates/ui-egui/src/areas.rs:827
+#: crates/ui-egui/src/areas.rs:845
 msgid "Total Group {}"
 msgstr ""
 
@@ -29899,7 +29911,7 @@ msgstr "İki Parçalı"
 msgid "Two Studs"
 msgstr "İki Dikme"
 
-#: crates/ui-egui/src/areas.rs:876
+#: crates/ui-egui/src/areas.rs:894
 msgid "Two area types are called {}."
 msgstr ""
 
@@ -29919,7 +29931,7 @@ msgstr "İki ve üç tuşlu kısayollar düz yazılır, Duvar için W sonra A. B
 #: crates/core/src/model.rs:2764
 #: crates/core/src/takeoff.rs:318
 #: crates/ui-egui/src/adaptive_editor.rs:731
-#: crates/ui-egui/src/areas.rs:683
+#: crates/ui-egui/src/areas.rs:701
 #: crates/ui-egui/src/editor/dimensions.rs:1145
 #: crates/ui-egui/src/editor/edit_label.rs:426
 #: crates/ui-egui/src/editor/nested.rs:280
@@ -30040,7 +30052,7 @@ msgstr "Tip veya eleman"
 msgid "Type or paste an ID, a GUID or an IFC GlobalId."
 msgstr "Bir kimlik, GUID veya IFC GlobalId yazın ya da yapıştırın."
 
-#: crates/ui-egui/src/areas.rs:341
+#: crates/ui-egui/src/areas.rs:359
 msgid "Type the area's name on the Options Bar first, such as MAIN LEVEL."
 msgstr ""
 
@@ -30106,7 +30118,7 @@ msgstr "Projenin nerede olduğunu ya da sistemin adını veya kodunu yazın."
 msgid "Type {}"
 msgstr ""
 
-#: crates/ui-egui/src/areas.rs:674
+#: crates/ui-egui/src/areas.rs:692
 #: crates/ui-egui/src/notes.rs:458
 #: crates/ui-egui/src/plants.rs:693
 #: crates/ui-egui/src/typeprops.rs:85
@@ -30125,8 +30137,8 @@ msgstr "Virgülle ayrılmış tipler (boş: tümü):"
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:8757
-#: crates/core/src/render.rs:9273
+#: crates/core/src/render.rs:8761
+#: crates/core/src/render.rs:9277
 msgid "UP"
 msgstr "ÇIK"
 
@@ -30490,7 +30502,7 @@ msgstr "Yukarı, sonra Sol"
 msgid "Up, then Right"
 msgstr "Yukarı, sonra Sağ"
 
-#: crates/ui-egui/src/areas.rs:526
+#: crates/ui-egui/src/areas.rs:544
 msgid "Update Area Lines"
 msgstr ""
 
@@ -30638,8 +30650,8 @@ msgstr "Monolitik merdivende yalnızca Eğik Basamak Yüzü profiliyle kullanıl
 msgid "Used by: {}"
 msgstr "Kullanan: {}"
 
-#: crates/ui-egui/src/areas.rs:660
-#: crates/ui-egui/src/areas.rs:668
+#: crates/ui-egui/src/areas.rs:678
+#: crates/ui-egui/src/areas.rs:686
 msgid "Used names"
 msgstr ""
 
@@ -31330,11 +31342,11 @@ msgstr ""
 msgid "Walls"
 msgstr "Duvarlar"
 
-#: crates/ui-egui/src/areas.rs:514
+#: crates/ui-egui/src/areas.rs:532
 msgid "Walls moved: 1 area line is off its wall."
 msgstr ""
 
-#: crates/ui-egui/src/areas.rs:515
+#: crates/ui-egui/src/areas.rs:533
 msgid "Walls moved: {} area lines are off their walls."
 msgstr ""
 
@@ -31872,7 +31884,7 @@ msgstr "İletkenler"
 msgid "Without the code: the host lets you in"
 msgstr "Kod olmadan: oturum sahibi sizi içeri alır"
 
-#: crates/ui-egui/src/areas.rs:588
+#: crates/ui-egui/src/areas.rs:606
 msgid "Without this line these areas are one. Which one stays?"
 msgstr ""
 
@@ -33313,7 +33325,7 @@ msgstr "merdiven: {}"
 msgid "start"
 msgstr "başlangıç"
 
-#: crates/ui-egui/src/areas.rs:647
+#: crates/ui-egui/src/areas.rs:665
 msgid "such as MAIN LEVEL"
 msgstr ""
 
@@ -33684,7 +33696,7 @@ msgstr "{} yanıt dışarıda bırakıldı"
 msgid "{} are in your Co-Work session: closing BIMCraft ends it for them, and they keep a read-only copy."
 msgstr "{} Birlikte Çalış oturumunuzda: BIMCraft'ı kapatmak oturumu onlar için bitirir ve salt okunur bir kopya onlarda kalır."
 
-#: crates/ui-egui/src/areas.rs:520
+#: crates/ui-egui/src/areas.rs:538
 msgid "{} areas show the square footage from before."
 msgstr ""
 
@@ -33995,7 +34007,7 @@ msgstr "{} bir raporlama parametresidir: bir ölçüyü okur, asla yönetmez."
 msgid "{} is a sweep: its profile would face the wrong way, so it isn't mirrored or turned over."
 msgstr "{} bir süpürmedir: profili ters yöne bakacağı için aynalanmaz ya da ters çevrilmez."
 
-#: crates/ui-egui/src/areas.rs:356
+#: crates/ui-egui/src/areas.rs:374
 msgid "{} is already in this loop, so {} has no square footage: draw a line between them, or delete one."
 msgstr ""
 
@@ -34012,7 +34024,7 @@ msgstr "{}, yerinde kalan bir referans olan {} üzerine çizilmiş: onu terk ede
 msgid "{} is editing this: it is theirs for the moment"
 msgstr "{} bunu düzenliyor: şimdilik onda"
 
-#: crates/ui-egui/src/areas.rs:430
+#: crates/ui-egui/src/areas.rs:448
 msgid "{} is here already"
 msgstr ""
 
@@ -34155,7 +34167,7 @@ msgstr "{} satır {}: {}"
 msgid "{} line(s) on the clipboard."
 msgstr "Panoda {} çizgi var."
 
-#: crates/ui-egui/src/areas.rs:291
+#: crates/ui-egui/src/areas.rs:309
 msgid "{} lines brought back to their walls."
 msgstr ""
 
@@ -34794,7 +34806,7 @@ msgstr "{}: 3B görünümde yatay bir yüzün üzerinde durur (bir döşemenin �
 msgid "{}: in the 3D view its points go on a level face (the top of a floor, a column, a flat roof or a level): point at one"
 msgstr "{}: 3B görünümde noktaları yatay bir yüze gider (bir döşemenin veya kolonun üstü, düz bir çatı ya da bir kat): birini gösterin"
 
-#: crates/ui-egui/src/areas.rs:412
+#: crates/ui-egui/src/areas.rs:430
 msgid "{}: no stud layer, so at the finish"
 msgstr ""
 

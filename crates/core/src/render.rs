@@ -4954,6 +4954,9 @@ fn annotation_of(n: f64, scale: f64) -> f32 {
     (n * scale / sheet::DENSITY).clamp(0.1, 10.0) as f32
 }
 
+/// An area's name and what it covers, as an area plan writes them: how far below its place each is, and how tall, in px.
+pub(crate) const AREA_LABEL: [(f32, f32); 2] = [(-9.0, 13.0), (9.0, 12.0)];
+
 /// A dash, 2 mm on and 1 mm off on the paper.
 pub(crate) const DASHED: [f32; 2] = [10.0, 5.0];
 
@@ -6648,8 +6651,9 @@ pub(crate) fn plan_raw(
                 };
                 let (x, y) = d.view.px(a.label.unwrap_or(a.point));
                 let from = d.prims.len();
-                d.text(&a.name, (x, y - 9.0), 13.0, INK);
-                d.text(&covers, (x, y + 9.0), 12.0, INK);
+                let [name, number] = AREA_LABEL;
+                d.text(&a.name, (x, y + name.0), name.1, INK);
+                d.text(&covers, (x, y + number.0), number.1, INK);
                 d.grow(from, (x, y));
             }
             Element::Dimension(dm) if m.annotation_in(e, key, up) && inside(dm.at) => dimension(&mut d, m, dm),

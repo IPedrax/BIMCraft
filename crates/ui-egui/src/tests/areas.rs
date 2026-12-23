@@ -755,3 +755,19 @@ fn the_area_tools_in_every_look() {
         }
     }
 }
+
+#[test]
+fn an_area_a_wall_swallows_is_named_in_the_floor_plan_where_the_wall_was_moved() {
+    let mut h = named();
+    let key = h.state().plan_key().unwrap();
+    let porch = json!({"level": key, "points": [[0, 2000], [-3000, 2000], [-3000, 6000], [0, 6000]]});
+    assert!(h.state_mut().run("area_line", porch).is_some(), "{}", h.state().status.text);
+    let placed = h.state_mut().run("area", json!({"level": key, "point": [-1500, 4000], "name": "PORCH", "type": "Porch"}));
+    assert!(placed.is_some(), "{}", h.state().status.text);
+    let level = h.state().session.model.levels()[0].0;
+    h.state_mut().open_sheet(Sheet::Plan(level));
+    h.run();
+    shove(&mut h, 0.0, -5000.0);
+    let said = &h.state().status;
+    assert!(!said.error && said.text.contains("PORCH no longer has a square footage"), "{}", said.text);
+}

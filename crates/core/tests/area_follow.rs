@@ -466,4 +466,34 @@ mod tests {
         assert!(look(&s).off_walls().is_empty());
         assert_eq!(s.model.lookup().rare("arealine").count(), 5);
     }
+
+    #[test]
+    fn a_label_a_wall_goes_over_is_put_back_inside_its_area_and_others_stay() {
+        let mut s = Session::new();
+        let [_, _, _, east] = house(&mut s);
+        run(&mut s, "area_plan", json!({"level": "Level 1"}));
+        run(&mut s, "area_line", json!({"walls": "exterior"}));
+        run(&mut s, "area_line", json!({"points": [[10_040.5, 2_000], [14_000, 2_000], [14_000, 6_000], [10_040.5, 6_000]]}));
+        let area = |s: &mut Session, x: f64, name: &str, of: &str| {
+            ids(&json!([run(s, "area", json!({"point": [x, 4_000], "name": name, "type": of}))["id"]]))[0]
+        };
+        let main = area(&mut s, 5_000.0, "MAIN", "Livable");
+        let porch = area(&mut s, 12_000.0, "PORCH", "Porch");
+        let label = |s: &Session, id: Id| match s.model.elements.get(id) {
+            Some(Element::Area(a)) => (a.point, a.label),
+            _ => panic!(),
+        };
+        let told = run(&mut s, "move", json!({"ids": [east], "by": [100, 0]}));
+        assert!(told.get("area_labels").is_none(), "clear of the wall still: {told}");
+        // The wall ends just short of the porch's point, so its name lies across it.
+        let told = run(&mut s, "move", json!({"ids": [east], "by": [1_700, 0]}));
+        assert_eq!(told["area_labels"], json!([porch]), "{told}");
+        assert_eq!(label(&s, porch), (P2(12_000.0, 4_000.0), Some(P2((11_840.5 + 14_000.0) / 2.0, 4_000.0))));
+        assert_eq!(label(&s, main), (P2(5_000.0, 4_000.0), None));
+        run(&mut s, "undo", json!({}));
+        assert_eq!(label(&s, porch).1, None);
+        // Past the whole porch: it is said by id.
+        let told = run(&mut s, "move", json!({"ids": [east], "by": [6_000, 0]}));
+        assert_eq!(told["areas_lost"], json!([porch]), "{told}");
+    }
 }

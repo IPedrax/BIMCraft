@@ -30,7 +30,7 @@ msgstr "Approvato"
 msgid "Area"
 msgstr "Superficie"
 
-#: crates/core/src/commands/areas.rs:626
+#: crates/core/src/commands/areas.rs:636
 msgid "Area Plan"
 msgstr "Pianta delle aree"
 
@@ -38,7 +38,7 @@ msgstr "Pianta delle aree"
 msgid "Area Set"
 msgstr "Insieme di aree"
 
-#: crates/core/src/commands/areas.rs:667
+#: crates/core/src/commands/areas.rs:677
 msgid "Area Summary"
 msgstr "Riepilogo aree"
 
@@ -103,7 +103,7 @@ msgstr "Categoria"
 msgid "Ceiling Luminaire"
 msgstr "Plafoniera"
 
-#: crates/core/src/render.rs:6766
+#: crates/core/src/render.rs:6770
 msgid "Ceiling Plan"
 msgstr "Pianta dei controsoffitti"
 
@@ -214,8 +214,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr "Taglia negli appunti"
 
-#: crates/core/src/render.rs:8757
-#: crates/core/src/render.rs:9273
+#: crates/core/src/render.rs:8761
+#: crates/core/src/render.rs:9277
 msgid "DN"
 msgstr "GIÙ"
 
@@ -758,7 +758,7 @@ msgid "Mounting Height"
 msgstr "Altezza di installazione"
 
 #: crates/core/src/areas.rs:455
-#: crates/core/src/render.rs:6400
+#: crates/core/src/render.rs:6403
 msgid "NOT ENCLOSED"
 msgstr "NON CHIUSA"
 
@@ -960,8 +960,8 @@ msgstr "Progetto n."
 msgid "Property Line"
 msgstr "Confine di proprietà"
 
-#: crates/core/src/render.rs:6400
-#: crates/core/src/render.rs:6646
+#: crates/core/src/render.rs:6403
+#: crates/core/src/render.rs:6649
 msgid "REDUNDANT"
 msgstr "RIDONDANTE"
 
@@ -1340,8 +1340,8 @@ msgstr "Taratura"
 msgid "Type"
 msgstr "Tipo"
 
-#: crates/core/src/render.rs:8757
-#: crates/core/src/render.rs:9273
+#: crates/core/src/render.rs:8761
+#: crates/core/src/render.rs:9277
 msgid "UP"
 msgstr "SU"
 
