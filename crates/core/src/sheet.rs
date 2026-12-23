@@ -17,6 +17,7 @@ use crate::pen::Pen;
 use crate::render::{self, Drawing, PAPER, Part, Prim, Rgb, View};
 use crate::{font, schedule, table, view3d};
 
+mod columns;
 pub(crate) mod detail;
 mod panel;
 
@@ -77,6 +78,10 @@ fn framing_in(m: &Model, work: &Work, view: impl Key, scale: f64) -> Option<View
         // A rebar detail draws its own picture, at the scale it is placed at.
         Element::RebarDetail(rd) => {
             let (width, height) = detail::size(m, rd, k)?;
+            return Some(View { angle: 0.0, scale: k, cx: 0.0, cy: 0.0, width, height });
+        }
+        Element::ColumnSchedule(cs) => {
+            let (width, height) = columns::size(m, cs, k)?;
             return Some(View { angle: 0.0, scale: k, cx: 0.0, cy: 0.0, width, height });
         }
         Element::View3D(v) => {
@@ -1856,6 +1861,10 @@ fn view_into(
         // Its name and its scale go under it, as any scaled view's do.
         Some(Element::RebarDetail(rd)) => {
             detail::draw(d, m, rd, view.scale, (ox, oy));
+            return Some(true);
+        }
+        Some(Element::ColumnSchedule(cs)) => {
+            columns::draw(d, m, cs, view.scale, (ox, oy), drawn);
             return Some(true);
         }
         Some(Element::View3D(v)) => {

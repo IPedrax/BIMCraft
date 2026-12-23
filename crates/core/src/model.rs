@@ -350,6 +350,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// keeps snapshots of its schedules (`schedule_snapshots`). An earlier build leaves them out, says so, and lists the same rows.
 /// 22 also: a project may hold rooms not placed yet (the `unplacedroom` category). An earlier build of 22 refuses a file with one
 /// (an unknown variant); a file without them needs no step.
+/// 22 also: a project may hold graphical column schedules (the `columnschedule` category), which an earlier build of 22 refuses in
+/// the same way; a file without them needs no step.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -3805,6 +3807,11 @@ macro_rules! visit_refs {
             }
             Element::PanelSchedule(ps) => f(& $($m)? ps.panel),
             Element::RebarDetail(rd) => f(& $($m)? rd.host),
+            Element::ColumnSchedule(cs) => {
+                if let Some(g) = & $($m)? cs.from { f(g) }
+                if let Some(g) = & $($m)? cs.to { f(g) }
+                for g in & $($m)? cs.hidden_levels { f(g) }
+            }
             Element::Schedule(sc) => {
                 if let Some(t) = & $($m)? sc.takeoff
                     && let Some(g) = & $($m)? t.level
@@ -4424,6 +4431,8 @@ pub enum Element {
     /// A reinforced member's detail drawing, a view of its own that goes on a sheet: its bars' sets tagged, its sections and its
     /// steel list, drawn from the member and its bars as they are ([`crate::rebar_detail`]).
     RebarDetail(crate::rebar_detail::RebarDetail),
+    /// The columns drawn side by side against the levels, a view of its own that goes on a sheet ([`crate::column_schedule`]).
+    ColumnSchedule(crate::column_schedule::ColumnSchedule),
     /// The project's information (Revit's Project Information): one in a project at most.
     #[serde(rename = "project")]
     ProjectInfo(crate::project_info::ProjectInfo),
@@ -4747,6 +4756,7 @@ impl Element {
             Element::Circuit(_) => "circuit",
             Element::PanelSchedule(_) => "panelschedule",
             Element::RebarDetail(_) => "rebardetail",
+            Element::ColumnSchedule(_) => "columnschedule",
             Element::Section(_) => "section",
             Element::Elevation(_) => "elevation",
             Element::Sheet(_) => "sheet",
@@ -10172,6 +10182,7 @@ impl Model {
             | Element::Schedule(_)
             | Element::PanelSchedule(_)
             | Element::RebarDetail(_)
+            | Element::ColumnSchedule(_)
             | Element::Link(_)
             | Element::ProjectInfo(_)
             | Element::UnplacedRoom(_)
@@ -11509,6 +11520,7 @@ impl Model {
             Some(Element::Schedule(sc)) => Some(&sc.name),
             Some(Element::PanelSchedule(ps)) => Some(&ps.name),
             Some(Element::RebarDetail(rd)) => Some(&rd.name),
+            Some(Element::ColumnSchedule(cs)) => Some(&cs.name),
             Some(Element::View3D(v)) => Some(&v.name),
             Some(Element::PlanView(v)) => Some(&v.name),
             Some(Element::DetailView(v)) => Some(&v.name),
@@ -11528,7 +11540,7 @@ impl Model {
             })
             .collect();
         let mut ids: BTreeSet<Id> = lookup.levels().filter(|id| !primary.contains(&self.guid(*id))).collect();
-        for cat in ["planview", "section", "elevation", "detail", "schedule", "panelschedule", "rebardetail", "view3d"] {
+        for cat in ["planview", "section", "elevation", "detail", "schedule", "panelschedule", "rebardetail", "columnschedule", "view3d"] {
             ids.extend(lookup.rare(cat));
         }
         ids
@@ -14527,6 +14539,12 @@ impl Model {
                 crate::panel_schedule::check(self, &who, ps)?;
                 if !view_names.insert(ps.name.as_str()) {
                     return Err(format!("{who}: another view is already named `{}`", ps.name));
+                }
+            }
+            Element::ColumnSchedule(cs) => {
+                crate::column_schedule::check(self, &who, cs)?;
+                if !view_names.insert(cs.name.as_str()) {
+                    return Err(format!("{who}: another view is already named `{}`", cs.name));
                 }
             }
             Element::RebarDetail(rd) => {
