@@ -3989,6 +3989,15 @@ pub static ALL: &[Command] = &[
         rotate_pattern,
     ),
     edit(
+        "move_pattern",
+        ui_msg!("Move Pattern"),
+        &[],
+        "{id, view?, by: [x, y]} moves the pattern of a filled region, a floor or a toposolid by `by`, plan mm, or of a wall mm along and \
+         up the section or elevation `view` that shows it, the element staying as it is. A locked pattern moved along its line stays \
+         locked, and moved off it is unlocked. Returns what `align_pattern` does",
+        move_pattern,
+    ),
+    edit(
         "make_line_pattern",
         ui_msg!("Make Line Pattern"),
         &[],
@@ -34387,6 +34396,23 @@ fn rotate_pattern(s: &mut Session, p: &Value) -> R {
     } else if let Some((origin, angle, now)) = s.model.elements.get(id).and_then(|e| lock::of(&s.model, e, at)) {
         let origin = micron(lock::turned_about(origin, about, by.to_radians()));
         lock::put(s.model_mut(), id, at, (origin, lock::half_turn(angle + by), now));
+    }
+    Ok(pattern_reply(&s.model, id, at))
+}
+
+fn move_pattern(s: &mut Session, p: &Value) -> R {
+    use crate::fills::{lock, side};
+    let c = "move_pattern";
+    only(c, p, &["id", "view", "by"])?;
+    let (id, at, view) = pattern_of(c, &s.model, p)?;
+    let by = point_req(c, p, "by")?;
+    if let Some(view) = view.filter(|_| at != lock::Place::Plan) {
+        let (side, now) = side::moved(&s.model, view, id, by).map_err(|e| bad(c, e))?;
+        if let Some(Element::Wall(w)) = s.model_mut().elements.get_mut(id) {
+            w.surface_patterns.set(side, now);
+        }
+    } else if let Some((origin, angle, now)) = s.model.elements.get(id).and_then(|e| lock::of(&s.model, e, at)) {
+        lock::put(s.model_mut(), id, at, (micron(origin + by), angle, now));
     }
     Ok(pattern_reply(&s.model, id, at))
 }

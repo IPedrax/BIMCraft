@@ -3173,7 +3173,7 @@ impl BimApp {
                 match drag {
                     Drag::Move { base, .. } => {
                         let by = self.dragged(&model, level, &view, base, q, &self.selection, mods.shift || self.constrain);
-                        if by.length() > 0.0 && !self.move_point(by) {
+                        if by.length() > 0.0 && !self.shift_pattern(by) && !self.move_point(by) {
                             // An elevation taken alone is taken by its mark, which goes apart from its line.
                             match self.selection.as_slice() {
                                 &[id] if matches!(model.elements.get(id), Some(Element::Elevation(_))) => {
@@ -3581,7 +3581,12 @@ impl BimApp {
                         let id = model.next_id;
                         ghost(&p, Place::at(p.clip_rect().min), &render::sketch(&model, view, id, &e), &[id], &|pt| pt);
                     }
-                    None => ghost(&p, d.place, &d, &self.selection, &|q| q + vec2(b.0 - a.0, b.1 - a.1)),
+                    None => {
+                        let by = vec2(b.0 - a.0, b.1 - a.1);
+                        if !self.paint_shifted(&p, d.place, &d, by) {
+                            ghost(&p, d.place, &d, &self.selection, &|q| q + by);
+                        }
+                    }
                 }
             }
             (Some(Drag::Box(from)), Some(q)) => p.extend(box_shapes(rect, from, q)),
@@ -3689,12 +3694,7 @@ impl BimApp {
         inside: impl Fn((f32, f32), (f32, f32), bool) -> Vec<Id>,
     ) -> Vec<Shape> {
         let local = |p: Pos2| (p.x - rect.min.x, p.y - rect.min.y);
-        if response.drag_started_by(PointerButton::Primary)
-            && self.tool == Tool::Modify
-            && self.canvas.crop_drag.is_none()
-            && self.canvas.callout_drag.is_none()
-            && self.canvas.callout_mark_drag.is_none()
-            && self.canvas.level_grip.is_none()
+        if self.drag_begins(response)
             && let Some(o) = ui.input(|i| i.pointer.press_origin()).map(local)
         {
             self.canvas.prior = None;
@@ -3711,6 +3711,43 @@ impl BimApp {
             (Some(Drag::Box(from)), Some(q)) => box_shapes(rect, from, q),
             _ => Vec::new(),
         }
+    }
+
+    /// Whether a drag of the section, elevation or sheet on screen begins now, and nothing of the view's own has it.
+    fn drag_begins(&self, response: &Response) -> bool {
+        response.drag_started_by(PointerButton::Primary)
+            && self.tool == Tool::Modify
+            && self.canvas.crop_drag.is_none()
+            && self.canvas.callout_drag.is_none()
+            && self.canvas.callout_mark_drag.is_none()
+            && self.canvas.level_grip.is_none()
+    }
+
+    /// A drag in a section or an elevation, of the view `v`, that began `over` the wall or the roof whose pattern is picked: it shifts the
+    /// pattern, to the nearest 10 mm, straight across or up with `Shift`. Whether one is on, for no selection box to be drawn, and how far
+    /// it has gone, in the view's terms.
+    pub(crate) fn pattern_drag(&mut self, ui: &Ui, response: &Response, rect: Rect, v: &View, over: bool) -> Option<P2> {
+        let local = |p: Pos2| (p.x - rect.min.x, p.y - rect.min.y);
+        if self.drag_begins(response)
+            && over
+            && let Some(o) = ui.input(|i| i.pointer.press_origin()).map(local)
+        {
+            self.canvas.prior = None;
+            self.canvas.drag = Some(Drag::Move { base: v.mm(o) });
+        }
+        let base = self.canvas.moving_from()?;
+        let to = ui.input(|i| i.pointer.latest_pos()).map_or(base, |p| v.mm(local(p)));
+        let mut by = P2(((to.0 - base.0) / 10.0).round() * 10.0, ((to.1 - base.1) / 10.0).round() * 10.0);
+        if ui.input(|i| i.modifiers.shift) || self.constrain {
+            by = if by.0.abs() >= by.1.abs() { P2(by.0, 0.0) } else { P2(0.0, by.1) };
+        }
+        if response.drag_stopped() {
+            self.canvas.drag = None;
+            if self.finish_drag() && by.length() > 0.0 {
+                self.shift_pattern(by);
+            }
+        }
+        Some(by)
     }
 
     /// The navigation bar of view `id`, at its top right as in Revit: fit, zoom in, zoom out.
@@ -5813,6 +5850,11 @@ impl BimApp {
         let again = if copy { Tool::Copy(Some(from)) } else { Tool::Move(Some(from)) };
         if from.dist(to) <= TOL {
             self.tool = again;
+            return;
+        }
+        if !copy && self.picked_pattern().is_some() {
+            self.tool = again;
+            self.shift_pattern(to - from);
             return;
         }
         if !copy && self.move_point(to - from) {

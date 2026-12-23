@@ -188,6 +188,10 @@ fn align_turns_the_whole_pattern_onto_a_sloping_line_and_offers_a_padlock_that_m
     h.state_mut().run("rotate", json!({"ids": [grid], "about": [500, 500], "angle": 10}));
     h.run();
     assert!((angle(&h, region) - SLOPE - 10.0).abs() < 0.01, "{}", angle(&h, region));
+    // Turned by hand it lets go, and says of what, by its name.
+    h.state_mut().run("rotate_pattern", json!({"id": region, "about": [0, 0], "angle": 5}));
+    assert!(h.state().status.text.ends_with("follows Grid 1."), "{}", h.state().status.text);
+    h.state_mut().run("undo", json!({}));
     // The shut padlock shows with Align on, or its element selected, and unlocks on a click.
     key(&mut h, Key::Escape);
     key(&mut h, Key::Escape);
@@ -259,6 +263,36 @@ fn tab_picks_a_pattern_by_a_line_of_it_rotate_turns_it_and_delete_puts_it_back()
     h.state_mut().selection.clear();
     h.run();
     assert_eq!(h.state().pattern_picked, None);
+}
+
+#[test]
+fn move_the_arrow_keys_and_a_drag_shift_a_picked_pattern_and_leave_its_region() {
+    let (mut h, region, _) = tiled_floor();
+    h.state_mut().selection = vec![region];
+    h.run();
+    hover(&mut h, P2(2550.0, 2100.0));
+    key(&mut h, Key::Tab);
+    let sketch = field(&h, region, "sketch");
+    let at = |h: &Harness<BimApp>| -> [f64; 2] { serde_json::from_value(field(h, region, "pattern_origin")).unwrap() };
+    let was = at(&h);
+    shortcut(&mut h, "MV");
+    click(&mut h, P2(1500.0, 1500.0));
+    assert!(matches!(h.state().tool, Tool::Move(Some(_))), "{:?}", h.state().tool);
+    hover(&mut h, P2(3300.0, 2400.0));
+    h.event(Event::Text("100".into()));
+    h.run();
+    key(&mut h, Key::Enter);
+    let now = at(&h);
+    assert!(((now[0] - was[0]).hypot(now[1] - was[1]) - 100.0).abs() < 0.1, "{was:?} {now:?} {}", h.state().status.text);
+    assert_eq!((h.state().tool.clone(), h.state().pattern_picked), (Tool::Modify, Some(region)));
+    key(&mut h, Key::ArrowRight);
+    let right = at(&h);
+    assert!(right[0] > now[0] && right[1] == now[1], "{now:?} {right:?}");
+    assert_eq!(field(&h, region, "sketch"), sketch);
+    // Undo takes each back.
+    h.state_mut().run("undo", json!({}));
+    h.state_mut().run("undo", json!({}));
+    assert_eq!(at(&h), was);
 }
 
 #[test]
@@ -836,9 +870,43 @@ fn tab_picks_a_walls_pattern_in_a_section_and_rotate_and_delete_change_that_side
     assert!((angle - 45.0).abs() < 1.0, "{angle} {}", h.state().status.text);
     let w = h.state().session.model.wall(wall).unwrap();
     assert_eq!((w.surface_patterns.interior, w.start), (Default::default(), P2(3000.0, 500.0)));
+    // Move shifts the pattern alone, on that side alone, and stays with it picked.
+    let start = |h: &Harness<BimApp>| {
+        let to = h.state().session.model.wall(wall).unwrap().surface_patterns.exterior.start;
+        P2(to.0.unwrap(), to.1.unwrap())
+    };
+    let was = start(&h);
+    shortcut(&mut h, "MV");
+    click(&mut h, siding);
+    assert!(matches!(h.state().tool, Tool::Move(Some(_))), "{:?}", h.state().tool);
+    hover(&mut h, siding + P2(300.0, 1500.0));
+    h.event(Event::Text("130".into()));
+    h.run();
+    key(&mut h, Key::Enter);
+    assert!((was.dist(start(&h)) - 130.0).abs() < 0.1, "{was:?} {:?} {}", start(&h), h.state().status.text);
+    let was = start(&h);
+    key(&mut h, Key::ArrowUp);
+    assert!(start(&h).1 > was.1 && start(&h).0 == was.0);
+    let w = h.state().session.model.wall(wall).unwrap();
+    assert_eq!((w.start, w.surface_patterns.interior, h.state().pattern_picked), (P2(3000.0, 500.0), Default::default(), Some(wall)));
     // Delete puts the pattern back and leaves the wall.
     key(&mut h, Key::Delete);
     assert_eq!((cheek_lies(&h, wall), ids(&h, "wall").len()), ((0.0, false), 1), "{}", h.state().status.text);
     key(&mut h, Key::Escape);
     assert_eq!((h.state().pattern_picked, h.state().selection.as_slice()), (None, [wall].as_slice()));
+}
+
+#[test]
+fn a_drag_in_a_section_shifts_the_picked_pattern_and_draws_no_selection_box() {
+    let (mut h, roof, wall) = cheek();
+    let (_, siding) = on_slope_and_siding(&h, roof, wall);
+    h.state_mut().selection = vec![wall];
+    h.run();
+    hover(&mut h, siding - P2(0.0, 200.0));
+    key(&mut h, Key::Tab);
+    assert_eq!(h.state().pattern_picked, Some(wall));
+    drag(&mut h, siding, siding + P2(0.0, 150.0));
+    let start = h.state().session.model.wall(wall).unwrap().surface_patterns.exterior.start;
+    assert!(start.1.is_some(), "{start:?} {}", h.state().status.text);
+    assert_eq!((h.state().pattern_picked, h.state().selection.as_slice()), (Some(wall), [wall].as_slice()));
 }

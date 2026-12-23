@@ -951,7 +951,7 @@ it lies, and the command's reply and the status line say so (`unlocked`). A deta
 Not lockable: floors' edges and reference planes, which give dimensions no line in plan either.
 
 With a region, a floor or a toposolid selected alone, Tab over a line of its pattern picks the pattern (`pattern_pick.rs`): all its
-lines light, Rotate turns it, and Delete puts it back level from the project's zero, never deleting the element.
+lines light, Move, a drag and the arrow keys shift it (`move_pattern`), Rotate turns it, and Delete puts it back level from the project's zero, never deleting the element.
 
 ## Surface patterns in elevations
 
@@ -975,7 +975,7 @@ fascias, framing members, curtain walls and curved faces show none, nor a wall s
   lined up says nothing of the joints), how far it is turned, and its lock. It goes with the wall when that is moved, mirrored or
   scaled, and stays where it was on the building when the wall is stretched, flipped or split. A side never told counts from the
   project's zero, so untouched walls line up with each other wherever they stand. Straight upright walls only.
-- **Align, Rotate and the padlock** work there as in a plan, on the side the view sees, `align_pattern` and `rotate_pattern` taking the
+- **Align, Rotate and the padlock** work there as in a plan, on the side the view sees, `align_pattern`, `rotate_pattern` and `move_pattern` taking the
   `view` and points in its terms. Align's reference (`side::reference_at`) is what a dimension measures to there, another pattern's
   line, or a roof's slope seen edge on, its top or its underside (`side::slopes`). So the siding on a dormer's side wall is laid along
   the main roof's slope.
