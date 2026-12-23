@@ -912,8 +912,9 @@ the project gets no element and no step from a view, and the family only the pla
 the one at which, fitted, its annotation and pens are their size on paper, so names read as on a sheet and grow when it is
 zoomed (the wheel; the middle button moves it). The plan is `render::draw` with, over it, each component's forms seen from above
 at any height and, where a form crosses the level's cut plane (1200), its outline there in the cut pen (`render::family_plan`,
-`plan_cut`, the section's slicing turned on its side; from the form's recipe where a section's cut would be, its arcs arcs, a bite
-taken of it by another form drawn as the edge of what is left); a project's plans never cut a component. The ceiling plan is the
+`plan_cut`, the section's slicing turned on its side; from the form's recipe where a section's cut would be, its arcs drawn within
+a quarter pixel of their circles, and where another form takes a bite of it, or it is cut in regions that meet, the edges of
+what is left); a project's plans never cut a component. The ceiling plan is the
 project's.
 An elevation is a section's picture and drawing (`section_picture`, `section_over`): forms seen, Ref. Level a level with its name.
 The window paints each view's drawing as vectors, as it paints a project's plan (`Staged::draw_lines`, `canvas::paint`; egui
