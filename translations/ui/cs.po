@@ -45779,3 +45779,156 @@ msgstr "Horní"
 #: crates/ui-egui/src/orbit/fascias.rs:404
 #~ msgid "Vertical: the foot of a board up a gable cut plumb, covering the end of the eave's fascia"
 #~ msgstr ""
+
+#: crates/ui-egui/src/roof_edges.rs:335
+msgid "A plate offset raises that edge's eave over the others, or lowers it."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9359
+msgid "Click a framed floor, roof or wall where the callout starts. Esc cancels."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9363
+msgid "Click a framing member of a framed floor, roof or wall to tag it. Esc cancels."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:181
+msgid "Click a roof's level eave to run the fascia along it."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:222
+msgid "Click an eave of the fascia's roof to add it to the fascia, or one it runs on to take it off."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9361
+msgid "Click where the callout ends, or the same spot again to lay it across the field. Esc cancels."
+msgstr ""
+
+#: crates/ui-egui/src/roof_edges.rs:319
+msgid "Edge"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:641
+msgid "Fascia Depth"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:3063
+#: crates/ui-egui/src/lib.rs:7091
+msgid "Framing Callout"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7088
+msgid "Framing Callout: click a framed floor, roof or wall, then the line's end; it reads the members it crosses, as 2x10 JOISTS @ 16\" O.C. Click the same spot twice to lay it across the field"
+msgstr ""
+
+#: crates/core/src/graphics.rs:177
+#: crates/core/src/graphics.rs:185
+msgid "Framing Lines: Beams and Headers"
+msgstr ""
+
+#: crates/core/src/graphics.rs:178
+#: crates/core/src/graphics.rs:186
+msgid "Framing Lines: Blocking"
+msgstr ""
+
+#: crates/core/src/graphics.rs:176
+msgid "Framing Lines: Joists"
+msgstr ""
+
+#: crates/core/src/graphics.rs:184
+msgid "Framing Lines: Rafters"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:3064
+#: crates/ui-egui/src/lib.rs:7095
+msgid "Framing Tag"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7094
+msgid "Framing Tag: click a member of a framed floor, roof or wall to tag it with its size"
+msgstr ""
+
+#: crates/core/src/framing/tags.rs:90
+msgid "HDR"
+msgstr ""
+
+#: crates/core/src/schedule.rs:1501
+msgid "Header Length"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:2388
+msgid "Header Size"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9193
+msgid "In a 3D view, click a roof's level eaves to run a fascia along them."
+msgstr ""
+
+#: crates/core/src/framing/tags.rs:163
+msgid "JOISTS"
+msgstr ""
+
+#: crates/core/src/framing/tags.rs:165
+msgid "MEMBERS"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:173
+msgid "Make a fascia type first: load a profile family (category Profile), then a fascia type of it."
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:4719
+msgid "No framing member here: click on a joist, rafter, stud or beam."
+msgstr ""
+
+#: crates/ui-egui/src/roof_edges.rs:302
+msgid "Pending plate offsets: edges {}"
+msgstr ""
+
+#: crates/ui-egui/src/roof_edges.rs:319
+msgid "Plate Offset"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:636
+msgid "Plumb Cut"
+msgstr ""
+
+#: crates/core/src/framing/tags.rs:162
+msgid "RAFTERS"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:634
+msgid "Rafter Cut"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2365
+msgid "Roof: Fascia: in a 3D view, click a roof's level eaves to run a profile along them under the deck; corners mitre"
+msgstr ""
+
+#: crates/core/src/framing/tags.rs:164
+msgid "STUDS"
+msgstr ""
+
+#: crates/ui-egui/src/roof_edges.rs:262
+msgid "Selected plate offset"
+msgstr ""
+
+#: crates/core/src/schedule.rs:1496
+#: crates/ui-egui/src/properties.rs:1971
+msgid "Species"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:637
+msgid "Two Cut - Plumb"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:638
+msgid "Two Cut - Square"
+msgstr ""
+
+#: crates/ui-egui/src/structure.rs:225
+msgid "`{}` has no layer to frame. Click Edit Type and tick Framed on its structure layer."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:2399
+msgid "as sawn"
+msgstr ""

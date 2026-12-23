@@ -9,7 +9,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Fascia, FasciaAt, edge_run, not_an_eave, section};
+use super::{Fascia, FasciaAt, not_an_eave, section};
 use crate::geom::{P2, Region};
 use crate::model::{Model, Roof, Slope, TOL};
 use crate::view3d::{P3, cross, dot, unit};
@@ -213,7 +213,8 @@ fn lower_end(f: &Fascia, p: P3, d: P3, away: P3, on: f64) -> (P3, P3) {
 /// none.
 fn eave_reach(m: &Model, r: &Roof, k: usize) -> f64 {
     let on = r.fascias.iter().filter(|g| g.edges.contains(&k));
-    let reach = on.filter_map(|g| section(m, g).ok()).map(|(_, s)| s.hi).fold(0.0, f64::max);
+    let placed = on.filter_map(|g| Some(super::on_eave(&section(m, g).ok()?.0, super::eave_origin(m, r, k, g.at))));
+    let reach = placed.map(|g| super::reach(&g).hi).fold(0.0, f64::max);
     if reach > 0.0 && matches!(edge_kind(m, r, k), Ok(Kind::Eave | Kind::High)) { reach } else { 0.0 }
 }
 
@@ -295,6 +296,25 @@ pub(super) fn runs(m: &Model, r: &Roof, f: &Fascia) -> Vec<RakeRun> {
         }
     }
     out
+}
+
+/// Edge `k` of roof `r`'s footprint the way a fascia runs along it: the roof on its left, so the profile's +x (out from the
+/// roof) is to its right.
+fn edge_run(r: &Roof, k: usize) -> Option<(P2, P2)> {
+    let mut first = 0;
+    for (ring, outer) in std::iter::once((&r.boundary, true)).chain(r.courtyards.iter().map(|c| (c, false))) {
+        let n = ring.len();
+        if k < first + n {
+            let i = k - first;
+            let (a, b) = (*ring.get(i)?, *ring.get((i + 1) % n)?);
+            // The roof is inside its boundary and outside its courtyards: on the left of a boundary turning
+            // counter-clockwise and of a courtyard turning clockwise.
+            let turned = (crate::geom::area(ring) < 0.0) == outer;
+            return Some(if turned { (b, a) } else { (a, b) });
+        }
+        first += n;
+    }
+    None
 }
 
 fn dist(a: P3, b: P3) -> f64 {

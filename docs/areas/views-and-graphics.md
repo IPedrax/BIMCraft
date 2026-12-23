@@ -146,6 +146,11 @@ its own because the joists drawn on every plan would hatch the floor, and one ke
 Roofs > Framing (`roofframing`) and Roofs > Framing Lines (`roofframingline`, off unless a view shows it) are the same for a
 framed roof's rafters, ridge boards, eave boards, trimmers, headers and blocking ([roofs](structure-and-mep.md#roofs)): in place
 of its structure layer in 3D and sections, and dashed in a plan of the roof's level, the roof framing plan.
+Each Framing Lines has a row for each kind of member under it, as a framing plan's general note tells them apart ("joists
+dashed, u.n.o."): Joists or Rafters (hip rafters too), Beams and Headers (headers, trimmers, rims, eave and ridge boards) and
+Blocking (`floorjoistline`, `floorbeamline`, `floorblockingline`; `roofrafterline`, `roofbeamline`, `roofblockingline`;
+`graphics::framing_line_of`). A kind is hidden with its Framing Lines and drawn as that row says (its weight, pattern, colour)
+unless its own row says otherwise (`graphics::framing_line_group`).
 The `sheet` command takes a named `size` (A3 by default), landscape: ISO A0–A4 and B1–B4, ARCH A–E and E1–E3, ANSI A–E and Super B
 (13 × 19 in). ISO, ARCH and ANSI accept a space or none (`ISO A4`, `ISOA4`, `ARCH E2`, `ARCHE2`); ISO also accepts the bare name
 (`A4`, `B1`). ANSI A also accepts `LETTER`, ANSI B `TABLOID` or `LEDGER`. Super B accepts `SUPER B`, `SUPERB` or `SUPER-B`. Names

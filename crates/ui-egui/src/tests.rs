@@ -9079,3 +9079,128 @@ fn the_window_at_a_retina_scale() {
     h.run();
     h.render().unwrap().save(std::path::Path::new(&folder).join("retina.png")).unwrap();
 }
+
+/// A floor 6 m by 4 m of 2x8 joists, framed 16" apart with its joists running north.
+fn framed_floor() -> (Harness<'static, BimApp>, Id) {
+    let script = r#"type {"category": "floor", "name": "2x8 Floor", "layers": [{"function": "substrate", "material": "Timber", "thickness": 18}, {"function": "structure", "material": "Timber", "thickness": 184}]}
+type {"category": "framing", "name": "Joists", "spacing": 406.4}
+floor {"boundary": [[0,0],[6000,0],[6000,4000],[0,4000]], "type": "2x8 Floor"}"#;
+    let mut h = wide(script);
+    let floor = find(&h, |e| matches!(e, Element::Floor(_)));
+    h.state_mut().session.execute("frame", &json!({"id": floor, "type": "Joists", "angle": 90})).unwrap();
+    h.run();
+    (h, floor)
+}
+
+#[test]
+fn framing_callout_takes_two_clicks_across_a_framed_floor_or_one_spot_twice_for_the_field() {
+    let (mut h, floor) = framed_floor();
+    press(&mut h, "Annotate");
+    press_in_panel(&mut h, "Tag", "Framing Callout");
+    assert_eq!(h.state().tool, Tool::FramingCallout(None));
+    // A line drawn across the joists: its two clicks are its ends.
+    click(&mut h, P2(1000.0, 2000.0));
+    assert!(matches!(h.state().tool, Tool::FramingCallout(Some((id, _))) if id == floor), "it starts on the floor");
+    click(&mut h, P2(4000.0, 2000.0));
+    let tags = ids(&h, "tag");
+    assert_eq!(tags.len(), 1);
+    assert_eq!(field(&h, tags[0], "span"), json!([[1000.0, 2000.0], [4000.0, 2000.0]]));
+    assert_eq!(field(&h, tags[0], "text"), json!("38x184 JOISTS @ 406 O.C."));
+    // The same spot twice: across the whole field, as the command lays it.
+    click(&mut h, P2(3000.0, 1000.0));
+    click(&mut h, P2(3000.0, 1000.0));
+    let tags = ids(&h, "tag");
+    assert_eq!(tags.len(), 2);
+    let span = field(&h, tags[1], "span");
+    let (a, b) = (span[0][0].as_f64().unwrap(), span[1][0].as_f64().unwrap());
+    assert!(a.min(b) < 100.0 && a.max(b) > 5900.0, "from the first joist to the last: {span}");
+    // Off the floor, nothing starts.
+    click(&mut h, P2(-3000.0, -3000.0));
+    assert_eq!(h.state().tool, Tool::FramingCallout(None));
+}
+
+#[test]
+fn escape_after_a_framing_callouts_first_click_drops_the_line_and_keeps_the_tool_as_revit_does() {
+    let (mut h, floor) = framed_floor();
+    press(&mut h, "Annotate");
+    press_in_panel(&mut h, "Tag", "Framing Callout");
+    click(&mut h, P2(1000.0, 2000.0));
+    assert!(matches!(h.state().tool, Tool::FramingCallout(Some((id, _))) if id == floor), "it starts on the floor");
+    // The first Esc drops the line begun, as Section, Grid and Measure do.
+    key(&mut h, Key::Escape);
+    assert_eq!(h.state().tool, Tool::FramingCallout(None), "the tool stays");
+    assert!(ids(&h, "tag").is_empty(), "no callout was made");
+    // The second leaves it.
+    key(&mut h, Key::Escape);
+    assert!(!matches!(h.state().tool, Tool::FramingCallout(_)), "{:?}", h.state().tool);
+}
+
+/// Whether the window draws `text` on the canvas now.
+fn paints(h: &Harness<BimApp>, text: &str) -> bool {
+    fn holds(shape: &egui::Shape, text: &str) -> bool {
+        match shape {
+            egui::Shape::Vec(shapes) => shapes.iter().any(|s| holds(s, text)),
+            egui::Shape::Text(t) => t.galley.text() == text,
+            _ => false,
+        }
+    }
+    h.output().shapes.iter().any(|s| holds(&s.shape, text))
+}
+
+#[test]
+fn a_framing_callout_shows_what_it_would_read_before_its_second_click_and_a_tag_before_its_first() {
+    let (mut h, floor) = framed_floor();
+    let joist = {
+        let f = bimcraft_core::framing::tags::framing(&h.state().session.model, floor).unwrap();
+        let joist = f.members.iter().find(|m| m.role == bimcraft_core::framing::Role::Joist).unwrap();
+        bimcraft_core::geom::centroid(&f.ring(joist))
+    };
+    press(&mut h, "Annotate");
+    press_in_panel(&mut h, "Tag", "Framing Callout");
+    click(&mut h, P2(1000.0, 2000.0));
+    let at = h.state().screen(P2(4000.0, 2000.0));
+    h.hover_at(at);
+    h.run();
+    assert!(paints(&h, "38x184 JOISTS @ 406 O.C."), "the callout a click would make");
+    assert!(ids(&h, "tag").is_empty(), "nothing made yet");
+    key(&mut h, Key::Escape);
+    key(&mut h, Key::Escape);
+    press_in_panel(&mut h, "Tag", "Framing Tag");
+    let at = h.state().screen(joist);
+    h.hover_at(at);
+    h.run();
+    assert!(paints(&h, "38x184"), "the member a click would tag");
+    // Between two joists there is none, and a click says so.
+    click(&mut h, joist + P2(203.0, 0.0));
+    assert!(ids(&h, "tag").is_empty());
+    assert!(h.state().status.text.contains("No framing member here"), "{}", h.state().status.text);
+}
+
+#[test]
+fn framing_a_type_with_no_structure_layer_says_what_to_tick() {
+    let mut h = wide(r#"floor {"boundary": [[0,0],[6000,0],[6000,4000],[0,4000]]}"#);
+    let floor = find(&h, |e| matches!(e, Element::Floor(_)));
+    h.state_mut().selection = vec![floor];
+    h.state_mut().frame_selection(None);
+    h.run();
+    let said = h.state().status.text.clone();
+    assert!(said.contains("Edit Type") && said.contains("Framed") && !said.contains("layers}"), "{said}");
+    assert!(field(&h, floor, "framing").is_null());
+}
+
+#[test]
+fn framing_tag_tags_the_member_clicked() {
+    let (mut h, floor) = framed_floor();
+    let (key, at) = {
+        let f = bimcraft_core::framing::tags::framing(&h.state().session.model, floor).unwrap();
+        let joist = f.members.iter().find(|m| m.role == bimcraft_core::framing::Role::Joist).unwrap();
+        (joist.key.clone(), bimcraft_core::geom::centroid(&f.ring(joist)))
+    };
+    press(&mut h, "Annotate");
+    press_in_panel(&mut h, "Tag", "Framing Tag");
+    click(&mut h, at);
+    let tags = ids(&h, "tag");
+    assert_eq!(tags.len(), 1, "a tag on the joist");
+    assert_eq!(field(&h, tags[0], "member"), json!(key));
+    assert_eq!(field(&h, tags[0], "text"), json!("38x184"));
+}

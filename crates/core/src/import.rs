@@ -3258,6 +3258,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 shape,
                 framing: None,
                 framing_angle: None,
+                framing_edits: Vec::new(),
                 type_name,
                 level,
                 boundary: outer.into_iter().map(flat).collect(),
@@ -3333,6 +3334,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             shape: Default::default(),
             framing: None,
             framing_angle: None,
+            framing_edits: Vec::new(),
             type_name,
             level,
             boundary: ring.into_iter().map(flat).collect(),
@@ -3502,6 +3504,10 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     joined_by: Vec::new(),
                     void_cuts: Vec::new(),
                     framing: None,
+                    framing_edits: Vec::new(),
+                    rafter_cut: Default::default(),
+                    fascia_depth: 0.0,
+                    plate_offsets: Vec::new(),
                 };
                 let proxy = m.roof_as_floor(&roof);
                 let meets = |p: &P3| {
@@ -3559,6 +3565,10 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     joined_by: Vec::new(),
                     void_cuts: Vec::new(),
                     framing: None,
+                    framing_edits: Vec::new(),
+                    rafter_cut: Default::default(),
+                    fascia_depth: 0.0,
+                    plate_offsets: Vec::new(),
                 };
                 match m.roof_faces(&roof) {
                     Ok(_) => {

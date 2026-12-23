@@ -1436,3 +1436,50 @@ msgstr "Так"
 msgid "spatial"
 msgstr "просторовий"
 
+#: crates/core/src/schedule.rs:1497
+msgid "Grade"
+msgstr "Сорт"
+
+#: crates/core/src/framing/tags.rs:90
+msgid "HDR"
+msgstr "ПЕРЕМ."
+
+#: crates/core/src/schedule.rs:1501
+msgid "Header Length"
+msgstr "Довжина перемички"
+
+#: crates/core/src/framing/tags.rs:163
+msgid "JOISTS"
+msgstr "БАЛКИ"
+
+#: crates/core/src/framing/tags.rs:165
+msgid "MEMBERS"
+msgstr "ЕЛЕМЕНТИ"
+
+#: crates/core/src/framing/tags.rs:200
+msgid "O.C."
+msgstr "КРОК"
+
+#: crates/core/src/schedule.rs:1500
+msgid "Opening"
+msgstr "Отвір"
+
+#: crates/core/src/schedule.rs:1498
+msgid "Plies"
+msgstr "Шари"
+
+#: crates/core/src/framing/tags.rs:162
+msgid "RAFTERS"
+msgstr "КРОКВИ"
+
+#: crates/core/src/framing/tags.rs:164
+msgid "STUDS"
+msgstr "СТІЙКИ"
+
+#: crates/core/src/schedule.rs:1495
+msgid "Size"
+msgstr "Розмір"
+
+#: crates/core/src/schedule.rs:1496
+msgid "Species"
+msgstr "Порода"
