@@ -90,6 +90,7 @@ icon_names! {
     UnjoinGeometry,
     Dimension,
     Tag,
+    MaterialTag,
     TagAll,
     ArrangeTags,
     CheckTags,
@@ -880,6 +881,16 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.closed(&[(8.0, 4.0), (21.0, 4.0), (21.0, 13.0), (8.0, 13.0)]);
             g.line(&[(8.0, 13.0), (3.0, 20.0)]);
             g.line(&[(12.0, 8.5), (17.0, 8.5)]);
+        }
+        Icon::MaterialTag => {
+            // A tag whose leader ends with a dot in a layered wall.
+            g.closed(&[(9.0, 3.0), (21.0, 3.0), (21.0, 10.0), (9.0, 10.0)]);
+            g.line(&[(9.0, 6.5), (6.0, 6.5), (6.0, 16.0)]);
+            g.closed(&[(3.0, 13.0), (21.0, 13.0), (21.0, 21.0), (3.0, 21.0)]);
+            if !compact {
+                g.line(&[(3.0, 18.5), (21.0, 18.5)]);
+                g.line(&[(12.0, 6.5), (18.0, 6.5)]);
+            }
         }
         Icon::TagAll => {
             // Two separated annotation tags, avoiding three unreadable overlapping boxes.
@@ -2724,6 +2735,7 @@ mod tests {
             Icon::DataOutlet,
             Icon::Equipment,
             Icon::Rack,
+            Icon::MaterialTag,
             Icon::TagAll,
             Icon::ArrangeTags,
             Icon::CheckTags,

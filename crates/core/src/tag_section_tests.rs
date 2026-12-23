@@ -339,7 +339,7 @@ fn a_tag_of_a_type_stands_in_an_elevation_where_its_type_puts_it_clear_of_the_op
         s.model.tag_place(t).length()
     };
     let before = far(&s);
-    run(&mut s, "graphics", json!({"view": south, "scale": scale * 2.0}));
+    run(&mut s, "scale", json!({"view": south, "scale": scale * 2.0}));
     assert!(far(&s) > before + scale, "{} after {before}", far(&s));
 }
 

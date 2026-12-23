@@ -418,6 +418,8 @@ pub enum Tool {
     AnalysisLegend,
     /// Tag the door or window clicked.
     Tag,
+    /// Tag the material of the layer clicked, or of the face an elevation sees.
+    MaterialTag,
     /// A section: its start, once clicked.
     Section(Option<P2>),
     /// A detail view's fragment: its first corner, once clicked, on a plan, a section or an elevation.
@@ -3096,6 +3098,7 @@ impl BimApp {
             Tool::CurbEdges(true) => Some(msg!("Remove Curb from Edges")),
             Tool::AnalysisLegend => Some(msg!("Analysis Legend")),
             Tool::Tag => Some("Tag"),
+            Tool::MaterialTag => Some(msg!("Material Tag")),
             Tool::Section(_) => Some("Section"),
             Tool::DetailView(_) => Some(msg!("Callout")),
             Tool::ScopeBox(_) => Some(msg!("Scope Box")),
@@ -4082,7 +4085,10 @@ impl BimApp {
             pressed(Modifiers::NONE, Key::Space);
         }
         // Space on selected tags, or in the Tag tool, switches Horizontal and Vertical, as Revit's does.
-        if matches!(self.tool, Tool::Tag | Tool::Modify) && ctx.input(|i| i.events.iter().any(plain_space)) && self.tag_space() {
+        if matches!(self.tool, Tool::Tag | Tool::MaterialTag | Tool::Modify)
+            && ctx.input(|i| i.events.iter().any(plain_space))
+            && self.tag_space()
+        {
             pressed(Modifiers::NONE, Key::Space);
         }
         // Space in Modify that neither turned nor flipped the selection steps its symbols' labels round; Ctrl+Space always does.
@@ -4431,6 +4437,7 @@ impl BimApp {
             Some(Element::Spot(sp)) if sp.coordinate => Tool::SpotCoordinate(None),
             Some(Element::Spot(_)) => Tool::Spot,
             Some(Element::NorthArrow(_)) => Tool::NorthArrow,
+            Some(Element::Tag(tag)) if self.session.model.tags_material(tag) => Tool::MaterialTag,
             Some(Element::Tag(_)) => Tool::Tag,
             Some(Element::Section(_)) => Tool::Section(None),
             Some(Element::Elevation(_)) => Tool::Elevation,
@@ -4892,7 +4899,7 @@ impl BimApp {
         use bimcraft_core::model::TagOrientation::{Horizontal, Vertical};
         let next = |o| if o == Vertical { Horizontal } else { Vertical };
         match self.tool {
-            Tool::Tag => self.tag_orientation = Some(next(self.tag_orientation.unwrap_or_default())),
+            Tool::Tag | Tool::MaterialTag => self.tag_orientation = Some(next(self.tag_orientation.unwrap_or_default())),
             Tool::Modify if self.sketch.is_none() => {
                 let m = &self.session.model;
                 let tags: Vec<_> = self
@@ -7116,6 +7123,11 @@ impl BimApp {
             if big_button(ui, Icon::Tag, "Tag by Category", self.tool == Tool::Tag, tip).clicked() {
                 self.set_tool(Tool::Tag);
             }
+            let tip =
+                msg!("Material Tag: click a layer of a cut wall, floor, ceiling or roof, or a face in an elevation, to name its material");
+            if big_button(ui, Icon::MaterialTag, "Material Tag", self.tool == Tool::MaterialTag, tip).clicked() {
+                self.set_tool(Tool::MaterialTag);
+            }
             if big_button(ui, Icon::TagAll, "Tag All", false, "Tag what has no tag in this view: doors, windows and the kinds you tick")
                 .clicked()
             {
@@ -8712,7 +8724,7 @@ impl BimApp {
                         self.set_tool(Tool::Modify);
                     }
                 }
-                Tool::Tag => {
+                Tool::Tag | Tool::MaterialTag => {
                     use bimcraft_core::model::TagOrientation;
                     let names = [
                         (None, msg!("By Type")),
@@ -8730,12 +8742,15 @@ impl BimApp {
                     .response
                     .labelled_by(l.id);
                     // Each setting apart from the next, as the Dimension tool's Prefer and Place.
-                    ui.separator();
-                    ui.checkbox(&mut self.tag_leader, t("Leader"));
-                    ui.separator();
-                    let l = ui.label(t("Label:"));
-                    ui.add(TextEdit::singleline(&mut self.tag_label).desired_width(160.0).hint_text(t("a field, such as Type or Height")))
-                        .labelled_by(l.id);
+                    // A material's always has a leader, and says what its type does.
+                    if self.tool == Tool::Tag {
+                        ui.separator();
+                        ui.checkbox(&mut self.tag_leader, t("Leader"));
+                        ui.separator();
+                        let l = ui.label(t("Label:"));
+                        ui.add(TextEdit::singleline(&mut self.tag_label).desired_width(160.0).hint_text(t("a field, such as Type or Height")))
+                            .labelled_by(l.id);
+                    }
                 }
                 Tool::DetailView(_) => {
                     let l = ui.label(t("Scale 1:"));
@@ -9394,6 +9409,9 @@ impl BimApp {
             Tool::Grade(_, None) => msg!("Click where the grade starts."),
             Tool::Grade(_, Some(_)) => msg!("Click where it ends: the ground between is made one straight grade. Esc cancels."),
             Tool::AnalysisLegend => msg!("Click where the legend's top left goes."),
+            Tool::MaterialTag => {
+                msg!("Click a layer of a cut wall, floor, ceiling or roof, or a face in an elevation, to tag its material.")
+            }
             Tool::Tag => msg!("Click an element to tag it with its type, a door's or window's with its mark, or with the field in Label."),
             Tool::Angular(refs) if refs.len() < 2 => msg!("Pick a wall, a grid or another line; then one that meets it."),
             Tool::Angular(_) => msg!("Click where the arc goes: the angle on that side. Esc cancels."),
