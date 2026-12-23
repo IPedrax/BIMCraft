@@ -447,7 +447,7 @@ fn a_tag_that_would_land_on_a_note_is_shown_and_placed_clear_of_it_and_arrange_t
     let one = was.offset;
     let id = *ids(&h, "tag").last().unwrap();
     h.state_mut().run("delete", json!({"ids": [id]}));
-    let shown = h.state().tag_placed(Tag { offset: None, found: false, ..was });
+    let shown = h.state().tag_placed(bimcraft_core::model::Tag { offset: None, found: false, ..was });
     assert_eq!(shown.offset, one);
     h.state_mut().run("tag", json!({"ids": [door]}));
     assert_eq!(of(&h).offset, one);
