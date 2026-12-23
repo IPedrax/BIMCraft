@@ -2632,7 +2632,8 @@ pub static ALL: &[Command] = &[
          stands where its type puts it until it is moved. `leader` runs a line to what it names, or none; without it, or null, as its type says. `modify` changes it: `type` (null for none), and `offset: null` puts it \
          back where it belongs; `leader_bend: [dx, dy]` bends its leader there, `leader_end` ends it there (both mm from the point it \
          names, and going with it) and `leader_side` left|right|top|bottom is the side of its words it leaves from, null for each as at \
-         first",
+         first; `host: id` has it name another element, its words where they are. Its element deleted, a tag names another of the kind at \
+         that place, there already or made while the delete can be undone: the reply's `retagged` lists them",
         tag,
     ),
     edit(

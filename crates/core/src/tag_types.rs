@@ -805,6 +805,17 @@ impl Model {
     /// Tag `t` put right after a change to its type: a tag of a type says what the type does, so it has no `label`; one
     /// that stands where its type puts it holds no offset; one of no type always holds its own.
     pub(crate) fn settle_tag(&self, before: &Tag, t: &mut Tag) {
+        // Given something else to name, its words stay where they are, and its leader is to what it names now.
+        if t.host != before.host
+            && let (Some((_, head)), Some(now)) = (self.tag_head(before), self.anchor(t.host))
+        {
+            if t.offset.is_some() && t.offset == before.offset {
+                let to = head - now;
+                t.offset = Some(P2((to.0 * 1e3).round() / 1e3, (to.1 * 1e3).round() / 1e3));
+            }
+            t.leader_bend = t.leader_bend.filter(|_| t.leader_bend != before.leader_bend);
+            t.leader_end = t.leader_end.filter(|_| t.leader_end != before.leader_end);
+        }
         if t.type_name.is_some() && before.type_name.is_none() {
             if t.label == before.label {
                 t.label = None;

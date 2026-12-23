@@ -3380,6 +3380,14 @@ impl BimApp {
         if !chain.is_empty() {
             paint_hovered(&p, place, &d, &chain, self.thin);
         }
+        // What a tag's leader dragged onto it would have the tag name.
+        if let Some(id) = (self.tag_grip.is_some())
+            .then(|| ui.input(|i| i.pointer.latest_pos()))
+            .flatten()
+            .and_then(|q| self.led_to_name(rect, &view, (level, key), (q.x, q.y)))
+        {
+            paint_hovered(&p, place, &d, &HashSet::from([id]), self.thin);
+        }
         // The guides' marks and the dwell ring are aids over the plan, not part of it: the retained plan is painted
         // after the preview pass, so they are drawn again here, on top.
         let marks = Scene { p: &p, m: &model, d: &d, place: d.place, level, key, v: &view };

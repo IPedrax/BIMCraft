@@ -603,6 +603,16 @@ With the Tag tool, a type picked in the Type Selector goes on the elements it is
 all theirs. A component swapped for a family of another category has its tag put on that kind's default in the same step, with a warning
 (`tag_types::keep`).
 
+A tag that loses what it names finds another (`tag_hosts.rs`): one of the same category and level, shown in the tag's plan and of its type's
+kind, that is on the page where its leader ended, else where the point it named was. One there already (a wall drawn twice) takes it in
+the same command. Otherwise the tag goes with its element and the undo step remembers it (`Step.tags`), so a window placed where one was
+deleted has its tag back, with its GUID, type, view and words in place, for as long as that delete could be undone; no tag without a host is ever in
+the model or a file. A tag deleted itself stays deleted, an element tagged in that plan already gets no second one, and the reply lists
+what was given (`retagged`), which the desktop says in its status line. `modify {host}` gives a tag another element, its words where they
+are; dropping its leader's end on another of the kind does that (`Model::tag_host_at`), lit while dragged. A tag pasted without its element
+names the one it comes to (`tag_hosts::pasted`). A leader's bend and end go round with a door, window or component turned or flipped where it
+stands (`tag_hosts::turn`).
+
 A tag's `orientation` is Revit's (issue 873): `horizontal`, the default and what a file without one holds; `vertical`, a quarter turn
 counter-clockwise; or `model`, along what it names (`Model::tag_direction`: a door's or window's wall at the opening, a curved one's tangent, a
 wall's or a run's line, a column's or component's angle), turning as that turns. Horizontal and Vertical are the view's, so a plan turned to true
