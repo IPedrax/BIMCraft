@@ -2841,8 +2841,8 @@ msgid "BIMCraft couldn't start"
 msgstr "Impossibile avviare BIMCraft"
 
 #: crates/ui-egui/src/editor.rs:2099
-#: crates/ui-egui/src/editor.rs:2341
-#: crates/ui-egui/src/editor.rs:2365
+#: crates/ui-egui/src/editor.rs:2347
+#: crates/ui-egui/src/editor.rs:2371
 #: crates/ui-egui/src/select_title_block.rs:91
 #: crates/ui-egui/src/sketch.rs:1648
 #: crates/ui-rune/src/ui/family/tools.rs:25
@@ -3897,7 +3897,7 @@ msgstr "Camera: clicca dove sta il punto di vista, poi ciò che guarda: una vist
 #: crates/ui-egui/src/editor/visibility.rs:108
 #: crates/ui-egui/src/editor/work_plane.rs:253
 #: crates/ui-egui/src/editor/work_plane.rs:313
-#: crates/ui-egui/src/editor.rs:2173
+#: crates/ui-egui/src/editor.rs:2179
 #: crates/ui-egui/src/export/mod.rs:384
 #: crates/ui-egui/src/filter.rs:125
 #: crates/ui-egui/src/finishes.rs:155
@@ -7692,7 +7692,7 @@ msgstr "DISEGNA"
 msgid "DRAW: redraw the outline, along the walls picked or every wall"
 msgstr "DISEGNA: ridisegna il contorno, lungo i muri scelti o lungo tutti i muri"
 
-#: crates/ui-egui/src/editor.rs:2309
+#: crates/ui-egui/src/editor.rs:2315
 msgid "DXF drawing"
 msgstr ""
 
@@ -18242,7 +18242,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/view_graphics.rs:521
 #: crates/ui-egui/src/editor/visibility.rs:109
 #: crates/ui-egui/src/editor/work_plane.rs:254
-#: crates/ui-egui/src/editor.rs:2174
+#: crates/ui-egui/src/editor.rs:2180
 #: crates/ui-egui/src/export/mod.rs:393
 #: crates/ui-egui/src/filter.rs:126
 #: crates/ui-egui/src/framing_ui.rs:584
@@ -23962,7 +23962,7 @@ msgstr "Chat salvate"
 msgid "Saved the template {}; New lists it."
 msgstr "Modello {} salvato; Nuovo lo elenca."
 
-#: crates/ui-egui/src/editor.rs:2392
+#: crates/ui-egui/src/editor.rs:2398
 msgid "Saved {} to your Favorites"
 msgstr "{} salvato nei preferiti"
 
@@ -25357,7 +25357,7 @@ msgid "Silhouettes"
 msgstr "Contorni"
 
 #: crates/core/src/schedule.rs:1002
-#: crates/ui-egui/src/editor.rs:2450
+#: crates/ui-egui/src/editor.rs:2456
 #: crates/ui-egui/src/framing_diagram.rs:40
 #: crates/ui-egui/src/framing_diagram.rs:212
 #: crates/ui-egui/src/framing_members.rs:95
