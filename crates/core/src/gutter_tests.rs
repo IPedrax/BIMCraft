@@ -849,3 +849,17 @@ fn a_new_project_has_half_round_and_k_style_gutters_ready_to_hang() {
         }
     }
 }
+
+#[test]
+fn a_material_renamed_is_renamed_on_the_gutter_types_made_of_it() {
+    let (mut s, id) = hip();
+    run(&mut s, "material", json!({"name": "Concrete", "duplicate": "Zinc"}));
+    run(&mut s, "type", json!({"category": "gutter", "name": "K5", "material": "Zinc"}));
+    run(&mut s, "gutter", json!({"roof": id, "type": "K5"}));
+    run(&mut s, "material", json!({"name": "Zinc", "rename": "Weathered Zinc"}));
+    assert_eq!(s.model.types.gutter["K5"].material, "Weathered Zinc");
+    assert_eq!(s.model.types.gutter["K5 Concrete"].material, "Concrete", "the others kept");
+    // The gutter on the roof is drawn in it, by its new name.
+    let built = crate::gutter::built(&s.model, id);
+    assert!(built.len() == 4 && built.iter().all(|b| b.material == "Weathered Zinc"));
+}

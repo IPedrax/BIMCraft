@@ -293,6 +293,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Constraints", "level", "Base Level", Level),
             ("Constraints", "offset", "Base Offset", Length),
             ("Constraints", "wall", "Host Wall", Link),
+            ("Constraints", "back", msg!("Distance Back from Gutter"), Limit(msg!("Automatic"))),
             ("Dimensions", "length", "Length", LengthShown),
             ("Identity Data", "mark", "Mark", Text),
         ],

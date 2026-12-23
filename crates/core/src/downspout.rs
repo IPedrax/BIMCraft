@@ -3,7 +3,8 @@
 //! the rest is worked out whenever it is drawn, from the gutter's profile, the fascia behind it and the wall's face, so it
 //! follows them: out of the trough, back to the wall through two elbows, down the wall, and out at the foot.
 //!
-//! The elbows' angle and the gap to the wall are the tool's own. A downspout with no wall runs straight down. One whose
+//! The elbows' angle and the gap to the wall are the tool's own. How far back from the gutter the pipe runs is worked out from
+//! the wall, 0 with none, unless the downspout is given a distance of its own (`back`): to a porch's column, say. One whose
 //! gutter is taken off goes with it ([`keep`]), and the command's reply says so.
 
 use std::collections::BTreeMap;
@@ -24,7 +25,7 @@ pub const GAP: f64 = 25.0;
 pub const ELBOW: f64 = 60.0;
 /// How near an eave's end the tool puts a downspout, mm.
 const CORNER: f64 = 50.0;
-/// How far behind its gutter a wall may stand for a downspout to go back to it, mm.
+/// How far behind its gutter a wall may stand for a downspout to go back to it, and the most its own `back` may be, mm.
 const REACH: f64 = 3000.0;
 /// The least and the most a downspout measures across, mm.
 pub const SIZES: (f64, f64) = (10.0, 1000.0);
@@ -46,7 +47,8 @@ pub struct DownspoutType {
 }
 
 /// A downspout of type `type_name` on `roof`'s gutter, at the place along its eave nearest `at`; against `wall`, or straight
-/// down without one; its foot `offset` mm above `level`.
+/// down without one; its foot `offset` mm above `level`. Its pipe runs `back` mm behind the gutter's outlet, centre to centre,
+/// where given, whatever the wall; else as far as the wall has it, 0 with none.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Downspout {
@@ -56,6 +58,8 @@ pub struct Downspout {
     pub at: P2,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wall: Option<Guid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub back: Option<f64>,
     pub level: Guid,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub offset: f64,
@@ -114,7 +118,9 @@ pub struct Shape {
     width: f64,
     depth: f64,
     round: bool,
-    /// Why it isn't as it should be: it can't reach back to its wall in the height it has.
+    /// How far back from the gutter's outlet its pipe runs, centre to centre, mm.
+    pub back: f64,
+    /// Why it isn't as it should be: it can't reach back as far as it should in the height it has, or it runs into its wall.
     pub note: Option<&'static str>,
 }
 
@@ -329,32 +335,43 @@ pub fn shape(m: &Model, d: &Downspout) -> Result<Shape, &'static str> {
     if neck < shoe + depth {
         return Err("its foot is too near the gutter for a pipe between them");
     }
-    let wall = d.wall.and_then(|g| m.elements.id(g)).and_then(|w| face_behind(m, w, &o)).map(|face| face + GAP + depth / 2.0);
+    let face = d.wall.and_then(|g| m.elements.id(g)).and_then(|w| face_behind(m, w, &o));
+    // Its own distance as given; the wall's only where there is something to go back for: else it already hangs by the wall.
+    let by = match d.back {
+        Some(back) => (back > TOL).then_some(o.out - back),
+        None => face.map(|face| face + GAP + depth / 2.0).filter(|by| o.out - by > GAP),
+    };
     let mut line = vec![P2(o.out, o.z)];
     let (mut down, mut note) = (o.out, None);
-    // Nothing to go back for: it already hangs by the wall.
-    if let Some(by) = wall.filter(|by| o.out - by > GAP) {
+    if let Some(by) = by {
         let fall = (o.out - by) * cos / sin;
         if neck - fall >= shoe + depth {
             line.extend([P2(o.out, neck), P2(by, neck - fall)]);
             down = by;
         } else {
-            note = Some("it hasn't the height to go back to its wall, so it runs straight down");
+            note = Some(match d.back {
+                Some(_) => "it hasn't the height to go that far back from the gutter, so it runs straight down",
+                None => "it hasn't the height to go back to its wall, so it runs straight down",
+            });
         }
+    }
+    if note.is_none() && d.back.is_some() && face.is_some_and(|face| down - depth / 2.0 < face - TOL) {
+        note = Some("it runs into its wall: its distance back from the gutter is more than the wall leaves it");
     }
     line.extend([P2(down, shoe), P2(down + kick * sin, mouth)]);
     let line = bent(&line, depth);
-    Ok(Shape { at: o.at, along: o.along(), outward: o.outward(), line, width, depth, round: t.round, note })
+    Ok(Shape { at: o.at, along: o.along(), outward: o.outward(), line, width, depth, round: t.round, back: o.out - down, note })
 }
 
 /// A new downspout on roof `id` nearest `at`: against the wall behind it unless `wall` names another or none, its foot on
-/// `level`, or the ground's; why it can't be, if it can't.
+/// `level`, or the ground's, its pipe `back` from the gutter where given; why it can't be, if it can't.
 pub(crate) fn place(
     m: &Model,
     id: Id,
     at: P2,
     type_name: String,
     wall: Option<Option<Guid>>,
+    back: Option<f64>,
     (level, offset): (Option<Guid>, f64),
 ) -> Result<Downspout, String> {
     let Some(Element::Roof(r)) = m.elements.get(id) else { return Err(format!("{id} isn't a roof")) };
@@ -375,7 +392,7 @@ pub(crate) fn place(
         None => ground(m, o.bottom).map(|l| m.guid(l)).ok_or("there's no level under the gutter for its foot; give `level`")?,
     };
     let wall = wall.unwrap_or_else(|| wall_behind(m, &o, m.elevation(level) + offset).map(|w| m.guid(w)));
-    let d = Downspout { type_name, roof: m.guid(id), at: o.at, wall, level, offset, mark: String::new(), params: BTreeMap::new() };
+    let d = Downspout { type_name, roof: m.guid(id), at: o.at, wall, back, level, offset, mark: String::new(), params: BTreeMap::new() };
     shape(m, &d).map(|_| d).map_err(str::to_string)
 }
 
@@ -396,6 +413,9 @@ pub(crate) fn check(m: &Model, d: &Downspout, who: &str) -> Result<(), String> {
     }
     crate::model::point(&format!("{who} at"), d.at)?;
     crate::model::coord(&format!("{who} offset"), d.offset)?;
+    if d.back.is_some_and(|b| !(0.0..=REACH).contains(&b)) {
+        return Err(format!("{who}: `back`, how far back from the gutter it runs, is 0 to {REACH} mm; give null to have it worked out"));
+    }
     if d.mark.len() > crate::model::MAX_TEXT {
         return Err(format!("{who}: `mark` is up to {} bytes", crate::model::MAX_TEXT));
     }
@@ -477,7 +497,7 @@ pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model, redrawn: bool
             && m.elements.id(g).and_then(|w| face_behind(m, w, &o)).is_none()
         {
             next.wall = wall_behind(m, &o, m.elevation(d.level) + d.offset).map(|w| m.guid(w));
-            if next.wall.is_none() {
+            if next.wall.is_none() && next.back.is_none() {
                 notes.push(serde_json::json!({"id": id, "note": "runs straight down: its wall is no longer behind it"}));
             }
         }
@@ -548,6 +568,6 @@ pub fn pick(m: &Model, cam: &crate::view3d::Camera, at: (f64, f64), within: f64,
 
 /// What a click of the Downspout tool there would make: its centre line from the gutter down; why it can't be, if it can't.
 pub fn preview(m: &Model, id: Id, at: P2, type_name: &str) -> Result<Vec<P3>, String> {
-    let d = place(m, id, at, type_name.to_string(), None, (None, 0.0))?;
+    let d = place(m, id, at, type_name.to_string(), None, None, (None, 0.0))?;
     shape(m, &d).map(|s| s.centre()).map_err(str::to_string)
 }
