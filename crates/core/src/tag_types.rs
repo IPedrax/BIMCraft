@@ -265,7 +265,7 @@ pub struct TagType {
     #[serde(default = "gap")]
     pub gap: f64,
     /// How a new tag of it lies.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "TagOrientation::is_horizontal")]
     pub orientation: TagOrientation,
     #[serde(default)]
     pub leader: TagLeader,
