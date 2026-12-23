@@ -2417,7 +2417,7 @@ pub static ALL: &[Command] = &[
          line except the last; 0, from -2 to 20, negative tightens), its colour (\"#rrggbb\" or [r, g, b], black unless \
          told), and whether a border is drawn round its notes, `border_offset` mm on paper out from their text (where a \
          leader starts too; 1), in pen `border_pen` (0 to 16; 1). A new one starts as `like` says, or as 2.5mm Arial. A \
-         project starts with 2.5mm, 3.5mm and 5mm, and the room tags' BIMCraft Lettering 3.5mm. `rename` renames it, its notes, viewport titles and annotation-family \
+         project starts with 2.5mm, 3.5mm and 5mm, and the room tags' BIMCraft Lettering 2.6mm. `rename` renames it, its notes, viewport titles and annotation-family \
          labels that fall back to it following; `delete` takes it away while no note, viewport title or annotation-family \
          label uses it. Without `name`, it lists every type, the fonts this system has, the font that letters each type here \
          (`drawn_with`), the types the standard owns (`owned`) and what uses each type (`usage`: notes, viewport titles and \
