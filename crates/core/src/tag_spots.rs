@@ -201,7 +201,7 @@ pub(crate) fn clear(m: &Model, tags: &[&Tag], moving: &BTreeSet<Id>) -> Vec<Opti
     }
     let mut around = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
     for (t, spots) in tags.iter().zip(&spots) {
-        let Some(anchor) = m.anchor(t.host) else { continue };
+        let Some(anchor) = m.tag_anchor(t) else { continue };
         for p in spots.iter().map(|s| anchor + *s).chain([anchor]) {
             around = [around[0].min(p.0), around[1].min(p.1), around[2].max(p.0), around[3].max(p.1)];
         }
@@ -215,7 +215,7 @@ pub(crate) fn clear(m: &Model, tags: &[&Tag], moving: &BTreeSet<Id>) -> Vec<Opti
     let blank = render::draw_only(m, plan, view, first.ceiling, &BTreeSet::new());
     let boxes: Vec<Rect> = (tags.iter().zip(&spots))
         .filter_map(|(t, spots)| {
-            let anchor = m.anchor(t.host)?;
+            let anchor = m.tag_anchor(t)?;
             let each = spots.iter().map(|s| placed(&blank, m, t, &rooms, anchor, *s));
             each.reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])])
         })
@@ -276,7 +276,7 @@ fn among(m: &Model, tags: &[&Tag], spots: &[Vec<P2>], moving: &BTreeSet<Id>, d: 
     let edge = page(m, plan, &d.view);
     (tags.iter().zip(spots))
         .map(|(t, spots)| {
-            let anchor = m.anchor(t.host)?;
+            let anchor = m.tag_anchor(t)?;
             let id = m.elements.id(t.host)?;
             let at = d.view.px(anchor);
             let boxed = |s: P2| placed(d, m, t, &rooms, anchor, s);
@@ -367,7 +367,7 @@ pub fn check(m: &Model, plan: Id, ceiling: bool) -> Checked {
         }
         let edge = page(m, plan, &view);
         for &(id, t) in &tags {
-            let Some(anchor) = m.anchor(t.host) else { continue };
+            let Some(anchor) = m.tag_anchor(t) else { continue };
             let b = placed(&d, m, t, &rooms, anchor, m.tag_place(t));
             found.overlapping.extend(lettered.over(b).into_iter().map(|other| (id, other)));
             lettered.take(b, Some(id), false);
@@ -378,7 +378,8 @@ pub fn check(m: &Model, plan: Id, ceiling: bool) -> Checked {
     }
     let mut seen: BTreeMap<_, usize> = BTreeMap::new();
     for (_, t) in &tags {
-        *seen.entry((t.host, &t.type_name, &t.label)).or_default() += 1;
+        let of = m.tagged_unit(t).and_then(|u| u.members.first().map(|id| m.guid(*id))).unwrap_or(t.host);
+        *seen.entry((of, &t.type_name, &t.label)).or_default() += 1;
     }
     found.twice = seen.into_iter().filter(|(_, n)| *n > 1).filter_map(|((host, ..), _)| m.elements.id(host)).collect();
     found.twice.sort_unstable();
@@ -388,7 +389,7 @@ pub fn check(m: &Model, plan: Id, ceiling: bool) -> Checked {
             found.empty.push(id);
         }
         if let (Some(host), Some(anchor), Some(end)) =
-            (m.elements.id(t.host), m.anchor(t.host), t.leader_end.filter(|_| !m.tags_material(t)))
+            (m.elements.id(t.host), m.tag_anchor(t), t.leader_end.filter(|_| !m.tags_material(t)))
             && crate::tag_hosts::on_element(m, host, anchor + end).is_none()
         {
             found.off.push(id);

@@ -604,6 +604,11 @@ With the Tag tool, a type picked in the Type Selector goes on the elements it is
 all theirs. A component swapped for a family of another category has its tag put on that kind's default in the same step, with a warning
 (`tag_types::keep`).
 
+A window type with `whole_unit` (One Tag for Joined Windows in its Type Properties) names every window joined with the one it is on
+(`window_units.rs`): the tag stands off the middle of them all, a plan or an elevation tagged by kind gives each unit one, and each window of
+it counts as tagged. The starters Window Size ("(3) 3⁰5⁰") and Window Size, Overall ("9⁰5⁰") are such types. A tag is neither added nor
+taken away when a move joins or parts windows: Check Tags lists what that leaves twice tagged or without a tag.
+
 A tag that loses what it names finds another (`tag_hosts.rs`): one of the same category and level, shown in the tag's plan and of its type's
 kind, that is on the page where its leader ended, else where the point it named was. One there already (a wall drawn twice) takes it in
 the same command. Otherwise the tag goes with its element and the undo step remembers it (`Step.tags`), so a window placed where one was

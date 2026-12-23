@@ -2673,7 +2673,7 @@ pub static ALL: &[Command] = &[
         "tag_type",
         ui_msg!("Tag Types"),
         &[],
-        "{name?, of?, like?, rename?, delete?: true, parts?, text_type?, shape?, background?, position?, gap?, orientation?, leader?, leader_arrowhead?, arrowhead_size?, default?, starters?: true} a tag type of \
+        "{name?, of?, like?, rename?, delete?: true, parts?, text_type?, shape?, background?, position?, gap?, orientation?, leader?, leader_arrowhead?, arrowhead_size?, whole_unit?, default?, starters?: true} a tag type of \
          the project's: `of` the kind its tags name (door, window, wall, room, floor, component…, or component/plumbing and the \
          other family categories for components of those families alone), `parts` what they say, in order: \
          [{parameter, prefix?, suffix?, break?, text_type?}], each a field a schedule of `of` has or a project parameter, the words before \
@@ -2683,7 +2683,8 @@ pub static ALL: &[Command] = &[
          `position` beside|above|centered|below|left|right is where its tags stand until moved, `gap` mm on paper clear of what \
          they name (beside, as a tag of no type goes; above is up in the view, or, for a tag whose orientation is model, up from its words), \
          `orientation` how a new tag of it lies, and `leader` auto|always|never: auto, once it is moved clear by hand. `leader_arrowhead` \
-         filled|empty|dot|empty_dot|none (none) ends its leaders, `arrowhead_size` mm on paper (2.5). A \
+         filled|empty|dot|empty_dot|none (none) ends its leaders, `arrowhead_size` mm on paper (2.5). \
+         `whole_unit: true`, of windows: one tag for all the windows joined with the one it is on, at their middle. A \
          new one starts as `like` says, else as a tag of no type draws. `rename` renames it, its tags following; `delete` takes it \
          away while no tag is of it. `default: true` makes it the type new tags of its kind take. `starters: true` alone gives the \
          project the starter types it lacks and makes them the defaults of kinds that have none, as a new project has them. Without \
@@ -18959,8 +18960,9 @@ fn tag(s: &mut Session, p: &Value) -> R {
             kinds.iter().any(|k| k == e.category() || m.tag_kinds(id).contains(k))
         })
     };
+    let named = |host: Id| if by_kind { m.default_tag_type(host).cloned() } else { type_name.clone() };
     let new_tag = |host: Id, view: Option<Guid>, ceiling: bool| {
-        let type_name = if by_kind { m.default_tag_type(host).cloned() } else { type_name.clone() };
+        let type_name = named(host);
         let mut tag = Tag {
             host: m.guid(host),
             view,
@@ -19012,9 +19014,10 @@ fn tag(s: &mut Session, p: &Value) -> R {
                 .elements
                 .values()
                 .filter_map(|e| match e {
-                    Element::Tag(t) if t.view.is_some_and(|tv| m.same(tv, v)) && !m.tags_material(t) => Some(t.host),
+                    Element::Tag(t) if t.view.is_some_and(|tv| m.same(tv, v)) && !m.tags_material(t) => Some(t),
                     _ => None,
                 })
+                .flat_map(|t| m.tag_names(t))
                 .collect();
             let open: Vec<Id> = m
                 .elements
@@ -19036,6 +19039,7 @@ fn tag(s: &mut Session, p: &Value) -> R {
             ids
         };
         // Where its type puts it; one of no type on a door or a window, as an elevation's window marks are, else a little up and right.
+        let hosts = crate::tag_types::one_a_unit(m, hosts, named);
         let tags: Vec<Tag> = hosts.iter().map(|&host| new_tag(host, Some(m.guid(v)), false)).collect();
         let m = s.model_mut();
         let ids: Vec<Id> = tags.into_iter().map(|t| m.insert(Element::Tag(t))).collect();
@@ -19056,6 +19060,7 @@ fn tag(s: &mut Session, p: &Value) -> R {
     } else {
         ids_param(c, m, p)?
     };
+    let hosts = crate::tag_types::one_a_unit(m, hosts, named);
     let tags: Vec<Tag> = hosts.iter().map(|&host| new_tag(host, view, ceiling)).collect();
     // A Model tag of what runs no way (a room, a floor) reads level: say so, as Revit leaves such tags to be turned by hand.
     let level_ones: Vec<Id> = if orientation == Some(TagOrientation::Model) {
@@ -19274,6 +19279,7 @@ fn tag_type(s: &mut Session, p: &Value) -> R {
             "leader",
             "leader_arrowhead",
             "arrowhead_size",
+            "whole_unit",
             "default",
             "starters",
         ],
@@ -19318,9 +19324,19 @@ fn tag_type(s: &mut Session, p: &Value) -> R {
     };
     let mut v = serde_json::to_value(&t).map_err(|e| bad(c, e.to_string()))?;
     if let Some(o) = v.as_object_mut() {
-        for key in
-            ["parts", "text_type", "shape", "background", "position", "gap", "orientation", "leader", "leader_arrowhead", "arrowhead_size"]
-        {
+        for key in [
+            "parts",
+            "text_type",
+            "shape",
+            "background",
+            "position",
+            "gap",
+            "orientation",
+            "leader",
+            "leader_arrowhead",
+            "arrowhead_size",
+            "whole_unit",
+        ] {
             match p.get(key) {
                 None => {}
                 Some(Value::Null) if key != "text_type" => {}
@@ -28378,6 +28394,13 @@ fn modify(s: &mut Session, p: &Value) -> R {
         return modify(s, &rest);
     }
     let fields = p.as_object().ok_or_else(|| bad(c, "params must be {id | ids, …fields}"))?;
+    // The value that joins windows is a parameter from the first one given.
+    if fields.get("params").and_then(|v| v.get(crate::window_units::WINDOW_UNIT)).is_some_and(|v| !v.is_null())
+        && crate::window_units::unset(&s.model, "window", crate::window_units::WINDOW_UNIT)
+        && ids_param(c, &s.model, p)?.iter().any(|id| matches!(s.model.elements.get(*id), Some(Element::Window(_))))
+    {
+        crate::window_units::declare(s.model_mut()).map_err(|e| bad(c, e))?;
+    }
     if let Some(head) = num(c, p, "head_height")? {
         return heads_at(s, p, head);
     }
