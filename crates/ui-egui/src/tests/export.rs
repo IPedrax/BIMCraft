@@ -104,7 +104,10 @@ fn export_harness(script: &str) -> (Harness<'static, BimApp>, PreviewPictures) {
     let mut app = BimApp::new(s);
     (app.profile, app.docking) = (crate::style::Profile::Rev, crate::dock::Docking::revit());
     let pictures = PreviewPictures::default();
+    // As the window's own harness: egui 0.38's checks of names and glyphs are a pass of their own (`tests.rs`).
     let mut h = Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
         .with_size([1280.0, 800.0])
         .with_max_steps(32)
         .with_step_dt(0.25)
@@ -177,7 +180,8 @@ fn the_export_preview_shows_the_3d_viewport_of_a_sheet() {
 
 #[test]
 fn the_export_preview_shows_a_standalone_3d_view_as_a_picture() {
-    let (mut h, pictures) = export_harness(BOX);
+    // The project has no `{3D}` view until something is set on it, and until then there is only the model to export.
+    let (mut h, pictures) = export_harness(&format!("{BOX}\naxonometric {{\"azimuth\": 45, \"elevation\": 30}}"));
     h.state_mut().open_sheet(Sheet::View3D);
     h.run();
     h.state_mut().open_export(Some("pdf"));
