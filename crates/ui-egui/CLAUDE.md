@@ -109,7 +109,7 @@ One line per module: what it owns. Read the module's file and, for the areas it 
   `spots.rs`: the Spot Coordinate tool's type and Spot Coordinate Type Properties.
   `leveltypes.rs`: Spot Elevation and Level Type Properties, which Edit Type opens for a spot elevation or a level.
   `levelheads.rs`: the tick boxes, jog button and jog points at a selected level's ends in a section or an elevation.
-  `tagtypes.rs`: Tag Type Properties, which Edit Type opens for a tag.
+  `tagtypes.rs`: Tag Type Properties, which Edit Type opens for a tag. `tagleader.rs`: the grips of a selected tag's leader.
   `sectiontypes.rs`: Section and Elevation Type Properties, which Edit Type opens for a section or an elevation.
   `headingui.rs`: the Heading group they share with Spot Elevation and Level Type Properties: annotation family, type, offsets, Parameter Links, label.
   `gridtypes.rs`: Grid Type Properties, which Edit Type opens for a grid, and the type the Grid tool draws in ([grid types](../../docs/areas/views-and-graphics.md#grid-types)).

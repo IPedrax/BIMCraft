@@ -448,6 +448,98 @@ fn a_part_names_the_type_mark_by_its_first_name_after_a_rename() {
     assert_eq!(s.model.tag_types["Walls"].parts[0].parameter, "Build up");
 }
 
+/// The leader tag `id` draws, in the model: from its end to its words. Empty when it draws none.
+fn leader(s: &Session, id: u64) -> Vec<P2> {
+    let level = s.model.levels()[0].0;
+    let view = render::plan(&s.model, level, 1200, 900).view;
+    render::tag_leader(&s.model, view, &tag(s, id), level).unwrap_or_default()
+}
+
+fn near(a: P2, b: P2) -> bool {
+    a.dist(b) < 0.02
+}
+
+#[test]
+fn a_leader_bends_ends_and_leaves_its_words_where_it_is_told_and_goes_with_its_door() {
+    let mut s = Session::new();
+    let (wall, d) = door(&mut s);
+    run(&mut s, "tag_type", json!({"name": "D", "of": "door", "position": "above"}));
+    let t = placed(&mut s, d, "D");
+    run(
+        &mut s,
+        "modify",
+        json!({"id": t, "offset": [2000, 1500], "leader_bend": [900, 1500], "leader_end": [300, 100], "leader_side": "left"}),
+    );
+    let at = s.model.anchor(d as Id).unwrap();
+    let line = leader(&s, t);
+    assert_eq!(line.len(), 3);
+    assert!(near(line[0], at + P2(300.0, 100.0)) && near(line[1], at + P2(900.0, 1500.0)), "{line:?}");
+    assert!(line[2].0 < at.0 + 1999.0 && (line[2].1 - at.1 - 1500.0).abs() < 0.02, "from the left of its words: {line:?}");
+    let drawn = prims(&s, t);
+    assert!(drawn.iter().any(|p| matches!(p, Prim::Line { pts, closed: false, .. } if pts.len() == 3)), "drawn as it is");
+    // Its door moves, and all of it with the door; the tag alone, and its bend and end stay.
+    run(&mut s, "move", json!({"ids": [d], "by": [500, 0]}));
+    assert!(near(leader(&s, t)[1], line[1] + P2(500.0, 0.0)));
+    run(&mut s, "move", json!({"ids": [d], "by": [-500, 0]}));
+    run(&mut s, "move", json!({"ids": [t], "by": [0, 400]}));
+    let moved = leader(&s, t);
+    assert!(near(moved[0], line[0]) && near(moved[1], line[1]) && near(moved[2], line[2] + P2(0.0, 400.0)), "{moved:?}");
+    // Mirrored with its wall across a line up the page, it leaves from the other side.
+    run(&mut s, "mirror", json!({"ids": [wall, d, t], "axis": [[0, 0], [0, 1000]]}));
+    let over = leader(&s, t);
+    assert_eq!(tag(&s, t).leader_side, Some(crate::model::TagSide::Right));
+    assert!(moved.iter().zip(&over).all(|(a, b)| near(P2(-a.0, a.1), *b)), "{moved:?} {over:?}");
+    // Put back where it belongs, it is as at first.
+    run(&mut s, "modify", json!({"id": t, "offset": null}));
+    let back = tag(&s, t);
+    assert_eq!((back.leader_bend, back.leader_end, back.leader_side), (None, None, None));
+    assert!(leader(&s, t).is_empty());
+    let e = s.execute("modify", &json!({"id": t, "leader_bend": [1e300, 0]})).unwrap_err();
+    assert!(e.contains("leader_bend"), "{e}");
+}
+
+#[test]
+fn a_leader_bent_or_ended_by_hand_stays_near_its_door_and_ends_as_its_type_says() {
+    let mut s = Session::new();
+    let (_, d) = door(&mut s);
+    run(&mut s, "tag_type", json!({"name": "D", "of": "door", "position": "above"}));
+    let t = placed(&mut s, d, "D");
+    assert!(leader(&s, t).is_empty());
+    let plain = prims(&s, t).len();
+    run(&mut s, "modify", json!({"id": t, "leader_end": [600, 0]}));
+    assert_eq!(leader(&s, t).len(), 2);
+    assert_eq!(prims(&s, t).len(), plain + 1, "a line and no head, as before there were any");
+    for (kind, more) in [("filled", 2), ("empty", 3), ("dot", 2), ("empty_dot", 3), ("none", 1)] {
+        run(&mut s, "tag_type", json!({"name": "D", "leader_arrowhead": kind}));
+        assert_eq!(prims(&s, t).len(), plain + more, "{kind}");
+    }
+    run(&mut s, "tag_type", json!({"name": "D", "leader": "never"}));
+    assert!(leader(&s, t).is_empty());
+    let e = s.execute("tag_type", &json!({"name": "D", "arrowhead_size": 51})).unwrap_err();
+    assert!(e.contains("arrowhead_size"), "{e}");
+}
+
+#[test]
+fn a_leader_stops_at_the_outline_of_words_on_clear_paper() {
+    let mut s = Session::new();
+    let (_, d) = door(&mut s);
+    run(&mut s, "tag_type", json!({"name": "D", "of": "door", "position": "above", "background": "clear", "leader": "always"}));
+    let t = placed(&mut s, d, "D");
+    run(&mut s, "modify", json!({"id": t, "offset": [0, 2000]}));
+    let gap = |s: &Session| {
+        let view = render::plan(&s.model, s.model.levels()[0].0, 1200, 900).view;
+        let head = view.px(s.model.tag_head(&tag(s, t)).unwrap().1);
+        let line = prims(s, t).into_iter().find_map(|p| match p {
+            Prim::Line { pts, closed: false, .. } if pts.len() == 2 => pts.last().copied(),
+            _ => None,
+        });
+        line.map(|p| (p.0 - head.0).hypot(p.1 - head.1)).unwrap()
+    };
+    assert!(gap(&s) > 5.0, "{}", gap(&s));
+    run(&mut s, "tag_type", json!({"name": "D", "background": "solid"}));
+    assert!(gap(&s) < 0.02, "under its background, as ever");
+}
+
 #[test]
 fn a_door_s_tag_clears_the_leaf_on_the_side_it_opens_to() {
     let mut s = Session::new();

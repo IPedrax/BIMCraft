@@ -2448,7 +2448,7 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
             Element::PlantingArea(a) if a.level == level => extent.extend(&a.boundary),
             Element::Dimension(dm) if m.annotation_in(e, key, false) => extent.push(dm.at),
             Element::Section(v) | Element::Elevation(v) => extent.extend([v.start, v.end].into_iter().chain(v.mark)),
-            Element::Tag(t) if m.annotation_in(e, key, false) => extent.extend(m.tag_head(t).map(|(_, head)| head)),
+            Element::Tag(t) if m.annotation_in(e, key, false) => extent.extend(m.tag_points(t).into_iter().skip(1)),
             // A multistorey stair is on the plan of every level it passes.
             Element::Stair(st) if st.multistorey && m.storeys(st).iter().any(|s| s.0 == level) => {
                 if let Some(l) = stairs::layout(m, e) {
@@ -5484,7 +5484,14 @@ pub(crate) fn plan_box(m: &Model, id: Id, e: &Element) -> Option<[f64; 4]> {
         Element::Tag(t) if t.view.is_some_and(|v| m.vertical_view(v)) => None,
         Element::Tag(t) => match t.span {
             Some([a, b]) => Some([a.0.min(b.0), a.1.min(b.1), a.0.max(b.0), a.1.max(b.1)]),
-            None => m.tag_head(t).map(|(at, to)| [at.0.min(to.0), at.1.min(to.1), at.0.max(to.0), at.1.max(to.1)]),
+            None => {
+                let points = m.tag_points(t);
+                let (&first, rest) = points.split_first()?;
+                Some(
+                    rest.iter()
+                        .fold([first.0, first.1, first.0, first.1], |b, p| [b[0].min(p.0), b[1].min(p.1), b[2].max(p.0), b[3].max(p.1)]),
+                )
+            }
         },
         _ if e.column().is_some() || e.run().is_some() || matches!(e, Element::Component(_)) => match crate::bounds::primitive(m, id) {
             crate::bounds::Bounds::Box([lo, hi]) => Some([lo[0], lo[1], hi[0], hi[1]]),
@@ -12459,26 +12466,29 @@ fn tag_at(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, anch
     let text = m.tag_text_with(t, rooms);
     let place = t.offset.unwrap_or_else(|| m.tag_usual_place(t));
     let head = anchor + place;
-    if m.tag_leads(t, place, &text) {
-        d.line(&[anchor, head], Pen::PROJECTION, INK, false);
+    let ring = tag_ring(m, t, &text);
+    let mm = spots::paper_mm(d);
+    // On clear paper the leader stops at the words' outline; on solid paper their background hides the rest.
+    let clear = m.tag_type(t).is_some_and(|ty| ty.background == crate::tag_types::TagBackground::Clear);
+    if let Some(line) = tag_leader_line(m, t, &text, (anchor, place), &ring, (mm, turn - d.view.angle), clear) {
+        d.line(&line, Pen::PROJECTION, INK, false);
+        if let (Some(ty), &[end, next, ..]) = (m.tag_type(t), line.as_slice())
+            && end.dist(next) > 1e-9
+        {
+            let head = (ty.leader_arrowhead, Pen::PROJECTION);
+            spots::arrowhead(d, head, end, (end - next).unit(), ty.arrowhead_size * mm, INK);
+        }
     }
     let (x, y) = d.view.px(head);
     let from = d.prims.len();
     if let Some(ty) = m.tag_type(t) {
-        typed_tag(d, m, ty, &text, (x, y), turn);
+        typed_tag(d, m, ty, &text, (x, y), turn, &ring);
         d.grow(from, (x, y));
         return;
     }
-    let (w, h) = ((font::width(&text, LABEL) / 2.0 + 5.0).max(8.0), 8.0);
-    let local = match m.elements.get(t.host) {
-        Some(Element::Window(_)) => vec![(-w - 4.0, 0.0), (-w, -h), (w, -h), (w + 4.0, 0.0), (w, h), (-w, h)],
-        // A door's box has the DTG's small radius on its corners.
-        Some(Element::Door(_)) => rounded_box(-w, -h, w, h, TAG_RADIUS),
-        _ => vec![(-w, -h), (w, -h), (w, h), (-w, h)],
-    };
     // Counter-clockwise on a screen whose y runs down.
     let (s, c) = sin_cos_degrees(turn);
-    let ring: Vec<(f32, f32)> = local.into_iter().map(|(a, b)| (x + a * c + b * s, y - a * s + b * c)).collect();
+    let ring: Vec<(f32, f32)> = ring.into_iter().map(|(a, b)| (x + a * c + b * s, y - a * s + b * c)).collect();
     d.push(Prim::Fill { rings: vec![ring.clone()], color: PAPER });
     // Openings' marks sit in a box or a hexagon; anything else's label is plain text.
     if matches!(m.elements.get(t.host), Some(Element::Door(_) | Element::Window(_))) {
@@ -12550,9 +12560,94 @@ fn rounded_box(x0: f32, y0: f32, x1: f32, y1: f32, r: f32) -> Vec<(f32, f32)> {
     ring
 }
 
+/// The outline of tag `t`'s words `text`, its shape's or a box about them, from their middle: pixels of a sheet's drawing, right and
+/// down as they read.
+fn tag_ring(m: &Model, t: &Tag, text: &str) -> Vec<(f32, f32)> {
+    let boxed = |w: f32, h: f32| vec![(-w, -h), (w, -h), (w, h), (-w, h)];
+    if let Some(ty) = m.tag_type(t) {
+        const K: f32 = sheet::DENSITY as f32;
+        let (w, h, out) = ty.half(m, text, ty.layout(m, text).as_ref());
+        let (w, h, out) = (w as f32 * K, h as f32 * K, out as f32 * K);
+        return ty.shape.outline(w, h, out).unwrap_or_else(|| boxed(w, h));
+    }
+    let (w, h) = ((font::width(text, LABEL) / 2.0 + 5.0).max(8.0), 8.0);
+    match m.elements.get(t.host) {
+        Some(Element::Window(_)) => vec![(-w - 4.0, 0.0), (-w, -h), (w, -h), (w + 4.0, 0.0), (w, h), (-w, h)],
+        // A door's box has the DTG's small radius on its corners.
+        Some(Element::Door(_)) => rounded_box(-w, -h, w, h, TAG_RADIUS),
+        _ => boxed(w, h),
+    }
+}
+
+/// Tag `t`'s leader from its end to its words, by its bend: points of the view its anchor is in. None when it draws none. Its words
+/// `text`, about `anchor` + `place` and turned `turn` degrees counter-clockwise there, have the outline `ring` ([`tag_ring`]), and `mm`
+/// is what a mm on paper is. With `clip` it stops at that outline, else in the middle of the words.
+fn tag_leader_line(
+    m: &Model,
+    t: &Tag,
+    text: &str,
+    (anchor, place): (P2, P2),
+    ring: &[(f32, f32)],
+    (mm, turn): (f64, f64),
+    clip: bool,
+) -> Option<Vec<P2>> {
+    if !m.tag_leads(t, place, text) {
+        return None;
+    }
+    let end = anchor + t.leader_end.unwrap_or(P2(0.0, 0.0));
+    let bend = t.leader_bend.map(|b| anchor + b);
+    let head = anchor + place;
+    let next = bend.unwrap_or(end);
+    // From the middle of the words, right and up as they read.
+    let (s, c) = sin_cos_degrees(turn);
+    let (right, up) = (P2(f64::from(c), f64::from(s)), P2(-f64::from(s), f64::from(c)));
+    let k = mm / sheet::DENSITY;
+    let at = |p: P2| head + right * p.0 + up * p.1;
+    let ring: Vec<P2> = ring.iter().map(|&(a, b)| P2(f64::from(a) * k, -f64::from(b) * k)).collect();
+    let far = |n: P2| ring.iter().map(|p| p.dot(n)).fold(0.0, f64::max);
+    let start = match t.leader_side {
+        Some(side) => at(side.way() * far(side.way())),
+        None if clip => {
+            let way = P2((next - head).dot(right), (next - head).dot(up));
+            let out = ring
+                .iter()
+                .zip(ring.iter().cycle().skip(1))
+                .filter_map(|(&a, &b)| {
+                    let side = b - a;
+                    let across = way.cross(side);
+                    let (along, on) = (a.cross(side) / across, a.cross(way) / across);
+                    (across.abs() > 1e-12 && along >= 0.0 && (-1e-9..=1.0 + 1e-9).contains(&on)).then_some(along)
+                })
+                .fold(0.0, f64::max);
+            // What it runs to is under the words: no line to see.
+            if out >= 1.0 && bend.is_none() {
+                return None;
+            }
+            at(way * out.min(1.0))
+        }
+        None => head,
+    };
+    Some([Some(end), bend, Some(start)].into_iter().flatten().collect())
+}
+
+/// The leader tag `t` draws in the plan `view` shows, from its end to its words' outline: what a front end puts its grips on.
+pub fn tag_leader(m: &Model, view: View, t: &Tag, plan: Id) -> Option<Vec<P2>> {
+    let anchor = m.tag_anchor(t)?;
+    let text = m.tag_text(t);
+    let place = t.offset.unwrap_or_else(|| m.tag_usual_place(t));
+    let mm = f64::from(annotation(m, plan, view)) / view.scale * sheet::DENSITY;
+    tag_leader_line(m, t, &text, (anchor, place), &tag_ring(m, t, &text), (mm, tag_turn(m, t, view.angle) - view.angle), true)
+}
+
+/// The side of tag `t`'s words that `way`, from their middle in the plan `view` shows, points to.
+pub fn tag_side(m: &Model, view: View, t: &Tag, way: P2) -> crate::model::TagSide {
+    let along = crate::model::heading(tag_turn(m, t, view.angle) - view.angle);
+    crate::model::TagSide::toward(P2(way.dot(along), way.dot(along.perp())))
+}
+
 /// The words `text` of a tag of type `ty` about pixel `(x, y)`, turned `turn` degrees counter-clockwise, on its background and
-/// in its shape: in its text type at that type's size on paper, or, with none, as a tag without a type is lettered.
-fn typed_tag(d: &mut Drawing, m: &Model, ty: &crate::tag_types::TagType, text: &str, (x, y): (f32, f32), turn: f64) {
+/// in its shape, whose outline is `ring`: in its text type at that type's size on paper, or, with none, as a tag without a type is lettered.
+fn typed_tag(d: &mut Drawing, m: &Model, ty: &crate::tag_types::TagType, text: &str, (x, y): (f32, f32), turn: f64, ring: &[(f32, f32)]) {
     let (s, c) = sin_cos_degrees(turn);
     // Counter-clockwise on a screen whose y runs down.
     let at = |(a, b): (f32, f32)| (x + a * c + b * s, y - a * s + b * c);
@@ -12560,15 +12655,12 @@ fn typed_tag(d: &mut Drawing, m: &Model, ty: &crate::tag_types::TagType, text: &
     let tt = ty.text_type.as_ref().and_then(|n| m.text_types.get(n));
     // One pixel to the pixel, as `Drawing::grow` makes the whole tag as big as the view's scale says.
     const K: f32 = sheet::DENSITY as f32;
-    let (w, h, out) = ty.half(m, text, layout.as_ref());
-    let (w, h, out) = (w as f32 * K, h as f32 * K, out as f32 * K);
-    let ring = ty.shape.outline(w, h, out).map(|r| r.into_iter().map(at).collect::<Vec<_>>());
+    let ring: Vec<(f32, f32)> = ring.iter().copied().map(at).collect();
     if ty.background == crate::tag_types::TagBackground::Solid {
-        let behind = ring.clone().unwrap_or_else(|| [(-w, -h), (w, -h), (w, h), (-w, h)].into_iter().map(at).collect());
-        d.push(Prim::Fill { rings: vec![behind], color: PAPER });
+        d.push(Prim::Fill { rings: vec![ring.clone()], color: PAPER });
     }
     let ink = tt.map_or(INK, |tt| Rgb(tt.color[0], tt.color[1], tt.color[2]));
-    if let Some(ring) = ring {
+    if ty.shape != crate::tag_types::TagShape::None {
         d.stroke(ring, Pen::PROJECTION, ink, None, true);
     }
     match &layout {

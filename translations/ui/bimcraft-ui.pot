@@ -40679,3 +40679,25 @@ msgstr ""
 #: crates/ui-egui/src/tagtypes.rs:259
 msgid "{} Tag"
 msgstr ""
+
+#: crates/ui-egui/src/properties.rs:491
+msgid "Leader Leaves From"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:493
+msgid "Nearest Side"
+msgstr ""
+
+#: crates/ui-egui/src/tagtypes.rs:114
+#: crates/ui-egui/src/tagtypes.rs:137
+#: crates/ui-egui/src/tagtypes.rs:138
+msgid "New line after"
+msgstr ""
+
+#: crates/ui-egui/src/context.rs:121
+msgid "Reattach Leader"
+msgstr ""
+
+#: crates/ui-egui/src/context.rs:120
+msgid "Straighten Leader"
+msgstr ""

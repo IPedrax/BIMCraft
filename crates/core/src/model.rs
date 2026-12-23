@@ -466,6 +466,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 23 also: a project may hold tag types (`Model::tag_types`, library entries of kind `tag-type`), and a tag be of one
 /// (`Tag.type_name`) and hold no `offset` while it stands where its type puts it. A build that reads up to 22 refuses a file
 /// of 23 as newer; a file without them needs no step.
+/// 23 also: a tag's leader may bend, end elsewhere and leave from a side of its words (`Tag.leader_bend`, `leader_end`,
+/// `leader_side`). A build that reads up to 22 refuses a file of 23 as newer; a file without them needs no step.
 pub const FORMAT: u32 = 23;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -3073,6 +3075,15 @@ pub struct Tag {
     /// Whether a line runs from the tag to what it names; none, as its type says, and none without a type.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leader: Option<bool>,
+    /// Where its leader bends, from the point it names; none, straight.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leader_bend: Option<P2>,
+    /// Where its leader ends, from the point it names; none, on that point.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leader_end: Option<P2>,
+    /// The side of its words its leader leaves from; none, the way it goes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leader_side: Option<TagSide>,
     /// The field of its host it shows, by the name a schedule of its category gives it (`Type`, `Height`, a project parameter's);
     /// none for the category's usual one (`Tag::usual`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3118,6 +3129,41 @@ pub enum TagOrientation {
     Horizontal,
     Vertical,
     Model,
+}
+
+/// A side of a tag's words, as they read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TagSide {
+    Left,
+    Right,
+    Top,
+    Bottom,
+}
+
+impl TagSide {
+    pub const ALL: [TagSide; 4] = [TagSide::Left, TagSide::Right, TagSide::Top, TagSide::Bottom];
+
+    /// The way from the middle of the words to it, right and up as they read.
+    pub fn way(self) -> P2 {
+        match self {
+            TagSide::Left => P2(-1.0, 0.0),
+            TagSide::Right => P2(1.0, 0.0),
+            TagSide::Top => P2(0.0, 1.0),
+            TagSide::Bottom => P2(0.0, -1.0),
+        }
+    }
+
+    /// The side `way` points to the most.
+    pub fn toward(way: P2) -> TagSide {
+        let level = way.0.abs() >= way.1.abs();
+        match (level, if level { way.0 } else { way.1 } < 0.0) {
+            (true, true) => TagSide::Left,
+            (true, false) => TagSide::Right,
+            (false, true) => TagSide::Bottom,
+            (false, false) => TagSide::Top,
+        }
+    }
 }
 
 impl TagOrientation {
@@ -18663,6 +18709,11 @@ impl Model {
                         host.category(),
                         t.host
                     ));
+                }
+                for (what, p) in [("leader_bend", t.leader_bend), ("leader_end", t.leader_end)] {
+                    if let Some(p) = p {
+                        point(&format!("{who} `{what}`"), p)?;
+                    }
                 }
                 if let Some(label) = t.label.as_ref().filter(|_| t.member.is_none()) {
                     let cat = host.category();

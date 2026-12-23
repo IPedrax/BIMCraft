@@ -20,6 +20,7 @@ use crate::ids::Id;
 use crate::model::{Element, Guid, MAX_TEXT, Model, Tag, TagOrientation, heading};
 use crate::rooms::Rooms;
 use crate::sheet::DENSITY;
+use crate::spots::Arrowhead;
 
 /// The most tag types a project holds.
 pub const MAX_TYPES: usize = 1000;
@@ -191,6 +192,17 @@ const CLEAR: f64 = 2.0;
 /// How near where its type puts it a tag dragged by hand goes back there, mm on paper.
 const HOME: f64 = 1.5;
 
+/// The longest arrowhead, mm on paper.
+pub const MAX_HEAD: f64 = 50.0;
+
+fn no_head() -> Arrowhead {
+    Arrowhead::None
+}
+
+fn head_size() -> f64 {
+    2.5
+}
+
 fn gap() -> f64 {
     GAP
 }
@@ -269,6 +281,12 @@ pub struct TagType {
     pub orientation: TagOrientation,
     #[serde(default)]
     pub leader: TagLeader,
+    /// What its leaders end with.
+    #[serde(default = "no_head")]
+    pub leader_arrowhead: Arrowhead,
+    /// How long an arrowhead is, or twice how wide a dot, mm on paper.
+    #[serde(default = "head_size")]
+    pub arrowhead_size: f64,
 }
 
 impl TagType {
@@ -285,6 +303,8 @@ impl TagType {
             gap: GAP,
             orientation: TagOrientation::Horizontal,
             leader: TagLeader::Auto,
+            leader_arrowhead: no_head(),
+            arrowhead_size: head_size(),
         }
     }
 
@@ -321,6 +341,9 @@ impl TagType {
         }
         if !(0.0..=MAX_GAP).contains(&self.gap) {
             return Err(format!("{who}: `gap` is 0 to {MAX_GAP} mm on paper"));
+        }
+        if !(0.0..=MAX_HEAD).contains(&self.arrowhead_size) {
+            return Err(format!("{who}: `arrowhead_size` is 0 to {MAX_HEAD} mm on paper"));
         }
         if let Some(t) = &self.text_type
             && !m.text_types.contains_key(t)
@@ -442,6 +465,16 @@ impl Model {
         (by.dist(home) <= HOME * scale).then_some(home)
     }
 
+    /// Tag `t` as moving it alone by `by` leaves it: its words there, its leader's bend and end where they were; or, where its
+    /// type puts it, as at first ([`Model::tag_home`]).
+    pub fn tag_moved(&self, t: &Tag, by: P2) -> Tag {
+        let mut moved = t.clone();
+        let home = self.tag_home(t, by).is_some_and(|home| home.dist(by) < 1e-6);
+        moved.offset = if home { None } else { Some(self.tag_place(t) + by) };
+        self.settle_tag(t, &mut moved);
+        moved
+    }
+
     /// How far tag `t` stands from the point it names: where it was put by hand, else where its type puts it, else where a new
     /// tag of its host goes.
     pub fn tag_place(&self, t: &Tag) -> P2 {
@@ -521,6 +554,8 @@ impl Model {
         match ty.leader {
             TagLeader::Always => true,
             TagLeader::Never => false,
+            // One bent or ended by hand is wanted.
+            TagLeader::Auto if t.leader_bend.is_some() || t.leader_end.is_some() => true,
             TagLeader::Auto => {
                 // Where its type puts it, it is plain what it names, and so it is right by it.
                 let far = place.length();
@@ -607,6 +642,13 @@ impl Model {
         Some((anchor, anchor + self.tag_place(t)))
     }
 
+    /// The point tag `t` names, where its words stand, and its leader's bend and end where it has ones of its own; empty while what
+    /// it names has no place.
+    pub(crate) fn tag_points(&self, t: &Tag) -> Vec<P2> {
+        let Some((anchor, head)) = self.tag_head(t) else { return Vec::new() };
+        [anchor, head].into_iter().chain([t.leader_bend, t.leader_end].into_iter().flatten().map(|p| anchor + p)).collect()
+    }
+
     /// What kinds `host` is, the narrowest first: a component's family category's, then its category.
     pub fn tag_kinds(&self, host: impl crate::ids::Key) -> Vec<String> {
         let Some(e) = self.elements.get(host) else { return Vec::new() };
@@ -653,6 +695,12 @@ impl Model {
             if t.offset == before.offset && t.offset == Some(self.tag_offset(t.host)) {
                 t.offset = None;
             }
+        }
+        // Put back where it belongs, its leader is as it was at first, but for what the same change says of it.
+        if t.offset.is_none() && before.offset.is_some() {
+            t.leader_bend = t.leader_bend.filter(|_| t.leader_bend != before.leader_bend);
+            t.leader_end = t.leader_end.filter(|_| t.leader_end != before.leader_end);
+            t.leader_side = t.leader_side.filter(|_| t.leader_side != before.leader_side);
         }
         // A label is this tag's alone: given one, it leaves its type.
         if t.label.is_some() && t.label != before.label && t.type_name == before.type_name {

@@ -160,6 +160,7 @@ mod style;
 mod swap;
 mod tabcolors;
 mod table_edit;
+mod tagleader;
 mod tagtypes;
 mod takeoff;
 mod templates;
@@ -1275,6 +1276,8 @@ pub struct BimApp {
     elevation_type_dialog: Option<sectiontypes::ElevationTypeDialog>,
     /// The spot coordinate whose leader's end is being dragged.
     spot_grip: Option<Id>,
+    /// The selected tag's leader's grip being dragged.
+    tag_grip: Option<(Id, tagleader::Part)>,
     /// The selected image's corner being dragged: the image, and which corner.
     pub(crate) image_grip: Option<(Id, usize)>,
     /// The selected scope box's grip being dragged (`scope_box.rs`).
@@ -2863,6 +2866,7 @@ impl BimApp {
             section_type_dialog: None,
             elevation_type_dialog: None,
             spot_grip: None,
+            tag_grip: None,
             image_grip: None,
             scope_box_grip: None,
             array_grip: None,
@@ -4349,8 +4353,8 @@ impl BimApp {
         // Contextual keys of a tool: Esc, Enter, Tab, Backspace, Space and the arrows are reserved.
         if pressed(Modifiers::NONE, Key::Escape) {
             self.typed.clear();
-            // A custom fill pattern picked is brought back, as Underlay Settings' Move or Rotate is stopped.
-            if !self.cancel_pattern_pick() && !self.cancel_underlay_edit() {
+            // A tag's leader's grip is let go; a custom fill pattern picked is brought back, as Underlay Settings' Move or Rotate is stopped.
+            if !self.cancel_tag_grip() && !self.cancel_pattern_pick() && !self.cancel_underlay_edit() {
                 self.escape();
             }
         }

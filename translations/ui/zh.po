@@ -40680,6 +40680,28 @@ msgstr ""
 msgid "{} Tag"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:491
+msgid "Leader Leaves From"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:493
+msgid "Nearest Side"
+msgstr ""
+
+#: crates/ui-egui/src/tagtypes.rs:114
+#: crates/ui-egui/src/tagtypes.rs:137
+#: crates/ui-egui/src/tagtypes.rs:138
+msgid "New line after"
+msgstr ""
+
+#: crates/ui-egui/src/context.rs:121
+msgid "Reattach Leader"
+msgstr ""
+
+#: crates/ui-egui/src/context.rs:120
+msgid "Straighten Leader"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0.75 英寸 (19.05 mm) 装订边距"

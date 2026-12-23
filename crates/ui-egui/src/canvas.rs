@@ -1523,6 +1523,9 @@ pub(crate) fn ghosts(p: &Painter, place: Place, d: &Drawing, selected: &[Id], fs
     }
 }
 
+/// Most tags a drag shows each with its leader as the drop leaves it.
+const TAG_GHOSTS: usize = 50;
+
 /// Most elements a paste's preview draws one by one; past them, its box.
 const PASTE_GHOSTS: usize = 400;
 
@@ -3821,6 +3824,7 @@ impl BimApp {
         self.adaptive_grip_drag(ui, &response, rect, &view, level);
         self.view_grip_drag(ui, &response, rect, &view);
         self.spot_grip_drag(ui, &response, rect, &view, level);
+        self.tag_leader_drag(ui, &response, rect, &view, (level, key));
         self.image_grip_drag(ui, &response, rect, &view);
         self.scope_box_grip_drag(ui, &response, rect, &view, level);
         self.array_grip_drag(ui, &response, rect, &view);
@@ -3846,6 +3850,7 @@ impl BimApp {
             && self.drawing.grip.is_none()
             && self.adaptive_grip.is_none()
             && self.spot_grip.is_none()
+            && self.tag_grip.is_none()
             && self.image_grip.is_none()
             && self.scope_box_grip.is_none()
             && self.array_grip.is_none()
@@ -4359,7 +4364,16 @@ impl BimApp {
                         let id = model.next_id;
                         ghost(&p, Place::at(p.clip_rect().min), &render::sketch(&model, view, id, &e), &[id], &|pt| pt);
                     }
-                    None => ghost(&p, d.place, &d, &self.selection, &|q| q + vec2(b.0 - a.0, b.1 - a.1)),
+                    None => match self.tags_moved(&model, by) {
+                        // A leader's end and bend stay while the words go, so each tag is drawn as the drop leaves it.
+                        Some(tags) => {
+                            for t in tags {
+                                let id = model.next_id;
+                                ghost(&p, Place::at(p.clip_rect().min), &render::sketch(&model, view, id, &t), &[id], &|pt| pt);
+                            }
+                        }
+                        None => ghost(&p, d.place, &d, &self.selection, &|q| q + vec2(b.0 - a.0, b.1 - a.1)),
+                    },
                 }
             }
             (Some(Drag::Witness { id, key: started, reference }), Some(q)) if started == key => {
@@ -4481,6 +4495,8 @@ impl BimApp {
             .and_then(|_| ui.input(|i| i.pointer.latest_pos()))
             .map(|q| self.snap(&model, level, &view, (q.x - rect.min.x, q.y - rect.min.y), &[], false).at);
         self.spot_grip_overlay(&ui.painter_at(rect), rect, &view, spot_cursor);
+        let pointer = self.tag_grip.and_then(|_| ui.input(|i| i.pointer.latest_pos())).map(|q| (q.x, q.y));
+        self.tag_leader_overlay(&ui.painter_at(rect), rect, &view, (level, key), pointer);
         self.image_frames(&ui.painter_at(rect), rect, &view, hovered);
         self.image_grip_overlay(ui, &ui.painter_at(rect), rect, &view);
         self.routing_overlay(&ui.painter_at(rect), rect, level, &|q| view.px(q));
@@ -5097,6 +5113,19 @@ impl BimApp {
         let u = (w.end - w.start).unit();
         let moved = bimcraft_core::model::Opening { offset: o.offset + by.dot(u), ..o.clone() };
         m.centred(&moved, SNAP / v.scale).map_or(by, |middle| by + u * (middle - moved.offset))
+    }
+
+    /// The selected tags as dragging them `by` leaves them, when nothing else is selected; none past [`TAG_GHOSTS`], which are
+    /// shown moved whole.
+    pub(crate) fn tags_moved(&self, m: &Model, by: P2) -> Option<Vec<Element>> {
+        if self.selection.is_empty() || self.selection.len() > TAG_GHOSTS {
+            return None;
+        }
+        let moved = |id: &Id| match m.elements.get(*id) {
+            Some(Element::Tag(t)) => Some(Element::Tag(m.tag_moved(t, by))),
+            _ => None,
+        };
+        self.selection.iter().map(moved).collect()
     }
 
     /// Where the type of the tag selected alone puts it, when dragging it `by` takes it there.
@@ -8916,6 +8945,9 @@ impl BimApp {
                         orientation: m.new_tag_orientation(type_name.as_ref(), self.tag_orientation),
                         type_name,
                         leader: self.tag_leader.then_some(true),
+                        leader_bend: None,
+                        leader_end: None,
+                        leader_side: None,
                         label,
                         member: None,
                         span: None,

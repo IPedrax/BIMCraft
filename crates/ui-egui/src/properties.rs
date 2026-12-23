@@ -123,7 +123,7 @@ enum Kind {
     Attached,
     /// An element it points at (a door's host wall): a link that selects it; read only.
     Link,
-    /// One of these values (as the command names it, and its label): a drop-down, the first when it has none.
+    /// One of these values (as the command names it, and its label): a drop-down, the first when it has none; one named nothing is null.
     Choice(&'static [(&'static str, &'static str)]),
     /// A font a title is lettered in: one of `text::families()`, a drop-down.
     Font,
@@ -517,6 +517,18 @@ fn rows(category: &str) -> &'static [Row] {
         ],
         "tag" => &[
             ("Graphics", "leader", msg!("Leader Line"), TypedFlag),
+            (
+                "Graphics",
+                "leader_side",
+                msg!("Leader Leaves From"),
+                Choice(&[
+                    ("", msg!("Nearest Side")),
+                    ("left", msg!("Left")),
+                    ("right", msg!("Right")),
+                    ("top", msg!("Top")),
+                    ("bottom", msg!("Bottom")),
+                ]),
+            ),
             (
                 "Graphics",
                 "orientation",
