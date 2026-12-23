@@ -1071,8 +1071,8 @@ const ROOM_STARTERS: [(&str, &[&str]); 2] =
 /// The starter window types that say a size, one tag for all the windows joined: their names, in English, and the field each says.
 const UNIT_STARTERS: [(&str, &str); 2] = [(msg!("Window Size"), "Unit Size"), (msg!("Window Size, Overall"), "Unit Overall Size")];
 
-/// The text type the starters letter a room's name in: our own lettering, larger than a tag's.
-const ROOM_NAME_TEXT: &str = "BIMCraft Lettering 3.5mm";
+/// The text type the starters letter a room's name in: our own lettering, as large as in the label a room without a tag has.
+const ROOM_NAME_TEXT: &str = "BIMCraft Lettering 2.6mm";
 
 /// A room's name, large, over `under`, each on a line of its own, on the middle of the room. All in our own lettering, as tags are.
 fn room_label(under: &[&str]) -> TagType {
@@ -1104,7 +1104,7 @@ pub(crate) fn load_starters(m: &mut Model) -> Vec<String> {
         if !m.tag_types.contains_key(&name) && m.tag_types.len() < MAX_TYPES {
             m.text_types.entry(ROOM_NAME_TEXT.into()).or_insert_with(|| crate::text::TextType {
                 font: crate::text::LETTERING.into(),
-                size: 3.5,
+                size: 2.6,
                 ..crate::text::TextType::default()
             });
             m.tag_types.insert(name.clone(), room_label(under));
