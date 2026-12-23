@@ -622,10 +622,21 @@ fn each_line_of_a_tag_is_lettered_in_its_own_text_type() {
     let r = room(&mut s);
     let t = placed(&mut s, r, "Room Name and Area");
     let text = s.model.tag_text(&tag(&s, t));
-    let area = text.strip_prefix("Kitchen\n").unwrap_or_else(|| panic!("{text}")).to_string();
-    let drawn = lettered(&prims(&s, t));
-    let said: Vec<(&str, f64)> = drawn.iter().map(|(t, size, _)| (t.as_str(), *size)).collect();
-    assert_eq!(said, [("Kitchen", 3.5), (area.as_str(), 2.5)]);
+    assert!(text.starts_with("Kitchen\n"), "{text}");
+    // The ready-made one in our own lettering, as tags are: the name larger, the area as any tag says it.
+    let drawn = prims(&s, t);
+    let said: Vec<(String, f64)> = lettered(&drawn).into_iter().map(|(t, size, _)| (t, size)).collect();
+    assert_eq!(said, [("Kitchen".to_string(), 3.5)]);
+    assert_eq!(s.model.text_types["BIMCraft Lettering 3.5mm"].font, crate::text::LETTERING);
+    let lines = drawn.iter().filter(|p| matches!(p, Prim::Line { .. })).count();
+    assert_eq!(lines, strokes(text.trim_start_matches("Kitchen\n")));
+    // Whole square feet, where the project shows them so.
+    run(&mut s, "units", json!({"length": "ft-in"}));
+    run(&mut s, "units", json!({"format": {"quantity": "area", "decimals": 0, "symbol": "SF"}}));
+    let text = s.model.tag_text(&tag(&s, t));
+    let feet = text.trim_start_matches("Kitchen\n").strip_suffix(" SF").unwrap_or_else(|| panic!("{text}"));
+    assert!(feet.parse::<u32>().is_ok(), "{text}");
+    // Any line in any text type.
     // Its first line without a value, the next keeps its own size.
     run(&mut s, "parameter", json!({"name": "Finish", "categories": ["room"]}));
     run(
@@ -717,7 +728,7 @@ fn a_room_that_is_not_enclosed_says_so_once_whatever_its_tag_says() {
 }
 
 #[test]
-fn a_small_line_sits_close_under_a_big_one_and_lines_of_one_text_type_as_always() {
+fn lines_under_a_big_one_are_evenly_spaced_and_those_of_one_text_type_as_always() {
     let mut s = Session::new();
     let r = room(&mut s);
     let kind = |s: &mut Session, name: &str, first: Value| {
@@ -743,5 +754,5 @@ fn a_small_line_sits_close_under_a_big_one_and_lines_of_one_text_type_as_always(
     let k = f64::from(frame.k);
     let between = f64::from(big[1].2 - big[0].2) / k - 5.0;
     let usual = crate::text::LINE_PITCH - 1.0;
-    assert!((between - usual * (5.0 + 2.5) / 2.0).abs() < 1e-3, "{between} mm of white between them");
+    assert!((between - usual * 2.5).abs() < 1e-3, "{between} mm of white between them");
 }

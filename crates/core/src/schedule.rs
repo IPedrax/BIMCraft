@@ -1699,6 +1699,7 @@ pub(crate) fn field_said_with(m: &Model, id: impl crate::ids::Key, name: &str, r
     match field_value_with(m, id, name, rooms)? {
         // A room that isn't enclosed has none; the plan says so at the room.
         (Kind::Area | Kind::Volume, v) if v.as_f64() == Some(0.0) && matches!(m.elements.get(id), Some(Element::Room(_))) => None,
+        (Kind::Area, v) if v.is_number() => Some(area_said(m, v.as_f64().unwrap_or(0.0) * 1e6)),
         (kind @ (Kind::Area | Kind::Volume), v) => {
             let show = Show { units: m.units, display: &m.display, decimals: m.decimals, show_units: true, signs: None, rounding: None };
             Some(shown_style(show, kind, &v))
@@ -1707,10 +1708,14 @@ pub(crate) fn field_said_with(m: &Model, id: impl crate::ids::Key, name: &str, r
     }
 }
 
-/// An area of `mm2` as words of their own say it, in the project's unit: a room's label and a tag of it alike.
+/// An area of `mm2` as words of their own say it, a room's label and a tag of it alike: in the project's unit, and as its Area
+/// format writes it (Project Units: `129.17 ft²`, `129 SF`).
 pub(crate) fn area_said(m: &Model, mm2: f64) -> String {
-    let show = Show { units: m.units, display: &m.display, decimals: m.decimals, show_units: true, signs: None, rounding: None };
-    shown_style(show, Kind::Area, &Value::from(mm2 / 1e6))
+    let options = m.display.options(crate::units::Quantity::Area);
+    let (area, unit) = m.area(mm2);
+    let number = format!("{:.*}", usize::from(options.decimals.unwrap_or(2)), options.round_value(area));
+    let number = m.display.decimal_style.apply(options.without_trailing_zeros(number), options.digit_grouping);
+    if options.show_units == Some(false) { number } else { options.with_unit(number, unit) }
 }
 
 /// A ramp's slope with its unit: as the project's units show slopes where they say (degrees or percent), else 1 : 12 in feet

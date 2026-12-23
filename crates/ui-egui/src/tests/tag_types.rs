@@ -313,3 +313,35 @@ tag {"category": "room", "type": "Room Name and Area"}
     click(&mut h, at);
     assert_eq!(h.state().selection, [room]);
 }
+
+/// The Tag Type window with a text type for each line, in the three looks, to look at: run with `BIMCRAFT_TAG_TYPE_UI_DUMP` a folder.
+#[test]
+fn the_tag_type_window_in_three_looks() {
+    let Ok(folder) = std::env::var("BIMCRAFT_TAG_TYPE_UI_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (name, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui-light-canvas", true, true)] {
+        let mut h = app(r#"
+units {"length": "ft-in"}
+wall {"points": [[0,0],[6000,0],[6000,4000],[0,4000]], "closed": true}
+room {"point": [3000, 2000], "name": "KITCHEN", "number": "101"}
+text_type {"name": "Room names, large and bold for presentation plans", "size": 5, "bold": true}
+tag {"category": "room", "type": "Room Name, Number and Area"}
+"#);
+        h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+        h.state_mut().light_canvas = light_canvas;
+        h.set_size(vec2(1280., 800.));
+        h.state_mut().selection = vec![ids(&h, "tag")[0]];
+        h.run();
+        press(&mut h, "Edit Type");
+        let save = |h: &mut Harness<BimApp>, what: &str| {
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("tag-type-{what}-{name}.png"))).unwrap();
+        };
+        save(&mut h, "lines");
+        h.get_by_label("Line's Text Type 2").click();
+        h.run();
+        save(&mut h, "list");
+        h.get_by_label("Room names, large and bold for presentation plans (5 mm)").click();
+        h.run();
+        save(&mut h, "long-name");
+    }
+}
