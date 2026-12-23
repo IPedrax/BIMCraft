@@ -70,6 +70,9 @@ impl TagTypeDialog {
         p["name"] = json!(name);
         // Left out when there is none: sent, or taking it away would change nothing.
         p["text_type"] = json!(self.t.text_type);
+        // Nor are these written when they are as a new type starts.
+        p["orientation"] = json!(self.t.orientation);
+        p["whole_unit"] = json!(self.t.whole_unit);
         p["default"] = json!(default);
         p
     }
@@ -505,6 +508,9 @@ impl BimApp {
                         (TagOrientation::Model, msg!("Model")),
                     ];
                     one_of(tb, msg!("Orientation of New Tags"), &mut d.t.orientation, &lies);
+                    if d.t.of == "window" {
+                        tb.check(t("One Tag for Joined Windows"), &mut d.t.whole_unit);
+                    }
                     one_of(tb, msg!("Leader"), &mut d.t.leader, &TagLeader::ALL.map(|l| (l, l.name())));
                     one_of(tb, "Leader Arrowhead", &mut d.t.leader_arrowhead, &crate::spots::ARROWHEADS);
                     if d.t.leader_arrowhead != Arrowhead::None {

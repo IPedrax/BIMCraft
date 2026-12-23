@@ -339,6 +339,9 @@ pub struct TagType {
     /// How long an arrowhead is, or twice how wide a dot, mm on paper.
     #[serde(default = "head_size")]
     pub arrowhead_size: f64,
+    /// Of windows: a tag of it names every window joined with the one it is on, at the middle of them all ([`Model::window_unit`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub whole_unit: bool,
 }
 
 impl TagType {
@@ -359,6 +362,7 @@ impl TagType {
             leader: if material { TagLeader::Always } else { TagLeader::Auto },
             leader_arrowhead: if material { Arrowhead::Dot } else { no_head() },
             arrowhead_size: if material { 1.5 } else { head_size() },
+            whole_unit: false,
         }
     }
 
@@ -399,6 +403,9 @@ impl TagType {
                  `break` to start a line there",
                 p.parameter
             ));
+        }
+        if self.whole_unit && self.of != "window" {
+            return Err(format!("{who}: `whole_unit` is of windows joined into one, not of `{}`", self.of));
         }
         if !(0.0..=MAX_GAP).contains(&self.gap) {
             return Err(format!("{who}: `gap` is 0 to {MAX_GAP} mm on paper"));
@@ -729,7 +736,7 @@ impl Model {
             Element::Wall(w) => w.arc == 0.0,
             e => e.run().is_some(),
         };
-        let reach = self.tag_reach(t.host).filter(|_| straight)?;
+        let reach = self.tag_reach(t).filter(|_| straight)?;
         let (long, wide) = (reach.hi.0 - reach.lo.0, reach.hi.1 - reach.lo.1);
         (long.is_finite() && long > 4.0 * wide).then(|| reach.along * long)
     }
@@ -803,7 +810,7 @@ impl Model {
             return scale.is_finite().then_some((0.0, scale, self.tag_reach_in(v, t)?));
         }
         let (view, scale) = self.tag_scale(t)?;
-        Some((view, scale, self.tag_reach(t.host)?))
+        Some((view, scale, self.tag_reach(t)?))
     }
 
     /// Whether a line runs from tag `t`, standing `place` from the point it names and saying `words`, to that point.
@@ -833,21 +840,24 @@ impl Model {
     }
 
     /// The box about what tag `t` names as section or elevation `view` sees it, from the point it names there: a door's or a window's
-    /// opening; anything else's box in the model, a point for what has none.
+    /// opening, or its whole unit's; anything else's box in the model, a point for what has none.
     fn tag_reach_in(&self, view: Guid, t: &Tag) -> Option<Reach> {
         let (plane, anchor) = (crate::drawing_plane::DrawingPlane::of(self, view)?, self.tag_anchor(t)?);
         let e = self.elements.get(t.host)?;
         let corners: Vec<[f64; 3]> = match e {
-            Element::Door(o) | Element::Window(o) => {
-                let (at, ty) = (self.opening_placement(o)?, self.opening_type(e)?);
-                let x = at.axes[0];
-                [(-0.5, 0.0), (0.5, 0.0), (-0.5, 1.0), (0.5, 1.0)]
-                    .map(|(w, h)| {
+            Element::Door(_) | Element::Window(_) => (self.tag_names(t).into_iter())
+                .filter_map(|id| {
+                    let e = self.elements.get(id)?;
+                    let (Element::Door(o) | Element::Window(o)) = e else { return None };
+                    let (at, ty) = (self.opening_placement(o)?, self.opening_type(e)?);
+                    let x = at.axes[0];
+                    Some([(-0.5, 0.0), (0.5, 0.0), (-0.5, 1.0), (0.5, 1.0)].map(|(w, h)| {
                         let w = w * ty.width;
                         [at.origin[0] + x[0] * w, at.origin[1] + x[1] * w, at.origin[2] + h * ty.height]
-                    })
-                    .into()
-            }
+                    }))
+                })
+                .flatten()
+                .collect(),
             _ => match crate::bounds::primitive(self, self.elements.id(t.host)?) {
                 crate::bounds::Bounds::Box(b) => (0..8usize).map(|k| [b[k & 1][0], b[(k >> 1) & 1][1], b[k >> 2][2]]).collect(),
                 _ => Vec::new(),
@@ -858,9 +868,11 @@ impl Model {
         Some(Reach::of(anchor, level, corners.into_iter().map(|p| plane.project(p))).unwrap_or(point))
     }
 
-    /// The box about what `host` is in plan, from its anchor; none when it has no anchor.
-    fn tag_reach(&self, host: Guid) -> Option<Reach> {
-        let anchor = self.anchor(host)?;
+    /// The box about what tag `t` names in plan, from its anchor; none when it has no anchor.
+    fn tag_reach(&self, t: &Tag) -> Option<Reach> {
+        let host = t.host;
+        let unit = self.tagged_unit(t);
+        let anchor = unit.as_ref().and_then(|u| self.unit_middle(host, u)).or_else(|| self.anchor(host))?;
         let point = Reach { along: P2(1.0, 0.0), lo: P2(0.0, 0.0), hi: P2(0.0, 0.0) };
         let e = self.elements.get(host)?;
         let along = heading(self.tag_direction(host).unwrap_or(0.0));
@@ -872,6 +884,12 @@ impl Model {
             Element::Door(o) | Element::Window(o) => {
                 let w = self.wall(o.host)?;
                 let mut reach = strip(self.opening_type(e).map_or(0.0, |t| t.width / 2.0), w);
+                if let Some(unit) = &unit {
+                    reach = strip((unit.along[1] - unit.along[0]) / 2.0, w);
+                    for other in unit.members.iter().filter_map(|id| self.elements.get(*id)) {
+                        reach.take_in(anchor, self.opening_sweep(other, w));
+                    }
+                }
                 reach.take_in(anchor, self.opening_sweep(e, w));
                 Some(reach)
             }
@@ -1032,6 +1050,9 @@ const STARTERS: [(&str, &str); 11] = [
 const ROOM_STARTERS: [(&str, &[&str]); 2] =
     [(msg!("Room Name and Area"), &["Area"]), (msg!("Room Name, Number and Area"), &["Number", "Area"])];
 
+/// The starter window types that say a size, one tag for all the windows joined: their names, in English, and the field each says.
+const UNIT_STARTERS: [(&str, &str); 2] = [(msg!("Window Size"), "Unit Size"), (msg!("Window Size, Overall"), "Unit Overall Size")];
+
 /// The text type the starters letter a room's name in: our own lettering, larger than a tag's.
 const ROOM_NAME_TEXT: &str = "BIMCraft Lettering 3.5mm";
 
@@ -1072,6 +1093,13 @@ pub(crate) fn load_starters(m: &mut Model) -> Vec<String> {
             made.push(name);
         }
     }
+    for (name, field) in UNIT_STARTERS {
+        let name = m.language.word(name).to_string();
+        if !m.tag_types.contains_key(&name) && m.tag_types.len() < MAX_TYPES {
+            m.tag_types.insert(name.clone(), TagType { parts: vec![part(field)], whole_unit: true, ..TagType::new("window") });
+            made.push(name);
+        }
+    }
     // A room's tag takes the place of its label, so what it gets unasked says what that did.
     let name = m.language.word(ROOM_STARTERS[1].0).to_string();
     if m.tag_types.get(&name).is_some_and(|t| t.of == "room") {
@@ -1100,9 +1128,10 @@ pub(crate) fn untagged_in(m: &Model, plan: impl crate::ids::Key, level: Guid, ce
         .elements
         .values()
         .filter_map(|e| match e {
-            Element::Tag(t) if m.annotation_in(e, plan, ceiling) && !m.tags_material(t) => Some(t.host),
+            Element::Tag(t) if m.annotation_in(e, plan, ceiling) && !m.tags_material(t) => Some(t),
             _ => None,
         })
+        .flat_map(|t| m.tag_names(t))
         .collect();
     let open = (m.elements.iter())
         .filter(|(id, e)| m.level_of(e) == Some(level) && of(**id, e) && !tagged.contains(&m.guid(**id)))
@@ -1112,6 +1141,18 @@ pub(crate) fn untagged_in(m: &Model, plan: impl crate::ids::Key, level: Guid, ce
         return open.filter(|id| look.shows(*id)).collect();
     }
     crate::render::shown_in_plan(m, plan, open).into_iter().collect()
+}
+
+/// `ids`, about to be tagged each with a tag of the type `named` says, with one window left of each unit that a tag names whole.
+pub(crate) fn one_a_unit(m: &Model, ids: Vec<Id>, named: impl Fn(Id) -> Option<String>) -> Vec<Id> {
+    let whole = |id: Id| named(id).and_then(|n| m.tag_types.get(&n)).is_some_and(|t| t.whole_unit);
+    let all: std::collections::BTreeSet<Id> = ids.iter().copied().collect();
+    ids.into_iter()
+        .filter(|id| {
+            let unit = whole(*id).then(|| m.window_unit(*id)).flatten();
+            unit.is_none_or(|u| u.members.iter().find(|o| all.contains(o)) == Some(id))
+        })
+        .collect()
 }
 
 /// Put each tag whose type isn't for what its host has become (a component swapped for one of another family category, a

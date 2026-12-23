@@ -1646,6 +1646,12 @@ pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
     if head_height(m, cat, HEAD_HEIGHT) {
         add(HEAD_HEIGHT, Kind::Length);
     }
+    for (n, k) in crate::window_units::fields(m, cat) {
+        add(n, k);
+    }
+    if crate::window_units::unset(m, cat, crate::window_units::WINDOW_UNIT) {
+        add(crate::window_units::WINDOW_UNIT, Kind::Text);
+    }
     if crate::type_mark::unset(m, cat, TYPE_MARK) {
         add(TYPE_MARK, Kind::Text);
     }
@@ -2485,6 +2491,9 @@ impl Row<'_> {
         }
         if head_height(m, cat, name) {
             return j.get("head_height").cloned().unwrap_or(Value::Null);
+        }
+        if crate::window_units::fields(m, cat).any(|(n, _)| n == name) {
+            return j.get("id").and_then(Value::as_u64).map_or(Value::Null, |id| m.window_unit_field(id, name));
         }
         Value::Null
     }

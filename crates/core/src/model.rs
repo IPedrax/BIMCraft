@@ -11856,8 +11856,8 @@ impl Model {
     /// one, its host's [`Model::tag_point`] in that view's drawing plane (along its line, and up).
     pub fn tag_anchor(&self, t: &Tag) -> Option<P2> {
         match t.view.filter(|v| self.vertical_view(*v)) {
-            Some(v) => Some(crate::drawing_plane::DrawingPlane::of(self, v)?.project(self.tag_point(t.host)?)),
-            None => self.anchor(t.host),
+            Some(v) => Some(crate::drawing_plane::DrawingPlane::of(self, v)?.project(self.tagged_point(t)?)),
+            None => self.tagged_unit(t).and_then(|u| self.unit_middle(t.host, &u)).or_else(|| self.anchor(t.host)),
         }
     }
 

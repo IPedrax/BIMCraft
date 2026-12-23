@@ -31,6 +31,14 @@ project that uses none holds nothing for it. It can be renamed or deleted as any
 `Type Mark` still means it (`type_mark::read`), unless the project has another parameter of that name. A project that made its
 own Type Mark keeps that one, under the GUID it was made with, and a component family with a Type Mark of its own reads that.
 
+Windows joined into one (`window_units.rs`) are worked out, never stored: `Model::window_units(wall)` reads one wall's openings, kept
+until the elements, types or families change. Two are of one unit when a gap of up to 25 mm parts them side by side with their heads or
+their sills in line, or one over the other with a side in line; a wider gap holds a stud, and they are two. They must stand in the same phases and
+design option, and a window that touches a door is of no unit. The text value Window Unit (a parameter of windows under one GUID, made
+when a window is first given it by `modify {params: {"Window Unit": "A"}}`) joins windows next to each other up to 300 mm apart that have the
+same text, and parts those whose texts differ. Every window has the fields Unit Width, Unit Height, Unit Count, Unit Size ("(3) 3⁰5⁰", or "(2) 3⁰5⁰, 5⁰5⁰" where they differ), Unit Overall Size ("9⁰5⁰"), Unit Mark (the text, else the mark of the first
+along the wall), Unit Head Height and Unit Sill Height, its own where it stands alone; a project parameter of the name is read instead.
+
 A ramp's Slope is a percentage in its schedule and, with nothing over it to say so, `8.33%` in a tag, `1 : 12` where the
 project is in feet and inches, or degrees where its units say slopes are (`schedule::field_text_with`).
 

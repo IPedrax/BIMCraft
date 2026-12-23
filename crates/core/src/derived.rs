@@ -715,6 +715,7 @@ pub struct Derived {
     /// Each level's tags of no view ([`crate::render::tags_of_level`]), with the token and version of the elements they are
     /// of: a plan and a snap ask them at each draw and each move of the pointer.
     level_tags: Mutex<Option<KeptLevelTags>>,
+    window_units: Mutex<Option<KeptUnits>>,
     /// What tags say and where they stand by their types, kept until the elements, the types or the families change.
     /// It leans, as `tables` does, on every command working on a copy of the model, which starts with none (`clone`): a command
     /// that reads a tag and then changes a setting this isn't kept by (the units, the language) must call [`Derived::forget`].
@@ -838,6 +839,14 @@ type KeptSpots = (
     crate::shared::Identity<crate::model::Types>,
     crate::shared::Identity<BTreeMap<String, crate::family::Family>>,
     HashMap<SpotKey, (crate::tag_types::TagType, Vec<Option<crate::text::TextType>>, Arc<TagSpot>)>,
+);
+/// Each wall's windows' units, and what the project calls the value that joins them.
+type KeptUnits = (
+    u64,
+    u64,
+    crate::shared::Identity<crate::model::Types>,
+    crate::shared::Identity<BTreeMap<String, crate::family::Family>>,
+    HashMap<Guid, Arc<Vec<crate::window_units::Unit>>>,
 );
 type KeptLevelTags = (u64, u64, HashMap<Guid, Arc<BTreeSet<Id>>>);
 
@@ -1091,6 +1100,34 @@ impl Derived {
             }
         }
         spot
+    }
+
+    /// The units `make` finds among wall `wall`'s windows, kept until the elements, the types or the families change.
+    pub(crate) fn window_units(
+        &self,
+        m: &crate::model::Model,
+        wall: Guid,
+        make: impl FnOnce() -> Vec<crate::window_units::Unit>,
+    ) -> Arc<Vec<crate::window_units::Unit>> {
+        let (token, version) = m.elements.state();
+        let current =
+            |(a, b, types, families, _): &KeptUnits| (*a, *b) == (token, version) && types.is_of(&m.types) && families.is_of(&m.families);
+        if let Ok(now) = self.window_units.lock()
+            && let Some(kept) = now.as_ref().filter(|k| current(k))
+            && let Some(units) = kept.4.get(&wall)
+        {
+            return Arc::clone(units);
+        }
+        let units = Arc::new(make());
+        if let Ok(mut now) = self.window_units.lock() {
+            if !now.as_ref().is_some_and(current) {
+                *now = Some((token, version, m.types.identity(), m.families.identity(), HashMap::new()));
+            }
+            if let Some((.., all)) = now.as_mut() {
+                all.insert(wall, Arc::clone(&units));
+            }
+        }
+        units
     }
 
     /// What `make` finds of `level`'s tags of no view, kept until the elements change.
@@ -1487,6 +1524,7 @@ impl Clone for Derived {
             tables: Mutex::new(None),
             anchors: Mutex::new(None),
             level_tags: Mutex::new(None),
+            window_units: Mutex::new(None),
             tag_spots: Mutex::new(None),
             snap_far: Arc::clone(&self.snap_far),
             looks: Mutex::new(Vec::new()),

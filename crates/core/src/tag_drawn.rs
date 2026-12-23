@@ -170,8 +170,14 @@ impl Plan {
     /// Whether anything tags element `id` in it.
     fn tags(&self, m: &Model, id: Id) -> bool {
         let Some(g) = m.elements.guid(id) else { return false };
-        let is = |t: &Tag| t.host == g && !m.tags_material(t) && t.view == self.view && t.ceiling == self.ceiling;
-        m.lookup().referrers(&g).any(|t| matches!(m.elements.get(t), Some(Element::Tag(t)) if is(t)))
+        let is = |t: &Tag| !m.tags_material(t) && t.view == self.view && t.ceiling == self.ceiling;
+        let lookup = m.lookup();
+        let on = |g: Guid, of: &dyn Fn(&Tag) -> bool| {
+            lookup.referrers(&g).any(|t| matches!(m.elements.get(t), Some(Element::Tag(t)) if t.host == g && is(t) && of(t)))
+        };
+        // Its own, or one of a window joined with it that names them all.
+        let unit = || m.window_unit(id).map(|u| u.members).unwrap_or_default();
+        on(g, &|_| true) || unit().into_iter().any(|o| o != id && on(m.guid(o), &|t| m.tagged_unit(t).is_some()))
     }
 
     /// Its tags: each with what it names, and whether the view placed it.
@@ -286,9 +292,9 @@ pub(crate) fn keep(s: &mut Session, before: &Model, command: &str) -> Did {
         if asked.is_empty() {
             continue;
         }
-        for id in plan.shows(m, &asked) {
-            let named = entry(m, ticks, id).and_then(|(_, name)| name.clone());
-            let Some(type_name) = named.or_else(|| m.default_tag_type(id).cloned()) else { continue };
+        let named = |id: Id| entry(m, ticks, id).and_then(|(_, name)| name.clone()).or_else(|| m.default_tag_type(id).cloned());
+        for id in crate::tag_types::one_a_unit(m, plan.shows(m, &asked).into_iter().collect(), named) {
+            let Some(type_name) = named(id) else { continue };
             if plan.tags(m, id) {
                 continue;
             }
