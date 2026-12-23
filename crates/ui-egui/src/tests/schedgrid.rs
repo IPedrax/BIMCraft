@@ -138,6 +138,20 @@ fn a_heading_is_renamed_where_it_stands() {
     h.run();
     assert_eq!(on_screen(&h).fields[1].heading.as_deref(), Some("Kind of door"));
     heading(&h, "Kind of door");
+    // Escape leaves it, and then lets the cells picked go.
+    column(&mut h, "Kind of door", "Rename Heading");
+    h.run();
+    h.event(Event::Text("x".into()));
+    h.run();
+    h.key_press(Key::Escape);
+    h.run();
+    assert_eq!(on_screen(&h).fields[1].heading.as_deref(), Some("Kind of door"));
+    let at = h.get_by_label("D-2").rect().center();
+    click_at(&mut h, at);
+    assert!(h.state_mut().schedule_view().at.is_some());
+    h.key_press(Key::Escape);
+    h.run();
+    assert!(h.state_mut().schedule_view().at.is_none() && h.state().selection.is_empty());
 }
 
 #[test]

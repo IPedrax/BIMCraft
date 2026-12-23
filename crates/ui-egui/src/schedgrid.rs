@@ -537,6 +537,20 @@ impl BimApp {
         self.schedule_views.entry(self.sheet).or_default()
     }
 
+    /// Whether something is being written in the schedule on screen.
+    pub(crate) fn schedule_writes(&self) -> bool {
+        self.schedule_views.get(&self.sheet).is_some_and(|v| v.rename.is_some())
+    }
+
+    /// Escape in the schedule on screen: what is being written is given up, else the cells picked are let go. (A field has
+    /// lost the keyboard by then, and left to itself would write what it holds.)
+    pub(crate) fn schedule_escape(&mut self) {
+        let Some(view) = self.schedule_views.get_mut(&self.sheet) else { return };
+        if view.rename.take().is_none() {
+            view.at = None;
+        }
+    }
+
     /// The schedule on screen: its name and controls, its grid, and what the cells picked come to.
     pub(crate) fn schedule(&mut self, ui: &mut Ui) {
         if let Some(id) = self.showing_panel_schedule() {
@@ -939,9 +953,7 @@ impl BimApp {
                 field.widget_info(|| WidgetInfo::text_edit(true, "", "", t(msg!("Heading"))));
                 if field.lost_focus() {
                     let typed = typed.trim().to_string();
-                    if !ui.input(|i| i.key_pressed(Key::Escape)) {
-                        asked.change = shown.with(c, |f| f.heading = (!typed.is_empty() && typed != f.name).then_some(typed));
-                    }
+                    asked.change = shown.with(c, |f| f.heading = (!typed.is_empty() && typed != f.name).then_some(typed));
                     view.rename = None;
                 } else if !field.has_focus() {
                     field.request_focus();
