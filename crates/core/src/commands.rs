@@ -1833,9 +1833,9 @@ pub static ALL: &[Command] = &[
         "key_table_import",
         ui_msg!("Import Key Table"),
         &[],
-        "{path, name?, replace?: true, check?: true} a key table read from a .csv or an .xlsx: the first column is the key, the others by their \
+        "{path, name?, replace?: true, check?: true} a key table read from a .csv or an .xlsx, or a .txt or .tsv with tabs between its columns: the first column is the key, the others by their \
          headings, a unit in parentheses (`Width (ft)`) being what its numbers are in. Rows are matched by key: changed, added, and with \
-         `replace` the ones not in the file taken out. A heading the table hasn't is a new column. Without `name`, the file's name. \
+         `replace` the ones not in the file taken out. A heading the table hasn't is a new column. A text file for `Keynotes` needs no headings: a number, its `Text` and, if any, its `Parent`. Without `name`, the file's name. \
          Returns how many rows were added, changed and unchanged, and those refused with why; with `check`, that alone, nothing changed",
         crate::key_tables::import,
         Files::Read,
@@ -19427,6 +19427,9 @@ fn note_tag(s: &mut Session, p: &Value, of: &str, (type_name, label, leader, ori
         };
         let made = if keynote { m.keynote_tag(tag, shown, at, layer) } else { m.material_tag(tag, shown, at, layer) };
         let mut tag = made.map_err(|e| bad(c, e))?;
+        if keynote && m.tagged_keynote(&tag).is_none() && m.keynote_keeper(&tag).is_none() {
+            return Err(bad(c, crate::keynotes::in_the_way(m).unwrap_or_else(|| crate::keynotes::NO_KEEPER.into())));
+        }
         tag.offset = offset.or_else(|| tag.type_name.is_none().then(|| m.tag_rest(&tag)));
         tags.push(tag);
     }

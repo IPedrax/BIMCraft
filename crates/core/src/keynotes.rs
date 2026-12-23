@@ -51,16 +51,49 @@ pub(crate) fn made(m: &mut Model, name: &str) -> Result<(), String> {
     if !m.tag_types.values().any(|t| t.of == KIND) {
         crate::tag_types::keynote_starters(m);
     }
-    if m.library.by_guid(GUID).is_some() || m.parameters.contains_key(KEYNOTE) || m.parameters.len() >= crate::model::MAX_PROJECT_PARAMETERS
-    {
+    // One in the way is the project's own; the list goes on without a pick, and says so.
+    let _ = picked(m, name);
+    Ok(())
+}
+
+/// The categories whose types keep a keynote, and materials.
+fn categories() -> impl Iterator<Item = &'static str> {
+    crate::type_mark::CATEGORIES.iter().copied().chain([crate::materials::CATEGORY])
+}
+
+/// Why nothing picks from the project's list, and nothing can be made to: another parameter has the name. None while one picks from it,
+/// or could: it is made with the next number given.
+pub fn in_the_way(m: &Model) -> Option<String> {
+    let (table, _) = list(m).filter(|_| parameter(m).is_none())?;
+    let name = taken(m)?;
+    Some(format!("the project's parameter `{name}` is no pick from `{table}`: rename it, and the next number given makes one that is"))
+}
+
+/// The parameter whose name the pick from the list would have, where that is another kind of one.
+pub fn taken(m: &Model) -> Option<&str> {
+    if parameter(m).is_some() {
+        return None;
+    }
+    let own = m.library.by_guid(GUID).map(|(_, e)| e.name.as_str());
+    own.or_else(|| m.parameters.get_key_value(KEYNOTE).map(|(n, _)| n.as_str()))
+}
+
+/// The parameter that picks from list `table`, made where the project has none.
+fn picked(m: &mut Model, table: &str) -> Result<(), String> {
+    if parameter(m).is_some() {
         return Ok(());
     }
-    let mut categories: Vec<String> =
-        crate::type_mark::CATEGORIES.iter().chain([&crate::materials::CATEGORY]).map(ToString::to_string).collect();
+    if let Some(why) = in_the_way(m) {
+        return Err(why);
+    }
+    if m.parameters.len() >= crate::model::MAX_PROJECT_PARAMETERS {
+        return Err(format!("the project has {} parameters, the most it may: none is left to keep keynotes", m.parameters.len()));
+    }
+    let mut categories: Vec<String> = categories().map(ToString::to_string).collect();
     categories.sort();
     let p = ProjectParameter {
         kind: ParameterKind::Key,
-        table: Some(name.into()),
+        table: Some(table.into()),
         categories,
         description: m.language.word(msg!("The number of the note in the project's keynotes that says what this is")).into(),
         group: crate::family::Under::read("Identity Data"),
@@ -68,12 +101,30 @@ pub(crate) fn made(m: &mut Model, name: &str) -> Result<(), String> {
         ..ProjectParameter::default()
     };
     m.parameters.insert(KEYNOTE.into(), p);
-    if key_tables::check(m).is_err() {
+    if let Err(e) = key_tables::check(m) {
         m.parameters.remove(KEYNOTE);
-        return Ok(());
+        return Err(format!("no `{KEYNOTE}` can pick from `{table}`: {e}"));
     }
     let id = m.fresh_library_id();
     m.library.insert(id, Entry { kind: LibKind::Parameter, name: KEYNOTE.into(), guid: GUID })
+}
+
+/// The column of a list from a text file that says which row a row is under.
+const PARENT: &str = "Parent";
+
+/// The headings for `rows` of a text file of keynotes that has none over it, as offices keep theirs: a number, its note and, where any has
+/// one, the number it is under. None where the first row is headings: it names a column of `t`, the list so far.
+pub(crate) fn unheaded(t: &KeyTable, rows: &[Vec<String>]) -> Option<Vec<String>> {
+    let first = rows.iter().find(|r| !r.is_empty())?;
+    let names = |x: &String| x.eq_ignore_ascii_case(TEXT) || t.column(x).is_some();
+    if first.iter().skip(1).any(names) {
+        return None;
+    }
+    let mut out = vec![NUMBER.to_string(), TEXT.to_string()];
+    if rows.iter().any(|r| r.get(2).is_some_and(|x| !x.is_empty())) {
+        out.push(PARENT.to_string());
+    }
+    Some(out)
 }
 
 /// The kind of a tag type for keynotes. It fits a tag of any element, or of a layer or a trim of one.
@@ -82,6 +133,9 @@ pub const KIND: &str = "keynote";
 pub const NUMBER: &str = "Number";
 /// A tag's whole note is in lines no wider than this at first, mm on paper.
 pub const WIDTH: f64 = 45.0;
+
+/// Why what a tag names is given no number.
+pub(crate) const NO_KEEPER: &str = "what it names has no type and no material of its own to keep a keynote; give a note on its place: `tag {note, at}`, or, for a tag there is, `here: true`";
 
 /// What a thing has its keynote from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -265,18 +319,23 @@ impl Model {
 
     /// What keeps the number keynote tag `t` says, or would keep it where there is none yet: its type first, a layer's or a trim's its
     /// material. None where nothing can: an element of no type and of no one material, or a project whose `Keynote` is not for it.
+    /// An element's is its type's though it reads its material's meanwhile: to number the wall is not to number its brick everywhere.
     pub fn keynote_keeper(&self, t: &Tag) -> Option<Keeper> {
         if t.note.is_some() {
             return Some(Keeper::Place);
         }
-        let (_, p) = parameter(self)?;
-        let of = |c: &str| p.categories.iter().any(|k| k == c);
+        // Where nothing picks from the list yet, the one the next number makes.
+        let p = parameter(self).map(|(_, p)| p);
+        if p.is_none() && taken(self).is_some() {
+            return None;
+        }
+        let of = |c: &str| p.map_or_else(|| categories().any(|k| k == c), |p| p.categories.iter().any(|k| k == c));
         let material = || self.tagged_material(t).map(|(name, _)| Keeper::Material(name)).filter(|_| of(crate::materials::CATEGORY));
-        if t.part.is_some() || self.tagged_keynote(t).is_some_and(|(_, from)| from == From::Material) {
+        if t.part.is_some() {
             return material();
         }
         let e = self.elements.get(t.host)?;
-        let own = match p.scope {
+        let own = match p.map_or(Scope::Type, |p| p.scope) {
             _ if !of(e.category()) => None,
             Scope::Instance => self.elements.id(t.host).map(Keeper::Element),
             Scope::Type => crate::parameters::type_entry(e)
@@ -315,9 +374,10 @@ impl Model {
         if !list(self).is_some_and(|(_, rows)| rows.rows.contains_key(key)) {
             return Err(self.no_number(key));
         }
-        let keeper = self
-            .keynote_keeper(t)
-            .ok_or("what it names has no type and no material of its own to keep a keynote; give `here: true` for a note on its place")?;
+        if let Some(table) = list(self).map(|(n, _)| n.clone()) {
+            picked(self, &table)?;
+        }
+        let keeper = self.keynote_keeper(t).ok_or(NO_KEEPER)?;
         let pick = parameter(self).map(|(n, _)| n.to_string());
         let (Some(pick), key) = (pick, serde_json::Value::String(key.to_string())) else {
             return Err("the project has no `Keynote` that picks from its list".into());

@@ -385,7 +385,7 @@ impl BimApp {
             }
         }
         if import {
-            let dialog = rfd::AsyncFileDialog::new().add_filter(t("Tables"), &["xlsx", "csv"]);
+            let dialog = rfd::AsyncFileDialog::new().add_filter(t("Tables"), &["xlsx", "csv", "txt", "tsv"]);
             self.ask_file(ctx, dialog, false, |app, path| app.key_table_file(path));
         }
         if export {
