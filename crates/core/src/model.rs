@@ -346,6 +346,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// uncut and without its plants, and lose them on save; a file of 21 holds none of them and needs no step.
 /// 22 also: a tag may lie vertical or along what it names (`Tag.orientation`, issue 873). An earlier build of 22 refuses a tag
 /// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
+/// 22 also: a project may hold tag types (`Model::tag_types`, library entries of kind `tag-type`), and a tag be of one
+/// (`Tag.type_name`) and hold no `offset` while it stands where its type puts it. An earlier build of 22 leaves such tags and
+/// the types out of a file and lists them; a file without them needs no step.
+/// 22 also: a tag's leader may bend, end elsewhere and leave from a side of its words (`Tag.leader_bend`, `leader_end`,
+/// `leader_side`). An earlier build of 22 leaves such tags out of a file and lists them; a file without them needs no step.
 /// 24: the project's revisions, in order, and the numberings they go by (`Model::revisions`, `Model::revision_numberings`), a
 /// cloud's revision one of them by GUID, a cloud's arcs as long on paper as the project says (`cloud: paper`), the revisions
 /// ticked for a sheet, and clouds a category of their own (`revisioncloud`). A cloud of a file of 22 names its revision as
@@ -2719,10 +2724,25 @@ pub struct Tag {
     /// In its plan's reflected ceiling plan rather than its floor plan.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ceiling: bool,
-    pub offset: P2,
-    /// A line from the tag to what it names.
-    #[serde(default)]
-    pub leader: bool,
+    /// Where it was put, from the point it names; none for a tag of a type that stands where its type puts it
+    /// ([`Model::tag_place`] reads either).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset: Option<P2>,
+    /// Its type (`Model::tag_types`): what it says and how it is drawn. None, one field, as `label` says.
+    #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
+    pub type_name: Option<String>,
+    /// Whether a line runs from the tag to what it names; none, as its type says, and none without a type.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leader: Option<bool>,
+    /// Where its leader bends, from the point it names; none, straight.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leader_bend: Option<P2>,
+    /// Where its leader ends, from the point it names; none, on that point.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leader_end: Option<P2>,
+    /// The side of its words its leader leaves from; none, the way it goes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leader_side: Option<TagSide>,
     /// The field of its host it shows, by the name a schedule of its category gives it (`Type`, `Height`, a project parameter's);
     /// none for the category's usual one (`Tag::usual`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2743,6 +2763,41 @@ pub enum TagOrientation {
     Model,
 }
 
+/// A side of a tag's words, as they read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TagSide {
+    Left,
+    Right,
+    Top,
+    Bottom,
+}
+
+impl TagSide {
+    pub const ALL: [TagSide; 4] = [TagSide::Left, TagSide::Right, TagSide::Top, TagSide::Bottom];
+
+    /// The way from the middle of the words to it, right and up as they read.
+    pub fn way(self) -> P2 {
+        match self {
+            TagSide::Left => P2(-1.0, 0.0),
+            TagSide::Right => P2(1.0, 0.0),
+            TagSide::Top => P2(0.0, 1.0),
+            TagSide::Bottom => P2(0.0, -1.0),
+        }
+    }
+
+    /// The side `way` points to the most.
+    pub fn toward(way: P2) -> TagSide {
+        let level = way.0.abs() >= way.1.abs();
+        match (level, if level { way.0 } else { way.1 } < 0.0) {
+            (true, true) => TagSide::Left,
+            (true, false) => TagSide::Right,
+            (false, true) => TagSide::Bottom,
+            (false, false) => TagSide::Top,
+        }
+    }
+}
+
 impl TagOrientation {
     pub fn is_horizontal(&self) -> bool {
         *self == TagOrientation::Horizontal
@@ -2750,11 +2805,15 @@ impl TagOrientation {
 }
 
 impl Tag {
-    /// The field a tag of category `cat` shows unless it names one: a door's, window's or bar's mark, a room's name, else the type.
+    /// The field a tag of category `cat` shows unless it names one: a door's, window's or bar's mark, a room's or terrain's name, a stair's
+    /// risers, a ramp's slope, else the type.
     pub fn usual(cat: &str) -> &'static str {
         match cat {
             "door" | "window" | "rebar" => msg!("Mark"),
-            "room" => msg!("Name"),
+            // What has no type says what it is called, or how it climbs.
+            "room" | "toposolid" | "toposurface" | "propertyline" => msg!("Name"),
+            "stair" => msg!("Risers"),
+            "ramp" => msg!("Slope"),
             _ => msg!("Type"),
         }
     }
@@ -6549,6 +6608,12 @@ pub struct Model {
     /// Its level types, by name: how each level's label reads its height and draws its marker.
     #[serde(default = "crate::elevation_types::level_types")]
     pub level_types: BTreeMap<String, crate::elevation_types::LevelType>,
+    /// Its tag types, by name: what the tags of each say of what they name, and how they are drawn.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub tag_types: BTreeMap<String, crate::tag_types::TagType>,
+    /// The tag type a new tag of each kind takes, by kind ([`crate::tag_types::kinds`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub tag_defaults: BTreeMap<String, String>,
     /// Its section types, by name: the marks, heading and numbering of each.
     #[serde(default = "crate::headings::section_types")]
     pub section_types: BTreeMap<String, crate::headings::SectionType>,
@@ -7219,6 +7284,8 @@ impl Model {
             spot_coordinate_types: crate::spots::types(),
             spot_elevation_types: crate::elevation_types::spot_types(),
             level_types: crate::elevation_types::level_types(),
+            tag_types: BTreeMap::new(),
+            tag_defaults: BTreeMap::new(),
             section_types: crate::headings::section_types(),
             elevation_types: crate::headings::elevation_types(),
             grid_types: crate::grids::types(language),
@@ -7566,6 +7633,7 @@ impl Model {
         m.types.ceiling.insert("Generic - 20mm".into(), CeilingType { thickness: 20.0, grid: 0.0, layers: Vec::new() });
         m.types.ceiling.insert("Tile 600 x 600".into(), CeilingType { thickness: 20.0, grid: 600.0, layers: Vec::new() });
         m.types.railing.insert("Railing - 1000mm".into(), RailingType { height: 1000.0, spacing: 120.0, ..RailingType::default() });
+        crate::tag_types::load_starters(&mut m);
         starter_railings(&mut m, language);
         m.types.room.insert(ROOM_TYPE.into(), RoomType::default());
         m.types.stair = stair_types();
@@ -9531,6 +9599,7 @@ impl Model {
             "spotcoordinate" => names(&self.spot_coordinate_types),
             "spot" => names(&self.spot_elevation_types),
             "level" => names(&self.level_types),
+            "tag" => names(&self.tag_types),
             "section" => names(&self.section_types),
             "elevation" => names(&self.elevation_types),
             "grid" => names(&self.grid_types),
@@ -11774,6 +11843,9 @@ impl Model {
 
     /// [`Model::tag_text`], a room's boundary found among `rooms`.
     pub fn tag_text_with(&self, t: &Tag, rooms: &crate::rooms::Rooms) -> String {
+        if let Some(ty) = self.tag_type(t) {
+            return self.typed_tag(t, ty, Some(rooms)).0.clone();
+        }
         let field = t.label.clone().or_else(|| self.elements.get(t.host).map(|e| Tag::usual(e.category()).to_string()));
         field
             .and_then(|f| crate::schedule::field_text_with(self, t.host, &f, rooms))
@@ -13615,6 +13687,7 @@ impl Model {
         for (what, n, max) in [
             ("spot elevation types", self.spot_elevation_types.len(), crate::elevation_types::MAX_TYPES),
             ("level types", self.level_types.len(), crate::elevation_types::MAX_TYPES),
+            ("tag types", self.tag_types.len(), crate::tag_types::MAX_TYPES),
         ] {
             if n > max {
                 return Err(format!("the project has {n} {what}; it holds up to {max}"));
@@ -13628,6 +13701,10 @@ impl Model {
                     .check(&format!("spot elevation type `{n}` in this project"))?;
             }
         }
+        for (n, t) in &self.tag_types {
+            t.check(self, n)?;
+        }
+        self.check_tag_defaults()?;
         for (n, t) in &self.level_types {
             t.check(n)?;
             self.check_heading_family(&t.heading, &format!("level type `{n}`"))?;
@@ -16448,6 +16525,11 @@ impl Model {
                         t.host
                     ));
                 }
+                for (what, p) in [("leader_bend", t.leader_bend), ("leader_end", t.leader_end)] {
+                    if let Some(p) = p {
+                        point(&format!("{who} `{what}`"), p)?;
+                    }
+                }
                 if let Some(label) = &t.label {
                     let cat = host.category();
                     let fields = crate::schedule::fields(self, cat);
@@ -16456,7 +16538,24 @@ impl Model {
                         return Err(format!("{who}: {cat} {} has no field `{label}`; its fields are: {}", t.host, names.join(", ")));
                     }
                 }
-                point(&format!("{who} offset"), t.offset)?;
+                if let Some(o) = t.offset {
+                    point(&format!("{who} offset"), o)?;
+                }
+                match &t.type_name {
+                    Some(name) => {
+                        let ty = known(&who, name, &self.tag_types)?;
+                        if ty.of != host.category() && !self.tag_kinds(t.host).contains(&ty.of) {
+                            return Err(format!("{who}: tag type `{name}` is for a {}, not {} {}", ty.of, host.category(), t.host));
+                        }
+                        if t.label.is_some() {
+                            return Err(format!(
+                                "{who}: tag type `{name}` says what it shows; change the type, or give the tag no `label`"
+                            ));
+                        }
+                    }
+                    None if t.offset.is_none() => return Err(format!("{who}: a tag of no type needs an `offset`")),
+                    None => {}
+                }
             }
         }
         Ok(())
@@ -16559,6 +16658,8 @@ impl Model {
             spot_coordinate_types,
             spot_elevation_types,
             level_types,
+            tag_types,
+            tag_defaults,
             section_types,
             elevation_types,
             grid_types,
@@ -16634,6 +16735,8 @@ impl Model {
             && *spot_coordinate_types == o.spot_coordinate_types
             && *spot_elevation_types == o.spot_elevation_types
             && *level_types == o.level_types
+            && *tag_types == o.tag_types
+            && *tag_defaults == o.tag_defaults
             && *section_types == o.section_types
             && *elevation_types == o.elevation_types
             && *grid_types == o.grid_types

@@ -63,6 +63,8 @@ pub enum Kind {
     SpotElevationType,
     /// A level type: how a level's label reads and draws.
     LevelType,
+    /// A tag type: what a tag says and how it is drawn.
+    TagType,
     /// A section type: the marks, heading and numbering of sections.
     SectionType,
     /// An elevation type: the mark, heading and numbering of elevations.
@@ -128,6 +130,7 @@ impl Kind {
             Kind::SpotCoordinateType => "spot coordinate type".into(),
             Kind::SpotElevationType => "spot elevation type".into(),
             Kind::LevelType => "level type".into(),
+            Kind::TagType => "tag type".into(),
             Kind::SectionType => "section type".into(),
             Kind::ElevationType => "elevation type".into(),
             Kind::GridType => "grid type".into(),
@@ -178,6 +181,7 @@ impl Kind {
             "spot-coordinate-type" => Kind::SpotCoordinateType,
             "spot-elevation-type" => Kind::SpotElevationType,
             "level-type" => Kind::LevelType,
+            "tag-type" => Kind::TagType,
             "section-type" => Kind::SectionType,
             "elevation-type" => Kind::ElevationType,
             "grid-type" => Kind::GridType,
@@ -228,6 +232,7 @@ impl fmt::Display for Kind {
             Kind::SpotCoordinateType => f.write_str("spot-coordinate-type"),
             Kind::SpotElevationType => f.write_str("spot-elevation-type"),
             Kind::LevelType => f.write_str("level-type"),
+            Kind::TagType => f.write_str("tag-type"),
             Kind::SectionType => f.write_str("section-type"),
             Kind::ElevationType => f.write_str("elevation-type"),
             Kind::GridType => f.write_str("grid-type"),
@@ -979,6 +984,7 @@ impl Model {
         add(Kind::SpotCoordinateType, &mut self.spot_coordinate_types.keys());
         add(Kind::SpotElevationType, &mut self.spot_elevation_types.keys());
         add(Kind::LevelType, &mut self.level_types.keys());
+        add(Kind::TagType, &mut self.tag_types.keys());
         add(Kind::SectionType, &mut self.section_types.keys());
         add(Kind::ElevationType, &mut self.elevation_types.keys());
         add(Kind::GridType, &mut self.grid_types.keys());
@@ -1791,6 +1797,9 @@ impl crate::model::Element {
                 if let Some(label) = &mut t.label {
                     f(&Kind::Parameter, label);
                 }
+                if let Some(name) = &mut t.type_name {
+                    f(&Kind::TagType, name);
+                }
             }
             Element::DetailLine(l) => f(&Kind::LineStyle, &mut l.style),
             Element::DetailGroup(g) => f(&Kind::DetailGroup, &mut g.type_name),
@@ -1994,6 +2003,17 @@ impl Model {
         for t in self.elevation_types.values_mut() {
             if let Some(h) = &mut t.heading.family {
                 f(&Kind::Family, &mut h.family);
+            }
+        }
+        for name in self.tag_defaults.values_mut() {
+            f(&Kind::TagType, name);
+        }
+        for t in self.tag_types.values_mut() {
+            for p in &mut t.parts {
+                f(&Kind::Parameter, &mut p.parameter);
+            }
+            if let Some(name) = &mut t.text_type {
+                f(&Kind::TextType, name);
             }
         }
         for t in self.level_types.values_mut() {

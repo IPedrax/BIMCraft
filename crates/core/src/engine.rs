@@ -1071,6 +1071,8 @@ impl Session {
                 if cmd.undoable {
                     dropped.extend(self.drop_dead_face_paint(&before));
                 }
+                // A tag whose host is of another kind now takes that kind's type.
+                let retyped = if cmd.undoable { crate::tag_types::keep(self, &before) } else { None };
                 // Each component's shared nested instances as the elements they are now (T6b).
                 if let Some(c) = self.model.nested_changes_since(Some(&*before)) {
                     self.model_mut().apply_nested(c);
@@ -1107,7 +1109,7 @@ impl Session {
                         checked
                     })
                     .and_then(|()| crate::cowork::leased(self, &before))
-                    .map(|()| crate::paint::say_dropped(crate::curtain::warn_of_lost(v, &lost), dropped))
+                    .map(|()| crate::paint::say_dropped(crate::curtain::warned(crate::curtain::warn_of_lost(v, &lost), retyped), dropped))
             });
         match result {
             Err(e) => {
