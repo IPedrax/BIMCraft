@@ -2675,7 +2675,7 @@ pub static ALL: &[Command] = &[
         &[],
         "{name?, of?, like?, rename?, delete?: true, parts?, text_type?, shape?, background?, position?, gap?, orientation?, leader?, leader_arrowhead?, arrowhead_size?, whole_unit?, default?, starters?: true} a tag type of \
          the project's: `of` the kind its tags name (door, window, wall, room, floor, component…, or component/plumbing and the \
-         other family categories for components of those families alone), `parts` what they say, in order: \
+         other family categories for components of those families alone, or multicategory for all of them, with the fields of a multi-category schedule), `parts` what they say, in order: \
          [{parameter, prefix?, suffix?, break?, text_type?}], each a field a schedule of `of` has or a project parameter, the words before \
          and after it, whether the next starts a line (one without a value is left out, its words with it) and, on the one that \
          starts a line, the text type that line alone is lettered in, `text_type` a text \
@@ -19316,7 +19316,14 @@ fn tag_type(s: &mut Session, p: &Value) -> R {
         }
         (None, None) => {
             let of = of.as_deref().ok_or_else(|| {
-                bad(c, format!("a new tag type needs `of`, the category it is for: {}", crate::tag_types::CATEGORIES.join(", ")))
+                bad(
+                    c,
+                    format!(
+                        "a new tag type needs `of`, the category it is for: {}, or {} for any",
+                        crate::tag_types::CATEGORIES.join(", "),
+                        schedule::MULTI
+                    ),
+                )
             })?;
             TagType::new(of)
         }
@@ -25205,7 +25212,11 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
                     x.parameters.insert(to.clone(), v);
                 }
             }
-            for t in m.tag_types.values_mut().filter(|t| param.categories.iter().any(|k| k == crate::tag_types::category_of(&t.of))) {
+            for t in m
+                .tag_types
+                .values_mut()
+                .filter(|t| t.of == schedule::MULTI || param.categories.iter().any(|k| k == crate::tag_types::category_of(&t.of)))
+            {
                 t.parts.iter_mut().filter(|p| p.parameter == name).for_each(|p| p.parameter = to.clone());
             }
             for e in m.elements.values_mut() {

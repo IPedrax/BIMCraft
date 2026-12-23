@@ -19,6 +19,7 @@ use crate::geom::P2;
 use crate::ids::Id;
 use crate::model::{Element, Guid, MAX_TEXT, Model, Tag, TagOrientation, heading};
 use crate::rooms::Rooms;
+use crate::schedule::MULTI;
 use crate::sheet::DENSITY;
 use crate::spots::Arrowhead;
 
@@ -372,9 +373,9 @@ impl TagType {
         if name.trim().is_empty() || name.chars().count() > MAX_TEXT || name.chars().any(char::is_control) {
             return Err(format!("a tag type's name is 1 to {MAX_TEXT} characters on one line"));
         }
-        if !is_kind(&self.of) {
+        if !is_types_kind(&self.of) {
             return Err(format!(
-                "{who}: there are no tags of `{}`; `of` is one of {}, or component/furniture and the like",
+                "{who}: there are no tags of `{}`; `of` is one of {}, component/furniture and the like, or {MULTI} for any of them",
                 self.of,
                 CATEGORIES.join(", ")
             ));
@@ -570,6 +571,11 @@ pub fn kinds() -> Vec<String> {
 
 pub(crate) fn is_kind(kind: &str) -> bool {
     CATEGORIES.contains(&kind) || (kind.starts_with("component/") && kinds().iter().any(|k| k == kind))
+}
+
+/// Whether a tag type may be for `kind`: one that is tagged, or any of them.
+fn is_types_kind(kind: &str) -> bool {
+    kind == MULTI || is_kind(kind)
 }
 
 /// `parameter` alone, no words round it.
@@ -973,11 +979,12 @@ impl Model {
         [anchor, head].into_iter().chain(t.leader_bend.map(|p| anchor + p)).chain(end).collect()
     }
 
-    /// What kinds `host` is, the narrowest first: a component's family category's, then its category.
+    /// What kinds `host` is, the narrowest first: a component's family category's, then its category, then the one of them all.
     pub fn tag_kinds(&self, host: impl crate::ids::Key) -> Vec<String> {
         let Some(e) = self.elements.get(host) else { return Vec::new() };
         let own = matches!(e, Element::Component(_)).then(|| self.family_of(e).and_then(|f| component_kind(f.category))).flatten();
-        own.into_iter().chain([e.category().to_string()]).collect()
+        let any = CATEGORIES.contains(&e.category()).then(|| MULTI.to_string());
+        own.into_iter().chain([e.category().to_string()]).chain(any).collect()
     }
 
     /// The type a new tag of `host` takes: its kind's default, else its category's; none, a tag of no type.
@@ -992,7 +999,7 @@ impl Model {
     pub(crate) fn check_tag_defaults(&self) -> Result<(), String> {
         for (kind, name) in &self.tag_defaults {
             let t = self.tag_types.get(name).ok_or_else(|| format!("the default tag type for {kind}, `{name}`, isn't in the project"))?;
-            if !is_kind(kind) || (t.of != *kind && t.of != category_of(kind)) {
+            if !is_types_kind(kind) || (t.of != *kind && t.of != category_of(kind)) {
                 return Err(format!("tag type `{name}` is for {}, so it can't be the default for {kind}", t.of));
             }
         }
@@ -1004,9 +1011,10 @@ impl Model {
         self.elements.iter().filter(move |(_, e)| matches!(e, Element::Tag(t) if t.type_name.as_deref() == Some(name))).map(|(id, _)| *id)
     }
 
-    /// The names of the tag types a tag of what is of `kind` may take: the kind's, and its category's.
+    /// The names of the tag types a tag of what is of `kind` may take: the kind's, its category's, and those for any kind.
     pub fn tag_types_for<'a>(&'a self, kind: &'a str) -> impl Iterator<Item = &'a String> + 'a {
-        self.tag_types.iter().filter(move |(_, t)| t.of == kind || t.of == category_of(kind)).map(|(n, _)| n)
+        let any = kind != crate::tag_parts::KIND;
+        self.tag_types.iter().filter(move |(_, t)| t.of == kind || t.of == category_of(kind) || (any && t.of == MULTI)).map(|(n, _)| n)
     }
 
     /// Tag `t` put right after a change to its type: a tag of a type says what the type does, so it has no `label`; one
@@ -1064,6 +1072,9 @@ const STARTERS: [(&str, &str); 11] = [
     (msg!("Material Tag"), crate::tag_parts::KIND),
 ];
 
+/// The starter type for elements of any kind, which says what type each is: its name, in English. No kind's default.
+const ANY_STARTER: &str = msg!("Multi-Category Tag");
+
 /// The starter room types that say more than a name: their names, in English, and the fields under the name.
 const ROOM_STARTERS: [(&str, &[&str]); 2] =
     [(msg!("Room Name and Area"), &["Area"]), (msg!("Room Name, Number and Area"), &["Number", "Area"])];
@@ -1110,6 +1121,11 @@ pub(crate) fn load_starters(m: &mut Model) -> Vec<String> {
             m.tag_types.insert(name.clone(), room_label(under));
             made.push(name);
         }
+    }
+    let name = m.language.word(ANY_STARTER).to_string();
+    if !m.tag_types.contains_key(&name) && m.tag_types.len() < MAX_TYPES {
+        m.tag_types.insert(name.clone(), TagType::new(MULTI));
+        made.push(name);
     }
     for (name, field) in UNIT_STARTERS {
         let name = m.language.word(name).to_string();
