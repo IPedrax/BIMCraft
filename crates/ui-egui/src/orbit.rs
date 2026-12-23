@@ -715,6 +715,8 @@ pub struct Orbit {
     pub(crate) waiting_since: Option<std::time::Instant>,
     /// Holds a scene being made back, for a test to see the view wait.
     pub(crate) hold_build: bool,
+    /// Whether a scene is made on the worker; where it is asked for in the tests, but for one of the worker.
+    pub(crate) in_background: bool,
     /// A section box's grip being dragged: which face (as `view3d::box_grips` orders them), and where the drag began.
     boxing: Option<(usize, Pos2)>,
     /// A shaped floor's point or corner being dragged up or down: where it is in plan and in the model, and where the drag
@@ -851,6 +853,7 @@ impl Default for Orbit {
             waiting: None,
             waiting_since: None,
             hold_build: false,
+            in_background: !cfg!(test),
             boxing: None,
             lift: None,
             built: None,
@@ -1568,7 +1571,7 @@ impl Orbit {
             self.loading_error = None;
             self.fitting = true;
             if self.hold_build {
-            } else if cfg!(test) {
+            } else if !self.in_background {
                 if let Some(done) = build_scene(job, &crate::view_worker::Cancel::default()) {
                     self.install(done);
                 }
@@ -1582,7 +1585,8 @@ impl Orbit {
             self.requested_card = card;
         }
         self.compact(ctx, model, (width, height), lens, card);
-        if (!self.scene.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, model)) || needs_mesh || self.compacting.is_some())
+        // `fitting`: a job asked for only to stand the view (opened again, its scene made already) is one to start too.
+        if (self.fitting || !self.scene.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, model)) || needs_mesh || self.compacting.is_some())
             && let Some(worker) = &self.worker
         {
             if let Err(error) = worker.start() {
