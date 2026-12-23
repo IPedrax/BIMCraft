@@ -2885,7 +2885,7 @@ impl BimApp {
         }
         match self.exec(id, &params) {
             Ok(v) => {
-                self.status = match areas::left_behind(&v) {
+                self.status = match areas::left_behind(&self.session.model, &v) {
                     Some(text) => Status { text, error: false, folders: Vec::new() },
                     None => Status::default(),
                 };

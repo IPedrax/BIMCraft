@@ -139,9 +139,27 @@ fn fill(p: &Painter, region: &Region, screen: impl Fn(P2) -> Pos2, color: Color3
     p.add(Shape::mesh(mesh));
 }
 
-/// What the window says after a command whose reply warns that it left area lines off their walls: the reply's own words
-/// are for agents and hold ids.
-pub(crate) fn left_behind(reply: &Value) -> Option<String> {
+/// What the window says after a command whose reply warns that it left area lines off their walls, or that areas lost their
+/// number, by name, wherever the walls were moved: the reply's own words are for agents and hold ids.
+pub(crate) fn left_behind(m: &Model, reply: &Value) -> Option<String> {
+    let name = |id: &Value| match m.elements.get(Id::try_from(id.as_u64()?).ok()?) {
+        Some(Element::Area(a)) => Some(a.name.clone()),
+        _ => None,
+    };
+    let lost: Vec<String> = reply["areas_lost"].as_array().into_iter().flatten().filter_map(name).collect();
+    if !lost.is_empty() {
+        let few = lost.get(..3).map_or_else(|| lost.join(", "), |few| few.join(", "));
+        return Some(match lost.len() {
+            1 => tf("The area {} no longer has a square footage: nothing closes round it alone. Its area plan shows where.", &[&few]),
+            n if n <= 3 => {
+                tf("The areas {} no longer have a square footage: nothing closes round each alone. Their area plan shows where.", &[&few])
+            }
+            n => tf(
+                "The areas {} and {} more no longer have a square footage: nothing closes round each alone. Their area plan shows where.",
+                &[&few, &(n - 3).to_string()],
+            ),
+        });
+    }
     let said = |w: &Value| w.as_str().is_some_and(|w| w.contains("off the walls they were taken from"));
     reply["warnings"].as_array()?.iter().any(said).then(|| {
         t("Area lines no longer follow the walls that moved, so their areas are out of date: the area plan has Update Area Lines.").into()

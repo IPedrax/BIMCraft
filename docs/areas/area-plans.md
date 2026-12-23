@@ -72,7 +72,7 @@ is All Exterior Walls.
 
 What can't follow is said, once, in the reply's `warnings` (`areas::warn_of_left`): its area keeps the number it had
 (`areas::out_of_date`, `Look::out_of_date`) until those walls are taken again. So is an area that had a loop of its own and has none
-after the lines went, open now or sharing another's.
+after the lines went, open now or sharing another's (`areas_lost`); the window names it in any view.
 
 `area_check` says what is wrong on a level: areas no loop closes round and where each loop is broken (`gaps`), second areas
 in a loop, loops inside the building with no area, and lines off their walls. It changes nothing.
@@ -88,6 +88,7 @@ areas would end up in one loop; to keep the later one, delete the first along wi
 their types and a level's area plans.
 
 An area's label may stand away from its point (`label`): the point alone says which loop the area is in.
+Where a wall that moves would leave the label across an edge or outside, it goes back in, near where it was (`area_labels` in the reply).
 
 ## Rounding
 

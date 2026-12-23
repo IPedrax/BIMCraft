@@ -286,6 +286,87 @@ pub(crate) fn carried_areas(m: &Model, before: &Model, drawn: &[Along]) -> Vec<(
     m.lookup().rare("area").filter_map(went).collect()
 }
 
+/// Half as wide and half as tall, in mm of the model, as area `a`'s name with `covers` under it is drawn on its area plan, with a
+/// little room round it.
+fn label_size(m: &Model, a: &Area, covers: &str) -> (f64, f64) {
+    let on = a.set(m).map(|set| plans(m, a.level, set)).unwrap_or_default();
+    // The largest of them, where the level has several plans.
+    let scale = on.iter().map(|id| crate::graphics::scale_of(m, *id)).reduce(f64::max).unwrap_or_else(|| m.units.default_scale());
+    let [name, number] = crate::render::AREA_LABEL;
+    let wide = crate::font::width(&a.name, name.1).max(crate::font::width(covers, number.1)) / 2.0;
+    let tall = (name.0.abs() + name.1 / 2.0).max(number.0.abs() + number.1 / 2.0);
+    let mm = scale / crate::sheet::DENSITY;
+    (f64::from(wide + 3.0) * mm, f64::from(tall + 3.0) * mm)
+}
+
+/// Whether a box `wide` and `tall` each way from `p` is inside `g`, no edge of it in the box.
+fn holds_box(g: &Region, p: P2, (wide, tall): (f64, f64)) -> bool {
+    let crosses = |(a, b): (P2, P2)| {
+        // What is left of the edge between the box's sides, one pair after the other.
+        let (mut from, mut to) = (0.0_f64, 1.0_f64);
+        for (at, by, half) in [(a.0 - p.0, b.0 - a.0, wide), (a.1 - p.1, b.1 - a.1, tall)] {
+            if by == 0.0 {
+                if at.abs() >= half {
+                    return false;
+                }
+                continue;
+            }
+            let (s, t) = ((-half - at) / by, (half - at) / by);
+            from = from.max(s.min(t));
+            to = to.min(s.max(t));
+        }
+        from < to
+    };
+    crate::model::region_holds(g, p) && !std::iter::once(&g.outer).chain(&g.holes).flat_map(|r| geom::ring_edges(r)).any(crosses)
+}
+
+/// The middle of the stretch of `g` level with `p`, or straight above and below it where `upright`: the stretch `p` is in, else the
+/// nearest.
+fn middle_by(g: &Region, p: P2, upright: bool) -> Option<P2> {
+    let turn = |q: P2| if upright { P2(q.1, q.0) } else { q };
+    let p = turn(p);
+    let mut xs: Vec<f64> = std::iter::once(&g.outer)
+        .chain(&g.holes)
+        .flat_map(|r| geom::ring_edges(r))
+        .map(|(a, b)| (turn(a), turn(b)))
+        .filter(|(a, b)| (a.1 > p.1) != (b.1 > p.1))
+        .map(|(a, b)| a.0 + (p.1 - a.1) * (b.0 - a.0) / (b.1 - a.1))
+        .collect();
+    xs.sort_by(f64::total_cmp);
+    let far = |[a, b]: &[f64; 2]| (a - p.0).max(p.0 - b).max(0.0);
+    let [a, b] = xs.as_chunks::<2>().0.iter().copied().min_by(|s, t| far(s).total_cmp(&far(t)))?;
+    Some(turn(P2((a + b) / 2.0, p.1)))
+}
+
+/// The areas whose name stood inside them `before` and now stands across an edge or outside, a wall having moved over it: each with
+/// a place inside for it, near where it was. One the command itself placed is left.
+pub(crate) fn labels_back_in(m: &Model, before: &Model) -> Vec<(Id, P2)> {
+    let (was, now) = (Areas::new(before), Areas::new(m));
+    let back = |id: Id| {
+        let (Some(Element::Area(old)), Some(Element::Area(a))) = (before.elements.get(id), m.elements.get(id)) else { return None };
+        if old != a {
+            return None;
+        }
+        let g = now.bound(id, a).ok()?;
+        let old = was.bound(id, old).ok().filter(|old| *old != g)?;
+        let p = a.label.unwrap_or(a.point);
+        let size = label_size(m, a, &shown(m, g.area()));
+        // One that never fitted stays while its middle is inside.
+        let stood = holds_box(&old, p, size) || crate::model::region_holds(&old, p) && !crate::model::region_holds(&g, p);
+        if !stood || holds_box(&g, p, size) {
+            return None;
+        }
+        let places: Vec<P2> = [middle_by(&g, p, false), middle_by(&g, p, true), geom::inner_point(&g)]
+            .into_iter()
+            .flatten()
+            .filter(|q| q.is_finite() && crate::model::region_holds(&g, *q))
+            .collect();
+        let fits = places.iter().filter(|q| holds_box(&g, **q, size)).min_by(|a, b| a.dist(p).total_cmp(&b.dist(p)));
+        fits.or(places.first()).map(|q| (id, geom::micron(*q)))
+    };
+    m.lookup().rare("area").filter_map(back).collect()
+}
+
 /// How far along its wall now each end of area line `t` is: as far from the end of the wall it was near as it was, or as far along.
 fn stretch(m: &Model, before: &Model, t: &Tied) -> Option<(f64, f64)> {
     let (w0, w1) = (before.wall(t.was.wall)?, m.wall(t.now.wall)?);

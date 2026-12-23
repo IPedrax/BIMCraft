@@ -30,7 +30,7 @@ msgstr ""
 msgid "Area"
 msgstr "Plocha"
 
-#: crates/core/src/commands/areas.rs:626
+#: crates/core/src/commands/areas.rs:636
 msgid "Area Plan"
 msgstr "Plán ploch"
 
@@ -38,7 +38,7 @@ msgstr "Plán ploch"
 msgid "Area Set"
 msgstr "Sada ploch"
 
-#: crates/core/src/commands/areas.rs:667
+#: crates/core/src/commands/areas.rs:677
 msgid "Area Summary"
 msgstr "Přehled ploch"
 
@@ -103,7 +103,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr "Stropní svítidlo"
 
-#: crates/core/src/render.rs:6766
+#: crates/core/src/render.rs:6770
 msgid "Ceiling Plan"
 msgstr "Půdorys podhledu"
 
@@ -214,8 +214,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr ""
 
-#: crates/core/src/render.rs:8757
-#: crates/core/src/render.rs:9273
+#: crates/core/src/render.rs:8761
+#: crates/core/src/render.rs:9277
 msgid "DN"
 msgstr "DOLŮ"
 
@@ -758,7 +758,7 @@ msgid "Mounting Height"
 msgstr "Montážní výška"
 
 #: crates/core/src/areas.rs:455
-#: crates/core/src/render.rs:6400
+#: crates/core/src/render.rs:6403
 msgid "NOT ENCLOSED"
 msgstr "NEUZAVŘENÝ OBVOD"
 
@@ -960,8 +960,8 @@ msgstr ""
 msgid "Property Line"
 msgstr ""
 
-#: crates/core/src/render.rs:6400
-#: crates/core/src/render.rs:6646
+#: crates/core/src/render.rs:6403
+#: crates/core/src/render.rs:6649
 msgid "REDUNDANT"
 msgstr "NADBYTEČNÁ"
 
@@ -1340,8 +1340,8 @@ msgstr ""
 msgid "Type"
 msgstr "Typ"
 
-#: crates/core/src/render.rs:8757
-#: crates/core/src/render.rs:9273
+#: crates/core/src/render.rs:8761
+#: crates/core/src/render.rs:9277
 msgid "UP"
 msgstr "NAHORU"
 
