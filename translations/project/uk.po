@@ -5,7 +5,7 @@ msgstr "Project-Id-Version: BIMCraft\\nLanguage: uk\\nMIME-Version: 1.0\\nConten
 
 #: crates/core/src/type_mark.rs:19
 msgid "A short name for the type, which tags and schedules show"
-msgstr ""
+msgstr "Коротка назва типу, яку показують марки та відомості"
 
 #: crates/core/src/sheet.rs:1781
 msgid "AS INDICATED"
@@ -1294,7 +1294,7 @@ msgstr "Тип"
 
 #: crates/core/src/type_mark.rs:15
 msgid "Type Mark"
-msgstr ""
+msgstr "Марка типу"
 
 #: crates/core/src/render.rs:8712
 #: crates/core/src/render.rs:9228
