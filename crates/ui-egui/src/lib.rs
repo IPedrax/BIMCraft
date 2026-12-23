@@ -5364,7 +5364,7 @@ impl BimApp {
                     ed.zoom_to_fit();
                 }
             }
-            Sheet::Schedule(_) | Sheet::Table(_) => {}
+            Sheet::Schedule(_) | Sheet::Table(_) => self.schedule_view().zoom = 1.0,
         }
     }
 
@@ -8344,6 +8344,11 @@ impl BimApp {
         }
         // Nothing to set: Modify, and a paste being placed.
         if self.context().is_none() && matches!(self.tool, Tool::Modify | Tool::Paste | Tool::PickLevel) && self.note_edit.is_none() {
+            self.options_rect = Rect::NOTHING;
+            return;
+        }
+        // Over a schedule it would hide the controls of the grid, whose rows pick what a contextual tab is of; the ribbon names it.
+        if matches!(self.sheet, Sheet::Schedule(_) | Sheet::Table(_)) && self.tool == Tool::Modify {
             self.options_rect = Rect::NOTHING;
             return;
         }
