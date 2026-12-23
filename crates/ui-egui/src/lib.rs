@@ -5588,8 +5588,8 @@ impl BimApp {
     }
 
     /// A placing tool started goes first in Recent Commands, once, as it starts afresh. A tool that edits one element
-    /// (Modify Returns, Add/Remove Segments, a curtain wall's grid, Pick New Host) is left out: that element may no longer
-    /// be selected, or there, when the tool is repeated.
+    /// (Modify Returns, Add/Remove Segments, a curtain wall's grid, Pick New Host, and Excavate and the others that start
+    /// on one toposolid) is left out: that element may no longer be selected, or there, when the tool is repeated.
     fn remember_tool(&mut self, tool: &Tool) {
         let on_one = matches!(
             tool,
@@ -5599,6 +5599,10 @@ impl BimApp {
                 | Tool::CurtainGrid { .. }
                 | Tool::CurtainSegment { .. }
                 | Tool::PickNewHost
+                | Tool::Excavate(..)
+                | Tool::Grade(..)
+                | Tool::LabelContours(..)
+                | Tool::InterpolatePoint(..)
         );
         if on_one || self.sketch.is_some() || self.place_title(tool).is_none() || self.tool == *tool {
             return;

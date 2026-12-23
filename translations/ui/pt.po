@@ -11555,7 +11555,7 @@ msgstr "Buscando"
 msgid "Fetching buildings from OpenStreetMap…"
 msgstr "Buscando edifícios do OpenStreetMap…"
 
-#: crates/ui-egui/src/properties.rs:8851
+#: crates/ui-egui/src/titleblocks.rs:212
 msgid "Field"
 msgstr "Campo"
 
@@ -12446,7 +12446,7 @@ msgstr ""
 msgid "Followed By"
 msgstr ""
 
-#: crates/ui-egui/src/texttypes.rs:362
+#: crates/ui-egui/src/titleblocks.rs:370
 msgid "Font"
 msgstr "Fonte"
 
