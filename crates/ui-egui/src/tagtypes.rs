@@ -7,7 +7,7 @@ use bimcraft_core::model::{Element, Id, Model, Tag, TagOrientation};
 use bimcraft_core::rooms::Rooms;
 use bimcraft_core::spots::Arrowhead;
 use bimcraft_core::tag_parts;
-use bimcraft_core::tag_types::{MAX_GAP, MAX_HEAD, TagBackground, TagLeader, TagPosition, TagShape, TagType, category_of, part};
+use bimcraft_core::tag_types::{MAX_GAP, MAX_HEAD, TagBackground, TagLeader, TagPosition, TagShape, TagType, part};
 use bimcraft_i18n::msg;
 use egui::{Align, Checkbox, ComboBox, Context, DragValue, Id as UiId, Layout, Role, TextEdit, TextStyle, Ui, WidgetInfo, vec2};
 use serde_json::{Value, json};
@@ -456,7 +456,7 @@ impl BimApp {
         if !names.contains(&d.name) {
             names.push(d.name.clone());
         }
-        let fields: Vec<String> = bimcraft_core::schedule::fields(&model, category_of(&d.t.of)).into_iter().map(|(n, _)| n).collect();
+        let fields: Vec<String> = bimcraft_core::tag_types::fields(&model, &d.t.of).into_iter().map(|(n, _)| n).collect();
         let host = d.elements.iter().find_map(|id| match model.elements.get(*id) {
             Some(Element::Tag(t)) => Some(t.host),
             _ => None,
@@ -483,7 +483,12 @@ impl BimApp {
                         let says = d.t.text(&model, host, &Rooms::new(&model)).replace('\n', " / ");
                         tb.shown(t("Preview"), &says);
                     }
-                    tb.check(&tf("Default for {}", &[&kind_words(&d.t.of, true)]), &mut d.default);
+                    let label = tf("Default for {}", &[&kind_words(&d.t.of, true)]);
+                    if d.t.of == bimcraft_core::schedule::MULTI {
+                        tb.check_about(&label, &mut d.default, t("For kinds with no default tag type of their own."));
+                    } else {
+                        tb.check(&label, &mut d.default);
+                    }
                     tb.group("Graphics");
                     let own = t("Drawing's lettering").to_string();
                     let texts: Vec<String> = std::iter::once(own.clone()).chain(model.text_types.keys().cloned()).collect();

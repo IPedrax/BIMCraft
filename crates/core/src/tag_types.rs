@@ -353,7 +353,12 @@ impl TagType {
         let material = kind == crate::tag_parts::KIND;
         TagType {
             of: kind.to_string(),
-            parts: vec![part(Tag::usual(category))],
+            // One for any kind says which it is, as much as a kind without a type can say.
+            parts: if kind == MULTI {
+                vec![LabelPart { line_break: true, ..part("Category") }, part("Type")]
+            } else {
+                vec![part(Tag::usual(category))]
+            },
             text_type: None,
             shape: TagShape::usual(category),
             background: TagBackground::Solid,
@@ -383,7 +388,7 @@ impl TagType {
         if self.parts.is_empty() || self.parts.len() > MAX_LABEL_PARTS {
             return Err(format!("{who}: `parts` is 1 to {MAX_LABEL_PARTS} parameters, not {}", self.parts.len()));
         }
-        let fields = crate::schedule::fields(m, category_of(&self.of));
+        let fields = fields(m, &self.of);
         for p in &self.parts {
             if !fields.iter().any(|(n, _)| *n == p.parameter) {
                 let there: Vec<&str> = fields.iter().map(|(n, _)| n.as_str()).collect();
@@ -429,7 +434,11 @@ impl TagType {
 
     /// [`TagType::text`], and what each of its lines is lettered in.
     pub(crate) fn words(&self, m: &Model, host: Guid, rooms: &Rooms) -> Words {
-        self.words_of(|field| crate::schedule::field_said_with(m, host, field, rooms))
+        self.words_of(|field| match m.elements.get(host) {
+            // As the lists of kinds name it, in the project's language.
+            Some(e) if self.of == MULTI && field == "Category" => Some(m.language.word(category_word(e.category())).to_string()),
+            _ => crate::schedule::field_said_with(m, host, field, rooms),
+        })
     }
 
     /// [`TagType::words`] of what says `value` for each of its fields.
@@ -558,6 +567,62 @@ pub fn component_kind(category: Category) -> Option<String> {
     }
     let name = serde_json::to_value(category).ok()?;
     Some(format!("component/{}", name.as_str()?))
+}
+
+/// The fields a tag type for `of` may show: its kind's; for any kind, those all share and the project's parameters that some have,
+/// which a tag of one that lacks them leaves out.
+pub fn fields(m: &Model, of: &str) -> Vec<(String, crate::schedule::Kind)> {
+    let mut out = crate::schedule::fields(m, category_of(of));
+    if of == MULTI {
+        let tagged = |c: &str| c != crate::tag_parts::KIND && CATEGORIES.contains(&c);
+        let mut add = |name: &str, kind| {
+            if !out.iter().any(|(n, _)| n == name) {
+                out.push((name.to_string(), kind));
+            }
+        };
+        for (name, p) in m.parameters.iter().filter(|(_, p)| p.categories.iter().any(|c| tagged(c))) {
+            add(name, crate::schedule::kind_of(p.kind));
+        }
+        if CATEGORIES.iter().any(|c| crate::type_mark::unset(m, c, crate::type_mark::TYPE_MARK)) {
+            add(crate::type_mark::TYPE_MARK, crate::schedule::Kind::Text);
+        }
+    }
+    out
+}
+
+/// One element of category `c` in words, in English: what a tag for any kind calls it.
+fn category_word(c: &str) -> &str {
+    match c {
+        "door" => msg!("Door"),
+        "window" => msg!("Window"),
+        "room" => msg!("Room"),
+        "wall" => msg!("Wall"),
+        "column" => msg!("Column"),
+        "structuralcolumn" => msg!("Structural Column"),
+        "footing" => msg!("Footing"),
+        "component" => msg!("Component"),
+        "floor" => msg!("Floor"),
+        "ceiling" => msg!("Ceiling"),
+        "roof" => msg!("Roof"),
+        "stair" => msg!("Stair"),
+        "ramp" => msg!("Ramp"),
+        "toposolid" => msg!("Toposolid"),
+        "propertyline" => msg!("Property Line"),
+        "beam" => msg!("Beam"),
+        "stripfooting" => msg!("Strip Footing"),
+        "pipe" => msg!("Pipe"),
+        "duct" => msg!("Duct"),
+        "conduit" => msg!("Conduit"),
+        "cabletray" => msg!("Cable Tray"),
+        "wire" => msg!("Wire"),
+        "downconductor" => msg!("Down Conductor"),
+        "groundconductor" => msg!("Earthing Conductor"),
+        "curb" => msg!("Curb"),
+        "railing" => msg!("Railing"),
+        "mass" => msg!("Mass"),
+        "rebar" => msg!("Rebar"),
+        c => c,
+    }
 }
 
 /// Every kind a tag type may be for.
