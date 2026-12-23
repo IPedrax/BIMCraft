@@ -216,6 +216,7 @@ Family Types is Revit's (`editor/types_dialog.rs`): Type name, a drop-down of th
 shown copied), Rename Type and Delete Type (refused for the last, saying why); Search parameters (by name, case aside); one table,
 Parameter, Value, Formula and Lock, under the groups' headings in `Group::ALL`'s order (the Properties palette's), each folding.
 A type parameter's Value is the type shown's own (else the family's), an instance parameter's, marked "(default)", the family's;
+a value being typed stays as typed while the cursor is in it, and reads as the project writes a length once it is left (`Typing`);
 a row a formula drives is greyed with what it comes to; words and reporting parameters take no formula. Apply and OK are refused,
 with T9's words, while a parameter's formula doesn't read (`formula_refusal`). Lock (T21) locks every dimension the parameter
 labels (their first segment's padlock), so a drag in a view can't change its value; it is greyed for a parameter that labels

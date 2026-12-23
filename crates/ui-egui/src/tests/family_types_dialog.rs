@@ -573,3 +573,36 @@ fn an_uncommitted_note_expires_when_its_properties_row_disappears() {
     h.run();
     assert_eq!(value(&h, "Installation").as_deref(), Some("Anchor to backing.\nLeave clearance."));
 }
+
+#[test]
+fn a_value_typed_a_key_at_a_time_stays_as_typed_until_the_field_is_left() {
+    let mut h = opened();
+    press(&mut h, "Cancel");
+    h.state_mut().run("units", json!({"length": "ft-in"})).unwrap();
+    h.run();
+    press(&mut h, "Family Types");
+    let label = "Parameter Value Depth";
+    let keys = |h: &mut Harness<BimApp>, text: &str| {
+        text_field(h, label).focus();
+        h.run();
+        h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+        h.run();
+        for (k, c) in text.char_indices() {
+            h.event(egui::Event::Text(c.to_string()));
+            h.run();
+            assert_eq!(value(h, label).as_deref(), Some(&text[..k + c.len_utf8()]), "as typed so far");
+        }
+    };
+    keys(&mut h, "3 1/2\"");
+    // Left, it reads as the project writes a length.
+    h.key_press(Key::Tab);
+    h.run();
+    let shown = value(&h, label).unwrap();
+    assert!(shown.starts_with("0'") && shown.ends_with("3 1/2\""), "{shown}");
+    // Several feet and inches, and OK pressed with the cursor still in the field.
+    keys(&mut h, "2'-6 1/2\"");
+    press(&mut h, "OK");
+    let f = draft(&h);
+    let set = f.types.values().find_map(|t| t.get("Depth")).and_then(|v| v.as_f64());
+    assert!((set.unwrap() - 774.7).abs() < 0.01, "{set:?}");
+}

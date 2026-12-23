@@ -40,6 +40,8 @@ pub(crate) struct TypesDialog {
     collapsed: BTreeSet<Under>,
     /// The parameter selected, by name: what Edit, Delete, Move Up and Move Down act on.
     selected: Option<String>,
+    /// The value being typed.
+    typing: Option<Typing>,
     naming: Option<Naming>,
     editing: Option<Editing>,
     /// Why the last thing asked was refused (the last type deleted, a parameter in use).
@@ -55,6 +57,15 @@ impl TypesDialog {
     pub(super) fn picture_browse(&mut self) -> Option<std::sync::mpsc::SyncSender<Result<bimcraft_core::texture::Picture, String>>> {
         self.pictures.take_browse()
     }
+}
+
+/// A value being typed: its parameter's name, its field, and its text as typed. The draft takes what the text reads as at each
+/// key, and the field keeps the text: written back as the project writes a length, a `3` on its way to `3 1/2"` would turn
+/// into `3'-0"`.
+struct Typing {
+    name: String,
+    id: egui::Id,
+    text: String,
 }
 
 /// The Name dialog, for New Type (a copy of the type shown) or Rename Type.
@@ -670,7 +681,17 @@ fn row(
             // it) or one of a family with no type is the family's.
             let typed = own.as_ref().and_then(|(_, set)| set.get(&name).cloned());
             let raw = typed.unwrap_or_else(|| p.value.clone());
-            let mut text = crate::properties::family_shown(kind, &raw, units, show_units, display);
+            // The field reads in the project's units; the family stores mm, mm² or mm³.
+            // Multiline text keeps its spaces, so it is stored as typed.
+            let stored = |text: &str| match kind {
+                Holds::MultilineText => text.to_string(),
+                _ => crate::properties::family_typed(kind, text, units).unwrap_or_else(|_| text.to_string()),
+            };
+            // What is being typed stands while it is still what the draft holds: Undo or another type puts the value's own back.
+            let typing =
+                types_dialog.typing.as_ref().filter(|y| y.name == name && ui.memory(|m| m.has_focus(y.id)) && stored(&y.text) == raw);
+            let mut text =
+                typing.map_or_else(|| crate::properties::family_shown(kind, &raw, units, show_units, display), |y| y.text.clone());
             let before = text.clone();
             match kind {
                 Holds::YesNo => {
@@ -709,12 +730,15 @@ fn row(
                         }
                     }
                 }
-                _ => field(ui, value_label, &mut text, VALUE_W),
+                _ => {
+                    let r = field(ui, value_label, &mut text, VALUE_W);
+                    if text != before {
+                        types_dialog.typing = Some(Typing { name: name.clone(), id: r.id, text: text.clone() });
+                    }
+                }
             }
             if text != before {
-                // The field reads in the project's units; the family stores mm, mm² or mm³. Multiline text keeps its spaces.
-                let raw =
-                    if kind == Holds::MultilineText { text } else { crate::properties::family_typed(kind, &text, units).unwrap_or(text) };
+                let raw = stored(&text);
                 match own {
                     Some((_, set)) => {
                         set.insert(name.clone(), raw);
