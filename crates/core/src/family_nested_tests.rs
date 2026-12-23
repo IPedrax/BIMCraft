@@ -181,9 +181,9 @@ fn ifc_writes_the_nested_geometry_in_the_hosts_body() {
     let mut without = copy(&with);
     let g = without.model.families["Cabinet"].nested_instances[0].guid;
     run(&mut without, "family", json!({"name": "Cabinet", "delete_nested_instance": [g.to_string()]}));
-    // The triangles of the cabinet's body: its face set's indices, three to a triangle.
+    // Written as triangles: the triangles of the cabinet's body, its face set's indices, three to a triangle.
     let count = |s: &Session| {
-        let file = crate::ifc::export(&s.model);
+        let file = crate::ifc::exact::faceted(|| crate::ifc::export(&s.model));
         let tris: usize = file.lines().filter(|l| l.contains("IFCTRIANGULATEDFACESET")).map(|l| l.matches('(').count()).sum();
         let points: String = file.lines().filter(|l| l.contains("IFCCARTESIANPOINTLIST3D")).collect();
         (tris, points)
@@ -193,6 +193,15 @@ fn ifc_writes_the_nested_geometry_in_the_hosts_body() {
     // The box reaches 1300 mm along x: a point of it is there, and not without it.
     let far = |p: &str| p.contains("1300.") || p.contains("1.3,");
     assert!(far(&with_points) && !far(&without_points), "a point of the box in the file");
+    // Written exactly: the box is a second swept solid in the cabinet's one body, its profile 1200 (the cabinet's width)
+    // by 100, placed at (100, 50) in the cabinet's axes.
+    let file = crate::ifc::export(&with.model);
+    let solids = |f: &str| f.lines().filter(|l| l.contains("=IFCEXTRUDEDAREASOLID(")).count();
+    assert_eq!((solids(&file), solids(&crate::ifc::export(&without.model))), (2, 1));
+    let body: Vec<&str> = file.lines().filter(|l| l.contains("=IFCSHAPEREPRESENTATION(") && l.contains("'Body'")).collect();
+    assert_eq!(body.len(), 1);
+    assert!(body[0].contains("'SweptSolid'") && !file.contains("IFCTRIANGULATEDFACESET"), "{body:?}");
+    assert!(file.contains("IFCCARTESIANPOINT((1200.,100.))") && file.contains("IFCCARTESIANPOINT((100.,50.,0.))"), "{file}");
 }
 
 #[test]

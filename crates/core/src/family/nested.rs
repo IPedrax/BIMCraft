@@ -154,7 +154,21 @@ impl Placed {
     fn level(&self) -> bool {
         self.z[2] > 1.0 - 1e-9
     }
+
+    /// Whether its axes are a unit long and square to each other, as an exact solid's plane must stay: a placement that
+    /// stretches or shears takes its instance's exact solids away.
+    fn square(&self) -> bool {
+        let axes = [self.x, self.y, self.z];
+        (0..3).all(|i| (0..3).all(|j| (dot(axes[i], axes[j]) - if i == j { 1.0 } else { 0.0 }).abs() < 1e-9))
+    }
 }
+
+/// How a nested family is built for its instance: its pieces, each with what goes along with it, for its values, its nested
+/// instances counted by the meter.
+type Build<T> = dyn Fn(&Family, &BTreeMap<String, Val>, &mut Meter) -> Result<Vec<(Piece, T)>, String>;
+
+/// What goes along with a piece, taken to where its instance stands.
+type Carry<T> = dyn Fn(T, &Placed) -> T;
 
 /// A nested instance worked out: its family, that family's values, and where it stands.
 type Instanced<'a> = (&'a Family, BTreeMap<String, Val>, Placed);
@@ -178,6 +192,11 @@ pub struct SharedInstance {
 /// The nested family named `name` in `list`.
 pub fn find<'a>(list: &'a [NestedFamily], name: &str) -> Option<&'a NestedFamily> {
     list.iter().find(|n| n.name == name)
+}
+
+/// A nested family's pieces as the mesh builds them, nothing alongside.
+fn mesh_build(f: &Family, values: &BTreeMap<String, Val>, meter: &mut Meter) -> Result<Vec<(Piece, ())>, String> {
+    Ok(f.pieces_metered(values, None, meter)?.into_iter().map(|p| (p, ())).collect())
 }
 
 fn choice_error(i: usize, source: &str, (family, ty): (&str, &str), error: String) -> String {
@@ -552,9 +571,31 @@ impl Family {
 
     /// Its nested instances' pieces, sized by `values` (the host's), where each stands in it.
     pub(super) fn nested_pieces(&self, values: &BTreeMap<String, Val>, meter: &mut Meter) -> Result<Vec<Piece>, String> {
+        Ok(self.nested_built(values, meter, &mesh_build, &|(), _| ())?.into_iter().map(|(p, ())| p).collect())
+    }
+
+    /// [`Family::nested_pieces`], each piece with its exact solids where its family's forms have them ([`super::exact`]),
+    /// taken to where its instance stands as its triangles are: the same pieces, bit for bit. An instance whose placement
+    /// isn't square (a reference line's face that leans off the plane the line is drawn on) has none.
+    pub(super) fn nested_solids(&self, values: &BTreeMap<String, Val>, meter: &mut Meter) -> Result<Vec<super::exact::Solid>, String> {
+        let build: &Build<Option<Vec<super::exact::Exact>>> = &|f, v, m| f.solids_metered(v, None, m);
+        self.nested_built(values, meter, build, &|solids, at| {
+            let axes = [at.x, at.y, at.z];
+            solids.filter(|_| at.square()).map(|e| e.iter().map(|x| x.placed(at.origin, axes)).collect())
+        })
+    }
+
+    /// Its nested instances' pieces built by `build`, each with what `carry` takes to where its instance stands.
+    fn nested_built<T>(
+        &self,
+        values: &BTreeMap<String, Val>,
+        meter: &mut Meter,
+        build: &Build<T>,
+        carry: &Carry<T>,
+    ) -> Result<Vec<(Piece, T)>, String> {
         let mut out = Vec::new();
         for i in 0..self.nested_instances.len() {
-            out.extend(self.instance_built(i, values, meter).map_err(|e| self.instance_error(i, values, e))?);
+            out.extend(self.instance_into(i, values, meter, build, carry).map_err(|e| self.instance_error(i, values, e))?);
         }
         Ok(out)
     }
@@ -568,15 +609,28 @@ impl Family {
 
     /// Nested instance `i`'s pieces, sized by `values`, in the host's axes.
     fn instance_built(&self, i: usize, values: &BTreeMap<String, Val>, meter: &mut Meter) -> Result<Vec<Piece>, String> {
+        Ok(self.instance_into(i, values, meter, &mesh_build, &|(), _| ())?.into_iter().map(|(p, ())| p).collect())
+    }
+
+    /// Nested instance `i`'s pieces, sized by `values`, in the host's axes: its family's built by `build`, each with what
+    /// `carry` takes to where it stands.
+    fn instance_into<T>(
+        &self,
+        i: usize,
+        values: &BTreeMap<String, Val>,
+        meter: &mut Meter,
+        build: &Build<T>,
+        carry: &Carry<T>,
+    ) -> Result<Vec<(Piece, T)>, String> {
         let mut out = Vec::new();
         if i >= self.nested_instances.len() {
             return Ok(out);
         }
         let Some((nested, own, placed)) = self.placed_instance(i, values)? else { return Ok(out) };
         meter.spend()?;
-        let pieces = nested.pieces_metered(&own, None, meter)?;
+        let pieces = build(nested, &own, meter)?;
         let mirrored = !placed.right_handed();
-        for piece in pieces {
+        for (piece, along) in pieces {
             let mut tris: Vec<[P3; 3]> = piece.tris.iter().map(|t| t.map(|p| placed.point(p))).collect();
             if mirrored {
                 tris.iter_mut().for_each(|t| t.swap(1, 2));
@@ -592,7 +646,7 @@ impl Family {
             // Part of this instance where its family is shared (T6b), and of what is shared inside it; else absorbed.
             let nested =
                 if nested.shared { std::iter::once(self.nested_instances[i].guid).chain(piece.nested).collect() } else { Vec::new() };
-            out.push(Piece {
+            let piece = Piece {
                 tris,
                 caps: piece.caps,
                 outline,
@@ -608,7 +662,8 @@ impl Family {
                 paint: piece.paint,
                 form: piece.form,
                 path: std::iter::once(self.nested_instances[i].guid).chain(piece.path).collect(),
-            });
+            };
+            out.push((piece, carry(along, &placed)));
         }
         Ok(out)
     }

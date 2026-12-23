@@ -55,6 +55,109 @@ fn pinwheel() -> Json {
     json!([{"sketch": sketch, "from": 0, "to": "H", "material": "Metal"}])
 }
 
+/// A knob, shared if `shared`: a ring with a round outer side, 5 to 15 out from its upright axis and 20 high, turned all
+/// the way round.
+pub(crate) fn knob(shared: bool) -> Json {
+    json!({"category": "generic", "shared": shared, "types": {"K": {}},
+           "forms": [{"host": {"plane": crate::family::CENTER_FRONT_BACK.to_string()},
+                      "sketch": [{"start": [5, 0], "end": [15, 0]}, {"start": [15, 0], "end": [15, 20], "turn": 90},
+                                 {"start": [15, 20], "end": [5, 20]}, {"start": [5, 20], "end": [5, 0]},
+                                 {"start": [0, 0], "end": [0, 1], "axis": true}],
+                      "from": 0, "to": 360, "material": "Metal"}]})
+}
+
+/// A lever, shared if `shared`: a slot 20 wide whose round ends' centres are `W` apart, 20 thick.
+pub(crate) fn lever(shared: bool) -> Json {
+    json!({"category": "generic", "shared": shared, "parameters": [{"name": "W", "value": 120}], "types": {"L": {}},
+           "forms": [{"sketch": [{"start": [0, -10], "end": ["W", -10]}, {"start": ["W", -10], "end": ["W", 10], "turn": 180},
+                                 {"start": ["W", 10], "end": [0, 10]}, {"start": [0, 10], "end": [0, -10], "turn": 180}],
+                      "from": 0, "to": 20, "material": "Metal"}]})
+}
+
+/// A tapered pull, shared if `shared`: a blend from a square 40 across to a circle, which has no exact solid.
+pub(crate) fn tapered_pull(shared: bool) -> Json {
+    json!({"category": "generic", "shared": shared, "types": {"P": {}},
+           "forms": [{"sketch": [{"start": [-20, -20], "end": [20, -20]}, {"start": [20, -20], "end": [20, 20]},
+                                 {"start": [20, 20], "end": [-20, 20]}, {"start": [-20, 20], "end": [-20, -20]}],
+                      "top": [{"centre": [0, 0], "radius": 12}], "from": 0, "to": 40, "material": "Metal"}]})
+}
+
+/// A handle, shared if `shared` (its knobs too): a bar `Length` long, 30 deep and 20 high, a knob on its top near each end.
+pub(crate) fn handle(shared: bool) -> Json {
+    json!({"category": "generic", "shared": shared, "parameters": [{"name": "Length", "value": 200}], "types": {"H": {}},
+           "forms": [{"profile": [[0, 0], ["Length", 0], ["Length", 30], [0, 30]], "to": 20, "material": "Metal"}],
+           "nested": [{"name": "Knob", "family": knob(shared)}],
+           "nested_instances": [{"family": "Knob", "type": "K", "at": [20, 15], "offset": 20},
+                                {"family": "Knob", "type": "K", "at": ["Length - 20", 15], "offset": 20}]})
+}
+
+fn exec(s: &mut Session, id: &str, p: Json) -> Json {
+    s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
+}
+
+/// Family `name`, a cabinet 400 deep and 800 high, `Width` wide (type A 600, B 900), its hardware nested, shared if
+/// `shared`: a handle (two knobs on it) on its top turned 30 degrees, `Width / 3` long; on its front, the pull its type
+/// picks (A a lever `Width / 6` long, B a knob); and a knob left out by its `visible`.
+pub(crate) fn cabinet(s: &mut Session, name: &str, shared: bool) {
+    exec(
+        s,
+        "family",
+        json!({"name": name, "category": "furniture",
+               "parameters": [{"name": "Width", "value": 600}, {"name": "Pull", "kind": "familytype", "of": "generic"}],
+               "types": {"A": {"Width": 600}, "B": {"Width": 900}},
+               "forms": [{"profile": [[0, 0], ["Width", 0], ["Width", 400], [0, 400]], "to": 800, "material": "Timber"}]}),
+    );
+    for (nested, definition) in [("Handle", handle(shared)), ("Lever", lever(shared)), ("Knob", knob(shared))] {
+        // A shared knob came in with the handle: one definition at every depth.
+        if s.model.families[name].nested.iter().all(|n| n.name != nested) {
+            exec(s, "family", json!({"name": name, "nest": {"definition": definition, "name": nested}}));
+        }
+    }
+    let front = json!({"plane": crate::family::CENTER_FRONT_BACK.to_string()});
+    for instance in [
+        json!({"family": "Handle", "type": "H", "at": [100, 300], "offset": 800, "angle": 30, "params": {"Length": "Width / 3"}}),
+        json!({"family": "Lever", "type": "L", "host": front, "at": [200, 500], "params": {"W": "Width / 6"}, "label": "Pull"}),
+        json!({"family": "Knob", "type": "K", "at": [50, 50], "offset": 800, "visible": 0}),
+    ] {
+        exec(s, "family", json!({"name": name, "nested_instance": instance}));
+    }
+    let pick = |family: &str, ty: &str| json!({"family": family, "type": ty});
+    exec(s, "family", json!({"name": name, "types": {"A": {"Pull": pick("Lever", "L")}, "B": {"Pull": pick("Knob", "K")}}}));
+}
+
+/// The reference line of the lever doors along the leaf's front face, as it is asked for: a session gives a family a GUID
+/// of its own where another has this one.
+const FRONT_LINE: &str = "4c0a5e00-0000-4000-8000-0000000000d1";
+
+/// Family `name`, a door `Width` (900) wide whose leaf is 50 thick and `Height` (2100) high, a lever nested on each side of
+/// it, shared if `shared`: one on Center (Front/Back) turned 30 degrees, `Width / 10` long; one on the vertical face of a
+/// reference line along the leaf's front. Each of `more`, a nested family's definition, placed on the leaf's front above.
+pub(crate) fn lever_door(s: &mut Session, name: &str, shared: bool, more: &[(&str, Json)]) {
+    exec(
+        s,
+        "family",
+        json!({"name": name, "category": "door", "types": {"A": {}},
+               "parameters": [{"name": "Width", "value": 900}, {"name": "Height", "value": 2100}],
+               "ref_lines": [{"guid": FRONT_LINE, "start": [-450, -25, 0], "end": [450, -25, 0]}],
+               "forms": [{"profile": [[-450, -25], [450, -25], [450, 25], [-450, 25]], "to": 2100, "material": "Timber"}]}),
+    );
+    exec(s, "family", json!({"name": name, "nest": {"definition": lever(shared), "name": "Lever"}}));
+    let front = json!({"plane": crate::family::CENTER_FRONT_BACK.to_string()});
+    let line = json!({"line": s.model.families[name].lines[0].guid.to_string(), "face": "vertical"});
+    for instance in [
+        json!({"family": "Lever", "type": "L", "host": front, "at": [300, 1000], "offset": 25, "angle": 30, "params": {"W": "Width / 10"}}),
+        json!({"family": "Lever", "type": "L", "host": line, "at": [150, 1050], "params": {"W": 80}}),
+    ] {
+        exec(s, "family", json!({"name": name, "nested_instance": instance}));
+    }
+    for (nested, definition) in more {
+        let ty = definition["types"].as_object().and_then(|t| t.keys().next().cloned()).unwrap();
+        exec(s, "family", json!({"name": name, "nest": {"definition": definition, "name": nested}}));
+        let at = json!({"family": nested, "type": ty, "host": front, "at": [-300, 1400], "offset": 25});
+        exec(s, "family", json!({"name": name, "nested_instance": at}));
+    }
+}
+
 /// A session with family `name` of `forms` and one component of it at `at`, mirrored if `mirrored`.
 fn placed(name: &str, forms: Json, mirrored: bool) -> Session {
     let mut s = Session::new();
@@ -406,6 +509,85 @@ fn a_file_read_back_brings_every_component_in_with_its_volume() {
             // part way comes back.
             assert!((is - was).abs() < 0.02 * was, "{name} {mirrored}: {is} back for {was}");
         }
+    }
+}
+
+/// Copies of cabinet `name` ([`cabinet`], shared if `shared`): A at x 0, A mirrored at 5000 and B at 9000, each turned 20
+/// degrees.
+fn cabinets(name: &str, shared: bool) -> Session {
+    let mut s = Session::new();
+    cabinet(&mut s, name, shared);
+    for (t, x, mirrored) in [("A", 0, false), ("A", 5000, true), ("B", 9000, false)] {
+        exec(&mut s, "component", json!({"family": name, "type": t, "at": [x, 0], "angle": 20, "mirrored": mirrored}));
+    }
+    s
+}
+
+/// The model's components, in their order.
+fn components(m: &crate::model::Model) -> Vec<&crate::model::Component> {
+    m.elements
+        .values()
+        .filter_map(|e| match e {
+            Element::Component(c) => Some(c),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The box round `pts`.
+fn bounds(pts: impl IntoIterator<Item = [f64; 3]>) -> ([f64; 3], [f64; 3]) {
+    pts.into_iter().fold(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]), |(lo, hi), p| {
+        (std::array::from_fn(|k| lo[k].min(p[k])), std::array::from_fn(|k| hi[k].max(p[k])))
+    })
+}
+
+#[test]
+fn a_component_whose_parts_nest_two_deep_is_written_exactly_its_mirrored_copy_too() {
+    let s = cabinets("Cabinet", false);
+    let f = export_as(&s.model, Origin::Internal, Schema::Ifc4);
+    assert_eq!(count(&f, "IFCTRIANGULATEDFACESET"), 0, "{:?}", bodies(&f));
+    // Each handle's two knobs and B's knob of a pull turned; the cabinets, the handles' bars and A's levers swept.
+    assert_eq!([count(&f, "IFCREVOLVEDAREASOLID"), count(&f, "IFCEXTRUDEDAREASOLID")], [2 + 2 + 3, 3 + 3 + 2]);
+    assert!(bodies(&f).iter().all(|l| l.contains("'SweptSolid'")), "{:?}", bodies(&f));
+    // Every piece's solids, the nested ones where they stand, mirrored with their copy: their box and volume its mesh's,
+    // within the chords.
+    for c in components(&s.model) {
+        let (solids, pieces) = (s.model.component_family_solids(c), s.model.component_family_pieces(c));
+        assert_eq!(solids.iter().map(|(p, _)| p).collect::<Vec<_>>(), pieces.iter().collect::<Vec<_>>());
+        assert!(solids.iter().filter(|(p, _)| !p.path.is_empty()).count() >= 3, "a handle, its knobs and a pull");
+        for (piece, e) in &solids {
+            let e = e.as_ref().unwrap_or_else(|| panic!("{} {}: a piece with no solid", c.type_name, c.mirrored));
+            let exact = bounds(e.iter().flat_map(|x| x.body.sampled()));
+            let mesh = bounds(piece.tris.iter().flatten().copied());
+            assert!((0..3).all(|k| (exact.0[k] - mesh.0[k]).abs() < 0.1 && (exact.1[k] - mesh.1[k]).abs() < 0.1), "{exact:?} vs {mesh:?}");
+            let v: f64 = e.iter().map(|x| x.volume().unwrap()).sum();
+            let m = crate::ifc_geometry_tests::volume(&piece.tris);
+            // The knobs' round sides turn 90 degrees on a radius of 14: their chords fall inside by up to 2 %.
+            assert!(m <= v * (1.0 + 1e-9) && (v - m) / v < 0.02, "{m} vs {v}");
+        }
+    }
+    let flat = faceted(|| export_as(&s.model, Origin::Internal, Schema::Ifc4));
+    assert_eq!([count(&flat, "IFCREVOLVEDAREASOLID"), count(&flat, "IFCTRIANGULATEDFACESET")], [0, 3 + 3 + 3 * 2 + 2 + 1]);
+}
+
+#[test]
+fn copies_of_a_component_whose_parts_nest_written_exactly_come_back_as_their_types() {
+    let s = cabinets("Cabinet", false);
+    let text = export_as(&s.model, Origin::Internal, Schema::Ifc4);
+    let back = crate::import::ifc(text.as_bytes(), "back").unwrap();
+    let mut came: Vec<(f64, String, bool, f64)> = components(&back.model)
+        .into_iter()
+        .map(|c| {
+            let v: f64 = back.model.component_local_pieces(c).iter().map(|p| crate::ifc_geometry_tests::volume(&p.tris)).sum();
+            (c.at.0, c.type_name.clone(), c.mirrored, v)
+        })
+        .collect();
+    came.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let kinds: Vec<(&str, bool)> = came.iter().map(|c| (c.1.as_str(), c.2)).collect();
+    assert_eq!(kinds, [("A", false), ("A", true), ("B", false)]);
+    for (c, was) in came.iter().zip(components(&s.model)) {
+        let v: f64 = s.model.component_local_pieces(was).iter().map(|p| crate::ifc_geometry_tests::volume(&p.tris)).sum();
+        assert!((c.3 - v).abs() < 0.02 * v, "{}: {} back for {v}", c.1, c.3);
     }
 }
 

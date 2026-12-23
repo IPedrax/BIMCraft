@@ -5,7 +5,8 @@
 //!
 //! The triangles are built exactly as [`super::MeshKernel`] builds them, bit for bit; the exact solid goes alongside. A form
 //! that isn't one of those two (a Blend, a Sweep, a Swept Blend, Model by Code, a mesh), or a cut by one, has none, and is
-//! written as its triangles, as before.
+//! written as its triangles, as before. A nested family's solids go where its instance stands, through every level of
+//! nesting, as its triangles do ([`super::nested`]); an adaptive family's pieces have none.
 
 use super::kernel::{FormKernel, Mesh, MeshKernel};
 use super::sketch::chorded;
@@ -171,11 +172,23 @@ fn bodies(exact: &[Exact]) -> Option<Vec<Swept>> {
 
 impl Family {
     /// [`Family::pieces_at`], each piece with its exact solids where it has them: what IFC4 writes. The pieces are those
-    /// [`Family::pieces_at`] builds, bit for bit. Its nested instances' and an adaptive family's have none.
+    /// [`Family::pieces_at`] builds, bit for bit, and so are its errors. Its nested instances' pieces have theirs, where
+    /// each instance stands; an adaptive family's have none.
     pub(crate) fn solids_at(
         &self,
         values: &BTreeMap<String, Val>,
         placement: Option<&crate::adaptive::Placement>,
+    ) -> Result<Vec<Solid>, String> {
+        self.solids_metered(values, placement, &mut super::nested::Meter::default())
+    }
+
+    /// [`Family::solids_at`], its nested instances' builds counted by `meter`, shared by the whole tree, as
+    /// [`Family::pieces_metered`] counts them.
+    pub(super) fn solids_metered(
+        &self,
+        values: &BTreeMap<String, Val>,
+        placement: Option<&crate::adaptive::Placement>,
+        meter: &mut super::nested::Meter,
     ) -> Result<Vec<Solid>, String> {
         let flexed = self.flexed(values).map_err(|e| e.to_string())?;
         let built = flexed.build_solids(&ExactKernel, values, &mut HashMap::new(), &mut csg::Meter::default())?;
@@ -186,7 +199,7 @@ impl Family {
                 flexed.finished(i, b.piece, values).map(|p| (p, exact))
             })
             .collect();
-        out.extend(flexed.nested_pieces(values, &mut super::nested::Meter::default())?.into_iter().map(|p| (p, None)));
+        out.extend(flexed.nested_solids(values, meter)?);
         if let Some(definition) = &self.adaptive {
             out.extend(definition.evaluate(values, placement.unwrap_or(&definition.preview)).pieces().into_iter().map(|p| (p, None)));
         }

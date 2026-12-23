@@ -295,3 +295,119 @@ fn a_flipped_solids_box_is_its_flipped_meshs_within_the_chords() {
         }
     }
 }
+
+/// Families whose parts nest ([`crate::ifc_recipe_tests::cabinet`], [`crate::ifc_recipe_tests::lever_door`]): a cabinet
+/// three levels deep, its pull its type's choice and a knob its `visible` leaves out, its shared twin, and lever doors, one
+/// with a nested blend.
+fn nesting() -> BTreeMap<String, Family> {
+    let mut s = crate::engine::Session::new();
+    crate::ifc_recipe_tests::cabinet(&mut s, "Cabinet", false);
+    crate::ifc_recipe_tests::cabinet(&mut s, "Shared Cabinet", true);
+    crate::ifc_recipe_tests::lever_door(&mut s, "Lever Door", false, &[]);
+    let pull = [("Pull", crate::ifc_recipe_tests::tapered_pull(false))];
+    crate::ifc_recipe_tests::lever_door(&mut s, "Pull Door", false, &pull);
+    ["Cabinet", "Shared Cabinet", "Lever Door", "Pull Door"].map(|n| (n.to_string(), s.model.families[n].clone())).into()
+}
+
+/// The values of type `kind` of `f`, as a component or a door in a wall 200 thick has them.
+fn values_of(f: &Family, kind: &str) -> BTreeMap<String, Val> {
+    f.values_in(kind, &BTreeMap::new(), 200.0).unwrap()
+}
+
+#[test]
+fn nested_parts_are_the_mesh_builds_bit_for_bit_and_carry_their_solids_where_they_stand() {
+    for (name, f) in nesting() {
+        for kind in f.types.keys() {
+            let values = values_of(&f, kind);
+            let pieces = f.pieces_at(&values, None).unwrap();
+            let solids = f.solids_at(&values, None).unwrap();
+            assert_eq!(solids.iter().map(|(p, _)| p).collect::<Vec<_>>(), pieces.iter().collect::<Vec<_>>(), "{name} {kind}");
+            let nested: Vec<&Solid> = solids.iter().filter(|(p, _)| !p.path.is_empty()).collect();
+            // A cabinet: its handle, the handle's two knobs and its pull, the knob left out not there; a door: its levers
+            // and its pull.
+            let want = if name.contains("Cabinet") {
+                4
+            } else if name == "Pull Door" {
+                3
+            } else {
+                2
+            };
+            assert_eq!(nested.len(), want, "{name} {kind}");
+            for (piece, e) in nested {
+                // Only the blend has none.
+                let Some(e) = e else {
+                    assert_eq!((name.as_str(), piece.path.len()), ("Pull Door", 1));
+                    continue;
+                };
+                let exact = bounds(e.iter().flat_map(|x| x.body.sampled()));
+                let mesh = bounds(piece.tris.iter().flatten().copied());
+                assert!((0..3).all(|k| (exact.0[k] - mesh.0[k]).abs() < 0.1 && (exact.1[k] - mesh.1[k]).abs() < 0.1), "{name} {kind}");
+                let (v, m) = (e.iter().map(|x| x.volume().unwrap()).sum::<f64>(), volume(&piece.tris));
+                // The knobs' round sides turn 90 degrees on a radius of 14: their chords fall inside by up to 2 %.
+                assert!(m <= v * (1.0 + 1e-9) && (v - m) / v < 0.02, "{name} {kind}: mesh {m}, exact {v}");
+                // Put anywhere, a mirror image too, they stay with their mesh.
+                for at in placements() {
+                    let exact = bounds(e.iter().flat_map(|x| x.placed(at.0, at.1).body.sampled()));
+                    let mesh = bounds(piece.tris.iter().flatten().map(|p| put(*p, at)));
+                    assert!((0..3).all(|k| (exact.0[k] - mesh.0[k]).abs() < 0.1 && (exact.1[k] - mesh.1[k]).abs() < 0.1), "{name} {at:?}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_knob_two_levels_down_is_its_own_solid_turned_and_moved_by_both_levels() {
+    let families = nesting();
+    let f = &families["Cabinet"];
+    let values = values_of(f, "A");
+    let solids = f.solids_at(&values, None).unwrap();
+    let knobs: Vec<&Solid> = solids.iter().filter(|(p, _)| p.path.len() == 2).collect();
+    assert_eq!(knobs.len(), 2);
+    // The knob's own solid, alone.
+    let knob: Family = serde_json::from_value(crate::ifc_recipe_tests::knob(false)).unwrap();
+    let own = knob.solids_at(&knob.values("K", &BTreeMap::new()).unwrap(), None).unwrap();
+    let own = &own[0].1.as_ref().unwrap()[0];
+    // The handle stands at (100, 300, 800) turned 30 degrees, a knob at (20, 15, 20) on it.
+    let (s, c) = 30f64.to_radians().sin_cos();
+    let at = ([100.0 + 20.0 * c - 15.0 * s, 300.0 + 20.0 * s + 15.0 * c, 820.0], [[c, s, 0.0], [-s, c, 0.0], [0.0, 0.0, 1.0]]);
+    let first = &knobs[0].1.as_ref().unwrap()[0];
+    let Motion::Revolve { angle, .. } = first.body.motion else { panic!("{first:?}") };
+    assert!((angle - std::f64::consts::TAU).abs() < 1e-12);
+    for (p, q) in own.body.sampled().iter().zip(first.body.sampled()) {
+        let want = put(*p, at);
+        assert!((0..3).all(|k| (want[k] - q[k]).abs() < 1e-9), "{q:?} for {want:?}");
+    }
+}
+
+#[test]
+fn a_nested_instance_that_fails_fails_both_builds_alike() {
+    let families = nesting();
+    let mut f = families["Cabinet"].clone();
+    f.nested_instances[0].family = "Nothing".into();
+    let values = values_of(&f, "A");
+    let (mesh, exact) = (f.pieces_at(&values, None).unwrap_err(), f.solids_at(&values, None).unwrap_err());
+    assert_eq!(mesh, exact);
+    assert!(mesh.contains("nested instance 1"), "{mesh}");
+}
+
+#[test]
+fn an_instance_on_a_face_that_leans_off_its_lines_plane_has_no_exact_solid_but_the_same_triangles() {
+    // A reference line rising out of the level it is drawn on: its horizontal face's axes aren't square.
+    let lever = crate::ifc_recipe_tests::lever(false);
+    let f: Family = serde_json::from_value(json!({
+        "types": {"A": {}},
+        "lines": [{"guid": "4c0a5e00-0000-4000-8000-0000000000d2", "start": [0, 0, 0], "end": [300, 0, 300]}],
+        "forms": [{"profile": [[0, 0], [100, 0], [100, 100], [0, 100]], "to": 50}],
+        "nested": [{"name": "Lever", "family": lever}],
+        "nested_instances": [
+            {"family": "Lever", "type": "L", "host": {"line": "4c0a5e00-0000-4000-8000-0000000000d2", "face": "horizontal"}, "at": [50, 0]},
+            {"family": "Lever", "type": "L", "at": [200, 200], "angle": 45}
+        ]
+    }))
+    .unwrap();
+    let values = f.values("A", &BTreeMap::new()).unwrap();
+    let solids = f.solids_at(&values, None).unwrap();
+    assert_eq!(solids.iter().map(|(p, _)| p).collect::<Vec<_>>(), f.pieces_at(&values, None).unwrap().iter().collect::<Vec<_>>());
+    assert_eq!(solids.iter().map(|(_, e)| e.is_some()).collect::<Vec<_>>(), [true, false, true]);
+}

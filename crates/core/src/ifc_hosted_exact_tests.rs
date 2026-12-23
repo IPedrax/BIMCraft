@@ -1,7 +1,7 @@
 //! Doors and windows in walls and in curtain walls, their openings, and curtain walls' cut parts written to IFC4 exactly
-//! ([`crate::ifc::exact`]): their families' extrusions and revolves as swept solids, flipped as the opening is, where every
-//! piece of a family has one; triangles, as before, where any hasn't, where the opening leans with its wall, and in IFC2x3.
-//! Synthetic families and the library's only.
+//! ([`crate::ifc::exact`]): their families' extrusions and revolves as swept solids, their nested families' too, flipped
+//! as the opening is, where every piece of a family has one; triangles, as before, where any hasn't, where the opening
+//! leans with its wall, and in IFC2x3. Synthetic families and the library's only.
 
 use crate::engine::Session;
 use crate::family::exact::Solid;
@@ -137,8 +137,21 @@ fn a_slanted_door_is_triangles_and_a_vertical_one_in_a_leaning_wall_exact() {
     assert!(near(exact_box(&s, upright), mesh_box(&s, upright), 1e-6));
 }
 
+/// The representation of each door's body, in the file's order.
+fn door_reps(f: &str) -> Vec<&str> {
+    f.lines()
+        .filter(|l| l.contains("=IFCDOOR("))
+        .map(|d| {
+            let shape = d.split(',').nth(6).unwrap();
+            let def = f.lines().find(|l| l.starts_with(&format!("{shape}="))).unwrap();
+            let rep = def.split("(#").nth(1).unwrap().trim_end_matches("));");
+            f.lines().find(|l| l.starts_with(&format!("#{rep}="))).unwrap()
+        })
+        .collect()
+}
+
 #[test]
-fn a_door_whose_family_nests_another_and_an_industrial_project_door_are_triangles() {
+fn a_door_whose_family_nests_another_is_exact_and_an_industrial_project_door_triangles() {
     let mut s = Session::new();
     let w = wall(&mut s, 0.0);
     run(
@@ -161,16 +174,116 @@ fn a_door_whose_family_nests_another_and_an_industrial_project_door_are_triangle
     run(&mut s, "door", json!({"wall": w, "offset": 7000, "type": "Roll"}));
     let f = ifc4(&s);
     assert_eq!(count(&f, "IFCDOOR"), 2);
-    // Two pieces of the nesting door, and the roller door's boxes.
-    assert!(count(&f, "IFCTRIANGULATEDFACESET") >= 2 + 3, "{}", count(&f, "IFCTRIANGULATEDFACESET"));
-    let doors: Vec<&str> = f.lines().filter(|l| l.contains("=IFCDOOR(")).collect();
-    for d in doors {
-        let shape = d.split(',').nth(6).unwrap();
-        let def = f.lines().find(|l| l.starts_with(&format!("{shape}="))).unwrap();
-        let rep = def.split("(#").nth(1).unwrap().trim_end_matches("));");
-        let rep = f.lines().find(|l| l.starts_with(&format!("#{rep}="))).unwrap();
-        assert!(rep.contains("'Tessellation'"), "{rep}");
+    // The nesting door's leaf and knob as swept solids; the roller door's boxes as face sets.
+    let reps = door_reps(&f);
+    assert_eq!(reps.iter().filter(|r| r.contains("'SweptSolid'")).count(), 1, "{reps:?}");
+    assert_eq!(reps.iter().filter(|r| r.contains("'Tessellation'")).count(), 1, "{reps:?}");
+    // As before under the switch: two pieces of the nesting door, and the roller door's boxes.
+    let flat = faceted(|| ifc4(&s));
+    assert!(count(&flat, "IFCTRIANGULATEDFACESET") >= 2 + 3, "{}", count(&flat, "IFCTRIANGULATEDFACESET"));
+    assert!(door_reps(&flat).iter().all(|r| r.contains("'Tessellation'")));
+}
+
+/// The entity of each item of representation line `rep` of file `f`.
+fn items<'a>(f: &'a str, rep: &str) -> Vec<&'a str> {
+    let list = rep.rsplit_once(",(").unwrap().1.trim_end_matches([')', ';']);
+    list.split(',')
+        .map(|n| {
+            let line = f.lines().find(|l| l.starts_with(&format!("{n}="))).unwrap_or_else(|| panic!("no {n}"));
+            line.split_once('=').unwrap().1.split('(').next().unwrap()
+        })
+        .collect()
+}
+
+/// Every piece of door or window `id`'s family, its nested ones too, has its exact solids: their box and each uncut one's
+/// volume its mesh's, within the chords. How many of its pieces are nested.
+fn nested_solids_hold_their_mesh(s: &Session, id: Id) -> usize {
+    let solids = s.model.opening_solids_local(&s.model.elements[id]).unwrap();
+    for (piece, e) in &solids {
+        let e = e.as_ref().unwrap_or_else(|| panic!("{id}: a piece with no exact solid"));
+        let exact = bounds(e.iter().flat_map(|x| x.body.sampled()));
+        let mesh = bounds(piece.tris.iter().flatten().copied());
+        // The levers' round ends are 10 across: their chords fall inside by at most 10 (1 - cos(π / 32)).
+        assert!(near(exact, mesh, 0.1), "{id}: {exact:?} vs {mesh:?}");
+        if let [one] = e.as_slice()
+            && let Some(v) = one.volume()
+        {
+            let m = crate::ifc_geometry_tests::volume(&piece.tris);
+            assert!(m <= v * (1.0 + 1e-9) && (v - m) / v < 0.01, "{id}: {m} vs {v}");
+        }
     }
+    solids.iter().filter(|(p, _)| !p.path.is_empty()).count()
+}
+
+#[test]
+fn a_lever_doors_nested_levers_are_swept_solids_where_its_mesh_stands_each_way_it_is_flipped() {
+    let mut s = Session::new();
+    let w = wall(&mut s, 0.0);
+    crate::ifc_recipe_tests::lever_door(&mut s, "Lever Door", false, &[]);
+    let mut ids = Vec::new();
+    for (i, flips) in [(false, false), (true, false), (false, true), (true, true)].into_iter().enumerate() {
+        ids.push(opening(&mut s, "door", w, 1500.0 + 2500.0 * i as f64, "Lever Door", flips));
+    }
+    for id in ids {
+        // One on a plane turned, one on a reference line's face.
+        assert_eq!(nested_solids_hold_their_mesh(&s, id), 2, "{id}");
+        assert!(near(exact_box(&s, id), mesh_box(&s, id), 0.1));
+    }
+    let f = ifc4(&s);
+    assert_eq!(count(&f, "IFCTRIANGULATEDFACESET"), 0, "{:?}", bodies(&f));
+    assert!(door_reps(&f).iter().all(|r| r.contains("'SweptSolid'")));
+    // Each door's leaf and its two levers, their round ends trimmed circles.
+    for r in door_reps(&f) {
+        assert_eq!(items(&f, r), ["IFCEXTRUDEDAREASOLID"; 3]);
+    }
+    assert!(count(&f, "IFCTRIMMEDCURVE") >= 4 * 2 * 2);
+    let flat = faceted(|| ifc4(&s));
+    assert!(door_reps(&flat).iter().all(|r| r.contains("'Tessellation'")));
+}
+
+#[test]
+fn a_slanted_lever_door_is_triangles_and_a_vertical_one_in_a_leaning_wall_exact() {
+    let mut s = Session::new();
+    let w = wall(&mut s, 8.0);
+    crate::ifc_recipe_tests::lever_door(&mut s, "Lever Door", false, &[]);
+    run(&mut s, "door", json!({"wall": w, "offset": 2000, "family": "Lever Door", "slanted": true}));
+    let upright = opening(&mut s, "door", w, 6000.0, "Lever Door", (false, true));
+    let f = ifc4(&s);
+    let reps = door_reps(&f);
+    assert_eq!(reps.iter().filter(|r| r.contains("'Tessellation'")).count(), 1, "{reps:?}");
+    assert_eq!(reps.iter().filter(|r| r.contains("'SweptSolid'")).count(), 1, "{reps:?}");
+    assert!(near(exact_box(&s, upright), mesh_box(&s, upright), 0.1));
+}
+
+#[test]
+fn a_lever_door_comes_back_from_an_exact_file_as_from_a_faceted_one() {
+    let mut s = Session::new();
+    let w = wall(&mut s, 0.0);
+    crate::ifc_recipe_tests::lever_door(&mut s, "Lever Door", false, &[]);
+    for (i, flips) in [(false, false), (true, false), (false, true), (true, true)].into_iter().enumerate() {
+        opening(&mut s, "door", w, 1200.0 + 2800.0 * i as f64, "Lever Door", flips);
+    }
+    let f = ifc4(&s);
+    assert!(door_reps(&f).iter().all(|r| !r.contains("'Tessellation'")));
+    let (exact, was) = (openings_back(&f), openings_back(&faceted(|| ifc4(&s))));
+    assert_eq!(exact.len(), 4);
+    assert_eq!(exact, was);
+}
+
+/// The doors and windows a file brings back: door or not, type, width, height and hand, sorted.
+fn openings_back(text: &str) -> Vec<(bool, String, i64, i64, bool)> {
+    let m = crate::import::ifc(text.as_bytes(), "back").unwrap().model;
+    let mut out: Vec<_> = m
+        .elements
+        .values()
+        .filter_map(|e| {
+            let (Element::Door(o) | Element::Window(o)) = e else { return None };
+            let t = m.opening_dims(e).ok()?;
+            Some((matches!(e, Element::Door(_)), o.type_name.clone(), t.width.round() as i64, t.height.round() as i64, o.flip_hand))
+        })
+        .collect();
+    out.sort();
+    out
 }
 
 /// An arched door: a void 1000 wide, straight up 1000 and round over the top, a half circle of radius 500, across the wall;
@@ -282,21 +395,7 @@ fn the_sample_houses_doors_and_windows_come_back_from_an_exact_file_as_from_a_fa
     let f = ifc4(&s);
     assert!(bodies(&f).iter().any(|l| l.contains("'SweptSolid'")));
     let flat = faceted(|| ifc4(&s));
-    let openings = |text: &str| -> Vec<(bool, String, i64, i64, bool)> {
-        let m = crate::import::ifc(text.as_bytes(), "back").unwrap().model;
-        let mut out: Vec<_> = m
-            .elements
-            .values()
-            .filter_map(|e| {
-                let (Element::Door(o) | Element::Window(o)) = e else { return None };
-                let t = m.opening_dims(e).ok()?;
-                Some((matches!(e, Element::Door(_)), o.type_name.clone(), t.width.round() as i64, t.height.round() as i64, o.flip_hand))
-            })
-            .collect();
-        out.sort();
-        out
-    };
-    let (exact, was) = (openings(&f), openings(&flat));
+    let (exact, was) = (openings_back(&f), openings_back(&flat));
     let count = s.model.elements.values().filter(|e| matches!(e, Element::Door(_) | Element::Window(_))).count();
     assert_eq!(exact.len(), count);
     // The import takes a door's or a window's type by its sizes and how it opens, whatever its body is.
@@ -337,4 +436,21 @@ fn a_curtain_walls_cut_parts_and_the_door_in_its_cell_are_swept_solids() {
     // As before under the switch: the cut parts and the door as face sets.
     let flat = faceted(|| ifc4(&s));
     assert!(count(&flat, "IFCTRIANGULATEDFACESET") > cut.len());
+}
+
+#[test]
+fn a_lever_door_in_a_curtain_walls_cell_is_swept_solids_its_levers_too() {
+    let mut s = Session::new();
+    crate::ifc_recipe_tests::lever_door(&mut s, "Lever Door", false, &[]);
+    let c = json!({"columns": {"segments": [1000]}, "rows": {"segments": [1000]}});
+    run(&mut s, "type", json!({"category": "wall", "name": "CW", "curtain": c}));
+    let id = run(&mut s, "wall", json!({"points": [[0, 0], [3000, 0]], "type": "CW", "height": 3000}))["ids"][0].as_u64().unwrap();
+    let door = run(&mut s, "door", json!({"wall": id, "column": 1, "row": 0, "family": "Lever Door"}))["id"].as_u64().unwrap();
+    assert_eq!(nested_solids_hold_their_mesh(&s, door), 2);
+    let f = ifc4(&s);
+    assert_eq!(count(&f, "IFCTRIANGULATEDFACESET"), 0, "{:?}", bodies(&f));
+    assert!(door_reps(&f).iter().all(|r| r.contains("'SweptSolid'")));
+    assert!(near(exact_box(&s, door), mesh_box(&s, door), 0.1));
+    let flat = faceted(|| ifc4(&s));
+    assert!(door_reps(&flat).iter().all(|r| r.contains("'Tessellation'")));
 }
