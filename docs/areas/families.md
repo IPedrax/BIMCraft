@@ -1538,6 +1538,23 @@ undo too, so a profile family opened there and loaded back keeps its outline; a 
 - **Wall sweeps** name a profile family of the project (`walls/sweeps.rs`, [levels, walls and roofs](levels-walls-roofs.md)).
 - **Mullion types** may name a profile family's type in place of a rectangle (`MullionProfile::Family`, [curtain walls](curtain-walls.md#profiled-mullions)).
 
+### Picking a profile
+
+A profile is universal: any tool that takes a profile may take any profile the project has. A family records nothing of what
+it is for, the template it was started from least of all, so no tool leaves a profile out of its list. One function lists them
+for every tool, `family::profile::choices`: each type of each profile family as a `Choice` (family, type), by family and type
+name, one not drawn yet included (it is refused where it is used, with the reason). A profile reads as `Family : Type`
+(`Choice::label`), and a label is turned back into its profile by looking it up in the list (`family::profile::named`), never
+by splitting it, so a family's or a type's name may hold ` : `. Whether the project has a profile is asked without the list
+(`family::profile::has`).
+
+The window picks a profile through one module, `crates/ui-egui/src/profile_pick.rs` (`Profiles::of` a model): a tool's Options
+Bar (`bar`: `Profile:` and a drop-down whose list is as wide as its longest name), a row of a type's
+properties (`row`, under a first entry where the row may have no profile, as a mullion type's Default (Rectangular)), and a
+placed piece's type selector in Properties (`card`). Wall: Sweep's Options Bar, a wall sweep's Properties, a fascia type's
+Profile and a mullion type's Profile use it; a tool that takes a profile adds a call, never a list of its own. A Sweep in the
+Family Editor names a profile nested in its own family, so its list is its own.
+
 ### A profile's dimensions, Align and locks
 
 A profile family's outline is dimensioned, aligned and locked as a form's sketch is (F7b), so a profile is made parametric
@@ -1562,8 +1579,7 @@ Formats: a profile family, `sweep.family`, a wall's `sweeps` and a dimension's `
 build that reads up to 21 refuses as newer. A file of 21 holds none of them and needs no step.
 
 Left out, each a task: the Family Editor's Profile template (a new profile family drawn from nothing on screen; one is made
-by the `family` command and then edited) and Select Profile on screen; a profile family's usage (Revit's Profile Usage, which
-filters pick lists); a profile's own type parameter on the host (a Family Type parameter of category profile); detail items
+by the `family` command and then edited) and Select Profile on screen; a profile's own type parameter on the host (a Family Type parameter of category profile); detail items
 and CAD files placed in a profile, drawn where its sweeps are cut.
 
 ## Face tags
