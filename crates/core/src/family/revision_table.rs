@@ -352,7 +352,7 @@ impl RevisionTable {
     }
 }
 
-/// `text` broken between words into lines no wider than `width`, a word wider than that on a line of its own.
+/// `text` broken between words into lines no wider than `width`, a word wider than that broken where it must be.
 fn wrapped(face: Option<&crate::text::TextType>, height: f64, text: &str, width: f64) -> String {
     let wide = |t: &str| match face {
         Some(f) => crate::text::layout(f, t, &[]).width,
@@ -365,10 +365,39 @@ fn wrapped(face: Option<&crate::text::TextType>, height: f64, text: &str, width:
                 line.push(' ');
                 line.push_str(word);
             }
-            _ => out.push(word.to_string()),
+            _ => {
+                let mut rest = word;
+                while let Some(at) = cut(rest, |t| wide(t) <= width) {
+                    let (line, more) = rest.split_at(at);
+                    out.push(line.to_string());
+                    rest = more;
+                }
+                out.push(rest.to_string());
+            }
         }
     }
     out.join("\n")
+}
+
+/// Where `word` is cut for as much of it as `fits` a line, a letter at the least; none where all of it does.
+fn cut(word: &str, fits: impl Fn(&str) -> bool) -> Option<usize> {
+    if fits(word) {
+        return None;
+    }
+    let ends: Vec<usize> = word.char_indices().map(|(i, _)| i).skip(1).collect();
+    let upto = |n: usize| ends.get(n).is_some_and(|e| word.get(..*e).is_some_and(&fits));
+    // Doubled, then halved: a long word measures no more than a few times what its line takes.
+    let mut far = 1;
+    while upto(far) {
+        far *= 2;
+    }
+    let (mut low, mut high) = (far / 2, far);
+    while low + 1 < high {
+        let mid = low.midpoint(high);
+        if upto(mid) { low = mid } else { high = mid }
+    }
+    let n = if upto(low) { low } else { 0 };
+    ends.get(n).copied()
 }
 
 /// What a row says of its revision.

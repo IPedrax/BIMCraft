@@ -2,7 +2,8 @@
 
 What was issued, in order, and the clouds round what changed. Code: `crates/core/src/revisions.rs` (the model's part),
 `commands/revisions.rs` (the commands), `crates/ui-egui/src/revisions.rs` (the window),
-`revisions/on_sheet.rs` (Revisions on Sheet). Tests: `revision_tests.rs`, `revision_table_tests.rs` and the window's
+`revisions/on_sheet.rs` (Revisions on Sheet), `revisions/add_to_sheets.rs` (Add to Sheet: a revision's sheets searched for
+and ticked, all in one step). Tests: `revision_tests.rs`, `revision_table_tests.rs` and the window's
 `tests/revisions.rs`.
 
 ## The list
@@ -74,7 +75,7 @@ Two, both the revisions of the sheet they are on (`revision_table_tests.rs`):
   columns, widths, row and text heights are numbers or formulas of the family's parameters; a column may be `hidden`, kept and
   not drawn; a description too long for its column takes more lines and its row grows. Its height is Variable, up to `rows`
   revisions, or User Defined (`tall`, which a grip on its far edge drags): the latest that fit. Where some are left out
-  the drawing's notes say so. `rotation` turns it by quarters about its corner; Modify > Rotate does too. A word wider than its column runs over the rule. The rows come with the title block's
+  the drawing's notes say so. `rotation` turns it by quarters about its corner; Modify > Rotate does too. A word wider than its column is broken where the column ends. The rows come with the title block's
   values (`title_block::values_on`), and the Family Editor, where there are none, draws two samples. Create > Detail >
   Revision Table places one (`editor/revision_table.rs`).
 

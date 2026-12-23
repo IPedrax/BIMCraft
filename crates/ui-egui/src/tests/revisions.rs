@@ -88,6 +88,7 @@ fn a_revision_is_put_on_a_sheet_and_taken_off_it() {
     assert!(h.query_by_label("On no sheet yet").is_some());
     press(&mut h, "Add to Sheet…");
     press(&mut h, "A1 Plans");
+    press(&mut h, "OK");
     let sheet = ids(&h, "sheet")[0];
     assert_eq!(h.state().session.model.revisions_on(sheet), [1]);
     press(&mut h, "Issued 2");
@@ -95,6 +96,30 @@ fn a_revision_is_put_on_a_sheet_and_taken_off_it() {
     press(&mut h, "Issued 2");
     press(&mut h, "Take off A1 Plans");
     assert!(h.state().session.model.revisions_on(sheet).is_empty());
+}
+
+#[test]
+fn a_revision_is_put_on_the_sheets_searched_for_in_one_step() {
+    let sheets: String =
+        (1..=40).map(|n| format!("\nsheet {{\"number\": \"{}{n:02}\", \"name\": \"Plan\"}}", if n > 30 { "E" } else { "A" })).collect();
+    let mut h = opened(&format!("{BOX}\n{TWO}{sheets}"));
+    press(&mut h, "Revision 2");
+    let steps = h.state().session.history().len();
+    press(&mut h, "Add to Sheet…");
+    type_into(&mut h, "Search sheets", "e3");
+    assert!(h.query_by_label("A01 Plan").is_none(), "only what is searched for");
+    press(&mut h, "Select All");
+    press(&mut h, "E35 Plan");
+    // What was picked stays picked under another search.
+    type_into(&mut h, "Search sheets", "a07");
+    press(&mut h, "A07 Plan");
+    press(&mut h, "OK");
+    let m = &h.state().session.model;
+    let guid = m.revisions[1].guid;
+    let mut on: Vec<String> = m.sheets_of_revision(guid).iter().filter_map(|g| m.sheet(*g)).map(|s| s.number.clone()).collect();
+    on.sort();
+    assert_eq!(on, ["A07", "E31", "E32", "E33", "E34", "E36", "E37", "E38", "E39"]);
+    assert_eq!(h.state().session.history().len(), steps + 1, "one step of Undo");
 }
 
 #[test]
@@ -348,6 +373,9 @@ fn revision_screenshots() {
         open(&mut h);
         press(&mut h, "Revision 2");
         save(&mut h, "window-sheets");
+        press(&mut h, "Add to Sheet…");
+        save(&mut h, "add-to-sheets");
+        press(&mut h, "Cancel");
         press(&mut h, "Numbering…");
         save(&mut h, "numbering");
         press(&mut h, "Close");

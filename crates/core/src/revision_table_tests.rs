@@ -160,6 +160,24 @@ fn a_long_description_takes_more_lines_and_its_row_grows() {
 }
 
 #[test]
+fn a_word_wider_than_its_column_is_broken_and_stays_inside_the_rules() {
+    let (mut s, _, [a, b, _]) = three();
+    office(&mut s, json!({}));
+    let word = "MEP-COORDINATION-2026-REVISED-ISSUE-0123456789";
+    run(&mut s, "revision", json!({"id": a, "description": format!("See {word} now")}));
+    let (words, box_) = drawn(&s, "A2");
+    let lines: Vec<&str> = words.iter().filter(|(_, p)| p.0 > 330.0 && p.0 < 340.0).map(|(t, _)| t.as_str()).collect();
+    let lines: Vec<&str> = lines.into_iter().filter(|t| !["Description", "b"].contains(t)).collect();
+    assert!(lines.iter().all(|t| f64::from(crate::font::width(t, 2.5)) <= 28.0), "none runs over its rule: {lines:?}");
+    assert_eq!(lines.concat().replace(' ', ""), format!("See{word}now"), "and nothing is lost");
+    assert!(box_[1].1 > 38.0, "its row grew: {box_:?}");
+    // A column narrower than a letter still gives one a line, and ends.
+    office(&mut s, json!({"columns": [{"say": "description", "width": 2.5}]}));
+    run(&mut s, "revision", json!({"id": b, "description": "WWW"}));
+    assert_eq!(drawn(&s, "A2").0.iter().filter(|(t, _)| t == "W").count(), 3);
+}
+
+#[test]
 fn a_table_that_cannot_be_is_refused() {
     let mut s = Session::new();
     let family = |table: Value, category: &str| {
