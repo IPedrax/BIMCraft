@@ -3052,7 +3052,8 @@ impl BimApp {
                     .filter(|id| matches!(model.elements.get(*id), Some(Element::Floor(_) | Element::Roof(_)))),
                 // With nothing under the pointer, the room whose floor it is.
                 Tool::Tag => match d.pick(q, PICK) {
-                    Some(id) => Some(id).filter(|id| model.anchor(*id).is_some()),
+                    // One tag to a room: with the pointer where the last click left it, no second is offered.
+                    Some(id) => Some(id).filter(|id| model.anchor(*id).is_some() && !model.room_has_tag(*id, key, level)),
                     None => model.room_to_tag(key, level, view.mm(q)),
                 },
                 // A linked model's element (its link gives the coordinates) or a CAD drawing.
