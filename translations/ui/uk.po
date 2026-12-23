@@ -20971,7 +20971,7 @@ msgstr "Профіль 2"
 msgid "Profile 2: sketch the profile at the path's end, square to it"
 msgstr "Профіль 2: намалюйте профіль у кінці доріжки під кутом до нього"
 
-#: crates/ui-egui/src/profile_pick.rs:48
+#: crates/ui-egui/src/profile_pick.rs:47
 msgid "Profile:"
 msgstr ""
 
@@ -32705,7 +32705,7 @@ msgstr "немає"
 msgid "none for this code"
 msgstr "немає для цього коду"
 
-#: crates/ui-egui/src/profile_pick.rs:49
+#: crates/ui-egui/src/profile_pick.rs:48
 msgid "none in the project"
 msgstr ""
 
