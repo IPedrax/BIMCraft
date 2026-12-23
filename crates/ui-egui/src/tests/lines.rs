@@ -187,7 +187,8 @@ fn align_lines_a_detail_line_up_with_another_or_with_a_wall() {
 
 #[test]
 fn detail_lines_selected_become_a_group_placed_again_from_the_detail_panel_and_ungrouped_from_the_menu() {
-    let mut h = app(&format!(
+    // The Annotate tab's panels fold into lists at 1280.
+    let mut h = wide(&format!(
         "{BOX}\ndetail_line {{\"start\": [1000, 1000], \"end\": [3000, 1000]}}\ndetail_line {{\"start\": [1000, 1000], \"end\": [1000, 2000]}}"
     ));
     let groups = |h: &Harness<BimApp>| ids(h, "detailgroup");
@@ -223,7 +224,8 @@ fn detail_lines_selected_become_a_group_placed_again_from_the_detail_panel_and_u
 
 #[test]
 fn repeating_detail_lays_the_group_on_the_options_bar_along_two_clicks_every_spacing() {
-    let mut h = app(&format!("{BOX}\ndetail_line {{\"start\": [1000, 1000], \"end\": [1000, 1200]}}"));
+    // The Annotate tab's panels fold into lists at 1280.
+    let mut h = wide(&format!("{BOX}\ndetail_line {{\"start\": [1000, 1000], \"end\": [1000, 1200]}}"));
     click(&mut h, P2(1000.0, 1100.0));
     shortcut(&mut h, "GP");
     key(&mut h, Key::Escape);
