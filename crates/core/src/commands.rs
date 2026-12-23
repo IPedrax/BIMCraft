@@ -2708,7 +2708,7 @@ pub static ALL: &[Command] = &[
          if none fits; a schedule keeps its size), its middle `at` mm from the paper's bottom left corner (by default in a free \
          spot clear of the other views, their titles and the title block, or in the title block's drawing area; right of all \
          views when full); `angle` turns it counter-clockwise about its middle, degrees, 0 by default, and the free spot and \
-         the paper test use its turned bounds; a view goes on one sheet. `detail_number` is only for a section and is unique \
+         the paper test use its turned bounds; a view goes on one sheet, but a schedule on as many as asked, once on each. `detail_number` is only for a section and is unique \
          on the sheet; `modify` can renumber it or clear it with null. A viewport's title is shown unless `title_visible` is \
          false, sits at its base place plus `title_offset` mm, `title_margin` mm from its turned frame's left bound (0 or \
          more, 12 by default), lettered in `title_type`, one of the project's text types (null, the built-in lettering), and \

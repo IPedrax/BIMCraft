@@ -72,6 +72,11 @@ activates the schedule and picks the row. Ctrl adds, Shift removes, as on the ca
 ground, outside its table, drops the pick as Escape does, and the Properties palette shows the schedule again. A schedule
 placed on a sheet is a picture and is opened by a double click, as before.
 
+A schedule or a panel schedule goes on as many sheets as it is placed on, once on each (`Model::check`, `tables_placed`); every
+other view goes on one. A placement holds only its spot and its turn: the columns, widths, filters and looks are the
+schedule's, so a change shows on every sheet, and the table is worked out once for all of them. Place View on a sheet lists
+every schedule that isn't on that sheet. Deleting the schedule takes it off every sheet; deleting one placement, off that one.
+
 ## Formulas and the numbers shown
 
 A schedule's formula works over what its fields are (`schedule/reckon.rs`), not only how many: a length times a length is an

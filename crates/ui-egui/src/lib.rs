@@ -5540,16 +5540,18 @@ impl BimApp {
         }
     }
 
-    /// The views on no sheet yet, as Place View lists them: plans, sections and elevations, the
-    /// 3D view and the schedules; each as `place` takes it, by id, or by name while it isn't an
-    /// element yet.
-    fn unplaced_views(&self) -> Vec<(Value, String)> {
+    /// The views sheet `sheet` may still take, as Place View lists them: the plans, sections, elevations and 3D views on no
+    /// sheet yet, and the schedules not on this one; each as `place` takes it, by id, or by name while it isn't an element yet.
+    fn unplaced_views(&self, sheet: Id) -> Vec<(Value, String)> {
         let m = &self.session.model;
         let placed: BTreeSet<&str> = m
             .elements
             .values()
             .filter_map(|e| match e {
-                Element::Viewport(v) => m.view_name(v.view),
+                Element::Viewport(v) => {
+                    let many = matches!(m.elements.get(v.view), Some(Element::Schedule(_) | Element::PanelSchedule(_)));
+                    if many && !m.same(v.sheet, sheet) { None } else { m.view_name(v.view) }
+                }
                 _ => None,
             })
             .collect();
@@ -7296,10 +7298,10 @@ impl BimApp {
             if r.clicked() {
                 self.title_block_tool();
             }
-            let tip = msg!("Put a view on this sheet: one not on a sheet yet");
+            let tip = msg!("Put a view on this sheet: one not on a sheet yet, or any schedule");
             let r = ui.add_enabled_ui(sheet.is_some(), |ui| big_button(ui, Icon::PlaceView, "Place View", false, tip)).inner;
             if let Some(sheet) = sheet {
-                let views = self.unplaced_views();
+                let views = self.unplaced_views(sheet);
                 ribbon::choices(ui, &r, false, |ui| {
                     if views.is_empty() {
                         ui.label(t("Every view is on a sheet."));
