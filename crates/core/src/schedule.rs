@@ -1,6 +1,6 @@
 //! Schedules: one row per element of a category, as a schedule view lists them. Its fields are its
-//! columns: its category's own, the project parameters for it and, for components, their families'
-//! parameters; or calculated, worked out from the others by a formula, as a family's are. Its
+//! columns: its category's own, the project parameters for it and, for components, doors and windows, their
+//! families' parameters; or calculated, worked out from the others by a formula, as a family's are. Its
 //! filters keep the elements every one of them holds for; its rows sort by its sort fields in turn
 //! (a phase by its place in the project's order, not its name) and, grouped, come together into one
 //! row for each set of their values. A multi-category schedule (`MULTI`) lists the elements of several
@@ -21,6 +21,7 @@ use crate::language::Language;
 use crate::model::{Element, Id, MAX_COORD, MAX_TEXT, Model, ParameterKind, Schedule};
 use crate::phasing;
 use crate::rooms::Rooms;
+use crate::type_mark::TYPE_MARK;
 use crate::units::Units;
 
 /// What a field holds, and so how a schedule shows it and a formula reads it: text, a number, a
@@ -524,6 +525,10 @@ pub struct FieldFormat {
     /// Whether numbers show a comma every three places before the point.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thousands: Option<bool>,
+    /// Whether a length reads as window and door tags letter one, in feet and small raised inches: 3⁰, 2¹⁰. In a project in
+    /// feet or inches; a metric one's lengths read as they do without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feet_inches: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prefix: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1571,8 +1576,40 @@ pub fn own_field(cat: &str, name: &str) -> bool {
     own(cat).1.iter().any(|(n, _, _)| *n == name)
 }
 
+/// How high a door's or a window's head stands over its level: its wall's base, its sill and its height. Worked out, and not
+/// one of the category's own fields (`OWN`), so a project, a family or a schedule that already has a value of the name keeps
+/// it, and it is what the field reads.
+pub const HEAD_HEIGHT: &str = msg!("Head Height");
+
+/// Whether `name` is a door's or a window's head height, and not a project parameter of the name.
+pub(crate) fn head_height(m: &Model, cat: &str, name: &str) -> bool {
+    matches!(cat, "door" | "window")
+        && name == HEAD_HEIGHT
+        && !m.parameters.get(name).is_some_and(|p| p.categories.iter().any(|c| c == cat))
+}
+
+/// The families whose parameters are fields of category `cat`: any for components, those of doors for doors and of windows
+/// for windows.
+fn families<'a>(m: &'a Model, cat: &'a str) -> impl Iterator<Item = &'a family::Family> + 'a {
+    m.families.values().filter(move |f| match cat {
+        "component" => true,
+        "door" => f.category == family::Category::Door,
+        "window" => f.category == family::Category::Window,
+        _ => false,
+    })
+}
+
+/// Whether a calculated field of a schedule of `cat` can't be called `name`, a field of the category. What a door's or a
+/// window's families say, its head height and a type mark no type has yet give way to a calculated field of the name: a family is brought into a project
+/// after its schedules are made.
+fn taken(m: &Model, cat: &str, name: &str) -> bool {
+    !(matches!(cat, "door" | "window") || crate::type_mark::unset(m, cat, name))
+        || own_field(cat, name)
+        || m.parameters.get(name).is_some_and(|p| p.categories.iter().any(|c| c == cat))
+}
+
 /// Category `cat`'s fields, each once, with what it holds: its own, then the project parameters
-/// for it and, for components, the parameters of the model's families.
+/// for it and, for components, doors and windows, the parameters of their families.
 pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
     let mut out: Vec<(String, Kind)> = own(cat).1.iter().map(|(n, k, _)| (n.to_string(), *k)).collect();
     let mut seen: BTreeSet<String> = out.iter().map(|(n, _)| n.clone()).collect();
@@ -1594,21 +1631,27 @@ pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
             },
         );
     }
+    for p in families(m, cat).flat_map(|f| &f.parameters) {
+        add(
+            &p.name,
+            match p.kind {
+                family::Kind::Length => Kind::Length,
+                family::Kind::Number | family::Kind::Angle | family::Kind::Integer => Kind::Number,
+                family::Kind::Volume => Kind::Volume,
+                family::Kind::Area => Kind::Area,
+                family::Kind::YesNo => Kind::YesNo,
+                family::Kind::Material | family::Kind::Text | family::Kind::Url | family::Kind::FamilyType => Kind::Text,
+            },
+        );
+    }
     if cat == "component" {
-        for p in m.families.values().flat_map(|f| &f.parameters) {
-            add(
-                &p.name,
-                match p.kind {
-                    family::Kind::Length => Kind::Length,
-                    family::Kind::Number | family::Kind::Angle | family::Kind::Integer => Kind::Number,
-                    family::Kind::Volume => Kind::Volume,
-                    family::Kind::Area => Kind::Area,
-                    family::Kind::YesNo => Kind::YesNo,
-                    family::Kind::Material | family::Kind::Text | family::Kind::Url | family::Kind::FamilyType => Kind::Text,
-                },
-            );
-        }
         add(family::OPENING_AREA, Kind::Area);
+    }
+    if head_height(m, cat, HEAD_HEIGHT) {
+        add(HEAD_HEIGHT, Kind::Length);
+    }
+    if crate::type_mark::unset(m, cat, TYPE_MARK) {
+        add(TYPE_MARK, Kind::Text);
     }
     out
 }
@@ -1639,7 +1682,29 @@ pub(crate) fn field_value_with(m: &Model, id: impl crate::ids::Key, name: &str, 
 /// units, a yes or no as `Yes` or `No`): what a tag shows.
 pub fn field_text_with(m: &Model, id: impl crate::ids::Key, name: &str, rooms: &Rooms) -> Option<String> {
     let (kind, v) = field_value_with(m, id, name, rooms)?;
+    // A ramp's Slope is a percentage: beside the ramp, with no heading over it, a number alone says nothing.
+    if name == "Slope"
+        && let Some(percent) = v.as_f64()
+        && m.elements.get(id).is_some_and(|e| e.category() == "ramp")
+    {
+        return Some(ramp_slope(m, percent));
+    }
     Some(shown_to(m.units, m.decimals, kind, &v))
+}
+
+/// A ramp's slope with its unit: as the project's units show slopes where they say (degrees or percent), else 1 : 12 in feet
+/// and inches and 8.33% in the others.
+fn ramp_slope(m: &Model, percent: f64) -> String {
+    use crate::units::SlopeUnit;
+    let short = |x: f64| {
+        let s = format!("{x:.2}");
+        s.trim_end_matches('0').trim_end_matches('.').to_string()
+    };
+    match m.display.slope {
+        Some(SlopeUnit::Degrees) => format!("{}°", short((percent / 100.0).atan().to_degrees())),
+        None if m.units.imperial() && percent > 0.0 => format!("1 : {}", short(100.0 / percent)),
+        _ => format!("{}%", short(percent)),
+    }
 }
 
 /// The fields a schedule of category `cat` shows unless it chooses.
@@ -1747,7 +1812,7 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
                         f.name
                     ));
                 }
-                if kinds.contains_key(f.name.as_str()) {
+                if kinds.contains_key(f.name.as_str()) && taken(m, &cat, &f.name) {
                     return Err(format!("calculated field `{}`: {cat}s have a field of that name; call it something else", f.name));
                 }
                 if f.kind == Some(Kind::Text) {
@@ -1908,6 +1973,12 @@ fn check_format(who: &str, fmt: &FieldFormat, kind: Option<Kind>) -> Result<(), 
         && d > MAX_DECIMALS
     {
         return Err(format!("{who}: decimals is 0 to {MAX_DECIMALS}, not {d}"));
+    }
+    if fmt.feet_inches == Some(true)
+        && let Some(kind) = kind
+        && kind != Kind::Length
+    {
+        return Err(format!("{who} holds {}; only a length reads in feet and small inches (`feet_inches`)", holding(kind)));
     }
     for (what, text) in [("prefix", fmt.prefix.as_deref()), ("suffix", fmt.suffix.as_deref())] {
         if let Some(text) = text
@@ -2366,6 +2437,9 @@ impl Row<'_> {
                 None if p.kind == ParameterKind::YesNo => Value::Bool(false),
                 None => Value::Null,
             };
+        }
+        if head_height(m, cat, name) {
+            return j.get("head_height").cloned().unwrap_or(Value::Null);
         }
         Value::Null
     }
@@ -2951,7 +3025,12 @@ pub fn shown_formatted(show: Show<'_>, kind: Kind, format: Option<&FieldFormat>,
     if let Some(show_units) = format.show_units {
         show.show_units = show_units;
     }
-    let text = shown_places(show, kind, format.decimals, format.thousands.unwrap_or(false), v);
+    let text = match v.as_f64() {
+        Some(x) if format.feet_inches == Some(true) && kind == Kind::Length && show.units.imperial() => {
+            crate::size_text::signed_feet_inches(show.rounding.map_or(x, |digits| show.units.round_before(x, digits)))
+        }
+        _ => shown_places(show, kind, format.decimals, format.thousands.unwrap_or(false), v),
+    };
     if text.is_empty() || !v.is_number() {
         return text;
     }
@@ -3237,6 +3316,10 @@ fn cells(t: &Table) -> (Vec<String>, Vec<Vec<crate::xlsx::Cell>>) {
     (headings, rows)
 }
 
+#[cfg(test)]
+mod head_tests;
+#[cfg(test)]
+mod opening_tests;
 #[cfg(test)]
 mod sweep_tests;
 
