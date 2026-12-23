@@ -15,13 +15,14 @@ fn action(h: &Harness<BimApp>, id: &str, label: &str) -> egui::Rect {
 
 fn close(h: &mut Harness<BimApp>, id: &str) {
     let r = area(h, id);
-    // The right-most button in the corner: a ribbon tab behind the dialog may reach into it too.
+    // The dialog's own button, by its name: a ribbon tab behind the dialog may reach further into the corner. The title
+    // bar stands in from the edge by the dialog's margin, and by what a wide form hangs past it.
     let button = h
-        .get_all_by_role(Role::Button)
-        .filter(|n| r.contains_rect(n.rect()) && n.rect().center().x > r.right() - 70.0 && n.rect().center().y < r.top() + 70.0)
+        .get_all_by_role_and_label(Role::Button, "Close dialog")
+        .filter(|n| r.contains_rect(n.rect()))
         .max_by(|a, b| a.rect().right().total_cmp(&b.rect().right()))
         .expect("corner close button");
-    assert!(button.rect().center().x > r.right() - 70.0);
+    assert!(button.rect().center().x > r.right() - 90.0);
     assert!(button.rect().center().y < r.top() + 70.0);
     button.click();
     h.run();
