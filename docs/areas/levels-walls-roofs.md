@@ -571,7 +571,9 @@ over the lower part until it meets that part's line, higher there than it need b
 `extra`, 200 mm, the most it allows) and within a going and a half; where it would not meet (an inner corner's flight
 running beside the other) a joining slope steeper than the lower line meets it instead (`railings::envelope`). A
 `gooseneck` runs level to the step and goes straight up or down there, the higher side running on over the lower by
-`extension`; `separate` ends each rail there. Past a stair's flights, landings and winders the stair is no host; over a
+`extension`; `separate` ends each rail there. Two flights across each other, one less than the headroom over the other, are
+warned of (`stairs::crowded`; `flights_overlap` and `warnings` in the stair's facts, "Flights overlap by" in the desktop in
+place of "Inside the rules"). Past a stair's flights, landings and winders the stair is no host; over a
 floor, a roof or a toposolid it is their top as the 3D view has it (`view3d::top_solids`: slopes, shape points and survey
 points). Posts and balusters on the host stand on the tread, landing or surface under them (`railings::Ground`), or one
 moved past a stair's side on the tread the railing's line is over there; lifted by a `bottom_offset`, they stand that far

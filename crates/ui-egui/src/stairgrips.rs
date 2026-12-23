@@ -148,11 +148,14 @@ impl BimApp {
                 }
             };
             let outside = codes::stair_findings(m, &shown).len();
+            let overlap = stairs::crowded(m, &shown).map(|by| crate::codes::overlap_label(m, by));
             let (said, color) = match outside {
+                0 if overlap.is_some() => (String::new(), crate::codes::OUTSIDE),
                 0 => (t("Inside the rules").to_string(), pal().muted),
                 1 => (t("Outside 1 rule").to_string(), crate::codes::OUTSIDE),
                 n => (tf("Outside {} rules", &[&n.to_string()]), crate::codes::OUTSIDE),
             };
+            let said = [Some(said).filter(|s| !s.is_empty()), overlap].into_iter().flatten().collect::<Vec<_>>().join("; ");
             p.text(q + vec2(14.0, -22.0), Align2::LEFT_BOTTOM, what, FontId::proportional(12.5), pal().text);
             p.text(q + vec2(14.0, -8.0), Align2::LEFT_BOTTOM, said, FontId::proportional(11.5), color);
         }

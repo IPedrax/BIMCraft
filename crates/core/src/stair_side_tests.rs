@@ -363,3 +363,45 @@ fn a_section_tells_a_nosing_and_a_cove_from_the_tread_they_are_on() {
     assert!(light(json!({})) >= risers - 1, "a cove under each tread");
     assert!(light(json!({"nosing_cove": 0, "tread_cover": 10, "cover_material": "Oak"})) >= risers - 1, "a finish on each tread");
 }
+
+#[test]
+fn flights_in_each_other_s_way_are_warned_of_and_one_clear_over_another_is_not() {
+    let mut s = Session::new();
+    let u = |width: f64| {
+        json!({"start": [0, 0], "width": width, "height": 3000, "path": [{"to": [2240, 0]}, {"to": [2850, 0], "landing": true},
+            {"to": [2850, -1117.6], "landing": true}, {"to": [2240, -1117.6], "landing": true}, {"to": [-300, -1117.6]}]})
+    };
+    // Apart, side by side, and by no more than a hair over.
+    for width in [1000.0, 1117.6, 1118.0] {
+        let made = run(&mut s, "stair", u(width));
+        assert!(made["warnings"].is_null(), "{width}: {made}");
+    }
+    let made = run(&mut s, "stair", u(1219.2));
+    assert!(made["warnings"][0].as_str().unwrap().contains("overlap by 102 mm"), "{made}");
+    let of_id = |s: &mut Session, id: &Value| {
+        let all = run(s, "elements", json!({"category": "stair"}));
+        all["elements"].as_array().unwrap().iter().find(|e| e["id"] == *id).unwrap().clone()
+    };
+    let e = of_id(&mut s, &made["id"]);
+    assert!(near(e["flights_overlap"].as_f64().unwrap(), 101.6), "{e}");
+    assert_eq!(e["warnings"].as_array().unwrap().len(), 1);
+    // Made narrower, it is said no more.
+    run(&mut s, "modify", json!({"id": made["id"], "width": 1000}));
+    let e = of_id(&mut s, &made["id"]);
+    assert!(e["flights_overlap"].is_null() && e["warnings"].is_null(), "{e}");
+    // A third flight back over the first, a storey's height above it, is in nobody's way; near over it, it is.
+    let twice = |height: f64, l: f64| {
+        json!({"start": [0, 0], "width": 1000, "height": height, "path": [{"to": [l, 0]}, {"to": [l + 600.0, 0], "landing": true},
+            {"to": [l + 600.0, -1300], "landing": true}, {"to": [l, -1300], "landing": true}, {"to": [0, -1300]},
+            {"to": [-600, -1300], "landing": true}, {"to": [-600, 0], "landing": true}, {"to": [0, 0], "landing": true}, {"to": [l, 0]}]})
+    };
+    let high = run(&mut s, "stair", twice(6000.0, 2800.0));
+    assert!(high["warnings"].is_null(), "{high}");
+    let low = run(&mut s, "stair", twice(2600.0, 1120.0));
+    assert!(low["warnings"][0].as_str().unwrap().contains("overlap by 1000 mm"), "{low}");
+    // A turn of a quarter, its flights side by side at the corner, too.
+    let quarter = json!({"start": [0, 0], "width": 1000, "height": 3000,
+        "path": [{"to": [2240, 0]}, {"to": [2740, 0], "landing": true}, {"to": [2740, 500], "landing": true}, {"to": [2740, 2740]}]});
+    let made = run(&mut s, "stair", quarter);
+    assert!(made["warnings"].is_null(), "{made}");
+}

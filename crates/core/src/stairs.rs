@@ -1784,6 +1784,44 @@ pub fn clearance(m: &Model, st: &Stair) -> Vec<(Vec<P2>, Plane, Plane)> {
     treads(m, st).into_iter().map(|(ring, z)| (ring, Plane::flat(z), Plane::flat(z + least))).collect()
 }
 
+/// How far two of a stair's flights lie across each other, at most, where one is in the way of those on the other: over it by
+/// less than the headroom of the rules the stair is held to (by two risers at least). None where no two do: a flight clear
+/// over another, as on a stair that turns back twice, is in nobody's way.
+pub fn crowded(m: &Model, st: &Stair) -> Option<f64> {
+    let l = stair(m, st);
+    let runs: Vec<&Run> = l.runs.iter().filter(|r| r.risers > 1 && r.length > 1.0 && r.width > 1.0).collect();
+    if runs.len() < 2 {
+        return None;
+    }
+    let headroom = crate::codes::limits(m, st).rules.headroom;
+    let slope = |r: &Run| (r.z.1 - r.z.0) / r.length;
+    let height = |r: &Run, q: P2| r.z.0 + slope(r) * (q - r.start).dot(r.u);
+    let mut most = 0.0f64;
+    for (i, a) in runs.iter().enumerate() {
+        for b in runs.iter().skip(i + 1) {
+            let n = b.u.perp();
+            let mut ring = geom::clip(&a.ring(), |q| (q - b.start).dot(b.u));
+            ring = geom::clip(&ring, |q| b.length - (q - b.start).dot(b.u));
+            ring = geom::clip(&ring, |q| b.width / 2.0 - (q - b.start).dot(n));
+            ring = geom::clip(&ring, |q| b.width / 2.0 + (q - b.start).dot(n));
+            // What of it has the one less than that over the other.
+            let least = headroom.max(2.0 * (a.z.1 - a.z.0) / f64::from(a.risers));
+            ring = geom::clip(&ring, |q| least - (height(a, q) - height(b, q)));
+            ring = geom::clip(&ring, |q| least + (height(a, q) - height(b, q)));
+            if ring.len() < 3 {
+                continue;
+            }
+            // Across the flight, or along it where they only touch there: a turn's corner.
+            let reach = |u: P2| {
+                let (lo, hi) = ring.iter().fold((f64::MAX, f64::MIN), |(lo, hi), q| (lo.min(q.dot(u)), hi.max(q.dot(u))));
+                hi - lo
+            };
+            most = most.max(reach(a.u.perp()).min(reach(a.u)));
+        }
+    }
+    (most > 1.0).then_some(most)
+}
+
 /// Where a floor, a ceiling or a beam stands over a stair's steps with less than `least` between them: it, the least
 /// height from a step up to its underside, and the steps under it that are short of `least`, in plan. A floor or a
 /// ceiling cut open over a step (an opening of its own, or a shaft through it) is not over it.

@@ -149,6 +149,11 @@ fn advice(category: &str, rule: &str) -> Option<&'static str> {
     })
 }
 
+/// What is said of a stair two of whose flights are `by` across each other.
+pub(crate) fn overlap_label(m: &Model, by: f64) -> String {
+    tf("Flights overlap by {}", &[&m.with_unit(by)])
+}
+
 /// What a rule is called, in the interface's language: a stair's by its name, another's as the window lists it, else its
 /// key in words.
 pub(crate) fn rule_label(rule: &str) -> &str {
