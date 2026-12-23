@@ -11765,7 +11765,7 @@ impl Model {
                 (!boundary.is_empty()).then(|| boundary.iter().fold(P2(0.0, 0.0), |sum, p| sum + *p) * (1.0 / boundary.len() as f64))
             }
             Element::Toposolid(t) => (!t.boundary.is_empty()).then(|| geom::centroid(&t.boundary)),
-            Element::Mass(ms) => (!ms.boundary.is_empty()).then(|| geom::centroid(&ms.boundary)),
+            Element::Mass(ms) => (!ms.boundary.is_empty()).then(|| geom::middle(&ms.boundary)),
             e => self.halfway(e).map(|(p, _)| p),
         }
     }
