@@ -280,12 +280,15 @@ fn inside(a: f64, b: f64, spacing: f64) -> Vec<f64> {
 
 /// Where balusters `b`, each `along` deep, stand along a line `length` long over `stretches`, so many on each tread: the
 /// first's face over the riser's, at the tread's lower end, the rest as far apart as the tread is deep over their number, so
-/// a flight's are evenly apart from tread to tread. None too near a post in `posts` (its place, and how far a baluster's
-/// middle is from it at least). Off the treads, at most their spacing apart between the last of them and the posts (the
-/// line's ends, without posts); beside a post it is the opening that counts, its face as near as a baluster's would be, so a
-/// wide newel has no baluster crowded against it.
+/// a flight's are evenly apart from tread to tread, and none between the last of them and a post no farther off than that.
+/// None too near a post in `posts` (its place, and how far a baluster's middle is from it at least). Off the treads, at most their
+/// spacing apart (as far as on the treads, beside a flight) between the last of them and the posts (the line's ends, without
+/// posts); beside a post it is the opening that counts, its face as near as a baluster's would be, so a wide newel has no
+/// baluster crowded against it.
 fn on_treads(b: &PostPart, stretches: &[Stretch], posts: &[(f64, f64)], length: f64, along: f64) -> Vec<f64> {
     let mut out: Vec<f64> = Vec::new();
+    // How far apart they are on the treads.
+    let mut apart = 0.0f64;
     for (i, x) in stretches.iter().enumerate().filter(|(_, x)| x.step()) {
         let (before, after) = (i.checked_sub(1).and_then(|j| stretches.get(j)), stretches.get(i + 1));
         let over = |y: Option<&Stretch>| y.filter(|y| y.under.is_some()).map(|y| y.z - x.z);
@@ -302,10 +305,12 @@ fn on_treads(b: &PostPart, stretches: &[Stretch], posts: &[(f64, f64)], length: 
             (true, ..) => x.to,
         };
         let gap = deep / f64::from(b.per_tread);
+        apart = apart.max(gap);
         let places = (0..b.per_tread).map(|k| along / 2.0 + f64::from(k) * gap).map(|d| if down { riser - d } else { riser + d });
         out.extend(places.filter(|s| (x.from - 1e-6..=x.to + 1e-6).contains(s)));
     }
     out.retain(|s| posts.iter().all(|(p, clear)| (p - s).abs() >= clear - 1e-6));
+    let on_tread = out.clone();
     // Each one's place, and how far in from it a baluster would stand whose face is a post's.
     let mut held: Vec<(f64, f64)> =
         out.iter().map(|s| (*s, 0.0)).chain(posts.iter().map(|(s, clear)| (*s, (clear - along).max(0.0)))).collect();
@@ -319,9 +324,16 @@ fn on_treads(b: &PostPart, stretches: &[Stretch], posts: &[(f64, f64)], length: 
     held.sort_by(|a, b| a.0.total_cmp(&b.0));
     for w in held.windows(2) {
         let &[(s0, in0), (s1, in1)] = w else { continue };
+        // Beside the last on a tread, no wider than those between two there, or by less than a baluster where the next one's
+        // place is taken by the post: another would be crowded.
+        let last = on_tread.iter().any(|s| (s - s0).abs() < 1e-9 || (s - s1).abs() < 1e-9);
+        if last && (s1 - in1) - (s0 + in0) <= apart + along + 1e-6 {
+            continue;
+        }
         // A gap that reaches off the treads.
         if stretches.is_empty() || stretches.iter().any(|x| !x.step() && x.to.min(s1) - x.from.max(s0) > 1.0) {
-            out.extend(inside(s0 + in0, s1 - in1, b.spacing));
+            // Beside a flight, as far apart as on its treads where that is more.
+            out.extend(inside(s0 + in0, s1 - in1, if last { b.spacing.max(apart) } else { b.spacing }));
         }
     }
     out.sort_by(f64::total_cmp);
@@ -2445,6 +2457,70 @@ mod tests {
             let all = parts(&s.model, rl);
             for k in kinds {
                 assert!(all.iter().any(|p| p.at.kind == k && !p.material.is_empty()), "{name}: no {k:?} {all:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn no_baluster_is_crowded_between_the_last_on_a_tread_and_a_landing_s_newel() {
+        let mut s = Session::new();
+        run(
+            &mut s,
+            "type",
+            json!({"category": "stair", "name": "Boards", "construction": "stringers", "tread_thickness": 27, "riser_thickness": 19,
+                "stringer_width": 50, "stringer_depth": 286}),
+        );
+        let plain = s.model.default_type("stair").unwrap().to_string();
+        // In from the edge, and over the middle of a closed stringer, its corner's newel nearer the next flight's riser.
+        let kinds = [(plain.as_str(), 90, 32), ("Boards", 64, 20), ("Boards", 90, 32)];
+        let sizes = [(1300.0, 254.0), (1117.6, 254.0), (1117.6, 279.4), (1117.6, 292.1)];
+        for ((kind, newel, baluster), (well, tread)) in kinds.into_iter().flat_map(|k| sizes.map(|z| (k, z))) {
+            let end = 8.0 * tread;
+            let path = json!([{"to": [end, 0]}, {"to": [end + 600.0, 0], "landing": true}, {"to": [end + 600.0, -well], "landing": true},
+                {"to": [end, -well], "landing": true}, {"to": [end - 8.0 * tread, -well]}]);
+            let stair = run(
+                &mut s,
+                "stair",
+                json!({"start": [0, 0], "width": 1000, "height": 3000, "tread": tread, "type": kind, "path": path}),
+            )["id"]
+                .as_u64()
+                .unwrap();
+            run(
+                &mut s,
+                "type",
+                json!({"category": "railing", "name": "Pairs", "rails": [{"name": "Top", "width": 60, "depth": 50, "height": 900}],
+                    "posts": [{"name": "Baluster", "kind": "baluster", "width": baluster, "per_tread": 2, "spacing": 100, "top": "Top"},
+                        {"name": "Newel", "width": newel, "spacing": 0, "top": "Top"}]}),
+            );
+            for side in ["left", "right"] {
+                let id = run(&mut s, "railing", json!({"host": stair, "side": side, "type": "Pairs"}))["ids"][0].as_u64().unwrap();
+                let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+                let made = parts(&s.model, rl);
+                let mids = |name: &str| -> Vec<P2> {
+                    let of = made.iter().filter(|part| part.at.name == name);
+                    of.filter_map(|part| if let Piece::Prism(ring, ..) = &part.piece { Some(crate::geom::centroid(ring)) } else { None })
+                        .collect()
+                };
+                let (newels, balusters) = (mids("Newel"), mids("Baluster"));
+                // The lower flight's, and the upper one's, each side of the well's middle.
+                for upper in [false, true] {
+                    let mut along: Vec<f64> = balusters.iter().filter(|c| c.0 < end && (c.1 < -well / 2.0) == upper).map(|c| c.0).collect();
+                    along.sort_by(f64::total_cmp);
+                    assert!(along.len() >= 13, "{along:?}");
+                    let near = |x: f64| {
+                        let beside = newels.iter().filter(|c| c.0 > x && (c.1 < -well / 2.0) == upper);
+                        beside.map(|c| c.0 - x).fold(f64::MAX, f64::min)
+                    };
+                    for w in along.windows(2) {
+                        // One of its own only where the opening beside the newel would be wider than those on the treads.
+                        let open = near(w[0]) - f64::from(newel + baluster) / 2.0;
+                        let filler = open > tread / 2.0 && w[1] - w[0] > 0.6 * tread / 2.0;
+                        assert!(
+                            (w[1] - w[0] - tread / 2.0).abs() < 0.01 || filler,
+                            "{kind} {newel}, well {well}, tread {tread}, {side}, upper {upper}: {along:?}"
+                        );
+                    }
+                }
             }
         }
     }
