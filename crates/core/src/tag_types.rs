@@ -26,7 +26,7 @@ use crate::spots::Arrowhead;
 pub const MAX_TYPES: usize = 1000;
 
 /// The categories whose elements can be tagged: what has a place in a plan and fields to read.
-pub const CATEGORIES: [&str; 25] = [
+pub const CATEGORIES: [&str; 28] = [
     "door",
     "window",
     "room",
@@ -52,6 +52,9 @@ pub const CATEGORIES: [&str; 25] = [
     "downconductor",
     "groundconductor",
     "curb",
+    "railing",
+    "mass",
+    "rebar",
 ];
 
 /// The shape round a tag's words.
