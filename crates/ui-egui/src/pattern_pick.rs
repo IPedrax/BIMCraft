@@ -69,7 +69,7 @@ impl BimApp {
             return false;
         }
         self.pattern_picked = Some(id);
-        let text = t("Pattern picked: Rotate turns it, Delete puts it back as it was.").into();
+        let text = t("Pattern picked: Rotate turns it, Delete resets it.").into();
         self.status = Status { text, error: false, folders: Vec::new() };
         true
     }
@@ -167,11 +167,11 @@ impl BimApp {
     }
 }
 
-/// What a command's reply `v` says of the patterns it unlocked, for the status line.
-pub(crate) fn unlocked(v: &serde_json::Value) -> Option<String> {
+/// What a command's reply `v` says of the patterns of `m` it unlocked, for the status line.
+pub(crate) fn unlocked(m: &Model, v: &serde_json::Value) -> Option<String> {
     let list = v["unlocked"].as_array().filter(|l| !l.is_empty())?;
-    match (list.as_slice(), &list.first()?["from"]) {
-        ([_], from) if !from.is_null() => Some(tf("Pattern unlocked: it no longer follows element {}.", &[&from.to_string()])),
+    match (list.as_slice(), list.first()?["from"].as_u64().filter(|id| m.elements.get(*id).is_some())) {
+        ([_], Some(from)) => Some(tf("Pattern unlocked: it no longer follows {}.", &[&crate::canvas::named(m, from)])),
         _ => Some(t("Pattern unlocked: it stays where it is.").into()),
     }
 }
