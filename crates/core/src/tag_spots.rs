@@ -394,6 +394,7 @@ pub(crate) fn arrange(m: &mut Model, ids: &[Id], moved: bool) -> (Vec<Id>, Vec<I
     for &id in ids {
         if let Some(Element::Tag(t)) = m.elements.get(id)
             && m.tag_type(t).is_some()
+            && !t.view.is_some_and(|v| m.vertical_view(v))
             && (moved || t.found || t.offset.is_none())
         {
             let plan = t.view.or_else(|| m.elements.get(t.host).and_then(|e| m.level_of(e)));
@@ -426,7 +427,7 @@ pub(crate) fn arrange(m: &mut Model, ids: &[Id], moved: bool) -> (Vec<Id>, Vec<I
 impl Model {
     /// Where new tag `t` would be put: none, where its type puts it; else the clear spot found for it.
     pub fn clear_spot(&self, t: &Tag) -> Option<P2> {
-        if t.offset.is_some() {
+        if t.offset.is_some() || t.view.is_some_and(|v| self.vertical_view(v)) {
             return t.offset;
         }
         clear(self, &[t], &BTreeSet::new()).into_iter().flatten().next().and_then(|found| found.offset)

@@ -254,6 +254,24 @@ impl BimApp {
         picked.or_else(|| m.default_tag_type(host)).cloned()
     }
 
+    /// What the Tag tool asks of `tag` for element `id`, as its Options Bar and the Type Selector say; the view is the caller's.
+    pub(crate) fn tag_asked(&self, id: Id) -> serde_json::Value {
+        let label = self.tag_label.trim();
+        let mut p = json!({"ids": [id]});
+        if self.tag_leader {
+            p["leader"] = json!(true);
+        }
+        if let Some(o) = self.tag_orientation {
+            p["orientation"] = json!(o);
+        }
+        if !label.is_empty() {
+            p["label"] = json!(label);
+        } else if let Some(ty) = self.tag_type_for(id) {
+            p["type"] = json!(ty);
+        }
+        p
+    }
+
     /// Arrange Tags: the tags selected, wherever they were put, else those of the view nobody placed by hand, each at its first clear spot.
     pub(crate) fn arrange_tags(&mut self) {
         let (Sheet::Plan(plan) | Sheet::Ceiling(plan)) = self.sheet else { return };

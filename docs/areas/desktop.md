@@ -646,6 +646,19 @@ family switch Rotate with Component is the same thing here, since tags have no f
 `tag`'s reply warns of it. Revit's free Angle is not built: Model and readable lettering cover the issue. The Tag tool's Options Bar has
 Orientation, Properties has it under Graphics, and Space switches Horizontal and Vertical in the Tag tool and on a selection of tags only.
 
+A tag may be in a section, an elevation or a detail of one (issue 894): `Tag.view` names it (`Model::vertical_view`), and its `offset`
+is in that view's drawing plane (along the line from its start, and up), as its notes and spots are. It points at `Model::tag_point`,
+its host's middle in the model (a door's or window's half way up its opening, a wall's half way up it, a column's, a run's, a component's
+box's), which `Model::tag_anchor` puts in the view; `move` and a host's move work on that, so the tag goes with its host. It is drawn in
+`render::section_finish` alone, and only while the view sees its host (`Model::tag_seen_in`: along the line, between the clips, in the
+crop, and shown by the view's graphics); a callout of the section is its own view and has its own tags, as Revit's views do. `tag {view}`
+tags what the view sees, refusing what it doesn't, and Tag All there takes the doors and windows (or `category`) it sees with no tag in
+it, but none a reader can't see (`tag_sight.rs`, from the view's hidden-line picture): hidden behind something, or a door or window
+edge-on; `ids`, or a click, still tags those. A door's or window's tag sits on it by default. Horizontal and Vertical are as in a plan; Model lies along a run's slope as the view
+sees it, and level for the rest. The Tag tool works in a section's or elevation's canvas (`section.rs`): a click on an element tags it there. Before
+the click the tag it would place is sketched with its head at the cursor, words, box and leader alike (`render::section_tag_sketch`, which
+draws that one tag only, so its cost doesn't grow with the project); nothing is sketched over what the view doesn't see.
+
 Type Properties (`typeprops.rs`). Every kind of type opens in one dialog, after Revit's: the shared title bar, then `head` (Family, shown and not picked, and
 Type, with Duplicate… and Rename… beside it; either opens a Name row under it, Enter or its button doing it), then `table` (Parameter and Value
 under group bars that fold, `Table::row` and its helpers for a field, a check box, a drop-down, a dragged number, a colour, a value worked out, and

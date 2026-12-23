@@ -38,21 +38,21 @@ impl Lost {
     fn of(m: &Model, t: &Tag) -> Option<Lost> {
         let host = m.elements.get(t.host)?;
         let (anchor, head) = m.tag_head(t)?;
-        let end = anchor + t.leader_end.unwrap_or(P2(0.0, 0.0));
+        // In a section or an elevation, the place in plan of what it named, which another there now has.
+        let (end, anchor) = match vertical(m, t) {
+            true => (m.anchor(t.host)?, m.anchor(t.host)?),
+            false => (anchor + t.leader_end.unwrap_or(P2(0.0, 0.0)), anchor),
+        };
         Some(Lost { was: t.clone(), category: host.category(), level: m.level_of(host)?, at: [end, anchor], head })
     }
 
     /// The tag as it names `id`, where its words were: what its leader did belonged to what it named.
     fn on(&self, m: &Model, id: Id) -> Option<Tag> {
-        let anchor = m.anchor(id)?;
         let place = |p: P2| P2((p.0 * 1e3).round() / 1e3, (p.1 * 1e3).round() / 1e3);
-        Some(Tag {
-            host: m.elements.guid(id)?,
-            offset: self.was.offset.map(|_| place(self.head - anchor)),
-            leader_bend: None,
-            leader_end: None,
-            ..self.was.clone()
-        })
+        let mut tag = Tag { host: m.elements.guid(id)?, leader_bend: None, leader_end: None, ..self.was.clone() };
+        let anchor = m.tag_anchor(&tag)?;
+        tag.offset = tag.offset.map(|_| place(self.head - anchor));
+        Some(tag)
     }
 
     /// The one of `among` it now names: at its leader's end, else at the point it named.
@@ -65,11 +65,17 @@ impl Lost {
     }
 }
 
+/// Whether tag `t` is in a section, an elevation or a detail of one.
+fn vertical(m: &Model, t: &Tag) -> bool {
+    t.view.is_some_and(|v| m.vertical_view(v))
+}
+
 /// Whether tag `t` could name element `id`, one of its host's category: its type is of the element's kind, and the plan it is in,
 /// of `level` unless it has its own, shows it.
 fn fits(m: &Model, t: &Tag, id: Id, level: Guid) -> bool {
     let kind = t.type_name.as_ref().is_none_or(|name| m.tag_types.get(name).is_some_and(|of| m.tag_kinds(id).contains(&of.of)));
-    kind && m.elements.id(t.view.unwrap_or(level)).is_some_and(|plan| crate::graphics::Look::of(m, plan).shows(id))
+    kind && t.view.filter(|_| vertical(m, t)).is_none_or(|v| m.tag_seen_in(v, id))
+        && m.elements.id(t.view.unwrap_or(level)).is_some_and(|plan| crate::graphics::Look::of(m, plan).shows(id))
 }
 
 /// An element a tag might name, with the box in plan that holds it: worked out once, however many tags look for theirs.
@@ -117,7 +123,8 @@ impl Model {
         let own = self.elements.id(t.host)?;
         let host = self.elements.get(own)?;
         let level = self.level_of(host)?;
-        if on_element(self, own, p).is_some() {
+        // Its points are the drawing plane's there, not the plan's.
+        if vertical(self, t) || on_element(self, own, p).is_some() {
             return None;
         }
         let like = |e: &Element| e.category() == host.category() && self.level_of(e) == Some(level);
@@ -271,6 +278,9 @@ pub(crate) fn keep(s: &mut Session, before: &Model, named: &BTreeSet<Id>) -> (Ve
 /// `by` in plan; `now` is as the view it is pasted into has it, of `level`. Or why it can't be pasted.
 pub(crate) fn pasted(to: &Model, from: &Model, t: &Tag, now: &Tag, level: Guid, by: P2) -> Result<Tag, String> {
     const NOTHING: &str = "nothing of its kind is there to name; copy what it names too";
+    if vertical(from, t) || vertical(to, now) {
+        return Err(NOTHING.into());
+    }
     let mut lost = Lost::of(from, t).ok_or(NOTHING)?;
     // A type this project lacks comes with the tag.
     let type_name = now.type_name.clone().filter(|name| to.tag_types.contains_key(name));
@@ -330,6 +340,7 @@ pub(crate) fn turn(s: &mut Session, before: &Model) {
         for tag in m.lookup().referrers(&g) {
             if let (Some(Element::Tag(t)), Some(Element::Tag(was))) = (m.elements.get(tag), before.elements.get(tag))
                 && t == was
+                && !vertical(m, t)
                 && (t.leader_bend.is_some() || t.leader_end.is_some())
             {
                 let to = |p: P2| micron(b[0] * p.dot(a[0]) + b[1] * p.dot(a[1]));

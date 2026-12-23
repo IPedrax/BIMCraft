@@ -604,10 +604,10 @@ impl Model {
     /// Where tag `t` stands from the point it names while nobody has moved it. A function of the tag, what it names, its type
     /// and its plan's scale and turn, never of what else is drawn there.
     pub fn tag_usual_place(&self, t: &Tag) -> P2 {
-        let Some(ty) = self.tag_type(t) else { return self.tag_offset(t.host) };
+        let Some(ty) = self.tag_type(t) else { return self.tag_rest(t) };
         match ty.position {
             TagPosition::Centered => P2(0.0, 0.0),
-            _ if ty.position.way().is_none() => self.tag_offset(t.host),
+            _ if ty.position.way().is_none() => self.tag_rest(t),
             _ => self.typed_tag(t, ty, None).1,
         }
     }
@@ -649,7 +649,7 @@ impl Model {
     /// The same, were its type to put it at `position` and `gap` mm on paper clear.
     fn tag_spot(&self, t: &Tag, ty: &TagType, words: &Words, (position, gap): (TagPosition, f64)) -> P2 {
         let (Some(way), Some((view, scale, reach))) = (position.way(), self.tag_surroundings(t)) else {
-            return if position == TagPosition::Centered { P2(0.0, 0.0) } else { self.tag_offset(t.host) };
+            return if position == TagPosition::Centered { P2(0.0, 0.0) } else { self.tag_rest(t) };
         };
         let half = ty.size(self, words);
         // The way it reads and the way it stands, in the model: its view turned back.
@@ -658,7 +658,7 @@ impl Model {
         let frame = if t.orientation == TagOrientation::Model { right } else { heading(-view) };
         let way = frame * way.0 + frame.perp() * way.1;
         let d = reach.clear(way, right, half * scale, gap * scale);
-        if d.is_finite() { P2(way.0 * d + 0.0, way.1 * d + 0.0) } else { self.tag_offset(t.host) }
+        if d.is_finite() { P2(way.0 * d + 0.0, way.1 * d + 0.0) } else { self.tag_rest(t) }
     }
 
     /// The spots tag `t` may stand at, from the point it names, the first the best: where its type puts it; the sides of what it
@@ -682,8 +682,12 @@ impl Model {
         spots
     }
 
-    /// The turn and scale of the plan tag `t` is in, and what it names as its anchor sees it.
+    /// The turn and scale of the view tag `t` is in, and what it names as its anchor sees it there.
     fn tag_surroundings(&self, t: &Tag) -> Option<(f64, f64, Reach)> {
+        if let Some(v) = t.view.filter(|v| self.vertical_view(*v)) {
+            let scale = crate::graphics::scale_of(self, v);
+            return scale.is_finite().then_some((0.0, scale, self.tag_reach_in(v, t)?));
+        }
         let plan = t.view.or_else(|| self.elements.get(t.host).and_then(|e| self.level_of(e)))?;
         let view = crate::render::view_angle(self, plan);
         let scale = crate::graphics::scale_of(self, plan);
@@ -715,6 +719,32 @@ impl Model {
                 !near && far > reach.clear(place * (1.0 / far), right, half, CLEAR * scale)
             }
         }
+    }
+
+    /// The box about what tag `t` names as section or elevation `view` sees it, from the point it names there: a door's or a window's
+    /// opening; anything else's box in the model, a point for what has none.
+    fn tag_reach_in(&self, view: Guid, t: &Tag) -> Option<Reach> {
+        let (plane, anchor) = (crate::drawing_plane::DrawingPlane::of(self, view)?, self.tag_anchor(t)?);
+        let e = self.elements.get(t.host)?;
+        let corners: Vec<[f64; 3]> = match e {
+            Element::Door(o) | Element::Window(o) => {
+                let (at, ty) = (self.opening_placement(o)?, self.opening_type(e)?);
+                let x = at.axes[0];
+                [(-0.5, 0.0), (0.5, 0.0), (-0.5, 1.0), (0.5, 1.0)]
+                    .map(|(w, h)| {
+                        let w = w * ty.width;
+                        [at.origin[0] + x[0] * w, at.origin[1] + x[1] * w, at.origin[2] + h * ty.height]
+                    })
+                    .into()
+            }
+            _ => match crate::bounds::primitive(self, t.host) {
+                crate::bounds::Bounds::Box(b) => (0..8usize).map(|k| [b[k & 1][0], b[(k >> 1) & 1][1], b[k >> 2][2]]).collect(),
+                _ => Vec::new(),
+            },
+        };
+        let level = P2(1.0, 0.0);
+        let point = Reach { along: level, lo: P2(0.0, 0.0), hi: P2(0.0, 0.0) };
+        Some(Reach::of(anchor, level, corners.into_iter().map(|p| plane.project(p))).unwrap_or(point))
     }
 
     /// The box about what `host` is in plan, from its anchor; none when it has no anchor.
@@ -784,7 +814,7 @@ impl Model {
 
     /// The point tag `t` names and where its words stand; none while what it names has no place.
     pub fn tag_head(&self, t: &Tag) -> Option<(P2, P2)> {
-        let anchor = self.anchor(t.host)?;
+        let anchor = self.tag_anchor(t)?;
         Some((anchor, anchor + self.tag_place(t)))
     }
 
@@ -836,7 +866,7 @@ impl Model {
     pub(crate) fn settle_tag(&self, before: &Tag, t: &mut Tag) {
         // Given something else to name, its words stay where they are, and its leader is to what it names now.
         if t.host != before.host
-            && let (Some((_, head)), Some(now)) = (self.tag_head(before), self.anchor(t.host))
+            && let (Some((_, head)), Some(now)) = (self.tag_head(before), self.tag_anchor(t))
         {
             if t.offset.is_some() && t.offset == before.offset {
                 let to = head - now;
@@ -849,7 +879,7 @@ impl Model {
             if t.label == before.label {
                 t.label = None;
             }
-            if t.offset == before.offset && t.offset == Some(self.tag_offset(t.host)) {
+            if t.offset == before.offset && t.offset == Some(self.tag_rest(t)) {
                 t.offset = None;
             }
         }
@@ -866,7 +896,7 @@ impl Model {
             t.type_name = None;
         }
         if t.type_name.is_none() && t.offset.is_none() {
-            t.offset = Some(self.tag_offset(t.host));
+            t.offset = Some(self.tag_rest(t));
         }
     }
 }
