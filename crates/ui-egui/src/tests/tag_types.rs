@@ -665,7 +665,7 @@ fn tags_of_two_kinds_share_a_multi_category_type_by_the_type_selector() {
     let mut h = app(WALL);
     h.state_mut().run(
         "tag_type",
-        json!({"name": "Any", "of": "multicategory", "parts": [{"parameter": "Mark"}, {"parameter": "Comments", "break": true}]}),
+        json!({"name": "Any", "of": "multicategory", "parts": [{"parameter": "Category", "break": true}, {"parameter": "Mark"}]}),
     );
     let wall = ids(&h, "wall")[0];
     h.state_mut().run("tag", json!({"ids": [wall]}));
