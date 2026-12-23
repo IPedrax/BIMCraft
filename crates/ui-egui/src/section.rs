@@ -734,7 +734,17 @@ impl BimApp {
         }
         p.extend(crop);
         p.extend(callout);
-        // A drag draws a selection box: it takes what the drawing over the picture has in it, and
+        // A drag on what has its pattern picked shifts the pattern.
+        let pressed = ui.input(|i| i.pointer.press_origin()).map(|o| (o.x - rect.min.x, o.y - rect.min.y));
+        let over = pressed.zip(self.picked_pattern()).filter(|_| response.drag_started()).is_some_and(|(q, of)| {
+            pick(&self.cut, &d, q) == Some(of) || d.pattern_line(unproject(q), PICK / k).is_some_and(|(id, _)| id == of)
+        });
+        let shifted = self.pattern_drag(ui, &response, rect, &view, over);
+        if let Some(by) = shifted {
+            let ((ax, ay), (bx, by)) = (view.px(P2(0.0, 0.0)), view.px(by));
+            self.paint_shifted(&p, place, &d, egui::vec2(bx - ax, by - ay));
+        }
+        // Any other draws a selection box: it takes what the drawing over the picture has in it, and
         // what the picture shows.
         let held = self.cut.image.take();
         let image = held.as_ref().filter(|_| displaying);
@@ -753,7 +763,7 @@ impl BimApp {
             .zip(render::section_camera(&model, id, view))
             .map(|(surface, (cam, _))| crate::sketch3d::Plane { cam, rect, ppp: 1.0, surface });
         let gripped = self.sketch3d_grab(ui, &response, profile);
-        let boxed = if gripped { Vec::new() } else { self.drag_box(ui, &response, rect, inside) };
+        let boxed = if gripped || shifted.is_some() { Vec::new() } else { self.drag_box(ui, &response, rect, inside) };
         self.cut.image = held;
         p.extend(boxed);
         p.extend(datum);
@@ -843,6 +853,14 @@ impl BimApp {
             return;
         }
         if self.vertical_tools(ui, &p, rect, view, id, local, clicked.filter(|_| fresh), hovered) {
+            if let (&Tool::Move(Some(a)), Some(b)) = (&self.tool, self.canvas.cursor) {
+                let ((ax, ay), (bx, by)) = (view.px(a), view.px(b));
+                if self.paint_shifted(&p, place, &d, egui::vec2(bx - ax, by - ay)) {
+                    // Over the lines, to be read.
+                    let at = rect.min + egui::vec2(bx + 12.0, by - 12.0);
+                    crate::canvas::tag(&p, at, egui::Align2::LEFT_BOTTOM, model.length(a.dist(b)));
+                }
+            }
             self.context_menu(&response);
             self.nav_bar(ui, rect, id);
             return;

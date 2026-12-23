@@ -315,6 +315,17 @@ pub fn turned(m: &Model, view: Id, id: Id, about: P2, by: f64) -> Result<(Side, 
     Ok((side, was.at(side, at, was.angle + by)))
 }
 
+/// The pattern `view` shows of wall `id`, moved `by` mm across the view and up it. Moved along or up alone, it says nothing of the
+/// other way, as [`align`] doesn't.
+pub fn moved(m: &Model, view: Id, id: Id, by: P2) -> Result<(Side, SidePattern), String> {
+    let (side, shown) = Shown::of(m, view, id)?;
+    let Some(w) = m.wall(id) else { return Err(format!("no wall {id}")) };
+    let was = w.surface_patterns.of(side);
+    let now = was.at(side, micron(lies(m, w, side) + P2(by.0 / shown.by, by.1)), was.angle);
+    let start = Start(if by.0 == 0.0 { was.start.0 } else { now.start.0 }, if by.1 == 0.0 { was.start.1 } else { now.start.1 });
+    Ok((side, SidePattern { start, ..now }))
+}
+
 /// Where the pattern on `side` of wall `w` starts: across that side from the wall's start end, to the right of whoever looks at it, and
 /// up from the wall's base.
 pub(super) fn lies(m: &Model, w: &Wall, side: Side) -> P2 {

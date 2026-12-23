@@ -131,6 +131,21 @@ fn a_pattern_turned_by_hand_is_unlocked_and_the_reply_says_so() {
 }
 
 #[test]
+fn a_pattern_moved_along_its_line_stays_locked_and_moved_off_it_is_unlocked() {
+    let (mut s, floor, wall) = floor_and_wall();
+    let (at, angle, _) = pattern(&s, floor);
+    let v = run(&mut s, "move_pattern", json!({"id": floor, "by": [120, 0]}));
+    assert!(v.get("unlocked").is_none(), "{v}");
+    assert!((pattern(&s, floor).0.0 - at.0 - 120.0).abs() < 0.02 && pattern(&s, floor).2.is_some());
+    let v = run(&mut s, "move_pattern", json!({"id": floor, "by": [0, 35.5]}));
+    assert_eq!(v["unlocked"], json!([{"id": floor, "from": wall}]), "{v}");
+    let now = pattern(&s, floor);
+    assert!(now.0.dist(at + P2(120.0, 35.5)) < 0.02 && now.1 == angle && now.2.is_none(), "{now:?}");
+    assert!(err(&mut s, "move_pattern", json!({"id": floor})).contains("by"));
+    assert!(err(&mut s, "move_pattern", json!({"id": wall, "by": [1, 1]})).contains("`view`"));
+}
+
+#[test]
 fn a_floor_moved_or_turned_with_its_pattern_locked_keeps_the_pattern_on_the_wall() {
     let (mut s, floor, _) = floor_and_wall();
     run(&mut s, "move", json!({"ids": [floor], "by": [0, 130]}));

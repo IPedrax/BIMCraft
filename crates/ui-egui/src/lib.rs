@@ -4298,6 +4298,9 @@ impl BimApp {
             return;
         }
         let by = [(by.0 * 1e3).round() / 1e3 + 0.0, (by.1 * 1e3).round() / 1e3 + 0.0];
+        if self.shift_pattern(P2(by[0], by[1])) {
+            return;
+        }
         let ids = self.selection.clone();
         match self.sheet {
             Sheet::Section(view) => self.run("move", json!({"view": view, "ids": ids, "by": by})),
@@ -9095,6 +9098,7 @@ impl BimApp {
             (Sheet::Section(_), Tool::Dimension(..)) => {
                 return msg!("Pick levels, perpendicular grids or detail lines in this view, then click to place the dimension.");
             }
+            (Sheet::Section(_), Tool::Move(_)) if self.picked_pattern().is_some() => {}
             (Sheet::Section(_), Tool::Move(_)) => {
                 return msg!(
                     "Pick a base and destination in this view. Move supports its annotations, straight-wall openings, unhosted components and model groups (along the view)."

@@ -109,8 +109,29 @@ impl BimApp {
             return false;
         }
         self.pattern_picked = Some(id);
-        let text = t("Pattern picked: Rotate turns it, Delete resets it.").into();
+        let text = t("Pattern picked: Move and the arrow keys shift it, Rotate turns it, Delete resets it.").into();
         self.status = Status { text, error: false, folders: Vec::new() };
+        true
+    }
+
+    /// With a pattern picked, Move, a drag and the arrow keys shift it `by`, in the view's terms, and leave its element. Whether one was.
+    pub(crate) fn shift_pattern(&mut self, by: P2) -> bool {
+        let Some(id) = self.picked_pattern() else { return false };
+        let mut params = json!({"id": id, "by": [by.0, by.1]});
+        if let Some(view) = self.upright_view() {
+            params["view"] = json!(view);
+        }
+        if self.run("move_pattern", params).is_some() && matches!(self.tool, Tool::Move(_)) {
+            self.tool = Tool::Modify;
+        }
+        true
+    }
+
+    /// The pattern picked in a section or an elevation as Move would leave it, `by` pixels on, no further than the side reaches.
+    pub(crate) fn paint_shifted(&self, p: &Painter, place: canvas::Place, d: &Drawing, by: egui::Vec2) -> bool {
+        let Some(id) = self.picked_pattern() else { return false };
+        let within = p.with_clip_rect(p.clip_rect().intersect(reach(place, d, id)));
+        paint(&within, place, d, id, Stroke::new(1.0, canvas_pal().accent), &|q| q + by);
         true
     }
 
@@ -366,11 +387,20 @@ impl BimApp {
     }
 }
 
+/// Element `id` as people call it: a level by its name, a grid by its number, else as [`canvas::named`] has it.
+fn called(m: &Model, id: Id) -> String {
+    match m.elements.get(id) {
+        Some(Element::Level(l)) => l.name.clone(),
+        Some(Element::Grid(g)) => format!("{} {}", crate::lang::category("grid", false), g.name),
+        _ => canvas::named(m, id),
+    }
+}
+
 /// What a command's reply `v` says of the patterns of `m` it unlocked, for the status line.
 pub(crate) fn unlocked(m: &Model, v: &serde_json::Value) -> Option<String> {
     let list = v["unlocked"].as_array().filter(|l| !l.is_empty())?;
     match (list.as_slice(), list.first()?["from"].as_u64().filter(|id| m.elements.get(*id).is_some())) {
-        ([_], Some(from)) => Some(tf("Pattern unlocked: it no longer follows {}.", &[&crate::canvas::named(m, from)])),
+        ([_], Some(from)) => Some(tf("Pattern unlocked: it no longer follows {}.", &[&called(m, from)])),
         _ => Some(t("Pattern unlocked: it stays where it is.").into()),
     }
 }

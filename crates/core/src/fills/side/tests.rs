@@ -162,6 +162,15 @@ fn a_pattern_line_lies_on_a_line_of_the_elevation_and_its_wall_alone_moves() {
     assert_eq!(angle(&s), 30.0);
     run(&mut s, "rotate_pattern", json!({"view": view, "id": w[0], "about": [2000, 1000], "angle": -30}));
     is(&s, view, w[0], 1333 % 250, 45, "turned and back");
+    // Moved: up alone leaves the joints, along alone the courses, and every wall next to it.
+    run(&mut s, "move_pattern", json!({"view": view, "id": w[0], "by": [0, 10]}));
+    is(&s, view, w[0], 1333 % 250, 55, "moved up");
+    run(&mut s, "move_pattern", json!({"view": view, "id": w[0], "by": [20, -10]}));
+    is(&s, view, w[0], 1353 % 250, 45, "moved along and down");
+    assert!(w[1..].iter().all(|w| s.model.wall(*w).unwrap().surface_patterns.is_none()));
+    // Another view of the same side shows it there too: the wall holds it, not the view.
+    let wider = id(&run(&mut s, "section", json!({"start": [-1000, -3000], "end": [7000, -3000]})));
+    assert_eq!(phase(&s, wider, w[0]), (vec![(1353 + 1000) % 250], vec![45]));
     for (bad, why) in [
         (json!({"view": view, "id": w[1], "line": [[0, 0], [100, 0]], "to": [[0, 5], [9, 5]]}), "away from this view"),
         (json!({"view": view, "id": w[0], "line": [[0, 0], [0, 0]], "to": [[0, 5], [9, 5]]}), "no length"),
