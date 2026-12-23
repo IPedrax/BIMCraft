@@ -1955,6 +1955,10 @@ msgstr ""
 msgid "Total Group"
 msgstr "Summengruppe"
 
+#: crates/core/src/schedule.rs:1577
+msgid "Head Height"
+msgstr "Sturzhöhe"
+
 #: crates/core/src/loads.rs:83
 #~ msgid "bath"
 #~ msgstr "bath"

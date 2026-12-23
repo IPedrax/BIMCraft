@@ -1956,6 +1956,10 @@ msgstr "Titolo"
 msgid "Total Group"
 msgstr "Gruppo di totale"
 
+#: crates/core/src/schedule.rs:1577
+msgid "Head Height"
+msgstr "Altezza architrave"
+
 #: crates/core/src/loads.rs:83
 #~ msgid "bath"
 #~ msgstr ""

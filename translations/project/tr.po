@@ -1931,6 +1931,10 @@ msgstr "Başlık"
 msgid "Total Group"
 msgstr ""
 
+#: crates/core/src/schedule.rs:1577
+msgid "Head Height"
+msgstr ""
+
 #: crates/core/src/title_starters.rs:76
 #~ msgid "Address"
 #~ msgstr "Adres"

@@ -1955,3 +1955,7 @@ msgstr ""
 #: crates/core/src/schedule.rs:981
 msgid "Total Group"
 msgstr ""
+
+#: crates/core/src/schedule.rs:1577
+msgid "Head Height"
+msgstr ""

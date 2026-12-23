@@ -1639,6 +1639,10 @@ msgstr "Заголовок"
 msgid "Total Group"
 msgstr "Группа итога"
 
+#: crates/core/src/schedule.rs:1577
+msgid "Head Height"
+msgstr "Высота верха"
+
 #: crates/core/src/title_starters.rs:76
 #~ msgid "Address"
 #~ msgstr "Адрес"

@@ -39325,6 +39325,13 @@ msgctxt "category-plural"
 msgid "Areas"
 msgstr ""
 
+#: crates/core/src/schedule.rs:1577
+#: crates/ui-egui/src/properties.rs:236
+#: crates/ui-egui/src/properties.rs:251
+#: crates/ui-rune/src/props/table.rs:52
+msgid "Head Height"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:6378
 #~ msgid "A new sheet, with a title block"
 #~ msgstr "Antetli yeni bir pafta"

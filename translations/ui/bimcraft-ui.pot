@@ -39364,3 +39364,10 @@ msgstr ""
 msgctxt "category-plural"
 msgid "Areas"
 msgstr ""
+
+#: crates/core/src/schedule.rs:1577
+#: crates/ui-egui/src/properties.rs:236
+#: crates/ui-egui/src/properties.rs:251
+#: crates/ui-rune/src/props/table.rs:52
+msgid "Head Height"
+msgstr ""

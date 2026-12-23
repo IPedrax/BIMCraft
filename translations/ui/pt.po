@@ -39365,6 +39365,13 @@ msgctxt "category-plural"
 msgid "Areas"
 msgstr ""
 
+#: crates/core/src/schedule.rs:1577
+#: crates/ui-egui/src/properties.rs:236
+#: crates/ui-egui/src/properties.rs:251
+#: crates/ui-rune/src/props/table.rs:52
+msgid "Head Height"
+msgstr "Altura da verga"
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 pol (19,05 mm) margem de fixação"
