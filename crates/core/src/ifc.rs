@@ -3642,7 +3642,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 continue;
             }
             let value = match (p.kind, v, v.as_f64()) {
-                (ParameterKind::Text, Value::String(t), _) => format!("IFCTEXT({})", s(t)),
+                (ParameterKind::Text | ParameterKind::Key, Value::String(t), _) => format!("IFCTEXT({})", s(t)),
                 (ParameterKind::Number, _, Some(x)) => format!("IFCREAL({})", real(x)),
                 (ParameterKind::Length, _, Some(x)) => format!("IFCLENGTHMEASURE({})", real(x)),
                 (ParameterKind::Integer, _, Some(x)) => format!("IFCINTEGER({})", x as i64),

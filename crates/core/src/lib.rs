@@ -262,6 +262,7 @@ pub mod insert;
 mod join_cleanup_tests;
 #[cfg(test)]
 mod join_geometry_tests;
+pub mod key_tables;
 #[cfg(test)]
 mod landscape_tests;
 #[cfg(test)]

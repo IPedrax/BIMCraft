@@ -1815,6 +1815,40 @@ pub static ALL: &[Command] = &[
         Files::Conditional,
     ),
     edit(
+        "key_table",
+        ui_msg!("Key Tables"),
+        &[],
+        "{name?, columns?: [{name, kind?: text|number|integer|length|area|volume|angle|yesno}], rows?: [{key, values?: {column: value | \
+         null}}], remove_rows?: [keys], replace?: key | null, remove_columns?: [names], rename_rows?: {old: new}, rename_columns?: \
+         {old: new}, rename?, delete?: true} a table of your own: what goes with each key (a use and its area for each person, a \
+         finish and its maker). Columns and rows given are added, or change the ones of their name; the rest stay. Lengths are in mm, \
+         areas in m². Elements pick a row by a project parameter of kind `key` (`parameter {name, kind: \"key\", table, categories}`, \
+         then `modify {id, params: {name: key}}`), and each column is then a field of theirs that schedules, formulas, filters and \
+         tags read: under the column's name where the parameter is named as the table is, else with the parameter's name in front \
+         (`Floor Finish Maker`). A row that is picked goes only with `replace`: another key for the picks, or null to leave them \
+         blank. Without `name`, lists the tables",
+        crate::key_tables::key_table,
+    ),
+    edit_files(
+        "key_table_import",
+        ui_msg!("Import Key Table"),
+        &[],
+        "{path, name?, replace?: true} a key table read from a .csv or an .xlsx: the first column is the key, the others by their \
+         headings, a unit in parentheses (`Width (ft)`) being what its numbers are in. Rows are matched by key: changed, added, and with \
+         `replace` the ones not in the file taken out. A heading the table hasn't is a new column. Without `name`, the file's name. \
+         Returns how many rows were added, changed and unchanged, and those refused with why",
+        crate::key_tables::import,
+        Files::Read,
+    ),
+    other_files(
+        "key_table_export",
+        ui_msg!("Export Key Table"),
+        "{name, path} a key table written as a .csv or an .xlsx, lengths and areas in the project's units, to change in a spreadsheet and \
+         read back with `key_table_import`",
+        crate::key_tables::export,
+        Files::Write,
+    ),
+    edit(
         "reinforcement_preset",
         ui_msg!("Reinforcement Presets"),
         &[],
@@ -3017,7 +3051,7 @@ pub static ALL: &[Command] = &[
         "parameter",
         ui_msg!("Project Parameters"),
         &[],
-        "{name, kind?: text|number|integer|length|area|volume|angle|yesno, categories?: [wall|floor|ceiling|roof|door|window|room|\
+        "{name, kind?: text|number|integer|length|area|volume|angle|yesno|key, table?: the key table a `key` picks from, categories?: [wall|floor|ceiling|roof|door|window|room|\
          column|component|stair|ramp|railing|railingrail|railingpost|railingbaluster|railingpanel|mass, …], sets?: {category: property set name|null}, classification?: {system, \
          edition?}|null, rename?, delete?: true, description?, group?, read_only?: bool, scope?: instance|type, dictionary?: null, \
          vary_by_group?: bool} a project parameter, as Revit's Manage > Project Parameters makes one: a value of its kind each element of its \
@@ -24586,6 +24620,7 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
             "scope",
             "dictionary",
             "vary_by_group",
+            "table",
         ],
     )?;
     let name = string(c, p, "name")?.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).ok_or_else(|| bad(c, "`name` is required"))?;
@@ -24603,6 +24638,7 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
                     sc.fields.retain(|f| f.name != name || f.formula.is_some());
                     sc.filters.retain(|f| f.field != name);
                     sc.sort.retain(|s| s.field != name);
+                    sc.conditional.retain(|c| c.field != name);
                 }
                 continue;
             }
@@ -24634,10 +24670,20 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
         if let Some(e) = in_use(m, &name, &was.categories) {
             return Err(e);
         }
+        // And the fields its table gives.
+        let looked: Vec<String> = crate::key_tables::looks(m).filter(|l| l.pick == name).map(|l| l.name()).collect();
+        for field in &looked {
+            if let Some(e) = in_use(m, field, &was.categories) {
+                return Err(e);
+            }
+        }
         m.parameters.remove(&name);
-        clear(m, &name, &was.categories);
+        for field in std::iter::once(&name).chain(&looked) {
+            clear(m, field, &was.categories);
+        }
         return Ok(json!({"deleted": name}));
     }
+    let fields = crate::key_tables::as_they_are(m);
     // Doors and windows have a Head Height of their own: a project parameter of the name stays, but none is made anew.
     let was = m.parameters.get(&name).map(|p| (name.clone(), p.categories.clone()));
     let own_head: Vec<&str> =
@@ -24667,7 +24713,7 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
     }
     if let Some(v) = p.get("kind").filter(|v| !v.is_null()) {
         let kind: ParameterKind = serde_json::from_value(v.clone())
-            .map_err(|_| bad(c, format!("`kind`: {v} isn't one of text, number, integer, length, area, volume, angle, yesno")))?;
+            .map_err(|_| bad(c, format!("`kind`: {v} isn't one of text, number, integer, length, area, volume, angle, yesno, key")))?;
         // Values of it: its categories' elements' own (a component's of its family's parameter of
         // that name aren't).
         let Model { families, elements, .. } = &*m;
@@ -24680,6 +24726,12 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
             return Err(bad(c, format!("`{name}` has values of its kind; take them away before it holds another")));
         }
         param.kind = kind;
+        if kind != ParameterKind::Key {
+            param.table = None;
+        }
+    }
+    if let Some(t) = string(c, p, "table")? {
+        param.table = Some(t.trim().to_string());
     }
     if let Some(v) = p.get("categories").filter(|v| !v.is_null()) {
         let list: Vec<String> =
@@ -24693,6 +24745,12 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
         let gone: Vec<String> = param.categories.iter().filter(|k| !list.contains(k)).cloned().collect();
         if let Some(e) = in_use(m, &name, &gone) {
             return Err(e);
+        }
+        for field in crate::key_tables::looks(m).filter(|l| l.pick == name).map(|l| l.name()).collect::<Vec<_>>() {
+            if let Some(e) = in_use(m, &field, &gone) {
+                return Err(e);
+            }
+            clear(m, &field, &gone);
         }
         clear(m, &name, &gone);
         param.sets.retain(|k, _| list.contains(k));
@@ -24790,6 +24848,7 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
                         sc.fields.iter_mut().filter(|f| f.formula.is_none()).for_each(|f| swap(&mut f.name));
                         sc.filters.iter_mut().for_each(|f| swap(&mut f.field));
                         sc.sort.iter_mut().for_each(|s| swap(&mut s.field));
+                        sc.conditional.iter_mut().for_each(|c| swap(&mut c.field));
                     }
                     continue;
                 }
@@ -24810,6 +24869,14 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
                     params.insert(to.clone(), v);
                 }
             }
+            // The fields its table gives are named by it.
+            crate::key_tables::follow(
+                m,
+                &fields,
+                &|pick| if pick == name { to.clone() } else { pick.to_string() },
+                &|table| table.to_string(),
+                &|_, column| column.to_string(),
+            );
             to
         }
         None => name,

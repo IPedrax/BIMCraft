@@ -428,6 +428,11 @@ fn bring_parameters(
     out: &mut Inserted,
 ) -> Result<BTreeMap<String, String>, String> {
     // Links run this for every model they draw: one with no parameters has nothing to bring.
+    if whole {
+        for t in from.key_tables.keys() {
+            crate::key_tables::bring(to, from, t, None, None)?;
+        }
+    }
     if from.parameters.is_empty() {
         return Ok(BTreeMap::new());
     }
@@ -474,6 +479,15 @@ fn bring_parameters(
     for name in &used {
         let Some(p) = from.parameters.get(name) else { continue };
         let guid = from.library.guid(&Kind::Parameter, name);
+        // The rows of its table that what comes in picks.
+        let keys: BTreeSet<String> = match &p.table {
+            Some(_) => take
+                .iter()
+                .filter_map(|id| from.elements.get(*id))
+                .filter_map(|e| crate::parameters::value_of(from, e, name, p)?.as_str().map(String::from))
+                .collect(),
+            None => BTreeSet::new(),
+        };
         let known = guid.and_then(|g| match to.library.by_guid(g) {
             Some((_, e)) if e.kind == Kind::Parameter => Some(e.name.clone()),
             _ => to.parameters.iter().find(|(_, q)| q.same_as.contains(&g)).map(|(n, _)| n.clone()),
@@ -491,7 +505,13 @@ fn bring_parameters(
             None => None,
         };
         let here = match here {
-            Some(n) => n,
+            Some(n) => {
+                // It picks from its table here, which gains the rows it needs.
+                if let (Some(t), Some(ours)) = (&p.table, to.parameters.get(&n).and_then(|q| q.table.clone())) {
+                    crate::key_tables::bring(to, from, t, Some(&keys), Some(&ours))?;
+                }
+                n
+            }
             None => {
                 // New here, under its name if that's free.
                 let free = std::iter::once(name.clone())
@@ -500,6 +520,9 @@ fn bring_parameters(
                     .unwrap_or_else(|| name.clone());
                 let mut copy = p.clone();
                 copy.same_as.clear();
+                if let Some(t) = &p.table {
+                    copy.table = crate::key_tables::bring(to, from, t, Some(&keys), None)?;
+                }
                 // Its values are its types', which come in with what's inserted ([`bring_type_values`]).
                 copy.type_values.clear();
                 if let Some(d) = copy.dictionary.clone() {
@@ -555,7 +578,7 @@ fn bring_type_values(to: &mut Model, from: &Model, renames: &Renames, why: &mut 
             let Some(q) = to.parameters.get_mut(&here) else { continue };
             if q.scope != crate::model::Scope::Type {
                 why.push(format!("`{here}` is an instance parameter here, so type `{there}`'s value {v} was left off"));
-            } else if q.holds(v) {
+            } else if q.holds(v) && crate::key_tables::picks_row(&to.key_tables, q, v) {
                 q.type_values.entry(type_here).or_insert_with(|| v.clone());
             }
         }
@@ -579,7 +602,7 @@ fn values_here(to: &Model, from: &Model, id: Id, e: &mut Element) -> Vec<String>
             }
             continue;
         }
-        if params.get(&name).is_some_and(|v| !q.holds(v))
+        if params.get(&name).is_some_and(|v| !q.holds(v) || !crate::key_tables::picks(to, q, v))
             && let Some(v) = params.remove(&name)
         {
             why.push(format!("`{name}` holds {} here, so its value {v} was left off", crate::parameters::kind_word(q.kind)));

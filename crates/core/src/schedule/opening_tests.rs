@@ -64,7 +64,8 @@ fn a_calculated_field_of_a_familys_name_stays_the_schedules() {
     let (mut s, ..) = house();
     let fields = json!([{"name": "Head Height", "formula": "Sill + Height + 10", "kind": "length"},
         {"name": "Jamb Depth", "formula": "Width / 2", "kind": "length"}]);
-    assert_eq!(rows(&mut s, "window", fields), vec![vec![json!(2434.0), json!(457.2)]]);
+    // Half the 914 mm its Width shows, of 914.4.
+    assert_eq!(rows(&mut s, "window", fields), vec![vec![json!(2434.0), json!(457.0)]]);
     // A category's own field's name is still taken.
     let e =
         s.execute("schedule", &json!({"category": "window", "name": "Two", "fields": [{"name": "Sill", "formula": "Width"}]})).unwrap_err();

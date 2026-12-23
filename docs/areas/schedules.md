@@ -140,6 +140,27 @@ units has the numbers shown (`as_printed`).
 A file (`FileUnits`) has the project's units, as numbers, with the unit in the heading; feet and inches are counted in feet.
 `units: "metric"` on the `schedule` command writes mm, m² and m³, as the command's reply always is. The bar lists' files are metric.
 
+## Your own tables
+
+A key table (`key_tables.rs`, `Model::key_tables`) says what goes with a word: a use and its area for each person, a finish and
+its maker, a room's function and its rates. It has columns, each of a kind, and rows, each under a key; the table, its columns
+and its rows are library entries (`Kind::KeyTable`, `KeyColumn` and `KeyRow`, named `table: name`), so a rename keeps their
+GUIDs. `key_table` makes and changes one, `key_table_export` and `key_table_import` take it to a spreadsheet and back (rows by
+key, a unit in a heading being what its numbers are in; what can't be read is refused by its row and the rest comes in).
+
+An element holds only which row it picks: a project parameter of kind `key` with a `table`, its value the row's key in memory and
+the row's GUID in a file (`Model::rekey_picks`), an element's own or its type's, for any category but the project, materials and
+title blocks. Each column is then a read-only field of the category (`key_tables::looked_up`), worked out when read, so
+schedules, formulas, filters, conditional formats and tags have it and a change to the table reaches every element at once with
+none of them written. The field is called as the column is where the pick is named as its table (`SM per Person` of the pick `Use`
+from the table `Use`), else with the pick in front (`Floor Finish Maker`), so four finishes of a room come from one list. No
+pick, no value: blank, never zero.
+
+A name is one field of a category: `key_tables::check` refuses a column, a pick or a parameter that would make two, and says who
+has it. Renaming a key, a column, a pick or a table is followed by what names it (`key_tables::follow`). A row that is picked goes only
+with `replace`, and a column that a schedule, a view filter or a tag reads doesn't go until they stop. Insert from File and a
+paste bring the table, or the rows they need where the project has it.
+
 ## Formatting on sheets
 
 A schedule's `Schedule` holds its formatting: `text_type` (a text type of the project's: its title, headings and cells

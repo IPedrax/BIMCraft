@@ -245,4 +245,29 @@ mod tests {
         let e = s.execute("schedule", &json!({"name": "Floors", "category": "level", "visible_in": "sheet"})).unwrap_err();
         assert!(e.contains("a plan shows no levels"), "{e}");
     }
+
+    /// What listing by a plan costs on a storey of the tower beside drawing that plan. It times, it doesn't check; run it with
+    /// `--ignored --nocapture`.
+    #[test]
+    #[ignore = "a timing"]
+    fn what_a_plan_shows_costs_about_what_drawing_it_does() {
+        use std::time::Instant;
+        let mut s = Session::new();
+        run(&mut s, "tower", json!({"storeys": 5}));
+        let level = *s.model.elements.iter().find(|(_, e)| e.category() == "level").unwrap().0;
+        let timed = |what: &str, f: &mut dyn FnMut()| {
+            let t = Instant::now();
+            f();
+            println!("{what}: {:?}", t.elapsed());
+        };
+        println!("{} elements", s.model.elements.len());
+        timed("the plan drawn", &mut || drop(bimcraft_core::render::plan(&s.model, level, 1600, 1200)));
+        timed("the plan drawn again", &mut || drop(bimcraft_core::render::plan(&s.model, level, 1600, 1200)));
+        for (name, shown) in [("All", json!(null)), ("Shown", json!([level])), ("Shown too", json!([level]))] {
+            timed(name, &mut || {
+                run(&mut s, "schedule", json!({"name": name, "category": "door", "fields": ["Mark", "Count"], "visible_in": shown}));
+            });
+        }
+        timed("Shown, read again", &mut || drop(run(&mut s, "schedule", json!({"name": "Shown"}))));
+    }
 }
