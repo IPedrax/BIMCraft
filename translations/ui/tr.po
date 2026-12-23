@@ -91,11 +91,11 @@ msgstr "+ Dikme"
 msgid "+ Rail"
 msgstr "+ Küpeşte"
 
-#: crates/ui-egui/src/settings.rs:1233
+#: crates/ui-egui/src/settings.rs:1253
 msgid "0 = auto"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1350
+#: crates/ui-egui/src/settings.rs:1370
 msgid "0 for any port that is free; an open port moves to a new one"
 msgstr "Boş herhangi bir port için 0; açık bir port yenisine geçer"
 
@@ -103,7 +103,7 @@ msgstr "Boş herhangi bir port için 0; açık bir port yenisine geçer"
 msgid "0.0.0.0 listens on every address of this machine's. From outside this network, guests need the port forwarded to it, which is for you to set up."
 msgstr "0.0.0.0, bu makinenin her adresini dinler. Bu ağın dışından bağlanacak konuklar için port bu makineye yönlendirilmelidir; bunu sizin ayarlamanız gerekir."
 
-#: crates/ui-egui/src/settings.rs:1354
+#: crates/ui-egui/src/settings.rs:1374
 #: crates/ui-rune/src/ui/control.rs:60
 msgid "0: any free port"
 msgstr "0: boş herhangi bir port"
@@ -229,12 +229,12 @@ msgstr "3B Görünümler"
 msgid "3D models (OBJ, glTF)"
 msgstr "3B modeller (OBJ, glTF)"
 
-#: crates/ui-egui/src/settings.rs:1045
-#: crates/ui-egui/src/settings.rs:1069
+#: crates/ui-egui/src/settings.rs:1065
+#: crates/ui-egui/src/settings.rs:1089
 msgid "3D view"
 msgstr "3B görünüm"
 
-#: crates/ui-egui/src/settings.rs:1056
+#: crates/ui-egui/src/settings.rs:1076
 msgid "3D view resolution"
 msgstr "3B görünüm çözünürlüğü"
 
@@ -351,7 +351,7 @@ msgstr "Projeye alınan bir JPG veya PNG resmi"
 msgid "A JSON object, like {\"key\": 1}"
 msgstr "Bir JSON nesnesi, örneğin {\"key\": 1}"
 
-#: crates/ui-egui/src/settings.rs:1239
+#: crates/ui-egui/src/settings.rs:1259
 msgid "A LuxCore scene with more triangles than this is refused before the render starts."
 msgstr ""
 
@@ -1030,7 +1030,7 @@ msgstr "Mutlak"
 msgid "Absolute Elevation"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:855
+#: crates/ui-egui/src/settings.rs:875
 msgid "Accent colour"
 msgstr "Vurgu rengi"
 
@@ -1553,17 +1553,17 @@ msgstr ""
 msgid "Age: `{}` is not a number of years"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:471
+#: crates/ui-egui/src/settings.rs:474
 #: crates/ui-rune/src/ui/control.rs:62
 msgid "Agents"
 msgstr "Ajanlar"
 
-#: crates/ui-egui/src/settings.rs:1366
+#: crates/ui-egui/src/settings.rs:1386
 #: crates/ui-rune/src/ui/control.rs:72
 msgid "Agents connected: {}"
 msgstr "Bağlı ajanlar: {}"
 
-#: crates/ui-egui/src/settings.rs:1375
+#: crates/ui-egui/src/settings.rs:1395
 #: crates/ui-rune/src/ui/control.rs:82
 msgid "Agents may only read this project."
 msgstr "Ajanlar bu projeyi yalnızca okuyabilir."
@@ -1809,7 +1809,7 @@ msgstr ""
 msgid "Allow Join"
 msgstr "Birleşime İzin Ver"
 
-#: crates/ui-egui/src/settings.rs:1369
+#: crates/ui-egui/src/settings.rs:1389
 #: crates/ui-rune/src/ui/control.rs:76
 msgid "Allow agents to edit this project"
 msgstr "Ajanların bu projeyi düzenlemesine izin ver"
@@ -2514,7 +2514,7 @@ msgstr "Tipteki gibi"
 msgid "As placed"
 msgstr "Yerleştirildiği gibi"
 
-#: crates/ui-egui/src/settings.rs:782
+#: crates/ui-egui/src/settings.rs:802
 msgid "As the System"
 msgstr "Sistem gibi"
 
@@ -2606,7 +2606,7 @@ msgstr "{} / {} atandı"
 #: crates/core/src/shortcuts.rs:73
 #: crates/ui-egui/src/dock.rs:190
 #: crates/ui-egui/src/lib.rs:677
-#: crates/ui-egui/src/settings.rs:472
+#: crates/ui-egui/src/settings.rs:475
 #: crates/ui-rune/src/finder.rs:157
 #: crates/ui-rune/src/ui/assistant.rs:110
 msgid "Assistant"
@@ -2716,12 +2716,12 @@ msgstr "Yazar"
 #: crates/ui-egui/src/curtain.rs:1075
 #: crates/ui-egui/src/export/mod.rs:813
 #: crates/ui-egui/src/lib.rs:8769
-#: crates/ui-egui/src/settings.rs:1156
+#: crates/ui-egui/src/settings.rs:1176
 #: crates/ui-egui/src/site/surface.rs:332
 msgid "Auto"
 msgstr "Otomatik"
 
-#: crates/ui-egui/src/settings.rs:1197
+#: crates/ui-egui/src/settings.rs:1217
 msgid "Auto (search PATH and standard folders)"
 msgstr ""
 
@@ -2762,8 +2762,8 @@ msgstr "Otomatik Algıla"
 #: crates/ui-egui/src/sectiontypes.rs:55
 #: crates/ui-egui/src/sectiontypes.rs:56
 #: crates/ui-egui/src/sectiontypes.rs:57
-#: crates/ui-egui/src/settings.rs:999
-#: crates/ui-egui/src/settings.rs:1022
+#: crates/ui-egui/src/settings.rs:1019
+#: crates/ui-egui/src/settings.rs:1042
 #: crates/ui-egui/src/site/stormwater.rs:277
 #: crates/ui-rune/src/discipline/framing_system.rs:318
 #: crates/ui-rune/src/discipline/framing_system.rs:320
@@ -2771,7 +2771,7 @@ msgstr "Otomatik Algıla"
 msgid "Automatic"
 msgstr "Otomatik"
 
-#: crates/ui-egui/src/settings.rs:1014
+#: crates/ui-egui/src/settings.rs:1034
 msgid "Automatic follows the monitor on a graphics card, and without one leaves half the processor to other applications. A lower limit leaves them more"
 msgstr "Otomatik, ekran kartıyla monitörü izler; ekran kartı yoksa işlemcinin yarısını diğer uygulamalara bırakır. Daha düşük bir sınır onlara daha fazlasını bırakır"
 
@@ -2787,7 +2787,7 @@ msgstr "Otomatik güncellemeler: açık"
 msgid "Autosave"
 msgstr "Otomatik Kayıt"
 
-#: crates/ui-egui/src/settings.rs:1298
+#: crates/ui-egui/src/settings.rs:1318
 msgid "Autosave in the background"
 msgstr "Arka planda otomatik kaydet"
 
@@ -2907,7 +2907,7 @@ msgstr "BIMCraft {} güncel."
 msgid "BIMCraft's"
 msgstr "BIMCraft'ın"
 
-#: crates/ui-egui/src/settings.rs:840
+#: crates/ui-egui/src/settings.rs:860
 msgid "BIMCraft's own: the tools in a palette, the Inspector and the Navigator on the right"
 msgstr "BIMCraft'ın kendi düzeni: araçlar bir palette, Denetçi ve Gezgin sağda"
 
@@ -2991,7 +2991,7 @@ msgstr "Arka Plan Izgaraları"
 msgid "Background Pattern"
 msgstr "Arka Plan Deseni"
 
-#: crates/ui-egui/src/settings.rs:1176
+#: crates/ui-egui/src/settings.rs:1196
 msgid "Background of the 3D view"
 msgstr "3B görünümün arka planı"
 
@@ -3199,11 +3199,11 @@ msgstr "Altında:"
 msgid "Bent-up bars"
 msgstr "Pilye"
 
-#: crates/ui-egui/src/settings.rs:1128
+#: crates/ui-egui/src/settings.rs:1148
 msgid "Beside Each Project"
 msgstr "Her Projenin Yanında"
 
-#: crates/ui-egui/src/settings.rs:1120
+#: crates/ui-egui/src/settings.rs:1140
 msgid "Beside each project"
 msgstr "Her projenin yanında"
 
@@ -3749,7 +3749,7 @@ msgstr "CAD çizimleri (DWG, DXF)"
 msgid "COBie's Category fields take another system's codes: pick the tables, loaded under that system."
 msgstr "COBie'nin Category alanları başka bir sistemin kodlarını alır: o sistem altında yüklenen tabloları seçin."
 
-#: crates/ui-egui/src/settings.rs:1232
+#: crates/ui-egui/src/settings.rs:1252
 msgid "CPU threads for LuxCore; 0 lets LuxCore choose."
 msgstr ""
 
@@ -4069,7 +4069,7 @@ msgstr "İptal ediliyor…"
 msgid "Canopy"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:871
+#: crates/ui-egui/src/settings.rs:891
 msgid "Canvas colour"
 msgstr "Tuval rengi"
 
@@ -4094,7 +4094,7 @@ msgstr "Yerleşimi Yakala: önce projede uyarlanabilir örnekleri seçin"
 msgid "Capture Placement: the adaptive instances selected in the project give their points as the test placement"
 msgstr "Yerleşimi Yakala: projede seçili uyarlanabilir örnekler, noktalarını deneme yerleşimi olarak verir"
 
-#: crates/ui-egui/src/settings.rs:994
+#: crates/ui-egui/src/settings.rs:1014
 msgid "Card: {}"
 msgstr "Kart: {}"
 
@@ -4650,7 +4650,7 @@ msgstr "Klasör seç"
 msgid "Choose folder…"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1201
+#: crates/ui-egui/src/settings.rs:1221
 msgid "Choose luxcoreconsole"
 msgstr ""
 
@@ -4680,8 +4680,8 @@ msgstr ""
 msgid "Choose..."
 msgstr "Seç..."
 
-#: crates/ui-egui/src/settings.rs:1124
-#: crates/ui-egui/src/settings.rs:1200
+#: crates/ui-egui/src/settings.rs:1144
+#: crates/ui-egui/src/settings.rs:1220
 msgid "Choose…"
 msgstr "Seç…"
 
@@ -4793,7 +4793,7 @@ msgstr "Claude Code ve Codex, BIMCraft'ın becerisiyle sizin için PyAddins yaza
 #: crates/ui-egui/src/plugins.rs:615
 #: crates/ui-egui/src/properties.rs:6953
 #: crates/ui-egui/src/publisher.rs:891
-#: crates/ui-egui/src/settings.rs:1215
+#: crates/ui-egui/src/settings.rs:1235
 #: crates/ui-rune/src/discipline/mapsystem.rs:172
 msgid "Clear"
 msgstr "Temizle"
@@ -5917,7 +5917,7 @@ msgstr "Saat yönünde"
 #: crates/ui-egui/src/rebar_detail.rs:190
 #: crates/ui-egui/src/revit.rs:265
 #: crates/ui-egui/src/script.rs:166
-#: crates/ui-egui/src/settings.rs:771
+#: crates/ui-egui/src/settings.rs:791
 #: crates/ui-egui/src/shortcuts.rs:3633
 #: crates/ui-egui/src/site/landscape.rs:522
 #: crates/ui-egui/src/site/mod.rs:614
@@ -6014,7 +6014,7 @@ msgstr "{} Kapat"
 #: crates/ui-egui/src/cowork.rs:644
 #: crates/ui-egui/src/lib.rs:678
 #: crates/ui-egui/src/lib.rs:7520
-#: crates/ui-egui/src/settings.rs:473
+#: crates/ui-egui/src/settings.rs:476
 #: crates/ui-rune/src/app/cowork.rs:596
 #: crates/ui-rune/src/finder.rs:165
 #: crates/ui-rune/src/ui/cowork.rs:293
@@ -6221,7 +6221,7 @@ msgid "Combine: what was made, taken down and shown in this phase goes to the ne
 msgstr "Birleştir: bu evrede yapılan, yıkılan ve gösterilen her şey komşu evreye geçer ve bu evre kaldırılır"
 
 #: crates/ui-egui/src/browser.rs:544
-#: crates/ui-egui/src/settings.rs:1389
+#: crates/ui-egui/src/settings.rs:1409
 msgid "Coming in a later version"
 msgstr "Sonraki bir sürümde gelecek"
 
@@ -6253,7 +6253,7 @@ msgstr ""
 msgid "Common name:"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:905
+#: crates/ui-egui/src/settings.rs:925
 msgid "Compact"
 msgstr "Sıkı"
 
@@ -6304,7 +6304,7 @@ msgid "Component places a family nested in this one: load one first (Load Family
 msgstr "Bileşen, bu aileye iç içe yerleştirilmiş bir aileyi yerleştirir: önce bir tane yükleyin (Aile Yükle)."
 
 #: crates/ui-egui/src/lib.rs:6626
-#: crates/ui-egui/src/settings.rs:1324
+#: crates/ui-egui/src/settings.rs:1344
 msgid "Compressed save"
 msgstr "Sıkıştırılmış kayıt"
 
@@ -6555,7 +6555,7 @@ msgstr ""
 msgid "Contours"
 msgstr "Eşyükselti Eğrileri"
 
-#: crates/ui-egui/src/settings.rs:1337
+#: crates/ui-egui/src/settings.rs:1357
 msgid "Control port"
 msgstr "Denetim portu"
 
@@ -6960,7 +6960,7 @@ msgstr "{} okunamadı: {}"
 
 #: crates/ui-egui/src/project_templates.rs:159
 #: crates/ui-egui/src/recent.rs:129
-#: crates/ui-egui/src/settings.rs:731
+#: crates/ui-egui/src/settings.rs:734
 #: crates/ui-egui/src/updates.rs:146
 #: crates/ui-egui/src/updates.rs:162
 #: crates/ui-rune/src/app/assistant.rs:36
@@ -7653,7 +7653,7 @@ msgstr "ÇİZ"
 msgid "DRAW: redraw the outline, along the walls picked or every wall"
 msgstr "ÇİZ: dış hattı seçilen duvarlar ya da her duvar boyunca yeniden çiz"
 
-#: crates/ui-egui/src/settings.rs:784
+#: crates/ui-egui/src/settings.rs:804
 #: crates/ui-rune/src/messages.rs:103
 msgid "Dark"
 msgstr "Koyu"
@@ -7662,7 +7662,7 @@ msgstr "Koyu"
 msgid "Dark Mode"
 msgstr "Koyu Mod"
 
-#: crates/ui-egui/src/settings.rs:785
+#: crates/ui-egui/src/settings.rs:805
 msgid "Dark UI, Light Canvas"
 msgstr "Koyu Arayüz, Açık Tuval"
 
@@ -8813,7 +8813,7 @@ msgstr "Çift Sürgülü"
 msgid "Double Swing"
 msgstr "Çift Kanatlı"
 
-#: crates/ui-egui/src/settings.rs:917
+#: crates/ui-egui/src/settings.rs:937
 msgid "Double-clicking a tab's name does the same; a click on a tab then shows its tools until one is picked"
 msgstr "Bir sekmenin adına çift tıklamak da aynısını yapar; ardından bir sekmeye tıklamak, bir araç seçilene kadar araçlarını gösterir"
 
@@ -8984,7 +8984,7 @@ msgstr "Varsa içindeki boşluklarla birlikte tek bir dış hat çizin: bu çizg
 msgid "Draw region…"
 msgstr "Bölge çiz…"
 
-#: crates/ui-egui/src/settings.rs:988
+#: crates/ui-egui/src/settings.rs:1008
 msgid "Draw the 3D view on the graphics card"
 msgstr "3B görünümü ekran kartında çiz"
 
@@ -9025,7 +9025,7 @@ msgid "Draw the top, on the plane at the blend's Second End; then Finish Edit Mo
 msgstr "Üstü, karışımın İkinci Uç düzleminde çizin; sonra Düzenleme Kipini Bitir."
 
 #: crates/ui-egui/src/properties.rs:670
-#: crates/ui-egui/src/settings.rs:1027
+#: crates/ui-egui/src/settings.rs:1047
 #: crates/ui-egui/src/site/toposolid.rs:421
 #: crates/ui-rune/src/props/table.rs:409
 msgid "Drawing"
@@ -9156,7 +9156,7 @@ msgstr "EŞ iki parça gerektirir: ölçü artık EŞ değil."
 msgid "Each element"
 msgstr "Her eleman"
 
-#: crates/ui-egui/src/settings.rs:1047
+#: crates/ui-egui/src/settings.rs:1067
 msgid "Each face of the box shows what it cuts in its cut pattern. Off, the faces are left hollow and moving the box is faster"
 msgstr "Kutunun her yüzü, kestiğini kesit deseniyle gösterir. Kapalıyken yüzler boş bırakılır ve kutuyu taşımak daha hızlıdır"
 
@@ -9644,7 +9644,7 @@ msgstr "{} Düzenle"
 msgid "Editable"
 msgstr "Düzenlenebilir"
 
-#: crates/ui-egui/src/settings.rs:1368
+#: crates/ui-egui/src/settings.rs:1388
 msgid "Editing"
 msgstr "Düzenleme"
 
@@ -9869,7 +9869,7 @@ msgstr "Görünümlerde Kesmeyi Etkinleştir"
 msgid "Enable automatic updates"
 msgstr "Otomatik güncellemeleri etkinleştir"
 
-#: crates/ui-egui/src/settings.rs:949
+#: crates/ui-egui/src/settings.rs:969
 msgid "Enable colored tabs"
 msgstr ""
 
@@ -10592,7 +10592,7 @@ msgstr "Uzak Kesme Ötelemesi"
 msgid "Fascias"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:989
+#: crates/ui-egui/src/settings.rs:1009
 msgid "Faster for large models. If the card fails, the 3D view is drawn on the processor"
 msgstr "Büyük modeller için daha hızlı. Kart başarısız olursa 3B görünüm işlemcide çizilir"
 
@@ -10692,7 +10692,7 @@ msgstr "Dosya erişimi"
 msgid "File name"
 msgstr "Dosya adı"
 
-#: crates/ui-egui/src/settings.rs:469
+#: crates/ui-egui/src/settings.rs:472
 msgid "Files"
 msgstr "Dosyalar"
 
@@ -10758,7 +10758,7 @@ msgstr "Tarama desenleri şuraya dışa aktarıldı: {}"
 msgid "Fill the view"
 msgstr "Görünümü doldur"
 
-#: crates/ui-egui/src/settings.rs:1046
+#: crates/ui-egui/src/settings.rs:1066
 msgid "Fill what the section box cuts"
 msgstr "Kesit kutusunun kestiğini doldur"
 
@@ -11269,7 +11269,7 @@ msgstr "Yönü çevrilmiş"
 msgid "Float"
 msgstr "Yüzdür"
 
-#: crates/ui-egui/src/settings.rs:903
+#: crates/ui-egui/src/settings.rs:923
 msgid "Floating"
 msgstr "Yüzen"
 
@@ -11448,7 +11448,7 @@ msgstr "Katla"
 msgid "Folder"
 msgstr "Klasör"
 
-#: crates/ui-egui/src/settings.rs:1314
+#: crates/ui-egui/src/settings.rs:1334
 msgid "Folder for new projects"
 msgstr "Yeni projeler için klasör"
 
@@ -11650,11 +11650,11 @@ msgstr "Kasa Genişliği"
 msgid "Frame border lines"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:997
+#: crates/ui-egui/src/settings.rs:1017
 msgid "Frame rate"
 msgstr "Kare hızı"
 
-#: crates/ui-egui/src/settings.rs:1003
+#: crates/ui-egui/src/settings.rs:1023
 msgid "Frame rate limit"
 msgstr "Kare hızı sınırı"
 
@@ -11873,8 +11873,8 @@ msgstr "Don derinliği"
 msgid "Frozen"
 msgstr "Dondurulmuş"
 
-#: crates/ui-egui/src/settings.rs:1058
-#: crates/ui-egui/src/settings.rs:1059
+#: crates/ui-egui/src/settings.rs:1078
+#: crates/ui-egui/src/settings.rs:1079
 msgid "Full"
 msgstr "Tam"
 
@@ -12127,8 +12127,8 @@ msgstr "Grafiksel"
 msgid "Graphics"
 msgstr "Grafikler"
 
-#: crates/ui-egui/src/settings.rs:986
-#: crates/ui-egui/src/settings.rs:1023
+#: crates/ui-egui/src/settings.rs:1006
+#: crates/ui-egui/src/settings.rs:1043
 msgid "Graphics card"
 msgstr "Ekran kartı"
 
@@ -12268,7 +12268,7 @@ msgid "Group Changed"
 msgstr "Grup Değişti"
 
 #: crates/ui-egui/src/lib.rs:2244
-#: crates/ui-egui/src/settings.rs:964
+#: crates/ui-egui/src/settings.rs:984
 msgid "Group Tabs"
 msgstr ""
 
@@ -12372,7 +12372,7 @@ msgstr "Kıl Çizgi"
 msgid "Hairlines"
 msgstr "Kıl Çizgiler"
 
-#: crates/ui-egui/src/settings.rs:1059
+#: crates/ui-egui/src/settings.rs:1079
 msgid "Half"
 msgstr "Yarım"
 
@@ -12577,7 +12577,7 @@ msgstr "Yükseklik:"
 msgid "Held by Dimensions"
 msgstr "Ölçülerle Tutulan"
 
-#: crates/ui-egui/src/settings.rs:1081
+#: crates/ui-egui/src/settings.rs:1101
 msgid "Held with the primary button it turns the 3D view, round the point under the cursor: the way to orbit with a trackpad or a Mac's mouse, which have no middle button. Off leaves the primary button to the view's tools."
 msgstr "Birincil düğmeyle basılı tutulduğunda 3B görünümü imlecin altındaki nokta etrafında döndürür: orta düğmesi olmayan dokunmatik yüzey veya Mac faresiyle döndürmenin yolu budur. Kapalıyken birincil düğme görünümün araçlarına bırakılır."
 
@@ -12679,7 +12679,7 @@ msgstr "Yüksek Karşıtlıklı Nokta Bulutları"
 msgid "High Contrast Point Clouds: draw this view's scans in one strong colour, so what they show reads; again for their own colours. A scan given a colour of its own in Visibility/Graphics keeps it."
 msgstr "Yüksek Karşıtlıklı Nokta Bulutları: bu görünümün taramalarını, gösterdikleri okunsun diye tek bir güçlü renkte çizin; kendi renkleri için yeniden tıklayın. Görünürlük/Grafik'te kendine bir renk verilen tarama onu korur."
 
-#: crates/ui-egui/src/settings.rs:1089
+#: crates/ui-egui/src/settings.rs:1109
 msgid "High contrast colour"
 msgstr "Yüksek karşıtlık rengi"
 
@@ -12687,7 +12687,7 @@ msgstr "Yüksek karşıtlık rengi"
 msgid "Highest"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1174
+#: crates/ui-egui/src/settings.rs:1194
 msgid "Highlight what's under the cursor"
 msgstr "İmlecin altındakini vurgula"
 
@@ -12919,7 +12919,7 @@ msgstr "Dalların, düşey boruların ve bina giderlerinin çapa ve eğime göre
 msgid "How many phases and wires each system has (the line conductors and the neutral), the voltages it supplies, and how it is earthed."
 msgstr "Her sistemin kaç faz ve iletkeni olduğu (faz iletkenleri ve nötr), sağladığı gerilimler ve nasıl topraklandığı."
 
-#: crates/ui-egui/src/settings.rs:1115
+#: crates/ui-egui/src/settings.rs:1135
 msgid "How many points of indexed scans the 3D view draws once it stands still. Auto: 10 million, on the graphics card or the processor"
 msgstr "Dizinlenmiş taramaların, 3B görünüm durduğunda kaç noktasının çizildiği. Otomatik: ekran kartında veya işlemcide 10 milyon"
 
@@ -13634,7 +13634,7 @@ msgstr "Tam Sayı"
 msgid "Intensity"
 msgstr "Yoğunluk"
 
-#: crates/ui-egui/src/settings.rs:939
+#: crates/ui-egui/src/settings.rs:959
 msgid "Interface scale"
 msgstr "Arayüz ölçeği"
 
@@ -14029,7 +14029,7 @@ msgstr "Tam ayrıntıyı koru (dizin projenin yanında)"
 msgid "Keep individual edge pitches"
 msgstr "Kenarların ayrı eğimlerini koru"
 
-#: crates/ui-egui/src/settings.rs:1226
+#: crates/ui-egui/src/settings.rs:1246
 msgid "Keep render temp files"
 msgstr ""
 
@@ -14046,7 +14046,7 @@ msgstr ""
 msgid "Keep the project's"
 msgstr "Projeninkini koru"
 
-#: crates/ui-egui/src/settings.rs:965
+#: crates/ui-egui/src/settings.rs:985
 msgid "Keep the tabs of the same project next to each other; new tabs open within their project's group"
 msgstr ""
 
@@ -14327,7 +14327,7 @@ msgstr "Sonra"
 
 #: crates/ui-egui/src/coordinates.rs:872
 #: crates/ui-egui/src/coordinates.rs:1192
-#: crates/ui-egui/src/settings.rs:1243
+#: crates/ui-egui/src/settings.rs:1263
 #: crates/ui-rune/src/discipline/mapsystem.rs:208
 #: crates/ui-rune/src/discipline/mapsystem.rs:209
 #: crates/ui-rune/src/discipline/mapsystem.rs:297
@@ -14369,7 +14369,7 @@ msgstr "Katmanlar, yukarıdan aşağı"
 #: crates/ui-egui/src/framing_diagram.rs:50
 #: crates/ui-egui/src/properties.rs:1973
 #: crates/ui-egui/src/properties.rs:5804
-#: crates/ui-egui/src/settings.rs:900
+#: crates/ui-egui/src/settings.rs:920
 msgid "Layout"
 msgstr "Düzen"
 
@@ -14449,7 +14449,7 @@ msgstr ""
 msgid "Leave the file's parameter out."
 msgstr "Dosyanın parametresini dışarıda bırak."
 
-#: crates/ui-egui/src/settings.rs:1227
+#: crates/ui-egui/src/settings.rs:1247
 msgid "Leave the scene, config, mesh and log files of each LuxCore render in its temporary folder for debugging."
 msgstr ""
 
@@ -14578,7 +14578,7 @@ msgstr "Mercek:"
 msgid "Let In"
 msgstr "İçeri Al"
 
-#: crates/ui-egui/src/settings.rs:1342
+#: crates/ui-egui/src/settings.rs:1362
 #: crates/ui-rune/src/ui/control.rs:64
 msgid "Let agents work on this project"
 msgstr "Ajanların bu projede çalışmasına izin ver"
@@ -14705,7 +14705,7 @@ msgstr ""
 #: crates/core/src/schedule.rs:1364
 #: crates/ui-egui/src/plants.rs:509
 #: crates/ui-egui/src/plants.rs:607
-#: crates/ui-egui/src/settings.rs:783
+#: crates/ui-egui/src/settings.rs:803
 #: crates/ui-rune/src/messages.rs:196
 msgid "Light"
 msgstr "Açık"
@@ -14988,7 +14988,7 @@ msgstr "{} Listesi"
 msgid "Listen on:"
 msgstr "Dinlenecek adres:"
 
-#: crates/ui-egui/src/settings.rs:1359
+#: crates/ui-egui/src/settings.rs:1379
 #: crates/ui-rune/src/ui/control.rs:41
 msgid "Listening on 127.0.0.1, port {}: agents connect with bimcraft-cli mcp --connect {}"
 msgstr "127.0.0.1, port {} dinleniyor: ajanlar bimcraft-cli mcp --connect {} ile bağlanır"
@@ -15322,7 +15322,7 @@ msgstr ""
 
 #: crates/ui-egui/src/coordinates.rs:872
 #: crates/ui-egui/src/coordinates.rs:1192
-#: crates/ui-egui/src/settings.rs:1249
+#: crates/ui-egui/src/settings.rs:1269
 #: crates/ui-rune/src/discipline/mapsystem.rs:210
 #: crates/ui-rune/src/discipline/mapsystem.rs:211
 #: crates/ui-rune/src/discipline/mapsystem.rs:297
@@ -15377,7 +15377,7 @@ msgstr ""
 msgid "LuxCore render finished"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1187
+#: crates/ui-egui/src/settings.rs:1207
 msgid "LuxCoreRender is an external renderer. BIMCraft runs luxcoreconsole from this path, or finds it on PATH and in the usual installation folders; plugins only start the host's LuxCore job."
 msgstr ""
 
@@ -16090,7 +16090,7 @@ msgstr "Simge Durumuna Küçült"
 msgid "Minimize the Ribbon"
 msgstr "Şeridi Küçült"
 
-#: crates/ui-egui/src/settings.rs:916
+#: crates/ui-egui/src/settings.rs:936
 msgid "Minimize the ribbon to its tabs"
 msgstr "Şeridi sekmelerine küçült"
 
@@ -17315,7 +17315,7 @@ msgstr "Bu sistemde Çince karakterli bir yazı tipi bulunamadı: bir tane kurun
 msgid "No graphics card found: drawing in software, frame rate limited"
 msgstr "Ekran kartı bulunamadı: yazılımla çiziliyor, kare hızı sınırlı"
 
-#: crates/ui-egui/src/settings.rs:1019
+#: crates/ui-egui/src/settings.rs:1039
 msgid "No graphics card found: the window is drawn in software, on the processor ({})"
 msgstr "Ekran kartı bulunamadı: pencere yazılımla, işlemcide ({}) çizilir"
 
@@ -18174,7 +18174,7 @@ msgstr "Makaradan"
 msgid "Off unless ticked. The plant's Latin name is sent to Wikipedia, and to DuckDuckGo where Wikipedia has no picture."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1370
+#: crates/ui-egui/src/settings.rs:1390
 msgid "Off, agents only read the project: they inspect it, read its schedules, render its views and export it to new files (its sheets to PDF among them), and whatever they ask that would change it, undo it, replace it or save over its file is refused"
 msgstr "Kapalıyken ajanlar projeyi yalnızca okur: inceler, metraj tablolarını okur, görünümlerini oluşturur ve yeni dosyalara dışa aktarır (paftalarını PDF'ye de); onu değiştirecek, geri alacak, yerine koyacak veya dosyasının üzerine kaydedecek her isteği reddedilir"
 
@@ -18186,7 +18186,7 @@ msgstr "Kapalıyken konuklar yalnızca bakar: projeyi ve diğerlerini görür, h
 msgid "Off: a point with nothing to snap to follows the cursor exactly. On: it rounds to the step below."
 msgstr "Kapalı: yakalanacak bir şeyi olmayan nokta imleci tam olarak izler. Açık: aşağıdaki adıma yuvarlanır."
 
-#: crates/ui-egui/src/settings.rs:1362
+#: crates/ui-egui/src/settings.rs:1382
 #: crates/ui-rune/src/ui/control.rs:43
 msgid "Off: no agent can reach this window"
 msgstr "Kapalı: hiçbir ajan bu pencereye ulaşamaz"
@@ -18543,7 +18543,7 @@ msgstr "Yayın kümelerini açın ve baskı kümelerini dışa aktarın"
 msgid "Open the default 3D view"
 msgstr "Varsayılan 3B görünümü açın"
 
-#: crates/ui-egui/src/settings.rs:943
+#: crates/ui-egui/src/settings.rs:963
 msgid "Open the last project at startup"
 msgstr "Açılışta son projeyi aç"
 
@@ -18629,7 +18629,7 @@ msgstr "Boşluk Alanları"
 msgid "Opens"
 msgstr "Açılır"
 
-#: crates/ui-egui/src/settings.rs:1340
+#: crates/ui-egui/src/settings.rs:1360
 msgid "Opens the control port now and whenever BIMCraft starts: an agent connects with bimcraft-cli mcp --connect. Only this machine can reach it, and only with the token in bridge.json beside your favorites"
 msgstr "Denetim portunu şimdi ve BIMCraft her başladığında açar: bir ajan bimcraft-cli mcp --connect ile bağlanır. Ona yalnızca bu makine ulaşabilir ve yalnızca sık kullanılanlarınızın yanındaki bridge.json içindeki belirteçle"
 
@@ -18669,7 +18669,7 @@ msgstr "Ya da kendine ait bir başlık:"
 msgid "Or paste an answer:"
 msgstr "Ya da bir yanıt yapıştırın:"
 
-#: crates/ui-egui/src/settings.rs:1072
+#: crates/ui-egui/src/settings.rs:1092
 msgid "Orbit with the primary button and"
 msgstr "Döndürme için birincil düğme ve"
 
@@ -18990,7 +18990,7 @@ msgstr "Boya (PT): 3B görünümde tıkladığınız yüze bir malzeme ve dokusu
 #: crates/ui-egui/src/dock.rs:995
 #: crates/ui-egui/src/lib.rs:6212
 #: crates/ui-egui/src/presets.rs:406
-#: crates/ui-egui/src/settings.rs:929
+#: crates/ui-egui/src/settings.rs:949
 msgid "Palettes"
 msgstr "Paletler"
 
@@ -19031,7 +19031,7 @@ msgstr "Pano Tabloları"
 msgid "Panel Type"
 msgstr "Panel Tipi"
 
-#: crates/ui-egui/src/settings.rs:864
+#: crates/ui-egui/src/settings.rs:884
 msgid "Panel colour"
 msgstr "Panel rengi"
 
@@ -19401,7 +19401,7 @@ msgstr "Yüzde (%)"
 msgid "Percentage:"
 msgstr "Yüzde:"
 
-#: crates/ui-egui/src/settings.rs:466
+#: crates/ui-egui/src/settings.rs:469
 msgid "Performance"
 msgstr "Performans"
 
@@ -19900,7 +19900,7 @@ msgstr "Taslak çizgilerini seçin (kutu birkaçını seçer); taşımak için s
 msgid "Pick text files or pictures, or drop them here"
 msgstr "Metin dosyaları veya resimler seçin ya da buraya bırakın"
 
-#: crates/ui-egui/src/settings.rs:957
+#: crates/ui-egui/src/settings.rs:977
 msgid "Pick the colours assigned in order to the open projects' and families' tabs"
 msgstr ""
 
@@ -20509,8 +20509,8 @@ msgstr "Duvarlar yerleştiriliyor"
 msgid "Placing {}: click where it stands."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1178
-#: crates/ui-egui/src/settings.rs:1179
+#: crates/ui-egui/src/settings.rs:1198
+#: crates/ui-egui/src/settings.rs:1199
 msgid "Plain"
 msgstr "Sade"
 
@@ -20538,7 +20538,7 @@ msgstr "Plan/TTP"
 msgid "Plane"
 msgstr "Düzlem"
 
-#: crates/ui-egui/src/settings.rs:931
+#: crates/ui-egui/src/settings.rs:951
 msgid "Plans"
 msgstr "Planlar"
 
@@ -20772,11 +20772,11 @@ msgstr "Bir nokta almak için modeli veya bir katın düzlemini gösterin."
 msgid "Point cloud index"
 msgstr "Nokta bulutu dizini"
 
-#: crates/ui-egui/src/settings.rs:1119
+#: crates/ui-egui/src/settings.rs:1139
 msgid "Point cloud index folder"
 msgstr "Nokta bulutu dizin klasörü"
 
-#: crates/ui-egui/src/settings.rs:1100
+#: crates/ui-egui/src/settings.rs:1120
 msgid "Point cloud memory"
 msgstr "Nokta bulutu belleği"
 
@@ -20830,7 +20830,7 @@ msgstr "Noktalar"
 msgid "Points closer than Simplify within to the surface the others make are left out."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1111
+#: crates/ui-egui/src/settings.rs:1131
 msgid "Points drawn in 3D"
 msgstr "3B'de çizilen noktalar"
 
@@ -20871,7 +20871,7 @@ msgstr ""
 msgid "Porcelain"
 msgstr "Porselen"
 
-#: crates/ui-egui/src/settings.rs:1346
+#: crates/ui-egui/src/settings.rs:1366
 #: crates/ui-rune/src/ui/control.rs:50
 msgid "Port"
 msgstr "Port"
@@ -21022,7 +21022,7 @@ msgid "Preset: {}"
 msgstr "Ön ayar: {}"
 
 #: crates/ui-egui/src/presets.rs:271
-#: crates/ui-egui/src/settings.rs:846
+#: crates/ui-egui/src/settings.rs:866
 msgid "Presets"
 msgstr "Ön Ayarlar"
 
@@ -21117,7 +21117,7 @@ msgstr "Baskı kümesi"
 msgid "Print set {} saved."
 msgstr "{} baskı kümesi kaydedildi."
 
-#: crates/ui-egui/src/settings.rs:1024
+#: crates/ui-egui/src/settings.rs:1044
 msgid "Processor"
 msgstr "İşlemci"
 
@@ -21139,7 +21139,7 @@ msgstr "Ürün Bilgisi"
 #: crates/ui-egui/src/presets.rs:391
 #: crates/ui-egui/src/properties.rs:5738
 #: crates/ui-egui/src/properties.rs:5799
-#: crates/ui-egui/src/settings.rs:837
+#: crates/ui-egui/src/settings.rs:857
 #: crates/ui-rune/src/ui/settings.rs:121
 msgid "Profile"
 msgstr "Profil"
@@ -21380,7 +21380,7 @@ msgstr "Özellikler"
 msgid "Properties (PP): show or hide the palette"
 msgstr "Özellikler (PP): paleti gösterin veya gizleyin"
 
-#: crates/ui-egui/src/settings.rs:825
+#: crates/ui-egui/src/settings.rs:845
 msgid "Properties over the Project Browser on the left, every panel and tool shown again, as at first"
 msgstr "Proje Ağacı'nın üzerinde solda Özellikler; her panel ve araç ilk baştaki gibi yeniden gösterilir"
 
@@ -21926,7 +21926,7 @@ msgstr "Otomatik Kaydı Kurtar…"
 msgid "Recover opens the backup as unsaved work. Discard deletes it. Postpone keeps it for later without replacing it."
 msgstr "Kurtar, yedeği kaydedilmemiş çalışma olarak açar. Vazgeç onu siler. Ertele, yerine koymadan sonraya saklar."
 
-#: crates/ui-egui/src/settings.rs:1310
+#: crates/ui-egui/src/settings.rs:1330
 msgid "Recovery copies are kept beside saved projects; untitled projects use the temporary folder."
 msgstr "Kurtarma kopyaları kaydedilmiş projelerin yanında saklanır; adsız projeler geçici klasörü kullanır."
 
@@ -21984,7 +21984,7 @@ msgstr "{} Adım Yinele"
 msgid "Redraw region…"
 msgstr "Bölgeyi yeniden çiz…"
 
-#: crates/ui-egui/src/settings.rs:1062
+#: crates/ui-egui/src/settings.rs:1082
 msgid "Redraw views in the background"
 msgstr "Görünümleri arka planda yeniden çiz"
 
@@ -22496,14 +22496,14 @@ msgstr "Yeniden Adlandır…"
 msgid "Render"
 msgstr "Görselleştir"
 
-#: crates/ui-egui/src/settings.rs:1229
+#: crates/ui-egui/src/settings.rs:1249
 msgid "Render threads"
 msgstr ""
 
 #: crates/ui-egui/src/luxcore.rs:319
 #: crates/ui-egui/src/luxcore.rs:330
 #: crates/ui-egui/src/luxcore.rs:336
-#: crates/ui-egui/src/settings.rs:468
+#: crates/ui-egui/src/settings.rs:471
 msgid "Rendering"
 msgstr ""
 
@@ -22525,7 +22525,7 @@ msgstr "Tadilat Paleti: yeni elemanların çizildiği durum, seçimin durumu ve 
 msgid "Renovation: which phase of the work this view shows: all of it, what stood before, what comes down, or what is built"
 msgstr "Tadilat: bu görünümün işin hangi evresini gösterdiği: tamamı, önceden duran, yıkılan veya yapılan"
 
-#: crates/ui-egui/src/settings.rs:944
+#: crates/ui-egui/src/settings.rs:964
 msgid "Reopen the views that were open"
 msgstr "Açık olan görünümleri yeniden aç"
 
@@ -22654,7 +22654,7 @@ msgstr "Ayrılmış tuş: \"{}\""
 msgid "Reset"
 msgstr "Sıfırla"
 
-#: crates/ui-egui/src/settings.rs:859
+#: crates/ui-egui/src/settings.rs:879
 msgid "Reset Accent"
 msgstr "Vurguyu Sıfırla"
 
@@ -22662,11 +22662,11 @@ msgstr "Vurguyu Sıfırla"
 msgid "Reset All"
 msgstr "Tümünü Sıfırla"
 
-#: crates/ui-egui/src/settings.rs:873
+#: crates/ui-egui/src/settings.rs:893
 msgid "Reset Canvas"
 msgstr "Tuvali Sıfırla"
 
-#: crates/ui-egui/src/settings.rs:1093
+#: crates/ui-egui/src/settings.rs:1113
 msgid "Reset Colour"
 msgstr "Rengi Sıfırla"
 
@@ -22683,11 +22683,11 @@ msgstr "Koordinatları Sıfırla…"
 msgid "Reset Members"
 msgstr "Elemanları Sıfırla"
 
-#: crates/ui-egui/src/settings.rs:828
+#: crates/ui-egui/src/settings.rs:848
 msgid "Reset Palette Layout"
 msgstr "Palet Düzenini Sıfırla"
 
-#: crates/ui-egui/src/settings.rs:866
+#: crates/ui-egui/src/settings.rs:886
 msgid "Reset Panels"
 msgstr "Panelleri Sıfırla"
 
@@ -22727,7 +22727,7 @@ msgstr "Geçici Gizle/Yalıt Ayarını Sıfırla"
 msgid "Reset Temporary Hide/Isolate (HR)"
 msgstr "Geçici Gizle/Yalıt Ayarını Sıfırla (HR)"
 
-#: crates/ui-egui/src/settings.rs:880
+#: crates/ui-egui/src/settings.rs:900
 msgid "Reset Text"
 msgstr "Metni Sıfırla"
 
@@ -22960,7 +22960,7 @@ msgstr "Döndürülmüş Çember"
 msgid "Revolves"
 msgstr "Döndürmeler"
 
-#: crates/ui-egui/src/settings.rs:915
+#: crates/ui-egui/src/settings.rs:935
 msgid "Ribbon"
 msgstr "Şerit"
 
@@ -23618,11 +23618,11 @@ msgstr "Deseni Kaydet"
 msgid "Save Preset"
 msgstr "Ön Ayarı Kaydet"
 
-#: crates/ui-egui/src/settings.rs:1303
+#: crates/ui-egui/src/settings.rs:1323
 msgid "Save a recovery copy every"
 msgstr "Şu aralıkla bir kurtarma kopyası kaydet"
 
-#: crates/ui-egui/src/settings.rs:1325
+#: crates/ui-egui/src/settings.rs:1345
 msgid "Save and Save As write the project zipped: the file is several times smaller. Either kind opens as before, and an uncompressed project stays readable as text."
 msgstr "Kaydet ve Farklı Kaydet projeyi sıkıştırılmış olarak yazar: dosya birkaç kat küçülür. İki türü de eskisi gibi açılır ve sıkıştırılmamış bir proje metin olarak okunabilir kalır."
 
@@ -23711,7 +23711,7 @@ msgstr "{} Sık Kullanılanlarınıza kaydedildi"
 msgid "Saved, encrypted with the passphrase."
 msgstr "Parolayla şifrelenerek kaydedildi."
 
-#: crates/ui-egui/src/settings.rs:1293
+#: crates/ui-egui/src/settings.rs:1313
 msgid "Saving"
 msgstr "Kaydetme"
 
@@ -24476,7 +24476,7 @@ msgstr "Seçim Kutusu: seçilenler {3D} içinde kutuya alınacak bir şey çizmi
 msgid "Selection Box: {3D} can't be drawn."
 msgstr "Seçim Kutusu: {3D} çizilemiyor."
 
-#: crates/ui-egui/src/settings.rs:1171
+#: crates/ui-egui/src/settings.rs:1191
 msgid "Selection colour"
 msgstr "Seçim rengi"
 
@@ -24590,7 +24590,7 @@ msgstr "Ayarla: çalışma düzlemi, görünümde seçilen bir düzlem (bir nokt
 #: crates/ui-egui/src/plugins.rs:668
 #: crates/ui-egui/src/plugins.rs:1571
 #: crates/ui-egui/src/pyaddins.rs:625
-#: crates/ui-egui/src/settings.rs:740
+#: crates/ui-egui/src/settings.rs:753
 #: crates/ui-rune/src/finder.rs:153
 #: crates/ui-rune/src/ui/settings.rs:153
 #: crates/ui-rune/src/ui/topbar.rs:94
@@ -24958,7 +24958,7 @@ msgstr "Paletleri gösterin veya gizleyin ve arayüz dilini seçin"
 msgid "Show outfall {} in the plan"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:942
+#: crates/ui-egui/src/settings.rs:962
 msgid "Show shortcut keys in tooltips"
 msgstr "Araç ipuçlarında kısayol tuşlarını göster"
 
@@ -24970,7 +24970,7 @@ msgstr "Çizerken geçici hizalama kılavuzlarını (akıllı yakalama) göster"
 msgid "Show the panels"
 msgstr "Panelleri göster"
 
-#: crates/ui-egui/src/settings.rs:932
+#: crates/ui-egui/src/settings.rs:952
 msgid "Show the view's name in the corner of plans"
 msgstr "Planlarda görünümün adını köşede göster"
 
@@ -25310,7 +25310,7 @@ msgid "Skipping version {}: only a newer one is offered."
 msgstr "{} sürümü atlanıyor: yalnızca daha yeni bir sürüm sunulur."
 
 #: crates/ui-egui/src/properties.rs:1835
-#: crates/ui-egui/src/settings.rs:1179
+#: crates/ui-egui/src/settings.rs:1199
 msgid "Sky"
 msgstr "Gökyüzü"
 
@@ -25409,7 +25409,7 @@ msgstr "En Küçük Panel"
 msgid "Smooth Shading"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1061
+#: crates/ui-egui/src/settings.rs:1081
 msgid "Smooth lines (anti-aliasing)"
 msgstr "Yumuşak çizgiler (kenar yumuşatma)"
 
@@ -26873,7 +26873,7 @@ msgstr "Sistemler"
 msgid "TOP"
 msgstr "ÜST"
 
-#: crates/ui-egui/src/settings.rs:956
+#: crates/ui-egui/src/settings.rs:976
 msgid "Tab Colors…"
 msgstr ""
 
@@ -26918,7 +26918,7 @@ msgstr "Tablo"
 msgid "Tables"
 msgstr "Tablolar"
 
-#: crates/ui-egui/src/settings.rs:946
+#: crates/ui-egui/src/settings.rs:966
 msgid "Tabs"
 msgstr ""
 
@@ -27040,7 +27040,7 @@ msgstr "Sıcaklık:"
 msgid "Template"
 msgstr "Şablon"
 
-#: crates/ui-egui/src/settings.rs:470
+#: crates/ui-egui/src/settings.rs:473
 #: crates/ui-rune/src/ui/start.rs:140
 msgid "Templates"
 msgstr "Şablonlar"
@@ -27113,7 +27113,7 @@ msgstr ""
 msgid "Terrain Analysis: colour the ground in this view by height, slope, aspect or cut and fill, show where rain water runs, and read how steep and how high the ground is, with its cut and fill"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1212
+#: crates/ui-egui/src/settings.rs:1232
 msgid "Test"
 msgstr ""
 
@@ -27217,7 +27217,7 @@ msgstr ""
 msgid "Text by the sign"
 msgstr "İşaretin yanındaki metin"
 
-#: crates/ui-egui/src/settings.rs:878
+#: crates/ui-egui/src/settings.rs:898
 msgid "Text colour"
 msgstr "Metin rengi"
 
@@ -27388,7 +27388,7 @@ msgstr "O simge artık yok."
 msgid "That would close a loop of joins, each cutting the next: {}. Join these two the other way round, or unjoin one of the loop first."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:992
+#: crates/ui-egui/src/settings.rs:1012
 msgid "The 3D view is drawn on the processor: {}"
 msgstr "3B görünüm işlemcide çizilir: {}"
 
@@ -27861,7 +27861,7 @@ msgstr ""
 msgid "The ground goes from the element's underside up to the open air, as a pit is dug for a basement."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:865
+#: crates/ui-egui/src/settings.rs:885
 msgid "The ground of the ribbon, the palettes, the bars and the dialogs; their bands and buttons are a step off it"
 msgstr "Şeridin, paletlerin, çubukların ve iletişim kutularının zemini; bantları ve düğmeleri ondan bir ton farklıdır"
 
@@ -27885,7 +27885,7 @@ msgstr "Yükseklik basamak burnundan veya döşemeden ölçülür. Yan öteleme 
 msgid "The height it is planted at, which wins over an age. Blank or 0 leaves it to the age"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:879
+#: crates/ui-egui/src/settings.rs:899
 msgid "The interface's lettering, made darker or lighter where it would not read at 4.5:1 on the panels"
 msgstr "Arayüzün yazıları; panellerde 4,5:1 oranında okunmayacağı yerde koyulaştırılır veya açılır"
 
@@ -28005,7 +28005,7 @@ msgstr "Taşıma mesafesi sıfır."
 msgid "The name `{}` is already in use."
 msgstr "`{}` adı zaten kullanılıyor."
 
-#: crates/ui-egui/src/settings.rs:933
+#: crates/ui-egui/src/settings.rs:953
 msgid "The name of the floor plan or ceiling plan in its bottom left corner. It is drawn on the screen only, and the view's tab names it too"
 msgstr "Kat planının veya tavan planının sol alt köşesindeki adı. Yalnızca ekranda çizilir; görünümün sekmesi de onu adlandırır"
 
@@ -28398,15 +28398,15 @@ msgstr "Rapor kesildi: 256 KiB sınırını aşıyor."
 msgid "The report's Markdown couldn't be read: {}"
 msgstr "Raporun Markdown'ı okunamadı: {}"
 
-#: crates/ui-egui/src/settings.rs:841
+#: crates/ui-egui/src/settings.rs:861
 msgid "The ribbon over the view, Properties and the Project Browser on the left"
 msgstr "Şerit görünümün üzerinde, Özellikler ve Proje Ağacı solda"
 
-#: crates/ui-egui/src/settings.rs:902
+#: crates/ui-egui/src/settings.rs:922
 msgid "The ribbon, the palettes and the bars as cards floating over the view"
 msgstr "Şerit, paletler ve çubuklar görünümün üzerinde yüzen kartlar olarak"
 
-#: crates/ui-egui/src/settings.rs:904
+#: crates/ui-egui/src/settings.rs:924
 msgid "The ribbon, the palettes and the bars flush to the window's edges"
 msgstr "Şerit, paletler ve çubuklar pencerenin kenarlarına yaslı"
 
@@ -28572,7 +28572,7 @@ msgstr "Basamaklar rahat bir adım için çok kısa. Basamak derinliklerini art�
 msgid "The system needs a name."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:923
+#: crates/ui-egui/src/settings.rs:943
 msgid "The system's own title bar and frame, rather than the window's: the app bar then sits under it"
 msgstr "Pencereninki yerine sistemin kendi başlık çubuğu ve çerçevesi: uygulama çubuğu o zaman onun altında durur"
 
@@ -28600,7 +28600,7 @@ msgstr ""
 msgid "The tools draw and pick in a plan or an elevation: show one first."
 msgstr "Araçlar bir planda veya görünüşte çizer ve seçer: önce birini gösterin."
 
-#: crates/ui-egui/src/settings.rs:821
+#: crates/ui-egui/src/settings.rs:841
 msgid "The tools on the left, the Inspector over the Navigator on the right, every panel and tool shown again, as at first"
 msgstr "Araçlar solda, Denetçi sağda Gezgin'in üzerinde; her panel ve araç ilk baştaki gibi yeniden gösterilir"
 
@@ -28755,7 +28755,7 @@ msgstr "Küvet veya duş çevresindeki bölgeler, boyutları, IP koruma sınıf�
 msgid "Their units, precision, marker and lettering are edited here; Save writes them into the standard and the project."
 msgstr "Birimleri, hassasiyetleri, işaretleri ve yazıları burada düzenlenir; Kaydet onları standarda ve projeye yazar."
 
-#: crates/ui-egui/src/settings.rs:848
+#: crates/ui-egui/src/settings.rs:868
 #: crates/ui-rune/src/ui/settings.rs:106
 msgid "Theme"
 msgstr "Tema"
@@ -29013,12 +29013,12 @@ msgstr "Bu yönetmelik dönel basamağa izin vermiyor. Bunun yerine dönüşte b
 msgid "This computer is out of memory and is using its disk instead ({} swapped): BIMCraft and other programs will be slow until memory is freed. Close other programs or views you don't need."
 msgstr "Bu bilgisayarın belleği tükendi ve onun yerine diskini kullanıyor ({} takas edildi): bellek boşalana kadar BIMCraft ve diğer programlar yavaş olacak. Gerekmeyen diğer programları veya görünümleri kapatın."
 
-#: crates/ui-egui/src/settings.rs:979
+#: crates/ui-egui/src/settings.rs:999
 #: crates/ui-egui/src/start.rs:552
 msgid "This copy doesn't look for updates."
 msgstr "Bu kopya güncelleme aramaz."
 
-#: crates/ui-egui/src/settings.rs:993
+#: crates/ui-egui/src/settings.rs:1013
 msgid "This copy has no graphics card it can draw the 3D view on"
 msgstr "Bu kopyanın 3B görünümü çizebileceği bir ekran kartı yok"
 
@@ -29207,7 +29207,7 @@ msgstr "Bu duvarın çekirdeği yok: yüzleri bitmiş yüzleridir."
 msgid "This window hosts no session"
 msgstr "Bu pencere bir oturum yürütmüyor"
 
-#: crates/ui-egui/src/settings.rs:1043
+#: crates/ui-egui/src/settings.rs:1063
 msgid "This window is drawn on the processor: {}"
 msgstr "Bu pencere işlemcide çizilir: {}"
 
@@ -29349,7 +29349,7 @@ msgstr "Ahşap"
 msgid "Timber Wall Framing"
 msgstr "Ahşap Duvar İskeleti"
 
-#: crates/ui-egui/src/settings.rs:950
+#: crates/ui-egui/src/settings.rs:970
 msgid "Tint the tabs of open projects and families with up to 10 colours, assigned in the order they were opened"
 msgstr ""
 
@@ -29400,7 +29400,7 @@ msgstr ""
 msgid "Title Text Type"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:919
+#: crates/ui-egui/src/settings.rs:939
 msgid "Title bar"
 msgstr "Başlık çubuğu"
 
@@ -29735,7 +29735,7 @@ msgstr "Üçgen"
 msgid "Triangle Edges"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1236
+#: crates/ui-egui/src/settings.rs:1256
 msgid "Triangle limit"
 msgstr ""
 
@@ -30244,7 +30244,7 @@ msgstr "Geri Alma Geçmişi"
 msgid "Undo brings it back."
 msgstr "Geri Al onu geri getirir."
 
-#: crates/ui-egui/src/settings.rs:1052
+#: crates/ui-egui/src/settings.rs:1072
 msgid "Undo steps kept"
 msgstr "Tutulan geri alma adımı"
 
@@ -30508,7 +30508,7 @@ msgstr "Yüzeye Güncelle"
 msgid "Update to Face (UF): the walls, floors and roofs made by face from the selected masses follow them again"
 msgstr "Yüzeye Güncelle (UF): seçili kütlelerden yüzeyle yapılan duvar, döşeme ve çatılar onları yeniden izler"
 
-#: crates/ui-egui/src/settings.rs:474
+#: crates/ui-egui/src/settings.rs:477
 #: crates/ui-egui/src/updates.rs:72
 msgid "Updates"
 msgstr "Güncellemeler"
@@ -30590,7 +30590,7 @@ msgstr ""
 msgid "Use the project's version"
 msgstr "Projenin sürümünü kullan"
 
-#: crates/ui-egui/src/settings.rs:922
+#: crates/ui-egui/src/settings.rs:942
 msgid "Use the system's title bar"
 msgstr "Sistemin başlık çubuğunu kullan"
 
@@ -31176,11 +31176,11 @@ msgstr "W A S D ile uçulur, Q yükselir, E alçalır, fare etrafa bakar, tekerl
 msgid "WC"
 msgstr "WC"
 
-#: crates/ui-egui/src/settings.rs:1246
+#: crates/ui-egui/src/settings.rs:1266
 msgid "WGS84 latitude used by sun_sky when the project has no georeferenced position."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1252
+#: crates/ui-egui/src/settings.rs:1272
 msgid "WGS84 longitude used by sun_sky when the project has no georeferenced position."
 msgstr ""
 
@@ -31419,7 +31419,7 @@ msgstr "Metre Ağırlığı"
 msgid "West"
 msgstr "Batı"
 
-#: crates/ui-egui/src/settings.rs:1092
+#: crates/ui-egui/src/settings.rs:1112
 msgid "What High Contrast Point Clouds, on the view control bar, draws a view's scans in"
 msgstr "Görünüm kontrol çubuğundaki Yüksek Karşıtlıklı Nokta Bulutları'nın bir görünümün taramalarını çizdiği renk"
 
@@ -31444,7 +31444,7 @@ msgstr "Bir görünümün dışarıda bıraktığı modelde, metraj tablolarınd
 msgid "What detail lines draw in: a pen, a colour and a line pattern."
 msgstr "Detay çizgilerinin çizildiği şey: bir kalem, bir renk ve bir çizgi deseni."
 
-#: crates/ui-egui/src/settings.rs:1038
+#: crates/ui-egui/src/settings.rs:1058
 msgid "What draws the window. Automatic draws on the processor where the machine has no graphics card, which is much faster there than drawing through a software graphics driver. Takes effect when BIMCraft starts again"
 msgstr "Pencereyi çizen. Otomatik, makinede ekran kartı yoksa işlemcide çizer; bu orada yazılımsal bir grafik sürücüsü üzerinden çizmekten çok daha hızlıdır. BIMCraft yeniden başladığında geçerli olur"
 
@@ -31452,7 +31452,7 @@ msgstr "Pencereyi çizen. Otomatik, makinede ekran kartı yoksa işlemcide çize
 msgid "What each pen draws on paper, mm. The built-in numbers are read-only; a copy of the project's keeps its own."
 msgstr "Her kalemin kâğıda çizdiği, mm. Yerleşik değerler salt okunurdur; projeninkinin bir kopyası kendi değerlerini korur."
 
-#: crates/ui-egui/src/settings.rs:857
+#: crates/ui-egui/src/settings.rs:877
 msgid "What is picked and what has focus are drawn in it, in every theme; its lettering is made dark or light enough to read"
 msgstr "Seçilen ve odaktaki her temada onunla çizilir; yazıları okunacak kadar koyulaştırılır veya açılır"
 
@@ -31492,7 +31492,7 @@ msgstr "Duranlar: {}; iş: {}"
 msgid "What the 3D view shows where the model doesn't: a colour, two colours, a gradient or a picture"
 msgstr "3B görünümün modelin olmadığı yerde gösterdiği: bir renk, iki renk, bir geçiş veya bir resim"
 
-#: crates/ui-egui/src/settings.rs:1103
+#: crates/ui-egui/src/settings.rs:1123
 msgid "What the points read of scans' indexes may take while views draw them. Auto takes a share of the memory that's free"
 msgstr "Görünümler çizilirken noktaların taramaların dizinlerinden okuduklarının kullanabileceği bellek. Otomatik, boş belleğin bir payını alır"
 
@@ -31508,7 +31508,7 @@ msgstr "Merdivenin neyden yapıldığı, boyutları ve denetlendiği kurallar. P
 msgid "What the system frames, the rule it is made to and its numbers. A manual system draws its own contour."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:872
+#: crates/ui-egui/src/settings.rs:892
 msgid "What the views are drawn on; the drawing's lines turn light on a dark one and dark on a light one"
 msgstr "Görünümlerin üzerine çizildiği zemin; çizimin çizgileri koyu zeminde açık, açık zeminde koyu olur"
 
@@ -31591,7 +31591,7 @@ msgstr "Son noktadan çizilen bir çizginin bir yaya değdiği yer"
 msgid "Where a note, dimension, tag, spot elevation, section or elevation mark, detail group or repeating detail is placed"
 msgstr "Bir notun, ölçünün, etiketin, nokta kotunun, kesit veya görünüş işaretinin, detay grubunun veya tekrarlayan detayın yerleştirildiği yer"
 
-#: crates/ui-egui/src/settings.rs:1122
+#: crates/ui-egui/src/settings.rs:1142
 msgid "Where a scan's index (every point of it) is kept, and where a project copied without its indexes looks for them"
 msgstr "Bir taramanın dizininin (her noktasıyla) saklandığı yer ve dizinleri olmadan kopyalanan bir projenin onları aradığı yer"
 
@@ -32135,7 +32135,7 @@ msgstr "Adınız:"
 msgid "Your own name for this version, such as 2026 standard. It is only a label."
 msgstr "Bu sürüm için kendi adınız, örneğin 2026 standardı. Yalnızca bir addır."
 
-#: crates/ui-egui/src/settings.rs:897
+#: crates/ui-egui/src/settings.rs:917
 msgid "Your text colour was too close to the panels: it is made darker or lighter to read at 4.5:1"
 msgstr "Metin renginiz panellere çok yakındı: 4,5:1 oranında okunsun diye koyulaştırıldı veya açıldı"
 
@@ -32946,7 +32946,7 @@ msgstr "çizgi stili {}"
 msgid "location"
 msgstr "konum"
 
-#: crates/ui-egui/src/settings.rs:1193
+#: crates/ui-egui/src/settings.rs:1213
 msgid "luxcoreconsole executable"
 msgstr ""
 
@@ -33887,7 +33887,7 @@ msgstr "{} duvarını izler; duvar {} evresinde yıkılıyor: bunun yerine duvar
 msgid "{} framed as {}: {} members."
 msgstr "{}, {} olarak iskeletlendi: {} eleman."
 
-#: crates/ui-egui/src/settings.rs:1000
+#: crates/ui-egui/src/settings.rs:1020
 msgid "{} frames a second"
 msgstr "Saniyede {} kare"
 
@@ -34911,7 +34911,7 @@ msgid "‹ Back"
 msgstr "‹ Geri"
 
 #: crates/ui-egui/src/lib.rs:6627
-#: crates/ui-egui/src/settings.rs:1329
+#: crates/ui-egui/src/settings.rs:1349
 msgid "⚠ A compressed project is much smaller, but saving and opening it take longer."
 msgstr "⚠ Sıkıştırılmış bir proje çok daha küçüktür, ama kaydetmek ve açmak daha uzun sürer."
 

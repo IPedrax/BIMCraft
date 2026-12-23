@@ -431,6 +431,9 @@ fn write(path: &Path, settings: &Settings) -> Result<(), String> {
     std::fs::rename(&staged, path).map_err(|e| e.to_string())
 }
 
+/// Plugin ids whose loaded state makes the LuxCore Rendering settings page available.
+const LUXCORE_RENDER_PLUGINS: &[&str] = &["bimcraft-scripts"];
+
 /// A page of the Settings window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
@@ -733,9 +736,19 @@ impl BimApp {
         self.settings_kept = Some(now);
     }
 
+    /// Whether a loaded plugin can drive the host's LuxCore render commands. The Settings > Rendering page holds
+    /// the LuxCore console and render settings for that plugin, so it is hidden while no such plugin is loaded.
+    fn rendering_settings_visible(&self) -> bool {
+        self.plugins.plugins.iter().any(|plugin| plugin.status.is_loaded() && LUXCORE_RENDER_PLUGINS.contains(&plugin.manifest.id.as_str()))
+    }
+
     /// The Settings window, while it's open: its pages down the left, the one picked beside them.
     pub(crate) fn settings_window(&mut self, ctx: &Context) {
         let Some(mut page) = self.settings_page else { return };
+        let show_rendering = self.rendering_settings_visible();
+        if page == Page::Rendering && !show_rendering {
+            page = Page::Interface;
+        }
         let mut close = false;
         let r = Modal::new(UiId::unique("settings"), t("Settings")).width(660.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
@@ -745,6 +758,9 @@ impl BimApp {
                     ui.vertical(|ui| {
                         ui.set_width(150.0);
                         for p in Page::ALL {
+                            if p == Page::Rendering && !show_rendering {
+                                continue;
+                            }
                             if ui.selectable_label(page == p, t(p.name())).clicked() {
                                 page = p;
                             }
@@ -756,7 +772,11 @@ impl BimApp {
                             Page::Interface => self.interface_page(ui, ctx),
                             Page::Performance => self.performance_page(ui),
                             Page::Graphics => self.graphics_page(ui),
-                            Page::Rendering => self.rendering_page(ui, ctx),
+                            Page::Rendering => {
+                                if show_rendering {
+                                    self.rendering_page(ui, ctx);
+                                }
+                            }
                             Page::Files => self.files_page(ui),
                             Page::Templates => self.templates_page(ui, ctx),
                             Page::Agents => self.agents_page(ui),
