@@ -255,3 +255,17 @@ fn a_tag_s_drag_shows_its_leader_as_the_drop_leaves_it_and_esc_on_a_grip_keeps_t
     super::key(&mut h, Key::Escape);
     assert!(h.state().selection.is_empty(), "Esc again lets the tag go");
 }
+
+#[test]
+fn a_part_s_buttons_keep_clear_of_its_new_line_after() {
+    let mut h = app(WALL);
+    h.set_size(vec2(1280., 800.));
+    h.state_mut().selection = vec![ids(&h, "tag")[0]];
+    h.run();
+    press(&mut h, "Edit Type");
+    press(&mut h, "Add Parameter");
+    h.run();
+    let words = h.get_by_label("New line after 2").rect();
+    let button = h.get_by_label("Move Up 2").rect();
+    assert!(words.right() <= button.left(), "{words:?} runs under {button:?}");
+}
