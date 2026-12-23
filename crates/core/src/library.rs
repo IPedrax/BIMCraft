@@ -63,6 +63,8 @@ pub enum Kind {
     SpotElevationType,
     /// A level type: how a level's label reads and draws.
     LevelType,
+    /// A tag type: what a tag says and how it is drawn.
+    TagType,
     /// A section type: the marks, heading and numbering of sections.
     SectionType,
     /// An elevation type: the mark, heading and numbering of elevations.
@@ -89,6 +91,7 @@ pub enum Kind {
     PrintSet,
     /// A publishing set: print sets in folders, each written as a format.
     PublishSet,
+    RevisionNumbering,
     /// A project's plant database, and a plant of one, named `database: botanical name`.
     PlantDatabase,
     Plant,
@@ -127,6 +130,7 @@ impl Kind {
             Kind::SpotCoordinateType => "spot coordinate type".into(),
             Kind::SpotElevationType => "spot elevation type".into(),
             Kind::LevelType => "level type".into(),
+            Kind::TagType => "tag type".into(),
             Kind::SectionType => "section type".into(),
             Kind::ElevationType => "elevation type".into(),
             Kind::GridType => "grid type".into(),
@@ -140,6 +144,7 @@ impl Kind {
             Kind::CoordinatePoint => "coordinate point".into(),
             Kind::PrintSet => ui_msg!("print set").into(),
             Kind::PublishSet => ui_msg!("publishing set").into(),
+            Kind::RevisionNumbering => ui_msg!("revision numbering").into(),
             Kind::PlantDatabase => "plant database".into(),
             Kind::Plant => "plant".into(),
             Kind::Classification => "classification table".into(),
@@ -176,6 +181,7 @@ impl Kind {
             "spot-coordinate-type" => Kind::SpotCoordinateType,
             "spot-elevation-type" => Kind::SpotElevationType,
             "level-type" => Kind::LevelType,
+            "tag-type" => Kind::TagType,
             "section-type" => Kind::SectionType,
             "elevation-type" => Kind::ElevationType,
             "grid-type" => Kind::GridType,
@@ -188,6 +194,7 @@ impl Kind {
             "coordinate-point" => Kind::CoordinatePoint,
             "print-set" => Kind::PrintSet,
             "publish-set" => Kind::PublishSet,
+            "revision-numbering" => Kind::RevisionNumbering,
             "plant-database" => Kind::PlantDatabase,
             "plant" => Kind::Plant,
             _ => Kind::Type(s.strip_prefix("type:")?.to_string()),
@@ -225,6 +232,7 @@ impl fmt::Display for Kind {
             Kind::SpotCoordinateType => f.write_str("spot-coordinate-type"),
             Kind::SpotElevationType => f.write_str("spot-elevation-type"),
             Kind::LevelType => f.write_str("level-type"),
+            Kind::TagType => f.write_str("tag-type"),
             Kind::SectionType => f.write_str("section-type"),
             Kind::ElevationType => f.write_str("elevation-type"),
             Kind::GridType => f.write_str("grid-type"),
@@ -238,6 +246,7 @@ impl fmt::Display for Kind {
             Kind::CoordinatePoint => f.write_str("coordinate-point"),
             Kind::PrintSet => f.write_str("print-set"),
             Kind::PublishSet => f.write_str("publish-set"),
+            Kind::RevisionNumbering => f.write_str("revision-numbering"),
             Kind::PlantDatabase => f.write_str("plant-database"),
             Kind::Plant => f.write_str("plant"),
             Kind::Classification => f.write_str("classification"),
@@ -841,12 +850,29 @@ impl Model {
                 _ => false,
             },
             Kind::FamilyType => match (from.split_once(": "), to.split_once(": ")) {
-                (Some((f, old)), Some((g, new))) if f == g => self.families.get_mut(f).is_some_and(|fam| mv(&mut fam.types, old, new)),
+                (Some((f, old)), Some((g, new))) if f == g => {
+                    for h in self.heads_mut().filter(|h| h.family == f && h.type_name.as_deref() == Some(old)) {
+                        h.type_name = Some(new.to_string());
+                    }
+                    self.families.get_mut(f).is_some_and(|fam| mv(&mut fam.types, old, new))
+                }
                 _ => false,
             },
             Kind::GridType => mv(&mut self.grid_types, from, to),
             _ => false,
         }
+    }
+
+    /// The annotation families the project's types of marks are drawn by: section, elevation, level, spot, grid and tag types'.
+    pub(crate) fn heads_mut(&mut self) -> impl Iterator<Item = &mut crate::headings::HeadingFamily> {
+        let sections = self.section_types.values_mut().flat_map(|t| [&mut t.heading.family, &mut t.start_family, &mut t.end_family]);
+        sections
+            .chain(self.elevation_types.values_mut().map(|t| &mut t.heading.family))
+            .chain(self.level_types.values_mut().map(|t| &mut t.heading.family))
+            .chain(self.spot_elevation_types.values_mut().map(|t| &mut t.heading.family))
+            .chain(self.grid_types.values_mut().map(|t| &mut t.heading.family))
+            .chain(self.tag_types.values_mut().map(|t| &mut t.family))
+            .flatten()
     }
 
     /// The entries of `kinds` (see [`PURGE_KINDS`]) nothing names, as one pass of Purge Unused would take them out. Each
@@ -975,6 +1001,7 @@ impl Model {
         add(Kind::SpotCoordinateType, &mut self.spot_coordinate_types.keys());
         add(Kind::SpotElevationType, &mut self.spot_elevation_types.keys());
         add(Kind::LevelType, &mut self.level_types.keys());
+        add(Kind::TagType, &mut self.tag_types.keys());
         add(Kind::SectionType, &mut self.section_types.keys());
         add(Kind::ElevationType, &mut self.elevation_types.keys());
         add(Kind::GridType, &mut self.grid_types.keys());
@@ -992,6 +1019,7 @@ impl Model {
         let plants: Vec<String> =
             self.plant_databases.iter().flat_map(|d| d.entries.iter().map(move |e| format!("{}: {}", d.name, e.botanical))).collect();
         add(Kind::Plant, &mut plants.iter());
+        add(Kind::RevisionNumbering, &mut self.revision_numberings.keys());
         out
     }
 
@@ -1134,6 +1162,13 @@ impl Model {
             add(&mut out, "member", "model group", n, g.members.iter().map(|x| (x.id, x.guid)));
             owner_end(PartOwner::ModelGroup, out.len());
         }
+        let revisions = self.revisions.iter().enumerate();
+        out.extend(
+            revisions.map(|(index, r)| {
+                (r.id, Part { what: "revision", of: "the project".to_string(), owner: String::new(), index, guid: r.guid })
+            }),
+        );
+        owner_end(PartOwner::Project, out.len());
         // An element's sketch lines, then a floor's or a roof's shape's points and split lines, the element named by its GUID,
         // which never changes.
         for (id, e) in self.elements.iter() {
@@ -1486,6 +1521,8 @@ impl Model {
         for g in self.detail_groups.values_mut().chain(self.model_groups.values_mut()) {
             g.members.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
         }
+        // Clouds and sheets name revisions by GUID, so those stay.
+        self.revisions.iter_mut().for_each(|x| x.id = 0);
         for e in self.elements.values_mut() {
             if let crate::model::Element::Wall(w) = e {
                 if let Some(c) = &mut w.curtain {
@@ -1777,6 +1814,9 @@ impl crate::model::Element {
                 if let Some(label) = &mut t.label {
                     f(&Kind::Parameter, label);
                 }
+                if let Some(name) = &mut t.type_name {
+                    f(&Kind::TagType, name);
+                }
             }
             Element::DetailLine(l) => f(&Kind::LineStyle, &mut l.style),
             Element::DetailGroup(g) => f(&Kind::DetailGroup, &mut g.type_name),
@@ -1982,6 +2022,20 @@ impl Model {
                 f(&Kind::Family, &mut h.family);
             }
         }
+        for name in self.tag_defaults.values_mut() {
+            f(&Kind::TagType, name);
+        }
+        for t in self.tag_types.values_mut() {
+            for p in &mut t.parts {
+                f(&Kind::Parameter, &mut p.parameter);
+            }
+            if let Some(name) = &mut t.text_type {
+                f(&Kind::TextType, name);
+            }
+            if let Some(h) = &mut t.family {
+                f(&Kind::Family, &mut h.family);
+            }
+        }
         for t in self.level_types.values_mut() {
             if let Some(h) = &mut t.heading.family {
                 f(&Kind::Family, &mut h.family);
@@ -2045,6 +2099,9 @@ impl Model {
             }
         }
         f(&Kind::Location, &mut self.coordinates.active);
+        for n in self.revisions.iter_mut().filter_map(|r| r.numbering.as_mut()) {
+            f(&Kind::RevisionNumbering, n);
+        }
         for e in self.publish_sets.values_mut().flat_map(|s| &mut s.folders).flat_map(|x| &mut x.entries) {
             f(&Kind::PrintSet, &mut e.print_set);
         }
@@ -2186,6 +2243,7 @@ enum PartOwner {
     Family,
     DetailGroup,
     ModelGroup,
+    Project,
     Element(Id),
 }
 
@@ -2214,6 +2272,7 @@ impl PartOwner {
                     give(&mut member.id, &mut member.guid);
                 }
             }
+            Self::Project => m.revisions.iter_mut().for_each(|r| give(&mut r.id, &mut r.guid)),
             Self::Element(id) => element_parts_mut(m.elements.get_mut(id)?, &mut give),
         }
         debug_assert_eq!(index, assigned.len());

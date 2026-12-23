@@ -346,7 +346,17 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// uncut and without its plants, and lose them on save; a file of 21 holds none of them and needs no step.
 /// 22 also: a tag may lie vertical or along what it names (`Tag.orientation`, issue 873). An earlier build of 22 refuses a tag
 /// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
-pub const FORMAT: u32 = 22;
+/// 22 also: a project may hold tag types (`Model::tag_types`, library entries of kind `tag-type`), and a tag be of one
+/// (`Tag.type_name`) and hold no `offset` while it stands where its type puts it. An earlier build of 22 leaves the types out and
+/// lists them, and refuses a file with a tag that holds none ("missing field `offset`"); a file without them needs no step.
+/// 22 also: a tag's leader may bend, end elsewhere and leave from a side of its words (`Tag.leader_bend`, `leader_end`,
+/// `leader_side`). An earlier build of 22 leaves these out of a file and lists them; a file without them needs no step.
+/// 26: the project's revisions, in order, and the numberings they go by (`Model::revisions`, `Model::revision_numberings`), a
+/// cloud's revision one of them by GUID, a cloud's arcs as long on paper as the project says (`cloud: paper`), the revisions
+/// ticked for a sheet, and clouds a category of their own (`revisioncloud`). A cloud of a file of 22 names its revision as
+/// text: each text becomes a revision of that number, and a view that hid or overrode `line` does the same to clouds. A build
+/// that reads up to 22 would leave the list out and letter a GUID.
+pub const FORMAT: u32 = 26;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -2428,6 +2438,11 @@ impl Schedule {
     pub fn category(&self) -> String {
         crate::commands::category(&self.of)
     }
+
+    /// Whether each sheet it is on has its own table of it, that sheet's revisions: so it may be on many.
+    pub fn by_sheet(&self) -> bool {
+        self.takeoff.is_none() && self.category() == crate::revisions::LIST
+    }
 }
 
 /// A plan view of a level besides the level's own, as Revit's Duplicate View makes one: it looks at the same model through
@@ -2714,10 +2729,25 @@ pub struct Tag {
     /// In its plan's reflected ceiling plan rather than its floor plan.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ceiling: bool,
-    pub offset: P2,
-    /// A line from the tag to what it names.
-    #[serde(default)]
-    pub leader: bool,
+    /// Where it was put, from the point it names; none for a tag of a type that stands where its type puts it
+    /// ([`Model::tag_place`] reads either).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset: Option<P2>,
+    /// Its type (`Model::tag_types`): what it says and how it is drawn. None, one field, as `label` says.
+    #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
+    pub type_name: Option<String>,
+    /// Whether a line runs from the tag to what it names; none, as its type says, and none without a type.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leader: Option<bool>,
+    /// Where its leader bends, from the point it names; none, straight.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leader_bend: Option<P2>,
+    /// Where its leader ends, from the point it names; none, on that point.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leader_end: Option<P2>,
+    /// The side of its words its leader leaves from; none, the way it goes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leader_side: Option<TagSide>,
     /// The field of its host it shows, by the name a schedule of its category gives it (`Type`, `Height`, a project parameter's);
     /// none for the category's usual one (`Tag::usual`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2738,6 +2768,41 @@ pub enum TagOrientation {
     Model,
 }
 
+/// A side of a tag's words, as they read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TagSide {
+    Left,
+    Right,
+    Top,
+    Bottom,
+}
+
+impl TagSide {
+    pub const ALL: [TagSide; 4] = [TagSide::Left, TagSide::Right, TagSide::Top, TagSide::Bottom];
+
+    /// The way from the middle of the words to it, right and up as they read.
+    pub fn way(self) -> P2 {
+        match self {
+            TagSide::Left => P2(-1.0, 0.0),
+            TagSide::Right => P2(1.0, 0.0),
+            TagSide::Top => P2(0.0, 1.0),
+            TagSide::Bottom => P2(0.0, -1.0),
+        }
+    }
+
+    /// The side `way` points to the most.
+    pub fn toward(way: P2) -> TagSide {
+        let level = way.0.abs() >= way.1.abs();
+        match (level, if level { way.0 } else { way.1 } < 0.0) {
+            (true, true) => TagSide::Left,
+            (true, false) => TagSide::Right,
+            (false, true) => TagSide::Bottom,
+            (false, false) => TagSide::Top,
+        }
+    }
+}
+
 impl TagOrientation {
     pub fn is_horizontal(&self) -> bool {
         *self == TagOrientation::Horizontal
@@ -2745,11 +2810,16 @@ impl TagOrientation {
 }
 
 impl Tag {
-    /// The field a tag of category `cat` shows unless it names one: a door's, window's or bar's mark, a room's name, else the type.
+    /// The field a tag of category `cat` shows unless it names one: a door's, window's or bar's mark, a room's or terrain's name, a stair's
+    /// risers, a ramp's slope, else the type.
     pub fn usual(cat: &str) -> &'static str {
         match cat {
             "door" | "window" | "rebar" => msg!("Mark"),
-            "room" => msg!("Name"),
+            // What has no type says what it is called, or how it climbs.
+            "room" | "toposolid" | "toposurface" | "propertyline" => msg!("Name"),
+            "stair" => msg!("Risers"),
+            "ramp" => msg!("Slope"),
+            crate::revisions::CLOUD => msg!("Revision"),
             _ => msg!("Type"),
         }
     }
@@ -3611,6 +3681,9 @@ pub struct Sheet {
     /// uppercase key, which `Model::migrate` gives the title block placed on it.
     #[serde(default, skip_serializing)]
     pub fields: BTreeMap<String, String>,
+    /// The revisions ticked for it by hand, besides those of the clouds it shows ([`Model::revisions_on`]).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub revisions: BTreeSet<Guid>,
 }
 
 impl Sheet {
@@ -4687,6 +4760,7 @@ impl Element {
             Element::Text(_) => "text",
             Element::Annotation(_) => "annotation",
             Element::Table(_) => "table",
+            Element::DetailLine(l) if l.cloud.is_some() => crate::revisions::CLOUD,
             Element::DetailLine(_) => "line",
             Element::FilledRegion(_) => "region",
             Element::DetailGroup(_) => "detailgroup",
@@ -6540,6 +6614,12 @@ pub struct Model {
     /// Its level types, by name: how each level's label reads its height and draws its marker.
     #[serde(default = "crate::elevation_types::level_types")]
     pub level_types: BTreeMap<String, crate::elevation_types::LevelType>,
+    /// Its tag types, by name: what the tags of each say of what they name, and how they are drawn.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub tag_types: BTreeMap<String, crate::tag_types::TagType>,
+    /// The tag type a new tag of each kind takes, by kind ([`crate::tag_types::kinds`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub tag_defaults: BTreeMap<String, String>,
     /// Its section types, by name: the marks, heading and numbering of each.
     #[serde(default = "crate::headings::section_types")]
     pub section_types: BTreeMap<String, crate::headings::SectionType>,
@@ -6608,6 +6688,17 @@ pub struct Model {
     /// Where it stands in the world: its Project Base Point, its Survey Point and its locations.
     #[serde(default, skip_serializing_if = "crate::coordinates::Coordinates::is_default")]
     pub coordinates: crate::coordinates::Coordinates,
+    /// The project's revisions, in order ([`crate::revisions`]), and the numberings they are numbered by. One of FORMAT 26's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub revisions: Vec<crate::revisions::Revision>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub revision_numberings: BTreeMap<String, crate::revisions::Numbering>,
+    /// How long a revision cloud's arcs are on paper, mm, where the cloud doesn't say.
+    #[serde(default = "crate::revisions::arc")]
+    pub cloud_arc: f64,
+    /// Whether a revision is numbered by its place among the revisions of each sheet, not of the project.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub revisions_by_sheet: bool,
     pub elements: Elements,
     /// The ids and GUIDs of the library: its types, materials, pictures, families, parameters, view filters and
     /// templates, phases, phase filters and design options.
@@ -7202,6 +7293,8 @@ impl Model {
             spot_coordinate_types: crate::spots::types(),
             spot_elevation_types: crate::elevation_types::spot_types(),
             level_types: crate::elevation_types::level_types(),
+            tag_types: BTreeMap::new(),
+            tag_defaults: BTreeMap::new(),
             section_types: crate::headings::section_types(),
             elevation_types: crate::headings::elevation_types(),
             grid_types: crate::grids::types(language),
@@ -7222,6 +7315,10 @@ impl Model {
             spatial_guids: Default::default(),
             demand_factors: BTreeMap::new(),
             coordinates: crate::coordinates::Coordinates::named(language.word(crate::coordinates::INTERNAL)),
+            revisions: Vec::new(),
+            revision_numberings: crate::revisions::numberings(language),
+            cloud_arc: crate::revisions::ARC,
+            revisions_by_sheet: false,
             elements: Elements::new(),
             library: crate::library::Library::default(),
             loaded: BTreeMap::new(),
@@ -7546,6 +7643,7 @@ impl Model {
         m.types.ceiling.insert("Generic - 20mm".into(), CeilingType { thickness: 20.0, grid: 0.0, layers: Vec::new() });
         m.types.ceiling.insert("Tile 600 x 600".into(), CeilingType { thickness: 20.0, grid: 600.0, layers: Vec::new() });
         m.types.railing.insert("Railing - 1000mm".into(), RailingType { height: 1000.0, spacing: 120.0, ..RailingType::default() });
+        crate::tag_types::load_starters(&mut m);
         starter_railings(&mut m, language);
         m.types.room.insert(ROOM_TYPE.into(), RoomType::default());
         m.types.stair = stair_types();
@@ -8712,6 +8810,10 @@ impl Model {
         // 21 to 22 (a door or window in a curtain panel, and a curtain wall type's typical panel) has no step: a file of 21
         // holds none, and `cell` and `default_panel` default to none.
         // 21 to 22 (Russian as a project language): no conversion. Existing names and the project's language stay as saved.
+        // Before 26: revisions are a list, and clouds a category of their own.
+        if self.format < 26 {
+            self.revisions_from_text();
+        }
         self.format = FORMAT;
     }
 
@@ -8766,7 +8868,7 @@ impl Model {
         // A file from before grid types holds none of the grid line patterns either: those its starter types draw in are
         // added. Its `grid_types` are filled from the starter set on reading, so it is the format that tells it apart. One
         // of the same name stays as it is.
-        if self.format < FORMAT {
+        if self.format < 22 {
             for (name, pattern) in crate::lines::grid_patterns(self.language) {
                 self.line_patterns.entry(name).or_insert(pattern);
             }
@@ -8777,6 +8879,21 @@ impl Model {
                 && g.type_name.is_empty()
             {
                 g.type_name = wanted.clone();
+            }
+        }
+    }
+
+    /// A file from before the list of revisions given it: the numberings a project starts with, a revision for each text its
+    /// clouds have, and what each view and template said of lines said of clouds too, which were lines.
+    fn revisions_from_text(&mut self) {
+        if self.revision_numberings.is_empty() {
+            self.revision_numberings = crate::revisions::numberings(self.language);
+        }
+        self.settle_revisions();
+        let views = self.elements.values_mut().filter_map(graphics::graphics_mut);
+        for g in views.chain(self.view_templates.values_mut().map(|t| &mut t.graphics)) {
+            if let Some(o) = g.categories.get("line").cloned() {
+                g.categories.entry(crate::revisions::CLOUD.into()).or_insert(o);
             }
         }
     }
@@ -9430,7 +9547,7 @@ impl Model {
     pub fn annotation_plan(&self, e: &Element) -> Option<Guid> {
         match e {
             Element::Dimension(d) => Some(d.view.unwrap_or(d.level)),
-            Element::Tag(t) => t.view.or_else(|| self.level_of(e)),
+            Element::Tag(t) => self.tag_view(t),
             Element::Text(Note { view, .. })
             | Element::Annotation(Annotation { view, .. })
             | Element::Table(crate::table::Table { view, .. })
@@ -9492,6 +9609,7 @@ impl Model {
             "spotcoordinate" => names(&self.spot_coordinate_types),
             "spot" => names(&self.spot_elevation_types),
             "level" => names(&self.level_types),
+            "tag" => names(&self.tag_types),
             "section" => names(&self.section_types),
             "elevation" => names(&self.elevation_types),
             "grid" => names(&self.grid_types),
@@ -11682,6 +11800,13 @@ impl Model {
                 (!boundary.is_empty()).then(|| boundary.iter().fold(P2(0.0, 0.0), |sum, p| sum + *p) * (1.0 / boundary.len() as f64))
             }
             Element::Toposolid(t) => (!t.boundary.is_empty()).then(|| geom::centroid(&t.boundary)),
+            // The middle of the box about a revision cloud.
+            Element::DetailLine(l) if l.cloud.is_some() => {
+                let pts = l.curve.points();
+                let (first, rest) = pts.split_first()?;
+                let [lo, hi] = rest.iter().fold([*first; 2], |[a, b], p| [P2(a.0.min(p.0), a.1.min(p.1)), P2(b.0.max(p.0), b.1.max(p.1))]);
+                middle(lo, hi)
+            }
             _ => None,
         }
     }
@@ -11735,6 +11860,9 @@ impl Model {
 
     /// [`Model::tag_text`], a room's boundary found among `rooms`.
     pub fn tag_text_with(&self, t: &Tag, rooms: &crate::rooms::Rooms) -> String {
+        if let Some(ty) = self.tag_type(t) {
+            return self.typed_tag(t, ty, Some(rooms)).0.clone();
+        }
         let field = t.label.clone().or_else(|| self.elements.get(t.host).map(|e| Tag::usual(e.category()).to_string()));
         field
             .and_then(|f| crate::schedule::field_text_with(self, t.host, &f, rooms))
@@ -13376,6 +13504,7 @@ impl Model {
     /// not degenerate, doors and windows fit their walls and don't overlap.
     pub fn check(&self) -> Result<(), String> {
         crate::fascia::check_types(self)?;
+        self.check_revisions()?;
         if let Some(g) = self.pinned.iter().find(|g| self.elements.id(**g).is_none()) {
             return Err(format!("`pinned` names an element that is gone ({g})"));
         }
@@ -13575,6 +13704,7 @@ impl Model {
         for (what, n, max) in [
             ("spot elevation types", self.spot_elevation_types.len(), crate::elevation_types::MAX_TYPES),
             ("level types", self.level_types.len(), crate::elevation_types::MAX_TYPES),
+            ("tag types", self.tag_types.len(), crate::tag_types::MAX_TYPES),
         ] {
             if n > max {
                 return Err(format!("the project has {n} {what}; it holds up to {max}"));
@@ -13588,6 +13718,10 @@ impl Model {
                     .check(&format!("spot elevation type `{n}` in this project"))?;
             }
         }
+        for (n, t) in &self.tag_types {
+            t.check(self, n)?;
+        }
+        self.check_tag_defaults()?;
         for (n, t) in &self.level_types {
             t.check(n)?;
             self.check_heading_family(&t.heading, &format!("level type `{n}`"))?;
@@ -15207,6 +15341,9 @@ impl Model {
             | Element::FilledRegion(FilledRegion { view, .. }) => {
                 view_ok(*view, true)?;
                 self.annotation_ok(&who, e)?;
+                if let Element::DetailLine(l) = e {
+                    self.check_cloud(&who, l)?;
+                }
                 // One title block a sheet.
                 if let Element::Annotation(a) = e
                     && self.families.get(&a.family).is_some_and(|f| f.is_title_block())
@@ -16199,7 +16336,9 @@ impl Model {
                 {
                     return Err(format!("{who}: a schedule's title is its first row; it has no viewport title to set"));
                 }
-                if let Some(other) = placed.insert(v.view, v.sheet) {
+                // A revision schedule goes on every sheet, once each: on each it lists that sheet's own.
+                let each = matches!(self.elements.get(v.view), Some(Element::Schedule(sc)) if sc.by_sheet()).then_some(v.sheet);
+                if let Some(other) = placed.insert((v.view, each), v.sheet) {
                     let number = self.sheet(other).map_or("", |s| s.number.as_str());
                     return Err(format!("{who}: {name} is on sheet {number} already; a view goes on one sheet"));
                 }
@@ -16388,7 +16527,11 @@ impl Model {
                 let Some(host) = self.elements.get(t.host) else {
                     return Err(format!("{who}: element {} doesn't exist", t.host));
                 };
-                if let Some(v) = t.view {
+                if let Some(l) = self.cloud(t.host) {
+                    if t.view.is_some() || t.ceiling != l.ceiling {
+                        return Err(format!("{who}: a revision cloud's tag is in the cloud's view; give it no view of its own"));
+                    }
+                } else if let Some(v) = t.view {
                     // A plan view of its host's level, or a detail (callout) of one of that level's plans.
                     let level = self.level_of(e);
                     let detail = matches!(self.elements.get(v), Some(Element::DetailView(_)))
@@ -16405,6 +16548,11 @@ impl Model {
                         t.host
                     ));
                 }
+                for (what, p) in [("leader_bend", t.leader_bend), ("leader_end", t.leader_end)] {
+                    if let Some(p) = p {
+                        point(&format!("{who} `{what}`"), p)?;
+                    }
+                }
                 if let Some(label) = &t.label {
                     let cat = host.category();
                     let fields = crate::schedule::fields(self, cat);
@@ -16413,7 +16561,24 @@ impl Model {
                         return Err(format!("{who}: {cat} {} has no field `{label}`; its fields are: {}", t.host, names.join(", ")));
                     }
                 }
-                point(&format!("{who} offset"), t.offset)?;
+                if let Some(o) = t.offset {
+                    point(&format!("{who} offset"), o)?;
+                }
+                match &t.type_name {
+                    Some(name) => {
+                        let ty = known(&who, name, &self.tag_types)?;
+                        if ty.of != host.category() && !self.tag_kinds(t.host).contains(&ty.of) {
+                            return Err(format!("{who}: tag type `{name}` is for a {}, not {} {}", ty.of, host.category(), t.host));
+                        }
+                        if t.label.is_some() {
+                            return Err(format!(
+                                "{who}: tag type `{name}` says what it shows; change the type, or give the tag no `label`"
+                            ));
+                        }
+                    }
+                    None if t.offset.is_none() => return Err(format!("{who}: a tag of no type needs an `offset`")),
+                    None => {}
+                }
             }
         }
         Ok(())
@@ -16516,6 +16681,8 @@ impl Model {
             spot_coordinate_types,
             spot_elevation_types,
             level_types,
+            tag_types,
+            tag_defaults,
             section_types,
             elevation_types,
             grid_types,
@@ -16536,6 +16703,10 @@ impl Model {
             pinned,
             demand_factors,
             coordinates,
+            revisions,
+            revision_numberings,
+            cloud_arc,
+            revisions_by_sheet,
             classification,
             elements: _,
             library,
@@ -16588,6 +16759,8 @@ impl Model {
             && *spot_coordinate_types == o.spot_coordinate_types
             && *spot_elevation_types == o.spot_elevation_types
             && *level_types == o.level_types
+            && *tag_types == o.tag_types
+            && *tag_defaults == o.tag_defaults
             && *section_types == o.section_types
             && *elevation_types == o.elevation_types
             && *grid_types == o.grid_types
@@ -16608,6 +16781,10 @@ impl Model {
             && *pinned == o.pinned
             && *demand_factors == o.demand_factors
             && *coordinates == o.coordinates
+            && *revisions == o.revisions
+            && *revision_numberings == o.revision_numberings
+            && *cloud_arc == o.cloud_arc
+            && *revisions_by_sheet == o.revisions_by_sheet
             && *classification == o.classification
             && *library == o.library
             && loaded.len() == o.loaded.len()
@@ -16651,8 +16828,8 @@ struct Tally<'a> {
     sheet_numbers: BTreeSet<&'a str>,
     /// The sheets a title block stands on: one each.
     title_blocks: BTreeSet<Guid>,
-    /// Each view on a sheet: the sheet.
-    placed: BTreeMap<Guid, Guid>,
+    /// Each view on a sheet: the sheet. A schedule that goes on many ([`Schedule::by_sheet`]) is one with each.
+    placed: BTreeMap<(Guid, Option<Guid>), Guid>,
     detail_numbers: BTreeSet<(Guid, u64)>,
     /// Openings by host wall, in the order they start along it.
     spans: BTreeMap<Guid, Vec<OpeningSpan>>,

@@ -537,7 +537,7 @@ fn insulation_is_a_detail_line_drawn_as_batt_insulation_its_width_across() {
     let mut s = Session::new();
     let id = line(&mut s, json!({"start": [0, 0], "end": [3000, 0], "insulation": 200}));
     let Some(Element::DetailLine(l)) = s.model.elements.get(id).cloned() else { panic!("a line") };
-    let drawn = l.drawn();
+    let drawn = l.drawn(&s.model);
     let (lo, hi) = drawn.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.1), hi.max(p.1)));
     assert!((lo + 100.0).abs() < 1.0 && (hi - 100.0).abs() < 1.0, "the whole width across: {lo}..{hi}");
     assert!(drawn.len() > 100, "loop after loop");
@@ -575,7 +575,7 @@ fn a_revision_cloud_is_a_detail_line_drawn_as_scallops_bulging_out_of_its_loop()
     let square = json!({"points": [[0, 0], [4000, 0], [4000, 2000], [0, 2000]], "closed": true, "cloud": 500, "revision": "Rev 2"});
     let id = line(&mut s, square);
     let Some(Element::DetailLine(l)) = s.model.elements.get(id).cloned() else { panic!("a line") };
-    let drawn = l.drawn();
+    let drawn = l.drawn(&s.model);
     // Every point is on or outside the square, the furthest about a scallop's rise out.
     let out = |p: &P2| (-p.0).max(p.0 - 4000.0).max(-p.1).max(p.1 - 2000.0);
     assert!(drawn.iter().all(|p| out(p) > -1e-6), "none inside");
@@ -585,7 +585,7 @@ fn a_revision_cloud_is_a_detail_line_drawn_as_scallops_bulging_out_of_its_loop()
     // The same drawn the other way round still bulges out.
     let back = line(&mut s, json!({"points": [[0, 0], [0, 2000], [4000, 2000], [4000, 0]], "closed": true, "cloud": 500}));
     let Some(Element::DetailLine(b)) = s.model.elements.get(back).cloned() else { panic!("a line") };
-    assert!(b.drawn().iter().all(|p| out(p) > -1e-6));
+    assert!(b.drawn(&s.model).iter().all(|p| out(p) > -1e-6));
     assert!(drawn_px_rows(&s.model, id) > 3);
     let (again, _) = Model::read(&s.model.to_json().unwrap_or_default()).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(again.elements, s.model.elements, "saved with its arcs and revision");

@@ -179,6 +179,10 @@ pub const BUILT_IN: &[(&str, &str)] = &[
     ("Sheet Index", "SHEET_INDEX"),
     ("Sheet Count", "SHEET_COUNT"),
     ("Current Revision", "REVISION"),
+    ("Current Revision Date", "REVISION_DATE"),
+    ("Current Revision Description", "REVISION_DESCRIPTION"),
+    ("Current Revision Issued To", "REVISION_ISSUED_TO"),
+    ("Current Revision Issued By", "REVISION_ISSUED_BY"),
     ("Project Name", "PROJECT"),
     ("Project Number", "PROJECT_NUMBER"),
     ("Client Name", "CLIENT"),
@@ -233,6 +237,7 @@ pub fn values_on(m: &Model, a: &crate::model::Annotation, f: &Family) -> Result<
     for (name, key) in BUILT_IN {
         values.insert((*name).to_string(), Val::Text(said.get(*key).cloned().unwrap_or_default()));
     }
+    super::revision_table::tell(m, m.guid(a.view), f, &mut values);
     let info = m.project_info().map(|(_, i)| &i.params);
     for p in &f.parameters {
         let Some(pp) = m.parameters.get(&p.name) else { continue };

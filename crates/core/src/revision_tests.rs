@@ -1,0 +1,455 @@
+//! The project's revisions, driven through commands: rows, numbers, clouds, sheets, issuing, files from before the list.
+
+use serde_json::{Value, json};
+
+use crate::engine::Session;
+use crate::ids::Guid;
+use crate::lines::DetailLine;
+use crate::model::{Element, Id, Model};
+use crate::revisions::{CloudArc, Count, Numbering, RevisionRef};
+
+pub(crate) fn run(s: &mut Session, id: &str, p: Value) -> Value {
+    s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
+}
+
+pub(crate) fn refused(s: &mut Session, id: &str, p: Value) -> String {
+    let before = s.model.clone();
+    let e = s.execute(id, &p).expect_err(id);
+    assert!(s.model.elements == before.elements && s.model.revisions == before.revisions, "{id} left the model changed");
+    e
+}
+
+pub(crate) fn id_of(v: &Value) -> Id {
+    v["id"].as_u64().unwrap_or_else(|| panic!("an id in {v}"))
+}
+
+/// A revision of `description`.
+pub(crate) fn revision(s: &mut Session, description: &str) -> Id {
+    id_of(&run(s, "revision", json!({"description": description})))
+}
+
+/// A square cloud at `(x, y)`, 1 m on a side, in `view`.
+pub(crate) fn cloud(s: &mut Session, view: Value, x: f64, y: f64, more: Value) -> Id {
+    let mut p = json!({"view": view, "points": [[x, y], [x + 1000.0, y], [x + 1000.0, y + 1000.0], [x, y + 1000.0]], "closed": true, "cloud": "paper"});
+    for (k, v) in more.as_object().into_iter().flatten() {
+        p[k] = v.clone();
+    }
+    id_of(&run(s, "detail_line", p))
+}
+
+fn line(s: &Session, id: Id) -> DetailLine {
+    match s.model.elements.get(id) {
+        Some(Element::DetailLine(l)) => l.clone(),
+        e => panic!("a cloud, not {e:?}"),
+    }
+}
+
+fn numbers(s: &Session) -> Vec<String> {
+    s.model.revision_numbers()
+}
+
+/// The descriptions of `sheet`'s revisions.
+fn on(s: &mut Session, sheet: &str) -> Vec<String> {
+    let r = run(s, "revisions", json!({"sheet": sheet}));
+    r["revisions"].as_array().into_iter().flatten().map(|r| r["description"].as_str().unwrap_or_default().to_string()).collect()
+}
+
+fn field(s: &Session, sheet: &str, key: &str) -> String {
+    let id = s.model.sheet_numbered(sheet).expect("a sheet");
+    crate::titleblock::values(&s.model, id, "")[key].clone()
+}
+
+pub(crate) fn read(m: &Model) -> Model {
+    Model::read(&m.to_json().expect("written")).unwrap_or_else(|e| panic!("{e}")).0
+}
+
+fn session(m: Model) -> Session {
+    let mut s = Session::new();
+    s.model = std::sync::Arc::new(m);
+    s
+}
+
+/// A project with the plan of its lowest level on sheet A1, and an empty sheet A2.
+pub(crate) fn sheets() -> (Session, Id) {
+    let mut s = Session::new();
+    let level = *s.model.elements.iter().find(|(_, e)| matches!(e, Element::Level(_))).expect("a level").0;
+    run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "closed": true}));
+    for n in ["A1", "A2"] {
+        run(&mut s, "sheet", json!({"number": n, "name": n, "size": "A3"}));
+    }
+    run(&mut s, "place", json!({"sheet": "A1", "view": level}));
+    (s, level)
+}
+
+#[test]
+fn a_numbering_counts_as_it_says() {
+    let texts = |n: &Numbering, at: &[usize]| at.iter().map(|i| n.text(*i).unwrap_or_default()).collect::<Vec<_>>();
+    let base = Numbering::default();
+    assert_eq!(texts(&base, &[0, 1, 9]), ["1", "2", "10"]);
+    let padded = Numbering { start: 0, digits: 2, prefix: "R".into(), suffix: ".".into(), ..base.clone() };
+    assert_eq!(texts(&padded, &[0, 10]), ["R00.", "R10."]);
+    let letters = Numbering { count: Count::Letters, ..base.clone() };
+    assert_eq!(texts(&letters, &[0, 25, 26, 27, 701, 702]), ["A", "Z", "AA", "AB", "ZZ", "AAA"]);
+    let skipping = Numbering { skip: "io".into(), ..letters };
+    assert_eq!(texts(&skipping, &[7, 8, 13, 23, 24]), ["H", "J", "P", "Z", "AA"]);
+    let list = Numbering { count: Count::List, values: vec!["Bid".into(), "Permit".into()], ..base };
+    assert_eq!((list.text(1).as_deref(), list.text(2)), (Some("Permit"), None));
+}
+
+#[test]
+fn rows_are_numbered_by_their_place_moved_and_typed_over() {
+    let mut s = Session::new();
+    let (a, b, c) = (revision(&mut s, "a"), revision(&mut s, "b"), revision(&mut s, "c"));
+    assert_eq!(numbers(&s), ["1", "2", "3"]);
+    assert!(s.model.library.part(a).is_some_and(|p| p.what == "revision"), "a part with an id of its own");
+    // Letters count on their own, beside the numbers.
+    run(&mut s, "revision", json!({"id": a, "numbering": "Letters"}));
+    assert_eq!(numbers(&s), ["A", "1", "2"]);
+    let row = run(&mut s, "revision_move", json!({"id": c, "to": 1}));
+    assert_eq!((row["sequence"].as_u64(), id_of(&row)), (Some(1), c), "its id goes with it");
+    assert_eq!(numbers(&s), ["1", "A", "2"]);
+    // A number typed stands in its place, which still counts.
+    run(&mut s, "revision", json!({"id": c, "number": "0"}));
+    assert_eq!(numbers(&s), ["0", "A", "2"]);
+    run(&mut s, "revision", json!({"id": c, "number": null}));
+    run(&mut s, "revision", json!({"id": b, "numbering": null}));
+    assert_eq!(numbers(&s), ["1", "A", ""]);
+    let back = read(&s.model);
+    assert!(back.revisions == s.model.revisions && back.revision_numberings == s.model.revision_numberings, "saved as they are");
+    run(&mut s, "undo", json!({}));
+    assert_eq!(numbers(&s), ["1", "A", "2"]);
+    for (cmd, p) in [
+        ("revision", json!({"id": 5, "date": "x"})),
+        ("revision", json!({"numbering": "Roman"})),
+        ("revision", json!({"show": "all"})),
+        ("revision", json!({"description": "two\nlines"})),
+        ("revision", json!({"add_to": ["Z9"]})),
+        ("revision_move", json!({"id": a, "to": 4})),
+        ("revision_move", json!({"id": a, "to": 0})),
+        ("revision_merge", json!({"id": a, "into": a})),
+    ] {
+        refused(&mut s, cmd, p);
+    }
+}
+
+#[test]
+fn numberings_are_renamed_kept_while_used_and_a_list_must_reach() {
+    let mut s = Session::new();
+    run(&mut s, "revision_numbering", json!({"name": "Issues", "count": "list", "values": ["Bid", "Permit"]}));
+    for _ in 0..2 {
+        run(&mut s, "revision", json!({"numbering": "Issues"}));
+    }
+    assert_eq!(numbers(&s), ["Bid", "Permit"]);
+    assert!(refused(&mut s, "revision", json!({})).contains("add to its `values`"), "a third has no value");
+    run(&mut s, "revision_numbering", json!({"name": "Issues", "rename": "Sets", "suffix": " set"}));
+    assert_eq!(numbers(&s), ["Bid set", "Permit set"]);
+    refused(&mut s, "revision_numbering", json!({"name": "Sets", "delete": true}));
+    run(&mut s, "revision_numbering", json!({"name": "Letters", "delete": true}));
+    assert_eq!(numbers(&session(read(&s.model))), ["Bid set", "Permit set"], "named by GUID in the file, and back");
+    for p in [
+        json!({"name": "X", "count": "roman"}),
+        json!({"name": "X", "digits": 0}),
+        json!({"name": "X", "count": "letters", "skip": "ABCDEFGHIJKLMNOPQRSTUVWXY"}),
+        json!({"name": "X", "count": "list"}),
+        json!({"name": "X", "start": -1}),
+        json!({"name": "Sets", "rename": "Numbers"}),
+    ] {
+        refused(&mut s, "revision_numbering", p);
+    }
+}
+
+#[test]
+fn a_new_cloud_is_on_the_open_revision_or_one_made_for_it() {
+    let (mut s, level) = sheets();
+    let first = cloud(&mut s, json!(level), 0.0, 0.0, json!({}));
+    assert_eq!(numbers(&s), ["1"], "the first cloud needs no list first");
+    let b = revision(&mut s, "b");
+    let second = cloud(&mut s, json!(level), 2000.0, 0.0, json!({}));
+    let of = |s: &Session, id| line(s, id).revision;
+    assert_ne!(of(&s, first), of(&s, second));
+    assert_eq!(of(&s, second), s.model.revisions.iter().find(|r| r.id == b).map(|r| RevisionRef::Of(r.guid)));
+    // Named by number or by id; a number the list hasn't is a new revision; null is none.
+    let third = cloud(&mut s, json!(level), 4000.0, 0.0, json!({"revision": "1"}));
+    assert_eq!(of(&s, third), of(&s, first));
+    run(&mut s, "modify", json!({"id": third, "revision": b}));
+    assert_eq!(of(&s, third), of(&s, second));
+    run(&mut s, "modify", json!({"id": third, "revision": "Bulletin 7"}));
+    assert_eq!(numbers(&s), ["1", "2", "Bulletin 7"]);
+    let none = cloud(&mut s, json!(level), 6000.0, 0.0, json!({"revision": null}));
+    assert_eq!(of(&s, none), None);
+    // Listed as a category of its own, with its number.
+    let list = run(&mut s, "elements", json!({"category": "revisioncloud"}));
+    let list = list.as_array().or_else(|| list["elements"].as_array()).cloned().unwrap_or_default();
+    assert_eq!(list.len(), 4, "{list:?}");
+    assert!(list.iter().any(|e| id_of(e) == third && e["revision_number"] == "Bulletin 7"));
+    // One with clouds isn't deleted; merged, its clouds and what the other leaves blank go over.
+    let bulletin = s.model.revisions[2].id;
+    refused(&mut s, "revision_delete", json!({"id": bulletin}));
+    run(&mut s, "revision", json!({"id": bulletin, "date": "1/2/26", "description": "Stair"}));
+    let row = run(&mut s, "revision_merge", json!({"id": bulletin, "into": b}));
+    assert_eq!((row["clouds"].as_u64(), &row["date"], &row["description"]), (Some(2), &json!("1/2/26"), &json!("b")));
+    assert_eq!(of(&s, third), of(&s, second));
+    // A cloud made a plain line again leaves its revision.
+    run(&mut s, "modify", json!({"id": third, "cloud": null}));
+    assert_eq!((of(&s, third), s.model.elements.get(third).map(Element::category)), (None, Some("line")));
+    refused(&mut s, "detail_line", json!({"start": [0, 0], "end": [1000, 0], "cloud": "wide"}));
+}
+
+#[test]
+fn paper_arcs_follow_the_views_scale_and_the_projects_length() {
+    let (mut s, level) = sheets();
+    let id = cloud(&mut s, json!(level), 0.0, 0.0, json!({}));
+    let on_sheet = cloud(&mut s, json!("A1"), 0.0, 0.0, json!({}));
+    let own = cloud(&mut s, json!(level), 0.0, 0.0, json!({"cloud": 250}));
+    let arc = |s: &Session, id| s.model.cloud_arc_of(&line(s, id)).unwrap_or_default();
+    run(&mut s, "scale", json!({"view": level, "scale": 50}));
+    assert_eq!((arc(&s, id), arc(&s, on_sheet), arc(&s, own)), (952.5, 19.05, 250.0));
+    let coarse = line(&s, id).drawn(&s.model).len();
+    run(&mut s, "revision_settings", json!({"cloud_arc": 2.5}));
+    assert_eq!(arc(&s, id), 125.0);
+    assert!(line(&s, id).drawn(&s.model).len() > coarse, "more, shorter arcs");
+    assert!(refused(&mut s, "revision_settings", json!({"cloud_arc": 0})).contains("1 to 200"));
+    assert_eq!(line(&session(read(&s.model)), id).cloud, Some(CloudArc::Paper));
+}
+
+#[test]
+fn a_sheet_has_the_revisions_of_the_clouds_it_shows_and_those_ticked_for_it() {
+    let (mut s, level) = sheets();
+    let (a, b, c) = (revision(&mut s, "a"), revision(&mut s, "b"), revision(&mut s, "c"));
+    cloud(&mut s, json!(level), 0.0, 0.0, json!({"revision": b}));
+    cloud(&mut s, json!("A2"), 50.0, 50.0, json!({"revision": a}));
+    run(&mut s, "revision", json!({"id": c, "add_to": ["A2"], "date": "3/4/26", "issued_by": "RT"}));
+    assert_eq!((on(&mut s, "A1"), on(&mut s, "A2")), (vec!["b".to_string()], vec!["a".to_string(), "c".to_string()]));
+    assert_eq!((field(&s, "A1", "REVISION"), field(&s, "A2", "REVISION")), ("2".to_string(), "3".to_string()));
+    assert_eq!((field(&s, "A2", "REVISION_DATE"), field(&s, "A2", "REVISION_ISSUED_BY")), ("3/4/26".into(), "RT".into()));
+    assert_eq!(field(&s, "A1", "REVISION_DESCRIPTION"), "b");
+    // Cropped away it isn't on the sheet; hidden by its revision it still is.
+    let far = cloud(&mut s, json!(level), 50_000.0, 0.0, json!({"revision": a}));
+    assert_eq!(on(&mut s, "A1"), ["a", "b"]);
+    run(&mut s, "crop", json!({"view": level, "region": [[-2000, -2000], [10000, 10000]]}));
+    assert_eq!(on(&mut s, "A1"), ["b"]);
+    run(&mut s, "delete", json!({"id": far}));
+    run(&mut s, "revision", json!({"id": b, "show": "none"}));
+    assert_eq!(on(&mut s, "A1"), ["b"]);
+    run(&mut s, "revision", json!({"id": c, "remove_from": ["A2"]}));
+    assert_eq!(on(&mut s, "A2"), ["a"]);
+    // One ticked and with no cloud is deleted, and its tick goes with it.
+    run(&mut s, "revision", json!({"id": c, "add_to": ["A2"]}));
+    run(&mut s, "revision_delete", json!({"id": c}));
+    assert_eq!(on(&mut s, "A2"), ["a"]);
+}
+
+#[test]
+fn a_hidden_revisions_clouds_are_not_drawn() {
+    let (mut s, level) = sheets();
+    let r = revision(&mut s, "a");
+    let id = cloud(&mut s, json!(level), 0.0, 0.0, json!({}));
+    let drawn = |s: &Session| crate::render::plan(&s.model, level, 800, 600).owners.contains(&Some(id));
+    assert!(drawn(&s));
+    run(&mut s, "revision", json!({"id": r, "show": "tag"}));
+    assert!(!drawn(&s));
+}
+
+#[test]
+fn what_is_issued_stays_as_it_was_until_issued_is_cleared() {
+    let (mut s, level) = sheets();
+    let (a, b) = (revision(&mut s, "a"), revision(&mut s, "b"));
+    let id = cloud(&mut s, json!(level), 0.0, 0.0, json!({"revision": a}));
+    let row = run(&mut s, "revision", json!({"id": a, "issued": true, "date": "1/2/26"}));
+    assert_eq!(row["sheets"].as_array().map(Vec::len), Some(1));
+    for (cmd, p) in [
+        ("revision", json!({"id": a, "date": "1/3/26"})),
+        ("revision", json!({"id": a, "add_to": ["A2"]})),
+        ("revision_move", json!({"id": b, "to": 1})),
+        ("revision_delete", json!({"id": a})),
+        ("revision_merge", json!({"id": a, "into": b})),
+        ("revision_merge", json!({"id": b, "into": a})),
+        ("revision_numbering", json!({"name": "Numbers", "start": 5})),
+        ("move", json!({"ids": [id], "by": [100, 0]})),
+        ("modify", json!({"id": id, "revision": b})),
+        ("detail_line", json!({"start": [0, 0], "end": [1000, 0], "cloud": "paper", "revision": a})),
+    ] {
+        let e = refused(&mut s, cmd, p.clone());
+        assert!(e.contains("issued"), "{cmd} {p}: {e}");
+    }
+    // Others go on: a row after it, a wall, a cloud of the next one; a copy of its cloud is on the open revision.
+    run(&mut s, "revision", json!({"id": b, "date": "2/2/26"}));
+    revision(&mut s, "c");
+    let copies = run(&mut s, "copy", json!({"ids": [id], "by": [3000, 0]}));
+    let copy = *s.model.elements.iter().rfind(|(_, e)| e.category() == "revisioncloud").expect("a copy").0;
+    assert_ne!(copy, id, "{copies}");
+    assert_eq!(line(&s, copy).revision, s.model.open_revision().map(RevisionRef::Of));
+    run(&mut s, "delete", json!({"id": copy}));
+    // Its cloud taken off for the next issue, the sheet keeps its row, in a file too.
+    run(&mut s, "delete", json!({"id": id}));
+    assert_eq!(on(&mut s, "A1"), ["a"]);
+    assert_eq!(on(&mut session(read(&s.model)), "A1"), ["a"]);
+    // Let go of, it changes again.
+    run(&mut s, "revision", json!({"id": a, "issued": false, "date": "1/3/26"}));
+    run(&mut s, "revision_move", json!({"id": b, "to": 1}));
+    // A sheet deleted leaves the record.
+    run(&mut s, "revision", json!({"id": a, "issued": true}));
+    let sheet = s.model.sheet_numbered("A1").expect("A1");
+    run(&mut s, "delete", json!({"id": sheet}));
+    assert!(s.model.revisions.iter().all(|r| r.issued_sheets.is_empty()));
+}
+
+#[test]
+fn a_file_from_before_the_list_gets_a_revision_for_each_text() {
+    let (mut s, level) = sheets();
+    let ids: Vec<Id> = (0..4).map(|i| cloud(&mut s, json!(level), f64::from(i) * 2000.0, 0.0, json!({"cloud": 500}))).collect();
+    let member = cloud(&mut s, json!(level), 0.0, 5000.0, json!({"cloud": 500}));
+    run(&mut s, "create_group", json!({"ids": [member], "name": "Grp"}));
+    run(&mut s, "graphics", json!({"view": level, "hide": ["line"]}));
+    let mut file: Value = serde_json::from_str(&s.model.to_json().expect("written")).expect("JSON");
+    file["format"] = json!(22);
+    for key in ["revisions", "revision_numberings", "cloud_arc"] {
+        file.as_object_mut().expect("an object").remove(key);
+    }
+    // Texts as 22 held them, in the order they weren't issued; one cloud has none.
+    fn old(v: &mut Value, texts: &mut Vec<Option<&str>>) {
+        match v {
+            Value::Object(o) => {
+                if o.contains_key("cloud") {
+                    match texts.pop().unwrap_or(Some("Rev 2")) {
+                        Some(t) => o.insert("revision".into(), json!(t)),
+                        None => o.remove("revision"),
+                    };
+                }
+                o.values_mut().for_each(|x| old(x, texts));
+            }
+            Value::Array(a) => a.iter_mut().for_each(|x| old(x, texts)),
+            _ => {}
+        }
+    }
+    old(&mut file["elements"], &mut vec![None, Some("Rev 2"), Some("Rev 9"), Some("Rev 10")]);
+    old(&mut file["detail_groups"], &mut vec![]);
+    let (m, left_out) = Model::read(&file.to_string()).unwrap_or_else(|e| panic!("{e}"));
+    assert!(left_out.is_empty(), "{left_out:?}");
+    m.check().unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(m.revision_numbers(), ["Rev 2", "Rev 9", "Rev 10"]);
+    let mut s = session(m);
+    assert_eq!(field(&s, "A1", "REVISION"), "Rev 10", "as its title block lettered it");
+    assert_eq!(ids.iter().filter(|id| line(&s, **id).revision.is_none()).count(), 1);
+    assert!(s.model.detail_groups["Grp"].members.iter().all(|m| match &m.element {
+        Element::DetailLine(l) => l.revision == Some(RevisionRef::Of(s.model.revisions[0].guid)),
+        _ => false,
+    }));
+    let view = s.model.elements.get(level).and_then(|e| if let Element::Level(l) = e { Some(l.graphics.clone()) } else { None });
+    assert!(view.is_some_and(|g| g.categories["revisioncloud"].hidden), "hidden with lines, as they were");
+    // The next one counts on from them.
+    run(&mut s, "revision", json!({}));
+    assert_eq!(numbers(&s)[3], "4");
+}
+
+#[test]
+fn a_cloud_brought_from_another_project_brings_its_revision() {
+    let (mut from, level) = sheets();
+    revision(&mut from, "a");
+    let r = revision(&mut from, "b");
+    let id = cloud(&mut from, json!(level), 0.0, 0.0, json!({}));
+    run(&mut from, "revision", json!({"id": r, "issued": true}));
+    // The other project's own 1 and 2 are other revisions, whatever their numbers.
+    let mut other = Session::new();
+    revision(&mut other, "theirs");
+    let issued = revision(&mut other, "theirs, issued");
+    run(&mut other, "revision", json!({"id": issued, "issued": true}));
+    let mut to = other.model.as_ref().clone();
+    let made = crate::insert::insert(&mut to, &from.model, &[id]).unwrap_or_else(|e| panic!("{e}"));
+    to.sync_library();
+    to.check().unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(to.revision_numbers(), ["1", "2", "3"], "counted on from what is there");
+    assert_eq!((to.revisions[2].description.as_str(), to.revisions[2].issued), ("b", false));
+    assert!(to.revisions[2].guid != Guid::default() && to.revisions[2].id != 0);
+    assert!(made.library.contains(&"revision: 3 - b".to_string()), "{:?}", made.library);
+    let of = to.clouds_drawn().next().and_then(|(_, l)| l.revision.clone());
+    assert_eq!(of, Some(RevisionRef::Of(to.revisions[2].guid)));
+}
+
+#[test]
+fn a_copied_group_adds_no_cloud_to_an_issued_revision() {
+    let (mut s, level) = sheets();
+    let a = revision(&mut s, "a");
+    let c = cloud(&mut s, json!(level), 0.0, 0.0, json!({}));
+    let l = id_of(&run(&mut s, "detail_line", json!({"view": level, "start": [0, 0], "end": [1000, 0]})));
+    let g = id_of(&run(&mut s, "create_group", json!({"ids": [c, l]})));
+    run(&mut s, "copy", json!({"ids": [g], "by": [2000, 0]}));
+    run(&mut s, "revision", json!({"id": a, "issued": true}));
+    let e = refused(&mut s, "copy", json!({"ids": [g], "by": [4000, 0]}));
+    assert!(e.contains("issued") && e.contains("ungroup"), "{e}");
+    // A line of the group's alone, and a wall, go on as before.
+    run(&mut s, "copy", json!({"ids": [l], "by": [0, 9000]}));
+    run(&mut s, "revision", json!({"id": a, "issued": false}));
+    run(&mut s, "copy", json!({"ids": [g], "by": [4000, 0]}));
+    assert_eq!(s.model.clouds_drawn().count(), 3);
+}
+
+#[test]
+fn a_copy_of_an_issued_cloud_starts_a_revision_where_none_is_open() {
+    let (mut s, level) = sheets();
+    let a = revision(&mut s, "a");
+    let c = cloud(&mut s, json!(level), 0.0, 0.0, json!({}));
+    run(&mut s, "revision", json!({"id": a, "issued": true}));
+    run(&mut s, "copy", json!({"ids": [c], "by": [3000, 0]}));
+    assert_eq!(numbers(&s), ["1", "2"]);
+    let next = s.model.revisions[1].clone();
+    assert!(next.id != 0 && !next.issued);
+    assert_eq!(s.model.clouds_of(next.guid, None).len(), 1);
+}
+
+#[test]
+fn a_row_says_why_it_is_on_each_sheet_and_comes_off_what_it_was_issued_with() {
+    let (mut s, level) = sheets();
+    let a = revision(&mut s, "a");
+    let c = cloud(&mut s, json!(level), 0.0, 0.0, json!({}));
+    let by = |r: &Value| -> Vec<(String, Value)> {
+        r["sheets"].as_array().into_iter().flatten().map(|s| (s["number"].as_str().unwrap_or_default().into(), s["by"].clone())).collect()
+    };
+    let r = run(&mut s, "revision", json!({"id": a, "add_to": ["A2"]}));
+    assert_eq!(by(&r), [("A1".into(), json!(["cloud"])), ("A2".into(), json!(["added"]))]);
+    let r = run(&mut s, "revision", json!({"id": a, "issued": true}));
+    assert_eq!(by(&r), [("A1".into(), json!(["cloud", "issued"])), ("A2".into(), json!(["added", "issued"]))]);
+    run(&mut s, "delete", json!({"id": c}));
+    let r = run(&mut s, "revision", json!({"id": a, "issued": false}));
+    assert_eq!(by(&r)[0], ("A1".into(), json!(["issued"])), "kept after Issued is cleared");
+    let r = run(&mut s, "revision", json!({"id": a, "remove_from": ["A1", "A2"]}));
+    assert_eq!(by(&r), []);
+}
+
+#[test]
+fn two_revisions_cannot_be_typed_one_number() {
+    let mut s = Session::new();
+    let [a, b] = ["a", "b"].map(|d| revision(&mut s, d));
+    let e = refused(&mut s, "revision", json!({"id": b, "number": "1"}));
+    assert!(e.contains("already"), "{e}");
+    run(&mut s, "revision", json!({"id": b, "number": "3"}));
+    // One counted into it is kept, and says so.
+    let c = run(&mut s, "revision", json!({"description": "c"}));
+    assert_eq!(c["number"], "3");
+    assert!(c["note"].as_str().is_some_and(|n| n.contains(&b.to_string())), "{c}");
+    assert!(run(&mut s, "revision", json!({"id": a, "description": "A"}))["note"].is_null());
+}
+
+#[test]
+fn an_edit_is_no_dearer_for_the_revisions_issued_by_sheet() {
+    let (mut s, level) = sheets();
+    let a = revision(&mut s, "a");
+    cloud(&mut s, json!(level), 0.0, 0.0, json!({}));
+    run(&mut s, "revision_settings", json!({"by_sheet": true}));
+    run(&mut s, "revision", json!({"id": a, "issued": true}));
+    let differ = |s: &mut Session, id: &str, p: Value| {
+        let before = s.model.clone();
+        run(s, id, p);
+        crate::revisions::sheet_numbers_may_differ(&before, &s.model)
+    };
+    assert!(!differ(&mut s, "wall", json!({"points": [[0, 9000], [3000, 9000]]})), "a wall moves no revision");
+    assert!(!differ(&mut s, "detail_line", json!({"view": level, "start": [0, 0], "end": [1000, 0]})), "nor does a line");
+    assert!(differ(&mut s, "crop", json!({"view": level, "region": [[-2000, -2000], [10000, 10000]]})));
+    assert!(differ(&mut s, "revision", json!({"description": "b"})));
+    let b = s.model.revisions[1].id;
+    assert!(differ(&mut s, "revision", json!({"id": b, "add_to": ["A1"]})));
+    // And one that would shift the issued number is still caught.
+    run(&mut s, "revision", json!({"id": b, "remove_from": ["A1"]}));
+    run(&mut s, "revision_move", json!({"id": b, "to": 1}));
+    assert!(refused(&mut s, "revision", json!({"id": b, "add_to": ["A1"]})).contains("on sheet A1"));
+}

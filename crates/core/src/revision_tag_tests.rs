@@ -1,0 +1,179 @@
+//! Tags drawn by annotation families, and the revision tag: a triangle with the number, placed with each cloud, changed as any
+//! family is.
+
+use serde_json::{Value, json};
+
+use crate::engine::Session;
+use crate::geom::P2;
+use crate::model::{Element, Id, Tag};
+use crate::revisions::{CLOUD, TAG};
+
+fn run(s: &mut Session, id: &str, p: Value) -> Value {
+    s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
+}
+
+fn id_of(v: &Value) -> Id {
+    v.as_u64().unwrap_or_else(|| panic!("an id, not {v}"))
+}
+
+/// A square cloud, 1 m on a side from the origin, in `view`: it and its tag.
+fn cloud(s: &mut Session, view: &str) -> (Id, Id) {
+    let points = json!([[0, 0], [1000, 0], [1000, 1000], [0, 1000]]);
+    let r = run(s, "detail_line", json!({"view": view, "points": points, "closed": true, "cloud": 200}));
+    (id_of(&r["id"]), id_of(&r["tag"]))
+}
+
+fn tag(s: &Session, id: Id) -> Tag {
+    match s.model.elements.get(id) {
+        Some(Element::Tag(t)) => t.clone(),
+        e => panic!("a tag, not {e:?}"),
+    }
+}
+
+fn said(s: &Session, id: Id) -> String {
+    s.model.tag_text(&tag(s, id))
+}
+
+/// How many of the things drawing `view` draws are of element `id`.
+fn drawn(s: &Session, view: &str, id: Id) -> usize {
+    let m = &s.model;
+    let d = match m.sheet_numbered(view) {
+        Some(sheet) => crate::sheet::draw(m, sheet),
+        None => crate::sheet::draw_view(m, m.view_named(view).expect("a view"), 0.02),
+    }
+    .expect("a drawing");
+    d.owners.iter().filter(|o| **o == Some(id)).count()
+}
+
+#[test]
+fn a_cloud_gets_a_triangle_with_its_revisions_number() {
+    let mut s = Session::new();
+    run(&mut s, "revision", json!({"number": "A7", "date": "2/3/2026"}));
+    let (c, t) = cloud(&mut s, "Level 1");
+    assert_eq!(said(&s, t), "A7");
+    let ty = &s.model.tag_types[TAG];
+    assert_eq!((ty.of.as_str(), s.model.tag_defaults[CLOUD].as_str()), (CLOUD, TAG));
+    assert_eq!(s.model.families[TAG].symbols.len(), 3, "a mask, a triangle and a label");
+    // Past the top right corner of the cloud, at the plan's scale, and clear of it.
+    let (_, head) = s.model.tag_head(&tag(&s, t)).expect("a head");
+    assert!(head.0 > 1000.0 && head.1 > 1000.0 && head.0 < 2500.0 && head.1 < 2500.0, "{head:?}");
+    assert!(drawn(&s, "Level 1", t) >= 3);
+    // A second cloud makes no second type; one asked to have none has none.
+    let r = run(&mut s, "detail_line", json!({"centre": [9000, 0], "radius": 500, "cloud": "paper", "tag": false}));
+    assert!(r.get("tag").is_none());
+    cloud(&mut s, "Level 1");
+    assert_eq!(s.model.tag_types.values().filter(|t| t.of == CLOUD).count(), 1);
+    // The number is read, never kept.
+    run(&mut s, "revision", json!({"id": "A7", "number": "B"}));
+    assert_eq!(said(&s, t), "B");
+    run(&mut s, "delete", json!({"ids": [c]}));
+    assert!(s.model.elements.get(t).is_none(), "a tag goes with its cloud");
+}
+
+#[test]
+fn its_family_is_changed_as_any_other() {
+    let mut s = Session::new();
+    run(&mut s, "revision", json!({"date": "2/3/2026"}));
+    let (_, t) = cloud(&mut s, "Level 1");
+    let before = drawn(&s, "Level 1", t);
+    let mut symbols = serde_json::to_value(&s.model.families[TAG].symbols).unwrap();
+    let list = symbols.as_array_mut().unwrap();
+    list.push(json!({"line": [[-8, -5], [8, -5]]}));
+    list.push(json!({"text": {"at": [0, -8], "height": 4, "value": "{Revision Date}", "align": "center"}}));
+    run(&mut s, "family", json!({"name": TAG, "symbols": symbols}));
+    assert_eq!(said(&s, t), "1\n2/3/2026");
+    assert!(drawn(&s, "Level 1", t) > before);
+    // Wider now, so it stands farther off.
+    let far = s.model.tag_head(&tag(&s, t)).unwrap().1;
+    assert!(far.0 > 1000.0 + 8.0 * 50.0, "{far:?}");
+}
+
+#[test]
+fn a_tag_shows_in_a_section_and_on_a_sheet_as_its_cloud_does() {
+    let mut s = Session::new();
+    run(&mut s, "section", json!({"name": "S", "start": [0, 0], "end": [5000, 0]}));
+    run(&mut s, "sheet", json!({"number": "A1"}));
+    for view in ["S", "A1"] {
+        let (c, t) = cloud(&mut s, view);
+        assert!(drawn(&s, view, t) >= 3, "{view}");
+        let r = run(&mut s, "revision", json!({}));
+        run(&mut s, "modify", json!({"id": c, "revision": r["id"]}));
+        run(&mut s, "revision", json!({"id": r["id"], "show": "tag"}));
+        assert!(drawn(&s, view, t) >= 3 && drawn(&s, view, c) == 0, "{view}: the tag alone");
+        run(&mut s, "revision", json!({"id": r["id"], "show": "none"}));
+        assert_eq!(drawn(&s, view, t), 0, "{view}: neither");
+        run(&mut s, "revision", json!({"id": r["id"], "show": "cloud_and_tag"}));
+    }
+}
+
+#[test]
+fn a_moved_tags_leader_ends_on_the_cloud() {
+    let mut s = Session::new();
+    let (c, t) = cloud(&mut s, "Level 1");
+    run(&mut s, "modify", json!({"id": t, "offset": [4000, 0]}));
+    let m = &s.model;
+    let end = m.anchor(c).unwrap() + m.tag_leader_end(&tag(&s, t), P2(4000.0, 0.0));
+    assert!((1000.0..1200.0).contains(&end.0) && (0.0..=1000.0).contains(&end.1), "{end:?}");
+    assert!(m.tag_leads(&tag(&s, t), P2(4000.0, 0.0), "1"));
+    // Taken along by the cloud.
+    run(&mut s, "move", json!({"ids": [c], "by": [100, 0]}));
+    assert_eq!(s.model.tag_head(&tag(&s, t)).unwrap().1, P2(4600.0, 500.0));
+}
+
+#[test]
+fn clouds_without_a_default_type_get_no_tag_and_are_tagged_by_hand() {
+    let mut s = Session::new();
+    let (c, t) = cloud(&mut s, "Level 1");
+    run(&mut s, "tag_type", json!({"name": TAG, "default": false}));
+    let r = run(&mut s, "detail_line", json!({"centre": [9000, 0], "radius": 500, "cloud": "paper"}));
+    assert!(r.get("tag").is_none());
+    let more = run(&mut s, "tag", json!({"ids": [r["id"], c], "type": TAG}));
+    assert_eq!(more["ids"].as_array().map(Vec::len), Some(2));
+    assert_eq!(said(&s, id_of(&more["ids"][0])), said(&s, t));
+    let e = s.execute("modify", &json!({"id": t, "view": s.model.view_named("Level 1")})).expect_err("a view of its own");
+    assert!(e.contains("cloud's view"), "{e}");
+}
+
+#[test]
+fn a_family_draws_any_kinds_tags_and_reads_its_fields() {
+    let mut s = Session::new();
+    let w = run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0]]}));
+    let d = run(&mut s, "door", json!({"wall": w["ids"][0], "offset": 3000, "mark": "D7"}));
+    let label = |v: &str, y: f64| json!({"text": {"at": [0, y], "height": 2.5, "value": v}});
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Door Bubble", "category": "annotation", "types": {"Standard": {}}, "parameters": [
+        {"name": "Mark", "kind": "text", "instance": true, "value": ""},
+        {"name": "Width", "kind": "length", "instance": true, "value": 1},
+        {"name": "Note", "kind": "text", "instance": true, "value": "own"}],
+        "symbols": [label("{Mark}", 0.0), label("{Note}", -5.0)]}),
+    );
+    run(&mut s, "tag_type", json!({"name": "Bubble", "of": "door", "family": "Door Bubble"}));
+    let t = id_of(&run(&mut s, "tag", json!({"ids": [d["id"]], "type": "Bubble"}))["ids"][0]);
+    assert_eq!(said(&s, t), "D7\nown");
+    let given = json!({"family": "Door Bubble", "params": {"Note": "fire"}});
+    run(&mut s, "tag_type", json!({"name": "Bubble", "family": given}));
+    assert_eq!(said(&s, t), "D7\nfire");
+    // Its parameter, its type and the family itself renamed, the tag type still is drawn by it.
+    run(&mut s, "tag_type", json!({"name": "Bubble", "family": {"family": "Door Bubble", "type": "Standard", "params": {"Note": "fire"}}}));
+    run(&mut s, "family", json!({"name": "Door Bubble", "parameter": {"name": "Note", "rename": "Remark"}}));
+    assert_eq!(said(&s, t), "D7\nfire");
+    run(&mut s, "rename_type", json!({"family": "Door Bubble", "type": "Standard", "name": "Plain"}));
+    run(&mut s, "family", json!({"name": "Door Bubble", "rename": "Door Tag 2"}));
+    assert_eq!(said(&s, t), "D7\nfire");
+    assert_eq!(s.model.tag_types["Bubble"].family.as_ref().map(|f| f.family.as_str()), Some("Door Tag 2"));
+    assert!(s.execute("tag_type", &json!({"name": "Bubble", "family": "Nothing"})).is_err());
+    run(&mut s, "tag_type", json!({"name": "Bubble", "family": null}));
+    assert_eq!(said(&s, t), "D7");
+}
+
+#[test]
+fn a_duplicated_view_has_its_clouds_tags_on_its_own_clouds() {
+    let mut s = Session::new();
+    let (c, _) = cloud(&mut s, "Level 1");
+    run(&mut s, "duplicate_view", json!({"view": "Level 1", "mode": "detailing", "name": "Copy"}));
+    let m = &s.model;
+    let copy = m.clouds_drawn().map(|(id, _)| id).find(|id| *id != c).expect("a copy");
+    assert_eq!((m.cloud_tags(c).len(), m.cloud_tags(copy).len()), (1, 1));
+}
