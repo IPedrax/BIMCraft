@@ -19,7 +19,7 @@ const LAP: f32 = 0.5;
 const WORDS: f64 = 400.0;
 
 /// How many tags sent from their usual place have others make way, at most: what a hand draws or a paste brings.
-const FEW: usize = 64;
+const WAYS: usize = 64;
 
 /// The side of a cell of [`Taken`], the same pixels, and the most cells a side of a box may take before it is looked at for every tag.
 const CELL: f32 = 60.0;
@@ -369,7 +369,7 @@ pub(crate) fn arrange(m: &mut Model, ids: &[Id], moved: bool) -> (Vec<Id>, Vec<I
     let sent: Vec<Id> =
         ids.iter().copied().filter(|id| matches!(m.elements.get(*id), Some(Element::Tag(t)) if t.found && slack(m, t) == 0)).collect();
     // As many as a hand or a paste makes; past that Arrange Tags looks at them together.
-    for id in sent.into_iter().take(FEW) {
+    for id in sent.into_iter().take(WAYS) {
         let Some(Element::Tag(t)) = m.elements.get(id) else { continue };
         let Some(way) = make_way(m, t, Some(id)) else { continue };
         for (id, offset) in way.into_iter().chain([(id, None)]) {
