@@ -597,6 +597,9 @@ mod survey_tests;
 mod tag_orientation_tests;
 #[cfg(test)]
 mod tag_section_tests;
+pub mod tag_types;
+#[cfg(test)]
+mod tag_types_tests;
 #[cfg(test)]
 mod takeoff_tests;
 #[cfg(test)]

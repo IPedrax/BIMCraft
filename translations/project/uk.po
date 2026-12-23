@@ -1729,6 +1729,98 @@ msgstr "Коротка назва типу, яку показують марки
 msgid "Type Mark"
 msgstr "Марка типу"
 
+#: crates/core/src/tag_types.rs:135
+msgid "Above"
+msgstr "Зверху"
+
+#: crates/core/src/tag_types.rs:172
+msgid "Always"
+msgstr "Завжди"
+
+#: crates/core/src/tag_types.rs:678
+msgid "Beam Tag"
+msgstr "Марка балки"
+
+#: crates/core/src/tag_types.rs:137
+msgid "Below"
+msgstr "Знизу"
+
+#: crates/core/src/tag_types.rs:134
+msgid "Beside"
+msgstr "Поруч"
+
+#: crates/core/src/tag_types.rs:73
+msgid "Box"
+msgstr "Прямокутник"
+
+#: crates/core/src/tag_types.rs:674
+msgid "Ceiling Tag"
+msgstr "Марка стелі"
+
+#: crates/core/src/tag_types.rs:136
+msgid "Centered"
+msgstr "По центру"
+
+#: crates/core/src/tag_types.rs:75
+msgid "Circle"
+msgstr "Коло"
+
+#: crates/core/src/tag_types.rs:676
+msgid "Component Tag"
+msgstr "Марка компонента"
+
+#: crates/core/src/tag_types.rs:669
+msgid "Door Tag"
+msgstr "Марка дверей"
+
+#: crates/core/src/tag_types.rs:673
+msgid "Floor Tag"
+msgstr "Марка підлоги"
+
+#: crates/core/src/tag_types.rs:74
+msgid "Hexagon"
+msgstr "Шестикутник"
+
+#: crates/core/src/tag_types.rs:138
+msgid "Left"
+msgstr "Ліворуч"
+
+#: crates/core/src/tag_types.rs:173
+msgid "Never"
+msgstr "Ніколи"
+
+#: crates/core/src/tag_types.rs:72
+msgid "None"
+msgstr "Немає"
+
+#: crates/core/src/tag_types.rs:139
+msgid "Right"
+msgstr "Праворуч"
+
+#: crates/core/src/tag_types.rs:675
+msgid "Roof Tag"
+msgstr "Марка даху"
+
+#: crates/core/src/tag_types.rs:671
+msgid "Room Tag"
+msgstr "Марка приміщення"
+
+#: crates/core/src/tag_types.rs:677
+msgid "Structural Column Tag"
+msgstr "Марка несучої колони"
+
+#: crates/core/src/tag_types.rs:672
+msgid "Wall Tag"
+msgstr "Марка стіни"
+
+#: crates/core/src/tag_types.rs:171
+msgid "When Moved Away"
+msgstr "Коли відсунуто"
+
+#: crates/core/src/tag_types.rs:670
+msgid "Window Tag"
+msgstr "Марка вікна"
+
 #: crates/core/src/title_starters.rs:76
 #~ msgid "Address"
 #~ msgstr "Адреса"

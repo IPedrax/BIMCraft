@@ -966,8 +966,11 @@ impl BimApp {
             (Some(q), Tool::Tag) => {
                 if let Some(host) = pick(&self.cut, &d, q).filter(|h| !matches!(model.elements.get(*h), Some(Element::Tag(_)))) {
                     let label = self.tag_label.trim();
-                    let mut p = json!({"ids": [host], "view": id, "leader": self.tag_leader, "label": (!label.is_empty()).then_some(label),
+                    let mut p = json!({"ids": [host], "view": id, "label": (!label.is_empty()).then_some(label),
                         "orientation": self.tag_orientation});
+                    if self.tag_leader {
+                        p["leader"] = json!(true);
+                    }
                     // Its head where the click is, as Revit's: the offset from where it points in this view.
                     let plane = bimcraft_core::drawing_plane::DrawingPlane::of(&model, id);
                     if let Some(anchor) = plane.zip(model.tag_point(host)).map(|(plane, p)| plane.project(p)) {

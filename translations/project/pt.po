@@ -2190,6 +2190,98 @@ msgstr ""
 msgid "Type Mark"
 msgstr ""
 
+#: crates/core/src/tag_types.rs:135
+msgid "Above"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:172
+msgid "Always"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:678
+msgid "Beam Tag"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:137
+msgid "Below"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:134
+msgid "Beside"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:73
+msgid "Box"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:674
+msgid "Ceiling Tag"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:136
+msgid "Centered"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:75
+msgid "Circle"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:676
+msgid "Component Tag"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:669
+msgid "Door Tag"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:673
+msgid "Floor Tag"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:74
+msgid "Hexagon"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:138
+msgid "Left"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:173
+msgid "Never"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:72
+msgid "None"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:139
+msgid "Right"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:675
+msgid "Roof Tag"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:671
+msgid "Room Tag"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:677
+msgid "Structural Column Tag"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:672
+msgid "Wall Tag"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:171
+msgid "When Moved Away"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:670
+msgid "Window Tag"
+msgstr ""
+
 #: crates/core/src/loads.rs:83
 #~ msgid "bath"
 #~ msgstr "banheiro"

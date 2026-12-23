@@ -581,9 +581,10 @@ impl<'a> Scene<'a> {
                 // The rest is a plan's: a section has none of it.
                 _ if !plan => {}
                 Element::Tag(t) if in_either(m, e, view) && m.elements.id(t.host).is_some_and(|id| look.shows(id)) => {
-                    if let Some(host) = m.tag_anchor(t) {
-                        s.points.push((host + t.offset, Kind::Anchor, of));
-                        if t.leader {
+                    if let Some((host, head)) = m.tag_head(t) {
+                        s.points.push((head, Kind::Anchor, of));
+                        // Typed, its leader comes as its type says too; what it says is kept.
+                        if t.leader.unwrap_or_else(|| t.type_name.is_some() && m.tag_leads(t, head - host, &m.tag_text(t))) {
                             s.points.push((host, Kind::Anchor, of));
                         }
                     }
@@ -2994,7 +2995,7 @@ mod tests {
             })
             .expect("the tag the command made");
         let host = s.model.anchor(tag.host).unwrap();
-        let head = host + tag.offset;
+        let head = s.model.tag_head(tag).unwrap().1;
         let o = Snaps::default();
         assert_eq!(
             at(&s.model, host + P2(20.0, 20.0), &[], &o),

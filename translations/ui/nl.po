@@ -40549,6 +40549,137 @@ msgstr ""
 msgid "Type Mark"
 msgstr ""
 
+#: crates/ui-egui/src/tagtypes.rs:214
+msgid "A tag type for each common kind, the default of kinds that have none."
+msgstr ""
+
+#: crates/core/src/tag_types.rs:678
+msgid "Beam Tag"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:134
+msgid "Beside"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:73
+msgid "Box"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:674
+msgid "Ceiling Tag"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:136
+msgid "Centered"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:676
+msgid "Component Tag"
+msgstr ""
+
+#: crates/ui-egui/src/tagtypes.rs:270
+msgid "Default for {}"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:669
+msgid "Door Tag"
+msgstr ""
+
+#: crates/ui-egui/src/tagtypes.rs:272
+msgid "Drawing's lettering"
+msgstr ""
+
+#: crates/ui-egui/src/tagtypes.rs:184
+msgid "Everything in this view has a tag"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:673
+msgid "Floor Tag"
+msgstr ""
+
+#: crates/ui-egui/src/tagtypes.rs:289
+msgid "Gap on Paper"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:74
+msgid "Hexagon"
+msgstr ""
+
+#: crates/ui-egui/src/tagtypes.rs:213
+msgid "Load Starter Types"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3667
+#: crates/ui-egui/src/tagtypes.rs:203
+msgid "No Type"
+msgstr ""
+
+#: crates/ui-egui/src/tagtypes.rs:296
+msgid "Orientation of New Tags"
+msgstr ""
+
+#: crates/ui-egui/src/context.rs:115
+msgid "Put Tag Back"
+msgstr ""
+
+#: crates/ui-egui/src/tagtypes.rs:125
+#: crates/ui-egui/src/tagtypes.rs:126
+msgid "Remove Parameter"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:675
+msgid "Roof Tag"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:671
+msgid "Room Tag"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:677
+msgid "Structural Column Tag"
+msgstr ""
+
+#: crates/core/src/commands.rs:2638
+msgid "Tag Types"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7085
+msgid "Tag what has no tag in this view: doors, windows and the kinds you tick"
+msgstr ""
+
+#: crates/ui-egui/src/tagtypes.rs:122
+msgid "The next parameter starts a new line."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3689
+msgid "These tags name different kinds of element, and a tag type is for one."
+msgstr ""
+
+#: crates/ui-egui/src/tagtypes.rs:282
+msgid "Transparent Background"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:672
+msgid "Wall Tag"
+msgstr ""
+
+#: crates/ui-egui/src/tagtypes.rs:197
+msgid "What has no tag in this view yet. Each gets its kind's default tag type."
+msgstr ""
+
+#: crates/core/src/tag_types.rs:171
+msgid "When Moved Away"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:670
+msgid "Window Tag"
+msgstr ""
+
+#: crates/ui-egui/src/tagtypes.rs:83
+#: crates/ui-egui/src/tagtypes.rs:259
+msgid "{} Tag"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 in (19,05 mm) bindmarge"

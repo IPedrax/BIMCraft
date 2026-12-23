@@ -150,7 +150,7 @@ fn point(m: &Model, plan: bool, e: &Element) -> Option<P2> {
         Element::Spot(sp) if plan => Some(sp.at),
         Element::Spot(sp) if !sp.slope => Some(P2(sp.at.0, m.spot_value(sp).unwrap_or(sp.at.1))),
         Element::Dimension(d) => Some(d.at),
-        Element::Tag(t) => m.tag_anchor(t).map(|a| a + t.offset),
+        Element::Tag(t) => m.tag_head(t).map(|(_, head)| head),
         _ => None,
     }
 }
@@ -273,8 +273,7 @@ impl Shown {
 
     /// Whether plan tag `t` shows: its head where it is taken, and past the crop region only when what it names is in it.
     pub(crate) fn tag(&self, m: &Model, t: &Tag) -> bool {
-        let Some(at) = m.tag_anchor(t) else { return false };
-        let head = at + t.offset;
+        let Some((_, head)) = m.tag_head(t) else { return false };
         self.takes(head) && (self.in_model(head) || m.elements.id(t.host).is_some_and(|h| self.reaches(m, h)))
     }
 

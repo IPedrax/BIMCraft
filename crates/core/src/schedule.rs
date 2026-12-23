@@ -1977,6 +1977,19 @@ pub fn field_text_with(m: &Model, id: impl crate::ids::Key, name: &str, rooms: &
     Some(shown_to(m.units, m.decimals, kind, &v))
 }
 
+/// [`field_text_with`] as words of their own say it, with no heading over them: an area or a volume with its unit, unless the
+/// project's units leave it off.
+pub(crate) fn field_said_with(m: &Model, id: impl crate::ids::Key, name: &str, rooms: &Rooms) -> Option<String> {
+    let id = m.elements.id(id)?;
+    match field_value_with(m, id, name, rooms)? {
+        (kind @ (Kind::Area | Kind::Volume), v) => {
+            let show = Show { units: m.units, display: &m.display, decimals: m.decimals, show_units: true, signs: None, rounding: None };
+            Some(shown_style(show, kind, &v))
+        }
+        _ => field_text_with(m, id, name, rooms),
+    }
+}
+
 /// A ramp's slope with its unit: as the project's units show slopes where they say (degrees or percent), else 1 : 12 in feet
 /// and inches and 8.33% in the others.
 fn ramp_slope(m: &Model, percent: f64) -> String {
