@@ -41,8 +41,8 @@ msgstr "(без имени)"
 #: crates/ui-egui/src/editor/connectors.rs:275
 #: crates/ui-egui/src/editor/document.rs:2975
 #: crates/ui-egui/src/editor/document.rs:2977
-#: crates/ui-egui/src/editor/extrusion.rs:254
-#: crates/ui-egui/src/editor/extrusion.rs:257
+#: crates/ui-egui/src/editor/extrusion.rs:266
+#: crates/ui-egui/src/editor/extrusion.rs:269
 #: crates/ui-egui/src/editor/sketch.rs:2317
 #: crates/ui-egui/src/editor/sketch.rs:2320
 #: crates/ui-egui/src/editor/types_dialog.rs:344
@@ -450,7 +450,7 @@ msgstr "Для размера нужны как минимум две привя
 msgid "A dimension keeps two references at least: delete it to take it away."
 msgstr "У размера должно остаться не менее двух привязок. Чтобы убрать размер, удалите его."
 
-#: crates/ui-egui/src/editor/extrusion.rs:139
+#: crates/ui-egui/src/editor/extrusion.rs:151
 msgid "A dimension sets it: unlock it to change it here."
 msgstr "Значение задано размером. Для изменения снимите фиксацию."
 
@@ -848,7 +848,7 @@ msgstr "Число слоёв сечения должно быть целым ч
 msgid "A section's width is above zero."
 msgstr "Ширина сечения должна быть больше нуля."
 
-#: crates/ui-egui/src/editor/revision_table.rs:159
+#: crates/ui-egui/src/editor/revision_table.rs:169
 msgid "A sheet with more revisions shows the latest"
 msgstr ""
 
@@ -2490,7 +2490,7 @@ msgid "Arrow Filled"
 msgstr "Закрашенная стрелка"
 
 #: crates/ui-egui/src/spots.rs:287
-#: crates/ui-egui/src/tagtypes.rs:351
+#: crates/ui-egui/src/tagtypes.rs:354
 msgid "Arrowhead Size"
 msgstr "Размер стрелки"
 
@@ -3183,7 +3183,7 @@ msgstr "Кровать"
 msgid "Before It"
 msgstr ""
 
-#: crates/ui-egui/src/editor/revision_table.rs:182
+#: crates/ui-egui/src/editor/revision_table.rs:192
 msgid "Before the column above it here"
 msgstr ""
 
@@ -3239,7 +3239,7 @@ msgstr "Чёрно-белый"
 msgid "Black and white"
 msgstr "Чёрно-белый"
 
-#: crates/ui-egui/src/editor/revision_table.rs:161
+#: crates/ui-egui/src/editor/revision_table.rs:171
 msgid "Blank Rows"
 msgstr ""
 
@@ -4336,7 +4336,7 @@ msgstr "Сантиметры"
 
 #: crates/core/src/lines.rs:184
 #: crates/ui-egui/src/curtain.rs:416
-#: crates/ui-egui/src/editor/revision_table.rs:193
+#: crates/ui-egui/src/editor/revision_table.rs:203
 #: crates/ui-egui/src/editor.rs:1720
 #: crates/ui-egui/src/editor.rs:1807
 #: crates/ui-egui/src/export/mod.rs:988
@@ -6212,7 +6212,7 @@ msgstr "Заголовки столбцов через |:"
 msgid "Column width (mm)"
 msgstr ""
 
-#: crates/ui-egui/src/editor/revision_table.rs:167
+#: crates/ui-egui/src/editor/revision_table.rs:177
 #: crates/ui-egui/src/site/toposolid.rs:404
 msgid "Columns"
 msgstr ""
@@ -6477,11 +6477,11 @@ msgstr "С зависимостями"
 #: crates/core/src/family.rs:460
 #: crates/ui-egui/src/adaptive_editor.rs:596
 #: crates/ui-egui/src/editor/connectors.rs:300
-#: crates/ui-egui/src/editor/extrusion.rs:186
+#: crates/ui-egui/src/editor/extrusion.rs:198
 #: crates/ui-egui/src/editor/nested.rs:279
 #: crates/ui-egui/src/editor/pivot.rs:306
 #: crates/ui-egui/src/editor/pivot.rs:326
-#: crates/ui-egui/src/editor/revision_table.rs:136
+#: crates/ui-egui/src/editor/revision_table.rs:146
 #: crates/ui-egui/src/editor/sketch.rs:2302
 #: crates/ui-egui/src/editor.rs:1666
 #: crates/ui-egui/src/orbit/sweep_edit.rs:597
@@ -6875,11 +6875,11 @@ msgstr "Угловой импост"
 msgid "Corner Radius"
 msgstr ""
 
-#: crates/ui-egui/src/editor/revision_table.rs:138
+#: crates/ui-egui/src/editor/revision_table.rs:148
 msgid "Corner X"
 msgstr ""
 
-#: crates/ui-egui/src/editor/revision_table.rs:138
+#: crates/ui-egui/src/editor/revision_table.rs:148
 msgid "Corner Y"
 msgstr ""
 
@@ -7641,7 +7641,7 @@ msgstr "Вырезать полостями после загрузки"
 msgid "Cut {} elements to the clipboard."
 msgstr "Вырезано элементов в буфер обмена: {}."
 
-#: crates/ui-egui/src/editor/extrusion.rs:285
+#: crates/ui-egui/src/editor/extrusion.rs:297
 #: crates/ui-rune/src/messages.rs:102
 msgid "Cuts"
 msgstr "Вырезает"
@@ -7728,7 +7728,7 @@ msgstr "Информационные розетки"
 msgid "Database Source"
 msgstr ""
 
-#: crates/core/src/family/revision_table.rs:46
+#: crates/core/src/family/revision_table.rs:48
 #: crates/core/src/schedule.rs:1023
 #: crates/core/src/title_starters.rs:42
 #: crates/core/src/title_starters.rs:60
@@ -7825,7 +7825,7 @@ msgstr "Основная надпись по умолчанию"
 msgid "Default Units"
 msgstr "Единицы по умолчанию"
 
-#: crates/ui-egui/src/tagtypes.rs:317
+#: crates/ui-egui/src/tagtypes.rs:320
 msgid "Default for {}"
 msgstr ""
 
@@ -8175,7 +8175,7 @@ msgid "Depends on: {}"
 msgstr "Зависит от: {}"
 
 #: crates/core/src/family.rs:4415
-#: crates/ui-egui/src/editor/extrusion.rs:346
+#: crates/ui-egui/src/editor/extrusion.rs:358
 #: crates/ui-egui/src/editor/sketch.rs:1867
 #: crates/ui-egui/src/framing_diagram.rs:50
 #: crates/ui-egui/src/framing_members.rs:115
@@ -8219,7 +8219,7 @@ msgstr "Глубина:"
 msgid "Descending"
 msgstr "По убыванию"
 
-#: crates/core/src/family/revision_table.rs:47
+#: crates/core/src/family/revision_table.rs:49
 #: crates/core/src/materials.rs:22
 #: crates/core/src/panel_schedule.rs:267
 #: crates/core/src/panel_schedule.rs:276
@@ -8858,7 +8858,7 @@ msgstr "Токоотвод"
 msgid "Down Conductor (DC): click its start and its end; the same point twice and two heights stand it up a wall"
 msgstr "Токоотвод (DC). Укажите начало и конец. Для вертикального участка на стене дважды укажите одну точку и задайте две высоты"
 
-#: crates/ui-egui/src/editor/revision_table.rs:148
+#: crates/ui-egui/src/editor/revision_table.rs:158
 msgid "Down, latest at the bottom"
 msgstr ""
 
@@ -9070,7 +9070,7 @@ msgstr "Область чертежа"
 msgid "Drawing the preview…"
 msgstr "Подготовка предпросмотра…"
 
-#: crates/ui-egui/src/tagtypes.rs:320
+#: crates/ui-egui/src/tagtypes.rs:323
 msgid "Drawing's lettering"
 msgstr ""
 
@@ -9377,7 +9377,7 @@ msgstr "Изменить основание"
 msgid "Edit Base: sketch the blend's base, at its First End"
 msgstr "Изменить основание: начертите основание перехода на его первом конце"
 
-#: crates/ui-egui/src/editor/extrusion.rs:375
+#: crates/ui-egui/src/editor/extrusion.rs:387
 #: crates/ui-egui/src/editor/sketch.rs:2260
 #: crates/ui-rune/src/messages.rs:122
 msgid "Edit Blend"
@@ -9394,7 +9394,7 @@ msgstr "Изменить переход: заново начертите осн�
 msgid "Edit Boundary"
 msgstr "Изменить границу"
 
-#: crates/ui-egui/src/editor/extrusion.rs:379
+#: crates/ui-egui/src/editor/extrusion.rs:391
 #: crates/ui-egui/src/editor/sketch.rs:2264
 msgid "Edit Code"
 msgstr ""
@@ -9403,7 +9403,7 @@ msgstr ""
 msgid "Edit Code: open its code, change it and save it"
 msgstr ""
 
-#: crates/ui-egui/src/editor/extrusion.rs:191
+#: crates/ui-egui/src/editor/extrusion.rs:203
 msgid "Edit Code…"
 msgstr ""
 
@@ -9417,7 +9417,7 @@ msgid "Edit Dimension References: click a picked reference to take it out, anoth
 msgstr "Изменить привязки размера. Щёлкните по выбранной привязке для удаления или по другому элементу для добавления. Щелчок в стороне размещает линию. Enter подтверждает, Esc отменяет"
 
 #: crates/ui-egui/src/editor/document.rs:1722
-#: crates/ui-egui/src/editor/extrusion.rs:378
+#: crates/ui-egui/src/editor/extrusion.rs:390
 #: crates/ui-egui/src/editor/sketch.rs:2263
 #: crates/ui-rune/src/messages.rs:123
 msgid "Edit Extrusion"
@@ -9548,7 +9548,7 @@ msgstr "Изменить ограждение: {}"
 msgid "Edit Ramp Sketch"
 msgstr "Изменить эскиз пандуса"
 
-#: crates/ui-egui/src/editor/extrusion.rs:374
+#: crates/ui-egui/src/editor/extrusion.rs:386
 #: crates/ui-egui/src/editor/sketch.rs:2259
 #: crates/ui-rune/src/messages.rs:126
 msgid "Edit Revolve"
@@ -9570,7 +9570,7 @@ msgstr "Изменить эскиз"
 msgid "Edit Sketch: change the ramp's sides, its start and end lines and its landings' lines"
 msgstr "Изменить в эскизе боковые границы пандуса, линии начала, конца и площадок"
 
-#: crates/ui-egui/src/editor/extrusion.rs:376
+#: crates/ui-egui/src/editor/extrusion.rs:388
 #: crates/ui-egui/src/editor/sketch.rs:2261
 #: crates/ui-rune/src/messages.rs:127
 msgid "Edit Sweep"
@@ -9580,7 +9580,7 @@ msgstr "Изменить сдвиг"
 msgid "Edit Sweep: sketch its path and its profile again"
 msgstr "Изменить сдвиг: заново начертите траекторию и профиль"
 
-#: crates/ui-egui/src/editor/extrusion.rs:377
+#: crates/ui-egui/src/editor/extrusion.rs:389
 #: crates/ui-egui/src/editor/sketch.rs:2262
 #: crates/ui-rune/src/messages.rs:128
 msgid "Edit Swept Blend"
@@ -9640,7 +9640,7 @@ msgid "Edit Witness Lines: select an aligned dimension in a plan or an elevation
 msgstr "Для изменения выносных линий выберите параллельный размер на плане или фасаде."
 
 #: crates/core/src/commands.rs:464
-#: crates/ui-egui/src/editor/extrusion.rs:335
+#: crates/ui-egui/src/editor/extrusion.rs:347
 #: crates/ui-egui/src/editor/work_plane.rs:206
 #: crates/ui-egui/src/lib.rs:8169
 msgid "Edit Work Plane"
@@ -9650,7 +9650,7 @@ msgstr "Изменить рабочую плоскость"
 msgid "Edit Work Plane: the components onto a level, a reference plane or a face picked (the Work Plane dialog), keeping their Offset from Host"
 msgstr "Перенести компоненты на выбранный уровень, опорную плоскость или грань с сохранением смещения от основы"
 
-#: crates/ui-egui/src/editor/extrusion.rs:334
+#: crates/ui-egui/src/editor/extrusion.rs:346
 msgid "Edit Work Plane: the form onto another of the family's planes, moving with it (the Work Plane dialog)"
 msgstr "В диалоге «Рабочая плоскость» выберите другую плоскость семейства. Форма будет перемещаться вместе с ней"
 
@@ -9706,7 +9706,7 @@ msgstr "Редакция"
 msgid "Editor"
 msgstr "Редактор"
 
-#: crates/ui-egui/src/editor/extrusion.rs:239
+#: crates/ui-egui/src/editor/extrusion.rs:251
 #: crates/ui-egui/src/editor.rs:1760
 #: crates/ui-egui/src/editor.rs:1885
 #: crates/ui-egui/src/graphics.rs:779
@@ -9921,7 +9921,7 @@ msgstr "Конец"
 msgid "End Along"
 msgstr "Конец по длине"
 
-#: crates/ui-egui/src/editor/extrusion.rs:205
+#: crates/ui-egui/src/editor/extrusion.rs:217
 #: crates/ui-egui/src/editor/sketch.rs:2304
 #: crates/ui-rune/src/messages.rs:131
 msgid "End Angle"
@@ -10120,7 +10120,7 @@ msgstr "Новый уклон применяется ко всем рёбрам,
 msgid "Every type that is this plant follows"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:7321
+#: crates/ui-egui/src/lib.rs:7317
 msgid "Every view is on a sheet."
 msgstr "Все виды уже размещены на листах."
 
@@ -10408,7 +10408,7 @@ msgstr "Наружная грань"
 msgid "Extrusion"
 msgstr "Выдавливание"
 
-#: crates/ui-egui/src/editor/extrusion.rs:207
+#: crates/ui-egui/src/editor/extrusion.rs:219
 #: crates/ui-egui/src/editor/handles3d.rs:260
 #: crates/ui-egui/src/editor/sketch.rs:2306
 #: crates/ui-egui/src/properties.rs:655
@@ -10416,7 +10416,7 @@ msgstr "Выдавливание"
 msgid "Extrusion End"
 msgstr "Конец выдавливания"
 
-#: crates/ui-egui/src/editor/extrusion.rs:207
+#: crates/ui-egui/src/editor/extrusion.rs:219
 #: crates/ui-egui/src/editor/handles3d.rs:261
 #: crates/ui-egui/src/editor/sketch.rs:2306
 #: crates/ui-egui/src/properties.rs:654
@@ -10535,7 +10535,7 @@ msgstr "Редактор семейств"
 msgid "Family Element Visibility Settings"
 msgstr "Настройки видимости элементов семейства"
 
-#: crates/ui-egui/src/editor/extrusion.rs:238
+#: crates/ui-egui/src/editor/extrusion.rs:250
 msgid "Family Element Visibility Settings: the views and detail levels it is drawn in"
 msgstr "Виды и уровни детализации, на которых отображается элемент семейства"
 
@@ -11138,7 +11138,7 @@ msgstr "Типы систем пожаротушения, противопожа
 msgid "Fire resistance by element, compartments and separation."
 msgstr "Огнестойкость элементов, пожарные отсеки и преграды."
 
-#: crates/ui-egui/src/editor/extrusion.rs:206
+#: crates/ui-egui/src/editor/extrusion.rs:218
 #: crates/ui-egui/src/editor/sketch.rs:2305
 #: crates/ui-rune/src/messages.rs:149
 msgid "First End"
@@ -11620,12 +11620,12 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:780
 #: crates/ui-egui/src/editor/document.rs:1771
-#: crates/ui-egui/src/editor/extrusion.rs:289
+#: crates/ui-egui/src/editor/extrusion.rs:301
 #: crates/ui-rune/src/family/props/form.rs:145
 msgid "Forms"
 msgstr "Формы"
 
-#: crates/ui-egui/src/editor/extrusion.rs:287
+#: crates/ui-egui/src/editor/extrusion.rs:299
 #: crates/ui-rune/src/family/props/form.rs:145
 msgid "Forms and Host"
 msgstr "Формы и основа"
@@ -11980,7 +11980,7 @@ msgstr "Зазор у стоек"
 msgid "Gap at the top"
 msgstr "Зазор сверху"
 
-#: crates/ui-egui/src/tagtypes.rs:338
+#: crates/ui-egui/src/tagtypes.rs:341
 msgid "Gap on Paper"
 msgstr ""
 
@@ -12166,9 +12166,9 @@ msgstr "Графически"
 #: crates/ui-egui/src/adaptive_editor.rs:570
 #: crates/ui-egui/src/adaptive_editor.rs:662
 #: crates/ui-egui/src/editor/document.rs:1014
-#: crates/ui-egui/src/editor/extrusion.rs:234
+#: crates/ui-egui/src/editor/extrusion.rs:246
 #: crates/ui-egui/src/editor/nested.rs:306
-#: crates/ui-egui/src/editor/revision_table.rs:215
+#: crates/ui-egui/src/editor/revision_table.rs:225
 #: crates/ui-egui/src/editor.rs:1829
 #: crates/ui-egui/src/graphics.rs:679
 #: crates/ui-egui/src/properties.rs:2431
@@ -12367,8 +12367,8 @@ msgstr "Группа:"
 msgid "Groups"
 msgstr "Группы"
 
-#: crates/ui-egui/src/editor/revision_table.rs:143
-#: crates/ui-egui/src/editor/revision_table.rs:146
+#: crates/ui-egui/src/editor/revision_table.rs:153
+#: crates/ui-egui/src/editor/revision_table.rs:156
 msgid "Grows"
 msgstr ""
 
@@ -12563,7 +12563,7 @@ msgstr ""
 msgid "Heading vertical alignment"
 msgstr ""
 
-#: crates/ui-egui/src/editor/revision_table.rs:161
+#: crates/ui-egui/src/editor/revision_table.rs:171
 msgid "Headings"
 msgstr ""
 
@@ -12796,7 +12796,7 @@ msgstr "Горизонт"
 #: crates/ui-egui/src/materials.rs:48
 #: crates/ui-egui/src/orbit/sweep_edit.rs:451
 #: crates/ui-egui/src/orbit/sweeps.rs:167
-#: crates/ui-egui/src/tagtypes.rs:341
+#: crates/ui-egui/src/tagtypes.rs:344
 #: crates/ui-rune/src/discipline/curtain.rs:79
 msgid "Horizontal"
 msgstr "Горизонтально"
@@ -12836,7 +12836,7 @@ msgstr ""
 #: crates/core/src/schedule.rs:1501
 #: crates/core/src/schedule.rs:1520
 #: crates/ui-egui/src/cowork.rs:545
-#: crates/ui-egui/src/editor/extrusion.rs:288
+#: crates/ui-egui/src/editor/extrusion.rs:300
 #: crates/ui-egui/src/framing_ui.rs:495
 #: crates/ui-egui/src/framing_ui.rs:778
 #: crates/ui-egui/src/framing_ui.rs:846
@@ -13156,7 +13156,7 @@ msgstr "Идентификация"
 #: crates/ui-egui/src/editor/connectors.rs:236
 #: crates/ui-egui/src/editor/document.rs:1531
 #: crates/ui-egui/src/editor/document.rs:3159
-#: crates/ui-egui/src/editor/extrusion.rs:268
+#: crates/ui-egui/src/editor/extrusion.rs:280
 #: crates/ui-egui/src/editor/sketch.rs:2328
 #: crates/ui-egui/src/materials.rs:804
 #: crates/ui-egui/src/orbit/sweep_edit.rs:616
@@ -13814,13 +13814,13 @@ msgstr ""
 msgid "Issued"
 msgstr ""
 
-#: crates/core/src/family/revision_table.rs:50
+#: crates/core/src/family/revision_table.rs:52
 #: crates/core/src/schedule.rs:1028
 #: crates/core/src/schedule.rs:1549
 msgid "Issued By"
 msgstr ""
 
-#: crates/core/src/family/revision_table.rs:49
+#: crates/core/src/family/revision_table.rs:51
 #: crates/core/src/schedule.rs:1027
 #: crates/core/src/schedule.rs:1548
 msgid "Issued To"
@@ -13834,7 +13834,7 @@ msgstr ""
 msgid "Issued to"
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:309
+#: crates/ui-egui/src/tagtypes.rs:310
 msgid "It can show"
 msgstr ""
 
@@ -14477,7 +14477,7 @@ msgstr "Компоновка"
 #: crates/ui-egui/src/lib.rs:8700
 #: crates/ui-egui/src/lib.rs:8734
 #: crates/ui-egui/src/properties.rs:436
-#: crates/ui-egui/src/tagtypes.rs:346
+#: crates/ui-egui/src/tagtypes.rs:349
 #: crates/ui-rune/src/props/table.rs:185
 msgid "Leader"
 msgstr "Выноска"
@@ -14557,7 +14557,7 @@ msgstr "Не импортировать параметр из файла."
 
 #: crates/core/src/tag_types.rs:147
 #: crates/ui-egui/src/editor/options.rs:121
-#: crates/ui-egui/src/editor/revision_table.rs:193
+#: crates/ui-egui/src/editor/revision_table.rs:203
 #: crates/ui-egui/src/editor.rs:1807
 #: crates/ui-egui/src/export/mod.rs:987
 #: crates/ui-egui/src/properties.rs:503
@@ -14888,8 +14888,8 @@ msgstr "Образцы линий"
 msgid "Line Patterns: the dashes, dots, spaces and shapes lines are drawn with"
 msgstr "Образцы линий состоят из штрихов, точек, пробелов и фигур"
 
-#: crates/ui-egui/src/editor/revision_table.rs:223
-#: crates/ui-egui/src/editor/revision_table.rs:224
+#: crates/ui-egui/src/editor/revision_table.rs:233
+#: crates/ui-egui/src/editor/revision_table.rs:234
 #: crates/ui-egui/src/editor.rs:1684
 #: crates/ui-egui/src/editor.rs:1716
 #: crates/ui-egui/src/linestyles.rs:423
@@ -15845,7 +15845,7 @@ msgstr "Свойства скопированы. Тип «{}» применён 
 #: crates/core/src/takeoff.rs:319
 #: crates/ui-egui/src/adaptive_editor.rs:505
 #: crates/ui-egui/src/adaptive_editor.rs:566
-#: crates/ui-egui/src/editor/extrusion.rs:243
+#: crates/ui-egui/src/editor/extrusion.rs:255
 #: crates/ui-egui/src/editor/sketch.rs:2316
 #: crates/ui-egui/src/framing_diagram.rs:50
 #: crates/ui-egui/src/framing_ui.rs:496
@@ -15921,7 +15921,7 @@ msgstr "Сводка материалов"
 
 #: crates/core/src/family.rs:465
 #: crates/ui-egui/src/adaptive_editor.rs:563
-#: crates/ui-egui/src/editor/extrusion.rs:242
+#: crates/ui-egui/src/editor/extrusion.rs:254
 #: crates/ui-egui/src/editor/sketch.rs:2315
 #: crates/ui-egui/src/properties.rs:5753
 #: crates/ui-rune/src/props/table.rs:127
@@ -16099,7 +16099,7 @@ msgstr ""
 msgid "Merge Up"
 msgstr ""
 
-#: crates/ui-egui/src/editor/extrusion.rs:197
+#: crates/ui-egui/src/editor/extrusion.rs:209
 #: crates/ui-egui/src/editor.rs:264
 #: crates/ui-rune/src/family/props/form.rs:18
 msgid "Mesh"
@@ -16344,7 +16344,7 @@ msgstr "Режим"
 #: crates/ui-egui/src/fillpatterns.rs:548
 #: crates/ui-egui/src/lib.rs:8689
 #: crates/ui-egui/src/stairtype.rs:292
-#: crates/ui-egui/src/tagtypes.rs:343
+#: crates/ui-egui/src/tagtypes.rs:346
 #: crates/ui-rune/src/discipline/framing_system.rs:272
 #: crates/ui-rune/src/discipline/stairtype.rs:439
 #: crates/ui-rune/src/ui/assistant/page.rs:192
@@ -16380,7 +16380,7 @@ msgstr "Объёмный текст"
 #: crates/core/src/commands.rs:3252
 #: crates/ui-egui/src/editor/code_window.rs:157
 #: crates/ui-egui/src/editor/document.rs:820
-#: crates/ui-egui/src/editor/extrusion.rs:189
+#: crates/ui-egui/src/editor/extrusion.rs:201
 #: crates/ui-egui/src/editor/sketch.rs:2296
 #: crates/ui-egui/src/editor.rs:265
 #: crates/ui-rune/src/family/props/form.rs:19
@@ -16733,7 +16733,7 @@ msgstr "Толщина монолитной плиты"
 msgid "More parameters"
 msgstr "Дополнительные параметры"
 
-#: crates/ui-egui/src/editor/revision_table.rs:155
+#: crates/ui-egui/src/editor/revision_table.rs:165
 msgid "Most Rows"
 msgstr ""
 
@@ -16766,7 +16766,7 @@ msgstr "Переместить (MV). Укажите начальную и кон
 msgid "Move Adaptive Point"
 msgstr "Переместить адаптивную точку"
 
-#: crates/ui-egui/src/editor/revision_table.rs:182
+#: crates/ui-egui/src/editor/revision_table.rs:192
 msgid "Move Before"
 msgstr ""
 
@@ -17631,7 +17631,7 @@ msgstr "Нет вида, параллельного плоскости «{}». �
 msgid "No {} templates yet: New from This View makes one from a view of the kind."
 msgstr "Шаблонов вида «{}» пока нет. Откройте вид этого типа и выберите «Создать на основе этого вида»"
 
-#: crates/core/src/family/revision_table.rs:45
+#: crates/core/src/family/revision_table.rs:47
 #: crates/ui-egui/src/revisions.rs:24
 msgid "No."
 msgstr ""
@@ -18886,7 +18886,7 @@ msgstr "Ориентировать по виду"
 msgid "Orientation"
 msgstr "Ориентация"
 
-#: crates/ui-egui/src/tagtypes.rs:345
+#: crates/ui-egui/src/tagtypes.rs:348
 msgid "Orientation of New Tags"
 msgstr ""
 
@@ -19475,7 +19475,7 @@ msgstr "Патч-панели"
 
 #: crates/core/src/commands.rs:1415
 #: crates/core/src/site/path.rs:664
-#: crates/ui-egui/src/editor/extrusion.rs:214
+#: crates/ui-egui/src/editor/extrusion.rs:226
 #: crates/ui-egui/src/editor/types_dialog.rs:604
 #: crates/ui-rune/src/discipline/linkset.rs:134
 #: crates/ui-rune/src/props/table.rs:105
@@ -20566,7 +20566,7 @@ msgid "Place This Plant"
 msgstr ""
 
 #: crates/core/src/commands.rs:2727
-#: crates/ui-egui/src/lib.rs:7316
+#: crates/ui-egui/src/lib.rs:7312
 msgid "Place View"
 msgstr "Разместить вид"
 
@@ -21054,7 +21054,7 @@ msgstr "Книжная"
 #: crates/ui-egui/src/properties.rs:721
 #: crates/ui-egui/src/properties.rs:5849
 #: crates/ui-egui/src/railingtype.rs:315
-#: crates/ui-egui/src/tagtypes.rs:334
+#: crates/ui-egui/src/tagtypes.rs:337
 #: crates/ui-egui/src/underlay.rs:439
 #: crates/ui-rune/src/discipline/underlayset.rs:153
 #: crates/ui-rune/src/props/table.rs:416
@@ -21215,7 +21215,7 @@ msgstr ""
 #: crates/ui-egui/src/sectiontypes.rs:80
 #: crates/ui-egui/src/standards.rs:700
 #: crates/ui-egui/src/standards.rs:727
-#: crates/ui-egui/src/tagtypes.rs:315
+#: crates/ui-egui/src/tagtypes.rs:318
 #: crates/ui-rune/src/discipline/patternlines.rs:135
 msgid "Preview"
 msgstr "Предпросмотр"
@@ -21301,7 +21301,7 @@ msgid "Product Information"
 msgstr "Сведения об изделии"
 
 #: crates/core/src/schedule.rs:909
-#: crates/ui-egui/src/editor/extrusion.rs:219
+#: crates/ui-egui/src/editor/extrusion.rs:231
 #: crates/ui-egui/src/orbit/fascias.rs:254
 #: crates/ui-egui/src/presets.rs:391
 #: crates/ui-egui/src/properties.rs:5833
@@ -21311,7 +21311,7 @@ msgstr "Сведения об изделии"
 msgid "Profile"
 msgstr "Профиль"
 
-#: crates/ui-egui/src/editor/extrusion.rs:216
+#: crates/ui-egui/src/editor/extrusion.rs:228
 #: crates/ui-egui/src/editor/sketch.rs:1964
 #: crates/ui-egui/src/editor/sketch.rs:2045
 #: crates/ui-rune/src/family/sketch/finish.rs:135
@@ -21322,7 +21322,7 @@ msgstr "Профиль 1"
 msgid "Profile 1: sketch the profile at the path's start, square to it"
 msgstr "Профиль 1: начертите профиль перпендикулярно траектории в её начале"
 
-#: crates/ui-egui/src/editor/extrusion.rs:217
+#: crates/ui-egui/src/editor/extrusion.rs:229
 #: crates/ui-egui/src/editor/sketch.rs:1966
 #: crates/ui-egui/src/editor/sketch.rs:2048
 #: crates/ui-rune/src/family/sketch/finish.rs:137
@@ -21660,7 +21660,7 @@ msgstr "Восстановить удалённые детали ({})"
 msgid "Put Tag Back"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:7315
+#: crates/ui-egui/src/lib.rs:7311
 msgid "Put a view on this sheet: one not on a sheet yet"
 msgstr "Разместить на листе вид, ещё не добавленный ни на один лист"
 
@@ -23124,12 +23124,12 @@ msgid "Revision:"
 msgstr "Редакция:"
 
 #: crates/core/src/commands.rs:4237
-#: crates/ui-egui/src/lib.rs:7312
+#: crates/ui-egui/src/lib.rs:7332
 #: crates/ui-egui/src/revisions.rs:157
 msgid "Revisions"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:7311
+#: crates/ui-egui/src/lib.rs:7331
 msgid "Revisions: the list of what was issued, each with its number, date and description, and its clouds"
 msgstr ""
 
@@ -23192,7 +23192,7 @@ msgstr "Коньковая доска"
 
 #: crates/core/src/tag_types.rs:148
 #: crates/ui-egui/src/editor/options.rs:121
-#: crates/ui-egui/src/editor/revision_table.rs:193
+#: crates/ui-egui/src/editor/revision_table.rs:203
 #: crates/ui-egui/src/editor.rs:1807
 #: crates/ui-egui/src/export/mod.rs:989
 #: crates/ui-egui/src/properties.rs:504
@@ -23633,8 +23633,8 @@ msgstr "Ряд"
 msgid "Row Fit"
 msgstr "Подгонка рядов"
 
-#: crates/ui-egui/src/editor/revision_table.rs:152
-#: crates/ui-egui/src/editor/revision_table.rs:153
+#: crates/ui-egui/src/editor/revision_table.rs:162
+#: crates/ui-egui/src/editor/revision_table.rs:163
 msgid "Row Height"
 msgstr ""
 
@@ -24221,7 +24221,7 @@ msgstr "Поиск…"
 msgid "Seat Height"
 msgstr "Высота сиденья"
 
-#: crates/ui-egui/src/editor/extrusion.rs:206
+#: crates/ui-egui/src/editor/extrusion.rs:218
 #: crates/ui-egui/src/editor/sketch.rs:2305
 #: crates/ui-rune/src/messages.rs:327
 msgid "Second End"
@@ -24733,7 +24733,7 @@ msgstr ""
 msgid "Separator"
 msgstr "Разделитель"
 
-#: crates/core/src/family/revision_table.rs:48
+#: crates/core/src/family/revision_table.rs:50
 #: crates/core/src/schedule.rs:1025
 msgid "Sequence"
 msgstr ""
@@ -24775,7 +24775,7 @@ msgstr "Задать рабочую плоскость…"
 msgid "Set all to:"
 msgstr "Задать для всех:"
 
-#: crates/ui-egui/src/editor/extrusion.rs:181
+#: crates/ui-egui/src/editor/extrusion.rs:193
 msgid "Set by its dimensions and locks for the type {}: {} or the dimensions change it."
 msgstr "Задано размерами и фиксациями типа «{}». Измените «{}» или размеры."
 
@@ -24856,7 +24856,7 @@ msgstr "Шахта. Укажите два противоположных угл�
 #: crates/ui-egui/src/railingtype.rs:356
 #: crates/ui-egui/src/railingtype.rs:452
 #: crates/ui-egui/src/steel.rs:191
-#: crates/ui-egui/src/tagtypes.rs:327
+#: crates/ui-egui/src/tagtypes.rs:330
 msgid "Shape"
 msgstr "Форма"
 
@@ -25488,7 +25488,7 @@ msgstr ""
 msgid "Sketch the path first: {}"
 msgstr "Сначала начертите траекторию: {}"
 
-#: crates/ui-egui/src/editor/extrusion.rs:212
+#: crates/ui-egui/src/editor/extrusion.rs:224
 #: crates/ui-rune/src/family/props/form.rs:89
 msgid "Sketch, {} lines and arcs"
 msgstr "Эскиз, линий и дуг: {}"
@@ -25765,7 +25765,7 @@ msgstr ""
 msgid "Soil pH"
 msgstr ""
 
-#: crates/ui-egui/src/editor/extrusion.rs:270
+#: crates/ui-egui/src/editor/extrusion.rs:282
 #: crates/ui-egui/src/graphics.rs:1703
 #: crates/ui-rune/src/family/props/form.rs:137
 msgid "Solid"
@@ -25808,7 +25808,7 @@ msgid "Solid to Level"
 msgstr "Сплошное заполнение до уровня"
 
 #: crates/ui-egui/src/adaptive_editor.rs:580
-#: crates/ui-egui/src/editor/extrusion.rs:269
+#: crates/ui-egui/src/editor/extrusion.rs:281
 #: crates/ui-egui/src/editor/sketch.rs:2329
 #: crates/ui-rune/src/messages.rs:341
 msgid "Solid/Void"
@@ -26222,7 +26222,7 @@ msgstr "Начало"
 msgid "Start Along"
 msgstr "Начало по длине"
 
-#: crates/ui-egui/src/editor/extrusion.rs:205
+#: crates/ui-egui/src/editor/extrusion.rs:217
 #: crates/ui-egui/src/editor/sketch.rs:2304
 #: crates/ui-rune/src/messages.rs:344
 msgid "Start Angle"
@@ -27392,8 +27392,8 @@ msgstr "Цвет текста"
 msgid "Text Font"
 msgstr "Шрифт текста"
 
-#: crates/ui-egui/src/editor/revision_table.rs:219
-#: crates/ui-egui/src/editor/revision_table.rs:220
+#: crates/ui-egui/src/editor/revision_table.rs:229
+#: crates/ui-egui/src/editor/revision_table.rs:230
 msgid "Text Height"
 msgstr ""
 
@@ -27436,7 +27436,7 @@ msgstr "Размер текста"
 
 #: crates/ui-egui/src/properties.rs:7493
 #: crates/ui-egui/src/properties.rs:8516
-#: crates/ui-egui/src/tagtypes.rs:323
+#: crates/ui-egui/src/tagtypes.rs:326
 msgid "Text Type"
 msgstr ""
 
@@ -29904,7 +29904,7 @@ msgstr "Прозрачность"
 msgid "Transparent"
 msgstr "Прозрачный"
 
-#: crates/ui-egui/src/tagtypes.rs:330
+#: crates/ui-egui/src/tagtypes.rs:333
 msgid "Transparent Background"
 msgstr ""
 
@@ -30693,7 +30693,7 @@ msgstr "До"
 msgid "Up to a rail means up to the bottom of that rail. Plus offsets move up, minus offsets move down."
 msgstr "Привязка к ригелю выполняется по его нижней грани. Положительное смещение направлено вверх, отрицательное — вниз."
 
-#: crates/ui-egui/src/editor/revision_table.rs:148
+#: crates/ui-egui/src/editor/revision_table.rs:158
 msgid "Up, latest on top"
 msgstr ""
 
@@ -30964,7 +30964,7 @@ msgstr "Версия {} → {}"
 #: crates/ui-egui/src/materials.rs:49
 #: crates/ui-egui/src/orbit/sweep_edit.rs:455
 #: crates/ui-egui/src/orbit/sweeps.rs:170
-#: crates/ui-egui/src/tagtypes.rs:342
+#: crates/ui-egui/src/tagtypes.rs:345
 #: crates/ui-rune/src/discipline/curtain.rs:78
 msgid "Vertical"
 msgstr "Вертикально"
@@ -31183,7 +31183,7 @@ msgstr "Видимость/Графика"
 msgid "Visibility/Graphics (VV): what this view hides, and how it draws the rest, by category, filter and element"
 msgstr "Видимость/Графика (VV). Настроить видимость и отображение по категориям, фильтрам и элементам"
 
-#: crates/ui-egui/src/editor/extrusion.rs:237
+#: crates/ui-egui/src/editor/extrusion.rs:249
 #: crates/ui-egui/src/graphics.rs:818
 #: crates/ui-egui/src/graphics.rs:820
 #: crates/ui-rune/src/messages.rs:384
@@ -31203,8 +31203,8 @@ msgstr "Настроить отображение категорий на тек
 #: crates/ui-egui/src/adaptive_editor.rs:667
 #: crates/ui-egui/src/adaptive_editor.rs:672
 #: crates/ui-egui/src/cad.rs:104
-#: crates/ui-egui/src/editor/extrusion.rs:235
-#: crates/ui-egui/src/editor/extrusion.rs:307
+#: crates/ui-egui/src/editor/extrusion.rs:247
+#: crates/ui-egui/src/editor/extrusion.rs:319
 #: crates/ui-egui/src/editor/nested.rs:307
 #: crates/ui-egui/src/editor.rs:1540
 #: crates/ui-egui/src/editor.rs:1837
@@ -31262,7 +31262,7 @@ msgid "Voice Outlets"
 msgstr "Телефонные розетки"
 
 #: crates/ui-egui/src/adaptive_editor.rs:911
-#: crates/ui-egui/src/editor/extrusion.rs:270
+#: crates/ui-egui/src/editor/extrusion.rs:282
 #: crates/ui-egui/src/editor/sketch.rs:2330
 #: crates/ui-rune/src/family/props/form.rs:137
 msgid "Void"
@@ -31740,7 +31740,7 @@ msgstr "Основа каркаса, правило построения и па
 msgid "What the views are drawn on; the drawing's lines turn light on a dark one and dark on a light one"
 msgstr "Фон видов. На тёмном фоне линии чертежа становятся светлыми, на светлом — тёмными"
 
-#: crates/ui-egui/src/editor/extrusion.rs:292
+#: crates/ui-egui/src/editor/extrusion.rs:304
 msgid "What the void cuts: the solid forms listed before it, and the wall the door or window stands in"
 msgstr "Полость вырезает объём из предшествующих тел и стены, в которой расположена дверь или окно"
 
@@ -32131,8 +32131,8 @@ msgstr ""
 #: crates/ui-egui/src/adaptive_editor.rs:598
 #: crates/ui-egui/src/editor/document.rs:3124
 #: crates/ui-egui/src/editor/document.rs:3142
-#: crates/ui-egui/src/editor/extrusion.rs:230
-#: crates/ui-egui/src/editor/extrusion.rs:333
+#: crates/ui-egui/src/editor/extrusion.rs:242
+#: crates/ui-egui/src/editor/extrusion.rs:345
 #: crates/ui-egui/src/editor/nested.rs:297
 #: crates/ui-egui/src/editor/sketch.rs:2196
 #: crates/ui-egui/src/editor/work_plane.rs:206
@@ -33880,7 +33880,7 @@ msgstr "{} · плоскость {}"
 msgid "{} = {}"
 msgstr "{} = {}"
 
-#: crates/ui-egui/src/editor/revision_table.rs:194
+#: crates/ui-egui/src/editor/revision_table.rs:204
 msgid "{} Align"
 msgstr ""
 
@@ -33888,7 +33888,7 @@ msgstr ""
 msgid "{} BCF components could not be located."
 msgstr "Не удалось найти компонентов BCF: {}."
 
-#: crates/ui-egui/src/editor/revision_table.rs:189
+#: crates/ui-egui/src/editor/revision_table.rs:199
 msgid "{} Heading"
 msgstr ""
 
@@ -33909,7 +33909,7 @@ msgstr ""
 msgid "{} Template"
 msgstr "Шаблон: {}"
 
-#: crates/ui-egui/src/editor/revision_table.rs:179
+#: crates/ui-egui/src/editor/revision_table.rs:189
 msgid "{} Width"
 msgstr ""
 
@@ -34389,7 +34389,7 @@ msgstr "{}, линия {}: {}"
 msgid "{} line(s) on the clipboard."
 msgstr "Линий в буфере обмена: {}."
 
-#: crates/ui-egui/src/editor/extrusion.rs:191
+#: crates/ui-egui/src/editor/extrusion.rs:203
 #: crates/ui-rune/src/family/props/form.rs:85
 msgid "{} lines of code"
 msgstr ""
@@ -34668,7 +34668,7 @@ msgstr "Команда «{}» работает с формами, опорным
 msgid "{} takes forms, reference planes, reference lines and dimensions: take symbols, connectors and nested instances out of the selection, or move them."
 msgstr "Команда «{}» работает с формами, опорными плоскостями, линиями и размерами. Снимите выделение с обозначений, соединителей и вложенных экземпляров или переместите их."
 
-#: crates/ui-egui/src/editor/extrusion.rs:198
+#: crates/ui-egui/src/editor/extrusion.rs:210
 #: crates/ui-rune/src/family/props/form.rs:82
 msgid "{} triangles, from a file"
 msgstr "Треугольников из файла: {}"

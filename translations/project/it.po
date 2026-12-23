@@ -259,7 +259,7 @@ msgstr "Presa dati"
 msgid "Database Source"
 msgstr ""
 
-#: crates/core/src/family/revision_table.rs:46
+#: crates/core/src/family/revision_table.rs:48
 #: crates/core/src/schedule.rs:1023
 #: crates/core/src/title_starters.rs:42
 #: crates/core/src/title_starters.rs:60
@@ -288,7 +288,7 @@ msgstr "Dipendente"
 msgid "Depth"
 msgstr "Profondità"
 
-#: crates/core/src/family/revision_table.rs:47
+#: crates/core/src/family/revision_table.rs:49
 #: crates/core/src/panel_schedule.rs:267
 #: crates/core/src/panel_schedule.rs:276
 #: crates/core/src/schedule.rs:1024
@@ -383,7 +383,7 @@ msgstr "Forza motrice"
 
 #: crates/core/src/commands.rs:23133
 #: crates/core/src/commands.rs:23161
-#: crates/core/src/commands.rs:29770
+#: crates/core/src/commands.rs:29782
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Prospetto"
@@ -772,7 +772,7 @@ msgid "Membrane"
 msgstr "Membrana"
 
 #: crates/core/src/commands.rs:6773
-#: crates/core/src/commands.rs:27782
+#: crates/core/src/commands.rs:27794
 #: crates/core/src/curtain.rs:319
 #: crates/core/src/family.rs:4645
 #: crates/core/src/model.rs:9980
@@ -829,7 +829,7 @@ msgstr "No"
 msgid "No Clip"
 msgstr ""
 
-#: crates/core/src/family/revision_table.rs:45
+#: crates/core/src/family/revision_table.rs:47
 msgid "No."
 msgstr ""
 
@@ -1125,7 +1125,7 @@ msgid "Seat Height"
 msgstr "Altezza seduta"
 
 #: crates/core/src/commands.rs:23021
-#: crates/core/src/commands.rs:29769
+#: crates/core/src/commands.rs:29781
 #: crates/core/src/schedule.rs:1505
 #: crates/core/src/schedule.rs:1524
 msgid "Section"
@@ -1139,7 +1139,7 @@ msgstr "Area della sezione"
 msgid "Sectional"
 msgstr "Sezionale"
 
-#: crates/core/src/family/revision_table.rs:48
+#: crates/core/src/family/revision_table.rs:50
 #: crates/core/src/schedule.rs:1025
 msgid "Sequence"
 msgstr ""
