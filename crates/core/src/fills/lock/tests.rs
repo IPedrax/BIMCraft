@@ -225,3 +225,38 @@ fn what_cannot_be_aligned_turned_or_locked_says_why_and_changes_nothing() {
         assert_eq!(pattern(&s, floor), was, "{p}");
     }
 }
+
+#[test]
+fn a_flipped_wall_moves_no_pattern_locked_to_its_face() {
+    for face in ["left", "right", "centre"] {
+        let (mut s, floor, wall) = floor_and_wall();
+        run(&mut s, "align_pattern", json!({"id": floor, "lock": {"id": wall, "face": face}}));
+        run(&mut s, "rotate", json!({"ids": [wall], "about": [0, 0], "angle": 20}));
+        let before = pattern(&s, floor);
+        run(&mut s, "flip", json!({"ids": [wall]}));
+        let now = pattern(&s, floor);
+        assert!(now.0.dist(before.0) < 0.02 && (now.1 - before.1).abs() < 0.01, "{face}: {before:?} {now:?}");
+        // And it is still locked, to the face beside it.
+        run(&mut s, "rotate", json!({"ids": [wall], "about": [0, 0], "angle": -20}));
+        angle_is(&s, floor, 0.0);
+    }
+}
+
+#[test]
+fn a_reply_gives_the_lock_as_it_is_after_and_modify_only_takes_one_off() {
+    let (mut s, floor, wall) = floor_and_wall();
+    let lock = json!(pattern(&s, floor).2);
+    let why = err(&mut s, "modify", json!({"id": floor, "pattern_lock": lock}));
+    assert!(why.contains("align_pattern"), "{why}");
+    // Slid along the wall, it holds; moved across, it doesn't.
+    let slid = run(&mut s, "align_pattern", json!({"id": floor, "line": [[0, 0], [0, 1000]], "to": [[50, 0], [50, 1000]]}));
+    assert!(!slid["pattern_lock"].is_null() && slid.get("unlocked").is_none(), "{slid}");
+    let moved = run(&mut s, "align_pattern", json!({"id": floor, "line": [[0, 0], [1000, 0]], "to": [[0, 50], [1000, 50]]}));
+    assert!(moved["pattern_lock"].is_null() && moved["unlocked"][0]["from"] == json!(wall), "{moved}");
+    // Half a turn is said as 180, and a curved wall is refused as one.
+    let half = run(&mut s, "rotate_pattern", json!({"id": floor, "about": [0, 0], "angle": 180}));
+    assert_eq!(half["pattern_angle"], json!(180.0));
+    let round = id_of(&run(&mut s, "wall", json!({"points": [[0, -5000], [4000, -5000]], "arc": 90})));
+    let why = err(&mut s, "align_pattern", json!({"id": floor, "lock": {"id": round}}));
+    assert!(why.contains("is curved"), "{why}");
+}

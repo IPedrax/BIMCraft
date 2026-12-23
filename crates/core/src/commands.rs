@@ -27823,6 +27823,9 @@ fn modify(s: &mut Session, p: &Value) -> R {
     if roof_mode.as_deref().is_some_and(|mode| !matches!(mode, "inherited" | "all")) {
         return Err(bad(c, "`roof_slope_mode` must be `inherited` or `all`"));
     }
+    if !absent(p.get("pattern_lock")) {
+        return Err(bad(c, "`pattern_lock` is only taken off here, with null: `align_pattern` with `lock` locks a pattern"));
+    }
     let allow_eave = flag(c, p, "allow_eave_change")?;
     if (roof_mode.is_some() || fields.contains_key("allow_eave_change")) && !fields.contains_key("slope") {
         return Err(bad(c, "roof pitch choices require `slope`"));
@@ -34282,6 +34285,8 @@ fn align_pattern(s: &mut Session, p: &Value) -> R {
             lock::put(e, (at, angle, now));
         }
     }
+    // Laid elsewhere than its lock has it, it is unlocked once the command is done.
+    let now = now.filter(|l| lock::holds(&s.model, id, l));
     Ok(json!({"ids": [id], "pattern_origin": at, "pattern_angle": angle, "pattern_lock": now}))
 }
 

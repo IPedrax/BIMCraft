@@ -941,7 +941,8 @@ length). `align_pattern` is the command, and `rotate_pattern` turns a pattern ab
 **A pattern locked to a line** (`fills/lock.rs`): `pattern_lock` on a filled region, a floor or a toposolid names a line of another
 element as a dimension does, and how the pattern lies on it (degrees from it, mm across it). `lock::keep`, after all a command
 moved, lays each locked pattern again, so paving stays square to a wall that is moved or turned; the wall never follows the
-pattern. It reads only the patterns that are locked (`derived::pattern_locked`). A pattern is locked only when asked: `align_pattern`
+pattern. The lock holds the angle and the distance across, not the place along: turned away and back, the joints along the line may
+lie elsewhere in their module. A flipped wall's lock goes to the face now where its line was. It reads only the patterns that are locked (`derived::pattern_locked`). A pattern is locked only when asked: `align_pattern`
 with `lock`, the open padlock Align shows after its second pick, or the Options Bar's Lock to the line picked, which is off at first, stays as it was
 left, and locks elements Align lines up too. A lock ends when the pattern alone is moved or turned off its line
 (`lock::by_hand`), when its line's element is deleted, on a copy whose reference wasn't copied with it, or by a click on its shut

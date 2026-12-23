@@ -11,7 +11,7 @@ use crate::commands::micron;
 use crate::engine::Session;
 use crate::geom::{self, P2};
 use crate::ids::Changed;
-use crate::model::{Element, Guid, Id, Line, MAX_COORD, Model, Reference, TOL};
+use crate::model::{Element, Face, Guid, Id, Line, MAX_COORD, Model, Reference, TOL, Wall};
 
 /// How far from where its lock has it a pattern may lie, mm and degrees: numbers are kept to a micron.
 const SLACK: f64 = 0.02;
@@ -69,8 +69,8 @@ pub(crate) fn turned_about(p: P2, about: P2, by: f64) -> P2 {
 
 /// `angle` degrees between half a turn either way, without float noise.
 pub(crate) fn half_turn(angle: f64) -> f64 {
-    let a = (angle + 180.0).rem_euclid(360.0) - 180.0;
-    (a * 1e6).round() / 1e6 + 0.0
+    let a = (((angle + 180.0).rem_euclid(360.0) - 180.0) * 1e6).round() / 1e6 + 0.0;
+    if a <= -180.0 { 180.0 } else { a }
 }
 
 /// How an element's pattern lies: where it starts, how far it is turned (degrees), and what it is locked to.
@@ -122,6 +122,9 @@ fn line(m: &Model, id: Id, r: &Reference) -> Result<Line, String> {
     {
         return Err("a detail line belongs to one view, so only a filled region of that view is locked to it".into());
     }
+    if m.wall(r.id).is_some_and(|w| w.arc != 0.0) {
+        return Err(format!("wall {} is curved: a pattern is locked to a straight line", m.shown(r.id)));
+    }
     let (a, b) = m.reference_line(r)?;
     if !(a.is_finite() && b.is_finite() && a.dist(b) > TOL) {
         return Err(format!("{} gives no line there", m.shown(r.id)));
@@ -163,6 +166,33 @@ fn relaid(m: &Model, id: Id, lock: &PatternLock) -> Result<(P2, f64), String> {
     Ok((micron(at + (on.1 - on.0).unit().perp() * (lock.across - across(at, on))), half_turn(angle)))
 }
 
+/// Whether the pattern of element `id` lies as `lock` has it.
+pub(crate) fn holds(m: &Model, id: Id, lock: &PatternLock) -> bool {
+    m.elements.get(id).and_then(of).is_some_and(|(at, angle, _)| relaid(m, id, lock).is_ok_and(|to| same(to, (at, angle))))
+}
+
+/// `lock` of element `id` once the wall it is locked to ran back the other way, as Flip turns it: to the face that is now where its
+/// face was, so what draws the same moves nothing.
+fn flipped(before: &Model, m: &Model, id: Id, lock: PatternLock) -> PatternLock {
+    let turned = |a: &Wall, b: &Wall| a.start == b.end && a.end == b.start;
+    if !matches!((before.wall(lock.to.id), m.wall(lock.to.id)), (Some(was), Some(now)) if turned(was, now)) {
+        return lock;
+    }
+    let face = match lock.to.face {
+        Face::Left => Face::Right,
+        Face::Right => Face::Left,
+        other => other.mirrored(),
+    };
+    let to = Reference { face, ..lock.to };
+    let (Ok(was), Ok(now)) = (line(before, id, &lock.to), line(m, id, &to)) else { return lock };
+    if [now.0, now.1].iter().any(|q| across(*q, was).abs() > TOL) {
+        return lock;
+    }
+    let back = (now.1 - now.0).dot(was.1 - was.0) < 0.0;
+    let (turned, across) = if back { (half_turn(lock.turned + 180.0), 0.0 - lock.across) } else { (lock.turned, lock.across) };
+    PatternLock { to, turned, across }
+}
+
 fn same((p, a): (P2, f64), (q, b): (P2, f64)) -> bool {
     p.dist(q) < SLACK && half_turn(a - b).abs() < SLACK
 }
@@ -202,9 +232,10 @@ pub(crate) fn keep(s: &mut Session, before: &Model) {
     let set: Vec<(Id, Laid)> = (m.lookup().pattern_locked())
         .filter_map(|id| {
             let (at, angle, lock) = m.elements.get(id).and_then(of)?;
-            match relaid(m, id, &lock?) {
-                Ok(to) if same(to, (at, angle)) => None,
-                Ok((at, angle)) => Some((id, (at, angle, lock))),
+            let now = flipped(before, m, id, lock?);
+            match relaid(m, id, &now) {
+                Ok(to) if same(to, (at, angle)) => (lock != Some(now)).then_some((id, (at, angle, Some(now)))),
+                Ok((at, angle)) => Some((id, (at, angle, Some(now)))),
                 Err(_) => Some((id, (at, angle, None))),
             }
         })
