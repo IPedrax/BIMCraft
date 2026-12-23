@@ -14,7 +14,7 @@ use bimcraft_i18n::msg;
 use serde::{Deserialize, Serialize};
 
 use crate::engine::Session;
-use crate::family::{Category, LabelPart, MAX_LABEL_PARTS};
+use crate::family::{Align, Category, LabelPart, MAX_LABEL_PARTS};
 use crate::geom::P2;
 use crate::ids::Id;
 use crate::model::{Element, Guid, MAX_TEXT, Model, Tag, TagOrientation, heading};
@@ -26,7 +26,7 @@ use crate::spots::Arrowhead;
 pub const MAX_TYPES: usize = 1000;
 
 /// The categories whose elements can be tagged: what has a place in a plan and fields to read.
-pub const CATEGORIES: [&str; 29] = [
+pub const CATEGORIES: [&str; 30] = [
     "door",
     "window",
     "room",
@@ -56,6 +56,7 @@ pub const CATEGORIES: [&str; 29] = [
     "mass",
     "rebar",
     crate::tag_parts::KIND,
+    crate::keynotes::KIND,
 ];
 
 /// The shape round a tag's words.
@@ -85,7 +86,7 @@ impl TagShape {
     pub fn usual(category: &str) -> TagShape {
         match category {
             "door" => TagShape::Box,
-            "window" => TagShape::Hexagon,
+            "window" | crate::keynotes::KIND => TagShape::Hexagon,
             _ => TagShape::None,
         }
     }
@@ -186,6 +187,10 @@ pub(crate) const PITCH: f64 = 14.0;
 
 /// The farthest a type keeps its tags from what they name, mm on paper.
 pub const MAX_GAP: f64 = 100.0;
+
+/// The narrowest and the widest a type makes its lines, mm on paper.
+pub const MIN_WIDTH: f64 = 5.0;
+pub const MAX_WIDTH: f64 = 500.0;
 
 /// The gap a new type leaves, mm on paper.
 const GAP: f64 = 1.5;
@@ -342,14 +347,28 @@ pub struct TagType {
     /// Of windows: a tag of it names every window joined with the one it is on, at the middle of them all ([`Model::window_unit`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub whole_unit: bool,
+    /// The widest its lines are, mm on paper: longer ones go on in the next. None, as long as what they say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<f64>,
+    /// How its lines stand on one another.
+    #[serde(default = "centred", skip_serializing_if = "is_centred")]
+    pub align: Align,
+}
+
+fn centred() -> Align {
+    Align::Center
+}
+
+fn is_centred(a: &Align) -> bool {
+    *a == Align::Center
 }
 
 impl TagType {
     /// A new type for `kind`: what a tag of it without a type draws.
     pub fn new(kind: &str) -> TagType {
         let category = category_of(kind);
-        // A material's is a note with a line to a dot in it.
-        let material = kind == crate::tag_parts::KIND;
+        // A material's or a keynote's is a note with a line to a dot in it.
+        let note = kind == crate::tag_parts::KIND || kind == crate::keynotes::KIND;
         TagType {
             of: kind.to_string(),
             parts: vec![part(Tag::usual(category))],
@@ -359,10 +378,12 @@ impl TagType {
             position: TagPosition::Beside,
             gap: GAP,
             orientation: TagOrientation::Horizontal,
-            leader: if material { TagLeader::Always } else { TagLeader::Auto },
-            leader_arrowhead: if material { Arrowhead::Dot } else { no_head() },
-            arrowhead_size: if material { 1.5 } else { head_size() },
+            leader: if note { TagLeader::Always } else { TagLeader::Auto },
+            leader_arrowhead: if note { Arrowhead::Dot } else { no_head() },
+            arrowhead_size: if note { 1.5 } else { head_size() },
             whole_unit: false,
+            width: None,
+            align: Align::Center,
         }
     }
 
@@ -406,6 +427,9 @@ impl TagType {
         }
         if self.whole_unit && self.of != "window" {
             return Err(format!("{who}: `whole_unit` is of windows joined into one, not of `{}`", self.of));
+        }
+        if self.width.is_some_and(|w| !(MIN_WIDTH..=MAX_WIDTH).contains(&w)) {
+            return Err(format!("{who}: `width` is {MIN_WIDTH} to {MAX_WIDTH} mm on paper, or null for lines as long as what they say"));
         }
         if !(0.0..=MAX_GAP).contains(&self.gap) {
             return Err(format!("{who}: `gap` is 0 to {MAX_GAP} mm on paper"));
@@ -479,11 +503,34 @@ impl TagType {
         self.text_types().map(|n| m.text_types.get(n))
     }
 
-    /// `words` laid out, each line centred.
+    /// `words` with each line longer than the type's `width` going on in the next.
+    pub(crate) fn wrapped(&self, m: &Model, words: Words) -> Words {
+        let Some(width) = self.width else { return words };
+        let mut out = Words::default();
+        for (k, line) in words.text.split('\n').enumerate() {
+            let own = words.types.get(k).cloned().flatten();
+            let tt = own.as_ref().or(self.text_type.as_ref()).and_then(|n| m.text_types.get(n));
+            let long = |text: &str| match tt {
+                Some(tt) => crate::text::layout(tt, text, &[]).width,
+                None => f64::from(crate::font::width(text, SIZE as f32)) / DENSITY,
+            };
+            let lines = crate::render::wrap_by(line, width, long);
+            if k > 0 {
+                out.text.push('\n');
+            }
+            out.text.push_str(&lines);
+            if !words.types.is_empty() {
+                out.types.extend(lines.split('\n').map(|_| own.clone()));
+            }
+        }
+        out
+    }
+
+    /// `words` laid out, its lines one under another as `align` says.
     pub(crate) fn layout(&self, m: &Model, words: &Words) -> Lettering {
         let centred = |tt: &crate::text::TextType, text: &str| {
             let mut layout = crate::text::layout(tt, text, &crate::text::styles(tt, text, false, &[]));
-            crate::render::align_lines(&mut layout, crate::family::Align::Center);
+            crate::render::align_lines(&mut layout, self.align);
             layout
         };
         let own = self.text_type.as_ref().and_then(|n| m.text_types.get(n));
@@ -625,11 +672,17 @@ impl Model {
     pub fn tag_usual_place(&self, t: &Tag) -> P2 {
         let Some(ty) = self.tag_type(t) else { return self.tag_rest(t) };
         match ty.position {
-            _ if ty.of == crate::tag_parts::KIND => self.typed_tag(t, ty, None).1,
+            _ if self.by_part(t, ty) => self.typed_tag(t, ty, None).1,
             TagPosition::Centered => P2(0.0, 0.0),
             _ if ty.position.way().is_none() => self.tag_rest(t),
             _ => self.typed_tag(t, ty, None).1,
         }
+    }
+
+    /// Whether tag `t` of type `ty` stands by a part of its element, a layer or a trim or the face it is on, not by the element: every
+    /// material's, and a keynote's of a part.
+    pub(crate) fn by_part(&self, t: &Tag, ty: &TagType) -> bool {
+        ty.of == crate::tag_parts::KIND || t.part.is_some()
     }
 
     /// Work out what `tags` say and where they stand, one look at the rooms for all of them: what a plan asks next of each
@@ -647,19 +700,24 @@ impl Model {
     /// ([`crate::derived::Derived::typed_tag`]).
     pub(crate) fn typed_tag(&self, t: &Tag, ty: &TagType, rooms: Option<&Rooms>) -> Arc<crate::derived::TagSpot> {
         let find = || {
-            if ty.of == crate::tag_parts::KIND {
-                let material = self.tagged_material(t).map(|(name, _)| name);
-                let words = ty.words_of(|field| self.material_field(material.as_ref()?, field));
-                let words = if words.text.is_empty() { "?".to_string().into() } else { words };
+            let said = |words: Words| if words.text.is_empty() { "?".to_string().into() } else { ty.wrapped(self, words) };
+            let keynote = ty.of == crate::keynotes::KIND;
+            if self.by_part(t, ty) {
+                let material = self.tagged_material(t).map(|(name, _)| name).filter(|_| !keynote);
+                let words = said(ty.words_of(|field| match keynote {
+                    true => self.keynote_field(t, field),
+                    false => self.material_field(material.as_ref()?, field),
+                }));
                 let end = self.find_material_end(t);
                 let spot = self.beside_material(t, ty, &words, end, (ty.gap, 0.0, false));
                 return (words, spot, end);
             }
             let words = match rooms {
+                _ if keynote => ty.words_of(|field| self.keynote_field(t, field)),
                 Some(rooms) => ty.words(self, t.host, rooms),
                 None => ty.words(self, t.host, &Rooms::new(self)),
             };
-            let words = if words.text.is_empty() { "?".to_string().into() } else { words };
+            let words = said(words);
             let spot = self.find_tag_spot(t, ty, &words);
             (words, spot, None)
         };
@@ -697,7 +755,7 @@ impl Model {
         let Some(ty) = self.tag_type(t) else { return Vec::new() };
         let words = self.tag_words(t, &Rooms::new(self));
         let step = 2.0 * ty.size(self, &words).1 + ty.gap;
-        if ty.of == crate::tag_parts::KIND {
+        if self.by_part(t, ty) {
             // In a column by what it names, up and down from its place; then the same on the other side.
             let end = self.typed_tag(t, ty, None).2;
             let rows = std::iter::once(0.0).chain((1..=MAX_ROWS).flat_map(|n| [-f64::from(n), f64::from(n)]));
@@ -1050,7 +1108,7 @@ impl Model {
 }
 
 /// The starter types that are their kinds' defaults, each drawing what a tag of no type draws: their names, in English, and kinds.
-const STARTERS: [(&str, &str); 11] = [
+const STARTERS: [(&str, &str); 12] = [
     (msg!("Door Tag"), "door"),
     (msg!("Window Tag"), "window"),
     (msg!("Room Tag"), "room"),
@@ -1062,7 +1120,11 @@ const STARTERS: [(&str, &str); 11] = [
     (msg!("Structural Column Tag"), "structuralcolumn"),
     (msg!("Beam Tag"), "beam"),
     (msg!("Material Tag"), crate::tag_parts::KIND),
+    (msg!("Keynote"), crate::keynotes::KIND),
 ];
+
+/// The starter keynote type that says the note after its number: its name, in English.
+const KEYNOTE_WITH_TEXT: &str = msg!("Keynote with Text");
 
 /// The starter room types that say more than a name: their names, in English, and the fields under the name.
 const ROOM_STARTERS: [(&str, &[&str]); 2] =
@@ -1118,6 +1180,11 @@ pub(crate) fn load_starters(m: &mut Model) -> Vec<String> {
             made.push(name);
         }
     }
+    let name = m.language.word(KEYNOTE_WITH_TEXT).to_string();
+    if !m.tag_types.contains_key(&name) && m.tag_types.len() < MAX_TYPES {
+        m.tag_types.insert(name.clone(), crate::keynotes::with_text());
+        made.push(name);
+    }
     // A room's tag takes the place of its label, so what it gets unasked says what that did.
     let name = m.language.word(ROOM_STARTERS[1].0).to_string();
     if m.tag_types.get(&name).is_some_and(|t| t.of == "room") {
@@ -1146,7 +1213,7 @@ pub(crate) fn untagged_in(m: &Model, plan: impl crate::ids::Key, level: Guid, ce
         .elements
         .values()
         .filter_map(|e| match e {
-            Element::Tag(t) if m.annotation_in(e, plan, ceiling) && !m.tags_material(t) => Some(t),
+            Element::Tag(t) if m.annotation_in(e, plan, ceiling) && !m.tags_note(t) => Some(t),
             _ => None,
         })
         .flat_map(|t| m.tag_names(t))

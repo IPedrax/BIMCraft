@@ -348,7 +348,7 @@ pub fn check(m: &Model, plan: Id, ceiling: bool) -> Checked {
     let mut kinds: BTreeSet<String> = BTreeSet::new();
     let mut around = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
     for (_, t) in &tags {
-        if !m.tags_material(t) {
+        if !m.tags_note(t) {
             kinds.extend(m.tag_kinds(t.host).into_iter().next());
         }
         for p in m.tag_head(t).map(|(a, h)| [a, h]).into_iter().flatten() {

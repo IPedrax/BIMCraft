@@ -99,6 +99,11 @@ pub struct DictionaryRef {
 /// The categories whose elements have no type: a type parameter can't be for them. A room's type is its room type.
 pub const TYPELESS: [&str; 5] = ["stair", "ramp", "mass", "project", "material"];
 
+/// Whether a type parameter can't be for `category`. A material is no type and holds its values itself, so one can be for materials.
+pub fn typeless(category: &str) -> bool {
+    category != crate::materials::CATEGORY && TYPELESS.contains(&category)
+}
+
 /// The category of project parameters a family's elements are.
 pub fn family_category(c: Category) -> &'static str {
     match c {
@@ -158,8 +163,8 @@ pub(crate) fn category_of_type(m: &Model, kind: &LibKind, name: &str) -> Option<
 /// A family with a parameter of `name` that isn't tied to `p`, the project's of that name.
 pub(crate) fn family_clash<'a>(m: &'a Model, name: &str, p: &ProjectParameter) -> Option<&'a str> {
     let own = m.library.guid(&LibKind::Parameter, name);
-    // A family with a Type Mark, a Mark or Comments of its own keeps it: its elements read that one.
-    if own.is_some_and(|own| crate::type_mark::ALL.iter().any(|g| g.guid == own)) {
+    // A family with a Type Mark, a Mark, Comments or a Keynote of its own keeps it: its elements read that one.
+    if own.is_some_and(|own| own == crate::keynotes::GUID || crate::type_mark::ALL.iter().any(|g| g.guid == own)) {
         return None;
     }
     let ours = |g: Guid| Some(g) == own || p.same_as.contains(&g);
@@ -656,7 +661,7 @@ pub fn plan(m: &Model, rows: &[Definition], choices: &Choices) -> Vec<Planned> {
         }
         if one.status != "conflict"
             && one.scope == Scope::Type
-            && let Some(c) = one.categories.iter().find(|c| TYPELESS.contains(&c.as_str()))
+            && let Some(c) = one.categories.iter().find(|c| typeless(c))
         {
             let note = format!("{c}s have no types: make it an instance parameter, or take {c} off");
             one.status = "conflict";
