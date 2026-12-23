@@ -39,7 +39,9 @@ rectangle as before. `Model::opening_voids_local` gives them in the family's axe
 stands. The wall's prisms leave such an opening out (`walls::prisms_in`; `prisms_rect_in` keeps every rectangle) and
 `view3d::wall_solids` takes each prism a void reaches as triangles less it (`csg::subtract`), a `Solid::Mesh` a section cuts
 (`cut: true`), so the 3D view and sections show an arch as an arch and a void deeper than the wall goes right through it;
-should cutting fail, every opening cuts its rectangle. On a straight wall the flat faces keep their planes across the cut
+should cutting fail, every opening cuts its rectangle. A straight wall is cut across halfway between openings with voids
+first (`walls::between_voids`), so each void meets its own stretch of wall and the cost of a wall grows with its openings, not
+with their square: a long wall of arched windows stays within what one wall's cuts may cost. On a straight wall the flat faces keep their planes across the cut
 and adjoining prisms. A long triangle edge can meet several shorter ones after subtraction without drawing a seam in
 elevation or shaded 3D. `view3d::layered` keeps those planes when splitting the piece into the wall type's layers (each
 the piece within its two boundaries in plan, `walls::layer_lines`), and a section's lines between layers follow the cut round
