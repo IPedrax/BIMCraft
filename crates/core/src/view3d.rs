@@ -8805,7 +8805,8 @@ impl Image {
 
     /// [`pick`](Self::pick), and where the pixel shows nothing, a section's line or edge drawn within `reach` view pixels of
     /// it, the nearest: as a plan picks a line near the pointer, so what a section's picture alone draws thin is picked without
-    /// hitting its pixel. Over a surface, the surface is picked: the picture keeps no lines in front of it to weigh.
+    /// hitting its pixel. Over a surface, the surface is picked: the picture keeps no lines in front of it to weigh. An outline's
+    /// top and left are inked on the empty pixels beside it ([`edge_at`]): such a pixel is the element's to its right or below.
     pub fn pick_within(&self, x: f64, y: f64, reach: f64) -> Option<Id> {
         let k = self.index(x, y)?;
         if self.hit.get(k).is_some_and(|t| *t != u32::MAX) {
@@ -8817,16 +8818,17 @@ impl Image {
         let (side_x, side_y) = ((reach * sx).clamp(0.0, 64.0).ceil() as i64, (reach * sy).clamp(0.0, 64.0).ceil() as i64);
         let (cx, cy) = ((x * sx).floor() as i64, (y * sy).floor() as i64);
         let w = self.width.max(1) as usize;
+        let shown = |k: usize| self.hit.get(k).and_then(|t| self.owners.get(*t as usize));
+        let inks = |k: usize| shown(k).or_else(|| shown(k + 1).filter(|_| !(k + 1).is_multiple_of(w))).or_else(|| shown(k + w));
         let mut best: Option<(f64, Id)> = None;
         for py in (cy - side_y).max(0)..=(cy + side_y).min(i64::from(self.height) - 1) {
             for px in (cx - side_x).max(0)..=(cx + side_x).min(i64::from(self.width) - 1) {
                 let k = py as usize * w + px as usize;
                 let (vx, vy) = self.view_at(k);
                 let off = (vx - x).hypot(vy - y);
-                let owner = self.hit.get(k).and_then(|t| self.owners.get(*t as usize)).filter(|id| !crate::link::is_linked(**id));
                 if paint.edges.get(k).copied().unwrap_or(false)
                     && off <= reach
-                    && let Some(&id) = owner
+                    && let Some(&id) = inks(k).filter(|id| !crate::link::is_linked(**id))
                     && best.is_none_or(|(d, _)| off < d)
                 {
                     best = Some((off, id));
