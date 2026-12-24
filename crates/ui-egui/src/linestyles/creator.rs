@@ -25,19 +25,19 @@ impl PatternEditor {
 /// Paint the core's geometry, including the same glyph outlines used in SVG, PNG and PDF.
 pub(super) fn paint(ui: &Ui, segments: &[Segment], rect: Rect, k: f32, curved: bool) {
     let ink = ui.visuals().text_color();
-    paint_with(ui, segments, rect, k, curved, ink);
+    paint_with(ui, segments, rect, k, 1.8, curved, ink);
 }
 
-/// A straight sample of `segments` in `ink`, a solid line where there are none: a row of a Line Style list.
-pub(super) fn paint_in(ui: &Ui, segments: &[Segment], rect: Rect, k: f32, ink: egui::Color32) {
+/// A straight sample of `segments` in `ink`, `width` px wide, a solid line where there are none: a row of a Line Style list.
+pub(super) fn paint_in(ui: &Ui, segments: &[Segment], rect: Rect, k: f32, width: f32, ink: egui::Color32) {
     if segments.is_empty() {
-        ui.painter().line_segment([rect.left_center(), rect.right_center()], Stroke::new(1.5, ink));
+        ui.painter().line_segment([rect.left_center(), rect.right_center()], Stroke::new(width, ink));
     } else {
-        paint_with(ui, segments, rect, k, false, ink);
+        paint_with(ui, segments, rect, k, width, false, ink);
     }
 }
 
-fn paint_with(ui: &Ui, segments: &[Segment], rect: Rect, k: f32, curved: bool, ink: egui::Color32) {
+fn paint_with(ui: &Ui, segments: &[Segment], rect: Rect, k: f32, width: f32, curved: bool, ink: egui::Color32) {
     let painter = ui.painter().with_clip_rect(rect);
     let pts: Vec<_> = (0..=120)
         .map(|i| {
@@ -54,7 +54,7 @@ fn paint_with(ui: &Ui, segments: &[Segment], rect: Rect, k: f32, curved: bool, i
             Stroke::new(1.0, ui.visuals().weak_text_color().gamma_multiply(0.35)),
         ));
     }
-    for prim in LinePattern(segments.to_vec()).draw(&pts, k, 1.8, Rgb(ink.r(), ink.g(), ink.b())) {
+    for prim in LinePattern(segments.to_vec()).draw(&pts, k, width, Rgb(ink.r(), ink.g(), ink.b())) {
         match prim {
             Prim::Line { pts, width, .. } => {
                 painter.add(egui::Shape::line(pts.into_iter().map(|(x, y)| pos2(x, y)).collect(), Stroke::new(width, ink)));

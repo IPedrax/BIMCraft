@@ -238,7 +238,7 @@ msgstr ""
 msgid "; and {} more"
 msgstr " и ещё {}"
 
-#: crates/ui-egui/src/linestyles.rs:418
+#: crates/ui-egui/src/linestyles.rs:427
 #: crates/ui-egui/src/properties.rs:6368
 msgid "<By Category>"
 msgstr "<По категории>"
@@ -716,7 +716,7 @@ msgstr "Имя параметра должно занимать одну стр�
 msgid "A part of the ramp rises too high without a landing. Add a landing."
 msgstr "Слишком большой перепад высот на участке пандуса. Добавьте площадку."
 
-#: crates/ui-egui/src/linestyles.rs:281
+#: crates/ui-egui/src/linestyles.rs:290
 msgid "A pattern made of the detail lines selected, to adjust before it is saved."
 msgstr "Образец из выбранных линий детализации можно настроить перед сохранением."
 
@@ -1199,7 +1199,7 @@ msgstr "Добавить площадку"
 msgid "Add Landings Due"
 msgstr "Добавить требуемые площадки"
 
-#: crates/ui-egui/src/asset_manager/rows.rs:138
+#: crates/ui-egui/src/asset_manager/rows.rs:139
 msgid "Add Library…"
 msgstr ""
 
@@ -1476,7 +1476,7 @@ msgstr "В проект добавлено: {}"
 msgid "Added: {}. Skipped because the name is already taken: {}."
 msgstr "Добавлено: {}. Пропущено из-за совпадения имён: {}."
 
-#: crates/ui-egui/src/asset_manager/rows.rs:366
+#: crates/ui-egui/src/asset_manager/rows.rs:367
 msgid "Adding it brings in the types the project's family lacks"
 msgstr ""
 
@@ -1884,7 +1884,7 @@ msgstr "Уже в проекте: {}"
 msgid "Already in this folder as this format"
 msgstr "В этой папке уже есть набор в таком формате"
 
-#: crates/ui-egui/src/asset_manager/rows.rs:191
+#: crates/ui-egui/src/asset_manager/rows.rs:192
 msgid "Also adds"
 msgstr ""
 
@@ -2255,7 +2255,7 @@ msgstr "Действует на всех видах. Привязка к вкл�
 #: crates/ui-egui/src/editor/document.rs:2873
 #: crates/ui-egui/src/graphics.rs:513
 #: crates/ui-egui/src/halftone.rs:65
-#: crates/ui-egui/src/linestyles.rs:371
+#: crates/ui-egui/src/linestyles.rs:380
 #: crates/ui-egui/src/lineweights.rs:163
 #: crates/ui-egui/src/objectstyles.rs:121
 #: crates/ui-egui/src/parameters.rs:910
@@ -3891,7 +3891,7 @@ msgstr "Укажите положение камеры и цель для соз
 #: crates/ui-egui/src/groups.rs:575
 #: crates/ui-egui/src/halftone.rs:66
 #: crates/ui-egui/src/inquiry.rs:151
-#: crates/ui-egui/src/linestyles.rs:372
+#: crates/ui-egui/src/linestyles.rs:381
 #: crates/ui-egui/src/lineweights.rs:160
 #: crates/ui-egui/src/lineweights.rs:164
 #: crates/ui-egui/src/links.rs:112
@@ -4336,7 +4336,7 @@ msgstr "Керамическая плитка"
 
 #: crates/ui-egui/src/editor/sketch.rs:1890
 #: crates/ui-egui/src/lib.rs:8897
-#: crates/ui-egui/src/linestyles.rs:457
+#: crates/ui-egui/src/linestyles.rs:466
 #: crates/ui-egui/src/structure.rs:294
 #: crates/ui-rune/src/ui/family/sketch.rs:207
 msgid "Chain"
@@ -4645,7 +4645,7 @@ msgstr ""
 msgid "Choose the points file."
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:352
+#: crates/ui-egui/src/asset_manager/rows.rs:353
 msgid "Choose {}"
 msgstr ""
 
@@ -6109,7 +6109,7 @@ msgstr ""
 #: crates/ui-egui/src/editor.rs:1851
 #: crates/ui-egui/src/export/mod.rs:751
 #: crates/ui-egui/src/export/mod.rs:753
-#: crates/ui-egui/src/linestyles.rs:198
+#: crates/ui-egui/src/linestyles.rs:207
 #: crates/ui-egui/src/properties.rs:1876
 #: crates/ui-egui/src/site/surface.rs:313
 msgid "Colour"
@@ -7810,8 +7810,8 @@ msgstr "Угол в градусах, 6:12 или 50%. Нажмите Enter, з�
 #: crates/ui-egui/src/fillpatterns.rs:581
 #: crates/ui-egui/src/graphics.rs:592
 #: crates/ui-egui/src/linestyles/creator.rs:182
-#: crates/ui-egui/src/linestyles.rs:225
-#: crates/ui-egui/src/linestyles.rs:260
+#: crates/ui-egui/src/linestyles.rs:234
+#: crates/ui-egui/src/linestyles.rs:269
 #: crates/ui-egui/src/lineweights.rs:57
 #: crates/ui-egui/src/materials.rs:379
 #: crates/ui-egui/src/phasing.rs:728
@@ -8355,7 +8355,7 @@ msgstr "Словарь:"
 msgid "Did the surveyor's numbers change by a fixed amount? Type the change here and every location moves by it in one go, for example 5 m more elevation."
 msgstr "Если все координаты съёмки изменились на одну величину, укажите сдвиг для всех местоположений, например увеличение высоты на 5 м."
 
-#: crates/ui-egui/src/asset_manager/rows.rs:369
+#: crates/ui-egui/src/asset_manager/rows.rs:370
 msgid "Different in project"
 msgstr ""
 
@@ -9243,7 +9243,7 @@ msgstr "Ребро {}"
 
 #: crates/ui-egui/src/browser.rs:1679
 #: crates/ui-egui/src/browser.rs:1681
-#: crates/ui-egui/src/linestyles.rs:257
+#: crates/ui-egui/src/linestyles.rs:266
 #: crates/ui-egui/src/parameters.rs:1976
 #: crates/ui-egui/src/presets.rs:328
 #: crates/ui-egui/src/properties.rs:2230
@@ -11760,7 +11760,7 @@ msgstr ""
 msgid "From Database…"
 msgstr ""
 
-#: crates/ui-egui/src/linestyles.rs:279
+#: crates/ui-egui/src/linestyles.rs:288
 msgid "From Drawn Lines"
 msgstr "Из построенных линий"
 
@@ -12042,7 +12042,7 @@ msgstr "Параметры отображения графики..."
 msgid "Graphic Overrides"
 msgstr "Переопределения графики"
 
-#: crates/ui-egui/src/linestyles.rs:244
+#: crates/ui-egui/src/linestyles.rs:253
 msgid "Graphic segments in mm on paper, repeating along the centerline."
 msgstr "Графические сегменты в миллиметрах на бумаге повторяются вдоль осевой линии."
 
@@ -13339,11 +13339,11 @@ msgstr "Перед видом"
 msgid "In it: {} and {}"
 msgstr "Участвуют {} и {}"
 
-#: crates/ui-egui/src/asset_manager/rows.rs:363
+#: crates/ui-egui/src/asset_manager/rows.rs:364
 msgid "In project"
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:361
+#: crates/ui-egui/src/asset_manager/rows.rs:362
 msgid "In project as {}"
 msgstr ""
 
@@ -14709,23 +14709,23 @@ msgstr "Образцы линий состоят из штрихов, точек
 
 #: crates/ui-egui/src/editor.rs:1662
 #: crates/ui-egui/src/editor.rs:1694
-#: crates/ui-egui/src/linestyles.rs:437
-#: crates/ui-egui/src/linestyles.rs:454
+#: crates/ui-egui/src/linestyles.rs:446
+#: crates/ui-egui/src/linestyles.rs:463
 #: crates/ui-egui/src/properties.rs:8740
 #: crates/ui-egui/src/sketch.rs:1971
 #: crates/ui-rune/src/messages.rs:200
 msgid "Line Style"
 msgstr "Стиль линий"
 
-#: crates/ui-egui/src/linestyles.rs:429
-#: crates/ui-egui/src/linestyles.rs:446
+#: crates/ui-egui/src/linestyles.rs:438
+#: crates/ui-egui/src/linestyles.rs:455
 #: crates/ui-egui/src/sketch.rs:1959
 msgid "Line Style:"
 msgstr "Стиль линий:"
 
 #: crates/core/src/commands.rs:3947
 #: crates/ui-egui/src/asset_manager.rs:163
-#: crates/ui-egui/src/linestyles.rs:343
+#: crates/ui-egui/src/linestyles.rs:352
 msgid "Line Styles"
 msgstr "Стили линий"
 
@@ -14740,7 +14740,7 @@ msgstr "Сквозная линия"
 
 #: crates/ui-egui/src/dimtypes.rs:137
 #: crates/ui-egui/src/gridtypes.rs:106
-#: crates/ui-egui/src/linestyles.rs:198
+#: crates/ui-egui/src/linestyles.rs:207
 msgid "Line Weight"
 msgstr "Толщина линии"
 
@@ -16981,7 +16981,7 @@ msgid "New Parameter…"
 msgstr "Новый параметр…"
 
 #: crates/ui-egui/src/fillpatterns.rs:608
-#: crates/ui-egui/src/linestyles.rs:275
+#: crates/ui-egui/src/linestyles.rs:284
 msgid "New Pattern"
 msgstr "Новая штриховка"
 
@@ -17018,7 +17018,7 @@ msgstr "Новый набор"
 msgid "New Sheet"
 msgstr "Новый лист"
 
-#: crates/ui-egui/src/linestyles.rs:235
+#: crates/ui-egui/src/linestyles.rs:244
 msgid "New Style"
 msgstr "Новый стиль"
 
@@ -17719,7 +17719,7 @@ msgstr "Буфер обмена пуст."
 msgid "Nothing has that ID or GUID: {}"
 msgstr "Не найден ID или GUID: {}"
 
-#: crates/ui-egui/src/asset_manager/rows.rs:268
+#: crates/ui-egui/src/asset_manager/rows.rs:269
 msgid "Nothing here has that name."
 msgstr ""
 
@@ -17740,7 +17740,7 @@ msgstr "В семействе нет неиспользуемых элемент
 msgid "Nothing in the model moves, and the other locations and the map system stay."
 msgstr "Модель, другие местоположения и система координат карты не изменятся."
 
-#: crates/ui-egui/src/asset_manager/rows.rs:184
+#: crates/ui-egui/src/asset_manager/rows.rs:185
 msgid "Nothing in the project uses it."
 msgstr "В проекте не используется."
 
@@ -17929,7 +17929,7 @@ msgstr "Числом"
 #: crates/ui-egui/src/graphics.rs:1219
 #: crates/ui-egui/src/halftone.rs:67
 #: crates/ui-egui/src/inquiry.rs:152
-#: crates/ui-egui/src/linestyles.rs:373
+#: crates/ui-egui/src/linestyles.rs:382
 #: crates/ui-egui/src/lineweights.rs:165
 #: crates/ui-egui/src/links.rs:113
 #: crates/ui-egui/src/mesh.rs:197
@@ -19216,7 +19216,7 @@ msgstr "Путь к Python"
 #: crates/ui-egui/src/editor.rs:1688
 #: crates/ui-egui/src/fillpatterns.rs:263
 #: crates/ui-egui/src/fillpatterns.rs:618
-#: crates/ui-egui/src/linestyles.rs:290
+#: crates/ui-egui/src/linestyles.rs:299
 #: crates/ui-egui/src/materials.rs:573
 #: crates/ui-rune/src/discipline/patternlines.rs:134
 #: crates/ui-rune/src/discipline/patternlines.rs:189
@@ -19702,7 +19702,7 @@ msgstr "Выберите стену, ось или линию, затем пер
 msgid "Pick an Area on the Map"
 msgstr "Выберите область на карте"
 
-#: crates/ui-egui/src/asset_manager/rows.rs:153
+#: crates/ui-egui/src/asset_manager/rows.rs:154
 msgid "Pick an asset to see where it's used."
 msgstr "Выберите ресурс, чтобы увидеть, где он используется."
 
@@ -19773,7 +19773,7 @@ msgstr ""
 msgid "Pick one of a joined pair, to unjoin them."
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:153
+#: crates/ui-egui/src/asset_manager/rows.rs:154
 msgid "Pick one to see what comes in with it."
 msgstr ""
 
@@ -21699,7 +21699,7 @@ msgstr "Чтение файла IFC"
 msgid "Reading the file"
 msgstr "Чтение файла"
 
-#: crates/ui-egui/src/asset_manager/rows.rs:258
+#: crates/ui-egui/src/asset_manager/rows.rs:259
 msgid "Reading the library…"
 msgstr ""
 
@@ -22140,7 +22140,7 @@ msgstr "«{}» перезагружено."
 msgid "Remember the key"
 msgstr "Запомнить ключ"
 
-#: crates/ui-egui/src/asset_manager/rows.rs:144
+#: crates/ui-egui/src/asset_manager/rows.rs:145
 #: crates/ui-egui/src/background.rs:263
 #: crates/ui-egui/src/classification.rs:407
 #: crates/ui-egui/src/codes.rs:1213
@@ -24656,6 +24656,7 @@ msgstr "Сместить {}"
 msgid "Shortcuts"
 msgstr "Горячие клавиши"
 
+#: crates/ui-egui/src/asset_manager/rows.rs:122
 #: crates/ui-egui/src/assistant.rs:286
 #: crates/ui-egui/src/editor/document.rs:3117
 #: crates/ui-egui/src/editor/document.rs:3136
@@ -25482,7 +25483,7 @@ msgid "Sorting/Grouping"
 msgstr "Сортировка и группирование"
 
 #: crates/core/src/schedule.rs:1090
-#: crates/ui-egui/src/asset_manager/rows.rs:140
+#: crates/ui-egui/src/asset_manager/rows.rs:141
 #: crates/ui-egui/src/codes.rs:1166
 #: crates/ui-egui/src/materials.rs:927
 #: crates/ui-egui/src/parameters.rs:1051
@@ -26256,7 +26257,7 @@ msgstr "Стойка"
 msgid "Studio"
 msgstr "Студия"
 
-#: crates/ui-egui/src/linestyles.rs:237
+#: crates/ui-egui/src/linestyles.rs:246
 #: crates/ui-egui/src/sectiontypes.rs:59
 msgid "Style"
 msgstr "Стиль"
@@ -26813,7 +26814,7 @@ msgstr ""
 msgid "Take this landing away: the runs on its two sides become one"
 msgstr "Удалить площадку и объединить примыкающие марши"
 
-#: crates/ui-egui/src/asset_manager/rows.rs:143
+#: crates/ui-egui/src/asset_manager/rows.rs:144
 msgid "Take this library off the list; its file stays"
 msgstr ""
 
@@ -27769,7 +27770,7 @@ msgstr "Створка слишком широкая. Используйте д�
 msgid "The level it is hosted on. By shared coordinates it lands at the site's heights whichever level hosts it"
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:270
+#: crates/ui-egui/src/asset_manager/rows.rs:271
 msgid "The library has nothing to add."
 msgstr ""
 
@@ -28056,11 +28057,11 @@ msgstr "Проект использует встроенный стандарт.
 msgid "The project follows a built-in standard: make your own copy to change its text types."
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:249
+#: crates/ui-egui/src/asset_manager/rows.rs:250
 msgid "The project has all of these"
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:370
+#: crates/ui-egui/src/asset_manager/rows.rs:371
 msgid "The project has its own of this name, and keeps it: adding brings this one in beside it, under another name"
 msgstr ""
 
@@ -28117,7 +28118,7 @@ msgstr "В проекте ещё нет наборов для печати. Со
 msgid "The project has no text or number parameter to number into: make one in Manage > Project Parameters first."
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:269
+#: crates/ui-egui/src/asset_manager/rows.rs:270
 msgid "The project has none."
 msgstr "В проекте нет таких ресурсов."
 
@@ -28824,7 +28825,7 @@ msgid "This BIMCraft has no network access."
 msgstr "У BIMCraft нет доступа к сети."
 
 #: crates/ui-egui/src/asset_manager/rows.rs:117
-#: crates/ui-egui/src/asset_manager/rows.rs:124
+#: crates/ui-egui/src/asset_manager/rows.rs:125
 msgid "This Project"
 msgstr ""
 
@@ -29949,7 +29950,7 @@ msgstr "Тип:"
 msgid "Type: {}"
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:174
+#: crates/ui-egui/src/asset_manager/rows.rs:175
 msgid "Types"
 msgstr ""
 
@@ -30457,7 +30458,7 @@ msgstr "Использовать «{}»"
 msgid "Used"
 msgstr "Используется"
 
-#: crates/ui-egui/src/asset_manager/rows.rs:181
+#: crates/ui-egui/src/asset_manager/rows.rs:182
 #: crates/ui-egui/src/texttypes.rs:364
 msgid "Used by"
 msgstr "Где используется"
@@ -30479,7 +30480,7 @@ msgstr "Интерфейс"
 msgid "Uses"
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:198
+#: crates/ui-egui/src/asset_manager/rows.rs:199
 msgid "Uses this project's {}, which differs from the library's."
 msgstr ""
 
@@ -31276,7 +31277,7 @@ msgstr "Степень приближения цвета линий и зали�
 msgid "What a view leaves out stays in the model, its schedules and IFC."
 msgstr "Скрытые на виде элементы сохраняются в модели, спецификациях и IFC."
 
-#: crates/ui-egui/src/linestyles.rs:192
+#: crates/ui-egui/src/linestyles.rs:201
 msgid "What detail lines draw in: a pen, a colour and a line pattern."
 msgstr "Перо, цвет и образец для линий детализации."
 
@@ -31288,7 +31289,7 @@ msgstr "Способ отрисовки окна. На компьютере бе
 msgid "What each pen draws on paper, mm. The built-in numbers are read-only; a copy of the project's keeps its own."
 msgstr "Толщина линий каждого пера в мм на бумаге. Встроенные значения доступны только для чтения. Копия в проекте хранит свои значения."
 
-#: crates/ui-egui/src/asset_manager/rows.rs:141
+#: crates/ui-egui/src/asset_manager/rows.rs:142
 msgid "What is listed: this project's own, or what BIMCraft or a project or template of yours has to bring in"
 msgstr ""
 
@@ -31533,7 +31534,7 @@ msgid "Why"
 msgstr "Обоснование"
 
 #: crates/core/src/lines.rs:227
-#: crates/ui-egui/src/linestyles.rs:426
+#: crates/ui-egui/src/linestyles.rs:435
 msgid "Wide Lines"
 msgstr "Толстые линии"
 
@@ -33289,11 +33290,11 @@ msgstr "сначала введите отметку"
 msgid "under {}"
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:359
+#: crates/ui-egui/src/asset_manager/rows.rs:360
 msgid "unused"
 msgstr "не используется"
 
-#: crates/ui-egui/src/asset_manager/rows.rs:360
+#: crates/ui-egui/src/asset_manager/rows.rs:361
 msgid "used {}×"
 msgstr "использований: {}"
 
@@ -34046,7 +34047,7 @@ msgstr "Классифицировано {} из {}"
 msgid "{} of {} in the project"
 msgstr "В проекте {} из {}"
 
-#: crates/ui-egui/src/asset_manager/rows.rs:250
+#: crates/ui-egui/src/asset_manager/rows.rs:251
 msgid "{} of {} not in the project"
 msgstr ""
 
@@ -34279,7 +34280,7 @@ msgstr "{} типа «{}»"
 msgid "{} type {}, {}"
 msgstr "{} типа «{}», {}"
 
-#: crates/ui-egui/src/asset_manager/rows.rs:366
+#: crates/ui-egui/src/asset_manager/rows.rs:367
 msgid "{} types not in project"
 msgstr ""
 
@@ -34378,7 +34379,7 @@ msgstr "{} {} (элементов: {}): {}"
 msgid "{} · {} palettes · {} panels hidden · {}"
 msgstr "{} · палитр: {} · скрыто панелей: {} · {}"
 
-#: crates/ui-egui/src/asset_manager/rows.rs:166
+#: crates/ui-egui/src/asset_manager/rows.rs:167
 msgid "{} × {} px"
 msgstr "{} × {} пикс."
 
@@ -34432,17 +34433,17 @@ msgstr "{}:"
 msgid "{}: A number is expected"
 msgstr "{}: введите число"
 
-#: crates/ui-egui/src/linestyles.rs:208
+#: crates/ui-egui/src/linestyles.rs:217
 msgid "{}: Colour"
 msgstr "{}: цвет"
 
 #: crates/ui-egui/src/fillpatterns.rs:581
-#: crates/ui-egui/src/linestyles.rs:225
-#: crates/ui-egui/src/linestyles.rs:260
+#: crates/ui-egui/src/linestyles.rs:234
+#: crates/ui-egui/src/linestyles.rs:269
 msgid "{}: Delete"
 msgstr "{}: удалить"
 
-#: crates/ui-egui/src/linestyles.rs:257
+#: crates/ui-egui/src/linestyles.rs:266
 msgid "{}: Edit"
 msgstr "{}: изменить"
 
@@ -34458,13 +34459,13 @@ msgstr "{}: изменить штриховки"
 msgid "{}: End"
 msgstr "{}: конец"
 
-#: crates/ui-egui/src/linestyles.rs:205
+#: crates/ui-egui/src/linestyles.rs:214
 msgid "{}: Line Weight"
 msgstr "{}: толщина линии"
 
 #: crates/ui-egui/src/fillpatterns.rs:542
-#: crates/ui-egui/src/linestyles.rs:204
-#: crates/ui-egui/src/linestyles.rs:255
+#: crates/ui-egui/src/linestyles.rs:213
+#: crates/ui-egui/src/linestyles.rs:264
 msgid "{}: Name"
 msgstr "{}: имя"
 
@@ -34474,7 +34475,7 @@ msgstr "{}: имя"
 msgid "{}: Out of range"
 msgstr "{}: значение вне допустимого диапазона"
 
-#: crates/ui-egui/src/linestyles.rs:211
+#: crates/ui-egui/src/linestyles.rs:220
 msgid "{}: Pattern"
 msgstr "{}: образец"
 

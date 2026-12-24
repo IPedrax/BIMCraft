@@ -237,7 +237,7 @@ msgstr ""
 msgid "; and {} more"
 msgstr "; a dalších {}"
 
-#: crates/ui-egui/src/linestyles.rs:418
+#: crates/ui-egui/src/linestyles.rs:427
 #: crates/ui-egui/src/properties.rs:6368
 msgid "<By Category>"
 msgstr "<Podle kategorie>"
@@ -715,7 +715,7 @@ msgstr ""
 msgid "A part of the ramp rises too high without a landing. Add a landing."
 msgstr ""
 
-#: crates/ui-egui/src/linestyles.rs:281
+#: crates/ui-egui/src/linestyles.rs:290
 msgid "A pattern made of the detail lines selected, to adjust before it is saved."
 msgstr ""
 
@@ -1198,7 +1198,7 @@ msgstr ""
 msgid "Add Landings Due"
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:138
+#: crates/ui-egui/src/asset_manager/rows.rs:139
 msgid "Add Library…"
 msgstr ""
 
@@ -1475,7 +1475,7 @@ msgstr "Do projektu bylo přidáno {}"
 msgid "Added: {}. Skipped because the name is already taken: {}."
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:366
+#: crates/ui-egui/src/asset_manager/rows.rs:367
 msgid "Adding it brings in the types the project's family lacks"
 msgstr ""
 
@@ -1883,7 +1883,7 @@ msgstr ""
 msgid "Already in this folder as this format"
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:191
+#: crates/ui-egui/src/asset_manager/rows.rs:192
 msgid "Also adds"
 msgstr ""
 
@@ -2254,7 +2254,7 @@ msgstr "Platí pro všechny pohledy; přichytává se k zapnuté hlavní mříž
 #: crates/ui-egui/src/editor/document.rs:2873
 #: crates/ui-egui/src/graphics.rs:513
 #: crates/ui-egui/src/halftone.rs:65
-#: crates/ui-egui/src/linestyles.rs:371
+#: crates/ui-egui/src/linestyles.rs:380
 #: crates/ui-egui/src/lineweights.rs:163
 #: crates/ui-egui/src/objectstyles.rs:121
 #: crates/ui-egui/src/parameters.rs:910
@@ -3890,7 +3890,7 @@ msgstr "Kamera: klikněte na místo, kde stojí její oko, a potom na to, na co 
 #: crates/ui-egui/src/groups.rs:575
 #: crates/ui-egui/src/halftone.rs:66
 #: crates/ui-egui/src/inquiry.rs:151
-#: crates/ui-egui/src/linestyles.rs:372
+#: crates/ui-egui/src/linestyles.rs:381
 #: crates/ui-egui/src/lineweights.rs:160
 #: crates/ui-egui/src/lineweights.rs:164
 #: crates/ui-egui/src/links.rs:112
@@ -4335,7 +4335,7 @@ msgstr "Keramická dlažba"
 
 #: crates/ui-egui/src/editor/sketch.rs:1890
 #: crates/ui-egui/src/lib.rs:8897
-#: crates/ui-egui/src/linestyles.rs:457
+#: crates/ui-egui/src/linestyles.rs:466
 #: crates/ui-egui/src/structure.rs:294
 #: crates/ui-rune/src/ui/family/sketch.rs:207
 msgid "Chain"
@@ -4644,7 +4644,7 @@ msgstr ""
 msgid "Choose the points file."
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:352
+#: crates/ui-egui/src/asset_manager/rows.rs:353
 msgid "Choose {}"
 msgstr ""
 
@@ -6108,7 +6108,7 @@ msgstr ""
 #: crates/ui-egui/src/editor.rs:1851
 #: crates/ui-egui/src/export/mod.rs:751
 #: crates/ui-egui/src/export/mod.rs:753
-#: crates/ui-egui/src/linestyles.rs:198
+#: crates/ui-egui/src/linestyles.rs:207
 #: crates/ui-egui/src/properties.rs:1876
 #: crates/ui-egui/src/site/surface.rs:313
 msgid "Colour"
@@ -7809,8 +7809,8 @@ msgstr ""
 #: crates/ui-egui/src/fillpatterns.rs:581
 #: crates/ui-egui/src/graphics.rs:592
 #: crates/ui-egui/src/linestyles/creator.rs:182
-#: crates/ui-egui/src/linestyles.rs:225
-#: crates/ui-egui/src/linestyles.rs:260
+#: crates/ui-egui/src/linestyles.rs:234
+#: crates/ui-egui/src/linestyles.rs:269
 #: crates/ui-egui/src/lineweights.rs:57
 #: crates/ui-egui/src/materials.rs:379
 #: crates/ui-egui/src/phasing.rs:728
@@ -8354,7 +8354,7 @@ msgstr ""
 msgid "Did the surveyor's numbers change by a fixed amount? Type the change here and every location moves by it in one go, for example 5 m more elevation."
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:369
+#: crates/ui-egui/src/asset_manager/rows.rs:370
 msgid "Different in project"
 msgstr ""
 
@@ -9242,7 +9242,7 @@ msgstr ""
 
 #: crates/ui-egui/src/browser.rs:1679
 #: crates/ui-egui/src/browser.rs:1681
-#: crates/ui-egui/src/linestyles.rs:257
+#: crates/ui-egui/src/linestyles.rs:266
 #: crates/ui-egui/src/parameters.rs:1976
 #: crates/ui-egui/src/presets.rs:328
 #: crates/ui-egui/src/properties.rs:2230
@@ -11759,7 +11759,7 @@ msgstr ""
 msgid "From Database…"
 msgstr ""
 
-#: crates/ui-egui/src/linestyles.rs:279
+#: crates/ui-egui/src/linestyles.rs:288
 msgid "From Drawn Lines"
 msgstr ""
 
@@ -12041,7 +12041,7 @@ msgstr "Možnosti grafického zobrazení..."
 msgid "Graphic Overrides"
 msgstr "Grafická přepsání"
 
-#: crates/ui-egui/src/linestyles.rs:244
+#: crates/ui-egui/src/linestyles.rs:253
 msgid "Graphic segments in mm on paper, repeating along the centerline."
 msgstr "Grafické segmenty v mm na papíře, opakující se podél osy."
 
@@ -13338,11 +13338,11 @@ msgstr ""
 msgid "In it: {} and {}"
 msgstr "V ní: {} a {}"
 
-#: crates/ui-egui/src/asset_manager/rows.rs:363
+#: crates/ui-egui/src/asset_manager/rows.rs:364
 msgid "In project"
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:361
+#: crates/ui-egui/src/asset_manager/rows.rs:362
 msgid "In project as {}"
 msgstr ""
 
@@ -14708,23 +14708,23 @@ msgstr "Vzory čar: čárky, tečky, mezery a tvary, kterými se čáry kreslí"
 
 #: crates/ui-egui/src/editor.rs:1662
 #: crates/ui-egui/src/editor.rs:1694
-#: crates/ui-egui/src/linestyles.rs:437
-#: crates/ui-egui/src/linestyles.rs:454
+#: crates/ui-egui/src/linestyles.rs:446
+#: crates/ui-egui/src/linestyles.rs:463
 #: crates/ui-egui/src/properties.rs:8740
 #: crates/ui-egui/src/sketch.rs:1971
 #: crates/ui-rune/src/messages.rs:200
 msgid "Line Style"
 msgstr "Styl čáry"
 
-#: crates/ui-egui/src/linestyles.rs:429
-#: crates/ui-egui/src/linestyles.rs:446
+#: crates/ui-egui/src/linestyles.rs:438
+#: crates/ui-egui/src/linestyles.rs:455
 #: crates/ui-egui/src/sketch.rs:1959
 msgid "Line Style:"
 msgstr "Styl čáry:"
 
 #: crates/core/src/commands.rs:3947
 #: crates/ui-egui/src/asset_manager.rs:163
-#: crates/ui-egui/src/linestyles.rs:343
+#: crates/ui-egui/src/linestyles.rs:352
 msgid "Line Styles"
 msgstr "Styly čar"
 
@@ -14739,7 +14739,7 @@ msgstr "Přeškrtnuté"
 
 #: crates/ui-egui/src/dimtypes.rs:137
 #: crates/ui-egui/src/gridtypes.rs:106
-#: crates/ui-egui/src/linestyles.rs:198
+#: crates/ui-egui/src/linestyles.rs:207
 msgid "Line Weight"
 msgstr "Tloušťka čáry"
 
@@ -16980,7 +16980,7 @@ msgid "New Parameter…"
 msgstr ""
 
 #: crates/ui-egui/src/fillpatterns.rs:608
-#: crates/ui-egui/src/linestyles.rs:275
+#: crates/ui-egui/src/linestyles.rs:284
 msgid "New Pattern"
 msgstr "Nový vzor"
 
@@ -17017,7 +17017,7 @@ msgstr "Nová sada"
 msgid "New Sheet"
 msgstr ""
 
-#: crates/ui-egui/src/linestyles.rs:235
+#: crates/ui-egui/src/linestyles.rs:244
 msgid "New Style"
 msgstr "Nový styl"
 
@@ -17718,7 +17718,7 @@ msgstr ""
 msgid "Nothing has that ID or GUID: {}"
 msgstr "Tomuto ID nebo GUID nic neodpovídá: {}"
 
-#: crates/ui-egui/src/asset_manager/rows.rs:268
+#: crates/ui-egui/src/asset_manager/rows.rs:269
 msgid "Nothing here has that name."
 msgstr ""
 
@@ -17739,7 +17739,7 @@ msgstr ""
 msgid "Nothing in the model moves, and the other locations and the map system stay."
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:184
+#: crates/ui-egui/src/asset_manager/rows.rs:185
 msgid "Nothing in the project uses it."
 msgstr ""
 
@@ -17928,7 +17928,7 @@ msgstr ""
 #: crates/ui-egui/src/graphics.rs:1219
 #: crates/ui-egui/src/halftone.rs:67
 #: crates/ui-egui/src/inquiry.rs:152
-#: crates/ui-egui/src/linestyles.rs:373
+#: crates/ui-egui/src/linestyles.rs:382
 #: crates/ui-egui/src/lineweights.rs:165
 #: crates/ui-egui/src/links.rs:113
 #: crates/ui-egui/src/mesh.rs:197
@@ -19215,7 +19215,7 @@ msgstr ""
 #: crates/ui-egui/src/editor.rs:1688
 #: crates/ui-egui/src/fillpatterns.rs:263
 #: crates/ui-egui/src/fillpatterns.rs:618
-#: crates/ui-egui/src/linestyles.rs:290
+#: crates/ui-egui/src/linestyles.rs:299
 #: crates/ui-egui/src/materials.rs:573
 #: crates/ui-rune/src/discipline/patternlines.rs:134
 #: crates/ui-rune/src/discipline/patternlines.rs:189
@@ -19701,7 +19701,7 @@ msgstr "Vyberte stěnu, osnovu nebo jinou čáru; poté čáru, která se s ní 
 msgid "Pick an Area on the Map"
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:153
+#: crates/ui-egui/src/asset_manager/rows.rs:154
 msgid "Pick an asset to see where it's used."
 msgstr ""
 
@@ -19772,7 +19772,7 @@ msgstr ""
 msgid "Pick one of a joined pair, to unjoin them."
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:153
+#: crates/ui-egui/src/asset_manager/rows.rs:154
 msgid "Pick one to see what comes in with it."
 msgstr ""
 
@@ -21698,7 +21698,7 @@ msgstr ""
 msgid "Reading the file"
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:258
+#: crates/ui-egui/src/asset_manager/rows.rs:259
 msgid "Reading the library…"
 msgstr ""
 
@@ -22139,7 +22139,7 @@ msgstr ""
 msgid "Remember the key"
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:144
+#: crates/ui-egui/src/asset_manager/rows.rs:145
 #: crates/ui-egui/src/background.rs:263
 #: crates/ui-egui/src/classification.rs:407
 #: crates/ui-egui/src/codes.rs:1213
@@ -24655,6 +24655,7 @@ msgstr ""
 msgid "Shortcuts"
 msgstr "Klávesové zkratky"
 
+#: crates/ui-egui/src/asset_manager/rows.rs:122
 #: crates/ui-egui/src/assistant.rs:286
 #: crates/ui-egui/src/editor/document.rs:3117
 #: crates/ui-egui/src/editor/document.rs:3136
@@ -25481,7 +25482,7 @@ msgid "Sorting/Grouping"
 msgstr "Řazení/seskupování"
 
 #: crates/core/src/schedule.rs:1090
-#: crates/ui-egui/src/asset_manager/rows.rs:140
+#: crates/ui-egui/src/asset_manager/rows.rs:141
 #: crates/ui-egui/src/codes.rs:1166
 #: crates/ui-egui/src/materials.rs:927
 #: crates/ui-egui/src/parameters.rs:1051
@@ -26255,7 +26256,7 @@ msgstr ""
 msgid "Studio"
 msgstr "Studio"
 
-#: crates/ui-egui/src/linestyles.rs:237
+#: crates/ui-egui/src/linestyles.rs:246
 #: crates/ui-egui/src/sectiontypes.rs:59
 msgid "Style"
 msgstr "Styl"
@@ -26812,7 +26813,7 @@ msgstr ""
 msgid "Take this landing away: the runs on its two sides become one"
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:143
+#: crates/ui-egui/src/asset_manager/rows.rs:144
 msgid "Take this library off the list; its file stays"
 msgstr ""
 
@@ -27768,7 +27769,7 @@ msgstr ""
 msgid "The level it is hosted on. By shared coordinates it lands at the site's heights whichever level hosts it"
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:270
+#: crates/ui-egui/src/asset_manager/rows.rs:271
 msgid "The library has nothing to add."
 msgstr ""
 
@@ -28055,11 +28056,11 @@ msgstr ""
 msgid "The project follows a built-in standard: make your own copy to change its text types."
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:249
+#: crates/ui-egui/src/asset_manager/rows.rs:250
 msgid "The project has all of these"
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:370
+#: crates/ui-egui/src/asset_manager/rows.rs:371
 msgid "The project has its own of this name, and keeps it: adding brings this one in beside it, under another name"
 msgstr ""
 
@@ -28116,7 +28117,7 @@ msgstr ""
 msgid "The project has no text or number parameter to number into: make one in Manage > Project Parameters first."
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:269
+#: crates/ui-egui/src/asset_manager/rows.rs:270
 msgid "The project has none."
 msgstr ""
 
@@ -28823,7 +28824,7 @@ msgid "This BIMCraft has no network access."
 msgstr ""
 
 #: crates/ui-egui/src/asset_manager/rows.rs:117
-#: crates/ui-egui/src/asset_manager/rows.rs:124
+#: crates/ui-egui/src/asset_manager/rows.rs:125
 msgid "This Project"
 msgstr ""
 
@@ -29948,7 +29949,7 @@ msgstr "Typ:"
 msgid "Type: {}"
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:174
+#: crates/ui-egui/src/asset_manager/rows.rs:175
 msgid "Types"
 msgstr ""
 
@@ -30456,7 +30457,7 @@ msgstr ""
 msgid "Used"
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:181
+#: crates/ui-egui/src/asset_manager/rows.rs:182
 #: crates/ui-egui/src/texttypes.rs:364
 msgid "Used by"
 msgstr ""
@@ -30478,7 +30479,7 @@ msgstr "Uživatelské rozhraní"
 msgid "Uses"
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:198
+#: crates/ui-egui/src/asset_manager/rows.rs:199
 msgid "Uses this project's {}, which differs from the library's."
 msgstr ""
 
@@ -31275,7 +31276,7 @@ msgstr ""
 msgid "What a view leaves out stays in the model, its schedules and IFC."
 msgstr "Co pohled vynechá, zůstává v modelu, v jeho výkazech a v IFC."
 
-#: crates/ui-egui/src/linestyles.rs:192
+#: crates/ui-egui/src/linestyles.rs:201
 msgid "What detail lines draw in: a pen, a colour and a line pattern."
 msgstr "Čím se kreslí čáry detailu: pero, barva a vzor čáry."
 
@@ -31287,7 +31288,7 @@ msgstr ""
 msgid "What each pen draws on paper, mm. The built-in numbers are read-only; a copy of the project's keeps its own."
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:141
+#: crates/ui-egui/src/asset_manager/rows.rs:142
 msgid "What is listed: this project's own, or what BIMCraft or a project or template of yours has to bring in"
 msgstr ""
 
@@ -31532,7 +31533,7 @@ msgid "Why"
 msgstr ""
 
 #: crates/core/src/lines.rs:227
-#: crates/ui-egui/src/linestyles.rs:426
+#: crates/ui-egui/src/linestyles.rs:435
 msgid "Wide Lines"
 msgstr "Tlusté čáry"
 
@@ -33288,11 +33289,11 @@ msgstr "nejprve zadejte výšku"
 msgid "under {}"
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:359
+#: crates/ui-egui/src/asset_manager/rows.rs:360
 msgid "unused"
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:360
+#: crates/ui-egui/src/asset_manager/rows.rs:361
 msgid "used {}×"
 msgstr ""
 
@@ -34045,7 +34046,7 @@ msgstr ""
 msgid "{} of {} in the project"
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:250
+#: crates/ui-egui/src/asset_manager/rows.rs:251
 msgid "{} of {} not in the project"
 msgstr ""
 
@@ -34278,7 +34279,7 @@ msgstr ""
 msgid "{} type {}, {}"
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:366
+#: crates/ui-egui/src/asset_manager/rows.rs:367
 msgid "{} types not in project"
 msgstr ""
 
@@ -34377,7 +34378,7 @@ msgstr ""
 msgid "{} · {} palettes · {} panels hidden · {}"
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:166
+#: crates/ui-egui/src/asset_manager/rows.rs:167
 msgid "{} × {} px"
 msgstr ""
 
@@ -34431,17 +34432,17 @@ msgstr "{}:"
 msgid "{}: A number is expected"
 msgstr ""
 
-#: crates/ui-egui/src/linestyles.rs:208
+#: crates/ui-egui/src/linestyles.rs:217
 msgid "{}: Colour"
 msgstr "{}: Barva"
 
 #: crates/ui-egui/src/fillpatterns.rs:581
-#: crates/ui-egui/src/linestyles.rs:225
-#: crates/ui-egui/src/linestyles.rs:260
+#: crates/ui-egui/src/linestyles.rs:234
+#: crates/ui-egui/src/linestyles.rs:269
 msgid "{}: Delete"
 msgstr "{}: Odstranit"
 
-#: crates/ui-egui/src/linestyles.rs:257
+#: crates/ui-egui/src/linestyles.rs:266
 msgid "{}: Edit"
 msgstr "{}: Upravit"
 
@@ -34457,13 +34458,13 @@ msgstr "{}: Upravit vzory"
 msgid "{}: End"
 msgstr "{}: Konec"
 
-#: crates/ui-egui/src/linestyles.rs:205
+#: crates/ui-egui/src/linestyles.rs:214
 msgid "{}: Line Weight"
 msgstr "{}: Tloušťka čáry"
 
 #: crates/ui-egui/src/fillpatterns.rs:542
-#: crates/ui-egui/src/linestyles.rs:204
-#: crates/ui-egui/src/linestyles.rs:255
+#: crates/ui-egui/src/linestyles.rs:213
+#: crates/ui-egui/src/linestyles.rs:264
 msgid "{}: Name"
 msgstr "{}: Název"
 
@@ -34473,7 +34474,7 @@ msgstr "{}: Název"
 msgid "{}: Out of range"
 msgstr ""
 
-#: crates/ui-egui/src/linestyles.rs:211
+#: crates/ui-egui/src/linestyles.rs:220
 msgid "{}: Pattern"
 msgstr "{}: Vzor"
 

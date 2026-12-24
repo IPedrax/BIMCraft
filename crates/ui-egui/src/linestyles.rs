@@ -157,16 +157,25 @@ fn style_sample<'a>(ui: &Ui, m: &'a Model, style: &LineStyle) -> (&'a [Segment],
     (segments, ink)
 }
 
-/// A line across `rect` as the project's line style `name` draws it, or its line pattern of that name with `pattern`.
+/// A line across `rect` as the project's line style `name` draws it, as heavy as its pen, or its line pattern of that name with
+/// `pattern`.
 pub(crate) fn paint_named(ui: &Ui, m: &Model, name: &str, pattern: bool, rect: egui::Rect) {
     let sample = if pattern {
-        m.line_patterns.get(name).map(|p| (p.0.as_slice(), ui.visuals().text_color()))
+        m.line_patterns.get(name).map(|p| (p.0.as_slice(), ui.visuals().text_color(), 1.5))
     } else {
-        m.line_styles.get(name).map(|s| style_sample(ui, m, s))
+        m.line_styles.get(name).map(|s| {
+            let (segments, ink) = style_sample(ui, m, s);
+            (segments, ink, pen_px(m, s.pen))
+        })
     };
-    if let Some((segments, ink)) = sample {
-        creator::paint_in(ui, segments, rect, 3.0, ink);
+    if let Some((segments, ink, width)) = sample {
+        creator::paint_in(ui, segments, rect, 3.0, width, ink);
     }
+}
+
+/// How wide a sample of `pen` is drawn, px: larger than on paper, so that one pen is told from the next.
+fn pen_px(m: &Model, pen: Pen) -> f32 {
+    ((m.line_weights().at(1.0).mm(pen, true) * 6.0) as f32).clamp(0.6, 3.0)
 }
 
 /// A row of any list that picks how a line is drawn (a style, a pattern, a dash): `sample`, the pattern's segments and its ink
@@ -175,7 +184,7 @@ pub(crate) fn sample_row(ui: &mut Ui, sample: Option<(&[Segment], egui::Color32)
     ui.horizontal(|ui| {
         let (rect, hit) = ui.allocate_exact_size(vec2(SAMPLE.0, SAMPLE.1), Sense::click());
         if let Some((segments, ink)) = sample {
-            creator::paint_in(ui, segments, rect, 3.0, ink);
+            creator::paint_in(ui, segments, rect, 3.0, 1.5, ink);
         }
         // The sample is part of the row: a click on it picks too.
         ui.selectable_label(current, name).clicked() || hit.clicked()
