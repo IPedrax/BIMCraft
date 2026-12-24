@@ -28,6 +28,7 @@ use crate::library::Kind as LibKind;
 use crate::model::{Element, MAX_TEXT, Model, ParameterKind, Scope};
 use crate::parameters::{self, Choices, Definition, TYPELESS};
 
+pub mod keynote_links;
 pub mod keynotes;
 
 type R = Result<Value, String>;
@@ -410,6 +411,13 @@ pub struct Item {
     /// The code above it, where the file says; otherwise the longest code of the table it begins with.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<String>,
+    /// A keynote's own, which it keeps whatever its key and its text become; other systems' codes are their own names, and
+    /// have none.
+    #[serde(default, skip_serializing_if = "Guid::is_nil")]
+    pub guid: Guid,
+    /// What was done here to a link's keynote and isn't in the link's file yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change: Option<keynote_links::Change>,
 }
 
 /// A table loaded into the project.
@@ -427,6 +435,9 @@ pub struct Table {
     /// The file it was read from, as a name.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub source: String,
+    /// The link it is a copy of the keynotes of ([`keynote_links`]); none, the project's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<keynote_links::Linked>,
     pub items: Vec<Item>,
 }
 
@@ -494,6 +505,9 @@ impl Table {
             if !seen.insert(i.code.as_str()) {
                 return Err(format!("{who} has `{}` twice", i.code));
             }
+        }
+        if self.system == keynotes::KEYNOTE {
+            keynote_links::check(&who, self)?;
         }
         Ok(())
     }
@@ -661,7 +675,7 @@ pub fn table_from_rows(rows: &[Vec<String>], prefix: Option<&str>) -> ReadTable 
             break;
         }
         let parent = parent.map(cell).filter(|p| !p.is_empty() && *p != c && p.chars().count() <= MAX_CODE).map(String::from);
-        out.items.push(Item { code: c.to_string(), title: t.chars().take(MAX_TEXT).collect(), parent });
+        out.items.push(Item { code: c.to_string(), title: t.chars().take(MAX_TEXT).collect(), parent, ..Item::default() });
     }
     out
 }
@@ -938,6 +952,14 @@ pub(crate) fn load_table(s: &mut Session, p: &Value) -> R {
         read = read_table_file(&path, None).map_err(|e| bad(c, e))?;
     }
     let was = s.model.classification.tables.get(&name);
+    if was.is_some_and(|t| t.link.is_some()) {
+        return Err(bad(c, format!("`{name}` is a link's: edit it with `keynote_edit`, or load the file under another `name`")));
+    }
+    if keynote {
+        // A key the table has is the keynote it was; a new one is a keynote of its own.
+        let ids: HashMap<&str, Guid> = was.iter().flat_map(|t| &t.items).map(|i| (i.code.as_str(), i.guid)).collect();
+        read.items.iter_mut().for_each(|i| i.guid = ids.get(i.code.as_str()).copied().unwrap_or_else(Guid::new));
+    }
     let changed = changes(was, &read.items);
     let report = json!({"table": name, "codes": read.items.len(), "left_out": read.left_out, "changes": changed,
                         "first": read.items.iter().take(5).collect::<Vec<_>>()});
@@ -954,6 +976,7 @@ pub(crate) fn load_table(s: &mut Session, p: &Value) -> R {
         key: def.map_or(key, |t| t.key.to_string()),
         edition,
         source,
+        link: None,
         items: read.items,
     };
     // Its id and GUID come with the library's next sync.
@@ -990,6 +1013,11 @@ pub(crate) fn make_parameters(s: &mut Session, p: &Value) -> R {
     parameters::apply(s, &rows, None, "").map_err(|e| e.replace("parameter_import", c))?;
     let m = s.model_mut();
     for b in made.bindings.iter() {
+        // Keynotes in use from another table, a link's, stay in use.
+        let table = |t: &str| m.classification.tables.get(t).is_some_and(|t| t.system == keynotes::KEYNOTE);
+        if ask.system == keynotes::KEYNOTE && m.classification.binding(&b.parameter).is_some_and(|x| table(&x.table)) {
+            continue;
+        }
         m.classification.bindings.retain(|x| x.parameter != b.parameter);
         m.classification.bindings.push(b.clone());
     }

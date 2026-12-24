@@ -80,6 +80,7 @@ pub mod icons;
 mod image_grips;
 mod inquiry;
 mod key_tables;
+mod keynotes;
 pub mod lang;
 mod leveltypes;
 mod linestyles;
@@ -1374,6 +1375,8 @@ pub struct BimApp {
     materials_dialog: Option<materials::MaterialsDialog>,
     /// Manage > Key Tables, open.
     key_tables_dialog: Option<key_tables::KeyTablesDialog>,
+    /// Manage > Keynotes, while it's open.
+    keynotes_dialog: Option<keynotes::KeynotesDialog>,
     family_dialog: Option<properties::FamilyDialog>,
     /// The Favorites window, while it's open; where the favorites file is, when the app was told (else the usual place).
     favorites_dialog: Option<favorites::FavoritesDialog>,
@@ -2674,6 +2677,7 @@ impl BimApp {
             type_dialog: None,
             materials_dialog: None,
             key_tables_dialog: None,
+            keynotes_dialog: None,
             family_dialog: None,
             favorites_dialog: None,
             families: Vec::new(),
@@ -3674,6 +3678,7 @@ impl BimApp {
             || self.dimension_text_dialog.is_some()
             || self.materials_dialog.is_some()
             || self.key_tables_dialog.is_some()
+            || self.keynotes_dialog.is_some()
             || self.family_dialog.is_some()
             || self.favorites_dialog.is_some()
             || self.parameter_manager.is_some()
@@ -5689,7 +5694,18 @@ impl BimApp {
         if files::is_project(path) {
             p["compress"] = json!(self.compressed_save);
         }
-        let saved = self.run("save", p).is_some();
+        let reply = self.run("save", p);
+        let saved = reply.is_some();
+        // Someone synced keynotes into this file while it was open here: said, as they are in the project now.
+        if let Some(r) = reply.filter(|r| !r["keynotes_taken_in"].is_null()) {
+            let n = r["keynotes_taken_in"].to_string();
+            let kept = r["keynotes_kept"].as_array().map_or(0, Vec::len);
+            let mut text = tf("Saved, with {} keynotes others synced into the file meanwhile.", &[&n]);
+            if kept > 0 {
+                text = format!("{text} {}", tf("{} they changed too are as you have them.", &[&kept.to_string()]));
+            }
+            self.status = Status { text, error: false, folders: Vec::new() };
+        }
         // A template saved is listed for New, and the project's own file is still the one it saves to.
         if saved && ext == files::TEMPLATE {
             self.note_template(path);
@@ -7655,6 +7671,10 @@ impl BimApp {
             );
             if big_button(ui, Icon::Classify, "Classification Manager", self.classification.is_some(), tip).clicked() {
                 self.open_classification();
+            }
+            let tip = msg!("Keynotes: use a linked file's keynotes or your own, edit them, and sync a link's back to its file");
+            if big_button(ui, Icon::Tag, "Keynotes", self.keynotes_dialog.is_some(), tip).clicked() {
+                self.open_keynotes();
             }
         });
         // Revit's Project Location: where the project stands (a model is linked from Insert > Link).
@@ -9946,6 +9966,7 @@ impl BimApp {
         self.family_type_properties(ctx);
         self.materials_window(ctx);
         self.key_tables_window(ctx);
+        self.keynotes_window(ctx);
         if self.house_colours_open {
             self.house_colours_open = crate::view_house::colours_dialog(ctx, &mut self.house_colours);
         }

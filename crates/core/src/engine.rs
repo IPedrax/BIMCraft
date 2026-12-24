@@ -184,7 +184,10 @@ pub struct Session {
     /// The model as it was last opened, created or saved to a project file; a new project starts with its empty model here.
     /// `None` when the model is not what any file holds (a recovered snapshot, [`Session::mark_unsaved`]), so [`Session::dirty`]
     /// stays true.
-    saved: Option<Arc<Model>>,
+    pub(crate) saved: Option<Arc<Model>>,
+    /// The project's file as it was when it was opened or last saved: another since, and someone wrote to it. None where that
+    /// isn't known.
+    pub(crate) disk: Option<crate::classification::keynote_links::Stamp>,
     /// The phase, and the design option (`set: option`), what a command makes is made in; none: the
     /// project's first phase, and no option. Not the model's: set with `phase` and `option`.
     pub phase: Option<String>,
@@ -455,6 +458,7 @@ impl Session {
             geo: None,
             external: Vec::new(),
             read_only: None,
+            disk: None,
             author: None,
             held: Default::default(),
             project_held: None,
@@ -512,6 +516,7 @@ impl Session {
         self.saved = Some(Arc::clone(&model));
         self.model = model;
         self.path = path;
+        self.disk = None;
         (self.phase, self.option, self.demolish) = (None, None, None);
         self.resets += 1;
         self.undo.clear();
@@ -574,6 +579,7 @@ impl Session {
         self.verified = Some(Arc::clone(&model));
         self.model = model;
         self.path = path;
+        self.disk = None;
         (self.phase, self.option, self.demolish) = (None, None, None);
         self.resets += 1;
         self.undo.clear();
@@ -1111,7 +1117,8 @@ impl Session {
             Ok(v) => {
                 // A project opened or created is saved as the session leaves it: the post-processing above may have called
                 // `model_mut` (a `resolve`, a sync), which copies the model away from the baseline `open_at`/`new_at` marked.
-                if matches!(cmd.id, "open" | "new") {
+                // So is one whose save took in the keynotes others synced into its file.
+                if matches!(cmd.id, "open" | "new") || (cmd.id == "save" && !v["keynotes_taken_in"].is_null()) {
                     self.mark_saved();
                 }
                 self.verified = Some(Arc::clone(&self.model));

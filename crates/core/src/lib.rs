@@ -264,6 +264,8 @@ mod join_cleanup_tests;
 mod join_geometry_tests;
 pub mod key_tables;
 #[cfg(test)]
+mod keynote_link_tests;
+#[cfg(test)]
 mod keynote_tests;
 #[cfg(test)]
 mod landscape_tests;

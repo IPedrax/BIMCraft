@@ -61,7 +61,7 @@ fn codes_written_any_way_are_one_code_and_their_parents_come_from_their_beginnin
         system: "masterformat".into(),
         items: ["08 00 00", "08 10 00", "08 11 00", "08 11 13", "B20", "B2010", "B2010.10"]
             .iter()
-            .map(|c| classification::Item { code: c.to_string(), title: c.to_string(), parent: None })
+            .map(|c| classification::Item { code: c.to_string(), title: c.to_string(), ..Default::default() })
             .collect(),
         ..Table::default()
     };
@@ -506,7 +506,7 @@ fn nbr_codes_of_six_pairs_and_of_fewer_are_one_code_and_their_parents_are_by_pos
         key: "3E".into(),
         items: ["3E 14 00 00 00 00 00", "3E 14 02", "3E 14 02 04 00 00 00", "3E 14 99 00 00 00 00", "3E 16"]
             .iter()
-            .map(|c| classification::Item { code: c.to_string(), title: c.to_string(), parent: None })
+            .map(|c| classification::Item { code: c.to_string(), title: c.to_string(), ..Default::default() })
             .collect(),
         ..Table::default()
     };
