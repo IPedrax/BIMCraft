@@ -171,7 +171,8 @@ fn comments_are_typed_in_every_category_and_in_a_schedule_of_several() {
     let (door, wall) = (of(&s, "door")[0], of(&s, "wall")[0]);
     run(&mut s, "schedule_edit", json!({"schedule": "wall", "set": [{"id": wall, "field": "Comments", "value": "North"}]}));
     assert_eq!(cell(&s, wall, "Comments"), json!("North"));
-    let several = json!({"name": "All", "categories": ["door", "wall"], "fields": ["Category", "Mark", "Comments"]});
+    let several =
+        json!({"name": "All", "category": "multicategory", "categories": ["door", "wall"], "fields": ["Category", "Mark", "Comments"]});
     run(&mut s, "schedule", several);
     let set = json!([{"id": door, "field": "Comments", "value": "a"}, {"id": wall, "field": "Mark", "value": "W1"}]);
     let out = run(&mut s, "schedule_edit", json!({"schedule": "All", "set": set}));
