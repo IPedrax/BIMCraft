@@ -12,7 +12,8 @@ mod tests {
             r#"wall {{"points":[[0,0],[{long},0],[{long},4000],[0,4000]],"closed":true}}
             elevation {{"facing":"south","name":"South"}}
             scale {{"view":"South","scale":50}}
-            sheet {{"number":"A1","name":"Elevation","size":"A0","title_block":"none"}}
+            family {{"name":"Paper","category":"title_block","parameters":[{{"name":"Sheet Width","kind":"length","value":1189}},{{"name":"Sheet Height","kind":"length","value":841}}],"types":{{"A0":{{}}}}}}
+            sheet {{"number":"A1","name":"Elevation","title_block":"Paper: A0"}}
             place {{"sheet":"A1","view":"South","at":[594,420]}}"#
         ))
         .unwrap();
