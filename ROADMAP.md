@@ -52,7 +52,7 @@ Sizes are rough effort for one developer working with agents: **S** a few days, 
   shellcheck and actionlint.
 - **3D** is parallel or in perspective (a lens and an eye height, on the processor and the card), with Fly mode to move
   through it, hidden line, wireframe, silhouettes and ambient shadows, the View house and Orient to View, and a fallback
-  to the processor when the graphics device is lost (in review: #899), and a 3D view's light is the viewer's, a fixed direction or the sun for a date and time, but no cast shadows yet. In review: top and
+  to the processor when the graphics device is lost (in review: #899), and a 3D view's light is the viewer's, a fixed direction or the sun for a date and time, which casts shadows (drawn by the processor; the card's are left). In review: top and
   bottom views at exactly ±90° (#887, issue #858), parallel and axonometric views on sheets (#883), a 3D view that stays
   live while an edit's scene is made (#903), family curves refined at view scale (#898) and a still camera during idle
   flight or a stationary orbit drag (#900).

@@ -109,6 +109,8 @@ impl Scene {
             edges: OnceLock::new(),
             near: OnceLock::new(),
             masses: BTreeSet::new(),
+            grounds: BTreeSet::new(),
+            shadows: super::shadow::Kept::default(),
             levels: Vec::new(),
             boxes: Vec::new(),
             scans: Vec::new(),

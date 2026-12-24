@@ -156,3 +156,64 @@ fn the_sun_lights_the_view_for_a_date_and_a_time_by_the_places_own_clock() {
     assert!(open(&h), "refused, the dialog stays");
     assert_eq!(light(&h), was);
 }
+
+#[test]
+fn cast_shadows_ticked_under_the_viewers_light_stands_the_light_still_where_it_was_and_says_so() {
+    use bimcraft_core::view3d::light::Light;
+    for rev in [false, true] {
+        let mut h = if rev { app(BOX) } else { bimcraft(BOX) };
+        shortcut(&mut h, "3D");
+        shortcut(&mut h, "GD");
+        assert!(!options(&h).cast_shadows && light(&h) == Light::Viewer);
+        pick(&mut h, Role::CheckBox, "Cast Shadows");
+        // One click: the light is a fixed one where the viewer's stood, and the dialog says what it did.
+        assert!(h.query_by_label("The light now stands still where the view's light was").is_some(), "rev {rev}");
+        button_of_dialog(&mut h, "Apply");
+        let cam = h.state().orbit.camera.unwrap();
+        assert!(options(&h).cast_shadows, "rev {rev}");
+        assert_eq!(light(&h), Light::fixed_from(&cam), "rev {rev}");
+        assert!(Look::of_3d(&h.state().session.model).casts_shadows());
+        // Back under the viewer's light with the tick left on, it says why nothing is cast.
+        pick(&mut h, Role::RadioButton, "From the viewer");
+        assert!(h.query_by_label("The viewer's light casts no shadows: choose a fixed direction or the sun").is_some());
+        button_of_dialog(&mut h, "OK");
+        assert!(options(&h).cast_shadows && !Look::of_3d(&h.state().session.model).casts_shadows());
+        // Unticked, and gone by one undo.
+        shortcut(&mut h, "GD");
+        pick(&mut h, Role::CheckBox, "Cast Shadows");
+        button_of_dialog(&mut h, "OK");
+        assert!(!options(&h).cast_shadows, "rev {rev}");
+        h.state_mut().run("undo", json!({}));
+        assert!(options(&h).cast_shadows);
+    }
+}
+
+#[test]
+fn a_view_that_casts_shadows_is_the_processors_picture_and_the_cards_again_without_them() {
+    // Needs a graphics card, as the card's own tests do.
+    let Some(gpu) = crate::gpu::headless() else { return };
+    let mut s = Session::new();
+    s.script(BOX).unwrap();
+    let mut app = BimApp::new(s);
+    app.card = crate::gpu::Card::with(gpu);
+    let mut h = Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
+        .with_size([1600.0, 900.0])
+        .with_max_steps(64)
+        .build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
+    h.run();
+    press(&mut h, "Default 3D View");
+    h.run();
+    assert!(h.state().orbit.on_card);
+    // A light in the model alone stays on the card; with shadows cast the processor draws, which makes them.
+    h.state_mut().run("graphic_display_options", json!({"light": {"azimuth": 200, "altitude": 25}}));
+    h.run();
+    assert!(h.state().orbit.on_card);
+    h.state_mut().run("graphic_display_options", json!({"cast_shadows": true}));
+    h.run();
+    assert!(!h.state().orbit.on_card, "shadows are the processor's");
+    h.state_mut().run("graphic_display_options", json!({"cast_shadows": false}));
+    h.run();
+    assert!(h.state().orbit.on_card);
+}

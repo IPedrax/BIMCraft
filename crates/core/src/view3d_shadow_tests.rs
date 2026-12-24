@@ -1,0 +1,354 @@
+//! Cast shadows (`view3d/shadow.rs`): what stands between a 3D view's light and a face darkens it.
+
+use std::sync::Arc;
+
+use serde_json::{Value, json};
+
+use crate::engine::Session;
+use crate::graphics::Look;
+use crate::model::Model;
+use crate::view3d::light::{Light, toward};
+use crate::view3d::{Camera, P3, Scene};
+
+fn run(s: &mut Session, cmd: &str, p: Value) -> Value {
+    match s.execute(cmd, &p) {
+        Ok(v) => v,
+        Err(e) => panic!("{cmd} {p}: {e}"),
+    }
+}
+
+/// A floor 12 m square with a wall 3 m high across its middle, east to west, 200 thick about y = 6000.
+fn yard() -> (Session, u64) {
+    let mut s = Session::new();
+    run(&mut s, "floor", json!({"boundary": [[0, 0], [12000, 0], [12000, 12000], [0, 12000]]}));
+    let wall = run(&mut s, "wall", json!({"points": [[3000, 6000], [9000, 6000]], "height": 3000}));
+    let id = wall["id"].as_u64().or_else(|| wall["ids"][0].as_u64()).expect("the wall's id");
+    (s, id)
+}
+
+/// The yard lit from `azimuth` at `altitude`, casting shadows.
+fn lit(azimuth: f64, altitude: f64) -> Session {
+    let (mut s, _) = yard();
+    run(&mut s, "graphic_display_options", json!({"light": {"azimuth": azimuth, "altitude": altitude}, "cast_shadows": true}));
+    s
+}
+
+/// The yard seen from high in the south-east, turned `turn` degrees more.
+fn camera(m: &Model, turn: f64) -> Camera {
+    Scene::new(m).fit(-45.0 + turn, 60.0, 480, 400)
+}
+
+/// The colour the picture `scene` makes of `m`'s default 3D view shows at model point `p`.
+fn colour(scene: &Scene, m: &Model, cam: &Camera, p: P3) -> [u8; 3] {
+    let image = scene.render_in(cam, &[], &Look::of_3d(m));
+    let (x, y, _) = cam.project(p);
+    let k = (y as usize * image.width as usize + x as usize) * 4;
+    [image.rgba[k], image.rgba[k + 1], image.rgba[k + 2]]
+}
+
+fn brightness(m: &Model, cam: &Camera, p: P3) -> u32 {
+    colour(&Scene::new(m), m, cam, p).iter().map(|c| u32::from(*c)).sum()
+}
+
+/// Points of the floor's top 2.5 m north of the wall and 2.5 m south of it.
+const NORTH: P3 = [6000.0, 8500.0, 0.0];
+const SOUTH: P3 = [6000.0, 3500.0, 0.0];
+
+#[test]
+fn a_wall_casts_its_shadow_on_the_floor_away_from_the_light_and_nowhere_else() {
+    // The light low in the south: the wall's shadow lies 5.2 m north of it.
+    let s = lit(180.0, 30.0);
+    let cam = camera(&s.model, 0.0);
+    let (mut plain, _) = yard();
+    run(&mut plain, "graphic_display_options", json!({"light": {"azimuth": 180, "altitude": 30}}));
+    let (shaded, open) = (brightness(&s.model, &cam, NORTH), brightness(&plain.model, &cam, NORTH));
+    assert!(shaded < open, "the floor north of the wall is in its shadow: {shaded} against {open}");
+    // In shadow a face shows what one edge on to the light does, 62%: never darker than a wall turned from the light.
+    let lit_share = 0.62 + 0.38 * 30f64.to_radians().sin();
+    let ratio = f64::from(shaded) / f64::from(open);
+    assert!((ratio - 0.62 / lit_share).abs() < 0.02, "a shadow leaves 62% of the colour: {ratio}");
+    // South of it the floor is lit as before.
+    assert_eq!(brightness(&s.model, &cam, SOUTH), brightness(&plain.model, &cam, SOUTH));
+    // The light in the north: the shadow lies to the south.
+    let s = lit(0.0, 30.0);
+    assert!(brightness(&s.model, &cam, SOUTH) < brightness(&plain.model, &cam, SOUTH));
+    assert_eq!(brightness(&s.model, &cam, NORTH), open);
+}
+
+#[test]
+fn a_shadow_stays_where_it_is_when_the_camera_turns_and_the_scene_makes_its_map_once() {
+    let s = lit(180.0, 30.0);
+    let scene = Scene::new(&s.model);
+    let look = Look::of_3d(&s.model);
+    assert_eq!(scene.shadow_maps(), 0, "no map before a picture asks for one");
+    let mut seen = Vec::new();
+    for turn in [0.0, 40.0, 90.0, 200.0, 310.0] {
+        let cam = camera(&s.model, turn);
+        let (north, south) = (colour(&scene, &s.model, &cam, NORTH), colour(&scene, &s.model, &cam, SOUTH));
+        assert!(north.iter().map(|c| u32::from(*c)).sum::<u32>() < south.iter().map(|c| u32::from(*c)).sum::<u32>(), "turned {turn}");
+        seen.push((north, south));
+    }
+    // A light fixed on the building: the floor's colours are the same from every side.
+    assert!(seen.iter().all(|c| *c == seen[0]), "{seen:?}");
+    assert_eq!(scene.shadow_maps(), 1, "five cameras, one map");
+    // The same map again for the same light, another for another light, and both are kept.
+    let l = toward(180.0, 30.0);
+    let none = || false;
+    let (a, b) = (scene.shadow_map(&look, l, &none).unwrap(), scene.shadow_map(&look, l, &none).unwrap());
+    assert!(Arc::ptr_eq(&a, &b));
+    let other = scene.shadow_map(&look, toward(90.0, 50.0), &none).unwrap();
+    assert!(!Arc::ptr_eq(&a, &other));
+    assert_eq!(scene.shadow_maps(), 2);
+    assert!(Arc::ptr_eq(&a, &scene.shadow_map(&look, l, &none).unwrap()), "the first is still kept");
+}
+
+#[test]
+fn a_change_of_style_or_of_display_keeps_the_map_and_hiding_what_casts_makes_another() {
+    let (mut s, wall) = yard();
+    run(&mut s, "graphic_display_options", json!({"light": {"azimuth": 180, "altitude": 30}, "cast_shadows": true}));
+    let scene = Scene::new(&s.model);
+    let l = toward(180.0, 30.0);
+    let none = || false;
+    let first = scene.shadow_map(&Look::of_3d(&s.model), l, &none).unwrap();
+    run(&mut s, "visual_style", json!({"style": "hidden_line"}));
+    run(&mut s, "graphic_display_options", json!({"ambient_shadows": true, "silhouette": 3, "edges": false}));
+    let restyled = Look::of_3d(&s.model);
+    assert!(Arc::ptr_eq(&first, &scene.shadow_map(&restyled, l, &none).unwrap()), "how it is drawn changes nothing that casts");
+    run(&mut s, "graphics", json!({"view": "{3D}", "hide_elements": [wall]}));
+    let hidden = Look::of_3d(&s.model);
+    assert!(!hidden.casts_as(&restyled));
+    // Nothing but the ground... the floor still casts, so there is a map; the wall is not in it.
+    let cam = camera(&s.model, 0.0);
+    run(&mut s, "visual_style", json!({"style": "shaded"}));
+    let (mut plain, _) = yard();
+    run(
+        &mut plain,
+        "graphic_display_options",
+        json!({"light": {"azimuth": 180, "altitude": 30}, "ambient_shadows": true, "silhouette": 3, "edges": false}),
+    );
+    run(&mut plain, "graphics", json!({"view": "{3D}", "hide_elements": [wall]}));
+    assert_eq!(brightness(&s.model, &cam, NORTH), brightness(&plain.model, &cam, NORTH), "a hidden wall casts no shadow");
+}
+
+#[test]
+fn the_viewers_light_casts_nothing_and_the_command_says_why() {
+    let (mut s, _) = yard();
+    let before = Scene::new(&s.model).render_in(&camera(&s.model, 0.0), &[], &Look::of_3d(&s.model)).rgba;
+    let r = run(&mut s, "graphic_display_options", json!({"cast_shadows": true}));
+    assert_eq!(r["cast_shadows"], true);
+    assert_eq!(r["shadows_cast"], false);
+    assert!(r["shadows_why_not"].as_str().is_some_and(|w| w.contains("viewer")), "{r}");
+    let scene = Scene::new(&s.model);
+    let after = scene.render_in(&camera(&s.model, 0.0), &[], &Look::of_3d(&s.model)).rgba;
+    assert!(before == after, "the picture is the one without the tick");
+    assert_eq!(scene.shadow_maps(), 0);
+    // With a light in the model it casts, and says so.
+    let r = run(&mut s, "graphic_display_options", json!({"light": {"azimuth": 180, "altitude": 30}}));
+    assert_eq!(r["shadows_cast"], true);
+    assert!(r.get("shadows_why_not").is_none());
+    // The sun with no place to stand over is refused; the sun down is the viewer's light, and it says so.
+    let name = s.model.coordinates.active.clone();
+    run(&mut s, "location", json!({"name": name, "crs": "EPSG:32631", "latitude": 48.8584, "longitude": 2.2945}));
+    let r = run(&mut s, "graphic_display_options", json!({"light": {"date": "2026-12-21", "time": "23:00", "utc_offset_minutes": 60}}));
+    assert_eq!(r["shadows_cast"], false);
+    assert!(r["shadows_why_not"].as_str().is_some_and(|w| w.contains("down")), "{r}");
+    // Off again: nothing is said of it.
+    let r = run(&mut s, "graphic_display_options", json!({"cast_shadows": false}));
+    assert!(r.get("shadows_cast").is_none());
+    for bad in [json!(1), json!("yes"), json!([true])] {
+        assert!(s.execute("graphic_display_options", &json!({"cast_shadows": bad})).is_err());
+    }
+}
+
+#[test]
+fn a_lit_face_is_never_shaded_by_itself() {
+    // A floor alone under a low light, and the yard's wall grazed by a light almost along it: nothing stands in the light's
+    // way of the floor, nor of the wall's south face, so the pictures are those without shadows.
+    for (azimuth, altitude) in [(180.0, 8.0), (97.0, 20.0), (265.0, 75.0), (180.0, 90.0)] {
+        let mut s = Session::new();
+        run(&mut s, "floor", json!({"boundary": [[0, 0], [12000, 0], [12000, 12000], [0, 12000]]}));
+        run(&mut s, "graphic_display_options", json!({"light": {"azimuth": azimuth, "altitude": altitude}}));
+        let cam = camera(&s.model, 20.0);
+        let open = Scene::new(&s.model).render_in(&cam, &[], &Look::of_3d(&s.model)).rgba;
+        run(&mut s, "graphic_display_options", json!({"cast_shadows": true}));
+        let cast = Scene::new(&s.model).render_in(&cam, &[], &Look::of_3d(&s.model)).rgba;
+        let differ = open.chunks(4).zip(cast.chunks(4)).filter(|(a, b)| a != b).count();
+        assert_eq!(differ, 0, "light at {azimuth}, {altitude}: a floor alone has no shadow on it");
+    }
+    // A sloped floor under a low light that crosses its slope: the map's depths change along both of its axes.
+    for (azimuth, altitude) in [(180.0, 12.0), (200.0, 18.0), (120.0, 35.0), (250.0, 6.0)] {
+        let mut s = Session::new();
+        let sloped = json!({"boundary": [[0, 0], [12000, 0], [12000, 12000], [0, 12000]], "slope": 25, "arrow": [[0, 12000], [9000, 0]]});
+        run(&mut s, "floor", sloped);
+        run(&mut s, "graphic_display_options", json!({"light": {"azimuth": azimuth, "altitude": altitude}}));
+        run(&mut s, "visual_style", json!({"style": "hidden_line"}));
+        let cam = camera(&s.model, 20.0);
+        let open = Scene::new(&s.model).render_in(&cam, &[], &Look::of_3d(&s.model)).rgba;
+        run(&mut s, "graphic_display_options", json!({"cast_shadows": true}));
+        let cast = Scene::new(&s.model).render_in(&cam, &[], &Look::of_3d(&s.model)).rgba;
+        // Its top faces the light, its edges turned from it take the tone: no pixel of the top is anything between.
+        let speckled = open.chunks(4).zip(cast.chunks(4)).filter(|(a, b)| a != b && b[0] != 204).count();
+        assert_eq!(speckled, 0, "light at {azimuth}, {altitude}: a slope alone has no shadow on it");
+    }
+    let s = lit(97.0, 20.0);
+    let (mut plain, _) = yard();
+    run(&mut plain, "graphic_display_options", json!({"light": {"azimuth": 97, "altitude": 20}}));
+    // Seen from the south, a little to the east.
+    let cam = Scene::new(&s.model).fit(-80.0, 15.0, 480, 400);
+    let (cast, open) = (Scene::new(&s.model), Scene::new(&plain.model));
+    for x in (3200..=8800).step_by(200) {
+        for z in (200..=2800).step_by(200) {
+            let p = [f64::from(x), 5900.0, f64::from(z)];
+            assert_eq!(colour(&cast, &s.model, &cam, p), colour(&open, &plain.model, &cam, p), "the wall's lit face at {p:?}");
+        }
+    }
+}
+
+#[test]
+fn a_wall_under_an_overhang_is_dark_up_to_the_soffit_under_a_high_sun() {
+    // A slab 3 m up that stands 1 m out over the wall's south face, the light at 70 degrees in the south: its shadow
+    // reaches 2.7 m down the wall, and no light leaks in under the slab.
+    let build = |cast: bool| {
+        let (mut s, _) = yard();
+        run(&mut s, "level", json!({"elevation": 3300, "name": "Roof"}));
+        run(&mut s, "floor", json!({"boundary": [[3000, 4900], [9000, 4900], [9000, 7000], [3000, 7000]], "level": "Roof"}));
+        run(&mut s, "graphic_display_options", json!({"light": {"azimuth": 180, "altitude": 70}, "cast_shadows": cast}));
+        s
+    };
+    let (cast, open) = (build(true), build(false));
+    // Seen from the south, level, so the slab's edge hides none of the wall under it.
+    let cam = Scene::new(&cast.model).fit(-90.0, 0.0, 480, 400);
+    let (a, b) = (Scene::new(&cast.model), Scene::new(&open.model));
+    for z in [2900.0, 2800.0, 2500.0, 1500.0, 700.0] {
+        let p = [6000.0, 5900.0, z];
+        let (dark, lit) = (colour(&a, &cast.model, &cam, p), colour(&b, &open.model, &cam, p));
+        assert!(dark.iter().zip(&lit).all(|(d, l)| d < l), "the wall at {z} is in the slab's shadow: {dark:?} against {lit:?}");
+    }
+    // Below the shadow's edge the wall is lit.
+    let p = [6000.0, 5900.0, 150.0];
+    assert_eq!(colour(&a, &cast.model, &cam, p), colour(&b, &open.model, &cam, p));
+}
+
+#[test]
+fn what_is_half_clear_or_clearer_casts_no_shadow() {
+    let shadow_with = |transparency: u32| {
+        let (mut s, wall) = yard();
+        run(&mut s, "graphic_display_options", json!({"light": {"azimuth": 180, "altitude": 30}}));
+        run(&mut s, "graphics", json!({"view": "{3D}", "elements": {wall.to_string(): {"transparency": transparency}}}));
+        let cam = camera(&s.model, 0.0);
+        let open = brightness(&s.model, &cam, NORTH);
+        run(&mut s, "graphic_display_options", json!({"cast_shadows": true}));
+        brightness(&s.model, &cam, NORTH) < open
+    };
+    assert!(shadow_with(0));
+    assert!(shadow_with(30), "a wall made a little see-through still casts");
+    assert!(!shadow_with(50));
+    assert!(!shadow_with(90));
+}
+
+#[test]
+fn hidden_line_shows_a_shadow_and_a_face_turned_from_the_light_in_one_tone() {
+    let mut s = lit(180.0, 30.0);
+    run(&mut s, "visual_style", json!({"style": "hidden_line"}));
+    let cam = camera(&s.model, 0.0);
+    let scene = Scene::new(&s.model);
+    assert_eq!(colour(&scene, &s.model, &cam, SOUTH), [255, 255, 255], "paper in the light");
+    assert_eq!(colour(&scene, &s.model, &cam, NORTH), [204, 204, 204], "80% in the shadow");
+    // The wall's north face, turned from the light, seen from the north.
+    let cam = Scene::new(&s.model).fit(80.0, 20.0, 480, 400);
+    assert_eq!(colour(&scene, &s.model, &cam, [6000.0, 6100.0, 2600.0]), [204, 204, 204]);
+    // Without the tick Hidden Line is paper and lines, as ever.
+    run(&mut s, "graphic_display_options", json!({"cast_shadows": false}));
+    assert_eq!(colour(&Scene::new(&s.model), &s.model, &camera(&s.model, 0.0), NORTH), [255, 255, 255]);
+}
+
+#[test]
+fn the_map_is_as_fine_as_25_mm_for_a_house_and_coarser_for_a_town_than_grow_past_four_million_texels() {
+    let s = lit(180.0, 30.0);
+    let look = Look::of_3d(&s.model);
+    let map = Scene::new(&s.model).shadow_map(&look, toward(180.0, 30.0), &|| false).unwrap();
+    assert!((map.texel() - 25.0).abs() < 1e-9, "{}", map.texel());
+    let (w, h) = map.size();
+    assert!(w <= 1000 && h <= 1000, "12 m at 25 mm is under 1,000 texels: {w} x {h}");
+    // A floor 400 m across: the map stops at four million texels, none of its sides past 4,096, and its texels grow.
+    let mut big = Session::new();
+    run(&mut big, "floor", json!({"boundary": [[0, 0], [400000, 0], [400000, 300000], [0, 300000]]}));
+    let map = Scene::new(&big.model).shadow_map(&Look::of_3d(&big.model), toward(180.0, 30.0), &|| false).unwrap();
+    let (w, h) = map.size();
+    assert!(w.max(h) <= 4096 && w * h <= 4_300_000 && w * h > 3_900_000, "{w} x {h}");
+    assert!(map.texel() > 100.0 && map.texel() < 140.0, "{}", map.texel());
+    // A strip 400 m long and 3 m wide: its longer side stops at 4,096.
+    let mut long = Session::new();
+    run(&mut long, "floor", json!({"boundary": [[0, 0], [400000, 0], [400000, 3000], [0, 3000]]}));
+    let map = Scene::new(&long.model).shadow_map(&Look::of_3d(&long.model), toward(180.0, 30.0), &|| false).unwrap();
+    assert!(map.size().0.max(map.size().1) <= 4096 && map.size().0.max(map.size().1) > 4000, "{:?}", map.size());
+    // An empty model casts nothing, and a light that isn't a direction makes no map.
+    let empty = Session::new();
+    assert!(Scene::new(&empty.model).shadow_map(&Look::of_3d(&empty.model), toward(180.0, 30.0), &|| false).is_none());
+    assert!(Scene::new(&s.model).shadow_map(&look, [f64::NAN, 0.0, 1.0], &|| false).is_none());
+}
+
+#[test]
+fn the_tick_is_kept_by_a_file_only_when_on_and_undone_as_any_edit() {
+    let (mut s, _) = yard();
+    run(&mut s, "graphic_display_options", json!({"light": {"azimuth": 180, "altitude": 30}}));
+    let off = s.model.to_json().unwrap();
+    assert!(!off.contains("cast_shadows"), "a view that casts none says nothing of it");
+    run(&mut s, "graphic_display_options", json!({"cast_shadows": true}));
+    let on = s.model.to_json().unwrap();
+    assert!(on.replace(' ', "").contains("\"cast_shadows\":true"));
+    let back = Model::read(&on).unwrap();
+    assert!(back.1.is_empty(), "{:?}", back.1);
+    assert!(Look::of_3d(&back.0).display().cast_shadows);
+    assert_eq!(Look::of_3d(&back.0).display().light, Light::Fixed { azimuth: 180.0, altitude: 30.0 });
+    run(&mut s, "undo", json!({}));
+    assert!(!Look::of_3d(&s.model).display().cast_shadows);
+}
+
+/// The picture of `m`'s default 3D view with its section box's caps on it, and its colour at model point `p`.
+fn capped(m: &Model, cam: &Camera, p: P3) -> [u8; 3] {
+    let look = Look::of_3d(m);
+    let mut image = Scene::new(m).render_in(cam, &[], &look);
+    let caps = crate::view3d::CapSource::new(m).caps_in(m, None, &look);
+    assert!(!caps.is_empty());
+    image.capped(cam, &caps, &[], &look);
+    let (x, y, _) = cam.project(p);
+    let k = (y as usize * image.width as usize + x as usize) * 4;
+    [image.rgba[k], image.rgba[k + 1], image.rgba[k + 2]]
+}
+
+#[test]
+fn what_a_section_box_cuts_away_casts_nothing_and_its_caps_are_lit_as_the_faces_round_them() {
+    // The light low in the south; the box keeps the wall's lower half, whose shadow is half as long.
+    let far: P3 = [6000.0, 9500.0, 0.0];
+    let build = |cast: bool, boxed: bool, from: f64| {
+        let (mut s, _) = yard();
+        run(&mut s, "graphic_display_options", json!({"light": {"azimuth": from, "altitude": 30}, "cast_shadows": cast}));
+        if boxed {
+            run(&mut s, "section_box", json!({"min": [-1000, -1000, -1000], "max": [13000, 13000, 1500]}));
+        }
+        s
+    };
+    let cam = Scene::new(&yard().0.model).fit(-45.0, 60.0, 960, 800);
+    let whole = (build(true, false, 180.0), build(false, false, 180.0));
+    assert!(
+        colour(&Scene::new(&whole.0.model), &whole.0.model, &cam, far) != colour(&Scene::new(&whole.1.model), &whole.1.model, &cam, far)
+    );
+    let cut = (build(true, true, 180.0), build(false, true, 180.0));
+    assert_eq!(capped(&cut.0.model, &cam, far), capped(&cut.1.model, &cam, far), "the half cut away casts nothing");
+    assert!(capped(&cut.0.model, &cam, NORTH) != capped(&cut.1.model, &cam, NORTH), "the half kept still does");
+    // The wall's cap looks up into the light: lit, as without shadows.
+    let top: P3 = [6000.0, 6000.0, 1500.0];
+    assert_eq!(capped(&cut.0.model, &cam, top), capped(&cut.1.model, &cam, top));
+    // Hidden Line: a cap is paper in the light and the one tone turned from it. The box cuts the wall in two at x = 6000,
+    // its cap looking east.
+    let east = Scene::new(&yard().0.model).fit(0.0, 10.0, 960, 800);
+    let side = |from: f64| {
+        let mut s = build(true, false, from);
+        run(&mut s, "section_box", json!({"min": [-1000, -1000, -1000], "max": [6000, 13000, 4000]}));
+        run(&mut s, "visual_style", json!({"style": "hidden_line"}));
+        capped(&s.model, &east, [6000.0, 6000.0, 1500.0])
+    };
+    assert_eq!(side(90.0), [255, 255, 255], "lit from the east");
+    assert_eq!(side(270.0), [204, 204, 204], "lit from the west, the cap is turned from the light");
+}

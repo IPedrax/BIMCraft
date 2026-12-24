@@ -2606,7 +2606,8 @@ impl BimApp {
         {
             gpu.forget_mesh();
         }
-        let card_ready = self.card.ready().is_some();
+        // A view that casts shadows is the processor's picture, which draws them (`view3d/shadow.rs`).
+        let card_ready = self.card.ready().is_some() && !o.look(&model).casts_shadows();
         if !o.prepare(ui.ctx(), &model, (w, h), lens, card_ready) {
             if !self.passive {
                 self.project_tab.clear();

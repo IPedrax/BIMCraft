@@ -1591,6 +1591,17 @@ impl Look {
         self.lit
     }
 
+    /// Whether it casts shadows: asked to, and lit by a light that stands in the model (the viewer's casts none).
+    pub fn casts_shadows(&self) -> bool {
+        self.display.cast_shadows && matches!(self.lit, crate::view3d::light::Lit::From(_))
+    }
+
+    /// Whether what casts a shadow in it is what does in `other`: the same but for its visual style, its display options
+    /// and its light, which change how a picture is drawn and not what stands in it.
+    pub fn casts_as(&self, other: &Look) -> bool {
+        Look { style: other.style, display: other.display, lit: other.lit, ..self.clone() } == *other
+    }
+
     /// Whether it looks as `other` does but for where the light comes from: what the card draws with the mesh it holds,
     /// handed the other light.
     pub fn same_but_light(&self, other: &Look) -> bool {
