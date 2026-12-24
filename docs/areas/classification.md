@@ -115,7 +115,9 @@ them, edit them and write the edits back. `classification/keynote_links.rs`; the
   opens where the link's file isn't. It follows the file whenever links are read: at open, `reload` and `reload_from`
   (`pull`). A link's own copies of another file's keynotes aren't offered: link the file they are from.
 - **Edited**: `keynote_edit`. In a link's table each changed keynote keeps how it stood in the file (`Change::Edited`), a new one
-  is `Added`, and one taken out waits in `Linked::removed`. A pull leaves these alone. What holds a key follows it (`rekey`,
+  is `Added`, and one taken out waits in `Linked::removed`. A pull leaves these alone. Whatever
+  changes a keynote table's rows, `keynote_edit` or another editor, ends with `keynote_links::track(before, after)`: it works the marks
+  out from the GUIDs, so an edit made any other way would never be synced. What holds a key follows it (`rekey`,
   `reword`), here and in the link's file.
 - **Synced**: `keynote_sync` reads the file as it is now and compares three states of each waiting keynote: before, here and in
   the file. Changed here only, it is written; changed there only, taken in; changed on both to different things, left on both

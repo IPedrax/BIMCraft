@@ -125,6 +125,52 @@ pub fn pending(t: &Table) -> usize {
     t.items.iter().filter(|i| i.change.is_some()).count() + t.link.as_ref().map_or(0, |l| l.removed.len())
 }
 
+/// How the file of `t`'s link last had each keynote: what an edit here is measured from, and goes back to.
+fn base(t: &Table) -> HashMap<Guid, State> {
+    let mut out = states(&t.items);
+    for (g, c) in changes(t) {
+        match c {
+            Change::Added => drop(out.remove(&g)),
+            Change::Edited(s) => drop(out.insert(g, s)),
+        }
+    }
+    out.extend(t.link.iter().flat_map(|l| &l.removed).map(|r| (r.guid, r.was.clone())));
+    out
+}
+
+/// Marks in `now` what an edit made of `was`, for the next sync: whatever changes a keynote table's rows ends with this.
+/// A row is the keynote whose GUID it holds. One with none is the one of its key that was taken out, or a new one.
+// `Guid::default()` is no GUID at all, not a new one.
+#[allow(clippy::unwrap_or_default)]
+pub(crate) fn track(was: &Table, now: &mut Table) {
+    let base = base(was);
+    let held: HashSet<Guid> = now.items.iter().map(|i| i.guid).collect();
+    let mut gone: HashMap<&str, Guid> = base.iter().filter(|(g, _)| !held.contains(g)).map(|(g, s)| (s.key.as_str(), *g)).collect();
+    for i in now.items.iter_mut().filter(|i| i.guid.is_nil() || i.guid.pending().is_some()) {
+        i.guid = gone.remove(i.code.as_str()).unwrap_or_else(Guid::new);
+    }
+    let Some(link) = &mut now.link else {
+        now.items.iter_mut().for_each(|i| i.change = None);
+        return;
+    };
+    let states = states(&now.items);
+    // A group the file only names by a key is the same group once a keynote has that key.
+    let by_key: HashMap<&str, Guid> = states.iter().map(|(g, s)| (s.key.as_str(), *g)).collect();
+    let above = |s: &State| s.under.as_deref().and_then(|u| guid_in(u).or_else(|| by_key.get(u).copied()));
+    let same = |a: &State, b: &State| a == b || (a.key == b.key && a.text == b.text && above(a).is_some() && above(a) == above(b));
+    for i in &mut now.items {
+        i.change = match (base.get(&i.guid), states.get(&i.guid)) {
+            (None, _) => Some(Change::Added),
+            (Some(first), Some(s)) if !same(first, s) => Some(Change::Edited(first.clone())),
+            _ => None,
+        };
+    }
+    let mut removed: Vec<Removed> =
+        base.into_iter().filter(|(g, _)| !states.contains_key(g)).map(|(guid, was)| Removed { guid, was }).collect();
+    removed.sort_by_key(|r| r.guid);
+    link.removed = removed;
+}
+
 /// Gives each keynote of a file from before they had GUIDs one, made of its table's and its key: the same in every read of
 /// the file, so that all who link it mean the same keynote by it. One that holds another's gets its own.
 pub(crate) fn identify(m: &mut Model) {
@@ -868,25 +914,17 @@ pub(crate) fn edit(s: &mut Session, p: &Value) -> R {
         Some(_) => return Err(bad(c, format!("`{name}` isn't a table of keynotes"))),
         None => Table { system: KEYNOTE.into(), ..Table::default() },
     };
-    let linked = t.link.is_some();
-    let was = states(&t.items);
-    let (mut all, mut changes) = (was.clone(), changes(&t));
-    let mut removed: BTreeMap<Guid, State> = t.link.iter().flat_map(|l| &l.removed).map(|r| (r.guid, r.was.clone())).collect();
+    let (mut all, mut first) = (states(&t.items), base(&t));
     let by_key: HashMap<&str, Guid> = t.items.iter().map(|i| (i.code.as_str(), i.guid)).collect();
     let find = |x: &str| guid_in(x).or_else(|| by_key.get(x.trim()).copied());
     let none = |x: &str| bad(c, format!("there's no keynote `{x}` in `{name}`"));
 
     for x in &revert {
         let g = find(x).ok_or_else(|| none(x))?;
-        if let Some(s) = removed.remove(&g) {
-            all.insert(g, s);
-        } else {
-            match changes.remove(&g) {
-                Some(Change::Added) => drop(all.remove(&g)),
-                Some(Change::Edited(s)) => drop(all.insert(g, s)),
-                None if all.contains_key(&g) => {}
-                None => return Err(none(x)),
-            }
+        match first.remove(&g) {
+            Some(s) => drop(all.insert(g, s)),
+            // Written here: the file never had it.
+            None => drop(all.remove(&g).ok_or_else(|| none(x))?),
         }
     }
     let mut groups: Vec<(Guid, String)> = Vec::new();
@@ -928,15 +966,7 @@ pub(crate) fn edit(s: &mut Session, p: &Value) -> R {
     }
     for x in &remove {
         let g = find(x).filter(|g| all.contains_key(g)).ok_or_else(|| none(x))?;
-        let before = all.remove(&g);
-        let was = match changes.remove(&g) {
-            Some(Change::Added) => None,
-            Some(Change::Edited(was)) => Some(was),
-            None => before,
-        };
-        if let Some(was) = was.filter(|_| linked) {
-            removed.insert(g, was);
-        }
+        all.remove(&g);
     }
     // By the keys they have now, so that one can go under another written with it.
     let now_by_key: HashMap<String, Guid> = all.iter().map(|(g, s)| (s.key.clone(), *g)).collect();
@@ -970,24 +1000,13 @@ pub(crate) fn edit(s: &mut Session, p: &Value) -> R {
     if orphans > 0 && !remove.is_empty() {
         return Err(bad(c, format!("{orphans} keynotes stand under it: take them out too, or put them under another")));
     }
-    if linked {
-        for g in &touched {
-            match (changes.get(g), was.get(g), all.get(g)) {
-                (_, _, None) | (Some(Change::Added), ..) => {}
-                (Some(Change::Edited(first)), _, Some(now)) if first == now => drop(changes.remove(g)),
-                (Some(Change::Edited(_)), ..) => {}
-                (None, Some(first), Some(now)) if first != now => drop(changes.insert(*g, Change::Edited(first.clone()))),
-                (None, None, Some(_)) => drop(changes.insert(*g, Change::Added)),
-                _ => {}
-            }
-        }
-    }
     let order: Vec<Guid> = t.items.iter().map(|i| i.guid).collect();
     let there: HashSet<Guid> = order.iter().copied().collect();
     // What is written here in one go keeps the order it was given in where the keys don't say.
     let mut extra: Vec<Guid> = added.iter().copied().filter(|g| all.contains_key(g)).collect();
     extra.extend(t.link.iter().flat_map(|l| &l.removed).map(|r| r.guid).filter(|g| all.contains_key(g) && !there.contains(g)));
-    let items = assemble(&order, &extra, &all, &changes);
+    let mut now = Table { items: assemble(&order, &extra, &all, &HashMap::new()), ..t.clone() };
+    track(&t, &mut now);
     let told: Vec<Value> = touched
         .iter()
         .filter_map(|g| all.get(g).map(|s| (g, s)))
@@ -998,11 +1017,8 @@ pub(crate) fn edit(s: &mut Session, p: &Value) -> R {
         })
         .collect();
     let m = s.model_mut();
-    let table = m.classification.tables.entry(name.clone()).or_insert(t);
-    if let Some(l) = &mut table.link {
-        l.removed = removed.into_iter().map(|(guid, was)| Removed { guid, was }).collect();
-    }
-    replace(m, &name, items);
+    m.classification.tables.entry(name.clone()).or_insert(t).link = now.link;
+    replace(m, &name, now.items);
     let waiting = m.classification.tables.get(&name).map_or(0, pending);
     Ok(json!({"table": name, "set": told, "removed": remove.len(), "reverted": revert.len(), "pending": waiting}))
 }
