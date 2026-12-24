@@ -328,6 +328,7 @@ impl BimApp {
                         Some(Element::Schedule(sc)) => sc.name.clone(),
                         Some(Element::PanelSchedule(ps)) => ps.name.clone(),
                         Some(Element::RebarDetail(rd)) => rd.name.clone(),
+                        Some(Element::ColumnSchedule(cs)) => cs.name.clone(),
                         _ => "Schedule".into(),
                     },
                     Sheet::Family(..) => String::new(),

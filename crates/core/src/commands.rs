@@ -48,6 +48,7 @@ use crate::{pdf, ready_made, render, schedule, sheet, snap, stairs, view3d};
 mod bars;
 mod carrier;
 mod catalogue;
+mod column_schedule;
 mod cut_geometry;
 mod join_geometry;
 mod model_by_code;
@@ -1976,6 +1977,23 @@ pub static ALL: &[Command] = &[
          `reinforce` it first. Returns views (id, name, host, scale, stations, list, sets: mark, layer, diameter, grade, count, spacing, \
          length, tag, ids) and, with `sheet`, viewports",
         rebar_detail::rebar_detail,
+    ),
+    edit(
+        "column_schedule",
+        ui_msg!("Graphical Column Schedule"),
+        &[],
+        "{name?, scale?, kinds?: structural|architectural|both, from?, to?, hidden_levels?, group?, off_grid?, per_row?} makes a \
+         graphical column schedule: a view that draws the project's columns side by side against its levels, listed in the Project \
+         Browser, which goes on a sheet with `place` and prints with it. Each place where columns stand is drawn once, its stretches \
+         from the bottom up with their types, over its location: the two grid lines nearest it that cross, `A-1`, with how far off each \
+         it stands where it isn't on them, `B(-200)-1(300)` (positive to the north and the east); with no grid lines, its point. \
+         `scale` is the heights' 1 : n (100). `from` and `to` are the levels it starts and ends at (none: as far as the columns go); \
+         `hidden_levels` get no line. `group` (false) draws places with the same types and heights once, with their locations listed; \
+         `off_grid` false leaves out the columns off the grid lines; `per_row` (12, up to 200) is how many stand side by side before \
+         it goes on in another row. It is drawn from the model as it is, so it follows a column that changes. {id, ...the same} \
+         changes it (null clears `from`, `to` or `hidden_levels`); {id} alone reads it. Returns id, its choices, levels, columns \
+         (locations, pieces: type, base, top, ids) and left_out, how many places it leaves out",
+        column_schedule::column_schedule,
     ),
     edit(
         "demand_factors",
@@ -7311,6 +7329,7 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
         | Element::View3D(_)
         | Element::PlanView(_)
         | Element::UnplacedRoom(_)
+        | Element::ColumnSchedule(_)
         | Element::ProjectInfo(_) => {}
     }
     // What a member comes to in concrete and in formwork, where it has them (`quantities`).
@@ -8772,6 +8791,20 @@ fn render_view(s: &mut Session, p: &Value) -> R {
     if let Some((id, name, scale)) = detail {
         let d = sheet::draw_view(m, id, scale).ok_or_else(|| bad(c, format!("{name} has nothing to draw")))?;
         let info = with_notes(json!({"width": d.view.width, "height": d.view.height, "view": name, "kind": "rebar detail"}), &d.notes);
+        return png_reply(c, p, render::png(&d)?, info);
+    }
+    // A graphical column schedule, the same way.
+    let columns = m.elements.iter().find_map(|(id, e)| match e {
+        Element::ColumnSchedule(cs)
+            if view.and_then(Value::as_str) == Some(cs.name.as_str()) || view.and_then(Value::as_u64) == Some(*id) =>
+        {
+            Some((*id, cs.name.clone(), cs.scale))
+        }
+        _ => None,
+    });
+    if let Some((id, name, scale)) = columns {
+        let d = sheet::draw_view(m, id, scale).ok_or_else(|| bad(c, format!("{name} has no column to draw")))?;
+        let info = with_notes(json!({"width": d.view.width, "height": d.view.height, "view": name, "kind": "column schedule"}), &d.notes);
         return png_reply(c, p, render::png(&d)?, info);
     }
     // A detail view, by name or id: a fragment of a plan, a section or an elevation.
@@ -28841,7 +28874,7 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
     match &mut e {
         Element::Level(_) => return Err(bad(c, format!("level {id} has no place in plan; change its elevation, or add a level"))),
         Element::Sheet(_) => return Err(bad(c, format!("sheet {id} has no place in plan; move the views on it"))),
-        Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_) | Element::PlanView(_) => {
+        Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_) | Element::ColumnSchedule(_) | Element::PlanView(_) => {
             return Err(bad(c, format!("{category} {id} has no place in plan; move its viewport on its sheet")));
         }
         // A callout moves with its fragment: its boundary, its mark and the region its view shows, together.
@@ -32198,6 +32231,7 @@ fn rename_of_element(c: &str, m: &Model, id: Id) -> Result<(RenameTarget, &'stat
         Some(Element::View3D(v)) => ("view", v.name.clone()),
         Some(Element::PanelSchedule(v)) => ("view", v.name.clone()),
         Some(Element::RebarDetail(v)) => ("view", v.name.clone()),
+        Some(Element::ColumnSchedule(v)) => ("view", v.name.clone()),
         Some(e) => return Err(bad(c, format!("{} {id} can't be renamed", e.category()))),
         None => return Err(bad(c, format!("no element {id}"))),
     };
@@ -32779,6 +32813,8 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
                 col.attach_top.is_some_and(|g| gone.contains(&g)) || col.attach_base.is_some_and(|g| gone.contains(&g))
             }
             Some(Element::Roof(r)) => r.join.is_some_and(|g| gone.contains(&g)),
+            // A graphical column schedule loses the levels it names.
+            Some(Element::ColumnSchedule(cs)) => cs.names(&gone),
             // A railing loses the hosts that go, beyond the one it is made along.
             Some(Element::Railing(r)) => r.hosts.iter().any(|g| gone.contains(g)),
             // A schedule forgets a plan that goes, of those it lists what they show of.
@@ -32917,6 +32953,7 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
             // A system loses the members that go; a member gone directly leaves its system.
             Some(Element::FramingSystem(sys)) => sys.members.retain(|g| !gone.contains(g)),
             Some(Element::Railing(r)) => r.hosts.retain(|g| !gone.contains(g)),
+            Some(Element::ColumnSchedule(cs)) => cs.forget(&gone),
             _ => {}
         }
     }
@@ -33116,6 +33153,10 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
             Element::Door(o) | Element::Window(o) => vec![&mut o.level],
             Element::Railing(r) => {
                 r.hosts.retain(|g| !gone.contains(g));
+                Vec::new()
+            }
+            Element::ColumnSchedule(cs) => {
+                cs.forget(&gone);
                 Vec::new()
             }
             _ => Vec::new(),

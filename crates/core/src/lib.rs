@@ -52,6 +52,9 @@ pub mod cloud;
 #[cfg(test)]
 mod cloud_tests;
 pub mod codes;
+pub mod column_schedule;
+#[cfg(test)]
+mod column_schedule_tests;
 mod commands;
 #[cfg(test)]
 mod component_dims_tests;

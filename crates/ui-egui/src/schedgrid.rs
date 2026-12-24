@@ -585,6 +585,9 @@ impl BimApp {
         if let Some(id) = self.showing_rebar_detail() {
             return self.rebar_detail_view(ui, id);
         }
+        if let Some(id) = self.showing_column_schedule() {
+            return self.column_schedule_view(ui, id);
+        }
         let Some((id, sc)) = self.shown_schedule() else { return };
         let mut view = self.schedule_views.remove(&self.sheet).unwrap_or_default();
         let model = Arc::clone(&self.session.model);

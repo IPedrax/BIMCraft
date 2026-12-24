@@ -3601,6 +3601,8 @@ fn hostile_params_never_panic_or_break_the_model() {
     targeted.extend(crate::quantities_tests::sweep_payloads(&mut base));
     // A beam armed by `reinforce`, and `rebar_detail`'s payloads.
     targeted.extend(crate::rebar_detail_tests::sweep_payloads(&mut base));
+    // A graphical column schedule, and its command's payloads.
+    targeted.extend(crate::column_schedule_tests::sweep_payloads(&mut base));
     let hostile: Vec<Value> = hostile.into_iter().chain(finishes).collect();
     // Each command against each value, on a copy of the same session; the commands shared out between the cores, and in CI between
     // jobs too (`sweep_shard`): the first shard also runs the rest of the test, after the commands.
