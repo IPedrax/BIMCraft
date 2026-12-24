@@ -466,6 +466,8 @@ pub mod units;
 #[cfg(test)]
 mod units_tests;
 #[cfg(test)]
+mod unplaced_room_tests;
+#[cfg(test)]
 mod vertical_tools_tests;
 pub mod view3d;
 pub mod view_range;

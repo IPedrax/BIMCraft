@@ -211,6 +211,9 @@ const SUBDIVISION: &[Row] = &[
     ("Other", "host", msg!("Toposolid"), Link),
 ];
 
+/// What a room not placed yet has: no level, no size and no place.
+const UNPLACED_ROOM: &[Row] = &[("Identity Data", "number", "Number", Text), ("Identity Data", "name", "Name", Text)];
+
 fn rows(category: &str) -> &'static [Row] {
     match category {
         "wall" => &[
@@ -3069,6 +3072,7 @@ impl BimApp {
                     match e {
                         _ if camera_view => &[][..],
                         Element::Toposolid(t) if t.host.is_some() => SUBDIVISION,
+                        Element::UnplacedRoom(_) => UNPLACED_ROOM,
                         _ => rows(e.category()),
                     },
                 ),
