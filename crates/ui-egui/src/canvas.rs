@@ -928,7 +928,12 @@ pub(crate) fn color(c: Rgb) -> Color32 {
     if let Some(ground) = crate::style::canvas_ground().filter(|_| c == render::PAPER) {
         return ground;
     }
-    if !crate::style::canvas_dark() {
+    color_on(c, crate::style::canvas_dark())
+}
+
+/// `c` on a light canvas or a dark one, whatever the window's is.
+pub(crate) fn color_on(c: Rgb, dark: bool) -> Color32 {
+    if !dark {
         return Color32::from_rgb(c.0, c.1, c.2);
     }
     let (r, g, b) = (i32::from(c.0), i32::from(c.1), i32::from(c.2));
@@ -3111,7 +3116,7 @@ impl BimApp {
         {
             let o = (o.x - rect.min.x, o.y - rect.min.y);
             self.canvas.prior = None;
-            self.canvas.drag = Some(if outline_walls {
+            self.canvas.drag = Some(if outline_walls || self.ac.marquee {
                 Drag::Box(o)
             } else {
                 match d.pick(o, PICK) {
@@ -3691,6 +3696,10 @@ impl BimApp {
 
     /// The navigation bar of view `id`, at its top right as in Revit: fit, zoom in, zoom out.
     pub(crate) fn nav_bar(&mut self, ui: &mut Ui, rect: Rect, id: Id) {
+        // The Archicad workspace puts navigation on the view control bar, where one exists.
+        if crate::style::archicad() && self.graphic_view().is_some() {
+            return;
+        }
         let bar = Rect::from_min_size(self.nav_corner(rect), vec2(32.0, 80.0));
         ui.painter_at(rect).rect(bar, 6.0, pal().surface, Stroke::new(1.0, pal().border), StrokeKind::Inside);
         ui.scope_builder(UiBuilder::new().max_rect(bar.shrink(3.0)).layout(Layout::top_down(Align::Center)), |ui| {

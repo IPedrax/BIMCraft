@@ -198,13 +198,9 @@ impl BimApp {
 
     /// The view control bar's Visibility Set: the view templates a view of its kind can follow, to switch it between at a
     /// click (`graphics {template}`), and <None>, its own settings, which following one leaves as they were. Save as makes one
-    /// from the view as it is, of what it shows and its phase ([`SET`]), and the view follows it: one undo step. Left out
-    /// where the project's scale leaves out view templates.
+    /// from the view as it is, of what it shows and its phase ([`SET`]), and the view follows it: one undo step.
     pub(crate) fn visibility_sets(&mut self, ui: &mut Ui) {
         let (Some(view), Some(kind)) = (self.graphic_view(), self.view_kind()) else { return };
-        if crate::ribbon::scale_hides("View Templates") {
-            return;
-        }
         let m = Arc::clone(&self.session.model);
         let now = self.graphics_now().template;
         let tip = msg!("Visibility Set: the view template this view follows, to switch what it shows at a click; <None> for its own");

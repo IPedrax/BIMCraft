@@ -35,11 +35,14 @@ pub(crate) struct Modal {
     width: f32,
     min_height: f32,
     closable: bool,
+    dimmed: bool,
+    /// Drawn inside the main window even where dialogs are windows of their own.
+    inside: bool,
 }
 
 impl Modal {
     pub(crate) fn new(id: Id, title: impl Into<String>) -> Self {
-        Self { id, title: title.into(), width: 580.0, min_height: 0.0, closable: true }
+        Self { id, title: title.into(), width: 580.0, min_height: 0.0, closable: true, dimmed: true, inside: false }
     }
 
     pub(crate) fn width(mut self, width: f32) -> Self {
@@ -52,6 +55,19 @@ impl Modal {
         self
     }
 
+    /// Part of the main window, which stays as bright as it was: for a dialog whose choices show there. Never a window of its
+    /// own, which a system may leave under the main one while that is still opening.
+    pub(crate) fn over_the_window(mut self) -> Self {
+        (self.dimmed, self.inside) = (false, true);
+        self
+    }
+
+    /// egui's dialog under `id`, the window behind it dimmed or not.
+    fn over(&self, id: Id) -> egui::Modal {
+        let modal = egui::Modal::new(id);
+        if self.dimmed { modal } else { modal.backdrop_color(egui::Color32::TRANSPARENT) }
+    }
+
     /// An in-progress import or installation cannot be dismissed while it replaces the project or application.
     pub(crate) fn closable(mut self, closable: bool) -> Self {
         self.closable = closable;
@@ -59,7 +75,7 @@ impl Modal {
     }
 
     pub(crate) fn show<R>(self, ctx: &Context, mut content: impl FnMut(&mut Ui) -> R) -> Response<R> {
-        if crate::own_window::native(ctx) {
+        if crate::own_window::native(ctx) && !self.inside {
             return self.show_own(ctx, content);
         }
         let previous = ctx.memory(|m| m.area_rect(self.id));
@@ -77,7 +93,7 @@ impl Modal {
         }
         let (mut close, mut delta) = (false, egui::Vec2::ZERO);
         let room = room(ctx);
-        let response = egui::Modal::new(self.id).area(area).show(ctx, |ui| {
+        let response = self.over(self.id).area(area).show(ctx, |ui| {
             self.fit(ui, room);
             let margin = f32::from(ui.spacing().menu_margin.right);
             let (shut, drag) = self.title_bar(ui, margin);
@@ -167,7 +183,7 @@ impl Modal {
     fn show_own<R>(self, ctx: &Context, mut content: impl FnMut(&mut Ui) -> R) -> Response<R> {
         let id = ViewportId::from_hash_of(("dialog", self.id));
         let room = room(ctx);
-        let backdrop = egui::Modal::new(self.id.with("backdrop")).frame(Frame::NONE).show(ctx, |_| {});
+        let backdrop = self.over(self.id.with("backdrop")).frame(Frame::NONE).show(ctx, |_| {});
         // Put away while the system's file dialog is open: shown again, it is a new window, in front.
         if ctx.data(|d| d.get_temp::<bool>(Id::unique(FILE_DIALOG))).unwrap_or(false) {
             return Response { embedded: None, close: false, closable: self.closable };

@@ -6572,6 +6572,12 @@ pub struct Model {
     /// Its publishing sets, by name: print sets in folders, each written as a format, published together.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub publish_sets: BTreeMap<String, crate::publish::PublishSet>,
+    /// How the Project Browser is organized: by parameters or in folders ([`crate::browser`]).
+    #[serde(default, skip_serializing_if = "crate::browser::Organization::is_default")]
+    pub browser: crate::browser::Organization,
+    /// The browser organization schemes, by name: library entries.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub browser_schemes: BTreeMap<String, crate::browser::Scheme>,
     /// The view it opens on, as Revit's Starting View, and where that view was framed (`starting_view.rs`). None: the
     /// desktop opens on the lowest level's plan.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7213,6 +7219,8 @@ impl Model {
             reinforcement: BTreeMap::new(),
             print_sets: BTreeMap::new(),
             publish_sets: BTreeMap::new(),
+            browser: Default::default(),
+            browser_schemes: BTreeMap::new(),
             starting_view: None,
             plant_databases: Vec::new(),
             voltages: crate::electrical::voltages(),
@@ -13550,6 +13558,17 @@ impl Model {
         for (n, p) in &self.publish_sets {
             p.check(n)?;
         }
+        if self.browser_schemes.len() > crate::browser::MAX_SCHEMES {
+            return Err(format!(
+                "the project has {} browser organization schemes; it holds up to {}",
+                self.browser_schemes.len(),
+                crate::browser::MAX_SCHEMES
+            ));
+        }
+        for (n, s) in &self.browser_schemes {
+            s.check(n)?;
+        }
+        self.browser.check(self)?;
         if let Some(v) = &self.starting_view {
             v.check().map_err(|e| format!("the starting view: {e}"))?;
         }
@@ -16526,6 +16545,8 @@ impl Model {
             reinforcement,
             print_sets,
             publish_sets,
+            browser,
+            browser_schemes,
             starting_view,
             plant_databases,
             voltages,
@@ -16598,6 +16619,8 @@ impl Model {
             && *reinforcement == o.reinforcement
             && *print_sets == o.print_sets
             && *publish_sets == o.publish_sets
+            && *browser == o.browser
+            && *browser_schemes == o.browser_schemes
             && *starting_view == o.starting_view
             && *plant_databases == o.plant_databases
             && *voltages == o.voltages

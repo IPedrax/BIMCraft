@@ -1,5 +1,5 @@
-//! What BIMCraft's Tools palette offers, and the layouts a user keeps: the project's scale (Sketch, Studio, Team), which leaves out
-//! the tools a project doesn't need yet; the tools the user took out of the palette (its Edit Tools); and presets, each of these with
+//! What the window offers, and the layouts a user keeps: the discipline (Architecture, MEP, Structural, Landscape, Team), which
+//! says the tabs it starts with; the tabs, panels and tools the user took out (Edit Tools); and presets, each of these with
 //! where the palettes are and the layout, under a name. All of it the window's, kept in `settings.json`, never in a project. The same in both profiles: Rev's ribbon leaves
 //! out and edits its buttons as BIMCraft's Tools palette does its rows (`ribbon::tool_rules`).
 
@@ -10,10 +10,10 @@ use egui::containers::menu::MenuButton;
 use egui::{Button, RichText, TextEdit, Ui, vec2};
 use serde_json::{Value, json};
 
-use crate::BimApp;
 use crate::dock::{Docking, Palette, Policy};
 use crate::lang::t;
 use crate::style::{Profile, pal};
+use crate::{BimApp, TABS, Tab};
 
 /// The most presets kept, and the longest name one has.
 pub const MOST: usize = 32;
@@ -24,52 +24,86 @@ const TOOL: usize = 64;
 /// The most panel keys a file may hide, and the longest key one has (`tab:<tab>/<panel>`).
 pub const MOST_PANELS: usize = 512;
 pub const PANEL_KEY: usize = 160;
+/// The most tabs a file may hide: BIMCraft's and as many plugins'.
+const MOST_TABS: usize = 128;
 
-/// How much of BIMCraft a project needs: what the Tools palette offers grows with it.
+/// Whose work the window is laid out for: the tabs it shows. Every discipline has Architecture, Insert, Annotate, View, Manage and
+/// the rest of what all of them use ([`Discipline::tabs_hidden`] names only what is another's); Team has every tab.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Scale {
-    Sketch,
-    Studio,
-    /// Everything, as the window was before there were scales: the default, so nobody loses a tool they had.
+pub enum Discipline {
+    Architecture,
+    Mep,
+    Structural,
+    Landscape,
+    /// Everything: the default, so nobody loses a tool they had.
     #[default]
     Team,
 }
 
-impl Scale {
-    pub const ALL: [Scale; 3] = [Scale::Sketch, Scale::Studio, Scale::Team];
+/// The tabs that are one discipline's or another's, by name, with the disciplines that show them (Team shows all). A tab not here
+/// is everyone's. A name may be of a tab this version doesn't draw yet: it takes its place when it comes.
+const DISCIPLINE_TABS: [(&str, &[Discipline]); 9] = [
+    ("Structure", &[Discipline::Structural]),
+    ("Plumbing", &[Discipline::Mep]),
+    ("HVAC", &[Discipline::Mep]),
+    ("Electrical", &[Discipline::Mep]),
+    ("Lightning Protection", &[Discipline::Mep]),
+    ("Data", &[Discipline::Mep]),
+    ("Massing", &[Discipline::Architecture, Discipline::Landscape]),
+    ("Site", &[Discipline::Architecture, Discipline::Landscape]),
+    ("Irrigation", &[Discipline::Landscape]),
+];
+
+impl Discipline {
+    pub const ALL: [Discipline; 5] =
+        [Discipline::Architecture, Discipline::Mep, Discipline::Structural, Discipline::Landscape, Discipline::Team];
 
     pub fn name(self) -> &'static str {
         match self {
-            Scale::Sketch => msg!("Sketch"),
-            Scale::Studio => msg!("Studio"),
-            Scale::Team => msg!("Team"),
+            Discipline::Architecture => msg!("Architecture"),
+            Discipline::Mep => msg!("MEP"),
+            Discipline::Structural => msg!("Structural"),
+            Discipline::Landscape => msg!("Landscape"),
+            Discipline::Team => msg!("Team"),
+        }
+    }
+
+    /// What it shows, in a line.
+    pub fn about(self) -> &'static str {
+        match self {
+            Discipline::Architecture => msg!("The building and its masses, without the structure and services tabs"),
+            Discipline::Mep => msg!("Plumbing, electrical, lightning protection and data, with the building they go in"),
+            Discipline::Structural => msg!("Beams, foundations, framing and reinforcement, with the building they carry"),
+            Discipline::Landscape => msg!("The site and its masses, with the building that stands on it"),
+            Discipline::Team => msg!("Every tab and every tool"),
         }
     }
 
     /// What the settings file keeps.
     pub fn code(self) -> &'static str {
         match self {
-            Scale::Sketch => "sketch",
-            Scale::Studio => "studio",
-            Scale::Team => "team",
+            Discipline::Architecture => "architecture",
+            Discipline::Mep => "mep",
+            Discipline::Structural => "structural",
+            Discipline::Landscape => "landscape",
+            Discipline::Team => "team",
         }
     }
 
-    pub fn from_code(code: &str) -> Option<Scale> {
-        Scale::ALL.into_iter().find(|s| s.code() == code)
+    pub fn from_code(code: &str) -> Option<Discipline> {
+        Discipline::ALL.into_iter().find(|d| d.code() == code)
     }
 
-    /// Whether the Tools palette leaves out the panel or the tool named `name` (its English name) at this scale: a team's (design
-    /// options, links, inquiry) below Team, and the documents' (sheets, phasing, view templates) in Sketch too.
-    pub fn hides(self, name: &str) -> bool {
-        const TEAM: [&str; 4] = ["Design Options", "Links", "Link", "Inquiry"];
-        const STUDIO: [&str; 3] = ["Sheet Composition", "Phasing", "View Templates"];
-        match self {
-            Scale::Team => false,
-            Scale::Studio => TEAM.contains(&name),
-            Scale::Sketch => TEAM.contains(&name) || STUDIO.contains(&name),
-        }
+    /// The tabs it leaves out, by their English names: the other disciplines'.
+    pub fn tabs_hidden(self) -> BTreeSet<String> {
+        let others = |shown: &[Discipline]| self != Discipline::Team && !shown.contains(&self);
+        DISCIPLINE_TABS.iter().filter(|(_, shown)| others(shown)).map(|(tab, _)| tab.to_string()).collect()
     }
+}
+
+/// The tabs a settings file (or a preset) hides, by name (`Structure`, `plugin:<name>`), no longer than a panel's key.
+pub fn tabs_from_json(v: &Value) -> BTreeSet<String> {
+    names_from_json(v, MOST_TABS, PANEL_KEY)
 }
 
 /// The tools a settings file leaves out of the palette: names a tool's length, as many as there could be.
@@ -89,11 +123,13 @@ fn names_from_json(v: &Value, most: usize, longest: usize) -> BTreeSet<String> {
 }
 
 /// A layout the user keeps by a name: where the palettes are and which are closed, the panels and tools the window shows, its
-/// profile, the project's scale and the layout.
+/// profile, the discipline and the layout.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Preset {
     pub name: String,
     pub docking: Docking,
+    /// The tabs left out, by name.
+    pub tabs_hidden: BTreeSet<String>,
     /// The ribbon panels taken out of the window (`tab:<tab>/<panel>`).
     pub panels_hidden: BTreeSet<String>,
     /// The tools left out of the palette and the ribbon.
@@ -101,7 +137,7 @@ pub struct Preset {
     /// The interface the preset was kept in; None for one from before profiles were part of a preset: applying it leaves the
     /// window's profile alone.
     pub profile: Option<Profile>,
-    pub scale: Scale,
+    pub discipline: Discipline,
     pub compact: bool,
 }
 
@@ -110,9 +146,10 @@ impl Preset {
         let mut v = json!({
             "name": self.name,
             "palettes": self.docking.to_json(&Palette::known()),
+            "tabs_hidden": self.tabs_hidden,
             "panels_hidden": self.panels_hidden,
             "tools_hidden": self.hidden,
-            "scale": self.scale.code(),
+            "discipline": self.discipline.code(),
             "layout": if self.compact { "compact" } else { "floating" },
         });
         if let Some(profile) = self.profile {
@@ -127,37 +164,41 @@ impl Preset {
             name: name.to_string(),
             // A preset keeps exactly the palettes it was saved with: one added since stays closed.
             docking: Docking::from_json(&v["palettes"], Policy::Preset, &Palette::known()),
+            tabs_hidden: tabs_from_json(&v["tabs_hidden"]),
             panels_hidden: panels_from_json(&v["panels_hidden"]),
             hidden: hidden_from_json(&v["tools_hidden"]),
             profile: v["profile"].as_str().and_then(Profile::from_code),
-            scale: v["scale"].as_str().and_then(Scale::from_code).unwrap_or_default(),
+            // One from before there were disciplines kept a project's scale, which hid no tab: it is a team's.
+            discipline: v["discipline"].as_str().and_then(Discipline::from_code).unwrap_or_default(),
             compact: v["layout"] == "compact",
         })
     }
 
     /// Its line in Settings: the profile it is kept in (the window's while it has none), how many palettes it shows, how many
-    /// panels it hides, and its scale.
+    /// panels it hides, and its discipline.
     pub fn summary(&self, window: Profile) -> String {
         let palettes = Palette::known().into_iter().filter(|p| self.docking.shown(*p)).count();
         let profile = self.profile.unwrap_or(window).name();
         crate::lang::tf(
             "{} · {} palettes · {} panels hidden · {}",
-            &[profile, &palettes.to_string(), &self.panels_hidden.len().to_string(), self.scale.name()],
+            &[profile, &palettes.to_string(), &self.panels_hidden.len().to_string(), t(self.discipline.name())],
         )
     }
 
     /// The standard view of the preset's profile: its layout (`Docking::default` for BIMCraft, `Docking::revit` for Rev, and the
-    /// window's while the preset has no profile), no hidden panels or tools, Team and the floating layout. The name and the profile
+    /// window's while the preset has no profile), no hidden tabs, panels or tools, Team and the floating layout. The name and the profile
     /// are the preset's own: `window` is only what an old preset without one borrows.
     pub(crate) fn reset_to_standard(&mut self, window: Profile) {
         let profile = self.profile.unwrap_or(window);
         self.docking = match profile {
             Profile::BimCraft => Docking::default(),
             Profile::Rev => Docking::revit(),
+            Profile::Archicad => Docking::archicad(),
         };
+        self.tabs_hidden.clear();
         self.panels_hidden.clear();
         self.hidden.clear();
-        self.scale = Scale::Team;
+        self.discipline = Discipline::Team;
         self.compact = false;
     }
 }
@@ -196,7 +237,7 @@ impl BimApp {
             None => {
                 self.active_preset = None;
                 self.status = crate::Status {
-                    text: t("No preset is selected: choose one in Project scale to keep the layout").to_string(),
+                    text: t("The window keeps this layout; save it as a preset to come back to it after another one").to_string(),
                     error: false,
                     folders: Vec::new(),
                 };
@@ -204,16 +245,56 @@ impl BimApp {
         }
     }
 
-    /// Puts the window as `p` keeps it: its profile first (the layout is drawn by it), then the palettes, the panels, the tools,
-    /// the scale and the layout.
+    /// Lays the window out for `d`: the tabs it shows, in place of those shown now. The panels and tools taken out one by one stay
+    /// out, and the palettes and the project are as they were.
+    pub(crate) fn pick_discipline(&mut self, d: Discipline) {
+        (self.discipline, self.tabs_hidden) = (d, d.tabs_hidden());
+        self.active_preset = None;
+    }
+
+    /// Whether the window shows `tab`: every one in Edit Tools, where each has its box; else those not taken out.
+    pub(crate) fn tab_shown(&self, tab: Tab) -> bool {
+        self.editing_tools || !self.tab_taken_out(tab)
+    }
+
+    /// Whether `tab` is out of the window: the discipline's doing or the user's. The contextual tab never is.
+    pub(crate) fn tab_taken_out(&self, tab: Tab) -> bool {
+        tab != Tab::Context && self.tabs_hidden.contains(&self.tab_name(tab))
+    }
+
+    /// The box of `tab` ticked or cleared in Edit Tools. The last tab left stays: a window with none has nowhere to go back to.
+    pub(crate) fn toggle_tab(&mut self, tab: Tab) {
+        let name = self.tab_name(tab);
+        if self.tabs_hidden.remove(&name) {
+            return;
+        }
+        if TABS.iter().filter(|(t, ..)| !self.tab_taken_out(*t)).any(|(t, ..)| *t != tab) {
+            self.tabs_hidden.insert(name);
+        }
+    }
+
+    /// Opens a tab that is shown when the open one is not (its discipline left, its box cleared): the first of those there are.
+    pub(crate) fn leave_hidden_tab(&mut self) {
+        let first = TABS.iter().map(|(t, ..)| *t).find(|t| self.tab_shown(*t)).unwrap_or(Tab::Architecture);
+        if !self.tab_shown(self.tab) {
+            self.tab = first;
+        }
+        if !self.tab_shown(self.back) {
+            self.back = first;
+        }
+    }
+
+    /// Puts the window as `p` keeps it: its profile first (the layout is drawn by it), then the palettes, the tabs, the panels, the
+    /// tools, the discipline and the layout.
     pub(crate) fn apply_preset(&mut self, p: &Preset) {
         if let Some(profile) = p.profile {
-            self.profile = profile;
+            self.change_profile(profile);
         }
         self.docking = p.docking.clone();
+        self.tabs_hidden = p.tabs_hidden.clone();
         self.panels_hidden = p.panels_hidden.clone();
         self.tools_hidden = p.hidden.clone();
-        self.scale = p.scale;
+        self.discipline = p.discipline;
         self.compact = p.compact;
         self.active_preset = Some(p.name.clone());
     }
@@ -223,10 +304,11 @@ impl BimApp {
         Preset {
             name: name.to_string(),
             docking: self.docking.clone(),
+            tabs_hidden: self.tabs_hidden.clone(),
             panels_hidden: self.panels_hidden.clone(),
             hidden: self.tools_hidden.clone(),
             profile: Some(self.profile),
-            scale: self.scale,
+            discipline: self.discipline,
             compact: self.compact,
         }
     }
@@ -254,21 +336,19 @@ impl BimApp {
         true
     }
 
-    /// The chip on BIMCraft's title bar: the project's scale, and under it the scales and the presets, to switch at any time.
-    pub(crate) fn scale_chip(&mut self, ui: &mut Ui) {
-        let chip =
-            Button::new(RichText::new(t(self.scale.name())).color(pal().app_bar_text)).fill(pal().app_bar_hover).min_size(vec2(64.0, 24.0));
+    /// The chip on the title bar: the discipline, and under it the disciplines and the user's presets, to switch at any time.
+    pub(crate) fn preset_chip(&mut self, ui: &mut Ui) {
+        let chip = Button::new(RichText::new(t(self.discipline.name())).color(pal().app_bar_text))
+            .fill(pal().app_bar_hover)
+            .min_size(vec2(64.0, 24.0));
         MenuButton::from_button(chip).ui(ui, |ui| {
-            ui.label(RichText::new(t("Project scale")).strong());
-            for s in Scale::ALL {
-                if ui.radio(self.scale == s, t(s.name())).clicked() {
-                    self.scale = s;
-                    ui.close();
-                }
+            ui.label(RichText::new(t("Presets")).strong());
+            if self.discipline_choices(ui) {
+                ui.close();
             }
             if !self.presets.is_empty() {
                 ui.separator();
-                ui.label(RichText::new(t("Presets")).strong());
+                ui.label(RichText::new(t("My presets")).strong());
                 for p in self.presets.clone() {
                     let active = self.active_preset.as_deref() == Some(p.name.as_str());
                     ui.horizontal(|ui| {
@@ -295,17 +375,26 @@ impl BimApp {
         });
     }
 
-    /// Settings > User Interface's presets: the project's scale, each preset to use, edit or delete, the layout now kept under a
+    /// A radio button for each discipline, the window's picked, with what it shows in its tooltip. Whether one was picked.
+    pub(crate) fn discipline_choices(&mut self, ui: &mut Ui) -> bool {
+        let mut picked = false;
+        for d in Discipline::ALL {
+            if ui.radio(self.discipline == d, t(d.name())).on_hover_text(t(d.about())).clicked() {
+                self.pick_discipline(d);
+                picked = true;
+            }
+        }
+        picked
+    }
+
+    /// Settings > User Interface's presets: the disciplines, each preset to use, edit or delete, the layout now kept under a
     /// name, and every tool and panel back.
     pub(crate) fn presets_section(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
-            ui.label(t("Project scale:"));
-            for s in Scale::ALL {
-                ui.radio_value(&mut self.scale, s, t(s.name()));
-            }
+            self.discipline_choices(ui);
         });
         ui.label(
-            RichText::new(t("Each preset keeps its own palettes, panels, tools, scale and profile: save one, then Edit it"))
+            RichText::new(t("A preset of your own keeps its palettes, tabs, panels, tools and profile: save one, then Edit it"))
                 .small()
                 .color(pal().muted),
         );
@@ -349,7 +438,7 @@ impl BimApp {
             if ui
                 .button(t("Save Preset"))
                 .on_hover_text(t(
-                    "The palettes, the panels, the tools shown, the profile, the project scale and the layout, kept under this name",
+                    "The palettes, the tabs, the panels and the tools shown, the profile and the layout, kept under this name",
                 ))
                 .clicked()
             {
@@ -365,6 +454,9 @@ impl BimApp {
             ui.label(RichText::new(note).color(pal().error));
         }
         ui.horizontal(|ui| {
+            if !self.tabs_hidden.is_empty() && ui.button(t("Show Every Tab")).clicked() {
+                self.tabs_hidden.clear();
+            }
             if !self.tools_hidden.is_empty() && ui.button(t("Show Every Tool")).clicked() {
                 self.tools_hidden.clear();
             }
@@ -397,10 +489,25 @@ impl BimApp {
                         }
                     }
                 });
-                crate::settings::heading(ui, msg!("Project scale"));
+                crate::settings::heading(ui, msg!("Discipline"));
                 ui.horizontal(|ui| {
-                    for scale in Scale::ALL {
-                        ui.radio_value(&mut draft.scale, scale, t(scale.name()));
+                    for d in Discipline::ALL {
+                        if ui.radio(draft.discipline == d, t(d.name())).on_hover_text(t(d.about())).clicked() {
+                            (draft.discipline, draft.tabs_hidden) = (d, d.tabs_hidden());
+                        }
+                    }
+                });
+                crate::settings::heading(ui, msg!("Tabs"));
+                ui.horizontal_wrapped(|ui| {
+                    for (tab, label, _) in TABS {
+                        let mut on = !draft.tabs_hidden.contains(&self.tab_name(tab));
+                        if ui.checkbox(&mut on, t(label)).changed() {
+                            if on {
+                                draft.tabs_hidden.remove(&self.tab_name(tab));
+                            } else {
+                                draft.tabs_hidden.insert(self.tab_name(tab));
+                            }
+                        }
                     }
                 });
                 crate::settings::heading(ui, msg!("Palettes"));
@@ -515,25 +622,38 @@ mod tests {
             panels_hidden: BTreeSet::from(["tab:View/Phasing".to_string()]),
             hidden: BTreeSet::from(["Door".to_string()]),
             profile: Some(Profile::Rev),
-            scale: Scale::Team,
+            tabs_hidden: BTreeSet::from(["Data".to_string()]),
+            discipline: Discipline::Architecture,
             compact: true,
         };
         assert_eq!(presets_from_json(&json!([p.to_json()])), std::slice::from_ref(&p));
         let long = "x".repeat(NAME + 1);
-        let hostile = json!([{"name": ""}, {"name": long}, {"no": "name"}, p.to_json(), p.to_json(), {"name": "B", "scale": "huge", "tools_hidden": [1, "", "Wall"]}]);
+        let hostile = json!([{"name": ""}, {"name": long}, {"no": "name"}, p.to_json(), p.to_json(), {"name": "B", "discipline": "huge", "scale": "sketch", "tools_hidden": [1, "", "Wall"]}]);
         let read = presets_from_json(&hostile);
         assert_eq!(read.len(), 2, "unnamed, too long and twice-named are left out");
-        assert_eq!((read[1].scale, read[1].hidden.iter().map(String::as_str).collect::<Vec<_>>()), (Scale::Team, vec!["Wall"]));
+        assert_eq!((read[1].discipline, read[1].hidden.iter().map(String::as_str).collect::<Vec<_>>()), (Discipline::Team, vec!["Wall"]));
         let many = Value::Array((0..100).map(|i| json!({"name": format!("p{i}")})).collect());
         assert_eq!(presets_from_json(&many).len(), MOST);
     }
 
     #[test]
-    fn each_scale_leaves_out_less_than_the_one_before() {
-        for name in ["Design Options", "Links", "Link", "Inquiry", "Sheet Composition", "Phasing", "View Templates", "Wall"] {
-            let (sketch, studio, team) = (Scale::Sketch.hides(name), Scale::Studio.hides(name), Scale::Team.hides(name));
-            assert!(sketch >= studio && studio >= team && !team, "{name}");
+    fn every_discipline_shows_what_all_use_and_its_own_and_team_shows_everything() {
+        let hidden = |d: Discipline| d.tabs_hidden();
+        assert!(hidden(Discipline::Team).is_empty());
+        for d in Discipline::ALL {
+            for tab in ["Architecture", "Insert", "Annotate", "Collaborate", "View", "Manage", "PyAddins", "Modify"] {
+                assert!(!hidden(d).contains(tab), "{d:?} shows {tab}");
+            }
+            assert_eq!(Discipline::from_code(d.code()), Some(d));
         }
-        assert!(!Scale::Sketch.hides("Wall"));
+        for (d, own, others) in [
+            (Discipline::Architecture, "Massing", "Structure"),
+            (Discipline::Mep, "Plumbing", "Structure"),
+            (Discipline::Structural, "Structure", "Plumbing"),
+            (Discipline::Landscape, "Site", "Electrical"),
+        ] {
+            assert!(!hidden(d).contains(own) && hidden(d).contains(others), "{d:?}");
+        }
+        assert_eq!(Discipline::from_code("sketch"), None, "a scale of before is no discipline: the window has every tab");
     }
 }
