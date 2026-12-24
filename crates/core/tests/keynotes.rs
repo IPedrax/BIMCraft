@@ -99,7 +99,8 @@ mod tests {
         assert!(e.contains("W-99") && e.contains("Keynote"), "{e}");
         // Said with the material's other parameters, a copy has them, and nothing takes them away.
         let r = run(&mut s, "material", json!({"name": "Concrete", "parameters": {"Keynote Number": "W-02", "Mark": "C"}}));
-        assert_eq!(r["material"]["parameters"], json!({"Keynote Number": "W-02", "Mark": "C"}), "{r}");
+        let own = json!({"Keynote Number": "W-02", "Keynote Title": "SHEATHING", "Mark": "C"});
+        assert_eq!(r["material"]["parameters"], own, "a number comes with its words: {r}");
         run(&mut s, "material", json!({"name": "Brick", "duplicate": "Brick 2"}));
         assert_eq!((of(&s.model, "Brick 2"), words(&s.model, "Brick 2")), (json!("W-01"), json!("FACE BRICK")));
         run(&mut s, "material", json!({"name": "Brick 2", "rename": "Red Brick"}));
