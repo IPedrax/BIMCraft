@@ -492,12 +492,14 @@ pub(crate) fn check_types(m: &Model) -> Result<(), String> {
     Ok(())
 }
 
-/// Where the downspout of `was` at `old` is on the roof as it is `now`: as far from the end of its eave it was nearer to. None
-/// where its gutter, or its eave, is gone.
+/// Where the downspout of `was` at `old` is on the roof as it is `now`: as far from the corner of its footprint's edge it was
+/// nearer to, brought onto the gutter there. From the corner, not from the end of the gutter's run, which comes and goes with
+/// how far the eave's slope reaches. None where its gutter, or its eave, is gone.
 fn carried(m: &Model, was: &Roof, now: &Roof, old: &Outlet, redrawn: bool) -> Option<P2> {
     let edge = crate::fascia::remap_edges(was, now, &[old.edge], redrawn).first().copied()?;
+    let (p, q) = crate::fascia::edge_run(was, old.edge)?;
     let (a, b) = crate::fascia::edge_run(now, edge)?;
-    let (from_a, from_b) = (old.ends[0].dist(old.at), old.ends[1].dist(old.at));
+    let (from_a, from_b) = (p.dist(old.at), q.dist(old.at));
     let (d, len) = ((b - a).unit(), a.dist(b));
     let at = if from_a <= from_b { a + d * from_a.min(len) } else { b - d * from_b.min(len) };
     crate::gutter::outlet(m, now, at, Some(edge)).map(|o| o.at)

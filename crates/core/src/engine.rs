@@ -1004,9 +1004,10 @@ impl Session {
                 }
                 // Locked and equal dimensions moved what they measure to as the command moved it.
                 if cmd.undoable {
-                    // A roof's fascias and gutters keep to its eaves where the command changed its footprint: by where
-                    // they lie where it gave the outline again, else travelling with their edges.
                     let redrawn = cmd.id == "edit_boundary" || (cmd.id == "modify" && params.get("boundary").is_some());
+                    crate::constraints::keep(self, &before)?;
+                    // Once the locks have moved what they hold, a roof's fascias and gutters keep to its eaves where the command
+                    // changed its footprint: by where they lie where it gave the outline again, else travelling with their edges.
                     crate::fascia::keep(self, &before, redrawn);
                     crate::gutter::keep(self, &before, redrawn);
                     // A downspout keeps to its gutter and its wall; the reply says what became of one that couldn't.
@@ -1016,7 +1017,6 @@ impl Session {
                     {
                         o.insert("downspouts".into(), Value::Array(drained));
                     }
-                    crate::constraints::keep(self, &before)?;
                     // A room's own floor and ceiling follow its boundary, on the levels the command changed.
                     crate::rooms::follow(self, &before)?;
                     // A hardscape on a toposolid lies on it again where the command reshaped the ground.

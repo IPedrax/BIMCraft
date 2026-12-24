@@ -547,3 +547,20 @@ fn gutter_starters_gives_a_project_without_them_the_starter_gutters_and_keeps_wh
     assert!(err(&mut s, "gutter_starters", json!({})).contains("K-Style Gutter"));
     assert!(err(&mut s, "gutter_starters", json!({"x": 1})).contains('x'));
 }
+
+#[test]
+fn a_downspout_lets_go_of_a_wall_that_a_lock_takes_away_in_the_same_command() {
+    let (mut s, walls, roof) = house();
+    let id = id_of(&run(&mut s, "downspout", json!({"roof": roof, "at": [2000, -500]})));
+    let south = s.model.elements.id(spout(&s, id).wall.unwrap()).unwrap();
+    assert!(walls.contains(&south));
+    let garden = run(&mut s, "wall", json!({"points": [[0, -4000], [8000, -4000]], "height": 1000}))["ids"][0].clone();
+    let d = id_of(&run(&mut s, "dimension", json!({"refs": [{"id": garden}, {"id": south}], "at": [4000, -2000]})));
+    run(&mut s, "dimension_constraint", json!({"id": d, "locked": [0]}));
+    // The wall held to the garden's comes out past the eave: the pipe has nothing behind it now, and the reply says so.
+    let r = run(&mut s, "move", json!({"ids": [garden], "by": [0, -1500]}));
+    let Some(Element::Wall(w)) = s.model.elements.get(south) else { panic!("no wall") };
+    assert_eq!(w.start.1, -1500.0, "the lock moved it");
+    assert_eq!(spout(&s, id).wall, None);
+    assert!(r["downspouts"][0]["note"].as_str().is_some_and(|n| n.contains("no longer behind it")), "{r}");
+}
