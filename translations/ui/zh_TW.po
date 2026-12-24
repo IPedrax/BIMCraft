@@ -40876,6 +40876,98 @@ msgstr ""
 msgid "Duplicate View (DP): a new 3D view as this one is looked at now, with its section box and graphics; with detailing, it starts with this view's dimensions"
 msgstr ""
 
+#: crates/ui-egui/src/display.rs:275
+msgid "20 March"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:275
+msgid "21 December"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:275
+msgid "21 June"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:126
+msgid "A date is typed as YYYY-MM-DD and a time as HH:MM, on a 24-hour clock"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:261
+msgid "Clock"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:230
+msgid "Degrees above the horizon: 90 is straight overhead"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:226
+msgid "Degrees clockwise from project north: 90 is east, 180 south"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:206
+msgid "Fixed direction"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:200
+msgid "From over your shoulder: the light turns with the view"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:199
+msgid "From the viewer"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:251
+msgid "Location..."
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:241
+msgid "Sun: date and time"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:265
+msgid "The clock's hours from UTC at the place: begun from its longitude, add one for daylight saving time"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:207
+msgid "The light stands still on the building while the view turns"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:243
+msgid "The project has no place on Earth yet: set it in Location"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:242
+msgid "The sun as it stands at the project's place on a date, at a time"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:119
+msgid "The sun is down at this time: the view is lit from the viewer"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:250
+msgid "The sun needs the project's place on Earth."
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:124
+msgid "The sun needs the project's place: set it in Location"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:122
+msgid "The sun stands {}° from true north, {}° above the horizon"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:259
+msgid "Time"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:232
+msgid "Use the View's Light"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:233
+msgid "Where the viewer's light stands as the view looks now"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0.75 英吋 (19.05 mm) 裝訂邊距"

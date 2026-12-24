@@ -52,6 +52,9 @@ struct Globals {
     cut_hi: vec4<f32>,
     // The work plane and its patch, drawn over the picture (pass 5).
     marks: array<Mark, 2>,
+    // Where the view's light comes from, when not from the viewer: xyz toward it in the model, w what a face loses as it
+    // turns its back on it (0: the viewer's light, worked out from the camera).
+    light: vec4<f32>,
 }
 
 // A rectangle of a plane drawn over the picture, as the core's `PlaneMark`.
@@ -122,8 +125,13 @@ struct Seg {
 @group(2) @binding(0) var clear_color: texture_2d<f32>;
 @group(2) @binding(1) var clear_ids: texture_2d<u32>;
 
-// Lit from over the viewer's left shoulder; a face turned away from the light keeps 62%.
+// Lit from over the viewer's left shoulder, a face turned away from the light keeping 62%; or by the view's own light,
+// which stands in the model, as the core's `light::Shade` has it.
 fn lit(n: vec3<f32>) -> f32 {
+    if g.light.w > 0.0 {
+        let d = dot(n, g.light.xyz);
+        return 0.62 + 0.38 * max(d, 0.0) + g.light.w * min(d, 0.0);
+    }
     let light = normalize(-0.35 * g.right.xyz + 0.55 * g.up.xyz + 0.75 * g.back.xyz);
     return 0.62 + 0.38 * max(dot(n, light), 0.0);
 }

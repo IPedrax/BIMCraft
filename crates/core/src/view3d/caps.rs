@@ -6,8 +6,8 @@
 use std::sync::{Arc, Mutex};
 
 use super::{
-    Camera, EDGE, Image, P3, SLAB, Solid, VisualStyle, add, cross, dot, layered_with_omitting, mix, mul, outline,
-    solids_cancellable_for_view, sub, unit, weighed,
+    Camera, EDGE, Image, P3, SLAB, Solid, VisualStyle, cross, dot, layered_with_omitting, mix, mul, outline, solids_cancellable_for_view,
+    sub, unit, weighed,
 };
 use crate::geom::{self, P2};
 use crate::graphics::{Detail, Look};
@@ -391,13 +391,13 @@ impl Image {
             return;
         }
         let flat = look.style() != VisualStyle::Shaded;
-        let (back, right, up) = cam.axes();
+        let (back, ..) = cam.axes();
         let eye = cam.eye();
-        let light = unit(add(add(mul(right, -0.35), mul(up, 0.55)), mul(back, 0.75)));
+        let shade = super::light::Shade::new(look.lit(), cam);
         let lit = |n: P3, at: P3| {
             let toward = eye.map_or(back, |e| sub(e, at));
             let n = if dot(n, toward) < 0.0 { mul(n, -1.0) } else { n };
-            0.62 + 0.38 * dot(n, light).max(0.0)
+            shade.of(n)
         };
         let paint = |c: Rgb, k: f64| {
             let v = |x: u8| (f64::from(x) * k).round() as u8;

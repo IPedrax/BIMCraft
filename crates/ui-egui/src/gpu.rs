@@ -39,8 +39,8 @@ const TEXTURED: u32 = 1 << 31;
 fn look(color: u32, tex: u32) -> u32 {
     if tex == 0 { color & !TEXTURED } else { TEXTURED | tex }
 }
-/// The view's 11 vec4s, and its two marks' 7 each.
-const GLOBALS: u64 = (11 + MARKS as u64 * 7) * 16;
+/// The view's 11 vec4s, its two marks' 7 each, and its light.
+const GLOBALS: u64 = (12 + MARKS as u64 * 7) * 16;
 /// How many marks a picture has room for: the work plane and its patch.
 pub(crate) const MARKS: usize = 2;
 /// The prefix of a device-loss error.
@@ -783,6 +783,10 @@ pub struct Gpu {
     pub(crate) full_at: Option<u64>,
     /// Hidden line is drawn as a section is, paper and ink swapped on a dark canvas (`canvas::color`).
     pub(crate) swapped_ink: bool,
+    /// The view's light the next picture is drawn with, where the mesh was made under another: none, the mesh's own.
+    pub(crate) light: Option<bimcraft_core::view3d::light::Lit>,
+    /// The light the surfaces in the targets were drawn under.
+    lit: Option<bimcraft_core::view3d::light::Lit>,
     /// The view has a background of its own (`view3d::background`): where nothing is drawn the picture is left clear, for the
     /// window to paint it under.
     pub(crate) see_through: bool,
@@ -1604,6 +1608,8 @@ impl Gpu {
             card_bytes: u64::MAX,
             full_at: None,
             swapped_ink: false,
+            light: None,
+            lit: None,
             see_through: false,
             marks: Vec::new(),
             marking,
@@ -2170,6 +2176,13 @@ impl Gpu {
                 up.progress = None;
             }
         }
+        // Another light: the picture is made again whatever else stayed.
+        let lit = Some(self.light.unwrap_or(mesh.light));
+        if std::mem::replace(&mut self.lit, lit) != lit
+            && let Some(up) = &mut self.mesh
+        {
+            up.progress = None;
+        }
         let (device, queue, full_at) = (&self.device, &self.queue, self.full_at);
         let write = |buffer: &wgpu::Buffer, bytes: &[u8]| {
             if !bytes.is_empty() {
@@ -2319,6 +2332,14 @@ impl Gpu {
             }
         }
         let marked = !self.marks.is_empty();
+        // The view's light, where it stands in the model: after the marks, so nothing before it moves.
+        let light = match self.light.unwrap_or(mesh.light) {
+            bimcraft_core::view3d::light::Lit::Viewer => [0.0; 4],
+            bimcraft_core::view3d::light::Lit::From(l) => {
+                [l[0] as f32, l[1] as f32, l[2] as f32, bimcraft_core::view3d::light::FILL as f32]
+            }
+        };
+        put(&mut globals, &light);
         write(&self.globals, &globals);
         // Nodes of scans' indexes the picture draws and the targets don't hold yet are drawn over them; but the picture is drawn
         // again where the view sees through something (what is seen through lies over what is opaque in front of it), and
@@ -3362,6 +3383,25 @@ mod tests {
             raw("difference", &diff);
         }
         assert!(wrong.len() * 200 < pixels.len() / 4, "{} of {} pixels differ from the processor's picture", wrong.len(), pixels.len() / 4);
+    }
+
+    /// A light handed over for a mesh and a camera the card has drawn makes the picture again: the surfaces in its targets
+    /// were lit by the one before.
+    #[test]
+    fn another_light_draws_the_surfaces_again_though_mesh_and_camera_stay() {
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here: the card's light is not compared");
+            return;
+        };
+        let s = sample();
+        let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
+        let mesh = Arc::new(Mesh::new(&scene, &look).unwrap());
+        let cam = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
+        gpu.draw(&mesh, &cam, &[], PAPER).unwrap();
+        let viewer = read(&gpu);
+        gpu.light = Some(bimcraft_core::view3d::light::Lit::From(bimcraft_core::view3d::light::toward(20.0, 10.0)));
+        gpu.draw(&mesh, &cam, &[], PAPER).unwrap();
+        assert!(viewer != read(&gpu), "the picture is lit from the new side");
     }
 
     /// A vertex takes 40 bytes on the card: its colour and its texture are one word, as a textured face shows its texture and
@@ -4843,6 +4883,58 @@ floor {}"#,
         let darker = a.iter().zip(b).filter(|(p, q)| (0..3).all(|i| q[i] < p[i])).count();
         let lighter = a.iter().zip(b).filter(|(p, q)| (0..3).any(|i| q[i] > p[i])).count();
         assert!(darker > 500 && lighter == 0, "{darker} pixels darker, {lighter} lighter");
+    }
+
+    /// A view's own light, a fixed one or the sun's, shades on the card as on the processor, from the lit side and the shaded.
+    #[test]
+    fn the_card_lights_a_view_from_a_light_in_the_model_as_the_processor_does() {
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here: the card's light is not compared");
+            return;
+        };
+        let mut s = sample();
+        let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
+        gpu.draw(&Arc::new(Mesh::new(&scene, &look).unwrap()), &scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look), &[], PAPER).unwrap();
+        let viewer = read(&gpu);
+        for light in [
+            serde_json::json!({"azimuth": 200, "altitude": 35}),
+            serde_json::json!({"azimuth": 20, "altitude": 10}),
+            serde_json::json!({"azimuth": 0, "altitude": 90}),
+        ] {
+            s.execute("graphic_display_options", &serde_json::json!({"light": light})).unwrap();
+            draws_as_the_processor(&mut gpu, &s, &[]);
+            let look = Look::of_3d(&s.model);
+            for azimuth in [AZIMUTH + 90.0, AZIMUTH + 180.0] {
+                draws_through(&mut gpu, &s, &[], scene.fit_in(azimuth, ELEVATION, 640, 480, &look));
+            }
+            draws_through(
+                &mut gpu,
+                &s,
+                &[],
+                scene.fit_from(
+                    Camera { lens: Some(bimcraft_core::view3d::LENS), ..scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look) },
+                    &look,
+                ),
+            );
+        }
+        // And it is another picture than the viewer's light gives.
+        draws_as_the_processor(&mut gpu, &s, &[]);
+        let lit = read(&gpu);
+        let changed = viewer.as_chunks::<4>().0.iter().zip(lit.as_chunks::<4>().0).filter(|(a, b)| a != b).count();
+        assert!(changed > 2000, "{changed} pixels changed with the light");
+        // A mesh made under one light draws under another it is handed, as a mesh made under that one does.
+        let old = Arc::new(Mesh::new(&scene, &Look::of_3d(&s.model)).unwrap());
+        s.execute("graphic_display_options", &serde_json::json!({"light": {"azimuth": 120, "altitude": 50}})).unwrap();
+        let look = Look::of_3d(&s.model);
+        let cam = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
+        gpu.light = Some(look.lit());
+        gpu.draw(&old, &cam, &[], PAPER).unwrap();
+        let handed = read(&gpu);
+        gpu.light = None;
+        gpu.draw(&Arc::new(Mesh::new(&scene, &look).unwrap()), &cam, &[], PAPER).unwrap();
+        assert!(handed == read(&gpu), "the light handed over draws as the mesh's own");
+        gpu.draw(&old, &cam, &[], PAPER).unwrap();
+        assert!(handed != read(&gpu), "and the old mesh alone still draws under its own");
     }
 
     #[test]

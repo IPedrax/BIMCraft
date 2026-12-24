@@ -533,6 +533,8 @@ pub mod view3d;
 #[cfg(test)]
 mod view3d_duplicate_tests;
 #[cfg(test)]
+mod view3d_light_tests;
+#[cfg(test)]
 mod view3d_pivot_tests;
 pub mod view_range;
 #[cfg(test)]
