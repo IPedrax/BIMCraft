@@ -62,6 +62,9 @@ changes. A copy is a new element: a new id and a new GUID. IFC writes the GUID a
 | Building codes, their rules and checks (fast and spatial) | [building codes](../../docs/areas/building-codes.md) |
 | Plans, sections, 3D, visibility and graphics, templates, scale and detail | [views and graphics](../../docs/areas/views-and-graphics.md), [performance](../../docs/performance.md) |
 | Schedules and project parameters | [schedules](../../docs/areas/schedules.md), [parameters](../../docs/areas/parameters.md) |
+| The parameters every project has: Type Mark, Mark and Comments (`type_mark.rs`) | [schedules](../../docs/areas/schedules.md) |
+| Formulas that know lengths, areas and volumes (`schedule/reckon.rs`), a project's own tables looked up by a pick (`key_tables.rs`) | [schedules](../../docs/areas/schedules.md) |
+| Sizes written as window and door tags letter them, 3⁰5⁰ (`size_text.rs`) | [schedules](../../docs/areas/schedules.md) |
 | Phases and design options | [phasing](../../docs/areas/phasing.md) |
 | Masses and what they make | [masses](../../docs/areas/massing.md) |
 | Families, forms, materials, textures, paint, favorites | [families](../../docs/areas/families.md) |
@@ -118,6 +121,12 @@ The core caches what it works out from the model and keeps the whole computation
 - `ids/revisions.rs`: runtime revision columns. `bounds.rs`: byte-budgeted conservative primitive bounds. `family/bounds.rs`:
   conservative form envelopes without triangulation.
 - `view3d/update.rs`: a scene brought up to date by what an edit changed. `view3d/patch.rs`, `view3d/gpu/patch.rs`: an edit's patch over a scene and its card mesh, drawn and picked over them until the scene is made whole ([3D acceleration](../../docs/3d-acceleration-plan.md#an-edit-drawn-as-a-patch-2026-12-17)). `view3d/fragments.rs`: bounded primitive fragment reuse. `view3d/screen.rs`: what is near a pixel, for snapping in 3D (the Measure tool, a 3D dimension): a hierarchy over the scene's triangles, walked nearest first ([performance](../../docs/performance.md#the-measure-tool-on-a-big-3d-view-and-a-sections-pan-and-zoom-on-the-card-2026-12-06)).
+- `schedule/cells.rs`: `schedule_edit`, a schedule's cells written where their values are kept ([schedules](../../docs/areas/schedules.md#typing-in-the-grid)).
+- `schedule/exchange.rs`: `schedule_export` and `schedule_import`, schedules to a spreadsheet and back by GUID ([schedules](../../docs/areas/schedules.md#to-a-spreadsheet-and-back)). `xlsx/book.rs`: workbooks of several sheets, with looks, drop-downs and locked cells, written and read.
+- `schedule/rows.rs`: a schedule's rows kept between edits and across undo, shared by the model's copies: an edit makes again the
+  rows it reaches and puts them back in their order. `schedule/depends.rs`: how far each field reads (`Reach`). A new field reads
+  the whole model until it is listed there, which is slow and never wrong. `rows_tests.rs` edits at random and holds every
+  category's kept table to `schedule::table`, as `rows::table` does in every test.
 - `oracle_tests.rs`: random edits checked against the full computation: of walls and what is in them (`edit`), of 2D (`edit_2d`) and
   of the other kinds (`edit_more`: 3D dimensions and cameras, shapes, roofs, schedules, bars, symbols).
   `crosscheck.rs`: a project described for Revit, and Revit's numbers compared with ours ([schedules](../../docs/areas/schedules.md)).
