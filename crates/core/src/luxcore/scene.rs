@@ -29,6 +29,8 @@ pub(crate) struct BuildOptions<'a> {
     pub sun_time: &'a str,
     pub interior_fill: bool,
     pub interior_intensity: f64,
+    pub render_mode: &'a str,
+    pub materials: &'a std::collections::BTreeMap<String, MatOverride>,
     pub background: &'a str,
     pub background_color: [u8; 3],
     pub glass_preset: &'a str,
@@ -39,11 +41,55 @@ pub(crate) struct BuildOptions<'a> {
     pub sun_longitude: f64,
 }
 
-#[derive(Clone, Copy)]
-struct GlassStyle<'a> {
-    preset: &'a str,
+/// Per-material overrides for one LuxCore render: the model and its Undo history stay untouched.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct MatOverride {
+    pub color: Option<[u8; 3]>,
+    pub transparency: Option<u8>,
+    pub glass_preset: Option<String>,
+    pub glass_ior: Option<f64>,
+    pub glass_roughness: Option<f64>,
+    pub use_texture: Option<bool>,
+}
+
+#[derive(Clone)]
+struct GlassStyle {
+    preset: String,
     ior: f64,
     roughness: f64,
+}
+
+fn glass_style(base: &GlassStyle, override_of: Option<&MatOverride>) -> GlassStyle {
+    let mut style = base.clone();
+    if let Some(override_of) = override_of {
+        if let Some(preset) = &override_of.glass_preset {
+            style.preset = preset.clone();
+        }
+        if let Some(ior) = override_of.glass_ior {
+            style.ior = ior;
+        }
+        if let Some(roughness) = override_of.glass_roughness {
+            style.roughness = roughness;
+        }
+    }
+    style
+}
+
+/// Render speed presets: path depth, variance clamping, adaptive sampling strength and film filter.
+#[derive(Clone, Copy, Default)]
+struct ModeOptions {
+    depth: Option<[i32; 4]>,
+    clamp: Option<f64>,
+    adaptive: Option<f64>,
+    filter: Option<(&'static str, f64)>,
+}
+
+fn mode_options(mode: &str) -> ModeOptions {
+    match mode {
+        "fast" => ModeOptions { depth: Some([6, 2, 3, 4]), clamp: Some(10.0), adaptive: Some(0.9), filter: Some(("BOX", 0.5)) },
+        "balanced" => ModeOptions { depth: Some([6, 3, 4, 6]), adaptive: Some(0.5), ..ModeOptions::default() },
+        _ => ModeOptions::default(),
+    }
 }
 
 pub(crate) struct Built {}
@@ -259,9 +305,10 @@ fn mat_key(
     facet: &view3d::Facet,
     textures: &mut BTreeMap<u32, Option<ResolvedTex>>,
     warnings: &mut Vec<String>,
+    overrides: &BTreeMap<String, MatOverride>,
 ) -> MatKey {
-    let color = [facet.color.0, facet.color.1, facet.color.2];
-    let clearness = facet.clearness.min(100);
+    let mut color = [facet.color.0, facet.color.1, facet.color.2];
+    let mut clearness = facet.clearness.min(100);
     let mut ord = facet.material;
     if ord == 0 {
         // A material with only a surface picture has no texture ordinal in its skin; find it by the
@@ -281,6 +328,20 @@ fn mat_key(
             // matching the 3D view's shading.
             let _ = tex;
             textured = true;
+        }
+    }
+    if ord > 0
+        && let Some((name, _)) = material_ordinal(m, ord)
+        && let Some(override_of) = overrides.get(name)
+    {
+        if let Some(c) = override_of.color {
+            color = c;
+        }
+        if let Some(t) = override_of.transparency {
+            clearness = t;
+        }
+        if override_of.use_texture == Some(false) {
+            textured = false;
         }
     }
     MatKey { material: ord, color, clearness, textured }
@@ -552,7 +613,7 @@ pub(crate) fn build(
     let mut total = 0usize;
     let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
     for facet in scene.facets(&look) {
-        let key = mat_key(m, &surface_images, &facet, &mut textures, warnings);
+        let key = mat_key(m, &surface_images, &facet, &mut textures, warnings, opt.materials);
         for (corners, _) in clip_triangle(facet.corners, facet.normals, section) {
             if !valid_triangle(&corners) {
                 continue;
@@ -581,7 +642,7 @@ pub(crate) fn build(
         ));
     }
     let camera = camera_for(m, view, &scene, &look, opt.width, opt.height)?;
-    let glass = GlassStyle { preset: opt.glass_preset, ior: opt.glass_ior, roughness: opt.glass_roughness };
+    let glass = GlassStyle { preset: opt.glass_preset.to_string(), ior: opt.glass_ior, roughness: opt.glass_roughness };
     let range = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]];
     let diagonal_m = (range[0] * range[0] + range[1] * range[1] + range[2] * range[2]).sqrt().max(1.0) * 0.001;
 
@@ -665,13 +726,15 @@ pub(crate) fn build(
             define_texture(&mut add, dir, &tex_name, tex, key.color)?;
             kd = tex_name;
         }
-        define_material(&mut add, &material, key, &kd, &glass);
+        let override_of = material_ordinal(m, key.material).and_then(|(name, _)| opt.materials.get(name));
+        let style = glass_style(&glass, override_of);
+        define_material(&mut add, &material, key, &kd, &style);
     }
 
     // Write geometry.
     let mut written = vec![0usize; keys.len()];
     for facet in scene.facets(&look) {
-        let key = mat_key(m, &surface_images, &facet, &mut textures, warnings);
+        let key = mat_key(m, &surface_images, &facet, &mut textures, warnings, opt.materials);
         let idx = *index_of.get(&key).ok_or_else(|| err("internal", "a material appeared between passes"))?;
         let mesh_path = dir.join(format!("mesh_{idx}.ply"));
         for (corners, normals) in clip_triangle(facet.corners, facet.normals, section) {
@@ -800,7 +863,26 @@ pub(crate) fn build(
     cfg.push_str(&format!("film.width = {}\nfilm.height = {}\nscene.file = \"scene.scn\"\n", opt.width, opt.height));
     cfg.push_str(&format!("renderengine.type = \"{}\"\n", opt.engine));
     cfg.push_str(&format!("batch.haltspp = {}\nbatch.halttime = 0\n", opt.samples));
-    cfg.push_str("film.filter.type = \"BLACKMANHARRIS\"\nfilm.filter.width = 1.5\nrenderengine.seed = 1\nscreen.refresh.interval = 250\n");
+    let mode = mode_options(opt.render_mode);
+    let (filter_name, filter_width) = mode.filter.unwrap_or(("BLACKMANHARRIS", 1.5));
+    cfg.push_str(&format!(
+        "film.filter.type = \"{filter_name}\"\nfilm.filter.width = {}\nrenderengine.seed = 1\nscreen.refresh.interval = 250\n",
+        fmt(filter_width)
+    ));
+    if let Some([total, diffuse, glossy, specular]) = mode.depth {
+        cfg.push_str(&format!(
+            "path.pathdepth.total = {total}\npath.pathdepth.diffuse = {diffuse}\npath.pathdepth.glossy = {glossy}\npath.pathdepth.specular = {specular}\n"
+        ));
+    }
+    let clamp = mode.clamp;
+    let adaptive = mode.adaptive;
+    if let Some(clamp) = clamp {
+        cfg.push_str(&format!("path.clamping.variance.maxvalue = {}\n", fmt(clamp)));
+    }
+    if let Some(strength) = adaptive {
+        cfg.push_str("sampler.type = \"SOBOL\"\n");
+        cfg.push_str(&format!("sampler.sobol.adaptive.strength = {}\n", fmt(strength)));
+    }
     if opt.threads > 0 {
         cfg.push_str(&format!("native.threads.count = {}\n", opt.threads));
         cfg.push_str(&format!("opencl.native.threads.count = {}\n", opt.threads));
@@ -848,6 +930,12 @@ pub(crate) fn build(
         // The BACKGROUND_IMG plugin needs the alpha channel to know where geometry is absent.
         cfg.push_str("film.outputs.1.type = ALPHA\n");
         cfg.push_str("film.outputs.1.filename = \"background-alpha.png\"\n");
+    }
+    if adaptive.is_some() {
+        // Adaptive sampling reads the film's NOISE channel to stop converged pixels early.
+        let noise_index = if use_bg_image { 2 } else { 1 };
+        cfg.push_str(&format!("film.outputs.{noise_index}.type = NOISE\n"));
+        cfg.push_str(&format!("film.outputs.{noise_index}.filename = \"noise.exr\"\n"));
     }
     std::fs::write(dir.join("scene.cfg"), cfg).map_err(|e| write_err(format!("scene.cfg: {e}")))?;
     Ok(Built {})
@@ -915,9 +1003,10 @@ fn define_texture(add: &mut impl FnMut(String), dir: &Path, name: &str, tex: &Re
 }
 
 fn glass_kind(clearness: u8, style: &GlassStyle) -> (&'static str, Option<f64>) {
-    match style.preset {
+    match style.preset.as_str() {
         "clear" => ("glass", None),
         "frosted" => ("roughglass", Some(style.roughness.clamp(0.0, 1.0))),
+        "matte" => ("matte", None),
         _ => {
             if !(50..100).contains(&clearness) {
                 ("glass", None)
@@ -942,6 +1031,11 @@ fn add_glass_material(add: &mut impl FnMut(String), name: &str, kd: &str, clearn
 }
 
 fn define_material(add: &mut impl FnMut(String), name: &str, key: &MatKey, kd: &str, style: &GlassStyle) {
+    if style.preset == "matte" {
+        add(format!("scene.materials.{name}.type = matte"));
+        add(format!("scene.materials.{name}.kd = {kd}"));
+        return;
+    }
     match key.clearness {
         0 => {
             add(format!("scene.materials.{name}.type = matte"));

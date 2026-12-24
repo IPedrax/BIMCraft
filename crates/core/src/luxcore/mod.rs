@@ -328,6 +328,8 @@ struct RenderParams {
     sun_time: String,
     interior_fill: bool,
     interior_intensity: f64,
+    render_mode: String,
+    materials: Option<Value>,
     background: String,
     background_color: [u8; 3],
     glass_preset: String,
@@ -363,6 +365,8 @@ fn parse_render(s: &Session, p: &Value) -> Result<RenderParams, String> {
         "sun_time",
         "interior_fill",
         "interior_intensity",
+        "render_mode",
+        "materials",
         "background",
         "background_color",
         "glass_preset",
@@ -409,6 +413,67 @@ fn parse_render(s: &Session, p: &Value) -> Result<RenderParams, String> {
     }
     let interior_fill = opt_bool(p, "interior_fill")?.unwrap_or(false);
     let interior_intensity = range_num(p, "interior_intensity", 0.0, 100.0, 10.0)?;
+    let render_mode = opt_string(p, "render_mode", 64)?.unwrap_or_else(|| "custom".into());
+    if !matches!(render_mode.as_str(), "fast" | "balanced" | "quality" | "custom") {
+        return Err(fail("bad_param", format!("`render_mode` must be fast, balanced, quality or custom, got `{render_mode}`")));
+    }
+    let materials = match p.get("materials") {
+        None | Some(Value::Null) => None,
+        Some(Value::Object(map)) => {
+            if map.len() > 256 {
+                return Err(fail("bad_param", "a `materials` override names at most 256 materials"));
+            }
+            for (name, value) in map {
+                if name.is_empty() || name.chars().count() > 200 {
+                    return Err(fail("bad_param", format!("`materials` names an invalid material `{name}`")));
+                }
+                let Some(override_object) = value.as_object() else {
+                    return Err(fail("bad_param", format!("`materials.{name}` must be an object")));
+                };
+                const KEYS: &[&str] = &["color", "transparency", "glass_preset", "glass_ior", "glass_roughness", "use_texture"];
+                for key in override_object.keys() {
+                    if !KEYS.contains(&key.as_str()) {
+                        return Err(fail("bad_param", format!("`materials.{name}` has unknown key `{key}`")));
+                    }
+                }
+                if let Some(color) = override_object.get("color").and_then(Value::as_str)
+                    && parse_hex_color(color).is_none()
+                {
+                    return Err(fail("bad_param", format!("`materials.{name}.color` must be #rrggbb, got `{color}`")));
+                }
+                if let Some(transparency) = override_object.get("transparency")
+                    && transparency.as_i64().is_none_or(|n| !(0..=100).contains(&n))
+                {
+                    return Err(fail("bad_param", format!("`materials.{name}.transparency` must be 0 to 100, got `{transparency}`")));
+                }
+                if let Some(preset) = override_object.get("glass_preset").and_then(Value::as_str)
+                    && !matches!(preset, "auto" | "matte" | "clear" | "frosted")
+                {
+                    return Err(fail(
+                        "bad_param",
+                        format!("`materials.{name}.glass_preset` must be auto, matte, clear or frosted, got `{preset}`"),
+                    ));
+                }
+                if let Some(ior) = override_object.get("glass_ior").and_then(Value::as_f64)
+                    && !(1.0..=3.0).contains(&ior)
+                {
+                    return Err(fail("bad_param", format!("`materials.{name}.glass_ior` must be 1 to 3, got `{ior}`")));
+                }
+                if let Some(roughness) = override_object.get("glass_roughness").and_then(Value::as_f64)
+                    && !(0.0..=1.0).contains(&roughness)
+                {
+                    return Err(fail("bad_param", format!("`materials.{name}.glass_roughness` must be 0 to 1, got `{roughness}`")));
+                }
+                if let Some(use_texture) = override_object.get("use_texture")
+                    && !use_texture.is_boolean()
+                {
+                    return Err(fail("bad_param", format!("`materials.{name}.use_texture` must be true or false")));
+                }
+            }
+            Some(Value::Object(map.clone()))
+        }
+        Some(other) => return Err(fail("bad_param", format!("`materials` must be an object, not {other}"))),
+    };
     let background = opt_string(p, "background", 64)?.unwrap_or_else(|| "scene".into());
     if !matches!(background.as_str(), "scene" | "view" | "solid" | "transparent") {
         return Err(fail("bad_param", format!("`background` must be scene, view, solid or transparent, got `{background}`")));
@@ -444,6 +509,8 @@ fn parse_render(s: &Session, p: &Value) -> Result<RenderParams, String> {
         sun_time,
         interior_fill,
         interior_intensity,
+        render_mode,
+        materials,
         background,
         background_color,
         glass_preset,
@@ -452,6 +519,49 @@ fn parse_render(s: &Session, p: &Value) -> Result<RenderParams, String> {
         open,
         timeout_s,
     })
+}
+
+/// Material overrides for one render only: validated against the model's material library.
+fn parse_material_overrides(m: &Model, raw: Option<&Value>) -> Result<std::collections::BTreeMap<String, scene::MatOverride>, String> {
+    let Some(Value::Object(map)) = raw else {
+        return Ok(std::collections::BTreeMap::new());
+    };
+    let mut out = std::collections::BTreeMap::new();
+    for (name, value) in map {
+        if !m.materials.contains_key(name) {
+            let known: Vec<&str> = m.materials.keys().map(String::as_str).take(8).collect();
+            return Err(fail("bad_param", format!("`materials` names unknown material `{name}` (known: {})", known.join(", "))));
+        }
+        let Some(object) = value.as_object() else { continue };
+        let color = object.get("color").and_then(Value::as_str).and_then(parse_hex_color);
+        let transparency = object.get("transparency").and_then(Value::as_i64).map(|n| n.clamp(0, 100) as u8);
+        let glass_preset = object.get("glass_preset").and_then(Value::as_str).map(str::to_string);
+        let glass_ior = object.get("glass_ior").and_then(Value::as_f64);
+        let glass_roughness = object.get("glass_roughness").and_then(Value::as_f64);
+        let use_texture = object.get("use_texture").and_then(Value::as_bool);
+        out.insert(name.clone(), scene::MatOverride { color, transparency, glass_preset, glass_ior, glass_roughness, use_texture });
+    }
+    Ok(out)
+}
+
+/// A read-only list of the project's materials with the properties LuxCore uses: colour, transparency and texture.
+/// It changes nothing and makes no Undo step; the plugin uses it to offer per-material render overrides.
+pub(crate) fn materials(m: &Model) -> Result<Value, String> {
+    let mut list = crate::assets::list(m, Some("materials"));
+    let Some(rows) = list.get_mut("materials").and_then(Value::as_array_mut) else {
+        return Err("internal: the material list has no `materials`".to_string());
+    };
+    for row in rows.iter_mut() {
+        let Some(name) = row.get("name").and_then(Value::as_str).map(str::to_string) else {
+            continue;
+        };
+        if let Some(mat) = m.materials.get(&name) {
+            row["color"] = json!(format!("#{:02x}{:02x}{:02x}", mat.color[0], mat.color[1], mat.color[2]));
+            row["transparency"] = json!(mat.transparency.min(100));
+            row["texture"] = json!(mat.texture.as_ref().map_or("", |t| t.kind.name()));
+        }
+    }
+    Ok(list)
 }
 
 fn resolve_view(m: &Model, text: &str) -> Result<Option<Id>, String> {
@@ -613,6 +723,7 @@ pub(crate) fn render(s: &mut Session, p: &Value) -> Result<Value, String> {
     let seen = s.seen();
     let m: &Model = &seen;
     let denoise_available = probe.oidn;
+    let material_overrides = parse_material_overrides(m, params.materials.as_ref())?;
     let mut warnings = Vec::new();
     if params.denoise && !denoise_available {
         warnings.push("OIDN denoiser is not available in this LuxCore build; rendering without denoise".into());
@@ -631,6 +742,8 @@ pub(crate) fn render(s: &mut Session, p: &Value) -> Result<Value, String> {
         sun_time: &params.sun_time,
         interior_fill: params.interior_fill,
         interior_intensity: params.interior_intensity,
+        render_mode: &params.render_mode,
+        materials: &material_overrides,
         background: &params.background,
         background_color: params.background_color,
         glass_preset: &params.glass_preset,

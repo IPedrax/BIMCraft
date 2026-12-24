@@ -163,8 +163,8 @@ installation's stable 32-hex id (see "ABI 5" below), `host_binding` is `true` wh
 (saved in `host.json` or derived from the system's installation id), `trusted_clock` is `true` when the clock's
 high-water mark can be kept in `clock.json`, and `plugin_failures` is `true` when the host records sandbox failures
 under the reserved `host.errors` storage key. `luxcore_render` is `true` when the host runs the LuxCoreRender
-commands (`luxcore_render_info`, `luxcore_render`, `luxcore_render_status` and `luxcore_render_cancel`, see
-"LuxCoreRender: hybrid render commands" below); a plugin checks it before calling them, and an older host leaves it
+commands (`luxcore_render_info`, `luxcore_materials`, `luxcore_render`, `luxcore_render_status` and
+`luxcore_render_cancel`, see "LuxCoreRender: hybrid render commands" below); a plugin checks it before calling them, and an older host leaves it
 out. They are extensions of ABI 5 with no new imports; an older host leaves them out, so a plugin checks each and
 keeps its earlier calls.
 
@@ -634,17 +634,25 @@ variant`/`unknown field`), while older files open unchanged.
 
 The host can build a LuxCoreRender scene from the current model's 3D view and run an external `luxcoreconsole` in a
 background job, writing a PNG. The plugin passes only parameters; it never passes the executable path, arguments or
-environment variables. The four commands are advertised by `host_info().luxcore_render`:
+environment variables. The five commands are advertised by `host_info().luxcore_render`:
 
 | Command | Files permission | Purpose |
 |---|---|---|
 | `luxcore_render_info {}` | none | availability, version, engines, OpenCL devices and defaults; a missing LuxCore is a normal `available: false` answer |
-| `luxcore_render {view?, path?, width?, height?, engine?, samples?, denoise?, exposure?, lighting?, hdri_path?, hdri_rotation?, sun_date?, sun_time?, interior_fill?, interior_intensity?, background?, background_color?, glass_preset?, glass_ior?, glass_roughness?, open?, timeout_s?}` | `Write` | validate, build the scene snapshot and start the job; answers `{job, state: "queued", output: {path, width, height}}` |
+| `luxcore_materials {}` | none | a read-only list of the project's materials with `name`, `id`, `guid`, `uses`, `used_by`, `color`, `transparency` and `texture`, for per-material render overrides |
+| `luxcore_render {view?, path?, width?, height?, engine?, render_mode?, materials?, samples?, denoise?, exposure?, lighting?, hdri_path?, hdri_rotation?, sun_date?, sun_time?, interior_fill?, interior_intensity?, background?, background_color?, glass_preset?, glass_ior?, glass_roughness?, open?, timeout_s?}` | `Write` | validate, build the scene snapshot and start the job; answers `{job, state: "queued", output: {path, width, height}}` |
 | `luxcore_render_status {job}` | none | `{job, state, phase, progress, samples_done, samples_total, elapsed_ms, output, warnings, error}` |
 | `luxcore_render_cancel {job}` | none | cancel a queued/running job idempotently; answers `{job, state}` |
 
-Defaults are 1920×1080, `PATHCPU`, 128 samples, denoise on, exposure 0 EV, `sun_sky`, 3600 s timeout and interior
-intensity 10 W/m². `view` is a 3D view's name or GUID (empty or `{3D}` is the default 3D view); plans, sections and
+Defaults are 1920×1080, `PATHCPU`, `render_mode: "custom"`, 128 samples, denoise on, exposure 0 EV, `sun_sky`, 3600 s
+timeout and interior intensity 10 W/m². `render_mode` is `fast` (24 samples, short path depth 6/2/3/4, variance
+clamping 10, adaptive Sobol sampling strength 0.9, BOX filter 0.5), `balanced` (64 samples, depth 6/3/4/6, adaptive
+0.5), `quality` (128 samples, default path depth and filter) or `custom` (exact `samples` and `denoise`, default path
+settings); presets enable the denoiser when LuxCore provides it. Adaptive modes add the film's `NOISE` output so
+Sobol can stop converged pixels early. `materials` is an object of at most 256 material names to render-only
+overrides (`color` `#rrggbb`, `transparency` 0–100, `glass_preset` `auto|matte|clear|frosted`, `glass_ior` 1–3,
+`glass_roughness` 0–1, `use_texture` boolean), validated against the material library and applied only to the
+scene snapshot: the model, its Undo history, the active view, camera and selection stay untouched. `view` is a 3D view's name or GUID (empty or `{3D}` is the default 3D view); plans, sections and
 sheets answer `unsupported_view`. `path` defaults to `<project-or-temp>-luxcore.png` and must end in `.png`. Image
 sizes are 64–8192, samples 1–100000, exposure −5…5, `hdri_rotation` 0…360, `interior_intensity` 0…100, timeout 1–86400.
 `lighting: "hdri"` requires a readable `.hdr`/`.exr` at `hdri_path` or fails with `hdri_missing` before a process runs.
