@@ -2316,7 +2316,7 @@ msgstr "Кутові розміри під час креслення ще не �
 msgid "Annotate"
 msgstr "Анотації"
 
-#: crates/ui-egui/src/browser.rs:2504
+#: crates/ui-egui/src/browser.rs:2506
 #: crates/ui-egui/src/underlay.rs:426
 #: crates/ui-rune/src/views.rs:596
 msgid "Annotation"
@@ -3414,6 +3414,7 @@ msgstr "Балясина: {}"
 msgid "Balusters"
 msgstr "Балясини"
 
+#: crates/ui-egui/src/browser.rs:2303
 #: crates/ui-egui/src/editor.rs:1708
 msgid "Balusters and Newels"
 msgstr ""
@@ -6743,7 +6744,7 @@ msgstr "Холодна вода"
 msgid "Collaborate"
 msgstr "Співпрацювати"
 
-#: crates/ui-egui/src/browser.rs:2360
+#: crates/ui-egui/src/browser.rs:2362
 #: crates/ui-rune/src/messages.rs:87
 msgid "Collapse All"
 msgstr "Згорнути все"
@@ -7914,11 +7915,11 @@ msgstr ""
 msgid "Create Print Set"
 msgstr "Створити набір для друку"
 
-#: crates/ui-egui/src/browser.rs:2337
+#: crates/ui-egui/src/browser.rs:2339
 msgid "Create Print Set of {}…"
 msgstr "Створити набір для друку {}…"
 
-#: crates/ui-egui/src/browser.rs:2339
+#: crates/ui-egui/src/browser.rs:2341
 #: crates/ui-rune/src/messages.rs:97
 msgid "Create Print Set…"
 msgstr "Створити набір для друку…"
@@ -9134,7 +9135,7 @@ msgstr "Рівні деталізації"
 
 #: crates/core/src/commands.rs:5195
 #: crates/core/src/shortcuts.rs:108
-#: crates/ui-egui/src/browser.rs:2508
+#: crates/ui-egui/src/browser.rs:2510
 #: crates/ui-egui/src/draw.rs:901
 #: crates/ui-rune/src/views.rs:600
 msgid "Detail Line"
@@ -11243,7 +11244,7 @@ msgstr "Вихід"
 msgid "Exit Full Screen {}"
 msgstr "Вийти з повного екрана {}"
 
-#: crates/ui-egui/src/browser.rs:2356
+#: crates/ui-egui/src/browser.rs:2358
 #: crates/ui-rune/src/messages.rs:138
 msgid "Expand All"
 msgstr "Розгорнути все"
@@ -11853,7 +11854,7 @@ msgstr "Заповніть те, що розрізає секційна коро
 
 #: crates/core/src/commands.rs:5047
 #: crates/core/src/shortcuts.rs:109
-#: crates/ui-egui/src/browser.rs:2507
+#: crates/ui-egui/src/browser.rs:2509
 #: crates/ui-egui/src/editor/document.rs:1034
 #: crates/ui-egui/src/editor/document.rs:1697
 #: crates/ui-egui/src/editor.rs:2208
@@ -13198,7 +13199,7 @@ msgstr "Загальний"
 msgid "Generic"
 msgstr "загальний"
 
-#: crates/ui-egui/src/browser.rs:2300
+#: crates/ui-egui/src/browser.rs:2301
 #: crates/ui-egui/src/editor.rs:1671
 #: crates/ui-egui/src/editor.rs:1705
 msgid "Generic Annotation"
@@ -16030,7 +16031,7 @@ msgstr "Ширина ніжки"
 
 #: crates/core/src/commands.rs:2940
 #: crates/ui-egui/src/browser.rs:1820
-#: crates/ui-egui/src/browser.rs:2487
+#: crates/ui-egui/src/browser.rs:2489
 #: crates/ui-egui/src/table_edit.rs:414
 #: crates/ui-rune/src/views.rs:580
 msgid "Legend"
@@ -19562,7 +19563,7 @@ msgstr "Примітка"
 
 #: crates/core/src/commands.rs:2982
 #: crates/ui-egui/src/browser.rs:1821
-#: crates/ui-egui/src/browser.rs:2488
+#: crates/ui-egui/src/browser.rs:2490
 #: crates/ui-egui/src/table_edit.rs:415
 #: crates/ui-rune/src/views.rs:581
 msgid "Note Block"
@@ -23241,7 +23242,7 @@ msgstr ""
 msgid "Profile:"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2301
+#: crates/ui-egui/src/browser.rs:2302
 #: crates/ui-egui/src/editor/document.rs:3451
 #: crates/ui-egui/src/editor/document.rs:3519
 #: crates/ui-egui/src/editor.rs:1707
@@ -23504,7 +23505,7 @@ msgstr "Видавець"
 msgid "Publisher key: {}"
 msgstr "Ключ видавця: {}"
 
-#: crates/ui-egui/src/browser.rs:2347
+#: crates/ui-egui/src/browser.rs:2349
 #: crates/ui-egui/src/lib.rs:7752
 msgid "Publisher…"
 msgstr "Видавець…"
@@ -24678,7 +24679,7 @@ msgid "Repeat the stair on every level on the way up, each storey with as many r
 msgstr "Повторіть сходи на кожному рівні на шляху вгору, на кожному поверсі має бути стільки підйомників, скільки потрібно для його висоти"
 
 #: crates/core/src/commands.rs:5098
-#: crates/ui-egui/src/browser.rs:2509
+#: crates/ui-egui/src/browser.rs:2511
 #: crates/ui-egui/src/draw.rs:934
 #: crates/ui-rune/src/views.rs:601
 msgid "Repeating Detail"
@@ -29766,7 +29767,7 @@ msgstr "Текст: натисніть, де звичайний текст йд�
 
 #: crates/core/src/commands.rs:2929
 #: crates/ui-egui/src/browser.rs:1819
-#: crates/ui-egui/src/browser.rs:2486
+#: crates/ui-egui/src/browser.rs:2488
 #: crates/ui-egui/src/table_edit.rs:413
 #: crates/ui-rune/src/views.rs:579
 msgid "TextTable"
@@ -38063,8 +38064,8 @@ msgstr "{}: ті стіни паралельно, тому вони не роб�
 msgid "{}: valid"
 msgstr "{}: діє"
 
-#: crates/ui-egui/src/browser.rs:2492
-#: crates/ui-egui/src/browser.rs:2498
+#: crates/ui-egui/src/browser.rs:2494
+#: crates/ui-egui/src/browser.rs:2500
 #: crates/ui-egui/src/favorites.rs:165
 #: crates/ui-egui/src/structure.rs:359
 #: crates/ui-rune/src/discipline/codecheck.rs:626
@@ -38711,7 +38712,7 @@ msgctxt "category"
 msgid "Tag"
 msgstr "Марка"
 
-#: crates/ui-egui/src/browser.rs:2501
+#: crates/ui-egui/src/browser.rs:2503
 #: crates/ui-egui/src/lang.rs:439
 #: crates/ui-rune/src/props/names.rs:80
 #: crates/ui-rune/src/views.rs:593
