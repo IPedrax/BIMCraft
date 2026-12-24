@@ -1,0 +1,274 @@
+{
+ "category": "door",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\n// A flat outline drawn upright (x and z), as thick as from y0 to y1\nfn slab(profile, y0, y1) { extrude(profile, y1 - y0).rotate_x(90).move(0, y1, 0) }\n\n// ---- the family ----\nlet w = p.Width;\nlet h = p.Height;\nlet t = p.Wall_Thickness;\nlet o = [];\nlet y = -t / 2;\nlet n = max(p.Sections, 2);\nlet v = h / (n * 1.0);\nlet m = max(floor(w / 600.0 + 0.5).to_int(), 1);\nlet u = w / (m * 1.0);\nfor i in 0..n {\n    let glass = p.Windows && i == n - 1;\n    let r = rect(-w / 2 - 25, v * i + 2, w / 2 + 25, v * (i + 1) - 2);\n    if glass { for j in 0..m { r = r.hole(rect(-w / 2 + u * j + 70, v * i + 100, -w / 2 + u * (j + 1) - 70, v * (i + 1) - 100)); o.push(bx(-w / 2 + u * j + 70, y - 28, v * i + 100, -w / 2 + u * (j + 1) - 70, y - 20, v * (i + 1) - 100).material(p.Glass_Material)); } }\n    o.push(slab(r, y - 42, y).material(p.Leaf_Material));\n    if !glass { for j in 0..m { o.push(bx(-w / 2 + u * j + 60, y, v * i + 75, -w / 2 + u * (j + 1) - 60, y + 7, v * (i + 1) - 75).material(p.Leaf_Material)); } }\n}\nfor s in [-1, 1] { o.push(bx(min(s * (w / 2 + 25), s * (w / 2 + 85)), y - 60, 0, max(s * (w / 2 + 25), s * (w / 2 + 85)), y, h + 100).material(p.Frame_Material)); o.push(rod([[s * (w / 2 + 50), y - 75, h - 100], [s * (w / 2 + 50), y - 110, h + 60], [s * (w / 2 + 50), y - 300, h + 120], [s * (w / 2 + 50), y - 200 - h, h + 120]], 14).material(p.Frame_Material)); }\no.push(rod([[-w / 2, y - 90, h + 170], [w / 2, y - 90, h + 170]], 16).material(p.Frame_Material));\no.push(bx(-90, y, v * 0.5 + 60, 90, y + 32, v * 0.5 + 85).material(p.Handle_Material));\no\n",
+   "from": 0.0,
+   "guid": "78734116-23f8-4e12-a8b8-17b724bd8cde",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998294,
+   "to": 0.0,
+   "visibility": {
+    "plan": false
+   }
+  }
+ ],
+ "name": "Sectional Garage Door",
+ "operation": "sectional",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 2500
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 2200
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Sill Height",
+   "value": 0
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Frame Width",
+   "value": 80
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Sections",
+   "value": 4
+  },
+  {
+   "group": "visibility",
+   "kind": "yesno",
+   "name": "Windows",
+   "value": false
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Leaf Material",
+   "value": "White Lacquer"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Frame Material",
+   "value": "Galvanized Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Glass Material",
+   "value": "Frosted Glass"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Handle Material",
+   "value": "Black Steel"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "4c7780e2-1d33-45f8-994d-c853cd35c2cf",
+   "id": 998296,
+   "line": [
+    [
+     "-Width / 2 - 25",
+     "-Wall Thickness / 2 - 42"
+    ],
+    [
+     "Width / 2 + 25",
+     "-Wall Thickness / 2 - 42"
+    ],
+    [
+     "Width / 2 + 25",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2 - 25",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2 - 25",
+     "-Wall Thickness / 2 - 42"
+    ]
+   ],
+   "subcategory": "Opening",
+   "visibility": {}
+  },
+  {
+   "guid": "4667467e-6dc3-4a3f-9e13-4615426f1c0a",
+   "id": 998295,
+   "line": [
+    [
+     "-Width / 2",
+     "-Wall Thickness / 2 - 90"
+    ],
+    [
+     "-Width / 2",
+     "-Wall Thickness / 2 - 90 - Height"
+    ],
+    [
+     "Width / 2",
+     "-Wall Thickness / 2 - 90 - Height"
+    ],
+    [
+     "Width / 2",
+     "-Wall Thickness / 2 - 90"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "Double 5000": {
+   "Width": 5000
+  },
+  "Grey with Windows 2500": {
+   "Leaf Material": "Cast Iron",
+   "Windows": true
+  },
+  "Oak Single 2500": {
+   "Leaf Material": "Oak"
+  },
+  "Single 2500": {}
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Cast Iron": {
+   "color": [
+    62,
+    63,
+    66
+   ]
+  },
+  "Frosted Glass": {
+   "color": [
+    222,
+    232,
+    236
+   ],
+   "transparency": 35
+  },
+  "Galvanized Steel": {
+   "color": [
+    150,
+    156,
+    160
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Oak": {
+   "color": [
+    201,
+    166,
+    118
+   ],
+   "texture": {
+    "kind": "boards",
+    "size": [
+     1200,
+     1000
+    ]
+   }
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}

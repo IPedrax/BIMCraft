@@ -1,0 +1,438 @@
+{
+ "category": "door",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\n// Solids of a list, or one: moved, turned, mirrored, of a material\nfn mv(s, x, y, z) { if type_of(s) == \"array\" { s.map(|q| mv(q, x, y, z)) } else { s.move(x, y, z) } }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// A flat outline drawn upright (x and z), as thick as from y0 to y1\nfn slab(profile, y0, y1) { extrude(profile, y1 - y0).rotate_x(90).move(0, y1, 0) }\n// Lever handles on both faces of a leaf t thick, their roses on (x, z), the levers toward -x\nfn levers(x, z, t) {\n    let q = [];\n    for s in [1, -1] {\n        let y = if s == 1 { 0 } else { -t };\n        q.push(bx(x - 22, min(y, y + s * 7), z - 22, x + 22, max(y, y + s * 7), z + 22));\n        q.push(rod([[x, y, z], [x, y + s * 48, z], [x - 118, y + s * 48, z]], 9));\n    }\n    q\n}\n// A window's ring from (x0, z0) to (x1, z1), f wide, between y0 and y1\nfn ring(x0, z0, x1, z1, f, y0, y1) { slab(rect(x0, z0, x1, z1).hole(rect(x0 + f, z0 + f, x1 - f, z1 - f)), y0, y1) }\n// A sash: its ring, a sealed unit of two panes and their spacer\nfn sash(x0, z0, x1, z1, f, y0, y1, frame, glass) {\n    let m = (y0 + y1) / 2.0;\n    let u = f - 8;\n    [ring(x0, z0, x1, z1, f, y0, y1).material(frame), bx(x0 + u, m - 12, z0 + u, x1 - u, m - 8, z1 - u).material(glass),\n        bx(x0 + u, m + 8, z0 + u, x1 - u, m + 12, z1 - u).material(glass), ring(x0 + u, z0 + u, x1 - u, z1 - u, 10, m - 8, m + 8).material(frame)]\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet h = p.Height;\nlet t = p.Wall_Thickness;\nlet o = [];\nlet f = p.Frame_Width;\nlet y1 = t / 2 - min(60, t / 5);\nlet e = min(p.Frame_Depth, t);\nlet y0 = y1 - e;\n\no.push(ring(-w / 2, 0, w / 2, h, f, y0, y1).material(p.Frame_Material));\nlet n = max(min(p.Leaves, 8), 2);\nlet c = (w - 2 * f) / (n * 1.0);\nlet m = (y0 + y1) / 2;\nfor i in 0..n { o.push(sash(-w / 2 + f + c * i + 2, f + 4, -w / 2 + f + c * (i + 1) - 2, h - f - 4, 62, m - 30, m + 30, p.Frame_Material, p.Glass_Material)); }\nfor i in 1..n { for z in [250, h / 2, h - 250] { o.push(cyl(-w / 2 + f + c * i, m + if i % 2 == 0 { -34 } else { 34 }, 9, z - 45, z + 45).material(p.Handle_Material)); } }\no.push(mv(mt(levers(0, 0, 60), p.Handle_Material), w / 2 - f - 32, m + 30, 1050));\no\n",
+   "from": 0.0,
+   "guid": "07db5785-b647-4ed9-a680-2ebab3564029",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998316,
+   "to": 0.0,
+   "visibility": {
+    "plan": false
+   }
+  }
+ ],
+ "name": "Folding Glass Wall",
+ "operation": "folding",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 3600
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 2300
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Sill Height",
+   "value": 0
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Frame Width",
+   "value": 60
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Frame Depth",
+   "value": 90
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Leaf Thickness",
+   "value": 60
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Leaves",
+   "value": 4
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Frame Material",
+   "value": "Cast Iron"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Glass Material",
+   "value": "Clear Glass"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Handle Material",
+   "value": "Brushed Steel"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "03e6d14b-7229-4fb5-9b82-5d55cdc29103",
+   "id": 998325,
+   "line": [
+    [
+     "-Width / 2",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5) - min(Frame Depth, Wall Thickness)"
+    ],
+    [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5) - min(Frame Depth, Wall Thickness)"
+    ],
+    [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5)"
+    ],
+    [
+     "-Width / 2",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5)"
+    ],
+    [
+     "-Width / 2",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5) - min(Frame Depth, Wall Thickness)"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "8f792e28-fcec-4705-8503-f70f2c56013f",
+   "id": 998324,
+   "line": [
+    [
+     "Width / 2 - Frame Width",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5) - min(Frame Depth, Wall Thickness)"
+    ],
+    [
+     "Width / 2",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5) - min(Frame Depth, Wall Thickness)"
+    ],
+    [
+     "Width / 2",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5)"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5)"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5) - min(Frame Depth, Wall Thickness)"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "01e6d818-8098-4f2a-9464-eed6f471833a",
+   "id": 998323,
+   "line": [
+    [
+     "-Width / 2",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5)"
+    ],
+    [
+     "Width / 2",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5)"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "2278e579-5b3e-4427-9f28-4e699da4886c",
+   "id": 998322,
+   "line": [
+    [
+     "-Width / 2",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5) - min(Frame Depth, Wall Thickness)"
+    ],
+    [
+     "Width / 2",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5) - min(Frame Depth, Wall Thickness)"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "d7c599e9-a815-4c25-91b5-d36ad8ca1e34",
+   "id": 998321,
+   "line": [
+    [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5)"
+    ],
+    [
+     "-Width / 2 + Frame Width + ((Width - 2 * Frame Width) / 2) * 0.42",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5) + ((Width - 2 * Frame Width) / 2) * 0.9075"
+    ],
+    [
+     "-Width / 2 + Frame Width + ((Width - 2 * Frame Width) / 2) * 0.84",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5) + ((Width - 2 * Frame Width) / 2) * 0"
+    ]
+   ],
+   "subcategory": "Opening",
+   "visibility": {},
+   "visible": "Leaves = 2"
+  },
+  {
+   "guid": "9df312e2-0580-4c40-9cc0-6f89cf04409e",
+   "id": 998320,
+   "line": [
+    [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5)"
+    ],
+    [
+     "-Width / 2 + Frame Width + ((Width - 2 * Frame Width) / 3) * 0.42",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5) + ((Width - 2 * Frame Width) / 3) * 0.9075"
+    ],
+    [
+     "-Width / 2 + Frame Width + ((Width - 2 * Frame Width) / 3) * 0.84",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5) + ((Width - 2 * Frame Width) / 3) * 0"
+    ],
+    [
+     "-Width / 2 + Frame Width + ((Width - 2 * Frame Width) / 3) * 1.26",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5) + ((Width - 2 * Frame Width) / 3) * 0.9075"
+    ]
+   ],
+   "subcategory": "Opening",
+   "visibility": {},
+   "visible": "Leaves = 3"
+  },
+  {
+   "guid": "91523b01-c8a4-4973-bd8c-40668d6cd30f",
+   "id": 998319,
+   "line": [
+    [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5)"
+    ],
+    [
+     "-Width / 2 + Frame Width + ((Width - 2 * Frame Width) / 4) * 0.42",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5) + ((Width - 2 * Frame Width) / 4) * 0.9075"
+    ],
+    [
+     "-Width / 2 + Frame Width + ((Width - 2 * Frame Width) / 4) * 0.84",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5) + ((Width - 2 * Frame Width) / 4) * 0"
+    ],
+    [
+     "-Width / 2 + Frame Width + ((Width - 2 * Frame Width) / 4) * 1.26",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5) + ((Width - 2 * Frame Width) / 4) * 0.9075"
+    ],
+    [
+     "-Width / 2 + Frame Width + ((Width - 2 * Frame Width) / 4) * 1.68",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5) + ((Width - 2 * Frame Width) / 4) * 0"
+    ]
+   ],
+   "subcategory": "Opening",
+   "visibility": {},
+   "visible": "Leaves = 4"
+  },
+  {
+   "guid": "b8aa11aa-a88a-4e5f-b836-652eedaa60ea",
+   "id": 998318,
+   "line": [
+    [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5)"
+    ],
+    [
+     "-Width / 2 + Frame Width + ((Width - 2 * Frame Width) / 5) * 0.42",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5) + ((Width - 2 * Frame Width) / 5) * 0.9075"
+    ],
+    [
+     "-Width / 2 + Frame Width + ((Width - 2 * Frame Width) / 5) * 0.84",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5) + ((Width - 2 * Frame Width) / 5) * 0"
+    ],
+    [
+     "-Width / 2 + Frame Width + ((Width - 2 * Frame Width) / 5) * 1.26",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5) + ((Width - 2 * Frame Width) / 5) * 0.9075"
+    ],
+    [
+     "-Width / 2 + Frame Width + ((Width - 2 * Frame Width) / 5) * 1.68",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5) + ((Width - 2 * Frame Width) / 5) * 0"
+    ],
+    [
+     "-Width / 2 + Frame Width + ((Width - 2 * Frame Width) / 5) * 2.1",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5) + ((Width - 2 * Frame Width) / 5) * 0.9075"
+    ]
+   ],
+   "subcategory": "Opening",
+   "visibility": {},
+   "visible": "Leaves = 5"
+  },
+  {
+   "guid": "26ad5970-ce67-497d-bf5b-b70b54d9a609",
+   "id": 998317,
+   "line": [
+    [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5)"
+    ],
+    [
+     "-Width / 2 + Frame Width + ((Width - 2 * Frame Width) / 6) * 0.42",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5) + ((Width - 2 * Frame Width) / 6) * 0.9075"
+    ],
+    [
+     "-Width / 2 + Frame Width + ((Width - 2 * Frame Width) / 6) * 0.84",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5) + ((Width - 2 * Frame Width) / 6) * 0"
+    ],
+    [
+     "-Width / 2 + Frame Width + ((Width - 2 * Frame Width) / 6) * 1.26",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5) + ((Width - 2 * Frame Width) / 6) * 0.9075"
+    ],
+    [
+     "-Width / 2 + Frame Width + ((Width - 2 * Frame Width) / 6) * 1.68",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5) + ((Width - 2 * Frame Width) / 6) * 0"
+    ],
+    [
+     "-Width / 2 + Frame Width + ((Width - 2 * Frame Width) / 6) * 2.1",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5) + ((Width - 2 * Frame Width) / 6) * 0.9075"
+    ],
+    [
+     "-Width / 2 + Frame Width + ((Width - 2 * Frame Width) / 6) * 2.52",
+     "Wall Thickness / 2 - min(60, Wall Thickness / 5) + ((Width - 2 * Frame Width) / 6) * 0"
+    ]
+   ],
+   "subcategory": "Opening",
+   "visibility": {},
+   "visible": "Leaves = 6"
+  }
+ ],
+ "types": {
+  "Four Leaf 3600": {},
+  "Oak Four Leaf 3600": {
+   "Frame Material": "Oak"
+  },
+  "Six Leaf 5400": {
+   "Leaves": 6,
+   "Width": 5400
+  },
+  "Three Leaf 2700": {
+   "Leaves": 3,
+   "Width": 2700
+  }
+ },
+ "materials": {
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Cast Iron": {
+   "color": [
+    62,
+    63,
+    66
+   ]
+  },
+  "Clear Glass": {
+   "color": [
+    178,
+    206,
+    222
+   ],
+   "transparency": 70
+  },
+  "Oak": {
+   "color": [
+    201,
+    166,
+    118
+   ],
+   "texture": {
+    "kind": "boards",
+    "size": [
+     1200,
+     1000
+    ]
+   }
+  }
+ }
+}

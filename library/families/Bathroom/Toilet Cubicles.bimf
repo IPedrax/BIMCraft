@@ -1,0 +1,176 @@
+{
+ "category": "specialty",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\nfn el(cx, cy, a, b, z) { let q = []; for i in 0..24 { q.push([cx + a * cosd(i * 15), cy + b * sind(i * 15), z]); } q }\n\n// ---- the family ----\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\nlet e = p.Cubicle_Width;\nlet n = max(p.Cubicles, 1);\nlet w = e * n + 20;\nlet y = -d;\nfor i in 0..=n { let x = -w / 2 + e * i; o.push(bx(x, y + 20, 150, x + 20, 0, h).material(p.Panels_Material)); o.push(cyl(x + 10, y + 60, 15, 0, 150).material(p.Metal_Material)); }\nfor i in 0..n {\n    let x = -w / 2 + e * i;\n    let a = min(e - 200, 650);\n    let l = (e + 20 - a) / 2;\n    o.push(bx(x, y, 150, x + l - 3, y + 20, h).material(p.Panels_Material));\n    o.push(bx(x + l + a + 3, y, 150, x + e, y + 20, h).material(p.Panels_Material));\n    o.push(bx(x + l, y, 160, x + l + a, y + 20, h).material(p.Panels_Material));\n    o.push(cyl(0, 0, 22, 0, 14).rotate_x(90).move(x + l + a - 60, y, 1050).material(p.Metal_Material));\n    if p.Toilets {\n        let c = x + e / 2 + 10;\n        o.push(stack([el(c, -330, 90, 150, 170), el(c, -330, 175, 235, 395), el(c, -330, 180, 240, 425)]).material(p.Ceramic_Material));\n        o.push(bx(c - 130, -120, 230, c + 130, 0, 400).material(p.Ceramic_Material));\n        o.push(bx(c - 110, -10, 960, c + 110, 0, 1110).material(p.Metal_Material));\n    }\n}\no.push(bx(-w / 2, y - 3, h, w / 2, y + 23, h + 35).material(p.Metal_Material));\no\n",
+   "from": 0.0,
+   "guid": "ecc11474-d534-4cbe-9904-49ff52fd8892",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 997771,
+   "to": 0.0
+  }
+ ],
+ "name": "Toilet Cubicles",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Cubicle Width",
+   "value": 900
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 1500
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 2000
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Cubicles",
+   "value": 3
+  },
+  {
+   "group": "visibility",
+   "kind": "yesno",
+   "name": "Toilets",
+   "value": true
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Panels Material",
+   "value": "Sage Lacquer"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Metal Material",
+   "value": "Brushed Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Ceramic Material",
+   "value": "Glazed Ceramic"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "Accessible": {
+   "Cubicle Width": 1500,
+   "Cubicles": 1,
+   "Depth": 2200
+  },
+  "Five": {
+   "Cubicles": 5
+  },
+  "One": {
+   "Cubicles": 1
+  },
+  "Three": {}
+ },
+ "materials": {
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Glazed Ceramic": {
+   "color": [
+    246,
+    246,
+    243
+   ]
+  },
+  "Sage Lacquer": {
+   "color": [
+    142,
+    158,
+    137
+   ]
+  }
+ }
+}

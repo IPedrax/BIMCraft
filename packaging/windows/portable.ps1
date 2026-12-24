@@ -29,6 +29,9 @@ foreach ($licence in $licences) {
   New-Item -ItemType Directory (Split-Path (Join-Path $stage $licence)) -Force | Out-Null
   Copy-Item (Join-Path $root "assets\$licence") (Join-Path $stage $licence)
 }
+# The family library, beside the executable, where it looks for it.
+New-Item -ItemType Directory (Join-Path $stage 'library') | Out-Null
+Copy-Item (Join-Path $root 'library\families') (Join-Path $stage 'library') -Recurse
 Compress-Archive -Path $stage -DestinationPath $zip
 
 # What a user gets: the zip opened in a folder of its own, and the programs in it run from there.
@@ -39,6 +42,7 @@ $inside = Join-Path $opened $name
 foreach ($file in @('bimcraft.exe', 'bimcraft-cli.exe', 'LICENSE-MIT', 'LICENSE-APACHE', 'NOTICE', 'README.md') + $licences) {
   if (-not (Test-Path (Join-Path $inside $file))) { throw "expected $file in $name.zip" }
 }
+if (-not (Get-ChildItem (Join-Path $inside 'library\families') -Recurse -Filter *.bimf -ErrorAction SilentlyContinue)) { throw "expected the family library in $name.zip" }
 $said = & "$inside\bimcraft-cli.exe" --version
 if ($said -ne "bimcraft-cli $Version") { throw "expected 'bimcraft-cli $Version' from the unzipped CLI, got '$said'" }
 # The window's program has no console, so what it prints goes nowhere: its exit code is what says it ran.
