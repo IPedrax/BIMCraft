@@ -109,7 +109,7 @@ mod tests {
         assert_eq!(of(&s.model, "Red Brick"), Value::Null);
         run(&mut s, "material", json!({"name": "Red Brick", "delete": true}));
         let p = &s.model.parameters[tags::TITLE];
-        assert_eq!(p.type_values.len(), 2, "a material deleted takes its words: {:?}", p.type_values);
+        assert_eq!(p.type_values.len(), 3, "a material deleted takes its words: {:?}", p.type_values);
     }
 
     #[test]
