@@ -142,7 +142,7 @@ impl Pattern {
                 .iter()
                 .filter_map(|(n, t)| Some((n.clone(), m.materials.get(&t.material)?.color)))
                 .collect(),
-            mullion_widths: m.types.mullion.iter().map(|(n, t)| (n.clone(), t.width())).collect(),
+            mullion_widths: m.types.mullion.iter().map(|(n, t)| (n.clone(), t.section(m).map_or(0.0, |x| x.width))).collect(),
             note: String::new(),
             error: None,
         };

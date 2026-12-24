@@ -5,12 +5,13 @@ use super::*;
 use crate::icons::Icon;
 
 /// The Create tab's own icons, in its order.
-const DRAWN: [Icon; 9] = [
+const DRAWN: [Icon; 10] = [
     Icon::Extrusion,
     Icon::Blend,
     Icon::Revolve,
     Icon::Sweep,
     Icon::SweptBlend,
+    Icon::ModelByCode,
     Icon::VoidForms,
     Icon::ModelText,
     Icon::Connector,

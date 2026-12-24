@@ -72,6 +72,8 @@ changes. A copy is a new element: a new id and a new GUID. IFC writes the GUID a
 | Coordinates: base and survey points, locations, shared coordinates | [coordinates](../../docs/areas/coordinates.md) |
 | OpenStreetMap buildings, their shells, fetching buildings | [OSM import](../../docs/areas/osm-import.md), [geofetch](../../docs/areas/geofetch.md), [masses](../../docs/areas/massing.md#building-shell) |
 | Autosave and recovery | [autosave](../../docs/autosave.md) |
+| The site: toposolids, toposurfaces, paths, stormwater (`site/`) | [the site](../../docs/areas/site.md), [LandXML](../../docs/areas/landxml.md) |
+| Planting: the plant library (`plants.rs`, made by `tools/plants/`), the project's plant databases, search and files (`plants/database.rs`, `exchange.rs`, `commands.rs`), a planting type's plant and its parameters (`plants/params.rs`), the generic plant families and a plant's shown size (`plants/generic.rs`, `growth.rs`), their plan symbols (`plants/symbol.rs`), planting areas (`site/planting.rs`) and the planting schedule's rows (`plants/schedule.rs`) | [planting](../../docs/areas/planting.md) |
 
 ## Testing
 
@@ -88,6 +90,11 @@ changes. A copy is a new element: a new id and a new GUID. IFC writes the GUID a
   detail lines, regions, group and Linework).
 - Drawings and IFC are tested through their output (pixels of the PNG, entity references in the STEP file), not through the
   structures that make them.
+
+## A trap: `String + &String`
+
+Model by Code's Rhai brings `smartstring`, whose `impl Add<SmartString> for String` leaves `a + &b` (two `String`s) without
+the one impl it inferred before, in this crate and every crate that links it: write `a + &*b` or `a + b.as_str()`.
 
 ## Working in the big files
 

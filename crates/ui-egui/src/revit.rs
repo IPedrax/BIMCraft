@@ -15,7 +15,6 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::Duration;
 
-use bimcraft_core::engine::Session;
 use bimcraft_core::import::Imported;
 use egui::{Align, Context, Id, Label, Layout, RichText, ScrollArea};
 
@@ -199,9 +198,7 @@ impl BimApp {
             notes: imported.skipped,
             copied: false,
         };
-        let mut s = Session::new();
-        s.dwg = self.session.dwg.clone();
-        s.index_dir = self.session.index_dir.clone();
+        let mut s = self.fresh_session();
         s.reset(imported.model, None);
         // With a recovery copy of its own, as for any new project.
         self.install_new_project(s);

@@ -33,14 +33,36 @@ const ROUNDS: usize = 64;
 impl Scene {
     /// The scene of `after`, this being `before`'s, made by what changed between them.
     pub fn update(&self, before: &Model, after: &Model) -> Scene {
-        self.update_cancellable(before, after, &|| false).unwrap_or_else(|| Scene::new(after))
+        self.update_for_view(before, after, self.geometry_view.or(after.default_3d()))
+    }
+
+    /// Update the geometry for the view whose graphics the caller is showing.
+    pub fn update_for_view(&self, before: &Model, after: &Model, view: Option<Id>) -> Scene {
+        self.update_for_view_cancellable(before, after, view, &|| false).unwrap_or_else(|| Scene::new_for_view(after, view))
     }
 
     /// [`Scene::update`], none when `cancelled`.
     pub fn update_cancellable(&self, before: &Model, after: &Model, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Scene> {
+        self.update_for_view_cancellable(before, after, self.geometry_view.or(after.default_3d()), cancelled)
+    }
+
+    /// [`Scene::update_for_view`], none when `cancelled`.
+    pub fn update_for_view_cancellable(
+        &self,
+        before: &Model,
+        after: &Model,
+        view: Option<Id>,
+        cancelled: &(dyn Fn() -> bool + Sync),
+    ) -> Option<Scene> {
+        let view = view.or(after.default_3d());
+        let own = view.and_then(|id| crate::graphics::graphics_of(after, id)).cloned().unwrap_or_default();
+        let omitted = crate::graphics::omitted_by_phase(after, &own);
+        if self.geometry_view != view || omitted != self.omitted_by_phase {
+            return Scene::new_for_view_cancellable(after, view, cancelled);
+        }
         match self.made_again(before, after, cancelled) {
             Made::Some(made) => self.spliced(after, made, cancelled),
-            Made::Whole => Scene::new_cancellable(after, cancelled),
+            Made::Whole => Scene::new_for_view_cancellable(after, view, cancelled),
             Made::Cancelled => None,
         }
     }
@@ -84,8 +106,9 @@ impl Scene {
             if let Some(own) = made.remove(id) {
                 let faces: Vec<&'static str> = own.iter().map(|t| rules.get(&t.owner).map_or("", |r| r.face(&t.p))).collect();
                 out.smooth.extend(corner_normals(&own).into_iter().map(|n| shared.normals(n)));
-                out.planes.extend(own.iter().map(|t| plane_number(table.assign(t))));
-                out.faces.extend(faces);
+                let codes = Faces::from_iter(faces).0;
+                out.planes.extend(own.iter().zip(&codes).map(|(t, f)| plane_number(table.assign_as(t, *f))));
+                out.faces.extend_codes(&codes);
                 let copies = copies_in(after, *id, e, &own, &mut keys, &mut shapes);
                 // Its copies held once, as a whole scene holds them.
                 let len = own.len();
@@ -114,6 +137,8 @@ impl Scene {
         out.tris.shrink_to_fit();
         let (masses, levels, scans) = whole_model(after, &out.spans);
         Some(Scene {
+            geometry_view: self.geometry_view,
+            omitted_by_phase: self.omitted_by_phase.clone(),
             tris: out.tris,
             planes: out.planes,
             smooth: out.smooth,
@@ -309,7 +334,12 @@ impl Kept for Scene {
         self.spans.iter().filter(|s| reach.touches(&s.bounds)).map(|s| s.id).collect()
     }
     fn make(&self, m: &Model, elements: &[(Id, &Element)], index: &crate::walls::Index) -> HashMap<Id, Vec<Tri>> {
-        element_tris(m, elements, index)
+        if self.omitted_by_phase.is_empty() {
+            element_tris(m, elements, index)
+        } else {
+            let index = crate::walls::Index::new_omitting(m, Some(&self.omitted_by_phase));
+            element_tris(m, elements, &index)
+        }
     }
     fn differs(&self, id: Id, made: Option<&Vec<Tri>>) -> bool {
         let was = self.span(id).and_then(|s| self.tris.get(s.at.clone())).unwrap_or_default();
@@ -415,6 +445,7 @@ pub(crate) fn draws(e: &Element) -> bool {
                 | Element::Rebar(_)
                 | Element::Mass(_)
                 | Element::Toposolid(_)
+                | Element::Toposurface(_)
                 | Element::Component(_)
                 | Element::Stair(_)
                 | Element::Ramp(_)
@@ -477,6 +508,29 @@ fn copies_of(
 ) -> Vec<(usize, ComponentInstance)> {
     if let Element::Wall(w) = e {
         return if crate::curtain::pattern(m, w).is_some() { super::curtain_copies(m, id, w, keys, shapes) } else { Vec::new() };
+    }
+    // A planting area's plants, one after another: each a copy of its type's shape at its size.
+    if let Element::PlantingArea(a) = e {
+        let plants = crate::site::planting::plants(m, a);
+        if plants.len() > crate::site::planting::MAX_SHAPES {
+            return Vec::new();
+        }
+        let mut out = Vec::with_capacity(plants.len());
+        let mut first = 0;
+        for c in &plants {
+            let key = ShapeKey::Family(crate::component_geometry::SharedComponents::key(m, c));
+            let shape = match keys.get(&key) {
+                Some(n) => *n,
+                None => {
+                    shapes.push(m.component_local_pieces(c).iter().flat_map(|p| p.tris.iter().copied()).collect());
+                    keys.insert(key, shapes.len() - 1);
+                    shapes.len() - 1
+                }
+            };
+            out.push((first, ComponentInstance::placed(id, shape, &m.component_placement(c))));
+            first += shapes.get(shape).map_or(0, Vec::len);
+        }
+        return out;
     }
     copy_of(m, id, e, keys, shapes).map(|copy| (0, copy)).into_iter().collect()
 }
