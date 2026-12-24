@@ -365,7 +365,7 @@ fn classify<'m>(w: &mut Step, m: &'m Model, products: &BTreeMap<Id, u64>) -> BTr
                 .map(|t| t.edition.as_str());
             let first = editions.next().unwrap_or_default();
             let edition = (!first.is_empty() && editions.all(|e| e == first)).then_some(first);
-            let system = w.classification_by(&name, def.map(|d| d.publisher), edition);
+            let system = w.classification_by(&name, def.map(|d| d.publisher).filter(|p| !p.is_empty()), edition);
             let entry = codes.entry((name.clone(), item.code.clone())).or_insert_with(|| {
                 let r = w.add(format!("IFCCLASSIFICATIONREFERENCE($,{},{},#{system},$,$)", s(&item.code), s(&item.title)));
                 (r, Vec::new())

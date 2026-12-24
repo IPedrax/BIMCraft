@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use self::rows::Key;
+use crate::classification::keynotes;
 use crate::commands::{EXACT, Parts, category, element_facts_of};
 use crate::family::{self, MAX_FORMULA};
 use crate::language::Language;
@@ -1093,6 +1094,21 @@ const OWN: &[(&str, usize, &[Own])] = &[
         6,
         &[ID, TYPE, LEVEL, LENGTH, HEIGHT, THICKNESS, AREA, OPENINGS_AREA, VOLUME, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION],
     ),
+    // A keynote legend: a row for each element whose type has a keynote, grouped by its key.
+    (
+        keynotes::KEYNOTE,
+        2,
+        &[
+            (keynotes::KEY, Kind::Text, From::Key("key")),
+            (keynotes::TEXT, Kind::Text, From::Key("text")),
+            (keynotes::GROUP, Kind::Text, From::Key("group")),
+            (keynotes::TAGGED, Kind::YesNo, From::Flag("tagged")),
+            ("Category", Kind::Text, From::Category),
+            TYPE,
+            LEVEL,
+            COUNT,
+        ],
+    ),
     ("wallsweep", 6, &[HOST_WALL, PROFILE, TYPE, LEVEL, LENGTH, VOLUME, ID, COUNT]),
     // A curtain wall's parts have no ids of their own: `host` is its wall, what picking a row selects.
     ("curtainpanel", 5, &[TYPE, WIDTH, HEIGHT, AREA, HOST_WALL, THICKNESS, COUNT]),
@@ -1642,7 +1658,17 @@ pub fn built() -> Vec<&'static str> {
         .filter(|c| {
             !matches!(
                 *c,
-                "room" | "level" | "mass" | "massfloor" | "framingmember" | "wallsweep" | "fascia" | "propertyline" | "planting" | "sheet"
+                "room"
+                    | "level"
+                    | "mass"
+                    | "massfloor"
+                    | "framingmember"
+                    | "wallsweep"
+                    | "fascia"
+                    | "propertyline"
+                    | "planting"
+                    | "sheet"
+                    | "keynote"
             )
         })
         .collect()
@@ -1986,8 +2012,10 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
         return Err(format!("it lists {} categories; a schedule lists up to {MAX_FIELDS}", sc.categories.len()));
     }
     if !sc.categories.is_empty() {
-        let there: Vec<&str> =
-            categories().into_iter().filter(|c| !matches!(*c, "massfloor" | "framingmember" | "wallsweep" | "fascia" | "sheet")).collect();
+        let there: Vec<&str> = categories()
+            .into_iter()
+            .filter(|c| !matches!(*c, "massfloor" | "framingmember" | "wallsweep" | "fascia" | "sheet" | "keynote"))
+            .collect();
         if let Some(c) = sc.categories.iter().find(|c| !there.contains(&category(c).as_str())) {
             return Err(format!("`{c}` isn't a category a multi-category schedule lists; there are: {}", there.join(", ")));
         }
@@ -2870,6 +2898,9 @@ fn sources<'a>(m: &'a Model, cat: &str) -> Vec<(Id, &'a Element, Value)> {
     if cat == "fascia" {
         return fascias(m);
     }
+    if cat == keynotes::KEYNOTE {
+        return keynotes::rows(m);
+    }
     if cat == "wallsweep" {
         return wall_sweeps(m);
     }
@@ -2994,10 +3025,11 @@ pub fn table_kept_on(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>)
 }
 
 /// Whether an edit of a type or a material reaches schedule `sc` other than through the elements' state its table is kept by: a
-/// takeoff reads the materials' densities and the types' layers, a sweep and a fascia their profile's family and their type.
+/// takeoff reads the materials' densities and the types' layers, a sweep and a fascia their profile's family and their type,
+/// a keynote legend its table and the tags.
 /// [`rows::settled`] is told of it.
 fn reads_types(sc: &Schedule) -> bool {
-    sc.takeoff.is_some() || matches!(category(&sc.of).as_str(), "wallsweep" | "fascia")
+    sc.takeoff.is_some() || matches!(category(&sc.of).as_str(), "wallsweep" | "fascia" | keynotes::KEYNOTE)
 }
 
 fn key_of(m: &Model, view: Option<Id>, sc: &Schedule) -> TableKey {

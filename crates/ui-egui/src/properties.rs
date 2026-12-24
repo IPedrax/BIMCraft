@@ -6967,7 +6967,10 @@ impl NewSchedule {
     fn pick_category(&mut self, model: &Model, cat: &'static str) {
         (self.category, self.ready) = (Some(cat), None);
         // Named after it, as one of its kind there isn't yet.
-        let base = tf("{} Schedule", &[&lang::category(cat, false)]);
+        let base = match cat {
+            "keynote" => t("Keynote Legend").to_string(),
+            _ => tf("{} Schedule", &[&lang::category(cat, false)]),
+        };
         self.name = std::iter::once(base.clone())
             .chain((2..).map(|n| format!("{base} {n}")))
             .find(|n| {

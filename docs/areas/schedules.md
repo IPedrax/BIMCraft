@@ -202,6 +202,11 @@ The grid marks what fails in red with a corner, what changed in amber, saying wh
 snapshots; **Problems** goes to the next one, **Changed since** lists what changed, rows that are gone too. A sheet has the marks only
 when asked (`on_sheet`, `mark: "sheet"`), as fills of its cells, over the conditional ones (`snapshot::mark`).
 
+## Keynote legends
+
+A schedule of `keynotes` lists the keynotes in use by key, each once with its text; New Schedule names it Keynote Legend.
+Its table, file and fields are in [classification](classification.md#keynotes).
+
 ## How a table is kept
 
 A schedule makes a row once and keeps it (`schedule/rows.rs`). After an edit, only the rows the edit reaches are made again and
@@ -217,7 +222,7 @@ reads says how far an edit reaches (`schedule/depends.rs`):
 
 A level, a type, a family, a material or a project setting changed makes every row again, on every core. A tag, a view, a sheet's
 viewport or a schedule's own look makes none. A material takeoff, wall sweeps and fascias are kept whole until something built or a
-setting changes.
+setting changes; a keynote legend, until a tag does too.
 
 What only plans show (`visible_in`) is left out after the rows are made, so a view or a crop changed makes none again, and the
 same rows serve every sheet the schedule stands on.

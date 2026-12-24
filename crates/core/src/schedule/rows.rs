@@ -13,7 +13,8 @@ use serde_json::Value;
 use super::depends::{self, Reach};
 use super::reckon::FormulaUnits;
 use super::{Calculate, Field, FieldFormat, Filter, Kind, MULTI, Reckoning, Row, Table, TableKey, alike, keeps, listed, sorts_as, sources};
-use crate::commands::{Parts, element_facts_of};
+use crate::classification::keynotes::KEYNOTE;
+use crate::commands::{Parts, category, element_facts_of};
 use crate::model::{Element, Id, Model, Schedule};
 use crate::rooms::Rooms;
 
@@ -72,7 +73,7 @@ pub(super) struct Maker<'a> {
 
 /// Whether each row of a schedule of `cat` is one element's.
 fn plain(cat: &str) -> bool {
-    !matches!(cat, "curtainpanel" | "mullion" | "fascia" | "wallsweep" | "framingmember" | "planting" | "massfloor")
+    !matches!(cat, "curtainpanel" | "mullion" | "fascia" | "wallsweep" | "framingmember" | "planting" | "massfloor" | KEYNOTE)
 }
 
 /// The elements `sc` of `cat` has rows of, in order of id, before its filters: those a row is of a part of too.
@@ -243,6 +244,15 @@ fn changed(m: &Model, before: &Model) -> BTreeSet<Id> {
     m.elements.revision_snapshot().changed_since(&before.elements.revision_snapshot())
 }
 
+/// [`depends::reached`], of a schedule of `cat`: a keynote legend says which of its elements are tagged, so a tag reaches it too.
+fn still(m: &Model, before: &Model, cat: &str, reach: Reach, changed: &BTreeSet<Id>) -> Option<BTreeSet<Id>> {
+    let tag = |id: &Id| [before, m].into_iter().any(|m| matches!(m.elements.get(*id), Some(Element::Tag(_))));
+    if cat == KEYNOTE && changed.iter().any(tag) {
+        return None;
+    }
+    depends::reached(m, before, reach, changed)
+}
+
 /// Schedule `sc`'s table, the one made before while nothing built and no setting of the project has changed.
 pub(super) fn settled(m: &Model, key: &TableKey, sc: &Schedule, on: Option<Id>) -> Result<Arc<Table>, String> {
     // A view that shows other elements changes nothing built, so it is told by what it shows.
@@ -253,7 +263,7 @@ pub(super) fn settled(m: &Model, key: &TableKey, sc: &Schedule, on: Option<Id>) 
         && k.sc == *sc
         && k.only == only
         && k.of.same_settings(m)
-        && depends::reached(m, &k.of, Reach::Whole, &changed(m, &k.of)).is_some()
+        && still(m, &k.of, &category(&sc.of), Reach::Whole, &changed(m, &k.of)).is_some()
     {
         return Ok(Arc::clone(&k.table));
     }
@@ -357,7 +367,7 @@ fn brought_up(maker: &Maker, kept: Kept) -> Option<(Vec<Arc<Made>>, BTreeSet<Id>
     let m = maker.m;
     let names = maker.names();
     let reach = if maker.plain() { depends::reach(maker.cat, &listed(maker.sc), names.iter().map(String::as_str)) } else { Reach::Whole };
-    let mut ids: BTreeSet<Id> = depends::reached(m, &kept.of, reach, &changed(m, &kept.of))?;
+    let mut ids: BTreeSet<Id> = still(m, &kept.of, maker.cat, reach, &changed(m, &kept.of))?;
     let Kept { mut rows, loose: mut free, .. } = kept;
     if ids.is_empty() {
         return Some((rows, free, 0));
