@@ -583,6 +583,10 @@ const UI_ACTIONS: &[(&str, &str, Category, ActionKind, &str)] = &[
     ("ui.snap.reset", "Turn Snap Override Off", Category::Snaps, ActionKind::Immediate, "Turn Snap Override Off"),
 ];
 
+/// How many of `DEFAULT_CHORDS`, from the first, the Revit-like set has: the files', the palettes', Undo, Redo, Delete and the
+/// stories'.
+const REVIT_CHORDS: usize = 15;
+
 /// The chords the BIMCraft profile starts with. The two-letter sequences come from the desktop's
 /// own table and the commands' aliases.
 const DEFAULT_CHORDS: &[(&str, &[&str])] = &[
@@ -596,10 +600,12 @@ const DEFAULT_CHORDS: &[(&str, &[&str])] = &[
     ("ui.palette.properties", &["Ctrl+1"]),
     ("ui.palette.browser", &["Ctrl+2"]),
     ("ui.file.export_pdf", &["Ctrl+P"]),
-    ("ui.view.home", &["Ctrl+D"]),
     ("cmd.undo", &["Ctrl+Z"]),
     ("cmd.redo", &["Ctrl+Shift+Z", "Ctrl+Y"]),
     ("cmd.delete", &["Delete"]),
+    ("ui.view.story_up", &["Ctrl+ArrowUp"]),
+    ("ui.view.story_down", &["Ctrl+ArrowDown"]),
+    ("ui.view.home", &["Ctrl+D"]),
     ("cmd.copy", &["Ctrl+Shift+D"]),
     ("cmd.rotate", &["Ctrl+R"]),
     ("cmd.mirror", &["Ctrl+M"]),
@@ -612,6 +618,10 @@ const DEFAULT_CHORDS: &[(&str, &[&str])] = &[
     ("ui.view.3d", &["F3"]),
     ("ui.view.plan", &["F2"]),
     ("ui.view.alignment_guides", &["F8"]),
+    ("ui.view.last_section", &["F6"]),
+    ("ui.view.last_sheet", &["F7"]),
+    ("ui.view.perspective", &["Shift+F3"]),
+    ("ui.view.axonometry", &["Ctrl+F3"]),
 ];
 
 /// The Archicad-like profile's extra chords, and its `Ctrl+D` for Move.
@@ -626,16 +636,21 @@ const ARCHICAD_CHORDS: &[(&str, &[&str])] = &[
     ("ui.edit.element_settings", &["Ctrl+T"]),
     ("ui.view.last_plan", &["F2"]),
     ("ui.view.last_3d", &["F3"]),
-    ("ui.view.perspective", &["Shift+F3"]),
-    ("ui.view.axonometry", &["Ctrl+F3"]),
-    ("ui.view.last_section", &["F6"]),
-    ("ui.view.last_sheet", &["F7"]),
-    ("ui.view.story_up", &["Ctrl+ArrowUp"]),
-    ("ui.view.story_down", &["Ctrl+ArrowDown"]),
+    // Ctrl+D is Move's here.
+    ("ui.view.home", &["Ctrl+Shift+H"]),
 ];
 
 /// Two-letter bindings the Revit-style table does not have but the command catalog names.
 const EXTRA_SEQUENCES: &[(&str, &str)] = &[
+    // Building tools Revit gives no keys: letters that neither it nor the tables here use.
+    ("FO", "Floor"),
+    ("CE", "Ceiling"),
+    ("SG", "Stair"),
+    ("RW", "Ramp"),
+    ("RI", "Railing"),
+    ("SH", "Shaft Opening"),
+    ("RX", "Room Separator"),
+    ("EV", "Elevation"),
     ("DU", "Duct"),
     ("FI", "Isolated Footing"),
     ("FW", "Wall Footing"),
@@ -1697,7 +1712,7 @@ impl Shortcuts {
     pub fn defaults(profile: Profile) -> Shortcuts {
         let chords: &[(&str, &[&str])] = match profile {
             Profile::BimCraft | Profile::Archicad => DEFAULT_CHORDS,
-            Profile::Revit => &DEFAULT_CHORDS[..10],
+            Profile::Revit => &DEFAULT_CHORDS[..REVIT_CHORDS],
             Profile::Empty | Profile::Custom => &[],
         };
         let mut s = Shortcuts {
@@ -1992,7 +2007,7 @@ pub fn defaults_for_action(profile: Profile, id: &str) -> Vec<Binding> {
     let chord_sets: &[&[(&str, &[&str])]] = match profile {
         Profile::BimCraft => &[DEFAULT_CHORDS],
         Profile::Archicad => &[],
-        Profile::Revit => &[&DEFAULT_CHORDS[..10]],
+        Profile::Revit => &[&DEFAULT_CHORDS[..REVIT_CHORDS]],
         Profile::Empty | Profile::Custom => &[],
     };
     for set in chord_sets {

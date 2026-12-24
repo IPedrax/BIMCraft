@@ -152,6 +152,7 @@ mod underlay;
 mod updates;
 mod view_house;
 mod view_worker;
+mod welcome;
 pub mod window;
 mod workplane;
 mod zoom;
@@ -899,6 +900,8 @@ pub struct BimApp {
     preset_editor: Option<presets::PresetEditor>,
     preset_name: String,
     preset_note: Option<String>,
+    /// The welcome a newcomer steps through, while it is open.
+    pub(crate) welcome: Option<welcome::Welcome>,
     settings_path: Option<PathBuf>,
     settings_kept: Option<settings::Settings>,
     /// The window's size, kept and brought within its screen (`window.rs`).
@@ -2152,6 +2155,7 @@ impl BimApp {
             preset_editor: None,
             preset_name: String::new(),
             preset_note: None,
+            welcome: None,
             settings_path: None,
             settings_kept: None,
             window: window::Tracker::default(),
@@ -5304,6 +5308,9 @@ impl BimApp {
         (fresh.select_by_face, fresh.drag_on_selection) = (self.select_by_face, self.drag_on_selection);
         (fresh.show_origin, fresh.show_view_name) = (self.show_origin, self.show_view_name);
         fresh.show_units = self.show_units;
+        fresh.orbit_modifier = self.orbit_modifier;
+        // A project come from outside while the welcome is open takes the start page's place, not the welcome's.
+        fresh.welcome = self.welcome.take().map(|w| w.over_a_project(&fresh.views));
         fresh.shortcuts = std::mem::take(&mut self.shortcuts);
         fresh.shortcut_presets = std::mem::take(&mut self.shortcut_presets);
         fresh.active_shortcut_preset = self.active_shortcut_preset.take();
@@ -8904,6 +8911,7 @@ impl BimApp {
             self.preset_editor = None;
         }
         self.settings_window(ctx);
+        self.welcome_window(ctx);
         self.project_units_window(ctx);
         self.preset_editor_window(ctx);
         self.new_project_window(ctx);
