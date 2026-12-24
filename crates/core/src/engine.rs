@@ -302,18 +302,22 @@ pub fn catalog() -> Value {
 /// Whether a call of `cmd` with `params` reads or writes a file, which a plugin may only do with the `files`
 /// permission. A command marked at the [`Command`] is the answer, unless [`Files::Conditional`] says the
 /// parameters decide: a command that only sometimes takes a path. The plugin does not keep a list of its own.
+/// `resolve_group` is answered for by the command it runs.
 pub fn touches_files(cmd: &Command, params: &Value) -> Option<Files> {
-    let given = |key: &str| params.get(key).is_some_and(|v| !v.is_null());
+    if cmd.id == "resolve_group" {
+        // It refuses to run itself, so this goes one deep.
+        let inner = params.get("command").and_then(Value::as_str).and_then(find).filter(|c| c.id != cmd.id)?;
+        return touches_files(inner, params.get("params").unwrap_or(&Value::Null));
+    }
     match cmd.files {
         Files::None => None,
         Files::Read => Some(Files::Read),
         Files::Write => Some(Files::Write),
         Files::Conditional => {
-            // A texture's picture is a file of its own, nested in the material's parameters.
-            let texture = params.get("texture").is_some_and(|t| t.get("path").is_some_and(|p| !p.is_null()));
             // The favorites are a file of their own: saving, loading or deleting one writes it, listing only reads it.
             let favorites = params.get("action").and_then(Value::as_str).is_some_and(|a| a != "list");
-            if given("path") || given("save") || given("file") || texture || favorites { Some(Files::Write) } else { None }
+            // A file may be named deep in the parameters too: a material's picture, a family nested in another.
+            if file_key(params).is_some() || favorites { Some(Files::Write) } else { None }
         }
     }
 }
@@ -2351,7 +2355,7 @@ fn expand(
 /// What a session that may only read keeps through a command: its project, its history, its file, the phase and option it makes
 /// things in, and how many times it was replaced.
 /// What a dry run refuses `cmd` with `params` for, before it runs: replacing the project, saving it, stepping through its history,
-/// or any file read or written ([`touches_files`], and a `path` or `save` any command is given).
+/// or any file read or written ([`touches_files`], and a `path`, `save` or `file` any command is given, at any depth).
 pub(crate) fn dry_run_refuses(cmd: &Command, params: &Value) -> Option<String> {
     if REPLACES.contains(&cmd.id) {
         return Some("replace the project".into());
@@ -2368,9 +2372,30 @@ pub(crate) fn dry_run_refuses(cmd: &Command, params: &Value) -> Option<String> {
     })
 }
 
-/// The key of `params` that names a file, whatever the command: `path`, `save` or `file`.
+/// The parameters' keys that name a file.
+const FILE_KEYS: [&str; 3] = ["path", "save", "file"];
+
+/// The key of `params` that names a file, whatever the command: one of [`FILE_KEYS`], given anything at the top, or deeper,
+/// in objects and lists, a file's path or a list of them (deeper, a `path` of points is a line, not a file, and the
+/// `path` of a family's `source` is the record of an import, [`crate::mesh_in::Source`], which no command reads there).
+/// A map whose names the user chose counts too, where one of them is such a key and holds a text.
 fn file_key(params: &Value) -> Option<&'static str> {
-    ["path", "save", "file"].into_iter().find(|key| params.get(key).is_some_and(|v| !v.is_null()))
+    FILE_KEYS.into_iter().find(|key| params.get(key).is_some_and(|v| !v.is_null())).or_else(|| nested_file_key(params))
+}
+
+/// [`file_key`] below the top.
+fn nested_file_key(value: &Value) -> Option<&'static str> {
+    let names = |v: &Value| v.is_string() || v.as_array().is_some_and(|all| all.iter().any(Value::is_string));
+    match value {
+        Value::Object(o) => o.iter().find_map(|(k, v)| {
+            if k == "source" && serde_json::from_value::<crate::mesh_in::Source>(v.clone()).is_ok() {
+                return None;
+            }
+            FILE_KEYS.into_iter().find(|key| k == key && names(v)).or_else(|| nested_file_key(v))
+        }),
+        Value::Array(all) => all.iter().find_map(nested_file_key),
+        _ => None,
+    }
 }
 
 struct Kept {

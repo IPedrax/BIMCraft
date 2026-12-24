@@ -67,6 +67,18 @@ fn a_command_a_plugin_runs_finds_no_fetcher() {
 }
 
 #[test]
+fn resolve_group_asks_for_the_files_permission_its_command_needs() {
+    let rt = runtime("forward.wat");
+    let mut s = Session::new();
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("copy.bimcraft");
+    let params = json!({"fix": "ungroup", "command": "save", "params": {"path": file}});
+    let reply = invoke(&rt, &mut s, false, json!({"command": "resolve_group", "params": params})).unwrap();
+    assert!(refusal(&reply).contains("files permission"), "{reply}");
+    assert!(!file.exists(), "nothing was written");
+}
+
+#[test]
 fn a_hang_is_stopped_by_the_fuel_limit_and_the_session_stays_up() {
     let rt = runtime("loop.wat");
     let mut s = Session::new();

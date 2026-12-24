@@ -418,6 +418,20 @@ pub fn batch_for_guest(
 /// temporary folder of its own and keeps nothing of it but what the command makes; a link would point at that folder, so linking
 /// is the host's.
 pub const IMPORTS: [&str; 5] = ["insert", "import_cad", "import_mesh", "point_cloud", "import_fill_patterns"];
+
+/// What the host takes of a guest's parameters for `command`, one of [`IMPORTS`], beside `path`, which it sets itself:
+/// what places and reads the file, never what names another file or folder of the host's. The rest is left out.
+fn import_keys(command: &str) -> &'static [&'static str] {
+    match command {
+        "insert" => &["ids", "same_parameters"],
+        "import_cad" => &["name", "level", "view", "at", "position", "acquire", "units", "scale", "angle", "layers", "colors"],
+        "import_mesh" => &["name", "level", "at", "units", "up"],
+        "point_cloud" => &["name", "level", "at", "offset", "angle", "units", "spacing", "origin", "acquire"],
+        "import_fill_patterns" => &["replace"],
+        _ => &[],
+    }
+}
+
 /// How a guest's window writes the file it sends: base64, as [`import_for_guest`] reads it.
 pub use crate::commands::base64;
 
@@ -468,8 +482,14 @@ pub fn import_for_guest(
     let dir = tempfile::Builder::new().prefix(&prefix).tempdir().map_err(|e| format!("the host couldn't keep the file: {e}"))?;
     let path = dir.path().join(&name);
     std::fs::write(&path, bytes).map_err(|e| format!("the host couldn't keep the file: {e}"))?;
-    let mut params = params.clone();
+    let keys = import_keys(c.id);
+    let given = params.as_object().into_iter().flatten().filter(|(k, _)| keys.contains(&k.as_str()));
+    let mut params = Value::Object(given.map(|(k, v)| (k.clone(), v.clone())).collect());
     params["path"] = Value::String(path.to_string_lossy().into_owned());
+    // A scan's index is a file the host would keep: none is built for a guest.
+    if c.id == "point_cloud" {
+        params["index"] = Value::Bool(false);
+    }
     as_guest(session, guest, made_in, edit, |s| {
         // This one file, which the guest sent: the fence is back up after it.
         s.no_files = false;
