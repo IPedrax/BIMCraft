@@ -768,30 +768,32 @@ fn preview(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Material) {
 }
 
 /// The right column's rest: what the material holds of the parameters every material has, and of the project's.
-fn parameters(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Material, asked: &mut Asked, show_units: bool) {
+fn parameters(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, asked: &mut Asked, show_units: bool) {
     let units = model.units;
+    // What it holds itself, and a keynote's, held by its GUID.
+    let held = bimcraft_core::materials::values(model, &d.picked);
     let own: Vec<(&String, ParameterKind)> =
         model.parameters.iter().filter(|(_, p)| p.categories.iter().any(|c| c == CATEGORY)).map(|(n, p)| (n, p.kind)).collect();
     let kinds = BUILT_IN.iter().map(|(n, k, _)| ((*n).to_string(), *k)).chain(own.iter().map(|(n, k)| ((*n).clone(), *k)));
-    if !d.values.as_ref().is_some_and(|(n, v, _)| *n == d.picked && *v == m.parameters) {
+    if !d.values.as_ref().is_some_and(|(n, v, _)| *n == d.picked && *v == held) {
         let typed = kinds.map(|(n, k)| {
-            let text = m.parameters.get(&n).map_or_else(String::new, |v| parameter_text(k, v, model, show_units));
+            let text = held.get(&n).map_or_else(String::new, |v| parameter_text(k, v, model, show_units));
             (n, text)
         });
-        d.values = Some((d.picked.clone(), m.parameters.clone(), typed.collect()));
+        d.values = Some((d.picked.clone(), held.clone(), typed.collect()));
     }
     let picked = d.picked.clone();
     let Some((_, _, typed)) = &mut d.values else { return };
     let mut field = |ui: &mut Ui, name: &str, shown: &str, kind: ParameterKind| {
         let l = ui.label(shown);
         if kind == ParameterKind::YesNo {
-            let mut on = m.parameters.get(name).and_then(Value::as_bool).unwrap_or(false);
+            let mut on = held.get(name).and_then(Value::as_bool).unwrap_or(false);
             if ui.checkbox(&mut on, "").labelled_by(l.id).changed() {
                 asked.run = Some(json!({"name": picked, "parameters": {name: on}}));
             }
         } else if let Some(text) = typed.get_mut(name) {
             let r = ui.add(TextEdit::singleline(text).desired_width(150.0)).labelled_by(l.id);
-            let was = m.parameters.get(name).map_or_else(String::new, |v| parameter_text(kind, v, model, show_units));
+            let was = held.get(name).map_or_else(String::new, |v| parameter_text(kind, v, model, show_units));
             if r.lost_focus() && *text != was {
                 match parameter_value(kind, text, units) {
                     Ok(v) => asked.run = Some(json!({"name": picked, "parameters": {name: v}})),
@@ -1079,7 +1081,7 @@ impl BimApp {
                             preview(ui, &mut d, &model, m);
                             heading(ui, t("Parameters"));
                             ScrollArea::vertical().id_salt("material-values").auto_shrink([false, false]).show(ui, |ui| {
-                                parameters(ui, &mut d, &model, m, &mut asked, self.show_units);
+                                parameters(ui, &mut d, &model, &mut asked, self.show_units);
                             });
                         }
                     });

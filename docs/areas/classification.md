@@ -8,7 +8,7 @@ which asks the model through `crates/assistant` ([the assistant](assistant.md)).
 ## Systems, and no tables
 
 BIMCraft knows how each system looks (`SYSTEMS`): Uniclass 2015, OmniClass, UniFormat, MasterFormat, NBR 15965, CoClass,
-CCI, NL-SfB and COBie 2.4. It knows their tables, how a code is written, which parameters each table fills, and whose
+CCI, NL-SfB and COBie 2.4, and the office's own [keynotes](#keynotes). It knows their tables, how a code is written, which parameters each table fills, and whose
 value each one is. It **ships no table**, because their publishers own them. The user loads the edition they hold from
 `.csv` or `.xlsx` (`classification_table`). A table of any other system loads as `custom` under a name of the user's.
 
@@ -79,6 +79,32 @@ longer has.
 - It lists the selection category's candidates, a search, or the whole table as a tree. A click gives the selection that
   code.
 - Next Unclassified selects what's left, one type at a time, and a count says how much is classified.
+
+## Keynotes
+
+Keynotes are the office's own notes, a key and its text, and one more system here (`keynote`, `classification/keynotes.rs`):
+the Classification Manager loads them, makes Keynote Number and Keynote Title, and gives a type its key. No keynotes are
+shipped.
+
+- **The file** is a text file of a line each: key, text and the key above it, parted by tabs, with no headings and `#`
+  before a remark, in UTF-8 or UTF-16. A line with a tab makes the file one parted by tabs, as a text may hold commas. A
+  `.csv` or `.xlsx`, with or without headings, reads too.
+- **Loaded again**, the file rewords the title of every type and element that holds one of its keys (`reword`). A key the
+  file no longer has stays with the text it had, and `classification_check` names it.
+- **A tag** labelled Keynote Number or Keynote Title shows its element's.
+- **The legend** is a schedule of the category `keynote`: a row for each keynote in use, sorted and grouped by key, with
+  its text read from the table (empty for a key it doesn't have). Its other fields are Keynote Group (the text of the key
+  above), Tagged (a tag of the element shows its keynote), Category, Type, Level and Count. A filter of Tagged equals yes
+  lists only what the drawings point at. It is worked out, so its cells aren't typed in.
+
+- **Written in BIMCraft**: `classification_table {system: "keynote", rows: [{code, title, parent, was}], remove_rows}` adds, changes, renumbers
+  and takes out rows, as the manager's System tab does in place. What has a number follows a row renumbered (`was`) or reworded, on types,
+  elements, materials and places; one taken out stays where it is, and `classification_check` lists it. A published table's rows are never edited.
+- **Tags of keynotes** (`tags.rs`) number a layer, a trim, an element or a place in a view: [the desktop](desktop.md). What such a tag
+  shows is in the legend too, tagged.
+
+A keynote is a type's (or, with the scope changed, an element's) or a material's: `material {parameters: {"Keynote Number": …}}`, kept by the
+material's GUID beside the types' values (`materials::values`).
 
 ## The AI step
 

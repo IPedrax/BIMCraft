@@ -287,3 +287,34 @@ fn the_classification_manager_is_an_application_dialog() {
     press(&mut h, "Close");
     assert!(h.state().classification.is_none(), "and so does its Close");
 }
+
+#[test]
+fn keynotes_are_loaded_from_the_offices_file_given_to_a_wall_and_listed_by_a_legend() {
+    let file = tempfile::tempdir().unwrap().keep().join("keynotes.txt");
+    std::fs::write(&file, "04\tMasonry\n04 20\tBrick, 100 mm\t04\n").unwrap();
+    let mut h = app(BOX);
+    press(&mut h, "Manage");
+    from_list(&mut h, "Settings", "Classification Manager");
+    h.state_mut().classification.as_mut().unwrap().system = "keynote".into();
+    h.run();
+    press(&mut h, "Load Table…");
+    answer(&mut h, &file);
+    assert!(h.query_by_label("2 codes loaded into Keynote.").is_some());
+    press(&mut h, "Load Parameters");
+    press(&mut h, "Close");
+    let wall = ids(&h, "wall")[0];
+    h.state_mut().run("classify", json!({"assign": [{"target": wall.to_string(), "table": "Keynote", "code": "04 20"}]})).unwrap();
+
+    h.state_mut().new_schedule = Some(Default::default());
+    h.run();
+    let row = h.get_all_by_label("Keynotes").last().unwrap();
+    row.scroll_to_me();
+    h.run();
+    h.get_all_by_label("Keynotes").last().unwrap().click();
+    h.run();
+    press(&mut h, "OK");
+    let (_, sc) = h.state().shown_schedule().unwrap();
+    assert_eq!((sc.name.as_str(), sc.grouped), ("Keynote Legend", true));
+    let t = bimcraft_core::schedule::table(&h.state().session.model, &sc).unwrap();
+    assert_eq!(t.rows, [vec![json!("04 20"), json!("Brick, 100 mm")]]);
+}

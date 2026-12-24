@@ -61,7 +61,13 @@ changes. A copy is a new element: a new id and a new GUID. IFC writes the GUID a
 | Levels, walls, floors, roofs, ceilings, shafts, stairs | [levels, walls and roofs](../../docs/areas/levels-walls-roofs.md) |
 | Building codes, their rules and checks (fast and spatial) | [building codes](../../docs/areas/building-codes.md) |
 | Plans, sections, 3D, visibility and graphics, templates, scale and detail | [views and graphics](../../docs/areas/views-and-graphics.md), [performance](../../docs/performance.md) |
+| Tags in sections and elevations, and what Tag All leaves out there (`tag_sight.rs`) | [the desktop](../../docs/areas/desktop.md) |
 | Schedules and project parameters | [schedules](../../docs/areas/schedules.md), [parameters](../../docs/areas/parameters.md) |
+| Windows joined into one, and the fields that read them (`window_units.rs`) | [schedules](../../docs/areas/schedules.md) |
+| The parameters every project has: Type Mark, Mark and Comments (`type_mark.rs`) | [schedules](../../docs/areas/schedules.md) |
+| Formulas that know lengths, areas and volumes (`schedule/reckon.rs`), a project's own tables looked up by a pick (`key_tables.rs`) | [schedules](../../docs/areas/schedules.md) |
+| Sizes written as window and door tags letter them, 3⁰5⁰ (`size_text.rs`) | [schedules](../../docs/areas/schedules.md) |
+| Tag types: what tags say and how they draw (`tag_types.rs`); tags that lose what they name find another (`tag_hosts.rs`); clear spots for tags, and the check of them (`tag_spots.rs`); views that tag what is drawn in them (`tag_drawn.rs`); tags of a layer or a face, saying its material (`tag_parts.rs`); keynotes: their tags, what holds a number and what follows the list (`classification/keynotes/tags.rs`) | [the desktop](../../docs/areas/desktop.md) |
 | Phases and design options | [phasing](../../docs/areas/phasing.md) |
 | Masses and what they make | [masses](../../docs/areas/massing.md) |
 | Families, forms, materials, textures, paint, favorites | [families](../../docs/areas/families.md) |
@@ -109,7 +115,7 @@ The core caches what it works out from the model and keeps the whole computation
 
 - `derived.rs`: what elements point at, both ways, the walls by plan tile and height, components and runs by height band, the
   kinds a project has few of, components by level and plan tile, and each level's room plan, each schedule's table, each
-  dimension's snap anchors and each level's tags of no view kept for the elements' state (a command's copy makes them
+  dimension's snap anchors, each level's tags of no view and what tags of a type say and where they stand kept for the elements' state (a command's copy makes them
   again). The lookup is brought up to date by what changed (`Model::lookup`).
 - `walls/index.rs`: the walls and runs by plan tile and height, kept with the model (`Model::wall_index`) and brought up to
   date from the one before by what a command changed (`Index::updated`); in tests held to the index made of every element.
@@ -118,6 +124,14 @@ The core caches what it works out from the model and keeps the whole computation
 - `ids/revisions.rs`: runtime revision columns. `bounds.rs`: byte-budgeted conservative primitive bounds. `family/bounds.rs`:
   conservative form envelopes without triangulation.
 - `view3d/update.rs`: a scene brought up to date by what an edit changed. `view3d/patch.rs`, `view3d/gpu/patch.rs`: an edit's patch over a scene and its card mesh, drawn and picked over them until the scene is made whole ([3D acceleration](../../docs/3d-acceleration-plan.md#an-edit-drawn-as-a-patch-2026-12-17)). `view3d/fragments.rs`: bounded primitive fragment reuse. `view3d/screen.rs`: what is near a pixel, for snapping in 3D (the Measure tool, a 3D dimension): a hierarchy over the scene's triangles, walked nearest first ([performance](../../docs/performance.md#the-measure-tool-on-a-big-3d-view-and-a-sections-pan-and-zoom-on-the-card-2026-12-06)).
+- `schedule/cells.rs`: `schedule_edit`, a schedule's cells written where their values are kept ([schedules](../../docs/areas/schedules.md#typing-in-the-grid)).
+- `schedule/exchange.rs`: `schedule_export` and `schedule_import`, schedules to a spreadsheet and back by GUID ([schedules](../../docs/areas/schedules.md#to-a-spreadsheet-and-back)). `xlsx/book.rs`: workbooks of several sheets, with looks, drop-downs and locked cells, written and read.
+- `classification/keynotes.rs`: the office's keynotes read as a classification table, and a keynote legend's rows ([classification](../../docs/areas/classification.md#keynotes)).
+- `schedule/check.rs`, `schedule/snapshot.rs`: what a schedule's cells are held to (`schedule_check`), and what changed since a snapshot or from another file (`schedule_snapshot`, `schedule_compare`) ([schedules](../../docs/areas/schedules.md#checks-and-what-changed-since-an-issue)).
+- `schedule/rows.rs`: a schedule's rows kept between edits and across undo, shared by the model's copies: an edit makes again the
+  rows it reaches and puts them back in their order. `schedule/depends.rs`: how far each field reads (`Reach`). A new field reads
+  the whole model until it is listed there, which is slow and never wrong. `rows_tests.rs` edits at random and holds every
+  category's kept table to `schedule::table`, as `rows::table` does in every test.
 - `oracle_tests.rs`: random edits checked against the full computation: of walls and what is in them (`edit`), of 2D (`edit_2d`) and
   of the other kinds (`edit_more`: 3D dimensions and cameras, shapes, roofs, schedules, bars, symbols).
   `crosscheck.rs`: a project described for Revit, and Revit's numbers compared with ours ([schedules](../../docs/areas/schedules.md)).

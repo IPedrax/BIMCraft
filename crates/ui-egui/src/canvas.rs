@@ -1317,6 +1317,29 @@ fn group_frames(p: &Painter, m: &Model, d: &Shown, lit: &[Id], hovered: usize) {
     }
 }
 
+/// Light the layer of element `id` that drawing `d` fills under `cursor`: the smallest of its fills there.
+pub(crate) fn light_layer(p: &Painter, d: &Drawing, place: Place, id: Id, cursor: Pos2) {
+    let area = |ring: &[Pos2]| {
+        let next = ring.iter().cycle().skip(1);
+        ring.iter().zip(next).map(|(a, b)| a.x * b.y - b.x * a.y).sum::<f32>().abs()
+    };
+    let holds = |ring: &[Pos2]| {
+        let ring: Vec<P2> = ring.iter().map(|q| P2(f64::from(q.x), f64::from(q.y))).collect();
+        bimcraft_core::geom::contains(&ring, P2(f64::from(cursor.x), f64::from(cursor.y)))
+    };
+    let under = (d.paint_prims())
+        .filter(|(i, _)| d.owners.get(*i).copied().flatten() == Some(id))
+        .filter_map(|(_, prim)| match prim {
+            Prim::Fill { rings, .. } => rings.first().map(|ring| ring.iter().map(|q| place.pos(*q)).collect::<Vec<Pos2>>()),
+            _ => None,
+        })
+        .filter(|ring| holds(ring))
+        .min_by(|a, b| area(a).total_cmp(&area(b)));
+    if let Some(ring) = under {
+        p.add(Shape::closed_line(ring, Stroke::new(4.0, canvas_pal().hover)));
+    }
+}
+
 /// The selected elements' outlines taken by `f` (on screen): where a move, a turn or a mirror
 /// puts them.
 pub(crate) fn ghost(p: &Painter, place: Place, d: &Drawing, selected: &[Id], f: &dyn Fn(Pos2) -> Pos2) {
@@ -1344,6 +1367,9 @@ pub(crate) fn ghost(p: &Painter, place: Place, d: &Drawing, selected: &[Id], f: 
         }
     }
 }
+
+/// Most tags a drag shows each with its leader as the drop leaves it.
+const TAG_GHOSTS: usize = 50;
 
 /// Most elements a paste's preview draws one by one; past them, its box.
 const PASTE_GHOSTS: usize = 400;
@@ -2670,6 +2696,17 @@ impl BimApp {
                 {
                     under.push(ground);
                 }
+                // A room with a tag has no label of its own to click: Tab steps from the tag to it.
+                let rooms: Vec<(Id, Id)> =
+                    under.iter().filter_map(|tag| Some((*tag, crate::tagtypes::tagged_room(&model, *tag)?))).collect();
+                for (tag, room) in rooms {
+                    if !under.contains(&room)
+                        && picks(&[room], false).contains(&room)
+                        && let Some(at) = under.iter().position(|id| *id == tag)
+                    {
+                        under.insert(at + 1, room);
+                    }
+                }
                 under
             }
             (Tool::CutGeometry { uncut, target: None }, Some(q)) => cut_targets(q, *uncut),
@@ -2949,6 +2986,11 @@ impl BimApp {
             self.drawing.armed = true;
             self.drawing.selected = true;
         }
+        if tabbed && self.tool == Tool::Keynote && self.keynote_of_place().is_none() {
+            self.keynote_whole = !self.keynote_whole;
+        }
+        let material = self.material_tag_in_hand(key);
+        let keynote = (self.tool == Tool::Keynote && self.keynote_of_place().is_none()).then_some(self.keynote_whole);
         let c = &mut self.canvas;
         // How near the cursor a dimension's reference line must be, mm.
         let near = 2.0 * f64::from(PICK) / view.scale;
@@ -3036,7 +3078,25 @@ impl BimApp {
                 Tool::SpotSlope => model
                     .spot_host(level, view.mm(q))
                     .filter(|id| matches!(model.elements.get(*id), Some(Element::Floor(_) | Element::Roof(_)))),
-                Tool::Tag => d.pick(q, PICK).filter(|id| model.anchor(*id).is_some()),
+                // With nothing under the pointer, the room whose floor it is.
+                Tool::Tag => match d.pick(q, PICK) {
+                    // One tag to a room: with the pointer where the last click left it, no second is offered.
+                    Some(id) => Some(id).filter(|id| model.anchor(*id).is_some() && !model.room_has_tag(*id, key, level)),
+                    None => model.room_to_tag(key, level, view.mm(q)),
+                },
+                // What has a material there to name, whatever is drawn over it.
+                Tool::MaterialTag => d
+                    .pick_all(q, PICK)
+                    .into_iter()
+                    .filter(|id| !matches!(model.elements.get(id), Some(Element::Tag(_))))
+                    .find(|id| crate::tagtypes::material_tag_at(&model, &material, *id, key, view.mm(q)).is_ok()),
+                // What has a number, or something to keep one.
+                Tool::Keynote => keynote.and_then(|whole| {
+                    let on = |id: &Id| crate::keynote_tool::keynote_at(&model, &material, *id, key, view.mm(q), whole).is_some();
+                    let under = d.pick_all(q, PICK);
+                    let found = under.iter().copied().find(on);
+                    found.or_else(|| under.into_iter().find(|id| crate::keynote_tool::is_detail(&model, *id)))
+                }),
                 // A linked model's element (its link gives the coordinates) or a CAD drawing.
                 Tool::Acquire => d
                     .pick_all(q, PICK)
@@ -3081,6 +3141,7 @@ impl BimApp {
         self.adaptive_grip_drag(ui, &response, rect, &view, level);
         self.view_grip_drag(ui, &response, rect, &view);
         self.spot_grip_drag(ui, &response, rect, &view, level);
+        self.tag_leader_drag(ui, &response, rect, &view, (level, key));
         self.image_grip_drag(ui, &response, rect, &view);
         self.scope_box_grip_drag(ui, &response, rect, &view, level);
         let dragged = self.framing_grip_drag(ui, &response, rect, &view) || dragged;
@@ -3105,6 +3166,7 @@ impl BimApp {
             && self.drawing.grip.is_none()
             && self.adaptive_grip.is_none()
             && self.spot_grip.is_none()
+            && self.tag_grip.is_none()
             && self.image_grip.is_none()
             && self.scope_box_grip.is_none()
             && let Some(o) = ui.input(|i| i.pointer.press_origin())
@@ -3155,10 +3217,12 @@ impl BimApp {
                         let by = self.dragged(&model, level, &view, base, q, &self.selection, mods.shift || self.constrain);
                         if by.length() > 0.0 && !self.move_point(by) {
                             // An elevation taken alone is taken by its mark, which goes apart from its line.
-                            match self.selection.as_slice() {
-                                &[id] if matches!(model.elements.get(id), Some(Element::Elevation(_))) => {
+                            match *self.selection.as_slice() {
+                                [id] if matches!(model.elements.get(id), Some(Element::Elevation(_))) => {
                                     self.run("move", json!({"ids": [id], "by": point(by), "end": "mark"}))
                                 }
+                                // Let go where its type puts it, it is its type's to place again.
+                                [id] if self.tag_home(&model, by).is_some() => self.run("modify", json!({"id": id, "offset": Value::Null})),
                                 _ => self.run("move", json!({"ids": self.selection, "by": point(by)})),
                             };
                         }
@@ -3189,6 +3253,14 @@ impl BimApp {
             && let Some(id) = hovered.filter(|id| matches!(model.elements.get(*id), Some(Element::View3D(_))))
         {
             self.open_3d(Some(id));
+            return;
+        }
+        // On a keynote, its number.
+        if response.double_clicked()
+            && self.tool == Tool::Modify
+            && let Some(id) = hovered.filter(|id| matches!(model.elements.get(*id), Some(Element::Tag(t)) if model.tags_keynote(t)))
+        {
+            self.change_keynote(id);
             return;
         }
         if response.double_clicked()
@@ -3331,7 +3403,9 @@ impl BimApp {
             draw::Picked::Sketch(_) => None,
         }));
         let sketch_trim = self.sketch.is_some() && matches!(self.tool, Tool::Trim(_) | Tool::TrimTo { .. });
-        let painted_hover = if matches!(self.tool, Tool::Align(_)) || sketch_trim {
+        // Material Tag lights the layer alone, and so does Keynote where it numbers one.
+        let layer = local.is_some_and(|q| self.lights_a_layer(hovered, key, view.mm(q)));
+        let painted_hover = if matches!(self.tool, Tool::Align(_)) || layer || sketch_trim {
             None
         } else {
             crate::curtain::tinted_hover(&model, &self.selection, hovered)
@@ -3361,6 +3435,14 @@ impl BimApp {
         let chain: HashSet<Id> = chain_members.into_iter().filter(|id| !marked.contains(id) && Some(*id) != painted_hover).collect();
         if !chain.is_empty() {
             paint_hovered(&p, place, &d, &chain, self.thin);
+        }
+        // What a tag's leader dragged onto it would have the tag name.
+        if let Some(id) = (self.tag_grip.is_some())
+            .then(|| ui.input(|i| i.pointer.latest_pos()))
+            .flatten()
+            .and_then(|q| self.led_to_name(rect, &view, (level, key), (q.x, q.y)))
+        {
+            paint_hovered(&p, place, &d, &HashSet::from([id]), self.thin);
         }
         // The guides' marks and the dwell ring are aids over the plan, not part of it: the retained plan is painted
         // after the preview pass, so they are drawn again here, on top.
@@ -3544,6 +3626,9 @@ impl BimApp {
                 let by = self.dragged(&model, level, &view, base, q, &self.selection, square);
                 let (a, b) = (view.px(base), view.px(base + by));
                 // An elevation dragged alone: its mark as it will stand, turned round past the line it looks at.
+                if let Some(home) = self.tag_home(&model, by) {
+                    tag_home_mark(&p, rect.min + vec2(view.px(home).0, view.px(home).1));
+                }
                 let turned = match self.selection.as_slice() {
                     &[id] => match model.elements.get(id) {
                         Some(Element::Elevation(e)) => bimcraft_core::elevation::dragged(e, true, bimcraft_core::elevation::Part::Mark, by)
@@ -3558,7 +3643,16 @@ impl BimApp {
                         let id = model.next_id;
                         ghost(&p, Place::at(p.clip_rect().min), &render::sketch(&model, view, id, &e), &[id], &|pt| pt);
                     }
-                    None => ghost(&p, d.place, &d, &self.selection, &|q| q + vec2(b.0 - a.0, b.1 - a.1)),
+                    None => match self.tags_moved(&model, by) {
+                        // A leader's end and bend stay while the words go, so each tag is drawn as the drop leaves it.
+                        Some(tags) => {
+                            for t in tags {
+                                let id = model.next_id;
+                                ghost(&p, Place::at(p.clip_rect().min), &render::sketch(&model, view, id, &t), &[id], &|pt| pt);
+                            }
+                        }
+                        None => ghost(&p, d.place, &d, &self.selection, &|q| q + vec2(b.0 - a.0, b.1 - a.1)),
+                    },
                 }
             }
             (Some(Drag::Box(from)), Some(q)) => p.extend(box_shapes(rect, from, q)),
@@ -3630,6 +3724,8 @@ impl BimApp {
             .and_then(|_| ui.input(|i| i.pointer.latest_pos()))
             .map(|q| self.snap(&model, level, &view, (q.x - rect.min.x, q.y - rect.min.y), &[], false).at);
         self.spot_grip_overlay(&ui.painter_at(rect), rect, &view, spot_cursor);
+        let pointer = self.tag_grip.and_then(|_| ui.input(|i| i.pointer.latest_pos())).map(|q| (q.x, q.y));
+        self.tag_leader_overlay(&ui.painter_at(rect), rect, &view, (level, key), pointer);
         self.image_frames(&ui.painter_at(rect), rect, &view, hovered);
         self.image_grip_overlay(ui, &ui.painter_at(rect), rect, &view);
         self.scope_box_grip_overlay(ui, &ui.painter_at(rect), rect, &view, level);
@@ -4124,11 +4220,35 @@ impl BimApp {
             let off = n.perp();
             return if off.length() > 1e-9 { off * by.dot(off) } else { P2(0.0, 0.0) };
         }
+        if let Some(Element::Tag(t)) = m.elements.get(id) {
+            return m.tag_home(t, by).unwrap_or(by);
+        }
         let Some(Element::Door(o) | Element::Window(o)) = m.elements.get(id) else { return by };
         let Some(w) = m.wall(o.host).filter(|w| w.arc == 0.0) else { return by };
         let u = (w.end - w.start).unit();
         let moved = bimcraft_core::model::Opening { offset: o.offset + by.dot(u), ..o.clone() };
         m.centred(&moved, SNAP / v.scale).map_or(by, |middle| by + u * (middle - moved.offset))
+    }
+
+    /// The selected tags as dragging them `by` leaves them, when nothing else is selected; none past [`TAG_GHOSTS`], which are
+    /// shown moved whole.
+    pub(crate) fn tags_moved(&self, m: &Model, by: P2) -> Option<Vec<Element>> {
+        if self.selection.is_empty() || self.selection.len() > TAG_GHOSTS {
+            return None;
+        }
+        let moved = |id: &Id| match m.elements.get(*id) {
+            Some(Element::Tag(t)) => Some(Element::Tag(m.tag_moved(t, by))),
+            _ => None,
+        };
+        self.selection.iter().map(moved).collect()
+    }
+
+    /// Where the type of the tag selected alone puts it, when dragging it `by` takes it there.
+    fn tag_home(&self, m: &Model, by: P2) -> Option<P2> {
+        let &[id] = self.selection.as_slice() else { return None };
+        let Some(Element::Tag(t)) = m.elements.get(id) else { return None };
+        let home = m.tag_home(t, by).filter(|home| home.dist(by) < 1e-6)?;
+        Some(m.tag_head(t)?.1 + home)
     }
 
     fn click(&mut self, m: &Model, (level, key): (Id, Id), v: &View, at: (f32, f32), hovered: Option<Id>, mods: Modifiers) {
@@ -4679,11 +4799,22 @@ impl BimApp {
             }
             Tool::Tag => {
                 if let Some(id) = hovered {
-                    let label = self.tag_label.trim();
-                    let p = json!({"ids": [id], "level": key, "leader": self.tag_leader, "label": (!label.is_empty()).then_some(label), "orientation": self.tag_orientation});
+                    let mut p = self.tag_asked(id);
+                    p["level"] = json!(key);
                     self.run("tag", p);
+                } else if bimcraft_core::rooms::Rooms::new(m)
+                    .room_at(m.guid(level), v.mm(at))
+                    .is_some_and(|r| m.room_has_tag(r, key, level))
+                {
+                    self.status = Status { text: t("This room has its tag in this view.").into(), error: false, folders: Vec::new() };
                 }
             }
+            Tool::MaterialTag => {
+                if let Some(id) = hovered {
+                    self.place_material_tag(id, key, v.mm(at));
+                }
+            }
+            Tool::Keynote => self.keynote_click(hovered, key, v.mm(at)),
             // The selected walls, onto the roof or floor picked; then Modify, the walls still selected.
             Tool::Attach => {
                 if let Some(id) = hovered {
@@ -7573,18 +7704,45 @@ impl BimApp {
                 }
                 return;
             }
+            Tool::MaterialTag => {
+                if let Some(id) = hovered
+                    && let Ok(tag) = self.material_tag(id, key, v.mm(q))
+                {
+                    light_layer(p, sc.d, sc.place, id, cursor);
+                    sketched(&Element::Tag(self.tag_placed(tag)));
+                }
+                return;
+            }
+            Tool::Keynote => {
+                if let Some(tag) = self.keynote_previewed(hovered, key, v.mm(q)) {
+                    if let Some(id) = hovered.filter(|_| tag.part.is_some()) {
+                        light_layer(p, sc.d, sc.place, id, cursor);
+                    }
+                    sketched(&Element::Tag(self.tag_placed(tag)));
+                }
+                return;
+            }
             Tool::Tag => {
                 if let Some(id) = hovered {
-                    let label = Some(self.tag_label.trim().to_string()).filter(|l| !l.is_empty());
-                    sketched(&Element::Tag(Tag {
+                    let type_name = self.tag_type_for(id);
+                    let label = Some(self.tag_label.trim().to_string()).filter(|l| !l.is_empty() && type_name.is_none());
+                    sketched(&Element::Tag(self.tag_placed(Tag {
                         host: m.guid(id),
                         view: in_view(),
                         ceiling: matches!(self.sheet, Sheet::Ceiling(_)),
-                        offset: m.tag_offset(id),
-                        leader: self.tag_leader,
+                        offset: type_name.is_none().then(|| m.tag_offset(id)),
+                        orientation: m.new_tag_orientation(type_name.as_ref(), self.tag_orientation),
+                        type_name,
+                        leader: self.tag_leader.then_some(true),
+                        leader_bend: None,
+                        leader_end: None,
+                        leader_side: None,
+                        found: false,
+                        by_view: false,
+                        note: None,
+                        part: None,
                         label,
-                        orientation: self.tag_orientation,
-                    }));
+                    })));
                 }
                 return;
             }
@@ -8320,6 +8478,14 @@ pub(crate) fn snap_mark(p: &Painter, at: Pos2, from: Option<Pos2>, kind: Kind, l
     if !matches!(kind, Kind::Free | Kind::Angle) {
         tag(p, at + vec2(12.0, 14.0), Align2::LEFT_TOP, name);
     }
+}
+
+/// The mark a tag dragged back to where its type puts it shows there: let go, it is its type's to place again.
+fn tag_home_mark(p: &egui::Painter, at: egui::Pos2) {
+    let stroke = egui::Stroke::new(1.5, pal().accent);
+    p.circle_stroke(at, 7.0, stroke);
+    p.line_segment([at - vec2(11.0, 0.0), at + vec2(11.0, 0.0)], stroke);
+    p.line_segment([at - vec2(0.0, 11.0), at + vec2(0.0, 11.0)], stroke);
 }
 
 #[cfg(test)]

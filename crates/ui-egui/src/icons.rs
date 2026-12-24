@@ -90,7 +90,11 @@ icon_names! {
     UnjoinGeometry,
     Dimension,
     Tag,
+    MaterialTag,
+    Keynote,
     TagAll,
+    ArrangeTags,
+    CheckTags,
     View3D,
     Section,
     DetailView,
@@ -185,6 +189,7 @@ icon_names! {
     Image,
     LinkCad,
     Parameters,
+    KeyTables,
     ProjectInfo,
     Classify,
     Measure,
@@ -879,6 +884,27 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.line(&[(8.0, 13.0), (3.0, 20.0)]);
             g.line(&[(12.0, 8.5), (17.0, 8.5)]);
         }
+        Icon::MaterialTag => {
+            // A tag whose leader ends with a dot in a layered wall.
+            g.closed(&[(9.0, 3.0), (21.0, 3.0), (21.0, 10.0), (9.0, 10.0)]);
+            g.line(&[(9.0, 6.5), (6.0, 6.5), (6.0, 16.0)]);
+            g.closed(&[(3.0, 13.0), (21.0, 13.0), (21.0, 21.0), (3.0, 21.0)]);
+            if !compact {
+                g.line(&[(3.0, 18.5), (21.0, 18.5)]);
+                g.line(&[(12.0, 6.5), (18.0, 6.5)]);
+            }
+        }
+        Icon::Keynote => {
+            // A number in a hexagon, its line to a dot, and the note beside.
+            g.closed(&[(5.0, 3.0), (12.0, 3.0), (15.0, 8.0), (12.0, 13.0), (5.0, 13.0), (2.0, 8.0)]);
+            g.line(&[(7.0, 6.5), (9.0, 5.5), (9.0, 10.5)]);
+            g.line(&[(8.5, 13.0), (8.5, 21.0)]);
+            g.line(&[(7.0, 21.0), (10.0, 21.0)]);
+            if !compact {
+                g.line(&[(17.0, 6.0), (22.0, 6.0)]);
+                g.line(&[(17.0, 10.0), (22.0, 10.0)]);
+            }
+        }
         Icon::TagAll => {
             // Two separated annotation tags, avoiding three unreadable overlapping boxes.
             g.closed(&[(3.0, 3.0), (15.0, 3.0), (15.0, 10.0), (3.0, 10.0)]);
@@ -888,6 +914,25 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             if !compact {
                 g.line(&[(6.0, 6.5), (11.0, 6.5)]);
                 g.line(&[(11.0, 17.5), (17.0, 17.5)]);
+            }
+        }
+        Icon::CheckTags => {
+            // A tag, looked over.
+            g.closed(&[(3.0, 4.0), (19.0, 4.0), (19.0, 12.0), (3.0, 12.0)]);
+            g.line(&[(9.0, 17.0), (13.0, 21.0), (21.0, 13.5)]);
+            if !compact {
+                g.line(&[(6.0, 8.0), (14.0, 8.0)]);
+            }
+        }
+        Icon::ArrangeTags => {
+            // A tag stepping clear of the lines under it.
+            g.closed(&[(9.0, 3.0), (21.0, 3.0), (21.0, 10.0), (9.0, 10.0)]);
+            g.line(&[(3.0, 21.0), (21.0, 21.0)]);
+            g.line(&[(3.0, 17.0), (21.0, 17.0)]);
+            g.line(&[(5.0, 14.0), (5.0, 5.0)]);
+            g.line(&[(2.5, 7.5), (5.0, 5.0), (7.5, 7.5)]);
+            if !compact {
+                g.line(&[(12.0, 6.5), (18.0, 6.5)]);
             }
         }
         Icon::View3D => {
@@ -1816,6 +1861,16 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.circle((16.0, 12.0), 2.0);
             g.circle((8.0, 18.0), 2.0);
         }
+        Icon::KeyTables => {
+            // A table under its headings, its first column the keys.
+            g.closed(&[(3.0, 4.0), (21.0, 4.0), (21.0, 20.0), (3.0, 20.0)]);
+            g.line(&[(3.0, 9.0), (21.0, 9.0)]);
+            g.line(&[(9.0, 4.0), (9.0, 20.0)]);
+            g.circle((6.0, 12.5), 1.0);
+            g.circle((6.0, 16.5), 1.0);
+            g.line(&[(12.0, 12.5), (18.0, 12.5)]);
+            g.line(&[(12.0, 16.5), (18.0, 16.5)]);
+        }
         Icon::ProjectInfo => {
             // A house's outline with an "i" inside: what the project is.
             g.closed(&[(4.0, 21.0), (4.0, 9.0), (12.0, 3.0), (20.0, 9.0), (20.0, 21.0)]);
@@ -2698,8 +2753,20 @@ mod tests {
 
     #[test]
     fn small_sizes_reduce_detail_without_changing_the_symbols() {
-        for icon in [Icon::Dormer, Icon::DataOutlet, Icon::Equipment, Icon::Rack, Icon::TagAll, Icon::Blend, Icon::Revolve, Icon::VoidForms]
-        {
+        for icon in [
+            Icon::Dormer,
+            Icon::DataOutlet,
+            Icon::Equipment,
+            Icon::Rack,
+            Icon::MaterialTag,
+            Icon::Keynote,
+            Icon::TagAll,
+            Icon::ArrangeTags,
+            Icon::CheckTags,
+            Icon::Blend,
+            Icon::Revolve,
+            Icon::VoidForms,
+        ] {
             assert!(outlines(icon, true).len() < outlines(icon, false).len(), "{icon:?}");
         }
     }

@@ -120,6 +120,18 @@ pub fn perimeter(ring: &[P2]) -> f64 {
     ring_edges(ring).map(|(a, b)| a.dist(b)).sum()
 }
 
+/// A point to name the area inside `ring` by: its centroid, or, where that lies outside (an L's notch), the middle of the largest triangle
+/// it is cut into.
+pub fn middle(ring: &[P2]) -> P2 {
+    let c = centroid(ring);
+    if contains(ring, c) {
+        return c;
+    }
+    let corners = |t: [usize; 3]| t.map(|i| ring.get(i).copied().unwrap_or_default());
+    let largest = triangulate(ring).into_iter().map(corners).max_by(|a, b| area(a).total_cmp(&area(b)));
+    largest.map_or(c, |[a, b, c]| (a + b + c) * (1.0 / 3.0))
+}
+
 /// Even-odd point in ring.
 pub fn contains(ring: &[P2], p: P2) -> bool {
     // `(a.1 > p.1) != (b.1 > p.1)` rules out a horizontal edge, so the division is safe.
