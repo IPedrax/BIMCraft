@@ -74,7 +74,7 @@ msgstr "Цегла"
 msgid "Brick 225 x 75"
 msgstr "Цегла 225 x 75"
 
-#: crates/core/src/commands.rs:10114
+#: crates/core/src/commands.rs:10116
 msgid "Camera"
 msgstr "Камера"
 
@@ -234,7 +234,7 @@ msgstr "Коефіцієнт попиту"
 msgid "Density"
 msgstr "Щільність"
 
-#: crates/core/src/commands.rs:23301
+#: crates/core/src/commands.rs:23303
 msgid "Dependent"
 msgstr "Залежний"
 
@@ -252,7 +252,7 @@ msgid "Desk"
 msgstr "Письмовий стіл"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:23094
+#: crates/core/src/commands.rs:23096
 msgid "Detail"
 msgstr "Деталь"
 
@@ -329,9 +329,9 @@ msgstr "Електрика: освітлення"
 msgid "Electrical Power"
 msgstr "Електрика: живлення"
 
-#: crates/core/src/commands.rs:22933
-#: crates/core/src/commands.rs:22961
-#: crates/core/src/commands.rs:29464
+#: crates/core/src/commands.rs:22935
+#: crates/core/src/commands.rs:22963
+#: crates/core/src/commands.rs:29466
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Фасад"
@@ -602,7 +602,7 @@ msgstr "Ширина ніжки"
 msgid "Length"
 msgstr "Довжина"
 
-#: crates/core/src/commands.rs:13237
+#: crates/core/src/commands.rs:13239
 #: crates/core/src/model.rs:7554
 #: crates/core/src/takeoff.rs:314
 msgid "Level"
@@ -661,7 +661,7 @@ msgstr "Марка"
 msgid "Masking"
 msgstr "Маскування"
 
-#: crates/core/src/commands.rs:16870
+#: crates/core/src/commands.rs:16872
 #: crates/core/src/schedule.rs:1506
 msgid "Mass"
 msgstr "Маса"
@@ -700,7 +700,7 @@ msgid "Membrane"
 msgstr "Мембрана"
 
 #: crates/core/src/commands.rs:6675
-#: crates/core/src/commands.rs:27547
+#: crates/core/src/commands.rs:27549
 #: crates/core/src/curtain.rs:319
 #: crates/core/src/family.rs:4636
 #: crates/core/src/model.rs:9862
@@ -909,7 +909,7 @@ msgstr "Проєкт"
 msgid "Project no."
 msgstr "Номер проєкту"
 
-#: crates/core/src/commands.rs:14667
+#: crates/core/src/commands.rs:14669
 msgid "Property Line"
 msgstr "Межа ділянки"
 
@@ -972,7 +972,7 @@ msgstr "Покрівельна черепиця"
 msgid "Roof: Fascia"
 msgstr "Дах: лобова дошка"
 
-#: crates/core/src/commands.rs:18304
+#: crates/core/src/commands.rs:18306
 msgid "Room"
 msgstr "Приміщення"
 
@@ -1010,8 +1010,8 @@ msgstr "Стяжка"
 msgid "Seat Height"
 msgstr "Висота сидіння"
 
-#: crates/core/src/commands.rs:22821
-#: crates/core/src/commands.rs:29463
+#: crates/core/src/commands.rs:22823
+#: crates/core/src/commands.rs:29465
 #: crates/core/src/schedule.rs:1484
 #: crates/core/src/schedule.rs:1503
 msgid "Section"
@@ -1244,7 +1244,7 @@ msgstr "Деревина"
 msgid "Title"
 msgstr "Заголовок"
 
-#: crates/core/src/commands.rs:14750
+#: crates/core/src/commands.rs:14752
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -1295,7 +1295,7 @@ msgstr "Необмежена висота"
 msgid "Unclassified"
 msgstr "Без класифікації"
 
-#: crates/core/src/commands.rs:23674
+#: crates/core/src/commands.rs:23676
 msgid "Unnamed"
 msgstr "Без назви"
 

@@ -2127,7 +2127,7 @@ impl Orbit {
             if !drawn {
                 // As the view shown says: what it hides, and the colours it draws in.
                 let look = self.look(model);
-                let look = if reboxed.is_some() { look.with_section_box(reboxed) } else { look };
+                let look = if reboxed.is_some() { look.dragging_section_box(reboxed) } else { look };
                 // The nodes the indexes' cache holds of those the picture wants; the loaders read the rest.
                 let detail = nodes.map(|_| view3d::scan_detail(model, &cam, &look, self.nodes_most(false), false)).unwrap_or_default();
                 let mut image = scene.render_detailed_scaled(&cam, tints, &look, &detail, scale);

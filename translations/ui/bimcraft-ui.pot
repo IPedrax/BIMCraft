@@ -166,15 +166,15 @@ msgstr ""
 msgid "2. Over what digs"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:315
+#: crates/ui-egui/src/display.rs:319
 msgid "20 March"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:315
+#: crates/ui-egui/src/display.rs:319
 msgid "21 December"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:315
+#: crates/ui-egui/src/display.rs:319
 msgid "21 June"
 msgstr ""
 
@@ -275,7 +275,7 @@ msgid "<Missing>"
 msgstr ""
 
 #: crates/ui-egui/src/adaptive_editor.rs:750
-#: crates/ui-egui/src/display.rs:154
+#: crates/ui-egui/src/display.rs:157
 #: crates/ui-egui/src/editor/dimensions.rs:27
 #: crates/ui-egui/src/fillpatterns.rs:357
 #: crates/ui-egui/src/fillpatterns.rs:359
@@ -428,7 +428,7 @@ msgstr ""
 msgid "A curtain wall's profile takes straight lines only: its grid is cut along them"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:147
+#: crates/ui-egui/src/display.rs:150
 msgid "A date is typed as YYYY-MM-DD and a time as HH:MM, on a 24-hour clock"
 msgstr ""
 
@@ -823,7 +823,7 @@ msgstr ""
 msgid "A saved key is locked. Type its passphrase to use it in this session."
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:239
+#: crates/ui-egui/src/display.rs:243
 msgid "A scan's points darkened where they lie behind their neighbours, so its edges read"
 msgstr ""
 
@@ -952,6 +952,10 @@ msgstr ""
 #: crates/ui-egui/src/viewrange.rs:251
 #: crates/ui-rune/src/discipline/viewrange.rs:221
 msgid "A view template, {}, controls the view range."
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:121
+msgid "A view with shadows is drawn by the processor, not the graphics card"
 msgstr ""
 
 #: crates/ui-egui/src/sketch.rs:1848
@@ -2027,7 +2031,7 @@ msgstr ""
 msgid "An extrusion roof profile supports straight lines and polylines"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:205
+#: crates/ui-egui/src/display.rs:209
 msgid "An outline round what stands in front of what is behind it"
 msgstr ""
 
@@ -2249,7 +2253,7 @@ msgstr ""
 #: crates/ui-egui/src/classification.rs:792
 #: crates/ui-egui/src/codes.rs:1752
 #: crates/ui-egui/src/coordinates.rs:1273
-#: crates/ui-egui/src/display.rs:342
+#: crates/ui-egui/src/display.rs:346
 #: crates/ui-egui/src/editor/document.rs:2873
 #: crates/ui-egui/src/graphics.rs:513
 #: crates/ui-egui/src/halftone.rs:65
@@ -3840,7 +3844,7 @@ msgstr ""
 #: crates/ui-egui/src/cowork.rs:458
 #: crates/ui-egui/src/curtain.rs:1343
 #: crates/ui-egui/src/dimtypes.rs:331
-#: crates/ui-egui/src/display.rs:343
+#: crates/ui-egui/src/display.rs:347
 #: crates/ui-egui/src/editor/clipboard.rs:446
 #: crates/ui-egui/src/editor/dimensions.rs:1095
 #: crates/ui-egui/src/editor/dimensions.rs:1159
@@ -4080,7 +4084,7 @@ msgstr ""
 msgid "Casework"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:221
+#: crates/ui-egui/src/display.rs:225
 msgid "Cast Shadows"
 msgstr ""
 
@@ -5817,7 +5821,7 @@ msgstr ""
 msgid "Clipboard"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:301
+#: crates/ui-egui/src/display.rs:305
 msgid "Clock"
 msgstr ""
 
@@ -7642,7 +7646,7 @@ msgstr ""
 #: crates/core/src/title_starters.rs:42
 #: crates/core/src/title_starters.rs:60
 #: crates/core/src/title_starters.rs:82
-#: crates/ui-egui/src/display.rs:297
+#: crates/ui-egui/src/display.rs:301
 msgid "Date"
 msgstr ""
 
@@ -7753,11 +7757,11 @@ msgstr ""
 msgid "Degrees (°)"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:270
+#: crates/ui-egui/src/display.rs:274
 msgid "Degrees above the horizon: 90 is straight overhead"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:266
+#: crates/ui-egui/src/display.rs:270
 msgid "Degrees clockwise from project north: 90 is east, 180 south"
 msgstr ""
 
@@ -8070,7 +8074,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:23301
+#: crates/core/src/commands.rs:23303
 msgid "Dependent"
 msgstr ""
 
@@ -8176,7 +8180,7 @@ msgstr ""
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:23094
+#: crates/core/src/commands.rs:23096
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -10323,7 +10327,7 @@ msgstr ""
 msgid "Eye Height:"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:238
+#: crates/ui-egui/src/display.rs:242
 msgid "Eye-Dome Lighting"
 msgstr ""
 
@@ -11050,7 +11054,7 @@ msgstr ""
 msgid "Fixed Window"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:252
+#: crates/ui-egui/src/display.rs:256
 msgid "Fixed direction"
 msgstr ""
 
@@ -11724,7 +11728,7 @@ msgstr ""
 
 #: crates/ui-egui/src/codes.rs:1165
 #: crates/ui-egui/src/coordinates.rs:1182
-#: crates/ui-egui/src/display.rs:263
+#: crates/ui-egui/src/display.rs:267
 #: crates/ui-egui/src/export/mod.rs:871
 #: crates/ui-egui/src/plants.rs:535
 #: crates/ui-egui/src/site/surface.rs:311
@@ -11756,7 +11760,7 @@ msgstr ""
 msgid "From a Project Parameter"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:246
+#: crates/ui-egui/src/display.rs:250
 msgid "From over your shoulder: the light turns with the view"
 msgstr ""
 
@@ -11776,7 +11780,7 @@ msgstr ""
 msgid "From the start"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:245
+#: crates/ui-egui/src/display.rs:249
 msgid "From the viewer"
 msgstr ""
 
@@ -12020,7 +12024,7 @@ msgstr ""
 #: crates/core/src/commands.rs:4930
 #: crates/core/src/shortcuts.rs:76
 #: crates/core/src/shortcuts.rs:120
-#: crates/ui-egui/src/display.rs:191
+#: crates/ui-egui/src/display.rs:195
 msgid "Graphic Display Options"
 msgstr ""
 
@@ -12443,7 +12447,7 @@ msgid "Hedge"
 msgstr ""
 
 #: crates/core/src/family.rs:345
-#: crates/ui-egui/src/display.rs:267
+#: crates/ui-egui/src/display.rs:271
 #: crates/ui-egui/src/editor.rs:1707
 #: crates/ui-egui/src/plants.rs:535
 #: crates/ui-egui/src/properties.rs:840
@@ -12531,7 +12535,7 @@ msgstr ""
 msgid "Hidden Line Style"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:197
+#: crates/ui-egui/src/display.rs:201
 msgid "Hidden Line and Wireframe always draw their edges"
 msgstr ""
 
@@ -14624,7 +14628,7 @@ msgstr ""
 msgid "Light"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:243
+#: crates/ui-egui/src/display.rs:247
 #: crates/ui-egui/src/editor.rs:1441
 #: crates/ui-rune/src/messages.rs:197
 msgid "Lighting"
@@ -15171,7 +15175,7 @@ msgstr ""
 msgid "Location {} scale"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:291
+#: crates/ui-egui/src/display.rs:295
 msgid "Location..."
 msgstr ""
 
@@ -16142,7 +16146,7 @@ msgstr ""
 msgid "Model Categories"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:194
+#: crates/ui-egui/src/display.rs:198
 msgid "Model Display"
 msgstr ""
 
@@ -17891,7 +17895,7 @@ msgstr ""
 #: crates/ui-egui/src/colour.rs:72
 #: crates/ui-egui/src/coordinates.rs:1275
 #: crates/ui-egui/src/dimtypes.rs:330
-#: crates/ui-egui/src/display.rs:344
+#: crates/ui-egui/src/display.rs:348
 #: crates/ui-egui/src/editor/clipboard.rs:448
 #: crates/ui-egui/src/editor/dimensions.rs:1160
 #: crates/ui-egui/src/editor/document.rs:2871
@@ -20598,7 +20602,7 @@ msgid "Point Cloud: laser scans (PTS, XYZ, PLY, LAS, LAZ or E57) brought into th
 msgstr ""
 
 #: crates/ui-egui/src/browser.rs:1794
-#: crates/ui-egui/src/display.rs:237
+#: crates/ui-egui/src/display.rs:241
 #: crates/ui-egui/src/manage_links.rs:21
 #: crates/ui-rune/src/messages.rs:289
 msgid "Point Clouds"
@@ -21242,7 +21246,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:1007
-#: crates/core/src/commands.rs:14667
+#: crates/core/src/commands.rs:14669
 #: crates/ui-egui/src/site/toposolid.rs:111
 msgid "Property Line"
 msgstr ""
@@ -24426,7 +24430,7 @@ msgstr ""
 msgid "Shading"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:208
+#: crates/ui-egui/src/display.rs:212
 msgid "Shadows"
 msgstr ""
 
@@ -24635,7 +24639,7 @@ msgstr ""
 msgid "Show All"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:209
+#: crates/ui-egui/src/display.rs:213
 msgid "Show Ambient Shadows"
 msgstr ""
 
@@ -24655,7 +24659,7 @@ msgstr ""
 msgid "Show Demolition"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:195
+#: crates/ui-egui/src/display.rs:199
 msgid "Show Edges"
 msgstr ""
 
@@ -24894,7 +24898,7 @@ msgstr ""
 msgid "Sign after the number"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:199
+#: crates/ui-egui/src/display.rs:203
 msgid "Silhouettes"
 msgstr ""
 
@@ -25342,7 +25346,7 @@ msgstr ""
 msgid "Sofa"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:210
+#: crates/ui-egui/src/display.rs:214
 msgid "Soft shadows where faces meet inside a corner"
 msgstr ""
 
@@ -26302,7 +26306,7 @@ msgstr ""
 msgid "Sun Position"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:281
+#: crates/ui-egui/src/display.rs:285
 msgid "Sun: date and time"
 msgstr ""
 
@@ -27384,7 +27388,7 @@ msgstr ""
 msgid "The clipboard holds what was copied in {}: paste it there. Pasting from one family into another isn't done yet."
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:305
+#: crates/ui-egui/src/display.rs:309
 msgid "The clock's hours from UTC at the place: begun from its longitude, add one for daylight saving time"
 msgstr ""
 
@@ -27725,11 +27729,11 @@ msgstr ""
 msgid "The level it is hosted on. By shared coordinates it lands at the site's heights whichever level hosts it"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:122
+#: crates/ui-egui/src/display.rs:124
 msgid "The light now stands still where the view's light was"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:253
+#: crates/ui-egui/src/display.rs:257
 msgid "The light stands still on the building while the view turns"
 msgstr ""
 
@@ -27756,7 +27760,7 @@ msgstr ""
 msgid "The lines don't meet: they're parallel, or an arc's circle misses the other."
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:196
+#: crates/ui-egui/src/display.rs:200
 msgid "The lines where the surfaces meet"
 msgstr ""
 
@@ -28057,7 +28061,7 @@ msgstr ""
 msgid "The project has no phase filter that shows this: make one in Manage > Phasing"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:283
+#: crates/ui-egui/src/display.rs:287
 msgid "The project has no place on Earth yet: set it in Location"
 msgstr ""
 
@@ -28355,27 +28359,27 @@ msgstr ""
 msgid "The steps are too short for a comfortable stride. Deepen the treads, or use fewer risers."
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:282
+#: crates/ui-egui/src/display.rs:286
 msgid "The sun as it stands at the project's place on a date, at a time"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:125
+#: crates/ui-egui/src/display.rs:128
 msgid "The sun is down at this time: nothing casts a shadow"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:140
+#: crates/ui-egui/src/display.rs:143
 msgid "The sun is down at this time: the view is lit from the viewer"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:290
+#: crates/ui-egui/src/display.rs:294
 msgid "The sun needs the project's place on Earth."
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:145
+#: crates/ui-egui/src/display.rs:148
 msgid "The sun needs the project's place: set it in Location"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:143
+#: crates/ui-egui/src/display.rs:146
 msgid "The sun stands {}° from true north, {}° above the horizon"
 msgstr ""
 
@@ -28499,7 +28503,7 @@ msgstr ""
 msgid "The view's work plane isn't one of this family's: set another (Work Plane > Set)."
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:121
+#: crates/ui-egui/src/display.rs:123
 msgid "The viewer's light casts no shadows: choose a fixed direction or the sun"
 msgstr ""
 
@@ -29164,7 +29168,7 @@ msgstr ""
 msgid "Timber Wall Framing"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:299
+#: crates/ui-egui/src/display.rs:303
 msgid "Time"
 msgstr ""
 
@@ -29412,7 +29416,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr ""
 
 #: crates/core/src/commands.rs:1057
-#: crates/core/src/commands.rs:14750
+#: crates/core/src/commands.rs:14752
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -30234,7 +30238,7 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr ""
 
-#: crates/core/src/commands.rs:23674
+#: crates/core/src/commands.rs:23676
 msgid "Unnamed"
 msgstr ""
 
@@ -30405,7 +30409,7 @@ msgstr ""
 msgid "Use the Code's Measurement"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:272
+#: crates/ui-egui/src/display.rs:276
 msgid "Use the View's Light"
 msgstr ""
 
@@ -31291,7 +31295,7 @@ msgstr ""
 msgid "What stands before the work: the project's first phase"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:222
+#: crates/ui-egui/src/display.rs:226
 msgid "What stands between the light and a face darkens it"
 msgstr ""
 
@@ -31439,7 +31443,7 @@ msgstr ""
 msgid "Where the Survey Point is on the globe, in WGS84 degrees: the active location's east and north are worked out from it."
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:273
+#: crates/ui-egui/src/display.rs:277
 msgid "Where the viewer's light stands as the view looks now"
 msgstr ""
 
@@ -31669,7 +31673,7 @@ msgstr ""
 msgid "Wireframe"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:223
+#: crates/ui-egui/src/display.rs:227
 msgid "Wireframe has no faces for a shadow to fall on"
 msgstr ""
 
@@ -32683,7 +32687,7 @@ msgstr ""
 msgid "fyk (MPa)"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:172
+#: crates/ui-egui/src/display.rs:175
 msgid "graphic display options are for the 3D view: open it from the Project Browser"
 msgstr ""
 
@@ -34112,7 +34116,7 @@ msgstr ""
 msgid "{} proposals"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:154
+#: crates/ui-egui/src/display.rs:157
 msgid "{} px"
 msgstr ""
 

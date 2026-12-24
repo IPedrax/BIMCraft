@@ -731,16 +731,22 @@ only (`ShadowMap`, made by the rasterizer the picture uses, through a parallel c
 pixel of the picture is in shadow where its point lies behind the map's depth. The point is where the pixel's ray meets its
 triangle's plane, worked out in `f64`, not the picture's `f32` depth, so it is exact far from the camera; it is tested a
 little out along the face's normal (0.4 of a texel square to the light, up to 2.3 edge on) with half a texel of depth to spare, which keeps a lit face from shading itself
-without letting light in under an eave, and the nine texels round it soften the edge. In shadow a face shows what one edge
+without letting light in under an eave, and the nine texels round it, weighed by where the point lies in its own, soften the edge, which is smooth however near the
+camera stands (`OUT_SQUARE`, `OUT_EDGE_ON` and `DEPTH_SPARE` are the numbers, named for a painter that samples the map
+another way to read). In shadow a face shows what one edge
 on to the light shows, 62% (`Shade::shadowed`), so a shadow is never darker than a shaded wall and a face turned from the
 light is unchanged. Hidden Line shows one tone, 80% of the paper (`HIDDEN_LINE_TONE`), for a face in shadow and a face turned
 from the light; Wireframe shows none. What casts is what the view shows that is less than half clear (`CLEAR`): glass casts
-none, a wall the view makes 30% see-through still does. The map is fitted to what casts that is not ground (toposolids and
-toposurfaces receive, and cast where they fall inside it), inside the view's section box, at 25 mm a texel up to 4,096 texels
+none, a wall the view makes 30% see-through still does. The map is fitted (`Scene::shadow_fit`, the camera and the texel any painter of the map draws through) to what casts that
+is not ground (toposolids and toposurfaces receive, and cast where they fall inside it), inside the view's section box
+(each face's box cut to it, since a wall the box cuts open has no corner inside), at 25 mm a texel up to 4,096 texels
 a side and four million in all (a map is drawn again after each edit), when the texels grow instead (`ShadowMap::texel` says how coarse). Scans neither cast nor take a shadow. The map
 depends on the scene, the light's vector and what the view shows (`Look::casts_as`: not its style, its display options or
-its light), never on the camera or the picture's size: the scene keeps two (`Scene::shadow_map`), so the window and a sheet
-share one, turning the view makes none, and an edit makes one with the new scene. The viewer's light casts nothing, since it
+its light), never on the camera or the picture's size, and a section box being dragged casts as the box before it did until its command runs (`Look::dragging_section_box`): the scene keeps two (`Scene::shadow_map`), so the window and a sheet
+share one, turning the view makes none, and an edit makes one with the new scene. A command that makes a picture makes its scene too, as ever, so each picture of
+a shadowed view through `render` or `export` pays for its map (about a second on a 20 storey tower). Hidden Line's tone does
+not depend on how high the sun stands, which is what a shadow study on a sheet wants; Shaded's shadow is fainter the lower
+the sun (84% of the open ground at 18 degrees, 66% at 60). The viewer's light casts nothing, since it
 lights whatever is seen; with the tick on, the command's reply says whether shadows are cast now (`shadows_cast`) and what to
 change when they aren't (`shadows_why_not`: the viewer's light, the sun down, a project with no place), and ticking Cast
 Shadows in the dialog under the viewer's light stands the light still where it was (`Light::fixed_from`) and says so. A view

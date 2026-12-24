@@ -8,14 +8,21 @@ use std::sync::{Arc, Mutex};
 use super::light::Shade;
 use super::{Boxed, Camera, P3, Scene, Tri, add, dot, mul, sub};
 use crate::graphics::Look;
-use crate::ids::Id;
 
 /// The size of the map's texels the map aims at, mm; the most texels along a side, and in all (a map is drawn again after
-/// each edit, and four million texels take a second of a tower); and the least along a side.
+/// each edit, and four million texels take a second of a tower: more would do for paper alone, once the card draws the
+/// window's shadows); and the least along a side.
 const TEXEL: f64 = 25.0;
 const MOST: f64 = 4096.0;
 const MOST_IN_ALL: f64 = 4_194_304.0;
 const LEAST: f64 = 16.0;
+/// How far out along its face's normal a point is tested, in texels: this for a face square to the light, and this much
+/// more for one edge on to it, whose depth in the map changes most from texel to texel (the nine texels round a point
+/// reach 2.1 across a corner). And the depth, in texels, a point may lie behind the map's and still be lit. A painter
+/// that samples the map another way (the card's shader) reads these three, so the two cannot drift.
+pub const OUT_SQUARE: f64 = 0.4;
+pub const OUT_EDGE_ON: f64 = 1.9;
+pub const DEPTH_SPARE: f64 = 0.5;
 /// How clear a surface is, percent, from which it casts no shadow: glass doesn't, a roof made a little see-through does.
 pub const CLEAR: u8 = 50;
 /// What Hidden Line leaves of the paper on a face in shadow, and on a face turned from the light.
@@ -45,33 +52,38 @@ impl ShadowMap {
     }
 
     /// How much of the light reaches model point `p` of a face whose normal, on the side seen, is `n`: 1 in the open, 0 in
-    /// shadow, between at a shadow's edge (the map's nine texels round the point). The point is tested a little out along
-    /// the normal, so a face doesn't shade itself and no light leaks where it meets what shades it: 0.4 of a texel for a
-    /// face square to the light, up to 2.3 for one edge on to it, whose depth in the map changes most from texel to texel
-    /// (the nine reach 2.1 texels across a corner).
+    /// shadow, between at a shadow's edge. The point is tested a little out along the normal ([`OUT_SQUARE`],
+    /// [`OUT_EDGE_ON`]), so a face doesn't shade itself and no light leaks where it meets what shades it. The nine texels
+    /// round it are weighed by where it lies in its own: a window two texels wide centred on the point, so the edge of a
+    /// shadow is smooth however near the camera stands, not a comb of texels.
     pub fn lit(&self, p: P3, n: P3) -> f64 {
         let (toward, ..) = self.cam.axes();
         let facing = dot(n, toward).clamp(-1.0, 1.0);
-        let out = 0.4 + 1.9 * (1.0 - facing * facing).max(0.0).sqrt();
+        let out = OUT_SQUARE + OUT_EDGE_ON * (1.0 - facing * facing).max(0.0).sqrt();
         let (x, y, z) = self.cam.project(add(p, mul(n, self.texel * out)));
         if !(x.is_finite() && y.is_finite() && z.is_finite()) {
             return 1.0;
         }
-        let bias = self.texel * 0.5;
-        let (cx, cy) = (x.floor() as i64, y.floor() as i64);
-        let mut open = 0u32;
-        for dy in -1..=1 {
-            for dx in -1..=1 {
-                let (tx, ty) = (cx + dx, cy + dy);
-                // Past the map's edge nothing was drawn: lit.
-                let nearer = (tx >= 0 && ty >= 0 && (tx as usize) < self.width && (ty as usize) < self.height)
-                    .then(|| self.depth.get(ty as usize * self.width + tx as usize))
-                    .flatten()
-                    .is_some_and(|d| f64::from(*d) > z + bias);
-                open += u32::from(!nearer);
+        let spare = self.texel * DEPTH_SPARE;
+        let (cx, cy) = (x.floor(), y.floor());
+        let (fx, fy) = (x - cx, y - cy);
+        let (cx, cy) = (cx as i64, cy as i64);
+        // Whether the map's texel is nearer the light than the point: past the map's edge nothing was drawn.
+        let shaded = |tx: i64, ty: i64| {
+            (tx >= 0 && ty >= 0 && (tx as usize) < self.width && (ty as usize) < self.height)
+                .then(|| self.depth.get(ty as usize * self.width + tx as usize))
+                .flatten()
+                .is_some_and(|d| f64::from(*d) > z + spare)
+        };
+        let mut dark = 0.0;
+        for (dy, wy) in [(-1, 1.0 - fy), (0, 1.0), (1, fy)] {
+            for (dx, wx) in [(-1, 1.0 - fx), (0, 1.0), (1, fx)] {
+                if shaded(cx + dx, cy + dy) {
+                    dark += wx * wy;
+                }
             }
         }
-        f64::from(open) / 9.0
+        (1.0 - dark / 4.0).clamp(0.0, 1.0)
     }
 }
 
@@ -132,13 +144,22 @@ impl Scene {
         self.shadows.0.lock().map_or(0, |k| k.len())
     }
 
-    fn make_shadow_map(&self, look: &Look, toward: P3, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<ShadowMap> {
+    /// What casts a shadow in `look`: what it shows that is less than half clear.
+    fn casts<'a>(&'a self, look: &'a Look) -> impl Fn(&Tri) -> bool + 'a {
         let plain = look.is_plain();
-        // What casts: what the view shows that isn't clear. The ground receives, and casts where it falls in the map,
-        // but the map is fitted to what stands on it.
-        let casts = |t: &Tri| (plain || t.seen_in(look)) && look.forms_show(t.vis, false) && t.alpha(look) < CLEAR;
-        let ground = |owner: Id| self.grounds.contains(&owner);
-        // Looking down the light: the camera's back is toward it.
+        move |t: &Tri| (plain || t.seen_in(look)) && look.forms_show(t.vis, false) && t.alpha(look) < CLEAR
+    }
+
+    /// The camera a shadow map of what `look` shows is drawn through, for a light that stands `toward`, and the size of
+    /// its texels in the model, mm: looking down the light (its back is `toward`), over what casts that isn't ground,
+    /// inside the view's section box. The ground receives, and casts where it falls in the map, but the map is fitted
+    /// to what stands on it. None where nothing casts, or when cancelled. Whoever draws the map (the processor here, the
+    /// card from its own mesh) draws it through this.
+    pub fn shadow_fit(&self, look: &Look, toward: P3, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<(Camera, f64)> {
+        if !toward.iter().all(|x| x.is_finite()) {
+            return None;
+        }
+        let casts = self.casts(look);
         let aim = Camera {
             azimuth: toward[1].atan2(toward[0]).to_degrees(),
             elevation: toward[2].clamp(-1.0, 1.0).asin().to_degrees(),
@@ -151,33 +172,51 @@ impl Scene {
         };
         let (back, right, up) = aim.axes();
         let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
-        let section = look.section_box();
-        let inside = |p: P3| section.is_none_or(|(a, b)| (0..3).all(|i| p[i] >= a[i] && p[i] <= b[i]));
+        let mut take = |p: P3| {
+            let at = [dot(p, right), dot(p, up), dot(p, back)];
+            for k in 0..3 {
+                (lo[k], hi[k]) = (lo[k].min(at[k]), hi[k].max(at[k]));
+            }
+        };
+        // A box being dragged casts as the box before it did.
+        let section = look.shadow_section();
         for (i, t) in self.tris.iter().enumerate() {
             if i % 4096 == 0 && cancelled() {
                 return None;
             }
-            if !casts(&t) || ground(t.owner) {
+            if !casts(&t) || self.grounds.contains(&t.owner) {
                 continue;
             }
-            for p in t.p.iter().filter(|p| inside(**p)) {
-                let at = [dot(*p, right), dot(*p, up), dot(*p, back)];
-                for k in 0..3 {
-                    (lo[k], hi[k]) = (lo[k].min(at[k]), hi[k].max(at[k]));
+            match section {
+                None => t.p.iter().for_each(|p| take(*p)),
+                // A face the box cuts may have no corner inside it: what counts is the box round the face, cut to the
+                // section box, which holds whatever of the face the box keeps.
+                Some((a, b)) => {
+                    let from: P3 = std::array::from_fn(|k| t.p.iter().map(|p| p[k]).fold(f64::INFINITY, f64::min).max(a[k]));
+                    let to: P3 = std::array::from_fn(|k| t.p.iter().map(|p| p[k]).fold(f64::NEG_INFINITY, f64::max).min(b[k]));
+                    if (0..3).all(|k| from[k] <= to[k]) {
+                        for corner in 0..8 {
+                            take(std::array::from_fn(|k| if corner >> k & 1 == 0 { from[k] } else { to[k] }));
+                        }
+                    }
                 }
             }
         }
         if !lo.iter().chain(&hi).all(|x| x.is_finite()) {
             return None;
         }
-        // A margin of four texels, and as fine as the size lets it be.
+        // A margin of four texels, and as fine as the sizes let it be.
         let (wide, high) = ((hi[0] - lo[0]).max(1.0), (hi[1] - lo[1]).max(1.0));
         let scale = (1.0 / TEXEL).min((MOST - 8.0) / wide.max(high)).min((MOST_IN_ALL / (wide * high)).sqrt());
-        let side = |k: usize| (((hi[k] - lo[k]) * scale).ceil() + 8.0).clamp(LEAST, MOST) as usize;
-        let (width, height) = (side(0), side(1));
+        let side = |k: usize| (((hi[k] - lo[k]) * scale).ceil() + 8.0).clamp(LEAST, MOST) as u32;
         let middle: P3 = std::array::from_fn(|k| (lo[k] + hi[k]) / 2.0);
         let target = add(add(mul(right, middle[0]), mul(up, middle[1])), mul(back, middle[2]));
-        let cam = Camera { scale, target, width: width as u32, height: height as u32, ..aim };
+        Some((Camera { scale, target, width: side(0), height: side(1), ..aim }, 1.0 / scale))
+    }
+
+    fn make_shadow_map(&self, look: &Look, toward: P3, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<ShadowMap> {
+        let (cam, texel) = self.shadow_fit(look, toward, cancelled)?;
+        let (width, height) = (cam.width as usize, cam.height as usize);
         // Three buffers while it is drawn, 50 MB at the most: a machine with no room to spare draws the view without shadows.
         let needs = (width * height * 12) as u64;
         if crate::memory::free().is_some_and(|free| free < needs.saturating_mul(4)) {
@@ -186,7 +225,8 @@ impl Scene {
         let mut depth = vec![f32::NEG_INFINITY; width * height];
         let mut hit = vec![u32::MAX; width * height];
         let mut lit = vec![0.0; width * height];
-        let cut = section.map(|b| Boxed::new(&cam, b));
+        let cut = look.shadow_section().map(|b| Boxed::new(&cam, b));
+        let casts = self.casts(look);
         self.raster_cancellable(
             (&cam, None, cut.as_ref()),
             (width, height),
@@ -199,7 +239,7 @@ impl Scene {
         if cancelled() {
             return None;
         }
-        Some(ShadowMap { cam, width, height, depth, texel: 1.0 / scale })
+        Some(ShadowMap { cam, width, height, depth, texel })
     }
 }
 
