@@ -1286,7 +1286,7 @@ msgstr ""
 msgid "Add Host: click a stair, ramp, floor, roof or toposolid. The railing will stand on it. Click Add again to stop."
 msgstr ""
 
-#: crates/ui-egui/src/keynotes.rs:297
+#: crates/ui-egui/src/keynotes.rs:300
 msgid "Add Keynote"
 msgstr ""
 
@@ -4562,7 +4562,7 @@ msgstr ""
 msgid "Changed"
 msgstr ""
 
-#: crates/ui-egui/src/keynotes.rs:250
+#: crates/ui-egui/src/keynotes.rs:253
 msgid "Changed here and in the file: whose stands?"
 msgstr ""
 
@@ -8081,7 +8081,7 @@ msgstr ""
 #: crates/ui-egui/src/fillpatterns.rs:581
 #: crates/ui-egui/src/graphics.rs:592
 #: crates/ui-egui/src/key_tables.rs:838
-#: crates/ui-egui/src/keynotes.rs:303
+#: crates/ui-egui/src/keynotes.rs:306
 #: crates/ui-egui/src/linestyles/creator.rs:182
 #: crates/ui-egui/src/linestyles.rs:211
 #: crates/ui-egui/src/linestyles.rs:246
@@ -12370,7 +12370,7 @@ msgstr ""
 msgid "Give the selection this code"
 msgstr ""
 
-#: crates/ui-egui/src/keynotes.rs:310
+#: crates/ui-egui/src/keynotes.rs:313
 msgid "Give to Selection"
 msgstr ""
 
@@ -14518,7 +14518,7 @@ msgstr ""
 msgid "Keep Editing"
 msgstr ""
 
-#: crates/ui-egui/src/keynotes.rs:261
+#: crates/ui-egui/src/keynotes.rs:264
 msgid "Keep Mine"
 msgstr ""
 
@@ -14594,7 +14594,7 @@ msgstr ""
 #: crates/ui-egui/src/framing_ui.rs:999
 #: crates/ui-egui/src/key_tables.rs:591
 #: crates/ui-egui/src/key_tables.rs:1158
-#: crates/ui-egui/src/keynotes.rs:283
+#: crates/ui-egui/src/keynotes.rs:286
 #: crates/ui-rune/src/discipline/framing_members.rs:233
 #: crates/ui-rune/src/props/table.rs:116
 msgid "Key"
@@ -15512,7 +15512,7 @@ msgstr ""
 msgid "Link Plant…"
 msgstr ""
 
-#: crates/ui-egui/src/keynotes.rs:189
+#: crates/ui-egui/src/keynotes.rs:192
 msgid "Link a project that holds keynotes, load your office's file in the Classification Manager, or write the first here."
 msgstr ""
 
@@ -16646,7 +16646,7 @@ msgstr ""
 msgid "Min. Width"
 msgstr ""
 
-#: crates/ui-egui/src/keynotes.rs:267
+#: crates/ui-egui/src/keynotes.rs:270
 msgid "Mine: {}"
 msgstr ""
 
@@ -17596,7 +17596,7 @@ msgstr "Không bao giờ"
 #: crates/ui-egui/src/colour.rs:60
 #: crates/ui-egui/src/graphics.rs:586
 #: crates/ui-egui/src/key_tables.rs:510
-#: crates/ui-egui/src/keynotes.rs:299
+#: crates/ui-egui/src/keynotes.rs:302
 #: crates/ui-egui/src/lib.rs:6564
 #: crates/ui-egui/src/materials.rs:359
 #: crates/ui-egui/src/parameters.rs:1075
@@ -20257,7 +20257,7 @@ msgstr "Chọn một mặt của tường, sàn, trần hoặc mái để đặt
 msgid "Pick a highlighted model edge or sketch line as the alignment reference."
 msgstr "Chọn một cạnh mô hình hoặc đường phác thảo đang được tô sáng làm tham chiếu căn chỉnh."
 
-#: crates/ui-egui/src/keynotes.rs:312
+#: crates/ui-egui/src/keynotes.rs:315
 msgid "Pick a keynote here, and select elements in a view"
 msgstr ""
 
@@ -23561,7 +23561,7 @@ msgstr ""
 msgid "Revealing hidden elements"
 msgstr "Đang hiện cấu kiện ẩn"
 
-#: crates/ui-egui/src/keynotes.rs:305
+#: crates/ui-egui/src/keynotes.rs:308
 msgid "Revert"
 msgstr ""
 
@@ -24338,7 +24338,7 @@ msgstr ""
 msgid "Save Family: the family to a file"
 msgstr ""
 
-#: crates/ui-egui/src/keynotes.rs:297
+#: crates/ui-egui/src/keynotes.rs:300
 msgid "Save Keynote"
 msgstr ""
 
@@ -24705,7 +24705,7 @@ msgstr ""
 
 #: crates/ui-egui/src/classification.rs:567
 #: crates/ui-egui/src/key_tables.rs:1273
-#: crates/ui-egui/src/keynotes.rs:226
+#: crates/ui-egui/src/keynotes.rs:229
 #: crates/ui-egui/src/parameters.rs:1032
 #: crates/ui-rune/src/discipline/mapsystem.rs:183
 msgid "Search"
@@ -27805,7 +27805,7 @@ msgstr ""
 msgid "Take Snapshot…"
 msgstr ""
 
-#: crates/ui-egui/src/keynotes.rs:264
+#: crates/ui-egui/src/keynotes.rs:267
 msgid "Take Theirs"
 msgstr ""
 
@@ -27813,7 +27813,7 @@ msgstr ""
 msgid "Take away the bars this command made for the element: bars drawn by hand stay"
 msgstr "Gỡ bỏ các thanh thép mà lệnh này đã tạo cho cấu kiện: thanh thép vẽ tay vẫn giữ nguyên"
 
-#: crates/ui-egui/src/keynotes.rs:305
+#: crates/ui-egui/src/keynotes.rs:308
 msgid "Take back what was changed here and isn't in the file yet"
 msgstr ""
 
@@ -27994,7 +27994,7 @@ msgstr ""
 #: crates/ui-egui/src/editor.rs:1744
 #: crates/ui-egui/src/editor.rs:1920
 #: crates/ui-egui/src/key_tables.rs:35
-#: crates/ui-egui/src/keynotes.rs:291
+#: crates/ui-egui/src/keynotes.rs:294
 #: crates/ui-egui/src/materials.rs:832
 #: crates/ui-egui/src/notes.rs:635
 #: crates/ui-egui/src/parameters.rs:28
@@ -28775,7 +28775,7 @@ msgstr "Chữ của giao diện, được làm tối hơn hoặc sáng hơn ở 
 msgid "The join of forms {} and {} is switched."
 msgstr ""
 
-#: crates/ui-egui/src/keynotes.rs:287
+#: crates/ui-egui/src/keynotes.rs:290
 msgid "The key of the keynote it is listed under"
 msgstr ""
 
@@ -29523,7 +29523,7 @@ msgstr ""
 msgid "The type is made if the family has none of that name, and its parameters are this plant's"
 msgstr ""
 
-#: crates/ui-egui/src/keynotes.rs:311
+#: crates/ui-egui/src/keynotes.rs:314
 msgid "The types of what's selected take this keynote; tags and legends show it"
 msgstr ""
 
@@ -29641,7 +29641,7 @@ msgstr ""
 msgid "Their units, precision, marker and lettering are edited here; Save writes them into the standard and the project."
 msgstr "Đơn vị, độ chính xác, ký hiệu và kiểu chữ được chỉnh tại đây; Lưu để ghi vào cả tiêu chuẩn và dự án."
 
-#: crates/ui-egui/src/keynotes.rs:268
+#: crates/ui-egui/src/keynotes.rs:271
 msgid "Theirs: {}"
 msgstr ""
 
@@ -31136,7 +31136,7 @@ msgstr ""
 msgid "Uncut Geometry: click the form that is cut, in the view or in the forms list. Esc cancels."
 msgstr ""
 
-#: crates/ui-egui/src/keynotes.rs:285
+#: crates/ui-egui/src/keynotes.rs:288
 msgid "Under"
 msgstr ""
 
@@ -33843,7 +33843,7 @@ msgstr "cửa mái: chiều rộng `{}`, chiều cao `{}` và độ dốc `{}` p
 msgid "east"
 msgstr "đông"
 
-#: crates/ui-egui/src/keynotes.rs:205
+#: crates/ui-egui/src/keynotes.rs:208
 msgid "edited"
 msgstr ""
 
@@ -34018,7 +34018,7 @@ msgstr ""
 msgid "key"
 msgstr ""
 
-#: crates/ui-egui/src/keynotes.rs:227
+#: crates/ui-egui/src/keynotes.rs:230
 msgid "key or text"
 msgstr ""
 
@@ -34084,7 +34084,7 @@ msgstr "sửa thành phần con: `{}` không phải là cao độ"
 msgid "nested instance {}"
 msgstr ""
 
-#: crates/ui-egui/src/keynotes.rs:204
+#: crates/ui-egui/src/keynotes.rs:207
 msgid "new"
 msgstr ""
 
@@ -34096,7 +34096,7 @@ msgstr ""
 msgid "no code"
 msgstr ""
 
-#: crates/ui-egui/src/keynotes.rs:286
+#: crates/ui-egui/src/keynotes.rs:289
 msgid "no group"
 msgstr ""
 
@@ -34250,7 +34250,7 @@ msgstr ""
 msgid "reference planes have no category to hide in a family's view: Hide Element hides each"
 msgstr ""
 
-#: crates/ui-egui/src/keynotes.rs:215
+#: crates/ui-egui/src/keynotes.rs:218
 msgid "removed"
 msgstr ""
 
@@ -34419,7 +34419,7 @@ msgstr "điểm đầu"
 msgid "symbol {}"
 msgstr ""
 
-#: crates/ui-egui/src/keynotes.rs:255
+#: crates/ui-egui/src/keynotes.rs:258
 msgid "taken out"
 msgstr ""
 
@@ -34875,7 +34875,7 @@ msgstr ""
 msgid "{} cells pasted."
 msgstr ""
 
-#: crates/ui-egui/src/keynotes.rs:176
+#: crates/ui-egui/src/keynotes.rs:178
 msgid "{} changed here, not in {} yet"
 msgstr ""
 
@@ -35051,7 +35051,7 @@ msgid "{} functions"
 msgstr ""
 
 #: crates/ui-egui/src/classification.rs:643
-#: crates/ui-egui/src/keynotes.rs:351
+#: crates/ui-egui/src/keynotes.rs:354
 msgid "{} given {}."
 msgstr ""
 

@@ -128,6 +128,7 @@ fn keynotes_screenshots() {
         h.state_mut().selection = vec![ids(&h, "wall")[0]];
         h.run();
         press(&mut h, "08 10  Timber door");
+        h.get_by_label("3 changed here, not in Office.bimc yet");
         for _ in 0..3 {
             h.run();
         }
