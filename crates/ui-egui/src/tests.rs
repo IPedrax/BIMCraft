@@ -8458,6 +8458,7 @@ mod presets;
 mod printsets;
 mod profile;
 mod profile_align;
+mod profile_pick;
 mod project_tab;
 mod project_templates;
 mod projectinfo;

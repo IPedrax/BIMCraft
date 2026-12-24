@@ -102,7 +102,7 @@ type {"category": "gutter", "name": "Half Round 6 in", "profile": "Half Round", 
     press(&mut h, "Edit Type");
     assert!(h.query_by_label("Profile").is_some() && h.query_by_label("Material").is_some(), "the type's Profile and Material");
     let d = h.state_mut().type_dialog.as_mut().expect("Type Properties");
-    d.fascia_profile = Some("K Gutter : 5 in".into());
+    d.fascia_profile = Some(Some(bimcraft_core::family::profile::Choice::new("K Gutter", "5 in")));
     press(&mut h, "OK");
     let t = &h.state().session.model.types.gutter["Half Round 6 in"];
     assert_eq!((t.profile.as_str(), t.profile_type.as_str()), ("K Gutter", "5 in"), "{}", h.state().status.text);

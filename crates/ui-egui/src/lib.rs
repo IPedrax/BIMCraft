@@ -64,6 +64,7 @@ mod plugin_form;
 mod plugin_panels;
 mod printsets;
 mod profile;
+mod profile_pick;
 mod publisher;
 mod railingtype;
 mod rehost;
@@ -1658,7 +1659,7 @@ pub struct BimApp {
     /// Face for this run of the Window tool, over the one the pointer's side picks.
     window_flip_facing: bool,
     /// The profile family and type Wall: Sweep places, as picked in its Options Bar.
-    sweep_pick: Option<(String, String)>,
+    sweep_pick: Option<bimcraft_core::family::profile::Choice>,
     /// The pass in which the ribbon last drew the Mode panel's Finish and Cancel: the Options Bar gives its own pair when it
     /// didn't (another tab is open, or the ribbon is folded away).
     pub(crate) mode_shown: u64,

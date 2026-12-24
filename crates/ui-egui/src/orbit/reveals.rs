@@ -5,6 +5,7 @@
 //! wall; a click then selects it, with its own Properties, and Delete takes it off, never the wall.
 
 use super::*;
+use bimcraft_core::family::profile::{self, Choice};
 use bimcraft_core::walls::sweeps::reveals::{self, WallReveal};
 use bimcraft_core::walls::sweeps::{self, SweepFace};
 use bimcraft_core::walls::{self, Axis};
@@ -283,11 +284,10 @@ impl BimApp {
     fn reveal_choices(model: &Model) -> Vec<(String, String)> {
         let (f, ty, _) = reveals::starter(model);
         let mut all = vec![(f, ty.to_string())];
-        for (f, types) in sweeps::profiles(model) {
-            for ty in types {
-                if !all.contains(&(f.clone(), ty.clone())) {
-                    all.push((f.clone(), ty));
-                }
+        for c in profile::choices(model) {
+            let c = (c.family, c.type_name);
+            if !all.contains(&c) {
+                all.push(c);
             }
         }
         all
@@ -413,15 +413,9 @@ impl BimApp {
         let show_units = self.show_units;
         let length_text = |mm: f64| crate::properties::length_text(&model, mm, show_units);
         let mut change: Option<Value> = None;
-        let label = |f: &str, ty: &str| format!("{f} : {ty}");
-        let profiles: Vec<(String, String)> =
-            sweeps::profiles(&model).into_iter().flat_map(|(f, types)| types.into_iter().map(move |ty| (f.clone(), ty))).collect();
-        let options: Vec<String> = profiles.iter().map(|(f, ty)| label(f, ty)).collect();
-        let now = label(&r.profile, &r.type_name);
-        if let Some(picked) = crate::properties::selector_card(ui, Icon::WallReveal, t("Wall Reveal"), &now, &options)
-            && let Some((f, ty)) = profiles.iter().find(|(f, ty)| label(f, ty) == picked)
-        {
-            change = Some(json!({"profile": f, "type": ty}));
+        let current = Choice::new(r.profile.as_str(), r.type_name.as_str());
+        if let Some(c) = crate::profile_pick::Profiles::of(&model).card(ui, Icon::WallReveal, t("Wall Reveal"), &current) {
+            change = Some(json!({"profile": c.family, "type": c.type_name}));
         }
         ui.horizontal(|ui| {
             ui.label(tf("Wall Reveals ({})", &["1"]));

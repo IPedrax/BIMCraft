@@ -79,19 +79,19 @@ impl BimApp {
             m.types.fascia.values().any(|t| t.profile == f && t.profile_type == ty)
                 || m.types.gutter.values().any(|t| t.profile == f && t.profile_type == ty)
         };
-        bimcraft_core::walls::sweeps::profiles(m)
+        bimcraft_core::family::profile::choices(m)
             .into_iter()
-            .flat_map(|(f, types)| types.into_iter().map(move |ty| (f.clone(), ty)))
             // One with no outline drawn yet has nothing to carry.
-            .filter(|(f, ty)| !carried(f, ty) && m.families.get(f).is_some_and(|x| !x.profile.is_empty()))
-            .map(|(f, ty)| format!("{f} : {ty}"))
+            .filter(|c| !carried(&c.family, &c.type_name) && m.families.get(&c.family).is_some_and(|x| !x.profile.is_empty()))
+            .map(|c| c.label())
             .collect()
     }
 
     /// The fascia type a loaded profile `label` (as [`Self::fascia_profiles`] names it) makes: named as it, with a number after
     /// where another type has the name; with what `type` is given for it.
     fn fascia_type_of(&self, label: &str) -> Option<(String, Value)> {
-        let (family, ty) = label.split_once(" : ")?;
+        let c = bimcraft_core::family::profile::named(&self.session.model, label)?;
+        let (family, ty) = (c.family, c.type_name);
         let taken = &self.session.model.types.fascia;
         let name = std::iter::once(label.to_string())
             .chain((2..).map(|n| format!("{label} {n}")))
