@@ -94,7 +94,17 @@ pub(crate) struct Modal {
 
 impl Modal {
     pub(crate) fn new(id: Id, title: impl Into<String>) -> Self {
-        Self { id, title: title.into(), icon: None, width: 580.0, min_height: 0.0, closable: true, resizable: false, dimmed: true, inside: false }
+        Self {
+            id,
+            title: title.into(),
+            icon: None,
+            width: 580.0,
+            min_height: 0.0,
+            closable: true,
+            resizable: false,
+            dimmed: true,
+            inside: false,
+        }
     }
 
     /// The icon in the tinted square before the title, as the Studio dialogs have it.
