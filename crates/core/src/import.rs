@@ -3019,6 +3019,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             slant: 0.0,
             profile: Vec::new(),
             framing_edits: Vec::new(),
+            surface_patterns: Default::default(),
             imported: None,
             sweeps: Vec::new(),
         };
@@ -3269,6 +3270,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 exterior: false,
                 pattern_origin: P2(0.0, 0.0),
                 pattern_angle: 0.0,
+                pattern_lock: None,
                 joined_by: Vec::new(),
                 void_cuts: Vec::new(),
             };
@@ -3344,6 +3346,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             exterior: false,
             pattern_origin: P2(0.0, 0.0),
             pattern_angle: 0.0,
+            pattern_lock: None,
             joined_by: Vec::new(),
             void_cuts: Vec::new(),
         };
@@ -3396,6 +3399,9 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             boundary,
             openings: openings_of(id, holes),
             offset,
+            pattern_origin: None,
+            pattern_angle: 0.0,
+            pattern_lock: None,
             joined_by: Vec::new(),
             void_cuts: Vec::new(),
         }));
@@ -3473,6 +3479,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     holes.into_iter().map(tidy_ring).partition(|h| cut.iter().any(|c| same(h, c)));
                 let roof = Roof {
                     fascias: Vec::new(),
+                    surface_patterns: Vec::new(),
                     imported: None,
                     params: Default::default(),
                     sketch: Vec::new(),
@@ -3539,6 +3546,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 let offset = if pitched && below > 0.0 { 0.0 } else { -below };
                 let roof = Roof {
                     fascias: Vec::new(),
+                    surface_patterns: Vec::new(),
                     imported: None,
                     params: Default::default(),
                     sketch: Vec::new(),

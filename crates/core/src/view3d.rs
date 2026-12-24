@@ -409,26 +409,57 @@ fn piece_skins(m: &Model, piece: &crate::family::Piece, own: (Rgb, u32)) -> Opti
 }
 
 impl Scene {
-    /// Triangle `i`'s corners, if it has one.
-    pub(crate) fn corners_of(&self, i: u32) -> Option<[P3; 3]> {
-        self.tris.get(i as usize).map(|t| t.p)
+    /// How many triangles it has.
+    pub(crate) fn triangles(&self) -> u32 {
+        u32::try_from(self.tris.len()).unwrap_or(u32::MAX)
     }
 
-    /// The material triangle `i` is painted, as a component's face ([`Tri::paint`]): one more than its place in the library;
-    /// 0, none.
-    pub(crate) fn paint_of(&self, i: u32) -> u32 {
-        self.tris.get(i as usize).map_or(0, |t| t.paint)
-    }
-
-    /// Whether a front-facing triangle uses any of the marked paint materials.
-    pub(crate) fn has_painted_front(&self, patterned: &[bool], toward: P3) -> bool {
-        self.tris.iter().any(|t| {
-            t.paint != 0
-                && patterned.get((t.paint - 1) as usize) == Some(&true)
-                && crate::component_geometry::facing(cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0])), toward)
+    /// What triangle `i` is a part of, if it has one.
+    pub(crate) fn face_of(&self, i: u32) -> Option<TriFace> {
+        let t = self.tris.get(i as usize)?;
+        Some(TriFace {
+            owner: t.owner,
+            corners: t.p,
+            plane: self.planes.get(i as usize).copied()?,
+            face: self.faces.get(i as usize).unwrap_or(""),
+            paint: t.paint,
+            curved: t.curve.is_some(),
+            trim: t.vis & crate::family::visibility::SWEEP != 0 || crate::family::visibility::framing(t.vis) == Some(true),
         })
     }
 }
+
+/// A triangle of a scene as part of its element: the element, its corners, the number of its plane, the face it is on as
+/// paint names it, the material it is painted as a component's face ([`Tri::paint`]), whether it is of a curved surface, and
+/// whether it is a wall's sweep, a roof's fascia or a framing member.
+pub(crate) struct TriFace {
+    pub(crate) owner: Id,
+    pub(crate) corners: [P3; 3],
+    pub(crate) plane: u32,
+    pub(crate) face: &'static str,
+    pub(crate) paint: u32,
+    pub(crate) curved: bool,
+    pub(crate) trim: bool,
+}
+
+/// A flat face a section's picture shows whose material has a surface pattern: its element, where the material is in the
+/// library, and its triangles.
+#[derive(Clone, Debug)]
+pub(crate) struct PatternedFace {
+    pub(crate) owner: Id,
+    pub(crate) material: u32,
+    pub(crate) tris: Vec<[P3; 3]>,
+}
+
+/// The patterned faces a picture shows, and which of them each value of its `hit` is of.
+#[derive(Debug, Default)]
+pub(crate) struct Surfaces {
+    pub(crate) list: Vec<PatternedFace>,
+    pub(crate) of: HashMap<u32, u32>,
+}
+
+/// The patterned faces of a card's scene, and which each element's plane is.
+pub(crate) type PlaneSurfaces = (Vec<PatternedFace>, HashMap<(Id, u32), u32>);
 
 /// One more than where material `name` is in the library; 0 where it isn't.
 fn ordinal(m: &Model, name: &str) -> u32 {
@@ -4778,15 +4809,20 @@ const PAVED: f64 = 0.5;
 /// Each element's pattern frame: where its top's model pattern starts in plan, and how far it is turned, degrees
 /// counter-clockwise — the frame `fill_pattern` draws it in, so a ground's texture turns with it.
 fn pattern_frames(m: &Model) -> BTreeMap<Id, [f64; 3]> {
-    let frame = |origin: P2, angle: f64| [origin.0, origin.1, angle];
-    m.elements
-        .iter()
-        .filter_map(|(id, e)| match e {
-            Element::Floor(f) => Some((*id, frame(f.pattern_origin, f.pattern_angle))),
-            Element::Toposolid(t) => Some((*id, frame(t.pattern_origin, t.pattern_angle))),
-            _ => None,
-        })
-        .collect()
+    m.elements.iter().filter_map(|(id, e)| Some((*id, pattern_frame(m, e)?))).collect()
+}
+
+/// Element `e`'s, as [`pattern_frames`] has it: none where nobody could lay its pattern, or a ceiling's nobody did.
+fn pattern_frame(m: &Model, e: &Element) -> Option<[f64; 3]> {
+    let (at, angle) = match e {
+        Element::Floor(f) => (f.pattern_origin, f.pattern_angle),
+        Element::Toposolid(t) => (t.pattern_origin, t.pattern_angle),
+        Element::Ceiling(c) if c.pattern_origin.is_some() || c.pattern_angle != 0.0 => {
+            (crate::fills::lock::ceiling_start(m, c), c.pattern_angle)
+        }
+        _ => return None,
+    };
+    Some([at.0, at.1, angle])
 }
 
 /// Two unit vectors across a triangle's plane, the way a texture's across and up lie on it, and the triangle's normal. A
@@ -6793,6 +6829,7 @@ impl Scene {
             owners: Arc::new(owners),
             faces: Arc::clone(&self.faces),
             section_paint: None,
+            surfaces: None,
         }
     }
 
@@ -7283,6 +7320,7 @@ impl Scene {
             owners: Arc::new(owners),
             faces: Arc::clone(&self.faces),
             section_paint: section_paint.map(Arc::new),
+            surfaces: None,
         }
     }
 }
@@ -8478,17 +8516,19 @@ fn paint_mark(acc: &mut [[f32; 4]], depth: &[f32], (w, h): (usize, usize), cam: 
 
 /// Each element's face on each of its planes (numbered one more, as a card's ids give them), as the processor names the face of
 /// each triangle: what [`Image::from_card`] reads a pixel's face from, made once for a scene.
-pub struct CardFaces(HashMap<(Id, u32), &'static str>);
+///
+/// With it, the faces that show a surface pattern.
+pub struct CardFaces(HashMap<(Id, u32), &'static str>, PlaneSurfaces);
 
 impl CardFaces {
-    pub fn of(scene: &Scene) -> CardFaces {
+    pub(crate) fn of(scene: &Scene, surfaces: PlaneSurfaces) -> CardFaces {
         let mut face_of: HashMap<(Id, u32), &'static str> = HashMap::new();
         for (i, t) in scene.tris.iter().enumerate() {
             if let Some(plane) = scene.planes.get(i) {
                 face_of.entry((t.owner, plane.saturating_add(1))).or_insert_with(|| scene.faces.get(i).unwrap_or(""));
             }
         }
-        CardFaces(face_of)
+        CardFaces(face_of, surfaces)
     }
 }
 
@@ -8511,6 +8551,8 @@ pub struct Image {
     owners: Arc<Vec<Id>>,
     faces: Arc<Faces>,
     section_paint: Option<Arc<SectionPaint>>,
+    /// The faces of a section's that show a surface pattern, for the drawing over it.
+    surfaces: Option<Arc<Surfaces>>,
 }
 
 struct SectionPaint {
@@ -8531,6 +8573,7 @@ impl Image {
             owners: Arc::new(Vec::new()),
             faces: Arc::default(),
             section_paint: None,
+            surfaces: None,
         }
     }
 
@@ -8541,7 +8584,8 @@ impl Image {
     /// takes whole. It has no depths.
     pub fn from_card(width: u32, height: u32, rgba: Vec<u8>, ids: &[[u32; 2]], mesh: &gpu::Mesh, faces: &CardFaces) -> Image {
         let n = (width as usize).saturating_mul(height as usize);
-        let face_of = &faces.0;
+        let (face_of, faces_shown) = (&faces.0, &faces.1);
+        let mut of: HashMap<u32, u32> = HashMap::new();
         // One slot for each element and plane a pixel shows, which the picture's `hit` points at.
         let mut slots: HashMap<[u32; 2], u32> = HashMap::new();
         let (mut owners, mut faces): (Vec<Id>, Vec<&'static str>) = (Vec::new(), Vec::new());
@@ -8551,7 +8595,11 @@ impl Image {
             let slot = *slots.entry([*plane, *owner]).or_insert_with(|| {
                 owners.push(id);
                 faces.push(face_of.get(&(id, *plane)).copied().unwrap_or(""));
-                u32::try_from(owners.len() - 1).unwrap_or(u32::MAX)
+                let slot = u32::try_from(owners.len() - 1).unwrap_or(u32::MAX);
+                if let Some(at) = plane.checked_sub(1).and_then(|p| faces_shown.1.get(&(id, p))) {
+                    of.insert(slot, *at);
+                }
+                slot
             });
             if let Some(h) = hit.get_mut(k) {
                 *h = slot;
@@ -8565,6 +8613,7 @@ impl Image {
             width,
             height,
             section_paint: Some(Arc::new(SectionPaint { base: rgba.clone(), edges })),
+            surfaces: (!of.is_empty()).then(|| Arc::new(Surfaces { list: faces_shown.0.clone(), of })),
             rgba,
             hit: Arc::new(hit),
             depth: Arc::new(Vec::new()),
@@ -8623,41 +8672,40 @@ impl Image {
         )
     }
 
-    /// The triangles of `scene` (the scene it was drawn of) that it shows somewhere, each once, of the elements `among`, with
-    /// their elements.
-    pub(crate) fn shown_of(&self, scene: &Scene, among: &BTreeSet<Id>) -> BTreeMap<u32, Id> {
-        let mut out = BTreeMap::new();
-        let mut last = u32::MAX;
+    /// Each triangle it shows somewhere, once, in order.
+    pub(crate) fn triangles_shown(&self) -> BTreeSet<u32> {
+        let (mut out, mut last) = (BTreeSet::new(), u32::MAX);
         for &t in self.hit.iter() {
-            if t == last || out.contains_key(&t) {
-                last = t;
-                continue;
+            if t != last && t != u32::MAX {
+                out.insert(t);
             }
             last = t;
-            if let Some(tri) = scene.tris.get(t as usize).filter(|tri| among.contains(&tri.owner)) {
-                out.insert(t, tri.owner);
-            }
         }
         out
     }
 
-    /// The line from pixel `a` to pixel `b` inked in `color`, only on the pixels that show one of triangles `on` frontmost,
-    /// never lightening one.
-    pub(crate) fn ink(&mut self, a: (f64, f64), b: (f64, f64), on: &BTreeSet<u32>, Rgb(r, g, bl): Rgb) {
-        if ![a.0, a.1, b.0, b.1].iter().all(|v| v.is_finite() && v.abs() < 1e7) {
-            return;
-        }
-        for (x, y) in wire_pixels(P2(a.0, a.1), P2(b.0, b.1)) {
-            let Some(at) = self.index(x as f64, y as f64) else { continue };
-            if !self.hit.get(at).is_some_and(|t| on.contains(t)) {
-                continue;
-            }
-            if let Some(px) = self.rgba.get_mut(4 * at..4 * at + 3) {
-                for (c, ink) in px.iter_mut().zip([r, g, bl]) {
-                    *c = (*c).min(ink);
-                }
-            }
-        }
+    pub(crate) fn set_surfaces(&mut self, surfaces: Surfaces) {
+        self.surfaces = Some(Arc::new(surfaces));
+    }
+
+    /// The patterned faces it shows; none where it shows none.
+    pub(crate) fn surfaces(&self) -> Option<&Arc<Surfaces>> {
+        self.surfaces.as_ref()
+    }
+
+    /// Which patterned face shows at `(x, y)`, from 0 to 1 across and down the picture.
+    pub(crate) fn surface_at(&self, x: f64, y: f64) -> Option<u32> {
+        self.surfaces.as_ref()?.of.get(&self.hit_at(x, y)?).copied()
+    }
+
+    /// Which element shows at `(x, y)`, from 0 to 1 across and down the picture.
+    pub(crate) fn element_at(&self, x: f64, y: f64) -> Option<Id> {
+        self.owners.get(self.hit_at(x, y)? as usize).copied()
+    }
+
+    fn hit_at(&self, x: f64, y: f64) -> Option<u32> {
+        let at = |v: f64, n: u32| ((v * f64::from(n)).max(0.0) as usize).min((n as usize).saturating_sub(1));
+        self.hit.get(at(y, self.height) * self.width as usize + at(x, self.width)).copied()
     }
 
     /// Whether it is `other` to the pixel: its colours, and what each pixel picks, its face, and whether it's covered.
@@ -9258,6 +9306,7 @@ mod tests {
             owners: Arc::new(vec![Id::MAX]),
             faces: Arc::new([""].into_iter().collect()),
             section_paint: None,
+            surfaces: None,
         };
         assert!(image.covered(0.0, 0.0));
         assert_eq!(image.face(0.0, 0.0), None);

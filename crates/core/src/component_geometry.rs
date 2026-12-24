@@ -367,7 +367,7 @@ pub(crate) fn up_faces<T>(pieces: &[Piece], base: f64, mut draw: impl FnMut(&UpF
 
 /// The rings round triangles `tris` (each counter-clockwise), which share their edges' ends exactly: each edge no other
 /// triangle has the other way round, joined end to end. The triangles themselves where they don't join up into rings.
-fn boundary(tris: &[[P2; 3]]) -> Vec<Vec<P2>> {
+pub(crate) fn boundary(tris: &[[P2; 3]]) -> Vec<Vec<P2>> {
     type Corner = (u64, u64);
     let key = |p: P2| -> Corner { ((p.0 + 0.0).to_bits(), (p.1 + 0.0).to_bits()) };
     // Ordered maps, so the rings come out the same every time the same triangles are joined.

@@ -14,6 +14,10 @@ use std::sync::{Arc, Mutex};
 use crate::ids::{Elements, Guid, Id};
 use crate::model::Element;
 
+mod roofs;
+
+pub use roofs::RoofPrism;
+
 const SHIFT: u32 = 10;
 
 fn bucket(g: &Guid) -> u16 {
@@ -31,6 +35,8 @@ pub struct Lookup {
     walls: Arc<BTreeSet<Id>>,
     /// The dimensions.
     dimensions: Arc<BTreeSet<Id>>,
+    /// The elements whose pattern is locked to something ([`crate::fills::lock`]).
+    pattern_locked: Arc<BTreeSet<Id>>,
     /// The grids.
     grids: Arc<BTreeSet<Id>>,
     /// Each plan tile's walls, by band of height: those whose location line's box reaches into it (an arc's, its circle's)
@@ -352,6 +358,9 @@ impl Lookup {
             }
             _ => {}
         }
+        if crate::fills::lock::locked(e) {
+            Arc::make_mut(&mut self.pattern_locked).insert(id);
+        }
         if let Some(cat) = RARE.iter().find(|c| **c == e.category()) {
             Arc::make_mut(self.rare.entry(cat).or_default()).insert(id);
         }
@@ -435,6 +444,7 @@ impl Lookup {
         for set in [
             &mut self.walls,
             &mut self.dimensions,
+            &mut self.pattern_locked,
             &mut self.grids,
             &mut self.everywhere,
             &mut self.levels,
@@ -571,6 +581,11 @@ impl Lookup {
             }
         }
         out
+    }
+
+    /// The elements whose pattern is locked to something, by id.
+    pub fn pattern_locked(&self) -> impl Iterator<Item = Id> + '_ {
+        self.pattern_locked.iter().copied()
     }
 
     /// The dimensions, by id.
@@ -752,6 +767,9 @@ pub struct Derived {
     /// shared by the model's copies, as the shapes are, so a sweep's every piece, end and extent, and every redraw, reads its
     /// profile once.
     profiles: Arc<Mutex<KeptProfiles>>,
+    /// What a view asks of each roof ([`roofs`]), by what the roof is made of: shared by the model's copies, so a plan drawn again
+    /// after an edit works out only the roofs the edit changed.
+    roofs: Arc<Mutex<roofs::Kept>>,
 }
 
 /// A shaped top's triangulation in plan, or why it has none, shared by whoever asks.
@@ -1441,6 +1459,7 @@ impl Clone for Derived {
             roof_bounds: Mutex::new(None),
             wall_heights: Mutex::new(None),
             profiles: Arc::clone(&self.profiles),
+            roofs: Arc::clone(&self.roofs),
         }
     }
 }
