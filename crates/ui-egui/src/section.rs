@@ -216,8 +216,8 @@ impl Cut {
         }
         self.generation += 1;
         // The picture, and the drawing over it, which keeps its regions' ink from it: the whole model's work once for both.
-        if !self.work.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, model)) {
-            self.work = Some((Arc::clone(model), render::SectionWork::new(model)));
+        if !self.work.as_ref().is_some_and(|(m, w)| Arc::ptr_eq(m, model) && w.serves(model, id)) {
+            self.work = Some((Arc::clone(model), render::SectionWork::new_for_view(model, id)));
         }
         if let Some((_, work)) = &self.work {
             self.overlay = Some(render::SectionOverlay::new(model, work, id, view));

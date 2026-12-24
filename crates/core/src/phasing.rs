@@ -297,6 +297,11 @@ pub fn any(m: &Model) -> bool {
     }
 }
 
+/// Whether element `id` stood before the phase at `at` in the project's order and is taken down in it.
+pub(crate) fn taken_down_in(m: &Model, id: Id, at: usize) -> bool {
+    m.elements.get(id).is_some_and(|e| status(m, e, at) == Some(Status::Demolished))
+}
+
 /// Whether a view that shows the options `g` chooses shows element `e`: one in no option shows
 /// everywhere; one in an option, where its set's chosen option, else its primary, is that one.
 pub fn option_shown(m: &Model, g: &Graphics, e: &Element) -> bool {

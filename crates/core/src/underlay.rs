@@ -308,7 +308,7 @@ pub fn draw_cancellable(
             let work = match work {
                 Some(w) => w,
                 None => {
-                    fresh = render::SectionWork::new_deferred_cancellable(m, cancelled)?;
+                    fresh = render::SectionWork::new_deferred_for_view_cancellable(m, source, cancelled)?;
                     &fresh
                 }
             };

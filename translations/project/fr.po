@@ -3,7 +3,7 @@
 msgid ""
 msgstr "Project-Id-Version: BIMCraft\nLanguage: fr\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\n"
 
-#: crates/core/src/sheet.rs:1781
+#: crates/core/src/sheet.rs:1797
 msgid "AS INDICATED"
 msgstr ""
 
@@ -91,7 +91,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr "Luminaire de plafond"
 
-#: crates/core/src/render.rs:6721
+#: crates/core/src/render.rs:6840
 msgid "Ceiling Plan"
 msgstr "Plan de plafond"
 
@@ -194,8 +194,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr ""
 
-#: crates/core/src/render.rs:8712
-#: crates/core/src/render.rs:9228
+#: crates/core/src/render.rs:8831
+#: crates/core/src/render.rs:9347
 msgid "DN"
 msgstr "DESCEND"
 
@@ -431,7 +431,7 @@ msgstr "Vanne à opercule"
 
 #: crates/core/src/family.rs:4636
 #: crates/core/src/model.rs:5564
-#: crates/core/src/view3d.rs:3306
+#: crates/core/src/view3d.rs:3333
 msgid "Glass"
 msgstr "Verre"
 
@@ -616,8 +616,8 @@ msgstr "Nomenclature des niveaux"
 msgid "Light"
 msgstr ""
 
-#: crates/core/src/sheet.rs:345
-#: crates/core/src/sheet.rs:358
+#: crates/core/src/sheet.rs:361
+#: crates/core/src/sheet.rs:374
 msgid "Line"
 msgstr ""
 
@@ -724,7 +724,7 @@ msgstr ""
 msgid "Mounting Height"
 msgstr "Hauteur de pose"
 
-#: crates/core/src/render.rs:6372
+#: crates/core/src/render.rs:6491
 msgid "NOT ENCLOSED"
 msgstr "NON DÉLIMITÉE"
 
@@ -748,8 +748,8 @@ msgstr "Nouvelle construction"
 msgid "No"
 msgstr "Non"
 
-#: crates/core/src/sheet.rs:346
-#: crates/core/src/sheet.rs:359
+#: crates/core/src/sheet.rs:362
+#: crates/core/src/sheet.rs:375
 msgid "No Clip"
 msgstr ""
 
@@ -847,7 +847,7 @@ msgstr ""
 msgid "Phases"
 msgstr ""
 
-#: crates/core/src/framing.rs:1494
+#: crates/core/src/framing.rs:1511
 #: crates/core/src/model.rs:7295
 #: crates/core/src/model.rs:7361
 #: crates/core/src/model.rs:7368
@@ -913,7 +913,7 @@ msgstr ""
 msgid "Property Line"
 msgstr ""
 
-#: crates/core/src/render.rs:6372
+#: crates/core/src/render.rs:6491
 msgid "REDUNDANT"
 msgstr "REDONDANTE"
 
@@ -1282,8 +1282,8 @@ msgstr ""
 msgid "Type"
 msgstr "Type"
 
-#: crates/core/src/render.rs:8712
-#: crates/core/src/render.rs:9228
+#: crates/core/src/render.rs:8831
+#: crates/core/src/render.rs:9347
 msgid "UP"
 msgstr "MONTE"
 

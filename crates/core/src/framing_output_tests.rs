@@ -464,3 +464,65 @@ fn an_unframed_compound_walls_finish_hidden_leaves_its_core_cut_in_plan_and_sect
     assert!(across(930.0, 1200.0), "the block, cut");
     assert!(!across(1100.0, 1200.0) && !across(1025.0, 1200.0) && !across(855.0, 1200.0), "no brick, insulation or plaster");
 }
+
+#[test]
+fn a_future_door_in_an_exposed_stud_wall_preserves_its_existing_stud_and_open_bay() {
+    let mut s = Session::new();
+    let w = cabin(&mut s, false);
+    let members = |s: &Session| {
+        let look = Look::of_3d(&s.model);
+        crate::view3d::solids_cancellable_for_view(&s.model, None, &|| false)
+            .unwrap()
+            .into_iter()
+            .filter(|solid| {
+                solid.owner() == w && crate::family::visibility::framing(solid.vis()) == Some(true) && look.forms_show(solid.vis(), false)
+            })
+            .flat_map(|solid| solid.triangles())
+            .collect::<Vec<_>>()
+    };
+    let ordinary_members = members(&s);
+    assert!(!ordinary_members.is_empty());
+    let (stud, bay) = (2.0 * STUD, 2.5 * STUD);
+    run(&mut s, "detail", json!({"view": "Level 1", "detail": "fine"}));
+    let before = plan_ink(&mut s);
+    let rect = |x: f64| ([x - 10.0, -30.0], [x + 10.0, 30.0]);
+    let (stud_lo, stud_hi) = rect(stud);
+    let (bay_lo, bay_hi) = rect(bay);
+    let stud_ink = before(stud_lo, stud_hi);
+    assert!(stud_ink > 0);
+    assert_eq!(before(bay_lo, bay_hi), 0);
+
+    s.phase = Some("New Construction".into());
+    run(&mut s, "door", json!({"wall": w, "offset": 950}));
+    s.phase = None;
+    for view in ["Level 1", "{3D}"] {
+        run(&mut s, "graphics", json!({"view": view, "phase": "Existing"}));
+    }
+    let ink = plan_ink(&mut s);
+    assert_eq!(ink(stud_lo, stud_hi), stud_ink, "the plan preserves the original stud");
+    assert_eq!(ink(bay_lo, bay_hi), 0, "the plan preserves the open bay");
+    assert_eq!(members(&s), ordinary_members, "the 3D view preserves the complete original member layout");
+    let at = seen(&s);
+    assert_eq!(at(stud, 1200.0), Some(w), "the original stud crosses the future opening");
+    assert_eq!(at(bay, 1200.0), None, "the infill leaves the framing bay open");
+    run(&mut s, "graphics", json!({"view": "{3D}", "phase": "New Construction", "phase_filter": "Show Previous + Demolished"}));
+    assert_eq!(members(&s), ordinary_members, "the filter excludes the new opening from framing");
+    run(&mut s, "graphics", json!({"view": "{3D}", "phase": "New Construction", "phase_filter": "Show Previous + New"}));
+    assert_ne!(members(&s), ordinary_members, "the visible door changes the member layout");
+}
+
+#[test]
+fn a_demolition_infill_respects_hidden_wall_layers_in_plan() {
+    let mut s = Session::new();
+    let w = first(&run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]], "type": "Exterior - 300mm", "height": 2700})));
+    let door = first(&run(&mut s, "door", json!({"wall": w, "offset": 800})));
+    run(&mut s, "modify", json!({"id": door, "params": {"Phase Demolished": "New Construction"}}));
+    let graphics = |hide| json!({"view": "Level 1", "phase": "New Construction", "phase_filter": "Show Previous + New", "hide": hide});
+    run(&mut s, "graphics", graphics(Vec::<&str>::new()));
+    let brick = ([790.0, 90.0], [810.0, 110.0]);
+    assert!(plan_ink(&mut s)(brick.0, brick.1) > 0, "the infill reaches the finish when visible");
+    run(&mut s, "graphics", graphics(vec!["wallfinish"]));
+    let ink = plan_ink(&mut s);
+    assert_eq!(ink(brick.0, brick.1), 0, "the infill leaves the hidden finish clear");
+    assert!(ink([790.0, -80.0], [810.0, -60.0]) > 0, "the infill still closes the visible core");
+}

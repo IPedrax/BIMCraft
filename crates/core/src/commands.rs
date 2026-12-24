@@ -22978,7 +22978,7 @@ fn detail_view(s: &mut Session, p: &Value) -> R {
         let pts = render::plan_extent(m, parent);
         pts.first().map(|&first| points_bounds(pts.iter().copied(), first))
     } else {
-        let work = render::SectionWork::new(m);
+        let work = render::SectionWork::new_for_view(m, parent);
         render::section_extent(m, &work, parent, 1.0, 1.0)
     };
     if let Some([lo, hi]) = parent_box {

@@ -891,19 +891,35 @@ fn tees(m: &Model, id: Id, w: &Wall, mid: f64) -> Vec<(Guid, [f64; 2], bool)> {
 /// Wall `id`'s framing, its members' edits laid over it ([`edit`]): none when it isn't a framed wall; an error when it can't be
 /// framed, as `Model::check` says. Kept with the model until its elements or types change (`Derived::framing`).
 pub fn wall(m: &Model, id: Id) -> Result<Option<Arc<Framing>>, String> {
-    m.derived.framing(m, id, || {
-        let mut f = unedited(m, id)?;
-        if let (Some(f), Some(w)) = (f.as_mut(), m.wall(id))
-            && let Some((_, layer)) = structure(m, w)
-        {
-            edit::apply(f, &w.framing_edits, layer);
-        }
-        Ok(f)
-    })
+    m.derived.framing(m, id, || edited(m, id, &|_| false))
+}
+
+/// [`wall`] in a view whose phase leaves out the elements `omitted` says: laid out round the doors and windows the view has.
+pub(crate) fn wall_omitting(m: &Model, id: Id, omitted: &dyn Fn(Id) -> bool) -> Result<Option<Arc<Framing>>, String> {
+    let guid = m.guid(id);
+    let hosted = |o: Id| matches!(m.elements.get(o), Some(Element::Door(op) | Element::Window(op)) if op.host == guid);
+    if m.lookup().referrers(&guid).any(|o| omitted(o) && hosted(o)) {
+        return edited(m, id, omitted).map(|f| f.map(Arc::new));
+    }
+    wall(m, id)
+}
+
+fn edited(m: &Model, id: Id, omitted: &dyn Fn(Id) -> bool) -> Result<Option<Framing>, String> {
+    let mut f = laid_out(m, id, omitted)?;
+    if let (Some(f), Some(w)) = (f.as_mut(), m.wall(id))
+        && let Some((_, layer)) = structure(m, w)
+    {
+        edit::apply(f, &w.framing_edits, layer);
+    }
+    Ok(f)
 }
 
 /// Wall `id`'s framing as its type lays it out, before its members' edits ([`edit`]).
 pub(crate) fn unedited(m: &Model, id: Id) -> Result<Option<Framing>, String> {
+    laid_out(m, id, &|_| false)
+}
+
+fn laid_out(m: &Model, id: Id, omitted: &dyn Fn(Id) -> bool) -> Result<Option<Framing>, String> {
     let Some(w) = m.wall(id) else { return Ok(None) };
     let Some(name) = m.wall_framing(w) else { return Ok(None) };
     check(m, w)?;
@@ -966,6 +982,7 @@ pub(crate) fn unedited(m: &Model, id: Id) -> Result<Option<Framing>, String> {
     let mut roughs: Vec<Rough> = m
         .lookup()
         .referrers(&guid)
+        .filter(|o| !omitted(*o))
         .filter_map(|o| {
             let e = m.elements.get(o)?;
             let (Element::Door(op) | Element::Window(op)) = e else { return None };
