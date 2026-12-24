@@ -1040,6 +1040,37 @@ fn a_doors_sill_height_raises_it_off_the_floor_from_properties() {
 }
 
 #[test]
+fn a_doors_and_a_windows_head_height_stand_under_the_sill_in_properties_and_typed_move_it() {
+    let mut h = app(r#"wall {"points": [[0, 0], [5000, 0]], "height": 3000, "base_offset": -300}
+           type {"category": "window", "name": "W", "width": 900, "height": 1200, "sill": 900}
+           type {"category": "door", "name": "D", "width": 900, "height": 2000}
+           window {"wall": 100002, "offset": 1200, "type": "W"}
+           door {"wall": 100002, "offset": 3500, "type": "D"}"#);
+    let door = find(&h, |e| matches!(e, Element::Door(_)));
+    let window = find(&h, |e| matches!(e, Element::Window(_)));
+    for (id, now, typed, sill) in [(window, "2100", "2300", 1100.0), (door, "2000", "2050", 50.0)] {
+        h.state_mut().selection = vec![id];
+        h.run();
+        assert!(field_text(&h, "Head Height").starts_with(now), "{}", field_text(&h, "Head Height"));
+        let top = |label: &str| h.get_all_by_label(label).map(|n| n.rect().top()).fold(f32::MAX, f32::min);
+        assert!(top("Sill Height") < top("Head Height") && top("Head Height") < top("Width"));
+        type_into(&mut h, "Head Height", typed);
+        key(&mut h, Key::Enter);
+        assert_eq!(field(&h, id, "sill"), json!(sill), "{}", h.state().status.text);
+    }
+    // In feet and inches: 8'-0" is 2438.4 over the level, and Undo puts the sill back.
+    h.state_mut().run("units", json!({"length": "ft-in"})).unwrap();
+    h.state_mut().selection = vec![window];
+    h.run();
+    type_into(&mut h, "Head Height", "8'");
+    key(&mut h, Key::Enter);
+    assert_eq!(field(&h, window, "sill"), json!(1238.4), "{}", h.state().status.text);
+    assert_eq!(field_text(&h, "Head Height"), "8'-0\"");
+    h.state_mut().run("undo", json!({})).unwrap();
+    assert_eq!(field(&h, window, "sill"), json!(1100.0));
+}
+
+#[test]
 fn a_selection_of_several_categories_is_narrowed_to_one_in_properties_and_its_edits_reach_only_that_one() {
     let mut h = app(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}"));
     let (walls, doors) = (ids(&h, "wall"), ids(&h, "door"));
@@ -3058,6 +3089,28 @@ fn sheets_take_views_from_the_view_tab_and_viewports_move_and_open() {
     // A double click on it opens its view.
     double_click(&mut h, P2(x + 40.0, y));
     assert_eq!(h.state().sheet, Sheet::Plan(100000));
+}
+
+#[test]
+fn place_view_offers_a_schedule_on_every_sheet_but_those_it_is_on() {
+    let mut h = app(BOX);
+    let new_sheet = |h: &mut Harness<BimApp>| {
+        press(h, "View");
+        press(h, "Sheet");
+        press(h, "OK");
+        press(h, "View");
+        press(h, "Place View");
+    };
+    new_sheet(&mut h);
+    press(&mut h, "Schedule: Door Schedule");
+    press(&mut h, "Place View");
+    assert!(h.query_by_label("Schedule: Door Schedule").is_none(), "it's on this sheet");
+    press(&mut h, "Floor Plan: Level 1");
+    // On the second sheet the schedule is offered again, the plan not.
+    new_sheet(&mut h);
+    assert!(h.query_by_label("Floor Plan: Level 1").is_none());
+    press(&mut h, "Schedule: Door Schedule");
+    assert_eq!((ids(&h, "viewport").len(), ids(&h, "schedule").len()), (3, 1));
 }
 
 #[test]
@@ -5208,7 +5261,7 @@ fn every_schedule_category_starts_with_a_capital_in_every_interface_language() {
 #[test]
 fn the_core_category_list_keeps_the_models_order_and_keys() {
     let categories = bimcraft_core::schedule::categories();
-    assert_eq!(categories.len(), 42, "with Fascias");
+    assert_eq!(categories.len(), 43, "with Fascias and Keynotes");
     assert!(categories.contains(&"wallsweep"));
     assert_eq!(categories.first().copied(), Some("propertyline"));
     assert_eq!(&categories[..4], ["propertyline", "room", "door", "window"]);
@@ -5300,6 +5353,19 @@ fn a_schedule_of_the_projects_own_is_deleted_from_the_browser_and_its_tab_closes
 }
 
 #[test]
+fn a_mark_and_comments_are_typed_in_properties_before_anything_has_one() {
+    let mut h = app("wall {\"points\": [[0, 0], [4000, 0]]}");
+    let wall = *h.state().session.model.elements.iter().find(|(_, e)| e.category() == "wall").unwrap().0;
+    assert!(h.state().session.model.parameters.is_empty());
+    h.state_mut().selection = vec![wall];
+    h.run();
+    type_role(&mut h, Role::TextInput, "Comments", "check on site");
+    type_role(&mut h, Role::TextInput, "Mark", "W-1");
+    let params = h.state().session.model.elements.get(wall).and_then(|e| e.params()).cloned().unwrap();
+    assert_eq!((params["Comments"].as_str(), params["Mark"].as_str()), (Some("check on site"), Some("W-1")));
+}
+
+#[test]
 fn a_new_schedule_takes_its_fields_filter_and_sorting_from_schedule_properties() {
     use bimcraft_core::schedule::{Filter, Op, Sort};
     let rooms = r#"wall {"points": [[5000,0],[5000,6000]], "type": "Interior - 100mm"}
@@ -5332,8 +5398,10 @@ room {"point": [2000, 3000], "name": "Living"}"#;
     press(&mut h, "Calculated Value…");
     type_role(&mut h, Role::TextInput, "Name", "Cost");
     type_role(&mut h, Role::TextInput, "Formula", "Area * 120");
+    assert!(h.query_by_label("Numbers without a unit are in mm, m² and m³").is_some());
     press(&mut h, "OK");
     let s = schedule(&h);
+    assert_eq!(s.fields[4].units, Some(bimcraft_core::schedule::reckon::FormulaUnits::of(&h.state().session.model)));
     let names: Vec<&str> = s.fields.iter().map(|f| f.name.as_str()).collect();
     assert_eq!(names, ["Number", "Name", "Level", "Area", "Cost"]);
     assert!(s.fields[3].total && s.fields[4].formula.as_deref() == Some("Area * 120"));
@@ -5346,6 +5414,22 @@ room {"point": [2000, 3000], "name": "Living"}"#;
     press(&mut h, "is greater than");
     type_role(&mut h, Role::TextInput, "Filter by:", "20");
     assert_eq!(schedule(&h).filters, [Filter { field: "Area".into(), op: Op::Greater, value: json!(20.0) }]);
+    // Only what plans show: those on its sheet, or some by name, and never both.
+    let level = h.state().session.model.elements.iter().find(|(_, e)| e.category() == "level").map(|(id, _)| *id).unwrap();
+    pick(&mut h, Role::RadioButton, "What the plans on its sheet show");
+    assert!(schedule(&h).visible_in.is_some_and(|v| v.is_sheet()));
+    assert!(h.query_by_label("On a sheet, this lists only what that sheet's plans show.").is_some());
+    pick(&mut h, Role::RadioButton, "What these plans show:");
+    assert_eq!(schedule(&h).visible_in, None, "one choice of three");
+    pick(&mut h, Role::ComboBox, "What these plans show:");
+    let plan = format!("Floor Plan: {}", h.state().session.model.view_name(level).unwrap());
+    pick(&mut h, Role::CheckBox, &plan);
+    let guid = h.state().session.model.guid(level);
+    assert_eq!(schedule(&h).visible_in, Some(bimcraft_core::schedule::VisibleIn::Views(vec![guid])));
+    // A click on the tab closes the list.
+    pick(&mut h, Role::Button, "Filter");
+    pick(&mut h, Role::RadioButton, "Everything");
+    assert_eq!(schedule(&h).visible_in, None);
     // Sorted by its area, largest first, and a row for each.
     pick(&mut h, Role::Button, "Sorting/Grouping");
     press(&mut h, "Add Sort");
@@ -5354,6 +5438,11 @@ room {"point": [2000, 3000], "name": "Living"}"#;
     pick(&mut h, Role::ComboBox, "Order");
     press(&mut h, "Descending");
     pick(&mut h, Role::CheckBox, "Itemize every instance");
+    // It adds up what it shows until told not to.
+    assert_eq!(schedule(&h).calculate, bimcraft_core::schedule::Calculate::Shown);
+    pick(&mut h, Role::CheckBox, "Calculate with the numbers shown");
+    assert_eq!(schedule(&h).calculate, bimcraft_core::schedule::Calculate::Exact);
+    pick(&mut h, Role::CheckBox, "Calculate with the numbers shown");
     let s = schedule(&h);
     assert_eq!((s.sort, s.grouped), (vec![Sort { field: "Area".into(), descending: true }], true));
     press(&mut h, "Close");
@@ -5378,6 +5467,31 @@ room {"point": [2000, 3000], "name": "Living"}"#;
     assert_eq!(h.state().sheet, Sheet::Schedule("room"));
     browse_entry(&mut h, "Room Areas");
     assert_eq!(h.state().sheet, Sheet::Table(sc));
+}
+
+#[test]
+fn a_length_field_reads_as_tags_letter_sizes_from_its_formatting() {
+    let mut h = app(&format!("{BOX}\nunits {{\"length\": \"ft-in\"}}\ndoor {{\"at\": [2000, 0], \"type\": \"Single 900 x 2100\"}}"));
+    let make = json!({"category": "door", "name": "Sizes", "fields": ["Mark", "Width", "Head Height"]});
+    assert!(h.state_mut().run("schedule", make).is_some());
+    let sc = ids(&h, "schedule")[0];
+    h.state_mut().open_sheet(Sheet::Table(sc));
+    h.run();
+    press(&mut h, "Edit Fields");
+    pick(&mut h, Role::Button, "Formatting");
+    // A mark has no size to write so.
+    pick(&mut h, Role::Button, "Mark");
+    assert!(h.query_by_label("Feet and small inches").is_none());
+    pick(&mut h, Role::Button, "Head Height");
+    // Low in the window, they lie below its fold: pressed as a screen reader does.
+    press_accesskit(&mut h, "Field formatting…");
+    h.get_by_role_and_label(Role::CheckBox, "Feet and small inches").click_accesskit();
+    h.run();
+    let Some(Element::Schedule(s)) = h.state().session.model.elements.get(sc) else { panic!("schedule {sc} is gone") };
+    assert_eq!(s.fields[2].format.as_ref().and_then(|f| f.feet_inches), Some(true));
+    press(&mut h, "Close");
+    // 2100 mm, to 1/64": 6'-10 43/64".
+    assert!(h.query_by_label("6¹⁰⁻⁴³⁄⁶⁴").is_some());
 }
 
 #[test]
@@ -7715,6 +7829,7 @@ mod groups;
 mod guides;
 mod hardscape;
 mod inspector;
+mod key_tables;
 mod korean;
 mod labels;
 mod landscape;
@@ -7756,6 +7871,7 @@ mod purge;
 mod pyaddins;
 mod qol;
 mod railing;
+mod ready_made;
 mod rebar_detail;
 mod reinforce;
 mod renovation;
@@ -7764,6 +7880,7 @@ mod ribbon_fit;
 mod rooms;
 mod run_script_shortcut;
 mod scale;
+mod schedgrid;
 mod scope_boxes;
 mod section_box;
 mod shape3d;
@@ -9060,6 +9177,30 @@ fn a_glyph_from_the_fallback_font_at_one_pixel_to_the_point() {
     h.run();
     h.render().unwrap().save(std::path::Path::new(&folder).join("fallback-1x.png")).unwrap();
 }
+/// A formula of an older file says what its numbers are, and one press puts it in the project's units.
+#[test]
+fn an_older_formula_is_put_in_the_projects_units_by_a_button() {
+    let mut h = app(r#"units {"length": "ft-in"}
+        schedule {"name": "Old", "category": "rooms", "fields": ["Name", {"name": "People", "formula": "Area / 150"}]}"#);
+    let id = ids(&h, "schedule")[0];
+    // As a file from before formulas had units holds it.
+    let mut m = (*h.state().session.model).clone();
+    if let Some(Element::Schedule(sc)) = m.elements.get_mut(id) {
+        sc.fields[1].units = None;
+    }
+    h.state_mut().session.reset(m, None);
+    h.state_mut().open_sheet(Sheet::Table(id));
+    h.run();
+    h.get_by_label("Edit Fields").click_accesskit();
+    h.run();
+    pick(&mut h, Role::Button, "People");
+    assert!(h.query_by_label("An older formula, worked out in mm, m² and m³").is_some());
+    press(&mut h, "Use Project Units");
+    assert!(h.query_by_label("Numbers without a unit are in ft, ft² and ft³").is_some());
+    let Some(Element::Schedule(sc)) = h.state().session.model.elements.get(id) else { panic!("the schedule") };
+    assert_eq!(sc.fields[1].units, Some(bimcraft_core::schedule::reckon::FormulaUnits::of(&h.state().session.model)));
+}
+
 #[test]
 fn the_window_at_a_retina_scale() {
     let Ok(folder) = std::env::var("BIMCRAFT_RETINA_DUMP") else { return };
