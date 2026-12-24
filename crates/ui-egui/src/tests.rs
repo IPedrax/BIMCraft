@@ -8898,6 +8898,7 @@ fn a_grids_type_is_chosen_in_the_type_selector_and_edited_in_its_type_properties
     assert_eq!(field(&h, grids[1], "type"), json!("Grid - Compact"));
 }
 mod background_grid;
+mod box_preview;
 mod stair_display;
 
 mod extrusion_properties;

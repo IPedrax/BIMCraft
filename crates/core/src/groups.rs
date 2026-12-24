@@ -553,14 +553,8 @@ pub fn as_picked(m: &Model, ids: &[Id], editing: Option<&Scope>) -> Vec<Id> {
     if !any(m) {
         return ids.to_vec();
     }
-    let mut out: Vec<Id> = Vec::with_capacity(ids.len());
-    for &id in ids {
-        let one = group_of(m, id).unwrap_or(id);
-        if !out.contains(&one) {
-            out.push(one);
-        }
-    }
-    out
+    let mut seen = BTreeSet::new();
+    ids.iter().map(|id| group_of(m, *id).unwrap_or(*id)).filter(|id| seen.insert(*id)).collect()
 }
 
 /// What a group of type `name` of `kind` placed at `p` on `on` (a level or a view) would hold, for a front end to draw

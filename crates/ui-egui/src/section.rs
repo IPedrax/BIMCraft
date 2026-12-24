@@ -545,14 +545,21 @@ impl BimApp {
                 hover_lit.push(id);
             }
         }
-        let lit_hover = crate::curtain::tinted_hover(&model, &self.selection, hovered);
+        // While a selection box is dragged, what it would take is lit, not what lies under the pointer.
+        let boxing = self.boxing(ui);
+        let boxed: std::collections::HashSet<Id> = self.canvas.boxed.iter().copied().filter(|_| boxing).collect();
+        let lit: Vec<Id> = lit.into_iter().filter(|id| !boxed.contains(id)).collect();
+        if boxing {
+            hover_lit.clone_from(&self.canvas.boxed);
+        }
+        let lit_hover = crate::curtain::tinted_hover(&model, &self.selection, hovered).filter(|_| !boxing);
         let mut tints: Vec<(Id, Rgb)> = lit
             .iter()
             .map(|id| (*id, rgb(canvas_pal().accent)))
             .chain(
                 hover_lit
                     .iter()
-                    .filter(|h| !lit.contains(h) && !(self.selection.contains(h) && crate::curtain::is_curtain(&model, **h)))
+                    .filter(|h| boxing || !lit.contains(h) && !(self.selection.contains(h) && crate::curtain::is_curtain(&model, **h)))
                     .map(|h| (*h, rgb(canvas_pal().hover))),
             )
             .collect();
@@ -613,6 +620,9 @@ impl BimApp {
             .is_some_and(|pipeline| self.cut.retained.paint(ui.ctx(), pipeline, &p, place, rect.min, &d, &lit, lit_hover, self.thin));
         if !kept {
             paint(&p, place, &d, &lit, lit_hover, self.thin, &[]);
+        }
+        if boxing {
+            crate::canvas::paint_hovered(&p, place, &d, &boxed, self.thin);
         }
         if modifying && let Some((x, y)) = local {
             self.project_tab
@@ -736,13 +746,14 @@ impl BimApp {
             found.dedup();
             found
         };
+        let shown = ([Arc::as_ptr(&d) as usize, image.map_or(0, |i| Arc::as_ptr(i) as usize)], view);
         // Edit Profile sketched here: its lines on the wall's face, a drag from a picked line's end holding its grip, not a box.
         let profile = self
             .sketch_face_in(Sheet::Section(id))
             .zip(render::section_camera(&model, id, view))
             .map(|(surface, (cam, _))| crate::sketch3d::Plane { cam, rect, ppp: 1.0, surface });
         let gripped = self.sketch3d_grab(ui, &response, profile);
-        let boxed = if gripped { Vec::new() } else { self.drag_box(ui, &response, rect, inside) };
+        let boxed = if gripped { Vec::new() } else { self.drag_box(ui, &response, rect, shown, inside) };
         self.cut.image = held;
         p.extend(boxed);
         p.extend(datum);
