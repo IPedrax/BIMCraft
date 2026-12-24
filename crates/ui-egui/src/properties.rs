@@ -1690,6 +1690,20 @@ pub(crate) fn wide_button(ui: &mut Ui, text: impl Into<egui::WidgetText>) -> egu
     ui.add_sized([ui.available_width(), ui.spacing().interact_size.y], Button::new(text).truncate())
 }
 
+/// What the elements of `ids` that are of `category` are called together: components of one family category by it (Structural
+/// Columns), of several as Components.
+fn named_together(m: &Model, ids: &[Id], category: &'static str) -> &'static str {
+    let mut named = ids
+        .iter()
+        .filter_map(|id| m.elements.get(id))
+        .filter(|e| m.parameter_category(e) == category)
+        .map(|e| bimcraft_core::graphics::named_category(m, e));
+    match named.next() {
+        Some(first) if named.all(|n| n == first) => first,
+        _ => category,
+    }
+}
+
 /// Element `id` as a link, by its category and its id: whether it was clicked, to select it.
 pub(crate) fn link(ui: &mut Ui, model: &Model, id: Id) -> bool {
     let text = format!("{} {id}", lang::element_category(model, id, false));
@@ -3431,7 +3445,7 @@ impl BimApp {
                     {
                         lang::element_category(&model, *first, true)
                     }
-                    _ => lang::category(category, true),
+                    _ => lang::category(named_together(&model, &ids, category), true),
                 };
                 (format!("{label} ({})", ids.len()), ids, rows(category))
             }
@@ -3473,7 +3487,13 @@ impl BimApp {
                         }
                         for (&category, n) in &categories {
                             let on = self.palette_filter.as_ref().is_some_and(|(c, _)| *c == category);
-                            if ui.selectable_label(on, format!("{} ({n})", lang::category(category, true))).clicked() {
+                            if ui
+                                .selectable_label(
+                                    on,
+                                    format!("{} ({n})", lang::category(named_together(&model, &self.selection, category), true)),
+                                )
+                                .clicked()
+                            {
                                 pick = Some(Some(category));
                             }
                         }

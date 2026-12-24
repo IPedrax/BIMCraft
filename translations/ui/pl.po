@@ -41539,6 +41539,1051 @@ msgctxt "valve box"
 msgid "In a Row"
 msgstr ""
 
+#: crates/ui-egui/src/key_tables.rs:794
+msgid "(1 row not in the file will go)"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:795
+msgid "({} rows not in the file will go)"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:1011
+msgid ", {} deleted"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:219
+msgid "1 row"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:999
+msgid "; {} can't be read"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:1252
+#: crates/ui-egui/src/properties.rs:6271
+#: crates/ui-egui/src/properties.rs:6290
+msgid "<varies>"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:905
+msgid "A column needs a name."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:332
+msgid "A key table is a list you fill in once and pick from: occupancy uses with their square feet per person, room finishes, hardware sets."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:53
+msgid "A length goes here."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:777
+msgid "A new table, {}"
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:65
+msgid "A note on this place"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:58
+msgid "A number goes here."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:455
+msgid "A row keeps its key. To take the row away, pick the whole row and press Delete."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:537
+msgid "A row needs a key."
+msgstr ""
+
+#: crates/core/src/type_mark.rs:70
+msgid "A short name for this one, which tags and schedules show"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:878
+msgid "A table needs a name."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:55
+msgid "A volume goes here."
+msgstr ""
+
+#: crates/ui-egui/src/cells.rs:668
+#: crates/ui-egui/src/cells.rs:669
+msgid "Add a column"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:56
+msgid "An angle goes here."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:54
+msgid "An area goes here."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7825
+msgid "An older formula, worked out in mm, m² and m³"
+msgstr ""
+
+#: crates/ui-egui/src/tagtypes.rs:523
+msgid "Break Long Lines"
+msgstr ""
+
+#: crates/core/src/schedule.rs:1837
+#: crates/ui-egui/src/properties.rs:383
+msgid "Building Story"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:8549
+msgid "Calculate with the numbers shown"
+msgstr ""
+
+#: crates/ui-egui/src/tagtypes.rs:529
+msgid "Center"
+msgstr "Środek"
+
+#: crates/core/src/commands.rs:3351
+#: crates/ui-egui/src/keynote_tool.rs:263
+msgid "Change Keynote"
+msgstr ""
+
+#: crates/ui-egui/src/context.rs:146
+msgid "Change Keynote…"
+msgstr ""
+
+#: crates/ui-egui/src/cells.rs:651
+msgid "Change Kind…"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:1144
+msgid "Choose what picks from this table: rooms, doors and so on"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:11184
+msgid "Click a layer or an element to number it. Tab switches between the layer and the whole element."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:11183
+msgid "Click the place the note is about."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:1197
+msgid "Click to add a row"
+msgstr ""
+
+#: crates/ui-egui/src/cells.rs:517
+msgid "Close this window and select them"
+msgstr ""
+
+#: crates/ui-egui/src/cells.rs:654
+msgid "Delete Column"
+msgstr ""
+
+#: crates/ui-egui/src/cells.rs:748
+#: crates/ui-egui/src/key_tables.rs:687
+msgid "Delete Row"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:687
+msgid "Delete Rows"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:1126
+msgid "Delete Table"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:738
+msgid "Delete {} rows?"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:720
+msgid "Delete {} rows? In use: {}."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:737
+msgid "Delete {}?"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:683
+msgid "Duplicate Table"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:748
+msgid "Each element picks"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:749
+msgid "Each type picks"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:1337
+msgid "Edit Table…"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:743
+msgid "Elements of these categories get a list to pick a row of the table from, in Properties."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:83
+msgid "Every keynote on this element shows {}, in every view."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:77
+msgid "Every keynote on this material shows {}, in every view."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:80
+msgid "Every keynote on this type shows {}, in every view."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7914
+msgid "Everything"
+msgstr ""
+
+#: crates/core/src/commands.rs:2196
+msgid "Export Key Table"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:6282
+msgid "From table {}. Change it in Manage > Key Tables."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:83
+msgid "Give this number to this element"
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:77
+#: crates/ui-egui/src/keynote_tool.rs:80
+msgid "Give this number to “{}” everywhere"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:807
+msgid "Hide"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:1213
+msgid "Hide refused"
+msgstr ""
+
+#: crates/core/src/commands.rs:2185
+#: crates/ui-egui/src/key_tables.rs:689
+msgid "Import Key Table"
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:222
+msgid "Import or Write Keynotes…"
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:193
+msgid "Import your keynotes here, or write them, then number the drawing."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:719
+msgid "In use: {} with {}."
+msgstr ""
+
+#: crates/ui-egui/src/cells.rs:748
+msgid "Insert Row Above"
+msgstr ""
+
+#: crates/ui-egui/src/cells.rs:748
+msgid "Insert Row Below"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:776
+#: crates/ui-egui/src/key_tables.rs:787
+msgid "Into"
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:297
+msgid "It becomes a note on this spot and no longer follows the element. The others are unchanged."
+msgstr ""
+
+#: crates/core/src/commands.rs:2169
+#: crates/ui-egui/src/key_tables.rs:297
+msgid "Key Tables"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8945
+msgid "Key Tables: your own tables, each a list you fill in once and pick a row of from Properties"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1111
+msgid "Key: {}"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:1205
+#: crates/ui-egui/src/keynote_tool.rs:263
+#: crates/ui-egui/src/lib.rs:3518
+#: crates/ui-egui/src/lib.rs:8381
+msgid "Keynote"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:1208
+msgid "Keynote with Text"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8379
+msgid "Keynote: click a layer or an element to number it from the project's keynotes, or pick a note in the Options Bar and click the place it is about"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:703
+#: crates/ui-egui/src/key_tables.rs:711
+msgid "Kind:"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:599
+msgid "Line {}: it has no key."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:62
+msgid "Material “{}”"
+msgstr ""
+
+#: crates/ui-egui/src/cells.rs:652
+msgid "Move Left"
+msgstr ""
+
+#: crates/ui-egui/src/cells.rs:653
+msgid "Move Right"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:685
+msgid "New Column"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:682
+msgid "New Table"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:335
+msgid "New Table…"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:375
+msgid "Nothing more to redo here."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:375
+msgid "Nothing more to undo here."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:1149
+msgid "Nothing picks from it yet"
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:235
+msgid "Number the element, not the layer under the pointer. Tab switches between them."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7824
+msgid "Numbers without a unit are in {}, {} and {}"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7918
+msgid "On a sheet, only what its floor plans and their details show, inside their crop. Opened by itself, everything."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:11803
+msgid "On a sheet, this lists only what that sheet's plans show."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:296
+msgid "Only this keynote"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:688
+msgid "Pick from This Table"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8758
+msgid "Put a view on this sheet: one not on a sheet yet, or any schedule"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:684
+msgid "Rename Table"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:791
+msgid "Replace the whole table"
+msgstr ""
+
+#: crates/ui-egui/src/cells.rs:602
+msgid "Row {}"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:985
+msgid "Row {}, {}: {} needs Yes or No, not \"{}\""
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:981
+msgid "Row {}, {}: {} needs a length, not \"{}\""
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:979
+msgid "Row {}, {}: {} needs a number, not \"{}\""
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:983
+msgid "Row {}, {}: {} needs a volume, not \"{}\""
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:980
+msgid "Row {}, {}: {} needs a whole number, not \"{}\""
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:984
+msgid "Row {}, {}: {} needs an angle, not \"{}\""
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:982
+msgid "Row {}, {}: {} needs an area, not \"{}\""
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:973
+msgid "Row {}: {}"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:1213
+msgid "Show refused"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:807
+msgid "Show…"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:404
+msgid "Some cells hold what couldn't be taken (in red). Put them right, or close again to let them go."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:1103
+msgid "Table {}"
+msgstr ""
+
+#: crates/ui-egui/src/tagtypes.rs:530
+msgid "Text Alignment"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:59
+msgid "That is too long."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:239
+msgid "The list {} in Properties is now {}."
+msgstr ""
+
+#: crates/core/src/keynotes.rs:98
+msgid "The number of the note in the project's keynotes that says what this is"
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:221
+msgid "The project has no keynotes yet."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:909
+msgid "There is a column {} already."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:538
+msgid "There is a key {} already."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:235
+msgid "There is a parameter {} already, so the list in Properties is still {}, and schedules now head its columns {} and the column's name."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:884
+msgid "There is a table {} already."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:64
+msgid "This element"
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:271
+msgid "This has no type or material to keep a number."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:8550
+msgid "Totals and formulas take each number as its column shows it, so they can be checked by hand."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:1067
+msgid "Types"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4828
+msgid "Unticked: a height that is no floor, such as the top of a footing"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:1140
+#: crates/ui-egui/src/key_tables.rs:1142
+msgid "Use On…"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:8423
+msgid "Use Project Units"
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:239
+msgid "What Is Under the Pointer"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7919
+msgid "What the plans on its sheet show"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:77
+msgid "What there is to say of this one"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7924
+msgid "What these plans show:"
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:234
+msgid "Whole Element"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:37
+msgid "Whole Number"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:52
+msgid "Whole numbers only here."
+msgstr ""
+
+#: crates/ui-egui/src/tagtypes.rs:527
+msgid "Width on Paper"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:997
+msgid "Will add {}, change {}, leave {} as they are"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:57
+msgid "Yes or No goes here."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1866
+msgid "key"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:1009
+msgid "{} added, {} changed, {} unchanged, {} refused"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:638
+msgid "{} cells pasted, {} left out."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:636
+msgid "{} cells pasted."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:627
+msgid "{} columns more than the table has were left out."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:68
+msgid "{} has keynote number {}."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:69
+msgid "{} has no keynote number yet."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:937
+msgid "{} is in Properties now."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:1333
+msgid "{} more: type to find one"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:225
+msgid "{} on {}"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:1127
+msgid "{} picks from it."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:631
+msgid "{} rows past the last were left out: they have no key. Paste with the keys in the first column to add rows."
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:658
+msgid "{} rows written to {}."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:63
+msgid "{} type “{}”"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:228
+msgid "{}, not used yet"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:228
+msgid "{}, used by {}"
+msgstr ""
+
+#: crates/ui-egui/src/key_tables.rs:604
+msgid "{}: it is there twice; the first one is taken."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:229
+msgid "“{}” is a parameter of another kind here. Rename it in Project Parameters to number elements."
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:414
+msgctxt "category"
+msgid "Railing Baluster"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:415
+msgctxt "category"
+msgid "Railing Panel"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:413
+msgctxt "category"
+msgid "Railing Post"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:412
+msgctxt "category"
+msgid "Railing Rail"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:414
+msgctxt "category-plural"
+msgid "Railing Balusters"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:415
+msgctxt "category-plural"
+msgid "Railing Panels"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:413
+msgctxt "category-plural"
+msgid "Railing Posts"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:412
+msgctxt "category-plural"
+msgid "Railing Rails"
+msgstr ""
+
+#: crates/ui-egui/src/family_browser.rs:318
+msgid "1 type"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1061
+msgid "A filled region takes up to {} loops of up to {} points each: draw fewer, or with fewer arcs."
+msgstr "Obszar wypełnienia może zawierać maksymalnie {} pętli po maksymalnie {} punktów każda: narysuj ich mniej lub użyj mniejszej liczby łuków."
+
+#: crates/ui-egui/src/editor/document.rs:789
+msgid "A title block is two-dimensional: draw it with Symbolic Line, Text, Label and Filled Region."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9348
+msgid "Add Curb to Edges: click an edge of a hardscape, a floor or a toposolid. Each click stands a curb along that edge. Esc ends."
+msgstr ""
+
+#: crates/core/src/title_starters.rs:76
+msgid "Address"
+msgstr "Adres"
+
+#: crates/ui-egui/src/family_browser.rs:231
+msgid "All Families ({})"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:791
+msgid "An annotation family is two-dimensional: draw it with Symbolic Line, Text and Filled Region."
+msgstr "Rodzina adnotacji jest dwuwymiarowa: narysuj ją za pomocą linii symbolicznej, tekstu i wypełnionego obszaru."
+
+#: crates/core/src/title_starters.rs:45
+#: crates/core/src/title_starters.rs:126
+msgid "Approved by"
+msgstr "Zatwierdził(a)"
+
+#: crates/ui-egui/src/editor/document.rs:906
+msgid "Arc: click its start and its end, then a point the arc passes through"
+msgstr "Łuk: kliknij jego początek i koniec, a następnie punkt, przez który przechodzi"
+
+#: crates/ui-egui/src/editor/views.rs:1161
+msgid "Arc: click the third point off the line through the first two"
+msgstr "Łuk: kliknij trzeci punkt poza linią przechodzącą przez dwa pierwsze"
+
+#: crates/ui-egui/src/editor.rs:1455
+msgid "Audio Visual Devices"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:440
+msgid "Balusters fill the space between the posts. Spread evenly keeps them no more than this far apart. The other choices keep them exactly this far apart, starting from the start, the centre or the end of each bay, moved by the pattern offset. Only one in each bay places a single baluster, so you can build your own pattern from several."
+msgstr "Tralki wypełniają przestrzeń między słupkami. Rozstawione równomiernie nie są oddalone od siebie o więcej niż tę wartość. Pozostałe opcje ustalają dokładnie taki odstęp, licząc od początku, środka lub końca każdego przęsła, z przesunięciem określonym przez wzór. Opcja Tylko jedna w przęśle umieszcza pojedynczą tralkę, dzięki czemu można utworzyć własny wzór z kilku elementów."
+
+#: crates/ui-egui/src/editor.rs:1452
+msgid "Beams"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:65
+#: crates/core/src/title_starters.rs:85
+#: crates/core/src/title_starters.rs:126
+msgid "Checked by"
+msgstr "Sprawdzone przez"
+
+#: crates/ui-egui/src/orbit/fascias.rs:181
+msgid "Click a roof's level eave to run the fascia along it."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:222
+msgid "Click an eave of the fascia's roof to add it to the fascia, or one it runs on to take it off."
+msgstr ""
+
+#: crates/core/src/title_starters.rs:35
+#: crates/core/src/title_starters.rs:57
+#: crates/core/src/title_starters.rs:75
+msgid "Client"
+msgstr "Klient"
+
+#: crates/core/src/title_starters.rs:44
+msgid "Created by"
+msgstr "Utworzono przez"
+
+#: crates/ui-egui/src/properties.rs:4178
+msgid "Custom ({} × {} mm)"
+msgstr "Niestandardowy ({} × {} mm)"
+
+#: crates/ui-egui/src/properties.rs:4174
+msgid "Custom…"
+msgstr "Niestandardowy…"
+
+#: crates/core/src/family/title_block.rs:276
+#: crates/ui-egui/src/select_title_block.rs:62
+msgid "Default Title Block"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:64
+#: crates/core/src/title_starters.rs:84
+msgid "Drawn by"
+msgstr "Narysowane przez"
+
+#: crates/ui-egui/src/properties.rs:5413
+msgid "Edit Type…"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1458
+msgid "Entourage"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1685
+msgid "Fill Type"
+msgstr "Typ wypełnienia"
+
+#: crates/ui-egui/src/editor/document.rs:927
+msgid "Filled Region: click its ring's corners, then its first corner again or Enter"
+msgstr "Wypełniony obszar: kliknij narożniki jego obwiedni, a następnie ponownie pierwszy narożnik lub naciśnij Enter"
+
+#: crates/ui-egui/src/editor.rs:1457
+msgid "Fire Alarm Devices"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1456
+msgid "Fire Protection"
+msgstr ""
+
+#: crates/ui-egui/src/materials.rs:463
+msgid "Identity"
+msgstr "Tożsamość"
+
+#: crates/ui-egui/src/lib.rs:9190
+msgid "In a 3D view, click a roof's level eaves to run a fascia along them."
+msgstr ""
+
+#: crates/core/src/commands.rs:3465
+#: crates/ui-egui/src/family_browser.rs:364
+#: crates/ui-egui/src/lib.rs:7387
+msgid "Insert Family"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7385
+msgid "Insert Family: the library that comes with BIMCraft, doors, windows, furniture, columns, beams and more, looked through as pictures, and the family picked loaded and placed"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:902
+msgid "Line: click its points in the plan; Enter or a double-click closes it"
+msgstr "Linia: klikaj punkty na rzucie; naciśnij Enter lub kliknij dwukrotnie, aby ją zamknąć"
+
+#: crates/ui-egui/src/family_browser.rs:430
+msgid "Load the family into the project and place it"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:173
+msgid "Make a fascia type first: load a profile family (category Profile), then a fascia type of it."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:936
+msgid "Masking Region: a filled region that hides the model under it"
+msgstr "Obszar maskujący: wypełniony obszar ukrywający znajdujący się pod nim model"
+
+#: crates/ui-egui/src/editor.rs:1453
+msgid "Mechanical Equipment"
+msgstr ""
+
+#: crates/ui-egui/src/family_browser.rs:258
+msgid "No family matches."
+msgstr ""
+
+#: crates/ui-egui/src/family_browser.rs:307
+msgid "No preview"
+msgstr ""
+
+#: crates/ui-egui/src/editor/options.rs:137
+msgid "On: 1 × 1 at 1:100 becomes 100 × 100 in the model. Off: it stays 1 × 1 in the model."
+msgstr "Wł.: element o wymiarach 1 × 1 na rysunku w skali 1:100 ma w modelu wymiary 100 × 100. Wył.: wymiary modelu pozostają 1 × 1."
+
+#: crates/ui-egui/src/railingtype.rs:381
+msgid "Only one in each bay"
+msgstr "Tylko jeden w każdym polu"
+
+#: crates/core/src/title_starters.rs:36
+msgid "Organization"
+msgstr "Organizacja"
+
+#: crates/ui-egui/src/properties.rs:5366
+msgid "Parameters you can put in braces (for example {View Name}), with this view's values:"
+msgstr ""
+
+#: crates/ui-egui/src/family_browser.rs:412
+msgid "Pick a family to insert."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9316
+msgid "Pick a wall face, centre line or end, a door, a window, a grid, or an endpoint to measure from."
+msgstr "Wskaż powierzchnię ściany, oś lub koniec ściany, drzwi, okno, siatkę osi albo punkt końcowy, od którego chcesz mierzyć."
+
+#: crates/ui-egui/src/properties.rs:2651
+msgid "Pick the fascia's Profile"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9108
+msgid "Point to a roof's eave: the edge nearest the cursor lights (its underside or its top). Click to hang a fascia from it, click one that has it to take it off; Esc ends."
+msgstr ""
+
+#: crates/core/src/title_starters.rs:56
+msgid "Project no."
+msgstr "Nr projektu."
+
+#: crates/core/src/title_starters.rs:43
+#: crates/core/src/title_starters.rs:67
+#: crates/core/src/title_starters.rs:83
+msgid "Rev."
+msgstr "Rew."
+
+#: crates/ui-egui/src/lib.rs:2365
+msgid "Roof: Fascia: in a 3D view, click a roof's level eaves to run a profile along them under the deck; corners mitre"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5554
+msgid "Select Title Block…"
+msgstr ""
+
+#: crates/ui-egui/src/reinforce.rs:421
+#: crates/ui-rune/src/discipline/reinforce.rs:248
+msgid "Select a beam, a column, a footing or a floor to reinforce first."
+msgstr "Najpierw wybierz belkę, kolumnę, stopę fundamentową lub podłogę do zbrojenia."
+
+#: crates/ui-egui/src/reinforce.rs:429
+#: crates/ui-rune/src/discipline/reinforce.rs:251
+msgid "Select elements of one kind: all beams, all columns, all footings or all floors."
+msgstr "Zaznacz elementy jednego rodzaju: wszystkie belki, kolumny, stopy fundamentowe lub podłogi."
+
+#: crates/ui-egui/src/properties.rs:5558
+msgid "Select the title block: its own parameters and Edit Family"
+msgstr ""
+
+#: crates/ui-egui/src/select_title_block.rs:57
+msgid "Select titleblocks:"
+msgstr ""
+
+#: crates/ui-egui/src/materials.rs:473
+msgid "Shading"
+msgstr "Cieniowanie"
+
+#: crates/core/src/title_starters.rs:68
+msgid "Sheet no."
+msgstr "Nr arkusza."
+
+#: crates/core/src/title_starters.rs:60
+msgid "Sheet title"
+msgstr "Tytuł arkusza"
+
+#: crates/ui-egui/src/family_browser.rs:379
+msgid "Show as"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4200
+#: crates/ui-egui/src/properties.rs:4218
+msgid "Size is {} to {} mm"
+msgstr "Rozmiar wynosi od {} do {} mm"
+
+#: crates/ui-egui/src/editor.rs:1454
+msgid "Specialty Equipment"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1451
+msgid "Structural Columns"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1689
+msgid "Symbol Fill Type"
+msgstr "Typ wypełnienia symbolu"
+
+#: crates/ui-egui/src/editor.rs:1821
+msgid "Symbol Wrap Width"
+msgstr "Szerokość zawijania symbolu"
+
+#: crates/ui-egui/src/editor/document.rs:946
+msgid "Symbolic Line: a line or an arc the family's plans draw, not part of its forms (a door's swing)"
+msgstr "Linia symboliczna: linia lub łuk rysowany na rzutach rodziny, niebędący częścią jej brył (łuk otwierania drzwi)"
+
+#: crates/ui-egui/src/lib.rs:7084
+msgid "Tag every door and window in this view that has no tag"
+msgstr "Oznacz wszystkie drzwi i okna w tym widoku, które nie mają oznaczeń"
+
+#: crates/ui-egui/src/standards.rs:674
+msgid "The built-in title box"
+msgstr "Wbudowana tabliczka rysunkowa"
+
+#: crates/core/src/codes.rs:653
+msgid "The flow method, the maximum speed, the minimum pressure at a fixture, and the equivalent lengths of pipes and fittings."
+msgstr "Metoda przepływu, maksymalna prędkość, minimalne ciśnienie przy urządzeniu oraz długości równoważne rur i kształtek."
+
+#: crates/ui-egui/src/editor/edit_label.rs:328
+msgid "The project has no parameters: make them in Manage > Project Parameters."
+msgstr ""
+
+#: crates/ui-egui/src/family_browser.rs:369
+msgid "There are no families in {}."
+msgstr ""
+
+#: crates/ui-egui/src/family_browser.rs:368
+msgid "This BIMCraft came without its family library. Load Family loads one from a file."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5393
+msgid "Title Text Type"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1124
+msgid "Trim/Extend to Corner works on a sketch's lines: edit a form's sketch (double-click the form) first."
+msgstr "Polecenie Przytnij/wydłuż do narożnika działa na liniach szkicu: najpierw edytuj szkic bryły (kliknij dwukrotnie bryłę)."
+
+#: crates/ui-egui/src/editor.rs:1820
+msgid "Wrap Width"
+msgstr "Szerokość zawijania"
+
+#: crates/ui-egui/src/properties.rs:1551
+msgid "`{}` is not a number from {} to {}"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1523
+msgid "`{}` is not a pen from 0 to {}"
+msgstr ""
+
+#: crates/ui-egui/src/family_browser.rs:319
+msgid "in the project"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:3515
+msgid "open a sheet to drop a schedule on it"
+msgstr "otwórz arkusz, aby umieścić na nim zestawienie"
+
+#: crates/ui-egui/src/family_browser.rs:318
+msgid "{} types"
+msgstr ""
+
+#: crates/ui-egui/src/editor/modify.rs:611
+msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
+msgstr "{} działa na liniach szkicu: najpierw edytuj szkic formy (kliknij dwukrotnie formę)."
+
+#: crates/ui-egui/src/lang.rs:367
+#: crates/ui-rune/src/props/names.rs:47
+msgctxt "category"
+msgid "Audio Visual Device"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:370
+#: crates/ui-rune/src/props/names.rs:50
+msgctxt "category"
+msgid "Entourage"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:369
+#: crates/ui-rune/src/props/names.rs:49
+msgctxt "category"
+msgid "Fire Alarm Device"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:368
+#: crates/ui-rune/src/props/names.rs:48
+msgctxt "category"
+msgid "Fire Protection"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:365
+#: crates/ui-rune/src/props/names.rs:45
+msgctxt "category"
+msgid "Mechanical Equipment"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:366
+#: crates/ui-rune/src/props/names.rs:46
+msgctxt "category"
+msgid "Specialty Equipment"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:367
+#: crates/ui-rune/src/props/names.rs:47
+msgctxt "category-plural"
+msgid "Audio Visual Devices"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:370
+#: crates/ui-rune/src/props/names.rs:50
+msgctxt "category-plural"
+msgid "Entourage"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:369
+#: crates/ui-rune/src/props/names.rs:49
+msgctxt "category-plural"
+msgid "Fire Alarm Devices"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:368
+#: crates/ui-rune/src/props/names.rs:48
+msgctxt "category-plural"
+msgid "Fire Protection"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:365
+#: crates/ui-rune/src/props/names.rs:45
+msgctxt "category-plural"
+msgid "Mechanical Equipment"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:366
+#: crates/ui-rune/src/props/names.rs:46
+msgctxt "category-plural"
+msgid "Specialty Equipment"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "margines wiązania 0,75 in (19,05 mm)"

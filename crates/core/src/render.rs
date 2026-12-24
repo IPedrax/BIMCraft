@@ -2333,6 +2333,43 @@ pub fn plan(m: &Model, level: impl Key, width: u32, height: u32) -> Drawing {
     draw_plan(m, level, view, false, annotation(m, level, view), scale_of(m, level), true)
 }
 
+/// The plan of `level` and nothing of the view's own, no name lettered, filling a picture of `width` by `height` px: a
+/// family's preview.
+pub(crate) fn bare_plan(m: &Model, level: impl Key, width: u32, height: u32) -> Drawing {
+    let level = m.guid(level);
+    let shows = plan_shows(m, level);
+    let lo = shows.iter().fold(P2(f64::MAX, f64::MAX), |a, p| P2(a.0.min(p.0), a.1.min(p.1)));
+    let hi = shows.iter().fold(P2(f64::MIN, f64::MIN), |a, p| P2(a.0.max(p.0), a.1.max(p.1)));
+    let (lo, hi) = if shows.is_empty() { (P2(-500.0, -500.0), P2(500.0, 500.0)) } else { (lo, hi) };
+    let room = |px: u32, long: f64| f64::from(px) * 0.9 / long.max(50.0);
+    let scale = room(width, hi.0 - lo.0).min(room(height, hi.1 - lo.1));
+    let view = View { angle: 0.0, scale, cx: (lo.0 + hi.0) / 2.0, cy: (lo.1 + hi.1) / 2.0, width, height };
+    // Symbols reach past what a plan is fitted to (a leaf's swing): drawn small first, to see how far.
+    let small = View { scale: scale / 4.0, ..view };
+    // Its pens as wide as a sheet's on the screen, however near the family is seen.
+    let draw = |view: View| draw_plan(m, level, view, false, annotation(m, level, view), sheet::DENSITY * 1.2 / view.scale, false);
+    let (mut lo, mut hi) = ((f32::MAX, f32::MAX), (f32::MIN, f32::MIN));
+    for prim in &draw(small).prims {
+        let points = match prim {
+            Prim::Line { pts, .. } => std::slice::from_ref(pts),
+            Prim::Fill { rings, .. } => rings.as_slice(),
+            _ => &[],
+        };
+        for p in points.iter().flatten().filter(|p| p.0.is_finite() && p.1.is_finite()) {
+            lo = (lo.0.min(p.0), lo.1.min(p.1));
+            hi = (hi.0.max(p.0), hi.1.max(p.1));
+        }
+    }
+    if lo.0 > hi.0 || lo.1 > hi.1 {
+        return draw(view);
+    }
+    let across = |a: f32, b: f32| f64::from(b - a) / small.scale;
+    let scale = room(width, across(lo.0, hi.0)).min(room(height, across(lo.1, hi.1)));
+    let middle = |a: f32, b: f32, px: u32| (f64::from(a + b) - f64::from(px)) / 2.0 / small.scale;
+    let view = View { scale, cx: view.cx + middle(lo.0, hi.0, width), cy: view.cy - middle(lo.1, hi.1, height), ..view };
+    draw(view)
+}
+
 /// What a plan of `level` takes on paper: all it shows, or cropped, its crop region and the grids'
 /// ends at its edges.
 pub(crate) fn plan_extent(m: &Model, level: impl Key) -> Vec<P2> {
@@ -8205,6 +8242,10 @@ fn component(d: &mut Drawing, m: &Model, pieces: &[crate::family::Piece], no_fil
     }
 }
 
+/// The shortest stretch of a component's edge a plan draws where forms over it hide the rest, mm: what a form with a hole covers
+/// is split into pieces that meet to within rounding, and an edge under it would show through as a dot at each joint.
+const HAIR: f64 = 0.01;
+
 fn component_rings<'a>(
     d: &mut Drawing,
     m: &Model,
@@ -8248,14 +8289,14 @@ fn component_rings<'a>(
             hidden.sort_by(|x, y| x.0.total_cmp(&y.0));
             let mut at = 0.0;
             for (s0, s1) in hidden {
-                if s0 > at {
+                if s0 > at + HAIR {
                     let (from, to) = (a + u * at, a + u * s0);
                     d.line(&[from, to], BY_CATEGORY, INK, false);
                     edge(i, from, to);
                 }
                 at = f64::max(at, s1);
             }
-            if at < len {
+            if at == 0.0 || at < len - HAIR {
                 let from = a + u * at;
                 d.line(&[from, b], BY_CATEGORY, INK, false);
                 edge(i, from, b);

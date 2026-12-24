@@ -1,0 +1,184 @@
+{
+ "category": "furniture",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A leg of radius r0 at the floor and r1 at the top, leaning from a to b\nfn leg(a, b, r0, r1) { let s = loft(ngon(r0, 20), ngon(r1, 20).move(b[0] - a[0], b[1] - a[1]), b[2] - a[2]); s.move(a[0], a[1], a[2]) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\n// Rings for it: a rounded rectangle, and an ellipse\nfn rr(x0, y0, x1, y1, r, z) {\n    r = max(1.0, min(r * 1.0, min(x1 - x0, y1 - y0) / 2.0 - 0.5));\n    let q = [];\n    for c in [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]] {\n        for i in 0..=3 { let a = c[2] + i * 30; q.push([c[0] + r * cosd(a), c[1] + r * sind(a), z]); }\n    }\n    q\n}\n// An upright slab with rounded corners in plan\nfn rbox(x0, y0, z0, x1, y1, z1, r) { stack([rr(x0, y0, x1, y1, r, z0), rr(x0, y0, x1, y1, r, z1)]) }\n// Four leaning legs under a w by d top, its back on y 0\nfn legs(w, d, h, inset, splay, r0, r1) {\n    let q = [];\n    for s in [-1, 1] { for y in [-inset, -d + inset] {\n        let sy = if y == -inset { 1 } else { -1 };\n        q.push(leg([s * (w / 2 - inset + splay), y + sy * splay, 0], [s * (w / 2 - inset), y, h], r0, r1));\n    } }\n    q\n}\n// A cabinet's front from (x0, z0) to (x1, z1), standing before y, with a shadow gap round it\nfn front(x0, z0, x1, z1, y) { bx(x0 + 2, y - 19, z0 + 2, x1 - 2, y, z1 - 2) }\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\nfor l in legs(w, d, h - 130, 50, 25, 10, 16) { o.push(l.material(p.Wood_Material)); }\no.push(bx(-w / 2 + 20, -d + 25, h - 130, w / 2 - 20, -10, h - 22).material(p.Wood_Material));\no.push(rbox(-w / 2, -d, h - 22, w / 2, 0, h, 40).material(p.Wood_Material));\nfor i in 0..3 { let e = (w - 44.0) / 3; let x = -w / 2 + 22 + e * i; o.push(front(x, h - 128, x + e, h - 26, -d + 25).material(p.Wood_Material)); o.push(cyl(0, 0, 9, 0, 20).rotate_x(90).move(x + e / 2, -d + 6, h - 77).material(p.Metal_Material)); }\nlet r = p.Mirror_Diameter / 2;\no.push(cyl(0, 0, r, 0, 14).rotate_x(90).move(0, -30, h + 60 + r).material(p.Metal_Material));\no.push(cyl(0, 0, r - 12, 0, 4).rotate_x(90).move(0, -44, h + 60 + r).material(p.Mirror_Material));\no.push(cyl(0, -36, 9, h, h + 70).material(p.Metal_Material));\no\n",
+   "from": 0.0,
+   "guid": "9dc30581-9f21-439d-ba6b-287c554db991",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998124,
+   "to": 0.0
+  }
+ ],
+ "name": "Dressing Table",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 1100
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 450
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 750
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Mirror Diameter",
+   "value": 600
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Wood Material",
+   "value": "Walnut"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Mirror Material",
+   "value": "Mirror"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Metal Material",
+   "value": "Brass"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "Oak": {
+   "Metal Material": "Black Steel",
+   "Wood Material": "Oak"
+  },
+  "Walnut": {}
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Brass": {
+   "color": [
+    190,
+    154,
+    86
+   ]
+  },
+  "Mirror": {
+   "color": [
+    206,
+    218,
+    224
+   ]
+  },
+  "Oak": {
+   "color": [
+    201,
+    166,
+    118
+   ],
+   "texture": {
+    "kind": "boards",
+    "size": [
+     1200,
+     1000
+    ]
+   }
+  },
+  "Walnut": {
+   "color": [
+    110,
+    76,
+    52
+   ],
+   "texture": {
+    "kind": "boards",
+    "size": [
+     1200,
+     1000
+    ]
+   }
+  }
+ }
+}

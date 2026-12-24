@@ -10728,7 +10728,7 @@ mod scan_plan_tests {
 /// Element `id` as the window names it: what it is, then its id ("Wall 100002").
 pub(crate) fn named(m: &Model, id: Id) -> String {
     match m.elements.get(id) {
-        Some(e) => format!("{} {id}", crate::lang::category(e.category(), false)),
+        Some(e) => format!("{} {id}", crate::lang::category(bimcraft_core::graphics::named_category(m, e), false)),
         None => id.to_string(),
     }
 }

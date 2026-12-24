@@ -1612,7 +1612,7 @@ pub(super) fn ghosted(f: &Family, values: &BTreeMap<String, bimcraft_core::famil
 }
 
 /// The categories a family may be of, in the order they're offered.
-pub(crate) const CATEGORIES: [Category; 30] = [
+pub(crate) const CATEGORIES: [Category; 39] = [
     Category::Furniture,
     Category::Casework,
     Category::Plumbing,
@@ -1635,6 +1635,15 @@ pub(crate) const CATEGORIES: [Category; 30] = [
     Category::Rack,
     Category::Planting,
     Category::Site,
+    Category::Column,
+    Category::StructuralColumn,
+    Category::Beam,
+    Category::Mechanical,
+    Category::Specialty,
+    Category::AudioVisual,
+    Category::FireProtection,
+    Category::FireAlarm,
+    Category::Entourage,
     Category::Lighting,
     Category::Generic,
     Category::Profile,
@@ -1698,6 +1707,15 @@ pub(crate) fn category_label(c: Category) -> String {
         Category::Rack => msg!("Racks"),
         Category::Planting => msg!("Planting"),
         Category::Site => msg!("Site"),
+        Category::Column => msg!("Columns"),
+        Category::StructuralColumn => msg!("Structural Columns"),
+        Category::Beam => msg!("Beams"),
+        Category::Mechanical => msg!("Mechanical Equipment"),
+        Category::Specialty => msg!("Specialty Equipment"),
+        Category::AudioVisual => msg!("Audio Visual Devices"),
+        Category::FireProtection => msg!("Fire Protection"),
+        Category::FireAlarm => msg!("Fire Alarm Devices"),
+        Category::Entourage => msg!("Entourage"),
         Category::Lighting => msg!("Lighting"),
         Category::Generic => msg!("Generic"),
         Category::Door => "Door",
@@ -2302,6 +2320,10 @@ pub(crate) fn read_family_file(path: &std::path::Path) -> Result<(String, Family
     let mut v: Value = serde_json::from_str(&text).map_err(|e| format!("{} isn't a family: {e}", path.display()))?;
     let name = v.as_object_mut().and_then(|o| o.remove("name")).and_then(|n| n.as_str().map(String::from));
     let stem = path.file_stem().map(|s| s.to_string_lossy().trim().to_string()).unwrap_or_default();
+    if let Some(o) = v.as_object_mut() {
+        // The materials it brings are a project's: Load Family takes them.
+        bimcraft_core::family_library::take_materials(o);
+    }
     let mut family: Family = serde_json::from_value(v).map_err(|e| format!("{} isn't a family: {e}", path.display()))?;
     // Its labels as they letter now (an older build's space between two parts kept in their suffixes), as loading it does.
     family.settle_labels();

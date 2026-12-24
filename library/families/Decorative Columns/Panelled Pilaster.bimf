@@ -1,0 +1,133 @@
+{
+ "category": "column",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// A flat outline drawn upright (x and z), as thick as from y0 to y1\nfn slab(profile, y0, y1) { extrude(profile, y1 - y0).rotate_x(90).move(0, y1, 0) }\n// A window's ring from (x0, z0) to (x1, z1), f wide, between y0 and y1\nfn ring(x0, z0, x1, z1, f, y0, y1) { slab(rect(x0, z0, x1, z1).hole(rect(x0 + f, z0 + f, x1 - f, z1 - f)), y0, y1) }\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\no.push(bx(-w / 2, -d, 0, w / 2, 0, 160));\no.push(bx(-w / 2 + 12, -d + 12, 160, w / 2 - 12, 0, 190));\nlet a = w / 2 - 30;\nlet y = -d + 30;\no.push(slab(rect(-a, 190, a, h - 220).hole(rect(-a + 60, 270, a - 60, h - 300)), y, 0));\no.push(bx(-a + 60, y + 18, 270, a - 60, 0, h - 300));\no.push(ring(-a + 75, 285, a - 75, h - 315, 14, y + 6, y + 18));\no.push(bx(-w / 2 + 18, -d + 18, h - 220, w / 2 - 18, 0, h - 190));\no.push(bx(-w / 2 + 28, -d + 28, h - 190, w / 2 - 28, 0, h - 110));\no.push(slab(polygon([[-w / 2 + 28, h - 110], [w / 2 - 28, h - 110], [w / 2 + 10, h - 50], [-w / 2 - 10, h - 50]]), -d - 10, 0));\no.push(bx(-w / 2 - 20, -d - 20, h - 50, w / 2 + 20, 0, h));\no = mt(o, p.Body_Material);\no\n",
+   "from": 0.0,
+   "guid": "4ecfd056-5ab3-499d-afb3-61b1eefe5ef0",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 997925,
+   "to": 0.0
+  }
+ ],
+ "name": "Panelled Pilaster",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 450
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 120
+  },
+  {
+   "group": "dimensions",
+   "instance": true,
+   "kind": "length",
+   "name": "Height",
+   "value": 3000
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Body Material",
+   "value": "White Lacquer"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "450": {},
+  "600 Stone": {
+   "Body Material": "Pale Stone",
+   "Depth": 160,
+   "Width": 600
+  }
+ },
+ "materials": {
+  "Pale Stone": {
+   "color": [
+    228,
+    225,
+    218
+   ]
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}

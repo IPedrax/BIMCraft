@@ -146,8 +146,9 @@ remembered else the `Family:Type` name, and a type object only where IFC4 has a 
 `*StandardCase` or a flow terminal), with the predefined type but `USERDEFINED`, which a type object would have to name. A
 class IFC4 doesn't have (IFC4X3's `IfcKerb`) goes out as a proxy, `USERDEFINED`, its object type the class. The `family`
 command sets it (`ifc`, written in capitals, `null` to forget it) and `Family::check` refuses what IFC can't write: a class that
-isn't `IFC` and capitals, a predefined type of anything but capitals, digits and `_`, an object type of more than a line. A
-family of another category keeps what it remembers but goes out as its category says. An older BIMCraft leaves `ifc` out of
+isn't `IFC` and capitals, a predefined type of anything but capitals, digits and `_`, an object type of more than a line. So
+does a family of a category in `Category::SORTED` (mechanical and specialty equipment, columns, beams…), which goes out as its
+category's class where it has none; a family of another category keeps what it remembers but goes out as its category says. An older BIMCraft leaves `ifc` out of
 a project and opens it, its components going out as proxies, so the field took no `FORMAT` step.
 A generic family is full at `family::MAX_FORMS` forms or `MAX_PLANES` less three planes. Then its types go on in a family of
 the same name and class numbered on, `Bolt assembly (2)`, `(3)`, up to `import::MAX_NAMESAKES` (100); past that a product is
@@ -1532,8 +1533,10 @@ is mitred along the bisector (`stations`); where a bend's set-backs either side 
 inside times tan of half the turn) are longer than it, or the path turns back, it is refused ("would fold over itself").
 A Swept Blend's rings are interpolated along the path's length. Every solid is closed and turned out by its signed volume
 (no volume refused), capped where the path is open. On a level host a sweep's plan outline is the band it covers
-(`Piece::holes` carries the hole of one round a closed path, which `render::component` draws), else the hull of its
-triangles, as for any form not flat on a level plane. IFC writes the triangles as every form's (a closed face set).
+(`Piece::holes` carries the hole of one round a closed path, which `render::component` draws), else its triangles' outline
+seen from above (`family/silhouette.rs`: an H column's flanges, a tube's hole), or their hull where the solid hangs over
+itself. A component's symbols draw in the line style they name (`Mark::Styled`), in the category's pen when the project
+hasn't it. IFC writes the triangles as every form's (a closed face set).
 
 Constraints (F7) reach a Blend's base and top and a sweep's path: they are `Form::plane_lines`, the sketch then the top,
 whose vertices join within one group only (a base corner and a top corner over each other stay two); a Blend's First and

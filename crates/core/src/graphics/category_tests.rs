@@ -54,10 +54,37 @@ fn model_categories_hold_each_family_category_and_no_component_row() {
         assert_eq!(named, json!(key));
         assert!(COMPONENTS.contains(&key), "{key}");
     }
+    // A column's and a beam's share the row of the project's own.
+    for c in crate::family::Category::SORTED {
+        let key = super::component_category(c).unwrap();
+        assert_eq!(serde_json::to_value(c).unwrap(), json!(key));
+        assert!(MODEL.contains(&key), "{key}");
+        assert_eq!(COMPONENTS.contains(&key), !["column", "structuralcolumn", "beam"].contains(&key), "{key}");
+    }
     // A door's or a window's family is placed in a wall, as a door or a window: it is no component.
     assert!(super::component_category(crate::family::Category::Door).is_none());
     assert!(super::component_category(crate::family::Category::Window).is_none());
-    assert_eq!(COMPONENTS.len(), 26);
+    assert_eq!(COMPONENTS.len(), 32);
+}
+
+/// A column's family is a Column to the views, the filter and the schedules, and goes to IFC as one.
+#[test]
+fn a_column_familys_component_is_a_column_wherever_its_category_is_named() {
+    let mut s = Session::new();
+    house(&mut s);
+    let form = json!([{"code": "box(300, 300, 3000)"}]);
+    run(&mut s, "family", json!({"name": "Post", "category": "structuralcolumn", "types": {"A": {}}, "forms": form}));
+    let post = place(&mut s, "Post", [2000.0, 2000.0]);
+    let sofa = place(&mut s, "Desk", [4000.0, 2000.0]);
+    let e = s.model.elements.get(post).unwrap();
+    assert_eq!(super::category_of(&s.model, e), "structuralcolumn");
+    assert_eq!(super::named_category(&s.model, e), "structuralcolumn");
+    let by = crate::selection::groups(&s.model, &[post, sofa], crate::selection::CATEGORY);
+    assert_eq!(by.iter().map(|g| g.value.as_str()).collect::<Vec<_>>(), ["furniture", "structuralcolumn"]);
+    run(&mut s, "graphics", json!({"view": 100000, "hide": ["structuralcolumn"]}));
+    assert!(!shown(&s, 100000, post) && shown(&s, 100000, sofa));
+    let ifc = crate::ifc::export(&s.model);
+    assert!(ifc.contains("IFCCOLUMN(") && ifc.contains(".COLUMN."), "a column in IFC");
 }
 
 #[test]

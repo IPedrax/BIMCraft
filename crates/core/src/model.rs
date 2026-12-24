@@ -497,6 +497,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 23 also: a plan or a view template may name kinds it tags as they are drawn (`Graphics.tag_new`, `controls: "tags"`), and a tag be one
 /// its view placed (`Tag.by_view`). An earlier build of 22 leaves these out of a file and lists them: its views tag nothing by themselves,
 /// and every tag is the user's. A file without them needs no step.
+/// 23 also: families may be of the categories in [`crate::family::Category::SORTED`] (columns, beams, mechanical and specialty
+/// equipment, …). An earlier build leaves such a family out, and its components with it; a file without one needs no step.
 pub const FORMAT: u32 = 23;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;

@@ -1,0 +1,339 @@
+{
+ "category": "door",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// outlines a solid by its hull\nfn wrap(cx, cy, a, b, k, from, to, n, z0, z1) {\n    let q = [];\n    let at = |i, e| [cx + (a - e) * cosd(from + (to - from) * i / (n * 1.0)), cy + (b - e) * sind(from + (to - from) * i / (n * 1.0))];\n    for i in 0..n { q.push(extrude(polygon([at.call(i, 0), at.call(i + 0.5, 0), at.call(i + 1, 0), at.call(i + 1, k), at.call(i, k)]), z0, z1)); }\n    q\n}\n// A flat outline drawn upright (x and z), as thick as from y0 to y1\nfn slab(profile, y0, y1) { extrude(profile, y1 - y0).rotate_x(90).move(0, y1, 0) }\n// A window's ring from (x0, z0) to (x1, z1), f wide, between y0 and y1\nfn ring(x0, z0, x1, z1, f, y0, y1) { slab(rect(x0, z0, x1, z1).hole(rect(x0 + f, z0 + f, x1 - f, z1 - f)), y0, y1) }\n\n// ---- the family ----\nlet w = p.Width;\nlet h = p.Height;\nlet t = p.Wall_Thickness;\nlet o = [];\nlet r = min(p.Diameter, w) / 2.0;\nlet e = min(p.Door_Height, h - 200);\no.push(extrude(ngon(r, 36), h - 30, h).material(p.Frame_Material));\no.push(extrude(ngon(r, 36).hole(ngon(r - 45, 36)), e, h - 30).material(p.Frame_Material));\no.push(extrude(ngon(r - 45, 36), e, e + 30).material(p.Frame_Material));\nfor s in [0, 180] {\n    o.push(mt(wrap(0, 0, r - 12, r - 12, 14, s - 42, s + 42, 7, 60, e), p.Glass_Material));\n    o.push(mt(wrap(0, 0, r, r, 40, s - 42, s + 42, 7, 0, 60), p.Frame_Material));\n    for a in [s - 43, s + 43] { o.push(bx(r - 50, -25, 0, r, 25, e).rotate_z(a).material(p.Frame_Material)); }\n}\nlet n = max(min(p.Wings, 6), 3);\nfor i in 0..n { let a = i * 360.0 / n + 45;\n    o.push(ring(30, 20, r - 60, e - 15, 55, -20, 20).rotate_z(a).material(p.Frame_Material));\n    o.push(slab(rect(80, 70, r - 110, e - 65), -5, 5).rotate_z(a).material(p.Glass_Material));\n    o.push(rod([[r * 0.35, 20, 1050], [r * 0.35, 70, 1050], [r * 0.75, 70, 1050], [r * 0.75, 20, 1050]], 11).rotate_z(a).material(p.Frame_Material)); }\no.push(cyl(0, 0, 35, 0, e).material(p.Frame_Material));\n// where the wall is wider than the drum, its reveal\no.push(bx(-w / 2, -t / 2, h - 30, w / 2, t / 2, h).material(p.Frame_Material));\no\n",
+   "from": 0.0,
+   "guid": "3627a931-25f2-4881-9e9a-4e7f5f366aec",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998335,
+   "to": 0.0,
+   "visibility": {
+    "plan": false
+   }
+  }
+ ],
+ "name": "Revolving Door",
+ "operation": "fixed",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Diameter",
+   "value": 2400
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 2400
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 2600
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Sill Height",
+   "value": 0
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Door Height",
+   "value": 2200
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Wings",
+   "value": 4
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Frame Material",
+   "value": "Black Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Glass Material",
+   "value": "Clear Glass"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "arc": {
+    "centre": [
+     "0",
+     "0"
+    ],
+    "from": -42.0,
+    "radius": "Diameter / 2",
+    "to": 42.0
+   },
+   "guid": "e47c20f7-b055-4574-a9d6-2770ff138cdd",
+   "id": 998346,
+   "visibility": {}
+  },
+  {
+   "arc": {
+    "centre": [
+     "0",
+     "0"
+    ],
+    "from": 138.0,
+    "radius": "Diameter / 2",
+    "to": 222.0
+   },
+   "guid": "3d39335f-f419-4c5a-9fc8-718fbfa12dbc",
+   "id": 998345,
+   "visibility": {}
+  },
+  {
+   "arc": {
+    "centre": [
+     "0",
+     "0"
+    ],
+    "from": -42.0,
+    "radius": "Diameter / 2 - 40",
+    "to": 42.0
+   },
+   "guid": "498af3ce-01d2-4224-acaf-a76eb2d78f00",
+   "id": 998344,
+   "visibility": {}
+  },
+  {
+   "arc": {
+    "centre": [
+     "0",
+     "0"
+    ],
+    "from": 138.0,
+    "radius": "Diameter / 2 - 40",
+    "to": 222.0
+   },
+   "guid": "d52fb1e0-21e4-4eca-8ec8-f7d0fbac2868",
+   "id": 998343,
+   "visibility": {}
+  },
+  {
+   "guid": "73c58e3d-f76f-4bcb-a21b-d086701cc5e9",
+   "id": 998342,
+   "line": [
+    [
+     "0 - (Diameter / 2 - 60) * 0.7071",
+     "0 - (Diameter / 2 - 60) * 1 * 0.7071"
+    ],
+    [
+     "(Diameter / 2 - 60) * 0.7071",
+     "(Diameter / 2 - 60) * 1 * 0.7071"
+    ]
+   ],
+   "subcategory": "Opening",
+   "visibility": {},
+   "visible": "Wings = 4"
+  },
+  {
+   "guid": "30e2073c-bd57-4714-9f76-fa1016ef9b84",
+   "id": 998341,
+   "line": [
+    [
+     "0 - (Diameter / 2 - 60) * 0.7071",
+     "0 - (Diameter / 2 - 60) * -1 * 0.7071"
+    ],
+    [
+     "(Diameter / 2 - 60) * 0.7071",
+     "(Diameter / 2 - 60) * -1 * 0.7071"
+    ]
+   ],
+   "subcategory": "Opening",
+   "visibility": {},
+   "visible": "Wings = 4"
+  },
+  {
+   "guid": "9bfc1557-17d7-4207-84cf-09486dfc2521",
+   "id": 998340,
+   "line": [
+    [
+     "0",
+     "0"
+    ],
+    [
+     "(Diameter / 2 - 60) * 0.7071",
+     "(Diameter / 2 - 60) * 0.7071"
+    ]
+   ],
+   "subcategory": "Opening",
+   "visibility": {},
+   "visible": "Wings = 3"
+  },
+  {
+   "guid": "d631289e-f878-4189-b625-4d6022dbe1b2",
+   "id": 998339,
+   "line": [
+    [
+     "0",
+     "0"
+    ],
+    [
+     "(Diameter / 2 - 60) * -0.9659",
+     "(Diameter / 2 - 60) * 0.2588"
+    ]
+   ],
+   "subcategory": "Opening",
+   "visibility": {},
+   "visible": "Wings = 3"
+  },
+  {
+   "guid": "68c9398a-827e-438d-906d-aedc95e31a6c",
+   "id": 998338,
+   "line": [
+    [
+     "0",
+     "0"
+    ],
+    [
+     "(Diameter / 2 - 60) * 0.2588",
+     "(Diameter / 2 - 60) * -0.9659"
+    ]
+   ],
+   "subcategory": "Opening",
+   "visibility": {},
+   "visible": "Wings = 3"
+  },
+  {
+   "guid": "0e76c485-5670-4c35-8b67-90fa9f6ae76c",
+   "id": 998337,
+   "line": [
+    [
+     "Diameter / 2 * 0.7431",
+     "0 - Diameter / 2 * 0.6691"
+    ],
+    [
+     "(Diameter / 2 - 40) * 0.7431",
+     "0 - (Diameter / 2 - 40) * 0.6691"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "df888809-2c38-44e6-805c-9ba221db3acb",
+   "id": 998336,
+   "line": [
+    [
+     "-Diameter / 2 * 0.7431",
+     "0 - Diameter / 2 * 0.6691"
+    ],
+    [
+     "-(Diameter / 2 - 40) * 0.7431",
+     "0 - (Diameter / 2 - 40) * 0.6691"
+    ]
+   ],
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "2100 Three Wing": {
+   "Diameter": 2100,
+   "Width": 2100,
+   "Wings": 3
+  },
+  "2400 Four Wing": {},
+  "3000 Four Wing": {
+   "Diameter": 3000,
+   "Height": 2700,
+   "Width": 3000
+  }
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Clear Glass": {
+   "color": [
+    178,
+    206,
+    222
+   ],
+   "transparency": 70
+  }
+ }
+}

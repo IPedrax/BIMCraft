@@ -162,6 +162,9 @@ mod family_form_subcategory_tests;
 mod family_group_tests;
 #[cfg(test)]
 mod family_label_tests;
+pub mod family_library;
+#[cfg(test)]
+mod family_library_tests;
 #[cfg(test)]
 mod family_model_line_view_tests;
 #[cfg(test)]

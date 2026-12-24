@@ -1,0 +1,297 @@
+{
+ "category": "door",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\n// Rings for it: a rounded rectangle, and an ellipse\nfn rr(x0, y0, x1, y1, r, z) {\n    r = max(1.0, min(r * 1.0, min(x1 - x0, y1 - y0) / 2.0 - 0.5));\n    let q = [];\n    for c in [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]] {\n        for i in 0..=3 { let a = c[2] + i * 30; q.push([c[0] + r * cosd(a), c[1] + r * sind(a), z]); }\n    }\n    q\n}\n// An upright slab with rounded corners in plan\nfn rbox(x0, y0, z0, x1, y1, z1, r) { stack([rr(x0, y0, x1, y1, r, z0), rr(x0, y0, x1, y1, r, z1)]) }\n\n// ---- the family ----\nlet w = p.Width;\nlet h = p.Height;\nlet t = p.Wall_Thickness;\nlet o = [];\nlet y = -t / 2;\nlet a = h * 0.38;\no.push(bx(-w / 2, y - 60, 0, w / 2, y - 54, a).material(p.Curtain_Material));\no.push(bx(-w / 2, y - 60, a, w / 2, y - 54, a + 700).material(p.Window_Material));\no.push(bx(-w / 2, y - 60, a + 700, w / 2, y - 54, h).material(p.Curtain_Material));\nfor z in [0, a - 20, a + 700, h * 0.85] { o.push(bx(-w / 2, y - 72, z, w / 2, y - 42, z + 45).material(p.Frame_Material)); }\nfor s in [-1, 1] { o.push(bx(min(s * (w / 2 - 20), s * (w / 2 + 160)), y - 150, 0, max(s * (w / 2 - 20), s * (w / 2 + 160)), y, h).material(p.Frame_Material)); o.push(bx(min(s * (w / 2 + 50), s * (w / 2 + 90)), y - 153, 600, max(s * (w / 2 + 50), s * (w / 2 + 90)), y - 150, 1600).material(\"Flame\")); }\no.push(rbox(-w / 2 - 170, y - 420, h, w / 2 + 170, y, h + 420, 40).material(p.Frame_Material));\no\n",
+   "from": 0.0,
+   "guid": "fe28154a-0824-4a96-ae13-9d6f9418c843",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998300,
+   "to": 0.0,
+   "visibility": {
+    "plan": false
+   }
+  }
+ ],
+ "name": "High-Speed Door",
+ "operation": "roller",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 3000
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 3500
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Sill Height",
+   "value": 0
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Frame Width",
+   "value": 80
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Curtain Material",
+   "value": "Signal Red"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Window Material",
+   "value": "Clear Glass"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Frame Material",
+   "value": "Brushed Steel"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "a2f64cf8-594b-435b-afed-07833c476cac",
+   "id": 998304,
+   "line": [
+    [
+     "-Width / 2 - 160",
+     "-Wall Thickness / 2 - 150"
+    ],
+    [
+     "-Width / 2",
+     "-Wall Thickness / 2 - 150"
+    ],
+    [
+     "-Width / 2",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2 - 160",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2 - 160",
+     "-Wall Thickness / 2 - 150"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "7c7fd941-ebd3-49e8-a35e-a92a2a635e58",
+   "id": 998303,
+   "line": [
+    [
+     "Width / 2",
+     "-Wall Thickness / 2 - 150"
+    ],
+    [
+     "Width / 2 + 160",
+     "-Wall Thickness / 2 - 150"
+    ],
+    [
+     "Width / 2 + 160",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "Width / 2",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "Width / 2",
+     "-Wall Thickness / 2 - 150"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "f59a10fa-1414-4887-970c-9a510020015d",
+   "id": 998302,
+   "line": [
+    [
+     "-Width / 2",
+     "-Wall Thickness / 2 - 60"
+    ],
+    [
+     "Width / 2",
+     "-Wall Thickness / 2 - 60"
+    ],
+    [
+     "Width / 2",
+     "-Wall Thickness / 2 - 54"
+    ],
+    [
+     "-Width / 2",
+     "-Wall Thickness / 2 - 54"
+    ],
+    [
+     "-Width / 2",
+     "-Wall Thickness / 2 - 60"
+    ]
+   ],
+   "subcategory": "Opening",
+   "visibility": {}
+  },
+  {
+   "guid": "1efecaac-4bee-4216-b896-08d1f0ef938d",
+   "id": 998301,
+   "line": [
+    [
+     "-Width / 2 - 170",
+     "-Wall Thickness / 2 - 420"
+    ],
+    [
+     "Width / 2 + 170",
+     "-Wall Thickness / 2 - 420"
+    ],
+    [
+     "Width / 2 + 170",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2 - 170",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2 - 170",
+     "-Wall Thickness / 2 - 420"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "3000 x 3500": {},
+  "4000 x 4000": {
+   "Height": 4000,
+   "Width": 4000
+  },
+  "Blue 3000 x 3500": {
+   "Curtain Material": "Ink Blue Lacquer"
+  }
+ },
+ "materials": {
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Clear Glass": {
+   "color": [
+    178,
+    206,
+    222
+   ],
+   "transparency": 70
+  },
+  "Flame": {
+   "color": [
+    236,
+    138,
+    52
+   ]
+  },
+  "Ink Blue Lacquer": {
+   "color": [
+    52,
+    70,
+    92
+   ]
+  },
+  "Signal Red": {
+   "color": [
+    186,
+    44,
+    40
+   ]
+  }
+ }
+}

@@ -1,0 +1,189 @@
+{
+ "category": "specialty",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A cabinet's front from (x0, z0) to (x1, z1), standing before y, with a shadow gap round it\nfn front(x0, z0, x1, z1, y) { bx(x0 + 2, y - 19, z0 + 2, x1 - 2, y, z1 - 2) }\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\nlet b = p.Bottom_Height;\no.push(bx(-w / 2, -d + 20, b, w / 2, 0, b + h).material(p.Body_Material));\nlet n = max(p.Doors, 1);\nlet e = w * 1.0 / n;\nfor i in 0..n { o.push(front(-w / 2 + e * i, b, -w / 2 + e * (i + 1), b + h, -d + 20).material(p.Mirror_Material)); }\no.push(bx(-w / 2 + 60, -d - 20, b + h, w / 2 - 60, -d + 40, b + h + 25).material(\"Opal Glass\"));\no\n",
+   "from": 0.0,
+   "guid": "b110fea4-4e66-4d19-a63b-c997351ea3f2",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 997768,
+   "to": 0.0
+  }
+ ],
+ "name": "Mirror Cabinet",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 800
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 140
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 700
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Bottom Height",
+   "value": 1200
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Doors",
+   "value": 2
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Body Material",
+   "value": "White Lacquer"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Mirror Material",
+   "value": "Mirror"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "a4c1a753-4c7f-4f10-a839-92d68a547b60",
+   "id": 997769,
+   "line": [
+    [
+     "-Width / 2",
+     "-Depth"
+    ],
+    [
+     "Width / 2",
+     "-Depth"
+    ],
+    [
+     "Width / 2",
+     "0"
+    ],
+    [
+     "-Width / 2",
+     "0"
+    ],
+    [
+     "-Width / 2",
+     "-Depth"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "1200": {
+   "Doors": 3,
+   "Width": 1200
+  },
+  "600": {
+   "Width": 600
+  },
+  "800": {}
+ },
+ "materials": {
+  "Mirror": {
+   "color": [
+    206,
+    218,
+    224
+   ]
+  },
+  "Opal Glass": {
+   "color": [
+    250,
+    244,
+    226
+   ]
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}

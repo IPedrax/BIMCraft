@@ -1,0 +1,185 @@
+{
+ "category": "column",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\nfn el(cx, cy, a, b, z) { let q = []; for i in 0..24 { q.push([cx + a * cosd(i * 15), cy + b * sind(i * 15), z]); } q }\n// A profile of [radius, height] turned round z, from its foot up and, where it is hollow, down inside\nfn lathe(prof) { stack(prof.map(|q| el(0, 0, max(q[0], 0.5), max(q[0], 0.5), q[1]))) }\n\n// ---- the family ----\nlet h = p.Height;\nlet o = [];\n// a column and the springing of the arches either side: placed a span apart they make an arcade\nlet r = p.Diameter / 2;\nlet s = p.Arch_Span / 2;\nlet z = h - p.Beam_Depth - (s - r);\no.push(lathe([[r * 1.3, 0], [r * 1.3, r * 0.5], [r, r * 0.9], [r * 0.92, z - r * 0.9], [r * 1.25, z - r * 0.35], [r * 1.25, z]]));\no.push(bx(-r, -r, z, r, r, h));\no = mt(o, p.Stone_Material);\no\n",
+   "from": 0.0,
+   "guid": "2d3c4488-c040-4def-81e1-7b8a378aa22e",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 997933,
+   "to": 0.0
+  },
+  {
+   "code": "fn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// A flat outline drawn upright (x and z), as thick as from y0 to y1\nfn slab(profile, y0, y1) { extrude(profile, y1 - y0).rotate_x(90).move(0, y1, 0) }\n\n// ---- the family ----\nlet h = p.Height;\nlet o = [];\nlet r = p.Diameter / 2;\nlet s = p.Arch_Span / 2;\nlet e = s - r;\nlet z = h - p.Beam_Depth - e;\nfor k in [-1, 1] {\n    let u = [[k * s, h], [k * r, h]];\n    for i in 0..=18 { let a = i * 5; u.push([k * (s - e * cosd(a)), z + e * sind(a)]); }\n    if k == -1 { u.reverse(); }\n    o.push(slab(polygon(u), -r, r));\n}\no = mt(o, p.Stone_Material);\no\n",
+   "from": 0.0,
+   "guid": "0d45b36d-7f6d-4b6b-b25c-c7718ecbefb1",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 997932,
+   "to": 0.0,
+   "visibility": {
+    "plan": false
+   }
+  }
+ ],
+ "name": "Arcade Column",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Diameter",
+   "value": 300
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Arch Span",
+   "value": 2400
+  },
+  {
+   "group": "dimensions",
+   "instance": true,
+   "kind": "length",
+   "name": "Height",
+   "value": 3600
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Beam Depth",
+   "value": 300
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Stone Material",
+   "value": "Pale Stone"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "eca7d0e1-73c6-41c3-a2f8-601400aa518e",
+   "id": 997935,
+   "line": [
+    [
+     "-(Arch Span / 2)",
+     "Diameter / 2"
+    ],
+    [
+     "Arch Span / 2",
+     "Diameter / 2"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  },
+  {
+   "guid": "7e6a129c-c01f-429c-94da-68d0a7e1c0cc",
+   "id": 997934,
+   "line": [
+    [
+     "-(Arch Span / 2)",
+     "-Diameter / 2"
+    ],
+    [
+     "Arch Span / 2",
+     "-Diameter / 2"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "2400": {},
+  "3000 Plaster": {
+   "Arch Span": 3000,
+   "Stone Material": "White Lacquer"
+  }
+ },
+ "materials": {
+  "Pale Stone": {
+   "color": [
+    228,
+    225,
+    218
+   ]
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}

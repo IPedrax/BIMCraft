@@ -2757,7 +2757,7 @@ impl Row<'_> {
                     _ if name == phasing::CREATED => m.phases.first().map_or(Value::Null, |p| Value::String(p.clone())),
                     _ => Value::Null,
                 },
-                From::Category => Value::String(self.e.category().to_string()),
+                From::Category => Value::String(crate::graphics::named_category(m, self.e).to_string()),
                 From::Material => self.material(),
                 From::MaterialDensity => self
                     .material_name()

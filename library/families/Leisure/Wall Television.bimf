@@ -1,0 +1,145 @@
+{
+ "category": "audiovisual",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n\n// ---- the family ----\nlet w = p.Width;\nlet o = [];\nlet v = w * 0.575;\nlet z = p.Centre_Height - v / 2;\no.push(bx(-w / 2, -55, z, w / 2, -25, z + v).material(p.Screen_Material));\no.push(bx(-200, -25, z + v / 2 - 150, 200, 0, z + v / 2 + 150).material(\"Black Steel\"));\no.push(bx(-w / 2 + 40, -45, z - 130, w / 2 - 40, 0, z - 60).material(\"Charcoal Fabric\"));\no\n",
+   "from": 0.0,
+   "guid": "6d84426d-c376-4405-a0bc-2d38ca1697fd",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998510,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCAUDIOVISUALAPPLIANCE",
+  "predefined": "DISPLAY"
+ },
+ "name": "Wall Television",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 1230
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Centre Height",
+   "value": 1250
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Screen Material",
+   "value": "Screen"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "43 inch": {
+   "Width": 960
+  },
+  "55 inch": {},
+  "75 inch": {
+   "Width": 1670
+  }
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Charcoal Fabric": {
+   "color": [
+    84,
+    86,
+    90
+   ],
+   "texture": {
+    "kind": "fabric",
+    "size": [
+     100,
+     100
+    ]
+   }
+  },
+  "Screen": {
+   "color": [
+    26,
+    28,
+    32
+   ]
+  }
+ }
+}

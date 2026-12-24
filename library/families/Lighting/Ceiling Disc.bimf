@@ -1,0 +1,197 @@
+{
+ "category": "lighting",
+ "forms": [
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\nfn el(cx, cy, a, b, z) { let q = []; for i in 0..24 { q.push([cx + a * cosd(i * 15), cy + b * sind(i * 15), z]); } q }\n// A profile of [radius, height] turned round z, from its foot up and, where it is hollow, down inside\nfn lathe(prof) { stack(prof.map(|q| el(0, 0, max(q[0], 0.5), max(q[0], 0.5), q[1]))) }\n\n// ---- the family ----\nlet o = [];\nlet r = p.Diameter / 2;\nlet c = p.Ceiling_Height;\no.push(lathe([[r * 0.5, c - 80], [r * 0.85, c - 74], [r - 14, c - 60], [r - 14, c - 10]]).material(p.Diffuser_Material));\no.push(extrude(ngon(r, 32).hole(ngon(r - 13, 32)), c - 62, c).material(p.Rim_Material));\no\n",
+   "from": 0.0,
+   "guid": "b7355c7d-1472-4597-ab48-aa570f091f77",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998588,
+   "to": 0.0
+  }
+ ],
+ "name": "Ceiling Disc",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Diameter",
+   "value": 400
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Ceiling Height",
+   "value": 2600
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Rim Material",
+   "value": "Oak"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Diffuser Material",
+   "value": "Opal Glass"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "arc": {
+    "centre": [
+     "0",
+     "0"
+    ],
+    "from": 0.0,
+    "radius": "Diameter / 2",
+    "to": 360.0
+   },
+   "guid": "20bfc036-d79f-49dc-b939-55b106bace0b",
+   "id": 998591,
+   "style": "Overhead Lines",
+   "visibility": {}
+  },
+  {
+   "guid": "f42ce64b-2d58-471d-815b-4716d4b36f87",
+   "id": 998590,
+   "line": [
+    [
+     "-(Diameter / 2) * 0.7071",
+     "-(Diameter / 2) * 0.7071"
+    ],
+    [
+     "(Diameter / 2) * 0.7071",
+     "(Diameter / 2) * 0.7071"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  },
+  {
+   "guid": "6af3562e-4dbc-46e6-82de-ce07ba9b5078",
+   "id": 998589,
+   "line": [
+    [
+     "-(Diameter / 2) * 0.7071",
+     "(Diameter / 2) * 0.7071"
+    ],
+    [
+     "(Diameter / 2) * 0.7071",
+     "-(Diameter / 2) * 0.7071"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "300 White": {
+   "Diameter": 300,
+   "Rim Material": "White Lacquer"
+  },
+  "400": {},
+  "600": {
+   "Diameter": 600
+  }
+ },
+ "materials": {
+  "Oak": {
+   "color": [
+    201,
+    166,
+    118
+   ],
+   "texture": {
+    "kind": "boards",
+    "size": [
+     1200,
+     1000
+    ]
+   }
+  },
+  "Opal Glass": {
+   "color": [
+    250,
+    244,
+    226
+   ]
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}

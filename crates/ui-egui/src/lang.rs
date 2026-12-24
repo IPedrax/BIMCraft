@@ -339,7 +339,7 @@ pub fn element_category(model: &bimcraft_core::model::Model, id: bimcraft_core::
         Some(bimcraft_core::model::Element::GraphicLegend(_)) => return category("graphiclegend", several),
         _ => {}
     }
-    category(model.elements.get(id).map_or("element", |e| model.parameter_category(e)), several)
+    category(model.elements.get(id).map_or("element", |e| bimcraft_core::graphics::named_category(model, e)), several)
 }
 
 /// An element category's name, of one (`Wall`) or of several (`Walls`).
@@ -389,6 +389,12 @@ pub fn category(category: &str, several: bool) -> String {
         "voiceoutlet" => (msg!("category", "Voice Outlet"), msg!("category-plural", "Voice Outlets")),
         "patchpanel" => (msg!("category", "Patch Panel"), msg!("category-plural", "Patch Panels")),
         "rack" => (msg!("category", "Rack"), msg!("category-plural", "Racks")),
+        "mechanical" => (msg!("category", "Mechanical Equipment"), msg!("category-plural", "Mechanical Equipment")),
+        "specialty" => (msg!("category", "Specialty Equipment"), msg!("category-plural", "Specialty Equipment")),
+        "audiovisual" => (msg!("category", "Audio Visual Device"), msg!("category-plural", "Audio Visual Devices")),
+        "fireprotection" => (msg!("category", "Fire Protection"), msg!("category-plural", "Fire Protection")),
+        "firealarm" => (msg!("category", "Fire Alarm Device"), msg!("category-plural", "Fire Alarm Devices")),
+        "entourage" => (msg!("category", "Entourage"), msg!("category-plural", "Entourage")),
         "planting" => (msg!("category", "Plant"), msg!("category-plural", "Planting")),
         "site" => (msg!("category", "Site"), msg!("category-plural", "Site")),
         "stair" => (msg!("category", "Stair"), msg!("category-plural", "Stairs")),
