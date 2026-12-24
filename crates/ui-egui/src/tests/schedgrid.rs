@@ -211,6 +211,36 @@ fn what_is_typed_in_find_is_gone_to_with_enter() {
 }
 
 #[test]
+fn undo_redo_and_find_are_pressed_with_the_keyboard_in_the_grid() {
+    let mut h = doors();
+    let door = ids(&h, "door")[0];
+    h.state_mut().run("modify", json!({"id": door, "mark": "Z-9"}));
+    h.run();
+    let at = h.get_by_label("D-2").rect().center();
+    click_at(&mut h, at);
+    let mark = |h: &Harness<BimApp>| match h.state().session.model.elements.get(door) {
+        Some(Element::Door(d)) => d.mark.clone(),
+        _ => panic!("a door"),
+    };
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run();
+    assert_eq!(mark(&h), "D-1");
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Y);
+    h.run();
+    assert_eq!(mark(&h), "Z-9");
+    h.key_press_modifiers(Modifiers::COMMAND, Key::F);
+    h.run();
+    assert!(h.state().find.is_none(), "the schedule's own Find, not the window's");
+    h.event(Event::Text("D-6".into()));
+    h.run();
+    assert_eq!(h.state_mut().schedule_view().find, "D-6");
+    // In a text the keys are the text's.
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run();
+    assert_eq!(mark(&h), "Z-9");
+}
+
+#[test]
 fn a_door_picked_elsewhere_comes_into_sight_and_selected_only_leaves_the_rest_out() {
     let mut h = doors();
     let door = ids(&h, "door")[4];
