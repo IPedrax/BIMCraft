@@ -176,13 +176,16 @@ fn the_start_page_opens_the_sample_house_in_bimcraft() {
 }
 
 #[test]
-fn the_sample_button_asks_before_it_drops_unsaved_changes() {
+fn the_sample_button_opens_the_sample_as_another_project_tab() {
     let mut h = app("");
+    let first = h.state().project_seq;
     h.state_mut().run("wall", json!({"points": [[0, 0], [3000, 0]]}));
     h.state_mut().show_start_page();
     h.run();
     press(&mut h, "Sample Project");
-    assert!(h.state().home.shown, "the unsaved wall is asked about first");
-    assert_eq!(walls(&h).len(), 1);
-    assert!(h.state().pending.is_some());
+    assert!(!h.state().home.shown, "the sample comes forward");
+    assert_eq!(h.state().project_count(), 2);
+    assert!(h.state().pending.is_none(), "nothing asked: the earlier project stays open");
+    assert!(h.state_mut().switch_project_uid(first));
+    assert_eq!(walls(&h).len(), 1, "its unsaved wall is still there");
 }

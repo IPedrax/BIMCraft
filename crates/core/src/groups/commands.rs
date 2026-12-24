@@ -45,6 +45,15 @@ fn free_name(m: &Model, kind: Kind, base: &str) -> String {
     (1..).map(|k| format!("{base} {k}")).find(|n| !have.contains_key(n)).unwrap_or_default()
 }
 
+/// A model group type's name no type has yet: `base` itself, then `base 2`, `base 3`….
+pub(crate) fn free_model_name(m: &Model, base: &str) -> String {
+    let have = types(m, Kind::Model);
+    if !have.contains_key(base) {
+        return base.to_string();
+    }
+    (2..).map(|k| format!("{base} {k}")).find(|n| !have.contains_key(n)).unwrap_or_default()
+}
+
 /// Instance `id` taken away, its members left as plain elements.
 pub(crate) fn unplace(m: &mut Model, id: Id) {
     if let Some(g) = m.elements.guid(id) {
@@ -509,6 +518,23 @@ pub(crate) fn remove_from_group(s: &mut Session, p: &Value) -> R {
     Ok(json!({"removing": ids}))
 }
 
+/// Carry over type ties to excluded members in their original positions among the edited ties.
+fn keep_excluded_relations(e: &mut Element, was: &Element, excluded: &BTreeSet<Guid>) {
+    let keep = |current: &mut Vec<Guid>, before: &[Guid]| {
+        if before.iter().any(|g| excluded.contains(g)) {
+            let mut active = std::mem::take(current).into_iter();
+            current.extend(before.iter().filter_map(|g| if excluded.contains(g) { Some(*g) } else { active.next() }));
+            current.extend(active);
+        }
+    };
+    if let (Some(cuts), Some(before)) = (e.void_cuts_mut(), was.void_cuts()) {
+        keep(cuts, before);
+    }
+    if let Some(joins) = e.joined_by_mut() {
+        keep(joins, was.joined_by());
+    }
+}
+
 /// Finish (Edit Group): the group's type made what the group now is, and every other group of it placed again.
 pub(crate) fn finish_group(s: &mut Session, p: &Value) -> R {
     let c = "finish_group";
@@ -546,27 +572,38 @@ pub(crate) fn finish_group(s: &mut Session, p: &Value) -> R {
     } else {
         super::type_keeping(m, &ids, kind, on, pl, &keep).map_err(|e| bad(c, e))?
     };
-    for slot in &excluded {
-        let Some(x) = old.members.iter().find(|x| x.guid == slot.member) else { continue };
-        let mut x = x.clone();
-        // Its level tokens, the old type's, made the new one's.
-        if kind == Kind::Model {
-            let mut swap: BTreeMap<Guid, Guid> = BTreeMap::new();
-            for (k, g) in inst.levels.iter().enumerate() {
-                let at = match levels.iter().position(|l| l == g) {
-                    Some(at) => at,
-                    None => {
-                        levels.push(*g);
-                        t.levels.push(old.levels.get(k).copied().unwrap_or(super::Storey { above: 0, height: 0.0 }));
-                        levels.len() - 1
-                    }
-                };
-                swap.insert(super::level_token(k), super::level_token(at));
+    if !excluded.is_empty() {
+        let old_members: BTreeMap<Guid, &super::Member> = old.members.iter().map(|x| (x.guid, x)).collect();
+        let excluded_members: BTreeSet<Guid> = excluded.iter().map(|s| s.member).collect();
+        let wanted: BTreeSet<Guid> = t.members.iter().map(|x| x.guid).chain(excluded_members.iter().copied()).collect();
+        for x in &mut t.members {
+            if let Some(was) = old_members.get(&x.guid) {
+                keep_excluded_relations(&mut x.element, &was.element, &excluded_members);
             }
-            x.element = super::swapped(x.element, &swap);
         }
-        t.members.push(x);
-        slots.push(*slot);
+        for slot in &excluded {
+            let Some(&x) = old_members.get(&slot.member) else { continue };
+            let mut x = x.clone();
+            super::retain_relations(&mut x.element, |g| wanted.contains(g));
+            // Its level tokens, the old type's, made the new one's.
+            if kind == Kind::Model {
+                let mut swap: BTreeMap<Guid, Guid> = BTreeMap::new();
+                for (k, g) in inst.levels.iter().enumerate() {
+                    let at = match levels.iter().position(|l| l == g) {
+                        Some(at) => at,
+                        None => {
+                            levels.push(*g);
+                            t.levels.push(old.levels.get(k).copied().unwrap_or(super::Storey { above: 0, height: 0.0 }));
+                            levels.len() - 1
+                        }
+                    };
+                    swap.insert(super::level_token(k), super::level_token(at));
+                }
+                x.element = super::swapped(x.element, &swap);
+            }
+            t.members.push(x);
+            slots.push(*slot);
+        }
     }
     let removed: Vec<Id> = ed.removed.iter().filter_map(|g| m.elements.id(*g)).collect();
     let others: Vec<Id> =

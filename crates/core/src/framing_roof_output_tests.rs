@@ -56,6 +56,7 @@ fn seen_from_below_a_rafter_picks_the_roof_and_the_mesh_and_gltf_draw_what_the_v
         width: 900,
         height: 700,
         lens: None,
+        oblique: None,
     };
     let scene = crate::view3d::Scene::new(&s.model);
     let image = scene.render_in(&cam, &[], &Look::of_3d(&s.model));
@@ -171,7 +172,7 @@ fn a_plan_of_its_level_draws_the_rafters_where_it_shows_framing_lines() {
 #[test]
 fn roofs_have_framing_and_framing_lines_subcategories_the_lines_shown_unless_hidden() {
     let subs: Vec<(&str, bool)> = crate::graphics::subcategories("roof").map(|s| (s.key, s.off)).collect();
-    assert_eq!(subs, [("roofframing", false), ("roofframingline", false)]);
+    assert_eq!(subs, [("roofframing", false), ("roofframingline", false), ("rooffascia", false)]);
 }
 
 #[test]

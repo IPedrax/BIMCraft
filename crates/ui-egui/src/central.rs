@@ -1,4 +1,4 @@
-//! A central folder has one writer per window. The ordinary Session is a read-only
+//! A central folder has one writer per attached project. The ordinary Session is a read-only
 //! view of that writer, with no project file of its own. Only Save publishes edits.
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -167,6 +167,7 @@ impl Project {
 /// result over another document, even if it happens to have the same model UID.
 pub(crate) struct Opening {
     result: Receiver<Result<BorrowingReplica, String>>,
+    project_seq: u64,
     source: Arc<Model>,
     path: Option<PathBuf>,
     folder: PathBuf,
@@ -175,6 +176,23 @@ pub(crate) struct Opening {
 }
 
 impl BimApp {
+    pub(crate) fn any_central(&self) -> bool {
+        self.central.is_some() || self.projects.iter().any(|p| p.central.is_some())
+    }
+
+    /// Called only after all save prompts. Visit each writer, including clean copies holding grants.
+    pub(crate) fn leave_all_central(&mut self) -> bool {
+        loop {
+            if !self.leave_central() {
+                return false;
+            }
+            let Some(uid) = self.projects.iter().find(|p| p.central.is_some()).map(|p| p.uid) else {
+                return true;
+            };
+            self.switch_project_uid(uid);
+        }
+    }
+
     fn check_central(&self, create: bool) -> Result<(), String> {
         if self.central.is_some() || self.cowork.is_some() || self.session.read_only.is_some() {
             return Err(t("Start from an editable project outside a shared session.").to_string());
@@ -191,7 +209,7 @@ impl BimApp {
         Ok(())
     }
 
-    fn start_central(&self, d: &mut Dialog, ctx: &Context, create: bool) -> Result<(), String> {
+    pub(crate) fn start_central(&self, d: &mut Dialog, ctx: &Context, create: bool) -> Result<(), String> {
         self.check_central(create)?;
         let author = self.cowork_prefs.name.trim().to_string();
         let folder = PathBuf::from(d.folder.trim());
@@ -202,6 +220,7 @@ impl BimApp {
         let (tx, result) = channel();
         let job = Opening {
             result,
+            project_seq: self.project_seq,
             source: Arc::clone(&source),
             path: self.session.path.clone(),
             folder: folder.clone(),
@@ -240,7 +259,7 @@ impl BimApp {
             Err(TryRecvError::Disconnected) => Err(t("The central folder could not be opened.").to_string()),
         };
         let result = result.and_then(|copy| {
-            if !Arc::ptr_eq(&job.source, &self.session.model) || job.path != self.session.path {
+            if job.project_seq != self.project_seq || !Arc::ptr_eq(&job.source, &self.session.model) || job.path != self.session.path {
                 return Err(t("The project changed while the folder was opening. Your current project is still open.").to_string());
             }
             self.check_central(job.create)?;
@@ -265,22 +284,29 @@ impl BimApp {
         self.session.clipboard = copy.clipboard();
         self.session.read_only = Some("Use the desktop to edit this central model");
         self.reopened();
+        self.reconcile_tabs();
         self.central = Some(Box::new(Project { copy, folder, author, steps: Vec::new() }));
         // Crash recovery stays local, as for an untitled standalone project.
         self.autosave_document();
-        self.status = Status { text: t("Central model opened. Save publishes your changes.").to_string(), error: false };
+        self.status =
+            Status { text: t("Central model opened. Save publishes your changes.").to_string(), error: false, folders: Vec::new() };
     }
 
     pub(crate) fn central_file_warning(&mut self) {
         self.status = Status {
-            text: t("Use Leave Central in Co-Work before switching projects or saving a separate file.").to_string(),
+            text: t("Use Leave Central in Co-Work before replacing this project or saving a separate file.").to_string(),
             error: true,
+            folders: Vec::new(),
         };
     }
 
     pub(crate) fn save_central(&mut self) -> bool {
         if self.sketch.is_some() || self.roof_edge_edit.is_some() {
-            self.status = Status { text: t("Finish or cancel the current edit before saving the central model.").to_string(), error: true };
+            self.status = Status {
+                text: t("Finish or cancel the current edit before saving the central model.").to_string(),
+                error: true,
+                folders: Vec::new(),
+            };
             return false;
         }
         let Some(project) = &mut self.central else { return false };
@@ -295,11 +321,11 @@ impl BimApp {
         }
         match result {
             Ok(()) => {
-                self.status = Status { text: t("Central model saved.").to_string(), error: false };
+                self.status = Status { text: t("Central model saved.").to_string(), error: false, folders: Vec::new() };
                 true
             }
             Err(text) => {
-                self.status = Status { text, error: true };
+                self.status = Status { text, error: true, folders: Vec::new() };
                 false
             }
         }
@@ -347,12 +373,13 @@ impl BimApp {
             self.autosave_saved();
         }
         if let Err(text) = result {
-            self.status = Status { text, error: true };
+            self.status = Status { text, error: true, folders: Vec::new() };
             return false;
         }
         self.central = None;
         self.session.read_only = None;
-        self.status = Status { text: t("You left the central model. Save to keep a separate file.").to_string(), error: false };
+        self.status =
+            Status { text: t("You left the central model. Save to keep a separate file.").to_string(), error: false, folders: Vec::new() };
         true
     }
 

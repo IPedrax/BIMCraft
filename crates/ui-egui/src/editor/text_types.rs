@@ -6,7 +6,7 @@
 
 use bimcraft_core::model::Model;
 use bimcraft_core::text::{DEFAULT_SIZE, TextType};
-use egui::{Align2, Button, FontId, Popup, Rect, Sense, Shape, Stroke, StrokeKind, Ui, WidgetInfo, WidgetType, vec2};
+use egui::{Align2, Button, FontId, Popup, Rect, Role, Sense, Shape, Stroke, StrokeKind, Ui, WidgetInfo, vec2};
 
 use super::{FamilyEditor, Part};
 use crate::BimApp;
@@ -112,7 +112,7 @@ impl FamilyEditor {
 /// click listing the family's text types; the one picked, if one was.
 fn type_selector(ui: &mut Ui, what: &str, current: &str, names: &[String]) -> Option<String> {
     let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 50.0), Sense::click());
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, t("Type Selector")));
+    r.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Type Selector")));
     let p = ui.painter();
     p.rect(rect, 3.0, pal().surface, Stroke::new(1.0, if r.hovered() { pal().hover } else { pal().border }), StrokeKind::Inside);
     let swatch = Rect::from_min_size(rect.min + vec2(5.0, 5.0), vec2(40.0, 40.0));

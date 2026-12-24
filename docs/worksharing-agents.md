@@ -134,7 +134,7 @@ or `discard`. A conflict is never turned into last-writer-wins behind the agent'
 Choose **Collaborate → Co-Work** (shortcut **CW**) in the desktop. A window uses one mode at a time.
 
 - **Live session** hosts the project or joins another person's session by code. Everyone sees changes as they happen.
-- **Central model** opens a private working copy on a shared filesystem. Each window has its own writer ID,
+- **Central model** opens a private working copy on a shared filesystem. Each attached project has its own writer ID,
   even when two people enter the same name. The first edit to an existing element borrows it.
 
 ### Working with a central model in the desktop
@@ -153,7 +153,12 @@ Choose **Collaborate → Co-Work** (shortcut **CW**) in the desktop. A window us
    Save retries the release without sending the edits again.
 5. Use **CW** to see the folder, writer name, base version and number of unpublished steps.
    **Leave Central** keeps an independent copy in the window. If asked, choose **Save** to publish your
-   edits or **Don't Save** to discard them. After leaving, save the copy to a file or open another project.
+   edits or **Don't Save** to discard them. After leaving, save the copy to a separate file.
+
+Opening a project in another tab keeps the central copy open. Each central project keeps its own edits,
+undo history and borrowed elements when you switch tabs. Save acts on the active project. Closing a
+central project returns any elements it still holds, even after Undo. If the folder cannot be reached to
+release them, the project stays open. Leave all central projects before starting a live session.
 
 Local autosave protects the working model like an untitled project. A recovered snapshot opens as a
 standalone copy and has no central writer or pending command log. Desktop control clients, the assistant

@@ -105,7 +105,10 @@ impl<'a> Ray<'a> {
     }
 
     fn line_depth(&self, ends: [P3; 2], wide: u8) -> Option<f64> {
-        let (a, b) = self.projected_line(ends)?;
+        self.sampled_line_depth(self.projected_line(ends)?, wide)
+    }
+
+    fn sampled_line_depth(&self, (a, b): (Px, Px), wide: u8) -> Option<f64> {
         if geom::dist_to_segment(self.at, P2(a.0, a.1), P2(b.0, b.1)) > 2. {
             return None;
         }
@@ -148,6 +151,33 @@ impl<'a> Ray<'a> {
         }
         if let Some(z) = depth {
             self.add(id, z, lines.into_iter().map(|(line, _)| line).collect());
+        }
+    }
+
+    fn strokes(&mut self, strokes: &[Stroke]) {
+        let cut = self.boxed.as_ref().map(|b| (b.lo, b.hi));
+        let wire = self.section.is_none() && self.look.style() == VisualStyle::Wireframe;
+        for stroke in strokes {
+            if crate::link::is_linked(stroke.owner)
+                || !self.look.shows(stroke.owner)
+                || !self.look.forms_show(stroke.vis, false)
+                || self.look.line_edge(stroke.owner, stroke.sub, EDGE).is_none()
+            {
+                continue;
+            }
+            let Some((a, b)) = projected_stroke(self.camera, cut, self.section, stroke.ends) else { continue };
+            let edge = [P2(a.0, a.1), P2(b.0, b.1)];
+            let depth = if wire {
+                self.wire_hit(edge).then(|| {
+                    let t = geom::param_on_segment(self.at, edge[0], edge[1]);
+                    a.2 + (b.2 - a.2) * t
+                })
+            } else {
+                self.sampled_line_depth((a, b), 1)
+            };
+            if let Some(z) = depth {
+                self.add(stroke.owner, z, vec![edge]);
+            }
         }
     }
 
@@ -215,6 +245,7 @@ impl Scene {
                 ray.owner(span.id, span.at.clone().filter_map(|i| self.tris.get(i)));
             }
         }
+        ray.strokes(&self.strokes);
         if look.style() == VisualStyle::Wireframe {
             return ray.finish();
         }
@@ -273,7 +304,7 @@ impl Scene {
     pub(crate) fn section_pick_all(
         m: &Model,
         (solids, ranges, placed, boxes): Work<'_>,
-        (cam, clip): (&Camera, &Clip),
+        (cam, clip, fine): SectionView<'_>,
         look: &Look,
         at: (f64, f64),
     ) -> Vec<PickCandidate> {
@@ -281,18 +312,19 @@ impl Scene {
             return Vec::new();
         }
         let mut ray = Ray::new(cam, Some(clip), look, at);
-        let mut components = crate::component_geometry::Components::new(m);
+        let mut components = crate::component_geometry::Components::for_section(m, fine);
         for ((id, _), bounds) in placed.iter().zip(boxes) {
             if !look.shows(*id) || matches!(m.elements.get(*id), Some(Element::Mass(_))) {
                 continue;
             }
-            if bounds.as_ref().is_some_and(|b| !ray.may_hit(b)) {
+            if section_component_bounds(m, *id, *bounds, fine).as_ref().is_some_and(|b| !ray.may_hit(b)) {
                 continue;
             }
             let mut tris = Vec::new();
             section_object(m, *id, ranges.get(id).cloned().unwrap_or(0..0), solids, look, &mut components, &mut tris);
             ray.owner(*id, tris.into_iter());
         }
+        ray.strokes(&strokes_of(m));
         ray.scans(&scans_of(m));
         let (detail, _) = crate::render::from_cache(|| crate::render::scan_detail_for(m, cam, look));
         ray.scans(&detail.scans);
@@ -308,6 +340,75 @@ mod tests {
         render::{SectionWork, View, section_pick_all},
     };
     use serde_json::json;
+
+    fn line_only_component(s: &mut Session) -> Id {
+        s.execute(
+            "family",
+            &json!({
+                "name": "Stroke", "category": "generic", "types": {"A": {}},
+                "model_lines": [{
+                    "start": [-500, 0, 1400], "end": [500, 0, 1400],
+                    "host": {"plane": crate::family::CENTER_FRONT_BACK.to_string()},
+                }],
+            }),
+        )
+        .unwrap();
+        s.execute("component", &json!({"family": "Stroke", "at": [2500, 1400]})).unwrap()["id"].as_u64().unwrap()
+    }
+
+    #[test]
+    fn an_orbit_ray_reaches_a_model_line_behind_a_wall_and_respects_the_view() {
+        let mut s = Session::new();
+        let line = line_only_component(&mut s);
+        let wall = s.execute("wall", &json!({"points": [[0, 200], [5000, 200]]})).unwrap()["ids"][0].as_u64().unwrap();
+        let scene = Scene::new(&s.model);
+        let cam = Camera {
+            azimuth: -90.,
+            elevation: 0.,
+            scale: 0.1,
+            target: [2500., 1400., 1400.],
+            width: 400,
+            height: 320,
+            lens: None,
+            oblique: None,
+        };
+        let (x, y, _) = cam.project([2500., 1400., 1400.]);
+        let pick = |look: &Look, at| scene.pick_all(&cam, at, look, None, &[], 4., &Detail::default());
+        let look = Look::of_3d(&s.model);
+        let hits = pick(&look, (x, y));
+        assert_eq!(hits.iter().map(|hit| hit.id).collect::<Vec<_>>(), [wall, line]);
+        assert_eq!(hits[1].edges.len(), 1);
+        let boxed = look.with_section_box(Some(([0., 0., 200.], [5000., 900., 2500.])));
+        assert!(pick(&boxed, (x, y)).iter().all(|hit| hit.id != line));
+
+        s.execute("visual_style", &json!({"style": "wireframe"})).unwrap();
+        assert!(pick(&Look::of_3d(&s.model), (x, y + 2.)).iter().any(|hit| hit.id == line));
+        s.execute("graphics", &json!({"view": "{3D}", "hide": ["generic"]})).unwrap();
+        assert!(pick(&Look::of_3d(&s.model), (x, y)).iter().all(|hit| hit.id != line));
+    }
+
+    #[test]
+    fn a_section_ray_finds_a_line_only_owner_within_its_view_range() {
+        let mut s = Session::new();
+        let line = line_only_component(&mut s);
+        let mut section = |depth| {
+            s.execute("section", &json!({"start": [0, -400], "end": [5000, -400], "depth": depth})).unwrap()["id"].as_u64().unwrap()
+        };
+        let visible = section(3200);
+        let clipped = section(1200);
+        let view = View { width: 400, height: 320, cx: 2500., cy: 1400., scale: 0.1, angle: 0. };
+        let (x, y) = view.px(P2(2500., 1400.));
+        let query = |m: &Model, section| section_pick_all(m, &SectionWork::new_deferred(m), section, view, (x.into(), y.into()));
+        let hits = query(&s.model, visible);
+        assert!(hits.iter().any(|hit| hit.id == line && hit.edges.len() == 1));
+        assert!(query(&s.model, clipped).iter().all(|hit| hit.id != line));
+
+        let m = s.model_mut();
+        let guid = m.guid(line);
+        let Some(Element::Section(sec)) = m.elements.get_mut(visible) else { panic!("section") };
+        sec.graphics.elements.entry(guid).or_default().hidden = true;
+        assert!(query(m, visible).iter().all(|hit| hit.id != line));
+    }
 
     #[test]
     fn a_perspective_section_box_admits_only_the_owners_at_the_projected_world_point() {
@@ -328,7 +429,7 @@ mod tests {
     fn scope_box_marks_are_not_picked_in_wireframe() {
         let mut scene = Scene::bare(Vec::new());
         scene.boxes = vec![(84, vec![[[-200., 0., 0.], [200., 0., 0.]]])];
-        let cam = Camera { azimuth: -90., elevation: 0., scale: 0.5, target: [0.; 3], width: 400, height: 320, lens: None };
+        let cam = Camera { azimuth: -90., elevation: 0., scale: 0.5, target: [0.; 3], width: 400, height: 320, lens: None, oblique: None };
         let visible = Look::default();
         let image = scene.render_in(&cam, &[], &visible);
         let at = (0..cam.width).map(|x| (f64::from(x), 160.)).find(|&(x, y)| image.pick(x, y) == Some(84)).unwrap();
