@@ -39604,6 +39604,10 @@ msgctxt "side"
 msgid "Top"
 msgstr "上"
 
+#: crates/ui-egui/src/orbit/gutters.rs:112
+msgid "Make a gutter type first: load a profile family (category Profile), then a gutter type of it."
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0.75 英寸 (19.05 mm) 装订边距"

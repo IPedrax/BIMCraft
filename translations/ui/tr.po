@@ -39564,6 +39564,10 @@ msgctxt "side"
 msgid "Top"
 msgstr "Üst"
 
+#: crates/ui-egui/src/orbit/gutters.rs:112
+msgid "Make a gutter type first: load a profile family (category Profile), then a gutter type of it."
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:6378
 #~ msgid "A new sheet, with a title block"
 #~ msgstr "Antetli yeni bir pafta"
