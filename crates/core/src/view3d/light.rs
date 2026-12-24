@@ -223,11 +223,11 @@ impl Shade {
     }
 
     /// The share of its colour a face whose normal is `n` shows where only `share` of the light reaches it (0 in a cast
-    /// shadow, 1 in the open): in shadow, what a face edge on to the light shows, so a shadow is never darker than a shaded
-    /// wall.
+    /// shadow, 1 in the open): in shadow, what a face turned straight from the light shows, so a shadow is as dark as the
+    /// darkest wall and never darker.
     pub fn shadowed(&self, n: P3, share: f64) -> f64 {
-        let d = dot(n, self.toward);
-        SHADE + GAIN * d.max(0.0) * share.clamp(0.0, 1.0) + self.fill * d.min(0.0)
+        let (d, share) = (dot(n, self.toward), share.clamp(0.0, 1.0));
+        SHADE - self.fill * (1.0 - share) + GAIN * d.max(0.0) * share + self.fill * d.min(0.0)
     }
 
     /// The share of its colour a face whose normal is `n` shows.

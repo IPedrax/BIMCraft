@@ -189,7 +189,7 @@ fn cast_shadows_ticked_under_the_viewers_light_stands_the_light_still_where_it_w
 }
 
 #[test]
-fn a_view_that_casts_shadows_is_the_processors_picture_and_the_cards_again_without_them() {
+fn a_view_that_casts_shadows_stays_on_the_card_which_is_handed_the_map_the_worker_made() {
     // Needs a graphics card, as the card's own tests do.
     let Some(gpu) = crate::gpu::headless() else { return };
     let mut s = Session::new();
@@ -206,14 +206,33 @@ fn a_view_that_casts_shadows_is_the_processors_picture_and_the_cards_again_witho
     press(&mut h, "Default 3D View");
     h.run();
     assert!(h.state().orbit.on_card);
-    // A light in the model alone stays on the card; with shadows cast the processor draws, which makes them.
+    let settle = |h: &mut Harness<'_, BimApp>| h.run_steps(4);
+    let mesh_now = |h: &Harness<'_, BimApp>| match &h.state().orbit.mesh {
+        Some((_, Ok(mesh))) => Arc::clone(mesh),
+        _ => panic!("no mesh on the card"),
+    };
     h.state_mut().run("graphic_display_options", json!({"light": {"azimuth": 200, "altitude": 25}}));
-    h.run();
-    assert!(h.state().orbit.on_card);
+    settle(&mut h);
+    assert!(h.state().orbit.on_card && h.state().orbit.shadow.is_none());
+    let mesh = mesh_now(&h);
+    // Shadows ticked: still the card's picture, of the mesh it holds, with the scene's map.
     h.state_mut().run("graphic_display_options", json!({"cast_shadows": true}));
-    h.run();
-    assert!(!h.state().orbit.on_card, "shadows are the processor's");
+    settle(&mut h);
+    assert!(h.state().orbit.on_card, "the card draws the shadows");
+    let map = h.state().orbit.shadow.clone().expect("the worker's map");
+    assert!(Arc::ptr_eq(&mesh, &mesh_now(&h)), "ticking Cast Shadows keeps the mesh");
+    // Turning the view asks for no other map.
+    let mut cam = h.state().orbit.camera.unwrap();
+    cam.azimuth += 40.0;
+    h.state_mut().orbit.camera = Some(cam);
+    settle(&mut h);
+    assert!(Arc::ptr_eq(&map, h.state().orbit.shadow.as_ref().unwrap()), "a turn of the camera keeps the map");
+    // Another light: the mesh stays and the map is another.
+    h.state_mut().run("graphic_display_options", json!({"light": {"azimuth": 20, "altitude": 40}}));
+    settle(&mut h);
+    assert!(!Arc::ptr_eq(&map, h.state().orbit.shadow.as_ref().unwrap()), "another light casts another map");
+    // Unticked, the card is handed none.
     h.state_mut().run("graphic_display_options", json!({"cast_shadows": false}));
-    h.run();
-    assert!(h.state().orbit.on_card);
+    settle(&mut h);
+    assert!(h.state().orbit.on_card && h.state().orbit.shadow.is_none());
 }

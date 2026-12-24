@@ -113,21 +113,19 @@ impl DisplayDialog {
 
     /// What the row under Cast Shadows says while it is ticked, and whether it is a warning: why nothing is cast, or that
     /// the tick stood the light still.
-    fn shadows_told(&self, m: &bimcraft_core::model::Model, on_card: bool) -> Option<(String, bool)> {
+    fn shadows_told(&self, m: &bimcraft_core::model::Model) -> Option<(String, bool)> {
         if !self.options.cast_shadows {
             return None;
         }
-        // A view that casts shadows is the processor's picture: said where the window draws on the card.
-        let processor = || on_card.then(|| (t("A view with shadows is drawn by the processor, not the graphics card").to_string(), false));
         match self.kind {
             Kind::Viewer => Some((t("The viewer's light casts no shadows: choose a fixed direction or the sun").to_string(), true)),
             Kind::Fixed if self.stood => Some((t("The light now stands still where the view's light was").to_string(), false)),
-            Kind::Fixed => processor(),
+            Kind::Fixed => None,
             Kind::Sun => match self.light() {
                 Ok(Light::Sun(at)) if at.sun(m).is_ok_and(|sun| sun.down()) => {
                     Some((t("The sun is down at this time: nothing casts a shadow").to_string(), true))
                 }
-                _ => processor(),
+                _ => None,
             },
         }
     }
@@ -189,7 +187,6 @@ impl BimApp {
         let model = &self.session.model;
         let placed = light::place(model).is_some();
         let cam = self.orbit.camera;
-        let on_card = self.card.gpu.is_some();
         let Some(d) = self.display_dialog.as_mut() else { return };
         let (mut ok, mut apply, mut close, mut location) = (false, false, false, false);
         let r = Modal::new(UiId::unique("graphic-display-options"), t("Graphic Display Options")).width(420.0).show(ctx, |ui| {
@@ -229,7 +226,7 @@ impl BimApp {
                         from_view(d);
                         (d.kind, d.stood) = (Kind::Fixed, true);
                     }
-                    let told = d.shadows_told(model, on_card);
+                    let told = d.shadows_told(model);
                     if let Some((text, warning)) = &told {
                         ui.horizontal(|ui| {
                             ui.add_space(18.0);
