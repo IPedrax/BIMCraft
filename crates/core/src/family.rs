@@ -27,6 +27,8 @@ pub mod constraints;
 pub mod cutting;
 pub(crate) mod exact;
 #[cfg(test)]
+mod exact_sweep_tests;
+#[cfg(test)]
 mod exact_tests;
 pub mod faces;
 pub mod forms;

@@ -237,8 +237,8 @@ fn a_profile_sweep_saves_reads_again_and_follows_a_renamed_parameter() {
     assert_eq!(used.params["Height"], crate::family::Expr::Formula("200 + Rise".into()));
     let (_, b) = solid(&s.model.families["S"], "B", 0);
     assert!((b - 25_000.0 * 2000.0).abs() < 1e-3, "{b}");
-    // A component of it goes out to IFC with its sweep.
+    // A component of it goes out to IFC with its sweep, the line it runs along an extrusion of the profile.
     run(&mut s, "component", json!({"family": "S", "type": "A", "at": [0, 0]}));
     let ifc = crate::ifc::export(&s.model);
-    assert!(ifc.contains("IFCTRIANGULATEDFACESET") || ifc.contains("IFCPOLYGONALFACESET"));
+    assert!(ifc.contains("=IFCEXTRUDEDAREASOLID(") && !ifc.contains("=IFCTRIANGULATEDFACESET("));
 }

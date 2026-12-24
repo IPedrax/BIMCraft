@@ -1,15 +1,16 @@
 //! A family's forms as exact solids, read from their recipe: an extrusion or a revolve of a profile whose arcs and circles
 //! stay arcs and circles, less the forms that cut it. What an IFC4 file writes in place of a form's triangles
 //! ([`crate::ifc`]): `IfcExtrudedAreaSolid` and `IfcRevolvedAreaSolid`, holes through an extrusion as holes of its
-//! profile, and any other cut as a boolean difference.
+//! profile, and any other cut as a boolean difference. A Sweep is one of them for each line and arc of its path, cut by a
+//! plane where two lines meet at a corner ([`sweeps`]).
 //!
 //! The triangles are built exactly as [`super::MeshKernel`] builds them, bit for bit; the exact solid goes alongside. A form
-//! that isn't one of those two (a Blend, a Sweep, a Swept Blend, Model by Code, a mesh), or a cut by one, has none, and is
-//! written as its triangles, as before. A nested family's solids go where its instance stands, through every level of
+//! that isn't one of those (a Blend, a Swept Blend, Model by Code, a mesh, a Sweep [`sweeps`] can't follow), or a cut by one,
+//! has none, and is written as its triangles, as before. A nested family's solids go where its instance stands, through every level of
 //! nesting, as its triangles do ([`super::nested`]); an adaptive family's pieces have none.
 
 use super::kernel::{FormKernel, Mesh, MeshKernel};
-use super::sketch::chorded;
+use super::sketch::{FormLine, chorded};
 use super::{Expr, Family, Form, Node, Piece, Val, forms::FormKind, number};
 use crate::csg;
 use crate::geom::{self, P2, Region};
@@ -18,6 +19,8 @@ use crate::view3d::{P3, add, cross, dot, mul, sub};
 use crate::walls::{Axis, sweep_through};
 use std::collections::{BTreeMap, HashMap};
 use std::f64::consts::{PI, TAU};
+
+mod sweeps;
 
 /// One side of a profile's loop: from `start` to the next side's start (the last back to the first), straight, or along
 /// the arc through `mid`.
@@ -56,12 +59,20 @@ pub enum Motion {
     Revolve { point: P2, dir: P2, angle: f64 },
 }
 
-/// A profile swept or turned: one solid.
+/// A cut by a plane through `at`: what lies past it along `out` (a unit long) is taken away.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Clip {
+    pub at: P3,
+    pub out: P3,
+}
+
+/// A profile swept or turned, less what each of `clips` takes: one solid. Only a Sweep's lines have clips, at their corners.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Swept {
     pub place: Place,
     pub profile: Profile,
     pub motion: Motion,
+    pub clips: Vec<Clip>,
 }
 
 /// An exact solid: `body` less each of `minus`, in order.
@@ -195,7 +206,9 @@ impl Family {
         let mut out: Vec<Solid> = built
             .into_iter()
             .filter_map(|(i, b)| {
-                let exact = b.exact.map(|e| e.into_iter().map(Exact::drilled).collect());
+                // One solid of several cut away whole has no exact difference to write.
+                let exact = b.exact.filter(|e| e.len() == 1 || e.iter().all(Exact::left));
+                let exact = exact.map(|e| e.into_iter().map(Exact::drilled).collect());
                 flexed.finished(i, b.piece, values).map(|p| (p, exact))
             })
             .collect();
@@ -226,7 +239,8 @@ impl Family {
             for b in built {
                 piece.absorb(b.piece);
             }
-            let exact = exact.filter(|_| one).and_then(|e| bodies(&e));
+            // A sweep's opening stays its triangles: a body of swept solids takes no cut one.
+            let exact = exact.filter(|_| one && f.forms[i].kind() != FormKind::Sweep).and_then(|e| bodies(&e));
             if super::Shape::of(i, true, &piece.tris).is_some_and(|s| s.max[1] > -wall / 2.0 && s.min[1] < wall / 2.0) {
                 out.push((piece.tris, exact));
             }
@@ -235,32 +249,43 @@ impl Family {
     }
 }
 
-/// Form `form`'s exact solids, one a loop of its profile: none for what isn't an extrusion or a revolve of a sketch, or
-/// whose profile can't be read back as its lines and arcs.
+/// Form `form`'s exact solids, one a loop of its profile (a Sweep's, one a loop for each line and arc of its path): none for
+/// what isn't an extrusion, a revolve or a Sweep, or whose profile can't be read back as its lines and arcs.
 fn swept<'a>(
     family: &'a Family,
     form: &'a Form,
     values: &BTreeMap<String, Val>,
     read: &mut HashMap<&'a str, Result<Node, String>>,
 ) -> Option<Vec<Swept>> {
-    if !form.code.is_empty() || !form.mesh.is_empty() || !matches!(form.kind(), FormKind::Extrusion | FormKind::Revolve) {
+    let kind = form.kind();
+    if !form.code.is_empty() || !form.mesh.is_empty() || !matches!(kind, FormKind::Extrusion | FormKind::Revolve | FormKind::Sweep) {
         return None;
     }
     let mut num = |e: &'a Expr| number(e, values, read);
-    let regions = form.loops(&mut num).ok()?;
-    let profiles = profiles(form, &regions, &mut num)?;
-    let (from, to) = (num(&form.from).ok()?, num(&form.to).ok()?);
     let frame = family.frame(&form.host).ok()?;
     let square = |a: P3, b: P3| (dot(a, b) - if a == b { 1.0 } else { 0.0 }).abs() < 1e-9;
     let (x, y, z) = (frame.x, frame.y, frame.z);
-    if !(square(x, x) && square(y, y) && square(z, z) && square(x, y) && square(x, z) && square(y, z)) || to <= from {
+    if !(square(x, x) && square(y, y) && square(z, z) && square(x, y) && square(x, z) && square(y, z)) {
+        return None;
+    }
+    if kind == FormKind::Sweep {
+        let given = match form.sweep.as_ref().and_then(|s| s.family.as_ref()) {
+            Some(u) => Some(family.used_profile_exact(u, values)?),
+            None => None,
+        };
+        return sweeps::solids(form, &frame, &mut num, given);
+    }
+    let regions = form.loops(&mut num).ok()?;
+    let profiles = profiles(&traced(form.boundary(), &mut num)?, &regions)?;
+    let (from, to) = (num(&form.from).ok()?, num(&form.to).ok()?);
+    if to <= from {
         return None;
     }
     let sweeps = match form.axis_ends() {
         None => {
             let place = Place { origin: frame.point(P2(0.0, 0.0), from), x, y };
             let motion = Motion::Extrude { along: z, depth: to - from };
-            profiles.into_iter().map(|profile| Swept { place, profile, motion }).collect()
+            profiles.into_iter().map(|profile| Swept { place, profile, motion, clips: Vec::new() }).collect()
         }
         Some([p, q]) => {
             let (p, q) = (P2(num(&p[0]).ok()?, num(&p[1]).ok()?), P2(num(&q[0]).ok()?, num(&q[1]).ok()?));
@@ -273,7 +298,7 @@ fn swept<'a>(
             let t = from.to_radians();
             let place = Place { origin: add(o, turned(sub(frame.origin, o), u, t)), x: turned(x, u, t), y: turned(y, u, t) };
             let motion = Motion::Revolve { point: p, dir, angle: (to - from).to_radians().min(TAU) };
-            profiles.into_iter().map(|profile| Swept { place, profile, motion }).collect()
+            profiles.into_iter().map(|profile| Swept { place, profile, motion, clips: Vec::new() }).collect()
         }
     };
     Some(sweeps)
@@ -285,12 +310,10 @@ fn turned(v: P3, u: P3, t: f64) -> P3 {
     add(add(mul(v, c), mul(cross(u, v), s)), mul(u, dot(u, v) * (1.0 - c)))
 }
 
-/// Each of `regions` (the loops `form`'s sketch makes, its arcs in chords) as its lines and arcs: each edge of a loop is
-/// found on the line it was chorded from, and the chords of one arc or circle joined back into it. None where an edge lies
-/// on none.
-fn profiles<'a>(form: &'a Form, regions: &[Region], num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>) -> Option<Vec<Profile>> {
+/// `sketch`'s lines as they were chorded, to find a loop's edges on: none where one is neither a line, an arc nor a circle.
+fn traced<'a>(sketch: impl Iterator<Item = &'a FormLine>, num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>) -> Option<Vec<Traced>> {
     let mut lines = Vec::new();
-    for l in form.boundary() {
+    for l in sketch {
         let drawn = l.curve(num).ok()?;
         let circle = match &drawn.curve {
             crate::curves::Curve::Poly { points, arcs, closed: false } if points.len() == 2 && arcs.first().is_some_and(|t| *t != 0.0) => {
@@ -307,6 +330,13 @@ fn profiles<'a>(form: &'a Form, regions: &[Region], num: &mut dyn FnMut(&'a Expr
         let hi = pts.iter().fold(P2(f64::NEG_INFINITY, f64::NEG_INFINITY), |a, p| P2(a.0.max(p.0), a.1.max(p.1)));
         lines.push(Traced { pts, circle, lo: lo - P2(TOL, TOL), hi: hi + P2(TOL, TOL) });
     }
+    Some(lines)
+}
+
+/// Each of `regions` (the loops the sketch `lines` were traced from makes, its arcs in chords) as its lines and arcs: each edge
+/// of a loop is found on the line it was chorded from, and the chords of one arc or circle joined back into it. None where an
+/// edge lies on none.
+fn profiles(lines: &[Traced], regions: &[Region]) -> Option<Vec<Profile>> {
     let edges: usize = regions.iter().flat_map(|r| std::iter::once(&r.outer).chain(&r.holes)).map(Vec::len).sum();
     if edges.saturating_mul(lines.len()) > MAX_TRACE {
         return None;
@@ -315,8 +345,8 @@ fn profiles<'a>(form: &'a Form, regions: &[Region], num: &mut dyn FnMut(&'a Expr
         .iter()
         .map(|r| {
             Some(Profile {
-                outer: exact_loop(&r.outer, &lines)?,
-                holes: r.holes.iter().map(|h| exact_loop(h, &lines)).collect::<Option<_>>()?,
+                outer: exact_loop(&r.outer, lines)?,
+                holes: r.holes.iter().map(|h| exact_loop(h, lines)).collect::<Option<_>>()?,
             })
         })
         .collect()
@@ -490,7 +520,8 @@ impl Swept {
                 Motion::Revolve { point, dir: if flips { P2(-dir.0 + 0.0, -dir.1 + 0.0) } else { dir }, angle }
             }
         };
-        Swept { place, profile: self.profile.clone(), motion }
+        let clips = self.clips.iter().map(|c| Clip { at: add(origin, mapped(c.at, &axes)), out: mapped(c.out, &axes) }).collect();
+        Swept { place, profile: self.profile.clone(), motion, clips }
     }
 
     /// Points on its boundary, its arcs and its turn within [`SAG`]: what its box is measured by.
@@ -499,7 +530,13 @@ impl Swept {
         let rings: Vec<Vec<P2>> = std::iter::once(&self.profile.outer).chain(&self.profile.holes).map(drawn).collect();
         let flat: Vec<P3> = rings.iter().flatten().map(|q| self.at(*q)).collect();
         match self.motion {
-            Motion::Extrude { along, depth } => flat.iter().flat_map(|p| [*p, add(*p, mul(along, depth))]).collect(),
+            Motion::Extrude { along, depth } => flat
+                .iter()
+                .flat_map(|p| {
+                    let (from, to) = self.reaches(*p, along, depth);
+                    [add(*p, mul(along, from)), add(*p, mul(along, to))]
+                })
+                .collect(),
             Motion::Revolve { point, dir, angle } => {
                 let (o, u) = (self.at(point), add(mul(self.place.x, dir.0), mul(self.place.y, dir.1)));
                 let k = 720;
@@ -518,17 +555,38 @@ impl Swept {
     pub fn volume(&self) -> f64 {
         let (area, m) = self.profile.moments();
         match self.motion {
-            Motion::Extrude { depth, .. } => area * depth,
+            // Its clips leave it as long, on the whole, as it is through the centre of its area.
+            Motion::Extrude { along, depth } => {
+                let (from, to) = self.reaches(self.at(m * (1.0 / area)), along, depth);
+                area * (to - from)
+            }
             Motion::Revolve { point, dir, angle } => ((m - point * area).dot(dir.perp())).abs() * angle,
         }
     }
 
-    /// The point `(u, v)` of its profile in the family's axes, `t` along its normal.
+    /// From where to where an extrusion `depth` `along` runs through `p`, on its profile's plane, its clips taken.
+    fn reaches(&self, p: P3, along: P3, depth: f64) -> (f64, f64) {
+        self.clips.iter().fold((0.0, depth), |(from, to), c| {
+            let (rate, off) = (dot(along, c.out), dot(sub(c.at, p), c.out));
+            match rate {
+                r if r > 0.0 => (from, to.min(off / r)),
+                r if r < 0.0 => (from.max(off / r), to),
+                _ => (from, to),
+            }
+        })
+    }
+
+    /// The direction `p` of its profile's plane in the family's axes.
+    fn along(&self, p: P2) -> P3 {
+        add(mul(self.place.x, p.0), mul(self.place.y, p.1))
+    }
+
+    /// The point `(u, v)` of its profile in the family's axes.
     fn at(&self, p: P2) -> P3 {
         add(self.place.origin, add(mul(self.place.x, p.0), mul(self.place.y, p.1)))
     }
 
-    /// Its box in the family's axes, an arc's whole circle in it: none for a revolve, which this doesn't bound.
+    /// Its box in the family's axes, an arc's whole circle and what its clips take in it: none for a revolve, which this doesn't bound.
     fn bounds(&self) -> Option<(P3, P3)> {
         let Motion::Extrude { along, depth } = self.motion else { return None };
         let mut lo = [f64::INFINITY; 3];
@@ -591,7 +649,7 @@ impl Exact {
             return false;
         };
         let cos = dot(along, by);
-        if !tool.profile.holes.is_empty() || (cos.abs() - 1.0).abs() > 1e-12 {
+        if !tool.profile.holes.is_empty() || !tool.clips.is_empty() || (cos.abs() - 1.0).abs() > 1e-12 {
             return false;
         }
         // Its loop in the body's plane, and how far along the body it runs.

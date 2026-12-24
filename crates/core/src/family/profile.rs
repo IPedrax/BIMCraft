@@ -79,14 +79,28 @@ impl ProfileUse {
     }
 }
 
+/// Where a profile stands on the plane it is swept from: flipped across y, turned `angle` degrees, then moved by `offset`.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Stand {
+    pub offset: P2,
+    pub angle: f64,
+    pub flip: bool,
+}
+
+impl Stand {
+    /// Where it puts point `p` of the profile.
+    pub fn point(&self, p: P2) -> P2 {
+        let (s, c) = self.angle.to_radians().sin_cos();
+        let x = if self.flip { -p.0 } else { p.0 };
+        P2(self.offset.0 + x * c - p.1 * s, self.offset.1 + x * s + p.1 * c)
+    }
+}
+
 /// Points a profile ring is moved by: flipped across y, turned `angle` degrees, then moved by `offset`, a ring kept turning
 /// the way it turned (a flip reverses it, so it is walked back).
 pub(crate) fn placed(regions: Vec<Region>, offset: P2, angle: f64, flip: bool) -> Vec<Region> {
-    let (s, c) = angle.to_radians().sin_cos();
-    let at = |p: &P2| {
-        let x = if flip { -p.0 } else { p.0 };
-        P2(offset.0 + x * c - p.1 * s, offset.1 + x * s + p.1 * c)
-    };
+    let stand = Stand { offset, angle, flip };
+    let at = |p: &P2| stand.point(*p);
     let ring = |r: &[P2]| -> Vec<P2> {
         let mut out: Vec<P2> = r.iter().map(at).collect();
         if flip {
@@ -169,10 +183,31 @@ impl Family {
     /// The loops of the profile family a sweep of it names (`u`), sized for the host's `values` and placed on the sweep's
     /// profile plane by its offset, angle and flip.
     pub(crate) fn used_profile(&self, u: &ProfileUse, values: &BTreeMap<String, Val>) -> Result<Vec<Region>, String> {
+        let (nested, seeds) = self.profile_seeds(u, values)?;
+        let regions = nested.profile_regions(&u.type_name, &seeds).map_err(|e| format!("profile `{}`: {e}", u.family))?;
+        let Stand { offset, angle, flip } = self.profile_stand(u, values)?;
+        Ok(placed(regions, offset, angle, flip))
+    }
+
+    /// The profile family a sweep of it names (`u`), its values for the host's `values`, and where it stands.
+    pub(super) fn profile_used(
+        &self,
+        u: &ProfileUse,
+        values: &BTreeMap<String, Val>,
+    ) -> Result<(&Family, BTreeMap<String, Val>, Stand), String> {
+        let (nested, seeds) = self.profile_seeds(u, values)?;
+        Ok((nested, nested.values_seeded(&u.type_name, &BTreeMap::new(), DEFAULT_WALL, &seeds)?, self.profile_stand(u, values)?))
+    }
+
+    /// The profile family `u` names and what its parameters are seeded by, of the host's `values`.
+    fn profile_seeds(&self, u: &ProfileUse, values: &BTreeMap<String, Val>) -> Result<(&Family, BTreeMap<String, Val>), String> {
         let nested =
             self.nested_family(&u.family).ok_or_else(|| format!("its profile `{}` isn't a family it nests: `nest` it first", u.family))?;
-        let seeds = self.seeds(&u.params, &u.family, &nested.family, values, false)?;
-        let regions = nested.family.profile_regions(&u.type_name, &seeds).map_err(|e| format!("profile `{}`: {e}", u.family))?;
+        Ok((&nested.family, self.seeds(&u.params, &u.family, &nested.family, values, false)?))
+    }
+
+    /// Where `u` puts its profile, of the host's `values`.
+    fn profile_stand(&self, u: &ProfileUse, values: &BTreeMap<String, Val>) -> Result<Stand, String> {
         let mut read = HashMap::new();
         let x = number(&u.offset[0], values, &mut read)?;
         let y = number(&u.offset[1], values, &mut read)?;
@@ -182,7 +217,7 @@ impl Family {
                 return Err(format!("its profile's {what} is {v}: a number within the model's limits"));
             }
         }
-        Ok(placed(regions, P2(x, y), angle, u.flip))
+        Ok(Stand { offset: P2(x, y), angle, flip: u.flip })
     }
 
     /// Why its profile, or a sweep's use of a profile, can't be, if it can't: a profile family has its profile and nothing a

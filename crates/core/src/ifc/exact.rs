@@ -1,7 +1,8 @@
 //! A component's forms written exactly from their recipe ([`crate::family::exact`]), in IFC4 and IFC4.3: an extrusion as an
 //! `IfcExtrudedAreaSolid`, a revolve as an `IfcRevolvedAreaSolid`, over a profile whose arcs are trimmed circles
 //! (`IfcCompositeCurve` of `IfcPolyline` and `IfcTrimmedCurve` segments), its holes inner curves
-//! (`IfcArbitraryProfileDefWithVoids`); a cut that isn't a hole through it an `IfcBooleanResult` difference. A component
+//! (`IfcArbitraryProfileDefWithVoids`); a cut that isn't a hole through it an `IfcBooleanResult` difference. A sweep is one
+//! of the two for each line and arc of its path, its corners cut by a half space (`IfcBooleanClippingResult`). A component
 //! where some forms have no exact solid is a `SolidModel` of the solids beside the others' triangles as faceted B-reps, and
 //! is all triangles, as before, where one of those isn't one closed shell or they are many ([`worth_breps`]); so is every
 //! component in IFC2x3. A nested family's solids stand where its instance does, in its host's body or, shared, in an element of its own. A mirrored
@@ -40,15 +41,25 @@ pub(super) fn wanted() -> bool {
     !FACETED.with(Cell::get)
 }
 
-/// The representation type of a body of `pieces`' exact solids: `SweptSolid` where none has a cut, `CSG` where all have,
-/// else `SolidModel`, each difference then held by an `IfcCsgSolid`, as that type takes solid models only.
+/// The representation type of a body of `pieces`' exact solids: `SweptSolid` where none has a cut, `Clipping` where all have
+/// and planes alone (a mitred sweep), `CSG` where all have any, else `SolidModel`, each difference then held by an
+/// `IfcCsgSolid`, as that type takes solid models only.
 pub(super) fn kind(pieces: &[&[Exact]]) -> &'static str {
-    let all = pieces.iter().map(|p| p.len()).sum::<usize>();
-    match pieces.iter().flat_map(|p| p.iter()).filter(|e| !e.minus.is_empty()).count() {
-        0 => "SweptSolid",
-        n if n == all => "CSG",
-        _ => "SolidModel",
+    let all = || pieces.iter().flat_map(|p| p.iter());
+    if !all().any(difference) {
+        "SweptSolid"
+    } else if all().all(|e| e.minus.is_empty() && !e.body.clips.is_empty()) {
+        "Clipping"
+    } else if all().all(difference) {
+        "CSG"
+    } else {
+        "SolidModel"
     }
+}
+
+/// Whether `e` is written as a boolean difference: it has a cut, by a solid or a plane.
+fn difference(e: &Exact) -> bool {
+    !e.minus.is_empty() || !e.body.clips.is_empty()
 }
 
 impl Step {
@@ -58,7 +69,7 @@ impl Step {
             .iter()
             .map(|e| {
                 let item = self.exact(e);
-                if kind == "SolidModel" && !e.minus.is_empty() { self.add(format!("IFCCSGSOLID(#{item})")) } else { item }
+                if kind == "SolidModel" && difference(e) { self.add(format!("IFCCSGSOLID(#{item})")) } else { item }
             })
             .collect()
     }
@@ -113,7 +124,7 @@ impl Step {
         Some((items, made_of, kind))
     }
 
-    /// `solids`, each a profile swept or turned, as items of a `SweptSolid` body: a door's or a window's opening.
+    /// `solids`, each a profile swept or turned with no clip, as items of a `SweptSolid` body: a door's or a window's opening.
     pub(super) fn exact_solids(&mut self, solids: &[Swept]) -> Vec<u64> {
         solids.iter().map(|s| self.swept(s)).collect()
     }
@@ -128,8 +139,21 @@ impl Step {
         item
     }
 
-    /// A profile swept or turned.
+    /// A profile swept or turned, less the half space past each of its clips, its plane's normal into what is taken.
     fn swept(&mut self, s: &Swept) -> u64 {
+        let mut item = self.area_solid(s);
+        for c in &s.clips {
+            // Square to the plane's normal: the plane holds the profile's y, the way the sweep's host faces.
+            let at = self.axes_at(c.at, c.out, s.place.y);
+            let plane = self.add(format!("IFCPLANE(#{at})"));
+            let half = self.add(format!("IFCHALFSPACESOLID(#{plane},.F.)"));
+            item = self.add(format!("IFCBOOLEANCLIPPINGRESULT(.DIFFERENCE.,#{item},#{half})"));
+        }
+        item
+    }
+
+    /// A profile swept or turned, its clips left.
+    fn area_solid(&mut self, s: &Swept) -> u64 {
         let profile = self.exact_profile(&s.profile);
         let at = self.exact_place(&s.place);
         match s.motion {
@@ -150,10 +174,14 @@ impl Step {
 
     /// Axes on `place`: its x, and its normal x × y, so its y is the place's whichever way the place turns.
     fn exact_place(&mut self, place: &Place) -> u64 {
-        let o = place.origin;
+        self.axes_at(place.origin, normal(place), place.x)
+    }
+
+    /// Axes at `o`, their z and x given, square to each other.
+    fn axes_at(&mut self, o: P3, z: P3, x: P3) -> u64 {
         let o = self.add(format!("IFCCARTESIANPOINT(({},{},{}))", real(o[0]), real(o[1]), real(o[2])));
         let dir = |w: &mut Step, d: P3| w.add(format!("IFCDIRECTION(({},{},{}))", ratio(d[0]), ratio(d[1]), ratio(d[2])));
-        let (z, x) = (dir(self, normal(place)), dir(self, place.x));
+        let (z, x) = (dir(self, z), dir(self, x));
         self.add(format!("IFCAXIS2PLACEMENT3D(#{o},#{z},#{x})"))
     }
 

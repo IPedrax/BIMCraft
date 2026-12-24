@@ -247,8 +247,9 @@ fn blends_and_sweeps_save_read_again_and_go_out_to_ifc() {
     }
     run(&mut s, "component", json!({"family": "S", "type": "A", "at": [0, 0]}));
     let ifc = crate::ifc::export(&s.model);
-    let sets = ifc.matches("IFCTRIANGULATEDFACESET").count() + ifc.matches("IFCPOLYGONALFACESET").count();
-    assert!(sets >= 3, "{sets} face sets");
+    // The sweep as its line and its arc, the two blends as the closed B-reps of their triangles.
+    let count = |entity: &str| ifc.matches(&format!("={entity}(")).count();
+    assert_eq!([count("IFCEXTRUDEDAREASOLID"), count("IFCREVOLVEDAREASOLID"), count("IFCFACETEDBREP")], [1, 1, 2]);
     // A build of 17 must refuse it: it says 18 or later.
     const { assert!(crate::model::FORMAT >= 18) };
     let f = crate::model::FORMAT;
