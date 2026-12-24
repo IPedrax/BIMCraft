@@ -1798,7 +1798,13 @@ fn schedule_refs(sc: &mut crate::model::Schedule, f: &mut dyn FnMut(&Kind, &mut 
             f(&Kind::LineStyle, s);
         }
     }
-    let mut fields: Vec<&mut String> = sc.fields.iter_mut().map(|x| &mut x.name).chain(sc.sort.iter_mut().map(|x| &mut x.field)).collect();
+    let mut fields: Vec<&mut String> = sc
+        .fields
+        .iter_mut()
+        .map(|x| &mut x.name)
+        .chain(sc.sort.iter_mut().map(|x| &mut x.field))
+        .chain(sc.checks.iter_mut().map(|x| &mut x.field))
+        .collect();
     rules_refs(&mut fields, &mut sc.filters, f);
 }
 

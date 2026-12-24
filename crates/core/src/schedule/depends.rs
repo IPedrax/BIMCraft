@@ -1,0 +1,171 @@
+//! What a schedule's rows read beyond their own elements, and so which of them an edit reaches ([`reached`]). Each field says
+//! how far it reads ([`Reach`]); **one not proven to read less reads the whole model**, and any edit of a built element makes
+//! every row again: slow, never wrong. A type, a family, a material, a parameter or any other setting of the project changed
+//! is told by [`crate::model::Model::same_settings`], before this is asked.
+
+use std::collections::BTreeSet;
+
+use super::{From, MULTI, own};
+use crate::model::{Element, Id, Model};
+
+/// How far a field reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Reach {
+    /// Its element, what that points at, and the project's settings and levels.
+    Near,
+    /// The room its element stands in too.
+    Room,
+    /// A wall's solid: the walls near it, the openings in it and what cuts it.
+    Wall,
+    /// Anything.
+    Whole,
+}
+
+/// Kinds that nothing built is worked out from: views, what is drawn in them, and the sheets' contents.
+const DRAWN: &[&str] = &[
+    "annotation",
+    "detail",
+    "elevation",
+    "line",
+    "northarrow",
+    "panelschedule",
+    "rebardetail",
+    "region",
+    "repeatingdetail",
+    "schedule",
+    "section",
+    "spot",
+    "spotcoordinate",
+    "table",
+    "tag",
+    "text",
+    "view3d",
+    "viewport",
+];
+
+/// Kinds whose rows are kept one by one. A row of any other is worked out from more than its element, or its element is one of few.
+const KEPT: &[&str] = &[
+    "beam",
+    "cable",
+    "cabletray",
+    "column",
+    "component",
+    "conduit",
+    "curb",
+    "door",
+    "downconductor",
+    "duct",
+    "footing",
+    "groundconductor",
+    "pipe",
+    "stripfooting",
+    "structuralcolumn",
+    "wall",
+    "window",
+    "wire",
+];
+
+/// How far the fields `names` of a schedule of `cat` read, of the categories `listed` for a multi-category one.
+pub(super) fn reach<'a>(cat: &str, listed: &[String], names: impl Iterator<Item = &'a str>) -> Reach {
+    let names: BTreeSet<&str> = names.collect();
+    let of = |cat: &str| {
+        if !KEPT.contains(&cat) {
+            return Reach::Whole;
+        }
+        names.iter().map(|n| field(cat, n)).max().unwrap_or(Reach::Near)
+    };
+    if cat == MULTI { listed.iter().map(|c| of(c)).max().unwrap_or(Reach::Near) } else { of(cat) }
+}
+
+/// How far field `name` of an element of `cat` reads.
+fn field(cat: &str, name: &str) -> Reach {
+    // A unit is its wall's windows that touch.
+    if cat == "window" && crate::window_units::is_named(name) {
+        return Reach::Whole;
+    }
+    let from = own(cat).1.iter().chain(own(MULTI).1).find(|(n, _, _)| *n == name).map(|(_, _, from)| from);
+    match from {
+        // A project parameter's value is its element's, or its type's; a family's is worked out from its own parameters.
+        None => Reach::Near,
+        Some(From::Level | From::Count | From::Param | From::Category | From::Material | From::Flag(_) | From::Operation) => Reach::Near,
+        Some(From::FamilyArea(_)) => Reach::Near,
+        Some(From::Ref(k)) if matches!(*k, "host" | "host_element" | "supply_from") => Reach::Near,
+        // As its own category has it; a wall's and an opening's area with none of its own is their sizes'.
+        Some(From::Shared) => own(cat)
+            .1
+            .iter()
+            .find(|(n, _, _)| *n == name)
+            .map_or(Reach::Near, |(_, _, from)| if let From::Key(k) = from { key(cat, k) } else { Reach::Whole }),
+        Some(From::Key(k)) => key(cat, k),
+        Some(_) => Reach::Whole,
+    }
+}
+
+/// How far an element of `cat`'s value `key` of its JSON reads.
+fn key(cat: &str, key: &str) -> Reach {
+    match key {
+        "id" | "type" | "family" | "mark" | "name" | "offset" | "system" | "sill" | "width" | "depth" | "height" | "length"
+        | "thickness" => Reach::Near,
+        "profile" | "section_area_cm2" | "weight_kg_m" | "weight_kg" => Reach::Near,
+        "work_plane" | "offset_from_host" | "distribution_system" | "mains" | "slots" => Reach::Near,
+        "shared_east" | "shared_north" | "shared_elevation" => Reach::Near,
+        "room_number" | "room_name" => Reach::Room,
+        "area_m2" | "openings_area_m2" | "volume_m3" if cat == "wall" => Reach::Wall,
+        _ => Reach::Whole,
+    }
+}
+
+/// Whether element `e`'s row reads past [`Reach::Near`] whatever its fields: a wall or a column attached to a roof or a floor
+/// (its heights), an opening filling a curtain wall's cell (its size), a nested instance (its host's values). Such a row is
+/// made again after every edit.
+pub(super) fn loose(e: &Element) -> bool {
+    match e {
+        Element::Wall(w) => w.attach_base.is_some() || w.attach_top.is_some(),
+        Element::Door(o) | Element::Window(o) => o.cell.is_some(),
+        Element::Nested(_) => true,
+        _ => e.column().is_some_and(|c| c.attach_base.is_some() || c.attach_top.is_some()),
+    }
+}
+
+/// The elements whose rows, of fields that read as far as `reach`, may differ between `before` and `m`, whose settings are the
+/// same and whose elements `changed` differ; none said when any may.
+pub(super) fn reached(m: &Model, before: &Model, reach: Reach, changed: &BTreeSet<Id>) -> Option<BTreeSet<Id>> {
+    let mut out = BTreeSet::new();
+    if changed.is_empty() {
+        return Some(out);
+    }
+    let lookup = m.lookup();
+    let thickest = m.types.wall.values().map(|t| t.thickness).filter(|t| t.is_finite()).fold(0.0, f64::max);
+    for &id in changed {
+        let states = [before.elements.get(id), m.elements.get(id)];
+        out.insert(id);
+        let drawn = states.iter().flatten().all(|e| DRAWN.contains(&e.category()));
+        if drawn {
+            continue;
+        }
+        // A level holds up every element on it, by its name and its height.
+        if reach == Reach::Whole || states.iter().flatten().any(|e| matches!(e, Element::Level(_))) {
+            return None;
+        }
+        // A room is bounded by walls, columns and lines, and holds heights of its own: only what never bounds one is let by.
+        if reach == Reach::Room
+            && !states.iter().flatten().all(|e| matches!(e, Element::Component(_) | Element::Door(_) | Element::Window(_)))
+        {
+            return None;
+        }
+        for (model, state) in [before, m].into_iter().zip(states) {
+            if let Some(g) = model.elements.guid(id) {
+                out.extend(lookup.referrers(&g));
+            }
+            let Some(e) = state.filter(|_| reach == Reach::Wall) else { continue };
+            // What it cuts, or stands in.
+            out.extend(e.refs().iter().filter_map(|g| m.elements.id(*g)));
+            // A wall is cut back where another meets it, within the thickest wall's thickness of its end.
+            if let Element::Wall(w) = e {
+                let (lo, hi) = crate::walls::heights(model, w);
+                out.extend(lookup.walls_near_at(&[(crate::derived::axis_box(w), lo, hi)], 2.0 * thickest + 1.0));
+            }
+        }
+    }
+    Some(out)
+}
