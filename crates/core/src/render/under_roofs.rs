@@ -3,54 +3,44 @@
 //! rise through a roof or stand clear of it, and left out where a roof is over them.
 
 use super::*;
+use crate::derived::RoofPrism;
 
 /// How far a roof has to be under what stands there for that to show, mm: a line lying on the roof's top (the eaves of a roof
 /// joined to it) is seen.
 const OVER: f64 = 5.0;
-/// How near a face's edge, mm, a point is still on the face: the faces meet along their edges, which leaves no gap between them.
+/// How near a piece's edge, mm, a point is still on it: the pieces meet along their edges, which leaves no gap between them.
 const EDGE: f64 = 0.5;
 /// The shortest piece of a line worth drawing, pixels.
 const SPECK: f32 = 0.05;
 
-/// A face of a roof's top: its ring in plan and the box round it, the plane of its underside, and how high the top is over that.
-struct Face {
-    ring: Vec<P2>,
-    bounds: (P2, P2),
-    plane: walls::Plane,
-    rise: f64,
-}
-
-/// A roof as it is seen from above: its top's faces, each a convex or simple ring in plan with the height of the top over it.
+/// A roof as it is seen from above: its slab's pieces, each a convex or simple ring in plan with the plane of the top over it.
 struct Top {
     id: Id,
     /// The roof it runs into, whose top it ends at: that one doesn't hide it, and it hides that one's eave, which goes on under it.
     joins: Option<Id>,
     bounds: (P2, P2),
-    faces: Vec<Face>,
+    /// Its pieces, which the model keeps from draw to draw, and the box round each.
+    pieces: std::sync::Arc<Vec<RoofPrism>>,
+    boxes: Vec<(P2, P2)>,
 }
 
 impl Top {
     fn of(m: &Model, id: Id, r: &Roof) -> Option<Top> {
-        let faces: Vec<_> = m
-            .roof_pieces(r)
-            .ok()?
-            .into_iter()
-            .filter_map(|(ring, plane)| {
-                let rise = m.roof_rise(r, &plane);
-                Some(Face { bounds: bounds(&ring)?, ring, plane, rise })
-            })
-            .collect();
-        let all: Vec<P2> = faces.iter().flat_map(|f| [f.bounds.0, f.bounds.1]).collect();
-        Some(Top { id, joins: r.join.and_then(|g| m.elements.id(g)), bounds: bounds(&all)?, faces })
+        let pieces = m.roof_prisms_kept(id);
+        let nowhere = (P2(f64::INFINITY, f64::INFINITY), P2(f64::NEG_INFINITY, f64::NEG_INFINITY));
+        let boxes: Vec<_> = pieces.iter().map(|(ring, ..)| bounds(ring).unwrap_or(nowhere)).collect();
+        let all: Vec<P2> = boxes.iter().flat_map(|b| [b.0, b.1]).collect();
+        Some(Top { id, joins: r.join.and_then(|g| m.elements.id(g)), bounds: bounds(&all)?, pieces, boxes })
     }
 
-    /// How high its top is over `q`: the highest of the faces there, where they meet; none beside it or in a hole.
+    /// How high its top is over `q`: the highest of the pieces there, where they meet; none beside it or in a hole.
     fn at(&self, q: P2) -> Option<f64> {
-        self.faces.iter().filter(|f| on(&f.ring, f.bounds, q)).map(|f| f.plane.at(q) + f.rise).reduce(f64::max)
+        let over = self.pieces.iter().zip(&self.boxes).filter(|((ring, ..), b)| on(ring, **b, q));
+        over.map(|((_, _, top), _)| top.at(q)).reduce(f64::max)
     }
 }
 
-/// Whether `q` is on the face `ring`, whose box is `(lo, hi)`, or its edge.
+/// Whether `q` is on the piece `ring`, whose box is `(lo, hi)`, or its edge.
 fn on(ring: &[P2], (lo, hi): (P2, P2), q: P2) -> bool {
     let near = lo.0 - EDGE <= q.0 && q.0 <= hi.0 + EDGE && lo.1 - EDGE <= q.1 && q.1 <= hi.1 + EDGE;
     near && (geom::contains(ring, q) || geom::ring_edges(ring).any(|(a, b)| geom::dist_to_segment(q, a, b) <= EDGE))
@@ -64,11 +54,11 @@ pub(super) struct Roofs<'a> {
 
 impl<'a> Roofs<'a> {
     /// `seen` says whether the plan draws a roof from above.
-    pub(super) fn new(m: &'a Model, elements: &[(Id, &Element)], seen: impl Fn(Id, &Roof) -> bool) -> Roofs<'a> {
+    pub(super) fn new(m: &'a Model, elements: &[(Id, &Element)], seen: impl Fn(Id) -> bool) -> Roofs<'a> {
         let tops = elements
             .iter()
             .filter_map(|(id, e)| match e {
-                Element::Roof(r) if seen(*id, r) => Top::of(m, *id, r),
+                Element::Roof(r) if seen(*id) => Top::of(m, *id, r),
                 _ => None,
             })
             .collect();
@@ -248,9 +238,9 @@ fn hidden(near: &[&Top], h: &Height, a: P2, b: P2) -> Vec<[f64; 2]> {
     let d = b - a;
     let at = |t: f64| a + d * t;
     for roof in near {
-        // Where it passes from one face to the next, or off the roof.
+        // Where it passes from one piece to the next, or off the roof.
         let mut cuts = vec![0.0, 1.0];
-        for Face { ring, .. } in &roof.faces {
+        for (ring, ..) in roof.pieces.iter() {
             for (p, q) in geom::ring_edges(ring) {
                 let e = q - p;
                 let across = d.cross(e);
