@@ -1908,81 +1908,33 @@ msgstr "Так"
 msgid "spatial"
 msgstr "просторовий"
 
-#: crates/core/src/title_starters.rs:76
-msgid "Address"
-msgstr "Адреса"
+#: crates/core/src/type_mark.rs:70
+msgid "A short name for this one, which tags and schedules show"
+msgstr "Коротка назва цього елемента, яку показують марки й специфікації"
 
-#: crates/core/src/title_starters.rs:45
-#: crates/core/src/title_starters.rs:126
-msgid "Approved by"
-msgstr "Затвердив"
+#: crates/core/src/schedule.rs:1837
+msgid "Building Story"
+msgstr "Поверх будівлі"
 
-#: crates/core/src/title_starters.rs:65
-#: crates/core/src/title_starters.rs:85
-#: crates/core/src/title_starters.rs:126
-msgid "Checked by"
-msgstr "Перевірив"
+#: crates/core/src/schedule.rs:1945
+msgid "Elevation from Level"
+msgstr "Висота від рівня"
 
-#: crates/core/src/title_starters.rs:35
-#: crates/core/src/title_starters.rs:57
-#: crates/core/src/title_starters.rs:75
-msgid "Client"
-msgstr "Замовник"
+#: crates/core/src/tag_types.rs:1205
+msgid "Keynote"
+msgstr "Ключова примітка"
 
-#: crates/core/src/title_starters.rs:44
-msgid "Created by"
-msgstr "Створив"
+#: crates/core/src/tag_types.rs:1208
+msgid "Keynote with Text"
+msgstr "Ключова примітка з текстом"
 
-#: crates/core/src/family/title_block.rs:276
-msgid "Default Title Block"
-msgstr "Основний напис за замовчуванням"
+#: crates/core/src/keynotes.rs:98
+msgid "The number of the note in the project's keynotes that says what this is"
+msgstr "Номер примітки у списку ключових приміток проєкту, яка пояснює, що це"
 
-#: crates/core/src/title_starters.rs:64
-#: crates/core/src/title_starters.rs:84
-msgid "Drawn by"
-msgstr "Розробив"
-
-#: crates/core/src/title_starters.rs:36
-msgid "Organization"
-msgstr "Організація"
-
-#: crates/core/src/title_starters.rs:46
-#: crates/core/src/title_starters.rs:69
-#: crates/core/src/title_starters.rs:86
-msgid "Page"
-msgstr "Сторінка"
-
-#: crates/core/src/family/title_block.rs:283
-msgid "Portrait"
-msgstr "Портретна"
-
-#: crates/core/src/title_starters.rs:56
-msgid "Project no."
-msgstr "Номер проєкту"
-
-#: crates/core/src/title_starters.rs:43
-#: crates/core/src/title_starters.rs:67
-#: crates/core/src/title_starters.rs:83
-msgid "Rev."
-msgstr "Ред."
-
-#: crates/core/src/title_starters.rs:40
-#: crates/core/src/title_starters.rs:80
-msgid "Sheet"
-msgstr "Аркуш"
-
-#: crates/core/src/title_starters.rs:68
-msgid "Sheet no."
-msgstr "Номер аркуша"
-
-#: crates/core/src/title_starters.rs:60
-msgid "Sheet title"
-msgstr "Назва аркуша"
-
-#: crates/core/src/title_starters.rs:36
-#: crates/core/src/title_starters.rs:76
-msgid "Title"
-msgstr "Заголовок"
+#: crates/core/src/type_mark.rs:77
+msgid "What there is to say of this one"
+msgstr "Що варто сказати про цей елемент"
 
 #: crates/core/src/title_starters.rs:76
 #~ msgid "Address"
@@ -2584,3 +2536,27 @@ msgstr "Заголовок"
 #: crates/core/src/title_starters.rs:76
 #~ msgid "Title"
 #~ msgstr "Заголовок"
+#: crates/core/src/ready_made.rs:34
+#~ msgid "Base Finish"
+#~ msgstr "Плінтус"
+#: crates/core/src/ready_made.rs:44
+#~ msgid "Ceiling Finish"
+#~ msgstr "Оздоблення стелі"
+#: crates/core/src/ready_made.rs:25
+#~ msgid "Fire Rating"
+#~ msgstr "Вогнестійкість"
+#: crates/core/src/ready_made.rs:29
+#~ msgid "Floor Finish"
+#~ msgstr "Оздоблення підлоги"
+#: crates/core/src/ready_made.rs:27
+#~ msgid "Hardware Set"
+#~ msgstr "Комплект фурнітури"
+#: crates/core/src/ready_made.rs:147
+#~ msgid "Room Areas"
+#~ msgstr "Площі приміщень"
+#: crates/core/src/ready_made.rs:128
+#~ msgid "Room Finish Schedule"
+#~ msgstr "Відомість оздоблення приміщень"
+#: crates/core/src/ready_made.rs:39
+#~ msgid "Wall Finish"
+#~ msgstr "Оздоблення стін"

@@ -6881,6 +6881,7 @@ impl PostPart {
             family,
             start_family,
             end_family,
+            per_tread: _,
         } = self;
         crate::names::material(material, crate::names::Slot::on("post"), f);
         for p in [family, start_family, end_family].into_iter().flatten() {
@@ -6993,8 +6994,26 @@ pub struct RunType {
 impl RunType {
     /// The names it holds of library entries.
     pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
-        let RunType { width: _, depth: _, round: _, material, profile: _, clear_section: _, lift: _ } = self;
+        let RunType {
+            width: _,
+            depth: _,
+            round: _,
+            material,
+            profile: _,
+            clear_section: _,
+            lift: _,
+            routing,
+            system: _,
+            insulation,
+            drip: _,
+        } = self;
         crate::names::material(material, crate::names::Slot::MATERIAL, f);
+        if let Some(i) = insulation {
+            crate::names::material(&mut i.material, crate::names::Slot::by_name("insulation"), f);
+        }
+        if let Some(routing) = routing {
+            routing.names_mut(f);
+        }
     }
 }
 

@@ -130,6 +130,32 @@ pub struct RoutingPreference {
 }
 
 impl RoutingPreference {
+    /// The fitting families and types its rules name.
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        let RoutingPreference {
+            carrier: _,
+            segments: _,
+            elbow,
+            junction,
+            cross,
+            transition,
+            union,
+            cap,
+            tap,
+            preferred_junction: _,
+            angles: _,
+            bend_in_run: _,
+        } = self;
+        for rule in [elbow, junction, cross, transition, union, cap, tap].into_iter().flatten() {
+            let mut at = |kind: &crate::library::Kind, name: &mut String| f(crate::names::Slot::by_name("routing"), kind, name);
+            match &mut rule.type_name {
+                Some(type_name) => crate::library::family_and_type(&mut rule.family, type_name, &mut at),
+                None if !rule.family.is_empty() => at(&crate::library::Kind::Family, &mut rule.family),
+                None => {}
+            }
+        }
+    }
+
     /// The groups of fitting rules, by name.
     pub fn groups(&self) -> [(&'static str, &[FittingRule]); 7] {
         [

@@ -1891,6 +1891,11 @@ impl crate::model::Element {
             Element::FramingSystem(x) => x.rule.names_mut(sink),
             // Hardscape types are floor types.
             Element::Floor(x) if x.hardscape.is_some() => sink(Slot::by_name("type"), &Kind::Type("floor".into()), &mut x.type_name),
+            // The door or window type a graphic legend shows, which the model holds it to having.
+            Element::GraphicLegend(g) => match &mut g.family {
+                Some(family) => family_and_type(family, &mut g.type_name, &mut |k, n| sink(Slot::by_name("type"), k, n)),
+                None => sink(Slot::by_name("type"), &Kind::Type(crate::commands::category(&g.category)), &mut g.type_name),
+            },
             _ => {}
         }
         let f: &mut dyn FnMut(&Kind, &mut String) = &mut |k, n| sink(Slot::PLAIN, k, n);
@@ -2068,8 +2073,9 @@ impl crate::model::Element {
             | Element::Table(_)
             | Element::Toposurface(_)
             | Element::NorthArrow(_)
-            | Element::PlanView(_)
             | Element::DetailView(_)
+            | Element::DraftingView(_)
+            | Element::GraphicLegend(_)
             | Element::Link(_)
             | Element::PanelSchedule(_)
             | Element::RebarDetail(_)

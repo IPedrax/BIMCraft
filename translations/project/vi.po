@@ -2359,81 +2359,33 @@ msgstr ""
 msgid "spatial"
 msgstr "không gian"
 
-#: crates/core/src/title_starters.rs:76
-msgid "Address"
-msgstr "Địa chỉ"
-
-#: crates/core/src/title_starters.rs:45
-#: crates/core/src/title_starters.rs:126
-msgid "Approved by"
-msgstr "Người duyệt"
-
-#: crates/core/src/title_starters.rs:65
-#: crates/core/src/title_starters.rs:85
-#: crates/core/src/title_starters.rs:126
-msgid "Checked by"
-msgstr "Người kiểm tra"
-
-#: crates/core/src/title_starters.rs:35
-#: crates/core/src/title_starters.rs:57
-#: crates/core/src/title_starters.rs:75
-msgid "Client"
-msgstr "Chủ đầu tư"
-
-#: crates/core/src/title_starters.rs:44
-msgid "Created by"
-msgstr "Người lập"
-
-#: crates/core/src/family/title_block.rs:276
-msgid "Default Title Block"
+#: crates/core/src/type_mark.rs:70
+msgid "A short name for this one, which tags and schedules show"
 msgstr ""
 
-#: crates/core/src/title_starters.rs:64
-#: crates/core/src/title_starters.rs:84
-msgid "Drawn by"
-msgstr "Người vẽ"
-
-#: crates/core/src/title_starters.rs:36
-msgid "Organization"
-msgstr "Đơn vị thiết kế"
-
-#: crates/core/src/title_starters.rs:46
-#: crates/core/src/title_starters.rs:69
-#: crates/core/src/title_starters.rs:86
-msgid "Page"
-msgstr "Trang"
-
-#: crates/core/src/family/title_block.rs:283
-msgid "Portrait"
+#: crates/core/src/schedule.rs:1837
+msgid "Building Story"
 msgstr ""
 
-#: crates/core/src/title_starters.rs:56
-msgid "Project no."
-msgstr "Mã dự án"
+#: crates/core/src/schedule.rs:1945
+msgid "Elevation from Level"
+msgstr ""
 
-#: crates/core/src/title_starters.rs:43
-#: crates/core/src/title_starters.rs:67
-#: crates/core/src/title_starters.rs:83
-msgid "Rev."
-msgstr "Phiên bản"
+#: crates/core/src/tag_types.rs:1205
+msgid "Keynote"
+msgstr ""
 
-#: crates/core/src/title_starters.rs:40
-#: crates/core/src/title_starters.rs:80
-msgid "Sheet"
-msgstr "Bản vẽ"
+#: crates/core/src/tag_types.rs:1208
+msgid "Keynote with Text"
+msgstr ""
 
-#: crates/core/src/title_starters.rs:68
-msgid "Sheet no."
-msgstr "Số hiệu bản vẽ"
+#: crates/core/src/keynotes.rs:98
+msgid "The number of the note in the project's keynotes that says what this is"
+msgstr ""
 
-#: crates/core/src/title_starters.rs:60
-msgid "Sheet title"
-msgstr "Tên bản vẽ"
-
-#: crates/core/src/title_starters.rs:36
-#: crates/core/src/title_starters.rs:76
-msgid "Title"
-msgstr "Tên bản vẽ"
+#: crates/core/src/type_mark.rs:77
+msgid "What there is to say of this one"
+msgstr ""
 
 #: crates/core/src/loads.rs:83
 #~ msgid "bath"
@@ -3125,3 +3077,27 @@ msgstr "Tên bản vẽ"
 #: crates/core/src/title_starters.rs:76
 #~ msgid "Title"
 #~ msgstr "Tên bản vẽ"
+#: crates/core/src/ready_made.rs:34
+#~ msgid "Base Finish"
+#~ msgstr ""
+#: crates/core/src/ready_made.rs:44
+#~ msgid "Ceiling Finish"
+#~ msgstr ""
+#: crates/core/src/ready_made.rs:25
+#~ msgid "Fire Rating"
+#~ msgstr ""
+#: crates/core/src/ready_made.rs:29
+#~ msgid "Floor Finish"
+#~ msgstr ""
+#: crates/core/src/ready_made.rs:27
+#~ msgid "Hardware Set"
+#~ msgstr ""
+#: crates/core/src/ready_made.rs:147
+#~ msgid "Room Areas"
+#~ msgstr ""
+#: crates/core/src/ready_made.rs:128
+#~ msgid "Room Finish Schedule"
+#~ msgstr ""
+#: crates/core/src/ready_made.rs:39
+#~ msgid "Wall Finish"
+#~ msgstr ""

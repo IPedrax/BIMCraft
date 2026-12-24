@@ -495,6 +495,9 @@ impl FramingType {
             ridge: _,
             direction: _,
             sections,
+            size: _,
+            species: _,
+            grade: _,
         } = self;
         material.iter_mut().for_each(|m| crate::names::material(m, crate::names::Slot::MATERIAL, f));
         sections.values_mut().for_each(|x| x.names_mut(f));

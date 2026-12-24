@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use crate::graphics;
 use crate::ids::LINKED;
 use crate::library::{Entry, Kind};
-use crate::model::{Element, Guid, Id, Level, Model};
+use crate::model::{Element, Guid, Id, Level, Model, ProjectParameter};
 use crate::phasing;
 
 /// What an insert made.
