@@ -191,7 +191,7 @@ impl BimApp {
         let (mut ok, mut apply, mut close, mut location) = (false, false, false, false);
         let r = Modal::new(UiId::unique("graphic-display-options"), t("Graphic Display Options"))
             .icon(crate::icons::Icon::Visibility)
-            .width(420.0)
+            .width(540.0)
             .show(ctx, |ui| {
                 crate::popup::body(ui, |ui| {
                     ui.add_space(4.0);
