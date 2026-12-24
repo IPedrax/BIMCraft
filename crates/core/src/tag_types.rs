@@ -276,6 +276,8 @@ pub(crate) struct Words {
     pub text: String,
     /// The text type of its own each line has; none for the tag type's. Empty when no line has one.
     pub types: Vec<Option<String>>,
+    /// Its tag's own words, trimmed, where they stand outside its shape: before, after, over and under it.
+    pub own: [String; 4],
 }
 
 impl Tag {
@@ -284,35 +286,94 @@ impl Tag {
         [&self.prefix, &self.suffix, &self.above, &self.below]
     }
 
-    /// `words`, what it says, with its own round them: a space between those on a line, and lines over and under in its type's lettering.
-    pub(crate) fn with_own(&self, mut words: Words) -> Words {
-        let own = |w: &String| Some(w.trim().to_string()).filter(|w| !w.is_empty());
-        let [before, after, over, under] = self.own_words().map(own);
-        if let Some(w) = before {
-            words.text = format!("{w} {}", words.text);
+    /// `words`, what it says, with its own by them: outside the shape of a tag that is `shaped`, else in its lines.
+    pub(crate) fn with_own(&self, mut words: Words, shaped: bool) -> Words {
+        words.own = self.own_words().map(|w| w.trim().to_string());
+        if shaped { words } else { words.joined() }
+    }
+}
+
+impl Words {
+    /// All of it in its lines: a space between a tag's own words and what it says on a line, and lines over and under in its type's
+    /// lettering.
+    pub(crate) fn joined(mut self) -> Words {
+        let [before, after, over, under] = std::mem::take(&mut self.own);
+        if !before.is_empty() {
+            self.text = format!("{before} {}", self.text);
         }
-        if let Some(w) = after {
-            words.text = format!("{} {w}", words.text);
+        if !after.is_empty() {
+            self.text = format!("{} {after}", self.text);
         }
-        if let Some(w) = over {
-            words.text = format!("{w}\n{}", words.text);
-            if !words.types.is_empty() {
-                words.types.insert(0, None);
+        if !over.is_empty() {
+            self.text = format!("{over}\n{}", self.text);
+            if !self.types.is_empty() {
+                self.types.insert(0, None);
             }
         }
-        if let Some(w) = under {
-            words.text = format!("{}\n{w}", words.text);
-            if !words.types.is_empty() {
-                words.types.push(None);
+        if !under.is_empty() {
+            self.text = format!("{}\n{under}", self.text);
+            if !self.types.is_empty() {
+                self.types.push(None);
             }
         }
-        words
+        self
+    }
+
+    /// Its tag's own words outside a shape `half` its width and height from its middle to its sides, lettered in `tt` or, with none, in
+    /// the drawing's own letters. `base` is how far under the middle the baseline of a label of one line is; before and after a longer
+    /// one they stand level with its middle.
+    pub(crate) fn outside(&self, tt: Option<&crate::text::TextType>, half: P2, base: Option<f64>) -> Vec<Outside> {
+        let [before, after, over, under] = &self.own;
+        let put = |text: &String, at: &dyn Fn(f64, f64, f64) -> (f64, f64)| {
+            if text.is_empty() {
+                return None;
+            }
+            let laid = tt.map(|tt| crate::text::layout(tt, text, &crate::text::styles(tt, text, false, &[])));
+            let drawn = || f64::from(crate::font::width(text, SIZE as f32)) / DENSITY;
+            let (size, width) = laid.as_ref().map_or_else(|| (SIZE / DENSITY, drawn()), |l| (l.size, l.width));
+            // Where a line stands with its middle at the shape's: its descenders are part of a text type's height.
+            let level = if laid.is_some() { 0.35 * size } else { 0.5 * size };
+            let (left, baseline) = at(size, width, level);
+            Some(Outside { text: text.clone(), left, top: baseline - size, width, size, laid })
+        };
+        let words = [
+            put(before, &|size, width, level| (-half.0 - OFF_SIDE * size - width, base.unwrap_or(level))),
+            put(after, &|size, _, level| (half.0 + OFF_SIDE * size, base.unwrap_or(level))),
+            put(over, &|size, width, _| (-width / 2.0, -half.1 - OFF_END * size)),
+            put(under, &|size, width, _| (-width / 2.0, half.1 + (OFF_END + 1.0) * size)),
+        ];
+        words.into_iter().flatten().collect()
+    }
+}
+
+/// How far a tag's own words stand from its shape, in heights of their letters: beside it, about half a letter's width, and over or
+/// under it.
+const OFF_SIDE: f64 = 0.35;
+const OFF_END: f64 = 0.35;
+
+/// Words of a tag's own outside its shape, mm on paper from the shape's middle, right and down as they read.
+pub(crate) struct Outside {
+    pub text: String,
+    pub left: f64,
+    pub top: f64,
+    pub width: f64,
+    /// How tall its capitals are.
+    pub size: f64,
+    /// How its text type lays it out; none in the drawing's own letters.
+    pub laid: Option<crate::text::Layout>,
+}
+
+impl Outside {
+    /// The box about it, descenders and all: left, top, right, bottom.
+    pub fn frame(&self) -> [f64; 4] {
+        let by = 0.1 * self.size;
+        [self.left - by, self.top - by, self.left + self.width + by, self.top + 1.3 * self.size]
     }
 }
 
 impl From<String> for Words {
     fn from(text: String) -> Words {
-        Words { text, types: Vec::new() }
+        Words { text, ..Words::default() }
     }
 }
 
@@ -518,7 +579,7 @@ impl TagType {
         if types.iter().all(Option::is_none) {
             types.clear();
         }
-        Words { text: lines.join("\n"), types }
+        Words { text: lines.join("\n"), types, ..Words::default() }
     }
 
     /// The names of the text types it letters in.
@@ -539,7 +600,7 @@ impl TagType {
     /// `words` with each line longer than the type's `width` going on in the next.
     pub(crate) fn wrapped(&self, m: &Model, words: Words) -> Words {
         let Some(width) = self.width else { return words };
-        let mut out = Words::default();
+        let mut out = Words { own: words.own, ..Words::default() };
         for (k, line) in words.text.split('\n').enumerate() {
             let own = words.types.get(k).cloned().flatten();
             let tt = own.as_ref().or(self.text_type.as_ref()).and_then(|n| m.text_types.get(n));
@@ -618,6 +679,46 @@ impl TagType {
             TagShape::Hexagon => P2(w + out, h),
             TagShape::Circle => P2(w.hypot(h), w.hypot(h)),
         }
+    }
+
+    /// Its tag's own words outside the shape of a tag of it that says `words`.
+    pub(crate) fn outside(&self, m: &Model, words: &Words) -> Vec<Outside> {
+        if words.own.iter().all(String::is_empty) {
+            return Vec::new();
+        }
+        let laid = self.layout(m, words);
+        let base = match &laid {
+            Lettering::One(l) => (l.lines.len() == 1).then_some(0.35 * l.size),
+            Lettering::Lines(s) => (s.lines.len() == 1).then(|| s.size * if s.lines[0].typed.is_some() { 0.35 } else { 0.5 }),
+            Lettering::Drawing => (!words.text.contains('\n')).then_some(0.5 * SIZE / DENSITY),
+        };
+        words.outside(self.text_type.as_ref().and_then(|n| m.text_types.get(n)), self.size(m, words), base)
+    }
+
+    /// How far a tag of it that says `words` reaches from its shape's middle, its own words outside the shape with it: left, up, right
+    /// and down as it reads, mm on paper.
+    fn reaches(&self, m: &Model, words: &Words) -> [f64; 4] {
+        let half = self.size(m, words);
+        self.outside(m, words)
+            .iter()
+            .map(Outside::frame)
+            .fold([half.0, half.1, half.0, half.1], |r, b| [r[0].max(-b[0]), r[1].max(-b[1]), r[2].max(b[2]), r[3].max(b[3])])
+    }
+
+    /// Half the width and height of a tag of it that says `words`, mm on paper, as what it stands `way` from (right and up as it reads)
+    /// meets it: as far as it reaches back toward that.
+    fn facing(&self, m: &Model, words: &Words, way: P2) -> P2 {
+        let [left, up, right, down] = self.reaches(m, words);
+        let side = |w: f64, back: f64, on: f64| {
+            if w > 1e-6 {
+                back
+            } else if w < -1e-6 {
+                on
+            } else {
+                back.max(on)
+            }
+        };
+        P2(side(way.0, left, right), side(way.1, down, up))
     }
 
     pub(crate) fn reads(&self, parameter: &str) -> bool {
@@ -738,8 +839,10 @@ impl Model {
     /// ([`crate::derived::Derived::typed_tag`]).
     pub(crate) fn typed_tag(&self, t: &Tag, ty: &TagType, rooms: Option<&Rooms>) -> Arc<crate::derived::TagSpot> {
         let find = || {
-            // Words of its own go round what it says, and never hide that it says nothing.
-            let said = |words: Words| if words.text.is_empty() { "?".to_string().into() } else { ty.wrapped(self, t.with_own(words)) };
+            // Words of its own go by what it says, and never hide that it says nothing.
+            let shaped = ty.shape != TagShape::None;
+            let said =
+                |words: Words| if words.text.is_empty() { "?".to_string().into() } else { ty.wrapped(self, t.with_own(words, shaped)) };
             let keynote = ty.of == keynotes::KIND;
             if self.by_part(t, ty) {
                 let material = self.tagged_material(t).map(|(name, _)| name).filter(|_| !keynote);
@@ -776,12 +879,12 @@ impl Model {
         let (Some(way), Some((view, scale, reach))) = (position.way(), self.tag_surroundings(t)) else {
             return if position == TagPosition::Centered { P2(0.0, 0.0) } else { self.tag_rest(t) };
         };
-        let half = ty.size(self, words);
         // The way it reads and the way it stands, in the model: its view turned back.
         let turn = crate::render::tag_turn(self, t, view) - view;
         let right = heading(turn);
         let frame = if t.orientation == TagOrientation::Model { right } else { heading(-view) };
         let way = frame * way.0 + frame.perp() * way.1;
+        let half = ty.facing(self, words, P2(way.dot(right), way.dot(right.perp())));
         let d = reach.clear(way, right, half * scale, gap * scale);
         if d.is_finite() { P2(way.0 * d + 0.0, way.1 * d + 0.0) } else { self.tag_rest(t) }
     }
@@ -793,7 +896,8 @@ impl Model {
         use TagPosition::{Above, Below, Centered, Left, Right};
         let Some(ty) = self.tag_type(t) else { return Vec::new() };
         let words = self.tag_words(t, &Rooms::new(self));
-        let step = 2.0 * ty.size(self, &words).1 + ty.gap;
+        let [_, up, _, down] = ty.reaches(self, &words);
+        let step = up + down + ty.gap;
         if self.by_part(t, ty) {
             // In a column by what it names, up and down from its place; then the same on the other side.
             let end = self.typed_tag(t, ty, None).2;
@@ -837,7 +941,7 @@ impl Model {
     /// How far tag `t`'s words `words` reach either way from their middle along `way`, mm in the model.
     fn tag_along(&self, t: &Tag, ty: &TagType, words: &Words, way: P2) -> f64 {
         let Some((view, scale, _)) = self.tag_surroundings(t) else { return 0.0 };
-        let half = ty.size(self, words) * scale;
+        let half = ty.facing(self, words, P2(0.0, 0.0)) * scale;
         let right = heading(crate::render::tag_turn(self, t, view) - view);
         half.0 * way.dot(right).abs() + half.1 * way.dot(right.perp()).abs()
     }
@@ -868,12 +972,13 @@ impl Model {
     ) -> P2 {
         let (Some(end), Some(anchor)) = (end, self.tag_anchor(t)) else { return self.tag_offset(t.host) };
         let Some((view, scale)) = self.tag_scale(t) else { return end.at - anchor + P2(400.0, 400.0) };
-        let half = ty.size(self, words) * scale;
         let turn = crate::render::tag_turn(self, t, view) - view;
         let (right, up) = (heading(turn), heading(-view).perp());
+        let facing = |way: P2| ty.facing(self, words, P2(way.dot(right), way.dot(right.perp()))) * scale;
         let place = match end.off {
             Some(off) => {
                 let (way, far) = if other { (off.way * -1.0, off.other) } else { (off.way, off.near) };
+                let half = facing(way);
                 let text = half.0 * way.dot(right).abs() + half.1 * way.dot(right.perp()).abs();
                 // Along the element, up in the view or, where the words go up or down from it, across.
                 let along = if way.dot(up).abs() > 0.7 { up.perp() * -1.0 } else { up };
@@ -882,6 +987,7 @@ impl Model {
             }
             None => {
                 let side = if other { -1.0 } else { 1.0 };
+                let half = facing(right * side + up);
                 right * (side * (half.0 + LEAD * scale)) + up * (half.1 + (LEAD + row) * scale)
             }
         };
@@ -947,7 +1053,7 @@ impl Model {
                 }
                 let Some((view, scale, reach)) = self.tag_surroundings(t) else { return false };
                 let right = heading(crate::render::tag_turn(self, t, view) - view);
-                let half = ty.size(self, words) * scale;
+                let half = ty.facing(self, words, P2(place.dot(right), place.dot(right.perp()))) * scale;
                 let near = place.dist(self.tag_usual_place(t)) <= CLEAR * scale;
                 !near && far > reach.clear(place * (1.0 / far), right, half, CLEAR * scale)
             }
