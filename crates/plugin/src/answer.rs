@@ -886,11 +886,10 @@ mod tests {
         assert_eq!(answer.focus_row.as_deref(), Some("brick"));
         assert_eq!(answer.rows[0].preview_large.as_deref(), Some("data:image/png;base64,iVBOR"));
 
-        // A focus row that isn't in the answer is ignored, and a panel list row can't declare `preview_large`.
+        // A focus row that isn't in the answer is ignored; a panel list row can't declare `preview_large` at all.
         let answer = DialogAnswer::from_json(&json!({"title": "t", "focus_row": "gone", "rows": [{"id": "a", "title": "A"}]})).unwrap();
         assert_eq!(answer.focus_row, None);
-        let list = PanelAnswer::from_json(&json!({"list": {"rows": [{"id": "a", "title": "A", "preview_large": "x"}]}})).unwrap();
-        assert_eq!(list.list.unwrap().rows[0].preview_large, None);
+        assert!(PanelAnswer::from_json(&json!({"list": {"rows": [{"id": "a", "title": "A", "preview_large": "x"}]}})).is_err());
 
         let long = "x".repeat(MAX_ROW_PREVIEW + 1);
         for broken in [
