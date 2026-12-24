@@ -229,7 +229,9 @@ A roof by footprint can carry fascias along its level eaves (Revit's Roof: Fasci
 a fascia type (`types.fascia`, `fascia::FasciaType`: `type {category: fascia, name, profile, profile_type, material?}`), which
 holds the profile family's type it carries (the same profiles wall sweeps use) and its material; `Roof::fascias` holds each
 fascia as `{type, edges, horizontal?, vertical?, at?: bottom|top, flip?, upside_down?, angle?, mark?}`, run along the
-footprint's `edges`, numbered as `gables` numbers them. Its origin sits on the roof's outer edge, plumb, at the underside of
+footprint's `edges`, numbered as `gables` numbers them. A run goes as far along its edge as the
+eave's own slope reaches (`Model::eave_extents`), not always corner to corner, and what hangs along an eave measures from that
+or from the edge's corners, knowing the two differ. Its origin sits on the roof's outer edge, plumb, at the underside of
 its build-up there (`Model::eave_height`, the edge's own plate offset in it), or at its top with `at: top`, Revit's two edges
 of an eave (`fascia::ORIGINS`); moved `horizontal` mm out from the edge and `vertical` mm up (each within
 `MAX_FASCIA_OFFSET`), the profile's +x out from the roof and +y up, mirrored across y when `flip` (Revit's Flip About
@@ -429,7 +431,7 @@ the two); at the roof's top, with a horizontal cut and where the cut is as deep 
 wall behind (`returns`), as the cornice of a half dormer does. `wall_ahead` finds the first finished wall face the line goes in
 through, up to 600 mm past the edge, and the end is cut on its plane; `return_length` sets the length instead, and with no wall
 it ends at the edge's end. Nothing of it is stored, so it follows the wall, and a scene brought up to date makes such roofs
-again when a wall changes. A piece too short for its profile's joints is left out and counted in the `note`, never an error, so
+again when a wall near them changes (`fascias_near` in `view3d/update.rs`; a horizontal cut's, when a roof near it does). A piece too short for its profile's joints is left out and counted in the `note`, never an error, so
 the order of the clicks makes no difference. An edge with no eave's corner at either end is refused. In the desktop the Options
 Bar of Roof: Fascia has Along a gable (Follows Roof, Level Return), the line lit being the one a click makes; a fascia on a
 gable has Along a Gable in Properties, and Return Length (blank, to the wall, as its hint says) with a level return.

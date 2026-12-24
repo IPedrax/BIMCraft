@@ -599,13 +599,52 @@ pub fn eave_near(m: &Model, p: P2, within: f64, shown: &dyn Fn(Id) -> bool) -> O
     best.map(|(_, id, k)| (id, k))
 }
 
+/// A straight stretch of a line a fascia's origin runs along on a roof's edge ([`edge_lines`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct EdgeLine {
+    pub edge: usize,
+    pub at: FasciaAt,
+    pub line: [P3; 2],
+    /// Whether the edge is a level eave, not a gable's.
+    pub eave: bool,
+}
+
+/// Every line a fascia could hang from on roof `id`, edge by edge and at each of [`ORIGINS`]: a level eave's one, or a gable's, one
+/// for each pitch. Worked out from the roof's faces, so kept with the model until an edit: the Fascia tool asks every roof's at
+/// each move of the pointer.
+pub(crate) fn edge_lines(m: &Model, id: Id) -> std::sync::Arc<Vec<EdgeLine>> {
+    m.derived.fascia_lines(m, id, || {
+        #[cfg(test)]
+        LINES_MADE.with(|n| n.set(n.get() + 1));
+        let Some(Element::Roof(r)) = m.elements.get(id) else { return Vec::new() };
+        let (level, along) = (eaves(m, r), edge_runs(m, r));
+        let faces = if level.len() < r.edges().count() { rake::Faces::of(m, r) } else { None };
+        let up = faces.as_ref().and_then(|_| m.roof_uprights(r).ok()).unwrap_or_default();
+        let edges = (0..r.edges().count()).flat_map(|k| ORIGINS.map(|at| (k, at)));
+        edges
+            .flat_map(|(k, at)| {
+                let eave = level.contains(&k);
+                let lines = match &faces {
+                    _ if eave => along.get(k).copied().flatten().map(|run| line_on(m, r, k, run, at)).into_iter().collect(),
+                    Some(faces) if up.get(k) == Some(&true) => stretches(&faces.lines(r, k, at)),
+                    _ => Vec::new(),
+                };
+                lines.into_iter().map(move |line| EdgeLine { edge: k, at, line, eave })
+            })
+            .collect()
+    })
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many roofs' [`edge_lines`] this thread has worked out.
+    pub(crate) static LINES_MADE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// The eave edge `k` of roof `id` in the model, at the height a fascia with its origin `at` would stand: what a tool
 /// highlights under the cursor.
 pub fn eave_line(m: &Model, id: Id, k: usize, at: FasciaAt) -> Option<[P3; 2]> {
-    let Some(Element::Roof(r)) = m.elements.get(id) else { return None };
-    not_an_eave(m, r, k).is_none().then_some(())?;
-    let run = edge_runs(m, r).get(k).copied().flatten()?;
-    Some(line_on(m, r, k, run, at))
+    edge_lines(m, id).iter().find(|l| l.eave && (l.edge, l.at) == (k, at)).map(|l| l.line)
 }
 
 /// The line of a fascia's origin `at` on edge `k` of roof `r`, whose eave runs along `run`.
@@ -620,14 +659,7 @@ fn line_on(m: &Model, r: &Roof, k: usize, (a, b): (P2, P2), at: FasciaAt) -> [P3
 /// The line of edge `k` of roof `id` a fascia with its origin `at` would run along, straight stretch by stretch: a level eave's
 /// one, or a gable's, one for each pitch. Empty where it can carry none.
 pub fn edge_line(m: &Model, id: Id, k: usize, at: FasciaAt) -> Vec<[P3; 2]> {
-    let Some(Element::Roof(r)) = m.elements.get(id) else { return Vec::new() };
-    if let Some(line) = eave_line(m, id, k, at) {
-        return vec![line];
-    }
-    if !m.roof_uprights(r).is_ok_and(|up| up.get(k) == Some(&true)) {
-        return Vec::new();
-    }
-    rake::Faces::of(m, r).map(|faces| stretches(&faces.lines(r, k, at))).unwrap_or_default()
+    edge_lines(m, id).iter().filter(|l| (l.edge, l.at) == (k, at)).map(|l| l.line).collect()
 }
 
 fn stretches(lines: &[Vec<P3>]) -> Vec<[P3; 2]> {
@@ -646,22 +678,10 @@ pub fn eave_at(
 ) -> Option<(Id, usize, FasciaAt)> {
     let mut best: Option<(f64, f64, Id, usize, FasciaAt)> = None;
     for rid in m.rare("roof") {
-        let Some(Element::Roof(r)) = m.elements.get(rid) else { continue };
         if !shown(rid) {
             continue;
         }
-        let (level, along) = (eaves(m, r), edge_runs(m, r));
-        let faces = if level.len() < r.edges().count() { rake::Faces::of(m, r) } else { None };
-        let up = faces.as_ref().and_then(|_| m.roof_uprights(r).ok()).unwrap_or_default();
-        let lines = (0..r.edges().count()).flat_map(|k| ORIGINS.map(|l| (k, l))).flat_map(|(k, l)| {
-            let line = match &faces {
-                _ if level.contains(&k) => along.get(k).copied().flatten().map(|run| line_on(m, r, k, run, l)).into_iter().collect(),
-                Some(faces) if up.get(k) == Some(&true) => stretches(&faces.lines(r, k, l)),
-                _ => Vec::new(),
-            };
-            line.into_iter().map(move |s| (k, l, s))
-        });
-        for (k, line, [p, q]) in lines {
+        for EdgeLine { edge: k, at: line, line: [p, q], .. } in edge_lines(m, rid).iter().copied() {
             let (p, q) = (cam.project(p), cam.project(q));
             if ![p.0, p.1, p.2, q.0, q.1, q.2].iter().all(|v| v.is_finite()) {
                 continue;
