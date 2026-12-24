@@ -79,7 +79,7 @@ fn listed(t: &ViewTemplate, kind: ViewKind) -> bool {
 const SET: [Group; 3] = [Group::Categories, Group::Filters, Group::Phase];
 
 /// The settings of a template, Revit's order: how it draws, what it shows, then its range and phase.
-const ORDER: [Group; 10] = [
+const ORDER: [Group; 11] = [
     Group::Scale,
     Group::Detail,
     Group::Style,
@@ -90,6 +90,7 @@ const ORDER: [Group; 10] = [
     Group::Phase,
     Group::BackgroundGrid,
     Group::Stairs,
+    Group::Tags,
 ];
 
 /// The `template` command's parameters that turn `was` into `now`: none for no difference.
@@ -136,6 +137,9 @@ fn patch(was: &ViewTemplate, now: &ViewTemplate) -> Option<serde_json::Map<Strin
     if a.stairs != b.stairs {
         p.insert("stairs".into(), json!(b.stairs));
     }
+    if a.tag_new != b.tag_new {
+        p.insert("tag_new".into(), json!(b.tag_new));
+    }
     (!p.is_empty()).then_some(p)
 }
 
@@ -161,6 +165,8 @@ enum Ask {
     Grid,
     /// Stair Display for it.
     Stairs,
+    /// Tag as You Draw for it.
+    Tags,
 }
 
 impl TemplatesDialog {
@@ -299,7 +305,11 @@ impl BimApp {
     /// The View Templates dialog, while it's open. Visibility/Graphics, opened on one of its templates, stands in its place
     /// until it closes.
     pub(crate) fn templates_window(&mut self, ctx: &Context) {
-        if self.vg_dialog.as_ref().is_some_and(VgDialog::of_template) || self.template_grid_open() || self.template_stairs_open() {
+        if self.vg_dialog.as_ref().is_some_and(VgDialog::of_template)
+            || self.template_grid_open()
+            || self.template_stairs_open()
+            || self.template_tag_drawn_open()
+        {
             return;
         }
         let Some(mut d) = self.templates_dialog.take() else { return };
@@ -395,6 +405,13 @@ impl BimApp {
                     && let Some(t) = d.current(&model)
                 {
                     self.open_template_stair_display(name, t.graphics.stairs);
+                }
+            }
+            Some(Ask::Tags) => {
+                if let Some(name) = d.picked.clone()
+                    && let Some(t) = d.current(&model)
+                {
+                    self.open_template_tag_drawn(name, t.graphics.tag_new);
                 }
             }
             None => {}
@@ -714,6 +731,7 @@ fn group_rows(rows: &mut Rows, g: Group, now: &mut ViewTemplate, m: &Model) -> O
         Group::Range => rows.edit(t("View Range"), include, Ask::Range),
         Group::BackgroundGrid => rows.edit(t("Background Grids"), include, Ask::Grid),
         Group::Stairs => rows.edit(t("Stair Display"), include, Ask::Stairs),
+        Group::Tags => rows.edit(t("Tag as You Draw"), include, Ask::Tags),
         Group::Phase => {
             let none = t("<None>").to_string();
             rows.row(t("Phase Filter"), include, |ui, l| {

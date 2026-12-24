@@ -279,6 +279,121 @@ fn a_tag_s_drag_shows_its_leader_as_the_drop_leaves_it_and_esc_on_a_grip_keeps_t
 }
 
 #[test]
+fn a_line_of_a_tag_type_is_given_its_own_text_type() {
+    let mut h = app(r#"
+wall {"points": [[0,0],[6000,0],[6000,4000],[0,4000]], "closed": true}
+room {"point": [3000, 2000], "name": "Kitchen", "number": "101"}
+tag {"category": "room", "type": null}
+"#);
+    h.state_mut().selection = vec![ids(&h, "tag")[0]];
+    h.run();
+    press(&mut h, "Edit Type");
+    assert!(h.query_by_label("Line's Text Type 1").is_none(), "one line is in the type's own");
+    h.get_by_label("New line after 1").click();
+    h.run();
+    press(&mut h, "Add Parameter");
+    h.run();
+    assert!(h.query_by_label("Line's Text Type 2").is_some());
+    h.get_by_label("Line's Text Type 1").click();
+    h.run();
+    h.get_by_label("5mm").click();
+    h.run();
+    press(&mut h, "Apply");
+    let lines = |h: &Harness<BimApp>| -> Vec<Option<String>> {
+        h.state().session.model.tag_types["Room Tag 2"].parts.iter().map(|p| p.text_type.clone()).collect()
+    };
+    assert_eq!(lines(&h), [Some("5mm".to_string()), None]);
+    h.get_by_label("Line's Text Type 2").click();
+    h.run();
+    h.get_by_label("3.5mm").click();
+    h.run();
+    // The second no longer starting a line, the line it joins keeps its own.
+    h.get_by_label("New line after 1").click();
+    h.run();
+    press(&mut h, "OK");
+    assert_eq!(lines(&h), [Some("5mm".to_string()), None]);
+}
+
+#[test]
+fn a_tagged_room_is_selected_by_a_click_on_its_tag_and_tab_or_the_menu() {
+    let mut h = app(r#"
+wall {"points": [[0,0],[6000,0],[6000,4000],[0,4000]], "closed": true}
+room {"point": [3000, 2000], "name": "Kitchen", "number": "101"}
+tag {"category": "room", "type": "Room Name and Area"}
+"#);
+    let (tag, room) = (ids(&h, "tag")[0], ids(&h, "room")[0]);
+    let at = P2(3000.0, 2000.0);
+    click(&mut h, at);
+    assert_eq!(h.state().selection, [tag]);
+    h.state_mut().act(crate::context::Action::SelectRoom);
+    h.run();
+    assert_eq!(h.state().selection, [room]);
+    h.state_mut().selection.clear();
+    h.hover_at(h.state().screen(at));
+    h.run();
+    h.run();
+    assert!(h.query_by_label("Click to select the tag, Tab for the room it names.").is_some());
+    key(&mut h, Key::Tab);
+    click(&mut h, at);
+    assert_eq!(h.state().selection, [room]);
+}
+
+#[test]
+fn a_click_on_a_rooms_empty_floor_tags_the_room() {
+    let mut h = app(r#"
+wall {"points": [[0,0],[6000,0],[6000,4000],[0,4000]], "closed": true}
+room {"point": [3000, 2000], "name": "Kitchen", "number": "101"}
+"#);
+    let room = ids(&h, "room")[0];
+    h.state_mut().set_tool(Tool::Tag);
+    h.run();
+    click(&mut h, P2(7500.0, 700.0));
+    assert!(ids(&h, "tag").is_empty(), "outside is no room");
+    click(&mut h, P2(5000.0, 700.0));
+    let tags = ids(&h, "tag");
+    assert_eq!(tags.len(), 1);
+    let m = &h.state().session.model;
+    let Some(Element::Tag(t)) = m.elements.get(tags[0]) else { panic!("a tag") };
+    assert_eq!(m.elements.id(t.host), Some(room));
+    // Clicked again where the pointer still is: it has its tag.
+    click(&mut h, P2(5000.0, 700.0));
+    assert_eq!(ids(&h, "tag").len(), 1);
+    assert_eq!(h.state().status.text, "This room has its tag in this view.");
+}
+
+/// The Tag Type window with a text type for each line, in the three looks, to look at: run with `BIMCRAFT_TAG_TYPE_UI_DUMP` a folder.
+#[test]
+fn the_tag_type_window_in_three_looks() {
+    let Ok(folder) = std::env::var("BIMCRAFT_TAG_TYPE_UI_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (name, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui-light-canvas", true, true)] {
+        let mut h = app(r#"
+units {"length": "ft-in"}
+wall {"points": [[0,0],[6000,0],[6000,4000],[0,4000]], "closed": true}
+room {"point": [3000, 2000], "name": "KITCHEN", "number": "101"}
+text_type {"name": "Room names, large and bold for presentation plans", "size": 5, "bold": true}
+tag {"category": "room", "type": "Room Name, Number and Area"}
+"#);
+        h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+        h.state_mut().light_canvas = light_canvas;
+        h.set_size(vec2(1280., 800.));
+        h.state_mut().selection = vec![ids(&h, "tag")[0]];
+        h.run();
+        press(&mut h, "Edit Type");
+        let save = |h: &mut Harness<BimApp>, what: &str| {
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("tag-type-{what}-{name}.png"))).unwrap();
+        };
+        save(&mut h, "lines");
+        h.get_by_label("Line's Text Type 2").click();
+        h.run();
+        save(&mut h, "list");
+        h.get_by_label("Room names, large and bold for presentation plans (5 mm)").click();
+        h.run();
+        save(&mut h, "long-name");
+    }
+}
+
+#[test]
 fn a_part_s_buttons_keep_clear_of_its_new_line_after() {
     let mut h = app(WALL);
     h.set_size(vec2(1280., 800.));
@@ -290,6 +405,16 @@ fn a_part_s_buttons_keep_clear_of_its_new_line_after() {
     let words = h.get_by_label("New line after 2").rect();
     let button = h.get_by_label("Move Up 2").rect();
     assert!(words.right() <= button.left(), "{words:?} runs under {button:?}");
+    // The lines' drop-downs are as wide as each other, whatever they say.
+    h.state_mut().run("text_type", json!({"name": "Room names, large and bold for presentation plans", "size": 5}));
+    h.get_by_label("New line after 1").click();
+    h.run();
+    h.get_by_label("Line's Text Type 1").click();
+    h.run();
+    h.get_by_label("Room names, large and bold for presentation plans (5 mm)").click();
+    h.run();
+    let wide = |label: &str| h.get_by_label(label).rect().width();
+    assert_eq!(wide("Line's Text Type 1"), wide("Line's Text Type 2"));
 }
 
 #[test]
@@ -306,4 +431,254 @@ fn a_part_moved_up_leaves_the_lines_where_they_break() {
     h.run();
     press(&mut h, "OK");
     assert_eq!(says(&h, tag), "D1\n2100\n900");
+}
+
+#[test]
+fn a_leader_s_end_dropped_on_another_door_has_the_tag_name_that_one() {
+    let mut h = app(WALL);
+    let tags = ids(&h, "tag");
+    h.state_mut().run("delete", json!({"ids": tags}));
+    let (door, other) = (ids(&h, "door")[0], ids(&h, "door")[1]);
+    h.state_mut().run("tag", json!({"ids": [door], "offset": [1500, 1800], "leader": true}));
+    let id = ids(&h, "tag")[0];
+    h.state_mut().selection = vec![id];
+    h.run();
+    let named = |h: &Harness<BimApp>| match h.state().session.model.elements.get(id) {
+        Some(Element::Tag(t)) => (h.state().session.model.elements.id(t.host).unwrap(), t.offset.unwrap()),
+        other => panic!("{other:?}"),
+    };
+    let head = P2(2000.0, 0.0) + named(&h).1;
+    drag(&mut h, P2(2000.0, 0.0), P2(6100.0, 0.0));
+    assert_eq!(named(&h).0, other);
+    assert!((P2(6000.0, 0.0) + named(&h).1).dist(head) < 1.0, "the words stay: {:?}", named(&h).1);
+    assert_eq!(h.state().status.text, format!("The tag now names Door {other}."));
+}
+
+#[test]
+fn a_door_put_where_one_was_deleted_has_its_tag_and_the_status_line_says_so() {
+    let mut h = app(WALL);
+    let door = ids(&h, "door")[0];
+    let before = ids(&h, "tag").len();
+    h.state_mut().run("delete", json!({"ids": [door]}));
+    assert_eq!(ids(&h, "tag").len(), before - 1);
+    h.state_mut().run("door", json!({"at": [2050, 0], "mark": "D3"}));
+    assert_eq!(ids(&h, "tag").len(), before);
+    let new = *ids(&h, "door").last().unwrap();
+    assert_eq!(h.state().status.text, format!("The tag now names Door {new}."));
+}
+
+#[test]
+fn a_tag_that_would_land_on_a_note_is_shown_and_placed_clear_of_it_and_arrange_tags_puts_it_back() {
+    let mut h = app(WALL);
+    let tags = ids(&h, "tag");
+    h.state_mut().run("delete", json!({"ids": tags}));
+    h.state_mut().run("tag_type", json!({"name": "Over", "of": "door", "position": "above", "default": true}));
+    let door = ids(&h, "door")[0];
+    h.state_mut().run("tag", json!({"ids": [door]}));
+    let of = |h: &Harness<BimApp>| match h.state().session.model.elements.get(*ids(h, "tag").last().unwrap()) {
+        Some(Element::Tag(t)) => t.clone(),
+        other => panic!("{other:?}"),
+    };
+    let usual = h.state().session.model.tag_usual_place(&of(&h));
+    h.state_mut().run("text", json!({"at": [2000.0 + usual.0, usual.1], "text": "SEE DETAIL"}));
+    press(&mut h, "Annotate");
+    press_in_panel(&mut h, "Tag", "Arrange Tags");
+    assert!(of(&h).found);
+    assert_eq!(h.state().status.text, "Tags moved to a clear spot: 1");
+    // The tool shows it where the click puts it.
+    let was = of(&h);
+    let one = was.offset;
+    let id = *ids(&h, "tag").last().unwrap();
+    h.state_mut().run("delete", json!({"ids": [id]}));
+    let shown = h.state().tag_placed(bimcraft_core::model::Tag { offset: None, found: false, ..was });
+    assert_eq!(shown.offset, one);
+    h.state_mut().run("tag", json!({"ids": [door]}));
+    assert_eq!(of(&h).offset, one);
+    let note = ids(&h, "text")[0];
+    h.state_mut().run("delete", json!({"ids": [note]}));
+    press_in_panel(&mut h, "Tag", "Arrange Tags");
+    assert_eq!((of(&h).offset, of(&h).found), (None, false));
+    press_in_panel(&mut h, "Tag", "Arrange Tags");
+    assert_eq!(h.state().status.text, "Every tag is clear already");
+}
+
+#[test]
+fn check_tags_lists_what_overlaps_and_a_click_goes_to_it() {
+    let mut h = app(WALL);
+    let door = ids(&h, "door")[0];
+    let first = ids(&h, "tag")[0];
+    h.state_mut().run("tag", json!({"ids": [door], "type": null}));
+    let second = *ids(&h, "tag").last().unwrap();
+    press(&mut h, "Annotate");
+    press_in_panel(&mut h, "Tag", "Check Tags");
+    h.run();
+    h.get_by_label("Overlapping: tag “D1” (Door) and tag “D1” (Door)").click();
+    h.run();
+    assert_eq!(h.state().selection, vec![second, first]);
+    // Moved off, it is still one too many; without it there is nothing more to say.
+    h.state_mut().run("modify", json!({"id": second, "offset": [0, 3000]}));
+    h.run();
+    h.get_by_label("Tagged twice: Door “D1”");
+    h.get_by_label("1 finding in 1 plan");
+    h.state_mut().run("delete", json!({"ids": [second]}));
+    h.run();
+    h.get_by_label("Every tag reads and none overlap.");
+}
+
+/// The Tag panel and Check Tags' window over a plan with something to say, to look at: run with `BIMCRAFT_TAG_TYPE_UI_DUMP` a folder.
+#[test]
+fn check_tags_in_two_looks() {
+    let Ok(folder) = std::env::var("BIMCRAFT_TAG_TYPE_UI_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (name, dark) in [("light", false), ("dark", true)] {
+        let mut h = app(WALL);
+        h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+        h.set_size(vec2(1920., 1000.));
+        let (door, other) = (ids(&h, "door")[0], ids(&h, "door")[1]);
+        h.state_mut().run("tag", json!({"ids": [door], "type": null}));
+        h.state_mut().run("tag_type", json!({"name": "Fire", "of": "door", "parts": [{"parameter": "Type Mark"}]}));
+        h.state_mut().run("tag", json!({"ids": [other], "type": "Fire"}));
+        press(&mut h, "Annotate");
+        press_in_panel(&mut h, "Tag", "Check Tags");
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("check-tags-{name}.png"))).unwrap();
+    }
+}
+
+/// A wall of three layers along x, one of the ground's two storeys, with a section across it; its own view and the wall.
+const LAYERS: &str = r#"
+type {"category": "wall", "name": "T", "layers": [{"function": "finish", "material": "Brick", "thickness": 100}, {"function": "structure", "material": "Timber", "thickness": 140}, {"function": "finish", "material": "Plaster", "thickness": 15}]}
+wall {"points": [[0,0],[6000,0]], "type": "T"}
+section {"name": "Across", "start": [3000, 1500], "end": [3000, -1500]}
+"#;
+
+fn layer_at(h: &Harness<'_, BimApp>, k: usize) -> f64 {
+    let m = &h.state().session.model;
+    let b = bimcraft_core::walls::boundaries(m, m.wall(ids(h, "wall")[0]).unwrap());
+    (b[k] + b[k + 1]) / 2.0
+}
+
+fn said(h: &Harness<'_, BimApp>) -> Vec<String> {
+    let m = &h.state().session.model;
+    ids(h, "tag").iter().filter_map(|id| if let Some(Element::Tag(t)) = m.elements.get(*id) { Some(m.tag_text(t)) } else { None }).collect()
+}
+
+#[test]
+fn the_material_tag_tool_names_the_layer_clicked_in_a_plan_and_in_a_section() {
+    let mut h = app(LAYERS);
+    h.state_mut().run("tag_type", json!({"starters": true}));
+    press(&mut h, "Annotate");
+    press_in_panel(&mut h, "Tag", "Material Tag");
+    let (brick, plaster) = (layer_at(&h, 0), layer_at(&h, 2));
+    click(&mut h, P2(1500.0, brick));
+    assert_eq!(said(&h), ["Brick"], "{}", h.state().status.text);
+    let section = ids(&h, "section")[0];
+    h.state_mut().open_sheet(Sheet::Section(section));
+    h.run();
+    h.state_mut().set_tool(Tool::MaterialTag);
+    h.run();
+    assert!(h.state().prompt().starts_with("Click a layer"), "{}", h.state().prompt());
+    click(&mut h, P2(1500.0 - plaster, 1200.0));
+    assert_eq!(said(&h), ["Brick", "Plaster"], "{}", h.state().status.text);
+    // Off the wall there is nothing to name.
+    click(&mut h, P2(400.0, 1200.0));
+    assert_eq!(said(&h).len(), 2);
+    // One picked has the types for materials to change to, not its wall's.
+    h.state_mut().run("tag_type", json!({"name": "Material Mark", "of": "material"}));
+    h.state_mut().set_tool(Tool::Modify);
+    let tag = ids(&h, "tag")[0];
+    h.state_mut().selection = [tag].into();
+    h.run();
+    press(&mut h, "Type Selector");
+    assert!(h.query_all_by_label("Wall Tag").next().is_none());
+    press(&mut h, "Material Mark");
+    assert!(matches!(h.state().session.model.elements.get(tag), Some(Element::Tag(t)) if t.type_name.as_deref() == Some("Material Mark")));
+}
+
+/// The Material Tag tool over a layer of a wall in a section, and its tags placed, to look at: run with `BIMCRAFT_TAG_TYPE_UI_DUMP` a folder.
+#[test]
+fn material_tags_in_two_looks() {
+    let Ok(folder) = std::env::var("BIMCRAFT_TAG_TYPE_UI_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (name, dark) in [("light", false), ("dark", true)] {
+        let mut h = app(LAYERS);
+        h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+        h.set_size(vec2(1920., 1000.));
+        h.state_mut().run("tag_type", json!({"starters": true}));
+        let section = ids(&h, "section")[0];
+        h.state_mut().open_sheet(Sheet::Section(section));
+        h.run();
+        h.state_mut().set_tool(Tool::MaterialTag);
+        press(&mut h, "Annotate");
+        let (brick, plaster) = (1500.0 - layer_at(&h, 0), 1500.0 - layer_at(&h, 2));
+        click(&mut h, P2(brick, 2200.0));
+        click(&mut h, P2(plaster, 1800.0));
+        let at = h.state().screen(P2(1500.0 - layer_at(&h, 1), 1200.0));
+        h.hover_at(at);
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("material-tag-{name}.png"))).unwrap();
+    }
+}
+
+#[test]
+fn a_window_type_is_set_to_tag_joined_windows_once_and_back() {
+    let mut h = app(r#"
+wall {"points": [[0,0],[8000,0]]}
+type {"category": "window", "name": "Each", "width": 900, "height": 1500}
+window {"at": [2000, 0], "type": "Each"}
+window {"at": [2900, 0], "type": "Each"}
+tag_type {"name": "Mine", "of": "window", "parts": [{"parameter": "Unit Count"}]}
+tag {"category": "window", "type": "Mine"}
+"#);
+    for whole in [true, false] {
+        h.state_mut().selection = vec![ids(&h, "tag")[0]];
+        h.run();
+        press(&mut h, "Edit Type");
+        h.get_by_label("One Tag for Joined Windows").click();
+        h.run();
+        press(&mut h, "OK");
+        assert_eq!(h.state().session.model.tag_types["Mine"].whole_unit, whole);
+    }
+}
+
+#[test]
+fn a_window_schedule_has_a_row_for_each_unit_when_ticked() {
+    let mut h = app(r#"
+wall {"points": [[0,0],[8000,0]]}
+type {"category": "window", "name": "Each", "width": 900, "height": 1500}
+window {"at": [2000, 0], "type": "Each"}
+window {"at": [2900, 0], "type": "Each"}
+schedule {"name": "Windows", "category": "windows", "fields": ["Unit Size", "Count"]}
+"#);
+    let sc = ids(&h, "schedule")[0];
+    h.state_mut().open_sheet(Sheet::Table(sc));
+    h.run();
+    h.get_by_label("Edit Sorting/Grouping").click_accesskit();
+    h.run();
+    h.get_by_role_and_label(Role::CheckBox, "One Row for Joined Windows").click_accesskit();
+    h.run();
+    let m = &h.state().session.model;
+    let Some(Element::Schedule(s)) = m.elements.get(sc) else { panic!("no schedule") };
+    assert!(s.by_unit);
+    assert_eq!(bimcraft_core::schedule::table(m, s).unwrap().rows, [vec![json!("(2) 900 x 1500"), json!(1.0)]]);
+}
+
+#[test]
+fn tags_of_two_kinds_share_a_multi_category_type_by_the_type_selector() {
+    let mut h = app(WALL);
+    h.state_mut().run(
+        "tag_type",
+        json!({"name": "Any", "of": "multicategory", "parts": [{"parameter": "Category", "break": true}, {"parameter": "Mark"}]}),
+    );
+    let wall = ids(&h, "wall")[0];
+    h.state_mut().run("tag", json!({"ids": [wall]}));
+    let tags = ids(&h, "tag");
+    let (door, wall_tag) = (tags[0], *tags.last().unwrap());
+    h.state_mut().selection = vec![door, wall_tag];
+    h.run();
+    press(&mut h, "Type Selector");
+    assert!(h.query_by_label("Door Tag").is_none(), "a type of one kind alone");
+    h.get_by_label("Any").click();
+    h.run();
+    assert_eq!([door, wall_tag].map(|t| type_of(&h, t)), [Some("Any".to_string()), Some("Any".to_string())], "{}", h.state().status.text);
 }

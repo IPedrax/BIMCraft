@@ -492,10 +492,9 @@ msgstr "Rozdzielnica"
 msgid "Distribution System"
 msgstr "System dystrybucyjny"
 
-#: crates/core/src/commands.rs:22428
-#: crates/core/src/table.rs:1107
+#: crates/core/src/tag_types.rs:596
 msgid "Door"
-msgstr ""
+msgstr "Drzwi"
 
 #: crates/core/src/schedule.rs:801
 msgid "Door Schedule"
@@ -2172,10 +2171,9 @@ msgstr "Szerokość"
 msgid "Width 2"
 msgstr ""
 
-#: crates/core/src/commands.rs:22428
-#: crates/core/src/table.rs:1107
+#: crates/core/src/tag_types.rs:597
 msgid "Window"
-msgstr ""
+msgstr "Okno"
 
 #: crates/core/src/schedule.rs:802
 msgid "Window Schedule"
@@ -2215,6 +2213,214 @@ msgstr ""
 #: crates/core/src/sheet/detail.rs:361
 msgid "spatial"
 msgstr "przestrzenny"
+
+#: crates/core/src/title_starters.rs:76
+msgid "Address"
+msgstr "Adres"
+
+#: crates/core/src/title_starters.rs:45
+#: crates/core/src/title_starters.rs:126
+msgid "Approved by"
+msgstr "Zatwierdził"
+
+#: crates/core/src/tag_types.rs:616
+msgid "Cable Tray"
+msgstr "Koryto kablowe"
+
+#: crates/core/src/tag_types.rs:605
+msgid "Ceiling"
+msgstr "Sufit"
+
+#: crates/core/src/title_starters.rs:65
+#: crates/core/src/title_starters.rs:85
+#: crates/core/src/title_starters.rs:126
+msgid "Checked by"
+msgstr "Sprawdził"
+
+#: crates/core/src/title_starters.rs:35
+#: crates/core/src/title_starters.rs:57
+#: crates/core/src/title_starters.rs:75
+msgid "Client"
+msgstr "Klient"
+
+#: crates/core/src/tag_types.rs:603
+msgid "Component"
+msgstr "Komponent"
+
+#: crates/core/src/tag_types.rs:615
+msgid "Conduit"
+msgstr "Rura osłonowa"
+
+#: crates/core/src/title_starters.rs:44
+msgid "Created by"
+msgstr "Utworzył"
+
+#: crates/core/src/tag_types.rs:620
+msgid "Curb"
+msgstr ""
+
+#: crates/core/src/family/title_block.rs:276
+msgid "Default Title Block"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:618
+msgid "Down Conductor"
+msgstr "Przewód odprowadzający"
+
+#: crates/core/src/title_starters.rs:64
+#: crates/core/src/title_starters.rs:84
+msgid "Drawn by"
+msgstr "Wykonał"
+
+#: crates/core/src/tag_types.rs:614
+msgid "Duct"
+msgstr "Kanał"
+
+#: crates/core/src/tag_types.rs:619
+msgid "Earthing Conductor"
+msgstr "Przewód uziemiający"
+
+#: crates/core/src/tag_types.rs:1137
+msgid "Material Tag"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:1141
+msgid "Multi-Category Tag"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:36
+msgid "Organization"
+msgstr "Organizacja"
+
+#: crates/core/src/title_starters.rs:46
+#: crates/core/src/title_starters.rs:69
+#: crates/core/src/title_starters.rs:86
+msgid "Page"
+msgstr "Strona"
+
+#: crates/core/src/tag_types.rs:613
+msgid "Pipe"
+msgstr "Rura"
+
+#: crates/core/src/family/title_block.rs:283
+msgid "Portrait"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:56
+msgid "Project no."
+msgstr "Nr projektu"
+
+#: crates/core/src/tag_types.rs:621
+msgid "Railing"
+msgstr "Balustrada"
+
+#: crates/core/src/tag_types.rs:608
+msgid "Ramp"
+msgstr "Rampa"
+
+#: crates/core/src/tag_types.rs:623
+msgid "Rebar"
+msgstr "Zbrojenie"
+
+#: crates/core/src/title_starters.rs:43
+#: crates/core/src/title_starters.rs:67
+#: crates/core/src/title_starters.rs:83
+msgid "Rev."
+msgstr "Wyd."
+
+#: crates/core/src/tag_types.rs:606
+msgid "Roof"
+msgstr "Dach"
+
+#: crates/core/src/tag_types.rs:1145
+msgid "Room Name and Area"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:1145
+msgid "Room Name, Number and Area"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:40
+#: crates/core/src/title_starters.rs:80
+msgid "Sheet"
+msgstr "Arkusz"
+
+#: crates/core/src/title_starters.rs:68
+msgid "Sheet no."
+msgstr "Nr arkusza"
+
+#: crates/core/src/title_starters.rs:60
+msgid "Sheet title"
+msgstr "Tytuł arkusza"
+
+#: crates/core/src/tag_types.rs:607
+msgid "Stair"
+msgstr "Schody"
+
+#: crates/core/src/tag_types.rs:612
+msgid "Strip Footing"
+msgstr "Ława fundamentowa"
+
+#: crates/core/src/tag_types.rs:601
+msgid "Structural Column"
+msgstr "Słup konstrukcyjny"
+
+#: crates/core/src/title_starters.rs:36
+#: crates/core/src/title_starters.rs:76
+msgid "Title"
+msgstr "Tytuł"
+
+#: crates/core/src/window_units.rs:32
+msgid "Unit Count"
+msgstr ""
+
+#: crates/core/src/window_units.rs:36
+msgid "Unit Head Height"
+msgstr ""
+
+#: crates/core/src/window_units.rs:31
+msgid "Unit Height"
+msgstr ""
+
+#: crates/core/src/window_units.rs:33
+msgid "Unit Mark"
+msgstr ""
+
+#: crates/core/src/window_units.rs:35
+msgid "Unit Overall Size"
+msgstr ""
+
+#: crates/core/src/window_units.rs:37
+msgid "Unit Sill Height"
+msgstr ""
+
+#: crates/core/src/window_units.rs:34
+msgid "Unit Size"
+msgstr ""
+
+#: crates/core/src/window_units.rs:30
+msgid "Unit Width"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:1148
+msgid "Window Size"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:1148
+msgid "Window Size, Overall"
+msgstr ""
+
+#: crates/core/src/window_units.rs:22
+msgid "Window Unit"
+msgstr ""
+
+#: crates/core/src/window_units.rs:24
+msgid "Windows side by side with the same text are one unit; with another text they are not"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:617
+msgid "Wire"
+msgstr "Przewód"
 
 #: crates/core/src/loads.rs:83
 #~ msgid "bath"

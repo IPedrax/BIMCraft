@@ -705,13 +705,15 @@ the `Type`), `?` while that has no value. The host is anything `Model::anchor` f
 centre line, a column's, a component's or a room's point, the centre of a floor's, ceiling's or roof's outline, a stair's or ramp's start): a new kind of host is an arm there,
 and `Model::check` refuses a tag whose host has none, or whose `label` isn't a field of it, saying which fields there are. A tag sits `offset` mm from that point (`Model::tag_offset`),
 is drawn in plans only (a door's in a box, a window's in a hexagon, any other's as plain text, with a leader line when it has one), follows its host, and goes
-with it. The Tag tool picks whatever `anchor` finds a point for, and the Options Bar's Label field is the `label` the click passes on; Tag All opens
+with it. The Tag tool picks whatever `anchor` finds a point for, or, with nothing under the pointer, the room whose floor it is
+(`Model::room_to_tag`), and the Options Bar's Label field is the `label` the click passes on; Tag All opens
 a dialog (`TagAllDialog`) listing each kind the plan shows with how many have no tag in it (`tag_types::untagged`), doors and windows ticked;
 `tag` without `ids` takes doors and windows unless given a `category`, or a list of them.
 
 A tag may be of a tag type (`tag_types.rs`, `Model::tag_types`, the `tag_type` command), for one category: `parts`, the fields it
 says in order with words before and after each and line breaks between (one without a value is left out with its words), the text
-type it is lettered in, its shape (none, box, hexagon or circle) and a solid or clear background. A new type draws what a tag of
+type it is lettered in (a line in one of its own when the part that starts it names one, `LabelPart::text_type`: `Lettering::Lines` stacks
+them, centred, each in the middle of its own line's space), its shape (none, box, hexagon or circle) and a solid or clear background. A new type draws what a tag of
 no type draws. Edit Type on a tag opens Tag Type Properties (`tagtypes.rs`; on one of no type it starts one), the Type Selector
 lists No Type and the types for what the selected tags name, and picked while the Tag tool is on, a type goes on what it is for.
 Such a tag holds no `offset` until it is moved by hand: `Model::tag_head` says where any tag stands, and every reader goes through
@@ -725,7 +727,10 @@ how a new tag of the type starts; the Tag tool's Options Bar says By Type, or an
 moved by hand clear of its host), `always` or `never`; a tag's own `leader`, true or false, wins over its type's (Leader Line in Properties: By Type, Yes or No). Dragging a tag to
 within 1.5 mm on paper of where its type puts it snaps it there, marked with a ringed cross, and let go it holds no `offset` again
 (`Model::tag_home`); Put Tag Back in its menu does the same from anywhere. `move` and the arrow keys never do.
-Tags don't make room for each other yet, a centered room tag lies on the room's own label, and a
+A room with a tag in a plan, drawn or hidden, gives up its own label there, name, number and area, and says only that it is not
+enclosed or redundant, which no tag says; the label, in pixels of the screen and not mm of paper, has a switch, Rooms > Label
+(`roomlabel`). Such a room is selected by Tab on its tag, or Select Room in the tag's menu.
+Tags don't make room for each other yet, and a
 viewport at another scale than its view's keeps each tag where the view has it, so the gap on paper is that much more or less.
 
 A leader is straight unless the tag says otherwise: `leader_bend` bends it, `leader_end` ends it off the point the tag names, both mm
@@ -739,10 +744,70 @@ snaps and attaches again on its element's point, the middle, which bends it and 
 Each kind of element has a default tag type (`Model::tag_defaults`): a category, or, for components, `component/` and the family's
 category before plain `component` (`Model::tag_kinds`). A new tag takes its element's (`Model::default_tag_type`) unless it is given a
 `type` (null for none) or a `label`; new projects start with a type for each common kind (`load_starters`, also `tag_type {starters:
-true}`), each drawing what a tag of no type draws. A project saved before there were tag types has none, and its tags stay as they were.
+true}`), each drawing what a tag of no type draws, and two more for rooms: Room Name and Area, and Room Name, Number and Area, on the
+middle of the room, the name larger. A project saved before there were tag types has none, and its tags stay as they were.
 With the Tag tool, a type picked in the Type Selector goes on the elements it is for, the others get their default; "By Category" gives
 all theirs. A component swapped for a family of another category has its tag put on that kind's default in the same step, with a warning
 (`tag_types::keep`).
+
+A window type with `whole_unit` (One Tag for Joined Windows in its Type Properties) names every window joined with the one it is on
+(`window_units.rs`): the tag stands off the middle of them all, a plan or an elevation tagged by kind gives each unit one, and each window of
+it counts as tagged. The starters Window Size ("(3) 3⁰5⁰") and Window Size, Overall ("9⁰5⁰") are such types. A tag is neither added nor
+taken away when a move joins or parts windows: Check Tags lists what that leaves twice tagged or without a tag.
+
+A type `of` `multicategory` is for elements of any kind that is tagged, and its fields are a multi-category schedule's (Category, Type,
+Mark…) and any project parameter one of its kinds has, left out by the others (`tag_types::fields`). Its Category is the kind's name in the
+project's language. It is offered beside each kind's own types and, over a selection of tags of several kinds, alone; as a default it serves the kinds
+that have none. The starter Multi-Category Tag is one, and no default.
+
+A tag that loses what it names finds another (`tag_hosts.rs`): one of the same category and level, shown in the tag's plan and of its type's
+kind, that is on the page where its leader ended, else where the point it named was. One there already (a wall drawn twice) takes it in
+the same command. Otherwise the tag goes with its element and the undo step remembers it (`Step.tags`), so a window placed where one was
+deleted has its tag back, with its GUID, type, view and words in place, for as long as that delete could be undone; no tag without a host is ever in
+the model or a file. A tag deleted itself stays deleted, an element tagged in that plan already gets no second one, and the reply lists
+what was given (`retagged`), which the desktop says in its status line. `modify {host}` gives a tag another element, its words where they
+are; dropping its leader's end on another of the kind does that (`Model::tag_host_at`), lit while dragged. A tag pasted without its element
+names the one it comes to (`tag_hosts::pasted`), and so does one copied alone, which with nothing of the kind there is another of the same
+element's (`tag_hosts::landed`). A leader's bend and end go round with a door, window or component turned or flipped where it
+stands (`tag_hosts::turn`).
+
+A new tag of a type whose place is taken goes to the first clear spot (`tag_spots.rs`): the other sides of what it names, its middle, then
+the sides again with room for one more tag between, and for two. By a wall or a run it slides along the two sides before it goes past an end,
+where it would read as another's (`Model::tag_spots`); and of tags placed together, those of doors, windows and other things at a point
+come first, then walls and runs, then rooms (`tag_spots::arrange`). What is in the way is read from the plan itself, drawn as it prints and only near
+the tags (`render::draw_just`): all lettering, other tags' boxes, doors, windows, columns and components, the heads of marks, and the crop's edge; walls' lines
+and hatching read under a tag. A spot found is an `offset` with `found: true`, which `tag_arrange` (Arrange Tags) may change again and a drag
+clears; an `offset` someone gave stays, unless the tag is among those selected (`moved: true`). It is worked out when a tag is placed or arranged, never while
+drawing; the Tag tool's preview keeps the spot it found until the tag or the model changes (`BimApp::tag_placed`). `tag_check` (Check Tags,
+`tagcheck.rs`) lists a plan's tags that lie over lettering, say nothing, are cut by the crop or whose leader ends off what they name, and, apart from the
+count, what has no tag among the kinds the plan tags (a room says its own label then, and the line says so) and what two tags of one type name.
+The Tag tool offers no second tag on a room that has one (`Model::room_has_tag`).
+
+What can be tagged is what has a point in a plan (`Model::anchor`): a railing's and a bar's is halfway along its line, a mass's its middle.
+A shaft, with no field to show, isn't one.
+
+Tag as You Draw (`tag_drawn.rs`, `tagdrawn.rs`): a plan names kinds (`Graphics.tag_new`, `graphics {tag_new}`), or its view template does
+(`controls: tags`), and what a command makes of them on its level, drawn in whichever view, has a tag in that plan in the same step: the kind's
+default type (or the one named beside the kind) at the first clear spot. It answers changes and keeps no state true: an element made, a kind
+ticked (which tags what is there), a view made. So a tag deleted stays deleted, and what comes into sight otherwise is for Tag All. What the plan
+shows is asked of its range, graphics and crop (`render::shown_in_plan`), as Tag All asks, without drawing it. A tag so placed is `by_view`
+until someone moves or changes it (`tag_drawn::touched`; arranging doesn't count, and a copy is the copier's); unticking its kind, or a
+template that doesn't tick it, takes those away and no others. It runs after the groups' and the tags' own `keep`, so an instance's door
+placed again and a window put where another was have one tag. Opening and inserting files tag nothing. For a few tags the spots are looked for in what
+stands by them alone (`tag_spots::by`, `render::draw_only`), all of it but walls, so that whatever comes to letter in a plan is kept clear of; found
+through the lookup, so a door costs the same on a large storey; tests hold it to
+the whole plan's.
+
+Material tags (`tag_parts.rs`, `tag_parts_tests.rs`; the window's in `tagtypes.rs`): `tag {material: true, at}` names the layer a plan or a section cuts at `at`
+(`Model::layer_at`: a ray through the host's own layered solids, so it is the layer drawn there; a point off them means the nearest within a millimetre on paper, one farther off is
+refused), or `layer` by id or GUID; where the view cuts none of its layers, which for a wall is never in a plan, the face it
+sees: its paint, its outermost layer on that side, or what all of the element is made of (`Model::tagged_material`). `Tag.part` is the layer's GUID, and what it says is
+read each time, never kept. Its leader ends in the middle of the layer, however thick the layer grows (`Model::tag_end`), and its words stand off the nearer side of the
+element, tags of one wall in a column (`beside_material`). With another type on the host, the tag goes to the layer of the same material and function, else the only one
+of its material (of two alike, the one as far through the assembly), as it does when the tag is given another host; else it keeps the GUID, says nothing, is flagged as any empty tag, and names it again when the layer is back (`tag_parts::keep`). Any reply lists the tags
+that say something else now (`now_names`). A layer taken out and put back later is a new layer, which its old tag doesn't name. Its types are of the kind `material` (`tag_type {of: "material"}`), whose fields are the material's own and its parameters. It is
+never the element's own tag: Tag All and Tag as You Draw don't count it. A wall's sweeps and a roof's fascias are tagged the same way, `Tag.part` being the sweep's or
+the fascia's own GUID, and the leader ends on the piece shown there (`tag_parts::trim_at`, `trim_end`). The Material Tag tool lights the layer under the cursor.
 
 A tag's `orientation` is Revit's (issue 873): `horizontal`, the default and what a file without one holds; `vertical`, a quarter turn
 counter-clockwise; or `model`, along what it names (`Model::tag_direction`: a door's or window's wall at the opening, a curved one's tangent, a
@@ -762,7 +827,9 @@ crop, and shown by the view's graphics); a callout of the section is its own vie
 tags what the view sees, refusing what it doesn't, and Tag All there takes the doors and windows (or `category`) it sees with no tag in
 it, but none a reader can't see (`tag_sight.rs`, from the view's hidden-line picture): hidden behind something, or a door or window
 edge-on; `ids`, or a click, still tags those. A door's or window's tag sits on it by default. Horizontal and Vertical are as in a plan; Model lies along a run's slope as the view
-sees it, and level for the rest. The Tag tool works in a section's or elevation's canvas (`section.rs`): a click on an element tags it there.
+sees it, and level for the rest. The Tag tool works in a section's or elevation's canvas (`section.rs`): a click on an element tags it there. Before
+the click the tag it would place is sketched with its head at the cursor, words, box and leader alike (`render::section_tag_sketch`, which
+draws that one tag only, so its cost doesn't grow with the project); nothing is sketched over what the view doesn't see.
 
 Type Properties (`typeprops.rs`). Every kind of type opens in one dialog, after Revit's: the shared title bar, then `head` (Family, shown and not picked, and
 Type, with Duplicate… and Rename… beside it; either opens a Name row under it, Enter or its button doing it), then `table` (Parameter and Value

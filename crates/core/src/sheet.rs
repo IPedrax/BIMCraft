@@ -2400,9 +2400,14 @@ fn view_into(
             d.notes.push(note);
         }
     }
-    // Its own title, owned by no element, gives way to the viewport's.
+    // Its own title, owned by no element, gives way to the viewport's. A tag with nothing to say, a question mark in its view, is blank.
+    let mut silent: std::collections::BTreeMap<Id, bool> = std::collections::BTreeMap::new();
     for ((prim, owner), part) in inner.prims.into_iter().zip(inner.owners).zip(inner.parts) {
         if let Some(owner) = owner {
+            let mut blank = || *silent.entry(owner).or_insert_with(|| crate::tag_spots::silent(m, owner));
+            if (part == render::Part::Text || matches!(prim, Prim::Text { .. })) && blank() {
+                continue;
+            }
             drawn.push((d.prims.len(), owner));
             d.part(part);
             d.push(prim.moved(ox, oy));

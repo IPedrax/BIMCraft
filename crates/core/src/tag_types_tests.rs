@@ -605,3 +605,293 @@ fn a_room_s_tag_says_its_area_with_the_unit() {
     };
     assert!(e.contains("tag type `R`"), "{e}");
 }
+
+/// A room 6 by 4 m in walls, and its id.
+fn room(s: &mut Session) -> u64 {
+    run(s, "wall", json!({"points": [[0, 0], [6000, 0], [6000, 4000], [0, 4000]], "closed": true}));
+    run(s, "room", json!({"point": [3000, 2000], "name": "Kitchen", "number": "101"}))["id"].as_u64().unwrap()
+}
+
+/// The text types' sizes and tops, px down the plan, of the lettering `prims` hold.
+fn lettered(prims: &[Prim]) -> Vec<(String, f64, f32)> {
+    let mut out: Vec<(String, f64, f32)> = (prims.iter())
+        .filter_map(|p| match p {
+            Prim::Text { layout, frame, .. } => {
+                Some((layout.lines.iter().flat_map(|l| l.chars.iter().map(|c| c.ch)).collect(), layout.size, frame.at.1))
+            }
+            _ => None,
+        })
+        .collect();
+    out.sort_by(|a, b| a.2.total_cmp(&b.2));
+    out
+}
+
+#[test]
+fn each_line_of_a_tag_is_lettered_in_its_own_text_type() {
+    let mut s = Session::new();
+    let r = room(&mut s);
+    let t = placed(&mut s, r, "Room Name and Area");
+    let text = s.model.tag_text(&tag(&s, t));
+    assert!(text.starts_with("Kitchen\n"), "{text}");
+    // The ready-made one in our own lettering, as tags are: the name as large as in the label it takes the place of (13 px at
+    // 5 px to the millimetre), the area as any tag says it.
+    let drawn = prims(&s, t);
+    let said: Vec<(String, f64)> = lettered(&drawn).into_iter().map(|(t, size, _)| (t, size)).collect();
+    assert_eq!(said, [("Kitchen".to_string(), 2.6)]);
+    assert_eq!(s.model.text_types["BIMCraft Lettering 2.6mm"].font, crate::text::LETTERING);
+    let lines = drawn.iter().filter(|p| matches!(p, Prim::Line { .. })).count();
+    assert_eq!(lines, strokes(text.trim_start_matches("Kitchen\n")));
+    // Whole square feet, where the project shows them so.
+    run(&mut s, "units", json!({"length": "ft-in"}));
+    run(&mut s, "units", json!({"format": {"quantity": "area", "decimals": 0, "symbol": "SF"}}));
+    let text = s.model.tag_text(&tag(&s, t));
+    let feet = text.trim_start_matches("Kitchen\n").strip_suffix(" SF").unwrap_or_else(|| panic!("{text}"));
+    assert!(feet.parse::<u32>().is_ok(), "{text}");
+    // Any line in any text type.
+    // Its first line without a value, the next keeps its own size.
+    run(&mut s, "parameter", json!({"name": "Finish", "categories": ["room"]}));
+    run(
+        &mut s,
+        "tag_type",
+        json!({"name": "Finishes", "of": "room", "text_type": "2.5mm", "parts": [
+            {"parameter": "Finish", "break": true, "text_type": "5mm"}, {"parameter": "Name", "text_type": "3.5mm"}, {"parameter": "Number"}]}),
+    );
+    run(&mut s, "modify", json!({"ids": [t], "type": "Finishes"}));
+    let says = |s: &Session| lettered(&prims(s, t)).into_iter().map(|(t, size, _)| (t, size)).collect::<Vec<_>>();
+    assert_eq!(says(&s), [("Kitchen 101".to_string(), 3.5)]);
+    run(&mut s, "modify", json!({"ids": [r], "params": {"Finish": "OAK"}}));
+    assert_eq!(says(&s), [("OAK".to_string(), 5.0), ("Kitchen 101".to_string(), 3.5)]);
+    // A text type a line is in changed, the line follows; renamed, so does the type; deleted, it is refused.
+    run(&mut s, "text_type", json!({"name": "5mm", "size": 7}));
+    assert_eq!(says(&s)[0].1, 7.0);
+    run(&mut s, "text_type", json!({"name": "5mm", "rename": "Huge"}));
+    assert_eq!(s.model.tag_types["Finishes"].parts[0].text_type.as_deref(), Some("Huge"));
+    assert!(s.execute("text_type", &json!({"name": "Huge", "delete": true})).unwrap_err().contains("Finishes"));
+}
+
+#[test]
+fn a_line_s_text_type_goes_on_the_part_that_starts_it() {
+    let mut s = Session::new();
+    let no = |s: &mut Session, parts: Value, why: &str| {
+        let e = s.execute("tag_type", &json!({"name": "X", "of": "room", "parts": parts})).unwrap_err();
+        assert!(e.contains(why), "{e}");
+    };
+    no(&mut s, json!([{"parameter": "Name"}, {"parameter": "Area", "text_type": "5mm"}]), "`Area`");
+    no(&mut s, json!([{"parameter": "Name", "text_type": "Nope"}]), "no text type `Nope`");
+}
+
+#[test]
+fn a_room_with_a_tag_in_a_plan_gives_up_its_own_label_there() {
+    let mut s = Session::new();
+    let r = room(&mut s);
+    let own = prims(&s, r).len();
+    assert!(own > 0);
+    // Tagged with nothing named, it says what its label did.
+    let usual = run(&mut s, "tag", json!({"ids": [r]}))["ids"][0].as_u64().unwrap() as Id;
+    let said = s.model.tag_text(&tag(&s, usual));
+    assert!(said.starts_with("Kitchen\n101\n") && said.ends_with("m²"), "{said}");
+    run(&mut s, "delete", json!({"ids": [usual]}));
+    let t = placed(&mut s, r, "Room Name and Area");
+    assert!(prims(&s, r).is_empty(), "the tag says it");
+    // In a plan the tag isn't in, the label stays.
+    let level = s.model.levels()[0].0;
+    let other = run(&mut s, "duplicate_view", json!({"view": level, "name": "Other"}))["id"].as_u64().unwrap();
+    let d = render::plan(&s.model, other as Id, 1200, 900);
+    assert_eq!(d.owners.iter().filter(|o| **o == Some(r as Id)).count(), own);
+    run(&mut s, "delete", json!({"ids": [t]}));
+    assert_eq!(prims(&s, r).len(), own, "its label is back");
+    // Hidden with its category it isn't back: whoever hides tags wants fewer words.
+    let t = placed(&mut s, r, "Room Name and Area");
+    run(&mut s, "graphics", json!({"view": level, "hide_elements": [t]}));
+    assert!(prims(&s, t).is_empty() && prims(&s, r).is_empty());
+    run(&mut s, "delete", json!({"ids": [t]}));
+    // It has a switch of its own.
+    run(&mut s, "graphics", json!({"view": level, "hide": ["roomlabel"]}));
+    assert!(prims(&s, r).is_empty());
+    run(&mut s, "graphics", json!({"view": level, "show": ["roomlabel"]}));
+    assert_eq!(prims(&s, r).len(), own);
+}
+
+/// The words of the drawing's own lettering `prims` hold are strokes; how many lines `word` alone takes.
+fn strokes(word: &str) -> usize {
+    let mut d = render::Drawing::new(render::View { angle: 0.0, scale: 1.0, cx: 0.0, cy: 0.0, width: 400, height: 200 });
+    d.text(word, (200.0, 100.0), 10.0, render::Rgb(0, 0, 0));
+    d.prims.len()
+}
+
+#[test]
+fn a_room_that_is_not_enclosed_says_so_once_whatever_its_tag_says() {
+    let mut s = Session::new();
+    let r = run(&mut s, "room", json!({"point": [3000, 2000], "name": "Kitchen", "number": "101"}))["id"].as_u64().unwrap();
+    for (kind, says) in [("Room Name and Area", "Kitchen"), ("Room Tag", "Kitchen")] {
+        let t = placed(&mut s, r, kind);
+        assert_eq!(prims(&s, r).len(), strokes("NOT ENCLOSED"), "{kind}");
+        assert_eq!(s.model.tag_text(&tag(&s, t)), says, "{kind}");
+        // Clear of the tag, whose background would hide it.
+        let ys = |prims: &[Prim]| -> Vec<f32> {
+            let points = |p: &Prim| match p {
+                Prim::Line { pts, .. } => pts.iter().map(|p| p.1).collect(),
+                Prim::Fill { rings, .. } => rings.iter().flatten().map(|p| p.1).collect::<Vec<f32>>(),
+                _ => Vec::new(),
+            };
+            prims.iter().flat_map(points).collect()
+        };
+        let top = ys(&prims(&s, r)).into_iter().fold(f32::MAX, f32::min);
+        let bottom = ys(&prims(&s, t)).into_iter().fold(f32::MIN, f32::max);
+        assert!(kind != "Room Name and Area" || top >= bottom, "{kind}: said from {top}, the tag to {bottom}");
+        run(&mut s, "delete", json!({"ids": [t]}));
+    }
+}
+
+#[test]
+fn lines_under_a_big_one_are_evenly_spaced_and_those_of_one_text_type_as_always() {
+    let mut s = Session::new();
+    let r = room(&mut s);
+    let kind = |s: &mut Session, name: &str, first: Value| {
+        run(
+            s,
+            "tag_type",
+            json!({"name": name, "of": "room", "position": "centered", "text_type": "2.5mm",
+            "parts": [{"parameter": "Name", "break": true, "text_type": first}, {"parameter": "Number"}]}),
+        );
+    };
+    kind(&mut s, "Plain", Value::Null);
+    kind(&mut s, "Same", json!("2.5mm"));
+    kind(&mut s, "Big", json!("5mm"));
+    let t = placed(&mut s, r, "Plain");
+    let one = prims(&s, t);
+    let [Prim::Text { layout, frame, .. }] = &one[1..] else { panic!("one text") };
+    let tops: Vec<f32> = layout.lines.iter().map(|l| frame.at.1 + l.top as f32 * frame.k).collect();
+    run(&mut s, "modify", json!({"ids": [t], "type": "Same"}));
+    let same = lettered(&prims(&s, t));
+    assert!(same.iter().zip(&tops).all(|(a, b)| (a.2 - b).abs() < 1e-3), "{same:?} {tops:?}");
+    run(&mut s, "modify", json!({"ids": [t], "type": "Big"}));
+    let big = lettered(&prims(&s, t));
+    let k = f64::from(frame.k);
+    let between = f64::from(big[1].2 - big[0].2) / k - 5.0;
+    let usual = crate::text::LINE_PITCH - 1.0;
+    assert!((between - usual * 2.5).abs() < 1e-3, "{between} mm of white between them");
+}
+
+#[test]
+fn tag_all_in_a_plan_view_goes_by_what_that_view_hides_not_its_level_s() {
+    let mut s = Session::default();
+    run(&mut s, "wall", json!({"points": [[0, 0], [9000, 0]]}));
+    let a = run(&mut s, "door", json!({"at": [2000, 0]}))["id"].as_u64().unwrap();
+    let b = run(&mut s, "door", json!({"at": [6000, 0]}))["id"].as_u64().unwrap();
+    let view = run(&mut s, "duplicate_view", json!({"view": "Level 1"}))["id"].as_u64().unwrap();
+    run(&mut s, "graphics", json!({"view": view, "hide_elements": [a]}));
+    run(&mut s, "graphics", json!({"view": "Level 1", "hide_elements": [b]}));
+    let r = run(&mut s, "tag", json!({"level": view}));
+    let hosts: Vec<_> = r["ids"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| match s.model.elements.get(t.as_u64().unwrap()) {
+            Some(Element::Tag(t)) => s.model.elements.id(t.host).unwrap(),
+            other => panic!("a tag, not {other:?}"),
+        })
+        .collect();
+    assert_eq!(hosts, [b]);
+}
+
+#[test]
+fn a_railing_a_mass_and_a_bar_have_tags_that_stand_by_them_and_lie_along_them() {
+    let mut s = Session::new();
+    let level = s.model.lookup().levels().next().unwrap();
+    let one = |v: Value| (v["id"].as_u64().or(v["ids"][0].as_u64())).unwrap() as Id;
+    let railing = one(run(&mut s, "railing", json!({"path": [[0, 0], [2000, 0], [2000, 6000]]})));
+    let mass = one(run(
+        &mut s,
+        "mass",
+        json!({"boundary": [[10000, 0], [14000, 0], [14000, 2000], [10000, 2000]], "height": 3000, "name": "Tower"}),
+    ));
+    let bar = one(run(&mut s, "rebar", json!({"points": [[0, 9000, 100], [3000, 9000, 100]], "diameter": 12})));
+    // Halfway along the railing's line, not between its ends.
+    assert_eq!(s.model.anchor(railing), Some(P2(2000.0, 2000.0)));
+    assert_eq!((s.model.anchor(mass), s.model.anchor(bar)), (Some(P2(12000.0, 1000.0)), Some(P2(1500.0, 9000.0))));
+    assert_eq!([railing, mass, bar].map(|id| s.model.tag_direction(id)), [Some(90.0), None, Some(0.0)]);
+    let r = run(&mut s, "tag", json!({"ids": [railing, mass, bar], "level": level}));
+    let text = |s: &Session, k: usize| {
+        let Some(Element::Tag(t)) = s.model.elements.get(r["ids"][k].as_u64().unwrap() as Id) else { panic!() };
+        s.model.tag_text(t)
+    };
+    let Some(Element::Railing(rl)) = s.model.elements.get(railing) else { panic!() };
+    assert_eq!((text(&s, 0), text(&s, 1)), (rl.type_name.clone(), "Tower".to_string()));
+    // One on a stair, which has no line of its own, is halfway up it; and Tag All takes their kinds.
+    let stair = one(run(&mut s, "stair", json!({"start": [20000, 0], "angle": 0, "height": 2800, "width": 1200})));
+    run(&mut s, "railing", json!({"host": stair}));
+    let r = run(&mut s, "tag", json!({"category": "railing", "level": level}));
+    assert_eq!(r["ids"].as_array().map(Vec::len), Some(2));
+    // A type of one, as of any kind; what has nothing to say is still refused.
+    run(&mut s, "tag_type", json!({"name": "Railing Tag", "of": "railing", "parts": [{"parameter": "Type"}]}));
+    let shaft = one(run(&mut s, "shaft", json!({"boundary": [[0, 20000], [1000, 20000], [1000, 21000], [0, 21000]]})));
+    assert!(s.execute("tag", &json!({"ids": [shaft]})).is_err());
+}
+
+#[test]
+fn the_tag_of_a_mass_shaped_like_an_l_points_inside_it() {
+    let mut s = Session::new();
+    let ring = [[0, 0], [12000, 0], [12000, 2000], [2000, 2000], [2000, 12000], [0, 12000]];
+    let mass = run(&mut s, "mass", json!({"boundary": ring, "height": 3000}))["id"].as_u64().unwrap();
+    let at = s.model.anchor(mass).unwrap();
+    let Some(Element::Mass(ms)) = s.model.elements.get(mass) else { panic!("a mass") };
+    assert!(crate::geom::contains(&ms.boundary, at), "{at:?}");
+}
+
+#[test]
+fn one_type_tags_elements_of_any_kind_and_says_what_they_share() {
+    let mut s = Session::new();
+    s.script(
+        r#"wall {"points": [[0,0],[8000,0]]}
+           door {"at": [2000, 0], "mark": "D1"}
+           column {"at": [4000, 3000]}
+           parameter {"name": "Phase Note", "kind": "text", "categories": ["wall", "door"]}"#,
+    )
+    .unwrap();
+    let parts = json!([{"parameter": "Category", "break": true}, {"parameter": "Type"}, {"parameter": "Mark", "prefix": "#"}]);
+    run(&mut s, "tag_type", json!({"name": "Any", "of": "multicategory", "parts": parts}));
+    let of = |s: &Session, c: &str| s.model.elements.iter().find(|(_, e)| e.category() == c).map(|(id, _)| *id).unwrap();
+    let (wall, door, column) = (of(&s, "wall"), of(&s, "door"), of(&s, "column"));
+    let t = run(&mut s, "tag", json!({"ids": [wall, door, column], "type": "Any"}))["ids"].clone();
+    let says = |s: &Session, i: usize| s.model.tag_text(&tag(s, t[i].as_u64().unwrap()));
+    assert!(says(&s, 1).starts_with("Door\n") && says(&s, 1).ends_with("#D1"), "{}", says(&s, 1));
+    assert!(says(&s, 0).starts_with("Wall\n") && says(&s, 2).starts_with("Column\n"), "{} {}", says(&s, 0), says(&s, 2));
+    // It is offered beside a kind's own types, though not for materials, and is the default only of kinds that have none.
+    assert!(s.model.tag_types_for("door").any(|n| n == "Any") && !s.model.tag_types_for("material").any(|n| n == "Any"));
+    run(&mut s, "tag_type", json!({"name": "Any", "default": true}));
+    assert_eq!(s.model.default_tag_type(door).map(String::as_str), Some("Door Tag"));
+    assert_eq!(s.model.default_tag_type(of(&s, "wall")).map(String::as_str), Some("Wall Tag"));
+    run(&mut s, "tag_type", json!({"name": "Wall Tag", "delete": true}));
+    assert_eq!(s.model.default_tag_type(wall).map(String::as_str), Some("Any"));
+    // A parameter of the project's that some of its kinds have, which the others leave out.
+    s.execute("modify", &json!({"id": door, "params": {"Phase Note": "New"}})).unwrap();
+    run(&mut s, "tag_type", json!({"name": "Any", "parts": [{"parameter": "Category"}, {"parameter": "Phase Note", "prefix": "/ "}]}));
+    assert_eq!([says(&s, 1), says(&s, 2)], ["Door / New", "Column"]);
+    // The kinds a type may be for list it, and in the project's language it says the kind in that.
+    let listed = run(&mut s, "tag_type", json!({}));
+    assert!(listed["kinds"].as_array().unwrap().iter().any(|k| k == "multicategory"));
+    run(&mut s, "language", json!({"code": "uk"}));
+    assert!(says(&s, 2) != "Column" && !says(&s, 2).is_empty());
+    run(&mut s, "language", json!({"code": "en"}));
+    // Of no field its kinds don't share, and a level is nothing to tag.
+    let e = s.execute("tag_type", &json!({"name": "Any", "parts": [{"parameter": "Sill"}]})).unwrap_err();
+    assert!(e.contains("no field `Sill`"), "{e}");
+    let level = s.model.elements.iter().find(|(_, e)| e.category() == "level").map(|(id, _)| *id).unwrap();
+    assert!(s.model.tag_kinds(level).iter().all(|k| k != "multicategory"));
+}
+
+#[test]
+fn a_kinds_default_is_not_made_another_kinds_unsaid() {
+    let mut s = Session::new();
+    s.script(r#"wall {"points": [[0,0],[8000,0]]}"#).unwrap();
+    let e = s.execute("tag_type", &json!({"name": "Door Tag", "of": "multicategory"})).unwrap_err();
+    assert!(e.contains("default for door"), "{e}");
+    run(&mut s, "tag_type", json!({"name": "Door Tag", "of": "multicategory", "default": false}));
+    assert!(!s.model.tag_defaults.contains_key("door"));
+    // A stair has no type: the starter still says what it is.
+    run(&mut s, "stair", json!({"start": [2000, 2000], "end": [6000, 2000]}));
+    let stair = s.model.elements.iter().find(|(_, e)| e.category() == "stair").map(|(id, _)| *id).unwrap();
+    let t = run(&mut s, "tag", json!({"ids": [stair], "type": "Multi-Category Tag"}))["ids"][0].as_u64().unwrap();
+    assert_eq!(s.model.tag_text(&tag(&s, t)), "Stair");
+}

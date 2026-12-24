@@ -92,6 +92,7 @@ pub(crate) struct Dialog {
     pub(crate) copies: u32,
     printers: Printers,
     preview: Preview,
+    untagged: crate::tagcheck::Untagged,
 }
 
 /// The printers there are: being looked for, found, or why not.
@@ -254,6 +255,7 @@ impl BimApp {
             copies: 1,
             printers: Printers::default(),
             preview: Preview::default(),
+            untagged: crate::tagcheck::Untagged::default(),
         });
     }
 
@@ -370,6 +372,9 @@ impl BimApp {
                 });
             });
             crate::popup::footer(ui, |ui| {
+                if format.paged() {
+                    d.untagged.line(ui, &model, many.clone().unwrap_or_else(|| given.into_iter().collect()));
+                }
                 ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                     let busy = self.exporting();
                     let label = if printing { t("Print") } else { t("Export…") };

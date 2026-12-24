@@ -370,6 +370,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 22 also: a stair type's nosing and cove may be drawn by profile families and have materials of their own
 /// (`StairType.nosing_profile`, `nosing_material`, `cove_profile`, `cove_material`). A build of 22 without them draws the shapes
 /// its sizes give, which the profiles set, and leaves them out when it saves.
+/// 22 also: a tag may name a layer of its host's type (`Tag::part`) and say its material, and a tag type may be for materials. An
+/// earlier build of 22 would leave the part out and have the tag say what its host does, but refuses a file that holds a tag type for
+/// materials, as every new project does; a file of 21 holds none, and needs no step.
 /// 22 also: a family's form may be made by its code (`Form::code`, Model by Code: `family::code`), its shapes worked out
 /// from the family's parameters whenever it is built. A build that reads up to 21 refuses a file of 22 as newer, and an earlier
 /// build of 22 would leave the code out and refuse the form, which then has nothing to make it of; a file of 21 holds none,
@@ -487,6 +490,13 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 23 also: a curb may bend, close, stand along a host's edges and be turned over (`Run::curb`). A build that reads up to 21
 /// refuses a file of 22 as newer, and an earlier build of 22 would leave that out and draw a straight curb from its start to its
 /// end; a file without it holds straight curbs, which stay as they are, and needs no step.
+/// 23 also: a line of a tag type may have a text type of its own (`LabelPart.text_type`). An earlier build of 22 leaves it out
+/// of a file, lists it and letters the line in the tag type's own; a file without it needs no step.
+/// 23 also: a tag may stand at a clear spot found for it (`Tag.found`). An earlier build of 22 leaves it out of a file, lists it and
+/// keeps the tag there as if put by hand; a file without it needs no step.
+/// 23 also: a plan or a view template may name kinds it tags as they are drawn (`Graphics.tag_new`, `controls: "tags"`), and a tag be one
+/// its view placed (`Tag.by_view`). An earlier build of 22 leaves these out of a file and lists them: its views tag nothing by themselves,
+/// and every tag is the user's. A file without them needs no step.
 pub const FORMAT: u32 = 23;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -2723,6 +2733,9 @@ pub struct Schedule {
     /// Its totals row left out, where its groups' own totals (`Sort::footer`) are what it is read for.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_grand_total: bool,
+    /// Of windows: a row for each window or windows joined into one, not for each of those ([`Model::window_unit`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_unit: bool,
     /// A material takeoff's view: what it counts and how it groups it, where `of` is `takeoff`. Its rows are
     /// worked out from the model each time it is drawn (`crate::takeoff`), so an edit changes them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3100,6 +3113,10 @@ pub struct Tag {
     /// The plan view of its host's level it is in, when not the level's own plan.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub view: Option<Guid>,
+    /// The part of `host` it names, by its GUID: a layer of its type, whose material it says ([`crate::tag_parts`]). One that is not there
+    /// (its layer deleted, its host of a type without one like it) is kept so, saying nothing, and names it again should it come back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<Guid>,
     /// In its plan's reflected ceiling plan rather than its floor plan.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ceiling: bool,
@@ -3107,6 +3124,13 @@ pub struct Tag {
     /// ([`Model::tag_place`] reads either).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offset: Option<P2>,
+    /// Whether `offset` is a clear spot found for it (`tag_spots.rs`), which arranging tags may change again, not where someone put it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub found: bool,
+    /// Whether the view it is in placed it ([`crate::tag_drawn`]) and nobody has changed it since: such a one goes when the view no longer
+    /// tags its kind.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_view: bool,
     /// Its type (`Model::tag_types`): what it says and how it is drawn. None, one field, as `label` says.
     #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
     pub type_name: Option<String>,
@@ -3211,13 +3235,13 @@ impl TagOrientation {
 }
 
 impl Tag {
-    /// The field a tag of category `cat` shows unless it names one: a door's, window's or bar's mark, a room's or terrain's name, a stair's
+    /// The field a tag of category `cat` shows unless it names one: a door's, window's or bar's mark, a room's, terrain's or mass's name, a stair's
     /// risers, a ramp's slope, else the type.
     pub fn usual(cat: &str) -> &'static str {
         match cat {
             "door" | "window" | "rebar" => msg!("Mark"),
             // What has no type says what it is called, or how it climbs.
-            "room" | "toposolid" | "toposurface" | "propertyline" => msg!("Name"),
+            "room" | "toposolid" | "toposurface" | "propertyline" | "mass" | "material" => msg!("Name"),
             "stair" => msg!("Risers"),
             "ramp" => msg!("Slope"),
             _ => msg!("Type"),
@@ -13603,8 +13627,34 @@ impl Model {
                 (!boundary.is_empty()).then(|| boundary.iter().fold(P2(0.0, 0.0), |sum, p| sum + *p) * (1.0 / boundary.len() as f64))
             }
             Element::Toposolid(t) => (!t.boundary.is_empty()).then(|| geom::centroid(&t.boundary)),
-            _ => None,
+            Element::Mass(ms) => (!ms.boundary.is_empty()).then(|| geom::middle(&ms.boundary)),
+            e => self.halfway(e).map(|(p, _)| p),
         }
+    }
+
+    /// The line railing or bar `e` runs along in plan; empty for anything else.
+    pub(crate) fn plan_line(&self, e: &Element) -> Vec<P2> {
+        match e {
+            Element::Railing(rl) => crate::stairs::railing(self, rl).into_iter().map(|(p, _)| p).collect(),
+            Element::Rebar(rb) => rb.path.iter().map(|p| P2(p[0], p[1])).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The point halfway along [`Model::plan_line`], and the way the line runs there; a line that is a point in plan, an upright bar, has
+    /// that point and no way.
+    fn halfway(&self, e: &Element) -> Option<(P2, P2)> {
+        let line = self.plan_line(e);
+        let length: f64 = line.windows(2).map(|w| w[0].dist(w[1])).sum();
+        let mut left = length / 2.0;
+        for w in line.windows(2) {
+            let (run, long) = (w[1] - w[0], w[0].dist(w[1]));
+            if long > 1e-9 && left <= long {
+                return Some((w[0] + run * (left / long), run));
+            }
+            left -= long;
+        }
+        line.first().map(|p| (*p, P2(0.0, 0.0)))
     }
 
     /// Whether `view` is a section, an elevation or a detail (callout) of one: a vertical drawing, whose annotation stands in
@@ -13663,12 +13713,14 @@ impl Model {
     /// framing hasn't it), the middle of its line for a framing callout, else at its host ([`Model::anchor`]).
     pub fn tag_anchor(&self, t: &Tag) -> Option<P2> {
         if let Some(v) = t.view.filter(|v| self.vertical_view(*v)) {
-            return Some(crate::drawing_plane::DrawingPlane::of(self, v)?.project(self.tag_point(t.host)?));
+            return Some(crate::drawing_plane::DrawingPlane::of(self, v)?.project(self.tagged_point(t)?));
         }
         if let Some([a, b]) = t.span {
             return Some((a + b) * 0.5);
         }
-        let Some(key) = &t.member else { return self.anchor(t.host) };
+        let Some(key) = &t.member else {
+            return self.tagged_unit(t).and_then(|u| self.unit_middle(t.host, &u)).or_else(|| self.anchor(t.host));
+        };
         let f = crate::framing::tags::framing(self, self.elements.id(t.host)?)?;
         crate::framing::tags::member(&f, key).map(|mem| crate::framing::tags::member_point_at(&f, mem, t.attach))
     }
@@ -13717,7 +13769,7 @@ impl Model {
             Element::Component(c) => Some(c.angle),
             e @ Element::Curb(Run { curb: Some(_), .. }) => crate::site::curb::Swept::of(self, e)?.middle().and_then(|(_, way)| of(way)),
             run_arm!(r) => of(r.end - r.start),
-            _ => None,
+            e => self.halfway(e).and_then(|(_, run)| of(run)),
         }
         .filter(|a| a.is_finite())
     }
@@ -13735,6 +13787,17 @@ impl Model {
         let p = walls::Axis::of(w).tangent(o.offset).perp() * if outside { ext + 400.0 } else { int - 400.0 };
         // `+ 0.0`: no `-0` in files.
         P2(p.0 + 0.0, p.1 + 0.0)
+    }
+
+    /// Where a tag of no type, or of one that puts it beside what it names, stands from the point it names: [`Model::tag_offset`] in a
+    /// plan; in a section or an elevation on a door or a window, as window marks are there, else a little up and to the right.
+    pub fn tag_rest(&self, t: &Tag) -> P2 {
+        match self.elements.get(t.host) {
+            _ if self.tags_material(t) => self.material_rest(t),
+            _ if !t.view.is_some_and(|v| self.vertical_view(v)) => self.tag_offset(t.host),
+            Some(Element::Door(_) | Element::Window(_)) => P2(0.0, 0.0),
+            _ => P2(400.0, 400.0),
+        }
     }
 
     fn wall_of(&self, opening: impl Key) -> Option<&Wall> {
@@ -13775,6 +13838,11 @@ impl Model {
 
     /// [`Model::tag_text`], a room's boundary found among `rooms`.
     pub fn tag_text_with(&self, t: &Tag, rooms: &crate::rooms::Rooms) -> String {
+        self.tag_words(t, rooms).text
+    }
+
+    /// [`Model::tag_text_with`], and what each of its lines is lettered in.
+    pub(crate) fn tag_words(&self, t: &Tag, rooms: &crate::rooms::Rooms) -> crate::tag_types::Words {
         if t.member.is_some() || t.span.is_some() {
             let framing = self.elements.id(t.host).and_then(|id| crate::framing::tags::framing(self, id));
             let text = framing.and_then(|f| match (&t.member, t.span) {
@@ -13785,16 +13853,22 @@ impl Model {
                 (Some(key), None) => crate::framing::tags::member(&f, key).map(|mem| crate::framing::tags::member_text(self, &f, mem)),
                 (None, None) => None,
             });
-            return text.unwrap_or_else(|| "?".into());
+            return text.unwrap_or_else(|| "?".to_string()).into();
         }
         if let Some(ty) = self.tag_type(t) {
             return self.typed_tag(t, ty, Some(rooms)).0.clone();
+        }
+        if self.tags_material(t) {
+            let field = t.label.as_deref().unwrap_or(crate::tag_parts::NAME);
+            let said = self.tagged_material(t).and_then(|(material, _)| self.material_field(&material, field));
+            return said.unwrap_or_else(|| "?".into()).into();
         }
         let field = t.label.clone().or_else(|| self.elements.get(t.host).map(|e| Tag::usual(e.category()).to_string()));
         field
             .and_then(|f| crate::schedule::field_text_with(self, t.host, &f, rooms))
             .filter(|s| !s.trim().is_empty())
             .unwrap_or_else(|| "?".into())
+            .into()
     }
 
     /// The line of column `e` that `face` names: its centre line along its angle, the line across
@@ -18946,7 +19020,7 @@ impl Model {
                     }
                 }
                 if let Some(label) = t.label.as_ref().filter(|_| t.member.is_none()) {
-                    let cat = host.category();
+                    let cat = if self.tags_material(t) { crate::tag_parts::KIND } else { host.category() };
                     let fields = crate::schedule::fields(self, cat);
                     if !fields.iter().any(|(name, _)| name == label) {
                         let names: Vec<String> = fields.into_iter().map(|(name, _)| name).collect();
@@ -18962,7 +19036,10 @@ impl Model {
                             return Err(format!("{who}: a framing tag and a section's or an elevation's tag take no tag type"));
                         }
                         let ty = known(&who, name, &self.tag_types)?;
-                        if ty.of != host.category() && !self.tag_kinds(t.host).contains(&ty.of) {
+                        if t.part.is_some() && ty.of != crate::tag_parts::KIND {
+                            return Err(format!("{who}: it names a layer, so its type is for a material, not `{name}`, for a {}", ty.of));
+                        }
+                        if ty.of != host.category() && ty.of != crate::tag_parts::KIND && !self.tag_kinds(t.host).contains(&ty.of) {
                             return Err(format!("{who}: tag type `{name}` is for a {}, not {} {}", ty.of, host.category(), t.host));
                         }
                         if t.label.is_some() {

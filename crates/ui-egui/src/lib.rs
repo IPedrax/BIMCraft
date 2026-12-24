@@ -163,6 +163,8 @@ mod style;
 mod swap;
 mod tabcolors;
 mod table_edit;
+mod tagcheck;
+mod tagdrawn;
 mod tagleader;
 mod tagtypes;
 mod takeoff;
@@ -464,6 +466,8 @@ pub enum Tool {
     FramingTag,
     /// An annotation family's symbol: a click places the family and type the Options Bar names, in this view.
     Annotation,
+    /// Tag the material of the layer clicked, or of the face an elevation sees.
+    MaterialTag,
     /// A section: its start, once clicked.
     Section(Option<P2>),
     /// A detail view's fragment: its first corner, once clicked, on a plan, a section or an elevation.
@@ -990,6 +994,8 @@ pub struct BimApp {
     background_grid_dialog: Option<background_grid::GridDialog>,
     /// Stair Display, on a plan or a view template, while it's open.
     stair_dialog: Option<stairdisplay::StairDialog>,
+    /// Tag as You Draw, on a plan or a view template, while it's open.
+    tag_drawn_dialog: Option<tagdrawn::TagDrawnDialog>,
     /// The underlay of the view on screen, made and kept on the card (`underlay.rs`).
     pub(crate) underlay: underlay::Layer,
     /// Underlay Settings, open for this view.
@@ -1277,6 +1283,8 @@ pub struct BimApp {
     tag_type_dialog: Option<tagtypes::TagTypeDialog>,
     /// Tag All, while it asks what to tag.
     tag_all_dialog: Option<tagtypes::TagAllDialog>,
+    /// The clear spot of the tag the Tag tool shows, kept while the tag and the model are the same.
+    tag_spot: RefCell<Option<tagtypes::KeptSpot>>,
     /// Section Type Properties, while it's open.
     section_type_dialog: Option<sectiontypes::SectionTypeDialog>,
     /// Elevation Type Properties, while it's open.
@@ -1616,6 +1624,7 @@ pub struct BimApp {
     pub(crate) survey_moves: bimcraft_core::coordinates::Move,
     options_dialog: Option<phasing::OptionsDialog>,
     purge_dialog: Option<purge::PurgeDialog>,
+    tag_check: Option<tagcheck::TagCheck>,
     pub(crate) manage_links: Option<manage_links::ManageLinks>,
     coordination: Option<coordination::Coordination>,
     pub(crate) asset_manager: Option<asset_manager::AssetManager>,
@@ -2731,6 +2740,7 @@ impl BimApp {
             scan_points: None,
             background_grid_dialog: None,
             stair_dialog: None,
+            tag_drawn_dialog: None,
             underlay: Default::default(),
             underlay_dialog: None,
             underlay_edit: None,
@@ -2883,6 +2893,7 @@ impl BimApp {
             level_type_dialog: None,
             tag_type_dialog: None,
             tag_all_dialog: None,
+            tag_spot: RefCell::new(None),
             section_type_dialog: None,
             elevation_type_dialog: None,
             spot_grip: None,
@@ -3075,6 +3086,7 @@ impl BimApp {
             survey_moves: bimcraft_core::coordinates::Move::Point,
             options_dialog: None,
             purge_dialog: None,
+            tag_check: None,
             manage_links: None,
             coordination: None,
             asset_manager: None,
@@ -3236,7 +3248,15 @@ impl BimApp {
                 // Downspouts the command left other than as asked, or as they were: into their wall, or straight down.
                 let said = v["downspouts"].as_array().into_iter().flatten();
                 let said = said.filter_map(|d| Some(tf("Downspout {}: {}", &[&d["id"].as_u64()?.to_string(), d["note"].as_str()?])));
-                let said = unlocked.into_iter().chain(areas::left_behind(&self.session.model, &v)).chain(said);
+                let here = match self.sheet {
+                    Sheet::Plan(id) | Sheet::Ceiling(id) => Some(id),
+                    _ => None,
+                };
+                let said = unlocked
+                    .into_iter()
+                    .chain(areas::left_behind(&self.session.model, &v))
+                    .chain(self.retagged(&v).or_else(|| tagdrawn::told(&self.session.model, &v, here)))
+                    .chain(said);
                 self.status.text = said.take(4).collect::<Vec<_>>().join("\n");
                 if self.annotation_hidden(id, &params, &v) {
                     self.status = Status { text: t(ANNOTATION_HIDDEN).into(), error: false, folders: Vec::new() };
@@ -3260,6 +3280,21 @@ impl BimApp {
         let made = if id == "move" { params } else { result };
         let many = made["ids"].as_array().into_iter().flatten().take(64);
         many.chain(made.get("id")).filter_map(Value::as_u64).any(|e| bimcraft_core::annotation_crop::hides(&self.session.model, view, e))
+    }
+
+    /// What a command's reply says of the tags that lost what they named and name something else now.
+    fn retagged(&self, reply: &Value) -> Option<String> {
+        match reply["retagged"].as_array()?.as_slice() {
+            [] => None,
+            [one] => self.names_now(one["element"].as_u64()? as Id),
+            many => Some(tf("{} tags now name what is there instead.", &[&many.len().to_string()])),
+        }
+    }
+
+    /// The status line for a tag that names element `id` now.
+    pub(crate) fn names_now(&self, id: Id) -> Option<String> {
+        let e = self.session.model.elements.get(id)?;
+        Some(tf("The tag now names {}.", &[&format!("{} {id}", classification::category_label(e.category()))]))
     }
 
     /// Run a command on the project, in the view's phase and option: the one way the interface changes it, so that a Co-Work
@@ -3461,6 +3496,7 @@ impl BimApp {
             Tool::FramingCallout(_) => Some(msg!("Framing Callout")),
             Tool::FramingTag => Some(msg!("Framing Tag")),
             Tool::Annotation => Some(msg!("Place Annotation Symbol")),
+            Tool::MaterialTag => Some(msg!("Material Tag")),
             Tool::Section(_) => Some("Section"),
             Tool::DetailView(_) => Some(msg!("Callout")),
             Tool::ScopeBox(_) => Some(msg!("Scope Box")),
@@ -4581,7 +4617,10 @@ impl BimApp {
             pressed(Modifiers::NONE, Key::Space);
         }
         // Space on selected tags, or in the Tag tool, switches Horizontal and Vertical, as Revit's does.
-        if matches!(self.tool, Tool::Tag | Tool::Modify) && ctx.input(|i| i.events.iter().any(plain_space)) && self.tag_space() {
+        if matches!(self.tool, Tool::Tag | Tool::MaterialTag | Tool::Modify)
+            && ctx.input(|i| i.events.iter().any(plain_space))
+            && self.tag_space()
+        {
             pressed(Modifiers::NONE, Key::Space);
         }
         // Space in Modify that neither turned nor flipped the selection steps its symbols' labels round; Ctrl+Space always does.
@@ -4972,6 +5011,7 @@ impl BimApp {
             Some(Element::Spot(sp)) if sp.coordinate => Tool::SpotCoordinate(None),
             Some(Element::Spot(_)) => Tool::Spot,
             Some(Element::NorthArrow(_)) => Tool::NorthArrow,
+            Some(Element::Tag(tag)) if self.session.model.tags_material(tag) => Tool::MaterialTag,
             Some(Element::Tag(_)) => Tool::Tag,
             Some(Element::Section(_)) => Tool::Section(None),
             Some(Element::Elevation(_)) => Tool::Elevation,
@@ -5562,7 +5602,7 @@ impl BimApp {
         use bimcraft_core::model::TagOrientation::{Horizontal, Vertical};
         let next = |o| if o == Vertical { Horizontal } else { Vertical };
         match self.tool {
-            Tool::Tag => self.tag_orientation = Some(next(self.tag_orientation.unwrap_or_default())),
+            Tool::Tag | Tool::MaterialTag => self.tag_orientation = Some(next(self.tag_orientation.unwrap_or_default())),
             Tool::Modify if self.sketch.is_none() => {
                 let m = &self.session.model;
                 let tags: Vec<_> = self
@@ -8306,10 +8346,25 @@ impl BimApp {
             if big_button(ui, Icon::Tag, "Tag by Category", self.tool == Tool::Tag, tip).clicked() {
                 self.set_tool(Tool::Tag);
             }
+            let tip =
+                msg!("Material Tag: click a layer of a cut wall, floor, ceiling or roof, or a face in an elevation, to name its material");
+            if big_button(ui, Icon::MaterialTag, "Material Tag", self.tool == Tool::MaterialTag, tip).clicked() {
+                self.set_tool(Tool::MaterialTag);
+            }
             if big_button(ui, Icon::TagAll, "Tag All", false, "Tag what has no tag in this view: doors, windows and the kinds you tick")
                 .clicked()
             {
                 self.tag_all();
+            }
+            let tip = msg!(
+                "Move the tags that lie on something to the nearest clear spot: those selected, or all in this view but the ones you placed yourself"
+            );
+            if big_button(ui, Icon::ArrangeTags, "Arrange Tags", false, tip).clicked() {
+                self.arrange_tags();
+            }
+            let tip = msg!("List the tags that overlap, say nothing or are cut off in this view, or from another view, on every sheet");
+            if big_button(ui, Icon::CheckTags, "Check Tags", self.tag_check.is_some(), tip).clicked() {
+                self.open_tag_check();
             }
             let tip = msg!(
                 "Framing Callout: click a framed floor, roof or wall, then the line's end; it reads the members it crosses, as 2x10 JOISTS @ 16\" O.C. Click the same spot twice to lay it across the field"
@@ -10206,7 +10261,7 @@ impl BimApp {
                         r.response.labelled_by(label.id);
                     }
                 }
-                Tool::Tag => {
+                Tool::Tag | Tool::MaterialTag => {
                     use bimcraft_core::model::TagOrientation;
                     let names = [
                         (None, msg!("By Type")),
@@ -10226,12 +10281,17 @@ impl BimApp {
                         .response
                         .labelled_by(l.id);
                     // Each setting apart from the next, as the Dimension tool's Prefer and Place.
-                    ui.separator();
-                    ui.checkbox(&mut self.tag_leader, t("Leader"));
-                    ui.separator();
-                    let l = ui.label(t("Label:"));
-                    ui.add(TextEdit::singleline(&mut self.tag_label).desired_width(160.0).hint_text(t("a field, such as Type or Height")))
+                    // A material's always has a leader, and says what its type does.
+                    if self.tool == Tool::Tag {
+                        ui.separator();
+                        ui.checkbox(&mut self.tag_leader, t("Leader"));
+                        ui.separator();
+                        let l = ui.label(t("Label:"));
+                        ui.add(
+                            TextEdit::singleline(&mut self.tag_label).desired_width(160.0).hint_text(t("a field, such as Type or Height")),
+                        )
                         .labelled_by(l.id);
+                    }
                 }
                 Tool::DetailView(_) => {
                     ui.checkbox(&mut self.drawing.detail_reference, t("Reference a drafting view"));
@@ -10757,10 +10817,9 @@ impl BimApp {
                 return msg!("Pick a line of a wall's or a roof's pattern: the whole pattern turns and moves onto the reference.");
             }
             (Sheet::Section(_), Tool::Rotate { .. }) if self.picked_pattern().is_some() => {}
-            (Sheet::Section(_), Tool::DetailLine(_) | Tool::Trim(_) | Tool::TrimTo { .. }) => {}
             // Pipes, ducts, cable trays and conduits are drawn in every view; the 3D view takes the other runs too.
             (Sheet::Section(_), tool) if route_draw::routes(tool) => {}
-            (Sheet::View3D, Tool::Run(..)) => {}
+            (Sheet::Section(_), Tool::DetailLine(_) | Tool::Trim(_) | Tool::TrimTo { .. } | Tool::MaterialTag) => {}
             // Demolish picks in these views as it does in a plan; Paint in the 3D view alone.
             (Sheet::View3D | Sheet::Section(_), Tool::Demolish) | (Sheet::View3D, Tool::Paint | Tool::Unpaint) => {}
             // Shape Editing works on the floor's top in the 3D view too.
@@ -10880,6 +10939,9 @@ impl BimApp {
                 msg!("Space mirrors the curb where it stands: its splay, batter or rounded corner goes to its other side.")
             }
             Tool::Modify if self.selection_has_no_swing() => msg!("This door has no swing to flip."),
+            Tool::Modify if self.canvas.under.first().is_some_and(|id| tagtypes::tagged_room(&self.session.model, *id).is_some()) => {
+                msg!("Click to select the tag, Tab for the room it names.")
+            }
             Tool::Modify => msg!("Click to select, Tab for what's underneath, Ctrl adds, Shift takes away; drag to box or to move."),
             Tool::Wall(chain) if chain.is_empty() => msg!("Click to enter the wall's start point; Q pins a guide there."),
             Tool::Wall(_) => msg!(
@@ -11077,6 +11139,9 @@ impl BimApp {
             Tool::Grade(_, None) => msg!("Click where the grade starts."),
             Tool::Grade(_, Some(_)) => msg!("Click where it ends: the ground between is made one straight grade. Esc cancels."),
             Tool::AnalysisLegend | Tool::IrrigationLegend => msg!("Click where the legend's top left goes."),
+            Tool::MaterialTag => {
+                msg!("Click a layer of a cut wall, floor, ceiling or roof, or a face in an elevation, to tag its material.")
+            }
             Tool::Tag => msg!("Click an element to tag it with its type, a door's or window's with its mark, or with the field in Label."),
             Tool::FramingCallout(None) => msg!("Click a framed floor, roof or wall where the callout starts. Esc cancels."),
             Tool::FramingCallout(Some(_)) => {
@@ -11960,6 +12025,7 @@ impl BimApp {
         self.level_type_window(ctx);
         self.tag_type_window(ctx);
         self.tag_all_window(ctx);
+        self.tag_check_window(ctx);
         self.section_type_window(ctx);
         self.elevation_type_window(ctx);
         self.curtain_editor_window(ctx);
@@ -12019,6 +12085,7 @@ impl BimApp {
         self.plugin_form_window(ctx);
         self.background_grid_window(ctx);
         self.stair_display_window(ctx);
+        self.tag_drawn_window(ctx);
         self.underlay_window(ctx);
         self.area_plan_window(ctx);
         self.area_types_window(ctx);

@@ -183,6 +183,45 @@ fn a_tag_in_a_callout_of_an_elevation_points_through_its_parent_and_keeps_to_its
     assert!(s.execute("tag", &json!({"view": callout})).unwrap_err().contains("nothing to tag"));
 }
 
+#[test]
+fn a_tag_sketched_before_the_click_is_drawn_where_the_one_placed_will_be() {
+    let mut s = Session::new();
+    let (window, door, south, _) = house(&mut s);
+    let callout =
+        run(&mut s, "detail_view", json!({"parent": "South", "region": [[2000, 0], [4500, 3000]], "name": "Sill"}))["id"].as_u64().unwrap();
+    for view in [south, callout] {
+        let pixels = render::section_fit(&s.model, view, 1200, 800);
+        let sketched = |s: &Session, host: u64| {
+            let t = Tag {
+                host: s.model.elements.guid(host).unwrap(),
+                view: s.model.elements.guid(view),
+                ceiling: false,
+                offset: Some(crate::geom::P2(300.0, 700.0)),
+                leader: Some(true),
+                leader_bend: None,
+                leader_end: None,
+                leader_side: None,
+                found: false,
+                by_view: false,
+                part: None,
+                label: None,
+                orientation: Default::default(),
+                // As `tag` gives it: its kind's default, if the project has one.
+                type_name: s.model.default_tag_type(host).cloned(),
+            };
+            render::section_tag_sketch(&s.model, view, pixels, &t).map(|d| owned_box(&d, s.model.next_id).unwrap())
+        };
+        let before = sketched(&s, window).unwrap();
+        assert!(sketched(&s, door).is_none(), "what the view doesn't see isn't sketched");
+        let t =
+            run(&mut s, "tag", json!({"ids": [window], "view": view, "offset": [300, 700], "leader": true}))["ids"][0].as_u64().unwrap();
+        let placed = owned_box(&render::section(&s.model, view, pixels), t).unwrap();
+        for (a, b) in [before.0, before.1].concat().iter().zip([placed.0, placed.1].concat()) {
+            assert!((a - b).abs() < 0.5, "sketched {before:?}, placed {placed:?}");
+        }
+    }
+}
+
 /// The marks of the doors and windows with a tag in `view`, in order.
 fn tagged_in(s: &Session, view: u64) -> Vec<String> {
     let mut marks: Vec<String> = (s.model.elements.values())
@@ -252,4 +291,88 @@ fn tag_all_by_category_skips_what_a_wall_hides() {
     let e = s.execute("tag", &json!({"view": south, "category": "column"})).unwrap_err();
     assert!(e.contains("nothing to tag"), "{e}");
     assert_eq!(run(&mut s, "tag", json!({"view": mid, "category": "column"}))["ids"].as_array().map(Vec::len), Some(1));
+}
+
+/// A tag type for windows that says its mark, put where `position` says, 2 mm on paper clear.
+fn typed(s: &mut Session, name: &str, position: &str) {
+    run(
+        s,
+        "tag_type",
+        json!({"name": name, "of": "window", "parts": [{"parameter": "Mark"}], "shape": "box", "position": position, "gap": 2}),
+    );
+}
+
+#[test]
+fn a_tag_of_a_type_stands_in_an_elevation_where_its_type_puts_it_clear_of_the_opening() {
+    let mut s = Session::new();
+    let (window, _, south, _) = house(&mut s);
+    let (width, height) = {
+        let w = s.model.opening_type(s.model.elements.get(window).unwrap()).unwrap();
+        (w.width, w.height)
+    };
+    let scale = crate::graphics::scale_of(&s.model, south);
+    let mut tag = 0;
+    for (position, way) in [("above", (0.0, 1.0)), ("below", (0.0, -1.0)), ("left", (-1.0, 0.0)), ("right", (1.0, 0.0))] {
+        typed(&mut s, position, position);
+        if tag == 0 {
+            tag = run(&mut s, "tag", json!({"ids": [window], "view": south, "type": position}))["ids"][0].as_u64().unwrap();
+        } else {
+            run(&mut s, "modify", json!({"id": tag, "type": position}));
+        }
+        let Some(Element::Tag(t)) = s.model.elements.get(tag) else { panic!() };
+        assert_eq!(t.offset, None, "{position}: it holds no place of its own");
+        let (anchor, head) = s.model.tag_head(t).unwrap();
+        let by = head - anchor;
+        // Past the opening's edge by the gap and half its own box.
+        let edge = if way.0 == 0.0 { height / 2.0 } else { width / 2.0 };
+        let along = by.0 * way.0 + by.1 * way.1;
+        assert!((by.0 * way.1).abs() < 1e-6 && (by.1 * way.0).abs() < 1e-6, "{position}: straight {by:?}");
+        assert!(along > edge + 2.0 * scale && along < edge + 12.0 * scale, "{position}: {along} past {edge}");
+        // Drawn there: its box's middle is its head's.
+        let (drawn, view) = drawn_in(&s, south, tag);
+        let ((lo, hi), at) = (drawn.unwrap(), view.px(head));
+        assert!(((lo[0] + hi[0]) / 2.0 - at.0).abs() < 1.0 && ((lo[1] + hi[1]) / 2.0 - at.1).abs() < 1.0, "{position}");
+    }
+    // A taller window pushes it out; the elevation at a coarser scale does too, its gap and box as big on paper as before.
+    let far = |s: &Session| {
+        let Some(Element::Tag(t)) = s.model.elements.get(tag) else { panic!() };
+        s.model.tag_place(t).length()
+    };
+    let before = far(&s);
+    run(&mut s, "scale", json!({"view": south, "scale": scale * 2.0}));
+    assert!(far(&s) > before + scale, "{} after {before}", far(&s));
+}
+
+#[test]
+fn a_tag_in_an_elevation_goes_to_the_window_put_where_its_window_was() {
+    let mut s = Session::new();
+    let (window, door, south, _) = house(&mut s);
+    typed(&mut s, "Mark", "above");
+    let tag = run(&mut s, "tag", json!({"ids": [window], "view": south, "type": "Mark"}))["ids"][0].as_u64().unwrap();
+    let guid = s.model.guid(tag);
+    let wall =
+        s.model.elements.iter().find_map(|(id, e)| matches!(e, Element::Wall(w) if w.start.1 == 0.0 && w.end.1 == 0.0).then_some(*id));
+    run(&mut s, "delete", json!({"ids": [window]}));
+    assert!(s.model.elements.id(guid).is_none());
+    // One elsewhere in the wall is not there; one at the place is.
+    run(&mut s, "window", json!({"wall": wall.unwrap(), "offset": 6500}));
+    assert!(s.model.elements.id(guid).is_none());
+    let new = run(&mut s, "window", json!({"wall": wall.unwrap(), "offset": 3000}))["id"].as_u64().unwrap();
+    let back = s.model.elements.id(guid).expect("its tag is back");
+    let Some(Element::Tag(t)) = s.model.elements.get(back) else { panic!() };
+    assert_eq!((s.model.elements.id(t.host), t.offset), (Some(new), None));
+    assert!(drawn_in(&s, south, back).0.is_some());
+    // A leader's end is not dropped on another there: its points are not the plan's.
+    assert_eq!(s.model.tag_host_at(t, s.model.anchor(door).unwrap()), None);
+}
+
+#[test]
+fn moving_a_tagged_wall_in_plan_leaves_its_tags_in_an_elevation_where_they_stand_on_it() {
+    let mut s = Session::new();
+    let (window, _, south, _) = house(&mut s);
+    let tag = run(&mut s, "tag", json!({"ids": [window], "view": south, "offset": [300, 700], "type": null}))["ids"][0].as_u64().unwrap();
+    let everything: Vec<Id> = s.model.elements.iter().filter(|(_, e)| !matches!(e, Element::Level(_))).map(|(id, _)| *id).collect();
+    run(&mut s, "move", json!({"ids": everything, "by": [1000, 500]}));
+    let Some(Element::Tag(t)) = s.model.elements.get(tag) else { panic!() };
+    assert_eq!(t.offset, Some(crate::geom::P2(300.0, 700.0)));
 }

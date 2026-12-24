@@ -1893,6 +1893,12 @@ fn taken(m: &Model, cat: &str, name: &str) -> bool {
 /// Category `cat`'s fields, each once, with what it holds: its own, then the project parameters
 /// for it and, for components, doors and windows, the parameters of their families.
 pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
+    // A material's own, which a tag of it says.
+    if cat == crate::materials::CATEGORY {
+        let built_in = crate::materials::BUILT_IN.iter().map(|(n, k, _)| (n.to_string(), kind_of(*k)));
+        let project = m.parameters.iter().filter(|(_, p)| p.categories.iter().any(|c| c == cat)).map(|(n, p)| (n.clone(), kind_of(p.kind)));
+        return std::iter::once((crate::tag_parts::NAME.to_string(), Kind::Text)).chain(built_in).chain(project).collect();
+    }
     let mut out: Vec<(String, Kind)> = own(cat).1.iter().map(|(n, k, _)| (n.to_string(), *k)).collect();
     let mut seen: BTreeSet<String> = out.iter().map(|(n, _)| n.clone()).collect();
     let mut add = |n: &str, k: Kind| {
@@ -1901,17 +1907,7 @@ pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
         }
     };
     for (n, p) in m.parameters.iter().filter(|(_, p)| p.categories.iter().any(|c| c == cat)) {
-        add(
-            n,
-            match p.kind {
-                ParameterKind::Text => Kind::Text,
-                ParameterKind::Number | ParameterKind::Integer | ParameterKind::Angle => Kind::Number,
-                ParameterKind::Volume => Kind::Volume,
-                ParameterKind::Length => Kind::Length,
-                ParameterKind::Area => Kind::Area,
-                ParameterKind::YesNo => Kind::YesNo,
-            },
-        );
+        add(n, kind_of(p.kind));
     }
     for p in families(m, cat).flat_map(|f| &f.parameters) {
         add(
@@ -1938,10 +1934,39 @@ pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
     if head_height(m, cat, HEAD_HEIGHT) {
         add(HEAD_HEIGHT, Kind::Length);
     }
+    for (n, k) in crate::window_units::fields(m, cat) {
+        add(n, k);
+    }
+    if crate::window_units::unset(m, cat, crate::window_units::WINDOW_UNIT) {
+        add(crate::window_units::WINDOW_UNIT, Kind::Text);
+    }
     if crate::type_mark::unset(m, cat, TYPE_MARK) {
         add(TYPE_MARK, Kind::Text);
     }
     out
+}
+
+/// What a column of a parameter of kind `kind` holds.
+pub(crate) fn kind_of(kind: ParameterKind) -> Kind {
+    match kind {
+        ParameterKind::Text => Kind::Text,
+        ParameterKind::Number | ParameterKind::Integer | ParameterKind::Angle => Kind::Number,
+        ParameterKind::Volume => Kind::Volume,
+        ParameterKind::Length => Kind::Length,
+        ParameterKind::Area => Kind::Area,
+        ParameterKind::YesNo => Kind::YesNo,
+    }
+}
+
+/// What element `id` is made of, as a schedule's Material has it: its structure layer's, its type's or its family's; none where it says
+/// none.
+pub(crate) fn material_of(m: &Model, id: impl crate::ids::Key) -> Option<String> {
+    let id = m.elements.id(id)?;
+    let e = m.elements.get(id)?;
+    let formulas = BTreeMap::new();
+    let json = element_json_with(m, id, &Rooms::new(m));
+    let row = Row { m, e, cat: e.category(), json, formulas: &formulas, done: BTreeMap::new() };
+    row.material().as_str().map(String::from)
 }
 
 /// Field `name` of element `id` as its category's schedule shows it (a length or an area in the project's units, a yes or no as
@@ -1952,12 +1977,15 @@ pub fn field_text(m: &Model, id: impl crate::ids::Key, name: &str) -> Option<Str
 
 /// Field `name` of element `id`, and what it holds, as its category's schedule works it out: a
 /// length in mm, an area in m², a yes or no as a boolean. None where the element has no such
-/// field, or no value for it.
+/// field, or no value for it. One its own category lacks is a multi-category schedule's, such as `Category`, where it has it.
 pub(crate) fn field_value_with(m: &Model, id: impl crate::ids::Key, name: &str, rooms: &Rooms) -> Option<(Kind, Value)> {
     let id = m.elements.id(id)?;
     let e = m.elements.get(id)?;
-    let cat = e.category();
-    let kind = fields(m, cat).into_iter().find(|(n, _)| n == name)?.1;
+    let of = |cat: &str| fields(m, cat).into_iter().find(|(n, _)| n == name).map(|(_, kind)| kind);
+    let (cat, kind) = match of(e.category()) {
+        Some(kind) => (e.category(), kind),
+        None => (MULTI, of(MULTI)?),
+    };
     let formulas = BTreeMap::new();
     let mut row = Row { m, e, cat, json: element_json_with(m, id, rooms), formulas: &formulas, done: BTreeMap::new() };
     match row.get(name) {
@@ -1985,12 +2013,25 @@ pub fn field_text_with(m: &Model, id: impl crate::ids::Key, name: &str, rooms: &
 pub(crate) fn field_said_with(m: &Model, id: impl crate::ids::Key, name: &str, rooms: &Rooms) -> Option<String> {
     let id = m.elements.id(id)?;
     match field_value_with(m, id, name, rooms)? {
+        // A room that isn't enclosed has none; the plan says so at the room.
+        (Kind::Area | Kind::Volume, v) if v.as_f64() == Some(0.0) && matches!(m.elements.get(id), Some(Element::Room(_))) => None,
+        (Kind::Area, v) if v.is_number() => Some(area_said(m, v.as_f64().unwrap_or(0.0) * 1e6)),
         (kind @ (Kind::Area | Kind::Volume), v) => {
             let show = Show { units: m.units, display: &m.display, decimals: m.decimals, show_units: true, signs: None, rounding: None };
             Some(shown_style(show, kind, &v))
         }
         _ => field_text_with(m, id, name, rooms),
     }
+}
+
+/// An area of `mm2` as words of their own say it, a room's label and a tag of it alike: in the project's unit, and as its Area
+/// format writes it (Project Units: `129.17 ft²`, `129 SF`).
+pub(crate) fn area_said(m: &Model, mm2: f64) -> String {
+    let options = m.display.options(crate::units::Quantity::Area);
+    let (area, unit) = m.area(mm2);
+    let number = format!("{:.*}", usize::from(options.decimals.unwrap_or(2)), options.round_value(area));
+    let number = m.display.decimal_style.apply(options.without_trailing_zeros(number), options.digit_grouping);
+    if options.show_units == Some(false) { number } else { options.with_unit(number, unit) }
 }
 
 /// A ramp's slope with its unit: as the project's units show slopes where they say (degrees or percent), else 1 : 12 in feet
@@ -2070,6 +2111,9 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
         return crate::takeoff::check(m, t);
     }
     let cat = category(&sc.of);
+    if sc.by_unit && cat != "window" {
+        return Err(format!("`by_unit` is of windows joined into one, not of `{}`", sc.of));
+    }
     if own(&cat).1.is_empty() {
         return Err(format!("there's no schedule of `{}`; there are schedules of: {}, {MULTI}", sc.of, categories().join(", ")));
     }
@@ -2776,6 +2820,9 @@ impl Row<'_> {
         if head_height(m, cat, name) {
             return j.get("head_height").cloned().unwrap_or(Value::Null);
         }
+        if crate::window_units::fields(m, cat).any(|(n, _)| n == name) {
+            return j.get("id").and_then(Value::as_u64).map_or(Value::Null, |id| m.window_unit_field(id, name));
+        }
         Value::Null
     }
 
@@ -3167,7 +3214,7 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
         _ => sc.sort.iter().map(|s| (s.field.as_str(), s.descending)).collect(),
     };
     // Each element its filters keep: its cells, its sort fields' values, and itself.
-    let mut rows: Vec<(Vec<Value>, Vec<Value>, Id)> = Vec::new();
+    let mut rows: Vec<Listed> = Vec::new();
     for (id, e, json) in sources(m, sc, &cat) {
         let mut row = Row { m, e, cat: &cat, json, formulas: &formulas, done: BTreeMap::new() };
         if sc.filters.iter().all(|f| keeps(f, &row.get(&f.field), kind_of(&f.field), m.units)) {
@@ -3180,8 +3227,11 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
                     }
                 }
             }
-            rows.push((cells, sort.iter().map(|(n, _)| sorts_as(m, &cat, n, row.get(n))).collect(), id));
+            rows.push((cells, sort.iter().map(|(n, _)| sorts_as(m, &cat, n, row.get(n))).collect(), vec![id]));
         }
+    }
+    if sc.by_unit {
+        rows = by_unit(m, &fields, rows);
     }
     rows.sort_by(|(_, a, _), (_, b, _)| {
         for ((_, down), (x, y)) in sort.iter().zip(a.iter().zip(b)) {
@@ -3223,14 +3273,14 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
     let (rows, ids) = if sc.grouped {
         let mut groups: Vec<(Vec<Vec<Value>>, Vec<Id>)> = Vec::new();
         let mut last: Option<&Vec<Value>> = None;
-        for (cells, keys, id) in &rows {
+        for (cells, keys, of) in &rows {
             match (groups.last_mut(), last) {
                 (Some((g, ids)), Some(k)) if k.iter().zip(keys).all(|(a, b)| natural(a, b) == Ordering::Equal) => {
                     g.push(cells.clone());
-                    ids.push(*id);
+                    ids.extend(of);
                 }
                 _ => {
-                    groups.push((vec![cells.clone()], vec![*id]));
+                    groups.push((vec![cells.clone()], of.clone()));
                     if footed {
                         keyed.push(keys.clone());
                     }
@@ -3277,7 +3327,7 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
             keyed = rows.iter().map(|(_, keys, _)| keys.clone()).collect();
         }
         rows.into_iter()
-            .map(|(mut cells, _, id)| {
+            .map(|(mut cells, _, ids)| {
                 for &i in &areas {
                     if let Some(v) = cells.get_mut(i)
                         && let Some(m2) = v.as_f64()
@@ -3285,7 +3335,7 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
                         *v = serde_json::json!(fine(crate::areas::rounded(m, m2 * 1e6) / 1e6));
                     }
                 }
-                (cells, vec![id])
+                (cells, ids)
             })
             .unzip()
     };
@@ -3777,6 +3827,45 @@ fn cell(v: &Value) -> String {
         Value::Null => String::new(),
         v => v.to_string(),
     }
+}
+
+/// A row as its table is worked out: its cells, its sort fields' values, and the elements it lists.
+type Listed = (Vec<Value>, Vec<Value>, Vec<Id>);
+
+/// `rows` of windows, with those of one unit made one: what is the unit's, or alike in its windows, is said once; a totalled field adds
+/// them up, but Count, which counts the unit; and what differs says so. It sorts as the first of them.
+fn by_unit(m: &Model, fields: &[Field], rows: Vec<Listed>) -> Vec<Listed> {
+    let mut units: BTreeMap<Id, Vec<Listed>> = BTreeMap::new();
+    for row in rows {
+        let Some(id) = row.2.first().copied() else { continue };
+        let first = m.window_unit(id).and_then(|u| u.members.first().copied()).unwrap_or(id);
+        units.entry(first).or_default().push(row);
+    }
+    let one = |(first, mut rows): (Id, Vec<Listed>)| {
+        // The unit's first window where the filters keep it, else the first they do.
+        rows.sort_by_key(|(_, _, ids)| ids.first() != Some(&first));
+        let cells = (fields.iter().enumerate())
+            .map(|(i, f)| {
+                let mut column = rows.iter().filter_map(|(cells, ..)| cells.get(i));
+                let own = f.formula.is_none() && (f.name == "Count" || crate::window_units::is_field(m, &f.name));
+                if f.total && !own {
+                    return sum(column);
+                }
+                let first = column.next().cloned().unwrap_or(Value::Null);
+                if own || column.all(|v| natural(v, &first) == Ordering::Equal) {
+                    return first;
+                }
+                Value::String(match &f.varies {
+                    Some(Varies::Custom(text)) => text.clone(),
+                    _ => "<varies>".into(),
+                })
+            })
+            .collect();
+        let ids = rows.iter().flat_map(|(_, _, ids)| ids).copied().collect();
+        let keys = rows.into_iter().next().map(|(_, keys, _)| keys).unwrap_or_default();
+        (cells, keys, ids)
+    };
+    units.into_iter().map(one).collect()
 }
 
 /// The table as CSV: its headings (in metric), its rows, then its totals. Text a spreadsheet would

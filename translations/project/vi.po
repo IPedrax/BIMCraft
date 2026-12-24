@@ -492,10 +492,9 @@ msgstr "Tủ điện phân phối"
 msgid "Distribution System"
 msgstr "Hệ thống phân phối"
 
-#: crates/core/src/commands.rs:22428
-#: crates/core/src/table.rs:1107
+#: crates/core/src/tag_types.rs:596
 msgid "Door"
-msgstr ""
+msgstr "Cửa đi"
 
 #: crates/core/src/schedule.rs:801
 msgid "Door Schedule"
@@ -2172,10 +2171,9 @@ msgstr "Chiều rộng"
 msgid "Width 2"
 msgstr ""
 
-#: crates/core/src/commands.rs:22428
-#: crates/core/src/table.rs:1107
+#: crates/core/src/tag_types.rs:597
 msgid "Window"
-msgstr ""
+msgstr "Cửa sổ"
 
 #: crates/core/src/schedule.rs:802
 msgid "Window Schedule"
@@ -2215,6 +2213,214 @@ msgstr ""
 #: crates/core/src/sheet/detail.rs:361
 msgid "spatial"
 msgstr "không gian"
+
+#: crates/core/src/title_starters.rs:76
+msgid "Address"
+msgstr "Địa chỉ"
+
+#: crates/core/src/title_starters.rs:45
+#: crates/core/src/title_starters.rs:126
+msgid "Approved by"
+msgstr "Người duyệt"
+
+#: crates/core/src/tag_types.rs:616
+msgid "Cable Tray"
+msgstr "Máng cáp"
+
+#: crates/core/src/tag_types.rs:605
+msgid "Ceiling"
+msgstr "Trần"
+
+#: crates/core/src/title_starters.rs:65
+#: crates/core/src/title_starters.rs:85
+#: crates/core/src/title_starters.rs:126
+msgid "Checked by"
+msgstr "Người kiểm tra"
+
+#: crates/core/src/title_starters.rs:35
+#: crates/core/src/title_starters.rs:57
+#: crates/core/src/title_starters.rs:75
+msgid "Client"
+msgstr "Chủ đầu tư"
+
+#: crates/core/src/tag_types.rs:603
+msgid "Component"
+msgstr "Thành phần"
+
+#: crates/core/src/tag_types.rs:615
+msgid "Conduit"
+msgstr "Ống luồn dây"
+
+#: crates/core/src/title_starters.rs:44
+msgid "Created by"
+msgstr "Người lập"
+
+#: crates/core/src/tag_types.rs:620
+msgid "Curb"
+msgstr ""
+
+#: crates/core/src/family/title_block.rs:276
+msgid "Default Title Block"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:618
+msgid "Down Conductor"
+msgstr "Dây dẫn sét xuống"
+
+#: crates/core/src/title_starters.rs:64
+#: crates/core/src/title_starters.rs:84
+msgid "Drawn by"
+msgstr "Người vẽ"
+
+#: crates/core/src/tag_types.rs:614
+msgid "Duct"
+msgstr "Ống gió"
+
+#: crates/core/src/tag_types.rs:619
+msgid "Earthing Conductor"
+msgstr "Dây nối đất"
+
+#: crates/core/src/tag_types.rs:1137
+msgid "Material Tag"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:1141
+msgid "Multi-Category Tag"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:36
+msgid "Organization"
+msgstr "Đơn vị thiết kế"
+
+#: crates/core/src/title_starters.rs:46
+#: crates/core/src/title_starters.rs:69
+#: crates/core/src/title_starters.rs:86
+msgid "Page"
+msgstr "Trang"
+
+#: crates/core/src/tag_types.rs:613
+msgid "Pipe"
+msgstr "Ống"
+
+#: crates/core/src/family/title_block.rs:283
+msgid "Portrait"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:56
+msgid "Project no."
+msgstr "Mã dự án"
+
+#: crates/core/src/tag_types.rs:621
+msgid "Railing"
+msgstr "Lan can"
+
+#: crates/core/src/tag_types.rs:608
+msgid "Ramp"
+msgstr "Đường dốc"
+
+#: crates/core/src/tag_types.rs:623
+msgid "Rebar"
+msgstr "Cốt thép"
+
+#: crates/core/src/title_starters.rs:43
+#: crates/core/src/title_starters.rs:67
+#: crates/core/src/title_starters.rs:83
+msgid "Rev."
+msgstr "Phiên bản"
+
+#: crates/core/src/tag_types.rs:606
+msgid "Roof"
+msgstr "Mái"
+
+#: crates/core/src/tag_types.rs:1145
+msgid "Room Name and Area"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:1145
+msgid "Room Name, Number and Area"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:40
+#: crates/core/src/title_starters.rs:80
+msgid "Sheet"
+msgstr "Bản vẽ"
+
+#: crates/core/src/title_starters.rs:68
+msgid "Sheet no."
+msgstr "Số hiệu bản vẽ"
+
+#: crates/core/src/title_starters.rs:60
+msgid "Sheet title"
+msgstr "Tên bản vẽ"
+
+#: crates/core/src/tag_types.rs:607
+msgid "Stair"
+msgstr "Cầu thang"
+
+#: crates/core/src/tag_types.rs:612
+msgid "Strip Footing"
+msgstr "Móng băng"
+
+#: crates/core/src/tag_types.rs:601
+msgid "Structural Column"
+msgstr "Cột kết cấu"
+
+#: crates/core/src/title_starters.rs:36
+#: crates/core/src/title_starters.rs:76
+msgid "Title"
+msgstr "Tên bản vẽ"
+
+#: crates/core/src/window_units.rs:32
+msgid "Unit Count"
+msgstr ""
+
+#: crates/core/src/window_units.rs:36
+msgid "Unit Head Height"
+msgstr ""
+
+#: crates/core/src/window_units.rs:31
+msgid "Unit Height"
+msgstr ""
+
+#: crates/core/src/window_units.rs:33
+msgid "Unit Mark"
+msgstr ""
+
+#: crates/core/src/window_units.rs:35
+msgid "Unit Overall Size"
+msgstr ""
+
+#: crates/core/src/window_units.rs:37
+msgid "Unit Sill Height"
+msgstr ""
+
+#: crates/core/src/window_units.rs:34
+msgid "Unit Size"
+msgstr ""
+
+#: crates/core/src/window_units.rs:30
+msgid "Unit Width"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:1148
+msgid "Window Size"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:1148
+msgid "Window Size, Overall"
+msgstr ""
+
+#: crates/core/src/window_units.rs:22
+msgid "Window Unit"
+msgstr ""
+
+#: crates/core/src/window_units.rs:24
+msgid "Windows side by side with the same text are one unit; with another text they are not"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:617
+msgid "Wire"
+msgstr "Dây dẫn"
 
 #: crates/core/src/loads.rs:83
 #~ msgid "bath"

@@ -126,6 +126,7 @@ pub(crate) fn group_name(g: Group) -> &'static str {
         Group::Style => "Visual Style",
         Group::BackgroundGrid => msg!("Background Grids"),
         Group::Stairs => msg!("Stair Display"),
+        Group::Tags => msg!("Tag as You Draw"),
     }
 }
 
@@ -696,7 +697,7 @@ impl BimApp {
         if !open {
             return;
         }
-        let (mut edit, mut assign, mut set, mut stairs) = (false, false, None::<(&str, Value)>, None::<Id>);
+        let (mut edit, mut assign, mut set, mut stairs, mut tags) = (false, false, None::<(&str, Value)>, None::<Id>, None::<Id>);
         // The id the scale's field edits under: the view's own, which the 3D view's has no field for.
         let own_id = picked_detail.or(match self.sheet {
             Sheet::Plan(id) | Sheet::Ceiling(id) | Sheet::Section(id) | Sheet::Drafting(id) => Some(id),
@@ -816,6 +817,24 @@ impl BimApp {
                 }
                 ui.end_row();
             }
+            if let Sheet::Plan(id) | Sheet::Ceiling(id) = self.sheet {
+                let note = controlled(Group::Tags);
+                ui.label(t("Tag as You Draw")).on_hover_text(t(crate::tagdrawn::HINT));
+                let now = crate::tagdrawn::said(&shown.tag_new);
+                let r = ui.add_enabled_ui(note.is_none(), |ui| crate::properties::wide_button(ui, &now)).inner;
+                r.widget_info(|| {
+                    let mut info = WidgetInfo::labeled(Role::Button, note.is_none(), tf("Edit {}", &[t("Tag as You Draw")]));
+                    info.current_text_value = Some(now.clone());
+                    info
+                });
+                if r.clicked() {
+                    tags = Some(id);
+                }
+                if let Some(note) = note {
+                    r.on_disabled_hover_text(note);
+                }
+                ui.end_row();
+            }
             // A button naming the template, as Revit's: it opens the dialog to pick another, or none.
             ui.label(t("View Template"));
             let now = own.template.clone().unwrap_or_else(|| t("<None>").to_string());
@@ -838,6 +857,9 @@ impl BimApp {
         }
         if let Some(view) = stairs {
             self.open_stair_display(view);
+        }
+        if let Some(view) = tags {
+            self.open_tag_drawn(view);
         }
         if edit {
             self.open_graphics(0);

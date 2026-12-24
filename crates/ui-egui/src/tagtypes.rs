@@ -2,10 +2,12 @@
 //! shape and its background. Edit Type opens it for a tag; for a tag of no type it starts one that draws the same.
 
 use bimcraft_core::family::{LabelPart, MAX_LABEL_PARTS};
-use bimcraft_core::model::{Element, Id, Model, TagOrientation};
+use bimcraft_core::geom::P2;
+use bimcraft_core::model::{Element, Id, Model, Tag, TagOrientation};
 use bimcraft_core::rooms::Rooms;
 use bimcraft_core::spots::Arrowhead;
-use bimcraft_core::tag_types::{MAX_GAP, MAX_HEAD, TagBackground, TagLeader, TagPosition, TagShape, TagType, category_of, part};
+use bimcraft_core::tag_parts;
+use bimcraft_core::tag_types::{MAX_GAP, MAX_HEAD, TagBackground, TagLeader, TagPosition, TagShape, TagType, part};
 use bimcraft_i18n::msg;
 use egui::{Align, Checkbox, ComboBox, Context, DragValue, Id as UiId, Layout, Role, TextEdit, TextStyle, Ui, WidgetInfo, vec2};
 use serde_json::{Value, json};
@@ -13,10 +15,14 @@ use serde_json::{Value, json};
 use crate::lang::{self, t, tf};
 use crate::popup::Modal;
 use crate::typeprops::{self, Head, Naming};
-use crate::{BimApp, Sheet, Status};
+use crate::{BimApp, Sheet, Status, Tool};
 
 /// How wide the drop-down of a part's parameter is.
 const PARAMETER_WIDTH: f32 = 150.0;
+/// How wide the drop-down of a line's text type is.
+const LINE_WIDTH: f32 = 240.0;
+/// How wide a part's Move Up and Remove buttons are, at most.
+const ROW_BUTTON: f32 = 28.0;
 
 /// One tag type's values, and the tags it opened for, which OK puts on the type shown.
 #[derive(Clone, Debug, PartialEq)]
@@ -28,6 +34,13 @@ pub(crate) struct TagTypeDialog {
     default: bool,
     naming: Naming,
     error: Option<String>,
+}
+
+/// The clear spot found for the tag the Tag tool shows, and what it was found for.
+pub(crate) struct KeptSpot {
+    tag: Tag,
+    model: std::sync::Weak<bimcraft_core::model::Model>,
+    offset: Option<bimcraft_core::geom::P2>,
 }
 
 /// Tag All, open on a plan: the kinds of what has no tag there, how many of each, and which are ticked.
@@ -57,19 +70,22 @@ impl TagTypeDialog {
         p["name"] = json!(name);
         // Left out when there is none: sent, or taking it away would change nothing.
         p["text_type"] = json!(self.t.text_type);
-        // Nor is a tag that lies level written.
+        // Nor are a tag that lies level and one for one window written.
         p["orientation"] = json!(self.t.orientation);
+        p["whole_unit"] = json!(self.t.whole_unit);
         p["default"] = json!(default);
         p
     }
 }
 
-/// The kind of what tags `ids` name, while they name one: components' family category's when it is one, else their category.
+/// The kind of what tags `ids` name, while they name one: a material's for those of materials, components' family category's when it is
+/// one, else their category.
 pub(crate) fn tagged_kind(m: &Model, ids: &[Id]) -> Option<String> {
     let mut kinds: Option<Vec<String>> = None;
     for id in ids {
         let Some(Element::Tag(t)) = m.elements.get(*id) else { continue };
-        let own = m.tag_kinds(t.host);
+        // A material's says what its layer is made of, whatever its host is.
+        let own = if m.tags_material(t) { vec![tag_parts::KIND.to_string()] } else { m.tag_kinds(t.host) };
         match &mut kinds {
             None => kinds = Some(own),
             Some(k) => k.retain(|x| own.contains(x)),
@@ -78,8 +94,14 @@ pub(crate) fn tagged_kind(m: &Model, ids: &[Id]) -> Option<String> {
     kinds?.into_iter().next()
 }
 
+/// The room tag `id` names; none for anything else.
+pub(crate) fn tagged_room(m: &Model, id: Id) -> Option<Id> {
+    let Some(Element::Tag(t)) = m.elements.get(id) else { return None };
+    m.elements.id(t.host).filter(|h| matches!(m.elements.get(*h), Some(Element::Room(_))))
+}
+
 /// Kind `kind` in words, one or many: `Door`, `Plumbing Fixtures`.
-fn kind_words(kind: &str, many: bool) -> String {
+pub(crate) fn kind_words(kind: &str, many: bool) -> String {
     let own = kind.strip_prefix("component/").and_then(|c| serde_json::from_value(json!(c)).ok());
     own.map_or_else(|| lang::category(kind, many), crate::editor::category_label)
 }
@@ -101,12 +123,43 @@ fn one_of<T: Copy + PartialEq>(tb: &mut typeprops::Table<'_>, label: &str, now: 
     }
 }
 
-/// The parts of `parts`, each its parameter (one of `fields`), its words and whether the next starts a line.
-fn parts_rows(ui: &mut Ui, parts: &mut Vec<LabelPart>, fields: &[String]) {
+/// The parts of `parts`, each its parameter (one of `fields`), its words, whether the next starts a line, and, where it starts one, the
+/// text type of that line (one of `texts`, each a name and what the list says).
+fn parts_rows(ui: &mut Ui, parts: &mut Vec<LabelPart>, fields: &[String], texts: &[(String, String)]) {
     let (mut gone, mut up) = (None, None);
     let count = parts.len();
+    // One line has the type's own Text Type, under Graphics: to set it here too would say one thing twice.
+    let lines = parts.iter().take(count.saturating_sub(1)).any(|p| p.line_break) || parts.iter().any(|p| p.text_type.is_some());
+    let mut starts = true;
     for (k, p) in parts.iter_mut().enumerate() {
         let n = (k + 1).to_string();
+        if lines && starts {
+            // A line's text type and its parameters read as one.
+            if k > 0 {
+                ui.add_space(6.0);
+            }
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(t("Text Type")).color(crate::style::pal().muted));
+                let as_tag = t("Tag's Text Type");
+                // As wide for a long name as for the others.
+                let c = ui.scope(|ui| {
+                    ui.set_max_width(LINE_WIDTH);
+                    ComboBox::from_id_salt(("tag-type-line", k))
+                        .selected_text(p.text_type.as_deref().unwrap_or(as_tag))
+                        .width(LINE_WIDTH)
+                        .truncate()
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut p.text_type, None, as_tag);
+                            for (name, said) in texts {
+                                ui.selectable_value(&mut p.text_type, Some(name.clone()), said);
+                            }
+                        })
+                });
+                let c = c.inner;
+                c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, format!("{} {n}", t("Line's Text Type"))));
+            });
+        }
+        starts = p.line_break;
         ui.horizontal(|ui| {
             // The words before and after share what the row's other fields leave.
             let width =
@@ -163,6 +216,29 @@ fn parts_rows(ui: &mut Ui, parts: &mut Vec<LabelPart>, fields: &[String]) {
         let next = fields.iter().find(|f| !parts.iter().any(|p| p.parameter == **f)).or(fields.first());
         parts.extend(next.map(|f| part(f)));
     }
+    settle_lines(parts);
+}
+
+/// A part that starts a line no more hands its text type to the one that does, when that has none.
+fn settle_lines(parts: &mut [LabelPart]) {
+    let mut first = 0;
+    for k in 0..parts.len() {
+        if k == 0 || parts[k - 1].line_break {
+            first = k;
+        } else if let Some(own) = parts[k].text_type.take() {
+            parts[first].text_type.get_or_insert(own);
+        }
+    }
+}
+
+/// `tag`, the Material Tag tool's in hand, on element `host` at `at` of view `key`; what is wrong when nothing there has a material.
+pub(crate) fn material_tag_at(m: &Model, tag: &Tag, host: Id, key: Id, at: P2) -> Result<Tag, String> {
+    let on = Tag { host: m.guid(host), ..tag.clone() };
+    let mut on = m.material_tag(on, m.guid(key), Some(at), None)?;
+    if on.type_name.is_none() {
+        on.offset = Some(m.tag_rest(&on));
+    }
+    Ok(on)
 }
 
 impl BimApp {
@@ -171,6 +247,17 @@ impl BimApp {
         let moved =
             |id: &Id| matches!(self.session.model.elements.get(*id), Some(Element::Tag(t)) if t.type_name.is_some() && t.offset.is_some());
         self.selection.iter().copied().filter(moved).collect()
+    }
+
+    /// The rooms the tags among `ids` name, each once.
+    pub(crate) fn tagged_rooms(&self, ids: &[Id]) -> Vec<Id> {
+        let mut rooms = Vec::new();
+        for room in ids.iter().filter_map(|id| tagged_room(&self.session.model, *id)) {
+            if !rooms.contains(&room) {
+                rooms.push(room);
+            }
+        }
+        rooms
     }
 
     /// The type the Tag tool gives a tag of `host`: the one picked in the Type Selector, when it is for what `host` is, else the
@@ -182,6 +269,110 @@ impl BimApp {
         let m = &self.session.model;
         let picked = self.types.get("tag").filter(|n| m.tag_types.get(*n).is_some_and(|t| m.tag_kinds(host).contains(&t.of)));
         picked.or_else(|| m.default_tag_type(host)).cloned()
+    }
+
+    /// The type picked in the Type Selector for the Tag tool or, for materials, the Material Tag tool: none, each kind's default.
+    pub(crate) fn tag_type_picked(&self) -> Option<&String> {
+        let materials = self.tool == Tool::MaterialTag;
+        let of = |n: &&String| self.session.model.tag_types.get(*n).is_some_and(|t| (t.of == tag_parts::KIND) == materials);
+        self.types.get("tag").filter(of)
+    }
+
+    /// The tag the Material Tag tool has in hand in view `key`, on nothing yet.
+    pub(crate) fn material_tag_in_hand(&self, key: Id) -> Tag {
+        let m = &self.session.model;
+        let shown = m.guid(key);
+        let type_name = self.tag_type_picked().or_else(|| m.tag_defaults.get(tag_parts::KIND)).cloned();
+        Tag {
+            host: shown,
+            view: (m.plan_view(key).is_some() || m.vertical_view(shown)).then_some(shown),
+            ceiling: matches!(self.sheet, Sheet::Ceiling(_)),
+            offset: None,
+            orientation: m.new_tag_orientation(type_name.as_ref(), self.tag_orientation),
+            type_name,
+            leader: None,
+            leader_bend: None,
+            leader_end: None,
+            leader_side: None,
+            found: false,
+            by_view: false,
+            part: None,
+            label: None,
+        }
+    }
+
+    /// The tag the Material Tag tool would place on element `host` at `at` of view `key`: of its layer there, or its face in an elevation.
+    pub(crate) fn material_tag(&self, host: Id, key: Id, at: P2) -> Result<Tag, String> {
+        material_tag_at(&self.session.model, &self.material_tag_in_hand(key), host, key, at)
+    }
+
+    /// Place it: the command, as the Options Bar and the Type Selector say.
+    pub(crate) fn place_material_tag(&mut self, host: Id, key: Id, at: P2) {
+        let mut p = json!({"ids": [host], "material": true, "at": [at.0, at.1]});
+        p[if self.session.model.vertical_view(self.session.model.guid(key)) { "view" } else { "level" }] = json!(key);
+        if matches!(self.sheet, Sheet::Ceiling(_)) {
+            p["ceiling"] = json!(true);
+        }
+        if let Some(o) = self.tag_orientation {
+            p["orientation"] = json!(o);
+        }
+        if let Some(name) = self.tag_type_picked() {
+            p["type"] = json!(name);
+        }
+        self.run("tag", p);
+    }
+
+    /// What the Tag tool asks of `tag` for element `id`, as its Options Bar and the Type Selector say; the view is the caller's.
+    pub(crate) fn tag_asked(&self, id: Id) -> serde_json::Value {
+        let label = self.tag_label.trim();
+        let mut p = json!({"ids": [id]});
+        if self.tag_leader {
+            p["leader"] = json!(true);
+        }
+        if let Some(o) = self.tag_orientation {
+            p["orientation"] = json!(o);
+        }
+        if !label.is_empty() {
+            p["label"] = json!(label);
+        } else if let Some(ty) = self.tag_type_for(id) {
+            p["type"] = json!(ty);
+        }
+        p
+    }
+
+    /// Arrange Tags: the tags selected, wherever they were put, else those of the view nobody placed by hand, each at its first clear spot.
+    pub(crate) fn arrange_tags(&mut self) {
+        let (Sheet::Plan(plan) | Sheet::Ceiling(plan)) = self.sheet else { return };
+        let m = &self.session.model;
+        let picked: Vec<Id> = self.selection.iter().copied().filter(|id| matches!(m.elements.get(*id), Some(Element::Tag(_)))).collect();
+        let ask = if picked.is_empty() {
+            json!({"view": plan, "ceiling": matches!(self.sheet, Sheet::Ceiling(_))})
+        } else {
+            json!({"ids": picked, "moved": true})
+        };
+        let Some(done) = self.run("tag_arrange", ask) else { return };
+        let count = |key: &str| done[key].as_array().map_or(0, Vec::len);
+        let text = match (count("arranged"), count("crowded")) {
+            (0, 0) => t("Every tag is clear already").to_string(),
+            (n, 0) => tf("Tags moved to a clear spot: {}", &[&n.to_string()]),
+            (n, crowded) => tf("Tags moved to a clear spot: {}. With no clear spot near: {}", &[&n.to_string(), &crowded.to_string()]),
+        };
+        self.status = Status { text, error: false, folders: Vec::new() };
+    }
+
+    /// `tag` as the Tag tool would place it: at its first clear spot.
+    pub(crate) fn tag_placed(&self, tag: Tag) -> Tag {
+        let mut kept = self.tag_spot.borrow_mut();
+        let model = &self.session.model;
+        if let Some(k) = kept.as_ref()
+            && k.tag == tag
+            && std::sync::Weak::ptr_eq(&k.model, &std::sync::Arc::downgrade(model))
+        {
+            return Tag { offset: k.offset, ..tag };
+        }
+        let offset = model.clear_spot(&tag);
+        *kept = Some(KeptSpot { tag: tag.clone(), model: std::sync::Arc::downgrade(model), offset });
+        Tag { offset, ..tag }
     }
 
     /// Tag All: asks which kinds of what this plan has no tag of to tag, doors and windows ticked; the kinds there are none left
@@ -265,7 +456,7 @@ impl BimApp {
         if !names.contains(&d.name) {
             names.push(d.name.clone());
         }
-        let fields: Vec<String> = bimcraft_core::schedule::fields(&model, category_of(&d.t.of)).into_iter().map(|(n, _)| n).collect();
+        let fields: Vec<String> = bimcraft_core::tag_types::fields(&model, &d.t.of).into_iter().map(|(n, _)| n).collect();
         let host = d.elements.iter().find_map(|id| match model.elements.get(*id) {
             Some(Element::Tag(t)) => Some(t.host),
             _ => None,
@@ -279,12 +470,25 @@ impl BimApp {
                 let below = typeprops::foot_height(ui, d.error.is_some());
                 typeprops::table(ui, "tag-type", below, |tb| {
                     tb.group("Label");
-                    tb.full(|ui| parts_rows(ui, &mut d.t.parts, &fields));
+                    // With its size, where the name doesn't say it.
+                    let texts: Vec<(String, String)> = (model.text_types.iter())
+                        .map(|(name, tt)| {
+                            let size = tt.size.to_string();
+                            let said = if name.contains(&size) { name.clone() } else { format!("{name} ({size} mm)") };
+                            (name.clone(), said)
+                        })
+                        .collect();
+                    tb.full(|ui| parts_rows(ui, &mut d.t.parts, &fields, &texts));
                     if let Some(host) = host {
                         let says = d.t.text(&model, host, &Rooms::new(&model)).replace('\n', " / ");
                         tb.shown(t("Preview"), &says);
                     }
-                    tb.check(&tf("Default for {}", &[&kind_words(&d.t.of, true)]), &mut d.default);
+                    let label = tf("Default for {}", &[&kind_words(&d.t.of, true)]);
+                    if d.t.of == bimcraft_core::schedule::MULTI {
+                        tb.check_about(&label, &mut d.default, t("For kinds with no default tag type of their own."));
+                    } else {
+                        tb.check(&label, &mut d.default);
+                    }
                     tb.group("Graphics");
                     let own = t("Drawing's lettering").to_string();
                     let texts: Vec<String> = std::iter::once(own.clone()).chain(model.text_types.keys().cloned()).collect();
@@ -311,6 +515,9 @@ impl BimApp {
                         (TagOrientation::Model, msg!("Model")),
                     ];
                     one_of(tb, msg!("Orientation of New Tags"), &mut d.t.orientation, &lies);
+                    if d.t.of == "window" {
+                        tb.check(t("One Tag for Joined Windows"), &mut d.t.whole_unit);
+                    }
                     one_of(tb, msg!("Leader"), &mut d.t.leader, &TagLeader::ALL.map(|l| (l, l.name())));
                     one_of(tb, "Leader Arrowhead", &mut d.t.leader_arrowhead, &crate::spots::ARROWHEADS);
                     if d.t.leader_arrowhead != Arrowhead::None {

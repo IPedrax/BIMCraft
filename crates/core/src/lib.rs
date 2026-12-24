@@ -564,6 +564,9 @@ mod wall_sweep_tests;
 mod wall_top_offset_tests;
 pub mod walls;
 pub mod water;
+pub mod window_units;
+#[cfg(test)]
+mod window_units_tests;
 #[cfg(test)]
 mod work_plane_dialog_tests;
 #[cfg(test)]
@@ -615,10 +618,22 @@ mod structure_tests;
 pub mod survey;
 #[cfg(test)]
 mod survey_tests;
+pub mod tag_drawn;
+#[cfg(test)]
+mod tag_drawn_tests;
+pub(crate) mod tag_hosts;
+#[cfg(test)]
+mod tag_hosts_tests;
 #[cfg(test)]
 mod tag_orientation_tests;
+pub mod tag_parts;
+#[cfg(test)]
+mod tag_parts_tests;
 #[cfg(test)]
 mod tag_section_tests;
+pub mod tag_spots;
+#[cfg(test)]
+mod tag_spots_tests;
 pub mod tag_types;
 #[cfg(test)]
 mod tag_types_tests;

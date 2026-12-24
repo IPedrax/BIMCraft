@@ -1731,6 +1731,9 @@ pub(crate) fn graphics_refs(g: &mut crate::graphics::Graphics, f: &mut dyn FnMut
     if let Some(p) = &mut g.phase_filter {
         f(&Kind::PhaseFilter, p);
     }
+    for name in g.tag_new.values_mut().flatten() {
+        f(&Kind::TagType, name);
+    }
     for l in &mut g.linework {
         if let Some(s) = &mut l.style {
             f(&Kind::LineStyle, s);
@@ -2227,7 +2230,7 @@ impl Model {
             for p in &mut t.parts {
                 f(&Kind::Parameter, &mut p.parameter);
             }
-            if let Some(name) = &mut t.text_type {
+            for name in t.parts.iter_mut().filter_map(|p| p.text_type.as_mut()).chain(t.text_type.as_mut()) {
                 f(&Kind::TextType, name);
             }
         }

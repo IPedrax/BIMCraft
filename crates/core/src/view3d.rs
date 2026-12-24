@@ -3622,6 +3622,12 @@ fn curtain_copies(
     out
 }
 
+/// Element `id`'s solids, as every view has them.
+pub(crate) fn solids_of(m: &Model, id: Id) -> Vec<Solid> {
+    let Some(e) = m.elements.get(id) else { return Vec::new() };
+    solids_in_omitting(m, &[(id, e)], Some(&*m.wall_index()), None, None)
+}
+
 fn solids_in_omitting(
     m: &Model,
     elements: &[(Id, &Element)],

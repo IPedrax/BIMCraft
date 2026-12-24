@@ -214,7 +214,7 @@ impl Modal {
 
     /// The title bar, as the Studio dialogs set it: the icon in its tinted square, the title from the left, the corner's close
     /// button and a hairline under them out to the window's edges. Whether the button was clicked, and the title's response.
-    fn title_bar(&self, ui: &mut Ui) -> (bool, egui::Response) {
+    pub(crate) fn title_bar(&self, ui: &mut Ui) -> (bool, egui::Response) {
         let ctx = ui.ctx().clone();
         let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), title_height(&ctx)), Sense::hover());
         let close_rect = Rect::from_min_max(egui::pos2(bar.right() - title_height(&ctx), bar.top()), bar.right_bottom());

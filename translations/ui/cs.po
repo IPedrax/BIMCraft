@@ -41218,6 +41218,528 @@ msgctxt "valve box"
 msgid "In a Row"
 msgstr ""
 
+#: crates/ui-egui/src/tagcheck.rs:198
+msgid "1 finding in 1 plan"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1061
+msgid "A filled region takes up to {} loops of up to {} points each: draw fewer, or with fewer arcs."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:789
+msgid "A title block is two-dimensional: draw it with Symbolic Line, Text, Label and Filled Region."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9405
+msgid "Add Curb to Edges: click an edge of a hardscape, a floor or a toposolid. Each click stands a curb along that edge. Esc ends."
+msgstr ""
+
+#: crates/core/src/title_starters.rs:76
+msgid "Address"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:791
+msgid "An annotation family is two-dimensional: draw it with Symbolic Line, Text and Filled Region."
+msgstr ""
+
+#: crates/core/src/title_starters.rs:45
+#: crates/core/src/title_starters.rs:126
+msgid "Approved by"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:906
+msgid "Arc: click its start and its end, then a point the arc passes through"
+msgstr ""
+
+#: crates/ui-egui/src/editor/views.rs:1161
+msgid "Arc: click the third point off the line through the first two"
+msgstr ""
+
+#: crates/core/src/commands.rs:2652
+#: crates/ui-egui/src/lib.rs:7139
+msgid "Arrange Tags"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:440
+msgid "Balusters fill the space between the posts. Spread evenly keeps them no more than this far apart. The other choices keep them exactly this far apart, starting from the start, the centre or the end of each bay, moved by the pattern offset. Only one in each bay places a single baluster, so you can build your own pattern from several."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3697
+msgid "By Default"
+msgstr ""
+
+#: crates/core/src/commands.rs:2663
+#: crates/ui-egui/src/lib.rs:7143
+#: crates/ui-egui/src/tagcheck.rs:162
+#: crates/ui-egui/src/tagcheck.rs:163
+msgid "Check Tags"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:65
+#: crates/core/src/title_starters.rs:85
+#: crates/core/src/title_starters.rs:126
+msgid "Checked by"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9413
+msgid "Click a layer of a cut wall, floor, ceiling or roof, or a face in an elevation, to tag its material."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:181
+msgid "Click a roof's level eave to run the fascia along it."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:222
+msgid "Click an eave of the fascia's roof to add it to the fascia, or one it runs on to take it off."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9227
+msgid "Click to select the tag, Tab for the room it names."
+msgstr ""
+
+#: crates/core/src/title_starters.rs:35
+#: crates/core/src/title_starters.rs:57
+#: crates/core/src/title_starters.rs:75
+msgid "Client"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:44
+msgid "Created by"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4250
+msgid "Custom ({} × {} mm)"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4246
+msgid "Custom…"
+msgstr ""
+
+#: crates/ui-egui/src/tagcheck.rs:114
+msgid "Cut by the crop: {}"
+msgstr ""
+
+#: crates/core/src/family/title_block.rs:276
+#: crates/ui-egui/src/select_title_block.rs:62
+msgid "Default Title Block"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:64
+#: crates/core/src/title_starters.rs:84
+msgid "Drawn by"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5485
+msgid "Edit Type…"
+msgstr ""
+
+#: crates/ui-egui/src/tagcheck.rs:285
+msgid "Elements of the kinds these plans tag as you draw. Annotate > Check Tags lists them."
+msgstr ""
+
+#: crates/ui-egui/src/tagtypes.rs:356
+msgid "Every tag is clear already"
+msgstr ""
+
+#: crates/ui-egui/src/tagcheck.rs:171
+msgid "Every tag reads and none overlap."
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1667
+msgid "Fill Type"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:927
+msgid "Filled Region: click its ring's corners, then its first corner again or Enter"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:602
+msgid "Footing"
+msgstr ""
+
+#: crates/ui-egui/src/tagtypes.rs:488
+msgid "For kinds with no default tag type of their own."
+msgstr ""
+
+#: crates/ui-egui/src/materials.rs:463
+msgid "Identity"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9247
+msgid "In a 3D view, click a roof's level eaves to run a fascia along them."
+msgstr ""
+
+#: crates/ui-egui/src/tagcheck.rs:115
+msgid "Leader ends off what it names: {}"
+msgstr ""
+
+#: crates/ui-egui/src/tagtypes.rs:159
+msgid "Line's Text Type"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:902
+msgid "Line: click its points in the plan; Enter or a double-click closes it"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7142
+msgid "List the tags that overlap, say nothing or are cut off in this view, or from another view, on every sheet"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:173
+msgid "Make a fascia type first: load a profile family (category Profile), then a fascia type of it."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:936
+msgid "Masking Region: a filled region that hides the model under it"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:1137
+#: crates/ui-egui/src/lib.rs:3101
+#: crates/ui-egui/src/lib.rs:7128
+msgid "Material Tag"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7127
+msgid "Material Tag: click a layer of a cut wall, floor, ceiling or roof, or a face in an elevation, to name its material"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7137
+msgid "Move the tags that lie on something to the nearest clear spot: those selected, or all in this view but the ones you placed yourself"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:1141
+msgid "Multi-Category Tag"
+msgstr ""
+
+#: crates/ui-egui/src/tagdrawn.rs:152
+msgid "No kind has a tag type yet. Make one with Edit Type on a tag."
+msgstr ""
+
+#: crates/ui-egui/src/tagcheck.rs:169
+msgid "No plan is on a sheet. Open a plan to check its tags."
+msgstr ""
+
+#: crates/ui-egui/src/tagcheck.rs:102
+msgid "No tag here: {} (tagged in {})"
+msgstr ""
+
+#: crates/ui-egui/src/tagcheck.rs:117
+msgid "No tag, others here have one: {}"
+msgstr ""
+
+#: crates/ui-egui/src/tagcheck.rs:99
+msgid "No tag: {}"
+msgstr ""
+
+#: crates/ui-egui/src/editor/options.rs:137
+msgid "On: 1 × 1 at 1:100 becomes 100 × 100 in the model. Off: it stays 1 × 1 in the model."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7486
+msgid "One Row for Joined Windows"
+msgstr ""
+
+#: crates/ui-egui/src/tagtypes.rs:519
+msgid "One Tag for Joined Windows"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:381
+msgid "Only one in each bay"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:36
+msgid "Organization"
+msgstr ""
+
+#: crates/ui-egui/src/tagcheck.rs:109
+msgid "Overlapping: {} and {}"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5438
+msgid "Parameters you can put in braces (for example {View Name}), with this view's values:"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9373
+msgid "Pick a wall face, centre line or end, a door, a window, a grid, or an endpoint to measure from."
+msgstr "Vyberte líc, osu nebo konec stěny, dveře, okno, modulovou osu nebo koncový bod, od kterého se má měřit."
+
+#: crates/ui-egui/src/properties.rs:2677
+msgid "Pick the fascia's Profile"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9162
+msgid "Point to a roof's eave: the edge nearest the cursor lights (its underside or its top). Click to hang a fascia from it, click one that has it to take it off; Esc ends."
+msgstr ""
+
+#: crates/core/src/title_starters.rs:56
+msgid "Project no."
+msgstr ""
+
+#: crates/core/src/title_starters.rs:43
+#: crates/core/src/title_starters.rs:67
+#: crates/core/src/title_starters.rs:83
+msgid "Rev."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2377
+msgid "Roof: Fascia: in a 3D view, click a roof's level eaves to run a profile along them under the deck; corners mitre"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:1145
+msgid "Room Name and Area"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:1145
+msgid "Room Name, Number and Area"
+msgstr ""
+
+#: crates/ui-egui/src/tagcheck.rs:113
+msgid "Says nothing: {}"
+msgstr ""
+
+#: crates/ui-egui/src/context.rs:122
+msgid "Select Room"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5626
+msgid "Select Title Block…"
+msgstr ""
+
+#: crates/ui-egui/src/reinforce.rs:421
+#: crates/ui-rune/src/discipline/reinforce.rs:248
+msgid "Select a beam, a column, a footing or a floor to reinforce first."
+msgstr "Nejprve vyberte průvlak, sloup, patku nebo podlahu, které chcete vyztužit."
+
+#: crates/ui-egui/src/reinforce.rs:429
+#: crates/ui-rune/src/discipline/reinforce.rs:251
+msgid "Select elements of one kind: all beams, all columns, all footings or all floors."
+msgstr "Vyberte prvky jednoho druhu: pouze průvlaky, pouze sloupy, pouze patky nebo pouze podlahy."
+
+#: crates/ui-egui/src/properties.rs:5630
+msgid "Select the title block: its own parameters and Edit Family"
+msgstr ""
+
+#: crates/ui-egui/src/select_title_block.rs:57
+msgid "Select titleblocks:"
+msgstr ""
+
+#: crates/ui-egui/src/materials.rs:473
+msgid "Shading"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:68
+msgid "Sheet no."
+msgstr ""
+
+#: crates/core/src/title_starters.rs:60
+msgid "Sheet title"
+msgstr ""
+
+#: crates/ui-egui/src/tagcheck.rs:123
+msgid "Shows its own label, others here have a tag: {}"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4272
+#: crates/ui-egui/src/properties.rs:4290
+msgid "Size is {} to {} mm"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:612
+msgid "Strip Footing"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1671
+msgid "Symbol Fill Type"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1803
+msgid "Symbol Wrap Width"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:946
+msgid "Symbolic Line: a line or an arc the family's plans draw, not part of its forms (a door's swing)"
+msgstr "Symbolická čára: čára nebo oblouk, který kreslí půdorysy rodiny, není součástí jejích tvarů (otevírání dveří)"
+
+#: crates/ui-egui/src/tagcheck.rs:188
+msgid "Tag All {}"
+msgstr ""
+
+#: crates/ui-egui/src/graphics.rs:129
+#: crates/ui-egui/src/graphics.rs:810
+#: crates/ui-egui/src/graphics.rs:814
+#: crates/ui-egui/src/tagdrawn.rs:142
+#: crates/ui-egui/src/templates.rs:731
+msgid "Tag as You Draw"
+msgstr ""
+
+#: crates/ui-egui/src/tagcheck.rs:179
+msgid "Tag it at the first clear spot"
+msgstr ""
+
+#: crates/ui-egui/src/tagtypes.rs:143
+msgid "Tag's Text Type"
+msgstr ""
+
+#: crates/ui-egui/src/tagcheck.rs:116
+msgid "Tagged twice: {}"
+msgstr ""
+
+#: crates/ui-egui/src/tagtypes.rs:357
+msgid "Tags moved to a clear spot: {}"
+msgstr ""
+
+#: crates/ui-egui/src/tagtypes.rs:358
+msgid "Tags moved to a clear spot: {}. With no clear spot near: {}"
+msgstr ""
+
+#: crates/ui-egui/src/tagdrawn.rs:95
+msgid "Tags placed: {}, in {} views."
+msgstr ""
+
+#: crates/ui-egui/src/tagdrawn.rs:94
+msgid "Tags placed: {}."
+msgstr ""
+
+#: crates/ui-egui/src/tagdrawn.rs:100
+msgid "Tags removed: {}."
+msgstr ""
+
+#: crates/ui-egui/src/tagdrawn.rs:101
+msgid "Tags removed: {}. Those you placed or changed stay: {}."
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:674
+msgid "The built-in title box"
+msgstr ""
+
+#: crates/core/src/codes.rs:653
+msgid "The flow method, the maximum speed, the minimum pressure at a fixture, and the equivalent lengths of pipes and fittings."
+msgstr ""
+
+#: crates/ui-egui/src/tagdrawn.rs:213
+msgid "The kinds this plan tags: what you draw of them has a tag, and ticking a kind tags what is there already"
+msgstr ""
+
+#: crates/ui-egui/src/editor/edit_label.rs:328
+msgid "The project has no parameters: make them in Manage > Project Parameters."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2932
+msgid "The tag now names {}."
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:4789
+msgid "This room has its tag in this view."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5465
+msgid "Title Text Type"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1124
+msgid "Trim/Extend to Corner works on a sketch's lines: edit a form's sketch (double-click the form) first."
+msgstr ""
+
+#: crates/core/src/window_units.rs:32
+msgid "Unit Count"
+msgstr ""
+
+#: crates/core/src/window_units.rs:36
+msgid "Unit Head Height"
+msgstr ""
+
+#: crates/core/src/window_units.rs:31
+msgid "Unit Height"
+msgstr ""
+
+#: crates/core/src/window_units.rs:33
+msgid "Unit Mark"
+msgstr ""
+
+#: crates/core/src/window_units.rs:35
+msgid "Unit Overall Size"
+msgstr ""
+
+#: crates/core/src/window_units.rs:37
+msgid "Unit Sill Height"
+msgstr ""
+
+#: crates/core/src/window_units.rs:34
+msgid "Unit Size"
+msgstr ""
+
+#: crates/core/src/window_units.rs:30
+msgid "Unit Width"
+msgstr ""
+
+#: crates/ui-egui/src/tagdrawn.rs:149
+msgid "What you draw of these kinds has a tag. Ticking one tags what is there already."
+msgstr ""
+
+#: crates/core/src/tag_types.rs:1148
+msgid "Window Size"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:1148
+msgid "Window Size, Overall"
+msgstr ""
+
+#: crates/core/src/window_units.rs:22
+msgid "Window Unit"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7486
+msgid "Windows joined into one are one row"
+msgstr ""
+
+#: crates/core/src/window_units.rs:24
+msgid "Windows side by side with the same text are one unit; with another text they are not"
+msgstr ""
+
+#: crates/ui-egui/src/tagcheck.rs:284
+msgid "Without a tag in any of these plans: {}"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1802
+msgid "Wrap Width"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1554
+msgid "`{}` is not a number from {} to {}"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1526
+msgid "`{}` is not a pen from 0 to {}"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:3552
+msgid "open a sheet to drop a schedule on it"
+msgstr ""
+
+#: crates/ui-egui/src/tagcheck.rs:70
+msgid "tag “{}” ({})"
+msgstr ""
+
+#: crates/ui-egui/src/tagdrawn.rs:51
+msgid "{} ({} without a tag)"
+msgstr ""
+
+#: crates/ui-egui/src/tagcheck.rs:199
+msgid "{} findings in 1 plan"
+msgstr ""
+
+#: crates/ui-egui/src/tagcheck.rs:200
+msgid "{} findings in {} plans"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2925
+msgid "{} tags now name what is there instead."
+msgstr ""
+
+#: crates/ui-egui/src/editor/modify.rs:611
+msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "okraj pro vazbu 0,75 in (19,05 mm)"
@@ -54476,4 +54998,16 @@ msgstr ""
 #~ msgstr ""
 #: crates/ui-egui/src/editor/modify.rs:611
 #~ msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
+#~ msgstr ""
+#: crates/ui-egui/src/tagtypes.rs:124
+#~ msgid "Line in"
+#~ msgstr ""
+#: crates/ui-egui/src/tagcheck.rs:122
+#~ msgid "Every tag here can be read."
+#~ msgstr ""
+#: crates/ui-egui/src/tagcheck.rs:183
+#~ msgid "Findings: {}. Plans: {}."
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:7486
+#~ msgid "One row per unit"
 #~ msgstr ""

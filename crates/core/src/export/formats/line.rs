@@ -7,13 +7,15 @@
 //! - **Lines** are LINEs and LWPOLYLINEs with the pen's weight on paper (group 370) and their dashes as a linetype of their
 //!   own; fills are solid HATCHes. Colours are true colours (420), with the nearest standard index (62) for a reader that
 //!   knows only those. Lettering is the lines it is drawn with.
-//! - **Left out:** pictures (a section's shading, a 3D view, an image), which DXF holds only as files beside it, and white
-//!   fills, which only hide what is under them on paper.
+//! - **Masks.** The paper behind a tag, a dimension's text, a view's head or a masking region is a WIPEOUT, so it hides
+//!   what is under it here too. The file asks for no frame round one.
+//! - **Left out:** pictures (a section's shading, a 3D view, an image), which DXF holds only as files beside it, and the model's
+//!   own white fills, which only hide what is under them on paper.
 //!
 //! The file is the sections AutoCAD asks of an AC1018 file: a header, the tables (each entry with a handle and its owner), the
 //! model and paper space blocks, the entities, and the objects' root dictionary.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 use super::super::{Content, Ctx, Family, Format, Options, Out, Paged, Prepared, Takes};
@@ -168,6 +170,9 @@ impl Writer {
 /// `p` as the drawing's place in its file.
 type Place<'a> = &'a dyn Fn((f32, f32)) -> (f64, f64);
 
+/// The categories whose white fills are masks, which a CAD program's user expects to hide what is under them: annotation, not the model.
+const MASKS: [&str; 9] = ["tag", "dimension", "region", "annotation", "grid", "level", "section", "elevation", "detail"];
+
 /// The DXF text of `paged`, in the colours and lines `options` asks for.
 fn dxf(paged: &Paged, options: &Options, ctx: &Ctx) -> Result<String, String> {
     let restyled = styled(&paged.drawing, &options.page);
@@ -185,8 +190,8 @@ fn dxf(paged: &Paged, options: &Options, ctx: &Ctx) -> Result<String, String> {
         paged.drawn.get(i).copied().flatten().and_then(|id| paged.categories.get(&id)).map_or_else(|| "0".to_string(), |c| table_name(c))
     };
     // An imported drawing the plan shows goes out from its own entities, not from what the plan draws of it.
-    let cad_owners: std::collections::BTreeSet<crate::ids::Id> = paged.cad.iter().map(|c| c.owner).collect();
-    let skip = |i: usize| !cad_owners.is_empty() && paged.drawn.get(i).copied().flatten().is_some_and(|id| cad_owners.contains(&id));
+    let cad_owners: BTreeSet<crate::ids::Id> = paged.cad.iter().map(|c| c.owner).collect();
+    let cad_owner = |i: usize| paged.drawn.get(i).copied().flatten().filter(|id| cad_owners.contains(id));
     let mut layers: BTreeMap<String, ()> = BTreeMap::from([("0".to_string(), ())]);
     let mut linetypes: BTreeMap<Vec<i64>, String> = BTreeMap::new();
     for c in &paged.cad {
@@ -203,7 +208,7 @@ fn dxf(paged: &Paged, options: &Options, ctx: &Ctx) -> Result<String, String> {
         if i.is_multiple_of(ASK_EVERY) && (ctx.cancelled)() {
             return Err("cancelled".to_string());
         }
-        if skip(i) {
+        if cad_owner(i).is_some() {
             continue;
         }
         layers.insert(layer_of(i), ());
@@ -218,7 +223,7 @@ fn dxf(paged: &Paged, options: &Options, ctx: &Ctx) -> Result<String, String> {
     let mut w = Writer { out: String::new(), next: 0 };
     // CLASSES, TABLES, BLOCKS and OBJECTS name handles; the header, written last, says the next one.
     let model_record = tables(&mut w, &layers, &linetypes);
-    entities(&mut w, d, &model_record, place, unit, &layer_of, &linetypes, &skip, &paged.cad, ctx)?;
+    let wipeouts = entities(&mut w, d, &model_record, place, unit, &layer_of, &linetypes, &cad_owner, &paged.cad, ctx)?;
     let body = std::mem::take(&mut w.out);
     // The extents, for a reader that zooms to them.
     let pts: Vec<(f64, f64)> = d
@@ -262,6 +267,26 @@ fn dxf(paged: &Paged, options: &Options, ctx: &Ctx) -> Result<String, String> {
     head.pair(0, "ENDSEC");
     head.pair(0, "SECTION");
     head.pair(2, "CLASSES");
+    // A wipeout is not one of the kinds every reader knows, so the file says what it is.
+    head.pair(0, "CLASS");
+    head.pair(1, "WIPEOUT");
+    head.pair(2, "AcDbWipeout");
+    head.pair(3, "WipeOut");
+    for (code, v) in [(90, 127), (91, wipeouts), (280, 0), (281, 1)] {
+        head.pair(code, v);
+    }
+    // What says whether a wipeout's frame shows, likewise.
+    for (kind, class, app) in
+        [("WIPEOUTVARIABLES", "AcDbWipeoutVariables", "WipeOut"), ("DICTIONARYVAR", "AcDbDictionaryVar", "ObjectDBX Classes")]
+    {
+        head.pair(0, "CLASS");
+        head.pair(1, kind);
+        head.pair(2, class);
+        head.pair(3, app);
+        for (code, v) in [(90, 0), (91, 1), (280, 0), (281, 0)] {
+            head.pair(code, v);
+        }
+    }
     head.pair(0, "ENDSEC");
     Ok(head.out + body.as_str() + "0\nEOF\n")
 }
@@ -375,7 +400,6 @@ fn tables(w: &mut Writer, layers: &BTreeMap<String, ()>, linetypes: &BTreeMap<Ve
     model
 }
 
-/// The ENTITIES and OBJECTS sections: how many entities were written.
 /// A line or a polyline of points as written (model or paper mm); false, written not at all, when it has no length.
 #[allow(clippy::too_many_arguments)]
 fn path(w: &mut Writer, owner: &str, layer: &str, lt: Option<&str>, color: Rgb, lw: i32, pts: &[(f64, f64)], closed: bool) -> bool {
@@ -432,6 +456,35 @@ fn hatch(w: &mut Writer, owner: &str, layer: &str, color: Rgb, rings: Vec<Vec<(f
     w.pair(75, 0);
     w.pair(76, 1);
     w.pair(98, 0);
+    true
+}
+
+/// The area in `ring`, as written, hidden: what is drawn before it is not seen there. False, written not at all, when it closes no area.
+fn wipeout(w: &mut Writer, owner: &str, layer: &str, ring: &[(f64, f64)]) -> bool {
+    if ring.len() < 3 || area2(ring) == 0.0 {
+        return false;
+    }
+    let lo = ring.iter().fold((f64::MAX, f64::MAX), |a, p| (a.0.min(p.0), a.1.min(p.1)));
+    let hi = ring.iter().fold((f64::MIN, f64::MIN), |a, p| (a.0.max(p.0), a.1.max(p.1)));
+    let (wide, high) = (hi.0 - lo.0, hi.1 - lo.1);
+    w.entity("WIPEOUT", owner, layer, None, Rgb(255, 255, 255), None);
+    w.pair(100, "AcDbWipeout");
+    w.pair(90, 0);
+    // A picture of one pixel as big as the ring's box, shown inside the ring and never as an outline.
+    for (code, v) in
+        [(10, lo.0), (20, lo.1), (30, 0.0), (11, wide), (21, 0.0), (31, 0.0), (12, 0.0), (22, high), (32, 0.0), (13, 1.0), (23, 1.0)]
+    {
+        w.pair(code, num(v));
+    }
+    for (code, v) in [(340, 0), (70, 7), (280, 1), (281, 50), (282, 50), (283, 0), (360, 0), (71, 2)] {
+        w.pair(code, v);
+    }
+    // The ring in the picture's own terms, closed, its y down from the middle.
+    w.pair(91, ring.len() + 1);
+    for q in ring.iter().chain(ring.first()) {
+        w.pair(14, format!("{:.6}", (q.0 - lo.0) / wide - 0.5));
+        w.pair(24, format!("{:.6}", 0.5 - (q.1 - lo.1) / high));
+    }
     true
 }
 
@@ -497,7 +550,78 @@ fn mm_key([a, b]: [f64; 2]) -> Vec<i64> {
     if key.iter().all(|v| *v <= 0) { Vec::new() } else { key }
 }
 
+/// Writes what `cad` has of the imported drawings `mine` picks, on their own layers, already in the model's mm.
+fn imported(
+    w: &mut Writer,
+    owner: &str,
+    linetypes: &BTreeMap<Vec<i64>, String>,
+    cad: &[super::super::CadDrawn],
+    mine: &dyn Fn(crate::ids::Id) -> bool,
+    ctx: &Ctx,
+) -> Result<(), String> {
+    use super::super::CadShape;
+    let finite = |q: &(f64, f64)| q.0.is_finite() && q.1.is_finite();
+    for (i, c) in cad.iter().enumerate().filter(|(_, c)| mine(c.owner)) {
+        if i.is_multiple_of(ASK_EVERY) && (ctx.cancelled)() {
+            return Err("cancelled".to_string());
+        }
+        let layer = table_name(&c.layer);
+        let at = |p: &crate::geom::P2| written((p.0, p.1));
+        match &c.shape {
+            CadShape::Path { pts, closed, pen, dash } => {
+                let pts: Vec<(f64, f64)> = pts.iter().map(at).filter(finite).collect();
+                let lt = dash.and_then(|d| linetypes.get(&mm_key(d))).map(String::as_str);
+                path(w, owner, &layer, lt, c.color, weight(*pen), &pts, *closed);
+            }
+            CadShape::Fill { rings } => {
+                hatch(w, owner, &layer, c.color, rings.iter().map(|r| r.iter().map(at).filter(finite).collect()).collect());
+            }
+            CadShape::Text { at: p, height, angle, text: words, align } => {
+                let q = at(p);
+                if finite(&q) && height.is_finite() && angle.is_finite() {
+                    text(w, owner, &layer, c.color, q, *height, *angle, words, *align);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The rings of a fill as outlines of what they hide: each piece on its own, a hole in one joined to its outline by a cut of no width.
+fn outlines(rings: &[Vec<(f64, f64)>]) -> Vec<Vec<(f64, f64)>> {
+    let plans: Vec<Vec<crate::geom::P2>> = rings.iter().map(|r| r.iter().map(|q| crate::geom::P2(q.0, q.1)).collect()).collect();
+    let boxes: Vec<Option<[crate::geom::P2; 2]>> = plans.iter().map(|r| crate::dxf::union(r.iter().map(|p| [*p, *p]))).collect();
+    // One inside another touches none of its sides: pieces side by side share theirs.
+    let within = |k: usize, j: usize| -> bool {
+        let (Some([lo, hi]), Some([out_lo, out_hi])) = (boxes[k], boxes[j]) else { return false };
+        out_lo.0 < lo.0
+            && out_lo.1 < lo.1
+            && hi.0 < out_hi.0
+            && hi.1 < out_hi.1
+            && plans[k].iter().all(|p| crate::geom::contains(&plans[j], *p))
+    };
+    let around = |k: usize| (0..rings.len()).filter(|j| within(k, *j)).collect();
+    let depth: Vec<Vec<usize>> = (0..rings.len()).map(around).collect();
+    let mut out = Vec::new();
+    for (k, ring) in rings.iter().enumerate().filter(|(k, _)| depth[*k].len().is_multiple_of(2)) {
+        let mut outline = ring.clone();
+        let holes = depth.iter().zip(rings).filter(|(d, _)| d.len() == depth[k].len() + 1 && d.contains(&k)).map(|(_, r)| r);
+        for hole in holes {
+            // Out to the hole, round it and back the same way.
+            let Some(start) = ring.first() else { continue };
+            outline.push(*start);
+            outline.extend(hole.iter().chain(hole.first()));
+        }
+        if outline.len() > ring.len() {
+            outline.extend(ring.first());
+        }
+        out.push(outline);
+    }
+    out
+}
+
 #[allow(clippy::too_many_arguments)]
+/// The ENTITIES and OBJECTS sections: how many wipeouts were written.
 fn entities(
     w: &mut Writer,
     d: &crate::render::Drawing,
@@ -506,21 +630,27 @@ fn entities(
     unit: f64,
     layer_of: &dyn Fn(usize) -> String,
     linetypes: &BTreeMap<Vec<i64>, String>,
-    skip: &dyn Fn(usize) -> bool,
+    cad_owner: &dyn Fn(usize) -> Option<crate::ids::Id>,
     cad: &[super::super::CadDrawn],
     ctx: &Ctx,
 ) -> Result<usize, String> {
-    use super::super::CadShape;
     w.pair(0, "SECTION");
     w.pair(2, "ENTITIES");
-    let mut n = 0;
+    let mut wipeouts = 0;
     let finite = |q: &(f64, f64)| q.0.is_finite() && q.1.is_finite();
+    // An imported drawing is written from its own entities where the plan draws it, so what the plan draws over it is over it here
+    // too; one the plan draws nothing of, under it all.
+    let mut waiting: BTreeSet<crate::ids::Id> = cad.iter().map(|c| c.owner).collect();
+    let shown: BTreeSet<crate::ids::Id> = d.paint_prims().filter_map(|(i, _)| cad_owner(i)).collect();
+    imported(w, owner, linetypes, cad, &|id| !shown.contains(&id), ctx)?;
     for (i, p) in d.paint_prims() {
         if i.is_multiple_of(ASK_EVERY) && (ctx.cancelled)() {
             return Err("cancelled".to_string());
         }
-        // An imported drawing is written from its own entities, below.
-        if skip(i) {
+        if let Some(id) = cad_owner(i) {
+            if waiting.remove(&id) {
+                imported(w, owner, linetypes, cad, &|c| c == id, ctx)?;
+            }
             continue;
         }
         let layer = layer_of(i);
@@ -528,54 +658,26 @@ fn entities(
             Prim::Line { pts, width, color, dash, closed } => {
                 let pts: Vec<(f64, f64)> = pts.iter().map(|q| place(*q)).filter(finite).map(written).collect();
                 let lt = dash.as_ref().and_then(|dash| linetypes.get(&pattern_key(dash, unit))).map(String::as_str);
-                if path(w, owner, &layer, lt, *color, weight(f64::from(*width) / DENSITY), &pts, *closed) {
-                    n += 1;
-                }
+                path(w, owner, &layer, lt, *color, weight(f64::from(*width) / DENSITY), &pts, *closed);
             }
             Prim::Fill { rings, color } if *color != Rgb(255, 255, 255) => {
                 let rings = rings.iter().map(|r| r.iter().map(|q| place(*q)).filter(finite).map(written).collect()).collect();
-                if hatch(w, owner, &layer, *color, rings) {
-                    n += 1;
-                }
+                hatch(w, owner, &layer, *color, rings);
+            }
+            Prim::Fill { rings, .. } if MASKS.contains(&layer.as_str()) => {
+                let rings: Vec<Vec<(f64, f64)>> =
+                    rings.iter().map(|r| r.iter().map(|q| place(*q)).filter(finite).map(written).collect()).collect();
+                wipeouts += outlines(&rings).iter().filter(|r| wipeout(w, owner, &layer, r)).count();
             }
             Prim::Fill { .. } | Prim::Image { .. } | Prim::Text { .. } => {}
         }
     }
-    // The imported drawings, on their own layers, already in the model's mm.
-    for (i, c) in cad.iter().enumerate() {
-        if i.is_multiple_of(ASK_EVERY) && (ctx.cancelled)() {
-            return Err("cancelled".to_string());
-        }
-        let layer = table_name(&c.layer);
-        let at = |p: &crate::geom::P2| written((p.0, p.1));
-        let wrote = match &c.shape {
-            CadShape::Path { pts, closed, pen, dash } => {
-                let pts: Vec<(f64, f64)> = pts.iter().map(at).filter(finite).collect();
-                let lt = dash.and_then(|d| linetypes.get(&mm_key(d))).map(String::as_str);
-                path(w, owner, &layer, lt, c.color, weight(*pen), &pts, *closed)
-            }
-            CadShape::Fill { rings } => {
-                hatch(w, owner, &layer, c.color, rings.iter().map(|r| r.iter().map(at).filter(finite).collect()).collect())
-            }
-            CadShape::Text { at: p, height, angle, text: words, align } => {
-                let q = at(p);
-                let ok = finite(&q) && height.is_finite() && angle.is_finite();
-                if ok {
-                    text(w, owner, &layer, c.color, q, *height, *angle, words, *align);
-                }
-                ok
-            }
-        };
-        if wrote {
-            n += 1;
-        }
-    }
     w.pair(0, "ENDSEC");
-    // The root dictionary, and the groups' it names.
+    // The root dictionary, and what it names: the groups' and how wipeouts show.
     w.pair(0, "SECTION");
     w.pair(2, "OBJECTS");
     let root = w.handle();
-    let groups = w.handle();
+    let [groups, wipeout_vars, vars, frame] = [(); 4].map(|()| w.handle());
     w.pair(0, "DICTIONARY");
     w.pair(5, &root);
     w.pair(330, 0);
@@ -583,13 +685,36 @@ fn entities(
     w.pair(281, 1);
     w.pair(3, "ACAD_GROUP");
     w.pair(350, &groups);
+    w.pair(3, "ACAD_WIPEOUT_VARS");
+    w.pair(350, &wipeout_vars);
+    w.pair(3, "AcDbVariableDictionary");
+    w.pair(350, &vars);
     w.pair(0, "DICTIONARY");
     w.pair(5, &groups);
     w.pair(330, &root);
     w.pair(100, "AcDbDictionary");
     w.pair(281, 1);
+    // No frame round a wipeout, on a screen or on paper: a white box round every tag's words, otherwise. Programs read one or the other.
+    w.pair(0, "WIPEOUTVARIABLES");
+    w.pair(5, &wipeout_vars);
+    w.pair(330, &root);
+    w.pair(100, "AcDbWipeoutVariables");
+    w.pair(70, 0);
+    w.pair(0, "DICTIONARY");
+    w.pair(5, &vars);
+    w.pair(330, &root);
+    w.pair(100, "AcDbDictionary");
+    w.pair(281, 1);
+    w.pair(3, "WIPEOUTFRAME");
+    w.pair(350, &frame);
+    w.pair(0, "DICTIONARYVAR");
+    w.pair(5, &frame);
+    w.pair(330, &vars);
+    w.pair(100, "DictionaryVariables");
+    w.pair(280, 0);
+    w.pair(1, 0);
     w.pair(0, "ENDSEC");
-    Ok(n)
+    Ok(wipeouts)
 }
 
 #[cfg(test)]
@@ -613,12 +738,16 @@ mod tests {
         s
     }
 
-    fn write(s: &Session, view: &str) -> crate::dxf::Dxf {
+    fn written_text(s: &Session, view: &str) -> String {
         let m = crate::link::seen(&s.model);
         let id = m.view_named(view).or_else(|| m.sheet_numbered(view)).unwrap();
         let p = prepare(&s.model, &m, Some(id), Takes::Drawing).unwrap();
         let out = Dxf.write(&[p], &Options::default(), &Ctx::quiet()).unwrap();
-        let text = String::from_utf8(out[0].bytes.clone()).unwrap();
+        String::from_utf8(out[0].bytes.clone()).unwrap()
+    }
+
+    fn write(s: &Session, view: &str) -> crate::dxf::Dxf {
+        let text = written_text(s, view);
         // Every handle once, under the seed the header gives (after the header, whose seed is a 5 too).
         let mut lines = text.split_once("0\nENDSEC\n").map_or("", |(_, rest)| rest).lines();
         let mut handles = Vec::new();
@@ -652,6 +781,86 @@ mod tests {
         assert!(f.layer("door").is_some());
         assert!(f.entities.iter().any(|e| e.weight.is_some_and(|w| w > 0.0)));
         assert!(f.entities.iter().all(|e| matches!(e.color, Color::True(..))));
+    }
+
+    #[test]
+    fn the_paper_behind_a_tag_hides_what_is_under_it_and_a_clear_tag_has_none() {
+        let mut s = project();
+        s.script(r#"tag_type {"name": "Solid", "of": "door", "background": "solid", "shape": "box"}"#).unwrap();
+        s.script(r#"tag_type {"name": "Open", "of": "door", "background": "clear", "shape": "box"}"#).unwrap();
+        s.script(r#"tag {"category": "door", "type": "Solid"}"#).unwrap();
+        for (view, solid) in [("Level 1", true), ("A101", true), ("Level 1", false)] {
+            if !solid {
+                let tag = s.model.elements.iter().find(|(_, e)| matches!(e, crate::model::Element::Tag(_))).map(|(id, _)| *id);
+                s.execute("modify", &serde_json::json!({"id": tag, "type": "Open"})).unwrap();
+            }
+            let text = written_text(&s, view);
+            assert_eq!(text.matches("0\nWIPEOUT\n").count(), usize::from(solid), "{view}");
+            assert!(text.contains("1\nWIPEOUT\n2\nAcDbWipeout\n"), "the file says what a wipeout is");
+            // Read back, the rest is there.
+            assert!(read_text(&text).unwrap().entities.iter().any(|e| e.layer == "tag"));
+        }
+        // It comes before the tag's own lines, which it would hide, and after the wall's.
+        s.execute("modify", &serde_json::json!({"id": s.model.elements.iter().find(|(_, e)| matches!(e, crate::model::Element::Tag(_))).map(|(id, _)| *id), "type": "Solid"})).unwrap();
+        let text = written_text(&s, "Level 1");
+        let (before, after) = text.split_once("0\nWIPEOUT\n").unwrap();
+        assert!(before.contains("8\nwall\n") && !before.contains("8\ntag\n") && after.contains("8\ntag\n"));
+    }
+
+    #[test]
+    fn a_masking_region_with_a_hole_hides_all_but_the_hole() {
+        let mut s = project();
+        let ring = |a: f64, b: f64| {
+            let p = [[a, a], [b, a], [b, b], [a, b]];
+            (0..4).map(|i| serde_json::json!([p[i], p[(i + 1) % 4]])).collect::<Vec<_>>()
+        };
+        let lines = [ring(1000.0, 4000.0), ring(2000.0, 3000.0)].concat();
+        s.execute("filled_region", &serde_json::json!({"sketch": lines, "view": "Level 1", "type": "Masking"})).unwrap();
+        let text = written_text(&s, "Level 1");
+        // What the wipeouts cover: their boxes and rings, read back.
+        let mut area = 0.0;
+        for w in text.split("0\nWIPEOUT\n").skip(1) {
+            let lines: Vec<&str> = w.lines().collect();
+            let of = |code: &str| {
+                lines
+                    .chunks(2)
+                    .take_while(|c| c[0] != "0")
+                    .filter(|c| c[0] == code)
+                    .filter_map(|c| c.get(1)?.parse::<f64>().ok())
+                    .collect::<Vec<_>>()
+            };
+            let ring: Vec<(f64, f64)> = of("14").into_iter().zip(of("24")).collect();
+            area += (area2(&ring) / 2.0 * of("11")[0] * of("22")[0]).abs();
+        }
+        assert!((area - 8e6).abs() < 8e4, "nine square metres less the one of the hole: {area}");
+    }
+
+    #[test]
+    fn a_hole_is_joined_to_the_piece_it_is_in_and_a_piece_in_the_hole_is_its_own() {
+        let ring = |a: f64, b: f64| vec![(a, a), (b, a), (b, b), (a, b)];
+        let one = outlines(&[ring(0.0, 10.0), ring(20.0, 30.0)]);
+        assert_eq!(one, [ring(0.0, 10.0), ring(20.0, 30.0)]);
+        let beside = vec![(10.0, 2.0), (12.0, 2.0), (12.0, 8.0), (10.0, 8.0)];
+        assert_eq!(outlines(&[ring(0.0, 10.0), beside.clone()]), [ring(0.0, 10.0), beside], "pieces side by side");
+        let nested = outlines(&[ring(4.0, 6.0), ring(2.0, 8.0), ring(0.0, 10.0)]);
+        assert_eq!(nested.iter().map(Vec::len).collect::<Vec<_>>(), [4, 11]);
+        // Even and odd say what is hidden: the ring, not the hole.
+        let holed: Vec<P2> = nested[1].iter().map(|q| P2(q.0, q.1)).collect();
+        assert!(crate::geom::contains(&holed, P2(1.0, 5.0)) && !crate::geom::contains(&holed, P2(5.0, 5.0)));
+    }
+
+    #[test]
+    fn the_file_asks_for_no_frame_round_a_wipeout() {
+        let text = written_text(&project(), "Level 1");
+        let objects = text.split("2\nOBJECTS\n").nth(1).unwrap();
+        for said in [
+            "3\nACAD_WIPEOUT_VARS\n",
+            "100\nAcDbWipeoutVariables\n70\n0\n",
+            "3\nWIPEOUTFRAME\n",
+            "100\nDictionaryVariables\n280\n0\n1\n0\n",
+        ] {
+            assert!(objects.contains(said), "{said}");
+        }
     }
 
     #[test]
@@ -717,8 +926,8 @@ mod tests {
         d.prims.push(Prim::Fill { rings: vec![flat], color: Rgb(0, 0, 0) });
         let mut w = Writer { out: String::new(), next: 0 };
         let place = |p: (f32, f32)| (f64::from(p.0), f64::from(p.1));
-        let n = entities(&mut w, &d, "1F", &place, 1.0, &|_| "0".to_string(), &BTreeMap::new(), &|_| false, &[], &Ctx::quiet()).unwrap();
-        assert_eq!(n, 2, "{}", w.out);
+        let n = entities(&mut w, &d, "1F", &place, 1.0, &|_| "0".to_string(), &BTreeMap::new(), &|_| None, &[], &Ctx::quiet()).unwrap();
+        assert_eq!(n, 0, "no wipeout: {}", w.out);
         let count = |kind: &str| w.out.matches(&format!("0\n{kind}\n")).count();
         assert_eq!((count("LINE"), count("LWPOLYLINE"), count("HATCH")), (1, 0, 1), "{}", w.out);
         // The hatch keeps its ring with an area, only.
@@ -739,6 +948,17 @@ mod tests {
         let mut s = Session::new();
         s.execute("import_cad", &serde_json::json!({"path": path, "position": "origin", "at": [5000, 3000]})).unwrap();
         let f = write(&s, "Level 1");
+        // A tag over it hides it, so the drawing comes first, as the plan draws it.
+        s.script(
+            r#"wall {"points": [[5000,3000],[9000,3000]]}
+               door {"at": [6000, 3000]}
+               tag_type {"name": "Solid", "of": "door", "background": "solid"}
+               tag {"category": "door", "type": "Solid"}"#,
+        )
+        .unwrap();
+        let text = written_text(&s, "Level 1");
+        let at = |what: &str| text.split_once("2\nENTITIES\n").unwrap().1.find(what);
+        assert!(at("8\nTEXTO\n").unwrap() < at("0\nWIPEOUT\n").unwrap());
         let _ = std::fs::remove_dir_all(&dir);
         // Its own layers, the accent whole, and nothing of it on one `cadimport` layer.
         assert!(f.layer("MOBILIÁRIO").is_some() && f.layer("TEXTO").is_some(), "{:?}", f.layers);

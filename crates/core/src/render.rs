@@ -32,6 +32,7 @@ use crate::model::{
 use crate::model::{Guid, Viewport};
 use crate::pen::{Pen, Weights};
 use crate::styles::{BY_CATEGORY, BY_CATEGORY_OWN_COLOUR, ObjectStyle};
+use crate::tag_types::{Lettering, Words};
 use crate::texture::Sampler;
 use crate::view_range::Zone;
 use crate::view3d::{self, Camera, Clip, Image, Scene};
@@ -1663,6 +1664,21 @@ fn plan_filter<'a>(
             _ => true,
         })
         .collect()
+}
+
+/// Those of elements `ids` that floor plan `key` shows: by its view range, its graphics and its crop, without drawing it. What a tag may
+/// name there.
+pub(crate) fn shown_in_plan(m: &Model, key: impl Key, ids: impl IntoIterator<Item = Id>) -> std::collections::BTreeSet<Id> {
+    let key = m.guid(key);
+    let level = m.plan_level(key).map_or(key, |l| m.guid(l));
+    let view = View { scale: 1.0, cx: 0.0, cy: 0.0, width: 1, height: 1, angle: 0.0 };
+    let mut components = crate::component_geometry::Components::for_view(m, &view);
+    let look = Look::of(m, key);
+    let crop = Crop::of(m, key);
+    let inside = |id: Id| crop.is_none_or(|c| m.anchor(id).is_none_or(|p| c.inside(p)));
+    let range = plan_range_of(m, key, level, false);
+    let asked = ids.into_iter().filter(|id| look.shows(*id) && inside(*id)).filter_map(|id| Some((id, m.elements.get(id)?)));
+    plan_filter(m, key, level, &range, &mut components, asked).into_iter().map(|(id, _)| id).collect()
 }
 
 /// The cut outlines `look` fills in the same colour, together, so no seam shows where two fills
@@ -5290,6 +5306,25 @@ fn cut_traces(d: &mut Drawing, names: &[[f32; 4]]) {
     }
 }
 
+/// Tag `t`, not in the model yet, as section or elevation `id` seen through `view` would draw it, owned by the next id: what a
+/// tool shows before the click. None where the view doesn't see what it names.
+pub fn section_tag_sketch(m: &Model, id: Id, view: View, t: &Tag) -> Option<Drawing> {
+    m.section_geometry(id)?;
+    m.elements.id(t.host).filter(|h| m.tag_seen_in(id, *h))?;
+    let anchor = m.tag_anchor(t)?;
+    let mut d = Drawing::new(view);
+    d.owner = Some(m.next_id);
+    d.k = annotation(m, id, view);
+    let n = scale_of(m, id);
+    (d.weights, d.paper) = (m.line_weights().at(n), paper_of(n, view.scale));
+    // In its parent's coordinates, as `section_finish_cancellable` draws what a detail holds.
+    if let Some(Element::DetailView(dv)) = m.elements.get(id) {
+        d.view.cx += dv.region[0].0;
+    }
+    tag_at(&mut d, m, t, &crate::rooms::Rooms::new(m), (anchor, tag_turn(m, t, 0.0)), true);
+    Some(d)
+}
+
 fn section_finish(m: &Model, id: Id, d: Drawing) -> Drawing {
     let view = d.view;
     section_finish_cancellable(m, id, d, &|| false).unwrap_or_else(|| Drawing::new(view))
@@ -5456,16 +5491,44 @@ pub fn draw_ceiling_near(m: &Model, level: impl Key, view: View) -> Drawing {
     draw_plan_near(m, level, view, true, annotation(m, level, view), scale_of(m, level), false, near_box(&view))
 }
 
+/// [`draw_near`], or [`draw_ceiling_near`] where `ceiling`, of what may show in `view` alone, for a view nothing pans.
+pub(crate) fn draw_just(m: &Model, level: impl Key, view: View, ceiling: bool) -> Drawing {
+    draw_plan_near(m, level, view, ceiling, annotation(m, level, view), scale_of(m, level), false, grown_box(&view, 0.0))
+}
+
+/// [`draw_just`] of elements `ids` alone, those of them the plan shows by their heights: what the whole plan draws of them, but for the
+/// joins of walls left out.
+pub(crate) fn draw_only(m: &Model, level: impl Key, view: View, ceiling: bool, ids: &std::collections::BTreeSet<Id>) -> Drawing {
+    let key = m.guid(level);
+    let of = m.plan_level(key).map_or(key, |l| m.guid(l));
+    m.lookup();
+    let mut components = crate::component_geometry::Components::for_view(m, &view);
+    let asked = ids.iter().filter_map(|id| Some((*id, m.elements.get(*id)?)));
+    let elements: Vec<(Id, &Element)> =
+        if ceiling { asked.collect() } else { plan_filter(m, key, of, &plan_range_of(m, key, of, false), &mut components, asked) };
+    let only = elements.iter().map(|(id, _)| *id).collect();
+    // A drawing brought in is drawn with what lies under the rest, and letters as any other.
+    let under = ids.iter().any(|id| matches!(m.elements.get(*id), Some(Element::CadImport(_))));
+    let redraw = Redraw { elements, only, outlines: Vec::new(), coloured: false, under, base: None };
+    let raw = plan_raw(m, key, view, ceiling, annotation(m, key, view), scale_of(m, key), true, None, Some(redraw));
+    plan_finish(m, key, ceiling, false, raw.d, &raw.underlay)
+}
+
 /// How far past its box an element may draw in a plan, mm: a door's swing, a mitre, a symbol past its form.
 const NEAR_SLACK: f64 = 3000.0;
 
 /// What `view` shows in plan, grown by its own size each way and [`NEAR_SLACK`]; none where it isn't finite.
 fn near_box(view: &View) -> Option<[f64; 4]> {
+    grown_box(view, 1.0)
+}
+
+/// What `view` shows in plan, grown by `times` its own size each way and [`NEAR_SLACK`].
+fn grown_box(view: &View, times: f64) -> Option<[f64; 4]> {
     let (w, h) = (view.width as f32, view.height as f32);
     let corners = [view.mm((0.0, 0.0)), view.mm((w, 0.0)), view.mm((0.0, h)), view.mm((w, h))];
     let lo = corners.iter().fold(P2(f64::INFINITY, f64::INFINITY), |a, p| P2(a.0.min(p.0), a.1.min(p.1)));
     let hi = corners.iter().fold(P2(f64::NEG_INFINITY, f64::NEG_INFINITY), |a, p| P2(a.0.max(p.0), a.1.max(p.1)));
-    let (gx, gy) = (hi.0 - lo.0 + NEAR_SLACK, hi.1 - lo.1 + NEAR_SLACK);
+    let (gx, gy) = (times * (hi.0 - lo.0) + NEAR_SLACK, times * (hi.1 - lo.1) + NEAR_SLACK);
     let b = [lo.0 - gx, lo.1 - gy, hi.0 + gx, hi.1 + gy];
     b.iter().all(|v| v.is_finite()).then_some(b)
 }
@@ -5558,6 +5621,25 @@ pub(crate) fn plan_box(m: &Model, id: Id, e: &Element) -> Option<[f64; 4]> {
         _ => None,
     };
     b.filter(|b| b.iter().all(|v| v.is_finite()))
+}
+
+/// Of `also` and what plan `key` finds among everything rather than by where it is (stairs, ramps, imports, the ground) or by its
+/// height (pipes, beams), those that `wanted` takes and whose boxes meet one of `squares` or that have none ([`plan_box`]).
+pub(crate) fn near_in_plan(m: &Model, key: Guid, squares: &[[f64; 4]], also: Vec<Id>, wanted: impl Fn(&Element) -> bool) -> Vec<Id> {
+    let lookup = m.lookup();
+    let level = m.plan_level(key).map_or(key, |l| m.guid(l));
+    let r = plan_range_of(m, key, level, false);
+    let (lo, hi) = (r.depth.min(r.cut).min(r.top), r.cut.max(r.top).max(r.depth));
+    let mut ids: std::collections::BTreeSet<Id> = lookup.other().chain(also).chain(lookup.rare("framingsystem")).collect();
+    for (group, one) in lookup.groups() {
+        if let (crate::derived::Group::Run { .. }, Some(e)) = (group, m.elements.get(one)) {
+            // As `plan_candidates` grows them by their section.
+            let grow = m.run_type(e).map_or(f64::NAN, |t| 2.0 * t.width.abs().max(t.depth.abs()) + 2.0);
+            ids.extend(lookup.group_between(group, lo - grow, hi + grow));
+        }
+    }
+    let meets = |x: [f64; 4]| squares.iter().any(|b| x[0] <= b[2] && b[0] <= x[2] && x[1] <= b[3] && b[1] <= x[3]);
+    ids.into_iter().filter(|id| m.elements.get(*id).is_some_and(|e| wanted(e) && plan_box(m, *id, e).is_none_or(meets))).collect()
 }
 
 /// The reflected ceiling plan of `level` fitted into `width` x `height` px.
@@ -7291,7 +7373,7 @@ fn plan_raw_capturing<'m>(
     // The roofs seen from above, by the first of them drawn: a higher one hides the pattern of one under it.
     let roof_tops = roof_tops_seen(m, level, &range, |id| shown(id) && !omitted.contains(&id));
     // Rooms > Reference and Site's three origins: off unless the view shows them.
-    let reference = !graphics.hides("roomreference");
+    let (reference, room_label) = (!graphics.hides("roomreference"), !graphics.hides("roomlabel"));
     // Bars seen from above that lie where another was drawn (a column's stirrups, up its height) are drawn once.
     let mut bars_seen: std::collections::HashSet<Vec<(i64, i64)>> = std::collections::HashSet::new();
     // The reference planes' names lettered so far, among every upright plane's trace: one crowded goes elsewhere.
@@ -7363,10 +7445,7 @@ fn plan_raw_capturing<'m>(
                 let (region, redundant) = bounded.remove(&id).unwrap_or_default();
                 let area = region.as_ref().map_or_else(
                     || m.language.word(if redundant { msg!("REDUNDANT") } else { msg!("NOT ENCLOSED") }).to_string(),
-                    |g| {
-                        let (area, unit) = m.area(g.area());
-                        format!("{area:.2} {unit}")
-                    },
+                    |g| crate::schedule::area_said(m, g.area()),
                 );
                 // Its reference, as Revit's: a cross from the point it was placed at, out along the diagonals to its boundary
                 // (the square an unbounded room covers), the room's own lines, so a click on it picks the room.
@@ -7388,9 +7467,32 @@ fn plan_raw_capturing<'m>(
                 }
                 let (x, y) = d.view.px(r.point);
                 let from = d.prims.len();
-                d.text(&r.name, (x, y - 16.0), 13.0, INK);
-                d.text(&r.number, (x, y), 10.0, INK);
-                d.text(&area, (x, y + 14.0), 10.0, INK);
+                // A tag of it in this plan says what somebody chose to say of it, so its own label would say it twice; one hidden
+                // here was hidden for fewer words. That it has no area is said here alone, whatever its tag says.
+                let lookup = m.lookup();
+                let tags: Vec<(Id, &Tag)> = if room_label {
+                    (lookup.referrers(&m.guid(id)))
+                        .filter_map(|tag| match m.elements.get(tag) {
+                            Some(e @ Element::Tag(t)) if m.annotation_in(e, key, up) => Some((tag, t)),
+                            _ => None,
+                        })
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                if room_label && tags.is_empty() {
+                    d.text(&r.name, (x, y - 16.0), 13.0, INK);
+                    d.text(&r.number, (x, y), 10.0, INK);
+                    d.text(&area, (x, y + 14.0), 10.0, INK);
+                } else if room_label && region.is_none() {
+                    // Where the label would say it, or under a tag whose words would lie on it.
+                    let half = font::width(&area, 10.0) / 2.0;
+                    let under = (tags.iter().filter(|(tag, _)| shown(*tag)))
+                        .map(|(_, t)| tag_box(&d, m, t, &rooms, r.point))
+                        .filter(|b| b[0] < half && b[2] > -half && b[1] < 20.0 && b[3] > 8.0)
+                        .fold(14.0, |y, b| b[3].max(y - 8.0) + 8.0);
+                    d.text(&area, (x, y + under), 10.0, INK);
+                }
                 d.grow(from, (x, y));
                 if let Some(bounds) = text_bounds(&d.prims[from..]) {
                     room_labels.push(bounds);
@@ -12785,8 +12887,13 @@ fn tag(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, preview
 /// How far a tag's lettering is turned on its view, degrees counter-clockwise: none when it is Horizontal, a right angle when
 /// Vertical, and for Model its member's or host's direction ([`Model::tag_along`]; level in the model without one), as the view turns
 /// the model. Read from the bottom or the
-/// right, it is never upside down ([`upright`]).
+/// right, it is never upside down ([`upright`]). In a section or an elevation Model is along its host as the view sees it.
 pub fn tag_turn(m: &Model, t: &Tag, view_angle: f64) -> f64 {
+    if t.orientation == TagOrientation::Model
+        && let Some(v) = t.view.filter(|v| m.vertical_view(*v)).and_then(|v| m.section_geometry(v))
+    {
+        return tag_turn_in(m, t, &v);
+    }
     let turn = match t.orientation {
         TagOrientation::Horizontal => 0.0,
         TagOrientation::Vertical => 90.0,
@@ -12798,12 +12905,8 @@ pub fn tag_turn(m: &Model, t: &Tag, view_angle: f64) -> f64 {
     if turn.is_finite() { upright(turn) } else { 0.0 }
 }
 
-/// [`tag_turn`] in section or elevation `v`: Horizontal level and Vertical upright, as in a plan; Model along its host as the
-/// view sees it, which for a run (a raked beam, a sloped pipe) is its slope and for anything that runs level is level.
+/// [`tag_turn`] of a Model tag in section or elevation `v`: along its host as the view sees it, which for a run (a raked beam, a sloped pipe) is its slope and for anything that runs level is level.
 fn tag_turn_in(m: &Model, t: &Tag, v: &Section) -> f64 {
-    if t.orientation != TagOrientation::Model {
-        return tag_turn(m, t, 0.0);
-    }
     let along = (v.end - v.start).unit();
     let turn = m
         .elements
@@ -12819,15 +12922,15 @@ fn tag_turn_in(m: &Model, t: &Tag, v: &Section) -> f64 {
 /// Tag `t`, pointing at `anchor` (a point of the drawing's view), its head at `anchor` and its offset, its lettering turned
 /// `turn` degrees counter-clockwise on the view, its box or hexagon with it.
 fn tag_at(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, (anchor, turn): (P2, f64), preview: bool) {
-    let text = m.tag_text_with(t, rooms);
+    let words = m.tag_words(t, rooms);
     let place = t.offset.unwrap_or_else(|| m.tag_usual_place(t));
     let head = anchor + place;
-    let ring = tag_ring(m, t, &text);
+    let ring = tag_ring(m, t, &words);
     let mm = spots::paper_mm(d);
     // On clear paper the leader stops at the words' outline; on solid paper their background hides the rest, but for a preview's, which
     // is drawn as outlines alone.
     let clear = preview || m.tag_type(t).is_some_and(|ty| ty.background == crate::tag_types::TagBackground::Clear);
-    if let Some(line) = tag_leader_line(m, t, &text, (anchor, place), &ring, (mm, turn - d.view.angle), clear) {
+    if let Some(line) = tag_leader_line(m, t, &words, (anchor, place), &ring, (mm, turn - d.view.angle), clear) {
         d.line(&line, Pen::PROJECTION, INK, false);
         if let (Some(ty), &[end, next, ..]) = (m.tag_type(t), line.as_slice())
             && end.dist(next) > 1e-9
@@ -12839,7 +12942,7 @@ fn tag_at(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, (anc
     let (x, y) = d.view.px(head);
     let from = d.prims.len();
     if let Some(ty) = m.tag_type(t) {
-        typed_tag(d, m, ty, &text, (x, y), turn, &ring);
+        typed_tag(d, m, ty, &words, (x, y), turn, &ring);
         d.grow(from, (x, y));
         return;
     }
@@ -12851,7 +12954,7 @@ fn tag_at(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, (anc
     if matches!(m.elements.get(t.host), Some(Element::Door(_) | Element::Window(_))) {
         d.stroke(ring, Pen::PROJECTION, INK, None, true);
     }
-    d.text_turned(&text, (x, y), LABEL, -(turn.to_radians() as f32), INK);
+    d.text_turned(&words.text, (x, y), LABEL, -(turn.to_radians() as f32), INK);
     d.grow(from, (x, y));
 }
 
@@ -12917,13 +13020,24 @@ fn rounded_box(x0: f32, y0: f32, x1: f32, y1: f32, r: f32) -> Vec<(f32, f32)> {
     ring
 }
 
-/// The outline of tag `t`'s words `text`, its shape's or a box about them, from their middle: pixels of a sheet's drawing, right and
+/// The box [left, top, right, bottom] about tag `t`'s words as drawing `d` shows them, from the point `at` it names, y down: in the
+/// pixels its annotation is drawn in before [`Drawing::grow`] scales it.
+pub(crate) fn tag_box(d: &Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, at: P2) -> [f32; 4] {
+    let (from, to) = (d.view.px(at), d.view.px(at + m.tag_place(t)));
+    let k = if d.k > 0.0 { d.k } else { 1.0 };
+    let (x, y) = ((to.0 - from.0) / k, (to.1 - from.1) / k);
+    let (s, c) = sin_cos_degrees(tag_turn(m, t, d.view.angle));
+    (tag_ring(m, t, &m.tag_words(t, rooms)).into_iter().map(|(a, b)| (x + a * c + b * s, y - a * s + b * c)))
+        .fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, (x, y)| [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)])
+}
+
+/// The outline of tag `t`'s words `words`, its shape's or a box about them, from their middle: pixels of a sheet's drawing, right and
 /// down as they read.
-fn tag_ring(m: &Model, t: &Tag, text: &str) -> Vec<(f32, f32)> {
+fn tag_ring(m: &Model, t: &Tag, words: &Words) -> Vec<(f32, f32)> {
     let boxed = |w: f32, h: f32| vec![(-w, -h), (w, -h), (w, h), (-w, h)];
     if let Some(ty) = m.tag_type(t) {
         const K: f32 = sheet::DENSITY as f32;
-        let (w, h, out) = ty.half(m, text, ty.layout(m, text).as_ref());
+        let (w, h, out) = crate::tag_types::TagType::half(words, &ty.layout(m, words));
         let (w, h, out) = (w as f32 * K, h as f32 * K, out as f32 * K);
         // A door's box has the DTG's small radius on its corners, of a type or of none.
         if ty.shape == crate::tag_types::TagShape::Box && matches!(m.elements.get(t.host), Some(Element::Door(_))) {
@@ -12931,7 +13045,7 @@ fn tag_ring(m: &Model, t: &Tag, text: &str) -> Vec<(f32, f32)> {
         }
         return ty.shape.outline(w, h, out).unwrap_or_else(|| boxed(w, h));
     }
-    let (w, h) = ((font::width(text, LABEL) / 2.0 + 5.0).max(8.0), 8.0);
+    let (w, h) = ((font::width(&words.text, LABEL) / 2.0 + 5.0).max(8.0), 8.0);
     match m.elements.get(t.host) {
         Some(Element::Window(_)) => vec![(-w - 4.0, 0.0), (-w, -h), (w, -h), (w + 4.0, 0.0), (w, h), (-w, h)],
         // A door's box has the DTG's small radius on its corners.
@@ -12941,21 +13055,21 @@ fn tag_ring(m: &Model, t: &Tag, text: &str) -> Vec<(f32, f32)> {
 }
 
 /// Tag `t`'s leader from its end to its words, by its bend: points of the view its anchor is in. None when it draws none. Its words
-/// `text`, about `anchor` + `place` and turned `turn` degrees counter-clockwise there, have the outline `ring` ([`tag_ring`]), and `mm`
+/// `words`, about `anchor` + `place` and turned `turn` degrees counter-clockwise there, have the outline `ring` ([`tag_ring`]), and `mm`
 /// is what a mm on paper is. With `clip` it stops at that outline, else in the middle of the words.
 fn tag_leader_line(
     m: &Model,
     t: &Tag,
-    text: &str,
+    words: &Words,
     (anchor, place): (P2, P2),
     ring: &[(f32, f32)],
     (mm, turn): (f64, f64),
     clip: bool,
 ) -> Option<Vec<P2>> {
-    if !m.tag_leads(t, place, text) {
+    if !m.tag_leads(t, place, words) {
         return None;
     }
-    let end = anchor + t.leader_end.unwrap_or(P2(0.0, 0.0));
+    let end = m.tag_end(t, anchor);
     let bend = t.leader_bend.map(|b| anchor + b);
     let head = anchor + place;
     let next = bend.unwrap_or(end);
@@ -12994,10 +13108,10 @@ fn tag_leader_line(
 /// The leader tag `t` draws in the plan `view` shows, from its end to its words' outline: what a front end puts its grips on.
 pub fn tag_leader(m: &Model, view: View, t: &Tag, plan: Id) -> Option<Vec<P2>> {
     let anchor = m.tag_anchor(t)?;
-    let text = m.tag_text(t);
+    let words = m.tag_words(t, &crate::rooms::Rooms::new(m));
     let place = t.offset.unwrap_or_else(|| m.tag_usual_place(t));
     let mm = f64::from(annotation(m, plan, view)) / view.scale * sheet::DENSITY;
-    tag_leader_line(m, t, &text, (anchor, place), &tag_ring(m, t, &text), (mm, tag_turn(m, t, view.angle) - view.angle), true)
+    tag_leader_line(m, t, &words, (anchor, place), &tag_ring(m, t, &words), (mm, tag_turn(m, t, view.angle) - view.angle), true)
 }
 
 /// The side of tag `t`'s words that `way`, from their middle in the plan `view` shows, points to.
@@ -13006,13 +13120,21 @@ pub fn tag_side(m: &Model, view: View, t: &Tag, way: P2) -> crate::model::TagSid
     crate::model::TagSide::toward(P2(way.dot(along), way.dot(along.perp())))
 }
 
-/// The words `text` of a tag of type `ty` about pixel `(x, y)`, turned `turn` degrees counter-clockwise, on its background and
+/// The words `words` of a tag of type `ty` about pixel `(x, y)`, turned `turn` degrees counter-clockwise, on its background and
 /// in its shape, whose outline is `ring`: in its text type at that type's size on paper, or, with none, as a tag without a type is lettered.
-fn typed_tag(d: &mut Drawing, m: &Model, ty: &crate::tag_types::TagType, text: &str, (x, y): (f32, f32), turn: f64, ring: &[(f32, f32)]) {
+fn typed_tag(
+    d: &mut Drawing,
+    m: &Model,
+    ty: &crate::tag_types::TagType,
+    words: &Words,
+    (x, y): (f32, f32),
+    turn: f64,
+    ring: &[(f32, f32)],
+) {
     let (s, c) = sin_cos_degrees(turn);
     // Counter-clockwise on a screen whose y runs down.
     let at = |(a, b): (f32, f32)| (x + a * c + b * s, y - a * s + b * c);
-    let layout = ty.layout(m, text);
+    let laid = ty.layout(m, words);
     let tt = ty.text_type.as_ref().and_then(|n| m.text_types.get(n));
     // One pixel to the pixel, as `Drawing::grow` makes the whole tag as big as the view's scale says.
     const K: f32 = sheet::DENSITY as f32;
@@ -13024,17 +13146,33 @@ fn typed_tag(d: &mut Drawing, m: &Model, ty: &crate::tag_types::TagType, text: &
     if ty.shape != crate::tag_types::TagShape::None {
         d.stroke(ring, Pen::PROJECTION, ink, None, true);
     }
-    match &layout {
-        Some(l) => {
+    let angle = -(turn.to_radians() as f32);
+    match &laid {
+        Lettering::One(l) => {
             let top_left = at((-(l.width as f32) * K / 2.0, -(l.height as f32) * K / 2.0));
-            lettering(d, l, NoteFrame { at: top_left, k: K, angle: -(turn.to_radians() as f32) }, ink);
+            lettering(d, l, NoteFrame { at: top_left, k: K, angle }, ink);
         }
-        None => {
-            let rows: Vec<&str> = text.split('\n').collect();
+        Lettering::Lines(stack) => {
+            for line in &stack.lines {
+                let top = (line.top - stack.height / 2.0) as f32 * K;
+                match &line.typed {
+                    Some((l, [r, g, b])) => {
+                        let top_left = at((-(line.width as f32) * K / 2.0, top));
+                        lettering(d, l, NoteFrame { at: top_left, k: K, angle }, Rgb(*r, *g, *b));
+                    }
+                    None => {
+                        let size = crate::tag_types::SIZE as f32;
+                        d.text_turned(&line.text, at((0.0, top + size / 2.0)), size, angle, ink);
+                    }
+                }
+            }
+        }
+        Lettering::Drawing => {
+            let rows: Vec<&str> = words.text.split('\n').collect();
             let (size, pitch) = (crate::tag_types::SIZE as f32, crate::tag_types::PITCH as f32);
             let first = -pitch * (rows.len().saturating_sub(1)) as f32 / 2.0;
             for (i, row) in rows.iter().enumerate() {
-                d.text_turned(row, at((0.0, first + pitch * i as f32)), size, -(turn.to_radians() as f32), ink);
+                d.text_turned(row, at((0.0, first + pitch * i as f32)), size, angle, ink);
             }
         }
     }
