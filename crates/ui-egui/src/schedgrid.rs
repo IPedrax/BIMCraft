@@ -5,6 +5,7 @@
 //! and picked is the window's ([`View`]), never the project's.
 
 mod edit;
+pub(crate) mod exchange;
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -699,6 +700,7 @@ impl BimApp {
             if ui.add_enabled(picked, egui::Button::new(t(msg!("Highlight in Model")))).on_hover_text(tip).clicked() {
                 self.highlight_in_model();
             }
+            self.spreadsheet_menu(ui, &name);
             let find = UiId::unique("schedule-find");
             let typed = ui.add(TextEdit::singleline(&mut view.find).id(find).desired_width(150.0).hint_text(t(msg!("Find in schedule"))));
             typed.widget_info(|| WidgetInfo {

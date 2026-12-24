@@ -1448,6 +1448,8 @@ pub struct BimApp {
     /// Structure > Framing's framing_system, framing_members, framing and timber_framing dialogs, while open.
     framing_dialog: Option<framing_ui::FramingDialog>,
     steel_dialog: Option<steel::SteelDialog>,
+    schedule_text: Option<schedgrid::exchange::TextFile>,
+    schedule_review: Option<schedgrid::exchange::Review>,
     detail_dialog: Option<rebar_detail::DetailDialog>,
     reinforce_kept: BTreeMap<reinforce::Form, BTreeMap<&'static str, String>>,
     /// The slot picked in the panel schedule on screen.
@@ -2715,6 +2717,8 @@ impl BimApp {
             reinforce_dialog: None,
             framing_dialog: None,
             steel_dialog: None,
+            schedule_text: None,
+            schedule_review: None,
             detail_dialog: None,
             reinforce_kept: BTreeMap::new(),
             panel_slot: None,
@@ -3685,6 +3689,8 @@ impl BimApp {
             || self.project_units.is_some()
             || self.reinforce_dialog.is_some()
             || self.steel_dialog.is_some()
+            || self.schedule_text.is_some()
+            || self.schedule_review.is_some()
             || self.detail_dialog.is_some()
             || self.line_weights_dialog.is_some()
             || self.coordinates_dialog.as_ref().is_some_and(|d| !d.picking())
@@ -9971,6 +9977,7 @@ impl BimApp {
         self.reinforce_window(ctx);
         self.framing_window(ctx);
         self.steel_window(ctx);
+        self.schedule_exchange_windows(ctx);
         self.rebar_detail_window(ctx);
         self.line_weights_window(ctx);
         self.object_styles_window(ctx);

@@ -28,6 +28,9 @@ pub mod cells;
 #[cfg(test)]
 mod cells_tests;
 mod depends;
+pub mod exchange;
+#[cfg(test)]
+mod exchange_tests;
 pub(crate) mod rows;
 
 /// What a field holds, and so how a schedule shows it and a formula reads it: text, a number, a
