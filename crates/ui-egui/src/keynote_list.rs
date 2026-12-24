@@ -168,10 +168,8 @@ impl BimApp {
         ui.horizontal(|ui| {
             ui.label(said);
             let delete = ui.button(t("Delete")).clicked();
-            if delete {
-                if let Err(why) = self.keynote_change(d, json!({"remove_rows": codes})) {
-                    d.message = Some((why, true));
-                }
+            if delete && let Err(why) = self.keynote_change(d, json!({"remove_rows": codes})) {
+                d.message = Some((why, true));
             }
             if ui.button(t("Keep")).clicked() || delete {
                 d.keynotes.ask = None;
