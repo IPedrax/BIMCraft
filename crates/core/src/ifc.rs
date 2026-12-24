@@ -1995,7 +1995,9 @@ fn grids(w: &mut Step, m: &Model, building: u64, building_at: u64, context: u64)
     let rep = w.add(format!("IFCSHAPEREPRESENTATION(#{context},'Axis','Curve2D',({}))", refs(&lines)));
     let shape = w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))"));
     let ent = if grids.len() == 1 {
-        w.add(format!("IFCANNOTATION({},$,{},$,'{GRID_AXIS}',#{at},#{shape})", w.guid(ELEMENT, *first_id), s(&first.name)))
+        // IFC4.3 added `PredefinedType`.
+        let kind = if w.schema == Schema::Ifc4x3 { ",$" } else { "" };
+        w.add(format!("IFCANNOTATION({},$,{},$,'{GRID_AXIS}',#{at},#{shape}{kind})", w.guid(ELEMENT, *first_id), s(&first.name)))
     } else {
         // IFC requires U and V to be nonempty. For parallel axes, put the last real axis in V; IRREGULAR promises no
         // rectangular layout. A lone axis instead uses the annotation above: sharing it across U/V violates WR2.
