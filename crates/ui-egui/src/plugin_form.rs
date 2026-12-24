@@ -372,7 +372,7 @@ fn field_of(
             let views = view3d_names(model);
             let value = default
                 .and_then(Value::as_str)
-                .filter(|name| !name.is_empty())
+                .filter(|name| !name.is_empty() && (*name == "{3D}" || views.iter().any(|view| view == *name)))
                 .map(str::to_string)
                 .or_else(|| if views.iter().any(|name| name == "{3D}") { Some("{3D}".to_string()) } else { views.first().cloned() });
             (value.unwrap_or_default(), None)
@@ -667,6 +667,11 @@ fn field_ui(ui: &mut Ui, field: &mut PluginField, info: &FormInfo) {
                 Kind::Library(kind) => info.of_kind(kind).into_iter().map(str::to_string).collect(),
                 _ => Vec::new(),
             };
+            // A form kept across a project switch can still name a 3D view from the previous project.
+            if matches!(field.kind, Kind::View3D) && !names.iter().any(|name| name == &field.text) {
+                field.text =
+                    if names.iter().any(|name| name == "{3D}") { "{3D}".to_string() } else { names.first().cloned().unwrap_or_default() };
+            }
             ComboBox::from_id_salt(("plugin-form-list", &field.name))
                 .selected_text(field.text.clone())
                 .width(ui.available_width())

@@ -123,6 +123,8 @@ struct Action {
     refresh: bool,
     row: Option<String>,
     params: Option<Map<String, Value>>,
+    /// A host-side "Last report" button: `(plugin, row)` of the Markdown file to open, with no plugin call.
+    open_report: Option<(String, String)>,
 }
 
 /// One plugin call running on a worker thread: its panel, the progress the script reports, and the channel its answer
@@ -500,6 +502,10 @@ impl BimApp {
             self.run_panel_function(name, &function, false);
         }
         for action in actions {
+            if let Some((plugin, row)) = action.open_report {
+                self.open_saved_plugin_report(&plugin, &row);
+                continue;
+            }
             match action.row {
                 Some(row) => self.run_panel_row(name, &action.function, &row, action.params.unwrap_or_default()),
                 None => self.run_panel_action(name, &action.function, action.refresh),
@@ -821,6 +827,9 @@ impl BimApp {
                             state.running = true;
                         }
                         if !continues && !job.report.is_empty() {
+                            if let Some(row) = job.row.as_deref().or_else(|| job.params.get("row").and_then(Value::as_str)) {
+                                self.save_plugin_report(&job.plugin, row, &job.report);
+                            }
                             let title = dock::plugin_palettes()
                                 .into_iter()
                                 .find(|panel| panel.name == name)
@@ -1117,6 +1126,7 @@ struct PanelInfo {
     library: Vec<(String, String)>,
     selected: usize,
     units: Units,
+    report_dirs: Vec<std::path::PathBuf>,
 }
 
 impl PanelInfo {
@@ -1127,6 +1137,7 @@ impl PanelInfo {
             library: model.library.entries().map(|(_, e)| (e.kind.to_string(), e.name.clone())).collect(),
             selected: app.selection.len(),
             units: model.units,
+            report_dirs: app.report_dirs(),
         }
     }
 
@@ -1433,7 +1444,7 @@ fn draw_widget(
                 })
                 .inner;
             if clicked {
-                actions.push(Action { function: function.clone(), refresh: true, row: None, params: None });
+                actions.push(Action { function: function.clone(), refresh: true, row: None, params: None, open_report: None });
             }
         }
         Widget::Search { id, placeholder } => {
@@ -1460,7 +1471,7 @@ fn draw_widget(
             }
         }
         Widget::List { id, height, empty } => {
-            list_ui(ui, id, *height, empty, state, model, plugin, actions);
+            list_ui(ui, id, *height, empty, state, model, plugin, &info.report_dirs, actions);
         }
         Widget::Table { id, columns } => {
             caption(ui, id, Unit::None, info);
@@ -1597,6 +1608,7 @@ fn list_ui(
     state: &mut PluginPanelState,
     model: &bimcraft_core::model::Model,
     plugin: &str,
+    report_dirs: &[std::path::PathBuf],
     actions: &mut Vec<Action>,
 ) {
     let rows: Vec<ListRow> = state.list.as_ref().map(|list| list.rows.clone()).unwrap_or_default();
@@ -1675,7 +1687,13 @@ fn list_ui(
                 && let Some(form) = state.rows.get_mut(&row.id)
             {
                 match form.resolve_values(model) {
-                    Ok(params) => actions.push(Action { function, refresh: false, row: Some(row.id.clone()), params: Some(params) }),
+                    Ok(params) => actions.push(Action {
+                        function,
+                        refresh: false,
+                        row: Some(row.id.clone()),
+                        params: Some(params),
+                        open_report: None,
+                    }),
                     Err(why) => {
                         // A field the action needs is wrong: open the row, so its form and the message are in sight.
                         form.error = Some(why);
@@ -1691,7 +1709,8 @@ fn list_ui(
                     if let Some(error) = &form.error {
                         ui.add(Label::new(RichText::new(error).color(pal().error)).selectable(true));
                     }
-                    if !more.is_empty() {
+                    let has_report = crate::plugins::saved_report_path(report_dirs, plugin, &row.id).is_some();
+                    if !more.is_empty() || has_report {
                         ui.horizontal(|ui| {
                             for action in more {
                                 let pressed = ui
@@ -1711,10 +1730,27 @@ fn list_ui(
                                             refresh: false,
                                             row: Some(row.id.clone()),
                                             params: Some(params),
+                                            open_report: None,
                                         }),
                                         Err(why) => form.error = Some(why),
                                     }
                                 }
+                            }
+                            // The last Markdown report this script wrote, kept in the user's Documents folder.
+                            let button = ui.add_enabled(!state.running && has_report, egui::Button::new(t("Last report")));
+                            let button = if has_report {
+                                button.on_hover_text(t("Open the last saved Markdown report for this script"))
+                            } else {
+                                button.on_hover_text(t("No report saved for this script yet"))
+                            };
+                            if button.clicked() {
+                                actions.push(Action {
+                                    function: String::new(),
+                                    refresh: false,
+                                    row: Some(row.id.clone()),
+                                    params: None,
+                                    open_report: Some((plugin.to_string(), row.id.clone())),
+                                });
                             }
                         });
                     }

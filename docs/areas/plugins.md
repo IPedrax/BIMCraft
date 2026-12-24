@@ -775,6 +775,10 @@ tab and palettes on the next read of the folder.
 A function answer with a `report` field opens in a dialog titled with the button's label. That is how a plugin shows a
 person a result — a model report, a list of what was found, and so on; the plugin itself cannot draw an interface.
 Without `report`, as before, the button shows nothing: in the CLI and MCP the command's answer is visible anyway.
+For a panel list row the host also saves the last report it opened as
+`<Documents>/BIMCraft/Reports/<plugin>/<row>.md` (`XDG_DOCUMENTS_DIR` or `~/Documents` on Linux, `~/Documents` on
+macOS and Windows; `BIMCRAFT_REPORTS_DIR` overrides it, with a fallback beside `settings.json` when Documents isn't
+writable) and shows a **Last report** button in the expanded row to reopen it in the same Markdown viewer.
 
 `report` is a string or an object:
 
@@ -850,6 +854,8 @@ BIMCraft extensions live in the `x-bimcraft` namespace so they don't clash with 
 
 - `level` — a drop-down list of the project's levels.
 - `view3d` — a drop-down list of the project's 3D views by name; a view list names the existing `View3D` elements only.
+  A form's `default` is accepted only when it is `{3D}` or one of those names, and a form carried across a project
+  switch resets to `{3D}` or the first view, so a view from another project can never be sent to a command.
 - `length` — input in the project's units; the call gets a number in mm (as with PyAddins).
 - `library:<kind>` — a list of library names of the requested kind.
 - `selection` — the current selection, read-only; not sent.

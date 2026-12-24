@@ -80,6 +80,49 @@ enum Asked {
 /// How a plugin wrote its report: plain text, as every plugin did before Markdown, or Markdown for the window to lay out.
 pub(crate) use bimcraft_plugin::scripts::{ReportFormat, report_parts};
 
+/// The user's Documents folder on Windows, macOS and Linux, where saved script reports are kept so they
+/// are visible and writable without elevated permissions.
+fn documents_dir() -> Option<std::path::PathBuf> {
+    if cfg!(windows) {
+        let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))?;
+        return Some(std::path::PathBuf::from(home).join("Documents"));
+    }
+    if cfg!(target_os = "macos") {
+        let home = std::env::var_os("HOME")?;
+        return Some(std::path::PathBuf::from(home).join("Documents"));
+    }
+    if let Some(dir) = std::env::var_os("XDG_DOCUMENTS_DIR").filter(|v| !v.is_empty()) {
+        let path = std::path::PathBuf::from(dir);
+        if path.is_absolute() {
+            return Some(path);
+        }
+    }
+    let home = std::env::var_os("HOME")?;
+    Some(std::path::PathBuf::from(home).join("Documents"))
+}
+
+/// The Markdown file of one script row's last report under `dir`. Only plain ASCII names are ever made into paths.
+pub(crate) fn report_path(dir: &std::path::Path, plugin: &str, row: &str) -> Option<std::path::PathBuf> {
+    let safe = |text: &str| {
+        !text.is_empty()
+            && text.len() <= 64
+            && text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-' || b == b'.')
+            && !text.contains("..")
+    };
+    if !safe(plugin) || !safe(row) {
+        return None;
+    }
+    Some(dir.join(plugin).join(format!("{row}.md")))
+}
+
+/// The most recently written Markdown file of one script row among the candidate folders.
+pub(crate) fn saved_report_path(dirs: &[std::path::PathBuf], plugin: &str, row: &str) -> Option<std::path::PathBuf> {
+    dirs.iter()
+        .filter_map(|dir| report_path(dir, plugin, row))
+        .filter(|path| path.is_file())
+        .max_by_key(|path| std::fs::metadata(path).and_then(|meta| meta.modified()).ok())
+}
+
 /// What a plugin's function asked the window to show: the text it wrote, under the label of the button that ran it, kept
 /// until it is closed. The title and the text are the plugin's own data, so they are not translated.
 pub(crate) struct PluginReport {
@@ -680,6 +723,70 @@ impl BimApp {
         self.plugin_report = Some(PluginReport::new(title, text, format));
     }
 
+    /// Candidate folders for saved script reports, in order: `BIMCRAFT_REPORTS_DIR` when set, the user's Documents
+    /// folder on every OS, and the settings folder as a writable fallback. Reports are the user's own Markdown files,
+    /// so they belong in Documents rather than a hidden config folder.
+    pub(crate) fn report_dirs(&self) -> Vec<std::path::PathBuf> {
+        let mut dirs = Vec::new();
+        if let Some(dir) = std::env::var_os("BIMCRAFT_REPORTS_DIR").filter(|v| !v.is_empty()) {
+            dirs.push(std::path::PathBuf::from(dir));
+        }
+        if let Some(documents) = documents_dir() {
+            dirs.push(documents.join("BIMCraft").join("Reports"));
+        }
+        if let Some(config) = self
+            .settings_path
+            .as_deref()
+            .and_then(|path| path.parent())
+            .map(std::path::Path::to_path_buf)
+            .or_else(|| bimcraft_core::favorites::default_path().and_then(|path| path.parent().map(std::path::Path::to_path_buf)))
+        {
+            dirs.push(config.join("reports"));
+        }
+        dirs
+    }
+
+    /// Keeps a script's last report on disk as Markdown so the panel's Last report button can reopen it later.
+    /// Tries each candidate folder until one is writable; a failure here never fails the script that produced the report.
+    pub(crate) fn save_plugin_report(&self, plugin: &str, row: &str, text: &str) {
+        const MAX_REPORT: usize = 2 << 20;
+        if text.len() > MAX_REPORT {
+            return;
+        }
+        let mut last_error = None;
+        for dir in self.report_dirs() {
+            let Some(path) = report_path(&dir, plugin, row) else { continue };
+            match (|| -> std::io::Result<()> {
+                if let Some(parent) = path.parent() {
+                    std::fs::create_dir_all(parent)?;
+                }
+                let staged = path.with_extension("md.new");
+                std::fs::write(&staged, text.as_bytes())?;
+                std::fs::rename(&staged, &path)
+            })() {
+                Ok(()) => return,
+                Err(why) => last_error = Some(why),
+            }
+        }
+        if let Some(why) = last_error {
+            self.plugins.note(plugin, Level::Warning, format!("couldn't save the last report: {why}"));
+        }
+    }
+
+    /// Opens the saved Markdown report of one script row in the ordinary report window.
+    pub(crate) fn open_saved_plugin_report(&mut self, plugin: &str, row: &str) {
+        let Some(path) = saved_report_path(&self.report_dirs(), plugin, row) else {
+            return;
+        };
+        match std::fs::read_to_string(&path) {
+            Ok(text) => self.open_plugin_report(format!("{row} — Last report"), &text, ReportFormat::Markdown),
+            Err(why) => {
+                self.status =
+                    crate::Status { text: tf("Couldn't read the last report: {}", &[&why.to_string()]), error: true, folders: Vec::new() }
+            }
+        }
+    }
+
     /// Reads a function's `dialog` answer: checked by [`DialogAnswer::from_json`], icons and actions of this plugin
     /// checked as a panel's list is, each row's form built, and the modal window opened in place of any previous one.
     /// A broken answer is one line in the plugin log and opens nothing; the rest of the answer is unaffected.
@@ -832,13 +939,19 @@ impl BimApp {
     /// the function's call itself still succeeded.
     pub(crate) fn finish_plugin_function(&mut self, id: &str, label: String, params: serde_json::Map<String, serde_json::Value>) {
         let plugin = id.strip_prefix("plugin:").and_then(|rest| rest.split_once(':')).map_or("plugins", |(plugin, _)| plugin);
+        let row = params.get("row").and_then(|row| row.as_str()).map(str::to_string);
         if let Some(value) = self.run(id, serde_json::Value::Object(params)) {
             if let Some(dialog) = value.get("dialog").filter(|dialog| !dialog.is_null()) {
                 self.apply_plugin_dialog(plugin, dialog, None);
             }
             if let Some(report) = value.get("report") {
                 match report_parts(report) {
-                    Ok((text, format)) => self.open_plugin_report(label, &text, format),
+                    Ok((text, format)) => {
+                        if let Some(row) = &row {
+                            self.save_plugin_report(plugin, row, &text);
+                        }
+                        self.open_plugin_report(label, &text, format);
+                    }
                     Err(why) => self.plugins.note(plugin, Level::Warning, why),
                 }
             }
