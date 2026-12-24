@@ -33,7 +33,7 @@ impl BimApp {
 
     pub(crate) fn ac_title(&mut self, ui: &mut Ui, view: &str) {
         ui.horizontal(|ui| {
-            self.scale_chip(ui);
+            self.preset_chip(ui);
             let room = (ui.available_width() - 3.0 * titlebar::BUTTON_WIDTH).max(0.0);
             let caption = self.window_title(view);
             ui.add_sized(
@@ -67,7 +67,9 @@ impl BimApp {
                     (msg!("Options"), Tab::Manage),
                     (msg!("Collaborate"), Tab::Collaborate),
                 ] {
-                    menu(title).ui(ui, |ui| self.ac_menu(ui, tab));
+                    if self.tab_shown(tab) {
+                        menu(title).ui(ui, |ui| self.ac_menu(ui, tab));
+                    }
                 }
                 menu("Window").ui(ui, |ui| {
                     self.palette_switches(ui);
@@ -89,13 +91,17 @@ impl BimApp {
                         ui.close();
                     }
                     for (tab, label, _) in TABS {
-                        if !matches!(tab, Tab::Modify | Tab::View | Tab::Architecture | Tab::Annotate | Tab::Manage | Tab::Collaborate) {
+                        let menu =
+                            matches!(tab, Tab::Modify | Tab::View | Tab::Architecture | Tab::Annotate | Tab::Manage | Tab::Collaborate);
+                        if !menu && self.tab_shown(tab) {
                             SubMenuButton::new(t(label)).ui(ui, |ui| self.ac_menu(ui, tab));
                         }
                     }
                     for i in 0..self.plugin_tabs.len() {
                         let tab = Tab::Plugin(i);
-                        SubMenuButton::new(self.tab_name(tab)).ui(ui, |ui| self.ac_menu(ui, tab));
+                        if self.tab_shown(tab) {
+                            SubMenuButton::new(self.tab_name(tab)).ui(ui, |ui| self.ac_menu(ui, tab));
+                        }
                     }
                 });
                 menu(msg!("Help")).ui(ui, |ui| {
@@ -113,7 +119,7 @@ impl BimApp {
                     let ctx = ui.ctx().clone();
                     let editing = self.editing_tools;
                     let button = |ui: &mut Ui, icon, key: &'static str| {
-                        if ribbon::scale_hides(key) || (!editing && ribbon::tool_hidden(key)) {
+                        if !editing && ribbon::tool_hidden(key) {
                             return false;
                         }
                         let r = icon_button(ui, icon, key);
@@ -243,6 +249,17 @@ impl BimApp {
             if ui.button(t(edit)).clicked() {
                 self.edit_tools(!self.editing_tools);
             }
+            // The tabs are menus and groups here: Edit Tools lists them, each a box to tick.
+            if self.editing_tools && group(ui, msg!("Tabs"), true) {
+                let own = TABS.iter().map(|(tab, label, _)| (*tab, t(label).to_string()));
+                let plugins = self.plugin_tabs.iter().enumerate().map(|(i, p)| (Tab::Plugin(i), self.plugin_tab_name(p)));
+                for (tab, label) in own.chain(plugins).collect::<Vec<_>>() {
+                    let mut on = !self.tab_taken_out(tab);
+                    if ui.checkbox(&mut on, label).changed() {
+                        self.toggle_tab(tab);
+                    }
+                }
+            }
             if self.editing_tools || !ribbon::panel_hidden("tab:Architecture/Select") {
                 ribbon::rows(ui, |ui| {
                     let arrow = self.tool == Tool::Modify;
@@ -300,7 +317,8 @@ impl BimApp {
                                 "Section" | "Elevation" | "Callout" => "tab:View/Create",
                                 _ => "tab:Architecture/Build",
                             };
-                            if self.editing_tools || !ribbon::panel_hidden(panel) {
+                            let gone = self.tabs_hidden.iter().any(|tab| ribbon::tab_of(panel) == *tab) || ribbon::panel_hidden(panel);
+                            if self.editing_tools || !gone {
                                 self.model_tool(ui, *icon, label, label, tool);
                             }
                         }
@@ -315,7 +333,7 @@ impl BimApp {
                 ("Electrical", Tab::Electrical),
                 ("Insert", Tab::Insert),
             ] {
-                if group(ui, name, false) {
+                if self.tab_shown(tab) && group(ui, name, false) {
                     ui.push_id(tab_key(tab), |ui| ribbon::rows(ui, |ui| self.tab_content(ui, tab)));
                 }
             }

@@ -25,7 +25,7 @@ use crate::BimApp;
 use crate::assistant::Secret;
 use crate::dock::{Docking, Palette, Policy};
 use crate::lang::{Lang, t, tf};
-use crate::presets::{Preset, Scale, hidden_from_json, panels_from_json, presets_from_json};
+use crate::presets::{Discipline, Preset, hidden_from_json, panels_from_json, presets_from_json, tabs_from_json};
 use crate::style::{GuideStyle, Profile, Scheme, pal};
 use crate::updates::failed;
 
@@ -109,8 +109,9 @@ pub struct Settings {
     pub panel_colour: Option<[u8; 3]>,
     pub canvas_colour: Option<[u8; 3]>,
     pub text_colour: Option<[u8; 3]>,
-    /// The project's scale, the tools and panels taken out of the ribbon and the Tools palette, and the presets (`presets.rs`).
-    pub scale: Scale,
+    /// The discipline the window is laid out for, the tabs, tools and panels taken out of it, and the presets (`presets.rs`).
+    pub discipline: Discipline,
+    pub tabs_hidden: BTreeSet<String>,
     pub tools_hidden: BTreeSet<String>,
     /// The ribbon panels taken out of the window (`tab:<tab>/<panel>`); palettes are the layout's own list.
     pub panels_hidden: BTreeSet<String>,
@@ -203,7 +204,7 @@ impl Settings {
             "panel_colour": self.panel_colour,
             "canvas_colour": self.canvas_colour,
             "text_colour": self.text_colour,
-            "scale": self.scale.code(),
+            "discipline": self.discipline.code(),
             "tools_hidden": self.tools_hidden,
             "panels_hidden": self.panels_hidden,
             "presets": self.presets.iter().map(Preset::to_json).collect::<Vec<_>>(),
@@ -236,6 +237,7 @@ impl Settings {
             "assistant": self.assistant_json(),
             "cowork": self.cowork.to_json(),
         });
+        settings["tabs_hidden"] = json!(self.tabs_hidden);
         if let Some(other) = &self.other_dock {
             settings["alternate_palettes"] = other.to_json(&Palette::known());
         }
@@ -267,7 +269,8 @@ impl Settings {
             panel_colour: own("panel_colour", base.panel_colour),
             canvas_colour: own("canvas_colour", base.canvas_colour),
             text_colour: own("text_colour", base.text_colour),
-            scale: v["scale"].as_str().and_then(Scale::from_code).unwrap_or(base.scale),
+            discipline: v["discipline"].as_str().and_then(Discipline::from_code).unwrap_or(base.discipline),
+            tabs_hidden: if v["tabs_hidden"].is_array() { tabs_from_json(&v["tabs_hidden"]) } else { base.tabs_hidden },
             tools_hidden: if v["tools_hidden"].is_array() { hidden_from_json(&v["tools_hidden"]) } else { base.tools_hidden },
             panels_hidden: if v["panels_hidden"].is_array() { panels_from_json(&v["panels_hidden"]) } else { base.panels_hidden },
             presets: if v["presets"].is_array() { presets_from_json(&v["presets"]) } else { base.presets },
@@ -535,7 +538,8 @@ impl BimApp {
             None => now,
         };
         (self.lang, self.ribbon_min, self.docking) = (kept.language, kept.ribbon_minimized, kept.docking.clone());
-        (self.compact, self.profile, self.scale) = (kept.compact, kept.profile, kept.scale);
+        (self.compact, self.profile, self.discipline) = (kept.compact, kept.profile, kept.discipline);
+        self.tabs_hidden = kept.tabs_hidden.clone();
         (self.scheme, self.accent) = (kept.scheme, kept.accent);
         (self.panel_colour, self.canvas_colour, self.text_colour) = (kept.panel_colour, kept.canvas_colour, kept.text_colour);
         (self.tools_hidden, self.presets) = (kept.tools_hidden.clone(), kept.presets.clone());
@@ -612,7 +616,8 @@ impl BimApp {
             panel_colour: self.panel_colour,
             canvas_colour: self.canvas_colour,
             text_colour: self.text_colour,
-            scale: self.scale,
+            discipline: self.discipline,
+            tabs_hidden: self.tabs_hidden.clone(),
             tools_hidden: self.tools_hidden.clone(),
             panels_hidden: self.panels_hidden.clone(),
             presets: self.presets.clone(),
