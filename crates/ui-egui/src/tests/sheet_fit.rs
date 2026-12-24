@@ -36,9 +36,11 @@ fn place_view_fits_a_large_3d_view_above_the_sheet_title_block() {
 /// nothing of it.
 #[test]
 fn place_view_says_when_the_view_is_past_the_papers_edge() {
+    // A sheet's paper is its title block's: an A3 whose title block draws nothing.
     let mut h = app_at(
         r#"wall {"points": [[0,0],[20000,0],[20000,14000],[0,14000]], "closed": true}
-        sheet {"number": "A1", "name": "Plans", "size": "A3", "title_block": "none"}"#,
+        family {"name":"Paper","category":"title_block","parameters":[{"name":"Sheet Width","kind":"length","value":420},{"name":"Sheet Height","kind":"length","value":297}],"types":{"A3":{}}}
+        sheet {"number": "A1", "name": "Plans", "title_block": "Paper: A3"}"#,
         0.05,
     );
     let page = ids(&h, "sheet")[0];
@@ -47,7 +49,7 @@ fn place_view_says_when_the_view_is_past_the_papers_edge() {
     let mut said = Vec::new();
     for view in ["Floor Plan: Level 1", "Floor Plan: Level 2"] {
         press(&mut h, "View");
-        press(&mut h, "Place View");
+        press_in_panel(&mut h, "Sheet Composition", "Place View");
         press(&mut h, view);
         said.push(h.state().status.text.clone());
     }
