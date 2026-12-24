@@ -1167,6 +1167,41 @@ fn finish_bar_shots() {
         ("ribbon-light", Profile::Rev, false),
         ("ribbon-dark", Profile::Rev, true),
     ] {
+        // Edit Group, as it stands in each layout.
+        let mut h = super::software::drawn(BOX, profile, dark, false);
+        let walls = ids(&h, "wall");
+        if h.state_mut().run("create_group", json!({"ids": walls})).is_some() {
+            let g = ids(&h, "modelgroup")[0];
+            h.state_mut().selection = vec![g];
+            h.run();
+            h.state_mut().edit_group();
+            h.run();
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("group-{name}.png"))).unwrap();
+        }
+        // A railing's Edit Hosts.
+        let mut h = super::software::drawn(bimcraft_core::sample::SAMPLE, profile, dark, false);
+        if h.state_mut().run("railing", json!({"path": [[1000, -1500], [6000, -1500]]})).is_some() {
+            let railing = ids(&h, "railing")[0];
+            h.state_mut().selection = vec![railing];
+            h.state_mut().raise_context();
+            h.run();
+            if h.query_by_label("Edit Hosts").is_some() {
+                press(&mut h, "Edit Hosts");
+            } else {
+                h.state_mut().railing_hosts = Some(crate::railingtype::HostEdit { railing, pick: None });
+            }
+            h.run();
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("hosts-{name}.png"))).unwrap();
+        }
+        // A family's sketch.
+        let mut h = super::software::drawn(bimcraft_core::sample::SAMPLE, profile, dark, false);
+        h.state_mut().edit_family("Table");
+        h.run();
+        if h.query_by_label("Extrusion").is_some() {
+            press(&mut h, "Extrusion");
+            h.run();
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("family-{name}.png"))).unwrap();
+        }
         for tool in ["Floor"] {
             let mut h = super::software::drawn(bimcraft_core::sample::SAMPLE, profile, dark, false);
             press(&mut h, tool);
