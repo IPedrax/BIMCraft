@@ -5,6 +5,8 @@
 //! BIMCraft ships no keynote table. A file is what offices keep: a line for each keynote, its key, its text and the key
 //! above it parted by tabs, with no headings and `#` before a remark; or a `.csv` or `.xlsx`, with or without headings.
 
+pub mod tags;
+
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use bimcraft_i18n::msg;
@@ -137,14 +139,16 @@ pub(crate) const TAGGED: &str = msg!("Tagged");
 /// A legend's rows: one for each element with a keynote, so that they count and pick what has it, with the keynote's text as
 /// its table has it, the text of the key above, and whether a tag of the element shows it.
 pub(crate) fn rows(m: &Model) -> Vec<(Id, &Element, Value)> {
-    let mut tags: BTreeSet<(Guid, &str)> = BTreeSet::new();
+    let mut labels: BTreeSet<(Guid, &str)> = BTreeSet::new();
     for e in m.elements.values() {
         if let Element::Tag(t) = e
             && let Some(label) = &t.label
         {
-            tags.insert((t.host, label));
+            labels.insert((t.host, label));
         }
     }
+    // A tag of a type for keynotes says it too, and one of a layer or of a place is a row of its own.
+    let shown: BTreeSet<Guid> = tags::shown(m).collect();
     let mut out = Vec::new();
     for (b, table) in bound(m) {
         let Some(p) = m.parameters.get(&b.parameter) else { continue };
@@ -159,7 +163,9 @@ pub(crate) fn rows(m: &Model) -> Vec<(Id, &Element, Value)> {
             let item: Option<&Item> = n.and_then(|n| table.items.get(n));
             let group = n.and_then(|n| parents.get(n).copied().flatten()).and_then(|n| table.items.get(n));
             let host = m.guid(id);
-            let tagged = tags.contains(&(host, b.parameter.as_str())) || b.title.as_deref().is_some_and(|t| tags.contains(&(host, t)));
+            let tagged = shown.contains(&host)
+                || labels.contains(&(host, b.parameter.as_str()))
+                || b.title.as_deref().is_some_and(|t| labels.contains(&(host, t)));
             let told = json!({
                 "id": id, "key": key, "text": item.map(|i| &i.title), "group": group.map(|i| &i.title), "tagged": tagged,
                 "category": e.category(), "type": parameters::type_entry(e).map(|(_, t)| t), "level": m.level_of(e).map(|l| m.guid(l)),
@@ -167,5 +173,6 @@ pub(crate) fn rows(m: &Model) -> Vec<(Id, &Element, Value)> {
             out.push((id, e, told));
         }
     }
+    out.extend(tags::rows(m));
     out
 }

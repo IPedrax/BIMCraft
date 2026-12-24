@@ -97,7 +97,14 @@ shipped.
   above), Tagged (a tag of the element shows its keynote), Category, Type, Level and Count. A filter of Tagged equals yes
   lists only what the drawings point at. It is worked out, so its cells aren't typed in.
 
-A keynote is a type's (or, with the scope changed, an element's). Materials have none yet.
+- **Written in BIMCraft**: `classification_table {system: "keynote", rows: [{code, title, parent, was}], remove_rows}` adds, changes, renumbers
+  and takes out rows, as the manager's System tab does in place. What has a number follows a row renumbered (`was`) or reworded, on types,
+  elements, materials and places; one taken out stays where it is, and `classification_check` lists it. A published table's rows are never edited.
+- **Tags of keynotes** (`tags.rs`) number a layer, a trim, an element or a place in a view: [the desktop](desktop.md). What such a tag
+  shows is in the legend too, tagged.
+
+A keynote is a type's (or, with the scope changed, an element's) or a material's: `material {parameters: {"Keynote Number": …}}`, kept by the
+material's GUID beside the types' values (`materials::values`).
 
 ## The AI step
 

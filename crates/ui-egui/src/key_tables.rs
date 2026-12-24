@@ -385,7 +385,7 @@ impl BimApp {
             }
         }
         if import {
-            let dialog = rfd::AsyncFileDialog::new().add_filter(t("Tables"), &["xlsx", "csv", "txt", "tsv"]);
+            let dialog = rfd::AsyncFileDialog::new().add_filter(t("Tables"), &["xlsx", "csv"]);
             self.ask_file(ctx, dialog, false, |app, path| app.key_table_file(path));
         }
         if export {
@@ -1196,6 +1196,9 @@ fn right(ui: &mut Ui, d: &mut KeyTablesDialog, m: &Model, table: &KeyTable, did:
         refused: &refused,
         tail: t("Click to add a row"),
         live: d.small.is_none(),
+        fixed: false,
+        tree: None,
+        picks: None,
     };
     let foot = if d.show_left { 110.0 } else { 26.0 };
     let size = vec2(ui.available_width(), (ui.available_height() - foot).max(80.0));
@@ -1231,8 +1234,7 @@ pub(crate) enum Picked {
 }
 
 /// The drop-down a pick is given in: "(none)" first, each key with what the table's first column says of it, a box to search a
-/// long table, and with `edit` "Edit Table…" last. `now` is the key picked, none where nothing is, which `nothing` says instead of
-/// "(none)" where it is given; `varies` where they differ.
+/// long table, and with `edit` "Edit Table…" last. `now` is the key picked, none where nothing is, `varies` where they differ.
 #[expect(clippy::too_many_arguments)]
 pub(crate) fn pick_list(
     ui: &mut Ui,
@@ -1243,11 +1245,38 @@ pub(crate) fn pick_list(
     varies: bool,
     edit: bool,
     label: &str,
-    nothing: Option<&str>,
 ) -> Option<Picked> {
-    let nothing = nothing.unwrap_or_else(|| t("(none)"));
     let none = KeyTable::default();
     let found = m.key_tables.get(table).unwrap_or(&none);
+    let first = found.columns.first();
+    let beside = |r: &key_tables::Row| {
+        first.map_or_else(String::new, |c| match r.values.get(&c.name) {
+            Some(v) if c.kind == ParameterKind::YesNo => t(if v == &json!(true) { "Yes" } else { "No" }).to_string(),
+            v => said(m, c.kind, v),
+        })
+    };
+    let rows = || found.in_order().into_iter().map(|(k, r)| (k.as_str(), beside(r))).collect();
+    let words = Words { label, nothing: t("(none)"), edit: edit.then(|| t("Edit Table…")) };
+    pick_row(ui, salt, (found.rows.len(), &rows), now, varies, &words)
+}
+
+/// What a list to pick from is called, what it says for nothing picked, and its last line, which goes to the list itself.
+pub(crate) struct Words<'a> {
+    pub(crate) label: &'a str,
+    pub(crate) nothing: &'a str,
+    pub(crate) edit: Option<&'a str>,
+}
+
+/// [`pick_list`] of any rows: how many there are, and each one's key and what is said beside it, asked while the list is open.
+pub(crate) fn pick_row<'a>(
+    ui: &mut Ui,
+    salt: impl std::hash::Hash + std::fmt::Debug,
+    (count, rows): (usize, &dyn Fn() -> Vec<(&'a str, String)>),
+    now: Option<&str>,
+    varies: bool,
+    words: &Words<'_>,
+) -> Option<Picked> {
+    let nothing = words.nothing;
     let shown = match now {
         _ if varies => RichText::new(t("<varies>")).color(pal().muted),
         Some(k) => RichText::new(k),
@@ -1268,7 +1297,7 @@ pub(crate) fn pick_list(
             // The row the arrows are on, which Enter takes: the first one found, once something is typed.
             let mut at = ui.data(|d| d.get_temp::<Option<usize>>(search_id)).flatten();
             let (mut moved, mut enter) = (0i32, false);
-            if found.rows.len() > UNSEARCHED {
+            if count > UNSEARCHED {
                 ui.input_mut(|i| {
                     moved = i.count_and_consume_key(Modifiers::NONE, Key::ArrowDown) as i32
                         - i.count_and_consume_key(Modifiers::NONE, Key::ArrowUp) as i32;
@@ -1291,17 +1320,8 @@ pub(crate) fn pick_list(
             if find.is_empty() && ui.selectable_label(now.is_none() && !varies, RichText::new(nothing).color(pal().muted)).clicked() {
                 out = Some(Picked::Nothing);
             }
-            let first = found.columns.first();
-            let rows = found.in_order();
-            let beside = |r: &key_tables::Row| {
-                first.map_or_else(String::new, |c| match r.values.get(&c.name) {
-                    Some(v) if c.kind == ParameterKind::YesNo => t(if v == &json!(true) { "Yes" } else { "No" }).to_string(),
-                    v => said(m, c.kind, v),
-                })
-            };
-            let found: Vec<_> = rows
+            let found: Vec<(&str, String)> = rows()
                 .into_iter()
-                .map(|(k, r)| (k, beside(r)))
                 .filter(|(k, b)| find.is_empty() || k.to_lowercase().contains(&find) || b.to_lowercase().contains(&find))
                 .collect();
             let last = found.len().min(LISTED);
@@ -1311,12 +1331,12 @@ pub(crate) fn pick_list(
             at = at.filter(|a| *a < last);
             ui.data_mut(|d| d.insert_temp(search_id, at));
             if enter && let Some((k, _)) = at.and_then(|a| found.get(a)) {
-                out = Some(Picked::Key((*k).clone()));
+                out = Some(Picked::Key(k.to_string()));
             }
             for (i, (k, beside)) in found.iter().take(LISTED).enumerate() {
-                let on = now == Some(k.as_str());
+                let on = now == Some(*k);
                 let weak = RichText::new(beside).color(pal().muted);
-                let row = Button::selectable(on, (k.as_str(), egui::Atom::grow(), weak)).min_size(vec2(ui.available_width(), 0.0));
+                let row = Button::selectable(on, (*k, egui::Atom::grow(), weak)).min_size(vec2(ui.available_width(), 0.0));
                 let r = ui.add(row);
                 if at == Some(i) {
                     ui.painter().rect_stroke(r.rect, 3.0, Stroke::new(1.0, pal().accent_ink), StrokeKind::Inside);
@@ -1324,17 +1344,17 @@ pub(crate) fn pick_list(
                         r.scroll_to_me(None);
                     }
                 }
-                r.widget_info(|| WidgetInfo::selected(Role::Button, true, on, k.as_str()));
+                r.widget_info(|| WidgetInfo::selected(Role::Button, true, on, *k));
                 if r.clicked() {
-                    out = Some(Picked::Key((*k).clone()));
+                    out = Some(Picked::Key(k.to_string()));
                 }
             }
             if found.len() > LISTED {
                 ui.label(RichText::new(tf("{} more: type to find one", &[&(found.len() - LISTED).to_string()])).color(pal().muted));
             }
-            if edit {
+            if let Some(edit) = words.edit {
                 ui.separator();
-                if ui.selectable_label(false, t("Edit Table…")).clicked() {
+                if ui.selectable_label(false, edit).clicked() {
                     out = Some(Picked::EditTable);
                 }
             }
@@ -1344,7 +1364,7 @@ pub(crate) fn pick_list(
             }
         });
     r.response.widget_info(|| {
-        let mut info = WidgetInfo::labeled(Role::ComboBox, true, label);
+        let mut info = WidgetInfo::labeled(Role::ComboBox, true, words.label);
         info.current_text_value = Some(now.unwrap_or_default().to_string());
         info
     });

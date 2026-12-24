@@ -1,15 +1,18 @@
 //! The Keynote tool: a click numbers the layer, the trim or the element under the pointer, or, with a number picked in the Options
 //! Bar, the place itself. What has no number yet, and a tag whose number is to change, is asked in a small dialog, which says
-//! whose the number is before it changes every tag of that. What a tag says is the core's (`bimcraft_core::keynotes`).
+//! whose the number is before it changes every tag of that. What a tag says is the core's (`bimcraft_core::classification::keynotes::tags`).
 
+use bimcraft_core::classification::Table;
+use bimcraft_core::classification::keynotes::KEYNOTE;
+use bimcraft_core::classification::keynotes::tags::{self as keynotes, Keeper, Note};
 use bimcraft_core::geom::P2;
-use bimcraft_core::keynotes::{self, Keeper, Note};
 use bimcraft_core::model::{Element, Id, Model, Tag};
 use bimcraft_i18n::msg;
 use egui::{Align, Context, Id as UiId, Layout, RichText, Ui, vec2};
 use serde_json::json;
 
-use crate::key_tables::{Picked, pick_list};
+use crate::classification::{ClassificationManager, Tab};
+use crate::key_tables::{Picked, Words, pick_row};
 use crate::lang::{t, tf};
 use crate::popup::Modal;
 use crate::style::pal;
@@ -97,15 +100,20 @@ fn under(ui: &mut Ui, text: &str) {
 
 /// What number `key` of the list says.
 fn text_of<'a>(m: &'a Model, key: &str) -> Option<&'a str> {
-    let (_, list) = keynotes::list(m)?;
-    list.rows.get(key)?.values.get(keynotes::TEXT)?.as_str()
+    m.keynote_row(key).ok().map(|i| i.title.as_str())
+}
+
+/// A number picked from `list`, with the words of each; `nothing` for none.
+fn pick_number(ui: &mut Ui, salt: &str, list: &Table, now: Option<&str>, label: &str, nothing: &str) -> Option<Picked> {
+    let rows = || list.items.iter().map(|i| (i.code.as_str(), i.title.clone())).collect();
+    pick_row(ui, salt, (list.items.len(), &rows), now, false, &Words { label, nothing, edit: Some(t("Edit Keynotes…")) })
 }
 
 impl BimApp {
     /// The number the Options Bar has for notes on places; none while the tool names what is under the pointer.
     pub(crate) fn keynote_of_place(&self) -> Option<&String> {
         let (_, list) = keynotes::list(&self.session.model)?;
-        self.keynote_note.as_ref().filter(|k| list.rows.contains_key(*k))
+        self.keynote_note.as_ref().filter(|k| list.items.iter().any(|i| i.code == **k))
     }
 
     /// The tag a click at `at` of view `view`, over `host`, would place, for its preview.
@@ -113,7 +121,11 @@ impl BimApp {
         let m = &self.session.model;
         let tag = self.material_tag_in_hand(view);
         match self.keynote_of_place() {
-            Some(key) => Some(Tag { view: Some(m.guid(view)), note: Some(Note { key: key.clone(), at }), ..tag }),
+            Some(key) => Some(Tag {
+                view: Some(m.guid(view)),
+                note: Some(Note { key: key.clone(), title: text_of(m, key).unwrap_or_default().to_string(), at }),
+                ..tag
+            }),
             None => keynote_at(m, &tag, host?, view, at, self.keynote_whole),
         }
     }
@@ -129,7 +141,7 @@ impl BimApp {
 
     /// A click of the Keynote tool at `at` of view `view`, over `host`.
     pub(crate) fn keynote_click(&mut self, host: Option<Id>, view: Id, at: P2) {
-        if keynotes::list(&self.session.model).is_none_or(|(_, l)| l.rows.is_empty()) {
+        if keynotes::list(&self.session.model).is_none_or(|(_, l)| l.items.is_empty()) {
             self.open_keynotes();
             return;
         }
@@ -139,7 +151,7 @@ impl BimApp {
         }
         let Some(host) = host else { return };
         if is_detail(&self.session.model, host) {
-            let note = Some(Note { key: String::new(), at });
+            let note = Some(Note { key: String::new(), title: String::new(), at });
             let tag = Tag { view: Some(self.session.model.guid(view)), note, ..self.material_tag_in_hand(view) };
             self.keynote_dialog = Some(KeynoteDialog { of: For::New { host, view, at }, tag, key: None, here: true, error: None });
             return;
@@ -182,15 +194,12 @@ impl BimApp {
         self.run("tag", p).is_some()
     }
 
-    /// Key Tables, on the project's keynotes, an empty list of them made where there is none.
+    /// The Classification Manager, on the project's keynotes.
     pub(crate) fn open_keynotes(&mut self) {
-        if keynotes::list(&self.session.model).is_none() && self.run("key_table", json!({"name": keynotes::TABLE, "rows": []})).is_none() {
-            return;
-        }
-        let name = keynotes::list(&self.session.model).map(|(n, _)| n.clone());
-        self.open_key_tables(name.as_deref(), None);
+        let d = self.classification.get_or_insert_with(|| ClassificationManager::new(&self.session.model));
+        (d.system, d.tab) = (KEYNOTE.to_string(), Tab::Setup);
         self.status = Status {
-            text: t("Import your keynotes here, or write them, then number the drawing.").into(),
+            text: t("Load your keynotes here, or write them, then number the drawing.").into(),
             error: false,
             folders: Vec::new(),
         };
@@ -210,23 +219,23 @@ impl BimApp {
             self.open_keynotes();
             return;
         }
-        let key = m.tagged_keynote(tag).map(|(k, _)| k.to_string());
+        let key = m.tagged_keynote(tag).map(|k| k.number.to_string());
         self.keynote_dialog = Some(KeynoteDialog { of: For::Tag(id), tag: tag.clone(), key, here: false, error: None });
     }
 
     /// The Options Bar's: what the tool numbers.
     pub(crate) fn keynote_options(&mut self, ui: &mut Ui) {
         let model = std::sync::Arc::clone(&self.session.model);
-        let Some((table, _)) = keynotes::list(&model).filter(|(_, l)| !l.rows.is_empty()) else {
+        let Some((_, list)) = keynotes::list(&model).filter(|(_, l)| !l.items.is_empty()) else {
             ui.label(RichText::new(t("The project has no keynotes yet.")).color(pal().muted));
-            if ui.button(t("Import or Write Keynotes…")).clicked() {
+            if ui.button(t("Load or Write Keynotes…")).clicked() {
                 self.open_keynotes();
             }
             return;
         };
-        // Another parameter has the name of the one that picks from the list: only places can be numbered.
-        if let Some(name) = keynotes::taken(&model) {
-            let why = tf("“{}” is a parameter of another kind here. Rename it in Project Parameters to number elements.", &[name]);
+        // Another parameter has the name of the one that holds a number: only places can be numbered.
+        if let Some(name) = keynotes::in_the_way(&model) {
+            let why = tf("“{}” is a parameter of another kind here. Rename it in Project Parameters to number elements.", &[&name]);
             ui.label(RichText::new(why).color(pal().error));
             ui.separator();
         }
@@ -239,7 +248,7 @@ impl BimApp {
         let under = t("What Is Under the Pointer");
         let picked = ui
             .allocate_ui(vec2(NOTE_WIDTH, ui.spacing().interact_size.y), |ui| {
-                pick_list(ui, "keynote-tool", &model, table, now.as_deref(), false, true, t("Note:"), Some(under))
+                pick_number(ui, "keynote-tool", list, now.as_deref(), t("Note:"), under)
             })
             .inner;
         match picked {
@@ -258,7 +267,7 @@ impl BimApp {
             For::Tag(id) => !matches!(model.elements.get(id), Some(Element::Tag(t)) if *t == d.tag),
             For::New { host, .. } => !model.elements.contains_key(host),
         };
-        let Some((table, _)) = keynotes::list(&model).filter(|_| !gone) else { return };
+        let Some((_, list)) = keynotes::list(&model).filter(|_| !gone) else { return };
         let keeper = model.keynote_keeper(&d.tag);
         let title = if matches!(d.of, For::Tag(_)) { msg!("Change Keynote") } else { msg!("Keynote") };
         let (mut ok, mut cancel, mut edit) = (false, false, false);
@@ -267,13 +276,13 @@ impl BimApp {
         let r = Modal::new(UiId::unique("keynote"), t(title)).width(440.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 match &keeper {
-                    Some(k) => ui.label(RichText::new(said(k, model.tagged_keynote(&d.tag).map(|(k, _)| k))).strong()),
+                    Some(k) => ui.label(RichText::new(said(k, model.tagged_keynote(&d.tag).map(|k| k.number))).strong()),
                     None => ui.label(RichText::new(t("This has no type or material to keep a number.")).color(pal().muted)),
                 };
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     ui.label(t("Number:"));
-                    match pick_list(ui, "keynote-dialog", &model, table, d.key.as_deref(), false, true, t("Number:"), None) {
+                    match pick_number(ui, "keynote-dialog", list, d.key.as_deref(), t("Number:"), t("(none)")) {
                         Some(Picked::Key(key)) => (d.key, d.error) = (Some(key), None),
                         Some(Picked::Nothing) => d.key = None,
                         Some(Picked::EditTable) => edit = true,

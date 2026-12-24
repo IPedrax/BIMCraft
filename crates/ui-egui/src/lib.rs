@@ -80,6 +80,7 @@ pub mod icons;
 mod image_grips;
 mod inquiry;
 mod key_tables;
+mod keynote_list;
 mod keynote_tool;
 pub mod lang;
 mod leveltypes;

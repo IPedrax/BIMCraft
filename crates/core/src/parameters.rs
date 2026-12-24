@@ -99,10 +99,9 @@ pub struct DictionaryRef {
 /// The categories whose elements have no type: a type parameter can't be for them. A room's type is its room type.
 pub const TYPELESS: [&str; 5] = ["stair", "ramp", "mass", "project", "material"];
 
-/// Whether a type parameter of `kind` can't be for `category`. A material has no type, but holds a pick from a key table beside types
-/// that do: its keynote.
-pub fn typeless(category: &str, kind: ParameterKind) -> bool {
-    TYPELESS.contains(&category) && !(kind == ParameterKind::Key && category == crate::materials::CATEGORY)
+/// Whether a type parameter can't be for `category`. A material has no type, but holds a `keynote` beside types that do, by its own GUID.
+pub fn typeless(category: &str, keynote: bool) -> bool {
+    TYPELESS.contains(&category) && !(keynote && category == crate::materials::CATEGORY)
 }
 
 /// The category of project parameters a family's elements are.
@@ -149,10 +148,11 @@ pub fn value_of<'a>(m: &Model, e: &'a Element, name: &str, p: &'a ProjectParamet
     }
 }
 
-/// The category of parameters the library's type entry `kind` and `name` is for.
+/// The category of parameters the library's type entry `kind` and `name` is for, or a material's.
 pub(crate) fn category_of_type(m: &Model, kind: &LibKind, name: &str) -> Option<String> {
     match kind {
         LibKind::Type(c) => Some(c.clone()),
+        LibKind::Material => Some(crate::materials::CATEGORY.to_string()),
         LibKind::FamilyType => {
             let (family, _) = name.split_once(": ")?;
             Some(family_category(m.families.get(family)?.category).to_string())
@@ -164,8 +164,8 @@ pub(crate) fn category_of_type(m: &Model, kind: &LibKind, name: &str) -> Option<
 /// A family with a parameter of `name` that isn't tied to `p`, the project's of that name.
 pub(crate) fn family_clash<'a>(m: &'a Model, name: &str, p: &ProjectParameter) -> Option<&'a str> {
     let own = m.library.guid(&LibKind::Parameter, name);
-    // A family with a Type Mark, a Mark, Comments or a Keynote of its own keeps it: its elements read that one.
-    if own.is_some_and(|own| own == crate::keynotes::GUID || crate::type_mark::ALL.iter().any(|g| g.guid == own)) {
+    // A family with a Type Mark, a Mark or Comments of its own keeps it: its elements read that one.
+    if own.is_some_and(|own| crate::type_mark::ALL.iter().any(|g| g.guid == own)) {
         return None;
     }
     let ours = |g: Guid| Some(g) == own || p.same_as.contains(&g);
@@ -659,15 +659,12 @@ pub fn plan(m: &Model, rows: &[Definition], choices: &Choices) -> Vec<Planned> {
                     one.status = "create";
                 }
                 one.categories = cats.into_iter().collect();
-                // Another project's keynotes come as the text they say, which only types hold.
-                if row.guid == Some(crate::keynotes::GUID) && one.kind != ParameterKind::Key {
-                    one.categories.retain(|c| c != crate::materials::CATEGORY);
-                }
             }
         }
+        let keynote = row.guid.is_some_and(crate::classification::keynotes::tags::is_guid);
         if one.status != "conflict"
             && one.scope == Scope::Type
-            && let Some(c) = one.categories.iter().find(|c| typeless(c, one.kind))
+            && let Some(c) = one.categories.iter().find(|c| typeless(c, keynote))
         {
             let note = format!("{c}s have no types: make it an instance parameter, or take {c} off");
             one.status = "conflict";
