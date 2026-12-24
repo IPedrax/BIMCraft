@@ -576,7 +576,18 @@ Visibility/Graphics, as Revit's (`graphics::ANNOTATION`; `category_of` gives it 
 stays `view3d`, which the lookup and the commands ask by): a plan hides it with the category, as an element (Hide in View, the
 `graphics` command's `hide_elements`, `camera`/`cameras` in its `hide`) or for the moment (HH, HC, HI, IC), and then
 neither draws nor picks it, nor snaps to it (`render::camera_at` asks the plan's `Look`); other plans of the level still show it.
-`graphics::draws` is what every hide path asks of an element (whether views draw its `category_of`), not of its `category()`. Orbiting, panning or zooming a camera view writes its eye and target back
+`graphics::draws` is what every hide path asks of an element (whether views draw its `category_of`), not of its `category()`.
+A camera view selected alone in Modify shows the mark's interactive grips in the window: a square at the eye (`E`) and a
+circle at the target (`T`) with the sight line highlighted, drawn as overlay (`BimApp::camera_grip_overlay`) and never in
+`render::camera_mark`, `render::plan`, export or sheets. `render::camera_part_at` gives the visible camera part under a
+pixel of the plan (the nearest eye/target node within 8 px first, target before eye on a tie, then the inner line within
+5 px, leaving out cameras another level or `Look` hides); `render::camera_at` keeps its own body/lens/name hit for picking
+and snapping. Dragging the `E` grip moves only `eye` in plan, dragging `T` moves only `target`, and dragging the line moves
+both together, each keeping the heights `eye.z` and `target.z` (the camera stays on its level). On release the UI runs
+one `move`: `move {"ids":[id],"by":[dx,dy],"end":"eye"|"target"}` moves one camera point (keeping the other point and every
+projection field, never resetting `perspective`, `oblique` or `axonometric`), and the existing `move` without `end` moves
+both points. A camera's body, lens and name start no drag; grip drags snap without the camera itself (`snap_without`),
+Shift squares a node off the other point, and Escape or a quick click commits nothing. Orbiting, panning or zooming a camera view writes its eye and target back
 once the hand and the wheel have let it be (`view3d` reads the on-screen `Camera::eye` back into the view), so leaving it and returning comes
 back to where it was left. A camera moved elsewhere — its mark dragged on a plan, a command, undo — moves the view already showing
 it: `Orbit::built` holds the camera the picture was built from, and a difference with the model's means the picture stands from the

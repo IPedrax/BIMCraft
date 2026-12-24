@@ -8379,7 +8379,7 @@ impl Camera {
         let (dx, dy) = (e.0 - o.0, e.1 - o.1);
         let shown = dx * dx + dy * dy;
         // Less than a twentieth of a pixel for 100 m: square to the picture.
-        (axis < 3 && shown > (0.05 / 1e5f64).powi(2)).then(|| ((to.0 - from.0) * dx + (to.1 - from.1) * dy) / shown)
+        (axis < 3 && shown > (0.05 / 1e5f64).powi(2)).then_some(((to.0 - from.0) * dx + (to.1 - from.1) * dy) / shown)
     }
 
     fn project_xy(&self, p: P3) -> (f64, f64) {
@@ -10571,6 +10571,199 @@ mod tests {
         let flat = s.model.default_3d().unwrap_or_default();
         let e = s.execute("move", &json!({"ids": [flat], "by": [100.0, 0.0]})).unwrap_err();
         assert!(e.contains("has no place in plan"), "{e}");
+    }
+
+    /// `move` with `end: eye` changes only the eye in plan, keeping its height and the target byte for byte.
+    #[test]
+    fn move_end_eye_moves_only_the_eye_in_plan_and_keeps_its_height_and_target() {
+        use serde_json::json;
+        let mut s = house();
+        let r = s.execute("camera", &json!({"eye": [-1000.0, 3000.0, 1600.0], "target": [4000.0, 3000.0, 1200.0]})).unwrap();
+        let id = r["id"].as_u64().unwrap();
+        let target = json!([4000.0, 3000.0, 1200.0]);
+        let moved = s.execute("move", &json!({"ids": [id], "by": [1500.0, -500.0], "end": "eye"})).unwrap();
+        assert_eq!(moved, json!({"moved": [id], "end": "eye"}));
+        let Some(Element::View3D(v)) = s.model.elements.get(id) else { panic!("the camera view is there") };
+        assert_eq!(v.camera.unwrap().eye, [500.0, 2500.0, 1600.0]);
+        assert_eq!(v.camera.unwrap().target, [4000.0, 3000.0, 1200.0]);
+        assert_eq!(serde_json::to_value(v.camera.unwrap().target).unwrap(), target);
+    }
+
+    /// `move` with `end: target` changes only the target in plan, keeping the eye.
+    #[test]
+    fn move_end_target_moves_only_the_target_and_keeps_the_eye() {
+        use serde_json::json;
+        let mut s = house();
+        let r = s.execute("camera", &json!({"eye": [-1000.0, 3000.0, 1600.0], "target": [4000.0, 3000.0, 1200.0]})).unwrap();
+        let id = r["id"].as_u64().unwrap();
+        let moved = s.execute("move", &json!({"ids": [id], "by": [0.0, 1500.0], "end": "target"})).unwrap();
+        assert_eq!(moved, json!({"moved": [id], "end": "target"}));
+        let Some(Element::View3D(v)) = s.model.elements.get(id) else { panic!("the camera view is there") };
+        assert_eq!(v.camera.unwrap().eye, [-1000.0, 3000.0, 1600.0]);
+        assert_eq!(v.camera.unwrap().target, [4000.0, 4500.0, 1200.0]);
+    }
+
+    /// Moving a camera's eye or target keeps every other field of the view: perspective, lens, parallel frame, oblique,
+    /// axonometric, graphics, section box, display, work plane, background, scope box and name.
+    #[test]
+    fn move_end_camera_preserves_projection_and_other_view_fields() {
+        use serde_json::json;
+        let mut s = house();
+        let r = s.execute("camera", &json!({"eye": [-1000.0, 3000.0, 1600.0], "target": [4000.0, 3000.0, 1200.0], "lens": 50.0})).unwrap();
+        let id = r["id"].as_u64().unwrap();
+        s.execute("axonometric", &json!({"view": id, "kind": "military", "angle": 30.0, "scale": 0.7})).unwrap();
+        let before = match s.model.elements.get(id) {
+            Some(Element::View3D(v)) => v.clone(),
+            _ => panic!("the camera view is there"),
+        };
+        assert_eq!(before.perspective, Some(crate::model::Perspective { lens: 50.0, on: false }));
+        assert!(before.oblique.is_some() && before.oblique_angle == Some(30.0) && before.oblique_scale == Some(0.7));
+        s.execute("move", &json!({"ids": [id], "by": [500.0, -250.0], "end": "eye"})).unwrap();
+        let after = match s.model.elements.get(id) {
+            Some(Element::View3D(v)) => v.clone(),
+            _ => panic!("the camera view is there"),
+        };
+        let expected = crate::model::View3D {
+            camera: Some(crate::model::ViewCamera { eye: [-500.0, 2750.0, 1600.0], target: [4000.0, 3000.0, 1200.0] }),
+            ..before.clone()
+        };
+        assert_eq!(after, expected, "only the eye's x and y changed");
+        s.execute("move", &json!({"ids": [id], "by": [100.0, 200.0], "end": "target"})).unwrap();
+        let after = match s.model.elements.get(id) {
+            Some(Element::View3D(v)) => v.clone(),
+            _ => panic!("the camera view is there"),
+        };
+        let expected = crate::model::View3D {
+            camera: Some(crate::model::ViewCamera { eye: [-500.0, 2750.0, 1600.0], target: [4100.0, 3200.0, 1200.0] }),
+            ..before
+        };
+        assert_eq!(after, expected, "only the target's x and y changed");
+    }
+
+    /// `move` with `end` refuses several ids, a non-camera, a view without a camera, a dz and an unknown end, changing
+    /// neither the model, the history nor dirty.
+    #[test]
+    fn move_end_for_a_camera_refuses_bad_requests() {
+        use serde_json::json;
+        let mut s = house();
+        let r = s.execute("camera", &json!({"eye": [-1000.0, 3000.0, 1600.0], "target": [4000.0, 3000.0, 1200.0]})).unwrap();
+        let id = r["id"].as_u64().unwrap();
+        s.execute("perspective", &json!({})).unwrap();
+        let flat = s.model.default_3d().unwrap_or_default();
+        let wall = s.model.elements.iter().find_map(|(id, e)| matches!(e, Element::Wall(_)).then_some(*id)).unwrap();
+        let (model, steps, dirty) = (s.model.clone(), s.history().len(), s.dirty());
+        for params in [
+            json!({"ids": [id, wall], "by": [10.0, 0.0], "end": "eye"}),
+            json!({"ids": [wall], "by": [10.0, 0.0], "end": "eye"}),
+            json!({"ids": [flat], "by": [10.0, 0.0], "end": "target"}),
+            json!({"ids": [id], "by": [10.0, 20.0, 30.0], "end": "eye"}),
+            json!({"ids": [id], "by": [10.0, 0.0], "end": "middle"}),
+        ] {
+            let e = s.execute("move", &params).unwrap_err();
+            assert!(e.starts_with("move: "), "{params}: {e}");
+            assert_eq!(s.model, model, "{params}: the model is untouched");
+            assert_eq!(s.history().len(), steps, "{params}: no history step");
+            assert_eq!(s.dirty(), dirty, "{params}: dirty is untouched");
+        }
+        let e = s.execute("move", &json!({"ids": [flat], "by": [10.0, 0.0], "end": "eye"})).unwrap_err();
+        assert!(e.starts_with("move: ") && e.contains("has no camera to move"), "{e}");
+    }
+
+    /// Moving an eye or target onto the other point in 3D is refused by the model check and rolled back.
+    #[test]
+    fn move_end_that_puts_the_eye_on_the_target_is_refused_by_check() {
+        use serde_json::json;
+        let mut s = house();
+        let r = s.execute("camera", &json!({"eye": [0.0, 0.0, 1200.0], "target": [4000.0, 0.0, 1200.0]})).unwrap();
+        let id = r["id"].as_u64().unwrap();
+        let before = s.model.clone();
+        let steps = s.history().len();
+        let e = s.execute("move", &json!({"ids": [id], "by": [4000.0, 0.0], "end": "eye"})).unwrap_err();
+        assert!(e.contains("eye is on its target"), "{e}");
+        assert_eq!(s.model, before, "the move rolled back");
+        assert_eq!(s.history().len(), steps, "no history step");
+    }
+
+    /// `camera_part_at` finds the eye, target and line with node priority, nearest node, target tie-break, no line past
+    /// the ends, only grips for a zero-length line, and deterministic choice between cameras; `camera_at` is unchanged.
+    #[test]
+    fn camera_part_at_finds_eye_target_and_line_with_priority() {
+        use crate::geom::P2;
+        use crate::render::{CAMERA_LINE_REACH, CAMERA_NODE_REACH, CameraPart, View, camera_at, camera_part_at};
+        use serde_json::json;
+        let mut s = house();
+        let r = s.execute("camera", &json!({"eye": [1000.0, 3000.0, 1600.0], "target": [4000.0, 3000.0, 1200.0]})).unwrap();
+        let id = r["id"].as_u64().unwrap();
+        let v = View { scale: 0.1, cx: 0.0, cy: 0.0, width: 1000, height: 1000, angle: 0.0 };
+        let eye = v.px(P2(1000.0, 3000.0));
+        let target = v.px(P2(4000.0, 3000.0));
+        assert_eq!((eye, target), ((600.0, 200.0), (900.0, 200.0)));
+        assert_eq!(camera_part_at(&s.model, 100000, &v, eye), Some((id, CameraPart::Eye)));
+        assert_eq!(camera_part_at(&s.model, 100000, &v, target), Some((id, CameraPart::Target)));
+        assert_eq!(camera_part_at(&s.model, 100000, &v, (750.0, 200.0)), Some((id, CameraPart::Line)));
+        // A node's own reach wins over the line beneath it.
+        assert_eq!(camera_part_at(&s.model, 100000, &v, (605.0, 200.0)), Some((id, CameraPart::Eye)));
+        assert_eq!(camera_part_at(&s.model, 100000, &v, (895.0, 200.0)), Some((id, CameraPart::Target)));
+        // Past the end of the segment, the line does not reach.
+        assert_eq!(camera_part_at(&s.model, 100000, &v, (910.0, 200.0)), None);
+        // A short line: the nearest node wins; a tie goes to the target.
+        let short = s.execute("camera", &json!({"eye": [1000.0, 1000.0, 1600.0], "target": [1150.0, 1000.0, 1200.0]})).unwrap();
+        let short_id = short["id"].as_u64().unwrap();
+        let a = v.px(P2(1000.0, 1000.0));
+        let b = v.px(P2(1150.0, 1000.0));
+        assert_eq!(camera_part_at(&s.model, 100000, &v, (a.0 + 2.0, a.1)), Some((short_id, CameraPart::Eye)));
+        assert_eq!(camera_part_at(&s.model, 100000, &v, ((a.0 + b.0) / 2.0, a.1)), Some((short_id, CameraPart::Target)));
+        // A zero-length line has only grips, with the target on top.
+        let down = s.execute("camera", &json!({"eye": [2000.0, 2000.0, 1600.0], "target": [2000.0, 2000.0, 1200.0]})).unwrap();
+        let down_id = down["id"].as_u64().unwrap();
+        let same = v.px(P2(2000.0, 2000.0));
+        assert_eq!(camera_part_at(&s.model, 100000, &v, same), Some((down_id, CameraPart::Target)));
+        assert_eq!(camera_part_at(&s.model, 100000, &v, (same.0 + 10.0, same.1)), None);
+        // NaN and a zero scale find no zone.
+        assert_eq!(camera_part_at(&s.model, 100000, &v, (f32::NAN, 200.0)), None);
+        let zero = View { scale: 0.0, ..v };
+        assert_eq!(camera_part_at(&s.model, 100000, &zero, eye), None);
+        // Two cameras on the same point: the lower id wins.
+        let first = s.execute("camera", &json!({"eye": [6000.0, 6000.0, 1600.0], "target": [6500.0, 6000.0, 1200.0]})).unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        let second = s.execute("camera", &json!({"eye": [6000.0, 6000.0, 1600.0], "target": [6500.0, 6000.0, 1200.0]})).unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        let at = v.px(P2(6000.0, 6000.0));
+        assert_eq!(camera_part_at(&s.model, 100000, &v, at), Some((first.min(second), CameraPart::Eye)));
+        // `camera_at` still finds the eye by the mark and does not move to the target or line.
+        let body = (eye.0 - 10.0, eye.1);
+        assert_eq!(camera_at(&s.model, 100000, &v, body), Some((id, P2(1000.0, 3000.0))));
+        let _ = (CAMERA_NODE_REACH, CAMERA_LINE_REACH);
+    }
+
+    /// Hidden cameras and cameras on another level are left out of `camera_part_at`, while `camera_at` still finds the
+    /// visible mark's eye.
+    #[test]
+    fn camera_part_at_skips_hidden_and_other_level_cameras() {
+        use crate::geom::P2;
+        use crate::render::{CameraPart, View, camera_at, camera_part_at};
+        use serde_json::json;
+        let mut s = house();
+        let r = s.execute("camera", &json!({"eye": [1000.0, 3000.0, 1600.0], "target": [4000.0, 3000.0, 1200.0]})).unwrap();
+        let id = r["id"].as_u64().unwrap();
+        let v = View { scale: 0.1, cx: 0.0, cy: 0.0, width: 1000, height: 1000, angle: 0.0 };
+        let eye = v.px(P2(1000.0, 3000.0));
+        assert_eq!(camera_part_at(&s.model, 100000, &v, eye), Some((id, CameraPart::Eye)));
+        assert_eq!(camera_at(&s.model, 100000, &v, (eye.0 - 10.0, eye.1)), Some((id, P2(1000.0, 3000.0))));
+        // Raised to Level 2: gone from Level 1's plan.
+        s.execute("camera", &json!({"view": id, "eye": [1000.0, 3000.0, 4000.0]})).unwrap();
+        assert_eq!(camera_part_at(&s.model, 100000, &v, eye), None);
+        s.execute("graphics", &json!({"view": 100000, "hide": ["cameras"]})).unwrap();
+        assert_eq!(camera_part_at(&s.model, 100000, &v, eye), None);
+        // Back on Level 1, hidden by category: still out of the drag zones.
+        s.execute("camera", &json!({"view": id, "eye": [1000.0, 3000.0, 1600.0]})).unwrap();
+        assert_eq!(camera_part_at(&s.model, 100000, &v, eye), None);
+        s.execute("graphics", &json!({"view": 100000, "show": ["cameras"]})).unwrap();
+        assert_eq!(camera_part_at(&s.model, 100000, &v, eye), Some((id, CameraPart::Eye)));
+        s.execute("graphics", &json!({"view": 100000, "hide_elements": [id]})).unwrap();
+        assert_eq!(camera_part_at(&s.model, 100000, &v, eye), None);
     }
 
     #[test]
