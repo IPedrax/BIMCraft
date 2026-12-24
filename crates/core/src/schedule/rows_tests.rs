@@ -185,3 +185,17 @@ fn kept_rows_are_the_full_table_after_random_edits_of_the_other_kinds() {
     s.reset(tower_on(Plate::SMALL, 1).unwrap(), None);
     held(&mut s, 11, 40, edit_more);
 }
+
+#[test]
+fn the_hidden_columns_are_there_for_a_window_to_show_and_for_nothing_else() {
+    let mut s = tower();
+    run(&mut s, "schedule", json!({"name": "Doors", "category": "door", "fields": ["Mark", {"name": "Width", "hidden": true}, "Type"]}));
+    let id = first(&s, "schedule");
+    let Some(crate::model::Element::Schedule(sc)) = s.model.elements.get(id).cloned() else { panic!("the schedule") };
+    let names = |t: &super::Table| t.columns.iter().map(|c| c.field.clone()).collect::<Vec<_>>();
+    assert_eq!(names(&table_kept(&s.model, Some(id), &sc).unwrap()), ["Mark", "Type"]);
+    let all = super::table_with_hidden(&s.model, Some(id), &sc).unwrap();
+    assert_eq!(names(&all), ["Mark", "Width", "Type"]);
+    assert!(all.rows.iter().all(|r| r[1].as_f64().is_some_and(|w| w > 0.0)));
+    assert_eq!(names(&table_kept(&s.model, Some(id), &sc).unwrap()), ["Mark", "Type"], "the two are kept apart");
+}

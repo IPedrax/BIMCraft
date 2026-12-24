@@ -124,6 +124,7 @@ pub mod revit;
 mod ribbon;
 mod roof_edges;
 mod scale;
+mod schedgrid;
 mod scope_box;
 mod script;
 mod section;
@@ -183,9 +184,9 @@ use bimcraft_core::units::Units;
 use bimcraft_core::{element_json, render, schedule, stairs};
 use egui::containers::menu::{MenuButton, SubMenuButton};
 use egui::{
-    Align, Align2, Area, CentralPanel, Color32, ComboBox, Context, CornerRadius, Event, FontId, Frame, Grid, Id as UiId, Key,
-    KeyboardShortcut, Layout, Margin, Modifiers, Order, Panel, Popup, Pos2, Rect, Response, RichText, Role, ScrollArea, Sense, Stroke,
-    StrokeKind, TextEdit, Ui, UiBuilder, ViewportCommand, WidgetInfo, pos2, vec2,
+    Align, Align2, Area, CentralPanel, Color32, ComboBox, Context, CornerRadius, Event, FontId, Frame, Id as UiId, Key, KeyboardShortcut,
+    Layout, Margin, Modifiers, Order, Panel, Popup, Pos2, Rect, Response, RichText, Role, ScrollArea, Sense, Stroke, StrokeKind, TextEdit,
+    Ui, UiBuilder, ViewportCommand, WidgetInfo, pos2, vec2,
 };
 use serde_json::{Value, json};
 
@@ -891,6 +892,8 @@ pub struct BimApp {
     passive: bool,
     /// A pick made on a schedule row, applied after every view has drawn, so one frame shows one selection.
     pending_pick: Option<(Vec<Id>, Modifiers)>,
+    /// How each schedule on screen is scrolled, zoomed and picked (`schedgrid.rs`).
+    schedule_views: HashMap<Sheet, schedgrid::View>,
     /// Each schedule row drawn this frame: its rectangle on screen and the elements it lists, so a click in a passive
     /// view can both make it active and pick the row.
     schedule_rows: Vec<(Sheet, Rect, Vec<Id>)>,
@@ -2395,6 +2398,7 @@ impl BimApp {
             tab_pane: Rect::NOTHING,
             passive: false,
             pending_pick: None,
+            schedule_views: HashMap::new(),
             schedule_rows: Vec::new(),
             docking: dock::Docking::default(),
             dragging: None,
@@ -3785,6 +3789,11 @@ impl BimApp {
             self.status = Status::default();
             return;
         }
+        // So it does the heading or the cell being written in a schedule.
+        if self.schedule_writes() && pressed(Modifiers::NONE, Key::Escape) {
+            self.schedule_escape();
+            return;
+        }
         // Space in Walls' Outline's Offset field turns a centre-line offset from the inside to the outside, instead of
         // typing a space.
         if self.outline_pending
@@ -3898,6 +3907,7 @@ impl BimApp {
         // Contextual keys of a tool: Esc, Enter, Tab, Backspace, Space and the arrows are reserved.
         if pressed(Modifiers::NONE, Key::Escape) {
             self.typed.clear();
+            self.schedule_escape();
             // A custom fill pattern picked is brought back, as Underlay Settings' Move or Rotate is stopped.
             if !self.cancel_pattern_pick() && !self.cancel_underlay_edit() {
                 self.escape();
@@ -5373,7 +5383,7 @@ impl BimApp {
                     ed.zoom_to_fit();
                 }
             }
-            Sheet::Schedule(_) | Sheet::Table(_) => {}
+            Sheet::Schedule(_) | Sheet::Table(_) => self.schedule_view().zoom = 1.0,
         }
     }
 
@@ -7735,6 +7745,7 @@ impl BimApp {
                 self.edit_type();
             }
         });
+        self.schedule_panel(ui);
         self.clipboard_panel(ui);
         // Create Group, and with a group or a member selected, Revit's Group panel.
         self.group_panels(ui);
@@ -8358,6 +8369,11 @@ impl BimApp {
         }
         // Nothing to set: Modify, and a paste being placed.
         if self.context().is_none() && matches!(self.tool, Tool::Modify | Tool::Paste | Tool::PickLevel) && self.note_edit.is_none() {
+            self.options_rect = Rect::NOTHING;
+            return;
+        }
+        // Over a schedule it would hide the controls of the grid, whose rows pick what a contextual tab is of; the ribbon names it.
+        if matches!(self.sheet, Sheet::Schedule(_) | Sheet::Table(_)) && self.tool == Tool::Modify {
             self.options_rect = Rect::NOTHING;
             return;
         }
@@ -9897,166 +9913,6 @@ impl BimApp {
                 _ => None,
             },
             _ => None,
-        }
-    }
-
-    /// The schedule on screen as a plain, readable table: headings, rows and totals as data. The sheet, PDF and exports
-    /// carry the appearance, field formatting, conditional looks and rules; a click on a row picks the elements it lists.
-    fn schedule(&mut self, ui: &mut Ui) {
-        if let Some(id) = self.showing_panel_schedule() {
-            return self.panel_schedule_view(ui, id);
-        }
-        if let Some(id) = self.showing_rebar_detail() {
-            return self.rebar_detail_view(ui, id);
-        }
-        let Some((id, sc)) = self.shown_schedule() else { return };
-        let groups = self.context_items();
-        let levels = self.level_choices();
-        let mut chosen = None;
-        Frame::new().fill(pal().surface).inner_margin(16.0).show(ui, |ui| {
-            ui.set_min_size(ui.available_size());
-            let ground = ui.interact(ui.max_rect(), ui.scope_id().with("schedule menu"), egui::Sense::click());
-            context::menu(&ground, &groups, &levels, &mut chosen);
-            let name = self.view_name(self.sheet);
-            ui.label(RichText::new(&name).heading());
-            // Its own page lists everything; its sheets, less.
-            if sc.visible_in.as_ref().is_some_and(schedule::VisibleIn::is_sheet) {
-                ui.label(RichText::new(t("On a sheet, this lists only what that sheet's plans show.")).color(pal().muted));
-            }
-            // A column just added is in the table drawn now: the table kept for this state of the project is this frame's.
-            let added = self.schedule_note(ui, &sc);
-            let sc = added.then(|| self.shown_schedule()).flatten().map_or(sc, |(_, sc)| sc);
-            ui.add_space(8.0);
-            match schedule::table_kept(&self.session.model, id, &sc) {
-                Err(e) => {
-                    ui.label(e);
-                }
-                Ok(t) if t.rows.is_empty() => {
-                    ui.label(RichText::new(tf("No rows yet: the {} is empty.", &[&name.to_lowercase()])).color(pal().muted));
-                }
-                Ok(table) => {
-                    let model = Arc::clone(&self.session.model);
-                    let (units, decimals, signs) = (model.units, model.decimals, model.signs.clone());
-                    let show_units = self.show_units;
-                    let suppress = sc.suppress_zero;
-                    let said_with = |c: &schedule::Column, format: Option<&schedule::FieldFormat>, v: &Value| -> String {
-                        // As on the sheet: a cell whose value is zero is left empty when the schedule says so.
-                        if suppress && v.as_f64() == Some(0.0) {
-                            return String::new();
-                        }
-                        let text = schedule::shown_formatted(
-                            schedule::Show {
-                                units,
-                                display: &model.display,
-                                decimals,
-                                show_units,
-                                signs: signs.clone(),
-                                rounding: model.rounding,
-                            },
-                            c.kind,
-                            format,
-                            v,
-                        );
-                        if v.is_boolean() { t(&text).to_string() } else { text }
-                    };
-                    let said = |c: &schedule::Column, v: &Value| {
-                        schedule::affixed(c.prefix.as_deref(), c.suffix.as_deref(), said_with(c, c.format.as_ref(), v))
-                    };
-                    let said_total = |c: &schedule::Column, v: &Value| {
-                        schedule::affixed(
-                            c.total_prefix.as_deref(),
-                            c.total_suffix.as_deref(),
-                            said_with(c, c.total_format.as_ref().or(c.format.as_ref()), v),
-                        )
-                    };
-                    let selected: Vec<bool> = table.ids.iter().map(|ids| ids.iter().any(|id| self.selection.contains(id))).collect();
-                    let mut rows: Vec<(Rect, Vec<Id>)> = Vec::new();
-                    let mut table_rect = Rect::NOTHING;
-                    ScrollArea::both().show(ui, |ui| {
-                        let shaded = selected.clone();
-                        let row_color = move |row: usize, style: &egui::Style| match row.checked_sub(1).and_then(|r| shaded.get(r)) {
-                            Some(true) => Some(style.visuals.selection.bg_fill.gamma_multiply(0.35)),
-                            _ => None,
-                        };
-                        let grid = Grid::new(("schedule", &sc.name))
-                            .striped(false)
-                            .with_row_color(row_color)
-                            .spacing(vec2(18.0, 6.0))
-                            .show(ui, |ui| {
-                                for c in &table.columns {
-                                    let heading_col = schedule::Column { heading: t(&c.heading).to_string(), ..c.clone() };
-                                    let show = schedule::unit_show(&model.display, show_units, c.kind, c.format.as_ref());
-                                    let text =
-                                        schedule::heading_shown(units, &model.display, show, schedule::TextCase::AsTyped, &heading_col);
-                                    ui.label(RichText::new(text).strong());
-                                }
-                                ui.end_row();
-                                for ((row, ids), &selected) in table.rows.iter().zip(&table.ids).zip(&selected) {
-                                    let mut bounds = Rect::NOTHING;
-                                    for (v, c) in row.iter().zip(&table.columns) {
-                                        let text = said(c, v);
-                                        let mut rich = RichText::new(&text);
-                                        if selected {
-                                            rich = rich.strong();
-                                        }
-                                        let r = ui.add(egui::Label::new(rich));
-                                        r.widget_info(|| WidgetInfo::selected(Role::Button, true, selected, &text));
-                                        bounds = if bounds.is_finite() { bounds.union(r.rect) } else { r.rect };
-                                    }
-                                    ui.end_row();
-                                    if bounds.is_finite() {
-                                        rows.push((bounds, ids.clone()));
-                                    }
-                                }
-                                if let Some(totals) = &table.totals {
-                                    for (i, (v, c)) in totals.iter().zip(&table.columns).enumerate() {
-                                        let text = match v {
-                                            Value::Null if i == 0 => {
-                                                sc.total_label.clone().unwrap_or_else(|| t(schedule::summary_word(&sc)).to_string())
-                                            }
-                                            v => said_total(c, v),
-                                        };
-                                        ui.label(RichText::new(text).strong());
-                                    }
-                                    ui.end_row();
-                                }
-                            });
-                        table_rect = grid.response.rect;
-                        let table_right = table_rect.right();
-                        for (index, (cells, ids)) in rows.into_iter().enumerate() {
-                            if ids.is_empty() || !cells.is_finite() {
-                                continue;
-                            }
-                            let rect = Rect::from_min_max(
-                                pos2(cells.left(), cells.top() - 3.0),
-                                pos2(table_right.max(cells.right() + 14.0), cells.bottom() + 3.0),
-                            );
-                            let row = ui.interact(rect, ui.scope_id().with(("schedule row", index)), Sense::click());
-                            if row.hovered() {
-                                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-                                ui.painter().rect_filled(rect, 2.0, pal().accent.gamma_multiply(0.12));
-                            }
-                            if row.clicked() {
-                                self.pending_pick = Some((ids.clone(), canvas::click_modifiers(ui)));
-                            }
-                            context::menu(&row, &groups, &levels, &mut chosen);
-                            self.schedule_rows.push((self.sheet, rect, ids));
-                        }
-                    });
-                    // A click on the schedule's empty ground drops the pick, as Escape does: Properties shows the schedule
-                    // again. The heading and the totals are the table's, not empty ground.
-                    if ground.clicked()
-                        && self.pending_pick.is_none()
-                        && let Some(at) = ground.interact_pointer_pos()
-                        && !table_rect.contains(at)
-                    {
-                        self.pending_pick = Some((Vec::new(), Modifiers::NONE));
-                    }
-                }
-            }
-        });
-        if let Some(action) = chosen {
-            self.act(action);
         }
     }
 

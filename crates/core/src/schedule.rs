@@ -847,6 +847,8 @@ pub(crate) enum TableKey {
     OnSheet(crate::ids::Guid, crate::ids::Guid),
     /// One every project has, by its category ([`VIEWS`]), while it is not the project's own.
     Builtin(String),
+    /// Either, with the columns it hides ([`table_with_hidden`]).
+    WithHidden(Box<TableKey>),
 }
 
 /// The schedules every project has, as views: each one's category, and its name. Each is the
@@ -2963,22 +2965,51 @@ pub fn table_kept(m: &Model, view: Option<Id>, sc: &Schedule) -> Result<Arc<Tabl
 pub fn table_kept_on(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Result<Arc<Table>, String> {
     let on = on.filter(|_| sc.visible_in.as_ref().is_some_and(VisibleIn::is_sheet));
     // Its rows are the schedule's, whatever sheet asks: what the sheet's plans don't show is left out of them after.
-    let own = match view {
-        Some(id) => TableKey::Element(m.guid(id)),
-        None => TableKey::Builtin(sc.of.clone()),
-    };
+    let own = key_of(m, view, sc);
     let key = match (view, on) {
         (Some(id), Some(sheet)) => TableKey::OnSheet(m.guid(id), m.guid(sheet)),
         // One that isn't in the model yet is nobody's to keep by sheet.
         (None, Some(_)) => return table_on(m, sc, on).map(Arc::new),
         (_, None) => own.clone(),
     };
-    // A takeoff reads the materials' densities and the types' layers, a sweep and a fascia their profile's family and their
-    // type: an edit to one doesn't reach them through the elements' state this cache is kept by, but [`rows`] is told of it.
-    if sc.takeoff.is_some() || matches!(category(&sc.of).as_str(), "wallsweep" | "fascia") {
+    if reads_types(sc) {
         return rows::settled(m, &key, sc, on);
     }
     m.derived.kept_table(&m.elements, key, || rows::table(m, &own, sc, on))
+}
+
+/// Whether an edit of a type or a material reaches schedule `sc` other than through the elements' state its table is kept by: a
+/// takeoff reads the materials' densities and the types' layers, a sweep and a fascia their profile's family and their type.
+/// [`rows::settled`] is told of it.
+fn reads_types(sc: &Schedule) -> bool {
+    sc.takeoff.is_some() || matches!(category(&sc.of).as_str(), "wallsweep" | "fascia")
+}
+
+fn key_of(m: &Model, view: Option<Id>, sc: &Schedule) -> TableKey {
+    match view {
+        Some(id) => TableKey::Element(m.guid(id)),
+        None => TableKey::Builtin(sc.of.clone()),
+    }
+}
+
+/// [`table_kept`] with the columns its hidden fields would have, a column for each of [`fields_of`] in turn: what a window shows
+/// while the schedule is worked on, the hidden ones dimmed. No sheet or file has them.
+pub fn table_with_hidden(m: &Model, view: Option<Id>, sc: &Schedule) -> Result<Arc<Table>, String> {
+    if sc.takeoff.is_some() || !sc.fields.iter().any(|f| f.hidden) {
+        return table_kept(m, view, sc);
+    }
+    let mut all = sc.clone();
+    all.fields.iter_mut().for_each(|f| f.hidden = false);
+    let key = TableKey::WithHidden(Box::new(key_of(m, view, sc)));
+    if reads_types(sc) {
+        return rows::settled(m, &key, &all, None);
+    }
+    m.derived.kept_table(&m.elements, key.clone(), || rows::table(m, &key, &all, None))
+}
+
+/// The fields of schedule `sc`, hidden ones too: those it chose, or its category's.
+pub fn fields_of(sc: &Schedule) -> Vec<Field> {
+    chosen(sc, &category(&sc.of))
 }
 
 /// Whether field `name` is measured from solids or from the bars and members round its element ([`crate::commands::Parts`]).
