@@ -733,8 +733,8 @@ triangle's plane, worked out in `f64`, not the picture's `f32` depth, so it is e
 little out along the face's normal (0.4 of a texel square to the light, up to 2.3 edge on) with half a texel of depth to spare, which keeps a lit face from shading itself
 without letting light in under an eave, and the nine texels round it, weighed by where the point lies in its own, soften the edge, which is smooth however near the
 camera stands (`OUT_SQUARE`, `OUT_EDGE_ON` and `DEPTH_SPARE` are the numbers, named for a painter that samples the map
-another way to read). In shadow a face shows what one edge
-on to the light shows, 62% (`Shade::shadowed`), so a shadow is never darker than a shaded wall and a face turned from the
+another way to read). In shadow a face shows what one turned
+straight from the light shows, 52% (`Shade::shadowed`), so a shadow is as dark as the darkest wall, never darker, and a face turned from the
 light is unchanged. Hidden Line shows one tone, 80% of the paper (`HIDDEN_LINE_TONE`), for a face in shadow and a face turned
 from the light; Wireframe shows none. What casts is what the view shows that is less than half clear (`CLEAR`): glass casts
 none, a wall the view makes 30% see-through still does. The map is fitted (`Scene::shadow_fit`, the camera and the texel any painter of the map draws through) to what casts that
@@ -746,12 +746,20 @@ its light), never on the camera or the picture's size, and a section box being d
 share one, turning the view makes none, and an edit makes one with the new scene. A command that makes a picture makes its scene too, as ever, so each picture of
 a shadowed view through `render` or `export` pays for its map (about a second on a 20 storey tower). Hidden Line's tone does
 not depend on how high the sun stands, which is what a shadow study on a sheet wants; Shaded's shadow is fainter the lower
-the sun (84% of the open ground at 18 degrees, 66% at 60). The viewer's light casts nothing, since it
+the sun (71% of the open ground at 18 degrees, 55% at 60). The viewer's light casts nothing, since it
 lights whatever is seen; with the tick on, the command's reply says whether shadows are cast now (`shadows_cast`) and what to
 change when they aren't (`shadows_why_not`: the viewer's light, the sun down, a project with no place), and ticking Cast
-Shadows in the dialog under the viewer's light stands the light still where it was (`Light::fixed_from`) and says so. A view
-that casts shadows is the processor's picture in the window until the card draws them; a section's and an elevation's
-pictures cast none.
+Shadows in the dialog under the viewer's light stands the light still where it was (`Light::fixed_from`) and says so. A section's and an elevation's pictures cast none.
+
+The card casts the same shadows from the same map: it holds the map's depths in a buffer (`gpu.rs`'s `Cast`, sent once a
+map, 4 bytes a texel) and the opaque surfaces' shader (`cast_lit` and `cast_leaves` in `gpu.wgsl`) places a point by the
+map's `Frame` and weighs the nine texels as `ShadowMap::lit` does, so the two pictures differ only by `f32` at a shadow's
+edge; hidden line's tone goes to the picture's pass beside the colour. The card draws no pass from the light: it holds only
+what the camera sees of a big mesh, and a map from part of it would lose the shadows of what is out of sight. The worker
+that makes a scene and its mesh makes the map with them (`orbit.rs`'s `cast_by`), so the interface's thread only hands the
+card what is kept: a turn of the camera sends nothing, a change of light or of the Cast Shadows tick keeps the mesh
+(`Look::same_but_light`) and brings another map, and an edit drawn as a patch over the mesh has a map of its own, of the
+scene less what the patch made again with the patch's triangles (`Scene::shadow_map_over`), which goes when the patch does.
 
 The 3D scene can be exported as glTF 2.0 binary, for Blender and other viewers (`gltf.rs`: `save` to a `.glb`, which the CLI's `--save` and
 `convert` and the MCP server reach too, and File > Export > 3D Scene as glTF in both profiles). It writes the triangles of `Scene::facets`,

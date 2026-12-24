@@ -166,15 +166,15 @@ msgstr ""
 msgid "2. Over what digs"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:319
+#: crates/ui-egui/src/display.rs:316
 msgid "20 March"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:319
+#: crates/ui-egui/src/display.rs:316
 msgid "21 December"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:319
+#: crates/ui-egui/src/display.rs:316
 msgid "21 June"
 msgstr ""
 
@@ -275,7 +275,7 @@ msgid "<Missing>"
 msgstr ""
 
 #: crates/ui-egui/src/adaptive_editor.rs:750
-#: crates/ui-egui/src/display.rs:157
+#: crates/ui-egui/src/display.rs:155
 #: crates/ui-egui/src/editor/dimensions.rs:27
 #: crates/ui-egui/src/fillpatterns.rs:357
 #: crates/ui-egui/src/fillpatterns.rs:359
@@ -428,7 +428,7 @@ msgstr ""
 msgid "A curtain wall's profile takes straight lines only: its grid is cut along them"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:150
+#: crates/ui-egui/src/display.rs:148
 msgid "A date is typed as YYYY-MM-DD and a time as HH:MM, on a 24-hour clock"
 msgstr ""
 
@@ -823,7 +823,7 @@ msgstr ""
 msgid "A saved key is locked. Type its passphrase to use it in this session."
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:243
+#: crates/ui-egui/src/display.rs:240
 msgid "A scan's points darkened where they lie behind their neighbours, so its edges read"
 msgstr ""
 
@@ -952,10 +952,6 @@ msgstr "已有名为 {} 的视图样板：请为此可见性集另起一个名�
 #: crates/ui-egui/src/viewrange.rs:251
 #: crates/ui-rune/src/discipline/viewrange.rs:221
 msgid "A view template, {}, controls the view range."
-msgstr ""
-
-#: crates/ui-egui/src/display.rs:121
-msgid "A view with shadows is drawn by the processor, not the graphics card"
 msgstr ""
 
 #: crates/ui-egui/src/sketch.rs:1848
@@ -1691,7 +1687,7 @@ msgstr "对齐尺寸标注 (DI)：拾取平行的墙面、墙端、门、窗、�
 msgid "Aligned Dimension in 3D"
 msgstr "三维对齐尺寸标注"
 
-#: crates/ui-egui/src/orbit.rs:2358
+#: crates/ui-egui/src/orbit.rs:2389
 msgid "Aligned dimension: {}"
 msgstr "对齐尺寸标注：{}"
 
@@ -2031,7 +2027,7 @@ msgstr ""
 msgid "An extrusion roof profile supports straight lines and polylines"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:209
+#: crates/ui-egui/src/display.rs:206
 msgid "An outline round what stands in front of what is behind it"
 msgstr "沿前方对象的外缘绘制轮廓，使其与后方内容区分开"
 
@@ -2193,7 +2189,7 @@ msgstr ""
 msgid "Annotation pen {}"
 msgstr "注释笔 {}"
 
-#: crates/ui-egui/src/orbit.rs:2321
+#: crates/ui-egui/src/orbit.rs:2352
 msgid "Annotation symbols go on a sheet or a flat view: open one from the Project Browser."
 msgstr ""
 
@@ -2253,7 +2249,7 @@ msgstr "适用于所有视图；捕捉到当前视图中已启用的主网格或
 #: crates/ui-egui/src/classification.rs:792
 #: crates/ui-egui/src/codes.rs:1752
 #: crates/ui-egui/src/coordinates.rs:1273
-#: crates/ui-egui/src/display.rs:346
+#: crates/ui-egui/src/display.rs:343
 #: crates/ui-egui/src/editor/document.rs:2873
 #: crates/ui-egui/src/graphics.rs:513
 #: crates/ui-egui/src/halftone.rs:65
@@ -2454,7 +2450,7 @@ msgstr ""
 msgid "Area on the slope"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:1036
+#: crates/ui-egui/src/orbit.rs:1063
 msgid "Area {}"
 msgstr ""
 
@@ -3507,7 +3503,7 @@ msgid "Build Shell: the outer walls, a floor at each storey, the roof and the do
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:3244
-#: crates/ui-egui/src/orbit.rs:2616
+#: crates/ui-egui/src/orbit.rs:2646
 msgid "Building 3D view…"
 msgstr ""
 
@@ -3844,7 +3840,7 @@ msgstr "相机：单击视点所在位置，再单击其观察的目标：创建
 #: crates/ui-egui/src/cowork.rs:458
 #: crates/ui-egui/src/curtain.rs:1343
 #: crates/ui-egui/src/dimtypes.rs:331
-#: crates/ui-egui/src/display.rs:347
+#: crates/ui-egui/src/display.rs:344
 #: crates/ui-egui/src/editor/clipboard.rs:446
 #: crates/ui-egui/src/editor/dimensions.rs:1095
 #: crates/ui-egui/src/editor/dimensions.rs:1159
@@ -4084,7 +4080,7 @@ msgstr "平开窗"
 msgid "Casework"
 msgstr "橱柜"
 
-#: crates/ui-egui/src/display.rs:225
+#: crates/ui-egui/src/display.rs:222
 msgid "Cast Shadows"
 msgstr ""
 
@@ -5821,7 +5817,7 @@ msgstr ""
 msgid "Clipboard"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:305
+#: crates/ui-egui/src/display.rs:302
 msgid "Clock"
 msgstr ""
 
@@ -6807,7 +6803,7 @@ msgid "Cost"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:3248
-#: crates/ui-egui/src/orbit.rs:2620
+#: crates/ui-egui/src/orbit.rs:2650
 msgid "Could not fit the 3D view: {}"
 msgstr ""
 
@@ -7646,7 +7642,7 @@ msgstr ""
 #: crates/core/src/title_starters.rs:42
 #: crates/core/src/title_starters.rs:60
 #: crates/core/src/title_starters.rs:82
-#: crates/ui-egui/src/display.rs:301
+#: crates/ui-egui/src/display.rs:298
 msgid "Date"
 msgstr ""
 
@@ -7757,11 +7753,11 @@ msgstr ""
 msgid "Degrees (°)"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:274
+#: crates/ui-egui/src/display.rs:271
 msgid "Degrees above the horizon: 90 is straight overhead"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:270
+#: crates/ui-egui/src/display.rs:267
 msgid "Degrees clockwise from project north: 90 is east, 180 south"
 msgstr ""
 
@@ -10327,7 +10323,7 @@ msgstr "视点高度"
 msgid "Eye Height:"
 msgstr "视点高度："
 
-#: crates/ui-egui/src/display.rs:242
+#: crates/ui-egui/src/display.rs:239
 msgid "Eye-Dome Lighting"
 msgstr ""
 
@@ -11054,7 +11050,7 @@ msgstr ""
 msgid "Fixed Window"
 msgstr "固定窗"
 
-#: crates/ui-egui/src/display.rs:256
+#: crates/ui-egui/src/display.rs:253
 msgid "Fixed direction"
 msgstr ""
 
@@ -11728,7 +11724,7 @@ msgstr "频率（每段周期数）"
 
 #: crates/ui-egui/src/codes.rs:1165
 #: crates/ui-egui/src/coordinates.rs:1182
-#: crates/ui-egui/src/display.rs:267
+#: crates/ui-egui/src/display.rs:264
 #: crates/ui-egui/src/export/mod.rs:871
 #: crates/ui-egui/src/plants.rs:535
 #: crates/ui-egui/src/site/surface.rs:311
@@ -11760,7 +11756,7 @@ msgstr ""
 msgid "From a Project Parameter"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:250
+#: crates/ui-egui/src/display.rs:247
 msgid "From over your shoulder: the light turns with the view"
 msgstr ""
 
@@ -11780,7 +11776,7 @@ msgstr ""
 msgid "From the start"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:249
+#: crates/ui-egui/src/display.rs:246
 msgid "From the viewer"
 msgstr ""
 
@@ -12024,7 +12020,7 @@ msgstr ""
 #: crates/core/src/commands.rs:4930
 #: crates/core/src/shortcuts.rs:76
 #: crates/core/src/shortcuts.rs:120
-#: crates/ui-egui/src/display.rs:195
+#: crates/ui-egui/src/display.rs:192
 msgid "Graphic Display Options"
 msgstr "图形显示选项"
 
@@ -12447,7 +12443,7 @@ msgid "Hedge"
 msgstr ""
 
 #: crates/core/src/family.rs:345
-#: crates/ui-egui/src/display.rs:271
+#: crates/ui-egui/src/display.rs:268
 #: crates/ui-egui/src/editor.rs:1707
 #: crates/ui-egui/src/plants.rs:535
 #: crates/ui-egui/src/properties.rs:840
@@ -12535,7 +12531,7 @@ msgstr "隐藏线"
 msgid "Hidden Line Style"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:201
+#: crates/ui-egui/src/display.rs:198
 msgid "Hidden Line and Wireframe always draw their edges"
 msgstr "隐藏线和线框始终绘制其边线"
 
@@ -12631,7 +12627,7 @@ msgstr "高亮显示光标下的对象"
 msgid "Home"
 msgstr "主页"
 
-#: crates/ui-egui/src/orbit.rs:4138
+#: crates/ui-egui/src/orbit.rs:4168
 msgid "Home View"
 msgstr "主视图"
 
@@ -14628,7 +14624,7 @@ msgstr ""
 msgid "Light"
 msgstr "浅色"
 
-#: crates/ui-egui/src/display.rs:247
+#: crates/ui-egui/src/display.rs:244
 #: crates/ui-egui/src/editor.rs:1441
 #: crates/ui-rune/src/messages.rs:197
 msgid "Lighting"
@@ -15074,7 +15070,7 @@ msgid "Loaded. Nothing imported yet."
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:3484
-#: crates/ui-egui/src/orbit.rs:2945
+#: crates/ui-egui/src/orbit.rs:2975
 msgid "Loading 3D view onto the card…"
 msgstr ""
 
@@ -15175,7 +15171,7 @@ msgstr ""
 msgid "Location {} scale"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:295
+#: crates/ui-egui/src/display.rs:292
 msgid "Location..."
 msgstr ""
 
@@ -16146,7 +16142,7 @@ msgstr "模型"
 msgid "Model Categories"
 msgstr "模型类别"
 
-#: crates/ui-egui/src/display.rs:198
+#: crates/ui-egui/src/display.rs:195
 msgid "Model Display"
 msgstr "模型显示"
 
@@ -17151,7 +17147,7 @@ msgstr ""
 msgid "No Clip"
 msgstr "不剪裁"
 
-#: crates/ui-egui/src/orbit.rs:1038
+#: crates/ui-egui/src/orbit.rs:1065
 msgid "No area: its points aren't in one plane"
 msgstr ""
 
@@ -17895,7 +17891,7 @@ msgstr ""
 #: crates/ui-egui/src/colour.rs:72
 #: crates/ui-egui/src/coordinates.rs:1275
 #: crates/ui-egui/src/dimtypes.rs:330
-#: crates/ui-egui/src/display.rs:348
+#: crates/ui-egui/src/display.rs:345
 #: crates/ui-egui/src/editor/clipboard.rs:448
 #: crates/ui-egui/src/editor/dimensions.rs:1160
 #: crates/ui-egui/src/editor/document.rs:2871
@@ -19462,11 +19458,11 @@ msgstr ""
 msgid "Pick a circle or an arc, then click where the dimension goes."
 msgstr "拾取一个圆或圆弧，然后单击尺寸标注的放置位置。"
 
-#: crates/ui-egui/src/orbit.rs:2363
+#: crates/ui-egui/src/orbit.rs:2394
 msgid "Pick a corner, an edge or a face of the model to dimension."
 msgstr "请拾取模型的一个角点、一条边或一个面来标注尺寸。"
 
-#: crates/ui-egui/src/orbit.rs:3870
+#: crates/ui-egui/src/orbit.rs:3900
 msgid "Pick a corner, an edge or a face of the model to measure."
 msgstr ""
 
@@ -19474,7 +19470,7 @@ msgstr ""
 msgid "Pick a curved wall or an arc."
 msgstr "拾取一面弧形墙或一段圆弧。"
 
-#: crates/ui-egui/src/orbit.rs:3794
+#: crates/ui-egui/src/orbit.rs:3824
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "选取墙、楼板、天花板或屋顶的一个面以将其放置在上面。"
 
@@ -20052,12 +20048,12 @@ msgid "Place Centre"
 msgstr "放置于中心"
 
 #: crates/ui-egui/src/lib.rs:3063
-#: crates/ui-egui/src/orbit.rs:2381
+#: crates/ui-egui/src/orbit.rs:2412
 msgid "Place Column"
 msgstr "放置柱"
 
 #: crates/ui-egui/src/lib.rs:3065
-#: crates/ui-egui/src/orbit.rs:2383
+#: crates/ui-egui/src/orbit.rs:2414
 msgid "Place Component"
 msgstr "放置构件"
 
@@ -20271,7 +20267,7 @@ msgid "Place Voice Outlet"
 msgstr "放置语音插座"
 
 #: crates/ui-egui/src/lib.rs:3018
-#: crates/ui-egui/src/orbit.rs:2380
+#: crates/ui-egui/src/orbit.rs:2411
 msgid "Place Wall"
 msgstr "放置墙"
 
@@ -20602,7 +20598,7 @@ msgid "Point Cloud: laser scans (PTS, XYZ, PLY, LAS, LAZ or E57) brought into th
 msgstr ""
 
 #: crates/ui-egui/src/browser.rs:1794
-#: crates/ui-egui/src/display.rs:241
+#: crates/ui-egui/src/display.rs:238
 #: crates/ui-egui/src/manage_links.rs:21
 #: crates/ui-rune/src/messages.rs:289
 msgid "Point Clouds"
@@ -24430,7 +24426,7 @@ msgstr "着色"
 msgid "Shading"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:212
+#: crates/ui-egui/src/display.rs:209
 msgid "Shadows"
 msgstr "阴影"
 
@@ -24639,7 +24635,7 @@ msgstr ""
 msgid "Show All"
 msgstr "显示全部"
 
-#: crates/ui-egui/src/display.rs:213
+#: crates/ui-egui/src/display.rs:210
 msgid "Show Ambient Shadows"
 msgstr "显示环境阴影"
 
@@ -24659,7 +24655,7 @@ msgstr "显示已完成"
 msgid "Show Demolition"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:199
+#: crates/ui-egui/src/display.rs:196
 msgid "Show Edges"
 msgstr "显示边线"
 
@@ -24898,7 +24894,7 @@ msgstr ""
 msgid "Sign after the number"
 msgstr "数字后的正负号"
 
-#: crates/ui-egui/src/display.rs:203
+#: crates/ui-egui/src/display.rs:200
 msgid "Silhouettes"
 msgstr "轮廓线"
 
@@ -25346,7 +25342,7 @@ msgstr ""
 msgid "Sofa"
 msgstr "沙发"
 
-#: crates/ui-egui/src/display.rs:214
+#: crates/ui-egui/src/display.rs:211
 msgid "Soft shadows where faces meet inside a corner"
 msgstr "面在内角相交处的柔和阴影"
 
@@ -26306,7 +26302,7 @@ msgstr ""
 msgid "Sun Position"
 msgstr "太阳位置"
 
-#: crates/ui-egui/src/display.rs:285
+#: crates/ui-egui/src/display.rs:282
 msgid "Sun: date and time"
 msgstr ""
 
@@ -27388,7 +27384,7 @@ msgstr ""
 msgid "The clipboard holds what was copied in {}: paste it there. Pasting from one family into another isn't done yet."
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:309
+#: crates/ui-egui/src/display.rs:306
 msgid "The clock's hours from UTC at the place: begun from its longitude, add one for daylight saving time"
 msgstr ""
 
@@ -27660,11 +27656,11 @@ msgstr ""
 msgid "The grade from the first point, percent, rising when positive; blank keeps the far end's height"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:639
+#: crates/ui-egui/src/orbit.rs:663
 msgid "The graphics card couldn't draw the 3D view ({}): it is drawn on the processor"
 msgstr "显卡无法绘制三维视图（{}）：改由处理器绘制"
 
-#: crates/ui-egui/src/orbit.rs:636
+#: crates/ui-egui/src/orbit.rs:660
 msgid "The graphics card stopped responding: restart BIMCraft to draw the 3D view again"
 msgstr ""
 
@@ -27729,11 +27725,11 @@ msgstr ""
 msgid "The level it is hosted on. By shared coordinates it lands at the site's heights whichever level hosts it"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:124
+#: crates/ui-egui/src/display.rs:122
 msgid "The light now stands still where the view's light was"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:257
+#: crates/ui-egui/src/display.rs:254
 msgid "The light stands still on the building while the view turns"
 msgstr ""
 
@@ -27760,7 +27756,7 @@ msgstr "这些线以红色显示。"
 msgid "The lines don't meet: they're parallel, or an arc's circle misses the other."
 msgstr "两条线不相交：它们平行，或圆弧所在的圆与另一条线不相交。"
 
-#: crates/ui-egui/src/display.rs:200
+#: crates/ui-egui/src/display.rs:197
 msgid "The lines where the surfaces meet"
 msgstr "各表面相交处的线"
 
@@ -28061,7 +28057,7 @@ msgstr ""
 msgid "The project has no phase filter that shows this: make one in Manage > Phasing"
 msgstr "项目中没有可显示此内容的阶段过滤器：请在“管理”>“阶段化”中创建一个"
 
-#: crates/ui-egui/src/display.rs:287
+#: crates/ui-egui/src/display.rs:284
 msgid "The project has no place on Earth yet: set it in Location"
 msgstr ""
 
@@ -28359,27 +28355,27 @@ msgstr ""
 msgid "The steps are too short for a comfortable stride. Deepen the treads, or use fewer risers."
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:286
+#: crates/ui-egui/src/display.rs:283
 msgid "The sun as it stands at the project's place on a date, at a time"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:128
+#: crates/ui-egui/src/display.rs:126
 msgid "The sun is down at this time: nothing casts a shadow"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:143
+#: crates/ui-egui/src/display.rs:141
 msgid "The sun is down at this time: the view is lit from the viewer"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:294
+#: crates/ui-egui/src/display.rs:291
 msgid "The sun needs the project's place on Earth."
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:148
+#: crates/ui-egui/src/display.rs:146
 msgid "The sun needs the project's place: set it in Location"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:146
+#: crates/ui-egui/src/display.rs:144
 msgid "The sun stands {}° from true north, {}° above the horizon"
 msgstr ""
 
@@ -28476,7 +28472,7 @@ msgstr "视图与草图平面平行：请旋转视图后再在其上拾取。"
 msgid "The view isn't made yet: try again in a moment."
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:2345
+#: crates/ui-egui/src/orbit.rs:2376
 msgid "The view runs along the dimension: turn it to place its line."
 msgstr "视图与尺寸标注方向一致：请先旋转视图，再放置尺寸线。"
 
@@ -28503,7 +28499,7 @@ msgstr ""
 msgid "The view's work plane isn't one of this family's: set another (Work Plane > Set)."
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:123
+#: crates/ui-egui/src/display.rs:121
 msgid "The viewer's light casts no shadows: choose a fixed direction or the sun"
 msgstr ""
 
@@ -28903,11 +28899,11 @@ msgstr ""
 msgid "This kind of entry is not deleted here"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:113
+#: crates/ui-egui/src/orbit.rs:114
 msgid "This model's 3D view needs about {}, more than the {} free: every element is shown, and the machine may be slow while it makes room."
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:108
+#: crates/ui-egui/src/orbit.rs:109
 msgid "This model's 3D view needs about {}, more than the {} of memory this machine has beside the open project, so it isn't drawn. Nothing is left out of a 3D view to make it fit."
 msgstr ""
 
@@ -29168,7 +29164,7 @@ msgstr "木材"
 msgid "Timber Wall Framing"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:303
+#: crates/ui-egui/src/display.rs:300
 msgid "Time"
 msgstr ""
 
@@ -29466,7 +29462,7 @@ msgstr ""
 msgid "Total selected items: {}"
 msgstr "选中图元总数：{}"
 
-#: crates/ui-egui/src/orbit.rs:1029
+#: crates/ui-egui/src/orbit.rs:1056
 msgid "Total {}"
 msgstr ""
 
@@ -30409,7 +30405,7 @@ msgstr ""
 msgid "Use the Code's Measurement"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:276
+#: crates/ui-egui/src/display.rs:273
 msgid "Use the View's Light"
 msgstr ""
 
@@ -31295,7 +31291,7 @@ msgstr ""
 msgid "What stands before the work: the project's first phase"
 msgstr "工程前已有的内容：项目的第一个阶段"
 
-#: crates/ui-egui/src/display.rs:226
+#: crates/ui-egui/src/display.rs:223
 msgid "What stands between the light and a face darkens it"
 msgstr ""
 
@@ -31443,7 +31439,7 @@ msgstr ""
 msgid "Where the Survey Point is on the globe, in WGS84 degrees: the active location's east and north are worked out from it."
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:277
+#: crates/ui-egui/src/display.rs:274
 msgid "Where the viewer's light stands as the view looks now"
 msgstr ""
 
@@ -31673,7 +31669,7 @@ msgstr "导线类型："
 msgid "Wireframe"
 msgstr "线框"
 
-#: crates/ui-egui/src/display.rs:227
+#: crates/ui-egui/src/display.rs:224
 msgid "Wireframe has no faces for a shadow to fall on"
 msgstr ""
 
@@ -32030,7 +32026,7 @@ msgstr ""
 #: crates/core/src/shortcuts.rs:30
 #: crates/ui-egui/src/canvas.rs:3698
 #: crates/ui-egui/src/editor/document.rs:2040
-#: crates/ui-egui/src/orbit.rs:4141
+#: crates/ui-egui/src/orbit.rs:4171
 #: crates/ui-egui/src/view_house.rs:1010
 #: crates/ui-rune/src/ui/family/window.rs:147
 #: crates/ui-rune/src/ui/topbar.rs:98
@@ -32487,11 +32483,11 @@ msgstr ""
 msgid "click on the curtain wall"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:3974
+#: crates/ui-egui/src/orbit.rs:4004
 msgid "click on the floor's top"
 msgstr "请单击楼板的顶面"
 
-#: crates/ui-egui/src/orbit.rs:3842
+#: crates/ui-egui/src/orbit.rs:3872
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr ""
 
@@ -32687,7 +32683,7 @@ msgstr ""
 msgid "fyk (MPa)"
 msgstr "fyk (MPa)"
 
-#: crates/ui-egui/src/display.rs:175
+#: crates/ui-egui/src/display.rs:173
 msgid "graphic display options are for the 3D view: open it from the Project Browser"
 msgstr "图形显示选项适用于三维视图：请从项目浏览器中打开"
 
@@ -33228,7 +33224,7 @@ msgstr "还没有详图组：请选择详图线并创建组"
 
 #: crates/ui-egui/src/editor/paint.rs:49
 #: crates/ui-egui/src/editor/paint.rs:51
-#: crates/ui-egui/src/orbit.rs:2254
+#: crates/ui-egui/src/orbit.rs:2285
 msgid "there's no face to paint there"
 msgstr "该处没有可上漆的面"
 
@@ -33249,7 +33245,7 @@ msgstr "本机"
 msgid "this project has no level or reference plane to set"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:3828
+#: crates/ui-egui/src/orbit.rs:3858
 #: crates/ui-egui/src/paper.rs:327
 #: crates/ui-egui/src/section.rs:862
 msgid "this tool works in plan views: open one from the Project Browser"
@@ -34038,7 +34034,7 @@ msgid "{} of {} up, at {}"
 msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:8221
-#: crates/ui-egui/src/orbit.rs:3556
+#: crates/ui-egui/src/orbit.rs:3586
 msgid "{} of {} {}"
 msgstr "{}：{} {}"
 
@@ -34116,7 +34112,7 @@ msgstr ""
 msgid "{} proposals"
 msgstr ""
 
-#: crates/ui-egui/src/display.rs:157
+#: crates/ui-egui/src/display.rs:155
 msgid "{} px"
 msgstr "{} px"
 
@@ -34576,11 +34572,11 @@ msgstr ""
 msgid "{}: how far over the level it is measured from"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:2394
+#: crates/ui-egui/src/orbit.rs:2425
 msgid "{}: in the 3D view it stands on a level face (the top of a floor, a flat roof or a level): point at one"
 msgstr "{}：在三维视图中，它立于水平面上（楼板、平屋顶或标高的顶面）：请指向其中之一"
 
-#: crates/ui-egui/src/orbit.rs:2390
+#: crates/ui-egui/src/orbit.rs:2421
 msgid "{}: in the 3D view its points go on a level face (the top of a floor, a column, a flat roof or a level): point at one"
 msgstr "{}：在三维视图中，其各点落在水平面上（楼板、柱、平屋顶或标高的顶面）：请指向其中之一"
 
@@ -45812,4 +45808,7 @@ msgstr "上"
 #~ msgstr ""
 #: crates/ui-egui/src/orbit/sweep_edit.rs:456
 #~ msgid "Return Options"
+#~ msgstr ""
+#: crates/ui-egui/src/display.rs:121
+#~ msgid "A view with shadows is drawn by the processor, not the graphics card"
 #~ msgstr ""

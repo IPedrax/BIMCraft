@@ -3,11 +3,13 @@
 //! shadow where its model point lies behind the map's depth. The map depends on the scene, the light and what the view
 //! shows, never on the camera, and the scene keeps it: turning the view makes none.
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use super::light::Shade;
-use super::{Boxed, Camera, P3, Scene, Tri, add, dot, mul, sub};
+use super::{Boxed, Camera, P3, Patch, Scene, Tri, add, dot, mul, sub};
 use crate::graphics::Look;
+use crate::model::Id;
 
 /// The size of the map's texels the map aims at, mm; the most texels along a side, and in all (a map is drawn again after
 /// each edit, and four million texels take a second of a tower: more would do for paper alone, once the card draws the
@@ -38,6 +40,8 @@ pub struct ShadowMap {
     depth: Vec<f32>,
     /// A texel's size in the model, mm.
     texel: f64,
+    /// How many of its texels were drawn to make it: all of them, or after an edit those round what the edit touched.
+    drawn: usize,
 }
 
 impl ShadowMap {
@@ -49,6 +53,24 @@ impl ShadowMap {
     /// The map's size, texels.
     pub fn size(&self) -> (usize, usize) {
         (self.width, self.height)
+    }
+
+    /// How many of its texels were drawn to make it: all of them, or after an edit only those round what the edit
+    /// touched, the rest being the map before's.
+    pub fn drawn(&self) -> usize {
+        self.drawn
+    }
+
+    /// The map's depths, a row of texels after another from the top: how near the light what it sees there is, mm toward
+    /// it from [`Frame::target`], and negative infinity where it sees nothing.
+    pub fn depths(&self) -> &[f32] {
+        &self.depth
+    }
+
+    /// Where the map lies in the model: what a painter that samples it itself (the card's shader) places a point by.
+    pub fn frame(&self) -> Frame {
+        let (back, right, up) = self.cam.axes();
+        Frame { right, up, back, target: self.cam.target, scale: self.cam.scale }
     }
 
     /// How much of the light reaches model point `p` of a face whose normal, on the side seen, is `n`: 1 in the open, 0 in
@@ -87,9 +109,23 @@ impl ShadowMap {
     }
 }
 
+/// Where a [`ShadowMap`] lies in the model. Model point `p` falls in the map at texel
+/// `(width / 2 + (p - target)·right × scale, height / 2 - (p - target)·up × scale)`, and is `(p - target)·back` mm toward
+/// the light.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Frame {
+    pub right: P3,
+    pub up: P3,
+    /// Toward the light.
+    pub back: P3,
+    pub target: P3,
+    /// Texels a mm.
+    pub scale: f64,
+}
+
 impl ShadowMap {
     /// What a cast shadow leaves of the colour of a face at `p` whose normal, on the side seen, is `n`: 1 in the open.
-    /// Shaded, a face in shadow shows what one edge on to the light does; Hidden Line (`flat`), one tone for a face in
+    /// Shaded, a face in shadow shows what one turned straight from the light does; Hidden Line (`flat`), one tone for a face in
     /// shadow and a face turned from the light.
     pub(crate) fn leaves(&self, shade: &Shade, flat: bool, p: P3, n: P3) -> f64 {
         let facing = dot(n, shade.toward) > 0.0;
@@ -131,7 +167,7 @@ impl Scene {
         {
             return Some(Arc::clone(map));
         }
-        let map = Arc::new(self.make_shadow_map(look, toward, cancelled)?);
+        let map = Arc::new(self.make_shadow_map(look, toward, None, cancelled)?);
         if let Ok(mut kept) = self.shadows.0.lock() {
             kept.insert(0, (toward, look.clone(), Arc::clone(&map)));
             kept.truncate(KEPT);
@@ -156,6 +192,18 @@ impl Scene {
     /// to what stands on it. None where nothing casts, or when cancelled. Whoever draws the map (the processor here, the
     /// card from its own mesh) draws it through this.
     pub fn shadow_fit(&self, look: &Look, toward: P3, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<(Camera, f64)> {
+        self.shadow_fit_over(look, toward, None, cancelled)
+    }
+
+    /// [`shadow_fit`](Self::shadow_fit) of the scene with an edit's `patch` over it: less what the patch says is gone,
+    /// with the patch's own triangles.
+    fn shadow_fit_over(
+        &self,
+        look: &Look,
+        toward: P3,
+        patch: Option<&Patch>,
+        cancelled: &(dyn Fn() -> bool + Sync),
+    ) -> Option<(Camera, f64)> {
         if !toward.iter().all(|x| x.is_finite()) {
             return None;
         }
@@ -180,26 +228,21 @@ impl Scene {
         };
         // A box being dragged casts as the box before it did.
         let section = look.shadow_section();
+        // A face the box cuts may have no corner inside it: what counts is the box round the face, cut to the section
+        // box, which holds whatever of the face the box keeps.
+        let mut face = |t: &Tri| reach(t, section, &mut take);
         for (i, t) in self.tris.iter().enumerate() {
             if i % 4096 == 0 && cancelled() {
                 return None;
             }
-            if !casts(&t) || self.grounds.contains(&t.owner) {
-                continue;
+            if casts(&t) && !self.grounds.contains(&t.owner) && !patch.is_some_and(|p| p.gone.contains(&t.owner)) {
+                face(&t);
             }
-            match section {
-                None => t.p.iter().for_each(|p| take(*p)),
-                // A face the box cuts may have no corner inside it: what counts is the box round the face, cut to the
-                // section box, which holds whatever of the face the box keeps.
-                Some((a, b)) => {
-                    let from: P3 = std::array::from_fn(|k| t.p.iter().map(|p| p[k]).fold(f64::INFINITY, f64::min).max(a[k]));
-                    let to: P3 = std::array::from_fn(|k| t.p.iter().map(|p| p[k]).fold(f64::NEG_INFINITY, f64::max).min(b[k]));
-                    if (0..3).all(|k| from[k] <= to[k]) {
-                        for corner in 0..8 {
-                            take(std::array::from_fn(|k| if corner >> k & 1 == 0 { from[k] } else { to[k] }));
-                        }
-                    }
-                }
+        }
+        // The patch's scene knows no ground of its own: ground the scene before held stays ground.
+        for t in patch.iter().flat_map(|p| p.scene.tris.iter()) {
+            if casts(&t) && !self.grounds.contains(&t.owner) {
+                face(&t);
             }
         }
         if !lo.iter().chain(&hi).all(|x| x.is_finite()) {
@@ -214,8 +257,117 @@ impl Scene {
         Some((Camera { scale, target, width: side(0), height: side(1), ..aim }, 1.0 / scale))
     }
 
-    fn make_shadow_map(&self, look: &Look, toward: P3, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<ShadowMap> {
-        let (cam, texel) = self.shadow_fit(look, toward, cancelled)?;
+    /// The shadow map of the scene with an edit's `patch` over it, as [`shadow_map`](Self::shadow_map) makes one of a
+    /// scene: what the scene holds less what the patch says is gone, and the patch's own triangles. It is the patch's,
+    /// not the scene's, so whoever holds the patch keeps it; the scene's own maps stay those of the scene. A patch that
+    /// changes no element (a change of light) has the scene's own map. None where nothing casts, or when cancelled.
+    pub fn shadow_map_over(&self, look: &Look, toward: P3, patch: &Patch, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Arc<ShadowMap>> {
+        if patch.gone.is_empty() && patch.scene.tris.len() == 0 {
+            return self.shadow_map(look, toward, cancelled);
+        }
+        if !toward.iter().all(|x| x.is_finite()) {
+            return None;
+        }
+        // An edit inside the map the scene keeps draws again only the texels round what it touched.
+        let kept = self
+            .shadows
+            .0
+            .lock()
+            .ok()
+            .and_then(|k| k.iter().find(|(l, of, _)| *l == toward && of.casts_as(look)).map(|k| Arc::clone(&k.2)));
+        if let Some(touched) = kept.and_then(|base| self.touch_shadow_map(&base, look, patch, cancelled)) {
+            return Some(Arc::new(touched));
+        }
+        if cancelled() {
+            return None;
+        }
+        self.make_shadow_map(look, toward, Some(patch), cancelled).map(Arc::new)
+    }
+
+    /// `base`, the scene's own map, with an edit's `patch` over it: its depths, drawn again only in the rectangle round
+    /// the triangles the patch says are gone and the patch's own, through a camera of the map's axes and scale moved by
+    /// whole texels, so what it draws falls where the whole map's would. None where the edit reaches past the map (what
+    /// casts and isn't ground must lie inside it, as [`shadow_fit`](Self::shadow_fit) has it) or over more than half of
+    /// it, when the whole map is made; and when cancelled.
+    fn touch_shadow_map(&self, base: &ShadowMap, look: &Look, patch: &Patch, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<ShadowMap> {
+        let casts = self.casts(look);
+        let section = look.shadow_section();
+        let (wide, high) = (base.width as f64, base.height as f64);
+        let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+        let mut inside = true;
+        let mut take = |t: &Tri| {
+            let ground = self.grounds.contains(&t.owner);
+            reach(t, section, &mut |p| {
+                let (x, y, _) = base.cam.project(p);
+                // Ground runs past the map, which is fitted to what stands on it: only its part inside counts.
+                inside &= ground || (x >= 2.0 && y >= 2.0 && x <= wide - 2.0 && y <= high - 2.0);
+                (lo, hi) = ([lo[0].min(x), lo[1].min(y)], [hi[0].max(x), hi[1].max(y)]);
+            });
+        };
+        // What casts of each element the patch made again, as the scene holds it and as the patch does. A patch makes
+        // again what touches what was edited too (the floor a moved wall stands on), most of it as it was: only an
+        // element that casts otherwise than before counts.
+        let mut was: BTreeMap<Id, Vec<Tri>> = BTreeMap::new();
+        let mut is: BTreeMap<Id, Vec<Tri>> = BTreeMap::new();
+        for (i, t) in self.tris.iter().enumerate() {
+            if i % 4096 == 0 && cancelled() {
+                return None;
+            }
+            if patch.gone.contains(&t.owner) && casts(&t) {
+                was.entry(t.owner).or_default().push(t);
+            }
+        }
+        for t in patch.scene.tris.iter().filter(|t| casts(t)) {
+            is.entry(t.owner).or_default().push(t);
+        }
+        let none = Vec::new();
+        for id in was.keys().chain(is.keys().filter(|id| !was.contains_key(id))) {
+            let (a, b) = (was.get(id).unwrap_or(&none), is.get(id).unwrap_or(&none));
+            if a.len() != b.len() || a.iter().zip(b).any(|(a, b)| a.p != b.p) {
+                a.iter().chain(b).for_each(&mut take);
+            }
+        }
+        if !inside || !lo.iter().chain(&hi).all(|x| x.is_finite()) {
+            // Nothing that casts changed: the map is the scene's as it is.
+            return (inside && lo[0] > hi[0]).then(|| ShadowMap { depth: base.depth.clone(), drawn: 0, ..*base });
+        }
+        // Four texels round it: the nine a point reads, and a triangle's edge texels.
+        let from = [(lo[0].floor() - 4.0).max(0.0) as usize, (lo[1].floor() - 4.0).max(0.0) as usize];
+        let to = [((hi[0].ceil() + 4.0).min(wide)) as usize, ((hi[1].ceil() + 4.0).min(high)) as usize];
+        if from[0] >= to[0] || from[1] >= to[1] {
+            return Some(ShadowMap { depth: base.depth.clone(), drawn: 0, ..*base });
+        }
+        let (w, h) = (to[0] - from[0], to[1] - from[1]);
+        if w * h * 2 > base.width * base.height {
+            return None;
+        }
+        // The rectangle's own camera: the map's, its middle moved by whole and half texels to the rectangle's.
+        let (_, right, up) = base.cam.axes();
+        let across = (from[0] as f64 + w as f64 / 2.0 - wide / 2.0) * base.texel;
+        let down = (from[1] as f64 + h as f64 / 2.0 - high / 2.0) * base.texel;
+        let target = add(base.cam.target, add(mul(right, across), mul(up, -down)));
+        let cam = Camera { target, width: w as u32, height: h as u32, ..base.cam };
+        let mut part = vec![f32::NEG_INFINITY; w * h];
+        let mut hit = vec![u32::MAX; w * h];
+        let mut lit = vec![0.0; w * h];
+        let cut = section.map(|b| Boxed::new(&cam, b));
+        let stays = |t: &Tri| casts(t) && !patch.gone.contains(&t.owner);
+        for (scene, keep) in [(self, &stays as &dyn Fn(&Tri) -> bool), (&patch.scene, &casts)] {
+            scene.raster_cancellable((&cam, None, cut.as_ref()), (w, h), keep, None, &|_| None, (&mut part, &mut hit, &mut lit), cancelled);
+        }
+        if cancelled() {
+            return None;
+        }
+        let mut depth = base.depth.clone();
+        for (row, drawn) in part.chunks_exact(w).enumerate() {
+            let at = (from[1] + row) * base.width + from[0];
+            depth.get_mut(at..at + w)?.copy_from_slice(drawn);
+        }
+        Some(ShadowMap { depth, drawn: w * h, ..*base })
+    }
+
+    fn make_shadow_map(&self, look: &Look, toward: P3, patch: Option<&Patch>, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<ShadowMap> {
+        let (cam, texel) = self.shadow_fit_over(look, toward, patch, cancelled)?;
         let (width, height) = (cam.width as usize, cam.height as usize);
         // Three buffers while it is drawn, 50 MB at the most: a machine with no room to spare draws the view without shadows.
         let needs = (width * height * 12) as u64;
@@ -227,19 +379,41 @@ impl Scene {
         let mut lit = vec![0.0; width * height];
         let cut = look.shadow_section().map(|b| Boxed::new(&cam, b));
         let casts = self.casts(look);
-        self.raster_cancellable(
-            (&cam, None, cut.as_ref()),
-            (width, height),
-            casts,
-            None,
-            &|_| None,
-            (&mut depth, &mut hit, &mut lit),
-            cancelled,
-        );
+        // The nearest of what each draws stays: the scene's, then the patch's over the same depths.
+        let stays = |t: &Tri| casts(t) && !patch.is_some_and(|p| p.gone.contains(&t.owner));
+        for (scene, keep) in [(Some(self), &stays as &dyn Fn(&Tri) -> bool), (patch.map(|p| &p.scene), &casts)] {
+            let Some(scene) = scene else { continue };
+            scene.raster_cancellable(
+                (&cam, None, cut.as_ref()),
+                (width, height),
+                keep,
+                None,
+                &|_| None,
+                (&mut depth, &mut hit, &mut lit),
+                cancelled,
+            );
+        }
         if cancelled() {
             return None;
         }
-        Some(ShadowMap { cam, width, height, depth, texel })
+        Some(ShadowMap { cam, width, height, depth, texel, drawn: width * height })
+    }
+}
+
+/// The points of triangle `t` that say how far it reaches under section box `section`: its corners, or the corners of the
+/// box round it cut to the section box (a face the box cuts may have no corner inside it), none where the box holds none of it.
+fn reach(t: &Tri, section: Option<(P3, P3)>, take: &mut dyn FnMut(P3)) {
+    match section {
+        None => t.p.iter().for_each(|p| take(*p)),
+        Some((a, b)) => {
+            let from: P3 = std::array::from_fn(|k| t.p.iter().map(|p| p[k]).fold(f64::INFINITY, f64::min).max(a[k]));
+            let to: P3 = std::array::from_fn(|k| t.p.iter().map(|p| p[k]).fold(f64::NEG_INFINITY, f64::max).min(b[k]));
+            if (0..3).all(|k| from[k] <= to[k]) {
+                for corner in 0..8 {
+                    take(std::array::from_fn(|k| if corner >> k & 1 == 0 { from[k] } else { to[k] }));
+                }
+            }
+        }
     }
 }
 

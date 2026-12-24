@@ -1607,10 +1607,11 @@ impl Look {
             && Look { style: other.style, display: other.display, lit: other.lit, section, section_before, ..self.clone() } == *other
     }
 
-    /// Whether it looks as `other` does but for where the light comes from: what the card draws with the mesh it holds,
-    /// handed the other light.
+    /// Whether it looks as `other` does but for where the light comes from and whether it casts shadows: what the card
+    /// draws with the mesh it holds, handed the other light and its shadow map.
     pub fn same_but_light(&self, other: &Look) -> bool {
-        let display = crate::view3d::DisplayOptions { light: other.display.light, ..self.display };
+        let display =
+            crate::view3d::DisplayOptions { light: other.display.light, cast_shadows: other.display.cast_shadows, ..self.display };
         Look { display, lit: other.lit, ..self.clone() } == *other
     }
 

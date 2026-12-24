@@ -63,10 +63,10 @@ fn a_wall_casts_its_shadow_on_the_floor_away_from_the_light_and_nowhere_else() {
     run(&mut plain, "graphic_display_options", json!({"light": {"azimuth": 180, "altitude": 30}}));
     let (shaded, open) = (brightness(&s.model, &cam, NORTH), brightness(&plain.model, &cam, NORTH));
     assert!(shaded < open, "the floor north of the wall is in its shadow: {shaded} against {open}");
-    // In shadow a face shows what one edge on to the light does, 62%: never darker than a wall turned from the light.
+    // In shadow a face shows what one turned straight from the light does, 52%: as dark as the darkest wall, never darker.
     let lit_share = 0.62 + 0.38 * 30f64.to_radians().sin();
     let ratio = f64::from(shaded) / f64::from(open);
-    assert!((ratio - 0.62 / lit_share).abs() < 0.02, "a shadow leaves 62% of the colour: {ratio}");
+    assert!((ratio - 0.52 / lit_share).abs() < 0.02, "a shadow leaves 52% of the colour: {ratio}");
     // South of it the floor is lit as before.
     assert_eq!(brightness(&s.model, &cam, SOUTH), brightness(&plain.model, &cam, SOUTH));
     // The light in the north: the shadow lies to the south.
@@ -420,4 +420,70 @@ fn a_shadows_edge_is_smooth_up_close_not_a_comb_of_texels() {
     assert!(most <= (lightest - darkest) / 8, "no step of more than an eighth of the way: {most} of {}", lightest - darkest);
     let tones: std::collections::BTreeSet<u8> = column.iter().copied().collect();
     assert!(tones.len() >= 12, "many tones across the edge, not the four of whole texels: {}", tones.len());
+}
+
+#[test]
+fn a_map_says_where_it_lies_so_a_painter_can_sample_it_itself() {
+    let s = lit(180.0, 30.0);
+    let look = Look::of_3d(&s.model);
+    let scene = Scene::new(&s.model);
+    let map = scene.shadow_map(&look, toward(180.0, 30.0), &|| false).expect("a map");
+    let (w, h) = map.size();
+    assert_eq!(map.depths().len(), w * h);
+    let f = map.frame();
+    assert!((1.0 / f.scale - map.texel()).abs() < 1e-9);
+    // A point of the wall's top, which the light sees: the texel the frame puts it in holds its own depth.
+    let p: P3 = [6000.0, 6000.0, 3000.0];
+    let d: P3 = std::array::from_fn(|k| p[k] - f.target[k]);
+    let dot = |a: P3, b: P3| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let (x, y, z) = (w as f64 / 2.0 + dot(d, f.right) * f.scale, h as f64 / 2.0 - dot(d, f.up) * f.scale, dot(d, f.back));
+    let held = f64::from(map.depths()[y as usize * w + x as usize]);
+    assert!((held - z).abs() < map.texel(), "the map holds {held} where the wall's top is {z} toward the light");
+}
+
+#[test]
+fn an_edit_s_patch_has_a_map_of_its_own_and_the_scene_keeps_the_one_it_had() {
+    use crate::view3d::Patched;
+    let (mut s, wall) = yard();
+    // Columns along the east edge, so one wall moved is an edit of a small part of the model, which is drawn as a patch.
+    for k in 0..12 {
+        run(&mut s, "column", json!({"at": [11_000, 600 + 900 * k]}));
+    }
+    run(&mut s, "graphic_display_options", json!({"light": {"azimuth": 180, "altitude": 30}, "cast_shadows": true}));
+    let before = s.model.clone();
+    let base = Scene::new(&before);
+    let look = Look::of_3d(&before);
+    let light = toward(180.0, 30.0);
+    let was = base.shadow_map(&look, light, &|| false).expect("a map");
+    let up: P3 = [0.0, 0.0, 1.0];
+    let out = |p: P3| -> P3 { [p[0], p[1], p[2] + 1.0] };
+    assert!(was.lit(out(NORTH), up) < 0.01 && was.lit(out(SOUTH), up) > 0.99);
+    // The wall goes 5 m south: its shadow now lies where the floor south of it was lit, and the north is in the open.
+    run(&mut s, "move", json!({"ids": [wall], "by": [0, -5000]}));
+    let Patched::Some(patch) = base.patch(&before, &s.model, &|| false) else { panic!("moving a wall is a patch") };
+    let over = base.shadow_map_over(&look, light, &patch, &|| false).expect("a map of the patched scene");
+    assert!(over.lit(out(NORTH), up) > 0.99, "the wall's old shadow is gone");
+    assert!(over.lit(out(SOUTH), up) < 0.01, "the wall's shadow went with it");
+    // As a scene made afresh casts it.
+    let fresh = Scene::new(&s.model).shadow_map(&look, light, &|| false).expect("a map");
+    assert_eq!(over.size(), fresh.size());
+    for p in [NORTH, SOUTH, [2000.0, 2000.0, 0.0], [6000.0, 1000.0, 3000.0]] {
+        assert_eq!(over.lit(out(p), up), fresh.lit(out(p), up), "at {p:?}");
+    }
+    // Only the texels round where the wall stood and stands were drawn again, not the map.
+    let all = over.size().0 * over.size().1;
+    assert!(over.drawn() > 0 && over.drawn() * 2 < all, "{} of {all} texels drawn", over.drawn());
+    assert_eq!(was.drawn(), all);
+    // An edit that leaves the map (the wall goes off the floor) has a map made whole, fitted again.
+    run(&mut s, "move", json!({"ids": [wall], "by": [0, -4000]}));
+    let Patched::Some(patch) = base.patch(&before, &s.model, &|| false) else { panic!("moving a wall is a patch") };
+    let off = base.shadow_map_over(&look, light, &patch, &|| false).expect("a map of the patched scene");
+    assert_eq!(off.drawn(), off.size().0 * off.size().1);
+    assert_ne!(off.size(), was.size());
+    // A change of light alone, a patch of nothing: the scene's own map.
+    let Patched::Some(nothing) = base.patch(&before, &before, &|| false) else { panic!("no edit is a patch of nothing") };
+    assert!(Arc::ptr_eq(&was, &base.shadow_map_over(&look, light, &nothing, &|| false).expect("a map")));
+    // The scene's own map is still the scene's.
+    assert_eq!(base.shadow_maps(), 1);
+    assert!(Arc::ptr_eq(&was, &base.shadow_map(&look, light, &|| false).expect("a map")));
 }
