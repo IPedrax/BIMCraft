@@ -21,8 +21,6 @@ use crate::{BimApp, Sheet, Status, Tool};
 const PARAMETER_WIDTH: f32 = 150.0;
 /// How wide the drop-down of a line's text type is.
 const LINE_WIDTH: f32 = 240.0;
-/// How wide a part's Move Up and Remove buttons are, at most.
-const ROW_BUTTON: f32 = 28.0;
 
 /// One tag type's values, and the tags it opened for, which OK puts on the type shown.
 #[derive(Clone, Debug, PartialEq)]
@@ -298,6 +296,9 @@ impl BimApp {
             by_view: false,
             part: None,
             label: None,
+            member: None,
+            span: None,
+            attach: Default::default(),
         }
     }
 
