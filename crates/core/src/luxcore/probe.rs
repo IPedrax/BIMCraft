@@ -52,11 +52,12 @@ fn executable_file(path: &Path) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        if meta.permissions().mode() & 0o111 == 0 {
-            return false;
-        }
+        meta.permissions().mode() & 0o111 != 0
     }
-    true
+    #[cfg(not(unix))]
+    {
+        true
+    }
 }
 
 /// The executable path the host should run, or none when nothing was found.
@@ -113,10 +114,10 @@ fn search_path(name: &str) -> Option<PathBuf> {
 }
 
 fn standard_paths() -> Vec<PathBuf> {
-    let name = configured_name();
     let mut out = Vec::new();
     #[cfg(target_os = "linux")]
     {
+        let name = configured_name();
         for dir in [
             "/usr/local/bin",
             "/usr/bin",
@@ -144,6 +145,7 @@ fn standard_paths() -> Vec<PathBuf> {
     }
     #[cfg(windows)]
     {
+        let name = configured_name();
         for root in [std::env::var_os("ProgramFiles"), std::env::var_os("ProgramFiles(x86)"), std::env::var_os("LOCALAPPDATA")]
             .into_iter()
             .flatten()

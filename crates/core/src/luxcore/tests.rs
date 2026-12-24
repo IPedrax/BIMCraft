@@ -1,6 +1,5 @@
 use serde_json::{Value, json};
 
-use super::scene;
 use super::{output_path, parse_render};
 use crate::engine::{Files, Session, find, touches_files};
 
