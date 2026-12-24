@@ -1370,6 +1370,14 @@ fn solids_cancellable(m: &Model, cancelled: &(dyn Fn() -> bool + Sync)) -> Optio
     solids_among_cancellable(m, None, cancelled)
 }
 
+/// [`solids`] but the elements `omitted` names, which cut none of the others: what tests hold a section's work to.
+#[cfg(test)]
+pub(crate) fn solids_omitting(m: &Model, omitted: &BTreeSet<Id>) -> Vec<Solid> {
+    let mut out = Vec::new();
+    let _ = solids_by_batch(m, None, &|| false, Some(omitted), |batch| out.extend(batch));
+    out
+}
+
 /// The solids left in a 3D view after its phase filter, with absent elements not cutting hosts.
 pub(crate) fn solids_cancellable_for_view(m: &Model, view: Option<Id>, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Solid>> {
     let own = view.or(m.default_3d()).and_then(|id| crate::graphics::graphics_of(m, id)).cloned().unwrap_or_default();
@@ -1467,12 +1475,18 @@ pub(crate) fn extremes(points: impl Iterator<Item = P3>) -> Vec<P3> {
 /// [`solids`] but the components', and each element's [`extremes`] (a component's from
 /// [`crate::component_geometry::Components::extremes`], placed): the points that may be farthest any way. What a section's
 /// frame and cut ask of the model, without the components' triangles (a section that cuts one makes its pieces then).
+#[cfg(test)]
 pub(crate) fn solids_and_extremes(m: &Model) -> Made {
-    solids_and_extremes_cancellable(m, &|| false).unwrap_or_default()
+    solids_and_extremes_cancellable(m, None, &|| false).unwrap_or_default()
 }
 
-pub(crate) fn solids_and_extremes_cancellable(m: &Model, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Made> {
-    solids_and_extremes_among(m, None, cancelled)
+/// [`solids_and_extremes`], the elements `omitted` names cutting none of the others.
+pub(crate) fn solids_and_extremes_cancellable(
+    m: &Model,
+    omitted: Option<&BTreeSet<Id>>,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Option<Made> {
+    solids_and_extremes_among(m, None, omitted, cancelled)
 }
 
 /// The internal-coordinate boxes of the named elements' 3D geometry. Elements without geometry have no entry.
@@ -1480,7 +1494,7 @@ pub(crate) fn bounds_among(m: &Model, among: &BTreeSet<Id>) -> BTreeMap<Id, [P3;
     if among.is_empty() {
         return BTreeMap::new();
     }
-    let (_, placed, boxes) = solids_and_extremes_among(m, Some(among), &|| false).unwrap_or_default();
+    let (_, placed, boxes) = solids_and_extremes_among(m, Some(among), None, &|| false).unwrap_or_default();
     placed
         .into_iter()
         .zip(boxes)
@@ -1488,14 +1502,19 @@ pub(crate) fn bounds_among(m: &Model, among: &BTreeSet<Id>) -> BTreeMap<Id, [P3;
         .collect()
 }
 
-fn solids_and_extremes_among(m: &Model, among: Option<&BTreeSet<Id>>, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Made> {
+fn solids_and_extremes_among(
+    m: &Model,
+    among: Option<&BTreeSet<Id>>,
+    omitted: Option<&BTreeSet<Id>>,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Option<Made> {
     if cancelled() {
         return None;
     }
     // Without it, each element's levels and hosts are found by going through every element.
     m.lookup();
     let elements = solid_candidates(m, among);
-    let index = walls::Index::new(m);
+    let index = walls::Index::new_omitting(m, omitted);
     if cancelled() {
         return None;
     }
@@ -1570,13 +1589,17 @@ pub(crate) fn element_solids(m: &Model, elements: &[(Id, &Element)], index: &wal
 /// As the full preparation oracle, but supported components supply conservative
 /// boxes and empty point slots, marked in the list beside `placed`. Their exact
 /// extrema can be resolved by the work.
-pub(crate) fn solids_and_extremes_deferred(m: &Model, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<(Made, Vec<bool>)> {
+pub(crate) fn solids_and_extremes_deferred(
+    m: &Model,
+    omitted: Option<&BTreeSet<Id>>,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Option<(Made, Vec<bool>)> {
     if cancelled() {
         return None;
     }
     m.lookup();
     let elements: Vec<_> = m.elements.iter().map(|(&id, e)| (id, e)).collect();
-    let index = walls::Index::new(m);
+    let index = walls::Index::new_omitting(m, omitted);
     if cancelled() {
         return None;
     }
@@ -1767,7 +1790,7 @@ fn wall_solids(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<Solid> {
     } else {
         cut_by_voids(m, id, WALL, prisms, &voids).unwrap_or_else(|| walls::prisms_rect_in(m, id, index).into_iter().map(prism).collect())
     };
-    let mut out = framed(m, id, body);
+    let mut out = framed(m, id, body, index);
     out.extend(sweep_solids(m, id, index));
     out
 }
@@ -1825,10 +1848,14 @@ fn sweep_solids(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<Solid> {
 /// A framed wall's solids ([`crate::framing`]): its `body` with its structure layer split off (`FRAMED`, drawn only where a
 /// view hides Walls > Framing), and each member a prism in the framing's material (`MEMBER`), all the wall's, so they pick
 /// it ([`crate::family::visibility::framing`]). A wall that isn't framed, or can't be, is its body.
-fn framed(m: &Model, id: Id, body: Vec<Solid>) -> Vec<Solid> {
+fn framed(m: &Model, id: Id, body: Vec<Solid>, index: Option<&walls::Index>) -> Vec<Solid> {
     use crate::family::visibility::{FRAMED, MEMBER};
     let Some(w) = m.wall(id).filter(|w| m.wall_framing(w).is_some()) else { return body };
-    let (Ok(Some(f)), Some((_, [lo, hi]))) = (crate::framing::wall(m, id), crate::framing::structure(m, w)) else { return body };
+    let (Ok(Some(f)), Some((_, [lo, hi]))) =
+        (crate::framing::wall_omitting(m, id, &|o| index.is_some_and(|index| index.omits(o))), crate::framing::structure(m, w))
+    else {
+        return body;
+    };
     let axis = Axis::of(w);
     let off = |q: P2| axis.project(q).1;
     // Each piece: the side of the band under `lo`, the band, the side over `hi`.

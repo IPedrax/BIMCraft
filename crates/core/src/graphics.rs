@@ -1322,6 +1322,10 @@ pub fn graphics_of(m: &Model, view: impl Key) -> Option<&Graphics> {
 pub(crate) fn omitted_by_phase(m: &Model, own: &Graphics) -> BTreeSet<Id> {
     let g = own.resolved(m);
     let each = Each::of(m, &g);
+    // With no filter, only what has a phase of its own can be absent.
+    if each.filter.is_none() && !crate::phasing::any(m) {
+        return BTreeSet::new();
+    }
     m.elements
         .iter()
         .filter_map(|(&id, e)| match crate::phasing::status(m, e, each.at) {
@@ -1330,6 +1334,16 @@ pub(crate) fn omitted_by_phase(m: &Model, own: &Graphics) -> BTreeSet<Id> {
             _ => None,
         })
         .collect()
+}
+
+/// Where the phase a view of graphics `own` shows stands in the project's order.
+pub(crate) fn phase_at(m: &Model, own: &Graphics) -> usize {
+    Each::of(m, &own.resolved(m)).at
+}
+
+/// What view `view`'s phase and phase filter leave out ([`omitted_by_phase`]).
+pub(crate) fn omitted_in(m: &Model, view: impl Key) -> BTreeSet<Id> {
+    graphics_of(m, view).map_or_else(|| omitted_by_phase(m, &Graphics::default()), |own| omitted_by_phase(m, own))
 }
 
 /// What a view's graphics come to for each element of the model. Its maps are shared by its copies: a look is kept with the
