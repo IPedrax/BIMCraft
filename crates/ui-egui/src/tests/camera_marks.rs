@@ -422,7 +422,7 @@ fn camera_drag_previews_and_escape_cancels() {
 #[test]
 fn camera_point_drag_updates_open_and_floating_3d_views_and_properties() {
     let mut h = app_at(BOX, 0.05);
-    h.set_size(vec2(2000.0, 900.0));
+    h.set_size(vec2(2600.0, 1000.0));
     h.run();
     press(&mut h, "View");
     press(&mut h, "Camera");
@@ -430,7 +430,7 @@ fn camera_point_drag_updates_open_and_floating_3d_views_and_properties() {
     click(&mut h, P2(4000.0, 3000.0));
     let id = ids(&h, "view3d")[0];
     assert!(h.state().views.len() >= 2 && h.state().views.contains(&Sheet::View3D));
-    h.state_mut().float_view(Sheet::View3D, pos2(1200.0, 300.0));
+    h.state_mut().float_view(Sheet::View3D, pos2(1900.0, 300.0));
     h.run();
     topmost(&mut h, "Level 1");
     assert_eq!(h.state().sheet, Sheet::Plan(100000));
