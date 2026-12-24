@@ -330,8 +330,8 @@ pub(crate) fn follow(
     }
 }
 
-/// Field `old` of `categories` is `new` now, in what names it: schedules' columns, formulas, filters, sorting and conditional
-/// formats, view filters' rules, and tags.
+/// Field `old` of `categories` is `new` now, in what names it: schedules' columns, formulas, filters, sorting, conditional
+/// formats and checks, view filters' rules, and tags.
 pub(crate) fn rename_field(m: &mut Model, categories: &[String], old: &str, new: &str) {
     let swap = |n: &mut String| {
         if n == old {
@@ -369,6 +369,7 @@ pub(crate) fn rename_field(m: &mut Model, categories: &[String], old: &str, new:
                 sc.filters.iter_mut().for_each(|f| swap(&mut f.field));
                 sc.sort.iter_mut().for_each(|s| swap(&mut s.field));
                 sc.conditional.iter_mut().for_each(|c| swap(&mut c.field));
+                crate::schedule::check::renamed(sc, old, new);
             }
             _ => {}
         }
@@ -400,7 +401,8 @@ fn users(m: &Model, categories: &[String], name: &str) -> Vec<String> {
                     sc.fields.iter().any(|f| f.formula.as_ref().map_or(f.name == name, |t| crate::parameters::formula_names(t, name)))
                         || sc.filters.iter().any(|f| f.field == name)
                         || sc.sort.iter().any(|s| s.field == name)
-                        || sc.conditional.iter().any(|c| c.field == name);
+                        || sc.conditional.iter().any(|c| c.field == name)
+                        || sc.checks.iter().any(|c| c.reads(name));
                 if used {
                     out.push(format!("schedule `{}`", if sc.name.is_empty() { sc.category() } else { sc.name.clone() }));
                 }

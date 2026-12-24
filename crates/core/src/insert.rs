@@ -165,6 +165,9 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
                 *r = *n;
             }
         });
+        if let Element::Schedule(sc) = &mut e {
+            second_standard(to, sc, &mut names);
+        }
         names.free(&mut e, whole);
         e.lib_refs_mut(&mut |kind, name| {
             if let Some(n) = renames.get(&(kind.clone(), name.clone())) {
@@ -816,6 +819,19 @@ impl Names {
             *name = (2..).map(|n| format!("{base} {n}")).find(|n| !taken.contains(n)).unwrap_or_default();
         }
         taken.insert(name.clone());
+    }
+}
+
+/// `sc`, a schedule coming in, no longer its category's standard where the project has that one: an ordinary schedule beside
+/// it, and numbered, since every language's name of the standard one means that.
+fn second_standard(to: &Model, sc: &mut crate::model::Schedule, names: &mut Names) {
+    let named = crate::schedule::builtin(Some(&sc.name), None);
+    let of = if sc.standard { Some(sc.category()) } else { named.map(|(of, _)| of.to_string()) };
+    if of.is_some_and(|of| crate::schedule::standard_id(to, &of).is_some()) {
+        sc.standard = false;
+        if named.is_some() {
+            names.views.insert(sc.name.clone());
+        }
     }
 }
 

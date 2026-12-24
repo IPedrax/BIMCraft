@@ -112,6 +112,132 @@ activates the schedule and picks the row. Ctrl adds, Shift removes, as on the ca
 ground, outside its table, drops the pick as Escape does, and the Properties palette shows the schedule again. A schedule
 placed on a sheet is a picture and is opened by a double click, as before.
 
+## The grid on screen
+
+A schedule in the window is a grid (`ui-egui/src/schedgrid.rs`) that lays out only the rows and columns in sight. Its headings and
+its first column stay while the rest scrolls; the ones that stay are dropped where they would take more than half the window.
+How each view of a schedule is scrolled, zoomed and picked (`schedgrid::View`, by `Sheet`) is the window's, never the project's;
+every change to the schedule itself goes through the `schedule` command (`BimApp::change_schedule`), so it is one undo step.
+
+| At | What it does |
+|---|---|
+| A cell | A click picks it and its row's elements; a drag, or Shift with the arrows, a range, whose count, sum and average are said below. A right click filters by its value or leaves it out |
+| A row's number | Picks the whole row |
+| A heading | A click picks the column's cells; a drag moves the column. Its arrow or a right click opens the menu: sort, rename, total, format, insert, hide, freeze |
+| A heading's right edge | A drag sets the width on paper (`Field::width_mm`, 5 px a millimetre at zoom 1); a double click lets go of it, and the column fits its cells |
+| The keyboard | Arrows, Tab, Home, End and the Page keys move; with Ctrl to the ends; Ctrl+A every cell; Ctrl+F the search, whose Enter goes to the next match and Shift+Enter to the one before; Ctrl with the wheel zooms, Zoom to Fit (Ctrl+0) puts it back; Escape lets go |
+
+**As on Sheet** shows the fills, stripes, conditional looks and letter case the sheet has. **Hidden Columns** shows the fields the
+schedule hides, dimmed (`schedule::table_with_hidden`): a sheet and an export never have them. **Selected Only** leaves the rows of
+what is selected; a selection made in another view brings its first row into sight. **Highlight in Model** opens the plan the
+selected elements are in. The Modify tab's Schedule panel opens Schedule Properties at each of its tabs.
+
+## Typing in the grid
+
+A cell is written by `schedule_edit {schedule, set: [{ids, field, value}], dry_run?}` (`schedule/cells.rs`), which the CLI, scripts and
+MCP run as the window does. `cells::kept` says where a field's value is kept, and the command that sets it anywhere else writes it:
+
+| Kept in | Written by | For instance |
+|---|---|---|
+| The element | `modify` | A mark, comments, a room's name and number, a window's sill over its level, a level, a type, an instance parameter, a pick from a key table, a phase |
+| The element's name, which others follow | `rename` | A level's and a sheet's name |
+| Its type | `type`, `type_parameter`, `family` | A door's width, a type parameter, a family's type's value |
+| A key table's row | `key_table` | What a pick's row says: not typed in the schedule, since every pick of the row reads it |
+| Nowhere: it is worked out | | An area, a count, a formula, a height up to a level, a thickness of layers |
+
+After writing, the cell is read again, and one that doesn't say what was typed is taken back. A cell that can't be written is
+left out and said in `refused` with its reason, and the others are written, all in one undo step; two cells that give one type
+different values refuse the second. When the whole leaves the project wrong (`Model::check`), up to 400 cells are tried one by
+one and only the wrong ones left out; more than that change nothing. A text is read as typed: a length in the project's units or
+with its own (`2.1 m`), an area in the unit shown, a decimal comma where there is no point.
+
+In the window (`schedgrid/edit.rs`) a double click, F2, Enter or typing opens the cell, with what may be chosen there listed under it
+(`cells::choices`); Enter writes and goes down, Tab goes along the row, Shift+Enter starts a line in a text, Escape leaves it. A yes
+or no turns over at once. Ctrl+D fills a range from its first row; the square at the range's corner, dragged down, goes on in its
+series (`cells::series`: `D-01`, `D-02`). Copy and paste are a spreadsheet's (tabs and lines), one cell pasted over a range fills
+it; Delete clears cells, never elements; Replace All, beside the search, is one undo step. Cells that can't be typed in are paler and
+say why under the pointer. A type's cell changes every element of the type, and the status box says how many. A grouped row's cell
+writes all the elements the row lists.
+
+## To a spreadsheet and back
+
+`schedule_export {path, schedules}` writes schedules to be worked on in a spreadsheet, and `schedule_import {path}` brings back what was
+typed there (`schedule/exchange.rs`; the workbook itself is `xlsx/book.rs`). The files `schedule {path}` and Export write are for
+reading only and are as they were.
+
+**The workbook** has a sheet for each schedule. Numbers are numbers in the project's units, the unit in the heading (feet and inches
+counted in feet), shown with the field's decimals. What can't be typed in (`cells::editable`) is grey and locked; there is no
+password. A cell with a choice has a drop-down (`cells::choices`), which insists on its list for a type, a level, a phase, a material, a pick from a key table or
+a yes or no while its whole column has one list. Totals are formulas where the column's cells are what the total adds. Out of sight are a
+first column with each row's key (its first element's GUID, `/2` for an element's second row) and the sheet `_BIMCraft`: for each
+schedule its GUID, its columns' fields, kinds and units, what each cell said, and the elements of a row that lists several.
+
+**Brought back**, a sheet is known by its key column's heading, a row by its key and a column by its heading, so sheets may be renamed,
+rows sorted or taken out, and columns moved or added. Each cell is held to two things:
+
+| The file against what it was written with | The project against it | |
+|---|---|---|
+| The same | | Nothing to do, whatever the project says now |
+| Other | The same | A change |
+| Other | What the file says | Done already |
+| Other | Other too | A conflict: the project's stays unless `resolve: "file"` or `take` names the cell |
+
+Changes go through `cells::write_cells`, `schedule_edit`'s own code, all schedules in one undo step, and what it refuses is said by the
+cell's place in the file. A number is read in the unit the file was written in, whatever the project's is now; a text with a unit of its
+own is that. A row without a key makes no element, a copied row is refused, a row taken out deletes nothing.
+
+**A text file** (`.csv`, `.txt`) holds one schedule, its separator, quotes, title, headings, totals and decimal comma as asked. With its
+GUID column it comes back too, held to what the project says now, since it can't say what it was written with.
+
+In the window the grid's **Spreadsheet** menu (`schedgrid/exchange.rs`) exports the schedule or all of them and imports: the import is
+tried first (`dry_run`) and its changes, conflicts and refusals listed, and only the ticked cells are written.
+
+## Checks, and what changed since an issue
+
+`schedule_check {schedule, checks}` holds a schedule's cells to rules (`Schedule::checks`, `schedule/check.rs`): a field has a value
+(`required`), no other element has the same (`unique`; of a value the type keeps, no other type), it is in a `range`, it is `one_of` a
+list, or a `formula` holds, written as a calculated field's and kept in the units it was written in (`Check::units`). A check may be of any field of the category, scheduled or not, and may say
+its own `message`. Only `required` minds an empty value. `check::problems` finds the cells that fail, reading one row for each element
+through a schedule of the checks' own (the same filters, order and calculated fields), so that a row of several elements names the ones
+that fail. A parameter renamed is renamed in the checks, one deleted takes its checks with it.
+
+`schedule_snapshot {name}` keeps what schedules say under an issue's name (`Model::schedule_snapshots`, `schedule/snapshot.rs`): for
+each row its elements' GUIDs and its values. `schedule_compare {schedule, snapshot | path}` says what changed since, up to now or up to
+another snapshot (`to`), or from the same schedule of another project file. Rows are matched by the elements they share, never by place;
+between several (a grouped row, a takeoff's), by what they say in words first. A number that reads the same as the schedule shows it has
+not changed. A snapshot has a GUID, which a schedule compared with it holds (`Schedule::compared`), so it may be renamed; it is no
+library entry, since an older version refuses a whole file for a kind of entry it doesn't know.
+
+The grid marks what fails in red with a corner, what changed in amber, saying what it was, and new rows in green at their number
+(`schedgrid/checks.rs`, which keeps them with the table they were found in). Its **Check** menu has the checks, **Compare** the
+snapshots; **Problems** goes to the next one, **Changed since** lists what changed, rows that are gone too. A sheet has the marks only
+when asked (`on_sheet`, `mark: "sheet"`), as fills of its cells, over the conditional ones (`snapshot::mark`).
+
+## Keynote legends
+
+A schedule of `keynotes` lists the keynotes in use by key, each once with its text; New Schedule names it Keynote Legend.
+Its table, file and fields are in [classification](classification.md#keynotes).
+
+## How a table is kept
+
+A schedule makes a row once and keeps it (`schedule/rows.rs`). After an edit, only the rows the edit reaches are made again and
+put back where they sort; totals and groups are then added up from the rows. An undo or a redo is one more edit. What each field
+reads says how far an edit reaches (`schedule/depends.rs`):
+
+| The schedule's fields read | Made again after an edit |
+|---|---|
+| Their element, its type, its host and its level: marks, types, sizes, lengths, phases, project and family parameters | The rows of what changed and of what points at it |
+| The room a component is in | The same, while only components, doors and windows changed; else every row |
+| A wall's area, openings' area and volume | The same, and the walls near the one that changed |
+| Anything else: a floor's area, a room's, a member's bars, a circuit's load | Every row |
+
+A level, a type, a family, a material or a project setting changed makes every row again, on every core. A tag, a view, a sheet's
+viewport or a schedule's own look makes none. A material takeoff, wall sweeps and fascias are kept whole until something built or a
+setting changes; a keynote legend, until a tag does too.
+
+What only plans show (`visible_in`) is left out after the rows are made, so a view or a crop changed makes none again, and the
+same rows serve every sheet the schedule stands on.
+
 A schedule or a panel schedule goes on as many sheets as it is placed on, once on each (`Model::check`, `tables_placed`); every
 other view goes on one. A placement holds only its spot and its turn: the columns, widths, filters and looks are the
 schedule's, so a change shows on every sheet, and the table is worked out once for all of them. Place View on a sheet lists
@@ -153,6 +279,34 @@ written in other units than the project now shows has no shown number to read th
 
 A file (`FileUnits`) has the project's units, as numbers, with the unit in the heading; feet and inches are counted in feet.
 `units: "metric"` on the `schedule` command writes mm, m² and m³, as the command's reply always is. The bar lists' files are metric.
+
+## Ready-made schedules
+
+`schedule {template}` makes a schedule whole, and `schedule {templates: true}` lists what there is, from one table
+(`ready_made::ALL`): Door, Window and Room Finish Schedules and Room Areas, beside the bar lists, the Materials Summary and the
+Plant List, which keep code of their own. New Schedule lists the first four at its head, over the categories, with each one's
+headings and what it adds shown before it is made. What it makes is a schedule like any other, changed after as one likes.
+
+- `ready_made::plan` works out what making one would do and changes nothing, so the window shows it; `fill` does it.
+- The Door and Window Schedule every project has are filled while they are as a new project has them, placed or not. Once
+  changed, they are left alone and another is made with a number after its name. The reply says `filled` or `made`.
+- The parameters its columns read (Fire Rating, Hardware Set, the rooms' four finishes) are text of each element, each under
+  one GUID in every project, as Type Mark is, and named in the project's language: two projects of two languages agree on
+  them. One the project has already is used as it is; text of other categories' elements is given this category too. One in the
+  way (a number, or a type's) is never changed: its column is left out, the reply's `notes` say so, and the window keeps the
+  note over the schedule until it is dismissed (`ScheduleNote`, worked out again only when the project changed). Once the
+  column can be there, the note offers it: `add_left` puts it in its place and `schedule {template, name, fields}` makes the
+  parameter it needs, the schedule's filters, sorting and way of working things out left as they are.
+- The finishes stay text: a kind can't change once there are values. An office that wants finish codes with a legend makes a
+  key table and a parameter of its own for it, under another name (`Floor Finish Code`).
+- A door family's own Fire Rating is its doors' alone: the project's is made all the same, for the others, and the two share the
+  column. A parameter dictionary the project has loaded isn't read; a note says to import from it first.
+- Room Areas adds up the rooms, inside their walls. It is less than a building's square footage.
+
+A new one is a row of the table, with its translation in the project's catalogs; nothing else needs to know it.
+
+A file inserted into a project that has its own Door Schedule brings its Door Schedule as an ordinary one, numbered
+(`insert.rs`, `second_standard`).
 
 ## Your own tables
 
