@@ -2211,6 +2211,82 @@ msgstr ""
 msgid "spatial"
 msgstr "ruimtelijk"
 
+#: crates/core/src/title_starters.rs:76
+msgid "Address"
+msgstr "Adres"
+
+#: crates/core/src/title_starters.rs:45
+#: crates/core/src/title_starters.rs:126
+msgid "Approved by"
+msgstr "Goedgekeurd door"
+
+#: crates/core/src/title_starters.rs:65
+#: crates/core/src/title_starters.rs:85
+#: crates/core/src/title_starters.rs:126
+msgid "Checked by"
+msgstr "Gecontroleerd door"
+
+#: crates/core/src/title_starters.rs:35
+#: crates/core/src/title_starters.rs:57
+#: crates/core/src/title_starters.rs:75
+msgid "Client"
+msgstr "Opdrachtgever"
+
+#: crates/core/src/title_starters.rs:44
+msgid "Created by"
+msgstr "Opgesteld door"
+
+#: crates/core/src/family/title_block.rs:276
+msgid "Default Title Block"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:64
+#: crates/core/src/title_starters.rs:84
+msgid "Drawn by"
+msgstr "Getekend door"
+
+#: crates/core/src/title_starters.rs:36
+msgid "Organization"
+msgstr "Organisatie"
+
+#: crates/core/src/title_starters.rs:46
+#: crates/core/src/title_starters.rs:69
+#: crates/core/src/title_starters.rs:86
+msgid "Page"
+msgstr "Pagina"
+
+#: crates/core/src/family/title_block.rs:283
+msgid "Portrait"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:56
+msgid "Project no."
+msgstr "Projectnr."
+
+#: crates/core/src/title_starters.rs:43
+#: crates/core/src/title_starters.rs:67
+#: crates/core/src/title_starters.rs:83
+msgid "Rev."
+msgstr "Rev."
+
+#: crates/core/src/title_starters.rs:40
+#: crates/core/src/title_starters.rs:80
+msgid "Sheet"
+msgstr "Blad"
+
+#: crates/core/src/title_starters.rs:68
+msgid "Sheet no."
+msgstr "Bladnr."
+
+#: crates/core/src/title_starters.rs:60
+msgid "Sheet title"
+msgstr "Bladtitel"
+
+#: crates/core/src/title_starters.rs:36
+#: crates/core/src/title_starters.rs:76
+msgid "Title"
+msgstr "Titel"
+
 #: crates/core/src/loads.rs:83
 #~ msgid "bath"
 #~ msgstr "bath"

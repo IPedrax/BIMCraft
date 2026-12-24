@@ -2868,7 +2868,7 @@ fn mesh_volume(tris: &[[P3; 3]]) -> f64 {
 
 /// The volume of what wall `id` is drawn as, mm³, its sweeps left out.
 #[cfg(test)]
-pub(crate) fn wall_volume(m: &Model, id: Id) -> f64 {
+pub(crate) fn drawn_volume(m: &Model, id: Id) -> f64 {
     let own = wall_solids(m, id, None);
     let mesh = |s: &Solid| {
         let mut made = Vec::new();
@@ -2876,6 +2876,20 @@ pub(crate) fn wall_volume(m: &Model, id: Id) -> f64 {
         mesh_volume(&made.into_iter().map(|t| t.p).collect::<Vec<_>>())
     };
     own.iter().filter(|s| !matches!(s, Solid::Mesh { vis, .. } if *vis & crate::family::visibility::SWEEP != 0)).map(mesh).sum()
+}
+
+/// What wall `id` holds, mm³, whole or round its doors and windows (with `openings`), measured on the solid the view draws: its
+/// prisms, or its lofted pieces where it leans or meets a wall that does ([`walls::slant::lofted`]). Kept with the model until
+/// something it depends on changes.
+pub(crate) fn wall_volume(m: &Model, id: Id, openings: bool) -> f64 {
+    m.derived.wall_volume(m, id, openings, || measured_wall_volume(m, id, openings))
+}
+
+fn measured_wall_volume(m: &Model, id: Id, openings: bool) -> f64 {
+    if walls::slant::lofted(m, id, None) {
+        return walls::slant::pieces(m, id, openings, None).iter().map(|p| mesh_volume(p)).sum();
+    }
+    walls::prisms(m, id, openings).iter().map(walls::prism_volume).sum()
 }
 
 /// Whether an outward-facing, closed tool removes any material from one outward-facing product mesh.

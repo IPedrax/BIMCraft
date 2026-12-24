@@ -1962,7 +1962,7 @@ fn wall_quantities(m: &Model, id: Id, wl: &crate::model::Wall) -> Vec<(&'static 
     if wl.attach_top.is_none() && wl.attach_base.is_none() {
         values.push(("Height", "LENGTH", m.top_z(wl) - m.base_z(wl)));
     }
-    let volume = |openings| walls::prisms(m, id, openings).iter().map(walls::prism_volume).sum::<f64>();
+    let volume = |openings| crate::view3d::wall_volume(m, id, openings);
     let (gross, net) = (volume(false), volume(true));
     // Of a type the project doesn't have, it is 0 thick: no side is known from its volume.
     if width > 0.0 {

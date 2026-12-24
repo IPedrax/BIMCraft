@@ -60,7 +60,7 @@ fn room() -> (Session, Vec<Id>) {
 
 /// What wall `id` is made of in the 3D view, as one volume in mm³.
 fn volume(m: &Model, id: Id) -> f64 {
-    crate::view3d::wall_volume(m, id)
+    crate::view3d::drawn_volume(m, id)
 }
 
 fn cutter(m: &Model, id: Id) -> Vec<P3> {
