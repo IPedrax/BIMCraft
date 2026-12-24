@@ -273,7 +273,7 @@ fn standing(m: &Model, key: &TableKey) -> bool {
         TableKey::Element(g) => m.elements.id(*g).is_some(),
         TableKey::OnSheet(g, sheet) => m.elements.id(*g).is_some() && m.elements.id(*sheet).is_some(),
         TableKey::Builtin(_) => true,
-        TableKey::WithHidden(key) => standing(m, key),
+        TableKey::WithHidden(key) | TableKey::Checked(key) => standing(m, key),
     }
 }
 

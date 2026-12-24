@@ -27,11 +27,17 @@ use crate::units::Units;
 pub mod cells;
 #[cfg(test)]
 mod cells_tests;
+pub mod check;
+#[cfg(test)]
+mod check_tests;
 mod depends;
 pub mod exchange;
 #[cfg(test)]
 mod exchange_tests;
 pub(crate) mod rows;
+pub mod snapshot;
+#[cfg(test)]
+mod snapshot_tests;
 
 /// What a field holds, and so how a schedule shows it and a formula reads it: text, a number, a
 /// length (mm), an area (m²), a volume (m³), or yes or no (1 or 0 to a formula).
@@ -855,6 +861,8 @@ pub(crate) enum TableKey {
     Builtin(String),
     /// Either, with the columns it hides ([`table_with_hidden`]).
     WithHidden(Box<TableKey>),
+    /// Either, as what its checks read of each element ([`check`]).
+    Checked(Box<TableKey>),
 }
 
 /// The schedules every project has, as views: each one's category, and its name. Each is the
@@ -1939,6 +1947,7 @@ fn check_visible_in(m: &Model, sc: &Schedule, v: &VisibleIn) -> Result<(), Strin
 /// totals of numbers; filtering and sorting by its fields, filters comparing what the field holds;
 /// its formatting a text type the project has and a border pen or width it draws with.
 pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
+    check::sound(m, sc)?;
     if let Some(name) = &sc.text_type
         && !m.text_types.contains_key(name)
     {

@@ -4,6 +4,7 @@
 //! of the schedule goes through the `schedule` command ([`BimApp::change_schedule`]); how each view of one is scrolled, zoomed
 //! and picked is the window's ([`View`]), never the project's.
 
+pub(crate) mod checks;
 mod edit;
 pub(crate) mod exchange;
 
@@ -75,6 +76,8 @@ pub(crate) struct View {
     pub(crate) replace: String,
     /// The cell a right click was on.
     menu_at: Option<(usize, usize)>,
+    /// The cells that fail its checks and those that changed, of the table they were found in.
+    marks: Option<Arc<checks::Marks>>,
 }
 
 impl Default for View {
@@ -97,6 +100,7 @@ impl Default for View {
             back: false,
             replace: String::new(),
             menu_at: None,
+            marks: None,
         }
     }
 }
@@ -406,6 +410,7 @@ struct Shown<'a> {
     selected: &'a HashSet<Id>,
     /// Whether its columns are its own to change: a material takeoff's are not.
     open: bool,
+    marks: &'a checks::Marks,
 }
 
 impl Shown<'_> {
@@ -594,6 +599,7 @@ impl BimApp {
             context::menu(&ground, &groups, &levels, &mut asked.action);
             let mut table_rect = Rect::NOTHING;
             let table = made.as_ref().ok().cloned();
+            let marks = checks::Marks::of(&model, id, &sc, table.as_ref(), &mut view);
             self.schedule_bar(ui, &sc, &mut view, table.as_deref(), &mut asked);
             // Its own page lists everything; its sheets, less.
             if sc.visible_in.as_ref().is_some_and(schedule::VisibleIn::is_sheet) {
@@ -626,8 +632,17 @@ impl BimApp {
                     let open = sc.takeoff.is_none();
                     let fields = if open { schedule::fields_of(&sc) } else { Vec::new() };
                     let of: Vec<usize> = (0..fields.len()).filter(|i| view.hidden || fields.get(*i).is_some_and(|f| !f.hidden)).collect();
-                    let shown =
-                        Shown { m: &model, sc: &sc, table: &table, fields: &fields, of: &of, rows: &rows, selected: &selected, open };
+                    let shown = Shown {
+                        m: &model,
+                        sc: &sc,
+                        table: &table,
+                        fields: &fields,
+                        of: &of,
+                        rows: &rows,
+                        selected: &selected,
+                        open,
+                        marks: &marks,
+                    };
                     let reads = Reads { m: &model, sc: &sc, show_units: self.show_units, cased: view.dressed };
                     let below = 22.0;
                     let size = vec2(ui.available_width(), (ui.available_height() - below).max(60.0));
@@ -701,6 +716,7 @@ impl BimApp {
                 self.highlight_in_model();
             }
             self.spreadsheet_menu(ui, &name);
+            self.check_menus(ui, sc, view, table, asked);
             let find = UiId::unique("schedule-find");
             let typed = ui.add(TextEdit::singleline(&mut view.find).id(find).desired_width(150.0).hint_text(t(msg!("Find in schedule"))));
             typed.widget_info(|| WidgetInfo {
@@ -891,6 +907,15 @@ impl BimApp {
                 if picked {
                     painter.rect_filled(area, 0.0, ui.visuals().selection.bg_fill.gamma_multiply(0.35));
                 }
+                let mark = shown.rows.get(r).and_then(|r| shown.marks.cell(*r, c));
+                if let Some(mark) = &mark {
+                    painter.rect_filled(area, 0.0, mark.tint());
+                    if mark.fails() {
+                        let at = pos2(area.right(), area.top());
+                        let corner = vec![at - vec2(7.0 * k, 0.0), at, at + vec2(0.0, 7.0 * k)];
+                        painter.add(egui::Shape::convex_polygon(corner, pal().error, Stroke::NONE));
+                    }
+                }
                 if range.is_some_and(|[(r0, r1), (c0, c1)]| (r0..=r1).contains(&r) && (c0..=c1).contains(&c)) {
                     painter.rect_filled(area, 0.0, pal().accent.gamma_multiply(0.16));
                 }
@@ -906,17 +931,23 @@ impl BimApp {
                 ui.painter().hline(area.x_range(), area.bottom(), rule);
                 let about = ui.interact(area, ui.scope_id().with(("cell", r, c)), Sense::hover());
                 about.widget_info(|| WidgetInfo::selected(Role::Button, true, picked, &said));
-                match can {
-                    Err(why) if !whole => about.on_hover_text(format!("{said}\n{}", t(why))),
-                    Err(why) => about.on_hover_text(t(why)),
-                    Ok(()) if !whole => about.on_hover_text(&said),
-                    Ok(()) => about,
-                };
+                let mut tip: Vec<String> = Vec::new();
+                tip.extend((!whole).then(|| said.clone()));
+                tip.extend(mark.map(|mark| mark.tip(shown, reads, column)));
+                tip.extend(can.err().map(|why| t(why).to_string()));
+                if !tip.is_empty() {
+                    about.on_hover_text(tip.join("\n"));
+                }
             }
             // Its number down the side, which picks the whole row.
             let number = Rect::from_min_max(pos2(lay.clip.left(), y0), pos2(lay.clip.left() + lay.gutter, y1));
             let sight = Rect::from_min_max(pos2(lay.clip.left(), below), lay.clip.max);
             ui.painter().with_clip_rect(sight.intersect(ui.clip_rect())).rect_filled(number, 0.0, pal().panel);
+            if let Some(mark) = shown.rows.get(r).and_then(|r| shown.marks.row(*r)) {
+                let seen = number.intersect(sight);
+                ui.painter().rect_filled(seen, 0.0, mark.tint());
+                ui.interact(seen, ui.scope_id().with(("row", r)), Sense::hover()).on_hover_text(mark.said(shown.sc));
+            }
             write(ui, number, sight, &(r + 1).to_string(), 11.0 * k, pal().muted, Alignment::Right, false);
             if hovered.is_some_and(|p| band.contains(p)) && !self.passive {
                 ui.painter().rect_filled(band, 0.0, pal().accent.gamma_multiply(0.08));

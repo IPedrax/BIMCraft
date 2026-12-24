@@ -1825,6 +1825,44 @@ pub static ALL: &[Command] = &[
         schedule::exchange::schedule_import,
         Files::Read,
     ),
+    edit(
+        "schedule_check",
+        ui_msg!("Check Schedule"),
+        &[],
+        "{schedule, checks?: [{field, rule: required|unique|range|one_of|formula, min?, max?, values?: [..], formula?, message?}] | null, \
+         on_sheet?: bool} what in a schedule is missing or wrong. `checks` replaces those the schedule keeps (null or [] clears them); \
+         without it the ones it has are run. `field` is any field of its category, scheduled or not, or one of its calculated ones: \
+         `required`, it has a value; `unique`, no other element has the same (a value its type keeps, no other type); `range`, `min` to \
+         `max`, either, in mm, m² or m³; `one_of`, one of `values`; `formula`, a yes or no as calculated fields write one (`Width >= 800`) \
+         holds. An empty value fails only `required`. `message` is what is said of a cell that fails. The window marks the cells; `on_sheet` \
+         marks them on sheets too. Returns schedule, checks, count, problems: [{check, rule, field, row, elements, value, message}] \
+         (the first 1,000)",
+        schedule::check::schedule_check,
+    ),
+    edit(
+        "schedule_snapshot",
+        ui_msg!("Snapshot of Schedules"),
+        &[],
+        "{name?, schedules?: name | id | category | [..], note?, replace?: bool, rename?, delete?: bool} keeps what schedules say now under \
+         `name` (an issue's, `Tender`), to compare with later: every schedule of the project's own unless `schedules` says which. \
+         `replace` takes it anew where there is one of the name, `rename` and `delete` do that. Without `name`, lists them: snapshots: \
+         [{name, guid, taken, note, schedules: [{schedule, rows}]}]",
+        schedule::snapshot::schedule_snapshot,
+    ),
+    edit_files(
+        "schedule_compare",
+        ui_msg!("Compare Schedules"),
+        &[],
+        "{schedule, snapshot? | path?, to?, mark?: none|screen|sheet} what changed in a schedule since `snapshot`, or from the same \
+         schedule of the project file at `path` (.bimc), up to now, or up to the snapshot `to`. Rows go by their elements' GUIDs, however \
+         they are sorted; a value that reads the same as the schedule shows it has not changed. `mark` keeps the comparison with \
+         `snapshot` on the schedule: its changed cells and new rows are marked in the window (`screen`), and on sheets too (`sheet`), until \
+         `none`. Returns schedule, from, to, counts: {added, removed, changed, unchanged}, added: [{row, elements}], removed: [{row, \
+         elements}], changed: [{row, elements, field, kind, was, now}] (the first 1,000 of each; elements by GUID), columns_added, \
+         columns_removed",
+        schedule::snapshot::schedule_compare,
+        Files::Read,
+    ),
     edit_files(
         "takeoff",
         ui_msg!("Material Takeoff"),
@@ -24784,6 +24822,7 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
                     sc.filters.retain(|f| f.field != name);
                     sc.sort.retain(|s| s.field != name);
                     sc.conditional.retain(|c| c.field != name);
+                    schedule::check::forget(sc, name);
                 }
                 continue;
             }
@@ -24994,6 +25033,7 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
                         sc.filters.iter_mut().for_each(|f| swap(&mut f.field));
                         sc.sort.iter_mut().for_each(|s| swap(&mut s.field));
                         sc.conditional.iter_mut().for_each(|c| swap(&mut c.field));
+                        schedule::check::renamed(sc, &name, &to);
                     }
                     continue;
                 }
