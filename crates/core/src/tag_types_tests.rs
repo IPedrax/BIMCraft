@@ -936,14 +936,22 @@ fn a_leader_keeps_clear_of_a_tag_s_own_words() {
             let (view, at) = (render::plan(&s.model, s.model.levels()[0].0, 1200, 900).view, s.model.tag_head(&tag(&s, t)).unwrap());
             assert!(line.len() >= 2 && near(line[0], at.0), "{shape} {way:?} {words}: {line:?}");
             // No part of it is where words of its own are drawn.
-            let said: Vec<[f32; 4]> = (prims(&s, t).iter())
-                .filter_map(|p| match p {
-                    Prim::Text { .. } => Some(about([p])),
-                    _ => None,
-                })
+            let d = render::plan(&s.model, s.model.levels()[0].0, 1200, 900);
+            let boxed = self::shape(&s, t);
+            let own: Vec<[f32; 4]> = (d.prims.iter().zip(&d.owners).zip(&d.parts))
+                .filter(|((_, o), part)| **o == Some(t as Id) && **part == render::Part::Text)
+                .map(|((p, _), _)| about([p]))
+                .filter(|b| b[2] < boxed[0] || b[0] > boxed[2] || b[3] < boxed[1] || b[1] > boxed[3])
                 .collect();
-            let head = view.px(at.1);
-            let own: Vec<_> = said.iter().filter(|b| !(b[0]..=b[2]).contains(&head.0) || !(b[1]..=b[3]).contains(&head.1)).collect();
+            assert!(own.len() > 2, "{shape} {words}: its words are drawn outside its shape");
+            // Toward a side with a word, from that word's outer end, level at first.
+            if way == [4000.0, 0.0] {
+                let (corner, start) = (view.px(line[1]), view.px(line[2]));
+                assert!(
+                    corner.0 < start.0 && (corner.1 - start.1).abs() < 0.01 && own.iter().all(|b| start.0 < b[0]),
+                    "{shape}: {line:?} by {own:?}"
+                );
+            }
             for pair in line.windows(2) {
                 for i in 0..=200 {
                     let (x, y) = view.px(pair[0] + (pair[1] - pair[0]) * (f64::from(i) / 200.0));

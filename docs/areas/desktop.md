@@ -591,7 +591,8 @@ A tag may have words of its own round what it says (`prefix`, `suffix`, `above`,
 dimension's text): `TYP.` after one number, `VERIFY IN FIELD` under another, its type and every other tag as they were. They
 stand outside its shape, which stays the size its label asks, so one mark reads the same across a sheet: before and after on the label's
 baseline, over and under centred on it, in the type's lettering (`tag_types::Outside`). A tag of no shape has them among its lines. Where
-they'd be in the leader's way it leaves another side, or turns a corner past them (from the outer end of one, where both sides have some), and a tag stands clear of what it names by its words too.
+one beside the shape is in the leader's way, it leaves from that word's outer end, level at first, as a note's does; past one over or under, it
+leaves another side or turns a corner. A tag stands clear of what it names by its words too.
 A tag with nothing to say still says so, without them.
 Schedules, legends and the keynote list never read them.
 
