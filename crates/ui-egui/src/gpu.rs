@@ -785,6 +785,8 @@ pub struct Gpu {
     pub(crate) swapped_ink: bool,
     /// The view's light the next picture is drawn with, where the mesh was made under another: none, the mesh's own.
     pub(crate) light: Option<bimcraft_core::view3d::light::Lit>,
+    /// The light the surfaces in the targets were drawn under.
+    lit: Option<bimcraft_core::view3d::light::Lit>,
     /// The view has a background of its own (`view3d::background`): where nothing is drawn the picture is left clear, for the
     /// window to paint it under.
     pub(crate) see_through: bool,
@@ -1607,6 +1609,7 @@ impl Gpu {
             full_at: None,
             swapped_ink: false,
             light: None,
+            lit: None,
             see_through: false,
             marks: Vec::new(),
             marking,
@@ -2172,6 +2175,13 @@ impl Gpu {
             if let Some(up) = &mut self.mesh {
                 up.progress = None;
             }
+        }
+        // Another light: the picture is made again whatever else stayed.
+        let lit = Some(self.light.unwrap_or(mesh.light));
+        if std::mem::replace(&mut self.lit, lit) != lit
+            && let Some(up) = &mut self.mesh
+        {
+            up.progress = None;
         }
         let (device, queue, full_at) = (&self.device, &self.queue, self.full_at);
         let write = |buffer: &wgpu::Buffer, bytes: &[u8]| {
@@ -3373,6 +3383,25 @@ mod tests {
             raw("difference", &diff);
         }
         assert!(wrong.len() * 200 < pixels.len() / 4, "{} of {} pixels differ from the processor's picture", wrong.len(), pixels.len() / 4);
+    }
+
+    /// A light handed over for a mesh and a camera the card has drawn makes the picture again: the surfaces in its targets
+    /// were lit by the one before.
+    #[test]
+    fn another_light_draws_the_surfaces_again_though_mesh_and_camera_stay() {
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here: the card's light is not compared");
+            return;
+        };
+        let s = sample();
+        let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
+        let mesh = Arc::new(Mesh::new(&scene, &look).unwrap());
+        let cam = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
+        gpu.draw(&mesh, &cam, &[], PAPER).unwrap();
+        let viewer = read(&gpu);
+        gpu.light = Some(bimcraft_core::view3d::light::Lit::From(bimcraft_core::view3d::light::toward(20.0, 10.0)));
+        gpu.draw(&mesh, &cam, &[], PAPER).unwrap();
+        assert!(viewer != read(&gpu), "the picture is lit from the new side");
     }
 
     /// A vertex takes 40 bytes on the card: its colour and its texture are one word, as a textured face shows its texture and
