@@ -14,7 +14,7 @@ fn run(s: &mut Session, id: &str, p: Value) -> Value {
 }
 
 fn id_of(v: Value) -> Id {
-    v["id"].as_u64().unwrap()
+    v["id"].as_u64().or_else(|| v["ids"][0].as_u64()).unwrap_or_else(|| panic!("no id in {v}"))
 }
 
 fn on(g: crate::ids::Guid) -> Value {
@@ -27,7 +27,7 @@ fn panel(s: &mut Session, symbols: Value) {
         s,
         "family",
         json!({"name": "Panel", "category": "generic",
-               "parameters": [{"name": "Width", "default": 1000, "instance": true}, {"name": "Swing", "kind": "yes_no", "default": 1, "instance": true}],
+               "parameters": [{"name": "Width", "value": 1000, "instance": true}, {"name": "Swing", "kind": "yesno", "value": true, "instance": true}],
                "types": {"A": {}},
                "forms": [{"profile": [["-Width/2", -50], ["Width/2", -50], ["Width/2", 50], ["-Width/2", 50]], "to": 1000}],
                "symbols": symbols}),
@@ -39,8 +39,15 @@ fn diagonal() -> Value {
     json!({"line": [["-Width/2", 0], ["Width/2", 1000]], "host": on(CENTER_FRONT_BACK), "visible": "Swing"})
 }
 
+/// The elevation of the building's side `facing`, from 4 m out.
 fn look_from(s: &mut Session, facing: &str) -> (Id, View) {
-    let id = id_of(run(s, "elevation", json!({"facing": facing})));
+    let (start, end) = match facing {
+        "south" => ([-3000, -4000], [3000, -4000]),
+        "north" => ([3000, 4000], [-3000, 4000]),
+        "east" => ([4000, -3000], [4000, 3000]),
+        _ => ([-4000, 3000], [-4000, -3000]),
+    };
+    let id = id_of(run(s, "elevation", json!({"start": start, "end": end})));
     (id, render::section_fit(&s.model, id, 600, 600))
 }
 
@@ -81,24 +88,27 @@ fn an_elevation_draws_a_symbol_on_an_upright_plane_over_its_own_solids_and_a_pla
 #[test]
 fn a_symbol_goes_with_its_family_size_turn_and_mirror() {
     let mut s = Session::new();
-    panel(&mut s, json!([diagonal()]));
+    // In a colour of its own, which none of the panel's edges has.
+    let (mut line, red) = (diagonal(), Rgb(200, 0, 0));
+    line["color"] = json!([200, 0, 0]);
+    panel(&mut s, json!([line]));
     let c = id_of(run(&mut s, "component", json!({"family": "Panel", "at": [0, 0], "params": {"Width": 2000}})));
     let v = look_from(&mut s, "south");
-    assert!(line_at(&s, v, [500.0, 0.0, 750.0], c, EDGE), "as wide as it is");
+    assert!(line_at(&s, v, [500.0, 0.0, 750.0], c, red), "as wide as it is");
     run(&mut s, "rotate", json!({"ids": [c], "about": [0, 0], "angle": 30}));
     let (sin, cos) = 30.0_f64.to_radians().sin_cos();
-    assert!(line_at(&s, v, [500.0 * cos, 500.0 * sin, 750.0], c, EDGE), "foreshortened in a view 30 degrees off its plane");
+    assert!(line_at(&s, v, [500.0 * cos, 500.0 * sin, 750.0], c, red), "foreshortened in a view 30 degrees off its plane");
     // A bay's side light at 45 degrees and a hair either way, and at 60: drawn alike.
     let mut turned = 30.0_f64;
     for angle in [45.0 - 1e-7, 45.0, 45.0 + 1e-7, 60.0] {
         run(&mut s, "rotate", json!({"ids": [c], "about": [0, 0], "angle": angle - turned}));
         turned = angle;
         let (sin, cos) = angle.to_radians().sin_cos();
-        assert!(line_at(&s, v, [500.0 * cos, 500.0 * sin, 750.0], c, EDGE), "{angle} degrees off");
+        assert!(line_at(&s, v, [500.0 * cos, 500.0 * sin, 750.0], c, red), "{angle} degrees off");
     }
     run(&mut s, "rotate", json!({"ids": [c], "about": [0, 0], "angle": 87.0 - turned}));
     let (sin, cos) = 87.0_f64.to_radians().sin_cos();
-    assert!(!line_at(&s, v, [500.0 * cos, 500.0 * sin, 750.0], c, EDGE), "none nearly edge on");
+    assert!(!line_at(&s, v, [500.0 * cos, 500.0 * sin, 750.0], c, red), "none nearly edge on");
 }
 
 #[test]
@@ -135,7 +145,7 @@ fn what_stands_in_a_notch_of_its_element_hides_a_symbol_behind_it() {
     let v = look_from(&mut s, "south");
     assert!(line_at(&s, v, [-150.0, 0.0, 500.0], c, EDGE), "on the back leg");
     // An appliance in the notch, behind the front of the other leg.
-    run(&mut s, "wall", json!({"start": [-500, -500], "end": [150, -500], "height": 2500}));
+    run(&mut s, "wall", json!({"points": [[-500, -500], [150, -500]], "height": 2500}));
     assert!(!line_at(&s, v, [-150.0, 0.0, 500.0], c, EDGE), "hidden by what stands in the notch");
 }
 
@@ -144,10 +154,10 @@ fn what_stands_in_front_hides_a_symbol_and_what_stands_behind_doesnt() {
     let mut s = Session::new();
     panel(&mut s, json!([diagonal()]));
     let c = id_of(run(&mut s, "component", json!({"family": "Panel", "at": [0, 0]})));
-    run(&mut s, "wall", json!({"start": [-2000, 1500], "end": [2000, 1500], "height": 2500}));
+    run(&mut s, "wall", json!({"points": [[-2000, 1500], [2000, 1500]], "height": 2500}));
     let v = look_from(&mut s, "south");
     assert!(line_at(&s, v, [250.0, 0.0, 750.0], c, EDGE), "the wall is behind it");
-    run(&mut s, "wall", json!({"start": [-2000, -1500], "end": [2000, -1500], "height": 2500}));
+    run(&mut s, "wall", json!({"points": [[-2000, -1500], [2000, -1500]], "height": 2500}));
     assert!(!line_at(&s, v, [250.0, 0.0, 750.0], c, EDGE), "a wall in front");
 }
 
@@ -172,14 +182,14 @@ fn a_window_draws_its_opening_lines_in_their_subcategory_at_its_detail_levels() 
         &mut s,
         "family",
         json!({"name": "Casement", "category": "window",
-               "parameters": [{"name": "Width", "default": 1000}, {"name": "Height", "default": 1200}],
+               "parameters": [{"name": "Width", "value": 1000}, {"name": "Height", "value": 1200}],
                "types": {"A": {}},
                "forms": [{"profile": [["-Width/2", -10], ["Width/2", -10], ["Width/2", 10], ["-Width/2", 10]], "to": "Height"}],
                "symbols": [{"line": [["Width/2", 0], ["-Width/2", "Height/2"], ["Width/2", "Height"]], "host": on(CENTER_FRONT_BACK),
                             "subcategory": "Opening", "color": [200, 0, 0]}]}),
     );
-    let wall = id_of(run(&mut s, "wall", json!({"start": [0, 0], "end": [4000, 0], "height": 3000})));
-    let w = id_of(run(&mut s, "window", json!({"host": wall, "offset": 2000, "sill": 900, "family": "Casement", "type": "A"})));
+    let wall = id_of(run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]], "height": 3000})));
+    let w = id_of(run(&mut s, "window", json!({"wall": wall, "offset": 2000, "sill": 900, "family": "Casement", "type": "A"})));
     let v = look_from(&mut s, "south");
     let red = Rgb(200, 0, 0);
     // Its hinge on the left as seen from outside: the lines meet halfway up the left jamb or the right one, as it stands.
