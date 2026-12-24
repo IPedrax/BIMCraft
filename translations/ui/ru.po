@@ -13459,7 +13459,7 @@ msgid "Home"
 msgstr "Главная"
 
 #: crates/ui-egui/src/footer.rs:388
-#: crates/ui-egui/src/orbit.rs:4330
+#: crates/ui-egui/src/orbit.rs:4320
 msgid "Home View"
 msgstr "Исходный вид"
 
@@ -20677,7 +20677,7 @@ msgstr "Выберите окружность или дугу и укажите 
 msgid "Pick a corner, an edge or a face of the model to dimension."
 msgstr "Выберите угол, ребро или грань модели для простановки размера."
 
-#: crates/ui-egui/src/orbit.rs:4054
+#: crates/ui-egui/src/orbit.rs:4044
 msgid "Pick a corner, an edge or a face of the model to measure."
 msgstr "Выберите угол, ребро или грань модели для измерения."
 
@@ -20685,7 +20685,7 @@ msgstr "Выберите угол, ребро или грань модели д�
 msgid "Pick a curved wall or an arc."
 msgstr "Выберите криволинейную стену или дугу."
 
-#: crates/ui-egui/src/orbit.rs:3971
+#: crates/ui-egui/src/orbit.rs:3961
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "Выберите грань стены, перекрытия, потолка или крыши для размещения."
 
@@ -33944,7 +33944,7 @@ msgstr "Уменьшить"
 #: crates/ui-egui/src/canvas.rs:4488
 #: crates/ui-egui/src/editor/document.rs:2331
 #: crates/ui-egui/src/footer.rs:397
-#: crates/ui-egui/src/orbit.rs:4333
+#: crates/ui-egui/src/orbit.rs:4323
 #: crates/ui-egui/src/view_house.rs:1010
 #: crates/ui-rune/src/ui/family/window.rs:147
 #: crates/ui-rune/src/ui/topbar.rs:98
@@ -34398,7 +34398,7 @@ msgid "circle"
 msgstr "окружность"
 
 #: crates/ui-egui/src/clipboard.rs:587
-#: crates/ui-egui/src/section.rs:917
+#: crates/ui-egui/src/section.rs:915
 msgid "click a level line"
 msgstr "Укажите линию уровня"
 
@@ -34418,11 +34418,11 @@ msgstr "Укажите линию сетки витража"
 msgid "click on the curtain wall"
 msgstr "Укажите витраж"
 
-#: crates/ui-egui/src/orbit.rs:4162
+#: crates/ui-egui/src/orbit.rs:4152
 msgid "click on the floor's top"
 msgstr "Укажите верхнюю поверхность перекрытия"
 
-#: crates/ui-egui/src/orbit.rs:4026
+#: crates/ui-egui/src/orbit.rs:4016
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr "Укажите точку на рабочей плоскости на виде, где она не видна с ребра"
 
@@ -35209,9 +35209,9 @@ msgstr "этот компьютер"
 msgid "this project has no level or reference plane to set"
 msgstr "в проекте нет доступных уровней или опорных плоскостей"
 
-#: crates/ui-egui/src/orbit.rs:4012
+#: crates/ui-egui/src/orbit.rs:4002
 #: crates/ui-egui/src/paper.rs:349
-#: crates/ui-egui/src/section.rs:939
+#: crates/ui-egui/src/section.rs:937
 msgid "this tool works in plan views: open one from the Project Browser"
 msgstr "Инструмент работает на плане. Откройте план в диспетчере проекта"
 
@@ -36012,7 +36012,7 @@ msgid "{} of {} up, at {}"
 msgstr "Подъём: {} из {}, отметка {}"
 
 #: crates/ui-egui/src/canvas.rs:9434
-#: crates/ui-egui/src/orbit.rs:3715
+#: crates/ui-egui/src/orbit.rs:3705
 #: crates/ui-egui/src/route_draw.rs:110
 msgid "{} of {} {}"
 msgstr "{} of {} {}"

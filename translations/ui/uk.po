@@ -13357,7 +13357,7 @@ msgid "Home"
 msgstr "Головна"
 
 #: crates/ui-egui/src/footer.rs:388
-#: crates/ui-egui/src/orbit.rs:4330
+#: crates/ui-egui/src/orbit.rs:4320
 msgid "Home View"
 msgstr "Перегляд будинку"
 
@@ -20518,7 +20518,7 @@ msgstr "Виберіть коло або дугу, а потім клацніт�
 msgid "Pick a corner, an edge or a face of the model to dimension."
 msgstr "Виберіть кут, край або грань моделі для розміру."
 
-#: crates/ui-egui/src/orbit.rs:4054
+#: crates/ui-egui/src/orbit.rs:4044
 msgid "Pick a corner, an edge or a face of the model to measure."
 msgstr "Виберіть кут, край або грань моделі для вимірювання."
 
@@ -20526,7 +20526,7 @@ msgstr "Виберіть кут, край або грань моделі для 
 msgid "Pick a curved wall or an arc."
 msgstr "Виберіть вигнуту стіну або дугу."
 
-#: crates/ui-egui/src/orbit.rs:3971
+#: crates/ui-egui/src/orbit.rs:3961
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "Виберіть поверхню стіни, підлоги, стелі чи даху, щоб розмістити його."
 
@@ -33733,7 +33733,7 @@ msgstr "Зомбі"
 #: crates/ui-egui/src/canvas.rs:4488
 #: crates/ui-egui/src/editor/document.rs:2331
 #: crates/ui-egui/src/footer.rs:397
-#: crates/ui-egui/src/orbit.rs:4333
+#: crates/ui-egui/src/orbit.rs:4323
 #: crates/ui-egui/src/view_house.rs:1010
 #: crates/ui-rune/src/ui/family/window.rs:147
 #: crates/ui-rune/src/ui/topbar.rs:98
@@ -34183,7 +34183,7 @@ msgid "circle"
 msgstr "коло"
 
 #: crates/ui-egui/src/clipboard.rs:587
-#: crates/ui-egui/src/section.rs:917
+#: crates/ui-egui/src/section.rs:915
 msgid "click a level line"
 msgstr "натисніть рядок рівня"
 
@@ -34203,11 +34203,11 @@ msgstr "натиснути на сітку лінії завіси стіни"
 msgid "click on the curtain wall"
 msgstr "натисніть на стіну завіси"
 
-#: crates/ui-egui/src/orbit.rs:4162
+#: crates/ui-egui/src/orbit.rs:4152
 msgid "click on the floor's top"
 msgstr "натисніть на верхній поверх"
 
-#: crates/ui-egui/src/orbit.rs:4026
+#: crates/ui-egui/src/orbit.rs:4016
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr "натиснути на робочу площину, де перегляд не працює"
 
@@ -34990,9 +34990,9 @@ msgstr "це машина"
 msgid "this project has no level or reference plane to set"
 msgstr "Цей проєкт не має рівня або довідкова площина для встановлення"
 
-#: crates/ui-egui/src/orbit.rs:4012
+#: crates/ui-egui/src/orbit.rs:4002
 #: crates/ui-egui/src/paper.rs:349
-#: crates/ui-egui/src/section.rs:939
+#: crates/ui-egui/src/section.rs:937
 msgid "this tool works in plan views: open one from the Project Browser"
 msgstr "Цей інструмент працює в планах перегляди: відкрити один з Project Browser"
 
@@ -35793,7 +35793,7 @@ msgid "{} of {} up, at {}"
 msgstr "{} з {} угору, на {}"
 
 #: crates/ui-egui/src/canvas.rs:9434
-#: crates/ui-egui/src/orbit.rs:3715
+#: crates/ui-egui/src/orbit.rs:3705
 #: crates/ui-egui/src/route_draw.rs:110
 msgid "{} of {} {}"
 msgstr "{} з {} {}"
