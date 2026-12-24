@@ -535,6 +535,8 @@ pub mod project_geometry;
 mod project_relation_tests;
 #[cfg(test)]
 mod project_void_tests;
+#[cfg(test)]
+mod wall_quantity_tests;
 
 #[cfg(test)]
 mod ods_catalogue_tests;

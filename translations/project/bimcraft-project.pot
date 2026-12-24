@@ -431,7 +431,7 @@ msgstr ""
 
 #: crates/core/src/family.rs:4636
 #: crates/core/src/model.rs:5564
-#: crates/core/src/view3d.rs:3306
+#: crates/core/src/view3d.rs:3320
 msgid "Glass"
 msgstr ""
 
