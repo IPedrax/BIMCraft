@@ -352,3 +352,53 @@ fn a_return_longer_than_its_edge_allows_is_held_and_says_so() {
     assert!(r["note"].as_str().is_some_and(|n| n.contains("held to 4000")), "{r}");
     assert!(near(r["length"].as_f64().unwrap(), 7000.0), "{r}");
 }
+
+/// What an edit of `s` makes again of the scene, held to the scene made afresh.
+fn made_again(s: &mut Session, c: &str, p: Value) -> std::collections::BTreeSet<Id> {
+    let before = s.model.clone();
+    let scene = Scene::new(&before);
+    run(s, c, p);
+    same_scene(&scene.update(&before, &s.model), &Scene::new(&s.model));
+    match scene.patch(&before, &s.model, &|| false) {
+        crate::view3d::Patched::Some(patch) => patch.gone,
+        _ => panic!("the whole scene made again"),
+    }
+}
+
+#[test]
+fn an_edit_makes_again_only_the_fascias_near_it() {
+    // Two half dormers and two pediments 100 m apart on a street, with walls enough that one edit isn't most of it.
+    let mut s = Session::new();
+    for k in 0..60 {
+        run(&mut s, "wall", json!({"points": [[k * 2000, -50_000], [k * 2000, -49_000]]}));
+    }
+    let mut dormers = Vec::new();
+    let mut pediments = Vec::new();
+    for x in [0, 100_000] {
+        let at = |pts: &[[i64; 2]]| pts.iter().map(|p| json!([p[0] + x, p[1]])).collect::<Vec<_>>();
+        let id = |v: Value| v["id"].as_u64().unwrap() as Id;
+        let half = at(&[[0, 0], [3000, 0], [3000, 1000], [5000, 1000], [5000, 0], [8000, 0], [8000, 6000], [0, 6000]]);
+        let roof = id(run(&mut s, "roof", json!({"boundary": half, "slope": 30, "gables": [1, 2, 3, 5, 7], "offset": 2500})));
+        let wall =
+            run(&mut s, "wall", json!({"points": at(&[[2000, 1200], [6000, 1200]]), "height": 8000}))["ids"][0].as_u64().unwrap() as Id;
+        run(&mut s, "fascia", json!({"roof": roof, "edges": [0, 1, 3, 4], "type": "1x8", "gable": "return"}));
+        dormers.push((roof, wall));
+        let gable = at(&[[0, 20_000], [8000, 20_000], [8000, 26_000], [0, 26_000]]);
+        let high = id(run(&mut s, "roof", json!({"boundary": gable, "slope": 30, "gables": [1, 3]})));
+        let strip = at(&[[7800, 20_000], [8000, 20_000], [8000, 26_000], [7800, 26_000]]);
+        let low = id(run(&mut s, "roof", json!({"boundary": strip, "slope": 2, "gables": [0, 2, 3], "offset": -150})));
+        let r = run(&mut s, "fascia", json!({"roof": high, "edges": [1], "type": "1x8", "rake_cut": "horizontal"}));
+        assert_eq!(r["lands_on"], json!([low]), "{r}");
+        pediments.push((high, low));
+    }
+    let ((roof, wall), (far, _)) = (dormers[0], dormers[1]);
+    let ((high, low), (other, _)) = (pediments[0], pediments[1]);
+    let deep = deepest(&back(&s, roof)[0]);
+    let gone = made_again(&mut s, "modify", json!({"id": wall, "start": [2000, 1300], "end": [6000, 1300]}));
+    assert!(near(deepest(&back(&s, roof)[0]), deep + 100.0), "it follows its wall");
+    assert!(gone.contains(&roof) && !gone.contains(&far), "only the roof by the wall: {gone:?}");
+    assert!(!gone.contains(&high) && !gone.contains(&other), "no pediment, for a wall: {gone:?}");
+    let gone = made_again(&mut s, "modify", json!({"id": low, "offset": -130}));
+    assert!(gone.contains(&high) && !gone.contains(&other), "only the pediment on the low roof: {gone:?}");
+    assert!(!gone.contains(&far), "{gone:?}");
+}

@@ -318,6 +318,10 @@ fn a_fascia_schedule_lists_each_fascia_with_its_type_length_and_mark() {
     let t = crate::schedule::table(&s.model, &crate::model::Schedule { of: "fascia".into(), ..Default::default() }).unwrap();
     assert_eq!(t.rows.len(), 2);
     assert!(t.ids.iter().all(|ids| ids == &vec![id]), "each row picks its roof");
+    // The roof by its id, whole, as every schedule's ids are shown.
+    let k = t.columns.iter().position(|c| c.field == "Roof").unwrap();
+    let shown = |r: &Vec<serde_json::Value>| crate::schedule::shown(s.model.units, t.columns[k].kind, &r[k]);
+    assert!(t.rows.iter().all(|r| shown(r) == id.to_string()), "{:?}", t.rows);
 }
 
 #[test]

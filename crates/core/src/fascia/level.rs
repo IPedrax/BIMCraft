@@ -18,7 +18,7 @@ use crate::walls::sweeps::right;
 
 /// How far past a gable's edge a level return looks for the wall behind it, mm: past the finish of a wall whose roof was drawn to
 /// its studs, or a roof drawn a little short of it.
-const PAST_EDGE: f64 = 600.0;
+pub(crate) const PAST_EDGE: f64 = 600.0;
 
 /// The level piece at the foot of a board up a gable, and where the board turns up from it.
 #[derive(Clone, Copy)]
