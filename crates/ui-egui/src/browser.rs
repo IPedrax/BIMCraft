@@ -2261,7 +2261,7 @@ impl BimApp {
 }
 
 /// A family's category as the group Project Browser lists it under: the key `lang::category` names element categories by,
-/// and its label (existing interface messages; annotation and profile use their own).
+/// and its label (existing interface messages; annotation, profile and baluster use their own).
 pub(crate) fn family_category(c: Category) -> (&'static str, String) {
     let key = match c {
         Category::Furniture => "furniture",
@@ -2293,12 +2293,14 @@ pub(crate) fn family_category(c: Category) -> (&'static str, String) {
         Category::Annotation => "annotation",
         Category::TitleBlock => "titleblock",
         Category::Profile => "profile",
+        Category::Baluster => "baluster",
         Category::IrrigationSprinkler => "irrigationsprinkler",
         Category::IrrigationValve => "irrigationvalve",
     };
     let label = match c {
         Category::Annotation => t("Generic Annotation").to_string(),
         Category::Profile => t("Profiles").to_string(),
+        Category::Baluster => t("Balusters and Newels").to_string(),
         _ => crate::lang::category(key, true),
     };
     (key, label)
