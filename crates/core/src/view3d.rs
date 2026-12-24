@@ -8384,7 +8384,7 @@ impl Camera {
         let (dx, dy) = (e.0 - o.0, e.1 - o.1);
         let shown = dx * dx + dy * dy;
         // Less than a twentieth of a pixel for 100 m: square to the picture.
-        (axis < 3 && shown > (0.05 / 1e5f64).powi(2)).then(|| ((to.0 - from.0) * dx + (to.1 - from.1) * dy) / shown)
+        (axis < 3 && shown > (0.05 / 1e5f64).powi(2)).then_some(((to.0 - from.0) * dx + (to.1 - from.1) * dy) / shown)
     }
 
     fn project_xy(&self, p: P3) -> (f64, f64) {
