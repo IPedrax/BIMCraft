@@ -7178,10 +7178,33 @@ fn ops(kind: schedule::Kind) -> Vec<(Op, &'static str)> {
     OPS.into_iter().filter(|(op, _)| fits(*op)).collect()
 }
 
-/// The Filter tab's List: everything, what the plans on its sheet show, or what some by name show. What `visible_in` becomes,
-/// when it changes.
-fn visible_in(ui: &mut Ui, key: Id, model: &Model, now: Option<&schedule::VisibleIn>) -> Option<Value> {
+/// What a view that a schedule may list what it shows is called in its List.
+fn kind_of_view(model: &Model, id: Id) -> &'static str {
+    match model.elements.get(id) {
+        Some(Element::DetailView(_)) => msg!("Callout"),
+        Some(Element::Section(_)) => msg!("Section"),
+        Some(Element::Elevation(_)) => msg!("Elevation"),
+        _ => msg!("Floor Plan"),
+    }
+}
+
+/// The Filter tab's List, of a schedule of `cat`: everything, what the plans on its sheet show, or what some by name show; a keynote
+/// legend's, the notes tagged in its sheet's views or in some by name. What `visible_in` becomes, when it changes.
+fn visible_in(ui: &mut Ui, key: Id, model: &Model, cat: &str, now: Option<&schedule::VisibleIn>) -> Option<Value> {
     let mut out = None;
+    let (on_its_sheet, tip, by_these) = if cat == "keynote" {
+        (
+            t("The notes on its sheet"),
+            t("On a sheet, only the notes tagged in the views on it. Opened by itself, every note in use."),
+            t("The notes in these views:"),
+        )
+    } else {
+        (
+            t("What the plans on its sheet show"),
+            t("On a sheet, only what its floor plans and their details show, inside their crop. Opened by itself, everything."),
+            t("What these plans show:"),
+        )
+    };
     let picked: Vec<Id> = match now {
         Some(schedule::VisibleIn::Views(views)) => views.iter().filter_map(|g| model.elements.id(*g)).collect(),
         _ => Vec::new(),
@@ -7195,13 +7218,12 @@ fn visible_in(ui: &mut Ui, key: Id, model: &Model, now: Option<&schedule::Visibl
         ui.data_mut(|d| d.remove::<bool>(asked));
         out = now.is_some().then_some(Value::Null);
     }
-    let tip = t("On a sheet, only what its floor plans and their details show, inside their crop. Opened by itself, everything.");
-    if ui.radio(on_sheet && !by_name, t("What the plans on its sheet show")).on_hover_text(tip).clicked() {
+    if ui.radio(on_sheet && !by_name, on_its_sheet).on_hover_text(tip).clicked() {
         ui.data_mut(|d| d.remove::<bool>(asked));
         out = (!on_sheet).then(|| json!("sheet"));
     }
     ui.horizontal(|ui| {
-        let caption = ui.radio(by_name, t("What these plans show:"));
+        let caption = ui.radio(by_name, by_these);
         if caption.clicked() && !by_name {
             ui.data_mut(|d| d.insert_temp(asked, true));
             // Until one is ticked it lists everything, as it says.
@@ -7216,11 +7238,10 @@ fn visible_in(ui: &mut Ui, key: Id, model: &Model, now: Option<&schedule::Visibl
                 .truncate()
                 .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                 .show_ui(ui, |ui| {
-                    let plans = model.elements.keys().filter(|id| schedule::is_plan(model, **id));
-                    for (id, name) in plans.filter_map(|id| Some((*id, model.view_name(*id)?))) {
+                    let views = model.elements.keys().filter(|id| schedule::may_list(model, cat, **id));
+                    for (id, name) in views.filter_map(|id| Some((*id, model.view_name(*id)?))) {
                         let mut on = picked.contains(&id);
-                        let callout = matches!(model.elements.get(id), Some(Element::DetailView(_)));
-                        let name = format!("{}: {name}", t(if callout { msg!("Callout") } else { msg!("Floor Plan") }));
+                        let name = format!("{}: {name}", t(kind_of_view(model, id)));
                         if ui.checkbox(&mut on, name).changed() {
                             let views: Vec<Id> = picked.iter().copied().filter(|v| *v != id).chain(on.then_some(id)).collect();
                             // The last one unticked, the list is still what is chosen.
@@ -7855,7 +7876,7 @@ impl BimApp {
                         if schedule::shows_in_plans(&cat) {
                             ui.add_space(8.0);
                             ui.separator();
-                            if let Some(v) = visible_in(ui, key, &model, sc.visible_in.as_ref()) {
+                            if let Some(v) = visible_in(ui, key, &model, &cat, sc.visible_in.as_ref()) {
                                 change = Some(json!({"visible_in": v}));
                             }
                         }

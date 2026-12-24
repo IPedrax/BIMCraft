@@ -54,7 +54,8 @@ pub enum Kind {
     YesNo,
 }
 
-/// The plans a schedule lists what they show of, and nothing else ([`crate::render::shown_in_plan`]).
+/// The plans a schedule lists what they show of, and nothing else ([`crate::render::shown_in_plan`]); of a keynote legend, the views
+/// ([`may_list`]) it lists the notes tagged in.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum VisibleIn {
@@ -2004,11 +2005,19 @@ fn check_visible_in(m: &Model, sc: &Schedule, v: &VisibleIn) -> Result<(), Strin
         if !m.elements.contains_key(*g) {
             return Err(format!("`visible_in`: view {g} doesn't exist"));
         }
-        if !is_plan(m, *g) {
+        if !may_list(m, &cat, *g) {
             let id = m.elements.id(*g).unwrap_or_default();
-            return Err(format!(
-                "`visible_in`: element {id} isn't a plan; a schedule lists what floor plans, ceiling plans and details of them show"
-            ));
+            return Err(if cat == keynotes::KEYNOTE {
+                format!(
+                    "`visible_in`: element {id} isn't a view with tags; a keynote legend lists the notes of plans, sections, elevations \
+                     and details of them"
+                )
+            } else {
+                format!(
+                    "`visible_in`: element {id} isn't a plan; a schedule lists what floor plans, ceiling plans and details of them show, \
+                     as a section or an elevation sees through the building"
+                )
+            });
         }
         if views[..i].contains(g) {
             return Err(format!("`visible_in` names view {} twice", m.elements.id(*g).unwrap_or_default()));
@@ -3197,12 +3206,12 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
     table_on(m, sc, None)
 }
 
-/// The plans on sheet `sheet`, in the order of its views.
-fn plans_on(m: &Model, sheet: Id) -> Vec<crate::ids::Guid> {
+/// The views on sheet `sheet` that a schedule of `cat` may list what they show of ([`may_list`]), in their order.
+fn views_on(m: &Model, sheet: Id, cat: &str) -> Vec<crate::ids::Guid> {
     m.on_sheet(sheet)
         .into_iter()
         .filter_map(|id| match m.elements.get(id) {
-            Some(Element::Viewport(v)) if m.same(v.sheet, sheet) && is_plan(m, v.view) => Some(v.view),
+            Some(Element::Viewport(v)) if m.same(v.sheet, sheet) && may_list(m, cat, v.view) => Some(v.view),
             _ => None,
         })
         .collect()
@@ -3214,19 +3223,35 @@ pub fn is_plan(m: &Model, view: impl crate::ids::Key) -> bool {
         && m.plan_level(view).is_some()
 }
 
-/// What `sc` lists no more than, on sheet `on`: what its plans show, each element once; none where it lists everything.
+/// Whether schedule `sc` is a keynote legend, which lists notes.
+pub fn lists_notes(sc: &Schedule) -> bool {
+    category(&sc.of) == keynotes::KEYNOTE
+}
+
+/// Whether a schedule of `cat` may list only what `view` shows: a plan; or, of a keynote legend, any view tags are put in, as a tag is
+/// put in one view by hand, where a section sees elements through the building.
+pub fn may_list(m: &Model, cat: &str, view: impl crate::ids::Key) -> bool {
+    let view = m.guid(view);
+    is_plan(m, view) || cat == keynotes::KEYNOTE && m.vertical_view(view)
+}
+
+/// What `sc` lists no more than, on sheet `on`: what its plans show, each element once, or of a keynote legend what the tags its views
+/// letter say; none where it lists everything.
 fn listed_only(m: &Model, sc: &Schedule, on: Option<Id>) -> Option<BTreeSet<Id>> {
-    let shown = |view: crate::ids::Guid, up: bool| (*crate::render::shown_in_plan(m, view, up)).clone();
-    match sc.visible_in.as_ref()? {
-        VisibleIn::Sheet(_) => Some(plans_on(m, on?).into_iter().flat_map(|v| shown(v, false)).collect()),
-        VisibleIn::Views(views) => Some(
-            views
-                .iter()
-                .filter(|v| is_plan(m, **v))
-                .flat_map(|v| shown(*v, matches!(m.elements.get(*v), Some(Element::PlanView(p)) if p.ceiling)))
-                .collect(),
-        ),
+    let cat = category(&sc.of);
+    let views: Vec<(crate::ids::Guid, bool)> = match sc.visible_in.as_ref()? {
+        // A sheet draws every plan on it as a floor plan.
+        VisibleIn::Sheet(_) => views_on(m, on?, &cat).into_iter().map(|v| (v, false)).collect(),
+        VisibleIn::Views(views) => views
+            .iter()
+            .filter(|v| may_list(m, &cat, **v))
+            .map(|v| (*v, matches!(m.elements.get(*v), Some(Element::PlanView(p)) if p.ceiling)))
+            .collect(),
+    };
+    if cat == keynotes::KEYNOTE {
+        return Some(keynotes::notes(m).lettered_in(m, views));
     }
+    Some(views.into_iter().flat_map(|(v, up)| (*crate::render::shown_in_plan(m, v, up)).clone()).collect())
 }
 
 /// What to say, on screen and never on paper, of schedule `sc` on sheet `on` where the plans it lists what they show of show
@@ -3238,7 +3263,12 @@ pub fn nothing_shown(m: &Model, sc: &Schedule, on: Option<Id>) -> Option<String>
         return None;
     }
     let said = &sc.name;
+    let legend = cat == keynotes::KEYNOTE;
     Some(match sc.visible_in.as_ref()? {
+        VisibleIn::Sheet(_) if legend => {
+            format!("`{said}` lists only the notes tagged on its sheet, and no keynote is tagged in the views on this sheet")
+        }
+        VisibleIn::Views(_) if legend => format!("`{said}` lists only the notes tagged in the views it names, and none is tagged there"),
         VisibleIn::Sheet(_) => format!("`{said}` lists only what the plans on its sheet show, and no plan on this sheet shows any of it"),
         VisibleIn::Views(_) => format!("`{said}` lists only what the views it names show, and they show none of it"),
     })
