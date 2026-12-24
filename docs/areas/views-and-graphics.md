@@ -758,8 +758,13 @@ edge; hidden line's tone goes to the picture's pass beside the colour. The card 
 what the camera sees of a big mesh, and a map from part of it would lose the shadows of what is out of sight. The worker
 that makes a scene and its mesh makes the map with them (`orbit.rs`'s `cast_by`), so the interface's thread only hands the
 card what is kept: a turn of the camera sends nothing, a change of light or of the Cast Shadows tick keeps the mesh
-(`Look::same_but_light`) and brings another map, and an edit drawn as a patch over the mesh has a map of its own, of the
-scene less what the patch made again with the patch's triangles (`Scene::shadow_map_over`), which goes when the patch does.
+(`Look::same_but_light`) and brings another map, and an edit drawn as a patch over the mesh has a map of its own (`Scene::shadow_map_over`), which goes when the patch
+does: the scene's own map (made and kept first where the scene has none for this light), its depths copied and drawn again
+only in the rectangle round the elements that cast otherwise than before, through the map's camera moved by whole texels
+(`touch_shadow_map`; a patch makes again what touches the edit too, most of it as it was, so only an element whose casting
+triangles differ counts). An edit that changes nothing that casts has the scene's own map, the same `Arc`, and the card
+is sent nothing; one that reaches past the map or over half of it has a map made whole (`ShadowMap::drawn` says how many
+texels were drawn). The processor's own picture after an edit (`update.rs`) still makes its map whole.
 
 The 3D scene can be exported as glTF 2.0 binary, for Blender and other viewers (`gltf.rs`: `save` to a `.glb`, which the CLI's `--save` and
 `convert` and the MCP server reach too, and File > Export > 3D Scene as glTF in both profiles). It writes the triangles of `Scene::facets`,

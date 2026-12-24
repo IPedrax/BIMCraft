@@ -3,7 +3,7 @@
 //! shadow where its model point lies behind the map's depth. The map depends on the scene, the light and what the view
 //! shows, never on the camera, and the scene keeps it: turning the view makes none.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
 use super::light::Shade;
@@ -201,9 +201,11 @@ impl Scene {
         &self,
         look: &Look,
         toward: P3,
-        patch: Option<&Patch>,
+        patch: Option<(&Patch, &BTreeSet<Id>)>,
         cancelled: &(dyn Fn() -> bool + Sync),
     ) -> Option<(Camera, f64)> {
+        // Ground the edit brought is ground: the patch's scene knows none of its own.
+        let (patch, grounds) = (patch.map(|p| p.0), patch.map_or(&self.grounds, |p| p.1));
         if !toward.iter().all(|x| x.is_finite()) {
             return None;
         }
@@ -235,13 +237,12 @@ impl Scene {
             if i % 4096 == 0 && cancelled() {
                 return None;
             }
-            if casts(&t) && !self.grounds.contains(&t.owner) && !patch.is_some_and(|p| p.gone.contains(&t.owner)) {
+            if casts(&t) && !grounds.contains(&t.owner) && !patch.is_some_and(|p| p.gone.contains(&t.owner)) {
                 face(&t);
             }
         }
-        // The patch's scene knows no ground of its own: ground the scene before held stays ground.
         for t in patch.iter().flat_map(|p| p.scene.tris.iter()) {
-            if casts(&t) && !self.grounds.contains(&t.owner) {
+            if casts(&t) && !grounds.contains(&t.owner) {
                 face(&t);
             }
         }
@@ -257,31 +258,41 @@ impl Scene {
         Some((Camera { scale, target, width: side(0), height: side(1), ..aim }, 1.0 / scale))
     }
 
-    /// The shadow map of the scene with an edit's `patch` over it, as [`shadow_map`](Self::shadow_map) makes one of a
-    /// scene: what the scene holds less what the patch says is gone, and the patch's own triangles. It is the patch's,
-    /// not the scene's, so whoever holds the patch keeps it; the scene's own maps stay those of the scene. A patch that
-    /// changes no element (a change of light) has the scene's own map. None where nothing casts, or when cancelled.
-    pub fn shadow_map_over(&self, look: &Look, toward: P3, patch: &Patch, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Arc<ShadowMap>> {
+    /// The shadow map of the scene with an edit's `patch` over it, which makes `after` of the scene's model, as
+    /// [`shadow_map`](Self::shadow_map) makes one of a scene: what the scene holds less what the patch says is gone, and
+    /// the patch's own triangles. It starts from the scene's own map, made and kept here where the scene has none for
+    /// this light yet (so the edits after a change of light each draw a part, not the first one alone), and draws again
+    /// only the texels round what casts otherwise than before; where nothing does (an edit to glass, a change of light)
+    /// it is the scene's own map, the same `Arc`, which whoever holds it need not send again. Else it is the patch's,
+    /// not the scene's: whoever holds the patch keeps it. None where nothing casts, or when cancelled.
+    pub fn shadow_map_over(
+        &self,
+        look: &Look,
+        toward: P3,
+        patch: &Patch,
+        after: &crate::model::Model,
+        cancelled: &(dyn Fn() -> bool + Sync),
+    ) -> Option<Arc<ShadowMap>> {
         if patch.gone.is_empty() && patch.scene.tris.len() == 0 {
             return self.shadow_map(look, toward, cancelled);
         }
         if !toward.iter().all(|x| x.is_finite()) {
             return None;
         }
-        // An edit inside the map the scene keeps draws again only the texels round what it touched.
-        let kept = self
-            .shadows
-            .0
-            .lock()
-            .ok()
-            .and_then(|k| k.iter().find(|(l, of, _)| *l == toward && of.casts_as(look)).map(|k| Arc::clone(&k.2)));
-        if let Some(touched) = kept.and_then(|base| self.touch_shadow_map(&base, look, patch, cancelled)) {
-            return Some(Arc::new(touched));
+        // Ground the edit brought is ground: the patch's scene knows none of its own.
+        let grounds = super::grounds_of(after);
+        if let Some(base) = self.shadow_map(look, toward, cancelled) {
+            match self.touch_shadow_map(&base, look, patch, &grounds, cancelled) {
+                Touched::Nothing => return Some(base),
+                Touched::Part(map) => return Some(Arc::new(map)),
+                Touched::Cancelled => return None,
+                Touched::Past => {}
+            }
         }
         if cancelled() {
             return None;
         }
-        self.make_shadow_map(look, toward, Some(patch), cancelled).map(Arc::new)
+        self.make_shadow_map(look, toward, Some((patch, &grounds)), cancelled).map(Arc::new)
     }
 
     /// `base`, the scene's own map, with an edit's `patch` over it: its depths, drawn again only in the rectangle round
@@ -289,14 +300,21 @@ impl Scene {
     /// whole texels, so what it draws falls where the whole map's would. None where the edit reaches past the map (what
     /// casts and isn't ground must lie inside it, as [`shadow_fit`](Self::shadow_fit) has it) or over more than half of
     /// it, when the whole map is made; and when cancelled.
-    fn touch_shadow_map(&self, base: &ShadowMap, look: &Look, patch: &Patch, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<ShadowMap> {
+    fn touch_shadow_map(
+        &self,
+        base: &ShadowMap,
+        look: &Look,
+        patch: &Patch,
+        grounds: &BTreeSet<Id>,
+        cancelled: &(dyn Fn() -> bool + Sync),
+    ) -> Touched {
         let casts = self.casts(look);
         let section = look.shadow_section();
         let (wide, high) = (base.width as f64, base.height as f64);
         let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
         let mut inside = true;
         let mut take = |t: &Tri| {
-            let ground = self.grounds.contains(&t.owner);
+            let ground = grounds.contains(&t.owner);
             reach(t, section, &mut |p| {
                 let (x, y, _) = base.cam.project(p);
                 // Ground runs past the map, which is fitted to what stands on it: only its part inside counts.
@@ -311,7 +329,7 @@ impl Scene {
         let mut is: BTreeMap<Id, Vec<Tri>> = BTreeMap::new();
         for (i, t) in self.tris.iter().enumerate() {
             if i % 4096 == 0 && cancelled() {
-                return None;
+                return Touched::Cancelled;
             }
             if patch.gone.contains(&t.owner) && casts(&t) {
                 was.entry(t.owner).or_default().push(t);
@@ -327,19 +345,21 @@ impl Scene {
                 a.iter().chain(b).for_each(&mut take);
             }
         }
-        if !inside || !lo.iter().chain(&hi).all(|x| x.is_finite()) {
-            // Nothing that casts changed: the map is the scene's as it is.
-            return (inside && lo[0] > hi[0]).then(|| ShadowMap { depth: base.depth.clone(), drawn: 0, ..*base });
+        if !inside {
+            return Touched::Past;
+        }
+        if !lo.iter().chain(&hi).all(|x| x.is_finite()) {
+            return Touched::Nothing;
         }
         // Four texels round it: the nine a point reads, and a triangle's edge texels.
         let from = [(lo[0].floor() - 4.0).max(0.0) as usize, (lo[1].floor() - 4.0).max(0.0) as usize];
         let to = [((hi[0].ceil() + 4.0).min(wide)) as usize, ((hi[1].ceil() + 4.0).min(high)) as usize];
         if from[0] >= to[0] || from[1] >= to[1] {
-            return Some(ShadowMap { depth: base.depth.clone(), drawn: 0, ..*base });
+            return Touched::Nothing;
         }
         let (w, h) = (to[0] - from[0], to[1] - from[1]);
         if w * h * 2 > base.width * base.height {
-            return None;
+            return Touched::Past;
         }
         // The rectangle's own camera: the map's, its middle moved by whole and half texels to the rectangle's.
         let (_, right, up) = base.cam.axes();
@@ -356,18 +376,28 @@ impl Scene {
             scene.raster_cancellable((&cam, None, cut.as_ref()), (w, h), keep, None, &|_| None, (&mut part, &mut hit, &mut lit), cancelled);
         }
         if cancelled() {
-            return None;
+            return Touched::Cancelled;
         }
         let mut depth = base.depth.clone();
         for (row, drawn) in part.chunks_exact(w).enumerate() {
             let at = (from[1] + row) * base.width + from[0];
-            depth.get_mut(at..at + w)?.copy_from_slice(drawn);
+            match depth.get_mut(at..at + w) {
+                Some(into) => into.copy_from_slice(drawn),
+                None => return Touched::Past,
+            }
         }
-        Some(ShadowMap { depth, drawn: w * h, ..*base })
+        Touched::Part(ShadowMap { depth, drawn: w * h, ..*base })
     }
 
-    fn make_shadow_map(&self, look: &Look, toward: P3, patch: Option<&Patch>, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<ShadowMap> {
+    fn make_shadow_map(
+        &self,
+        look: &Look,
+        toward: P3,
+        patch: Option<(&Patch, &BTreeSet<Id>)>,
+        cancelled: &(dyn Fn() -> bool + Sync),
+    ) -> Option<ShadowMap> {
         let (cam, texel) = self.shadow_fit_over(look, toward, patch, cancelled)?;
+        let patch = patch.map(|p| p.0);
         let (width, height) = (cam.width as usize, cam.height as usize);
         // Three buffers while it is drawn, 50 MB at the most: a machine with no room to spare draws the view without shadows.
         let needs = (width * height * 12) as u64;
@@ -398,6 +428,17 @@ impl Scene {
         }
         Some(ShadowMap { cam, width, height, depth, texel, drawn: width * height })
     }
+}
+
+/// What an edit's patch makes of the scene's own shadow map ([`Scene::touch_shadow_map`]).
+enum Touched {
+    /// Nothing that casts changed: the map is the scene's as it is.
+    Nothing,
+    /// The map with the texels round what changed drawn again.
+    Part(ShadowMap),
+    /// The edit reaches past the map or over more than half of it: a map is made whole.
+    Past,
+    Cancelled,
 }
 
 /// The points of triangle `t` that say how far it reaches under section box `section`: its corners, or the corners of the

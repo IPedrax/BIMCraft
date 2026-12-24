@@ -461,7 +461,7 @@ fn an_edit_s_patch_has_a_map_of_its_own_and_the_scene_keeps_the_one_it_had() {
     // The wall goes 5 m south: its shadow now lies where the floor south of it was lit, and the north is in the open.
     run(&mut s, "move", json!({"ids": [wall], "by": [0, -5000]}));
     let Patched::Some(patch) = base.patch(&before, &s.model, &|| false) else { panic!("moving a wall is a patch") };
-    let over = base.shadow_map_over(&look, light, &patch, &|| false).expect("a map of the patched scene");
+    let over = base.shadow_map_over(&look, light, &patch, &s.model, &|| false).expect("a map of the patched scene");
     assert!(over.lit(out(NORTH), up) > 0.99, "the wall's old shadow is gone");
     assert!(over.lit(out(SOUTH), up) < 0.01, "the wall's shadow went with it");
     // As a scene made afresh casts it.
@@ -477,13 +477,30 @@ fn an_edit_s_patch_has_a_map_of_its_own_and_the_scene_keeps_the_one_it_had() {
     // An edit that leaves the map (the wall goes off the floor) has a map made whole, fitted again.
     run(&mut s, "move", json!({"ids": [wall], "by": [0, -4000]}));
     let Patched::Some(patch) = base.patch(&before, &s.model, &|| false) else { panic!("moving a wall is a patch") };
-    let off = base.shadow_map_over(&look, light, &patch, &|| false).expect("a map of the patched scene");
+    let off = base.shadow_map_over(&look, light, &patch, &s.model, &|| false).expect("a map of the patched scene");
     assert_eq!(off.drawn(), off.size().0 * off.size().1);
     assert_ne!(off.size(), was.size());
     // A change of light alone, a patch of nothing: the scene's own map.
     let Patched::Some(nothing) = base.patch(&before, &before, &|| false) else { panic!("no edit is a patch of nothing") };
-    assert!(Arc::ptr_eq(&was, &base.shadow_map_over(&look, light, &nothing, &|| false).expect("a map")));
+    assert!(Arc::ptr_eq(&was, &base.shadow_map_over(&look, light, &nothing, &before, &|| false).expect("a map")));
     // The scene's own map is still the scene's.
     assert_eq!(base.shadow_maps(), 1);
+    // An edit that changes nothing that casts (the wall back where it stood) has the scene's own map, the same one: whoever
+    // holds it has nothing to send again.
+    run(&mut s, "move", json!({"ids": [wall], "by": [0, 9000]}));
+    if let Patched::Some(patch) = base.patch(&before, &s.model, &|| false) {
+        assert!(Arc::ptr_eq(&was, &base.shadow_map_over(&look, light, &patch, &s.model, &|| false).expect("a map")));
+    }
+    // A light the scene has no map for yet, with a patch standing: the scene's own is made and kept, and this edit and
+    // the next each draw a part of it.
+    let other = toward(120.0, 40.0);
+    for by in [-5000, -500] {
+        run(&mut s, "move", json!({"ids": [wall], "by": [0, by]}));
+        let Patched::Some(patch) = base.patch(&before, &s.model, &|| false) else { panic!("moving a wall is a patch") };
+        let map = base.shadow_map_over(&look, other, &patch, &s.model, &|| false).expect("a map");
+        let all = map.size().0 * map.size().1;
+        assert!(map.drawn() > 0 && map.drawn() * 2 < all, "{} of {all} texels drawn", map.drawn());
+        assert_eq!(base.shadow_maps(), 2, "the scene keeps its own map for the new light");
+    }
     assert!(Arc::ptr_eq(&was, &base.shadow_map(&look, light, &|| false).expect("a map")));
 }
