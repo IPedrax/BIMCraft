@@ -294,3 +294,198 @@ fn a_planting_area_is_drawn_in_plan_and_in_3d_and_hidden_with_planting() {
         assert!((c.offset - c.at.0 / 10.0).abs() < 1.0, "a shrub at x {} stands {} high", c.at.0, c.offset);
     }
 }
+
+/// A bed of trees of two ages and one of a height, a year and a half's difference to see.
+fn aged(s: &mut Session) -> Id {
+    id_of(&run(
+        s,
+        "planting_area",
+        json!({"boundary": [[0, 0], [40000, 0], [40000, 40000], [0, 40000]], "density": 0.02, "seed": 3, "age": 10,
+               "mix": [{"family": "Plant", "type": "Generic Tree", "share": 50},
+                       {"family": "Plant", "type": "Generic Tree", "share": 25, "age": 3},
+                       {"family": "Plant", "type": "Generic Tree", "share": 25, "planted_height": 2500}]}),
+    ))
+}
+
+#[test]
+fn an_areas_plants_have_the_ages_its_mix_says() {
+    let mut s = garden();
+    let id = aged(&mut s);
+    // The area's age is each plant's that says none, and one type may stand at several ages.
+    let mix = &area(&s, id).mix;
+    assert_eq!(
+        mix.iter().map(|x| (x.age, x.planted_height)).collect::<Vec<_>>(),
+        [(Some(10.0), None), (Some(3.0), None), (None, Some(2500.0))]
+    );
+    let heights = |s: &Session, id: Id| -> Vec<f64> {
+        let mut all: Vec<f64> = crate::site::planting::plants(&s.model, area(s, id))
+            .iter()
+            .map(|c| crate::plants::generic::shown(&s.model, &s.model.families[&c.family], c).unwrap().height)
+            .collect();
+        all.sort_by(f64::total_cmp);
+        all.dedup();
+        all
+    };
+    let seen = heights(&s, id);
+    assert_eq!(seen.len(), 3, "{seen:?}");
+    assert!(seen.contains(&2500.0) && seen.iter().all(|h| *h < 10_000.0), "{seen:?}");
+    // The schedule has a row for each, at the height it is shown.
+    let all = run(&mut s, "schedule", json!({"name": "P", "category": "planting", "fields": ["Age", "Shown Height", "Count"]}));
+    assert_eq!(all["rows"].as_array().unwrap().len(), 3, "{all}");
+    // Baked, each plant keeps its own.
+    let was = crate::site::planting::plants(&s.model, area(&s, id)).len();
+    run(&mut s, "planting_area", json!({"id": id, "bake": true}));
+    let aged: Vec<f64> = s
+        .model
+        .elements
+        .values()
+        .filter_map(|e| if let Element::Component(c) = e { c.params.get("Age").and_then(Value::as_f64) } else { None })
+        .collect();
+    assert_eq!((was, aged.iter().filter(|a| **a == 10.0).count(), aged.iter().filter(|a| **a == 3.0).count()), (32, 16, 8));
+    // An area that exists takes an age for all of it, and null says none again.
+    run(&mut s, "undo", json!({}));
+    run(&mut s, "planting_area", json!({"id": id, "mix": [{"family": "Plant", "type": "Generic Tree"}]}));
+    run(&mut s, "planting_area", json!({"id": id, "age": 5}));
+    assert_eq!(area(&s, id).mix[0].age, Some(5.0));
+    run(&mut s, "planting_area", json!({"id": id, "age": null}));
+    assert_eq!(area(&s, id).mix[0].age, None);
+    // Twice alike, an age over any plant's, or an age and a height together: refused.
+    let no = |s: &mut Session, mix: Value| refused(s, "planting_area", json!({"id": id, "mix": mix}));
+    let tree = |age: Value| json!({"family": "Plant", "type": "Generic Tree", "age": age});
+    assert!(no(&mut s, json!([tree(json!(4)), tree(json!(4))])).contains("in its mix twice"));
+    assert!(no(&mut s, json!([tree(json!(1e9))])).contains("Age"));
+    assert!(no(&mut s, json!([tree(json!("old"))])).contains("age"));
+}
+
+#[test]
+fn a_planting_area_goes_to_ifc_with_each_of_its_plants() {
+    let mut s = garden();
+    let oak = run(&mut s, "plant", json!({"plant": "Acer saccharum"}));
+    let id = id_of(&run(
+        &mut s,
+        "planting_area",
+        json!({"name": "East grove", "boundary": [[0, 0], [40000, 0], [40000, 20000], [0, 20000]], "density": 0.02, "seed": 3,
+               "mix": [{"family": oak["family"], "type": oak["type"], "share": 50, "age": 20}, {"family": "Plant", "type": "Generic Shrub", "share": 50}]}),
+    ));
+    let write = |s: &mut Session, schema: &str| -> String {
+        let path = std::env::temp_dir().join(format!("bimcraft-area-{schema}-{}.ifc", std::process::id()));
+        run(s, "export", json!({"format": "ifc", "path": path, "schema": schema}));
+        let text = std::fs::read_to_string(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        text
+    };
+    let text = write(&mut s, "ifc4");
+    let lines = |key: &str| text.lines().filter(|l| l.contains(key)).collect::<Vec<_>>();
+    let geographic = lines("IFCGEOGRAPHICELEMENT(");
+    let plants: Vec<&&str> = geographic.iter().filter(|l| l.contains("'Planting'")).collect();
+    assert_eq!(plants.len(), 16, "each plant is an element");
+    let whole: Vec<&&str> = geographic.iter().filter(|l| l.contains("'PlantingArea'")).collect();
+    assert_eq!(whole.len(), 1);
+    // The area is itself, by its GUID and name; its plants are its parts.
+    assert!(whole[0].contains(&format!("'{}'", crate::ifc::compress(s.model.guid(id).as_u128()))) && whole[0].contains("'East grove'"));
+    let number = whole[0].split('=').next().unwrap().trim();
+    let parts = lines("IFCRELAGGREGATES(").into_iter().find(|l| l.contains(&format!(",{number},("))).expect("its parts");
+    assert_eq!(parts.rsplit('(').next().unwrap().matches('#').count(), 16);
+    // Each shape is written once and placed, each plant with a GlobalId of its own, the same in the next export.
+    assert_eq!(lines("IFCREPRESENTATIONMAP(").len(), 2, "one shape a type");
+    assert_eq!(lines("IFCMAPPEDITEM(").len(), 16);
+    let ids = |t: &str| -> Vec<String> {
+        t.lines().filter(|l| l.contains("IFCGEOGRAPHICELEMENT(")).map(|l| l.split('\'').nth(1).unwrap().to_string()).collect()
+    };
+    let own: std::collections::BTreeSet<String> = ids(&text).into_iter().collect();
+    assert_eq!(own.len(), 17);
+    assert_eq!(ids(&write(&mut s, "ifc4")), ids(&text));
+    // One plant's parameters, said of all of its kind at once.
+    assert!(text.contains("'BotanicalName',$,IFCTEXT('Acer saccharum')") || text.contains("'Acer saccharum'"));
+    let set = lines("'BIMCraft_Planting'").into_iter().next().expect("the plants' own set").split('=').next().unwrap().trim().to_string();
+    let told = lines("IFCRELDEFINESBYPROPERTIES(").into_iter().find(|l| l.ends_with(&format!("{set});"))).expect("said of them");
+    assert_eq!(told.matches('#').count(), 1 + 8 + 1, "the relation, the eight maples and their set: {told}");
+    let areas = lines("'BIMCraft_PlantingArea'");
+    assert_eq!(areas.len(), 1);
+    // The other schemas have it too: IFC2x3 as proxies.
+    assert_eq!(write(&mut s, "ifc4x3").lines().filter(|l| l.contains("IFCMAPPEDITEM(")).count(), 16);
+    assert_eq!(write(&mut s, "ifc2x3").lines().filter(|l| l.contains("IFCMAPPEDITEM(")).count(), 16);
+}
+
+#[test]
+fn a_views_season_colours_what_blooms_in_its_month() {
+    let mut s = garden();
+    let tree = crate::plants::library()
+        .unwrap()
+        .entries
+        .iter()
+        .find(|e| {
+            e.habit.starts_with("tree")
+                && e.flower_color.is_some()
+                && e.foliage_color != e.flower_color
+                && e.bloom.as_ref().is_some_and(|b| b.len() < 6)
+        })
+        .unwrap()
+        .clone();
+    let (yes, no) = {
+        let b = tree.bloom.as_ref().unwrap();
+        (b[0], (1..=12u8).find(|m| !b.contains(m)).unwrap())
+    };
+    let made = run(&mut s, "plant", json!({"plant": tree.botanical}));
+    let own = id_of(&run(&mut s, "component", json!({"family": made["family"], "type": made["type"], "at": [0, 0]})));
+    let bed = id_of(&run(
+        &mut s,
+        "planting_area",
+        json!({"boundary": [[50000, 0], [90000, 0], [90000, 40000], [50000, 40000]], "density": 0.01,
+               "mix": [{"family": "Plant", "type": "Generic Tree"}, {"family": made["family"], "type": made["type"]}]}),
+    ));
+    let flower = crate::site::season::rgb(tree.flower_color.as_deref().unwrap()).unwrap();
+    let leaf = {
+        let f = &s.model.families[made["family"].as_str().unwrap()];
+        s.model.materials[crate::plants::generic::foliage(f, made["type"].as_str().unwrap()).unwrap()].color
+    };
+    let canopy = crate::site::season::tint(crate::render::Rgb(leaf[0], leaf[1], leaf[2]), flower);
+    // How many triangles of each element the 3D view shades as a canopy in flower.
+    let blooming = |s: &Session, id: Id| -> (usize, usize) {
+        let scene = crate::view3d::Scene::new(&s.model);
+        let look = crate::graphics::Look::of_3d(&s.model);
+        let of = scene.shaded_of(id, &look);
+        (of.iter().filter(|c| **c == canopy).count(), of.len())
+    };
+    assert_eq!((blooming(&s, own).0, blooming(&s, bed).0), (0, 0), "no season, no bloom");
+    run(&mut s, "graphics", json!({"view": "{3D}", "season": yes}));
+    let ((a, of_a), (b, of_b)) = (blooming(&s, own), blooming(&s, bed));
+    assert!(a > 0 && a < of_a, "its canopy blooms and its trunk does not: {a} of {of_a}");
+    assert!(b > 0 && b < of_b / 2 + of_a, "the bed's trees of its kind bloom and the others do not: {b} of {of_b}");
+    run(&mut s, "graphics", json!({"view": "{3D}", "season": no}));
+    assert_eq!((blooming(&s, own).0, blooming(&s, bed).0), (0, 0), "out of its months");
+    // A plan's symbols take it, and a view that says nothing keeps its own.
+    let view = crate::render::View { scale: 0.02, cx: 45000.0, cy: 20000.0, width: 1900, height: 900, angle: 0.0 };
+    let filled = |s: &Session| {
+        let d = crate::render::draw(&s.model, 100000, view);
+        d.prims
+            .iter()
+            .filter(|p| matches!(p, crate::render::Prim::Fill { color, .. } if *color == crate::site::season::pale(flower)))
+            .count()
+    };
+    assert_eq!(filled(&s), 0);
+    let r = run(&mut s, "graphics", json!({"view": "Level 1", "season": yes}));
+    assert_eq!(r["season"], json!(yes));
+    assert!(filled(&s) > 8, "{}", filled(&s));
+    run(&mut s, "graphics", json!({"view": "Level 1", "season": null}));
+    assert_eq!(filled(&s), 0);
+    assert!(refused(&mut s, "graphics", json!({"view": "Level 1", "season": 13})).contains("season"));
+}
+
+#[test]
+fn a_coarse_view_draws_plants_lighter_and_a_fine_one_as_they_were() {
+    let mut s = garden();
+    let id = id_of(&run(&mut s, "component", json!({"family": "Plant", "type": "Generic Tree", "at": [0, 0]})));
+    let drawn = |s: &mut Session, detail: &str| -> usize {
+        run(s, "detail", json!({"view": "{3D}", "detail": detail}));
+        crate::view3d::Scene::new(&s.model).shaded_of(id, &crate::graphics::Look::of_3d(&s.model)).len()
+    };
+    let (coarse, medium, fine) = (drawn(&mut s, "coarse"), drawn(&mut s, "medium"), drawn(&mut s, "fine"));
+    assert!(coarse * 3 < fine && medium * 3 < fine * 2 && coarse < medium, "{coarse}, {medium}, {fine}");
+    // What is exported, counted and measured is the one whole shape.
+    let c = match s.model.elements.get(id) {
+        Some(Element::Component(c)) => c.clone(),
+        _ => panic!(),
+    };
+    assert_eq!(s.model.component_family_pieces(&c).iter().map(|p| p.tris.len()).sum::<usize>(), fine);
+}

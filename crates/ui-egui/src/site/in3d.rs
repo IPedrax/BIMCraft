@@ -26,7 +26,9 @@ impl BimApp {
     fn site_sketch_height(&self, of: Of) -> f64 {
         let m = &self.session.model;
         match of {
-            Of::PropertyLine(level) | Of::Toposolid(level) | Of::Hardscape(level) | Of::PlantingArea(level) => m.elevation(level),
+            Of::PropertyLine(level) | Of::Toposolid(level) | Of::Hardscape(level) | Of::PlantingArea(level) | Of::Hedge(level) => {
+                m.elevation(level)
+            }
             Of::Subdivide(id) | Of::SplitToposolid(id) | Of::FloorOnGround(id) | Of::HardscapeCentreline(id) | Of::HardscapeArea(id) => {
                 let Some(Element::Toposolid(ground)) = m.elements.get(id) else { return 0.0 };
                 let top = bimcraft_core::site::topo::top(m, ground);

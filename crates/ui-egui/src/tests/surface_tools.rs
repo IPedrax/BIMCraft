@@ -265,6 +265,8 @@ fn the_site_tab_keeps_every_panel_in_sight_at_the_windows_usual_width() {
         "Terrain Analysis",
         "Place Plant",
         "Planting Area",
+        "Hedge",
+        "Season",
         "Scatter",
         "Number",
         "Step Walls",

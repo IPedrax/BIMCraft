@@ -346,6 +346,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// uncut and without its plants, and lose them on save; a file of 21 holds none of them and needs no step.
 /// 22 also: a tag may lie vertical or along what it names (`Tag.orientation`, issue 873). An earlier build of 22 refuses a tag
 /// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
+/// 22 also: a plant of a planting area's mix may have an age or a planted height (`PlantShare::age`, `planted_height`), and a
+/// view a season (`Graphics::season`). An earlier build of 22 leaves them out and says so: the plants full grown, the view in
+/// leaf; a file without them needs no step.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -486,6 +489,11 @@ pub struct PlantShare {
     #[serde(rename = "type")]
     pub type_name: String,
     pub share: f64,
+    /// How old each is drawn, years, and the height each is planted at, mm, which wins over an age; none, full grown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub age: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub planted_height: Option<f64>,
 }
 
 /// A planting area: a boundary in a level's plan planted with a mix of plants at a density. Its plants are not kept:
@@ -7806,6 +7814,26 @@ impl Model {
     pub fn component_local_pieces(&self, c: &Component) -> Vec<Piece> {
         let own = self.component_family_pieces(c);
         crate::project_geometry::cut_pieces(self, c, &own).ok().flatten().unwrap_or(own)
+    }
+
+    /// Component `c`'s solids as a 3D view shows them: [`Model::component_local_pieces`], and for a plant of the plant
+    /// family three shapes, each shown at its own detail level: the whole one at Fine, and lighter ones at Medium and Coarse
+    /// ([`crate::plants::generic::LIGHTER`]). What is exported, measured and cut is always the whole one.
+    pub(crate) fn component_shown_pieces(&self, c: &Component) -> Vec<Piece> {
+        let whole = self.component_local_pieces(c);
+        if !c.void_cuts.is_empty() || !self.families.get(&c.family).is_some_and(crate::plants::generic::draws) {
+            return whole;
+        }
+        use crate::family::visibility::Visibility;
+        let none = Visibility { coarse: false, medium: false, fine: false, ..Visibility::default() };
+        let at =
+            |pieces: Vec<Piece>, own: Visibility| pieces.into_iter().map(move |p| Piece { vis: Visibility::both(p.vis, Some(own)), ..p });
+        let [coarse, medium] =
+            crate::plants::generic::LIGHTER.map(|chords| crate::family::fineness::sparse(chords, || self.component_family_pieces(c)));
+        at(whole, Visibility { fine: true, ..none })
+            .chain(at(medium, Visibility { medium: true, ..none }))
+            .chain(at(coarse, Visibility { coarse: true, ..none }))
+            .collect()
     }
 
     /// The shared family shape, before occurrence-specific project cuts.
