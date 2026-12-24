@@ -147,7 +147,7 @@ fn reckoned(s: &mut Session) -> Schedule {
     run(s, "parameter", json!({"name": "Hardware", "kind": "key", "table": "Hardware", "categories": ["door"]}));
     let door = first(s, "door");
     run(s, "modify", json!({"id": door, "params": {"Hardware": "HW1"}}));
-    let fields = json!(["Mark", "Hardware", "Lock", "Leaves", "Sill", "Elevation from Level", "Comments", {"name": "Width", "total": true},
+    let fields = json!(["Mark", "Hardware", "Lock", "Leaves", "Head Height", "Elevation from Level", "Comments", {"name": "Width", "total": true},
         {"name": "Clear", "formula": "Width - 2", "kind": "length", "total": true}, {"name": "Twice", "formula": "Clear * 2", "kind": "length"}]);
     run(s, "schedule", json!({"name": "Reckoned", "category": "door", "fields": fields, "sort": ["Lock", "Mark"], "calculate": "shown"}));
     let made = s.model.elements.iter().find_map(|(id, e)| match e {
