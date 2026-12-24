@@ -4930,12 +4930,20 @@ pub static ALL: &[Command] = &[
         ui_msg!("Graphic Display Options"),
         &["GD"],
         "{view?: a 3D view's name or id ({3D} unless given), edges?: true | false, silhouette?: px, ambient_shadows?: true | \
-         false, eye_dome?: true | false} how a 3D view draws its edges and shadows, as Revit's Graphic Display Options: `edges`, the lines where its \
+         false, eye_dome?: true | false, cast_shadows?: true | false, light?: \"viewer\" | {azimuth, altitude} | {date, time, utc_offset_minutes?}} how a 3D view draws its edges and shadows, as Revit's Graphic Display Options: `edges`, the lines where its \
          surfaces meet in Shaded (on unless turned off; Hidden Line always draws them); `silhouette`, an outline that many \
          pixels wide (a whole number, 0 to 10; 0, the default, for none) round what stands in front of what is further off \
          or of nothing; `ambient_shadows`, soft shadows where faces meet inside a corner (off unless turned on); `eye_dome`, \
          eye-dome lighting, a point cloud's points darkened where they lie behind their neighbours, so its edges read (on \
-         unless turned off). What is left \
+         unless turned off); `light`, where its light comes from: `\"viewer\"`, over the viewer's shoulder and turning with the \
+         camera (the default); `{azimuth, altitude}`, a direction that stands still on the building, degrees clockwise from \
+         project north and above the horizon (0 to 90); or `{date: \"YYYY-MM-DD\", time: \"HH:MM\", utc_offset_minutes?}`, the sun \
+         at the project's place by the clock there (without an offset, the place's longitude to the nearest hour, which knows \
+         no daylight saving time: the reply's `sun` says the offset used, where the sun stands and whether it is `down`, when \
+         the view is lit from the viewer); `cast_shadows`, what stands between the light and a face darkens it (off unless \
+         turned on; Shaded and Hidden Line; glass and what a view makes half clear or clearer cast none, and a point cloud \
+         neither casts nor takes one). The viewer's light casts nothing, so with it on the reply's `shadows_cast` says whether the view \
+         casts any now and `shadows_why_not` what to change when it doesn't. What is left \
          out stays as it was; with none of them it only says what the view has",
         graphic_display_options,
     ),
@@ -9747,6 +9755,45 @@ fn perspective(s: &mut Session, p: &Value) -> R {
     Ok(json!({"view": v, "on": on, "lens": lens}))
 }
 
+/// A 3D view's `light` as `graphic_display_options` takes it: `"viewer"`, `{azimuth, altitude}` or `{date, time,
+/// utc_offset_minutes?}`; the sun refused while the project has no place.
+fn display_light(c: &str, m: &Model, v: &Value) -> Result<view3d::light::Light, String> {
+    use view3d::light::{File, FixedFile, Light, SunFile};
+    let what =
+        || bad(c, format!("`light` is \"viewer\", {{azimuth, altitude}} in degrees or {{date, time, utc_offset_minutes?}}, got {v}"));
+    let file = match v {
+        Value::String(w) => File::Word(w.clone()),
+        Value::Object(o) if o.contains_key("azimuth") || o.contains_key("altitude") => {
+            only(c, v, &["azimuth", "altitude"])?;
+            let n = |key: &str| o.get(key).and_then(Value::as_f64).filter(|x| x.is_finite()).ok_or_else(what);
+            File::Fixed(FixedFile { azimuth: n("azimuth")?, altitude: n("altitude")? })
+        }
+        Value::Object(o) => {
+            only(c, v, &["date", "time", "utc_offset_minutes"])?;
+            let text = |key: &str| o.get(key).and_then(Value::as_str).map(str::to_string).ok_or_else(what);
+            let utc_offset_minutes = match o.get("utc_offset_minutes") {
+                x if absent(x) => None,
+                Some(x) => Some(
+                    x.as_f64()
+                        .filter(|n| n.fract() == 0.0 && (-840.0..=840.0).contains(n))
+                        .map(|n| n as i32)
+                        .ok_or_else(|| bad(c, format!("`utc_offset_minutes` is a whole number between -840 and 840, got {x}")))?,
+                ),
+                None => None,
+            };
+            File::Sun(SunFile { date: text("date")?, time: text("time")?, utc_offset_minutes })
+        }
+        _ => return Err(what()),
+    };
+    let light = Light::try_from(file).map_err(|why| bad(c, why))?;
+    if let Light::Sun(at) = light {
+        at.sun(m).map_err(|why| {
+            bad(c, format!("{why}: give the project a place first (`location` with a `crs`, `latitude` and `longitude`), or light the view from a fixed direction"))
+        })?;
+    }
+    Ok(light)
+}
+
 fn graphic_display_options(s: &mut Session, p: &Value) -> R {
     let c = "graphic_display_options";
     let m = &s.model;
@@ -9790,6 +9837,12 @@ fn graphic_display_options(s: &mut Session, p: &Value) -> R {
         silhouette: silhouette.unwrap_or(was.silhouette),
         ambient_shadows: on("ambient_shadows")?.unwrap_or(was.ambient_shadows),
         eye_dome: on("eye_dome")?.unwrap_or(was.eye_dome),
+        cast_shadows: on("cast_shadows")?.unwrap_or(was.cast_shadows),
+        light: match p.get("light") {
+            v if absent(v) => was.light,
+            Some(v) => display_light(c, m, v)?,
+            None => was.light,
+        },
     };
     let view = match view {
         None if now != was => Some(s.model_mut().insert(Element::View3D(View3D::default_view()))),
@@ -9800,10 +9853,33 @@ fn graphic_display_options(s: &mut Session, p: &Value) -> R {
     {
         v3.display = now;
     }
-    Ok(json!({
+    let mut told = json!({
         "view": view, "edges": now.edges, "silhouette": now.silhouette, "ambient_shadows": now.ambient_shadows,
         "eye_dome": now.eye_dome,
-    }))
+    });
+    // Cast shadows are told when on, as the light is when it isn't the viewer's: whether the view casts any now, and what to
+    // change when it is asked to and can't.
+    if now.cast_shadows {
+        told["cast_shadows"] = json!(true);
+        let why_not = view3d::shadow::why_not(&s.model, now.light);
+        told["shadows_cast"] = json!(why_not.is_none());
+        if let Some(why) = why_not {
+            told["shadows_why_not"] = json!(why);
+        }
+    }
+    // The light is told when it isn't the viewer's; the sun's with where it stands and the clock that was used.
+    if !now.light.is_viewer() {
+        told["light"] = json!(view3d::light::File::from(now.light));
+    }
+    if let view3d::light::Light::Sun(at) = now.light
+        && let Ok(sun) = at.sun(&s.model)
+    {
+        told["sun"] = json!({
+            "azimuth": sun.azimuth, "altitude": sun.altitude, "down": sun.down(), "utc_offset_minutes": sun.utc_offset_minutes,
+            "offset_from": if sun.offset_from_longitude { "longitude" } else { "given" },
+        });
+    }
+    Ok(told)
 }
 
 fn background(s: &mut Session, p: &Value) -> R {
