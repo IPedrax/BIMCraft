@@ -602,7 +602,7 @@ fn type_value(m: &Model, category: &str, name: &str, field: &str) -> String {
     if field.contains("thick") {
         let t = match cat.as_str() {
             "wall" => m.types.wall.get(name).map(|t| t.thickness),
-            "floor" => m.types.floor.get(name).map(|t| t.thickness),
+            "floor" | "hardscape" => m.types.floor.get(name).map(|t| t.thickness),
             "roof" => m.types.roof.get(name).map(|t| t.thickness),
             "ceiling" => m.types.ceiling.get(name).map(|t| t.thickness),
             "toposolid" => m.types.toposolid.get(name).map(|t| t.thickness),
@@ -637,9 +637,45 @@ fn type_value(m: &Model, category: &str, name: &str, field: &str) -> String {
     String::new()
 }
 
+/// A legend of a view's analysis colours made of that view's bands as they are now: a row a band, its colour in `types`
+/// beside it, headed by what is analysed. False where the view has none.
+pub fn analysis_legend(m: &Model, t: &mut Table, view: crate::ids::Guid) -> bool {
+    let Some((kind, rows, colors)) = crate::site::colours::legend(m, view) else { return false };
+    t.category = crate::site::colours::LEGEND.to_string();
+    t.columns = vec![Column { heading: m.language.word(kind.title()).to_string(), ..Column::default() }];
+    t.rows = rows.into_iter().map(|r| vec![Cell::literal(r)]).collect();
+    t.types = colors;
+    t.merges.clear();
+    true
+}
+
+/// Each legend of analysis colours placed in `view`, listing the view's bands as they are now.
+pub fn refresh_analysis_legends(m: &mut Model, view: crate::model::Id) {
+    let guid = m.guid(view);
+    let legends: Vec<(crate::model::Id, Table)> = m
+        .elements
+        .iter()
+        .filter_map(|(id, e)| match e {
+            Element::Table(t) if t.kind == TableKind::Legend && t.category == crate::site::colours::LEGEND && t.view == guid => {
+                Some((*id, t.clone()))
+            }
+            _ => None,
+        })
+        .collect();
+    for (id, mut t) in legends {
+        if analysis_legend(m, &mut t, guid) {
+            m.elements.insert(id, Element::Table(t));
+        }
+    }
+}
+
 /// A legend's rows made again from its category's types.
 pub fn refresh(m: &Model, t: &mut Table) -> Result<(), String> {
     match t.kind {
+        TableKind::Legend if t.category == crate::site::colours::LEGEND => {
+            let view = t.view;
+            analysis_legend(m, t, view);
+        }
         TableKind::Legend => t.rows = legend_rows(m, &t.category, &t.types, &t.columns),
         TableKind::Notes => {
             t.rows = t.items.iter().enumerate().map(|(i, item)| vec![Cell::literal(format!("{}. {item}", i + 1))]).collect()
@@ -719,7 +755,8 @@ pub fn check(m: &Model, t: &Table) -> Result<(), String> {
         if t.category.trim().is_empty() {
             return Err(format!("{who}: a legend needs a category"));
         }
-        if m.type_names(&t.category).is_empty() {
+        // A legend of analysis colours lists a view's bands, not a category's types.
+        if t.category != crate::site::colours::LEGEND && m.type_names(&t.category).is_empty() {
             return Err(format!("{who}: there are no types of `{}` to show", t.category));
         }
     }
@@ -848,8 +885,17 @@ pub fn draw(d: &mut Drawing, m: &Model, t: &Table) {
                             point(box_at.0 + sample, box_at.1 + sample * 0.7),
                             point(box_at.0, box_at.1 + sample * 0.7),
                         ];
+                        // A band's sample is its colour; a type's, a framed patch struck through.
+                        let band = (t.category == crate::site::colours::LEGEND)
+                            .then(|| t.types.get(model_row).and_then(|c| crate::site::colours::parsed(c)))
+                            .flatten();
+                        if let Some([r, g, b]) = band {
+                            d.push(Prim::Fill { rings: vec![ring.clone()], color: Rgb(r, g, b) });
+                        }
                         d.stroke(ring.clone(), Pen::FINE, INK, None, true);
-                        d.stroke(vec![ring[0], ring[2]], Pen::HAIRLINE, INK, None, false);
+                        if band.is_none() {
+                            d.stroke(vec![ring[0], ring[2]], Pen::HAIRLINE, INK, None, false);
+                        }
                         let room = (merged - sample - pad).max(lw);
                         x += sample + pad + (room - lw) / 2.0;
                     } else {

@@ -172,7 +172,7 @@ impl BimApp {
             let _ = send.send(answer);
         });
         if let Err(e) = spawned {
-            self.status = Status { text: tf("Couldn't export: {}", &[&e.to_string()]), error: true };
+            self.status = Status { text: tf("Couldn't export: {}", &[&e.to_string()]), error: true, folders: Vec::new() };
             return false;
         }
         self.export_job = Some(Running { cancel, progress, answer, folder, publish_set });
@@ -205,11 +205,13 @@ impl BimApp {
                 let mut status = said(&report, &job.folder);
                 // What wasn't made stays said, under it.
                 let failed = status.text.split_once('\n').map(|(_, rest)| format!("\n{rest}")).unwrap_or_default();
-                status.text = tf(msg!("Sent to {}."), &[&printer]) + &failed;
+                status.text = tf(msg!("Sent to {}."), &[&printer]) + &*failed;
+                // The files were written in a temporary folder that is removed after printing: no link to it stays.
+                status.folders.clear();
                 status
             }
-            Ok((_, Some(Err(why)))) => Status { text: tf(msg!("Couldn't print: {}"), &[&why]), error: true },
-            Err(e) => Status { text: tf("Couldn't export: {}", &[&e]), error: true },
+            Ok((_, Some(Err(why)))) => Status { text: tf(msg!("Couldn't print: {}"), &[&why]), error: true, folders: Vec::new() },
+            Err(e) => Status { text: tf("Couldn't export: {}", &[&e]), error: true, folders: Vec::new() }.with_folder(job.folder.clone()),
         };
     }
 
@@ -254,5 +256,6 @@ fn said(report: &Report, folder: &Path) -> Status {
     if report.failed.len() > 5 {
         text.push_str(&format!("\n{}", tf(msg!("and {} more not written"), &[&(report.failed.len() - 5).to_string()])));
     }
-    Status { text, error: !report.failed.is_empty() || (n == 0 && !report.cancelled) }
+    Status { text, error: !report.failed.is_empty() || (n == 0 && !report.cancelled), folders: Vec::new() }
+        .with_folder(folder.to_path_buf())
 }

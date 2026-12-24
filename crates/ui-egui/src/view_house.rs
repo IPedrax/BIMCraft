@@ -22,7 +22,7 @@ use std::sync::LazyLock;
 
 use bimcraft_core::model::Id;
 use bimcraft_core::orient::Kind;
-use bimcraft_core::view3d::{Camera, P3};
+use bimcraft_core::view3d::{Camera, P3, STEEPEST};
 use bimcraft_i18n::msg;
 use egui::epaint::{Mesh, Vertex};
 use egui::{Color32, CursorIcon, Painter, Pos2, Rect, Sense, Stroke, TextureId, Ui, pos2, vec2};
@@ -49,8 +49,8 @@ pub(crate) type Zone = [i8; 3];
 /// The sides, as the ViewCube's faces: the direction each looks from (its outward normal), its name, and the camera's
 /// azimuth and elevation that look at the model from that side.
 pub(crate) const SIDES: [(Zone, &str, f64, f64); 6] = [
-    ([0, 0, 1], msg!("TOP"), -90., 89.),
-    ([0, 0, -1], msg!("BOTTOM"), -90., -89.),
+    ([0, 0, 1], msg!("TOP"), -90., STEEPEST),
+    ([0, 0, -1], msg!("BOTTOM"), -90., -STEEPEST),
     ([0, -1, 0], msg!("FRONT"), -90., 0.),
     ([0, 1, 0], msg!("BACK"), 90., 0.),
     ([1, 0, 0], msg!("RIGHT"), 0., 0.),
@@ -58,7 +58,7 @@ pub(crate) const SIDES: [(Zone, &str, f64, f64); 6] = [
 ];
 
 /// The camera's azimuth and elevation that look at the model from `zone`: a side's as [`SIDES`] has them (the top's and the
-/// bottom's a degree short of straight down and up, facing north), an edge's and a corner's from between their sides (45° up
+/// bottom's straight down and up, facing north), an edge's and a corner's from between their sides (45° up
 /// over an edge of the top, 35.26° over a corner).
 pub(crate) fn look(zone: Zone) -> (f64, f64) {
     if let Some((.., az, el)) = SIDES.iter().find(|(n, ..)| *n == zone) {
@@ -355,7 +355,7 @@ struct Seen {
 
 impl Seen {
     fn new(cam: &Camera, rect: Rect) -> Seen {
-        let (a, e) = (cam.azimuth.to_radians(), cam.elevation.clamp(-89.0, 89.0).to_radians());
+        let (a, e) = (cam.azimuth.to_radians(), cam.elevation.clamp(-STEEPEST, STEEPEST).to_radians());
         let back = [e.cos() * a.cos(), e.cos() * a.sin(), e.sin()];
         let right = [-a.sin(), a.cos(), 0.0];
         let up = cross(back, right);
@@ -668,7 +668,7 @@ pub(crate) fn draw(p: &Painter, cam: &Camera, rect: Rect, hover: Option<Pos2>, n
 /// both, folded at the ridge, where both face it well.
 fn label(p: &Painter, seen: &Seen, colours: &Colours, alpha: f32, side: usize) {
     let house = &*HOUSE;
-    let font_size = p.fonts(|f| f.font_image_size());
+    let font_size = p.fonts(|f| f.font_image_resolution());
     for (frame, middle, right, up) in house.labels.iter().filter(|l| l.0 == side) {
         let normal = house.frames[*frame].normal.map(f64::from);
         if dot(normal, seen.back) < 0.3 {
@@ -806,8 +806,8 @@ pub(crate) fn family_views() -> Vec<(Kind, String, Target)> {
     Which::ALL
         .into_iter()
         .map(|w| match w {
-            Which::Plan => (Kind::FloorPlan, t("Ref. Level").to_string(), Target::Look(-90.0, 89.0)),
-            Which::Ceiling => (Kind::CeilingPlan, t("Ref. Level").to_string(), Target::Look(-90.0, -89.0)),
+            Which::Plan => (Kind::FloorPlan, t("Ref. Level").to_string(), Target::Look(-90.0, STEEPEST)),
+            Which::Ceiling => (Kind::CeilingPlan, t("Ref. Level").to_string(), Target::Look(-90.0, -STEEPEST)),
             Which::Elevation(side) => {
                 let azimuth = match side {
                     Side::Front => -90.0,
@@ -895,11 +895,15 @@ pub(crate) enum Target {
 }
 
 /// What the gizmo's menu (the house's or the triad's) offers: whether the view is in perspective (none where it can't be),
-/// the views to orient to, by kind, each with its name, and which gizmo shows.
+/// the current axonometric preset, whether it shows the un-oriented default 3D view, the views to orient to by kind (each
+/// with its name) and which one is current, and which gizmo shows.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Menu {
     pub perspective: Option<bool>,
+    pub axonometric: Option<&'static str>,
+    pub default_orientation: bool,
     pub views: Vec<(Kind, String, Target)>,
+    pub current: Option<Target>,
     pub gizmo: Gizmo,
 }
 
@@ -912,9 +916,13 @@ pub(crate) enum Ask {
     Turn(egui::Vec2),
     /// Home, by its icon or the menu.
     Home,
+    /// Back to the un-oriented, uncut default 3D view of the whole model.
+    Default3D,
     Fit,
     /// Perspective (true) or parallel.
     Perspective(bool),
+    /// An axonometric preset: isometric, military, cavalier or free.
+    Axonometric(&'static str),
     Orient(Target),
     /// House Colors…
     Colours,
@@ -939,7 +947,7 @@ impl Orbit {
         self.house = Over::default();
         let (Some(cam), Some(rect)) = (self.camera, rect(view, corner)) else { return (None, None) };
         let home = home_rect(rect);
-        let response = ui.interact(rect.union(home), ui.id().with("view-house"), Sense::click_and_drag());
+        let response = ui.interact(rect.union(home), ui.scope_id().with("view-house"), Sense::click_and_drag());
         let mut ask = None;
         let zone_of = |at: Pos2| if home.contains(at) { None } else { zone_at(&cam, rect, at) };
         if let Some(at) = response.hover_pos() {
@@ -974,7 +982,7 @@ impl Orbit {
     /// How far the house's names have faded in: in while the pointer is over it or drags it.
     pub(crate) fn house_names(&self, ctx: &egui::Context) -> f32 {
         let on = self.house.at.is_some() || self.house.dragging;
-        ctx.animate_bool_with_time(egui::Id::new(("view-house-names", self.name)), on, 0.15)
+        ctx.animate_bool_with_time(egui::Id::unique(("view-house-names", self.name)), on, 0.15)
     }
 
     /// The house drawn over the view in `view`, left of `corner`, as `cam` shows it, in `colours`.
@@ -1010,27 +1018,45 @@ pub(crate) fn menu_items(ui: &mut Ui, menu: &Menu) -> Option<Ask> {
         if ui.radio(!on, t(msg!("Parallel"))).clicked() && on {
             chosen = Some(Ask::Perspective(false));
         }
-    }
-    ui.separator();
-    ui.add_enabled_ui(!menu.views.is_empty(), |ui| {
-        ui.menu_button(t(msg!("Orient to View")), |ui| {
-            for kind in Kind::ALL {
-                let views: Vec<_> = menu.views.iter().filter(|v| v.0 == kind).collect();
-                if views.is_empty() {
-                    continue;
+        ui.menu_button(t(msg!("Axonometric")), |ui| {
+            for (label, kind) in [
+                (msg!("Isometric"), "isometric"),
+                (msg!("Military"), "military"),
+                (msg!("Cavalier"), "cavalier"),
+                (msg!("Free Axonometric"), "free"),
+            ] {
+                let active = menu.axonometric == Some(kind);
+                if ui.radio(active, t(label)).clicked() && !active {
+                    chosen = Some(Ask::Axonometric(kind));
+                    ui.close();
                 }
-                ui.menu_button(t(kind.name()), |ui| {
-                    egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
-                        for (_, name, target) in views {
-                            if ui.button(name.as_str()).clicked() {
-                                chosen = Some(Ask::Orient(*target));
-                                ui.close();
-                            }
-                        }
-                    });
-                });
             }
         });
+    }
+    ui.separator();
+    ui.menu_button(t(msg!("Orient to View")), |ui| {
+        if ui.radio(menu.default_orientation, t(msg!("Default 3D View"))).clicked() && !menu.default_orientation {
+            chosen = Some(Ask::Default3D);
+            ui.close();
+        }
+        ui.separator();
+        for kind in Kind::ALL {
+            let views: Vec<_> = menu.views.iter().filter(|v| v.0 == kind).collect();
+            if views.is_empty() {
+                continue;
+            }
+            ui.menu_button(t(kind.name()), |ui| {
+                egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                    for (_, name, target) in views {
+                        let active = menu.current == Some(*target);
+                        if ui.radio(active, name.as_str()).clicked() && !active {
+                            chosen = Some(Ask::Orient(*target));
+                            ui.close();
+                        }
+                    }
+                });
+            });
+        }
     });
     ui.separator();
     for (gizmo, label) in [(Gizmo::House, msg!("View House")), (Gizmo::Triad, msg!("Navigation Triad"))] {
@@ -1074,7 +1100,7 @@ impl Glide {
 /// House Colors: the roof's, the walls', the door's and the window's swatches, and Reset. Whether it stays open.
 pub(crate) fn colours_dialog(ctx: &egui::Context, colours: &mut Colours) -> bool {
     let mut open = true;
-    let modal = crate::popup::Modal::new(egui::Id::new("view-house-colours"), t(msg!("House Colors"))).width(320.0).show(ctx, |ui| {
+    let modal = crate::popup::Modal::new(egui::Id::unique("view-house-colours"), t(msg!("House Colors"))).width(320.0).show(ctx, |ui| {
         crate::popup::body(ui, |ui| {
             ui.label(t(msg!("The colours of the view house in the corner of the 3D views.")));
             ui.add_space(6.0);
@@ -1108,7 +1134,7 @@ mod tests {
     use super::*;
 
     fn cam(azimuth: f64, elevation: f64) -> Camera {
-        Camera { azimuth, elevation, scale: 1.0, target: [0.0; 3], width: 100, height: 100, lens: None }
+        Camera { azimuth, elevation, scale: 1.0, target: [0.0; 3], width: 100, height: 100, lens: None, oblique: None }
     }
 
     fn square() -> Rect {

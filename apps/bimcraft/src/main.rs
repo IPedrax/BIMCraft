@@ -204,9 +204,9 @@ fn main() -> ExitCode {
     if let Some(files) = &files {
         wgpu_log::install(files.log.clone());
     }
-    // What the arguments built is where the user starts: nothing to undo, nothing unsaved.
-    let (model, path) = ((*session.model).clone(), session.path.clone());
-    session.reset(model, path);
+    // What the arguments built is where the user starts: nothing to undo, nothing unsaved, and checked as their commands left
+    // it, so the first edit checks only what it changes.
+    session.start_here();
     let mut app = BimApp::new(session);
     app.lang = language;
     let benching = bench.is_some();
@@ -257,7 +257,7 @@ fn main() -> ExitCode {
         problem = Some(e);
     }
     if let Some(text) = problem {
-        app.status = Status { text, error: true };
+        app.status = Status { text, error: true, folders: Vec::new() };
     }
     // On Windows and Linux the window draws its own title bar (the app bar), unless the settings ask for the system's; macOS
     // keeps its own.
@@ -423,6 +423,8 @@ impl Up {
     /// The window is up, drawn on `drawn_on`: the log says so, and the app's background work starts. The update check runs on a
     /// thread of its own: it never delays the start.
     fn window_up(self, app: &mut BimApp, ctx: &eframe::egui::Context, drawn_on: &str) {
+        // The fonts before the first frame: set in a frame they'd rebuild the atlas after a discarded pass, and the stale atlas of a dialog's pass would be painted over it.
+        app.prepare(ctx);
         app.enable_autosave(std::env::temp_dir().join("bimcraft-autosave"), ctx);
         if let Some(project) = self.failed_project {
             app.inspect_recovery(project);

@@ -163,21 +163,33 @@ fn a_new_project_keeps_the_orbit_key() {
     assert_eq!(h.state().orbit_modifier, OrbitModifier::Shift);
 }
 
-/// A project the system opens in the window meanwhile: the welcome stays, and closed it leaves that project's own views.
+/// A project the system opens in the window meanwhile: the welcome stays, and closed it leaves that project in front.
 #[test]
-fn a_project_opened_under_the_welcome_keeps_its_views_when_it_closes() {
+fn a_project_opened_under_the_welcome_stays_in_front_when_it_closes() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = newcomer(&dir.path().join("settings.json"));
-    let other = vec![Sheet::Schedule("Walls")];
-    h.state_mut().welcome.as_mut().unwrap().before.views = other.clone();
     h.state_mut().reopened();
     h.run();
     let own = h.state().views.clone();
-    assert_ne!(own, other);
     assert!(h.state().welcome.is_some());
     press(&mut h, "Close dialog");
     assert_eq!(h.state().views, own);
     assert!(!h.state().home.shown, "the project stays in front");
+}
+
+/// On the desktop dialogs are windows of their own, which a system may open under the main window while that is still coming
+/// up: the welcome is part of the main window, where it cannot be missed.
+#[test]
+fn the_welcome_is_in_the_main_window_where_dialogs_have_their_own() {
+    let mut h = bimcraft(BOX);
+    super::own_windows::own_windows(&mut h);
+    h.state_mut().show_welcome();
+    h.run();
+    assert!(!super::own_windows::shown().iter().any(|t| t == "Welcome"));
+    press(&mut h, "Next");
+    assert_eq!(page(&h), Some(Page::Layout));
+    choose(&mut h, "Revit-like");
+    assert_eq!(h.state().profile, Profile::Rev);
 }
 
 /// The keys a user reaches for first are in every set the welcome offers, and no set gives up a combination it starts with.

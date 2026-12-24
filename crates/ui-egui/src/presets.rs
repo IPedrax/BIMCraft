@@ -239,6 +239,7 @@ impl BimApp {
                 self.status = crate::Status {
                     text: t("The window keeps this layout; save it as a preset to come back to it after another one").to_string(),
                     error: false,
+                    folders: Vec::new(),
                 };
             }
         }
@@ -475,7 +476,7 @@ impl BimApp {
         let mut ok = false;
         let mut reset = false;
         let mut update = false;
-        let r = crate::popup::Modal::new(egui::Id::new("preset-editor"), title).width(560.0).show(ctx, |ui| {
+        let r = crate::popup::Modal::new(egui::Id::unique("preset-editor"), title).width(560.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(RichText::new(t("This preset keeps its own palettes, panels and profile")).color(pal().muted));
                 ui.add_space(4.0);

@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use bimcraft_core::geom;
 use bimcraft_core::view3d::{P3, shape_handles};
-use egui::{Align, Align2, FontId, Key, Painter, Pos2, Rect, Sense, Stroke, TextEdit, Ui, WidgetInfo, WidgetType, vec2};
+use egui::{Align2, FontId, Key, Painter, Pos2, Rect, Role, Sense, Stroke, TextEdit, Ui, WidgetInfo, vec2};
 
 use crate::lang::{t, tf};
 use crate::style::pal;
@@ -237,7 +237,8 @@ pub(crate) fn arrows(p: &Painter, c: Pos2) -> [Pos2; 2] {
 impl BimApp {
     /// The floor or flat roof being shaped: the one selected, while a Shape Editing tool is on.
     pub(crate) fn shaping(&self) -> Option<Id> {
-        self.selected_shapeable().filter(|_| matches!(self.tool, Tool::ModifySubElements | Tool::AddPoint | Tool::AddSplitLine(_)))
+        self.selected_shapeable()
+            .filter(|_| matches!(self.tool, Tool::ModifySubElements | Tool::AddPoint | Tool::AddRemovePoint | Tool::AddSplitLine(_)))
     }
 
     /// The selected floor or flat roof as shape editing sees it now (`Model::shapeable`: a roof's top as a floor's).
@@ -262,7 +263,7 @@ impl BimApp {
         let (typed, what) = if self.shape_along { (&self.shape_offset, "an offset") } else { (&self.shape_z, "an elevation") };
         if !typed.trim().is_empty() {
             let Some(v) = m.units.parse(typed) else {
-                self.status = Status { text: tf("add point: `{}` is not {}", &[typed, what]), error: true };
+                self.status = Status { text: tf("add point: `{}` is not {}", &[typed, what]), error: true, folders: Vec::new() };
                 return;
             };
             if self.shape_along {
@@ -285,6 +286,7 @@ impl BimApp {
         match self.tool {
             Tool::AddPoint if self.shape_along => Some(on_top + m.units.parse(&self.shape_offset).unwrap_or(0.0)),
             Tool::AddPoint => Some(m.units.parse(&self.shape_z).unwrap_or(on_top)),
+            Tool::AddRemovePoint => Some(m.units.parse(self.site.points_elevation.trim()).unwrap_or(0.0)),
             _ => Some(on_top),
         }
     }
@@ -300,7 +302,7 @@ impl BimApp {
             } else {
                 tf("modify sub elements: `{}` is not an elevation", &[typed])
             };
-            self.status = Status { text, error: true };
+            self.status = Status { text, error: true, folders: Vec::new() };
             return;
         };
         let picked = picked(&f);
@@ -338,11 +340,11 @@ impl BimApp {
     /// in (as the Options Bar's Elevation reads it); Enter sets it, Esc or leaving it unchanged keeps it. Where it is.
     pub(crate) fn shape_label(&mut self, ui: &mut Ui, anchor: Pos2, q: P2, ends: &[P2], text: &str) -> Rect {
         let at = label_rect(ui, anchor, text);
-        let field = ui.id().with(("shape height", (q.0.to_bits(), q.1.to_bits())));
+        let field = ui.scope_id().with(("shape height", (q.0.to_bits(), q.1.to_bits())));
         let mut done = None;
         match &mut self.shape_label_edit {
             Some((p, typed)) if p.dist(q) <= TOL => {
-                let edit = ui.put(at.expand2(vec2(18.0, 2.0)), TextEdit::singleline(typed).id(field).horizontal_align(Align::Center));
+                let edit = ui.put(at.expand2(vec2(18.0, 2.0)), TextEdit::singleline(typed).id(field).align(Align2::CENTER_CENTER));
                 if edit.lost_focus() {
                     done = Some(ui.input(|i| !i.key_pressed(Key::Escape)).then(|| typed.clone()));
                 } else if !edit.has_focus() {
@@ -351,7 +353,7 @@ impl BimApp {
             }
             _ => {
                 let r = ui.interact(at, field, Sense::click());
-                r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, tf("Point height {}", &[text])));
+                r.widget_info(|| WidgetInfo::labeled(Role::Button, true, tf("Point height {}", &[text])));
                 let p = ui.painter();
                 p.rect_filled(at, 2.0, if r.hovered() { pal().accent } else { pal().surface.gamma_multiply(0.85) });
                 p.text(
@@ -433,7 +435,7 @@ impl BimApp {
     /// The Options Bar's Elevation typed, Enter: each point of the selection to it, an edge's both ends.
     pub(crate) fn shape_apply(&mut self) {
         if self.shape_picked.is_empty() {
-            self.status = Status { text: t("select a point, a corner or an edge first").into(), error: true };
+            self.status = Status { text: t("select a point, a corner or an edge first").into(), error: true, folders: Vec::new() };
             return;
         }
         let ends: Vec<P2> = self.shape_picked.iter().flat_map(|s| s.ends()).collect();
@@ -463,6 +465,57 @@ impl BimApp {
         let mut shape = f.shape.clone();
         shape.lines.extend(folds.into_iter().map(|(a, b)| bimcraft_core::model::SplitLine { a, b, ..Default::default() }));
         self.edit_shape(floor, &shape);
+    }
+
+    /// Add or Remove Point's absolute elevation (project z, mm) for a click on `f`: the Options Bar's Elevation, relative
+    /// to the element's level unless Absolute Elevation is on.
+    pub(crate) fn add_remove_point_elevation(&self, m: &Model, f: &Floor) -> Result<f64, String> {
+        let typed = self.site.points_elevation.trim();
+        let value =
+            if typed.is_empty() { 0.0 } else { m.units.parse(typed).ok_or_else(|| tf("Elevation: `{}` is not a length", &[typed]))? };
+        Ok(if self.site.points_absolute { value } else { m.elevation(f.level) + value })
+    }
+
+    /// Add or Remove Point: a point on the selected floor's, roof's or toposolid's top at `at`, at the Options Bar's
+    /// Elevation (relative to its level, unless Absolute Elevation is on).
+    pub(crate) fn shape_add_point_here(&mut self, at: P2) {
+        let Some((id, f)) = self.floor_selected() else { return };
+        let z = match self.add_remove_point_elevation(&self.session.model, &f) {
+            Ok(z) => z,
+            Err(e) => {
+                self.status = Status { text: e, error: true, folders: Vec::new() };
+                return;
+            }
+        };
+        self.run("add_point", json!({"id": id, "at": point(at), "z": z, "absolute": true}));
+    }
+
+    /// Add or Remove Point at plan point `at`: the shape point there taken off, else a point added at the Options Bar's
+    /// Elevation. One command either way.
+    pub(crate) fn shape_add_or_remove_point(&mut self, at: P2) {
+        let Some((_, f)) = self.floor_selected() else { return };
+        if f.shape.points.iter().any(|p| p.at.dist(at) <= TOL) {
+            self.shape_remove_point(at);
+        } else {
+            self.shape_add_point_here(at);
+        }
+    }
+
+    /// Add or Remove Point: the shape point at `at` taken off, and the split lines ending there unless it is a corner;
+    /// the top is re-triangulated in one `edit_shape`. False when there is no point there.
+    pub(crate) fn shape_remove_point(&mut self, at: P2) -> bool {
+        let Some((id, f)) = self.floor_selected() else { return false };
+        if !f.shape.points.iter().any(|x| x.at.dist(at) <= TOL) {
+            return false;
+        }
+        let corners: Vec<P2> = f.boundary.iter().chain(f.openings.iter().flatten()).copied().collect();
+        let on_corner = corners.iter().any(|c| c.dist(at) <= TOL);
+        let mut shape = f.shape.clone();
+        shape.points.retain(|x| x.at.dist(at) > TOL);
+        if !on_corner {
+            shape.lines.retain(|l| l.a.dist(at) > TOL && l.b.dist(at) > TOL);
+        }
+        self.edit_shape(id, &shape).is_some()
     }
 
     /// Delete under Modify Sub Elements: the selected shape points and split lines taken off, and the lines that ended at a

@@ -10,7 +10,7 @@ use bimcraft_core::render;
 use bimcraft_i18n::msg;
 use egui::{
     Align, Align2, Button, Color32, Context, FontId, Id, Layout, Painter, Pos2, Rect, Response, RichText, ScrollArea, Sense, Shape, Stroke,
-    StrokeKind, ThemePreference, Ui, UiBuilder, Vec2, WidgetInfo, WidgetType, pos2, vec2,
+    StrokeKind, ThemePreference, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 
 use crate::dock::Docking;
@@ -76,20 +76,19 @@ pub(crate) struct Welcome {
     keys_picked: bool,
     /// Whether the start page waits behind it, put away so the window's layout shows.
     home: bool,
-    pub(crate) before: Before,
+    before: Before,
 }
 
 impl Welcome {
-    /// The welcome over a project just opened, with its `views`: no start page to go back to, nor another project's views.
-    pub(crate) fn over_a_project(mut self, views: &[Sheet]) -> Welcome {
+    /// The welcome over a project just opened: no start page to go back to.
+    pub(crate) fn over_a_project(mut self) -> Welcome {
         self.home = false;
-        self.before.views = views.to_vec();
         self
     }
 }
 
 /// What the window was before the welcome changed it: the defaults, which the × puts back.
-pub(crate) struct Before {
+struct Before {
     profile: Profile,
     docking: Docking,
     other_dock: Option<Docking>,
@@ -100,7 +99,8 @@ pub(crate) struct Before {
     shortcuts: Shortcuts,
     shortcut_preset: Option<String>,
     orbit: OrbitModifier,
-    pub(crate) views: Vec<Sheet>,
+    /// Whether the project had a 3D tab: the Archicad workspace opens one the first time.
+    tab_3d: bool,
 }
 
 /// What a page asks for, done once it is drawn.
@@ -138,7 +138,7 @@ impl BimApp {
             shortcuts: self.shortcuts.clone(),
             shortcut_preset: self.active_shortcut_preset.clone(),
             orbit: self.orbit_modifier,
-            views: self.views.clone(),
+            tab_3d: self.views.contains(&Sheet::View3D),
         };
         let home = std::mem::take(&mut self.home.shown);
         self.welcome = Some(Welcome { page: Page::Hello, turns: 0, keys_picked: false, home, before });
@@ -157,7 +157,7 @@ impl BimApp {
         };
         let mut act = None;
         // Not dimmed: the window behind is what the pages change.
-        let r = crate::popup::Modal::new(Id::new("welcome"), t("Welcome")).width(PAGE.x).undimmed().show(ctx, |ui| {
+        let r = crate::popup::Modal::new(Id::unique("welcome"), t("Welcome")).width(PAGE.x).over_the_window().show(ctx, |ui| {
             // Smaller where the window is, and then the page scrolls.
             let size = vec2(ui.available_width(), PAGE.y.min(crate::popup::body_room(ui)));
             let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
@@ -214,26 +214,33 @@ impl BimApp {
         self.docking = Docking::of(profile);
         // Nothing of the user's to come back to yet: each layout tried starts as at first.
         self.ac.other_dock = None;
-        let Some(w) = &self.welcome else { return };
         if profile != Profile::Archicad {
-            // The Archicad workspace opens a 3D tab of its own the first time: it goes with it.
-            (self.views, self.ac.entered) = (w.before.views.clone(), false);
+            self.close_workspace_tab();
         }
-        if !w.keys_picked {
+        if self.welcome.as_ref().is_some_and(|w| !w.keys_picked) {
             let keys = if profile == Profile::Archicad { shortcuts::Profile::Archicad } else { shortcuts::Profile::BimCraft };
             self.shortcuts = Shortcuts::defaults(keys);
             shortcuts::publish(&self.shortcuts);
         }
     }
 
+    /// The Archicad workspace opens a 3D tab of its own the first time: left again, it takes the tab with it.
+    fn close_workspace_tab(&mut self) {
+        self.ac.entered = false;
+        let had = self.welcome.as_ref().is_none_or(|w| w.before.tab_3d);
+        if !had && self.sheet != Sheet::View3D && self.front != Sheet::View3D {
+            self.views.retain(|v| *v != Sheet::View3D);
+        }
+    }
+
     /// The ×: the defaults back, and the welcome over.
     fn leave_welcome(&mut self, ctx: &Context) {
+        self.close_workspace_tab();
         if let Some(w) = &self.welcome {
             let b = &w.before;
             (self.profile, self.docking, self.ac.other_dock) = (b.profile, b.docking.clone(), b.other_dock.clone());
             (self.light_canvas, self.scheme, self.orbit_modifier) = (b.light_canvas, b.scheme, b.orbit);
             (self.shortcuts, self.active_shortcut_preset) = (b.shortcuts.clone(), b.shortcut_preset.clone());
-            (self.views, self.ac.entered) = (b.views.clone(), false);
             ctx.set_theme(b.theme);
             shortcuts::publish(&self.shortcuts);
             let discipline = b.discipline;
@@ -254,7 +261,7 @@ impl BimApp {
 /// How long the page turned to `turns` turns in has been up, seconds; the frames it needs asked for while it comes in.
 fn age(ui: &Ui, turns: u32) -> f64 {
     let now = ui.input(|i| i.time);
-    let since = ui.data_mut(|d| *d.get_temp_mut_or_insert_with(Id::new(("welcome-since", turns)), || now));
+    let since = ui.data_mut(|d| *d.get_temp_mut_or_insert_with(Id::unique(("welcome-since", turns)), || now));
     let age = now - since;
     if age < BUILD {
         ui.ctx().request_repaint();
@@ -479,14 +486,14 @@ fn foot(ui: &mut Ui, page: Page, act: &mut Option<Act>) {
     let (step, long) = (18.0, 16.0);
     let mut x = bar.center().x - (step * n as f32 + long) / 2.0;
     for (i, p) in Page::ALL.into_iter().enumerate() {
-        let id = ui.id().with(("welcome-dot", i));
+        let id = ui.scope_id().with(("welcome-dot", i));
         let open = ui.ctx().animate_bool_with_time(id, p == page, 0.2);
         let wide = step + long * open;
         let hit = Rect::from_min_size(pos2(x, bar.center().y - 12.0), vec2(wide, 24.0));
         x += wide;
         let r = ui.interact(hit, id, Sense::click());
         let label = tf("Page {} of {}: {}", &[&(i + 1).to_string(), &n.to_string(), t(p.name())]);
-        r.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, p == page, &label));
+        r.widget_info(|| WidgetInfo::selected(egui::Role::Button, true, p == page, &label));
         let ink = match (p == page, r.hovered()) {
             (true, _) => pal().accent,
             (false, true) => pal().muted,
@@ -528,7 +535,7 @@ fn cards(ui: &mut Ui, n: usize, size: Vec2, mut add: impl FnMut(&mut Ui, usize, 
 /// The ground of a choice, picked or not, and what says so to the keyboard and to a screen reader.
 fn ground(ui: &mut Ui, size: Vec2, picked: bool, label: &str) -> (Rect, Response) {
     let (rect, r) = ui.allocate_exact_size(size, Sense::click());
-    r.widget_info(|| WidgetInfo::selected(WidgetType::RadioButton, true, picked, label));
+    r.widget_info(|| WidgetInfo::selected(egui::Role::RadioButton, true, picked, label));
     let lit = ui.ctx().animate_bool_with_time(r.id.with("lit"), picked, 0.15);
     let fill = if picked {
         pal().select_fill

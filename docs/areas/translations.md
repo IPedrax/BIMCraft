@@ -4,11 +4,11 @@ English messages stay in Rust as lookup keys and fallback text. Translations bel
 
 | Domain | Template | Language catalogs | Used by |
 |---|---|---|---|
-| Interface | `translations/ui/bimcraft-ui.pot` | `pt.po`, `es.po`, `pl.po`, `cs.po`, `fr.po`, `de.po`, `nl.po`, `it.po`, `vi.po`, `ru.po`, `tr.po`, `zh.po`, `zh_TW.po` | `lang::t`, `lang::tf`, `lang::tc` |
-| Project | `translations/project/bimcraft-project.pot` | `pt.po`, `es.po`, `sv.po`, `cs.po`, `fr.po`, `de.po`, `nl.po`, `it.po`, `pl.po`, `vi.po`, `ru.po` | `Language::word`, `Language::translated`, `Language::find` |
+| Interface | `translations/ui/bimcraft-ui.pot` | `pt.po`, `es.po`, `pl.po`, `cs.po`, `fr.po`, `de.po`, `nl.po`, `it.po`, `vi.po`, `ru.po`, `tr.po`, `zh.po`, `zh_TW.po`, `uk.po` | `lang::t`, `lang::tf`, `lang::tc` |
+| Project | `translations/project/bimcraft-project.pot` | `pt.po`, `es.po`, `sv.po`, `cs.po`, `fr.po`, `de.po`, `nl.po`, `it.po`, `pl.po`, `vi.po`, `ru.po`, `uk.po` | `Language::word`, `Language::translated`, `Language::find` |
 
 Interface and project language remain independent. Settings and project files retain `en`, `pt`, `es`, `sv`, `cs`, `fr`,
-`de`, `nl`, `it`, `pl`, `vi` (Vietnamese), `ru` (Russian, project format 23), `tr` (Turkish, interface only like Chinese), `zh` and `zh_TW` (Simplified and Traditional Chinese, interface only; the catalog's file name is the code); the project languages after `es` came with file format 11, German and Dutch with 12, Italian with 17 and Polish and Vietnamese with 18, whose steps have nothing to convert. Native language names and locale aliases remain language metadata in Rust. Chinese, either kind, still needs a system font, and the project's stroke lettering still cannot draw it. Diagnostics returned by the core,
+`de`, `nl`, `it`, `pl`, `vi` (Vietnamese), `ru` (Russian, project format 22), `uk` (Ukrainian, project format 22), `tr` (Turkish, interface only like Chinese), `zh` and `zh_TW` (Simplified and Traditional Chinese, interface only; the catalog's file name is the code); the project languages after `es` came with file format 11, German and Dutch with 12, Italian with 17 and Polish and Vietnamese with 18, and Russian and Ukrainian with 22, whose steps have nothing to convert. Native language names and locale aliases remain language metadata in Rust. Chinese, either kind, still needs a system font, and the project's stroke lettering still cannot draw it. Diagnostics returned by the core,
 CLI and MCP remain English. Existing project and user-supplied names are never translated in place.
 
 ## Translating

@@ -350,7 +350,7 @@ fn group(ui: &mut Ui, label: &str, default: bool) -> bool {
         ui.data_mut(|d| d.insert_temp(id, open));
     }
     let label = t(label);
-    r.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, open, label));
+    r.widget_info(|| WidgetInfo::selected(egui::Role::Button, true, open, label));
     let p = ui.painter();
     p.rect_filled(rect, 0.0, if r.hovered() { pal().hover_fill } else { pal().control });
     if r.has_focus() {
@@ -397,7 +397,7 @@ impl BimApp {
                 1 => msg!("Create a section or elevation first."),
                 _ => msg!("Create a sheet first."),
             };
-            self.status = Status { text: t(message).into(), error: false };
+            self.status = Status { text: t(message).into(), error: false, folders: Vec::new() };
         }
     }
 
@@ -429,7 +429,12 @@ impl BimApp {
     }
 }
 
-pub(crate) fn tab(ui: &mut Ui, sheet: Sheet, name: &str, active: bool, sense: Sense, many: bool) -> Response {
+/// How wide `name`'s tab is.
+pub(crate) fn tab_width(ui: &Ui, name: &str) -> f32 {
+    (ui.painter().layout_no_wrap(name.into(), FontId::proportional(13.), pal().text).size().x + 62.).clamp(148., 300.)
+}
+
+pub(crate) fn tab(ui: &mut Ui, sheet: Sheet, name: &str, active: bool, sense: Sense, many: bool, tint: Option<[u8; 3]>) -> Response {
     let icon = match sheet {
         Sheet::Plan(_) => Icon::Plan,
         Sheet::Ceiling(_) => Icon::Ceiling,
@@ -440,25 +445,24 @@ pub(crate) fn tab(ui: &mut Ui, sheet: Sheet, name: &str, active: bool, sense: Se
         Sheet::Family(..) => Icon::FamilyEditor,
     };
     let font = FontId::proportional(13.);
-    let size = ui.painter().layout_no_wrap(name.into(), font.clone(), pal().text).size();
-    let (rect, r) = ui.allocate_exact_size(vec2((size.x + 62.).clamp(148., 300.), 26.), sense);
-    r.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, active, name));
+    let (rect, r) = ui.allocate_exact_size(vec2(tab_width(ui, name), 26.), sense);
+    r.widget_info(|| WidgetInfo::selected(egui::Role::Button, true, active, name));
     let p = ui.painter();
-    p.rect_filled(
-        rect,
-        0.,
-        if active {
-            pal().surface
-        } else if r.hovered() {
-            pal().hover_fill
-        } else {
-            pal().control
-        },
-    );
+    // Colorized tabs tint it as they do the pills of the other layouts.
+    let tinted = crate::tabcolors::tint_choice(tint, active, r.hovered());
+    let own = if active {
+        pal().surface
+    } else if r.hovered() {
+        pal().hover_fill
+    } else {
+        pal().control
+    };
+    let (fill, ink) = tinted.map_or((own, pal().text), |(fill, _, ink)| (fill, ink));
+    p.rect_filled(rect, 0., fill);
     p.vline(rect.right(), rect.y_range(), Stroke::new(1., pal().border));
     icons::paint(p, icon, Rect::from_center_size(rect.left_center() + vec2(14., 0.), vec2(18., 18.)), pal().icon);
     let clip = rect.with_max_x(rect.right() - if many { 28. } else { 4. });
-    p.with_clip_rect(clip.intersect(ui.clip_rect())).text(rect.left_center() + vec2(28., 0.), Align2::LEFT_CENTER, name, font, pal().text);
+    p.with_clip_rect(clip.intersect(ui.clip_rect())).text(rect.left_center() + vec2(28., 0.), Align2::LEFT_CENTER, name, font, ink);
     if r.has_focus() {
         p.rect_stroke(rect, 0., style::focus_ring(), StrokeKind::Inside);
     }
