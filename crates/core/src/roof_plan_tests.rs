@@ -196,3 +196,36 @@ fn a_roof_joined_into_another_hides_its_eave() {
         assert!(ridge.iter().flatten().any(|p| p.0 < 10_300.0), "offset {offset}: the ell runs up the main roof to its valleys");
     }
 }
+
+/// Roofs are worked out once and kept from draw to draw: an edit works out again the roofs it changes, and no other.
+#[test]
+fn a_plan_drawn_after_an_edit_works_out_only_the_roofs_it_changes() {
+    let mut h = house();
+    let level = level(&h.s);
+    let dormer = json!({"boundary": [[4000, 1000], [6000, 1000], [6000, 3500], [4000, 3500]], "level": "Level 3", "offset": 800,
+        "slope": 40, "gables": [0, 2], "join": h.roof});
+    let dormer = ids(&run(&mut h.s, "roof", dormer))[0];
+    let made = crate::model::roof_prisms_made;
+    // How many roofs the plan drawn after a command works out (the command itself measures the roof it changes).
+    let after = |s: &mut Session, id: &str, p: Value| {
+        run(s, id, p);
+        let before = made();
+        plan(s);
+        made() - before
+    };
+    plan(&h.s);
+    assert_eq!(after(&mut h.s, "text", json!({"view": level, "at": [12000, 9000], "text": "SLATE"})), 0, "a note");
+    assert_eq!(after(&mut h.s, "move", json!({"ids": [h.attic[0]], "by": [0, 100]})), 0, "a wall moved");
+    assert_eq!(after(&mut h.s, "undo", json!({})), 0, "undone");
+    assert_eq!(after(&mut h.s, "modify", json!({"id": h.porch_roof, "slope": 12})), 1, "the porch roof's slope");
+    assert_eq!(after(&mut h.s, "modify", json!({"id": dormer, "offset": 900})), 1, "the dormer's height");
+    assert_eq!(after(&mut h.s, "modify", json!({"id": h.roof, "slope": 36})), 2, "the main roof's slope, and the dormer that runs into it");
+    let top = h.s.model.levels().into_iter().find(|(_, l)| l.name == "Level 3").unwrap().0;
+    assert_eq!(after(&mut h.s, "modify", json!({"id": top, "elevation": 6100})), 2, "the level of the main roof and the dormer");
+    // A thicker type: every roof, by the state of the types.
+    let name = h.s.model.types.roof.keys().next().unwrap().clone();
+    let before = h.s.model.roof_prisms_kept(h.roof);
+    std::sync::Arc::make_mut(&mut h.s.model).types.roof.get_mut(&name).unwrap().thickness += 50.0;
+    let now = h.s.model.roof_prisms_kept(h.roof);
+    assert!(now[0].2.z > before[0].2.z + 50.0);
+}

@@ -6545,7 +6545,7 @@ pub(crate) fn plan_raw(
             // the view range's top. Under the cut plane, another level's roof is seen from above, as a roof is on its own
             // level's plan: in projection down to the bottom, past it in the underlay.
             Element::Roof(r) => {
-                let (eave, ridge) = eave_and_ridge(m, r);
+                let (eave, ridge) = m.roof_heights(id);
                 if roof_from_above(&range, (eave, ridge)) {
                     if range.under(ridge) {
                         underlay.insert(id);
@@ -6587,7 +6587,7 @@ pub(crate) fn plan_raw(
     }
     // What stands under a roof seen from above is hidden by it. Of every element: a roof not drawn again may hide one that is.
     if !up {
-        under_roofs::Roofs::new(m, &elements, |id, r| shown(id) && roof_from_above(&range, eave_and_ridge(m, r))).hide(&mut d);
+        under_roofs::Roofs::new(m, &elements, |id| shown(id) && roof_from_above(&range, m.roof_heights(id))).hide(&mut d);
     }
     // A name slid in along its own trace cuts it, as an elevation's names do; one beside it leaves it whole.
     cut_traces(&mut d, &lettered.on_trace);
@@ -9360,15 +9360,6 @@ fn arrow(d: &mut Drawing, a: (f32, f32), b: (f32, f32)) -> (f32, f32) {
     let head = vec![b, (b.0 - x * long - y * wide, b.1 - y * long + x * wide), (b.0 - x * long + y * wide, b.1 - y * long - x * wide)];
     d.push(Prim::Fill { rings: vec![head], color: INK });
     (x, y)
-}
-
-/// The lowest and the highest a roof's underside reaches: its eaves' height and its ridge's.
-fn eave_and_ridge(m: &Model, r: &Roof) -> (f64, f64) {
-    m.roof_faces(r)
-        .into_iter()
-        .flatten()
-        .flat_map(|(loops, p)| loops.into_iter().flatten().map(move |q| p.at(q)))
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)))
 }
 
 /// Whether a plan of `range` draws a roof reaching from `eave` to `ridge` as seen from above: it is under the cut plane.
