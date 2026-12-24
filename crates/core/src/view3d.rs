@@ -780,7 +780,6 @@ impl Solid {
     }
 
     /// Its triangles, as the scene would take them.
-    #[cfg(test)]
     pub(crate) fn triangles(&self) -> Vec<[P3; 3]> {
         let mut made = Vec::new();
         self.tris(&mut made);
@@ -2821,6 +2820,12 @@ fn curtain_copies(
         first += 12;
     }
     out
+}
+
+/// Element `id`'s solids, as every view has them.
+pub(crate) fn solids_of(m: &Model, id: Id) -> Vec<Solid> {
+    let Some(e) = m.elements.get(id) else { return Vec::new() };
+    solids_in(m, &[(id, e)], Some(&*m.wall_index()))
 }
 
 fn solids_in(m: &Model, elements: &[(Id, &Element)], index: Option<&walls::Index>) -> Vec<Solid> {
@@ -8379,7 +8384,7 @@ impl Camera {
         let (dx, dy) = (e.0 - o.0, e.1 - o.1);
         let shown = dx * dx + dy * dy;
         // Less than a twentieth of a pixel for 100 m: square to the picture.
-        (axis < 3 && shown > (0.05 / 1e5f64).powi(2)).then(|| ((to.0 - from.0) * dx + (to.1 - from.1) * dy) / shown)
+        (axis < 3 && shown > (0.05 / 1e5f64).powi(2)).then_some(((to.0 - from.0) * dx + (to.1 - from.1) * dy) / shown)
     }
 
     fn project_xy(&self, p: P3) -> (f64, f64) {
@@ -8621,6 +8626,17 @@ impl Image {
             ((k % w) as f64 + 0.5) * f64::from(self.view_width) / f64::from(self.width.max(1)),
             ((k / w) as f64 + 0.5) * f64::from(self.view_height) / f64::from(self.height.max(1)),
         )
+    }
+
+    /// The project's own elements that it shows somewhere.
+    pub(crate) fn elements_shown(&self) -> BTreeSet<Id> {
+        let mut seen = vec![false; self.owners.len()];
+        for &t in self.hit.iter() {
+            if let Some(s) = seen.get_mut(t as usize) {
+                *s = true;
+            }
+        }
+        self.owners.iter().zip(seen).filter(|(id, s)| *s && !crate::link::is_linked(**id)).map(|(id, _)| *id).collect()
     }
 
     /// The triangles of `scene` (the scene it was drawn of) that it shows somewhere, each once, of the elements `among`, with

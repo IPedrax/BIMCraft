@@ -811,6 +811,9 @@ pub struct LabelPart {
     pub sample: String,
     #[serde(default, rename = "break", skip_serializing_if = "std::ops::Not::not")]
     pub line_break: bool,
+    /// A tag type's: the project's text type the line this part starts is lettered in; none, the tag type's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_type: Option<String>,
 }
 
 /// The most parts a label shows.
@@ -877,6 +880,9 @@ fn part_words(p: &LabelPart) -> Result<(), String> {
         if words.contains(['{', '}']) {
             return Err(format!("its {what} `{words}` has a brace, which a label's words can't hold"));
         }
+    }
+    if p.text_type.is_some() {
+        return Err("its `text_type` is a tag type's; a label has a text type of its own".into());
     }
     Ok(())
 }
@@ -1873,17 +1879,17 @@ pub const MAX_FORMULA: usize = 1024;
 
 /// The units a number in a formula may be given in, each with what one of it is in the family's own: lengths in mm, areas in
 /// mm², volumes in mm³. An angle's `°` (or `º`) is a degree, as angles already are.
-const UNITS: [(&str, f64); 10] = [
-    ("mm", 1.0),
-    ("cm", 10.0),
-    ("dm", 100.0),
-    ("m", 1000.0),
-    ("mm²", 1.0),
-    ("cm²", 100.0),
-    ("m²", 1.0e6),
-    ("mm³", 1.0),
-    ("cm³", 1000.0),
-    ("m³", 1.0e9),
+const UNITS: [(&str, f64, u8); 10] = [
+    ("mm", 1.0, 1),
+    ("cm", 10.0, 1),
+    ("dm", 100.0, 1),
+    ("m", 1000.0, 1),
+    ("mm²", 1.0, 2),
+    ("cm²", 100.0, 2),
+    ("m²", 1.0e6, 2),
+    ("mm³", 1.0, 3),
+    ("cm³", 1000.0, 3),
+    ("m³", 1.0e9, 3),
 ];
 
 /// How long the word at the start of `chars` is (a letter, then letters, digits and `_`, `²` and `³` among them); none when
@@ -1895,7 +1901,8 @@ fn unit_word(chars: &[char]) -> Option<usize> {
 
 /// A formula, read.
 pub(crate) enum Node {
-    Number(f64),
+    /// A number, and what its unit makes it: 0 none, 1 a length, 2 an area, 3 a volume.
+    Number(f64, u8),
     Name(String),
     Minus(Box<Node>),
     /// A sum's or a product's first term, then each operator and term after it: flat, so a long one
@@ -1934,24 +1941,24 @@ impl Reader {
 
     /// The unit a number just read is given in, as what one of it is in the family's own (mm, mm², mm³, degrees); none, 1.
     /// A word after a number is a unit or nothing a formula may say, since a number is never followed by a name.
-    fn unit(&mut self) -> Result<f64, String> {
+    fn unit(&mut self) -> Result<(f64, u8), String> {
         let start = self.at;
-        let Some(c) = self.peek() else { return Ok(1.0) };
+        let Some(c) = self.peek() else { return Ok((1.0, 0)) };
         if matches!(c, '°' | 'º') {
             self.at += 1;
-            return Ok(1.0);
+            return Ok((1.0, 0));
         }
         let Some(len) = unit_word(self.chars.get(self.at..).unwrap_or_default()) else {
             self.at = start;
-            return Ok(1.0);
+            return Ok((1.0, 0));
         };
         let word: String = self.chars.get(self.at..self.at + len).unwrap_or_default().iter().collect();
-        match UNITS.iter().find(|(u, _)| *u == word) {
-            Some((_, x)) => {
+        match UNITS.iter().find(|(u, ..)| *u == word) {
+            Some((_, x, d)) => {
                 self.at += len;
-                Ok(*x)
+                Ok((*x, *d))
             }
-            None => Err(format!("`{word}` isn't a unit a number takes: {}", UNITS.map(|(u, _)| u).join(", "))),
+            None => Err(format!("`{word}` isn't a unit a number takes: {}", UNITS.map(|(u, ..)| u).join(", "))),
         }
     }
 
@@ -2049,7 +2056,8 @@ impl Reader {
                 }
                 let text: String = self.chars.get(start..self.at).unwrap_or_default().iter().collect();
                 let x: f64 = text.parse().map_err(|_| format!("`{text}` isn't a number"))?;
-                Ok(Node::Number(x * self.unit()?))
+                let (unit, d) = self.unit()?;
+                Ok(Node::Number(x * unit, d))
             }
             // A name may hold spaces, as Revit's do: `Leg Height`.
             Some(c) if c.is_alphabetic() || c == '_' => {
@@ -2088,7 +2096,7 @@ fn truth(b: bool) -> f64 {
 /// Node `n`'s value: its names' from `get`; an `if` works out only the branch it takes.
 fn value(n: &Node, get: &mut dyn FnMut(&str) -> Result<f64, String>) -> Result<f64, String> {
     Ok(match n {
-        Node::Number(x) => *x,
+        Node::Number(x, _) => *x,
         Node::Name(name) => get(name)?,
         Node::Minus(a) => -value(a, get)?,
         Node::Chain(first, rest) => {
@@ -2174,7 +2182,7 @@ const FUNCTIONS: &str =
 pub fn names(formula: &str) -> Result<Vec<String>, String> {
     fn walk(n: &Node, out: &mut Vec<String>) -> Result<(), String> {
         match n {
-            Node::Number(_) => {}
+            Node::Number(..) => {}
             Node::Name(name) if !out.contains(name) => out.push(name.clone()),
             Node::Name(_) => {}
             Node::Minus(a) => walk(a, out)?,
@@ -2218,8 +2226,13 @@ pub fn eval(formula: &str, get: &mut dyn FnMut(&str) -> Result<f64, String>) -> 
     worked(formula, &parse(formula)?, get)
 }
 
+/// `node`, which reads no names, worked out.
+pub(crate) fn worked_out(node: &Node) -> Result<f64, String> {
+    value(node, &mut |n| Err(format!("`{n}` isn't a number")))
+}
+
 /// `formula`, read.
-fn parse(formula: &str) -> Result<Node, String> {
+pub(crate) fn parse(formula: &str) -> Result<Node, String> {
     if formula.trim().is_empty() {
         return Err("a formula is empty".into());
     }

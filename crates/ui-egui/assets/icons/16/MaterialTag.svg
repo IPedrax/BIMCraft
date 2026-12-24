@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>MaterialTag</title>
+<g fill="none" stroke="#353535" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6.5 2H14V6H6.5Z"/>
+<path d="M2 9.5H14V14H2Z"/>
+<path d="M6.5 4H4.5V11.7"/>
+<circle cx="4.5" cy="11.75" r="0.9" fill="#353535" stroke="none"/>
+</g>
+</svg>
