@@ -317,9 +317,12 @@ fn build_scene(job: SceneJob, cancel: &crate::view_worker::Cancel) -> Option<Sce
         return None;
     }
     // What snapping near the pointer looks through (the Measure tool's, a 3D dimension's), made beside the view as it shows,
-    // not at the first move of the pointer over a big model.
+    // not at the first move of the pointer over a big model: Modify's goes without it until it is made (`Scene::picks_ready`).
+    // Here where no thread can be had.
     let picks = Arc::clone(&scene);
-    let _ = std::thread::Builder::new().name("bimcraft-3d-picks".into()).spawn(move || picks.ready_for_picks());
+    if std::thread::Builder::new().name("bimcraft-3d-picks".into()).spawn(move || picks.ready_for_picks()).is_err() {
+        scene.ready_for_picks();
+    }
     Some(SceneDone { heavy, model: job.model, view: job.view, scene: Ok(scene), fitted, mesh, patched: None, base: None })
 }
 
@@ -2957,6 +2960,18 @@ impl BimApp {
         let scale = if moving { PictureScale::Half } else { PictureScale::Full };
         let shown_caps = caps.as_deref().filter(|_| scale.is_full() || mesh.is_some() && self.card.gpu.is_some());
         let reach = f64::from(PICK) * f64::from(ppp);
+        // What a pick near the pointer looks through is made on another thread, seconds on a big model: until it is there the
+        // pointer lights what its pixel shows, and never makes the window wait for it. Then what is near it shows.
+        let picks_ready = scene.picks_ready();
+        if !picks_ready && hover.is_some() {
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
+        }
+        // Paint, Remove Paint and Trim act on the face under the pointer: a line has none, so a line or an edge near the pointer
+        // is not picked for them. For Attach it is only where it is of what Attach takes.
+        let lines_pick = picks_ready && !(paint || unpaint || trimming);
+        // Under an edit's patch the scene is the one before it: what the edit made again is not where that has it.
+        let unpatched = o.patched.as_ref().map(|p| look3.clone().without(&p.gone));
+        let near_look = unpatched.as_ref().unwrap_or(&look3);
         let pick = |picker: &Option<Picker>, at: Pos2| {
             let (x, y) = px(at);
             // A scope box's edges are too fine and dashed to click on their pixels: near one, it is picked, unless what the
@@ -2964,7 +2979,16 @@ impl BimApp {
             let edge = view3d::box_at(&model, &cam, &look3, (x, y), reach)
                 .filter(|(_, z)| surface(picker, &cam, at).is_none_or(|s| cam.project(s.at).2 <= z + cam.slack(1.5, *z)));
             edge.map(|(id, _)| Hit { id, face: "" })
-                .or_else(|| picker.as_ref().and_then(|p| p.at(&cam, x, y)))
+                .or_else(|| {
+                    // A model line or an edge near the pointer is picked as in a plan, unless what the pixel shows hides it.
+                    let hit = picker.as_ref().and_then(|p| p.at(&cam, x, y));
+                    let under = hit.as_ref().map(|h| (h.id, surface(picker, &cam, at).map_or(f64::INFINITY, |s| cam.project(s.at).2)));
+                    let line = lines_pick.then(|| scene.line_at(&model, &cam, (x, y), reach, near_look, under)).flatten();
+                    match line.map(|c| c.owner).filter(|id| !attaching || attach_target(&model, *id)) {
+                        Some(id) if hit.as_ref().is_none_or(|h| h.id != id) => Some(Hit { id, face: "" }),
+                        _ => hit,
+                    }
+                })
                 // The scene before an edit is drawn while the model's own is made: what the edit removed isn't picked.
                 .filter(|hit| model.elements.contains_key(hit.id))
         };
@@ -3146,7 +3170,9 @@ impl BimApp {
         let candidates = |front| {
             let Some(at) = hover else { return (vec![front], Vec::new()) };
             let pixel = px(at);
-            let overlay = point_at(at).chain(dims3d::pick_all(&marks, pixel, reach)).collect();
+            // The lines and edges near the pointer that it sees, nearest first, before what lies along its ray.
+            let near = picks_ready.then(|| scene.pointer_candidates(&cam, pixel, reach, near_look)).into_iter().flatten().map(|c| c.owner);
+            let overlay = point_at(at).chain(dims3d::pick_all(&marks, pixel, reach)).chain(near).collect();
             let detail = view3d::scan_detail(&model, &cam, &look3, o.nodes_most(mesh.is_some()), false);
             let caps = shown_caps.map(|p| p.caps().as_ref());
             let tints = o.shown.as_ref().map(|s| s.2.as_slice()).unwrap_or_default();
