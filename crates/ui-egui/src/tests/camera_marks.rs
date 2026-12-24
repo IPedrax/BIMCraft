@@ -156,7 +156,7 @@ fn dragging_the_line_moves_both_camera_points() {
     assert_ne!(eye, old_eye);
     assert_eq!(eye[2], old_eye[2], "the eye's height stays");
     assert_eq!(target[2], old_target[2], "the target's height stays");
-    let moved = |a: [f64; 3], b: [f64; 3]| ((a[0] - b[0]).abs() < 1e-6 && (a[1] - b[1]).abs() < 1e-6);
+    let moved = |a: [f64; 3], b: [f64; 3]| (a[0] - b[0]).abs() < 1e-6 && (a[1] - b[1]).abs() < 1e-6;
     assert!(moved([eye[0] - old_eye[0], eye[1] - old_eye[1], 0.0], [target[0] - old_target[0], target[1] - old_target[1], 0.0]));
     assert!((target[0] - eye[0] - (old_target[0] - old_eye[0])).abs() < 1e-6);
     assert!((target[1] - eye[1] - (old_target[1] - old_eye[1])).abs() < 1e-6);

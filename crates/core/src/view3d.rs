@@ -10623,7 +10623,7 @@ mod tests {
             Some(Element::View3D(v)) => v.clone(),
             _ => panic!("the camera view is there"),
         };
-        let expected = View3D {
+        let expected = crate::model::View3D {
             camera: Some(crate::model::ViewCamera { eye: [-500.0, 2750.0, 1600.0], target: [4000.0, 3000.0, 1200.0] }),
             ..before.clone()
         };
@@ -10633,8 +10633,10 @@ mod tests {
             Some(Element::View3D(v)) => v.clone(),
             _ => panic!("the camera view is there"),
         };
-        let expected =
-            View3D { camera: Some(crate::model::ViewCamera { eye: [-500.0, 2750.0, 1600.0], target: [4100.0, 3200.0, 1200.0] }), ..before };
+        let expected = crate::model::View3D {
+            camera: Some(crate::model::ViewCamera { eye: [-500.0, 2750.0, 1600.0], target: [4100.0, 3200.0, 1200.0] }),
+            ..before
+        };
         assert_eq!(after, expected, "only the target's x and y changed");
     }
 
