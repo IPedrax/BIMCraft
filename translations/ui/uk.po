@@ -2595,7 +2595,7 @@ msgid "Apply {}"
 msgstr "Застосувати {}"
 
 #: crates/core/src/family/title_block.rs:174
-#: crates/core/src/model.rs:4294
+#: crates/core/src/model.rs:4289
 #: crates/core/src/schedule.rs:1781
 #: crates/ui-egui/src/properties.rs:563
 #: crates/ui-rune/src/props/table.rs:245
@@ -2767,7 +2767,7 @@ msgstr ""
 msgid "Areas of the same group are added together in the Area Summary"
 msgstr ""
 
-#: crates/core/src/family.rs:5138
+#: crates/core/src/family.rs:5100
 msgid "Arm Width"
 msgstr "Ширина підлокітника"
 
@@ -2958,7 +2958,7 @@ msgid "Aspect"
 msgstr ""
 
 #: crates/core/src/commands.rs:339
-#: crates/ui-egui/src/asset_manager.rs:154
+#: crates/ui-egui/src/asset_manager.rs:157
 msgid "Asset Manager"
 msgstr "Керуючий активами"
 
@@ -3046,14 +3046,14 @@ msgid "At the wall centre line"
 msgstr "На центральній лінії стіни"
 
 #: crates/core/src/codes/checks.rs:259
-#: crates/core/src/model.rs:7234
-#: crates/core/src/model.rs:7271
+#: crates/core/src/model.rs:7509
+#: crates/core/src/model.rs:7546
 msgid "At wall centre line"
 msgstr "На центральній лінії стіни"
 
 #: crates/core/src/codes/checks.rs:260
-#: crates/core/src/model.rs:7235
-#: crates/core/src/model.rs:7272
+#: crates/core/src/model.rs:7510
+#: crates/core/src/model.rs:7547
 msgid "At wall finish"
 msgstr "При обробці стін"
 
@@ -3206,8 +3206,8 @@ msgstr "Питання BCF"
 msgid "BIMCraft"
 msgstr "BIMCraft"
 
-#: crates/ui-egui/src/asset_manager.rs:295
-#: crates/ui-egui/src/asset_manager.rs:303
+#: crates/ui-egui/src/asset_manager.rs:298
+#: crates/ui-egui/src/asset_manager.rs:306
 msgid "BIMCraft assets"
 msgstr "Активи BIMCraft"
 
@@ -3453,7 +3453,7 @@ msgstr ""
 msgid "Bands made for the ground as it is: six over its range"
 msgstr ""
 
-#: crates/core/src/model.rs:8442
+#: crates/core/src/model.rs:8717
 msgid "Bark"
 msgstr ""
 
@@ -3467,7 +3467,7 @@ msgstr "Бари"
 msgid "Base"
 msgstr "База"
 
-#: crates/core/src/family.rs:5182
+#: crates/core/src/family.rs:5144
 msgid "Base Cabinet"
 msgstr "Нижня шафа"
 
@@ -3555,7 +3555,7 @@ msgstr "Пакет {} з {} · чекаємо на відповідь… {} s"
 msgid "Bathroom Volumes"
 msgstr "Обсяги ванної кімнати"
 
-#: crates/core/src/family.rs:5236
+#: crates/core/src/family.rs:5198
 msgid "Bathtub"
 msgstr "Ванна"
 
@@ -3578,7 +3578,7 @@ msgstr "Промінь (BM): клацніть його початок і кін�
 msgid "Beam Tag"
 msgstr ""
 
-#: crates/core/src/family.rs:5123
+#: crates/core/src/family.rs:5085
 msgid "Bed"
 msgstr "Ліжко"
 
@@ -3885,7 +3885,7 @@ msgstr "Панель відділення"
 msgid "Break"
 msgstr "Перерва"
 
-#: crates/core/src/model.rs:8423
+#: crates/core/src/model.rs:8698
 msgid "Brick"
 msgstr "Цегла"
 
@@ -3916,7 +3916,7 @@ msgstr ""
 msgid "Bring to Front: draw the selected detail elements over every other one in the view"
 msgstr ""
 
-#: crates/core/src/model.rs:9476
+#: crates/core/src/model.rs:9684
 msgid "Bringing the project up to date"
 msgstr "Доведення проєкту до актуального стану"
 
@@ -4133,7 +4133,7 @@ msgstr "За типом"
 msgid "By View"
 msgstr "За переглядом"
 
-#: crates/core/src/model.rs:7236
+#: crates/core/src/model.rs:7511
 #: crates/ui-egui/src/orbit/sweep_edit.rs:692
 msgid "By Wall"
 msgstr "Біля стіни"
@@ -4605,7 +4605,7 @@ msgstr "Протягніть стрингери навколо вільних к
 msgid "Case"
 msgstr ""
 
-#: crates/core/src/family.rs:5430
+#: crates/core/src/family.rs:5392
 msgid "Casement Window"
 msgstr "Стулкове вікно"
 
@@ -4888,7 +4888,7 @@ msgstr "Ширина центральної тятиви (необовʼязко
 msgid "Centreline"
 msgstr "Центральна лінія"
 
-#: crates/core/src/model.rs:8431
+#: crates/core/src/model.rs:8706
 msgid "Ceramic tile"
 msgstr "Керамічна плитка"
 
@@ -4914,7 +4914,7 @@ msgstr "Ланцюжок усічено на {} рядків"
 msgid "Chain: {} lines"
 msgstr "Ланцюжок: {} рядків"
 
-#: crates/core/src/family.rs:5108
+#: crates/core/src/family.rs:5070
 msgid "Chair"
 msgstr "Стілець"
 
@@ -5094,7 +5094,7 @@ msgstr "Перевірте наявність оновлень"
 msgid "Check for updates at startup"
 msgstr "Перевірте наявність оновлень під час запуску"
 
-#: crates/ui-egui/src/asset_manager.rs:189
+#: crates/ui-egui/src/asset_manager.rs:192
 msgid "Check it to export or delete it"
 msgstr "Поставте прапорець, щоб експортувати або видалити"
 
@@ -6550,7 +6550,7 @@ msgstr ""
 msgid "Clockwise"
 msgstr "За годинниковою стрілкою"
 
-#: crates/ui-egui/src/asset_manager.rs:274
+#: crates/ui-egui/src/asset_manager.rs:277
 #: crates/ui-egui/src/classification.rs:338
 #: crates/ui-egui/src/codes.rs:1706
 #: crates/ui-egui/src/coordination.rs:266
@@ -6998,11 +6998,11 @@ msgid "Conceptual Mass"
 msgstr "Концептуальна маса"
 
 #: crates/core/src/codes.rs:517
-#: crates/core/src/family.rs:5047
+#: crates/core/src/family.rs:5009
 msgid "Concrete"
 msgstr "Бетон"
 
-#: crates/core/src/model.rs:8425
+#: crates/core/src/model.rs:8700
 msgid "Concrete block"
 msgstr "Бетонний блок"
 
@@ -7449,7 +7449,7 @@ msgstr ""
 msgid "Copies the file into the same folder, so each project has its own. It takes {} more on the disk."
 msgstr "Копіює файл в ту саму папку, тому кожен проєкт має свій власний. На диску потрібно {} більше."
 
-#: crates/core/src/model.rs:8439
+#: crates/core/src/model.rs:8714
 msgid "Copper"
 msgstr "Мідь"
 
@@ -7604,15 +7604,15 @@ msgstr "Копіювання виділення: відпустіть, щоб р
 msgid "Core"
 msgstr "Ядро"
 
-#: crates/core/src/model.rs:1080
+#: crates/core/src/model.rs:1075
 msgid "Core Centreline"
 msgstr "Центральна центральна лінія"
 
-#: crates/core/src/model.rs:1083
+#: crates/core/src/model.rs:1078
 msgid "Core Face: Exterior"
 msgstr "Основна поверхня: зовнішня"
 
-#: crates/core/src/model.rs:1084
+#: crates/core/src/model.rs:1079
 msgid "Core Face: Interior"
 msgstr "Основне обличчя: інтерʼєр"
 
@@ -8065,7 +8065,7 @@ msgid "Create {}"
 msgstr "Створити {}"
 
 #: crates/core/src/family/title_block.rs:173
-#: crates/core/src/model.rs:4293
+#: crates/core/src/model.rs:4288
 #: crates/core/src/schedule.rs:1780
 #: crates/ui-egui/src/properties.rs:562
 #: crates/ui-rune/src/props/table.rs:244
@@ -8526,7 +8526,7 @@ msgid "Database Source"
 msgstr ""
 
 #: crates/core/src/family/title_block.rs:176
-#: crates/core/src/model.rs:4296
+#: crates/core/src/model.rs:4291
 #: crates/core/src/schedule.rs:1783
 #: crates/ui-egui/src/display.rs:301
 #: crates/ui-egui/src/properties.rs:565
@@ -8856,7 +8856,7 @@ msgstr "Видалити розмір {}"
 msgid "Delete system {}"
 msgstr "Видалити систему {}"
 
-#: crates/ui-egui/src/asset_manager.rs:270
+#: crates/ui-egui/src/asset_manager.rs:273
 msgid "Delete the checked assets, or the one picked; refused while something uses one"
 msgstr "Видалити позначені активи або вибраний; відмовився, поки щось використовує один"
 
@@ -8900,7 +8900,7 @@ msgstr ""
 msgid "Delete voltage {}"
 msgstr "Видалити напругу {}"
 
-#: crates/ui-egui/src/asset_manager.rs:272
+#: crates/ui-egui/src/asset_manager.rs:275
 #: crates/ui-egui/src/lib.rs:2301
 #: crates/ui-egui/src/lineweights.rs:58
 msgid "Delete {}"
@@ -9000,7 +9000,7 @@ msgstr "Залежний"
 msgid "Depends on: {}"
 msgstr "Залежить від: {}"
 
-#: crates/core/src/family.rs:5045
+#: crates/core/src/family.rs:5007
 #: crates/core/src/schedule.rs:1408
 #: crates/ui-egui/src/editor/connectors.rs:357
 #: crates/ui-egui/src/editor/extrusion.rs:497
@@ -9085,7 +9085,7 @@ msgstr "Варіанти дизайну"
 msgid "Design Options (DO): sets of options for a part of the design, and the one new elements are made in"
 msgstr "Параметри дизайну (DO): набори параметрів для частини дизайну та створених нових елементів"
 
-#: crates/core/src/family.rs:5154
+#: crates/core/src/family.rs:5116
 msgid "Desk"
 msgstr "Письмовий стіл"
 
@@ -9732,15 +9732,15 @@ msgstr "Крапка: клацніть у місці зафарбованого 
 msgid "Dotted"
 msgstr "Пунктирний"
 
-#: crates/core/src/family.rs:5337
+#: crates/core/src/family.rs:5299
 msgid "Double Door"
 msgstr "Двостулкові двері"
 
-#: crates/core/src/model.rs:6866
+#: crates/core/src/model.rs:7141
 msgid "Double Sliding"
 msgstr "Подвійне розсувне"
 
-#: crates/core/src/model.rs:6864
+#: crates/core/src/model.rs:7139
 msgid "Double Swing"
 msgstr "Подвійне навісне"
 
@@ -10052,7 +10052,7 @@ msgstr ""
 msgid "Ducts and Piping"
 msgstr "Повітроводи та трубопроводи"
 
-#: crates/core/src/curtain.rs:1059
+#: crates/core/src/curtain.rs:1076
 msgid "Due to the defined wall length the last grid segment draws a malformed panel"
 msgstr "Через визначену довжину стіни останній сегмент сітки малює деформовану панель"
 
@@ -10274,7 +10274,7 @@ msgstr "Електрод заземлення (EG): стрижень, забит
 msgid "Earthing Electrodes"
 msgstr "Електроди заземлення"
 
-#: crates/core/src/model.rs:4227
+#: crates/core/src/model.rs:4222
 #: crates/ui-egui/src/canvas.rs:2990
 #: crates/ui-egui/src/coordinates.rs:576
 #: crates/ui-egui/src/coordinates.rs:793
@@ -11330,7 +11330,7 @@ msgstr "Рознести ламану лінію (EX): ламана лінія, 
 msgid "Export"
 msgstr "Експорт"
 
-#: crates/ui-egui/src/asset_manager.rs:267
+#: crates/ui-egui/src/asset_manager.rs:270
 #: crates/ui-egui/src/codes.rs:1471
 #: crates/ui-rune/src/discipline/codecheck.rs:894
 msgid "Export All…"
@@ -11393,7 +11393,7 @@ msgstr "Експортувати як {}"
 msgid "Export cancelled: {} written to {} before it stopped."
 msgstr "Експорт скасовано: {} записано в {} до зупинки."
 
-#: crates/ui-egui/src/asset_manager.rs:266
+#: crates/ui-egui/src/asset_manager.rs:269
 msgid "Export {} Checked…"
 msgstr "Експорт {} Перевірено…"
 
@@ -11411,7 +11411,7 @@ msgstr "Експортовано"
 msgid "Exported standard to {}."
 msgstr "Стандарт експортовано до {}."
 
-#: crates/ui-egui/src/asset_manager.rs:108
+#: crates/ui-egui/src/asset_manager.rs:111
 msgid "Exported {} assets."
 msgstr "Експортовано активів {}."
 
@@ -11535,7 +11535,7 @@ msgstr "Освітлення Eye-Dome"
 msgid "FRONT"
 msgstr "ПЕРЕДНІЙ"
 
-#: crates/core/src/family.rs:5047
+#: crates/core/src/family.rs:5009
 msgid "Fabric"
 msgstr "Тканина"
 
@@ -12188,11 +12188,11 @@ msgstr "Завершити режим редагування: шлях, ліні
 msgid "Finish Edit Mode: the profile, closed into loops, back to the sweep"
 msgstr "Завершити режим редагування: профіль, замкнутий у петлі, назад до розгортки"
 
-#: crates/core/src/model.rs:1081
+#: crates/core/src/model.rs:1076
 msgid "Finish Face: Exterior"
 msgstr "Оздоблення обличчя: Зовнішнє"
 
-#: crates/core/src/model.rs:1082
+#: crates/core/src/model.rs:1077
 msgid "Finish Face: Interior"
 msgstr "Оздоблення обличчя: Внутрішнє"
 
@@ -12316,7 +12316,7 @@ msgstr "Вписується всередину виду"
 msgid "Fit to page"
 msgstr "За розміром сторінки"
 
-#: crates/core/src/model.rs:6868
+#: crates/core/src/model.rs:7143
 msgid "Fixed"
 msgstr "Нерухоме"
 
@@ -12325,7 +12325,7 @@ msgstr "Нерухоме"
 msgid "Fixed Grid"
 msgstr "Фіксована сітка"
 
-#: crates/core/src/family.rs:5405
+#: crates/core/src/family.rs:5367
 msgid "Fixed Window"
 msgstr "Нерухоме вікно"
 
@@ -12697,7 +12697,7 @@ msgstr "Папка {}"
 msgid "Folder: open the scripts folder in your file manager"
 msgstr "Папка: відкрийте папку зі сценаріями у вашому файловому менеджері"
 
-#: crates/core/src/model.rs:6867
+#: crates/core/src/model.rs:7142
 msgid "Folding"
 msgstr "Складне"
 
@@ -12709,7 +12709,7 @@ msgstr ""
 msgid "Folding Marks"
 msgstr "Складні позначки"
 
-#: crates/core/src/model.rs:8441
+#: crates/core/src/model.rs:8716
 msgid "Foliage"
 msgstr ""
 
@@ -12882,15 +12882,15 @@ msgstr "Чотирьохточкова панель: сімейство вико
 msgid "Frame"
 msgstr "рамка"
 
-#: crates/core/src/family.rs:5277
+#: crates/core/src/family.rs:5239
 msgid "Frame Depth"
 msgstr "Глибина рами"
 
-#: crates/core/src/family.rs:5279
+#: crates/core/src/family.rs:5241
 msgid "Frame Material"
 msgstr "Матеріал рами"
 
-#: crates/core/src/family.rs:5277
+#: crates/core/src/family.rs:5239
 msgid "Frame Width"
 msgstr "Ширина рами"
 
@@ -13315,7 +13315,7 @@ msgstr "Дайте вибір цей код"
 msgid "Gives every dimension the standard's dimension type, puts its level heads and spot elevation types into the project, refuses another dimension type while it is on, and keeps that state with the project."
 msgstr "Надає кожному розміру стандартний тип розміру, додає його головки рівня та типи висот у проєкті, відмовляється від іншого типу розміру, поки він увімкнений, і зберігає цей стан у проєкті."
 
-#: crates/core/src/family.rs:5279
+#: crates/core/src/family.rs:5241
 msgid "Glass"
 msgstr "Скло"
 
@@ -13457,13 +13457,13 @@ msgid "Graphics follow parent view {}"
 msgstr "Графіка відповідає батьківському вигляду {}"
 
 #: crates/core/src/fills.rs:411
-#: crates/core/src/model.rs:8465
-#: crates/core/src/model.rs:8598
+#: crates/core/src/model.rs:8740
+#: crates/core/src/model.rs:8873
 msgid "Grass"
 msgstr "Трава"
 
-#: crates/core/src/model.rs:8467
-#: crates/core/src/model.rs:8599
+#: crates/core/src/model.rs:8742
+#: crates/core/src/model.rs:8874
 msgid "Gravel"
 msgstr "Гравій"
 
@@ -13686,10 +13686,10 @@ msgstr "Напрямні від цілої моделі"
 msgid "Gutters"
 msgstr ""
 
-#: crates/core/src/model.rs:8430
-#: crates/core/src/model.rs:8559
-#: crates/core/src/model.rs:8561
-#: crates/core/src/model.rs:8572
+#: crates/core/src/model.rs:8705
+#: crates/core/src/model.rs:8834
+#: crates/core/src/model.rs:8836
+#: crates/core/src/model.rs:8847
 msgid "Gypsum board"
 msgstr "Гіпсокартон"
 
@@ -13793,7 +13793,7 @@ msgstr ""
 msgid "Head at the right of {}"
 msgstr ""
 
-#: crates/core/src/family.rs:5116
+#: crates/core/src/family.rs:5078
 msgid "Headboard Height"
 msgstr "Висота узголівʼя"
 
@@ -14753,7 +14753,7 @@ msgstr "Імпортовано з цього файлу"
 msgid "Imported standard {}."
 msgstr "Імпортований стандарт {}."
 
-#: crates/ui-egui/src/asset_manager.rs:118
+#: crates/ui-egui/src/asset_manager.rs:121
 msgid "Imported {} assets, replaced {}, renamed {}, kept {} of the project's."
 msgstr "Імпортовано активи {}, замінено {}, перейменовано {}, збережено {} проєкту."
 
@@ -14785,7 +14785,7 @@ msgstr "Імпорт"
 msgid "Importing {}"
 msgstr "Імпорт {}"
 
-#: crates/ui-egui/src/asset_manager.rs:255
+#: crates/ui-egui/src/asset_manager.rs:258
 #: crates/ui-egui/src/codes.rs:1065
 #: crates/ui-egui/src/plants.rs:478
 #: crates/ui-egui/src/shortcuts.rs:3452
@@ -15984,7 +15984,7 @@ msgstr ""
 msgid "Leaf"
 msgstr ""
 
-#: crates/core/src/family.rs:5279
+#: crates/core/src/family.rs:5241
 msgid "Leaf Material"
 msgstr "Матеріал полотна"
 
@@ -15993,7 +15993,7 @@ msgstr "Матеріал полотна"
 msgid "Leaf Retention"
 msgstr ""
 
-#: crates/core/src/family.rs:5277
+#: crates/core/src/family.rs:5239
 msgid "Leaf Thickness"
 msgstr "Товщина полотна"
 
@@ -16096,7 +16096,7 @@ msgstr ""
 msgid "Left/Right"
 msgstr "Ліворуч/Праворуч"
 
-#: crates/core/src/family.rs:5046
+#: crates/core/src/family.rs:5008
 msgid "Leg Width"
 msgstr "Ширина ніжки"
 
@@ -16127,7 +16127,7 @@ msgstr "Позичи це"
 msgid "Lend your AI key?"
 msgstr "Позичити свій ключ ШІ?"
 
-#: crates/core/src/family.rs:5045
+#: crates/core/src/family.rs:5007
 #: crates/ui-egui/src/canvas.rs:2945
 #: crates/ui-egui/src/framing_members.rs:209
 #: crates/ui-egui/src/framing_ui.rs:508
@@ -17055,7 +17055,7 @@ msgstr ""
 msgid "Lowest"
 msgstr ""
 
-#: crates/core/src/model.rs:8487
+#: crates/core/src/model.rs:8762
 msgid "MDF"
 msgstr "МДФ"
 
@@ -17304,7 +17304,7 @@ msgstr "Плиток карти тут немає (поки що)"
 msgid "Map {}"
 msgstr "Map {}"
 
-#: crates/core/src/model.rs:8498
+#: crates/core/src/model.rs:8773
 msgid "Marble"
 msgstr "Мармур"
 
@@ -17313,7 +17313,7 @@ msgid "Margin"
 msgstr "Маржа"
 
 #: crates/core/src/materials.rs:21
-#: crates/core/src/model.rs:3242
+#: crates/core/src/model.rs:3237
 #: crates/core/src/schedule.rs:1747
 #: crates/ui-egui/src/orbit/fascias.rs:598
 #: crates/ui-egui/src/orbit/gutters.rs:246
@@ -17730,7 +17730,7 @@ msgstr "Сітка по ширині"
 msgid "Meshes"
 msgstr "Сітки"
 
-#: crates/core/src/family.rs:5279
+#: crates/core/src/family.rs:5241
 msgid "Metal"
 msgstr "Метал"
 
@@ -18633,7 +18633,7 @@ msgid "NOT ENCLOSED"
 msgstr "НЕ ОГОРОДЖЕНО"
 
 #: crates/core/src/browser.rs:139
-#: crates/core/src/model.rs:3244
+#: crates/core/src/model.rs:3239
 #: crates/ui-egui/src/adaptive_editor.rs:674
 #: crates/ui-egui/src/adaptive_editor.rs:819
 #: crates/ui-egui/src/areas.rs:837
@@ -19104,7 +19104,7 @@ msgstr "Ще немає ключа API. Додайте його в налашт�
 msgid "No Clip"
 msgstr "Немає кліпу"
 
-#: crates/core/src/model.rs:4341
+#: crates/core/src/model.rs:4336
 msgid "No Title Block"
 msgstr ""
 
@@ -19534,7 +19534,7 @@ msgstr "Нормований параметр кривої"
 msgid "Normalized Segment Length"
 msgstr "Нормована довжина сегмента"
 
-#: crates/core/src/model.rs:4225
+#: crates/core/src/model.rs:4220
 #: crates/ui-egui/src/coordinates.rs:576
 #: crates/ui-egui/src/coordinates.rs:793
 #: crates/ui-rune/src/discipline/underlayset.rs:145
@@ -19748,7 +19748,7 @@ msgstr "У родині нічого не використовуваного."
 msgid "Nothing in the model moves, and the other locations and the map system stay."
 msgstr "Ніщо в моделі не рухається, а інші місця та система карт залишаються."
 
-#: crates/ui-egui/src/asset_manager.rs:240
+#: crates/ui-egui/src/asset_manager.rs:243
 msgid "Nothing in the project uses it."
 msgstr "Ніщо в проєкті не використовує його."
 
@@ -20030,8 +20030,8 @@ msgstr "OK"
 msgid "OK makes the copies at once, each the rise above the one before."
 msgstr ""
 
-#: crates/core/src/model.rs:8486
-#: crates/core/src/model.rs:8570
+#: crates/core/src/model.rs:8761
+#: crates/core/src/model.rs:8845
 msgid "OSB"
 msgstr "OSB"
 
@@ -21280,7 +21280,7 @@ msgid "Patch Panels"
 msgstr "Комутаційні панелі"
 
 #: crates/core/src/commands.rs:1667
-#: crates/core/src/site/path.rs:664
+#: crates/core/src/site/path.rs:672
 #: crates/ui-egui/src/editor/extrusion.rs:336
 #: crates/ui-egui/src/editor/types_dialog.rs:994
 #: crates/ui-rune/src/discipline/linkset.rs:134
@@ -21369,8 +21369,8 @@ msgstr "Візерунки зʼявляються на планах, плана�
 msgid "Patterns from a PAT file, AutoCAD's and Revit's"
 msgstr "Шаблони з файлу PAT, AutoCAD і Revit"
 
-#: crates/core/src/model.rs:8476
-#: crates/core/src/model.rs:8590
+#: crates/core/src/model.rs:8751
+#: crates/core/src/model.rs:8865
 msgid "Paving"
 msgstr "Мостіння"
 
@@ -21888,7 +21888,7 @@ msgstr "Виберіть стіну, сітку або іншу лінію; то
 msgid "Pick an Area on the Map"
 msgstr "Виберіть область на карті"
 
-#: crates/ui-egui/src/asset_manager.rs:221
+#: crates/ui-egui/src/asset_manager.rs:224
 msgid "Pick an asset to see where it's used."
 msgstr "Виберіть актив, щоб побачити, де він використовується."
 
@@ -22154,10 +22154,10 @@ msgstr "штук"
 msgid "Pin"
 msgstr "Pin"
 
-#: crates/core/src/model.rs:8485
-#: crates/core/src/model.rs:8551
-#: crates/core/src/model.rs:8560
-#: crates/core/src/model.rs:8571
+#: crates/core/src/model.rs:8760
+#: crates/core/src/model.rs:8826
+#: crates/core/src/model.rs:8835
+#: crates/core/src/model.rs:8846
 msgid "Pine"
 msgstr "Сосна"
 
@@ -23035,7 +23035,7 @@ msgstr ""
 msgid "Ponding, water running at a wall, and paving too flat to drain"
 msgstr ""
 
-#: crates/core/src/family.rs:5047
+#: crates/core/src/family.rs:5009
 msgid "Porcelain"
 msgstr "Порцеляна"
 
@@ -23999,7 +23999,7 @@ msgstr "Компоненти читання"
 msgid "Reading doors and windows"
 msgstr "Читання дверей і вікон"
 
-#: crates/core/src/model.rs:9444
+#: crates/core/src/model.rs:9652
 msgid "Reading elements"
 msgstr "Елементи читання"
 
@@ -24053,7 +24053,7 @@ msgstr "Читання файлу"
 msgid "Reading the points"
 msgstr "Читання пунктів"
 
-#: crates/core/src/model.rs:9488
+#: crates/core/src/model.rs:9696
 msgid "Reading the project"
 msgstr "Читання проєкту"
 
@@ -25195,7 +25195,7 @@ msgid "Revert changes"
 msgstr "Скасувати зміни"
 
 #: crates/core/src/family/title_block.rs:175
-#: crates/core/src/model.rs:4295
+#: crates/core/src/model.rs:4290
 #: crates/core/src/schedule.rs:1782
 #: crates/ui-egui/src/parameters.rs:1908
 #: crates/ui-egui/src/properties.rs:490
@@ -25361,7 +25361,7 @@ msgid "Riser:"
 msgstr "Підйомник:"
 
 #: crates/core/src/graphics.rs:234
-#: crates/core/src/model.rs:3245
+#: crates/core/src/model.rs:3240
 #: crates/core/src/schedule.rs:1669
 msgid "Risers"
 msgstr "Підсходинки"
@@ -25396,7 +25396,7 @@ msgstr "Роль:"
 msgid "Roll back"
 msgstr "відкотити"
 
-#: crates/core/src/model.rs:6870
+#: crates/core/src/model.rs:7145
 msgid "Roller"
 msgstr "Рулонні"
 
@@ -25455,7 +25455,7 @@ msgstr "Краї даху: вибрано {}"
 msgid "Roof slope change"
 msgstr "Зміна нахилу даху"
 
-#: crates/core/src/model.rs:8432
+#: crates/core/src/model.rs:8707
 msgid "Roof tiles"
 msgstr "Покрівельна черепиця"
 
@@ -26158,7 +26158,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:4806
 #: crates/core/src/family/title_block.rs:172
-#: crates/core/src/model.rs:4292
+#: crates/core/src/model.rs:4287
 #: crates/core/src/schedule.rs:1779
 #: crates/ui-egui/src/coordinates.rs:626
 #: crates/ui-egui/src/editor/modify.rs:71
@@ -26194,7 +26194,7 @@ msgid "Scale 1:"
 msgstr "МАСШТАБ: 1:25"
 
 #: crates/core/src/family/title_block.rs:177
-#: crates/core/src/model.rs:4297
+#: crates/core/src/model.rs:4292
 #: crates/core/src/schedule.rs:1784
 #: crates/ui-egui/src/properties.rs:567
 #: crates/ui-rune/src/props/table.rs:249
@@ -26345,7 +26345,7 @@ msgstr "Край координатної сітки"
 msgid "Scope Box: click two opposite corners in a plan; put grids, levels and views on it in Properties, and they follow it"
 msgstr "Коробка меж: натисніть дві протилежні кути на плані; розмістіть на ній сітки, рівні та види у розділі «Властивості», і вони будуть слідувати за нею"
 
-#: crates/core/src/model.rs:8428
+#: crates/core/src/model.rs:8703
 msgid "Screed"
 msgstr "Стяжка"
 
@@ -26462,7 +26462,7 @@ msgstr "Пошук:"
 msgid "Search…"
 msgstr "Пошук…"
 
-#: crates/core/src/family.rs:5046
+#: crates/core/src/family.rs:5008
 msgid "Seat Height"
 msgstr "Висота сидіння"
 
@@ -26533,7 +26533,7 @@ msgstr "Назва типу розділу"
 msgid "Section: {}"
 msgstr "Розділ: {}"
 
-#: crates/core/src/model.rs:6869
+#: crates/core/src/model.rs:7144
 msgid "Sectional"
 msgstr "Секційні"
 
@@ -27257,7 +27257,7 @@ msgid "Sheet List"
 msgstr "Експлікація аркушів"
 
 #: crates/core/src/family/title_block.rs:171
-#: crates/core/src/model.rs:4291
+#: crates/core/src/model.rs:4286
 #: crates/ui-egui/src/properties.rs:561
 #: crates/ui-rune/src/props/table.rs:243
 msgid "Sheet Name"
@@ -27265,7 +27265,7 @@ msgstr "Назва листа"
 
 #: crates/core/src/browser.rs:138
 #: crates/core/src/family/title_block.rs:170
-#: crates/core/src/model.rs:4290
+#: crates/core/src/model.rs:4285
 #: crates/ui-egui/src/properties.rs:560
 #: crates/ui-rune/src/props/table.rs:242
 msgid "Sheet Number"
@@ -27606,9 +27606,9 @@ msgstr "Поза «69»"
 msgid "Sides:"
 msgstr "Сторони:"
 
-#: crates/core/src/model.rs:8490
-#: crates/core/src/model.rs:8558
-#: crates/core/src/model.rs:8568
+#: crates/core/src/model.rs:8765
+#: crates/core/src/model.rs:8833
+#: crates/core/src/model.rs:8843
 msgid "Siding"
 msgstr "Облицювання"
 
@@ -27676,7 +27676,7 @@ msgstr ""
 msgid "Simulate placement frames"
 msgstr "Симуляційні рамки розміщення"
 
-#: crates/core/src/family.rs:5315
+#: crates/core/src/family.rs:5277
 msgid "Single Door"
 msgstr "Одностулкові двері"
 
@@ -27863,20 +27863,20 @@ msgstr "Товщина плити"
 msgid "Slanted with Wall"
 msgstr "Настінний з стіною"
 
-#: crates/core/src/model.rs:6865
+#: crates/core/src/model.rs:7140
 msgid "Sliding"
 msgstr "Розсувне"
 
-#: crates/core/src/family.rs:5364
+#: crates/core/src/family.rs:5326
 msgid "Sliding Door"
 msgstr "Розсувні двері"
 
-#: crates/core/src/family.rs:5461
+#: crates/core/src/family.rs:5423
 msgid "Sliding Window"
 msgstr "Розсувне вікно"
 
 #: crates/core/src/commands.rs:6385
-#: crates/core/src/model.rs:3246
+#: crates/core/src/model.rs:3241
 #: crates/core/src/schedule.rs:1217
 #: crates/core/src/site/colours.rs:52
 #: crates/ui-egui/src/properties.rs:4070
@@ -28083,7 +28083,7 @@ msgstr "Снапки: які збираються точкові палички 
 msgid "Snaps: what this family's plans stick to while its symbols are drawn"
 msgstr "Снапки: які плани цієї сімʼї приклеюються в той час як його символи намальовані"
 
-#: crates/core/src/family.rs:5140
+#: crates/core/src/family.rs:5102
 msgid "Sofa"
 msgstr "Диван"
 
@@ -28215,7 +28215,7 @@ msgstr ""
 msgid "Sources and licences…"
 msgstr ""
 
-#: crates/core/src/model.rs:4226
+#: crates/core/src/model.rs:4221
 msgid "South"
 msgstr "Південь"
 
@@ -29295,7 +29295,7 @@ msgstr "Swept Blend: шлях однієї лінії або дуги, і про
 msgid "Swept Blends"
 msgstr "Swept суміш"
 
-#: crates/core/src/model.rs:6863
+#: crates/core/src/model.rs:7138
 msgid "Swing"
 msgstr "Навісне"
 
@@ -29556,7 +29556,7 @@ msgstr "Вкладка: виберіть ланцюг, Shift+ Вкладка: п
 msgid "Tab: {} risers of {}, treads {}"
 msgstr "Вкладка: {} витоки {}, протектори {}"
 
-#: crates/core/src/family.rs:5087
+#: crates/core/src/family.rs:5049
 #: crates/ui-egui/src/classification.rs:377
 #: crates/ui-egui/src/classification.rs:517
 #: crates/ui-egui/src/classification.rs:794
@@ -29815,7 +29815,7 @@ msgid "Temporary dimension {}"
 msgstr "Тимчасовий вимір {}"
 
 #: crates/core/src/commands.rs:1725
-#: crates/core/src/site/path.rs:842
+#: crates/core/src/site/path.rs:850
 msgid "Terrace"
 msgstr ""
 
@@ -31110,7 +31110,7 @@ msgstr ""
 msgid "The project has no text or number parameter to number into: make one in Manage > Project Parameters first."
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager.rs:180
+#: crates/ui-egui/src/asset_manager.rs:183
 msgid "The project has none."
 msgstr "Проєкт не має."
 
@@ -31860,7 +31860,7 @@ msgstr "Вони слідують курсора над робочою площ�
 msgid "They run the same way: they never meet."
 msgstr ""
 
-#: crates/core/src/family.rs:5046
+#: crates/core/src/family.rs:5008
 #: crates/core/src/takeoff.rs:320
 #: crates/ui-egui/src/framing_diagram.rs:50
 #: crates/ui-egui/src/framing_diagram.rs:51
@@ -32334,7 +32334,7 @@ msgstr "Підсумок Windows"
 msgid "Tile Windows: show this family's open views together"
 msgstr "Tile Windows: показати цей сімейний відкритий погляд разом"
 
-#: crates/core/src/family.rs:5047
+#: crates/core/src/family.rs:5009
 msgid "Timber"
 msgstr "Деревина"
 
@@ -32996,7 +32996,7 @@ msgid "Two- and three-key shortcuts are typed plainly, W then A for Wall. A comb
 msgstr "Дво- і три клавішні ярлики бувають односторонні, потім A для стіни. Поєднання працює тільки так, як воно призначено тут: Ctrl+D нічого до цього."
 
 #: crates/core/src/browser.rs:130
-#: crates/core/src/model.rs:3247
+#: crates/core/src/model.rs:3242
 #: crates/core/src/table.rs:1188
 #: crates/core/src/takeoff.rs:318
 #: crates/ui-egui/src/adaptive_editor.rs:737
@@ -33820,7 +33820,7 @@ msgstr "Використання {}"
 msgid "Used"
 msgstr "Використовується"
 
-#: crates/ui-egui/src/asset_manager.rs:234
+#: crates/ui-egui/src/asset_manager.rs:237
 #: crates/ui-egui/src/texttypes.rs:364
 msgid "Used by"
 msgstr "Використовується"
@@ -34413,7 +34413,7 @@ msgstr "Обʼєм (м³)"
 msgid "W A S D fly, Q rises, E falls, the mouse looks round, the wheel sets the speed, Shift flies faster; Esc leaves fly mode"
 msgstr "W A S D літати, Q піднімається, E падає, миша виглядає кругло, колесо встановлює швидкість, Shift летить швидше; Esc листя літати режим"
 
-#: crates/core/src/family.rs:5196
+#: crates/core/src/family.rs:5158
 msgid "WC"
 msgstr "Унітаз"
 
@@ -34453,7 +34453,7 @@ msgstr "Настінний (WA): кожен клік побудує стіну; 
 msgid "Wall Centre Line"
 msgstr "Настінний центр"
 
-#: crates/core/src/model.rs:1079
+#: crates/core/src/model.rs:1074
 msgid "Wall Centreline"
 msgstr "Настінний центр"
 
@@ -34630,7 +34630,7 @@ msgstr "Стіни: всі"
 msgid "Walls: {}"
 msgstr "Стіни: {}"
 
-#: crates/core/src/family.rs:5168
+#: crates/core/src/family.rs:5130
 msgid "Wardrobe"
 msgstr "Гардероб"
 
@@ -34645,7 +34645,7 @@ msgstr "Попередження"
 msgid "Warnings ({}):"
 msgstr "Попередження ({}):"
 
-#: crates/core/src/family.rs:5215
+#: crates/core/src/family.rs:5177
 msgid "Washbasin"
 msgstr "Умивальник"
 
@@ -34662,7 +34662,7 @@ msgstr "Втрати (%)"
 msgid "Waste:"
 msgstr "Відходи:"
 
-#: crates/core/src/model.rs:8483
+#: crates/core/src/model.rs:8758
 #: crates/ui-egui/src/plants.rs:511
 msgid "Water"
 msgstr "Вода"
@@ -34707,7 +34707,7 @@ msgstr ""
 msgid "Weight per Metre"
 msgstr "Вага на метр"
 
-#: crates/core/src/model.rs:4228
+#: crates/core/src/model.rs:4223
 msgid "West"
 msgstr "Захід"
 
@@ -34867,7 +34867,7 @@ msgstr "Коли вибрано"
 msgid "When a surge protective device is needed, where it goes, how it is connected, and the least currents and voltages."
 msgstr "Коли потрібен захисний пристрій, де він йде, як він підключений, і найменші струми і напруги."
 
-#: crates/ui-egui/src/asset_manager.rs:257
+#: crates/ui-egui/src/asset_manager.rs:260
 msgid "When importing duplicates:"
 msgstr "При імпорті дублікатів:"
 
@@ -35243,7 +35243,7 @@ msgstr "Witness Line Gap до елемента"
 msgid "Witness Line Length"
 msgstr "Довжина лінії вологості"
 
-#: crates/core/src/model.rs:8474
+#: crates/core/src/model.rs:8749
 msgid "Wood"
 msgstr "Дерево"
 
@@ -35308,7 +35308,7 @@ msgstr ""
 msgid "Working…"
 msgstr "Робота"
 
-#: crates/core/src/family.rs:5180
+#: crates/core/src/family.rs:5142
 msgid "Worktop"
 msgstr "Стільниця"
 
@@ -36507,7 +36507,7 @@ msgstr "факс"
 msgid "phase filter"
 msgstr "фазний фільтр"
 
-#: crates/ui-egui/src/asset_manager.rs:86
+#: crates/ui-egui/src/asset_manager.rs:89
 msgid "phase override {}"
 msgstr "фаза перенади {}"
 
@@ -36604,6 +36604,10 @@ msgstr "збережені {}"
 #: crates/ui-rune/src/family/tools/edit.rs:199
 msgid "scaled"
 msgstr "шемале"
+
+#: crates/ui-egui/src/asset_manager.rs:86
+msgid "schedule style {}"
+msgstr ""
 
 #: crates/ui-egui/src/editor/view_graphics.rs:449
 msgid "select a form the view hides with its category first: Reveal Hidden Elements shows them"
@@ -36811,6 +36815,10 @@ msgstr "літак не може піти в той час як {}, на ньо�
 msgid "the project's"
 msgstr "проєкт"
 
+#: crates/ui-egui/src/asset_manager.rs:88
+msgid "the project's {}"
+msgstr ""
+
 #: crates/ui-egui/src/canvas.rs:4782
 msgid "the roof edge"
 msgstr ""
@@ -36906,11 +36914,11 @@ msgstr "тип висоти першого"
 msgid "under {}"
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager.rs:199
+#: crates/ui-egui/src/asset_manager.rs:202
 msgid "unused"
 msgstr "невикористані"
 
-#: crates/ui-egui/src/asset_manager.rs:199
+#: crates/ui-egui/src/asset_manager.rs:202
 msgid "used {}×"
 msgstr "використано {}×"
 
@@ -37600,7 +37608,7 @@ msgstr "{} км2"
 msgid "{} km² (at most {})"
 msgstr "{} км² (не більше {})"
 
-#: crates/ui-egui/src/asset_manager.rs:123
+#: crates/ui-egui/src/asset_manager.rs:126
 msgid "{} left out: this BIMCraft can't read them."
 msgstr "{} пішов: цей BIMCraft не може прочитати їх."
 
@@ -38080,7 +38088,7 @@ msgstr ""
 msgid "{} · {} palettes · {} panels hidden · {}"
 msgstr "{} · {} палітри · {} панелі, приховані · {}"
 
-#: crates/ui-egui/src/asset_manager.rs:228
+#: crates/ui-egui/src/asset_manager.rs:231
 msgid "{} × {} px"
 msgstr "{} × {} px"
 
@@ -39715,653 +39723,6 @@ msgstr "Право"
 msgctxt "side"
 msgid "Top"
 msgstr "Верх"
-
-#: crates/ui-egui/src/key_tables.rs:794
-msgid "(1 row not in the file will go)"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:795
-msgid "({} rows not in the file will go)"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:1011
-msgid ", {} deleted"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:219
-msgid "1 row"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:999
-msgid "; {} can't be read"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:1252
-#: crates/ui-egui/src/properties.rs:6271
-#: crates/ui-egui/src/properties.rs:6290
-msgid "<varies>"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:905
-msgid "A column needs a name."
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:332
-msgid "A key table is a list you fill in once and pick from: occupancy uses with their square feet per person, room finishes, hardware sets."
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:53
-msgid "A length goes here."
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:777
-msgid "A new table, {}"
-msgstr ""
-
-#: crates/ui-egui/src/keynote_tool.rs:65
-msgid "A note on this place"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:58
-msgid "A number goes here."
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:455
-msgid "A row keeps its key. To take the row away, pick the whole row and press Delete."
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:537
-msgid "A row needs a key."
-msgstr ""
-
-#: crates/core/src/type_mark.rs:70
-msgid "A short name for this one, which tags and schedules show"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:878
-msgid "A table needs a name."
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:55
-msgid "A volume goes here."
-msgstr ""
-
-#: crates/ui-egui/src/cells.rs:668
-#: crates/ui-egui/src/cells.rs:669
-msgid "Add a column"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:56
-msgid "An angle goes here."
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:54
-msgid "An area goes here."
-msgstr ""
-
-#: crates/ui-egui/src/properties.rs:7825
-msgid "An older formula, worked out in mm, m² and m³"
-msgstr ""
-
-#: crates/ui-egui/src/tagtypes.rs:523
-msgid "Break Long Lines"
-msgstr ""
-
-#: crates/core/src/schedule.rs:1837
-#: crates/ui-egui/src/properties.rs:383
-msgid "Building Story"
-msgstr ""
-
-#: crates/ui-egui/src/properties.rs:8549
-msgid "Calculate with the numbers shown"
-msgstr ""
-
-#: crates/ui-egui/src/tagtypes.rs:529
-msgid "Center"
-msgstr ""
-
-#: crates/core/src/commands.rs:3351
-#: crates/ui-egui/src/keynote_tool.rs:263
-msgid "Change Keynote"
-msgstr ""
-
-#: crates/ui-egui/src/context.rs:146
-msgid "Change Keynote…"
-msgstr ""
-
-#: crates/ui-egui/src/cells.rs:651
-msgid "Change Kind…"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:1144
-msgid "Choose what picks from this table: rooms, doors and so on"
-msgstr ""
-
-#: crates/ui-egui/src/lib.rs:11184
-msgid "Click a layer or an element to number it. Tab switches between the layer and the whole element."
-msgstr ""
-
-#: crates/ui-egui/src/lib.rs:11183
-msgid "Click the place the note is about."
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:1197
-msgid "Click to add a row"
-msgstr ""
-
-#: crates/ui-egui/src/cells.rs:517
-msgid "Close this window and select them"
-msgstr ""
-
-#: crates/ui-egui/src/cells.rs:654
-msgid "Delete Column"
-msgstr ""
-
-#: crates/ui-egui/src/cells.rs:748
-#: crates/ui-egui/src/key_tables.rs:687
-msgid "Delete Row"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:687
-msgid "Delete Rows"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:1126
-msgid "Delete Table"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:738
-msgid "Delete {} rows?"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:720
-msgid "Delete {} rows? In use: {}."
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:737
-msgid "Delete {}?"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:683
-msgid "Duplicate Table"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:748
-msgid "Each element picks"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:749
-msgid "Each type picks"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:1337
-msgid "Edit Table…"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:743
-msgid "Elements of these categories get a list to pick a row of the table from, in Properties."
-msgstr ""
-
-#: crates/ui-egui/src/keynote_tool.rs:83
-msgid "Every keynote on this element shows {}, in every view."
-msgstr ""
-
-#: crates/ui-egui/src/keynote_tool.rs:77
-msgid "Every keynote on this material shows {}, in every view."
-msgstr ""
-
-#: crates/ui-egui/src/keynote_tool.rs:80
-msgid "Every keynote on this type shows {}, in every view."
-msgstr ""
-
-#: crates/ui-egui/src/properties.rs:7914
-msgid "Everything"
-msgstr ""
-
-#: crates/core/src/commands.rs:2196
-msgid "Export Key Table"
-msgstr "Експортувати таблицю ключів"
-
-#: crates/ui-egui/src/properties.rs:6282
-msgid "From table {}. Change it in Manage > Key Tables."
-msgstr ""
-
-#: crates/ui-egui/src/keynote_tool.rs:83
-msgid "Give this number to this element"
-msgstr ""
-
-#: crates/ui-egui/src/keynote_tool.rs:77
-#: crates/ui-egui/src/keynote_tool.rs:80
-msgid "Give this number to “{}” everywhere"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:807
-msgid "Hide"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:1213
-msgid "Hide refused"
-msgstr ""
-
-#: crates/core/src/commands.rs:2185
-#: crates/ui-egui/src/key_tables.rs:689
-msgid "Import Key Table"
-msgstr "Імпортувати таблицю ключів"
-
-#: crates/ui-egui/src/keynote_tool.rs:222
-msgid "Import or Write Keynotes…"
-msgstr ""
-
-#: crates/ui-egui/src/keynote_tool.rs:193
-msgid "Import your keynotes here, or write them, then number the drawing."
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:719
-msgid "In use: {} with {}."
-msgstr ""
-
-#: crates/ui-egui/src/cells.rs:748
-msgid "Insert Row Above"
-msgstr ""
-
-#: crates/ui-egui/src/cells.rs:748
-msgid "Insert Row Below"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:776
-#: crates/ui-egui/src/key_tables.rs:787
-msgid "Into"
-msgstr ""
-
-#: crates/ui-egui/src/keynote_tool.rs:297
-msgid "It becomes a note on this spot and no longer follows the element. The others are unchanged."
-msgstr ""
-
-#: crates/core/src/commands.rs:2169
-#: crates/ui-egui/src/key_tables.rs:297
-msgid "Key Tables"
-msgstr "Таблиці ключів"
-
-#: crates/ui-egui/src/lib.rs:8945
-msgid "Key Tables: your own tables, each a list you fill in once and pick a row of from Properties"
-msgstr ""
-
-#: crates/ui-egui/src/parameters.rs:1111
-msgid "Key: {}"
-msgstr ""
-
-#: crates/core/src/tag_types.rs:1205
-#: crates/ui-egui/src/keynote_tool.rs:263
-#: crates/ui-egui/src/lib.rs:3518
-#: crates/ui-egui/src/lib.rs:8381
-msgid "Keynote"
-msgstr ""
-
-#: crates/core/src/tag_types.rs:1208
-msgid "Keynote with Text"
-msgstr ""
-
-#: crates/ui-egui/src/lib.rs:8379
-msgid "Keynote: click a layer or an element to number it from the project's keynotes, or pick a note in the Options Bar and click the place it is about"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:703
-#: crates/ui-egui/src/key_tables.rs:711
-msgid "Kind:"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:599
-msgid "Line {}: it has no key."
-msgstr ""
-
-#: crates/ui-egui/src/keynote_tool.rs:62
-msgid "Material “{}”"
-msgstr ""
-
-#: crates/ui-egui/src/cells.rs:652
-msgid "Move Left"
-msgstr ""
-
-#: crates/ui-egui/src/cells.rs:653
-msgid "Move Right"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:685
-msgid "New Column"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:682
-msgid "New Table"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:335
-msgid "New Table…"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:375
-msgid "Nothing more to redo here."
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:375
-msgid "Nothing more to undo here."
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:1149
-msgid "Nothing picks from it yet"
-msgstr ""
-
-#: crates/ui-egui/src/keynote_tool.rs:235
-msgid "Number the element, not the layer under the pointer. Tab switches between them."
-msgstr ""
-
-#: crates/ui-egui/src/properties.rs:7824
-msgid "Numbers without a unit are in {}, {} and {}"
-msgstr ""
-
-#: crates/ui-egui/src/properties.rs:7918
-msgid "On a sheet, only what its floor plans and their details show, inside their crop. Opened by itself, everything."
-msgstr ""
-
-#: crates/ui-egui/src/lib.rs:11803
-msgid "On a sheet, this lists only what that sheet's plans show."
-msgstr ""
-
-#: crates/ui-egui/src/keynote_tool.rs:296
-msgid "Only this keynote"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:688
-msgid "Pick from This Table"
-msgstr ""
-
-#: crates/ui-egui/src/lib.rs:8758
-msgid "Put a view on this sheet: one not on a sheet yet, or any schedule"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:684
-msgid "Rename Table"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:791
-msgid "Replace the whole table"
-msgstr ""
-
-#: crates/ui-egui/src/cells.rs:602
-msgid "Row {}"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:985
-msgid "Row {}, {}: {} needs Yes or No, not \"{}\""
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:981
-msgid "Row {}, {}: {} needs a length, not \"{}\""
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:979
-msgid "Row {}, {}: {} needs a number, not \"{}\""
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:983
-msgid "Row {}, {}: {} needs a volume, not \"{}\""
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:980
-msgid "Row {}, {}: {} needs a whole number, not \"{}\""
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:984
-msgid "Row {}, {}: {} needs an angle, not \"{}\""
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:982
-msgid "Row {}, {}: {} needs an area, not \"{}\""
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:973
-msgid "Row {}: {}"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:1213
-msgid "Show refused"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:807
-msgid "Show…"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:404
-msgid "Some cells hold what couldn't be taken (in red). Put them right, or close again to let them go."
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:1103
-msgid "Table {}"
-msgstr ""
-
-#: crates/ui-egui/src/tagtypes.rs:530
-msgid "Text Alignment"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:59
-msgid "That is too long."
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:239
-msgid "The list {} in Properties is now {}."
-msgstr ""
-
-#: crates/core/src/keynotes.rs:98
-msgid "The number of the note in the project's keynotes that says what this is"
-msgstr ""
-
-#: crates/ui-egui/src/keynote_tool.rs:221
-msgid "The project has no keynotes yet."
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:909
-msgid "There is a column {} already."
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:538
-msgid "There is a key {} already."
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:235
-msgid "There is a parameter {} already, so the list in Properties is still {}, and schedules now head its columns {} and the column's name."
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:884
-msgid "There is a table {} already."
-msgstr ""
-
-#: crates/ui-egui/src/keynote_tool.rs:64
-msgid "This element"
-msgstr ""
-
-#: crates/ui-egui/src/keynote_tool.rs:271
-msgid "This has no type or material to keep a number."
-msgstr ""
-
-#: crates/ui-egui/src/properties.rs:8550
-msgid "Totals and formulas take each number as its column shows it, so they can be checked by hand."
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:1067
-msgid "Types"
-msgstr ""
-
-#: crates/ui-egui/src/properties.rs:4828
-msgid "Unticked: a height that is no floor, such as the top of a footing"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:1140
-#: crates/ui-egui/src/key_tables.rs:1142
-msgid "Use On…"
-msgstr ""
-
-#: crates/ui-egui/src/properties.rs:8423
-msgid "Use Project Units"
-msgstr ""
-
-#: crates/ui-egui/src/keynote_tool.rs:239
-msgid "What Is Under the Pointer"
-msgstr ""
-
-#: crates/ui-egui/src/properties.rs:7919
-msgid "What the plans on its sheet show"
-msgstr ""
-
-#: crates/core/src/type_mark.rs:77
-msgid "What there is to say of this one"
-msgstr ""
-
-#: crates/ui-egui/src/properties.rs:7924
-msgid "What these plans show:"
-msgstr ""
-
-#: crates/ui-egui/src/keynote_tool.rs:234
-msgid "Whole Element"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:37
-msgid "Whole Number"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:52
-msgid "Whole numbers only here."
-msgstr ""
-
-#: crates/ui-egui/src/tagtypes.rs:527
-msgid "Width on Paper"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:997
-msgid "Will add {}, change {}, leave {} as they are"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:57
-msgid "Yes or No goes here."
-msgstr ""
-
-#: crates/ui-egui/src/properties.rs:1866
-msgid "key"
-msgstr ""
-
-#: crates/ui-egui/src/asset_manager.rs:86
-msgid "schedule style {}"
-msgstr ""
-
-#: crates/ui-egui/src/asset_manager.rs:88
-msgid "the project's {}"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:1009
-msgid "{} added, {} changed, {} unchanged, {} refused"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:638
-msgid "{} cells pasted, {} left out."
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:636
-msgid "{} cells pasted."
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:627
-msgid "{} columns more than the table has were left out."
-msgstr ""
-
-#: crates/ui-egui/src/keynote_tool.rs:68
-msgid "{} has keynote number {}."
-msgstr ""
-
-#: crates/ui-egui/src/keynote_tool.rs:69
-msgid "{} has no keynote number yet."
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:937
-msgid "{} is in Properties now."
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:1333
-msgid "{} more: type to find one"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:225
-msgid "{} on {}"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:1127
-msgid "{} picks from it."
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:631
-msgid "{} rows past the last were left out: they have no key. Paste with the keys in the first column to add rows."
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:658
-msgid "{} rows written to {}."
-msgstr ""
-
-#: crates/ui-egui/src/keynote_tool.rs:63
-msgid "{} type “{}”"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:228
-msgid "{}, not used yet"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:228
-msgid "{}, used by {}"
-msgstr ""
-
-#: crates/ui-egui/src/key_tables.rs:604
-msgid "{}: it is there twice; the first one is taken."
-msgstr ""
-
-#: crates/ui-egui/src/keynote_tool.rs:229
-msgid "“{}” is a parameter of another kind here. Rename it in Project Parameters to number elements."
-msgstr ""
-
-#: crates/ui-egui/src/lang.rs:414
-msgctxt "category"
-msgid "Railing Baluster"
-msgstr ""
-
-#: crates/ui-egui/src/lang.rs:415
-msgctxt "category"
-msgid "Railing Panel"
-msgstr ""
-
-#: crates/ui-egui/src/lang.rs:413
-msgctxt "category"
-msgid "Railing Post"
-msgstr ""
-
-#: crates/ui-egui/src/lang.rs:412
-msgctxt "category"
-msgid "Railing Rail"
-msgstr ""
-
-#: crates/ui-egui/src/lang.rs:414
-msgctxt "category-plural"
-msgid "Railing Balusters"
-msgstr ""
-
-#: crates/ui-egui/src/lang.rs:415
-msgctxt "category-plural"
-msgid "Railing Panels"
-msgstr ""
-
-#: crates/ui-egui/src/lang.rs:413
-msgctxt "category-plural"
-msgid "Railing Posts"
-msgstr ""
-
-#: crates/ui-egui/src/lang.rs:412
-msgctxt "category-plural"
-msgid "Railing Rails"
-msgstr ""
 
 #: crates/ui-egui/src/notes.rs:614
 #~ msgid "Border Line Weight"
@@ -42686,4 +42047,489 @@ msgstr ""
 #~ msgstr ""
 #: crates/ui-egui/src/properties.rs:7523
 #~ msgid "{} can be columns now."
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:794
+#~ msgid "(1 row not in the file will go)"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:795
+#~ msgid "({} rows not in the file will go)"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:1011
+#~ msgid ", {} deleted"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:219
+#~ msgid "1 row"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:999
+#~ msgid "; {} can't be read"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:1252
+#: crates/ui-egui/src/properties.rs:6271
+#: crates/ui-egui/src/properties.rs:6290
+#~ msgid "<varies>"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:905
+#~ msgid "A column needs a name."
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:332
+#~ msgid "A key table is a list you fill in once and pick from: occupancy uses with their square feet per person, room finishes, hardware sets."
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:53
+#~ msgid "A length goes here."
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:777
+#~ msgid "A new table, {}"
+#~ msgstr ""
+#: crates/ui-egui/src/keynote_tool.rs:65
+#~ msgid "A note on this place"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:58
+#~ msgid "A number goes here."
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:455
+#~ msgid "A row keeps its key. To take the row away, pick the whole row and press Delete."
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:537
+#~ msgid "A row needs a key."
+#~ msgstr ""
+#: crates/core/src/type_mark.rs:70
+#~ msgid "A short name for this one, which tags and schedules show"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:878
+#~ msgid "A table needs a name."
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:55
+#~ msgid "A volume goes here."
+#~ msgstr ""
+#: crates/ui-egui/src/cells.rs:668
+#: crates/ui-egui/src/cells.rs:669
+#~ msgid "Add a column"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:56
+#~ msgid "An angle goes here."
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:54
+#~ msgid "An area goes here."
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:7825
+#~ msgid "An older formula, worked out in mm, m² and m³"
+#~ msgstr ""
+#: crates/ui-egui/src/tagtypes.rs:523
+#~ msgid "Break Long Lines"
+#~ msgstr ""
+#: crates/core/src/schedule.rs:1837
+#: crates/ui-egui/src/properties.rs:383
+#~ msgid "Building Story"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:8549
+#~ msgid "Calculate with the numbers shown"
+#~ msgstr ""
+#: crates/ui-egui/src/tagtypes.rs:529
+#~ msgid "Center"
+#~ msgstr ""
+#: crates/core/src/commands.rs:3351
+#: crates/ui-egui/src/keynote_tool.rs:263
+#~ msgid "Change Keynote"
+#~ msgstr ""
+#: crates/ui-egui/src/context.rs:146
+#~ msgid "Change Keynote…"
+#~ msgstr ""
+#: crates/ui-egui/src/cells.rs:651
+#~ msgid "Change Kind…"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:1144
+#~ msgid "Choose what picks from this table: rooms, doors and so on"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:11184
+#~ msgid "Click a layer or an element to number it. Tab switches between the layer and the whole element."
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:11183
+#~ msgid "Click the place the note is about."
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:1197
+#~ msgid "Click to add a row"
+#~ msgstr ""
+#: crates/ui-egui/src/cells.rs:517
+#~ msgid "Close this window and select them"
+#~ msgstr ""
+#: crates/ui-egui/src/cells.rs:654
+#~ msgid "Delete Column"
+#~ msgstr ""
+#: crates/ui-egui/src/cells.rs:748
+#: crates/ui-egui/src/key_tables.rs:687
+#~ msgid "Delete Row"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:687
+#~ msgid "Delete Rows"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:1126
+#~ msgid "Delete Table"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:738
+#~ msgid "Delete {} rows?"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:720
+#~ msgid "Delete {} rows? In use: {}."
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:737
+#~ msgid "Delete {}?"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:683
+#~ msgid "Duplicate Table"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:748
+#~ msgid "Each element picks"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:749
+#~ msgid "Each type picks"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:1337
+#~ msgid "Edit Table…"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:743
+#~ msgid "Elements of these categories get a list to pick a row of the table from, in Properties."
+#~ msgstr ""
+#: crates/ui-egui/src/keynote_tool.rs:83
+#~ msgid "Every keynote on this element shows {}, in every view."
+#~ msgstr ""
+#: crates/ui-egui/src/keynote_tool.rs:77
+#~ msgid "Every keynote on this material shows {}, in every view."
+#~ msgstr ""
+#: crates/ui-egui/src/keynote_tool.rs:80
+#~ msgid "Every keynote on this type shows {}, in every view."
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:7914
+#~ msgid "Everything"
+#~ msgstr ""
+#: crates/core/src/commands.rs:2196
+#~ msgid "Export Key Table"
+#~ msgstr "Експортувати таблицю ключів"
+#: crates/ui-egui/src/properties.rs:6282
+#~ msgid "From table {}. Change it in Manage > Key Tables."
+#~ msgstr ""
+#: crates/ui-egui/src/keynote_tool.rs:83
+#~ msgid "Give this number to this element"
+#~ msgstr ""
+#: crates/ui-egui/src/keynote_tool.rs:77
+#: crates/ui-egui/src/keynote_tool.rs:80
+#~ msgid "Give this number to “{}” everywhere"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:807
+#~ msgid "Hide"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:1213
+#~ msgid "Hide refused"
+#~ msgstr ""
+#: crates/core/src/commands.rs:2185
+#: crates/ui-egui/src/key_tables.rs:689
+#~ msgid "Import Key Table"
+#~ msgstr "Імпортувати таблицю ключів"
+#: crates/ui-egui/src/keynote_tool.rs:222
+#~ msgid "Import or Write Keynotes…"
+#~ msgstr ""
+#: crates/ui-egui/src/keynote_tool.rs:193
+#~ msgid "Import your keynotes here, or write them, then number the drawing."
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:719
+#~ msgid "In use: {} with {}."
+#~ msgstr ""
+#: crates/ui-egui/src/cells.rs:748
+#~ msgid "Insert Row Above"
+#~ msgstr ""
+#: crates/ui-egui/src/cells.rs:748
+#~ msgid "Insert Row Below"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:776
+#: crates/ui-egui/src/key_tables.rs:787
+#~ msgid "Into"
+#~ msgstr ""
+#: crates/ui-egui/src/keynote_tool.rs:297
+#~ msgid "It becomes a note on this spot and no longer follows the element. The others are unchanged."
+#~ msgstr ""
+#: crates/core/src/commands.rs:2169
+#: crates/ui-egui/src/key_tables.rs:297
+#~ msgid "Key Tables"
+#~ msgstr "Таблиці ключів"
+#: crates/ui-egui/src/lib.rs:8945
+#~ msgid "Key Tables: your own tables, each a list you fill in once and pick a row of from Properties"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1111
+#~ msgid "Key: {}"
+#~ msgstr ""
+#: crates/core/src/tag_types.rs:1205
+#: crates/ui-egui/src/keynote_tool.rs:263
+#: crates/ui-egui/src/lib.rs:3518
+#: crates/ui-egui/src/lib.rs:8381
+#~ msgid "Keynote"
+#~ msgstr ""
+#: crates/core/src/tag_types.rs:1208
+#~ msgid "Keynote with Text"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:8379
+#~ msgid "Keynote: click a layer or an element to number it from the project's keynotes, or pick a note in the Options Bar and click the place it is about"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:703
+#: crates/ui-egui/src/key_tables.rs:711
+#~ msgid "Kind:"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:599
+#~ msgid "Line {}: it has no key."
+#~ msgstr ""
+#: crates/ui-egui/src/keynote_tool.rs:62
+#~ msgid "Material “{}”"
+#~ msgstr ""
+#: crates/ui-egui/src/cells.rs:652
+#~ msgid "Move Left"
+#~ msgstr ""
+#: crates/ui-egui/src/cells.rs:653
+#~ msgid "Move Right"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:685
+#~ msgid "New Column"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:682
+#~ msgid "New Table"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:335
+#~ msgid "New Table…"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:375
+#~ msgid "Nothing more to redo here."
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:375
+#~ msgid "Nothing more to undo here."
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:1149
+#~ msgid "Nothing picks from it yet"
+#~ msgstr ""
+#: crates/ui-egui/src/keynote_tool.rs:235
+#~ msgid "Number the element, not the layer under the pointer. Tab switches between them."
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:7824
+#~ msgid "Numbers without a unit are in {}, {} and {}"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:7918
+#~ msgid "On a sheet, only what its floor plans and their details show, inside their crop. Opened by itself, everything."
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:11803
+#~ msgid "On a sheet, this lists only what that sheet's plans show."
+#~ msgstr ""
+#: crates/ui-egui/src/keynote_tool.rs:296
+#~ msgid "Only this keynote"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:688
+#~ msgid "Pick from This Table"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:8758
+#~ msgid "Put a view on this sheet: one not on a sheet yet, or any schedule"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:684
+#~ msgid "Rename Table"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:791
+#~ msgid "Replace the whole table"
+#~ msgstr ""
+#: crates/ui-egui/src/cells.rs:602
+#~ msgid "Row {}"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:985
+#~ msgid "Row {}, {}: {} needs Yes or No, not \"{}\""
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:981
+#~ msgid "Row {}, {}: {} needs a length, not \"{}\""
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:979
+#~ msgid "Row {}, {}: {} needs a number, not \"{}\""
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:983
+#~ msgid "Row {}, {}: {} needs a volume, not \"{}\""
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:980
+#~ msgid "Row {}, {}: {} needs a whole number, not \"{}\""
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:984
+#~ msgid "Row {}, {}: {} needs an angle, not \"{}\""
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:982
+#~ msgid "Row {}, {}: {} needs an area, not \"{}\""
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:973
+#~ msgid "Row {}: {}"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:1213
+#~ msgid "Show refused"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:807
+#~ msgid "Show…"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:404
+#~ msgid "Some cells hold what couldn't be taken (in red). Put them right, or close again to let them go."
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:1103
+#~ msgid "Table {}"
+#~ msgstr ""
+#: crates/ui-egui/src/tagtypes.rs:530
+#~ msgid "Text Alignment"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:59
+#~ msgid "That is too long."
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:239
+#~ msgid "The list {} in Properties is now {}."
+#~ msgstr ""
+#: crates/core/src/keynotes.rs:98
+#~ msgid "The number of the note in the project's keynotes that says what this is"
+#~ msgstr ""
+#: crates/ui-egui/src/keynote_tool.rs:221
+#~ msgid "The project has no keynotes yet."
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:909
+#~ msgid "There is a column {} already."
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:538
+#~ msgid "There is a key {} already."
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:235
+#~ msgid "There is a parameter {} already, so the list in Properties is still {}, and schedules now head its columns {} and the column's name."
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:884
+#~ msgid "There is a table {} already."
+#~ msgstr ""
+#: crates/ui-egui/src/keynote_tool.rs:64
+#~ msgid "This element"
+#~ msgstr ""
+#: crates/ui-egui/src/keynote_tool.rs:271
+#~ msgid "This has no type or material to keep a number."
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:8550
+#~ msgid "Totals and formulas take each number as its column shows it, so they can be checked by hand."
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:1067
+#~ msgid "Types"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:4828
+#~ msgid "Unticked: a height that is no floor, such as the top of a footing"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:1140
+#: crates/ui-egui/src/key_tables.rs:1142
+#~ msgid "Use On…"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:8423
+#~ msgid "Use Project Units"
+#~ msgstr ""
+#: crates/ui-egui/src/keynote_tool.rs:239
+#~ msgid "What Is Under the Pointer"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:7919
+#~ msgid "What the plans on its sheet show"
+#~ msgstr ""
+#: crates/core/src/type_mark.rs:77
+#~ msgid "What there is to say of this one"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:7924
+#~ msgid "What these plans show:"
+#~ msgstr ""
+#: crates/ui-egui/src/keynote_tool.rs:234
+#~ msgid "Whole Element"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:37
+#~ msgid "Whole Number"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:52
+#~ msgid "Whole numbers only here."
+#~ msgstr ""
+#: crates/ui-egui/src/tagtypes.rs:527
+#~ msgid "Width on Paper"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:997
+#~ msgid "Will add {}, change {}, leave {} as they are"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:57
+#~ msgid "Yes or No goes here."
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:1866
+#~ msgid "key"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:1009
+#~ msgid "{} added, {} changed, {} unchanged, {} refused"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:638
+#~ msgid "{} cells pasted, {} left out."
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:636
+#~ msgid "{} cells pasted."
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:627
+#~ msgid "{} columns more than the table has were left out."
+#~ msgstr ""
+#: crates/ui-egui/src/keynote_tool.rs:68
+#~ msgid "{} has keynote number {}."
+#~ msgstr ""
+#: crates/ui-egui/src/keynote_tool.rs:69
+#~ msgid "{} has no keynote number yet."
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:937
+#~ msgid "{} is in Properties now."
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:1333
+#~ msgid "{} more: type to find one"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:225
+#~ msgid "{} on {}"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:1127
+#~ msgid "{} picks from it."
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:631
+#~ msgid "{} rows past the last were left out: they have no key. Paste with the keys in the first column to add rows."
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:658
+#~ msgid "{} rows written to {}."
+#~ msgstr ""
+#: crates/ui-egui/src/keynote_tool.rs:63
+#~ msgid "{} type “{}”"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:228
+#~ msgid "{}, not used yet"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:228
+#~ msgid "{}, used by {}"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:604
+#~ msgid "{}: it is there twice; the first one is taken."
+#~ msgstr ""
+#: crates/ui-egui/src/keynote_tool.rs:229
+#~ msgid "“{}” is a parameter of another kind here. Rename it in Project Parameters to number elements."
+#~ msgstr ""
+#: crates/ui-egui/src/lang.rs:414
+#~ msgctxt "category"
+#~ msgid "Railing Baluster"
+#~ msgstr ""
+#: crates/ui-egui/src/lang.rs:415
+#~ msgctxt "category"
+#~ msgid "Railing Panel"
+#~ msgstr ""
+#: crates/ui-egui/src/lang.rs:413
+#~ msgctxt "category"
+#~ msgid "Railing Post"
+#~ msgstr ""
+#: crates/ui-egui/src/lang.rs:412
+#~ msgctxt "category"
+#~ msgid "Railing Rail"
+#~ msgstr ""
+#: crates/ui-egui/src/lang.rs:414
+#~ msgctxt "category-plural"
+#~ msgid "Railing Balusters"
+#~ msgstr ""
+#: crates/ui-egui/src/lang.rs:415
+#~ msgctxt "category-plural"
+#~ msgid "Railing Panels"
+#~ msgstr ""
+#: crates/ui-egui/src/lang.rs:413
+#~ msgctxt "category-plural"
+#~ msgid "Railing Posts"
+#~ msgstr ""
+#: crates/ui-egui/src/lang.rs:412
+#~ msgctxt "category-plural"
+#~ msgid "Railing Rails"
 #~ msgstr ""
