@@ -309,3 +309,32 @@ fn a_level_cut_lands_on_the_low_roof_under_it_and_follows_it() {
     assert!(r.get("lands_on").is_none(), "{r}");
     assert!((foot(&s) - eave(&s.model, id)).abs() < 1e-6);
 }
+
+#[test]
+fn pointing_at_roofs_with_gables_works_their_lines_out_once_until_an_edit() {
+    use crate::fascia::{FasciaAt, LINES_MADE, eave_for, edge_line};
+    let made = || LINES_MADE.with(std::cell::Cell::get);
+    let (mut s, id) = gable();
+    run(&mut s, "roof", json!({"boundary": [[20000, 0], [28000, 0], [28000, 6000], [20000, 6000]], "slope": 30, "gables": [1, 3]}));
+    let cam = crate::view3d::Scene::new(&s.model).fit(-60.0, 20.0, 800, 600);
+    let point = |m: &crate::model::Model| {
+        let at = |i: i32| (f64::from(i % 40) * 20.0, f64::from(i / 40) * 60.0);
+        (0..400).filter_map(|i| eave_for(m, &cam, at(i), 10.0, &|_| true, "1x8", None)).collect::<Vec<_>>()
+    };
+    let before = made();
+    let found = point(&s.model);
+    assert!(found.iter().any(|(_, k, _)| *k == 1) && found.iter().any(|(_, k, _)| *k == 0), "gables and eaves both: {found:?}");
+    assert_eq!(made() - before, 2, "each roof's once, for 400 moves");
+    assert_eq!(point(&s.model), found);
+    // An edit is seen at once, and works them out once more.
+    let low = edge_line(&s.model, id, 1, FasciaAt::Bottom);
+    run(&mut s, "modify", json!({"id": id, "offset": 500}));
+    let before = made();
+    let high = edge_line(&s.model, id, 1, FasciaAt::Bottom);
+    assert_eq!(high.len(), 2, "up both slopes");
+    for (h, l) in high.iter().flatten().zip(low.iter().flatten()) {
+        assert!((h[2] - l[2] - 500.0).abs() < 1e-6, "{h:?} over {l:?}");
+    }
+    point(&s.model);
+    assert_eq!(made() - before, 2);
+}
