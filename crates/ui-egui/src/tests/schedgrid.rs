@@ -337,13 +337,13 @@ fn delete_clears_the_cells_and_not_the_doors() {
 #[test]
 fn a_cell_worked_out_says_why_and_takes_nothing() {
     let mut h = doors();
-    h.state_mut().run("schedule", json!({"name": "Doors", "fields": ["Mark", "Level"]}));
+    h.state_mut().run("schedule", json!({"name": "Doors", "fields": ["Mark", "Wall"]}));
     h.run();
-    let (y, x) = (h.get_by_label("D-1").rect().center().y, heading(&h, "Level").center().x);
+    let (y, x) = (h.get_by_label("D-1").rect().center().y, heading(&h, "Wall").center().x);
     click_at(&mut h, pos2(x, y));
-    types(&mut h, "Roof");
+    types(&mut h, "North");
     assert!(h.state().status.text.starts_with("Worked out"), "{:?}", h.state().status);
-    assert!(h.query_by_label("Cell: Level").is_none(), "no field opens");
+    assert!(h.query_by_label("Cell: Wall").is_none(), "no field opens");
 }
 
 #[test]
