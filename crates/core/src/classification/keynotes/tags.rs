@@ -265,7 +265,7 @@ pub(in crate::classification) fn follow(m: &mut Model, name: &str, was: &BTreeMa
                 Element::Tag(Tag { note: Some(n), .. }) if notes => placed(n),
                 _ => None,
             };
-            (*id, e.params().map(&own).unwrap_or_default(), note)
+            (*id, e.params().map(own).unwrap_or_default(), note)
         })
         .filter(|(_, values, note)| !values.is_empty() || note.is_some())
         .collect();
@@ -284,7 +284,7 @@ pub(in crate::classification) fn follow(m: &mut Model, name: &str, was: &BTreeMa
     }
     // Groups' types hold copies of their members.
     for e in crate::groups::member_elements_mut(m) {
-        let values = e.params().map(&own).unwrap_or_default();
+        let values = e.params().map(own).unwrap_or_default();
         let note = match &*e {
             Element::Tag(Tag { note: Some(n), .. }) if notes => placed(n),
             _ => None,
