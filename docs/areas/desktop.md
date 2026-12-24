@@ -1339,6 +1339,25 @@ labels take the Length format's signs, else their own convention (`+3.600`, `±0
 label), and fields take their quantity's format. Rounding comes before the sign (`-0.0004` m at three places is `±0.000`).
 Changing them is one command, so Undo is one step.
 
+## The welcome
+
+A newcomer is met by six pages over the window (`welcome.rs`): what BIMCraft is, with links to the website, the wiki and its
+contribution page; the layout; the colours; the preset (a discipline); the shortcuts and the orbit key; and where to change all of
+it later. Next is the only button, the dots under the page go to any page, and the × closes it.
+
+- **When:** the desktop's `main` opens it when there is no settings file (`settings::first_run`), never for `--bench`. A damaged file,
+  or a folder that cannot be read, is not a newcomer's.
+- **Live:** a pick changes the window at once, through what Settings uses (`change_profile`, `pick_theme`, `pick_discipline`), so the
+  dialog does not dim it (`popup::Modal::undimmed`) and the start page is put away until the end. Shortcuts follow the layout until the
+  user picks a set.
+- **What it leaves:** nothing is saved while it is open (`keep_settings`). Get started keeps the choices; the × (or Escape) puts back
+  what the window had, the defaults. Either writes the settings file, changed or not, so it does not return. A window closed
+  half-way has answered nothing, and meets the welcome again.
+- **Its pictures** are drawn in code: the logo building itself (`house`, after `assets/app-icon/bimcraft.svg`), and the layouts and
+  themes in small (`window`, in `style::palette`'s colours). The animation ends, so an idle welcome asks for no frames.
+- **To look at it:** `BIMCRAFT_WELCOME_DUMP=<folder> cargo test -p bimcraft-ui-egui --lib welcome_screenshots`. To meet it again, move
+  `settings.json` away.
+
 ## Benchmarking the window
 
 `bimcraft --bench SCENARIO [--bench-out REPORT.json] [FILE]` runs a scenario on the real window and times every frame

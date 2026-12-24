@@ -915,7 +915,12 @@ pub(crate) fn color(c: Rgb) -> Color32 {
     if let Some(ground) = crate::style::canvas_ground().filter(|_| c == render::PAPER) {
         return ground;
     }
-    if !crate::style::canvas_dark() {
+    color_on(c, crate::style::canvas_dark())
+}
+
+/// `c` on a light canvas or a dark one, whatever the window's is.
+pub(crate) fn color_on(c: Rgb, dark: bool) -> Color32 {
+    if !dark {
         return Color32::from_rgb(c.0, c.1, c.2);
     }
     let (r, g, b) = (i32::from(c.0), i32::from(c.1), i32::from(c.2));

@@ -342,6 +342,15 @@ impl Default for Docking {
 }
 
 impl Docking {
+    /// The layout `profile` starts in.
+    pub fn of(profile: crate::style::Profile) -> Docking {
+        match profile {
+            crate::style::Profile::BimCraft => Docking::default(),
+            crate::style::Profile::Rev => Docking::revit(),
+            crate::style::Profile::Archicad => Docking::archicad(),
+        }
+    }
+
     pub fn archicad() -> Docking {
         Docking { right: vec![Stack::of(Palette::Browser), Stack::of(Palette::Properties)], ..Docking::default() }
     }

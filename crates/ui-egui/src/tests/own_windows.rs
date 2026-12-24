@@ -314,3 +314,21 @@ fn a_dialog_of_its_own_is_drawn_in_the_pass_that_is_shown_when_a_grid_comes_into
     }
     assert!(window_rect(window).height() > before + 100.0, "the window grows to the grid: {before} then {:?}", window_rect(window));
 }
+
+/// On the desktop the welcome is a window of its own: Next in it turns the page, a layout picked there changes the main window,
+/// and it stays as big and where it is.
+#[test]
+fn the_welcome_in_a_window_of_its_own_turns_its_pages_and_changes_the_main_window() {
+    let mut h = bimcraft(BOX);
+    own_windows(&mut h);
+    h.state_mut().show_welcome();
+    h.run();
+    let welcome = window("Welcome");
+    let before = window_rect(welcome);
+    let page = |h: &Harness<BimApp>| h.state().welcome.as_ref().map(|w| w.page);
+    click_in(&mut h, welcome, before.size().to_pos2() - vec2(80.0, 40.0));
+    assert_eq!(page(&h), Some(crate::welcome::Page::Layout));
+    click_in(&mut h, welcome, pos2(before.width() / 2.0, before.height() / 2.0));
+    assert_eq!(h.state().profile, crate::style::Profile::Rev, "the middle card is the Revit-like layout");
+    assert_eq!(window_rect(welcome), before);
+}
