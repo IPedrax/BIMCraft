@@ -115,7 +115,8 @@ pub(super) fn field(ui: &mut Ui, cells: &Response, lay: &Lay, shown: &Shown, vie
     let name = tf("Cell: {}", &[t(&column.field)]);
     let out = ui
         .scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
-            writing.id(id).desired_width(area.width()).margin(vec2(5.0, 2.0)).show(ui)
+            // Tab is this field's: without the lock it takes the keyboard to the next thing on screen.
+            writing.id(id).lock_focus(true).desired_width(area.width()).margin(vec2(5.0, 2.0)).show(ui)
         })
         .inner;
     let response = out.response.response;
