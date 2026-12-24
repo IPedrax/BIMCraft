@@ -2453,7 +2453,7 @@ msgstr ""
 msgid "Area Measured At"
 msgstr ""
 
-#: crates/core/src/commands/areas.rs:659
+#: crates/core/src/commands/areas.rs:664
 #: crates/core/src/commands.rs:1746
 #: crates/ui-egui/src/areas.rs:203
 #: crates/ui-egui/src/areas.rs:728
@@ -2481,7 +2481,7 @@ msgstr ""
 msgid "Area Sets"
 msgstr ""
 
-#: crates/core/src/commands/areas.rs:700
+#: crates/core/src/commands/areas.rs:705
 #: crates/ui-egui/src/areas.rs:186
 msgid "Area Summary"
 msgstr ""
@@ -6283,7 +6283,7 @@ msgstr "命令，每行一个（id {json 参数}；# 开始注释）："
 msgid "Comments"
 msgstr ""
 
-#: crates/core/src/areas.rs:168
+#: crates/core/src/areas.rs:170
 #: crates/ui-egui/src/project_units.rs:285
 #: crates/ui-egui/src/project_units.rs:286
 msgid "Common"
@@ -11965,7 +11965,7 @@ msgstr ""
 msgid "Gap to Element"
 msgstr "图元间隙"
 
-#: crates/core/src/areas.rs:171
+#: crates/core/src/areas.rs:173
 msgid "Garage"
 msgstr ""
 
@@ -12264,8 +12264,8 @@ msgstr "网格捕捉"
 msgid "Grids start at 0, 0 in each view and rotate together."
 msgstr "网格在每个视图中均从 0, 0 开始，并一起旋转。"
 
-#: crates/core/src/areas.rs:159
-#: crates/core/src/areas.rs:167
+#: crates/core/src/areas.rs:161
+#: crates/core/src/areas.rs:169
 msgid "Gross Building"
 msgstr ""
 
@@ -15032,7 +15032,7 @@ msgstr "监听："
 msgid "Listening on 127.0.0.1, port {}: agents connect with bimcraft-cli mcp --connect {}"
 msgstr "正在监听 127.0.0.1，端口 {}：智能体通过 bimcraft-cli mcp --connect {} 连接"
 
-#: crates/core/src/areas.rs:168
+#: crates/core/src/areas.rs:170
 #: crates/ui-egui/src/areas.rs:273
 msgid "Livable"
 msgstr ""
@@ -16849,7 +16849,7 @@ msgstr ""
 msgid "N/S"
 msgstr ""
 
-#: crates/core/src/areas.rs:457
+#: crates/core/src/areas.rs:459
 #: crates/core/src/render.rs:6403
 msgid "NOT ENCLOSED"
 msgstr "未封闭"
@@ -18756,7 +18756,7 @@ msgstr ""
 msgid "Orthogonal Guides"
 msgstr "正交参考线"
 
-#: crates/core/src/areas.rs:168
+#: crates/core/src/areas.rs:170
 #: crates/core/src/family.rs:472
 #: crates/ui-egui/src/editor/document.rs:1542
 #: crates/ui-egui/src/editor/document.rs:3160
@@ -19350,7 +19350,7 @@ msgstr ""
 msgid "Path to Python"
 msgstr ""
 
-#: crates/core/src/areas.rs:172
+#: crates/core/src/areas.rs:174
 msgid "Patio"
 msgstr ""
 
@@ -20905,7 +20905,7 @@ msgstr ""
 msgid "Porcelain"
 msgstr "瓷"
 
-#: crates/core/src/areas.rs:173
+#: crates/core/src/areas.rs:175
 msgid "Porch"
 msgstr ""
 
@@ -22545,8 +22545,8 @@ msgstr ""
 msgid "Renovation: which phase of the work this view shows: all of it, what stood before, what comes down, or what is built"
 msgstr "改造：此视图显示工程的哪个阶段：全部内容、先前已有的内容、将被拆除的内容，或新建的内容"
 
-#: crates/core/src/areas.rs:159
-#: crates/core/src/areas.rs:167
+#: crates/core/src/areas.rs:161
+#: crates/core/src/areas.rs:169
 msgid "Rentable"
 msgstr ""
 

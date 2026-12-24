@@ -30,7 +30,7 @@ msgstr "Approvato"
 msgid "Area"
 msgstr "Superficie"
 
-#: crates/core/src/commands/areas.rs:659
+#: crates/core/src/commands/areas.rs:664
 msgid "Area Plan"
 msgstr "Pianta delle aree"
 
@@ -38,7 +38,7 @@ msgstr "Pianta delle aree"
 msgid "Area Set"
 msgstr "Insieme di aree"
 
-#: crates/core/src/commands/areas.rs:700
+#: crates/core/src/commands/areas.rs:705
 msgid "Area Summary"
 msgstr "Riepilogo aree"
 
@@ -149,7 +149,7 @@ msgstr ""
 msgid "Comments"
 msgstr "Commenti"
 
-#: crates/core/src/areas.rs:168
+#: crates/core/src/areas.rs:170
 msgid "Common"
 msgstr "Comune"
 
@@ -445,7 +445,7 @@ msgstr ""
 msgid "Function"
 msgstr ""
 
-#: crates/core/src/areas.rs:171
+#: crates/core/src/areas.rs:173
 msgid "Garage"
 msgstr "Garage"
 
@@ -519,8 +519,8 @@ msgstr "Griglia - ISO 128"
 msgid "Grid - ISO Dash Dot"
 msgstr "Griglia - punto e linea ISO"
 
-#: crates/core/src/areas.rs:159
-#: crates/core/src/areas.rs:167
+#: crates/core/src/areas.rs:161
+#: crates/core/src/areas.rs:169
 msgid "Gross Building"
 msgstr "Superficie lorda dell'edificio"
 
@@ -650,7 +650,7 @@ msgstr ""
 msgid "Line"
 msgstr ""
 
-#: crates/core/src/areas.rs:168
+#: crates/core/src/areas.rs:170
 msgid "Livable"
 msgstr "Abitabile"
 
@@ -757,7 +757,7 @@ msgstr ""
 msgid "Mounting Height"
 msgstr "Altezza di installazione"
 
-#: crates/core/src/areas.rs:457
+#: crates/core/src/areas.rs:459
 #: crates/core/src/render.rs:6403
 msgid "NOT ENCLOSED"
 msgstr "NON CHIUSA"
@@ -825,7 +825,7 @@ msgstr "Apertura"
 msgid "Organization"
 msgstr "Studio"
 
-#: crates/core/src/areas.rs:168
+#: crates/core/src/areas.rs:170
 msgid "Other"
 msgstr "Altro"
 
@@ -867,7 +867,7 @@ msgstr ""
 msgid "Path Length"
 msgstr ""
 
-#: crates/core/src/areas.rs:172
+#: crates/core/src/areas.rs:174
 msgid "Patio"
 msgstr "Patio"
 
@@ -931,7 +931,7 @@ msgstr "Poli"
 msgid "Porcelain"
 msgstr "Porcellana"
 
-#: crates/core/src/areas.rs:173
+#: crates/core/src/areas.rs:175
 msgid "Porch"
 msgstr "Portico"
 
@@ -989,8 +989,8 @@ msgstr ""
 msgid "Remove Wall Sweep"
 msgstr ""
 
-#: crates/core/src/areas.rs:159
-#: crates/core/src/areas.rs:167
+#: crates/core/src/areas.rs:161
+#: crates/core/src/areas.rs:169
 msgid "Rentable"
 msgstr "Locabile"
 

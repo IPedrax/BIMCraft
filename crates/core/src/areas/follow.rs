@@ -23,7 +23,7 @@ struct Tied {
 }
 
 /// Whether anything a wall's faces come from may differ between `before` and `m`.
-fn walls_changed(m: &Model, before: &Model) -> bool {
+pub(crate) fn walls_changed(m: &Model, before: &Model) -> bool {
     if !std::ptr::eq(&*m.types, &*before.types) && m.types.wall != before.types.wall {
         return true;
     }
@@ -149,6 +149,8 @@ pub(crate) fn follow(m: &Model, before: &Model) -> Vec<Again> {
         if gone.is_empty() {
             continue;
         }
+        // Brought up to date from the one before while there is one, whatever is asked below: else the next move makes it afresh.
+        m.wall_index();
         // The faces an outline may have been taken on: a wall drawn the other way round has its line on the other face.
         let mut kinds: Vec<(Face, f64)> = Vec::new();
         for t in &gone {

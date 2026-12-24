@@ -74,6 +74,9 @@ What can't follow is said, once, in the reply's `warnings` (`areas::warn_of_left
 (`areas::out_of_date`, `Look::out_of_date`) until those walls are taken again. So is an area that had a loop of its own and has none
 after the lines went or were deleted, open now or sharing another's (`areas_lost`); the window names it in any view. Points, labels and
 lost loops are looked at only on the levels and sets whose lines the command changed, so an edit costs its own level's areas.
+The building's outlines are kept with the model (`Derived::outlines`), and laying the lines leaves what is kept of the walls as it was
+(`Derived::walls_stand`). Nothing in the step may hold a second `Arc` of the model while it edits: the engine would lose what the command
+changed and check the whole project (`area_speed_tests.rs`).
 
 `area_check` says what is wrong on a level: areas no loop closes round and where each loop is broken (`gaps`), second areas
 in a loop, loops inside the building with no area, and lines off their walls. It changes nothing.

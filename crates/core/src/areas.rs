@@ -11,6 +11,7 @@
 use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -25,6 +26,7 @@ mod follow;
 mod look;
 pub(crate) use follow::{
     by_changed_lines, carried_areas, carried_drawn, follow, kept_loops, label_clear, labels_back_in, lines_changed, turned_ties,
+    walls_changed,
 };
 pub use look::{Look, LoopAt, Side, Strip, WallLines, gone_together, names, plans};
 
@@ -479,7 +481,8 @@ pub(crate) fn no_studs(m: &Model, w: &crate::model::Wall, face: Face) -> bool {
 }
 
 /// A stretch of the building's outline along one wall: `left`, whether the wall's left side (its own exterior) faces out.
-struct Run {
+#[derive(Debug, PartialEq)]
+pub(crate) struct Run {
     wall: Id,
     left: bool,
     from: P2,
@@ -489,9 +492,19 @@ struct Run {
 /// The outlines of what the walls that `level`'s plan cuts enclose, each clockwise, in stretches along its walls: what faces
 /// out is found from the walls' plan, whichever way round each was drawn. A wall that stands off the outline, or runs out from
 /// it and ends, is no part of it.
-fn outlines(m: &Model, level: Guid) -> Vec<Vec<Run>> {
-    let f = footprint(m, level);
-    f.rings.iter().filter_map(|ring| runs(m, &f.segs, &f.of, ring)).collect()
+/// Kept with the model until its elements or types change: a wall that moves asks it of each face its lines may be on.
+fn outlines(m: &Model, level: Guid) -> Arc<Vec<Vec<Run>>> {
+    // The plan's cut is said too: a view template may give it, which is no element.
+    let cut = m.shown_range(level).cut.to_bits();
+    let make = || {
+        let f = footprint(m, level);
+        f.rings.iter().filter_map(|ring| runs(m, &f.segs, &f.of, ring)).collect()
+    };
+    let kept = m.derived.outlines(&m.elements, &m.types, (level, cut), make);
+    // Its twin, which tests hold it to.
+    #[cfg(test)]
+    assert_eq!(*kept, make(), "the outlines kept aren't those the walls make now");
+    kept
 }
 
 /// The centre lines of the walls a level's plan cuts, the wall each is of, and the closed rings round the outside of them.
@@ -504,7 +517,7 @@ struct Footprint {
 fn footprint(m: &Model, level: Guid) -> Footprint {
     let z = m.shown_range(level).cut;
     let keep = |w: &crate::model::Wall| m.spans(w, z) && w.panel_of.is_none();
-    let index = walls::Index::new(m);
+    let index = m.wall_index();
     let mut segs: Vec<(P2, P2)> = Vec::new();
     let mut of: Vec<Id> = Vec::new();
     for (id, e) in m.elements.iter() {
@@ -595,7 +608,7 @@ fn runs(m: &Model, segs: &[(P2, P2)], of: &[Id], ring: &[P2]) -> Option<Vec<Run>
 /// side of part of it and the outside on the other of another part has the side its longer part has.
 pub(crate) fn facing(m: &Model, level: Guid) -> BTreeMap<Id, bool> {
     let mut longest: BTreeMap<Id, (f64, bool)> = BTreeMap::new();
-    for r in outlines(m, level).into_iter().flatten() {
+    for r in outlines(m, level).iter().flatten() {
         let length = r.from.dist(r.to);
         let e = longest.entry(r.wall).or_insert((length, r.left));
         if length > e.0 {
@@ -656,7 +669,7 @@ impl Endless {
 /// past the next one's. An error where the walls close no loop.
 pub(crate) fn exterior(m: &Model, level: Guid, face: Face, offset: f64) -> Result<Vec<Taken>, String> {
     let mut out = Vec::new();
-    for ring in outlines(m, level) {
+    for ring in outlines(m, level).iter() {
         let sides: Vec<(&Run, Axis, f64, Face, f64)> = ring
             .iter()
             .filter_map(|r| {
@@ -816,6 +829,9 @@ pub fn out_of_date(m: &Model, set: &str) -> Vec<Id> {
 /// A command's reply `v` with a warning of the area lines it left off the walls they were taken from, and none of those that
 /// were off them `before` it.
 pub(crate) fn warn_of_left(mut v: serde_json::Value, m: &Model, before: &Model) -> serde_json::Value {
+    if !walls_changed(m, before) && !lines_changed(m, before) {
+        return v;
+    }
     let Some(o) = v.as_object_mut() else { return v };
     let was_off = |id: &Id| matches!(before.elements.get(*id), Some(Element::AreaLine(l)) if on_wall(before, l) == Some(false));
     for set in m.area_sets.keys() {
