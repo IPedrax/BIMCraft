@@ -29,6 +29,7 @@ pub type RoofPrism = (Vec<P2>, Plane, Plane);
 pub(super) struct KeptRoof {
     heights: OnceLock<(f64, f64)>,
     prisms: OnceLock<Arc<Vec<RoofPrism>>>,
+    slopes: OnceLock<Arc<Vec<crate::fills::slope::Slope>>>,
 }
 
 impl super::Derived {
@@ -88,11 +89,18 @@ impl Model {
         let Some((r, kept)) = self.kept_roof(id) else { return Arc::default() };
         Arc::clone(kept.prisms.get_or_init(|| Arc::new(self.roof_prisms(r))))
     }
+
+    /// [`crate::fills::slope::slopes`] of roof `id`, kept until it changes; none of what is no roof.
+    pub fn roof_slopes_kept(&self, id: Id) -> Arc<Vec<crate::fills::slope::Slope>> {
+        let Some((r, kept)) = self.kept_roof(id) else { return Arc::default() };
+        Arc::clone(kept.slopes.get_or_init(|| Arc::new(crate::fills::slope::slopes(self, r))))
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use crate::engine::Session;
+    use crate::model::roof_prisms_made;
     use serde_json::json;
 
     /// Two pitched roofs, the second joined to the first, and a third on its own.
@@ -118,6 +126,7 @@ mod tests {
             let id = *id as crate::model::Id;
             let Some(crate::model::Element::Roof(r)) = m.elements.get(id) else { panic!("no roof {id}") };
             assert_eq!(format!("{:?}", m.roof_prisms_kept(id)), format!("{:?}", m.roof_prisms(r)), "the prisms of {id}");
+            assert_eq!(format!("{:?}", m.roof_slopes_kept(id)), format!("{:?}", crate::fills::slope::slopes(m, r)), "the slopes of {id}");
             let zs = || m.roof_faces(r).unwrap().into_iter().flat_map(|(loops, p)| loops.into_iter().flatten().map(move |q| p.at(q)));
             assert_eq!(m.roof_heights(id), (zs().fold(f64::INFINITY, f64::min), zs().fold(f64::NEG_INFINITY, f64::max)));
         }
@@ -151,5 +160,25 @@ mod tests {
             s.execute("undo", &json!({})).unwrap();
             hold(&s, &ids);
         }
+    }
+
+    #[test]
+    fn a_plan_drawn_after_an_edit_of_something_else_works_no_roof_out_again() {
+        let mut s = Session::new();
+        let [_, _, far] = roofs(&mut s);
+        let view = crate::render::View { cx: 12000.0, cy: 1000.0, scale: 0.02, width: 900, height: 700, angle: 0.0 };
+        let draw = |s: &Session| crate::render::draw(&s.model, 100001, view);
+        draw(&s);
+        let made = roof_prisms_made();
+        draw(&s);
+        assert_eq!(roof_prisms_made(), made, "drawn again as it was");
+        s.execute("text", &json!({"view": "Level 2", "at": [1000, -6000], "text": "A note"})).unwrap();
+        let made = roof_prisms_made();
+        draw(&s);
+        assert_eq!(roof_prisms_made(), made, "drawn after a note");
+        s.execute("modify", &json!({"id": far, "slope": 40})).unwrap();
+        let made = roof_prisms_made();
+        draw(&s);
+        assert_eq!(roof_prisms_made(), made + 1, "the roof that changed, alone");
     }
 }
