@@ -2296,6 +2296,15 @@ pub(crate) fn family_category(c: Category) -> (&'static str, String) {
         Category::Baluster => "baluster",
         Category::IrrigationSprinkler => "irrigationsprinkler",
         Category::IrrigationValve => "irrigationvalve",
+        Category::Column => "column",
+        Category::StructuralColumn => "structuralcolumn",
+        Category::Beam => "beam",
+        Category::Mechanical => "mechanical",
+        Category::Specialty => "specialty",
+        Category::AudioVisual => "audiovisual",
+        Category::FireProtection => "fireprotection",
+        Category::FireAlarm => "firealarm",
+        Category::Entourage => "entourage",
     };
     let label = match c {
         Category::Annotation => t("Generic Annotation").to_string(),
