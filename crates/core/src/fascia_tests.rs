@@ -11,11 +11,11 @@ use crate::ids::Id;
 use crate::model::{Element, Model, Roof};
 use crate::view3d::P3;
 
-fn run(s: &mut Session, id: &str, p: Value) -> Value {
+pub(crate) fn run(s: &mut Session, id: &str, p: Value) -> Value {
     s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
 }
 
-fn err(s: &mut Session, id: &str, p: Value) -> String {
+pub(crate) fn err(s: &mut Session, id: &str, p: Value) -> String {
     let before = s.model.clone();
     match s.execute(id, &p) {
         Ok(r) => panic!("{id} {p} should have been refused, and did {r}"),
@@ -28,7 +28,7 @@ fn err(s: &mut Session, id: &str, p: Value) -> String {
 
 /// The profile family "Cornice": a 100 wide by 200 deep box hanging under its origin and standing out from it (type
 /// `Small`), 150 by 300 (`Large`); and a fascia type of each, named as it.
-fn cornice(s: &mut Session) {
+pub(crate) fn cornice(s: &mut Session) {
     run(
         s,
         "family",
@@ -53,31 +53,31 @@ fn hip() -> (Session, Id) {
     (s, id)
 }
 
-fn roof(m: &Model, id: Id) -> &Roof {
+pub(crate) fn roof(m: &Model, id: Id) -> &Roof {
     let Some(Element::Roof(r)) = m.elements.get(id) else { panic!("no roof {id}") };
     r
 }
 
 /// Roof `id`'s fascias' triangles, each as it is built.
-fn fascias(m: &Model, id: Id) -> Vec<Vec<[P3; 3]>> {
+pub(crate) fn fascias(m: &Model, id: Id) -> Vec<Vec<[P3; 3]>> {
     crate::fascia::built(m, id).into_iter().map(|b| b.tris).collect()
 }
 
-fn all(m: &Model, id: Id) -> Vec<[P3; 3]> {
+pub(crate) fn all(m: &Model, id: Id) -> Vec<[P3; 3]> {
     fascias(m, id).into_iter().flatten().collect()
 }
 
-fn has(tris: &[[P3; 3]], p: [f64; 3]) -> bool {
+pub(crate) fn has(tris: &[[P3; 3]], p: [f64; 3]) -> bool {
     tris.iter().flatten().any(|q| (0..3).all(|k| (q[k] - p[k]).abs() < 1e-6))
 }
 
-fn volume(tris: &[[P3; 3]]) -> f64 {
+pub(crate) fn volume(tris: &[[P3; 3]]) -> f64 {
     use crate::view3d::{cross, dot};
     tris.iter().map(|[a, b, c]| dot(*a, cross(*b, *c)) / 6.0).sum()
 }
 
 /// The underside of roof `id`'s build-up at its eaves.
-fn eave(m: &Model, id: Id) -> f64 {
+pub(crate) fn eave(m: &Model, id: Id) -> f64 {
     m.roof_eave_height(roof(m, id))
 }
 
@@ -101,17 +101,15 @@ fn a_fascia_round_a_hip_roof_hangs_under_its_eaves_and_mitres_at_every_corner() 
 }
 
 #[test]
-fn a_fascia_runs_only_along_level_eaves() {
+fn a_fascia_with_no_edge_named_runs_along_the_level_eaves() {
     let mut s = Session::new();
     cornice(&mut s);
-    // A gable roof: its short ends (east 1, west 3) stand upright, rakes, not eaves.
+    // A gable roof: its short ends (east 1, west 3) stand upright, rakes, which a fascia takes only when named.
     let id = run(&mut s, "roof", json!({"boundary": [[0, 0], [6000, 0], [6000, 4000], [0, 4000]], "slope": 30, "gables": [1, 3]}))["id"]
         .as_u64()
         .unwrap() as Id;
     let r = run(&mut s, "fascia", json!({"roof": id, "type": "Small"}));
     assert_eq!(r["edges"], json!([0, 2]));
-    let e = err(&mut s, "fascia", json!({"roof": id, "edges": [1], "type": "Small"}));
-    assert!(e.contains("rake") || e.contains("upright"), "{e}");
     let e = err(&mut s, "fascia", json!({"roof": id, "edges": [7], "type": "Small"}));
     assert!(e.contains("edge 7"), "{e}");
     // A free end, at the rake, is cut square to the run: nothing past the gable's line.
@@ -320,6 +318,10 @@ fn a_fascia_schedule_lists_each_fascia_with_its_type_length_and_mark() {
     let t = crate::schedule::table(&s.model, &crate::model::Schedule { of: "fascia".into(), ..Default::default() }).unwrap();
     assert_eq!(t.rows.len(), 2);
     assert!(t.ids.iter().all(|ids| ids == &vec![id]), "each row picks its roof");
+    // The roof by its id, whole, as every schedule's ids are shown.
+    let k = t.columns.iter().position(|c| c.field == "Roof").unwrap();
+    let shown = |r: &Vec<serde_json::Value>| crate::schedule::shown(s.model.units, t.columns[k].kind, &r[k]);
+    assert!(t.rows.iter().all(|r| shown(r) == id.to_string()), "{:?}", t.rows);
 }
 
 #[test]
@@ -465,11 +467,13 @@ fn a_fascia_names_a_profile_family_of_the_project_and_one_of_its_types() {
 fn a_roof_edited_under_its_fascia_keeps_it_and_builds_what_still_fits() {
     let (mut s, id) = hip();
     run(&mut s, "fascia", json!({"roof": id, "edges": [3], "type": "Small"}));
-    // A gable made of the edge the fascia runs on: no error, the fascia kept, and nothing built there until it's an eave again.
-    run(&mut s, "modify", json!({"id": id, "gables": [1, 3]}));
+    // A gable made of the edge the fascia runs on: it runs up it now, a board each side of the peak, and the reply says so.
+    let r = run(&mut s, "modify", json!({"id": id, "gables": [1, 3]}));
+    assert_eq!(r["fascias_on_rakes"], json!([{"roof": id, "fascia": 0, "edges": [3]}]));
     assert_eq!(roof(&s.model, id).fascias.len(), 1);
-    assert!(fascias(&s.model, id).is_empty());
-    run(&mut s, "modify", json!({"id": id, "gables": []}));
+    assert_eq!(fascias(&s.model, id).len(), 2);
+    let r = run(&mut s, "modify", json!({"id": id, "gables": []}));
+    assert!(r.get("fascias_on_rakes").is_none(), "{r}");
     assert_eq!(fascias(&s.model, id).len(), 1);
 }
 
@@ -485,6 +489,12 @@ pub(crate) fn sweep_payloads(base: &mut Session) -> Vec<(&'static str, Value)> {
     );
     let r = run(base, "roof", json!({"boundary": [[40000, -40000], [44000, -40000], [44000, -36000], [40000, -36000]], "slope": 35}));
     let roof = r["id"].clone();
+    let r = run(
+        base,
+        "roof",
+        json!({"boundary": [[50000, -40000], [54000, -40000], [54000, -36000], [50000, -36000]], "slope": 35, "gables": [1, 3]}),
+    );
+    let gable = r["id"].clone();
     run(base, "type", json!({"category": "fascia", "name": "Board", "profile": "Fascia Board", "profile_type": "A"}));
     vec![
         ("fascia", json!({"roof": roof, "type": "Board"})),
@@ -512,6 +522,11 @@ pub(crate) fn sweep_payloads(base: &mut Session) -> Vec<(&'static str, Value)> {
         ("fascia_modify", json!({"roof": roof, "fascia": 0, "upside_down": true, "angle": 359.9})),
         ("fascia", json!({"roof": roof, "type": "Board", "at": {"layer": 1}})),
         ("fascia_modify", json!({"roof": roof, "fascia": 0, "at": "middle"})),
+        ("fascia", json!({"roof": gable, "edges": "rakes", "type": "Board", "rake_cut": "horizontal", "rake_cut_offset": -3000})),
+        ("fascia", json!({"roof": gable, "edges": "all", "type": "Board", "rake_cut": "perpendicular", "horizontal": 3000})),
+        ("fascia", json!({"roof": gable, "edges": [1], "type": "Board", "rake_cut": "level", "rake_cut_offset": 1e300})),
+        ("fascia", json!({"roof": gable, "edges": "eaves", "type": "Board", "rake_cut_offset": f64::NAN})),
+        ("fascia", json!({"roof": gable, "edges": [1], "type": "Board", "at": "top", "angle": 90, "vertical": -3000})),
         ("fascia_remove", json!({"roof": roof, "fascia": 0})),
         ("fascia_remove", json!({"roof": roof, "fascia": -1})),
         ("fascia_remove", json!({"roof": roof, "fascia": "00000000-0000-0000-0000-000000000000"})),
@@ -715,4 +730,156 @@ fn a_section_cuts_a_fascia_in_its_own_fill_never_banded_with_its_roofs_layers() 
     }
     assert!(roofs > 0, "the roof is cut");
     assert!(across.is_empty(), "nothing of the roof's layers drawn across the fascia: {across:?}");
+}
+
+#[test]
+fn a_new_project_has_board_fascia_types_a_fascia_can_be_run_with_at_once() {
+    use crate::language::Language;
+    for language in Language::ALL {
+        let m = Model::new_in("x", language);
+        assert_eq!(m.check(), Ok(()), "{language:?}");
+        assert_eq!(m.types.fascia.keys().map(String::as_str).collect::<Vec<_>>(), ["1x6", "1x8"], "{language:?}");
+        assert_eq!(m.default_type("fascia"), Some("1x6"));
+        for t in m.types.fascia.values() {
+            assert!(m.materials.contains_key(&t.material), "{language:?}: {t:?}");
+        }
+    }
+    let mut s = Session::new();
+    let id = run(&mut s, "roof", json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]], "slope": 30}))["id"].as_u64().unwrap();
+    // 3/4 in thick, hanging its whole depth under the edge it is run along and standing out from it.
+    for (t, depth) in [("1x6", 5.5 * 25.4), ("1x8", 7.25 * 25.4)] {
+        run(&mut s, "fascia", json!({"roof": id, "type": t}));
+        let t = &s.model.types.fascia[t];
+        let outline = &s.model.families[&t.profile].profile_regions(&t.profile_type, &Default::default()).unwrap()[0].outer;
+        let (lo, hi) = outline.iter().fold((P2(f64::MAX, f64::MAX), P2(f64::MIN, f64::MIN)), |(lo, hi), q| {
+            (P2(lo.0.min(q.0), lo.1.min(q.1)), P2(hi.0.max(q.0), hi.1.max(q.1)))
+        });
+        for (is, should) in [(lo.0, 0.0), (hi.0, 19.05), (lo.1, -depth), (hi.1, 0.0)] {
+            assert!((is - should).abs() < 1e-6, "{t:?}: {outline:?}");
+        }
+    }
+}
+
+#[test]
+fn fascia_starters_gives_a_project_without_them_the_board_types_and_keeps_what_it_has() {
+    // A project from before the starters: neither the types nor their profile.
+    let family = Model::new("x").types.fascia["1x6"].profile.clone();
+    let bare = || {
+        let mut m = Model::new("x");
+        m.types.fascia.clear();
+        m.families.remove(&family);
+        m.sync_library();
+        let mut s = Session::new();
+        s.reset(m, None);
+        s
+    };
+    let mut s = bare();
+    assert!(s.model.types.fascia.is_empty() && !s.model.families.contains_key(&family));
+    let before = s.history().len();
+    assert_eq!(run(&mut s, "fascia_starters", json!({})), json!({"types": ["1x6", "1x8"]}));
+    assert_eq!(s.history().len(), before + 1, "one step to undo");
+    assert_eq!(s.model.types.fascia.len(), 2);
+    assert_eq!(run(&mut s, "fascia_starters", json!({})), json!({"types": []}), "nothing missing");
+    // A type of the project's own by one of the names stays as it is.
+    let mut s = bare();
+    cornice(&mut s);
+    run(&mut s, "type", json!({"category": "fascia", "name": "1x6", "profile": "Cornice", "profile_type": "Small"}));
+    assert_eq!(run(&mut s, "fascia_starters", json!({})), json!({"types": ["1x8"]}));
+    assert_eq!(s.model.types.fascia["1x6"].profile, "Cornice");
+    // A family of the project's by the board's name that isn't one is never taken for it.
+    let mut s = bare();
+    run(
+        &mut s,
+        "family",
+        json!({"name": family, "category": "furniture", "types": {"A": {}},
+               "forms": [{"profile": [[0, 0], [100, 0], [100, 100], [0, 100]], "from": 0, "to": 100}]}),
+    );
+    assert!(err(&mut s, "fascia_starters", json!({})).contains(&family));
+    assert!(err(&mut s, "fascia_starters", json!({"x": 1})).contains('x'));
+}
+
+#[test]
+fn a_fascia_with_no_type_named_takes_the_projects_first_and_says_what_to_do_where_there_is_none() {
+    let mut s = Session::new();
+    let id = run(&mut s, "roof", json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]], "slope": 30}))["id"].as_u64().unwrap();
+    run(&mut s, "fascia", json!({"roof": id}));
+    assert_eq!(roof(&s.model, id).fascias[0].type_name, "1x6");
+    let e = err(&mut s, "fascia", json!({"roof": id, "type": "2x12"}));
+    assert!(e.contains("2x12") && e.contains("there are: 1x6, 1x8"), "{e}");
+    // A project with no fascia type: named or not, the refusal names both ways to one.
+    let mut m = (*s.model).clone();
+    m.types.fascia.clear();
+    let Some(Element::Roof(r)) = m.elements.get_mut(id) else { panic!("no roof") };
+    r.fascias.clear();
+    m.sync_library();
+    s.reset(m, None);
+    for p in [json!({"roof": id}), json!({"roof": id, "type": "1x6"})] {
+        let e = err(&mut s, "fascia", p);
+        assert!(e.contains("fascia_starters") && e.contains("category: fascia") && !e.contains("there are: )"), "{e}");
+    }
+}
+
+#[test]
+fn the_fascia_tool_keeps_to_the_edge_the_run_is_on_unless_right_on_the_other() {
+    use crate::fascia::{FasciaAt, eave_at, eave_for, eave_line};
+    use crate::view3d::{Camera, Scene};
+    let (mut s, id) = hip();
+    // Seen from the south-east with the roof's top and bottom edges some 20 pixels apart.
+    let fit = Scene::new(&s.model).fit(-60.0, 20.0, 1200, 800);
+    let edge = |m: &Model, cam: &Camera, k, on| {
+        let [a, b] = eave_line(m, id, k, on).unwrap().map(|p| cam.project(p));
+        ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0)
+    };
+    let apart = |cam: &Camera| (edge(&s.model, cam, 0, FasciaAt::Bottom).1 - edge(&s.model, cam, 0, FasciaAt::Top).1).abs();
+    let cam = Camera { scale: fit.scale * 20.0 / apart(&fit), ..fit };
+    assert!((apart(&cam) - 20.0).abs() < 1.0, "{}", apart(&cam));
+    let found = |s: &Session, k, on, off: f64, current| {
+        let (x, y) = edge(&s.model, &cam, k, on);
+        eave_for(&s.model, &cam, (x, y + off), 10.0, &|_| true, "Small", current).map(|(_, k, on)| (k, on))
+    };
+    // The nearest line alone is the top one here, and the next eave's fascia would miss at the corner.
+    let (x, y) = edge(&s.model, &cam, 0, FasciaAt::Top);
+    assert_eq!(eave_at(&s.model, &cam, (x, y + 5.0), 10.0, &|_| true), Some((id, 0, FasciaAt::Top)));
+    // No fascia started: near the top, the underside; right on the top, the top.
+    assert_eq!(found(&s, 0, FasciaAt::Top, 5.0, None), Some((0, FasciaAt::Bottom)));
+    assert_eq!(found(&s, 0, FasciaAt::Top, 0.0, None), Some((0, FasciaAt::Top)));
+    // Going on with a fascia on the top: near the next eave's underside, its top; right on the underside, that.
+    run(&mut s, "fascia", json!({"roof": id, "type": "Small", "edges": [0], "at": "top"}));
+    let current = Some((id, roof(&s.model, id).fascias[0].guid));
+    assert_eq!(found(&s, 1, FasciaAt::Bottom, -5.0, current), Some((1, FasciaAt::Top)));
+    assert_eq!(found(&s, 1, FasciaAt::Bottom, 0.0, current), Some((1, FasciaAt::Bottom)));
+    // Near a fascia already there, that one, to be taken off, though no run is going on.
+    assert_eq!(found(&s, 0, FasciaAt::Top, 5.0, None), Some((0, FasciaAt::Top)));
+}
+
+#[test]
+fn a_fascia_hangs_from_a_two_cuts_face_square_to_the_slope_on_two_cut_square() {
+    // Two Cut - Plumb: the fascia's top at the foot of the plumb face, Fascia Depth down from the roof's top at the edge.
+    // Two Cut - Square: at the foot of the square face, in from the edge, its profile turned square to the slope.
+    let (mut s, id) = hip();
+    let thick = s.model.types.roof.get(&roof(&s.model, id).type_name).map_or(0.0, |t| t.thickness);
+    let (sin, cos) = (30f64.to_radians().sin(), 30f64.to_radians().cos());
+    let top = eave(&s.model, id) + thick / cos;
+    run(&mut s, "fascia", json!({"roof": id, "type": "Small"}));
+    run(&mut s, "modify", json!({"id": id, "rafter_cut": "two_cut_plumb", "fascia_depth": 100}));
+    let tris = all(&s.model, id);
+    let high = tris.iter().flatten().map(|q| q[2]).fold(f64::MIN, f64::max);
+    assert!((high - (top - 100.0)).abs() < 1e-6, "under the plumb face: {high} vs {}", top - 100.0);
+    assert!(has(&tris, [-100.0, -100.0, top - 100.0]), "mitred at the corner, as on a plumb eave");
+    run(&mut s, "modify", json!({"id": id, "rafter_cut": "two_cut_square", "fascia_depth": 100}));
+    let tris = all(&s.model, id);
+    let (inward, z) = (100.0 * sin, top - 100.0 * cos);
+    assert!(has(&tris, [inward, inward, z]), "its origin at the square face's foot, at the mitred corner");
+    // The profile's outer top corner: 100 out along the slope's fall, square to the face.
+    let out = [inward - 100.0 * cos, inward - 100.0 * cos, z - 100.0 * sin];
+    assert!(tris.iter().flatten().any(|q| (q[2] - out[2]).abs() < 1e-6), "turned square to the slope: {out:?}");
+    // What the tool lights is where the fascia hangs, and its length is its origin's path, in from the edge.
+    let line = crate::fascia::eave_line(&s.model, id, 0, crate::fascia::FasciaAt::Bottom).unwrap();
+    assert!(line.iter().all(|q| (q[1] - inward).abs() < 1e-6 && (q[2] - z).abs() < 1e-6), "{line:?}");
+    assert!((crate::fascia::length(&s.model, id, 0) - 4.0 * (4000.0 - 2.0 * inward)).abs() < 1e-6);
+    // Past the roof's thickness, both cuts are all of it: the fascia hangs where the plumb face or the square one ends.
+    run(&mut s, "modify", json!({"id": id, "fascia_depth": 5000}));
+    assert!(has(&all(&s.model, id), [thick * sin, thick * sin, top - thick * cos]));
+    run(&mut s, "modify", json!({"id": id, "rafter_cut": "two_cut_plumb"}));
+    assert!(has(&all(&s.model, id), [0.0, 0.0, top - thick / cos]), "at the underside, as a plumb cut's");
 }

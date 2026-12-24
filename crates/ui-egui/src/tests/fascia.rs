@@ -16,6 +16,12 @@ fn the_roof(h: &Harness<BimApp>) -> (Id, bimcraft_core::model::Roof) {
     }
 }
 
+/// Roof: Fascia, with the script's Cornice picked in the Type Selector (a new project's own 1x6 comes first).
+fn cornice_tool(h: &mut Harness<BimApp>) {
+    h.state_mut().types.insert("fascia", "Cornice".into());
+    h.state_mut().set_tool(Tool::Fascia);
+}
+
 fn hover(h: &mut Harness<BimApp>, q: [f64; 3]) -> Pos2 {
     let at = h.state().screen3(q);
     for _ in 0..3 {
@@ -29,7 +35,7 @@ fn hover(h: &mut Harness<BimApp>, q: [f64; 3]) -> Pos2 {
 fn fascia_lights_the_eave_under_the_cursor_and_clicks_add_and_take_off_its_eaves() {
     let mut h = app(ROOF);
     press(&mut h, "Default 3D View");
-    h.state_mut().set_tool(Tool::Fascia);
+    cornice_tool(&mut h);
     h.run();
     assert_eq!(h.state().fascia_type(), Some("Cornice".to_string()));
     let (id, r) = the_roof(&h);
@@ -63,7 +69,7 @@ fn fascia_lights_the_eave_under_the_cursor_and_clicks_add_and_take_off_its_eaves
 fn restart_fascia_starts_a_new_fascia_and_later_clicks_go_on_with_it() {
     let mut h = app(ROOF);
     press(&mut h, "Default 3D View");
-    h.state_mut().set_tool(Tool::Fascia);
+    cornice_tool(&mut h);
     h.run();
     let (_, r) = the_roof(&h);
     let z = h.state().session.model.roof_eave_height(&r);
@@ -94,7 +100,7 @@ fn fascia_lights_the_roofs_top_or_bottom_edge_nearest_the_cursor_and_hangs_from_
     // As Revit: a roof's eave has two edges to pick, its underside and its top; the one nearest the cursor lights.
     let mut h = app(ROOF);
     press(&mut h, "Default 3D View");
-    h.state_mut().set_tool(Tool::Fascia);
+    cornice_tool(&mut h);
     h.run();
     let (_, r) = the_roof(&h);
     let m = h.state().session.model.clone();
@@ -114,6 +120,36 @@ fn fascia_lights_the_roofs_top_or_bottom_edge_nearest_the_cursor_and_hangs_from_
 }
 
 #[test]
+fn fascias_clicked_on_neighbouring_eaves_of_a_thick_roof_meet_at_the_corner() {
+    // A roof thick enough that its two lines are well apart on screen: a click near the next eave's other line went to it, a
+    // second fascia at another height that missed the first at the corner.
+    let thick = r#"type {"category": "roof", "name": "Thick", "layers": [{"function": "structure", "thickness": 250, "material": "Wood"}]}
+modify {"id": ROOF_ID, "type": "Thick"}"#;
+    let mut h = app(ROOF);
+    let (id, _) = the_roof(&h);
+    for line in thick.replace("ROOF_ID", &id.to_string()).lines() {
+        let (cmd, params) = line.split_once(' ').unwrap();
+        h.state_mut().run(cmd, serde_json::from_str(params).unwrap()).unwrap_or_else(|| panic!("{line}"));
+    }
+    press(&mut h, "Default 3D View");
+    cornice_tool(&mut h);
+    h.run();
+    let (_, r) = the_roof(&h);
+    let z = h.state().session.model.roof_eave_height(&r);
+    let top = z + 250.0 / 30f64.to_radians().cos();
+    let at = hover(&mut h, [4000.0, 0.0, top]);
+    click_at(&mut h, at);
+    let (low, high) = (h.state().screen3([8000.0, 3000.0, z]), h.state().screen3([8000.0, 3000.0, top]));
+    assert!(low.y - high.y > 14.0 && low.y - high.y < 30.0, "{low:?} {high:?}");
+    let at = low - vec2(0.0, 6.0);
+    h.hover_at(at);
+    h.run();
+    click_at(&mut h, at);
+    let f = the_roof(&h).1.fascias;
+    assert_eq!(f.iter().map(|f| (f.at, f.edges.clone())).collect::<Vec<_>>(), vec![(FasciaAt::Top, vec![0, 1])]);
+}
+
+#[test]
 fn fascia_places_the_type_the_type_selector_picks_and_edit_type_sets_its_profile_and_material() {
     // As Revit: the fascia type holds the profile and the material; the Type Selector picks it, and the Options Bar has no
     // profile of its own.
@@ -124,7 +160,7 @@ type {"category": "fascia", "name": "Board 1x8", "profile": "Board", "profile_ty
     );
     let mut h = app(&script);
     press(&mut h, "Default 3D View");
-    h.state_mut().set_tool(Tool::Fascia);
+    cornice_tool(&mut h);
     h.run();
     assert!(h.query_by_label("Profile:").is_none(), "no Profile on the Options Bar");
     press(&mut h, "Type Selector");
@@ -206,7 +242,7 @@ roof {"boundary": [[-600, -600], [8600, -600], [8600, 6600], [-600, 6600]], "slo
         for _ in 0..4 {
             h.run();
         }
-        h.state_mut().set_tool(Tool::Fascia);
+        cornice_tool(&mut h);
         h.run();
         let (_, r) = the_roof(&h);
         let z = h.state().session.model.roof_eave_height(&r);
@@ -308,6 +344,15 @@ fn a_click_on_a_fascia_selects_it_with_its_properties_flips_and_add_remove_segme
     for label in ["Add/Remove Segments", "Flip About Horizontal Axis", "Flip About Vertical Axis", "Vertical Profile Offset", "Length"] {
         assert!(h.query_by_label(label).is_some(), "{label}");
     }
+    // Its rows stand under group headers, as a wall sweep's and a soffit's do.
+    for group in ["Constraints", "Dimensions", "Identity Data"] {
+        assert!(h.query_by_label(group).is_some(), "{group}");
+    }
+    // Its Length printed with its unit, as a soffit's rows are.
+    let m = &h.state().session.model;
+    let length = m.units.with_unit(bimcraft_core::fascia::length(m, id, 0));
+    assert!(length.ends_with("mm") || length.contains('\'') || length.contains('"'), "{length}");
+    assert!(h.query_by_label(&length).is_some(), "{length}");
     // None of its roof's tools or Properties: Modify | Fascias is the fascia's.
     for label in ["Gable Edge", "Edit Boundary", "Edit roof pitches"] {
         assert!(h.query_by_label(label).is_none(), "{label}");
@@ -335,4 +380,391 @@ fn a_click_on_a_fascia_selects_it_with_its_properties_flips_and_add_remove_segme
     key(&mut h, Key::Delete);
     assert!(the_roof(&h).1.fascias.is_empty());
     assert!(h.state().session.model.elements.get(id).is_some(), "the roof kept");
+    // Nor does a second Delete take it: nothing is left selected.
+    assert!(h.state().selection.is_empty());
+    key(&mut h, Key::Delete);
+    assert!(h.state().session.model.elements.get(id).is_some(), "the roof still kept");
+}
+
+#[test]
+fn a_fascia_under_the_pointer_is_what_lights_and_tab_goes_on_to_its_roof() {
+    let mut h = wide(ROOF);
+    let (id, _) = the_roof(&h);
+    let r = h.state_mut().session.execute("fascia", &json!({"roof": id, "edges": [0], "type": "Cornice"}));
+    assert!(r.is_ok(), "{r:?}");
+    press(&mut h, "Default 3D View");
+    let q = on_fascia(&h, id, 0);
+    let at = hover(&mut h, q);
+    assert_eq!(h.state().sweep_hot(), Some((id, 0)), "the fascia, not its roof");
+    // On the roof's slope nothing of it lights but the roof.
+    let z = h.state().session.model.roof_eave_height(&the_roof(&h).1);
+    hover(&mut h, [4000.0, 1500.0, z + 1500.0 * 30f64.to_radians().tan() + 300.0]);
+    assert_eq!(h.state().sweep_hot(), None);
+    // Tab goes on to the roof, and a click there takes the roof.
+    hover(&mut h, q);
+    key(&mut h, Key::Tab);
+    assert_eq!(h.state().sweep_hot(), None, "Tab goes on to the roof");
+    click_at(&mut h, at);
+    assert_eq!((h.state().selection.clone(), h.state().fascia_selected()), (vec![id], None), "the roof itself");
+}
+
+/// `script`'s project as one from before the starter fascias: no fascia type, and none of the profiles in `script` but its own.
+fn with_no_fascia_type(h: &mut Harness<BimApp>) {
+    let s = &mut h.state_mut().session;
+    let mut m = (*s.model).clone();
+    let board = m.types.fascia["1x6"].profile.clone();
+    m.types.fascia.clear();
+    m.families.remove(&board);
+    m.sync_library();
+    s.reset(m, None);
+    h.run();
+}
+
+const HOUSE: &str = r#"roof {"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "slope": 30}"#;
+const PROFILE: &str = r#"family {"name": "Cornice", "category": "profile", "types": {"Small": {}}, "profile": [{"start": [0, 0], "end": [0, -200]}, {"start": [0, -200], "end": [100, -200]}, {"start": [100, -200], "end": [100, 0]}, {"start": [100, 0], "end": [0, 0]}]}"#;
+
+/// The middle of the south eave, under the cursor.
+fn south_eave(h: &mut Harness<BimApp>) -> Pos2 {
+    let z = h.state().session.model.roof_eave_height(&the_roof(h).1);
+    hover(h, [4000.0, 0.0, z])
+}
+
+#[test]
+fn a_new_project_places_a_fascia_at_once() {
+    for mut h in [app(HOUSE), bimcraft(HOUSE)] {
+        h.state_mut().open_sheet(Sheet::View3D);
+        h.run();
+        h.state_mut().set_tool(Tool::Fascia);
+        h.run();
+        assert_eq!(h.state().status.text, "");
+        assert!(h.query_by_label("Add 1x6 and 1x8").is_none(), "nothing to add");
+        let at = south_eave(&mut h);
+        click_at(&mut h, at);
+        assert_eq!(the_roof(&h).1.fascias[0].type_name, "1x6", "{}", h.state().status.text);
+    }
+}
+
+#[test]
+fn fascia_with_no_type_says_so_as_it_starts_and_adds_the_boards_from_the_options_bar() {
+    for mut h in [app(HOUSE), bimcraft(HOUSE)] {
+        with_no_fascia_type(&mut h);
+        h.state_mut().open_sheet(Sheet::View3D);
+        h.run();
+        h.state_mut().set_tool(Tool::Fascia);
+        h.run();
+        let status = &h.state().status;
+        assert!(status.text.contains("no fascia type yet") && !status.error, "said as the tool starts: {}", status.text);
+        // The eave lights under the cursor all the same, and a click says it again.
+        let at = south_eave(&mut h);
+        assert!(h.state().fascia_lit().is_some(), "the eave lights");
+        click_at(&mut h, at);
+        assert!(h.state().status.text.contains("Add 1x6 and 1x8"), "{}", h.state().status.text);
+        assert!(the_roof(&h).1.fascias.is_empty());
+        press(&mut h, "Add 1x6 and 1x8");
+        assert_eq!(h.state().fascia_type().as_deref(), Some("1x6"), "{}", h.state().status.text);
+        assert!(h.query_by_label("Add 1x6 and 1x8").is_none(), "gone once it is done");
+        let at = south_eave(&mut h);
+        click_at(&mut h, at);
+        assert_eq!(the_roof(&h).1.fascias[0].type_name, "1x6", "{}", h.state().status.text);
+    }
+}
+
+#[test]
+fn picking_a_loaded_profile_in_the_type_selector_makes_its_fascia_type() {
+    let mut h = app(&format!("{PROFILE}\n{HOUSE}"));
+    with_no_fascia_type(&mut h);
+    press(&mut h, "Default 3D View");
+    h.state_mut().set_tool(Tool::Fascia);
+    h.run();
+    press(&mut h, "Type Selector");
+    press(&mut h, "Cornice : Small");
+    assert_eq!(h.state().fascia_type().as_deref(), Some("Cornice : Small"), "{}", h.state().status.text);
+    let t = &h.state().session.model.types.fascia["Cornice : Small"];
+    assert_eq!((t.profile.as_str(), t.profile_type.as_str()), ("Cornice", "Small"));
+    let at = south_eave(&mut h);
+    click_at(&mut h, at);
+    assert_eq!(the_roof(&h).1.fascias[0].type_name, "Cornice : Small", "{}", h.state().status.text);
+    // Carried by a type now, it is offered as one no more.
+    assert!(h.state().fascia_profiles().is_empty());
+}
+
+#[test]
+fn with_a_profile_loaded_and_no_fascia_type_the_first_click_makes_the_type() {
+    let mut h = app(&format!("{PROFILE}\n{HOUSE}"));
+    with_no_fascia_type(&mut h);
+    press(&mut h, "Default 3D View");
+    h.state_mut().set_tool(Tool::Fascia);
+    h.run();
+    assert!(h.state().status.text.contains("Cornice : Small"), "says of what: {}", h.state().status.text);
+    let steps = h.state().session.history().len();
+    let at = south_eave(&mut h);
+    click_at(&mut h, at);
+    assert_eq!(the_roof(&h).1.fascias[0].type_name, "Cornice : Small", "{}", h.state().status.text);
+    assert_eq!(h.state().session.history().len(), steps + 1, "one step to undo");
+    // The next click goes on with it, round the corner.
+    let z = h.state().session.model.roof_eave_height(&the_roof(&h).1);
+    let at = hover(&mut h, [8000.0, 3000.0, z]);
+    click_at(&mut h, at);
+    let f = the_roof(&h).1.fascias;
+    assert_eq!((f.len(), f[0].edges.len()), (1, 2), "{}", h.state().status.text);
+}
+
+#[test]
+fn edit_type_with_no_fascia_type_makes_one_and_opens_it() {
+    // Of the project's own profile where it has one, else the starter boards; Duplicate then makes another.
+    for (script, name) in [(format!("{PROFILE}\n{HOUSE}"), "Cornice : Small"), (HOUSE.to_string(), "1x6")] {
+        let mut h = app(&script);
+        with_no_fascia_type(&mut h);
+        press(&mut h, "Default 3D View");
+        h.state_mut().set_tool(Tool::Fascia);
+        h.run();
+        press(&mut h, "Edit Type");
+        assert!(h.state().type_dialog.is_some(), "Type Properties: {}", h.state().status.text);
+        assert_eq!(h.state().fascia_type().as_deref(), Some(name));
+        press(&mut h, "Duplicate…");
+        press(&mut h, "Create");
+        press(&mut h, "OK");
+        assert_eq!(h.state().session.model.types.fascia.len(), if name == "1x6" { 3 } else { 2 }, "{}", h.state().status.text);
+    }
+}
+
+#[test]
+fn a_placed_fascia_takes_a_loaded_profile_in_one_step() {
+    let mut h = app(&format!("{PROFILE}\n{HOUSE}"));
+    press(&mut h, "Default 3D View");
+    let id = the_roof(&h).0;
+    h.state_mut().run("fascia", json!({"roof": id, "type": "1x6"}));
+    h.state_mut().selection = vec![id];
+    h.state_mut().fascia_sel = Some((id, 0));
+    h.run();
+    let steps = h.state().session.history().len();
+    h.get_all_by_label("Type").last().expect("the fascia's type").click();
+    h.run();
+    press(&mut h, "Cornice : Small");
+    assert_eq!(the_roof(&h).1.fascias[0].type_name, "Cornice : Small", "{}", h.state().status.text);
+    assert_eq!(h.state().session.history().len(), steps + 1, "one step to undo");
+}
+
+/// Screenshots of Roof: Fascia in a project with no fascia type, for a look (not a check).
+#[test]
+#[ignore]
+fn fascia_no_type_shots() {
+    use crate::style::Profile;
+    let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
+    let script =
+        format!("{}\n{PROFILE}\n{HOUSE}", r#"wall {"points": [[600,600],[7400,600],[7400,5400],[600,5400],[600,600]], "height": 3000}"#);
+    for (name, profile, dark) in [("rev-light", Profile::Rev, false), ("bimcraft-dark", Profile::BimCraft, true)] {
+        let mut h = super::software::drawn(&script, profile, dark, false);
+        with_no_fascia_type(&mut h);
+        h.state_mut().open_sheet(Sheet::View3D);
+        for _ in 0..4 {
+            h.run();
+        }
+        h.state_mut().set_tool(Tool::Fascia);
+        south_eave(&mut h);
+        let shoot = |h: &mut Harness<BimApp>, what: &str| {
+            let _ = h.render().unwrap().save(std::path::Path::new(&folder).join(format!("fascia-no-type-{what}-{name}.png")));
+        };
+        shoot(&mut h, "start");
+        press(&mut h, "Type Selector");
+        shoot(&mut h, "profiles");
+        h.key_press(Key::Escape);
+        h.run();
+        h.state_mut().set_tool(Tool::Fascia);
+        h.run();
+        press(&mut h, "Add 1x6 and 1x8");
+        let at = south_eave(&mut h);
+        click_at(&mut h, at);
+        shoot(&mut h, "placed");
+    }
+}
+
+#[test]
+fn a_click_on_a_gables_edge_runs_a_board_up_both_slopes_and_the_ribbon_and_properties_cut_its_foot() {
+    let mut h = app(ROOF);
+    // Room for End Cut, which folds to its list before the other panels of a full tab.
+    h.set_size(vec2(2200.0, 900.0));
+    h.run();
+    let (id, _) = the_roof(&h);
+    h.state_mut().run("modify", serde_json::json!({"id": id, "gables": [1, 3]})).expect("a gable at each end");
+    press(&mut h, "Default 3D View");
+    cornice_tool(&mut h);
+    h.run();
+    let (_, r) = the_roof(&h);
+    let z = h.state().session.model.roof_eave_height(&r);
+    // The south eave, then the east gable, pointed at half way up its south slope: both slopes light.
+    let at = hover(&mut h, [4000.0, 0.0, z]);
+    click_at(&mut h, at);
+    let at = hover(&mut h, [8000.0, 1500.0, z + 1500.0 * 30f64.to_radians().tan()]);
+    assert_eq!(h.state().fascia_lit().map(|g| (g.1, g.2)), Some((FasciaAt::Bottom, false)));
+    assert_eq!(h.state().fascia_lit_stretches(), 2, "the whole edge, up one slope and down the other");
+    click_at(&mut h, at);
+    let f = the_roof(&h).1.fascias;
+    assert_eq!(f.iter().map(|f| f.edges.clone()).collect::<Vec<_>>(), vec![vec![0, 1]], "one fascia, eave and gable");
+    hover(&mut h, [8000.0, 4500.0, z + 1500.0 * 30f64.to_radians().tan()]);
+    assert_eq!(h.state().fascia_lit().map(|g| g.2), Some(true), "on its other slope, the same edge: a click takes it off");
+    // Picked in Modify, it has an End Cut, on the ribbon and in Properties, with the level one's height.
+    press(&mut h, "Modify");
+    let at = hover(&mut h, [8060.0, 1500.0, z - 100.0 + 1500.0 * 30f64.to_radians().tan()]);
+    click_at(&mut h, at);
+    h.run();
+    assert_eq!(h.state().fascia_selected(), Some((id, 0)));
+    assert!(h.query_all_by_label("End Cut Offset").next().is_none());
+    let cut = |h: &Harness<BimApp>| the_roof(h).1.fascias[0].rake_cut;
+    press(&mut h, "Horizontal");
+    assert_eq!(cut(&h), bimcraft_core::fascia::RakeCut::Horizontal);
+    h.run();
+    assert!(h.query_all_by_label("End Cut Offset").next().is_some());
+    // In a window too narrow for all three, the panel's name says which one is on.
+    h.set_size(vec2(1280.0, 900.0));
+    h.run();
+    h.run();
+    assert!(h.query_all_by_label("End Cut: Horizontal ▾").next().is_some());
+    h.set_size(vec2(2200.0, 900.0));
+    h.run();
+    h.run();
+    assert!(h.query_all_by_label("End Cut: Horizontal ▾").next().is_none());
+    press(&mut h, "Perpendicular");
+    assert_eq!(cut(&h), bimcraft_core::fascia::RakeCut::Perpendicular);
+    press(&mut h, "Horizontal");
+    // Off the gable, it has none: the ribbon's buttons stay in their place, greyed.
+    h.state_mut().run("fascia_modify", serde_json::json!({"roof": id, "fascia": 0, "edges": [0]})).unwrap();
+    h.run();
+    assert!(h.query_all_by_label("End Cut Offset").next().is_none());
+    assert!(named_node(&h, "Horizontal").accesskit_node().is_disabled());
+}
+
+/// A half dormer: the south eave broken from x 3000 to 5000, back to a wall behind it. Edges 0 and 4 the eave, 1 and 3 the
+/// short edges back.
+fn half_dormer(h: &mut Harness<BimApp>) -> (Id, f64) {
+    let (id, _) = the_roof(h);
+    h.state_mut().run("delete", serde_json::json!({"ids": [id]})).expect("the plain roof gone");
+    let p = serde_json::json!({"boundary": [[0, 0], [3000, 0], [3000, 1000], [5000, 1000], [5000, 0], [8000, 0], [8000, 6000], [0, 6000]],
+        "slope": 30, "gables": [1, 2, 3, 5, 7], "offset": 2500});
+    h.state_mut().run("roof", p).expect("a roof with a notch in its eave");
+    h.state_mut().run("wall", serde_json::json!({"points": [[2000, 1200], [6000, 1200]], "height": 9000})).expect("its wall");
+    let (id, r) = the_roof(h);
+    (id, h.state().session.model.roof_eave_height(&r))
+}
+
+#[test]
+fn level_return_takes_the_fascia_round_a_half_dormers_corner_to_the_wall_in_any_order() {
+    use bimcraft_core::fascia::GableRun;
+    let mut h = app(ROOF);
+    let (id, z) = half_dormer(&mut h);
+    press(&mut h, "Default 3D View");
+    cornice_tool(&mut h);
+    h.run();
+    // The short edge first, then the eave it turns from.
+    h.state_mut().fascia_gable = GableRun::Return;
+    h.run();
+    assert!(h.query_all_by_label("Along a gable:").next().is_some());
+    let edge = [3000.0, 300.0, z + 300.0 * 30f64.to_radians().tan()];
+    let at = hover(&mut h, edge);
+    let (line, _, removing) = h.state().fascia_lit().expect("the return lights");
+    assert!(!removing && line.iter().all(|p| (p[2] - z).abs() < 1e-6), "level at the eave's height: {line:?}");
+    assert!(line.iter().any(|p| p[1] > 1000.0), "on to the wall: {line:?}");
+    click_at(&mut h, at);
+    let at = hover(&mut h, [1500.0, 0.0, z]);
+    click_at(&mut h, at);
+    let f = the_roof(&h).1.fascias;
+    assert_eq!(f.len(), 1, "one fascia: {f:?}");
+    let mut edges = f[0].edges.clone();
+    edges.sort_unstable();
+    assert_eq!((edges, f[0].gable), (vec![0, 1], GableRun::Return));
+    // Following the roof now, a click on that edge says where the way it goes is changed, and changes nothing.
+    h.state_mut().fascia_gable = GableRun::Roof;
+    let at = hover(&mut h, edge);
+    click_at(&mut h, at);
+    assert!(h.state().status.error && h.state().status.text.contains("Along a Gable"), "{}", h.state().status.text);
+    assert_eq!(the_roof(&h).1.fascias[0].edges.len(), 2);
+    // In Properties: its way and its length, to the wall until one is typed.
+    press(&mut h, "Modify");
+    h.state_mut().select_fascia(id, 0);
+    h.run();
+    assert!(h.query_all_by_label("Along a Gable").next().is_some());
+    let field = |h: &Harness<BimApp>| h.get_by_role_and_label(Role::TextInput, "Return Length").value();
+    assert_eq!(field(&h).unwrap_or_default(), "", "blank: its hint says to the wall");
+    h.state_mut().run("fascia_modify", serde_json::json!({"roof": id, "fascia": 0, "return_length": 600})).unwrap();
+    h.run();
+    assert!(field(&h).is_some_and(|v| v.contains("600")));
+    h.state_mut().run("fascia_modify", serde_json::json!({"roof": id, "fascia": 0, "gable": "roof"})).unwrap();
+    h.run();
+    assert!(h.query_all_by_label("Return Length").next().is_none(), "only a level return has it");
+}
+
+/// Pictures of End Cut for looking at, in both looks and layouts: a board on a gable, one on an eave (greyed) and a narrow
+/// window. `BIMCRAFT_SHOTS=/dir cargo test -p bimcraft-ui-egui fascia_end_cut_shots -- --ignored`.
+#[test]
+#[ignore]
+fn fascia_end_cut_shots() {
+    use crate::style::Profile;
+    let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
+    let looks = [
+        ("rev-light", Profile::Rev, false, 1920.0, 1),
+        ("rev-dark", Profile::Rev, true, 1920.0, 1),
+        ("rev-eave", Profile::Rev, false, 1920.0, 0),
+        ("rev-1280", Profile::Rev, false, 1280.0, 1),
+        ("bimcraft-light", Profile::BimCraft, false, 1920.0, 1),
+        ("bimcraft-dark", Profile::BimCraft, true, 1920.0, 1),
+    ];
+    for (name, profile, dark, width, edge) in looks {
+        let mut h = super::software::drawn(ROOF, profile, dark, false);
+        h.set_size(vec2(width, 900.0));
+        let (id, _) = the_roof(&h);
+        h.state_mut().run("modify", serde_json::json!({"id": id, "gables": [1, 3]})).expect("a gable at each end");
+        h.state_mut().run("fascia", serde_json::json!({"roof": id, "edges": [edge], "type": "Cornice"})).expect("a fascia");
+        h.state_mut().open_sheet(Sheet::View3D);
+        for _ in 0..4 {
+            h.run();
+        }
+        h.state_mut().selection = vec![id];
+        h.state_mut().fascia_sel = Some((id, 0));
+        h.run();
+        if matches!(profile, Profile::Rev) {
+            press(&mut h, "Modify | Fascias");
+        }
+        for _ in 0..3 {
+            h.run();
+        }
+        let _ = h.render().unwrap().save(std::path::Path::new(&folder).join(format!("end-cut-{name}.png")));
+    }
+}
+
+/// Pictures of the level return for looking at: the Options Bar's choice with the return lit over a half dormer's short edge, and
+/// the fascia placed with its Properties. `BIMCRAFT_SHOTS=/dir cargo test -p bimcraft-ui-egui fascia_level_return_shots -- --ignored`.
+#[test]
+#[ignore]
+fn fascia_level_return_shots() {
+    use crate::style::Profile;
+    let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
+    let looks = [("rev-light", Profile::Rev, false), ("rev-dark", Profile::Rev, true), ("bimcraft-light", Profile::BimCraft, false)];
+    for (name, profile, dark) in looks {
+        let mut h = super::software::drawn(ROOF, profile, dark, false);
+        h.set_size(vec2(1920.0, 900.0));
+        let (id, z) = half_dormer(&mut h);
+        h.state_mut().open_sheet(Sheet::View3D);
+        for _ in 0..4 {
+            h.run();
+        }
+        h.state_mut().set_tool(Tool::Fascia);
+        h.state_mut().types.insert("fascia", "Cornice".into());
+        h.state_mut().fascia_gable = bimcraft_core::fascia::GableRun::Return;
+        h.run();
+        let at = hover(&mut h, [1500.0, 0.0, z]);
+        click_at(&mut h, at);
+        let at = hover(&mut h, [3000.0, 300.0, z + 300.0 * 30f64.to_radians().tan()]);
+        h.run();
+        let shot = |h: &mut Harness<BimApp>, what: &str| {
+            let _ = h.render().unwrap().save(std::path::Path::new(&folder).join(format!("level-return-{what}-{name}.png")));
+        };
+        shot(&mut h, "lit");
+        click_at(&mut h, at);
+        press(&mut h, "Modify");
+        h.state_mut().select_fascia(id, 0);
+        for _ in 0..4 {
+            h.run();
+        }
+        shot(&mut h, "placed");
+    }
 }

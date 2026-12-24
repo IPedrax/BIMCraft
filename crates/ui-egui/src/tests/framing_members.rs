@@ -324,3 +324,53 @@ fn picking_another_framing_rule_in_a_system_type_reaches_its_systems() {
     assert_eq!(system_rule(&h), (Some("B".into()), Some(600.0), Some(140.0)), "{}", h.state().status.text);
     assert!(auto_member_section(&h).iter().all(|(w, d)| (*w - 48.0).abs() < 1e-6 && (*d - 140.0).abs() < 1e-6), "the new section");
 }
+
+#[test]
+fn a_framing_types_size_species_grade_and_each_headers_size_are_typed_in_type_properties() {
+    // What a framing plan writes of its members: until now only the `type` command could give them.
+    let (mut h, _) = framed();
+    let name = bimcraft_core::framing::DEFAULT_TYPE;
+    h.state_mut()
+        .session
+        .execute("type", &json!({"category": "framing", "name": name, "headers": [{"up_to": 1250, "depth": 184, "plies": 2, "size": "2x8"}, {"depth": 235, "plies": 2}]}))
+        .unwrap();
+    h.run();
+    framing_type_dialog(&mut h);
+    let set = |h: &mut Harness<BimApp>, label: &str, nth: usize, value: &str| {
+        let field = h.query_all(By::new().role(Role::TextInput).label(label)).nth(nth).map(|n| n.accesskit_node().id()).unwrap();
+        h.get_by(|n| n.id() == field).scroll_to_me();
+        h.run();
+        let field = h.query_all(By::new().role(Role::TextInput).label(label)).nth(nth).map(|n| n.accesskit_node().id()).unwrap();
+        h.get_by(|n| n.id() == field).focus();
+        h.run();
+        h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+        if value.is_empty() {
+            h.key_press(Key::Delete);
+        } else {
+            h.get_by(|n| n.id() == field).type_text(value);
+        }
+        h.run();
+    };
+    set(&mut h, "Size", 0, "2x6");
+    set(&mut h, "Species", 0, "SPF");
+    set(&mut h, "Grade", 0, "No.2");
+    // The second header's size, typed; the first keeps the one it had, though its depth is typed over.
+    set(&mut h, "Header Size", 1, "2x10");
+    set(&mut h, "Header Depth", 0, "190");
+    press(&mut h, "OK");
+    let t = h.state().session.model.types.framing[name].clone();
+    assert_eq!(
+        (t.size.as_deref(), t.species.as_deref(), t.grade.as_deref()),
+        (Some("2x6"), Some("SPF"), Some("No.2")),
+        "{}",
+        h.state().status.text
+    );
+    let headers: Vec<(f64, Option<&str>)> = t.headers.iter().map(|x| (x.depth, x.size.as_deref())).collect();
+    assert_eq!(headers, [(190.0, Some("2x8")), (235.0, Some("2x10"))]);
+    // Cleared, a text is none again.
+    framing_type_dialog(&mut h);
+    set(&mut h, "Species", 0, "");
+    press(&mut h, "OK");
+    assert_eq!(h.state().session.model.types.framing[name].species, None, "{}", h.state().status.text);
+    assert_eq!(h.state().session.model.types.framing[name].grade.as_deref(), Some("No.2"));
+}

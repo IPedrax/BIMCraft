@@ -219,11 +219,12 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
     let index = after.wall_index();
     let thickest =
         [before, after].iter().flat_map(|m| m.types.wall.values().map(|t| t.thickness)).filter(|t| t.is_finite()).fold(0.0, f64::max);
+    let of_fascias = fascias_near(before, after, &changed, thickest);
     // What it holds nothing of yet that could have something: what touches it may give it some.
     let empty = kept.empty(after);
     let mut made: HashMap<Id, K::Of> = HashMap::new();
     // What is to be made next: what the edit touched, then what touches what came out otherwise.
-    let mut pending: BTreeSet<Id> = changed.clone();
+    let mut pending: BTreeSet<Id> = changed.iter().copied().chain(of_fascias).collect();
     // What came out otherwise in the round before, whose pointers either way are made in this one.
     let mut moved: Vec<Id> = Vec::new();
     for _ in 0..ROUNDS {
@@ -313,6 +314,58 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
         pending.retain(|id| !made.contains_key(id));
     }
     Made::Whole
+}
+
+/// The roofs whose fascias may end elsewhere since `before` for what `changed` near them, though it didn't touch them: a level
+/// return ends on whatever wall stands behind it, a horizontal cut on whatever low roof lies under its foot. Of them all, only
+/// those a changed wall or roof is, or was, near.
+fn fascias_near(before: &Model, after: &Model, changed: &BTreeSet<Id>, thickest: f64) -> Vec<Id> {
+    use crate::fascia::{level, rake};
+    let roofs: Vec<(Id, &crate::model::Roof, bool, bool)> = after
+        .rare("roof")
+        .into_iter()
+        .filter_map(|id| match after.elements.get(id)? {
+            e @ Element::Roof(r) => Some((id, r, level::seeks_a_wall(e), rake::lands(e))),
+            _ => None,
+        })
+        .filter(|(_, _, seeks, lands)| *seeks || *lands)
+        .collect();
+    if roofs.is_empty() {
+        return Vec::new();
+    }
+    let models = [before, after];
+    // What the edit touched, with what stands on a level or against a roof it moved.
+    let mut touched = changed.clone();
+    for (m, id) in models.iter().flat_map(|m| changed.iter().map(move |id| (*m, *id))) {
+        if let (Some(Element::Level(_) | Element::Roof(_)), Some(g)) = (m.elements.get(id), m.elements.guid(id)) {
+            touched.extend(m.lookup().referrers(&g));
+        }
+    }
+    let low: Vec<[f64; 4]> = models
+        .iter()
+        .flat_map(|m| touched.iter().filter_map(|id| m.elements.get(*id)))
+        .filter_map(|e| match e {
+            Element::Roof(o) => Some(crate::geom::ring_box(&o.boundary, REACH)),
+            _ => None,
+        })
+        .collect();
+    let meet = |a: &[f64; 4], b: &[f64; 4]| a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
+    let wall = |id: &Id| models.iter().any(|m| m.wall(*id).is_some());
+    let walls = touched.iter().any(wall);
+    // A wall joined to one that changed is cut otherwise at the join, so as far again as a wall is thick.
+    let grow = 2.0 * thickest + REACH;
+    let near_a_wall = |r: &crate::model::Roof| {
+        let b = crate::geom::ring_box(&r.boundary, level::PAST_EDGE);
+        walls && models.iter().any(|m| m.lookup().walls_near(b, grow).iter().any(|id| touched.contains(id)))
+    };
+    roofs
+        .into_iter()
+        .filter(|(_, r, seeks, lands)| {
+            let b = crate::geom::ring_box(&r.boundary, 0.0);
+            (*lands && low.iter().any(|o| meet(o, &b))) || (*seeks && near_a_wall(r))
+        })
+        .map(|(id, ..)| id)
+        .collect()
 }
 
 /// A project cutting component's authored voids follow its placement even when the component draws no solid.

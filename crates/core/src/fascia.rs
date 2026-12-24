@@ -1,10 +1,13 @@
-//! Fascias (Revit's Roof: Fascia): a profile family's cross-section carried along a roof's level eaves. Each is the roof's
+//! Fascias (Revit's Roof: Fascia): a profile family's cross-section carried along a roof's level eaves and up its gables
+//! ([`rake`]). Each is the roof's
 //! own (`Roof::fascias`), names the edges of its footprint it runs along, and is worked out from the roof whenever it is drawn,
 //! so it follows the roof's footprint, overhang, slope, level and offset.
 //!
 //! Its origin sits on the roof's outer edge (the footprint's edge, plumb) at the underside of the roof's build-up, or at its
 //! top (`at: top`): so a cornice drawn under its origin hangs under the deck, and the deck and its finish run over it. The
-//! profile's +x points out from the roof, its +y up, as every profile stands out from its host.
+//! profile's +x points out from the roof, its +y up, as every profile stands out from its host. On a roof with a two cut
+//! (`Roof::rafter_cut`) the bottom origin is the foot of its cut face, and on a Two Cut - Square the profile lies square to
+//! the slope, on that face ([`eave_origin`]).
 //!
 //! Two fascia runs mitre where their ends meet when they are the same fascia: the same profile family and type, flip and
 //! offsets, their origins at the same place (x, y and z). They may be runs of one fascia, of two on one roof, or of fascias
@@ -14,9 +17,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::geom::{P2, Region};
 use crate::ids::Id;
-use crate::model::{Element, Model, Roof, TOL};
+use crate::model::{Element, Model, RafterCut, Roof, TOL};
 use crate::view3d::P3;
-use crate::walls::sweeps::{Built, across};
+use crate::walls::sweeps::Built;
+
+pub mod level;
+pub mod rake;
+pub(crate) mod starters;
+
+pub use rake::{Kind, RakeCut, edge_kind};
 
 /// How many fascias one roof holds.
 pub const MAX_FASCIAS: usize = 64;
@@ -52,7 +61,7 @@ pub struct FasciaType {
 /// moved `horizontal` mm out from the edge and `vertical` mm up, mirrored across its y axis when `flip` (Revit's Flip About
 /// Vertical Axis) and across its x axis when `upside_down` (Flip About Horizontal Axis), turned `angle` degrees about its
 /// origin (Revit's Angle: counter-clockwise with +x out and +y up), and marked `mark` (Revit's Mark).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Fascia {
     /// Its id and GUID, as a part's: given when it's made, kept while it stays where it is in the roof's list.
@@ -77,6 +86,45 @@ pub struct Fascia {
     pub angle: f64,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub mark: String,
+    /// How the lower ends of its boards up a gable are cut, and how far the level plane of a horizontal cut is moved up from the
+    /// roof's corner, mm. A run along an eave has neither.
+    #[serde(default, skip_serializing_if = "is_vertical")]
+    pub rake_cut: RakeCut,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub rake_cut_offset: f64,
+    /// What it does along a gable's edge: up the slope with the roof, or level round the corner of the eave.
+    #[serde(default, skip_serializing_if = "goes_with_the_roof")]
+    pub gable: GableRun,
+    /// How far a level return goes from the roof's corner, mm; none, to the wall behind it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub return_length: Option<f64>,
+}
+
+/// What a fascia does along a gable's edge.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum GableRun {
+    /// It follows the roof's edge: up each slope to the peak.
+    #[default]
+    Roof,
+    /// The eave's fascia returns: level from the corner to the wall behind, or as far as `return_length` says.
+    Return,
+}
+
+impl GableRun {
+    /// Both, with the name a command gives each.
+    pub const ALL: [(GableRun, &str); 2] = [(GableRun::Roof, "roof"), (GableRun::Return, "return")];
+}
+
+fn goes_with_the_roof(g: &GableRun) -> bool {
+    *g == GableRun::Roof
+}
+
+/// The longest level return a command takes, mm; it is held to its edge's length and [`MAX_FASCIA_OFFSET`] past it.
+pub const MAX_RETURN: f64 = 100_000.0;
+
+fn is_vertical(c: &RakeCut) -> bool {
+    *c == RakeCut::Vertical
 }
 
 /// How far a fascia's origin may stand off its edge, either way and up or down, in mm.
@@ -100,7 +148,8 @@ impl crate::library::HasPart for Fascia {
 }
 
 impl Fascia {
-    /// Whether it and `o` are the same fascia, so their runs mitre where their origins meet.
+    /// Whether it and `o` are the same fascia, so their runs mitre where their origins meet. Their rake cuts don't count: an
+    /// eave has none, and one edge up a gable takes a board once, however it is cut.
     fn same(&self, o: &Fascia) -> bool {
         self.type_name == o.type_name
             && self.flip == o.flip
@@ -142,55 +191,101 @@ pub fn eaves(m: &Model, r: &Roof) -> Vec<usize> {
     (0..r.edges().count()).filter(|k| not_an_eave(m, r, *k).is_none()).collect()
 }
 
-/// Edge `k` of roof `r`'s footprint the way a fascia runs along it: the roof on its left, so the profile's +x (out from the
-/// roof) is to its right.
-fn edge_run(r: &Roof, k: usize) -> Option<(P2, P2)> {
-    let mut first = 0;
-    for (ring, outer) in std::iter::once((&r.boundary, true)).chain(r.courtyards.iter().map(|c| (c, false))) {
-        let n = ring.len();
-        if k < first + n {
-            let i = k - first;
-            let (a, b) = (*ring.get(i)?, *ring.get((i + 1) % n)?);
-            // The roof is inside its boundary and outside its courtyards: on the left of a boundary turning
-            // counter-clockwise and of a courtyard turning clockwise.
-            let turned = (crate::geom::area(ring) < 0.0) == outer;
-            return Some(if turned { (b, a) } else { (a, b) });
-        }
-        first += n;
-    }
-    None
+/// The eaves of roof `r`, by its edges' numbers, each the way a fascia runs along it: the roof on its left, so the profile's +x
+/// (out from the roof) is to its right. As far along its edge as its own slope reaches (`Model::eave_extents`).
+fn edge_runs(m: &Model, r: &Roof) -> Vec<Option<(P2, P2)>> {
+    // The roof is inside its boundary and outside its courtyards: on the left of a boundary turning counter-clockwise and of
+    // a courtyard turning clockwise.
+    let turned = std::iter::once((&r.boundary, true))
+        .chain(r.courtyards.iter().map(|c| (c, false)))
+        .flat_map(|(ring, outer)| std::iter::repeat_n((crate::geom::area(ring) < 0.0) == outer, ring.len()));
+    m.eave_extents(r).into_iter().zip(turned).map(|(run, turned)| run.map(|(a, b)| if turned { (b, a) } else { (a, b) })).collect()
 }
 
-/// How high fascia `f`'s origin stands on roof `r`'s edge `k`, before its vertical offset: the underside of the roof at its
-/// eaves, or its top there, plumb over it.
-fn origin_z(m: &Model, r: &Roof, k: usize, f: &Fascia) -> f64 {
-    let z = m.roof_eave_height(r);
-    let under = match f.at {
-        FasciaAt::Bottom => return z,
-        FasciaAt::Top => m.types.roof.get(&r.type_name).map_or(0.0, |t| t.thickness),
-    };
+/// Where on a roof's eave the profile of a fascia (or anything else hung along it) has its origin, before its own offsets.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct EaveOrigin {
+    /// How high it stands, mm.
+    pub z: f64,
+    /// How far in from the footprint's edge it stands, mm: the foot of a Two Cut - Square face, else none.
+    pub inward: f64,
+    /// How far the profile turns toward the roof, degrees: a Two Cut - Square eave's slope, so it lies on the face, else none.
+    pub tilt: f64,
+}
+
+/// The origin on the eave of roof `r`'s edge `k`, at its underside or its top (`at`), as its Rafter Cut ends it. A plumb
+/// eave: its underside, or its top plumb over it. Two Cut - Plumb: the foot of its plumb face, Fascia Depth down from the
+/// top, or the top. Two Cut - Square: the foot of its square face or its top, turned square to the slope. The one place that
+/// says where an eave is, for all that hangs from it.
+pub(crate) fn eave_origin(m: &Model, r: &Roof, k: usize, at: FasciaAt) -> EaveOrigin {
+    let under = m.eave_height(r, k);
+    let thick = m.types.roof.get(&r.type_name).map_or(0.0, |t| t.thickness);
     let slope = if r.slope == 0.0 { 0.0 } else { r.edge_slopes().get(k).copied().unwrap_or(r.slope) };
-    z + under / slope.to_radians().cos().max(1e-6)
+    let (sin, cos) = (slope.to_radians().sin(), slope.to_radians().cos().max(1e-6));
+    let top = under + thick / cos;
+    // A flat roof's edge is never cut (`Model::roof_eave_cuts`). A depth past the thickness cuts no more than all of it.
+    let cut = if slope == 0.0 { RafterCut::Plumb } else { r.rafter_cut };
+    let depth = r.fascia_depth.max(0.0);
+    let level = |z| EaveOrigin { z, inward: 0.0, tilt: 0.0 };
+    match (cut, at) {
+        (RafterCut::Plumb, FasciaAt::Bottom) => level(under),
+        (RafterCut::Plumb | RafterCut::TwoCutPlumb, FasciaAt::Top) => level(top),
+        (RafterCut::TwoCutPlumb, FasciaAt::Bottom) => level(top - depth.min(thick / cos)),
+        (RafterCut::TwoCutSquare, FasciaAt::Top) => EaveOrigin { z: top, inward: 0.0, tilt: slope },
+        (RafterCut::TwoCutSquare, FasciaAt::Bottom) => {
+            let d = depth.min(thick);
+            EaveOrigin { z: top - d * cos, inward: d * sin, tilt: slope }
+        }
+    }
 }
 
-/// One straight run of a fascia: where its origin starts and ends, at height `z`, and the way it runs.
+/// The Fascia Depth a roof's eave starts with when a two cut is first chosen for it: as deep as the first fascia it has, else
+/// half its thickness, to 10 mm (1/2" in an imperial project), never past its thickness. So the cut shows a face to fasten to,
+/// not a knife edge.
+pub fn first_depth(m: &Model, r: &Roof) -> f64 {
+    let thick = m.types.roof.get(&r.type_name).map_or(0.0, |t| t.thickness);
+    let board = r.fascias.iter().find_map(|f| {
+        let t = m.types.fascia.get(&f.type_name)?;
+        let regions = m.families.get(&t.profile)?.profile_regions(&t.profile_type, &Default::default()).ok()?;
+        let (lo, hi) = regions.iter().flat_map(|g| g.outer.iter()).fold((f64::MAX, f64::MIN), |(lo, hi), q| (lo.min(q.1), hi.max(q.1)));
+        (hi - lo > TOL && (hi - lo).is_finite()).then_some(hi - lo)
+    });
+    let step = if m.units.imperial() { 12.7 } else { 10.0 };
+    board.unwrap_or_else(|| ((thick / 2.0 / step).round() * step).max(step)).min(thick)
+}
+
+/// One straight run of a fascia: the edge it runs along from `a` to `b`, and where on that eave its origin is. The run stays
+/// on the footprint's edge, so its corners mitre as a plumb eave's; its profile stands in from it.
 #[derive(Clone, Copy)]
 struct Run {
     a: P2,
     b: P2,
-    z: f64,
+    on: EaveOrigin,
+    ends: [End; 2],
 }
 
-/// Fascia `f`'s runs on roof `r`: one for each of its edges that is a level eave of the roof now (one that isn't, a roof
-/// edited under it, is left out until it is again).
+/// How a run ends.
+#[derive(Clone, Copy)]
+enum End {
+    /// At a corner of the roof: mitred with the same fascia where one meets it, else square, `past` mm on.
+    Corner { past: f64 },
+    /// In the plane of this normal, meeting nothing: a bend up a gable, a wall, a return's free end.
+    Cut(P3),
+}
+
+/// Fascia `f`'s level runs on roof `r`: one for each of its edges that is a level eave of the roof now (one that isn't, a roof
+/// edited under it, is left out until it is again), and its level pieces along the gables ([`level`]).
 fn runs(m: &Model, r: &Roof, f: &Fascia) -> Vec<Run> {
+    let along = edge_runs(m, r);
+    let ends = [End::Corner { past: 0.0 }; 2];
     f.edges
         .iter()
         .filter(|k| not_an_eave(m, r, **k).is_none())
         .filter_map(|k| {
-            let (a, b) = edge_run(r, *k)?;
-            (a.dist(b) > TOL).then(|| Run { a, b, z: origin_z(m, r, *k, f) })
+            let (a, b) = along.get(*k).copied().flatten()?;
+            (a.dist(b) > TOL).then(|| Run { a, b, on: eave_origin(m, r, *k, f.at), ends })
         })
+        .chain(level::runs(m, r, f).0)
         .collect()
 }
 
@@ -218,63 +313,112 @@ fn partners(m: &Model, r: &Roof, f: &Fascia) -> Vec<Run> {
     out
 }
 
-/// The way the run among `partners` that meets a run going way `d` end to end at `at`, height `z`, runs, if one does: the
+/// The way the run among `partners` that meets a run going way `d` end to end at `at`, its origin `on` the same place on its
+/// eave (as high, as far in, turned as far), runs, if one does: the
 /// first found, `partners` putting the roof's own first. `ends_here` looks for one whose run ends at `at` (it comes before),
 /// else one that starts there. A run going back along the same line (another roof's, on an edge the two share) is no corner.
-fn meeting(partners: &[Run], at: P2, z: f64, d: P2, ends_here: bool) -> Option<P2> {
+fn meeting(partners: &[Run], at: P2, on: EaveOrigin, d: P2, ends_here: bool) -> Option<P2> {
     partners.iter().find_map(|run| {
-        let end = if ends_here { run.b } else { run.a };
+        let (end, how) = if ends_here { (run.b, run.ends[1]) } else { (run.a, run.ends[0]) };
+        if matches!(how, End::Cut(_)) {
+            return None;
+        }
         let e = (run.b - run.a).unit();
         let back = e.0 * d.0 + e.1 * d.1 < -0.99;
-        (end.dist(at) <= TOL && (run.z - z).abs() <= TOL && !back).then_some(e)
+        let same = (run.on.z - on.z).abs() <= TOL && (run.on.inward - on.inward).abs() <= TOL && (run.on.tilt - on.tilt).abs() <= 1e-6;
+        (end.dist(at) <= TOL && same && !back).then_some(e)
     })
 }
 
-/// Fascia `f` of roof `r`, worked out: one piece for each run, its ends mitred where the same fascia meets them, else square.
-fn mesh(m: &Model, r: &Roof, f: &Fascia) -> Result<Vec<Built>, String> {
+impl Run {
+    /// The way the same fascia's run goes that meets its start (`end` 0) or its end (1), if one does.
+    fn met(&self, near: &[Run], end: usize) -> Option<P2> {
+        if matches!(self.ends.get(end), Some(End::Cut(_))) {
+            return None;
+        }
+        meeting(near, if end == 0 { self.a } else { self.b }, self.on, (self.b - self.a).unit(), end == 0)
+    }
+}
+
+/// How far a fascia's section reaches from its origin: in from the roof's edge and out, down and up.
+struct Section {
+    lo: f64,
+    hi: f64,
+    bottom: f64,
+    top: f64,
+}
+
+/// Fascia `f`'s section, its profile placed as its offsets, angle and flips say, and how far it reaches.
+fn section(m: &Model, f: &Fascia) -> Result<(Vec<Region>, Section), String> {
     let t = m.types.fascia.get(&f.type_name).ok_or("no fascia type")?;
     let fam = m.families.get(&t.profile).ok_or("no profile")?;
     let regions: Vec<Region> = fam.profile_regions(&t.profile_type, &Default::default())?;
     // Upside down is mirrored across x: the same as mirrored across y and turned half round.
     let angle = f.angle + if f.upside_down { 180.0 } else { 0.0 };
-    let regions = crate::family::profile::placed(regions, P2(f.horizontal, f.vertical), angle, f.flip != f.upside_down);
+    let upright = crate::family::profile::placed(regions, P2(f.horizontal, f.vertical), angle, f.flip != f.upside_down);
+    if upright.iter().all(|g| g.outer.is_empty()) {
+        return Err("no profile".into());
+    }
+    let reach = reach(&upright);
+    Ok((upright, reach))
+}
+
+/// How far a section of `regions` reaches from its origin.
+fn reach(regions: &[Region]) -> Section {
     let (lo, hi, bottom, top) = regions
         .iter()
         .flat_map(|g| g.outer.iter())
         .fold((f64::MAX, f64::MIN, f64::MAX, f64::MIN), |(lo, hi, b, t), q| (lo.min(q.0), hi.max(q.0), b.min(q.1), t.max(q.1)));
-    if lo > hi {
-        return Err("no profile".into());
+    Section { lo, hi, bottom, top }
+}
+
+/// An eave's section as it stands there: in from the edge and turned square to the slope where the eave's cut is.
+fn on_eave(upright: &[Region], on: EaveOrigin) -> Vec<Region> {
+    match on {
+        EaveOrigin { inward: 0.0, tilt: 0.0, .. } => upright.to_vec(),
+        on => crate::family::profile::placed(upright.to_vec(), P2(-on.inward, 0.0), -on.tilt, false),
     }
+}
+
+/// Fascia `f` of roof `r`, worked out: one piece for each run, its ends mitred where the same fascia meets them, else square.
+fn mesh(m: &Model, r: &Roof, f: &Fascia) -> Result<Vec<Built>, String> {
+    let t = m.types.fascia.get(&f.type_name).ok_or("no fascia type")?;
+    let (upright, whole) = section(m, f)?;
     let near = partners(m, r, f);
     let mut out = Vec::new();
     for run in runs(m, r, f) {
+        let regions = on_eave(&upright, run.on);
+        let Section { lo, hi, bottom, top } = reach(&regions);
         let d = (run.b - run.a).unit();
-        let before = meeting(&near, run.a, run.z, d, true);
-        let after = meeting(&near, run.b, run.z, d, false);
-        let (mut xa, mut xb) = (across(before.unwrap_or(d), d), across(d, after.unwrap_or(d)));
-        let at = |p: P2| [p.0, p.1, run.z];
-        let flat = |v: P2| [v.0, v.1, 0.0];
-        let sweep =
-            |xa: P2, xb: P2| crate::family::forms::sweep_run(&regions, (at(run.a), flat(xa)), (at(run.b), flat(xb)), [0.0, 0.0, 1.0]);
+        let [mut start, mut end] = run.frames(run.met(&near, 0), run.met(&near, 1));
         // A run whose mitres can't be swept (they cross on a short run) is cut square, so it is built, not the whole
         // fascia lost.
-        let tris = match sweep(xa, xb) {
+        let tris = match crate::family::forms::sweep_cut(&regions, &[start, end]) {
             Ok(t) => t,
             Err(_) => {
-                (xa, xb) = (across(d, d), across(d, d));
-                sweep(xa, xb)?
+                [start, end] = Run { ends: [End::Corner { past: 0.0 }; 2], ..run }.frames(None, None);
+                crate::family::forms::sweep_cut(&regions, &[start, end])?
             }
         };
-        let mut footprint = vec![run.a + xa * lo, run.b + xb * lo, run.b + xb * hi, run.a + xa * hi];
+        // Its outline from above: a cut that leans takes the farther of its top and its bottom.
+        let corner = |(at, x, y): (P3, P3, P3), q: f64, on: f64| {
+            let lean = P2(y[0], y[1]).dot(d) * on;
+            P2(at[0], at[1]) + P2(x[0], x[1]) * q + d * (on * (lean * bottom).max(lean * top))
+        };
+        let mut footprint = vec![corner(start, lo, -1.0), corner(end, lo, 1.0), corner(end, hi, 1.0), corner(start, hi, -1.0)];
         if crate::geom::area(&footprint) < 0.0 {
             footprint.reverse();
         }
-        out.push(Built { tris, material: t.material.clone(), footprint, arc: None, bottom: run.z + bottom, top: run.z + top });
+        out.push(Built { tris, material: t.material.clone(), footprint, arc: None, bottom: run.on.z + bottom, top: run.on.z + top });
+    }
+    for run in rake::runs(m, r, f) {
+        out.push(run.built(&upright, (whole.lo, whole.hi), &t.material)?);
     }
     Ok(out)
 }
 
-/// How long fascia `n` of roof `id` is (Revit's Length): its origin's path, along each run it builds, out to its mitres.
+/// How long fascia `n` of roof `id` is (Revit's Length): its origin's path, along each run it builds, out to its mitres, and up
+/// each rake from cut to cut.
 pub fn length(m: &Model, id: Id, n: usize) -> f64 {
     let Some(Element::Roof(r)) = m.elements.get(id) else { return 0.0 };
     let Some(f) = r.fascias.get(n) else { return 0.0 };
@@ -282,11 +426,14 @@ pub fn length(m: &Model, id: Id, n: usize) -> f64 {
     runs(m, r, f)
         .into_iter()
         .map(|run| {
-            let d = (run.b - run.a).unit();
-            let xa = across(meeting(&near, run.a, run.z, d, true).unwrap_or(d), d);
-            let xb = across(d, meeting(&near, run.b, run.z, d, false).unwrap_or(d));
-            (run.a + xa * f.horizontal).dist(run.b + xb * f.horizontal)
+            let [(a, xa, _), (b, xb, _)] = run.frames(run.met(&near, 0), run.met(&near, 1));
+            // Its offsets turn with it on a square face, as its profile does.
+            let (sin, cos) = run.on.tilt.to_radians().sin_cos();
+            let out = f.horizontal * cos + f.vertical * sin - run.on.inward;
+            let at = |p: P3, x: P3| P2(p[0] + x[0] * out, p[1] + x[1] * out);
+            at(a, xa).dist(at(b, xb))
         })
+        .chain(rake::runs(m, r, f).iter().map(rake::RakeRun::length))
         .sum()
 }
 
@@ -366,6 +513,12 @@ pub fn preview(m: &Model, id: Id, f: &Fascia) -> Vec<[P3; 3]> {
     mesh(m, r, f).map(|b| b.into_iter().flat_map(|b| b.tris).collect()).unwrap_or_default()
 }
 
+/// How many level pieces of fascia `n` of roof `id` are left out, too short for the joints of its profile.
+pub(crate) fn left_out(m: &Model, id: Id, n: usize) -> usize {
+    let Some(Element::Roof(r)) = m.elements.get(id) else { return 0 };
+    r.fascias.get(n).map_or(0, |f| level::runs(m, r, f).1)
+}
+
 /// The level eave of the roofs `shown` nearest plan point `p`, within `within` mm: the roof's id and the edge's number, what
 /// the Fascia tool picks.
 pub fn eave_near(m: &Model, p: P2, within: f64, shown: &dyn Fn(Id) -> bool) -> Option<(Id, usize)> {
@@ -375,8 +528,9 @@ pub fn eave_near(m: &Model, p: P2, within: f64, shown: &dyn Fn(Id) -> bool) -> O
         if !shown(rid) {
             continue;
         }
+        let along = edge_runs(m, r);
         for k in eaves(m, r) {
-            let Some((a, b)) = edge_run(r, k) else { continue };
+            let Some((a, b)) = along.get(k).copied().flatten() else { continue };
             let d = crate::geom::dist_to_segment(p, a, b);
             if d <= within && best.is_none_or(|(bd, ..)| d < bd) {
                 best = Some((d, rid, k));
@@ -386,30 +540,74 @@ pub fn eave_near(m: &Model, p: P2, within: f64, shown: &dyn Fn(Id) -> bool) -> O
     best.map(|(_, id, k)| (id, k))
 }
 
+/// A straight stretch of a line a fascia's origin runs along on a roof's edge ([`edge_lines`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct EdgeLine {
+    pub edge: usize,
+    pub at: FasciaAt,
+    pub line: [P3; 2],
+    /// Whether the edge is a level eave, not a gable's.
+    pub eave: bool,
+}
+
+/// Every line a fascia could hang from on roof `id`, edge by edge and at each of [`ORIGINS`]: a level eave's one, or a gable's, one
+/// for each pitch. Worked out from the roof's faces, so kept with the model until an edit: the Fascia tool asks every roof's at
+/// each move of the pointer.
+pub(crate) fn edge_lines(m: &Model, id: Id) -> std::sync::Arc<Vec<EdgeLine>> {
+    m.derived.fascia_lines(m, id, || {
+        #[cfg(test)]
+        LINES_MADE.with(|n| n.set(n.get() + 1));
+        let Some(Element::Roof(r)) = m.elements.get(id) else { return Vec::new() };
+        let (level, along) = (eaves(m, r), edge_runs(m, r));
+        let faces = if level.len() < r.edges().count() { rake::Faces::of(m, r) } else { None };
+        let up = faces.as_ref().and_then(|_| m.roof_uprights(r).ok()).unwrap_or_default();
+        let edges = (0..r.edges().count()).flat_map(|k| ORIGINS.map(|at| (k, at)));
+        edges
+            .flat_map(|(k, at)| {
+                let eave = level.contains(&k);
+                let lines = match &faces {
+                    _ if eave => along.get(k).copied().flatten().map(|run| line_on(m, r, k, run, at)).into_iter().collect(),
+                    Some(faces) if up.get(k) == Some(&true) => stretches(&faces.lines(r, k, at)),
+                    _ => Vec::new(),
+                };
+                lines.into_iter().map(move |line| EdgeLine { edge: k, at, line, eave })
+            })
+            .collect()
+    })
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many roofs' [`edge_lines`] this thread has worked out.
+    pub(crate) static LINES_MADE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// The eave edge `k` of roof `id` in the model, at the height a fascia with its origin `at` would stand: what a tool
 /// highlights under the cursor.
 pub fn eave_line(m: &Model, id: Id, k: usize, at: FasciaAt) -> Option<[P3; 2]> {
-    let Some(Element::Roof(r)) = m.elements.get(id) else { return None };
-    not_an_eave(m, r, k).is_none().then_some(())?;
-    let (a, b) = edge_run(r, k)?;
-    let probe = Fascia {
-        id: 0,
-        guid: Default::default(),
-        type_name: String::new(),
-        edges: vec![k],
-        horizontal: 0.0,
-        vertical: 0.0,
-        at,
-        flip: false,
-        upside_down: false,
-        angle: 0.0,
-        mark: String::new(),
-    };
-    let z = origin_z(m, r, k, &probe);
-    Some([[a.0, a.1, z], [b.0, b.1, z]])
+    edge_lines(m, id).iter().find(|l| l.eave && (l.edge, l.at) == (k, at)).map(|l| l.line)
 }
 
-/// The line of a level eave nearest pixel `at` of a 3D view seen by `cam`, within `within` pixels, of the roofs `shown`: the
+/// The line of a fascia's origin `at` on edge `k` of roof `r`, whose eave runs along `run`.
+fn line_on(m: &Model, r: &Roof, k: usize, (a, b): (P2, P2), at: FasciaAt) -> [P3; 2] {
+    let on = eave_origin(m, r, k, at);
+    // The roof is on the run's left.
+    let shift = (b - a).unit().perp() * on.inward;
+    let ((a, b), z) = ((a + shift, b + shift), on.z);
+    [[a.0, a.1, z], [b.0, b.1, z]]
+}
+
+/// The line of edge `k` of roof `id` a fascia with its origin `at` would run along, straight stretch by stretch: a level eave's
+/// one, or a gable's, one for each pitch. Empty where it can carry none.
+pub fn edge_line(m: &Model, id: Id, k: usize, at: FasciaAt) -> Vec<[P3; 2]> {
+    edge_lines(m, id).iter().filter(|l| (l.edge, l.at) == (k, at)).map(|l| l.line).collect()
+}
+
+fn stretches(lines: &[Vec<P3>]) -> Vec<[P3; 2]> {
+    lines.iter().flat_map(|l| l.windows(2).map(|w| [w[0], w[1]])).collect()
+}
+
+/// The line of a level eave or a gable's edge nearest pixel `at` of a 3D view seen by `cam`, within `within` pixels, of the roofs `shown`: the
 /// roof's id, the edge's number and the line on its edge ([`ORIGINS`]: its underside or its top, as Revit's two edges),
 /// what the Fascia tool picks there. Of two as near, the nearer the camera.
 pub fn eave_at(
@@ -421,12 +619,10 @@ pub fn eave_at(
 ) -> Option<(Id, usize, FasciaAt)> {
     let mut best: Option<(f64, f64, Id, usize, FasciaAt)> = None;
     for rid in m.rare("roof") {
-        let Some(Element::Roof(r)) = m.elements.get(rid) else { continue };
         if !shown(rid) {
             continue;
         }
-        for (k, line) in eaves(m, r).into_iter().flat_map(|k| ORIGINS.map(|l| (k, l))) {
-            let Some([p, q]) = eave_line(m, rid, k, line) else { continue };
+        for EdgeLine { edge: k, at: line, line: [p, q], .. } in edge_lines(m, rid).iter().copied() {
             let (p, q) = (cam.project(p), cam.project(q));
             if ![p.0, p.1, p.2, q.0, q.1, q.2].iter().all(|v| v.is_finite()) {
                 continue;
@@ -440,6 +636,49 @@ pub fn eave_at(
         }
     }
     best.map(|(.., id, k, line)| (id, k, line))
+}
+
+/// How near an edge, in pixels, the cursor is right on it: it is the edge meant, whichever the run is on.
+const RIGHT_ON: f64 = 3.0;
+
+/// Whether a click at pixel `at`, which found the edge `found`, goes to the edge `same` of that eave instead, the one the run
+/// is on: not where the cursor is right on `found`, nor where `same` is far off (three times the reach `within`).
+pub(crate) fn keeps_to(cam: &crate::view3d::Camera, at: (f64, f64), within: f64, found: &[[P3; 2]], same: &[[P3; 2]]) -> bool {
+    let gap = |line: &[[P3; 2]]| {
+        let gaps = line.iter().map(|s| {
+            let [p, q] = s.map(|p| cam.project(p));
+            crate::geom::dist_to_segment(P2(at.0, at.1), P2(p.0, p.1), P2(q.0, q.1))
+        });
+        gaps.fold(f64::NAN, f64::min)
+    };
+    // A line that doesn't project (NaN) is on neither side.
+    gap(found) > RIGHT_ON && gap(same) <= 3.0 * within
+}
+
+/// What a click at pixel `at` hangs a fascia of type `type_name` from: the eave [`eave_at`] finds, but on the line of it the
+/// fascia `current` the clicks go on with is on, and with none on its underside, so that the fascias of neighbouring eaves
+/// meet at the corner. Right on its other line, or where that line has a fascia of the type already, which the click takes
+/// off, it is the line found.
+pub fn eave_for(
+    m: &Model,
+    cam: &crate::view3d::Camera,
+    at: (f64, f64),
+    within: f64,
+    shown: &dyn Fn(Id) -> bool,
+    type_name: &str,
+    current: Option<(Id, crate::ids::Guid)>,
+) -> Option<(Id, usize, FasciaAt)> {
+    let (id, k, line) = eave_at(m, cam, at, within, shown)?;
+    let found = Some((id, k, line));
+    let Some(Element::Roof(r)) = m.elements.get(id) else { return found };
+    let run = current.filter(|(roof, _)| *roof == id).and_then(|(_, guid)| r.fascias.iter().find(|f| f.guid == guid));
+    let same = run.filter(|f| f.type_name == type_name).map_or(FasciaAt::Bottom, |f| f.at);
+    let has = r.fascias.iter().any(|f| f.type_name == type_name && f.at == line && f.edges.contains(&k));
+    if same == line || has {
+        return found;
+    }
+    let keeps = keeps_to(cam, at, within, &edge_line(m, id, k, line), &edge_line(m, id, k, same));
+    if keeps { Some((id, k, same)) } else { found }
 }
 
 /// Edges `edges` of roof `old`, numbered again for `new`, the same roof after a command changed its footprint. Where the
@@ -559,7 +798,7 @@ pub(crate) fn check_types(m: &Model) -> Result<(), String> {
 
 /// Why roof `r`'s fascias can't be, if they can't: too many, a number out of the model's limits, an edge named twice or
 /// none, a profile that isn't a profile family of the project's or a type it hasn't, a material the library hasn't. An edge
-/// that isn't a level eave now (the roof edited under it) is no error: that run isn't built until it is one again.
+/// that can carry no fascia now (the roof edited under it) is no error: that run isn't built until it can again.
 pub(crate) fn check(m: &Model, r: &Roof, who: &str) -> Result<(), String> {
     if r.fascias.is_empty() {
         return Ok(());
@@ -588,6 +827,17 @@ pub(crate) fn check(m: &Model, r: &Roof, who: &str) -> Result<(), String> {
         if !f.angle.is_finite() || f.angle.abs() > MAX_FASCIA_ANGLE {
             return Err(format!("{what}: `angle` is in degrees, from -{MAX_FASCIA_ANGLE} to {MAX_FASCIA_ANGLE}, not {}", f.angle));
         }
+        if !f.rake_cut_offset.is_finite() || f.rake_cut_offset.abs() > MAX_FASCIA_OFFSET {
+            return Err(format!(
+                "{what}: `rake_cut_offset` is a height in mm from the roof's corner, -{MAX_FASCIA_OFFSET} to {MAX_FASCIA_OFFSET}, not {}",
+                f.rake_cut_offset
+            ));
+        }
+        if let Some(l) = f.return_length.filter(|l| !(1.0..=MAX_RETURN).contains(l)) {
+            return Err(format!(
+                "{what}: `return_length` is in mm from the roof's corner, 1 to {MAX_RETURN}, or null for to the wall, not {l}"
+            ));
+        }
         if f.mark.chars().count() > crate::model::MAX_TEXT {
             return Err(format!("{what}: `mark` is at most {} characters", crate::model::MAX_TEXT));
         }
@@ -601,10 +851,11 @@ pub(crate) fn check(m: &Model, r: &Roof, who: &str) -> Result<(), String> {
         }
         if !m.types.fascia.contains_key(&f.type_name) {
             let names: Vec<&str> = m.types.fascia.keys().map(String::as_str).collect();
+            let there = if names.is_empty() { "the project has none".to_string() } else { format!("there are: {}", names.join(", ")) };
             return Err(format!(
-                "{what}: there's no fascia type `{}` (there are: {}); make one with `type {{category: fascia, name, profile, profile_type}}`",
-                f.type_name,
-                names.join(", ")
+                "{what}: there's no fascia type `{}` ({there}); make one with `type {{category: fascia, name, profile, profile_type}}`, \
+                 or `fascia_starters` for plain boards",
+                f.type_name
             ));
         }
     }

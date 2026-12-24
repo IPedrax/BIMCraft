@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>CutHorizontal</title>
+<g transform="translate(0.8 0.4) scale(0.6200)">
+<g fill="none" stroke="#353535" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+<path d="M1.6 14.2 L15.6 14.2" stroke="#7fb0e0" stroke-width="2.4"/>
+<path d="M3 14.2 L21 2.5 L21 8.5 L12.23 14.2 Z"/>
+</g>
+</g>
+</svg>
