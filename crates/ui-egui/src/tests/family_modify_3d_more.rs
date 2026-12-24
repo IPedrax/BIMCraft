@@ -60,6 +60,7 @@ fn copy_multiple_in_3d_copies_at_each_click() {
 #[test]
 fn rotate_in_3d_turns_a_plane_alone() {
     let mut h = in_3d_of(&family_with(""));
+    super::family_views::narrow(&mut h);
     pick(&mut h, &[Picked::Plane(g(EDGE))]);
     command(&mut h, "Rotate");
     for _ in 0..2 {
