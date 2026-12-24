@@ -325,6 +325,9 @@ fn delete_with_a_sweep_picked_takes_the_sweep_off_and_leaves_the_wall() {
     key(&mut h, egui::Key::Delete);
     let w = h.state().session.model.wall(front).cloned();
     assert!(w.as_ref().is_some_and(|w| w.sweeps.is_empty()), "the wall stays, without its band");
+    // Nothing is left selected, so a second Delete doesn't take the wall.
+    key(&mut h, egui::Key::Delete);
+    assert!(h.state().session.model.wall(front).is_some(), "the wall still stays");
 }
 
 #[test]

@@ -26,9 +26,10 @@ pub(crate) struct Hover {
     pub(super) grip: Option<Grip>,
     pub(super) held: Option<f64>,
     pub(super) hot_grip: Option<Grip>,
-    /// The sweep under the pointer in Modify, lit in place of its wall, as Revit preselects it; Tab goes on to the wall.
+    /// The sweep under the pointer in Modify, lit in place of its wall, as Revit preselects it; Tab goes on to the wall. Or a
+    /// roof's fascia, likewise (`fascias.rs`): the wall or the roof, and which of its sweeps or fascias.
     pub(super) hot: Option<(Id, usize)>,
-    /// The sweep under the pointer that Tab went on from, to its wall, until the pointer leaves it.
+    /// The sweep (or fascia) under the pointer that Tab went on from, to its wall (or roof), until the pointer leaves it.
     pub(super) passed: Option<(Id, usize)>,
 }
 
@@ -519,7 +520,7 @@ const MAX_PIECES: usize = 4 * sweeps::MAX_SWEEP_TRIANGLES;
 /// The most pieces it looks at of one triangle.
 const MAX_LOOKS: usize = 512;
 
-/// A sweep's triangles laid over the picture in `tint`, as one mesh: only what is on screen or near it (a corner behind the
+/// A sweep's or a fascia's triangles laid over the picture in `tint`, as one mesh: only what is on screen or near it (a corner behind the
 /// eye projects far off, or not at all), and no more than a wall's sweeps may make, so the overlay stays a small draw. A
 /// triangle as long as its eave, seen close, runs far out of the picture: it is halved until the pieces in it are found.
 pub(super) fn paint_tris(p: &egui::Painter, tris: &[[P3; 3]], screen: &dyn Fn(P3) -> Pos2, tint: Color32) {

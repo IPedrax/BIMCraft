@@ -276,7 +276,7 @@ pub enum Tool {
     WallSweep,
     /// Wall: Reveal: the groove a click cuts in the wall under the cursor, at its height (`orbit/reveals.rs`).
     WallReveal,
-    /// Roof: Fascia: a click on a line of a roof's level eave (its underside or its top, as Revit's), lit before,
+    /// Roof: Fascia: a click on a line of a roof's level eave or gable edge (its underside or its top, as Revit's), lit before,
     /// runs the profile along it; a click on one that has it takes it off (`orbit/fascias.rs`).
     Fascia,
     /// Roof: Gutter: a click on a horizontal edge of a roof's eave or of a fascia hangs the profile along it, the edge lit
@@ -1681,6 +1681,8 @@ pub struct BimApp {
     fascia_current: Option<(Id, bimcraft_core::ids::Guid)>,
     /// The gutter Roof: Gutter's clicks go on with (its roof and GUID) until Restart Gutter; none, the next click starts one.
     gutter_current: Option<(Id, bimcraft_core::ids::Guid)>,
+    /// Which way Roof: Fascia goes along a gable's edge: its Options Bar's.
+    fascia_gable: bimcraft_core::fascia::GableRun,
     /// Whether Wall: Sweep places Vertical (up the wall where the cursor is) rather than Horizontal.
     sweep_vertical: bool,
     /// The wall sweep selected: its wall (the selection) and its index in the wall's sweeps (`orbit/sweep_edit.rs`).
@@ -2641,7 +2643,7 @@ const BY_FACE_TOOL: &str = msg!("Roof by Face");
 const BY_FACE_TIP: &str = msg!("Roof by Face (RB): a roof on the selected masses' top faces");
 const FASCIA_TOOL: &str = msg!("Roof: Fascia");
 const FASCIA_TIP: &str =
-    msg!("Roof: Fascia: in a 3D view, click a roof's level eaves to run a profile along them under the deck; corners mitre");
+    msg!("Roof: Fascia: in a 3D view, click a roof's eaves and gable edges to run a profile along them under the deck; corners mitre");
 const GUTTER_TOOL: &str = msg!("Roof: Gutter");
 const GUTTER_TIP: &str =
     msg!("Roof: Gutter: in a 3D view, click a roof's eave edge or a fascia's edge to hang a profile on it; corners mitre");
@@ -3108,6 +3110,7 @@ impl BimApp {
             mode_shown: 0,
             fascia_current: None,
             gutter_current: None,
+            fascia_gable: Default::default(),
             sweep_vertical: false,
             sweep_sel: None,
             fascia_sel: None,
@@ -6109,7 +6112,10 @@ impl BimApp {
         }
         // With a wall sweep picked (Modify | Wall Sweeps), that sweep, and never the wall.
         if let Some((wall, sweep)) = self.sweep_sel.take() {
-            self.run("wall_sweep_remove", json!({"wall": wall, "sweep": sweep}));
+            // Its wall is selected with it: let go, so that a second Delete doesn't take it.
+            if self.run("wall_sweep_remove", json!({"wall": wall, "sweep": sweep})).is_some() {
+                self.selection.clear();
+            }
             return;
         }
         // With a wall reveal picked, that reveal, and never the wall.
@@ -6122,7 +6128,9 @@ impl BimApp {
         }
         // With a fascia picked (Modify | Fascias), that fascia, and never the roof.
         if let Some((roof, fascia)) = self.fascia_sel.take() {
-            self.run("fascia_remove", json!({"roof": roof, "fascia": fascia}));
+            if self.run("fascia_remove", json!({"roof": roof, "fascia": fascia})).is_some() {
+                self.selection.clear();
+            }
             return;
         }
         // With a gutter picked, that gutter, and never the roof.
@@ -10787,7 +10795,7 @@ impl BimApp {
             }
             (Sheet::View3D, Tool::Fascia) => {
                 return msg!(
-                    "Point to a roof's eave: the edge nearest the cursor lights (its underside or its top). Click to hang a fascia from it, click one that has it to take it off; Esc ends."
+                    "Point to a roof's eave or gable: the edge nearest the cursor lights (its underside or its top). Click to hang a fascia from it, click one that has it to take it off; Esc ends."
                 );
             }
             (Sheet::Section(_), Tool::Fascia) => return msg!("Roof: Fascia works in 3D views: open one from the Project Browser."),
@@ -10893,7 +10901,7 @@ impl BimApp {
                 msg!("In a 3D view, point to a wall: the sweep follows the cursor's height on the face it is on. Click to place it.")
             }
             Tool::WallReveal => msg!("In a 3D view, a section or an elevation, click a wall to cut a groove along it."),
-            Tool::Fascia => msg!("In a 3D view, click a roof's level eaves to run a fascia along them."),
+            Tool::Fascia => msg!("In a 3D view, click a roof's eaves and gable edges to run a fascia along them."),
             Tool::Downspout => msg!("In a 3D view, click a gutter to run a downspout from it."),
             Tool::Gutter => msg!("In a 3D view, click a fascia or a roof's level eave to hang a gutter along it."),
             Tool::Soffit => msg!("Click in the plan to sketch the soffit's boundary."),

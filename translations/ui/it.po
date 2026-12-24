@@ -41353,6 +41353,83 @@ msgstr ""
 msgid "Tread Return"
 msgstr ""
 
+#: crates/ui-egui/src/orbit/fascias.rs:200
+msgid "Added fascia types 1x6 and 1x8. Click a roof's eave or gable edge to run a fascia along it."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:607
+msgid "Along a Gable"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:186
+msgid "Along a gable:"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:344
+msgid "Click a roof's eave or gable edge to run the fascia along it."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:415
+msgid "Click an eave or gable edge of the fascia's roof to add it to the fascia, or one it runs on to take it off."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:474
+#: crates/ui-egui/src/orbit/fascias.rs:620
+msgid "End Cut"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:587
+msgid "End Cut Offset"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:495
+msgid "End Cut is for a board up a gable edge"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:77
+msgid "Follows Roof"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:486
+msgid "Horizontal (level cut): the foot of a board up a gable, to land on a level cornice"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9206
+msgid "In a 3D view, click a roof's eaves and gable edges to run a fascia along them."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:78
+msgid "Level Return"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:491
+msgid "Perpendicular (square cut): the foot of a board up a gable, square to its length"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9124
+msgid "Point to a roof's eave or gable: the edge nearest the cursor lights (its underside or its top). Click to hang a fascia from it, click one that has it to take it off; Esc ends."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:591
+msgid "Return Length"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2367
+msgid "Roof: Fascia: in a 3D view, click a roof's eaves and gable edges to run a profile along them under the deck; corners mitre"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:353
+msgid "This edge has this fascia already, going the other way along the gable. Select the fascia and change Along a Gable in Properties."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:80
+msgid "To wall"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:481
+msgid "Vertical (plumb cut): the foot of a board up a gable, covering the end of the eave's fascia"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "Margine di rilegatura 0,75 in (19,05 mm)"
@@ -54401,4 +54478,19 @@ msgstr ""
 #~ msgstr ""
 #: crates/ui-egui/src/areas.rs:514
 #~ msgid "{} area lines are off the walls they were taken from."
+#~ msgstr ""
+#: crates/ui-egui/src/orbit/fascias.rs:502
+#~ msgid "End Cut Height Offset"
+#~ msgstr ""
+#: crates/ui-egui/src/orbit/fascias.rs:409
+#~ msgid "Horizontal: the foot of a board up a gable cut level with the roof's corner, to land on a level cornice"
+#~ msgstr ""
+#: crates/ui-egui/src/orbit/fascias.rs:414
+#~ msgid "Perpendicular: the foot of a board up a gable cut square to the slope"
+#~ msgstr ""
+#: crates/ui-egui/src/orbit/fascias.rs:404
+#~ msgid "Vertical: the foot of a board up a gable cut plumb, covering the end of the eave's fascia"
+#~ msgstr ""
+#: crates/ui-egui/src/orbit/fascias.rs:77
+#~ msgid "Follows the Roof"
 #~ msgstr ""

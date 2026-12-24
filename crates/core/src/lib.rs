@@ -206,6 +206,10 @@ mod family_type_param_tests;
 mod family_visibility_tests;
 pub mod fascia;
 #[cfg(test)]
+mod fascia_level_tests;
+#[cfg(test)]
+mod fascia_rake_tests;
+#[cfg(test)]
 mod fascia_tests;
 pub mod favorites;
 #[cfg(test)]

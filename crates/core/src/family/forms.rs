@@ -785,10 +785,17 @@ pub(crate) fn sweep_run(regions: &[Region], (a, xa): (P3, P3), (b, xb): (P3, P3)
 
 /// Carry a profile through all the frames of a wall sweep. Only the two ends are capped.
 pub(crate) fn sweep_frames(regions: &[Region], frames: &[(P3, P3)], up: P3) -> Result<Vec<[P3; 3]>, String> {
+    let frames: Vec<_> = frames.iter().map(|&(at, x)| (at, x, up)).collect();
+    sweep_cut(regions, &frames)
+}
+
+/// [`sweep_frames`] where each frame has a y of its own too, as a run up a slope needs: its ends' cuts lean, so its profile's
+/// axes are sheared into each.
+pub(crate) fn sweep_cut(regions: &[Region], frames: &[(P3, P3, P3)]) -> Result<Vec<[P3; 3]>, String> {
     if frames.len() < 2 {
         return Err("a sweep needs two ends".into());
     }
-    let st: Vec<_> = frames.iter().map(|&(at, x)| Station { at, x, y: up }).collect();
+    let st: Vec<_> = frames.iter().map(|&(at, x, y)| Station { at, x, y }).collect();
     let last = &st[st.len() - 1];
     let rings: Vec<&Vec<P2>> = regions.iter().flat_map(|r| std::iter::once(&r.outer).chain(&r.holes)).collect();
     if 2 * st.len() * rings.iter().map(|r| r.len()).sum::<usize>() > super::MAX_TRIANGLES {

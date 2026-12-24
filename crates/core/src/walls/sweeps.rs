@@ -364,7 +364,7 @@ pub(crate) fn along_face(m: &Model, id: Id, s: &WallSweep, p: P2) -> Option<(f64
 }
 
 /// The right of `d` in plan, square to it.
-fn right(d: P2) -> P2 {
+pub(crate) fn right(d: P2) -> P2 {
     P2(d.1, -d.0)
 }
 
