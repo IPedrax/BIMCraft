@@ -356,7 +356,8 @@ fn loose(m: &Model, ids: &[Id]) -> BTreeSet<Id> {
 fn brought_up(maker: &Maker, kept: Kept) -> Option<(Vec<Arc<Made>>, BTreeSet<Id>, usize)> {
     let m = maker.m;
     let names = maker.names();
-    let reach = if maker.plain() { depends::reach(maker.cat, &listed(maker.sc), names.iter().map(String::as_str)) } else { Reach::Whole };
+    let reach =
+        if maker.plain() { depends::reach(m, maker.cat, &listed(maker.sc), names.iter().map(String::as_str)) } else { Reach::Whole };
     let mut ids: BTreeSet<Id> = depends::reached(m, &kept.of, reach, &changed(m, &kept.of))?;
     let Kept { mut rows, loose: mut free, .. } = kept;
     if ids.is_empty() {
