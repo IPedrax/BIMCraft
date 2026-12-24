@@ -444,6 +444,7 @@ const NOT_EDITED_AT_RANDOM: &[&str] = &[
     "cadimport",
     "circuit",
     "column",
+    "columnschedule",
     "curb",
     "detail",
     "detailgroup",
