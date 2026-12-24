@@ -13,7 +13,8 @@ mod tests {
             elevation {"facing":"south","name":"South"}
             @corner = detail_view {"view":"South","region":[[7000,0],[11000,3000]]}
             scale {"view":"@corner","scale":50}
-            sheet {"number":"A1","name":"Details","size":"A3","title_block":"none"}
+            family {"name":"Paper","category":"title_block","parameters":[{"name":"Sheet Width","kind":"length","value":420},{"name":"Sheet Height","kind":"length","value":297}],"types":{"A3":{}}}
+            sheet {"number":"A1","name":"Details","title_block":"Paper: A3"}
             place {"sheet":"A1","view":"@corner","at":[200,150]}"#,
         )
         .unwrap();
