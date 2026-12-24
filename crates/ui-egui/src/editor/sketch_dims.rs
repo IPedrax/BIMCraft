@@ -16,6 +16,7 @@ use bimcraft_core::family::{DimKind, DimRef, FamilyDimension, Val};
 use bimcraft_core::geom::P2;
 use bimcraft_core::ids::Guid;
 use bimcraft_core::model::Lock;
+use bimcraft_core::sketch::SketchLine;
 use egui::Pos2;
 use std::collections::BTreeSet;
 
@@ -43,11 +44,15 @@ impl SketchDims {
 
 /// Whether curves `a` and `b` are the same line, to a millionth of a millimetre.
 pub(super) fn same(a: &Curve, b: &Curve) -> bool {
+    same_within(a, b, 1e-6)
+}
+
+fn same_within(a: &Curve, b: &Curve, near: f64) -> bool {
     let (p, q) = (a.handles(), b.handles());
     matches!(a, Curve::Circle { .. }) == matches!(b, Curve::Circle { .. })
         && p.len() == q.len()
-        && p.iter().zip(&q).all(|(x, y)| x.dist(*y) <= 1e-6)
-        && (a.length() - b.length()).abs() <= 1e-6
+        && p.iter().zip(&q).all(|(x, y)| x.dist(*y) <= near)
+        && (a.length() - b.length()).abs() <= near
 }
 
 impl FamilyEditor {
@@ -185,14 +190,29 @@ impl FamilyEditor {
         }
     }
 
+    /// Where `flexed` (the sketch's family solved for `values`) has the sketch's lines.
+    fn flexed_lines(&self, flexed: &Family, values: &BTreeMap<String, Val>) -> Vec<(Guid, Curve)> {
+        let Some(s) = self.sketch.as_ref() else { return Vec::new() };
+        let Some(form) = flexed.forms.iter().find(|f| f.guid == s.guid) else { return Vec::new() };
+        let mut num = reader(values);
+        form.plane_lines().filter(|l| !l.guid.is_nil()).filter_map(|l| Some((l.guid, l.curve(&mut num).ok()?.curve))).collect()
+    }
+
+    /// Whether the sketch's labels, locks and EQ leave its lines where they are, for the type previewed; or why it doesn't solve.
+    pub(super) fn sketch_stands(&self) -> Result<bool, String> {
+        let f = self.sketch_family()?;
+        let values = self.sketch_values(&f);
+        let flexed = f.flexed(&values).map_err(dims::said)?;
+        let to = self.flexed_lines(&flexed, &values);
+        let Some(s) = self.sketch.as_ref() else { return Ok(true) };
+        let stays = |l: &SketchLine| to.iter().find(|(g, _)| *g == l.guid).is_none_or(|(_, c)| same_within(&l.curve, c, 1e-3));
+        Ok(s.sketch.lines.iter().all(stays))
+    }
+
     /// The sketch's lines put where `flexed` (the sketch's family solved for `values`) has them: what a label, a lock or EQ
     /// moved, a step the sketch's Ctrl+Z takes back.
     fn drive_sketch(&mut self, flexed: &Family, values: &BTreeMap<String, Val>) {
-        let Some(s) = self.sketch.as_ref() else { return };
-        let Some(form) = flexed.forms.iter().find(|f| f.guid == s.guid) else { return };
-        let mut num = reader(values);
-        let moved: Vec<(Guid, Curve)> =
-            form.plane_lines().filter(|l| !l.guid.is_nil()).filter_map(|l| Some((l.guid, l.curve(&mut num).ok()?.curve))).collect();
+        let moved = self.flexed_lines(flexed, values);
         let Some(s) = self.sketch.as_mut() else { return };
         let mut any = false;
         let mut driven = std::mem::take(&mut s.driven);
@@ -472,7 +492,8 @@ pub(crate) fn dimension_bar(ui: &mut Ui, ed: &mut FamilyEditor, g: Guid, units: 
     let shown = now.map(|v| if angular { format!("{}", (v * 100.0).round() / 100.0) } else { units.length(v) }).unwrap_or_default();
     let key = UiId::unique(("family-sketch-dimension-value", g));
     let mut text = ui.data(|m| m.get_temp::<String>(key)).unwrap_or(shown);
-    let r = ui.add(TextEdit::singleline(&mut text).desired_width(90.0)).labelled_by(l.id);
+    // Its full width whatever the row has left: at the end of the Options Bar a text field shrinks to a figure.
+    let r = ui.add_sized([90.0, ui.spacing().interact_size.y], TextEdit::singleline(&mut text)).labelled_by(l.id);
     if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
         let v = if angular { text.trim().trim_end_matches('°').trim().parse::<f64>().ok() } else { units.parse(&text) };
         match v {

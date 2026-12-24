@@ -87,6 +87,8 @@ pub(crate) struct FormSketch {
     pub(crate) axis_tool: bool,
     /// The points clicked of the shape being drawn, and the last line's end and the way it ran there (Chain, Tangent End Arc).
     pub(crate) points: Vec<P2>,
+    /// The numbers typed for the next one.
+    pub(crate) typing: super::typed::Typed,
     last: Option<(P2, P2)>,
     /// Fillet Arc's first line.
     fillet: Option<usize>,
@@ -95,6 +97,8 @@ pub(crate) struct FormSketch {
     pub(crate) radius_on: bool,
     pub(crate) radius: String,
     pub(crate) offset: String,
+    /// The project's units, which the radius and the offset are typed in: the window's, given each frame.
+    units: bimcraft_core::units::Units,
     /// Where the cursor is on the plane, for the preview, snapped.
     pub(crate) hover: Option<P2>,
     /// What the cursor snapped to, for its marker.
@@ -352,8 +356,21 @@ impl FormSketch {
     }
 
     /// The Options Bar's settings, as the Draw panel's shapes take them.
+    /// The radius and the offset in the project's `units` from here on, what they were in the others' written over.
+    fn follow(&mut self, units: bimcraft_core::units::Units) {
+        if units == self.units {
+            return;
+        }
+        for text in [&mut self.radius, &mut self.offset] {
+            if let Some(mm) = self.units.parse(text) {
+                *text = units.field(mm);
+            }
+        }
+        self.units = units;
+    }
+
     pub(crate) fn options(&self) -> Options {
-        let number = |s: &str| s.trim().parse::<f64>().ok().filter(|x| x.is_finite());
+        let number = |s: &str| self.units.parse(s);
         Options {
             sides: self.sides.trim().parse::<usize>().unwrap_or(6).clamp(3, shapes::MAX_SIDES),
             radius: self.radius_on.then(|| number(&self.radius)).flatten().filter(|r| *r > 0.0),
@@ -397,7 +414,7 @@ impl FormSketch {
 
     /// A click at `p` on the plane: the next point of the shape (made once it has its points), or with Modify a line picked;
     /// `pick` is what Pick Lines finds there. What went wrong, if anything.
-    fn click(&mut self, p: P2, reach: f64, shift: bool, pick: &dyn Fn() -> Result<Picked, String>) -> Option<String> {
+    pub(super) fn click(&mut self, p: P2, reach: f64, shift: bool, pick: &dyn Fn() -> Result<Picked, String>) -> Option<String> {
         // Trim/Extend to Corner: two lines, each on the part to keep.
         if let Some(first) = self.trim {
             let Some(i) = self.sketch.line_at(p, reach) else {
@@ -557,7 +574,9 @@ impl FormSketch {
             _ => None,
         };
         let lit: Vec<usize> = self.fillet.into_iter().chain(self.trim.flatten().map(|(i, _)| i)).collect();
-        self.sketch.paint(p, shown, hovered, cursor, &lit, &[]);
+        // A line picked says its length where its name would be.
+        let named = hovered.filter(|i| !self.sketch.picked.contains(i));
+        self.sketch.paint(p, shown, named, cursor, &lit, &[]);
         for l in self.sketch.lines.iter().filter(|l| is_axis(l)) {
             let pts: Vec<Pos2> = l.points().into_iter().filter_map(at).collect();
             if let [a, b] = pts.as_slice() {
@@ -856,7 +875,7 @@ impl FamilyEditor {
     }
 
     /// Sketch mode on: `lines` to begin with (its sketch: a profile, a Blend's base, a sweep's path), drawing with Line (a
-    /// revolve with no axis yet, with Axis Line).
+    /// revolve with no axis yet, with Axis Line); one there already opens in Modify, its lines to be picked.
     pub(super) fn start_form_sketch(&mut self, index: Option<usize>, kind: FormKind, void: bool, host: PlaneRef, lines: Vec<SketchLine>) {
         let edit = index.is_some();
         let revolve = kind == FormKind::Revolve;
@@ -867,7 +886,10 @@ impl FamilyEditor {
         let (from, to) = match kind {
             FormKind::Revolve => ("0", "360"),
             FormKind::Sweep | FormKind::SweptBlend | FormKind::Code => ("0", "0"),
+            // A round length in the project's own units.
+            FormKind::Blend if crate::length::units().imperial() => ("0", "914.4"),
             FormKind::Blend => ("0", "1000"),
+            FormKind::Extrusion if crate::length::units().imperial() => ("0", "304.8"),
             FormKind::Extrusion => ("0", "250"),
         };
         let had = index.and_then(|i| self.forms.get(i)).and_then(|ft| ft.form().ok()).map(|f| f.guid).filter(|g| !g.is_nil());
@@ -890,15 +912,17 @@ impl FamilyEditor {
             to: to.into(),
             material: String::new(),
             // A sweep's own mode draws nothing: Sketch Path opens the path's.
-            tool: (!kind.swept()).then_some(Shape::Line),
+            tool: (!kind.swept() && !edit).then_some(Shape::Line),
             axis_tool: false,
             points: Vec::new(),
+            typing: Default::default(),
             last: None,
             fillet: None,
             sides: "6".into(),
             radius_on: false,
             radius: "100".into(),
             offset: "0".into(),
+            units: Default::default(),
             hover: None,
             found: None,
             chain: true,
@@ -1483,8 +1507,10 @@ impl FamilyEditor {
         };
         let found = response.hover_pos().and_then(at).filter(|_| snapping).map(|raw| snap(s, raw));
         let hover = found.map(|f| f.at).or_else(|| response.hover_pos().and_then(at));
+        // What is typed for the shape being drawn decides the point; the pointer, the rest of it.
+        let hover = hover.map(|p| if s.types_numbers() { s.typed_point(p, options.units) } else { p });
         s.hover = hover;
-        s.found = found;
+        s.found = found.filter(|f| hover == Some(f.at));
         let hovered = hover.filter(|_| s.tool.is_none()).and_then(|p| s.sketch.line_at(p, reach));
         // A Modify tool's clicks let go where the lines or the picks changed since it last saw them.
         if s.edit.is_some() && s.edit_seen.as_ref().is_some_and(|(lines, picked)| *lines != s.sketch.lines || *picked != s.sketch.picked) {
@@ -1530,7 +1556,9 @@ impl FamilyEditor {
                 }
                 Some(p) => {
                     let shift = ui.input(|i| i.modifiers.shift);
+                    let p = if s.types_numbers() { s.typed_point(p, options.units) } else { p };
                     problem = s.click(p, reach, shift, &|| pick(pos));
+                    s.numbers_spent();
                 }
                 None if !usable => {
                     problem = Some(t("The view sees the work plane edge-on: sketch in a view that sees it flat, or in {3D}.").to_string())
@@ -1549,6 +1577,25 @@ impl FamilyEditor {
         s.track();
         s.paint(painter, screen, hovered);
         super::modify::paint_sketch_tool(s, painter, screen, &options, shift, &snaps);
+        // The numbers of the shape being drawn beside the pointer; the length of the line picked, at its middle.
+        let picked = s.picked_length().and_then(|(i, mm)| {
+            let l = s.sketch.lines.get(i)?;
+            Some(((l.start() + l.end()) * 0.5, options.units.with_unit(mm)))
+        });
+        let said = s.hover.and_then(|h| Some((h, s.reading(h, options.units)?))).or(picked);
+        if let Some((at, text)) = said
+            && let Some(at) = screen(at)
+        {
+            crate::canvas::tag(painter, at + egui::vec2(12.0, -12.0), egui::Align2::LEFT_BOTTOM, text);
+        }
+        // Which way the picked line's Length moves it.
+        for (at, out) in s.length_arrows() {
+            if let (Some(tail), Some(ahead)) = (screen(at), screen(at + out)) {
+                let way = (ahead - tail).normalized();
+                let ink = Stroke::new(2.0, crate::style::canvas_pal().accent);
+                painter.arrow(tail + way * 8.0, way * 18.0, ink);
+            }
+        }
         // The lines a paste would put where the pointer is.
         if let (Some(clip), Some(h)) = (s.pasting.as_ref(), s.hover)
             && let Some(c) = clip.centre()
@@ -1856,6 +1903,7 @@ pub(crate) fn options_bar(ui: &mut Ui, ed: &mut FamilyEditor, units: bimcraft_co
     let values = ed.values();
     let flat_view = ed.views.shown.is_some();
     let Some(s) = ed.sketch.as_mut() else { return };
+    s.follow(units);
     // A Modify tool on the lines: its options alone.
     if let Some(tool) = s.edit.as_mut() {
         if let Some(a) = super::modify::options_bar(ui, &mut ed.views.modify_options, tool, units) {
@@ -1899,11 +1947,13 @@ pub(crate) fn options_bar(ui: &mut Ui, ed: &mut FamilyEditor, units: bimcraft_co
     }
     if matches!(s.tool, Some(Shape::Inscribed | Shape::Circumscribed | Shape::Circle | Shape::Fillet)) {
         ui.checkbox(&mut s.radius_on, t("Radius"));
-        ui.add_enabled(s.radius_on, TextEdit::singleline(&mut s.radius).desired_width(70.0));
+        let r = ui.add_enabled(s.radius_on, TextEdit::singleline(&mut s.radius).desired_width(70.0));
+        crate::length::tidy(r, &mut s.radius, units);
     }
     if s.tool.is_some_and(|t| t.offsets() || t == Shape::PickLines) && !s.axis_tool {
         let l = ui.label(t("Offset"));
-        ui.add(TextEdit::singleline(&mut s.offset).desired_width(70.0)).labelled_by(l.id);
+        let r = ui.add(TextEdit::singleline(&mut s.offset).desired_width(70.0)).labelled_by(l.id);
+        crate::length::tidy(r, &mut s.offset, units);
     }
     // Lock (F10a): a line picked from a reference plane, a reference line or a form's line locked to it, as Align's padlock
     // locks it; with no Offset, and in a plan or an elevation, where Align works too. Kept for the session.
@@ -2277,6 +2327,7 @@ impl BimApp {
         let mut materials = vec![String::new()];
         materials.extend(ed.params.iter().filter(|p| p.kind == Holds::Material).map(|p| p.name.clone()));
         materials.extend(self.session.model.materials.keys().cloned());
+        let formulas = super::Formulas::of(ed, self.session.model.units);
         let Some(s) = ed.sketch.as_mut() else { return };
         if s.region.is_some() {
             ui.label(RichText::new(t("Filled Region")).strong());
@@ -2306,9 +2357,7 @@ impl BimApp {
                     _ => (msg!("Extrusion End"), msg!("Extrusion Start")),
                 };
                 for (label, text) in [(end, &mut s.to), (start, &mut s.from)] {
-                    let l = ui.label(t(label));
-                    ui.add(TextEdit::singleline(text).desired_width(120.0)).labelled_by(l.id);
-                    ui.end_row();
+                    super::extrusion::end_row(ui, (s.kind != FormKind::Revolve).then_some(s.units), &formulas, label, text);
                 }
             });
         }

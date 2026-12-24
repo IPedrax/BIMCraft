@@ -367,8 +367,16 @@ A formula (`family::eval`, `names`) reads numbers, comparisons, `if`, `and`, `or
 the family's parameters by name (names hold spaces and are case sensitive). A number in it takes a unit right after it
 (`UNITS`): `mm`, `cm`, `dm`, `m`, `mm²`, `cm²`, `m²`, `mm³`, `cm³`, `m³`, and `°` (or `º`) for degrees, each worked out into the
 family's own (mm, mm², mm³, degrees), so `if(Swing Angle = 90°, …)` and `if(Width > 52.6 mm, 1.2 m, 300 mm)` read as Revit's do,
-in a comparison or a result. A word after a number is a unit or refused, naming it and the units there are; no units are
-checked against each other (Revit's "inconsistent units" is not asked), and imperial feet and inches are not read.
+in a comparison or a result. Feet and inches read as drawings write them (`family/imperial.rs`): `in`, `ft`, `in²`, `ft²`, `in³`,
+`ft³`, or the marks `'` and `"` (a phone's curly ones too): `3 1/2"`, `6-1/2"`, `3/4"`, `2'-6"`, `2' 6 1/2"`, `2 ft 6 in`, and
+after feet the inch mark may be left out (`2'-6`). A dash with no space before it joins, one with a space takes away, so
+`3'-6"` is 42 inches and `3' - 6"` is 30. A whole number and a fraction (`3 1/2`) are one number with any unit or none. A word
+after a number is a unit or refused, naming it and the units there are; no units are
+checked against each other (Revit's "inconsistent units" is not asked). A bare length is in mm in the file and in every command, whatever the project's
+units. In a feet or inches project the window never leaves one unsaid (`editor::Formulas`, the core's `say_lengths`, which
+works out which bare numbers are lengths by what they stand with): one in a formula already is shown as `50 mm`, and one typed is
+stored with the mark a bare length has in the project's other fields (`Width - 2` as `Width - 2'`; in inches, `Width - 2"`). A
+formula only looked at is never rewritten. A metric project's formulas show and read as they are written.
 `renamed_in_formula` leaves a unit alone, so a parameter named `m` renamed keeps `2 m` as it was.
 
 Every formula a family holds is listed in one place (`validate::every_formula`: its parameters', its forms' sizes, profile,
@@ -1294,6 +1302,15 @@ plans and elevations show its test placement and nothing more (no selection, no 
 {3D}, its modelling view. None of this is a field of the family or a step of FORMAT: what a view keeps is the session's.
 
 ## Sketches of forms
+
+While a shape is drawn its numbers show by the pointer in the project's units, a line's length and angle or what the shape takes
+(`editor/typed.rs`, the core's `draw::numbers`, as in the project's views): digits type the first, Tab goes to the other, Enter
+or a click places the point, and Escape gives up the number before the chain. With one straight line picked its length shows on
+it and in the Options Bar's Length box; a length typed there moves the end farther from the family's origin (both ends by
+half where they are as far, so a centred shape stays centred; an arrow at each end that will move), and what joins it goes along
+up to the first line that can take the change in its own length, so a rectangle stays one and square corners stay square
+(`lengthened`). An end a label, a lock or EQ holds is passed over for the other; with both held the box is greyed. A sketch that is
+there already (Edit Extrusion) opens in Modify, a click picking a line; a new one opens with Line.
 
 F5, part of FORMAT 18. A form's profile is its `sketch` (`family/sketch.rs`): lines (`start`, `end`), arcs (`turn` degrees
 counter-clockwise from start to end) and whole circles (`centre`, `radius`) in its host plane's own axes, each number a number or a

@@ -79,6 +79,7 @@ pub mod icons;
 mod image_grips;
 mod inquiry;
 pub mod lang;
+mod length;
 mod leveltypes;
 mod linestyles;
 mod lineweights;
@@ -3264,6 +3265,7 @@ impl BimApp {
         self.keys(&ctx);
         self.family_keys(&ctx);
         self.os_requests(&ctx);
+        length::follow(self.session.model.units);
         self.dialog_answered(&ctx);
         self.watch_window(&ctx);
         let view = self.view_title(self.sheet);

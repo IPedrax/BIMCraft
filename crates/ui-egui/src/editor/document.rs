@@ -2128,6 +2128,9 @@ impl BimApp {
                 ui.label(t(name));
                 ui.separator();
                 super::sketch::options_bar(ui, ed, units);
+                if let Some(e) = super::typed::length_bar(ui, ed) {
+                    self.status = Status { text: e, error: true, folders: Vec::new() };
+                }
             });
             return true;
         }
@@ -2179,8 +2182,8 @@ impl BimApp {
             // How deep Create Form extrudes a closed profile.
             if lines {
                 ui.separator();
-                let l = ui.label(t("Depth (mm)"));
-                ui.add(egui::DragValue::new(&mut ed.modeller.depth).speed(5.).range(1.0..=100_000.0)).labelled_by(l.id);
+                let l = ui.label(t("Depth"));
+                ui.add(crate::length::model(&mut ed.modeller.depth, 1.0..=100_000.0)).labelled_by(l.id);
             }
             // Component's family and type (T6a).
             super::nested::placing_options(ui, ed);
@@ -2613,6 +2616,8 @@ impl BimApp {
     /// The chords a family tab takes from the registry: its own Save, Save As, Find, Undo and Redo, and the window's palettes
     /// and dialogs, which act the same there. A project tool's chord is the project's, and a family tab leaves it.
     const FAMILY_CHORDS: &'static [&'static str] = &[
+        "cmd.new",
+        "cmd.open",
         "cmd.save",
         "ui.file.save_as",
         "ui.find",
@@ -2686,6 +2691,14 @@ impl BimApp {
         if self.snap_once.is_some() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
             self.snap_once = None;
             return;
+        }
+        // The numbers of the shape being drawn, before a letter or Escape is read as anything else.
+        let units = self.session.model.units;
+        if !egui::Popup::is_any_open(ctx)
+            && let Some(s) = self.active_family_mut().and_then(|ed| ed.sketch.as_mut())
+            && let Some(e) = s.type_numbers(ctx, units)
+        {
+            self.status = Status { text: e, error: true, folders: Vec::new() };
         }
         // Letters typed, but not while a menu has the keys.
         if !egui::Popup::is_any_open(ctx) {
@@ -2900,14 +2913,16 @@ impl BimApp {
             ed.document.options_refused = Some((Draft::of(ed), why));
             (ok, apply) = (false, false);
         }
-        let closing = cancel || r.should_close() || ok;
+        // Asked once: the Escape it reads is spent.
+        let cancel = cancel || r.should_close();
+        let closing = cancel || ok;
         if closing {
             ed.types_closed();
             ed.document.options_refused = None;
             ed.document.category_filter.clear();
             ed.document.category_shown = false;
         }
-        if cancel || r.should_close() {
+        if cancel {
             if let Some(saved) = ed.document.dialog_saved.take() {
                 saved.restore(ed);
             }

@@ -529,7 +529,11 @@ pub(crate) fn options_bar(ui: &mut Ui, o: &mut Options, tool: &mut Tool, units: 
         }
         Tool::Offset => {
             let l = ui.label(t("Offset:"));
-            ui.add(TextEdit::singleline(&mut o.offset).desired_width(70.0).hint_text(units.name())).labelled_by(l.id);
+            crate::length::tidy(
+                ui.add(TextEdit::singleline(&mut o.offset).desired_width(70.0).hint_text(units.name())).labelled_by(l.id),
+                &mut o.offset,
+                units,
+            );
             ui.checkbox(&mut o.offset_copy, t("Copy"));
         }
         Tool::TrimTo { .. } | Tool::Split => {}

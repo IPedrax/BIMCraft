@@ -356,3 +356,64 @@ fn a_value_typed_a_key_at_a_time_stays_as_typed_until_the_field_is_left() {
     let set = f.types.values().find_map(|t| t.get("Depth")).and_then(|v| v.as_f64());
     assert!((set.unwrap() - 774.7).abs() < 0.01, "{set:?}");
 }
+
+#[test]
+fn a_formula_in_a_feet_project_is_typed_in_feet_and_inches_and_says_what_it_holds() {
+    let script = CABINET.replace("Width / 2", "Width / 2 + 50");
+    let mut h = app(&format!("units {{\"length\": \"ft-in\"}}\n{script}"));
+    h.set_size(vec2(1800.0, 1000.0));
+    h.state_mut().edit_family("Cabinet");
+    h.run();
+    press(&mut h, "Family Types");
+    let formula = |h: &Harness<BimApp>, k: usize| draft(h).parameters[k].formula.clone().unwrap_or_default();
+    // A bare length was always in mm: it says so, and looked at and left it is as it was.
+    let label = "Parameter Formula Height";
+    assert_eq!(value(&h, label).as_deref(), Some("Width / 2 + 50 mm"));
+    text_field(&h, label).focus();
+    h.run();
+    h.key_press(Key::Tab);
+    h.run();
+    assert_eq!(formula(&h, 1), "Width / 2 + 50");
+    let keys = |h: &mut Harness<BimApp>, label: &str, text: &str| {
+        text_field(h, label).focus();
+        h.run();
+        h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+        h.run();
+        for (k, c) in text.char_indices() {
+            h.event(egui::Event::Text(c.to_string()));
+            h.run();
+            assert_eq!(value(h, label).as_deref(), Some(&text[..k + c.len_utf8()]), "as typed so far");
+        }
+        h.key_press(Key::Tab);
+        h.run();
+    };
+    keys(&mut h, label, "Width - 2 * 3 1/2\"");
+    assert_eq!(formula(&h, 1), "Width - 2 * 3 1/2\"");
+    assert_eq!(value(&h, label).as_deref(), Some("Width - 2 * 3 1/2\""));
+    // A bare length typed is in feet, as in any field of a feet project, and says so once the field is left.
+    keys(&mut h, label, "Width - 2");
+    assert_eq!((formula(&h, 1).as_str(), value(&h, label).as_deref()), ("Width - 2'", Some("Width - 2'")));
+    let drives = bimcraft_core::family::eval(&formula(&h, 1), &mut |_| Ok(1000.0)).unwrap();
+    assert!((drives - 390.4).abs() < 1e-6, "{drives}");
+}
+
+/// What it looks like: `BIMCRAFT_SHOTS=<folder>` writes Family Types with formulas in feet and inches.
+#[test]
+#[ignore = "writes pictures: BIMCRAFT_SHOTS=folder"]
+fn formula_shots() {
+    use crate::style::Profile::{BimCraft, Rev};
+    let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let script = r#"units {"length": "ft-in"}
+family {"name": "Shelf Unit", "category": "generic", "parameters": [{"name": "Width", "value": 914.4}, {"name": "Depth", "value": 304.8}, {"name": "Side", "value": 19.05}, {"name": "Clear Width", "formula": "Width - 2 * Side"}, {"name": "Shelf Depth", "formula": "Depth - 1 1/2\""}, {"name": "Kick", "formula": "if(Depth > 1'-6\", 4\", 2 3/4\")"}, {"name": "Back", "formula": "Side / 2 + 3"}], "types": {"36\"": {}}, "forms": [{"profile": [[0, 0], ["Width", 0], ["Width", "Shelf Depth"], [0, "Shelf Depth"]], "to": "Side"}]}"#;
+    for (name, profile, dark) in
+        [("rev-light", Rev, false), ("rev-dark", Rev, true), ("bimcraft-light", BimCraft, false), ("bimcraft-dark", BimCraft, true)]
+    {
+        let mut h = super::software::drawn(script, profile, dark, false);
+        h.state_mut().edit_family("Shelf Unit");
+        h.run();
+        press(&mut h, "Family Types");
+        h.run_steps(5);
+        let _ = h.render().unwrap().save(std::path::Path::new(&folder).join(format!("formulas-{name}.png")));
+    }
+}

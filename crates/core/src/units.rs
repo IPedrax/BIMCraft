@@ -30,8 +30,8 @@ pub enum Units {
     FeetInches,
 }
 
-const INCH: f64 = 25.4;
-const FOOT: f64 = 304.8;
+pub(crate) const INCH: f64 = 25.4;
+pub(crate) const FOOT: f64 = 304.8;
 
 impl Units {
     pub const ALL: [Units; 6] = [Units::Millimetres, Units::Centimetres, Units::Metres, Units::Inches, Units::Feet, Units::FeetInches];
@@ -260,6 +260,24 @@ impl Units {
         // To the micron: what was typed exactly stays exact.
         let mm = (self.parse_exact(text)? * 1e3).round() / 1e3;
         mm.is_finite().then_some(mm + 0.0)
+    }
+
+    /// A length on a sheet, such as a text's height: in inches where the project is in feet or inches (`3/32"`, or `0.098"`
+    /// where no 1/64 is as long), else in mm, whatever metric unit the model is in.
+    pub fn paper(self, mm: f64) -> String {
+        if !self.imperial() {
+            return format!("{} mm", (mm * 100.0).round() / 100.0 + 0.0);
+        }
+        let n = (mm / INCH * 64.0).round();
+        if (n * INCH / 64.0 - mm).abs() < 0.01 {
+            return Units::Inches.fractional(mm, 6);
+        }
+        format!("{}\"", (mm / INCH * 1e3).round() / 1e3 + 0.0)
+    }
+
+    /// A length on a sheet as typed, mm: a bare number is in inches where the project is in feet or inches, else in mm.
+    pub fn parse_paper(self, text: &str) -> Option<f64> {
+        if self.imperial() { Units::Inches.parse(text) } else { Units::Millimetres.parse(text) }
     }
 
     /// [`Units::parse`], not rounded.
@@ -969,7 +987,7 @@ fn number(s: &str) -> Option<f64> {
     s.trim().parse::<f64>().ok().filter(|x| x.is_finite())
 }
 
-/// Inches typed: 6, 6.5, 6 1/2, or 1/2.
+/// Inches typed: 6, 6.5, 6 1/2, 6-1/2, or 1/2.
 fn inches(s: &str) -> Option<f64> {
     let fraction = |f: &str| {
         let (a, b) = f.split_once('/')?;
@@ -978,7 +996,12 @@ fn inches(s: &str) -> Option<f64> {
     };
     match s.split_whitespace().collect::<Vec<_>>().as_slice() {
         [whole, part] => Some(number(whole)? + fraction(part)?),
-        [one] if one.contains('/') => fraction(one),
+        [one] if one.contains('/') => match one.split_once('-') {
+            // `3--1/2` is a slip, not half an inch less.
+            Some((_, part)) if part.starts_with('-') => None,
+            Some((whole, part)) if !whole.is_empty() => Some(number(whole)? + fraction(part)?),
+            _ => fraction(one),
+        },
         [one] => number(one),
         _ => None,
     }
@@ -987,6 +1010,39 @@ fn inches(s: &str) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_length_on_paper_is_in_inches_or_millimetres_and_reads_back() {
+        let (m, ft) = (Units::Metres, Units::FeetInches);
+        assert_eq!((m.paper(2.5), ft.paper(2.38125), ft.paper(25.4)), ("2.5 mm".into(), "3/32\"".into(), "1\"".into()));
+        assert_eq!(ft.paper(2.5), "0.098\"", "no 1/64 is as long, and it doesn't pretend to be one");
+        assert_eq!((ft.paper(0.0), ft.paper(-3.175)), ("0\"".into(), "-1/8\"".into()));
+        assert_eq!((m.parse_paper("3"), ft.parse_paper("3")), (Some(3.0), Some(76.2)));
+        assert_eq!((ft.parse_paper("1/8"), ft.parse_paper("1/8\""), ft.parse_paper("2.5 mm")), (Some(3.175), Some(3.175), Some(2.5)));
+        for n in 0..200 {
+            let mm = ft.parse_paper(&format!("{n}/64")).unwrap();
+            assert_eq!(ft.parse_paper(&ft.paper(mm)), Some(mm), "{n}/64");
+        }
+    }
+
+    /// The ways feet, inches and fractions are typed.
+    #[test]
+    fn a_fraction_is_typed_after_a_space_or_a_hyphen() {
+        let ft = Units::FeetInches;
+        for (typed, inches) in [
+            ("3-1/2\"", 3.5),
+            ("3 1/2\"", 3.5),
+            ("3'-6-1/2\"", 42.5),
+            ("3' 6 1/2", 42.5),
+            ("3'6-1/2\"", 42.5),
+            ("-3-1/2\"", -3.5),
+            ("1/2\"", 0.5),
+            ("-1/2\"", -0.5),
+        ] {
+            assert_eq!(ft.parse(typed), Some(((inches * INCH * 1e3_f64).round()) / 1e3), "{typed}");
+        }
+        assert_eq!((ft.parse("3-\""), ft.parse("3-1/0\""), ft.parse("3--1/2\"")), (None, None, None));
+    }
 
     #[test]
     fn scales_are_named_and_read_as_the_units_draw_them() {
