@@ -1199,7 +1199,7 @@ msgstr "Додати посадку"
 msgid "Add Landings Due"
 msgstr "Додати посадки, що мають бути оплачені"
 
-#: crates/ui-egui/src/asset_manager/rows.rs:139
+#: crates/ui-egui/src/asset_manager/rows.rs:138
 msgid "Add Library…"
 msgstr ""
 
@@ -1476,7 +1476,7 @@ msgstr "Додано {} до проєкту"
 msgid "Added: {}. Skipped because the name is already taken: {}."
 msgstr "Додано: {}. Пропущено, оскільки імʼя вже зайнято: {}."
 
-#: crates/ui-egui/src/asset_manager/rows.rs:367
+#: crates/ui-egui/src/asset_manager/rows.rs:372
 msgid "Adding it brings in the types the project's family lacks"
 msgstr ""
 
@@ -1884,7 +1884,7 @@ msgstr "Вже в проєкті: {}"
 msgid "Already in this folder as this format"
 msgstr "Уже в цій папці як цей формат"
 
-#: crates/ui-egui/src/asset_manager/rows.rs:192
+#: crates/ui-egui/src/asset_manager/rows.rs:197
 msgid "Also adds"
 msgstr ""
 
@@ -4645,7 +4645,7 @@ msgstr ""
 msgid "Choose the points file."
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:353
+#: crates/ui-egui/src/asset_manager/rows.rs:358
 msgid "Choose {}"
 msgstr ""
 
@@ -8355,7 +8355,7 @@ msgstr "словник:"
 msgid "Did the surveyor's numbers change by a fixed amount? Type the change here and every location moves by it in one go, for example 5 m more elevation."
 msgstr "Чи змінилися цифри геодезиста на фіксовану суму? Введіть тут зміну, і кожна локація переміститься за нею одним рухом, наприклад, на 5 м більше висоти."
 
-#: crates/ui-egui/src/asset_manager/rows.rs:370
+#: crates/ui-egui/src/asset_manager/rows.rs:375
 msgid "Different in project"
 msgstr ""
 
@@ -13339,11 +13339,11 @@ msgstr "Перед видом"
 msgid "In it: {} and {}"
 msgstr "У ньому: {} і {}"
 
-#: crates/ui-egui/src/asset_manager/rows.rs:364
+#: crates/ui-egui/src/asset_manager/rows.rs:369
 msgid "In project"
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:362
+#: crates/ui-egui/src/asset_manager/rows.rs:367
 msgid "In project as {}"
 msgstr ""
 
@@ -17719,7 +17719,7 @@ msgstr "Нічого не скопійовано в буфер обміну."
 msgid "Nothing has that ID or GUID: {}"
 msgstr "Ніщо не має такого ідентифікатора чи GUID: {}"
 
-#: crates/ui-egui/src/asset_manager/rows.rs:269
+#: crates/ui-egui/src/asset_manager/rows.rs:274
 msgid "Nothing here has that name."
 msgstr ""
 
@@ -17740,7 +17740,7 @@ msgstr "У родині нічого не використовуваного."
 msgid "Nothing in the model moves, and the other locations and the map system stay."
 msgstr "Ніщо в моделі не рухається, а інші місця та система карт залишаються."
 
-#: crates/ui-egui/src/asset_manager/rows.rs:185
+#: crates/ui-egui/src/asset_manager/rows.rs:190
 msgid "Nothing in the project uses it."
 msgstr "Ніщо в проєкті не використовує його."
 
@@ -19702,7 +19702,7 @@ msgstr "Виберіть стіну, сітку або іншу лінію; то
 msgid "Pick an Area on the Map"
 msgstr "Виберіть область на карті"
 
-#: crates/ui-egui/src/asset_manager/rows.rs:154
+#: crates/ui-egui/src/asset_manager/rows.rs:159
 msgid "Pick an asset to see where it's used."
 msgstr "Виберіть актив, щоб побачити, де він використовується."
 
@@ -19773,7 +19773,7 @@ msgstr "Виберіть одну зі зʼєднаної пари, щоб зм�
 msgid "Pick one of a joined pair, to unjoin them."
 msgstr "Виберіть одну зі зʼєднаної пари, щоб розʼєднати їх."
 
-#: crates/ui-egui/src/asset_manager/rows.rs:154
+#: crates/ui-egui/src/asset_manager/rows.rs:159
 msgid "Pick one to see what comes in with it."
 msgstr ""
 
@@ -21699,7 +21699,7 @@ msgstr "Читання файлу IFC"
 msgid "Reading the file"
 msgstr "Читання файлу"
 
-#: crates/ui-egui/src/asset_manager/rows.rs:259
+#: crates/ui-egui/src/asset_manager/rows.rs:264
 msgid "Reading the library…"
 msgstr ""
 
@@ -22140,7 +22140,6 @@ msgstr "Повторно завантажено {}."
 msgid "Remember the key"
 msgstr "Памʼятайте ключ"
 
-#: crates/ui-egui/src/asset_manager/rows.rs:145
 #: crates/ui-egui/src/background.rs:263
 #: crates/ui-egui/src/classification.rs:407
 #: crates/ui-egui/src/codes.rs:1213
@@ -22275,6 +22274,7 @@ msgstr "Вилучити з групи"
 msgid "Remove from Group: click a member, or drag a box, to take it out of the group. Esc or Remove again stops."
 msgstr "Видалити з групи: натисніть учасника або перетягніть рамку, щоб видалити його з групи. Натисніть Esc або Видалити ще раз, щоб зупинитися."
 
+#: crates/ui-egui/src/asset_manager/rows.rs:141
 #: crates/ui-egui/src/start.rs:454
 msgid "Remove from List"
 msgstr "Видалити дані голосування"
@@ -25483,7 +25483,7 @@ msgid "Sorting/Grouping"
 msgstr "Сортування/Групування"
 
 #: crates/core/src/schedule.rs:1090
-#: crates/ui-egui/src/asset_manager/rows.rs:141
+#: crates/ui-egui/src/asset_manager/rows.rs:144
 #: crates/ui-egui/src/codes.rs:1166
 #: crates/ui-egui/src/materials.rs:927
 #: crates/ui-egui/src/parameters.rs:1051
@@ -26814,7 +26814,7 @@ msgstr ""
 msgid "Take this landing away: the runs on its two sides become one"
 msgstr "Візьміть цю посадку: бігти по двох сторін стають одним"
 
-#: crates/ui-egui/src/asset_manager/rows.rs:144
+#: crates/ui-egui/src/asset_manager/rows.rs:140
 msgid "Take this library off the list; its file stays"
 msgstr ""
 
@@ -27770,7 +27770,7 @@ msgstr "Лист занадто широкий. Використовуйте п�
 msgid "The level it is hosted on. By shared coordinates it lands at the site's heights whichever level hosts it"
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:271
+#: crates/ui-egui/src/asset_manager/rows.rs:276
 msgid "The library has nothing to add."
 msgstr ""
 
@@ -28057,11 +28057,11 @@ msgstr "Проєкт має вбудований стандарт: зробит�
 msgid "The project follows a built-in standard: make your own copy to change its text types."
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:250
+#: crates/ui-egui/src/asset_manager/rows.rs:255
 msgid "The project has all of these"
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:371
+#: crates/ui-egui/src/asset_manager/rows.rs:376
 msgid "The project has its own of this name, and keeps it: adding brings this one in beside it, under another name"
 msgstr ""
 
@@ -28118,7 +28118,7 @@ msgstr "Проєкт не має наборів друку: Друк набор�
 msgid "The project has no text or number parameter to number into: make one in Manage > Project Parameters first."
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:270
+#: crates/ui-egui/src/asset_manager/rows.rs:275
 msgid "The project has none."
 msgstr "Проєкт не має."
 
@@ -28824,8 +28824,8 @@ msgstr "Цей BIMCraft не має доступу до мережі (BIMCRAFT N
 msgid "This BIMCraft has no network access."
 msgstr "Цей BIMCraft не має доступу до мережі."
 
-#: crates/ui-egui/src/asset_manager/rows.rs:117
-#: crates/ui-egui/src/asset_manager/rows.rs:125
+#: crates/ui-egui/src/asset_manager/rows.rs:118
+#: crates/ui-egui/src/asset_manager/rows.rs:124
 msgid "This Project"
 msgstr ""
 
@@ -29950,7 +29950,7 @@ msgstr "Тип:"
 msgid "Type: {}"
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:175
+#: crates/ui-egui/src/asset_manager/rows.rs:180
 msgid "Types"
 msgstr ""
 
@@ -30458,7 +30458,7 @@ msgstr "Використання {}"
 msgid "Used"
 msgstr "Використовується"
 
-#: crates/ui-egui/src/asset_manager/rows.rs:182
+#: crates/ui-egui/src/asset_manager/rows.rs:187
 #: crates/ui-egui/src/texttypes.rs:364
 msgid "Used by"
 msgstr "Використовується"
@@ -30480,7 +30480,7 @@ msgstr "Інтерфейс користувача"
 msgid "Uses"
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:199
+#: crates/ui-egui/src/asset_manager/rows.rs:204
 msgid "Uses this project's {}, which differs from the library's."
 msgstr ""
 
@@ -31289,7 +31289,7 @@ msgstr "Що малює вікно. Автоматичні креслення н
 msgid "What each pen draws on paper, mm. The built-in numbers are read-only; a copy of the project's keeps its own."
 msgstr "Що кожен ручка малює на папері, мм. Змонтовані номери прочитано-тільки, копія проєкту зберігає власну."
 
-#: crates/ui-egui/src/asset_manager/rows.rs:142
+#: crates/ui-egui/src/asset_manager/rows.rs:150
 msgid "What is listed: this project's own, or what BIMCraft or a project or template of yours has to bring in"
 msgstr ""
 
@@ -33290,11 +33290,11 @@ msgstr "тип висоти першого"
 msgid "under {}"
 msgstr ""
 
-#: crates/ui-egui/src/asset_manager/rows.rs:360
+#: crates/ui-egui/src/asset_manager/rows.rs:365
 msgid "unused"
 msgstr "невикористані"
 
-#: crates/ui-egui/src/asset_manager/rows.rs:361
+#: crates/ui-egui/src/asset_manager/rows.rs:366
 msgid "used {}×"
 msgstr "використано {}×"
 
@@ -34047,7 +34047,7 @@ msgstr "{} з {} класифіковано"
 msgid "{} of {} in the project"
 msgstr "{} з {} у проєкті"
 
-#: crates/ui-egui/src/asset_manager/rows.rs:251
+#: crates/ui-egui/src/asset_manager/rows.rs:256
 msgid "{} of {} not in the project"
 msgstr ""
 
@@ -34280,7 +34280,7 @@ msgstr "{} тип {}"
 msgid "{} type {}, {}"
 msgstr "{} Тип {}, {}"
 
-#: crates/ui-egui/src/asset_manager/rows.rs:367
+#: crates/ui-egui/src/asset_manager/rows.rs:372
 msgid "{} types not in project"
 msgstr ""
 
@@ -34379,7 +34379,7 @@ msgstr "{} {} ({} елементів): {}"
 msgid "{} · {} palettes · {} panels hidden · {}"
 msgstr "{} · {} палітри · {} панелі, приховані · {}"
 
-#: crates/ui-egui/src/asset_manager/rows.rs:167
+#: crates/ui-egui/src/asset_manager/rows.rs:172
 msgid "{} × {} px"
 msgstr "{} × {} px"
 

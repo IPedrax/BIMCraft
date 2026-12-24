@@ -141,7 +141,8 @@ fn a_file_of_the_users_is_a_library_searched_pictured_and_kept_for_the_next_star
     let d = next.state().asset_manager.as_ref().unwrap();
     assert!(d.items.iter().any(|i| i.name == "Garden Bench"));
     // Taken off the list, the file stays, and BIMCraft's own is shown.
-    press(&mut next, "Remove");
+    press(&mut next, "Source");
+    press(&mut next, "Remove from List");
     settle(&mut next);
     assert!(next.state().library_files.is_empty() && dir.path().join("Our Library.bimc").exists());
     assert!(!next.state().asset_manager.as_ref().unwrap().items.iter().any(|i| i.name == "Garden Bench"));
