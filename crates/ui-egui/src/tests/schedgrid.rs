@@ -211,6 +211,36 @@ fn what_is_typed_in_find_is_gone_to_with_enter() {
 }
 
 #[test]
+fn undo_redo_and_find_are_pressed_with_the_keyboard_in_the_grid() {
+    let mut h = doors();
+    let door = ids(&h, "door")[0];
+    h.state_mut().run("modify", json!({"id": door, "mark": "Z-9"}));
+    h.run();
+    let at = h.get_by_label("D-2").rect().center();
+    click_at(&mut h, at);
+    let mark = |h: &Harness<BimApp>| match h.state().session.model.elements.get(door) {
+        Some(Element::Door(d)) => d.mark.clone(),
+        _ => panic!("a door"),
+    };
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run();
+    assert_eq!(mark(&h), "D-1");
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Y);
+    h.run();
+    assert_eq!(mark(&h), "Z-9");
+    h.key_press_modifiers(Modifiers::COMMAND, Key::F);
+    h.run();
+    assert!(h.state().find.is_none(), "the schedule's own Find, not the window's");
+    h.event(Event::Text("D-6".into()));
+    h.run();
+    assert_eq!(h.state_mut().schedule_view().find, "D-6");
+    // In a text the keys are the text's.
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run();
+    assert_eq!(mark(&h), "Z-9");
+}
+
+#[test]
 fn a_door_picked_elsewhere_comes_into_sight_and_selected_only_leaves_the_rest_out() {
     let mut h = doors();
     let door = ids(&h, "door")[4];
@@ -269,6 +299,26 @@ fn a_cell_is_typed_in_and_enter_goes_down() {
     h.state_mut().run("undo", json!({}));
     h.run();
     assert_eq!(column_of(&h, 0)[1], "D-2", "one undo step");
+}
+
+#[test]
+fn tab_writes_the_cell_and_goes_along_the_row_with_the_keyboard() {
+    let mut h = doors();
+    h.state_mut().run("schedule", json!({"name": "Doors", "fields": ["Mark", "Comments", "Width"]}));
+    h.run();
+    let at = h.get_by_label("D-1").rect().center();
+    click_at(&mut h, at);
+    types(&mut h, "A-1");
+    h.key_press(Key::Tab);
+    h.run();
+    assert_eq!(h.state_mut().schedule_view().to.1, 1);
+    assert!(h.state().schedule_has_keys(&h.ctx), "the keys stay in the grid");
+    types(&mut h, "Rehang");
+    h.key_press_modifiers(Modifiers::SHIFT, Key::Tab);
+    h.run();
+    assert_eq!(h.state_mut().schedule_view().to.1, 0);
+    assert!(h.state().schedule_has_keys(&h.ctx));
+    assert!(column_of(&h, 0).contains(&"A-1".to_string()) && column_of(&h, 1).contains(&"Rehang".to_string()));
 }
 
 #[test]

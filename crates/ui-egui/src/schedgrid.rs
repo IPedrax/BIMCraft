@@ -75,6 +75,8 @@ pub(crate) struct View {
     pub(crate) replace: String,
     /// The cell a right click was on.
     menu_at: Option<(usize, usize)>,
+    /// The grid's own place among what may have the keyboard.
+    keys: Option<UiId>,
 }
 
 impl Default for View {
@@ -97,6 +99,7 @@ impl Default for View {
             back: false,
             replace: String::new(),
             menu_at: None,
+            keys: None,
         }
     }
 }
@@ -571,6 +574,13 @@ impl BimApp {
         }
     }
 
+    /// Whether the keyboard is the schedule's grid's: no text is typed there, so Undo and Redo are the project's, and Ctrl+F
+    /// finds in the schedule.
+    pub(crate) fn schedule_has_keys(&self, ctx: &egui::Context) -> bool {
+        let keys = self.schedule_views.get(&self.sheet).and_then(|v| v.keys);
+        keys.is_some_and(|id| ctx.memory(|m| m.has_focus(id)))
+    }
+
     /// The schedule on screen: its name and controls, its grid, and what the cells picked come to.
     pub(crate) fn schedule(&mut self, ui: &mut Ui) {
         if let Some(id) = self.showing_panel_schedule() {
@@ -804,6 +814,7 @@ impl BimApp {
         let content = vec2(gutter + edges.last().copied().unwrap_or(0.0) + 24.0, head + (shown.rows.len() + totals) as f32 * row + 24.0);
         let source = ScrollSource { drag: DragScroll::Never, ..ScrollSource::default() };
         let grid = ui.scope_id().with("schedule grid");
+        view.keys = Some(grid);
         let mut rect = Rect::NOTHING;
         ScrollArea::both().id_salt("schedule scroll").auto_shrink([false, false]).scroll_source(source).show_viewport(ui, |ui, _| {
             ui.set_min_size(content);
